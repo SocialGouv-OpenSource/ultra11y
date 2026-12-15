@@ -26,6 +26,7 @@ import type {
   Severity,
   Status,
   VerdictRefusal,
+  Withdrawal,
   VerdictSupport,
 } from "./types.js";
 import { SCHEMA_VERSION } from "./types.js";
@@ -1214,6 +1215,13 @@ export function evidenceFallback(
   };
 }
 
+/** The files a citation's content was harvested from: the class it resolves to is listed once, at one
+ *  anchor, and `alsoAt` says where else the very same content is. Empty when it is off-harvest. */
+export function occurrenceFiles(evidence: Evidence[], c: { file: string; line: number; selector?: string; snippet?: string }, drift: number): string[] {
+  const at = anchorFor(evidence, c, drift)?.at;
+  return at && recognisablySame(c, at) ? [at.file, ...(at.alsoAt ?? []).map((a) => a.slice(0, a.lastIndexOf(":")))] : [];
+}
+
 export interface ApplyAdjudicationResult {
   ok: boolean;
   audit: AuditResult;
@@ -1368,6 +1376,9 @@ export function applyAdjudication(
      *  it fully expected is not reported as a coverage violation — while the criterion still
      *  stays to assess, carrying that reason instead of a blank cell. */
     residualReasons?: Record<string, string>;
+    /** What a counter-review withdrew from these verdicts before they were recorded, as the ledger
+     *  kept it (`replayLedger`): said again on the record, it changes no verdict. */
+    withdrawn?: Record<string, Withdrawal>;
   } = {},
 ): ApplyAdjudicationResult {
   const issues: string[] = [];
@@ -2142,7 +2153,10 @@ export function applyAdjudication(
   const rejectedSet = notFolded;
   const rejectedWhy = (id: string) =>
     expected[id] ?? (gapIssues.has(id) ? residualNotInWorklistReason() : residualRejectedReason(itemIssues.get(id)?.[0] ?? "refused by the gate"));
-  const refusedFor = (id: string): { refusals?: VerdictRefusal[] } => (refusals.has(id) ? { refusals: refusals.get(id)! } : {});
+  const refusedFor = (id: string): { refusals?: VerdictRefusal[] } => {
+    const all = [...(opts.withdrawn?.[id]?.refusals ?? []), ...(refusals.get(id) ?? [])];
+    return all.length ? { refusals: all } : {};
+  };
   const complete = issues.length === 0 && notInWorklist.length === 0;
 
   // Apply: clone the audit, update the decided criteria + append agent findings.
@@ -2181,7 +2195,8 @@ export function applyAdjudication(
           id: it.criteriaId,
           status: "manual",
           reason: it.reason === "needs-rendered-dom" ? "needs-rendered-dom" : "undecidable",
-          justification: it.reason === "needs-rendered-dom" ? residualScanReason() : residualUndecidableReason(),
+          justification:
+            opts.withdrawn?.[it.criteriaId]?.justification ?? (it.reason === "needs-rendered-dom" ? residualScanReason() : residualUndecidableReason()),
           findings: [],
           ...ruledBy(it),
           // #231: the pages it could settle, each re-gated above; the run-wide row stays open.
@@ -2207,8 +2222,12 @@ export function applyAdjudication(
     // An OPEN criterion the file never mentioned — a coverage gap, or one the caller declared
     // uncovered — also has to say why it is still to assess; the loop above only walks the
     // items that exist.
+    // Nor over the pages an open one still settles, or over what a refusal or a counter-review said
+    // of it: a file that does not mention the criterion withdraws nothing from it (#287).
     const alreadyDecided = new Set(
-      audit.packAdjudication?.standard === adj.standard ? audit.packAdjudication.criteria.filter((c) => c.status !== "manual").map((c) => c.id) : [],
+      audit.packAdjudication?.standard === adj.standard
+        ? audit.packAdjudication.criteria.filter((c) => c.status !== "manual" || c.pages || c.refusals?.length).map((c) => c.id)
+        : [],
     );
     for (const id of notFolded) {
       if (byId.has(id) || !open.has(id)) continue;

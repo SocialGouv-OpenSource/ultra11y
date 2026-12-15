@@ -103,6 +103,16 @@ même un audit qui porte un tel verdict : un registre ou un audit d’avant cett
 ne nomment pas leurs tests, est à arbitrer de nouveau. Les captures doivent être présentes là où
 la commande tourne.
 
+**Une conformité réfutée quitte aussi les grilles par page.** `--prune` retire les verdicts de page
+(`pages`) que la réfutation concerne : ceux des pages qui portent la preuve réfutée, y compris les
+pages où le même contenu est rendu à l’identique, et la page dont un état de parcours la porte. Une
+preuve qu’aucune page ne déclare, une affirmation sans citation ou une conformité jamais mise à
+l’épreuve les concerne toutes. Les autres pages gardent le verdict rendu sur leurs propres preuves,
+et une non-conformité établie sur une page tient : tant qu’il en reste une, le critère reste NC. Le
+critère repasse sinon « à évaluer » et le motif de chaque retrait est dans `refusals` (cause
+`refuted` ou `untried`, page, note du relecteur), repris en annexe technique. Avec `--ledger`, le
+registre est réparé de la même façon, donc un rejeu ne ramène rien de ce qui a été retiré.
+
 **Le « non applicable » d’un agent passe aussi en contre-vérification.** Un NA valide un critère
 (l’audit le replie en `C`, et le taux le compte comme conforme), donc la liste de travail le porte
 comme n’importe quelle conformité revendiquée. Quand il ne cite rien — le cas habituel : rien n’a été

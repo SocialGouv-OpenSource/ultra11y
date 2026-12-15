@@ -35,8 +35,10 @@
 // recomputed from source on every run: pruning it here would be undone by the next audit, and
 // a rule that produces a false positive is a bug in the rule, fixed in the rule. Only recorded
 // JUDGEMENTS are pruned, which is the same line `conformityClaimsFromAudit` draws.
-import type { AuditResult, CriterionResult, Finding, Lang, PackCriterionAdjudication, VerdictRefusal } from "./types.js";
-import { recomputeTallies } from "./adjudicate.js";
+import type { AuditResult, CriterionResult, Finding, Lang, PackCriterionAdjudication, VerdictRefusal, Withdrawal } from "./types.js";
+import { type Evidence, adjudicationLimits, evidenceForCriteria, occurrenceFiles, recomputeTallies } from "./adjudicate.js";
+import { fileOnPage, pagesOf } from "./pages.js";
+import { snapshotPageId } from "./snapshot.js";
 import { type StandardId, isCore } from "./standards/index.js";
 import { refusalsText, unsupportedVerdicts } from "./verdict-support.js";
 import type { VerifyItem } from "./verify.js";
@@ -86,6 +88,10 @@ const REASON = {
 
 export interface PruneResult {
   audit: AuditResult;
+  /** What the trial took back, by criterion: the same data repairs the ledger (`pruneLedger`). */
+  withdrawn: Record<string, Withdrawal>;
+  /** The page outcomes removed with a withdrawn conformity, each with its reason (#287). */
+  withdrawnPages: VerdictRefusal[];
   /** Agent non-conformities deleted because the trial withdrew them. */
   removedFindings: number;
   /** Criteria whose last non-conformity was deleted, so they are open again. */
@@ -118,13 +124,113 @@ const clearing = (rec: { status?: string }): boolean => rec.status === "C" || re
 const key = (file: string, line: number, selector: string): string => `${file.trim()}|${line}|${(selector ?? "").trim()}`;
 const findingKey = (f: Finding): string => key(f.file, f.line, f.selectorHint);
 
+const unique = <T>(xs: readonly T[]): T[] => [...new Map(xs.map((x) => [JSON.stringify(x), x])).values()];
+
+/** Is this page one of those the refusals are about? */
+export const isWithdrawnOn = (about: readonly VerdictRefusal[], page: string): boolean => about.some((r) => r.page === undefined || r.page === page);
+
+/** The findings (`file:line`) a criterion no longer carries, as `notShownHere` names them. */
+export function releasedRefs(lost: readonly { file: string; line: number }[], kept: readonly { file: string; line: number }[]): Set<string> {
+  const ref = (f: { file: string; line: number }): string => `${f.file}:${f.line}`;
+  const still = new Set(kept.map(ref));
+  return new Set(lost.map(ref).filter((x) => !still.has(x)));
+}
+
+/** The failures established page by page, each element once. */
+export function pageFailures<F>(pages: Record<string, { status: string; findings?: F[] }> | undefined, keyOf: (f: F) => string): F[] {
+  const found = Object.values(pages ?? {}).flatMap((p) => (p.status === "NC" ? (p.findings ?? []) : []));
+  return [...new Map(found.map((f) => [keyOf(f), f])).values()];
+}
+
+/**
+ * WHAT IS LEFT OF A VERDICT'S PAGE OUTCOMES once the trial has spoken (#287). The audit and the
+ * ledger store the same outcomes under two finding types, and both are repaired here.
+ *
+ * A C or an NA goes when the refutation is about its page. An NC goes only when its own findings
+ * were refuted. Everything else stands, and names no finding that is no longer there: the fold
+ * refuses a `notShownHere` pointing at nothing, and the whole verdict with it.
+ */
+export function withdrawFromPages<F, P extends { status: string; findings?: F[]; notShownHere?: string[] }>(
+  pages: Record<string, P> | undefined,
+  about: readonly VerdictRefusal[],
+  refuted: (f: F) => boolean,
+  released: ReadonlySet<string>,
+): { pages?: Record<string, P>; refusals: VerdictRefusal[]; removedFindings: number } {
+  const kept: Record<string, P> = {};
+  const refusals: VerdictRefusal[] = [];
+  let removedFindings = 0;
+  for (const [page, outcome] of Object.entries(pages ?? {})) {
+    if (outcome.status !== "NC" && isWithdrawnOn(about, page)) {
+      const verdict = outcome.status === "NA" ? "NA" : "C";
+      refusals.push(...about.filter((r) => isWithdrawnOn([r], page)).map((r) => ({ ...r, verdict: verdict as "C" | "NA", page })));
+      continue;
+    }
+    const { findings, notShownHere, ...rest } = outcome;
+    const left = findings?.filter((f) => !refuted(f));
+    removedFindings += (findings?.length ?? 0) - (left?.length ?? 0);
+    if (outcome.status === "NC" && !left?.length) continue;
+    const notShown = notShownHere?.filter((ref) => !released.has(ref));
+    kept[page] = { ...rest, ...(left ? { findings: left } : {}), ...(notShown?.length ? { notShownHere: notShown } : {}) } as P;
+  }
+  return { ...(Object.keys(kept).length ? { pages: kept } : {}), refusals: unique(refusals), removedFindings };
+}
+
+/**
+ * WHICH PAGES A REFUTED CONFORMITY IS ABOUT, by criterion: those its evidence sits on.
+ *
+ * The worklist shows a content once, at one anchor, whatever the number of pages rendering it, so
+ * the refutation of that anchor is about all of them. A journey state is its page in another state,
+ * and takes the page with it. Evidence no page can be named for (an uncited claim, a source no page
+ * declares) is about the whole run. What the collection refused (`refusals`) names its own pages.
+ */
+function refutedOn(audit: AuditResult, standard: StandardId, withdrawn: readonly VerifyItem[], root: string): Map<string, VerdictRefusal[]> {
+  const out = new Map<string, VerdictRefusal[]>();
+  const claims = withdrawn.filter((it) => it.kind === "c");
+  if (!claims.length) return out;
+  const scopes = pagesOf(audit);
+  const cited = claims.filter((it) => !it.refusals?.length && !it.uncited).map((it) => it.criteriaId);
+  const evidence =
+    scopes.length && cited.length
+      ? evidenceForCriteria(audit, cited, { cwd: root, standard, ...(audit.scope.diff ? { scope: { diff: audit.scope.diff } } : {}) })
+      : new Map<string, Evidence[]>();
+  const { citationDrift } = adjudicationLimits(root);
+  const pagesWith = (file: string): string[] => {
+    const on = scopes.filter((p) => fileOnPage(file, p)).flatMap((p) => [p.id, ...(p.parent ? [p.parent] : [])]);
+    const own = snapshotPageId(file);
+    return on.length || !own ? on : [own];
+  };
+  for (const it of claims) {
+    const note = it.note?.trim();
+    const about = (page?: string): VerdictRefusal => ({
+      criterion: it.criteriaId,
+      verdict: it.uncited ? "NA" : "C",
+      tests: [],
+      ...(page ? { page } : {}),
+      cause: "refuted",
+      ...(note ? { detail: note } : {}),
+    });
+    const cites = it.uncited ? [] : it.citations?.length ? it.citations : [it];
+    const pages = cites.map((c) => [c.file, ...occurrenceFiles(evidence.get(it.criteriaId) ?? [], c, citationDrift)].flatMap(pagesWith));
+    const found = it.refusals?.length ? it.refusals : pages.length && pages.every((p) => p.length) ? [...new Set(pages.flat())].map(about) : [about()];
+    out.set(it.criteriaId, unique([...(out.get(it.criteriaId) ?? []), ...found]));
+  }
+  return out;
+}
+
 /**
  * Apply a filled refutation worklist to an audit, returning a NEW audit.
  *
  * The input is never mutated: a caller that decides not to write the result — because the gate
  * failed for another reason, because it is only reporting — must still hold the audit it had.
  */
-export function pruneRefuted(audit: AuditResult, standard: StandardId, items: VerifyItem[], lang: Lang = "en", untried: VerifyItem[] = []): PruneResult {
+export function pruneRefuted(
+  audit: AuditResult,
+  standard: StandardId,
+  items: VerifyItem[],
+  lang: Lang = "en",
+  untried: VerifyItem[] = [],
+  root = ".",
+): PruneResult {
   const next: AuditResult = structuredClone(audit);
   const reason = REASON[lang] ?? REASON.en;
   const withdrawn = items.filter((it) => WITHDRAWN.has((it.verdict ?? "").trim().toLowerCase()));
@@ -164,6 +270,7 @@ export function pruneRefuted(audit: AuditResult, standard: StandardId, items: Ve
   // what the criteria agreed to lose — never by the worklist, which may name an engine anchor
   // this pass refuses to touch.
   const deleted = new Set<string>();
+  const promoted: Finding[] = [];
 
   // The criteria this pass actually acted on. Everything a withdrawn claim named and that is
   // NOT in here was an engine verdict — either recorded as one, or (under a pack) never
@@ -176,45 +283,79 @@ export function pruneRefuted(audit: AuditResult, standard: StandardId, items: Ve
   // Criteria a named human auditor ruled: never pruned by the automatic trial.
   const human = new Set<string>();
 
+  // The run-wide conformities each withdrawal is about, as page-scoped refusals.
+  const covered = refutedOn(audit, standard, withdrawn, root);
+  const taken: Record<string, Withdrawal> = {};
+  const withdrawnPages: VerdictRefusal[] = [];
+  const whyC = (id: string): string => {
+    const refusals = gated.get(id);
+    return withReview(id, refusals ? reason.evidence(refusalsText(refusals, lang)) : withdrawnUncited.has(id) ? reason.na : reason.c);
+  };
+
   /** Shared between the pack layer and the core layer: they carry different record types but
    *  the decision is identical, and writing it twice is how the two drift. */
   const prune = (
-    rec: { id: string; decidedBy?: string; status?: string; findings: Finding[]; refusals?: VerdictRefusal[] },
+    rec: Pick<PackCriterionAdjudication, "id" | "findings" | "refusals" | "pages"> & { status?: string; decidedBy?: string },
     setOpen: (why: string) => void,
   ) => {
-    const isAgent = rec.decidedBy === "agent";
     if (rec.decidedBy === "human") human.add(rec.id);
+    if (rec.decidedBy !== "agent") return;
     const drop = removedNc.get(rec.id);
-    if (drop?.size) {
-      if (isAgent) {
-        acted.add(rec.id);
-        const keep = rec.findings.filter((f) => {
-          const k = findingKey(f);
-          // An advisory rides alongside the verdict and is not the claim under trial, so a
-          // refuted non-conformity never takes a recommendation down with it.
-          if (f.advisory || !drop.has(k)) return true;
-          deleted.add(`${rec.id}|${k}`);
-          removedFindings++;
-          return false;
-        });
-        rec.findings = keep;
-        if (!keep.some((f) => !f.advisory)) {
+    // An advisory rides alongside the verdict and is not the claim under trial, so a
+    // refuted non-conformity never takes a recommendation down with it.
+    const refuted = (f: Finding): boolean => !f.advisory && !!drop?.has(findingKey(f));
+    const tried = withdrawnC.has(rec.id);
+    const untriedHere = !tried && untriedC.has(rec.id) && clearing(rec);
+    const about: VerdictRefusal[] = tried
+      ? (covered.get(rec.id) ?? [])
+      : untriedHere
+        ? [{ criterion: rec.id, verdict: rec.status === "NA" ? "NA" : "C", tests: [], cause: "untried" }]
+        : [];
+
+    const keep = (rec.findings ?? []).filter((f) => !refuted(f));
+    const lost = (rec.findings ?? []).filter(refuted);
+    // THE PAGE OUTCOMES GO WITH WHAT THEY RESTED ON (#287). The page grids read them before the
+    // run-wide verdict, so one left behind kept publishing the claim the trial had withdrawn.
+    const left = withdrawFromPages(rec.pages, about, refuted, releasedRefs(lost, keep));
+    if (left.pages) rec.pages = left.pages;
+    else delete rec.pages;
+    withdrawnPages.push(...left.refusals);
+
+    let why: string | undefined;
+    if (drop?.size && rec.status === "NC") {
+      acted.add(rec.id);
+      for (const f of lost) deleted.add(`${rec.id}|${findingKey(f)}`);
+      removedFindings += lost.length;
+      rec.findings = keep;
+      if (!keep.some((f) => !f.advisory)) {
+        // A failure established on a page was not refuted with the run's own finding, and a
+        // criterion that fails on one page is non-conforming: the run-wide verdict now rests on it.
+        const own = pageFailures(left.pages, findingKey);
+        if (own.length) {
+          rec.findings = [...keep, ...own];
+          promoted.push(...own);
+        } else {
           reopenedCriteria.push(rec.id);
-          setOpen(withReview(rec.id, reason.nc));
+          why = withReview(rec.id, reason.nc);
         }
       }
     }
-    if (withdrawnC.has(rec.id) && isAgent) {
+    if (tried) {
       acted.add(rec.id);
-      clearedConformities.push(rec.id);
-      const refusals = gated.get(rec.id);
-      setOpen(withReview(rec.id, refusals ? reason.evidence(refusalsText(refusals, lang)) : withdrawnUncited.has(rec.id) ? reason.na : reason.c));
-      if (refusals) rec.refusals = refusals;
-    } else if (untriedC.has(rec.id) && isAgent && clearing(rec)) {
+      // A refuted conformity proves nothing against a non-conformity recorded since.
+      if (rec.status !== "NC") {
+        clearedConformities.push(rec.id);
+        why = whyC(rec.id);
+      }
+    } else if (untriedHere) {
       clearedConformities.push(rec.id);
       untriedConformities.push(rec.id);
-      setOpen(reason.untried);
+      why = reason.untried;
     }
+    if (why !== undefined) setOpen(why);
+    const refusals = unique([...(rec.refusals ?? []), ...(tried && rec.status !== "NC" ? (gated.get(rec.id) ?? []) : []), ...left.refusals]);
+    if (refusals.length) rec.refusals = refusals;
+    if (why !== undefined || about.length) taken[rec.id] = { ...(why !== undefined ? { justification: why } : {}), refusals: about };
   };
 
   if (!isCore(standard) && next.packAdjudication?.standard === standard) {
@@ -229,7 +370,9 @@ export function pruneRefuted(audit: AuditResult, standard: StandardId, items: Ve
         rec.reason = "undecidable";
         rec.justification = why;
         rec.findings = [];
-        delete rec.decidedBy;
+        // …unless page outcomes stand: they are still this agent's, and are read as such (the
+        // shape of a still-`manual` verdict that settles some of its pages, #231).
+        if (!rec.pages) delete rec.decidedBy;
         delete rec.citations;
       });
     }
@@ -259,9 +402,18 @@ export function pruneRefuted(audit: AuditResult, standard: StandardId, items: Ve
   // A pack prune leaves the WCAG-keyed core untouched, so the core tallies are still right;
   // recomputing is only needed — and only correct — when the core itself changed.
   if (isCore(standard)) recomputeTallies(next);
+  // …and it carries the page failures a criterion now rests on, like any other finding.
+  const flat = new Set(next.findings.map((f) => `${f.criteriaId}|${findingKey(f)}`));
+  next.findings.push(...promoted.filter((f) => !flat.has(`${f.criteriaId}|${findingKey(f)}`)));
+
+  // A refuted conformity no agent record carries here may still sit in a ledger, which would bring
+  // it back on the next replay: what was withdrawn is said for it too. Never for a human's verdict.
+  for (const id of withdrawnC) if (!taken[id] && !human.has(id)) taken[id] = { justification: whyC(id), refusals: covered.get(id) ?? [] };
 
   return {
     audit: next,
+    withdrawn: taken,
+    withdrawnPages,
     removedFindings,
     reopenedCriteria,
     clearedConformities,

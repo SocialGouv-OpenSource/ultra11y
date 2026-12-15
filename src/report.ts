@@ -165,7 +165,7 @@ const L = {
     manualTitle: "5. Critères à évaluer (jugement / rendu)",
     manualWarn:
       "Jugement : `verify --manual` (l'agent décide depuis la source, de façon gatée) ; rendu : `scan`. Aucun critère n'est marqué « conforme » sans justification enregistrée et gatée.",
-    refusedTitle: "Conformités proposées et refusées, faute de preuves collectées",
+    refusedTitle: "Conformités proposées et refusées, faute de preuves collectées ou à la contre-expertise",
     testsToRule: "tests à trancher",
     manualSummary: (criteria: number, tests: number) =>
       `**${criteria} critère(s) / ${tests} test(s) restent à trancher.** Leur statut et leur répartition S/R/J figurent dans la grille exhaustive (section E).`,
@@ -482,7 +482,7 @@ const L = {
     manualTitle: "5. Criteria to assess (judgment / rendering)",
     manualWarn:
       "Judgment: `verify --manual` (the agent decides from source, gated); rendering: `scan`. No criterion is marked “conforming” without a recorded, gated justification.",
-    refusedTitle: "Conformities proposed and refused, for want of collected evidence",
+    refusedTitle: "Conformities proposed and refused, for want of collected evidence or on review",
     testsToRule: "tests to rule on",
     manualSummary: (criteria: number, tests: number) =>
       `**${criteria} criterion(ia) / ${tests} test(s) remain to be ruled on.** Their status and S/R/J split are in the exhaustive grid (section E).`,

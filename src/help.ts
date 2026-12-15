@@ -362,7 +362,8 @@ Options:
                      .ultra11y/verdicts/<standard>.json). Replay re-derives the evidence
                      and re-runs the same gate; a verdict whose evidence changed is
                      dropped as stale and its criterion says so. With verify --prune,
-                     withdrawn claims are removed from the ledger as well
+                     withdrawn claims are removed from the ledger as well, with the
+                     page outcomes they cover; the other pages keep theirs
   --conformities <file>
                      verify: the CLAIMED CONFORMITIES to put on trial — an audit, verdict
                      ledger or adjudication file. Defaults to --in's current audit, then the
@@ -909,7 +910,8 @@ Options :
                      .ultra11y/verdicts/<standard>.json). Le rejeu re-dérive les preuves
                      et relance la même barrière ; un verdict dont la preuve a changé est
                      écarté comme périmé et son critère le signale. Avec verify --prune,
-                     les affirmations retirées sont aussi supprimées du registre
+                     les affirmations retirées sont aussi supprimées du registre, avec les
+                     verdicts de page qu'elles couvrent ; les autres pages gardent le leur
   --conformities <file>
                      verify : les CONFORMITÉS REVENDIQUÉES à mettre en procès — un audit, un
                      registre de verdicts ou un fichier d'arbitrage. Par défaut, l'audit

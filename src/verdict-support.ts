@@ -413,6 +413,8 @@ const L = {
       "unknown-test": "n'est pas un test de ce critère",
       "state-at-rest": "seule la page au repos est citée, or ce test porte sur une interaction",
       "source-only": "exige une page rendue, et cet audit n'en a lu aucune",
+      refuted: "retirée à la contre-expertise",
+      untried: "jamais mise à l'épreuve par la contre-expertise",
     },
   },
   en: {
@@ -426,6 +428,8 @@ const L = {
       "unknown-test": "not a test of this criterion",
       "state-at-rest": "only the page at rest is cited, and this test is about an interaction",
       "source-only": "needs a rendered page, and this audit read none",
+      refuted: "withdrawn on review",
+      untried: "never tried on review",
     },
   },
 } as const;

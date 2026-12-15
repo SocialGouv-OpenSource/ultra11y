@@ -370,7 +370,9 @@ export type VerdictRefusalCause =
   | "test-unaccounted" // the verdict neither cites evidence for the test nor says why it has no subject
   | "unknown-test" // it names a test the criterion does not have
   | "state-at-rest" // the test is about an interaction, and only the page at rest is cited
-  | "source-only"; // the test needs a rendered page, and the audit read none
+  | "source-only" // the test needs a rendered page, and the audit read none
+  | "refuted" // the counter-review withdrew it (src/refute.ts); `detail` is the reviewer's note
+  | "untried"; // the counter-review never ruled on it
 
 /** One reason a C or an NA was refused, as data: criterion, tests, page, state and cause (#242). */
 export interface VerdictRefusal {
@@ -386,6 +388,14 @@ export interface VerdictRefusal {
    *  `interaction`. */
   artefact?: string;
   detail?: string;
+}
+
+/** What a counter-review took back from one criterion (src/refute.ts). A refusal with a `page` is
+ *  about that page; one without is about every page. `justification` is why the criterion went back
+ *  to « to assess », absent when its run-wide verdict stands. */
+export interface Withdrawal {
+  justification?: string;
+  refusals: VerdictRefusal[];
 }
 
 export interface CriterionResult extends VerdictSupport {

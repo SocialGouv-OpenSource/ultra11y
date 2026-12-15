@@ -23,9 +23,9 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { SemanticResult } from "./check.js";
-import { pruneRefuted } from "./refute.js";
+import { isWithdrawnOn, pruneRefuted } from "./refute.js";
 import { type StandardId, derivePackResults, isCore } from "./standards/index.js";
-import type { AuditResult, Finding, Lang } from "./types.js";
+import type { AuditResult, Finding, Lang, VerdictRefusal } from "./types.js";
 import { applyVerdicts, buildConformityWorklist, buildWorklist, claimKey, conformityClaimsFromAudit, type VerifyItem } from "./verify.js";
 
 export interface TrialEntry {
@@ -139,9 +139,14 @@ const findingAnchor = (f: Finding): string => `${f.file.trim()}|${f.line}|${(f.s
 
 /** Does the pruned audit SHOW this withdrawal? A non-conformity: its anchor is gone from what the
  *  criterion publishes. A conformity: the criterion no longer clears (back to « to assess »). */
-function withdrawalLanded(pruned: AuditResult, standard: StandardId, it: VerifyItem): boolean {
+function withdrawalLanded(pruned: AuditResult, standard: StandardId, it: VerifyItem, about: readonly VerdictRefusal[]): boolean {
   const rec = shownOf(pruned, standard, it.criteriaId);
-  if (it.kind === "c") return !rec || (rec.status !== "C" && rec.status !== "NA");
+  if (it.kind === "c") {
+    // …on the pages it was about too: their outcomes are read before the criterion's (#287).
+    const pages = isCore(standard) ? undefined : pruned.packAdjudication?.criteria.find((c) => c.id === it.criteriaId)?.pages;
+    const standing = Object.entries(pages ?? {}).some(([page, o]) => o.status !== "NC" && isWithdrawnOn(about, page));
+    return !standing && (!rec || (rec.status !== "C" && rec.status !== "NA"));
+  }
   const k = anchorOf(it);
   return !rec?.findings.some((f) => !f.advisory && findingAnchor(f) === k);
 }
@@ -195,7 +200,8 @@ export function buildTrialSummary(input: TrialSummaryInput): TrialSummary {
   const withdrawnAgent = withdrawnNamed.filter((it) => !contested.has(it));
   const applied: TrialEntry[] = [];
   const notApplied: TrialEntry[] = [];
-  for (const it of withdrawnAgent) (input.pruned && withdrawalLanded(input.pruned.audit, standard, it) ? applied : notApplied).push(entry(it));
+  for (const it of withdrawnAgent)
+    (input.pruned && withdrawalLanded(input.pruned.audit, standard, it, dry.withdrawn[it.criteriaId]?.refusals ?? []) ? applied : notApplied).push(entry(it));
 
   const confirmed = verdicts.filter((it) => !foreign.has(it) && ["supported", "partial"].includes(norm(it.verdict) ?? "")).map(entry);
   const contestedEngine = verdicts.filter((it) => contested.has(it) && !foreign.has(it)).map(entry);
