@@ -1,0 +1,60 @@
+<!doctype html>
+<!-- The corrected twin of index.html (#263): every title is marked up, the look-alikes are kept. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Community garden</title>
+<style>
+  body { font: 16px/1.5 sans-serif; margin: 24px; width: 900px; }
+  h1, h2, .title { font-weight: 400; font-size: 24px; }
+  h1 { font-size: 32px; }
+  .strong { font-weight: 700; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .price { font-size: 28px; font-weight: 700; }
+  .row { display: flex; gap: 16px; }
+  .cta { display: inline-block; padding: 8px 16px; background: #034; color: #fff; font-weight: 700; }
+  .card { display: block; background: #eef; padding: 16px; color: #123; }
+  blockquote { font-size: 24px; margin: 0; }
+  figcaption, caption { font-weight: 700; }
+  #panel[hidden] { display: none; }
+</style>
+</head>
+<body>
+<header><nav aria-label="Main"><p class="strong">Browse</p><a href="/plots">Plots</a></nav></header>
+<main>
+  <h1>Community garden</h1>
+  <p>Sixty plots are tended by the people of the district, all year round.</p>
+
+  <section><h2 id="hours">Opening hours</h2><p>The garden is open every day from dawn to dusk, except on public holidays.</p></section>
+  <section><h2 id="tools">Shared tools</h2><ul><li>Spades and forks</li><li>Wheelbarrows</li></ul></section>
+  <section><h2 id="vague">Asking for a plot</h2><p>Write to the office to ask for a plot: the waiting list is about a year long.</p></section>
+  <section><h2 id="access">Getting there</h2><p>The gate is two minutes away from the station.</p></section>
+  <section><div role="heading" aria-level="2" id="aria">Composting</div><p>Bring your peelings on Saturdays.</p></section>
+  <section><h2 id="empty">In winter</h2><p>Water is cut off from December to February.</p></section>
+  <section><h2 class="sr-only" id="sr">News</h2><p>The autumn fair takes place on the first Sunday of October.</p></section>
+
+  <a class="card" href="/workshops"><h2 id="card">Workshops</h2><div>Grafting, pruning and seed saving, once a month.</div></a>
+
+  <div id="lookalikes">
+    <div class="price">12 € / month</div><p>For a plot of ten square metres.</p>
+    <blockquote><p>The best hour of my week</p></blockquote><p>A gardener since the first day.</p>
+    <p><a class="cta" href="/join">Join the garden</a></p><p>It takes five minutes.</p>
+    <div class="row"><div class="strong">Status</div><div>Open</div></div>
+    <p class="strong">Please close the gate behind you.</p><p>Deer come down from the wood at night.</p>
+    <div class="strong">Your name</div><input aria-label="Your name">
+    <table><caption>Plots</caption><tr><th>Size</th><td>10 m²</td></tr></table>
+    <p class="title" aria-hidden="true" style="visibility: hidden">Hidden words</p><p>Nothing is drawn above this line.</p>
+  </div>
+
+  <button type="button" id="open" aria-expanded="false" aria-controls="panel">Rules</button>
+  <div id="panel" hidden><h2 id="rules">Garden rules</h2><p>No chemicals, no bonfires.</p><h3 id="dogs">Dogs</h3><p>On a lead, and out of the plots.</p></div>
+</main>
+<footer><p>Run by volunteers.</p></footer>
+<script>
+  document.getElementById("open").addEventListener("click", (e) => {
+    document.getElementById("panel").hidden = false;
+    e.currentTarget.setAttribute("aria-expanded", "true");
+  });
+</script>
+</body>
+</html>

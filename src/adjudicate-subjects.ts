@@ -36,7 +36,8 @@ import {
   snippet as elSnippet,
   textContent,
 } from "./parse/html.js";
-import { exposureOf, isCapture, isDisplayHidden, isTabStop } from "./exposure.js";
+import { exposureOf, isCapture, isDisplayHidden, isTabStop, ordinalsOf } from "./exposure.js";
+import { type TextType, isHeading, outlineOf } from "./headings.js";
 import {
   type LabelFailure,
   browserNameOf,
@@ -1040,8 +1041,6 @@ const ICON_MAX = 64;
 
 /** The blocks past which a text is not « beside » the image any more. */
 const IMAGE_BLOCKS = new Set(["article", "aside", "body", "dialog", "footer", "form", "header", "li", "main", "nav", "section", "table", "td", "th"]);
-const HEADING = /^h[1-6]$/;
-const isHeading = (e: El): boolean => HEADING.test(e.tag) || roleOf(e) === "heading";
 
 /** What the image says of itself, per the RGAA glossary's order: aria-labelledby, aria-label, alt,
  *  title. Inside SVG the `<title>` element takes the place of alt. */
@@ -1721,6 +1720,83 @@ function headingAnchors(docs: Doc[], tags: string[]): Harvested[] {
   );
 }
 
+/** Headings named in the outline line: past it each still has an anchor of its own. */
+const OUTLINE_SHOWN = 30;
+const OUTLINE_TEXT = 28;
+
+/** The level the accessibility tree gives each heading, by ordinal. Undefined when it cannot be
+ *  compared: no tree, a capped one, or headings it could not join to their elements. */
+function exposedLevels(d: Doc): Map<number, string> | undefined {
+  const sr = d.signals?.sr;
+  const found = sr?.entries.filter((e) => e.role === "heading");
+  if (!sr || !found || sr.truncated || found.some((e) => e.i === undefined)) return undefined;
+  return new Map(found.map((e) => [e.i!, /^heading level (\d+)/.exec(e.text)?.[1] ?? "none"]));
+}
+
+/** RGAA 9.1, one state at a time: the headings in order with what each opens (9.1.1, 9.1.2), and
+ *  the passages measured as titles that are not marked up (9.1.3). Leads and facts, no verdict. */
+function headingOutlineOf(d: Doc): Harvested[] {
+  const { headings, visualTitles } = outlineOf(d, (data) => renderedData(d, data));
+  const ordinals = ordinalsOf(d);
+  const exposed = exposedLevels(d);
+  const out: Harvested[] = [];
+  const line: { at: number; text: string }[] = [];
+  let mismatches = 0;
+  for (const x of headings) {
+    const role = roleOf(x.el);
+    const level = x.level === undefined ? "no aria-level (9.1.3 asks for one)" : `level ${x.level}`;
+    const said = x.text ? "" : x.name ? ` name="${x.name.slice(0, 60)}"` : " EMPTY: no text and no accessible name";
+    const is = isCapture(d) ? exposureOf(x.el, d) : undefined;
+    const inTree = exposed?.get(ordinals.get(x.el)!);
+    // Only a heading the state exposes is expected in the tree.
+    const differs = exposed !== undefined && is?.at === "yes" && inTree !== String(x.level ?? "none");
+    if (differs) mismatches++;
+    const tree = differs ? ` — accessibility tree of this state: ${inTree ? `heading level ${inTree}` : "NOT a heading"}` : "";
+    const opens = x.opens ? ` opens="${x.opens}"` : " opens nothing";
+    const note = `<${x.el.tag}${role ? ` role="${role}"` : ""}> ${level} text="${x.text.slice(0, 60)}"${said}${opens}${tree}`;
+    out.push(h(d, x.el, note, `heading|${note}`));
+    const away =
+      is?.visual === "no" && is.at === "no"
+        ? " (hidden in this state)"
+        : is?.visual === "no"
+          ? " (visually hidden)"
+          : is?.at === "no"
+            ? " (hidden from assistive technology)"
+            : "";
+    line.push({ at: x.el.start, text: `h${x.level ?? "?"} "${(x.text || x.name || "EMPTY").slice(0, OUTLINE_TEXT)}"${away}` });
+  }
+  for (const v of visualTitles ?? []) {
+    const type = (is: TextType): string => `${is.size}px, weight ${is.weight}`;
+    const note = `visual title, no heading markup: text="${v.text}": ${type(v.type)}, alone on its line, before "${v.before.text}"${v.before.type ? ` (${type(v.before.type)})` : ""}; text of the page: ${type(v.page)}${v.sameAsHeading ? "; an exposed heading of this state has the same text" : ""}`;
+    out.push(h(d, v.el, `${note}${v.box ? `; box ${v.box.w}×${v.box.h}px` : ""} — a lead: does it title what follows (9.1.3)?`, note));
+    line.push({ at: v.el.start, text: `[no level] "${v.text.slice(0, OUTLINE_TEXT)}"` });
+  }
+  // A lone heading has no hierarchy to show: the line would repeat it, unless it has more to say.
+  const body = elementsByTag(d, "body")[0];
+  if (body && (line.length !== 1 || mismatches || d.signals?.truncated)) {
+    line.sort((a, b) => a.at - b.at);
+    const rest = line.length - OUTLINE_SHOWN;
+    const order = line.length
+      ? `: ${line
+          .slice(0, OUTLINE_SHOWN)
+          .map((x) => x.text)
+          .join(" > ")}${rest > 0 ? ` > … ${rest} more, listed on their own` : ""}`
+      : "";
+    const tree = exposed
+      ? mismatches
+        ? `; accessibility tree: differs on ${plural(mismatches, "exposed heading")}`
+        : "; accessibility tree: same levels"
+      : "";
+    const looked = !visualTitles
+      ? "; visual titles: NOT looked for (no computed styles)"
+      : `; visual titles: ${visualTitles.length}${d.signals?.truncated ? " (styles CAPPED: the end of the page was not measured)" : ""}`;
+    const note = `outline, ${plural(headings.length, "heading")}${order}${tree}${looked}`;
+    // The same outline on the source and on its capture is one: the capture says more of it.
+    out.push(h(d, body, note, `outline|${order}|${mismatches}|${d.signals?.truncated || (isCapture(d) && !visualTitles) ? "partly measured" : ""}`));
+  }
+  return out;
+}
+
 export const SUBJECTS: Record<string, Subject> = {
   // Every image-like element, the alternative it carries and the context it is judged in (#248).
   images: (docs) => docs.flatMap(imagesOf),
@@ -1767,7 +1843,9 @@ export const SUBJECTS: Record<string, Subject> = {
 
   // The heading outline and nothing else — <h1>–<h6> and `role="heading"`, every element RGAA
   // 9.1's tests name. 9.1 used `headings` and its brief listed every <label> in scope (#222).
-  headingOutline: (docs) => headingAnchors(docs, ["h1", "h2", "h3", "h4", "h5", "h6"]),
+  // Each with what 9.1.2 judges it on, and beside them what 9.1.3 asks for: the passages shown as
+  // titles that no heading marks up (#263).
+  headingOutline: (docs) => docs.flatMap(headingOutlineOf),
 
   // Form controls and the label/placeholder/instruction attached to them.
   controls: (docs) =>

@@ -648,7 +648,9 @@ describe("the full RGAA audit, end to end on a fixture application (references/f
       expect(md, f).not.toMatch(/UNE NC EN FORME D'ABSENCE/);
     }
     // The bill, as a ratchet: 1 607 526 characters of briefs on this fixture before #222.
-    expect(chars, JSON.stringify(budget)).toBeLessThan(1_300_000);
+    // 1 300 000 → 1 305 000 (#263): 9.1 gets what each heading opens, the outline of each page and
+    // its ruling notes, about 3 900 characters; the briefs stood at 1 299 150 before it.
+    expect(chars, JSON.stringify(budget)).toBeLessThan(1_305_000);
   });
 
   it("maps the application in annex I: pages and states, instruments, rendered units and criteria per source", () => {

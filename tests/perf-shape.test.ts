@@ -11,6 +11,7 @@
 // scan nested inside the label loop cost 2.0 s at 4k labels and 7.9 s at 8k (O(n^1.83)),
 // while ordinary markup stayed linear.
 import { describe, it, expect } from "vitest";
+import { SUBJECTS } from "../src/adjudicate-subjects.js";
 import { parseSource } from "../src/parse/source.js";
 import { runRules } from "../src/rules/registry.js";
 
@@ -67,6 +68,31 @@ describe("perf shape — rule execution must not be quadratic in element count",
     const fields = (n: number) =>
       `<!doctype html><html lang="en"><head><title>t</title></head><body><main>${Array.from({ length: n }, (_, i) => `<input type="text" name="n${i}"><i></i>`).join("")}</main></body></html>`;
     expect(growth(fields) / growth(plainMarkup)).toBeLessThan(3);
+  });
+
+  it("keeps the heading outline linear in the number of headings and visual titles (#263)", () => {
+    const time = (n: number): number => {
+      const sections = Array.from({ length: n }, (_, i) => `<section><h2>H${i}</h2><p>Title ${i} abc</p><p>Paragraph ${i}</p></section>`).join("");
+      const doc = parseSource(`<!doctype html><html lang="en"><head><title>t</title></head><body>${sections}</body></html>`, "perf.html");
+      let p = 0;
+      const css = (el: (typeof doc.elements)[number]) => ({
+        display: "block",
+        visibility: "visible",
+        fontSize: "16px",
+        fontWeight: el.tag === "p" && p++ % 2 === 0 ? "700" : "400",
+      });
+      const styles = new Map(doc.elements.map((el, i) => [i, { i, tag: el.tag, css: css(el) }]));
+      const samples = Array.from({ length: 5 }, () => {
+        // Fresh maps: what an element exposes is remembered per reading of the capture.
+        doc.signals = { styles: new Map(styles) };
+        const t0 = performance.now();
+        expect(SUBJECTS.headingOutline!([doc]).length).toBe(2 * n + 1);
+        return performance.now() - t0;
+      });
+      return samples.sort((a, b) => a - b)[2]!;
+    };
+    time(SMALL); // warm-up, not measured
+    expect(time(LARGE) / Math.max(time(SMALL), 1)).toBeLessThan(10);
   });
 
   it("keeps ordinary markup itself sub-quadratic", () => {
