@@ -53,6 +53,16 @@ export const COLLECTED_CSS: readonly string[] = [
   "borderLeftColor",
   "boxShadow",
   "cursor",
+  // What a contrast is measured through (#264): what paints behind what, what alters the colours
+  // once painted, the colour of an SVG text, and whether the browser or the author draws a control.
+  "zIndex",
+  "filter",
+  "mixBlendMode",
+  "textShadow",
+  "fill",
+  "appearance",
+  "colorScheme",
+  "accentColor",
 ];
 
 // Bound on elements measured. A 20k-element page would otherwise write a styles.json far

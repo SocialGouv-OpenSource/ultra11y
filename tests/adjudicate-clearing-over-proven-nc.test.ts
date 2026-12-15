@@ -10,7 +10,10 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { type AdjudicationFile, applyAdjudication, buildAdjudicationWorklist } from "../src/adjudicate.js";
 import { runAudit } from "../src/audit.js";
+import { loadReference } from "../scripts/reference-corpus.mjs";
+import { PAGES_DIR } from "../src/snapshot.js";
 import { derivePackResults } from "../src/standards/index.js";
 import type { AuditResult } from "../src/types.js";
 
@@ -65,5 +68,71 @@ describe("an agent verdict over an engine-proven NC", () => {
     const folded = derivePackResults(withVerdict(clean, "C"), "rgaa").find((c) => c.id === "11.1")!;
     expect(folded.status).toBe("C");
     expect(folded.decidedBy).toBe("agent");
+  });
+});
+
+// THE SAME EVIDENCE, FOUR DECISIONS (#264): the engine's finding, a first draft, the judge, and the
+// reference. An insufficient contrast is a measure: whichever model drafts or judges, and whatever
+// it answers, the measure and its verdict are those of the capture.
+describe("a contrast measured as insufficient, replayed with contradictory verdicts", () => {
+  const reference = loadReference();
+  const cwd = join(reference.dir, "rendered", "b");
+  const truth = reference.truths.find((t: { variant: string }) => t.variant === "b")!;
+  const records = (audit: AuditResult) =>
+    audit.findings.filter((f) => f.ruleId.startsWith("rendered-") && f.contrast).map((f) => ({ ...f.contrast, page: f.page, id: f.criteriaId }));
+  const row = (audit: AuditResult, id: string) => derivePackResults(audit, "rgaa").find((c) => c.id === id)!;
+  const ruled = (audit: AuditResult, id: string, status: "C" | "NA" | "NC" | "manual"): AuditResult =>
+    ({
+      ...audit,
+      packAdjudication: { standard: "rgaa", criteria: [{ id, status, justification: "Looks readable to me.", findings: [], decidedBy: "agent" }] },
+    }) as AuditResult;
+
+  const state = runAudit({ inputs: [join(cwd, PAGES_DIR, reference.manifest.states.accueil!.capture)] });
+
+  it("the same capture gives the same measures, each with its values, its threshold and its state", () => {
+    const again = runAudit({ inputs: [join(cwd, PAGES_DIR, reference.manifest.states.accueil!.capture)] });
+    expect(records(again)).toEqual(records(state));
+    expect(again.scope.contrast).toEqual(state.scope.contrast);
+    expect(records(state).map((m) => [m.id, m.state, m.ratio!.toFixed(3), m.threshold])).toEqual([
+      ["1.4.3", reference.manifest.states.accueil!.capture, "3.452", 4.5],
+      ...Array(2).fill(["1.4.11", reference.manifest.states.accueil!.capture, "1.412", 3]),
+    ]);
+  });
+
+  for (const id of ["3.2", "3.3"]) {
+    it.each(["C", "NA", "manual", "NC"] as const)(`${id}: stays NC, on the engine's own finding, when the verdict is %s`, (status) => {
+      expect(truth.inventory[id]!.status).toBe("NC");
+      const engine = row(state, id);
+      const folded = row(ruled(state, id, status), id);
+      expect([engine.status, folded.status]).toEqual(["NC", "NC"]);
+      expect(folded.findings.filter((f) => f.contrast)).toEqual(engine.findings.filter((f) => f.contrast));
+    });
+  }
+
+  it("through the real fold: a first draft and a judge that contradict each other change neither the measures nor the verdict", () => {
+    const audit = runAudit({ inputs: [join(cwd, PAGES_DIR)] });
+    const items = buildAdjudicationWorklist(audit, { standard: "rgaa", cwd }).filter((i) => ["3.2", "3.3"].includes(i.criteriaId));
+    const decide = (verdict: "C" | "NA" | "manual"): AuditResult => {
+      const file = {
+        tool: "ultra11y",
+        kind: "adjudication",
+        schemaVersion: 2,
+        standard: "rgaa",
+        auditDate: audit.date,
+        items: items.map((i) => ({
+          ...i,
+          verdict,
+          justification: "The colours look sufficient on every page.",
+          citations: i.evidence.slice(0, 1),
+          ...(verdict === "manual" ? { reason: "undecidable" } : {}),
+        })),
+      } as unknown as AdjudicationFile;
+      const folded = applyAdjudication(audit, file, { cwd });
+      return folded.audit ?? audit;
+    };
+    for (const decision of [decide("C"), decide("NA"), decide("manual")]) {
+      expect(records(decision)).toEqual(records(audit));
+      for (const id of ["3.2", "3.3"]) expect(row(decision, id).status, id).toBe(truth.inventory[id]!.status);
+    }
   });
 });

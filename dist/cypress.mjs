@@ -93,7 +93,17 @@ var COLLECTED_CSS = [
   "borderBottomColor",
   "borderLeftColor",
   "boxShadow",
-  "cursor"
+  "cursor",
+  // What a contrast is measured through (#264): what paints behind what, what alters the colours
+  // once painted, the colour of an SVG text, and whether the browser or the author draws a control.
+  "zIndex",
+  "filter",
+  "mixBlendMode",
+  "textShadow",
+  "fill",
+  "appearance",
+  "colorScheme",
+  "accentColor"
 ];
 var COLLECT_MAX_ELEMENTS = 5e3;
 var LOADING_STATE = `(() => {

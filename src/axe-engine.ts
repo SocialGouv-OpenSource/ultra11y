@@ -23,7 +23,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { AxeEngineInfo, Lang } from "./types.js";
+import type { AxeContrast, AxeEngineInfo, Lang } from "./types.js";
 
 export type { AxeEngineInfo };
 
@@ -246,7 +246,28 @@ export function resolveAxeEngine(opts: ResolveAxeOptions): AxeEngine {
 /** What one axe pass returns, with the engine that produced it. */
 export interface AxeRun {
   violations: unknown[];
+  /** What `color-contrast` failed or could not decide, element by element (src/rules/rendered.ts
+   *  confronts it with its own measure). Absent when axe met none. */
+  contrast?: AxeContrast[];
   engine: AxeEngineInfo;
+}
+
+/** Bounded: past this many elements of one page, the count is the finding. */
+const AXE_CONTRAST_MAX = 200;
+
+function axeContrasts(results: unknown[] | undefined, result: AxeContrast["result"]): AxeContrast[] {
+  type Node = { target?: unknown[]; html?: unknown; any?: { data?: { contrastRatio?: unknown; messageKey?: unknown } | null }[] };
+  const rule = (results as { id?: string; nodes?: Node[] }[] | undefined)?.find((r) => r?.id === "color-contrast");
+  return (rule?.nodes ?? []).slice(0, AXE_CONTRAST_MAX).map((n) => {
+    const data = n.any?.[0]?.data;
+    return {
+      result,
+      target: (n.target ?? []).map(String),
+      html: String(n.html ?? "").slice(0, 200),
+      ...(typeof data?.contrastRatio === "number" ? { ratio: data.contrastRatio } : {}),
+      ...(typeof data?.messageKey === "string" ? { reason: data.messageKey } : {}),
+    };
+  });
 }
 
 /** Run the controlled axe on a Playwright page: the pinned source, the pinned tags. The version
@@ -255,10 +276,13 @@ export interface AxeRun {
 export async function runAxe(engine: AxeEngine, page: any, runner?: string): Promise<AxeRun> {
   const res = (await new engine.AxeBuilder({ page, axeSource: engine.source }).withTags([...AXE_TAGS]).analyze()) as {
     violations?: unknown[];
+    incomplete?: unknown[];
     testEngine?: { version?: string };
   };
+  const contrast = [...axeContrasts(res.violations, "fail"), ...axeContrasts(res.incomplete, "undecided")];
   return {
     violations: res.violations ?? [],
+    ...(contrast.length ? { contrast } : {}),
     engine: { version: res.testEngine?.version ?? engine.version, origin: engine.origin, ...(runner ? { runner } : {}) },
   };
 }

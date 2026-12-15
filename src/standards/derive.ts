@@ -114,6 +114,12 @@ function ruleMatches(ruleId: string, patterns: string[]): boolean {
   return false;
 }
 
+/** What one finding can prove under the contract of its rule. A contrast measured as a failure
+ *  under a special case the engine cannot exclude (#264: a logo, a decorative text, an icon)
+ *  proves nothing yet, whatever its rule may prove elsewhere. */
+const effectOf = <E extends string>(finding: Finding, rule: { effect: E } | undefined): E | "candidate" | undefined =>
+  rule?.effect === "decisive-nc" && finding.contrast?.exception ? "candidate" : rule?.effect;
+
 /** Which of a pack's criterion ids a single finding maps onto — the same wcag/appliesTo
  *  projection `derivePackResults` runs per-criterion, exposed per-finding for callers that
  *  render one finding at a time (e.g. src/report.ts's per-page section) rather than the
@@ -128,7 +134,7 @@ export function packCriteriaForFinding(pack: StandardPack, finding: Finding): st
     .filter((pc) => {
       if (!pc.wcag.includes(finding.criteriaId) || (pc.appliesTo && !ruleMatches(finding.ruleId, pc.appliesTo.ruleIds))) return false;
       if (!pc.automation) return true;
-      return pc.automation.rules.some((rule) => ruleMatches(finding.ruleId, [rule.id]) && rule.effect !== "candidate");
+      return pc.automation.rules.some((rule) => ruleMatches(finding.ruleId, [rule.id]) && effectOf(finding, rule) !== "candidate");
     })
     .map((pc) => pc.id);
 }
@@ -374,10 +380,10 @@ export function derivePackResults(audit: AuditResult, packKey: string, pageId?: 
     const docFindings = (audit.documentFindings ?? []).filter((f) => ruleMatches(f.ruleId, pc.appliesTo!.ruleIds)).map((f) => overrideFinding(f, overrides));
     const applicableFindings = [...allFindings.filter((f) => ruleMatches(f.ruleId, pc.appliesTo!.ruleIds)), ...docFindings];
     const contractFor = (ruleId: string) => pc.automation?.rules.find((rule) => ruleMatches(ruleId, [rule.id]));
-    const candidateFindings = pc.automation ? applicableFindings.filter((f) => !f.advisory && contractFor(f.ruleId)?.effect === "candidate") : [];
-    const findings = pc.automation ? applicableFindings.filter((f) => f.advisory || contractFor(f.ruleId)?.effect !== "candidate") : applicableFindings;
+    const candidateFindings = pc.automation ? applicableFindings.filter((f) => !f.advisory && effectOf(f, contractFor(f.ruleId)) === "candidate") : [];
+    const findings = pc.automation ? applicableFindings.filter((f) => f.advisory || effectOf(f, contractFor(f.ruleId)) !== "candidate") : applicableFindings;
     const candidate = candidateFindings.length ? { candidateFindings } : {};
-    const normativeFindings = findings.filter((f) => !f.advisory && (!pc.automation || contractFor(f.ruleId)?.effect === "decisive-nc"));
+    const normativeFindings = findings.filter((f) => !f.advisory && (!pc.automation || effectOf(f, contractFor(f.ruleId)) === "decisive-nc"));
     if (normativeFindings.length) {
       return { id: pc.id, theme: pc.theme, status: "NC" as Status, findings, scs: pc.wcag, ...candidate };
     }
@@ -548,7 +554,11 @@ export function derivePackResults(audit: AuditResult, packKey: string, pageId?: 
 function withProof(ruled: Finding[], proven: Finding[]): Finding[] {
   const anchor = (f: Finding): string => `${f.file}|${f.line}|${f.selectorHint}`;
   const charged = new Set(ruled.filter((f) => !f.advisory).map(anchor));
-  return [...ruled, ...proven.filter((f) => !f.advisory && !charged.has(anchor(f)))];
+  // On one element, the ruling's words and the engine's measure: the values behind an insufficient
+  // contrast stay, whatever the model wrote (#264).
+  const measure = new Map(proven.flatMap((f) => (f.contrast && !f.advisory ? [[anchor(f), f.contrast] as const] : [])));
+  const kept = ruled.map((f) => (!f.advisory && !f.contrast && measure.has(anchor(f)) ? { ...f, contrast: measure.get(anchor(f))! } : f));
+  return [...kept, ...proven.filter((f) => !f.advisory && !charged.has(anchor(f)))];
 }
 
 /** THE FINAL VERDICT on one criterion: what every document states, after the derivation, the

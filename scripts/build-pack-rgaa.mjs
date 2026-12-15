@@ -471,6 +471,11 @@ const DECISIVE_RULE_TESTS = {
   "11.2|field-label-in-name-mismatch": ["5"],
   "11.9|form-label-in-name-mismatch": ["2"],
   "11.5|radio-checkbox-group-ungrouped": ["1"],
+  // The four tests of 3.2 ask one question at four sizes: the rule applies the threshold of the size
+  // it read. What it cannot exclude (a logo, a decorative text) is carried by the finding itself,
+  // which is then a candidate (src/standards/derive.ts `effectOf`).
+  "3.2|rendered-contrast": ["1", "2", "3", "4"],
+  "3.3|rendered-nontext-contrast": ["1"],
   "5.7|headers-attr-dangling": ["4"],
   "5.7|table-scope-invalid": ["2", "3"],
   "5.8|layout-table-data-markup": ["1"],
@@ -493,6 +498,10 @@ const DECISIVE_RATIONALE = {
   // a slide out of the frame stays exposed. Not 7.1 either, which keeps aria-hidden as a candidate.
   "12.8|dyn-focus-hidden":
     "12.8.1 asks whether « l’ordre de tabulation dans le contenu est cohérent », and its methodology walks the page with Tab and checks that « l’ordre de déplacement du focus reste cohérent relativement au contenu considéré ». Tab was pressed in the captured state and stopped on an element that nothing showed, even while it had the focus: the order goes through content that this state does not offer. Measured on the focused element, never deduced from a position out of the frame: without that measure the criterion stays open.",
+  "3.2|rendered-contrast":
+    "The displayed text and background colours are both known from the rendered page, composited, and their unrounded ratio is below the threshold of the text's size. A finding that carries a possible special case (logo, decorative text, page contrast mechanism, bold text of 18.5 to 18.66px, text of the colour of its background, text shadow) is candidate evidence.",
+  "3.3|rendered-nontext-contrast":
+    "No drawn part of the component (fill, border, outline, frame) reaches 3:1 against its surroundings, and it is neither disabled, nor identified by its text, nor left to the browser's default rendering. A finding that carries a possible special case (an icon, a frame drawn by another element, a page contrast mechanism) is candidate evidence.",
   "1.1|img-alt-missing":
     "An <img> with no alt attribute and no other text alternative fails either way: 1.1.1 if it carries information, 1.2.1 if it is decorative (alt=\"\" was required). Informative by default; 1.2 if decorative — a decorative context the engine can see is routed to 1.2 by img-alt-missing-decorative. The image of a link with no name is never charged here: its alternative is the link's name, which fails 6.2.1 (glossary, « Image porteuse d’information », note 1).",
   "1.2|img-alt-missing-decorative":
@@ -533,6 +542,9 @@ const CANDIDATE_RATIONALE = {
 // genuinely cannot distinguish the mechanism it observed; the entries below prevent a signal
 // for one numbered test from being presented to the adjudicator as evidence for its siblings.
 const CANDIDATE_RULE_TESTS = {
+  "3.2|contrast-literal": ["1", "2", "3", "4"],
+  "3.2|axe:color-contrast": ["1", "2", "3", "4"],
+  "3.2|rendered-contrast-pixel": ["1", "2", "3", "4"],
   "1.1|axe:image-alt": ["1"],
   "1.1|axe:role-img-alt": ["1"],
   "1.1|axe:svg-img-alt": ["5"],

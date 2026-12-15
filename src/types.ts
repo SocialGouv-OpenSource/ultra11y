@@ -237,6 +237,93 @@ export interface WcagUniverseData {
 }
 
 // ---- engine findings + audit result
+/** Why the background (or the foreground) of a contrast could not be settled. */
+export type ContrastUnresolved =
+  | "background-image"
+  | "gradient"
+  | "overlap" // another element is painted behind it
+  | "pseudo-element" // a ::before/::after is painted behind it
+  | "opacity" // a translucent group over something that is not resolved
+  | "no-opaque-background" // nothing in the capture paints the page's own background
+  | "colour-syntax" // a computed colour this engine does not read (oklch(), color()…)
+  | "effect" // filter, mix-blend-mode
+  | "transparent-text"
+  | "shadow" // a blurred box-shadow may draw the boundary
+  | "glyph" // an icon may identify the control, and its colour was not captured
+  | "native-rendering"; // drawn by the browser, or not: the capture does not say
+
+/** A special case of RGAA 3.2/3.3. On an `exempt` measure it applies; on a `fail` it MAY apply,
+ *  which is a question the engine cannot answer: the finding is then left to the judge. */
+export type ContrastException =
+  | "inactive"
+  | "text-identified"
+  | "browser-default"
+  | "decorative"
+  | "logo"
+  | "mechanism" // the page offers a contrast control
+  | "large-bold" // 18.5 to 18.66px bold: large for RGAA 3.2.4, not for WCAG
+  | "same-colour" // text of the very colour of its background
+  | "text-shadow"
+  | "glyph"
+  | "frame"; // another element may draw the field's boundary
+
+/** ONE CONTRAST MEASURE (#264), the record every surface reads: the finding, the judge's brief and
+ *  the report. Produced by src/rules/rendered.ts alone, from the capture alone: the same capture
+ *  gives the same records whoever judges afterwards. Colours are the composited ones, channels and
+ *  ratio unrounded, so that the comparison with the threshold can be redone. */
+export interface ContrastMeasure {
+  v: 1;
+  /** `text`: RGAA 3.2. `component`: RGAA 3.3. Measured independently of each other. */
+  subject: "text" | "component";
+  selector: string;
+  line: number;
+  /** The captured state the measure belongs to: the page id of its capture. */
+  state?: string;
+  /** What the element's own state is, in its own attributes: `aria-current="true"`, `checked`. */
+  elementState?: string;
+  outcome: "pass" | "fail" | "exempt" | "unmeasured";
+  /** A component: the drawn part that contrasts best, the one the ratio is about. */
+  part?: "fill" | "border" | "outline" | "shadow" | "glyph" | "frame";
+  foreground?: { r: number; g: number; b: number };
+  background?: { r: number; g: number; b: number };
+  fontSize?: number;
+  fontWeight?: number;
+  ratio?: number;
+  threshold: number;
+  exception?: ContrastException;
+  /** How the background was resolved: one opaque colour, several layers composited, or the
+   *  dominant colour of the element's box on the screenshot. */
+  resolved?: "opaque" | "composited" | "screenshot";
+  unresolved?: ContrastUnresolved;
+  /** What axe-core's `color-contrast` said of the same element, when it ran here. */
+  axe?: {
+    verdict: "fail" | "pass" | "undecided";
+    ratio?: number;
+    /** Why the two differ; absent when they agree. axe computed other colours, does not know the
+     *  special case, settled a background this engine does not, or reported nothing. */
+    why?: "other-colours" | "special-case" | "background-settled" | "not-reported";
+    /** axe's own reason for not deciding: `bgImage`, `bgOverlap`, `pseudoContent`… */
+    reason?: string;
+  };
+}
+
+/** What a run measured of one captured state, and what it could not. */
+export interface ContrastScope {
+  v: 1;
+  states: Record<string, { text: ContrastTally; component: ContrastTally; unmeasured: ContrastMeasure[] }>;
+}
+export type ContrastTally = Record<ContrastMeasure["outcome"], number>;
+
+/** One element axe's `color-contrast` failed or could not decide, with the values axe used. */
+export interface AxeContrast {
+  result: "fail" | "undecided";
+  target: string[];
+  html: string;
+  ratio?: number;
+  /** axe's own reason when it could not decide: `bgImage`, `bgOverlap`, `pseudoContent`… */
+  reason?: string;
+}
+
 export interface Finding {
   ruleId: string;
   criteriaId: string;
@@ -285,6 +372,10 @@ export interface Finding {
   // NAME carried by a merged dynamic finding. Optional/additive (no SCHEMA_VERSION bump) —
   // absent ⇒ the finding is not attributed to any one page.
   page?: string;
+  // THE CONTRAST MEASURE behind a contrast finding. With an `exception`, the engine measured the
+  // failure and cannot exclude a special case: a pack projects the finding as a candidate, not as
+  // a proven non-conformity. Optional/additive (no SCHEMA_VERSION bump).
+  contrast?: ContrastMeasure;
   // NON-NORMATIVE recommendation: a good-practice signal NOT backed by a testable
   // criterion of the active standard (e.g. "one h1 per page", a best-practice-only axe
   // violation, an agent-noted UX improvement). An advisory finding can NEVER flip a
@@ -822,6 +913,9 @@ export interface RenderSignals {
     ran?: boolean;
     /** The axe-core build that ran (src/axe-engine.ts). Absent on a capture that predates it. */
     engine?: AxeEngineInfo;
+    /** The elements `color-contrast` failed or could not decide, with axe's values. Absent on a
+     *  capture that predates it: the violations then say what failed, and nothing else. */
+    contrast?: AxeContrast[];
   };
   /** The page's doctype declaration, from the snapshot's meta. Absent when the capture
    *  predates the field — a different statement from an empty string ("the page had none"),
@@ -872,6 +966,9 @@ export interface PageCoverage {
    *  folded panel) and that no other captured state of the page exposes either. The defect is not
    *  this state's, and nothing these rules feed may be concluded until that content is shown. */
   unexplored?: string[];
+  /** Rendered rules that met an element they could not measure here (a text over an image, a
+   *  boundary drawn by a blurred shadow): stated in `scope.contrast`, and never a conformity. */
+  unmeasured?: string[];
   /** The capture files this page's evidence was read from (`dom.html` aside): `axtree.json`,
    *  `sr.json`, `media.json`, `probes.json`, `axe.json`, `scripts.json`, `screen.png`… What was
    *  seen and how, for the application map annex — never a verdict. */
@@ -1173,6 +1270,9 @@ export interface AuditResult {
     // frequency. Used as the CLI's `--lang auto` repo-detection signal (see
     // `resolveLang` in src/cli.ts) — never invented when no document declares one.
     langs?: string[];
+    // THE CONTRASTS of the captured states: how many were measured, and each one that could not be,
+    // with its cause. Set only when a capture carried computed styles. Optional/additive.
+    contrast?: ContrastScope;
     // Set when a `scan --sample` run was merged in: the normative page sample the dynamic
     // tier was run over (name/url/auth/notes per page, storageState paths dropped). Drives
     // the report's « Constats par page » section. Optional/additive.

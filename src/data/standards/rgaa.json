@@ -1352,16 +1352,16 @@
       },
       "automation": {
         "tests": {
-          "1": "judgment",
-          "2": "judgment",
-          "3": "judgment",
-          "4": "judgment",
+          "1": "rendered",
+          "2": "rendered",
+          "3": "rendered",
+          "4": "rendered",
           "5": "judgment"
         },
         "rules": [
           {
             "id": "axe:color-contrast",
-            "tests": ["1", "2", "3", "4", "5"],
+            "tests": ["1", "2", "3", "4"],
             "effect": "candidate",
             "rationale": "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
           },
@@ -1373,19 +1373,19 @@
           },
           {
             "id": "contrast-literal",
-            "tests": ["1", "2", "3", "4", "5"],
+            "tests": ["1", "2", "3", "4"],
             "effect": "candidate",
             "rationale": "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
           },
           {
             "id": "rendered-contrast",
-            "tests": ["1", "2", "3", "4", "5"],
-            "effect": "candidate",
-            "rationale": "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+            "tests": ["1", "2", "3", "4"],
+            "effect": "decisive-nc",
+            "rationale": "The displayed text and background colours are both known from the rendered page, composited, and their unrounded ratio is below the threshold of the text's size. A finding that carries a possible special case (logo, decorative text, page contrast mechanism, bold text of 18.5 to 18.66px, text of the colour of its background, text shadow) is candidate evidence."
           },
           {
             "id": "rendered-contrast-pixel",
-            "tests": ["1", "2", "3", "4", "5"],
+            "tests": ["1", "2", "3", "4"],
             "effect": "candidate",
             "rationale": "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
           }
@@ -1444,7 +1444,7 @@
       },
       "automation": {
         "tests": {
-          "1": "judgment",
+          "1": "rendered",
           "2": "judgment",
           "3": "judgment",
           "4": "judgment"
@@ -1452,9 +1452,9 @@
         "rules": [
           {
             "id": "rendered-nontext-contrast",
-            "tests": ["1", "2", "3", "4"],
-            "effect": "candidate",
-            "rationale": "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+            "tests": ["1"],
+            "effect": "decisive-nc",
+            "rationale": "No drawn part of the component (fill, border, outline, frame) reaches 3:1 against its surroundings, and it is neither disabled, nor identified by its text, nor left to the browser's default rendering. A finding that carries a possible special case (an icon, a frame drawn by another element, a page contrast mechanism) is candidate evidence."
           }
         ]
       }

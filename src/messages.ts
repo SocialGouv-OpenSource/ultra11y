@@ -13,7 +13,8 @@
 // written for this catalog. Params carry raw DATA (tag names, attribute values,
 // counts, small enums) — never pre-rendered phrases — so each language's template
 // controls its own wording/word order.
-import type { Lang } from "./types.js";
+import { formatRatio, toHex } from "./color.js";
+import type { ContrastException, ContrastMeasure, ContrastUnresolved, Lang } from "./types.js";
 
 export type MsgParams = Record<string, string | number>;
 type Tpl = (p: MsgParams) => string;
@@ -48,6 +49,128 @@ const axName = (p: MsgParams): Record<Lang, string> =>
           fr: ` L'arbre d'accessibilité du navigateur ne lui donne pour nom que son placeholder (« ${p.ax} »).`,
           en: ` The browser's accessibility tree gives it no name but its placeholder ("${p.ax}").`,
         };
+
+// ---- the contrast measure in words (src/rules/rendered.ts) ----
+// The record carries codes and numbers; every sentence about one, in a finding, in the judge's
+// brief or in the report, is written from the tables below.
+type Pair = Record<Lang, string>;
+const SPECIAL_CASE: Record<ContrastException, Pair> = {
+  inactive: { fr: "composant inactif", en: "inactive component" },
+  "text-identified": {
+    fr: "composant identifié par son texte, dont la limite n'est pas nécessaire",
+    en: "component identified by its text, whose boundary is not needed",
+  },
+  "browser-default": { fr: "apparence par défaut du navigateur, non modifiée", en: "browser default rendering, left unchanged" },
+  decorative: { fr: "texte décoratif", en: "decorative text" },
+  logo: { fr: "texte d'un logo", en: "text of a logo" },
+  mechanism: { fr: "mécanisme de la page donnant un contraste suffisant", en: "page mechanism giving a sufficient contrast" },
+  "large-bold": {
+    fr: "texte en gras entre 18,5px et 18,66px, agrandi pour le RGAA seulement",
+    en: "bold text between 18.5px and 18.66px, large for RGAA only",
+  },
+  "same-colour": { fr: "texte de la couleur même de son fond, donc non visible", en: "text of the very colour of its background, hence not visible" },
+  "text-shadow": { fr: "ombre portée autour du texte", en: "shadow around the text" },
+  glyph: { fr: "icône dont la couleur n'est pas prouvée", en: "icon whose colour is not proven" },
+  frame: { fr: "limite dessinée par un autre élément", en: "boundary drawn by another element" },
+};
+const NOT_MEASURED: Record<ContrastUnresolved, Pair> = {
+  "background-image": { fr: "image de fond", en: "background image" },
+  gradient: { fr: "dégradé", en: "gradient" },
+  overlap: { fr: "autre élément peint derrière", en: "another element painted behind" },
+  "pseudo-element": { fr: "pseudo-élément peint derrière", en: "pseudo-element painted behind" },
+  opacity: { fr: "opacité sur un fond non résolu", en: "opacity over an unresolved background" },
+  "no-opaque-background": { fr: "aucun fond opaque dans la capture", en: "no opaque background in the capture" },
+  "colour-syntax": { fr: "couleur absente de la capture ou de syntaxe non lue", en: "colour missing from the capture, or in a syntax not read" },
+  effect: { fr: "filtre ou mode de fusion", en: "filter or blend mode" },
+  "transparent-text": { fr: "texte transparent", en: "transparent text" },
+  shadow: { fr: "ombre floue", en: "blurred shadow" },
+  glyph: { fr: "icône dont la couleur n'est pas prouvée", en: "icon whose colour is not proven" },
+  "native-rendering": { fr: "rendu du navigateur, non décrit par la capture", en: "browser rendering, not described by the capture" },
+};
+const DIFFERS: Record<string, Pair> = {
+  "other-colours": { fr: "les couleurs calculées ici atteignent le seuil", en: "the colours computed here reach the threshold" },
+  "special-case": { fr: "un cas particulier du critère s'applique", en: "a special case of the criterion applies" },
+  "background-settled": { fr: "le fond n'a pas pu être établi ici", en: "the background could not be settled here" },
+  "not-reported": { fr: "axe-core n'a rien signalé", en: "axe-core reported nothing" },
+};
+const PART: Record<string, Pair> = {
+  text: { fr: "texte", en: "text" },
+  fill: { fr: "fond du composant", en: "component fill" },
+  border: { fr: "bordure", en: "border" },
+  outline: { fr: "contour", en: "outline" },
+  shadow: { fr: "ombre", en: "shadow" },
+  glyph: { fr: "icône", en: "icon" },
+  frame: { fr: "cadre d'un autre élément", en: "frame of another element" },
+};
+const RESOLVED: Record<string, Pair> = {
+  opaque: { fr: "fond opaque", en: "opaque background" },
+  composited: { fr: "couleurs composées avec les transparences", en: "colours composited through the transparencies" },
+  screenshot: { fr: "fond lu sur la capture d'écran", en: "background read on the screenshot" },
+};
+
+/** The values of a measure as message parameters: data, never phrases. */
+export function contrastParams(m: ContrastMeasure, control = ""): MsgParams {
+  return {
+    ratio: formatRatio(m.ratio ?? 0),
+    min: m.threshold,
+    ...(m.subject === "text" ? { textSize: m.threshold === 3 ? "large" : "normal" } : { control }),
+    part: m.part ?? "text",
+    ...(m.foreground && m.background ? { fg: toHex(m.foreground), bg: toHex(m.background) } : {}),
+    ...(m.fontSize !== undefined ? { size: m.fontSize, weight: m.fontWeight ?? 400 } : {}),
+    ...(m.resolved ? { resolved: m.resolved } : {}),
+    ...(m.exception ? { exception: m.exception } : {}),
+    ...(m.axe?.why ? { axe: m.axe.why } : {}),
+    ...(m.axe?.verdict === "undecided" ? { axeUndecided: m.axe.reason ?? "?" } : {}),
+  };
+}
+
+const values = (p: MsgParams, lang: Lang): string => {
+  const size = p.size === undefined ? "" : lang === "fr" ? `, ${p.size}px, graisse ${p.weight}` : `, ${p.size}px, weight ${p.weight}`;
+  const how = RESOLVED[String(p.resolved)]?.[lang];
+  return `${PART[String(p.part)]?.[lang] ?? p.part} ${p.fg} ${lang === "fr" ? "sur" : "on"} ${p.bg}${size}${how ? `, ${how}` : ""}`;
+};
+const confronted = (p: MsgParams, lang: Lang): string => {
+  if (p.axeUndecided !== undefined) return lang === "fr" ? `axe-core n'a pas pu trancher (${p.axeUndecided})` : `axe-core could not decide (${p.axeUndecided})`;
+  if (p.axe === undefined) return "";
+  return p.axe === "not-reported"
+    ? DIFFERS["not-reported"]![lang]
+    : `${lang === "fr" ? "axe-core relève un échec" : "axe-core reports a failure"}: ${DIFFERS[String(p.axe)]?.[lang] ?? p.axe}`;
+};
+
+/** What a reader needs to check the ratio. Empty on a finding written before the record existed. */
+function contrastDetail(p: MsgParams, lang: Lang): string {
+  if (p.fg === undefined) return "";
+  const doubt = p.exception === undefined ? "" : SPECIAL_CASE[p.exception as ContrastException]?.[lang];
+  const axe = confronted(p, lang);
+  return [
+    ` ${lang === "fr" ? "Mesuré" : "Measured"}: ${values(p, lang)}.`,
+    doubt ? (lang === "fr" ? ` À vérifier, un cas particulier peut s'appliquer : ${doubt}.` : ` To check, a special case may apply: ${doubt}.`) : "",
+    axe ? ` ${axe[0]!.toUpperCase()}${axe.slice(1)}.` : "",
+  ]
+    .join("")
+    .replace(/(Mesuré|échec):/g, "$1 :");
+}
+
+export const contrastCause = (cause: ContrastUnresolved, lang: Lang): string => NOT_MEASURED[cause][lang];
+
+/** One measure on one line: what was measured, against what, and what it gives. */
+export function contrastLine(m: ContrastMeasure, lang: Lang): string {
+  const fr = lang === "fr";
+  const p = contrastParams(m);
+  const noun =
+    m.subject === "text" ? (fr ? "couleur calculée du texte" : "computed text colour") : fr ? "couleurs calculées du composant" : "computed component colours";
+  const subject = m.elementState ? `${noun} [${m.elementState}]` : noun;
+  const threshold = fr ? `seuil ${m.threshold}:1` : `threshold ${m.threshold}:1`;
+  const axe = confronted(p, lang).replace("échec:", "échec :");
+  const tail = axe ? `; ${axe}` : "";
+  if (m.outcome === "unmeasured")
+    return `${subject} — ${fr ? "NON MESURÉ, cause :" : "NOT MEASURED, cause:"} ${contrastCause(m.unresolved ?? "colour-syntax", lang)} (${threshold})${tail}`;
+  const special = m.exception ? SPECIAL_CASE[m.exception][lang] : "";
+  if (m.outcome === "exempt") return `${subject} — ${fr ? "hors du critère, cas particulier :" : "outside the criterion, special case:"} ${special}${tail}`;
+  const doubt = special ? `; ${fr ? "cas particulier possible :" : "possible special case:"} ${special}` : "";
+  const verdict = m.outcome === "pass" ? (fr ? "suffisant" : "sufficient") : fr ? "INSUFFISANT" : "INSUFFICIENT";
+  return `${subject} ${values(p, lang).replace(/^(text|texte) /, "")} — ${p.ratio}:1 (${threshold}, ${verdict})${doubt}${tail}`;
+}
 
 export const MSG_CATALOG: Record<string, MsgEntry> = {
   // ---- Document rules (src/rules/pdf.ts) ----
@@ -552,9 +675,9 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
   "rendered-contrast": {
     message: {
       fr: (p) =>
-        `Contraste insuffisant au rendu : ratio ${p.ratio}:1 entre le texte et son fond effectif (minimum ${p.min}:1 pour du texte ${p.textSize === "large" ? "large" : "normal"}).`,
+        `Contraste insuffisant au rendu : ratio ${p.ratio}:1 entre le texte et son fond effectif (minimum ${p.min}:1 pour du texte ${p.textSize === "large" ? "large" : "normal"}).${contrastDetail(p, "fr")}`,
       en: (p) =>
-        `Insufficient contrast at render: ${p.ratio}:1 between the text and its effective background (minimum ${p.min}:1 for ${p.textSize === "large" ? "large" : "normal"} text).`,
+        `Insufficient contrast at render: ${p.ratio}:1 between the text and its effective background (minimum ${p.min}:1 for ${p.textSize === "large" ? "large" : "normal"} text).${contrastDetail(p, "en")}`,
     },
     remediation: {
       fr: (p) => `Assombrissez le texte ou éclaircissez le fond pour atteindre au moins ${p.min}:1 (mesuré sur les styles calculés de la page rendue).`,
@@ -564,15 +687,25 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
   "rendered-contrast-pixel": {
     message: {
       fr: (p) =>
-        `Contraste insuffisant mesuré sur la capture d'écran : ratio ${p.ratio}:1 (minimum ${p.min}:1 pour du texte ${p.textSize === "large" ? "large" : "normal"}). Le fond vient d'une image ou d'un dégradé, invisible aux styles calculés.`,
+        `Contraste insuffisant mesuré sur la capture d'écran : ratio ${p.ratio}:1 (minimum ${p.min}:1 pour du texte ${p.textSize === "large" ? "large" : "normal"}). Le fond vient d'une image, d'un dégradé ou d'un autre élément, invisible aux styles calculés.${contrastDetail(p, "fr")}`,
       en: (p) =>
-        `Insufficient contrast measured on the screenshot: ${p.ratio}:1 (minimum ${p.min}:1 for ${p.textSize === "large" ? "large" : "normal"} text). The background comes from an image or gradient, which computed styles cannot express.`,
+        `Insufficient contrast measured on the screenshot: ${p.ratio}:1 (minimum ${p.min}:1 for ${p.textSize === "large" ? "large" : "normal"} text). The background comes from an image, a gradient or another element, which computed styles cannot express.${contrastDetail(p, "en")}`,
     },
     remediation: {
       fr: (p) =>
         `Garantissez au moins ${p.min}:1 sur toute la zone : ajoutez un fond opaque sous le texte, un voile, ou une ombre portée. Le fond a été mesuré sur les pixels de la zone occupée par le texte.`,
       en: (p) =>
         `Guarantee at least ${p.min}:1 across the whole area: add an opaque backing behind the text, a scrim, or a text shadow. The background was measured on the pixels of the text's own box.`,
+    },
+  },
+  "axe-contrast-disagreement": {
+    message: {
+      fr: (p) => `${p.help} (axe : color-contrast). ultra11y ne conclut pas comme axe-core sur cet élément : ${DIFFERS[String(p.why)]?.fr ?? p.why}.`,
+      en: (p) => `${p.help} (axe: color-contrast). ultra11y does not conclude like axe-core on this element: ${DIFFERS[String(p.why)]?.en ?? p.why}.`,
+    },
+    remediation: {
+      fr: () => `Relevez les deux couleurs réellement affichées sur l'élément, puis corrigez-les si leur contraste est sous le seuil.`,
+      en: () => `Read the two colours actually displayed on the element, then fix them if their contrast is below the threshold.`,
     },
   },
   "rendered-link-colour-only": {
@@ -593,9 +726,9 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
   "rendered-nontext-contrast": {
     message: {
       fr: (p) =>
-        `Limite du composant <${p.control}> non perceptible : ni son fond (${p.ratio}:1 avec l'environnement) ni sa bordure n'atteignent 3:1 — rien n'indique visuellement où commence le champ.`,
+        `Limite du composant <${p.control}> non perceptible : rien de ce qu'il dessine (fond, bordure, contour, icône) n'atteint 3:1 ; le mieux contrasté est à ${p.ratio}:1.${contrastDetail(p, "fr")}`,
       en: (p) =>
-        `The <${p.control}> boundary is not perceivable: neither its fill (${p.ratio}:1 against its surroundings) nor its border reaches 3:1 — nothing shows visually where the control begins.`,
+        `The <${p.control}> boundary is not perceivable: nothing it draws (fill, border, outline, icon) reaches 3:1; the best contrasted part is at ${p.ratio}:1.${contrastDetail(p, "en")}`,
     },
     remediation: {
       fr: () =>

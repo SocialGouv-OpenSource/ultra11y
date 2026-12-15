@@ -736,11 +736,11 @@ var require_parse = __commonJS({
       return value.replace(/\\(.)/g, "$1");
     };
     var hasRepeatedCharPrefixOverlap = (branches) => {
-      const values = branches.map(normalizeSimpleBranch).filter(Boolean);
-      for (let i = 0; i < values.length; i++) {
-        for (let j = i + 1; j < values.length; j++) {
-          const a2 = values[i];
-          const b = values[j];
+      const values2 = branches.map(normalizeSimpleBranch).filter(Boolean);
+      for (let i = 0; i < values2.length; i++) {
+        for (let j = i + 1; j < values2.length; j++) {
+          const a2 = values2[i];
+          const b = values2[j];
           const char = a2[0];
           if (!char || a2 !== char.repeat(a2.length) || b !== char.repeat(b.length)) {
             continue;
@@ -23817,7 +23817,17 @@ var COLLECTED_CSS = [
   "borderBottomColor",
   "borderLeftColor",
   "boxShadow",
-  "cursor"
+  "cursor",
+  // What a contrast is measured through (#264): what paints behind what, what alters the colours
+  // once painted, the colour of an SVG text, and whether the browser or the author draws a control.
+  "zIndex",
+  "filter",
+  "mixBlendMode",
+  "textShadow",
+  "fill",
+  "appearance",
+  "colorScheme",
+  "accentColor"
 ];
 var COLLECT_MAX_ELEMENTS = 5e3;
 var LOADING_STATE = `(() => {
@@ -24421,11 +24431,11 @@ async function cdpListeners(s2) {
     await s2.send("DOM.getDocument", { depth: 0 });
     const docId = await evaluate("document");
     if (!docId) throw new Error("no document object");
-    const all = pageListeners(
+    const all2 = pageListeners(
       (await s2.send("DOMDebugger.getEventListeners", { objectId: docId, depth: -1, pierce: false })).listeners ?? []
     );
     const byNode = /* @__PURE__ */ new Map();
-    for (const l of all) {
+    for (const l of all2) {
       if (l.backendNodeId === void 0 || !WATCHED.has(l.type)) continue;
       const set = byNode.get(l.backendNodeId) ?? /* @__PURE__ */ new Set();
       set.add(l.type);
@@ -26353,6 +26363,94 @@ function attachSignals(doc) {
   if (Object.keys(signals).length) doc.signals = signals;
 }
 
+// src/color.ts
+var NAMED = {
+  transparent: { r: 0, g: 0, b: 0, a: 0 },
+  white: { r: 255, g: 255, b: 255, a: 1 },
+  black: { r: 0, g: 0, b: 0, a: 1 },
+  red: { r: 255, g: 0, b: 0, a: 1 },
+  lime: { r: 0, g: 255, b: 0, a: 1 },
+  green: { r: 0, g: 128, b: 0, a: 1 },
+  blue: { r: 0, g: 0, b: 255, a: 1 },
+  yellow: { r: 255, g: 255, b: 0, a: 1 },
+  cyan: { r: 0, g: 255, b: 255, a: 1 },
+  aqua: { r: 0, g: 255, b: 255, a: 1 },
+  magenta: { r: 255, g: 0, b: 255, a: 1 },
+  fuchsia: { r: 255, g: 0, b: 255, a: 1 },
+  silver: { r: 192, g: 192, b: 192, a: 1 },
+  gray: { r: 128, g: 128, b: 128, a: 1 },
+  grey: { r: 128, g: 128, b: 128, a: 1 },
+  maroon: { r: 128, g: 0, b: 0, a: 1 },
+  olive: { r: 128, g: 128, b: 0, a: 1 },
+  purple: { r: 128, g: 0, b: 128, a: 1 },
+  teal: { r: 0, g: 128, b: 128, a: 1 },
+  navy: { r: 0, g: 0, b: 128, a: 1 },
+  orange: { r: 255, g: 165, b: 0, a: 1 }
+};
+function hex(part) {
+  return parseInt(part.length === 1 ? part + part : part, 16);
+}
+function parseColor(input) {
+  const s2 = input.trim().toLowerCase();
+  if (!s2) return null;
+  if (s2 in NAMED) return { ...NAMED[s2] };
+  if (s2.startsWith("#")) {
+    const h3 = s2.slice(1);
+    if (/^[0-9a-f]{3}$/.test(h3)) return { r: hex(h3[0]), g: hex(h3[1]), b: hex(h3[2]), a: 1 };
+    if (/^[0-9a-f]{4}$/.test(h3)) return { r: hex(h3[0]), g: hex(h3[1]), b: hex(h3[2]), a: hex(h3[3]) / 255 };
+    if (/^[0-9a-f]{6}$/.test(h3)) return { r: hex(h3.slice(0, 2)), g: hex(h3.slice(2, 4)), b: hex(h3.slice(4, 6)), a: 1 };
+    if (/^[0-9a-f]{8}$/.test(h3)) return { r: hex(h3.slice(0, 2)), g: hex(h3.slice(2, 4)), b: hex(h3.slice(4, 6)), a: hex(h3.slice(6, 8)) / 255 };
+    return null;
+  }
+  const m3 = /^rgba?\(([^)]+)\)$/.exec(s2);
+  if (m3) {
+    const parts = m3[1].split(/[,/\s]+/).filter(Boolean);
+    if (parts.length < 3) return null;
+    const chan = (p2) => p2.endsWith("%") ? Math.round(parseFloat(p2) / 100 * 255) : parseFloat(p2);
+    const r2 = chan(parts[0]);
+    const g = chan(parts[1]);
+    const b = chan(parts[2]);
+    const a2 = parts[3] !== void 0 ? parts[3].endsWith("%") ? parseFloat(parts[3]) / 100 : parseFloat(parts[3]) : 1;
+    if ([r2, g, b, a2].some((n) => Number.isNaN(n))) return null;
+    return { r: r2, g, b, a: a2 };
+  }
+  return null;
+}
+function channelLuminance(c) {
+  const cs = c / 255;
+  return cs <= 0.03928 ? cs / 12.92 : ((cs + 0.055) / 1.055) ** 2.4;
+}
+function relativeLuminance({ r: r2, g, b }) {
+  return 0.2126 * channelLuminance(r2) + 0.7152 * channelLuminance(g) + 0.0722 * channelLuminance(b);
+}
+function contrastRatio(a2, b) {
+  const la = relativeLuminance(a2);
+  const lb = relativeLuminance(b);
+  const [hi, lo] = la >= lb ? [la, lb] : [lb, la];
+  return (hi + 0.05) / (lo + 0.05);
+}
+function over(top, under) {
+  const a2 = top.a + under.a * (1 - top.a);
+  if (a2 === 0) return { r: 0, g: 0, b: 0, a: 0 };
+  const mix = (t3, u2) => (t3 * top.a + u2 * under.a * (1 - top.a)) / a2;
+  return { r: mix(top.r, under.r), g: mix(top.g, under.g), b: mix(top.b, under.b), a: a2 };
+}
+function toHex({ r: r2, g, b }) {
+  return `#${[r2, g, b].map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")}`;
+}
+var formatRatio = (ratio) => (Math.floor(ratio * 100 + 1e-9) / 100).toFixed(2);
+function parseInlineStyle(style) {
+  const out = /* @__PURE__ */ new Map();
+  for (const decl of style.split(";")) {
+    const i = decl.indexOf(":");
+    if (i === -1) continue;
+    const prop = decl.slice(0, i).trim().toLowerCase();
+    const val = decl.slice(i + 1).trim();
+    if (prop && val) out.set(prop, val);
+  }
+  return out;
+}
+
 // src/messages.ts
 var BUTTON_KIND = {
   submit: { fr: "Bouton d'envoi d'un formulaire", en: "Submit button of a form" },
@@ -26370,6 +26468,110 @@ var axName = (p2) => p2.ax === void 0 ? { fr: "", en: "" } : p2.ax === "" ? { fr
   fr: ` L'arbre d'accessibilit\xE9 du navigateur ne lui donne pour nom que son placeholder (\xAB ${p2.ax} \xBB).`,
   en: ` The browser's accessibility tree gives it no name but its placeholder ("${p2.ax}").`
 };
+var SPECIAL_CASE = {
+  inactive: { fr: "composant inactif", en: "inactive component" },
+  "text-identified": {
+    fr: "composant identifi\xE9 par son texte, dont la limite n'est pas n\xE9cessaire",
+    en: "component identified by its text, whose boundary is not needed"
+  },
+  "browser-default": { fr: "apparence par d\xE9faut du navigateur, non modifi\xE9e", en: "browser default rendering, left unchanged" },
+  decorative: { fr: "texte d\xE9coratif", en: "decorative text" },
+  logo: { fr: "texte d'un logo", en: "text of a logo" },
+  mechanism: { fr: "m\xE9canisme de la page donnant un contraste suffisant", en: "page mechanism giving a sufficient contrast" },
+  "large-bold": {
+    fr: "texte en gras entre 18,5px et 18,66px, agrandi pour le RGAA seulement",
+    en: "bold text between 18.5px and 18.66px, large for RGAA only"
+  },
+  "same-colour": { fr: "texte de la couleur m\xEAme de son fond, donc non visible", en: "text of the very colour of its background, hence not visible" },
+  "text-shadow": { fr: "ombre port\xE9e autour du texte", en: "shadow around the text" },
+  glyph: { fr: "ic\xF4ne dont la couleur n'est pas prouv\xE9e", en: "icon whose colour is not proven" },
+  frame: { fr: "limite dessin\xE9e par un autre \xE9l\xE9ment", en: "boundary drawn by another element" }
+};
+var NOT_MEASURED = {
+  "background-image": { fr: "image de fond", en: "background image" },
+  gradient: { fr: "d\xE9grad\xE9", en: "gradient" },
+  overlap: { fr: "autre \xE9l\xE9ment peint derri\xE8re", en: "another element painted behind" },
+  "pseudo-element": { fr: "pseudo-\xE9l\xE9ment peint derri\xE8re", en: "pseudo-element painted behind" },
+  opacity: { fr: "opacit\xE9 sur un fond non r\xE9solu", en: "opacity over an unresolved background" },
+  "no-opaque-background": { fr: "aucun fond opaque dans la capture", en: "no opaque background in the capture" },
+  "colour-syntax": { fr: "couleur absente de la capture ou de syntaxe non lue", en: "colour missing from the capture, or in a syntax not read" },
+  effect: { fr: "filtre ou mode de fusion", en: "filter or blend mode" },
+  "transparent-text": { fr: "texte transparent", en: "transparent text" },
+  shadow: { fr: "ombre floue", en: "blurred shadow" },
+  glyph: { fr: "ic\xF4ne dont la couleur n'est pas prouv\xE9e", en: "icon whose colour is not proven" },
+  "native-rendering": { fr: "rendu du navigateur, non d\xE9crit par la capture", en: "browser rendering, not described by the capture" }
+};
+var DIFFERS = {
+  "other-colours": { fr: "les couleurs calcul\xE9es ici atteignent le seuil", en: "the colours computed here reach the threshold" },
+  "special-case": { fr: "un cas particulier du crit\xE8re s'applique", en: "a special case of the criterion applies" },
+  "background-settled": { fr: "le fond n'a pas pu \xEAtre \xE9tabli ici", en: "the background could not be settled here" },
+  "not-reported": { fr: "axe-core n'a rien signal\xE9", en: "axe-core reported nothing" }
+};
+var PART = {
+  text: { fr: "texte", en: "text" },
+  fill: { fr: "fond du composant", en: "component fill" },
+  border: { fr: "bordure", en: "border" },
+  outline: { fr: "contour", en: "outline" },
+  shadow: { fr: "ombre", en: "shadow" },
+  glyph: { fr: "ic\xF4ne", en: "icon" },
+  frame: { fr: "cadre d'un autre \xE9l\xE9ment", en: "frame of another element" }
+};
+var RESOLVED = {
+  opaque: { fr: "fond opaque", en: "opaque background" },
+  composited: { fr: "couleurs compos\xE9es avec les transparences", en: "colours composited through the transparencies" },
+  screenshot: { fr: "fond lu sur la capture d'\xE9cran", en: "background read on the screenshot" }
+};
+function contrastParams(m3, control = "") {
+  return {
+    ratio: formatRatio(m3.ratio ?? 0),
+    min: m3.threshold,
+    ...m3.subject === "text" ? { textSize: m3.threshold === 3 ? "large" : "normal" } : { control },
+    part: m3.part ?? "text",
+    ...m3.foreground && m3.background ? { fg: toHex(m3.foreground), bg: toHex(m3.background) } : {},
+    ...m3.fontSize !== void 0 ? { size: m3.fontSize, weight: m3.fontWeight ?? 400 } : {},
+    ...m3.resolved ? { resolved: m3.resolved } : {},
+    ...m3.exception ? { exception: m3.exception } : {},
+    ...m3.axe?.why ? { axe: m3.axe.why } : {},
+    ...m3.axe?.verdict === "undecided" ? { axeUndecided: m3.axe.reason ?? "?" } : {}
+  };
+}
+var values = (p2, lang) => {
+  const size2 = p2.size === void 0 ? "" : lang === "fr" ? `, ${p2.size}px, graisse ${p2.weight}` : `, ${p2.size}px, weight ${p2.weight}`;
+  const how = RESOLVED[String(p2.resolved)]?.[lang];
+  return `${PART[String(p2.part)]?.[lang] ?? p2.part} ${p2.fg} ${lang === "fr" ? "sur" : "on"} ${p2.bg}${size2}${how ? `, ${how}` : ""}`;
+};
+var confronted = (p2, lang) => {
+  if (p2.axeUndecided !== void 0) return lang === "fr" ? `axe-core n'a pas pu trancher (${p2.axeUndecided})` : `axe-core could not decide (${p2.axeUndecided})`;
+  if (p2.axe === void 0) return "";
+  return p2.axe === "not-reported" ? DIFFERS["not-reported"][lang] : `${lang === "fr" ? "axe-core rel\xE8ve un \xE9chec" : "axe-core reports a failure"}: ${DIFFERS[String(p2.axe)]?.[lang] ?? p2.axe}`;
+};
+function contrastDetail(p2, lang) {
+  if (p2.fg === void 0) return "";
+  const doubt = p2.exception === void 0 ? "" : SPECIAL_CASE[p2.exception]?.[lang];
+  const axe = confronted(p2, lang);
+  return [
+    ` ${lang === "fr" ? "Mesur\xE9" : "Measured"}: ${values(p2, lang)}.`,
+    doubt ? lang === "fr" ? ` \xC0 v\xE9rifier, un cas particulier peut s'appliquer : ${doubt}.` : ` To check, a special case may apply: ${doubt}.` : "",
+    axe ? ` ${axe[0].toUpperCase()}${axe.slice(1)}.` : ""
+  ].join("").replace(/(Mesuré|échec):/g, "$1 :");
+}
+var contrastCause = (cause, lang) => NOT_MEASURED[cause][lang];
+function contrastLine(m3, lang) {
+  const fr2 = lang === "fr";
+  const p2 = contrastParams(m3);
+  const noun = m3.subject === "text" ? fr2 ? "couleur calcul\xE9e du texte" : "computed text colour" : fr2 ? "couleurs calcul\xE9es du composant" : "computed component colours";
+  const subject = m3.elementState ? `${noun} [${m3.elementState}]` : noun;
+  const threshold = fr2 ? `seuil ${m3.threshold}:1` : `threshold ${m3.threshold}:1`;
+  const axe = confronted(p2, lang).replace("\xE9chec:", "\xE9chec :");
+  const tail = axe ? `; ${axe}` : "";
+  if (m3.outcome === "unmeasured")
+    return `${subject} \u2014 ${fr2 ? "NON MESUR\xC9, cause :" : "NOT MEASURED, cause:"} ${contrastCause(m3.unresolved ?? "colour-syntax", lang)} (${threshold})${tail}`;
+  const special = m3.exception ? SPECIAL_CASE[m3.exception][lang] : "";
+  if (m3.outcome === "exempt") return `${subject} \u2014 ${fr2 ? "hors du crit\xE8re, cas particulier :" : "outside the criterion, special case:"} ${special}${tail}`;
+  const doubt = special ? `; ${fr2 ? "cas particulier possible :" : "possible special case:"} ${special}` : "";
+  const verdict = m3.outcome === "pass" ? fr2 ? "suffisant" : "sufficient" : fr2 ? "INSUFFISANT" : "INSUFFICIENT";
+  return `${subject} ${values(p2, lang).replace(/^(text|texte) /, "")} \u2014 ${p2.ratio}:1 (${threshold}, ${verdict})${doubt}${tail}`;
+}
 var MSG_CATALOG = {
   // ---- Document rules (src/rules/pdf.ts) ----
   "pdf-untagged": {
@@ -26836,8 +27038,8 @@ var MSG_CATALOG = {
   // computed style, or a region of the screenshot. An auditor can go and re-check either.
   "rendered-contrast": {
     message: {
-      fr: (p2) => `Contraste insuffisant au rendu : ratio ${p2.ratio}:1 entre le texte et son fond effectif (minimum ${p2.min}:1 pour du texte ${p2.textSize === "large" ? "large" : "normal"}).`,
-      en: (p2) => `Insufficient contrast at render: ${p2.ratio}:1 between the text and its effective background (minimum ${p2.min}:1 for ${p2.textSize === "large" ? "large" : "normal"} text).`
+      fr: (p2) => `Contraste insuffisant au rendu : ratio ${p2.ratio}:1 entre le texte et son fond effectif (minimum ${p2.min}:1 pour du texte ${p2.textSize === "large" ? "large" : "normal"}).${contrastDetail(p2, "fr")}`,
+      en: (p2) => `Insufficient contrast at render: ${p2.ratio}:1 between the text and its effective background (minimum ${p2.min}:1 for ${p2.textSize === "large" ? "large" : "normal"} text).${contrastDetail(p2, "en")}`
     },
     remediation: {
       fr: (p2) => `Assombrissez le texte ou \xE9claircissez le fond pour atteindre au moins ${p2.min}:1 (mesur\xE9 sur les styles calcul\xE9s de la page rendue).`,
@@ -26846,12 +27048,22 @@ var MSG_CATALOG = {
   },
   "rendered-contrast-pixel": {
     message: {
-      fr: (p2) => `Contraste insuffisant mesur\xE9 sur la capture d'\xE9cran : ratio ${p2.ratio}:1 (minimum ${p2.min}:1 pour du texte ${p2.textSize === "large" ? "large" : "normal"}). Le fond vient d'une image ou d'un d\xE9grad\xE9, invisible aux styles calcul\xE9s.`,
-      en: (p2) => `Insufficient contrast measured on the screenshot: ${p2.ratio}:1 (minimum ${p2.min}:1 for ${p2.textSize === "large" ? "large" : "normal"} text). The background comes from an image or gradient, which computed styles cannot express.`
+      fr: (p2) => `Contraste insuffisant mesur\xE9 sur la capture d'\xE9cran : ratio ${p2.ratio}:1 (minimum ${p2.min}:1 pour du texte ${p2.textSize === "large" ? "large" : "normal"}). Le fond vient d'une image, d'un d\xE9grad\xE9 ou d'un autre \xE9l\xE9ment, invisible aux styles calcul\xE9s.${contrastDetail(p2, "fr")}`,
+      en: (p2) => `Insufficient contrast measured on the screenshot: ${p2.ratio}:1 (minimum ${p2.min}:1 for ${p2.textSize === "large" ? "large" : "normal"} text). The background comes from an image, a gradient or another element, which computed styles cannot express.${contrastDetail(p2, "en")}`
     },
     remediation: {
       fr: (p2) => `Garantissez au moins ${p2.min}:1 sur toute la zone : ajoutez un fond opaque sous le texte, un voile, ou une ombre port\xE9e. Le fond a \xE9t\xE9 mesur\xE9 sur les pixels de la zone occup\xE9e par le texte.`,
       en: (p2) => `Guarantee at least ${p2.min}:1 across the whole area: add an opaque backing behind the text, a scrim, or a text shadow. The background was measured on the pixels of the text's own box.`
+    }
+  },
+  "axe-contrast-disagreement": {
+    message: {
+      fr: (p2) => `${p2.help} (axe : color-contrast). ultra11y ne conclut pas comme axe-core sur cet \xE9l\xE9ment : ${DIFFERS[String(p2.why)]?.fr ?? p2.why}.`,
+      en: (p2) => `${p2.help} (axe: color-contrast). ultra11y does not conclude like axe-core on this element: ${DIFFERS[String(p2.why)]?.en ?? p2.why}.`
+    },
+    remediation: {
+      fr: () => `Relevez les deux couleurs r\xE9ellement affich\xE9es sur l'\xE9l\xE9ment, puis corrigez-les si leur contraste est sous le seuil.`,
+      en: () => `Read the two colours actually displayed on the element, then fix them if their contrast is below the threshold.`
     }
   },
   "rendered-link-colour-only": {
@@ -26866,8 +27078,8 @@ var MSG_CATALOG = {
   },
   "rendered-nontext-contrast": {
     message: {
-      fr: (p2) => `Limite du composant <${p2.control}> non perceptible : ni son fond (${p2.ratio}:1 avec l'environnement) ni sa bordure n'atteignent 3:1 \u2014 rien n'indique visuellement o\xF9 commence le champ.`,
-      en: (p2) => `The <${p2.control}> boundary is not perceivable: neither its fill (${p2.ratio}:1 against its surroundings) nor its border reaches 3:1 \u2014 nothing shows visually where the control begins.`
+      fr: (p2) => `Limite du composant <${p2.control}> non perceptible : rien de ce qu'il dessine (fond, bordure, contour, ic\xF4ne) n'atteint 3:1 ; le mieux contrast\xE9 est \xE0 ${p2.ratio}:1.${contrastDetail(p2, "fr")}`,
+      en: (p2) => `The <${p2.control}> boundary is not perceivable: nothing it draws (fill, border, outline, icon) reaches 3:1; the best contrasted part is at ${p2.ratio}:1.${contrastDetail(p2, "en")}`
     },
     remediation: {
       fr: () => `Donnez au composant une bordure visible contrastant \xE0 3:1 avec le fond environnant, ou un fond distinct du fond environnant \xE0 3:1. Un box-shadow ou un outline visible conviennent aussi.`,
@@ -27865,6 +28077,7 @@ function toFinding(doc, ruleId, def, rf, ruleAdvisory) {
     remediation: entry2.remediation.en(params),
     msg: rf.params ? { id: rf.msgId, params: rf.params } : { id: rf.msgId },
     snippet: snippet(doc, rf.el),
+    ...rf.contrast ? { contrast: rf.contrast } : {},
     // Only carry source offsets when they index into the *real* file. For lossy
     // JSX/TSX the offsets are into the transformed HTML string, so `fix` must not
     // edit by range and finding identity falls back to line/selector.
@@ -27915,84 +28128,6 @@ function rendersNativeLink(doc, el) {
 
 // src/rules/rendered.ts
 import { readFileSync as readFileSync4 } from "fs";
-
-// src/color.ts
-var NAMED = {
-  transparent: { r: 0, g: 0, b: 0, a: 0 },
-  white: { r: 255, g: 255, b: 255, a: 1 },
-  black: { r: 0, g: 0, b: 0, a: 1 },
-  red: { r: 255, g: 0, b: 0, a: 1 },
-  lime: { r: 0, g: 255, b: 0, a: 1 },
-  green: { r: 0, g: 128, b: 0, a: 1 },
-  blue: { r: 0, g: 0, b: 255, a: 1 },
-  yellow: { r: 255, g: 255, b: 0, a: 1 },
-  cyan: { r: 0, g: 255, b: 255, a: 1 },
-  aqua: { r: 0, g: 255, b: 255, a: 1 },
-  magenta: { r: 255, g: 0, b: 255, a: 1 },
-  fuchsia: { r: 255, g: 0, b: 255, a: 1 },
-  silver: { r: 192, g: 192, b: 192, a: 1 },
-  gray: { r: 128, g: 128, b: 128, a: 1 },
-  grey: { r: 128, g: 128, b: 128, a: 1 },
-  maroon: { r: 128, g: 0, b: 0, a: 1 },
-  olive: { r: 128, g: 128, b: 0, a: 1 },
-  purple: { r: 128, g: 0, b: 128, a: 1 },
-  teal: { r: 0, g: 128, b: 128, a: 1 },
-  navy: { r: 0, g: 0, b: 128, a: 1 },
-  orange: { r: 255, g: 165, b: 0, a: 1 }
-};
-function hex(part) {
-  return parseInt(part.length === 1 ? part + part : part, 16);
-}
-function parseColor(input) {
-  const s2 = input.trim().toLowerCase();
-  if (!s2) return null;
-  if (s2 in NAMED) return { ...NAMED[s2] };
-  if (s2.startsWith("#")) {
-    const h3 = s2.slice(1);
-    if (/^[0-9a-f]{3}$/.test(h3)) return { r: hex(h3[0]), g: hex(h3[1]), b: hex(h3[2]), a: 1 };
-    if (/^[0-9a-f]{4}$/.test(h3)) return { r: hex(h3[0]), g: hex(h3[1]), b: hex(h3[2]), a: hex(h3[3]) / 255 };
-    if (/^[0-9a-f]{6}$/.test(h3)) return { r: hex(h3.slice(0, 2)), g: hex(h3.slice(2, 4)), b: hex(h3.slice(4, 6)), a: 1 };
-    if (/^[0-9a-f]{8}$/.test(h3)) return { r: hex(h3.slice(0, 2)), g: hex(h3.slice(2, 4)), b: hex(h3.slice(4, 6)), a: hex(h3.slice(6, 8)) / 255 };
-    return null;
-  }
-  const m3 = /^rgba?\(([^)]+)\)$/.exec(s2);
-  if (m3) {
-    const parts = m3[1].split(/[,/\s]+/).filter(Boolean);
-    if (parts.length < 3) return null;
-    const chan = (p2) => p2.endsWith("%") ? Math.round(parseFloat(p2) / 100 * 255) : parseFloat(p2);
-    const r2 = chan(parts[0]);
-    const g = chan(parts[1]);
-    const b = chan(parts[2]);
-    const a2 = parts[3] !== void 0 ? parts[3].endsWith("%") ? parseFloat(parts[3]) / 100 : parseFloat(parts[3]) : 1;
-    if ([r2, g, b, a2].some((n) => Number.isNaN(n))) return null;
-    return { r: r2, g, b, a: a2 };
-  }
-  return null;
-}
-function channelLuminance(c) {
-  const cs = c / 255;
-  return cs <= 0.03928 ? cs / 12.92 : ((cs + 0.055) / 1.055) ** 2.4;
-}
-function relativeLuminance({ r: r2, g, b }) {
-  return 0.2126 * channelLuminance(r2) + 0.7152 * channelLuminance(g) + 0.0722 * channelLuminance(b);
-}
-function contrastRatio(a2, b) {
-  const la = relativeLuminance(a2);
-  const lb = relativeLuminance(b);
-  const [hi, lo] = la >= lb ? [la, lb] : [lb, la];
-  return (hi + 0.05) / (lo + 0.05);
-}
-function parseInlineStyle(style) {
-  const out = /* @__PURE__ */ new Map();
-  for (const decl of style.split(";")) {
-    const i = decl.indexOf(":");
-    if (i === -1) continue;
-    const prop = decl.slice(0, i).trim().toLowerCase();
-    const val = decl.slice(i + 1).trim();
-    if (prop && val) out.set(prop, val);
-  }
-  return out;
-}
 
 // src/exposure.ts
 var HIDDEN_STYLE = /(^|;)\s*(display\s*:\s*none|visibility\s*:\s*(hidden|collapse))\s*(;|$)/i;
@@ -28153,6 +28288,124 @@ function identitiesOf(doc) {
   return new Map([...byIdentity].flatMap(([identity, el]) => el ? [[el, identity]] : []));
 }
 
+// src/parse/selector.ts
+var IDENT = "(?:\\\\.|[\\w-]|[^\\x00-\\x7f])+";
+var TOKEN = new RegExp(
+  [
+    "(?<comma>\\s*,\\s*)",
+    "\\s*(?<comb>[>+~])\\s*",
+    "(?<space>\\s+)",
+    "(?<any>\\*)",
+    `#(?<id>${IDENT})`,
+    `\\.(?<cls>${IDENT})`,
+    `\\[\\s*(?<name>${IDENT})\\s*(?:(?<op>[~^$*|]?=)\\s*(?:"(?<dq>[^"]*)"|'(?<sq>[^']*)'|(?<bare>[^\\]\\s]+))\\s*(?<flag>[iIsS])?\\s*)?\\]`,
+    `(?<colons>::?)(?<pseudo>${IDENT})(?:\\((?<arg>(?:[^()]|\\([^()]*\\))*)\\))?`,
+    `(?<tag>${IDENT})`
+  ].join("|"),
+  "y"
+);
+var unescapeIdent = (s2) => s2.replace(/\\(.)/g, "$1");
+var PSEUDO_ELEMENT = /* @__PURE__ */ new Set(["before", "after"]);
+function attributeTest(name, op, value, insensitive) {
+  const fold = (s2) => insensitive ? s2.toLowerCase() : s2;
+  const want = fold(value);
+  return (el) => {
+    const raw = attr(el, name.toLowerCase()) ?? attr(el, name);
+    if (raw === void 0) return false;
+    const have = fold(raw);
+    switch (op) {
+      case void 0:
+        return true;
+      case "=":
+        return have === want;
+      case "~=":
+        return want !== "" && have.split(/\s+/).includes(want);
+      case "|=":
+        return have === want || have.startsWith(`${want}-`);
+      case "^=":
+        return want !== "" && have.startsWith(want);
+      case "$=":
+        return want !== "" && have.endsWith(want);
+      default:
+        return want !== "" && have.includes(want);
+    }
+  };
+}
+var siblings = (el) => el.parent ? el.parent.children.filter((c) => c.type === "element") : [el];
+function parseSelectors(text) {
+  const out = [];
+  let current = { steps: [{ tests: [] }] };
+  const last = () => current.steps[current.steps.length - 1];
+  const source = text.trim();
+  TOKEN.lastIndex = 0;
+  while (TOKEN.lastIndex < source.length) {
+    const g = TOKEN.exec(source)?.groups;
+    if (!g) return void 0;
+    if (g.comma !== void 0) {
+      out.push(current);
+      current = { steps: [{ tests: [] }] };
+    } else if (g.comb !== void 0 || g.space !== void 0) {
+      current.steps.push({ tests: [], combinator: g.comb ?? " " });
+    } else if (g.id !== void 0) {
+      const id = unescapeIdent(g.id);
+      last().tests.push((el) => attr(el, "id") === id);
+    } else if (g.cls !== void 0) {
+      const cls2 = unescapeIdent(g.cls);
+      last().tests.push((el) => (attr(el, "class") ?? "").split(/\s+/).includes(cls2));
+    } else if (g.name !== void 0) {
+      last().tests.push(attributeTest(unescapeIdent(g.name), g.op, g.dq ?? g.sq ?? unescapeIdent(g.bare ?? ""), g.flag?.toLowerCase() === "i"));
+    } else if (g.pseudo !== void 0) {
+      const name = g.pseudo.toLowerCase();
+      const nth = name === "nth-child" ? /^\s*(\d+)\s*$/.exec(g.arg ?? "")?.[1] : name === "first-child" ? "1" : void 0;
+      if (PSEUDO_ELEMENT.has(name)) current.pseudoElement = name;
+      else if (g.colons === "::") current.pseudoElement = name;
+      else if (nth !== void 0) last().tests.push((el) => siblings(el)[Number(nth) - 1] === el);
+      else if (name === "last-child") last().tests.push((el) => siblings(el).at(-1) === el);
+      else if (name === "root") last().tests.push((el) => el.tag === "html");
+      else last().tests.push(() => void 0);
+    } else if (g.tag !== void 0) {
+      const tag = unescapeIdent(g.tag).toLowerCase();
+      last().tests.push((el) => el.tag.toLowerCase() === tag);
+    }
+  }
+  return [...out, current];
+}
+function all(values2) {
+  let doubt = false;
+  for (const v2 of values2) {
+    if (v2 === false) return false;
+    if (v2 === void 0) doubt = true;
+  }
+  return doubt ? void 0 : true;
+}
+function matchesFrom(el, steps, at) {
+  const step = steps[at];
+  const here = all(step.tests.map((t3) => t3(el)));
+  if (here === false || at === 0) return here;
+  const before = [];
+  if (step.combinator === " " || step.combinator === ">") {
+    for (let p2 = el.parent; p2; p2 = p2.parent) {
+      before.push(p2);
+      if (step.combinator === ">") break;
+    }
+  } else {
+    const row = siblings(el);
+    const i = row.indexOf(el);
+    before.push(...step.combinator === "+" ? row.slice(Math.max(0, i - 1), i) : row.slice(0, i));
+  }
+  let left = false;
+  for (const candidate of before) {
+    const v2 = matchesFrom(candidate, steps, at - 1);
+    if (v2 === true) {
+      left = true;
+      break;
+    }
+    if (v2 === void 0) left = void 0;
+  }
+  return all([here, left]);
+}
+var matchesSelector = (el, selector) => matchesFrom(el, selector.steps, selector.steps.length - 1);
+
 // src/pixel.ts
 import { deflateSync, inflateSync } from "zlib";
 var SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
@@ -28288,10 +28541,10 @@ function dominantBackground(img, rect) {
     }
   }
   if (!total) return null;
-  let best = null;
-  for (const c of counts.values()) if (!best || c.n > best.n) best = c;
-  if (!best || best.n / total < DOMINANCE) return null;
-  return { r: Math.round(best.r / best.n), g: Math.round(best.g / best.n), b: Math.round(best.b / best.n), a: 1 };
+  let best2 = null;
+  for (const c of counts.values()) if (!best2 || c.n > best2.n) best2 = c;
+  if (!best2 || best2.n / total < DOMINANCE) return null;
+  return { r: Math.round(best2.r / best2.n), g: Math.round(best2.g / best2.n), b: Math.round(best2.b / best2.n), a: 1 };
 }
 var CRC_TABLE = /* @__PURE__ */ (() => {
   const t3 = new Uint32Array(256);
@@ -28405,6 +28658,7 @@ var SKIP_TAGS = /* @__PURE__ */ new Set(["script", "style", "head", "title", "me
 function styleAt(doc, i) {
   return doc.signals?.styles?.get(i);
 }
+var WORD = /[\p{L}\p{N}]/u;
 function hasDirectText(el) {
   return el.children.some((c) => c.type === "text" && c.data.trim() !== "");
 }
@@ -28416,115 +28670,510 @@ function inactive(el) {
   }
   return false;
 }
-function backdropOf(doc, index, el) {
-  for (let p2 = el; p2; p2 = p2.parent) {
-    const i = index.get(p2);
-    if (i === void 0) continue;
-    const css = styleAt(doc, i)?.css;
+var CLEAR = { r: 0, g: 0, b: 0, a: 0 };
+var OPAQUE = 0.999;
+function compose(sheet, el, top = CLEAR) {
+  let acc = top;
+  let composited = false;
+  let root;
+  for (let n = el; n; n = n.parent) {
+    const css = sheet.css(n);
     if (!css) continue;
-    const img = css.backgroundImage;
-    if (img && img !== "none") return void 0;
-    const c = parseColor(css.backgroundColor ?? "");
-    if (c && c.a >= 1) return { color: c, fromImage: false };
+    root = css;
+    if ((css.filter ?? "none") !== "none" || (css.mixBlendMode ?? "normal") !== "normal") return { cause: "effect" };
+    if (acc.a < OPAQUE) {
+      const image = css.backgroundImage;
+      if (image && image !== "none") return { cause: /gradient\(/i.test(image) ? "gradient" : "background-image" };
+      const declared = css.backgroundColor;
+      const bg = declared ? parseColor(declared) : CLEAR;
+      if (!bg) return { cause: "colour-syntax" };
+      if (bg.a > 0 && acc.a > 0) composited = true;
+      acc = over(acc, bg);
+    }
+    const opacity = Number.parseFloat(css.opacity ?? "1");
+    if (opacity < 1) {
+      acc = { ...acc, a: acc.a * opacity };
+      composited = true;
+    }
   }
-  return void 0;
+  if (acc.a < OPAQUE && /^(normal|(only )?light( only)?)$/.test(root?.colorScheme ?? "")) {
+    if (acc.a > 0) composited = true;
+    acc = over(acc, { r: 255, g: 255, b: 255, a: 1 });
+  }
+  if (acc.a < OPAQUE) return { cause: "no-opaque-background" };
+  return { color: { ...acc, a: 1 }, composited };
 }
-function isLargeText(css) {
-  const px = Number.parseFloat(css.fontSize ?? "");
-  if (!Number.isFinite(px)) return false;
-  const weight = Number.parseInt(css.fontWeight ?? "400", 10);
-  const bold = Number.isFinite(weight) ? weight >= 700 : css.fontWeight === "bold";
-  return px >= 24 || px >= 18.66 && bold;
-}
-function computedTextPairs(doc) {
-  if (!doc.signals?.styles) return [];
-  const index = ordinalsOf2(doc);
+var inTranslucentGroup = (sheet, el) => [el, ...ancestors(el)].some((n) => Number.parseFloat(sheet.css(n)?.opacity ?? "1") < 1);
+var REPLACED = /* @__PURE__ */ new Set(["img", "video", "canvas", "svg", "iframe", "object", "embed"]);
+var SVG_SHAPES = /* @__PURE__ */ new Set(["rect", "circle", "ellipse", "path", "polygon", "polyline", "image", "use"]);
+function paintersOf(doc, index) {
   const out = [];
   for (const [el, i] of index) {
-    if (SKIP_TAGS.has(el.tag) || !hasDirectText(el)) continue;
+    const box = doc.signals?.boxes?.get(i);
     const css = styleAt(doc, i)?.css;
-    if (!css || exposureOf(el, doc).visual === "no") continue;
-    const fg = parseColor(css.color ?? "");
-    if (!fg || fg.a < 1) continue;
-    const bd = backdropOf(doc, index, el);
-    if (!bd) continue;
-    out.push({ el, fg, bg: bd.color, ratio: contrastRatio(fg, bd.color), large: isLargeText(css) });
+    if (!box || !css || box.w < 4 || box.h < 4 || el.tag === "html" || el.tag === "body") continue;
+    const kind = SVG_SHAPES.has(el.tag) ? css.fill === "none" ? void 0 : "shape" : REPLACED.has(el.tag) ? "replaced" : (css.backgroundImage ?? "none") !== "none" ? "image" : (parseColor(css.backgroundColor ?? "")?.a ?? 0) > 0 ? "colour" : void 0;
+    if (kind && exposureOf(el, doc).visual !== "no") out.push({ el, box, kind });
   }
   return out;
 }
+function layerOf(sheet, el, common) {
+  let found;
+  for (let n = el; n && n !== common; n = n.parent) {
+    const css2 = sheet.css(n);
+    if (css2 && ((css2.position ?? "static") !== "static" || Number.parseFloat(css2.opacity ?? "1") < 1)) found = n;
+  }
+  if (!found) return void 0;
+  const css = sheet.css(found);
+  const z = css.zIndex === void 0 ? void 0 : css.zIndex === "auto" ? 0 : Number.parseInt(css.zIndex, 10);
+  return { root: found, z, pinned: css.position === "fixed" || css.position === "sticky" };
+}
+function coversBelow(sheet, el, stop) {
+  for (let n = el; n && n !== stop; n = n.parent) {
+    const css = sheet.css(n);
+    if ((parseColor(css?.backgroundColor ?? "")?.a ?? 0) >= OPAQUE && Number.parseFloat(css?.opacity ?? "1") >= 1) return true;
+  }
+  return false;
+}
+function paintedBehind(sheet, el) {
+  const box = sheet.box(el);
+  if (!box) return "no";
+  let chain;
+  let doubt = false;
+  for (const p2 of sheet.painters) {
+    const w2 = Math.min(box.x + box.w, p2.box.x + p2.box.w) - Math.max(box.x, p2.box.x);
+    const h3 = Math.min(box.y + box.h, p2.box.y + p2.box.h) - Math.max(box.y, p2.box.y);
+    if (w2 <= 2 || h3 <= 2 || p2.el === el) continue;
+    chain ??= new Set(ancestors(el));
+    if (chain.has(p2.el)) continue;
+    const theirs = ancestors(p2.el);
+    if (theirs.includes(el)) continue;
+    const common = theirs.find((a2) => chain?.has(a2));
+    const order2 = (sheet.index.get(p2.el) ?? 0) < (sheet.index.get(el) ?? 0);
+    if (p2.kind === "shape") {
+      if (order2 && common && (common.tag === "svg" || ancestors(common).some((a2) => a2.tag === "svg"))) return "behind";
+      continue;
+    }
+    const mine = layerOf(sheet, el, common);
+    const other = layerOf(sheet, p2.el, common);
+    if ((mine || other) && coversBelow(sheet, el, mine ? mine.root.parent : common)) continue;
+    if (!other) {
+      if (mine ? (mine.z ?? 0) >= 0 : p2.kind !== "colour") return "behind";
+      continue;
+    }
+    if (other.pinned && !mine?.pinned) {
+      if ((other.z ?? 0) >= 0) continue;
+      return "behind";
+    }
+    if (other.z === void 0 || mine && mine.z === void 0) {
+      doubt = true;
+      continue;
+    }
+    const level = mine?.z ?? 0;
+    if (other.z < level || other.z === level && mine && order2) return "behind";
+  }
+  return doubt ? "unknown" : "no";
+}
+var drawnContent = (v2) => v2 !== void 0 && !/^(none|normal)?$/.test(v2.trim());
+function pseudoDeclarations(sheet, el) {
+  return sheet.pseudo?.filter((r2) => r2.selectors.some((s2) => matchesSelector(el, s2) !== false)).map((r2) => r2.decls);
+}
+function pseudoBehind(sheet, el) {
+  const said = sheet.axe.get(el);
+  if (sheet.axeValues || said) return said?.reason === "pseudoContent";
+  if (!sheet.pseudo?.length) return false;
+  return [el, ...ancestors(el)].some((n) => {
+    const decls = Object.assign({}, ...pseudoDeclarations(sheet, n) ?? []);
+    if (!drawnContent(decls.content) || !/absolute|fixed/.test(decls.position ?? "")) return false;
+    const stretched = ["top", "right", "bottom", "left"].every((k) => /^0(px|%)?$/.test(decls[k] ?? "")) || decls.width === "100%" && decls.height === "100%";
+    const paints = /url\(|gradient\(/.test(decls.backgroundImage ?? "") || (parseColor(decls.backgroundColor ?? "")?.a ?? 0) > 0;
+    return stretched && paints;
+  });
+}
+var CONTRAST_CONTROL = /contrast/i;
+var MECHANISMS = /* @__PURE__ */ new Set(["button", "a", "input", "select", "label", "summary"]);
+var offersContrast = (doc) => doc.elements.some(
+  (e) => (MECHANISMS.has(e.tag) || attr(e, "role") !== void 0) && CONTRAST_CONTROL.test(`${attr(e, "aria-label") ?? ""} ${attr(e, "title") ?? ""} ${attr(e, "value") ?? ""} ${visibleText(e).slice(0, 80)}`)
+);
+function axeTarget(doc, node) {
+  const selectors = node.target?.length === 1 ? parseSelectors(node.target[0]) : void 0;
+  const bySelector = selectors ? doc.elements.filter((e) => selectors.some((s2) => matchesSelector(e, s2) === true)) : [];
+  if (bySelector.length === 1) return bySelector[0];
+  const html = node.html ?? "";
+  const byMarkup = html ? doc.elements.filter((e) => doc.source.startsWith(html, e.start)) : [];
+  return byMarkup.length === 1 ? byMarkup[0] : void 0;
+}
+var AXE_LISTED = { contrast: 200, violations: 10 };
+function axeContrasts(doc) {
+  const axe = doc.signals?.axe;
+  const listed = axe?.contrast ?? (axe?.violations ?? []).filter((v2) => v2.id === "color-contrast").flatMap((v2) => (v2.nodes ?? []).map((n) => ({ result: "fail", target: n.target ?? [], html: n.html ?? "" })));
+  const by = /* @__PURE__ */ new Map();
+  for (const c of listed) {
+    const el = axeTarget(doc, c);
+    if (el) by.set(el, c);
+  }
+  return { by, whole: by.size === listed.length && listed.length < AXE_LISTED[axe?.contrast ? "contrast" : "violations"] };
+}
+function sheetOf(doc) {
+  const index = ordinalsOf2(doc);
+  const at = (el, from) => {
+    const i = index.get(el);
+    return i === void 0 ? void 0 : from?.get(i);
+  };
+  const digest = doc.signals?.css;
+  const axe = axeContrasts(doc);
+  let shot;
+  return {
+    doc,
+    index,
+    css: (el) => at(el, doc.signals?.styles)?.css,
+    box: (el) => at(el, doc.signals?.boxes),
+    painters: doc.signals?.boxes ? paintersOf(doc, index) : [],
+    pseudo: !digest || digest.unreadable > 0 || digest.truncated ? void 0 : digest.rules.filter((r2) => /:(before|after)\b/i.test(r2.selector)).map((r2) => ({
+      // A selector this engine cannot read may match anything.
+      selectors: (parseSelectors(r2.selector) ?? [{ steps: [{ tests: [() => void 0] }], pseudoElement: "before" }]).filter(
+        (s2) => /^(before|after)$/.test(s2.pseudoElement ?? "")
+      ),
+      decls: r2.decls
+    })),
+    axe: axe.by,
+    axeWhole: axe.whole,
+    axeValues: doc.signals?.axe?.contrast !== void 0,
+    mechanism: offersContrast(doc),
+    screenshot: () => {
+      if (shot === void 0) {
+        try {
+          shot = doc.signals?.screenshot ? decodePng(readFileSync4(doc.signals.screenshot)) : null;
+        } catch {
+          shot = null;
+        }
+      }
+      return shot ?? void 0;
+    }
+  };
+}
+var STATE_ATTRIBUTES = ["aria-selected", "aria-current", "aria-pressed", "aria-checked", "aria-expanded", "checked"];
+function elementStateOf(el) {
+  const said = STATE_ATTRIBUTES.filter((a2) => attr(el, a2) !== void 0).map((a2) => a2 === "checked" ? a2 : `${a2}="${attr(el, a2)}"`);
+  return said.length ? said.join(" ") : void 0;
+}
+function blank(sheet, el, subject, threshold) {
+  const state = sheet.doc.capture?.page;
+  const elementState = elementStateOf(el);
+  return {
+    v: 1,
+    subject,
+    selector: selectorOf(el),
+    line: el.line,
+    ...state ? { state } : {},
+    ...elementState ? { elementState } : {},
+    threshold
+  };
+}
+var rgb = ({ r: r2, g, b }) => ({ r: r2, g, b });
+var LARGE_PX = 24;
+var LARGE_BOLD_PX = 18.66;
+var RGAA_LARGE_BOLD_PX = 18.5;
+function typeOf(css) {
+  const px = Number.parseFloat(css.fontSize ?? "");
+  const declared = Number.parseInt(css.fontWeight ?? "400", 10);
+  const fontWeight = Number.isFinite(declared) ? declared : css.fontWeight === "bold" ? 700 : 400;
+  return { ...Number.isFinite(px) ? { fontSize: px } : {}, fontWeight, bold: fontWeight >= 700 };
+}
+var ICON_FONT = /material-(icons|symbols)|(^|\s)(fa|fas|far|fab|glyphicon|icon)(\s|$)/i;
+var LOGO = /(^|[\s_-])logo(type)?([\s_-]|$)/i;
+function textDoubt(sheet, el, text, css, ratio, size2) {
+  const chain = [el, ...ancestors(el)];
+  if (chain.some((n) => attr(n, "aria-hidden") === "true") || !WORD.test(text) || ICON_FONT.test(attr(el, "class") ?? "")) return "decorative";
+  if (chain.some((n) => LOGO.test(`${attr(n, "class") ?? ""} ${attr(n, "id") ?? ""}`))) return "logo";
+  if (sheet.mechanism) return "mechanism";
+  if (ratio < 1.01) return "same-colour";
+  if ((css.textShadow ?? "none") !== "none") return "text-shadow";
+  if (size2.bold && ratio >= 3 && (size2.fontSize ?? 0) >= RGAA_LARGE_BOLD_PX && (size2.fontSize ?? 0) < LARGE_BOLD_PX) return "large-bold";
+  return void 0;
+}
+function labelsInactive(doc, el) {
+  const label = [el, ...ancestors(el)].find((n) => n.tag === "label");
+  if (!label) return false;
+  const id = attr(label, "for");
+  const control = id ? doc.byId.get(id) : descendants(label).find((d2) => DISABLEABLE2.has(d2.tag));
+  return control !== void 0 && inactive(control);
+}
+var BUTTON_TYPES = /* @__PURE__ */ new Set(["button", "submit", "reset"]);
+var typeAttr = (el) => (attr(el, "type") ?? "").toLowerCase();
+function ownText(el) {
+  if (el.tag === "input") return typeAttr(el) === "" || BUTTON_TYPES.has(typeAttr(el)) || typeAttr(el) === "text" ? (attr(el, "value") ?? "").trim() : "";
+  return el.children.map((c) => c.type === "text" ? c.data : "").join(" ").trim();
+}
+function hasBox(sheet, el) {
+  const box = sheet.box(el);
+  return !box || box.w > 1 || box.h > 1 || sheet.css(el)?.display === "contents";
+}
+var PIXEL_CAUSES = /* @__PURE__ */ new Set(["background-image", "gradient", "overlap", "no-opaque-background", "pseudo-element"]);
+function measureText(sheet, el) {
+  const css = sheet.css(el);
+  const text = ownText(el);
+  if (!css || !text || !hasBox(sheet, el)) return void 0;
+  const declared = el.parent && ancestors(el).some((a2) => a2.tag === "svg") ? css.fill ?? "" : css.color;
+  if (declared === void 0) return void 0;
+  const size2 = typeOf(css);
+  const large = (size2.fontSize ?? 0) >= LARGE_PX || size2.bold && (size2.fontSize ?? 0) >= LARGE_BOLD_PX;
+  const base = {
+    ...blank(sheet, el, "text", large ? 3 : 4.5),
+    ...size2.fontSize !== void 0 ? { fontSize: size2.fontSize } : {},
+    fontWeight: size2.fontWeight
+  };
+  if (inactive(el) || labelsInactive(sheet.doc, el)) return { ...base, outcome: "exempt", exception: "inactive" };
+  const unmeasured = (unresolved) => ({ ...base, outcome: "unmeasured", unresolved });
+  const ink = parseColor(declared);
+  if (!ink) return unmeasured("colour-syntax");
+  if (ink.a === 0) return unmeasured("transparent-text");
+  const measured2 = (fg, bg2, resolved) => {
+    const ratio = contrastRatio(fg, bg2);
+    const values2 = { ...base, foreground: rgb(fg), background: rgb(bg2), ratio, resolved };
+    if (ratio >= base.threshold) return { ...values2, outcome: "pass" };
+    const exception = textDoubt(sheet, el, text, css, ratio, size2);
+    return { ...values2, outcome: "fail", ...exception ? { exception } : {} };
+  };
+  const behind = paintedBehind(sheet, el);
+  if (behind === "unknown") return unmeasured("overlap");
+  const under = behind === "behind" ? { cause: "overlap" } : pseudoBehind(sheet, el) ? { cause: "pseudo-element" } : compose(sheet, el);
+  if ("color" in under) {
+    const drawn = compose(sheet, el, ink);
+    if (!("color" in drawn)) return unmeasured(drawn.cause);
+    return measured2(
+      drawn.color,
+      under.color,
+      under.composited || drawn.color.r !== ink.r || drawn.color.g !== ink.g || drawn.color.b !== ink.b ? "composited" : "opaque"
+    );
+  }
+  if (!PIXEL_CAUSES.has(under.cause)) return unmeasured(under.cause);
+  if (inTranslucentGroup(sheet, el)) return unmeasured("opacity");
+  const box = sheet.box(el);
+  const image = box && box.w >= 4 && box.h >= 4 ? sheet.screenshot() : void 0;
+  const bg = image && box ? dominantBackground(image, box) : null;
+  return bg ? measured2(over(ink, bg), bg, "screenshot") : unmeasured(under.cause);
+}
+var BOUNDED_CONTROLS = /* @__PURE__ */ new Set(["input", "select", "textarea", "button"]);
+var DRAWN_ROLES = /* @__PURE__ */ new Set(["button", "tab", "radio", "checkbox", "switch", "menuitemradio", "menuitemcheckbox", "link"]);
+var SIDES = ["Top", "Right", "Bottom", "Left"];
+var BROWSER_DRAWN = /* @__PURE__ */ new Set(["checkbox", "radio", "range", "color", "file"]);
+var VISUALLY_HIDDEN_CLASS = /(^|\s)(fr-sr-only|sr-only|visually-hidden|visuallyhidden)(\s|$)/;
+var NON_TEXT_MIN = 3;
+var isDrawn = (v2) => v2 !== void 0 && v2 !== "none" && v2 !== "hidden";
+function showsText(doc, el) {
+  const own = ownText(el);
+  if (el.tag === "input") return BUTTON_TYPES.has(typeAttr(el)) && (WORD.test(own) || typeAttr(el) !== "button" && attr(el, "value") === void 0);
+  return [el, ...descendants(el)].some(
+    (d2) => WORD.test(ownText(d2)) && exposureOf(d2, doc).visual !== "no" && !VISUALLY_HIDDEN_CLASS.test(attr(d2, "class") ?? "")
+  );
+}
+var best = (parts) => parts.reduce((a2, b) => a2 && a2.ratio >= b.ratio ? a2 : b, void 0);
+function partsOf(sheet, el, around) {
+  const css = sheet.css(el) ?? {};
+  const parts = [];
+  let cause;
+  let draws = false;
+  const inside = compose(sheet, el);
+  const fill = "color" in inside ? inside.color : void 0;
+  if (!("color" in inside)) {
+    cause = inside.cause;
+    draws = true;
+  } else if ((parseColor(css.backgroundColor ?? "")?.a ?? 0) > 0) {
+    draws = true;
+    parts.push({ part: "fill", fg: inside.color, bg: around.color, ratio: contrastRatio(inside.color, around.color), composited: inside.composited });
+  }
+  const line2 = (part, declared, under) => {
+    draws = true;
+    const colour = parseColor(declared ?? "");
+    const seen = colour ? compose(sheet, under, colour) : void 0;
+    if (!seen || !("color" in seen)) {
+      cause ??= seen && "cause" in seen ? seen.cause : "colour-syntax";
+      return;
+    }
+    for (const bg of fill && part !== "outline" ? [around.color, fill] : [around.color])
+      parts.push({ part, fg: seen.color, bg, ratio: contrastRatio(seen.color, bg), composited: seen.composited });
+  };
+  const width = (v2) => Number.parseFloat(v2 ?? "0");
+  for (const s2 of SIDES) if (isDrawn(css[`border${s2}Style`]) && width(css[`border${s2}Width`]) > 0) line2("border", css[`border${s2}Color`], el);
+  if (isDrawn(css.outlineStyle) && width(css.outlineWidth) > 0) line2("outline", css.outlineColor, el.parent);
+  for (const layer of isDrawn(css.boxShadow) ? css.boxShadow.split(/,(?![^(]*\))/) : []) {
+    const colour = /[a-z]+\([^)]*\)|#[0-9a-f]+/i.exec(layer)?.[0];
+    const [, , blur = 0] = layer.replace(colour ?? "", "").match(/-?[\d.]+(?=px|\s|$)/g)?.map(Number) ?? [];
+    if (colour && parseColor(colour)?.a === 0) continue;
+    if (blur > 0) {
+      draws = true;
+      cause ??= "shadow";
+    } else line2("shadow", colour, /\binset\b/.test(layer) ? el : el.parent);
+  }
+  return { parts, draws, ...fill ? { fill } : {}, ...cause ? { cause } : {} };
+}
+function frameOf(sheet, el) {
+  const box = sheet.box(el);
+  if (!box) return "unknown";
+  const within2 = new Set(descendants(el));
+  let doubt = false;
+  for (const [other] of sheet.index) {
+    const b = sheet.box(other);
+    if (!b || other === el || within2.has(other) || other.tag === "body" || other.tag === "html") continue;
+    if (b.x > box.x + 2 || b.y > box.y + 2 || b.x + b.w < box.x + box.w - 2 || b.y + b.h < box.y + box.h - 2 || b.h > box.h + 40) continue;
+    const around = compose(sheet, other.parent);
+    if (!("color" in around)) {
+      doubt = true;
+      continue;
+    }
+    const { parts, cause } = partsOf(sheet, other, around);
+    const drawn = best(parts);
+    if (drawn && drawn.ratio >= NON_TEXT_MIN) {
+      if (b.w <= box.w + 160) return { ...drawn, part: "frame" };
+      doubt = true;
+    } else if (cause) doubt = true;
+  }
+  return doubt ? "unknown" : void 0;
+}
+function mayHoldGlyph(sheet, el) {
+  const shown = descendants(el).filter((d2) => exposureOf(d2, sheet.doc).visual !== "no");
+  if (shown.length) return true;
+  const decls = pseudoDeclarations(sheet, el);
+  return decls === void 0 || decls.some((d2) => drawnContent(d2.content));
+}
+function measureComponent(sheet, el) {
+  const native = BOUNDED_CONTROLS.has(el.tag);
+  const type = typeAttr(el);
+  const css = sheet.css(el);
+  if (!css || !native && !(el.tag === "a" && attr(el, "href") !== void 0) && !DRAWN_ROLES.has((attr(el, "role") ?? "").toLowerCase())) return void 0;
+  if (el.tag === "input" && (type === "hidden" || type === "image")) return void 0;
+  if (VISUALLY_HIDDEN_CLASS.test(attr(el, "class") ?? "") || !hasBox(sheet, el)) return void 0;
+  const base = blank(sheet, el, "component", NON_TEXT_MIN);
+  const button = !native || el.tag === "button" || el.tag === "input" && BUTTON_TYPES.has(type);
+  const named3 = button && showsText(sheet.doc, el);
+  if (!native && named3) return void 0;
+  if (inactive(el)) return { ...base, outcome: "exempt", exception: "inactive" };
+  if (named3) return { ...base, outcome: "exempt", exception: "text-identified" };
+  const unmeasured = (unresolved) => ({ ...base, outcome: "unmeasured", unresolved });
+  const bare = (parseColor(css.backgroundColor ?? "")?.a ?? 0) === 0 && SIDES.every((s2) => !isDrawn(css[`border${s2}Style`]) || !(Number.parseFloat(css[`border${s2}Width`] ?? "0") > 0));
+  if (el.tag === "input" && BROWSER_DRAWN.has(type) && css.appearance !== "none" && bare) {
+    return css.appearance !== void 0 && (css.accentColor ?? "auto") === "auto" ? { ...base, outcome: "exempt", exception: "browser-default" } : unmeasured("native-rendering");
+  }
+  if (paintedBehind(sheet, el) !== "no") return unmeasured("overlap");
+  const around = compose(sheet, el.parent);
+  if (!("color" in around)) return unmeasured(around.cause);
+  const { parts, fill, draws, cause } = partsOf(sheet, el, around);
+  if (!native && !draws) return void 0;
+  const own = best(parts);
+  if (!native && !cause && (own?.ratio ?? 1) < 1.01) return void 0;
+  const result = (p2, outcome, exception) => ({
+    ...base,
+    outcome,
+    part: p2.part,
+    foreground: rgb(p2.fg),
+    background: rgb(p2.bg),
+    ratio: p2.ratio,
+    resolved: p2.composited || around.composited ? "composited" : "opaque",
+    ...exception ? { exception } : {}
+  });
+  if (own && own.ratio >= NON_TEXT_MIN) return result(own, "pass");
+  if (cause) return unmeasured(cause);
+  if (SIDES.every((s2) => /^(inset|outset)$/.test(css[`border${s2}Style`] ?? "")) && css.appearance !== "none")
+    return { ...base, outcome: "exempt", exception: "browser-default" };
+  const frame = frameOf(sheet, el);
+  if (frame !== void 0 && frame !== "unknown") return result(frame, "pass");
+  const least = own ?? {
+    part: "fill",
+    fg: fill ?? around.color,
+    bg: around.color,
+    ratio: contrastRatio(fill ?? around.color, around.color),
+    composited: false
+  };
+  if (button && mayHoldGlyph(sheet, el)) {
+    const ink = parseColor(css.color ?? "");
+    const glyph = ink && ink.a > 0 ? compose(sheet, el, ink) : void 0;
+    if (glyph && "color" in glyph) {
+      const on3 = fill ?? around.color;
+      const ratio = contrastRatio(glyph.color, on3);
+      if (ratio >= NON_TEXT_MIN) return unmeasured("glyph");
+      if (ratio > least.ratio) return result({ part: "glyph", fg: glyph.color, bg: on3, ratio, composited: glyph.composited }, "fail", "glyph");
+    }
+    return result(least, "fail", "glyph");
+  }
+  if (button && !draws) return unmeasured("glyph");
+  return result(least, "fail", frame === "unknown" ? "frame" : sheet.mechanism ? "mechanism" : void 0);
+}
+function confront(sheet, el, m3) {
+  const axe = sheet.doc.signals?.axe;
+  if (!axe?.ran || m3.subject !== "text") return void 0;
+  const said = sheet.axe.get(el);
+  const ratio = said?.ratio !== void 0 ? { ratio: said.ratio } : {};
+  if (said?.result === "undecided") return { verdict: "undecided", ...ratio, ...said.reason ? { reason: said.reason } : {} };
+  if (said) {
+    if (m3.outcome === "fail") return { verdict: "fail", ...ratio };
+    const why = m3.outcome === "pass" ? "other-colours" : m3.outcome === "exempt" ? "special-case" : "background-settled";
+    return { verdict: "fail", ...ratio, why };
+  }
+  return sheet.axeWhole && m3.outcome === "fail" ? { verdict: "pass", why: "not-reported" } : void 0;
+}
+var measures = /* @__PURE__ */ new WeakMap();
+function contrastMeasures(doc) {
+  const styles = doc.signals?.styles;
+  if (!styles) return [];
+  const known = measures.get(doc);
+  if (known?.styles === styles) return known.list;
+  const sheet = sheetOf(doc);
+  const list = [];
+  const add2 = (el, m3) => {
+    if (!m3) return;
+    const axe = confront(sheet, el, m3);
+    list.push({ el, m: axe ? { ...m3, axe } : m3 });
+  };
+  for (const [el] of sheet.index) {
+    if (SKIP_TAGS.has(el.tag)) continue;
+    add2(el, measureText(sheet, el));
+    add2(el, measureComponent(sheet, el));
+  }
+  measures.set(doc, { styles, list });
+  return list;
+}
+var shownContrastMeasures = (doc) => contrastMeasures(doc).filter((x2) => exposureOf(x2.el, doc).visual !== "no");
+var contrastRuleOf = (m3) => m3.subject === "component" ? "rendered-nontext-contrast" : m3.resolved === "screenshot" ? "rendered-contrast-pixel" : "rendered-contrast";
+function measureForAxe(doc, node) {
+  const texts = contrastMeasures(doc).filter((x2) => x2.m.subject === "text");
+  if (!texts.length) return void 0;
+  const el = axeTarget(doc, node);
+  return el && texts.find((x2) => x2.el === el)?.m;
+}
+var failuresOf = (doc, id) => contrastMeasures(doc).filter(({ m: m3 }) => m3.outcome === "fail" && contrastRuleOf(m3) === id);
 var renderedContrast = {
   id: "rendered-contrast",
   criteria: ["1.4.3"],
   severity: "majeur",
   exposure: "visual",
-  run(doc) {
-    if (!doc.signals?.styles) return [];
-    const index = ordinalsOf2(doc);
-    const out = [];
-    for (const [el, i] of index) {
-      if (SKIP_TAGS.has(el.tag) || !hasDirectText(el) || inactive(el)) continue;
-      const css = styleAt(doc, i)?.css;
-      if (!css) continue;
-      const fg = parseColor(css.color ?? "");
-      if (!fg || fg.a < 1) continue;
-      const bd = backdropOf(doc, index, el);
-      if (!bd) continue;
-      const ratio = contrastRatio(fg, bd.color);
-      const large = isLargeText(css);
-      const min = large ? 3 : 4.5;
-      if (ratio >= min) continue;
-      out.push({
-        criteriaId: "1.4.3",
-        el,
-        msgId: "rendered-contrast",
-        params: { ratio: ratio.toFixed(2), min, textSize: large ? "large" : "normal" }
-      });
-    }
-    return out;
-  }
+  run: (doc) => failuresOf(doc, "rendered-contrast").map(({ el, m: m3 }) => ({ criteriaId: "1.4.3", el, msgId: "rendered-contrast", params: contrastParams(m3), contrast: m3 }))
 };
 var renderedContrastPixel = {
   id: "rendered-contrast-pixel",
   criteria: ["1.4.3"],
   severity: "majeur",
   exposure: "visual",
-  run(doc) {
-    const shot = doc.signals?.screenshot;
-    const boxes = doc.signals?.boxes;
-    if (!shot || !boxes || !doc.signals?.styles) return [];
-    let img = null;
-    try {
-      img = decodePng(readFileSync4(shot));
-    } catch {
-      return [];
-    }
-    if (!img) return [];
-    const index = ordinalsOf2(doc);
-    const out = [];
-    for (const [el, i] of index) {
-      if (SKIP_TAGS.has(el.tag) || !hasDirectText(el) || inactive(el)) continue;
-      const css = styleAt(doc, i)?.css;
-      if (!css) continue;
-      if (backdropOf(doc, index, el)) continue;
-      const fg = parseColor(css.color ?? "");
-      if (!fg || fg.a < 1) continue;
-      const box = boxes.get(i);
-      if (!box || box.w < 4 || box.h < 4) continue;
-      const bg = dominantBackground(img, box);
-      if (!bg) continue;
-      const ratio = contrastRatio(fg, bg);
-      const large = isLargeText(css);
-      const min = large ? 3 : 4.5;
-      if (ratio >= min) continue;
-      out.push({
-        criteriaId: "1.4.3",
-        el,
-        msgId: "rendered-contrast-pixel",
-        params: { ratio: ratio.toFixed(2), min, textSize: large ? "large" : "normal" }
-      });
-    }
-    return out;
-  }
+  run: (doc) => failuresOf(doc, "rendered-contrast-pixel").map(({ el, m: m3 }) => ({
+    criteriaId: "1.4.3",
+    el,
+    msgId: "rendered-contrast-pixel",
+    params: contrastParams(m3),
+    contrast: m3
+  }))
+};
+var renderedNonTextContrast = {
+  id: "rendered-nontext-contrast",
+  criteria: ["1.4.11"],
+  severity: "majeur",
+  exposure: "visual",
+  run: (doc) => failuresOf(doc, "rendered-nontext-contrast").map(({ el, m: m3 }) => ({
+    criteriaId: "1.4.11",
+    el,
+    msgId: "rendered-nontext-contrast",
+    params: contrastParams(m3, el.tag),
+    contrast: m3
+  }))
 };
 function hasNonColourAffordance(css, parentCss) {
   const deco = css.textDecorationLine ?? "";
@@ -28540,7 +29189,6 @@ function hasNonColourAffordance(css, parentCss) {
   return false;
 }
 var TEXT_BLOCK = /* @__PURE__ */ new Set(["p", "li", "dd", "dt", "td", "th", "blockquote", "figcaption", "caption"]);
-var WORD = /[\p{L}\p{N}]/u;
 function hasSurroundingText(block, link) {
   for (const c of block.children) {
     if (c === link) continue;
@@ -28579,62 +29227,6 @@ var renderedLinkColourOnly = {
         el,
         msgId: "rendered-link-colour-only",
         params: { ratio: distinct.toFixed(2) }
-      });
-    }
-    return out;
-  }
-};
-var BOUNDED_CONTROLS = /* @__PURE__ */ new Set(["input", "select", "textarea", "button"]);
-var SIDES = ["Top", "Right", "Bottom", "Left"];
-function borderColours(css) {
-  const out = [];
-  for (const s2 of SIDES) {
-    const style = css[`border${s2}Style`];
-    const width = Number.parseFloat(css[`border${s2}Width`] ?? "0");
-    if (!style || style === "none" || style === "hidden" || !(width > 0)) continue;
-    const c = parseColor(css[`border${s2}Color`] ?? "");
-    if (c && c.a >= 1) out.push(c);
-  }
-  return out;
-}
-var VISUALLY_HIDDEN_CLASS = /(^|\s)(fr-sr-only|sr-only|visually-hidden|visuallyhidden)(\s|$)/;
-var renderedNonTextContrast = {
-  id: "rendered-nontext-contrast",
-  criteria: ["1.4.11"],
-  severity: "majeur",
-  exposure: "visual",
-  run(doc) {
-    if (!doc.signals?.styles) return [];
-    const index = ordinalsOf2(doc);
-    const out = [];
-    for (const [el, i] of index) {
-      if (!BOUNDED_CONTROLS.has(el.tag) || inactive(el)) continue;
-      const type = (el.attribs.type ?? "").toLowerCase();
-      if (el.tag === "input" && (type === "hidden" || type === "image")) continue;
-      if (el.tag === "button" && WORD.test(visibleText(el))) continue;
-      if (el.tag === "input" && ["button", "submit", "reset"].includes(type) && WORD.test(el.attribs.value ?? "")) continue;
-      const css = styleAt(doc, i)?.css;
-      if (!css) continue;
-      if (VISUALLY_HIDDEN_CLASS.test(el.attribs.class ?? "")) continue;
-      const box = doc.signals?.boxes?.get(i);
-      if (box && box.w <= 1 && box.h <= 1) continue;
-      if (css.boxShadow && css.boxShadow !== "none") continue;
-      if ((css.outlineStyle ?? "none") !== "none" && Number.parseFloat(css.outlineWidth ?? "0") > 0) continue;
-      const surrounding = el.parent ? backdropOf(doc, index, el.parent) : void 0;
-      if (!surrounding) continue;
-      const own = parseColor(css.backgroundColor ?? "");
-      const fill = own && own.a >= 1 ? own : surrounding.color;
-      if (contrastRatio(fill, surrounding.color) >= 3) continue;
-      const isButton3 = el.tag === "button" || el.tag === "input" && ["button", "submit", "reset"].includes(type);
-      const glyph = parseColor(css.color ?? "");
-      if (isButton3 && glyph && glyph.a >= 1 && contrastRatio(glyph, surrounding.color) >= 3) continue;
-      const borders = borderColours(css);
-      if (borders.some((b) => contrastRatio(b, surrounding.color) >= 3 || contrastRatio(b, fill) >= 3)) continue;
-      out.push({
-        criteriaId: "1.4.11",
-        el,
-        msgId: "rendered-nontext-contrast",
-        params: { ratio: contrastRatio(fill, surrounding.color).toFixed(2), control: el.tag }
       });
     }
     return out;
@@ -30366,16 +30958,16 @@ var rgaa_default = {
       },
       automation: {
         tests: {
-          "1": "judgment",
-          "2": "judgment",
-          "3": "judgment",
-          "4": "judgment",
+          "1": "rendered",
+          "2": "rendered",
+          "3": "rendered",
+          "4": "rendered",
           "5": "judgment"
         },
         rules: [
           {
             id: "axe:color-contrast",
-            tests: ["1", "2", "3", "4", "5"],
+            tests: ["1", "2", "3", "4"],
             effect: "candidate",
             rationale: "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
           },
@@ -30387,19 +30979,19 @@ var rgaa_default = {
           },
           {
             id: "contrast-literal",
-            tests: ["1", "2", "3", "4", "5"],
+            tests: ["1", "2", "3", "4"],
             effect: "candidate",
             rationale: "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
           },
           {
             id: "rendered-contrast",
-            tests: ["1", "2", "3", "4", "5"],
-            effect: "candidate",
-            rationale: "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+            tests: ["1", "2", "3", "4"],
+            effect: "decisive-nc",
+            rationale: "The displayed text and background colours are both known from the rendered page, composited, and their unrounded ratio is below the threshold of the text's size. A finding that carries a possible special case (logo, decorative text, page contrast mechanism, bold text of 18.5 to 18.66px, text of the colour of its background, text shadow) is candidate evidence."
           },
           {
             id: "rendered-contrast-pixel",
-            tests: ["1", "2", "3", "4", "5"],
+            tests: ["1", "2", "3", "4"],
             effect: "candidate",
             rationale: "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
           }
@@ -30458,7 +31050,7 @@ var rgaa_default = {
       },
       automation: {
         tests: {
-          "1": "judgment",
+          "1": "rendered",
           "2": "judgment",
           "3": "judgment",
           "4": "judgment"
@@ -30466,9 +31058,9 @@ var rgaa_default = {
         rules: [
           {
             id: "rendered-nontext-contrast",
-            tests: ["1", "2", "3", "4"],
-            effect: "candidate",
-            rationale: "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+            tests: ["1"],
+            effect: "decisive-nc",
+            rationale: "No drawn part of the component (fill, border, outline, frame) reaches 3:1 against its surroundings, and it is neither disabled, nor identified by its text, nor left to the browser's default rendering. A finding that carries a possible special case (an icon, a frame drawn by another element, a page contrast mechanism) is candidate evidence."
           }
         ]
       }
@@ -36424,7 +37016,7 @@ function docSignalRuleIds() {
 // src/coverage.ts
 function renderedProvesOn(sc, cov) {
   if (!cov) return false;
-  if (cov.unexplored?.some((ruleId) => renderedRulesFor(sc).includes(ruleId))) return false;
+  if ([...cov.unexplored ?? [], ...cov.unmeasured ?? []].some((ruleId) => renderedRulesFor(sc).includes(ruleId))) return false;
   if (cov.scs?.includes(sc)) return true;
   if (AXE_DECIDES[sc] && cov.axe) return true;
   const rules = renderedRulesFor(sc);
@@ -36432,18 +37024,20 @@ function renderedProvesOn(sc, cov) {
   return rules.every((ruleId) => cov.rules?.includes(ruleId) === true);
 }
 function unionCoverage(audit) {
-  const all = Object.values(audit.scope.pageCoverage ?? {});
-  if (!all.length) return void 0;
+  const all2 = Object.values(audit.scope.pageCoverage ?? {});
+  if (!all2.length) return void 0;
   return {
-    dom: all.some((c) => c.dom === true),
-    axe: all.some((c) => c.axe === true),
-    rules: [...new Set(all.flatMap((c) => c.rules ?? []))].sort(),
-    scs: [...new Set(all.flatMap((c) => c.scs ?? []))].sort()
+    dom: all2.some((c) => c.dom === true),
+    axe: all2.some((c) => c.axe === true),
+    rules: [...new Set(all2.flatMap((c) => c.rules ?? []))].sort(),
+    scs: [...new Set(all2.flatMap((c) => c.scs ?? []))].sort()
   };
 }
-var unexploredOf = (entries) => {
-  const ids2 = [...new Set(entries.flatMap((c) => c.unexplored ?? []))].sort();
-  return ids2.length ? { unexplored: ids2 } : {};
+var openOf = (entries) => {
+  const union = (pick2) => [...new Set(entries.flatMap((c) => pick2(c) ?? []))].sort();
+  const unexplored = union((c) => c.unexplored);
+  const unmeasured = union((c) => c.unmeasured);
+  return { ...unexplored.length ? { unexplored } : {}, ...unmeasured.length ? { unmeasured } : {} };
 };
 function intersectCoverage(audit) {
   const entries = Object.values(audit.scope.pageCoverage ?? {});
@@ -36454,8 +37048,8 @@ function intersectCoverage(audit) {
     axe: entries.every((c) => c.axe === true),
     rules: onEvery((c) => c.rules),
     scs: onEvery((c) => c.scs),
-    // The other way round: one page holding something nobody has seen is enough.
-    ...unexploredOf(entries)
+    // The other way round: one page holding something nobody has seen, or measured, is enough.
+    ...openOf(entries)
   };
 }
 function coverageFor(audit, pageId) {
@@ -36474,19 +37068,19 @@ function criterionMeasuredOn(ruleIds2, scs, cov, ran) {
   const docRules = docSignalRuleIds();
   const inThisRun = ruleIds2.filter((id) => ruleRanOn(id, ran, scs, docRules));
   if (!inThisRun.length) return false;
-  if (ruleIds2.some((id) => cov.unexplored?.includes(id))) return false;
+  if (ruleIds2.some((id) => cov.unexplored?.includes(id) || cov.unmeasured?.includes(id))) return false;
   return inThisRun.every((id) => ruleRanOn(id, cov, scs, docRules));
 }
 
 // src/buttons.ts
 var roleOf = (el) => (attr(el, "role") ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
-var typeOf = (el) => (attr(el, "type") ?? "").trim().toLowerCase();
+var typeOf2 = (el) => (attr(el, "type") ?? "").trim().toLowerCase();
 var BUTTON_INPUT_TYPES = /* @__PURE__ */ new Set(["submit", "reset", "button", "image"]);
 function isButton(el) {
   if (el.tag === "button" || roleOf(el) === "button") return true;
-  return el.tag === "input" && BUTTON_INPUT_TYPES.has(typeOf(el));
+  return el.tag === "input" && BUTTON_INPUT_TYPES.has(typeOf2(el));
 }
-var isImageButton = (el) => el.tag === "input" && typeOf(el) === "image";
+var isImageButton = (el) => el.tag === "input" && typeOf2(el) === "image";
 function formOwner(el, doc) {
   const literal = attr(el, "form");
   if (literal === void 0 && hasBoundAttr(el, "form")) return void 0;
@@ -36502,7 +37096,7 @@ function formOwner(el, doc) {
 function inForm(el, doc) {
   if (formOwner(el, doc)) return true;
   if (hasAttr(el, "form") || hasBoundAttr(el, "form")) return false;
-  return ancestors(el).some((a2) => roleOf(a2) === "form") || doc.kind !== "html" && ["submit", "reset"].includes(typeOf(el));
+  return ancestors(el).some((a2) => roleOf(a2) === "form") || doc.kind !== "html" && ["submit", "reset"].includes(typeOf2(el));
 }
 var SCRIPTED_STATES = ["aria-expanded", "aria-haspopup", "aria-pressed"];
 function nativeAction(el) {
@@ -36510,7 +37104,7 @@ function nativeAction(el) {
   const role = roleOf(el);
   if (role && role !== "button") return void 0;
   if (SCRIPTED_STATES.some((name) => hasAttr(el, name) || hasBoundAttr(el, name))) return void 0;
-  const type = typeOf(el);
+  const type = typeOf2(el);
   if (type === "reset") return "reset";
   if (el.tag === "input") return type === "submit" || type === "image" ? "submit" : void 0;
   return type === "button" ? void 0 : "submit";
@@ -36540,7 +37134,7 @@ function axeFindingRuleId(axeRule, html, selector, doc) {
   }
   const el = parseSource(markup, "node.html").elements[0];
   if (!el || !nativeAction(el)) return id;
-  const tied = ["submit", "reset"].includes(typeOf(el)) || hasAttr(el, "form") || /(^|[\s>])form(?![\w-])/.test(selector);
+  const tied = ["submit", "reset"].includes(typeOf2(el)) || hasAttr(el, "form") || /(^|[\s>])form(?![\w-])/.test(selector);
   return tied ? formId : id;
 }
 
@@ -36671,10 +37265,26 @@ ${opts.lang}`;
     ...note ? { note } : {}
   };
 }
+var AXE_CONTRAST_MAX = 200;
+function axeContrasts2(results, result) {
+  const rule = results?.find((r2) => r2?.id === "color-contrast");
+  return (rule?.nodes ?? []).slice(0, AXE_CONTRAST_MAX).map((n) => {
+    const data2 = n.any?.[0]?.data;
+    return {
+      result,
+      target: (n.target ?? []).map(String),
+      html: String(n.html ?? "").slice(0, 200),
+      ...typeof data2?.contrastRatio === "number" ? { ratio: data2.contrastRatio } : {},
+      ...typeof data2?.messageKey === "string" ? { reason: data2.messageKey } : {}
+    };
+  });
+}
 async function runAxe(engine, page, runner) {
   const res = await new engine.AxeBuilder({ page, axeSource: engine.source }).withTags([...AXE_TAGS]).analyze();
+  const contrast = [...axeContrasts2(res.violations, "fail"), ...axeContrasts2(res.incomplete, "undecided")];
   return {
     violations: res.violations ?? [],
+    ...contrast.length ? { contrast } : {},
     engine: { version: res.testEngine?.version ?? engine.version, origin: engine.origin, ...runner ? { runner } : {} }
   };
 }
@@ -37574,10 +38184,10 @@ function shownMainTags(doc, shown = shownIn(doc)) {
   return elementsByTag(doc, "main").map((el) => ({ el, shown: shown(el) })).filter((m3) => m3.shown !== "no");
 }
 function landmarkZones(doc, role, shown = shownIn(doc)) {
-  const all = doc.elements.filter((e) => landmarkRole(doc, e) === role && shown(e) !== "no");
-  const wrappersOf = new Map(all.map((el) => [el, all.filter((outer) => outer !== el && wraps(outer, el))]));
+  const all2 = doc.elements.filter((e) => landmarkRole(doc, e) === role && shown(e) !== "no");
+  const wrappersOf = new Map(all2.map((el) => [el, all2.filter((outer) => outer !== el && wraps(outer, el))]));
   const wrappers = new Set([...wrappersOf.values()].flat());
-  return all.filter((el) => !wrappers.has(el)).map((el) => ({ el, wrappers: wrappersOf.get(el) }));
+  return all2.filter((el) => !wrappers.has(el)).map((el) => ({ el, wrappers: wrappersOf.get(el) }));
 }
 function redundantLandmarks(doc) {
   const shown = shownIn(doc);
@@ -37839,15 +38449,15 @@ function vueArms(el) {
   for (const node of [el, ...ancestors(el)]) {
     const isArm = VUE_ARMS.some((a2) => node.attribs[a2] !== void 0);
     if (node.attribs[VUE_IF] === void 0 && !isArm) continue;
-    const siblings = (node.parent?.children ?? []).filter((c) => c.type === "element");
-    let i = siblings.indexOf(node);
+    const siblings2 = (node.parent?.children ?? []).filter((c) => c.type === "element");
+    let i = siblings2.indexOf(node);
     let arm = 0;
-    while (i > 0 && VUE_ARMS.some((a2) => siblings[i].attribs[a2] !== void 0)) {
+    while (i > 0 && VUE_ARMS.some((a2) => siblings2[i].attribs[a2] !== void 0)) {
       i--;
       arm++;
     }
-    if (siblings[i]?.attribs[VUE_IF] === void 0) continue;
-    out.set(siblings[i].start, arm);
+    if (siblings2[i]?.attribs[VUE_IF] === void 0) continue;
+    out.set(siblings2[i].start, arm);
   }
   return out;
 }
@@ -38103,14 +38713,14 @@ function measureFlashes(frames, cellArea, durationMs) {
   let maxArea = 0;
   const starts = [...new Set(changes.flat())].sort((a2, b) => a2 - b);
   for (const t0 of starts) {
-    let over = 0;
+    let over2 = 0;
     for (const list of changes) {
       const n = list.filter((t3) => t3 >= t0 && t3 < t0 + 1e3).length;
       const flashes = Math.floor(n / 2);
       if (flashes > maxFlashes) maxFlashes = flashes;
-      if (flashes > 3) over++;
+      if (flashes > 3) over2++;
     }
-    if (over * cellArea > maxArea) maxArea = over * cellArea;
+    if (over2 * cellArea > maxArea) maxArea = over2 * cellArea;
   }
   const any = changes.some((l) => l.length > 0);
   const outcome = maxFlashes > 3 && maxArea >= FLASH_AREA_THRESHOLD ? "over-threshold" : fps < FLASH_MIN_FPS ? "undersampled" : any ? "below-threshold" : "none";
@@ -38173,6 +38783,18 @@ var VOLATILE = [
   [/\b\d{6,}\b/g, "<num>"]
 ];
 var stable = (s2) => VOLATILE.reduce((acc, [re2, to]) => acc.replace(re2, to), s2);
+function contrastEvidence(docs, subject) {
+  return docs.flatMap((d2) => {
+    const seen = /* @__PURE__ */ new Set();
+    return shownContrastMeasures(d2).filter((x2) => x2.m.subject === subject).sort((a2, b) => Number(b.m.outcome === "unmeasured") - Number(a2.m.outcome === "unmeasured")).flatMap(({ el, m: m3 }) => {
+      const note = contrastLine(m3, "en");
+      const cls2 = `computed|${m3.outcome === "unmeasured" ? `${m3.selector}|` : ""}${note}`;
+      if (seen.has(cls2)) return [];
+      seen.add(cls2);
+      return [h(d2, el, note, cls2)];
+    });
+  });
+}
 var selectorFor = (el) => {
   const id = el.attribs.id ? `#${el.attribs.id}` : "";
   const cls2 = el.attribs.class ? `.${el.attribs.class.trim().split(/\s+/)[0]}` : "";
@@ -38820,10 +39442,10 @@ function imagesOf(d2) {
   };
   const beside = (e, step) => {
     for (let n = e; n.parent && !IMAGE_BLOCKS.has(n.tag); n = n.parent) {
-      const siblings = n.parent.children;
+      const siblings2 = n.parent.children;
       let hops = 0;
-      for (let i = siblings.indexOf(n) + step; siblings[i] && hops < 3; i += step) {
-        const s2 = siblings[i];
+      for (let i = siblings2.indexOf(n) + step; siblings2[i] && hops < 3; i += step) {
+        const s2 = siblings2[i];
         if (s2.type === "element") hops++;
         if (s2.type === "element" && s2.tag === "figcaption") continue;
         const text = s2.type === "text" ? collapsed(renderedData(d2, s2.data)) : textOf(s2);
@@ -39687,12 +40309,12 @@ var SUBJECTS = {
   // alone (#285). The state is part of the class, or the results page would collapse into the empty
   // search page that shares its title; its figures are not, they move without the title being wrong.
   docTitle: (docs) => {
-    const all = docs.flatMap(
+    const all2 = docs.flatMap(
       (d2) => elementsByTag(d2, "title").filter((e) => !ancestors(e).some((a2) => a2.tag === "svg")).map((e) => ({ d: d2, e, page: pageOfDoc(d2.file) ?? "source", title: t(e, 80), state: pageState(d2) }))
     );
     const byTitle = /* @__PURE__ */ new Map();
-    for (const x2 of all) byTitle.set(x2.title, [...byTitle.get(x2.title) ?? [], x2]);
-    return all.map(({ d: d2, e, page, title, state }) => {
+    for (const x2 of all2) byTitle.set(x2.title, [...byTitle.get(x2.title) ?? [], x2]);
+    return all2.map(({ d: d2, e, page, title, state }) => {
       const others = byTitle.get(title).filter((o) => o.state !== state);
       const shared = others.length ? ` \u2014 SAME title on ${others.length} other page(s) in another state: ${others.slice(0, 2).map((o) => `${o.page} (${o.state})`).join(", ")}` : "";
       return h(d2, e, `page="${page}" <title>${title}</title> \u2014 state of the page: ${state}${shared}`, `doctitle|${title}|${state.replace(/\d+/g, "<n>")}`);
@@ -40343,28 +40965,10 @@ var SUBJECTS = {
       )
     )
   ]),
-  // The text colour pairs the BROWSER computed, with their ratio — the passing half of what
-  // the rendered contrast rule measures (it reports only failures).
-  computedColours: (docs) => docs.flatMap((d2) => {
-    const seen = /* @__PURE__ */ new Set();
-    const out = [];
-    for (const p2 of computedTextPairs(d2)) {
-      const fg = `rgb(${p2.fg.r}, ${p2.fg.g}, ${p2.fg.b})`;
-      const bg = `rgb(${p2.bg.r}, ${p2.bg.g}, ${p2.bg.b})`;
-      const key2 = `${fg}|${bg}|${p2.large}`;
-      if (seen.has(key2)) continue;
-      seen.add(key2);
-      out.push(
-        h(
-          d2,
-          p2.el,
-          `computed text colour ${fg} on ${bg} \u2014 ${p2.ratio.toFixed(2)}:1 (${p2.large ? "large text, threshold 3:1" : "threshold 4.5:1"})`,
-          `computed|${key2}`
-        )
-      );
-    }
-    return out;
-  }),
+  // Every contrast the engine MEASURED (#264), passing or not, and every one it could not: the
+  // records the findings and the report read, word for word. Texts for 3.2, components for 3.3.
+  computedColours: (docs) => contrastEvidence(docs, "text"),
+  computedComponents: (docs) => contrastEvidence(docs, "component"),
   // RGAA 10.4 — text resized to 200 %. What clips it: a fixed height with overflow hidden, a
   // font size frozen in px, and a viewport that forbids zoom.
   zoom: (docs) => docs.flatMap((d2) => [
@@ -40976,7 +41580,7 @@ var PACK_SUBJECTS = {
     // badge — and a chart, which encodes its series in colour (#130). Links follow.
     "3.1": ["colourState", "nonTemporalMedia", "colourPairs", "links"],
     "3.2": ["colourPairs", "computedColours", "colourDecls", "rendered:1.4.3", "stylesheets"],
-    "3.3": ["colourPairs", "colourDecls", "rendered:1.4.11", "controls", "buttons", "stylesheets"],
+    "3.3": ["colourPairs", "computedComponents", "colourDecls", "rendered:1.4.11", "controls", "buttons", "stylesheets"],
     // Theme 7 — scripts. "Is each script operable by keyboard AND pointer?" is about the
     // handlers and the focusable surface, never about the page's headings and lists.
     // The behaviour digest (scripts.json, #190) is what these are judged on in a capture: a
@@ -42468,7 +43072,7 @@ function htmlTableGrid(table) {
       }
     } else if (!["caption", "colgroup"].includes(child.tag)) return void 0;
   }
-  if (elementChildren(table).some((c, i, all) => c.tag === "tfoot" && i < all.length - 1)) return void 0;
+  if (elementChildren(table).some((c, i, all2) => c.tag === "tfoot" && i < all2.length - 1)) return void 0;
   const grid = [];
   const NATIVE_ROLE_OK = { tr: ["row"], th: ["columnheader"], td: ["cell", "gridcell"] };
   const remapped = (el) => {
@@ -47826,6 +48430,8 @@ function newAccum() {
     axeRan: /* @__PURE__ */ new Set(),
     pageCaptures: /* @__PURE__ */ new Map(),
     axeEngines: [],
+    contrast: {},
+    unmeasured: /* @__PURE__ */ new Map(),
     subjectsSeen: /* @__PURE__ */ new Set(),
     pageSubjects: /* @__PURE__ */ new Map()
   };
@@ -47868,12 +48474,46 @@ function recordExposure(acc, doc, page, unexplored) {
     for (const p2 of ["visual", "at", "tab"]) if (is[p2] === "yes") shown[p2].add(identity);
   }
 }
+var CONTRASTS_LISTED = 50;
+function recordContrasts(acc, doc, page) {
+  const open = /* @__PURE__ */ new Set();
+  if (doc.signals?.styles) {
+    const tally = () => ({ pass: 0, fail: 0, exempt: 0, unmeasured: 0 });
+    const state = { text: tally(), component: tally(), unmeasured: [] };
+    for (const { m: m3 } of shownContrastMeasures(doc)) {
+      state[m3.subject][m3.outcome]++;
+      if (m3.outcome !== "unmeasured") continue;
+      open.add(contrastRuleOf(m3));
+      if (state.unmeasured.length < CONTRASTS_LISTED) state.unmeasured.push(m3);
+    }
+    acc.contrast[page] = state;
+    const identities = identitiesOf(doc);
+    for (const { el, m: m3 } of contrastMeasures(doc)) {
+      if (m3.outcome !== "unmeasured" || exposureOf(el, doc).visual !== "no" || !awaitsAnotherState(el, doc)) continue;
+      const finding = { ruleId: contrastRuleOf(m3), criteriaId: m3.subject === "text" ? "1.4.3" : "1.4.11", selectorHint: m3.selector };
+      acc.unexplored.push({ finding, page, address: pageAddressOf(doc), identity: identities.get(el), lacks: "visual" });
+    }
+  } else if (doc.signals?.axe?.contrast?.some((c) => c.result === "undecided")) {
+    open.add("rendered-contrast");
+  }
+  if (open.size) acc.unmeasured.set(page, /* @__PURE__ */ new Set([...acc.unmeasured.get(page) ?? [], ...open]));
+}
+function unmeasuredReason(sc, acc) {
+  const rules = renderedRulesFor(sc);
+  if (![...acc.unmeasured.values()].some((ids2) => rules.some((id) => ids2.has(id)))) return void 0;
+  const where = Object.entries(acc.contrast).flatMap(
+    ([page, s2]) => s2.unmeasured.filter((m3) => rules.includes(contrastRuleOf(m3))).map((m3) => `${m3.selector} (${page}: ${m3.unresolved})`)
+  );
+  const shown = [...new Set(where)].slice(0, 8);
+  const listed = shown.length ? ` Not measured: ${shown.join(", ")}${where.length > shown.length ? `, and ${where.length - shown.length} more` : ""}.` : "";
+  return `A contrast could not be measured, so this criterion is neither failed nor conforming yet.${listed} Read the colours on the displayed page and rule on them.`;
+}
 function unexploredReason(sc, acc) {
   const where = [...new Set(acc.unexplored.filter((u2) => u2.finding.criteriaId === sc).map((u2) => `${u2.finding.selectorHint} (${u2.page})`))].sort();
   if (!where.length) return void 0;
   const shown = where.slice(0, 8);
   const rest = where.length - shown.length;
-  return `Content that would fail this criterion is in the page but exposed by no captured state, so it is neither a failure nor a conformity yet: ${shown.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}. Capture the state that shows it (an opened dialog, an unfolded panel, another viewport) and audit again.`;
+  return `Content that would fail this criterion, or that could not be measured, is in the page but exposed by no captured state, so it is neither a failure nor a conformity yet: ${shown.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}. Capture the state that shows it (an opened dialog, an unfolded panel, another viewport) and audit again.`;
 }
 function foldDoc(acc, doc, graph) {
   if (doc.kind === "pdf") {
@@ -47944,6 +48584,7 @@ function foldDoc(acc, doc, graph) {
       for (const id of subjectsPresentIn(doc, own)) own.add(id);
       acc.pageSubjects.set(pageId, own);
     }
+    if (!placeholder) recordContrasts(acc, doc, pageId);
     for (const ruleId of placeholder ? [] : renderedRulesRan(doc.signals)) {
       const seen = acc.renderedRan.get(ruleId) ?? /* @__PURE__ */ new Set();
       seen.add(pageId);
@@ -47980,7 +48621,7 @@ function foldDoc(acc, doc, graph) {
       if (!placeholder) acc.axeRan.add(pageId);
       if (axe.engine) acc.axeEngines.push(axe.engine);
       for (const sc of Object.keys(AXE_DECIDES)) acc.renderedScs.add(sc);
-      for (const f2 of axeFindings(axe.violations ?? [], doc, pageId)) {
+      for (const f2 of axeFindings(axe.violations ?? [], doc, pageId, findings)) {
         const list = acc.byCriterion.get(f2.criteriaId) ?? [];
         list.push(f2);
         acc.byCriterion.set(f2.criteriaId, list);
@@ -48070,7 +48711,8 @@ function scopeCoverage(acc) {
     axe: acc.axeRan.size === acc.pageIds.size,
     rules: onEvery(acc.renderedRan),
     scs: onEvery(acc.probedScs),
-    unexplored: acc.unexplored.map((u2) => u2.finding.ruleId)
+    unexplored: acc.unexplored.map((u2) => u2.finding.ruleId),
+    unmeasured: [...new Set([...acc.unmeasured.values()].flatMap((ids2) => [...ids2]))]
   };
 }
 function captureFilesOf(signals) {
@@ -48103,6 +48745,7 @@ function pageCoverageOf(acc) {
       ...rules.length ? { rules } : {},
       ...scs.length ? { scs } : {},
       ...unexplored.length ? { unexplored } : {},
+      ...acc.unmeasured.has(id) ? { unmeasured: [...acc.unmeasured.get(id)].sort() } : {},
       ...captures.length ? { captures } : {}
     };
   }
@@ -48196,7 +48839,7 @@ function probeFindings(probes, file, page) {
   }
   return out;
 }
-function axeFindings(violations, doc, page) {
+function axeFindings(violations, doc, page, own) {
   const file = doc.file;
   const out = [];
   for (const v2 of violations) {
@@ -48206,16 +48849,22 @@ function axeFindings(violations, doc, page) {
     for (const n of nodes) {
       const { severity, advisory } = axeNodeTreatment(v2.id, v2.tags, v2.impact, n.html);
       const selectorHint = n.target?.join(" ") || "document";
+      const measure = v2.id === "color-contrast" ? measureForAxe(doc, n) : void 0;
+      if (measure && own.some((f2) => f2.contrast === measure)) continue;
+      const help = v2.help ?? v2.id;
+      const why = measure?.axe?.why;
+      const msg = why ? { id: "axe-contrast-disagreement", params: { help, why } } : void 0;
       out.push({
         ruleId: axeFindingRuleId(v2.id, n.html, selectorHint, doc),
         criteriaId,
-        file,
+        file: doc.file,
         line: 1,
         col: 1,
         selectorHint,
         severity,
-        message: `${v2.help ?? v2.id} (axe: ${v2.id})`,
-        remediation: "",
+        message: msg ? resolveMessage({ message: help, msg }, "en") : `${help} (axe: ${v2.id})`,
+        remediation: msg ? resolveRemediation({ remediation: "", msg }, "en") : "",
+        ...msg ? { msg, contrast: measure } : {},
         snippet: (n.html ?? "").slice(0, 200),
         page,
         ...advisory ? { advisory: true } : {}
@@ -48267,7 +48916,7 @@ function finalize(acc, inputs, extra = {}) {
       decidedBy = "scan";
     } else {
       status = "manual";
-      justification = unexploredReason(c.sc, acc) ?? partialProbeReason(c.sc, acc);
+      justification = unexploredReason(c.sc, acc) ?? unmeasuredReason(c.sc, acc) ?? partialProbeReason(c.sc, acc);
       residualRisks.push({ criteriaId: c.sc, reason: residualReason(c.automatability, c.sc), automatability: c.automatability });
     }
     criteria.push({
@@ -48337,7 +48986,8 @@ function finalize(acc, inputs, extra = {}) {
       // audit is byte-for-byte unchanged — and, per PageCoverage, absence closes nothing.
       ...acc.pageIds.size ? { pageCoverage: pageCoverageOf(acc) } : {},
       // Which axe-core produced the axe verdicts read from the captures. Omitted when none says.
-      ...acc.axeEngines.length ? { axe: unionAxeEngines(acc.axeEngines) } : {}
+      ...acc.axeEngines.length ? { axe: unionAxeEngines(acc.axeEngines) } : {},
+      ...Object.keys(acc.contrast).length ? { contrast: { v: 1, states: acc.contrast } } : {}
     },
     guidelines,
     criteria,
@@ -48692,10 +49342,10 @@ function packTests(pack, id) {
   }));
 }
 function packTestsCited(pack, id, refs) {
-  const all = packTests(pack, id);
-  const own = new Set(all.map((t3) => t3.id));
+  const all2 = packTests(pack, id);
+  const own = new Set(all2.map((t3) => t3.id));
   const cited = new Set(refs.map((r2) => (r2 ?? "").trim()).filter((r2) => own.has(r2)));
-  return cited.size ? all.filter((t3) => cited.has(t3.id)) : all;
+  return cited.size ? all2.filter((t3) => cited.has(t3.id)) : all2;
 }
 function packTestIdsCited(pack, id, refs) {
   return packTestsCited(pack, id, refs).map((t3) => t3.id);
@@ -54668,7 +55318,7 @@ function evidenceOfSubject(id) {
   if (kind === "sr") return ["sr.json"];
   if (kind === "temporalMedia") return ["media.json"];
   if (kind === "flashes") return ["media.json", FLASH];
-  if (kind === "computedColours") return ["styles.json"];
+  if (kind === "computedColours" || kind === "computedComponents") return ["styles.json"];
   if (kind === "hoverRevealed") return ["css.json", "styles.json"];
   return kind === "doctype" ? ["doctype"] : [];
 }
@@ -54977,7 +55627,7 @@ function verdictRefusals(base, standard, claim) {
     if (!base.pages.some((e) => e.status !== "missing")) return out;
     const read = verdict === "NA" ? harvestEvidence(standard, criterion) : requiredEvidence(standard, criterion) ?? ["dom.html"];
     const files = new Set(read.flatMap((need) => need.split("|")).filter((x2) => x2 !== INTERACTION));
-    const scope2 = claim.page === void 0 ? base.pages : [at(claim.page) ?? blank(claim.page), ...base.pages.filter((e) => e.parent === claim.page && e.page !== claim.page)];
+    const scope2 = claim.page === void 0 ? base.pages : [at(claim.page) ?? blank2(claim.page), ...base.pages.filter((e) => e.parent === claim.page && e.page !== claim.page)];
     for (const e of scope2) {
       const whole = e.reasons.filter((r2) => !r2.artefact && r2.code !== "no-manifest" && !(r2.code === "not-read" && audit.scope.pageCoverage?.[e.page]));
       const dom = e.reasons.filter((r2) => r2.artefact === "dom.html");
@@ -55034,7 +55684,7 @@ function verdictRefusals(base, standard, claim) {
     if (inert(e) || judgedElsewhere(e)) missing = missing.filter((m3) => !needsInteraction(m3));
     if (missing.length) explain(test, e, answer, missing);
   };
-  const scope = claim.page === void 0 ? base.pages : [at(claim.page) ?? blank(claim.page)];
+  const scope = claim.page === void 0 ? base.pages : [at(claim.page) ?? blank2(claim.page)];
   const asked = new Set(scope.filter((e) => claim.page !== void 0 || verdict === "NA" || e.status !== "missing" || !at(e.parent)));
   for (const c of cited) {
     const e = at(c.page);
@@ -55057,7 +55707,7 @@ function verdictRefusals(base, standard, claim) {
   }
   return out;
 }
-var blank = (page) => ({ page, state: INITIAL_STATE, status: "missing", expected: [], present: [], reasons: [] });
+var blank2 = (page) => ({ page, state: INITIAL_STATE, status: "missing", expected: [], present: [], reasons: [] });
 function engineRefusals(audit, standard) {
   if (!audit.scope.collection) return () => [];
   const base = { audit, pages: recordedPages(audit) };
@@ -55194,11 +55844,12 @@ function ruleMatches(ruleId, patterns) {
   }
   return false;
 }
+var effectOf = (finding, rule) => rule?.effect === "decisive-nc" && finding.contrast?.exception ? "candidate" : rule?.effect;
 function packCriteriaForFinding(pack, finding) {
   return pack.criteria.filter((pc) => {
     if (!pc.wcag.includes(finding.criteriaId) || pc.appliesTo && !ruleMatches(finding.ruleId, pc.appliesTo.ruleIds)) return false;
     if (!pc.automation) return true;
-    return pc.automation.rules.some((rule) => ruleMatches(finding.ruleId, [rule.id]) && rule.effect !== "candidate");
+    return pc.automation.rules.some((rule) => ruleMatches(finding.ruleId, [rule.id]) && effectOf(finding, rule) !== "candidate");
   }).map((pc) => pc.id);
 }
 function overrideFinding(f2, overrides) {
@@ -55289,10 +55940,10 @@ function derivePackResults(audit, packKey, pageId) {
     const docFindings = (audit.documentFindings ?? []).filter((f2) => ruleMatches(f2.ruleId, pc.appliesTo.ruleIds)).map((f2) => overrideFinding(f2, overrides));
     const applicableFindings = [...allFindings.filter((f2) => ruleMatches(f2.ruleId, pc.appliesTo.ruleIds)), ...docFindings];
     const contractFor = (ruleId) => pc.automation?.rules.find((rule) => ruleMatches(ruleId, [rule.id]));
-    const candidateFindings = pc.automation ? applicableFindings.filter((f2) => !f2.advisory && contractFor(f2.ruleId)?.effect === "candidate") : [];
-    const findings = pc.automation ? applicableFindings.filter((f2) => f2.advisory || contractFor(f2.ruleId)?.effect !== "candidate") : applicableFindings;
+    const candidateFindings = pc.automation ? applicableFindings.filter((f2) => !f2.advisory && effectOf(f2, contractFor(f2.ruleId)) === "candidate") : [];
+    const findings = pc.automation ? applicableFindings.filter((f2) => f2.advisory || effectOf(f2, contractFor(f2.ruleId)) !== "candidate") : applicableFindings;
     const candidate = candidateFindings.length ? { candidateFindings } : {};
-    const normativeFindings = findings.filter((f2) => !f2.advisory && (!pc.automation || contractFor(f2.ruleId)?.effect === "decisive-nc"));
+    const normativeFindings = findings.filter((f2) => !f2.advisory && (!pc.automation || effectOf(f2, contractFor(f2.ruleId)) === "decisive-nc"));
     if (normativeFindings.length) {
       return { id: pc.id, theme: pc.theme, status: "NC", findings, scs: pc.wcag, ...candidate };
     }
@@ -55366,7 +56017,9 @@ function derivePackResults(audit, packKey, pageId) {
 function withProof(ruled, proven) {
   const anchor = (f2) => `${f2.file}|${f2.line}|${f2.selectorHint}`;
   const charged = new Set(ruled.filter((f2) => !f2.advisory).map(anchor));
-  return [...ruled, ...proven.filter((f2) => !f2.advisory && !charged.has(anchor(f2)))];
+  const measure = new Map(proven.flatMap((f2) => f2.contrast && !f2.advisory ? [[anchor(f2), f2.contrast]] : []));
+  const kept = ruled.map((f2) => !f2.advisory && !f2.contrast && measure.has(anchor(f2)) ? { ...f2, contrast: measure.get(anchor(f2)) } : f2);
+  return [...kept, ...proven.filter((f2) => !f2.advisory && !charged.has(anchor(f2)))];
 }
 function finalVerdicts(audit, standard, pageId) {
   const rows = standard === CORE_KEY ? coreRows(audit) : derivePackResults(audit, standard, pageId);
@@ -56645,19 +57298,19 @@ function urlPatterns(urls) {
   });
   const depth = Math.max(0, ...segs.map((s2) => s2.length));
   for (let i = 1; i < depth; i++) {
-    const values = /* @__PURE__ */ new Map();
+    const values2 = /* @__PURE__ */ new Map();
     for (const s2 of segs) {
       const v2 = s2[i];
       if (v2 === void 0 || v2.startsWith(":")) continue;
       const prefix2 = s2.slice(0, i).join("/");
-      let set = values.get(prefix2);
-      if (!set) values.set(prefix2, set = /* @__PURE__ */ new Set());
+      let set = values2.get(prefix2);
+      if (!set) values2.set(prefix2, set = /* @__PURE__ */ new Set());
       set.add(v2);
     }
     for (const s2 of segs) {
       const v2 = s2[i];
       if (v2 === void 0 || v2.startsWith(":")) continue;
-      if ((values.get(s2.slice(0, i).join("/"))?.size ?? 0) >= SLUG_SIBLINGS) s2[i] = ":slug";
+      if ((values2.get(s2.slice(0, i).join("/"))?.size ?? 0) >= SLUG_SIBLINGS) s2[i] = ":slug";
     }
   }
   const out = /* @__PURE__ */ new Map();
@@ -56697,12 +57350,12 @@ var ROLE_TAG = {
   table: "table",
   grid: "table"
 };
-var OPAQUE = /* @__PURE__ */ new Set(["script", "style", "template", "noscript", "svg", "head"]);
+var OPAQUE2 = /* @__PURE__ */ new Set(["script", "style", "template", "noscript", "svg", "head"]);
 var SKELETON_DEPTH = 5;
 function skeletonOfNodes(nodes, depth) {
   const out = [];
   for (const n of nodes) {
-    if (n.type !== "element" || OPAQUE.has(n.tag)) continue;
+    if (n.type !== "element" || OPAQUE2.has(n.tag)) continue;
     const role = (attr(n, "role") ?? "").trim().toLowerCase();
     const tag = ROLE_TAG[role] ?? (STRUCTURAL.has(n.tag) ? n.tag : void 0);
     const parts = tag ? depth < SKELETON_DEPTH ? skeletonOfNodes(n.children, depth + 1) : [] : skeletonOfNodes(n.children, depth);
@@ -56797,17 +57450,17 @@ function strippedTitles(titles) {
 }
 function matchKind(kind, pages) {
   const kws = kind.keywords.map(norm3).filter(Boolean);
-  let best;
+  let best2;
   for (const page of pages) {
     for (let ki = 0; ki < kws.length; ki++) {
       const k = kws[ki];
       const where = keywordMatches(page.urlHay, k) ? "URL" : keywordMatches(page.titleHay, k) ? "title" : void 0;
       if (!where) continue;
       const rank = [page.depth, page.hasQuery, where === "URL" ? 0 : 1, ki, page.url.length, page.url, page.key.length, page.key];
-      if (!best || cmpTuple(rank, best.rank) < 0) best = { page, keyword: kind.keywords[ki] ?? k, where, rank };
+      if (!best2 || cmpTuple(rank, best2.rank) < 0) best2 = { page, keyword: kind.keywords[ki] ?? k, where, rank };
     }
   }
-  return best;
+  return best2;
 }
 function proposeSample(inputs, opts) {
   const size2 = opts.size !== void 0 && Number.isFinite(opts.size) && opts.size > 0 ? Math.floor(opts.size) : DEFAULT_SAMPLE_SIZE;
@@ -57913,12 +58566,12 @@ function changedSince(ref, root) {
     throw new Error(`no merge-base between "${ref}" and HEAD \u2014 fetch the base branch with its history, or pass a ref that exists.`);
   }
   const lines = (s2) => s2.split("\n").map((l) => l.trim()).filter(Boolean);
-  const all = [
+  const all2 = [
     ...lines(committed),
     ...lines(git2(top, ["diff", "--name-only", "--no-renames", "HEAD"])),
     ...lines(git2(top, ["ls-files", "--others", "--exclude-standard"]))
   ];
-  return [...new Set(all.map((p2) => toPosix2(relative6(abs, join16(top, p2)))))].filter((p2) => !p2.startsWith("../")).sort();
+  return [...new Set(all2.map((p2) => toPosix2(relative6(abs, join16(top, p2)))))].filter((p2) => !p2.startsWith("../")).sort();
 }
 
 // src/adjudicate.ts
@@ -58408,7 +59061,7 @@ function overlap(cite, anchor) {
 function anchorFor(evidence, c, drift) {
   const citedFile = canonicalEvidenceFile(c.file);
   const reps = evidence.filter((e) => canonicalEvidenceFile(e.file) === citedFile && Math.abs(e.line - c.line) <= drift);
-  const best = (cands) => {
+  const best2 = (cands) => {
     let top;
     let score = -1;
     for (const e of cands) {
@@ -58420,7 +59073,7 @@ function anchorFor(evidence, c, drift) {
     }
     return top;
   };
-  const rep = best(reps);
+  const rep = best2(reps);
   if (rep) return { at: rep, representative: true };
   if (snapshotPageId(c.file) !== void 0) {
     const anywhere = evidence.filter((e) => {
@@ -58428,11 +59081,11 @@ function anchorFor(evidence, c, drift) {
       const selectorMatch = !!c.selector && !!e.selector && c.selector === e.selector;
       return selectorMatch || overlap(c, e) > 0 && recognisablySame(c, e);
     });
-    const moved = best(anywhere);
+    const moved = best2(anywhere);
     if (moved) return { at: moved, representative: true };
   }
-  const siblings = evidence.filter((e) => cites0(e.alsoAt ?? [], c, drift));
-  const sib = best(siblings);
+  const siblings2 = evidence.filter((e) => cites0(e.alsoAt ?? [], c, drift));
+  const sib = best2(siblings2);
   return sib ? { at: sib, representative: false } : void 0;
 }
 function cites0(anchors, c, drift) {
@@ -58975,8 +59628,8 @@ function applyAdjudication(audit, adj, opts = {}) {
   const rejectedSet = notFolded;
   const rejectedWhy = (id) => expected[id] ?? (gapIssues.has(id) ? residualNotInWorklistReason() : residualRejectedReason(itemIssues.get(id)?.[0] ?? "refused by the gate"));
   const refusedFor = (id) => {
-    const all = [...opts.withdrawn?.[id]?.refusals ?? [], ...refusals.get(id) ?? []];
-    return all.length ? { refusals: all } : {};
+    const all2 = [...opts.withdrawn?.[id]?.refusals ?? [], ...refusals.get(id) ?? []];
+    return all2.length ? { refusals: all2 } : {};
   };
   const complete = issues.length === 0 && notInWorklist.length === 0;
   const next = structuredClone(audit);
@@ -59400,9 +60053,9 @@ var T = {
     neighboursLead: () => `un constat d'absence ou de forme appartient au crit\xE8re \xAB m\xE9canique \xBB ci-dessous, un jugement de pertinence au crit\xE8re \xAB jugement \xBB. Aide \xE0 la lecture : ne dispense d'aucun test de CE crit\xE8re.`,
     roleMechanical: "m\xE9canique \u2014 existence / forme",
     roleJudgment: "jugement \u2014 pertinence",
-    pagesNote: (pages, all = false) => {
-      const shown = pages.slice(0, all ? pages.length : 8).map((p2) => `${p2.id} \u2014 ${p2.name} (${p2.url})`).join(", ");
-      return `**Pages audit\xE9es (ids utilisables comme cl\xE9s de \`pages\`)** : ${shown}${!all && pages.length > 8 ? `, \u2026 +${pages.length - 8}` : ""}`;
+    pagesNote: (pages, all2 = false) => {
+      const shown = pages.slice(0, all2 ? pages.length : 8).map((p2) => `${p2.id} \u2014 ${p2.name} (${p2.url})`).join(", ");
+      return `**Pages audit\xE9es (ids utilisables comme cl\xE9s de \`pages\`)** : ${shown}${!all2 && pages.length > 8 ? `, \u2026 +${pages.length - 8}` : ""}`;
     }
   },
   en: {
@@ -59461,9 +60114,9 @@ var T = {
     neighboursLead: () => `an observation of absence or of malformed markup belongs to the \xAB mechanical \xBB criterion below, a judgement of relevance to the \xAB judgment \xBB one. A reading aid: it excuses no test of THIS criterion.`,
     roleMechanical: "mechanical \u2014 existence / form",
     roleJudgment: "judgment \u2014 relevance",
-    pagesNote: (pages, all = false) => {
-      const shown = pages.slice(0, all ? pages.length : 8).map((p2) => `${p2.id} \u2014 ${p2.name} (${p2.url})`).join(", ");
-      return `**Audited pages (usable as \`pages\` keys)**: ${shown}${!all && pages.length > 8 ? `, \u2026 +${pages.length - 8}` : ""}`;
+    pagesNote: (pages, all2 = false) => {
+      const shown = pages.slice(0, all2 ? pages.length : 8).map((p2) => `${p2.id} \u2014 ${p2.name} (${p2.url})`).join(", ");
+      return `**Audited pages (usable as \`pages\` keys)**: ${shown}${!all2 && pages.length > 8 ? `, \u2026 +${pages.length - 8}` : ""}`;
     }
   }
 };
@@ -60471,7 +61124,7 @@ import { dirname as dirname12, join as join20, relative as relative9 } from "pat
 
 // src/coverage-matrix.ts
 var EVIDENCE_SOURCES = ["static", "render", "snapshot", "journey", "judgement"];
-var CAPTURE_ONLY_SUBJECTS = /* @__PURE__ */ new Set(["doctype", "computedColours", "hoverRevealed"]);
+var CAPTURE_ONLY_SUBJECTS = /* @__PURE__ */ new Set(["doctype", "computedColours", "computedComponents", "hoverRevealed"]);
 var DOCUMENT_SUBJECTS = /* @__PURE__ */ new Set(["doctype", "docTitle", "docLang", "declaredLang", "siteMapPage", "markupValidity"]);
 var BROWSER_SUBJECT = /^(?:rendered|behaviour|sr):/;
 var BROWSER_ENRICHED_SUBJECTS = /* @__PURE__ */ new Set(["flashes", "temporalMedia"]);
@@ -61112,6 +61765,12 @@ var L10 = {
     annexGridTitle: "E. Grille exhaustive des crit\xE8res",
     axeEngine: "Moteur axe-core",
     axeOrigin: (origin) => origin === "ultra11y" ? "copie \xE9pingl\xE9e d'ultra11y" : origin === "unpinned" ? "copie d'ultra11y, mais pas \xE0 la version \xE9pingl\xE9e" : "copie du projet audit\xE9 \u2014 celle d'ultra11y n'\xE9tait pas r\xE9solvable",
+    contrasts: "Contrastes mesur\xE9s au rendu",
+    contrastTally: (subject, t3) => `${subject === "text" ? "textes" : "composants"} : ${t3.pass} suffisant(s), ${t3.fail} insuffisant(s), ${t3.exempt} hors du crit\xE8re (cas particulier), ${t3.unmeasured} non mesur\xE9(s)`,
+    contrastOpenTitle: "Contrastes non mesur\xE9s",
+    contrastOpen: "Le moteur n'a pas pu \xE9tablir les deux couleurs de ces \xE9l\xE9ments. Aucune valeur n'est estim\xE9e et aucune conformit\xE9 n'en est d\xE9duite : relevez les couleurs sur la page affich\xE9e.",
+    contrastSubject: { text: "texte", component: "composant" },
+    contrastMore: (n) => `et ${n} autre(s), dont la liste compl\xE8te par \xE9tat est dans l'audit JSON (\`scope.contrast\`)`,
     axeMixed: "Plusieurs versions d'axe-core ont produit les verdicts axe de cet audit : d'un niveau \xE0 l'autre, leurs r\xE9sultats ne sont pas strictement comparables.",
     annexRetiredTitle: "K. Constats retir\xE9s \u2014 historique",
     retiredNote: "Ces constats ont \xE9t\xE9 relev\xE9s puis retir\xE9s : ils ne comptent dans aucun total ni dans aucune section de ce rapport.",
@@ -61365,6 +62024,12 @@ var L10 = {
     annexGridTitle: "E. Exhaustive criteria grid",
     axeEngine: "axe-core engine",
     axeOrigin: (origin) => origin === "ultra11y" ? "ultra11y's pinned copy" : origin === "unpinned" ? "ultra11y's own copy, but not at the pinned version" : "the audited project's copy \u2014 ultra11y's own was not resolvable",
+    contrasts: "Contrasts measured at render",
+    contrastTally: (subject, t3) => `${subject === "text" ? "texts" : "components"}: ${t3.pass} sufficient, ${t3.fail} insufficient, ${t3.exempt} outside the criterion (special case), ${t3.unmeasured} not measured`,
+    contrastOpenTitle: "Contrasts not measured",
+    contrastOpen: "The engine could not settle the two colours of these elements. No value is estimated and no conformity is drawn from them: read the colours on the displayed page.",
+    contrastSubject: { text: "text", component: "component" },
+    contrastMore: (n) => `and ${n} more; the audit JSON lists them per state (\`scope.contrast\`)`,
     axeMixed: "More than one axe-core version produced this audit's axe verdicts: from one tier to another, their results are not strictly comparable.",
     annexRetiredTitle: "K. Withdrawn findings \u2014 history",
     retiredNote: "These findings were reported, then withdrawn: they enter no total and no section of this report.",
@@ -61642,15 +62307,15 @@ function summaryModel(lang, std, standard, tot, ncUnits, advisories, conformity,
     }
     const found = occurrencesByPage(m3.normative, resolver);
     const total = samplePages(resolver.pages).length;
-    const all = total > SUMMARY_PAGES_MAX && samplePages(found.pages.map((x2) => x2.page)).length === total ? total : void 0;
-    const listed = all ? [] : found.pages.slice(0, SUMMARY_PAGES_MAX).map(({ page }) => ({ name: pageLabel(page, lang), url: page.url }));
+    const all2 = total > SUMMARY_PAGES_MAX && samplePages(found.pages.map((x2) => x2.page)).length === total ? total : void 0;
+    const listed = all2 ? [] : found.pages.slice(0, SUMMARY_PAGES_MAX).map(({ page }) => ({ name: pageLabel(page, lang), url: page.url }));
     const pages = {
       listed,
-      more: all ? 0 : Math.max(0, found.pages.length - SUMMARY_PAGES_MAX),
-      ...all ? { all } : {},
+      more: all2 ? 0 : Math.max(0, found.pages.length - SUMMARY_PAGES_MAX),
+      ...all2 ? { all: all2 } : {},
       orphans: found.orphans,
       offPage: found.offPage,
-      approximate: found.approximate && !all
+      approximate: found.approximate && !all2
     };
     return { icon: m3.icon, priority: s2.sev[u2.severity], criterion: u2.label, occurrences, pages, fix };
   });
@@ -61918,6 +62583,26 @@ function renderDocuments(r2, lang) {
   out.push("");
   return out;
 }
+var contrastTotals = (scope, subject) => {
+  const total = { pass: 0, fail: 0, exempt: 0, unmeasured: 0 };
+  for (const state of Object.values(scope.states)) for (const k of Object.keys(total)) total[k] += state[subject][k];
+  return total;
+};
+var OPEN_CONTRASTS_SHOWN = 30;
+function renderOpenContrasts(scope, lang, s2) {
+  const rows = /* @__PURE__ */ new Map();
+  for (const [state, { unmeasured }] of Object.entries(scope?.states ?? {}))
+    for (const m3 of unmeasured) {
+      const row = `- \`${m3.selector}\` (${s2.contrastSubject[m3.subject]}) : ${contrastCause(m3.unresolved ?? "colour-syntax", lang)}`;
+      const states = rows.get(row) ?? [];
+      if (!states.includes(state)) states.push(state);
+      rows.set(row, states);
+    }
+  if (!rows.size) return [];
+  const shown = [...rows].slice(0, OPEN_CONTRASTS_SHOWN).map(([row, states]) => `${row} (${states.join(", ")})`);
+  const rest = rows.size - shown.length;
+  return [`## ${s2.contrastOpenTitle}`, "", `> ${s2.contrastOpen}`, "", ...shown, ...rest > 0 ? [`- ${s2.contrastMore(rest)}`] : [], ""];
+}
 function render(r2, lang, opts) {
   const s2 = L10[lang];
   const reportFile = reportFileName(opts.standard, r2.date);
@@ -62127,6 +62812,8 @@ function render(r2, lang, opts) {
   ax.push(`- **${s2.renderedPages(pagesRead)}**${pagesRead === 0 ? ` \u2014 ${s2.noRenderedPages}` : ""}`);
   for (const e of r2.scope.axe ?? [])
     ax.push(`- **${s2.axeEngine}** : \`axe-core@${e.version}\` (${s2.axeOrigin(e.origin)}${e.runner ? ` ; ${e.runner.split(",").join(", ")}` : ""})`);
+  for (const subject of r2.scope.contrast ? ["text", "component"] : [])
+    ax.push(`- **${s2.contrasts}** : ${s2.contrastTally(subject, contrastTotals(r2.scope.contrast, subject))}`);
   const automation = automationOverview(opts.standard);
   if (automation) {
     ax.push(
@@ -62160,6 +62847,7 @@ function render(r2, lang, opts) {
   if (r2.scope.captures) ax.push(`> \u2705 ${s2.captures(r2.scope.captures.files)}`, "");
   if (r2.scope.captureCoverage?.blindSpots.length) ax.push(`> \u26A0\uFE0F ${s2.blindSpots(r2.scope.captureCoverage.blindSpots.length)}`, "");
   if (new Set((r2.scope.axe ?? []).map((e) => e.version)).size > 1) ax.push(`> \u26A0\uFE0F ${s2.axeMixed}`, "");
+  ax.push(...renderOpenContrasts(r2.scope.contrast, lang, s2));
   ax.push(`## ${s2.annexNcTitle}`, "");
   if (ncUnits.length === 0) ax.push(s2.none, "");
   else {
@@ -62596,11 +63284,11 @@ function buildTickets(result, opts) {
     };
   }
   if (grain === "file") {
-    const all2 = prdUnits(result, standard, lang);
-    const files = [...new Set(all2.flatMap((u2) => u2.findings.map((f2) => sourceOf(f2, baseDir))))].sort();
+    const all3 = prdUnits(result, standard, lang);
+    const files = [...new Set(all3.flatMap((u2) => u2.findings.map((f2) => sourceOf(f2, baseDir))))].sort();
     const tickets2 = [];
     for (const file of files) {
-      const units = narrowUnits(all2, (f2) => sourceOf(f2, baseDir) === file);
+      const units = narrowUnits(all3, (f2) => sourceOf(f2, baseDir) === file);
       const advisory = units.every((u2) => u2.advisory === true);
       tickets2.push({
         title: fileTitle(file, label),
@@ -62612,7 +63300,7 @@ function buildTickets(result, opts) {
         occurrences: occurrencesOf(units, lang)
       });
     }
-    const global = all2.filter((u2) => u2.global);
+    const global = all3.filter((u2) => u2.global);
     if (global.length) tickets2.push(unattributedTicket(global));
     return { tickets: tickets2, unattributed: 0 };
   }
@@ -62655,8 +63343,8 @@ function buildTickets(result, opts) {
     }
   }
   const resolver = pageResolver(result);
-  const all = prdUnits(result, standard, lang);
-  const unclaimed = [...narrowUnits(all, (f2) => !resolver.pageOf(f2)), ...all.filter((u2) => u2.global)];
+  const all2 = prdUnits(result, standard, lang);
+  const unclaimed = [...narrowUnits(all2, (f2) => !resolver.pageOf(f2)), ...all2.filter((u2) => u2.global)];
   if (unclaimed.length) tickets.push(unattributedTicket(unclaimed));
   return { tickets, unattributed: orphans.length };
 }
@@ -64073,7 +64761,7 @@ function writeRunnerSnapshot(root, out, target, page, extra = {}) {
       // `ran: true` is the axe counterpart of `probed`: the pass happened, so its silence on
       // the criteria AXE_DECIDES is usable. A RunnerOutput always carries `violations` because
       // a runner always runs axe — that is the one instrument neither runtime skips.
-      axe: { violations: out.violations, ran: true, ...out.axe ? { engine: out.axe } : {} },
+      axe: { violations: out.violations, ran: true, ...out.axe ? { engine: out.axe } : {}, ...out.axeContrast ? { contrast: out.axeContrast } : {} },
       // What the page's scripts did during the capture window (#190). Written whatever it says —
       // `collected: "none"` included: a producer that looked and could not is not one that never
       // looked. The journey runner (#189) goes through this same function, so it only has to set
@@ -64398,6 +65086,15 @@ function mergeSnapshotAudit(base, snap) {
     pageSubjects[page] = [.../* @__PURE__ */ new Set([...pageSubjects[page] ?? [], ...subjects])].sort();
   }
   if (Object.keys(pageSubjects).length) merged.scope.pageSubjects = pageSubjects;
+  const reread = new Set(
+    Object.entries(snap.scope.pageCoverage ?? {}).filter(([, c]) => c.axe).map(([id]) => id)
+  );
+  const pageIdOf = (f2) => f2.page ?? (base.scope.sample?.pages ?? []).find((p2) => p2.url === f2.file)?.id ?? pageIdFor(f2.file);
+  const superseded = (f2) => f2.ruleId === "axe:color-contrast" && reread.has(pageIdOf(f2));
+  merged.findings = merged.findings.filter((f2) => !superseded(f2));
+  for (const c of merged.criteria) c.findings = c.findings.filter((f2) => !superseded(f2));
+  const contrasts = { ...base.scope.contrast?.states, ...snap.scope.contrast?.states };
+  if (Object.keys(contrasts).length) merged.scope.contrast = { v: 1, states: contrasts };
   const seenFindings = new Set(merged.findings.map(portableFindingId));
   merged.scope.pagesAudited = [.../* @__PURE__ */ new Set([...base.scope.pagesAudited ?? [], ...snap.scope.pagesAudited ?? []])].sort();
   const cov = { ...base.scope.pageCoverage ?? {}, ...snap.scope.pageCoverage ?? {} };
@@ -65057,6 +65754,7 @@ async function runOnPage(browser, axe, target, isFile, opts) {
       ...httpStatus !== void 0 ? { httpStatus } : {},
       violations,
       axe: axeRun.engine,
+      ...axeRun.contrast ? { axeContrast: axeRun.contrast } : {},
       reflow,
       focusVisible: dialogFocus.length ? [...focusVisible, ...dialogFocus] : focusVisible,
       focusObscured: focusRing.obscured,
@@ -66510,7 +67208,7 @@ function readSheets(md, idGrammar) {
   const label = new RegExp(`^(?:\\*\\*)?(?:[A-Za-z][^\\s\\d]*\\s+)?(${idGrammar})${bound}`);
   const criterion = new RegExp(`^(?:-\\s+)?\\*\\*([^*]+)\\*\\*\\s*:\\s*(${idGrammar})${bound}`);
   const item = new RegExp(`^-\\s+(?:[A-Za-z]+\\s+)?(${idGrammar})\\s*\u2014`);
-  const blank2 = (page) => ({
+  const blank3 = (page) => ({
     ...page ? { page } : {},
     grid: /* @__PURE__ */ new Map(),
     sections: [],
@@ -66520,7 +67218,7 @@ function readSheets(md, idGrammar) {
     tallies: [],
     groups: []
   });
-  const sheets = [blank2()];
+  const sheets = [blank3()];
   let sheet = sheets[0];
   let nc = 0;
   let stated;
@@ -66549,7 +67247,7 @@ function readSheets(md, idGrammar) {
       }
       if (perPage && level === 2) {
         closeGroup();
-        sheet = blank2(title);
+        sheet = blank3(title);
         sheets.push(sheet);
       }
       if (level <= 3 && /^(?:\d+\.\s|A\.\s)?\s*Non-conformit/i.test(title)) {
@@ -72831,6 +73529,7 @@ async function capture(page, axe, lang) {
     url: page.url(),
     violations,
     axe: axeRun.engine,
+    ...axeRun.contrast ? { axeContrast: axeRun.contrast } : {},
     reflow: probes.reflow,
     focusVisible: probes.focusVisible,
     ...probes.focusObscured ? { focusObscured: probes.focusObscured } : {},
@@ -78054,9 +78753,9 @@ async function main(argv) {
     );
     return 2;
   }
-  for (const [flag, values] of Object.entries(REMOVED_FLAG_VALUES)) {
+  for (const [flag, values2] of Object.entries(REMOVED_FLAG_VALUES)) {
     const v2 = p2.flags[flag];
-    const replacement = typeof v2 === "string" && Object.hasOwn(values, v2) ? values[v2] : void 0;
+    const replacement = typeof v2 === "string" && Object.hasOwn(values2, v2) ? values2[v2] : void 0;
     if (replacement) {
       console.error(`ultra11y: --${flag} ${v2} was ${replacement}`);
       return 2;

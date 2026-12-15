@@ -22,8 +22,8 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 2.1 | 1 / 0 / 0 | 2 / 1 / 0 | non | NC déterministe + résidu IA |
 | 2.2 | 0 / 0 / 1 | 0 / 0 / 0 | non | IA |
 | 3.1 | 0 / 0 / 6 | 0 / 0 / 0 | non | IA |
-| 3.2 | 0 / 0 / 5 | 0 / 5 / 0 | non | IA + signaux |
-| 3.3 | 0 / 0 / 4 | 0 / 1 / 0 | non | IA + signaux |
+| 3.2 | 0 / 4 / 1 | 1 / 4 / 0 | non | NC déterministe + résidu IA |
+| 3.3 | 0 / 1 / 3 | 1 / 0 / 0 | non | NC déterministe + résidu IA |
 | 4.1 | 0 / 0 / 3 | 0 / 0 / 0 | non | IA |
 | 4.2 | 0 / 0 / 3 | 0 / 0 / 0 | non | IA |
 | 4.3 | 0 / 0 / 2 | 0 / 3 / 0 | non | IA + signaux |
@@ -188,15 +188,15 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 3.1.4 | judgment | — | — |
 | 3.1.5 | judgment | — | — |
 | 3.1.6 | judgment | — | — |
-| 3.2.1 | judgment | — | `axe:color-contrast`, `axe:color-contrast-enhanced`, `contrast-literal`, `rendered-contrast`, `rendered-contrast-pixel` |
-| 3.2.2 | judgment | — | `axe:color-contrast`, `axe:color-contrast-enhanced`, `contrast-literal`, `rendered-contrast`, `rendered-contrast-pixel` |
-| 3.2.3 | judgment | — | `axe:color-contrast`, `axe:color-contrast-enhanced`, `contrast-literal`, `rendered-contrast`, `rendered-contrast-pixel` |
-| 3.2.4 | judgment | — | `axe:color-contrast`, `axe:color-contrast-enhanced`, `contrast-literal`, `rendered-contrast`, `rendered-contrast-pixel` |
-| 3.2.5 | judgment | — | `axe:color-contrast`, `axe:color-contrast-enhanced`, `contrast-literal`, `rendered-contrast`, `rendered-contrast-pixel` |
-| 3.3.1 | judgment | — | `rendered-nontext-contrast` |
-| 3.3.2 | judgment | — | `rendered-nontext-contrast` |
-| 3.3.3 | judgment | — | `rendered-nontext-contrast` |
-| 3.3.4 | judgment | — | `rendered-nontext-contrast` |
+| 3.2.1 | rendered | `rendered-contrast` | `axe:color-contrast`, `axe:color-contrast-enhanced`, `contrast-literal`, `rendered-contrast-pixel` |
+| 3.2.2 | rendered | `rendered-contrast` | `axe:color-contrast`, `axe:color-contrast-enhanced`, `contrast-literal`, `rendered-contrast-pixel` |
+| 3.2.3 | rendered | `rendered-contrast` | `axe:color-contrast`, `axe:color-contrast-enhanced`, `contrast-literal`, `rendered-contrast-pixel` |
+| 3.2.4 | rendered | `rendered-contrast` | `axe:color-contrast`, `axe:color-contrast-enhanced`, `contrast-literal`, `rendered-contrast-pixel` |
+| 3.2.5 | judgment | — | `axe:color-contrast-enhanced` |
+| 3.3.1 | rendered | `rendered-nontext-contrast` | — |
+| 3.3.2 | judgment | — | — |
+| 3.3.3 | judgment | — | — |
+| 3.3.4 | judgment | — | — |
 | 4.1.1 | judgment | — | — |
 | 4.1.2 | judgment | — | — |
 | 4.1.3 | judgment | — | — |

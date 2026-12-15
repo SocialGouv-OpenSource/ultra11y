@@ -24,7 +24,8 @@ Cette différence n’est pas cosmétique. C’est ce qui rend toute une classe 
                 recording (RGAA 13.7: `none`, `below-threshold`, `over-threshold`, or
                 `undersampled` — which measured nothing)
   probes.json   what the LIVE probes measured here — and `probed`, which ones actually ran
-  axe.json      the axe pass that ran beside them (`ran: true` is what makes its silence usable)
+  axe.json      the axe pass that ran beside them (`ran: true` is what makes its silence usable);
+                `contrast` lists what `color-contrast` failed or could not decide, and why
   scripts.json  what the page's SCRIPTS did during a short capture window: listeners (flagged
                 when nothing makes the element keyboard-reachable), inline handlers, ARIA
                 mutations, live regions, timers, moving content, scripts and stylesheets loaded
@@ -256,6 +257,33 @@ navigateur (`browser-name="…"`). S’il contredit le balisage, le brief porte 
 TREE DISAGREE » et la règle du moteur ne conclut pas : c’est à vous d’ouvrir la page. Dans un composant
 source (JSX, Vue, Svelte), tout `<label>` dont le `for` correspond à l’id, ou qui entoure le champ,
 continue de compter : son texte et ses copies se décident à l’exécution.
+
+### Le contraste est mesuré une fois
+
+Textes (RGAA 3.2) et composants (RGAA 3.3) sont mesurés séparément, par une seule fonction, sur la
+seule capture : aucun modèle n’intervient, et le même instantané donne toujours les mêmes mesures.
+Chaque mesure porte l’élément et son état, les deux couleurs **après composition** des
+transparences et des opacités, la taille et la graisse du texte, le rapport **non arrondi**, le
+seuil auquel il est comparé, le cas particulier éventuel et la façon dont le fond a été établi. Le
+constat, le brief d’arbitrage et le rapport lisent ce même enregistrement (`Finding.contrast`).
+
+- **Insuffisant** : la non-conformité est prouvée (3.2, tests 1 à 4 ; 3.3, test 1) et aucun verdict
+  d’agent ne l’efface. Si un cas particulier est possible sans que la capture permette de le dire
+  (logo, texte décoratif, icône, mécanisme de contraste, cadre dessiné par un autre élément), le
+  constat porte `exception` et reste une preuve candidate, à juger.
+- **Hors du critère** : composant désactivé, bouton identifié par son texte, rendu du navigateur non
+  modifié.
+- **Non mesuré** : image ou dégradé de fond, élément ou pseudo-élément peint derrière, ombre floue,
+  filtre, icône, aucun fond opaque… La cause est écrite, jamais une valeur estimée. Quand
+  `screen.png` existe et que la zone n’a qu’une couleur dominante, elle sert de fond
+  (`rendered-contrast-pixel`, preuve candidate). Sinon l’élément est listé dans
+  `scope.contrast.states.<page>.unmeasured` et en annexe du rapport, sa règle est notée dans
+  `scope.pageCoverage.<page>.unmeasured`, et le critère reste **à évaluer**.
+
+Un échec `color-contrast` d’axe-core sur un élément que le moteur mesure aussi en échec n’est compté
+qu’une fois. S’ils ne concluent pas de la même façon, le constat d’axe-core est gardé et dit
+pourquoi. Une mesure suffisante partout ne rend pas 3.2 ni 3.3 conformes : les textes en image, les
+éléments graphiques et les états non capturés restent à juger.
 
 ### Ce qui rend ce niveau digne de confiance
 

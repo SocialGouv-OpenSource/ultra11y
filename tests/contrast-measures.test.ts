@@ -1,0 +1,465 @@
+// ONE MEASURE, ONE RECORD (#264). RGAA 3.2 (texts) and 3.3 (components) are measured by a single
+// function, from the capture alone, and the finding, the judge's brief and the report read its
+// record. These are the cases the record has to hold: what fails, what a special case exempts,
+// what cannot be measured — and that the last one is said, never guessed and never a conformity.
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buildAdjudicationWorklist } from "../src/adjudicate.js";
+import { runAudit } from "../src/audit.js";
+import { contrastRatio, parseColor } from "../src/color.js";
+import { contrastLine } from "../src/messages.js";
+import { parseSource } from "../src/parse/source.js";
+import { contrastMeasures } from "../src/rules/rendered.js";
+import { renderReport } from "../src/report.js";
+import { attachSignals, PAGES_DIR, SNAPSHOT_VERSION, writeSnapshot } from "../src/snapshot.js";
+import { derivePackResults } from "../src/standards/derive.js";
+import type { AuditResult, ContrastMeasure } from "../src/types.js";
+import { mergeSnapshotAudit } from "../src/scan.js";
+
+let root: string;
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "u11y-contrast-"));
+});
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+type Css = Record<string, string>;
+type Box = [x: number, y: number, w: number, h: number];
+interface Page {
+  body: string;
+  /** Computed styles by element id; `body` is white unless it says otherwise. */
+  css?: Record<string, Css>;
+  boxes?: Record<string, Box>;
+  /** Stylesheet rules; `null` for a digest with an unreadable sheet. */
+  rules?: { selector: string; decls: Css }[] | null;
+  axe?: Record<string, unknown>;
+}
+const TEXT: Css = { color: "rgb(0, 0, 0)", fontSize: "16px", fontWeight: "400" };
+const line = (colour: string): Css =>
+  Object.fromEntries(
+    ["Top", "Right", "Bottom", "Left"].flatMap((s) => [
+      [`border${s}Style`, "solid"],
+      [`border${s}Width`, "1px"],
+      [`border${s}Color`, colour],
+    ]),
+  );
+
+function capture(page: Page, id = "p"): string {
+  const dom = `<!doctype html><html lang="fr"><head><title>T</title></head><body id="body">${page.body}</body></html>`;
+  const doc = parseSource(dom, "p.html");
+  const css: Record<string, Css> = { ...page.css, body: { backgroundColor: "rgb(255, 255, 255)", ...page.css?.body } };
+  const key = (i: number): string => doc.elements[i]!.attribs.id ?? "";
+  const entries = doc.elements.map((e, i) => ({ i, tag: e.tag, css: css[key(i)] ?? {} }));
+  const boxes = doc.elements.map((e, i) => {
+    const [x, y, w, h] = page.boxes?.[key(i)] ?? [0, 0, 0, 0];
+    return { i, tag: e.tag, x, y, w, h };
+  });
+  writeSnapshot(root, {
+    meta: { v: SNAPSHOT_VERSION, id, name: id, url: `https://x.example/${id}` },
+    dom,
+    styles: { v: 1, entries },
+    ...(page.boxes ? { boxes: { v: 1, entries: boxes.filter((_, i) => page.boxes?.[key(i)]) } } : {}),
+    css: { v: 1, rules: page.rules ?? [], unreadable: page.rules === null ? 1 : 0 },
+    ...(page.axe ? { axe: page.axe } : {}),
+  } as unknown as Parameters<typeof writeSnapshot>[1]);
+  return join(root, PAGES_DIR, id, "dom.html");
+}
+import { readFileSync } from "node:fs";
+function measures(page: Page, subject: ContrastMeasure["subject"]): ContrastMeasure[] {
+  const file = capture(page);
+  const doc = parseSource(readFileSync(file, "utf8"), file);
+  attachSignals(doc);
+  return contrastMeasures(doc)
+    .map((x) => x.m)
+    .filter((m) => m.subject === subject);
+}
+const text = (page: Page) => measures(page, "text");
+const component = (page: Page) => measures(page, "component");
+const run = (page: Page): AuditResult => runAudit({ inputs: [capture(page)] });
+const rgaa = (audit: AuditResult, id: string) => derivePackResults(audit, "rgaa").find((r) => r.id === id)!;
+const p = (css: Css, body = '<p id="t">Un texte</p>', more: Record<string, Css> = {}): Page => ({ body, css: { t: { ...TEXT, ...css }, ...more } });
+
+describe("3.2: the texts", () => {
+  it("fails a normal text under 4.5:1, with everything needed to check it", () => {
+    const [m] = text(p({ color: "rgb(138, 138, 138)" }));
+    expect(m).toMatchObject({
+      v: 1,
+      subject: "text",
+      outcome: "fail",
+      selector: "p#t",
+      state: "p",
+      foreground: { r: 138, g: 138, b: 138 },
+      background: { r: 255, g: 255, b: 255 },
+      fontSize: 16,
+      fontWeight: 400,
+      threshold: 4.5,
+      resolved: "opaque",
+    });
+    expect(m!.exception).toBeUndefined();
+    expect(m!.ratio).toBe(contrastRatio(m!.foreground as never, m!.background as never));
+  });
+
+  it("compares before rounding: 4.499:1 fails, and is not written 4.50:1", () => {
+    // 4.49905… : two decimals would say 4.50.
+    const page = p({ color: "rgb(90, 124, 135)" });
+    const ratio = contrastRatio(parseColor("rgb(90, 124, 135)")!, parseColor("white")!);
+    expect(ratio).toBeLessThan(4.5);
+    expect(ratio.toFixed(2)).toBe("4.50");
+    expect(text(page)[0]).toMatchObject({ outcome: "fail", ratio });
+    expect(run(page).findings.find((f) => f.ruleId === "rendered-contrast")!.message).toContain("4.49:1");
+  });
+
+  it.each([
+    ["24px normal", { fontSize: "24px" }, 3],
+    ["23.9px normal", { fontSize: "23.9px" }, 4.5],
+    ["18.66px bold", { fontSize: "18.66px", fontWeight: "700" }, 3],
+    ["18px bold", { fontSize: "18px", fontWeight: "700" }, 4.5],
+  ])("applies the threshold of the displayed size: %s", (_name, css, threshold) => {
+    expect(text(p({ color: "rgb(138, 138, 138)", ...css }))[0]).toMatchObject({ threshold, outcome: threshold === 3 ? "pass" : "fail" });
+  });
+
+  it("composites the transparencies of the text and of every background under it", () => {
+    const [m] = text(
+      p({ color: "rgba(0, 0, 0, 0.5)" }, '<div id="a"><div id="b"><p id="t">Un texte</p></div></div>', {
+        a: { backgroundColor: "rgb(0, 0, 0)" },
+        b: { backgroundColor: "rgba(255, 255, 255, 0.5)" },
+      }),
+    );
+    expect(m).toMatchObject({ resolved: "composited", outcome: "fail" });
+    expect(m!.background!.r).toBeCloseTo(127.5, 6);
+    expect(m!.foreground!.r).toBeCloseTo(63.75, 6);
+  });
+
+  it("composites an opacity group with what is under it", () => {
+    const [m] = text(p({ color: "rgb(0, 0, 0)" }, '<div id="a"><p id="t">Un texte</p></div>', { a: { opacity: "0.4" } }));
+    expect(m!.foreground!.r).toBeCloseTo(153, 6);
+    expect(m).toMatchObject({ outcome: "fail", resolved: "composited" });
+  });
+
+  it.each([
+    ["a background image", { backgroundImage: 'url("x.png")' }, "background-image"],
+    ["a gradient", { backgroundImage: "linear-gradient(red, blue)" }, "gradient"],
+    ["a filter", { filter: "brightness(0.5)" }, "effect"],
+    ["a colour syntax it does not read", { backgroundColor: "color(display-p3 1 0 0)" }, "colour-syntax"],
+    ["no opaque background", { backgroundColor: "rgba(0, 0, 0, 0)" }, "no-opaque-background"],
+  ])("states %s as unmeasured, with no value at all", (_name, body, unresolved) => {
+    const page = p({ color: "rgb(200, 200, 200)" }, undefined, { body });
+    const [m] = text(page);
+    expect(m).toMatchObject({ outcome: "unmeasured", unresolved });
+    expect(m!.ratio).toBeUndefined();
+    expect(m!.background).toBeUndefined();
+  });
+
+  it("does measure over an image that an opaque colour hides, and on the white canvas of a light scheme", () => {
+    expect(
+      text(p({}, '<div id="a"><p id="t">Un texte</p></div>', { body: { backgroundImage: 'url("x.png")' }, a: { backgroundColor: "rgb(255, 255, 255)" } }))[0],
+    ).toMatchObject({ outcome: "pass" });
+    const bare = { backgroundColor: "rgba(0, 0, 0, 0)" };
+    const page = (colorScheme: string): Page => ({ body: '<p id="t">Un texte</p>', css: { body: bare, t: TEXT, html: { colorScheme } } });
+    const withRoot = (scheme: string): ContrastMeasure => {
+      const file = capture(page(scheme));
+      const doc = parseSource(readFileSync(file, "utf8").replace("<html ", '<html id="html" '), file);
+      attachSignals(doc);
+      doc.signals!.styles!.get(0)!.css = { colorScheme: scheme };
+      return contrastMeasures(doc).find((x) => x.m.subject === "text")!.m;
+    };
+    expect(withRoot("normal")).toMatchObject({ outcome: "pass", background: { r: 255, g: 255, b: 255 } });
+    expect(withRoot("light dark")).toMatchObject({ outcome: "unmeasured", unresolved: "no-opaque-background" });
+  });
+
+  it("does not take the ancestor's colour for the background when another element is painted behind", () => {
+    const body = '<div id="hero"><img id="img" src="x.jpg" alt=""><p id="t">Un texte</p></div>';
+    const boxes: Record<string, Box> = { img: [0, 0, 800, 400], t: [20, 20, 300, 40] };
+    const over = (t: Css): Page => ({ body, boxes, css: { t: { ...TEXT, ...t } } });
+    expect(text(over({ position: "absolute", zIndex: "auto" }))[0]).toMatchObject({ outcome: "unmeasured", unresolved: "overlap" });
+    // A background of its own hides the picture: there is nothing left to doubt.
+    expect(text(over({ position: "absolute", zIndex: "auto", backgroundColor: "rgb(255, 255, 255)" }))[0]).toMatchObject({ outcome: "pass" });
+  });
+
+  it("is not disturbed by what is painted in front: a sticky header changes no background", () => {
+    const page: Page = {
+      body: '<header id="h"><img id="logo" src="x.png" alt=""></header><p id="t">Un texte</p>',
+      boxes: { h: [0, 0, 800, 80], logo: [0, 0, 80, 80], t: [0, 60, 300, 40] },
+      css: { h: { position: "sticky", zIndex: "10", backgroundColor: "rgb(0, 0, 0)" }, t: TEXT },
+    };
+    expect(text(page)[0]).toMatchObject({ outcome: "pass" });
+  });
+
+  it("sees the pseudo-element stretched behind a text", () => {
+    const page = p({ color: "rgb(255, 255, 255)" }, '<div id="a"><p id="t">Un texte</p></div>');
+    const veil = { content: '""', position: "absolute", top: "0px", right: "0px", bottom: "0px", left: "0px", backgroundColor: "rgb(0, 0, 0)" };
+    expect(text({ ...page, rules: [{ selector: "#a::before", decls: veil }] })[0]).toMatchObject({ outcome: "unmeasured", unresolved: "pseudo-element" });
+    expect(text({ ...page, rules: [{ selector: "#other::before", decls: veil }] })[0]).toMatchObject({ outcome: "fail" });
+  });
+
+  it("leaves the text of a disabled control, and of its label, outside the criterion", () => {
+    const grey = { ...TEXT, color: "rgb(200, 200, 200)" };
+    const page: Page = {
+      body: '<label id="l" for="c">Nom</label><input id="c" disabled><button id="b" disabled>Envoyer</button><fieldset disabled><button id="d">Ok</button></fieldset>',
+      css: { l: grey, b: grey, c: grey, d: grey },
+    };
+    expect(text(page).map((m) => [m.selector, m.outcome, m.exception])).toEqual([
+      ["label#l", "exempt", "inactive"],
+      ["button#b", "exempt", "inactive"],
+      ["button#d", "exempt", "inactive"],
+    ]);
+    expect(rgaa(run(page), "3.2").status).not.toBe("NC");
+  });
+
+  it.each([
+    ["decorative", '<p id="t" aria-hidden="true">Un texte</p>', {}],
+    ["logo", '<p id="t" class="site-logo">Un texte</p>', {}],
+    ["mechanism", '<button id="m">Contraste renforcé</button><p id="t">Un texte</p>', { m: TEXT }],
+    ["text-shadow", '<p id="t">Un texte</p>', {}],
+  ])("a failure that may be a special case (%s) is measured, and left to the judge", (exception, body, more) => {
+    const page = p({ color: "rgb(200, 200, 200)", ...(exception === "text-shadow" ? { textShadow: "rgb(0, 0, 0) 0px 0px 4px" } : {}) }, body, more);
+    const audit = run(page);
+    const f = audit.findings.find((x) => x.ruleId === "rendered-contrast")!;
+    expect(f.contrast).toMatchObject({ outcome: "fail", exception });
+    const row = rgaa(audit, "3.2");
+    expect(row.status).not.toBe("NC");
+    expect(row.candidateFindings?.map((x) => x.ruleId)).toContain("rendered-contrast");
+  });
+
+  it("knows the 18.5px limit of RGAA 3.2.4, which WCAG writes 18.66px", () => {
+    const page = p({ color: "rgb(138, 138, 138)", fontSize: "18.5px", fontWeight: "700" });
+    expect(text(page)[0]).toMatchObject({ outcome: "fail", exception: "large-bold" });
+    expect(rgaa(run(page), "3.2").status).not.toBe("NC");
+  });
+});
+
+describe("3.3: the components", () => {
+  const field = (css: Css, more: Partial<Page> = {}): Page => ({
+    body: '<input id="c" type="text" aria-label="Nom">',
+    css: { c: css },
+    boxes: { c: [0, 0, 200, 30] },
+    ...more,
+  });
+  const WHITE = { backgroundColor: "rgb(255, 255, 255)" };
+
+  it("fails a field whose only boundary is under 3:1, and passes it at 3:1", () => {
+    expect(component(field({ ...WHITE, ...line("rgb(230, 230, 230)") }))[0]).toMatchObject({
+      outcome: "fail",
+      part: "border",
+      threshold: 3,
+      selector: "input#c",
+    });
+    expect(component(field({ ...WHITE, ...line("rgb(118, 118, 118)") }))[0]).toMatchObject({ outcome: "pass", part: "border" });
+    expect(rgaa(run(field({ ...WHITE, ...line("rgb(230, 230, 230)") })), "3.3").status).toBe("NC");
+  });
+
+  it("composites a translucent border before measuring it", () => {
+    const [m] = component(field({ ...WHITE, ...line("rgba(0, 0, 0, 0.1)") }));
+    expect(m).toMatchObject({ outcome: "fail", resolved: "composited" });
+    expect(m!.foreground!.r).toBeCloseTo(229.5, 6);
+  });
+
+  it("needs no visible border on a button identified by its text", () => {
+    const page: Page = { body: '<button id="c">Envoyer</button>', css: { c: { ...TEXT, ...WHITE, ...line("rgb(230, 230, 230)") } } };
+    expect(component(page)[0]).toMatchObject({ outcome: "exempt", exception: "text-identified" });
+    expect(rgaa(run(page), "3.3").status).not.toBe("NC");
+  });
+
+  it("asks nothing of a disabled field", () => {
+    expect(component(field({ ...WHITE, ...line("rgb(230, 230, 230)") }, { body: '<input id="c" disabled>' }))[0]).toMatchObject({
+      outcome: "exempt",
+      exception: "inactive",
+    });
+  });
+
+  it("exempts the browser's own rendering only when the capture shows the author changed nothing", () => {
+    const box = (css: Css) =>
+      component({ body: '<input id="c" type="checkbox">', css: { c: { backgroundColor: "rgba(0, 0, 0, 0)", ...css } }, boxes: { c: [0, 0, 13, 13] } })[0];
+    expect(box({ appearance: "auto", accentColor: "auto" })).toMatchObject({ outcome: "exempt", exception: "browser-default" });
+    expect(box({ appearance: "auto", accentColor: "rgb(250, 250, 250)" })).toMatchObject({ outcome: "unmeasured", unresolved: "native-rendering" });
+    expect(box({})).toMatchObject({ outcome: "unmeasured", unresolved: "native-rendering" });
+    expect(box({ appearance: "none", accentColor: "auto", ...line("rgb(230, 230, 230)") })).toMatchObject({ outcome: "fail" });
+  });
+
+  it("measures each dot of a carousel in its own state, selected or not", () => {
+    const dot = (colour: string): Css => ({ backgroundColor: colour, color: "rgb(0, 0, 0)" });
+    const page = (off: string): Page => ({
+      body: '<button id="d1" aria-current="true" aria-label="1"></button><button id="d2" aria-label="2"></button><a id="d3" href="#3" aria-label="3"></a>',
+      css: { d1: dot("rgb(176, 0, 32)"), d2: dot(off), d3: dot(off) },
+      boxes: { d1: [0, 0, 12, 12], d2: [20, 0, 12, 12], d3: [40, 0, 12, 12] },
+    });
+    const bad = component(page("rgb(217, 217, 217)"));
+    expect(bad.map((m) => [m.selector, m.elementState, m.outcome])).toEqual([
+      ["button#d1", 'aria-current="true"', "pass"],
+      ["button#d2", undefined, "fail"],
+      ["a#d3", undefined, "fail"],
+    ]);
+    expect(rgaa(run(page("rgb(217, 217, 217)")), "3.3").status).toBe("NC");
+    expect(component(page("rgb(89, 89, 89)")).every((m) => m.outcome === "pass")).toBe(true);
+  });
+
+  it("does not prove a failure where an icon or a frame may identify the control", () => {
+    const icon: Page = { body: '<button id="c" aria-label="Menu"></button>', css: { c: { ...WHITE, color: "rgb(0, 0, 145)" } }, boxes: { c: [0, 0, 40, 40] } };
+    const before = [{ selector: "button::before", decls: { content: '"\\e900"' } }];
+    expect(component({ ...icon, rules: before })[0]).toMatchObject({ outcome: "unmeasured", unresolved: "glyph" });
+    expect(component({ ...icon, rules: null })[0]).toMatchObject({ outcome: "unmeasured", unresolved: "glyph" });
+    expect(component(icon)[0]).toMatchObject({ outcome: "fail" });
+
+    const framed = field(WHITE, {
+      body: '<div id="w"><input id="c" type="text"></div>',
+      css: { c: WHITE, w: line("rgb(89, 89, 89)") },
+      boxes: { w: [0, 0, 220, 40], c: [10, 5, 200, 30] },
+    });
+    expect(component(framed)[0]).toMatchObject({ outcome: "pass", part: "frame" });
+  });
+
+  it("measures the boundary a focused field draws, without judging the focus indicator itself", () => {
+    const focused = field({ ...WHITE, ...line("rgb(230, 230, 230)"), outlineStyle: "solid", outlineWidth: "2px", outlineColor: "rgb(10, 118, 246)" });
+    expect(component(focused)[0]).toMatchObject({ outcome: "pass", part: "outline" });
+  });
+
+  it("states a blurred shadow and a gradient as unmeasured", () => {
+    expect(component(field({ ...WHITE, boxShadow: "rgba(0, 0, 0, 0.3) 0px 2px 6px 0px" }))[0]).toMatchObject({ outcome: "unmeasured", unresolved: "shadow" });
+    expect(component(field({ ...WHITE, backgroundImage: "linear-gradient(red, blue)" }))[0]).toMatchObject({ outcome: "unmeasured", unresolved: "gradient" });
+  });
+});
+
+describe("the two criteria are independent", () => {
+  it("a failing text says nothing of the components, and the other way round", () => {
+    const textOnly = run(p({ color: "rgb(200, 200, 200)" }));
+    expect([rgaa(textOnly, "3.2").status, rgaa(textOnly, "3.3").status]).toEqual(["NC", expect.not.stringMatching(/^NC$/)]);
+    const componentOnly = run({
+      body: '<p id="t">Un texte</p><input id="c" type="text">',
+      css: { t: TEXT, c: line("rgb(230, 230, 230)") },
+      boxes: { c: [0, 0, 200, 30] },
+    });
+    expect([rgaa(componentOnly, "3.2").status, rgaa(componentOnly, "3.3").status]).toEqual([expect.not.stringMatching(/^NC$/), "NC"]);
+  });
+});
+
+describe("what is not measured stays said, on every surface", () => {
+  const page = p({ color: "rgb(255, 255, 255)" }, '<div id="a"><p id="t">Un texte</p></div><p id="u">Autre</p>', {
+    a: { backgroundImage: "linear-gradient(red, blue)" },
+    u: TEXT,
+  });
+
+  it("keeps the criterion open, names the element and its cause, and never concludes C", () => {
+    const audit = run({ ...page, axe: { violations: [], ran: true } });
+    const row = audit.criteria.find((c) => c.id === "1.4.3")!;
+    expect(row.status).toBe("manual");
+    expect(row.justification).toContain("p#t (p: gradient)");
+    expect(audit.scope.pageCoverage!.p!.unmeasured).toEqual(["rendered-contrast"]);
+    expect(audit.scope.contrast!.states.p).toMatchObject({ text: { pass: 1, fail: 0, exempt: 0, unmeasured: 1 }, unmeasured: [{ selector: "p#t" }] });
+    expect(["C", "NC"]).not.toContain(rgaa(audit, "3.2").status);
+  });
+
+  it("concludes as before once every text has a ratio", () => {
+    const audit = run({ ...p({}), axe: { violations: [], ran: true } });
+    expect(audit.criteria.find((c) => c.id === "1.4.3")!.status).toBe("C");
+  });
+
+  it("keeps open what no captured state shows and no measure settles", () => {
+    const hidden = (image: string) =>
+      run({
+        ...p({}, '<p id="t">Un texte</p><dialog id="d"><p id="u">Caché</p></dialog>', { d: { display: "none", backgroundImage: image }, u: TEXT }),
+        axe: { violations: [], ran: true },
+      }).criteria.find((c) => c.id === "1.4.3")!;
+    expect(hidden("none").status).toBe("C");
+    expect(hidden("linear-gradient(red, blue)").status).toBe("manual");
+    expect(hidden("linear-gradient(red, blue)").justification).toContain("p#u (p)");
+  });
+
+  it("lists them in the report, in both languages", () => {
+    const audit = run(page);
+    expect(renderReport(audit, "fr")).toMatch(/## Contrastes non mesurés[\s\S]*`p#t` \(texte\) : dégradé \(p\)/);
+    expect(renderReport(audit, "en")).toMatch(/## Contrasts not measured[\s\S]*`p#t` \(text\) : gradient \(p\)/);
+    expect(renderReport(run(p({})), "en")).not.toContain("Contrasts not measured");
+  });
+
+  it("hands the judge the same records: measured, failed, exempt and unmeasured", () => {
+    const audit = run({
+      ...page,
+      body: `${page.body}<button id="b" disabled>Non</button><input id="c" type="text">`,
+      css: { ...page.css, b: TEXT, c: line("rgb(230, 230, 230)") },
+      boxes: { c: [0, 0, 200, 30] },
+    });
+    const notes = (id: string) =>
+      buildAdjudicationWorklist(audit, { standard: "rgaa", cwd: root })
+        .find((i) => i.criteriaId === id)
+        ?.evidence.map((e) => e.note)
+        .join("\n") ?? "";
+    expect(notes("3.2")).toContain("NOT MEASURED, cause: gradient");
+    expect(notes("3.2")).toContain("21.00:1 (threshold 4.5:1, sufficient)");
+    expect(notes("3.2")).toContain("special case: inactive component");
+    const f = audit.findings.find((x) => x.ruleId === "rendered-nontext-contrast")!;
+    expect(contrastLine(f.contrast!, "en")).toContain(`${(f.msg!.params as { ratio: string }).ratio}:1`);
+  });
+});
+
+describe("axe-core's color-contrast is reconciled, not counted twice", () => {
+  const node = { target: ["#t"], html: '<p id="t">' };
+  const axe = (contrast: unknown[]) => ({
+    ran: true,
+    violations: [{ id: "color-contrast", help: "Contrast", tags: ["wcag143"], impact: "serious", nodes: [node] }],
+    contrast,
+  });
+  const failing = [{ result: "fail", ...node, ratio: 1.67 }];
+
+  it("one failure both measured is one finding, whose record says axe agrees", () => {
+    const audit = run({ ...p({ color: "rgb(200, 200, 200)" }), axe: axe(failing) });
+    const found = audit.findings.filter((f) => f.criteriaId === "1.4.3");
+    expect(found.map((f) => f.ruleId)).toEqual(["rendered-contrast"]);
+    expect(found[0]!.contrast!.axe).toEqual({ verdict: "fail", ratio: 1.67 });
+  });
+
+  it("a failure only axe reports is kept, and says why the two differ", () => {
+    const audit = run({ ...p({}), axe: axe(failing) });
+    const found = audit.findings.filter((f) => f.criteriaId === "1.4.3");
+    expect(found.map((f) => f.ruleId)).toEqual(["axe:color-contrast"]);
+    expect(found[0]!.contrast).toMatchObject({ outcome: "pass", axe: { verdict: "fail", why: "other-colours" } });
+    expect(found[0]!.message).toContain("the colours computed here reach the threshold");
+  });
+
+  it("a failure axe could not decide, or did not report, says so", () => {
+    const of = (a: Record<string, unknown>) => run({ ...p({ color: "rgb(200, 200, 200)" }), axe: a }).findings.find((f) => f.ruleId === "rendered-contrast")!;
+    expect(of({ ran: true, violations: [], contrast: [{ result: "undecided", ...node, reason: "shortTextContent" }] }).contrast!.axe).toEqual({
+      verdict: "undecided",
+      reason: "shortTextContent",
+    });
+    expect(of({ ran: true, violations: [] }).message).toContain("Axe-core reported nothing");
+  });
+
+  it("does not read a silence in a list that names an element it cannot find", () => {
+    const audit = run({
+      ...p({ color: "rgb(200, 200, 200)" }),
+      axe: { ran: true, violations: [], contrast: [{ result: "fail", target: ["#gone"], html: "" }] },
+    });
+    expect(audit.findings.find((f) => f.ruleId === "rendered-contrast")!.contrast!.axe).toBeUndefined();
+  });
+
+  it("replaces the live scan's hit on the same page when its snapshot is audited", () => {
+    const snap = run({ ...p({ color: "rgb(200, 200, 200)" }), axe: axe(failing) });
+    const base = run(p({}));
+    const live = {
+      ...snap.findings.find((f) => f.criteriaId === "1.4.3")!,
+      ruleId: "axe:color-contrast",
+      file: "https://x.example/p",
+      line: 0,
+      contrast: undefined,
+      page: undefined,
+    };
+    const elsewhere = { ...live, file: "https://x.example/autre" };
+    base.findings.push(live, elsewhere);
+    base.criteria.find((c) => c.id === "1.4.3")!.findings.push(live, elsewhere);
+    const merged = mergeSnapshotAudit(base, snap);
+    expect(merged.findings.filter((f) => f.criteriaId === "1.4.3").map((f) => [f.ruleId, f.file.startsWith("https") ? f.file : "snapshot"])).toEqual([
+      ["axe:color-contrast", "https://x.example/autre"],
+      ["rendered-contrast", "snapshot"],
+    ]);
+    expect(merged.scope.contrast!.states.p).toBeDefined();
+  });
+
+  it("keeps the criterion open where axe could not decide and no style was captured", () => {
+    const file = capture({ ...p({}), axe: { ran: true, violations: [], contrast: [{ result: "undecided", ...node, reason: "bgImage" }] } });
+    rmSync(file.replace("dom.html", "styles.json"));
+    expect(runAudit({ inputs: [file] }).criteria.find((c) => c.id === "1.4.3")!.status).toBe("manual");
+  });
+});
