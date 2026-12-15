@@ -45,7 +45,7 @@ piège clavier sur l’anneau, survol), et ces observations de parcours :
 |---|---|---|
 | Mode clavier : Tab parcourt tout l’ordre et n’atteint jamais le contrôle | 2.1.1 (bloquant) | 7.3 |
 | Ni Tab ni Shift+Tab ne permettent de quitter une région | 2.1.2 (bloquant) | 12.9 |
-| Focus non déplacé dans une boîte de dialogue ouverte, ou non rendu à l’élément qui l’a ouverte | 2.4.3 | 12.8 |
+| Focus non déplacé dans une boîte de dialogue ouverte, sorti d’une boîte modale vers la page située derrière, ou non rendu à l’élément qui l’a ouverte | 2.4.3 | 12.8 |
 | Tab s’arrête sur un élément que rien n’affiche, même pendant qu’il a le focus (lien d’une diapositive inactive) | 2.4.3 | 12.8 |
 | Une erreur affichée après une action, liée à aucun champ (`aria-describedby`, `aria-errormessage`, `<label>`) | 3.3.1 | 11.10 |
 | Du texte qui apparaît hors de toute région live après une action | 4.1.3 (mineur) | 7.5 |
@@ -58,6 +58,36 @@ En mode clavier, `click`, `check`, `fill` et `select` atteignent d’abord leur 
 Shift+Tab), puis appuient sur Entrée ou Espace, ou saisissent le texte. Chaque étape enregistre l’ordre
 de focus qu’elle a parcouru. Un contrôle qui ne peut pas être atteint est un constat. L’étape est alors
 jouée avec le pointeur, pour que le reste du parcours soit quand même mesuré, et l’annexe le signale.
+
+### Les boîtes de dialogue
+
+Dès qu’une étape ouvre une boîte de dialogue, le rejeu la parcourt avec Tab puis Maj+Tab. Chaque étape
+qui l’ouvre, la ferme ou échoue à la fermer est consignée dans `probes.json` (`dialogs`) et dans
+l’annexe H : l’action, où était le focus avant, où il est après, les arrêts de Tab, la sortie
+éventuelle vers la page située derrière. Les trois critères 7.3, 12.8 et 12.9 reçoivent ce récit en
+une seule preuve. Écrivez donc les étapes : ouvrir par le vrai bouton, `press Escape`, rouvrir au
+besoin, actionner le bouton de fermeture.
+
+Ce qui n’est **pas** un défaut :
+
+- **Échap qui ne ferme pas.** Aucun test du RGAA ne l’exige. 12.9.1 demande de pouvoir atteindre
+  l’élément suivant ou précédent avec Tab, ou que l’utilisateur soit « informé d’un mécanisme
+  fonctionnel ». Un bouton de fermeture que Tab atteint suffit.
+- **Le focus gardé par une boîte modale ouverte.** La méthodologie de 12.8.1 le prévoit : « l’ordre de
+  tabulation dans une fenêtre modale ne doit considérer que les éléments d’interface présents au sein
+  de cette fenêtre ».
+  Restent des défauts dans la boîte : un contrôle que Tab n’atteint jamais (7.3), et un champ qui garde
+  Tab pour lui alors que la boîte a d’autres contrôles (12.9).
+- **Une boîte non modale** (ni `showModal()`, ni `aria-modal="true"`) dont Tab sort, ou dans laquelle il
+  entre à l’appui suivant.
+
+Ce qui est un **manque de couverture** : une boîte que le parcours n’arrive pas à ouvrir (étape en
+échec), un parcours au clavier interrompu (12.8 ne peut pas être déclaré conforme sur cet état), ou une
+boîte qui se referme pendant les sondes : aucune de leurs mesures n’est alors créditée à cet état.
+
+Derrière un `<dialog>` ouvert par `showModal()`, la page est inerte : la capture le consigne
+(`meta.json`, `modals`) et l’audit sait que rien n’y est exposé. Une capture plus ancienne ne le dit
+pas, et l’exposition de ce qui est derrière reste inconnue.
 
 **Honnêteté.** Une étape dont le localisateur ne correspond à rien, dont la navigation échoue ou
 aboutit ailleurs, ou qui dépasse son délai arrête son parcours, avec le motif. Les étapes suivantes
@@ -89,13 +119,16 @@ ou non exécutée. Un fichier de parcours qui n’a jamais été rejoué est lis
 {
   "name": "aide",
   "startUrl": "/",
+  "keyboardOnly": true,
   "steps": [
     { "action": "click", "target": { "role": "button", "name": "Menu" } },
     { "action": "expect", "target": { "role": "link", "name": "Contact" } },
     { "action": "press", "key": "Escape" },
     { "action": "click", "target": { "role": "button", "name": "Aide" } },
     { "action": "expect", "target": { "role": "dialog", "name": "Aide" } },
-    { "action": "press", "key": "Escape", "note": "focus must return to « Aide »" }
+    { "action": "press", "key": "Escape", "note": "recorded, not required" },
+    { "action": "click", "target": { "role": "button", "name": "Aide" } },
+    { "action": "click", "target": { "role": "button", "name": "Fermer" }, "note": "focus must return to « Aide »" }
   ]
 }
 ```

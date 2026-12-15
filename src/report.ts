@@ -7,6 +7,7 @@
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import type {
+  DialogObservation,
   AuditResult,
   Auditor,
   ContrastMeasure,
@@ -416,6 +417,12 @@ const L = {
           ? "non atteignable au clavier — jouée au pointeur"
           : "piège clavier sur le chemin — jouée au pointeur",
     journeyMode: (keyboard: boolean) => (keyboard ? "clavier seul" : "pointeur"),
+    journeyDialog: (o: DialogObservation) =>
+      o.event === "opened"
+        ? `${o.name} ouverte${o.modal === "no" ? " (non modale)" : ""}, focus ${o.kept ? "dedans" : "dehors"}${o.tab?.why ? `, parcours au clavier non terminé : ${o.tab.why}` : o.tab?.left ? `, ${o.tab.left.key} en sort vers ${o.tab.left.to}` : ""}`
+        : o.event === "open"
+          ? `${o.name} toujours ouverte`
+          : `${o.name} fermée${o.kept === undefined ? "" : o.kept ? ", focus rendu au déclencheur" : `, focus non rendu au déclencheur (sur ${o.focus})`}`,
     journeysTodo: (n: number) =>
       `${n} parcours non terminé(s). Corrigez l'étape en échec (ou le localisateur), puis \`ultra11y journey run <nom> --keyboard --merge <audit.json>\`.`,
     annexRendersTitle: "G. Composants rendus par le moteur ultra11y",
@@ -729,6 +736,12 @@ const L = {
           ? "not reachable by keyboard — played with the pointer"
           : "keyboard trap on the way — played with the pointer",
     journeyMode: (keyboard: boolean) => (keyboard ? "keyboard only" : "pointer"),
+    journeyDialog: (o: DialogObservation) =>
+      o.event === "opened"
+        ? `${o.name} opened${o.modal === "no" ? " (not modal)" : ""}, focus ${o.kept ? "inside" : "outside"}${o.tab?.why ? `, keyboard walk not finished: ${o.tab.why}` : o.tab?.left ? `, ${o.tab.left.key} leaves it for ${o.tab.left.to}` : ""}`
+        : o.event === "open"
+          ? `${o.name} still open`
+          : `${o.name} closed${o.kept === undefined ? "" : o.kept ? ", focus back on its trigger" : `, focus not back on its trigger (on ${o.focus})`}`,
     journeysTodo: (n: number) =>
       `${n} journey(s) not completed. Fix the failing step (or its locator), then \`ultra11y journey run <name> --keyboard --merge <audit.json>\`.`,
     annexRendersTitle: "G. Components rendered by ultra11y's engine",
@@ -2273,6 +2286,7 @@ export function renderJourneys(journeys: JourneyScope, lang: Lang): string[] {
         st.reason,
         st.keyboard && st.keyboard !== "focus" ? s.journeyKeyboard(st.keyboard) : "",
         st.observed?.length ? st.observed.join(", ") : "",
+        ...(st.dialogs ?? []).map(s.journeyDialog),
         st.note,
       ]
         .filter(Boolean)

@@ -11,6 +11,7 @@ import type {
   Finding,
   Lang,
   ReflowClipped,
+  DialogObservation,
   TabStop,
   SamplePage,
   ScanRedirect,
@@ -97,6 +98,7 @@ export interface RunnerOutput {
   // Journey observations (`journey run`, src/journey-run.ts) — absent from every scan.
   keyboardUnreachable?: ProbeHit[];
   dialogFocus?: ProbeHit[];
+  dialogs?: DialogObservation[];
   errorUnassociated?: ProbeHit[];
   // WHICH SUCCESS CRITERIA THIS RUN ACTUALLY MEASURED ON THIS PAGE — the load-bearing half.
   //
@@ -159,6 +161,7 @@ function probesOf(out: RunnerOutput): SnapshotProbes {
     ...(out.inputOverflowSpacing ? { inputOverflowSpacing: out.inputOverflowSpacing } : {}),
     ...(out.keyboardUnreachable?.length ? { keyboardUnreachable: out.keyboardUnreachable } : {}),
     ...(out.dialogFocus?.length ? { dialogFocus: out.dialogFocus } : {}),
+    ...(out.dialogs?.length ? { dialogs: out.dialogs } : {}),
     ...(out.errorUnassociated?.length ? { errorUnassociated: out.errorUnassociated } : {}),
     reflow: out.reflow,
     // The contract this file is written under, so a future reader knows what `probed` means
@@ -225,6 +228,7 @@ export function writeRunnerSnapshot(
     // évaluer » on exactly the pages a browser had just opened. Same shape of defect as the
     // probes/axe drop this function used to have: measured, then thrown away on the way out.
     ...(collected.doctype !== undefined ? { doctype: collected.doctype } : {}),
+    ...(collected.modals ? { modals: collected.modals } : {}),
     ...(page?.auth !== undefined ? { auth: page.auth } : {}),
     ...(page?.notes ? { notes: page.notes } : {}),
     // The sample's `sources` are the one declared link between a page and the code that renders

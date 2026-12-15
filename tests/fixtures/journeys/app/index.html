@@ -85,7 +85,7 @@ function wire(name) {
   }
   if (name === "modales") {
     const trap = (dialog) => (e) => {
-      if (e.key === "Escape") { close(dialog); return; }
+      if (e.key === "Escape") { close(dialog.id); return; }
       if (e.key !== "Tab") return;
       const f = Array.from(dialog.querySelectorAll("button"));
       const first = f[0], last = f[f.length - 1];
@@ -102,8 +102,8 @@ function wire(name) {
     };
     $("open-good").addEventListener("click", () => open("good", $("open-good")));
     $("open-bad").addEventListener("click", () => open("bad", $("open-bad")));
-    $("good").addEventListener("keydown", trap("good"));
-    $("bad").addEventListener("keydown", trap("bad"));
+    $("good").addEventListener("keydown", trap($("good")));
+    $("bad").addEventListener("keydown", trap($("bad")));
     $("good-accept").addEventListener("click", () => close("good"));
     $("good-close").addEventListener("click", () => close("good"));
     $("bad-close").addEventListener("click", () => close("bad"));
@@ -127,6 +127,8 @@ function wire(name) {
       $("details").textContent = "Dossier déposé le 3 mars, en cours d'instruction.";
     });
     $("summary-btn").addEventListener("click", () => { $("summary").hidden = false; $("summary-close").focus(); });
+    // Its only control: Tab has nowhere else to go.
+    $("summary").addEventListener("keydown", (e) => { if (e.key === "Tab") e.preventDefault(); });
     $("summary-close").addEventListener("click", () => { $("summary").hidden = true; $("summary-btn").focus(); });
   }
   if (name === "rapport") {

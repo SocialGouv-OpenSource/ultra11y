@@ -65,7 +65,7 @@ import { type ButtonFunction, buttonFunction, isButton, isFormButton } from "./b
 import { consentContainerOf, consentNote } from "./consent.js";
 import { FLASH_MIN_FPS } from "./media.js";
 import { SR_FIELD_ROLES, SR_LIVE_ROLES, SR_SCRIPTED_STATES, SR_WIDGET_ROLES } from "./screen-reader.js";
-import type { MediaItem, SrEntry } from "./types.js";
+import type { BoxEntry, DialogObservation, MediaItem, SrEntry } from "./types.js";
 
 /** Mask the parts of a text that change between runs without the code changing.
  *
@@ -137,6 +137,24 @@ const selectorFor = (el: El): string => {
   const id = el.attribs.id ? `#${el.attribs.id}` : "";
   const cls = el.attribs.class ? `.${el.attribs.class.trim().split(/\s+/)[0]}` : "";
   return `${el.tag}${id}${cls}`;
+};
+
+/** Whether this element is the one a selector recorded in the browser names. Reads what `__sel`
+ *  (src/probes.ts) writes and nothing more: `tag#id` or `tag.class`, its place among the siblings of
+ *  its tag, and the parents before it. */
+const isNamed = (el: El, selector: string): boolean => {
+  let n: El | null | undefined = el;
+  for (const part of selector.split(" > ").reverse()) {
+    const plain = part.replace(/\\([0-9a-f]{1,6}) /gi, (_, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16))).replace(/\\(.)/g, "$1");
+    const m = /^([\w-]+)(?:([#.])(.+?))?(?::nth-of-type\((\d+)\))?$/.exec(plain);
+    if (!m || !n || n.tag !== m[1]) return false;
+    if (m[3] && (m[2] === "#" ? n.attribs.id : n.attribs.class?.trim().split(/\s+/)[0]) !== m[3]) return false;
+    const { tag } = n;
+    const parent: El | null | undefined = n.parent;
+    if (m[4] && parent?.children.filter((c) => c.type === "element" && (c as El).tag === tag).indexOf(n) !== Number(m[4]) - 1) return false;
+    n = parent;
+  }
+  return true;
 };
 
 /** An anchor on an element. `cls` is the content identity; when omitted the note is used,
@@ -993,6 +1011,79 @@ function contradictoryStops(docs: Doc[], lacks: "visual" | "at"): Harvested[] {
       const state = s.item && s.beside ? ` — it sits in ${s.item}, out of sight, while ${s.beside} is shown` : "";
       const note = `page="${page}" Tab stopped here (stop ${i + 1} of ${stops.length}) "${s.name}": ${[seen, muted].filter(Boolean).join("; ")}${state}`;
       return [hAt(d, 1, s.selector, note, `stop|${lacks}|${s.selector}|${s.shown}|${s.scrolled ?? ""}`)];
+    });
+  });
+}
+
+/** What the keyboard did with each dialog a journey opened (#255), told step by step in one line:
+ *  the states are captured one by one, and no single one of them holds the answer. What was not
+ *  tried is said too: nothing may be read into it. */
+function replayedDialogs(docs: Doc[]): Harvested[] {
+  const runs = new Map<string, { doc: Doc; seen: DialogObservation[] }>();
+  for (const d of docs)
+    for (const o of d.signals?.probes?.dialogs ?? []) {
+      const k = `${o.journey}|${o.selector}`;
+      (runs.get(k) ?? runs.set(k, { doc: d, seen: [] }).get(k)!).seen.push(o);
+    }
+  return [...runs.values()].map(({ doc, seen }) => {
+    const steps = [...seen].sort((a, b) => a.step - b.step);
+    const told = steps.map((o) => {
+      const by = `${o.step}. "${o.by}"${o.pointer ? " (with the POINTER: the keyboard never reached it)" : ""}`;
+      if (o.event === "open") return `${by}: still open, focus on ${o.focus}`;
+      if (o.event === "closed")
+        return `${by}: closed, focus ${o.kept === undefined ? `on ${o.focus} (what opened it is unknown or not shown any more)` : o.kept ? "back on what opened it" : `NOT back on what opened it: it was on ${o.from}, it is on ${o.focus}`}`;
+      const walk = o.tab
+        ? `; Tab: ${o.tab.forward.join(" → ")}; Shift+Tab: ${o.tab.backward.join(" → ")}; ${
+            o.tab.why ? `walk NOT finished: ${o.tab.why}` : o.tab.left ? `${o.tab.left.key} leaves it for ${o.tab.left.to}` : "Tab goes round inside it"
+          }`
+        : "";
+      return `${by}: opened, focus on ${o.focus} (${o.kept ? "inside" : "outside"})${walk}`;
+    });
+    const last = steps.at(-1)!;
+    const kind = { native: "modal, showModal()", aria: 'modal, aria-modal="true"', no: "not declared modal" }[last.modal];
+    const missing = steps.some((o) => o.event === "closed")
+      ? ""
+      : " | no captured step closes it: closing with the keyboard and the return of the focus are NOT measured";
+    const note = `page="${pageOfDoc(doc.file) ?? ""}" ${last.name} (${kind}), journey "${last.journey}" | ${told.join(" | ")}${missing} | no RGAA test asks for Escape: another close control the keyboard reaches is enough, and focus held in an open modal dialog is not a trap`;
+    const el = doc.elements.find((e) => isNamed(e, last.selector));
+    const cls = `dialogrun|${last.journey}|${last.selector}|${steps.map((o) => `${o.event}${o.kept ?? ""}${o.tab?.left?.to ?? ""}`).join(",")}`;
+    return el ? h(doc, el, note, cls) : hAt(doc, 1, last.selector, note, cls);
+  });
+}
+
+/** What is drawn BEFORE something Tab reaches first: a sibling a stylesheet moved up (`order`, a
+ *  reversed flex row, an inserted item), which Tab still takes in the order of the source. Two
+ *  boxes are compared only when one is wholly above the other, or wholly to its left on the same
+ *  line. A question: 12.8.1 accepts an order that is not the reading order. */
+function displacedStops(docs: Doc[]): Harvested[] {
+  return docs.flatMap((d) => {
+    const boxes = d.signals?.boxes;
+    const page = pageOfDoc(d.file);
+    if (!boxes || page === undefined) return [];
+    const index = new Map(d.elements.map((e, i) => [e, i] as const));
+    const rtl = elementsByTag(d, "html").some((e) => attr(e, "dir") === "rtl");
+    // The elements that hold a stop in this state, with what holds them.
+    const holders = new Set<El>();
+    for (const e of d.elements) if (isTabStop(e) && exposureOf(e, d).tab === "yes") for (const n of [e, ...ancestors(e)]) holders.add(n);
+    const first = (b: BoxEntry, a: BoxEntry): boolean => b.y + b.h <= a.y || (!rtl && b.x + b.w <= a.x && b.y < a.y + a.h && a.y < b.y + b.h);
+    const placed = (e: El): BoxEntry | undefined => {
+      const i = index.get(e)!;
+      const position = d.signals?.styles?.get(i)?.css.position ?? "static";
+      const box = boxes.get(i);
+      // What is taken out of the flow (a banner, a menu) has no place of its own in the source.
+      return box && box.w > 0 && box.h > 0 && (position === "static" || position === "relative") && exposureOf(e, d).visual === "yes" ? box : undefined;
+    };
+    return [...new Set([...holders].flatMap((e) => (e.parent ? [e.parent] : [])))].flatMap((parent) => {
+      const row = parent.children.flatMap((c) => {
+        const box = c.type === "element" && holders.has(c) ? placed(c) : undefined;
+        return box ? [{ el: c as El, box }] : [];
+      });
+      return row.flatMap(({ el, box }, i) => {
+        const passed = row.slice(0, i).filter((s) => first(box, s.box));
+        if (!passed.length) return [];
+        const note = `page="${page}" <${el.tag}> "${t(el, 60)}" is drawn before ${passed.length} sibling(s) that Tab reaches first ("${t(passed[0]!.el, 40)}"…): it is ${i + 1} of ${row.length} in the source — is the order still coherent (12.8.1; 12.8.2 when a script inserted it)?`;
+        return [h(d, el, note, `displaced|${selectorFor(el)}|${passed.length}`)];
+      });
     });
   });
 }
@@ -2279,8 +2370,9 @@ export const SUBJECTS: Record<string, Subject> = {
     }),
 
   // Explicit tab order, dialogs, and the SPA signals that decide focus restitution.
-  focusOrder: (docs) =>
-    docs.flatMap((d) => {
+  focusOrder: (docs) => {
+    const replayed = docs.flatMap((d) => (d.signals?.probes?.dialogs ?? []).map((o) => o.selector));
+    return docs.flatMap((d) => {
       const out: Harvested[] = [
         ...d.elements
           .filter((e) => attr(e, "tabindex") !== undefined)
@@ -2289,14 +2381,22 @@ export const SUBJECTS: Record<string, Subject> = {
           .concat(d.elements.filter((e) => attr(e, "role") === "dialog"))
           .filter((e, i, a) => a.indexOf(e) === i)
           .map((e) =>
-            h(d, e, `<${e.tag} role="${attr(e, "role") ?? ""}"> — verify focus moves in on open and is restored to the trigger on close`, `dialog|${e.tag}`),
+            h(
+              d,
+              e,
+              `<${e.tag} role="${attr(e, "role") ?? ""}"> — verify focus moves in on open and is restored to the trigger on close${isCapture(d) && !replayed.some((s) => isNamed(e, s)) ? " (NOT measured: no journey in these captures opens it)" : ""}`,
+              `dialog|${e.tag}`,
+            ),
           ),
       ];
       const rl = lineOf(d, ROUTER_IMPORT);
       if (rl !== undefined)
         out.push(hAt(d, rl, "import", "client-router import — verify page title + focus are restored on partial (SPA) navigation", "router"));
       return out;
-    }),
+    });
+  },
+  dialogs: replayedDialogs,
+  displacedStops,
 
   // Focusable inventory plus the handlers that can hold focus — the keyboard-trap subject.
   focusables: (docs) =>
@@ -2312,7 +2412,14 @@ export const SUBJECTS: Record<string, Subject> = {
       ...elementsByTag(d, "dialog")
         .concat(d.elements.filter((e) => attr(e, "role") === "dialog" || attr(e, "aria-modal") === "true"))
         .filter((e, i, a) => a.indexOf(e) === i)
-        .map((e) => h(d, e, `modal container <${e.tag}> aria-modal="${attr(e, "aria-modal") ?? ""}" — does Escape hand control back?`, `modal|${e.tag}`)),
+        .map((e) =>
+          h(
+            d,
+            e,
+            `modal container <${e.tag}> aria-modal="${attr(e, "aria-modal") ?? ""}" — can the keyboard leave it, by a close control Tab reaches or a key the user is told of?`,
+            `modal|${e.tag}`,
+          ),
+        ),
       ...linesOf(d, /preventDefault\(\)/).map((l) => hAt(d, l.line, "handler", `preventDefault in a handler: ${l.text}`, `preventDefault|${l.text}`)),
     ]),
 
@@ -3437,6 +3544,22 @@ export const SUBJECTS: Record<string, Subject> = {
     docs.flatMap((d) => {
       const focusables = d.elements.filter((e) => isTabStop(e) && exposureOf(e, d).tab !== "no");
       if (!focusables.length) return [];
+      // Where Tab really went, when it is not the order of the source. The walk starts where the focus
+      // was, so the same ring entered halfway is the same order, unless a positive tabindex moved the start.
+      const stops = d.signals?.probes?.tabStops ?? [];
+      const ranks = stops.map((s) => focusables.findIndex((e) => isNamed(e, s.selector)));
+      const backwards = ranks.filter((r, i) => r < 0 || r > ranks[(i + 1) % ranks.length]!).length;
+      if (backwards > 1 || (stops.length && focusables.some((e) => Number(attr(e, "tabindex")) > 0))) {
+        const walked = stops.slice(0, 15).map((s) => `${s.selector.split(" > ").at(-1)} "${s.name.slice(0, 20)}"`);
+        return [
+          h(
+            d,
+            focusables[0]!,
+            `page="${pageOfDoc(d.file) ?? "source"}" tab order (MEASURED, from where the focus was): ${walked.join(" → ")}${stops.length > 15 ? ` … (${stops.length} stops)` : ""} — does it follow the reading order?`,
+            `taborder|${pageOfDoc(d.file) ?? d.file}`,
+          ),
+        ];
+      }
       const order = focusables
         .slice(0, 15)
         .map(
@@ -3961,7 +4084,7 @@ export const SC_SUBJECTS: Record<string, string[]> = {
   "2.2.2": ["motion", "timers", "behaviour:motion", "behaviour:timers"],
   "2.3.1": ["flashes"],
   "2.4.1": ["landmarks"],
-  "2.4.3": ["focusOrder"],
+  "2.4.3": ["dialogs", "focusOrder"],
   "2.4.4": ["links"],
   "2.4.5": ["navMechanisms", "links"],
   "2.4.6": ["headings"],
@@ -4070,8 +4193,8 @@ export const PACK_SUBJECTS: Record<string, Record<string, string[]>> = {
     "12.5": ["repeatedBlocks", "navMechanisms"],
     "12.6": ["contentZones"],
     "12.7": ["landmarks"],
-    "12.8": ["unseenStops", "focusOrder", "tabOrder"],
-    "12.9": ["focusables", "rendered:2.1.2", "pointerHandlers", "tabOrder"],
+    "12.8": ["unseenStops", "dialogs", "displacedStops", "focusOrder", "tabOrder"],
+    "12.9": ["dialogs", "focusables", "rendered:2.1.2", "pointerHandlers", "tabOrder"],
     "12.10": ["shortcuts", "externalScripts"],
     // The pointer-only listeners too: they are the fact 7.3 is judged on, and the content such a
     // listener shows is this criterion's.
@@ -4110,7 +4233,7 @@ export const PACK_SUBJECTS: Record<string, Record<string, string[]>> = {
     // listener on a `<div>`, an `aria-expanded` the script toggles, a status that is announced.
     "7.1": ["aria", "mutedStops", "scriptButtons", "pointerHandlers", "behaviour:clickable", "behaviour:aria", "sr:widgets"],
     "7.2": ["scriptAlternatives"],
-    "7.3": ["pointerHandlers", "pointerActions", "focusables", "behaviour:keyboard", "behaviour:clickable", "sr:widgets"],
+    "7.3": ["pointerHandlers", "pointerActions", "dialogs", "focusables", "behaviour:keyboard", "behaviour:clickable", "sr:widgets"],
     "7.4": ["contextChange"],
     "7.5": ["liveRegions", "rendered:4.1.3", "behaviour:live", "sr:live"],
     // Theme 10 — presentation. These ask what survives when CSS is off, what the stylesheet

@@ -228,7 +228,7 @@ const ADJUDICATION = {
       "Décidé sur le rendu : le focus doit pouvoir ENTRER et SORTIR de chaque composant au clavier seul. Non conforme pour une modale, un lecteur embarqué ou un éditeur qui capture le focus définitivement.",
       "Decided on the render: focus must be able to ENTER and LEAVE every component with the keyboard alone. Non-conforming for a modal, an embedded player or an editor that captures focus permanently.",
     ),
-    questions: [q("Dans chaque modale et chaque iframe tierce, Tab finit-il par ressortir — et Échap rend-il la main ?", "In every modal and third-party iframe, does Tab eventually get out — and does Escape hand control back?")],
+    questions: [q("Tab finit-il par ressortir de chaque iframe tierce, et chaque modale se ferme-t-elle au clavier, par un contrôle que Tab atteint ou une touche annoncée ?", "Does Tab eventually get out of every third-party iframe, and can every modal be closed from the keyboard, by a control Tab reaches or a key the user is told of?")],
   },
   "2.1.4": {
     decide: q(

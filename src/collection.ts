@@ -502,6 +502,10 @@ const ALSO_NEEDS: Record<string, Record<string, string[]>> = {
   },
 };
 
+/** Asked for only where a state called for it and it could not be finished: what Tab goes through in
+ *  a dialog a journey opened (src/journey-run.ts). Most states open none and miss nothing. */
+const WHERE_CUT: Record<string, Record<string, string>> = { wcag: { "2.4.3": "probe:2.4.3" }, rgaa: { "12.8": "probe:2.4.3" } };
+
 /** The evidence a harvest subject reads. `a|b`: either will do. */
 function evidenceOfSubject(id: string): string[] {
   const [kind, what] = id.split(":") as [string, string | undefined];
@@ -590,11 +594,13 @@ export interface CollectionAnswer {
 /** « Is the collection sufficient for test X on page P, in state S, at viewport V? » Fails
  *  closed: no diagnostic, an unknown test, a page or state nobody captured all answer no. */
 export function collectionFor(audit: AuditResult, q: CollectionQuery): CollectionAnswer {
-  const required = requiredEvidence(q.standard, q.test) ?? [];
   const entries = audit.scope.collection?.entries ?? [];
   const entry = entries.find((e) =>
     q.state === undefined ? e.page === q.page : e.state === q.state && (e.page === q.page || e.parent === q.page || (!e.parent && e.status === "missing")),
   );
+  const cut = WHERE_CUT[q.standard]?.[isCore(q.standard) ? q.test : q.test.split(".").slice(0, 2).join(".")];
+  const known = requiredEvidence(q.standard, q.test) ?? [];
+  const required = cut && known.length && entry?.reasons.some((r) => r.artefact === cut) ? [...known, cut] : known;
   if (!entry || !required.length)
     return {
       sufficient: false,

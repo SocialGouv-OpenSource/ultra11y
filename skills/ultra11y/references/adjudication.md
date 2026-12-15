@@ -323,7 +323,7 @@ travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaq
 
 **Se demander.**
 
-- Dans chaque modale et chaque iframe tierce, Tab finit-il par ressortir — et Échap rend-il la main ?
+- Tab finit-il par ressortir de chaque iframe tierce, et chaque modale se ferme-t-elle au clavier, par un contrôle que Tab atteint ou une touche annoncée ?
 
 ### RGAA 4.12 — La consultation de chaque média non temporel est-elle contrôlable par le clavier et tout dispositif de pointage ?
 

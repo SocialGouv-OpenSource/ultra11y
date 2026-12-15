@@ -16,13 +16,14 @@ import { runAudit } from "../src/audit.js";
 import { main } from "../src/cli.js";
 import { buildCollection } from "../src/collection.js";
 import { exposureOf } from "../src/exposure.js";
-import { journeyScopeFor, listJourneyFiles, writeJourneyRuns } from "../src/journey.js";
+import { type JourneyStep, journeyScopeFor, listJourneyFiles, writeJourneyRuns } from "../src/journey.js";
 import { type JourneyRunResult, runJourneys } from "../src/journey-run.js";
 import { pageScopesFrom } from "../src/pages.js";
 import { parseHtml } from "../src/parse/html.js";
 import { renderJourneys } from "../src/report.js";
 import { COLLECT_SNAPSHOT, PAGES_DIR, SNAPSHOT_VERSION, attachSignals, readSnapshots, writeSnapshot } from "../src/snapshot.js";
 import type { AuditResult, JourneyRecord, ScriptsDigest } from "../src/types.js";
+import { auditCaptures } from "./complete-capture.js";
 
 const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "journeys");
 
@@ -415,7 +416,8 @@ describe("what each state exposes, on captures a browser took", () => {
   bit("credits each defect to the states that expose it, and shows the judge the field once it is open", () => {
     const audit = runAudit({ inputs: [join(dir, PAGES_DIR)] });
     const unlabelled = audit.findings.filter((f) => f.ruleId === "control-label-missing").map((f) => `${f.page} ${f.selectorHint}`);
-    expect(unlabelled.sort()).toEqual([`${START} input#courriel-bureau`, `${OPEN} input#courriel-bureau`, `${OPEN} input#recherche`].sort());
+    // #255 — the window is modal and the capture says so: the field behind it is the closed state's.
+    expect(unlabelled.sort()).toEqual([`${START} input#courriel-bureau`, `${OPEN} input#recherche`].sort());
     expect(audit.findings.filter((f) => f.ruleId === "aria-hidden-focusable").map((f) => f.page)).toContain(START);
     const field = (id: string) => harvestSubjects(["controls"], [load(id)]).find((x) => x.ev.selector === "input#recherche")!.ev.note;
     expect(field(START)).toMatch(/not visible, not exposed to assistive technology/);
@@ -484,5 +486,173 @@ describe("the label of each field, on captures a browser took", () => {
   bit("finds nothing to report once every association is repaired, in either state", () => {
     const ids = ["control-label-missing", "label-for-invalid", "label-for-dangling", "form-field-multiple-labels", "duplicate-id"];
     expect(audit("corrected", START, OPEN).findings.filter((f) => ids.includes(f.ruleId))).toEqual([]);
+  });
+});
+
+// #255 — one search window per path (tests/fixtures/dialogs), which differ only by what the keyboard
+// can do with them. What is held here: the record of what happened, the defects, and everything
+// that is NOT one.
+describe("a dialog, opened, crossed and closed with the keyboard", () => {
+  const PAGE = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "dialogs", "index.html");
+  const button = (name: string) => ({ action: "click" as const, target: { role: "button", name } });
+  const open = button("Rechercher");
+  const close = { action: "click" as const, target: { css: "#fermer" } };
+  const pressEscape = { action: "press" as const, key: "Escape" };
+  const JOURNEYS: Record<string, JourneyStep[]> = {
+    native: [open, pressEscape, open, close],
+    bouton: [open, pressEscape, close],
+    ouverte: [open, pressEscape, close],
+    finale: [open],
+    enfermee: [open, pressEscape, close],
+    confirmation: [open, pressEscape],
+    champ: [open, close],
+    volet: [open, close],
+    fugace: [open, { ...close, timeoutMs: 500 }],
+    absent: [{ ...button("Filtrer"), timeoutMs: 500 }, pressEscape],
+  };
+  let dir = "";
+  let site: Server | undefined;
+  let replay: JourneyRunResult;
+  let audit: AuditResult;
+
+  beforeAll(async () => {
+    if (!browserAvailable) return;
+    site = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(readFileSync(PAGE));
+    });
+    await new Promise<void>((resolve) => site!.listen(0, "127.0.0.1", resolve));
+    const addr = site.address();
+    const baseUrl = typeof addr === "object" && addr ? `http://127.0.0.1:${addr.port}/` : "";
+    dir = mkdtempSync(join(tmpdir(), "u11y-dialogs-"));
+    const entries = Object.entries(JOURNEYS).map(([name, steps]) => ({
+      journey: { name, startUrl: `/${name === "absent" ? "native" : name}`, steps },
+      file: name,
+    }));
+    replay = await runJourneys(entries, { root: dir, cwd: process.cwd(), lang: "fr", keyboard: true, baseUrl });
+    audit = auditCaptures(dir, replay.records);
+  }, 600_000);
+  afterAll(() => {
+    site?.close();
+  });
+
+  const steps = (name: string) => replay.records.find((r) => r.name === name)!.steps;
+  const seen = (name: string) => steps(name).flatMap((s) => s.dialogs ?? []);
+  const OWN = ["keyboard-trap", "keyboard-unreachable", "dialog-focus"];
+  /** What the journey reports, as `<step> <engine>`. */
+  const defects = (name: string) =>
+    steps(name).flatMap((s) => replay.findings.filter((f) => s.page && f.sample?.id === s.page && OWN.includes(f.engine)).map((f) => `${s.n} ${f.engine}`));
+  const messages = (name: string) => replay.findings.filter((f) => f.sample?.id.startsWith(`${name}-`) && OWN.includes(f.engine)).map((f) => f.message);
+  const load = (name: string, n: number) => {
+    const file = join(dir, PAGES_DIR, steps(name)[n]!.page!, "dom.html");
+    const doc = parseHtml(readFileSync(file, "utf8"), file);
+    attachSignals(doc);
+    return doc;
+  };
+  const brief = (id: string, name: string) =>
+    (buildAdjudicationWorklist(audit, { cwd: dir, standard: "rgaa" }).find((i) => i.criteriaId === id)?.evidence ?? [])
+      .map((e) => e.note ?? "")
+      .filter((n) => n.includes(`journey "${name}"`))
+      .join("\n");
+
+  bit("records both states and what each key did, and finds nothing wrong with the native dialog", () => {
+    expect(steps("native").map((s) => s.status)).toEqual(["done", "done", "done", "done", "done"]);
+    const at = (n: number, id: string) => {
+      const doc = load("native", n);
+      const { visual, at: ax, tab } = exposureOf(doc.byId.get(id)!, doc);
+      return `${visual} ${ax} ${tab}`;
+    };
+    // Closed, then open: the field is exposed, and showModal() has taken the page behind away.
+    expect([at(0, "mot"), at(0, "ouvrir")]).toEqual(["no no no", "yes yes yes"]);
+    expect([at(1, "mot"), at(1, "ouvrir")]).toEqual(["yes yes yes", "yes no no"]);
+    const heard = (n: number) => load("native", n).signals!.sr!.entries.map((e) => `${e.role} ${e.name}`);
+    expect(heard(0)).toContain("button Rechercher");
+    expect(heard(1)).toEqual(expect.arrayContaining(["textbox Mot recherché", "button Fermer"]));
+    expect(heard(1)).not.toContain("button Rechercher");
+    expect(seen("native").map((o) => [o.step, o.by, o.event, o.focus, o.kept])).toEqual([
+      [1, 'click button "Rechercher"', "opened", 'textbox "Mot recherché"', true],
+      [2, "press Escape", "closed", 'button "Rechercher"', true],
+      [3, 'click button "Rechercher"', "opened", 'textbox "Mot recherché"', true],
+      [4, "click css #fermer", "closed", 'button "Rechercher"', true],
+    ]);
+    // Tab goes through the browser's own interface, never through the page behind.
+    expect(seen("native")[0]).toMatchObject({
+      modal: "native",
+      tab: { forward: ['button "Fermer"', "<body>", 'textbox "Mot recherché"'], backward: ["<body>", 'button "Fermer"', 'textbox "Mot recherché"'] },
+    });
+    expect(seen("native")[0]!.tab).not.toHaveProperty("left");
+    expect(defects("native")).toEqual([]);
+  });
+
+  bit("Escape doing nothing is recorded, and is not a defect when a button closes the dialog", () => {
+    expect(seen("bouton").map((o) => [o.by, o.event, o.kept])).toEqual([
+      ['click button "Rechercher"', "opened", true],
+      ["press Escape", "open", true],
+      ["click css #fermer", "closed", true],
+    ]);
+    expect(defects("bouton")).toEqual([]);
+    for (const id of ["12.8", "12.9", "7.3"])
+      expect(brief(id, "bouton"), id).toMatch(
+        /"press Escape": still open.*"click css #fermer": closed, focus back on what opened it.*no RGAA test asks for Escape/,
+      );
+  });
+
+  bit("reports the focus that walks out of a modal dialog, and the focus lost on closing, with the key and both states", () => {
+    expect(defects("ouverte")).toEqual(["1 dialog-focus", "3 dialog-focus"]);
+    expect(messages("ouverte")).toEqual([
+      expect.stringMatching(/mais Tab en sort : le focus atteint link "Ouvrages", dans la page située derrière/),
+      expect.stringMatching(
+        /s'est fermée \(« click css #fermer »\).*button "Rechercher" qui l'avait ouverte : il était sur button "Fermer", il est sur <body>/,
+      ),
+    ]);
+    expect(audit.findings.filter((f) => f.ruleId === "dyn-dialog-focus").map((f) => [f.page, f.criteriaId])).toEqual(
+      expect.arrayContaining([
+        [steps("ouverte")[1]!.page, "2.4.3"],
+        [steps("ouverte")[3]!.page, "2.4.3"],
+      ]),
+    );
+  });
+
+  bit("follows the focus through the browser's own interface: out onto the page is out of the modal dialog", () => {
+    expect(seen("finale")[0]!.tab).toMatchObject({ forward: ['button "Fermer"', "<body>", 'link "Accueil"'], left: { key: "Tab", to: 'link "Accueil"' } });
+    expect(defects("finale")).toEqual(["1 dialog-focus"]);
+  });
+
+  bit("reports the close control of a modal dialog that Tab never reaches: being held inside does not excuse it", () => {
+    expect(steps("enfermee")[3]).toMatchObject({ status: "done", keyboard: "unreachable" });
+    expect(defects("enfermee")).toContain("3 keyboard-unreachable");
+    expect(replay.findings.find((f) => f.engine === "keyboard-unreachable" && f.sample?.id === steps("enfermee")[3]!.page)?.selector).toBe("div#fermer");
+    expect(brief("7.3", "enfermee")).toMatch(/with the POINTER: the keyboard never reached it/);
+  });
+
+  bit("does not take a dialog with a single control for a trap, and still finds one inside a dialog", () => {
+    expect(defects("confirmation")).toEqual([]);
+    expect(load("confirmation", 1).signals!.probes!.probed).toContain("2.1.2");
+    expect(defects("champ").filter((d) => d.endsWith("keyboard-trap"))).toEqual(["1 keyboard-trap", "2 keyboard-trap"]);
+    expect(steps("champ")[2]!.keyboard).toBe("trap");
+  });
+
+  bit("asks nothing of a dialog that is not modal: the focus enters with Tab, and leaves", () => {
+    expect(seen("volet")[0]).toMatchObject({ modal: "no", kept: false, tab: { enters: true, left: { key: "Tab", to: 'link "Ouvrages"' } } });
+    expect(defects("volet")).toEqual([]);
+  });
+
+  bit("a dialog that closes under the probes, or a trigger that is not there, is a gap in the coverage and no defect", () => {
+    expect([defects("fugace"), defects("absent")]).toEqual([[], []]);
+    const entry = (state: string) => audit.scope.collection!.entries.find((e) => e.state === state)!;
+    const probes = load("fugace", 1).signals!.probes!;
+    expect(probes.probed).toEqual([]);
+    expect(probes.skipped).toContainEqual({ sc: "2.1.2", why: expect.stringMatching(/closed while the probes ran/) });
+    expect(entry("fugace#1").status).toBe("partial");
+    expect(steps("fugace")[2]).toMatchObject({ status: "failed", reason: expect.stringMatching(/none visible within 500 ms/) });
+    expect(steps("absent")[1]).toMatchObject({ status: "failed", reason: expect.stringMatching(/locator not found/) });
+    for (const state of ["fugace#2", "absent#1", "absent#2"]) expect(entry(state).status, state).toBe("missing");
+    expect(brief("12.8", "fugace")).toMatch(/no captured step closes it.*NOT measured/);
+  });
+
+  bit("tells the sequence in the annex, in both languages", () => {
+    const scope = { manifest: "", journeys: replay.records };
+    expect(renderJourneys(scope, "fr").join("\n")).toMatch(/press Escape \| terminée \| `bouton-02[^|]*\| dialog "Rechercher un ouvrage" toujours ouverte/);
+    expect(renderJourneys(scope, "en").join("\n")).toMatch(/closed, focus not back on its trigger \(on <body>\)/);
   });
 });

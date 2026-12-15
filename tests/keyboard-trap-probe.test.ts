@@ -70,6 +70,16 @@ describe("probeKeyboardTrap", () => {
     expect(await probeKeyboardTrap(fakePage(1, ["a", "a", "a", "a"]))).toEqual([]);
   });
 
+  it("never calls a trap the only control of an open modal dialog, whatever lies behind it", async () => {
+    const page = fakePage(4, ["a", "b", "b", "b", "b", "b"]);
+    const { evaluate } = page;
+    page.evaluate = async (expr) => {
+      const r = await evaluate(expr);
+      return r && typeof r === "object" ? { ...r, alone: true } : r;
+    };
+    expect(await probeKeyboardTrap(page)).toEqual([]);
+  });
+
   it("is wired to 2.1.2, and as a blocker", () => {
     expect(PROBE_WCAG["keyboard-trap"]).toBe("2.1.2");
     expect(PROBE_SEVERITY["keyboard-trap"]).toBe("bloquant");

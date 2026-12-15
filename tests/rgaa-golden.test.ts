@@ -131,9 +131,15 @@ const KNOWN_GAPS = new Map<string, string>([
     `b ${s} 12.8 open`,
     "#253: reported once the capture records where Tab stopped, which these frozen captures predate (tests/inactive-focus.e2e.test.ts replays them)",
   ]),
-  ["b resultats-ajout 12.8 open", "#255: the tab order after an insertion is not measured"],
+  [
+    "b resultats-ajout 12.8 open",
+    "#255: the insertion drawn first and reached last is handed to the judge: 12.8.1 accepts an order other than the reading one, so no rule decides",
+  ],
   ...["inscription", "inscription-envoi", "inscription-renvoi"].flatMap((s): [string, string][] => [
-    [`b ${s} 12.8 open`, "#255: a positive tabindex is only a candidate, left to the adjudicator"],
+    [
+      `b ${s} 12.8 open`,
+      "#255: a positive tabindex is only a candidate: 12.8.1 asks for a coherent order, and its counter-example (the skip link) carries one too",
+    ],
     [`b ${s} 11.13 open`, "#270: the missing, invalid or wrong tokens are only candidates, left to the adjudicator"],
   ]),
   ["trap 6.2-link-with-silent-image counted-twice", "#268: axe and the engine each report the link: the report counts 2 links for one"],
@@ -144,9 +150,9 @@ const KNOWN_GAPS = new Map<string, string>([
   ["trap 11.13-purpose-missing left-open", "#270: only a subject for the judge: no rule reports the missing token"],
   ["trap 11.13-purpose-unknown-token left-open", "#270: only a candidate for the judge"],
   ["trap 11.13-purpose-wrong-token left-open", "#270: only a subject for the judge: the value is valid for another field"],
-  ["trap 12.8-positive-tabindex left-open", "#255: only a candidate for the judge"],
+  ["trap 12.8-positive-tabindex left-open", "#255: only a candidate for the judge, for the same reason"],
   ["trap 12.8-links-out-of-frame left-open", "#253: same captures: without a measured focus, the links are only handed to the judge"],
-  ["trap 12.8-insertion-out-of-order evidence-missing", "#255: the inserted result is not in the evidence handed to the judge"],
+  ["trap 12.8-insertion-out-of-order left-open", "#255: the inserted result reaches the judge, whose question it is: no rule decides"],
   [
     "trap 11.9-submit-with-vague-name defect-missed",
     "#249: the mismatch with the visible text closes the criterion, and the vague name itself is never raised",

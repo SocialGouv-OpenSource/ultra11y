@@ -325,9 +325,19 @@ export const COLLECT_SNAPSHOT = `(() => {
     }
   }
 
+  // Which open <dialog>s are MODAL: showModal() makes the rest of the page inert, show() and the
+  // open attribute do not, and the serialised DOM is the same either way. By ordinal, like the
+  // digests; left out when there is no open dialog, or when the browser cannot say.
+  let modals;
+  try {
+    const opened = els.map((e, i) => (e.localName === 'dialog' && e.hasAttribute('open') ? i : -1)).filter((i) => i >= 0);
+    if (opened.length) modals = opened.filter((i) => els[i].matches(':modal'));
+  } catch (e) {}
+
   const truncated = els.length > MAX;
   return {
     dom: document.documentElement.outerHTML,
+    modals: modals,
     css: { v: 1, rules: cssRules, unreadable: unreadable, truncated: dropped > 0, dropped: dropped },
     title: document.title,
     // The doctype is NOT part of documentElement.outerHTML, so a capture that records only

@@ -732,6 +732,45 @@ export interface TabStop {
   ariaHidden?: string;
 }
 
+/** One thing that happened to a dialog while a journey was replayed (#255): what was done, and what
+ *  the page was like right after. A record, never a verdict: no RGAA test asks for Escape, and a
+ *  modal dialog that holds the focus is doing its job. */
+export interface DialogObservation {
+  /** The journey it was seen in, and the step. */
+  journey: string;
+  step: number;
+  selector: string;
+  /** Role and name, as the replay reads them: `dialog "Rechercher"`. */
+  name: string;
+  /** `native`: opened with showModal(); `aria`: says aria-modal="true"; `no`: neither. */
+  modal: "native" | "aria" | "no";
+  /** `open`: still there after a key or a button that closes some dialogs and not this one. */
+  event: "opened" | "open" | "closed";
+  /** The step, in words: `press Escape`, `click button "Fermer"`. */
+  by: string;
+  /** The pointer had to be used: the control was out of the keyboard's reach. */
+  pointer?: true;
+  /** Where the focus was before the action, and after it. */
+  from: string;
+  focus: string;
+  /** The focus is in the dialog (`opened`, `open`), or back on what opened it (`closed`). Absent
+   *  when that cannot be said: what opened it is unknown, or is not shown any more. */
+  kept?: boolean;
+  /** `opened` only: what Tab, then Shift+Tab, went through from there. */
+  tab?: DialogWalk;
+}
+
+export interface DialogWalk {
+  forward: string[];
+  backward: string[];
+  /** The focus had stayed outside, and the first Tab went into the dialog. */
+  enters?: boolean;
+  /** The first element behind the dialog that Tab or Shift+Tab reached from inside it. */
+  left?: { key: "Tab" | "Shift+Tab"; to: string };
+  /** Why the walk stopped before it had gone round: nothing may be concluded from it. */
+  why?: string;
+}
+
 /** What the 320px reflow probe found laid out BEYOND the viewport, per element (#184): text
  *  (the text node's own line boxes) and controls or replaced elements. A page whose boxes
  *  overflow while both lists are empty scrolls sideways without putting any content out of
@@ -856,6 +895,9 @@ export interface RenderSignals {
   capturedLoading?: string[];
   /** The address the page was captured at: its query is part of the state it shows. */
   url?: string;
+  /** The open `<dialog>`s that are modal, by document-order index. Absent when the capture does
+   *  not say (src/snapshot.ts SnapshotMeta.modals). */
+  modals?: number[];
   /** Computed style by document-order index. Absent when the digest failed verification. */
   styles?: Map<number, StyleEntry>;
   boxes?: Map<number, BoxEntry>;
@@ -887,6 +929,8 @@ export interface RenderSignals {
      *  after a submit and tied to no field. */
     keyboardUnreachable?: { selector: string; html: string; detail: string }[];
     dialogFocus?: { selector: string; html: string; detail: string }[];
+    /** What happened to a dialog at this step of a journey, defect or not. */
+    dialogs?: DialogObservation[];
     errorUnassociated?: { selector: string; html: string; detail: string }[];
     /** A FILLED input clipped under each stress — 320px (1.4.10), 200% zoom (1.4.4), the
      *  text-spacing override (1.4.12). */
@@ -1656,6 +1700,8 @@ export interface JourneyStepRecord {
   focus?: string[];
   /** The journey observations raised at this step, as finding engine ids. */
   observed?: string[];
+  /** What happened to a dialog at this step. */
+  dialogs?: DialogObservation[];
   /** What else the replay has to say about the step: the Tab bound reached, focus confined to
    *  an open modal dialog, the journey file's own note. */
   note?: string;

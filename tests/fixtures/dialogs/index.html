@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Catalogue</title>
+<style>
+  body { font-family: system-ui, sans-serif; color: #1e1e1e; background: #fff; margin: 0; padding: 1rem; }
+  button, .btn { font: inherit; color: #000091; padding: .4rem .8rem; border: 1px solid #000091; background: #fff; display: inline-block; }
+  dialog, .fenetre { position: fixed; top: 4rem; left: 4rem; margin: 0; background: #fff; padding: 1rem; border: 2px solid #1e1e1e; min-width: 15rem; }
+  .fenetre[hidden] { display: none; }
+</style>
+</head>
+<body>
+<header><a href="#contenu">Accueil</a> <button type="button" id="ouvrir">Rechercher</button></header>
+<div id="place"></div>
+<main id="contenu"><h1>Catalogue</h1><p><a href="#ouvrages">Ouvrages</a></p></main>
+<script>
+// One search window per path. They differ only by what the keyboard can do with it.
+const TITLE = '<h2 id="titre">Rechercher un ouvrage</h2>';
+const FIELD = '<p><label for="mot">Mot recherché</label><br><input id="mot" name="mot"></p>';
+const CLOSE = '<button type="button" id="fermer">Fermer</button>';
+const WINDOWS = {
+  // showModal(): the browser confines the focus, closes on Escape and gives the focus back.
+  native: { html: `<dialog id="fenetre" aria-labelledby="titre">${TITLE}${FIELD}${CLOSE}</dialog>` },
+  // Written by hand. Escape does nothing; the button closes the window and gives the focus back.
+  bouton: { modal: true, confine: true, back: true, html: TITLE + FIELD + CLOSE },
+  // Tab goes on into the page behind, Escape does nothing, and the focus is lost on closing.
+  ouverte: { modal: true, html: TITLE + FIELD + CLOSE },
+  // The same at the very end of the page: Tab goes through the browser's interface first.
+  finale: { modal: true, last: true, html: TITLE + FIELD + CLOSE },
+  // Escape does nothing and the only way to close is a <div> the keyboard cannot reach.
+  enfermee: { modal: true, confine: true, html: `${TITLE}${FIELD}<button type="button">Lancer</button> <div class="btn" id="fermer">Fermer</div>` },
+  // A confirmation with a single control: Tab has nowhere else to go.
+  confirmation: { modal: true, confine: true, escape: true, back: true, html: `${TITLE}<p>Recherche enregistrée.</p>${CLOSE}` },
+  // A field that keeps Tab and Shift+Tab for itself, inside a window that is otherwise sound.
+  champ: { modal: true, confine: true, escape: true, back: true, keep: true, html: TITLE + FIELD + CLOSE },
+  // Not a modal one: it sits right after its button, and Tab goes through it, then on.
+  volet: { back: true, beside: true, html: TITLE + FIELD + CLOSE },
+  // It closes as soon as the size of the page changes.
+  fugace: { modal: true, confine: true, escape: true, back: true, resize: true, html: TITLE + FIELD + CLOSE },
+};
+const $ = (id) => document.getElementById(id);
+const kind = location.pathname.slice(1) || "native";
+const w = WINDOWS[kind];
+const opener = $("ouvrir");
+if (kind === "native") {
+  $("place").innerHTML = w.html;
+  opener.addEventListener("click", () => $("fenetre").showModal());
+  $("fermer").addEventListener("click", () => $("fenetre").close());
+} else {
+  const box = document.createElement("div");
+  box.id = "fenetre";
+  box.className = "fenetre";
+  box.hidden = true;
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-labelledby", "titre");
+  if (w.modal) box.setAttribute("aria-modal", "true");
+  box.innerHTML = w.html;
+  if (w.beside) opener.after(box);
+  else if (w.last) document.body.append(box);
+  else $("place").append(box);
+  const stops = () => Array.from(box.querySelectorAll("input, button"));
+  const close = () => {
+    box.hidden = true;
+    if (w.back) opener.focus();
+    else document.activeElement.blur();
+  };
+  opener.addEventListener("click", () => {
+    box.hidden = false;
+    if (!w.beside) stops()[0].focus();
+  });
+  $("fermer").addEventListener("click", close);
+  box.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && w.escape) close();
+    if (e.key !== "Tab") return;
+    if (w.keep && e.target.id === "mot") e.preventDefault();
+    else if (w.confine) {
+      const list = stops();
+      const at = list.indexOf(document.activeElement) + (e.shiftKey ? -1 : 1);
+      if (at >= 0 && at < list.length) return;
+      e.preventDefault();
+      list[(at + list.length) % list.length].focus();
+    }
+  });
+  if (w.resize) window.addEventListener("resize", () => { if (!box.hidden) close(); });
+}
+</script>
+</body>
+</html>
