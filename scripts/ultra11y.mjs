@@ -38215,6 +38215,18 @@ function renderedText(doc, el) {
   return inNonRendered(el) ? "" : walk4(el);
 }
 var rt = (doc, el, n = 60) => renderedText(doc, el).replace(/\s+/g, " ").trim().slice(0, n);
+function shownText(doc, el) {
+  const walk4 = (e) => {
+    const drawn = exposureOf(e, doc).visual !== "no";
+    let out = "";
+    for (const c of e.children) {
+      if (c.type === "text") out += drawn ? renderedData(doc, c.data) : "";
+      else if (!NON_RENDERED_TAGS.has(c.tag)) out += walk4(c);
+    }
+    return out;
+  };
+  return walk4(el).replace(/\s+/g, " ").trim();
+}
 var TEXT_PROP = /^(?:label|title|subtitle|description|desc|hint|hinttext|text|legend|message|caption|heading|helper|helpertext|instructiontext|content|placeholder|tooltip|summary|detail|details|explanation|notice)$/i;
 function textRuns(doc) {
   const out = [];
@@ -38346,6 +38358,21 @@ function englishTermsIn(text) {
   }
   return [...out];
 }
+var ownLang = (e) => attr(e, "lang") ?? attr(e, "xml:lang");
+var primaryLang = (code2) => (code2 ?? "").trim().toLowerCase().split("-")[0] ?? "";
+var langSource = (e) => [e, ...ancestors(e)].find((a2) => ownLang(a2) !== void 0);
+function effectiveLang(e) {
+  const from = langSource(e);
+  return from ? `effective language "${ownLang(from)}" (from <${from.tag}>)` : "no effective language in this file";
+}
+function englishUnmarked(e) {
+  const from = langSource(e);
+  const lang = primaryLang(from && ownLang(from));
+  if (lang === "en") return false;
+  const root = ancestors(e).find((a2) => a2.tag === "html");
+  return !from || from.tag === "html" || lang === "" || lang === primaryLang(root && ownLang(root));
+}
+var inCode = (e) => [e, ...ancestors(e)].some((a2) => a2.tag === "code" || a2.tag === "kbd");
 var CONTROL_TAGS = ["input", "select", "textarea"];
 var FIELD_TAGS2 = /* @__PURE__ */ new Set(["datalist", "output", "progress", "meter"]);
 var FIELD_ROLES = /* @__PURE__ */ new Set(["textbox", "searchbox", "combobox", "listbox", "checkbox", "radio", "switch", "slider", "spinbutton", "progressbar", "option"]);
@@ -38355,6 +38382,9 @@ function isFormField2(e) {
   const editable = attr(e, "contenteditable");
   return editable !== void 0 && editable.trim().toLowerCase() !== "false";
 }
+var COMMAND_ROLES = /* @__PURE__ */ new Set(["menuitem", "menuitemcheckbox", "menuitemradio", "tab"]);
+var isCommand = (e) => isButton(e) || e.tag === "summary" || COMMAND_ROLES.has(roleOf2(e));
+var inCommand = (e) => [e, ...ancestors(e)].some(isCommand);
 var BULLET_LINE = /^\s*(?:[•·▪◦‣●○■□➢➤►–—*-]|\d{1,2}[.)])\s+\S/;
 function looksLikeList(e) {
   if (["ul", "ol", "dl", "li", "script", "style", "pre", "code"].includes(e.tag)) return false;
@@ -39409,18 +39439,19 @@ var SUBJECTS = {
         `declaredlang|${attr(e, "lang") ?? ""}`
       )
     ),
-    ...d2.elements.filter((e) => e.tag !== "html" && attr(e, "lang") !== void 0).map((e) => h(d2, e, `lang="${attr(e, "lang")}" text="${rt(d2, e, 40)}"`, `lang|${attr(e, "lang")}|${rt(d2, e, 40)}`)),
+    ...d2.elements.filter((e) => e.tag !== "html" && ownLang(e) !== void 0).map((e) => h(d2, e, `lang="${ownLang(e)}" text="${rt(d2, e, 40)}"`, `lang|${ownLang(e)}|${rt(d2, e, 40)}`)),
     // RENDERED text only (#129): a JSX comment, a code fragment or a framework's `<script>`
     // payload is not a passage of the page. The run is the element's OWN text, so the
     // candidate is the element that holds the phrase rather than each of its ancestors, and
-    // a phrase already inside a `lang` override is marked.
+    // a phrase already inside a `lang` override is marked. The text of a command is left to
+    // `commandNames`: what it needs, when it was never translated, is not a `lang`.
     ...textRuns(d2).filter(
-      ({ el: e, text }) => FOREIGN_LEXICON.test(text) && ![e, ...ancestors(e)].some((a2) => a2.tag !== "html" && attr(a2, "lang") !== void 0) && roleOf2(e) !== "img" && !insideRoleImg(e)
+      ({ el: e, text }) => FOREIGN_LEXICON.test(text) && englishUnmarked(e) && !inCode(e) && !inCommand(e) && roleOf2(e) !== "img" && !insideRoleImg(e)
     ).map(
       ({ el: e, text }) => h(
         d2,
         e,
-        `candidate foreign passage, NOT marked with lang: "${text.slice(0, 80)}" \u2014 a proper noun, a technical term or a word in common use is exempt`,
+        `candidate foreign passage, NOT marked with lang: "${text.slice(0, 80)}" \u2014 a proper noun, a technical term or a word in common use is exempt; ${effectiveLang(e)}`,
         `foreign|${text.slice(0, 60)}`
       )
     )
@@ -39429,12 +39460,9 @@ var SUBJECTS = {
   // `langParts` cannot see because they carry no function word (« deep linking »). A run that
   // `langParts` already lists is left to it, so one text never becomes two candidates; a page
   // that declares English is skipped whole, since there English is the default language.
-  foreignTerms: (docs) => docs.flatMap((d2) => {
-    const root = elementsByTag(d2, "html")[0];
-    const declared = ((root && attr(root, "lang")) ?? "").trim().toLowerCase();
-    if (declared.startsWith("en")) return [];
-    return textRuns(d2).filter(
-      ({ el: e, text }) => !FOREIGN_LEXICON.test(text) && ![e, ...ancestors(e)].some((a2) => a2.tag !== "html" && attr(a2, "lang") !== void 0) && roleOf2(e) !== "img" && !insideRoleImg(e)
+  foreignTerms: (docs) => docs.flatMap(
+    (d2) => textRuns(d2).filter(
+      ({ el: e, text }) => !FOREIGN_LEXICON.test(text) && englishUnmarked(e) && !inCode(e) && !inCommand(e) && roleOf2(e) !== "img" && !insideRoleImg(e)
     ).flatMap(({ el: e, text }) => {
       const terms = englishTermsIn(text);
       if (!terms.length) return [];
@@ -39443,12 +39471,45 @@ var SUBJECTS = {
         h(
           d2,
           e,
-          `candidate English term(s) ${shown}, NOT marked with lang, in "${text.slice(0, 80)}" \u2014 a lead, not an NC: exempt when the word is in the French dictionary or in common use and its pronunciation causes no misunderstanding (RGAA 8.7, particular cases)`,
+          `candidate English term(s) ${shown}, NOT marked with lang, in "${text.slice(0, 80)}" \u2014 a lead, not an NC: exempt when the word is in the French dictionary or in common use and its pronunciation causes no misunderstanding (RGAA 8.7, particular cases); ${effectiveLang(e)}`,
           `foreignterm|${terms.join("+")}|${text.slice(0, 40)}`
         )
       ];
-    }).slice(0, 20);
-  }),
+    }).slice(0, 20)
+  ),
+  // RGAA 8.7 — THE COMMANDS, BY THE NAME THEY EXPOSE (#251). « Start animation » on a French page
+  // sits in an aria-label a script wrote, where no text run goes, and no list of English words
+  // would have it: so every command is handed over with its name, the text it shows and the
+  // language it is read in, and the judge reads them. A lexicon only FLAGS the ones it knows.
+  // A link is listed only when flagged by a name its text does not show: the links have their own
+  // criterion, and a page has hundreds. A name the source cannot know, the browser's own default
+  // one, and a name with no word in it (« › », « 1 ») say nothing about language.
+  commandNames: (docs) => docs.flatMap(
+    (d2) => d2.elements.flatMap((e) => {
+      const command = isCommand(e);
+      if (!command && !(e.tag === "a" && attr(e, "href") !== void 0) || inNonRendered(e) || insideRoleImg(e)) return [];
+      const written = (s2) => (d2.kind === "html" ? s2 : stripExpressions(s2)).replace(/\s+/g, " ").trim();
+      const input = e.tag === "input";
+      const value = input && attr(e, "type")?.trim().toLowerCase() !== "image" ? written(attr(e, "value") ?? "") : "";
+      const shown = input ? value : shownText(d2, e);
+      const named3 = ["value", "alt", "title", "aria-label", "aria-labelledby"].some((a2) => (attr(e, a2) ?? "").trim() !== "");
+      const name = input && !named3 ? "" : written(accessibleName(e, d2));
+      if (!new RegExp("\\p{L}{2}", "u").test(`${name} ${shown}`)) return [];
+      const text = `${name} ${shown}`;
+      const english = englishUnmarked(e) && !descendants(e).some((c) => primaryLang(ownLang(c)) === "en") && (FOREIGN_LEXICON.test(text) || englishTermsIn(text).length > 0);
+      if (!command && (!english || name === shown)) return [];
+      const marked = [...new Set(descendants(e).flatMap((c) => ownLang(c) ?? []))].map((l) => `, contains lang="${l}"`).join("");
+      const role = roleOf2(e);
+      return [
+        h(
+          d2,
+          e,
+          `${command ? "command" : "link"} <${e.tag}>${role ? ` role="${role}"` : ""} accessible-name="${name.slice(0, 80)}" visible-text="${shown.slice(0, 80)}"; ${effectiveLang(e)}${marked}${english ? " \u2014 reads as English, a lead, not an NC: an interface label meant to be in the page's language has to be TRANSLATED, a lang would not fix it" : ""}`,
+          `command|${e.tag}|${role}|${name}|${shown}|${primaryLang(ownLang(langSource(e) ?? e))}${marked}`
+        )
+      ];
+    })
+  ),
   // The document's own language declaration.
   // THE LANGUAGE CODE THAT IS ACTUALLY THERE — RGAA 8.4's own subject, and NOT `docLang`.
   //
@@ -40665,7 +40726,7 @@ var SC_SUBJECTS = {
   "2.5.4": ["pointerHandlers"],
   "2.5.7": ["pointerHandlers"],
   "2.5.8": ["stickies", "links"],
-  "3.1.2": ["langParts"],
+  "3.1.2": ["langParts", "commandNames"],
   "3.2.1": ["contextChange"],
   "3.2.2": ["contextChange"],
   "3.2.3": ["repeatedBlocks"],
@@ -40716,7 +40777,7 @@ var PACK_SUBJECTS = {
     // — which is how « non applicable » got written for a criterion every page is subject to.
     "8.2": ["markupValidity", "aria"],
     "8.6": ["docTitle"],
-    "8.7": ["langParts", "foreignTerms"],
+    "8.7": ["langParts", "foreignTerms", "commandNames"],
     "8.8": ["langParts"],
     "8.9": ["emptyBlocks", "structure"],
     "8.10": ["readingOrder", "langParts"],
@@ -50645,8 +50706,8 @@ var rgaa_default2 = {
         en: "Inline language changes marked up"
       },
       summary: {
-        fr: "Tout passage r\xE9dig\xE9 dans une langue diff\xE9rente de la langue principale de la page doit \xEAtre encadr\xE9 par un \xE9l\xE9ment portant un attribut lang ad\xE9quat, pour que la synth\xE8se vocale change de voix (hors noms propres et termes entr\xE9s dans le langage courant).",
-        en: "Any passage written in a language other than the page's main language must be wrapped in an element carrying an appropriate lang attribute so speech synthesis switches voice (proper nouns and adopted terms excepted)."
+        fr: "Tout passage r\xE9dig\xE9 dans une langue diff\xE9rente de la langue principale de la page doit \xEAtre encadr\xE9 par un \xE9l\xE9ment portant un attribut lang ad\xE9quat, pour que la synth\xE8se vocale change de voix (hors noms propres et termes entr\xE9s dans le langage courant). Un libell\xE9 d'interface jamais traduit ne se corrige pas ainsi : traduisez-le.",
+        en: "Any passage written in a language other than the page's main language must be wrapped in an element carrying an appropriate lang attribute so speech synthesis switches voice (proper nouns and adopted terms excepted). An interface label that was never translated is not fixed this way: translate it."
       },
       impact: "medium",
       examples: [
@@ -53660,9 +53721,22 @@ var PACK_RULINGS = {
         q2(
           "Les \xAB passages candidats \xBB de la moisson sont des PISTES, jamais des NC : un nom propre, un mot d'origine \xE9trang\xE8re pr\xE9sent dans le dictionnaire de la langue de la page, ou un mot pass\xE9 dans l'usage courant dont la prononciation ne g\xEAne pas la compr\xE9hension sont exempt\xE9s. Une NC 8.7.1 exige un passage r\xE9ellement en langue \xE9trang\xE8re, sans `lang` sur lui ni sur un parent, dont la restitution vocale serait incompr\xE9hensible (\xAB deep linking \xBB lu \xE0 la fran\xE7aise, une phrase enti\xE8re en anglais).",
           "The harvest's \xAB candidate passages \xBB are LEADS, never NCs: a proper noun, a foreign-origin word present in the dictionary of the page's language, or a word in common use whose pronunciation causes no misunderstanding is exempt. An 8.7.1 NC needs a passage genuinely in a foreign language, with no `lang` on it or on a parent, whose speech rendering would be unintelligible (\xAB deep linking \xBB read with French phonetics, a whole English sentence)."
+        ),
+        q2(
+          "Un libell\xE9 d'INTERFACE rest\xE9 dans une autre langue que la page (menu \xAB Toggle navigation \xBB, lecture \xAB Start animation \xBB) est un d\xE9faut de localisation : la correction est de le TRADUIRE, pas d'ajouter `lang`, qui ferait mieux prononcer un libell\xE9 toujours incompris. Le glossaire cite l'attribut `title` parmi les contenus concern\xE9s, pas `aria-label` : quand seul le nom accessible d'une commande est en cause, aucune NC 8.7 n'est \xE9tablie par ce seul fait. \xC9crivez une entr\xE9e `recommendations[]` ancr\xE9e sur la commande : son nom actuel, son action, la traduction propos\xE9e. Un libell\xE9 VISIBLE est un texte de la page : 8.7.1 s'y applique avec ses cas particuliers, et la correction reste la traduction. Un nom absent ou qui ne dit pas l'action se juge en 7.1 ou 11.9.",
+          "An INTERFACE label left in another language than the page (a \xAB Toggle navigation \xBB menu, a \xAB Start animation \xBB control) is a localisation defect: the fix is to TRANSLATE it, not to add `lang`, which would better pronounce a label still not understood. The glossary names the `title` attribute among the contents concerned, not `aria-label`: when only the accessible name of a command is at stake, that alone establishes no 8.7 NC. Write a `recommendations[]` entry anchored on the command: its current name, its action, the translation proposed. A VISIBLE label is a text of the page: 8.7.1 applies to it, with its particular cases, and the fix is still the translation. A name that is missing or does not state the action is judged under 7.1 or 11.9."
+        ),
+        q2(
+          "\xAB Baliser la langue \xBB ne se recommande que pour un passage VOLONTAIREMENT \xE9tranger : citation, titre d'\u0153uvre, contenu multilingue, version propos\xE9e dans sa langue. Avec une indication de langue sur lui ou un parent, il est conforme ; sans elle, c'est une NC 8.7.1, qu'une recommandation de traduction donn\xE9e ailleurs sur la page n'efface pas. Regardez la langue effective : un `lang` qui r\xE9p\xE8te la langue de la page ne signale aucun changement. Sont non applicables un nom propre, un mot du dictionnaire, un terme saisi par l'utilisateur puis rappel\xE9, un passage dont la langue ne peut pas \xEAtre d\xE9termin\xE9e. Le code informatique n'est pas un passage. Si l'intention reste incertaine, dites-le au lieu de conclure sur un mot.",
+          "\xAB Mark the language \xBB is only advised for a passage INTENTIONALLY foreign: a quotation, the title of a work, multilingual content, a version offered in its own language. With a language indication on it or on a parent it conforms; without one it is an 8.7.1 NC, which a translation recommended elsewhere on the page does not cancel. Look at the effective language: a `lang` that repeats the page's indicates no change. Not applicable: a proper noun, a word of the dictionary, a term the user typed and the page repeats, a passage whose language cannot be determined. Computer code is no passage. If the intention stays uncertain, say so rather than conclude on one word."
         )
       ],
       grounds: [
+        "Dans chaque page web, chaque texte \xE9crit dans une langue diff\xE9rente de la [langue par d\xE9faut](#langue-par-defaut) v\xE9rifie-t-il une de ces conditions (hors cas particuliers) ?",
+        "Les changements de langue concernent tous les contenus, y compris les valeurs de certains attributs comme title",
+        "- Nom propre, le crit\xE8re est non applicable ;",
+        "- Le terme de langue \xE9trang\xE8re soumis, via un [champ de formulaire](#champ-de-saisie-de-formulaire) et rappel\xE9 dans la page",
+        "- Passage de texte dont la langue ne peut pas \xEAtre d\xE9termin\xE9e : le crit\xE8re est non applicable ;",
         "Des mots d\u2019origine \xE9trang\xE8re et d\u2019usage courant dont la prononciation ne provoque pas d\u2019incompr\xE9hension.",
         "le crit\xE8re est applicable, uniquement lorsque l\u2019absence d\u2019indication de langue peut provoquer une incompr\xE9hension pour la restitution."
       ]
@@ -53696,6 +53770,15 @@ var PACK_RULINGS = {
         "Cela peut \xEAtre acceptable sur un \xE9l\xE9ment `<blockquote>` ou un paragraphe vide",
         "utilisation de balises HTML pour une finalit\xE9 diff\xE9rente de celle pr\xE9vue dans les sp\xE9cifications"
       ]
+    },
+    "8.8": {
+      notes: [
+        q2(
+          "8.8.1 ne juge que les codes PR\xC9SENTS : valides, et de la langue r\xE9elle du passage (un `lang=\"en\"` sur un texte fran\xE7ais \xE9choue). Un passage \xE9tranger sans aucune indication rel\xE8ve de 8.7, une commande non traduite d'une recommandation de traduction : ni l'un ni l'autre n'est une NC 8.8.",
+          '8.8.1 only judges the codes that are PRESENT: valid, and of the passage\'s actual language (a `lang="en"` on a French text fails). A foreign passage with no indication at all belongs to 8.7, an untranslated command to a translation recommendation: neither is an 8.8 NC.'
+        )
+      ],
+      grounds: ["Pour chaque passage de texte valid\xE9 au test 8.7.1, v\xE9rifier que :", "Le code de langue est valide ;", "Le code de langue est pertinent."]
     },
     "9.4": {
       notes: [
@@ -74075,7 +74158,7 @@ var COMMANDS = [
   "affected",
   "serve"
 ];
-function isCommand(s2) {
+function isCommand2(s2) {
   return !!s2 && COMMANDS.includes(s2);
 }
 var VALUE_FLAGS = /* @__PURE__ */ new Set([
@@ -77797,7 +77880,7 @@ async function main(argv) {
     console.error(`ultra11y: "${first}" is no longer a command \u2014 ${removedCommand}`);
     return 2;
   }
-  if (!isCommand(first)) {
+  if (!isCommand2(first)) {
     console.error(
       lang0 === "fr" ? `ultra11y : commande inconnue \xAB ${first} \xBB. Lancez \`ultra11y --help\`.` : `ultra11y: unknown command "${first}". Run \`ultra11y --help\`.`
     );

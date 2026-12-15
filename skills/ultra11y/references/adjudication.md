@@ -566,8 +566,10 @@ travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaq
 **Notes de décision.**
 
 - Les « passages candidats » de la moisson sont des PISTES, jamais des NC : un nom propre, un mot d'origine étrangère présent dans le dictionnaire de la langue de la page, ou un mot passé dans l'usage courant dont la prononciation ne gêne pas la compréhension sont exemptés. Une NC 8.7.1 exige un passage réellement en langue étrangère, sans `lang` sur lui ni sur un parent, dont la restitution vocale serait incompréhensible (« deep linking » lu à la française, une phrase entière en anglais).
+- Un libellé d'INTERFACE resté dans une autre langue que la page (menu « Toggle navigation », lecture « Start animation ») est un défaut de localisation : la correction est de le TRADUIRE, pas d'ajouter `lang`, qui ferait mieux prononcer un libellé toujours incompris. Le glossaire cite l'attribut `title` parmi les contenus concernés, pas `aria-label` : quand seul le nom accessible d'une commande est en cause, aucune NC 8.7 n'est établie par ce seul fait. Écrivez une entrée `recommendations[]` ancrée sur la commande : son nom actuel, son action, la traduction proposée. Un libellé VISIBLE est un texte de la page : 8.7.1 s'y applique avec ses cas particuliers, et la correction reste la traduction. Un nom absent ou qui ne dit pas l'action se juge en 7.1 ou 11.9.
+- « Baliser la langue » ne se recommande que pour un passage VOLONTAIREMENT étranger : citation, titre d'œuvre, contenu multilingue, version proposée dans sa langue. Avec une indication de langue sur lui ou un parent, il est conforme ; sans elle, c'est une NC 8.7.1, qu'une recommandation de traduction donnée ailleurs sur la page n'efface pas. Regardez la langue effective : un `lang` qui répète la langue de la page ne signale aucun changement. Sont non applicables un nom propre, un mot du dictionnaire, un terme saisi par l'utilisateur puis rappelé, un passage dont la langue ne peut pas être déterminée. Le code informatique n'est pas un passage. Si l'intention reste incertaine, dites-le au lieu de conclure sur un mot.
 
-**Fondements.** « Des mots d’origine étrangère et d’usage courant dont la prononciation ne provoque pas d’incompréhension. » · « le critère est applicable, uniquement lorsque l’absence d’indication de langue peut provoquer une incompréhension pour la restitution. »
+**Fondements.** « Dans chaque page web, chaque texte écrit dans une langue différente de la langue par défaut vérifie-t-il une de ces conditions (hors cas particuliers) ? » · « Les changements de langue concernent tous les contenus, y compris les valeurs de certains attributs comme title » · « - Nom propre, le critère est non applicable ; » · « - Le terme de langue étrangère soumis, via un champ de formulaire et rappelé dans la page » · « - Passage de texte dont la langue ne peut pas être déterminée : le critère est non applicable ; » · « Des mots d’origine étrangère et d’usage courant dont la prononciation ne provoque pas d’incompréhension. » · « le critère est applicable, uniquement lorsque l’absence d’indication de langue peut provoquer une incompréhension pour la restitution. »
 
 **Protocole hérité — critère de succès WCAG 3.1.2 (Langue d’un passage).**
 
@@ -582,6 +584,12 @@ travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaq
 ### RGAA 8.8 — Dans chaque page web, le code de langue de chaque changement de langue est-il valide et pertinent ?
 
 **Tests citables.** `8.8.1`
+
+**Notes de décision.**
+
+- 8.8.1 ne juge que les codes PRÉSENTS : valides, et de la langue réelle du passage (un `lang="en"` sur un texte français échoue). Un passage étranger sans aucune indication relève de 8.7, une commande non traduite d'une recommandation de traduction : ni l'un ni l'autre n'est une NC 8.8.
+
+**Fondements.** « Pour chaque passage de texte validé au test 8.7.1, vérifier que : » · « Le code de langue est valide ; » · « Le code de langue est pertinent. »
 
 **Protocole hérité — critère de succès WCAG 3.1.2 (Langue d’un passage) :** voir RGAA 8.7.
 

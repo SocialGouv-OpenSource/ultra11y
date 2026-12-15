@@ -24,7 +24,9 @@
 //     the buttons of a form, and a name in another language was charged under 7.1 for that alone
 //     (#249);
 //   • 8.6 / 8.9 / 12.11 — a title cleared without the state of its page, an empty paragraph
-//     never looked at, a hover-only field cleared on its `tabindex` while 7.3 failed it (#285).
+//     never looked at, a hover-only field cleared on its `tabindex` while 7.3 failed it (#285);
+//   • 8.7 / 8.8 — « add lang » was the advice on a command nobody had translated, which makes it
+//     better pronounced and no better understood (#251).
 //
 // Each entry below is a ruling NOTE, not a new rule: `grounds` holds the standard's own words
 // it rests on, copied verbatim from the vendored pack (src/data/standards/rgaa.json and its
@@ -172,8 +174,21 @@ export const PACK_RULINGS: Record<string, Record<string, PackRuling>> = {
           "Les « passages candidats » de la moisson sont des PISTES, jamais des NC : un nom propre, un mot d'origine étrangère présent dans le dictionnaire de la langue de la page, ou un mot passé dans l'usage courant dont la prononciation ne gêne pas la compréhension sont exemptés. Une NC 8.7.1 exige un passage réellement en langue étrangère, sans `lang` sur lui ni sur un parent, dont la restitution vocale serait incompréhensible (« deep linking » lu à la française, une phrase entière en anglais).",
           "The harvest's « candidate passages » are LEADS, never NCs: a proper noun, a foreign-origin word present in the dictionary of the page's language, or a word in common use whose pronunciation causes no misunderstanding is exempt. An 8.7.1 NC needs a passage genuinely in a foreign language, with no `lang` on it or on a parent, whose speech rendering would be unintelligible (« deep linking » read with French phonetics, a whole English sentence).",
         ),
+        q(
+          "Un libellé d'INTERFACE resté dans une autre langue que la page (menu « Toggle navigation », lecture « Start animation ») est un défaut de localisation : la correction est de le TRADUIRE, pas d'ajouter `lang`, qui ferait mieux prononcer un libellé toujours incompris. Le glossaire cite l'attribut `title` parmi les contenus concernés, pas `aria-label` : quand seul le nom accessible d'une commande est en cause, aucune NC 8.7 n'est établie par ce seul fait. Écrivez une entrée `recommendations[]` ancrée sur la commande : son nom actuel, son action, la traduction proposée. Un libellé VISIBLE est un texte de la page : 8.7.1 s'y applique avec ses cas particuliers, et la correction reste la traduction. Un nom absent ou qui ne dit pas l'action se juge en 7.1 ou 11.9.",
+          "An INTERFACE label left in another language than the page (a « Toggle navigation » menu, a « Start animation » control) is a localisation defect: the fix is to TRANSLATE it, not to add `lang`, which would better pronounce a label still not understood. The glossary names the `title` attribute among the contents concerned, not `aria-label`: when only the accessible name of a command is at stake, that alone establishes no 8.7 NC. Write a `recommendations[]` entry anchored on the command: its current name, its action, the translation proposed. A VISIBLE label is a text of the page: 8.7.1 applies to it, with its particular cases, and the fix is still the translation. A name that is missing or does not state the action is judged under 7.1 or 11.9.",
+        ),
+        q(
+          "« Baliser la langue » ne se recommande que pour un passage VOLONTAIREMENT étranger : citation, titre d'œuvre, contenu multilingue, version proposée dans sa langue. Avec une indication de langue sur lui ou un parent, il est conforme ; sans elle, c'est une NC 8.7.1, qu'une recommandation de traduction donnée ailleurs sur la page n'efface pas. Regardez la langue effective : un `lang` qui répète la langue de la page ne signale aucun changement. Sont non applicables un nom propre, un mot du dictionnaire, un terme saisi par l'utilisateur puis rappelé, un passage dont la langue ne peut pas être déterminée. Le code informatique n'est pas un passage. Si l'intention reste incertaine, dites-le au lieu de conclure sur un mot.",
+          "« Mark the language » is only advised for a passage INTENTIONALLY foreign: a quotation, the title of a work, multilingual content, a version offered in its own language. With a language indication on it or on a parent it conforms; without one it is an 8.7.1 NC, which a translation recommended elsewhere on the page does not cancel. Look at the effective language: a `lang` that repeats the page's indicates no change. Not applicable: a proper noun, a word of the dictionary, a term the user typed and the page repeats, a passage whose language cannot be determined. Computer code is no passage. If the intention stays uncertain, say so rather than conclude on one word.",
+        ),
       ],
       grounds: [
+        "Dans chaque page web, chaque texte écrit dans une langue différente de la [langue par défaut](#langue-par-defaut) vérifie-t-il une de ces conditions (hors cas particuliers) ?",
+        "Les changements de langue concernent tous les contenus, y compris les valeurs de certains attributs comme title",
+        "- Nom propre, le critère est non applicable ;",
+        "- Le terme de langue étrangère soumis, via un [champ de formulaire](#champ-de-saisie-de-formulaire) et rappelé dans la page",
+        "- Passage de texte dont la langue ne peut pas être déterminée : le critère est non applicable ;",
         "Des mots d’origine étrangère et d’usage courant dont la prononciation ne provoque pas d’incompréhension.",
         "le critère est applicable, uniquement lorsque l’absence d’indication de langue peut provoquer une incompréhension pour la restitution.",
       ],
@@ -207,6 +222,15 @@ export const PACK_RULINGS: Record<string, Record<string, PackRuling>> = {
         "Cela peut être acceptable sur un élément `<blockquote>` ou un paragraphe vide",
         "utilisation de balises HTML pour une finalité différente de celle prévue dans les spécifications",
       ],
+    },
+    "8.8": {
+      notes: [
+        q(
+          "8.8.1 ne juge que les codes PRÉSENTS : valides, et de la langue réelle du passage (un `lang=\"en\"` sur un texte français échoue). Un passage étranger sans aucune indication relève de 8.7, une commande non traduite d'une recommandation de traduction : ni l'un ni l'autre n'est une NC 8.8.",
+          '8.8.1 only judges the codes that are PRESENT: valid, and of the passage\'s actual language (a `lang="en"` on a French text fails). A foreign passage with no indication at all belongs to 8.7, an untranslated command to a translation recommendation: neither is an 8.8 NC.',
+        ),
+      ],
+      grounds: ["Pour chaque passage de texte validé au test 8.7.1, vérifier que :", "Le code de langue est valide ;", "Le code de langue est pertinent."],
     },
     "9.4": {
       notes: [
