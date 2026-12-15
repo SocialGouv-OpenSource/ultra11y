@@ -11,9 +11,12 @@
 // none can launch — unless ULTRA11Y_REQUIRE_BROWSER=1, where a skip would be a green lie.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { ELEMENT_WALK } from "../src/collector.js";
+import { SUBJECTS } from "../src/adjudicate-subjects.js";
+import { COLLECT_SNAPSHOT, ELEMENT_WALK } from "../src/collector.js";
 import { probeMedia } from "../src/media.js";
+import { parseSource } from "../src/parse/source.js";
 import { announce, captureAxTree } from "../src/screen-reader.js";
+import type { BoxEntry, RenderSignals, StyleEntry } from "../src/types.js";
 
 let browser: any;
 beforeAll(async () => {
@@ -116,5 +119,42 @@ describe("the accessibility tree a screen reader is handed", () => {
     // Every joined node's tag is the tag the snapshot's own walk finds at that ordinal.
     for (const e of said.filter((x) => x.i !== undefined)) expect(tags[e.i!], e.text).toBe(e.tag);
     expect(announce(after).entries.map((e) => e.text)).toContain('button "Rubriques", expanded');
+  });
+});
+
+describe("a state by colour alone, as Chromium draws it (#265)", () => {
+  /** What the judge of 3.1 is told of each current dot, in document order. */
+  const told = (css: string, body: string) =>
+    onPage(
+      page(
+        body,
+        `<style>div{display:flex;gap:8px}.dot{width:24px;height:24px;padding:0;border:0;border-radius:50%;background:#bbb}.active{background:#b00020}${css}</style>`,
+      ),
+      async (p) => {
+        const raw = (await (p as { evaluate: (s: string) => Promise<unknown> }).evaluate(COLLECT_SNAPSHOT)) as {
+          dom: string;
+          css: RenderSignals["css"];
+          styles: { entries: StyleEntry[] };
+          boxes: { entries: BoxEntry[] };
+        };
+        const doc = parseSource(raw.dom, "dom.html");
+        doc.signals = {
+          css: raw.css,
+          styles: new Map(raw.styles.entries.map((e) => [e.i, e])),
+          boxes: new Map(raw.boxes.entries.map((e) => [e.i, e])),
+        } as RenderSignals;
+        return SUBJECTS.colourState!([doc]).map((x) => x.ev.note ?? "");
+      },
+    );
+  const dots = (inside = "") =>
+    `<div><button class="dot active" aria-current="true"><span class="sr">En cours</span>${inside}</button> <button class="dot"><span class="sr">Deux</span></button> <button class="dot"><span class="sr">Trois</span></button></div>`;
+  const SR = ".sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}";
+
+  it("sees the colour alone, and the square, the tick and the number that make it more than a colour", async () => {
+    if (!browser) return;
+    expect((await told(SR, dots()))[0]).toMatch(/by its COLOUR ONLY \(background rgb\(176, 0, 32\) instead of rgb\(187, 187, 187\)\): /);
+    expect((await told(`${SR}.active{border-radius:0}`, dots()))[0]).toContain("corner radius 0px instead of 50%");
+    expect((await told(`${SR}.active::after{content:"✓"}`, dots()))[0]).toContain("a pseudo-element on one of the two only");
+    expect((await told(SR, dots("1")))[0]).toContain('its visible text ("1" / "")');
   });
 });

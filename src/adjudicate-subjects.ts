@@ -36,6 +36,7 @@ import {
   snippet as elSnippet,
   textContent,
 } from "./parse/html.js";
+import { chartMeasure, colourGroups, drawnText, stateMeasure } from "./colour-alone.js";
 import { exposureOf, isCapture, isDisplayHidden, isTabStop, ordinalsOf } from "./exposure.js";
 import { type TextType, isHeading, outlineOf } from "./headings.js";
 import {
@@ -1333,6 +1334,28 @@ function stateClasses(e: El): string[] {
       // Otherwise only `is-active`/`has-error`, or the bare state word itself.
       return STATE_WHOLE.test(c);
     });
+}
+
+const stateMarksOf = new WeakMap<El, string[]>();
+
+/** Everything in the markup of an element that gives it a state. */
+function stateMarks(e: El): string[] {
+  const known = stateMarksOf.get(e);
+  if (known) return known;
+  const marks: string[] = [];
+  const current = (attr(e, "aria-current") ?? "").trim().toLowerCase();
+  if (current !== "" && current !== "false" && !current.startsWith("{")) marks.push(`aria-current="${current}"`);
+  for (const a of ["aria-selected", "aria-pressed", "aria-checked"]) if ((attr(e, a) ?? "").trim().toLowerCase() === "true") marks.push(`${a}="true"`);
+  for (const [name, value] of Object.entries(e.attribs)) if (STATE_DATA_ATTR.test(name)) marks.push(`${name}="${String(value).slice(0, 30)}"`);
+  for (const c of stateClasses(e)) marks.push(`class "${c}"`);
+  // A class or a style chosen by a condition — the shape a « coloured above a threshold » bar
+  // takes in a component.
+  for (const a of ["class", "style"]) {
+    const v = (attr(e, a) ?? "").trim();
+    if (v.startsWith("{") && /\?[^?:]*:|&&/.test(v)) marks.push(`${a} chosen by a condition ${v.replace(/\s+/g, " ").slice(0, 80)}`);
+  }
+  stateMarksOf.set(e, marks);
+  return marks;
 }
 
 // ---- STYLESHEET RULES, ATTRIBUTED TO THE PAGE THAT RENDERS THEM — RGAA 3.3 (#130) ---------
@@ -2684,35 +2707,42 @@ export const SUBJECTS: Record<string, Subject> = {
       ),
     ),
 
-  // RGAA 3.1 — elements whose STATE the page draws, and so may draw in colour alone (#130).
+  // RGAA 3.1 — elements whose STATE the page draws, and so may draw in colour alone (#130). On a
+  // capture the drawing is measured against its peers and its other states (#265).
   colourState: (docs) =>
-    docs.flatMap((d) =>
-      d.elements
+    docs.flatMap((d) => [
+      ...d.elements
         .filter((e) => !inNonRendered(e))
         .flatMap((e) => {
-          const marks: string[] = [];
-          const current = (attr(e, "aria-current") ?? "").trim().toLowerCase();
-          if (current !== "" && current !== "false" && !current.startsWith("{")) marks.push(`aria-current="${current}"`);
-          if ((attr(e, "aria-selected") ?? "").trim().toLowerCase() === "true") marks.push(`aria-selected="true"`);
-          for (const [name, value] of Object.entries(e.attribs)) if (STATE_DATA_ATTR.test(name)) marks.push(`${name}="${String(value).slice(0, 30)}"`);
-          for (const c of stateClasses(e)) marks.push(`class "${c}"`);
-          // A class or a style chosen by a condition — the shape a « coloured above a
-          // threshold » bar takes in a component.
-          for (const a of ["class", "style"]) {
-            const v = (attr(e, a) ?? "").trim();
-            if (v.startsWith("{") && /\?[^?:]*:|&&/.test(v)) marks.push(`${a} chosen by a condition ${v.replace(/\s+/g, " ").slice(0, 80)}`);
-          }
+          const marks = stateMarks(e);
           if (!marks.length) return [];
-          const text = rt(d, e, 50);
+          const measured = stateMeasure(docs, d, e, (x) => stateMarks(x).join(", "));
+          const text = measured ? drawnText(d, e).slice(0, 50) : rt(d, e, 50);
           return [
             h(
               d,
               e,
-              `<${e.tag}> state drawn by ${marks.join(", ")} text="${text}" — is this state ALSO given by text, shape or position, not by colour alone?`,
-              `colourstate|${e.tag}|${marks.map((m) => m.replace(/="[^"]*"$/, "")).join(",")}|${text}`,
+              `<${e.tag}> state drawn by ${marks.join(", ")} ${measured ? "visible text" : "text"}="${text}" — ${measured ?? "is this state ALSO given by text, shape or position, not by colour alone? An aria-* state or a hidden text is not a visual cue"}`,
+              `colourstate|${e.tag}|${marks.map((m) => m.replace(/="[^"]*"$/, "")).join(",")}|${text}${measured ? `|${measured}` : ""}`,
             ),
           ];
         }),
+      ...colourGroups(d, (e) => stateMarks(e).length > 0).map((g) => h(d, g.el, g.note, `colourgroup|${g.key}`)),
+    ]),
+
+  // RGAA 3.1.6 — a chart is asked whether it tells its series apart by colour alone. Its text
+  // alternative is 4.8's question, and answers nothing here (#265).
+  colourMedia: (docs) =>
+    docs.flatMap((d) =>
+      nonTemporalMediaOf(d).map((m) => {
+        const drawn = chartMeasure(d, m.el);
+        return h(
+          d,
+          m.el,
+          `${describeMedium(d, m)}${drawn ? ` — ${drawn}` : ""} — if colours tell its data apart, is each ALSO told by a visible label, a pattern, a shape or a position? A legend that names the colours, or a text alternative, is not enough by itself`,
+          `colourmedia|${m.el.tag}|${m.name}|${attr(m.el, "src") ?? attr(m.el, "data") ?? ""}|${drawn ?? ""}`,
+        );
+      }),
     ),
 
   // RGAA 12.3 — the site map page ITSELF (#130). `navMechanisms` finds the link that leads to
@@ -4071,7 +4101,7 @@ export const PACK_SUBJECTS: Record<string, Record<string, string[]>> = {
     // Theme 3 — colour. The question is about what colour alone conveys, not the outline.
     // What 3.1 is about is a STATE drawn in colour — a current step, a threshold bar, a status
     // badge — and a chart, which encodes its series in colour (#130). Links follow.
-    "3.1": ["colourState", "nonTemporalMedia", "colourPairs", "links"],
+    "3.1": ["colourState", "colourMedia", "colourPairs", "links"],
     "3.2": ["colourPairs", "computedColours", "colourDecls", "rendered:1.4.3", "stylesheets"],
     "3.3": ["colourPairs", "computedComponents", "colourDecls", "rendered:1.4.11", "controls", "buttons", "stylesheets"],
     // Theme 7 — scripts. "Is each script operable by keyboard AND pointer?" is about the

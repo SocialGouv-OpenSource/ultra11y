@@ -9924,13 +9924,13 @@ var exportSuggestions = {
   type: "export type",
   interface: "export interface"
 };
-function partition(list, test) {
+function partition(list2, test) {
   const list1 = [];
-  const list2 = [];
-  for (let i = 0; i < list.length; i++) {
-    (test(list[i], i, list) ? list1 : list2).push(list[i]);
+  const list22 = [];
+  for (let i = 0; i < list2.length; i++) {
+    (test(list2[i], i, list2) ? list1 : list22).push(list2[i]);
   }
-  return [list1, list2];
+  return [list1, list22];
 }
 var FLOW_PRAGMA_REGEX = /\*?\s*@((?:no)?flow)\b/;
 var flow = (superClass) => class FlowParserMixin extends superClass {
@@ -19533,8 +19533,8 @@ var typescript = (superClass) => class TypeScriptParserMixin extends superClass 
     }
   }
   tsParseBindingListForSignature() {
-    const list = super.parseBindingList(7, 41, 2);
-    for (const pattern of list) {
+    const list2 = super.parseBindingList(7, 41, 2);
+    for (const pattern of list2) {
       const {
         type
       } = pattern;
@@ -19544,7 +19544,7 @@ var typescript = (superClass) => class TypeScriptParserMixin extends superClass 
         });
       }
     }
-    return list;
+    return list2;
   }
   tsParseTypeMemberSemicolon() {
     if (!this.eat(8) && !this.isLineTerminator()) {
@@ -23430,8 +23430,8 @@ function globMatcher(globs) {
 }
 function compileGlobs(globs) {
   if (!globs || globs.length === 0) return null;
-  const list = globs.flatMap((g) => g.split(",")).map((g) => g.trim()).filter(Boolean);
-  return globMatcher(list) ?? (() => false);
+  const list2 = globs.flatMap((g) => g.split(",")).map((g) => g.trim()).filter(Boolean);
+  return globMatcher(list2) ?? (() => false);
 }
 var toPosix2 = (p2) => p2.split(sep3).join("/");
 var hasGlob = (s2) => /[*?]/.test(s2);
@@ -23530,19 +23530,19 @@ function expandInputs(inputs, opts = {}) {
       opts.onWarn?.(`ultra11y: input not found: ${input}`);
     }
   }
-  let list = [...files];
-  if (include) list = list.filter((f2) => include(toPosix2(f2)));
-  if (exclude) list = list.filter((f2) => !exclude(toPosix2(f2)));
+  let list2 = [...files];
+  if (include) list2 = list2.filter((f2) => include(toPosix2(f2)));
+  if (exclude) list2 = list2.filter((f2) => !exclude(toPosix2(f2)));
   if (!opts.noDefaultExcludes) {
-    const before = list.length;
-    list = list.filter((f2) => {
+    const before = list2.length;
+    list2 = list2.filter((f2) => {
       const rel = toPosix2(f2);
       return !isTestArtifact(rel) || explicit.has(f2) || include?.(rel);
     });
-    const dropped = before - list.length;
+    const dropped = before - list2.length;
     if (dropped) opts.onWarn?.(`ultra11y: skipped ${dropped} test/spec/story file(s) \u2014 pass --no-default-excludes to audit them.`);
   }
-  return list.sort();
+  return list2.sort();
 }
 
 // src/capture.ts
@@ -23828,7 +23828,17 @@ var COLLECTED_CSS = [
   "fill",
   "appearance",
   "colorScheme",
-  "accentColor"
+  "accentColor",
+  // What tells two elements apart besides colour (#265): the shape of the box, the typeface, and
+  // the lines of a chart.
+  "borderRadius",
+  "transform",
+  "clipPath",
+  "maskImage",
+  "fontFamily",
+  "stroke",
+  "strokeWidth",
+  "strokeDasharray"
 ];
 var COLLECT_MAX_ELEMENTS = 5e3;
 var LOADING_STATE = `(() => {
@@ -24352,7 +24362,7 @@ var behaviourFinishExpr = (domListeners) => `(() => {
   };
 })()`;
 function classifyListener(facts, events) {
-  const has2 = (list) => events.some((e) => list.includes(e));
+  const has2 = (list2) => events.some((e) => list2.includes(e));
   const activation = has2(ACTIVATION_EVENTS);
   const hover = has2(HOVER_EVENTS);
   const key2 = has2(KEY_EVENTS);
@@ -24388,10 +24398,10 @@ function assembleDigest(raw, targets, collected, why) {
   listeners.sort((a2, b) => a2.i - b.i || a2.selector.localeCompare(b.selector));
   delegated.sort((a2, b) => a2.target.localeCompare(b.target));
   const truncated = { ...raw.truncated ?? {} };
-  const capped = (name, list) => {
-    if (list.length <= BEHAVIOUR_CAPS[name]) return list;
-    truncated[name] = list.length;
-    return list.slice(0, BEHAVIOUR_CAPS[name]);
+  const capped = (name, list2) => {
+    if (list2.length <= BEHAVIOUR_CAPS[name]) return list2;
+    truncated[name] = list2.length;
+    return list2.slice(0, BEHAVIOUR_CAPS[name]);
   };
   const ranked = [...listeners.filter((l) => l.flagged || l.mouseOnly), ...listeners.filter((l) => !l.flagged && !l.mouseOnly)];
   const kept = capped("listeners", ranked).sort((a2, b) => a2.i - b.i || a2.selector.localeCompare(b.selector));
@@ -24421,9 +24431,9 @@ function noDigest(why) {
 var DESCRIBE_THIS = `function () { const B = window.__ultra11yBehaviour; return B ? B.describe(this) : null; }`;
 var sleep = (page, ms) => page.waitForTimeout ? page.waitForTimeout(ms) : new Promise((resolve23) => setTimeout(resolve23, ms));
 var firstLine = (e) => (e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 200);
-function pageListeners(list) {
-  const instrumentation = new Set(list.filter((l) => l.type.startsWith("__playwright")).map((l) => l.scriptId));
-  return list.filter((l) => !(l.scriptId !== void 0 && instrumentation.has(l.scriptId)));
+function pageListeners(list2) {
+  const instrumentation = new Set(list2.filter((l) => l.type.startsWith("__playwright")).map((l) => l.scriptId));
+  return list2.filter((l) => !(l.scriptId !== void 0 && instrumentation.has(l.scriptId)));
 }
 async function cdpListeners(s2) {
   const group = "ultra11y-behaviour";
@@ -25610,8 +25620,8 @@ async function probeHoverWalk(page, limits = PROBE_DEFAULTS, deadline) {
       continue;
     }
     await page.waitForTimeout(150);
-    const shown = await page.evaluate(hoverVisibleExpr(tr.target));
-    if (!shown) continue;
+    const shown2 = await page.evaluate(hoverVisibleExpr(tr.target));
+    if (!shown2) continue;
     await page.keyboard.press("Escape");
     await page.waitForTimeout(100);
     const dismissed = await page.evaluate(hoverVisibleExpr(tr.target, true));
@@ -29180,9 +29190,9 @@ function linkContext(el, doc) {
   const block = around.find((a2) => !isInline(a2, doc));
   const paragraph = around.find((a2) => a2.tag === "p");
   const cell3 = around.find((a2) => a2.tag === "td" || a2.tag === "th");
-  const sentence = block && fresh(sentenceOf(block, el, doc));
+  const sentence2 = block && fresh(sentenceOf(block, el, doc));
   return {
-    ...sentence ? { sentence } : {},
+    ...sentence2 ? { sentence: sentence2 } : {},
     ...pick("paragraph", paragraph && fresh(textOf(paragraph, el, doc))),
     items: around.filter((a2) => a2.tag === "li").slice(0, 2).map((li) => fresh(textOf(li, el, doc))).filter((s2) => !!s2),
     headers: cell3?.tag === "td" ? headerCells(cell3, doc).map((h3) => textOf(h3, el, doc)).filter(Boolean) : [],
@@ -29352,8 +29362,8 @@ function textLink(el, doc) {
   const own = [el, ...descendants(el).filter((d2) => !isDisplayHidden(d2, doc)), ...wrappers.filter((w2) => !shared.has(w2))];
   const marks = own.flatMap((e) => marksOf(e, doc));
   if (own.some((e) => isImage(e))) marks.push("icon");
-  const pseudo = drawnByPseudo(el, doc);
-  if (pseudo) marks.push(`drawn by ${pseudo}`);
+  const pseudo2 = drawnByPseudo(el, doc);
+  if (pseudo2) marks.push(`drawn by ${pseudo2}`);
   const weight = (c) => Number.parseInt(c.fontWeight ?? "400", 10) || 400;
   if (weight(css) >= weight(nearby) + 200) marks.push(`font-weight ${css.fontWeight}`);
   if ((css.fontStyle ?? "normal") !== (nearby.fontStyle ?? "normal")) marks.push(`font-style ${css.fontStyle}`);
@@ -29727,6 +29737,24 @@ function paintedBehind(sheet, el) {
   return doubt ? "unknown" : "no";
 }
 var drawnContent = (v2) => v2 !== void 0 && !/^(none|normal)?$/.test(v2.trim());
+var pseudoRules = /* @__PURE__ */ new WeakMap();
+function pseudoRulesOf(doc) {
+  const digest = doc.signals?.css;
+  if (!digest || digest.unreadable > 0 || digest.truncated) return void 0;
+  let rules = pseudoRules.get(digest);
+  if (!rules) {
+    rules = digest.rules.filter((r2) => /:(before|after)\b/i.test(r2.selector)).map((r2) => ({
+      // A selector this engine cannot read may match anything.
+      selectors: (parseSelectors(r2.selector) ?? [{ steps: [{ tests: [() => void 0] }], pseudoElement: "before" }]).filter(
+        (s2) => /^(before|after)$/.test(s2.pseudoElement ?? "")
+      ),
+      decls: r2.decls,
+      ...r2.media ? { media: r2.media } : {}
+    }));
+    pseudoRules.set(digest, rules);
+  }
+  return rules;
+}
 function pseudoDeclarations(sheet, el) {
   return sheet.pseudo?.filter((r2) => r2.selectors.some((s2) => matchesSelector(el, s2) !== false)).map((r2) => r2.decls);
 }
@@ -29738,8 +29766,8 @@ function pseudoBehind(sheet, el) {
     const decls = Object.assign({}, ...pseudoDeclarations(sheet, n) ?? []);
     if (!drawnContent(decls.content) || !/absolute|fixed/.test(decls.position ?? "")) return false;
     const stretched = ["top", "right", "bottom", "left"].every((k) => /^0(px|%)?$/.test(decls[k] ?? "")) || decls.width === "100%" && decls.height === "100%";
-    const paints = /url\(|gradient\(/.test(decls.backgroundImage ?? "") || (parseColor(decls.backgroundColor ?? "")?.a ?? 0) > 0;
-    return stretched && paints;
+    const paints2 = /url\(|gradient\(/.test(decls.backgroundImage ?? "") || (parseColor(decls.backgroundColor ?? "")?.a ?? 0) > 0;
+    return stretched && paints2;
   });
 }
 var CONTRAST_CONTROL = /contrast/i;
@@ -29772,7 +29800,6 @@ function sheetOf(doc) {
     const i = index.get(el);
     return i === void 0 ? void 0 : from?.get(i);
   };
-  const digest = doc.signals?.css;
   const axe = axeContrasts(doc);
   let shot;
   return {
@@ -29781,13 +29808,7 @@ function sheetOf(doc) {
     css: (el) => at(el, doc.signals?.styles)?.css,
     box: (el) => at(el, doc.signals?.boxes),
     painters: doc.signals?.boxes ? paintersOf(doc, index) : [],
-    pseudo: !digest || digest.unreadable > 0 || digest.truncated ? void 0 : digest.rules.filter((r2) => /:(before|after)\b/i.test(r2.selector)).map((r2) => ({
-      // A selector this engine cannot read may match anything.
-      selectors: (parseSelectors(r2.selector) ?? [{ steps: [{ tests: [() => void 0] }], pseudoElement: "before" }]).filter(
-        (s2) => /^(before|after)$/.test(s2.pseudoElement ?? "")
-      ),
-      decls: r2.decls
-    })),
+    pseudo: pseudoRulesOf(doc),
     axe: axe.by,
     axeWhole: axe.whole,
     axeValues: doc.signals?.axe?.contrast !== void 0,
@@ -29827,10 +29848,10 @@ var LARGE_PX = 24;
 var LARGE_BOLD_PX = 18.66;
 var RGAA_LARGE_BOLD_PX = 18.5;
 function typeOf2(css) {
-  const px = Number.parseFloat(css.fontSize ?? "");
+  const px2 = Number.parseFloat(css.fontSize ?? "");
   const declared = Number.parseInt(css.fontWeight ?? "400", 10);
   const fontWeight = Number.isFinite(declared) ? declared : css.fontWeight === "bold" ? 700 : 400;
-  return { ...Number.isFinite(px) ? { fontSize: px } : {}, fontWeight, bold: fontWeight >= 700 };
+  return { ...Number.isFinite(px2) ? { fontSize: px2 } : {}, fontWeight, bold: fontWeight >= 700 };
 }
 var ICON_FONT = /material-(icons|symbols)|(^|\s)(fa|fas|far|fab|glyphicon|icon)(\s|$)/i;
 var LOGO = /(^|[\s_-])logo(type)?([\s_-]|$)/i;
@@ -29877,9 +29898,9 @@ function measureText(sheet, el) {
   };
   if (inactive(el) || labelsInactive(sheet.doc, el)) return { ...base, outcome: "exempt", exception: "inactive" };
   const unmeasured = (unresolved) => ({ ...base, outcome: "unmeasured", unresolved });
-  const ink = parseColor(declared);
-  if (!ink) return unmeasured("colour-syntax");
-  if (ink.a === 0) return unmeasured("transparent-text");
+  const ink2 = parseColor(declared);
+  if (!ink2) return unmeasured("colour-syntax");
+  if (ink2.a === 0) return unmeasured("transparent-text");
   const measured2 = (fg, bg2, resolved) => {
     const ratio = contrastRatio(fg, bg2);
     const values2 = { ...base, foreground: rgb(fg), background: rgb(bg2), ratio, resolved };
@@ -29891,12 +29912,12 @@ function measureText(sheet, el) {
   if (behind === "unknown") return unmeasured("overlap");
   const under = behind === "behind" ? { cause: "overlap" } : pseudoBehind(sheet, el) ? { cause: "pseudo-element" } : compose(sheet, el);
   if ("color" in under) {
-    const drawn = compose(sheet, el, ink);
+    const drawn = compose(sheet, el, ink2);
     if (!("color" in drawn)) return unmeasured(drawn.cause);
     return measured2(
       drawn.color,
       under.color,
-      under.composited || drawn.color.r !== ink.r || drawn.color.g !== ink.g || drawn.color.b !== ink.b ? "composited" : "opaque"
+      under.composited || drawn.color.r !== ink2.r || drawn.color.g !== ink2.g || drawn.color.b !== ink2.b ? "composited" : "opaque"
     );
   }
   if (!PIXEL_CAUSES.has(under.cause)) return unmeasured(under.cause);
@@ -29904,7 +29925,7 @@ function measureText(sheet, el) {
   const box = sheet.box(el);
   const image = box && box.w >= 4 && box.h >= 4 ? sheet.screenshot() : void 0;
   const bg = image && box ? dominantBackground(image, box) : null;
-  return bg ? measured2(over(ink, bg), bg, "screenshot") : unmeasured(under.cause);
+  return bg ? measured2(over(ink2, bg), bg, "screenshot") : unmeasured(under.cause);
 }
 var BOUNDED_CONTROLS = /* @__PURE__ */ new Set(["input", "select", "textarea", "button"]);
 var DRAWN_ROLES = /* @__PURE__ */ new Set(["button", "tab", "radio", "checkbox", "switch", "menuitemradio", "menuitemcheckbox", "link"]);
@@ -29925,18 +29946,18 @@ function partsOf(sheet, el, around) {
   const css = sheet.css(el) ?? {};
   const parts = [];
   let cause;
-  let draws = false;
+  let draws2 = false;
   const inside = compose(sheet, el);
   const fill = "color" in inside ? inside.color : void 0;
   if (!("color" in inside)) {
     cause = inside.cause;
-    draws = true;
+    draws2 = true;
   } else if ((parseColor(css.backgroundColor ?? "")?.a ?? 0) > 0) {
-    draws = true;
+    draws2 = true;
     parts.push({ part: "fill", fg: inside.color, bg: around.color, ratio: contrastRatio(inside.color, around.color), composited: inside.composited });
   }
   const line2 = (part, declared, under) => {
-    draws = true;
+    draws2 = true;
     const colour = parseColor(declared ?? "");
     const seen = colour ? compose(sheet, under, colour) : void 0;
     if (!seen || !("color" in seen)) {
@@ -29954,11 +29975,11 @@ function partsOf(sheet, el, around) {
     const [, , blur = 0] = layer.replace(colour ?? "", "").match(/-?[\d.]+(?=px|\s|$)/g)?.map(Number) ?? [];
     if (colour && parseColor(colour)?.a === 0) continue;
     if (blur > 0) {
-      draws = true;
+      draws2 = true;
       cause ??= "shadow";
     } else line2("shadow", colour, /\binset\b/.test(layer) ? el : el.parent);
   }
-  return { parts, draws, ...fill ? { fill } : {}, ...cause ? { cause } : {} };
+  return { parts, draws: draws2, ...fill ? { fill } : {}, ...cause ? { cause } : {} };
 }
 function frameOf(sheet, el) {
   const box = sheet.box(el);
@@ -29984,8 +30005,8 @@ function frameOf(sheet, el) {
   return doubt ? "unknown" : void 0;
 }
 function mayHoldGlyph(sheet, el) {
-  const shown = descendants(el).filter((d2) => exposureOf(d2, sheet.doc).visual !== "no");
-  if (shown.length) return true;
+  const shown2 = descendants(el).filter((d2) => exposureOf(d2, sheet.doc).visual !== "no");
+  if (shown2.length) return true;
   const decls = pseudoDeclarations(sheet, el);
   return decls === void 0 || decls.some((d2) => drawnContent(d2.content));
 }
@@ -30010,8 +30031,8 @@ function measureComponent(sheet, el) {
   if (paintedBehind(sheet, el) !== "no") return unmeasured("overlap");
   const around = compose(sheet, el.parent);
   if (!("color" in around)) return unmeasured(around.cause);
-  const { parts, fill, draws, cause } = partsOf(sheet, el, around);
-  if (!native && !draws) return void 0;
+  const { parts, fill, draws: draws2, cause } = partsOf(sheet, el, around);
+  if (!native && !draws2) return void 0;
   const own = best(parts);
   if (!native && !cause && (own?.ratio ?? 1) < 1.01) return void 0;
   const result = (p2, outcome, exception) => ({
@@ -30038,8 +30059,8 @@ function measureComponent(sheet, el) {
     composited: false
   };
   if (button && mayHoldGlyph(sheet, el)) {
-    const ink = parseColor(css.color ?? "");
-    const glyph = ink && ink.a > 0 ? compose(sheet, el, ink) : void 0;
+    const ink2 = parseColor(css.color ?? "");
+    const glyph = ink2 && ink2.a > 0 ? compose(sheet, el, ink2) : void 0;
     if (glyph && "color" in glyph) {
       const on3 = fill ?? around.color;
       const ratio = contrastRatio(glyph.color, on3);
@@ -30048,7 +30069,7 @@ function measureComponent(sheet, el) {
     }
     return result(least, "fail", "glyph");
   }
-  if (button && !draws) return unmeasured("glyph");
+  if (button && !draws2) return unmeasured("glyph");
   return result(least, "fail", frame === "unknown" ? "frame" : sheet.mechanism ? "mechanism" : void 0);
 }
 function confront(sheet, el, m3) {
@@ -30071,19 +30092,19 @@ function contrastMeasures(doc) {
   const known = measures.get(doc);
   if (known?.styles === styles) return known.list;
   const sheet = sheetOf(doc);
-  const list = [];
+  const list2 = [];
   const add2 = (el, m3) => {
     if (!m3) return;
     const axe = confront(sheet, el, m3);
-    list.push({ el, m: axe ? { ...m3, axe } : m3 });
+    list2.push({ el, m: axe ? { ...m3, axe } : m3 });
   };
   for (const [el] of sheet.index) {
     if (SKIP_TAGS.has(el.tag)) continue;
     add2(el, measureText(sheet, el));
     add2(el, measureComponent(sheet, el));
   }
-  measures.set(doc, { styles, list });
-  return list;
+  measures.set(doc, { styles, list: list2 });
+  return list2;
 }
 var shownContrastMeasures = (doc) => contrastMeasures(doc).filter((x2) => exposureOf(x2.el, doc).visual !== "no");
 var contrastRuleOf = (m3) => m3.subject === "component" ? "rendered-nontext-contrast" : m3.resolved === "screenshot" ? "rendered-contrast-pixel" : "rendered-contrast";
@@ -37665,13 +37686,13 @@ function registerRuntimePack(raw, glossary = {}, opts = {}) {
 }
 function enableSecondaryMapping(packKey, m3) {
   const pack = packForMutation(packKey);
-  const list = pack.secondaryMappings ??= [];
-  const existing2 = list.find((x2) => x2.ruleId === m3.ruleId && x2.criterion === m3.criterion);
+  const list2 = pack.secondaryMappings ??= [];
+  const existing2 = list2.find((x2) => x2.ruleId === m3.ruleId && x2.criterion === m3.criterion);
   if (existing2) {
     existing2.enabled = true;
     if (m3.note) existing2.note = m3.note;
   } else {
-    list.push({ ruleId: m3.ruleId, criterion: m3.criterion, ...m3.note ? { note: m3.note } : {}, enabled: true });
+    list2.push({ ruleId: m3.ruleId, criterion: m3.criterion, ...m3.note ? { note: m3.note } : {}, enabled: true });
   }
 }
 function isCore(key2) {
@@ -37924,8 +37945,8 @@ async function runAxe(engine, page, runner) {
 }
 function unionAxeEngines(...lists) {
   const by = /* @__PURE__ */ new Map();
-  for (const list of lists)
-    for (const e of list ?? []) {
+  for (const list2 of lists)
+    for (const e of list2 ?? []) {
       const key2 = `${e.version}
 ${e.origin}`;
       const hit = by.get(key2) ?? { version: e.version, origin: e.origin, runners: /* @__PURE__ */ new Set() };
@@ -37935,6 +37956,383 @@ ${e.origin}`;
       by.set(key2, hit);
     }
   return [...by.values()].sort((a2, b) => a2.version.localeCompare(b.version) || a2.origin.localeCompare(b.origin)).map((e) => ({ version: e.version, origin: e.origin, ...e.runners.size ? { runner: [...e.runners].sort().join(",") } : {} }));
+}
+
+// src/colour-alone.ts
+var outcomeOf = (d2) => d2.cues.length ? "cue" : d2.unsettled.length ? "unsettled" : !d2.colour.length ? "same" : d2.texts ? "text" : "colour-only";
+var SIDES3 = ["Top", "Right", "Bottom", "Left"];
+var SVG_SHAPES2 = /* @__PURE__ */ new Set(["rect", "circle", "ellipse", "line", "path", "polygon", "polyline", "text", "use", "image"]);
+var PICTURES = /* @__PURE__ */ new Set(["img", "svg", "canvas", "video", "picture", "object", "embed", "iframe", "input", "select", "textarea", "progress", "meter"]);
+var NO_TEXT = /* @__PURE__ */ new Set(["script", "style", "title", "desc", "template", "noscript"]);
+var MAX_PARTS = 60;
+var MAX_PEERS = 8;
+var cssOf3 = (doc, el) => {
+  const i = ordinalsOf2(doc).get(el);
+  return i === void 0 ? void 0 : doc.signals?.styles?.get(i)?.css;
+};
+var boxOf2 = (doc, el) => {
+  const i = ordinalsOf2(doc).get(el);
+  return i === void 0 ? void 0 : doc.signals?.boxes?.get(i);
+};
+var shown = (doc, el) => exposureOf(el, doc).visual !== "no";
+var px = (v2) => Number.parseFloat(v2 ?? "0") || 0;
+var inks = /* @__PURE__ */ new Map();
+function ink(v2) {
+  if (!v2) return null;
+  let colour = inks.get(v2);
+  if (colour === void 0) {
+    if (inks.size > 2e3) inks.clear();
+    colour = parseColor(v2);
+    inks.set(v2, colour);
+  }
+  return colour;
+}
+var paints = (v2) => (ink(v2)?.a ?? 0) > 0;
+var quoted = (s2) => `"${s2.length > 40 ? `${s2.slice(0, 40)}\u2026` : s2}"`;
+function drawnText(doc, el) {
+  const walk4 = (e) => {
+    const css = cssOf3(doc, e);
+    const drawn = shown(doc, e) && (css?.fontSize === void 0 || px(css.fontSize) > 0);
+    return e.children.map((c) => c.type === "text" ? drawn ? c.data : "" : NO_TEXT.has(c.tag) ? "" : ` ${walk4(c)} `).join("");
+  };
+  const value = el.tag === "input" && /^(button|submit|reset)$/i.test(attr(el, "type") ?? "") ? attr(el, "value") ?? "" : "";
+  return `${walk4(el)} ${value}`.replace(/\s+/g, " ").trim();
+}
+function outside(doc, el) {
+  for (const a2 of ancestors(el)) {
+    const bg = ink(cssOf3(doc, a2)?.backgroundColor);
+    if (bg && bg.a > 0.99) return bg;
+  }
+  return { r: 255, g: 255, b: 255, a: 1 };
+}
+var near = (a2, b) => Math.abs(a2.r - b.r) + Math.abs(a2.g - b.g) + Math.abs(a2.b - b.b) < 12;
+function bordersOf(doc, el, css) {
+  let around;
+  const own = ink(css.backgroundColor);
+  return SIDES3.flatMap((s2) => {
+    const style = css[`border${s2}Style`] ?? "none";
+    if (style === "none" || style === "hidden" || px(css[`border${s2}Width`]) <= 0) return [];
+    const colour = ink(css[`border${s2}Color`]);
+    if (colour?.a === 0) return [];
+    around ??= outside(doc, el);
+    if (colour && (near(colour, around) || own && own.a > 0 && near(colour, own))) return [];
+    return [`${s2.toLowerCase()} ${px(css[`border${s2}Width`])}px ${style}`];
+  }).join(", ");
+}
+var COLOUR_FUNCTION = /[a-z]+\([^)]*\)|#[0-9a-f]{3,8}/gi;
+var shadowOf = (css) => {
+  const layers = (css.boxShadow ?? "none").split(/,(?![^(]*\))/).filter((l) => l.trim() !== "none" && ink(COLOUR_AT(l))?.a !== 0);
+  return layers.map((l) => l.replace(COLOUR_FUNCTION, "").trim()).join(", ");
+};
+var COLOUR_AT = (s2) => s2.match(COLOUR_FUNCTION)?.[0] ?? "";
+var outlineOf = (css) => (css.outlineStyle ?? "none") === "none" || px(css.outlineWidth) <= 0 || !paints(css.outlineColor) ? "" : `${px(css.outlineWidth)}px ${css.outlineStyle}`;
+function draws(doc, el) {
+  const css = cssOf3(doc, el);
+  if (!css || PICTURES.has(el.tag) || SVG_SHAPES2.has(el.tag)) return true;
+  return paints(css.backgroundColor) || (css.backgroundImage ?? "none") !== "none" || bordersOf(doc, el, css) !== "" || shadowOf(css) !== "" || pseudo(doc, el).drawn;
+}
+var COLOUR_PROPERTY = /color$|^(fill|stroke)$/i;
+var shapeOf = (decls) => Object.entries(decls).filter(([k]) => !COLOUR_PROPERTY.test(k)).sort(([a2], [b]) => a2 < b ? -1 : 1).map(([k, v2]) => `${k}: ${v2}`).join("; ");
+var pseudos = /* @__PURE__ */ new WeakMap();
+function pseudo(doc, el) {
+  const known = pseudos.get(el);
+  if (known) return known;
+  const rules = pseudoRulesOf(doc);
+  const out = { drawn: false, content: "", shape: "", colour: "", certain: rules !== void 0 };
+  for (const which of ["before", "after"]) {
+    const decls = {};
+    for (const r2 of rules ?? []) {
+      const matches = r2.selectors.filter((s2) => s2.pseudoElement === which).map((s2) => matchesSelector(el, s2));
+      if (!matches.some((m3) => m3 !== false)) continue;
+      if (r2.media || !matches.includes(true)) out.certain = false;
+      else Object.assign(decls, r2.decls);
+    }
+    if (!decls.content || /^(none|normal)$/.test(decls.content.trim()) || decls.display === "none") continue;
+    out.drawn = true;
+    out.content += ` ${decls.content}`;
+    out.shape += ` ${which} { ${shapeOf(decls)} }`;
+    out.colour += Object.entries(decls).filter(([k]) => COLOUR_PROPERTY.test(k)).join(" ");
+  }
+  pseudos.set(el, out);
+  return out;
+}
+var SHAPES = [
+  ["borderRadius", "corner radius"],
+  ["transform", "transform"],
+  ["clipPath", "clip-path"]
+];
+var TYPE = [
+  ["fontWeight", "font-weight"],
+  ["fontStyle", "font-style"],
+  ["fontSize", "font-size"],
+  ["fontFamily", "font-family"],
+  ["textDecorationLine", "text decoration"],
+  ["textTransform", "text-transform"]
+];
+var GEOMETRY = ["d", "r", "rx", "ry", "width", "height", "points", "viewbox", "stroke-dasharray"];
+var geometryOf = ({ doc, el }) => [el, ...descendants(el)].filter((d2) => SVG_SHAPES2.has(d2.tag)).map((d2) => {
+  const css = cssOf3(doc, d2);
+  return [d2.tag, ...GEOMETRY.map((g) => attr(d2, g) ?? ""), css?.strokeWidth ?? "", css?.strokeDasharray ?? ""].join("|");
+}).join(" ");
+var sourceOf = (el) => [el, ...descendants(el)].map((d2) => attr(d2, "src") ?? (d2.tag === "use" ? attr(d2, "href") ?? attr(d2, "xlink:href") : void 0) ?? "").join(" ").trim();
+function compareOne(a2, b, name, out, sameText) {
+  const x2 = cssOf3(a2.doc, a2.el);
+  const y = cssOf3(b.doc, b.el);
+  if (!x2 || !y) {
+    out.unsettled.push(`${name}: no computed style recorded`);
+    return;
+  }
+  const cue = (what, p3, q4) => {
+    if (p3 !== q4) out.cues.push(`${what} ${p3 || "none"} instead of ${q4 || "none"}`);
+  };
+  const colour = (what, p3, q4) => {
+    if (p3 !== q4 && p3 !== void 0 && q4 !== void 0) out.colour.push(`${what} ${p3} instead of ${q4}`);
+  };
+  const doubt = (what) => void out.unsettled.push(what);
+  const p2 = boxOf2(a2.doc, a2.el);
+  const q3 = boxOf2(b.doc, b.el);
+  if (p2 && q3) {
+    const w2 = sameText && Math.abs(p2.w - q3.w) > 1;
+    if (w2 || Math.abs(p2.h - q3.h) > 1) cue("size", `${p2.w}\xD7${p2.h}px`, `${q3.w}\xD7${q3.h}px`);
+  } else if (sameText) doubt(`${name}: size not recorded`);
+  const lines2 = [bordersOf(a2.doc, a2.el, x2), bordersOf(b.doc, b.el, y)];
+  cue("border", ...lines2);
+  if (lines2[0] && lines2[0] === lines2[1]) {
+    for (const s2 of SIDES3) if (lines2[0].includes(s2.toLowerCase())) colour(`border-${s2.toLowerCase()}`, x2[`border${s2}Color`], y[`border${s2}Color`]);
+  }
+  cue("shadow", shadowOf(x2), shadowOf(y));
+  if (shadowOf(x2) && shadowOf(x2) === shadowOf(y)) colour("shadow", COLOUR_AT(x2.boxShadow ?? ""), COLOUR_AT(y.boxShadow ?? ""));
+  if (outlineOf(x2) !== outlineOf(y))
+    doubt(`${name}: an outline differs (${outlineOf(x2) || "none"} instead of ${outlineOf(y) || "none"}): a sign of the state, or only the focus?`);
+  for (const [k, label] of SHAPES) if (x2[k] !== void 0 && y[k] !== void 0) cue(label, x2[k], y[k]);
+  if (paints(x2.backgroundColor) !== paints(y.backgroundColor)) {
+    const empty2 = draws(a2.doc, a2.el) ? draws(b.doc, b.el) ? void 0 : b : a2;
+    if (empty2 && !drawnText(empty2.doc, empty2.el)) out.cues.push(`${name} drawn on one of the two only`);
+    else {
+      out.colour.push(`background ${x2.backgroundColor} instead of ${y.backgroundColor}`);
+      doubt(`${name}: one has a background, the other none`);
+    }
+  } else if (paints(x2.backgroundColor)) colour("background", x2.backgroundColor, y.backgroundColor);
+  if ((x2.backgroundImage ?? "none") !== (y.backgroundImage ?? "none"))
+    doubt(`${name}: the background images differ (another drawing, or the same one in another colour?)`);
+  for (const k of ["maskImage", "filter", "textShadow"]) if (x2[k] !== void 0 && y[k] !== void 0 && x2[k] !== y[k]) doubt(`${name}: ${k} differs`);
+  colour("opacity", x2.opacity, y.opacity);
+  if (SVG_SHAPES2.has(a2.el.tag) || a2.el.tag === "svg") {
+    if (geometryOf(a2) !== geometryOf(b)) out.cues.push(`another drawing in the ${a2.el.tag === "svg" ? "<svg>" : name}`);
+    const drawnIn = (s2) => [
+      ...new Set(
+        [s2.el, ...descendants(s2.el)].filter((e) => SVG_SHAPES2.has(e.tag)).flatMap((e) => [cssOf3(s2.doc, e)?.fill, cssOf3(s2.doc, e)?.stroke].filter((v2) => v2 !== void 0 && v2 !== "none"))
+      )
+    ];
+    colour("drawing", drawnIn(a2).join(" "), drawnIn(b).join(" "));
+  }
+  if (sourceOf(a2.el) !== sourceOf(b.el) && PICTURES.has(a2.el.tag)) doubt(`${name}: the two images are not the same file`);
+  if ((attr(a2.el, "title") ?? "") !== (attr(b.el, "title") ?? ""))
+    doubt(`a title attribute differs (the official method accepts one as another means): "${attr(a2.el, "title") ?? ""}"`);
+  if (a2.el.tag === "input" && ["checked", "type"].some((k) => attr(a2.el, k) !== attr(b.el, k))) doubt(`${name}: a native control, drawn by the browser`);
+  if (a2.el.children.some((c) => c.type === "text" && c.data.trim())) {
+    for (const [k, label] of TYPE) if (x2[k] !== void 0 && y[k] !== void 0) cue(label, x2[k], y[k]);
+    colour("text colour", x2.color, y.color);
+  }
+  const before = pseudo(a2.doc, a2.el);
+  const after = pseudo(b.doc, b.el);
+  if (!before.certain || !after.certain) doubt(`${name}: a pseudo-element may be drawn that the capture does not settle`);
+  else if (before.drawn !== after.drawn) out.cues.push(`a pseudo-element on one of the two only (content${before.drawn ? before.content : after.content})`);
+  else if (before.shape !== after.shape) out.cues.push(`another pseudo-element:${before.shape} instead of${after.shape}`);
+  else if (before.colour !== after.colour) out.colour.push("pseudo-element in another colour");
+}
+function partsUnder(doc, root) {
+  const out = /* @__PURE__ */ new Map();
+  const walk4 = (el, path) => {
+    const seen = /* @__PURE__ */ new Map();
+    for (const c of el.children) {
+      if (c.type !== "element" || NO_TEXT.has(c.tag) || !shown(doc, c)) continue;
+      const n = (seen.get(c.tag) ?? 0) + 1;
+      seen.set(c.tag, n);
+      const at = `${path}>${c.tag}:${n}`;
+      out.set(at, c);
+      if (c.tag !== "svg" && out.size <= MAX_PARTS) walk4(c, at);
+    }
+  };
+  if (root.tag !== "svg") walk4(root, "");
+  return out;
+}
+function compare(a2, b, levels) {
+  const out = { colour: [], cues: [], unsettled: [] };
+  const wrap = (s2) => [s2.el, ...ancestors(s2.el)].slice(0, levels + 1);
+  const [outerA, outerB] = [wrap(a2), wrap(b)];
+  const textA = drawnText(a2.doc, outerA.at(-1));
+  const textB = drawnText(b.doc, outerB.at(-1));
+  if (textA !== textB) out.texts = [textA, textB];
+  const tag = (el) => `<${el.tag}>`;
+  outerA.forEach((el, i) => {
+    const other = outerB[i];
+    if (other) compareOne({ doc: a2.doc, el }, { doc: b.doc, el: other }, tag(el), out, textA === textB);
+  });
+  const partsA = partsUnder(a2.doc, outerA.at(-1));
+  const partsB = partsUnder(b.doc, outerB.at(-1));
+  if (partsA.size > MAX_PARTS || partsB.size > MAX_PARTS) out.unsettled.push("too much content to compare part by part");
+  else
+    for (const path of /* @__PURE__ */ new Set([...partsA.keys(), ...partsB.keys()])) {
+      const p2 = partsA.get(path);
+      const q3 = partsB.get(path);
+      if (p2 && outerA.includes(p2)) continue;
+      if (p2 && q3) compareOne({ doc: a2.doc, el: p2 }, { doc: b.doc, el: q3 }, tag(p2), out, textA === textB);
+      else if (p2 ? draws(a2.doc, p2) : draws(b.doc, q3)) out.cues.push(`a ${tag(p2 ?? q3)} on one of the two only`);
+    }
+  for (const k of ["colour", "cues", "unsettled"]) out[k] = [...new Set(out[k])];
+  return out;
+}
+var siblingsLike = (el) => (el.parent?.children ?? []).filter((c) => c.type === "element" && c.tag === el.tag && c !== el);
+function peersOf(doc, el) {
+  const path = [];
+  let levels = 0;
+  for (let n = el; n.parent && n.tag !== "body" && n.tag !== "main" && levels <= 4; n = n.parent, levels++) {
+    const peers = siblingsLike(n).flatMap((s2) => {
+      let at = s2;
+      for (const [tag, nth] of path) at = at?.children.filter((c) => c.type === "element" && c.tag === tag)[nth];
+      return at && shown(doc, at) ? [at] : [];
+    });
+    if (peers.length) return { peers, levels };
+    const row2 = (n.parent.children ?? []).filter((c) => c.type === "element" && c.tag === n.tag);
+    path.unshift([n.tag, row2.indexOf(n)]);
+  }
+  return { peers: [], levels: 0 };
+}
+var ALIGNED = [(b) => b.x, (b) => b.x + b.w / 2, (b) => b.x + b.w, (b) => b.y, (b) => b.y + b.h / 2, (b) => b.y + b.h];
+function outOfLine(doc, el, peers) {
+  const mine = boxOf2(doc, el);
+  const theirs = peers.map((p2) => boxOf2(doc, p2)).filter((b) => b !== void 0);
+  if (!mine || theirs.length < 2) return false;
+  const lines2 = ALIGNED.filter((at) => theirs.every((b) => Math.abs(at(b) - at(theirs[0])) <= 1));
+  return lines2.length > 0 && lines2.every((at) => Math.abs(at(mine) - at(theirs[0])) > 1);
+}
+function placeOf(el) {
+  const steps = [];
+  for (let n = el; n; n = n.parent) {
+    const id = n === el ? void 0 : attr(n, "id");
+    if (id) return [`#${id}`, ...steps].join(">");
+    const row2 = (n.parent?.children ?? []).filter((c) => c.type === "element" && c.tag === n.tag);
+    steps.unshift(`${n.tag}:${row2.indexOf(n)}`);
+  }
+  return steps.join(">");
+}
+var places = /* @__PURE__ */ new WeakMap();
+function elementAt(doc, place) {
+  let map = places.get(doc);
+  if (!map) places.set(doc, map = new Map(doc.elements.map((e) => [placeOf(e), e])));
+  return map.get(place);
+}
+var RANK = ["colour-only", "text", "unsettled", "cue", "same"];
+var list = (items) => `${items.slice(0, 4).join("; ")}${items.length > 4 ? "; \u2026" : ""}`;
+var unrecorded = (doc, el) => {
+  const css = cssOf3(doc, el);
+  const missing = SHAPES.filter(([k]) => css?.[k] === void 0).map(([, label]) => label);
+  return missing.length ? ` (this capture does not record: ${missing.join(", ")})` : "";
+};
+function sentence(d2, subject, other, gap) {
+  const colour = d2.colour.length ? `colour: ${list(d2.colour)}` : "no colour differs";
+  const words2 = d2.texts ? `; visible texts: ${quoted(d2.texts[0])} / ${quoted(d2.texts[1])}` : "";
+  switch (outcomeOf(d2)) {
+    case "colour-only":
+      return `${subject} differs from ${other} by its COLOUR ONLY (${list(d2.colour)}): same size, border and drawing, same visible text or none${gap}`;
+    case "text":
+      return `${subject} differs from ${other} by its colour (${list(d2.colour)}) and its visible text (${quoted(d2.texts[0])} / ${quoted(d2.texts[1])}), by nothing else${gap}: does the text say the state, or only name the element?`;
+    case "unsettled":
+      return `${subject} against ${other}: ${colour}${words2}; NOT SETTLED by the capture: ${list(d2.unsettled)}`;
+    case "cue":
+      return `${subject} differs from ${other} by something other than colour: ${list(d2.cues)} (${colour}${words2})`;
+    default:
+      return `${subject} is drawn like ${other}${d2.texts ? `, apart from its visible text (${quoted(d2.texts[0])} / ${quoted(d2.texts[1])})` : ""}: no colour gives the state here`;
+  }
+}
+var ELSEWHERE = "An aria-* state or a hidden text is NOT a visual cue, and a contrast ratio (3.2, 3.3) settles nothing here. Before ruling: does this colour carry information, and does the page show it another way nearby (a visible \xAB 2 / 3 \xBB, a label)?";
+function stateMeasure(docs, doc, el, marks) {
+  if (!cssOf3(doc, el) || !shown(doc, el)) return void 0;
+  const mine = marks(el);
+  const { peers, levels } = peersOf(doc, el);
+  const others = peers.filter((p2) => marks(p2) !== mine);
+  const gap = unrecorded(doc, el);
+  const said = [];
+  const outcomes = [];
+  let worst;
+  for (const peer of others.slice(0, MAX_PEERS)) {
+    const d2 = compare({ doc, el }, { doc, el: peer }, levels);
+    if (!worst || RANK.indexOf(outcomeOf(d2)) < RANK.indexOf(outcomeOf(worst))) worst = d2;
+    if (outcomeOf(worst) === "colour-only") break;
+  }
+  if (worst) {
+    const same2 = others.filter((p2) => marks(p2) === marks(others[0]));
+    if (outOfLine(doc, el, same2)) worst.cues.push("a position out of the line of the others");
+    outcomes.push(outcomeOf(worst));
+    said.push(sentence(worst, "it", `its ${others.length > 1 ? `${others.length} peers` : "peer"} in another state`, gap));
+  }
+  const address2 = pageAddressOf(doc);
+  const place = placeOf(el);
+  for (const other of docs) {
+    if (other === doc || pageAddressOf(other) !== address2 || !other.signals?.styles) continue;
+    const twin = elementAt(other, place);
+    if (!twin || twin.tag !== el.tag || marks(twin) === mine || !shown(other, twin)) continue;
+    const d2 = compare({ doc, el }, { doc: other, el: twin }, 0);
+    outcomes.push(outcomeOf(d2));
+    said.push(sentence(d2, "this same element", `itself in the state "${other.capture?.page ?? other.file}"`, gap));
+    break;
+  }
+  if (!said.length)
+    return "MEASURED: no other element, and no other capture of this page, shows it in another state: nothing to compare it with. Open the page before ruling";
+  const open = outcomes.some((o) => o !== "cue" && o !== "same");
+  return `MEASURED: ${said.join(" \u2014 ")}.${open ? ` ${ELSEWHERE}` : ""}`;
+}
+var MARK_MAX = 64;
+var MARK_MIN = 4;
+var CHART_MIN = 96;
+function isMark(doc, el) {
+  if (PICTURES.has(el.tag) || SVG_SHAPES2.has(el.tag) || hasAttr(el, "contenteditable") || ancestors(el).some((a2) => a2.tag === "svg")) return false;
+  const box = boxOf2(doc, el);
+  if (!box || box.w < MARK_MIN || box.h < MARK_MIN || box.w > MARK_MAX || box.h > MARK_MAX) return false;
+  const css = cssOf3(doc, el);
+  if (!css || !shown(doc, el) || descendants(el).some((d2) => shown(doc, d2) && draws(doc, d2))) return false;
+  return paints(css.backgroundColor) || bordersOf(doc, el, css) !== "" || drawnText(doc, el).length === 1;
+}
+function colourGroups(doc, marked) {
+  if (!doc.signals?.styles || !doc.signals.boxes) return [];
+  const done = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const el of doc.elements) {
+    if (done.has(el) || marked(el) || !isMark(doc, el)) continue;
+    const { peers, levels } = peersOf(doc, el);
+    const alike = peers.filter((p2) => !done.has(p2) && !marked(p2) && isMark(doc, p2)).map((p2) => ({ p: p2, outcome: outcomeOf(compare({ doc, el }, { doc, el: p2 }, 0)) }));
+    const alone = alike.filter((x2) => x2.outcome === "colour-only").map((x2) => x2.p);
+    if (!alone.length) continue;
+    const group = [el, ...alike.filter((x2) => x2.outcome === "colour-only" || x2.outcome === "same").map((x2) => x2.p)];
+    for (const p2 of group) done.add(p2);
+    const colours = new Set(group.map((e) => ["backgroundColor", "color", "borderTopColor"].map((k) => cssOf3(doc, e)?.[k]).join(" / ")));
+    const beside = levels > 0 ? group.map((e) => drawnText(doc, ancestors(e)[levels - 1])) : el.parent ? [drawnText(doc, el.parent)] : [];
+    const named3 = beside.some(Boolean);
+    const legend = named3 && chartNear(doc, el, levels);
+    out.push({
+      el,
+      key: `${el.tag}|${attr(el, "class")?.split(/\s+/)[0] ?? ""}|${colours.size}|${named3}|${legend}`,
+      note: `MEASURED: ${group.length} <${el.tag}> of the same size, border and drawing, set apart by their COLOUR ONLY (${colours.size} colours)${unrecorded(doc, el)}; visible text beside them: ${named3 ? beside.slice(0, 4).map(quoted).join(", ") : "none"}.${legend ? " A chart stands beside them: if this is its legend, the names say what each colour means, NOT which series is which in the chart \u2014 look there for a label, a pattern or a shape." : ""} No state attribute and no state class says these colours mean something: if they are decoration, 3.1 is not concerned; if they do, is it written or drawn another way? A contrast ratio (3.2, 3.3) settles nothing here.`
+    });
+  }
+  return out;
+}
+var chartNear = (doc, el, levels) => ancestors(el).slice(levels, levels + 3).some((a2) => a2.tag !== "body" && descendants(a2).some((d2) => (d2.tag === "svg" || d2.tag === "canvas") && (boxOf2(doc, d2)?.w ?? 0) > CHART_MIN));
+function chartMeasure(doc, el) {
+  if (el.tag !== "svg") return void 0;
+  const shapes = descendants(el).filter(
+    (d2) => ["rect", "circle", "ellipse", "line", "path", "polygon", "polyline"].includes(d2.tag) && !ancestors(d2).some((a2) => ["defs", "clippath", "mask"].includes(a2.tag.toLowerCase()))
+  );
+  const of = (e, k) => cssOf3(doc, e)?.[k] ?? attr(e, k);
+  const colours = new Set(
+    shapes.flatMap((s2) => [of(s2, "fill"), of(s2, "stroke")]).filter((v2) => v2 !== void 0 && v2 !== "none" && !v2.startsWith("url("))
+  );
+  const patterns = shapes.filter(
+    (s2) => (of(s2, "fill") ?? "").startsWith("url(") || !/^(none)?$/.test(cssOf3(doc, s2)?.strokeDasharray ?? attr(s2, "stroke-dasharray") ?? "")
+  ).length;
+  const texts = descendants(el).filter((d2) => d2.tag === "text").length;
+  return `${shapes.length} shape(s), ${colours.size ? `${colours.size} colour(s)` : "colours not recorded"}, ${patterns} with a pattern or a dashed line, ${texts} <text>`;
 }
 
 // src/headings.ts
@@ -37990,11 +38388,11 @@ function fieldNamers(doc) {
   }
   return out;
 }
-function outlineOf(doc, rendered) {
+function outlineOf2(doc, rendered) {
   const ordinals = ordinalsOf2(doc);
   const styles = doc.signals?.styles;
-  const cssOf3 = (e) => styles?.get(ordinals.get(e) ?? -1)?.css;
-  const boxOf2 = (e) => doc.signals?.boxes?.get(ordinals.get(e) ?? -1);
+  const cssOf4 = (e) => styles?.get(ordinals.get(e) ?? -1)?.css;
+  const boxOf3 = (e) => doc.signals?.boxes?.get(ordinals.get(e) ?? -1);
   const namers = styles ? fieldNamers(doc) : /* @__PURE__ */ new Set();
   const headings2 = [];
   const items = [];
@@ -38008,7 +38406,7 @@ function outlineOf(doc, rendered) {
     }
     const heading = open.get(at.part);
     if (heading && !at.inHeading && heading.opens.length < OPENS_MAX) heading.opens += ` ${text}`;
-    const css = cssOf3(parent);
+    const css = cssOf4(parent);
     const size2 = css && typeOf2(css);
     if (!css || !size2?.fontSize || exposureOf(parent, doc).visual === "no") return;
     const type = { size: size2.fontSize, weight: size2.fontWeight };
@@ -38051,9 +38449,9 @@ function outlineOf(doc, rendered) {
       headings2.push(entry2);
       open.set(part, entry2);
     }
-    const css = cssOf3(el);
+    const css = cssOf4(el);
     if (styles && !hidden && (FIELDS.has(el.tag) || CONTENT.has(el.tag))) {
-      const box = boxOf2(el);
+      const box = boxOf3(el);
       const field = FIELDS.has(el.tag) && (attr(el, "type") ?? "").toLowerCase() !== "hidden";
       if (field || CONTENT.has(el.tag) && box && box.w >= CONTENT_MIN_PX && box.h >= CONTENT_MIN_PX)
         items.push({ el, text: `<${el.tag}>`, canBeTitle: false, field });
@@ -38076,7 +38474,7 @@ function outlineOf(doc, rendered) {
     if (!h3.text) h3.name = accessibleName(h3.el, doc).trim();
     h3.opens = collapse3(h3.opens).slice(0, OPENS_MAX);
   }
-  return { headings: headings2, ...styles ? { visualTitles: visualTitles(doc, items, headings2, boxOf2) } : {} };
+  return { headings: headings2, ...styles ? { visualTitles: visualTitles(doc, items, headings2, boxOf3) } : {} };
 }
 function headingText(el, rendered) {
   let out = "";
@@ -38105,7 +38503,7 @@ function standsOut(a2, next, page) {
     heavier: a2.weight >= BOLD && a2.weight - next.weight >= HEAVIER && a2.size >= next.size * 0.95
   };
 }
-function visualTitles(doc, items, headings2, boxOf2) {
+function visualTitles(doc, items, headings2, boxOf3) {
   const page = pageType(items);
   if (!page) return [];
   const marked = new Set(headings2.filter((h3) => exposureOf(h3.el, doc).at !== "no").map((h3) => h3.text.toLowerCase()));
@@ -38116,8 +38514,8 @@ function visualTitles(doc, items, headings2, boxOf2) {
     if (isFigure(text) || isQuoted(text) || isSentence(text)) return [];
     const { larger, heavier } = standsOut(item.type, next.type ?? page, page);
     if (!larger && !heavier) return [];
-    const box = boxOf2(item.el);
-    const under = next.block === item.block && next.block ? void 0 : boxOf2(next.el);
+    const box = boxOf3(item.el);
+    const under = next.block === item.block && next.block ? void 0 : boxOf3(next.el);
     if (!larger && box && under && under.y + under.h > box.y && under.y < box.y + box.h - OVERLAP_PX) return [];
     if (consentContainerOf(item.el)?.kind === "placeholder") return [];
     return [
@@ -38715,21 +39113,21 @@ var controlsIn = (el) => descendants(el).filter((d2) => CONTROLS2.has(d2.tag)).l
 function wraps(outer, inner) {
   return ancestors(inner).includes(outer) && visibleText(outer) === visibleText(inner) && controlsIn(outer) === controlsIn(inner);
 }
-function shownMainTags(doc, shown = shownIn(doc)) {
-  return elementsByTag(doc, "main").map((el) => ({ el, shown: shown(el) })).filter((m3) => m3.shown !== "no");
+function shownMainTags(doc, shown2 = shownIn(doc)) {
+  return elementsByTag(doc, "main").map((el) => ({ el, shown: shown2(el) })).filter((m3) => m3.shown !== "no");
 }
-function landmarkZones(doc, role, shown = shownIn(doc)) {
-  const all2 = doc.elements.filter((e) => landmarkRole(doc, e) === role && shown(e) !== "no");
+function landmarkZones(doc, role, shown2 = shownIn(doc)) {
+  const all2 = doc.elements.filter((e) => landmarkRole(doc, e) === role && shown2(e) !== "no");
   const wrappersOf = new Map(all2.map((el) => [el, all2.filter((outer) => outer !== el && wraps(outer, el))]));
   const wrappers = new Set([...wrappersOf.values()].flat());
   return all2.filter((el) => !wrappers.has(el)).map((el) => ({ el, wrappers: wrappersOf.get(el) }));
 }
 function redundantLandmarks(doc) {
-  const shown = shownIn(doc);
+  const shown2 = shownIn(doc);
   const out = [];
   for (const role of ["main", "search"]) {
-    if (role === "main" && shownMainTags(doc, shown).length > 1) continue;
-    const zones = landmarkZones(doc, role, shown);
+    if (role === "main" && shownMainTags(doc, shown2).length > 1) continue;
+    const zones = landmarkZones(doc, role, shown2);
     for (const z of zones) for (const el of z.wrappers) out.push({ role, el, twin: z.el, how: "nested" });
     const nameOf2 = (z) => [z.el, ...z.wrappers].map((e) => landmarkName(doc, e)).find((n) => n !== void 0) ?? "";
     zones.forEach((z, i) => {
@@ -38768,11 +39166,11 @@ function inPageTarget(doc, link) {
 }
 var within = (el, box) => el === box || ancestors(el).includes(box);
 function contentZones(doc) {
-  const shown = shownIn(doc);
+  const shown2 = shownIn(doc);
   const zones = [];
   for (const el of doc.elements) {
     const role = landmarkRole(doc, el);
-    if (role && ZONES.has(role)) zones.push({ el, kind: role, landmark: true, shown: shown(el), twins: [], accessLinks: [] });
+    if (role && ZONES.has(role)) zones.push({ el, kind: role, landmark: true, shown: shown2(el), twins: [], accessLinks: [] });
   }
   const searches = /* @__PURE__ */ new Set();
   for (const field of doc.elements.filter(isSearchField)) {
@@ -38781,12 +39179,12 @@ function contentZones(doc) {
   }
   for (const el of searches) {
     if (zones.some((z) => z.kind === "search" && z.landmark && within(z.el, el))) continue;
-    zones.push({ el, kind: "search", landmark: false, shown: shown(el), twins: [], accessLinks: [] });
+    zones.push({ el, kind: "search", landmark: false, shown: shown2(el), twins: [], accessLinks: [] });
   }
   zones.sort((a2, b) => a2.el.start - b.el.start);
   if (!zones.length) return zones;
-  const stops = doc.elements.filter((e) => isStop(e) && shown(e) !== "no");
-  const headings2 = doc.elements.filter((e) => isHeading2(e) && shown(e) !== "no" && (visibleText(e) || descendants(e).some((d2) => attr(d2, "alt"))));
+  const stops = doc.elements.filter((e) => isStop(e) && shown2(e) !== "no");
+  const headings2 = doc.elements.filter((e) => isHeading2(e) && shown2(e) !== "no" && (visibleText(e) || descendants(e).some((d2) => attr(d2, "alt"))));
   const links = stops.flatMap((el) => {
     const target = inPageTarget(doc, el);
     return target ? [{ el, target }] : [];
@@ -38804,7 +39202,7 @@ function contentZones(doc) {
     });
     const first = [...same2].reduce((a2, b) => b.start < a2.start ? b : a2);
     const before = stops.filter((s2) => s2.end <= first.start).at(-1);
-    if (before && !texts.some((e) => e.start >= before.end && e.end <= first.start && shown(e) !== "no")) {
+    if (before && !texts.some((e) => e.start >= before.end && e.end <= first.start && shown2(e) !== "no")) {
       const controlled = (attr(before, "aria-controls") ?? "").split(/\s+/).map((id) => doc.byId.get(id));
       const controls = controlled.some((c) => c !== void 0 && (within(c, z.el) || within(z.el, c)));
       const home = owner(before);
@@ -39249,8 +39647,8 @@ function measureFlashes(frames, cellArea, durationMs) {
   const starts = [...new Set(changes.flat())].sort((a2, b) => a2 - b);
   for (const t0 of starts) {
     let over2 = 0;
-    for (const list of changes) {
-      const n = list.filter((t3) => t3 >= t0 && t3 < t0 + 1e3).length;
+    for (const list2 of changes) {
+      const n = list2.filter((t3) => t3 >= t0 && t3 < t0 + 1e3).length;
       const flashes = Math.floor(n / 2);
       if (flashes > maxFlashes) maxFlashes = flashes;
       if (flashes > 3) over2++;
@@ -39503,8 +39901,8 @@ function textRuns(doc) {
   return out;
 }
 function nearestHeading(doc, el) {
-  const shown = isCapture(doc) && !isDisplayHidden(el, doc);
-  const headings2 = elementsByTag(doc, "h1", "h2", "h3", "h4", "h5", "h6").filter((x2) => x2.start < el.start && !(shown && isDisplayHidden(x2, doc)));
+  const shown2 = isCapture(doc) && !isDisplayHidden(el, doc);
+  const headings2 = elementsByTag(doc, "h1", "h2", "h3", "h4", "h5", "h6").filter((x2) => x2.start < el.start && !(shown2 && isDisplayHidden(x2, doc)));
   const last = headings2[headings2.length - 1];
   return last ? t(last, 80) : void 0;
 }
@@ -39798,8 +40196,8 @@ function reflowNote(reflow, shared) {
     else if (!c.textCount && !c.controlCount)
       note += ` content beyond the viewport: none found in the part measured${incomplete} \u2014 not established that only boxes overflow;`;
     else {
-      const list = (kind) => items.filter((w2) => w2.kind === kind).map((w2) => `${name(w2)} (${w2.detail.slice(0, 90)})`).join("; ");
-      note += ` content beyond the viewport: ${c.textCount} text block(s)${c.textCount ? ` \u2014 ${list("text")}` : ""}, ${c.controlCount} control(s)/replaced element(s)${c.controlCount ? ` \u2014 ${list("control")}` : ""}${incomplete};`;
+      const list2 = (kind) => items.filter((w2) => w2.kind === kind).map((w2) => `${name(w2)} (${w2.detail.slice(0, 90)})`).join("; ");
+      note += ` content beyond the viewport: ${c.textCount} text block(s)${c.textCount ? ` \u2014 ${list2("text")}` : ""}, ${c.controlCount} control(s)/replaced element(s)${c.controlCount ? ` \u2014 ${list2("control")}` : ""}${incomplete};`;
     }
   }
   return note;
@@ -39907,7 +40305,7 @@ function contradictoryStops(docs, lacks) {
 }
 var insideRoleImg = (e) => ancestors(e).some((a2) => roleOf3(a2) === "img");
 var collapsed = (s2) => s2.replace(/\s+/g, " ").trim();
-var quoted = (s2, n) => `"${s2.length > n ? `${s2.slice(0, n)}\u2026` : s2}"`;
+var quoted2 = (s2, n) => `"${s2.length > n ? `${s2.slice(0, n)}\u2026` : s2}"`;
 var words = (s2) => s2.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 var REPEAT_MIN = 12;
 function repeats(alternative, text) {
@@ -40006,22 +40404,22 @@ function imagesOf(d2) {
     const width = box?.w ?? Number(attr(e, "width"));
     const height = box?.h ?? Number(attr(e, "height"));
     const functional = e.tag === "area" && attr(e, "href") !== void 0 || e.tag === "input" || !!control && !ownName;
-    const role = functional ? control ? `functional: only its images can name the <${control.tag}>, which has ${accessibleName(control, d2).trim() ? `the name ${quoted(collapsed(accessibleName(control, d2)), 60)}` : "NO name"} \u2014 judge that name with the ${control.tag === "button" || roleOf3(control) === "button" ? "button" : "link"}` : "functional: it is the control" : ignored || emptyAlt ? "declared decorative" : "to judge";
-    const inside = control && ownName ? `; inside a <${control.tag}> already named ${quoted(collapsed(accessibleName(control, d2)), 60)}` : "";
+    const role = functional ? control ? `functional: only its images can name the <${control.tag}>, which has ${accessibleName(control, d2).trim() ? `the name ${quoted2(collapsed(accessibleName(control, d2)), 60)}` : "NO name"} \u2014 judge that name with the ${control.tag === "button" || roleOf3(control) === "button" ? "button" : "link"}` : "functional: it is the control" : ignored || emptyAlt ? "declared decorative" : "to judge";
+    const inside = control && ownName ? `; inside a <${control.tag}> already named ${quoted2(collapsed(accessibleName(control, d2)), 60)}` : "";
     const leads2 = [];
     if (alternative && !dynamic && !ignored) {
       const forks = caption ? "the image has a caption, so 1.2 is not applicable: judge the relevance, 1.3" : "if the image only decorates, 1.2; if it informs, its relevance, 1.3";
       if (!functional) {
         const cardHeadings = block && block.tag !== "main" && block.tag !== "body" ? headings2.filter((x2) => ancestors(x2).includes(block)) : [];
-        const near = [
+        const near2 = [
           ["the caption", caption],
           [`the text of its own <${control?.tag}>`, control ? visibleLabelText(control, d2) : ""],
           ...under ? [["the heading", textOf2(under)]] : [],
           ...cardHeadings.map((x2) => ["the heading", textOf2(x2)]),
           ...[before, after].flatMap((x2) => x2 ? [[x2.heading ? "the heading" : "the text beside it", x2.text]] : [])
         ];
-        const twin = near.find(([, text]) => repeats(alternative, text));
-        if (twin) leads2.push(`its alternative repeats ${twin[0]} ${quoted(twin[1], 80)} (${forks})`);
+        const twin = near2.find(([, text]) => repeats(alternative, text));
+        if (twin) leads2.push(`its alternative repeats ${twin[0]} ${quoted2(twin[1], 80)} (${forks})`);
       }
       const bare = words(alternative);
       if (FILE_NAME_ALT.test(alternative)) leads2.push(`its alternative is a file name (${forks})`);
@@ -40031,7 +40429,7 @@ function imagesOf(d2) {
     }
     if (!functional && (ignored || emptyAlt)) {
       const file = `${attr(e, "src") ?? ""} ${attr(e, "class") ?? ""}`;
-      const why = ignored && alternative && !dynamic ? `it carries the alternative ${quoted(alternative, 60)} and is hidden from assistive technologies` : e.tag !== "svg" && caption ? "it has a caption, which makes 1.2 not applicable" : e.tag === "img" && DATA_PICTURE.test(file) && !PICTOGRAM.test(file) ? "its file name announces data" : "";
+      const why = ignored && alternative && !dynamic ? `it carries the alternative ${quoted2(alternative, 60)} and is hidden from assistive technologies` : e.tag !== "svg" && caption ? "it has a caption, which makes 1.2 not applicable" : e.tag === "img" && DATA_PICTURE.test(file) && !PICTOGRAM.test(file) ? "its file name announces data" : "";
       if (why)
         leads2.push(
           `declared decorative, but ${why} (if the image informs, 1.1${ignored && e.tag === "svg" ? "; if it decorates, 1.2.4 wants neither <title> nor name" : ""})`
@@ -40047,10 +40445,10 @@ function imagesOf(d2) {
       box && e.tag !== "area" && (box.w === 0 || box.h === 0) || isDisplayHidden(e, d2) ? "; not displayed in this state" : box && box.w > 0 ? `; ${box.w}x${box.h} px${d2.signals?.screenshot ? ` at ${box.x},${box.y} of screen.png` : ""}` : width > 0 && height > 0 ? `; ${width}x${height} (declared)` : ""
     );
     const context = [
-      under ? `; under=${quoted(textOf2(under), 80)}` : "",
-      before && before.text !== (under && textOf2(under)) ? `; before=${quoted(before.text, 80)}` : "",
-      after ? `; after=${quoted(after.text, 80)}` : "",
-      caption ? `; caption=${quoted(caption, 80)}` : ""
+      under ? `; under=${quoted2(textOf2(under), 80)}` : "",
+      before && before.text !== (under && textOf2(under)) ? `; before=${quoted2(before.text, 80)}` : "",
+      after ? `; after=${quoted2(after.text, 80)}` : "",
+      caption ? `; caption=${quoted2(caption, 80)}` : ""
     ].join("");
     return h(
       d2,
@@ -40108,6 +40506,23 @@ function stateClasses(e) {
     }
     return STATE_WHOLE.test(c);
   });
+}
+var stateMarksOf = /* @__PURE__ */ new WeakMap();
+function stateMarks(e) {
+  const known = stateMarksOf.get(e);
+  if (known) return known;
+  const marks = [];
+  const current = (attr(e, "aria-current") ?? "").trim().toLowerCase();
+  if (current !== "" && current !== "false" && !current.startsWith("{")) marks.push(`aria-current="${current}"`);
+  for (const a2 of ["aria-selected", "aria-pressed", "aria-checked"]) if ((attr(e, a2) ?? "").trim().toLowerCase() === "true") marks.push(`${a2}="true"`);
+  for (const [name, value] of Object.entries(e.attribs)) if (STATE_DATA_ATTR.test(name)) marks.push(`${name}="${String(value).slice(0, 30)}"`);
+  for (const c of stateClasses(e)) marks.push(`class "${c}"`);
+  for (const a2 of ["class", "style"]) {
+    const v2 = (attr(e, a2) ?? "").trim();
+    if (v2.startsWith("{") && /\?[^?:]*:|&&/.test(v2)) marks.push(`${a2} chosen by a condition ${v2.replace(/\s+/g, " ").slice(0, 80)}`);
+  }
+  stateMarksOf.set(e, marks);
+  return marks;
 }
 var compoundCache = /* @__PURE__ */ new Map();
 function subjectCompounds(selector) {
@@ -40334,14 +40749,14 @@ var HOVER_ONLY = "shown by a :hover rule ONLY";
 var isHoverOnlyControl = (e) => e.note?.includes(HOVER_ONLY) ?? false;
 var COUNT_OR_STEP = new RegExp("(?<![\\p{L}\\d])(?:(?:\\d[\\d\\s.,]*|aucune?|no)\\s+(?:r\xE9sultat|result|document|article|annonce|offre|produit|product|item)s?|(?:page|\xE9tape|step|question)\\s+\\d+\\s*(?:\\/|sur|of|de)\\s*\\d+)(?!\\p{L})", "iu");
 function pageState(d2) {
-  const shown = (e) => !notDisplayed(d2, e);
-  const h1 = elementsByTag(d2, "h1").find((e) => shown(e) && rt(d2, e));
+  const shown2 = (e) => !notDisplayed(d2, e);
+  const h1 = elementsByTag(d2, "h1").find((e) => shown2(e) && rt(d2, e));
   const query = [
     ...[...new URLSearchParams(/\?([^#]*)/.exec(d2.signals?.url ?? "")?.[1] ?? "")].map(([k, v2]) => `${k}=${v2}`),
     ...elementsByTag(d2, "input").filter((e) => (attr(e, "type") === "search" || ancestors(e).some((a2) => roleOf3(a2) === "search" || a2.tag === "search")) && attr(e, "value")?.trim()).map((e) => `${attr(e, "name") ?? "search"}=${attr(e, "value")}`)
   ];
-  const step = d2.elements.find((e) => attr(e, "aria-current") === "step" && shown(e));
-  const counts = textRuns(d2).filter((r2) => r2.text.length <= 120 && COUNT_OR_STEP.test(r2.text) && shown(r2.el)).map((r2) => r2.text);
+  const step = d2.elements.find((e) => attr(e, "aria-current") === "step" && shown2(e));
+  const counts = textRuns(d2).filter((r2) => r2.text.length <= 120 && COUNT_OR_STEP.test(r2.text) && shown2(r2.el)).map((r2) => r2.text);
   return [
     `h1="${h1 ? rt(d2, h1, 80) : ""}"`,
     ...query.length ? [`query="${[...new Set(query)].join("&").slice(0, 80)}"`] : [],
@@ -40379,7 +40794,7 @@ function exposedLevels(d2) {
   return new Map(found.map((e) => [e.i, /^heading level (\d+)/.exec(e.text)?.[1] ?? "none"]));
 }
 function headingOutlineOf(d2) {
-  const { headings: headings2, visualTitles: visualTitles2 } = outlineOf(d2, (data2) => renderedData(d2, data2));
+  const { headings: headings2, visualTitles: visualTitles2 } = outlineOf2(d2, (data2) => renderedData(d2, data2));
   const ordinals = ordinalsOf2(d2);
   const exposed = exposedLevels(d2);
   const out = [];
@@ -40419,7 +40834,7 @@ function headingOutlineOf(d2) {
   return out;
 }
 function contextNote(c) {
-  const say2 = (label, text) => text ? ` ${label}=${quoted(text, 160)}` : "";
+  const say2 = (label, text) => text ? ` ${label}=${quoted2(text, 160)}` : "";
   return [
     say2("sentence", c.sentence),
     say2("paragraph", c.paragraph),
@@ -40465,7 +40880,7 @@ var SUBJECTS = {
       const name = collapsed(accessibleName(e, d2));
       const unnamed = e.tag === "area" ? name === "" : isUnnamedLink(e, d2);
       const twin = unnamed ? neighbourTo(d2, e, href) : void 0;
-      const calls = name === t(e, Infinity) && !unnamed ? "" : name ? ` name=${quoted(name, 80)}` : !unnamed ? "" : ` NO NAME${twin ? ` (a neighbouring link to the same address is named ${quoted(twin, 60)}: one link holding both would do)` : ""}`;
+      const calls = name === t(e, Infinity) && !unnamed ? "" : name ? ` name=${quoted2(name, 80)}` : !unnamed ? "" : ` NO NAME${twin ? ` (a neighbouring link to the same address is named ${quoted2(twin, 60)}: one link holding both would do)` : ""}`;
       const context = contextNote(linkContext(e, d2));
       const dl = DOWNLOAD_HREF.exec(href);
       const note = dl ? ` download-format=${dl[1].toLowerCase()} (naming the format, e.g. "(PDF)", is a recommendation \u2014 not an NC)` : "";
@@ -40489,7 +40904,7 @@ var SUBJECTS = {
       const { marks, ratio } = link;
       const state = (name, s2) => `; on ${name}: ${s2.cue === "yes" ? "something other than colour changes" : s2.cue === "no" ? "NOTHING but colour" : "not known"}${s2.rules.length ? ` (${s2.rules.join(" | ")})` : ""}`;
       const measured2 = marks === void 0 ? "styles not captured: whether something other than colour marks it is not known" : marks.length ? `marked at rest by ${marks.join(", ")}` : `NO mark other than colour at rest; ${ratio === void 0 ? "contrast with the surrounding text not measured" : `${formatRatio(ratio)}:1 against the surrounding text${ratio <= 1.02 ? " (the SAME colour: 10.6 covers it)" : ""}`}${state("hover", link.hover)}${state("focus", link.focus)}`;
-      return [h(d2, e, `link in a text: ${quoted(link.line, 200)} \u2014 ${measured2}`, `textlink|${t(e)}|${linkTarget(e)}|${measured2}`)];
+      return [h(d2, e, `link in a text: ${quoted2(link.line, 200)} \u2014 ${measured2}`, `textlink|${t(e)}|${linkTarget(e)}|${measured2}`)];
     })
   ),
   // Literal inline colour pairs — the statically visible subset of contrast.
@@ -40645,7 +41060,7 @@ var SUBJECTS = {
   // RGAA 9.2 — the document's structure TAGS, and only the tags: an ARIA wrapper is listed as what
   // it is, so that nobody counts role="main" as a second <main>.
   structureTags: (docs) => docs.flatMap((d2) => {
-    const shown = shownIn(d2);
+    const shown2 = shownIn(d2);
     const tags = ["header", "nav", "main", "footer"];
     const els = elementsByTag(d2, ...tags);
     const out = els.map((e) => {
@@ -40653,7 +41068,7 @@ var SUBJECTS = {
       const links = e.tag === "nav" ? `, ${elementsByTag(d2, "a").filter((a2) => ancestors(a2).includes(e)).length} link(s)` : "";
       const name = attr(e, "aria-label") ? ` aria-label="${attr(e, "aria-label")}"` : "";
       const place = inside ? `inside <${inside.tag}>` : "at page level";
-      return h(d2, e, `<${e.tag}> tag${name}, ${place}${links} \u2014 ${SHOWN[shown(e)]}`, `structure|${e.tag}|${name}|${place}|${shown(e)}`);
+      return h(d2, e, `<${e.tag}> tag${name}, ${place}${links} \u2014 ${SHOWN[shown2(e)]}`, `structure|${e.tag}|${name}|${place}|${shown2(e)}`);
     });
     const native = { banner: "header", navigation: "nav", main: "main", contentinfo: "footer" };
     for (const e of d2.elements) {
@@ -40663,14 +41078,14 @@ var SUBJECTS = {
         h(
           d2,
           e,
-          `<${e.tag} role="${attr(e, "role")}"> \u2014 an ARIA role, not a <${tag}> tag: it neither replaces nor doubles one \u2014 ${SHOWN[shown(e)]}`,
-          `structure-role|${e.tag}|${attr(e, "role")}|${shown(e)}`
+          `<${e.tag} role="${attr(e, "role")}"> \u2014 an ARIA role, not a <${tag}> tag: it neither replaces nor doubles one \u2014 ${SHOWN[shown2(e)]}`,
+          `structure-role|${e.tag}|${attr(e, "role")}|${shown2(e)}`
         )
       );
     }
     const body = elementsByTag(d2, "body")[0];
     if (body) {
-      const mains = shownMainTags(d2, shown);
+      const mains = shownMainTags(d2, shown2);
       const count = tags.map((tag) => `<${tag}> ${els.filter((e) => e.tag === tag).length}`).join(", ");
       const which = mains.length > 1 ? ` (${mains.map((m3) => selectorFor(m3.el)).join(", ")})` : "";
       const note = `structure tags of the page: ${count}; <main> tags not hidden: ${mains.length}${which}; doctype: ${doctypeOf(d2) || "none found"}`;
@@ -40683,7 +41098,7 @@ var SUBJECTS = {
   // landmark at all, which no list of landmarks could show, and the zones this state hides.
   contentZones: (docs) => docs.flatMap((d2) => {
     const zones = contentZones(d2);
-    const shown = shownIn(d2);
+    const shown2 = shownIn(d2);
     const out = zones.map((z) => {
       const { note, cls: cls2 } = zoneMechanisms(d2, z);
       const what = z.landmark ? `${z.kind} zone` : `${z.kind} zone with no landmark`;
@@ -40700,7 +41115,7 @@ var SUBJECTS = {
     if (body) {
       const kinds = ["banner", "navigation", "main", "contentinfo", "search"];
       const count = kinds.map((kind) => {
-        const distinct = landmarkZones(d2, kind, shown).length + zones.filter((z) => z.kind === kind && !z.landmark && z.shown !== "no").length;
+        const distinct = landmarkZones(d2, kind, shown2).length + zones.filter((z) => z.kind === kind && !z.landmark && z.shown !== "no").length;
         const hidden = zones.filter((z) => z.kind === kind && z.shown === "no").length;
         return `${kind} ${distinct}${hidden ? ` (+${hidden} hidden)` : ""}`;
       });
@@ -40852,12 +41267,12 @@ var SUBJECTS = {
     ).flatMap(({ el: e, text }) => {
       const terms = englishTermsIn(text);
       if (!terms.length) return [];
-      const shown = terms.slice(0, 3).map((x2) => `"${x2}"`).join(", ");
+      const shown2 = terms.slice(0, 3).map((x2) => `"${x2}"`).join(", ");
       return [
         h(
           d2,
           e,
-          `candidate English term(s) ${shown}, NOT marked with lang, in "${text.slice(0, 80)}" \u2014 a lead, not an NC: exempt when the word is in the French dictionary or in common use and its pronunciation causes no misunderstanding (RGAA 8.7, particular cases); ${effectiveLang(e)}`,
+          `candidate English term(s) ${shown2}, NOT marked with lang, in "${text.slice(0, 80)}" \u2014 a lead, not an NC: exempt when the word is in the French dictionary or in common use and its pronunciation causes no misunderstanding (RGAA 8.7, particular cases); ${effectiveLang(e)}`,
           `foreignterm|${terms.join("+")}|${text.slice(0, 40)}`
         )
       ];
@@ -40877,21 +41292,21 @@ var SUBJECTS = {
       const written = (s2) => (d2.kind === "html" ? s2 : stripExpressions(s2)).replace(/\s+/g, " ").trim();
       const input = e.tag === "input";
       const value = input && attr(e, "type")?.trim().toLowerCase() !== "image" ? written(attr(e, "value") ?? "") : "";
-      const shown = input ? value : shownText(d2, e);
+      const shown2 = input ? value : shownText(d2, e);
       const named3 = ["value", "alt", "title", "aria-label", "aria-labelledby"].some((a2) => (attr(e, a2) ?? "").trim() !== "");
       const name = input && !named3 ? "" : written(accessibleName(e, d2));
-      if (!new RegExp("\\p{L}{2}", "u").test(`${name} ${shown}`)) return [];
-      const text = `${name} ${shown}`;
+      if (!new RegExp("\\p{L}{2}", "u").test(`${name} ${shown2}`)) return [];
+      const text = `${name} ${shown2}`;
       const english = englishUnmarked(e) && !descendants(e).some((c) => primaryLang(ownLang(c)) === "en") && (FOREIGN_LEXICON.test(text) || englishTermsIn(text).length > 0);
-      if (!command && (!english || name === shown)) return [];
+      if (!command && (!english || name === shown2)) return [];
       const marked = [...new Set(descendants(e).flatMap((c) => ownLang(c) ?? []))].map((l) => `, contains lang="${l}"`).join("");
       const role = roleOf3(e);
       return [
         h(
           d2,
           e,
-          `${command ? "command" : "link"} <${e.tag}>${role ? ` role="${role}"` : ""} accessible-name="${name.slice(0, 80)}" visible-text="${shown.slice(0, 80)}"; ${effectiveLang(e)}${marked}${english ? " \u2014 reads as English, a lead, not an NC: an interface label meant to be in the page's language has to be TRANSLATED, a lang would not fix it" : ""}`,
-          `command|${e.tag}|${role}|${name}|${shown}|${primaryLang(ownLang(langSource(e) ?? e))}${marked}`
+          `${command ? "command" : "link"} <${e.tag}>${role ? ` role="${role}"` : ""} accessible-name="${name.slice(0, 80)}" visible-text="${shown2.slice(0, 80)}"; ${effectiveLang(e)}${marked}${english ? " \u2014 reads as English, a lead, not an NC: an interface label meant to be in the page's language has to be TRANSLATED, a lang would not fix it" : ""}`,
+          `command|${e.tag}|${role}|${name}|${shown2}|${primaryLang(ownLang(langSource(e) ?? e))}${marked}`
         )
       ];
     })
@@ -41113,29 +41528,36 @@ var SUBJECTS = {
       )
     )
   ),
-  // RGAA 3.1 — elements whose STATE the page draws, and so may draw in colour alone (#130).
-  colourState: (docs) => docs.flatMap(
-    (d2) => d2.elements.filter((e) => !inNonRendered(e)).flatMap((e) => {
-      const marks = [];
-      const current = (attr(e, "aria-current") ?? "").trim().toLowerCase();
-      if (current !== "" && current !== "false" && !current.startsWith("{")) marks.push(`aria-current="${current}"`);
-      if ((attr(e, "aria-selected") ?? "").trim().toLowerCase() === "true") marks.push(`aria-selected="true"`);
-      for (const [name, value] of Object.entries(e.attribs)) if (STATE_DATA_ATTR.test(name)) marks.push(`${name}="${String(value).slice(0, 30)}"`);
-      for (const c of stateClasses(e)) marks.push(`class "${c}"`);
-      for (const a2 of ["class", "style"]) {
-        const v2 = (attr(e, a2) ?? "").trim();
-        if (v2.startsWith("{") && /\?[^?:]*:|&&/.test(v2)) marks.push(`${a2} chosen by a condition ${v2.replace(/\s+/g, " ").slice(0, 80)}`);
-      }
+  // RGAA 3.1 — elements whose STATE the page draws, and so may draw in colour alone (#130). On a
+  // capture the drawing is measured against its peers and its other states (#265).
+  colourState: (docs) => docs.flatMap((d2) => [
+    ...d2.elements.filter((e) => !inNonRendered(e)).flatMap((e) => {
+      const marks = stateMarks(e);
       if (!marks.length) return [];
-      const text = rt(d2, e, 50);
+      const measured2 = stateMeasure(docs, d2, e, (x2) => stateMarks(x2).join(", "));
+      const text = measured2 ? drawnText(d2, e).slice(0, 50) : rt(d2, e, 50);
       return [
         h(
           d2,
           e,
-          `<${e.tag}> state drawn by ${marks.join(", ")} text="${text}" \u2014 is this state ALSO given by text, shape or position, not by colour alone?`,
-          `colourstate|${e.tag}|${marks.map((m3) => m3.replace(/="[^"]*"$/, "")).join(",")}|${text}`
+          `<${e.tag}> state drawn by ${marks.join(", ")} ${measured2 ? "visible text" : "text"}="${text}" \u2014 ${measured2 ?? "is this state ALSO given by text, shape or position, not by colour alone? An aria-* state or a hidden text is not a visual cue"}`,
+          `colourstate|${e.tag}|${marks.map((m3) => m3.replace(/="[^"]*"$/, "")).join(",")}|${text}${measured2 ? `|${measured2}` : ""}`
         )
       ];
+    }),
+    ...colourGroups(d2, (e) => stateMarks(e).length > 0).map((g) => h(d2, g.el, g.note, `colourgroup|${g.key}`))
+  ]),
+  // RGAA 3.1.6 — a chart is asked whether it tells its series apart by colour alone. Its text
+  // alternative is 4.8's question, and answers nothing here (#265).
+  colourMedia: (docs) => docs.flatMap(
+    (d2) => nonTemporalMediaOf(d2).map((m3) => {
+      const drawn = chartMeasure(d2, m3.el);
+      return h(
+        d2,
+        m3.el,
+        `${describeMedium(d2, m3)}${drawn ? ` \u2014 ${drawn}` : ""} \u2014 if colours tell its data apart, is each ALSO told by a visible label, a pattern, a shape or a position? A legend that names the colours, or a text alternative, is not enough by itself`,
+        `colourmedia|${m3.el.tag}|${m3.name}|${attr(m3.el, "src") ?? attr(m3.el, "data") ?? ""}|${drawn ?? ""}`
+      );
     })
   ),
   // RGAA 12.3 — the site map page ITSELF (#130). `navMechanisms` finds the link that leads to
@@ -42217,7 +42639,7 @@ var PACK_SUBJECTS = {
     // Theme 3 — colour. The question is about what colour alone conveys, not the outline.
     // What 3.1 is about is a STATE drawn in colour — a current step, a threshold bar, a status
     // badge — and a chart, which encodes its series in colour (#130). Links follow.
-    "3.1": ["colourState", "nonTemporalMedia", "colourPairs", "links"],
+    "3.1": ["colourState", "colourMedia", "colourPairs", "links"],
     "3.2": ["colourPairs", "computedColours", "colourDecls", "rendered:1.4.3", "stylesheets"],
     "3.3": ["colourPairs", "computedComponents", "colourDecls", "rendered:1.4.11", "controls", "buttons", "stylesheets"],
     // Theme 7 — scripts. "Is each script operable by keyboard AND pointer?" is about the
@@ -44299,8 +44721,8 @@ var radioCheckboxGroupUngrouped = {
       const owner = formOwner(el, doc);
       if (owner === void 0) continue;
       const key2 = `${type}::${name}::${owner ? owner.start : "none"}`;
-      const list = groups.get(key2);
-      if (list) list.push(el);
+      const list2 = groups.get(key2);
+      if (list2) list2.push(el);
       else groups.set(key2, [el]);
     }
     const out = [];
@@ -44363,8 +44785,8 @@ var dateFieldsUngrouped = {
       if (hasDynamicSpread(el) || inGroupingContext(el)) continue;
       const p2 = el.parent;
       if (!p2) continue;
-      const list = byParent.get(p2);
-      if (list) list.push(el);
+      const list2 = byParent.get(p2);
+      if (list2) list2.push(el);
       else byParent.set(p2, [el]);
     }
     const out = [];
@@ -45004,10 +45426,10 @@ function isBold(el) {
   return false;
 }
 function isLarge(el) {
-  const px = fontPx(el);
-  if (px === null) return false;
-  if (px === "unknown") return true;
-  return px >= 24 || px >= 18.66 && isBold(el);
+  const px2 = fontPx(el);
+  if (px2 === null) return false;
+  if (px2 === "unknown") return true;
+  return px2 >= 24 || px2 >= 18.66 && isBold(el);
 }
 function hasDirectText(el) {
   return el.children.some((c) => c.type === "text" && c.data.trim() !== "");
@@ -51721,7 +52143,7 @@ function duplicateJourneyNames(files) {
     const name = f2.validation.journey?.name;
     if (name) byName.set(name, [...byName.get(name) ?? [], f2.file]);
   }
-  return new Map([...byName].filter(([, list]) => list.length > 1));
+  return new Map([...byName].filter(([, list2]) => list2.length > 1));
 }
 function readJourneyRuns(root) {
   const file = join9(root, JOURNEY_RUNS_FILE);
@@ -51926,7 +52348,7 @@ function routesToScan(inventory, opts) {
 }
 
 // src/baseline.ts
-var RANK = { bloquant: 0, majeur: 1, mineur: 2 };
+var RANK2 = { bloquant: 0, majeur: 1, mineur: 2 };
 function findingId(f2) {
   const pos = f2.sourceStart !== void 0 ? `b${f2.sourceStart}-${f2.sourceEnd}` : `l${f2.line}:${f2.col}:${f2.selectorHint}`;
   return `${f2.ruleId}|${f2.criteriaId}|${f2.file}|${pos}`;
@@ -51939,7 +52361,7 @@ function parseFailOn(v2) {
   return null;
 }
 function findingsAtOrAbove(findings, failOn) {
-  return findings.filter((f2) => RANK[f2.severity] <= RANK[failOn]);
+  return findings.filter((f2) => RANK2[f2.severity] <= RANK2[failOn]);
 }
 function dynamicFindingId(f2, target = "") {
   return `${f2.axeRule}|${f2.criteriaId}|${routePath(f2.page ?? target)}|${f2.selector}`;
@@ -56087,9 +56509,9 @@ function applyProposal(existing2, proposal) {
   const urlCount = /* @__PURE__ */ new Map();
   for (const d2 of declared) urlCount.set(d2.url, (urlCount.get(d2.url) ?? 0) + 1);
   const humanWork = (p2) => p2.auth !== void 0 || !!p2.storageState || !!p2.sources?.length || humanNotes(p2.notes) !== "" || (urlCount.get(p2.url) ?? 0) > 1;
-  const outside = declared.filter((d2) => !claimed.has(d2));
-  const kept = outside.filter(humanWork);
-  const dropped = outside.filter((d2) => !humanWork(d2));
+  const outside2 = declared.filter((d2) => !claimed.has(d2));
+  const kept = outside2.filter(humanWork);
+  const dropped = outside2.filter((d2) => !humanWork(d2));
   const used = /* @__PURE__ */ new Set([...kept.map((p2) => p2.id), ...[...prior.values()].map((d2) => d2.id)]);
   const pages = proposal.pages.map((p2) => {
     const d2 = prior.get(p2);
@@ -56489,9 +56911,9 @@ function renderCompactAdvisory(unit, lang) {
   const s2 = L3[lang];
   const messages = uniq(unit.findings.map((f2) => resolveMessage(f2, lang)));
   const fixes = uniq(unit.findings.map((f2) => resolveRemediation(f2, lang)));
-  const shown = unit.findings.slice(0, 3).map((f2) => `\`${f2.file}:${f2.line}\``);
-  const more = unit.findings.length > shown.length ? ` +${unit.findings.length - shown.length}` : "";
-  const where = ` (${unit.findings.length} ${s2.occ} : ${shown.join(", ")}${more})`;
+  const shown2 = unit.findings.slice(0, 3).map((f2) => `\`${f2.file}:${f2.line}\``);
+  const more = unit.findings.length > shown2.length ? ` +${unit.findings.length - shown2.length}` : "";
+  const where = ` (${unit.findings.length} ${s2.occ} : ${shown2.join(", ")}${more})`;
   const suggestion = fixes.length ? ` \u2014 _${s2.suggestion}_ : ${fixes.map(mdText).join(" ; ")}` : "";
   return [`- ${ADVISORY_ICON} **${unit.label}** \u2014 ${messages.map(mdText).join(" ; ")}${where}${suggestion}`];
 }
@@ -57076,8 +57498,8 @@ function testRecord(audit, standard, page) {
   const keyOf = (c) => `${c.page ?? ""}\0${c.state}`;
   for (const c of cells) {
     byTest.set(c.test, [...byTest.get(c.test) ?? [], c.execution]);
-    const list = byState.get(keyOf(c));
-    if (list) list.push(c.execution);
+    const list2 = byState.get(keyOf(c));
+    if (list2) list2.push(c.execution);
     else byState.set(keyOf(c), [c.execution]);
   }
   const states = loci.map(({ entry: entry2, diagnosed, sources }) => {
@@ -57128,7 +57550,7 @@ var L4 = {
     title: "Tests r\xE9ellement ex\xE9cut\xE9s",
     annexTitle: "L. Relev\xE9 des tests \u2014 par crit\xE8re, page et \xE9tat",
     line: (c, na) => `Tests r\xE9ellement ex\xE9cut\xE9s : ${c.executed}/${c.total} ex\xE9cut\xE9(s) (dont ${na} sans sujet) \xB7 ${c.partial} partiel(s) \xB7 ${c.notExecuted} non ex\xE9cut\xE9(s) \xB7 ${c.error} en erreur.`,
-    denominator: (tests, places, sources) => `Sont attendus les ${tests} tests du r\xE9f\xE9rentiel dans ${places === 1 ? "le seul p\xE9rim\xE8tre audit\xE9" : `chacun des ${places} p\xE9rim\xE8tres`} (${sources ? "code source" : "page ou \xE9tat de page"}${sources && places > 1 ? ", puis page ou \xE9tat d\xE9clar\xE9" : ""}), y compris l\xE0 o\xF9 rien n'a \xE9t\xE9 captur\xE9.`,
+    denominator: (tests, places2, sources) => `Sont attendus les ${tests} tests du r\xE9f\xE9rentiel dans ${places2 === 1 ? "le seul p\xE9rim\xE8tre audit\xE9" : `chacun des ${places2} p\xE9rim\xE8tres`} (${sources ? "code source" : "page ou \xE9tat de page"}${sources && places2 > 1 ? ", puis page ou \xE9tat d\xE9clar\xE9" : ""}), y compris l\xE0 o\xF9 rien n'a \xE9t\xE9 captur\xE9.`,
     note: "Un test est ex\xE9cut\xE9 quand toutes ses preuves ont \xE9t\xE9 collect\xE9es et que le moteur ou un juge l'a tranch\xE9 ; un test sans sujet, recherch\xE9 sur des preuves compl\xE8tes, en fait partie. Ces nombres disent ce qui a \xE9t\xE9 fait, jamais si le site est conforme : un crit\xE8re non conforme le reste m\xEAme si d'autres de ses tests sont ouverts.",
     level: "Niveau",
     criteria: "Crit\xE8res",
@@ -57185,7 +57607,7 @@ var L4 = {
     title: "Tests actually carried out",
     annexTitle: "L. Test record \u2014 by criterion, page and state",
     line: (c, na) => `Tests actually carried out: ${c.executed}/${c.total} executed (${na} of them with no subject) \xB7 ${c.partial} partial \xB7 ${c.notExecuted} not executed \xB7 ${c.error} in error.`,
-    denominator: (tests, places, sources) => `Expected: the standard's ${tests} tests in ${places === 1 ? "the one audited place" : `each of ${places} places`} (${sources ? "source code" : "page or page state"}${sources && places > 1 ? ", then declared page or state" : ""}), where nothing was captured included.`,
+    denominator: (tests, places2, sources) => `Expected: the standard's ${tests} tests in ${places2 === 1 ? "the one audited place" : `each of ${places2} places`} (${sources ? "source code" : "page or page state"}${sources && places2 > 1 ? ", then declared page or state" : ""}), where nothing was captured included.`,
     note: "A test is executed when all its evidence was collected and the engine or a judge settled it; a test with no subject, searched for on whole evidence, is one of them. These numbers say what was done, never whether the site conforms: a non-conforming criterion stays so even while others of its tests are open.",
     level: "Level",
     criteria: "Criteria",
@@ -57247,19 +57669,19 @@ function testRecordFileName(standard, date) {
 }
 function testRecordJson(record) {
   const { cells, criteria, states, ...head } = record;
-  const list = (name, rows) => `"${name}": [
+  const list2 = (name, rows) => `"${name}": [
 ${rows.map((r2) => `    ${JSON.stringify(r2)}`).join(",\n")}
   ]`;
   const body = JSON.stringify(head, null, 2).replace(/\n}$/, "");
   return `${body},
-  ${list("criteria", criteria)},
-  ${list("states", states)},
-  ${list("cells", cells)}
+  ${list2("criteria", criteria)},
+  ${list2("states", states)},
+  ${list2("cells", cells)}
 }
 `;
 }
 var countCells = (c) => [c.executed, c.partial, c.notExecuted, c.error, c.total];
-var placeOf = (s2, t3) => s2.state === SOURCES_STATE ? t3.sources : s2.state === INITIAL_STATE ? s2.page : `${s2.page} [${s2.state}]`;
+var placeOf2 = (s2, t3) => s2.state === SOURCES_STATE ? t3.sources : s2.state === INITIAL_STATE ? s2.page : `${s2.page} [${s2.state}]`;
 var anchorOf = (s2) => `tests-${s2.page === void 0 ? SOURCES_STATE : encodeURIComponent(s2.page)}`;
 var signed = (v2, t3) => `${t3.verdict[v2.status]}${v2.by ? ` (${t3.by[v2.by]})` : ""}`;
 function reasonText(r2, lang, artefacts = r2.artefact ? [r2.artefact] : []) {
@@ -57344,13 +57766,13 @@ function leads(record, pick3, lang) {
     }
   }
   const all2 = [...by.values()].sort((a2, b) => b.cells.length - a2.cells.length);
-  const shown = all2.slice(0, MAX_LEADS).map(({ reason, cells }) => {
-    const places = new Set(cells.map((c) => placeOf(c, t3)));
+  const shown2 = all2.slice(0, MAX_LEADS).map(({ reason, cells }) => {
+    const places2 = new Set(cells.map((c) => placeOf2(c, t3)));
     const { page: _page, state: _state, ...said } = reason;
-    const file = places.size === 1 && reason.file ? ` \u2014 \`${reason.file}\`` : "";
-    return { text: `${reasonText(said, lang)} \u2014 ${places.size === 1 ? [...places][0] : t3.onPlaces(places.size)}, ${t3.nTests(cells.length)}${file}`, at: cells };
+    const file = places2.size === 1 && reason.file ? ` \u2014 \`${reason.file}\`` : "";
+    return { text: `${reasonText(said, lang)} \u2014 ${places2.size === 1 ? [...places2][0] : t3.onPlaces(places2.size)}, ${t3.nTests(cells.length)}${file}`, at: cells };
   });
-  return { shown, more: all2.length - shown.length };
+  return { shown: shown2, more: all2.length - shown2.length };
 }
 function toExamine(record, lang) {
   const t3 = L4[lang];
@@ -57366,7 +57788,7 @@ function toExamine(record, lang) {
     } : {},
     failed: leads(record, (c) => c.execution === "error", lang),
     missing: leads(record, (c) => c.execution !== "error" && c.evidence.missing.length > 0, lang),
-    open: [...ready.values()].map((cells) => ({ text: `${placeOf(cells[0], t3)} \u2014 ${t3.open(cells.length)}`, at: cells }))
+    open: [...ready.values()].map((cells) => ({ text: `${placeOf2(cells[0], t3)} \u2014 ${t3.open(cells.length)}`, at: cells }))
   };
 }
 var levelRows = (s2, t3) => [
@@ -57426,8 +57848,8 @@ function testRecordSection(record, lang, annex) {
   const link = (lead) => `${mdText(lead.text)} \u2014 [${t3.detail}](./${annex}#${anchorOf(lead.at[0])})`;
   const items = [
     ...lists.nc ? [`- ${lists.nc} \u2014 [${t3.detail}](#non-conformities)`] : [],
-    ...[[t3.failed, lists.failed], [t3.missing, lists.missing]].flatMap(([label, { shown, more }]) => [
-      ...shown.map((l) => `- ${label}${t3.sep}${link(l)}`),
+    ...[[t3.failed, lists.failed], [t3.missing, lists.missing]].flatMap(([label, { shown: shown2, more }]) => [
+      ...shown2.map((l) => `- ${label}${t3.sep}${link(l)}`),
       ...more ? [`- ${label}${t3.sep}${t3.more(more)}`] : []
     ]),
     ...lists.open.slice(0, MAX_LEADS).map((l) => `- ${link(l)}`),
@@ -57448,7 +57870,7 @@ function stateRows(record, s2, lang, outDir, anchor = false) {
     // A page's sheet repeats its states' rows: only the annex is linked to.
     ...anchor ? [`<a id="${anchorOf(s2)}"></a>`] : [],
     "<details>",
-    `<summary>${placeOf(s2, t3)} \u2014 ${cells.length ? testRecordLine({ cells: s2.cells, withoutSubject: cells.filter(isWithoutSubject).length }, lang) : ""}</summary>`,
+    `<summary>${placeOf2(s2, t3)} \u2014 ${cells.length ? testRecordLine({ cells: s2.cells, withoutSubject: cells.filter(isWithoutSubject).length }, lang) : ""}</summary>`,
     "",
     ...s2.dir ? [`${t3.evidenceIn}${t3.sep}${named3.join(" \xB7 ") || t3.none}`, ""] : [],
     ...table(
@@ -57504,13 +57926,13 @@ var htmlTable = (caption, head, rows) => ({
 var stateBlocks = (record, lang) => {
   const t3 = L4[lang];
   return record.states.flatMap((s2) => [
-    { kind: "heading", level: 3, text: `${t3.title} \u2014 ${placeOf(s2, t3)}`, id: anchorOf(s2) },
+    { kind: "heading", level: 3, text: `${t3.title} \u2014 ${placeOf2(s2, t3)}`, id: anchorOf(s2) },
     {
       kind: "details",
       summary: t3.detail,
       blocks: [
         htmlTable(
-          `${t3.title} \u2014 ${placeOf(s2, t3)}`,
+          `${t3.title} \u2014 ${placeOf2(s2, t3)}`,
           t3.rows,
           grouped(cellsIn(record, s2)).map((g) => rowOf(g, lang))
         )
@@ -57919,8 +58341,8 @@ function conformityStatus(result, standard) {
   const stale = pages.filter((page) => outdated.has(page.id)).map((page) => page.id);
   if (stale.length) return unavailable("stale-evidence", stale);
   const auditors = /* @__PURE__ */ new Map();
-  const note = (list) => {
-    for (const row2 of list) {
+  const note = (list2) => {
+    for (const row2 of list2) {
       const who = humanOf(row2);
       if (who) auditors.set(`${who.name}\0${who.organisation ?? ""}`, who);
     }
@@ -58368,11 +58790,11 @@ function selectAffected(input) {
   const known = /* @__PURE__ */ new Map();
   for (const s2 of input.sample ?? []) known.set(routePath(s2.url), { url: s2.url, sampleId: s2.id });
   for (const r2 of input.inventory?.routes ?? []) if (!known.has(routePath(r2.url))) known.set(routePath(r2.url), { url: r2.url });
-  const sourceOf2 = /* @__PURE__ */ new Map();
+  const sourceOf3 = /* @__PURE__ */ new Map();
   for (const s2 of input.sample ?? [])
     for (const src of s2.sources ?? []) {
       const k = posix3.normalize(toPosix2(src)).replace(/^\.\//, "");
-      sourceOf2.set(k, [...sourceOf2.get(k) ?? [], s2]);
+      sourceOf3.set(k, [...sourceOf3.get(k) ?? [], s2]);
     }
   const pageFiles = [...graph.known].map(toRel).filter((f2) => routeOf(f2)?.kind === "page");
   const routes = /* @__PURE__ */ new Map();
@@ -58406,7 +58828,7 @@ function selectAffected(input) {
     const reached = key2 ? [...reverseClosure(graph, key2, (k) => routeOf(toRel(k)) !== null)].map(toRel) : existsSync15(join15(root, file)) ? [file] : [];
     let hit = false;
     for (const f2 of reached) {
-      for (const s2 of sourceOf2.get(f2) ?? []) {
+      for (const s2 of sourceOf3.get(f2) ?? []) {
         add2(routePath(s2.url), f2, "sample", file, s2.id);
         hit = true;
       }
@@ -58903,9 +59325,9 @@ function withinAuditInput(file, audit, cwd) {
 }
 function offHarvestHint(criteriaId, evidence) {
   const anchors = [...new Set(evidence.map((e) => e.selector?.trim() || `${e.file}:${e.line}`).filter(Boolean))];
-  const shown = anchors.slice(0, 4).join(", ");
+  const shown2 = anchors.slice(0, 4).join(", ");
   const rest = anchors.length > 4 ? `, +${anchors.length - 4}` : "";
-  return anchors.length ? ` \u2014 this anchor is not among the evidence harvested for ${criteriaId}, so the snippet was verified literally rather than vouched for by the harvest. Cite one of: ${shown}${rest}.` : ` \u2014 ${criteriaId} was harvested no evidence, so nothing can vouch for a transcription here. If the criterion has no subject in scope, the verdict is NA with a justification and no citation to ground.`;
+  return anchors.length ? ` \u2014 this anchor is not among the evidence harvested for ${criteriaId}, so the snippet was verified literally rather than vouched for by the harvest. Cite one of: ${shown2}${rest}.` : ` \u2014 ${criteriaId} was harvested no evidence, so nothing can vouch for a transcription here. If the criterion has no subject in scope, the verdict is NA with a justification and no citation to ground.`;
 }
 function tagOf2(x2) {
   const fromSnippet = /<\s*([a-zA-Z][\w-]*)/.exec(x2.snippet ?? "");
@@ -59057,8 +59479,8 @@ function applyAdjudication(audit, adj, opts = {}) {
   const blame = (criteriaId, issue) => {
     issues.push(issue);
     notFolded.add(criteriaId);
-    const list = itemIssues.get(criteriaId);
-    if (list) list.push(issue);
+    const list2 = itemIssues.get(criteriaId);
+    if (list2) list2.push(issue);
     else itemIssues.set(criteriaId, [issue]);
   };
   const uncovered = (criteriaId) => notFolded.add(criteriaId);
@@ -59127,8 +59549,8 @@ function applyAdjudication(audit, adj, opts = {}) {
   };
   const toGround = (criteriaId, subject, g, fallback, offHarvest) => {
     const entry2 = { subject, g, ...fallback ? { fallback } : {}, ...offHarvest ? { offHarvest } : {} };
-    const list = groundInputs.get(criteriaId);
-    if (list) list.push(entry2);
+    const list2 = groundInputs.get(criteriaId);
+    if (list2) list2.push(entry2);
     else groundInputs.set(criteriaId, [entry2]);
   };
   const gateCitation = (criteriaId, subject, evidence, c) => {
@@ -59676,17 +60098,17 @@ function duplicateCharges(findings) {
   for (const f2 of findings) {
     if (f2.advisory || !f2.ruleId.startsWith("agent:") || !f2.file?.trim()) continue;
     const k = anchorKey(f2.file, f2.line, f2.selectorHint ?? "");
-    const list = byAnchor.get(k);
-    if (list) list.push(f2);
+    const list2 = byAnchor.get(k);
+    if (list2) list2.push(f2);
     else byAnchor.set(k, [f2]);
   }
   const out = [];
-  for (const list of byAnchor.values()) {
-    const criteria = [...new Set(list.map((f2) => f2.criteriaId))];
+  for (const list2 of byAnchor.values()) {
+    const criteria = [...new Set(list2.map((f2) => f2.criteriaId))];
     if (criteria.length < 2) continue;
-    const top = list.reduce((a2, b) => SEVERITY_RANK[b.severity] > SEVERITY_RANK[a2.severity] ? b : a2);
-    const per = criteria.map((id) => `${id} ${list.find((f2) => f2.criteriaId === id)?.severity}`).join(", ");
-    const f0 = list[0];
+    const top = list2.reduce((a2, b) => SEVERITY_RANK[b.severity] > SEVERITY_RANK[a2.severity] ? b : a2);
+    const per = criteria.map((id) => `${id} ${list2.find((f2) => f2.criteriaId === id)?.severity}`).join(", ");
+    const f0 = list2[0];
     out.push(
       `${f0.file}:${f0.line}${f0.selectorHint ? ` (${f0.selectorHint})` : ""} is charged under ${criteria.length} criteria (${per}) \u2014 one defect keeps ONE severity, the highest (${top.severity}); keep the others only if each is a different failure`
     );
@@ -59938,8 +60360,8 @@ var T = {
     roleMechanical: "m\xE9canique \u2014 existence / forme",
     roleJudgment: "jugement \u2014 pertinence",
     pagesNote: (pages, all2 = false) => {
-      const shown = pages.slice(0, all2 ? pages.length : 8).map((p2) => `${p2.id} \u2014 ${p2.name} (${p2.url})`).join(", ");
-      return `**Pages audit\xE9es (ids utilisables comme cl\xE9s de \`pages\`)** : ${shown}${!all2 && pages.length > 8 ? `, \u2026 +${pages.length - 8}` : ""}`;
+      const shown2 = pages.slice(0, all2 ? pages.length : 8).map((p2) => `${p2.id} \u2014 ${p2.name} (${p2.url})`).join(", ");
+      return `**Pages audit\xE9es (ids utilisables comme cl\xE9s de \`pages\`)** : ${shown2}${!all2 && pages.length > 8 ? `, \u2026 +${pages.length - 8}` : ""}`;
     }
   },
   en: {
@@ -59999,8 +60421,8 @@ var T = {
     roleMechanical: "mechanical \u2014 existence / form",
     roleJudgment: "judgment \u2014 relevance",
     pagesNote: (pages, all2 = false) => {
-      const shown = pages.slice(0, all2 ? pages.length : 8).map((p2) => `${p2.id} \u2014 ${p2.name} (${p2.url})`).join(", ");
-      return `**Audited pages (usable as \`pages\` keys)**: ${shown}${!all2 && pages.length > 8 ? `, \u2026 +${pages.length - 8}` : ""}`;
+      const shown2 = pages.slice(0, all2 ? pages.length : 8).map((p2) => `${p2.id} \u2014 ${p2.name} (${p2.url})`).join(", ");
+      return `**Audited pages (usable as \`pages\` keys)**: ${shown2}${!all2 && pages.length > 8 ? `, \u2026 +${pages.length - 8}` : ""}`;
     }
   }
 };
@@ -60069,14 +60491,14 @@ function plainTest(s2) {
 function formatAdjudication(items, lang = "en", standard = CORE, opts = {}) {
   const s2 = T[lang];
   const shared = opts.sharedContract !== void 0 && opts.contract !== false;
-  const { showAlsoAt: shown } = adjudicationLimits(opts.cwd);
+  const { showAlsoAt: shown2 } = adjudicationLimits(opts.cwd);
   const pack = isCore(standard) ? void 0 : loadPack(standard);
   const out = shared ? [s2.sharedContract(opts.sharedContract), ""] : opts.contract === false ? [] : opts.preamble === false ? [s2.briefContract, "", ...s2.verdicts, "", s2.rule, "", s2.absenceRule, "", `> ${severityRubricLine(lang)}`, ""] : [s2.title, "", s2.intro, "", ...s2.verdicts, "", s2.rule, "", s2.absenceRule, "", `> ${severityRubricLine(lang)}`, "", s2.then, ""];
   if (shared) {
     if (items.some((it) => it.evidence.some((e) => isSnapshotFile(e.file)))) out.push(s2.renderedHere, "");
     if (opts.unrendered?.length) out.push(`> ${s2.nothingRendered(opts.unrendered)}`, "");
   } else out.push(...runWideNotes(items, lang, pack, opts));
-  out.push(...criterionSections(items, lang, standard, pack, opts, shown));
+  out.push(...criterionSections(items, lang, standard, pack, opts, shown2));
   return out.join("\n");
 }
 function runWideNotes(items, lang, pack, opts, allPages = false) {
@@ -60113,7 +60535,7 @@ function inheritedProtocolLines(protocols, s2, label) {
   }
   return out;
 }
-function criterionSections(items, lang, standard, pack, opts, shown) {
+function criterionSections(items, lang, standard, pack, opts, shown2) {
   const s2 = T[lang];
   const out = [];
   for (const it of items) {
@@ -60155,7 +60577,7 @@ function criterionSections(items, lang, standard, pack, opts, shown) {
         const extra = [
           e.occurrences && e.occurrences > 1 ? `\xD7${e.occurrences}` : "",
           onPages.length > 1 || onPages.length === 1 && !isSnapshotFile(e.file) ? `${s2.on} ${onPages.join(", ")}` : !onPages.length && e.pages?.length ? `${s2.on} ${e.pages.slice(0, 4).join(", ")}${e.pages.length > 4 ? "\u2026" : ""}` : "",
-          elsewhere.length ? `${s2.alsoAt} ${elsewhere.slice(0, shown).join(", ")}${elsewhere.length > shown ? "\u2026" : ""}` : ""
+          elsewhere.length ? `${s2.alsoAt} ${elsewhere.slice(0, shown2).join(", ")}${elsewhere.length > shown2 ? "\u2026" : ""}` : ""
         ].filter(Boolean).join(" ");
         out.push(`- \`${e.file}:${e.line}\` (\`${e.selector}\`)${extra ? ` [${extra}]` : ""}${e.note ? ` \u2014 ${e.note}` : ""}`);
         if (e.snippet?.trim()) {
@@ -60358,21 +60780,21 @@ function readCited(citations) {
     ];
   });
 }
-var placeOf2 = (file, line2) => `${snapshotPageId(file) ?? file}:${line2}`;
+var placeOf3 = (file, line2) => `${snapshotPageId(file) ?? file}:${line2}`;
 function contradictions(audit, standard, claim) {
   const rival = FAILS_WITH[standard]?.[claim.criterion];
   if (!rival) return [];
   const recorded2 = audit.packAdjudication?.standard === standard ? audit.packAdjudication.criteria.find((c) => c.id === rival && c.status === "NC") : void 0;
   const cleared = /* @__PURE__ */ new Set([
-    ...(claim.hoverOnly ?? []).map((at) => placeOf2(at.slice(0, at.lastIndexOf(":")), at.slice(at.lastIndexOf(":") + 1))),
+    ...(claim.hoverOnly ?? []).map((at) => placeOf3(at.slice(0, at.lastIndexOf(":")), at.slice(at.lastIndexOf(":") + 1))),
     ...(claim.citations ?? []).flatMap((c) => {
-      if (typeof c === "string") return [placeOf2(c.replace(/:\d+$/, ""), /:(\d+)$/.exec(c)?.[1])];
+      if (typeof c === "string") return [placeOf3(c.replace(/:\d+$/, ""), /:(\d+)$/.exec(c)?.[1])];
       const { file, line: line2, selector } = c ?? {};
-      return typeof file === "string" && !isMeasure(selector) ? [placeOf2(file, line2)] : [];
+      return typeof file === "string" && !isMeasure(selector) ? [placeOf3(file, line2)] : [];
     })
   ]);
   return [...recorded2?.findings ?? [], ...claim.failing?.get(rival) ?? []].flatMap(
-    ({ file, line: line2 }) => typeof file === "string" && cleared.has(placeOf2(file, line2)) && (claim.page === void 0 || snapshotPageId(file) === claim.page) ? [{ file, line: line2, rival }] : []
+    ({ file, line: line2 }) => typeof file === "string" && cleared.has(placeOf3(file, line2)) && (claim.page === void 0 || snapshotPageId(file) === claim.page) ? [{ file, line: line2, rival }] : []
   );
 }
 function testsNotApplicable(v2) {
@@ -60641,9 +61063,9 @@ function refusalText(r2, lang) {
   ].filter(Boolean);
   return `${where.join(", ")}${s2.sep}${why}${r2.artefact ? ` \u2014 ${r2.artefact}` : ""}${r2.detail ? ` (${r2.detail})` : ""}`;
 }
-function refusalsText(list, lang, max = 4) {
-  const shown = list.slice(0, max).map((r2) => refusalText(r2, lang));
-  return [...shown, ...list.length > max ? [L8[lang].more(list.length - max)] : []].join(" ; ");
+function refusalsText(list2, lang, max = 4) {
+  const shown2 = list2.slice(0, max).map((r2) => refusalText(r2, lang));
+  return [...shown2, ...list2.length > max ? [L8[lang].more(list2.length - max)] : []].join(" ; ");
 }
 
 // src/standards/derive.ts
@@ -61369,8 +61791,8 @@ function collectionFor(audit, q3) {
       evidence: []
     };
   const reasons = [];
-  const explain = (e, list) => {
-    for (const r2 of list)
+  const explain = (e, list2) => {
+    for (const r2 of list2)
       if (!reasons.some((x2) => same(x2, r2) && x2.page === e.page && x2.state === e.state)) reasons.push({ ...r2, page: e.page, state: e.state });
   };
   const whole = (e) => e.reasons.filter((r2) => !r2.artefact);
@@ -61500,11 +61922,11 @@ function collectionLine(diag, lang) {
 }
 function collectionLines(diag, lang, max = 20) {
   const open = diag.entries.filter((e) => e.status !== "complete");
-  const shown = open.slice(0, max).map((e) => {
+  const shown2 = open.slice(0, max).map((e) => {
     const state = e.state === INITIAL_STATE ? "" : ` [${e.state}]`;
     return `  - ${e.page}${state} \u2014 ${L9[lang].status[e.status]} \u2014 ${reasonText2(e, lang)}`;
   });
-  return [collectionLine(diag, lang), ...shown, ...open.length > shown.length ? [`  \u2026 +${open.length - shown.length}`] : []];
+  return [collectionLine(diag, lang), ...shown2, ...open.length > shown2.length ? [`  \u2026 +${open.length - shown2.length}`] : []];
 }
 function collectionModel(audit, standard, lang) {
   const diag = audit.scope.collection;
@@ -61570,9 +61992,9 @@ function relation(a2, b) {
   if (unsaid) return "unknown";
   return a2.main && b.main || a2.hash === b.hash ? "same" : "unknown";
 }
-var groupBy = (list, key2) => {
+var groupBy = (list2, key2) => {
   const by = /* @__PURE__ */ new Map();
-  for (const x2 of list) {
+  for (const x2 of list2) {
     const k = key2(x2);
     if (k !== void 0) by.set(k, [...by.get(k) ?? [], x2]);
   }
@@ -61587,9 +62009,9 @@ function pairCaptures(files, hash = (s2) => createHash4("sha1").update(s2).diges
   const sampleOf = (root) => {
     const known = samples.get(root);
     if (known) return known;
-    const list = samplePagesOf(root);
-    samples.set(root, list);
-    return list;
+    const list2 = samplePagesOf(root);
+    samples.set(root, list2);
+    return list2;
   };
   const snaps = [];
   const saved = [];
@@ -61626,8 +62048,8 @@ function pairCaptures(files, hash = (s2) => createHash4("sha1").update(s2).diges
   }
   const out = { setAside: [], unproven: [] };
   const gone = /* @__PURE__ */ new Set();
-  const unproven = (cause, list, address2) => {
-    const group = [...new Set(list)].sort();
+  const unproven = (cause, list2, address2) => {
+    const group = [...new Set(list2)].sort();
     if (group.length > 1 && !out.unproven.some((u2) => group.every((f2) => u2.files.includes(f2))))
       out.unproven.push({ cause, files: group, ...address2 ? { address: address2 } : {} });
   };
@@ -61795,8 +62217,8 @@ function duplicatesModel(audit, lang, max = 20) {
   if (!d2 || !d2.setAside.length && !d2.unproven.length) return void 0;
   const s2 = L10[lang];
   const named3 = (files) => {
-    const shown = files.slice(0, 8).map((f2) => `\`${f2}\``);
-    return `${shown.join(", ")}${files.length > shown.length ? `, \u2026 (+${files.length - shown.length})` : ""}`;
+    const shown2 = files.slice(0, 8).map((f2) => `\`${f2}\``);
+    return `${shown2.join(", ")}${files.length > shown2.length ? `, \u2026 (+${files.length - shown2.length})` : ""}`;
   };
   const cap = (lines2) => lines2.length > max ? [...lines2.slice(0, max), s2.more(lines2.length - max)] : lines2;
   const aside = d2.setAside.map((x2) => {
@@ -62076,11 +62498,11 @@ function recordExposure(acc, doc, page, unexplored) {
     if (!u2.finding.advisory) acc.unexplored.push({ finding: u2.finding, page, address: address2, identity: identities.get(u2.el), lacks: u2.lacks });
   }
   if (!doc.signals?.styles || doc.signals.capturedLoading?.length) return;
-  const shown = acc.exposed.get(address2) ?? { visual: /* @__PURE__ */ new Set(), at: /* @__PURE__ */ new Set(), tab: /* @__PURE__ */ new Set() };
-  acc.exposed.set(address2, shown);
+  const shown2 = acc.exposed.get(address2) ?? { visual: /* @__PURE__ */ new Set(), at: /* @__PURE__ */ new Set(), tab: /* @__PURE__ */ new Set() };
+  acc.exposed.set(address2, shown2);
   for (const [el, identity] of identities) {
     const is = exposureOf(el, doc);
-    for (const p2 of ["visual", "at", "tab"]) if (is[p2] === "yes") shown[p2].add(identity);
+    for (const p2 of ["visual", "at", "tab"]) if (is[p2] === "yes") shown2[p2].add(identity);
   }
 }
 var CONTRASTS_LISTED = 50;
@@ -62113,16 +62535,16 @@ function unmeasuredReason(sc, acc) {
   const where = Object.entries(acc.contrast).flatMap(
     ([page, s2]) => s2.unmeasured.filter((m3) => rules.includes(contrastRuleOf(m3))).map((m3) => `${m3.selector} (${page}: ${m3.unresolved})`)
   );
-  const shown = [...new Set(where)].slice(0, 8);
-  const listed = shown.length ? ` Not measured: ${shown.join(", ")}${where.length > shown.length ? `, and ${where.length - shown.length} more` : ""}.` : "";
+  const shown2 = [...new Set(where)].slice(0, 8);
+  const listed = shown2.length ? ` Not measured: ${shown2.join(", ")}${where.length > shown2.length ? `, and ${where.length - shown2.length} more` : ""}.` : "";
   return `A contrast could not be measured, so this criterion is neither failed nor conforming yet.${listed} Read the colours on the displayed page and rule on them.`;
 }
 function unexploredReason(sc, acc) {
   const where = [...new Set(acc.unexplored.filter((u2) => u2.finding.criteriaId === sc).map((u2) => `${u2.finding.selectorHint} (${u2.page})`))].sort();
   if (!where.length) return void 0;
-  const shown = where.slice(0, 8);
-  const rest = where.length - shown.length;
-  return `Content that would fail this criterion, or that could not be measured, is in the page but exposed by no captured state, so it is neither a failure nor a conformity yet: ${shown.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}. Capture the state that shows it (an opened dialog, an unfolded panel, another viewport) and audit again.`;
+  const shown2 = where.slice(0, 8);
+  const rest = where.length - shown2.length;
+  return `Content that would fail this criterion, or that could not be measured, is in the page but exposed by no captured state, so it is neither a failure nor a conformity yet: ${shown2.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}. Capture the state that shows it (an opened dialog, an unfolded panel, another viewport) and audit again.`;
 }
 function foldDoc(acc, doc, graph) {
   if (doc.kind === "pdf") {
@@ -62219,9 +62641,9 @@ function foldDoc(acc, doc, graph) {
         acc.renderedScs.add(sc);
       }
       for (const f2 of probeFindings(probes, doc.file, pageId)) {
-        const list = acc.byCriterion.get(f2.criteriaId) ?? [];
-        list.push(f2);
-        acc.byCriterion.set(f2.criteriaId, list);
+        const list2 = acc.byCriterion.get(f2.criteriaId) ?? [];
+        list2.push(f2);
+        acc.byCriterion.set(f2.criteriaId, list2);
         acc.allFindings.push(f2);
       }
     }
@@ -62231,9 +62653,9 @@ function foldDoc(acc, doc, graph) {
       if (axe.engine) acc.axeEngines.push(axe.engine);
       for (const sc of Object.keys(AXE_DECIDES)) acc.renderedScs.add(sc);
       for (const f2 of axeFindings(axe.violations ?? [], doc, pageId, findings)) {
-        const list = acc.byCriterion.get(f2.criteriaId) ?? [];
-        list.push(f2);
-        acc.byCriterion.set(f2.criteriaId, list);
+        const list2 = acc.byCriterion.get(f2.criteriaId) ?? [];
+        list2.push(f2);
+        acc.byCriterion.set(f2.criteriaId, list2);
         acc.allFindings.push(f2);
       }
     }
@@ -62364,9 +62786,9 @@ function partialProbeReason(sc, acc) {
   const probed = acc.probedScs.get(sc);
   if (!probed || probed.size === 0 || probed.size >= acc.pageIds.size) return void 0;
   const missing = [...acc.pageIds].filter((p2) => !probed.has(p2)).sort();
-  const shown = missing.slice(0, 8);
-  const rest = missing.length - shown.length;
-  return `Probed on ${probed.size} of the ${acc.pageIds.size} pages in scope, so this criterion stays open: conformity here is measured on EVERY page or on none, and the page nobody probed is exactly where the failure would be. Not probed: ${shown.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}.`;
+  const shown2 = missing.slice(0, 8);
+  const rest = missing.length - shown2.length;
+  return `Probed on ${probed.size} of the ${acc.pageIds.size} pages in scope, so this criterion stays open: conformity here is measured on EVERY page or on none, and the page nobody probed is exactly where the failure would be. Not probed: ${shown2.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}.`;
 }
 function renderedProvesReason(sc, acc) {
   if (AXE_DECIDES[sc] && acc.axeRan.size === acc.pageIds.size) {
@@ -62928,9 +63350,9 @@ var SEV_EN = { bloquant: "blocking", majeur: "major", mineur: "minor" };
 var MAX_DIGEST = 10;
 function digestOf(findings) {
   const rgaa = loadPack("rgaa");
-  const shown = findings.slice(0, MAX_DIGEST).map((f2) => `- ${f2.file}:${f2.line} \u2014 ${packRefLabel(rgaa, f2)} (${SEV_EN[f2.severity]}) \u2014 ${f2.message}`);
-  if (findings.length > MAX_DIGEST) shown.push(`- \u2026and ${findings.length - MAX_DIGEST} more (the skill re-runs the engine and sees all of them).`);
-  return shown.join("\n");
+  const shown2 = findings.slice(0, MAX_DIGEST).map((f2) => `- ${f2.file}:${f2.line} \u2014 ${packRefLabel(rgaa, f2)} (${SEV_EN[f2.severity]}) \u2014 ${f2.message}`);
+  if (findings.length > MAX_DIGEST) shown2.push(`- \u2026and ${findings.length - MAX_DIGEST} more (the skill re-runs the engine and sees all of them).`);
+  return shown2.join("\n");
 }
 var SCOPE_HINT = {
   commit: "--staged --graph",
@@ -63174,8 +63596,8 @@ function renderAppMap(r2, standard, rows, lang) {
       const label = `${u2.kind === "story" ? `${u2.component} \xB7 ${u2.export}` : u2.component} (\`${cell(u2.file)}\`)`;
       byRoute.set(key2, [...byRoute.get(key2) ?? [], label]);
     }
-    for (const [route, list] of [...byRoute.entries()].sort(([a2], [b]) => a2 === s2.isolated ? 1 : b === s2.isolated ? -1 : a2.localeCompare(b)))
-      out.push(`| ${route} | ${list.map(cell).join(" \xB7 ")} |`);
+    for (const [route, list2] of [...byRoute.entries()].sort(([a2], [b]) => a2 === s2.isolated ? 1 : b === s2.isolated ? -1 : a2.localeCompare(b)))
+      out.push(`| ${route} | ${list2.map(cell).join(" \xB7 ")} |`);
     out.push("");
   }
   out.push(`### ${s2.sourcesTitle}`, "", s2.sourcesHead, "|---|---|---|---|");
@@ -63463,9 +63885,9 @@ var L12 = {
     blindSpots: (n) => `${n} composant(s) sans capture rendue (angles morts) \u2014 audit\xE9s sur source opaque uniquement ; rendez-les avec le moteur ultra11y (\`render\`), ou auditez la page qui les montre (\`scan\`).`,
     // Task 5 — partial-audit advisory (owner decision: scan stays opt-in but strongly advised).
     // The list names ONLY the needs-rendering criteria still untested (real coverage).
-    partialAudit: (list) => `Audit partiel \u2014 les crit\xE8res \xAB \xE0 restituer \xBB (${list}) n'ont pas \xE9t\xE9 test\xE9s. Lancez \`ultra11y scan --sample\` (Playwright + axe + sondes) sur l'\xE9chantillon, puis fusionnez avec \`scan --merge\`.`,
+    partialAudit: (list2) => `Audit partiel \u2014 les crit\xE8res \xAB \xE0 restituer \xBB (${list2}) n'ont pas \xE9t\xE9 test\xE9s. Lancez \`ultra11y scan --sample\` (Playwright + axe + sondes) sur l'\xE9chantillon, puis fusionnez avec \`scan --merge\`.`,
     // #100 — a browser pass DID run: re-advising `scan --sample` sends the reader in a circle.
-    partialAuditScanned: (list, notes) => `Audit partiel \u2014 un passage navigateur a eu lieu, mais les crit\xE8res \xAB \xE0 restituer \xBB (${list}) n'y ont pas \xE9t\xE9 mesur\xE9s. ${notes}`,
+    partialAuditScanned: (list2, notes) => `Audit partiel \u2014 un passage navigateur a eu lieu, mais les crit\xE8res \xAB \xE0 restituer \xBB (${list2}) n'y ont pas \xE9t\xE9 mesur\xE9s. ${notes}`,
     partialAuditLive: "R\xE9gions live : elles ne se mesurent qu'avec les interactions actives, qu'un scan authentifi\xE9 (`--storage-state`) ou `--no-interact` coupe \u2014 enregistrez ces pages avec la fixture Playwright (`checkA11y` / `sweepSample`) ou relancez `scan` avec les interactions.",
     partialAuditRendered: "Couleur, contraste et focus se mesurent sur les captures : chacune doit porter une empreinte de styles (`styles.json`) accept\xE9e par le moteur ; une capture dont l'empreinte est absente ou refus\xE9e ne mesure rien \u2014 recapturez-la avec une version \xE0 jour.",
     partialAuditProbes: "Zoom, reflow, espacement, survol, pi\xE8ge clavier et focus masqu\xE9 se mesurent par les sondes : relancez `scan --sample` (ou la fixture avec `probes: true`) sur les pages qui n'ont pas \xE9t\xE9 sond\xE9es.",
@@ -63474,7 +63896,7 @@ var L12 = {
     perPageNote: "Pour chaque page de l'\xE9chantillon : sa capture d'\xE9cran et les crit\xE8res non conformes relev\xE9s sur cette page.",
     pageKindsNote: "Les lignes marqu\xE9es \xAB \xE9tat de parcours \xBB (un \xE9tat d'une page, enregistr\xE9 par un parcours rejou\xE9), \xAB autre capture de la page \xBB (un \xE9tat ou un viewport captur\xE9 \xE0 la m\xEAme adresse) ou \xAB hors \xE9chantillon \xBB (une route captur\xE9e que l'\xE9chantillon ne d\xE9clare pas) ne sont pas des pages de l'\xE9chantillon : leurs constats comptent pour leur crit\xE8re \u2014 et, pour un \xE9tat, pour la page de l'\xE9chantillon dont il est un \xE9tat \u2014, mais elles n'entrent ni dans le nombre de pages audit\xE9es ni dans le taux moyen.",
     pageNcCriteria: (n) => `${n} crit\xE8re(s) non conforme(s) sur cette page`,
-    transverseNote: (list) => `\xC9l\xE9ments transverses audit\xE9s sur chaque page : ${list}.`,
+    transverseNote: (list2) => `\xC9l\xE9ments transverses audit\xE9s sur chaque page : ${list2}.`,
     authYes: "\u{1F512} authentification requise",
     authNo: "\u{1F310} public",
     ncCount: "non-conformit\xE9(s)",
@@ -63571,7 +63993,7 @@ var L12 = {
     morePagesAudited: (n) => `+${n} autre(s)`,
     sourceOnlyScope: (files) => `code source uniquement (${files} fichier(s)) \u2014 aucune page du site n'a \xE9t\xE9 analys\xE9e`,
     annexPointer: (href) => `\u{1F4CE} Emplacements dans le code, m\xE9thode et commandes : [annexe technique](${href})`,
-    partialAuditBusiness: (list) => `Audit partiel : les points qui se v\xE9rifient sur les pages affich\xE9es (${list}) n'ont pas encore \xE9t\xE9 test\xE9s. L'annexe technique indique comment compl\xE9ter l'analyse.`,
+    partialAuditBusiness: (list2) => `Audit partiel : les points qui se v\xE9rifient sur les pages affich\xE9es (${list2}) n'ont pas encore \xE9t\xE9 test\xE9s. L'annexe technique indique comment compl\xE9ter l'analyse.`,
     scopeCaveat: "Le p\xE9rim\xE8tre analys\xE9 est incomplet (fichiers non analys\xE9s ou composants jamais affich\xE9s) : voir l'annexe technique.",
     ncIntro: "Pour chaque crit\xE8re : le probl\xE8me constat\xE9, les pages o\xF9 il appara\xEEt et la correction attendue. Les emplacements pr\xE9cis dans le code sont dans l'annexe technique.",
     problem: "Probl\xE8me constat\xE9",
@@ -63731,8 +64153,8 @@ var L12 = {
     blindSpots: (n) => `${n} component(s) without a rendered capture (blind spots) \u2014 audited from opaque source only; render them with ultra11y's engine (\`render\`), or audit the page that shows them (\`scan\`).`,
     // Task 5 — partial-audit advisory (owner decision: scan stays opt-in but strongly advised).
     // The list names ONLY the needs-rendering criteria still untested (real coverage).
-    partialAudit: (list) => `Partial audit \u2014 the needs-rendering criteria (${list}) were not tested. Run \`ultra11y scan --sample\` (Playwright + axe + probes) on the sample, then merge with \`scan --merge\`.`,
-    partialAuditScanned: (list, notes) => `Partial audit \u2014 a browser pass ran, but the needs-rendering criteria (${list}) were not measured by it. ${notes}`,
+    partialAudit: (list2) => `Partial audit \u2014 the needs-rendering criteria (${list2}) were not tested. Run \`ultra11y scan --sample\` (Playwright + axe + probes) on the sample, then merge with \`scan --merge\`.`,
+    partialAuditScanned: (list2, notes) => `Partial audit \u2014 a browser pass ran, but the needs-rendering criteria (${list2}) were not measured by it. ${notes}`,
     partialAuditLive: "Live regions: they are only measured with interactions on, which an authenticated scan (`--storage-state`) or `--no-interact` turns off \u2014 record those pages with the Playwright fixture (`checkA11y` / `sweepSample`) or re-run `scan` with interactions.",
     partialAuditRendered: "Colour, contrast and focus are measured on the captures: each needs a style digest (`styles.json`) the engine accepts; a capture whose digest is missing or refused measures nothing \u2014 recapture it with an up-to-date version.",
     partialAuditProbes: "Zoom, reflow, spacing, hover, keyboard trap and focus obscured are measured by the probes: re-run `scan --sample` (or the fixture with `probes: true`) on the pages that were not probed.",
@@ -63741,7 +64163,7 @@ var L12 = {
     perPageNote: "For each sample page: its screenshot and the criteria found non-conforming on that page.",
     pageKindsNote: "Rows marked \u201Cjourney state\u201D (a state of a page, recorded by a replayed journey), \u201Canother capture of the page\u201D (a state or a viewport captured at the same address) or \u201Coutside the sample\u201D (a captured route the sample does not declare) are not pages of the sample: their findings count against their criterion \u2014 and, for a state, against the sample page it is a state of \u2014 but they enter neither the audited page count nor the mean rate.",
     pageNcCriteria: (n) => `${n} non-conforming criterion/criteria on this page`,
-    transverseNote: (list) => `Transverse elements audited on every page: ${list}.`,
+    transverseNote: (list2) => `Transverse elements audited on every page: ${list2}.`,
     authYes: "\u{1F512} authentication required",
     authNo: "\u{1F310} public",
     ncCount: "non-conformity(ies)",
@@ -63831,7 +64253,7 @@ var L12 = {
     morePagesAudited: (n) => `+${n} more`,
     sourceOnlyScope: (files) => `source code only (${files} file(s)) \u2014 no page of the site was analysed`,
     annexPointer: (href) => `\u{1F4CE} Code locations, method and commands: [technical annex](${href})`,
-    partialAuditBusiness: (list) => `Partial audit: the points checked on displayed pages (${list}) have not been tested yet. The technical annex explains how to complete the analysis.`,
+    partialAuditBusiness: (list2) => `Partial audit: the points checked on displayed pages (${list2}) have not been tested yet. The technical annex explains how to complete the analysis.`,
     scopeCaveat: "The analysed scope is incomplete (files not analysed, or components never displayed): see the technical annex.",
     ncIntro: "For each criterion: the problem found, the pages it appears on and the expected fix. The exact code locations are in the technical annex.",
     problem: "Problem found",
@@ -63972,7 +64394,7 @@ function reportCoverage(groups) {
 }
 function averageConformanceRate(r2, pages, standard, lang, conformity = conformityStatus(r2, standard)) {
   const captures = pages.filter((p2) => p2.kind === "page-state").length;
-  const outside = {
+  const outside2 = {
     ...captures ? { captures } : {},
     states: pages.filter((p2) => p2.kind === "journey-state").length,
     routes: pages.filter((p2) => p2.kind === "out-of-sample").length
@@ -63996,7 +64418,7 @@ function averageConformanceRate(r2, pages, standard, lang, conformity = conformi
     pages: counted,
     excluded: rated.filter((p2) => p2.applicable === 0).map((p2) => p2.id),
     open: counted.reduce((n, p2) => n + p2.open, 0),
-    outside
+    outside: outside2
   };
 }
 function averageOutside(avg, lang) {
@@ -64343,8 +64765,8 @@ function renderReaderAdvisory(u2, lang, resolver) {
   if (resolver.pages.length) {
     const { pages } = occurrencesByPage(u2.findings, resolver);
     if (pages.length) {
-      const shown = pages.slice(0, 3).map(({ page }) => mdLink(mdText(page.name), page.url));
-      where += ` : ${shown.join(", ")}${pages.length > 3 ? ` ${s2.morePages(pages.length - 3)}` : ""}`;
+      const shown2 = pages.slice(0, 3).map(({ page }) => mdLink(mdText(page.name), page.url));
+      where += ` : ${shown2.join(", ")}${pages.length > 3 ? ` ${s2.morePages(pages.length - 3)}` : ""}`;
     }
   }
   const suggestion = fixes.length ? ` \u2014 _${s2.suggestion}_ : ${fixes.map(mdText).join(" ; ")}` : "";
@@ -64435,9 +64857,9 @@ function renderOpenContrasts(scope, lang, s2) {
       rows.set(row2, states);
     }
   if (!rows.size) return [];
-  const shown = [...rows].slice(0, OPEN_CONTRASTS_SHOWN).map(([row2, states]) => `${row2} (${states.join(", ")})`);
-  const rest = rows.size - shown.length;
-  return [`## ${s2.contrastOpenTitle}`, "", `> ${s2.contrastOpen}`, "", ...shown, ...rest > 0 ? [`- ${s2.contrastMore(rest)}`] : [], ""];
+  const shown2 = [...rows].slice(0, OPEN_CONTRASTS_SHOWN).map(([row2, states]) => `${row2} (${states.join(", ")})`);
+  const rest = rows.size - shown2.length;
+  return [`## ${s2.contrastOpenTitle}`, "", `> ${s2.contrastOpen}`, "", ...shown2, ...rest > 0 ? [`- ${s2.contrastMore(rest)}`] : [], ""];
 }
 function render(r2, lang, opts) {
   const s2 = L12[lang];
@@ -64456,9 +64878,9 @@ function render(r2, lang, opts) {
   out.push(`# ${s2.title(opts.std)}`, "");
   out.push(`- **${s2.date}** : ${r2.date}`);
   if (pageScope.length) {
-    const listLine = (label, list) => {
-      const names = list.slice(0, 8).map((p2) => mdText(p2.name));
-      return `- **${label}** : ${list.length} \u2014 ${names.join(", ")}${list.length > 8 ? ` ${s2.morePagesAudited(list.length - 8)}` : ""}`;
+    const listLine = (label, list2) => {
+      const names = list2.slice(0, 8).map((p2) => mdText(p2.name));
+      return `- **${label}** : ${list2.length} \u2014 ${names.join(", ")}${list2.length > 8 ? ` ${s2.morePagesAudited(list2.length - 8)}` : ""}`;
     };
     const sample = samplePages(pageScope);
     if (sample.length) out.push(listLine(s2.pagesAudited, sample));
@@ -64814,17 +65236,17 @@ function renderRoutes(routes, lang) {
 function renderJourneys(journeys, lang) {
   const s2 = L12[lang];
   const cell3 = (t3) => t3.replace(/\|/g, "\\|").replace(/\n/g, " ");
-  const list = journeys.journeys;
-  const count = (st) => list.filter((j) => j.status === st).length;
+  const list2 = journeys.journeys;
+  const count = (st) => list2.filter((j) => j.status === st).length;
   const out = [
     `## ${s2.annexJourneysTitle}`,
     "",
-    s2.journeysIntro(list.length, count("done"), count("failed"), count("not-run")),
+    s2.journeysIntro(list2.length, count("done"), count("failed"), count("not-run")),
     "",
     s2.journeysHead,
     "|---|---|---|---|---|---|"
   ];
-  for (const j of list) {
+  for (const j of list2) {
     out.push(
       `| **${cell3(j.name)}** (${s2.journeyMode(j.keyboard)}) | \u2014 | \`${cell3(j.file)}\` | ${s2.journeyStatus[j.status] ?? j.status} | \u2014 | ${j.reason ? cell3(j.reason) : ""} |`
     );
@@ -65064,7 +65486,7 @@ function worstOf(items) {
 function occurrencesOf(units, lang) {
   return units.flatMap((u2) => u2.findings.map((f2) => ({ file: f2.file, line: f2.line, selector: f2.selectorHint, message: resolveMessage(f2, lang) })));
 }
-function sourceOf(f2, baseDir) {
+function sourceOf2(f2, baseDir) {
   return repoRelative(f2.origin?.sourceFile ?? f2.file, baseDir);
 }
 function buildTickets(result, opts) {
@@ -65132,10 +65554,10 @@ function buildTickets(result, opts) {
   }
   if (grain === "file") {
     const all3 = prdUnits(result, standard, lang);
-    const files = [...new Set(all3.flatMap((u2) => u2.findings.map((f2) => sourceOf(f2, baseDir))))].sort();
+    const files = [...new Set(all3.flatMap((u2) => u2.findings.map((f2) => sourceOf2(f2, baseDir))))].sort();
     const tickets2 = [];
     for (const file of files) {
-      const units = narrowUnits(all3, (f2) => sourceOf(f2, baseDir) === file);
+      const units = narrowUnits(all3, (f2) => sourceOf2(f2, baseDir) === file);
       const advisory = units.every((u2) => u2.advisory === true);
       tickets2.push({
         title: fileTitle(file, label),
@@ -65625,7 +66047,7 @@ function createJiraProvider(opts = {}) {
     ...opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {},
     ...opts.sleep ? { sleep: opts.sleep } : {}
   };
-  async function list() {
+  async function list2() {
     const out = [];
     const jql = `project = "${r2.project}" AND labels = "${JIRA_SCOPE_LABEL}" ORDER BY created DESC`;
     for (let startAt = 0; startAt < 500; startAt += 100) {
@@ -65677,7 +66099,7 @@ function createJiraProvider(opts = {}) {
     unavailableReason: () => r2.reason,
     list: async () => {
       try {
-        return await list();
+        return await list2();
       } catch {
         return [];
       }
@@ -67006,18 +67428,18 @@ function mergeSnapshotAudit(base, snap) {
       return file ? { ...f2, file } : f2;
     };
     const docId = (f2) => `${portableFindingId(f2)}|${f2.page ?? ""}|${f2.msg?.id ?? ""}|${JSON.stringify(f2.msg?.params ?? {})}`;
-    const list = [];
+    const list2 = [];
     const seenDoc = /* @__PURE__ */ new Set();
     for (const raw of [...merged.documentFindings ?? [], ...snap.documentFindings ?? []]) {
       const finding = cite(raw);
       const id = docId(finding);
       if (!seenDoc.has(id)) {
         seenDoc.add(id);
-        list.push(finding);
+        list2.push(finding);
       }
     }
     const linked = new Set((merged.documents ?? []).filter((d2) => d2.pages?.length).map((d2) => d2.file));
-    const kept = list.filter((f2) => f2.page || !linked.has(f2.file));
+    const kept = list2.filter((f2) => f2.page || !linked.has(f2.file));
     if (kept.length) merged.documentFindings = kept;
     else delete merged.documentFindings;
   }
@@ -68535,8 +68957,8 @@ function runGlossary(opts) {
   const want = foldTerm(term);
   const hit = anchors.find((a2) => a2 === term) ?? anchors.find((a2) => foldTerm(a2) === want) ?? anchors.find((a2) => foldTerm(glossary[a2]?.title ?? "") === want) ?? anchors.find((a2) => foldTerm(a2).startsWith(want));
   if (!hit) {
-    const near = anchors.filter((a2) => foldTerm(a2).includes(want) || foldTerm(glossary[a2]?.title ?? "").includes(want)).slice(0, 8);
-    console.error(`ultra11y criteria: no ${label} glossary term matching "${term}".${near.length ? ` Did you mean: ${near.join(", ")}?` : ""}`);
+    const near2 = anchors.filter((a2) => foldTerm(a2).includes(want) || foldTerm(glossary[a2]?.title ?? "").includes(want)).slice(0, 8);
+    console.error(`ultra11y criteria: no ${label} glossary term matching "${term}".${near2.length ? ` Did you mean: ${near2.join(", ")}?` : ""}`);
     return 2;
   }
   const entry2 = glossary[hit];
@@ -68822,8 +69244,8 @@ function formatWorklist(items, semantic, standard = "wcag", lang = "en") {
   out.push(s2.then, "");
   const ncItems = items.filter((it) => it.kind !== "c");
   const cItems = items.filter((it) => it.kind === "c");
-  const render2 = (list) => {
-    for (const it of list) renderItem(it);
+  const render2 = (list2) => {
+    for (const it of list2) renderItem(it);
   };
   const claimedFor = (cite) => cite.tests?.length ? ` \u2014 ${s2.claimedFor} ${cite.tests.join(", ")}` : "";
   const renderItem = (it) => {
@@ -70096,9 +70518,9 @@ function verdictStillHolds(entry2, today2, opts) {
   const contributing = /* @__PURE__ */ new Set([...evidenceFilesOf(today2), ...evidenceFilesOf(today2, root)]);
   const silent = (entry2.evidenceFiles ?? []).filter((f2) => !contributing.has(f2) && !contributing.has(identityFile(f2, root)) && exists(f2));
   if (silent.length > 0) {
-    const shown = silent.slice(0, 4);
+    const shown2 = silent.slice(0, 4);
     return stale(
-      `Ledger verdict is STALE \u2014 ${silent.length} file(s) the verdict was ruled against are still on disk but produced no evidence in this run (${shown.join(", ")}${silent.length > shown.length ? ", and more" : ""}). Evidence that shrank because nobody read it is not evidence that shrank because the code did.`
+      `Ledger verdict is STALE \u2014 ${silent.length} file(s) the verdict was ruled against are still on disk but produced no evidence in this run (${shown2.join(", ")}${silent.length > shown2.length ? ", and more" : ""}). Evidence that shrank because nobody read it is not evidence that shrank because the code did.`
     );
   }
   return { holds: true };
@@ -70372,8 +70794,8 @@ function invocationFor(argv1, cwd) {
   if (p2.includes("/node_modules/.bin/") || p2.includes("/node_modules/ultra11y/")) return "npx ultra11y";
   if (basename3(p2) !== "ultra11y.mjs") return BARE;
   const rel = isAbsolute6(argv1) ? relative13(cwd, argv1) : argv1;
-  const shown = rel && !rel.startsWith("..") && !isAbsolute6(rel) ? rel.split(sep5).join("/") : argv1;
-  return `node ${quote(shown)}`;
+  const shown2 = rel && !rel.startsWith("..") && !isAbsolute6(rel) ? rel.split(sep5).join("/") : argv1;
+  return `node ${quote(shown2)}`;
 }
 function rewriteInvocation(text, invocation) {
   if (invocation === BARE || !text.includes("`ultra11y ")) return text;
@@ -71712,8 +72134,8 @@ function writeEvidence(result, opts) {
     if (f2.advisory) continue;
     const page = pageIdOfSnapshot(f2.file);
     if (!page) continue;
-    const list = byPage.get(page);
-    if (list) list.push(f2);
+    const list2 = byPage.get(page);
+    if (list2) list2.push(f2);
     else byPage.set(page, [f2]);
   }
   for (const [pageId, findings] of [...byPage].sort((a2, b) => a2[0].localeCompare(b[0]))) {
@@ -73468,15 +73890,15 @@ var size = (n, lang) => {
 function auditFiles2(entry2, history) {
   const alone = history.filter((e) => e.dir === entry2.dir).length === 1;
   const out = [];
-  const list = (dir) => {
+  const list2 = (dir) => {
     try {
       return readdirSync9(dir, { withFileTypes: true }).filter((d2) => d2.isFile() && !d2.name.startsWith(".") && fileKind(d2.name)).map((d2) => join38(dir, d2.name)).sort();
     } catch {
       return [];
     }
   };
-  for (const f2 of list(entry2.dir)) if (alone || f2 === entry2.file || f2.includes(entry2.result.date)) out.push(f2);
-  if (alone) out.push(...list(join38(entry2.dir, "pages")));
+  for (const f2 of list2(entry2.dir)) if (alone || f2 === entry2.file || f2.includes(entry2.result.date)) out.push(f2);
+  if (alone) out.push(...list2(join38(entry2.dir, "pages")));
   return out.slice(0, 500);
 }
 function appMapAnnex(entry2, standard) {
@@ -74002,12 +74424,12 @@ async function startServer(opts) {
     }
   }
   for (const h3 of ["127.0.0.1", "localhost", "[::1]", host.includes(":") ? `[${host}]` : host]) allowedHosts.add(`${h3}:${port}`.toLowerCase());
-  const shown = host.includes(":") ? `[${host}]` : host;
+  const shown2 = host.includes(":") ? `[${host}]` : host;
   return {
     server,
     host,
     port,
-    url: `http://${shown}:${port}/`,
+    url: `http://${shown2}:${port}/`,
     close: () => new Promise((ok) => {
       server.closeAllConnections?.();
       server.close(() => ok());
@@ -75046,7 +75468,7 @@ function formatTrialSummary(s2, lang = "en") {
   if (s2.untried.length) why.push(t3.whyUntried(s2.untried.length));
   if (s2.foreign.length) why.push(t3.whyForeign(s2.foreign.length));
   const line2 = (e) => `- **${e.criteriaId}** (${e.kind === "c" ? "C" : "NC"}) ${e.file ? `\`${e.file}:${e.line}\`${e.selector ? ` (\`${e.selector}\`)` : ""} ` : ""}\u2014 ${e.claim.replace(/\s+/g, " ").trim()} \u2014 ${t3.verdict} ${e.verdict ?? "\u2205"}${e.note.trim() ? ` \u2014 ${t3.note} ${e.note.trim()}` : ""}`;
-  const list = (xs) => xs.length ? `${t3.distinct(ids(xs).length)}.
+  const list2 = (xs) => xs.length ? `${t3.distinct(ids(xs).length)}.
 
 ${xs.map(line2).join("\n")}` : t3.none;
   const row2 = (label, c) => `| ${label} | ${c.supported} | ${c.partial} | ${c.refuted} | ${c.unsupported} | ${c.unadjudicated} | ${c.invalid} | ${c.missing} |`;
@@ -75082,27 +75504,27 @@ ${xs.map(line2).join("\n")}` : t3.none;
     "",
     `## ${t3.confirmed}`,
     "",
-    list(s2.confirmed),
+    list2(s2.confirmed),
     "",
     `## ${t3.applied}`,
     "",
-    s2.withdrawals.applied.length ? list(s2.withdrawals.applied) : t3.appliedNone,
+    s2.withdrawals.applied.length ? list2(s2.withdrawals.applied) : t3.appliedNone,
     "",
     `## ${t3.notApplied}`,
     "",
-    ...s2.withdrawals.notApplied.length ? [t3.notAppliedWhy(s2.application.pruned), "", list(s2.withdrawals.notApplied)] : [t3.none],
+    ...s2.withdrawals.notApplied.length ? [t3.notAppliedWhy(s2.application.pruned), "", list2(s2.withdrawals.notApplied)] : [t3.none],
     "",
     `## ${t3.contested}`,
     "",
-    ...s2.contestedEngine.length ? [t3.contestedWhy, "", list(s2.contestedEngine)] : [t3.none],
+    ...s2.contestedEngine.length ? [t3.contestedWhy, "", list2(s2.contestedEngine)] : [t3.none],
     "",
     `## ${t3.untried}`,
     "",
-    list(s2.untried),
+    list2(s2.untried),
     "",
     `## ${t3.foreign}`,
     "",
-    ...s2.foreign.length ? [t3.foreignWhy, "", list(s2.foreign)] : [t3.none],
+    ...s2.foreign.length ? [t3.foreignWhy, "", list2(s2.foreign)] : [t3.none],
     "",
     `## ${t3.gate}`,
     "",
@@ -78212,8 +78634,8 @@ function cmdCriteria(p2) {
 }
 function evidenceScope(result, standard) {
   if (isCore(standard)) return result;
-  const shown = new Set(derivePackResults(result, standard).flatMap((d2) => d2.findings.map(findingId)));
-  const keep = (f2) => shown.has(findingId(f2));
+  const shown2 = new Set(derivePackResults(result, standard).flatMap((d2) => d2.findings.map(findingId)));
+  const keep = (f2) => shown2.has(findingId(f2));
   return { ...result, findings: result.findings.filter(keep), ...result.packFindings ? { packFindings: result.packFindings.filter(keep) } : {} };
 }
 async function cmdReport(p2) {
@@ -79166,8 +79588,8 @@ function applyPrune(p2, standard, items, lang, untried = []) {
 }
 function commaList(v2) {
   if (typeof v2 !== "string") return void 0;
-  const list = v2.split(",").map((x2) => x2.trim()).filter(Boolean);
-  return list.length ? list : void 0;
+  const list2 = v2.split(",").map((x2) => x2.trim()).filter(Boolean);
+  return list2.length ? list2 : void 0;
 }
 function adjudicationScopeOf(p2, audit, standard, lang) {
   const scope = {};
@@ -79567,19 +79989,19 @@ function replayLedgerFile(p2, ledger, lang) {
   }
   return r2.rejected + r2.refusals.length ? 1 : 0;
 }
-function reportDuplicateCharges(list, lang) {
-  if (!list?.length) return;
+function reportDuplicateCharges(list2, lang) {
+  if (!list2?.length) return;
   console.error(
-    lang === "fr" ? `\u26A0 ${list.length} ancre(s) factur\xE9e(s) sous plusieurs crit\xE8res \u2014 un d\xE9faut garde UNE gravit\xE9, la plus haute (rien n'a \xE9t\xE9 refus\xE9) :` : `\u26A0 ${list.length} anchor(s) charged under several criteria \u2014 one defect keeps ONE severity, the highest (nothing was refused):`
+    lang === "fr" ? `\u26A0 ${list2.length} ancre(s) factur\xE9e(s) sous plusieurs crit\xE8res \u2014 un d\xE9faut garde UNE gravit\xE9, la plus haute (rien n'a \xE9t\xE9 refus\xE9) :` : `\u26A0 ${list2.length} anchor(s) charged under several criteria \u2014 one defect keeps ONE severity, the highest (nothing was refused):`
   );
-  for (const d2 of list.slice(0, 20)) console.error(`  \u26A0 ${d2}`);
-  if (list.length > 20) console.error(`  \u2026 +${list.length - 20}`);
+  for (const d2 of list2.slice(0, 20)) console.error(`  \u26A0 ${d2}`);
+  if (list2.length > 20) console.error(`  \u2026 +${list2.length - 20}`);
 }
 function reportNotInWorklist(ids2, lang) {
   if (!ids2.length) return;
-  const shown = ids2.slice(0, 40).join(", ") + (ids2.length > 40 ? ` \u2026 +${ids2.length - 40}` : "");
+  const shown2 = ids2.slice(0, 40).join(", ") + (ids2.length > 40 ? ` \u2026 +${ids2.length - 40}` : "");
   console.error(
-    lang === "fr" ? `\u2139 ${ids2.length} crit\xE8re(s) hors de la liste \u2014 absent(s) de ce fichier, rien n'a \xE9t\xE9 refus\xE9 ; ils restent \xE0 \xE9valuer : ${shown}` : `\u2139 ${ids2.length} criterion(ia) not in this worklist \u2014 absent from this file, nothing was refused; they stay to assess: ${shown}`
+    lang === "fr" ? `\u2139 ${ids2.length} crit\xE8re(s) hors de la liste \u2014 absent(s) de ce fichier, rien n'a \xE9t\xE9 refus\xE9 ; ils restent \xE0 \xE9valuer : ${shown2}` : `\u2139 ${ids2.length} criterion(ia) not in this worklist \u2014 absent from this file, nothing was refused; they stay to assess: ${shown2}`
   );
 }
 function reportOpenPages(refusals, lang) {
@@ -79820,9 +80242,9 @@ async function cmdJourney(p2) {
   }
   const dupes = [...duplicateJourneyNames(files)].filter(([name]) => chosen.some((f2) => f2.validation.journey?.name === name));
   if (dupes.length) {
-    for (const [name, list] of dupes)
+    for (const [name, list2] of dupes)
       console.error(
-        lang === "fr" ? `ultra11y journey run : le nom de parcours \xAB ${name} \xBB est d\xE9clar\xE9 par plusieurs fichiers (${list.join(", ")}) \u2014 leurs \xE9tats de page s'\xE9craseraient. Renommez-en un.` : `ultra11y journey run: the journey name "${name}" is declared by several files (${list.join(", ")}) \u2014 their page states would overwrite each other. Rename one.`
+        lang === "fr" ? `ultra11y journey run : le nom de parcours \xAB ${name} \xBB est d\xE9clar\xE9 par plusieurs fichiers (${list2.join(", ")}) \u2014 leurs \xE9tats de page s'\xE9craseraient. Renommez-en un.` : `ultra11y journey run: the journey name "${name}" is declared by several files (${list2.join(", ")}) \u2014 their page states would overwrite each other. Rename one.`
       );
     return 2;
   }

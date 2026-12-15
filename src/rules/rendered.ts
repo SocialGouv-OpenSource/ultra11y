@@ -75,7 +75,7 @@ interface Sheet {
   css(el: El): Record<string, string> | undefined;
   box(el: El): BoxEntry | undefined;
   painters: Painter[];
-  pseudo: { selectors: Selector[]; decls: Record<string, string> }[] | undefined;
+  pseudo: PseudoRule[] | undefined;
   axe: Map<El, AxeContrast>;
   axeValues: boolean;
   /** axe's list is complete and every entry names one element, so its silence says something. */
@@ -230,6 +230,35 @@ function paintedBehind(sheet: Sheet, el: El): "no" | "behind" | "unknown" {
 
 const drawnContent = (v: string | undefined): boolean => v !== undefined && !/^(none|normal)?$/.test(v.trim());
 
+/** A stylesheet rule that draws a `::before` or an `::after`. */
+export interface PseudoRule {
+  selectors: Selector[];
+  decls: Record<string, string>;
+  media?: string;
+}
+const pseudoRules = new WeakMap<object, PseudoRule[]>();
+
+/** Every such rule of a capture, or undefined when its stylesheets were not all read. */
+export function pseudoRulesOf(doc: Doc): PseudoRule[] | undefined {
+  const digest = doc.signals?.css;
+  if (!digest || digest.unreadable > 0 || digest.truncated) return undefined;
+  let rules = pseudoRules.get(digest);
+  if (!rules) {
+    rules = digest.rules
+      .filter((r) => /:(before|after)\b/i.test(r.selector))
+      .map((r) => ({
+        // A selector this engine cannot read may match anything.
+        selectors: (parseSelectors(r.selector) ?? [{ steps: [{ tests: [() => undefined] }], pseudoElement: "before" }]).filter((s) =>
+          /^(before|after)$/.test(s.pseudoElement ?? ""),
+        ),
+        decls: r.decls,
+        ...(r.media ? { media: r.media } : {}),
+      }));
+    pseudoRules.set(digest, rules);
+  }
+  return rules;
+}
+
 /** The declarations of the `::before`/`::after` rules that may apply to the element, or undefined
  *  when the stylesheets were not all read: the capture then cannot say there is none. */
 function pseudoDeclarations(sheet: Sheet, el: El): Record<string, string>[] | undefined {
@@ -299,7 +328,6 @@ function sheetOf(doc: Doc): Sheet {
     const i = index.get(el);
     return i === undefined ? undefined : from?.get(i);
   };
-  const digest = doc.signals?.css;
   const axe = axeContrasts(doc);
   let shot: Image | null | undefined;
   return {
@@ -308,18 +336,7 @@ function sheetOf(doc: Doc): Sheet {
     css: (el) => at(el, doc.signals?.styles)?.css,
     box: (el) => at(el, doc.signals?.boxes),
     painters: doc.signals?.boxes ? paintersOf(doc, index) : [],
-    pseudo:
-      !digest || digest.unreadable > 0 || digest.truncated
-        ? undefined
-        : digest.rules
-            .filter((r) => /:(before|after)\b/i.test(r.selector))
-            .map((r) => ({
-              // A selector this engine cannot read may match anything.
-              selectors: (parseSelectors(r.selector) ?? [{ steps: [{ tests: [() => undefined] }], pseudoElement: "before" }]).filter((s) =>
-                /^(before|after)$/.test(s.pseudoElement ?? ""),
-              ),
-              decls: r.decls,
-            })),
+    pseudo: pseudoRulesOf(doc),
     axe: axe.by,
     axeWhole: axe.whole,
     axeValues: doc.signals?.axe?.contrast !== undefined,
