@@ -38,16 +38,16 @@
   <caption class="sr-only">Commandes d’installation selon l’agent utilisé</caption>
   <thead><tr><th scope="col">Agent</th><th scope="col">Installation</th></tr></thead>
   <tbody>
-    <tr><th scope="row">Claude Code</th><td><code>/plugin marketplace add SocialGouv/ultra11y</code> puis <code>/plugin install ultra11y@ultra11y</code>, dans la conversation</td></tr>
-    <tr><th scope="row">Codex CLI</th><td><code>codex plugin marketplace add SocialGouv/ultra11y</code> puis <code>codex plugin add ultra11y@ultra11y</code>, dans le terminal</td></tr>
+    <tr><th scope="row">Claude Code</th><td><code>/plugin marketplace add SocialGouv-OpenSource/ultra11y</code> puis <code>/plugin install ultra11y@ultra11y</code>, dans la conversation</td></tr>
+    <tr><th scope="row">Codex CLI</th><td><code>codex plugin marketplace add SocialGouv-OpenSource/ultra11y</code> puis <code>codex plugin add ultra11y@ultra11y</code>, dans le terminal</td></tr>
     <tr><th scope="row">OpenCode 1.x et 2.x</th><td><code>npx ultra11y install --opencode</code></td></tr>
-    <tr><th scope="row">Autres agents</th><td><code>npx skills add SocialGouv/ultra11y</code> : les deux <em lang="en">skills</em> seules, sans relecture automatique</td></tr>
+    <tr><th scope="row">Autres agents</th><td><code>npx skills add SocialGouv-OpenSource/ultra11y</code> : les deux <em lang="en">skills</em> seules, sans relecture automatique</td></tr>
   </tbody>
 </table>
 </div>
 <p>Sur Codex, la relecture automatique passe par les <em lang="en">hooks</em>, qu’il faut activer : <code>npx ultra11y install --codex</code> ajoute <code>hooks = true</code> sous <code>[features]</code> dans <code>~/.codex/config.toml</code>. Pour vérifier ce qui est réellement branché, dans chaque agent :</p>
 <pre><code>npx ultra11y status</code></pre>
-<p>Ensuite, demandez simplement à l’agent : « audite ce site selon le RGAA ». Le détail par agent est dans <a href="https://github.com/SocialGouv/ultra11y/blob/main/skills/ultra11y/references/harnesses.md"><code>references/harnesses.md</code></a>.</p>
+<p>Ensuite, demandez simplement à l’agent : « audite ce site selon le RGAA ». Le détail par agent est dans <a href="https://github.com/SocialGouv-OpenSource/ultra11y/blob/main/skills/ultra11y/references/harnesses.md"><code>references/harnesses.md</code></a>.</p>
 
 <h2>Deux skills, un même moteur</h2>
 <p>Une <em lang="en">skill</em> est un mode d’emploi que l’agent charge quand la tâche s’y prête. Les deux embarquent le même moteur, sans installation supplémentaire.</p>
@@ -96,11 +96,11 @@
   <dt>La relecture ne se déclenche pas</dt>
   <dd><code>npx ultra11y status</code> dit quels agents ont le hook. Sur Codex, vérifiez <code>hooks = true</code> sous <code>[features]</code>.</dd>
 </dl>
-<p>Un autre problème ? Décrivez-le, avec la commande tapée et le message affiché, dans une <a href="https://github.com/SocialGouv/ultra11y/issues">demande sur GitHub</a>.</p>
+<p>Un autre problème ? Décrivez-le, avec la commande tapée et le message affiché, dans une <a href="https://github.com/SocialGouv-OpenSource/ultra11y/issues">demande sur GitHub</a>.</p>
 </main>
 <!-- gen:footer -->
 <footer class="site-footer">
-  <p>ultra11y 9.7.1 · licence MIT · <a href="https://github.com/SocialGouv/ultra11y">code source sur GitHub</a> · <a href="https://www.npmjs.com/package/ultra11y">paquet npm</a></p>
+  <p>ultra11y 9.7.1 · licence MIT · <a href="https://github.com/SocialGouv-OpenSource/ultra11y">code source sur GitHub</a> · <a href="https://www.npmjs.com/package/ultra11y">paquet npm</a></p>
   <p>Les chiffres de ce site sont calculés depuis le code à chaque publication (<code>pnpm run build:site</code>). RGAA 4.1.2 © DINUM, Licence Ouverte / Etalab 2.0. Corpus ACT © W3C ACT Rules Community Group.</p>
 </footer>
 <!-- /gen:footer -->

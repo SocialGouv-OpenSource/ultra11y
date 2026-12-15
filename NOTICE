@@ -154,7 +154,7 @@ ultra11y ne contient, ne redistribue et ne télécharge AUCUN fichier du Systèm
 de design de l'État (paquet npm `@gouvfr/dsfr`). Le paquet n'est ni une
 dépendance ni une dépendance de développement d'ultra11y, et aucun de ses
 fichiers n'est copié dans ce dépôt, dans le bundle `scripts/ultra11y.mjs` ou
-dans `dist/`. Le site du projet (socialgouv.github.io/ultra11y, hors .gouv.fr)
+dans `dist/`. Le site du projet (socialgouv-opensource.github.io/ultra11y, hors .gouv.fr)
 garde son apparence neutre.
 
 Pourquoi : `@gouvfr/dsfr` est publié sous licence etalab-2.0, mais il est

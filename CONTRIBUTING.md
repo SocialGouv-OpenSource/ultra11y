@@ -14,7 +14,7 @@ but WCAG never reaches a reader except as that mapping (« RGAA 1.1 (WCAG 1.1.1)
   - `pnpm lint` / `pnpm lint:fix` — Biome
   - `pnpm run build` — bundle the engine (tsup → `scripts/ultra11y.mjs`, mirrored into the skill)
   - `pnpm run check:build` — verify the bundle is reproducible and the skill bundle is intact
-- The engine is **zero runtime dependencies** and **install-free** (`npx skills add SocialGouv/ultra11y`).
+- The engine is **zero runtime dependencies** and **install-free** (`npx skills add SocialGouv-OpenSource/ultra11y`).
   Anything you add must keep that true: data is bundled via static `import`, never read from disk at runtime.
 
 ## The RGAA data

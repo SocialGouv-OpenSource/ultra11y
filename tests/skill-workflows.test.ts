@@ -242,7 +242,7 @@ describe("verify.md teaches the verify gate", () => {
 describe("no doc still points at the removed action", () => {
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
   for (const doc of ["README.md", "skills/ultra11y/references/ci.md", "site/audit.html", "site/installation.html"]) {
-    it(`has no \`uses: SocialGouv/ultra11y@\` in ${doc}`, () => {
+    it(`has no \`uses: SocialGouv-OpenSource/ultra11y@\` in ${doc}`, () => {
       expect(readFileSync(join(ROOT, doc), "utf8")).not.toMatch(/SocialGouv\/ultra11y@/);
     });
   }

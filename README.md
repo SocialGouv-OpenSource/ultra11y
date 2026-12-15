@@ -1,6 +1,6 @@
 # ultra11y — l’audit d’accessibilité RGAA 4.1.2
 
-[![CI](https://github.com/SocialGouv/ultra11y/actions/workflows/ci.yml/badge.svg)](https://github.com/SocialGouv/ultra11y/actions/workflows/ci.yml)
+[![CI](https://github.com/SocialGouv-OpenSource/ultra11y/actions/workflows/ci.yml/badge.svg)](https://github.com/SocialGouv-OpenSource/ultra11y/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/ultra11y?logo=npm)](https://www.npmjs.com/package/ultra11y)
 [![plugin](https://img.shields.io/badge/Claude_Code_·_Codex_·_OpenCode-plugin-6b46c1)](#installer)
 [![node](https://img.shields.io/node/v/ultra11y)](https://nodejs.org)
@@ -19,16 +19,16 @@ Ce que vous obtenez :
 - un dossier par page, avec capture d’écran et chaque non-conformité illustrée ;
 - sur demande, un backlog et des tickets GitHub, GitLab ou Jira.
 
-Documentation complète : **[socialgouv.github.io/ultra11y](https://socialgouv.github.io/ultra11y/)**.
+Documentation complète : **[socialgouv-opensource.github.io/ultra11y](https://socialgouv-opensource.github.io/ultra11y/)**.
 
 ## Installer
 
 | Agent | Installation |
 |---|---|
-| **Claude Code** | `/plugin marketplace add SocialGouv/ultra11y` puis `/plugin install ultra11y@ultra11y` |
-| **Codex CLI** | `codex plugin marketplace add SocialGouv/ultra11y` puis `codex plugin add ultra11y@ultra11y` |
+| **Claude Code** | `/plugin marketplace add SocialGouv-OpenSource/ultra11y` puis `/plugin install ultra11y@ultra11y` |
+| **Codex CLI** | `codex plugin marketplace add SocialGouv-OpenSource/ultra11y` puis `codex plugin add ultra11y@ultra11y` |
 | **OpenCode** 1.x et 2.x | `npx ultra11y install --opencode` |
-| **Autres agents** | `npx skills add SocialGouv/ultra11y` (les skills seules, sans hook) |
+| **Autres agents** | `npx skills add SocialGouv-OpenSource/ultra11y` (les skills seules, sans hook) |
 
 Le plugin apporte deux skills, `ultra11y` (l’audit complet) et `review-a11y` (la revue d’un
 changement), et un **hook** : avant `git commit`, `git push` ou `gh pr create`, il audite le
@@ -154,8 +154,8 @@ qu'il s'agit d'un audit généré par ultra11y. Détail dans `NOTICE`.
 - **Chaque verdict cite sa preuve.** `check` et `verify` rejettent un critère inventé, une
   non-conformité sans élément réel, un « conforme » sur des preuves incomplètes.
 - **Mesuré sur un corpus qu’il n’a pas écrit** (W3C ACT). Chiffres et limites :
-  [Couverture](https://socialgouv.github.io/ultra11y/couverture.html),
-  [Fiabilité](https://socialgouv.github.io/ultra11y/fiabilite.html). Ce n’est pas une
+  [Couverture](https://socialgouv-opensource.github.io/ultra11y/couverture.html),
+  [Fiabilité](https://socialgouv-opensource.github.io/ultra11y/fiabilite.html). Ce n’est pas une
   certification : avant une déclaration officielle, une personne compétente relit les verdicts.
 
 ## Référentiel

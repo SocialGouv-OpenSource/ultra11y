@@ -2,7 +2,7 @@
   "name": "ultra11y",
   "version": "9.7.1",
   "description": "Audit d'accessibilité RGAA 4.1.2, le référentiel de l'État : rapport daté, grille des 106 critères, backlog et tickets. Moteur statique, navigateur et jugement IA contre-vérifié. Il ne déclare jamais conforme ce qu'il n'a pas vérifié. Socle WCAG 2.2 AA.",
-  "homepage": "https://socialgouv.github.io/ultra11y/",
+  "homepage": "https://socialgouv-opensource.github.io/ultra11y/",
   "type": "module",
   "packageManager": "pnpm@10.33.0",
   "bin": {
@@ -79,7 +79,7 @@
   "author": "maxgfr",
   "repository": {
     "type": "git",
-    "url": "https://github.com/SocialGouv/ultra11y"
+    "url": "https://github.com/SocialGouv-OpenSource/ultra11y"
   },
   "dependencies": {
     "@axe-core/playwright": "^4.13.0",
