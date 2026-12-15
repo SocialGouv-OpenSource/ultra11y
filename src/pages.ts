@@ -789,7 +789,8 @@ function adjudicationOnPage(
     if (outcome) {
       // The run-wide citations are other pages' evidence: the page shows only its own. A
       // still-manual run-wide entry (#231) also loses its `reason`: this page is decided.
-      const { pages: _perPage, citations: _runCitations, reason: _runReason, ...rest } = c;
+      // …and its `refusals`, which are about pages whose outcome was refused or withdrawn.
+      const { pages: _perPage, citations: _runCitations, reason: _runReason, refusals: _otherPages, ...rest } = c;
       return [
         {
           ...rest,

@@ -3,17 +3,7 @@ import type { Doc, El } from "../parse/html.js";
 import { attr, boundAttr, hasAttr, hasBoundAttr, hasDynamicSpread, ancestors, descendants, visibleText } from "../parse/html.js";
 import { isIntrinsic } from "../parse/jsx-bridge.js";
 import { buttonFunction, isButton, isFormButton, isImageButton } from "../buttons.js";
-import {
-  accessibleName,
-  mayInjectContent,
-  isButtonInput,
-  isFormField,
-  controlLabel,
-  isHiddenFromAT,
-  isNameExempt,
-  primaryLabelText,
-  visibleLabelText,
-} from "../name.js";
+import { accessibleName, mayInjectContent, isFormField, controlLabel, isHiddenFromAT, isNameExempt, primaryLabelText, visibleLabelText } from "../name.js";
 import { hiddenInSource } from "../exposure.js";
 import type { Rule, RuleFinding } from "./rule.js";
 

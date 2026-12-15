@@ -54519,7 +54519,9 @@ var L3 = {
       "test-unaccounted": "non couvert : aucune citation ne le nomme et aucun motif de non-applicabilit\xE9 n'est donn\xE9",
       "unknown-test": "n'est pas un test de ce crit\xE8re",
       "state-at-rest": "seule la page au repos est cit\xE9e, or ce test porte sur une interaction",
-      "source-only": "exige une page rendue, et cet audit n'en a lu aucune"
+      "source-only": "exige une page rendue, et cet audit n'en a lu aucune",
+      refuted: "retir\xE9e \xE0 la contre-expertise",
+      untried: "jamais mise \xE0 l'\xE9preuve par la contre-expertise"
     }
   },
   en: {
@@ -54532,7 +54534,9 @@ var L3 = {
       "test-unaccounted": "not accounted for: no citation names it, and no reason says it does not apply",
       "unknown-test": "not a test of this criterion",
       "state-at-rest": "only the page at rest is cited, and this test is about an interaction",
-      "source-only": "needs a rendered page, and this audit read none"
+      "source-only": "needs a rendered page, and this audit read none",
+      refuted: "withdrawn on review",
+      untried: "never tried on review"
     }
   }
 };
@@ -55383,7 +55387,7 @@ function adjudicationOnPage(result, adjudication, page) {
     }
     const outcome = c.pages?.[page.id];
     if (outcome) {
-      const { pages: _perPage, citations: _runCitations, reason: _runReason, ...rest } = c;
+      const { pages: _perPage, citations: _runCitations, reason: _runReason, refusals: _otherPages, ...rest } = c;
       return [
         {
           ...rest,
@@ -56168,10 +56172,10 @@ function proposeSample(inputs, opts) {
       [keyOf(b), b.url, b.title ?? "", b.skeleton ?? "", b.html ?? "", b.auth ? 1 : 0]
     )
   );
-  const unique = [];
-  for (const i of sorted) if (!unique.length || keyOf(unique[unique.length - 1]) !== keyOf(i)) unique.push(i);
-  const documents = unique.filter((i) => isDownloadUrl(i.url));
-  const pageInputs = unique.filter((i) => !isDownloadUrl(i.url));
+  const unique2 = [];
+  for (const i of sorted) if (!unique2.length || keyOf(unique2[unique2.length - 1]) !== keyOf(i)) unique2.push(i);
+  const documents = unique2.filter((i) => isDownloadUrl(i.url));
+  const pageInputs = unique2.filter((i) => !isDownloadUrl(i.url));
   const titles = /* @__PURE__ */ new Map();
   for (const i of pageInputs) if (i.title?.trim()) titles.set(keyOf(i), i.title.trim());
   const bare = strippedTitles(titles);
@@ -57766,6 +57770,10 @@ function evidenceFallback(evidence, c, drift) {
     fallback: anchor.representative ? { file: anchor.at.file, line: anchor.at.line, selector: anchor.at.selector ?? c.selector, snippet: anchor.at.snippet } : { file: c.file, line: c.line, selector: anchor.at.selector ?? c.selector }
   };
 }
+function occurrenceFiles(evidence, c, drift) {
+  const at = anchorFor(evidence, c, drift)?.at;
+  return at && recognisablySame(c, at) ? [at.file, ...(at.alsoAt ?? []).map((a2) => a2.slice(0, a2.lastIndexOf(":")))] : [];
+}
 var NC_SEVERITY_DEFAULT = "majeur";
 var MANUAL_REASONS = /* @__PURE__ */ new Set(["needs-rendered-dom", "undecidable"]);
 var VERDICTS = ["C", "NC", "NA", "manual"];
@@ -58276,7 +58284,10 @@ function applyAdjudication(audit, adj, opts = {}) {
   for (const id of itemIssues.keys()) if (!rejectedCriteria.includes(id)) rejectedCriteria.push(id);
   const rejectedSet = notFolded;
   const rejectedWhy = (id) => expected[id] ?? (gapIssues.has(id) ? residualNotInWorklistReason() : residualRejectedReason(itemIssues.get(id)?.[0] ?? "refused by the gate"));
-  const refusedFor = (id) => refusals.has(id) ? { refusals: refusals.get(id) } : {};
+  const refusedFor = (id) => {
+    const all = [...opts.withdrawn?.[id]?.refusals ?? [], ...refusals.get(id) ?? []];
+    return all.length ? { refusals: all } : {};
+  };
   const complete = issues.length === 0 && notInWorklist.length === 0;
   const next = structuredClone(audit);
   const critById = new Map(next.criteria.map((c) => [c.id, c]));
@@ -58304,7 +58315,7 @@ function applyAdjudication(audit, adj, opts = {}) {
           id: it.criteriaId,
           status: "manual",
           reason: it.reason === "needs-rendered-dom" ? "needs-rendered-dom" : "undecidable",
-          justification: it.reason === "needs-rendered-dom" ? residualScanReason() : residualUndecidableReason(),
+          justification: opts.withdrawn?.[it.criteriaId]?.justification ?? (it.reason === "needs-rendered-dom" ? residualScanReason() : residualUndecidableReason()),
           findings: [],
           ...ruledBy(it),
           // #231: the pages it could settle, each re-gated above; the run-wide row stays open.
@@ -58328,7 +58339,7 @@ function applyAdjudication(audit, adj, opts = {}) {
       });
     }
     const alreadyDecided = new Set(
-      audit.packAdjudication?.standard === adj.standard ? audit.packAdjudication.criteria.filter((c) => c.status !== "manual").map((c) => c.id) : []
+      audit.packAdjudication?.standard === adj.standard ? audit.packAdjudication.criteria.filter((c) => c.status !== "manual" || c.pages || c.refusals?.length).map((c) => c.id) : []
     );
     for (const id of notFolded) {
       if (byId2.has(id) || !open.has(id)) continue;
@@ -60246,7 +60257,7 @@ var L10 = {
     naNote: "Rien de ce type dans le p\xE9rim\xE8tre audit\xE9 (aucun tableau, m\xE9dia ou champ, selon le crit\xE8re) : conformes, mais sans rien \xE0 v\xE9rifier. Chaque ligne dit ce qui a \xE9t\xE9 cherch\xE9, pour que l'affirmation reste r\xE9futable.",
     manualTitle: "5. Crit\xE8res \xE0 \xE9valuer (jugement / rendu)",
     manualWarn: "Jugement : `verify --manual` (l'agent d\xE9cide depuis la source, de fa\xE7on gat\xE9e) ; rendu : `scan`. Aucun crit\xE8re n'est marqu\xE9 \xAB conforme \xBB sans justification enregistr\xE9e et gat\xE9e.",
-    refusedTitle: "Conformit\xE9s propos\xE9es et refus\xE9es, faute de preuves collect\xE9es",
+    refusedTitle: "Conformit\xE9s propos\xE9es et refus\xE9es, faute de preuves collect\xE9es ou \xE0 la contre-expertise",
     testsToRule: "tests \xE0 trancher",
     manualSummary: (criteria, tests) => `**${criteria} crit\xE8re(s) / ${tests} test(s) restent \xE0 trancher.** Leur statut et leur r\xE9partition S/R/J figurent dans la grille exhaustive (section E).`,
     manualHowTo: "Worklist compl\xE8te (\xE9nonc\xE9s des tests, notes techniques, glossaire) : `verify --manual --in <audit.json> --out <dir>`.",
@@ -60504,7 +60515,7 @@ var L10 = {
     naNote: "Nothing of that kind in the audited scope (no table, media or form control, depending on the criterion): conforming, with nothing to verify. Each line says what was looked for, so the claim stays falsifiable.",
     manualTitle: "5. Criteria to assess (judgment / rendering)",
     manualWarn: "Judgment: `verify --manual` (the agent decides from source, gated); rendering: `scan`. No criterion is marked \u201Cconforming\u201D without a recorded, gated justification.",
-    refusedTitle: "Conformities proposed and refused, for want of collected evidence",
+    refusedTitle: "Conformities proposed and refused, for want of collected evidence or on review",
     testsToRule: "tests to rule on",
     manualSummary: (criteria, tests) => `**${criteria} criterion(ia) / ${tests} test(s) remain to be ruled on.** Their status and S/R/J split are in the exhaustive grid (section E).`,
     manualHowTo: "Full worklist (test wording, technical notes, glossary): `verify --manual --in <audit.json> --out <dir>`.",
@@ -66174,7 +66185,67 @@ var REASON = {
 var clearing = (rec) => rec.status === "C" || rec.status === "NA";
 var key = (file, line2, selector) => `${file.trim()}|${line2}|${(selector ?? "").trim()}`;
 var findingKey = (f2) => key(f2.file, f2.line, f2.selectorHint);
-function pruneRefuted(audit, standard, items, lang = "en", untried = []) {
+var unique = (xs) => [...new Map(xs.map((x2) => [JSON.stringify(x2), x2])).values()];
+var isWithdrawnOn = (about, page) => about.some((r2) => r2.page === void 0 || r2.page === page);
+function releasedRefs(lost, kept) {
+  const ref = (f2) => `${f2.file}:${f2.line}`;
+  const still = new Set(kept.map(ref));
+  return new Set(lost.map(ref).filter((x2) => !still.has(x2)));
+}
+function pageFailures(pages, keyOf) {
+  const found = Object.values(pages ?? {}).flatMap((p2) => p2.status === "NC" ? p2.findings ?? [] : []);
+  return [...new Map(found.map((f2) => [keyOf(f2), f2])).values()];
+}
+function withdrawFromPages(pages, about, refuted, released) {
+  const kept = {};
+  const refusals = [];
+  let removedFindings = 0;
+  for (const [page, outcome] of Object.entries(pages ?? {})) {
+    if (outcome.status !== "NC" && isWithdrawnOn(about, page)) {
+      const verdict = outcome.status === "NA" ? "NA" : "C";
+      refusals.push(...about.filter((r2) => isWithdrawnOn([r2], page)).map((r2) => ({ ...r2, verdict, page })));
+      continue;
+    }
+    const { findings, notShownHere, ...rest } = outcome;
+    const left = findings?.filter((f2) => !refuted(f2));
+    removedFindings += (findings?.length ?? 0) - (left?.length ?? 0);
+    if (outcome.status === "NC" && !left?.length) continue;
+    const notShown = notShownHere?.filter((ref) => !released.has(ref));
+    kept[page] = { ...rest, ...left ? { findings: left } : {}, ...notShown?.length ? { notShownHere: notShown } : {} };
+  }
+  return { ...Object.keys(kept).length ? { pages: kept } : {}, refusals: unique(refusals), removedFindings };
+}
+function refutedOn(audit, standard, withdrawn, root) {
+  const out = /* @__PURE__ */ new Map();
+  const claims = withdrawn.filter((it) => it.kind === "c");
+  if (!claims.length) return out;
+  const scopes = pagesOf(audit);
+  const cited = claims.filter((it) => !it.refusals?.length && !it.uncited).map((it) => it.criteriaId);
+  const evidence = scopes.length && cited.length ? evidenceForCriteria(audit, cited, { cwd: root, standard, ...audit.scope.diff ? { scope: { diff: audit.scope.diff } } : {} }) : /* @__PURE__ */ new Map();
+  const { citationDrift } = adjudicationLimits(root);
+  const pagesWith = (file) => {
+    const on3 = scopes.filter((p2) => fileOnPage(file, p2)).flatMap((p2) => [p2.id, ...p2.parent ? [p2.parent] : []]);
+    const own = snapshotPageId(file);
+    return on3.length || !own ? on3 : [own];
+  };
+  for (const it of claims) {
+    const note = it.note?.trim();
+    const about = (page) => ({
+      criterion: it.criteriaId,
+      verdict: it.uncited ? "NA" : "C",
+      tests: [],
+      ...page ? { page } : {},
+      cause: "refuted",
+      ...note ? { detail: note } : {}
+    });
+    const cites = it.uncited ? [] : it.citations?.length ? it.citations : [it];
+    const pages = cites.map((c) => [c.file, ...occurrenceFiles(evidence.get(it.criteriaId) ?? [], c, citationDrift)].flatMap(pagesWith));
+    const found = it.refusals?.length ? it.refusals : pages.length && pages.every((p2) => p2.length) ? [...new Set(pages.flat())].map(about) : [about()];
+    out.set(it.criteriaId, unique([...out.get(it.criteriaId) ?? [], ...found]));
+  }
+  return out;
+}
+function pruneRefuted(audit, standard, items, lang = "en", untried = [], root = ".") {
   const next = structuredClone(audit);
   const reason = REASON[lang] ?? REASON.en;
   const withdrawn = items.filter((it) => WITHDRAWN.has((it.verdict ?? "").trim().toLowerCase()));
@@ -66206,40 +66277,62 @@ function pruneRefuted(audit, standard, items, lang = "en", untried = []) {
   const untriedConformities = [];
   let removedFindings = 0;
   const deleted = /* @__PURE__ */ new Set();
+  const promoted = [];
   const acted = /* @__PURE__ */ new Set();
   const human = /* @__PURE__ */ new Set();
+  const covered = refutedOn(audit, standard, withdrawn, root);
+  const taken = {};
+  const withdrawnPages = [];
+  const whyC = (id) => {
+    const refusals = gated.get(id);
+    return withReview(id, refusals ? reason.evidence(refusalsText(refusals, lang)) : withdrawnUncited.has(id) ? reason.na : reason.c);
+  };
   const prune = (rec, setOpen) => {
-    const isAgent = rec.decidedBy === "agent";
     if (rec.decidedBy === "human") human.add(rec.id);
+    if (rec.decidedBy !== "agent") return;
     const drop2 = removedNc.get(rec.id);
-    if (drop2?.size) {
-      if (isAgent) {
-        acted.add(rec.id);
-        const keep = rec.findings.filter((f2) => {
-          const k = findingKey(f2);
-          if (f2.advisory || !drop2.has(k)) return true;
-          deleted.add(`${rec.id}|${k}`);
-          removedFindings++;
-          return false;
-        });
-        rec.findings = keep;
-        if (!keep.some((f2) => !f2.advisory)) {
+    const refuted = (f2) => !f2.advisory && !!drop2?.has(findingKey(f2));
+    const tried = withdrawnC.has(rec.id);
+    const untriedHere = !tried && untriedC.has(rec.id) && clearing(rec);
+    const about = tried ? covered.get(rec.id) ?? [] : untriedHere ? [{ criterion: rec.id, verdict: rec.status === "NA" ? "NA" : "C", tests: [], cause: "untried" }] : [];
+    const keep = (rec.findings ?? []).filter((f2) => !refuted(f2));
+    const lost = (rec.findings ?? []).filter(refuted);
+    const left = withdrawFromPages(rec.pages, about, refuted, releasedRefs(lost, keep));
+    if (left.pages) rec.pages = left.pages;
+    else delete rec.pages;
+    withdrawnPages.push(...left.refusals);
+    let why;
+    if (drop2?.size && rec.status === "NC") {
+      acted.add(rec.id);
+      for (const f2 of lost) deleted.add(`${rec.id}|${findingKey(f2)}`);
+      removedFindings += lost.length;
+      rec.findings = keep;
+      if (!keep.some((f2) => !f2.advisory)) {
+        const own = pageFailures(left.pages, findingKey);
+        if (own.length) {
+          rec.findings = [...keep, ...own];
+          promoted.push(...own);
+        } else {
           reopenedCriteria.push(rec.id);
-          setOpen(withReview(rec.id, reason.nc));
+          why = withReview(rec.id, reason.nc);
         }
       }
     }
-    if (withdrawnC.has(rec.id) && isAgent) {
+    if (tried) {
       acted.add(rec.id);
-      clearedConformities.push(rec.id);
-      const refusals = gated.get(rec.id);
-      setOpen(withReview(rec.id, refusals ? reason.evidence(refusalsText(refusals, lang)) : withdrawnUncited.has(rec.id) ? reason.na : reason.c));
-      if (refusals) rec.refusals = refusals;
-    } else if (untriedC.has(rec.id) && isAgent && clearing(rec)) {
+      if (rec.status !== "NC") {
+        clearedConformities.push(rec.id);
+        why = whyC(rec.id);
+      }
+    } else if (untriedHere) {
       clearedConformities.push(rec.id);
       untriedConformities.push(rec.id);
-      setOpen(reason.untried);
+      why = reason.untried;
     }
+    if (why !== void 0) setOpen(why);
+    const refusals = unique([...rec.refusals ?? [], ...tried && rec.status !== "NC" ? gated.get(rec.id) ?? [] : [], ...left.refusals]);
+    if (refusals.length) rec.refusals = refusals;
+    if (why !== void 0 || about.length) taken[rec.id] = { ...why !== void 0 ? { justification: why } : {}, refusals: about };
   };
   if (!isCore(standard) && next.packAdjudication?.standard === standard) {
     for (const rec of next.packAdjudication.criteria) {
@@ -66248,7 +66341,7 @@ function pruneRefuted(audit, standard, items, lang = "en", untried = []) {
         rec.reason = "undecidable";
         rec.justification = why;
         rec.findings = [];
-        delete rec.decidedBy;
+        if (!rec.pages) delete rec.decidedBy;
         delete rec.citations;
       });
     }
@@ -66270,8 +66363,13 @@ function pruneRefuted(audit, standard, items, lang = "en", untried = []) {
   const skippedEngine = skippedEngineClaims.length;
   if (deleted.size) next.findings = next.findings.filter((f2) => !deleted.has(`${f2.criteriaId}|${findingKey(f2)}`));
   if (isCore(standard)) recomputeTallies(next);
+  const flat = new Set(next.findings.map((f2) => `${f2.criteriaId}|${findingKey(f2)}`));
+  next.findings.push(...promoted.filter((f2) => !flat.has(`${f2.criteriaId}|${findingKey(f2)}`)));
+  for (const id of withdrawnC) if (!taken[id] && !human.has(id)) taken[id] = { justification: whyC(id), refusals: covered.get(id) ?? [] };
   return {
     audit: next,
+    withdrawn: taken,
+    withdrawnPages,
     removedFindings,
     reopenedCriteria,
     clearedConformities,
@@ -66563,8 +66661,9 @@ function mergeLedger(existing2, standard, fresh) {
   for (const e of fresh) byId2.set(e.criteriaId, e);
   return { ...base, schemaVersion: SCHEMA_VERSION, standard, entries: [...byId2.values()] };
 }
-function pruneLedger(ledger, items, reopenedCriteria, clearedConformities, root) {
-  const dropCriteria = /* @__PURE__ */ new Set([...reopenedCriteria, ...clearedConformities]);
+function pruneLedger(ledger, items, reopenedCriteria, clearedConformities, root, taken = {}) {
+  const reopened = new Set(reopenedCriteria);
+  const cleared = new Set(clearedConformities);
   const withdrawn = /* @__PURE__ */ new Map();
   const findingKey2 = (f2) => `${identityFile(f2.file, root)}|${f2.line}|${(f2.selector ?? "").trim()}`;
   for (const item of items) {
@@ -66578,39 +66677,46 @@ function pruneLedger(ledger, items, reopenedCriteria, clearedConformities, root)
   let removedFindings = 0;
   const entries = [];
   for (const entry2 of ledger.entries) {
-    if (dropCriteria.has(entry2.criteriaId)) {
-      removedEntries++;
-      continue;
-    }
-    const anchors = withdrawn.get(entry2.criteriaId);
-    if (!anchors?.size) {
+    const id = entry2.criteriaId;
+    const anchors = withdrawn.get(id);
+    const back = reopened.has(id);
+    const said = taken[id];
+    const about = said?.refusals.length ? said.refusals : cleared.has(id) ? [{ criterion: id, verdict: "C", tests: [], cause: "refuted" }] : [];
+    if (entry2.decidedBy === "human" || !back && !about.length && !anchors?.size) {
       entries.push(entry2);
       continue;
     }
-    const findings = entry2.findings?.filter((finding) => {
-      const keep = !anchors.has(findingKey2(finding));
-      if (!keep) removedFindings++;
-      return keep;
-    });
-    if (entry2.verdict === "NC" && entry2.findings?.length && findings.length === 0) {
-      removedEntries++;
+    const refuted = (f2) => back || !!anchors?.has(findingKey2(f2));
+    const lost = (entry2.findings ?? []).filter(refuted);
+    let findings = entry2.findings?.filter((f2) => !refuted(f2));
+    const left = withdrawFromPages(entry2.pages, about, refuted, releasedRefs(lost, findings ?? []));
+    removedFindings += lost.length + left.removedFindings;
+    if (entry2.verdict === "NC" && lost.length && !findings?.length) findings = pageFailures(left.pages, findingKey2);
+    const open = entry2.verdict === "NC" ? back || lost.length > 0 && !findings?.length : back || about.length > 0;
+    const refusals = [...entry2.refusals ?? [], ...left.refusals];
+    const kept = { ...left.pages ? { pages: left.pages } : {}, ...refusals.length ? { refusals } : {} };
+    const { pages: _pages, refusals: _refusals, ...own } = entry2;
+    if (!open) {
+      entries.push({ ...own, ...findings ? { findings } : {}, ...kept });
       continue;
     }
-    let pages = entry2.pages;
-    if (pages) {
-      const kept = {};
-      for (const [pageId, p2] of Object.entries(pages)) {
-        const pf = p2.findings?.filter((finding) => {
-          const keep = !anchors.has(findingKey2(finding));
-          if (!keep) removedFindings++;
-          return keep;
-        });
-        if (p2.status === "NC" && !pf?.length) continue;
-        kept[pageId] = { ...p2, ...pf?.length ? { findings: pf } : p2.findings?.length ? { findings: [] } : {} };
-      }
-      pages = kept;
-    }
-    entries.push({ ...entry2, ...entry2.findings ? { findings } : {}, ...entry2.pages ? { pages } : {} });
+    if (entry2.verdict !== "manual" || !left.pages) removedEntries++;
+    if (!left.pages) continue;
+    const { evidenceFingerprint: evidenceFingerprint2, evidenceAnchors, evidenceFiles, evidenceCount, date, decidedBy } = entry2;
+    const justification = said?.justification ?? entry2.justification;
+    entries.push({
+      criteriaId: id,
+      verdict: "manual",
+      ...justification ? { justification } : {},
+      reason: "undecidable",
+      ...kept,
+      evidenceFingerprint: evidenceFingerprint2,
+      ...evidenceAnchors !== void 0 ? { evidenceAnchors } : {},
+      ...evidenceFiles ? { evidenceFiles } : {},
+      evidenceCount,
+      date,
+      decidedBy
+    });
   }
   return { ledger: { ...ledger, entries }, removedEntries, removedFindings };
 }
@@ -66625,6 +66731,7 @@ function replayLedger(audit, ledger, opts = {}) {
   const obsolete = [];
   const missing = [];
   const residualReasons = {};
+  const withdrawn = {};
   const root = opts.cwd ?? ".";
   const currentFiles = /* @__PURE__ */ new Map();
   for (const input of audit.scope.inputs) currentFiles.set(identityFile(input, root), input);
@@ -66653,6 +66760,8 @@ function replayLedger(audit, ledger, opts = {}) {
       continue;
     }
     fresh.push(it.criteriaId);
+    if (e.refusals?.length)
+      withdrawn[it.criteriaId] = { ...e.verdict === "manual" && e.justification ? { justification: e.justification } : {}, refusals: e.refusals };
     items.push({
       ...it,
       verdict: e.verdict,
@@ -66675,7 +66784,8 @@ function replayLedger(audit, ledger, opts = {}) {
     stale,
     obsolete,
     missing,
-    residualReasons
+    residualReasons,
+    withdrawn
   };
 }
 
@@ -71143,9 +71253,13 @@ function shownOf(audit, standard, id) {
 }
 var anchorOf = (it) => `${it.file.trim()}|${it.line}|${(it.selector ?? "").trim()}`;
 var findingAnchor = (f2) => `${f2.file.trim()}|${f2.line}|${(f2.selectorHint ?? "").trim()}`;
-function withdrawalLanded(pruned, standard, it) {
+function withdrawalLanded(pruned, standard, it, about) {
   const rec = shownOf(pruned, standard, it.criteriaId);
-  if (it.kind === "c") return !rec || rec.status !== "C" && rec.status !== "NA";
+  if (it.kind === "c") {
+    const pages = isCore(standard) ? void 0 : pruned.packAdjudication?.criteria.find((c) => c.id === it.criteriaId)?.pages;
+    const standing = Object.entries(pages ?? {}).some(([page, o]) => o.status !== "NC" && isWithdrawnOn(about, page));
+    return !standing && (!rec || rec.status !== "C" && rec.status !== "NA");
+  }
   const k = anchorOf(it);
   return !rec?.findings.some((f2) => !f2.advisory && findingAnchor(f2) === k);
 }
@@ -71186,7 +71300,8 @@ function buildTrialSummary(input) {
   const withdrawnAgent = withdrawnNamed.filter((it) => !contested.has(it));
   const applied = [];
   const notApplied = [];
-  for (const it of withdrawnAgent) (input.pruned && withdrawalLanded(input.pruned.audit, standard, it) ? applied : notApplied).push(entry(it));
+  for (const it of withdrawnAgent)
+    (input.pruned && withdrawalLanded(input.pruned.audit, standard, it, dry.withdrawn[it.criteriaId]?.refusals ?? []) ? applied : notApplied).push(entry(it));
   const confirmed = verdicts.filter((it) => !foreign.has(it) && ["supported", "partial"].includes(norm5(it.verdict) ?? "")).map(entry);
   const contestedEngine = verdicts.filter((it) => contested.has(it) && !foreign.has(it)).map(entry);
   const untried = [
@@ -72396,7 +72511,8 @@ Options:
                      .ultra11y/verdicts/<standard>.json). Replay re-derives the evidence
                      and re-runs the same gate; a verdict whose evidence changed is
                      dropped as stale and its criterion says so. With verify --prune,
-                     withdrawn claims are removed from the ledger as well
+                     withdrawn claims are removed from the ledger as well, with the
+                     page outcomes they cover; the other pages keep theirs
   --conformities <file>
                      verify: the CLAIMED CONFORMITIES to put on trial \u2014 an audit, verdict
                      ledger or adjudication file. Defaults to --in's current audit, then the
@@ -72942,7 +73058,8 @@ Options :
                      .ultra11y/verdicts/<standard>.json). Le rejeu re-d\xE9rive les preuves
                      et relance la m\xEAme barri\xE8re ; un verdict dont la preuve a chang\xE9 est
                      \xE9cart\xE9 comme p\xE9rim\xE9 et son crit\xE8re le signale. Avec verify --prune,
-                     les affirmations retir\xE9es sont aussi supprim\xE9es du registre
+                     les affirmations retir\xE9es sont aussi supprim\xE9es du registre, avec les
+                     verdicts de page qu'elles couvrent ; les autres pages gardent le leur
   --conformities <file>
                      verify : les CONFORMIT\xC9S REVENDIQU\xC9ES \xE0 mettre en proc\xE8s \u2014 un audit, un
                      registre de verdicts ou un fichier d'arbitrage. Par d\xE9faut, l'audit
@@ -75349,7 +75466,8 @@ function applyPrune(p2, standard, items, lang, untried = []) {
     console.error(M2.fileNotFoundOrInvalid("verify", "--in", inFlag, resolveLang(p2.flags)));
     return void 0;
   }
-  const pruned = pruneRefuted(audit, standard, items, lang, untried);
+  const root = typeof p2.flags.cwd === "string" ? p2.flags.cwd : ".";
+  const pruned = pruneRefuted(audit, standard, items, lang, untried, root);
   const ledgerFile = ledgerTarget(p2, standard);
   let ledgerRepair;
   if (ledgerFile) {
@@ -75366,8 +75484,7 @@ function applyPrune(p2, standard, items, lang, untried = []) {
       );
       return void 0;
     }
-    const root = typeof p2.flags.cwd === "string" ? p2.flags.cwd : ".";
-    ledgerRepair = pruneLedger(ledger, items, pruned.reopenedCriteria, pruned.clearedConformities, root);
+    ledgerRepair = pruneLedger(ledger, items, pruned.reopenedCriteria, pruned.clearedConformities, root, pruned.withdrawn);
   }
   const out = typeof p2.flags.out === "string" ? p2.flags.out : ".";
   mkdirSync21(out, { recursive: true });
@@ -75385,6 +75502,10 @@ function applyPrune(p2, standard, items, lang, untried = []) {
       lang === "fr" ? `\u2713 Contre-expertise appliqu\xE9e : ${pruned.removedFindings} non-conformit\xE9(s) supprim\xE9e(s), ${reopened.length} crit\xE8re(s) de retour \xE0 \xAB \xE0 \xE9valuer \xBB${pruned.untriedConformities.length ? ` (dont ${pruned.untriedConformities.length} conformit\xE9(s) jamais mise(s) \xE0 l'\xE9preuve)` : ""}.` : `\u2713 Trial applied: ${pruned.removedFindings} non-conformity(ies) deleted, ${reopened.length} criterion(ia) back to \u201Cto assess\u201D${pruned.untriedConformities.length ? ` (${pruned.untriedConformities.length} of them conformity(ies) never tried)` : ""}.`
     );
     if (reopened.length) console.log(`  ${reopened.join(", ")}`);
+    if (pruned.withdrawnPages.length) {
+      console.log(lang === "fr" ? "  Verdicts de page retir\xE9s avec elles :" : "  Page outcomes withdrawn with them:");
+      for (const r2 of pruned.withdrawnPages) console.log(`  - ${r2.criterion}${lang === "fr" ? " : " : ": "}${refusalText(r2, lang)}`);
+    }
     if (pruned.skippedEngine)
       console.error(
         lang === "fr" ? `\u26A0 ${pruned.skippedEngine} verdict(s) r\xE9fut\xE9(s) visent une d\xE9cision du moteur \u2014 non modifi\xE9s : un crit\xE8re que le moteur tranche est recalcul\xE9 \xE0 chaque run, et un faux positif se corrige dans la r\xE8gle.` : `\u26A0 ${pruned.skippedEngine} refuted verdict(s) name an ENGINE decision \u2014 left untouched: a criterion the engine decides is recomputed every run, and a false positive is fixed in the rule.`
@@ -75737,7 +75858,7 @@ function replayLedgerFile(p2, ledger, lang) {
   const standard = resolveStandard(p2.flags.standard) ?? ledger.standard;
   refreshCollection(audit, cwd);
   const rp = replayLedger(audit, ledger, { cwd, standard });
-  const r2 = applyAdjudication(audit, rp.adj, { cwd, strict: p2.flags.strict === true, residualReasons: rp.residualReasons });
+  const r2 = applyAdjudication(audit, rp.adj, { cwd, strict: p2.flags.strict === true, residualReasons: rp.residualReasons, withdrawn: rp.withdrawn });
   if (!r2.ok && (p2.flags.strict === true || r2.applied + r2.stillManual === 0)) {
     if (p2.flags.json) console.log(JSON.stringify({ ...r2, replay: rp }, null, 2));
     else {

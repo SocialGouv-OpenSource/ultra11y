@@ -46,7 +46,8 @@ import {
 } from "./adjudicate.js";
 import { PAGES_DIR } from "./snapshot.js";
 import { CORE, type StandardId } from "./standards/index.js";
-import type { AuditResult, Auditor, VerdictSupport } from "./types.js";
+import { pageFailures, releasedRefs, withdrawFromPages } from "./refute.js";
+import type { AuditResult, Auditor, VerdictRefusal, VerdictSupport, Withdrawal } from "./types.js";
 import { SCHEMA_VERSION } from "./types.js";
 import { repoRelative } from "./util.js";
 import { recordedSupport } from "./verdict-support.js";
@@ -136,6 +137,8 @@ export interface LedgerEntry extends VerdictSupport {
    *  including against the CURRENT audit's page ids, so a page that vanished from the sample
    *  refuses there, fail-closed. */
   pages?: Record<string, LedgerPageEntry>;
+  /** The page outcomes a counter-review withdrew from this verdict (#287). Set by `pruneLedger`. */
+  refusals?: VerdictRefusal[];
 }
 
 export interface VerdictLedger {
@@ -557,18 +560,23 @@ export interface PrunedLedgerResult {
 
 /** Remove claims withdrawn by `verify --prune` from the reusable verdict ledger too.
  * Otherwise the repaired audit is honest for one run, then the next replay resurrects the
- * exact claim the independent reviewer rejected. Reopened criteria are deleted wholesale;
- * a criterion that remains NC keeps only its still-supported findings. Both sides are keyed on
- * `identityFile` against the audited `root`: the todo comes from a fresh harvest, the ledger
- * from whatever machine recorded it. */
+ * exact claim the independent reviewer rejected. A reopened criterion is deleted, unless pages the
+ * trial did not concern keep their outcome (#287): the entry then replays as « to assess » with
+ * those pages and the reason. A criterion that remains NC keeps only its still-supported findings.
+ * A named human's entry is never touched: the trial does not overturn it.
+ *
+ * Both sides are keyed on `identityFile` against the audited `root`: the todo comes from a fresh
+ * harvest, the ledger from whatever machine recorded it. `taken` is what `pruneRefuted` withdrew. */
 export function pruneLedger(
   ledger: VerdictLedger,
   items: VerifyItem[],
   reopenedCriteria: readonly string[],
   clearedConformities: readonly string[],
   root?: string,
+  taken: Record<string, Withdrawal> = {},
 ): PrunedLedgerResult {
-  const dropCriteria = new Set([...reopenedCriteria, ...clearedConformities]);
+  const reopened = new Set(reopenedCriteria);
+  const cleared = new Set(clearedConformities);
   const withdrawn = new Map<string, Set<string>>();
   const findingKey = (f: { file: string; line: number; selector?: string }) => `${identityFile(f.file, root)}|${f.line}|${(f.selector ?? "").trim()}`;
   for (const item of items) {
@@ -583,46 +591,53 @@ export function pruneLedger(
   let removedFindings = 0;
   const entries: LedgerEntry[] = [];
   for (const entry of ledger.entries) {
-    if (dropCriteria.has(entry.criteriaId)) {
-      removedEntries++;
-      continue;
-    }
-    const anchors = withdrawn.get(entry.criteriaId);
-    if (!anchors?.size) {
+    const id = entry.criteriaId;
+    const anchors = withdrawn.get(id);
+    const back = reopened.has(id);
+    const said = taken[id];
+    const about: VerdictRefusal[] = said?.refusals.length
+      ? said.refusals
+      : cleared.has(id)
+        ? [{ criterion: id, verdict: "C", tests: [], cause: "refuted" }]
+        : [];
+    if (entry.decidedBy === "human" || (!back && !about.length && !anchors?.size)) {
       entries.push(entry);
       continue;
     }
-    // The run-level findings, pruned by the same anchor keys as before. An entry carrying none
-    // is untouched here — the original short-circuit kept it whole, and pages are the only
-    // reason to look further.
-    const findings = entry.findings?.filter((finding) => {
-      const keep = !anchors.has(findingKey(finding));
-      if (!keep) removedFindings++;
-      return keep;
-    });
-    if (entry.verdict === "NC" && entry.findings?.length && findings!.length === 0) {
-      removedEntries++;
+    const refuted = (f: AgentFinding): boolean => back || !!anchors?.has(findingKey(f));
+    const lost = (entry.findings ?? []).filter(refuted);
+    let findings = entry.findings?.filter((f) => !refuted(f));
+    // The PER-PAGE outcomes (#197), by the very rule the audit's own are repaired with.
+    const left = withdrawFromPages(entry.pages, about, refuted, releasedRefs(lost, findings ?? []));
+    removedFindings += lost.length + left.removedFindings;
+    // An NC with no finding left must not replay, unless a page's own failure still stands: the
+    // run-wide verdict then rests on it, as the audit's does.
+    if (entry.verdict === "NC" && lost.length && !findings?.length) findings = pageFailures(left.pages, findingKey);
+    const open = entry.verdict === "NC" ? back || (lost.length > 0 && !findings?.length) : back || about.length > 0;
+    const refusals = [...(entry.refusals ?? []), ...left.refusals];
+    const kept = { ...(left.pages ? { pages: left.pages } : {}), ...(refusals.length ? { refusals } : {}) };
+    const { pages: _pages, refusals: _refusals, ...own } = entry;
+    if (!open) {
+      entries.push({ ...own, ...(findings ? { findings } : {}), ...kept });
       continue;
     }
-    // …and the PER-PAGE outcomes (#197): each page's findings are withdrawn by the same anchor
-    // keys. A page entry ruled NC left with zero findings must be DROPPED — an NC with no
-    // finding must not replay, page or run — while a C/NA page entry survives; its claim was
-    // never anchored on the withdrawn findings to begin with.
-    let pages = entry.pages;
-    if (pages) {
-      const kept: Record<string, LedgerPageEntry> = {};
-      for (const [pageId, p] of Object.entries(pages)) {
-        const pf = p.findings?.filter((finding) => {
-          const keep = !anchors.has(findingKey(finding));
-          if (!keep) removedFindings++;
-          return keep;
-        });
-        if (p.status === "NC" && !pf?.length) continue;
-        kept[pageId] = { ...p, ...(pf?.length ? { findings: pf } : p.findings?.length ? { findings: [] } : {}) };
-      }
-      pages = kept;
-    }
-    entries.push({ ...entry, ...(entry.findings ? { findings: findings! } : {}), ...(entry.pages ? { pages: pages! } : {}) });
+    if (entry.verdict !== "manual" || !left.pages) removedEntries++;
+    if (!left.pages) continue;
+    const { evidenceFingerprint, evidenceAnchors, evidenceFiles, evidenceCount, date, decidedBy } = entry;
+    const justification = said?.justification ?? entry.justification;
+    entries.push({
+      criteriaId: id,
+      verdict: "manual",
+      ...(justification ? { justification } : {}),
+      reason: "undecidable",
+      ...kept,
+      evidenceFingerprint,
+      ...(evidenceAnchors !== undefined ? { evidenceAnchors } : {}),
+      ...(evidenceFiles ? { evidenceFiles } : {}),
+      evidenceCount,
+      date,
+      decidedBy,
+    });
   }
   return { ledger: { ...ledger, entries }, removedEntries, removedFindings };
 }
@@ -643,6 +658,8 @@ export interface ReplayResult {
   /** Per-criterion residual reasons for everything that did NOT fold, ready to hand to
    *  `applyAdjudication`. */
   residualReasons: Record<string, string>;
+  /** What a counter-review withdrew from the replayed verdicts, for `applyAdjudication` to say. */
+  withdrawn: Record<string, Withdrawal>;
 }
 
 /** Rebuild a ledger into an adjudication for THIS audit, dropping what no longer holds.
@@ -664,6 +681,7 @@ export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { 
   const obsolete: string[] = [];
   const missing: string[] = [];
   const residualReasons: Record<string, string> = {};
+  const withdrawn: Record<string, Withdrawal> = {};
   // Whether this run read everything it says it read. The subset rule below is only sound over
   // a complete harvest — see `verdictStillHolds`.
   // Today's spelling of every audited input, keyed on its ledger identity: a capture by its
@@ -705,6 +723,8 @@ export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { 
       continue;
     }
     fresh.push(it.criteriaId);
+    if (e.refusals?.length)
+      withdrawn[it.criteriaId] = { ...(e.verdict === "manual" && e.justification ? { justification: e.justification } : {}), refusals: e.refusals };
     // Rebuild the item on TODAY's harvested evidence, carrying only the decision from the
     // ledger. The stored citations still have to be found among that evidence, which is what
     // makes the replay a re-verification rather than a restore.
@@ -732,5 +752,6 @@ export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { 
     obsolete,
     missing,
     residualReasons,
+    withdrawn,
   };
 }

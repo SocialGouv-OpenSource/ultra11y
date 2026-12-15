@@ -3271,7 +3271,10 @@ function applyPrune(p: ParsedArgs, standard: StandardId, items: VerifyItem[], la
     console.error(M.fileNotFoundOrInvalid("verify", "--in", inFlag, resolveLang(p.flags)));
     return undefined;
   }
-  const pruned = pruneRefuted(audit, standard, items, lang, untried);
+  // The audited root: the captures the claims rest on are read there, and the ledger may have been
+  // recorded anywhere.
+  const root = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : ".";
+  const pruned = pruneRefuted(audit, standard, items, lang, untried, root);
   const ledgerFile = ledgerTarget(p, standard);
   let ledgerRepair: ReturnType<typeof pruneLedger> | undefined;
   if (ledgerFile) {
@@ -3297,10 +3300,7 @@ function applyPrune(p: ParsedArgs, standard: StandardId, items: VerifyItem[], la
       );
       return undefined;
     }
-    // Keyed on the audited root on both sides: the todo was harvested here, the ledger may
-    // have been recorded anywhere.
-    const root = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : ".";
-    ledgerRepair = pruneLedger(ledger, items, pruned.reopenedCriteria, pruned.clearedConformities, root);
+    ledgerRepair = pruneLedger(ledger, items, pruned.reopenedCriteria, pruned.clearedConformities, root, pruned.withdrawn);
   }
   const out = typeof p.flags.out === "string" ? (p.flags.out as string) : ".";
   mkdirSync(out, { recursive: true });
@@ -3322,6 +3322,10 @@ function applyPrune(p: ParsedArgs, standard: StandardId, items: VerifyItem[], la
         : `✓ Trial applied: ${pruned.removedFindings} non-conformity(ies) deleted, ${reopened.length} criterion(ia) back to “to assess”${pruned.untriedConformities.length ? ` (${pruned.untriedConformities.length} of them conformity(ies) never tried)` : ""}.`,
     );
     if (reopened.length) console.log(`  ${reopened.join(", ")}`);
+    if (pruned.withdrawnPages.length) {
+      console.log(lang === "fr" ? "  Verdicts de page retirés avec elles :" : "  Page outcomes withdrawn with them:");
+      for (const r of pruned.withdrawnPages) console.log(`  - ${r.criterion}${lang === "fr" ? " : " : ": "}${refusalText(r, lang)}`);
+    }
     // A withdrawn claim against an ENGINE verdict is left alone on purpose (src/refute.ts),
     // and saying so is the difference between « handled » and « silently dropped ».
     if (pruned.skippedEngine)
@@ -3853,7 +3857,7 @@ function replayLedgerFile(p: ParsedArgs, ledger: VerdictLedger, lang: Lang): num
   const standard = resolveStandard(p.flags.standard) ?? ledger.standard;
   refreshCollection(audit, cwd);
   const rp = replayLedger(audit, ledger, { cwd, standard });
-  const r = applyAdjudication(audit, rp.adj, { cwd, strict: p.flags.strict === true, residualReasons: rp.residualReasons });
+  const r = applyAdjudication(audit, rp.adj, { cwd, strict: p.flags.strict === true, residualReasons: rp.residualReasons, withdrawn: rp.withdrawn });
 
   if (!r.ok && (p.flags.strict === true || r.applied + r.stillManual === 0)) {
     if (p.flags.json) console.log(JSON.stringify({ ...r, replay: rp }, null, 2));

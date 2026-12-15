@@ -15,7 +15,6 @@ import type {
   Severity,
 } from "./types.js";
 import { automaticPassRate } from "./rates.js";
-import { isAdjudicated } from "./types.js";
 import { restoreClosures } from "./verdict-support.js";
 import { mergeDocumentAudit } from "./documents.js";
 import { type Doc, lineStartsOf, lineColAt } from "./parse/html.js";

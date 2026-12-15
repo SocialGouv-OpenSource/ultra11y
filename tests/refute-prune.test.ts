@@ -29,7 +29,6 @@ import type { AuditResult } from "../src/types.js";
 import { derivePackResults } from "../src/standards/index.js";
 import { citing, restDecides } from "./clearing.js";
 import { auditCaptures, wholeCapture, writeSnapshot } from "./complete-capture.js";
-import { PAGES_DIR } from "../src/snapshot.js";
 
 const dir = mkdtempSync(join(tmpdir(), "u11y-prune-"));
 // A whole capture: what a conformity rests on has to have been collected (#242).
