@@ -242,6 +242,26 @@ Une capture sans `styles.json` ni `boxes.json` ne dit que ce que le balisage mas
 (`hidden`, `aria-hidden`, style en ligne) ; le reste est inconnu. Deux limites : la capture ne dit
 pas si une fenêtre ouverte est modale, ni si un `clip-path` ou un autre élément recouvre le contenu.
 
+### L’information donnée par la couleur (3.1)
+
+Le moteur ne prononce jamais 3.1 : qu’une couleur porte une information, et que la page ne la donne
+pas autrement un peu plus loin (« 2 / 3 » au-dessus des pastilles), ne se lit dans aucun style calculé.
+Le brief donne en revanche ce que la capture **mesure**, pour chaque élément auquel le balisage donne un
+état (`aria-current`, `aria-selected`, `aria-pressed`, classe `is-active`, badge de succès ou d’erreur…) :
+
+- l’élément est comparé à ses voisins dans un autre état (les autres pastilles, la même cellule des
+  autres lignes), puis à lui-même dans une autre capture de la même adresse (`journey run`) ;
+- la comparaison porte sur la taille, la position, la bordure, l’arrondi, la graisse, le dessin, les
+  pseudo-éléments et le texte **visible**. « COLOUR ONLY » veut dire que seule la couleur change ; « something
+  other than colour » nomme l’autre indice ; « NOT SETTLED » nomme ce que la capture ne permet pas de
+  trancher (feuille de style illisible, image de fond différente) ;
+- un état ARIA ou un texte masqué n’est **pas** un indice visuel et n’est jamais compté comme tel ; un
+  rapport de contraste non plus, qui relève de 3.2 et 3.3.
+
+Les petites marques répétées que rien n’annonce dans le balisage (pastilles rouges et vertes, légende d’un
+graphique) sont relevées quand seule leur couleur les distingue. Le brief rappelle qu’une décoration sans
+information n’est pas concernée. Une capture plus ancienne n’a pas enregistré l’arrondi : le brief le dit.
+
 ### L’étiquette de chaque champ, dans l’état qui le montre
 
 `audit` associe un `<label>` à un champ comme le fait le navigateur : `for` désigne le **premier**

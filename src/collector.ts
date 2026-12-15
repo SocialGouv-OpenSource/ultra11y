@@ -63,6 +63,16 @@ export const COLLECTED_CSS: readonly string[] = [
   "appearance",
   "colorScheme",
   "accentColor",
+  // What tells two elements apart besides colour (#265): the shape of the box, the typeface, and
+  // the lines of a chart.
+  "borderRadius",
+  "transform",
+  "clipPath",
+  "maskImage",
+  "fontFamily",
+  "stroke",
+  "strokeWidth",
+  "strokeDasharray",
 ];
 
 // Bound on elements measured. A 20k-element page would otherwise write a styles.json far

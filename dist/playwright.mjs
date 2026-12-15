@@ -108,7 +108,17 @@ var COLLECTED_CSS = [
   "fill",
   "appearance",
   "colorScheme",
-  "accentColor"
+  "accentColor",
+  // What tells two elements apart besides colour (#265): the shape of the box, the typeface, and
+  // the lines of a chart.
+  "borderRadius",
+  "transform",
+  "clipPath",
+  "maskImage",
+  "fontFamily",
+  "stroke",
+  "strokeWidth",
+  "strokeDasharray"
 ];
 var COLLECT_MAX_ELEMENTS = 5e3;
 var LOADING_STATE = `(() => {
