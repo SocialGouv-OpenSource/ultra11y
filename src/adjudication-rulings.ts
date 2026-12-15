@@ -17,7 +17,9 @@
 //     criterion's own particular case makes them NA;
 //   • 12.3 — the same placeholder links were charged again, majeur, in the site map.
 //   • 1.1 / 1.2 — an image that is the only content of an unnamed link was charged as an
-//     informative image without alternative, on top of the link's own 6.2 (#247).
+//     informative image without alternative, on top of the link's own 6.2 (#247);
+//   • 1.2 / 1.3 — a decorative image whose alt copies its neighbour was not seen, and a present
+//     alt was taken for a relevant one (#248).
 //
 // Each entry below is a ruling NOTE, not a new rule: `grounds` holds the standard's own words
 // it rests on, copied verbatim from the vendored pack (src/data/standards/rgaa.json and its
@@ -48,9 +50,14 @@ export const PACK_RULINGS: Record<string, Record<string, PackRuling>> = {
           "Une image qui est le SEUL contenu d'un lien n'est pas jugée ici : son alternative est l'intitulé du lien, jugée en 6.2 (lien sans intitulé) ou 6.1 (intitulé qui n'explique pas le lien). N'en faites pas une NC 1.1 de plus : ce serait compter deux fois le même défaut. Le signal `axe:image-alt` ne dit pas si l'image est dans un lien : vérifiez-le avant de la citer. Les autres images de la page gardent leur propre jugement : une image autonome porteuse d'information sans alternative reste une NC 1.1.",
           "An image that is the ONLY content of a link is not judged here: its alternative is the link's name, judged under 6.2 (a link with no name) or 6.1 (a name that does not explain the link). Do not add a 1.1 NC for it: that would count one defect twice. The `axe:image-alt` signal does not say whether the image is in a link: check before citing it. The other images of the page keep their own ruling: a standalone informative image with no alternative is still a 1.1 NC.",
         ),
+        q(
+          "`LEAD` (piste) dans une preuve : un motif d'ouvrir l'image, jamais une NC. Une image déclarée décorative (`alt=\"\"`, `aria-hidden`) n'échoue en 1.1 que si vous établissez, sur l'image elle-même, quelle information elle véhicule et que ni le texte voisin ni la légende ne donnent. Si l'image n'a pas pu être vue et que le contexte ne tranche pas, le rôle est inconnu : `manual`, avec ce qui manque.",
+          'A `LEAD` in a piece of evidence is a reason to open the image, never an NC. An image declared decorative (`alt=""`, `aria-hidden`) fails 1.1 only if you establish, on the image itself, which information it carries that neither the neighbouring text nor the caption gives. If the image could not be seen and the context does not settle it, the role is unknown: `manual`, with what is missing.',
+        ),
       ],
       grounds: [
         "Note 1 : lorsque l’image est le seul contenu d’un lien, son alternative est l’intitulé du lien. Dans ce cas, l’alternative de l’image devrait être évaluée avec la thématique « Liens ».",
+        "Image qui véhicule une information nécessaire à la compréhension du contenu auquel elle est associée.",
       ],
     },
     "1.2": {
@@ -59,10 +66,38 @@ export const PACK_RULINGS: Record<string, Record<string, PackRuling>> = {
           'Une image de décoration avec `alt=""` dans un lien sans intitulé est CONFORME à 1.2.1 : c\'est le lien qui échoue, en 6.2. Ne demandez pas une alternative qui répète le texte ou le titre voisin pour nommer le lien ; la correction est de donner un intitulé au lien, ou de le réunir avec le lien voisin qui mène au même endroit.',
           'A decorative image with `alt=""` in a link with no name PASSES 1.2.1: the link is what fails, under 6.2. Do not ask for an alternative that repeats the neighbouring text or heading in order to name the link; the fix is to name the link, or to merge it with the neighbouring link that leads to the same place.',
         ),
+        q(
+          "Une image de décoration avec une alternative NON vide échoue à 1.2.1 : une illustration dont l'`alt` recopie le titre ou le texte voisin, un ornement nommé dans un bandeau de consentement. C'est un constat par image, quel que soit le statut de 1.1 pour elle : examinez chaque occurrence, un défaut trouvé sur une autre image ne vaut pas pour celle-ci. La redondance et la taille sont des indices, pas la preuve : établissez que l'image n'ajoute rien, d'après ce qu'elle montre et le contenu voisin. Une image légendée sort de 1.2, et `aria-hidden=\"true\"` ou `role=\"presentation\"` suffit à 1.2.1 même avec un `alt`.",
+          'A decorative image with a NON-empty alternative fails 1.2.1: an illustration whose `alt` copies the neighbouring heading or text, a named ornament in a consent banner. It is one finding per image, whatever the status of 1.1 for it: examine every occurrence, a defect found on another image says nothing of this one. Redundancy and size are clues, not the proof: establish that the image adds nothing, from what it shows and the content beside it. A captioned image is outside 1.2, and `aria-hidden="true"` or `role="presentation"` is enough for 1.2.1 even with an `alt`.',
+        ),
+        q(
+          "Recommandez `alt=\"\"` seulement une fois la décoration établie. Tant que le rôle est incertain, n'effacez rien : laissez `manual` et dites ce qu'il faut voir. Une image qui nomme un lien ou un bouton est fonctionnelle, jamais décorative : vider son `alt` ôterait le nom du contrôle.",
+          'Recommend `alt=""` only once the decoration is established. While the role is uncertain, erase nothing: leave `manual` and say what has to be seen. An image that names a link or a button is functional, never decorative: emptying its `alt` would remove the name of the control.',
+        ),
       ],
       grounds: [
+        "Image n’ayant aucune fonction et ne véhiculant aucune information particulière par rapport au contenu auquel elle est associée.",
+        "Une image d’illustration n’apportant aucune information nécessaire à la compréhension du texte auquel elle est associée.",
+        "Dans ce cas le critère 1.2 est non applicable.",
         'La balise `<img>` possède un attribut `alt` vide (`alt=""`) et est dépourvue de tout autre attribut permettant de fournir une [alternative textuelle](#alternative-textuelle-image) ;',
         "Une manière de traiter ce type de liens est d’inclure l’image dans le lien texte de façon à constituer un lien composite, ce qui évitera la redondance.",
+      ],
+    },
+    "1.3": {
+      notes: [
+        q(
+          "Une alternative présente ne rend pas 1.3 conforme : comparez-la à ce que l'image montre (capture, fichier) et au contenu voisin. Un nom de fichier (« IMG_2041 »), un mot générique (« image ») ou une description d'autre chose échoue à 1.3 si l'image porte de l'information. Sans avoir vu l'image, un `alt` plausible ne prouve rien : `manual`, pas `C` ; le nom du fichier ne remplace pas l'image.",
+          "An alternative that is present does not make 1.3 pass: compare it with what the image shows (screenshot, file) and with the content beside it. A file name (« IMG_2041 »), a generic word (« image ») or a description of something else fails 1.3 when the image carries information. Without having seen the image, a plausible `alt` proves nothing: `manual`, not `C`; the file name does not stand in for the image.",
+        ),
+        q(
+          "Un fait, un critère. Pas d'alternative sur une image informative : 1.1 seul. Une alternative sur une image de décoration : 1.2 seul, même si elle est redondante ou mal rédigée. Une alternative non pertinente sur une image informative : 1.3 seul. L'alternative d'une image qui est le seul contenu d'un lien ou d'un bouton est l'intitulé de ce contrôle : jugez-la en 6.1 pour un lien, en 11.9 pour un bouton de formulaire, en 7.1 pour un bouton géré par un script.",
+          "One fact, one criterion. No alternative on an informative image: 1.1 alone. An alternative on a decorative image: 1.2 alone, even when it is redundant or badly written. An irrelevant alternative on an informative image: 1.3 alone. The alternative of an image that is the only content of a link or button is the name of that control: judge it under 6.1 for a link, 11.9 for a form button, 7.1 for a script-driven button.",
+        ),
+      ],
+      grounds: [
+        "S’il est présent, le contenu de l’attribut `alt` est pertinent ;",
+        "Pour une image porteuse d’information, l’alternative textuelle apporte l’information nécessaire à la compréhension du contenu qu’elle véhicule ;",
+        "l’alternative de l’image est l’intitulé du bouton.",
       ],
     },
     "6.1": {

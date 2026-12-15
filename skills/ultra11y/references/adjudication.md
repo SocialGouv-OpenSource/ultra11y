@@ -41,8 +41,9 @@ travail et cette page ne peuvent jamais diverger. Trois règles gouvernent chaqu
 **Notes de décision.**
 
 - Une image qui est le SEUL contenu d'un lien n'est pas jugée ici : son alternative est l'intitulé du lien, jugée en 6.2 (lien sans intitulé) ou 6.1 (intitulé qui n'explique pas le lien). N'en faites pas une NC 1.1 de plus : ce serait compter deux fois le même défaut. Le signal `axe:image-alt` ne dit pas si l'image est dans un lien : vérifiez-le avant de la citer. Les autres images de la page gardent leur propre jugement : une image autonome porteuse d'information sans alternative reste une NC 1.1.
+- `LEAD` (piste) dans une preuve : un motif d'ouvrir l'image, jamais une NC. Une image déclarée décorative (`alt=""`, `aria-hidden`) n'échoue en 1.1 que si vous établissez, sur l'image elle-même, quelle information elle véhicule et que ni le texte voisin ni la légende ne donnent. Si l'image n'a pas pu être vue et que le contexte ne tranche pas, le rôle est inconnu : `manual`, avec ce qui manque.
 
-**Fondements.** « Note 1 : lorsque l’image est le seul contenu d’un lien, son alternative est l’intitulé du lien. Dans ce cas, l’alternative de l’image devrait être évaluée avec la thématique « Liens ». »
+**Fondements.** « Note 1 : lorsque l’image est le seul contenu d’un lien, son alternative est l’intitulé du lien. Dans ce cas, l’alternative de l’image devrait être évaluée avec la thématique « Liens ». » · « Image qui véhicule une information nécessaire à la compréhension du contenu auquel elle est associée. »
 
 **Protocole hérité — critère de succès WCAG 1.1.1 (Contenu non textuel).**
 
@@ -63,8 +64,10 @@ travail et cette page ne peuvent jamais diverger. Trois règles gouvernent chaqu
 **Notes de décision.**
 
 - Une image de décoration avec `alt=""` dans un lien sans intitulé est CONFORME à 1.2.1 : c'est le lien qui échoue, en 6.2. Ne demandez pas une alternative qui répète le texte ou le titre voisin pour nommer le lien ; la correction est de donner un intitulé au lien, ou de le réunir avec le lien voisin qui mène au même endroit.
+- Une image de décoration avec une alternative NON vide échoue à 1.2.1 : une illustration dont l'`alt` recopie le titre ou le texte voisin, un ornement nommé dans un bandeau de consentement. C'est un constat par image, quel que soit le statut de 1.1 pour elle : examinez chaque occurrence, un défaut trouvé sur une autre image ne vaut pas pour celle-ci. La redondance et la taille sont des indices, pas la preuve : établissez que l'image n'ajoute rien, d'après ce qu'elle montre et le contenu voisin. Une image légendée sort de 1.2, et `aria-hidden="true"` ou `role="presentation"` suffit à 1.2.1 même avec un `alt`.
+- Recommandez `alt=""` seulement une fois la décoration établie. Tant que le rôle est incertain, n'effacez rien : laissez `manual` et dites ce qu'il faut voir. Une image qui nomme un lien ou un bouton est fonctionnelle, jamais décorative : vider son `alt` ôterait le nom du contrôle.
 
-**Fondements.** « La balise `<img>` possède un attribut `alt` vide (`alt=""`) et est dépourvue de tout autre attribut permettant de fournir une alternative textuelle ; » · « Une manière de traiter ce type de liens est d’inclure l’image dans le lien texte de façon à constituer un lien composite, ce qui évitera la redondance. »
+**Fondements.** « Image n’ayant aucune fonction et ne véhiculant aucune information particulière par rapport au contenu auquel elle est associée. » · « Une image d’illustration n’apportant aucune information nécessaire à la compréhension du texte auquel elle est associée. » · « Dans ce cas le critère 1.2 est non applicable. » · « La balise `<img>` possède un attribut `alt` vide (`alt=""`) et est dépourvue de tout autre attribut permettant de fournir une alternative textuelle ; » · « Une manière de traiter ce type de liens est d’inclure l’image dans le lien texte de façon à constituer un lien composite, ce qui évitera la redondance. »
 
 **Protocole hérité — critère de succès WCAG 1.1.1 (Contenu non textuel) :** voir RGAA 1.1.
 
@@ -80,6 +83,13 @@ travail et cette page ne peuvent jamais diverger. Trois règles gouvernent chaqu
 ### RGAA 1.3 — Pour chaque image porteuse d’information ayant une alternative textuelle, cette alternative est-elle pertinente (hors cas particuliers) ?
 
 **Tests citables.** `1.3.1`, `1.3.2`, `1.3.3`, `1.3.4`, `1.3.5`, `1.3.6`, `1.3.7`, `1.3.8`, `1.3.9`
+
+**Notes de décision.**
+
+- Une alternative présente ne rend pas 1.3 conforme : comparez-la à ce que l'image montre (capture, fichier) et au contenu voisin. Un nom de fichier (« IMG_2041 »), un mot générique (« image ») ou une description d'autre chose échoue à 1.3 si l'image porte de l'information. Sans avoir vu l'image, un `alt` plausible ne prouve rien : `manual`, pas `C` ; le nom du fichier ne remplace pas l'image.
+- Un fait, un critère. Pas d'alternative sur une image informative : 1.1 seul. Une alternative sur une image de décoration : 1.2 seul, même si elle est redondante ou mal rédigée. Une alternative non pertinente sur une image informative : 1.3 seul. L'alternative d'une image qui est le seul contenu d'un lien ou d'un bouton est l'intitulé de ce contrôle : jugez-la en 6.1 pour un lien, en 11.9 pour un bouton de formulaire, en 7.1 pour un bouton géré par un script.
+
+**Fondements.** « S’il est présent, le contenu de l’attribut `alt` est pertinent ; » · « Pour une image porteuse d’information, l’alternative textuelle apporte l’information nécessaire à la compréhension du contenu qu’elle véhicule ; » · « l’alternative de l’image est l’intitulé du bouton. »
 
 **Protocole hérité — critère de succès WCAG 1.1.1 (Contenu non textuel) :** voir RGAA 1.1.
 

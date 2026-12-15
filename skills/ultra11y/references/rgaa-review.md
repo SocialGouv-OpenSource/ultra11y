@@ -57,7 +57,7 @@ portée, avec la raison. Un critère peut en porter plusieurs.
 
 | Critère | Statut | Notes |
 |---|---|---|
-| 1.1 | fixed | `<input type=image>` est récolté (il manquait — une page n’ayant que des boutons image fermait le thème 1 en NA) ; les notes montrent title, aria-labelledby, aria-hidden, figure. limit : pas encore de règle pour 1.1.4 (`ismap`) ni pour 1.1.5 (alternative de `<svg>` sans `role=img`). |
+| 1.1 | fixed | `<input type=image>` est récolté (il manquait — une page n’ayant que des boutons image fermait le thème 1 en NA) ; les notes montrent title, aria-labelledby, aria-hidden, l’état de l’`alt` (absent ou vide), le contexte et la légende. limit : pas encore de règle pour 1.1.4 (`ismap`) ni pour 1.1.5 (alternative de `<svg>` sans `role=img`). |
 | 1.2 | fixed | sujet propre `images` (on lui transmettait tous les attributs ARIA de la page). limit : `axe:image-redundant-alt` reste ici un candidat bien que ce soit un signal de pertinence. |
 | 1.3 | OK | limit : pas de règle candidate pour des alternatives comme `alt="image"` ou un nom de fichier. |
 | 1.4 | limit | pas de sujet CAPTCHA : hérite de `images`, donc un CAPTCHA servi uniquement dans une iframe n’est pas vu. |

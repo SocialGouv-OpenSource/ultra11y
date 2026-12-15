@@ -36236,6 +36236,761 @@ ${e.origin}`;
   return [...by.values()].sort((a2, b) => a2.version.localeCompare(b.version) || a2.origin.localeCompare(b.origin)).map((e) => ({ version: e.version, origin: e.origin, ...e.runners.size ? { runner: [...e.runners].sort().join(",") } : {} }));
 }
 
+// src/name.ts
+var collapse = (s2) => s2.replace(/\s+/g, " ").trim();
+var BUTTON_INPUT = /* @__PURE__ */ new Set(["button", "submit", "reset"]);
+function isButtonInput(el) {
+  return el.tag === "input" && BUTTON_INPUT.has((attr(el, "type") ?? "text").trim().toLowerCase());
+}
+function mayInjectContent(el) {
+  return descendants(el).some((d2) => d2.tag === "slot" || d2.tag !== "#fragment" && !isIntrinsic(d2.tag));
+}
+var HIDDEN_STYLE = /(^|;)\s*(display\s*:\s*none|visibility\s*:\s*(hidden|collapse))\s*(;|$)/i;
+function isLocallyDisplayHidden(el) {
+  const hidden = attr(el, "hidden");
+  const staticallyHidden = hidden !== void 0 && !hidden.includes("{");
+  return staticallyHidden || HIDDEN_STYLE.test(attr(el, "style") ?? "");
+}
+function isDisplayHidden(el) {
+  for (const node of [el, ...ancestors(el)]) {
+    if (isLocallyDisplayHidden(node)) return true;
+  }
+  return false;
+}
+function isHiddenFromAT(el) {
+  if (isDisplayHidden(el)) return true;
+  return [el, ...ancestors(el)].some((node) => attr(node, "aria-hidden") === "true");
+}
+var NATIVE_FOCUSABLE = /* @__PURE__ */ new Set(["button", "select", "textarea", "iframe", "summary"]);
+var DISABLEABLE2 = /* @__PURE__ */ new Set(["button", "input", "select", "textarea"]);
+function isFocusableElement(el) {
+  const ti = attr(el, "tabindex");
+  if (ti !== void 0 && !ti.includes("{") && ti.trim() !== "" && !Number.isNaN(Number(ti.trim()))) return true;
+  if (DISABLEABLE2.has(el.tag) && hasAttr(el, "disabled")) return false;
+  if (NATIVE_FOCUSABLE.has(el.tag)) return true;
+  if (el.tag === "a" || el.tag === "area") return hasAttr(el, "href");
+  if (el.tag === "input") return (attr(el, "type") ?? "text").trim().toLowerCase() !== "hidden";
+  return false;
+}
+function isPresentational(el) {
+  if (!["presentation", "none"].includes((attr(el, "role") ?? "").trim().toLowerCase())) return false;
+  return !isFocusableElement(el);
+}
+function isNameExempt(el) {
+  return isHiddenFromAT(el) || isPresentational(el);
+}
+function embeddedImageName(n, doc) {
+  if (isPresentational(n)) return "";
+  const labelled = (attr(n, "aria-labelledby") ?? "").trim();
+  if (labelled && !(doc && labelledbyResolvesEmpty(n, doc))) return doc ? ariaLabelledbyText(n, doc) || labelled : labelled;
+  return (boundAttr(n, "aria-label") ?? attr(n, "alt") ?? attr(n, "title") ?? "").trim();
+}
+function labelledbyResolvesEmpty(el, doc) {
+  const raw = attr(el, "aria-labelledby");
+  if (raw === void 0 || raw.includes("{")) return false;
+  const ids2 = raw.split(/\s+/).filter(Boolean);
+  if (!ids2.length) return false;
+  for (const id of ids2) {
+    const ref = doc.byId.get(id);
+    if (!ref) {
+      if (doc.kind !== "html") return false;
+      continue;
+    }
+    if (nameFromContent(ref, doc, isHiddenFromAT(ref)) || (attr(ref, "aria-label") ?? "").trim()) return false;
+    if (mayInjectContent(ref)) return false;
+  }
+  return true;
+}
+function nameFromContent(el, doc, includeHiddenSubtree = false) {
+  let out = "";
+  const walk4 = (n) => {
+    if (n.type === "text") {
+      out += n.data;
+      return;
+    }
+    if (!includeHiddenSubtree && (isLocallyDisplayHidden(n) || attr(n, "aria-hidden") === "true")) return;
+    if (!isPresentational(n)) {
+      const own = (attr(n, "aria-label") ?? "").trim();
+      if (own && !own.includes("{")) {
+        out += ` ${own} `;
+        return;
+      }
+    }
+    if (n.tag === "img") {
+      const a2 = embeddedImageName(n, doc);
+      if (a2) out += " " + a2;
+      return;
+    }
+    if (n.tag === "svg") {
+      if (isPresentational(n)) return;
+      const title = descendants(n).find((d2) => d2.tag === "title");
+      if (title && (includeHiddenSubtree || !isLocallyDisplayHidden(title) && attr(title, "aria-hidden") !== "true")) {
+        out += " " + nameFromContent(title, doc, includeHiddenSubtree);
+      }
+      return;
+    }
+    for (const c of n.children) walk4(c);
+  };
+  for (const c of el.children) walk4(c);
+  return collapse(out);
+}
+function visibleLabelText(el) {
+  let out = "";
+  const nonText = /* @__PURE__ */ new Set(["script", "style", "title", "desc", "noscript", "template", "canvas", "video", "img"]);
+  const walk4 = (n) => {
+    if (n.type === "text") {
+      out += n.data;
+      return;
+    }
+    if (isLocallyDisplayHidden(n) || attr(n, "aria-hidden") === "true" || nonText.has(n.tag)) return;
+    for (const child of n.children) walk4(child);
+  };
+  for (const child of el.children) walk4(child);
+  if (isButtonInput(el)) {
+    const value = (attr(el, "value") ?? "").trim();
+    if (value && !value.includes("{")) out += ` ${value}`;
+  }
+  return collapse(out);
+}
+var NOT_INTITULE_CLASS = /(^|\s)(fr-hint-text|fr-sr-only|sr-only|visually-hidden|visuallyhidden|hint-text|help-text)(\s|$)/;
+var VISUALLY_HIDDEN_CLASS2 = /(^|\s)(fr-sr-only|sr-only|visually-hidden|visuallyhidden)(\s|$)/;
+var FIELD_DESCENDANT = /* @__PURE__ */ new Set(["input", "select", "textarea", "button", "datalist", "output"]);
+function primaryLabelText(label) {
+  if ([label, ...ancestors(label)].some((e) => VISUALLY_HIDDEN_CLASS2.test(attr(e, "class") ?? ""))) return "";
+  let out = "";
+  const nonText = /* @__PURE__ */ new Set(["script", "style", "title", "desc", "noscript", "template", "canvas", "video", "img", "svg"]);
+  const walk4 = (n) => {
+    if (n.type === "text") {
+      out += n.data;
+      return;
+    }
+    if (isLocallyDisplayHidden(n) || attr(n, "aria-hidden") === "true" || nonText.has(n.tag) || FIELD_DESCENDANT.has(n.tag)) return;
+    if (NOT_INTITULE_CLASS.test(attr(n, "class") ?? "")) return;
+    for (const child of n.children) walk4(child);
+  };
+  for (const child of label.children) walk4(child);
+  return collapse(out);
+}
+function visuallyRenderedText(el) {
+  let out = "";
+  const nonText = /* @__PURE__ */ new Set(["script", "style", "title", "desc", "noscript", "template", "canvas", "video", "img"]);
+  const walk4 = (n) => {
+    if (n.type === "text") {
+      out += n.data;
+      return;
+    }
+    if (isLocallyDisplayHidden(n) || nonText.has(n.tag)) return;
+    for (const child of n.children) walk4(child);
+  };
+  for (const child of el.children) walk4(child);
+  return collapse(out);
+}
+function labelledbyIsDynamic(el) {
+  const literal = attr(el, "aria-labelledby");
+  if (literal === void 0) return hasBoundAttr(el, "aria-labelledby");
+  return literal.includes("{");
+}
+var referencedText = (ref, doc) => nameFromContent(ref, doc, isHiddenFromAT(ref)) || (attr(ref, "aria-label") ?? "").trim();
+function ariaLabelledbyText(el, doc) {
+  const ids2 = attr(el, "aria-labelledby");
+  if (!ids2) return "";
+  const parts = [];
+  for (const id of ids2.split(/\s+/).filter(Boolean)) {
+    const ref = doc.byId.get(id);
+    if (ref) parts.push(referencedText(ref, doc));
+  }
+  return collapse(parts.join(" "));
+}
+var inTemplate = (el) => ancestors(el).some((a2) => a2.tag === "template");
+var holdersByDoc = /* @__PURE__ */ new WeakMap();
+function idHolders(doc) {
+  let map = holdersByDoc.get(doc);
+  if (!map) {
+    map = /* @__PURE__ */ new Map();
+    for (const { id, el } of allIds(doc)) {
+      const held = map.get(id);
+      if (held) held.push(el);
+      else map.set(id, [el]);
+    }
+    holdersByDoc.set(doc, map);
+  }
+  return map;
+}
+function labelLostToDuplicateId(el, doc) {
+  const id = attr(el, "id");
+  const owner = id ? doc.byId.get(id) : void 0;
+  if (!id || !owner || owner === el || doc.kind !== "html" || inTemplate(el) || inTemplate(owner)) return void 0;
+  if (controlLabel(el, doc).via !== "for" || (attr(el, "title") ?? "").trim()) return void 0;
+  const wrapper = ancestors(el).find((a2) => a2.tag === "label");
+  if (wrapper && !hasAttr(wrapper, "for")) return void 0;
+  const label = doc.elements.find((e) => e.tag === "label" && attr(e, "for") === id);
+  return { id, label: nameFromContent(label, doc), owner: owner.tag };
+}
+function referenceLostToDuplicateId(el, doc, ids2, nameless) {
+  if (doc.kind !== "html" || inTemplate(el) || isHiddenFromAT(el)) return void 0;
+  const inside = (e) => ancestors(e).includes(el);
+  for (const id of ids2) {
+    const [owner, ...others] = idHolders(doc).get(id) ?? [];
+    if (!owner || !others.length || inTemplate(owner) || inside(owner)) continue;
+    const got = referencedText(owner, doc);
+    for (const other of others) {
+      if (inTemplate(other) || !(nameless || inside(other))) continue;
+      const meant = referencedText(other, doc);
+      if (meant && meant !== got) return { id, got, meant };
+    }
+  }
+  return void 0;
+}
+var NAMELESS_BY_DEFAULT = /* @__PURE__ */ new Set(["submit", "reset"]);
+function accessibleName(el, doc) {
+  const labelledby = ariaLabelledbyText(el, doc);
+  if (labelledby) return labelledby;
+  if (labelledbyIsDynamic(el)) return "\xA0";
+  const ariaLabel = (boundAttr(el, "aria-label") ?? "").trim();
+  if (ariaLabel) return ariaLabel;
+  if (el.tag === "img" || el.tag === "area") {
+    return (boundAttr(el, "alt") ?? "").trim();
+  }
+  if (el.tag === "input") {
+    const type = (attr(el, "type") ?? "text").toLowerCase();
+    if (type === "image") return (boundAttr(el, "alt") ?? attr(el, "title") ?? "").trim();
+    if (BUTTON_INPUT.has(type)) {
+      const value = (attr(el, "value") ?? "").trim();
+      if (value) return value;
+      if (NAMELESS_BY_DEFAULT.has(type)) return type === "submit" ? "Submit" : "Reset";
+      return (attr(el, "title") ?? "").trim();
+    }
+  }
+  const content = nameFromContent(el, doc);
+  if (content) return content;
+  return (attr(el, "title") ?? "").trim();
+}
+var FIELD_TAGS = /* @__PURE__ */ new Set(["input", "select", "textarea"]);
+var NON_LABELABLE_INPUT = /* @__PURE__ */ new Set(["hidden", "submit", "reset", "button", "image"]);
+function isFormField(el) {
+  if (!FIELD_TAGS.has(el.tag)) return false;
+  if (hasAttr(el, "hidden")) return false;
+  if (el.tag === "input") {
+    const type = (attr(el, "type") ?? "text").toLowerCase();
+    return !NON_LABELABLE_INPUT.has(type);
+  }
+  return true;
+}
+function controlLabel(el, doc) {
+  if (attr(el, "aria-labelledby") && ariaLabelledbyText(el, doc) || labelledbyIsDynamic(el)) return { hasLabel: true, via: "aria-labelledby" };
+  if ((boundAttr(el, "aria-label") ?? "").trim()) return { hasLabel: true, via: "aria-label" };
+  const id = attr(el, "id");
+  if (id) {
+    const lbl = doc.elements.find((e) => e.tag === "label" && attr(e, "for") === id);
+    if (lbl) return { hasLabel: true, via: "for" };
+  }
+  if (ancestors(el).some((a2) => a2.tag === "label")) return { hasLabel: true, via: "wrapping" };
+  if ((attr(el, "title") ?? "").trim()) return { hasLabel: true, via: "title" };
+  return { hasLabel: false, via: null };
+}
+
+// src/rules/links.ts
+function hasIconChild(el) {
+  return descendants(el).some((d2) => {
+    if (d2.tag === "img") {
+      const a2 = attr(d2, "alt");
+      return a2 === void 0 || a2.trim() === "";
+    }
+    if (d2.tag === "svg") {
+      const titled = descendants(d2).some((x2) => x2.tag === "title" && visibleText(x2));
+      return !titled && !(attr(d2, "aria-label") ?? "").trim();
+    }
+    if (d2.tag === "i") return /(^|\s|-)(icon|fa|glyphicon|material-icons)/.test((attr(d2, "class") ?? "").toLowerCase());
+    return false;
+  });
+}
+var isButton = (el) => {
+  if (el.tag === "button") return true;
+  if ((attr(el, "role") ?? "") === "button") return true;
+  if (el.tag === "input") return isButtonInput(el) || (attr(el, "type") ?? "").trim().toLowerCase() === "image";
+  return false;
+};
+function formOwner(el, doc) {
+  const literal = attr(el, "form");
+  if (literal === void 0 && hasBoundAttr(el, "form")) return void 0;
+  if (literal !== void 0) {
+    const explicit = literal.trim();
+    if (explicit.includes("{")) return void 0;
+    if (!explicit) return null;
+    const owner = doc.byId.get(explicit);
+    return owner?.tag === "form" ? owner : null;
+  }
+  return ancestors(el).find((ancestor) => ancestor.tag === "form") ?? null;
+}
+function isFormButton(el, doc) {
+  if (!isButton(el)) return false;
+  const role = (attr(el, "role") ?? "").trim().toLowerCase();
+  if (role && role !== "button") return false;
+  return formOwner(el, doc)?.tag === "form";
+}
+function isLiveImageMapLink(el, doc) {
+  if (el.tag !== "area" || !hasAttr(el, "href")) return false;
+  const map = ancestors(el).find((a2) => a2.tag === "map");
+  const name = (attr(map ?? el, "name") ?? "").trim();
+  if (!map || !name || name.includes("{")) return false;
+  return doc.elements.some((e) => e.tag === "img" && (attr(e, "usemap") ?? "").trim() === `#${name}`);
+}
+function isUnnamedLink(el, doc) {
+  return el.tag === "a" && hasAttr(el, "href") && isUnnamed(el, doc);
+}
+function isUnnamed(el, doc) {
+  if (isNameExempt(el)) return false;
+  if (accessibleName(el, doc) !== "") return false;
+  return !mayInjectContent(el);
+}
+var linkEmptyName = {
+  id: "link-empty-name",
+  criteria: ["2.4.4"],
+  severity: "bloquant",
+  run(doc) {
+    const out = [];
+    for (const el of doc.elements) {
+      if (!isUnnamedLink(el, doc) && !(isLiveImageMapLink(el, doc) && isUnnamed(el, doc))) continue;
+      if (hasIconChild(el)) continue;
+      out.push({
+        criteriaId: "2.4.4",
+        el,
+        msgId: "link-empty-name"
+      });
+    }
+    return out;
+  }
+};
+function emptyButtonFindings(doc, formSpecific) {
+  const out = [];
+  for (const el of doc.elements) {
+    if (!isButton(el)) continue;
+    if (isFormButton(el, doc) !== formSpecific) continue;
+    if (isNameExempt(el)) continue;
+    if (accessibleName(el, doc) !== "") continue;
+    if (mayInjectContent(el)) continue;
+    if (hasIconChild(el)) continue;
+    out.push({
+      criteriaId: "4.1.2",
+      el,
+      msgId: "button-empty-name"
+    });
+  }
+  return out;
+}
+var buttonEmptyName = {
+  id: "button-empty-name",
+  criteria: ["4.1.2"],
+  severity: "bloquant",
+  run: (doc) => emptyButtonFindings(doc, false)
+};
+var formButtonEmptyName = {
+  id: "form-button-empty-name",
+  criteria: ["4.1.2"],
+  severity: "bloquant",
+  run: (doc) => emptyButtonFindings(doc, true)
+};
+var iconOnlyControlUnnamed = {
+  id: "icon-only-control-unnamed",
+  criteria: ["2.4.4", "4.1.2"],
+  severity: "bloquant",
+  run(doc) {
+    const out = [];
+    for (const el of doc.elements) {
+      const link = el.tag === "a" && hasAttr(el, "href");
+      const button = isButton(el);
+      if (!link && !button) continue;
+      if (!isUnnamed(el, doc)) continue;
+      if (!hasIconChild(el)) continue;
+      out.push({
+        criteriaId: link ? "2.4.4" : "4.1.2",
+        el,
+        msgId: "icon-only-control-unnamed",
+        params: { kind: link ? "link" : "button" }
+      });
+    }
+    return out;
+  }
+};
+var controlNameTitleOnly = {
+  id: "control-name-title-only",
+  criteria: ["4.1.2"],
+  severity: "mineur",
+  run(doc) {
+    const out = [];
+    for (const el of doc.elements) {
+      const link = el.tag === "a" && hasAttr(el, "href");
+      const field = !link && !isButton(el) && isFormField(el);
+      if (!link && !isButton(el) && !field) continue;
+      if (isNameExempt(el)) continue;
+      const title = (attr(el, "title") ?? "").trim();
+      if (!title || title.includes("{")) continue;
+      if (hasAttr(el, "aria-label") || hasAttr(el, "aria-labelledby")) continue;
+      if (mayInjectContent(el)) continue;
+      if (el.tag === "input" && (attr(el, "type") ?? "").trim().toLowerCase() === "image" && (boundAttr(el, "alt") ?? "").trim()) continue;
+      if (el.tag === "input" && (attr(el, "value") ?? "").trim()) continue;
+      if (el.tag === "input" && ["submit", "reset"].includes((attr(el, "type") ?? "").trim().toLowerCase())) continue;
+      if (field && controlLabel(el, doc).via !== "title") continue;
+      const hasContentName = visibleText(el).trim() !== "" || descendants(el).some(
+        (d2) => d2.tag === "img" && (attr(d2, "alt") ?? "").trim() !== "" || d2.tag === "svg" && descendants(d2).some((x2) => x2.tag === "title" && visibleText(x2).trim() !== "")
+      );
+      if (!field && hasContentName) continue;
+      out.push({
+        criteriaId: "4.1.2",
+        el,
+        msgId: "control-name-title-only",
+        params: { kind: link ? "link" : field ? "field" : "button" }
+      });
+    }
+    return out;
+  }
+};
+var normalizeName = (s2) => s2.toLowerCase().replace(/[\u2018\u2019\u201c\u201d]/g, "'").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+function labelInNameMismatchFindings(doc, scope) {
+  const out = [];
+  for (const el of doc.elements) {
+    if (!isIntrinsic(el.tag)) continue;
+    const role = (attr(el, "role") ?? "").trim().toLowerCase();
+    const link = el.tag === "a" && hasAttr(el, "href") && (!role || role === "link") || role === "link";
+    if (!link && !isButton(el) && !["button", "menuitem", "tab", "checkbox", "radio", "switch"].includes(role)) continue;
+    if (link !== (scope === "link")) continue;
+    if (!link && isFormButton(el, doc) !== (scope === "form")) continue;
+    if (isNameExempt(el)) continue;
+    const ariaLabel = (attr(el, "aria-label") ?? "").trim();
+    if (!ariaLabel || ariaLabel.includes("{")) continue;
+    if (hasAttr(el, "aria-labelledby")) continue;
+    const visible2 = visibleLabelText(el);
+    if (!visible2 || visible2.includes("{")) continue;
+    if (visible2.length < 3) continue;
+    if (mayInjectContent(el)) continue;
+    const name = normalizeName(ariaLabel);
+    const label = normalizeName(visible2);
+    if (!label || !name || name.includes(label)) continue;
+    out.push({
+      criteriaId: "2.5.3",
+      el,
+      msgId: "label-in-name-mismatch",
+      params: { visible: visible2, name: ariaLabel }
+    });
+  }
+  return out;
+}
+var labelInNameMismatch = {
+  id: "label-in-name-mismatch",
+  criteria: ["2.5.3"],
+  severity: "majeur",
+  run: (doc) => labelInNameMismatchFindings(doc, "control")
+};
+var formLabelInNameMismatch = {
+  id: "form-label-in-name-mismatch",
+  criteria: ["2.5.3"],
+  severity: "majeur",
+  run: (doc) => labelInNameMismatchFindings(doc, "form")
+};
+var fieldLabelInNameMismatch = {
+  id: "field-label-in-name-mismatch",
+  criteria: ["2.5.3"],
+  severity: "majeur",
+  run(doc) {
+    const out = [];
+    for (const el of doc.elements) {
+      if (!isFormField(el) || isHiddenFromAT(el) || hasDynamicSpread(el)) continue;
+      const ariaLabel = (attr(el, "aria-label") ?? "").trim();
+      if (!ariaLabel || ariaLabel.includes("{") || hasAttr(el, "aria-labelledby") || hasBoundAttr(el, "aria-labelledby")) continue;
+      const id = attr(el, "id");
+      const forLabel = id && !id.includes("{") ? doc.elements.find((e) => e.tag === "label" && attr(e, "for") === id) : void 0;
+      const label = forLabel ?? ancestors(el).find((a2) => a2.tag === "label");
+      if (!label || isHiddenFromAT(label)) continue;
+      if (descendants(label).some((d2) => d2.tag === "slot" || d2.tag !== "#fragment" && !isIntrinsic(d2.tag))) continue;
+      const visible2 = primaryLabelText(label);
+      if (!visible2 || visible2.includes("{") || visible2.length < 3) continue;
+      const name = normalizeName(ariaLabel);
+      const intitule = normalizeName(visible2);
+      if (!intitule || !name || name.includes(intitule)) continue;
+      out.push({ criteriaId: "2.5.3", el, msgId: "field-label-in-name-mismatch", params: { visible: visible2, name: ariaLabel } });
+    }
+    return out;
+  }
+};
+var linkLabelInNameMismatch = {
+  id: "link-label-in-name-mismatch",
+  criteria: ["2.5.3"],
+  severity: "majeur",
+  run: (doc) => labelInNameMismatchFindings(doc, "link")
+};
+var linksRules = [
+  linkEmptyName,
+  buttonEmptyName,
+  formButtonEmptyName,
+  iconOnlyControlUnnamed,
+  controlNameTitleOnly,
+  labelInNameMismatch,
+  formLabelInNameMismatch,
+  linkLabelInNameMismatch,
+  fieldLabelInNameMismatch
+];
+
+// src/rules/images.ts
+var isHidden = isNameExempt;
+var named = (el, doc) => !!(boundAttr(el, "aria-label") ?? "").trim() || hasBoundAttr(el, "aria-labelledby") && !labelledbyResolvesEmpty(el, doc);
+var INTERACTIVE_ROLES = /* @__PURE__ */ new Set(["link", "button"]);
+var enclosingControl = (el) => ancestors(el).find((a2) => a2.tag === "a" && attr(a2, "href") !== void 0 || a2.tag === "button" || INTERACTIVE_ROLES.has((attr(a2, "role") ?? "").trim()));
+var namesItself = (control, doc) => {
+  if (visibleLabelText(control) !== "" || named(control, doc)) return true;
+  const title = (attr(control, "title") ?? "").trim();
+  return title !== "" && accessibleName(control, doc) === title;
+};
+var isCaptioned = (el) => {
+  const figure = ancestors(el).find((a2) => a2.tag === "figure");
+  return !!figure && descendants(figure).some((d2) => d2.tag === "figcaption" && visibleText(d2).trim() !== "");
+};
+function unnamedImages(doc) {
+  const out = [];
+  for (const el of doc.elements) {
+    const role = attr(el, "role") ?? "";
+    const svgTree = el.tag === "svg" || ancestors(el).some((a2) => a2.tag === "svg");
+    const isImg = el.tag === "img" || el.tag === "area" || role === "img" || svgTree && (role === "graphics-document" || role === "graphics-symbol");
+    if (!isImg) continue;
+    if (isHidden(el) && el.tag !== "area") continue;
+    const altLiteral = attr(el, "alt");
+    const whitespaceAlt = altLiteral !== void 0 && altLiteral !== "" && altLiteral.trim() === "";
+    if (hasBoundAttr(el, "alt") && !whitespaceAlt || named(el, doc)) continue;
+    if (hasDynamicSpread(el)) continue;
+    if (svgTree && el.tag !== "img") {
+      if (descendants(el).some((d2) => d2.tag === "title" && visibleText(d2).trim() !== "")) continue;
+      if (doc.kind !== "html" && (mayInjectContent(el) || textContent(el).includes("{"))) continue;
+    } else if (el.tag !== "img" && el.tag !== "area" && accessibleName(el, doc).trim() !== "") continue;
+    out.push({ el, titleOnly: (attr(el, "title") ?? "").trim() !== "" });
+  }
+  return out;
+}
+var inUnnamedLink = (el, doc) => {
+  if (el.tag === "area") return false;
+  const control = enclosingControl(el);
+  return !!control && !hasDynamicSpread(control) && isUnnamedLink(control, doc);
+};
+var decorativeContext = (el, doc) => {
+  if (el.tag !== "img" || attr(el, "alt") !== void 0 || isCaptioned(el)) return false;
+  const control = enclosingControl(el);
+  return !!control && namesItself(control, doc);
+};
+var imgAltMissing = {
+  id: "img-alt-missing",
+  criteria: ["1.1.1"],
+  severity: "bloquant",
+  run(doc) {
+    const out = [];
+    for (const { el, titleOnly } of unnamedImages(doc)) {
+      if (titleOnly) {
+        out.push({
+          criteriaId: "1.1.1",
+          el,
+          msgId: "img-alt-missing.title-only",
+          params: { tag: el.tag },
+          advisory: true,
+          severity: "mineur"
+        });
+        continue;
+      }
+      if (inUnnamedLink(el, doc) || decorativeContext(el, doc)) continue;
+      out.push({
+        criteriaId: "1.1.1",
+        el,
+        msgId: "img-alt-missing",
+        params: { tag: el.tag }
+      });
+    }
+    return out;
+  }
+};
+var imgAltMissingLink = {
+  id: "img-alt-missing-link",
+  criteria: ["1.1.1"],
+  severity: "bloquant",
+  run(doc) {
+    const out = [];
+    for (const { el, titleOnly } of unnamedImages(doc)) {
+      if (titleOnly || !inUnnamedLink(el, doc)) continue;
+      out.push({ criteriaId: "1.1.1", el, msgId: "img-alt-missing-link", params: { tag: el.tag } });
+    }
+    return out;
+  }
+};
+var imgAltMissingDecorative = {
+  id: "img-alt-missing-decorative",
+  criteria: ["1.1.1"],
+  severity: "majeur",
+  run(doc) {
+    const out = [];
+    for (const { el, titleOnly } of unnamedImages(doc)) {
+      if (titleOnly || !decorativeContext(el, doc)) continue;
+      out.push({ criteriaId: "1.1.1", el, msgId: "img-alt-missing-decorative", params: { tag: el.tag } });
+    }
+    return out;
+  }
+};
+var decorativeAltMisuse = {
+  id: "decorative-alt-misuse",
+  criteria: ["1.1.1"],
+  severity: "majeur",
+  run(doc) {
+    const out = [];
+    for (const el of doc.elements) {
+      if (el.tag !== "img") continue;
+      const alt = attr(el, "alt");
+      const role = (attr(el, "role") ?? "").trim();
+      const ariaLabel = (attr(el, "aria-label") ?? "").trim();
+      const title = (attr(el, "title") ?? "").trim();
+      if (alt === "" && (ariaLabel || title)) {
+        out.push({
+          criteriaId: "1.1.1",
+          el,
+          msgId: "decorative-alt-misuse.empty-but-named"
+        });
+      } else if (["presentation", "none"].includes(role) && alt?.trim()) {
+        out.push({
+          criteriaId: "1.1.1",
+          el,
+          msgId: "decorative-alt-misuse.role-but-alt",
+          params: { role }
+        });
+      }
+    }
+    return out;
+  }
+};
+var canvasFallbackMissing = {
+  id: "canvas-fallback-missing",
+  criteria: ["1.1.1"],
+  severity: "majeur",
+  run(doc) {
+    const out = [];
+    for (const el of doc.elements) {
+      if (el.tag !== "canvas") continue;
+      if (attr(el, "aria-hidden") === "true") continue;
+      const hasFallback = el.children.some((c) => c.type === "element" ? true : c.data.trim().length > 0);
+      if (hasFallback || named(el, doc) || visibleText(el)) continue;
+      out.push({
+        criteriaId: "1.1.1",
+        el,
+        msgId: "canvas-fallback-missing"
+      });
+    }
+    return out;
+  }
+};
+var inputImageAltMissing = {
+  id: "input-image-alt-missing",
+  criteria: ["1.1.1"],
+  severity: "bloquant",
+  run(doc) {
+    const out = [];
+    for (const el of doc.elements) {
+      if (el.tag !== "input" || (attr(el, "type") ?? "").toLowerCase() !== "image") continue;
+      if (isHidden(el)) continue;
+      const alt = (boundAttr(el, "alt") ?? "").trim();
+      if (alt || named(el, doc) || (attr(el, "title") ?? "").trim()) continue;
+      out.push({
+        criteriaId: "1.1.1",
+        el,
+        msgId: "input-image-alt-missing"
+      });
+    }
+    return out;
+  }
+};
+var objectEmbedNoName = {
+  id: "object-embed-no-name",
+  criteria: ["1.1.1"],
+  severity: "majeur",
+  run(doc) {
+    const out = [];
+    for (const el of doc.elements) {
+      if (el.tag !== "object" && el.tag !== "embed") continue;
+      if (isHidden(el)) continue;
+      if (hasDynamicSpread(el)) continue;
+      if (named(el, doc) || accessibleName(el, doc).trim() !== "") continue;
+      out.push({
+        criteriaId: "1.1.1",
+        el,
+        msgId: "object-embed-no-name",
+        params: { tag: el.tag }
+      });
+    }
+    return out;
+  }
+};
+var CHART_CLASS = /(^|[-_ ])(charts?|graphs?|recharts|highcharts|chart-?js|plotly|nivo|apexcharts|echarts|d3)([-_ ]|$)/i;
+var chartNoAccessibleName = {
+  id: "chart-no-accessible-name",
+  criteria: ["1.1.1"],
+  severity: "majeur",
+  run(doc) {
+    const out = [];
+    for (const el of doc.elements) {
+      if (el.tag !== "svg" && el.tag !== "div") continue;
+      const cls2 = attr(el, "class") ?? "";
+      if (!CHART_CLASS.test(cls2)) continue;
+      if (isHidden(el)) continue;
+      if (hasDynamicSpread(el)) continue;
+      if (ancestors(el).some((a2) => CHART_CLASS.test(attr(a2, "class") ?? ""))) continue;
+      if (named(el, doc) || accessibleName(el, doc).trim() !== "") continue;
+      const fig = ancestors(el).find((a2) => a2.tag === "figure");
+      if (fig && descendants(fig).some((d2) => d2.tag === "figcaption" && visibleText(d2))) continue;
+      if (ancestors(el).some((a2) => (attr(a2, "role") ?? "") === "img" && (named(a2, doc) || (attr(a2, "aria-label") ?? "").trim()))) continue;
+      out.push({
+        criteriaId: "1.1.1",
+        el,
+        msgId: "chart-no-accessible-name",
+        params: { tag: el.tag, cls: cls2.trim().split(/\s+/)[0] ?? "" }
+      });
+    }
+    return out;
+  }
+};
+var FIGURE_ROLES = /* @__PURE__ */ new Set(["figure", "group"]);
+var collapseWs = (s2) => s2.replace(/\s+/g, " ").trim();
+var frameworkBound = (el, name) => [":", "v-bind:", "x-bind:", "bind:"].some((p2) => `${p2}${name}` in el.attribs);
+var isCaptionedImage = (d2) => d2.tag === "img" || d2.tag === "input" && (attr(d2, "type") ?? "").trim().toLowerCase() === "image" || (attr(d2, "role") ?? "").trim().toLowerCase() === "img";
+var figureCaptionUnassociated = {
+  id: "figure-caption-unassociated",
+  criteria: ["1.1.1"],
+  severity: "majeur",
+  advisory: true,
+  run(doc) {
+    const out = [];
+    for (const el of doc.elements) {
+      if (el.tag !== "figure" || isHidden(el) || hasDynamicSpread(el)) continue;
+      const desc = descendants(el);
+      const caption = desc.find((d2) => d2.tag === "figcaption" && ancestors(d2).find((a2) => a2.tag === "figure") === el);
+      if (!caption || !desc.some((d2) => d2 !== caption && isCaptionedImage(d2) && !ancestors(d2).includes(caption))) continue;
+      const captionText = collapseWs(textContent(caption));
+      if (!captionText || captionText.includes("{") || mayInjectContent(caption)) continue;
+      const role = attr(el, "role");
+      const label = attr(el, "aria-label");
+      if ((role ?? "").includes("{") || (label ?? "").includes("{") || frameworkBound(el, "role") || frameworkBound(el, "aria-label")) continue;
+      const missing = [];
+      if (!FIGURE_ROLES.has((role ?? "").trim().toLowerCase())) missing.push("role");
+      if (label === void 0 || !label.trim()) missing.push("aria-label");
+      else if (collapseWs(label) !== captionText) missing.push("aria-label-mismatch");
+      if (!missing.length) continue;
+      out.push({ criteriaId: "1.1.1", el, msgId: "figure-caption-unassociated", params: { caption: captionText, missing: missing.join(",") } });
+    }
+    return out;
+  }
+};
+var imagesRules = [
+  figureCaptionUnassociated,
+  imgAltMissing,
+  imgAltMissingLink,
+  imgAltMissingDecorative,
+  decorativeAltMisuse,
+  canvasFallbackMissing,
+  inputImageAltMissing,
+  objectEmbedNoName,
+  chartNoAccessibleName
+];
+
 // src/media.ts
 var FLASH_WINDOW_MS = 1500;
 var FLASH_MIN_FPS = 20;
@@ -36685,16 +37440,16 @@ function englishTermsIn(text) {
   return [...out];
 }
 var CONTROL_TAGS = ["input", "select", "textarea"];
-var FIELD_TAGS = /* @__PURE__ */ new Set(["datalist", "output", "progress", "meter"]);
+var FIELD_TAGS2 = /* @__PURE__ */ new Set(["datalist", "output", "progress", "meter"]);
 var FIELD_ROLES = /* @__PURE__ */ new Set(["textbox", "searchbox", "combobox", "listbox", "checkbox", "radio", "switch", "slider", "spinbutton", "progressbar", "option"]);
 var roleOf = (e) => (attr(e, "role") ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
-function isFormField(e) {
-  if (CONTROL_TAGS.includes(e.tag) || FIELD_TAGS.has(e.tag) || FIELD_ROLES.has(roleOf(e))) return true;
+function isFormField2(e) {
+  if (CONTROL_TAGS.includes(e.tag) || FIELD_TAGS2.has(e.tag) || FIELD_ROLES.has(roleOf(e))) return true;
   const editable = attr(e, "contenteditable");
   return editable !== void 0 && editable.trim().toLowerCase() !== "false";
 }
 var BUTTON_INPUT_TYPES = /* @__PURE__ */ new Set(["submit", "reset", "button", "image"]);
-function isButton(e) {
+function isButton2(e) {
   if (e.tag === "button") return true;
   if (e.tag === "input") return BUTTON_INPUT_TYPES.has((attr(e, "type") ?? "").trim().toLowerCase());
   return roleOf(e) === "button";
@@ -36914,6 +37669,164 @@ var PROBE_KEYS = {
 };
 var MEASURED_SCS = ["1.3.4", "1.4.1", "1.4.3", "1.4.4", "1.4.10", "1.4.11", "1.4.12", "1.4.13", "2.1.2", "2.4.7", "2.4.11", "4.1.3"];
 var insideRoleImg = (e) => ancestors(e).some((a2) => roleOf(a2) === "img");
+var collapsed = (s2) => s2.replace(/\s+/g, " ").trim();
+var quoted = (s2, n) => `"${s2.length > n ? `${s2.slice(0, n)}\u2026` : s2}"`;
+var words = (s2) => s2.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+var REPEAT_MIN = 12;
+function repeats(alternative, text) {
+  const a2 = words(alternative);
+  const b = words(text);
+  if (!a2 || !b) return false;
+  return a2 === b || a2.length >= REPEAT_MIN && ` ${b} `.includes(` ${a2} `) || b.length >= REPEAT_MIN && ` ${a2} `.includes(` ${b} `);
+}
+var FILE_NAME_ALT = /\.(?:avif|bmp|gif|jpe?g|png|svg|tiff?|webp)$|^(?:img|image|photo|picture|dsc[nf]?|screenshot|capture)[-_ ]?\d[\d_-]*$/i;
+var GENERIC_ALT = new Set(
+  "image images img photo photos picture pic icon icone ic\xF4ne pictogramme picto logo illustration visuel visual graphic graphique dessin sch\xE9ma schema spacer placeholder untitled undefined null alt".split(
+    " "
+  )
+);
+var DATA_PICTURE = /(?:^|[-_./ ])(?:charts?|graphiques?|graphs?|courbes?|histogrammes?|diagrams?|diagrammes?|sch[eé]mas?|infographi(?:e|es|c|cs)|organigrammes?)(?=$|[-_./ \d])/i;
+var PICTOGRAM = /ico(?:n|ne|nes|ns)?(?=$|[-_./ ])|picto/i;
+var CONSENT_BOX = /consent|cookie|rgpd|gdpr/i;
+var ICON_MAX = 64;
+var IMAGE_BLOCKS = /* @__PURE__ */ new Set(["article", "aside", "body", "dialog", "footer", "form", "header", "li", "main", "nav", "section", "table", "td", "th"]);
+var HEADING = /^h[1-6]$/;
+var isHeading = (e) => HEADING.test(e.tag) || roleOf(e) === "heading";
+function imageAlternative(d2, e) {
+  const aria = (boundAttr(e, "aria-label") ?? "").trim() !== "" || hasBoundAttr(e, "aria-labelledby") && !labelledbyResolvesEmpty(e, d2);
+  if (!aria && (e.tag === "svg" || ancestors(e).some((a2) => a2.tag === "svg"))) return collapsed(svgTitle(e) ?? "");
+  return accessibleName(e, d2).trim() || (attr(e, "title") ?? "").trim();
+}
+var svgTitle = (e) => {
+  const title = e.children.find((c) => c.type === "element" && c.tag === "title");
+  return title && textContent(title);
+};
+function altState(e) {
+  const alt = attr(e, "alt");
+  if (alt === void 0) {
+    if (!["img", "area"].includes(e.tag) && e.tag !== "input") return "";
+    if (hasBoundAttr(e, "alt")) return ` alt={${boundAttr(e, "alt")}} (dynamic)`;
+    return hasDynamicSpread(e) ? " alt=UNKNOWN (the {...spread} may carry one)" : " alt=ABSENT";
+  }
+  if (alt.trim().startsWith("{")) return ` alt=${alt} (dynamic)`;
+  if (alt === "") return ' alt="" (empty)';
+  return alt.trim() === "" ? ` alt="${alt}" (blank, not empty)` : ` alt="${alt}"`;
+}
+function imageSource(d2, e, index) {
+  const short = (u2) => /^data:/i.test(u2) ? `${u2.slice(0, 24)}\u2026` : u2.length > 80 ? `\u2026${u2.slice(-78)}` : u2;
+  const src = attr(e, "src") ?? attr(e, "data") ?? attr(e, "href");
+  if (src !== void 0) return ` ${attr(e, "src") !== void 0 ? "src" : attr(e, "data") !== void 0 ? "data" : "href"}="${short(src)}"`;
+  const use = e.tag === "svg" ? descendants(e).find((x2) => x2.tag === "use") : void 0;
+  const sprite = use && (attr(use, "href") ?? attr(use, "xlink:href"));
+  if (sprite) return ` use="${short(sprite)}"`;
+  const inline = parseInlineStyle(attr(e, "style") ?? "");
+  const painted = `${inline.get("background-image") ?? ""} ${inline.get("background") ?? ""} ${d2.signals?.styles?.get(index.get(e) ?? -1)?.css.backgroundImage ?? ""}`;
+  const url = /url\(\s*["']?([^"')]+)/i.exec(painted)?.[1];
+  return url ? ` background="${short(url)}"` : "";
+}
+function imagesOf(d2) {
+  const elements = elementsByTag(d2, "img", "svg", "area", "object", "embed", "canvas").concat(elementsByTag(d2, "input").filter((e) => (attr(e, "type") ?? "").trim().toLowerCase() === "image")).concat(d2.elements.filter((e) => roleOf(e) === "img")).filter((e, i, a2) => a2.indexOf(e) === i && !insideRoleImg(e));
+  if (!elements.length) return [];
+  const index = new Map(d2.elements.map((e, i) => [e, i]));
+  const headings2 = d2.elements.filter((e) => isHeading(e) && !isDisplayHidden(e));
+  const texts = /* @__PURE__ */ new Map();
+  const textOf = (e) => {
+    let text = texts.get(e);
+    if (text === void 0) {
+      text = isDisplayHidden(e) ? "" : collapsed(renderedText(d2, e));
+      texts.set(e, text);
+    }
+    return text;
+  };
+  const beside = (e, step) => {
+    for (let n = e; n.parent && !IMAGE_BLOCKS.has(n.tag); n = n.parent) {
+      const siblings = n.parent.children;
+      let hops = 0;
+      for (let i = siblings.indexOf(n) + step; siblings[i] && hops < 3; i += step) {
+        const s2 = siblings[i];
+        if (s2.type === "element") hops++;
+        if (s2.type === "element" && s2.tag === "figcaption") continue;
+        const text = s2.type === "text" ? collapsed(renderedData(d2, s2.data)) : textOf(s2);
+        if (text) return { text, heading: s2.type === "element" && isHeading(s2) };
+      }
+    }
+    return void 0;
+  };
+  return elements.map((e) => {
+    const block = ancestors(e).find((a2) => IMAGE_BLOCKS.has(a2.tag));
+    const figure = ancestors(e).find((a2) => a2.tag === "figure");
+    const figcaption = figure && descendants(figure).find((x2) => x2.tag === "figcaption" && !ancestors(e).includes(x2));
+    const caption = figcaption ? textOf(figcaption) : "";
+    const control = enclosingControl(e);
+    const ownName = !!control && namesItself(control, d2);
+    const under = headings2.filter((x2) => x2.start < e.start).at(-1);
+    const before = beside(e, -1);
+    const after = beside(e, 1);
+    const alternative = imageAlternative(d2, e);
+    const dynamic = alternative.startsWith("{") || attr(e, "alt") === void 0 && hasBoundAttr(e, "alt");
+    const ariaHidden = [e, ...ancestors(e)].some((a2) => (attr(a2, "aria-hidden") ?? "").trim().toLowerCase() === "true");
+    const ignored = ariaHidden || isPresentational(e);
+    const emptyAlt = attr(e, "alt") === "" && alternative === "";
+    const box = d2.signals?.boxes?.get(index.get(e));
+    const width = box?.w ?? Number(attr(e, "width"));
+    const height = box?.h ?? Number(attr(e, "height"));
+    const functional = e.tag === "area" && attr(e, "href") !== void 0 || e.tag === "input" || !!control && !ownName;
+    const role = functional ? control ? `functional: only its images can name the <${control.tag}>, which has ${accessibleName(control, d2).trim() ? `the name ${quoted(collapsed(accessibleName(control, d2)), 60)}` : "NO name"} \u2014 judge that name with the ${control.tag === "button" || roleOf(control) === "button" ? "button" : "link"}` : "functional: it is the control" : ignored || emptyAlt ? "declared decorative" : "to judge";
+    const inside = control && ownName ? `; inside a <${control.tag}> already named ${quoted(collapsed(accessibleName(control, d2)), 60)}` : "";
+    const leads = [];
+    if (alternative && !dynamic && !ignored) {
+      const forks = caption ? "the image has a caption, so 1.2 is not applicable: judge the relevance, 1.3" : "if the image only decorates, 1.2; if it informs, its relevance, 1.3";
+      if (!functional) {
+        const cardHeadings = block && block.tag !== "main" && block.tag !== "body" ? headings2.filter((x2) => ancestors(x2).includes(block)) : [];
+        const near = [
+          ["the caption", caption],
+          [`the text of its own <${control?.tag}>`, control ? visibleLabelText(control) : ""],
+          ...under ? [["the heading", textOf(under)]] : [],
+          ...cardHeadings.map((x2) => ["the heading", textOf(x2)]),
+          ...[before, after].flatMap((x2) => x2 ? [[x2.heading ? "the heading" : "the text beside it", x2.text]] : [])
+        ];
+        const twin = near.find(([, text]) => repeats(alternative, text));
+        if (twin) leads.push(`its alternative repeats ${twin[0]} ${quoted(twin[1], 80)} (${forks})`);
+      }
+      const bare = words(alternative);
+      if (FILE_NAME_ALT.test(alternative)) leads.push(`its alternative is a file name (${forks})`);
+      else if (GENERIC_ALT.has(bare)) leads.push(`its alternative is a generic word (${forks})`);
+      const consentBox = !control && (consentContainerOf(e) || ancestors(e).some((a2) => !["body", "html"].includes(a2.tag) && CONSENT_BOX.test(`${attr(a2, "id") ?? ""} ${attr(a2, "class") ?? ""}`)));
+      if (consentBox && !(width > ICON_MAX || height > ICON_MAX)) leads.push(`an icon with an alternative in a consent box (${forks})`);
+    }
+    if (!functional && (ignored || emptyAlt)) {
+      const file = `${attr(e, "src") ?? ""} ${attr(e, "class") ?? ""}`;
+      const why = ignored && alternative && !dynamic ? `it carries the alternative ${quoted(alternative, 60)} and is hidden from assistive technologies` : e.tag !== "svg" && caption ? "it has a caption, which makes 1.2 not applicable" : e.tag === "img" && DATA_PICTURE.test(file) && !PICTOGRAM.test(file) ? "its file name announces data" : "";
+      if (why)
+        leads.push(
+          `declared decorative, but ${why} (if the image informs, 1.1${ignored && e.tag === "svg" ? "; if it decorates, 1.2.4 wants neither <title> nor name" : ""})`
+        );
+    }
+    const attributes = ["aria-label", "title", "aria-labelledby", "aria-hidden", "role", "aria-describedby", "longdesc"].filter((a2) => attr(e, a2) !== void 0).map((a2) => ` ${a2}="${(attr(e, a2) ?? "").slice(0, 60)}"`).join("");
+    const title = e.tag === "svg" ? svgTitle(e) : void 0;
+    const svgFacts = e.tag === "svg" ? `${ariaHidden ? "" : " no aria-hidden"}${title === void 0 ? "" : ` <title>="${collapsed(title).slice(0, 60)}"`}` : "";
+    const source = imageSource(d2, e, index);
+    const drawing = e.tag !== "img" && !ignored ? `${source}${descendants(e).map((x2) => x2.tag === "path" ? attr(x2, "d") : void 0).find(Boolean)?.slice(0, 60) ?? ""}` : "";
+    const displayed = (
+      // An <area> never has a box of its own.
+      box && e.tag !== "area" && (box.w === 0 || box.h === 0) || isDisplayHidden(e) ? "; not displayed in this state" : box && box.w > 0 ? `; ${box.w}x${box.h} px${d2.signals?.screenshot ? ` at ${box.x},${box.y} of screen.png` : ""}` : width > 0 && height > 0 ? `; ${width}x${height} (declared)` : ""
+    );
+    const context = [
+      under ? `; under=${quoted(textOf(under), 80)}` : "",
+      before && before.text !== (under && textOf(under)) ? `; before=${quoted(before.text, 80)}` : "",
+      after ? `; after=${quoted(after.text, 80)}` : "",
+      caption ? `; caption=${quoted(caption, 80)}` : ""
+    ].join("");
+    return h(
+      d2,
+      e,
+      `<${e.tag}${e.tag === "input" ? ' type="image"' : ""}>${altState(e)}${attributes}${svgFacts}${source} \u2014 role=${role}${inside}${context}${displayed}${leads.length ? ` \u2014 LEAD: ${leads.join("; ")}` : ""}`,
+      // The same logo on 38 pages is one decision. What makes the same file another decision is
+      // its alternative and how it is exposed, a caption, the control it names, or a lead.
+      `image|${e.tag}|${attr(e, "alt") ?? "\u2205"}|${attributes}|${alternative}|${attr(e, "src") ?? drawing}|${functional ? "functional" : control ? "named" : ""}|${caption}|${leads.join("|")}`
+    );
+  });
+}
 var hiddenDecoration = (e) => [e, ...ancestors(e)].some((a2) => (attr(a2, "aria-hidden") ?? "").trim().toLowerCase() === "true" || attr(a2, "hidden") !== void 0) || ["presentation", "none"].includes(roleOf(e));
 var CHART_COMPONENT = /^(?:ReactECharts|EChartsReact|ECharts|ReactApexChart|ApexChart|Chart|ChartJs|Line|Bar|Doughnut|Pie|Radar|Scatter|Bubble|PolarArea|Plot|(?:Bar|Line|Area|Pie|Radar|RadialBar|Scatter|Composed|Funnel|Treemap|Sankey)Chart|Map|MapContainer|Stage)$/;
 function nonTemporalMediaOf(d2) {
@@ -37124,20 +38037,8 @@ function headingAnchors(docs, tags) {
   );
 }
 var SUBJECTS = {
-  // Every image-like element and the alternative it carries. Class = (alt, src): the same
-  // logo on 38 pages is one decision, not 38.
-  images: (docs) => docs.flatMap(
-    (d2) => elementsByTag(d2, "img", "svg", "area", "object", "embed", "canvas").concat(elementsByTag(d2, "input").filter((e) => (attr(e, "type") ?? "").trim().toLowerCase() === "image")).concat(d2.elements.filter((e) => roleOf(e) === "img")).filter((e, i, a2) => a2.indexOf(e) === i && !insideRoleImg(e)).map((e) => {
-      const extra = ["title", "aria-labelledby", "aria-hidden", "role", "aria-describedby", "longdesc"].filter((a2) => attr(e, a2) !== void 0).map((a2) => ` ${a2}="${(attr(e, a2) ?? "").slice(0, 60)}"`).join("");
-      const figure = ancestors(e).some((a2) => a2.tag === "figure");
-      return h(
-        d2,
-        e,
-        `<${e.tag}${e.tag === "input" ? ' type="image"' : ""}> alt="${attr(e, "alt") ?? ""}" aria-label="${attr(e, "aria-label") ?? ""}"${extra} src="${(attr(e, "src") ?? "").slice(0, 80)}"${figure ? " (inside <figure>)" : ""}`,
-        `image|${e.tag}|${attr(e, "alt") ?? ""}|${attr(e, "aria-label") ?? ""}|${attr(e, "src") ?? ""}`
-      );
-    })
-  ),
+  // Every image-like element, the alternative it carries and the context it is judged in (#248).
+  images: (docs) => docs.flatMap(imagesOf),
   // Links: text + destination + the heading they are read under. Class = (text, href).
   links: (docs) => docs.flatMap(
     (d2) => (
@@ -37173,8 +38074,8 @@ var SUBJECTS = {
   headingOutline: (docs) => headingAnchors(docs, ["h1", "h2", "h3", "h4", "h5", "h6"]),
   // Form controls and the label/placeholder/instruction attached to them.
   controls: (docs) => docs.flatMap(
-    (d2) => d2.elements.filter(isFormField).map((e) => {
-      const native = CONTROL_TAGS.includes(e.tag) || FIELD_TAGS.has(e.tag);
+    (d2) => d2.elements.filter(isFormField2).map((e) => {
+      const native = CONTROL_TAGS.includes(e.tag) || FIELD_TAGS2.has(e.tag);
       const labelledBy = labelledByText(d2, e);
       return h(
         d2,
@@ -37193,7 +38094,7 @@ var SUBJECTS = {
   // Buttons — the subject of RGAA 11.9 (« l'intitulé de chaque bouton est-il pertinent ? »),
   // which used to read `controls` and so was never shown a single button.
   buttons: (docs) => docs.flatMap(
-    (d2) => d2.elements.filter(isButton).map((e) => {
+    (d2) => d2.elements.filter(isButton2).map((e) => {
       const name = e.tag === "input" ? attr(e, "value") ?? attr(e, "alt") ?? "" : t(e, 60);
       const form = ancestors(e).some((a2) => a2.tag === "form") || attr(e, "form") !== void 0;
       return h(
@@ -37581,7 +38482,7 @@ var SUBJECTS = {
     ...linesOf(d2, /addEventListener\(\s*["'](?:click|dblclick|mousedown|mouseup|pointerdown|pointerup|touchstart|touchend)["']/).map(
       (l) => hAt(d2, l.line, "listener", `pointer listener \u2014 does the action fire on release, or can it be aborted/undone? ${l.text}`, `pointerlistener|${l.text}`)
     ),
-    ...d2.elements.filter((e) => isButton(e) && !Object.keys(e.attribs).some((k) => /^on/i.test(k))).slice(0, 1).map((e) => h(d2, e, `native <${e.tag}> activation fires on release (click)`, `pointer|native|${e.tag}`))
+    ...d2.elements.filter((e) => isButton2(e) && !Object.keys(e.attribs).some((k) => /^on/i.test(k))).slice(0, 1).map((e) => h(d2, e, `native <${e.tag}> activation fires on release (click)`, `pointer|native|${e.tag}`))
   ]),
   // The scripts a page LOADS. The code-construct criteria (12.10 shortcuts, 13.1 time limits,
   // 13.8 motion, 13.10–13.12 gestures, pointer and device motion) are decided on code the page
@@ -38870,761 +39771,6 @@ function harvestSubjects(ids2, docs) {
   return out;
 }
 
-// src/name.ts
-var collapse = (s2) => s2.replace(/\s+/g, " ").trim();
-var BUTTON_INPUT = /* @__PURE__ */ new Set(["button", "submit", "reset"]);
-function isButtonInput(el) {
-  return el.tag === "input" && BUTTON_INPUT.has((attr(el, "type") ?? "text").trim().toLowerCase());
-}
-function mayInjectContent(el) {
-  return descendants(el).some((d2) => d2.tag === "slot" || d2.tag !== "#fragment" && !isIntrinsic(d2.tag));
-}
-var HIDDEN_STYLE = /(^|;)\s*(display\s*:\s*none|visibility\s*:\s*(hidden|collapse))\s*(;|$)/i;
-function isLocallyDisplayHidden(el) {
-  const hidden = attr(el, "hidden");
-  const staticallyHidden = hidden !== void 0 && !hidden.includes("{");
-  return staticallyHidden || HIDDEN_STYLE.test(attr(el, "style") ?? "");
-}
-function isDisplayHidden(el) {
-  for (const node of [el, ...ancestors(el)]) {
-    if (isLocallyDisplayHidden(node)) return true;
-  }
-  return false;
-}
-function isHiddenFromAT(el) {
-  if (isDisplayHidden(el)) return true;
-  return [el, ...ancestors(el)].some((node) => attr(node, "aria-hidden") === "true");
-}
-var NATIVE_FOCUSABLE = /* @__PURE__ */ new Set(["button", "select", "textarea", "iframe", "summary"]);
-var DISABLEABLE2 = /* @__PURE__ */ new Set(["button", "input", "select", "textarea"]);
-function isFocusableElement(el) {
-  const ti = attr(el, "tabindex");
-  if (ti !== void 0 && !ti.includes("{") && ti.trim() !== "" && !Number.isNaN(Number(ti.trim()))) return true;
-  if (DISABLEABLE2.has(el.tag) && hasAttr(el, "disabled")) return false;
-  if (NATIVE_FOCUSABLE.has(el.tag)) return true;
-  if (el.tag === "a" || el.tag === "area") return hasAttr(el, "href");
-  if (el.tag === "input") return (attr(el, "type") ?? "text").trim().toLowerCase() !== "hidden";
-  return false;
-}
-function isPresentational(el) {
-  if (!["presentation", "none"].includes((attr(el, "role") ?? "").trim().toLowerCase())) return false;
-  return !isFocusableElement(el);
-}
-function isNameExempt(el) {
-  return isHiddenFromAT(el) || isPresentational(el);
-}
-function embeddedImageName(n, doc) {
-  if (isPresentational(n)) return "";
-  const labelled = (attr(n, "aria-labelledby") ?? "").trim();
-  if (labelled && !(doc && labelledbyResolvesEmpty(n, doc))) return doc ? ariaLabelledbyText(n, doc) || labelled : labelled;
-  return (boundAttr(n, "aria-label") ?? attr(n, "alt") ?? attr(n, "title") ?? "").trim();
-}
-function labelledbyResolvesEmpty(el, doc) {
-  const raw = attr(el, "aria-labelledby");
-  if (raw === void 0 || raw.includes("{")) return false;
-  const ids2 = raw.split(/\s+/).filter(Boolean);
-  if (!ids2.length) return false;
-  for (const id of ids2) {
-    const ref = doc.byId.get(id);
-    if (!ref) {
-      if (doc.kind !== "html") return false;
-      continue;
-    }
-    if (nameFromContent(ref, doc, isHiddenFromAT(ref)) || (attr(ref, "aria-label") ?? "").trim()) return false;
-    if (mayInjectContent(ref)) return false;
-  }
-  return true;
-}
-function nameFromContent(el, doc, includeHiddenSubtree = false) {
-  let out = "";
-  const walk4 = (n) => {
-    if (n.type === "text") {
-      out += n.data;
-      return;
-    }
-    if (!includeHiddenSubtree && (isLocallyDisplayHidden(n) || attr(n, "aria-hidden") === "true")) return;
-    if (!isPresentational(n)) {
-      const own = (attr(n, "aria-label") ?? "").trim();
-      if (own && !own.includes("{")) {
-        out += ` ${own} `;
-        return;
-      }
-    }
-    if (n.tag === "img") {
-      const a2 = embeddedImageName(n, doc);
-      if (a2) out += " " + a2;
-      return;
-    }
-    if (n.tag === "svg") {
-      if (isPresentational(n)) return;
-      const title = descendants(n).find((d2) => d2.tag === "title");
-      if (title && (includeHiddenSubtree || !isLocallyDisplayHidden(title) && attr(title, "aria-hidden") !== "true")) {
-        out += " " + nameFromContent(title, doc, includeHiddenSubtree);
-      }
-      return;
-    }
-    for (const c of n.children) walk4(c);
-  };
-  for (const c of el.children) walk4(c);
-  return collapse(out);
-}
-function visibleLabelText(el) {
-  let out = "";
-  const nonText = /* @__PURE__ */ new Set(["script", "style", "title", "desc", "noscript", "template", "canvas", "video", "img"]);
-  const walk4 = (n) => {
-    if (n.type === "text") {
-      out += n.data;
-      return;
-    }
-    if (isLocallyDisplayHidden(n) || attr(n, "aria-hidden") === "true" || nonText.has(n.tag)) return;
-    for (const child of n.children) walk4(child);
-  };
-  for (const child of el.children) walk4(child);
-  if (isButtonInput(el)) {
-    const value = (attr(el, "value") ?? "").trim();
-    if (value && !value.includes("{")) out += ` ${value}`;
-  }
-  return collapse(out);
-}
-var NOT_INTITULE_CLASS = /(^|\s)(fr-hint-text|fr-sr-only|sr-only|visually-hidden|visuallyhidden|hint-text|help-text)(\s|$)/;
-var VISUALLY_HIDDEN_CLASS2 = /(^|\s)(fr-sr-only|sr-only|visually-hidden|visuallyhidden)(\s|$)/;
-var FIELD_DESCENDANT = /* @__PURE__ */ new Set(["input", "select", "textarea", "button", "datalist", "output"]);
-function primaryLabelText(label) {
-  if ([label, ...ancestors(label)].some((e) => VISUALLY_HIDDEN_CLASS2.test(attr(e, "class") ?? ""))) return "";
-  let out = "";
-  const nonText = /* @__PURE__ */ new Set(["script", "style", "title", "desc", "noscript", "template", "canvas", "video", "img", "svg"]);
-  const walk4 = (n) => {
-    if (n.type === "text") {
-      out += n.data;
-      return;
-    }
-    if (isLocallyDisplayHidden(n) || attr(n, "aria-hidden") === "true" || nonText.has(n.tag) || FIELD_DESCENDANT.has(n.tag)) return;
-    if (NOT_INTITULE_CLASS.test(attr(n, "class") ?? "")) return;
-    for (const child of n.children) walk4(child);
-  };
-  for (const child of label.children) walk4(child);
-  return collapse(out);
-}
-function visuallyRenderedText(el) {
-  let out = "";
-  const nonText = /* @__PURE__ */ new Set(["script", "style", "title", "desc", "noscript", "template", "canvas", "video", "img"]);
-  const walk4 = (n) => {
-    if (n.type === "text") {
-      out += n.data;
-      return;
-    }
-    if (isLocallyDisplayHidden(n) || nonText.has(n.tag)) return;
-    for (const child of n.children) walk4(child);
-  };
-  for (const child of el.children) walk4(child);
-  return collapse(out);
-}
-function labelledbyIsDynamic(el) {
-  const literal = attr(el, "aria-labelledby");
-  if (literal === void 0) return hasBoundAttr(el, "aria-labelledby");
-  return literal.includes("{");
-}
-var referencedText = (ref, doc) => nameFromContent(ref, doc, isHiddenFromAT(ref)) || (attr(ref, "aria-label") ?? "").trim();
-function ariaLabelledbyText(el, doc) {
-  const ids2 = attr(el, "aria-labelledby");
-  if (!ids2) return "";
-  const parts = [];
-  for (const id of ids2.split(/\s+/).filter(Boolean)) {
-    const ref = doc.byId.get(id);
-    if (ref) parts.push(referencedText(ref, doc));
-  }
-  return collapse(parts.join(" "));
-}
-var inTemplate = (el) => ancestors(el).some((a2) => a2.tag === "template");
-var holdersByDoc = /* @__PURE__ */ new WeakMap();
-function idHolders(doc) {
-  let map = holdersByDoc.get(doc);
-  if (!map) {
-    map = /* @__PURE__ */ new Map();
-    for (const { id, el } of allIds(doc)) {
-      const held = map.get(id);
-      if (held) held.push(el);
-      else map.set(id, [el]);
-    }
-    holdersByDoc.set(doc, map);
-  }
-  return map;
-}
-function labelLostToDuplicateId(el, doc) {
-  const id = attr(el, "id");
-  const owner = id ? doc.byId.get(id) : void 0;
-  if (!id || !owner || owner === el || doc.kind !== "html" || inTemplate(el) || inTemplate(owner)) return void 0;
-  if (controlLabel(el, doc).via !== "for" || (attr(el, "title") ?? "").trim()) return void 0;
-  const wrapper = ancestors(el).find((a2) => a2.tag === "label");
-  if (wrapper && !hasAttr(wrapper, "for")) return void 0;
-  const label = doc.elements.find((e) => e.tag === "label" && attr(e, "for") === id);
-  return { id, label: nameFromContent(label, doc), owner: owner.tag };
-}
-function referenceLostToDuplicateId(el, doc, ids2, nameless) {
-  if (doc.kind !== "html" || inTemplate(el) || isHiddenFromAT(el)) return void 0;
-  const inside = (e) => ancestors(e).includes(el);
-  for (const id of ids2) {
-    const [owner, ...others] = idHolders(doc).get(id) ?? [];
-    if (!owner || !others.length || inTemplate(owner) || inside(owner)) continue;
-    const got = referencedText(owner, doc);
-    for (const other of others) {
-      if (inTemplate(other) || !(nameless || inside(other))) continue;
-      const meant = referencedText(other, doc);
-      if (meant && meant !== got) return { id, got, meant };
-    }
-  }
-  return void 0;
-}
-var NAMELESS_BY_DEFAULT = /* @__PURE__ */ new Set(["submit", "reset"]);
-function accessibleName(el, doc) {
-  const labelledby = ariaLabelledbyText(el, doc);
-  if (labelledby) return labelledby;
-  if (labelledbyIsDynamic(el)) return "\xA0";
-  const ariaLabel = (boundAttr(el, "aria-label") ?? "").trim();
-  if (ariaLabel) return ariaLabel;
-  if (el.tag === "img" || el.tag === "area") {
-    return (boundAttr(el, "alt") ?? "").trim();
-  }
-  if (el.tag === "input") {
-    const type = (attr(el, "type") ?? "text").toLowerCase();
-    if (type === "image") return (boundAttr(el, "alt") ?? attr(el, "title") ?? "").trim();
-    if (BUTTON_INPUT.has(type)) {
-      const value = (attr(el, "value") ?? "").trim();
-      if (value) return value;
-      if (NAMELESS_BY_DEFAULT.has(type)) return type === "submit" ? "Submit" : "Reset";
-      return (attr(el, "title") ?? "").trim();
-    }
-  }
-  const content = nameFromContent(el, doc);
-  if (content) return content;
-  return (attr(el, "title") ?? "").trim();
-}
-var FIELD_TAGS2 = /* @__PURE__ */ new Set(["input", "select", "textarea"]);
-var NON_LABELABLE_INPUT = /* @__PURE__ */ new Set(["hidden", "submit", "reset", "button", "image"]);
-function isFormField2(el) {
-  if (!FIELD_TAGS2.has(el.tag)) return false;
-  if (hasAttr(el, "hidden")) return false;
-  if (el.tag === "input") {
-    const type = (attr(el, "type") ?? "text").toLowerCase();
-    return !NON_LABELABLE_INPUT.has(type);
-  }
-  return true;
-}
-function controlLabel(el, doc) {
-  if (attr(el, "aria-labelledby") && ariaLabelledbyText(el, doc) || labelledbyIsDynamic(el)) return { hasLabel: true, via: "aria-labelledby" };
-  if ((boundAttr(el, "aria-label") ?? "").trim()) return { hasLabel: true, via: "aria-label" };
-  const id = attr(el, "id");
-  if (id) {
-    const lbl = doc.elements.find((e) => e.tag === "label" && attr(e, "for") === id);
-    if (lbl) return { hasLabel: true, via: "for" };
-  }
-  if (ancestors(el).some((a2) => a2.tag === "label")) return { hasLabel: true, via: "wrapping" };
-  if ((attr(el, "title") ?? "").trim()) return { hasLabel: true, via: "title" };
-  return { hasLabel: false, via: null };
-}
-
-// src/rules/links.ts
-function hasIconChild(el) {
-  return descendants(el).some((d2) => {
-    if (d2.tag === "img") {
-      const a2 = attr(d2, "alt");
-      return a2 === void 0 || a2.trim() === "";
-    }
-    if (d2.tag === "svg") {
-      const titled = descendants(d2).some((x2) => x2.tag === "title" && visibleText(x2));
-      return !titled && !(attr(d2, "aria-label") ?? "").trim();
-    }
-    if (d2.tag === "i") return /(^|\s|-)(icon|fa|glyphicon|material-icons)/.test((attr(d2, "class") ?? "").toLowerCase());
-    return false;
-  });
-}
-var isButton2 = (el) => {
-  if (el.tag === "button") return true;
-  if ((attr(el, "role") ?? "") === "button") return true;
-  if (el.tag === "input") return isButtonInput(el) || (attr(el, "type") ?? "").trim().toLowerCase() === "image";
-  return false;
-};
-function formOwner(el, doc) {
-  const literal = attr(el, "form");
-  if (literal === void 0 && hasBoundAttr(el, "form")) return void 0;
-  if (literal !== void 0) {
-    const explicit = literal.trim();
-    if (explicit.includes("{")) return void 0;
-    if (!explicit) return null;
-    const owner = doc.byId.get(explicit);
-    return owner?.tag === "form" ? owner : null;
-  }
-  return ancestors(el).find((ancestor) => ancestor.tag === "form") ?? null;
-}
-function isFormButton(el, doc) {
-  if (!isButton2(el)) return false;
-  const role = (attr(el, "role") ?? "").trim().toLowerCase();
-  if (role && role !== "button") return false;
-  return formOwner(el, doc)?.tag === "form";
-}
-function isLiveImageMapLink(el, doc) {
-  if (el.tag !== "area" || !hasAttr(el, "href")) return false;
-  const map = ancestors(el).find((a2) => a2.tag === "map");
-  const name = (attr(map ?? el, "name") ?? "").trim();
-  if (!map || !name || name.includes("{")) return false;
-  return doc.elements.some((e) => e.tag === "img" && (attr(e, "usemap") ?? "").trim() === `#${name}`);
-}
-function isUnnamedLink(el, doc) {
-  return el.tag === "a" && hasAttr(el, "href") && isUnnamed(el, doc);
-}
-function isUnnamed(el, doc) {
-  if (isNameExempt(el)) return false;
-  if (accessibleName(el, doc) !== "") return false;
-  return !mayInjectContent(el);
-}
-var linkEmptyName = {
-  id: "link-empty-name",
-  criteria: ["2.4.4"],
-  severity: "bloquant",
-  run(doc) {
-    const out = [];
-    for (const el of doc.elements) {
-      if (!isUnnamedLink(el, doc) && !(isLiveImageMapLink(el, doc) && isUnnamed(el, doc))) continue;
-      if (hasIconChild(el)) continue;
-      out.push({
-        criteriaId: "2.4.4",
-        el,
-        msgId: "link-empty-name"
-      });
-    }
-    return out;
-  }
-};
-function emptyButtonFindings(doc, formSpecific) {
-  const out = [];
-  for (const el of doc.elements) {
-    if (!isButton2(el)) continue;
-    if (isFormButton(el, doc) !== formSpecific) continue;
-    if (isNameExempt(el)) continue;
-    if (accessibleName(el, doc) !== "") continue;
-    if (mayInjectContent(el)) continue;
-    if (hasIconChild(el)) continue;
-    out.push({
-      criteriaId: "4.1.2",
-      el,
-      msgId: "button-empty-name"
-    });
-  }
-  return out;
-}
-var buttonEmptyName = {
-  id: "button-empty-name",
-  criteria: ["4.1.2"],
-  severity: "bloquant",
-  run: (doc) => emptyButtonFindings(doc, false)
-};
-var formButtonEmptyName = {
-  id: "form-button-empty-name",
-  criteria: ["4.1.2"],
-  severity: "bloquant",
-  run: (doc) => emptyButtonFindings(doc, true)
-};
-var iconOnlyControlUnnamed = {
-  id: "icon-only-control-unnamed",
-  criteria: ["2.4.4", "4.1.2"],
-  severity: "bloquant",
-  run(doc) {
-    const out = [];
-    for (const el of doc.elements) {
-      const link = el.tag === "a" && hasAttr(el, "href");
-      const button = isButton2(el);
-      if (!link && !button) continue;
-      if (!isUnnamed(el, doc)) continue;
-      if (!hasIconChild(el)) continue;
-      out.push({
-        criteriaId: link ? "2.4.4" : "4.1.2",
-        el,
-        msgId: "icon-only-control-unnamed",
-        params: { kind: link ? "link" : "button" }
-      });
-    }
-    return out;
-  }
-};
-var controlNameTitleOnly = {
-  id: "control-name-title-only",
-  criteria: ["4.1.2"],
-  severity: "mineur",
-  run(doc) {
-    const out = [];
-    for (const el of doc.elements) {
-      const link = el.tag === "a" && hasAttr(el, "href");
-      const field = !link && !isButton2(el) && isFormField2(el);
-      if (!link && !isButton2(el) && !field) continue;
-      if (isNameExempt(el)) continue;
-      const title = (attr(el, "title") ?? "").trim();
-      if (!title || title.includes("{")) continue;
-      if (hasAttr(el, "aria-label") || hasAttr(el, "aria-labelledby")) continue;
-      if (mayInjectContent(el)) continue;
-      if (el.tag === "input" && (attr(el, "type") ?? "").trim().toLowerCase() === "image" && (boundAttr(el, "alt") ?? "").trim()) continue;
-      if (el.tag === "input" && (attr(el, "value") ?? "").trim()) continue;
-      if (el.tag === "input" && ["submit", "reset"].includes((attr(el, "type") ?? "").trim().toLowerCase())) continue;
-      if (field && controlLabel(el, doc).via !== "title") continue;
-      const hasContentName = visibleText(el).trim() !== "" || descendants(el).some(
-        (d2) => d2.tag === "img" && (attr(d2, "alt") ?? "").trim() !== "" || d2.tag === "svg" && descendants(d2).some((x2) => x2.tag === "title" && visibleText(x2).trim() !== "")
-      );
-      if (!field && hasContentName) continue;
-      out.push({
-        criteriaId: "4.1.2",
-        el,
-        msgId: "control-name-title-only",
-        params: { kind: link ? "link" : field ? "field" : "button" }
-      });
-    }
-    return out;
-  }
-};
-var normalizeName = (s2) => s2.toLowerCase().replace(/[\u2018\u2019\u201c\u201d]/g, "'").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-function labelInNameMismatchFindings(doc, scope) {
-  const out = [];
-  for (const el of doc.elements) {
-    if (!isIntrinsic(el.tag)) continue;
-    const role = (attr(el, "role") ?? "").trim().toLowerCase();
-    const link = el.tag === "a" && hasAttr(el, "href") && (!role || role === "link") || role === "link";
-    if (!link && !isButton2(el) && !["button", "menuitem", "tab", "checkbox", "radio", "switch"].includes(role)) continue;
-    if (link !== (scope === "link")) continue;
-    if (!link && isFormButton(el, doc) !== (scope === "form")) continue;
-    if (isNameExempt(el)) continue;
-    const ariaLabel = (attr(el, "aria-label") ?? "").trim();
-    if (!ariaLabel || ariaLabel.includes("{")) continue;
-    if (hasAttr(el, "aria-labelledby")) continue;
-    const visible2 = visibleLabelText(el);
-    if (!visible2 || visible2.includes("{")) continue;
-    if (visible2.length < 3) continue;
-    if (mayInjectContent(el)) continue;
-    const name = normalizeName(ariaLabel);
-    const label = normalizeName(visible2);
-    if (!label || !name || name.includes(label)) continue;
-    out.push({
-      criteriaId: "2.5.3",
-      el,
-      msgId: "label-in-name-mismatch",
-      params: { visible: visible2, name: ariaLabel }
-    });
-  }
-  return out;
-}
-var labelInNameMismatch = {
-  id: "label-in-name-mismatch",
-  criteria: ["2.5.3"],
-  severity: "majeur",
-  run: (doc) => labelInNameMismatchFindings(doc, "control")
-};
-var formLabelInNameMismatch = {
-  id: "form-label-in-name-mismatch",
-  criteria: ["2.5.3"],
-  severity: "majeur",
-  run: (doc) => labelInNameMismatchFindings(doc, "form")
-};
-var fieldLabelInNameMismatch = {
-  id: "field-label-in-name-mismatch",
-  criteria: ["2.5.3"],
-  severity: "majeur",
-  run(doc) {
-    const out = [];
-    for (const el of doc.elements) {
-      if (!isFormField2(el) || isHiddenFromAT(el) || hasDynamicSpread(el)) continue;
-      const ariaLabel = (attr(el, "aria-label") ?? "").trim();
-      if (!ariaLabel || ariaLabel.includes("{") || hasAttr(el, "aria-labelledby") || hasBoundAttr(el, "aria-labelledby")) continue;
-      const id = attr(el, "id");
-      const forLabel = id && !id.includes("{") ? doc.elements.find((e) => e.tag === "label" && attr(e, "for") === id) : void 0;
-      const label = forLabel ?? ancestors(el).find((a2) => a2.tag === "label");
-      if (!label || isHiddenFromAT(label)) continue;
-      if (descendants(label).some((d2) => d2.tag === "slot" || d2.tag !== "#fragment" && !isIntrinsic(d2.tag))) continue;
-      const visible2 = primaryLabelText(label);
-      if (!visible2 || visible2.includes("{") || visible2.length < 3) continue;
-      const name = normalizeName(ariaLabel);
-      const intitule = normalizeName(visible2);
-      if (!intitule || !name || name.includes(intitule)) continue;
-      out.push({ criteriaId: "2.5.3", el, msgId: "field-label-in-name-mismatch", params: { visible: visible2, name: ariaLabel } });
-    }
-    return out;
-  }
-};
-var linkLabelInNameMismatch = {
-  id: "link-label-in-name-mismatch",
-  criteria: ["2.5.3"],
-  severity: "majeur",
-  run: (doc) => labelInNameMismatchFindings(doc, "link")
-};
-var linksRules = [
-  linkEmptyName,
-  buttonEmptyName,
-  formButtonEmptyName,
-  iconOnlyControlUnnamed,
-  controlNameTitleOnly,
-  labelInNameMismatch,
-  formLabelInNameMismatch,
-  linkLabelInNameMismatch,
-  fieldLabelInNameMismatch
-];
-
-// src/rules/images.ts
-var isHidden = isNameExempt;
-var named = (el, doc) => !!(boundAttr(el, "aria-label") ?? "").trim() || hasBoundAttr(el, "aria-labelledby") && !labelledbyResolvesEmpty(el, doc);
-var INTERACTIVE_ROLES = /* @__PURE__ */ new Set(["link", "button"]);
-var enclosingControl = (el) => ancestors(el).find((a2) => a2.tag === "a" && attr(a2, "href") !== void 0 || a2.tag === "button" || INTERACTIVE_ROLES.has((attr(a2, "role") ?? "").trim()));
-var namesItself = (control, doc) => {
-  if (visibleLabelText(control) !== "" || named(control, doc)) return true;
-  const title = (attr(control, "title") ?? "").trim();
-  return title !== "" && accessibleName(control, doc) === title;
-};
-var isCaptioned = (el) => {
-  const figure = ancestors(el).find((a2) => a2.tag === "figure");
-  return !!figure && descendants(figure).some((d2) => d2.tag === "figcaption" && visibleText(d2).trim() !== "");
-};
-function unnamedImages(doc) {
-  const out = [];
-  for (const el of doc.elements) {
-    const role = attr(el, "role") ?? "";
-    const svgTree = el.tag === "svg" || ancestors(el).some((a2) => a2.tag === "svg");
-    const isImg = el.tag === "img" || el.tag === "area" || role === "img" || svgTree && (role === "graphics-document" || role === "graphics-symbol");
-    if (!isImg) continue;
-    if (isHidden(el) && el.tag !== "area") continue;
-    const altLiteral = attr(el, "alt");
-    const whitespaceAlt = altLiteral !== void 0 && altLiteral !== "" && altLiteral.trim() === "";
-    if (hasBoundAttr(el, "alt") && !whitespaceAlt || named(el, doc)) continue;
-    if (hasDynamicSpread(el)) continue;
-    if (svgTree && el.tag !== "img") {
-      if (descendants(el).some((d2) => d2.tag === "title" && visibleText(d2).trim() !== "")) continue;
-      if (doc.kind !== "html" && (mayInjectContent(el) || textContent(el).includes("{"))) continue;
-    } else if (el.tag !== "img" && el.tag !== "area" && accessibleName(el, doc).trim() !== "") continue;
-    out.push({ el, titleOnly: (attr(el, "title") ?? "").trim() !== "" });
-  }
-  return out;
-}
-var inUnnamedLink = (el, doc) => {
-  if (el.tag === "area") return false;
-  const control = enclosingControl(el);
-  return !!control && !hasDynamicSpread(control) && isUnnamedLink(control, doc);
-};
-var decorativeContext = (el, doc) => {
-  if (el.tag !== "img" || attr(el, "alt") !== void 0 || isCaptioned(el)) return false;
-  const control = enclosingControl(el);
-  return !!control && namesItself(control, doc);
-};
-var imgAltMissing = {
-  id: "img-alt-missing",
-  criteria: ["1.1.1"],
-  severity: "bloquant",
-  run(doc) {
-    const out = [];
-    for (const { el, titleOnly } of unnamedImages(doc)) {
-      if (titleOnly) {
-        out.push({
-          criteriaId: "1.1.1",
-          el,
-          msgId: "img-alt-missing.title-only",
-          params: { tag: el.tag },
-          advisory: true,
-          severity: "mineur"
-        });
-        continue;
-      }
-      if (inUnnamedLink(el, doc) || decorativeContext(el, doc)) continue;
-      out.push({
-        criteriaId: "1.1.1",
-        el,
-        msgId: "img-alt-missing",
-        params: { tag: el.tag }
-      });
-    }
-    return out;
-  }
-};
-var imgAltMissingLink = {
-  id: "img-alt-missing-link",
-  criteria: ["1.1.1"],
-  severity: "bloquant",
-  run(doc) {
-    const out = [];
-    for (const { el, titleOnly } of unnamedImages(doc)) {
-      if (titleOnly || !inUnnamedLink(el, doc)) continue;
-      out.push({ criteriaId: "1.1.1", el, msgId: "img-alt-missing-link", params: { tag: el.tag } });
-    }
-    return out;
-  }
-};
-var imgAltMissingDecorative = {
-  id: "img-alt-missing-decorative",
-  criteria: ["1.1.1"],
-  severity: "majeur",
-  run(doc) {
-    const out = [];
-    for (const { el, titleOnly } of unnamedImages(doc)) {
-      if (titleOnly || !decorativeContext(el, doc)) continue;
-      out.push({ criteriaId: "1.1.1", el, msgId: "img-alt-missing-decorative", params: { tag: el.tag } });
-    }
-    return out;
-  }
-};
-var decorativeAltMisuse = {
-  id: "decorative-alt-misuse",
-  criteria: ["1.1.1"],
-  severity: "majeur",
-  run(doc) {
-    const out = [];
-    for (const el of doc.elements) {
-      if (el.tag !== "img") continue;
-      const alt = attr(el, "alt");
-      const role = (attr(el, "role") ?? "").trim();
-      const ariaLabel = (attr(el, "aria-label") ?? "").trim();
-      const title = (attr(el, "title") ?? "").trim();
-      if (alt === "" && (ariaLabel || title)) {
-        out.push({
-          criteriaId: "1.1.1",
-          el,
-          msgId: "decorative-alt-misuse.empty-but-named"
-        });
-      } else if (["presentation", "none"].includes(role) && alt?.trim()) {
-        out.push({
-          criteriaId: "1.1.1",
-          el,
-          msgId: "decorative-alt-misuse.role-but-alt",
-          params: { role }
-        });
-      }
-    }
-    return out;
-  }
-};
-var canvasFallbackMissing = {
-  id: "canvas-fallback-missing",
-  criteria: ["1.1.1"],
-  severity: "majeur",
-  run(doc) {
-    const out = [];
-    for (const el of doc.elements) {
-      if (el.tag !== "canvas") continue;
-      if (attr(el, "aria-hidden") === "true") continue;
-      const hasFallback = el.children.some((c) => c.type === "element" ? true : c.data.trim().length > 0);
-      if (hasFallback || named(el, doc) || visibleText(el)) continue;
-      out.push({
-        criteriaId: "1.1.1",
-        el,
-        msgId: "canvas-fallback-missing"
-      });
-    }
-    return out;
-  }
-};
-var inputImageAltMissing = {
-  id: "input-image-alt-missing",
-  criteria: ["1.1.1"],
-  severity: "bloquant",
-  run(doc) {
-    const out = [];
-    for (const el of doc.elements) {
-      if (el.tag !== "input" || (attr(el, "type") ?? "").toLowerCase() !== "image") continue;
-      if (isHidden(el)) continue;
-      const alt = (boundAttr(el, "alt") ?? "").trim();
-      if (alt || named(el, doc) || (attr(el, "title") ?? "").trim()) continue;
-      out.push({
-        criteriaId: "1.1.1",
-        el,
-        msgId: "input-image-alt-missing"
-      });
-    }
-    return out;
-  }
-};
-var objectEmbedNoName = {
-  id: "object-embed-no-name",
-  criteria: ["1.1.1"],
-  severity: "majeur",
-  run(doc) {
-    const out = [];
-    for (const el of doc.elements) {
-      if (el.tag !== "object" && el.tag !== "embed") continue;
-      if (isHidden(el)) continue;
-      if (hasDynamicSpread(el)) continue;
-      if (named(el, doc) || accessibleName(el, doc).trim() !== "") continue;
-      out.push({
-        criteriaId: "1.1.1",
-        el,
-        msgId: "object-embed-no-name",
-        params: { tag: el.tag }
-      });
-    }
-    return out;
-  }
-};
-var CHART_CLASS = /(^|[-_ ])(charts?|graphs?|recharts|highcharts|chart-?js|plotly|nivo|apexcharts|echarts|d3)([-_ ]|$)/i;
-var chartNoAccessibleName = {
-  id: "chart-no-accessible-name",
-  criteria: ["1.1.1"],
-  severity: "majeur",
-  run(doc) {
-    const out = [];
-    for (const el of doc.elements) {
-      if (el.tag !== "svg" && el.tag !== "div") continue;
-      const cls2 = attr(el, "class") ?? "";
-      if (!CHART_CLASS.test(cls2)) continue;
-      if (isHidden(el)) continue;
-      if (hasDynamicSpread(el)) continue;
-      if (ancestors(el).some((a2) => CHART_CLASS.test(attr(a2, "class") ?? ""))) continue;
-      if (named(el, doc) || accessibleName(el, doc).trim() !== "") continue;
-      const fig = ancestors(el).find((a2) => a2.tag === "figure");
-      if (fig && descendants(fig).some((d2) => d2.tag === "figcaption" && visibleText(d2))) continue;
-      if (ancestors(el).some((a2) => (attr(a2, "role") ?? "") === "img" && (named(a2, doc) || (attr(a2, "aria-label") ?? "").trim()))) continue;
-      out.push({
-        criteriaId: "1.1.1",
-        el,
-        msgId: "chart-no-accessible-name",
-        params: { tag: el.tag, cls: cls2.trim().split(/\s+/)[0] ?? "" }
-      });
-    }
-    return out;
-  }
-};
-var FIGURE_ROLES = /* @__PURE__ */ new Set(["figure", "group"]);
-var collapseWs = (s2) => s2.replace(/\s+/g, " ").trim();
-var frameworkBound = (el, name) => [":", "v-bind:", "x-bind:", "bind:"].some((p2) => `${p2}${name}` in el.attribs);
-var isCaptionedImage = (d2) => d2.tag === "img" || d2.tag === "input" && (attr(d2, "type") ?? "").trim().toLowerCase() === "image" || (attr(d2, "role") ?? "").trim().toLowerCase() === "img";
-var figureCaptionUnassociated = {
-  id: "figure-caption-unassociated",
-  criteria: ["1.1.1"],
-  severity: "majeur",
-  advisory: true,
-  run(doc) {
-    const out = [];
-    for (const el of doc.elements) {
-      if (el.tag !== "figure" || isHidden(el) || hasDynamicSpread(el)) continue;
-      const desc = descendants(el);
-      const caption = desc.find((d2) => d2.tag === "figcaption" && ancestors(d2).find((a2) => a2.tag === "figure") === el);
-      if (!caption || !desc.some((d2) => d2 !== caption && isCaptionedImage(d2) && !ancestors(d2).includes(caption))) continue;
-      const captionText = collapseWs(textContent(caption));
-      if (!captionText || captionText.includes("{") || mayInjectContent(caption)) continue;
-      const role = attr(el, "role");
-      const label = attr(el, "aria-label");
-      if ((role ?? "").includes("{") || (label ?? "").includes("{") || frameworkBound(el, "role") || frameworkBound(el, "aria-label")) continue;
-      const missing = [];
-      if (!FIGURE_ROLES.has((role ?? "").trim().toLowerCase())) missing.push("role");
-      if (label === void 0 || !label.trim()) missing.push("aria-label");
-      else if (collapseWs(label) !== captionText) missing.push("aria-label-mismatch");
-      if (!missing.length) continue;
-      out.push({ criteriaId: "1.1.1", el, msgId: "figure-caption-unassociated", params: { caption: captionText, missing: missing.join(",") } });
-    }
-    return out;
-  }
-};
-var imagesRules = [
-  figureCaptionUnassociated,
-  imgAltMissing,
-  imgAltMissingLink,
-  imgAltMissingDecorative,
-  decorativeAltMisuse,
-  canvasFallbackMissing,
-  inputImageAltMissing,
-  objectEmbedNoName,
-  chartNoAccessibleName
-];
-
 // src/rules/frames.ts
 var iframeTitleMissing = {
   id: "iframe-title-missing",
@@ -40018,7 +40164,7 @@ var ariaRefMissingId = {
           continue;
         }
         if (!TEXT_IDREFS.has(a2)) continue;
-        const nameless = a2 === "aria-labelledby" && !isFormField2(el) && !accessibleName(el, doc);
+        const nameless = a2 === "aria-labelledby" && !isFormField(el) && !accessibleName(el, doc);
         const lost = referenceLostToDuplicateId(el, doc, ids2, nameless);
         if (lost) out.push({ criteriaId: "4.1.2", el, msgId: "aria-ref-missing-id.duplicate-id", params: { attr: a2, ...lost }, severity: "majeur" });
       }
@@ -41505,7 +41651,7 @@ var controlLabelMissing = {
         if (!customFieldNamed(el, doc)) out.push({ criteriaId: "4.1.2", el, msgId: "control-label-missing", params: { tag: el.tag } });
         continue;
       }
-      if (!isFormField2(el)) continue;
+      if (!isFormField(el)) continue;
       if (isNameExempt(el)) continue;
       const lost = labelLostToDuplicateId(el, doc);
       if (lost) {
@@ -41541,7 +41687,7 @@ var placeholderAsLabel = {
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
-      if (!isFormField2(el)) continue;
+      if (!isFormField(el)) continue;
       if (!hasAttr(el, "placeholder")) continue;
       const { via } = controlLabel(el, doc);
       if (via && REAL_LABEL.has(via)) continue;
@@ -41567,7 +41713,7 @@ var fieldsetLegendMissing = {
       if (legend && legend.type === "element" && visibleText(legend)) continue;
       if (hasAttr(el, "aria-label") || hasAttr(el, "aria-labelledby")) continue;
       if (contentInjected(el)) continue;
-      if (descendants(el).filter((d2) => isFormField2(d2) || !isIntrinsic(d2.tag)).length < 2) continue;
+      if (descendants(el).filter((d2) => isFormField(d2) || !isIntrinsic(d2.tag)).length < 2) continue;
       out.push({
         criteriaId: "1.3.1",
         el,
@@ -41590,7 +41736,7 @@ var formFieldMultipleLabels = {
     }
     const out = [];
     for (const el of doc.elements) {
-      if (!isFormField2(el)) continue;
+      if (!isFormField(el)) continue;
       const id = attr(el, "id");
       if (id && (counts.get(id) ?? 0) > 1) {
         out.push({
@@ -41671,7 +41817,7 @@ var ariaInvalidNoDescription = {
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
-      if (!isFormField2(el)) continue;
+      if (!isFormField(el)) continue;
       const invalid = attr(el, "aria-invalid");
       if (invalid === void 0 || invalid.includes("{")) continue;
       if (invalid.trim().toLowerCase() !== "true") continue;
@@ -41810,7 +41956,7 @@ var disabledContextContent = {
       const isInert = hasAttr(el, "inert");
       if (!isDisabledFieldset && !isInert) continue;
       const desc = descendants(el);
-      if (!desc.some(isFormField2)) continue;
+      if (!desc.some(isFormField)) continue;
       if (hasDynamicSpread(el)) continue;
       if (ariaBusyInScope(el)) continue;
       if (desc.some(isSubmitControl)) continue;
@@ -44241,8 +44387,8 @@ var crossNameRefCrossFile = {
         if (f2 && !f2.includes("{") && !doc.byId.has(f2) && idDefinedAnywhere(graph, f2))
           suppress.push({ ruleId: "label-for-dangling", line: el.line, reason: `cible #${f2} d\xE9finie dans un autre fichier du graphe` });
       }
-      const isHeading = HEADING_TAG.test(el.tag) || (attr(el, "role") ?? "") === "heading";
-      if (isHeading) {
+      const isHeading2 = HEADING_TAG.test(el.tag) || (attr(el, "role") ?? "") === "heading";
+      if (isHeading2) {
         const lb = (attr(el, "aria-labelledby") ?? "").trim();
         const ids2 = lb.includes("{") ? [] : lb.split(/\s+/).filter(Boolean);
         if (ids2.length && ids2.every((id) => !doc.byId.has(id) && idDefinedAnywhere(graph, id)))
@@ -46058,7 +46204,7 @@ function contentOperators(data2) {
   }
   return { text, inlineImages, xobjects };
 }
-var HEADING = /^H[1-6]?$/;
+var HEADING2 = /^H[1-6]?$/;
 function walkStructure(doc, root) {
   const roleMap = doc.dict(root.get("RoleMap"));
   const mapRole = (s2) => {
@@ -46099,7 +46245,7 @@ function walkStructure(doc, root) {
     }
     const type = mapRole(s2);
     let inTable = table;
-    if (HEADING.test(type)) st.headings++;
+    if (HEADING2.test(type)) st.headings++;
     else if (type === "Table") {
       st.tables++;
       inTable = nextTable++;
@@ -52456,10 +52602,15 @@ var PACK_RULINGS = {
         q2(
           "Une image qui est le SEUL contenu d'un lien n'est pas jug\xE9e ici : son alternative est l'intitul\xE9 du lien, jug\xE9e en 6.2 (lien sans intitul\xE9) ou 6.1 (intitul\xE9 qui n'explique pas le lien). N'en faites pas une NC 1.1 de plus : ce serait compter deux fois le m\xEAme d\xE9faut. Le signal `axe:image-alt` ne dit pas si l'image est dans un lien : v\xE9rifiez-le avant de la citer. Les autres images de la page gardent leur propre jugement : une image autonome porteuse d'information sans alternative reste une NC 1.1.",
           "An image that is the ONLY content of a link is not judged here: its alternative is the link's name, judged under 6.2 (a link with no name) or 6.1 (a name that does not explain the link). Do not add a 1.1 NC for it: that would count one defect twice. The `axe:image-alt` signal does not say whether the image is in a link: check before citing it. The other images of the page keep their own ruling: a standalone informative image with no alternative is still a 1.1 NC."
+        ),
+        q2(
+          "`LEAD` (piste) dans une preuve : un motif d'ouvrir l'image, jamais une NC. Une image d\xE9clar\xE9e d\xE9corative (`alt=\"\"`, `aria-hidden`) n'\xE9choue en 1.1 que si vous \xE9tablissez, sur l'image elle-m\xEAme, quelle information elle v\xE9hicule et que ni le texte voisin ni la l\xE9gende ne donnent. Si l'image n'a pas pu \xEAtre vue et que le contexte ne tranche pas, le r\xF4le est inconnu : `manual`, avec ce qui manque.",
+          'A `LEAD` in a piece of evidence is a reason to open the image, never an NC. An image declared decorative (`alt=""`, `aria-hidden`) fails 1.1 only if you establish, on the image itself, which information it carries that neither the neighbouring text nor the caption gives. If the image could not be seen and the context does not settle it, the role is unknown: `manual`, with what is missing.'
         )
       ],
       grounds: [
-        "Note 1 : lorsque l\u2019image est le seul contenu d\u2019un lien, son alternative est l\u2019intitul\xE9 du lien. Dans ce cas, l\u2019alternative de l\u2019image devrait \xEAtre \xE9valu\xE9e avec la th\xE9matique \xAB Liens \xBB."
+        "Note 1 : lorsque l\u2019image est le seul contenu d\u2019un lien, son alternative est l\u2019intitul\xE9 du lien. Dans ce cas, l\u2019alternative de l\u2019image devrait \xEAtre \xE9valu\xE9e avec la th\xE9matique \xAB Liens \xBB.",
+        "Image qui v\xE9hicule une information n\xE9cessaire \xE0 la compr\xE9hension du contenu auquel elle est associ\xE9e."
       ]
     },
     "1.2": {
@@ -52467,11 +52618,39 @@ var PACK_RULINGS = {
         q2(
           'Une image de d\xE9coration avec `alt=""` dans un lien sans intitul\xE9 est CONFORME \xE0 1.2.1 : c\'est le lien qui \xE9choue, en 6.2. Ne demandez pas une alternative qui r\xE9p\xE8te le texte ou le titre voisin pour nommer le lien ; la correction est de donner un intitul\xE9 au lien, ou de le r\xE9unir avec le lien voisin qui m\xE8ne au m\xEAme endroit.',
           'A decorative image with `alt=""` in a link with no name PASSES 1.2.1: the link is what fails, under 6.2. Do not ask for an alternative that repeats the neighbouring text or heading in order to name the link; the fix is to name the link, or to merge it with the neighbouring link that leads to the same place.'
+        ),
+        q2(
+          "Une image de d\xE9coration avec une alternative NON vide \xE9choue \xE0 1.2.1 : une illustration dont l'`alt` recopie le titre ou le texte voisin, un ornement nomm\xE9 dans un bandeau de consentement. C'est un constat par image, quel que soit le statut de 1.1 pour elle : examinez chaque occurrence, un d\xE9faut trouv\xE9 sur une autre image ne vaut pas pour celle-ci. La redondance et la taille sont des indices, pas la preuve : \xE9tablissez que l'image n'ajoute rien, d'apr\xE8s ce qu'elle montre et le contenu voisin. Une image l\xE9gend\xE9e sort de 1.2, et `aria-hidden=\"true\"` ou `role=\"presentation\"` suffit \xE0 1.2.1 m\xEAme avec un `alt`.",
+          'A decorative image with a NON-empty alternative fails 1.2.1: an illustration whose `alt` copies the neighbouring heading or text, a named ornament in a consent banner. It is one finding per image, whatever the status of 1.1 for it: examine every occurrence, a defect found on another image says nothing of this one. Redundancy and size are clues, not the proof: establish that the image adds nothing, from what it shows and the content beside it. A captioned image is outside 1.2, and `aria-hidden="true"` or `role="presentation"` is enough for 1.2.1 even with an `alt`.'
+        ),
+        q2(
+          "Recommandez `alt=\"\"` seulement une fois la d\xE9coration \xE9tablie. Tant que le r\xF4le est incertain, n'effacez rien : laissez `manual` et dites ce qu'il faut voir. Une image qui nomme un lien ou un bouton est fonctionnelle, jamais d\xE9corative : vider son `alt` \xF4terait le nom du contr\xF4le.",
+          'Recommend `alt=""` only once the decoration is established. While the role is uncertain, erase nothing: leave `manual` and say what has to be seen. An image that names a link or a button is functional, never decorative: emptying its `alt` would remove the name of the control.'
         )
       ],
       grounds: [
+        "Image n\u2019ayant aucune fonction et ne v\xE9hiculant aucune information particuli\xE8re par rapport au contenu auquel elle est associ\xE9e.",
+        "Une image d\u2019illustration n\u2019apportant aucune information n\xE9cessaire \xE0 la compr\xE9hension du texte auquel elle est associ\xE9e.",
+        "Dans ce cas le crit\xE8re 1.2 est non applicable.",
         'La balise `<img>` poss\xE8de un attribut `alt` vide (`alt=""`) et est d\xE9pourvue de tout autre attribut permettant de fournir une [alternative textuelle](#alternative-textuelle-image) ;',
         "Une mani\xE8re de traiter ce type de liens est d\u2019inclure l\u2019image dans le lien texte de fa\xE7on \xE0 constituer un lien composite, ce qui \xE9vitera la redondance."
+      ]
+    },
+    "1.3": {
+      notes: [
+        q2(
+          "Une alternative pr\xE9sente ne rend pas 1.3 conforme : comparez-la \xE0 ce que l'image montre (capture, fichier) et au contenu voisin. Un nom de fichier (\xAB IMG_2041 \xBB), un mot g\xE9n\xE9rique (\xAB image \xBB) ou une description d'autre chose \xE9choue \xE0 1.3 si l'image porte de l'information. Sans avoir vu l'image, un `alt` plausible ne prouve rien : `manual`, pas `C` ; le nom du fichier ne remplace pas l'image.",
+          "An alternative that is present does not make 1.3 pass: compare it with what the image shows (screenshot, file) and with the content beside it. A file name (\xAB IMG_2041 \xBB), a generic word (\xAB image \xBB) or a description of something else fails 1.3 when the image carries information. Without having seen the image, a plausible `alt` proves nothing: `manual`, not `C`; the file name does not stand in for the image."
+        ),
+        q2(
+          "Un fait, un crit\xE8re. Pas d'alternative sur une image informative : 1.1 seul. Une alternative sur une image de d\xE9coration : 1.2 seul, m\xEAme si elle est redondante ou mal r\xE9dig\xE9e. Une alternative non pertinente sur une image informative : 1.3 seul. L'alternative d'une image qui est le seul contenu d'un lien ou d'un bouton est l'intitul\xE9 de ce contr\xF4le : jugez-la en 6.1 pour un lien, en 11.9 pour un bouton de formulaire, en 7.1 pour un bouton g\xE9r\xE9 par un script.",
+          "One fact, one criterion. No alternative on an informative image: 1.1 alone. An alternative on a decorative image: 1.2 alone, even when it is redundant or badly written. An irrelevant alternative on an informative image: 1.3 alone. The alternative of an image that is the only content of a link or button is the name of that control: judge it under 6.1 for a link, 11.9 for a form button, 7.1 for a script-driven button."
+        )
+      ],
+      grounds: [
+        "S\u2019il est pr\xE9sent, le contenu de l\u2019attribut `alt` est pertinent ;",
+        "Pour une image porteuse d\u2019information, l\u2019alternative textuelle apporte l\u2019information n\xE9cessaire \xE0 la compr\xE9hension du contenu qu\u2019elle v\xE9hicule ;",
+        "l\u2019alternative de l\u2019image est l\u2019intitul\xE9 du bouton."
       ]
     },
     "6.1": {
@@ -53731,9 +53910,9 @@ function nameFromUrl(url) {
   }
   const last = path.split("/").filter(Boolean).pop();
   if (!last) return "Accueil";
-  const words = last.replace(/\.x?html?$/i, "").replace(/[-_]+/g, " ").trim();
-  if (!words) return "Accueil";
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  const words2 = last.replace(/\.x?html?$/i, "").replace(/[-_]+/g, " ").trim();
+  if (!words2) return "Accueil";
+  return words2.charAt(0).toUpperCase() + words2.slice(1);
 }
 function canonicalUrl(url) {
   try {
@@ -54276,7 +54455,7 @@ function proposeSample(inputs, opts) {
   const bare = strippedTitles(titles);
   const pages = pageInputs.map((i) => {
     const parsed = parseUrl(i.url);
-    const words = parsed.segments.map((s2) => s2.replace(/\.x?html?$/i, "")).join(" ");
+    const words2 = parsed.segments.map((s2) => s2.replace(/\.x?html?$/i, "")).join(" ");
     const root = parsed.segments.length === 0 || /^index\.x?html?$/i.test(parsed.segments.join("/"));
     return {
       key: keyOf(i),
@@ -54289,7 +54468,7 @@ function proposeSample(inputs, opts) {
       parsed,
       depth: root ? 0 : parsed.segments.length,
       hasQuery: parsed.query.length ? 1 : 0,
-      urlHay: norm3(`${words.replace(/[-_.+~]+/g, " ")}${root ? " home index" : ""}`),
+      urlHay: norm3(`${words2.replace(/[-_.+~]+/g, " ")}${root ? " home index" : ""}`),
       titleHay: norm3(bare.get(keyOf(i)) ?? ""),
       ...i.html ? { facts: readFacts(i.html, i.url) } : {}
     };
@@ -57228,16 +57407,16 @@ function stepLabel(s2) {
   return `${s2.action} ${targetLabel(s2.target)}${value}${state}`;
 }
 function stepPageId(journey, n, s2) {
-  let words = stepLabel(s2);
-  if (n === 0) words = "start";
+  let words2 = stepLabel(s2);
+  if (n === 0) words2 = "start";
   else if (s2.action === "goto") {
     try {
       const u2 = new URL(s2.url ?? "", "http://x.invalid");
-      words = `goto ${u2.pathname}${u2.hash}`;
+      words2 = `goto ${u2.pathname}${u2.hash}`;
     } catch {
     }
   }
-  const slug3 = words.normalize("NFD").replace(new RegExp("\\p{Diacritic}", "gu"), "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
+  const slug3 = words2.normalize("NFD").replace(new RegExp("\\p{Diacritic}", "gu"), "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
   return `${journey}-${String(n).padStart(2, "0")}${slug3 ? `-${slug3}` : ""}`;
 }
 function listJourneyFiles(root) {

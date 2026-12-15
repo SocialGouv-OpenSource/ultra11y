@@ -28,6 +28,14 @@ un seul défaut, 6.2, jamais 1.1 en plus. Ne répétez pas le titre voisin dans 
 corriger : réunissez l’image et le texte dans un même lien, avec `alt=""` sur l’image. Si le lien
 a déjà un intitulé (texte, `aria-label`…), l’image sans `alt` relève de 1.2 (`alt=""` requis).
 
+Hors d’un lien, **trois critères, un fait chacun** : image informative sans alternative → 1.1 ;
+image de décoration avec un `alt` non vide, même s’il recopie le titre voisin → 1.2 ; image
+informative dont l’`alt` ne dit pas ce qu’elle montre (« IMG_2041 », « image ») → 1.3. Le moteur
+ne sait pas si une image informe ou décore : le brief de ces critères donne pour chaque image
+l’état de l’`alt` (absent ou vide), le contrôle qui la contient, le titre, les textes voisins, la
+légende et la taille, et signale par `LEAD` un motif de l’ouvrir. Ce n’est jamais une
+non-conformité en soi. Ne recommandez `alt=""` qu’une fois la décoration établie.
+
 ### 6. `<label>` non associé au champ
 ❌ une étiquette visuelle sans `for` ni enveloppement. ✅ `<label for="id">` ou un label englobant.
 WCAG 4.1.2 (`control-label-missing`).

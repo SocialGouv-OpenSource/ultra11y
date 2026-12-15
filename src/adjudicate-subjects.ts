@@ -23,10 +23,24 @@
 //    an anchor belongs to, the harvest collapses to one representative per class, and the
 //    occurrence count travels with it. What the agent reads is then the whole population,
 //    expressed once per distinct thing.
-import { type Doc, type El, ancestors, attr, elementsByTag, snippet as elSnippet, textContent } from "./parse/html.js";
+import {
+  type Doc,
+  type El,
+  ancestors,
+  attr,
+  boundAttr,
+  descendants,
+  elementsByTag,
+  hasBoundAttr,
+  hasDynamicSpread,
+  snippet as elSnippet,
+  textContent,
+} from "./parse/html.js";
 import { parseInlineStyle } from "./color.js";
 import type { Evidence } from "./adjudicate.js";
 import { AXE_WCAG } from "./axe-map.js";
+import { accessibleName, isDisplayHidden, isPresentational, labelledbyResolvesEmpty, visibleLabelText } from "./name.js";
+import { enclosingControl, namesItself } from "./rules/images.js";
 import { computedTextPairs, renderedRulesFor, renderedRulesRan } from "./rules/rendered.js";
 import { rendersNativeLink } from "./rules/rule.js";
 import { consentContainerOf, consentNote } from "./consent.js";
@@ -793,6 +807,244 @@ const MEASURED_SCS = ["1.3.4", "1.4.1", "1.4.3", "1.4.4", "1.4.10", "1.4.11", "1
  *  text, and an image's alt, to the accessible name (#108). */
 const insideRoleImg = (e: El): boolean => ancestors(e).some((a) => roleOf(a) === "img");
 
+// ---- IMAGES — 1.1, 1.2 and 1.3 (#248) ----------------------------------------------------
+//
+// « Image de décoration » and « image porteuse d'information » are defined by what the image adds
+// to the content beside it, so markup alone settles neither. These helpers give the judge that
+// content, and a LEAD where an occurrence deserves a look: a reason to open it, never a verdict.
+
+const collapsed = (s: string): string => s.replace(/\s+/g, " ").trim();
+const quoted = (s: string, n: number): string => `"${s.length > n ? `${s.slice(0, n)}…` : s}"`;
+/** Text compared as words: no case, no punctuation. */
+const words = (s: string): string =>
+  s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+/** Does an alternative say what a neighbouring text already says: the same words, or one of the
+ *  two, long enough to mean something, whole inside the other? */
+const REPEAT_MIN = 12;
+function repeats(alternative: string, text: string): boolean {
+  const a = words(alternative);
+  const b = words(text);
+  if (!a || !b) return false;
+  return a === b || (a.length >= REPEAT_MIN && ` ${b} `.includes(` ${a} `)) || (b.length >= REPEAT_MIN && ` ${a} `.includes(` ${b} `));
+}
+
+const FILE_NAME_ALT = /\.(?:avif|bmp|gif|jpe?g|png|svg|tiff?|webp)$|^(?:img|image|photo|picture|dsc[nf]?|screenshot|capture)[-_ ]?\d[\d_-]*$/i;
+const GENERIC_ALT = new Set(
+  "image images img photo photos picture pic icon icone icône pictogramme picto logo illustration visuel visual graphic graphique dessin schéma schema spacer placeholder untitled undefined null alt".split(
+    " ",
+  ),
+);
+/** A file or class name that announces data rather than an ornament. */
+const DATA_PICTURE =
+  /(?:^|[-_./ ])(?:charts?|graphiques?|graphs?|courbes?|histogrammes?|diagrams?|diagrammes?|sch[eé]mas?|infographi(?:e|es|c|cs)|organigrammes?)(?=$|[-_./ \d])/i;
+const PICTOGRAM = /ico(?:n|ne|nes|ns)?(?=$|[-_./ ])|picto/i;
+const CONSENT_BOX = /consent|cookie|rgpd|gdpr/i;
+const ICON_MAX = 64;
+
+/** The blocks past which a text is not « beside » the image any more. */
+const IMAGE_BLOCKS = new Set(["article", "aside", "body", "dialog", "footer", "form", "header", "li", "main", "nav", "section", "table", "td", "th"]);
+const HEADING = /^h[1-6]$/;
+const isHeading = (e: El): boolean => HEADING.test(e.tag) || roleOf(e) === "heading";
+
+/** What the image says of itself, per the RGAA glossary's order: aria-labelledby, aria-label, alt,
+ *  title. Inside SVG the `<title>` element takes the place of alt. */
+function imageAlternative(d: Doc, e: El): string {
+  const aria = (boundAttr(e, "aria-label") ?? "").trim() !== "" || (hasBoundAttr(e, "aria-labelledby") && !labelledbyResolvesEmpty(e, d));
+  if (!aria && (e.tag === "svg" || ancestors(e).some((a) => a.tag === "svg"))) return collapsed(svgTitle(e) ?? "");
+  return accessibleName(e, d).trim() || (attr(e, "title") ?? "").trim();
+}
+const svgTitle = (e: El): string | undefined => {
+  const title = e.children.find((c): c is El => c.type === "element" && c.tag === "title");
+  return title && textContent(title);
+};
+
+/** The alt of an element that takes one, with its state: an absent attribute and an empty one are
+ *  opposite facts (1.1.1 fails on the first, 1.2.1 asks for the second). */
+function altState(e: El): string {
+  const alt = attr(e, "alt");
+  if (alt === undefined) {
+    if (!["img", "area"].includes(e.tag) && e.tag !== "input") return "";
+    if (hasBoundAttr(e, "alt")) return ` alt={${boundAttr(e, "alt")}} (dynamic)`;
+    return hasDynamicSpread(e) ? " alt=UNKNOWN (the {...spread} may carry one)" : " alt=ABSENT";
+  }
+  if (alt.trim().startsWith("{")) return ` alt=${alt} (dynamic)`;
+  if (alt === "") return ' alt="" (empty)';
+  return alt.trim() === "" ? ` alt="${alt}" (blank, not empty)` : ` alt="${alt}"`;
+}
+
+/** The picture itself: its file, its sprite, or the CSS background of a role="img". */
+function imageSource(d: Doc, e: El, index: ReadonlyMap<El, number>): string {
+  const short = (u: string): string => (/^data:/i.test(u) ? `${u.slice(0, 24)}…` : u.length > 80 ? `…${u.slice(-78)}` : u);
+  const src = attr(e, "src") ?? attr(e, "data") ?? attr(e, "href");
+  if (src !== undefined) return ` ${attr(e, "src") !== undefined ? "src" : attr(e, "data") !== undefined ? "data" : "href"}="${short(src)}"`;
+  const use = e.tag === "svg" ? descendants(e).find((x) => x.tag === "use") : undefined;
+  const sprite = use && (attr(use, "href") ?? attr(use, "xlink:href"));
+  if (sprite) return ` use="${short(sprite)}"`;
+  const inline = parseInlineStyle(attr(e, "style") ?? "");
+  const painted = `${inline.get("background-image") ?? ""} ${inline.get("background") ?? ""} ${d.signals?.styles?.get(index.get(e) ?? -1)?.css.backgroundImage ?? ""}`;
+  const url = /url\(\s*["']?([^"')]+)/i.exec(painted)?.[1];
+  return url ? ` background="${short(url)}"` : "";
+}
+
+/** Every image-like element of a document, with the context its verdict turns on. */
+function imagesOf(d: Doc): Harvested[] {
+  const elements = elementsByTag(d, "img", "svg", "area", "object", "embed", "canvas")
+    // RGAA 1.1.3 is about nothing else: an image button is an image.
+    .concat(elementsByTag(d, "input").filter((e) => (attr(e, "type") ?? "").trim().toLowerCase() === "image"))
+    .concat(d.elements.filter((e) => roleOf(e) === "img"))
+    .filter((e, i, a) => a.indexOf(e) === i && !insideRoleImg(e));
+  if (!elements.length) return [];
+
+  const index = new Map(d.elements.map((e, i) => [e, i] as const));
+  const headings = d.elements.filter((e) => isHeading(e) && !isDisplayHidden(e));
+  // One image grid reads the same neighbours over and over.
+  const texts = new Map<El, string>();
+  const textOf = (e: El): string => {
+    let text = texts.get(e);
+    if (text === undefined) {
+      text = isDisplayHidden(e) ? "" : collapsed(renderedText(d, e));
+      texts.set(e, text);
+    }
+    return text;
+  };
+  /** The nearest text on one side of the image, inside its own block, a few siblings away at
+   *  most: the text after a gallery is beside its last pictures only. */
+  const beside = (e: El, step: 1 | -1): { text: string; heading: boolean } | undefined => {
+    for (let n: El = e; n.parent && !IMAGE_BLOCKS.has(n.tag); n = n.parent) {
+      const siblings = n.parent.children;
+      let hops = 0;
+      for (let i = siblings.indexOf(n) + step; siblings[i] && hops < 3; i += step) {
+        const s = siblings[i]!;
+        if (s.type === "element") hops++;
+        if (s.type === "element" && s.tag === "figcaption") continue; // shown as the caption
+        const text = s.type === "text" ? collapsed(renderedData(d, s.data)) : textOf(s);
+        if (text) return { text, heading: s.type === "element" && isHeading(s) };
+      }
+    }
+    return undefined;
+  };
+
+  return elements.map((e) => {
+    const block = ancestors(e).find((a) => IMAGE_BLOCKS.has(a.tag));
+    const figure = ancestors(e).find((a) => a.tag === "figure");
+    const figcaption = figure && descendants(figure).find((x) => x.tag === "figcaption" && !ancestors(e).includes(x));
+    const caption = figcaption ? textOf(figcaption) : "";
+    const control = enclosingControl(e);
+    const ownName = !!control && namesItself(control, d);
+    const under = headings.filter((x) => x.start < e.start).at(-1);
+    const before = beside(e, -1);
+    const after = beside(e, 1);
+    const alternative = imageAlternative(d, e);
+    const dynamic = alternative.startsWith("{") || (attr(e, "alt") === undefined && hasBoundAttr(e, "alt"));
+    const ariaHidden = [e, ...ancestors(e)].some((a) => (attr(a, "aria-hidden") ?? "").trim().toLowerCase() === "true");
+    const ignored = ariaHidden || isPresentational(e);
+    const emptyAlt = attr(e, "alt") === "" && alternative === "";
+
+    const box = d.signals?.boxes?.get(index.get(e)!);
+    const width = box?.w ?? Number(attr(e, "width"));
+    const height = box?.h ?? Number(attr(e, "height"));
+
+    // FUNCTIONAL is provable: the image is all that can name its control, or is one itself. What
+    // an image INFORMS of is not, so the rest is « to judge » unless the author declared it.
+    const functional = (e.tag === "area" && attr(e, "href") !== undefined) || e.tag === "input" || (!!control && !ownName);
+    const role = functional
+      ? control
+        ? `functional: only its images can name the <${control.tag}>, which has ${accessibleName(control, d).trim() ? `the name ${quoted(collapsed(accessibleName(control, d)), 60)}` : "NO name"} — judge that name with the ${control.tag === "button" || roleOf(control) === "button" ? "button" : "link"}`
+        : "functional: it is the control"
+      : ignored || emptyAlt
+        ? "declared decorative"
+        : "to judge";
+    const inside = control && ownName ? `; inside a <${control.tag}> already named ${quoted(collapsed(accessibleName(control, d)), 60)}` : "";
+
+    const leads: string[] = [];
+    if (alternative && !dynamic && !ignored) {
+      const forks = caption
+        ? "the image has a caption, so 1.2 is not applicable: judge the relevance, 1.3"
+        : "if the image only decorates, 1.2; if it informs, its relevance, 1.3";
+      if (!functional) {
+        const cardHeadings = block && block.tag !== "main" && block.tag !== "body" ? headings.filter((x) => ancestors(x).includes(block)) : [];
+        const near: [string, string][] = [
+          ["the caption", caption],
+          [`the text of its own <${control?.tag}>`, control ? visibleLabelText(control) : ""],
+          ...(under ? [["the heading", textOf(under)] as [string, string]] : []),
+          ...cardHeadings.map((x): [string, string] => ["the heading", textOf(x)]),
+          ...[before, after].flatMap((x): [string, string][] => (x ? [[x.heading ? "the heading" : "the text beside it", x.text]] : [])),
+        ];
+        const twin = near.find(([, text]) => repeats(alternative, text));
+        if (twin) leads.push(`its alternative repeats ${twin[0]} ${quoted(twin[1], 80)} (${forks})`);
+      }
+      const bare = words(alternative);
+      if (FILE_NAME_ALT.test(alternative)) leads.push(`its alternative is a file name (${forks})`);
+      else if (GENERIC_ALT.has(bare)) leads.push(`its alternative is a generic word (${forks})`);
+      const consentBox =
+        !control &&
+        (consentContainerOf(e) ||
+          ancestors(e).some((a) => !["body", "html"].includes(a.tag) && CONSENT_BOX.test(`${attr(a, "id") ?? ""} ${attr(a, "class") ?? ""}`)));
+      if (consentBox && !(width > ICON_MAX || height > ICON_MAX)) leads.push(`an icon with an alternative in a consent box (${forks})`);
+    }
+    if (!functional && (ignored || emptyAlt)) {
+      const file = `${attr(e, "src") ?? ""} ${attr(e, "class") ?? ""}`;
+      const why =
+        ignored && alternative && !dynamic
+          ? `it carries the alternative ${quoted(alternative, 60)} and is hidden from assistive technologies`
+          : e.tag !== "svg" && caption
+            ? "it has a caption, which makes 1.2 not applicable"
+            : e.tag === "img" && DATA_PICTURE.test(file) && !PICTOGRAM.test(file)
+              ? "its file name announces data"
+              : "";
+      if (why)
+        leads.push(
+          `declared decorative, but ${why} (if the image informs, 1.1${ignored && e.tag === "svg" ? "; if it decorates, 1.2.4 wants neither <title> nor name" : ""})`,
+        );
+    }
+
+    const attributes = ["aria-label", "title", "aria-labelledby", "aria-hidden", "role", "aria-describedby", "longdesc"]
+      .filter((a) => attr(e, a) !== undefined)
+      .map((a) => ` ${a}="${(attr(e, a) ?? "").slice(0, 60)}"`)
+      .join("");
+    const title = e.tag === "svg" ? svgTitle(e) : undefined;
+    const svgFacts = e.tag === "svg" ? `${ariaHidden ? "" : " no aria-hidden"}${title === undefined ? "" : ` <title>="${collapsed(title).slice(0, 60)}"`}` : "";
+    const source = imageSource(d, e, index);
+    // An exposed drawing is its own decision, and only its sprite or its path tells it apart; the
+    // hidden pictograms of a page stay one.
+    const drawing =
+      e.tag !== "img" && !ignored
+        ? `${source}${
+            descendants(e)
+              .map((x) => (x.tag === "path" ? attr(x, "d") : undefined))
+              .find(Boolean)
+              ?.slice(0, 60) ?? ""
+          }`
+        : "";
+    const displayed =
+      // An <area> never has a box of its own.
+      (box && e.tag !== "area" && (box.w === 0 || box.h === 0)) || isDisplayHidden(e)
+        ? "; not displayed in this state"
+        : box && box.w > 0
+          ? `; ${box.w}x${box.h} px${d.signals?.screenshot ? ` at ${box.x},${box.y} of screen.png` : ""}`
+          : width > 0 && height > 0
+            ? `; ${width}x${height} (declared)`
+            : "";
+    const context = [
+      under ? `; under=${quoted(textOf(under), 80)}` : "",
+      before && before.text !== (under && textOf(under)) ? `; before=${quoted(before.text, 80)}` : "",
+      after ? `; after=${quoted(after.text, 80)}` : "",
+      caption ? `; caption=${quoted(caption, 80)}` : "",
+    ].join("");
+    return h(
+      d,
+      e,
+      `<${e.tag}${e.tag === "input" ? ' type="image"' : ""}>${altState(e)}${attributes}${svgFacts}${source} — role=${role}${inside}${context}${displayed}${leads.length ? ` — LEAD: ${leads.join("; ")}` : ""}`,
+      // The same logo on 38 pages is one decision. What makes the same file another decision is
+      // its alternative and how it is exposed, a caption, the control it names, or a lead.
+      `image|${e.tag}|${attr(e, "alt") ?? "∅"}|${attributes}|${alternative}|${attr(e, "src") ?? drawing}|${functional ? "functional" : control ? "named" : ""}|${caption}|${leads.join("|")}`,
+    );
+  });
+}
+
 // ---- NON-TEMPORAL MEDIA — RGAA 4.8/4.9 and 4.12/4.13 (#130) ------------------------------
 //
 // 4.8/4.9 had no subject of their own and inherited `images` from WCAG 1.1.1, so they were
@@ -1115,31 +1367,8 @@ function headingAnchors(docs: Doc[], tags: string[]): Harvested[] {
 }
 
 export const SUBJECTS: Record<string, Subject> = {
-  // Every image-like element and the alternative it carries. Class = (alt, src): the same
-  // logo on 38 pages is one decision, not 38.
-  images: (docs) =>
-    docs.flatMap((d) =>
-      elementsByTag(d, "img", "svg", "area", "object", "embed", "canvas")
-        // RGAA 1.1.3 is about nothing else: an image button is an image.
-        .concat(elementsByTag(d, "input").filter((e) => (attr(e, "type") ?? "").trim().toLowerCase() === "image"))
-        .concat(d.elements.filter((e) => roleOf(e) === "img"))
-        .filter((e, i, a) => a.indexOf(e) === i && !insideRoleImg(e))
-        .map((e) => {
-          // The other mechanisms the RGAA tests name, when present — an image's verdict turns
-          // on title, aria-labelledby, aria-hidden and its caption as much as on alt.
-          const extra = ["title", "aria-labelledby", "aria-hidden", "role", "aria-describedby", "longdesc"]
-            .filter((a) => attr(e, a) !== undefined)
-            .map((a) => ` ${a}="${(attr(e, a) ?? "").slice(0, 60)}"`)
-            .join("");
-          const figure = ancestors(e).some((a) => a.tag === "figure");
-          return h(
-            d,
-            e,
-            `<${e.tag}${e.tag === "input" ? ' type="image"' : ""}> alt="${attr(e, "alt") ?? ""}" aria-label="${attr(e, "aria-label") ?? ""}"${extra} src="${(attr(e, "src") ?? "").slice(0, 80)}"${figure ? " (inside <figure>)" : ""}`,
-            `image|${e.tag}|${attr(e, "alt") ?? ""}|${attr(e, "aria-label") ?? ""}|${attr(e, "src") ?? ""}`,
-          );
-        }),
-    ),
+  // Every image-like element, the alternative it carries and the context it is judged in (#248).
+  images: (docs) => docs.flatMap(imagesOf),
 
   // Links: text + destination + the heading they are read under. Class = (text, href).
   links: (docs) =>
