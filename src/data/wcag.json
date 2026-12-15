@@ -292,6 +292,8 @@
         "label-for-dangling",
         "missing-main-landmark",
         "multiple-main-landmark",
+        "rendered-multiple-main",
+        "landmark-redundant",
         "sortable-header-no-aria-sort",
         "nav-landmark-missing",
         "nav-landmark-unnamed",

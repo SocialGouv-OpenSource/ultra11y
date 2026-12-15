@@ -23,8 +23,8 @@ describe("RGAA test-level automation contract", () => {
       static: tiers.filter((tier) => tier === "static").length,
       rendered: tiers.filter((tier) => tier === "rendered").length,
       judgment: tiers.filter((tier) => tier === "judgment").length,
-    }).toEqual({ static: 32, rendered: 3, judgment: 223 });
-    expect(pack.criteria.filter((criterion) => Object.values(criterion.automation!.tests).includes("judgment"))).toHaveLength(92);
+    }).toEqual({ static: 32, rendered: 4, judgment: 222 });
+    expect(pack.criteria.filter((criterion) => Object.values(criterion.automation!.tests).includes("judgment"))).toHaveLength(91);
   });
 
   it("publishes the reviewed routing of every criterion and every test in the static artifact", () => {
@@ -39,8 +39,8 @@ describe("RGAA test-level automation contract", () => {
     const readme = readFileSync(join(process.cwd(), "README.md"), "utf8");
     // The README is in French; these are the automation figures it quotes.
     expect(readme).toContain("32 tests `static` sur 23 critères");
-    expect(readme).toContain("3 tests `rendered` sur 3 critères");
-    expect(readme).toContain("223 tests `judgment` sur 92 critères");
+    expect(readme).toContain("4 tests `rendered` sur 4 critères");
+    expect(readme).toContain("222 tests `judgment` sur 91 critères");
     expect(readme).toContain("104 critères sur 106 demandent un arbitrage pour obtenir `C`");
   });
 
@@ -122,6 +122,7 @@ describe("RGAA test-level automation contract", () => {
       { test: "8.4.1", tier: "static", rules: ["axe:html-lang-valid", "html-lang-xml-lang-mismatch", "lang-invalid"] },
       { test: "8.5.1", tier: "static", rules: ["axe:document-title", "title-missing-empty"] },
       { test: "8.10.2", tier: "static", rules: ["pack:rgaa:dir-value-invalid"] },
+      { test: "9.2.1", tier: "rendered", rules: ["rendered-multiple-main"] },
       { test: "9.3.1", tier: "static", rules: ["axe:list", "axe:listitem", "list-structure"] },
       { test: "9.3.2", tier: "static", rules: ["axe:list", "axe:listitem", "list-structure"] },
       { test: "9.3.3", tier: "static", rules: ["axe:definition-list", "axe:dlitem", "list-structure"] },
@@ -157,7 +158,7 @@ describe("RGAA test-level automation contract", () => {
     expect(pack.criteria.find((criterion) => criterion.id === "10.5")?.automation?.rules).toEqual([]);
   });
 
-  it("routes all 92 judgment criteria to the AI, including those provisionally inapplicable", () => {
+  it("routes all 91 judgment criteria to the AI, including those provisionally inapplicable", () => {
     const dir = mkdtempSync(join(tmpdir(), "u11y-rgaa-judgment-"));
     const file = join(dir, "page.html");
     writeFileSync(file, '<!doctype html><html lang="fr"><head><title>T</title></head><body><main><h1>T</h1><p>Texte</p></main></body></html>');
@@ -172,8 +173,8 @@ describe("RGAA test-level automation contract", () => {
     const items = buildAdjudicationWorklist(audit, { standard: "rgaa" });
     const worklist = new Map(items.map((item) => [item.criteriaId, item]));
     const allJudgment = pack.criteria.filter((criterion) => Object.values(criterion.automation!.tests).includes("judgment")).map((criterion) => criterion.id);
-    expect(openJudgment.length).toBeLessThan(92);
-    expect(allJudgment).toHaveLength(92);
+    expect(openJudgment.length).toBeLessThan(91);
+    expect(allJudgment).toHaveLength(91);
     expect(allJudgment.filter((id) => !worklist.has(id))).toEqual([]);
     expect(items).toHaveLength(98);
     for (const id of allJudgment) {

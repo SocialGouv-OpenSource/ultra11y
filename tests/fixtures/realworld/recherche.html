@@ -34,13 +34,15 @@
 
       <!-- Le moteur de recherche est ici, au milieu du contenu, alors qu'il est dans l'en-tête
            sur les autres pages : c'est exactement ce que RGAA 12.5 interroge. -->
-      <form action="/recherche" method="get" role="search">
+      <!-- landmark-redundant · RGAA 12.6 · WCAG 1.3.1 — la même zone de recherche exposée deux
+           fois. Une recommandation, pas une NC : un seul repère suffit à 12.6.1. -->
+      <div role="search"><form action="/recherche" method="get" role="search">
         <label for="requete">Rechercher sur le site</label>
         <!-- positive-tabindex · RGAA 12.8 · WCAG 2.4.3 — un ordre de tabulation imposé, qui ne
              suit plus l'ordre de lecture. -->
         <input id="requete" name="q" type="search" tabindex="3" />
         <button type="submit" tabindex="1">Rechercher</button>
-      </form>
+      </form></div>
 
       <h2>Résultats</h2>
       <p>Saisissez un terme pour lancer une recherche.</p>

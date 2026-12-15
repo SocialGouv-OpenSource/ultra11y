@@ -63,7 +63,7 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 8.9 | 0 / 0 / 1 | 0 / 0 / 0 | non | IA |
 | 8.10 | 1 / 0 / 1 | 1 / 0 / 0 | non | NC déterministe + résidu IA |
 | 9.1 | 0 / 0 / 3 | 0 / 7 / 0 | non | IA + signaux |
-| 9.2 | 0 / 0 / 1 | 0 / 3 / 0 | non | IA + signaux |
+| 9.2 | 0 / 1 / 0 | 1 / 3 / 0 | non | NC déterministe + résidu IA |
 | 9.3 | 3 / 0 / 0 | 5 / 1 / 0 | non | NC déterministe + résidu IA |
 | 9.4 | 0 / 0 / 2 | 0 / 0 / 0 | non | IA |
 | 10.1 | 3 / 0 / 0 | 3 / 0 / 0 | non | NC déterministe + résidu IA |
@@ -270,7 +270,7 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 9.1.1 | judgment | — | `axe:heading-order`, `axe:page-has-heading-one`, `h1-missing`, `h1-multiple`, `heading-order-skip` |
 | 9.1.2 | judgment | — | `axe:empty-heading`, `empty-heading` |
 | 9.1.3 | judgment | — | `axe:page-has-heading-one`, `h1-missing` |
-| 9.2.1 | judgment | — | `missing-main-landmark`, `multiple-main-landmark`, `nav-landmark-missing` |
+| 9.2.1 | rendered | `rendered-multiple-main` | `missing-main-landmark`, `multiple-main-landmark`, `nav-landmark-missing` |
 | 9.3.1 | static | `axe:list`, `axe:listitem`, `list-structure` | — |
 | 9.3.2 | static | `axe:list`, `axe:listitem`, `list-structure` | — |
 | 9.3.3 | static | `axe:definition-list`, `axe:dlitem`, `list-structure` | `dl-structure` |
@@ -350,7 +350,7 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 12.5.1 | judgment | — | — |
 | 12.5.2 | judgment | — | — |
 | 12.5.3 | judgment | — | — |
-| 12.6.1 | judgment | — | `axe:landmark-one-main`, `bypass-blocks-missing`, `missing-main-landmark`, `multiple-main-landmark`, `nav-landmark-missing`, `nav-landmark-unnamed` |
+| 12.6.1 | judgment | — | `axe:landmark-one-main`, `bypass-blocks-missing`, `landmark-redundant`, `missing-main-landmark`, `nav-landmark-missing`, `nav-landmark-unnamed` |
 | 12.7.1 | judgment | — | `axe:bypass`, `bypass-blocks-missing` |
 | 12.7.2 | judgment | — | `axe:skip-link`, `bypass-blocks-missing`, `skip-link-target-missing` |
 | 12.8.1 | judgment | — | `axe:tabindex`, `dyn-dialog-focus`, `positive-tabindex` |

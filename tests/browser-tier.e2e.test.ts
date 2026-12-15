@@ -31,6 +31,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildAdjudicationWorklist } from "../src/adjudicate.js";
 import { runAudit } from "../src/audit.js";
 import { PAGES_DIR } from "../src/snapshot.js";
+import { derivePackResults } from "../src/standards/index.js";
 
 // Resolved lazily: importing @playwright/test at module scope would make the whole file fail to
 // load where it is not installed, instead of skipping.
@@ -835,7 +836,6 @@ describe("scan downloads the same-origin PDFs a captured page links to", () => {
     // No WCAG criterion of the page is decided by the document.
     expect(audit.findings.some((f: { ruleId: string }) => f.ruleId.startsWith("pdf-"))).toBe(false);
 
-    const { derivePackResults } = await import("../src/standards/index.js");
     const row = derivePackResults(audit, "rgaa").find((r) => r.id === "13.3")!;
     expect(row.status).toBe("manual");
     expect((row.candidateFindings ?? []).map((f) => f.ruleId).sort()).toEqual(["pdf-lang-missing", "pdf-title-missing", "pdf-untagged"]);
@@ -1786,4 +1786,52 @@ describe("axe speaks the output language", () => {
       await context.close();
     }
   }, 120_000);
+});
+
+// RGAA 9.2 AND 12.6 ON COMPUTED STYLES (#250): only a browser knows that a stylesheet hides the
+// second <main> or the second search, and that a click has just shown them.
+describe("structure tags and content zones, state by state (#250)", () => {
+  const HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Zones</title>
+<style>.later { display: none } .open .later { display: block }</style></head><body>
+<header><nav aria-label="Main"><a href="/a">A</a></nav><form role="search"><label for="q">Find</label><input id="q" type="search"></form></header>
+<div role="main"><main id="first"><h1>One</h1><p>Text</p></main></div>
+<main id="second" class="later"><p>Two</p></main>
+<div id="again" class="later" role="search">Again <input type="search" aria-label="Find"></div>
+</body></html>`;
+
+  const captured = async (open: boolean) => {
+    const { checkA11y } = await import("../src/integrations/playwright.js");
+    const page = await browser!.newPage();
+    const cwd = process.cwd();
+    const dir = mkdtempSync(join(tmpdir(), "u11y-zones-"));
+    process.chdir(dir);
+    try {
+      await page.route("**/*", (r) => r.fulfill({ contentType: "text/html", body: HTML }));
+      await page.goto(origin);
+      if (open) await page.evaluate("document.body.classList.add('open')");
+      await checkA11y(page as any, { as: "zones", name: "Zones", failOn: false });
+    } finally {
+      process.chdir(cwd);
+      await page.close();
+    }
+    const audit = runAudit({ inputs: [join(dir, PAGES_DIR)] });
+    const found = audit.findings.filter((f) => /main|landmark/.test(f.ruleId)).map((f) => `${f.ruleId} ${f.selectorHint} ${f.msg?.params?.role ?? ""}`.trim());
+    const rows = derivePackResults(audit, "rgaa");
+    return { found, status: (id: string) => rows.find((r) => r.id === id)!.status };
+  };
+
+  it("closed: one visible <main> in an ARIA wrapper, one search, and no 9.2 failure", async () => {
+    if (!browserAvailable) return;
+    const closed = await captured(false);
+    expect(closed.found).toEqual(["landmark-redundant div main"]);
+    expect(closed.status("9.2")).toBe("manual");
+  });
+
+  it("opened: two visible <main> fail 9.2 alone, and the second search is shown on 12.6", async () => {
+    if (!browserAvailable) return;
+    const open = await captured(true);
+    expect(open.found).toEqual(["rendered-multiple-main main#second", "landmark-redundant div#again search"]);
+    expect(open.status("9.2")).toBe("NC");
+    expect(open.status("12.6")).toBe("manual");
+  });
 });

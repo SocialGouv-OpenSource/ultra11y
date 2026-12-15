@@ -74,17 +74,17 @@
     "tests": {
       "total": 258,
       "static": 32,
-      "rendered": 3,
-      "judgment": 223,
-      "decidable": 35
+      "rendered": 4,
+      "judgment": 222,
+      "decidable": 36
     },
     "levels": {
       "det": 2,
-      "nc": 23,
-      "hint": 29,
+      "nc": 24,
+      "hint": 28,
       "llm": 52
     },
-    "provable": 25,
+    "provable": 26,
     "deterministic": [
       "8.3",
       "8.5"
@@ -99,7 +99,7 @@
     "judgment": 38
   },
   "engine": {
-    "staticRules": 104,
+    "staticRules": 106,
     "crossRules": 8,
     "renderedRules": 6,
     "packRules": 4,
@@ -127,8 +127,8 @@
     },
     {
       "key": "rendered",
-      "touched": 5,
-      "decisive": 0,
+      "touched": 6,
+      "decisive": 1,
       "signalOnly": 5
     },
     {
@@ -1070,12 +1070,17 @@
       "id": "9.2",
       "theme": 9,
       "title": "Dans chaque page web, la structure du document est-elle cohérente (hors cas particuliers) ?",
-      "level": "hint",
+      "level": "nc",
       "sources": [
-        "static"
+        "static",
+        "rendered"
       ],
-      "decisiveSources": [],
-      "decisive": [],
+      "decisiveSources": [
+        "rendered"
+      ],
+      "decisive": [
+        "rendered-multiple-main"
+      ],
       "signals": [
         "missing-main-landmark",
         "multiple-main-landmark",
@@ -1653,8 +1658,8 @@
       "signals": [
         "axe:landmark-one-main",
         "bypass-blocks-missing",
+        "landmark-redundant",
         "missing-main-landmark",
-        "multiple-main-landmark",
         "nav-landmark-missing",
         "nav-landmark-unnamed"
       ],

@@ -130,6 +130,23 @@ export const PACK_RULINGS: Record<string, Record<string, PackRuling>> = {
         "le critère est applicable, uniquement lorsque l’absence d’indication de langue peut provoquer une incompréhension pour la restitution.",
       ],
     },
+    "9.2": {
+      notes: [
+        q(
+          '9.2.1 compte des BALISES. Un conteneur `role="main"` autour d\'un unique `<main>` visible n\'en fait pas un second : aucune NC 9.2 ne peut reposer sur ce seul conteneur. À l\'inverse, `role="main"` sans balise `<main>` ne satisfait pas 9.2.1.',
+          '9.2.1 counts TAGS. A `role="main"` container around a single visible `<main>` is not a second one: no 9.2 NC can rest on that container alone. Conversely, `role="main"` with no `<main>` tag does not meet 9.2.1.',
+        ),
+        q(
+          "Deux balises `<main>` visibles en même temps sont une NC 9.2.1, citée une fois, ici. Elles ne sont pas une seconde NC sur 12.6 : la zone principale garde son repère.",
+          "Two `<main>` tags visible at the same time are a 9.2.1 NC, cited once, here. They are not a second NC on 12.6: the main zone still has its landmark.",
+        ),
+      ],
+      grounds: [
+        "utilise une balise `<main>` visible unique",
+        "Si le document possède plusieurs éléments `<main>`, vérifier qu’un seul de ces éléments est visible",
+        "Lorsque le doctype déclaré dans la page n’est pas le doctype HTML5, ce critère est non applicable.",
+      ],
+    },
     "9.4": {
       notes: [
         q(
@@ -200,6 +217,19 @@ export const PACK_RULINGS: Record<string, Record<string, PackRuling>> = {
         "vérifier qu’ils sont à jour (ni obsolètes ni en erreur) et conduisent à la page indiquée par leur intitulé",
         "Il n'est pas obligatoire que toutes les pages soient présentes dans le plan du site si elles peuvent être atteintes, par exemple, à partir de la page d'accueil d'une rubrique ou d'un catalogue.",
       ],
+    },
+    "12.6": {
+      notes: [
+        q(
+          "UNE SEULE des cinq conditions suffit pour chaque zone (repère, titre, bouton qui masque, lien d'évitement, lien d'accès rapide). Un repère absent n'est donc pas une NC à lui seul : la NC demande de montrer la zone ET l'absence des quatre autres mécanismes.",
+          "ANY ONE of the five conditions is enough for each zone (landmark, heading, button that hides it, skip link, quick access link). A missing landmark is therefore not an NC on its own: the NC has to show the zone AND the absence of the four other mechanisms.",
+        ),
+        q(
+          'Un repère redondant (deux `role="search"` pour la même recherche, un `role="main"` autour de `<main>`) ou plusieurs `<nav>` ne sont pas une NC : chaque zone a son repère. C\'est au plus une recommandation. Jugez chaque zone sur sa propre preuve : une navigation sans nom ne prouve rien sur une zone de recherche.',
+          'A redundant landmark (two `role="search"` for the same search, a `role="main"` around `<main>`) or several `<nav>` is not an NC: each zone has its landmark. It is a recommendation at most. Judge each zone on its own evidence: an unnamed navigation proves nothing about a search zone.',
+        ),
+      ],
+      grounds: ["respectent-elles au moins une de ces conditions ?", "correspondant à sa nature"],
     },
   },
 };

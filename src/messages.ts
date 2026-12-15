@@ -1248,12 +1248,47 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
   },
   "multiple-main-landmark": {
     message: {
-      fr: (p) => `Plusieurs repères <main> dans la page (${p.count}) — un seul contenu principal est autorisé.`,
-      en: (p) => `Multiple <main> landmarks in the page (${p.count}) — only one main content area is allowed.`,
+      fr: (p) => `Plusieurs balises <main> dans la page (${p.count}) — une seule doit être visible.`,
+      en: (p) => `Multiple <main> tags in the page (${p.count}) — only one may be visible.`,
     },
     remediation: {
-      fr: () => `Conservez un unique <main>/role="main" ; structurez le reste avec <section>/<aside>.`,
-      en: () => `Keep a single <main>/role="main"; structure the rest with <section>/<aside>.`,
+      fr: () => `Conservez un unique <main> visible : attribut \`hidden\` sur les autres, ou <section>/<aside> à leur place.`,
+      en: () => `Keep a single visible <main>: the \`hidden\` attribute on the others, or <section>/<aside> instead.`,
+    },
+  },
+  "rendered-multiple-main": {
+    message: {
+      fr: (p) => `${p.count} balises <main> visibles en même temps dans la page — une seule doit l'être.`,
+      en: (p) => `${p.count} <main> tags are visible at the same time in the page — only one may be.`,
+    },
+    remediation: {
+      fr: () => `Conservez un unique <main> visible : attribut \`hidden\` sur les autres, ou <section>/<aside> à leur place.`,
+      en: () => `Keep a single visible <main>: the \`hidden\` attribute on the others, or <section>/<aside> instead.`,
+    },
+  },
+  "landmark-redundant.nested": {
+    message: {
+      fr: (p) =>
+        `La même zone est exposée deux fois avec le rôle « ${p.role} » : ${p.zone} entoure ${p.twin} (ligne ${p.line}). Redondant, pas non conforme : un seul repère suffit.`,
+      en: (p) =>
+        `The same zone is exposed twice with the role "${p.role}": ${p.zone} wraps ${p.twin} (line ${p.line}). Redundant, not a failure: one landmark is enough.`,
+    },
+    remediation: {
+      fr: () => `Ne gardez le rôle que sur un des deux éléments.`,
+      en: () => `Keep the role on one of the two elements only.`,
+    },
+  },
+  "landmark-redundant.repeated": {
+    message: {
+      fr: (p) =>
+        `Deux zones exposées avec le rôle « ${p.role} » que rien ne distingue : ${p.zone} et ${p.twin} (ligne ${p.line}). Redondant, pas non conforme en soi.`,
+      en: (p) =>
+        `Two zones exposed with the role "${p.role}" and nothing to tell them apart: ${p.zone} and ${p.twin} (line ${p.line}). Redundant, not a failure by itself.`,
+    },
+    remediation: {
+      fr: () =>
+        `N'exposez qu'une seule des deux zones à la fois, ou donnez à chacune un nom distinct (aria-label ou aria-labelledby) si leur fonction diffère.`,
+      en: () => `Expose only one of the two at a time, or give each a distinct name (aria-label or aria-labelledby) when their purpose differs.`,
     },
   },
   "nav-landmark-missing": {

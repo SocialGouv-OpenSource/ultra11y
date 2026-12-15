@@ -117,6 +117,7 @@ const PAGE_SEED: Record<string, string> = {
   "heading-order-skip": `<!doctype html><html lang="en"><head><title>t</title></head><body><main><h1>A</h1><h4>Deep</h4></main></body></html>`,
   "missing-main-landmark": `<!doctype html><html lang="en"><head><title>t</title></head><body><h1>A</h1><p>no main</p></body></html>`,
   "multiple-main-landmark": `<!doctype html><html lang="en"><head><title>t</title></head><body><main>a</main><main>b</main></body></html>`,
+  "landmark-redundant": `<!doctype html><html lang="en"><head><title>t</title></head><body><main><h1>x</h1><div role="search"><form role="search"><input type="search" aria-label="q"></form></div></main></body></html>`,
   "nav-landmark-missing": `<!doctype html><html lang="en"><head><title>t</title></head><body><header><a href="/a">A</a><a href="/b">B</a><a href="/c">C</a><a href="/d">D</a></header><main><h1>x</h1></main></body></html>`,
   "nav-landmark-unnamed": `<!doctype html><html lang="en"><head><title>t</title></head><body><nav aria-label="main"><a href="/a">A</a></nav><nav><a href="/b">B</a></nav><main><h1>x</h1></main></body></html>`,
   "duplicate-id": `<!doctype html><html lang="en"><head><title>t</title></head><body><main><p id="dup">a</p><p id="dup">b</p></main></body></html>`,
@@ -137,6 +138,17 @@ interface SignalSeed {
 }
 
 const SIGNAL_SEED: Record<string, SignalSeed> = {
+  "rendered-multiple-main": {
+    html: `<!doctype html><html lang="en"><head><title>t</title></head><body><main>a</main><main>b</main></body></html>`,
+    styles: [
+      ["html", { display: "block", visibility: "visible" }],
+      ["head", { display: "none", visibility: "visible" }],
+      ["title", { display: "none", visibility: "visible" }],
+      ["body", { display: "block", visibility: "visible" }],
+      ["main", { display: "block", visibility: "visible" }],
+      ["main", { display: "block", visibility: "visible" }],
+    ],
+  },
   "rendered-contrast": {
     html: `<!doctype html><html lang="en"><head><title>t</title></head><body><main><p>low</p></main></body></html>`,
     styles: [

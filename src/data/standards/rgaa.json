@@ -3617,11 +3617,11 @@
       "particularCases": ["Lorsque le doctype déclaré dans la page n’est pas le doctype HTML5, ce critère est non applicable."],
       "wcag": ["1.3.1"],
       "appliesTo": {
-        "ruleIds": ["missing-main-landmark", "multiple-main-landmark", "nav-landmark-missing"]
+        "ruleIds": ["missing-main-landmark", "multiple-main-landmark", "nav-landmark-missing", "rendered-multiple-main"]
       },
       "automation": {
         "tests": {
-          "1": "judgment"
+          "1": "rendered"
         },
         "rules": [
           {
@@ -3634,13 +3634,19 @@
             "id": "multiple-main-landmark",
             "tests": ["1"],
             "effect": "candidate",
-            "rationale": "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+            "rationale": "9.2.1 asks for one single VISIBLE <main>. The source shows several, but not whether a stylesheet hides all but one, which the technical note accepts; and a doctype other than HTML5 makes 9.2 not applicable."
           },
           {
             "id": "nav-landmark-missing",
             "tests": ["1"],
             "effect": "candidate",
             "rationale": "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+          },
+          {
+            "id": "rendered-multiple-main",
+            "tests": ["1"],
+            "effect": "decisive-nc",
+            "rationale": "The observed failure exhausts the cited RGAA test."
           }
         ]
       }
@@ -5428,8 +5434,8 @@
         "ruleIds": [
           "axe:landmark-one-main",
           "bypass-blocks-missing",
+          "landmark-redundant",
           "missing-main-landmark",
-          "multiple-main-landmark",
           "nav-landmark-missing",
           "nav-landmark-unnamed"
         ]
@@ -5443,7 +5449,7 @@
             "id": "axe:landmark-one-main",
             "tests": ["1"],
             "effect": "candidate",
-            "rationale": "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+            "rationale": "12.6.1 is met by any ONE of five conditions (landmark, heading, hide button, skip link, quick access link). A missing landmark is evidence about the first only: the zone fails when none of the five holds."
           },
           {
             "id": "bypass-blocks-missing",
@@ -5452,28 +5458,28 @@
             "rationale": "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
           },
           {
+            "id": "landmark-redundant",
+            "tests": ["1"],
+            "effect": "candidate",
+            "rationale": "A zone exposed twice with the right role still meets the first condition of 12.6.1: a recommendation, never a non-conformity by itself."
+          },
+          {
             "id": "missing-main-landmark",
             "tests": ["1"],
             "effect": "candidate",
-            "rationale": "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
-          },
-          {
-            "id": "multiple-main-landmark",
-            "tests": ["1"],
-            "effect": "candidate",
-            "rationale": "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+            "rationale": "12.6.1 is met by any ONE of five conditions (landmark, heading, hide button, skip link, quick access link). A missing landmark is evidence about the first only: the zone fails when none of the five holds."
           },
           {
             "id": "nav-landmark-missing",
             "tests": ["1"],
             "effect": "candidate",
-            "rationale": "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+            "rationale": "12.6.1 is met by any ONE of five conditions (landmark, heading, hide button, skip link, quick access link). A missing landmark is evidence about the first only: the zone fails when none of the five holds."
           },
           {
             "id": "nav-landmark-unnamed",
             "tests": ["1"],
             "effect": "candidate",
-            "rationale": "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+            "rationale": "An unnamed <nav> still has the landmark of its nature, the first of the five conditions of 12.6.1: it helps tell the main navigation from the others, and proves nothing about any other zone."
           }
         ]
       }

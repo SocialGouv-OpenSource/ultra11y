@@ -158,6 +158,9 @@ describe("normative text is never bounded", () => {
 // at 260 for a test the harvest did not touch — 72 cuts on this fixture). ~200 characters per
 // criterion, and the sentence it buys back is the one that says when the test passes.
 //
+// 6600 → 6800 (#248, #250): the ruling notes of 1.1 to 1.3, 9.2 and 12.6, with the standard's own
+// words, and the zones of the page. They are what stops one defect being charged to two criteria.
+//
 // THE PROTOCOL SECTION (#230) is billed on its own line: the inherited WCAG decision rule, NA
 // rule and questions, ~1 100 characters per criterion. Measured apart so that neither the body
 // nor the protocols can grow behind the other's back.
@@ -171,7 +174,7 @@ describe("the context bill", () => {
   it("stays under its ceiling for a full RGAA worklist at criterion grain", () => {
     const { n, total, perCriterion } = bill(false);
     expect(n).toBeGreaterThan(50);
-    expect(perCriterion, `${perCriterion} characters per criterion × ${n} criteria = ${total}`).toBeLessThan(6600);
+    expect(perCriterion, `${perCriterion} characters per criterion × ${n} criteria = ${total}`).toBeLessThan(6800);
   });
 
   it("bills the inherited decision protocols under a ceiling of their own", () => {

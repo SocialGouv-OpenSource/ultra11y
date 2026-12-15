@@ -141,7 +141,7 @@ const RULE_SC = {
   "label-for-dangling": ["1.3.1"], "lang-invalid": ["3.1.1", "3.1.2"], "layout-table-data-markup": ["1.3.1"],
   "link-empty-name": ["2.4.4"], "list-structure": ["1.3.1"], "live-region-conflict": ["4.1.3"], "media-no-track": ["1.2.2"],
   "meta-refresh-redirect": ["2.2.1"], "meta-viewport-zoom-block": ["1.4.4"], "missing-main-landmark": ["1.3.1"],
-  "multiple-main-landmark": ["1.3.1"], "nav-landmark-missing": ["1.3.1"], "nav-landmark-unnamed": ["1.3.1"],
+  "multiple-main-landmark": ["1.3.1"], "rendered-multiple-main": ["1.3.1"], "landmark-redundant": ["1.3.1"], "nav-landmark-missing": ["1.3.1"], "nav-landmark-unnamed": ["1.3.1"],
   "nested-interactive": ["4.1.2"], "object-embed-no-name": ["1.1.1"], "radio-checkbox-group-ungrouped": ["1.3.1", "3.3.2"],
   "placeholder-as-label": ["4.1.2"], "positive-tabindex": ["2.4.3"], "redundant-aria": ["4.1.2"], "select-has-option": ["4.1.2"],
   "skip-link-target-missing": ["2.4.1"], "bypass-blocks-missing": ["2.4.1"], "sortable-header-no-aria-sort": ["1.3.1"], "status-message-not-assertive": ["4.1.3"],
@@ -329,7 +329,12 @@ const RULE_TO_CRITERIA = {
   // Theme 9 — structure (9.1 headings, 9.2 doc structure, 9.3 lists)
   "h1-missing": ["9.1"], "h1-multiple": ["9.1"], "heading-order-skip": ["9.1"], "empty-heading": ["9.1"],
   "axe:heading-order": ["9.1"], "axe:empty-heading": ["9.1"], "axe:page-has-heading-one": ["9.1"],
-  "missing-main-landmark": ["9.2", "12.6"], "multiple-main-landmark": ["9.2", "12.6"], "axe:landmark-one-main": ["12.6"],
+  // 9.2.1 counts <main> TAGS, 12.6.1 asks that a zone can be reached or skipped. A page with two
+  // <main> still has the landmark of its main zone, so the extra one is charged on 9.2 alone; and
+  // a landmark exposed twice (role="main" around <main>, two role="search") leaves the tags of
+  // 9.2 as they are, so it is shown on 12.6 alone, as a recommendation.
+  "multiple-main-landmark": ["9.2"], "rendered-multiple-main": ["9.2"], "landmark-redundant": ["12.6"],
+  "missing-main-landmark": ["9.2", "12.6"], "axe:landmark-one-main": ["12.6"],
   "nav-landmark-missing": ["9.2", "12.6"], "nav-landmark-unnamed": ["12.6"],
   "list-structure": ["9.3"], "axe:list": ["9.3"], "axe:listitem": ["9.3"], "axe:definition-list": ["9.3"], "axe:dlitem": ["9.3"],
   // The static twin of axe definition-list/dlitem, which were mapped while it was not.
@@ -423,6 +428,9 @@ const DECISIVE_RULE_TESTS = {
   "8.4|html-lang-xml-lang-mismatch": ["1"],
   "8.5|title-missing-empty": ["1"],
   "8.5|axe:document-title": ["1"],
+  // Two <main> shown at once, on computed styles and an HTML5 doctype: 9.2.1 asks for one single
+  // visible <main>, with no other way to meet it. The source-only twin stays a candidate.
+  "9.2|rendered-multiple-main": ["1"],
   "9.3|list-structure": ["1", "2", "3"],
   "9.3|axe:list": ["1", "2"],
   "9.3|axe:listitem": ["1", "2"],
@@ -468,6 +476,21 @@ const DECISIVE_RATIONALE = {
     "8.2.1 is verified with the W3C Nu checker, which reports an attribute WAI-ARIA does not define as an error. What it costs assistive technology is a separate question: candidate evidence on 7.1.",
   "8.2|invalid-aria-value":
     "8.2.1 is verified with the W3C Nu checker, which reports an ARIA value outside the attribute's grammar, or a required reference to no element, as an error. What it costs assistive technology is a separate question: candidate evidence on 7.1.",
+};
+
+// What a rule says about 12.6.1 is one condition out of five, never the verdict.
+const ONE_OF_FIVE =
+  "12.6.1 is met by any ONE of five conditions (landmark, heading, hide button, skip link, quick access link). A missing landmark is evidence about the first only: the zone fails when none of the five holds.";
+const CANDIDATE_RATIONALE = {
+  "9.2|multiple-main-landmark":
+    "9.2.1 asks for one single VISIBLE <main>. The source shows several, but not whether a stylesheet hides all but one, which the technical note accepts; and a doctype other than HTML5 makes 9.2 not applicable.",
+  "12.6|missing-main-landmark": ONE_OF_FIVE,
+  "12.6|axe:landmark-one-main": ONE_OF_FIVE,
+  "12.6|nav-landmark-missing": ONE_OF_FIVE,
+  "12.6|nav-landmark-unnamed":
+    "An unnamed <nav> still has the landmark of its nature, the first of the five conditions of 12.6.1: it helps tell the main navigation from the others, and proves nothing about any other zone.",
+  "12.6|landmark-redundant":
+    "A zone exposed twice with the right role still meets the first condition of 12.6.1: a recommendation, never a non-conformity by itself.",
 };
 
 // Candidate evidence is test-scoped too. The fallback remains all tests only when one rule id
@@ -830,6 +853,7 @@ const DOWNLOAD_EXT = "pdf|docx?|pptx?|xlsx?|odt|ods|odp|rtf|csv|zip|rar|7z|gz|ep
         effect,
         rationale:
           DECISIVE_RATIONALE[`${c.id}|${id}`] ??
+          CANDIDATE_RATIONALE[`${c.id}|${id}`] ??
           (effect === "decisive-nc"
             ? "The observed failure exhausts the cited RGAA test."
             : effect === "candidate"
