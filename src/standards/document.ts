@@ -20,8 +20,9 @@
 import type { AuditResult, PackAuditResult, PackCriterionEntry, PackFinding, PackThemeTally, Finding, Lang, ResidualRisk } from "../types.js";
 import { SCHEMA_VERSION } from "../types.js";
 import { conformityStatus } from "../conformity.js";
+import { automaticPassRate, tallyRows } from "../rates.js";
 import { packAutomatability } from "../adjudicate.js";
-import { derivePackResults, isProvisionalJudgmentInapplicable, packAutomaticPassRatePct, packCriteriaForFinding } from "./derive.js";
+import { derivePackResults, isProvisionalJudgmentInapplicable, packCriteriaForFinding } from "./derive.js";
 import { CORE_KEY, loadPack } from "./registry.js";
 import { themeName, titlePlain, getCriterion, hasId } from "./pack.js";
 import { standardLabel } from "./index.js";
@@ -150,7 +151,7 @@ export function packRefLabel(pack: StandardPack, f: Finding): string {
  * Everything here is a re-keying of results already computed: `derivePackResults` folds the
  * SC verdicts onto the pack's criteria (and prefers an agent adjudication recorded at the
  * pack's own granularity over its own derivation, and folds in the pack's declarative-rule
- * findings), and `packAutomaticPassRatePct` is the pass rate over the pack's own criteria rather
+ * findings), and `automaticPassRate` is the pass rate over the pack's own criteria rather
  * than the core's. No verdict is decided here.
  */
 export function packAuditDocument(input: AuditResult | PackAuditResult, packKey: string, lang: Lang): PackAuditResult {
@@ -209,15 +210,7 @@ export function packAuditDocument(input: AuditResult | PackAuditResult, packKey:
     return {
       number: t.number,
       title: themeName(pack, t.number, lang) ?? "",
-      // `na` is a SUBSET of `c`, never a fourth bucket — a criterion conforming for want of a
-      // subject reads C and is counted here to say how many of them there were. c + nc +
-      // manual is the criterion count; adding all four overshoots it. Same arithmetic as
-      // src/report.ts tallyRows, deliberately: two surfaces disagreeing about one grid is
-      // worse than either being wrong.
-      c: rows.filter((r) => r.status === "C").length,
-      nc: rows.filter((r) => r.status === "NC").length,
-      na: rows.filter((r) => r.status === "C" && r.inapplicable).length,
-      manual: rows.filter((r) => r.status === "manual").length,
+      ...tallyRows(rows),
     };
   });
 
@@ -246,7 +239,7 @@ export function packAuditDocument(input: AuditResult | PackAuditResult, packKey:
     criteria,
     findings,
     residualRisks,
-    automaticPassRatePct: packAutomaticPassRatePct(derived),
+    automaticPassRatePct: automaticPassRate(derived),
     conformity: conformityStatus(audit, packKey),
     core: audit,
   };

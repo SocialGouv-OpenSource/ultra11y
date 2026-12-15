@@ -30,7 +30,6 @@ import {
   derivePages,
   occurrencesByPage,
   type OffPageKind,
-  packPageRate,
   pageLabel,
   type PageResolver,
   pageResolver,
@@ -41,10 +40,11 @@ import {
 } from "./pages.js";
 import { humanNotes } from "./sample-propose.js";
 import { PAGES_DIR, pageScreenshot } from "./snapshot.js";
-import { conformanceRate, type ConformanceRate, pageCriterionRows, pageRate, pageStanding, pageTally } from "./pages-report.js";
+import { pageCriterionRows, pageRate, pageStanding } from "./pages-report.js";
+import { automaticPassRate, automaticRate, conformanceRate, type ConformanceRate, meanRatePct, type Tally, tallyRows } from "./rates.js";
 import { type ConformityStatus, conformityNotice, conformityProof, conformityStatus, runTally, unavailableReason } from "./conformity.js";
 
-export { conformanceRate, type ConformanceRate };
+export { conformanceRate, type ConformanceRate, tallyRows };
 import { mdLink, mdText } from "./md.js";
 import { collectionLines, collectionModel } from "./collection.js";
 import { renderAppMap } from "./app-map.js";
@@ -59,7 +59,6 @@ import {
   isProvisionalJudgmentInapplicable,
   localize,
   packCriteriaForFinding,
-  packAutomaticPassRatePct,
   packTestIds,
   titlePlain as packTitlePlain,
   themeName,
@@ -291,6 +290,10 @@ const L = {
     stepOpenCore: (open: number): Step => [
       `Faire évaluer les ${open} critère(s) restants`,
       ` : ils demandent un jugement ou un test sur les pages affichées. Tant qu'ils ne sont pas évalués, la conformité ne peut pas être établie.`,
+    ],
+    stepRecollect: [
+      "Recapturer les pages dont les preuves ont changé, puis relancer l'audit",
+      " : le diagnostic de collecte les nomme. La grille validée portait sur d'autres preuves que celles présentes ; elle est à revalider ensuite.",
     ],
     stepValidate: [
       "Faire valider la grille complète par un auditeur nommé",
@@ -591,6 +594,10 @@ const L = {
       `Have the ${open} remaining criterion/criteria assessed`,
       `: they need a judgment or a test on the displayed pages. Until they are, conformance cannot be established.`,
     ],
+    stepRecollect: [
+      "Capture again the pages whose evidence changed, then re-run the audit",
+      ": the collection diagnostic names them. The validated grid rested on other evidence than what is there now; it is to be validated again afterwards.",
+    ],
     stepValidate: [
       "Have the complete grid validated by a named auditor",
       ", the engine's verdicts included, on every page of the sample. The conformity rate and level are published on that condition only.",
@@ -842,40 +849,12 @@ export interface ReportGroup {
   rows: ReportRow[];
 }
 
-export interface ReportTally {
-  c: number;
-  nc: number;
-  na: number;
-  manual: number;
-}
-
-/** The §1 synthesis arithmetic over one group's rows. */
-export function tallyRows(rows: ReportRow[]): ReportTally {
-  // `c` counts every conformity, including the ones reached for want of a subject; `na`
-  // reports how many of those there were. It is therefore a SUBSET of `c`, never a fourth
-  // column: c + nc + manual is the criterion count, and a reader adding all four would
-  // otherwise overshoot it. Section 4 lists exactly the criteria `na` counts.
-  return {
-    c: rows.filter((x) => x.status === "C").length,
-    nc: rows.filter((x) => x.status === "NC").length,
-    // NA within C, structurally: a row that carried `inapplicable` under another status (a
-    // criterion that stayed open, say) must not be counted in both columns.
-    na: rows.filter((x) => x.status === "C" && x.inapplicable).length,
-    manual: rows.filter((x) => x.status === "manual").length,
-  };
-}
+/** The §1 synthesis arithmetic over one group's rows is `tallyRows` (src/rates.ts). */
+export type ReportTally = Tally;
 
 /** The §1 « Total » row: the same arithmetic over every group. */
 export function reportTotals(groups: ReportGroup[]): ReportTally {
-  const tot: ReportTally = { c: 0, nc: 0, na: 0, manual: 0 };
-  for (const g of groups) {
-    const t = tallyRows(g.rows);
-    tot.c += t.c;
-    tot.nc += t.nc;
-    tot.na += t.na;
-    tot.manual += t.manual;
-  }
-  return tot;
+  return tallyRows(groups.flatMap((g) => g.rows));
 }
 
 /** The denominator the headline rate never carried. `automaticPassRatePct` is computed from the
@@ -890,25 +869,8 @@ export function reportCoverage(groups: ReportGroup[]): { decided: number; total:
   return { decided: t.c + t.nc, total: t.c + t.nc + t.manual };
 }
 
-/** THE OFFICIAL RGAA CONFORMITY RATE, and the operands a reader has to be able to check.
- *
- *  « Critères validés ÷ critères APPLICABLES », the non-applicable ones excluded from the
- *  denominator — the formula the French state fixes for a declaration of accessibility
- *  (accessibilite.numerique.gouv.fr, obligations / évaluation de conformité). It is the only
- *  one of the three a legal declaration may reproduce as it stands.
- *
- *  NA leaves BOTH halves, not just the denominator: this engine reports a criterion with no
- *  subject in scope as CONFORMING (INAPPLICABLE_STATUS), so `na` is a subset of `c` and has to
- *  be subtracted from it as well — otherwise every absent subject would count as a criterion
- *  somebody validated.
- *
- *  WHETHER it may be published at all is not decided here: `conformityStatus` does, and it
- *  answers no while a criterion is open or was not decided by a named human. */
-/** One page of the sample, rated with the RGAA page formula (`packPageRate`, src/pages.ts).
- *
- *  `applicable` keeps its name for the `averageRate` JSON consumers, and means what the RGAA
- *  method means by it: the criteria decided on the page, conforming + non-conforming, the
- *  not-applicable ones excluded. The criteria still to assess are `open`, beside it. */
+/** One page of the sample, rated with `conformanceRate` (src/rates.ts) over its own grid: `open`
+ *  stays beside `applicable`, never inside it. */
 export interface PageConformance {
   id: string;
   name: string;
@@ -925,7 +887,7 @@ export interface PageConformance {
  *  `conformanceRate` decides each criterion over the WHOLE sample. The method
  *  (accessibilite.numerique.gouv.fr/methode) also asks for the MEAN of the per-page rates, and
  *  the declaration of accessibility reproduces both. Each page's rate is the one its sheet prints
- *  (`packPageRate` over `pageCriterionRows`, the dossier's projection), so the mean can never
+ *  (`conformanceRate` over `pageCriterionRows`, the dossier's projection), so the mean can never
  *  disagree with the pages it is a mean of.
  *
  *  A page with NO decided criterion has no rate: it is listed in `excluded` and left out of the
@@ -957,21 +919,20 @@ export function averageConformanceRate(
   };
   const rated = samplePages(pages).map((p) => {
     const rows = pageCriterionRows(r, p, standard, lang);
-    const rate = packPageRate(pageTally(rows));
+    const rate = conformanceRate(tallyRows(rows));
     return {
       id: p.id,
       name: p.name,
       url: p.url,
       pct: pageRate(rows, conformity)?.pct ?? null,
       validated: rate.validated,
-      applicable: rate.decided,
+      applicable: rate.applicable,
       open: rate.open,
     };
   });
   const counted = rated.filter((p) => p.applicable > 0);
-  const mean = counted.reduce((n, p) => n + p.validated / p.applicable, 0) / counted.length;
   return {
-    pct: conformity.status === "available" && counted.length ? Math.round(mean * 100) : null,
+    pct: conformity.status === "available" ? meanRatePct(counted) : null,
     pages: counted,
     excluded: rated.filter((p) => p.applicable === 0).map((p) => p.id),
     open: counted.reduce((n, p) => n + p.open, 0),
@@ -1060,10 +1021,10 @@ export function reportSummary(tally: ReportTally, scale: LevelStep[]): ReportSum
   const { validated, applicable } = rate;
   const level = levelAt(scale, validated, applicable);
   const summary: ReportSummary = { rate, ...(level ? { level } : {}) };
-  if (tally.nc > 0) {
-    const fixed = validated + tally.nc;
-    const after = levelAt(scale, fixed, applicable);
-    summary.afterFix = { validated: fixed, pct: Math.round((fixed / applicable) * 100), ...(after ? { level: after } : {}) };
+  const fixed = conformanceRate({ ...tally, c: tally.c + tally.nc, nc: 0 });
+  if (tally.nc > 0 && fixed.pct !== null) {
+    const after = levelAt(scale, fixed.validated, fixed.applicable);
+    summary.afterFix = { validated: fixed.validated, pct: fixed.pct, ...(after ? { level: after } : {}) };
   }
   return summary;
 }
@@ -1277,7 +1238,8 @@ export function summaryModel(
   } else {
     if (tot.nc > 0) steps.push(s.stepFixCore(tot.nc));
     if (tot.manual > 0) steps.push(s.stepOpenCore(tot.manual));
-    if (conformity.validation === "not-validated" && !isCore(standard)) steps.push(s.stepValidate);
+    if (conformity.status === "unavailable" && conformity.reason === "stale-evidence") steps.push(s.stepRecollect);
+    else if (conformity.validation === "not-validated" && !isCore(standard)) steps.push(s.stepValidate);
   }
 
   return {
@@ -1994,12 +1956,10 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   if (opts.conformance) {
     const { rate, provenance } = opts.conformance;
     if (conformity.status === "available") ax.push(`- **${s.denominatorLine}** : ${s.conformanceNa(rate.na)}`);
-    ax.push(
-      `- **${s.decidedLine}** : ${rate.decided}/${rate.total} — ${s.decidedNote(rate.validated, rate.total - rate.validated - rate.na - rate.open, rate.na, rate.open)}`,
-    );
+    ax.push(`- **${s.decidedLine}** : ${rate.decided}/${rate.total} — ${s.decidedNote(rate.validated, rate.nc, rate.na, rate.open)}`);
     ax.push(`- **${s.provenance}** : ${s.provenanceNote(provenance.engine, provenance.scan, provenance.agent, provenance.human)}`);
   }
-  const automatic = automaticCounts(rows);
+  const automatic = automaticRate(rows);
   ax.push(`- **${s.automatic}** : ${s.automaticNote(automatic.validated, automatic.nc)}`);
   ax.push(`- **${s.renderedPages(pagesRead)}**${pagesRead === 0 ? ` — ${s.noRenderedPages}` : ""}`);
   // Which axe-core produced the axe verdicts — the pinned copy, or a visible fallback. Written
@@ -2319,25 +2279,18 @@ export function renderPackReport(r: AuditResult, pack: StandardPack, lang: Lang 
   return joinReportDocuments(docs.report, docs.annex);
 }
 
-/** What the engine settled alone: criteria validated without any judgement, and non-conforming. */
-function automaticCounts(rows: ReportRow[]): { validated: number; nc: number } {
-  return {
-    validated: rows.filter((row) => row.status === "C" && !isAdjudicated(row.decidedBy)).length,
-    nc: rows.filter((row) => row.status === "NC").length,
-  };
-}
-
 /** The figures `report --json` and an adjudication fold carry (#116, #156), each under the name
  *  of what it is:
  *  - `conformity`            the typed answer to « may a rate be published? » (src/conformity.ts);
  *  - `conformanceRatePct`    the standard's conformity rate, `null` until that answer is yes;
  *  - `automaticPassRatePct`  the engine's own pass rate over the active standard's criteria — a
  *                            diagnosis, never a conformity rate, and published nowhere but in JSON;
+ *                            `null` when the engine settled nothing applicable;
  *  - `criteria`              the grid's counts. */
 export interface JsonRates {
   conformity: ConformityStatus;
   conformanceRatePct: number | null;
-  automaticPassRatePct: number;
+  automaticPassRatePct: number | null;
   criteria: ReportTally & { total: number };
 }
 
@@ -2347,7 +2300,7 @@ export function jsonRates(r: AuditResult, standard: StandardId): JsonRates {
   return {
     conformity,
     conformanceRatePct: conformity.status === "available" ? conformity.pct : null,
-    automaticPassRatePct: isCore(standard) ? r.automaticPassRatePct : packAutomaticPassRatePct(derivePackResults(r, standard)),
+    automaticPassRatePct: automaticPassRate(isCore(standard) ? r.criteria : derivePackResults(r, standard)),
     criteria: { ...tally, total: tally.c + tally.nc + tally.manual },
   };
 }

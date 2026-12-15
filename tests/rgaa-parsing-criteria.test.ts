@@ -14,7 +14,8 @@ import { applyAdjudication, buildAdjudicationWorklist, formatAdjudication, type 
 import { runAudit } from "../src/audit.js";
 import { formatPackCriterion } from "../src/criteria.js";
 import { attributePages, derivePages } from "../src/pages.js";
-import { pageCriterionRows, pageTally } from "../src/pages-report.js";
+import { pageCriterionRows } from "../src/pages-report.js";
+import { tallyRows } from "../src/rates.js";
 import { packReportGroups, renderPackReport, reportTotals } from "../src/report.js";
 import { parseSource } from "../src/parse/source.js";
 import { runRules } from "../src/rules/registry.js";
@@ -190,7 +191,7 @@ describe("8.1 and 8.2 are decided independently on every surface", () => {
     const pages = derivePages(audit, scope);
     const view = (id: string) => {
       const rows = pageCriterionRows(audit, pages.find((p) => p.id === id)!, "rgaa", "fr");
-      return { status: ["8.1", "8.2"].map((c) => rows.find((r) => r.id === c)!.status), nc: pageTally(rows).nc };
+      return { status: ["8.1", "8.2"].map((c) => rows.find((r) => r.id === c)!.status), nc: tallyRows(rows).nc };
     };
     const clean = view("saine").nc;
     expect(view("sans-doctype")).toEqual({ status: ["NC", "manual"], nc: clean + 1 });

@@ -11,8 +11,10 @@
 // none reads a status recorded in a JSON file: it is derived from the verdicts every time, so
 // an audit written before provenance was recorded is never promoted.
 import { auditorOf } from "./adjudicate.js";
+import { outdatedPages } from "./collection.js";
 import { derivePages, pagesOf, samplePages } from "./pages.js";
-import { conformanceRate, pageCriterionRows, pageTally } from "./pages-report.js";
+import { pageCriterionRows } from "./pages-report.js";
+import { conformanceRate, type Tally, tallyRows } from "./rates.js";
 import { derivePackResults, isCore, isProvisionalJudgmentInapplicable, type StandardId } from "./standards/index.js";
 import type { AuditResult, Auditor, DecidedBy, Lang, Status } from "./types.js";
 
@@ -21,8 +23,10 @@ import type { AuditResult, Auditor, DecidedBy, Lang, Status } from "./types.js";
  *  - `open-criteria`        criteria are still to assess;
  *  - `not-human-validated`  decided, but not all by a named human auditor;
  *  - `incomplete-scope`     the audit does not cover the whole sample, or has no page at all;
+ *  - `stale-evidence`       the evidence of a sample page was edited, replaced or removed since it
+ *                           was audited, so the verdicts no longer rest on what is there;
  *  - `nothing-applicable`   validated, and no criterion applies: an empty denominator. */
-export type ConformityReason = "no-regulatory-rate" | "open-criteria" | "not-human-validated" | "incomplete-scope" | "nothing-applicable";
+export type ConformityReason = "no-regulatory-rate" | "open-criteria" | "not-human-validated" | "incomplete-scope" | "stale-evidence" | "nothing-applicable";
 
 export interface AvailableConformity {
   status: "available";
@@ -47,7 +51,8 @@ export interface UnavailableConformity {
   humanDecided: number;
   open: number;
   total: number;
-  /** The sample pages whose own grid is not complete, or that the audit did not read. */
+  /** The sample pages whose own grid is not complete, that the audit did not read, or whose
+   *  evidence is stale. */
   pendingPages?: string[];
 }
 
@@ -84,8 +89,8 @@ function runRows(result: AuditResult, standard: StandardId): DecidedRow[] {
 }
 
 /** The run-wide counts — what a diagnosis shows where a rate would mislead. */
-export function runTally(result: AuditResult, standard: StandardId): { c: number; nc: number; na: number; manual: number } {
-  return pageTally(runRows(result, standard));
+export function runTally(result: AuditResult, standard: StandardId): Tally {
+  return tallyRows(runRows(result, standard));
 }
 
 export function conformityStatus(result: AuditResult, standard: StandardId): ConformityStatus {
@@ -116,6 +121,12 @@ export function conformityStatus(result: AuditResult, standard: StandardId): Con
   if (!pages.length || unread.length || missed.length || result.scope.diff || result.scope.truncated)
     return unavailable("incomplete-scope", [...unread, ...missed]);
 
+  // THE EVIDENCE THE VERDICTS REST ON. A collection that was merely incomplete does not block: a
+  // named human may have validated with complementary evidence. One that changed since does.
+  const outdated = outdatedPages(result);
+  const stale = pages.filter((page) => outdated.has(page.id)).map((page) => page.id);
+  if (stale.length) return unavailable("stale-evidence", stale);
+
   // EACH PAGE'S OWN GRID. A criterion non-conforming on one page is settled for the run while
   // nobody has ruled on it on the others, and the per-page rates would rest on that silence.
   const auditors = new Map<string, Auditor>();
@@ -136,8 +147,8 @@ export function conformityStatus(result: AuditResult, standard: StandardId): Con
   if (unvalidated.length) return unavailable("not-human-validated", unvalidated);
   for (const grid of grids) note(grid.rows);
 
-  const rate = conformanceRate(pageTally(rows));
-  if (rate.applicable === 0) return unavailable("nothing-applicable");
+  const rate = conformanceRate(tallyRows(rows));
+  if (rate.pct === null) return unavailable("nothing-applicable");
   return {
     status: "available",
     validation: "validated",
@@ -157,6 +168,7 @@ const L = {
     noneApplicable: "validé, aucun critère applicable — taux indisponible",
     progress: (human: number, total: number, open: number) => `${human}/${total} critère(s) confirmé(s) par un auditeur nommé, ${open} à évaluer`,
     scope: "périmètre incomplet",
+    stale: (n: number) => `preuves modifiées, remplacées ou supprimées depuis l'audit sur ${n} page(s)`,
     pages: (n: number) => `${n} page(s) à compléter`,
     rate: (pct: number, v: number, a: number) => `${pct} % (${v} ÷ ${a})`,
     proof: (who: string, criteria: number, pages: number, date: string) =>
@@ -167,6 +179,7 @@ const L = {
     noneApplicable: "validated, no applicable criterion — rate unavailable",
     progress: (human: number, total: number, open: number) => `${human}/${total} criteria confirmed by a named auditor, ${open} to assess`,
     scope: "incomplete scope",
+    stale: (n: number) => `evidence edited, replaced or removed since the audit on ${n} page(s)`,
     pages: (n: number) => `${n} page(s) to complete`,
     rate: (pct: number, v: number, a: number) => `${pct}% (${v} ÷ ${a})`,
     proof: (who: string, criteria: number, pages: number, date: string) =>
@@ -185,7 +198,7 @@ export function unavailableReason(c: UnavailableConformity, lang: Lang): string 
   return [
     s.progress(c.humanDecided, c.total, c.open),
     c.reason === "incomplete-scope" ? s.scope : "",
-    c.pendingPages?.length ? s.pages(c.pendingPages.length) : "",
+    c.pendingPages?.length ? (c.reason === "stale-evidence" ? s.stale : s.pages)(c.pendingPages.length) : "",
   ]
     .filter(Boolean)
     .join(" ; ");

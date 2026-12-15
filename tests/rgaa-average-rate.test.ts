@@ -14,8 +14,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkReport } from "../src/check.js";
 import { conformityStatus } from "../src/conformity.js";
 import { main } from "../src/cli.js";
-import { derivePages, packPageRate } from "../src/pages.js";
-import { pageCriterionRows, pageStanding, pageTally } from "../src/pages-report.js";
+import { derivePages } from "../src/pages.js";
+import { pageCriterionRows, pageStanding } from "../src/pages-report.js";
+import { conformanceRate, tallyRows } from "../src/rates.js";
 import { averageConformanceRate, renderPackReport, renderReport } from "../src/report.js";
 import { loadPack } from "../src/standards/index.js";
 import { ruled, threePages } from "./validated-audit.js";
@@ -32,9 +33,9 @@ describe("the average of the per-page rates", () => {
     expect(avg.pages).toHaveLength(3);
     for (const p of avg.pages) {
       const page = derived.find((d) => d.id === p.id)!;
-      const t = pageTally(pageCriterionRows(audit, page, "rgaa", "fr"));
-      const rate = packPageRate(t);
-      expect(p).toMatchObject({ pct: rate.pct, validated: rate.validated, applicable: rate.decided, open: rate.open });
+      const t = tallyRows(pageCriterionRows(audit, page, "rgaa", "fr"));
+      const rate = conformanceRate(t);
+      expect(p).toMatchObject({ pct: rate.pct, validated: rate.validated, applicable: rate.applicable, open: rate.open });
       // The criteria still to assess stay out of the denominator: they are counted beside it.
       expect(p.applicable).toBe(t.c - t.na + t.nc);
     }

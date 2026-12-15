@@ -28,11 +28,8 @@ import { renderAuditorUnit, type AuditorCropLookup } from "./auditor.js";
 import {
   agentMarkNote,
   basisLabel,
-  automaticPagePct,
   formatRate,
   humanMarkNote,
-  packPageRate,
-  type PackPageRate,
   pageBasisWarning,
   pageCounts,
   pageLabel,
@@ -53,6 +50,7 @@ import {
   titlePlain,
 } from "./standards/index.js";
 import type { AuditResult, Auditor, DecidedBy, Lang, PageResult, Status } from "./types.js";
+import { automaticPassRate, conformanceRate, type ConformanceRate, type Tally, tallyRows } from "./rates.js";
 import { type ConformityStatus, conformityNotice, conformityStatus, isHumanGrid, unavailableLabel } from "./conformity.js";
 import { compareSC, scTitle } from "./wcag.js";
 
@@ -274,7 +272,7 @@ export function pagesForStandard(result: AuditResult, pages: PageResult[], stand
   const conformity = conformityStatus(result, standard);
   return pages.map((p) => {
     const rows = pageCriterionRows(result, p, standard, lang);
-    const cov = pageCoverage(rows);
+    const operands = conformanceRate(tallyRows(rows));
     return {
       ...p,
       criteria: rows.map((r) => ({
@@ -284,24 +282,14 @@ export function pagesForStandard(result: AuditResult, pages: PageResult[], stand
         findings: [],
         ...(r.decidedBy ? { decidedBy: r.decidedBy } : {}),
       })),
-      automaticPassRatePct: automaticPagePct(rows),
+      automaticPassRatePct: automaticPassRate(rows),
       conformanceRatePct: pageRate(rows, conformity)?.pct ?? null,
-      decided: cov.decided,
-      total: cov.total,
+      validated: operands.validated,
+      applicable: operands.applicable,
+      decided: operands.decided,
+      total: rows.length,
     };
   });
-}
-
-export function pageTally(rows: Pick<PageCriterionRow, "status" | "inapplicable">[]): { c: number; nc: number; na: number; manual: number } {
-  return {
-    c: rows.filter((r) => r.status === "C").length,
-    nc: rows.filter((r) => r.status === "NC").length,
-    // No row carries `NA` any more (INAPPLICABLE_STATUS); this counts the conformities
-    // reached for want of a subject, and it is a SUBSET of `c` rather than a fourth bucket
-    // (same predicate as src/report.ts tallyRows).
-    na: rows.filter((r) => r.status === "C" && r.inapplicable).length,
-    manual: rows.filter((r) => r.status === "manual").length,
-  };
 }
 
 /** The tally as one sentence — « X conforme(s) · Y non conforme(s) · … ». Exported for the
@@ -309,59 +297,30 @@ export function pageTally(rows: Pick<PageCriterionRow, "status" | "inapplicable"
  *  page's standing, and a surface that phrases its own is a surface that will drift. The
  *  « à évaluer » count is the half readers drop, and it is the one that says how much of the
  *  page nobody has ruled on yet. */
-export function pageTallyNote(t: { c: number; nc: number; na: number; manual: number }, lang: Lang): string {
+export function pageTallyNote(t: Tally, lang: Lang): string {
   return L[lang].tally(t.c, t.nc, t.na, t.manual);
 }
 
-/** The rate's denominator, extracted so the sheet's « Couverture » line and the index cell are
- *  computed ONCE. They disagreed before: the sheet said 2/106 while the index printed a bare
+/** How much of the page is decided — coverage, not a rate — extracted so the sheet's
+ *  « Couverture » line and the index cell are computed ONCE. They disagreed before: the sheet said 2/106 while the index printed a bare
  *  100 %, and the index is the artefact people paste into a pull request. */
 export function pageCoverage(rows: PageCriterionRow[]): { decided: number; total: number } {
-  const t = pageTally(rows);
-  return { decided: t.c + t.nc, total: rows.length };
-}
-
-export interface ConformanceRate {
-  pct: number;
-  validated: number;
-  applicable: number;
-  na: number;
-  open: number;
-  decided: number;
-  total: number;
-}
-
-export function conformanceRate(t: { c: number; nc: number; na: number; manual: number }): ConformanceRate {
-  const validated = Math.max(0, t.c - t.na);
-  const applicable = validated + t.nc + t.manual;
-  return {
-    // An empty denominator is never published: `conformityStatus` answers `nothing-applicable`
-    // before this percentage is read.
-    pct: applicable === 0 ? 100 : Math.round((validated / applicable) * 100),
-    validated,
-    applicable,
-    na: t.na,
-    open: t.manual,
-    decided: t.c + t.nc,
-    total: t.c + t.nc + t.manual,
-  };
+  return { decided: conformanceRate(tallyRows(rows)).decided, total: rows.length };
 }
 
 /** A page's own conformity rate, or null when none may be published. The audit has to be validated
  *  as a whole (src/conformity.ts) AND this page's grid ruled by named humans: a journey state or
- *  a stray route is not part of the validated sample, so it has to earn its own.
- *
- *  The RGAA page rate is conforming ÷ (conforming + non-conforming), the criteria that have no
- *  subject on the page left out — see `packPageRate` in src/pages.ts (#156). */
-export function pageRate(rows: PageCriterionRow[], conformity: ConformityStatus): PackPageRate | null {
-  return conformity.status === "available" && isHumanGrid(rows) ? packPageRate(pageTally(rows)) : null;
+ *  a stray route is not part of the validated sample, so it has to earn its own. The formula is
+ *  the run's, over this page's rows (`conformanceRate`, src/rates.ts). */
+export function pageRate(rows: PageCriterionRow[], conformity: ConformityStatus): ConformanceRate | null {
+  return conformity.status === "available" && isHumanGrid(rows) ? conformanceRate(tallyRows(rows)) : null;
 }
 
 /** What every table prints for a page: its rate with the two numbers it is computed from, or —
  *  until the audit is validated — its criteria per status. */
 export function pageStanding(rows: PageCriterionRow[], conformity: ConformityStatus, lang: Lang): string {
   const rate = pageRate(rows, conformity);
-  return rate ? formatRate(rate.pct, rate.validated, rate.decided) : pageCounts(pageTally(rows), lang);
+  return rate ? formatRate(rate.pct, rate.validated, rate.applicable) : pageCounts(tallyRows(rows), lang);
 }
 
 /** One page's dossier: identity, screenshot, rate, the full criteria grid, then every
@@ -382,7 +341,7 @@ export function renderPageReport(result: AuditResult, page: PageResult, opts: Pa
   out.push(...meta);
 
   const rows = pageCriterionRows(result, page, standard, lang);
-  const t = pageTally(rows);
+  const t = tallyRows(rows);
   const cov = pageCoverage(rows);
   const conformity = conformityStatus(result, standard);
   out.push(

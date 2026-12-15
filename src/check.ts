@@ -27,6 +27,7 @@ import { buildWorklist, applyVerdicts, type VerifyItem, verifyGroundingInputs } 
 import { groundItems } from "./grounding.js";
 import { isPagesReport, pageCriterionRows } from "./pages-report.js";
 import { conformityStatus } from "./conformity.js";
+import { conformanceRate, ratePct } from "./rates.js";
 import { attributePages, derivePages, pagesOf } from "./pages.js";
 import { PAGES_DIR } from "./snapshot.js";
 
@@ -43,8 +44,8 @@ const M = {
     rateUnvalidated: (claim: string, line: number) =>
       `Taux ou niveau publié sans validation humaine complète (ligne ${line}) : « ${claim} ». Un rapport non validé affiche des nombres de critères et « non validé — taux indisponible ».`,
     rateRange: (v: string) => `Taux hors bornes (0–100) : ${v}%.`,
-    rateArithmetic: (v: string, a: number, b: number, expected: number) =>
-      `Taux incohérent avec les opérandes qu'il publie : ${v}% annoncé pour ${a} ÷ ${b} = ${expected}%.`,
+    rateArithmetic: (v: string, a: number, b: number, expected: number | null) =>
+      `Taux incohérent avec les opérandes qu'il publie : ${v}% annoncé pour ${a} ÷ ${b}${expected === null ? ", un dénominateur vide qui n'a pas de taux" : ` = ${expected}%`}.`,
     rateUngrounded: (a: number, b: number) =>
       `Taux avec opérandes (${a} ÷ ${b}) mais aucune table de synthèse pour les vérifier : la ligne Total est absente ou non reconnue.`,
     synthesisImpossible: (c: number, na: number) =>
@@ -69,8 +70,8 @@ const M = {
     rateUnvalidated: (claim: string, line: number) =>
       `Rate or level published without a complete human validation (line ${line}): “${claim}”. An unvalidated report states criteria counts and “not validated — rate unavailable”.`,
     rateRange: (v: string) => `Rate out of range (0–100): ${v}%.`,
-    rateArithmetic: (v: string, a: number, b: number, expected: number) =>
-      `Rate inconsistent with the operands it publishes: ${v}% announced for ${a} ÷ ${b} = ${expected}%.`,
+    rateArithmetic: (v: string, a: number, b: number, expected: number | null) =>
+      `Rate inconsistent with the operands it publishes: ${v}% announced for ${a} ÷ ${b}${expected === null ? ", an empty denominator, which has no rate" : ` = ${expected}%`}.`,
     rateUngrounded: (a: number, b: number) =>
       `Rate publishes operands (${a} ÷ ${b}) but there is no synthesis table to check them against: the Total row is missing or unrecognised.`,
     synthesisImpossible: (c: number, na: number) =>
@@ -186,11 +187,10 @@ export function checkReport(md: string, standard: StandardId = "wcag", lang: Lan
     }
   }
   const totals = perPage ? null : synthesisTotals(md);
-  // `na` is a SUBSET of `c` by construction (src/report.ts tallyRows): a table that says
+  // `na` is a SUBSET of `c` by construction (src/rates.ts tallyRows): a table that says
   // otherwise is corrupt or hand-edited.
   if (totals && totals.na > totals.c) issues.push(s.synthesisImpossible(totals.c, totals.na));
-  const validatedC = totals ? Math.max(0, totals.c - totals.na) : 0;
-  const applicable = totals ? validatedC + totals.nc + totals.manual : 0;
+  const grid = totals ? conformanceRate(totals) : null;
   for (const m of rateLines) {
     const raw = m[1]!;
     const pct = parseFloat(raw.replace(",", "."));
@@ -202,10 +202,10 @@ export function checkReport(md: string, standard: StandardId = "wcag", lang: Lan
     if (!ops) continue;
     const a = Number.parseInt(ops[1]!, 10);
     const b = Number.parseInt(ops[2]!, 10);
-    const expected = b === 0 ? 100 : Math.round((a / b) * 100);
+    const expected = ratePct(a, b);
     // EXACT: both integers are in the document and the same `Math.round` produced the number.
     if (pct !== expected) issues.push(s.rateArithmetic(raw, a, b, expected));
-    if (totals && (a !== validatedC || b !== applicable)) issues.push(s.rateOperands(a, b, `${validatedC} ÷ ${applicable}`));
+    if (grid && (a !== grid.validated || b !== grid.applicable)) issues.push(s.rateOperands(a, b, `${grid.validated} ÷ ${grid.applicable}`));
     // A rate that names its operands and NO synthesis table to check them against is a number
     // nobody can trace — reachable by deleting the Total row.
     if (!totals && !perPage) issues.push(s.rateUngrounded(a, b));
@@ -351,7 +351,7 @@ export function checkSemantic(md: string, opts: SemanticOptions): SemanticResult
 function synthesisTotals(md: string): { c: number; nc: number; na: number; manual: number } | null {
   const m = /^\|\s*\*\*[^|*]+\*\*\s*\|\s*\*\*(\d+)\*\*\s*\|\s*\*\*(\d+)\*\*\s*\|\s*\*\*(\d+)\*\*\s*\|\s*\*\*(\d+)\*\*\s*\|/m.exec(md);
   if (!m) return null;
-  // NA is a SUBSET of C (src/report.ts tallyRows), which is why the conformity rate below has
+  // NA is a SUBSET of C (src/rates.ts tallyRows), which is why the conformity rate below has
   // to subtract it from both halves rather than from the denominator alone.
   return { c: Number.parseInt(m[1]!, 10), nc: Number.parseInt(m[2]!, 10), na: Number.parseInt(m[3]!, 10), manual: Number.parseInt(m[4]!, 10) };
 }

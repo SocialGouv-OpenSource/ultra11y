@@ -255,7 +255,7 @@ describe("mergeSnapshotAudit", () => {
     const b = base();
     const merged = mergeSnapshotAudit(b, snapAuditOf('<html lang="fr"><head><title>x</title></head><body><img src="a.png"></body></html>'));
     expect(merged.residualRisks.some((r) => r.criteriaId === "1.1.1")).toBe(false);
-    const decided = merged.criteria.filter((c) => c.status === "C" || c.status === "NC");
+    const decided = merged.criteria.filter((c) => (c.status === "C" && !c.inapplicable) || c.status === "NC");
     const conform = decided.filter((c) => c.status === "C").length;
     expect(merged.automaticPassRatePct).toBe(Math.round((conform / decided.length) * 100));
     const g1 = merged.guidelines.find((g) => g.key === "1.1");

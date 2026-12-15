@@ -2,20 +2,20 @@
 //
 // egapro's run 33416093626 published « Taux de réussite automatique : 17 % » above a grid
 // reading 91 C / 10 NC / 32 NA / 5 à évaluer. Both are arithmetically correct — 17 % is
-// `packAutomaticPassRatePct`, which counts only the conformities NO agent ruled on (2 out of 12) —
+// the automatic pass rate, which counts only the conformities NO agent ruled on (2 out of 12) —
 // and the headline is still not defensible: a reader takes away 17 % from a document whose own
 // table says nine tenths of the criteria pass.
 //
 // The formula a French declaration may reproduce is fixed by the state and is not either of
 // those: « critères validés ÷ critères APPLICABLES », the non-applicable ones excluded from the
 // denominator (accessibilite.numerique.gouv.fr / obligations / évaluation de conformité).
-// Here: (91 − 32) ÷ (106 − 32) = 59 ÷ 74 ≈ 80 %.
+// Once its 5 open criteria are settled as conforming: (96 − 32) ÷ (106 − 32) = 64 ÷ 74 ≈ 86 %.
 //
 // Three properties follow, and each is a way to publish a wrong number:
 //   • NA leaves the DENOMINATOR — it never was a fourth column here, so it has to be
 //     subtracted from both halves rather than ignored;
-//   • there is NO rate while criteria are open or were not decided by a named human: an open
-//     criterion sits in the denominator and not in the numerator (#243, src/conformity.ts);
+//   • there is NO rate while criteria are open or were not decided by a named human (#243,
+//     src/conformity.ts): an open criterion is in neither term (#245, src/rates.ts);
 //   • the formula is NAMED beside the number, so nobody has to guess which of the three it is.
 import { describe, expect, it } from "vitest";
 
@@ -31,16 +31,10 @@ const validated = ruled(threePages());
 
 describe("the official RGAA formula", () => {
   it("excludes the non-applicable criteria from BOTH halves", () => {
-    // egapro's own numbers.
-    expect(conformanceRate({ c: 91, nc: 10, na: 32, manual: 5 })).toEqual({
-      pct: 80,
-      validated: 59,
-      applicable: 74,
-      na: 32,
-      open: 5,
-      decided: 101,
-      total: 106,
-    });
+    // egapro's own numbers, then the same grid once its open criteria are settled.
+    const open = { validated: 59, nc: 10, applicable: 69, na: 32, open: 5, decided: 101, total: 106 };
+    expect(conformanceRate({ c: 91, nc: 10, na: 32, manual: 5 })).toEqual({ pct: null, ...open });
+    expect(conformanceRate({ c: 96, nc: 10, na: 32, manual: 0 })).toMatchObject({ pct: 86, validated: 64, applicable: 74 });
   });
 
   it("counts the criteria still open", () => {
@@ -48,8 +42,8 @@ describe("the official RGAA formula", () => {
     expect(conformanceRate({ c: 96, nc: 10, na: 32, manual: 0 }).open).toBe(0);
   });
 
-  it("says 100 % rather than dividing by zero when nothing is applicable", () => {
-    expect(conformanceRate({ c: 40, nc: 0, na: 40, manual: 0 }).pct).toBe(100);
+  it("has no percentage, and not 100 %, when nothing is applicable", () => {
+    expect(conformanceRate({ c: 40, nc: 0, na: 40, manual: 0 }).pct).toBeNull();
   });
 });
 

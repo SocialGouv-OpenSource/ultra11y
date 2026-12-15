@@ -26,7 +26,7 @@ import { snapshotPageId } from "./snapshot.js";
 import { subjectsAbsent, subjectsForPackCriterion } from "./adjudicate-subjects.js";
 import { CORE, type StandardId, derivePackResults, getCriterion, isCore, isProvisionalJudgmentInapplicable, loadPack, themeName } from "./standards/index.js";
 import type { AuditResult, CriterionResult, Finding, Lang, PageCoverage, PageResult, PageScope, Status, ScanRedirect } from "./types.js";
-import { isAdjudicated } from "./types.js";
+import { automaticPassRate, conformanceRate, type Tally, tallyRows } from "./rates.js";
 import { conformityNotice, conformityStatus } from "./conformity.js";
 import { renderedProvesOn } from "./coverage.js";
 import { renderedRulesFor } from "./rules/rendered.js";
@@ -456,26 +456,6 @@ function measuredHereReason(sc: string, cov: PageCoverage | undefined): string {
   return `Measured on this page's rendered snapshot: ${rules.join(", ")} ran against its computed styles and boxes and raised nothing. The criterion is non-conforming elsewhere in scope; here it was measured, and it passed.`;
 }
 
-/** A page's automatic pass rate and how many criteria the page decided. C ÷ (C + NC), the ruled
- *  conformities left out as in the run-wide rate. JSON only.
- *
- *  NULL WHEN THE DENOMINATOR IS EMPTY, and that is the whole point. The old convention returned
- *  100 for "nothing decided", which reads as a perfect page and is the mechanism behind a 38-row
- *  table of « 100 % » for an app a human auditor had just found sixteen non-conformities in: the
- *  criteria were all « à évaluer », so C + NC was zero, so the rate was 100. A rate over nothing
- *  is not a good score, it is the absence of a score, and it must be rendered as such. */
-export function automaticPagePct(rows: Pick<CriterionResult, "status" | "decidedBy">[]): number | null {
-  const c = rows.filter((x) => x.status === "C" && !isAdjudicated(x.decidedBy)).length;
-  const nc = rows.filter((x) => x.status === "NC").length;
-  return c + nc === 0 ? null : Math.round((c / (c + nc)) * 100);
-}
-
-function pct(criteria: CriterionResult[]): { rate: number | null; decided: number; total: number } {
-  const c = criteria.filter((x) => x.status === "C").length;
-  const nc = criteria.filter((x) => x.status === "NC").length;
-  return { rate: automaticPagePct(criteria), decided: c + nc, total: criteria.length };
-}
-
 /** Project the audit onto its pages. Pure: everything it needs is on the AuditResult, so the
  *  grid rebuilds from a committed audit.json with no snapshots and no browser. */
 export function derivePages(result: AuditResult, pages: PageScope[]): PageResult[] {
@@ -514,7 +494,6 @@ export function derivePages(result: AuditResult, pages: PageScope[]): PageResult
         ...(c.inapplicable && status === c.status ? { inapplicable: true } : {}),
       };
     });
-    const { rate, decided, total } = pct(criteria);
     out.push({
       id: p.id,
       name: p.name,
@@ -527,9 +506,12 @@ export function derivePages(result: AuditResult, pages: PageScope[]): PageResult
       ...(states.length ? { states } : {}),
       criteria,
       findings: own,
-      automaticPassRatePct: rate,
-      decided,
-      total,
+      // NULL WHEN THE DENOMINATOR IS EMPTY, and that is the whole point: 100 for "nothing decided"
+      // is the mechanism behind a 38-row table of « 100 % » for an app a human auditor had just
+      // found sixteen non-conformities in.
+      automaticPassRatePct: automaticPassRate(criteria),
+      decided: conformanceRate(tallyRows(criteria)).decided,
+      total: criteria.length,
     });
   }
   return out;
@@ -612,44 +594,12 @@ const L = {
  *  a PR while the sheet it came from said two criteria out of a hundred and six had been
  *  assessed. Exported so the grid and the report index
  *  format it identically; a surface that prints its own is a surface that will drift. */
-export function formatRate(rate: number | null, decided: number, total: number): string {
-  return `${rate === null ? "—" : `${rate} %`} (${decided}/${total})`;
-}
-
-/** A page's rate under a country standard, and the operands it follows from. */
-export interface PackPageRate {
-  /** NULL when the page decided nothing (`decided === 0`) — a rate over nothing is not a rate. */
-  pct: number | null;
-  /** Conforming criteria, the ones conforming for want of a subject taken out. */
-  validated: number;
-  nc: number;
-  /** `validated + nc`: the denominator. */
-  decided: number;
-  /** Criteria still « à évaluer » on the page. Outside the rate, and printed beside it. */
-  open: number;
-  /** Criteria with no subject on the page. Outside the rate. */
-  na: number;
-}
-
-/** THE RGAA PAGE RATE: conforming criteria ÷ (conforming + non-conforming), the criteria with no
- *  subject on the page left out of both halves (`na` is a SUBSET of `c`, see INAPPLICABLE_STATUS).
- *
- *  The criteria still to assess are NOT in the denominator. They were (a9fc2ad, #148), so that a
- *  page with nothing settled could not read 100 %; but on pages judged from source a criterion
- *  non-conforming on ANOTHER page is « à évaluer » here, and run-wide verdicts land on every page,
- *  so an open criterion and a non-conformity weighed the same and every page of a run printed the
- *  same rate as the overall one (#156): the page carrying all the findings and the page carrying
- *  none, both « 85 % (70/82) ». The legitimate half of #148 is kept another way: no
- *  rate is published while a criterion is open (src/conformity.ts), and a page that decided
- *  nothing has none either. */
-export function packPageRate(t: { c: number; nc: number; na: number; manual: number }): PackPageRate {
-  const validated = Math.max(0, t.c - t.na);
-  const decided = validated + t.nc;
-  return { pct: decided === 0 ? null : Math.round((validated / decided) * 100), validated, nc: t.nc, decided, open: t.manual, na: t.na };
+export function formatRate(rate: number | null, validated: number, applicable: number): string {
+  return `${rate === null ? "—" : `${rate} %`} (${validated}/${applicable})`;
 }
 
 /** A page's criteria per status, as every table prints them where no rate may be published. */
-export function pageCounts(t: { c: number; nc: number; na: number; manual: number }, lang: Lang): string {
+export function pageCounts(t: Tally, lang: Lang): string {
   return L[lang].tally(t.c, t.nc, t.na, t.manual);
 }
 
@@ -985,22 +935,8 @@ export function renderRedirected(redirected: ScanRedirect[], lang: Lang = "en"):
  *  rather than from `PageResult` is what makes the header a summary of the body under a pack
  *  as well as under the core: `PageResult` only ever carries the WCAG projection. A cell the
  *  model has no status for is `manual`, as the renderer prints it. */
-function gridTally(
-  rows: { id: string }[],
-  status: Map<string, Map<string, Status>>,
-  pageId: string,
-  inapplicable?: ReadonlySet<string>,
-): { c: number; nc: number; na: number; manual: number } {
-  const t = { c: 0, nc: 0, na: 0, manual: 0 };
-  for (const row of rows) {
-    const st = status.get(row.id)?.get(pageId) ?? "manual";
-    if (st === "C") {
-      t.c++;
-      if (inapplicable?.has(`${row.id}|${pageId}`)) t.na++;
-    } else if (st === "NC") t.nc++;
-    else if (st === "manual") t.manual++;
-  }
-  return t;
+function gridTally(rows: { id: string }[], status: Map<string, Map<string, Status>>, pageId: string, inapplicable: ReadonlySet<string>): Tally {
+  return tallyRows(rows.map((row) => ({ status: status.get(row.id)?.get(pageId) ?? "manual", inapplicable: inapplicable.has(`${row.id}|${pageId}`) })));
 }
 
 /** The Markdown grid: one row per criterion, one column per page. */
@@ -1038,8 +974,8 @@ export function renderPageGrid(result: AuditResult, pages: PageScope[], standard
   const standing = (p: PageResult): string => {
     const t = gridTally(rows, status, p.id, inapplicable);
     if (!rated || !rows.every((row) => human.has(`${row.id}|${p.id}`)) || t.manual) return pageCounts(t, lang);
-    const rate = packPageRate(t);
-    return formatRate(rate.pct, rate.validated, rate.decided);
+    const rate = conformanceRate(t);
+    return formatRate(rate.pct, rate.validated, rate.applicable);
   };
   out.push(`| **${rated ? s.rate : s.counts}** | ${derived.map((p) => `**${standing(p)}**`).join(" | ")} |`);
   out.push(`| _${s.snapshot}?_ | ${derived.map((p) => `_${basisLabel(p.basis, lang)}_`).join(" | ")} |`);

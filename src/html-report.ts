@@ -32,7 +32,8 @@ import {
   pageResolver,
 } from "./pages.js";
 import { conformityNotice, conformityProof, conformityStatus, unavailableLabel } from "./conformity.js";
-import { pageCriterionRows, pageRate, pageStanding, pageTally } from "./pages-report.js";
+import { pageCriterionRows, pageRate, pageStanding } from "./pages-report.js";
+import { tallyRows } from "./rates.js";
 import { partitionUnits, prdUnits, type PrdUnit } from "./prd.js";
 import {
   automationOverview,
@@ -45,7 +46,6 @@ import {
   reportTotals,
   summaryModel,
   summaryPagesText,
-  tallyRows,
 } from "./report.js";
 import { CORE, type StandardId, isCore, loadPack, standardLabel, titlePlain } from "./standards/index.js";
 import { findingsForStandard } from "./standards/derive.js";
@@ -576,7 +576,7 @@ function pageGridBlocks(result: AuditResult, page: PageResult, standard: Standar
   const t = T[lang];
   const rows = pageCriterionRows(result, page, standard, lang);
   if (!rows.length) return [];
-  const tally = pageTally(rows);
+  const tally = tallyRows(rows);
   const conformity = conformityStatus(result, standard);
   const table: Block = { kind: "table", caption: t.gridCaption(page.name), columns: [{ text: t.criterion }, { text: t.status }], rows: [] };
   let group = "";

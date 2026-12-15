@@ -3,14 +3,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runAudit } from "../src/audit.js";
-import {
-  derivePackResults,
-  enableSecondaryMapping,
-  loadPack,
-  packAutomaticPassRatePct,
-  registerRuntimePack,
-  type PackCriterionResult,
-} from "../src/standards/index.js";
+import { derivePackResults, enableSecondaryMapping, loadPack, registerRuntimePack, type PackCriterionResult } from "../src/standards/index.js";
+import { automaticPassRate } from "../src/rates.js";
 import { toDynamicResult, mergeDynamic } from "../src/scan.js";
 import type { AuditResult, Finding, Status } from "../src/types.js";
 
@@ -348,23 +342,23 @@ describe("the built RGAA pack carries applicability data", () => {
 // pack overrides land (Task #13) — by advisory/severity flips too. Hand-built
 // `PackCriterionResult[]` arrays are the primary evidence (per the task brief), since no
 // shipped pack ships overrides yet to exercise a real divergence end to end.
-describe("packAutomaticPassRatePct", () => {
+describe("automaticPassRate", () => {
   const row = (id: string, status: Status): PackCriterionResult => ({ id, theme: 1, status, findings: [], scs: [] });
 
   it("computes C / (C + NC), rounded — manual and NA never enter the ratio", () => {
     // 2 C, 1 NC, 1 manual, 1 NA → 2/3 = 66.67% → rounds to 67.
     const derived = [row("1", "C"), row("2", "C"), row("3", "NC"), row("4", "manual"), row("5", "NA")];
-    expect(packAutomaticPassRatePct(derived)).toBe(67);
+    expect(automaticPassRate(derived)).toBe(67);
   });
 
-  it("mirrors the core denominator-zero convention (audit.ts automaticPassRatePct): no decided criterion ⇒ 100, never NaN/divide-by-zero", () => {
-    expect(packAutomaticPassRatePct([])).toBe(100);
-    expect(packAutomaticPassRatePct([row("1", "manual"), row("2", "NA")])).toBe(100);
+  it("has no value when no criterion is decided: neither 100 nor NaN", () => {
+    expect(automaticPassRate([])).toBeNull();
+    expect(automaticPassRate([row("1", "manual"), row("2", "NA")])).toBeNull();
   });
 
   it("is 100 when every decided criterion conforms, 0 when every decided criterion fails", () => {
-    expect(packAutomaticPassRatePct([row("1", "C"), row("2", "C"), row("3", "manual")])).toBe(100);
-    expect(packAutomaticPassRatePct([row("1", "NC"), row("2", "NC"), row("3", "NA")])).toBe(0);
+    expect(automaticPassRate([row("1", "C"), row("2", "C"), row("3", "manual")])).toBe(100);
+    expect(automaticPassRate([row("1", "NC"), row("2", "NC"), row("3", "NA")])).toBe(0);
   });
 
   it("can diverge from a core WCAG automaticPassRatePct computed over a different criteria basis — the whole point of the task", () => {
@@ -374,8 +368,8 @@ describe("packAutomaticPassRatePct", () => {
     // src/report.ts render()'s `headerRatePct` opt and src/prd.ts header()'s `ratePct` opt.
     const derived = [row("1", "C"), row("2", "C"), row("3", "NC")];
     const corePct = 50;
-    expect(packAutomaticPassRatePct(derived)).toBe(67);
-    expect(packAutomaticPassRatePct(derived)).not.toBe(corePct);
+    expect(automaticPassRate(derived)).toBe(67);
+    expect(automaticPassRate(derived)).not.toBe(corePct);
   });
 
   it("does not credit provisional judgment NA — the former 16% header beside a C=0 tally", () => {
@@ -390,7 +384,7 @@ describe("packAutomaticPassRatePct", () => {
     ];
 
     expect(Math.round((4 / (4 + 21)) * 100)).toBe(16); // the previous, incorrect calculation
-    expect(packAutomaticPassRatePct(derived)).toBe(0);
+    expect(automaticPassRate(derived)).toBe(0);
   });
 });
 
