@@ -500,7 +500,7 @@
             "id": "img-alt-missing",
             "tests": ["1"],
             "effect": "decisive-nc",
-            "rationale": "An <img> with no alt attribute and no other text alternative fails either way: 1.1.1 if it carries information, 1.2.1 if it is decorative (alt=\"\" was required). Informative by default; 1.2 if decorative — a decorative context the engine can see is routed to 1.2 by img-alt-missing-decorative."
+            "rationale": "An <img> with no alt attribute and no other text alternative fails either way: 1.1.1 if it carries information, 1.2.1 if it is decorative (alt=\"\" was required). Informative by default; 1.2 if decorative — a decorative context the engine can see is routed to 1.2 by img-alt-missing-decorative. The image of a link with no name is never charged here: its alternative is the link's name, which fails 6.2.1 (glossary, « Image porteuse d’information », note 1)."
           },
           {
             "id": "input-image-alt-missing",
@@ -612,7 +612,7 @@
             "id": "img-alt-missing-decorative",
             "tests": ["1"],
             "effect": "decisive-nc",
-            "rationale": "An <img> with no alt attribute inside a link or button whose visible text already names it repeats that text: it is decorative and fails 1.2.1 (neither alt=\"\" nor aria-hidden/role=presentation). Had it carried information, it would fail 1.1.1 instead — never a conformity."
+            "rationale": "An <img> with no alt attribute inside a link or button that already has a name of its own (text, aria-label, aria-labelledby or title) adds nothing to it: it is decorative and fails 1.2.1 (neither alt=\"\" nor aria-hidden/role=presentation). Had it carried information, it would fail 1.1.1 instead — never a conformity."
           }
         ]
       }

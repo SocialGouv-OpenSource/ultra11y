@@ -136,7 +136,7 @@ const RULE_SC = {
   "decorative-alt-misuse": ["1.1.1"], "duplicate-id": ["4.1.2"], "empty-heading": ["1.3.1"], "error-not-associated": ["3.3.1"],
   "field-purpose-incomplete": ["1.3.5", "4.1.2"], "fieldset-legend-missing": ["1.3.1"], "form-field-multiple-labels": ["4.1.2"],
   "h1-missing": ["1.3.1"], "h1-multiple": ["1.3.1"], "heading-order-skip": ["1.3.1"], "html-lang-missing": ["3.1.1"],
-  "icon-only-control-unnamed": ["2.4.4", "4.1.2"], "iframe-title-missing": ["4.1.2"], "img-alt-missing": ["1.1.1"], "img-alt-missing-decorative": ["1.1.1"],
+  "icon-only-control-unnamed": ["2.4.4", "4.1.2"], "iframe-title-missing": ["4.1.2"], "img-alt-missing": ["1.1.1"], "img-alt-missing-decorative": ["1.1.1"], "img-alt-missing-link": ["1.1.1"],
   "inline-lang-change-missing": ["3.1.2"], "input-image-alt-missing": ["1.1.1"], "invalid-aria-role": ["4.1.2"],
   "label-for-dangling": ["1.3.1"], "lang-invalid": ["3.1.1", "3.1.2"], "layout-table-data-markup": ["1.3.1"],
   "link-empty-name": ["2.4.4"], "list-structure": ["1.3.1"], "live-region-conflict": ["4.1.3"], "media-no-track": ["1.2.2"],
@@ -246,8 +246,13 @@ const RULE_TO_CRITERIA = {
   // An <img> with no alt at all fails either way (#203): 1.1.1 if it carries information,
   // 1.2.1 if it is decorative (it then needed alt="", or aria-hidden/role=presentation, which
   // the rule already accepts). The engine routes it by the evidence it has — an image inside a
-  // link or button whose visible text already names the control is decorative — and keeps
-  // every other one on 1.1, the informative default.
+  // link or button that already has a name of its own is decorative — and keeps every other
+  // one on 1.1, the informative default.
+  // `img-alt-missing-link` is mapped to NO criterion, on purpose (#247): the image of a link with
+  // no name. Glossary, « Image porteuse d'information », note 1: « lorsque l'image est le seul
+  // contenu d'un lien, son alternative est l'intitulé du lien », evaluated with the links theme.
+  // That defect is already the link's non-conformity (6.2.1, `link-empty-name` or
+  // `icon-only-control-unnamed`); charging 1.1 as well would count one missing name twice.
   "img-alt-missing-decorative": ["1.2"],
   // Theme 2 — frames (2.1 frame title)
   "iframe-title-missing": ["2.1"], "axe:frame-title": ["2.1"], "axe:frame-title-unique": ["2.1"],
@@ -453,9 +458,9 @@ const DECISIVE_RULE_TESTS = {
 // A decisive contract whose reason is narrower than the generic sentence says so here.
 const DECISIVE_RATIONALE = {
   "1.1|img-alt-missing":
-    "An <img> with no alt attribute and no other text alternative fails either way: 1.1.1 if it carries information, 1.2.1 if it is decorative (alt=\"\" was required). Informative by default; 1.2 if decorative — a decorative context the engine can see is routed to 1.2 by img-alt-missing-decorative.",
+    "An <img> with no alt attribute and no other text alternative fails either way: 1.1.1 if it carries information, 1.2.1 if it is decorative (alt=\"\" was required). Informative by default; 1.2 if decorative — a decorative context the engine can see is routed to 1.2 by img-alt-missing-decorative. The image of a link with no name is never charged here: its alternative is the link's name, which fails 6.2.1 (glossary, « Image porteuse d’information », note 1).",
   "1.2|img-alt-missing-decorative":
-    "An <img> with no alt attribute inside a link or button whose visible text already names it repeats that text: it is decorative and fails 1.2.1 (neither alt=\"\" nor aria-hidden/role=presentation). Had it carried information, it would fail 1.1.1 instead — never a conformity.",
+    "An <img> with no alt attribute inside a link or button that already has a name of its own (text, aria-label, aria-labelledby or title) adds nothing to it: it is decorative and fails 1.2.1 (neither alt=\"\" nor aria-hidden/role=presentation). Had it carried information, it would fail 1.1.1 instead — never a conformity.",
   // 8.2.1 asks that tags, attributes and attribute VALUES be valid, and its methodology runs the
   // W3C Nu checker, which reports both. The accessibility consequence is a separate question,
   // left to 7.1 as candidate evidence.

@@ -190,16 +190,28 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
       en: () => `Add alt="…" (a description if the image conveys information, alt="" if it is decorative).`,
     },
   },
+  "img-alt-missing-link": {
+    message: {
+      fr: (p) => `<${p.tag}> sans alternative textuelle dans un lien sans intitulé — c'est l'intitulé du lien qui manque.`,
+      en: (p) => `<${p.tag}> has no text alternative inside a link with no name — what is missing is the link's name.`,
+    },
+    remediation: {
+      fr: () =>
+        `Intitulez le lien, pas l'image : si elle est son seul contenu, son alt indique la destination du lien ; si un lien voisin mène au même endroit, réunissez les deux en un seul lien contenant le texte et l'image avec alt="".`,
+      en: () =>
+        `Name the link, not the picture: if the image is its only content, its alt states where the link goes; if a neighbouring link leads to the same place, merge the two into one link holding the text and the image with alt="".`,
+    },
+  },
   "img-alt-missing-decorative": {
     message: {
       fr: (p) =>
-        `<${p.tag}> sans attribut alt dans un lien ou un bouton déjà intitulé par son texte — l'image le répète, elle est décorative et doit être ignorée.`,
+        `<${p.tag}> sans attribut alt dans un lien ou un bouton qui a déjà un intitulé (texte, aria-label, aria-labelledby ou title) — l'image n'y ajoute rien, elle est décorative et doit être ignorée.`,
       en: (p) =>
-        `<${p.tag}> has no alt attribute inside a link or button its own text already names — the image repeats it, so it is decorative and must be ignored.`,
+        `<${p.tag}> has no alt attribute inside a link or button that already has a name (text, aria-label, aria-labelledby or title) — the image adds nothing to it, so it is decorative and must be ignored.`,
     },
     remediation: {
-      fr: () => `Ajoutez alt="" (ou aria-hidden="true") ; si l'image apporte une information que le texte n'a pas, décrivez-la dans alt="…".`,
-      en: () => `Add alt="" (or aria-hidden="true"); if the image carries information the text does not, describe it in alt="…".`,
+      fr: () => `Ajoutez alt="" (ou aria-hidden="true") ; si l'image apporte une information que l'intitulé n'a pas, décrivez-la dans alt="…".`,
+      en: () => `Add alt="" (or aria-hidden="true"); if the image carries information the name does not, describe it in alt="…".`,
     },
   },
   "autocomplete-token-invalid": {
@@ -672,8 +684,14 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
       en: (p) => `${p.kind === "link" ? "Link" : "Button"} with an icon only (img/svg/i) and no accessible name.`,
     },
     remediation: {
-      fr: () => `Ajoutez un alt/aria-label sur l'icône ou un texte masqué visuellement (classe visually-hidden).`,
-      en: () => `Add an alt/aria-label on the icon, or a visually-hidden text (visually-hidden class).`,
+      fr: (p) =>
+        p.kind === "link"
+          ? `Donnez un intitulé au lien : un texte (visible ou masqué visuellement), ou une alternative de l'icône qui indique la destination. Si un lien voisin mène au même endroit, réunissez les deux en un seul lien et gardez alt="" sur l'image : ne répétez pas le texte voisin dans alt.`
+          : `Ajoutez un alt/aria-label sur l'icône ou un texte masqué visuellement (classe visually-hidden).`,
+      en: (p) =>
+        p.kind === "link"
+          ? `Give the link a name: text (visible or visually hidden), or an alternative on the icon that states the destination. If a neighbouring link leads to the same place, merge the two into one link and keep alt="" on the image: do not repeat the neighbouring text in alt.`
+          : `Add an alt/aria-label on the icon, or a visually-hidden text (visually-hidden class).`,
     },
   },
   "control-name-title-only": {

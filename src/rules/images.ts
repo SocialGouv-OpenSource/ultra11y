@@ -2,6 +2,7 @@
 import type { Doc, El } from "../parse/html.js";
 import { attr, hasBoundAttr, boundAttr, hasDynamicSpread, visibleText, textContent, ancestors, descendants } from "../parse/html.js";
 import { accessibleName, isNameExempt, labelledbyResolvesEmpty, mayInjectContent, visibleLabelText } from "../name.js";
+import { isUnnamedLink } from "./links.js";
 import type { Rule, RuleFinding } from "./rule.js";
 
 // Not exposed to assistive tech (aria-hidden / [hidden] / an inline display:none or
@@ -16,21 +17,30 @@ const isHidden = isNameExempt;
 const named = (el: El, doc: Doc): boolean =>
   !!(boundAttr(el, "aria-label") ?? "").trim() || (hasBoundAttr(el, "aria-labelledby") && !labelledbyResolvesEmpty(el, doc));
 
-// An <img> with no alt inside a link or button whose own visible text already says what the
-// control is: the picture only repeats that text, so it is decorative and needed alt="".
-// Evidence for RGAA 1.2.1 rather than 1.1.1 — either way the image fails (#203).
 const INTERACTIVE_ROLES = new Set(["link", "button"]);
-const textedControl = (el: El): El | undefined => {
-  for (const a of ancestors(el)) {
-    const interactive = (a.tag === "a" && attr(a, "href") !== undefined) || a.tag === "button" || INTERACTIVE_ROLES.has((attr(a, "role") ?? "").trim());
-    if (interactive) return visibleLabelText(a) !== "" ? a : undefined;
-  }
-  return undefined;
+// The link or button an image sits in, if any.
+const enclosingControl = (el: El): El | undefined =>
+  ancestors(el).find((a) => (a.tag === "a" && attr(a, "href") !== undefined) || a.tag === "button" || INTERACTIVE_ROLES.has((attr(a, "role") ?? "").trim()));
+
+// Does the control carry a name of its own, whatever its images say: text, aria-label,
+// aria-labelledby, or a title nothing else overrides? A name that only comes from a SIBLING
+// image is not one: it says nothing about what this image shows.
+const namesItself = (control: El, doc: Doc): boolean => {
+  if (visibleLabelText(control) !== "" || named(control, doc)) return true;
+  const title = (attr(control, "title") ?? "").trim();
+  return title !== "" && accessibleName(control, doc) === title;
+};
+
+// RGAA 1.2.1 covers decorative images « sans légende », and the technical note of 1.2 makes the
+// criterion not applicable to a captioned one: an image with a <figcaption> needs its alternative.
+const isCaptioned = (el: El): boolean => {
+  const figure = ancestors(el).find((a) => a.tag === "figure");
+  return !!figure && descendants(figure).some((d) => d.tag === "figcaption" && visibleText(d).trim() !== "");
 };
 
 // The candidate <img>/role=img/<area> elements that have no text alternative at all, with
-// the title-only case flagged. Shared by the informative and the decorative-context rules so
-// the two stay exact complements.
+// the title-only case flagged. Shared by the three rules below, which partition them: the
+// image of an unnamed link, the decorative context, and the informative default.
 function unnamedImages(doc: Doc): Array<{ el: El; titleOnly: boolean }> {
   const out: Array<{ el: El; titleOnly: boolean }> = [];
   for (const el of doc.elements) {
@@ -62,9 +72,28 @@ function unnamedImages(doc: Doc): Array<{ el: El; titleOnly: boolean }> {
   return out;
 }
 
+// An image in a link that has no name. RGAA glossary, « Image porteuse d'information », note 1:
+// « lorsque l'image est le seul contenu d'un lien, son alternative est l'intitulé du lien », to be
+// evaluated with the links theme. The missing alternative IS the missing link name (6.2.1), one
+// defect reported on the link; whether the image is informative is not established by it.
+const inUnnamedLink = (el: El, doc: Doc): boolean => {
+  if (el.tag === "area") return false; // 1.1.2 owns an image-map area: it is not a link's content
+  const control = enclosingControl(el);
+  // A {...spread} on the link may carry its name, and the cross-file pass then withdraws the link
+  // finding: the image keeps its own rather than leaving the defect charged nowhere.
+  return !!control && !hasDynamicSpread(control) && isUnnamedLink(control, doc);
+};
+
+// An <img> with no alt inside a link or button that already has a name of its own: the image adds
+// nothing to it, so it is decorative and needed alt="". Evidence for RGAA 1.2.1 rather than
+// 1.1.1 — either way the image fails (#203).
 // A whitespace-only alt is not "no alt attribute": it stays with the informative rule, which
 // has always owned it, rather than being read as a decorative intent gone wrong.
-const decorativeContext = (el: El): boolean => el.tag === "img" && attr(el, "alt") === undefined && textedControl(el) !== undefined;
+const decorativeContext = (el: El, doc: Doc): boolean => {
+  if (el.tag !== "img" || attr(el, "alt") !== undefined || isCaptioned(el)) return false;
+  const control = enclosingControl(el);
+  return !!control && namesItself(control, doc);
+};
 
 const imgAltMissing: Rule = {
   id: "img-alt-missing",
@@ -88,7 +117,7 @@ const imgAltMissing: Rule = {
         });
         continue;
       }
-      if (decorativeContext(el)) continue; // img-alt-missing-decorative owns it
+      if (inUnnamedLink(el, doc) || decorativeContext(el, doc)) continue; // owned by the two rules below
       out.push({
         criteriaId: "1.1.1",
         el,
@@ -100,8 +129,25 @@ const imgAltMissing: Rule = {
   },
 };
 
-// The same missing alt, on an <img> whose link or button already carries visible text: the
-// image repeats that text, so it is decorative and needed alt="" (RGAA 1.2.1). Under WCAG
+// The same missing alternative, on an image whose link has no name. WCAG fails twice on it:
+// 1.1.1 here (F65) and 2.4.4 on the link (F89). RGAA charges it once, on the link (6.2.1, see
+// inUnnamedLink), so the pack maps this id to no criterion.
+const imgAltMissingLink: Rule = {
+  id: "img-alt-missing-link",
+  criteria: ["1.1.1"],
+  severity: "bloquant",
+  run(doc: Doc): RuleFinding[] {
+    const out: RuleFinding[] = [];
+    for (const { el, titleOnly } of unnamedImages(doc)) {
+      if (titleOnly || !inUnnamedLink(el, doc)) continue;
+      out.push({ criteriaId: "1.1.1", el, msgId: "img-alt-missing-link", params: { tag: el.tag } });
+    }
+    return out;
+  },
+};
+
+// The same missing alt, on an <img> whose link or button already has a name of its own: the
+// image adds nothing to it, so it is decorative and needed alt="" (RGAA 1.2.1). Under WCAG
 // it is the same 1.1.1 failure; the separate id only lets a pack route it to its
 // decorative-image criterion instead of the informative one.
 const imgAltMissingDecorative: Rule = {
@@ -111,7 +157,7 @@ const imgAltMissingDecorative: Rule = {
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const { el, titleOnly } of unnamedImages(doc)) {
-      if (titleOnly || !decorativeContext(el)) continue;
+      if (titleOnly || !decorativeContext(el, doc)) continue;
       out.push({ criteriaId: "1.1.1", el, msgId: "img-alt-missing-decorative", params: { tag: el.tag } });
     }
     return out;
@@ -306,6 +352,7 @@ const figureCaptionUnassociated: Rule = {
 export const imagesRules: Rule[] = [
   figureCaptionUnassociated,
   imgAltMissing,
+  imgAltMissingLink,
   imgAltMissingDecorative,
   decorativeAltMisuse,
   canvasFallbackMissing,

@@ -73,6 +73,19 @@ function isLiveImageMapLink(el: El, doc: Doc): boolean {
   return doc.elements.some((e) => e.tag === "img" && (attr(e, "usemap") ?? "").trim() === `#${name}`);
 }
 
+/** An exposed `<a href>` that provably has no accessible name: the failure RGAA 6.2.1 describes.
+ *  Shared with images.ts, so an image is only ever left to its link when a rule below really
+ *  reports that link. */
+export function isUnnamedLink(el: El, doc: Doc): boolean {
+  return el.tag === "a" && hasAttr(el, "href") && isUnnamed(el, doc);
+}
+
+function isUnnamed(el: El, doc: Doc): boolean {
+  if (isNameExempt(el)) return false; // not exposed, or explicitly presentational
+  if (accessibleName(el, doc) !== "") return false;
+  return !mayInjectContent(el); // name supplied by a <slot>/child component
+}
+
 const linkEmptyName: Rule = {
   id: "link-empty-name",
   criteria: ["2.4.4"],
@@ -80,10 +93,7 @@ const linkEmptyName: Rule = {
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
-      if (!(el.tag === "a" && hasAttr(el, "href")) && !isLiveImageMapLink(el, doc)) continue;
-      if (isNameExempt(el)) continue; // not exposed, or explicitly presentational
-      if (accessibleName(el, doc) !== "") continue;
-      if (mayInjectContent(el)) continue; // name supplied by a <slot>/child component
+      if (!isUnnamedLink(el, doc) && !(isLiveImageMapLink(el, doc) && isUnnamed(el, doc))) continue;
       if (hasIconChild(el)) continue; // handled by icon-only-control-unnamed
       out.push({
         criteriaId: "2.4.4",
@@ -137,9 +147,7 @@ const iconOnlyControlUnnamed: Rule = {
       const link = el.tag === "a" && hasAttr(el, "href");
       const button = isButton(el);
       if (!link && !button) continue;
-      if (isNameExempt(el)) continue; // not exposed, or explicitly presentational
-      if (accessibleName(el, doc) !== "") continue;
-      if (mayInjectContent(el)) continue; // name supplied by a <slot>/child component
+      if (!isUnnamed(el, doc)) continue;
       if (!hasIconChild(el)) continue;
       out.push({
         criteriaId: link ? "2.4.4" : "4.1.2",

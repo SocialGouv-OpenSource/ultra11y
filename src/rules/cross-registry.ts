@@ -116,6 +116,7 @@ const SUPPRESSIBLE_BY_SPREAD = [
   "control-label-missing",
   "img-alt-missing",
   "img-alt-missing-decorative",
+  "img-alt-missing-link",
 ];
 const crossAriaForwarding: CrossRule = {
   id: "cross-aria-forwarding",
