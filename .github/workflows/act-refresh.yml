@@ -9,7 +9,7 @@ name: ACT corpus refresh
 #   - changed + every gate green -> commit straight to main through the GitHub API
 #     (scripts/signed-commit.mjs: the commit is signed by GitHub, as the branch ruleset
 #     requires), then trigger ci.yml explicitly (a GITHUB_TOKEN commit does NOT trigger it);
-#     a successful CI then triggers release.yml on the exact validated SHA. If main moved
+#     nothing is released: publishing stays a manual dispatch of release.yml. If main moved
 #     since the checkout, the commit is refused and the next daily cron starts again.
 #   - any gate red -> nothing is pushed and no PR is opened; the run fails and the
 #     next daily cron retries. A red run is the signal to look at it by hand — most

@@ -1,8 +1,11 @@
 name: Release
 
-# Conventional-Commit-driven releases, fully in CI. After CI succeeds on `main`,
-# semantic-release checks out that exact validated SHA and, when its commits
-# warrant one (feat → minor, fix → patch, `!`/BREAKING → major):
+# Conventional-Commit-driven releases, started BY HAND. Merges accumulate on `main`; nothing
+# is published until a maintainer runs this workflow there:
+#   Actions → Release → Run workflow → main, or `gh workflow run release.yml --ref main`.
+# The job re-runs every gate on the dispatched SHA, then semantic-release reads the commits
+# since the last tag and, when they warrant a version (feat → minor, fix → patch,
+# `!`/BREAKING → major; none of these → a green run that publishes nothing):
 #   - computes the next version and syncs it across package.json / src/types.ts /
 #     SKILL.md / CHANGELOG.md and rebuilds the bundle (scripts/sync-version.mjs),
 #   - commits the bump back to `main` as `chore(release): <v> [skip ci]`,
@@ -18,15 +21,12 @@ name: Release
 # THIS workflow file (`release.yml`). Change the file name and the exchange stops matching.
 # The GitHub side still uses the built-in GITHUB_TOKEN.
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
   workflow_dispatch: {}
 
 # Serialise releases, never cancel one: the publish chain (bump commit → tag → GitHub
 # release → npm OIDC publish) is not atomic, and a semantic-release killed mid-flight
 # leaves a tag with no release or an unpublished version that the next run then has to
-# reconcile by hand. Two pushes landing close together QUEUE, they don't race.
+# reconcile by hand. Two dispatches close together QUEUE, they don't race.
 concurrency:
   group: release
 
@@ -38,20 +38,15 @@ permissions:
 
 jobs:
   release:
-    # A push and an explicit CI dispatch on main are both reviewed release intents. Never
-    # publish a pull-request merge ref, a failed run, or a CI run from another branch.
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.head_branch == 'main' &&
-       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch'))
+    # `workflow_dispatch` offers every branch and tag: only main may publish.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # install + full gate + semantic-release + npm publish; nothing here needs GitHub's six-hour default.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0 # full history + tags, required to analyze commits since last release
           persist-credentials: true # push the release tag and its note (the release commit itself goes through the API)
 
@@ -75,15 +70,25 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # A direct manual release is still safe: unlike workflow_run it has no successful CI
-      # proof attached, so it performs the gates here. The normal path skips this duplicate.
-      - name: Gate direct manual release — typecheck / lint / test / reproducible bundles
-        if: github.event_name == 'workflow_dispatch'
+      # The dispatched SHA carries no proof that CI passed on it, so the gates run here, always.
+      - name: Gate the release — typecheck / lint / test / reproducible bundles
         run: |
           pnpm run typecheck
           pnpm run lint
           pnpm test
           pnpm run check:build
+
+      # The gates take minutes and main may move meanwhile: a merge, or the release commit of a
+      # dispatch queued just before this one. Publishing would then cover commits nobody
+      # qualified. Stop instead; dispatching again qualifies the new head. The release commit
+      # itself is a fast-forward (scripts/signed-commit.mjs), which closes the remaining window.
+      - name: Refuse a SHA that main has left behind
+        run: |
+          head="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::error::main moved from $GITHUB_SHA to ${head:-unknown} during the gates; nothing was published. Run the Release workflow again."
+            exit 1
+          fi
 
       # No NPM_TOKEN: @semantic-release/npm establishes the OIDC context itself
       # (lib/trusted-publishing/) and skips token auth entirely when it succeeds. If the

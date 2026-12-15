@@ -176,8 +176,10 @@ pnpm run build:site       # régénère les chiffres du site (site/)
 pnpm run build:pack:rgaa  # reconstruit le paquet RGAA depuis la source DINUM
 ```
 
-Les versions sont publiées par semantic-release à chaque push sur `main`, selon les
-Conventional Commits : un commit sans préfixe `feat:` ou `fix:` ne déclenche aucune version.
+Un merge sur `main` ne publie rien. Une version se publie à la main : **Actions → Release → Run
+workflow → main**, ou `gh workflow run release.yml --ref main`. Le workflow rejoue tous les
+contrôles sur ce commit, puis semantic-release calcule la version selon les Conventional
+Commits : sans commit `feat:`, `fix:` ou cassant depuis la dernière version, il ne publie rien.
 
 ## Données et licences
 

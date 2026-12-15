@@ -1,4 +1,6 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -8,7 +10,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
 
 type Step = { id?: string; name?: string; uses?: string; run?: string; if?: string; with?: Record<string, unknown>; env?: Record<string, string> };
-type Job = { "timeout-minutes"?: number; env?: Record<string, string>; steps?: Step[] };
+type Job = { if?: string; "timeout-minutes"?: number; env?: Record<string, string>; steps?: Step[] };
 type Workflow = {
   on?: Record<string, unknown>;
   permissions?: Record<string, string>;
@@ -60,13 +62,86 @@ describe("no shipped CI integration", () => {
 });
 
 describe("GitHub workflow economy", () => {
-  it("releases only after CI has validated the exact SHA", () => {
-    const release = read(".github/workflows/release.yml");
-    expect(release).toContain("workflow_run:");
-    expect(release).toContain("github.event.workflow_run.head_sha");
-    expect(release).not.toMatch(/^\s{2}push:/m);
-    for (const file of ["standards-refresh.yml", "act-refresh.yml"]) {
-      expect(read(`.github/workflows/${file}`)).not.toContain("gh workflow run release.yml");
+  // Issue #279: publishing is the maintainer's decision. Merges accumulate on main until
+  // somebody runs the Release workflow there.
+  const release = () => job("release.yml", "release");
+  const stepIndex = (match: (s: Step) => boolean): number => (release().steps ?? []).findIndex(match);
+
+  it("releases on an explicit dispatch and on nothing else", () => {
+    expect(Object.keys(workflow("release.yml").on ?? {})).toEqual(["workflow_dispatch"]);
+    expect(read(".github/workflows/release.yml")).not.toContain("workflow_run");
+  });
+
+  it("publishes from main only: a branch or a tag dispatch runs no job", () => {
+    expect(release().if).toBe("github.ref == 'refs/heads/main'");
+    expect(Object.keys(workflow("release.yml").jobs)).toEqual(["release"]);
+  });
+
+  it("checks out the dispatched SHA with its full history", () => {
+    const checkout = release().steps?.find((s) => s.uses?.startsWith("actions/checkout@"));
+    expect(checkout?.with).toMatchObject({ ref: "${{ github.sha }}", "fetch-depth": 0 });
+  });
+
+  it("runs every gate, unconditionally, before semantic-release", () => {
+    const publish = stepIndex((s) => s.run?.includes("semantic-release") === true);
+    expect(publish).toBe((release().steps ?? []).length - 1);
+    for (const gate of ["pnpm run typecheck", "pnpm run lint", "pnpm test", "pnpm run check:build"]) {
+      const at = stepIndex((s) => s.run?.includes(gate) === true);
+      expect(at, gate).toBeGreaterThan(-1);
+      expect(at, gate).toBeLessThan(publish);
+    }
+    for (const step of release().steps ?? []) {
+      expect(step.if, step.name ?? step.uses).toBeUndefined();
+      expect((step as { "continue-on-error"?: boolean })["continue-on-error"], step.name ?? step.uses).toBeUndefined();
+    }
+  });
+
+  it("refuses to publish when main moved while the gates ran", () => {
+    const guard = stepIndex((s) => s.name === "Refuse a SHA that main has left behind");
+    const publish = stepIndex((s) => s.run?.includes("semantic-release") === true);
+    expect(guard).toBe(publish - 1);
+
+    const run = release().steps?.[guard]?.run ?? "";
+    const dir = mkdtempSync(join(tmpdir(), "release-guard-"));
+    try {
+      const git = (cwd: string, ...args: string[]): string => execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+      const id = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];
+      git(dir, "init", "-q", "--bare", "origin.git");
+      git(dir, "init", "-q", "-b", "main", "work");
+      const work = join(dir, "work");
+      git(work, "remote", "add", "origin", join(dir, "origin.git"));
+      git(work, ...id, "commit", "-q", "--allow-empty", "-m", "qualified");
+      git(work, "push", "-q", "origin", "main");
+      const qualified = git(work, "rev-parse", "HEAD");
+      const guardExit = () => spawnSync("bash", ["-e", "-c", run], { cwd: work, env: { ...process.env, GITHUB_SHA: qualified }, encoding: "utf8" });
+      expect(guardExit().status).toBe(0);
+
+      git(work, ...id, "commit", "-q", "--allow-empty", "-m", "merged meanwhile");
+      git(work, "push", "-q", "origin", "main");
+      const moved = guardExit();
+      expect(moved.status).toBe(1);
+      expect(moved.stdout).toContain("::error::");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("serialises releases without cancelling one, and publishes over OIDC with no npm token", () => {
+    const wf = workflow("release.yml");
+    expect(wf.concurrency?.group).toBe("release");
+    expect(wf.concurrency?.["cancel-in-progress"] ?? false).toBe(false);
+    expect(wf.permissions).toMatchObject({ contents: "write", "id-token": "write" });
+    expect(read(".github/workflows/release.yml")).not.toMatch(/secrets\.NPM|NODE_AUTH_TOKEN:/);
+  });
+
+  it("no other workflow releases, directly or by dispatching the Release workflow", () => {
+    for (const file of WORKFLOWS.filter((f) => f !== "release.yml")) {
+      const text = read(`.github/workflows/${file}`);
+      expect(text, file).not.toMatch(/gh workflow run ["']?(release\.yml|Release)/);
+      for (const [name, j] of Object.entries(workflow(file).jobs)) {
+        expect(script(j), `${file} › ${name}`).not.toMatch(/semantic-release|npm publish|pnpm publish|gh release create/);
+        expect((j as { uses?: string }).uses ?? "", `${file} › ${name}`).not.toContain("release.yml");
+      }
     }
   });
 
