@@ -31,6 +31,7 @@ import type {
 } from "./types.js";
 import { SCHEMA_VERSION } from "./types.js";
 import { discover } from "./discover.js";
+import { setAsideFiles } from "./duplicates.js";
 import { readText } from "./util.js";
 import { parseSource } from "./parse/source.js";
 import { isPdfPath, loadPdfDoc } from "./documents.js";
@@ -485,7 +486,9 @@ function docsForAudit(audit: AuditResult, cwd?: string, scope?: AdjudicationScop
   const inputs = audit.scope.inputs.filter((i) => i !== "-" && i !== "<stdin>");
   const hs = harvestScope(scope, cwd);
   if (!inputs.length && !hs) return [];
-  const files = hs ? hs.files(inputs.length ? discover(inputs, {}).files : []) : discover(inputs, {}).files;
+  const aside = setAsideFiles(audit);
+  const read = (inputs.length ? discover(inputs, {}).files : []).filter((f) => !aside.has(f));
+  const files = hs ? hs.files(read) : read;
   const docs: Doc[] = [];
   for (const f of files) {
     try {
@@ -975,7 +978,8 @@ function auditFiles(audit: AuditResult, cwd?: string): Set<string> {
   if (!inputs.length) return new Set();
   try {
     void cwd; // `discover` returns the same repo-relative paths the harvest anchors use
-    return new Set(discover(inputs, {}).files);
+    const aside = setAsideFiles(audit);
+    return new Set(discover(inputs, {}).files.filter((f) => !aside.has(f)));
   } catch {
     return new Set();
   }

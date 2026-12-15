@@ -278,6 +278,16 @@ export function slugifyPageId(input: string): string {
   return path === "/" || path === "" ? "accueil" : "page";
 }
 
+/** The page id for a scanned target. A served URL slugifies from its PATH, which is the
+ *  identity a reader recognises (`/nous-contacter` → `nous-contacter`). A local HTML file
+ *  has no meaningful path — slugifying it would name the directory after the absolute path
+ *  on whoever's machine ran the scan — so it slugifies from the FILE NAME instead. */
+export function pageIdFor(url: string): string {
+  if (/^https?:\/\//i.test(url)) return slugifyPageId(url);
+  const base = url.split(/[\\/]/).pop() ?? url;
+  return slugifyPageId(base.replace(/\.x?html?$/i, "")) || "page";
+}
+
 // ---- validation (a producer is untrusted input) -----------------------------------------
 
 export interface SnapshotIssue {

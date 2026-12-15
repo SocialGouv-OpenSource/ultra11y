@@ -337,11 +337,41 @@ automaticPassRatePct, conformanceRatePct, validated, applicable, decided, total 
 `conformanceRatePct` est `null` sur chaque page et `averageRate.pct` aussi. `kind` est absent pour une page
 de l’échantillon, `journey-state` pour un état enregistré par un parcours rejoué (`journey`
 donne alors `{ name, step }`), `out-of-sample` pour une route capturée que l’échantillon déclaré
-ne liste pas. Ces deux dernières gardent leur fiche et leurs constats, qui comptent pour leur
+ne liste pas, `page-state` pour une autre capture d’une page déjà comptée (voir « Une page donnée
+deux fois »). Ces entrées gardent leur fiche et leurs constats, qui comptent pour leur
 critère, mais elles ne sont pas comptées comme pages auditées et n’entrent pas dans le taux moyen.
 Un état de parcours est sa page dans un autre état : quand la page de même adresse est dans
 l’échantillon (`parent`), ses non-conformités sont reportées sur la fiche et le taux de cette page
 (listée avec ses `states`), chaque constat gardant le nom de l’état où il a été vu.
+
+### Une page donnée deux fois
+
+Un fichier enregistré à côté de l’instantané de la même page, ou deux instantanés d’une même URL
+écrits par deux producteurs, comptaient chaque défaut deux fois. `audit` n’en lit plus qu’un, et
+nomme l’autre dans l’annexe technique, le rapport HTML, la sortie du terminal et le JSON
+(`scope.duplicates.setAside` : `file`, `kept`, `by`, `why`).
+
+- **L’identité est déclarée, jamais devinée** : l’adresse (`url` de `meta.json` ou du commentaire de
+  capture, « saved from url » ou SingleFile dans un fichier enregistré, chemin du fichier que
+  `scan` a ouvert), l’entrée de l’échantillon qui déclare le fichier sous le même `id`, la capture dont
+  le fichier est une copie, ou un contenu identique.
+- **Deux instantanés d’une même URL ne sont un même état que si leurs deux `id` nomment la page** :
+  l’`id` par défaut de l’URL, ou celui que l’échantillon déclare à cette URL. Tout autre `id` peut
+  désigner un état (`accueil-menu-ouvert`) : les deux sont lus. Un viewport d’une autre largeur, une
+  session, un consentement accepté ou une étape de parcours restent toujours des preuves distinctes.
+- **Celui qui est lu** : la collecte la plus complète (DOM entier et chargé, puis statut, puis nombre
+  d’éléments collectés), puis la plus récente, puis celle que l’échantillon déclare, puis le premier
+  chemin. Un fichier enregistré ne porte aucune mesure : l’instantané passe avant lui, sauf si son DOM
+  est tronqué, en chargement ou modifié depuis la collecte ; les deux sont alors lus.
+- **Sans preuve, tout est lu et le rapport le dit** (`scope.duplicates.unproven`) : même adresse mais
+  état non établi (`state`), même titre ou adresse canonique sans adresse déclarée (`address`), ou
+  même page lue par deux exécutions fusionnées avec `--merge` (`merged` : relancez `audit`).
+
+Pour qu’une page soit reconnue, donnez le même `id` et la même `url` à tous les producteurs. Les autres
+captures d’une même URL comptent pour une seule page (`kind: "page-state"`, avec son `parent`) : leurs
+non-conformités sont reportées sur la fiche de cette page. `--dedup off` lit tout, et un audit limité
+à un diff ne met rien de côté. Si un fichier local a changé depuis que `scan` l’a ouvert, recapturez-le :
+c’est l’instantané qui est lu.
 
 `averageRate` (sous un pack uniquement) est le **« taux moyen de conformité »** du RGAA — le
 second chiffre que la méthode demande pour un échantillon, à côté du taux global : `{ pct, pages: [{ id, name, url,

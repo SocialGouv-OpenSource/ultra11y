@@ -10,6 +10,7 @@
 // up beside the page or inlined as a data: URI is src/html-emit.ts's problem.
 import { advisoryUnitModel, auditorUnitModel } from "./auditor.js";
 import { collectionModel } from "./collection.js";
+import { duplicatesModel } from "./duplicates.js";
 import {
   agentMarkNote,
   humanMarkNote,
@@ -148,7 +149,7 @@ const T = {
     screenshotAlt: (n: string) => `Capture d'écran de la page ${n}`,
     scopeTitle: "Périmètre réellement testé",
     renderedPages: (n: number, others: number) =>
-      `${n} page(s) rendue(s) réellement testée(s)${others ? `, plus ${others} état(s) de parcours ou route(s) hors échantillon` : ""}`,
+      `${n} page(s) rendue(s) réellement testée(s)${others ? `, plus ${others} état(s) de parcours, autre(s) capture(s) d’une même page ou route(s) hors échantillon` : ""}`,
     noRenderedPages: "Aucune page rendue : les tests rendered n'ont pas été exécutés dans ce run.",
     automation: (s: number, sc: number, r: number, rc: number, j: number, jc: number) =>
       `Contrat RGAA : ${s} test(s) static sur ${sc} critère(s), ${r} rendered sur ${rc}, ${j} judgment sur ${jc}.`,
@@ -214,7 +215,7 @@ const T = {
     screenshotAlt: (n: string) => `Screenshot of the ${n} page`,
     scopeTitle: "Actual tested scope",
     renderedPages: (n: number, others: number) =>
-      `${n} rendered page(s) actually tested${others ? `, plus ${others} journey state(s) or route(s) outside the sample` : ""}`,
+      `${n} rendered page(s) actually tested${others ? `, plus ${others} journey state(s), other capture(s) of one page or route(s) outside the sample` : ""}`,
     noRenderedPages: "No rendered page: the rendered tests were not executed in this run.",
     automation: (s: number, sc: number, r: number, rc: number, j: number, jc: number) =>
       `RGAA contract: ${s} static test(s) across ${sc} criterion(ia), ${r} rendered across ${rc}, ${j} judgment across ${jc}.`,
@@ -495,6 +496,11 @@ function scopeBlocks(result: AuditResult, standard: StandardId, lang: Lang): Blo
     { kind: "list", items },
   ];
   if (pages === 0) out.push({ kind: "note", tone: "warn", runs: ticks(t.noRenderedPages) });
+  const duplicates = duplicatesModel(result, lang);
+  if (duplicates) {
+    out.push({ kind: "note", tone: "info", runs: [{ text: `${duplicates.title} : `, strong: true }, ...ticks(duplicates.intro)] });
+    out.push({ kind: "list", items: duplicates.lines.map(ticks) });
+  }
   return out;
 }
 

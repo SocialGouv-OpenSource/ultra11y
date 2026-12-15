@@ -287,7 +287,8 @@ Options:
                      · scan/affected: the pages the files changed since <ref> reach
   --staged           audit/fix: only STAGED files, read from the index blob (exact commit snapshot; wins over --changed)
   --max-files <n>    audit: cap canonical files audited (logged truncation, no silent drop)
-  --dedup <mode>     audit: collapse identical files — exact|normalized|off  (default: exact)
+  --dedup <mode>     audit: collapse identical files — exact|normalized|off  (default: exact);
+                     off also reads every capture of one page instead of the most complete one
   --standard rgaa    RGAA 4.1.2, the default and only standard (accepted for scripts that
                      pass it explicitly; --standard wcag was removed and exits 2)
   --format <mode>    prd: 'audit' (default) emits the auditor conformance block (per
@@ -846,7 +847,8 @@ Options :
                      · scan/affected : les pages qu'atteignent les fichiers modifiés depuis <ref>
   --staged           audit/fix : seulement les fichiers STAGED, lus depuis le blob de l'index (instantané exact du commit ; l'emporte sur --changed)
   --max-files <n>    audit : plafonner les fichiers canoniques audités (troncature journalisée, jamais silencieuse)
-  --dedup <mode>     audit : fusionner les fichiers identiques — exact|normalized|off  (par défaut : exact)
+  --dedup <mode>     audit : fusionner les fichiers identiques — exact|normalized|off  (par défaut : exact) ;
+                     off lit aussi toutes les captures d'une même page au lieu de la plus complète
   --standard rgaa    RGAA 4.1.2, le référentiel par défaut et le seul (accepté pour les scripts
                      qui le passent explicitement ; --standard wcag a été retiré et sort en 2)
   --format <mode>    prd : 'audit' (défaut) émet le bloc de conformité d'auditeur (selon le

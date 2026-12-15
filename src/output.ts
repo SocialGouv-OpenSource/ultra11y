@@ -2,6 +2,7 @@
 // summary (the --json path prints the AuditResult verbatim instead).
 import type { AuditResult, Lang, Severity } from "./types.js";
 import type { CaptureCoverage } from "./capture.js";
+import { duplicatesModel } from "./duplicates.js";
 import { guidelineTitle } from "./wcag.js";
 import { resolveMessage } from "./messages.js";
 import { CORE, type StandardId } from "./standards/index.js";
@@ -140,6 +141,8 @@ export function auditSummary(r: AuditResult, lang: Lang, standard: StandardId = 
   lines.push(`${t(lang, "residualTitle")} : ${(pack ?? r).residualRisks.length} ${t(lang, "manualNote")}`);
   if (r.scope.rendered) lines.push(`🧩 ${r.scope.rendered.files} ${t(lang, "renderedNote")} (${r.scope.rendered.opaqueLibraries.join(", ")}).`);
   if (r.scope.sourceTemplate) lines.push(`🧩 ${r.scope.sourceTemplate.files} ${t(lang, "sfcNote")} (${r.scope.sourceTemplate.extensions.join(", ")}).`);
+  const duplicates = duplicatesModel(r, lang, 5);
+  if (duplicates) lines.push(`${duplicates.title}${lang === "fr" ? " :" : ":"}`, ...duplicates.lines.map((l) => `  - ${l.replaceAll("`", "")}`));
   if (r.scope.captures) lines.push(`✅ ${r.scope.captures.files} ${t(lang, "capturesNote")}.`);
   if (r.scope.renders) {
     const { units, rendered, skipped, notAttempted } = r.scope.renders;

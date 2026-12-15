@@ -29,7 +29,9 @@ est libéré après usage), et c’est vous qui le **ciblez**. Boucle recommand�
      silencieux) et consignée dans le rapport.
 3. **Dédupliquer ce qui se répète.** Un composant identique répété N fois n’est audité
    **qu’une fois** (`--dedup exact` par défaut ; `normalized` ignore les espaces entre balises ;
-   `off` désactive). Le rapport cite le fichier canonique.
+   `off` désactive). Le rapport cite le fichier canonique et nomme les copies écartées. Deux
+   captures d’une même page, elles, ne sont pas identiques : voir « Une page donnée deux fois »
+   dans `pages.md`.
 4. **Auditer → corriger → ré-auditer → élargir.** Sur la tranche choisie : lisez
    l’`AuditResult`, complétez le jugement, appliquez les correctifs (`references/fix.md`),
    ré-auditez pour prouver l’absence de régression, puis élargissez le périmètre.

@@ -17,7 +17,7 @@
 // Completeness is relative to what the repository DECLARES (its sample, its journeys) and to what
 // a test needs. It never claims that every possible state was explored.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { PROBE_KEYS, subjectsForPackCriterion, subjectsForSc } from "./adjudicate-subjects.js";
 import { parseCaptureProvenance } from "./capture.js";
 import { loadConfig } from "./config.js";
@@ -309,6 +309,20 @@ function snapshotIds(root: string): string[] {
   }
 }
 
+/** How far one snapshot can be relied on, to choose between two captures of one state
+ *  (src/duplicates.ts). `rank`: sound first, then its status. `held`: how much of what a capture is
+ *  expected to hold it holds. `sound`: its DOM is the page, whole, loaded and as collected. */
+export function captureStanding(root: string, id: string): { sound: boolean; rank: number; held: number } {
+  const found = inspect(root, id, new Map());
+  const e = settle({ ...found, state: INITIAL_STATE, expected: [...EXPECTED, FLASH] });
+  const sound = e.present.includes("dom.html") && !e.reasons.some((r) => (r.artefact ? r.artefact === "dom.html" : r.code !== "no-manifest"));
+  return {
+    sound,
+    rank: { missing: 0, error: 1, partial: 2, complete: 3 }[e.status] + (sound ? 10 : 0),
+    held: e.expected.filter((x) => e.present.includes(x)).length,
+  };
+}
+
 /** Which collection each file on record belongs to, so a misplaced one can be given back. */
 function ownersOf(root: string, ids: string[]): Map<string, string> {
   const owners = new Map<string, string>();
@@ -332,7 +346,11 @@ const pathOf = (url: string): string | undefined => {
  *  step that has none. Undefined when nothing declares a page, so a source-only audit is
  *  unchanged. `audit` says which snapshots were read and what the last scan refused. */
 export function buildCollection(audit: AuditResult, root: string): CollectionDiagnostic | undefined {
-  const ids = snapshotIds(root);
+  // Another capture of a page that was read is named as a duplicate, not as a gap (#286).
+  const aside = new Set((audit.scope.duplicates?.setAside ?? []).map((d) => resolve(d.file)));
+  const onDisk = snapshotIds(root);
+  const duplicate = onDisk.filter((id) => aside.has(resolve(root, PAGES_DIR, id, "dom.html")));
+  const ids = onDisk.filter((id) => !duplicate.includes(id));
   const owners = ownersOf(root, ids);
   const journeys = (audit.scope.journeys ?? journeyScopeFor(root))?.journeys ?? [];
   const stepAt = (j: JourneyRecord | undefined, n: number) => j?.steps.find((s) => s.n === n);
@@ -366,7 +384,7 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
   } catch {
     /* an unreadable config is `sample check`'s to report */
   }
-  const known = new Set(entries.map((e) => e.page));
+  const known = new Set([...duplicate, ...entries.map((e) => e.page)]);
   const urls = new Set(entries.filter((e) => e.state === INITIAL_STATE && e.url).map((e) => address(e.url!)));
   for (const p of sample) {
     if (known.has(p.id) || (p.url && urls.has(address(p.url)))) continue;

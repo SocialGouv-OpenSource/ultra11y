@@ -1072,16 +1072,19 @@ export interface PageScope {
   //                    its silence is about content that was not on the page, so nothing may
   //                    be concluded from it either.
   basis: "snapshot" | "attributed" | "not-audited" | "loading";
+  /** The sample declares this entry beside another at the same URL (#286). Set only then. */
+  declared?: true;
   /** What the entry is to the declared sample — stamped by `pagesOf()`, never persisted.
    *  Absent: a page of the sample (or of a run that declared none). `journey-state`: a state a
    *  replayed journey recorded (`journey run`), which is a state of a page, not another page.
    *  `out-of-sample`: a route a snapshot exists for while a declared sample does not list it.
-   *  Both keep their own findings and sheet; neither is counted as an audited page nor enters
+   *  `page-state`: another capture (a state, a viewport) of a page already counted at that URL.
+   *  All keep their own findings and sheet; none is counted as an audited page nor enters
    *  the RGAA mean rate. */
-  kind?: "journey-state" | "out-of-sample";
+  kind?: "journey-state" | "page-state" | "out-of-sample";
   /** For a journey state: the journey and the step that recorded it (step 0 is the start). */
   journey?: { name: string; step: number };
-  /** For a journey state: the sample page it is a state of (same URL), when the sample has one.
+  /** For a state: the sample page it is a state of (same URL), when the sample has one.
    *  Its non-conformities count against that page's sheet and rate (#232). */
   parent?: string;
 }
@@ -1236,6 +1239,30 @@ export interface DocumentAudit extends DocumentOrigin {
   checks: Record<string, DocumentCheckOutcome>;
 }
 
+/** One page given twice (#286): what was left out, and what could not be told apart. */
+export interface DuplicateScope {
+  /** Not read: `kept` is the same page in the same state. */
+  setAside: {
+    file: string;
+    kept: string;
+    /** What proves it: the address, the sample entry, the capture it is a copy of, the bytes. */
+    by: "url" | "sample" | "page" | "content";
+    /** Why this one and not the other. */
+    why: "less-complete" | "older" | "undeclared" | "path-order" | "saved-file" | "identical";
+    address?: string;
+  }[];
+  /** All read, so one defect may be counted in each. */
+  unproven: UnprovenInputs[];
+}
+
+export interface UnprovenInputs {
+  files: string[];
+  /** `state`: one address, nothing proves one state. `address`: a same title or canonical URL, and
+   *  an input that declares no address. `merged`: proven, but read by two runs merged afterwards. */
+  cause: "state" | "address" | "merged";
+  address?: string;
+}
+
 export interface AuditResult {
   tool: "ultra11y";
   standard: "wcag"; // self-describing: the engine keys on WCAG 2.2 SCs (packs are derived views)
@@ -1249,6 +1276,9 @@ export interface AuditResult {
     truncated?: { limit: number; total: number; skipped: number };
     // Set when content de-duplication collapsed identical files to one canonical audit.
     dedup?: { canonicalFiles: number; duplicateFiles: number };
+    // Inputs that are, or may be, another capture of a page already read (src/duplicates.ts).
+    // Absent when there is none. Optional/additive.
+    duplicates?: DuplicateScope;
     // Set when source files render component-LIBRARY components whose real HTML
     // output is invisible to static source analysis (e.g. DSFR). The source verdict
     // is preliminary for them — audit the build output (`render`) or `scan`.
