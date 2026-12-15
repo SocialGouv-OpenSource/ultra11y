@@ -937,6 +937,43 @@ export const PROBE_KEYS: Record<string, string[]> = {
 };
 const MEASURED_SCS = ["1.3.4", "1.4.1", "1.4.3", "1.4.4", "1.4.10", "1.4.11", "1.4.12", "1.4.13", "2.1.2", "2.4.7", "2.4.11", "4.1.3"];
 
+/** Where Tab goes although nothing shows the element, or assistive technology is not given it
+ *  (#253): as the walk measured it in this state, or, on a capture without that measure, as the
+ *  styles and the markup suggest it. The second is a question, never a proof of focus. */
+function contradictoryStops(docs: Doc[], lacks: "visual" | "at"): Harvested[] {
+  return docs.flatMap((d) => {
+    const page = pageOfDoc(d.file);
+    if (page === undefined) return [];
+    const stops = d.signals?.probes?.tabStops;
+    if (!stops)
+      return d.elements
+        .filter((e) => isTabStop(e) && exposureOf(e, d).tab === "yes" && exposureOf(e, d)[lacks] === "no")
+        .map((e) =>
+          h(
+            d,
+            e,
+            `page="${page}" <${e.tag}> "${t(e, 40)}": the markup puts it in the tab order; the focus itself was NOT measured — does Tab reach it, and does it appear then?`,
+            `stop|${lacks}|${selectorFor(e)}|${t(e, 40)}`,
+          ),
+        );
+    return stops.flatMap((s, i) => {
+      const seen =
+        s.shown === "no"
+          ? "nothing showed it while it had the focus"
+          : s.shown === "unknown"
+            ? "could not tell whether anything showed it while it had the focus"
+            : s.scrolled
+              ? `shown only because the browser scrolled ${s.scrolled}, a frame that offers no scrolling`
+              : "";
+      const muted = s.ariaHidden ? `assistive technology is not given it (aria-hidden="true" on ${s.ariaHidden})` : "";
+      if (lacks === "visual" ? !seen : !muted) return [];
+      const state = s.item && s.beside ? ` — it sits in ${s.item}, out of sight, while ${s.beside} is shown` : "";
+      const note = `page="${page}" Tab stopped here (stop ${i + 1} of ${stops.length}) "${s.name}": ${[seen, muted].filter(Boolean).join("; ")}${state}`;
+      return [hAt(d, 1, s.selector, note, `stop|${lacks}|${s.selector}|${s.shown}|${s.scrolled ?? ""}`)];
+    });
+  });
+}
+
 // ---- the subjects -------------------------------------------------------------------------
 
 /** Inside a `role="img"` container: the children of `img` are presentational (WAI-ARIA), so
@@ -3226,6 +3263,9 @@ export const SUBJECTS: Record<string, Subject> = {
       ];
     }),
 
+  unseenStops: (docs) => contradictoryStops(docs, "visual"),
+  mutedStops: (docs) => contradictoryStops(docs, "at"),
+
   // RGAA 8.2 — the generated source, judged against the W3C checker. The engine's own validity
   // rules report the failures; this is what the adjudicator rules a `C` on: the document, its
   // doctype, and what a validator would flag first.
@@ -3839,7 +3879,7 @@ export const PACK_SUBJECTS: Record<string, Record<string, string[]>> = {
     "12.5": ["repeatedBlocks", "navMechanisms"],
     "12.6": ["contentZones"],
     "12.7": ["landmarks"],
-    "12.8": ["focusOrder", "tabOrder"],
+    "12.8": ["unseenStops", "focusOrder", "tabOrder"],
     "12.9": ["focusables", "rendered:2.1.2", "pointerHandlers", "tabOrder"],
     "12.10": ["shortcuts", "externalScripts"],
     // The pointer-only listeners too: they are the fact 7.3 is judged on, and the content such a
@@ -3877,7 +3917,7 @@ export const PACK_SUBJECTS: Record<string, Record<string, string[]>> = {
     // handlers and the focusable surface, never about the page's headings and lists.
     // The behaviour digest (scripts.json, #190) is what these are judged on in a capture: a
     // listener on a `<div>`, an `aria-expanded` the script toggles, a status that is announced.
-    "7.1": ["aria", "scriptButtons", "pointerHandlers", "behaviour:clickable", "behaviour:aria", "sr:widgets"],
+    "7.1": ["aria", "mutedStops", "scriptButtons", "pointerHandlers", "behaviour:clickable", "behaviour:aria", "sr:widgets"],
     "7.2": ["scriptAlternatives"],
     "7.3": ["pointerHandlers", "pointerActions", "focusables", "behaviour:keyboard", "behaviour:clickable", "sr:widgets"],
     "7.4": ["contextChange"],

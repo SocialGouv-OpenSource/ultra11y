@@ -17,6 +17,7 @@ import { type DiscoverOpts, discoverUrls, type ProbeHit, type RunnerOutput, tagS
 // in two runtimes is worse than no probe.
 import {
   FOCUS_CHECK_PROBE,
+  FOCUS_STOP_PROBE,
   focusSetupExpr,
   HOVER_SETUP_PROBE,
   hoverVisibleExpr,
@@ -621,6 +622,7 @@ export function probeSources(): Record<string, string> {
     "focusSetupExpr(document)": focusSetupExpr(),
     "focusSetupExpr(scoped)": focusSetupExpr('[data-u11y-dialog="dl0"]'),
     FOCUS_CHECK_PROBE,
+    FOCUS_STOP_PROBE,
     HOVER_SETUP_PROBE,
     REMOVE_TEXT_SPACING_STEP,
     "hoverVisibleExpr(shown)": hoverVisibleExpr("tip-1"),
@@ -797,6 +799,7 @@ async function runOnPage(
     const focusRing = await probeFocusRing(page).catch((e: unknown) => ({
       visible: empty,
       obscured: empty,
+      tabStops: [],
       complete: false,
       why: String((e as Error)?.message ?? e).slice(0, 160),
     }));
@@ -943,6 +946,7 @@ async function runOnPage(
       reflow,
       focusVisible: dialogFocus.length ? [...focusVisible, ...dialogFocus] : focusVisible,
       focusObscured: focusRing.obscured,
+      ...(focusRing.tabStops.length ? { tabStops: focusRing.tabStops } : {}),
       hover,
       keyboardTrap,
       reflowZoom,

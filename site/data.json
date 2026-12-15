@@ -74,17 +74,17 @@
     "tests": {
       "total": 258,
       "static": 32,
-      "rendered": 4,
-      "judgment": 222,
-      "decidable": 36
+      "rendered": 5,
+      "judgment": 221,
+      "decidable": 37
     },
     "levels": {
       "det": 2,
-      "nc": 24,
-      "hint": 28,
+      "nc": 25,
+      "hint": 27,
       "llm": 52
     },
-    "provable": 26,
+    "provable": 27,
     "deterministic": [
       "8.3",
       "8.5"
@@ -104,7 +104,7 @@
     "renderedRules": 6,
     "packRules": 4,
     "axeRules": 70,
-    "probes": 13
+    "probes": 14
   },
   "sources": [
     {
@@ -122,8 +122,8 @@
     {
       "key": "probe",
       "touched": 10,
-      "decisive": 1,
-      "signalOnly": 9
+      "decisive": 2,
+      "signalOnly": 8
     },
     {
       "key": "rendered",
@@ -165,7 +165,7 @@
     "overallPct": 47
   },
   "tests": {
-    "fixtures": 254
+    "fixtures": 255
   },
   "criteria": [
     {
@@ -1695,14 +1695,18 @@
       "id": "12.8",
       "theme": 12,
       "title": "Dans chaque page web, l’ordre de tabulation est-il cohérent ?",
-      "level": "hint",
+      "level": "nc",
       "sources": [
         "static",
         "axe",
         "probe"
       ],
-      "decisiveSources": [],
-      "decisive": [],
+      "decisiveSources": [
+        "probe"
+      ],
+      "decisive": [
+        "dyn-focus-hidden"
+      ],
       "signals": [
         "axe:tabindex",
         "dyn-dialog-focus",

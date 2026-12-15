@@ -619,6 +619,28 @@ export interface MediaDigest {
   flashSkipped?: string;
 }
 
+/** One element the Tab key really stopped on, in the order of the walk (#253). What no capture can
+ *  say afterwards: a skip link leaves its hiding place when it takes the focus, and the link of an
+ *  inactive slide does not. `hiddenStops` (src/probes.ts) says which stops are a defect. */
+export interface TabStop {
+  selector: string;
+  /** What names it, for a reader: not a computed accessible name. */
+  name: string;
+  /** Was any part of it drawn WHILE it had the focus? "unknown" when its way of being hidden is one
+   *  a sound component uses too (see FOCUS_STOP_PROBE, src/probes.ts). */
+  shown: "yes" | "no" | "unknown";
+  html?: string;
+  /** The slide, panel or row that holds it and is out of sight, and the one of the same kind next
+   *  to it that is drawn: the state of the component, when it can be read. */
+  item?: string;
+  beside?: string;
+  /** A frame that does not offer scrolling, yet was scrolled when the element took the focus: the
+   *  browser brought it into view, not the component. */
+  scrolled?: string;
+  /** The nearest aria-hidden="true" around it, itself included. */
+  ariaHidden?: string;
+}
+
 /** What the 320px reflow probe found laid out BEYOND the viewport, per element (#184): text
  *  (the text node's own line boxes) and controls or replaced elements. A page whose boxes
  *  overflow while both lists are empty scrolls sideways without putting any content out of
@@ -760,6 +782,8 @@ export interface RenderSignals {
     focusVisible?: { selector: string; html: string; detail: string }[];
     /** 2.4.11 — the focused component entirely hidden behind author-created content. */
     focusObscured?: { selector: string; html: string; detail: string }[];
+    /** 12.8 — where Tab stopped in this state, in order, and what was drawn then. */
+    tabStops?: TabStop[];
     hover?: { selector: string; html: string; detail: string }[];
     reflowZoom?: { selector: string; html: string; detail: string }[];
     textSpacing?: { selector: string; html: string; detail: string }[];
@@ -1298,6 +1322,7 @@ export type DynamicEngine =
   | "reflow"
   | "focus-visible"
   | "focus-obscured"
+  | "focus-hidden"
   | "reflow-zoom"
   | "text-spacing"
   | "hover"
@@ -1566,6 +1591,9 @@ export interface DynamicFinding {
   /** Set when the text walk hit its cap: the text nodes it measured. The counts are then a
    *  lower bound, and the sentence says the measure is incomplete. */
   clippedCapped?: string;
+  /** The catalog message behind `message`, when the probe's finding has one of its own: a later
+   *  `--lang` re-render then translates it instead of quoting it. */
+  msg?: Finding["msg"];
 }
 
 export interface DynamicResult {

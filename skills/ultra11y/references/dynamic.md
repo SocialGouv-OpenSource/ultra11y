@@ -122,11 +122,21 @@ Les constats fusionnés reçoivent un ruleId `dyn-<engine>`.
 |---|---|---|
 | visibilité du focus | 2.4.7 | Tabuler à travers les éléments focalisables ; signaler tout élément dont le style calculé (outline/box-shadow/border/background) ne change pas au focus |
 | focus non masqué | 2.4.11 | Sur le MÊME parcours de l’anneau de tabulation : échantillonner une grille sur le composant qui a le focus et le signaler quand AUCUN de ses points n’est au premier plan, sous un élément ayant un ancêtre `fixed`/`sticky`. Uniquement **entièrement** masqué — un composant partiellement recouvert satisfait 2.4.11 (cela relève de 2.4.12, AAA) — et un composant sorti du viewport par défilement ne relève pas du tout de ce critère |
+| focus sur un contenu non affiché | 2.4.3 (RGAA 12.8.1) | Toujours sur ce parcours : l’élément qui a le focus est-il dessiné quelque part ? Signalé (`dyn-focus-hidden`) seulement si rien ne l’affiche **pendant** qu’il a le focus, avec la séquence de Tab et, quand elle se lit, la diapositive affichée à côté |
 | zoom à 200 % | 1.4.4 | Agrandir le texte à 200 % ; signaler un défilement horizontal au niveau de la page ou un texte rogné dans un conteneur `overflow:hidden` |
 | espacement du texte | 1.4.12 | Injecter la surcharge d’espacement WCAG 1.4.12 ; signaler un texte rogné/tronqué |
 | contenu au survol | 1.4.13 | Pour les déclencheurs `aria-describedby` dont la cible est masquée, survoler pour révéler puis vérifier que le contenu peut être masqué (Échap) |
 
-Les éléments masqués visuellement (`clip`/1px sr-only) sont exclus de ces sondes. **La taille
+Chaque arrêt de Tab est consigné dans `probes.json` (`tabStops`) : sélecteur, nom, `shown`
+(`yes`, `no`, `unknown`), `item`/`beside` (l’élément hors de vue et son voisin affiché), `scrolled`
+(un cadre sans défilement que le navigateur a fait défiler) et `ariaHidden`. Une position hors du
+cadre ne prouve rien : un lien d’évitement réapparaît au focus. `unknown` couvre les façons de masquer
+qu’une page correcte emploie aussi (texte réservé aux lecteurs d’écran, contrôle transparent posé sur
+son dessin, champ de formulaire, lien interne jamais affiché) ; ces arrêts vont à l’arbitrage de
+12.8, et ceux placés sous `aria-hidden` à celui de 7.1. Une capture sans `tabStops` ne fournit que
+des candidats : le critère reste ouvert.
+
+Les éléments masqués visuellement (`clip`/1px sr-only) sont exclus des autres sondes. **La taille
 de la cible (2.5.8)** est volontairement laissée à la règle `target-size` propre d’axe-core,
 qui applique correctement les exceptions « en ligne » et d’espacement de 24px (une sonde faite
 main était strictement plus bruyante sur de vraies pages).

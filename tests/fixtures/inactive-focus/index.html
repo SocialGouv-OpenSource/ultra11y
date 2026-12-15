@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <title>Actualités de la ville</title>
+    <style>
+      a:focus, button:focus { outline: 3px solid #0050a0 }
+      .evitement { position: absolute; left: -9999px }
+      .evitement.glisse { transition: left 0.2s }
+      .evitement:focus { left: 0 }
+      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+      .carrousel { width: 300px; height: 60px; position: relative; padding: 0; margin: 0 0 1rem; list-style: none }
+      .carrousel > li { width: 300px; height: 60px }
+      /* Four ways of putting a slide aside, none of which takes it out of the tab order. */
+      #translate { overflow: clip }
+      #translate > li:not(.active) { position: absolute; top: 0; transform: translateX(400px) }
+      #decoupe > li:not(.active) { position: absolute; top: 0; clip-path: inset(100%) }
+      #opacite > li:not(.active) { position: absolute; top: 0; opacity: 0 }
+      /* This frame can still be scrolled by the browser, and it is when the focus enters it. */
+      #cadre { overflow: hidden; display: flex }
+      #cadre > li { flex: none }
+      /* This one follows the focus. */
+      #suiveur { overflow: clip }
+      #suiveur > li:not(.active) { position: absolute; top: 0; transform: translateX(400px); transition: transform 0.2s }
+      .loin { margin-top: 1500px }
+    </style>
+  </head>
+  <body>
+    <a class="evitement" id="evitement" href="#contenu">Aller au contenu</a>
+    <a class="evitement glisse" id="evitement-recherche" href="#recherche">Aller à la recherche</a>
+    <main id="contenu">
+      <h1>Actualités de la ville</h1>
+      <p><span class="sr-only" id="aide">Utiliser le bouton pour changer d'actualité.</span><button type="button" id="suivante" aria-describedby="aide">Suivante</button></p>
+      <ul class="carrousel" id="translate"><li class="active"><a href="/t1">Translation un</a></li><li><a href="/t2">Translation deux</a></li></ul>
+      <ul class="carrousel" id="decoupe"><li class="active"><a href="/d1">Découpe un</a></li><li><a href="/d2">Découpe deux</a></li></ul>
+      <ul class="carrousel" id="opacite"><li class="active"><a href="/o1">Opacité un</a></li><li><a href="/o2">Opacité deux</a></li></ul>
+      <ul class="carrousel" id="cadre"><li class="active"><a href="/c1">Cadre un</a></li><li><a href="/c2">Cadre deux</a></li></ul>
+      <ul class="carrousel" id="suiveur"><li class="active"><a href="/s1">Suiveur un</a></li><li><a href="/s2">Suiveur deux</a></li></ul>
+      <div id="tu" aria-hidden="true"><button type="button" id="partager">Partager</button></div>
+      <div id="ferme" style="display: none"><a href="/ferme">Panneau fermé</a></div>
+      <a class="sr-only" id="plan" href="/plan">Plan du site, jamais affiché</a>
+      <label><input type="checkbox" id="alerte" style="opacity: 0"> Recevoir les alertes</label>
+      <p class="loin" id="recherche"><a id="bas" href="/bas">Lien en bas de page</a></p>
+    </main>
+    <script>
+      // Served twice: as written, and at /corrige where what is not shown is also made inert.
+      const fixed = location.pathname === "/corrige";
+      const activate = (list, slide) => {
+        for (const li of list.children) {
+          li.classList.toggle("active", li === slide);
+          if (fixed) li.inert = li !== slide && list.id !== "suiveur";
+        }
+      };
+      const lists = [...document.querySelectorAll(".carrousel")];
+      for (const list of lists) activate(list, list.firstElementChild);
+      if (fixed) document.getElementById("tu").inert = true;
+      document.getElementById("suiveur").addEventListener("focusin", (event) => activate(event.currentTarget, event.target.closest("li")));
+      document.getElementById("suivante").addEventListener("click", () => {
+        for (const list of lists) activate(list, list.querySelector(".active").nextElementSibling ?? list.firstElementChild);
+      });
+    </script>
+  </body>
+</html>

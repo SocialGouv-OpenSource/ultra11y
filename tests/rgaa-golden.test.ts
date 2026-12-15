@@ -129,7 +129,7 @@ function renderedRun(name: string): Run {
 const KNOWN_GAPS = new Map<string, string>([
   ...["accueil", "accueil-consentement", "accueil-suivante"].map((s): [string, string] => [
     `b ${s} 12.8 open`,
-    "#253: the links of the slides out of the frame are not reported",
+    "#253: reported once the capture records where Tab stopped, which these frozen captures predate (tests/inactive-focus.e2e.test.ts replays them)",
   ]),
   ["b resultats-ajout 12.8 open", "#255: the tab order after an insertion is not measured"],
   ...["inscription", "inscription-envoi", "inscription-renvoi"].flatMap((s): [string, string][] => [
@@ -145,7 +145,7 @@ const KNOWN_GAPS = new Map<string, string>([
   ["trap 11.13-purpose-unknown-token left-open", "#270: only a candidate for the judge"],
   ["trap 11.13-purpose-wrong-token left-open", "#270: only a subject for the judge: the value is valid for another field"],
   ["trap 12.8-positive-tabindex left-open", "#255: only a candidate for the judge"],
-  ["trap 12.8-links-out-of-frame evidence-missing", "#253: the links are not in the evidence handed to the judge"],
+  ["trap 12.8-links-out-of-frame left-open", "#253: same captures: without a measured focus, the links are only handed to the judge"],
   ["trap 12.8-insertion-out-of-order evidence-missing", "#255: the inserted result is not in the evidence handed to the judge"],
   [
     "trap 11.9-submit-with-vague-name defect-missed",
