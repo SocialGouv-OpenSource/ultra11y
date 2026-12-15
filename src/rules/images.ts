@@ -2,7 +2,7 @@
 import type { Doc, El } from "../parse/html.js";
 import { attr, hasBoundAttr, boundAttr, hasDynamicSpread, visibleText, textContent, ancestors, descendants } from "../parse/html.js";
 import { accessibleName, isNameExempt, labelledbyResolvesEmpty, mayInjectContent, visibleLabelText } from "../name.js";
-import { isUnnamedButton, isUnnamedLink } from "./links.js";
+import { isUnnamedButton, isUnnamedLink, unnamedAreas } from "./links.js";
 import type { Rule, RuleFinding } from "./rule.js";
 
 // Not exposed to assistive tech (aria-hidden / [hidden] / an inline display:none or
@@ -38,7 +38,7 @@ const isCaptioned = (el: El): boolean => {
   return !!figure && descendants(figure).some((d) => d.tag === "figcaption" && visibleText(d).trim() !== "");
 };
 
-// The candidate <img>/role=img/<area> elements that have no text alternative at all, with
+// The candidate <img>/role=img elements that have no text alternative at all, with
 // the title-only case flagged. Shared by the four rules below, which partition them: the
 // image of an unnamed link, of an unnamed button, the decorative context, and the informative
 // default.
@@ -48,11 +48,11 @@ function unnamedImages(doc: Doc): Array<{ el: El; titleOnly: boolean }> {
     const role = attr(el, "role") ?? "";
     const svgTree = el.tag === "svg" || ancestors(el).some((a) => a.tag === "svg");
     // The SVG graphics roles name a picture exactly as role=img does (Graphics-ARIA).
-    const isImg = el.tag === "img" || el.tag === "area" || role === "img" || (svgTree && (role === "graphics-document" || role === "graphics-symbol"));
+    const isImg = el.tag === "img" || role === "img" || (svgTree && (role === "graphics-document" || role === "graphics-symbol"));
     if (!isImg) continue;
     // aria-hidden="true" / role="presentation" on an <img> is exactly how RGAA 1.2.1 lets a
     // decorative image go without alt, so a hidden image is never reported here.
-    if (isHidden(el, doc) && el.tag !== "area") continue;
+    if (isHidden(el, doc)) continue;
     // alt="" is the decorative opt-out (maps the image to presentation); a whitespace-only
     // alt is NOT — it provides no accessible name yet keeps the image in the a11y tree.
     const altLiteral = attr(el, "alt");
@@ -67,11 +67,31 @@ function unnamedImages(doc: Doc): Array<{ el: El; titleOnly: boolean }> {
       if (descendants(el).some((d) => d.tag === "title" && visibleText(d).trim() !== "")) continue;
       // a component / slot / {expression} child may render the <title> this parse cannot see
       if (doc.kind !== "html" && (mayInjectContent(el) || textContent(el).includes("{"))) continue;
-    } else if (el.tag !== "img" && el.tag !== "area" && accessibleName(el, doc).trim() !== "") continue;
+    } else if (el.tag !== "img" && accessibleName(el, doc).trim() !== "") continue;
     out.push({ el, titleOnly: (attr(el, "title") ?? "").trim() !== "" });
   }
   return out;
 }
+
+// RGAA 1.1.2: an image-map zone that leads somewhere, with no text alternative. Its own id, because
+// the contract of `img-alt-missing` cites test 1, which is about <img> and role="img".
+const areaAltMissing: Rule = {
+  id: "area-alt-missing",
+  criteria: ["1.1.1"],
+  severity: "bloquant",
+  exposure: "at",
+  run: (doc) =>
+    unnamedAreas(doc)
+      // In a component, the image that uses the map may be in another file.
+      .filter((a) => a.live || doc.kind !== "html")
+      .map(({ el, titleOnly }) => ({
+        criteriaId: "1.1.1",
+        el,
+        ...(titleOnly
+          ? { msgId: "img-alt-missing.title-only", params: { tag: el.tag }, advisory: true as const, severity: "mineur" as const }
+          : { msgId: "area-alt-missing" }),
+      })),
+};
 
 // An image in a link that has no name. RGAA glossary, « Image porteuse d'information », note 1:
 // « lorsque l'image est le seul contenu d'un lien, son alternative est l'intitulé du lien », to be
@@ -80,7 +100,6 @@ function unnamedImages(doc: Doc): Array<{ el: El; titleOnly: boolean }> {
 // Note 2 says the same of a <button>: « l'alternative de l'image est l'intitulé du bouton », evaluated
 // with the forms theme (11.9) or the scripts theme (7.1) according to what controls the button.
 const unnamedControlOf = (el: El, doc: Doc): "link" | "button" | undefined => {
-  if (el.tag === "area") return undefined; // 1.1.2 owns an image-map area: it is not a link's content
   const control = enclosingControl(el);
   // A {...spread} on the control may carry its name, and the cross-file pass then withdraws its
   // finding: the image keeps its own rather than leaving the defect charged nowhere.
@@ -381,6 +400,7 @@ const figureCaptionUnassociated: Rule = {
 export const imagesRules: Rule[] = [
   figureCaptionUnassociated,
   imgAltMissing,
+  areaAltMissing,
   imgAltMissingLink,
   imgAltMissingButton,
   imgAltMissingDecorative,

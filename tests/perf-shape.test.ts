@@ -12,6 +12,7 @@
 // while ordinary markup stayed linear.
 import { describe, it, expect } from "vitest";
 import { SUBJECTS } from "../src/adjudicate-subjects.js";
+import { isLink, linkContext, textLink } from "../src/links.js";
 import { parseSource } from "../src/parse/source.js";
 import { runRules } from "../src/rules/registry.js";
 
@@ -93,6 +94,40 @@ describe("perf shape — rule execution must not be quadratic in element count",
     };
     time(SMALL); // warm-up, not measured
     expect(time(LARGE) / Math.max(time(SMALL), 1)).toBeLessThan(10);
+  });
+
+  it("keeps the reading of links linear when one block holds them all (#266)", () => {
+    const shapes: Record<string, (i: number) => string> = {
+      side: (i) => `<a href="/l${i}">link ${i}</a>`,
+      prose: (i) => `word ${i} <a href="/l${i}">link ${i}</a>. `,
+      boxes: (i) => `<a href="/l${i}" data-box>link ${i}</a>`,
+    };
+    const time = (n: number, shape: (i: number) => string, tag: string): number => {
+      const html = `<!doctype html><html lang="en"><head><title>t</title></head><body><${tag}>${Array.from({ length: n }, (_, i) => shape(i)).join("")}</${tag}></body></html>`;
+      const samples = Array.from({ length: 3 }, () => {
+        const doc = parseSource(html, "perf.html");
+        const display = (el: (typeof doc.elements)[number]) => (el.tag !== "a" || el.attribs["data-box"] !== undefined ? "block" : "inline");
+        doc.signals = { styles: new Map(doc.elements.map((el, i) => [i, { i, tag: el.tag, css: { display: display(el), visibility: "visible" } }])) };
+        const t0 = performance.now();
+        const links = doc.elements.filter(isLink);
+        expect(links.length).toBe(n);
+        for (const el of links) {
+          linkContext(el, doc);
+          textLink(el, doc);
+        }
+        return performance.now() - t0;
+      });
+      return samples.sort((a, b) => a - b)[1]!;
+    };
+    // Links drawn as blocks inside one paragraph are left out: the context of each is then a text of
+    // its own, as long as the paragraph.
+    for (const [name, shape] of Object.entries(shapes))
+      for (const tag of name === "boxes" ? ["main"] : ["main", "p"]) {
+        time(SMALL, shape, tag); // warm-up, not measured
+        const [small, large] = [time(SMALL, shape, tag), time(LARGE, shape, tag)];
+        // Under 50 ms the ratio of two timings is noise; a block read again for each link takes seconds.
+        expect(large / Math.max(small, 50), `${name} in <${tag}>: ${small.toFixed(0)} ms, then ${large.toFixed(0)} ms`).toBeLessThan(10);
+      }
   });
 
   it("keeps ordinary markup itself sub-quadratic", () => {

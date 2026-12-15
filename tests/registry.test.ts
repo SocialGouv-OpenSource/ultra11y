@@ -3,9 +3,9 @@ import { ALL_RULES, ruleIds } from "../src/rules/registry.js";
 import { allSC, getSC } from "../src/wcag.js";
 
 describe("rule registry ↔ WCAG dataset coverage", () => {
-  it("registers 109 rules with unique ids", () => {
-    expect(ALL_RULES.length).toBe(109);
-    expect(new Set(ruleIds()).size).toBe(109);
+  it("registers 111 rules with unique ids", () => {
+    expect(ALL_RULES.length).toBe(111);
+    expect(new Set(ruleIds()).size).toBe(111);
   });
 
   it("every rule maps only to real WCAG SCs, never to the removed 4.1.1", () => {

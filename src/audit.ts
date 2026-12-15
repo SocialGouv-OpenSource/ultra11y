@@ -1176,9 +1176,9 @@ function axeFindings(violations: NonNullable<NonNullable<RenderSignals["axe"]>["
   const out: Finding[] = [];
   for (const v of violations) {
     if (!v?.id) continue;
-    const criteriaId = scForAxe(v.id, v.tags);
     const nodes = v.nodes?.length ? v.nodes : [{ target: [] as string[], html: "" }];
     for (const n of nodes) {
+      const criteriaId = scForAxe(v.id, v.tags, n.html);
       const { severity, advisory } = axeNodeTreatment(v.id, v.tags, v.impact, n.html);
       const selectorHint = n.target?.join(" ") || "document";
       const measure = v.id === "color-contrast" ? measureForAxe(doc, n) : undefined;

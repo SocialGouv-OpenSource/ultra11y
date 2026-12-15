@@ -118,6 +118,8 @@ const SUPPRESSIBLE_BY_SPREAD = [
   "control-label-missing",
   "img-alt-missing",
   "img-alt-missing-decorative",
+  "area-alt-missing",
+  "area-link-empty-name",
   "img-alt-missing-link",
   "img-alt-missing-button",
 ];

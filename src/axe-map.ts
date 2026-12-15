@@ -358,8 +358,15 @@ export function axeNodeTreatment(
   return { severity: severityFromImpact(impact), advisory: isAxeAdvisory(ruleId, tags) };
 }
 
+/** axe asks about the name of a `<div role="link">` with `aria-command-name`, the rule of buttons and
+ *  menu items. RGAA 6.2.1 names that element a link (« ou d'un élément pourvu d'un attribut WAI-ARIA
+ *  role=link »), so such a node is a link with no name, as `link-name` says of an `<a href>`. */
+export const isAxeLinkNode = (ruleId: string, html: string | undefined): boolean =>
+  ruleId === "aria-command-name" && /^\s*<[^>]*\srole\s*=\s*(["']?)link\b/i.test(html ?? "");
+
 /** Resolve an axe rule to a WCAG SC: the curated map first (deliberate, e.g.
  *  color-contrast → 1.4.3), then axe's own wcag tags, then the 4.1.2 fallback. */
-export function scForAxe(ruleId: string, tags?: string[]): string {
+export function scForAxe(ruleId: string, tags?: string[], html?: string): string {
+  if (isAxeLinkNode(ruleId, html)) return AXE_WCAG["link-name"]!;
   return AXE_WCAG[ruleId] ?? scFromWcagTags(tags) ?? FALLBACK_SC;
 }

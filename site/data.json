@@ -73,8 +73,8 @@
     ],
     "tests": {
       "total": 258,
-      "static": 32,
-      "rendered": 10,
+      "static": 33,
+      "rendered": 9,
       "judgment": 216,
       "decidable": 42
     },
@@ -99,7 +99,7 @@
     "judgment": 38
   },
   "engine": {
-    "staticRules": 109,
+    "staticRules": 111,
     "crossRules": 8,
     "renderedRules": 6,
     "packRules": 4,
@@ -182,6 +182,7 @@
         "axe"
       ],
       "decisive": [
+        "area-alt-missing",
         "axe:area-alt",
         "axe:input-image-alt",
         "img-alt-missing",

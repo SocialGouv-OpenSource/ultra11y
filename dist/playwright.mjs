@@ -2266,6 +2266,12 @@ function contrastDetail(p, lang) {
     axe ? ` ${axe[0].toUpperCase()}${axe.slice(1)}.` : ""
   ].join("").replace(/(Mesuré|échec):/g, "$1 :");
 }
+function missingCue(missing, lang) {
+  if (!missing)
+    return lang === "fr" ? " \u2014 invisible pour qui ne per\xE7oit pas cette diff\xE9rence de couleur" : " \u2014 invisible to anyone who does not perceive that colour difference";
+  const states = String(missing).split("+");
+  return lang === "fr" ? ` \u2014 et rien d'autre qu'une couleur ne le signale ${states.map((s) => s === "hover" ? "au survol" : "au focus").join(" ni ")}` : ` \u2014 and nothing but a colour signals it on ${states.join(" or ")}`;
+}
 var MSG_CATALOG = {
   // ---- Document rules (src/rules/pdf.ts) ----
   "pdf-untagged": {
@@ -2407,6 +2413,16 @@ var MSG_CATALOG = {
     remediation: {
       fr: () => `Ajoutez alt="\u2026" (description si l'image porte de l'information, alt="" si elle est d\xE9corative).`,
       en: () => `Add alt="\u2026" (a description if the image conveys information, alt="" if it is decorative).`
+    }
+  },
+  "area-alt-missing": {
+    message: {
+      fr: () => `Zone cliquable d'une image r\xE9active (<area href>) sans alternative textuelle : rien n'indique o\xF9 elle m\xE8ne.`,
+      en: () => `Clickable zone of an image map (<area href>) with no text alternative: nothing says where it leads.`
+    },
+    remediation: {
+      fr: () => `Donnez \xE0 la zone un alt qui indique sa destination ; c'est aussi le nom que le lien aura pour les technologies d'assistance.`,
+      en: () => `Give the zone an alt that states its destination; it is also the name the link will have for assistive technologies.`
     }
   },
   "img-alt-missing-link": {
@@ -2762,8 +2778,8 @@ var MSG_CATALOG = {
   },
   "rendered-link-colour-only": {
     message: {
-      fr: (p) => `Lien dans un bloc de texte distingu\xE9 par la COULEUR SEULE (\xE9cart de ${p.ratio}:1 avec le texte environnant, sans soulignement, bordure ni fond) \u2014 invisible pour qui ne per\xE7oit pas cette diff\xE9rence de couleur.`,
-      en: (p) => `Link inside a text block distinguished by COLOUR ALONE (${p.ratio}:1 apart from the surrounding text, with no underline, border or background) \u2014 invisible to anyone who does not perceive that colour difference.`
+      fr: (p) => `Lien dans un bloc de texte distingu\xE9 par la COULEUR SEULE (\xE9cart de ${p.ratio}:1 avec le texte environnant, sans soulignement, bordure, fond ni ic\xF4ne)${missingCue(p.missing, "fr")}.`,
+      en: (p) => `Link inside a text block distinguished by COLOUR ALONE (${p.ratio}:1 apart from the surrounding text, with no underline, border, background or icon)${missingCue(p.missing, "en")}.`
     },
     remediation: {
       fr: () => `Ajoutez un indice non chromatique : text-decoration: underline (le plus simple), une bordure basse, ou une graisse nettement sup\xE9rieure. \xC0 d\xE9faut, un contraste d'au moins 3:1 avec le texte environnant ET un indice au survol/focus.`,

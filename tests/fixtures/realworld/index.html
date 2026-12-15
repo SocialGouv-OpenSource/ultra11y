@@ -95,6 +95,11 @@
            l'alternative de l'image serait l'intitulé du bouton. -->
       <button type="button"><img src="/img/menu.png" width="24" height="24" /></button>
 
+      <!-- area-alt-missing / area-link-empty-name · RGAA 1.1.2 (pas 6.2) — une zone cliquable sans
+           alternative : un seul défaut pour le RGAA, deux critères de succès pour WCAG. -->
+      <img src="/img/carte.png" alt="Carte du réseau" width="320" height="160" usemap="#reseau" />
+      <map name="reseau"><area shape="rect" coords="0,0,160,160" href="/tarifs.html" /></map>
+
       <!-- decorative-alt-misuse · RGAA 1.2 — décoratif ET porteur d'un title. -->
       <img src="/img/logo.png" alt="" title="Logo Orbit" />
 

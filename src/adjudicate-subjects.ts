@@ -48,16 +48,18 @@ import {
   labelsOf,
   speakingLabelsOf,
 } from "./name.js";
-import { parseInlineStyle } from "./color.js";
+import { formatRatio, parseInlineStyle } from "./color.js";
 import type { Evidence } from "./adjudicate.js";
 import { AXE_WCAG } from "./axe-map.js";
 import { accessibleName, isPresentational, labelledbyResolvesEmpty, visibleLabelText } from "./name.js";
 import { enclosingControl, namesItself } from "./rules/images.js";
+import { isUnnamedLink } from "./rules/links.js";
 import { type ContentZone, type Shown, contentZones, landmarkRole, landmarkZones, shownIn, shownMainTags } from "./landmarks.js";
 import { doctypeOf } from "./rules/mandatory.js";
 import { contrastLine } from "./messages.js";
 import { renderedRulesFor, renderedRulesRan, shownContrastMeasures } from "./rules/rendered.js";
 import { rendersNativeLink } from "./rules/rule.js";
+import { LINK_KIND_TEST, type LinkContext, type StateCue, isLink, linkContext, linkKind, linkTarget, textLink } from "./links.js";
 import { type ButtonFunction, buttonFunction, isButton, isFormButton } from "./buttons.js";
 import { consentContainerOf, consentNote } from "./consent.js";
 import { FLASH_MIN_FPS } from "./media.js";
@@ -1797,28 +1799,109 @@ function headingOutlineOf(d: Doc): Harvested[] {
   return out;
 }
 
+/** The contexts of a link (RGAA glossary, « Contexte du lien »), each named as the glossary names it. */
+function contextNote(c: LinkContext): string {
+  const say = (label: string, text: string | undefined): string => (text ? ` ${label}=${quoted(text, 160)}` : "");
+  return [
+    say("sentence", c.sentence),
+    say("paragraph", c.paragraph),
+    ...c.items.map((text) => say("list-item", text)),
+    say("cell", c.cell),
+    ...c.headers.map((text) => say("header-cell", text)),
+  ].join("");
+}
+
+/** The name of a link close by that leads to the same address: the text link of a card whose image
+ *  link says nothing. */
+function neighbourTo(d: Doc, el: El, href: string): string | undefined {
+  if (!href || href === "#") return undefined;
+  const named = linksTo(d, href).filter((o) => o !== el && accessibleName(o, d).trim());
+  for (const around of ancestors(el).slice(0, 3)) {
+    const twin = named.find((o) => ancestors(o).includes(around));
+    if (twin) return collapsed(accessibleName(twin, d));
+  }
+  return undefined;
+}
+const linksByTarget = new WeakMap<Doc, Map<string, El[]>>();
+/** The links of a page that lead to one address, listed once for the page. */
+function linksTo(d: Doc, href: string): El[] {
+  let known = linksByTarget.get(d);
+  if (!known) {
+    known = new Map();
+    for (const el of d.elements.filter(isLink)) {
+      const to = linkTarget(el);
+      const same = known.get(to);
+      if (same) same.push(el);
+      else known.set(to, [el]);
+    }
+    linksByTarget.set(d, known);
+  }
+  return known.get(href) ?? [];
+}
+
 export const SUBJECTS: Record<string, Subject> = {
   // Every image-like element, the alternative it carries and the context it is judged in (#248).
   images: (docs) => docs.flatMap(imagesOf),
 
-  // Links: text + destination + the heading they are read under. Class = (text, href).
+  // Links (src/links.ts), and the <area href> test 6.1.2 counts among the image links: text, name,
+  // destination, and each context the glossary allows a link to be read with. Class = (text, name,
+  // href, context), the preceding heading left out: the links of a footer have another one on each page.
   links: (docs) =>
     docs.flatMap((d) =>
-      // The glossary's « lien »: <a href>, and an element with role="link" whose navigation a
-      // script handles.
       d.elements
-        .filter((e) => (e.tag === "a" && attr(e, "href") !== undefined) || roleOf(e) === "link")
+        .filter((e) => isLink(e) || (e.tag === "area" && attr(e, "href") !== undefined))
         .map((e) => {
-          const href = attr(e, "href") ?? "";
+          const href = linkTarget(e);
+          const kind = linkKind(e, d);
+          const name = collapsed(accessibleName(e, d));
+          // Said only when the text does not say it: an image, an aria-label, or nothing at all.
+          // A name the source cannot show (a component, a binding) is neither.
+          const unnamed = e.tag === "area" ? name === "" : isUnnamedLink(e, d);
+          const twin = unnamed ? neighbourTo(d, e, href) : undefined;
+          const calls =
+            name === t(e, Infinity) && !unnamed
+              ? ""
+              : name
+                ? ` name=${quoted(name, 80)}`
+                : !unnamed
+                  ? ""
+                  : ` NO NAME${twin ? ` (a neighbouring link to the same address is named ${quoted(twin, 60)}: one link holding both would do)` : ""}`;
+          const context = contextNote(linkContext(e, d));
           const dl = DOWNLOAD_HREF.exec(href);
           const note = dl ? ` download-format=${dl[1]!.toLowerCase()} (naming the format, e.g. "(PDF)", is a recommendation — not an NC)` : "";
           const named = ["aria-label", "aria-labelledby", "title"]
             .filter((a) => attr(e, a) !== undefined)
             .map((a) => ` ${a}="${(attr(e, a) ?? "").slice(0, 60)}"`)
             .join("");
-          const role = e.tag === "a" ? "" : ` role="link" on <${e.tag}>`;
-          return h(d, e, `text="${t(e)}"${named}${role} href="${href}" under="${nearestHeading(d, e) ?? ""}"${note}`, `link|${t(e)}|${href}`);
+          const role = e.tag === "a" ? "" : e.tag === "area" ? " image-map zone" : ` role="link" on <${e.tag}>`;
+          const test = kind === "text" ? "" : ` ${kind} link (${LINK_KIND_TEST[kind]})`;
+          return h(
+            d,
+            e,
+            `text="${t(e)}"${calls}${named}${role}${test} href="${href}" under="${nearestHeading(d, e) ?? ""}"${context}${note}`,
+            `link|${t(e)}|${name === t(e, Infinity) ? "" : name}|${href}|${context}`,
+          );
         }),
+    ),
+
+  // RGAA 10.6: the links that sit in a text, what marks them at rest, and what the states add. A
+  // menu, a skip link or a link alone on its line has no surrounding text and is not here.
+  textLinks: (docs) =>
+    docs.flatMap((d) =>
+      d.elements.flatMap((e) => {
+        const link = textLink(e, d);
+        if (!link) return [];
+        const { marks, ratio } = link;
+        const state = (name: string, s: StateCue): string =>
+          `; on ${name}: ${s.cue === "yes" ? "something other than colour changes" : s.cue === "no" ? "NOTHING but colour" : "not known"}${s.rules.length ? ` (${s.rules.join(" | ")})` : ""}`;
+        const measured =
+          marks === undefined
+            ? "styles not captured: whether something other than colour marks it is not known"
+            : marks.length
+              ? `marked at rest by ${marks.join(", ")}`
+              : `NO mark other than colour at rest; ${ratio === undefined ? "contrast with the surrounding text not measured" : `${formatRatio(ratio)}:1 against the surrounding text${ratio <= 1.02 ? " (the SAME colour: 10.6 covers it)" : ""}`}${state("hover", link.hover)}${state("focus", link.focus)}`;
+        return [h(d, e, `link in a text: ${quoted(link.line, 200)} — ${measured}`, `textlink|${t(e)}|${linkTarget(e)}|${measured}`)];
+      }),
     ),
 
   // Literal inline colour pairs — the statically visible subset of contrast.
@@ -4016,7 +4099,7 @@ export const PACK_SUBJECTS: Record<string, Record<string, string[]>> = {
     // orientation, harvested nothing on an ordinary page, and left an NA as the only answer.
     "10.4": ["zoom", "rendered:1.4.4", "stylesheets"],
     "10.5": ["colourDecls", "colourPairs", "stylesheets"],
-    "10.6": ["links", "rendered:1.4.1", "colourDecls"],
+    "10.6": ["textLinks", "rendered:1.4.1", "colourDecls"],
     "10.7": ["focusStyles", "rendered:2.4.7", "stylesheets"],
     "10.8": ["hiddenContent", "aria"],
     "10.9": ["sensoryText", "instructions"],

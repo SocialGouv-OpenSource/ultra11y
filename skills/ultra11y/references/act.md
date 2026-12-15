@@ -68,7 +68,7 @@ signifie que chaque écart sur cette règle est listé plus bas avec l’argumen
 | [Meta element has no refresh delay](https://act-rules.github.io/rules/bc659a) | 2.2.1, 2.2.4, 3.2.5 | `meta-refresh-redirect` | ✅ cohérente | 4/4 |
 | [HTML page lang attribute has valid language tag](https://act-rules.github.io/rules/bf051a) | 3.1.1 | `lang-invalid` | 🟨 partiellement cohérente | 3/4 |
 | [Meta element has no refresh delay (no exception)](https://act-rules.github.io/rules/bisz58) | 2.2.4, 3.2.5 | `meta-refresh-redirect` | 🟨 partiellement cohérente | 3/4 |
-| [Link has non-empty accessible name](https://act-rules.github.io/rules/c487ae) | 2.4.4, 2.4.9, 4.1.2 | `link-empty-name`, `icon-only-control-unnamed` | ✅ cohérente | 11/11 |
+| [Link has non-empty accessible name](https://act-rules.github.io/rules/c487ae) | 2.4.4, 2.4.9, 4.1.2 | `link-empty-name`, `area-link-empty-name`, `icon-only-control-unnamed` | ✅ cohérente | 11/11 |
 | [Iframe element has non-empty accessible name](https://act-rules.github.io/rules/cae760) | 4.1.2 | `iframe-title-missing` | 🟦 divergente (documentée) | 4/4 |
 | [Bypass Blocks of Repeated Content](https://act-rules.github.io/rules/cf77f2) | 2.4.1 | `bypass-blocks-missing` | 🟨 partiellement cohérente | 0/1 |
 | [Table header cell has assigned cells](https://act-rules.github.io/rules/d0f69e) | 1.3.1 | `th-no-data-cells` | ✅ cohérente | 3/3 |

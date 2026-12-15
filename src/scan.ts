@@ -324,8 +324,8 @@ export function toDynamicResult(out: RunnerOutput, target: string, lang: Lang = 
   const page = hostPageOf(out.url, target);
   const findings: DynamicFinding[] = [];
   for (const v of out.violations) {
-    const criteriaId = scForAxe(v.id, v.tags);
     for (const n of v.nodes.length ? v.nodes : [{ target: [], html: "" }]) {
+      const criteriaId = scForAxe(v.id, v.tags, n.html);
       // A best-practice-only axe violation (no `wcag<digits>` tag) evidences no testable SC
       // → fold as an advisory recommendation, never a criterion NC (e.g. empty-table-header).
       // Decided per NODE: some rules need the element to tell a weak name from no name (#117).

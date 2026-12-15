@@ -44,16 +44,16 @@
 <div class="card">
   <h3>Ce que demandent les <span data-gen="rgaa.tests.total">258</span> tests officiels</h3>
   <!-- gen:tests-bar -->
-<div class="stack stack-lg" role="img" aria-label="Les 258 tests du RGAA : 32 tranchés par le code, 10 demandent la page affichée, 216 demandent un jugement"><div class="t-static" style="flex:32 1 0">32</div><div class="t-rendered" style="flex:10 1 0">10</div><div class="t-judgment" style="flex:216 1 0">216</div></div>
+<div class="stack stack-lg" role="img" aria-label="Les 258 tests du RGAA : 33 tranchés par le code, 9 demandent la page affichée, 216 demandent un jugement"><div class="t-static" style="flex:33 1 0">33</div><div class="t-rendered" style="flex:9 1 0">9</div><div class="t-judgment" style="flex:216 1 0">216</div></div>
   <ul class="legend legend-col">
-    <li><span class="sw t-static"></span><span><strong>32 tests tranchés par le code</strong> — une règle du moteur peut prouver l’échec en lisant le code source</span></li>
-    <li><span class="sw t-rendered"></span><span><strong>10 tests demandent la page affichée</strong> — une règle peut prouver l’échec, mais sur la page rendue</span></li>
+    <li><span class="sw t-static"></span><span><strong>33 tests tranchés par le code</strong> — une règle du moteur peut prouver l’échec en lisant le code source</span></li>
+    <li><span class="sw t-rendered"></span><span><strong>9 tests demandent la page affichée</strong> — une règle peut prouver l’échec, mais sur la page rendue</span></li>
     <li><span class="sw t-judgment"></span><span><strong>216 tests demandent un jugement</strong> — pertinence, cohérence, contenu : l’IA ou un humain décide</span></li>
   </ul>
 <!-- /gen:tests-bar -->
   <p class="cap">Classement tiré de la matrice générée dans le dépôt (<a href="https://github.com/SocialGouv-OpenSource/ultra11y/blob/main/skills/ultra11y/references/rgaa-automation.md"><code>rgaa-automation.md</code></a>). Un test « tranché par le code » peut prouver une non-conformité ; il ne suffit pas toujours à prouver la conformité.</p>
 </div>
-<p>Les <span data-gen="engine.staticRules">109</span> vérifications du moteur ne sont donc pas <span data-gen="engine.staticRules">109</span> tests RGAA. Une règle a l’un de trois effets sur un critère :</p>
+<p>Les <span data-gen="engine.staticRules">111</span> vérifications du moteur ne sont donc pas <span data-gen="engine.staticRules">111</span> tests RGAA. Une règle a l’un de trois effets sur un critère :</p>
 <ul>
   <li><strong>Décisive</strong> : le défaut observé suffit à faire échouer un test précis. Le critère passe en NC sans intervention de l’IA.</li>
   <li><strong>Indice</strong> : la règle signale un candidat (une image dont l’<code>alt</code> semble générique, par exemple). L’IA tranche.</li>
@@ -134,7 +134,7 @@
 <div class="two">
   <div class="card">
     <h3>Le moteur statique</h3>
-    <p>Il lit le code source, sans navigateur. C’est la seule source qui tourne partout : sur un poste, dans un hook de commit, en CI. Ses <span data-gen="engine.staticRules">109</span> règles couvrent les défauts que le code montre à coup sûr, plus <span data-gen="engine.crossRules">8</span> règles qui suivent les imports entre fichiers (<code>--graph</code>).</p>
+    <p>Il lit le code source, sans navigateur. C’est la seule source qui tourne partout : sur un poste, dans un hook de commit, en CI. Ses <span data-gen="engine.staticRules">111</span> règles couvrent les défauts que le code montre à coup sûr, plus <span data-gen="engine.crossRules">8</span> règles qui suivent les imports entre fichiers (<code>--graph</code>).</p>
   </div>
   <div class="card">
     <h3>axe-core</h3>
@@ -189,7 +189,7 @@
     <caption>Les 106 critères du RGAA 4.1.2, avec leur niveau d’automatisation et les règles qui les touchent</caption>
     <thead><tr><th scope="col">Critère</th><th scope="col">Intitulé</th><th scope="col">Niveau</th><th scope="col">Sources</th><th scope="col">Règles décisives</th><th scope="col">Indices</th></tr></thead>
     <tbody>
-      <tr id="crit-1-1"><th scope="row">1.1</th><td>Chaque image porteuse d’information a-t-elle une alternative textuelle ?</td><td>NC prouvée</td><td>Moteur statique, axe-core</td><td><code>axe:area-alt</code>, <code>axe:input-image-alt</code>, <code>img-alt-missing</code>, <code>input-image-alt-missing</code></td><td><code>axe:image-alt</code>, <code>axe:object-alt</code>, <code>axe:role-img-alt</code>, <code>axe:svg-img-alt</code>, <code>canvas-fallback-missing</code>, <code>chart-no-accessible-name</code>, <code>object-embed-no-name</code></td></tr>
+      <tr id="crit-1-1"><th scope="row">1.1</th><td>Chaque image porteuse d’information a-t-elle une alternative textuelle ?</td><td>NC prouvée</td><td>Moteur statique, axe-core</td><td><code>area-alt-missing</code>, <code>axe:area-alt</code>, <code>axe:input-image-alt</code>, <code>img-alt-missing</code>, <code>input-image-alt-missing</code></td><td><code>axe:image-alt</code>, <code>axe:object-alt</code>, <code>axe:role-img-alt</code>, <code>axe:svg-img-alt</code>, <code>canvas-fallback-missing</code>, <code>chart-no-accessible-name</code>, <code>object-embed-no-name</code></td></tr>
       <tr id="crit-1-2"><th scope="row">1.2</th><td>Chaque image de décoration est-elle correctement ignorée par les technologies d’assistance ?</td><td>NC prouvée</td><td>Moteur statique, axe-core</td><td><code>img-alt-missing-decorative</code></td><td><code>axe:image-redundant-alt</code>, <code>decorative-alt-misuse</code>, <code>decorative-marked-exposed</code></td></tr>
       <tr id="crit-1-3"><th scope="row">1.3</th><td>Pour chaque image porteuse d’information ayant une alternative textuelle, cette alternative est-elle pertinente (hors cas particuliers) ?</td><td>Jugement seul</td><td>—</td><td>—</td><td>—</td></tr>
       <tr id="crit-1-4"><th scope="row">1.4</th><td>Pour chaque image utilisée comme CAPTCHA ou comme image-test, ayant une alternative textuelle, cette alternative permet-elle d’identifier la nature et la fonction de l’image ?</td><td>Jugement seul</td><td>—</td><td>—</td><td>—</td></tr>

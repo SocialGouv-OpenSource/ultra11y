@@ -408,8 +408,9 @@ travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaq
 
 - Un lien dont l'intitulé ne signifie rien pour PERSONNE — un lien de remplissage (« Inaccessible », « Lien », « XXX ») que ni son intitulé ni son contexte n'expliquent à un lecteur sans limitation fonctionnelle — est le cas « ambigu pour tout le monde » : 6.1.1 à 6.1.4 sont NON APPLICABLES pour ce lien, pas bloquants. Il vaut au plus une recommandation (remplacer ou retirer le lien) ; s'il est cassé, c'est l'affaire d'un autre critère (12.3.2 dans un plan du site, par exemple).
 - L'attribut `title` n'est PAS un contexte du lien : le glossaire en énumère six (la phrase, le paragraphe, l'item de liste, le titre précédent, l'en-tête et la cellule de tableau), et `title` n'en fait pas partie. Il n'entre dans l'intitulé que comme dernier recours du nom accessible, quand le lien n'a aucun contenu — un `title` ne rend donc pas explicite un lien dont le contenu est ambigu.
+- Lisez l'intitulé AVEC son contexte avant de conclure : chaque preuve donne ceux que le glossaire admet et que la page contient (`sentence`, `paragraph`, `list-item`, `under` pour le titre précédent, `cell`, `header-cell`). Un seul suffit : « Lire la suite » dans un paragraphe qui dit de quoi il s'agit est conforme. Aucun mot n'est une NC par lui-même ; une NC cite l'intitulé, les contextes lus et ce qu'ils ne permettent pas de comprendre. Un texte voisin hors de ces six contextes (la carte d'à côté, un titre placé après le lien) ne compte pas. Un lien SANS nom (`NO NAME`) ne relève pas de 6.1 : 6.2, ou 1.1.2 pour une zone d'image réactive.
 
-**Fondements.** « Il existe une gestion de cas particuliers pour les tests 6.1.1, 6.1.2, 6.1.3 et 6.1.4 lorsque le lien est ambigu pour tout le monde. Dans cette situation, où il n’est pas possible de rendre le lien explicite dans son contexte, le critère est non applicable. » · « un lecteur sans limitation fonctionnelle ne connaîtrait pas la fonction d’un lien avant de l’activer » · « Note 1 : l’un des 6 contextes de lien combiné à l’ intitulé du lien doit permettre de comprendre la fonction et la destination du lien. » · « sinon, contenu de l’attribut title »
+**Fondements.** « Il existe une gestion de cas particuliers pour les tests 6.1.1, 6.1.2, 6.1.3 et 6.1.4 lorsque le lien est ambigu pour tout le monde. Dans cette situation, où il n’est pas possible de rendre le lien explicite dans son contexte, le critère est non applicable. » · « un lecteur sans limitation fonctionnelle ne connaîtrait pas la fonction d’un lien avant de l’activer » · « Note 1 : l’un des 6 contextes de lien combiné à l’ intitulé du lien doit permettre de comprendre la fonction et la destination du lien. » · « sinon, contenu de l’attribut title » · « L’intitulé de lien additionné au contexte du lien permet d’en comprendre la fonction et la destination. »
 
 **Protocole hérité — critère de succès WCAG 1.1.1 (Contenu non textuel) :** voir RGAA 1.1.
 
@@ -434,6 +435,12 @@ travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaq
 ### RGAA 6.2 — Dans chaque page web, chaque lien a-t-il un intitulé ?
 
 **Tests citables.** `6.2.1`
+
+**Notes de décision.**
+
+- 6.2 demande si un nom EXISTE, jamais s'il est clair : un intitulé vague est l'affaire de 6.1. Sont concernés `<a href>` et tout élément `role="link"`. Une zone d'image réactive (`<area>`) sans alternative est une NC 1.1.2 et rien d'autre : ne la facturez pas une seconde fois ici. Dans une carte ou un carrousel où un lien image vide double un lien texte, chaque lien est jugé pour lui-même : le lien image échoue, le lien texte non. La correction est un seul lien contenant le texte et l'image avec `alt=""`, pas un `alt` qui répète le titre.
+
+**Fondements.** « Pour chaque lien, vérifier que le contenu de l’élément `<a>` (ou d’un élément pourvu d’un attribut WAI-ARIA `role=link`) contient un intitulé (texte ou alternative) » · « Chaque zone d’une image réactive (balise `<area>`) porteuse d’information a-t-elle une alternative textuelle ? » · « Une manière de traiter ce type de liens est d’inclure l’image dans le lien texte de façon à constituer un lien composite, ce qui évitera la redondance. »
 
 **Protocole hérité — critère de succès WCAG 1.1.1 (Contenu non textuel) :** voir RGAA 1.1.
 
@@ -734,6 +741,13 @@ travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaq
 ### RGAA 10.6 — Dans chaque page web, chaque lien dont la nature n’est pas évidente est-il visible par rapport au texte environnant ?
 
 **Tests citables.** `10.6.1`
+
+**Notes de décision.**
+
+- 10.6 ne concerne que les liens qu'on peut confondre avec le texte qui les entoure. Un menu, un lien d'évitement, un lien seul sur sa ligne ou traité en bouton n'a pas de texte environnant : jamais une NC 10.6. Aucune règle de soulignement universel : une bordure, un soulignement dessiné par une image de fond, un fond ou une icône est un marqueur, et un lien marqué au repos passe. Pour un lien signalé par la couleur seule, les trois conditions se cumulent : 3:1 avec le texte environnant, ET une indication autre que la couleur au survol, ET une au focus. Un lien de la MÊME couleur que le texte, sans marqueur, est concerné et échoue.
+- La preuve donne la ligne de texte, les marqueurs au repos, le rapport mesuré et les règles `:hover` / `:focus` qui concernent le lien. « Not known » n'est ni une réussite ni un échec : ouvrez la feuille de style, sinon `manual`. Le rapport vaut pour l'état capturé : la méthode le demande aussi pour les états visité, activé, survolé et au focus quand leur couleur diffère.
+
+**Fondements.** « Lien qui peut être confondu avec un texte normal lorsqu’il est signalé uniquement par la couleur » · « “signalés uniquement par la couleur” signifie que le lien n’est accompagné d’aucun marqueur visuel (icône, soulignement, bordure…). En conséquence, un lien de la même couleur que le texte environnant est concerné par ce critère. » · « La couleur du lien a un rapport de contraste supérieur ou égal à 3:1 par rapport au texte environnant ; » · « Le lien dispose d’une indication visuelle au survol autre qu’un changement de couleur ; » · « Le lien dispose d’une indication visuelle au focus autre qu’un changement de couleur. »
 
 **Protocole hérité — critère de succès WCAG 1.4.1 (Utilisation de la couleur) :** voir RGAA 3.1.
 

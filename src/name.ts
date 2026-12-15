@@ -93,15 +93,16 @@ export function labelledbyResolvesEmpty(el: El, doc: Doc): boolean {
       if (doc.kind !== "html") return false;
       continue;
     }
-    if (nameFromContent(ref, doc, isHiddenFromAT(ref, doc)) || (attr(ref, "aria-label") ?? "").trim()) return false;
+    if (nameFromContent(ref, doc, isHiddenFromAT(ref, doc), undefined, false) || (attr(ref, "aria-label") ?? "").trim()) return false;
     if (mayInjectContent(ref)) return false;
   }
   return true;
 }
 
 /** Text content of a subtree, with <img> names and <svg><title> folded in. `except` is left out:
- *  a field is no part of the label that wraps it. */
-function nameFromContent(el: El, doc?: Doc, includeHiddenSubtree = false, except?: El): string {
+ *  a field is no part of the label that wraps it. `followRefs` is false when the subtree is itself the
+ *  target of an aria-labelledby: accname follows one reference, never a reference inside it. */
+function nameFromContent(el: El, doc?: Doc, includeHiddenSubtree = false, except?: El, followRefs = true): string {
   let out = "";
   const walk = (n: HNode): void => {
     if (n.type === "text") {
@@ -119,6 +120,12 @@ function nameFromContent(el: El, doc?: Doc, includeHiddenSubtree = false, except
     // named « Aide », and reading only the svg's <title> called it empty — a decisive RGAA 6.2
     // non-conformity on a conforming link. Presentational nodes cannot be named this way.
     if (!isPresentational(n)) {
+      // Its aria-labelledby first: an icon labelled by a text elsewhere names the link around it.
+      const ref = followRefs && doc && !labelledbyResolvesEmpty(n, doc) ? (attr(n, "aria-labelledby") ?? "").trim() : "";
+      if (ref && doc) {
+        out += ` ${ariaLabelledbyText(n, doc) || ref} `;
+        return;
+      }
       const own = (attr(n, "aria-label") ?? "").trim();
       if (own && !own.includes("{")) {
         out += ` ${own} `;
@@ -134,7 +141,7 @@ function nameFromContent(el: El, doc?: Doc, includeHiddenSubtree = false, except
       if (isPresentational(n)) return; // role=none on a graphic drops its <title> with it
       const title = descendants(n).find((d) => d.tag === "title");
       if (title && (includeHiddenSubtree || (!hidesSubtree(title, doc) && attr(title, "aria-hidden") !== "true"))) {
-        out += " " + nameFromContent(title, doc, includeHiddenSubtree);
+        out += " " + nameFromContent(title, doc, includeHiddenSubtree, undefined, followRefs);
       }
       return;
     }
@@ -229,7 +236,8 @@ export function labelledbyIsDynamic(el: El): boolean {
 
 /** The text an idref target contributes: its content (a hidden target still names), or its
  *  aria-label. */
-const referencedText = (ref: El, doc: Doc): string => nameFromContent(ref, doc, isHiddenFromAT(ref, doc)) || (attr(ref, "aria-label") ?? "").trim();
+const referencedText = (ref: El, doc: Doc): string =>
+  nameFromContent(ref, doc, isHiddenFromAT(ref, doc), undefined, false) || (attr(ref, "aria-label") ?? "").trim();
 
 function ariaLabelledbyText(el: El, doc: Doc): string {
   const ids = attr(el, "aria-labelledby");
@@ -317,7 +325,7 @@ export function accessibleName(el: El, doc: Doc): string {
   // 4. content + title fallback
   const content = nameFromContent(el, doc);
   if (content) return content;
-  return (attr(el, "title") ?? "").trim();
+  return (attr(el, "title") ?? attr(el, "xlink:title") ?? "").trim(); // xlink:title: an SVG link
 }
 
 const FIELD_TAGS = new Set(["input", "select", "textarea"]);

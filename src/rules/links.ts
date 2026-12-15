@@ -2,7 +2,8 @@
 import type { Doc, El } from "../parse/html.js";
 import { attr, boundAttr, hasAttr, hasBoundAttr, hasDynamicSpread, ancestors, descendants, visibleText } from "../parse/html.js";
 import { isIntrinsic } from "../parse/jsx-bridge.js";
-import { buttonFunction, isButton, isFormButton, isImageButton } from "../buttons.js";
+import { buttonFunction, isButton, isFormButton, isImageButton, roleOf } from "../buttons.js";
+import { isLink } from "../links.js";
 import {
   accessibleName,
   mayInjectContent,
@@ -32,27 +33,49 @@ function hasIconChild(el: El): boolean {
   });
 }
 
-/** An `<area href>` is a link only once its `<map>` is actually wired to an image: an area in
- *  a map no `<img usemap>` references renders nothing and is in no focus order. */
-function isLiveImageMapLink(el: El, doc: Doc): boolean {
-  if (el.tag !== "area" || !hasAttr(el, "href")) return false;
+/** Is the `<map>` of an area wired to an image? An area in a map no `<img usemap>` references
+ *  renders nothing and is in no focus order. */
+function isLiveArea(el: El, doc: Doc): boolean {
   const map = ancestors(el).find((a) => a.tag === "map");
   const name = (attr(map ?? el, "name") ?? "").trim();
   if (!map || !name || name.includes("{")) return false;
   return doc.elements.some((e) => e.tag === "img" && (attr(e, "usemap") ?? "").trim() === `#${name}`);
 }
 
-/** An exposed `<a href>` that provably has no accessible name: the failure RGAA 6.2.1 describes.
- *  Shared with images.ts, so an image is only ever left to its link when a rule below really
- *  reports that link. */
+/** HTML lets one area of a map leave its alt empty when another leads to the same address with a
+ *  text: a shape drawn in two parts is one destination. */
+function isSecondPart(el: El): boolean {
+  const map = ancestors(el).find((a) => a.tag === "map");
+  return (
+    attr(el, "alt") === "" &&
+    !!map &&
+    descendants(map).some((o) => o !== el && o.tag === "area" && attr(o, "href") === attr(el, "href") && (attr(o, "alt") ?? "").trim() !== "")
+  );
+}
+
+/** The clickable zones of an image map (`<area href>`) with no text alternative. Test 1.1.2 names
+ *  them, and 6.2.1 asks about « l'élément <a> (ou d'un élément pourvu d'un attribut WAI-ARIA
+ *  role=link) »: RGAA charges the missing alternative once, under 1.1. A neutral zone (no `href`)
+ *  needs one only if it informs, which is for the judge. `titleOnly`: the browser names it from its
+ *  title, which 1.1.2 does not list. */
+export function unnamedAreas(doc: Doc): { el: El; live: boolean; titleOnly: boolean }[] {
+  return doc.elements
+    .filter((el) => el.tag === "area" && hasAttr(el, "href") && accessibleName(el, doc) === "" && !hasDynamicSpread(el) && !isSecondPart(el))
+    .map((el) => ({ el, live: isLiveArea(el, doc), titleOnly: (attr(el, "title") ?? "").trim() !== "" }));
+}
+
+/** An exposed link that provably has no accessible name: the failure RGAA 6.2.1 describes, whose
+ *  method reads « l'élément <a> (ou un élément pourvu d'un attribut WAI-ARIA role=link) ». Shared
+ *  with images.ts, so an image is only ever left to its link when a rule below really reports that
+ *  link. A custom element may draw its name in a shadow tree the DOM does not hold. */
 export function isUnnamedLink(el: El, doc: Doc): boolean {
-  return el.tag === "a" && hasAttr(el, "href") && isUnnamed(el, doc);
+  return isLink(el) && !el.tag.includes("-") && isUnnamed(el, doc);
 }
 
 /** The same for a button, `<input type="image">` excepted: the link and the button are the two
- *  controls whose only image gives them their name. */
+ *  controls whose only image gives them their name. A `<button role="link">` is a link. */
 export function isUnnamedButton(el: El, doc: Doc): boolean {
-  return isButton(el) && !isImageButton(el) && isUnnamed(el, doc);
+  return isButton(el) && !isImageButton(el) && roleOf(el) !== "link" && isUnnamed(el, doc);
 }
 
 function isUnnamed(el: El, doc: Doc): boolean {
@@ -69,7 +92,7 @@ const linkEmptyName: Rule = {
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
-      if (!isUnnamedLink(el, doc) && !(isLiveImageMapLink(el, doc) && isUnnamed(el, doc))) continue;
+      if (!isUnnamedLink(el, doc)) continue;
       if (hasIconChild(el)) continue; // handled by icon-only-control-unnamed
       out.push({
         criteriaId: "2.4.4",
@@ -79,6 +102,19 @@ const linkEmptyName: Rule = {
     }
     return out;
   },
+};
+
+// The WCAG half of an image-map zone with no alternative: 2.4.4 here, beside its 1.1.1 in images.ts.
+// The pack maps this id to no criterion, since 1.1.2 already charges the zone.
+const areaLinkEmptyName: Rule = {
+  id: "area-link-empty-name",
+  criteria: ["2.4.4"],
+  severity: "bloquant",
+  exposure: "at",
+  run: (doc) =>
+    unnamedAreas(doc)
+      .filter((a) => a.live && !a.titleOnly && !isNameExempt(a.el, doc))
+      .map(({ el }) => ({ criteriaId: "2.4.4", el, msgId: "area-alt-missing" })),
 };
 
 // Which criterion owns the name is buttonFunction()'s answer, never the tag's or the icon's: a
@@ -309,6 +345,7 @@ const linkLabelInNameMismatch: Rule = {
 
 export const linksRules: Rule[] = [
   linkEmptyName,
+  areaLinkEmptyName,
   buttonEmptyName,
   formButtonEmptyName,
   imageButtonEmptyName,

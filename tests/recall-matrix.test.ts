@@ -63,6 +63,8 @@ const SEED: Record<string, string> = {
   "sortable-header-no-aria-sort": `<main><table><caption>t</caption><tr><th class="sortable"><button>Name</button></th></tr><tr><td>a</td></tr></table></main>`,
   // links (2.4.4)
   "link-empty-name": `<main><a href="/next"></a></main>`,
+  "area-alt-missing": `<main><img src="p.png" alt="Plan" usemap="#m"><map name="m"><area href="/a"></map></main>`,
+  "area-link-empty-name": `<main><img src="p.png" alt="Plan" usemap="#m"><map name="m"><area href="/a"></map></main>`,
   "icon-only-control-unnamed": `<main><a href="/x"><svg><path d="M0 0"/></svg></a></main>`,
   // scripts / ARIA (4.1.2 unless noted)
   "invalid-aria-role": `<main><div role="notarole">x</div></main>`,

@@ -42,16 +42,16 @@ describe("aria-labelledby that provably resolves to nothing", () => {
   });
 });
 
-describe("link-empty-name — image-map areas", () => {
+describe("area-link-empty-name — image-map areas", () => {
   it("an unnamed <area href> of a map an image uses is an unnamed link", () => {
     expect(
-      hits(`<img src="p.jpg" alt="Planets" usemap="#m"><map name="m"><area shape="rect" coords="0,0,8,8" href="sun.htm"></map>`, "link-empty-name"),
+      hits(`<img src="p.jpg" alt="Planets" usemap="#m"><map name="m"><area shape="rect" coords="0,0,8,8" href="sun.htm"></map>`, "area-link-empty-name"),
     ).toHaveLength(1);
   });
   it("a named area, an area without href, or a map no image uses is left alone", () => {
-    expect(hits(`<img src="p.jpg" alt="P" usemap="#m"><map name="m"><area href="sun.htm" alt="Sun"></map>`, "link-empty-name")).toHaveLength(0);
-    expect(hits(`<img src="p.jpg" alt="P" usemap="#m"><map name="m"><area shape="rect" coords="0,0,8,8"></map>`, "link-empty-name")).toHaveLength(0);
-    expect(hits(`<map name="m"><area href="sun.htm"></map>`, "link-empty-name")).toHaveLength(0);
+    expect(hits(`<img src="p.jpg" alt="P" usemap="#m"><map name="m"><area href="sun.htm" alt="Sun"></map>`, "area-link-empty-name")).toHaveLength(0);
+    expect(hits(`<img src="p.jpg" alt="P" usemap="#m"><map name="m"><area shape="rect" coords="0,0,8,8"></map>`, "area-link-empty-name")).toHaveLength(0);
+    expect(hits(`<map name="m"><area href="sun.htm"></map>`, "area-link-empty-name")).toHaveLength(0);
   });
 });
 

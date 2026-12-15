@@ -423,6 +423,7 @@
       "wcag": ["1.1.1"],
       "appliesTo": {
         "ruleIds": [
+          "area-alt-missing",
           "axe:area-alt",
           "axe:image-alt",
           "axe:input-image-alt",
@@ -439,7 +440,7 @@
       "automation": {
         "tests": {
           "1": "static",
-          "2": "rendered",
+          "2": "static",
           "3": "static",
           "4": "judgment",
           "5": "judgment",
@@ -448,6 +449,12 @@
           "8": "judgment"
         },
         "rules": [
+          {
+            "id": "area-alt-missing",
+            "tests": ["2"],
+            "effect": "decisive-nc",
+            "rationale": "An <area> with an href is a clickable zone (glossary, « Zone cliquable »), so it informs of a destination; with no aria-label and no alt, the two sources the method of 1.1.2 lists, it fails 1.1.2. Never charged again under 6.2.1, which asks for a name « entre <a> et </a> » or on role=link. A neutral zone (no href) is left to the judge."
+          },
           {
             "id": "axe:area-alt",
             "tests": ["2"],
