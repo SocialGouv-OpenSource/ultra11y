@@ -482,7 +482,7 @@ const rateText = (c: ConformityStatus, lang: Lang): string =>
   c.status === "available" ? formatRate(c.pct, c.validated, c.applicable) : unavailableLabel(c, lang);
 const averageText = (s: AuditSummary, lang: Lang): string =>
   s.conformity.status === "unavailable" ? unavailableLabel(s.conformity, lang) : s.average?.pct == null ? "—" : `${s.average.pct} %`;
-const pageRateText = (p: PageRate, lang: Lang): string => (p.rate ? formatRate(p.rate.pct, p.rate.validated, p.rate.decided) : pageCounts(p.tally, lang));
+const pageRateText = (p: PageRate, lang: Lang): string => (p.rate ? formatRate(p.rate.pct, p.rate.validated, p.rate.applicable) : pageCounts(p.tally, lang));
 
 function statusCell(s: Status | undefined, absent: string): Cell {
   return s ? { status: s, text: "" } : { text: absent, strong: false };

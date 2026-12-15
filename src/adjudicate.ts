@@ -70,7 +70,8 @@ import {
 } from "./standards/index.js";
 import { guidanceForCriterion } from "./guidance/index.js";
 import { guidanceExampleBlock } from "./prd.js";
-import { INAPPLICABLE_STATUS, isAdjudicated } from "./types.js";
+import { automaticPassRate } from "./rates.js";
+import { INAPPLICABLE_STATUS } from "./types.js";
 import { derivePages, fileOnPage, pageGridModel, pagesOf } from "./pages.js";
 import { CAPTURES_DIR, capturesForSources } from "./capture.js";
 import { selectAffected } from "./affected.js";
@@ -2433,9 +2434,7 @@ export function recomputeTallies(a: AuditResult): void {
   // machine-verified number, which is exactly the claim the label denies. An agent NC does
   // count: a non-conformity is evidenced (grounded finding + normativeRef) and reporting
   // it lowers the rate, which is the safe direction.
-  const decided = a.criteria.filter((c) => c.status === "NC" || (c.status === "C" && !isAdjudicated(c.decidedBy)));
-  const conform = decided.filter((c) => c.status === "C").length;
-  a.automaticPassRatePct = decided.length === 0 ? 100 : Math.round((conform / decided.length) * 100);
+  a.automaticPassRatePct = automaticPassRate(a.criteria);
 }
 
 const residualScanReason = () => "Rendering criterion — decide on the rendered DOM (`scan`).";

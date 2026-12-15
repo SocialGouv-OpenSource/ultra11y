@@ -3,7 +3,7 @@
 //
 // It DECIDES NOTHING, like every other rendering surface. A criterion's status is the row
 // `packReportGroups` produces for the report's grid; the conformity rate is `conformanceRate`
-// over the same totals (src/pages-report.ts), and only when `conformityStatus`
+// over the same totals (src/rates.ts), and only when `conformityStatus`
 // (src/conformity.ts) lets it be published; the mean rate is `averageConformanceRate`
 // (src/report.ts); a page's rate is `pageRate` over `pageCriterionRows`, exactly as its
 // sheet prints it. The history only LINES THESE UP across audits and subtracts: a second
@@ -20,8 +20,9 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { averageConformanceRate, packReportGroups, reportGroups, reportTotals, type AverageRate, type ReportTally } from "./report.js";
 import { type ConformityStatus, conformityStatus } from "./conformity.js";
-import { pageCriterionRows, pageRate, pageTally } from "./pages-report.js";
-import { derivePages, pagesOf, type PackPageRate } from "./pages.js";
+import { pageCriterionRows, pageRate } from "./pages-report.js";
+import { derivePages, pagesOf } from "./pages.js";
+import { type ConformanceRate, tallyRows } from "./rates.js";
 import { isCurrentAudit, unwrapAudit } from "./standards/document.js";
 import { isCore, loadPack, type StandardId } from "./standards/index.js";
 import type { AuditResult, Lang, PageResult, Status } from "./types.js";
@@ -160,7 +161,7 @@ export interface PageRate {
   name: string;
   url: string;
   /** Null until the audit is validated: `tally` is what the page then shows. */
-  rate: PackPageRate | null;
+  rate: ConformanceRate | null;
   tally: ReportTally;
 }
 
@@ -190,7 +191,7 @@ export function summarize(entry: AuditEntry, standard: StandardId, lang: Lang): 
   const derived = derivePages(r, pagesOf(r));
   const pages = derived.map((p) => {
     const criteria = pageCriterionRows(r, p, standard, lang);
-    return { id: p.id, name: p.name, url: p.url, rate: pageRate(criteria, conformity), tally: pageTally(criteria) };
+    return { id: p.id, name: p.name, url: p.url, rate: pageRate(criteria, conformity), tally: tallyRows(criteria) };
   });
   return {
     entry,

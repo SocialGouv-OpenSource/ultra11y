@@ -199,11 +199,13 @@ describe("a criterion closed for want of a subject still says so", () => {
     expect(statusOf(r, "2.4.4")).toBe(INAPPLICABLE_STATUS);
   });
 
-  it("counts in the pass rate, and never as a non-conformity", () => {
-    // These ARE conformities now, so they belong in C ÷ (C+NC) — the owner's rule for this
-    // tool. The invariant that must not move is the direction: an absent subject can never
-    // manufacture a failure, and no criterion carries `NA` any more.
+  it("reads as conforming, enters neither term of a rate, and is never a non-conformity", () => {
+    // The STATUS is a conformity; the RATES leave it out of both terms (#245, src/rates.ts): the
+    // 100 % below comes from the criteria this page was really checked on. The invariant that must
+    // not move is the direction: an absent subject can never manufacture a failure, and no
+    // criterion carries `NA` any more.
     const bare = audit(doc("<p>Text only.</p>"));
+    expect(bare.criteria.some((c) => c.status === "C" && !c.inapplicable)).toBe(true);
     expect(bare.automaticPassRatePct).toBe(100);
     expect(bare.criteria.filter((c) => c.status === "NA")).toEqual([]);
     expect(bare.criteria.filter((c) => c.inapplicable).length).toBeGreaterThan(10);

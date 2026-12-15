@@ -201,7 +201,7 @@ describe("applyAdjudication — updates the audit + records provenance", () => {
     );
     const rNC = applyAdjudication(audit, file(accused));
     expect(rNC.ok).toBe(true);
-    expect(rNC.audit.automaticPassRatePct).toBeLessThan(before);
+    expect(rNC.audit.automaticPassRatePct).toBeLessThan(before!);
   });
 
   it("§5 shrinks to only still-manual items and keeps the '## 5.' heading", () => {

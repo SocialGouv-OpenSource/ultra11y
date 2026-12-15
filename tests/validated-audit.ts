@@ -8,10 +8,10 @@ import { join } from "node:path";
 import { runAudit } from "../src/audit.js";
 import type { AvailableConformity } from "../src/conformity.js";
 import { attributePages, derivePages, pageScopesFrom, pageView } from "../src/pages.js";
-import { conformanceRate } from "../src/pages-report.js";
+import { conformanceRate } from "../src/rates.js";
 import { PAGES_DIR, readSnapshots } from "../src/snapshot.js";
-import { derivePackResults } from "../src/standards/index.js";
-import type { AuditResult, Auditor, PackCriterionAdjudication, PackPageAdjudication } from "../src/types.js";
+import { derivePackResults, loadPack } from "../src/standards/index.js";
+import type { AuditResult, Auditor, Finding, PackCriterionAdjudication, PackPageAdjudication } from "../src/types.js";
 
 export const AUDITOR: Auditor = { name: "Auditor One", organisation: "Example Audits" };
 
@@ -76,12 +76,79 @@ export function validated(tally: { c: number; nc: number; na: number; manual: nu
   return {
     status: "available",
     validation: "validated",
-    pct,
+    pct: pct!,
     validated,
     applicable,
     na,
     scope: { criteria: total, pages: [{ id: "accueil", name: "Accueil", url: "https://exemple.fr/accueil" }] },
     date: "2026-01-01",
     auditors: [AUDITOR],
+  };
+}
+
+type Verdict = "C" | "NC" | "NA";
+/** One page of a hand-written human grid: the criteria it fails and those with no subject on it;
+ *  every other criterion conforms. `stateOf` makes it a journey state of another page. */
+export interface GridPage {
+  id: string;
+  nc?: string[];
+  na?: string[];
+  stateOf?: string;
+}
+
+/** A complete grid written by a named human, page by page, over an engine that found nothing:
+ *  the arithmetic of the rates, with no detection in the way. The run-wide verdict is what the
+ *  fold requires of it — NC when one page or state fails, NA when none carries the subject. */
+export function humanGrid(grid: GridPage[]): AuditResult {
+  const audit = threePages();
+  const url = (id: string) => `https://exemple.fr/${id}`;
+  const verdict = (page: GridPage, id: string): Verdict => (page.nc?.includes(id) ? "NC" : page.na?.includes(id) ? "NA" : "C");
+  const finding = (id: string, page: string): Finding => ({
+    ruleId: `agent:${id}`,
+    criteriaId: id,
+    file: `.ultra11y/pages/${page}/dom.html`,
+    line: 1,
+    col: 1,
+    selectorHint: "main",
+    severity: "majeur",
+    message: "Confirmed failure.",
+    remediation: "Fix it.",
+    snippet: "<main>",
+    page,
+  });
+  const criteria = loadPack("rgaa").criteria.map(({ id }): PackCriterionAdjudication => {
+    const verdicts = grid.map((page) => verdict(page, id));
+    const pages = grid.map((page, i): [string, PackPageAdjudication] => [
+      page.id,
+      { status: verdicts[i]!, justification: "Checked here.", ...(verdicts[i] === "NC" ? { findings: [finding(id, page.id)] } : {}) },
+    ]);
+    const status = verdicts.includes("NC") ? "NC" : verdicts.includes("C") ? "C" : "NA";
+    const findings = pages.flatMap(([, outcome]) => outcome.findings ?? []);
+    return { id, status, justification: "Checked on every page.", findings, pages: Object.fromEntries(pages), ...BY_HUMAN };
+  });
+  const states = grid.filter((page) => page.stateOf);
+  return {
+    ...audit,
+    criteria: audit.criteria.map((c) => (c.status === "NC" ? { ...c, status: "C" as const, findings: [] } : c)),
+    findings: [],
+    packFindings: [],
+    scope: {
+      ...audit.scope,
+      pagesAudited: undefined,
+      pageSubjects: undefined,
+      pages: grid.map((page) => ({ id: page.id, name: page.id, url: url(page.stateOf ?? page.id), basis: "snapshot" as const })),
+      sample: { pages: grid.filter((page) => !page.stateOf).map(({ id }) => ({ id, name: id, url: url(id) })) },
+      journeys: {
+        manifest: ".ultra11y/journey-runs.json",
+        journeys: states.map((page) => ({
+          name: page.id.replace(/-\d\d$/, ""),
+          file: ".ultra11y/journeys/j.json",
+          keyboard: false,
+          status: "done" as const,
+          steps: [{ n: Number(page.id.slice(-2)), action: "click", label: "click", status: "done" as const, page: page.id }],
+        })),
+      },
+    },
+    packAdjudication: { standard: "rgaa", criteria },
   };
 }

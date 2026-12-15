@@ -10,7 +10,8 @@ import { describe, expect, it } from "vitest";
 
 import { conformityStatus } from "../src/conformity.js";
 import { derivePages, pageCounts, pageScopesFrom, pageView, renderPageGrid } from "../src/pages.js";
-import { pageCoverage, pageCriterionRows, pageRate, pageStanding, pageTally, pagesForStandard } from "../src/pages-report.js";
+import { pageCoverage, pageCriterionRows, pageRate, pageStanding, pagesForStandard } from "../src/pages-report.js";
+import { tallyRows } from "../src/rates.js";
 import { derivePackResults, loadPack } from "../src/standards/index.js";
 import type { AuditResult } from "../src/types.js";
 import { runAudit } from "../src/audit.js";
@@ -94,7 +95,7 @@ describe("the Markdown grid's counts are a summary of the grid, not of another s
 
   it("counts the core grid over the core's own criteria", () => {
     const [page] = derivePages(result, scope);
-    const tally = pageTally(page!.criteria);
+    const tally = tallyRows(page!.criteria);
     expect(tally.c + tally.nc + tally.manual).toBe(55);
     expect(countsCell("wcag")).toContain(pageCounts(tally, "fr"));
   });

@@ -10,8 +10,12 @@ import { join } from "node:path";
 import { main } from "../src/cli.js";
 import { buildCollection, collectionFor, collectionLines, collectionModel, recheckCollection, requiredEvidence } from "../src/collection.js";
 import { JOURNEYS_DIR, writeJourneyRuns } from "../src/journey.js";
+import { checkReport } from "../src/check.js";
+import { conformityStatus } from "../src/conformity.js";
 import { compositeDoc } from "../src/html-report.js";
-import { renderReport } from "../src/report.js";
+import { jsonRates, renderPackReport, renderReport } from "../src/report.js";
+import { summarize } from "../src/serve-history.js";
+import { humanGrid } from "./validated-audit.js";
 import { PAGES_DIR, type Snapshot, type SnapshotManifest, type SnapshotProbes, readSnapshot, writeSnapshot } from "../src/snapshot.js";
 import type { AuditResult, CollectionEntry, JourneyRecord } from "../src/types.js";
 import { unwrapAudit } from "../src/standards/document.js";
@@ -346,6 +350,105 @@ describe("collectionFor fails closed", () => {
     for (const t of ["4.8", "4.12", "4.13", "7.4", "7.5", "10.7", "10.11", "10.12", "11.10", "11.11"])
       expect(requiredEvidence("rgaa", t)!.length, t).toBeGreaterThan(1);
     for (const c of allCriteria(loadPack("rgaa"))) expect(requiredEvidence("rgaa", c.id)?.[0], c.id).toBe("dom.html");
+  });
+});
+
+describe("a validated rate and the evidence it rests on (#245)", () => {
+  /** A complete human grid whose two sample pages, and one state of `contact`, are on disk. */
+  const validatedOnDisk = (over: Partial<Snapshot> = {}, meta: Partial<Snapshot["meta"]> = {}): AuditResult => {
+    writeSnapshot(root, whole("accueil"));
+    writeSnapshot(root, whole("contact", over, meta));
+    writeSnapshot(root, state(1, "form-01"));
+    const a = humanGrid([{ id: "accueil", nc: ["1.1"] }, { id: "contact" }, { id: "form-01", stateOf: "contact" }]);
+    for (const p of [...a.scope.pages!, ...a.scope.sample!.pages]) p.url = p.url.replace("exemple.fr", "example.test");
+    a.scope.collection = buildCollection(a, root);
+    return a;
+  };
+  const rechecked = (a: AuditResult): AuditResult => ({ ...a, scope: { ...a.scope, collection: recheckCollection(a, root) } });
+  const stale = { status: "unavailable", validation: "not-validated", reason: "stale-evidence", humanDecided: 106, open: 0, pendingPages: ["contact"] };
+
+  it("keeps the rate over an intact collection, and over one that was merely incomplete", () => {
+    expect(conformityStatus(rechecked(validatedOnDisk()), "rgaa").status).toBe("available");
+    const skipped = [{ sc: "1.4.12", why: "the page object cannot inject a stylesheet" }];
+    const partial = validatedOnDisk({
+      screenshotBase64: undefined,
+      probes: probes({ probed: ALL_SCS.filter((sc) => sc !== "1.4.12"), skipped, reflow: { horizontalScroll: false, width: 400 } }),
+    });
+    expect(codes(entryOf(partial))).toEqual(expect.arrayContaining(["not-collected screen.png", "probe-skipped probe:1.4.12", "mismatch probe:1.4.10"]));
+    expect(conformityStatus(rechecked(partial), "rgaa").status).toBe("available");
+    for (const id of ["accueil", "contact"]) rmSync(join(dir(id), "manifest.json"));
+    partial.scope.collection = buildCollection(partial, root);
+    expect(codes(entryOf(partial))).toContain("no-manifest");
+    expect(conformityStatus(rechecked(partial), "rgaa").status).toBe("available");
+    // An audit written before the diagnostic existed says nothing about its evidence.
+    delete partial.scope.collection;
+    expect(conformityStatus(partial, "rgaa").status).toBe("available");
+  });
+
+  it.each<[string, () => void]>([
+    ["edited", () => writeFileSync(join(dir(), "dom.html"), DOM.replace("Bonjour", "Bonsoir"))],
+    ["deleted", () => rmSync(dir(), { recursive: true })],
+    ["an artefact deleted", () => rmSync(join(dir(), "screen.png"))],
+    ["another page's file", () => cpSync(join(dir("accueil"), "dom.html"), join(dir(), "dom.html"))],
+    ["collected again", () => writeSnapshot(root, whole("contact", {}, { capturedAt: "2026-02-01T10:00:00.000Z" }))],
+    ["a state of the page edited", () => writeFileSync(join(dir("form-01"), "dom.html"), DOM.replace("Bonjour", "Bonsoir"))],
+  ])("has no rate once the evidence of a page is %s, in JSON, text and history", (_what, change) => {
+    const before = validatedOnDisk();
+    change();
+    const a = rechecked(before);
+    expect(conformityStatus(a, "rgaa")).toMatchObject(stale);
+    expect(jsonRates(a, "rgaa")).toMatchObject({ conformanceRatePct: null, conformity: stale });
+    const summary = summarize({ id: "x", file: "x", rel: "x", dir: "x", mtimeMs: 0, result: a }, "rgaa", "fr");
+    expect(summary).toMatchObject({ conformity: stale });
+    expect(summary.average).toBeUndefined();
+    for (const [lang, words] of [
+      ["fr", "preuves modifiées, remplacées ou supprimées depuis l'audit sur 1 page(s)"],
+      ["en", "evidence edited, replaced or removed since the audit on 1 page(s)"],
+    ] as const) {
+      const md = renderPackReport(a, loadPack("rgaa"), lang);
+      expect(md).toContain(words);
+      expect(md).toContain(lang === "fr" ? "Recapturer les pages" : "Capture again the pages");
+      expect(checkReport(md, "rgaa", lang, { audit: a }).issues).toEqual([]);
+    }
+    // A report published before the change claims a rate the audit no longer supports.
+    const published = renderPackReport(before, loadPack("rgaa"), "fr");
+    expect(checkReport(published, "rgaa", "fr", { audit: before }).issues).toEqual([]);
+    expect(checkReport(published, "rgaa", "fr", { audit: a }).issues.join("\n")).toContain("sans validation humaine complète");
+  });
+
+  it("does not let a route outside the sample block it", () => {
+    const a = validatedOnDisk();
+    a.scope.collection!.entries.push({ ...entryOf(a), page: "archives", reasons: [{ code: "stale", artefact: "dom.html" }] });
+    expect(conformityStatus(a, "rgaa").status).toBe("available");
+  });
+
+  it("the command line reads the disk: `report`, `pages` and `check` agree after an edit", async () => {
+    const a = validatedOnDisk();
+    const cwd = process.cwd();
+    process.chdir(root);
+    try {
+      writeFileSync("audit.json", JSON.stringify(a));
+      const run = async (...argv: string[]) => {
+        const out: string[] = [];
+        const log = vi.spyOn(console, "log").mockImplementation((s = "") => void out.push(String(s)));
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        const code = await main([...argv, "--in", "audit.json", "--standard", "rgaa", "--json"]);
+        log.mockRestore();
+        error.mockRestore();
+        return { code, json: JSON.parse(out.join("\n")) };
+      };
+      const first = (await run("report", "--out", "before")).json;
+      expect(first.conformity.status).toBe("available");
+      expect((await run("check", "--report", first.path)).code).toBe(0);
+      writeFileSync(join(PAGES_DIR, "contact", "dom.html"), DOM.replace("Bonjour", "Bonsoir"));
+      const second = (await run("report", "--out", "after")).json;
+      expect(second).toMatchObject({ conformanceRatePct: null, conformity: stale });
+      expect((await run("pages")).json).toMatchObject({ conformity: stale, averageRate: { pct: null } });
+      expect((await run("check", "--report", second.path)).code).toBe(0);
+      expect((await run("check", "--report", first.path)).code).toBe(1);
+    } finally {
+      process.chdir(cwd);
+    }
   });
 });
 

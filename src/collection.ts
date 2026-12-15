@@ -448,6 +448,19 @@ export function recheckCollection(audit: AuditResult, root = "."): CollectionDia
   return { v: 1, status: overall(entries), entries };
 }
 
+/** Is this evidence no longer the evidence that was collected: edited, replaced or removed since,
+ *  or belonging to another page or collection? A gap of the collection itself (a probe skipped, a
+ *  file never recorded, no manifest) is not: what was read is still what is there. A probe measured
+ *  at the wrong width is such a gap too, though it is filed as a mismatch. */
+const isOutdated = (r: CollectionReason): boolean =>
+  r.code === "changed" || r.code === "stale" || r.code === "absent" || (r.code === "mismatch" && !r.artefact?.startsWith("probe:"));
+
+/** The pages whose evidence, or that of one of their states, is no longer what the audit read. */
+export function outdatedPages(audit: AuditResult): Set<string> {
+  const entries = audit.scope.collection?.entries ?? [];
+  return new Set(entries.filter((e) => e.reasons.some(isOutdated)).map((e) => e.parent ?? e.page));
+}
+
 // ---- what a test needs ------------------------------------------------------------------------
 
 /** A state reached by acting on the page — the one thing no digest of a page at rest replaces. */

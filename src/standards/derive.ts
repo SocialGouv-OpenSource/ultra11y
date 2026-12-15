@@ -118,25 +118,6 @@ export function packCriteriaForFinding(pack: StandardPack, finding: Finding): st
     .map((pc) => pc.id);
 }
 
-/** The pack-projection pass rate: C ÷ (C + NC) over the pack's own criteria (NOT the core
- *  WCAG criteria) — the same basis the pack report's per-criterion NC table already uses.
- *  Mirrors the core denominator-zero convention (src/audit.ts automaticPassRatePct): no decided
- *  criterion ⇒ 100, never a divide-by-zero. `manual`/`NA` criteria don't enter the ratio,
- *  same as core. Exists so a pack report's header rate can't drift from its own table once
- *  pack overrides (advisory/severity flips) make the two diverge from core `automaticPassRatePct`. */
-export function packAutomaticPassRatePct(derived: PackCriterionResult[]): number {
-  // Agent-adjudicated conformities are deliberately excluded, mirroring the core
-  // (`recomputeTallies` in src/adjudicate.ts): this number is the AUTOMATIC pass rate, and
-  // a judgement — however well gated — is not an automatic verification. An agent NC still
-  // counts; lowering the rate off evidenced findings is the safe direction.
-  // Subject harvesting may only PROVISIONALLY conclude that a judgment criterion is
-  // inapplicable. The report publishes that row as manual until the agent confirms NA, so the
-  // headline arithmetic must use the same status rather than credit a hidden conformity.
-  const c = derived.filter((d) => d.status === "C" && !isAdjudicated(d.decidedBy) && !isProvisionalJudgmentInapplicable(d)).length;
-  const nc = derived.filter((d) => d.status === "NC").length;
-  return c + nc === 0 ? 100 : Math.round((c / (c + nc)) * 100);
-}
-
 /** Apply a pack's normativity/severity overrides to a finding WITHIN the pack projection.
  *  Returns a COPY when an override applies (the core finding is never mutated), or the
  *  original reference when there is nothing to change. */
@@ -528,7 +509,7 @@ export function derivePackResults(audit: AuditResult, packKey: string, pageId?: 
     }
     // Preserve the raw absence-derived `C` for the adjudication worklist, but carry enough
     // metadata for consumers that do not also receive the pack (notably
-    // `packAutomaticPassRatePct`) to publish/count it as the open judgment it still is.
+    // `runTally` in src/conformity.ts) to publish/count it as the open judgment it still is.
     return isProvisionalJudgmentInapplicable(measured, pc) ? { ...measured, judgment: true } : measured;
   });
 }

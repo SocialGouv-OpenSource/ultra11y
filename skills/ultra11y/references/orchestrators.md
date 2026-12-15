@@ -257,10 +257,19 @@ rapporte le statut de `head`, et c’est ainsi qu’un garde-fou en échec se li
   - `conformity` — un taux peut-il être publié ? `{ status: "available", validation: "validated",
     pct, validated, applicable, na, scope: { criteria, pages[] }, date, auditors[] }`, ou
     `{ status: "unavailable", validation, reason, humanDecided, open, total, pendingPages? }`, avec
-    `reason` parmi `open-criteria`, `not-human-validated`, `incomplete-scope`,
-    `nothing-applicable` et `no-regulatory-rate` (socle WCAG) ;
+    `reason` parmi `open-criteria`, `not-human-validated`, `incomplete-scope`, `stale-evidence`,
+    `nothing-applicable` et `no-regulatory-rate` (socle WCAG). `stale-evidence` : d’après
+    `scope.collection`, les preuves d’une page de l’échantillon (ou d’un de ses états de parcours)
+    ont été modifiées, remplacées ou supprimées depuis l’audit, ou viennent d’une autre collecte
+    (`changed`, `stale`, `mismatch`, `absent`) ; `pendingPages` nomme ces pages. Une collecte
+    seulement incomplète (sonde sautée, capture d’écran jamais prise, pas de manifeste) ne bloque
+    pas le taux. `report`, `pages`, `prd`, `check` et `verify --apply` relisent les captures sur
+    disque ; l’historique de `serve` s’en tient au diagnostic enregistré avec chaque audit ;
   - `conformanceRatePct` — le taux de conformité, **`null`** tant que `status` n’est pas `available` ;
-  - `automaticPassRatePct` — ce que le moteur valide seul : un diagnostic, jamais une conformité ;
+  - `automaticPassRatePct` — ce que le moteur valide seul, validés ÷ (validés + NC), les critères
+    sans sujet exclus des deux termes : un diagnostic, jamais une conformité. **`null`** quand le
+    moteur n’a tranché aucun critère applicable (il valait 100 auparavant) : `null` n’est ni 100 %
+    ni 0 %, et vaut aussi pour `audit --json`, `audit-latest.json`, `core` et `pages.json` ;
   - `criteria` — `{ c, nc, na, manual, total }`, `na` étant inclus dans `c`.
 
 ### `conformancePct` n’existe plus

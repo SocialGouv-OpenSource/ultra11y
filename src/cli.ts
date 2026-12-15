@@ -1303,6 +1303,7 @@ async function cmdPages(p: ParsedArgs): Promise<number> {
     console.error(M.notCurrentAudit("pages", resolveLang(p.flags)));
     return 2;
   }
+  refreshCollection(result);
   const lang = resolveLang(p.flags, { audit: result, standard });
   const scope = pagesOf(result);
   if (!scope.length) {
@@ -1993,6 +1994,7 @@ async function cmdReport(p: ParsedArgs): Promise<number> {
     console.error(M.notCurrentAudit("report", resolveLang(p.flags)));
     return 2;
   }
+  refreshCollection(result);
   const out = typeof p.flags.out === "string" ? (p.flags.out as string) : "audits";
   const lang = resolveLang(p.flags, { audit: result, standard });
 
@@ -2100,6 +2102,7 @@ async function cmdPrd(p: ParsedArgs): Promise<number> {
     console.error(M.notCurrentAudit("prd", resolveLang(p.flags)));
     return 2;
   }
+  refreshCollection(result);
   const out = typeof p.flags.out === "string" ? (p.flags.out as string) : "audits";
   const lang = resolveLang(p.flags, { audit: result, standard });
   const split = p.flags.split === "criterion" ? "criterion" : undefined;
@@ -2797,7 +2800,9 @@ function cmdCheck(p: ParsedArgs): number {
   // THE INSTRUMENT, one level below coverage: were the criteria needing a browser given one?
   const renderedGate = requireRendered && audit ? checkRendered(audit, standard, lang, { allow }) : null;
   // THE EVIDENCE under all of them. Informative: it qualifies what the gates read, and fails none.
-  const collection = audit ? recheckCollection(audit) : undefined;
+  // But a rate printed over evidence that changed since is refused: `conformityStatus` reads it.
+  if (audit) refreshCollection(audit);
+  const collection = audit?.scope.collection;
   const res = md ? checkReport(md, standard, lang, { audit }) : { ok: true, issues: [] };
   // --semantic: the support-level gate ON TOP of the structural check. Fails closed —
   // a green exit must always mean the gate engaged (family P0: never green-but-inactive).
@@ -3731,8 +3736,8 @@ function stampCollection(audit: AuditResult, root: string): void {
   else delete audit.scope.collection;
 }
 
-/** The diagnostic a fold or a check works from: the audit's own, held against the captures on
- *  disk now, and put back on the audit so what is rendered from it says the same. */
+/** The diagnostic a fold, a check or a published document works from: the audit's own, held against
+ *  the captures on disk now, and put back on the audit so what is rendered from it says the same. */
 function refreshCollection(audit: AuditResult, root?: string): void {
   const collection = recheckCollection(audit, root);
   if (collection) audit.scope.collection = collection;

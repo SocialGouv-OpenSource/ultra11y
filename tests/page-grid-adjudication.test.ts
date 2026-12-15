@@ -19,11 +19,12 @@ import { describe, expect, it } from "vitest";
 
 import { runAudit } from "../src/audit.js";
 import { applyAdjudication, buildAdjudicationWorklist, type AdjudicationFile, type AdjudicationItem } from "../src/adjudicate.js";
-import { type PageCriterionRow, pageCriterionRows, pageRate, pageStanding, pageTally } from "../src/pages-report.js";
+import { type PageCriterionRow, pageCriterionRows, pageRate, pageStanding } from "../src/pages-report.js";
 import { conformityStatus } from "../src/conformity.js";
 import { subjectsAbsent, subjectsForPackCriterion } from "../src/adjudicate-subjects.js";
 import { derivePackResults, loadPack } from "../src/standards/index.js";
 import { derivePages, pagesOf, attributePages, pageGridModel, renderPageGrid, unattributedFindings } from "../src/pages.js";
+import { tallyRows } from "../src/rates.js";
 import { averageConformanceRate } from "../src/report.js";
 import type { AuditResult, Finding, PageScope } from "../src/types.js";
 import { AUDITOR, validated } from "./validated-audit.js";
@@ -67,8 +68,8 @@ const rowsFor = (audit: AuditResult) => {
 
 describe("the per-page grid carries what the adjudication decided", () => {
   it("drops « à évaluer » on the page for the criteria that were ruled", () => {
-    const before = pageTally(rowsFor(runAudit({ inputs: [PAGE] })));
-    const after = pageTally(rowsFor(adjudicated()));
+    const before = tallyRows(rowsFor(runAudit({ inputs: [PAGE] })));
+    const after = tallyRows(rowsFor(adjudicated()));
     expect(after.manual).toBeLessThan(before.manual);
   });
 
@@ -147,7 +148,7 @@ describe("a non-conformity the agent ruled stays on the pages it was found on", 
     const [badPage, goodPage] = derivePages(ruled, ruled.scope.pages ?? []);
     const badRows = pageCriterionRows(ruled, badPage!, "rgaa", "fr");
     const goodRows = pageCriterionRows(ruled, goodPage!, "rgaa", "fr");
-    expect(pageTally(badRows).nc).toBe(pageTally(goodRows).nc + 1);
+    expect(tallyRows(badRows).nc).toBe(tallyRows(goodRows).nc + 1);
     expect(goodRows.find((r) => r.id === "11.2")?.decidedBy).toBeUndefined();
     expect(badRows.find((r) => r.id === "11.2")?.decidedBy).toBe("agent");
   });
@@ -397,9 +398,9 @@ describe("two pages judged from source carry their own rates (#156)", () => {
     const audit = ruled(sourcePages());
     const home = rowsOf(audit, "home");
     const about = rowsOf(audit, "about");
-    expect(pageTally(home).nc).toBeGreaterThan(0);
-    expect(pageTally(about).nc).toBe(0);
-    expect(pageTally(home).c).toBeGreaterThan(0);
+    expect(tallyRows(home).nc).toBeGreaterThan(0);
+    expect(tallyRows(about).nc).toBe(0);
+    expect(tallyRows(home).c).toBeGreaterThan(0);
     // An agent ruled these pages: they have counts, and no rate (#243).
     expect(pageRate(home, conformityStatus(audit, "rgaa"))).toBeNull();
     expect(pageRate(about, conformityStatus(audit, "rgaa"))).toBeNull();
@@ -409,7 +410,7 @@ describe("two pages judged from source carry their own rates (#156)", () => {
     const audit = ruled(sourcePages());
     for (const id of ["home", "about"]) {
       const rows = rowsOf(audit, id);
-      const open = pageTally(rows).manual;
+      const open = tallyRows(rows).manual;
       expect(open).toBeGreaterThan(0);
       expect(pageStanding(rows, conformityStatus(audit, "rgaa"), "fr")).toMatch(new RegExp(`^\\d+ C .*· \\d+ NC · ${open} à évaluer$`));
     }
@@ -433,7 +434,7 @@ describe("two pages judged from source carry their own rates (#156)", () => {
 
   it("has no rate on a page where nothing was decided — never 100 %", () => {
     const audit = sourcePages();
-    const t = pageTally(rowsOf(audit, "about"));
+    const t = tallyRows(rowsOf(audit, "about"));
     expect(t.c - t.na + t.nc).toBe(0);
     expect(pageRate(rowsOf(audit, "about"), conformityStatus(audit, "rgaa"))).toBeNull();
     expect(pageStanding(rowsOf(audit, "about"), conformityStatus(audit, "rgaa"), "en")).not.toMatch(/%/);

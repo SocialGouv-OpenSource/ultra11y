@@ -12,7 +12,21 @@
 
 ## Taux de conformité
 
-Taux de conformité = **critères conformes ÷ critères applicables × 100**.
+Taux de conformité = **critères conformes ÷ critères applicables × 100**, où les critères
+applicables sont les conformes et les non conformes. Un critère non applicable n’entre dans aucun
+des deux termes : 36 C, 21 NC et 49 NA donnent 36 ÷ 57 (63 %), jamais 36 ÷ 106. Un dénominateur
+vide ne donne pas de taux, ni 100 % ni 0 %.
+
+Deux chiffres portent sur l’échantillon, avec cette même formule (`src/rates.ts`) :
+
+- le **taux global** compte chaque critère une seule fois sur tout l’échantillon : non conforme dès
+  qu’une page, ou l’un de ses états de parcours, l’est ;
+- le **taux moyen** est la moyenne arithmétique, non pondérée, des taux des pages de l’échantillon.
+  Un état de parcours alimente sa page et n’en ajoute jamais une ; une page où rien n’est applicable
+  n’entre pas dans la moyenne.
+
+L’arrondi, au pour cent entier, se fait une seule fois, à la fin ; les seuils de niveau se lisent sur
+les opérandes, pas sur le pourcentage arrondi.
 
 **Un taux ou un niveau n’est publié qu’après une validation humaine complète** : chaque critère
 du référentiel décidé par un auditeur **nommé** (`decidedBy: "human"` avec `auditor.name`),
@@ -26,6 +40,7 @@ rapport, annexe, HTML, grille, fiches, PRD, serveur local, JSON et `check`.
 | Diagnostic du moteur seul, de l’agent (même complet), ou mixte | « non validé — taux indisponible » et les nombres de critères |
 | Relecture humaine partielle ou par sondage | « non validé — taux indisponible », et combien de critères sont confirmés |
 | Grille validée, mais échantillon incomplet (aucune page, page lue par sa source, redirigée, audit d’un diff ou tronqué) | « non validé — taux indisponible », périmètre incomplet |
+| Grille validée, mais preuves d’une page modifiées, remplacées ou supprimées depuis l’audit | « non validé — taux indisponible », et le nombre de pages à recapturer |
 | Grille validée où aucun critère n’est applicable | « validé, aucun critère applicable — taux indisponible » |
 | Audit écrit par une version sans provenance | Lisible, jamais requalifié en audit validé |
 
@@ -37,7 +52,8 @@ donc « non validé », même quand un auditeur a tranché tout le reste. N’é
 contourner ce refus : dites que le taux n’est pas disponible.
 
 Le moteur calcule aussi le **taux de réussite des contrôles statiques automatiques**, sur le
-petit sous-ensemble qu’il peut trancher seul : `C ÷ (C + NC)`. Ce n’est **pas** un taux de
+petit sous-ensemble qu’il peut trancher seul : `C ÷ (C + NC)`, les critères sans sujet exclus ;
+`null` si rien d’applicable n’a été tranché. Ce n’est **pas** un taux de
 conformité : il reste dans le JSON, sous le nom `automaticPassRatePct`, et n’est imprimé nulle
 part. Les documents et les synthèses console affichent des nombres : `decided/total`, la
 répartition par provenance (`engine`, `scan`, `agent`, `human`) et ce qui reste à évaluer. Cela

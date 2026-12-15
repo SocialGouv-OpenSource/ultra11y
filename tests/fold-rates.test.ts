@@ -12,8 +12,9 @@ import { type AdjudicationItem, buildAdjudicationWorklist } from "../src/adjudic
 import { runAudit } from "../src/audit.js";
 import { main } from "../src/cli.js";
 import { conformityStatus, runTally } from "../src/conformity.js";
+import { automaticPassRate } from "../src/rates.js";
 import { jsonRates } from "../src/report.js";
-import { derivePackResults, packAutomaticPassRatePct } from "../src/standards/index.js";
+import { derivePackResults } from "../src/standards/index.js";
 
 const BAD = new URL("./fixtures/non-conforming/bad.html", import.meta.url).pathname;
 const dir = mkdtempSync(join(tmpdir(), "u11y-fold-rates-"));
@@ -33,7 +34,7 @@ describe("jsonRates", () => {
 
   it("under a pack: the pack's own automatic rate, its counts, and the conformity answer", () => {
     expect(jsonRates(audit, "rgaa")).toEqual({
-      automaticPassRatePct: packAutomaticPassRatePct(derivePackResults(audit, "rgaa")),
+      automaticPassRatePct: automaticPassRate(derivePackResults(audit, "rgaa")),
       conformanceRatePct: null,
       conformity: conformityStatus(audit, "rgaa"),
       criteria: { ...runTally(audit, "rgaa"), total: 106 },
@@ -60,7 +61,7 @@ describe("verify --apply --json", () => {
 
     expect(j).not.toHaveProperty("conformancePct");
     // Frozen against judgements: the agent's conformities do not move it.
-    expect(j.automaticPassRatePct).toBe(packAutomaticPassRatePct(derivePackResults(audit, "rgaa")));
+    expect(j.automaticPassRatePct).toBe(automaticPassRate(derivePackResults(audit, "rgaa")));
     expect(j.criteria.c).toBeGreaterThan(runTally(audit, "rgaa").c);
     expect(j.conformanceRatePct).toBeNull();
     expect(j.conformity).toMatchObject({ status: "unavailable", humanDecided: 0 });

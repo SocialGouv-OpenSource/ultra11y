@@ -255,7 +255,9 @@ les dossiers et le HTML sont des documents pour une personne ; celui-ci est l’
 qu’un job ultérieur, un badge ou un tableau de bord peut lire sans rien re-dériver, et la sortie
 standard seule ne peut pas les servir — en CI, l’appelant est une étape d’orchestrateur, et une
 matrice critère × page ne tient pas dans une sortie d’étape. Sa forme est `{ pages: [{ id, name, url, basis, kind?, journey?, criteria: [{ id, status, decidedBy }],
-automaticPassRatePct, conformanceRatePct, decided, total }], unattributed, conformity, averageRate }`.
+automaticPassRatePct, conformanceRatePct, validated, applicable, decided, total }], unattributed, conformity, averageRate }`.
+`validated ÷ applicable` sont les opérandes de `conformanceRatePct`, sous un pack uniquement ;
+`decided/total` est une couverture (les non applicables y sont comptés), jamais un dénominateur de taux.
 `conformity` dit si un taux peut être publié (voir `methodology.md`) ; tant que non,
 `conformanceRatePct` est `null` sur chaque page et `averageRate.pct` aussi. `kind` est absent pour une page
 de l’échantillon, `journey-state` pour un état enregistré par un parcours rejoué (`journey`

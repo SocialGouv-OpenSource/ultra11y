@@ -345,8 +345,8 @@ describe("renderPackReport (derived RGAA view)", () => {
 // which are a different basis and can diverge from it.
 describe("the automatic checks are counted over the active standard's own criteria (Task #9)", () => {
   const line = (md: string) => md.split("\n").find((l) => l.includes("Vérifications automatiques (moteur seul)"));
-  const decidedAlone = (rows: { status: string; decidedBy?: string; judgment?: boolean }[]) => [
-    rows.filter((r) => r.status === "C" && !r.judgment).length,
+  const decidedAlone = (rows: { status: string; decidedBy?: string; inapplicable?: boolean }[]) => [
+    rows.filter((r) => r.status === "C" && !r.inapplicable).length,
     rows.filter((r) => r.status === "NC").length,
   ];
 

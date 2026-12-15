@@ -21,6 +21,7 @@ import type {
   Status,
   GuidelineTally,
 } from "./types.js";
+import { automaticPassRate } from "./rates.js";
 import { VERSION, SCHEMA_VERSION } from "./types.js";
 import { allSC, allGuidelines } from "./wcag.js";
 import { parseSource } from "./parse/source.js";
@@ -1186,10 +1187,6 @@ function finalize(acc: Accum, inputs: string[], extra: FinalizeExtra = {}): Audi
     };
   });
 
-  const decided = criteria.filter((c) => c.status === "C" || c.status === "NC");
-  const conform = decided.filter((c) => c.status === "C").length;
-  const automaticPassRatePct = decided.length === 0 ? 100 : Math.round((conform / decided.length) * 100);
-
   return {
     tool: "ultra11y",
     standard: "wcag",
@@ -1242,7 +1239,7 @@ function finalize(acc: Accum, inputs: string[], extra: FinalizeExtra = {}): Audi
     ...(acc.documents.length ? { documents: acc.documents.map((d) => d.audit) } : {}),
     ...(documentFindings.length ? { documentFindings } : {}),
     residualRisks,
-    automaticPassRatePct,
+    automaticPassRatePct: automaticPassRate(criteria),
   };
 }
 

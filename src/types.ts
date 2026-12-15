@@ -922,13 +922,17 @@ export interface PageResult {
   // the denominator was empty, not the defect list. Readers must render `—`, never a number, and
   // must show `decided/total` beside it so the figure can never be quoted without its basis.
   //
-  // AUTOMATIC: C ÷ (C + NC), the ruled conformities left out. JSON only, never printed in a
+  // AUTOMATIC: C ÷ (C + NC), the ruled conformities and the criteria with no subject left out. JSON only, never printed in a
   // document a person reads, and never a conformity rate.
   automaticPassRatePct: number | null;
   /** Under a country standard only (`pagesForStandard`): the page's own conformity rate, null
    *  until the whole audit is validated by named humans (src/conformity.ts). */
   conformanceRatePct?: number | null;
-  decided: number; // criteria this page actually decided (C + NC) — the rate's denominator
+  /** Under a country standard only: the operands of `conformanceRatePct`, `validated ÷ applicable`
+   *  (src/rates.ts). Present whether or not the rate is: they are counts. */
+  validated?: number;
+  applicable?: number;
+  decided: number; // criteria this page actually decided (C + NC, NA included) — coverage, never the rate's denominator
   total: number; // criteria in scope for this page under the active standard
 }
 
@@ -1177,9 +1181,10 @@ export interface AuditResult {
   documentFindings?: Finding[];
   residualRisks: ResidualRisk[];
   // Automatic static-check pass rate over the machine-DECIDABLE SCs only (the small
-  // static set + any judgment SC that fired a definite NC). NOT a full conformance
+  // static set + any judgment SC that fired a definite NC), the ones with no subject left out;
+  // null when it decided nothing applicable (src/rates.ts). NOT a full conformance
   // rate — most SCs are needs-rendering/judgment and stay manual (residual risk).
-  automaticPassRatePct: number;
+  automaticPassRatePct: number | null;
   // Set once `verify --apply <adjudication>` has folded an AI adjudication of the manual
   // criteria back into the audit (src/adjudicate.ts). `stillManual` = criteria the agent
   // left as an explicit residual (needs a rendered DOM → `scan`, or genuinely undecidable).
@@ -1559,7 +1564,7 @@ export interface PackAuditResult {
   findings: PackFinding[];
   residualRisks: ResidualRisk[];
   /** Engine-only pass rate over the pack's criteria. Not a conformity rate. */
-  automaticPassRatePct: number;
+  automaticPassRatePct: number | null;
   /** Whether a conformity rate may be published, and the rate when it may. Derived when the
    *  document is written; readers derive it again rather than trust it. */
   conformity: ConformityStatus;
