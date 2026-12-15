@@ -212,6 +212,29 @@ pas *« il n’y a rien »*, et la différence est tout l’enjeu.
 RGAA 10.7 était déjà atteignable via la sonde en direct de `scan` (`dyn-focus-visible`), qui
 nécessite un navigateur et une application lancée. La voie du CSSOM le décide **hors ligne**.
 
+### Ce que l’état capturé expose, et ce qu’il n’expose pas
+
+Le DOM contient aussi ce que l’état ne montre pas : la copie mobile d’un formulaire, une fenêtre
+encore fermée, une diapositive hors du cadre. Pour chaque élément, `audit` distingue donc trois
+propriétés indépendantes, lues dans les styles et les boîtes de CETTE capture (les media queries y
+sont déjà appliquées) : **visible**, **exposé aux technologies d’assistance**, **atteignable avec
+Tab**. Chacune vaut oui, non ou inconnu, et seul un « non » écarte quelque chose.
+
+- Chaque règle retient la propriété dont son test a besoin : le contraste regarde ce qui est
+  visible, l’étiquette d’un champ ce qui est exposé. Rien n’est filtré globalement : un texte masqué
+  référencé par `aria-labelledby` nomme toujours son champ, et un élément atteignable au clavier sous
+  `aria-hidden` reste signalé.
+- Un défaut trouvé sur un contenu que l’état n’expose pas n’est pas un constat de cet état. Il
+  n’est pas perdu : sa règle est notée dans `scope.pageCoverage.<page>.unexplored`, et le critère
+  reste **à évaluer**, en nommant l’élément, tant qu’aucune capture de la même adresse ne l’a
+  montré. Enregistrer la fenêtre ouverte (`journey run`) ou l’autre largeur d’écran suffit.
+- Dans les briefs d’arbitrage, un élément non exposé porte la mention « in this state: not visible,
+  not exposed to assistive technology… » et n’est jamais confondu avec sa copie visible.
+
+Une capture sans `styles.json` ni `boxes.json` ne dit que ce que le balisage masque lui-même
+(`hidden`, `aria-hidden`, style en ligne) ; le reste est inconnu. Deux limites : la capture ne dit
+pas si une fenêtre ouverte est modale, ni si un `clip-path` ou un autre élément recouvre le contenu.
+
 ### Ce qui rend ce niveau digne de confiance
 
 Il peut dire « non conforme » parce qu’il peut aussi dire **« je ne sais pas »**. Chacun de ces

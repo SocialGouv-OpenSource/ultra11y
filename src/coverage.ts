@@ -36,6 +36,9 @@ import type { AuditResult, PageCoverage } from "./types.js";
  *  half would refuse. */
 export function renderedProvesOn(sc: string, cov: PageCoverage | undefined): boolean {
   if (!cov) return false;
+  // CONTENT NO STATE HAS SHOWN (#252). Axe and the probes looked at what the capture exposed, as
+  // they should; a closed dialog whose text would fail is then neither measured nor sound.
+  if (cov.unexplored?.some((ruleId) => renderedRulesFor(sc).includes(ruleId))) return false;
   // A LIVE PROBE is the other way a criterion gets measured, and for several it is the only
   // way: zoom, reflow, text spacing, hover and focus visibility are properties of a page being
   // acted on, which no digest can settle.
@@ -68,6 +71,11 @@ export function unionCoverage(audit: AuditResult): PageCoverage | undefined {
   };
 }
 
+const unexploredOf = (entries: PageCoverage[]): Pick<PageCoverage, "unexplored"> => {
+  const ids = [...new Set(entries.flatMap((c) => c.unexplored ?? []))].sort();
+  return ids.length ? { unexplored: ids } : {};
+};
+
 /** What the WHOLE run may conclude from: the intersection across every page in scope.
  *
  *  One page whose collector truncated, whose style digest failed verification or whose
@@ -84,6 +92,8 @@ export function intersectCoverage(audit: AuditResult): PageCoverage | undefined 
     axe: entries.every((c) => c.axe === true),
     rules: onEvery((c) => c.rules),
     scs: onEvery((c) => c.scs),
+    // The other way round: one page holding something nobody has seen is enough.
+    ...unexploredOf(entries),
   };
 }
 
@@ -141,5 +151,6 @@ export function criterionMeasuredOn(ruleIds: string[] | undefined, scs: string[]
   const docRules = docSignalRuleIds();
   const inThisRun = ruleIds.filter((id) => ruleRanOn(id, ran, scs, docRules));
   if (!inThisRun.length) return false;
+  if (ruleIds.some((id) => cov.unexplored?.includes(id))) return false;
   return inThisRun.every((id) => ruleRanOn(id, cov, scs, docRules));
 }

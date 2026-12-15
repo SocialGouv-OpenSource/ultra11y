@@ -78,8 +78,8 @@ const cssGeneratedContentInformative: Rule = {
 type SpacingProperty = "letter-spacing" | "word-spacing" | "line-height";
 
 const INPUTS_WITHOUT_TEXT = new Set(["hidden", "checkbox", "radio", "range", "color", "file", "image", "button"]);
-function hasRelevantText(el: El): boolean {
-  if (visuallyRenderedText(el)) return true;
+function hasRelevantText(el: El, doc: Doc): boolean {
+  if (visuallyRenderedText(el, doc)) return true;
   // Text-like inputs may be empty in source and receive user text at runtime; submit/reset
   // controls also expose a user-agent label. Spacing restrictions apply to that text.
   if (el.tag === "input") return !INPUTS_WITHOUT_TEXT.has((attr(el, "type") ?? "text").trim().toLowerCase());
@@ -100,11 +100,11 @@ function spacingImportantRule(id: string, property: SpacingProperty, minimum: nu
       const escaped = property.replace("-", "\\-");
       const declaration = new RegExp(`(?:^|;)\\s*${escaped}\\s*:\\s*([^;!]+)\\s*!important(?=\\s*;|$)`, "gi");
       for (const el of doc.elements) {
-        if (["script", "style", "svg", "canvas", "video", "img"].includes(el.tag) || isDisplayHidden(el)) continue;
+        if (["script", "style", "svg", "canvas", "video", "img"].includes(el.tag) || isDisplayHidden(el, doc)) continue;
         // Text-spacing only applies to passages of text. A declaration on an empty layout
         // wrapper, media-only node, or hidden/aria-hidden decoration cannot itself prove a
         // failure; a visible descendant makes the inherited restriction relevant again.
-        if (!hasRelevantText(el)) continue;
+        if (!hasRelevantText(el, doc)) continue;
         const style = attr(el, "style") ?? "";
         // Visually-hidden/off-canvas text and a scroll container cannot lose visible text
         // through spacing. These are ACT inapplicable cases, not conforming exceptions.

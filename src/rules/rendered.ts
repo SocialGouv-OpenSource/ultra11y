@@ -13,6 +13,7 @@
 // trustworthy: it can say "non-conforming" because it can also say "I don't know".
 import { readFileSync } from "node:fs";
 import { contrastRatio, parseColor, type RGBA } from "../color.js";
+import { exposureOf, ordinalsOf } from "../exposure.js";
 import { attr, visibleText, type Doc, type El } from "../parse/html.js";
 import { decodePng, dominantBackground, type Image } from "../pixel.js";
 import type { RenderSignals, StyleEntry } from "../types.js";
@@ -41,18 +42,11 @@ function inactive(el: El): boolean {
   return false;
 }
 
-/** Is this element painted at all? An invisible element cannot fail a contrast criterion. */
-function invisible(css: Record<string, string>): boolean {
-  if (css.display === "none" || css.visibility === "hidden") return true;
-  const op = Number.parseFloat(css.opacity ?? "1");
-  return Number.isFinite(op) && op === 0;
-}
-
 /** The effective background behind an element: the nearest ancestor (self included) whose
  *  computed `background-color` is opaque. Returns `undefined` when no ancestor resolves —
  *  typically because the real backdrop is an image or gradient, which the CSSOM cannot
  *  express. That is a genuine "unknown", handed to the pixel pass rather than assumed white. */
-function backdropOf(doc: Doc, index: Map<El, number>, el: El): { color: RGBA; fromImage: boolean } | undefined {
+function backdropOf(doc: Doc, index: ReadonlyMap<El, number>, el: El): { color: RGBA; fromImage: boolean } | undefined {
   for (let p: El | null = el; p; p = p.parent) {
     const i = index.get(p);
     if (i === undefined) continue;
@@ -78,25 +72,18 @@ function isLargeText(css: Record<string, string>): boolean {
   return px >= 24 || (px >= 18.66 && bold);
 }
 
-/** Index every element by its position in document order — the join key the signals use. */
-function elementIndex(doc: Doc): Map<El, number> {
-  const m = new Map<El, number>();
-  doc.elements.forEach((el, i) => m.set(el, i));
-  return m;
-}
-
 /** Every visible text element whose computed colour and backdrop both resolve, with the ratio
  *  the browser's own values give. The PASSING half of what `rendered-contrast` measures: an
  *  adjudicator can rule RGAA 3.2 conforming only by citing the pairs it was shown, and the rule
  *  alone hands over the failures and nothing else. */
 export function computedTextPairs(doc: Doc): { el: El; fg: RGBA; bg: RGBA; ratio: number; large: boolean }[] {
   if (!doc.signals?.styles) return [];
-  const index = elementIndex(doc);
+  const index = ordinalsOf(doc);
   const out: { el: El; fg: RGBA; bg: RGBA; ratio: number; large: boolean }[] = [];
   for (const [el, i] of index) {
     if (SKIP_TAGS.has(el.tag) || !hasDirectText(el)) continue;
     const css = styleAt(doc, i)?.css;
-    if (!css || invisible(css)) continue;
+    if (!css || exposureOf(el, doc).visual === "no") continue;
     const fg = parseColor(css.color ?? "");
     if (!fg || fg.a < 1) continue;
     const bd = backdropOf(doc, index, el);
@@ -112,14 +99,15 @@ const renderedContrast: Rule = {
   id: "rendered-contrast",
   criteria: ["1.4.3"],
   severity: "majeur",
+  exposure: "visual",
   run(doc: Doc): RuleFinding[] {
     if (!doc.signals?.styles) return [];
-    const index = elementIndex(doc);
+    const index = ordinalsOf(doc);
     const out: RuleFinding[] = [];
     for (const [el, i] of index) {
       if (SKIP_TAGS.has(el.tag) || !hasDirectText(el) || inactive(el)) continue;
       const css = styleAt(doc, i)?.css;
-      if (!css || invisible(css)) continue;
+      if (!css) continue;
       const fg = parseColor(css.color ?? "");
       if (!fg || fg.a < 1) continue; // translucent text: the composite is the pixel pass's job
       const bd = backdropOf(doc, index, el);
@@ -150,6 +138,7 @@ const renderedContrastPixel: Rule = {
   id: "rendered-contrast-pixel",
   criteria: ["1.4.3"],
   severity: "majeur",
+  exposure: "visual",
   run(doc: Doc): RuleFinding[] {
     const shot = doc.signals?.screenshot;
     const boxes = doc.signals?.boxes;
@@ -162,12 +151,12 @@ const renderedContrastPixel: Rule = {
     }
     if (!img) return [];
 
-    const index = elementIndex(doc);
+    const index = ordinalsOf(doc);
     const out: RuleFinding[] = [];
     for (const [el, i] of index) {
       if (SKIP_TAGS.has(el.tag) || !hasDirectText(el) || inactive(el)) continue;
       const css = styleAt(doc, i)?.css;
-      if (!css || invisible(css)) continue;
+      if (!css) continue;
       // Only where the CSSOM could NOT answer — otherwise renderedContrast already decided,
       // and reporting twice on one element would double-count the same defect.
       if (backdropOf(doc, index, el)) continue;
@@ -236,9 +225,10 @@ const renderedLinkColourOnly: Rule = {
   id: "rendered-link-colour-only",
   criteria: ["1.4.1"],
   severity: "majeur",
+  exposure: "visual",
   run(doc: Doc): RuleFinding[] {
     if (!doc.signals?.styles) return [];
-    const index = elementIndex(doc);
+    const index = ordinalsOf(doc);
     const out: RuleFinding[] = [];
     for (const [el, i] of index) {
       if (el.tag !== "a" || !hasDirectText(el)) continue;
@@ -251,7 +241,7 @@ const renderedLinkColourOnly: Rule = {
       const css = styleAt(doc, i)?.css;
       const pi = index.get(parent);
       const parentCss = pi === undefined ? undefined : styleAt(doc, pi)?.css;
-      if (!css || !parentCss || invisible(css)) continue;
+      if (!css || !parentCss) continue;
       if (hasNonColourAffordance(css, parentCss)) continue;
       const linkColor = parseColor(css.color ?? "");
       const textColor = parseColor(parentCss.color ?? "");
@@ -302,9 +292,10 @@ const renderedNonTextContrast: Rule = {
   id: "rendered-nontext-contrast",
   criteria: ["1.4.11"],
   severity: "majeur",
+  exposure: "visual",
   run(doc: Doc): RuleFinding[] {
     if (!doc.signals?.styles) return [];
-    const index = elementIndex(doc);
+    const index = ordinalsOf(doc);
     const out: RuleFinding[] = [];
     for (const [el, i] of index) {
       if (!BOUNDED_CONTROLS.has(el.tag) || inactive(el)) continue;
@@ -316,7 +307,7 @@ const renderedNonTextContrast: Rule = {
       if (el.tag === "button" && WORD.test(visibleText(el))) continue;
       if (el.tag === "input" && ["button", "submit", "reset"].includes(type) && WORD.test(el.attribs.value ?? "")) continue;
       const css = styleAt(doc, i)?.css;
-      if (!css || invisible(css)) continue;
+      if (!css) continue;
       // A visually hidden control (sr-only class, or a box of at most 1×1 px) has nothing visible
       // to delimit: the control a sighted user operates is another element (#118).
       if (VISUALLY_HIDDEN_CLASS.test(el.attribs.class ?? "")) continue;

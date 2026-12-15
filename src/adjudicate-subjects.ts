@@ -36,10 +36,11 @@ import {
   snippet as elSnippet,
   textContent,
 } from "./parse/html.js";
+import { exposureOf, isCapture, isDisplayHidden, isTabStop } from "./exposure.js";
 import { parseInlineStyle } from "./color.js";
 import type { Evidence } from "./adjudicate.js";
 import { AXE_WCAG } from "./axe-map.js";
-import { accessibleName, isDisplayHidden, isPresentational, labelledbyResolvesEmpty, visibleLabelText } from "./name.js";
+import { accessibleName, isPresentational, labelledbyResolvesEmpty, visibleLabelText } from "./name.js";
 import { enclosingControl, namesItself } from "./rules/images.js";
 import { type ContentZone, type Shown, contentZones, landmarkRole, landmarkZones, shownIn, shownMainTags } from "./landmarks.js";
 import { doctypeOf } from "./rules/mandatory.js";
@@ -129,15 +130,33 @@ function markupOf(el: El, extra?: string[]): string[] {
   return [...out];
 }
 
+/** Elements that show nothing by nature: their absence from the screen is no state. */
+const NEVER_SHOWN = new Set(["html", "head", "title", "meta", "link", "script", "style", "template", "noscript", "area", "source", "track", "param"]);
+
+/** WHAT THE CAPTURED STATE DOES NOT EXPOSE of an anchor (#252), stated on the anchor and part of
+ *  its class: a hidden copy of a field never stands for the visible one, nor its label. Nothing is
+ *  withheld from the judge, who needs the hidden content for the criteria that are about it. */
+function stateNote(doc: Doc, el: El): string | undefined {
+  if (!isCapture(doc) || NEVER_SHOWN.has(el.tag)) return undefined;
+  const is = exposureOf(el, doc);
+  if (is.visual !== "no" && is.at !== "no") return undefined;
+  const lost = [is.visual === "no" ? "not visible" : "", is.at === "no" ? "not exposed to assistive technology" : ""].filter(Boolean);
+  const still = [is.visual === "yes" ? "visible" : "", is.at === "yes" ? "exposed to assistive technology" : "", is.tab === "yes" ? "reachable by Tab" : ""];
+  const kept = still.filter(Boolean);
+  const away = is.visual === "no" && is.at === "no";
+  return `in this state: ${lost.join(", ")}${isTabStop(el) && is.tab === "no" ? ", not reachable by Tab" : ""}${kept.length ? `; still ${kept.join(", ")}` : ""}${away ? " — outside this state's visible content: judge it in a state that shows it" : ""}`;
+}
+
 function h(doc: Doc, el: El, note: string, cls?: string, markupExtra?: string[]): Harvested {
   // EVIDENCE FROM INSIDE A CONSENT PLACEHOLDER OR BANNER IS THE CAPTURE'S STATE, NOT THE PAGE'S
   // CONTENT (#184). Tagged on every anchor, whatever subject harvested it, so the DSFR
   // « Youtube est désactivé » `p.fr-h6` reaches the 9.1 adjudicator saying what it is.
   const consent = consentContainerOf(el);
-  const tagged = consent ? `${consentNote(consent.kind, consent.vendor)} ${note}` : note;
+  const state = stateNote(doc, el);
+  const tagged = `${consent ? `${consentNote(consent.kind, consent.vendor)} ` : ""}${note}${state ? ` [${state}]` : ""}`;
   return {
     ev: { file: doc.file, line: el.line, selector: selectorFor(el), snippet: elSnippet(doc, el, 160), note: tagged },
-    cls: stable(`${cls ?? `${el.tag}|${note}`}${consent ? `|consent-none:${consent.kind}` : ""}`),
+    cls: stable(`${cls ?? `${el.tag}|${note}`}${consent ? `|consent-none:${consent.kind}` : ""}${state ? `|${state}` : ""}`),
     at: el.start,
     markup: markupOf(el, markupExtra),
   };
@@ -341,9 +360,11 @@ function textRuns(doc: Doc): { el: El; text: string }[] {
   return out;
 }
 
-/** Nearest preceding heading text — the context a link/control is read in. */
+/** Nearest preceding heading text — the context a link/control is read in. On a capture, the
+ *  heading of a closed dialog is no context for what the state does expose. */
 function nearestHeading(doc: Doc, el: El): string | undefined {
-  const headings = elementsByTag(doc, "h1", "h2", "h3", "h4", "h5", "h6").filter((x) => x.start < el.start);
+  const shown = isCapture(doc) && !isDisplayHidden(el, doc);
+  const headings = elementsByTag(doc, "h1", "h2", "h3", "h4", "h5", "h6").filter((x) => x.start < el.start && !(shown && isDisplayHidden(x, doc)));
   const last = headings[headings.length - 1];
   return last ? t(last, 80) : undefined;
 }
@@ -674,17 +695,6 @@ const SENSORY =
 const INSTRUCTION =
   /\b(?:cliquez|cliquer|sélectionnez|selectionnez|utilisez|appuyez|touchez|consultez|reportez-vous|remplissez|choisissez|ci-après|ci-contre|ci-dessus|ci-dessous|à droite|à gauche|en haut|en bas|click|select|press|tap|use the|see the|fill in|choose)\b/i;
 
-/** In the sequential tab order, as markup alone can tell. */
-function isTabbable(e: El): boolean {
-  const ti = attr(e, "tabindex");
-  if (ti !== undefined && Number.parseInt(ti, 10) < 0) return false;
-  if (attr(e, "disabled") !== undefined || attr(e, "hidden") !== undefined) return false;
-  if (ti !== undefined) return true;
-  if (e.tag === "a" || e.tag === "area") return attr(e, "href") !== undefined;
-  if (e.tag === "input") return (attr(e, "type") ?? "").toLowerCase() !== "hidden";
-  return ["button", "select", "textarea", "iframe", "summary"].includes(e.tag) || (attr(e, "contenteditable") ?? "false") !== "false";
-}
-
 /** What the RENDERED tier measured for one success criterion on a captured page: the live
  *  probe (ran, how many issues, or why it was skipped), the offline rendered rules that ran,
  *  and axe-core's verdict for that criterion. A measurement that found nothing is exactly what
@@ -936,13 +946,13 @@ function imagesOf(d: Doc): Harvested[] {
   if (!elements.length) return [];
 
   const index = new Map(d.elements.map((e, i) => [e, i] as const));
-  const headings = d.elements.filter((e) => isHeading(e) && !isDisplayHidden(e));
+  const headings = d.elements.filter((e) => isHeading(e) && !isDisplayHidden(e, d));
   // One image grid reads the same neighbours over and over.
   const texts = new Map<El, string>();
   const textOf = (e: El): string => {
     let text = texts.get(e);
     if (text === undefined) {
-      text = isDisplayHidden(e) ? "" : collapsed(renderedText(d, e));
+      text = isDisplayHidden(e, d) ? "" : collapsed(renderedText(d, e));
       texts.set(e, text);
     }
     return text;
@@ -1005,7 +1015,7 @@ function imagesOf(d: Doc): Harvested[] {
         const cardHeadings = block && block.tag !== "main" && block.tag !== "body" ? headings.filter((x) => ancestors(x).includes(block)) : [];
         const near: [string, string][] = [
           ["the caption", caption],
-          [`the text of its own <${control?.tag}>`, control ? visibleLabelText(control) : ""],
+          [`the text of its own <${control?.tag}>`, control ? visibleLabelText(control, d) : ""],
           ...(under ? [["the heading", textOf(under)] as [string, string]] : []),
           ...cardHeadings.map((x): [string, string] => ["the heading", textOf(x)]),
           ...[before, after].flatMap((x): [string, string][] => (x ? [[x.heading ? "the heading" : "the text beside it", x.text]] : [])),
@@ -1058,7 +1068,7 @@ function imagesOf(d: Doc): Harvested[] {
         : "";
     const displayed =
       // An <area> never has a box of its own.
-      (box && e.tag !== "area" && (box.w === 0 || box.h === 0)) || isDisplayHidden(e)
+      (box && e.tag !== "area" && (box.w === 0 || box.h === 0)) || isDisplayHidden(e, d)
         ? "; not displayed in this state"
         : box && box.w > 0
           ? `; ${box.w}x${box.h} px${d.signals?.screenshot ? ` at ${box.x},${box.y} of screen.png` : ""}`
@@ -2862,7 +2872,7 @@ export const SUBJECTS: Record<string, Subject> = {
   // document, on the first focusable, so the population is one decision per page.
   tabOrder: (docs) =>
     docs.flatMap((d) => {
-      const focusables = d.elements.filter(isTabbable);
+      const focusables = d.elements.filter((e) => isTabStop(e) && exposureOf(e, d).tab !== "no");
       if (!focusables.length) return [];
       const order = focusables
         .slice(0, 15)

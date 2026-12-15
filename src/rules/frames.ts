@@ -8,11 +8,12 @@ const iframeTitleMissing: Rule = {
   id: "iframe-title-missing",
   criteria: ["4.1.2"],
   severity: "bloquant",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
       if (el.tag !== "iframe") continue;
-      if (isNameExempt(el)) continue; // not exposed, or explicitly presentational
+      if (isNameExempt(el, doc)) continue; // not exposed, or explicitly presentational
       const title = (attr(el, "title") ?? "").trim();
       const aria = (attr(el, "aria-label") ?? "").trim();
       // aria-labelledby is the highest-precedence accname source. A present value names the

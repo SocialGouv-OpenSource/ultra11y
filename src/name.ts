@@ -4,6 +4,10 @@
 import type { Doc, El, HNode } from "./parse/html.js";
 import { attr, hasAttr, boundAttr, hasBoundAttr, descendants, ancestors, allIds } from "./parse/html.js";
 import { isIntrinsic } from "./parse/jsx-bridge.js";
+import { hiddenInSource, hidesSubtree, isHiddenFromAT } from "./exposure.js";
+
+// What is hidden, and from whom, is answered by src/exposure.ts alone.
+export { isDisplayHidden, isHiddenFromAT } from "./exposure.js";
 
 const collapse = (s: string): string => s.replace(/\s+/g, " ").trim();
 const BUTTON_INPUT = new Set(["button", "submit", "reset"]);
@@ -18,41 +22,6 @@ export function isButtonInput(el: El): boolean {
  *  anything). Rules that assert "this element is empty / unnamed" must bail on these. */
 export function mayInjectContent(el: El): boolean {
   return descendants(el).some((d) => d.tag === "slot" || (d.tag !== "#fragment" && !isIntrinsic(d.tag)));
-}
-
-// Inline style declarations that take an element (and its subtree) out of the
-// accessibility tree entirely. Only INLINE styles are visible to a static parse — a
-// class-driven `display:none` is invisible here, which is why this stays a narrow,
-// high-confidence suppression rather than a general visibility model.
-const HIDDEN_STYLE = /(^|;)\s*(display\s*:\s*none|visibility\s*:\s*(hidden|collapse))\s*(;|$)/i;
-
-function isLocallyDisplayHidden(el: El): boolean {
-  const hidden = attr(el, "hidden");
-  // A literal HTML/JSX boolean attribute is definitely hidden. A JSX expression such as
-  // `hidden={busy}` is conditional, though: treating mere attribute presence as always
-  // hidden can erase the only possible label of a control and create a false positive.
-  const staticallyHidden = hidden !== undefined && !hidden.includes("{");
-  return staticallyHidden || HIDDEN_STYLE.test(attr(el, "style") ?? "");
-}
-
-/** Is the element not rendered at all — `[hidden]`, or an inline `display:none` /
- *  `visibility:hidden` on itself or an ancestor? Such an element is in no focus order and
- *  exposes nothing, whatever its ARIA says. */
-export function isDisplayHidden(el: El): boolean {
-  for (const node of [el, ...ancestors(el)]) {
-    if (isLocallyDisplayHidden(node)) return true;
-  }
-  return false;
-}
-
-/** Is this element removed from the accessibility tree by something the source shows —
- *  `hidden`, an inline `display:none`/`visibility:hidden`, or an `aria-hidden="true"`
- *  ancestor? Such an element exposes no name to anyone, so a rule demanding one would be
- *  reporting a defect nobody can experience. (`aria-hidden` on the element ITSELF is
- *  included; a rule whose subject IS aria-hidden must use `isDisplayHidden` instead.) */
-export function isHiddenFromAT(el: El): boolean {
-  if (isDisplayHidden(el)) return true;
-  return [el, ...ancestors(el)].some((node) => attr(node, "aria-hidden") === "true");
 }
 
 const NATIVE_FOCUSABLE = new Set(["button", "select", "textarea", "iframe", "summary"]);
@@ -85,9 +54,10 @@ export function isPresentational(el: El): boolean {
 /** Should a rule that demands an accessible name stay silent on this element? True when
  *  the element is not in the accessibility tree at all, or is explicitly presentational.
  *  Reporting either would be a defect no user can experience — the precision failure the
- *  W3C ACT corpus catches most often. */
-export function isNameExempt(el: El): boolean {
-  return isHiddenFromAT(el) || isPresentational(el);
+ *  W3C ACT corpus catches most often. On a capture the first half belongs to the rule's
+ *  `exposure: "at"`, which keeps track of what the state left out (src/exposure.ts). */
+export function isNameExempt(el: El, doc: Doc): boolean {
+  return hiddenInSource(el, doc) || isPresentational(el);
 }
 
 /** The name an embedded image contributes to its container's accessible name. Per the
@@ -122,7 +92,7 @@ export function labelledbyResolvesEmpty(el: El, doc: Doc): boolean {
       if (doc.kind !== "html") return false;
       continue;
     }
-    if (nameFromContent(ref, doc, isHiddenFromAT(ref)) || (attr(ref, "aria-label") ?? "").trim()) return false;
+    if (nameFromContent(ref, doc, isHiddenFromAT(ref, doc)) || (attr(ref, "aria-label") ?? "").trim()) return false;
     if (mayInjectContent(ref)) return false;
   }
   return true;
@@ -140,7 +110,7 @@ function nameFromContent(el: El, doc?: Doc, includeHiddenSubtree = false): strin
     // before the image/SVG branches: an aria-hidden image's alt and a hidden SVG's title are
     // hidden too. Only the descendant's own state is checked here because aria-labelledby is
     // allowed to reference a hidden root; its otherwise-exposed descendants still name it.
-    if (!includeHiddenSubtree && (isLocallyDisplayHidden(n) || attr(n, "aria-hidden") === "true")) return;
+    if (!includeHiddenSubtree && (hidesSubtree(n, doc) || attr(n, "aria-hidden") === "true")) return;
     // A descendant that names ITSELF contributes that name (accname 2B/2C, applied to each
     // child of the traversal): `<a href><svg role="img" aria-label="Aide">…</svg></a>` is a link
     // named « Aide », and reading only the svg's <title> called it empty — a decisive RGAA 6.2
@@ -160,7 +130,7 @@ function nameFromContent(el: El, doc?: Doc, includeHiddenSubtree = false): strin
     if (n.tag === "svg") {
       if (isPresentational(n)) return; // role=none on a graphic drops its <title> with it
       const title = descendants(n).find((d) => d.tag === "title");
-      if (title && (includeHiddenSubtree || (!isLocallyDisplayHidden(title) && attr(title, "aria-hidden") !== "true"))) {
+      if (title && (includeHiddenSubtree || (!hidesSubtree(title, doc) && attr(title, "aria-hidden") !== "true"))) {
         out += " " + nameFromContent(title, doc, includeHiddenSubtree);
       }
       return;
@@ -176,7 +146,7 @@ function nameFromContent(el: El, doc?: Doc, includeHiddenSubtree = false): strin
  * Hidden subtrees and aria-hidden decoration (including icon-font/SVG text) are excluded:
  * neither can prove a spoken visible label in a static parse. The rendered tier remains the
  * authority when CSS turns source text into a glyph or otherwise changes what is visible. */
-export function visibleLabelText(el: El): string {
+export function visibleLabelText(el: El, doc: Doc): string {
   let out = "";
   const nonText = new Set(["script", "style", "title", "desc", "noscript", "template", "canvas", "video", "img"]);
   const walk = (n: HNode): void => {
@@ -184,7 +154,7 @@ export function visibleLabelText(el: El): string {
       out += n.data;
       return;
     }
-    if (isLocallyDisplayHidden(n) || attr(n, "aria-hidden") === "true" || nonText.has(n.tag)) return;
+    if (hidesSubtree(n, doc) || attr(n, "aria-hidden") === "true" || nonText.has(n.tag)) return;
     for (const child of n.children) walk(child);
   };
   for (const child of el.children) walk(child);
@@ -209,7 +179,7 @@ const FIELD_DESCENDANT = new Set(["input", "select", "textarea", "button", "data
  *  a form field: hidden subtrees, aria-hidden decoration, hint/sr-only spans and the nested
  *  field itself (a wrapping label contains the <select> whose options are not label text) are
  *  left out, and a visually hidden label (sr-only on itself or a wrapper) has none. Literal text only; a caller must still refuse an interpolated result. */
-export function primaryLabelText(label: El): string {
+export function primaryLabelText(label: El, doc: Doc): string {
   if ([label, ...ancestors(label)].some((e) => VISUALLY_HIDDEN_CLASS.test(attr(e, "class") ?? ""))) return "";
   let out = "";
   const nonText = new Set(["script", "style", "title", "desc", "noscript", "template", "canvas", "video", "img", "svg"]);
@@ -218,7 +188,7 @@ export function primaryLabelText(label: El): string {
       out += n.data;
       return;
     }
-    if (isLocallyDisplayHidden(n) || attr(n, "aria-hidden") === "true" || nonText.has(n.tag) || FIELD_DESCENDANT.has(n.tag)) return;
+    if (hidesSubtree(n, doc) || attr(n, "aria-hidden") === "true" || nonText.has(n.tag) || FIELD_DESCENDANT.has(n.tag)) return;
     if (NOT_INTITULE_CLASS.test(attr(n, "class") ?? "")) return;
     for (const child of n.children) walk(child);
   };
@@ -228,7 +198,7 @@ export function primaryLabelText(label: El): string {
 
 /** Literal text that can visibly paint, regardless of accessibility-tree exposure.
  * `aria-hidden` removes semantics, not pixels; only rendering-hidden subtrees are excluded. */
-export function visuallyRenderedText(el: El): string {
+export function visuallyRenderedText(el: El, doc: Doc): string {
   let out = "";
   const nonText = new Set(["script", "style", "title", "desc", "noscript", "template", "canvas", "video", "img"]);
   const walk = (n: HNode): void => {
@@ -236,7 +206,7 @@ export function visuallyRenderedText(el: El): string {
       out += n.data;
       return;
     }
-    if (isLocallyDisplayHidden(n) || nonText.has(n.tag)) return;
+    if (hidesSubtree(n, doc) || nonText.has(n.tag)) return;
     for (const child of n.children) walk(child);
   };
   for (const child of el.children) walk(child);
@@ -256,7 +226,7 @@ export function labelledbyIsDynamic(el: El): boolean {
 
 /** The text an idref target contributes: its content (a hidden target still names), or its
  *  aria-label. */
-const referencedText = (ref: El, doc: Doc): string => nameFromContent(ref, doc, isHiddenFromAT(ref)) || (attr(ref, "aria-label") ?? "").trim();
+const referencedText = (ref: El, doc: Doc): string => nameFromContent(ref, doc, isHiddenFromAT(ref, doc)) || (attr(ref, "aria-label") ?? "").trim();
 
 function ariaLabelledbyText(el: El, doc: Doc): string {
   const ids = attr(el, "aria-labelledby");
@@ -311,7 +281,7 @@ export function labelLostToDuplicateId(el: El, doc: Doc): { id: string; label: s
  *  another holder of that id (a dialog and its own title) while the first one is elsewhere, or
  *  when `nameless`: the reference leaves the element with no name though another holder has text. */
 export function referenceLostToDuplicateId(el: El, doc: Doc, ids: string[], nameless: boolean): { id: string; got: string; meant: string } | undefined {
-  if (doc.kind !== "html" || inTemplate(el) || isHiddenFromAT(el)) return undefined;
+  if (doc.kind !== "html" || inTemplate(el) || isHiddenFromAT(el, doc)) return undefined;
   const inside = (e: El): boolean => ancestors(e).includes(el);
   for (const id of ids) {
     const [owner, ...others] = idHolders(doc).get(id) ?? [];

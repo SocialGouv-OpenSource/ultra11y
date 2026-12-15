@@ -829,6 +829,10 @@ export interface PageCoverage {
   /** Success criteria a LIVE PROBE measured here (zoom, 320px reflow, text spacing, Tab,
    *  hover). A probe that did not run measured nothing — its silence is never a verdict. */
   scs?: string[];
+  /** Rules that found a defect on content this capture does not expose (a closed dialog, a
+   *  folded panel) and that no other captured state of the page exposes either. The defect is not
+   *  this state's, and nothing these rules feed may be concluded until that content is shown. */
+  unexplored?: string[];
   /** The capture files this page's evidence was read from (`dom.html` aside): `axtree.json`,
    *  `sr.json`, `media.json`, `probes.json`, `axe.json`, `scripts.json`, `screen.png`… What was
    *  seen and how, for the application map annex — never a verdict. */

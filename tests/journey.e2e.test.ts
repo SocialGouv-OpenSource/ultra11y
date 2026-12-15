@@ -11,14 +11,17 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { buildAdjudicationWorklist } from "../src/adjudicate.js";
+import { harvestSubjects } from "../src/adjudicate-subjects.js";
 import { runAudit } from "../src/audit.js";
 import { main } from "../src/cli.js";
 import { buildCollection } from "../src/collection.js";
+import { exposureOf } from "../src/exposure.js";
 import { journeyScopeFor, listJourneyFiles, writeJourneyRuns } from "../src/journey.js";
 import { type JourneyRunResult, runJourneys } from "../src/journey-run.js";
 import { pageScopesFrom } from "../src/pages.js";
+import { parseHtml } from "../src/parse/html.js";
 import { renderJourneys } from "../src/report.js";
-import { PAGES_DIR, readSnapshots } from "../src/snapshot.js";
+import { COLLECT_SNAPSHOT, PAGES_DIR, SNAPSHOT_VERSION, attachSignals, readSnapshots, writeSnapshot } from "../src/snapshot.js";
 import type { AuditResult, JourneyRecord, ScriptsDigest } from "../src/types.js";
 
 const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "journeys");
@@ -325,5 +328,97 @@ describe("journey run — keyboard replay over the fixture SPA", () => {
     const merged = JSON.parse(readFileSync(join(out, "audit-latest.json"), "utf8"));
     expect(merged.scope.journeys.journeys.map((j: JourneyRecord) => j.name)).toEqual(expect.arrayContaining(["broken", "menu", "rapport"]));
     expect(merged.scope.pages.map((p: { id: string }) => p.id)).toContain("menu-01-click-button-rubriques");
+  });
+});
+
+// #252 — one page whose content changes with the viewport and with a dialog, recorded for real:
+// the computed styles and boxes are the browser's, so this is where the reading of them is held.
+describe("what each state exposes, on captures a browser took", () => {
+  const PAGE = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "exposure", "index.html");
+  let dir = "";
+  let site: Server | undefined;
+  const load = (id: string) => {
+    const file = join(dir, PAGES_DIR, id, "dom.html");
+    const doc = parseHtml(readFileSync(file, "utf8"), file);
+    attachSignals(doc);
+    return doc;
+  };
+  const exposed = (id: string, el: string): string => {
+    const doc = load(id);
+    const { visual, at: ax, tab } = exposureOf(doc.byId.get(el)!, doc);
+    return `${visual} ${ax} ${tab}`;
+  };
+  const START = "ouverture-00-start";
+  const OPEN = "ouverture-01-click-css-ouvrir";
+
+  beforeAll(async () => {
+    if (!browserAvailable) return;
+    const html = readFileSync(PAGE);
+    site = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(html);
+    });
+    await new Promise<void>((resolve) => site!.listen(0, "127.0.0.1", resolve));
+    const addr = site.address();
+    const url = typeof addr === "object" && addr ? `http://127.0.0.1:${addr.port}/` : "";
+    dir = mkdtempSync(join(tmpdir(), "u11y-exposure-"));
+    const journey = { name: "ouverture", startUrl: "/", steps: [{ action: "click" as const, target: { css: "#ouvrir" } }] };
+    await runJourneys([{ journey, file: "ouverture.json" }], { root: dir, cwd: process.cwd(), lang: "fr", keyboard: false, baseUrl: url });
+    const browser = await chromium!.launch();
+    const page = await browser.newPage({ viewport: { width: 375, height: 700 } });
+    await page.goto(url);
+    const c = (await page.evaluate(COLLECT_SNAPSHOT)) as Parameters<typeof writeSnapshot>[1] & { url: string };
+    await browser.close();
+    writeSnapshot(dir, { ...c, meta: { v: SNAPSHOT_VERSION, id: "mobile", name: "mobile", url: c.url, viewport: { width: 375, height: 700 } } });
+  }, 180_000);
+  afterAll(() => {
+    site?.close();
+  });
+
+  bit("reads the three properties from what the browser computed", () => {
+    expect(
+      Object.fromEntries(
+        [
+          "evitement",
+          "courriel-bureau",
+          "courriel-mobile",
+          "intitule",
+          "prenom-texte",
+          "option",
+          "resume",
+          "invisible",
+          "tu",
+          "vue-1",
+          "vue-2",
+          "recherche",
+        ].map((e) => [e, exposed(START, e)]),
+      ),
+    ).toEqual({
+      evitement: "no yes yes",
+      "courriel-bureau": "yes yes yes",
+      "courriel-mobile": "no no no",
+      intitule: "no yes no",
+      "prenom-texte": "no no no",
+      option: "no no no",
+      resume: "yes yes yes",
+      invisible: "no no no",
+      tu: "yes no yes",
+      "vue-1": "yes yes yes",
+      "vue-2": "no yes yes",
+      recherche: "no no no",
+    });
+    expect(exposed("mobile", "courriel-bureau")).toBe("no no no");
+    expect(exposed("mobile", "courriel-mobile")).toBe("yes yes yes");
+    expect(exposed(OPEN, "recherche")).toBe("yes yes yes");
+  });
+
+  bit("credits each defect to the states that expose it, and shows the judge the field once it is open", () => {
+    const audit = runAudit({ inputs: [join(dir, PAGES_DIR)] });
+    const unlabelled = audit.findings.filter((f) => f.ruleId === "control-label-missing").map((f) => `${f.page} ${f.selectorHint}`);
+    expect(unlabelled.sort()).toEqual([`${START} input#courriel-bureau`, `${OPEN} input#courriel-bureau`, `${OPEN} input#recherche`].sort());
+    expect(audit.findings.filter((f) => f.ruleId === "aria-hidden-focusable").map((f) => f.page)).toContain(START);
+    const field = (id: string) => harvestSubjects(["controls"], [load(id)]).find((x) => x.ev.selector === "input#recherche")!.ev.note;
+    expect(field(START)).toMatch(/not visible, not exposed to assistive technology/);
+    expect(field(OPEN)).not.toMatch(/not visible|not exposed/);
   });
 });

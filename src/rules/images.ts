@@ -26,7 +26,7 @@ export const enclosingControl = (el: El): El | undefined =>
 // aria-labelledby, or a title nothing else overrides? A name that only comes from a SIBLING
 // image is not one: it says nothing about what this image shows.
 export const namesItself = (control: El, doc: Doc): boolean => {
-  if (visibleLabelText(control) !== "" || named(control, doc)) return true;
+  if (visibleLabelText(control, doc) !== "" || named(control, doc)) return true;
   const title = (attr(control, "title") ?? "").trim();
   return title !== "" && accessibleName(control, doc) === title;
 };
@@ -51,7 +51,7 @@ function unnamedImages(doc: Doc): Array<{ el: El; titleOnly: boolean }> {
     if (!isImg) continue;
     // aria-hidden="true" / role="presentation" on an <img> is exactly how RGAA 1.2.1 lets a
     // decorative image go without alt, so a hidden image is never reported here.
-    if (isHidden(el) && el.tag !== "area") continue;
+    if (isHidden(el, doc) && el.tag !== "area") continue;
     // alt="" is the decorative opt-out (maps the image to presentation); a whitespace-only
     // alt is NOT — it provides no accessible name yet keeps the image in the a11y tree.
     const altLiteral = attr(el, "alt");
@@ -99,6 +99,7 @@ const imgAltMissing: Rule = {
   id: "img-alt-missing",
   criteria: ["1.1.1"],
   severity: "bloquant",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const { el, titleOnly } of unnamedImages(doc)) {
@@ -136,6 +137,7 @@ const imgAltMissingLink: Rule = {
   id: "img-alt-missing-link",
   criteria: ["1.1.1"],
   severity: "bloquant",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const { el, titleOnly } of unnamedImages(doc)) {
@@ -154,6 +156,7 @@ const imgAltMissingDecorative: Rule = {
   id: "img-alt-missing-decorative",
   criteria: ["1.1.1"],
   severity: "majeur",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const { el, titleOnly } of unnamedImages(doc)) {
@@ -199,6 +202,7 @@ const canvasFallbackMissing: Rule = {
   id: "canvas-fallback-missing",
   criteria: ["1.1.1"],
   severity: "majeur",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
@@ -220,11 +224,12 @@ const inputImageAltMissing: Rule = {
   id: "input-image-alt-missing",
   criteria: ["1.1.1"],
   severity: "bloquant",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
       if (el.tag !== "input" || (attr(el, "type") ?? "").toLowerCase() !== "image") continue;
-      if (isHidden(el)) continue;
+      if (isHidden(el, doc)) continue;
       const alt = (boundAttr(el, "alt") ?? "").trim();
       if (alt || named(el, doc) || (attr(el, "title") ?? "").trim()) continue;
       out.push({
@@ -243,11 +248,12 @@ const objectEmbedNoName: Rule = {
   id: "object-embed-no-name",
   criteria: ["1.1.1"],
   severity: "majeur",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
       if (el.tag !== "object" && el.tag !== "embed") continue;
-      if (isHidden(el)) continue;
+      if (isHidden(el, doc)) continue;
       if (hasDynamicSpread(el)) continue; // a spread may inject aria-label/title
       // named(el, doc) catches a dynamically-bound aria-label / :aria-labelledby / aria-labelledby={x}
       // (present name, value unknown) the same way chart-no-accessible-name does — without it,
@@ -277,13 +283,14 @@ const chartNoAccessibleName: Rule = {
   id: "chart-no-accessible-name",
   criteria: ["1.1.1"],
   severity: "majeur",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
       if (el.tag !== "svg" && el.tag !== "div") continue;
       const cls = attr(el, "class") ?? "";
       if (!CHART_CLASS.test(cls)) continue;
-      if (isHidden(el)) continue;
+      if (isHidden(el, doc)) continue;
       if (hasDynamicSpread(el)) continue;
       // report only the outermost chart container (skip nested chart nodes)
       if (ancestors(el).some((a) => CHART_CLASS.test(attr(a, "class") ?? ""))) continue;
@@ -322,11 +329,12 @@ const figureCaptionUnassociated: Rule = {
   id: "figure-caption-unassociated",
   criteria: ["1.1.1"],
   severity: "majeur",
+  exposure: "at",
   advisory: true,
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
-      if (el.tag !== "figure" || isHidden(el) || hasDynamicSpread(el)) continue;
+      if (el.tag !== "figure" || isHidden(el, doc) || hasDynamicSpread(el)) continue;
       const desc = descendants(el);
       // Only this figure's own caption: a nested figure's <figcaption> belongs to that figure
       // (its nearest figure ancestor), never to the outer one (#115).

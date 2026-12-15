@@ -12,6 +12,7 @@ import {
   isFormField,
   referenceLostToDuplicateId,
 } from "../name.js";
+import { exposureOf, hiddenInSource } from "../exposure.js";
 import { ARIA_ATTRS, ARIA_REQUIRED_ATTRS, ARIA_REQUIRED_PARENT, IMPLICIT_CONTAINER_ROLE, NAME_PROHIBITED_ROLES, isValidAriaValue } from "../aria.js";
 import type { Rule, RuleFinding } from "./rule.js";
 
@@ -367,7 +368,7 @@ const GENERIC_TAGS = new Set(["div", "span", "b", "i", "u", "small", "font", "bd
 function ownedElements(el: El, doc: Doc): { el: El; role: string }[] | undefined {
   const out: { el: El; role: string }[] = [];
   const visit = (c: El): void => {
-    if (isHiddenFromAT(c) || c.tag === "script" || c.tag === "template" || c.tag === "style") return;
+    if (isHiddenFromAT(c, doc) || c.tag === "script" || c.tag === "template" || c.tag === "style") return;
     const explicit = (attr(c, "role") ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
     if (explicit === "group") {
       walk(c);
@@ -406,6 +407,7 @@ const ariaRequiredChildren: Rule = {
   id: "aria-required-children",
   criteria: ["4.1.2"],
   severity: "majeur",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
@@ -414,7 +416,7 @@ const ariaRequiredChildren: Rule = {
       const allowed = OWNED_ALLOWED[role];
       if (!req && !allowed) continue;
       if (attr(el, "aria-busy") === "true") continue; // still loading — the tree is knowingly incomplete
-      if (isHiddenFromAT(el)) continue; // not exposed: no owned elements to require
+      if (hiddenInSource(el, doc)) continue; // not exposed: no owned elements to require
       if (mayInjectContent(el)) continue; // required children injected via <slot>/component/{@render}
       // 1. owns none of its required elements (aria-owns may supply them from elsewhere)
       if (req && !hasAttr(el, "aria-owns") && !descendants(el).some((d) => satisfiesChild(d, req))) {
@@ -443,8 +445,8 @@ const ariaHiddenFocusable: Rule = {
       // `aria-hidden` is this rule's subject, so the shared exposure guard cannot apply —
       // but an element the source hides outright (inline display:none, [hidden]) is not in
       // the focus order either, and reporting it would be a defect nobody can reach.
-      if (isDisplayHidden(el)) continue;
-      const focusable = (n: El): boolean => isFocusable(n) && !isDisplayHidden(n);
+      if (isDisplayHidden(el, doc)) continue;
+      const focusable = (n: El): boolean => isFocusable(n) && exposureOf(n, doc).tab !== "no";
       const focusableHere = focusable(el) || descendants(el).some(focusable);
       if (!focusableHere) continue;
       out.push({
@@ -481,6 +483,7 @@ const presentationalChildrenFocusable: Rule = {
   id: "presentational-children-focusable",
   criteria: ["4.1.2"],
   severity: "majeur",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
@@ -488,8 +491,8 @@ const presentationalChildrenFocusable: Rule = {
       // no `role` attribute at all; an explicit role on it replaces that.
       const explicit = (attr(el, "role") ?? "").trim().toLowerCase();
       const role = explicit || (el.tag === "button" ? "button" : "");
-      if (!PRESENTATIONAL_CHILDREN.has(role) || isHiddenFromAT(el)) continue;
-      const child = descendants(el).find((node) => isFocusable(node) && !isDisplayHidden(node));
+      if (!PRESENTATIONAL_CHILDREN.has(role) || hiddenInSource(el, doc)) continue;
+      const child = descendants(el).find((node) => isFocusable(node) && exposureOf(node, doc).tab !== "no");
       if (child) out.push({ criteriaId: "4.1.2", el: child, msgId: "presentational-children-focusable", params: { role } });
     }
     return out;
@@ -508,7 +511,7 @@ const decorativeMarkedExposed: Rule = {
     for (const el of doc.elements) {
       const role = (attr(el, "role") ?? "").trim().toLowerCase();
       const decorative = role === "none" || role === "presentation" || (el.tag === "img" && attr(el, "alt") === "");
-      if (!decorative || isDisplayHidden(el)) continue;
+      if (!decorative || isDisplayHidden(el, doc)) continue;
       const named = (attr(el, "aria-label") ?? "").trim() || (attr(el, "aria-labelledby") ?? "").trim() || (attr(el, "title") ?? "").trim();
       if (!isFocusable(el) && !named) continue;
       const nonText = ["img", "svg", "canvas", "object", "embed"].includes(el.tag);
@@ -522,11 +525,12 @@ const menuitemEmptyName: Rule = {
   id: "menuitem-empty-name",
   criteria: ["4.1.2"],
   severity: "bloquant",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     return doc.elements
       .filter((el) => ["menuitem", "menuitemcheckbox", "menuitemradio"].includes((attr(el, "role") ?? "").trim().toLowerCase()))
       .filter(
-        (el) => !isHiddenFromAT(el) && !hasDynamicSpread(el) && !mayInjectContent(el) && !labelledbyIsDynamic(el) && accessibleName(el, doc).trim() === "",
+        (el) => !hiddenInSource(el, doc) && !hasDynamicSpread(el) && !mayInjectContent(el) && !labelledbyIsDynamic(el) && accessibleName(el, doc).trim() === "",
       )
       .map((el) => ({ criteriaId: "4.1.2", el, msgId: "menuitem-empty-name" }));
   },
@@ -747,6 +751,7 @@ const ariaRequiredAttr: Rule = {
   id: "aria-required-attr",
   criteria: ["4.1.2"],
   severity: "majeur",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
@@ -755,7 +760,7 @@ const ariaRequiredAttr: Rule = {
       if (!role || role.includes("{")) continue;
       const required = ARIA_REQUIRED_ATTRS[role.split(/\s+/)[0] ?? ""];
       if (!required) continue;
-      if (isHiddenFromAT(el)) continue; // not exposed: no state to expose
+      if (hiddenInSource(el, doc)) continue; // not exposed: no state to expose
       if (hasDynamicSpread(el)) continue; // a spread may carry the state
       // A literal EMPTY value (`aria-controls=""`) is the same as no attribute: ARIA treats
       // an empty state/property as absent. A dynamic binding stays "present".
@@ -781,6 +786,7 @@ const ariaRequiredParent: Rule = {
   id: "aria-required-parent",
   criteria: ["1.3.1"],
   severity: "majeur",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
@@ -789,7 +795,7 @@ const ariaRequiredParent: Rule = {
       if (!role || role.includes("{")) continue;
       const accepted = ARIA_REQUIRED_PARENT[role.split(/\s+/)[0] ?? ""];
       if (!accepted) continue;
-      if (isHiddenFromAT(el)) continue;
+      if (hiddenInSource(el, doc)) continue;
       const chain = ancestors(el);
       // A component ancestor may render the required container around this element, and
       // aria-owns can supply the relationship from elsewhere — neither is visible here.
@@ -863,6 +869,7 @@ const ariaProhibitedAttr: Rule = {
   id: "aria-prohibited-attr",
   criteria: ["4.1.2"],
   severity: "mineur",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
@@ -878,7 +885,7 @@ const ariaProhibitedAttr: Rule = {
       }
       // A role-specific property on a role that does not support it is simply dropped.
       const semantics = decidableRole(el);
-      if (semantics === undefined || isHiddenFromAT(el) || hasDynamicSpread(el)) continue;
+      if (semantics === undefined || hiddenInSource(el, doc) || hasDynamicSpread(el)) continue;
       const unsupported = literalAriaAttrs(el)
         .map(([k]) => k)
         .filter((k) => ROLE_SPECIFIC_ATTRS[k] && !ROLE_SPECIFIC_ATTRS[k]!.includes(semantics));

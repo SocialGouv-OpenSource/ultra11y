@@ -77,7 +77,7 @@ const documentLanguageMissing: Rule = {
     if (spreadMayDeclareLanguage(html)) return [];
     const ignored = new Set(["script", "style", "title", "noscript", "template", "svg"]);
     const uncovered = doc.elements.find((el) => {
-      if (ignored.has(el.tag) || isDisplayHidden(el)) return false;
+      if (ignored.has(el.tag) || isDisplayHidden(el, doc)) return false;
       const hasDirectText = el.children.some((child) => child.type === "text" && child.data.trim() !== "");
       if (!hasDirectText) return false;
       return ![el, ...ancestors(el)].some((node) => declaredLanguage(doc, node) !== "");
@@ -310,11 +310,11 @@ function primarySubtagUnregistered(lang: string): boolean {
 
 /** Does this element govern any rendered text of its own — text that is neither hidden nor
  *  re-declared by a descendant's own `lang`? */
-function governsText(el: El): boolean {
+function governsText(el: El, doc: Doc): boolean {
   const walk = (n: HNode): boolean => {
     if (n.type === "text") return n.data.trim() !== "";
     if (hasAttr(n, "lang")) return false; // the descendant declares its own language
-    if (isDisplayHidden(n)) return false;
+    if (isDisplayHidden(n, doc)) return false;
     // An image's text alternative is text in this element's language as much as a text node.
     if (n.tag === "img") return (attr(n, "alt") ?? "").trim() !== "" && attr(n, "aria-hidden") !== "true";
     return n.children.some(walk);
@@ -348,7 +348,7 @@ const langInvalid: Rule = {
       // <html> that is the whole document; elsewhere, text sitting under a descendant with
       // its own `lang`, or inside a hidden subtree, is not governed by this attribute — and
       // an element governing no text at all declares a language for nobody.
-      if (el.tag !== "html" && !governsText(el)) continue;
+      if (el.tag !== "html" && !governsText(el, doc)) continue;
       out.push({
         criteriaId: el.tag === "html" ? "3.1.1" : "3.1.2",
         el,
