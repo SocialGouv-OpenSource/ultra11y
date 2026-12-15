@@ -53,7 +53,7 @@ jobs:
         with:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0 # full history + tags, required to analyze commits since last release
-          persist-credentials: true # let @semantic-release/git push the bump commit
+          persist-credentials: true # push the release tag and its note (the release commit itself goes through the API)
 
       - uses: pnpm/action-setup@v6
 

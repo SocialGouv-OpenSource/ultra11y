@@ -6,9 +6,11 @@ name: ACT corpus refresh
 # skills/ultra11y/references/act.md into a claim about last year's rules.
 #
 #   - nothing changed upstream -> green no-op.
-#   - changed + every gate green -> commit + push straight to main, then trigger
-#     ci.yml explicitly (a GITHUB_TOKEN push does NOT trigger it); a successful CI then
-#     triggers release.yml on the exact validated SHA.
+#   - changed + every gate green -> commit straight to main through the GitHub API
+#     (scripts/signed-commit.mjs: the commit is signed by GitHub, as the branch ruleset
+#     requires), then trigger ci.yml explicitly (a GITHUB_TOKEN commit does NOT trigger it);
+#     a successful CI then triggers release.yml on the exact validated SHA. If main moved
+#     since the checkout, the commit is refused and the next daily cron starts again.
 #   - any gate red -> nothing is pushed and no PR is opened; the run fails and the
 #     next daily cron retries. A red run is the signal to look at it by hand — most
 #     likely a NEW upstream rule that must be classified in src/act.ts, or a rule
@@ -35,7 +37,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          persist-credentials: true
+          persist-credentials: false # no git push: the commit goes through the API
 
       - uses: pnpm/action-setup@v6
 
@@ -68,12 +70,6 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Configure git identity
-        if: steps.detect.outputs.changed == 'true'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
       - name: Typecheck
         if: steps.detect.outputs.changed == 'true'
         run: pnpm run typecheck
@@ -100,17 +96,14 @@ jobs:
         if: steps.detect.outputs.changed == 'true'
         run: pnpm run demo
 
-      - name: Commit and push the refreshed corpus to main
+      - name: Commit the refreshed corpus to main (signed by GitHub through the API)
         if: steps.detect.outputs.changed == 'true'
         run: |
           SUMMARY=$(sed -E 's/\x1b\[[0-9;]*m//g' /tmp/test-output.log | grep -E "Test Files|Tests" | tail -2 || true)
-          git add scripts/vendor/act-testcases.json skills/ultra11y/references/act.md site
-          git commit \
-            -m "chore(act): refresh the vendored W3C ACT test corpus" \
-            -m "automated refresh, all gates green" \
-            -m "${SUMMARY:-no test summary captured}"
-          git pull --rebase origin main
-          git push origin HEAD:main
+          node scripts/signed-commit.mjs --branch main \
+            --message "chore(act): refresh the vendored W3C ACT test corpus" \
+            --body "$(printf 'automated refresh, all gates green\n\n%s' "${SUMMARY:-no test summary captured}")" \
+            --path scripts/vendor/act-testcases.json --path skills/ultra11y/references/act.md --path site
 
       - name: Trigger CI on main
         if: steps.detect.outputs.changed == 'true'
