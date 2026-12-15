@@ -1677,8 +1677,7 @@
       "states": [
         "accueil",
         "accueil-consentement",
-        "accueil-suivante",
-        "accueil-recherche"
+        "accueil-suivante"
       ],
       "subject": {
         "selector": "#pastilles button",
@@ -2121,8 +2120,7 @@
       "states": [
         "accueil",
         "accueil-consentement",
-        "accueil-suivante",
-        "accueil-recherche"
+        "accueil-suivante"
       ],
       "subject": {
         "selector": "#acces-rapide[tabindex='1']",
@@ -2142,8 +2140,7 @@
       "states": [
         "accueil",
         "accueil-consentement",
-        "accueil-suivante",
-        "accueil-recherche"
+        "accueil-suivante"
       ],
       "subject": {
         "selector": ".carte:not([hidden]) a",

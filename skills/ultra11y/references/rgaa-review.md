@@ -29,6 +29,13 @@ sous leur nom, qui donne la réponse. **Aucune de ces vérités n’a encore ét
 elles portent toutes `pending-human-review`. Les écarts du moteur sur le mini-site sont listés dans
 `KNOWN_GAPS` avec le ticket qui les corrigera.
 
+`truth/traps.json` en tire un catalogue de pièges et de contre-exemples : le test officiel, le
+verdict attendu, le verdict ou le classement interdit, et le ticket responsable. Il couvre 36
+critères, et les défauts qui tiennent au moteur ou à la chaîne de jugement plutôt qu’à une page
+(preuve tronquée, sonde arrêtée, légende qui contredit la grille…). `scripts/trap-catalogue.mjs` lui
+confronte n’importe quelle sortie, celle du moteur comme un premier jet ou un jugement final ; laisser
+un défaut « à évaluer » n’y est jamais compté comme une détection.
+
 **Légende des statuts.** `OK` — revu, rien à changer. `fixed` — un défaut reproduit, corrigé
 avec un test qui a d’abord échoué. `limit` — une limite connue, conservée exprès ou hors de
 portée, avec la raison. Un critère peut en porter plusieurs.

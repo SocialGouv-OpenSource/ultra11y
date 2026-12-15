@@ -1,0 +1,57 @@
+<!-- ultra11y:capture v="1" name="Recherche — Bibliothèque des Ormes" page="cases-page-2-html" url="http://villeneuve.test/cases/page-2.html" -->
+<html lang="fr"><head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Recherche — Bibliothèque des Ormes</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <header>
+      <p>Bibliothèque des Ormes</p>
+      <button type="button" id="sommaire" aria-expanded="false" aria-controls="menu" aria-label="Bouton">☰</button>
+      <nav id="menu" aria-label="Menu principal" hidden="">
+        <ul>
+          <li><a href="page-1.html">Recherche</a></li>
+          <li><a href="page-1.html?rubrique=agenda">Agenda</a></li>
+        </ul>
+      </nav>
+    </header>
+    <main>
+      <h1>Résultats pour « jardin »</h1>
+      <p id="nombre">12 documents, page 1 sur 6</p>
+      <form id="recherche" action="page-1.html" role="search">
+        <p id="libelle-q">Titre, auteur ou sujet</p>
+        <input type="search" id="q" name="q" aria-labelledby="libelle-q">
+        <button type="submit">Rechercher</button>
+      </form>
+      <form id="recherche-etroite" action="page-1.html">
+        <input type="search" id="q-etroite" name="q">
+        <button type="submit">Rechercher</button>
+      </form>
+      <div id="filtre">
+        <div class="survol"><span>Type de document</span>
+          <fieldset class="choix">
+            <legend>Types à garder</legend>
+            <label><input type="checkbox" name="type" value="livre" tabindex="0"> Livre</label>
+            <label><input type="checkbox" name="type" value="film" tabindex="0"> Film</label>
+          </fieldset>
+        </div>
+      </div>
+      <p>&nbsp;</p>
+      <ol id="resultats">
+        <li><a href="page-1.html?notice=1">Le potager en carrés</a></li>
+        <li><a href="page-1.html?notice=2">Histoire des jardins ouvriers</a></li>
+      </ol>
+      <h2 id="pratique">Section 2</h2>
+      <p>La bibliothèque est ouverte du mardi au samedi de 10 h à 18 h.</p>
+    </main>
+    <aside>
+      <a id="agenda" href="page-1.html?rubrique=agenda"><img src="../site/img/affiche.svg" width="120" height="80"></a>
+    </aside>
+    <footer>
+      <p>12, allée des Ormes, 45210 Valombre</p>
+    </footer>
+    <script src="app.js"></script>
+  
+
+</body></html>

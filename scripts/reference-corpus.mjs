@@ -4,7 +4,8 @@
 //     site/<variant>/, site/img/       the pages, served as they are, no network needed
 //     site/.ultra11y/journeys/         the journeys that reach each state, shared by the variants
 //     rendered/<variant>/.ultra11y/    one browser capture per state, and the replay record
-//     truth/                           the expected verdicts: never copy this directory, nor
+//     cases/, rendered/cases/          the pages of the trap catalogue and their captures
+//     truth/                           the expected verdicts and the trap catalogue: never copy this directory, nor
 //                                      *.expected.json, next to pages handed to a model
 //     reference.json                   states, parameters, sha256 of every file, revisions
 //

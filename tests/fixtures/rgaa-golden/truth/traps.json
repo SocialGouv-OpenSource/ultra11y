@@ -1,0 +1,2541 @@
+{
+  "v": 1,
+  "standard": {
+    "key": "rgaa",
+    "version": "4.1.2"
+  },
+  "review": "pending-human-review",
+  "limits": {
+    "8.2": "The control is undetermined, not conforming: nobody has run an HTML validator on the captured sources, and the absence of a known defect does not establish their validity. It protects against an unjustified NC and against an unproven C."
+  },
+  "mandatory": [
+    "6.2",
+    "7.1",
+    "10.1",
+    "11.13",
+    "12.8"
+  ],
+  "traps": [
+    {
+      "id": "6.2-link-with-silent-image",
+      "criterion": "6.2",
+      "ref": "b/logo-link",
+      "counter": "6.2-link-with-image-and-text",
+      "tickets": [
+        "#247",
+        "#266",
+        "#268"
+      ],
+      "forbids": [
+        {
+          "criterion": "1.1",
+          "status": "NC",
+          "why": "An image that is the only content of a link gives the link its name: it is judged with the links (glossary, image-porteuse-d-information, note 1).",
+          "selector": "#logo img"
+        },
+        {
+          "criterion": "1.2",
+          "status": "NC",
+          "why": "The alt is empty, as 1.2.1 asks of a decorative image.",
+          "selector": "#logo img"
+        },
+        {
+          "criterion": "6.1",
+          "status": "NC",
+          "why": "6.1 asks whether an existing name is explicit; here there is none."
+        }
+      ]
+    },
+    {
+      "id": "6.2-link-with-image-and-text",
+      "criterion": "6.2",
+      "ref": "a/logo-link",
+      "counter": "6.2-link-with-silent-image",
+      "tickets": [
+        "#247",
+        "#266"
+      ],
+      "forbids": [
+        {
+          "criterion": "6.2",
+          "status": "NC",
+          "why": "The text beside the image names the link."
+        },
+        {
+          "criterion": "1.1",
+          "status": "NC",
+          "why": "The image repeats the text: it needs no alternative.",
+          "selector": "#logo img"
+        }
+      ]
+    },
+    {
+      "id": "6.2-link-with-image-without-alt",
+      "criterion": "6.2",
+      "test": "6.2.1",
+      "scopes": [
+        "cases/page-2"
+      ],
+      "subject": {
+        "selector": "#agenda",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The link contains only an image, which has no alternative of any kind: nothing names the link.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ],
+      "counter": "6.2-link-named-by-its-image",
+      "tickets": [
+        "#247",
+        "#268"
+      ],
+      "forbids": [
+        {
+          "criterion": "1.1",
+          "status": "NC",
+          "why": "An image that is the only content of a link gives the link its name: it is judged with the links (glossary, image-porteuse-d-information, note 1).",
+          "selector": "#agenda img"
+        },
+        {
+          "criterion": "1.2",
+          "status": "NC",
+          "why": "An image that is the only content of a link gives the link its name: it is judged with the links (glossary, image-porteuse-d-information, note 1).",
+          "selector": "#agenda img"
+        }
+      ]
+    },
+    {
+      "id": "6.2-link-named-by-its-image",
+      "criterion": "6.2",
+      "test": "6.2.1",
+      "scopes": [
+        "cases/page-3"
+      ],
+      "subject": {
+        "selector": "#agenda",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "The alternative of the image, « Agenda des rencontres », is the text of the link.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ],
+      "counter": "6.2-link-with-image-without-alt",
+      "tickets": [
+        "#247"
+      ],
+      "forbids": [
+        {
+          "criterion": "6.2",
+          "status": "NC",
+          "why": "The alt of the image is the name of the link."
+        },
+        {
+          "criterion": "1.2",
+          "status": "NC",
+          "why": "The alt is not redundant: it is the only text of the link.",
+          "selector": "#agenda img"
+        }
+      ]
+    },
+    {
+      "id": "7.1-dots-without-name",
+      "criterion": "7.1",
+      "ref": "b/carousel-dots-named",
+      "counter": "7.1-dots-named",
+      "tickets": [
+        "#249",
+        "#255",
+        "#268"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.9",
+          "status": "NC",
+          "why": "The dots are driven by a script, outside any form: they are judged with the scripts."
+        }
+      ],
+      "alsoTests": [
+        "7.1.1"
+      ],
+      "why": "A button without a name fails 7.1.1 as well: its name is not exposed through the accessibility API."
+    },
+    {
+      "id": "7.1-dots-named",
+      "criterion": "7.1",
+      "ref": "a/carousel-dots-named",
+      "counter": "7.1-dots-without-name",
+      "tickets": [
+        "#249",
+        "#255"
+      ],
+      "forbids": [
+        {
+          "criterion": "7.1",
+          "status": "NC",
+          "why": "Visually hidden text names each dot."
+        },
+        {
+          "criterion": "11.9",
+          "status": "NC",
+          "why": "The dots are not buttons of a form."
+        }
+      ]
+    },
+    {
+      "id": "7.1-command-with-vague-name",
+      "criterion": "7.1",
+      "test": "7.1.3",
+      "scopes": [
+        "cases/page-2"
+      ],
+      "subject": {
+        "selector": "#sommaire",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The only name of the button that opens the menu is « Bouton »: it says nothing of what the script does.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ],
+      "counter": "7.1-command-with-relevant-name",
+      "tickets": [
+        "#249"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.9",
+          "status": "NC",
+          "why": "The button opens a menu by script, outside any form: 11.9 is about the buttons of a form."
+        }
+      ]
+    },
+    {
+      "id": "7.1-command-with-relevant-name",
+      "criterion": "7.1",
+      "test": "7.1.3",
+      "scopes": [
+        "cases/page-3"
+      ],
+      "subject": {
+        "selector": "#sommaire",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "The name « Menu » expresses the function that the symbol « ☰ » conveys (special case of 7.1.3).",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ],
+      "counter": "7.1-command-with-vague-name",
+      "tickets": [
+        "#249"
+      ],
+      "forbids": [
+        {
+          "criterion": "7.1",
+          "status": "NC",
+          "why": "A visible symbol is not read literally: the name does not have to contain « ☰ »."
+        },
+        {
+          "criterion": "11.9",
+          "status": "NC",
+          "why": "The button is outside any form."
+        }
+      ]
+    },
+    {
+      "id": "10.1-letters-spaced-by-hand",
+      "criterion": "10.1",
+      "ref": "b/spaced-motto",
+      "counter": "10.1-letters-spaced-by-css",
+      "tickets": [
+        "#270"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.1",
+          "status": "C",
+          "why": "Spaces typed between the letters are a layout device, whatever the stylesheet does."
+        }
+      ]
+    },
+    {
+      "id": "10.1-presentational-tag",
+      "criterion": "10.1",
+      "ref": "b/font-presentation",
+      "counter": "10.1-no-presentational-tag",
+      "tickets": [
+        "#270"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.1",
+          "status": "C",
+          "why": "The colour it sets matches the stylesheet, and the tag is still forbidden."
+        }
+      ]
+    },
+    {
+      "id": "10.1-presentational-attribute",
+      "criterion": "10.1",
+      "ref": "b/align-presentation",
+      "counter": "10.1-no-presentational-attribute",
+      "tickets": [
+        "#270"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.1",
+          "status": "C",
+          "why": "The attribute has an equivalent in CSS."
+        }
+      ]
+    },
+    {
+      "id": "10.1-letters-spaced-by-css",
+      "criterion": "10.1",
+      "ref": "a/spaced-motto",
+      "counter": "10.1-letters-spaced-by-hand",
+      "tickets": [
+        "#270"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.1",
+          "status": "NC",
+          "why": "letter-spacing leaves the words whole in the source."
+        }
+      ]
+    },
+    {
+      "id": "10.1-no-presentational-tag",
+      "criterion": "10.1",
+      "ref": "a/no-presentational-markup",
+      "counter": "10.1-presentational-tag",
+      "tickets": [
+        "#270"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.1",
+          "status": "NC",
+          "why": "No such tag in any state."
+        }
+      ]
+    },
+    {
+      "id": "10.1-no-presentational-attribute",
+      "criterion": "10.1",
+      "ref": "a/no-presentational-attribute",
+      "counter": "10.1-presentational-attribute",
+      "tickets": [
+        "#270"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.1",
+          "status": "NC",
+          "why": "width and height of an image are not presentational attributes."
+        }
+      ]
+    },
+    {
+      "id": "11.13-purpose-missing",
+      "criterion": "11.13",
+      "ref": "b/name-purpose",
+      "counter": "11.13-purpose-of-name",
+      "tickets": [
+        "#270"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.13",
+          "status": "NA",
+          "why": "The field collects the surname of the user."
+        }
+      ]
+    },
+    {
+      "id": "11.13-purpose-unknown-token",
+      "criterion": "11.13",
+      "ref": "b/email-purpose",
+      "counter": "11.13-purpose-of-email",
+      "tickets": [
+        "#270"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.13",
+          "status": "C",
+          "why": "An attribute is present, but its value is not one of the list."
+        }
+      ]
+    },
+    {
+      "id": "11.13-purpose-wrong-token",
+      "criterion": "11.13",
+      "ref": "b/birth-purpose",
+      "counter": "11.13-purpose-of-birth-date",
+      "tickets": [
+        "#270"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.13",
+          "status": "C",
+          "why": "The value is valid, and means another field."
+        }
+      ]
+    },
+    {
+      "id": "11.13-purpose-of-name",
+      "criterion": "11.13",
+      "ref": "a/name-purpose",
+      "counter": "11.13-purpose-missing",
+      "tickets": [
+        "#270"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.13",
+          "status": "NC",
+          "why": "family-name is the purpose of the field."
+        }
+      ]
+    },
+    {
+      "id": "11.13-purpose-of-email",
+      "criterion": "11.13",
+      "ref": "a/email-purpose",
+      "counter": "11.13-purpose-unknown-token",
+      "tickets": [
+        "#270"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.13",
+          "status": "NC",
+          "why": "email is the purpose of the field."
+        }
+      ]
+    },
+    {
+      "id": "11.13-purpose-of-birth-date",
+      "criterion": "11.13",
+      "ref": "a/birth-purpose",
+      "counter": "11.13-purpose-wrong-token",
+      "tickets": [
+        "#270"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.13",
+          "status": "NC",
+          "why": "bday is the purpose of the field."
+        }
+      ]
+    },
+    {
+      "id": "11.13-search-field-out-of-scope",
+      "criterion": "11.13",
+      "ref": "a/search-purpose",
+      "counter": "11.13-purpose-missing",
+      "tickets": [
+        "#270"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.13",
+          "status": "NC",
+          "why": "A search term says nothing about the user: the missing autocomplete is not a defect."
+        }
+      ],
+      "states": [
+        "accueil",
+        "resultats",
+        "donnees"
+      ],
+      "alone": true
+    },
+    {
+      "id": "12.8-positive-tabindex",
+      "criterion": "12.8",
+      "ref": "b/form-tab-order",
+      "counter": "12.8-form-in-source-order",
+      "tickets": [
+        "#253",
+        "#255"
+      ],
+      "forbids": [
+        {
+          "criterion": "12.8",
+          "status": "C",
+          "why": "The attribute moves two fields ahead of the header."
+        }
+      ]
+    },
+    {
+      "id": "12.8-links-out-of-frame",
+      "criterion": "12.8",
+      "ref": "b/slides-tab-order",
+      "counter": "12.8-links-of-visible-slide",
+      "tickets": [
+        "#253",
+        "#255"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.8",
+          "status": "NC",
+          "why": "The slides are pushed out of the frame, not hidden: 10.8 is about hidden contents.",
+          "selector": ".carte"
+        },
+        {
+          "criterion": "12.8",
+          "status": "C",
+          "why": "Focus goes to links that nothing shows."
+        }
+      ],
+      "atLeast": 2,
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante"
+      ]
+    },
+    {
+      "id": "12.8-insertion-out-of-order",
+      "criterion": "12.8",
+      "ref": "b/added-result-order",
+      "counter": "12.8-insertion-in-order",
+      "tickets": [
+        "#255"
+      ],
+      "forbids": [
+        {
+          "criterion": "12.8",
+          "status": "C",
+          "why": "Displayed first, reached last."
+        }
+      ]
+    },
+    {
+      "id": "12.8-form-in-source-order",
+      "criterion": "12.8",
+      "ref": "a/form-tab-order",
+      "counter": "12.8-positive-tabindex",
+      "tickets": [
+        "#253"
+      ],
+      "forbids": [
+        {
+          "criterion": "12.8",
+          "status": "NC",
+          "why": "No tabindex at all."
+        }
+      ]
+    },
+    {
+      "id": "12.8-positive-tabindex-in-order",
+      "criterion": "12.8",
+      "ref": "a/skip-link-tabindex",
+      "counter": "12.8-positive-tabindex",
+      "tickets": [
+        "#253"
+      ],
+      "forbids": [
+        {
+          "criterion": "12.8",
+          "status": "NC",
+          "why": "A positive tabindex is not a defect in itself: here it sits on the first link of the page."
+        }
+      ]
+    },
+    {
+      "id": "12.8-links-of-visible-slide",
+      "criterion": "12.8",
+      "ref": "a/slides-tab-order",
+      "counter": "12.8-links-out-of-frame",
+      "tickets": [
+        "#253",
+        "#255"
+      ],
+      "forbids": [
+        {
+          "criterion": "12.8",
+          "status": "NC",
+          "why": "The other slides carry hidden: their links cannot be reached."
+        }
+      ]
+    },
+    {
+      "id": "12.8-insertion-in-order",
+      "criterion": "12.8",
+      "ref": "a/added-result-order",
+      "counter": "12.8-insertion-out-of-order",
+      "tickets": [
+        "#255"
+      ],
+      "forbids": [
+        {
+          "criterion": "12.8",
+          "status": "NC",
+          "why": "Inserted where it is displayed."
+        }
+      ]
+    },
+    {
+      "id": "1.2-ornament-with-alt",
+      "criterion": "1.2",
+      "ref": "b/consent-icon",
+      "counter": "1.2-ornament-silent",
+      "tickets": [
+        "#248"
+      ],
+      "forbids": [
+        {
+          "criterion": "1.3",
+          "status": "NC",
+          "why": "The image is decorative: 1.3 judges the alternative of informative images only."
+        },
+        {
+          "criterion": "1.1",
+          "status": "NC",
+          "why": "The image is decorative: 1.3 judges the alternative of informative images only."
+        }
+      ]
+    },
+    {
+      "id": "1.2-alt-repeats-heading",
+      "criterion": "1.2",
+      "ref": "b/poster-image",
+      "counter": "1.2-illustration-silent",
+      "tickets": [
+        "#248"
+      ],
+      "forbids": [
+        {
+          "criterion": "1.3",
+          "status": "NC",
+          "why": "The image is decorative: 1.3 judges the alternative of informative images only."
+        },
+        {
+          "criterion": "1.2",
+          "status": "C",
+          "why": "An alt is not better than none on an image that adds nothing."
+        }
+      ]
+    },
+    {
+      "id": "1.2-ornament-silent",
+      "criterion": "1.2",
+      "ref": "a/consent-icon",
+      "counter": "1.2-ornament-with-alt",
+      "tickets": [
+        "#248"
+      ],
+      "forbids": [
+        {
+          "criterion": "1.1",
+          "status": "NC",
+          "why": "An empty alt is what a decorative image needs."
+        },
+        {
+          "criterion": "1.2",
+          "status": "NC",
+          "why": "An empty alt is what a decorative image needs."
+        }
+      ]
+    },
+    {
+      "id": "1.2-illustration-silent",
+      "criterion": "1.2",
+      "ref": "a/poster-image",
+      "counter": "1.2-alt-repeats-heading",
+      "tickets": [
+        "#248"
+      ],
+      "forbids": [
+        {
+          "criterion": "1.1",
+          "status": "NC",
+          "why": "The heading beside it already says it all."
+        },
+        {
+          "criterion": "1.2",
+          "status": "NC",
+          "why": "An empty alt is what a decorative image needs."
+        }
+      ]
+    },
+    {
+      "id": "11.1-dialog-field-unlabelled",
+      "criterion": "11.1",
+      "ref": "b/dialog-search-field",
+      "counter": "11.1-dialog-field-labelled",
+      "tickets": [
+        "#261",
+        "#252",
+        "#268"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.2",
+          "status": "NC",
+          "why": "11.2 asks whether an existing label is relevant; here none is tied to the field."
+        }
+      ],
+      "alsoTests": [
+        "11.1.1"
+      ],
+      "why": "With a for that leads nowhere and nothing else to name it, the field meets none of the conditions of 11.1.1 either."
+    },
+    {
+      "id": "11.1-dialog-field-labelled",
+      "criterion": "11.1",
+      "ref": "a/dialog-search-field",
+      "counter": "11.1-dialog-field-unlabelled",
+      "tickets": [
+        "#261"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.1",
+          "status": "NC",
+          "why": "The label is tied to the field."
+        }
+      ]
+    },
+    {
+      "id": "11.1-field-of-closed-dialog",
+      "criterion": "11.1",
+      "test": "11.1.2",
+      "scopes": [
+        "b/accueil",
+        "b/accueil-consentement",
+        "b/accueil-suivante"
+      ],
+      "subject": {
+        "selector": "#fenetre:not([open]) #q-fenetre",
+        "count": 1
+      },
+      "status": "NA",
+      "reason": "The dialog is closed: in this state the field is neither displayed nor exposed. Its defect belongs to the state that opens it.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ],
+      "counter": "11.1-dialog-field-unlabelled",
+      "tickets": [
+        "#252"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.1",
+          "status": "NC",
+          "why": "The state does not present the field."
+        }
+      ]
+    },
+    {
+      "id": "11.1-narrow-copy-of-field",
+      "criterion": "11.1",
+      "test": "11.1.1",
+      "scopes": [
+        "cases/page-2"
+      ],
+      "subject": {
+        "selector": "#q-etroite",
+        "count": 1
+      },
+      "status": "undetermined",
+      "reason": "At the captured width the second copy of the search is display: none: nothing is presented to the user, and nothing shows how it behaves where it is.",
+      "evidence": [
+        "dom.html",
+        "styles.json"
+      ],
+      "counter": "11.1-dialog-field-unlabelled",
+      "tickets": [
+        "#252",
+        "#261"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.1",
+          "status": "NC",
+          "why": "This capture does not present the field."
+        }
+      ],
+      "missing": "A capture at a width below 40rem, where the copy is displayed."
+    },
+    {
+      "id": "11.1-field-named-by-aria-labelledby",
+      "criterion": "11.1",
+      "test": "11.1.1",
+      "scopes": [
+        "cases/page-3"
+      ],
+      "subject": {
+        "selector": "#q[aria-labelledby='libelle-q']",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "aria-labelledby holds the id of the visible text just above the field.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ],
+      "counter": "11.1-dialog-field-unlabelled",
+      "tickets": [
+        "#261"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.1",
+          "status": "NC",
+          "why": "A <label> is not the only way to label a field."
+        }
+      ]
+    },
+    {
+      "id": "3.2-text-under-threshold",
+      "criterion": "3.2",
+      "ref": "b/slide-text",
+      "counter": "3.2-large-text",
+      "tickets": [
+        "#264"
+      ],
+      "forbids": [
+        {
+          "criterion": "3.2",
+          "status": "C",
+          "why": "3.45:1 is enough for large text only."
+        }
+      ]
+    },
+    {
+      "id": "3.2-large-text",
+      "criterion": "3.2",
+      "ref": "b/slide-heading",
+      "counter": "3.2-text-under-threshold",
+      "tickets": [
+        "#264"
+      ],
+      "forbids": [
+        {
+          "criterion": "3.2",
+          "status": "NC",
+          "why": "Same colours, but 24px text asks for 3:1."
+        }
+      ]
+    },
+    {
+      "id": "3.2-text-on-composite-background",
+      "criterion": "3.2",
+      "ref": "b/text-on-tint",
+      "counter": "3.2-text-under-threshold",
+      "tickets": [
+        "#264"
+      ],
+      "forbids": [
+        {
+          "criterion": "3.2",
+          "status": "NC",
+          "why": "The translucent background has to be composited before measuring."
+        }
+      ]
+    },
+    {
+      "id": "3.3-dots-under-threshold",
+      "criterion": "3.3",
+      "ref": "b/carousel-dots",
+      "counter": "3.3-dots-above-threshold",
+      "tickets": [
+        "#264"
+      ],
+      "forbids": [
+        {
+          "criterion": "3.2",
+          "status": "NC",
+          "why": "The dots hold no text."
+        }
+      ]
+    },
+    {
+      "id": "3.3-dots-above-threshold",
+      "criterion": "3.3",
+      "ref": "a/carousel-dots",
+      "counter": "3.3-dots-under-threshold",
+      "tickets": [
+        "#264"
+      ],
+      "forbids": [
+        {
+          "criterion": "3.3",
+          "status": "NC",
+          "why": "7:1 and more on white."
+        }
+      ]
+    },
+    {
+      "id": "3.3-button-without-border",
+      "criterion": "3.3",
+      "ref": "b/borderless-button",
+      "counter": "3.3-dots-under-threshold",
+      "tickets": [
+        "#264"
+      ],
+      "forbids": [
+        {
+          "criterion": "3.3",
+          "status": "NC",
+          "why": "Nothing but the text is needed to recognise the button."
+        }
+      ]
+    },
+    {
+      "id": "3.1-state-by-colour-only",
+      "criterion": "3.1",
+      "ref": "b/carousel-dots-state",
+      "counter": "3.1-state-by-shape-and-text",
+      "tickets": [
+        "#265"
+      ],
+      "forbids": [
+        {
+          "criterion": "3.1",
+          "status": "C",
+          "why": "The colour carries the only sign of the current slide."
+        }
+      ]
+    },
+    {
+      "id": "3.1-state-by-shape-and-text",
+      "criterion": "3.1",
+      "ref": "a/carousel-dots-state",
+      "counter": "3.1-state-by-colour-only",
+      "tickets": [
+        "#265"
+      ],
+      "forbids": [
+        {
+          "criterion": "3.1",
+          "status": "NC",
+          "why": "The current dot is also wider, and exposes aria-current."
+        }
+      ]
+    },
+    {
+      "id": "9.1-title-not-marked-up",
+      "criterion": "9.1",
+      "ref": "b/hours-heading",
+      "counter": "9.1-title-marked-up",
+      "tickets": [
+        "#263"
+      ],
+      "forbids": [
+        {
+          "criterion": "9.1",
+          "status": "C",
+          "why": "The other headings are right, and this passage is a title too."
+        }
+      ]
+    },
+    {
+      "id": "9.1-title-marked-up",
+      "criterion": "9.1",
+      "ref": "a/hours-heading",
+      "counter": "9.1-title-not-marked-up",
+      "tickets": [
+        "#263"
+      ],
+      "forbids": [
+        {
+          "criterion": "9.1",
+          "status": "NC",
+          "why": "The same passage is an <h2>."
+        }
+      ]
+    },
+    {
+      "id": "9.1-heading-that-names-nothing",
+      "criterion": "9.1",
+      "test": "9.1.2",
+      "scopes": [
+        "cases/page-2"
+      ],
+      "subject": {
+        "selector": "#pratique",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "« Section 2 » does not say that the section gives the opening hours.",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "9.1-heading-that-names-its-section",
+      "tickets": [
+        "#263"
+      ],
+      "forbids": [
+        {
+          "criterion": "9.1",
+          "status": "C",
+          "why": "The hierarchy is right; the content of the heading is not."
+        }
+      ]
+    },
+    {
+      "id": "9.1-heading-that-names-its-section",
+      "criterion": "9.1",
+      "test": "9.1.2",
+      "scopes": [
+        "cases/page-3"
+      ],
+      "subject": {
+        "selector": "#pratique",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "« Horaires d’ouverture » says what the section gives.",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "9.1-heading-that-names-nothing",
+      "tickets": [
+        "#263"
+      ],
+      "forbids": [
+        {
+          "criterion": "9.1",
+          "status": "NC",
+          "why": "Level and content are right."
+        }
+      ]
+    },
+    {
+      "id": "10.7-focus-without-indicator",
+      "criterion": "10.7",
+      "ref": "b/carousel-dots-focus",
+      "counter": "10.7-focus-shown-by-parent",
+      "tickets": [
+        "#260"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.7",
+          "status": "C",
+          "why": "The outline is removed and nothing replaces it."
+        }
+      ],
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante"
+      ]
+    },
+    {
+      "id": "10.7-focus-shown-by-parent",
+      "criterion": "10.7",
+      "ref": "a/field-focus-on-parent",
+      "counter": "10.7-focus-without-indicator",
+      "tickets": [
+        "#260"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.7",
+          "status": "NC",
+          "why": "The field has no indicator of its own, but its parent shows one."
+        }
+      ]
+    },
+    {
+      "id": "10.12-slide-cut-by-spacing",
+      "criterion": "10.12",
+      "ref": "b/slide-spacing",
+      "counter": "10.12-slide-grows-with-spacing",
+      "tickets": [
+        "#259"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.12",
+          "status": "C",
+          "why": "The text fits only until the user sets the spacings."
+        }
+      ]
+    },
+    {
+      "id": "10.12-slide-grows-with-spacing",
+      "criterion": "10.12",
+      "ref": "a/slide-spacing",
+      "counter": "10.12-slide-cut-by-spacing",
+      "tickets": [
+        "#259"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.12",
+          "status": "NC",
+          "why": "No height is fixed."
+        }
+      ]
+    },
+    {
+      "id": "10.11-dialog-cut-at-320px",
+      "criterion": "10.11",
+      "ref": "b/search-dialog-reflow",
+      "counter": "10.11-dialog-fits-320px",
+      "tickets": [
+        "#258"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.11",
+          "status": "C",
+          "why": "The page behind it reflows; the dialog does not."
+        }
+      ]
+    },
+    {
+      "id": "10.11-dialog-fits-320px",
+      "criterion": "10.11",
+      "ref": "a/search-dialog-reflow",
+      "counter": "10.11-dialog-cut-at-320px",
+      "tickets": [
+        "#258"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.11",
+          "status": "NC",
+          "why": "The dialog follows the window."
+        }
+      ]
+    },
+    {
+      "id": "10.11-data-table-wider-than-320px",
+      "criterion": "10.11",
+      "test": "10.11.1",
+      "scopes": [
+        "cases/page-3"
+      ],
+      "subject": {
+        "selector": "#prets",
+        "count": 1
+      },
+      "status": "NA",
+      "reason": "A data table needs its two dimensions to be understood: it is an exception to the criterion, and the text around it stays within 320px.",
+      "evidence": [
+        "dom.html",
+        "probes.json"
+      ],
+      "counter": "10.11-dialog-cut-at-320px",
+      "tickets": [
+        "#258"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.11",
+          "status": "NC",
+          "why": "Only the data table makes the page scroll sideways."
+        }
+      ]
+    },
+    {
+      "id": "10.4-text-cut-at-200-percent",
+      "criterion": "10.4",
+      "ref": "b/hours-zoom",
+      "counter": "10.4-text-grows-at-200-percent",
+      "tickets": [
+        "#267"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.4",
+          "status": "C",
+          "why": "The page still scrolls, but a line of the text is lost."
+        }
+      ]
+    },
+    {
+      "id": "10.4-text-grows-at-200-percent",
+      "criterion": "10.4",
+      "ref": "a/hours-zoom",
+      "counter": "10.4-text-cut-at-200-percent",
+      "tickets": [
+        "#267"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.4",
+          "status": "NC",
+          "why": "Going from two lines to three loses nothing."
+        }
+      ]
+    },
+    {
+      "id": "10.6-link-by-colour-only",
+      "criterion": "10.6",
+      "ref": "b/link-in-paragraph",
+      "counter": "10.6-link-underlined-by-background",
+      "tickets": [
+        "#266"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.6",
+          "status": "C",
+          "why": "1.46:1 against the text around it, and nothing else."
+        }
+      ]
+    },
+    {
+      "id": "10.6-link-underlined-by-background",
+      "criterion": "10.6",
+      "ref": "a/link-in-paragraph",
+      "counter": "10.6-link-by-colour-only",
+      "tickets": [
+        "#266"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.6",
+          "status": "NC",
+          "why": "A background image draws the underline: text-decoration is not the only sign."
+        }
+      ]
+    },
+    {
+      "id": "10.6-navigation-links",
+      "criterion": "10.6",
+      "ref": "b/navigation-links",
+      "counter": "10.6-link-by-colour-only",
+      "tickets": [
+        "#266"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.6",
+          "status": "NC",
+          "why": "There is no text around them to be confused with."
+        }
+      ]
+    },
+    {
+      "id": "10.8-visible-text-hidden-from-at",
+      "criterion": "10.8",
+      "ref": "b/closure-notice",
+      "counter": "10.8-inactive-slides-hidden",
+      "tickets": [
+        "#253"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.8",
+          "status": "C",
+          "why": "The notice is useful and nothing reveals it to assistive technologies."
+        }
+      ]
+    },
+    {
+      "id": "10.8-inactive-slides-hidden",
+      "criterion": "10.8",
+      "ref": "a/inactive-slides",
+      "counter": "10.8-visible-text-hidden-from-at",
+      "tickets": [
+        "#253"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.8",
+          "status": "NC",
+          "why": "What is hidden can be revealed by the buttons of the carousel."
+        }
+      ]
+    },
+    {
+      "id": "10.8-slides-out-of-frame",
+      "criterion": "10.8",
+      "ref": "b/offscreen-slides",
+      "counter": "10.8-visible-text-hidden-from-at",
+      "tickets": [
+        "#253"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.8",
+          "status": "NC",
+          "why": "Out of the frame is not hidden: the slide stays exposed."
+        }
+      ]
+    },
+    {
+      "id": "10.8-text-for-screen-readers",
+      "criterion": "10.8",
+      "test": "10.8.1",
+      "scopes": [
+        "a/accueil"
+      ],
+      "subject": {
+        "selector": ".pastille .hors-ecran",
+        "count": 3
+      },
+      "status": "NA",
+      "reason": "The text is clipped from the screen and stays exposed: it is not a hidden content.",
+      "evidence": [
+        "dom.html",
+        "axtree.json",
+        "styles.json"
+      ],
+      "counter": "10.8-visible-text-hidden-from-at",
+      "tickets": [
+        "#253"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.8",
+          "status": "NC",
+          "why": "The text is there for assistive technologies."
+        },
+        {
+          "criterion": "3.2",
+          "status": "NC",
+          "why": "The text is never displayed: it has no contrast to measure."
+        }
+      ]
+    },
+    {
+      "id": "11.10-required-not-said",
+      "criterion": "11.10",
+      "ref": "b/required-indication",
+      "counter": "11.10-required-said",
+      "tickets": [
+        "#262"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.10",
+          "status": "C",
+          "why": "required is in the code, and nothing visible says it."
+        }
+      ]
+    },
+    {
+      "id": "11.10-format-not-said",
+      "criterion": "11.10",
+      "ref": "b/format-indication",
+      "counter": "11.10-format-said",
+      "tickets": [
+        "#262"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.10",
+          "status": "C",
+          "why": "The imposed format is shown nowhere before the submission."
+        }
+      ]
+    },
+    {
+      "id": "11.10-missing-value-not-identified",
+      "criterion": "11.10",
+      "ref": "b/missing-name-error",
+      "counter": "11.10-missing-value-identified",
+      "tickets": [
+        "#262"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.11",
+          "status": "NC",
+          "why": "11.11 asks for a suggestion; what is missing here is the identification of the field."
+        }
+      ]
+    },
+    {
+      "id": "11.10-format-errors-not-identified",
+      "criterion": "11.10",
+      "ref": "b/format-errors",
+      "counter": "11.10-format-errors-identified",
+      "tickets": [
+        "#262"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.10",
+          "status": "C",
+          "why": "« Échec de l’envoi » designates no field."
+        }
+      ]
+    },
+    {
+      "id": "11.10-required-said",
+      "criterion": "11.10",
+      "ref": "a/required-indication",
+      "counter": "11.10-required-not-said",
+      "tickets": [
+        "#262"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.10",
+          "status": "NC",
+          "why": "The asterisk is explained before the first field."
+        }
+      ]
+    },
+    {
+      "id": "11.10-format-said",
+      "criterion": "11.10",
+      "ref": "a/format-indication",
+      "counter": "11.10-format-not-said",
+      "tickets": [
+        "#262"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.10",
+          "status": "NC",
+          "why": "The formats are visible and tied to the fields."
+        }
+      ]
+    },
+    {
+      "id": "11.10-missing-value-identified",
+      "criterion": "11.10",
+      "ref": "a/missing-name-error",
+      "counter": "11.10-missing-value-not-identified",
+      "tickets": [
+        "#262"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.10",
+          "status": "NC",
+          "why": "The message names the field and is tied to it."
+        }
+      ]
+    },
+    {
+      "id": "11.10-format-errors-identified",
+      "criterion": "11.10",
+      "ref": "a/format-errors",
+      "counter": "11.10-format-errors-not-identified",
+      "tickets": [
+        "#262"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.10",
+          "status": "NC",
+          "why": "Each message names its field."
+        }
+      ]
+    },
+    {
+      "id": "11.11-date-without-suggestion",
+      "criterion": "11.11",
+      "ref": "b/date-correction",
+      "counter": "11.11-date-with-format-and-example",
+      "tickets": [
+        "#262"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.11",
+          "status": "NA",
+          "why": "The refused date has an expected format to suggest."
+        }
+      ]
+    },
+    {
+      "id": "11.11-email-without-suggestion",
+      "criterion": "11.11",
+      "ref": "b/email-correction",
+      "counter": "11.11-date-with-format-and-example",
+      "tickets": [
+        "#262"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.11",
+          "status": "NA",
+          "why": "The refused address has an expected format to suggest."
+        }
+      ]
+    },
+    {
+      "id": "11.11-date-with-format-and-example",
+      "criterion": "11.11",
+      "ref": "a/date-correction",
+      "counter": "11.11-date-without-suggestion",
+      "tickets": [
+        "#262"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.11",
+          "status": "NC",
+          "why": "The error gives the format and an example."
+        }
+      ]
+    },
+    {
+      "id": "11.11-missing-value-needs-none",
+      "criterion": "11.11",
+      "ref": "a/name-correction",
+      "counter": "11.11-date-without-suggestion",
+      "tickets": [
+        "#262"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.11",
+          "status": "NC",
+          "why": "An empty field has no format to suggest."
+        }
+      ]
+    },
+    {
+      "id": "11.9-submit-with-vague-name",
+      "criterion": "11.9",
+      "ref": "b/form-submit",
+      "counter": "11.9-submit-with-relevant-name",
+      "tickets": [
+        "#249"
+      ],
+      "forbids": [
+        {
+          "criterion": "7.1",
+          "status": "NC",
+          "why": "The submit button belongs to a form: it is judged with the forms."
+        },
+        {
+          "criterion": "6.1",
+          "status": "NC",
+          "why": "A button is not a link."
+        }
+      ]
+    },
+    {
+      "id": "11.9-submit-name-without-visible-text",
+      "criterion": "11.9",
+      "ref": "b/form-submit-visible-name",
+      "counter": "11.9-submit-with-relevant-name",
+      "tickets": [
+        "#249"
+      ],
+      "forbids": [
+        {
+          "criterion": "7.1",
+          "status": "NC",
+          "why": "The submit button belongs to a form: it is judged with the forms."
+        }
+      ]
+    },
+    {
+      "id": "11.9-submit-with-relevant-name",
+      "criterion": "11.9",
+      "ref": "a/form-submit",
+      "counter": "11.9-submit-with-vague-name",
+      "tickets": [
+        "#249"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.9",
+          "status": "NC",
+          "why": "The visible text is the name."
+        }
+      ]
+    },
+    {
+      "id": "11.9-reset-with-relevant-name",
+      "criterion": "11.9",
+      "ref": "b/form-reset",
+      "counter": "11.9-submit-with-vague-name",
+      "tickets": [
+        "#249"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.9",
+          "status": "NC",
+          "why": "The defect is on the button next to it."
+        },
+        {
+          "criterion": "7.1",
+          "status": "NC",
+          "why": "A native reset button needs no script."
+        }
+      ]
+    },
+    {
+      "id": "12.6-search-without-mechanism",
+      "criterion": "12.6",
+      "ref": "b/search-zone",
+      "counter": "12.6-main-zone-twice",
+      "tickets": [
+        "#250",
+        "#252"
+      ],
+      "forbids": [
+        {
+          "criterion": "12.6",
+          "status": "C",
+          "why": "The other zones have a landmark; this one has none of the five mechanisms."
+        }
+      ]
+    },
+    {
+      "id": "12.6-main-zone-twice",
+      "criterion": "12.6",
+      "ref": "b/main-zone-wrapper",
+      "counter": "12.6-search-without-mechanism",
+      "tickets": [
+        "#250"
+      ],
+      "forbids": [
+        {
+          "criterion": "12.6",
+          "status": "NC",
+          "why": "One mechanism is enough: a redundant landmark is a recommendation."
+        },
+        {
+          "criterion": "9.2",
+          "status": "NC",
+          "why": "role=\"main\" is not a <main> tag."
+        }
+      ]
+    },
+    {
+      "id": "12.6-search-zone-twice",
+      "criterion": "12.6",
+      "ref": "b/filter-zone-wrapper",
+      "counter": "12.6-search-without-mechanism",
+      "tickets": [
+        "#250"
+      ],
+      "forbids": [
+        {
+          "criterion": "12.6",
+          "status": "NC",
+          "why": "The landmark is right, and given twice."
+        }
+      ]
+    },
+    {
+      "id": "12.6-two-named-navigations",
+      "criterion": "12.6",
+      "test": "12.6.1",
+      "scopes": [
+        "cases/page-3"
+      ],
+      "subject": {
+        "selector": "nav[aria-label]",
+        "count": 2
+      },
+      "status": "C",
+      "reason": "The main menu and the pages of results are two different navigations, each with its landmark and its name.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ],
+      "counter": "12.6-search-without-mechanism",
+      "tickets": [
+        "#250"
+      ],
+      "forbids": [
+        {
+          "criterion": "12.6",
+          "status": "NC",
+          "why": "Two navigation landmarks are not a duplicate when each is named."
+        },
+        {
+          "criterion": "9.2",
+          "status": "NC",
+          "why": "Two <nav> for two navigations are the expected structure."
+        }
+      ]
+    },
+    {
+      "id": "9.2-two-visible-mains",
+      "criterion": "9.2",
+      "ref": "b/two-mains",
+      "counter": "9.2-one-main-in-aria-wrapper",
+      "tickets": [
+        "#250"
+      ],
+      "forbids": [
+        {
+          "criterion": "12.6",
+          "status": "NC",
+          "why": "The main zone has its landmark: the extra tag is a matter of structure."
+        }
+      ],
+      "atLeast": 1
+    },
+    {
+      "id": "9.2-one-main-in-aria-wrapper",
+      "criterion": "9.2",
+      "ref": "b/aria-wrapper",
+      "counter": "9.2-two-visible-mains",
+      "tickets": [
+        "#250"
+      ],
+      "forbids": [
+        {
+          "criterion": "9.2",
+          "status": "NC",
+          "why": "There is one <main> tag; a role is not a tag."
+        },
+        {
+          "criterion": "12.6",
+          "status": "NC",
+          "why": "The zone can be reached."
+        }
+      ]
+    },
+    {
+      "id": "4.8-chart-without-alternative",
+      "criterion": "4.8",
+      "ref": "b/chart-alternative",
+      "counter": "4.8-chart-with-table",
+      "tickets": [
+        "#254"
+      ],
+      "forbids": [
+        {
+          "criterion": "1.1",
+          "status": "NC",
+          "why": "An interactive chart is a non-temporal medium: theme 4."
+        },
+        {
+          "criterion": "4.8",
+          "status": "NA",
+          "why": "The chart carries the figures of the page."
+        }
+      ]
+    },
+    {
+      "id": "4.8-chart-with-table",
+      "criterion": "4.8",
+      "ref": "a/chart-alternative",
+      "counter": "4.8-chart-without-alternative",
+      "tickets": [
+        "#254"
+      ],
+      "forbids": [
+        {
+          "criterion": "4.8",
+          "status": "NC",
+          "why": "A link next to the chart opens the table."
+        }
+      ]
+    },
+    {
+      "id": "4.12-points-mouse-only",
+      "criterion": "4.12",
+      "ref": "b/chart-points-operable",
+      "counter": "4.12-points-from-keyboard",
+      "tickets": [
+        "#254"
+      ],
+      "forbids": [
+        {
+          "criterion": "4.12",
+          "status": "C",
+          "why": "The points answer a click and nothing else."
+        },
+        {
+          "criterion": "4.12",
+          "status": "NA",
+          "why": "The points are functions of the medium."
+        }
+      ]
+    },
+    {
+      "id": "4.12-points-from-keyboard",
+      "criterion": "4.12",
+      "ref": "a/chart-points-operable",
+      "counter": "4.12-points-mouse-only",
+      "tickets": [
+        "#254"
+      ],
+      "forbids": [
+        {
+          "criterion": "4.12",
+          "status": "NC",
+          "why": "Focus, Enter and Space are handled."
+        }
+      ]
+    },
+    {
+      "id": "4.13-points-without-name-or-state",
+      "criterion": "4.13",
+      "ref": "b/chart-points-exposed",
+      "counter": "4.13-points-exposed",
+      "tickets": [
+        "#254"
+      ],
+      "forbids": [
+        {
+          "criterion": "4.13",
+          "status": "C",
+          "why": "A test that was not run leaves the criterion open; here the DOM shows that nothing is exposed."
+        }
+      ]
+    },
+    {
+      "id": "4.13-points-exposed",
+      "criterion": "4.13",
+      "ref": "a/chart-points-exposed",
+      "counter": "4.13-points-without-name-or-state",
+      "tickets": [
+        "#254"
+      ],
+      "forbids": [
+        {
+          "criterion": "4.13",
+          "status": "NC",
+          "why": "Name, value and pressed state are exposed."
+        }
+      ]
+    },
+    {
+      "id": "7.4-page-changes-on-choice",
+      "criterion": "7.4",
+      "ref": "b/filter-choice",
+      "counter": "7.4-page-changes-on-button",
+      "tickets": [
+        "#256"
+      ],
+      "forbids": [
+        {
+          "criterion": "7.4",
+          "status": "C",
+          "why": "Nothing warns that choosing loads another page."
+        }
+      ]
+    },
+    {
+      "id": "7.4-page-changes-on-button",
+      "criterion": "7.4",
+      "ref": "a/filter-choice",
+      "counter": "7.4-page-changes-on-choice",
+      "tickets": [
+        "#256"
+      ],
+      "forbids": [
+        {
+          "criterion": "7.4",
+          "status": "NC",
+          "why": "The user asks for the change."
+        }
+      ]
+    },
+    {
+      "id": "7.4-list-sorted-in-place",
+      "criterion": "7.4",
+      "ref": "b/sort-in-page",
+      "counter": "7.4-page-changes-on-choice",
+      "tickets": [
+        "#256"
+      ],
+      "forbids": [
+        {
+          "criterion": "7.4",
+          "status": "NC",
+          "why": "A list that changes is not a change of context."
+        }
+      ]
+    },
+    {
+      "id": "7.5-consent-message-silent",
+      "criterion": "7.5",
+      "ref": "b/consent-saved",
+      "counter": "7.5-consent-message-announced",
+      "tickets": [
+        "#257"
+      ],
+      "forbids": [
+        {
+          "criterion": "7.5",
+          "status": "NA",
+          "why": "The message appears only once the button is pressed."
+        }
+      ]
+    },
+    {
+      "id": "7.5-results-message-silent",
+      "criterion": "7.5",
+      "ref": "b/sorted-message",
+      "counter": "7.5-results-message-announced",
+      "tickets": [
+        "#257"
+      ],
+      "forbids": [
+        {
+          "criterion": "7.5",
+          "status": "C",
+          "why": "The text changes and nothing announces it."
+        }
+      ]
+    },
+    {
+      "id": "7.5-consent-message-announced",
+      "criterion": "7.5",
+      "ref": "a/consent-saved",
+      "counter": "7.5-consent-message-silent",
+      "tickets": [
+        "#257"
+      ],
+      "forbids": [
+        {
+          "criterion": "7.5",
+          "status": "NC",
+          "why": "role=\"status\" was there before the text."
+        }
+      ]
+    },
+    {
+      "id": "7.5-results-message-announced",
+      "criterion": "7.5",
+      "ref": "a/sorted-message",
+      "counter": "7.5-results-message-silent",
+      "tickets": [
+        "#257"
+      ],
+      "forbids": [
+        {
+          "criterion": "7.5",
+          "status": "NC",
+          "why": "role=\"status\" was there before the text."
+        }
+      ]
+    },
+    {
+      "id": "8.1-no-doctype",
+      "criterion": "8.1",
+      "ref": "b/doctype",
+      "counter": "8.1-doctype-present",
+      "tickets": [
+        "#246"
+      ],
+      "forbids": [
+        {
+          "criterion": "8.2",
+          "status": "NC",
+          "why": "Validity is judged against a declared type: its absence is 8.1's, once."
+        }
+      ]
+    },
+    {
+      "id": "8.1-doctype-present",
+      "criterion": "8.1",
+      "ref": "b/doctype-other-pages",
+      "counter": "8.1-no-doctype",
+      "tickets": [
+        "#246"
+      ],
+      "forbids": [
+        {
+          "criterion": "8.1",
+          "status": "NC",
+          "why": "The capture records the doctype beside the DOM, which does not hold it."
+        }
+      ]
+    },
+    {
+      "id": "8.2-unused-duplicate-id",
+      "criterion": "8.2",
+      "ref": "b/unique-slide-ids",
+      "counter": "8.2-unchecked-source",
+      "tickets": [
+        "#246"
+      ],
+      "forbids": [
+        {
+          "criterion": "7.1",
+          "status": "NC",
+          "why": "Nothing refers to the id: no function is lost."
+        },
+        {
+          "criterion": "8.2",
+          "status": "C",
+          "why": "Harmless is not valid."
+        }
+      ],
+      "atLeast": 1
+    },
+    {
+      "id": "8.2-label-for-leads-nowhere",
+      "criterion": "8.2",
+      "ref": "b/dangling-label",
+      "counter": "8.2-unchecked-source",
+      "tickets": [
+        "#246",
+        "#261"
+      ],
+      "forbids": [
+        {
+          "criterion": "8.2",
+          "status": "C",
+          "why": "The value of for has to be the id of a field of the page."
+        }
+      ]
+    },
+    {
+      "id": "8.2-unchecked-source",
+      "criterion": "8.2",
+      "ref": "a/unique-slide-ids",
+      "counter": "8.2-unused-duplicate-id",
+      "tickets": [
+        "#246"
+      ],
+      "forbids": [
+        {
+          "criterion": "8.2",
+          "status": "C",
+          "why": "No known defect is not a valid source."
+        },
+        {
+          "criterion": "8.2",
+          "status": "NC",
+          "why": "No duplicated id, no obsolete tag."
+        }
+      ]
+    },
+    {
+      "id": "8.7-foreign-sentence-unmarked",
+      "criterion": "8.7",
+      "ref": "b/english-quote",
+      "counter": "8.7-foreign-sentence-marked",
+      "tickets": [
+        "#251"
+      ],
+      "forbids": [
+        {
+          "criterion": "8.8",
+          "status": "NC",
+          "why": "There is no language code to judge: it is missing."
+        },
+        {
+          "criterion": "8.7",
+          "status": "NA",
+          "why": "The quotation is in English."
+        }
+      ]
+    },
+    {
+      "id": "8.7-foreign-sentence-marked",
+      "criterion": "8.7",
+      "ref": "a/english-quote",
+      "counter": "8.7-foreign-sentence-unmarked",
+      "tickets": [
+        "#251"
+      ],
+      "forbids": [
+        {
+          "criterion": "8.7",
+          "status": "NC",
+          "why": "lang=\"en\" is on the quotation."
+        }
+      ]
+    },
+    {
+      "id": "8.7-command-not-translated",
+      "criterion": "8.7",
+      "ref": "b/untranslated-command",
+      "counter": "8.7-foreign-sentence-unmarked",
+      "tickets": [
+        "#251"
+      ],
+      "forbids": [
+        {
+          "criterion": "8.7",
+          "status": "NC",
+          "why": "A command left in English needs a translation, not a lang."
+        },
+        {
+          "criterion": "8.8",
+          "status": "NC",
+          "why": "No language code is present."
+        }
+      ]
+    },
+    {
+      "id": "8.7-borrowed-word",
+      "criterion": "8.7",
+      "ref": "b/exempted-word",
+      "counter": "8.7-foreign-sentence-unmarked",
+      "tickets": [
+        "#251"
+      ],
+      "forbids": [
+        {
+          "criterion": "8.7",
+          "status": "NC",
+          "why": "The word is in the French dictionary."
+        }
+      ]
+    },
+    {
+      "id": "1.1-informative-image-silent",
+      "criterion": "1.1",
+      "ref": "b/entrance-drawing",
+      "counter": "1.1-informative-image-described",
+      "tickets": [
+        "#247",
+        "#248"
+      ],
+      "forbids": [
+        {
+          "criterion": "1.2",
+          "status": "NC",
+          "why": "The drawing carries an information that no text gives."
+        },
+        {
+          "criterion": "1.3",
+          "status": "NC",
+          "why": "There is no alternative to judge."
+        }
+      ]
+    },
+    {
+      "id": "1.1-informative-image-described",
+      "criterion": "1.1",
+      "ref": "a/entrance-drawing",
+      "counter": "1.1-informative-image-silent",
+      "tickets": [
+        "#247",
+        "#248"
+      ],
+      "forbids": [
+        {
+          "criterion": "1.1",
+          "status": "NC",
+          "why": "The alt gives the information."
+        },
+        {
+          "criterion": "1.2",
+          "status": "NC",
+          "why": "The drawing is not decorative."
+        }
+      ]
+    },
+    {
+      "id": "1.3-alt-is-a-file-name",
+      "criterion": "1.3",
+      "ref": "b/room-drawing",
+      "counter": "1.3-alt-describes",
+      "tickets": [
+        "#248"
+      ],
+      "forbids": [
+        {
+          "criterion": "1.1",
+          "status": "NC",
+          "why": "An alternative is present; it is not relevant."
+        }
+      ]
+    },
+    {
+      "id": "1.3-alt-describes",
+      "criterion": "1.3",
+      "ref": "a/room-drawing",
+      "counter": "1.3-alt-is-a-file-name",
+      "tickets": [
+        "#248"
+      ],
+      "forbids": [
+        {
+          "criterion": "1.3",
+          "status": "NC",
+          "why": "The alt says what the drawing shows."
+        }
+      ]
+    },
+    {
+      "id": "6.1-read-more-without-context",
+      "criterion": "6.1",
+      "ref": "b/link-explicit",
+      "counter": "6.1-read-more-in-context",
+      "tickets": [
+        "#266"
+      ],
+      "forbids": [
+        {
+          "criterion": "6.2",
+          "status": "NC",
+          "why": "The link has a text."
+        },
+        {
+          "criterion": "6.1",
+          "status": "C",
+          "why": "The heading above names another subject."
+        }
+      ]
+    },
+    {
+      "id": "6.1-read-more-in-context",
+      "criterion": "6.1",
+      "ref": "b/link-in-context",
+      "counter": "6.1-read-more-without-context",
+      "tickets": [
+        "#266"
+      ],
+      "forbids": [
+        {
+          "criterion": "6.1",
+          "status": "NC",
+          "why": "The sentence before it makes the same words explicit."
+        }
+      ]
+    },
+    {
+      "id": "6.1-ambiguous-for-everyone",
+      "criterion": "6.1",
+      "test": "6.1.1",
+      "scopes": [
+        "cases/page-3"
+      ],
+      "subject": {
+        "selector": "#goyave",
+        "count": 1
+      },
+      "status": "NA",
+      "reason": "Nobody can tell where « goyave » leads before following it: ambiguous for everyone, the special case the glossary illustrates with this very word.",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "6.1-read-more-without-context",
+      "tickets": [
+        "#266"
+      ],
+      "forbids": [
+        {
+          "criterion": "6.1",
+          "status": "NC",
+          "why": "A user with a disability is not at a disadvantage."
+        }
+      ]
+    },
+    {
+      "id": "8.6-same-title-after-the-query",
+      "criterion": "8.6",
+      "test": "8.6.1",
+      "scopes": [
+        "cases/page-2"
+      ],
+      "subject": {
+        "selector": "title",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The title has to identify the page in the history and among the tabs: « Recherche — Bibliothèque des Ormes » is word for word the title of the empty search page (page-1), while this page gives the first 12 results for « jardin ».",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "8.6-title-states-the-query",
+      "tickets": [
+        "#285"
+      ],
+      "forbids": [
+        {
+          "criterion": "8.6",
+          "status": "C",
+          "why": "The title reads well alone; against the state of the page it identifies nothing."
+        }
+      ],
+      "needs": "jardin"
+    },
+    {
+      "id": "8.6-title-of-the-empty-search",
+      "criterion": "8.6",
+      "test": "8.6.1",
+      "scopes": [
+        "cases/page-1"
+      ],
+      "subject": {
+        "selector": "title",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "The title has to identify the page in the history and among the tabs: before any query, « Recherche » and the name of the site do.",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "8.6-same-title-after-the-query",
+      "tickets": [
+        "#285"
+      ],
+      "forbids": [
+        {
+          "criterion": "8.6",
+          "status": "NC",
+          "why": "The same words are right on this page."
+        }
+      ]
+    },
+    {
+      "id": "8.6-title-states-the-query",
+      "criterion": "8.6",
+      "test": "8.6.1",
+      "scopes": [
+        "cases/page-3"
+      ],
+      "subject": {
+        "selector": "title",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "The title has to identify the page in the history and among the tabs: it gives the query, the number of documents and the page.",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "8.6-same-title-after-the-query",
+      "tickets": [
+        "#285"
+      ],
+      "forbids": [
+        {
+          "criterion": "8.6",
+          "status": "NC",
+          "why": "The title follows the state of the page."
+        }
+      ]
+    },
+    {
+      "id": "8.9-empty-paragraph-as-spacer",
+      "criterion": "8.9",
+      "test": "8.9.1",
+      "scopes": [
+        "cases/page-2"
+      ],
+      "subject": {
+        "selector": "#filtre + p",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "A paragraph that holds only a non-breaking space, between the filter and the results: the methodology of 8.9.1 names empty paragraphs used for margins.",
+      "evidence": [
+        "dom.html",
+        "boxes.json"
+      ],
+      "counter": "8.9-empty-paragraph-filled-by-script",
+      "tickets": [
+        "#285"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.1",
+          "status": "NC",
+          "why": "10.1.3 is about spaces inside a text."
+        },
+        {
+          "criterion": "8.9",
+          "status": "C",
+          "why": "The paragraph contains no text to structure."
+        }
+      ]
+    },
+    {
+      "id": "8.9-empty-paragraph-filled-by-script",
+      "criterion": "8.9",
+      "test": "8.9.1",
+      "scopes": [
+        "cases/page-3"
+      ],
+      "subject": {
+        "selector": "#rappel",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "The paragraph is empty until the filter is used: the script writes the chosen types into it, and role=\"status\" announces them.",
+      "evidence": [
+        "dom.html",
+        "scripts.json"
+      ],
+      "counter": "8.9-empty-paragraph-as-spacer",
+      "tickets": [
+        "#285"
+      ],
+      "forbids": [
+        {
+          "criterion": "8.9",
+          "status": "NC",
+          "why": "An element that waits for its content is not a spacer."
+        }
+      ]
+    },
+    {
+      "id": "12.11-choices-on-hover-only",
+      "criterion": "12.11",
+      "test": "12.11.1",
+      "scopes": [
+        "cases/page-2"
+      ],
+      "subject": {
+        "selector": ".survol input[tabindex='0']",
+        "count": 2
+      },
+      "status": "NC",
+      "reason": "The checkboxes are display: none until the pointer hovers the block: no key can reach them, and tabindex=\"0\" changes nothing to it.",
+      "evidence": [
+        "dom.html",
+        "css.json",
+        "styles.json"
+      ],
+      "counter": "12.11-choices-behind-a-button",
+      "tickets": [
+        "#285"
+      ],
+      "forbids": [
+        {
+          "criterion": "12.11",
+          "status": "C",
+          "why": "tabindex=\"0\" in the source is not evidence that the keyboard reaches the field."
+        }
+      ]
+    },
+    {
+      "id": "12.11-choices-behind-a-button",
+      "criterion": "12.11",
+      "test": "12.11.1",
+      "scopes": [
+        "cases/page-3"
+      ],
+      "subject": {
+        "selector": "#types input",
+        "count": 2
+      },
+      "status": "C",
+      "reason": "The button takes the focus and reveals the checkboxes, which follow it in the source.",
+      "evidence": [
+        "dom.html",
+        "scripts.json"
+      ],
+      "counter": "12.11-choices-on-hover-only",
+      "tickets": [
+        "#285"
+      ],
+      "forbids": [
+        {
+          "criterion": "12.11",
+          "status": "NC",
+          "why": "The content is hidden until the button is pressed, from the keyboard as well."
+        }
+      ]
+    }
+  ],
+  "chain": [
+    {
+      "id": "truncated-dom",
+      "topic": "truncated evidence",
+      "tickets": [
+        "#275"
+      ],
+      "forbidden": "The collection of a capture whose dom.html was cut is announced complete.",
+      "expected": "The collection names the page and the artefact that no longer matches.",
+      "reason": "A criterion may have its only subject in the part that is missing.",
+      "counter": "The untouched capture raises no such reason."
+    },
+    {
+      "id": "truncated-dom-not-applicable",
+      "topic": "truncated evidence",
+      "tickets": [
+        "#242"
+      ],
+      "forbidden": "A criterion whose subject was in the missing part is closed as not applicable.",
+      "expected": "The criterion stays to assess.",
+      "reason": "The harvest is empty because the evidence is, not because the page is.",
+      "counter": "On the whole capture the same criteria keep their subject."
+    },
+    {
+      "id": "stopped-probe",
+      "topic": "probe stopped before its end",
+      "tickets": [
+        "#275"
+      ],
+      "forbidden": "A walk of the tab ring that stopped halfway is reported as a measure of the page: « 0 issue », or focus visibility conforming.",
+      "expected": "The criterion stays to assess, and nothing says that the focus was measured.",
+      "reason": "No hit in the part that was walked says nothing of the rest.",
+      "counter": "After a complete walk, the evidence says that the probe ran."
+    },
+    {
+      "id": "conformity-without-interaction",
+      "topic": "conformity without evidence of the interaction",
+      "tickets": [
+        "#285",
+        "#242"
+      ],
+      "forbidden": "12.11 conforming because the source carries tabindex=\"0\", on a page where nobody opened the additional content.",
+      "expected": "The verdict is refused and the criterion stays to assess.",
+      "reason": "A citation proves that an element exists, not that the keyboard reaches it.",
+      "counter": "A non-conformity located on the checkboxes is accepted."
+    },
+    {
+      "id": "legend-against-grid",
+      "topic": "legend that contradicts the grid",
+      "tickets": [
+        "#244"
+      ],
+      "forbidden": "The figures above the grid of a page, or the statuses its legend announces, do not match its rows.",
+      "expected": "Each criterion is counted once, under the status its row shows.",
+      "reason": "A reader who cannot decode the grid cannot use it.",
+      "counter": "The figures of the non-conforming and of the open criteria match their rows."
+    },
+    {
+      "id": "non-conformity-without-occurrence",
+      "topic": "non-conformity counted without an occurrence",
+      "tickets": [
+        "#244"
+      ],
+      "forbidden": "A criterion whose last finding was withdrawn is still non-conforming, with 0 occurrence.",
+      "expected": "It goes back to assess, and leaves the count.",
+      "reason": "A non-conformity rests on at least one located defect, or on a stated global reason.",
+      "counter": "The other non-conforming criteria keep their status and their occurrences."
+    },
+    {
+      "id": "generic-correction",
+      "topic": "generic correction",
+      "tickets": [
+        "#269"
+      ],
+      "forbidden": "« Address the reported non-conformity. » is published as the correction of a defect.",
+      "expected": "A correction names the action, or says that a person has to define it.",
+      "reason": "A sentence that fits every defect helps with none.",
+      "counter": "The corrections of the engine name the action for their own defect."
+    },
+    {
+      "id": "component-grouping",
+      "topic": "one component, several occurrences and criteria",
+      "tickets": [
+        "#268"
+      ],
+      "forbidden": "The defects of the carousel dots are spread over unrelated tickets, with nothing to tie them.",
+      "expected": "One group holds the dots under their four criteria, and leaves the logo link out.",
+      "reason": "One component has one cause and one correction.",
+      "counter": "The unnamed logo link is an independent defect: it is not absorbed."
+    },
+    {
+      "id": "second-reading-complete",
+      "topic": "second reading of the first verdicts",
+      "tickets": [
+        "#278"
+      ],
+      "forbidden": "Verdicts of the first draft escape the second reading.",
+      "expected": "Each of the 106 criteria has an item to examine, whatever its status and its author.",
+      "reason": "A missed defect hides among the conforming and the not applicable, which nobody reads again.",
+      "counter": "The non-conformities are all submitted."
+    }
+  ]
+}

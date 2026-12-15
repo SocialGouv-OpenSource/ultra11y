@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "id": "cases-page-1-html",
+  "name": "Recherche — Bibliothèque des Ormes",
+  "url": "http://villeneuve.test/cases/page-1.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-15T19:57:41.078Z",
+  "runner": "scan",
+  "doctype": "<!DOCTYPE html>",
+  "notes": "source sha256 8c3aa8203be37ef14de47a983ff1b9969941d90ba5b49a391250927fe733df6b"
+}
