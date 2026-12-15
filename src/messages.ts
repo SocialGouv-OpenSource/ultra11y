@@ -1721,18 +1721,35 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
   },
   "journey-dialog-focus-in": {
     message: {
-      fr: (p) => `La boîte de dialogue ${p.dialog} s'est ouverte, mais le focus est resté sur ${p.focus} : il n'a pas été déplacé dans la boîte.`,
-      en: (p) => `The dialog ${p.dialog} opened, but focus stayed on ${p.focus}: it was not moved into the dialog.`,
+      fr: (p) =>
+        `La boîte de dialogue ${p.dialog} s'est ouverte (« ${p.action} »), mais le focus est resté sur ${p.focus} : il n'a pas été déplacé dans la boîte.`,
+      en: (p) => `The dialog ${p.dialog} opened ("${p.action}"), but focus stayed on ${p.focus}: it was not moved into the dialog.`,
     },
     remediation: {
       fr: () => `À l'ouverture, déplacez le focus sur le premier élément pertinent de la boîte de dialogue (ou sur la boîte elle-même, tabindex="-1").`,
       en: () => `On opening, move focus to the first relevant element of the dialog (or to the dialog itself, tabindex="-1").`,
     },
   },
+  "journey-dialog-focus-out": {
+    message: {
+      fr: (p) =>
+        `La boîte de dialogue modale ${p.dialog} est ouverte, mais ${p.key === "Tab" ? "Tab" : "Maj+Tab"} en sort : le focus atteint ${p.to}, dans la page située derrière. L'ordre de tabulation d'une fenêtre modale ne doit considérer que ses propres éléments.`,
+      en: (p) =>
+        `The modal dialog ${p.dialog} is open, but ${p.key} walks out of it: focus reaches ${p.to}, in the page behind. The tab order of a modal window should only go through its own elements.`,
+    },
+    remediation: {
+      fr: () =>
+        `Ouvrez la boîte avec showModal(), ou rendez le reste de la page inerte (attribut inert) tant qu'elle est ouverte. Si elle n'est pas modale, retirez aria-modal.`,
+      en: () =>
+        `Open the dialog with showModal(), or make the rest of the page inert (inert attribute) while it is open. If it is not modal, remove aria-modal.`,
+    },
+  },
   "journey-dialog-focus-return": {
     message: {
-      fr: (p) => `La boîte de dialogue ${p.dialog} s'est fermée, mais le focus n'est pas revenu sur ${p.trigger} qui l'avait ouverte (il est sur ${p.focus}).`,
-      en: (p) => `The dialog ${p.dialog} closed, but focus did not return to ${p.trigger}, which opened it (it is on ${p.focus}).`,
+      fr: (p) =>
+        `La boîte de dialogue ${p.dialog} s'est fermée (« ${p.action} »), mais le focus n'est pas revenu sur ${p.trigger} qui l'avait ouverte : il était sur ${p.from}, il est sur ${p.focus}.`,
+      en: (p) =>
+        `The dialog ${p.dialog} closed ("${p.action}"), but focus did not return to ${p.trigger}, which opened it: it was on ${p.from}, it is on ${p.focus}.`,
     },
     remediation: {
       fr: () => `À la fermeture, rendez le focus à l'élément qui a ouvert la boîte de dialogue.`,

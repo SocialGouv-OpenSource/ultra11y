@@ -103,6 +103,28 @@ const __vis = (e) => {
   return true;
 };
 const __html = (e) => (e.outerHTML || '').slice(0, 160);
+// The open dialog around an element that says it is modal, shadow roots crossed. Focus held in
+// there is the dialog doing its job.
+const __modal = (e) => {
+  for (let n = e; n; n = n.parentNode || n.host) {
+    if (n.nodeType !== 1) continue;
+    if (n.tagName === 'DIALOG' && n.open) { try { if (n.matches(':modal')) return n; } catch {} }
+    const r = n.getAttribute('role');
+    if ((r === 'dialog' || r === 'alertdialog') && n.getAttribute('aria-modal') === 'true') return n;
+  }
+  return null;
+};
+// What Tab can stop on inside an element. A group of radio buttons is one stop.
+const __stops = (root) => {
+  const stops = 'a[href],area[href],button,input:not([type=hidden]),select,textarea,summary,iframe,audio[controls],video[controls],[contenteditable=""],[contenteditable="true"],[tabindex]';
+  const groups = new Set();
+  return Array.from(root.querySelectorAll(stops)).filter((e) => {
+    if (e.disabled || e.closest('[inert]') || e.tabIndex < 0 || !__vis(e)) return false;
+    if (e.type !== 'radio' || !e.name) return true;
+    if (groups.has(e.name)) return false;
+    return !!groups.add(e.name);
+  });
+};
 `;
 
 /** The numbers a probe stops at, and the width it narrows to.
@@ -1127,7 +1149,9 @@ export const FOCUS_WHERE_PROBE = `(() => { ${PRELUDE}
   const key = e.getAttribute && e.getAttribute('data-u11y-f');
   const stops = ${JSON.stringify(NATIVE_SEGMENT_STOPS)};
   const type = e.tagName === 'INPUT' ? (e.getAttribute('type') || 'text').toLowerCase() : '';
-  return { key: key || __sel(e), tagged: !!key, selector: __sel(e), html: __html(e), segments: stops[type] || 1 };
+  // The only stop of an open modal dialog: Tab has nowhere else to go, as on a page with one control.
+  const modal = __modal(e);
+  return { key: key || __sel(e), tagged: !!key, selector: __sel(e), html: __html(e), segments: stops[type] || 1, alone: !!modal && __stops(modal).length < 2 };
 })()`;
 
 /** RGAA 12.9 / WCAG 2.1.2 — can the keyboard always LEAVE?
@@ -1141,6 +1165,8 @@ export const FOCUS_WHERE_PROBE = `(() => { ${PRELUDE}
  *  TRAPPED when Tab is pressed and the active element does not change, on a page that has more
  *  than one focusable — confirmed over `confirmPresses` further presses so a control that
  *  swallows one keystroke (a listbox stepping through its options) is not reported as a cage.
+ *  An open modal dialog with one control is such a page of its own: what lies behind it is out of
+ *  reach on purpose, and counts for nothing here.
  *  Everything else — focus leaving for the browser chrome, the ring wrapping round to its first
  *  element — is a page behaving correctly, and returns no hit. */
 export async function probeKeyboardTrap(page: Any, limits: ProbeLimits = PROBE_DEFAULTS, deadline?: ProbeDeadline): Promise<ProbeHit[]> {
@@ -1164,7 +1190,7 @@ export async function probeKeyboardTrapRing(page: Any, limits: ProbeLimits = PRO
   const seen = new Set<string>();
   const confirmPresses = 2;
   const limit = tabPressBudget(count, limits);
-  type Where = { key: string; tagged?: boolean; selector: string; html: string; segments?: number };
+  type Where = { key: string; tagged?: boolean; selector: string; html: string; segments?: number; alone?: boolean };
   let prev: Where | null = null;
   let cutShort: string | undefined = `the walk spent its ${limit} Tab presses without the ring ever closing, so the tail of it was never reached`;
   for (let i = 0; i < limit; i++) {
@@ -1181,6 +1207,10 @@ export async function probeKeyboardTrapRing(page: Any, limits: ProbeLimits = PRO
       break;
     }
     if (prev?.tagged && now.tagged && now.key === prev.key) {
+      if (now.alone) {
+        cutShort = undefined; // a whole ring of one
+        break;
+      }
       // Stuck for one press. Confirm before accusing: press again, and only call it a trap if
       // focus is STILL on the same element every time.
       //

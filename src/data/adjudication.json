@@ -310,8 +310,8 @@
     },
     "questions": [
       {
-        "fr": "Dans chaque modale et chaque iframe tierce, Tab finit-il par ressortir — et Échap rend-il la main ?",
-        "en": "In every modal and third-party iframe, does Tab eventually get out — and does Escape hand control back?"
+        "fr": "Tab finit-il par ressortir de chaque iframe tierce, et chaque modale se ferme-t-elle au clavier, par un contrôle que Tab atteint ou une touche annoncée ?",
+        "en": "Does Tab eventually get out of every third-party iframe, and can every modal be closed from the keyboard, by a control Tab reaches or a key the user is told of?"
       }
     ]
   },

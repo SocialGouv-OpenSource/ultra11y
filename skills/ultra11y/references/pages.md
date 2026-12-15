@@ -9,7 +9,8 @@ Cette différence n’est pas cosmétique. C’est ce qui rend toute une classe 
 
 ```
 .ultra11y/pages/<page-id>/
-  meta.json     page identity: id, name, url, route?, auth?, viewport?, sources?
+  meta.json     page identity: id, name, url, route?, auth?, viewport?, sources?; and `modals?`,
+                which open <dialog>s are modal (what lies behind one is inert)
   dom.html      documentElement.outerHTML, prefixed with the usual capture comment
   styles.json   computed-style digest, joined to the DOM by document-order index
   boxes.json    bounding boxes, same join key

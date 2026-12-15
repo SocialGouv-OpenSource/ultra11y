@@ -253,9 +253,19 @@ var COLLECT_SNAPSHOT = `(() => {
     }
   }
 
+  // Which open <dialog>s are MODAL: showModal() makes the rest of the page inert, show() and the
+  // open attribute do not, and the serialised DOM is the same either way. By ordinal, like the
+  // digests; left out when there is no open dialog, or when the browser cannot say.
+  let modals;
+  try {
+    const opened = els.map((e, i) => (e.localName === 'dialog' && e.hasAttribute('open') ? i : -1)).filter((i) => i >= 0);
+    if (opened.length) modals = opened.filter((i) => els[i].matches(':modal'));
+  } catch (e) {}
+
   const truncated = els.length > MAX;
   return {
     dom: document.documentElement.outerHTML,
+    modals: modals,
     css: { v: 1, rules: cssRules, unreadable: unreadable, truncated: dropped > 0, dropped: dropped },
     title: document.title,
     // The doctype is NOT part of documentElement.outerHTML, so a capture that records only
@@ -1112,6 +1122,28 @@ const __vis = (e) => {
   return true;
 };
 const __html = (e) => (e.outerHTML || '').slice(0, 160);
+// The open dialog around an element that says it is modal, shadow roots crossed. Focus held in
+// there is the dialog doing its job.
+const __modal = (e) => {
+  for (let n = e; n; n = n.parentNode || n.host) {
+    if (n.nodeType !== 1) continue;
+    if (n.tagName === 'DIALOG' && n.open) { try { if (n.matches(':modal')) return n; } catch {} }
+    const r = n.getAttribute('role');
+    if ((r === 'dialog' || r === 'alertdialog') && n.getAttribute('aria-modal') === 'true') return n;
+  }
+  return null;
+};
+// What Tab can stop on inside an element. A group of radio buttons is one stop.
+const __stops = (root) => {
+  const stops = 'a[href],area[href],button,input:not([type=hidden]),select,textarea,summary,iframe,audio[controls],video[controls],[contenteditable=""],[contenteditable="true"],[tabindex]';
+  const groups = new Set();
+  return Array.from(root.querySelectorAll(stops)).filter((e) => {
+    if (e.disabled || e.closest('[inert]') || e.tabIndex < 0 || !__vis(e)) return false;
+    if (e.type !== 'radio' || !e.name) return true;
+    if (groups.has(e.name)) return false;
+    return !!groups.add(e.name);
+  });
+};
 `;
 var PROBE_DEFAULTS = {
   reflowWidth: 320,
@@ -1793,7 +1825,9 @@ var FOCUS_WHERE_PROBE = `(() => { ${PRELUDE}
   const key = e.getAttribute && e.getAttribute('data-u11y-f');
   const stops = ${JSON.stringify(NATIVE_SEGMENT_STOPS)};
   const type = e.tagName === 'INPUT' ? (e.getAttribute('type') || 'text').toLowerCase() : '';
-  return { key: key || __sel(e), tagged: !!key, selector: __sel(e), html: __html(e), segments: stops[type] || 1 };
+  // The only stop of an open modal dialog: Tab has nowhere else to go, as on a page with one control.
+  const modal = __modal(e);
+  return { key: key || __sel(e), tagged: !!key, selector: __sel(e), html: __html(e), segments: stops[type] || 1, alone: !!modal && __stops(modal).length < 2 };
 })()`;
 async function probeKeyboardTrapRing(page, limits = PROBE_DEFAULTS, deadline) {
   const { count, capped } = readSetup(await page.evaluate(focusSetupExpr("", limits.maxFocusables)), limits);
@@ -1816,6 +1850,10 @@ async function probeKeyboardTrapRing(page, limits = PROBE_DEFAULTS, deadline) {
       break;
     }
     if (prev?.tagged && now.tagged && now.key === prev.key) {
+      if (now.alone) {
+        cutShort = void 0;
+        break;
+      }
       const budget = Math.max(confirmPresses, (now.segments ?? 1) - 1);
       let stuck = true;
       let confirmed = true;
@@ -3653,18 +3691,28 @@ var MSG_CATALOG = {
   },
   "journey-dialog-focus-in": {
     message: {
-      fr: (p) => `La bo\xEEte de dialogue ${p.dialog} s'est ouverte, mais le focus est rest\xE9 sur ${p.focus} : il n'a pas \xE9t\xE9 d\xE9plac\xE9 dans la bo\xEEte.`,
-      en: (p) => `The dialog ${p.dialog} opened, but focus stayed on ${p.focus}: it was not moved into the dialog.`
+      fr: (p) => `La bo\xEEte de dialogue ${p.dialog} s'est ouverte (\xAB ${p.action} \xBB), mais le focus est rest\xE9 sur ${p.focus} : il n'a pas \xE9t\xE9 d\xE9plac\xE9 dans la bo\xEEte.`,
+      en: (p) => `The dialog ${p.dialog} opened ("${p.action}"), but focus stayed on ${p.focus}: it was not moved into the dialog.`
     },
     remediation: {
       fr: () => `\xC0 l'ouverture, d\xE9placez le focus sur le premier \xE9l\xE9ment pertinent de la bo\xEEte de dialogue (ou sur la bo\xEEte elle-m\xEAme, tabindex="-1").`,
       en: () => `On opening, move focus to the first relevant element of the dialog (or to the dialog itself, tabindex="-1").`
     }
   },
+  "journey-dialog-focus-out": {
+    message: {
+      fr: (p) => `La bo\xEEte de dialogue modale ${p.dialog} est ouverte, mais ${p.key === "Tab" ? "Tab" : "Maj+Tab"} en sort : le focus atteint ${p.to}, dans la page situ\xE9e derri\xE8re. L'ordre de tabulation d'une fen\xEAtre modale ne doit consid\xE9rer que ses propres \xE9l\xE9ments.`,
+      en: (p) => `The modal dialog ${p.dialog} is open, but ${p.key} walks out of it: focus reaches ${p.to}, in the page behind. The tab order of a modal window should only go through its own elements.`
+    },
+    remediation: {
+      fr: () => `Ouvrez la bo\xEEte avec showModal(), ou rendez le reste de la page inerte (attribut inert) tant qu'elle est ouverte. Si elle n'est pas modale, retirez aria-modal.`,
+      en: () => `Open the dialog with showModal(), or make the rest of the page inert (inert attribute) while it is open. If it is not modal, remove aria-modal.`
+    }
+  },
   "journey-dialog-focus-return": {
     message: {
-      fr: (p) => `La bo\xEEte de dialogue ${p.dialog} s'est ferm\xE9e, mais le focus n'est pas revenu sur ${p.trigger} qui l'avait ouverte (il est sur ${p.focus}).`,
-      en: (p) => `The dialog ${p.dialog} closed, but focus did not return to ${p.trigger}, which opened it (it is on ${p.focus}).`
+      fr: (p) => `La bo\xEEte de dialogue ${p.dialog} s'est ferm\xE9e (\xAB ${p.action} \xBB), mais le focus n'est pas revenu sur ${p.trigger} qui l'avait ouverte : il \xE9tait sur ${p.from}, il est sur ${p.focus}.`,
+      en: (p) => `The dialog ${p.dialog} closed ("${p.action}"), but focus did not return to ${p.trigger}, which opened it: it was on ${p.from}, it is on ${p.focus}.`
     },
     remediation: {
       fr: () => `\xC0 la fermeture, rendez le focus \xE0 l'\xE9l\xE9ment qui a ouvert la bo\xEEte de dialogue.`,
@@ -3804,6 +3852,7 @@ function buildPayload(collected, url, runner, opts, screenshot, probes, axe, scr
       // none, which is the non-conformity itself. Collapsing it into "not recorded" would hide
       // a failing page behind « à évaluer ».
       ...collected.doctype !== void 0 ? { doctype: collected.doctype } : {},
+      ...collected.modals ? { modals: collected.modals } : {},
       ...opts.auth !== void 0 ? { auth: opts.auth } : {},
       ...opts.sources ? { sources: opts.sources } : {},
       ...opts.notes ? { notes: opts.notes } : {},

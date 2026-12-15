@@ -33,10 +33,13 @@
 // display/visibility, `aria-hidden` — and everything else is "unknown", since a stylesheet or a
 // script may hide or show it.
 //
-// WHAT IT DOES NOT SAY. Whether an open <dialog> is modal is not recorded, so what lies outside
-// one is "unknown" to assistive technology and to Tab. `clip-path`, a mask, a text-indent or
-// another element painted on top are not recorded either: `visual: "yes"` means laid out and
-// not hidden by anything the capture holds.
+// BEHIND A MODAL <dialog>, everything is inert: drawn, but out of the accessibility tree and of the
+// tab ring. The capture records which open dialogs are modal (#255). One that predates it does not
+// say, and what lies outside an open <dialog> is then "unknown" to both. An `aria-modal="true"` is
+// a declaration: it makes nothing inert, and is not read here.
+//
+// WHAT IT DOES NOT SAY. `clip-path`, a mask, a text-indent or another element painted on top are
+// not recorded: `visual: "yes"` means laid out and not hidden by anything the capture holds.
 import { type Doc, type El, ancestors, attr, hasAttr } from "./parse/html.js";
 import type { BoxEntry } from "./types.js";
 
@@ -81,7 +84,11 @@ interface Reading {
   ordinals: Map<El, number>;
   chains: Map<El, Chain>;
   exposures: Map<El, Exposure>;
-  /** The open <dialog>s: what lies outside one may be inert, and the capture does not say. */
+  /** The modal <dialog>s: what lies outside them all is inert. Empty when nobody recorded it. */
+  modals: El[];
+  /** What lies outside one of these may be inert, and the capture does not say: every open
+   *  <dialog> when modality was not recorded, the modal ones when several are stacked, since
+   *  only the last one opened is live and the order is not recorded. */
   dialogs: El[];
 }
 const readings = new WeakMap<Doc, Reading>();
@@ -89,13 +96,18 @@ const readings = new WeakMap<Doc, Reading>();
 function reading(doc: Doc): Reading {
   const known = readings.get(doc);
   if (known && known.styles === doc.signals?.styles && known.boxes === doc.signals?.boxes) return known;
+  const open = isCapture(doc) ? doc.elements.filter((e) => e.tag === "dialog" && hasAttr(e, "open")) : [];
+  const recorded = doc.signals?.modals?.map((i) => doc.elements[i]);
+  // An ordinal that is not an open dialog was recorded on another DOM: it says nothing of this one.
+  const modals = recorded?.every((e): e is El => e !== undefined && open.includes(e)) ? recorded : undefined;
   const r: Reading = {
     styles: doc.signals?.styles,
     boxes: doc.signals?.boxes,
     ordinals: new Map(doc.elements.map((el, i) => [el, i])),
     chains: new Map(),
     exposures: new Map(),
-    dialogs: isCapture(doc) ? doc.elements.filter((e) => e.tag === "dialog" && hasAttr(e, "open")) : [],
+    modals: modals ?? [],
+    dialogs: modals ? (modals.length > 1 ? modals : []) : open,
   };
   readings.set(doc, r);
   return r;
@@ -118,7 +130,7 @@ const unseen = (css: Record<string, string>): boolean => css.visibility === "hid
 const isSummaryOf = (el: El, details: El): boolean => details.children.find((c) => c.type === "element" && c.tag === "summary") === el;
 
 function chainOf(el: El, doc: Doc): Chain {
-  const { chains } = reading(doc);
+  const { chains, modals } = reading(doc);
   // Iterative on purpose: a generated page nests deeper than a recursion should.
   const todo: El[] = [];
   for (let n: El | null = el; n && !chains.has(n); n = n.parent) todo.push(n);
@@ -133,7 +145,8 @@ function chainOf(el: El, doc: Doc): Chain {
       unseen: css ? unseen(css) : up?.unseen === true,
       transparent: up?.transparent === true || Number.parseFloat(css?.opacity ?? "1") === 0,
       ariaHidden: up?.ariaHidden === true || attr(n, "aria-hidden") === "true",
-      inert: up?.inert === true || (isCapture(doc) && hasAttr(n, "inert")),
+      // A modal dialog escapes the inertness around it, its own `inert` excepted.
+      inert: (modals.includes(n) ? false : up ? up.inert : modals.length > 0) || (isCapture(doc) && hasAttr(n, "inert")),
     });
   }
   return chains.get(el)!;
@@ -211,8 +224,10 @@ function tabOf(el: El, doc: Doc): Exposed {
 }
 
 const outsideOpenDialog = (el: El, doc: Doc): boolean => {
-  const { dialogs } = reading(doc);
-  return dialogs.length > 0 && !dialogs.some((d) => d === el || ancestors(el).includes(d));
+  const { dialogs, modals } = reading(doc);
+  if (!dialogs.length) return false;
+  const inside = (d: El): boolean => d === el || ancestors(el).includes(d);
+  return modals.length ? !dialogs.every(inside) : !dialogs.some(inside);
 };
 
 // ---- the interface -------------------------------------------------------------------------

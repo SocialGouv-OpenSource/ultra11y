@@ -286,6 +286,7 @@ export function buildPayload(
     url?: string;
     viewport?: unknown;
     doctype?: string;
+    modals?: number[];
     loading?: string[];
     consent?: string[];
     scripts?: unknown;
@@ -318,6 +319,7 @@ export function buildPayload(
       // none, which is the non-conformity itself. Collapsing it into "not recorded" would hide
       // a failing page behind « à évaluer ».
       ...(collected.doctype !== undefined ? { doctype: collected.doctype } : {}),
+      ...(collected.modals ? { modals: collected.modals } : {}),
       ...(opts.auth !== undefined ? { auth: opts.auth } : {}),
       ...(opts.sources ? { sources: opts.sources } : {}),
       ...(opts.notes ? { notes: opts.notes } : {}),

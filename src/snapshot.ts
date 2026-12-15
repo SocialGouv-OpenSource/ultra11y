@@ -52,6 +52,7 @@ import type {
   BoxDigest,
   BoxEntry,
   CssDigest,
+  DialogObservation,
   MediaDigest,
   ReflowClipped,
   TabStop,
@@ -116,6 +117,10 @@ export interface SnapshotMeta {
   consent?: "none" | "accepted";
   /** The consent markers seen, as « kind vendor selector » (CONSENT_STATE). */
   consentMarkers?: string[];
+  /** The open `<dialog>`s that are modal (`showModal()`), by document-order ordinal: what lies
+   *  outside one is inert. Empty = the open dialogs are not modal. Absent = no open dialog, or a
+   *  capture that predates the field, which then says nothing either way. */
+  modals?: number[];
   /** The journey step this page state was recorded at (`journey run`, src/journey-run.ts):
    *  the journey's name, the step (0 is the start page), the action it performed, and whether the journey
    *  was replayed with the keyboard alone. Absent on every other producer's capture. */
@@ -162,6 +167,8 @@ export interface SnapshotProbes {
    *  (3.3.1). Written by the journey replay only. */
   keyboardUnreachable?: { selector: string; html: string; detail: string }[];
   dialogFocus?: { selector: string; html: string; detail: string }[];
+  /** What happened to a dialog at this step, defect or not: the evidence of 12.8 and 12.9. */
+  dialogs?: DialogObservation[];
   errorUnassociated?: { selector: string; html: string; detail: string }[];
   /** The three stresses applied to a FILLED input, each folding onto the criterion its own
    *  stress evidences (320px reflow 1.4.10, 200% zoom 1.4.4, text spacing 1.4.12). */
@@ -234,6 +241,8 @@ export interface CollectedPage {
   /** The consent placeholders and banners on the page (CONSENT_STATE); empty or absent when
    *  it showed none. */
   consent?: string[];
+  /** See SnapshotMeta.modals. */
+  modals?: number[];
   /** The document's scroll height — whether a full-page screenshot adds anything. */
   docHeight?: number;
   /** The behaviour digest, when the producer opened a capture window after collecting
@@ -337,6 +346,8 @@ export function validateSnapshotMeta(raw: unknown): SnapshotValidation {
     err("meta.consentMarkers", "consentMarkers must be an array of strings");
   if (m.sources !== undefined && (!Array.isArray(m.sources) || m.sources.some((s) => typeof s !== "string")))
     err("meta.sources", "sources must be an array of strings");
+  if (m.modals !== undefined && (!Array.isArray(m.modals) || m.modals.some((i) => !Number.isInteger(i))))
+    err("meta.modals", "modals must be an array of integers");
   const j = m.journey as Record<string, unknown> | undefined;
   if (
     j !== undefined &&
@@ -378,6 +389,8 @@ export function validateSnapshotMeta(raw: unknown): SnapshotValidation {
       // Same whitelist lesson as `doctype`: a field the rebuild does not name dies here.
       ...(m.consent === "none" || m.consent === "accepted" ? { consent: m.consent } : {}),
       ...(Array.isArray(m.consentMarkers) && m.consentMarkers.length ? { consentMarkers: m.consentMarkers as string[] } : {}),
+      // An empty list says something here: the open dialogs are not modal.
+      ...(Array.isArray(m.modals) ? { modals: m.modals as number[] } : {}),
       ...(j ? { journey: { name: j.name as string, step: j.step as number, action: j.action as string, keyboard: j.keyboard as boolean } } : {}),
     },
   };
@@ -895,7 +908,7 @@ export function attachSignals(doc: Doc): void {
   const sr = readSr(dir);
   const media = readMedia(dir);
   const css = readJson<CssDigest>(join(dir, "css.json"));
-  const meta = readJson<{ doctype?: string; url?: unknown; loading?: unknown }>(join(dir, "meta.json"));
+  const meta = readJson<{ doctype?: string; url?: unknown; loading?: unknown; modals?: unknown }>(join(dir, "meta.json"));
   const loading = Array.isArray(meta?.loading) ? meta.loading.filter((m): m is string => typeof m === "string") : [];
   const probes = readJson<SnapshotProbes>(join(dir, "probes.json"));
   const axe = readJson<NonNullable<RenderSignals["axe"]>>(join(dir, "axe.json"));
@@ -915,6 +928,7 @@ export function attachSignals(doc: Doc): void {
     ...(existsSync(shot) ? { screenshot: shot } : {}),
     ...(meta?.doctype !== undefined ? { doctype: meta.doctype } : {}),
     ...(typeof meta?.url === "string" ? { url: meta.url } : {}),
+    ...(Array.isArray(meta?.modals) ? { modals: meta.modals as number[] } : {}),
     ...(probes ? { probes } : {}),
     ...(axe ? { axe } : {}),
     // Not aligned wholesale like the styles: its reader verifies each entry's tag against the

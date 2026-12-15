@@ -119,3 +119,28 @@ describe("what is asked beside it", () => {
     expect(awaits(captured(BTN))).toBe(false);
   });
 });
+
+describe("behind an open <dialog> whose modality was recorded (#255)", () => {
+  const TWO = `${BTN}<dialog id="d" open><a id="lien" href="/x">x</a></dialog><dialog id="e" open><a id="autre" href="/y">y</a></dialog>`;
+  const modal = (body: string, ...ids: string[]): Doc => {
+    const doc = captured(body);
+    doc.signals = { ...doc.signals, modals: ids.map((id) => doc.elements.indexOf(doc.byId.get(id)!)) };
+    return doc;
+  };
+  it("is inert when the dialog is modal, and untouched when it is not", () => {
+    const one = `${BTN}<dialog id="d" open><a id="lien" href="/x">x</a></dialog>`;
+    expect([of(modal(one, "d")), of(modal(one, "d"), "lien")]).toEqual(["yes no no", "yes yes yes"]);
+    expect([of(modal(one)), of(modal(one), "lien")]).toEqual(["yes yes yes", "yes yes yes"]);
+    expect(of(modal(`<div inert><dialog id="d" open>${BTN}</dialog></div>`, "d")), "a modal dialog escapes the inertness around it").toBe("yes yes yes");
+  });
+  it("of several modal dialogs only one is live, and the capture does not say which", () => {
+    const both = modal(TWO, "d", "e");
+    expect([of(both), of(both, "lien"), of(both, "autre")]).toEqual(["yes no no", "yes unknown unknown", "yes unknown unknown"]);
+    expect([of(modal(TWO, "e"), "lien"), of(modal(TWO, "e"), "autre")]).toEqual(["yes no no", "yes yes yes"]);
+  });
+  it("stays unknown when the record does not match the document", () => {
+    const doc = captured(`${BTN}<dialog open>x</dialog>`);
+    doc.signals = { ...doc.signals, modals: [0] };
+    expect(of(doc)).toBe("yes unknown unknown");
+  });
+});

@@ -2140,8 +2140,8 @@
         "en": "No keyboard trap"
       },
       "summary": {
-        "fr": "L'utilisateur doit toujours pouvoir sortir d'un composant au clavier seul (Tab, Maj+Tab, Échap). Une boîte de dialogue qui capture le focus doit offrir une fermeture focalisable et gérer la touche Échap, puis rendre le focus à l'élément déclencheur.",
-        "en": "Focus must always be able to leave a component with the keyboard alone (Tab, Shift+Tab, Escape). A dialog that captures focus must offer a focusable close control, handle Escape, then return focus to the triggering element."
+        "fr": "L'utilisateur doit toujours pouvoir sortir d'un composant au clavier seul, avec Tab et Maj+Tab ou par un autre mécanisme dont il est informé. Une boîte de dialogue modale garde le focus tant qu'elle est ouverte, ce n'est pas un piège : elle doit offrir une fermeture atteignable au clavier, puis rendre le focus à l'élément déclencheur. Échap est l'usage, pas une exigence du critère.",
+        "en": "Focus must always be able to leave a component with the keyboard alone, with Tab and Shift+Tab or another mechanism the user is told of. A modal dialog keeps focus while it is open, which is not a trap: it must offer a close control the keyboard reaches, then return focus to the triggering element. Escape is customary, not required by the criterion."
       },
       "impact": "high",
       "examples": [
@@ -2150,8 +2150,8 @@
           "bad": "<div role=\"dialog\" aria-modal=\"true\" aria-label=\"Conditions\" tabindex=\"-1\"><p>Vous devez accepter les conditions.</p></div>",
           "good": "<div role=\"dialog\" aria-modal=\"true\" aria-label=\"Conditions\" tabindex=\"-1\"><p>Vous devez accepter les conditions.</p><button type=\"button\" onclick=\"closeDialog()\">Fermer</button></div>",
           "note": {
-            "fr": "Sans fermeture focalisable ni gestion d'Échap, le focus reste prisonnier de la modale.",
-            "en": "Without a focusable close and Escape handling, focus stays trapped inside the modal."
+            "fr": "Sans aucune fermeture utilisable au clavier, le focus reste prisonnier de la modale.",
+            "en": "With no way to close it from the keyboard, focus stays trapped inside the modal."
           }
         }
       ],

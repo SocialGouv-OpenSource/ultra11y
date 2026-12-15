@@ -15,6 +15,7 @@ import { SUBJECTS } from "../src/adjudicate-subjects.js";
 import { COLLECT_SNAPSHOT, ELEMENT_WALK } from "../src/collector.js";
 import { probeMedia } from "../src/media.js";
 import { parseSource } from "../src/parse/source.js";
+import { probeKeyboardTrapRing } from "../src/probes.js";
 import { announce, captureAxTree } from "../src/screen-reader.js";
 import type { BoxEntry, RenderSignals, StyleEntry } from "../src/types.js";
 
@@ -156,5 +157,37 @@ describe("a state by colour alone, as Chromium draws it (#265)", () => {
     expect((await told(`${SR}.active{border-radius:0}`, dots()))[0]).toContain("corner radius 0px instead of 50%");
     expect((await told(`${SR}.active::after{content:"✓"}`, dots()))[0]).toContain("a pseudo-element on one of the two only");
     expect((await told(SR, dots("1")))[0]).toContain('its visible text ("1" / "")');
+  });
+});
+
+describe("an open dialog", () => {
+  type Pg = { evaluate: (s: string) => Promise<unknown> };
+  const DIALOGS = '<main><a href="/a">Accueil</a><dialog id="un"><button>Un</button></dialog><dialog id="deux"><button>Deux</button></dialog></main>';
+
+  it("records which ones are modal, by their place in the document, and nothing when none is open", async () => {
+    if (!browser) return;
+    const modals = (act: string) =>
+      onPage(page(DIALOGS), async (p) => {
+        await (p as Pg).evaluate(act);
+        const { modals } = (await (p as Pg).evaluate(COLLECT_SNAPSHOT)) as { modals?: number[] };
+        const tags = (await (p as Pg).evaluate(`(${ELEMENT_WALK})(document).map((e) => e.id)`)) as string[];
+        return modals?.map((i) => tags[i]);
+      });
+    expect(await modals("0")).toBeUndefined();
+    expect(await modals("document.getElementById('un').show()")).toEqual([]);
+    expect(await modals("document.getElementById('un').show(); document.getElementById('deux').showModal()")).toEqual(["deux"]);
+  });
+
+  it("with one control holds the focus without being a trap; with two, a control that keeps Tab is one", async () => {
+    if (!browser) return;
+    const held = (buttons: string) =>
+      onPage(
+        page(
+          `<main><a href="/a">Accueil</a><a href="/b">Agenda</a></main><div role="dialog" aria-modal="true" aria-label="Avis" onkeydown="if (event.key === 'Tab') event.preventDefault()">${buttons}</div><script>document.querySelector('[role=dialog] button').focus()</script>`,
+        ),
+        (p) => probeKeyboardTrapRing(p),
+      );
+    expect(await held('<button type="button">Fermer</button>')).toEqual({ hits: [], complete: true });
+    expect((await held('<button type="button">Fermer</button><button type="button">Suite</button>')).hits).toHaveLength(1);
   });
 });

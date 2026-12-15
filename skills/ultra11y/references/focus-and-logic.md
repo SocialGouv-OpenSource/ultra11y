@@ -30,8 +30,9 @@ compte le plus.
 ## Motifs de composants à suivre (là où vit la logique de focus)
 
 - **Boîte de dialogue / modale** : le focus y entre à l’ouverture, y est piégé tant qu’elle
-  est ouverte, revient au déclencheur à la fermeture, Échap la ferme, `aria-modal`/`role="dialog"`
-  + une étiquette.
+  est ouverte, revient au déclencheur à la fermeture, un contrôle atteignable au clavier la ferme
+  (Échap est l’usage, aucun test du RGAA ne l’exige), `aria-modal`/`role="dialog"` + une
+  étiquette.
 - **Menu / liste déroulante / combobox / listbox** : `tabIndex` itinérant (un seul arrêt de
   tabulation), navigation aux flèches, Échap, `aria-expanded`/`aria-activedescendant`, focus
   rendu au déclencheur.

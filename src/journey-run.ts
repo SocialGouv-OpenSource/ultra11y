@@ -10,8 +10,11 @@
 // an after:
 //   - the focus order Tab walks through to reach each control (keyboard mode);
 //   - a control Tab never reaches (2.1.1), and a region Tab and Shift+Tab cannot leave (2.1.2);
-//   - focus after a dialog opens (it must move inside) and after it closes (it must return
-//     to the element that opened it) (2.4.3);
+//   - what the keyboard does with a dialog (#255): where the focus goes when it opens, what Tab and
+//     Shift+Tab then go through, which key or button closes it, where the focus goes after that.
+//     All of it is recorded (`dialogs`); three things are findings (2.4.3): focus left behind when
+//     it opens, focus that walks out of a modal one, focus not given back when it closes. Escape
+//     doing nothing is not one: no RGAA test asks for that key;
 //   - an error shown after an action and tied to no field (3.3.1);
 //   - text that appears outside any live region after an action (4.1.3).
 //
@@ -19,6 +22,8 @@
 // elsewhere, a timeout — stops its journey, with the reason, and every later step is recorded
 // `not-run`. A control the keyboard cannot reach is a FINDING, not a failure: the step is then
 // performed with the pointer so the rest of the journey is still measured, and the record says so.
+// A dialog that closes while the probes run leaves them measuring another state: nothing they
+// covered is then claimed.
 //
 // Browser-context code is passed to page.evaluate as STRINGS, as in src/scan-local.ts: the
 // engine's tsconfig ships no DOM lib.
@@ -34,7 +39,7 @@ import { landedOnRequestedPage, launchChromium, resolveLocalDeps } from "./scan-
 import { captureAxTree } from "./screen-reader.js";
 import { probeMedia } from "./media.js";
 import { COLLECT_SNAPSHOT, type CollectedPage, FULL_SCREENSHOT_MAX_HEIGHT, PAGES_DIR, waitForLoaded } from "./snapshot.js";
-import type { AxeEngineInfo, DynamicFinding, JourneyRecord, JourneyStepRecord, Lang } from "./types.js";
+import type { AxeEngineInfo, DialogObservation, DialogWalk, DynamicFinding, JourneyRecord, JourneyStepRecord, Lang } from "./types.js";
 
 export const JOURNEY_ENGINE = "axe-core@playwright (journey)";
 
@@ -48,6 +53,8 @@ const MAX_TABS = 250;
 /** Consecutive presses that leave focus on the same element before it counts as stuck. */
 const STUCK_AFTER = 3;
 const MAX_FOCUS_LABELS = 40;
+/** How long a dialog may take to close after the key or the button meant to close it. */
+const CLOSING_MS = 1000;
 
 /** The in-page half: identity of elements across calls, labels, and the before/after
  *  observation of an action. Installed once per document; a full navigation drops it, which
@@ -78,16 +85,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     return t;
   };
   const label = (e) => { if (isBody(e)) return '<body>'; const n = nameOf(e); return roleOf(e) + (n ? ' "' + n.slice(0, 60) + '"' : ''); };
-  const FOCUSABLE = 'a[href],area[href],button,input:not([type=hidden]),select,textarea,summary,iframe,[contenteditable=""],[contenteditable="true"],[tabindex]';
-  const tabbable = (e) => !e.disabled && !e.closest('[inert]') && e.tabIndex >= 0 && __vis(e);
-  const modalOf = (e) => {
-    for (let n = e; n && n.nodeType === 1; n = n.parentElement) {
-      if (n.tagName === 'DIALOG' && n.open) { try { if (n.matches(':modal')) return n; } catch (_) {} }
-      const r = n.getAttribute('role');
-      if ((r === 'dialog' || r === 'alertdialog') && n.getAttribute('aria-modal') === 'true') return n;
-    }
-    return null;
-  };
+  const within = (d, e) => { for (let n = e; n; n = n.parentNode || n.host) if (n === d) return true; return false; };
   const openDialogs = () => Array.from(document.querySelectorAll('dialog, [role=dialog], [role=alertdialog]')).filter((d) => (d.tagName !== 'DIALOG' || d.open) && __vis(d));
   const ERR = '[role=alert],[class*="error" i],[class*="erreur" i],[class*="invalid" i],[id*="error" i],[id*="erreur" i]';
   const errorCandidates = () => Array.from(document.querySelectorAll(ERR)).filter((e) => {
@@ -120,15 +118,36 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     }
     return document.querySelector('[aria-invalid="true"]');
   };
-  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null };
+  // A dialog as a record names it, read while it is open: once closed it is no longer modal, and
+  // a framework may have removed it.
+  const known = new WeakMap();
+  const describe = (d) => {
+    known.set(d, { key: key(d), selector: __sel(d), html: __html(d), name: label(d), modal: __modal(d) !== d ? 'no' : d.tagName === 'DIALOG' && d.matches(':modal') ? 'native' : 'aria' });
+    return known.get(d);
+  };
+  // Reached with the arrow keys once Tab is on the component: not a control Tab has to stop on.
+  const COMPOSITE = 'input[type=radio],[role=radio],[role=tab],[role=option],[role^=menuitem]';
+  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>' };
   window.__u11yJ = {
     active() {
       const a = deep(); const body = isBody(a);
       const t = document.querySelector('[data-u11y-jt]');
       return { key: body ? 0 : key(a), label: label(a), body: body, frame: !!(a && a.tagName === 'IFRAME'),
-        role: body ? '' : roleOf(a), onTarget: !!(t && a && !body && (t === a || t.contains(a) || a.contains(t))), modal: !!(a && !body && modalOf(a)) };
+        role: body ? '' : roleOf(a), onTarget: !!(t && a && !body && (t === a || t.contains(a) || a.contains(t))), modal: !!(a && !body && __modal(a)) };
     },
-    tabbables() { return Array.from(document.querySelectorAll(FOCUSABLE)).filter(tabbable).length; },
+    tabbables() { return __stops(document).length; },
+    // The modal dialog that holds the focus: how many stops it has, and whether the target is one
+    // of the controls Tab should have reached in there.
+    modal() {
+      const m = __modal(deep()); const t = document.querySelector('[data-u11y-jt]');
+      return { stops: m ? __stops(m).length : 0, owns: !!(m && t && within(m, t) && !t.matches(COMPOSITE)) };
+    },
+    // The dialogs open now; and where the focus is with regard to one of them.
+    dialogs() { return openDialogs().map((d) => describe(d)); },
+    inDialog(k) {
+      const d = byKey.get(k); const a = deep(); const body = isBody(a);
+      return { open: openDialogs().includes(d), stops: __stops(d).length, key: body ? 0 : key(a), label: label(a), body: body, inside: !body && within(d, a) };
+    },
     region(keys) {
       const els = keys.map((k) => byKey.get(k)).filter((e) => e && e.isConnected);
       if (!els.length) return null;
@@ -157,6 +176,8 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       const t = document.querySelector('[data-u11y-jt]'); const a = deep();
       S.trigger = t || (isBody(a) ? null : a);
       S.dialogs = new Set(openDialogs());
+      S.dialogs.forEach(describe);
+      S.from = label(a);
       S.errors = new Set(errorCandidates());
       S.records = [];
       if (S.obs) S.obs.disconnect();
@@ -165,22 +186,28 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       return true;
     },
     after() {
-      const out = { dialogIn: [], dialogReturn: [], errors: [], status: [] };
+      const out = { dialogs: [], errors: [], status: [] };
       if (S.obs) { S.obs.disconnect(); S.obs = null; }
       const recs = S.records.splice(0);
       const a = deep();
       const now = openDialogs();
-      for (const d of now.filter((x) => !S.dialogs.has(x)).slice(0, 3)) {
+      const saw = (d, event, more) => out.dialogs.push(Object.assign({}, event === 'closed' ? known.get(d) : describe(d), { event: event, from: S.from, focus: label(a) }, more));
+      const opened = now.filter((x) => !S.dialogs.has(x)).slice(0, 3);
+      for (const d of opened) {
         S.stack.push({ dialog: d, trigger: S.trigger });
-        if (!(a && d.contains(a))) out.dialogIn.push({ selector: __sel(d), html: __html(d), dialog: label(d), focus: label(a) });
+        saw(d, 'opened', { kept: within(d, a) });
       }
-      for (const d of Array.from(S.dialogs).filter((x) => !now.includes(x))) {
+      for (const d of Array.from(S.dialogs)) {
+        if (now.includes(d)) {
+          saw(d, 'open', { kept: within(d, a), own: !!S.trigger && within(d, S.trigger) });
+          continue;
+        }
         const i = S.stack.findIndex((x) => x.dialog === d);
-        if (i < 0) continue;
-        const tr = S.stack[i].trigger; S.stack.splice(i, 1);
-        if (!tr || !tr.isConnected || !__vis(tr)) continue;
-        if (a === tr || (a && !isBody(a) && (tr.contains(a) || a.contains(tr)))) continue;
-        out.dialogReturn.push({ selector: __sel(tr), html: __html(tr), dialog: label(d), trigger: label(tr), focus: label(a) });
+        const tr = i < 0 ? null : S.stack.splice(i, 1)[0].trigger;
+        // What opened it is gone, or the next dialog has the focus already: no return to expect.
+        if (!tr || !tr.isConnected || !__vis(tr) || opened.some((x) => within(x, a))) { saw(d, 'closed', {}); continue; }
+        const back = a === tr || (!isBody(a) && (within(tr, a) || within(a, tr)));
+        saw(d, 'closed', { kept: back, trigger: { selector: __sel(tr), html: __html(tr), label: label(tr) } });
       }
       const ids = referenced();
       const errsNow = errorCandidates();
@@ -352,8 +379,13 @@ async function reachByKeyboard(page: Any): Promise<KeyboardOutcome> {
   // focusable is the whole tab order: the target simply is not in it.
   const confined = !loop.some((a) => a.body) && loopKeys.size < total;
   if (confined) {
-    // Focus held inside an open modal dialog is the dialog doing its job, not a trap.
-    if (loop.every((a) => a.modal)) return { kind: "confined", focus: labels(fwd.seq) };
+    // Focus held inside an open modal dialog is the dialog doing its job, not a trap. Two things
+    // are still defects in there: one control that keeps Tab for itself while the dialog has
+    // others, and a control of the dialog that Tab goes round without ever reaching.
+    const modal = loop.every((a) => a.modal) ? ((await page.evaluate("window.__u11yJ.modal()")) as { stops: number; owns: boolean }) : undefined;
+    const inside = (): KeyboardOutcome =>
+      modal?.owns ? { kind: "unreachable", focus: labels(fwd.seq), tabs: fwd.seq.length } : { kind: "confined", focus: labels(fwd.seq) };
+    if (modal && (loopKeys.size > 1 || modal.stops < 2)) return inside();
     const back = await walk(page, "Shift+Tab", loopKeys.size + STUCK_AFTER + 2, loopKeys);
     if (!back.left) {
       const region = ((await page.evaluate(`window.__u11yJ.region(${JSON.stringify([...loopKeys])})`).catch(() => null)) as {
@@ -368,9 +400,63 @@ async function reachByKeyboard(page: Any): Promise<KeyboardOutcome> {
     const rest = await walk(page, "Shift+Tab", max);
     if (rest.reached) return { kind: "focus", focus: labels([...fwd.seq, ...back.seq, ...rest.seq]) };
     if (rest.exhausted) return { kind: "bound", focus: labels([...fwd.seq, ...back.seq, ...rest.seq]) };
+    if (modal) return inside();
     return { kind: "unreachable", focus: labels([...fwd.seq, ...back.seq, ...rest.seq]), tabs: fwd.seq.length + back.seq.length + rest.seq.length };
   }
   return { kind: "unreachable", focus: labels(fwd.seq), tabs: fwd.seq.length };
+}
+
+/** A dialog as the page half describes it at one step (`after()` in JOURNEY_LIB). */
+interface SeenDialog extends Pick<DialogObservation, "selector" | "name" | "modal" | "event" | "from" | "focus" | "kept"> {
+  key: number;
+  html: string;
+  trigger?: { selector: string; html: string; label: string };
+  /** `open` only: the control acted on is one of the dialog's. */
+  own?: boolean;
+}
+
+/** What Tab, then Shift+Tab, go through from where the focus is in a dialog that has just opened.
+ *  Each way goes on until it comes back to a stop it knows, or leaves the dialog for the page
+ *  behind it. `<body>` is the browser's own interface: a native dialog lets Tab go there. */
+async function walkDialog(page: Any, dialog: number): Promise<DialogWalk> {
+  type Where = { open: boolean; stops: number; key: number; label: string; body: boolean; inside: boolean };
+  const where = async (): Promise<Where> => (await page.evaluate(`window.__u11yJ.inDialog(${dialog})`)) as Where;
+  const out: DialogWalk = { forward: [], backward: [] };
+  for (const [key, stops] of [
+    ["Tab", out.forward],
+    ["Shift+Tab", out.backward],
+  ] as const) {
+    await page.evaluate("window.__u11yJ.save()");
+    let at = await where();
+    const seen = new Set<number>(at.body ? [] : [at.key]);
+    // A date field holds up to seven stops of its own (NATIVE_SEGMENT_STOPS, src/probes.ts).
+    const max = Math.min(MAX_TABS, at.stops * 2 + 10);
+    let round = false;
+    // Kept across <body>: out through the browser's interface, then onto the page, is out as well.
+    let inside = at.inside;
+    for (let i = 0; i < max && !round; i++) {
+      const before = at;
+      await page.keyboard.press(key);
+      at = await where();
+      if (!at.open) return { ...out, why: `the dialog closed while ${key} went through it` };
+      if (stops.at(-1) !== at.label && stops.length < MAX_FOCUS_LABELS) stops.push(at.label);
+      if (i === 0 && key === "Tab" && !inside && at.inside) out.enters = true;
+      if (inside && !at.inside && !at.body) {
+        out.left ??= { key, to: at.label };
+        round = true;
+      } else if (at.body) round = before.body;
+      else if (at.key !== before.key) {
+        round = seen.has(at.key);
+        seen.add(at.key);
+      }
+      inside ||= at.inside;
+    }
+    // Focus that never moved has gone round too, when there is nowhere else to go or something holds
+    // it: the second is the keyboard-trap probe's to report.
+    if (!round && seen.size > 1) out.why ??= `${key} did not come back to where it started within ${max} presses`;
+    await page.evaluate("window.__u11yJ.restore()");
+  }
+  return out;
 }
 
 async function settle(page: Any): Promise<void> {
@@ -384,8 +470,13 @@ async function ensureLib(page: Any): Promise<boolean> {
   return (await page.evaluate(JOURNEY_LIB).catch(() => false)) === true;
 }
 
-/** The page state after a step, as a RunnerOutput — the shape `scan` persists and folds. */
-async function capture(page: Any, axe: AxeEngine, lang: Lang): Promise<RunnerOutput> {
+const openDialogs = async (page: Any): Promise<{ key: number; name: string }[]> =>
+  ((await page.evaluate("window.__u11yJ ? window.__u11yJ.dialogs() : []").catch(() => [])) ?? []) as { key: number; name: string }[];
+
+/** The page state after a step, as a RunnerOutput — the shape `scan` persists and folds.
+ *  `observe` is what the journey itself measures with the keyboard on that state: run once the
+ *  state is recorded, and before the probes, which may change it. */
+async function capture(page: Any, axe: AxeEngine, lang: Lang, observe: () => Promise<void>): Promise<RunnerOutput> {
   await page.evaluate(STRIP_TAGS).catch(() => {});
   let snapshot: (CollectedPage & { screenshot?: string; screenshotFull?: string }) | undefined;
   try {
@@ -431,6 +522,8 @@ async function capture(page: Any, axe: AxeEngine, lang: Lang): Promise<RunnerOut
     tags: v.tags as string[],
     nodes: (v.nodes as Any[]).slice(0, 10).map((n: Any) => ({ target: (n.target as unknown[]).map(String), html: ((n.html as string) || "").slice(0, 200) })),
   }));
+  await observe();
+  const opened = await openDialogs(page);
   // The probes press Tab and hover: the journey's own focus is put back afterwards, so the next
   // keyboard step starts where the user left it, not where the probe walk ended.
   await page.evaluate("window.__u11yJ && window.__u11yJ.save()").catch(() => {});
@@ -447,6 +540,13 @@ async function capture(page: Any, axe: AxeEngine, lang: Lang): Promise<RunnerOut
     tabStops: undefined,
   }));
   await page.evaluate("window.__u11yJ && window.__u11yJ.restore()").catch(() => {});
+  const still = new Set((await openDialogs(page)).map((d) => d.key));
+  const gone = opened.find((d) => !still.has(d.key));
+  if (gone) {
+    const why = `${gone.name} closed while the probes ran: they measured another state than the one recorded`;
+    probes.skipped = [...(probes.skipped ?? []), ...probes.probed.map((sc) => ({ sc, why }))];
+    probes.probed = [];
+  }
   // Never fatal: a window that could not be read is written `collected: "none"`, with the reason.
   if (behaviour && snapshot) snapshot.scripts = await behaviour.finish();
   await page.evaluate(STRIP_TAGS).catch(() => {});
@@ -644,6 +744,8 @@ async function runOne(
         liveRegion: [] as ProbeHit[],
       };
       if (def.note) rec.note = def.note;
+      let dialogs: SeenDialog[] = [];
+      let played = false;
       if (def.action === "goto") {
         let target: string;
         try {
@@ -719,6 +821,7 @@ async function runOne(
               }
             }
           }
+          const wasOpen = def.action === "click" || def.key === "Escape" ? await openDialogs(page) : [];
           await page.evaluate("window.__u11yJ.before()").catch(() => {});
           try {
             await perform(page, loc, def, pointer, timeout);
@@ -726,27 +829,22 @@ async function runOne(
             return fail(rec, `${def.action} failed: ${firstLine(e)}`);
           }
           await settle(page);
+          // A closing animation is not a dialog that stays open.
+          if (wasOpen.length)
+            await page
+              .waitForFunction(`!window.__u11yJ || window.__u11yJ.dialogs().length < ${wasOpen.length}`, undefined, { timeout: CLOSING_MS })
+              .catch(() => {});
           // A full navigation dropped the in-page half: there is no « after » to compare.
           if ((await page.evaluate(HAS_LIB).catch(() => false)) === true) {
             const obs = (await page.evaluate("window.__u11yJ.after()").catch(() => null)) as {
-              dialogIn: { selector: string; html: string; dialog: string; focus: string }[];
-              dialogReturn: { selector: string; html: string; dialog: string; trigger: string; focus: string }[];
+              dialogs: SeenDialog[];
               errors: { selector: string; html: string; text: string; field: string }[];
               status: { selector: string; html: string; text: string }[];
             } | null;
             if (obs) {
-              for (const d of obs.dialogIn)
-                hits.dialogFocus.push({
-                  selector: d.selector,
-                  html: d.html,
-                  detail: say("journey-dialog-focus-in", { dialog: d.dialog, focus: d.focus }, opts.lang),
-                });
-              for (const d of obs.dialogReturn)
-                hits.dialogFocus.push({
-                  selector: d.selector,
-                  html: d.html,
-                  detail: say("journey-dialog-focus-return", { dialog: d.dialog, trigger: d.trigger, focus: d.focus }, opts.lang),
-                });
+              // Still open says something after Escape, or after a button of the dialog itself.
+              dialogs = obs.dialogs.filter((d) => d.event !== "open" || def.key === "Escape" || (def.action === "click" && d.own));
+              played = pointer && def.action !== "press";
               for (const e of obs.errors)
                 hits.errorUnassociated.push({
                   selector: e.selector,
@@ -769,7 +867,24 @@ async function runOne(
         }
       }
       // The state this step left the page in: snapshot, axe, probes.
-      const out = await capture(page, axe, opts.lang);
+      const cut: { sc: string; why: string }[] = [];
+      const seen: DialogObservation[] = [];
+      const out = await capture(page, axe, opts.lang, async () => {
+        for (const { key, html, trigger, own: _own, ...d } of dialogs) {
+          const o: DialogObservation = { journey: journey.name, step: rec.n, ...d, by: rec.label, ...(played && keyboard ? { pointer: true } : {}) };
+          if (d.event === "opened") {
+            o.tab = await walkDialog(page, key).catch((e: unknown) => ({ forward: [], backward: [], why: firstLine(e) }));
+            if (o.tab.why) cut.push({ sc: DIALOG_SC, why: `${d.name}: ${o.tab.why}` });
+          }
+          seen.push(o);
+          hits.dialogFocus.push(...dialogHits(o, html, trigger, opts.lang));
+        }
+      });
+      if (seen.length) {
+        out.dialogs = seen;
+        rec.dialogs = seen;
+      }
+      if (cut.length) out.skipped = [...(out.skipped ?? []), ...cut];
       // The ring probe and the replay can both walk into the same trap: one finding per region,
       // the replay's, which also tried Shift+Tab.
       const trapped = new Set(hits.keyboardTrap.map((h) => h.selector));
@@ -822,6 +937,25 @@ async function runOne(
   } finally {
     await context.close().catch(() => {});
   }
+}
+
+/** The success criterion the dialog observations are about; RGAA 12.8 is judged on it. */
+const DIALOG_SC = "2.4.3";
+
+/** What fails in one observation of a dialog. Escape doing nothing is not in there, and neither is
+ *  a modal dialog that keeps the focus: RGAA 12.8.1 asks for exactly that. */
+function dialogHits(o: DialogObservation, html: string, trigger: SeenDialog["trigger"], lang: Lang): ProbeHit[] {
+  const out: ProbeHit[] = [];
+  const at = { selector: o.selector, html };
+  const params = { dialog: o.name, focus: o.focus, from: o.from, action: o.by };
+  // A dialog that is not modal may leave the focus where it was, as long as Tab goes on into it.
+  const next = o.modal === "no" && o.tab?.enters;
+  if (o.event === "opened" && !o.kept && !next) out.push({ ...at, detail: say("journey-dialog-focus-in", params, lang) });
+  if (o.modal !== "no" && o.tab?.left)
+    out.push({ ...at, detail: say("journey-dialog-focus-out", { ...params, key: o.tab.left.key, to: o.tab.left.to }, lang) });
+  if (o.event === "closed" && o.kept === false && trigger)
+    out.push({ selector: trigger.selector, html: trigger.html, detail: say("journey-dialog-focus-return", { ...params, trigger: trigger.label }, lang) });
+  return out;
 }
 
 const TOGGLE_ROLES = new Set(["checkbox", "radio", "switch", "menuitemcheckbox", "menuitemradio", "option"]);

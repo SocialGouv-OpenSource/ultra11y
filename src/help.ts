@@ -208,9 +208,11 @@ Commands:
              page-state snapshot (.ultra11y/pages/<journey>-<nn>-<slug>/) measured
              with the pinned axe-core and the live probes, plus what only a journey
              sees: --keyboard reaches each control with Tab (a control never reached
-             is 2.1.1, a region Tab and Shift+Tab cannot leave is 2.1.2), focus into
-             and back out of dialogs (2.4.3), errors tied to no field (3.3.1), text
-             appearing outside a live region (4.1.3). A failing step stops its journey
+             is 2.1.1, a region Tab and Shift+Tab cannot leave is 2.1.2), what the
+             keyboard does with a dialog (focus in, Tab and Shift+Tab inside, what
+             closes it, focus back: 2.4.3; Escape is recorded, never required),
+             errors tied to no field (3.3.1), text appearing outside a live region
+             (4.1.3). A failing step stops its journey
              with the reason; the annex lists every step done / failed / not run.
              Exit 1 when a journey failed.
   sample     Normative page-sample (échantillon) helper. 'sample check' lints the
@@ -766,10 +768,12 @@ Commandes :
              mesuré avec l'axe-core épinglé et les sondes en direct, plus ce que seul un
              parcours voit : --keyboard atteint chaque contrôle avec Tab (un contrôle
              jamais atteint relève du 2.1.1, une zone que Tab et Maj+Tab ne peuvent pas
-             quitter du 2.1.2), le focus qui entre dans les dialogues et en ressort
-             (2.4.3), les erreurs liées à aucun champ (3.3.1), le texte qui apparaît hors
-             d'une région live (4.1.3). Une étape en échec arrête son parcours avec la
-             raison ; l'annexe liste chaque étape faite / en échec / non jouée.
+             quitter du 2.1.2), ce que le clavier fait d'une boîte de dialogue (focus à
+             l'ouverture, Tab et Maj+Tab dedans, ce qui la ferme, focus rendu : 2.4.3 ;
+             Échap est consigné, jamais exigé), les erreurs liées à aucun champ (3.3.1),
+             le texte qui apparaît hors d'une région live (4.1.3). Une étape en
+             échec arrête son parcours avec la raison ; l'annexe liste chaque étape
+             faite / en échec / non jouée.
              Code de sortie 1 quand un parcours a échoué.
   sample     Assistant de l'échantillon de pages normatif. 'sample check' vérifie le
              bloc sample de .ultra11yrc.json au regard des types de pages exigés par le
