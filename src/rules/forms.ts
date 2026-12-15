@@ -11,6 +11,7 @@ import {
   labelLostToDuplicateId,
   referenceLostToDuplicateId,
 } from "../name.js";
+import { formOwner } from "../buttons.js";
 import { isValidAutocomplete, CREDENTIAL_FIELDS } from "../autofill.js";
 
 // The element's WHOLE content is a slot/snippet passthrough — a DIRECT `<slot>` child or
@@ -412,22 +413,6 @@ function inGroupingContext(el: El): boolean {
   return ancestors(el).some((a) => a.tag === "fieldset" || GROUPING_ROLES.has((attr(a, "role") ?? "").trim().toLowerCase()));
 }
 
-/** HTML radio groups are scoped by form owner as well as name. Checkbox clusters follow the
- * same boundary here: identical field names in independent forms do not prove one semantic
- * group. Undefined means JSX/SFC computes the owner dynamically, so grouping is undecidable. */
-function formOwner(el: El, doc: Doc): El | null | undefined {
-  const literal = attr(el, "form");
-  if (literal === undefined && hasBoundAttr(el, "form")) return undefined;
-  if (literal !== undefined) {
-    const explicit = literal.trim();
-    if (explicit.includes("{")) return undefined;
-    if (!explicit) return null;
-    const owner = doc.byId.get(explicit);
-    return owner?.tag === "form" ? owner : null;
-  }
-  return ancestors(el).find((ancestor) => ancestor.tag === "form") ?? null;
-}
-
 // A read-only recap wrapped in <fieldset disabled> or an [inert] container still holds
 // controls the user perceives, but AT may skip them or announce them as unavailable
 // (RGAA 7.1 + 10.8, WCAG 4.1.2). Suppressed when the disable is a TRANSIENT submission
@@ -488,6 +473,8 @@ const radioCheckboxGroupUngrouped: Rule = {
       if (type !== "radio" && type !== "checkbox") continue;
       const name = (attr(el, "name") ?? "").trim();
       if (!name || name.includes("{")) continue; // no name, or a dynamic {expr} — not a provable group
+      // HTML scopes a radio group by form owner as well as name, and a checkbox cluster follows the
+      // same boundary: identical names in independent forms prove no group. Undefined: undecidable.
       const owner = formOwner(el, doc);
       if (owner === undefined) continue;
       const key = `${type}::${name}::${owner ? owner.start : "none"}`;

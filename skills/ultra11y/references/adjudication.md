@@ -46,8 +46,9 @@ travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaq
 
 - Une image qui est le SEUL contenu d'un lien n'est pas jugée ici : son alternative est l'intitulé du lien, jugée en 6.2 (lien sans intitulé) ou 6.1 (intitulé qui n'explique pas le lien). N'en faites pas une NC 1.1 de plus : ce serait compter deux fois le même défaut. Le signal `axe:image-alt` ne dit pas si l'image est dans un lien : vérifiez-le avant de la citer. Les autres images de la page gardent leur propre jugement : une image autonome porteuse d'information sans alternative reste une NC 1.1.
 - `LEAD` (piste) dans une preuve : un motif d'ouvrir l'image, jamais une NC. Une image déclarée décorative (`alt=""`, `aria-hidden`) n'échoue en 1.1 que si vous établissez, sur l'image elle-même, quelle information elle véhicule et que ni le texte voisin ni la légende ne donnent. Si l'image n'a pas pu être vue et que le contexte ne tranche pas, le rôle est inconnu : `manual`, avec ce qui manque.
+- Même règle pour une image qui est le seul contenu d'un bouton : son alternative est l'intitulé du bouton, jugée en 11.9 s'il envoie ou réinitialise un formulaire, en 7.1 s'il est piloté par un script. Un `<input type="image">` reste jugé ici, en 1.1.3.
 
-**Fondements.** « Note 1 : lorsque l’image est le seul contenu d’un lien, son alternative est l’intitulé du lien. Dans ce cas, l’alternative de l’image devrait être évaluée avec la thématique « Liens ». » · « Image qui véhicule une information nécessaire à la compréhension du contenu auquel elle est associée. »
+**Fondements.** « Note 1 : lorsque l’image est le seul contenu d’un lien, son alternative est l’intitulé du lien. Dans ce cas, l’alternative de l’image devrait être évaluée avec la thématique « Liens ». » · « Image qui véhicule une information nécessaire à la compréhension du contenu auquel elle est associée. » · « l’alternative de l’image est l’intitulé du bouton »
 
 **Protocole hérité — critère de succès WCAG 1.1.1 (Contenu non textuel).**
 
@@ -443,6 +444,13 @@ travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaq
 ### RGAA 7.1 — Chaque script est-il, si nécessaire, compatible avec les technologies d’assistance ?
 
 **Tests citables.** `7.1.1`, `7.1.2`, `7.1.3`
+
+**Notes de décision.**
+
+- Le nom d'un bouton est jugé ici quand un SCRIPT l'actionne : pastille ou pause de carrousel, ouverture de menu, `type="button"`, `role="button"`, y compris dans un formulaire. Un bouton qui envoie ou réinitialise son formulaire est jugé en 11.9 : ne facturez pas le même nom deux fois. Un composant qui cumule deux défauts distincts (nom sans rapport avec l'action, `aria-expanded` figé) reçoit un constat par défaut.
+- Un nom qui existe mais ne dit pas l'action (« Bouton », « OK », « 1 ») relève de 7.1.3 : citez le bouton, son nom accessible et l'action constatée. Un nom dans une autre langue que la page n'est pas à lui seul une NC 7.1 : jugez s'il dit l'action ; le changement de langue relève de 8.7.
+
+**Fondements.** « sont à évaluer avec le critère 7.1 » · « Le composant possède un nom pertinent ; » · « Dans ce cas, le bouton image doit être évalué avec la thématique « Scripts ». »
 
 **Protocole hérité — critère de succès WCAG 2.5.3 (Étiquette dans le nom) :** voir RGAA 6.1.
 
@@ -870,6 +878,12 @@ travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaq
 ### RGAA 11.9 — Dans chaque formulaire, l’intitulé de chaque bouton est-il pertinent (hors cas particuliers) ?
 
 **Tests citables.** `11.9.1`, `11.9.2`
+
+**Notes de décision.**
+
+- Seuls les boutons que le FORMULAIRE actionne sont jugés ici : ceux qui l'envoient ou le réinitialisent, placés dedans ou rattachés par l'attribut `form`. Une commande pilotée par un script (menu, carrousel, `type="button"`) relève de 7.1, même dans un formulaire ; chaque bouton de la moisson dit ce qui l'actionne. Le nom d'un `<input type="image">` ABSENT est une NC 1.1.3, pas 11.9.
+
+**Fondements.** « et fait partie d’un formulaire. Dans ce cas, le bouton image doit être évalué avec la thématique « Formulaires » ; » · « Retrouver dans le document les boutons présents au sein d’un formulaire ; » · « S’il est présent, le contenu de l’attribut `alt` d’une balise `<input>` de type `image` est pertinent ; »
 
 **Protocole hérité — critère de succès WCAG 2.5.3 (Étiquette dans le nom) :** voir RGAA 6.1.
 

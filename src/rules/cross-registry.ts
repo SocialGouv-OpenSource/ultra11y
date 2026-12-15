@@ -112,11 +112,14 @@ const crossNextMetadataTitle: CrossRule = {
 const SUPPRESSIBLE_BY_SPREAD = [
   "icon-only-control-unnamed",
   "button-empty-name",
+  "form-button-empty-name",
+  "image-button-empty-name",
   "link-empty-name",
   "control-label-missing",
   "img-alt-missing",
   "img-alt-missing-decorative",
   "img-alt-missing-link",
+  "img-alt-missing-button",
 ];
 const crossAriaForwarding: CrossRule = {
   id: "cross-aria-forwarding",

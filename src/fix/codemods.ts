@@ -68,6 +68,7 @@ export const CODEMODS: Record<string, Codemod> = {
   "iframe-title-missing": { fixability: "placeholder", jsxSafe: true, build: one((s, st) => setAttr(s, st, "title", PLACEHOLDER)) },
   "html-lang-missing": { fixability: "placeholder", jsxSafe: true, build: one((s, st) => setAttr(s, st, "lang", LANG_PLACEHOLDER)) },
   "img-alt-missing": { fixability: "placeholder", jsxSafe: true, build: altFix },
+  "img-alt-missing-button": { fixability: "placeholder", jsxSafe: true, build: altFix },
   "control-label-missing": { fixability: "placeholder", jsxSafe: true, build: one((s, st) => setAttr(s, st, "aria-label", PLACEHOLDER)) },
 };
 

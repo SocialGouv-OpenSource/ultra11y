@@ -22,6 +22,21 @@ interface MsgEntry {
   remediation: Record<Lang, Tpl>;
 }
 
+// What activates an unnamed button, and so which RGAA test its missing name fails (src/buttons.ts).
+// A finding recorded before `fn` existed, or an unnamed image button, keeps the plain wording.
+const BUTTON_KIND: Record<string, Record<Lang, string>> = {
+  submit: { fr: "Bouton d'envoi d'un formulaire", en: "Submit button of a form" },
+  reset: { fr: "Bouton de réinitialisation d'un formulaire", en: "Reset button of a form" },
+  "form-script": { fr: "Commande scriptée placée dans un formulaire", en: "Scripted control placed in a form" },
+  script: { fr: "Commande hors formulaire", en: "Control outside any form" },
+};
+const buttonKind = (p: MsgParams, lang: Lang): string => BUTTON_KIND[p.fn ?? ""]?.[lang] ?? (lang === "fr" ? "Bouton" : "Button");
+const buttonTest = (p: MsgParams, lang: Lang): string => {
+  if (!BUTTON_KIND[p.fn ?? ""]) return "";
+  const test = p.fn === "submit" || p.fn === "reset" ? "11.9.1" : "7.1.1";
+  return lang === "fr" ? ` (test RGAA ${test})` : ` (RGAA test ${test})`;
+};
+
 export const MSG_CATALOG: Record<string, MsgEntry> = {
   // ---- Document rules (src/rules/pdf.ts) ----
   "pdf-untagged": {
@@ -200,6 +215,17 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
         `Intitulez le lien, pas l'image : si elle est son seul contenu, son alt indique la destination du lien ; si un lien voisin mène au même endroit, réunissez les deux en un seul lien contenant le texte et l'image avec alt="".`,
       en: () =>
         `Name the link, not the picture: if the image is its only content, its alt states where the link goes; if a neighbouring link leads to the same place, merge the two into one link holding the text and the image with alt="".`,
+    },
+  },
+  "img-alt-missing-button": {
+    message: {
+      fr: (p) => `<${p.tag}> sans alternative textuelle dans un bouton sans intitulé — c'est l'intitulé du bouton qui manque.`,
+      en: (p) => `<${p.tag}> has no text alternative inside a button with no name — what is missing is the button's name.`,
+    },
+    remediation: {
+      fr: () =>
+        `Intitulez le bouton par l'action qu'il déclenche : un alt sur l'image si elle est son seul contenu, ou un texte dans le bouton et alt="" sur l'image.`,
+      en: () => `Name the button after the action it triggers: an alt on the image if it is the only content, or text in the button and alt="" on the image.`,
     },
   },
   "img-alt-missing-decorative": {
@@ -670,8 +696,8 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
   },
   "button-empty-name": {
     message: {
-      fr: () => `Bouton sans intitulé — aucun nom accessible.`,
-      en: () => `Button with no label — no accessible name.`,
+      fr: (p) => `${buttonKind(p, "fr")} sans intitulé — aucun nom accessible${buttonTest(p, "fr")}.`,
+      en: (p) => `${buttonKind(p, "en")} with no label — no accessible name${buttonTest(p, "en")}.`,
     },
     remediation: {
       fr: () => `Donnez un intitulé au bouton (texte, value, ou aria-label).`,
@@ -680,8 +706,8 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
   },
   "icon-only-control-unnamed": {
     message: {
-      fr: (p) => `${p.kind === "link" ? "Lien" : "Bouton"} avec une icône seule (img/svg/i) sans nom accessible.`,
-      en: (p) => `${p.kind === "link" ? "Link" : "Button"} with an icon only (img/svg/i) and no accessible name.`,
+      fr: (p) => `${p.kind === "link" ? "Lien" : buttonKind(p, "fr")} avec une icône seule (img/svg/i) sans nom accessible${buttonTest(p, "fr")}.`,
+      en: (p) => `${p.kind === "link" ? "Link" : buttonKind(p, "en")} with an icon only (img/svg/i) and no accessible name${buttonTest(p, "en")}.`,
     },
     remediation: {
       fr: (p) =>

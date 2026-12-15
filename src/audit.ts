@@ -31,6 +31,7 @@ import { CAPTURES_DIR, computeCaptureCoverage, enrichCaptureOrigins, isUnderDir,
 import { isFullDocument } from "./rules/rule.js";
 import { renderedRulesFor, renderedRulesRan, renderedTestedScs } from "./rules/rendered.js";
 import { renderedProvesOn } from "./coverage.js";
+import { axeFindingRuleId } from "./buttons.js";
 import { AXE_DECIDES, PROBE_SEVERITY, PROBE_WCAG, axeNodeTreatment, scForAxe } from "./axe-map.js";
 import { unionAxeEngines } from "./axe-engine.js";
 import { subjectsAbsent, subjectsForSc, subjectsPresentIn } from "./adjudicate-subjects.js";
@@ -780,7 +781,7 @@ export function foldDoc(acc: Accum, doc: Doc, graph?: DepGraph): void {
       if (!placeholder) acc.axeRan.add(pageId);
       if (axe.engine) acc.axeEngines.push(axe.engine);
       for (const sc of Object.keys(AXE_DECIDES)) acc.renderedScs.add(sc);
-      for (const f of axeFindings(axe.violations ?? [], doc.file, pageId)) {
+      for (const f of axeFindings(axe.violations ?? [], doc, pageId)) {
         const list = acc.byCriterion.get(f.criteriaId) ?? [];
         list.push(f);
         acc.byCriterion.set(f.criteriaId, list);
@@ -1096,7 +1097,8 @@ function probeFindings(probes: NonNullable<RenderSignals["probes"]>, file: strin
  *  Anchored at the snapshot's own file:line 1, like the probes and for the same reason: axe
  *  measured the rendered page, and naming a source line it never read would be a citation
  *  nobody could check. `Finding.page` carries the attribution that matters. */
-function axeFindings(violations: NonNullable<NonNullable<RenderSignals["axe"]>["violations"]>, file: string, page: string): Finding[] {
+function axeFindings(violations: NonNullable<NonNullable<RenderSignals["axe"]>["violations"]>, doc: Doc, page: string): Finding[] {
+  const file = doc.file;
   const out: Finding[] = [];
   for (const v of violations) {
     if (!v?.id) continue;
@@ -1104,13 +1106,14 @@ function axeFindings(violations: NonNullable<NonNullable<RenderSignals["axe"]>["
     const nodes = v.nodes?.length ? v.nodes : [{ target: [] as string[], html: "" }];
     for (const n of nodes) {
       const { severity, advisory } = axeNodeTreatment(v.id, v.tags, v.impact, n.html);
+      const selectorHint = n.target?.join(" ") || "document";
       out.push({
-        ruleId: `axe:${v.id}`,
+        ruleId: axeFindingRuleId(v.id, n.html, selectorHint, doc),
         criteriaId,
         file,
         line: 1,
         col: 1,
-        selectorHint: n.target?.join(" ") || "document",
+        selectorHint,
         severity,
         message: `${v.help ?? v.id} (axe: ${v.id})`,
         remediation: "",

@@ -635,7 +635,7 @@ const NEEDS_RENDERING = new Set([
 // icon-only-control-unnamed) appear under BOTH their SCs so registry's bidirectional
 // rule↔dataset cross-check holds.
 const RULE_SC_COVERAGE = {
-  "1.1.1": ["img-alt-missing", "img-alt-missing-decorative", "img-alt-missing-link", "canvas-fallback-missing", "decorative-alt-misuse", "decorative-marked-exposed", "input-image-alt-missing", "object-embed-no-name", "chart-no-accessible-name", "figure-caption-unassociated", "pdf-no-text"],
+  "1.1.1": ["img-alt-missing", "img-alt-missing-decorative", "img-alt-missing-link", "img-alt-missing-button", "canvas-fallback-missing", "decorative-alt-misuse", "decorative-marked-exposed", "input-image-alt-missing", "object-embed-no-name", "chart-no-accessible-name", "figure-caption-unassociated", "pdf-no-text"],
   "1.2.2": ["media-no-track"],
   "1.3.1": [
     "fieldset-legend-missing", "data-table-no-headers", "table-caption-missing",
@@ -676,7 +676,7 @@ const RULE_SC_COVERAGE = {
     "iframe-title-missing", "invalid-aria-role", "aria-ref-missing-id", "redundant-aria",
     "clickable-noninteractive", "aria-required-children", "aria-hidden-focusable", "nested-interactive", "invalid-aria-attr", "invalid-aria-value", "aria-required-attr", "aria-prohibited-attr",
     "duplicate-id", "duplicate-attribute", "control-label-missing", "placeholder-as-label", "form-field-multiple-labels",
-    "select-has-option", "button-empty-name", "form-button-empty-name", "icon-only-control-unnamed", "control-name-title-only",
+    "select-has-option", "button-empty-name", "form-button-empty-name", "image-button-empty-name", "icon-only-control-unnamed", "control-name-title-only",
     "field-purpose-incomplete", "disabled-context-content", "presentational-children-focusable",
     "decorative-marked-exposed", "menuitem-empty-name",
   ],

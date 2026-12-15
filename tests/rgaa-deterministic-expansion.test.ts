@@ -142,11 +142,14 @@ describe("RGAA deterministic expansion — fail-closed boundaries", () => {
     expect(findings.find((finding) => finding.ruleId === "decorative-marked-exposed")?.criteriaId).toBe("4.1.2");
   });
 
-  it("projects an unnamed image submit button onto RGAA 11.9.1 as well as the image criterion", () => {
+  // Test 1.1.3 asks whether the image button HAS an alternative; 11.9.1 only reads it « s'il est
+  // présent ». One missing name, one criterion (#249).
+  it("projects an unnamed image submit button onto RGAA 1.1.3 alone", () => {
     const audit = buildAudit([parseSource(page('<form><input type="image" src="send.png"></form>', 'lang="fr"'), "fixture.html")], ["fixture.html"]);
-    const criterion = derivePackResults(audit, "rgaa").find((row) => row.id === "11.9");
-    expect(criterion?.status).toBe("NC");
-    expect(criterion?.findings.some((finding) => finding.ruleId === "form-button-empty-name")).toBe(true);
+    const rows = derivePackResults(audit, "rgaa");
+    expect(rows.find((row) => row.id === "1.1")?.status).toBe("NC");
+    expect(rows.find((row) => row.id === "1.1")?.findings.map((finding) => finding.ruleId)).toEqual(["input-image-alt-missing"]);
+    for (const id of ["7.1", "11.9"]) expect(rows.find((row) => row.id === id)?.findings, id).toEqual([]);
   });
 
   it("does not treat a disabled presentational child as focusable", () => {

@@ -122,7 +122,7 @@ const bareSc = (w) => String(w).trim().split(/\s+/)[0];
 const RULE_SC = {
   "aria-hidden-focusable": ["4.1.2"], "aria-invalid-no-description": ["3.3.1"], "aria-ref-missing-id": ["4.1.2"],
   "aria-required-children": ["4.1.2"], "autoplay-media": ["1.4.2", "2.2.2"], "blink-marquee": ["2.2.2"],
-  "button-empty-name": ["4.1.2"], "canvas-fallback-missing": ["1.1.1"], "chart-no-accessible-name": ["1.1.1"], "figure-caption-unassociated": ["1.1.1"],
+  "button-empty-name": ["4.1.2"], "image-button-empty-name": ["4.1.2"], "canvas-fallback-missing": ["1.1.1"], "chart-no-accessible-name": ["1.1.1"], "figure-caption-unassociated": ["1.1.1"],
   "clickable-noninteractive": ["4.1.2", "2.1.1"], "contrast-literal": ["1.4.3"], "control-label-missing": ["4.1.2"],
   "rendered-contrast": ["1.4.3"], "rendered-contrast-pixel": ["1.4.3"], "rendered-link-colour-only": ["1.4.1"],
   "rendered-nontext-contrast": ["1.4.11"], "rendered-focus-not-visible": ["2.4.7"], "rendered-orientation-lock": ["1.3.4"],
@@ -136,7 +136,7 @@ const RULE_SC = {
   "decorative-alt-misuse": ["1.1.1"], "duplicate-id": ["4.1.2"], "empty-heading": ["1.3.1"], "error-not-associated": ["3.3.1"],
   "field-purpose-incomplete": ["1.3.5", "4.1.2"], "fieldset-legend-missing": ["1.3.1"], "form-field-multiple-labels": ["4.1.2"],
   "h1-missing": ["1.3.1"], "h1-multiple": ["1.3.1"], "heading-order-skip": ["1.3.1"], "html-lang-missing": ["3.1.1"],
-  "icon-only-control-unnamed": ["2.4.4", "4.1.2"], "iframe-title-missing": ["4.1.2"], "img-alt-missing": ["1.1.1"], "img-alt-missing-decorative": ["1.1.1"], "img-alt-missing-link": ["1.1.1"],
+  "icon-only-control-unnamed": ["2.4.4", "4.1.2"], "iframe-title-missing": ["4.1.2"], "img-alt-missing": ["1.1.1"], "img-alt-missing-decorative": ["1.1.1"], "img-alt-missing-link": ["1.1.1"], "img-alt-missing-button": ["1.1.1"],
   "inline-lang-change-missing": ["3.1.2"], "input-image-alt-missing": ["1.1.1"], "invalid-aria-role": ["4.1.2"],
   "label-for-dangling": ["1.3.1"], "lang-invalid": ["3.1.1", "3.1.2"], "layout-table-data-markup": ["1.3.1"],
   "link-empty-name": ["2.4.4"], "list-structure": ["1.3.1"], "live-region-conflict": ["4.1.3"], "media-no-track": ["1.2.2"],
@@ -253,6 +253,11 @@ const RULE_TO_CRITERIA = {
   // contenu d'un lien, son alternative est l'intitulé du lien », evaluated with the links theme.
   // That defect is already the link's non-conformity (6.2.1, `link-empty-name` or
   // `icon-only-control-unnamed`); charging 1.1 as well would count one missing name twice.
+  // Two more on the same ground (#249). `img-alt-missing-button`: note 2 of that entry says « l'alternative
+  // de l'image est l'intitulé du bouton », judged with the forms or the scripts theme, so the
+  // button's own finding (11.9 or 7.1) is the charge. `image-button-empty-name`: the WCAG 4.1.2 half
+  // of an <input type="image"> with no alternative, which test 1.1.3 asks about by name and
+  // `input-image-alt-missing` already charges; 11.9.1 only reads that alt « s'il est présent ».
   "img-alt-missing-decorative": ["1.2"],
   // Theme 2 — frames (2.1 frame title)
   "iframe-title-missing": ["2.1"], "axe:frame-title": ["2.1"], "axe:frame-title-unique": ["2.1"],
@@ -283,7 +288,10 @@ const RULE_TO_CRITERIA = {
   "headers-attr-dangling": ["5.7"], "table-scope-invalid": ["5.7"], "th-no-data-cells": ["5.6"],
   "axe:scope-attr-valid": ["5.7"], "axe:td-has-header": ["5.6"], "axe:table-fake-caption": ["5.8"],
   // Theme 6 — links (6.2 link label)
-  "link-empty-name": ["6.2"], "icon-only-control-unnamed": ["6.2", "11.9"], "cross-icon-only-unnamed": ["11.9"],
+  "link-empty-name": ["6.2"], "icon-only-control-unnamed": ["6.2", "7.1"],
+  // Seen at the use of a component: its file says neither whether a form encloses it nor what its
+  // button does, so it is a lead for both owners (candidate on each, a charge on neither).
+  "cross-icon-only-unnamed": ["7.1", "11.9"],
   "axe:link-name": ["6.2"],
   // 6.1.5 — « pour chaque lien ayant un intitulé visible, le nom accessible du lien contient-il au
   // moins l'intitulé visible ? ». The link half of label-in-name, which used to land on 7.1.
@@ -293,6 +301,11 @@ const RULE_TO_CRITERIA = {
   "aria-hidden-focusable": ["7.1"], "redundant-aria": ["7.1"], "nested-interactive": ["7.1"],
   "cross-prop-drilled-name-lost": ["7.1"],
   "presentational-children-focusable": ["7.1"], "menuitem-empty-name": ["7.1"],
+  // 7.1 or 11.9: what ACTIVATES the button decides, not where it sits (src/buttons.ts, #249).
+  // Glossary, « Image porteuse d'information », note 2: a button « contrôlé par son type, par exemple,
+  // le type submit ou reset » and part of a form is judged with the forms theme, one « contrôlé par
+  // un dispositif JavaScript » with the scripts theme; « Le nom, le rôle, la valeur… » says the same
+  // of <button> and <input type="button">. Each pair of rules below partitions the buttons.
   "button-empty-name": ["7.1"], "label-in-name-mismatch": ["7.1"],
   "clickable-noninteractive": ["7.3"], "live-region-conflict": ["7.5"], "status-message-not-assertive": ["7.5"],
   // Dynamic tier (scan --local): the live-region probe projects onto WCAG 4.1.3 → RGAA 7.5
@@ -354,6 +367,9 @@ const RULE_TO_CRITERIA = {
   "form-field-multiple-labels": ["11.1"], "select-has-option": ["11.1"], "control-name-title-only": ["11.1"],
   "radio-checkbox-group-ungrouped": ["11.5"], "date-fields-ungrouped": ["11.5"],
   "field-purpose-incomplete": ["11.1", "11.13"], "fieldset-legend-missing": ["11.6"], "form-button-empty-name": ["11.9"],
+  // axe has one rule per tag: axeFindingRuleId() renames its `button-name` / `input-button-name` hits
+  // on a form button, so they corroborate 11.9 instead of charging 7.1 for the same name.
+  "axe:form-button-name": ["11.9"],
   "autocomplete-token-invalid": ["11.13"], "form-label-in-name-mismatch": ["11.9"],
   // RGAA 11.2.5 condition 1: a field's aria-label must contain its visible <label> (#88).
   "field-label-in-name-mismatch": ["11.2"],
@@ -447,6 +463,7 @@ const DECISIVE_RULE_TESTS = {
   "11.1|axe:aria-toggle-field-name": ["1"],
   "11.6|fieldset-legend-missing": ["1"],
   "11.9|form-button-empty-name": ["1"],
+  "11.9|axe:form-button-name": ["1"],
   "11.2|field-label-in-name-mismatch": ["5"],
   "11.9|form-label-in-name-mismatch": ["2"],
   "11.5|radio-checkbox-group-ungrouped": ["1"],
@@ -458,6 +475,8 @@ const DECISIVE_RULE_TESTS = {
   // attachment for a component that has no name at all.
   "7.1|menuitem-empty-name": ["1"],
   "7.1|button-empty-name": ["1"],
+  // (On 7.1 it only ever projects its BUTTON findings: a link carries WCAG 2.4.4, which 7.1 does not map.)
+  "7.1|icon-only-control-unnamed": ["1"],
   "7.1|axe:button-name": ["1"],
   "7.1|axe:input-button-name": ["1"],
   "7.1|label-in-name-mismatch": ["3"],
@@ -469,6 +488,12 @@ const DECISIVE_RATIONALE = {
     "An <img> with no alt attribute and no other text alternative fails either way: 1.1.1 if it carries information, 1.2.1 if it is decorative (alt=\"\" was required). Informative by default; 1.2 if decorative — a decorative context the engine can see is routed to 1.2 by img-alt-missing-decorative. The image of a link with no name is never charged here: its alternative is the link's name, which fails 6.2.1 (glossary, « Image porteuse d’information », note 1).",
   "1.2|img-alt-missing-decorative":
     "An <img> with no alt attribute inside a link or button that already has a name of its own (text, aria-label, aria-labelledby or title) adds nothing to it: it is decorative and fails 1.2.1 (neither alt=\"\" nor aria-hidden/role=presentation). Had it carried information, it would fail 1.1.1 instead — never a conformity.",
+  "11.9|form-button-empty-name":
+    "A button the form itself acts on (submit or reset, owned by a <form>, the form attribute included, or by role=\"form\") with no name at all: none of the sources 11.9.1 lists (aria-labelledby, aria-label, value, content, title) gives it one. A button driven by a script is charged under 7.1 instead (glossary, « Image porteuse d’information », note 2).",
+  "7.1|button-empty-name":
+    "A button no form acts on does nothing without a script, so it is an interface component of 7.1 (glossary, « Le nom, le rôle, la valeur… »: buttons « contrôlés via JavaScript sont à évaluer avec le critère 7.1 »); with no accessible name it fails 7.1.1, whose method asks for « un nom explicite ».",
+  "1.1|input-image-alt-missing":
+    "Test 1.1.3 asks of each <input type=\"image\">, in a form or not, whether it HAS a text alternative. 11.9.1 asks whether the alt is relevant « s’il est présent »: an absent one is charged here, once.",
   // 8.2.1 asks that tags, attributes and attribute VALUES be valid, and its methodology runs the
   // W3C Nu checker, which reports both. The accessibility consequence is a separate question,
   // left to 7.1 as candidate evidence.
@@ -539,8 +564,8 @@ const CANDIDATE_RULE_TESTS = {
   "11.1|field-purpose-incomplete": ["1", "3"],
   "11.1|select-has-option": ["1"],
   "11.13|autocomplete-token-invalid": ["1"],
+  "7.1|cross-icon-only-unnamed": ["1"],
   "11.9|cross-icon-only-unnamed": ["1"],
-  "11.9|icon-only-control-unnamed": ["1"],
   "11.10|aria-invalid-no-description": ["3", "4", "6", "7"],
   "11.10|error-not-associated": ["3", "4", "6", "7"],
   "12.7|axe:bypass": ["1"],

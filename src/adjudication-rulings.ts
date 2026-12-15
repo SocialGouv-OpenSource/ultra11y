@@ -19,7 +19,10 @@
 //   • 1.1 / 1.2 — an image that is the only content of an unnamed link was charged as an
 //     informative image without alternative, on top of the link's own 6.2 (#247);
 //   • 1.2 / 1.3 — a decorative image whose alt copies its neighbour was not seen, and a present
-//     alt was taken for a relevant one (#248).
+//     alt was taken for a relevant one (#248);
+//   • 7.1 / 11.9 — the name of a carousel or menu button was charged under 11.9, a criterion about
+//     the buttons of a form, and a name in another language was charged under 7.1 for that alone
+//     (#249).
 //
 // Each entry below is a ruling NOTE, not a new rule: `grounds` holds the standard's own words
 // it rests on, copied verbatim from the vendored pack (src/data/standards/rgaa.json and its
@@ -54,10 +57,15 @@ export const PACK_RULINGS: Record<string, Record<string, PackRuling>> = {
           "`LEAD` (piste) dans une preuve : un motif d'ouvrir l'image, jamais une NC. Une image déclarée décorative (`alt=\"\"`, `aria-hidden`) n'échoue en 1.1 que si vous établissez, sur l'image elle-même, quelle information elle véhicule et que ni le texte voisin ni la légende ne donnent. Si l'image n'a pas pu être vue et que le contexte ne tranche pas, le rôle est inconnu : `manual`, avec ce qui manque.",
           'A `LEAD` in a piece of evidence is a reason to open the image, never an NC. An image declared decorative (`alt=""`, `aria-hidden`) fails 1.1 only if you establish, on the image itself, which information it carries that neither the neighbouring text nor the caption gives. If the image could not be seen and the context does not settle it, the role is unknown: `manual`, with what is missing.',
         ),
+        q(
+          "Même règle pour une image qui est le seul contenu d'un bouton : son alternative est l'intitulé du bouton, jugée en 11.9 s'il envoie ou réinitialise un formulaire, en 7.1 s'il est piloté par un script. Un `<input type=\"image\">` reste jugé ici, en 1.1.3.",
+          'The same rule for an image that is the only content of a button: its alternative is the button\'s name, judged under 11.9 when it submits or resets a form, under 7.1 when a script drives it. An `<input type="image">` is still judged here, under 1.1.3.',
+        ),
       ],
       grounds: [
         "Note 1 : lorsque l’image est le seul contenu d’un lien, son alternative est l’intitulé du lien. Dans ce cas, l’alternative de l’image devrait être évaluée avec la thématique « Liens ».",
         "Image qui véhicule une information nécessaire à la compréhension du contenu auquel elle est associée.",
+        "l’alternative de l’image est l’intitulé du bouton",
       ],
     },
     "1.2": {
@@ -116,6 +124,23 @@ export const PACK_RULINGS: Record<string, Record<string, PackRuling>> = {
         "un lecteur sans limitation fonctionnelle ne connaîtrait pas la fonction d’un lien avant de l’activer",
         "Note 1 : l’un des 6 contextes de lien combiné à l’ intitulé du lien doit permettre de comprendre la fonction et la destination du lien.",
         "sinon, contenu de l’attribut title",
+      ],
+    },
+    "7.1": {
+      notes: [
+        q(
+          'Le nom d\'un bouton est jugé ici quand un SCRIPT l\'actionne : pastille ou pause de carrousel, ouverture de menu, `type="button"`, `role="button"`, y compris dans un formulaire. Un bouton qui envoie ou réinitialise son formulaire est jugé en 11.9 : ne facturez pas le même nom deux fois. Un composant qui cumule deux défauts distincts (nom sans rapport avec l\'action, `aria-expanded` figé) reçoit un constat par défaut.',
+          'The name of a button is judged here when a SCRIPT drives it: a carousel dot or pause button, a menu opener, `type="button"`, `role="button"`, inside a form included. A button that submits or resets its form is judged under 11.9: do not charge the same name twice. A component with two distinct defects (a name unrelated to the action, an `aria-expanded` that never changes) gets one finding per defect.',
+        ),
+        q(
+          "Un nom qui existe mais ne dit pas l'action (« Bouton », « OK », « 1 ») relève de 7.1.3 : citez le bouton, son nom accessible et l'action constatée. Un nom dans une autre langue que la page n'est pas à lui seul une NC 7.1 : jugez s'il dit l'action ; le changement de langue relève de 8.7.",
+          "A name that exists but does not state the action (« Button », « OK », « 1 ») is a matter for 7.1.3: cite the button, its accessible name and the action observed. A name in another language than the page is not, by itself, a 7.1 NC: judge whether it states the action; the language change belongs to 8.7.",
+        ),
+      ],
+      grounds: [
+        "sont à évaluer avec le critère 7.1",
+        "Le composant possède un nom pertinent ;",
+        "Dans ce cas, le bouton image doit être évalué avec la thématique « Scripts ».",
       ],
     },
     "8.7": {
@@ -199,6 +224,19 @@ export const PACK_RULINGS: Record<string, Record<string, PackRuling>> = {
         "l’ensemble des informations et des fonctionnalités sont-elles disponibles sans aucun défilement horizontal (hors cas particuliers) ?",
         "sans perte d’information ou de fonctionnalité",
         "- Les images, les graphiques ou les vidéos ;",
+      ],
+    },
+    "11.9": {
+      notes: [
+        q(
+          "Seuls les boutons que le FORMULAIRE actionne sont jugés ici : ceux qui l'envoient ou le réinitialisent, placés dedans ou rattachés par l'attribut `form`. Une commande pilotée par un script (menu, carrousel, `type=\"button\"`) relève de 7.1, même dans un formulaire ; chaque bouton de la moisson dit ce qui l'actionne. Le nom d'un `<input type=\"image\">` ABSENT est une NC 1.1.3, pas 11.9.",
+          'Only the buttons the FORM acts on are judged here: those that submit or reset it, placed inside it or tied to it by the `form` attribute. A control a script drives (a menu, a carousel, `type="button"`) belongs to 7.1, even inside a form; each harvested button says what activates it. The MISSING name of an `<input type="image">` is a 1.1.3 NC, not an 11.9 one.',
+        ),
+      ],
+      grounds: [
+        "et fait partie d’un formulaire. Dans ce cas, le bouton image doit être évalué avec la thématique « Formulaires » ;",
+        "Retrouver dans le document les boutons présents au sein d’un formulaire ;",
+        "S’il est présent, le contenu de l’attribut `alt` d’une balise `<input>` de type `image` est pertinent ;",
       ],
     },
     "12.3": {

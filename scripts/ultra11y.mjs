@@ -2826,6 +2826,7 @@ var wcag_default = {
         "img-alt-missing",
         "img-alt-missing-decorative",
         "img-alt-missing-link",
+        "img-alt-missing-button",
         "canvas-fallback-missing",
         "decorative-alt-misuse",
         "decorative-marked-exposed",
@@ -4055,6 +4056,7 @@ Note: For this success criterion, "the same order relative to other page content
         "select-has-option",
         "button-empty-name",
         "form-button-empty-name",
+        "image-button-empty-name",
         "icon-only-control-unnamed",
         "control-name-title-only",
         "field-purpose-incomplete",
@@ -26269,6 +26271,18 @@ function attachSignals(doc) {
 }
 
 // src/messages.ts
+var BUTTON_KIND = {
+  submit: { fr: "Bouton d'envoi d'un formulaire", en: "Submit button of a form" },
+  reset: { fr: "Bouton de r\xE9initialisation d'un formulaire", en: "Reset button of a form" },
+  "form-script": { fr: "Commande script\xE9e plac\xE9e dans un formulaire", en: "Scripted control placed in a form" },
+  script: { fr: "Commande hors formulaire", en: "Control outside any form" }
+};
+var buttonKind = (p2, lang) => BUTTON_KIND[p2.fn ?? ""]?.[lang] ?? (lang === "fr" ? "Bouton" : "Button");
+var buttonTest = (p2, lang) => {
+  if (!BUTTON_KIND[p2.fn ?? ""]) return "";
+  const test = p2.fn === "submit" || p2.fn === "reset" ? "11.9.1" : "7.1.1";
+  return lang === "fr" ? ` (test RGAA ${test})` : ` (RGAA test ${test})`;
+};
 var MSG_CATALOG = {
   // ---- Document rules (src/rules/pdf.ts) ----
   "pdf-untagged": {
@@ -26420,6 +26434,16 @@ var MSG_CATALOG = {
     remediation: {
       fr: () => `Intitulez le lien, pas l'image : si elle est son seul contenu, son alt indique la destination du lien ; si un lien voisin m\xE8ne au m\xEAme endroit, r\xE9unissez les deux en un seul lien contenant le texte et l'image avec alt="".`,
       en: () => `Name the link, not the picture: if the image is its only content, its alt states where the link goes; if a neighbouring link leads to the same place, merge the two into one link holding the text and the image with alt="".`
+    }
+  },
+  "img-alt-missing-button": {
+    message: {
+      fr: (p2) => `<${p2.tag}> sans alternative textuelle dans un bouton sans intitul\xE9 \u2014 c'est l'intitul\xE9 du bouton qui manque.`,
+      en: (p2) => `<${p2.tag}> has no text alternative inside a button with no name \u2014 what is missing is the button's name.`
+    },
+    remediation: {
+      fr: () => `Intitulez le bouton par l'action qu'il d\xE9clenche : un alt sur l'image si elle est son seul contenu, ou un texte dans le bouton et alt="" sur l'image.`,
+      en: () => `Name the button after the action it triggers: an alt on the image if it is the only content, or text in the button and alt="" on the image.`
     }
   },
   "img-alt-missing-decorative": {
@@ -26857,8 +26881,8 @@ var MSG_CATALOG = {
   },
   "button-empty-name": {
     message: {
-      fr: () => `Bouton sans intitul\xE9 \u2014 aucun nom accessible.`,
-      en: () => `Button with no label \u2014 no accessible name.`
+      fr: (p2) => `${buttonKind(p2, "fr")} sans intitul\xE9 \u2014 aucun nom accessible${buttonTest(p2, "fr")}.`,
+      en: (p2) => `${buttonKind(p2, "en")} with no label \u2014 no accessible name${buttonTest(p2, "en")}.`
     },
     remediation: {
       fr: () => `Donnez un intitul\xE9 au bouton (texte, value, ou aria-label).`,
@@ -26867,8 +26891,8 @@ var MSG_CATALOG = {
   },
   "icon-only-control-unnamed": {
     message: {
-      fr: (p2) => `${p2.kind === "link" ? "Lien" : "Bouton"} avec une ic\xF4ne seule (img/svg/i) sans nom accessible.`,
-      en: (p2) => `${p2.kind === "link" ? "Link" : "Button"} with an icon only (img/svg/i) and no accessible name.`
+      fr: (p2) => `${p2.kind === "link" ? "Lien" : buttonKind(p2, "fr")} avec une ic\xF4ne seule (img/svg/i) sans nom accessible${buttonTest(p2, "fr")}.`,
+      en: (p2) => `${p2.kind === "link" ? "Link" : buttonKind(p2, "en")} with an icon only (img/svg/i) and no accessible name${buttonTest(p2, "en")}.`
     },
     remediation: {
       fr: (p2) => p2.kind === "link" ? `Donnez un intitul\xE9 au lien : un texte (visible ou masqu\xE9 visuellement), ou une alternative de l'ic\xF4ne qui indique la destination. Si un lien voisin m\xE8ne au m\xEAme endroit, r\xE9unissez les deux en un seul lien et gardez alt="" sur l'image : ne r\xE9p\xE9tez pas le texte voisin dans alt.` : `Ajoutez un alt/aria-label sur l'ic\xF4ne ou un texte masqu\xE9 visuellement (classe visually-hidden).`,
@@ -28463,9 +28487,9 @@ var renderedNonTextContrast = {
       const own = parseColor(css.backgroundColor ?? "");
       const fill = own && own.a >= 1 ? own : surrounding.color;
       if (contrastRatio(fill, surrounding.color) >= 3) continue;
-      const isButton4 = el.tag === "button" || el.tag === "input" && ["button", "submit", "reset"].includes(type);
+      const isButton3 = el.tag === "button" || el.tag === "input" && ["button", "submit", "reset"].includes(type);
       const glyph = parseColor(css.color ?? "");
-      if (isButton4 && glyph && glyph.a >= 1 && contrastRatio(glyph, surrounding.color) >= 3) continue;
+      if (isButton3 && glyph && glyph.a >= 1 && contrastRatio(glyph, surrounding.color) >= 3) continue;
       const borders = borderColours(css);
       if (borders.some((b) => contrastRatio(b, surrounding.color) >= 3 || contrastRatio(b, fill) >= 3)) continue;
       out.push({
@@ -29355,7 +29379,7 @@ var rgaa_default = {
             id: "input-image-alt-missing",
             tests: ["3"],
             effect: "decisive-nc",
-            rationale: "The observed failure exhausts the cited RGAA test."
+            rationale: 'Test 1.1.3 asks of each <input type="image">, in a form or not, whether it HAS a text alternative. 11.9.1 asks whether the alt is relevant \xAB s\u2019il est pr\xE9sent \xBB: an absent one is charged here, once.'
           },
           {
             id: "object-embed-no-name",
@@ -31426,8 +31450,10 @@ var rgaa_default = {
           "axe:nested-interactive",
           "axe:presentation-role-conflict",
           "button-empty-name",
+          "cross-icon-only-unnamed",
           "cross-prop-drilled-name-lost",
           "disabled-context-content",
+          "icon-only-control-unnamed",
           "invalid-aria-attr",
           "invalid-aria-role",
           "invalid-aria-value",
@@ -31587,7 +31613,13 @@ var rgaa_default = {
             id: "button-empty-name",
             tests: ["1"],
             effect: "decisive-nc",
-            rationale: "The observed failure exhausts the cited RGAA test."
+            rationale: "A button no form acts on does nothing without a script, so it is an interface component of 7.1 (glossary, \xAB Le nom, le r\xF4le, la valeur\u2026 \xBB: buttons \xAB contr\xF4l\xE9s via JavaScript sont \xE0 \xE9valuer avec le crit\xE8re 7.1 \xBB); with no accessible name it fails 7.1.1, whose method asks for \xAB un nom explicite \xBB."
+          },
+          {
+            id: "cross-icon-only-unnamed",
+            tests: ["1"],
+            effect: "candidate",
+            rationale: "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
           },
           {
             id: "cross-prop-drilled-name-lost",
@@ -31600,6 +31632,12 @@ var rgaa_default = {
             tests: ["1", "2", "3"],
             effect: "candidate",
             rationale: "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+          },
+          {
+            id: "icon-only-control-unnamed",
+            tests: ["1"],
+            effect: "decisive-nc",
+            rationale: "The observed failure exhausts the cited RGAA test."
           },
           {
             id: "invalid-aria-attr",
@@ -33784,7 +33822,7 @@ var rgaa_default = {
       particularCases: ["Pour le test 11.9.2, voir cas particuliers crit\xE8re 11.2."],
       wcag: ["2.5.3", "4.1.2"],
       appliesTo: {
-        ruleIds: ["cross-icon-only-unnamed", "form-button-empty-name", "form-label-in-name-mismatch", "icon-only-control-unnamed"]
+        ruleIds: ["axe:form-button-name", "cross-icon-only-unnamed", "form-button-empty-name", "form-label-in-name-mismatch"]
       },
       automation: {
         tests: {
@@ -33792,6 +33830,12 @@ var rgaa_default = {
           "2": "static"
         },
         rules: [
+          {
+            id: "axe:form-button-name",
+            tests: ["1"],
+            effect: "decisive-nc",
+            rationale: "The observed failure exhausts the cited RGAA test."
+          },
           {
             id: "cross-icon-only-unnamed",
             tests: ["1"],
@@ -33802,19 +33846,13 @@ var rgaa_default = {
             id: "form-button-empty-name",
             tests: ["1"],
             effect: "decisive-nc",
-            rationale: "The observed failure exhausts the cited RGAA test."
+            rationale: 'A button the form itself acts on (submit or reset, owned by a <form>, the form attribute included, or by role="form") with no name at all: none of the sources 11.9.1 lists (aria-labelledby, aria-label, value, content, title) gives it one. A button driven by a script is charged under 7.1 instead (glossary, \xAB Image porteuse d\u2019information \xBB, note 2).'
           },
           {
             id: "form-label-in-name-mismatch",
             tests: ["2"],
             effect: "decisive-nc",
             rationale: "The observed failure exhausts the cited RGAA test."
-          },
-          {
-            id: "icon-only-control-unnamed",
-            tests: ["1"],
-            effect: "candidate",
-            rationale: "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
           }
         ]
       }
@@ -36286,6 +36324,72 @@ function criterionMeasuredOn(ruleIds2, scs, cov, ran) {
   return inThisRun.every((id) => ruleRanOn(id, cov, scs, docRules));
 }
 
+// src/buttons.ts
+var roleOf = (el) => (attr(el, "role") ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
+var typeOf = (el) => (attr(el, "type") ?? "").trim().toLowerCase();
+var BUTTON_INPUT_TYPES = /* @__PURE__ */ new Set(["submit", "reset", "button", "image"]);
+function isButton(el) {
+  if (el.tag === "button" || roleOf(el) === "button") return true;
+  return el.tag === "input" && BUTTON_INPUT_TYPES.has(typeOf(el));
+}
+var isImageButton = (el) => el.tag === "input" && typeOf(el) === "image";
+function formOwner(el, doc) {
+  const literal = attr(el, "form");
+  if (literal === void 0 && hasBoundAttr(el, "form")) return void 0;
+  if (literal !== void 0) {
+    const explicit = literal.trim();
+    if (explicit.includes("{")) return void 0;
+    if (!explicit) return null;
+    const owner = doc.byId.get(explicit);
+    return owner?.tag === "form" ? owner : null;
+  }
+  return ancestors(el).find((ancestor) => ancestor.tag === "form") ?? null;
+}
+function inForm(el, doc) {
+  if (formOwner(el, doc)) return true;
+  if (hasAttr(el, "form") || hasBoundAttr(el, "form")) return false;
+  return ancestors(el).some((a2) => roleOf(a2) === "form") || doc.kind !== "html" && ["submit", "reset"].includes(typeOf(el));
+}
+var SCRIPTED_STATES = ["aria-expanded", "aria-haspopup", "aria-pressed"];
+function nativeAction(el) {
+  if (el.tag !== "button" && el.tag !== "input") return void 0;
+  const role = roleOf(el);
+  if (role && role !== "button") return void 0;
+  if (SCRIPTED_STATES.some((name) => hasAttr(el, name) || hasBoundAttr(el, name))) return void 0;
+  const type = typeOf(el);
+  if (type === "reset") return "reset";
+  if (el.tag === "input") return type === "submit" || type === "image" ? "submit" : void 0;
+  return type === "button" ? void 0 : "submit";
+}
+function buttonFunction(el, doc) {
+  const within2 = inForm(el, doc);
+  return within2 && nativeAction(el) || (within2 ? "form-script" : "script");
+}
+function isFormButton(el, doc) {
+  if (!isButton(el)) return false;
+  const fn2 = buttonFunction(el, doc);
+  return fn2 === "submit" || fn2 === "reset";
+}
+var AXE_BUTTON_RULES = /* @__PURE__ */ new Set(["button-name", "input-button-name"]);
+function axeFindingRuleId(axeRule, html, selector, doc) {
+  const id = `axe:${axeRule}`;
+  const markup = (html ?? "").trim();
+  const openTag2 = /^<[^>]*>/.exec(markup)?.[0];
+  if (!AXE_BUTTON_RULES.has(axeRule) || !openTag2) return id;
+  const formId = "axe:form-button-name";
+  if (doc) {
+    const buttons = doc.elements.filter(isButton);
+    for (const needle of [markup, openTag2]) {
+      const found = new Set(buttons.filter((el2) => doc.source.startsWith(needle, el2.start)).map((el2) => isFormButton(el2, doc)));
+      if (found.size === 1) return found.has(true) ? formId : id;
+    }
+  }
+  const el = parseSource(markup, "node.html").elements[0];
+  if (!el || !nativeAction(el)) return id;
+  const tied = ["submit", "reset"].includes(typeOf(el)) || hasAttr(el, "form") || /(^|[\s>])form(?![\w-])/.test(selector);
+  return tied ? formId : id;
+}
+
 // src/axe-engine.ts
 import { existsSync as existsSync3, readFileSync as readFileSync5 } from "fs";
 import { createRequire as createRequire2 } from "module";
@@ -36687,30 +36791,6 @@ function hasIconChild(el) {
     return false;
   });
 }
-var isButton = (el) => {
-  if (el.tag === "button") return true;
-  if ((attr(el, "role") ?? "") === "button") return true;
-  if (el.tag === "input") return isButtonInput(el) || (attr(el, "type") ?? "").trim().toLowerCase() === "image";
-  return false;
-};
-function formOwner(el, doc) {
-  const literal = attr(el, "form");
-  if (literal === void 0 && hasBoundAttr(el, "form")) return void 0;
-  if (literal !== void 0) {
-    const explicit = literal.trim();
-    if (explicit.includes("{")) return void 0;
-    if (!explicit) return null;
-    const owner = doc.byId.get(explicit);
-    return owner?.tag === "form" ? owner : null;
-  }
-  return ancestors(el).find((ancestor) => ancestor.tag === "form") ?? null;
-}
-function isFormButton(el, doc) {
-  if (!isButton(el)) return false;
-  const role = (attr(el, "role") ?? "").trim().toLowerCase();
-  if (role && role !== "button") return false;
-  return formOwner(el, doc)?.tag === "form";
-}
 function isLiveImageMapLink(el, doc) {
   if (el.tag !== "area" || !hasAttr(el, "href")) return false;
   const map = ancestors(el).find((a2) => a2.tag === "map");
@@ -36720,6 +36800,9 @@ function isLiveImageMapLink(el, doc) {
 }
 function isUnnamedLink(el, doc) {
   return el.tag === "a" && hasAttr(el, "href") && isUnnamed(el, doc);
+}
+function isUnnamedButton(el, doc) {
+  return isButton(el) && !isImageButton(el) && isUnnamed(el, doc);
 }
 function isUnnamed(el, doc) {
   if (isNameExempt(el, doc)) return false;
@@ -36745,36 +36828,31 @@ var linkEmptyName = {
     return out;
   }
 };
-function emptyButtonFindings(doc, formSpecific) {
-  const out = [];
-  for (const el of doc.elements) {
-    if (!isButton(el)) continue;
-    if (isFormButton(el, doc) !== formSpecific) continue;
-    if (isNameExempt(el, doc)) continue;
-    if (accessibleName(el, doc) !== "") continue;
-    if (mayInjectContent(el)) continue;
-    if (hasIconChild(el)) continue;
-    out.push({
-      criteriaId: "4.1.2",
-      el,
-      msgId: "button-empty-name"
-    });
-  }
-  return out;
-}
 var buttonEmptyName = {
   id: "button-empty-name",
   criteria: ["4.1.2"],
   severity: "bloquant",
   exposure: "at",
-  run: (doc) => emptyButtonFindings(doc, false)
+  run: (doc) => doc.elements.filter((el) => isUnnamedButton(el, doc) && !isFormButton(el, doc) && !hasIconChild(el)).map((el) => ({ criteriaId: "4.1.2", el, msgId: "button-empty-name", params: { fn: buttonFunction(el, doc) } }))
 };
 var formButtonEmptyName = {
   id: "form-button-empty-name",
   criteria: ["4.1.2"],
   severity: "bloquant",
   exposure: "at",
-  run: (doc) => emptyButtonFindings(doc, true)
+  run: (doc) => doc.elements.filter((el) => isUnnamedButton(el, doc) && isFormButton(el, doc)).map((el) => ({
+    criteriaId: "4.1.2",
+    el,
+    msgId: hasIconChild(el) ? "icon-only-control-unnamed" : "button-empty-name",
+    params: { kind: "button", fn: buttonFunction(el, doc) }
+  }))
+};
+var imageButtonEmptyName = {
+  id: "image-button-empty-name",
+  criteria: ["4.1.2"],
+  severity: "bloquant",
+  exposure: "at",
+  run: (doc) => doc.elements.filter((el) => isImageButton(el) && isUnnamed(el, doc)).map((el) => ({ criteriaId: "4.1.2", el, msgId: "input-image-alt-missing" }))
 };
 var iconOnlyControlUnnamed = {
   id: "icon-only-control-unnamed",
@@ -36784,16 +36862,14 @@ var iconOnlyControlUnnamed = {
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
-      const link = el.tag === "a" && hasAttr(el, "href");
-      const button = isButton(el);
-      if (!link && !button) continue;
-      if (!isUnnamed(el, doc)) continue;
+      const link = isUnnamedLink(el, doc);
+      if (!link && !(isUnnamedButton(el, doc) && !isFormButton(el, doc))) continue;
       if (!hasIconChild(el)) continue;
       out.push({
         criteriaId: link ? "2.4.4" : "4.1.2",
         el,
         msgId: "icon-only-control-unnamed",
-        params: { kind: link ? "link" : "button" }
+        params: link ? { kind: "link" } : { kind: "button", fn: buttonFunction(el, doc) }
       });
     }
     return out;
@@ -36914,6 +36990,7 @@ var linksRules = [
   linkEmptyName,
   buttonEmptyName,
   formButtonEmptyName,
+  imageButtonEmptyName,
   iconOnlyControlUnnamed,
   controlNameTitleOnly,
   labelInNameMismatch,
@@ -36956,10 +37033,11 @@ function unnamedImages(doc) {
   }
   return out;
 }
-var inUnnamedLink = (el, doc) => {
-  if (el.tag === "area") return false;
+var unnamedControlOf = (el, doc) => {
+  if (el.tag === "area") return void 0;
   const control = enclosingControl(el);
-  return !!control && !hasDynamicSpread(control) && isUnnamedLink(control, doc);
+  if (!control || hasDynamicSpread(control)) return void 0;
+  return isUnnamedLink(control, doc) ? "link" : isUnnamedButton(control, doc) ? "button" : void 0;
 };
 var decorativeContext = (el, doc) => {
   if (el.tag !== "img" || attr(el, "alt") !== void 0 || isCaptioned(el)) return false;
@@ -36985,7 +37063,7 @@ var imgAltMissing = {
         });
         continue;
       }
-      if (inUnnamedLink(el, doc) || decorativeContext(el, doc)) continue;
+      if (unnamedControlOf(el, doc) || decorativeContext(el, doc)) continue;
       out.push({
         criteriaId: "1.1.1",
         el,
@@ -37004,8 +37082,22 @@ var imgAltMissingLink = {
   run(doc) {
     const out = [];
     for (const { el, titleOnly } of unnamedImages(doc)) {
-      if (titleOnly || !inUnnamedLink(el, doc)) continue;
+      if (titleOnly || unnamedControlOf(el, doc) !== "link") continue;
       out.push({ criteriaId: "1.1.1", el, msgId: "img-alt-missing-link", params: { tag: el.tag } });
+    }
+    return out;
+  }
+};
+var imgAltMissingButton = {
+  id: "img-alt-missing-button",
+  criteria: ["1.1.1"],
+  severity: "bloquant",
+  exposure: "at",
+  run(doc) {
+    const out = [];
+    for (const { el, titleOnly } of unnamedImages(doc)) {
+      if (titleOnly || unnamedControlOf(el, doc) !== "button") continue;
+      out.push({ criteriaId: "1.1.1", el, msgId: "img-alt-missing-button", params: { tag: el.tag } });
     }
     return out;
   }
@@ -37183,6 +37275,7 @@ var imagesRules = [
   figureCaptionUnassociated,
   imgAltMissing,
   imgAltMissingLink,
+  imgAltMissingButton,
   imgAltMissingDecorative,
   decorativeAltMisuse,
   canvasFallbackMissing,
@@ -38121,17 +38214,11 @@ function englishTermsIn(text) {
 var CONTROL_TAGS = ["input", "select", "textarea"];
 var FIELD_TAGS2 = /* @__PURE__ */ new Set(["datalist", "output", "progress", "meter"]);
 var FIELD_ROLES = /* @__PURE__ */ new Set(["textbox", "searchbox", "combobox", "listbox", "checkbox", "radio", "switch", "slider", "spinbutton", "progressbar", "option"]);
-var roleOf = (e) => (attr(e, "role") ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
+var roleOf2 = (e) => (attr(e, "role") ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
 function isFormField2(e) {
-  if (CONTROL_TAGS.includes(e.tag) || FIELD_TAGS2.has(e.tag) || FIELD_ROLES.has(roleOf(e))) return true;
+  if (CONTROL_TAGS.includes(e.tag) || FIELD_TAGS2.has(e.tag) || FIELD_ROLES.has(roleOf2(e))) return true;
   const editable = attr(e, "contenteditable");
   return editable !== void 0 && editable.trim().toLowerCase() !== "false";
-}
-var BUTTON_INPUT_TYPES = /* @__PURE__ */ new Set(["submit", "reset", "button", "image"]);
-function isButton3(e) {
-  if (e.tag === "button") return true;
-  if (e.tag === "input") return BUTTON_INPUT_TYPES.has((attr(e, "type") ?? "").trim().toLowerCase());
-  return roleOf(e) === "button";
 }
 var BULLET_LINE = /^\s*(?:[•·▪◦‣●○■□➢➤►–—*-]|\d{1,2}[.)])\s+\S/;
 function looksLikeList(e) {
@@ -38187,6 +38274,26 @@ function labelFor(doc, el) {
   if (lbl) return t(lbl, 40);
   const wrapping = ancestors(el).find((a2) => a2.tag === "label");
   return wrapping ? t(wrapping, 40) : "";
+}
+var BUTTON_OWNER = {
+  submit: "submits its form: RGAA 11.9",
+  reset: "resets its form: RGAA 11.9",
+  "form-script": "in a form, but it neither submits nor resets it, a script drives it: RGAA 7.1 rather than 11.9",
+  script: "outside any form: RGAA 7.1 rather than 11.9"
+};
+function buttonAnchor(d2, e) {
+  const label = e.tag === "input" ? attr(e, "value") ?? attr(e, "alt") ?? "" : t(e, 60);
+  const name = accessibleName(e, d2).slice(0, 80);
+  const fn2 = buttonFunction(e, d2);
+  const states = ["aria-expanded", "aria-haspopup", "aria-pressed", "aria-controls"].filter((a2) => attr(e, a2) !== void 0).map((a2) => ` ${a2}="${attr(e, a2)}"`);
+  return h(
+    d2,
+    e,
+    `<${e.tag}${attr(e, "type") ? ` type="${attr(e, "type")}"` : ""}${e.tag === "button" || e.tag === "input" ? "" : ' role="button"'}> label="${label}" aria-label="${attr(e, "aria-label") ?? ""}" aria-labelledby="${attr(e, "aria-labelledby") ?? ""}" title="${attr(e, "title") ?? ""}" accessible-name="${name}"${states.join("")} (${BUTTON_OWNER[fn2]})`,
+    // The owner and the computed name are part of the identity: « OK » in a form and « OK » on a
+    // menu are two questions, and so are two buttons named by two different aria-labelledby.
+    `button|${e.tag}|${fn2}|${label}|${attr(e, "aria-label") ?? ""}|${name}${states.join("")}`
+  );
 }
 function labelledByText(doc, el) {
   const ids2 = (attr(el, "aria-labelledby") ?? "").trim();
@@ -38338,7 +38445,7 @@ var PROBE_KEYS = {
   "4.1.3": ["liveRegion"]
 };
 var MEASURED_SCS = ["1.3.4", "1.4.1", "1.4.3", "1.4.4", "1.4.10", "1.4.11", "1.4.12", "1.4.13", "2.1.2", "2.4.7", "2.4.11", "4.1.3"];
-var insideRoleImg = (e) => ancestors(e).some((a2) => roleOf(a2) === "img");
+var insideRoleImg = (e) => ancestors(e).some((a2) => roleOf2(a2) === "img");
 var collapsed = (s2) => s2.replace(/\s+/g, " ").trim();
 var quoted = (s2, n) => `"${s2.length > n ? `${s2.slice(0, n)}\u2026` : s2}"`;
 var words = (s2) => s2.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -38361,7 +38468,7 @@ var CONSENT_BOX = /consent|cookie|rgpd|gdpr/i;
 var ICON_MAX = 64;
 var IMAGE_BLOCKS = /* @__PURE__ */ new Set(["article", "aside", "body", "dialog", "footer", "form", "header", "li", "main", "nav", "section", "table", "td", "th"]);
 var HEADING = /^h[1-6]$/;
-var isHeading2 = (e) => HEADING.test(e.tag) || roleOf(e) === "heading";
+var isHeading2 = (e) => HEADING.test(e.tag) || roleOf2(e) === "heading";
 function imageAlternative(d2, e) {
   const aria = (boundAttr(e, "aria-label") ?? "").trim() !== "" || hasBoundAttr(e, "aria-labelledby") && !labelledbyResolvesEmpty(e, d2);
   if (!aria && (e.tag === "svg" || ancestors(e).some((a2) => a2.tag === "svg"))) return collapsed(svgTitle(e) ?? "");
@@ -38395,7 +38502,7 @@ function imageSource(d2, e, index) {
   return url ? ` background="${short(url)}"` : "";
 }
 function imagesOf(d2) {
-  const elements = elementsByTag(d2, "img", "svg", "area", "object", "embed", "canvas").concat(elementsByTag(d2, "input").filter((e) => (attr(e, "type") ?? "").trim().toLowerCase() === "image")).concat(d2.elements.filter((e) => roleOf(e) === "img")).filter((e, i, a2) => a2.indexOf(e) === i && !insideRoleImg(e));
+  const elements = elementsByTag(d2, "img", "svg", "area", "object", "embed", "canvas").concat(elementsByTag(d2, "input").filter((e) => (attr(e, "type") ?? "").trim().toLowerCase() === "image")).concat(d2.elements.filter((e) => roleOf2(e) === "img")).filter((e, i, a2) => a2.indexOf(e) === i && !insideRoleImg(e));
   if (!elements.length) return [];
   const index = new Map(d2.elements.map((e, i) => [e, i]));
   const headings2 = d2.elements.filter((e) => isHeading2(e) && !isDisplayHidden(e, d2));
@@ -38441,7 +38548,7 @@ function imagesOf(d2) {
     const width = box?.w ?? Number(attr(e, "width"));
     const height = box?.h ?? Number(attr(e, "height"));
     const functional = e.tag === "area" && attr(e, "href") !== void 0 || e.tag === "input" || !!control && !ownName;
-    const role = functional ? control ? `functional: only its images can name the <${control.tag}>, which has ${accessibleName(control, d2).trim() ? `the name ${quoted(collapsed(accessibleName(control, d2)), 60)}` : "NO name"} \u2014 judge that name with the ${control.tag === "button" || roleOf(control) === "button" ? "button" : "link"}` : "functional: it is the control" : ignored || emptyAlt ? "declared decorative" : "to judge";
+    const role = functional ? control ? `functional: only its images can name the <${control.tag}>, which has ${accessibleName(control, d2).trim() ? `the name ${quoted(collapsed(accessibleName(control, d2)), 60)}` : "NO name"} \u2014 judge that name with the ${control.tag === "button" || roleOf2(control) === "button" ? "button" : "link"}` : "functional: it is the control" : ignored || emptyAlt ? "declared decorative" : "to judge";
     const inside = control && ownName ? `; inside a <${control.tag}> already named ${quoted(collapsed(accessibleName(control, d2)), 60)}` : "";
     const leads = [];
     if (alternative && !dynamic && !ignored) {
@@ -38497,7 +38604,7 @@ function imagesOf(d2) {
     );
   });
 }
-var hiddenDecoration = (e) => [e, ...ancestors(e)].some((a2) => (attr(a2, "aria-hidden") ?? "").trim().toLowerCase() === "true" || attr(a2, "hidden") !== void 0) || ["presentation", "none"].includes(roleOf(e));
+var hiddenDecoration = (e) => [e, ...ancestors(e)].some((a2) => (attr(a2, "aria-hidden") ?? "").trim().toLowerCase() === "true" || attr(a2, "hidden") !== void 0) || ["presentation", "none"].includes(roleOf2(e));
 var CHART_COMPONENT = /^(?:ReactECharts|EChartsReact|ECharts|ReactApexChart|ApexChart|Chart|ChartJs|Line|Bar|Doughnut|Pie|Radar|Scatter|Bubble|PolarArea|Plot|(?:Bar|Line|Area|Pie|Radar|RadialBar|Scatter|Composed|Funnel|Treemap|Sankey)Chart|Map|MapContainer|Stage)$/;
 function nonTemporalMediaOf(d2) {
   const out = [];
@@ -38505,14 +38612,14 @@ function nonTemporalMediaOf(d2) {
   for (const e of d2.elements) {
     const isMedia = e.tag === "canvas" || e.tag === "svg" && !ancestors(e).some((a2) => a2.tag === "svg") || ["object", "embed"].includes(e.tag) && embeddedMediaKind(e) !== "temporal" || CHART_COMPONENT.test(e.tag);
     if (!isMedia || hiddenDecoration(e) || inNonRendered(e)) continue;
-    const container = ancestors(e).find((a2) => roleOf(a2) === "img" || a2.tag === "figure");
+    const container = ancestors(e).find((a2) => roleOf2(a2) === "img" || a2.tag === "figure");
     const key2 = container ?? e;
     if (seen.has(key2) || ancestors(e).some((a2) => seen.has(a2))) continue;
     seen.add(key2);
     const figure = [e, ...ancestors(e)].find((a2) => a2.tag === "figure");
     const caption = figure?.children.find((c) => c.type === "element" && c.tag === "figcaption");
     const candidates2 = [
-      container && roleOf(container) === "img" ? attr(container, "aria-label") : void 0,
+      container && roleOf2(container) === "img" ? attr(container, "aria-label") : void 0,
       attr(e, "aria-label"),
       attr(e, "title"),
       caption ? rt(d2, caption, 80) : void 0
@@ -38524,7 +38631,7 @@ function nonTemporalMediaOf(d2) {
 }
 var describeMedium = (d2, m3) => {
   const kind = /^[A-Z]/.test(m3.el.tag) ? `chart component <${m3.el.tag}>` : `<${m3.el.tag}>`;
-  const where = m3.container ? ` in <${m3.container.tag}${roleOf(m3.container) ? ` role="${roleOf(m3.container)}"` : ""}>` : "";
+  const where = m3.container ? ` in <${m3.container.tag}${roleOf2(m3.container) ? ` role="${roleOf2(m3.container)}"` : ""}>` : "";
   const fallback = ["canvas", "object", "embed"].includes(m3.el.tag) ? rt(d2, m3.el, 60) : "";
   return `${kind}${where} name="${m3.name}"${fallback ? ` fallback="${fallback}"` : ""}`;
 };
@@ -38696,11 +38803,11 @@ function pageRules(docs, d2) {
 }
 function headingAnchors(docs, tags) {
   return docs.flatMap(
-    (d2) => elementsByTag(d2, ...tags).concat(d2.elements.filter((e) => roleOf(e) === "heading")).map(
+    (d2) => elementsByTag(d2, ...tags).concat(d2.elements.filter((e) => roleOf2(e) === "heading")).map(
       (e) => h(
         d2,
         e,
-        `<${e.tag}${roleOf(e) === "heading" ? ` role="heading" aria-level="${attr(e, "aria-level") ?? ""}"` : ""}> text="${t(e)}"`,
+        `<${e.tag}${roleOf2(e) === "heading" ? ` role="heading" aria-level="${attr(e, "aria-level") ?? ""}"` : ""}> text="${t(e)}"`,
         `heading|${e.tag}|${attr(e, "aria-level") ?? ""}|${t(e)}`
       )
     )
@@ -38714,7 +38821,7 @@ var SUBJECTS = {
     (d2) => (
       // The glossary's « lien »: <a href>, and an element with role="link" whose navigation a
       // script handles.
-      d2.elements.filter((e) => e.tag === "a" && attr(e, "href") !== void 0 || roleOf(e) === "link").map((e) => {
+      d2.elements.filter((e) => e.tag === "a" && attr(e, "href") !== void 0 || roleOf2(e) === "link").map((e) => {
         const href = attr(e, "href") ?? "";
         const dl = DOWNLOAD_HREF.exec(href);
         const note = dl ? ` download-format=${dl[1].toLowerCase()} (naming the format, e.g. "(PDF)", is a recommendation \u2014 not an NC)` : "";
@@ -38750,31 +38857,24 @@ var SUBJECTS = {
       return h(
         d2,
         e,
-        `<${e.tag}${attr(e, "type") ? ` type="${attr(e, "type")}"` : ""}${native ? "" : ` role="${roleOf(e)}"`}> label="${labelFor(d2, e)}" placeholder="${attr(e, "placeholder") ?? ""}" aria-label="${attr(e, "aria-label") ?? ""}" aria-labelledby="${attr(e, "aria-labelledby") ?? ""}"${labelledBy !== void 0 ? ` labelledby-text="${labelledBy}"` : ""} title="${attr(e, "title") ?? ""}" required=${attr(e, "required") !== void 0 || attr(e, "aria-required") === "true"} describedby="${attr(e, "aria-describedby") ?? ""}"`,
+        `<${e.tag}${attr(e, "type") ? ` type="${attr(e, "type")}"` : ""}${native ? "" : ` role="${roleOf2(e)}"`}> label="${labelFor(d2, e)}" placeholder="${attr(e, "placeholder") ?? ""}" aria-label="${attr(e, "aria-label") ?? ""}" aria-labelledby="${attr(e, "aria-labelledby") ?? ""}"${labelledBy !== void 0 ? ` labelledby-text="${labelledBy}"` : ""} title="${attr(e, "title") ?? ""}" required=${attr(e, "required") !== void 0 || attr(e, "aria-required") === "true"} describedby="${attr(e, "aria-describedby") ?? ""}"`,
         // EVERY naming mechanism is part of the identity (#130). The class used to be the
         // `<label>` text and the `name` only, so on a step whose fields are named by
         // `aria-labelledby` — no <label>, no name — every field collapsed into one class with
         // a step-1 `aria-label` field and travelled as its `alsoAt`: the labels 11.2/11.4/11.5
         // are ruled on were never shown.
-        `control|${e.tag}|${attr(e, "type") ?? roleOf(e)}|${labelFor(d2, e)}|${attr(e, "name") ?? ""}|${attr(e, "aria-label") ?? ""}|${labelledBy ?? attr(e, "aria-labelledby") ?? ""}|${attr(e, "title") ?? ""}|${attr(e, "placeholder") ?? ""}`,
+        `control|${e.tag}|${attr(e, "type") ?? roleOf2(e)}|${labelFor(d2, e)}|${attr(e, "name") ?? ""}|${attr(e, "aria-label") ?? ""}|${labelledBy ?? attr(e, "aria-labelledby") ?? ""}|${attr(e, "title") ?? ""}|${attr(e, "placeholder") ?? ""}`,
         labelElementTokens(d2, e)
       );
     })
   ),
   // Buttons — the subject of RGAA 11.9 (« l'intitulé de chaque bouton est-il pertinent ? »),
-  // which used to read `controls` and so was never shown a single button.
-  buttons: (docs) => docs.flatMap(
-    (d2) => d2.elements.filter(isButton3).map((e) => {
-      const name = e.tag === "input" ? attr(e, "value") ?? attr(e, "alt") ?? "" : t(e, 60);
-      const form = ancestors(e).some((a2) => a2.tag === "form") || attr(e, "form") !== void 0;
-      return h(
-        d2,
-        e,
-        `<${e.tag}${attr(e, "type") ? ` type="${attr(e, "type")}"` : ""}${e.tag === "button" || e.tag === "input" ? "" : ' role="button"'}> label="${name}" aria-label="${attr(e, "aria-label") ?? ""}" aria-labelledby="${attr(e, "aria-labelledby") ?? ""}" title="${attr(e, "title") ?? ""}"${form ? " (in a form)" : " (outside any form: RGAA 7.1 rather than 11.9, unless it submits one)"}`,
-        `button|${e.tag}|${name}|${attr(e, "aria-label") ?? ""}`
-      );
-    })
-  ),
+  // which used to read `controls` and so was never shown a single button. Every button is listed,
+  // each saying what activates it, so the judge sees which ones are another criterion's.
+  buttons: (docs) => docs.flatMap((d2) => d2.elements.filter(isButton).map((e) => buttonAnchor(d2, e))),
+  // RGAA 7.1.3 (« le composant possède un nom pertinent ») — the buttons a script drives, with the
+  // state they expose. A button with no ARIA and no inline handler reached no subject of 7.1.
+  scriptButtons: (docs) => docs.flatMap((d2) => d2.elements.filter((e) => isButton(e) && !isFormButton(e, d2)).map((e) => buttonAnchor(d2, e))),
   // The `autocomplete` token a field carries — the subject of "identify input purpose".
   autocomplete: (docs) => docs.flatMap(
     (d2) => elementsByTag(d2, ...CONTROL_TAGS).map(
@@ -38816,10 +38916,10 @@ var SUBJECTS = {
   tables: (docs) => docs.flatMap(
     (d2) => (
       // <table>, and the ARIA tables 5.6/5.7 name outright (role="columnheader"/"rowheader").
-      d2.elements.filter((e) => e.tag === "table" || ["table", "grid", "treegrid"].includes(roleOf(e))).map((e) => {
+      d2.elements.filter((e) => e.tag === "table" || ["table", "grid", "treegrid"].includes(roleOf2(e))).map((e) => {
         const caption = elementsByTag(d2, "caption").find((c) => ancestors(c)[0] === e);
         const inside = (x2) => ancestors(x2).includes(e);
-        const ths = d2.elements.filter((x2) => inside(x2) && (x2.tag === "th" || ["columnheader", "rowheader"].includes(roleOf(x2))));
+        const ths = d2.elements.filter((x2) => inside(x2) && (x2.tag === "th" || ["columnheader", "rowheader"].includes(roleOf2(x2))));
         const scoped = ths.filter((x2) => attr(x2, "scope") !== void 0).length;
         const ids2 = ths.filter((x2) => attr(x2, "id") !== void 0).length;
         const headers = d2.elements.filter((x2) => inside(x2) && attr(x2, "headers") !== void 0).length;
@@ -38827,7 +38927,7 @@ var SUBJECTS = {
         return h(
           d2,
           e,
-          `<${e.tag}${e.tag === "table" ? "" : ` role="${roleOf(e)}"`}> caption="${caption ? t(caption, 40) : ""}" name="${named3.slice(0, 40)}" role="${attr(e, "role") ?? ""}" th=${ths.length} (scope=${scoped}, id=${ids2}) cells-with-headers=${headers} summary="${attr(e, "summary") ?? ""}" describedby="${attr(e, "aria-describedby") ?? ""}" \u2014 data table or layout?`,
+          `<${e.tag}${e.tag === "table" ? "" : ` role="${roleOf2(e)}"`}> caption="${caption ? t(caption, 40) : ""}" name="${named3.slice(0, 40)}" role="${attr(e, "role") ?? ""}" th=${ths.length} (scope=${scoped}, id=${ids2}) cells-with-headers=${headers} summary="${attr(e, "summary") ?? ""}" describedby="${attr(e, "aria-describedby") ?? ""}" \u2014 data table or layout?`,
           `table|${caption ? t(caption, 40) : ""}|${ths.length}|${attr(e, "role") ?? ""}`
         );
       })
@@ -38835,7 +38935,7 @@ var SUBJECTS = {
   ),
   // Lists and definition lists, for the technique-consistency question.
   lists: (docs) => docs.flatMap((d2) => [
-    ...d2.elements.filter((e) => ["ul", "ol", "dl"].includes(e.tag) || roleOf(e) === "list").map((e) => {
+    ...d2.elements.filter((e) => ["ul", "ol", "dl"].includes(e.tag) || roleOf2(e) === "list").map((e) => {
       const items = e.children.filter((c) => c.type === "element").length;
       const kind = ["ul", "ol", "dl"].includes(e.tag) ? `<${e.tag}>` : `<${e.tag} role="list">`;
       return h(d2, e, `${kind} items=${items} first="${t(e, 40)}"`, `list|${e.tag}|${items}|${t(e, 40)}`);
@@ -39051,7 +39151,7 @@ var SUBJECTS = {
     // candidate is the element that holds the phrase rather than each of its ancestors, and
     // a phrase already inside a `lang` override is marked.
     ...textRuns(d2).filter(
-      ({ el: e, text }) => FOREIGN_LEXICON.test(text) && ![e, ...ancestors(e)].some((a2) => a2.tag !== "html" && attr(a2, "lang") !== void 0) && roleOf(e) !== "img" && !insideRoleImg(e)
+      ({ el: e, text }) => FOREIGN_LEXICON.test(text) && ![e, ...ancestors(e)].some((a2) => a2.tag !== "html" && attr(a2, "lang") !== void 0) && roleOf2(e) !== "img" && !insideRoleImg(e)
     ).map(
       ({ el: e, text }) => h(
         d2,
@@ -39070,7 +39170,7 @@ var SUBJECTS = {
     const declared = ((root && attr(root, "lang")) ?? "").trim().toLowerCase();
     if (declared.startsWith("en")) return [];
     return textRuns(d2).filter(
-      ({ el: e, text }) => !FOREIGN_LEXICON.test(text) && ![e, ...ancestors(e)].some((a2) => a2.tag !== "html" && attr(a2, "lang") !== void 0) && roleOf(e) !== "img" && !insideRoleImg(e)
+      ({ el: e, text }) => !FOREIGN_LEXICON.test(text) && ![e, ...ancestors(e)].some((a2) => a2.tag !== "html" && attr(a2, "lang") !== void 0) && roleOf2(e) !== "img" && !insideRoleImg(e)
     ).flatMap(({ el: e, text }) => {
       const terms = englishTermsIn(text);
       if (!terms.length) return [];
@@ -39219,7 +39319,7 @@ var SUBJECTS = {
     ...linesOf(d2, /addEventListener\(\s*["'](?:click|dblclick|mousedown|mouseup|pointerdown|pointerup|touchstart|touchend)["']/).map(
       (l) => hAt(d2, l.line, "listener", `pointer listener \u2014 does the action fire on release, or can it be aborted/undone? ${l.text}`, `pointerlistener|${l.text}`)
     ),
-    ...d2.elements.filter((e) => isButton3(e) && !Object.keys(e.attribs).some((k) => /^on/i.test(k))).slice(0, 1).map((e) => h(d2, e, `native <${e.tag}> activation fires on release (click)`, `pointer|native|${e.tag}`))
+    ...d2.elements.filter((e) => isButton(e) && !Object.keys(e.attribs).some((k) => /^on/i.test(k))).slice(0, 1).map((e) => h(d2, e, `native <${e.tag}> activation fires on release (click)`, `pointer|native|${e.tag}`))
   ]),
   // The scripts a page LOADS. The code-construct criteria (12.10 shortcuts, 13.1 time limits,
   // 13.8 motion, 13.10–13.12 gestures, pointer and device motion) are decided on code the page
@@ -39324,7 +39424,7 @@ var SUBJECTS = {
     const isSiteMap = titled || SITEMAP_ADDRESS.test(page ?? d2.file.replace(/\\/g, "/").split("/").slice(-3).join("/"));
     if (!isSiteMap) return [];
     const main2 = elementsByTag(d2, "main")[0];
-    const chrome = (e) => ancestors(e).some((a2) => ["header", "footer"].includes(a2.tag) || ["banner", "contentinfo"].includes(roleOf(a2)));
+    const chrome = (e) => ancestors(e).some((a2) => ["header", "footer"].includes(a2.tag) || ["banner", "contentinfo"].includes(roleOf2(a2)));
     const entries = d2.elements.filter(
       (e) => attr(e, "href") !== void 0 && (main2 ? ancestors(e).includes(main2) : !chrome(e)) && !ancestors(e).some((a2) => a2.tag === "nav" && /fil d|breadcrumb/i.test(`${attr(a2, "aria-label") ?? ""} ${attr(a2, "class") ?? ""}`))
     );
@@ -40394,7 +40494,7 @@ var PACK_SUBJECTS = {
     // handlers and the focusable surface, never about the page's headings and lists.
     // The behaviour digest (scripts.json, #190) is what these are judged on in a capture: a
     // listener on a `<div>`, an `aria-expanded` the script toggles, a status that is announced.
-    "7.1": ["aria", "pointerHandlers", "behaviour:clickable", "behaviour:aria", "sr:widgets"],
+    "7.1": ["aria", "scriptButtons", "pointerHandlers", "behaviour:clickable", "behaviour:aria", "sr:widgets"],
     "7.2": ["scriptAlternatives"],
     "7.3": ["pointerHandlers", "pointerActions", "focusables", "behaviour:keyboard", "behaviour:clickable", "sr:widgets"],
     "7.4": ["contextChange"],
@@ -42390,18 +42490,6 @@ var GROUPING_ROLES = /* @__PURE__ */ new Set(["radiogroup", "group"]);
 function inGroupingContext(el) {
   return ancestors(el).some((a2) => a2.tag === "fieldset" || GROUPING_ROLES.has((attr(a2, "role") ?? "").trim().toLowerCase()));
 }
-function formOwner2(el, doc) {
-  const literal = attr(el, "form");
-  if (literal === void 0 && hasBoundAttr(el, "form")) return void 0;
-  if (literal !== void 0) {
-    const explicit = literal.trim();
-    if (explicit.includes("{")) return void 0;
-    if (!explicit) return null;
-    const owner = doc.byId.get(explicit);
-    return owner?.tag === "form" ? owner : null;
-  }
-  return ancestors(el).find((ancestor) => ancestor.tag === "form") ?? null;
-}
 function isSubmitControl(el) {
   if (el.tag === "button") return (attr(el, "type") ?? "submit").trim().toLowerCase() !== "button";
   if (el.tag === "input") return ["submit", "reset"].includes((attr(el, "type") ?? "").trim().toLowerCase());
@@ -42449,7 +42537,7 @@ var radioCheckboxGroupUngrouped = {
       if (type !== "radio" && type !== "checkbox") continue;
       const name = (attr(el, "name") ?? "").trim();
       if (!name || name.includes("{")) continue;
-      const owner = formOwner2(el, doc);
+      const owner = formOwner(el, doc);
       if (owner === void 0) continue;
       const key2 = `${type}::${name}::${owner ? owner.start : "none"}`;
       const list = groups.get(key2);
@@ -42790,11 +42878,11 @@ var CONTENT_LANDMARK_ROLES = /* @__PURE__ */ new Set(["main", "complementary", "
 var CONTENT_LANDMARK_TAGS = /* @__PURE__ */ new Set(["main", "aside", "section", "form", "search"]);
 var NON_CONTENT_TEXT = /* @__PURE__ */ new Set(["script", "style", "template", "noscript", "title", "head"]);
 var BYPASS_MIN_TEXT = 20;
-function roleOf2(el) {
+function roleOf3(el) {
   return (attr(el, "role") ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
 }
 function isRepeatedBlock(el) {
-  const role = roleOf2(el);
+  const role = roleOf3(el);
   if (role) return role === "navigation" || role === "banner" || role === "contentinfo";
   return el.tag === "nav" || el.tag === "header" || el.tag === "footer";
 }
@@ -42802,7 +42890,7 @@ function couldBypass(el) {
   if (el.tag === "a" && (attr(el, "href") ?? "").trim().startsWith("#") && (attr(el, "href") ?? "").trim() !== "#") return true;
   if (el.tag === "button" || el.tag === "details" || el.tag === "summary" || el.tag === "dialog") return true;
   if (el.tag === "input" && ["button", "submit", "reset", "image", "checkbox"].includes((attr(el, "type") ?? "").trim().toLowerCase())) return true;
-  if (["button", "link", "switch", "checkbox", "tab"].includes(roleOf2(el))) return true;
+  if (["button", "link", "switch", "checkbox", "tab"].includes(roleOf3(el))) return true;
   if (hasAttr(el, "aria-controls") || hasAttr(el, "aria-expanded") || hasAttr(el, "accesskey")) return true;
   return Object.keys(el.attribs).some((k) => k.startsWith("on"));
 }
@@ -42813,16 +42901,16 @@ var bypassBlocksMissing = {
   scope: "page",
   run(doc) {
     if (doc.kind !== "html" || shellBodyInjected(doc)) return [];
-    const nav = doc.elements.find((e) => (e.tag === "nav" || roleOf2(e) === "navigation") && !isHiddenFromAT(e, doc));
+    const nav = doc.elements.find((e) => (e.tag === "nav" || roleOf3(e) === "navigation") && !isHiddenFromAT(e, doc));
     if (!nav) return [];
     const insideRepeated = (el) => [el, ...ancestors(el)].some(isRepeatedBlock);
     for (const el of doc.elements) {
       if (couldBypass(el)) return [];
       if (isHiddenFromAT(el, doc)) continue;
-      const role = roleOf2(el);
+      const role = roleOf3(el);
       if (CONTENT_LANDMARK_ROLES.has(role) || !role && CONTENT_LANDMARK_TAGS.has(el.tag)) return [];
       const heading = role === "heading" || !role && /^h[1-6]$/.test(el.tag);
-      if (heading && ![el, ...ancestors(el)].some((a2) => a2.tag === "nav" || roleOf2(a2) === "navigation")) return [];
+      if (heading && ![el, ...ancestors(el)].some((a2) => a2.tag === "nav" || roleOf3(a2) === "navigation")) return [];
     }
     let text = "";
     for (const el of doc.elements) {
@@ -44759,11 +44847,14 @@ var crossNextMetadataTitle = {
 var SUPPRESSIBLE_BY_SPREAD = [
   "icon-only-control-unnamed",
   "button-empty-name",
+  "form-button-empty-name",
+  "image-button-empty-name",
   "link-empty-name",
   "control-label-missing",
   "img-alt-missing",
   "img-alt-missing-decorative",
-  "img-alt-missing-link"
+  "img-alt-missing-link",
+  "img-alt-missing-button"
 ];
 var crossAriaForwarding = {
   id: "cross-aria-forwarding",
@@ -47375,7 +47466,7 @@ function foldDoc(acc, doc, graph) {
       if (!placeholder) acc.axeRan.add(pageId);
       if (axe.engine) acc.axeEngines.push(axe.engine);
       for (const sc of Object.keys(AXE_DECIDES)) acc.renderedScs.add(sc);
-      for (const f2 of axeFindings(axe.violations ?? [], doc.file, pageId)) {
+      for (const f2 of axeFindings(axe.violations ?? [], doc, pageId)) {
         const list = acc.byCriterion.get(f2.criteriaId) ?? [];
         list.push(f2);
         acc.byCriterion.set(f2.criteriaId, list);
@@ -47586,7 +47677,8 @@ function probeFindings(probes, file, page) {
   }
   return out;
 }
-function axeFindings(violations, file, page) {
+function axeFindings(violations, doc, page) {
+  const file = doc.file;
   const out = [];
   for (const v2 of violations) {
     if (!v2?.id) continue;
@@ -47594,13 +47686,14 @@ function axeFindings(violations, file, page) {
     const nodes = v2.nodes?.length ? v2.nodes : [{ target: [], html: "" }];
     for (const n of nodes) {
       const { severity, advisory } = axeNodeTreatment(v2.id, v2.tags, v2.impact, n.html);
+      const selectorHint = n.target?.join(" ") || "document";
       out.push({
-        ruleId: `axe:${v2.id}`,
+        ruleId: axeFindingRuleId(v2.id, n.html, selectorHint, doc),
         criteriaId,
         file,
         line: 1,
         col: 1,
-        selectorHint: n.target?.join(" ") || "document",
+        selectorHint,
         severity,
         message: `${v2.help ?? v2.id} (axe: ${v2.id})`,
         remediation: "",
@@ -53128,11 +53221,16 @@ var PACK_RULINGS = {
         q2(
           "`LEAD` (piste) dans une preuve : un motif d'ouvrir l'image, jamais une NC. Une image d\xE9clar\xE9e d\xE9corative (`alt=\"\"`, `aria-hidden`) n'\xE9choue en 1.1 que si vous \xE9tablissez, sur l'image elle-m\xEAme, quelle information elle v\xE9hicule et que ni le texte voisin ni la l\xE9gende ne donnent. Si l'image n'a pas pu \xEAtre vue et que le contexte ne tranche pas, le r\xF4le est inconnu : `manual`, avec ce qui manque.",
           'A `LEAD` in a piece of evidence is a reason to open the image, never an NC. An image declared decorative (`alt=""`, `aria-hidden`) fails 1.1 only if you establish, on the image itself, which information it carries that neither the neighbouring text nor the caption gives. If the image could not be seen and the context does not settle it, the role is unknown: `manual`, with what is missing.'
+        ),
+        q2(
+          "M\xEAme r\xE8gle pour une image qui est le seul contenu d'un bouton : son alternative est l'intitul\xE9 du bouton, jug\xE9e en 11.9 s'il envoie ou r\xE9initialise un formulaire, en 7.1 s'il est pilot\xE9 par un script. Un `<input type=\"image\">` reste jug\xE9 ici, en 1.1.3.",
+          'The same rule for an image that is the only content of a button: its alternative is the button\'s name, judged under 11.9 when it submits or resets a form, under 7.1 when a script drives it. An `<input type="image">` is still judged here, under 1.1.3.'
         )
       ],
       grounds: [
         "Note 1 : lorsque l\u2019image est le seul contenu d\u2019un lien, son alternative est l\u2019intitul\xE9 du lien. Dans ce cas, l\u2019alternative de l\u2019image devrait \xEAtre \xE9valu\xE9e avec la th\xE9matique \xAB Liens \xBB.",
-        "Image qui v\xE9hicule une information n\xE9cessaire \xE0 la compr\xE9hension du contenu auquel elle est associ\xE9e."
+        "Image qui v\xE9hicule une information n\xE9cessaire \xE0 la compr\xE9hension du contenu auquel elle est associ\xE9e.",
+        "l\u2019alternative de l\u2019image est l\u2019intitul\xE9 du bouton"
       ]
     },
     "1.2": {
@@ -53191,6 +53289,23 @@ var PACK_RULINGS = {
         "un lecteur sans limitation fonctionnelle ne conna\xEEtrait pas la fonction d\u2019un lien avant de l\u2019activer",
         "Note 1 : l\u2019un des 6 contextes de lien combin\xE9 \xE0 l\u2019 intitul\xE9 du lien doit permettre de comprendre la fonction et la destination du lien.",
         "sinon, contenu de l\u2019attribut title"
+      ]
+    },
+    "7.1": {
+      notes: [
+        q2(
+          'Le nom d\'un bouton est jug\xE9 ici quand un SCRIPT l\'actionne : pastille ou pause de carrousel, ouverture de menu, `type="button"`, `role="button"`, y compris dans un formulaire. Un bouton qui envoie ou r\xE9initialise son formulaire est jug\xE9 en 11.9 : ne facturez pas le m\xEAme nom deux fois. Un composant qui cumule deux d\xE9fauts distincts (nom sans rapport avec l\'action, `aria-expanded` fig\xE9) re\xE7oit un constat par d\xE9faut.',
+          'The name of a button is judged here when a SCRIPT drives it: a carousel dot or pause button, a menu opener, `type="button"`, `role="button"`, inside a form included. A button that submits or resets its form is judged under 11.9: do not charge the same name twice. A component with two distinct defects (a name unrelated to the action, an `aria-expanded` that never changes) gets one finding per defect.'
+        ),
+        q2(
+          "Un nom qui existe mais ne dit pas l'action (\xAB Bouton \xBB, \xAB OK \xBB, \xAB 1 \xBB) rel\xE8ve de 7.1.3 : citez le bouton, son nom accessible et l'action constat\xE9e. Un nom dans une autre langue que la page n'est pas \xE0 lui seul une NC 7.1 : jugez s'il dit l'action ; le changement de langue rel\xE8ve de 8.7.",
+          "A name that exists but does not state the action (\xAB Button \xBB, \xAB OK \xBB, \xAB 1 \xBB) is a matter for 7.1.3: cite the button, its accessible name and the action observed. A name in another language than the page is not, by itself, a 7.1 NC: judge whether it states the action; the language change belongs to 8.7."
+        )
+      ],
+      grounds: [
+        "sont \xE0 \xE9valuer avec le crit\xE8re 7.1",
+        "Le composant poss\xE8de un nom pertinent ;",
+        "Dans ce cas, le bouton image doit \xEAtre \xE9valu\xE9 avec la th\xE9matique \xAB Scripts \xBB."
       ]
     },
     "8.7": {
@@ -53274,6 +53389,19 @@ var PACK_RULINGS = {
         "l\u2019ensemble des informations et des fonctionnalit\xE9s sont-elles disponibles sans aucun d\xE9filement horizontal (hors cas particuliers) ?",
         "sans perte d\u2019information ou de fonctionnalit\xE9",
         "- Les images, les graphiques ou les vid\xE9os ;"
+      ]
+    },
+    "11.9": {
+      notes: [
+        q2(
+          "Seuls les boutons que le FORMULAIRE actionne sont jug\xE9s ici : ceux qui l'envoient ou le r\xE9initialisent, plac\xE9s dedans ou rattach\xE9s par l'attribut `form`. Une commande pilot\xE9e par un script (menu, carrousel, `type=\"button\"`) rel\xE8ve de 7.1, m\xEAme dans un formulaire ; chaque bouton de la moisson dit ce qui l'actionne. Le nom d'un `<input type=\"image\">` ABSENT est une NC 1.1.3, pas 11.9.",
+          'Only the buttons the FORM acts on are judged here: those that submit or reset it, placed inside it or tied to it by the `form` attribute. A control a script drives (a menu, a carousel, `type="button"`) belongs to 7.1, even inside a form; each harvested button says what activates it. The MISSING name of an `<input type="image">` is a 1.1.3 NC, not an 11.9 one.'
+        )
+      ],
+      grounds: [
+        "et fait partie d\u2019un formulaire. Dans ce cas, le bouton image doit \xEAtre \xE9valu\xE9 avec la th\xE9matique \xAB Formulaires \xBB ;",
+        "Retrouver dans le document les boutons pr\xE9sents au sein d\u2019un formulaire ;",
+        "S\u2019il est pr\xE9sent, le contenu de l\u2019attribut `alt` d\u2019une balise `<input>` de type `image` est pertinent ;"
       ]
     },
     "12.3": {
@@ -63428,6 +63556,11 @@ function mergeDynamic(audit, dynamic, lang = "en") {
   if (dynamic.axe) merged.scope.axe = unionAxeEngines(merged.scope.axe, [dynamic.axe]);
   const byId2 = new Map(merged.criteria.map((c) => [c.id, c]));
   const remediation = lang === "fr" ? "V\xE9rifi\xE9 au rendu par axe-core ; corrigez l'\xE9l\xE9ment cit\xE9." : "Verified at render time by axe-core; fix the cited element.";
+  const hosts = /* @__PURE__ */ new Map();
+  const hostDoc = (file) => {
+    if (!hosts.has(file)) hosts.set(file, /\.x?html?$/i.test(file) && existsSync23(file) ? parseSource(readFileSync16(file, "utf8"), file) : void 0);
+    return hosts.get(file);
+  };
   for (const df of dynamic.findings) {
     const c = byId2.get(df.criteriaId);
     if (!c) continue;
@@ -63442,7 +63575,7 @@ function mergeDynamic(audit, dynamic, lang = "en") {
     const file = df.page ?? dynamic.target;
     const anchor = resolveHostAnchor(file, df.snippet);
     const finding = {
-      ruleId: df.engine === "axe" ? `axe:${df.axeRule}` : `dyn-${df.engine}`,
+      ruleId: df.engine === "axe" ? axeFindingRuleId(df.axeRule, df.snippet, df.selector, hostDoc(file)) : `dyn-${df.engine}`,
       criteriaId: df.criteriaId,
       file,
       line: anchor?.line ?? 0,
@@ -66689,6 +66822,7 @@ var CODEMODS = {
   "iframe-title-missing": { fixability: "placeholder", jsxSafe: true, build: one((s2, st) => setAttr(s2, st, "title", PLACEHOLDER)) },
   "html-lang-missing": { fixability: "placeholder", jsxSafe: true, build: one((s2, st) => setAttr(s2, st, "lang", LANG_PLACEHOLDER)) },
   "img-alt-missing": { fixability: "placeholder", jsxSafe: true, build: altFix },
+  "img-alt-missing-button": { fixability: "placeholder", jsxSafe: true, build: altFix },
   "control-label-missing": { fixability: "placeholder", jsxSafe: true, build: one((s2, st) => setAttr(s2, st, "aria-label", PLACEHOLDER)) }
 };
 function fixabilityOf(ruleId) {

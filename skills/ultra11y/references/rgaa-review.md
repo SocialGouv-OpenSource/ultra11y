@@ -82,7 +82,7 @@ portée, avec la raison. Un critère peut en porter plusieurs.
 | 5.8 | fixed | comme ci-dessus. limit : `layout-table-data-markup` ne vérifie pas `summary`, `<thead>`, `<tfoot>`, `role=rowheader/columnheader`. |
 | 6.1 | fixed | l’étiquette dans le nom sur un lien relève du test 6.1.5 (`link-label-in-name-mismatch`, décisif) ; `role=link` récolté. limit : pas de candidat pour les intitulés de lien génériques. |
 | 6.2 | fixed | fausse NC : un `<svg role="img" aria-label>` dans un lien était « sans nom » (décisif) — les noms viennent désormais d’un descendant qui se nomme lui-même, selon accname. Les liens composés d’une seule icône sans nom sont décisifs. `role=link` ne se ferme plus en NA. |
-| 7.1 | fixed | l’étiquette dans le nom d’un lien ne rend plus 7.1 NC ; `invalid-aria-attr`, `invalid-aria-value`, `aria-required-attr`, `aria-prohibited-attr` et les vérifications axe `aria-*-name` l’atteignent désormais comme preuves. limit : `axe:button-name` sur un bouton de formulaire compte encore ici (attribution seulement : le bouton échoue aussi en 11.9) ; `aria-required-parent` remonte sous 1.3.1, auquel 7.1 n’est pas rattaché. |
+| 7.1 | fixed | l’étiquette dans le nom d’un lien ne rend plus 7.1 NC ; `invalid-aria-attr`, `invalid-aria-value`, `aria-required-attr`, `aria-prohibited-attr` et les vérifications axe `aria-*-name` l’atteignent désormais comme preuves. Le nom d’un bouton qu’un script actionne est jugé ici, un bouton à icône seule compris (#249). limit : `aria-required-parent` remonte sous 1.3.1, auquel 7.1 n’est pas rattaché. |
 | 7.2 | OK | |
 | 7.3 | fixed | les preuves incluent les actions de pointeur sur les contrôles natifs et les écouteurs. limit : pas de règle pour `onfocus="this.blur()"` (7.3.2). |
 | 7.4 | fixed | `on-input-context-change` (un `<select>` qui navigue) est routé comme candidat. |
@@ -119,7 +119,7 @@ portée, avec la raison. Un critère peut en porter plusieurs.
 | 11.6 | fixed | fausse NC : un fieldset autour d’un seul champ. `axe:fieldset` retiré (cette règle axe n’existe pas — inerte). |
 | 11.7 | OK | |
 | 11.8 | OK | écarté : `<optgroup {...spread}>` ne produit pas de fausse NC. |
-| 11.9 | fixed | NA erroné : un formulaire n’ayant que des boutons valait « aucun champ » ; il y a désormais un sujet `buttons`. |
+| 11.9 | fixed | NA erroné : un formulaire n’ayant que des boutons valait « aucun champ » ; il y a désormais un sujet `buttons`. Seuls les boutons que le formulaire actionne (envoi, réinitialisation, attribut `form` compris) y sont imputés, constats axe compris ; les commandes scriptées relèvent de 7.1 (#249). |
 | 11.10–11.12 | fixed | comme 11.1 (champs ARIA). |
 | 11.13 | OK | |
 | 12.1–12.4 | fixed | bruit : le lien de la marque vers `index.html` était présenté comme le plan du site. |

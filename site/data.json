@@ -99,11 +99,11 @@
     "judgment": 38
   },
   "engine": {
-    "staticRules": 106,
+    "staticRules": 108,
     "crossRules": 8,
     "renderedRules": 6,
     "packRules": 4,
-    "axeRules": 69,
+    "axeRules": 70,
     "probes": 13
   },
   "sources": [
@@ -115,8 +115,8 @@
     },
     {
       "key": "axe",
-      "touched": 26,
-      "decisive": 9,
+      "touched": 27,
+      "decisive": 10,
       "signalOnly": 17
     },
     {
@@ -754,6 +754,7 @@
         "axe:button-name",
         "axe:input-button-name",
         "button-empty-name",
+        "icon-only-control-unnamed",
         "label-in-name-mismatch",
         "menuitem-empty-name"
       ],
@@ -779,6 +780,7 @@
         "axe:aria-valid-attr-value",
         "axe:nested-interactive",
         "axe:presentation-role-conflict",
+        "cross-icon-only-unnamed",
         "cross-prop-drilled-name-lost",
         "disabled-context-content",
         "invalid-aria-attr",
@@ -1506,18 +1508,20 @@
       "title": "Dans chaque formulaire, l’intitulé de chaque bouton est-il pertinent (hors cas particuliers) ?",
       "level": "nc",
       "sources": [
-        "static"
+        "static",
+        "axe"
       ],
       "decisiveSources": [
-        "static"
+        "static",
+        "axe"
       ],
       "decisive": [
+        "axe:form-button-name",
         "form-button-empty-name",
         "form-label-in-name-mismatch"
       ],
       "signals": [
-        "cross-icon-only-unnamed",
-        "icon-only-control-unnamed"
+        "cross-icon-only-unnamed"
       ],
       "advisory": [],
       "tests": 2

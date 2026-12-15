@@ -47,7 +47,7 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 5.8 | 1 / 0 / 0 | 1 / 1 / 0 | non | NC déterministe + résidu IA |
 | 6.1 | 1 / 0 / 4 | 1 / 0 / 1 | non | NC déterministe + résidu IA |
 | 6.2 | 1 / 0 / 0 | 3 / 0 / 0 | non | NC déterministe + résidu IA |
-| 7.1 | 2 / 0 / 1 | 5 / 29 / 0 | non | NC déterministe + résidu IA |
+| 7.1 | 2 / 0 / 1 | 6 / 30 / 0 | non | NC déterministe + résidu IA |
 | 7.2 | 0 / 0 / 2 | 0 / 0 / 0 | non | IA |
 | 7.3 | 0 / 0 / 2 | 0 / 2 / 0 | non | IA + signaux |
 | 7.4 | 0 / 0 / 1 | 0 / 1 / 0 | non | IA + signaux |
@@ -88,7 +88,7 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 11.6 | 1 / 0 / 0 | 1 / 0 / 0 | non | NC déterministe + résidu IA |
 | 11.7 | 0 / 0 / 1 | 0 / 0 / 0 | non | IA |
 | 11.8 | 1 / 0 / 2 | 1 / 0 / 0 | non | NC déterministe + résidu IA |
-| 11.9 | 2 / 0 / 0 | 2 / 2 / 0 | non | NC déterministe + résidu IA |
+| 11.9 | 2 / 0 / 0 | 3 / 1 / 0 | non | NC déterministe + résidu IA |
 | 11.10 | 0 / 0 / 7 | 0 / 3 / 0 | non | IA + signaux |
 | 11.11 | 0 / 0 / 2 | 0 / 0 / 0 | non | IA |
 | 11.12 | 0 / 0 / 2 | 0 / 0 / 0 | non | IA |
@@ -243,7 +243,7 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 6.1.4 | judgment | — | — |
 | 6.1.5 | static | `link-label-in-name-mismatch` | — |
 | 6.2.1 | static | `axe:link-name`, `icon-only-control-unnamed`, `link-empty-name` | — |
-| 7.1.1 | static | `axe:button-name`, `axe:input-button-name`, `button-empty-name`, `menuitem-empty-name` | `aria-hidden-focusable`, `aria-prohibited-attr`, `aria-ref-missing-id`, `aria-required-attr`, `aria-required-children`, `axe:aria-allowed-attr`, `axe:aria-allowed-role`, `axe:aria-command-name`, `axe:aria-dialog-name`, `axe:aria-hidden-focus`, `axe:aria-meter-name`, `axe:aria-progressbar-name`, `axe:aria-required-attr`, `axe:aria-required-children`, `axe:aria-required-parent`, `axe:aria-roles`, `axe:aria-tooltip-name`, `axe:aria-valid-attr`, `axe:aria-valid-attr-value`, `axe:nested-interactive`, `axe:presentation-role-conflict`, `cross-prop-drilled-name-lost`, `disabled-context-content`, `invalid-aria-attr`, `invalid-aria-role`, `invalid-aria-value`, `nested-interactive`, `presentational-children-focusable`, `redundant-aria` |
+| 7.1.1 | static | `axe:button-name`, `axe:input-button-name`, `button-empty-name`, `icon-only-control-unnamed`, `menuitem-empty-name` | `aria-hidden-focusable`, `aria-prohibited-attr`, `aria-ref-missing-id`, `aria-required-attr`, `aria-required-children`, `axe:aria-allowed-attr`, `axe:aria-allowed-role`, `axe:aria-command-name`, `axe:aria-dialog-name`, `axe:aria-hidden-focus`, `axe:aria-meter-name`, `axe:aria-progressbar-name`, `axe:aria-required-attr`, `axe:aria-required-children`, `axe:aria-required-parent`, `axe:aria-roles`, `axe:aria-tooltip-name`, `axe:aria-valid-attr`, `axe:aria-valid-attr-value`, `axe:nested-interactive`, `axe:presentation-role-conflict`, `cross-icon-only-unnamed`, `cross-prop-drilled-name-lost`, `disabled-context-content`, `invalid-aria-attr`, `invalid-aria-role`, `invalid-aria-value`, `nested-interactive`, `presentational-children-focusable`, `redundant-aria` |
 | 7.1.2 | judgment | — | `aria-hidden-focusable`, `aria-prohibited-attr`, `aria-ref-missing-id`, `aria-required-attr`, `aria-required-children`, `axe:aria-allowed-attr`, `axe:aria-allowed-role`, `axe:aria-command-name`, `axe:aria-dialog-name`, `axe:aria-hidden-focus`, `axe:aria-meter-name`, `axe:aria-progressbar-name`, `axe:aria-required-attr`, `axe:aria-required-children`, `axe:aria-required-parent`, `axe:aria-roles`, `axe:aria-tooltip-name`, `axe:aria-valid-attr`, `axe:aria-valid-attr-value`, `axe:nested-interactive`, `axe:presentation-role-conflict`, `cross-prop-drilled-name-lost`, `disabled-context-content`, `invalid-aria-attr`, `invalid-aria-role`, `invalid-aria-value`, `nested-interactive`, `presentational-children-focusable`, `redundant-aria` |
 | 7.1.3 | static | `label-in-name-mismatch` | `aria-hidden-focusable`, `aria-prohibited-attr`, `aria-ref-missing-id`, `aria-required-attr`, `aria-required-children`, `axe:aria-allowed-attr`, `axe:aria-allowed-role`, `axe:aria-command-name`, `axe:aria-dialog-name`, `axe:aria-hidden-focus`, `axe:aria-meter-name`, `axe:aria-progressbar-name`, `axe:aria-required-attr`, `axe:aria-required-children`, `axe:aria-required-parent`, `axe:aria-roles`, `axe:aria-tooltip-name`, `axe:aria-valid-attr`, `axe:aria-valid-attr-value`, `axe:nested-interactive`, `axe:presentation-role-conflict`, `cross-prop-drilled-name-lost`, `disabled-context-content`, `invalid-aria-attr`, `invalid-aria-role`, `invalid-aria-value`, `nested-interactive`, `redundant-aria` |
 | 7.2.1 | judgment | — | — |
@@ -325,7 +325,7 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 11.8.1 | judgment | — | — |
 | 11.8.2 | static | `pack:rgaa:optgroup-without-label` | — |
 | 11.8.3 | judgment | — | — |
-| 11.9.1 | static | `form-button-empty-name` | `cross-icon-only-unnamed`, `icon-only-control-unnamed` |
+| 11.9.1 | static | `axe:form-button-name`, `form-button-empty-name` | `cross-icon-only-unnamed` |
 | 11.9.2 | static | `form-label-in-name-mismatch` | — |
 | 11.10.1 | judgment | — | `dyn-error-unassociated` |
 | 11.10.2 | judgment | — | `dyn-error-unassociated` |

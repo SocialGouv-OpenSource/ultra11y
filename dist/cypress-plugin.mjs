@@ -6,6 +6,18 @@ import { spawnSync } from "child_process";
 import { createRequire } from "module";
 
 // src/messages.ts
+var BUTTON_KIND = {
+  submit: { fr: "Bouton d'envoi d'un formulaire", en: "Submit button of a form" },
+  reset: { fr: "Bouton de r\xE9initialisation d'un formulaire", en: "Reset button of a form" },
+  "form-script": { fr: "Commande script\xE9e plac\xE9e dans un formulaire", en: "Scripted control placed in a form" },
+  script: { fr: "Commande hors formulaire", en: "Control outside any form" }
+};
+var buttonKind = (p, lang) => BUTTON_KIND[p.fn ?? ""]?.[lang] ?? (lang === "fr" ? "Bouton" : "Button");
+var buttonTest = (p, lang) => {
+  if (!BUTTON_KIND[p.fn ?? ""]) return "";
+  const test = p.fn === "submit" || p.fn === "reset" ? "11.9.1" : "7.1.1";
+  return lang === "fr" ? ` (test RGAA ${test})` : ` (RGAA test ${test})`;
+};
 var MSG_CATALOG = {
   // ---- Document rules (src/rules/pdf.ts) ----
   "pdf-untagged": {
@@ -157,6 +169,16 @@ var MSG_CATALOG = {
     remediation: {
       fr: () => `Intitulez le lien, pas l'image : si elle est son seul contenu, son alt indique la destination du lien ; si un lien voisin m\xE8ne au m\xEAme endroit, r\xE9unissez les deux en un seul lien contenant le texte et l'image avec alt="".`,
       en: () => `Name the link, not the picture: if the image is its only content, its alt states where the link goes; if a neighbouring link leads to the same place, merge the two into one link holding the text and the image with alt="".`
+    }
+  },
+  "img-alt-missing-button": {
+    message: {
+      fr: (p) => `<${p.tag}> sans alternative textuelle dans un bouton sans intitul\xE9 \u2014 c'est l'intitul\xE9 du bouton qui manque.`,
+      en: (p) => `<${p.tag}> has no text alternative inside a button with no name \u2014 what is missing is the button's name.`
+    },
+    remediation: {
+      fr: () => `Intitulez le bouton par l'action qu'il d\xE9clenche : un alt sur l'image si elle est son seul contenu, ou un texte dans le bouton et alt="" sur l'image.`,
+      en: () => `Name the button after the action it triggers: an alt on the image if it is the only content, or text in the button and alt="" on the image.`
     }
   },
   "img-alt-missing-decorative": {
@@ -594,8 +616,8 @@ var MSG_CATALOG = {
   },
   "button-empty-name": {
     message: {
-      fr: () => `Bouton sans intitul\xE9 \u2014 aucun nom accessible.`,
-      en: () => `Button with no label \u2014 no accessible name.`
+      fr: (p) => `${buttonKind(p, "fr")} sans intitul\xE9 \u2014 aucun nom accessible${buttonTest(p, "fr")}.`,
+      en: (p) => `${buttonKind(p, "en")} with no label \u2014 no accessible name${buttonTest(p, "en")}.`
     },
     remediation: {
       fr: () => `Donnez un intitul\xE9 au bouton (texte, value, ou aria-label).`,
@@ -604,8 +626,8 @@ var MSG_CATALOG = {
   },
   "icon-only-control-unnamed": {
     message: {
-      fr: (p) => `${p.kind === "link" ? "Lien" : "Bouton"} avec une ic\xF4ne seule (img/svg/i) sans nom accessible.`,
-      en: (p) => `${p.kind === "link" ? "Link" : "Button"} with an icon only (img/svg/i) and no accessible name.`
+      fr: (p) => `${p.kind === "link" ? "Lien" : buttonKind(p, "fr")} avec une ic\xF4ne seule (img/svg/i) sans nom accessible${buttonTest(p, "fr")}.`,
+      en: (p) => `${p.kind === "link" ? "Link" : buttonKind(p, "en")} with an icon only (img/svg/i) and no accessible name${buttonTest(p, "en")}.`
     },
     remediation: {
       fr: (p) => p.kind === "link" ? `Donnez un intitul\xE9 au lien : un texte (visible ou masqu\xE9 visuellement), ou une alternative de l'ic\xF4ne qui indique la destination. Si un lien voisin m\xE8ne au m\xEAme endroit, r\xE9unissez les deux en un seul lien et gardez alt="" sur l'image : ne r\xE9p\xE9tez pas le texte voisin dans alt.` : `Ajoutez un alt/aria-label sur l'ic\xF4ne ou un texte masqu\xE9 visuellement (classe visually-hidden).`,
