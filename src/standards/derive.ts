@@ -120,11 +120,11 @@ export function packCriteriaForFinding(pack: StandardPack, finding: Finding): st
 
 /** The pack-projection pass rate: C ÷ (C + NC) over the pack's own criteria (NOT the core
  *  WCAG criteria) — the same basis the pack report's per-criterion NC table already uses.
- *  Mirrors the core denominator-zero convention (src/audit.ts conformancePct): no decided
+ *  Mirrors the core denominator-zero convention (src/audit.ts automaticPassRatePct): no decided
  *  criterion ⇒ 100, never a divide-by-zero. `manual`/`NA` criteria don't enter the ratio,
  *  same as core. Exists so a pack report's header rate can't drift from its own table once
- *  pack overrides (advisory/severity flips) make the two diverge from core `conformancePct`. */
-export function packConformancePct(derived: PackCriterionResult[]): number {
+ *  pack overrides (advisory/severity flips) make the two diverge from core `automaticPassRatePct`. */
+export function packAutomaticPassRatePct(derived: PackCriterionResult[]): number {
   // Agent-adjudicated conformities are deliberately excluded, mirroring the core
   // (`recomputeTallies` in src/adjudicate.ts): this number is the AUTOMATIC pass rate, and
   // a judgement — however well gated — is not an automatic verification. An agent NC still
@@ -528,7 +528,7 @@ export function derivePackResults(audit: AuditResult, packKey: string, pageId?: 
     }
     // Preserve the raw absence-derived `C` for the adjudication worklist, but carry enough
     // metadata for consumers that do not also receive the pack (notably
-    // `packConformancePct`) to publish/count it as the open judgment it still is.
+    // `packAutomaticPassRatePct`) to publish/count it as the open judgment it still is.
     return isProvisionalJudgmentInapplicable(measured, pc) ? { ...measured, judgment: true } : measured;
   });
 }

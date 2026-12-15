@@ -6,51 +6,22 @@
 // non-conforming) over that page alone (#156). The declaration of accessibility reproduces both. The
 // engine already decides every criterion page by page, and printed only the first: a bot
 // reading the report had to answer « non calculé » for the second.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { runAudit } from "../src/audit.js";
 import { checkReport } from "../src/check.js";
+import { conformityStatus } from "../src/conformity.js";
 import { main } from "../src/cli.js";
-import { attributePages, derivePages, packPageRate, pageScopesFrom } from "../src/pages.js";
-import { formatPageRate, pageCriterionRows, pageTally } from "../src/pages-report.js";
+import { derivePages, packPageRate } from "../src/pages.js";
+import { pageCriterionRows, pageStanding, pageTally } from "../src/pages-report.js";
 import { averageConformanceRate, renderPackReport, renderReport } from "../src/report.js";
-import { PAGES_DIR, readSnapshots } from "../src/snapshot.js";
 import { loadPack } from "../src/standards/index.js";
-import type { AuditResult } from "../src/types.js";
+import { ruled, threePages } from "./validated-audit.js";
 
-/** Three captured pages that fail differently, so their rates differ: the home page lacks its
- *  language (RGAA 8.3) and its title (RGAA 8.5), the contact page its title, the help page
- *  neither. Snapshots, not sources: a page judged on its source cannot be conforming by silence,
- *  so every page would rate 0 % and the mean would prove nothing. */
-function threePages(): AuditResult {
-  const root = mkdtempSync(join(tmpdir(), "u11y-avg-pages-"));
-  const pages = [
-    { id: "accueil", lang: false, title: false },
-    { id: "contact", lang: true, title: false },
-    { id: "aide", lang: true, title: true },
-  ];
-  const doms = pages.map((p) => {
-    const dir = join(root, PAGES_DIR, p.id);
-    mkdirSync(dir, { recursive: true });
-    const url = `https://exemple.fr/${p.id}`;
-    writeFileSync(join(dir, "meta.json"), JSON.stringify({ v: 1, id: p.id, name: p.id[0]!.toUpperCase() + p.id.slice(1), url }));
-    writeFileSync(
-      join(dir, "dom.html"),
-      `<!-- ultra11y:capture v=1 page=${p.id} url=${url} -->\n<!doctype html><html${p.lang ? ' lang="fr"' : ""}><head>${p.title ? "<title>Page</title>" : ""}</head><body><main><h1>Page</h1><p>Texte</p></main></body></html>\n`,
-    );
-    return join(dir, "dom.html");
-  });
-  const audit = runAudit({ inputs: doms });
-  audit.scope.pages = pageScopesFrom(readSnapshots(root));
-  attributePages(audit, audit.scope.pages);
-  rmSync(root, { recursive: true, force: true });
-  return audit;
-}
-
-const audit = threePages();
+const diagnosis = threePages();
+const audit = ruled(diagnosis);
 const derived = derivePages(audit, audit.scope.pages ?? []);
 
 describe("the average of the per-page rates", () => {
@@ -80,9 +51,13 @@ describe("the average of the per-page rates", () => {
     expect(avg.pct).toBe(Math.round(mean * 100));
   });
 
-  it("is provisional while any averaged page has a criterion still open", () => {
-    expect(avg.open).toBe(avg.pages.reduce((n, p) => n + p.open, 0));
-    expect(avg.open).toBeGreaterThan(0);
+  it("has no mean, and no page rate, until the audit is validated — the operands stay", () => {
+    const open = averageConformanceRate(diagnosis, derivePages(diagnosis, diagnosis.scope.pages ?? []), "rgaa", "fr");
+    expect(open.pct).toBeNull();
+    expect(open.pages.map((p) => p.pct)).toEqual([null, null, null]);
+    expect(open.open).toBe(open.pages.reduce((n, p) => n + p.open, 0));
+    expect(open.open).toBeGreaterThan(0);
+    expect(avg.open).toBe(0);
   });
 
   it("has no mean, rather than 100 %, when no page has an applicable criterion", () => {
@@ -99,32 +74,29 @@ describe("the pack report prints it beside the global rate", () => {
     const lines = md.split("\n");
     const global = lines.findIndex((l) => l.startsWith("- **Taux de conformité RGAA"));
     expect(global).toBeGreaterThan(-1);
-    expect(lines[global + 1]).toBe(
-      `- **Taux moyen de conformité (provisoire)** : ${avg.pct}% — moyenne des taux de conformité (conformes ÷ décidés) des 3 pages de l'échantillon ; ${avg.open} critère(s) encore à évaluer sur ces pages, hors des taux`,
+    expect(lines[global + 1]).toMatch(/^- \*\*Validation\*\* : /);
+    expect(lines[global + 2]).toBe(
+      `- **Taux moyen de conformité** : ${avg.pct}% — moyenne des taux de conformité (conformes ÷ décidés) des 3 pages de l'échantillon`,
     );
   });
 
   it("in the summary facts, which the HTML dashboard shares", () => {
-    expect(md).toContain(
-      `- **Taux moyen de conformité** : ${avg.pct} % — moyenne des taux de conformité (conformes ÷ décidés) des 3 pages de l'échantillon ; ${avg.open} critère(s) encore à évaluer sur ces pages, hors des taux`,
-    );
+    expect(md).toContain(`- **Taux moyen de conformité** : ${avg.pct} % — moyenne des taux de conformité (conformes ÷ décidés) des 3 pages de l'échantillon`);
   });
 
-  it("with each page's own rate, operands and open count in the per-page table — its sheet's very string", () => {
+  it("with each page's own rate and operands in the per-page table — its sheet's very string", () => {
     for (const p of avg.pages) {
       const page = derived.find((d) => d.id === p.id)!;
-      const cell = formatPageRate(pageCriterionRows(audit, page, "rgaa", "fr"), "rgaa", "fr");
-      expect(cell).toBe(`${p.pct} % (${p.validated}/${p.applicable}) · provisoire, ${p.open} à évaluer`);
-      const row = md.split("\n").find((l) => l.startsWith(`| ${p.id[0]!.toUpperCase()}${p.id.slice(1)} |`) && l.includes("à évaluer"));
+      const cell = pageStanding(pageCriterionRows(audit, page, "rgaa", "fr"), conformityStatus(audit, "rgaa"), "fr");
+      expect(cell).toBe(`${p.pct} % (${p.validated}/${p.applicable})`);
+      const row = md.split("\n").find((l) => l.startsWith(`| ${p.id[0]!.toUpperCase()}${p.id.slice(1)} |`));
       expect(row, p.id).toContain(`| ${cell} |`);
     }
   });
 
   it("in English too", () => {
     const en = renderPackReport(audit, loadPack("rgaa"), "en");
-    expect(en).toContain(
-      `- **Average conformity rate (provisional)** : ${avg.pct}% — mean of the per-page conformity rates (conforming ÷ decided) over the 3 sampled pages; ${avg.open} criteria still to assess across these pages, left out of the rates`,
-    );
+    expect(en).toContain(`- **Average conformity rate** : ${avg.pct}% — mean of the per-page conformity rates (conforming ÷ decided) over the 3 sampled pages`);
   });
 
   it("keeps every gate passing", () => {
@@ -163,7 +135,7 @@ describe("`pages`", () => {
   it("the grid prints the average and the per-page rates under it", async () => {
     const avg = averageConformanceRate(audit, derived, "rgaa", "fr");
     const grid = await pages("--format", "grid");
-    expect(grid).toContain(`**Taux moyen de conformité (provisoire)** : ${avg.pct}% — moyenne`);
-    for (const p of avg.pages) expect(grid).toContain(`${p.pct} % (${p.validated}/${p.applicable}) · provisoire, ${p.open} à évaluer`);
+    expect(grid).toContain(`**Taux moyen de conformité** : ${avg.pct}% — moyenne`);
+    for (const p of avg.pages) expect(grid).toContain(`${p.pct} % (${p.validated}/${p.applicable})`);
   });
 });

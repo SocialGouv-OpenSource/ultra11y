@@ -5,15 +5,17 @@
 // must be fixed, what does the next level take — was nowhere stated, and had to be pieced
 // together from a synthesis table and a rate whose formula was spelled out in a footnote.
 //
-// The report now opens on a summary: the level on the standard's own published scale (RGAA:
-// non conforme / partiellement conforme from 50 % / totalement conforme at 100 %), the
-// non-conformities to fix as one table, and the arithmetic of the next step. Everything else
+// The report now opens on a summary: for an audit named humans validated, the level on the
+// standard's own published scale (RGAA: non conforme / partiellement conforme from 50 % /
+// totalement conforme at 100 %); for any other, « non validé — taux indisponible » and the counts
+// (#243). Then the non-conformities to fix as one table, and the next steps. Everything else
 // is still there — folded, or moved to an appendix — and every gate still reads it.
 import { describe, expect, it } from "vitest";
 
 import { buildAudit, runAudit } from "../src/audit.js";
 import { checkReport } from "../src/check.js";
 import { renderHtmlDocument } from "../src/html.js";
+import type { ConformityStatus } from "../src/conformity.js";
 import { compositeDoc, indexDoc } from "../src/html-report.js";
 import { parseSource } from "../src/parse/source.js";
 import { partitionUnits, prdUnits } from "../src/prd.js";
@@ -21,6 +23,8 @@ import { conformityScale, renderPackReport, reportSummary, summaryModel } from "
 import { loadPack } from "../src/standards/index.js";
 import { validatePack } from "../src/standards/validate.js";
 import { buildWorklist } from "../src/verify.js";
+import type { ReportTally } from "../src/report.js";
+import { ruled, threePages, validated } from "./validated-audit.js";
 
 const FIX = new URL("./fixtures/", import.meta.url).pathname;
 const RGAA_FR = conformityScale("rgaa", "fr");
@@ -64,19 +68,15 @@ describe("the scale comes from the pack, not from the engine", () => {
   });
 });
 
-describe("reportSummary — the level and the road to the next one", () => {
-  it("places egapro's grid (91 C / 10 NC / 32 NA / 5 open) and says what the next level takes", () => {
-    const sum = reportSummary({ c: 91, nc: 10, na: 32, manual: 5 }, RGAA_FR);
-    expect(sum.rate).toMatchObject({ pct: 80, validated: 59, applicable: 74, open: 5 });
+describe("reportSummary — the level of a validated audit, and what fixing gives", () => {
+  const model = (tally: ReportTally, conformity: ConformityStatus = validated(tally)) => summaryModel("fr", "RGAA 4.1.2", "rgaa", tally, [], 0, conformity);
+
+  it("places a validated grid (96 C / 10 NC / 32 NA) and says what fixing gives", () => {
+    const sum = reportSummary({ c: 96, nc: 10, na: 32, manual: 0 }, RGAA_FR);
+    expect(sum.rate).toMatchObject({ pct: 86, validated: 64, applicable: 74, open: 0 });
     expect(sum.level?.label).toBe("Partiellement conforme");
-    // Every open criterion validated: 64 ÷ 74 — still not every criterion, so still partial.
-    expect(sum.ceilingPct).toBe(86);
-    expect(sum.best?.label).toBe("Partiellement conforme");
-    expect(sum.afterFix).toMatchObject({ validated: 69, pct: 93 });
-    expect(sum.afterFix?.level?.label).toBe("Partiellement conforme");
-    // Totalement conforme needs all 74; fixing gives 10 of the 15 missing, the open ones the rest.
-    expect(sum.next).toMatchObject({ need: 74, missing: 15, fromNc: 10, fromOpen: 5 });
-    expect(sum.next?.level.label).toBe("Totalement conforme");
+    expect(sum.afterFix).toMatchObject({ validated: 74, pct: 100 });
+    expect(sum.afterFix?.level?.label).toBe("Totalement conforme");
   });
 
   it("applies the threshold to the criteria, not to the rounded percentage", () => {
@@ -84,49 +84,46 @@ describe("reportSummary — the level and the road to the next one", () => {
     const sum = reportSummary({ c: 55, nc: 51, na: 5, manual: 0 }, RGAA_FR);
     expect(sum.rate).toMatchObject({ pct: 50, validated: 50, applicable: 101 });
     expect(sum.level?.label).toBe("Non conforme");
-    expect(sum.next).toMatchObject({ need: 51, missing: 1, fromNc: 1, fromOpen: 0 });
   });
 
   it("says fixing is enough when it is, and names the level it reaches", () => {
-    const m = summaryModel("fr", "RGAA 4.1.2", "rgaa", { c: 64, nc: 10, na: 0, manual: 0 }, [], 0);
+    const m = model({ c: 64, nc: 10, na: 0, manual: 0 });
     expect(m.headline[0]).toBe("Niveau de conformité RGAA 4.1.2 : Partiellement conforme");
     expect(m.next?.steps).toHaveLength(1);
     expect(m.next?.steps[0]?.[1]).toContain("le taux passe à 100 % (74 ÷ 74), soit « Totalement conforme »");
   });
 
-  it("does not repeat the current level as if fixing changed it", () => {
-    const m = summaryModel("fr", "RGAA 4.1.2", "rgaa", { c: 2, nc: 5, na: 2, manual: 99 }, [], 0);
-    expect(m.next?.steps[0]?.[1]).not.toContain("soit « Non conforme »");
-    expect(m.next?.steps.map(([what]) => what)).toEqual([
-      "Corriger les 5 critère(s) non conforme(s)",
-      "Viser « Partiellement conforme » (50 %)",
-      "Faire évaluer les 99 critère(s) restants",
-    ]);
-  });
-
   it("stops at the top of the scale instead of inventing a next step", () => {
-    const sum = reportSummary({ c: 80, nc: 0, na: 10, manual: 0 }, RGAA_FR);
-    expect(sum.level?.label).toBe("Totalement conforme");
-    expect(sum.next).toBeUndefined();
-    const m = summaryModel("fr", "RGAA 4.1.2", "rgaa", { c: 80, nc: 0, na: 10, manual: 0 }, [], 0);
-    expect(m.next?.steps.map(([what]) => what)).toEqual(["Niveau le plus élevé atteint"]);
+    const tally = { c: 80, nc: 0, na: 10, manual: 0 };
+    expect(reportSummary(tally, RGAA_FR).level?.label).toBe("Totalement conforme");
+    expect(model(tally).next?.steps.map(([what]) => what)).toEqual(["Niveau le plus élevé atteint"]);
   });
 
   it("names no level when nothing is applicable", () => {
-    const m = summaryModel("fr", "RGAA 4.1.2", "rgaa", { c: 40, nc: 0, na: 40, manual: 0 }, [], 0);
-    expect(m.headline[0]).toBe("Niveau de conformité RGAA 4.1.2 : non calculable");
-    expect(reportSummary({ c: 40, nc: 0, na: 40, manual: 0 }, RGAA_FR).level).toBeUndefined();
+    const tally = { c: 40, nc: 0, na: 40, manual: 0 };
+    const none = { status: "unavailable", validation: "validated", reason: "nothing-applicable", humanDecided: 40, open: 0, total: 40 } as const;
+    expect(model(tally, none).headline[0]).toBe("Niveau de conformité RGAA 4.1.2 : non calculable");
+    expect(reportSummary(tally, RGAA_FR).level).toBeUndefined();
   });
 
-  it("gives the WCAG core a verdict and no level", () => {
-    expect(summaryModel("en", "WCAG 2.2 Level AA", "wcag", { c: 3, nc: 2, na: 1, manual: 50 }, [], 0).headline[0]).toBe(
-      "WCAG 2.2 Level AA conformance: not met",
-    );
-    const open = summaryModel("en", "WCAG 2.2 Level AA", "wcag", { c: 3, nc: 0, na: 1, manual: 50 }, [], 0);
-    expect(open.headline[0]).toBe("WCAG 2.2 Level AA conformance: not established");
-    // No level to be a floor of: the open criteria keep conformance from being established.
-    expect(open.next?.steps[0]?.[1]).toContain("conformance cannot be established");
-    expect(open.next?.steps[0]?.[1]).not.toContain("level");
+  it("names no level, no rate and no range until the audit is validated: what to do instead", () => {
+    const open = { status: "unavailable", validation: "not-validated", reason: "open-criteria", humanDecided: 0, open: 99, total: 106 } as const;
+    const m = model({ c: 2, nc: 5, na: 2, manual: 99 }, open);
+    expect(m.headline[0]).toBe("Audit RGAA 4.1.2 : non validé — taux indisponible");
+    expect(m.next?.steps.map(([what]) => what)).toEqual([
+      "Corriger les 5 critère(s) non conforme(s)",
+      "Faire évaluer les 99 critère(s) restants",
+      "Faire valider la grille complète par un auditeur nommé",
+    ]);
+    expect(JSON.stringify(m)).not.toMatch(/\d\s?%|provisoire|artiellement conforme/);
+  });
+
+  it("gives the WCAG core neither a rate nor a level", () => {
+    const core = { status: "unavailable", validation: "not-validated", reason: "no-regulatory-rate", humanDecided: 0, open: 50, total: 53 } as const;
+    const m = summaryModel("en", "WCAG 2.2 Level AA", "wcag", { c: 3, nc: 0, na: 1, manual: 50 }, [], 0, core);
+    expect(m.headline[0]).toBe("WCAG 2.2 Level AA audit: not validated — rate unavailable");
+    expect(m.next?.steps[0]?.[1]).toContain("conformance cannot be established");
+    expect(m.next?.steps[0]?.[1]).not.toContain("level");
   });
 });
 
@@ -135,13 +132,20 @@ describe("the RGAA report opens on the summary", () => {
   const md = renderPackReport(audit, loadPack("rgaa"), "fr");
   const { nc, advisory } = partitionUnits(prdUnits(audit, "rgaa", "fr"));
 
-  it("puts the level, the fixes and the next steps before the synthesis", () => {
+  it("puts the standing, the fixes and the next steps before the synthesis", () => {
     const at = (needle: string) => md.indexOf(needle);
     expect(at("## Résumé")).toBeGreaterThan(-1);
-    expect(at("**Niveau de conformité RGAA 4.1.2 : Non conforme** (provisoire)")).toBeGreaterThan(at("## Résumé"));
-    expect(at("### Ce qu'il faut corriger")).toBeLessThan(at("### Pour atteindre un meilleur niveau"));
-    expect(at("### Pour atteindre un meilleur niveau")).toBeLessThan(at("## 1."));
-    expect(md).toContain("- **Échelle** : Non conforme sous 50 % · Partiellement conforme dès 50 % · Totalement conforme à 100 %");
+    expect(at("**Audit RGAA 4.1.2 : non validé — taux indisponible**")).toBeGreaterThan(at("## Résumé"));
+    expect(at("### Ce qu'il faut corriger")).toBeLessThan(at("### Prochaines étapes"));
+    expect(at("### Prochaines étapes")).toBeLessThan(at("## 1."));
+    expect(md).not.toContain("**Échelle**");
+  });
+
+  it("opens a validated report on its level, and prints the scale beside it", () => {
+    const human = renderPackReport(ruled(threePages()), loadPack("rgaa"), "fr");
+    expect(human.indexOf("**Niveau de conformité RGAA 4.1.2 : Partiellement conforme**")).toBeGreaterThan(human.indexOf("## Résumé"));
+    expect(human).toContain("### Pour atteindre un meilleur niveau");
+    expect(human).toContain("- **Échelle** : Non conforme sous 50 % · Partiellement conforme dès 50 % · Totalement conforme à 100 %");
   });
 
   it("lists exactly the §2 non-conformities in the fix table, each with its occurrences and a fix", () => {
@@ -209,13 +213,13 @@ describe("every gate still reads the new shape", () => {
 });
 
 describe("the HTML deliverable carries the same summary", () => {
-  const audit = runAudit({ inputs: [`${FIX}non-conforming/bad.html`] });
+  const audit = ruled(threePages());
 
-  it("opens the dashboard and the composite on the level", () => {
+  it("opens the dashboard and the composite on the level of a validated audit", () => {
     for (const doc of [indexDoc(audit, { lang: "fr", standard: "rgaa" }), compositeDoc(audit, { lang: "fr", standard: "rgaa" })]) {
       expect(doc.blocks[0]).toMatchObject({ kind: "heading", text: "Résumé" });
       const html = renderHtmlDocument(doc);
-      expect(html).toContain("Niveau de conformité RGAA 4.1.2 : Non conforme");
+      expect(html).toContain("Niveau de conformité RGAA 4.1.2 : Partiellement conforme");
       expect(html).toContain("Pour atteindre un meilleur niveau");
     }
   });

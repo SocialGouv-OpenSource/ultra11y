@@ -159,7 +159,7 @@ describe("mergeDynamic", () => {
     const merged = mergeDynamic(audit, dyn);
     const automatic = merged.criteria.filter((c) => c.status === "NC" || (c.status === "C" && c.decidedBy !== "agent"));
     const expected = Math.round((automatic.filter((c) => c.status === "C").length / automatic.length) * 100);
-    expect(merged.conformancePct).toBe(expected);
+    expect(merged.automaticPassRatePct).toBe(expected);
   });
 
   it("upgrades a needs-rendering 'manual' SC to NC and drops it from residual risks", () => {

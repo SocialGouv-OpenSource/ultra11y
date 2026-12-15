@@ -5,7 +5,9 @@ import { join } from "node:path";
 import type { AuditResult } from "../src/types.js";
 import { prdUnits, partitionUnits, renderPrdDoc, toRuleOnSection, writePrd } from "../src/prd.js";
 import { runAudit } from "../src/audit.js";
-import { derivePackResults, isProvisionalJudgmentInapplicable, packConformancePct } from "../src/standards/index.js";
+import { runTally } from "../src/conformity.js";
+import { pageCounts } from "../src/pages.js";
+import { derivePackResults, isProvisionalJudgmentInapplicable } from "../src/standards/index.js";
 
 const FIXTURES = new URL("./fixtures/", import.meta.url).pathname;
 
@@ -68,7 +70,7 @@ const AUDIT: AuditResult = {
     },
   ],
   residualRisks: [],
-  conformancePct: 50,
+  automaticPassRatePct: 50,
 };
 
 describe("prdUnits", () => {
@@ -183,16 +185,19 @@ describe("renderPrdDoc (--format doc)", () => {
   });
 });
 
-// Task #9: PRD headers (doc format) must show the
-// pack's OWN projection rate for a pack standard, never the core WCAG `conformancePct` —
-// consistent with the pack report's header (src/report.ts). Core headers stay unchanged.
-describe("PRD header rate uses the pack projection tally, not core conformancePct (Task #9)", () => {
+// Task #9: PRD headers (doc format) must speak of the pack's OWN criteria for a pack standard,
+// never of the core WCAG ones — consistent with the pack report's header (src/report.ts). They
+// state counts, and a conformity rate only once named humans validated the grid (#243).
+describe("PRD header counts the active standard's own criteria (Task #9)", () => {
   const bad = runAudit({ inputs: [`${FIXTURES}non-conforming/bad.html`] });
 
-  it("renderPrdDoc (pack) shows packConformancePct in its header", () => {
-    const expected = packConformancePct(derivePackResults(bad, "rgaa"));
+  it("renderPrdDoc (pack) counts the 106 criteria and prints no rate", () => {
+    const tally = runTally(bad, "rgaa");
+    expect(tally.c + tally.nc + tally.manual).toBe(106);
     const doc = renderPrdDoc(bad, "fr", "rgaa");
-    expect(doc).toMatch(new RegExp(`Taux de réussite automatique\\*\\* : ${expected}%`));
+    expect(doc).toContain(`- **Critères** : ${pageCounts(tally, "fr")}`);
+    expect(doc).toContain("- **Taux de conformité** : non validé — taux indisponible");
+    expect(doc).not.toContain("Taux de réussite automatique");
   });
 
   it("lists provisional judgment inapplicability among the criteria still to rule on", () => {
@@ -202,8 +207,9 @@ describe("PRD header rate uses the pack projection tally, not core conformancePc
     expect(toRuleOnSection(bad, "rgaa", "fr")[0]).toBe(`## Critères à trancher (${expected})`);
   });
 
-  it("renderPrdDoc (core) is UNCHANGED — shows r.conformancePct", () => {
+  it("renderPrdDoc (core) counts the success criteria and prints no rate", () => {
     const doc = renderPrdDoc(bad, "fr", "wcag");
-    expect(doc).toMatch(new RegExp(`Taux de réussite automatique\\*\\* : ${bad.conformancePct}%`));
+    expect(doc).toContain(`- **Critères** : ${pageCounts(runTally(bad, "wcag"), "fr")}`);
+    expect(doc).not.toContain("Taux de réussite automatique");
   });
 });

@@ -1088,7 +1088,7 @@ function finalize(acc: Accum, inputs: string[], extra: FinalizeExtra = {}): Audi
 
   for (const c of allSC()) {
     const fs = acc.byCriterion.get(c.sc) ?? [];
-    // ONLY normative findings drive status + conformancePct. Advisory findings (non-normative
+    // ONLY normative findings drive status + automaticPassRatePct. Advisory findings (non-normative
     // recommendations) stay attached to the criterion and in the flat list, but can never
     // flip it to NC — a criterion whose findings are ALL advisory keeps its automatability-
     // driven status (C/NA for static, manual for judgment/needs-rendering).
@@ -1188,7 +1188,7 @@ function finalize(acc: Accum, inputs: string[], extra: FinalizeExtra = {}): Audi
 
   const decided = criteria.filter((c) => c.status === "C" || c.status === "NC");
   const conform = decided.filter((c) => c.status === "C").length;
-  const conformancePct = decided.length === 0 ? 100 : Math.round((conform / decided.length) * 100);
+  const automaticPassRatePct = decided.length === 0 ? 100 : Math.round((conform / decided.length) * 100);
 
   return {
     tool: "ultra11y",
@@ -1242,7 +1242,7 @@ function finalize(acc: Accum, inputs: string[], extra: FinalizeExtra = {}): Audi
     ...(acc.documents.length ? { documents: acc.documents.map((d) => d.audit) } : {}),
     ...(documentFindings.length ? { documentFindings } : {}),
     residualRisks,
-    conformancePct,
+    automaticPassRatePct,
   };
 }
 

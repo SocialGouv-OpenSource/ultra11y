@@ -211,7 +211,7 @@ describe("folding a pack adjudication back", () => {
     const before = audit();
     const after = folded().audit;
     expect(after.criteria.map((c) => `${c.id}:${c.status}`)).toEqual(before.criteria.map((c) => `${c.id}:${c.status}`));
-    expect(after.conformancePct).toBe(before.conformancePct);
+    expect(after.automaticPassRatePct).toBe(before.automaticPassRatePct);
   });
 
   it("makes the pack projection reflect the adjudication", () => {

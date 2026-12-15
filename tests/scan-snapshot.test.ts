@@ -257,7 +257,7 @@ describe("mergeSnapshotAudit", () => {
     expect(merged.residualRisks.some((r) => r.criteriaId === "1.1.1")).toBe(false);
     const decided = merged.criteria.filter((c) => c.status === "C" || c.status === "NC");
     const conform = decided.filter((c) => c.status === "C").length;
-    expect(merged.conformancePct).toBe(Math.round((conform / decided.length) * 100));
+    expect(merged.automaticPassRatePct).toBe(Math.round((conform / decided.length) * 100));
     const g1 = merged.guidelines.find((g) => g.key === "1.1");
     expect(g1?.nc).toBe(1);
   });

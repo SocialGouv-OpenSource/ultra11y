@@ -1,6 +1,7 @@
 // `check` — structural integrity gate on a produced report. Catches the ways a
 // report can lie: a section dropped, a cited criterion that doesn't exist in the
-// active standard, an NA without a justification, a missing pass rate. Exit non-zero
+// active standard, an NA without a justification, a conformity rate or level that no named
+// human validated. Exit non-zero
 // on any issue. This is the anti-hallucination guard around the audit deliverable.
 // The canonical WCAG report is keyed by 3-segment success criteria (1.4.3); a pack
 // report by the pack's own 2-segment ids (RGAA 8.3) — the id grammar is per-standard
@@ -11,6 +12,7 @@ import type { AuditResult, Lang } from "./types.js";
 import { automatability, hasSC } from "./wcag.js";
 import {
   type StandardId,
+  type StandardPack,
   CORE,
   criterionCoverage,
   getCriterion,
@@ -24,6 +26,7 @@ import {
 import { buildWorklist, applyVerdicts, type VerifyItem, verifyGroundingInputs } from "./verify.js";
 import { groundItems } from "./grounding.js";
 import { isPagesReport, pageCriterionRows } from "./pages-report.js";
+import { conformityStatus } from "./conformity.js";
 import { attributePages, derivePages, pagesOf } from "./pages.js";
 import { PAGES_DIR } from "./snapshot.js";
 
@@ -37,10 +40,9 @@ const M = {
     section: (n: number) => `Section ${n} manquante dans le rapport.`,
     crit: (id: string) => `Critère inexistant cité dans le rapport : ${id}.`,
     na: (id: string) => `Critère NA sans justification : ${id}.`,
-    rateMissing: "Taux de réussite absent de l'en-tête du rapport.",
-    rateRange: (v: string) => `Taux de réussite hors bornes (0–100) : ${v}%.`,
-    rateInconsistent: (v: string, expected: number, c: number, nc: number) =>
-      `Taux de réussite incohérent avec la synthèse : l'en-tête indique ${v}% alors que C automatique ÷ (C automatique+NC) = ${c} ÷ ${c + nc} = ${expected}%.`,
+    rateUnvalidated: (claim: string, line: number) =>
+      `Taux ou niveau publié sans validation humaine complète (ligne ${line}) : « ${claim} ». Un rapport non validé affiche des nombres de critères et « non validé — taux indisponible ».`,
+    rateRange: (v: string) => `Taux hors bornes (0–100) : ${v}%.`,
     rateArithmetic: (v: string, a: number, b: number, expected: number) =>
       `Taux incohérent avec les opérandes qu'il publie : ${v}% annoncé pour ${a} ÷ ${b} = ${expected}%.`,
     rateUngrounded: (a: number, b: number) =>
@@ -48,7 +50,7 @@ const M = {
     synthesisImpossible: (c: number, na: number) =>
       `Synthèse impossible : NA (${na}) dépasse C (${c}), alors que NA est un sous-ensemble de C. La table est corrompue ou éditée à la main.`,
     rateOperands: (a: number, b: number, admissible: string) =>
-      `Opérandes de taux introuvables dans la synthèse : ${a} ÷ ${b}. Les seuls couples que la grille autorise sont ${admissible}.`,
+      `Opérandes de taux introuvables dans la synthèse : ${a} ÷ ${b}. Le seul couple que la grille autorise est ${admissible}.`,
     overProject: (id: string) =>
       `Critère sur-projeté : ${id} est marqué non conforme dans le rapport mais l'audit ne le dérive pas comme NC (élément hors périmètre du critère).`,
     underProject: (id: string) => `Critère absent : l'audit dérive ${id} comme non conforme mais le rapport ne le présente pas.`,
@@ -64,10 +66,9 @@ const M = {
     section: (n: number) => `Section ${n} missing from the report.`,
     crit: (id: string) => `Non-existent criterion cited in the report: ${id}.`,
     na: (id: string) => `NA criterion without a justification: ${id}.`,
-    rateMissing: "Pass rate missing from the report header.",
-    rateRange: (v: string) => `Pass rate out of range (0–100): ${v}%.`,
-    rateInconsistent: (v: string, expected: number, c: number, nc: number) =>
-      `Pass rate inconsistent with the synthesis table: header says ${v}% but automatic C ÷ (automatic C+NC) = ${c} ÷ ${c + nc} = ${expected}%.`,
+    rateUnvalidated: (claim: string, line: number) =>
+      `Rate or level published without a complete human validation (line ${line}): “${claim}”. An unvalidated report states criteria counts and “not validated — rate unavailable”.`,
+    rateRange: (v: string) => `Rate out of range (0–100): ${v}%.`,
     rateArithmetic: (v: string, a: number, b: number, expected: number) =>
       `Rate inconsistent with the operands it publishes: ${v}% announced for ${a} ÷ ${b} = ${expected}%.`,
     rateUngrounded: (a: number, b: number) =>
@@ -75,7 +76,7 @@ const M = {
     synthesisImpossible: (c: number, na: number) =>
       `Impossible synthesis: NA (${na}) exceeds C (${c}), while NA is a subset of C. The table is corrupt or hand-edited.`,
     rateOperands: (a: number, b: number, admissible: string) =>
-      `Rate operands not found in the synthesis table: ${a} ÷ ${b}. The only pairs the grid allows are ${admissible}.`,
+      `Rate operands not found in the synthesis table: ${a} ÷ ${b}. The only pair the grid allows is ${admissible}.`,
     overProject: (id: string) =>
       `Over-projected criterion: ${id} is marked non-conformant in the report but the audit does not derive it as NC (element outside the criterion's scope).`,
     underProject: (id: string) => `Missing criterion: the audit derives ${id} as non-conformant but the report does not present it.`,
@@ -91,7 +92,9 @@ const M = {
 
 export interface CheckOpts {
   /** When given (with a pack standard), the applicability gate (R1) re-derives the pack
-   *  view from this audit and fails on any NC criterion the report over- or under-projects. */
+   *  view from this audit and fails on any NC criterion the report over- or under-projects.
+   *  It also settles whether the report may publish a rate or a level (src/conformity.ts);
+   *  without it, the report's own « Décidé par » column does. */
   audit?: AuditResult;
 }
 
@@ -157,42 +160,24 @@ export function checkReport(md: string, standard: StandardId = "wcag", lang: Lan
     if (item && !line.includes("_")) issues.push(s.na(item[1]!));
   }
 
-  // 4. a pass rate must be present in a header bullet, be a sane 0–100 value, AND be
-  // arithmetically consistent with the report's own C/NC synthesis totals (a report that
-  // claims 99% while its table implies 17% is lying). The rate is defined as C ÷ (C + NC),
-  // rounded — mirroring src/audit.ts's conformancePct — so we recompute it from the Total
-  // row and fail on a material disagreement (±1 for rounding). Agent-adjudicated
-  // conformities appear in the synthesis, but deliberately do not enter the AUTOMATIC rate;
-  // the exhaustive grid identifies those rows so they can be subtracted before comparing.
-  // This applies equally to core and pack reports: both headers are now computed on their own
-  // active standard, and letting packs skip the check is how a 16% header shipped beside C=0.
-  // EVERY RATE IN THE HEADER, NOT JUST THE FIRST ONE.
+  // 4. A RATE OR A LEVEL NEEDS A VALIDATED GRID. The absence of one is the normal shape of a
+  // diagnosis, so nothing requires it; its presence, anywhere in the document, is a claim. With
+  // the audit in hand `conformityStatus` settles it; without, the exhaustive grid's own
+  // « Décidé par » column does, and a document that carries none (a per-page report) cannot
+  // prove anything — pass `--in`.
+  const validated = opts.audit ? conformityStatus(opts.audit, standard).status === "available" : gridIsHuman(md, core ? null : pack!.criteria.length);
+  if (!validated) for (const { text, line } of conformityClaims(md, pack)) issues.push(s.rateUnvalidated(text, line));
+
+  // …and a validated rate still has to be arithmetically right. EVERY RATE IN THE HEADER: a
+  // rate that publishes its operands is checked twice — the percentage must follow from the
+  // pair, and the pair must be the one the synthesis table allows. Scoped to header bullets, so
+  // an ordinary metric further down whose value is a percentage is not read as a rate.
   //
-  // A pack report now publishes two: the standard's own conformity rate (validated ÷
-  // APPLICABLE, the formula a declaration of accessibility may reproduce) and, underneath, the
-  // automatic pass rate. Checking only the first would have left whichever came second free to
-  // say anything — and that is exactly how a 17 % headline shipped beside a grid of 91 C.
-  //
-  // A rate that PUBLISHES ITS OPERANDS is checked twice: the percentage must follow from the
-  // pair, and the pair must be one the synthesis table actually allows. That is stronger than
-  // the old single check and, unlike matching on a label, it cannot drift when a string is
-  // translated or reworded.
-  //
-  // SCOPED TO THE HEADER, and to bulleted lines that carry a percentage AS THEIR VALUE. The
-  // scan used to run over the whole document, so an ordinary metric further down whose value
-  // happens to be a percentage — « - **Opacité à 50 %** : 50 % » — was compared to the
-  // automatic ratio and refused a perfectly good report. The header is everything before the
-  // first `## `, which is exactly where a document-level rate belongs.
-  //
-  // EVERY DOCUMENT'S HEADER. The deliverable is a report followed by its technical annex (see
-  // src/report.ts `joinReportDocuments`), and the annex carries the automatic rate: a gate that
-  // read the first header only would let the second say anything.
+  // EVERY DOCUMENT'S HEADER: the deliverable is a report followed by its technical annex (see
+  // src/report.ts `joinReportDocuments`).
   const rateLines = documentHeaders(md).flatMap((header) => [...header.matchAll(/^-\s+\*\*[^*\n]*\*\*\s*:\s*\**\s*(\d+(?:[.,]\d+)?)\s*%([^\n]*)$/gm)]);
-  // A PER-PAGE REPORT HAS NO DOCUMENT-LEVEL RATE, so the block above finds nothing and passes
-  // it — which left every one of its rates, one per page, unchecked by anything. Its grids are
-  // per page and comparing them here would need the whole per-page derivation, so this does
-  // the one check that needs nothing: a percentage outside 0–100 is wrong whatever grid it
-  // came from, and `999 %` is exactly the shape a hand-edited deliverable takes.
+  // A per-page report carries one rate per page, below its headers: a percentage outside 0–100
+  // is wrong whatever grid it came from.
   if (perPage) {
     for (const m of md.matchAll(/^-\s+\*\*[^*\n]*\*\*\s*:\s*\**\s*(\d+(?:[.,]\d+)?)\s*%/gm)) {
       const raw = m[1]!;
@@ -200,62 +185,30 @@ export function checkReport(md: string, standard: StandardId = "wcag", lang: Lan
       if (pct < 0 || pct > 100) issues.push(s.rateRange(raw));
     }
   }
-  if (rateLines.length === 0) {
-    // A per-page report carries one rate PER PAGE, inside each page's own block, and no
-    // document-level rate to find in a header. Its absence is the correct shape, not a lie.
-    if (!perPage) issues.push(s.rateMissing);
-  } else {
-    const totals = perPage ? null : synthesisTotals(md);
-    // The two ratios the grid licenses, each as its own (numerator, denominator).
-    // `na` is a SUBSET of `c` by construction (src/report.ts tallyRows), so `c - na` is never
-    // negative in a table this tool wrote. Clamping it silently turned an impossible synthesis
-    // — one that would have to be corrupt or hand-edited — into a legal operand pair, so it is
-    // reported instead of hidden.
-    if (totals && totals.na > totals.c) issues.push(s.synthesisImpossible(totals.c, totals.na));
-    const validated = totals ? Math.max(0, totals.c - totals.na) : 0;
-    const autoC = totals ? Math.max(0, totals.c - agentConformities(md)) : 0;
-    const admissible: [number, number][] = totals
-      ? [
-          [validated, validated + totals.nc + totals.manual],
-          [autoC, autoC + totals.nc],
-        ]
-      : [];
-    let checkedOne = false;
-    for (const m of rateLines) {
-      const raw = m[1]!;
-      const pct = parseFloat(raw.replace(",", "."));
-      if (pct < 0 || pct > 100) {
-        issues.push(s.rateRange(raw));
-        continue;
-      }
-      const ops = /\((\d+)\s*÷\s*(\d+)\)/.exec(m[2] ?? "");
-      if (!ops) continue;
-      const a = Number.parseInt(ops[1]!, 10);
-      const b = Number.parseInt(ops[2]!, 10);
-      const expected = b === 0 ? 100 : Math.round((a / b) * 100);
-      // EXACT, not within a point. The ±1 tolerance below exists for a rate whose operands are
-      // not published and may have been rounded elsewhere; here both integers are in the
-      // document and the same `Math.round` produced the number, so `49 % (1 ÷ 2)` is simply
-      // wrong and there is nothing to be lenient about.
-      if (pct !== expected) issues.push(s.rateArithmetic(raw, a, b, expected));
-      if (totals && !admissible.some(([x, y]) => x === a && y === b)) {
-        issues.push(s.rateOperands(a, b, admissible.map(([x, y]) => `${x} ÷ ${y}`).join(", ")));
-      }
-      // A rate that names its operands and NO synthesis table to check them against is a
-      // number nobody can trace. That state is reachable by deleting the Total row, which is
-      // precisely how someone would hide an operand pair the grid does not license.
-      if (!totals && !perPage) issues.push(s.rateUngrounded(a, b));
-      checkedOne = true;
+  const totals = perPage ? null : synthesisTotals(md);
+  // `na` is a SUBSET of `c` by construction (src/report.ts tallyRows): a table that says
+  // otherwise is corrupt or hand-edited.
+  if (totals && totals.na > totals.c) issues.push(s.synthesisImpossible(totals.c, totals.na));
+  const validatedC = totals ? Math.max(0, totals.c - totals.na) : 0;
+  const applicable = totals ? validatedC + totals.nc + totals.manual : 0;
+  for (const m of rateLines) {
+    const raw = m[1]!;
+    const pct = parseFloat(raw.replace(",", "."));
+    if (pct < 0 || pct > 100) {
+      issues.push(s.rateRange(raw));
+      continue;
     }
-    // A header whose rates name no operands (the core WCAG report) keeps the original gate on
-    // its first one: consistency with the automatic ratio the grid derives.
-    if (!checkedOne && !perPage && totals) {
-      const { nc } = totals;
-      const c = autoC;
-      const expected = c + nc === 0 ? 100 : Math.round((c / (c + nc)) * 100);
-      const first = rateLines[0]![1]!;
-      if (Math.abs(parseFloat(first.replace(",", ".")) - expected) > 1) issues.push(s.rateInconsistent(first, expected, c, nc));
-    }
+    const ops = /\((\d+)\s*÷\s*(\d+)\)/.exec(m[2] ?? "");
+    if (!ops) continue;
+    const a = Number.parseInt(ops[1]!, 10);
+    const b = Number.parseInt(ops[2]!, 10);
+    const expected = b === 0 ? 100 : Math.round((a / b) * 100);
+    // EXACT: both integers are in the document and the same `Math.round` produced the number.
+    if (pct !== expected) issues.push(s.rateArithmetic(raw, a, b, expected));
+    if (totals && (a !== validatedC || b !== applicable)) issues.push(s.rateOperands(a, b, `${validatedC} ÷ ${applicable}`));
+    // A rate that names its operands and NO synthesis table to check them against is a number
+    // nobody can trace — reachable by deleting the Total row.
+    if (!totals && !perPage) issues.push(s.rateUngrounded(a, b));
   }
 
   // 5. applicability gate (pack + --in audit): the report's non-conformant criteria set
@@ -403,24 +356,99 @@ function synthesisTotals(md: string): { c: number; nc: number; na: number; manua
   return { c: Number.parseInt(m[1]!, 10), nc: Number.parseInt(m[2]!, 10), na: Number.parseInt(m[3]!, 10), manual: Number.parseInt(m[4]!, 10) };
 }
 
-/** Conformities in the exhaustive grid that were ruled by the agent. They are genuine
- *  published statuses and belong in the synthesis tally, but the header explicitly labels
- *  its rate automatic, so they are excluded from that one ratio. The grid is the only report
- *  surface that records both status and provenance for NA as well as ordinary C. */
-function agentConformities(md: string): number {
-  let count = 0;
-  for (const line of md.split("\n")) {
-    if (!line.startsWith("|")) continue;
-    const cells = line
-      .slice(1, line.endsWith("|") ? -1 : undefined)
-      .split("|")
-      .map((cell) => cell.trim());
-    // A named human auditor's ruling (« auditeur (Jeanne Dupont) ») is a judgement too, and
-    // stays out of the automatic rate for the same reason.
-    if (cells.length === 4 && (cells[1] === "C" || cells[1] === "NA") && (cells[3] === "AI" || cells[3] === "IA" || /^audit(?:eur|or)\b/.test(cells[3]!)))
-      count++;
-  }
-  return count;
+/** The cells of a Markdown table row, unescaped pipes only; undefined for any other line. */
+function tableCells(line: string): string[] | undefined {
+  if (!line.startsWith("|")) return undefined;
+  return line
+    .replace(/^\|/, "")
+    .replace(/\|\s*$/, "")
+    .split(/(?<!\\)\|/)
+    .map((c) => c.trim());
+}
+
+/** Does the report's exhaustive grid name a human auditor on EVERY criterion of the standard?
+ *  « auditeur (Jeanne Dupont) »: an unnamed auditor validates nothing. */
+function gridIsHuman(md: string, criteria: number | null): boolean {
+  if (criteria === null) return false;
+  const lines = md.split("\n").map(tableCells);
+  const header = lines.findIndex((c) => c?.length === 4 && /^(?:Décidé par|Decided by)$/.test(c[3]!));
+  if (header < 0) return false;
+  const after = lines.slice(header + 2);
+  const end = after.indexOf(undefined);
+  const rows = after.slice(0, end < 0 ? undefined : end) as string[][];
+  return rows.length === criteria && rows.every((c) => /^(?:C|NC|NA)$/.test(c[1]!) && /^audit(?:eur|or) \(.+\)$/.test(c[3] ?? ""));
+}
+
+/** The words a report announces a rate or a level with, in either language. Not « non-conformité ». */
+const RATE_WORD = /(?<![\p{L}-])(?:taux|rate|score|niveau|level|conformité|conformity|conformance|compliance)(?!\p{L})/iu;
+/** In running prose the single words are ordinary French (« un titre de niveau 2, agrandi à 200 % »). */
+const RATE_PHRASE =
+  /taux (?:\p{L}+ )?de (?:conformité|réussite)|niveau de conformité|(?:conformity|conformance|compliance|pass) (?:rate|level|score)|(?<!\p{L})score(?!\p{L})/iu;
+const PERCENT = /\d+(?:[.,]\d+)?\s*%/;
+/** A percentage published with its operands: `83 % (10/12)`, `63% — validated ÷ applicable (36 ÷ 57)`. */
+const RATIO = /\d\s*%(?:\s*\(\d+\s*\/\s*\d+\)|[^\n]*\(\d+\s*÷\s*\d+\))/;
+
+/** Every line where a document states a conformity rate or level, whatever the section: header
+ *  bullets, the summary's headline, facts and steps, the page table, the grid's rate row.
+ *
+ *  It reads the SHAPES a report states something in — a labelled line, a bold sentence, a plain
+ *  paragraph, a table cell — and not what it quotes: the audited site is evidence, and a French
+ *  public site prints « Accessibilité : partiellement conforme » in its footer. So fences, code
+ *  spans, quotations, justifications, indented findings and occurrence checklists are skipped. */
+function conformityClaims(md: string, pack: StandardPack | null): { text: string; line: number }[] {
+  const scale = pack?.conformityLevels ?? [];
+  const oneOf = (levels: typeof scale): RegExp | undefined => {
+    const labels = levels.flatMap((l) => Object.values(l.label)).filter((l): l is string => !!l);
+    return labels.length ? new RegExp(`(?<!\\p{L})(?:${labels.map((l) => l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?!\\p{L})`, "iu") : undefined;
+  };
+  // The lowest step (« Non conforme ») is also a criterion's status: alone it claims nothing, and
+  // only counts as the value of something called a level or a conformity.
+  const anyLevel = oneOf(scale);
+  const reachedLevel = oneOf(scale.filter((l) => (l.min ?? 0) > 0));
+  const opensWith = (text: string, level: RegExp | undefined): boolean => level !== undefined && text.replace(/^[*_\s]+/, "").search(level) === 0;
+
+  const out: { text: string; line: number }[] = [];
+  const lines = md.split("\n");
+  let fence: string | null = null;
+  let rateColumns = new Set<number>();
+  lines.forEach((raw, i) => {
+    const f = /^\s*(```+|~~~+)/.exec(raw);
+    if (f) {
+      const mark = f[1]!;
+      if (fence === null) fence = mark;
+      else if (mark[0] === fence[0] && mark.length >= fence.length) fence = null;
+      return;
+    }
+    if (fence !== null || /^(?:\s|<|!\[|[-*] \[[ xX]\])/.test(raw)) return;
+    const text = raw
+      .replace(/`[^`]*`/g, "")
+      .replace(/«[^»]*»|“[^”]*”|"[^"]*"/g, "")
+      .replace(/ — _.*_$/, "");
+
+    let claimed: boolean;
+    const cells = tableCells(text);
+    if (cells) {
+      if (/^\|(?:\s*:?-+:?\s*\|)+\s*$/.test(lines[i + 1] ?? "")) rateColumns = new Set(cells.flatMap((c, n) => (RATE_WORD.test(c) ? [n] : [])));
+      const rateRow = /^\*\*/.test(cells[0]!) && RATE_WORD.test(cells[0]!);
+      claimed = cells.some((c, n) => {
+        if (RATIO.test(c)) return true;
+        if (n > 0 && (rateRow || rateColumns.has(n)) && (PERCENT.test(c) || opensWith(c, anyLevel))) return true;
+        return n > 0 && opensWith(c, reachedLevel);
+      });
+    } else {
+      // « - **Label** : value », « **Label : value** », « ## Label : value », « > Label : value ».
+      const labelled = /^(?:[-*>]|#{1,6})?\s*(\*{0,2}[^*:]{1,120}\*{0,2})\s*:(.*)$/.exec(text);
+      const bold = [...text.matchAll(/\*\*([^*]+)\*\*/g)].some((b) => opensWith(b[1]!, reachedLevel));
+      const prose = /^[\p{L}\d]/u.test(text);
+      claimed =
+        RATIO.test(text) ||
+        bold ||
+        (labelled !== null && RATE_WORD.test(labelled[1]!) && (/^[\s*]*\d+(?:[.,]\d+)?\s*%/.test(labelled[2]!) || opensWith(labelled[2]!, anyLevel))) ||
+        (prose && ((RATE_PHRASE.test(text) && PERCENT.test(text)) || (reachedLevel?.test(text) ?? false)));
+    }
+    if (claimed) out.push({ text: raw.trim().slice(0, 120), line: i + 1 });
+  });
+  return out;
 }
 
 /** The header of each top-level document in `md` — everything between a `# ` title and its first

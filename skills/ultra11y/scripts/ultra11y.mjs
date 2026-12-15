@@ -46800,7 +46800,7 @@ function finalize(acc, inputs, extra = {}) {
   });
   const decided = criteria.filter((c) => c.status === "C" || c.status === "NC");
   const conform = decided.filter((c) => c.status === "C").length;
-  const conformancePct = decided.length === 0 ? 100 : Math.round(conform / decided.length * 100);
+  const automaticPassRatePct = decided.length === 0 ? 100 : Math.round(conform / decided.length * 100);
   return {
     tool: "ultra11y",
     standard: "wcag",
@@ -46851,7 +46851,7 @@ function finalize(acc, inputs, extra = {}) {
     ...acc.documents.length ? { documents: acc.documents.map((d2) => d2.audit) } : {},
     ...documentFindings.length ? { documentFindings } : {},
     residualRisks,
-    conformancePct
+    automaticPassRatePct
   };
 }
 function hashContent(content, mode) {
@@ -52449,7 +52449,7 @@ function packCriteriaForFinding(pack, finding) {
     return pc.automation.rules.some((rule) => ruleMatches(finding.ruleId, [rule.id]) && rule.effect !== "candidate");
   }).map((pc) => pc.id);
 }
-function packConformancePct(derived) {
+function packAutomaticPassRatePct(derived) {
   const c = derived.filter((d2) => d2.status === "C" && !isAdjudicated(d2.decidedBy) && !isProvisionalJudgmentInapplicable(d2)).length;
   const nc = derived.filter((d2) => d2.status === "NC").length;
   return c + nc === 0 ? 100 : Math.round(c / (c + nc) * 100);
@@ -52858,57 +52858,6 @@ function standardLabel(standard) {
 import { mkdirSync as mkdirSync4, writeFileSync as writeFileSync4 } from "fs";
 import { join as join13 } from "path";
 
-// src/guidance/resolve.ts
-var LANGS = ["en", "fr"];
-function languagesOf(e) {
-  return LANGS.filter((l) => e.title?.[l] || e.summary?.[l]);
-}
-function resolveGuidance(standard, criterionId, wcagRefs) {
-  const seen = /* @__PURE__ */ new Set();
-  const out = [];
-  const push = (entries, via, inherited) => {
-    for (const entry2 of entries) {
-      if (seen.has(entry2.id)) continue;
-      seen.add(entry2.id);
-      out.push({ entry: entry2, via, inherited, languagesAvailable: languagesOf(entry2) });
-    }
-  };
-  if (isCore(standard)) {
-    push(guidanceForWcag(criterionId), `wcag:${criterionId}`, false);
-    return out;
-  }
-  push(guidanceForCriterion(standard, criterionId), "pack", false);
-  const refs = wcagRefs ?? getCriterion(getPack(standard), criterionId)?.wcag ?? [];
-  for (const sc of refs) push(guidanceForWcag(sc), `wcag:${sc}`, true);
-  return out;
-}
-function guidanceEntriesFor(standard, criterionId, wcagRefs) {
-  return resolveGuidance(standard, criterionId, wcagRefs).map((r2) => r2.entry);
-}
-
-// src/md.ts
-var CODE_SPAN = /`[^`]*`/g;
-var TAG = /<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]*)?\/?>|<!DOCTYPE(?:\s[^<>]*)?>/gi;
-function mdText(s2) {
-  let out = "";
-  let last = 0;
-  CODE_SPAN.lastIndex = 0;
-  for (let m3 = CODE_SPAN.exec(s2); m3; m3 = CODE_SPAN.exec(s2)) {
-    out += escapeTags(s2.slice(last, m3.index)) + m3[0];
-    last = m3.index + m3[0].length;
-  }
-  return out + escapeTags(s2.slice(last));
-}
-function escapeTags(s2) {
-  return s2.replace(TAG, (tag) => `\`${tag}\``);
-}
-function mdLink(text, url) {
-  const label = text.replace(/([\\[\]])/g, "\\$1");
-  if (!isLinkableUrl(url)) return label;
-  const dest = url.replace(/</g, "%3C").replace(/>/g, "%3E");
-  return `[${label}](<${dest}>)`;
-}
-
 // src/pages.ts
 function pageScopesFrom(snapshots) {
   return snapshots.map((s2) => ({
@@ -53111,11 +53060,15 @@ function measuredHereReason(sc, cov) {
   const rules = renderedRulesFor(sc);
   return `Measured on this page's rendered snapshot: ${rules.join(", ")} ran against its computed styles and boxes and raised nothing. The criterion is non-conforming elsewhere in scope; here it was measured, and it passed.`;
 }
+function automaticPagePct(rows) {
+  const c = rows.filter((x2) => x2.status === "C" && !isAdjudicated(x2.decidedBy)).length;
+  const nc = rows.filter((x2) => x2.status === "NC").length;
+  return c + nc === 0 ? null : Math.round(c / (c + nc) * 100);
+}
 function pct(criteria) {
   const c = criteria.filter((x2) => x2.status === "C").length;
   const nc = criteria.filter((x2) => x2.status === "NC").length;
-  const decided = c + nc;
-  return { rate: decided === 0 ? null : Math.round(c / decided * 100), decided, total: criteria.length };
+  return { rate: automaticPagePct(criteria), decided: c + nc, total: criteria.length };
 }
 function derivePages(result, pages) {
   if (!pages.length) return [];
@@ -53138,6 +53091,7 @@ function derivePages(result, pages) {
         findings: pf,
         ...justification ? { justification } : {},
         ...decidedBy ? { decidedBy } : {},
+        ...decidedBy === "human" && c.auditor ? { auditor: c.auditor } : {},
         // Carried, not recomputed: a finding on THIS page proves the subject exists after all,
         // and `pageStatus` has already turned that into an NC above.
         ...c.inapplicable && status === c.status ? { inapplicable: true } : {}
@@ -53156,7 +53110,7 @@ function derivePages(result, pages) {
       ...states.length ? { states } : {},
       criteria,
       findings: own,
-      conformancePct: rate,
+      automaticPassRatePct: rate,
       decided,
       total
     });
@@ -53174,9 +53128,8 @@ var L2 = {
     basisNote: "Une page marqu\xE9e \xAB source \xBB n'a pas d'instantan\xE9 : ses constats proviennent du code, donc l'absence de constat n'y vaut PAS conformit\xE9 \u2014 les crit\xE8res restent \xAB \xE0 \xE9valuer \xBB.",
     unattributed: (n) => `${n} constat(s) non rattach\xE9(s) \xE0 une page (code partag\xE9, fichier hors routes) \u2014 compt\xE9s dans l'audit global, jamais r\xE9partis d'office.`,
     rate: "Taux",
-    // Beside a page's rate while criteria remain open: the rate is over the decided ones only.
-    rateProvisional: "provisoire",
-    rateOpen: (n) => `${n} \xE0 \xE9valuer`,
+    counts: "Crit\xE8res",
+    tally: (c, nc, na, m3) => `${c} C (dont ${na} NA) \xB7 ${nc} NC \xB7 ${m3} \xE0 \xE9valuer`,
     snapshot: "instantan\xE9",
     source: "source",
     notAudited: "non audit\xE9",
@@ -53201,8 +53154,8 @@ var L2 = {
     basisNote: 'A page marked "source" has no snapshot: its findings come from the code, so the absence of a finding there does NOT mean conforming \u2014 those criteria stay "to assess".',
     unattributed: (n) => `${n} unattributed finding(s) (shared code, file outside any route) \u2014 counted in the overall audit, never spread across pages.`,
     rate: "Rate",
-    rateProvisional: "provisional",
-    rateOpen: (n) => `${n} to assess`,
+    counts: "Criteria",
+    tally: (c, nc, na, m3) => `${c} C (${na} NA included) \xB7 ${nc} NC \xB7 ${m3} to assess`,
     snapshot: "snapshot",
     source: "source",
     notAudited: "not audited",
@@ -53227,11 +53180,8 @@ function packPageRate(t3) {
   const decided = validated + t3.nc;
   return { pct: decided === 0 ? null : Math.round(validated / decided * 100), validated, nc: t3.nc, decided, open: t3.manual, na: t3.na };
 }
-function formatPackPageRate(r2, lang) {
-  const s2 = L2[lang];
-  const base = formatRate(r2.pct, r2.validated, r2.decided);
-  if (r2.open === 0) return base;
-  return `${base} \xB7 ${r2.pct === null ? "" : `${s2.rateProvisional}, `}${s2.rateOpen(r2.open)}`;
+function pageCounts(t3, lang) {
+  return L2[lang].tally(t3.c, t3.nc, t3.na, t3.manual);
 }
 function agentMarkNote(lang) {
   return L2[lang].agentMark;
@@ -53357,6 +53307,7 @@ function pageGridModel(result, derived, standard, lang) {
       for (const c of p2.criteria) {
         put(c.id, p2.id, c.status);
         if (c.decidedBy === "human") human.add(`${c.id}|${p2.id}`);
+        if (c.inapplicable) inapplicable.add(`${c.id}|${p2.id}`);
       }
     return { rows: rows2, status, human, inapplicable };
   }
@@ -53399,14 +53350,6 @@ function gridTally(rows, status, pageId, inapplicable) {
   }
   return t3;
 }
-function gridRate(rows, status, pageId) {
-  const { c, nc } = gridTally(rows, status, pageId);
-  const decided = c + nc;
-  return [decided === 0 ? null : Math.round(c / decided * 100), decided, rows.length];
-}
-function gridPackRate(rows, status, pageId, inapplicable) {
-  return packPageRate(gridTally(rows, status, pageId, inapplicable));
-}
 function renderPageGrid(result, pages, standard = CORE2, lang = "en") {
   const s2 = L2[lang];
   const out = [];
@@ -53423,14 +53366,19 @@ function renderPageGrid(result, pages, standard = CORE2, lang = "en") {
   const originNote = pageOriginNote(origin, lang);
   if (originNote) out.push(`> ${originNote}`, "");
   if (derived.some((p2) => p2.kind)) out.push(`> ${s2.kindNote}`, "");
+  const conformity = conformityStatus(result, standard);
+  const rated = conformity.status === "available";
+  out.push(`> ${conformityNotice(conformity, lang)}`, "");
   const head = [s2.criterion, ...derived.map((p2) => pageColumnLabel(p2, origin, lang))];
   out.push(`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`);
   const { rows, status, human, inapplicable } = pageGridModel(result, derived, standard, lang);
-  out.push(
-    `| **${s2.rate}** | ${derived.map(
-      (p2) => `**${isCore(standard) ? formatRate(...gridRate(rows, status, p2.id)) : formatPackPageRate(gridPackRate(rows, status, p2.id, inapplicable), lang)}**`
-    ).join(" | ")} |`
-  );
+  const standing = (p2) => {
+    const t3 = gridTally(rows, status, p2.id, inapplicable);
+    if (!rated || !rows.every((row) => human.has(`${row.id}|${p2.id}`)) || t3.manual) return pageCounts(t3, lang);
+    const rate = packPageRate(t3);
+    return formatRate(rate.pct, rate.validated, rate.decided);
+  };
+  out.push(`| **${rated ? s2.rate : s2.counts}** | ${derived.map((p2) => `**${standing(p2)}**`).join(" | ")} |`);
   out.push(`| _${s2.snapshot}?_ | ${derived.map((p2) => `_${basisLabel(p2.basis, lang)}_`).join(" | ")} |`);
   let group = "";
   let humanRuled = false;
@@ -53452,6 +53400,57 @@ function renderPageGrid(result, pages, standard = CORE2, lang = "en") {
   const orphans = unattributedFindings(result);
   if (orphans.length) out.push(`> ${s2.unattributed(orphans.length)}`, "");
   return out.join("\n");
+}
+
+// src/guidance/resolve.ts
+var LANGS = ["en", "fr"];
+function languagesOf(e) {
+  return LANGS.filter((l) => e.title?.[l] || e.summary?.[l]);
+}
+function resolveGuidance(standard, criterionId, wcagRefs) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  const push = (entries, via, inherited) => {
+    for (const entry2 of entries) {
+      if (seen.has(entry2.id)) continue;
+      seen.add(entry2.id);
+      out.push({ entry: entry2, via, inherited, languagesAvailable: languagesOf(entry2) });
+    }
+  };
+  if (isCore(standard)) {
+    push(guidanceForWcag(criterionId), `wcag:${criterionId}`, false);
+    return out;
+  }
+  push(guidanceForCriterion(standard, criterionId), "pack", false);
+  const refs = wcagRefs ?? getCriterion(getPack(standard), criterionId)?.wcag ?? [];
+  for (const sc of refs) push(guidanceForWcag(sc), `wcag:${sc}`, true);
+  return out;
+}
+function guidanceEntriesFor(standard, criterionId, wcagRefs) {
+  return resolveGuidance(standard, criterionId, wcagRefs).map((r2) => r2.entry);
+}
+
+// src/md.ts
+var CODE_SPAN = /`[^`]*`/g;
+var TAG = /<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]*)?\/?>|<!DOCTYPE(?:\s[^<>]*)?>/gi;
+function mdText(s2) {
+  let out = "";
+  let last = 0;
+  CODE_SPAN.lastIndex = 0;
+  for (let m3 = CODE_SPAN.exec(s2); m3; m3 = CODE_SPAN.exec(s2)) {
+    out += escapeTags(s2.slice(last, m3.index)) + m3[0];
+    last = m3.index + m3[0].length;
+  }
+  return out + escapeTags(s2.slice(last));
+}
+function escapeTags(s2) {
+  return s2.replace(TAG, (tag) => `\`${tag}\``);
+}
+function mdLink(text, url) {
+  const label = text.replace(/([\\[\]])/g, "\\$1");
+  if (!isLinkableUrl(url)) return label;
+  const dest = url.replace(/</g, "%3C").replace(/>/g, "%3E");
+  return `[${label}](<${dest}>)`;
 }
 
 // src/sample-propose.ts
@@ -54690,8 +54689,8 @@ var L4 = {
     date: "Date",
     scope: "P\xE9rim\xE8tre",
     files: "fichier(s)",
-    rate: "Taux de r\xE9ussite automatique",
-    note: "Backlog des corrections d\xE9tect\xE9es automatiquement. Les crit\xE8res \xAB \xE0 \xE9valuer \xBB (rendu / jugement) sont adjug\xE9s par l'agent IA (`verify --manual`, de fa\xE7on gat\xE9e), le rendu via `scan` (voir le rapport).",
+    criteria: "Crit\xE8res",
+    rate: "Taux de conformit\xE9",
     none: "Aucune correction automatique \xE0 faire : le moteur statique n'a relev\xE9 aucune non-conformit\xE9.",
     sev: { bloquant: "Bloquant", majeur: "Majeur", mineur: "Mineur" },
     fix: "Correction",
@@ -54725,8 +54724,8 @@ var L4 = {
     date: "Date",
     scope: "Scope",
     files: "file(s)",
-    rate: "Automatic static-check pass rate",
-    note: "Backlog of automatically-detected fixes. The \u201Cto assess\u201D criteria (rendering / judgment) are adjudicated by the AI agent (`verify --manual`, gated), rendering via `scan` (see the report).",
+    criteria: "Criteria",
+    rate: "Conformity rate",
     none: "No automatic fix to do: the static engine found no non-conformity.",
     sev: { bloquant: "Blocking", majeur: "Major", mineur: "Minor" },
     fix: "Fix",
@@ -54821,14 +54820,16 @@ function guidanceExampleBlock(entries, lang) {
   }
   return [];
 }
-function header(r2, lang, title, note = L4[lang].note, ratePct) {
+function header(r2, lang, title, note, standard) {
   const s2 = L4[lang];
+  const t3 = runTally(r2, standard);
   return [
     `# ${title}`,
     "",
     `- **${s2.date}** : ${r2.date}`,
     `- **${s2.scope}** : ${r2.scope.files} ${s2.files} \u2014 ${r2.scope.inputs.join(", ")}`,
-    `- **${s2.rate}** : ${ratePct ?? r2.conformancePct}%`,
+    `- **${s2.criteria}** : ${pageCounts(t3, lang)}`,
+    `- **${s2.rate}** : ${conformityText(conformityStatus(r2, standard), lang)}`,
     "",
     `> ${note}`,
     ""
@@ -54895,8 +54896,7 @@ function toRuleOnSection(r2, standard, lang) {
 function renderPrdDoc(r2, lang = "en", standard = "wcag") {
   const s2 = L4[lang];
   const units = prdUnits(r2, standard, lang);
-  const ratePct = isCore(standard) ? void 0 : packConformancePct(derivePackResults(r2, standard));
-  const out = header(r2, lang, s2.title(standardLabel(standard)), s2.docNote, ratePct);
+  const out = header(r2, lang, s2.title(standardLabel(standard)), s2.docNote, standard);
   if (!units.length) {
     out.push(s2.none, "");
     return out.join("\n");
@@ -56344,7 +56344,7 @@ function recomputeTallies(a2) {
   }
   const decided = a2.criteria.filter((c) => c.status === "NC" || c.status === "C" && !isAdjudicated(c.decidedBy));
   const conform = decided.filter((c) => c.status === "C").length;
-  a2.conformancePct = decided.length === 0 ? 100 : Math.round(conform / decided.length * 100);
+  a2.automaticPassRatePct = decided.length === 0 ? 100 : Math.round(conform / decided.length * 100);
 }
 var residualScanReason = () => "Rendering criterion \u2014 decide on the rendered DOM (`scan`).";
 var residualUndecidableReason = () => "Left as an explicit residual risk (not decidable from the available evidence).";
@@ -56900,13 +56900,442 @@ function hydrateAdjudication(adj, audit, opts = {}) {
   }
 }
 
+// src/pages-report.ts
+var PAGES_REPORT_MARKER = "ultra11y:pages-report";
+function pagesReportMarker(standard) {
+  return `<!-- ${PAGES_REPORT_MARKER} v="1" standard="${standard}" -->`;
+}
+function isPagesReport(md) {
+  return md.slice(0, 400).includes(`<!-- ${PAGES_REPORT_MARKER}`);
+}
+var MARK2 = { C: "C", NC: "NC", NA: "\u2014", manual: "?" };
+var L5 = {
+  fr: {
+    docTitle: "Rapport d'accessibilit\xE9 page par page",
+    indexTitle: "Rapport page par page \u2014 index",
+    date: "Date",
+    standard: "R\xE9f\xE9rentiel",
+    pagesCount: "Pages",
+    journeyStatesCount: "\xC9tats de parcours",
+    outOfSampleCount: "Routes hors \xE9chantillon",
+    kindsNote: "Les lignes marqu\xE9es \xAB \xE9tat de parcours \xBB ou \xAB hors \xE9chantillon \xBB ne sont pas des pages de l'\xE9chantillon : leurs constats comptent pour leur crit\xE8re, mais elles n'entrent ni dans le nombre de pages ni dans le taux moyen.",
+    page: "Page",
+    url: "URL",
+    basis: "Base",
+    snapshot: "instantan\xE9",
+    source: "source",
+    capturedAt: "Captur\xE9 le",
+    viewport: "Fen\xEAtre",
+    producer: "Producteur",
+    auth: "Authentification requise",
+    packRate: "Taux de conformit\xE9 de la page",
+    // The index has its own, shorter header — the sheet's label is a full sentence and would
+    // wreck an eight-column table. Until the audit is validated the column holds counts.
+    countsShort: "Crit\xE8res",
+    packRateShort: "Taux (conformes \xF7 d\xE9cid\xE9s)",
+    pageNotValidated: "non valid\xE9 \u2014 taux indisponible",
+    packRateNote: "crit\xE8res conformes \xF7 (conformes + non conformes) ; les non applicables n'y entrent pas",
+    tally: (c, nc, na, m3) => `${c} conforme(s) \xB7 ${nc} non conforme(s) \xB7 ${na} non applicable(s) \xB7 ${m3} \xE0 \xE9valuer`,
+    coverage: (decided, total) => `Couverture : ${decided}/${total} crit\xE8re(s) d\xE9cid\xE9(s), ${total - decided} \xE0 \xE9valuer. Une couverture n'est pas un taux de conformit\xE9.`,
+    tests: "Tests",
+    screenshotAlt: (n) => `Capture d'\xE9cran de la page ${n}`,
+    noScreenshot: "Aucune capture d'\xE9cran pour cette page (le producteur n'en a pas fourni) \u2014 le tier pixel est donc inactif ici.",
+    gridTitle: "Grille des crit\xE8res",
+    gridNote: "`C` conforme \xB7 `NC` non conforme \xB7 `\u2014` non applicable \xB7 `?` \xE0 \xE9valuer.",
+    criterion: "Crit\xE8re",
+    status: "Statut",
+    ncTitle: "Non-conformit\xE9s",
+    recTitle: "Recommandations (non normatives)",
+    recNote: "Bonnes pratiques sans test normatif en \xE9chec : elles ne rendent aucun crit\xE8re non conforme.",
+    noNc: "Aucune non-conformit\xE9 d\xE9tect\xE9e sur cette page par le moteur. Les crit\xE8res \xAB \xE0 \xE9valuer \xBB restent \xE0 trancher.",
+    sourceWarn: "Cette page n'a **pas** d'instantan\xE9 : ses constats proviennent du code. L'absence de constat n'y vaut donc PAS conformit\xE9 \u2014 les crit\xE8res non d\xE9cid\xE9s restent \xAB \xE0 \xE9valuer \xBB.",
+    manualWarn: "Un crit\xE8re \xAB \xE0 \xE9valuer \xBB n'est ni conforme ni non conforme : personne ne l'a encore tranch\xE9. Les crit\xE8res de jugement s'adjugent avec `verify --manual`, ceux \xAB \xE0 restituer \xBB avec `scan`.",
+    unattributed: (n) => `${n} constat(s) ne sont rattach\xE9s \xE0 aucune page (code partag\xE9, fichier hors routes). Ils sont compt\xE9s dans l'audit global et ne sont jamais r\xE9partis d'office sur les pages.`,
+    sheet: "Fiche",
+    blocking: "Bloquant",
+    major: "Majeur",
+    minor: "Mineur",
+    indexNote: "Une fiche par page, avec le nombre de crit\xE8res par statut. Un crit\xE8re \xE0 \xE9valuer ne vaut NI conformit\xE9 NI non-conformit\xE9.",
+    packIndexNote: "Une fiche par page. `X % (c/d)` : crit\xE8res conformes \xF7 crit\xE8res d\xE9cid\xE9s (conformes + non conformes) sur la page, la formule RGAA du taux d'une page. Un crit\xE8re sans sujet sur la page sort du calcul."
+  },
+  en: {
+    docTitle: "Page-by-page accessibility report",
+    indexTitle: "Page-by-page report \u2014 index",
+    date: "Date",
+    standard: "Standard",
+    pagesCount: "Pages",
+    journeyStatesCount: "Journey states",
+    outOfSampleCount: "Routes outside the sample",
+    kindsNote: "Rows marked \u201Cjourney state\u201D or \u201Coutside the sample\u201D are not pages of the sample: their findings count against their criterion, but they enter neither the page count nor the mean rate.",
+    page: "Page",
+    url: "URL",
+    basis: "Basis",
+    snapshot: "snapshot",
+    source: "source",
+    capturedAt: "Captured at",
+    viewport: "Viewport",
+    producer: "Producer",
+    auth: "Authentication required",
+    packRate: "Page conformance rate",
+    countsShort: "Criteria",
+    packRateShort: "Rate (conforming \xF7 decided)",
+    pageNotValidated: "not validated \u2014 rate unavailable",
+    packRateNote: "conforming criteria \xF7 (conforming + non-conforming); the not-applicable ones do not enter it",
+    tally: (c, nc, na, m3) => `${c} conforming \xB7 ${nc} non-conforming \xB7 ${na} not applicable \xB7 ${m3} to assess`,
+    coverage: (decided, total) => `Coverage: ${decided}/${total} criteria decided, ${total - decided} to assess. Coverage is not a conformity rate.`,
+    tests: "Tests",
+    screenshotAlt: (n) => `Screenshot of the ${n} page`,
+    noScreenshot: "No screenshot for this page (the producer supplied none) \u2014 the pixel tier is therefore inactive here.",
+    gridTitle: "Criteria grid",
+    gridNote: "`C` conforming \xB7 `NC` non-conforming \xB7 `\u2014` not applicable \xB7 `?` to assess.",
+    criterion: "Criterion",
+    status: "Status",
+    ncTitle: "Non-conformities",
+    recTitle: "Recommendations (non-normative)",
+    recNote: "Good practices with no failing normative test: they never make a criterion non-conforming.",
+    noNc: "No non-conformity detected on this page by the engine. The criteria left to assess are still open.",
+    sourceWarn: "This page has **no** snapshot: its findings come from the code. The absence of a finding therefore does NOT mean conforming \u2014 undecided criteria stay \u201Cto assess\u201D.",
+    manualWarn: "A criterion \u201Cto assess\u201D is neither conforming nor non-conforming: nobody has ruled on it yet. Judgment criteria are adjudicated with `verify --manual`, needs-rendering ones with `scan`.",
+    unattributed: (n) => `${n} finding(s) are attributed to no page (shared code, file outside any route). They are counted in the overall audit and are never spread across pages.`,
+    sheet: "Sheet",
+    blocking: "Blocking",
+    major: "Major",
+    minor: "Minor",
+    indexNote: "One sheet per page, with its criteria per status. A criterion to assess is NEITHER conformity NOR non-conformity.",
+    packIndexNote: "One sheet per page. `X % (c/d)`: conforming criteria \xF7 decided criteria (conforming + non-conforming) on the page, the RGAA formula for a page's rate. A criterion with no subject on the page leaves the calculation."
+  }
+};
+function pageCriterionRows(result, page, standard, lang) {
+  if (isCore(standard)) {
+    return [...page.criteria].sort((a2, b) => compareSC(a2.id, b.id)).map((c) => ({
+      id: c.id,
+      label: `${c.id} ${scTitle(c.id, lang) ?? ""}`.trim(),
+      group: c.guideline,
+      status: c.status,
+      tests: [],
+      decidedBy: c.decidedBy,
+      ...c.auditor ? { auditor: c.auditor } : {},
+      ...c.inapplicable ? { inapplicable: true } : {}
+    }));
+  }
+  const pack = loadPack(standard);
+  const byId2 = new Map(derivePackResults(pageView(result, page), standard, page.id).map((r2) => [r2.id, r2]));
+  return pack.criteria.map((pc) => {
+    const result2 = byId2.get(pc.id);
+    const provisionalNa = result2 ? isProvisionalJudgmentInapplicable(result2, pc) : false;
+    return {
+      id: pc.id,
+      label: `${pc.id} \u2014 ${titlePlain(pack, pc, lang)}`,
+      group: `${pc.theme}. ${themeName(pack, pc.theme, lang) ?? ""}`.trim(),
+      status: provisionalNa ? "manual" : result2?.status ?? "manual",
+      tests: packTestIds(pack, pc.id),
+      decidedBy: result2?.decidedBy,
+      ...result2?.auditor ? { auditor: result2.auditor } : {},
+      ...result2?.inapplicable && !provisionalNa ? { inapplicable: true } : {}
+    };
+  });
+}
+function pagesForStandard(result, pages, standard, lang) {
+  if (isCore(standard)) return pages;
+  const conformity = conformityStatus(result, standard);
+  return pages.map((p2) => {
+    const rows = pageCriterionRows(result, p2, standard, lang);
+    const cov = pageCoverage(rows);
+    return {
+      ...p2,
+      criteria: rows.map((r2) => ({
+        id: r2.id,
+        guideline: r2.group,
+        status: r2.status,
+        findings: [],
+        ...r2.decidedBy ? { decidedBy: r2.decidedBy } : {}
+      })),
+      automaticPassRatePct: automaticPagePct(rows),
+      conformanceRatePct: pageRate(rows, conformity)?.pct ?? null,
+      decided: cov.decided,
+      total: cov.total
+    };
+  });
+}
+function pageTally(rows) {
+  return {
+    c: rows.filter((r2) => r2.status === "C").length,
+    nc: rows.filter((r2) => r2.status === "NC").length,
+    // No row carries `NA` any more (INAPPLICABLE_STATUS); this counts the conformities
+    // reached for want of a subject, and it is a SUBSET of `c` rather than a fourth bucket
+    // (same predicate as src/report.ts tallyRows).
+    na: rows.filter((r2) => r2.status === "C" && r2.inapplicable).length,
+    manual: rows.filter((r2) => r2.status === "manual").length
+  };
+}
+function pageTallyNote(t3, lang) {
+  return L5[lang].tally(t3.c, t3.nc, t3.na, t3.manual);
+}
+function pageCoverage(rows) {
+  const t3 = pageTally(rows);
+  return { decided: t3.c + t3.nc, total: rows.length };
+}
+function conformanceRate(t3) {
+  const validated = Math.max(0, t3.c - t3.na);
+  const applicable = validated + t3.nc + t3.manual;
+  return {
+    // An empty denominator is never published: `conformityStatus` answers `nothing-applicable`
+    // before this percentage is read.
+    pct: applicable === 0 ? 100 : Math.round(validated / applicable * 100),
+    validated,
+    applicable,
+    na: t3.na,
+    open: t3.manual,
+    decided: t3.c + t3.nc,
+    total: t3.c + t3.nc + t3.manual
+  };
+}
+function pageRate(rows, conformity) {
+  return conformity.status === "available" && isHumanGrid(rows) ? packPageRate(pageTally(rows)) : null;
+}
+function pageStanding(rows, conformity, lang) {
+  const rate = pageRate(rows, conformity);
+  return rate ? formatRate(rate.pct, rate.validated, rate.decided) : pageCounts(pageTally(rows), lang);
+}
+function renderPageReport(result, page, opts = {}) {
+  const standard = opts.standard ?? CORE2;
+  const lang = opts.lang ?? "en";
+  const h3 = opts.heading ?? "##";
+  const s2 = L5[lang];
+  const out = [];
+  out.push(`${h3} ${pageLabel(page, lang)}${page.auth ? " \u{1F512}" : ""}`, "");
+  const meta2 = [];
+  meta2.push(`- **${s2.url}** : \`${page.url}\``);
+  meta2.push(`- **${s2.basis}** : ${basisLabel(page.basis, lang)}`);
+  if (page.auth) meta2.push(`- **${s2.auth}** : \u2705`);
+  out.push(...meta2);
+  const rows = pageCriterionRows(result, page, standard, lang);
+  const t3 = pageTally(rows);
+  const cov = pageCoverage(rows);
+  const conformity = conformityStatus(result, standard);
+  out.push(
+    pageRate(rows, conformity) ? `- **${s2.packRate}** : **${pageStanding(rows, conformity, lang)}** _(${s2.packRateNote} ; ${conformityNotice(conformity, lang)})_` : `- **${s2.packRate}** : ${conformity.status === "available" ? s2.pageNotValidated : unavailableLabel(conformity, lang)}`
+  );
+  out.push(`- ${pageTallyNote(t3, lang)}`);
+  out.push(`- ${s2.coverage(cov.decided, cov.total)}`, "");
+  if (page.basis !== "snapshot") out.push(`> \u26A0\uFE0F ${page.basis === "loading" ? pageBasisWarning("loading", lang) : s2.sourceWarn}`, "");
+  const shot = opts.screenshots?.get(page.id);
+  if (shot) out.push(`![${s2.screenshotAlt(page.name)}](${shot})`, "");
+  else out.push(`_${s2.noScreenshot}_`, "");
+  const refused = opts.evidenceNotice?.(page.id) ?? [];
+  if (refused.length) out.push(...refused, "");
+  const withTests = rows.some((r2) => r2.tests.length);
+  out.push(`${h3}# ${s2.gridTitle}`, "", `> ${s2.gridNote}`, "");
+  out.push(withTests ? `| ${s2.criterion} | ${s2.tests} | ${s2.status} |` : `| ${s2.criterion} | ${s2.status} |`);
+  out.push(withTests ? "| --- | --- | --- |" : "| --- | --- |");
+  let group = "";
+  for (const row of rows) {
+    if (row.group !== group) {
+      group = row.group;
+      out.push(withTests ? `| **${group}** | | |` : `| **${group}** | |`);
+    }
+    const mark = `${MARK2[row.status]}${ruledMark(row.decidedBy, row.status)}`;
+    if (withTests) out.push(`| ${row.label} | ${row.tests.map((t4) => `\`${t4}\``).join(" ")} | ${mark} |`);
+    else out.push(`| ${row.label} | ${mark} |`);
+  }
+  out.push("", `> ${s2.manualWarn}`, "");
+  if (rows.some((r2) => r2.decidedBy === "agent" && r2.status === "C")) out.push(`> ${agentMarkNote(lang)}`, "");
+  if (rows.some((r2) => r2.decidedBy === "human" && r2.status === "C")) out.push(`> ${humanMarkNote(lang)}`, "");
+  const units = prdUnits(pageView(result, page), standard, lang);
+  const ncUnits = units.filter((u2) => !u2.advisory);
+  const advUnits = units.filter((u2) => u2.advisory);
+  const unit = { heading: `${h3}##`, collapse: true, ...opts.cropFor ? { cropFor: opts.cropFor } : {} };
+  out.push(`${h3}# ${s2.ncTitle}`, "");
+  if (!ncUnits.length) out.push(s2.noNc, "");
+  else for (const u2 of ncUnits) out.push(...renderAuditorUnit(u2, standard, lang, unit));
+  if (advUnits.length) {
+    out.push(`${h3}# \u{1F4A1} ${s2.recTitle}`, "", `> ${s2.recNote}`, "");
+    for (const u2 of advUnits) out.push(...renderAuditorUnit(u2, standard, lang, unit));
+  }
+  return out.join("\n");
+}
+function header2(result, pages, standard, lang, title) {
+  const s2 = L5[lang];
+  const states = pages.filter((p2) => p2.kind === "journey-state").length;
+  const outOfSample = pages.filter((p2) => p2.kind === "out-of-sample").length;
+  return [
+    pagesReportMarker(standard),
+    "",
+    `# ${title}`,
+    "",
+    `- **${s2.date}** : ${result.date}`,
+    `- **${s2.standard}** : ${isCore(standard) ? "WCAG 2.2 AA" : loadPack(standard).name}`,
+    // The sample's pages counted as pages; journey states and stray routes beside them (#232).
+    `- **${s2.pagesCount}** : ${samplePages(pages).length}`,
+    ...outOfSample ? [`- **${s2.outOfSampleCount}** : ${outOfSample}`] : [],
+    ...states ? [`- **${s2.journeyStatesCount}** : ${states}`] : [],
+    ""
+  ];
+}
+function renderPagesIndex(result, pages, opts = {}) {
+  const standard = opts.standard ?? CORE2;
+  const lang = opts.lang ?? "en";
+  const s2 = L5[lang];
+  const out = header2(result, pages, standard, lang, s2.indexTitle);
+  const conformity = conformityStatus(result, standard);
+  const rated = conformity.status === "available";
+  out.push(`> ${conformityNotice(conformity, lang)}`, "", `> ${rated ? s2.packIndexNote : s2.indexNote}`, "");
+  if (pages.some((p2) => p2.kind)) out.push(`> ${s2.kindsNote}`, "");
+  out.push(`| ${s2.page} | ${s2.url} | ${s2.basis} | ${rated ? s2.packRateShort : s2.countsShort} | ${s2.blocking} | ${s2.major} | ${s2.minor} | ${s2.sheet} |`);
+  out.push("| --- | --- | --- | --- | --- | --- | --- | --- |");
+  for (const p2 of pages) {
+    const rows = pageCriterionRows(result, p2, standard, lang);
+    const nc = [...p2.findings, ...(result.packFindings ?? []).filter((f2) => f2.page === p2.id)].filter((f2) => !f2.advisory);
+    const href = opts.hrefs?.get(p2.id);
+    out.push(
+      `| ${pageLabel(p2, lang)}${p2.auth ? " \u{1F512}" : ""} | \`${p2.url}\` | ${basisLabel(p2.basis, lang)} | ${pageStanding(rows, conformity, lang)} | ${nc.filter((f2) => f2.severity === "bloquant").length} | ${nc.filter((f2) => f2.severity === "majeur").length} | ${nc.filter((f2) => f2.severity === "mineur").length} | ${href ? `[${p2.id}](${href})` : p2.id} |`
+    );
+  }
+  out.push("");
+  const orphans = unattributedFindings(result);
+  if (orphans.length) out.push(`> ${s2.unattributed(orphans.length)}`, "");
+  return out.join("\n");
+}
+function renderPagesDocument(result, pages, opts = {}) {
+  const standard = opts.standard ?? CORE2;
+  const lang = opts.lang ?? "en";
+  const out = [renderPagesIndex(result, pages, { ...opts, standard, lang })];
+  for (const p2 of pages) out.push(renderPageReport(result, p2, { ...opts, standard, lang, heading: "##" }));
+  return out.join("\n");
+}
+function renderPageDocument(result, page, opts = {}) {
+  const standard = opts.standard ?? CORE2;
+  const lang = opts.lang ?? "en";
+  const s2 = L5[lang];
+  const out = [pagesReportMarker(standard), "", `# ${s2.docTitle} \u2014 ${pageLabel(page, lang)}`, "", `- **${s2.date}** : ${result.date}`, ""];
+  out.push(renderPageReport(result, page, { ...opts, standard, lang, heading: "##" }));
+  return out.join("\n");
+}
+
+// src/conformity.ts
+function humanOf(row) {
+  return row.decidedBy === "human" ? auditorOf(row) : void 0;
+}
+var isDecided = (row) => row.status === "C" || row.status === "NC";
+function isHumanGrid(rows) {
+  return rows.length > 0 && rows.every((row) => isDecided(row) && humanOf(row) !== void 0);
+}
+function runRows(result, standard) {
+  if (isCore(standard)) return result.criteria;
+  return derivePackResults(result, standard).map((row) => {
+    if (!isProvisionalJudgmentInapplicable(row)) return row;
+    const { inapplicable: _absence, ...open } = row;
+    return { ...open, status: "manual" };
+  });
+}
+function runTally(result, standard) {
+  return pageTally(runRows(result, standard));
+}
+function conformityStatus(result, standard) {
+  const rows = runRows(result, standard);
+  const open = rows.filter((row) => !isDecided(row)).length;
+  const humanDecided = rows.filter((row) => isDecided(row) && humanOf(row)).length;
+  const unavailable = (reason, pendingPages) => ({
+    status: "unavailable",
+    validation: reason === "nothing-applicable" ? "validated" : "not-validated",
+    reason,
+    humanDecided,
+    open,
+    total: rows.length,
+    ...pendingPages?.length ? { pendingPages } : {}
+  });
+  if (isCore(standard)) return unavailable("no-regulatory-rate");
+  if (open > 0) return unavailable("open-criteria");
+  if (!isHumanGrid(rows)) return unavailable("not-human-validated");
+  const pages = samplePages(pagesOf(result));
+  const unread = pages.filter((page) => page.basis !== "snapshot").map((page) => page.id);
+  const missed = (result.scope.redirected ?? []).map((page) => page.id);
+  if (!pages.length || unread.length || missed.length || result.scope.diff || result.scope.truncated)
+    return unavailable("incomplete-scope", [...unread, ...missed]);
+  const auditors = /* @__PURE__ */ new Map();
+  const note = (list) => {
+    for (const row of list) {
+      const who = humanOf(row);
+      if (who) auditors.set(`${who.name}\0${who.organisation ?? ""}`, who);
+    }
+  };
+  note(rows);
+  const sampleIds = new Set(pages.map((page) => page.id));
+  const grids = derivePages(result, pagesOf(result)).filter((page) => sampleIds.has(page.id)).map((page) => ({ id: page.id, rows: pageCriterionRows(result, page, standard, "en") }));
+  const openPages = grids.filter((grid) => grid.rows.some((row) => !isDecided(row))).map((grid) => grid.id);
+  if (openPages.length) return unavailable("open-criteria", openPages);
+  const unvalidated = grids.filter((grid) => !isHumanGrid(grid.rows)).map((grid) => grid.id);
+  if (unvalidated.length) return unavailable("not-human-validated", unvalidated);
+  for (const grid of grids) note(grid.rows);
+  const rate = conformanceRate(pageTally(rows));
+  if (rate.applicable === 0) return unavailable("nothing-applicable");
+  return {
+    status: "available",
+    validation: "validated",
+    pct: rate.pct,
+    validated: rate.validated,
+    applicable: rate.applicable,
+    na: rate.na,
+    scope: { criteria: rows.length, pages: pages.map(({ id, name, url }) => ({ id, name, url })) },
+    date: result.date,
+    auditors: [...auditors.values()]
+  };
+}
+var L6 = {
+  fr: {
+    unavailable: "non valid\xE9 \u2014 taux indisponible",
+    noneApplicable: "valid\xE9, aucun crit\xE8re applicable \u2014 taux indisponible",
+    progress: (human, total, open) => `${human}/${total} crit\xE8re(s) confirm\xE9(s) par un auditeur nomm\xE9, ${open} \xE0 \xE9valuer`,
+    scope: "p\xE9rim\xE8tre incomplet",
+    pages: (n) => `${n} page(s) \xE0 compl\xE9ter`,
+    rate: (pct2, v2, a2) => `${pct2} % (${v2} \xF7 ${a2})`,
+    proof: (who, criteria, pages, date) => `grille compl\xE8te valid\xE9e par ${who} ; ${criteria} crit\xE8res sur ${pages} page(s) ; audit du ${date}`
+  },
+  en: {
+    unavailable: "not validated \u2014 rate unavailable",
+    noneApplicable: "validated, no applicable criterion \u2014 rate unavailable",
+    progress: (human, total, open) => `${human}/${total} criteria confirmed by a named auditor, ${open} to assess`,
+    scope: "incomplete scope",
+    pages: (n) => `${n} page(s) to complete`,
+    rate: (pct2, v2, a2) => `${pct2}% (${v2} \xF7 ${a2})`,
+    proof: (who, criteria, pages, date) => `complete grid validated by ${who}; ${criteria} criteria over ${pages} page(s); audit of ${date}`
+  }
+};
+function unavailableLabel(c, lang) {
+  return c.reason === "nothing-applicable" ? L6[lang].noneApplicable : L6[lang].unavailable;
+}
+function unavailableReason(c, lang) {
+  const s2 = L6[lang];
+  return [
+    s2.progress(c.humanDecided, c.total, c.open),
+    c.reason === "incomplete-scope" ? s2.scope : "",
+    c.pendingPages?.length ? s2.pages(c.pendingPages.length) : ""
+  ].filter(Boolean).join(" ; ");
+}
+function conformityText(c, lang) {
+  return c.status === "available" ? L6[lang].rate(c.pct, c.validated, c.applicable) : unavailableLabel(c, lang);
+}
+function conformityNotice(c, lang) {
+  return c.status === "available" ? conformityProof(c, lang) : `${unavailableLabel(c, lang)} (${unavailableReason(c, lang)})`;
+}
+function conformityProof(c, lang) {
+  const who = c.auditors.map((a2) => a2.organisation ? `${a2.name} (${a2.organisation})` : a2.name).join(", ");
+  return L6[lang].proof(who, c.scope.criteria, c.scope.pages.length, c.date);
+}
+
 // src/standards/document.ts
 function isPackAudit(v2) {
   const d2 = v2;
   return !!d2 && d2.tool === "ultra11y" && d2.kind === "pack-audit" && typeof d2.standard === "string" && d2.standard !== CORE_KEY && typeof d2.core === "object" && d2.core !== null;
 }
 function unwrapAudit(v2) {
-  return isPackAudit(v2) ? v2.core : v2;
+  return renameLegacyRate(isPackAudit(v2) ? v2.core : v2);
+}
+function renameLegacyRate(audit) {
+  const a2 = audit;
+  if (!a2 || typeof a2 !== "object" || a2.tool !== "ultra11y" || !("conformancePct" in a2)) return audit;
+  const { conformancePct, ...rest } = a2;
+  return { automaticPassRatePct: conformancePct, ...rest };
 }
 function isCurrentAudit(r2) {
   const a2 = r2;
@@ -56991,7 +57420,8 @@ function packAuditDocument(input, packKey, lang) {
     criteria,
     findings,
     residualRisks,
-    conformancePct: packConformancePct(derived),
+    automaticPassRatePct: packAutomaticPassRatePct(derived),
+    conformity: conformityStatus(audit, packKey),
     core: audit
   };
 }
@@ -57160,326 +57590,6 @@ function decide(payload, deps = {}) {
 // src/report.ts
 import { copyFileSync as copyFileSync2, existsSync as existsSync21, mkdirSync as mkdirSync9, writeFileSync as writeFileSync8 } from "fs";
 import { dirname as dirname12, join as join20, relative as relative9 } from "path";
-
-// src/pages-report.ts
-var PAGES_REPORT_MARKER = "ultra11y:pages-report";
-function pagesReportMarker(standard) {
-  return `<!-- ${PAGES_REPORT_MARKER} v="1" standard="${standard}" -->`;
-}
-function isPagesReport(md) {
-  return md.slice(0, 400).includes(`<!-- ${PAGES_REPORT_MARKER}`);
-}
-var MARK2 = { C: "C", NC: "NC", NA: "\u2014", manual: "?" };
-var L5 = {
-  fr: {
-    docTitle: "Rapport d'accessibilit\xE9 page par page",
-    indexTitle: "Rapport page par page \u2014 index",
-    date: "Date",
-    standard: "R\xE9f\xE9rentiel",
-    pagesCount: "Pages",
-    journeyStatesCount: "\xC9tats de parcours",
-    outOfSampleCount: "Routes hors \xE9chantillon",
-    kindsNote: "Les lignes marqu\xE9es \xAB \xE9tat de parcours \xBB ou \xAB hors \xE9chantillon \xBB ne sont pas des pages de l'\xE9chantillon : leurs constats comptent pour leur crit\xE8re, mais elles n'entrent ni dans le nombre de pages ni dans le taux moyen.",
-    page: "Page",
-    url: "URL",
-    basis: "Base",
-    snapshot: "instantan\xE9",
-    source: "source",
-    capturedAt: "Captur\xE9 le",
-    viewport: "Fen\xEAtre",
-    producer: "Producteur",
-    auth: "Authentification requise",
-    rate: "Taux de r\xE9ussite automatique (v\xE9rifications statiques)",
-    packRate: "Taux de conformit\xE9 de la page",
-    // The index has its own, shorter header — the sheet's label is a full sentence and would
-    // wreck an eight-column table. Kept as a SEPARATE key: editing `rate` in place would
-    // silently reword the sheet bullet too.
-    rateShort: "Taux (crit\xE8res d\xE9cid\xE9s)",
-    packRateShort: "Taux (conformes \xF7 d\xE9cid\xE9s)",
-    rateNote: "sous-ensemble d\xE9cidable : C \xF7 (C + NC)",
-    packRateNote: "crit\xE8res conformes \xF7 (conformes + non conformes) ; ni les non applicables ni ceux \xE0 \xE9valuer n'y entrent",
-    tally: (c, nc, na, m3) => `${c} conforme(s) \xB7 ${nc} non conforme(s) \xB7 ${na} non applicable(s) \xB7 ${m3} \xE0 \xE9valuer`,
-    coverage: (decided, total) => `Couverture : ${decided}/${total} crit\xE8re(s) \xE9valu\xE9(s) \u2014 le taux ci-dessus ne porte que sur eux, et ne dit rien des ${total - decided} autres.`,
-    packCoverage: (decided, total) => `Couverture : ${decided}/${total} crit\xE8re(s) \xE9valu\xE9(s). Tant qu'il en reste ${total - decided} \xE0 \xE9valuer, le taux ci-dessus est provisoire : il peut encore monter ou baisser.`,
-    tests: "Tests",
-    screenshotAlt: (n) => `Capture d'\xE9cran de la page ${n}`,
-    noScreenshot: "Aucune capture d'\xE9cran pour cette page (le producteur n'en a pas fourni) \u2014 le tier pixel est donc inactif ici.",
-    gridTitle: "Grille des crit\xE8res",
-    gridNote: "`C` conforme \xB7 `NC` non conforme \xB7 `\u2014` non applicable \xB7 `?` \xE0 \xE9valuer.",
-    criterion: "Crit\xE8re",
-    status: "Statut",
-    ncTitle: "Non-conformit\xE9s",
-    recTitle: "Recommandations (non normatives)",
-    recNote: "Bonnes pratiques sans test normatif en \xE9chec : elles ne rendent aucun crit\xE8re non conforme et n'entrent pas dans le taux.",
-    noNc: "Aucune non-conformit\xE9 d\xE9tect\xE9e sur cette page par le moteur. Les crit\xE8res \xAB \xE0 \xE9valuer \xBB restent \xE0 trancher.",
-    sourceWarn: "Cette page n'a **pas** d'instantan\xE9 : ses constats proviennent du code. L'absence de constat n'y vaut donc PAS conformit\xE9 \u2014 les crit\xE8res non d\xE9cid\xE9s restent \xAB \xE0 \xE9valuer \xBB.",
-    manualWarn: "Un crit\xE8re \xAB \xE0 \xE9valuer \xBB n'est ni conforme ni non conforme : personne ne l'a encore tranch\xE9. Les crit\xE8res de jugement s'adjugent avec `verify --manual`, ceux \xAB \xE0 restituer \xBB avec `scan`.",
-    unattributed: (n) => `${n} constat(s) ne sont rattach\xE9s \xE0 aucune page (code partag\xE9, fichier hors routes). Ils sont compt\xE9s dans l'audit global et ne sont jamais r\xE9partis d'office sur les pages.`,
-    sheet: "Fiche",
-    blocking: "Bloquant",
-    major: "Majeur",
-    minor: "Mineur",
-    indexNote: "Une fiche par page. `X % (d/t)` : le taux ne porte que sur les `d` crit\xE8res d\xE9cid\xE9s sur `t` \u2014 il ne dit rien des autres. `\u2014` signifie qu'aucun crit\xE8re n'a \xE9t\xE9 d\xE9cid\xE9 sur cette page, et ne vaut donc NI conformit\xE9 NI non-conformit\xE9.",
-    packIndexNote: "Une fiche par page. `X % (c/d)` : crit\xE8res conformes \xF7 crit\xE8res d\xE9cid\xE9s (conformes + non conformes) sur la page, la formule RGAA du taux d'une page. Un crit\xE8re sans sujet sur la page sort du calcul, un crit\xE8re \xE0 \xE9valuer aussi : tant qu'il en reste, leur nombre suit le taux, marqu\xE9 provisoire. `\u2014` signifie qu'aucun crit\xE8re n'a \xE9t\xE9 d\xE9cid\xE9 sur cette page, et ne vaut donc NI conformit\xE9 NI non-conformit\xE9."
-  },
-  en: {
-    docTitle: "Page-by-page accessibility report",
-    indexTitle: "Page-by-page report \u2014 index",
-    date: "Date",
-    standard: "Standard",
-    pagesCount: "Pages",
-    journeyStatesCount: "Journey states",
-    outOfSampleCount: "Routes outside the sample",
-    kindsNote: "Rows marked \u201Cjourney state\u201D or \u201Coutside the sample\u201D are not pages of the sample: their findings count against their criterion, but they enter neither the page count nor the mean rate.",
-    page: "Page",
-    url: "URL",
-    basis: "Basis",
-    snapshot: "snapshot",
-    source: "source",
-    capturedAt: "Captured at",
-    viewport: "Viewport",
-    producer: "Producer",
-    auth: "Authentication required",
-    rate: "Automatic static-check pass rate",
-    packRate: "Page conformance rate",
-    rateShort: "Rate (decided criteria)",
-    packRateShort: "Rate (conforming \xF7 decided)",
-    rateNote: "decidable subset: C \xF7 (C + NC)",
-    packRateNote: "conforming criteria \xF7 (conforming + non-conforming); neither the not-applicable ones nor those still to assess enter it",
-    tally: (c, nc, na, m3) => `${c} conforming \xB7 ${nc} non-conforming \xB7 ${na} not applicable \xB7 ${m3} to assess`,
-    coverage: (decided, total) => `Coverage: ${decided}/${total} criteria assessed \u2014 the rate above covers only those, and says nothing about the other ${total - decided}.`,
-    packCoverage: (decided, total) => `Coverage: ${decided}/${total} criteria assessed. While ${total - decided} remain to assess, the rate above is provisional: it can still rise or fall.`,
-    tests: "Tests",
-    screenshotAlt: (n) => `Screenshot of the ${n} page`,
-    noScreenshot: "No screenshot for this page (the producer supplied none) \u2014 the pixel tier is therefore inactive here.",
-    gridTitle: "Criteria grid",
-    gridNote: "`C` conforming \xB7 `NC` non-conforming \xB7 `\u2014` not applicable \xB7 `?` to assess.",
-    criterion: "Criterion",
-    status: "Status",
-    ncTitle: "Non-conformities",
-    recTitle: "Recommendations (non-normative)",
-    recNote: "Good practices with no failing normative test: they never make a criterion non-conforming and do not enter the rate.",
-    noNc: "No non-conformity detected on this page by the engine. The criteria left to assess are still open.",
-    sourceWarn: "This page has **no** snapshot: its findings come from the code. The absence of a finding therefore does NOT mean conforming \u2014 undecided criteria stay \u201Cto assess\u201D.",
-    manualWarn: "A criterion \u201Cto assess\u201D is neither conforming nor non-conforming: nobody has ruled on it yet. Judgment criteria are adjudicated with `verify --manual`, needs-rendering ones with `scan`.",
-    unattributed: (n) => `${n} finding(s) are attributed to no page (shared code, file outside any route). They are counted in the overall audit and are never spread across pages.`,
-    sheet: "Sheet",
-    blocking: "Blocking",
-    major: "Major",
-    minor: "Minor",
-    indexNote: "One sheet per page. `X % (d/t)`: the rate covers only the `d` criteria decided out of `t` \u2014 it says nothing about the others. `\u2014` means no criterion was decided on this page, so it is NEITHER conformity NOR non-conformity.",
-    packIndexNote: "One sheet per page. `X % (c/d)`: conforming criteria \xF7 decided criteria (conforming + non-conforming) on the page, the RGAA formula for a page's rate. A criterion with no subject on the page leaves the calculation, and so does one still to assess: while any remain, their count follows the rate, marked provisional. `\u2014` means no criterion was decided on this page, so it is NEITHER conformity NOR non-conformity."
-  }
-};
-function pageCriterionRows(result, page, standard, lang) {
-  if (isCore(standard)) {
-    return [...page.criteria].sort((a2, b) => compareSC(a2.id, b.id)).map((c) => ({
-      id: c.id,
-      label: `${c.id} ${scTitle(c.id, lang) ?? ""}`.trim(),
-      group: c.guideline,
-      status: c.status,
-      tests: [],
-      decidedBy: c.decidedBy,
-      ...c.inapplicable ? { inapplicable: true } : {}
-    }));
-  }
-  const pack = loadPack(standard);
-  const byId2 = new Map(derivePackResults(pageView(result, page), standard, page.id).map((r2) => [r2.id, r2]));
-  return pack.criteria.map((pc) => {
-    const result2 = byId2.get(pc.id);
-    const provisionalNa = result2 ? isProvisionalJudgmentInapplicable(result2, pc) : false;
-    return {
-      id: pc.id,
-      label: `${pc.id} \u2014 ${titlePlain(pack, pc, lang)}`,
-      group: `${pc.theme}. ${themeName(pack, pc.theme, lang) ?? ""}`.trim(),
-      status: provisionalNa ? "manual" : result2?.status ?? "manual",
-      tests: packTestIds(pack, pc.id),
-      decidedBy: result2?.decidedBy,
-      ...result2?.inapplicable && !provisionalNa ? { inapplicable: true } : {}
-    };
-  });
-}
-function pagesForStandard(result, pages, standard, lang) {
-  if (isCore(standard)) return pages;
-  return pages.map((p2) => {
-    const rows = pageCriterionRows(result, p2, standard, lang);
-    const cov = pageCoverage(rows);
-    return {
-      ...p2,
-      criteria: rows.map((r2) => ({
-        id: r2.id,
-        guideline: r2.group,
-        status: r2.status,
-        findings: [],
-        ...r2.decidedBy ? { decidedBy: r2.decidedBy } : {}
-      })),
-      conformancePct: pageRatePct(rows, standard),
-      decided: cov.decided,
-      total: cov.total
-    };
-  });
-}
-function pageTally(rows) {
-  return {
-    c: rows.filter((r2) => r2.status === "C").length,
-    nc: rows.filter((r2) => r2.status === "NC").length,
-    // No row carries `NA` any more (INAPPLICABLE_STATUS); this counts the conformities
-    // reached for want of a subject, and it is a SUBSET of `c` rather than a fourth bucket
-    // (same predicate as src/report.ts tallyRows).
-    na: rows.filter((r2) => r2.status === "C" && r2.inapplicable).length,
-    manual: rows.filter((r2) => r2.status === "manual").length
-  };
-}
-function pageTallyNote(t3, lang) {
-  return L5[lang].tally(t3.c, t3.nc, t3.na, t3.manual);
-}
-function pageCoverage(rows) {
-  const t3 = pageTally(rows);
-  return { decided: t3.c + t3.nc, total: rows.length };
-}
-function conformanceRate(t3) {
-  const validated = Math.max(0, t3.c - t3.na);
-  const applicable = validated + t3.nc + t3.manual;
-  return {
-    // No applicable criterion is not a failure — it is a scope with nothing of any kind in it,
-    // and the repository's convention for an empty denominator is 100 (src/audit.ts
-    // conformancePct). Divergent conventions on the same question is how two numbers describing
-    // one grid start disagreeing.
-    pct: applicable === 0 ? 100 : Math.round(validated / applicable * 100),
-    validated,
-    applicable,
-    na: t3.na,
-    open: t3.manual,
-    decided: t3.c + t3.nc,
-    total: t3.c + t3.nc + t3.manual
-  };
-}
-function pageRatePct(rows, standard) {
-  const t3 = pageTally(rows);
-  if (isCore(standard)) return t3.c + t3.nc === 0 ? null : Math.round(t3.c / (t3.c + t3.nc) * 100);
-  return packPageRate(t3).pct;
-}
-function formatPageRate(rows, standard, lang) {
-  if (isCore(standard)) {
-    const cov = pageCoverage(rows);
-    return formatRate(pageRatePct(rows, standard), cov.decided, cov.total);
-  }
-  return formatPackPageRate(packPageRate(pageTally(rows)), lang);
-}
-function renderPageReport(result, page, opts = {}) {
-  const standard = opts.standard ?? CORE2;
-  const lang = opts.lang ?? "en";
-  const h3 = opts.heading ?? "##";
-  const s2 = L5[lang];
-  const out = [];
-  out.push(`${h3} ${pageLabel(page, lang)}${page.auth ? " \u{1F512}" : ""}`, "");
-  const meta2 = [];
-  meta2.push(`- **${s2.url}** : \`${page.url}\``);
-  meta2.push(`- **${s2.basis}** : ${basisLabel(page.basis, lang)}`);
-  if (page.auth) meta2.push(`- **${s2.auth}** : \u2705`);
-  out.push(...meta2);
-  const rows = pageCriterionRows(result, page, standard, lang);
-  const t3 = pageTally(rows);
-  const cov = pageCoverage(rows);
-  const pack = !isCore(standard);
-  const rate = pageRatePct(rows, standard);
-  out.push(
-    pack ? `- **${s2.packRate}** : **${formatPageRate(rows, standard, lang)}** _(${s2.packRateNote})_` : `- **${s2.rate}** : **${rate === null ? "\u2014" : `${rate} %`}** _(${s2.rateNote})_`
-  );
-  out.push(`- ${pageTallyNote(t3, lang)}`);
-  out.push(`- ${(pack ? s2.packCoverage : s2.coverage)(cov.decided, cov.total)}`, "");
-  if (page.basis !== "snapshot") out.push(`> \u26A0\uFE0F ${page.basis === "loading" ? pageBasisWarning("loading", lang) : s2.sourceWarn}`, "");
-  const shot = opts.screenshots?.get(page.id);
-  if (shot) out.push(`![${s2.screenshotAlt(page.name)}](${shot})`, "");
-  else out.push(`_${s2.noScreenshot}_`, "");
-  const refused = opts.evidenceNotice?.(page.id) ?? [];
-  if (refused.length) out.push(...refused, "");
-  const withTests = rows.some((r2) => r2.tests.length);
-  out.push(`${h3}# ${s2.gridTitle}`, "", `> ${s2.gridNote}`, "");
-  out.push(withTests ? `| ${s2.criterion} | ${s2.tests} | ${s2.status} |` : `| ${s2.criterion} | ${s2.status} |`);
-  out.push(withTests ? "| --- | --- | --- |" : "| --- | --- |");
-  let group = "";
-  for (const row of rows) {
-    if (row.group !== group) {
-      group = row.group;
-      out.push(withTests ? `| **${group}** | | |` : `| **${group}** | |`);
-    }
-    const mark = `${MARK2[row.status]}${ruledMark(row.decidedBy, row.status)}`;
-    if (withTests) out.push(`| ${row.label} | ${row.tests.map((t4) => `\`${t4}\``).join(" ")} | ${mark} |`);
-    else out.push(`| ${row.label} | ${mark} |`);
-  }
-  out.push("", `> ${s2.manualWarn}`, "");
-  if (rows.some((r2) => r2.decidedBy === "agent" && r2.status === "C")) out.push(`> ${agentMarkNote(lang)}`, "");
-  if (rows.some((r2) => r2.decidedBy === "human" && r2.status === "C")) out.push(`> ${humanMarkNote(lang)}`, "");
-  const units = prdUnits(pageView(result, page), standard, lang);
-  const ncUnits = units.filter((u2) => !u2.advisory);
-  const advUnits = units.filter((u2) => u2.advisory);
-  const unit = { heading: `${h3}##`, collapse: true, ...opts.cropFor ? { cropFor: opts.cropFor } : {} };
-  out.push(`${h3}# ${s2.ncTitle}`, "");
-  if (!ncUnits.length) out.push(s2.noNc, "");
-  else for (const u2 of ncUnits) out.push(...renderAuditorUnit(u2, standard, lang, unit));
-  if (advUnits.length) {
-    out.push(`${h3}# \u{1F4A1} ${s2.recTitle}`, "", `> ${s2.recNote}`, "");
-    for (const u2 of advUnits) out.push(...renderAuditorUnit(u2, standard, lang, unit));
-  }
-  return out.join("\n");
-}
-function header2(result, pages, standard, lang, title) {
-  const s2 = L5[lang];
-  const states = pages.filter((p2) => p2.kind === "journey-state").length;
-  const outOfSample = pages.filter((p2) => p2.kind === "out-of-sample").length;
-  return [
-    pagesReportMarker(standard),
-    "",
-    `# ${title}`,
-    "",
-    `- **${s2.date}** : ${result.date}`,
-    `- **${s2.standard}** : ${isCore(standard) ? "WCAG 2.2 AA" : loadPack(standard).name}`,
-    // The sample's pages counted as pages; journey states and stray routes beside them (#232).
-    `- **${s2.pagesCount}** : ${samplePages(pages).length}`,
-    ...outOfSample ? [`- **${s2.outOfSampleCount}** : ${outOfSample}`] : [],
-    ...states ? [`- **${s2.journeyStatesCount}** : ${states}`] : [],
-    ""
-  ];
-}
-function renderPagesIndex(result, pages, opts = {}) {
-  const standard = opts.standard ?? CORE2;
-  const lang = opts.lang ?? "en";
-  const s2 = L5[lang];
-  const out = header2(result, pages, standard, lang, s2.indexTitle);
-  const pack = !isCore(standard);
-  out.push(`> ${pack ? s2.packIndexNote : s2.indexNote}`, "");
-  if (pages.some((p2) => p2.kind)) out.push(`> ${s2.kindsNote}`, "");
-  out.push(`| ${s2.page} | ${s2.url} | ${s2.basis} | ${pack ? s2.packRateShort : s2.rateShort} | ${s2.blocking} | ${s2.major} | ${s2.minor} | ${s2.sheet} |`);
-  out.push("| --- | --- | --- | --- | --- | --- | --- | --- |");
-  for (const p2 of pages) {
-    const rows = pageCriterionRows(result, p2, standard, lang);
-    const nc = [...p2.findings, ...(result.packFindings ?? []).filter((f2) => f2.page === p2.id)].filter((f2) => !f2.advisory);
-    const href = opts.hrefs?.get(p2.id);
-    out.push(
-      `| ${pageLabel(p2, lang)}${p2.auth ? " \u{1F512}" : ""} | \`${p2.url}\` | ${basisLabel(p2.basis, lang)} | ${formatPageRate(rows, standard, lang)} | ${nc.filter((f2) => f2.severity === "bloquant").length} | ${nc.filter((f2) => f2.severity === "majeur").length} | ${nc.filter((f2) => f2.severity === "mineur").length} | ${href ? `[${p2.id}](${href})` : p2.id} |`
-    );
-  }
-  out.push("");
-  const orphans = unattributedFindings(result);
-  if (orphans.length) out.push(`> ${s2.unattributed(orphans.length)}`, "");
-  return out.join("\n");
-}
-function renderPagesDocument(result, pages, opts = {}) {
-  const standard = opts.standard ?? CORE2;
-  const lang = opts.lang ?? "en";
-  const out = [renderPagesIndex(result, pages, { ...opts, standard, lang })];
-  for (const p2 of pages) out.push(renderPageReport(result, p2, { ...opts, standard, lang, heading: "##" }));
-  return out.join("\n");
-}
-function renderPageDocument(result, page, opts = {}) {
-  const standard = opts.standard ?? CORE2;
-  const lang = opts.lang ?? "en";
-  const s2 = L5[lang];
-  const out = [pagesReportMarker(standard), "", `# ${s2.docTitle} \u2014 ${pageLabel(page, lang)}`, "", `- **${s2.date}** : ${result.date}`, ""];
-  out.push(renderPageReport(result, page, { ...opts, standard, lang, heading: "##" }));
-  return out.join("\n");
-}
 
 // src/collection.ts
 import { existsSync as existsSync19, readFileSync as readFileSync14, readdirSync as readdirSync4 } from "fs";
@@ -58127,7 +58237,7 @@ function collectionFor(audit, q3) {
     evidence: [...used].flatMap((e) => e.evidence ? [e.evidence] : [])
   };
 }
-var L6 = {
+var L7 = {
   fr: {
     status: { complete: "compl\xE8te", partial: "partielle", missing: "manquante", error: "en erreur" },
     code: {
@@ -58189,7 +58299,7 @@ var L6 = {
 };
 var STATUSES = ["complete", "partial", "missing", "error"];
 function reasonText(e, lang) {
-  const s2 = L6[lang];
+  const s2 = L7[lang];
   const fr2 = lang === "fr";
   const byCode = /* @__PURE__ */ new Map();
   for (const r2 of e.reasons) {
@@ -58202,22 +58312,22 @@ function reasonText(e, lang) {
 function collectionLine(diag, lang) {
   const parts = STATUSES.flatMap((st) => {
     const n = diag.entries.filter((e) => e.status === st).length;
-    return n ? [`${n} ${L6[lang].status[st]}`] : [];
+    return n ? [`${n} ${L7[lang].status[st]}`] : [];
   });
-  return L6[lang].line(diag.entries.length, parts.join(", "));
+  return L7[lang].line(diag.entries.length, parts.join(", "));
 }
 function collectionLines(diag, lang, max = 20) {
   const open = diag.entries.filter((e) => e.status !== "complete");
   const shown = open.slice(0, max).map((e) => {
     const state = e.state === INITIAL_STATE ? "" : ` [${e.state}]`;
-    return `  - ${e.page}${state} \u2014 ${L6[lang].status[e.status]} \u2014 ${reasonText(e, lang)}`;
+    return `  - ${e.page}${state} \u2014 ${L7[lang].status[e.status]} \u2014 ${reasonText(e, lang)}`;
   });
   return [collectionLine(diag, lang), ...shown, ...open.length > shown.length ? [`  \u2026 +${open.length - shown.length}`] : []];
 }
 function collectionModel(audit, standard, lang) {
   const diag = audit.scope.collection;
   if (!diag) return void 0;
-  const s2 = L6[lang];
+  const s2 = L7[lang];
   const ids2 = isCore(standard) ? allSC().map((c) => c.sc) : allCriteria(loadPack(standard)).map((c) => c.id);
   const rows = diag.entries.map((e) => {
     const q3 = { standard, page: e.page, ...e.state === INITIAL_STATE ? {} : { state: e.state } };
@@ -58481,7 +58591,7 @@ function renderAppMap(r2, standard, rows, lang) {
 import { copyFileSync, existsSync as existsSync20, mkdirSync as mkdirSync8 } from "fs";
 import { join as join19, relative as relative8 } from "path";
 var PER_UNIT_MAX = 8;
-var L7 = {
+var L8 = {
   fr: {
     title: "Rendus visuels des composants (rendu isol\xE9)",
     htmlTitle: "Composants rendus \u2014 instantan\xE9s visuels",
@@ -58550,7 +58660,7 @@ var L7 = {
 var styled = (idx) => idx.styles.status !== "none";
 function unitLabel(u2, lang) {
   const name = u2.kind === "story" ? `${u2.component} \xB7 ${u2.export}` : u2.component;
-  return `${name} (${L7[lang].kind[u2.kind] ?? u2.kind})`;
+  return `${name} (${L8[lang].kind[u2.kind] ?? u2.kind})`;
 }
 function ordered(idx) {
   const counted = (u2) => u2.violations.filter((v2) => v2.counted).length;
@@ -58558,14 +58668,14 @@ function ordered(idx) {
   return [...idx.units].sort((a2, b) => rank(a2) - rank(b) || counted(b) - counted(a2) || a2.file.localeCompare(b.file) || a2.export.localeCompare(b.export));
 }
 function framing(idx, lang) {
-  const s2 = L7[lang];
+  const s2 = L8[lang];
   const done = idx.units.filter((u2) => u2.status === "snapshotted").length;
   const out = [s2.intro(done, idx.browser ?? ""), (s2.styles[idx.styles.status] ?? s2.styles.none)(idx.styles.files.length, idx.styles.skipped.length)];
   if (idx.styles.skipped.length) out.push(s2.skippedList(idx.styles.skipped.map((k) => `\`${k.file}\` (${s2.skippedReason[k.reason] ?? k.reason})`).join(", ")));
   return out;
 }
 function observationLines(u2, lang) {
-  const s2 = L7[lang];
+  const s2 = L8[lang];
   const kept = u2.violations.filter((v2) => v2.counted);
   const page = u2.violations.filter((v2) => v2.setAside === "page-context").length;
   const style = u2.violations.filter((v2) => v2.setAside === "styles").length;
@@ -58579,7 +58689,7 @@ function observationLines(u2, lang) {
   return { head: kept.length ? s2.observations(kept.length) : s2.noObservation, items, tail };
 }
 function renderSnapshotAnnex(idx, lang, outDir) {
-  const s2 = L7[lang];
+  const s2 = L8[lang];
   const cell3 = (t3) => t3.replace(/\n/g, " ");
   const out = [`### ${s2.title}`, ""];
   if (idx.unavailable) {
@@ -58622,7 +58732,7 @@ function renderSnapshotAnnex(idx, lang, outDir) {
 function renderSnapshotBlocks(result, lang, hrefOf, linkedCount = 0) {
   const idx = result.scope.renders?.snapshots;
   if (!idx) return [];
-  const s2 = L7[lang];
+  const s2 = L8[lang];
   const ticks3 = (text) => text.split(/`([^`]+)`/).map((t3, i) => i % 2 ? { text: t3, mono: true } : { text: t3 });
   const blocks = [{ kind: "heading", level: 2, text: s2.htmlTitle, id: "component-renders" }];
   if (idx.unavailable) return [...blocks, { kind: "note", tone: "warn", runs: ticks3(s2.unavailable(idx.unavailable)) }];
@@ -58653,7 +58763,7 @@ var SEV_ORDER2 = ["bloquant", "majeur", "mineur"];
 var PER_PAGE_MAX = 30;
 var averageOfFr = (n) => n > 1 ? `moyenne des taux de conformit\xE9 (conformes \xF7 d\xE9cid\xE9s) des ${n} pages de l'\xE9chantillon` : "taux de conformit\xE9 (conformes \xF7 d\xE9cid\xE9s) de l'unique page de l'\xE9chantillon";
 var averageOfEn = (n) => n > 1 ? `mean of the per-page conformity rates (conforming \xF7 decided) over the ${n} sampled pages` : "conformity rate (conforming \xF7 decided) of the single sampled page";
-var L8 = {
+var L9 = {
   fr: {
     title: (std) => `Rapport d'audit d'accessibilit\xE9 \u2014 ${std}`,
     wcagStd: "WCAG 2.2 niveau AA",
@@ -58667,28 +58777,24 @@ var L8 = {
     toolNoteRendered: (pages, adjudicated) => `moteur statique + tier rendu \u2014 ${pages} page(s) captur\xE9e(s) audit\xE9e(s) sur leur DOM r\xE9el${adjudicated > 0 ? `, ${adjudicated} crit\xE8re(s) de jugement adjug\xE9(s) par l'agent IA (gat\xE9)` : ", aucun crit\xE8re de jugement adjug\xE9"}`,
     scope: "P\xE9rim\xE8tre",
     files: "fichier(s)",
-    rate: "Taux de r\xE9ussite automatique (v\xE9rifications statiques)",
-    rateNote: "sous-ensemble d\xE9cidable par la machine : C \xF7 (C + NC)",
+    automatic: "V\xE9rifications automatiques (moteur seul)",
+    automaticNote: (c, nc) => `${c} crit\xE8re(s) valid\xE9(s) sans jugement, ${nc} non conforme(s) \u2014 ce n'est pas un taux de conformit\xE9`,
     // THE HEADLINE OF A COUNTRY-STANDARD DELIVERABLE. Worded as the standard words it, with
     // both operands in the open — a reader who cannot recompute the number cannot defend it.
     conformanceRate: (std) => `Taux de conformit\xE9 ${std}`,
-    conformanceProvisional: "provisoire",
+    validation: "Validation",
     averageRate: "Taux moyen de conformit\xE9",
     averageRateOf: averageOfFr,
     averageRateFact: (pct2, n) => `${pct2} % \u2014 ${averageOfFr(n)}`,
     averageRateNone: "non calculable \u2014 aucune page de l'\xE9chantillon n'a de crit\xE8re d\xE9cid\xE9 (conforme ou non conforme)",
     averageRateExcluded: (k) => ` ; ${k} page(s) sans crit\xE8re d\xE9cid\xE9, hors moyenne`,
     averageRateOutside: (states, routes) => ` ; hors moyenne : ${[states ? `${states} \xE9tat(s) de parcours` : "", routes ? `${routes} route(s) hors \xE9chantillon` : ""].filter(Boolean).join(", ")}`,
-    averageRateOpen: (k) => ` ; ${k} crit\xE8re(s) encore \xE0 \xE9valuer sur ces pages, hors des taux`,
     conformanceNone: (na) => `non calculable \u2014 aucun crit\xE8re applicable dans ce p\xE9rim\xE8tre (${na} crit\xE8re(s) conforme(s) faute de sujet, aucun autre d\xE9cid\xE9 ni ouvert). Un d\xE9nominateur vide n'est pas un taux de 100 %.`,
-    conformanceFormula: (v2, a2) => `crit\xE8res valid\xE9s \xF7 crit\xE8res applicables (${v2} \xF7 ${a2})`,
     conformanceNa: (na) => `${na} crit\xE8re(s) non applicable(s) exclu(s) du d\xE9nominateur`,
-    conformanceOpen: (open) => `${open} crit\xE8re(s) encore \xE0 \xE9valuer, compt\xE9s au d\xE9nominateur et pas au num\xE9rateur \u2014 le taux publi\xE9 est donc un plancher`,
     decidedLine: "D\xE9cid\xE9s",
     decidedNote: (c, nc, na, open) => `${c} conforme(s), ${nc} non conforme(s), ${na} conforme(s) faute de sujet, ${open} \xE0 \xE9valuer`,
     provenance: "Provenance des d\xE9cisions",
     provenanceNote: (engine, scan, agent, human = 0) => `${engine} moteur \xB7 ${scan} navigateur \xB7 ${agent} adjudication${human ? ` \xB7 ${human} auditeur humain` : ""}`,
-    autoRateNote: (c, d2) => `crit\xE8res valid\xE9s par le moteur seul \xF7 crit\xE8res d\xE9cid\xE9s sans l'agent (${c} \xF7 ${d2})`,
     warn: "Ce rapport couvre le sous-ensemble de crit\xE8res v\xE9rifiables automatiquement. Les crit\xE8res \xAB \xE0 \xE9valuer \xBB (rendu / jugement) sont adjug\xE9s par l'agent IA (`verify --manual`, de fa\xE7on gat\xE9e) ; le rendu passe par `scan` (voir la section 5).",
     derived: (std) => `Rapport ${std}. Chaque crit\xE8re est jug\xE9 sur ses propres tests ; la v\xE9rification d'int\xE9grit\xE9 (\`check\`/\`verify\`) op\xE8re sur le m\xEAme p\xE9rim\xE8tre.`,
     contents: "Sommaire",
@@ -58705,17 +58811,17 @@ var L8 = {
     none: "Aucune non-conformit\xE9 d\xE9tect\xE9e par le moteur statique.",
     cTitle: "3. Crit\xE8res conformes (C)",
     cAgentTitle: "Conformes par adjudication de l'agent (jugement, non prouv\xE9 par le moteur)",
-    cAgentNote: "Ces crit\xE8res ont \xE9t\xE9 tranch\xE9s par l'agent IA \xE0 partir des \xE9vidences cit\xE9es, non d\xE9cid\xE9s par le moteur d\xE9terministe. Ils sont gat\xE9s (chaque verdict cite une \xE9vidence r\xE9solvable) mais restent un jugement : ils ne sont pas compt\xE9s dans le taux de r\xE9ussite automatique ci-dessus.",
+    cAgentNote: "Ces crit\xE8res ont \xE9t\xE9 tranch\xE9s par l'agent IA \xE0 partir des \xE9vidences cit\xE9es, non d\xE9cid\xE9s par le moteur d\xE9terministe. Ils sont gat\xE9s (chaque verdict cite une \xE9vidence r\xE9solvable) mais restent un jugement d'IA, qui ne vaut pas validation : aucun taux de conformit\xE9 n'en est tir\xE9.",
     cHumanTitle: "Conformes par d\xE9cision de l'auditeur (jugement humain, non prouv\xE9 par le moteur)",
-    cHumanNote: "Ces crit\xE8res ont \xE9t\xE9 tranch\xE9s par un auditeur humain nomm\xE9, \xE0 partir des \xE9vidences cit\xE9es et sous le m\xEAme gate que l'agent (chaque verdict cite une \xE9vidence r\xE9solvable). L'auditeur est le second lecteur : ces verdicts ne passent pas par la contre-expertise automatique (`verify --report`), et ne sont pas compt\xE9s dans le taux de r\xE9ussite automatique.",
-    pageRatesTitle: "Taux par page",
-    pageRatesNote: "Une ligne par page : la base sur laquelle elle a \xE9t\xE9 jug\xE9e, et son taux avec le d\xE9nominateur sur lequel il est calcul\xE9.",
+    cHumanNote: "Ces crit\xE8res ont \xE9t\xE9 tranch\xE9s par un auditeur humain nomm\xE9, \xE0 partir des \xE9vidences cit\xE9es et sous le m\xEAme gate que l'agent (chaque verdict cite une \xE9vidence r\xE9solvable). L'auditeur est le second lecteur : ces verdicts ne passent pas par la contre-expertise automatique (`verify --report`).",
+    pageRatesTitle: "Crit\xE8res par page",
+    pageRatesNote: "Une ligne par page : la base sur laquelle elle a \xE9t\xE9 jug\xE9e, et ses crit\xE8res par statut.",
     pageCol: "Page",
     urlCol: "URL",
     basisCol: "Base",
-    rateCol: "Taux",
+    countsCol: "Crit\xE8res",
     conformanceCol: "Taux de conformit\xE9 (conformes \xF7 d\xE9cid\xE9s)",
-    pageRatesNotePack: "Une ligne par page audit\xE9e : son adresse et son taux de conformit\xE9 \u2014 crit\xE8res conformes \xF7 crit\xE8res d\xE9cid\xE9s (conformes + non conformes) sur cette page, entre parenth\xE8ses. Les crit\xE8res encore \xE0 \xE9valuer n'y entrent pas : ils sont compt\xE9s \xE0 c\xF4t\xE9, et le taux reste provisoire tant qu'il en reste. Le \xAB taux moyen de conformit\xE9 \xBB de l'en-t\xEAte est la moyenne de ces taux.",
+    pageRatesNotePack: "Une ligne par page audit\xE9e : son adresse et son taux de conformit\xE9 \u2014 crit\xE8res conformes \xF7 crit\xE8res d\xE9cid\xE9s (conformes + non conformes) sur cette page, entre parenth\xE8ses. Le \xAB taux moyen de conformit\xE9 \xBB de l'en-t\xEAte est la moyenne de ces taux.",
     naTitle: "4. Crit\xE8res conformes faute de sujet",
     naNote: "Rien de ce type dans le p\xE9rim\xE8tre audit\xE9 (aucun tableau, m\xE9dia ou champ, selon le crit\xE8re) : conformes, mais sans rien \xE0 v\xE9rifier. Chaque ligne dit ce qui a \xE9t\xE9 cherch\xE9, pour que l'affirmation reste r\xE9futable.",
     manualTitle: "5. Crit\xE8res \xE0 \xE9valuer (jugement / rendu)",
@@ -58784,18 +58890,15 @@ var L8 = {
     denominatorLine: "Calcul du taux",
     summaryTitle: "R\xE9sum\xE9",
     levelHead: (std, label) => `Niveau de conformit\xE9 ${std} : ${label}`,
-    levelProvisional: "provisoire",
-    levelProvisionalNote: (open) => `${open} crit\xE8re(s) restent \xE0 \xE9valuer ; leur d\xE9cision ne peut que maintenir ou relever ce niveau.`,
-    levelSettled: "tous les crit\xE8res du p\xE9rim\xE8tre sont d\xE9cid\xE9s.",
+    unvalidatedHead: (std) => `Audit ${std} : non valid\xE9 \u2014 taux indisponible`,
+    unvalidatedNote: (why) => `${why}. Ce rapport est un diagnostic : il ne donne ni taux ni niveau de conformit\xE9.`,
     levelNone: (std) => `Niveau de conformit\xE9 ${std} : non calculable`,
     levelNoneNote: "aucun crit\xE8re applicable dans ce p\xE9rim\xE8tre.",
     verdictHead: (std, state) => `Conformit\xE9 ${std} : ${state}`,
     verdictFailed: (nc) => [`non atteinte`, `${nc} crit\xE8re(s) non conforme(s).`],
-    verdictOpen: (open) => [`non \xE9tablie`, `aucune non-conformit\xE9 relev\xE9e, mais ${open} crit\xE8re(s) restent \xE0 \xE9valuer.`],
     verdictMet: ["atteinte", "tous les crit\xE8res du p\xE9rim\xE8tre audit\xE9 sont conformes."],
     rateLabel: "Taux de conformit\xE9",
     rateValue: (pct2, v2, a2) => `${pct2} % \u2014 ${v2} crit\xE8re(s) valid\xE9(s) sur ${a2} applicable(s)`,
-    rangeValue: (hi, best) => `jusqu'\xE0 ${hi} % selon l'issue des crit\xE8res \xE0 \xE9valuer${best ? ` (au mieux \xAB ${best} \xBB en l'\xE9tat)` : ""}`,
     tallyLabel: (n) => `Bilan des ${n} crit\xE8res`,
     tallyValue: (c, nc, na, open) => `${c} conforme(s) \xB7 ${nc} non conforme(s) \xB7 ${na} non applicable(s) \xB7 ${open} \xE0 \xE9valuer`,
     scaleLabel: "\xC9chelle",
@@ -58819,26 +58922,22 @@ var L8 = {
     noPagesNote: "Aucune URL : cet audit porte sur le code source, aucune page du site n'a \xE9t\xE9 analys\xE9e. Les anomalies ne peuvent donc pas encore \xEAtre situ\xE9es sur des pages ; l'annexe technique indique comment compl\xE9ter l'analyse.",
     noPagesNoteTech: "Aucune page dans le p\xE9rim\xE8tre : pour situer chaque anomalie sur une URL, lancez `ultra11y scan --sample --merge <audit.json>` (\xE9chantillon d\xE9clar\xE9 dans `.ultra11yrc.json`, avec les `sources` de chaque page) ou capturez les pages dans `.ultra11y/pages/` avant l'audit.",
     approximateNote: "\xAB (au moins) \xBB : l'anomalie est dans un fichier source d\xE9clar\xE9 par plusieurs pages ; elle n'est rattach\xE9e qu'\xE0 la premi\xE8re, la liste des pages peut donc \xEAtre incompl\xE8te.",
-    fixAdvisory: (n) => `S'y ajoute(nt) ${n} recommandation(s) non normative(s), sans effet sur le niveau.`,
+    fixAdvisory: (n) => `S'y ajoute(nt) ${n} recommandation(s) non normative(s), sans effet sur le statut des crit\xE8res.`,
     nextTitle: "Pour atteindre un meilleur niveau",
     nextTitleCore: "Prochaines \xE9tapes",
     // Each step is [what to do, why it matters]: the first half is emphasized by every renderer.
-    stepFix: (nc, pct2, v2, a2, floor, level) => [
+    stepFix: (nc, pct2, v2, a2, level) => [
       `Corriger les ${nc} crit\xE8re(s) non conforme(s)`,
-      ` : le taux passe \xE0 ${floor ? "au moins " : ""}${pct2} % (${v2} \xF7 ${a2})${level ? `, soit \xAB ${level} \xBB` : ""}.`
+      ` : le taux passe \xE0 ${pct2} % (${v2} \xF7 ${a2})${level ? `, soit \xAB ${level} \xBB` : ""}.`
     ],
     stepFixCore: (nc) => [`Corriger les ${nc} crit\xE8re(s) non conforme(s)`, ` list\xE9s ci-dessus, puis refaire l'audit.`],
-    stepTarget: (label, min, need, a2, missing, fromNc, fromOpen) => [
-      `Viser \xAB ${label} \xBB (${min} %)`,
-      ` : ${need} crit\xE8re(s) valid\xE9(s) sur ${a2} sont n\xE9cessaires, il en manque ${missing} \u2014 ${fromNc > 0 ? `${fromNc} par la correction des non-conformit\xE9s, ${fromOpen} parmi les crit\xE8res \xE0 \xE9valuer` : "\xE0 valider parmi les crit\xE8res \xE0 \xE9valuer"}.`
-    ],
-    stepOpen: (open) => [
-      `Faire \xE9valuer les ${open} crit\xE8re(s) restants`,
-      ` : ils demandent un jugement ou un test sur les pages affich\xE9es. Tant qu'ils ne sont pas \xE9valu\xE9s, le niveau annonc\xE9 est un minimum.`
-    ],
     stepOpenCore: (open) => [
       `Faire \xE9valuer les ${open} crit\xE8re(s) restants`,
       ` : ils demandent un jugement ou un test sur les pages affich\xE9es. Tant qu'ils ne sont pas \xE9valu\xE9s, la conformit\xE9 ne peut pas \xEAtre \xE9tablie.`
+    ],
+    stepValidate: [
+      "Faire valider la grille compl\xE8te par un auditeur nomm\xE9",
+      ", verdicts du moteur compris, sur chaque page de l'\xE9chantillon. Le taux et le niveau de conformit\xE9 ne sont publi\xE9s qu'\xE0 cette condition."
     ],
     stepTop: [
       "Niveau le plus \xE9lev\xE9 atteint",
@@ -58870,8 +58969,8 @@ var L8 = {
     expectedFix: "Correction attendue",
     occShort: (n) => `${n} occurrence(s)`,
     suggestion: "Suggestion",
-    pageRatesNoteBusiness: "Une ligne par page audit\xE9e : son adresse et son taux de r\xE9ussite sur les crit\xE8res d\xE9j\xE0 d\xE9cid\xE9s pour cette page (entre parenth\xE8ses : crit\xE8res d\xE9cid\xE9s / crit\xE8res du r\xE9f\xE9rentiel).",
-    manualBusiness: (n) => `**${n} crit\xE8re(s) restent \xE0 \xE9valuer.** Ils demandent un jugement (pertinence d'une alternative, d'un intitul\xE9, d'un titre\u2026) ou un test sur les pages affich\xE9es. Tant qu'ils ne sont pas \xE9valu\xE9s, le taux et le niveau annonc\xE9s sont des minimums ; la marche \xE0 suivre est dans l'annexe technique.`,
+    pageCountsNote: "Une ligne par page audit\xE9e : son adresse et ses crit\xE8res par statut. Ces nombres ne sont pas un taux de conformit\xE9.",
+    manualBusiness: (n) => `**${n} crit\xE8re(s) restent \xE0 \xE9valuer.** Ils demandent un jugement (pertinence d'une alternative, d'un intitul\xE9, d'un titre\u2026) ou un test sur les pages affich\xE9es. Tant qu'ils ne sont pas \xE9valu\xE9s, aucun taux ni niveau de conformit\xE9 ne peut \xEAtre publi\xE9 ; la marche \xE0 suivre est dans l'annexe technique.`,
     annexDocTitle: (std, date) => `Annexe technique \u2014 audit ${std} du ${date}`,
     annexBack: (href) => `Compl\xE8te le rapport [${href}](${href}) : emplacements dans le code, m\xE9thode de l'audit et commandes. Le rapport, lui, s'adresse \xE0 tous les lecteurs.`,
     annexNcTitle: "A. Non-conformit\xE9s \u2014 emplacements dans le code",
@@ -58933,26 +59032,22 @@ var L8 = {
     toolNoteRendered: (pages, adjudicated) => `static engine + rendered tier \u2014 ${pages} captured page(s) audited on their real DOM${adjudicated > 0 ? `; ${adjudicated} judgment criterion/criteria adjudicated by the AI agent (gated)` : "; no judgment criterion adjudicated"}`,
     scope: "Scope",
     files: "file(s)",
-    rate: "Automatic static-check pass rate",
-    rateNote: "machine-decidable subset: C \xF7 (C + NC)",
+    automatic: "Automatic checks (engine alone)",
+    automaticNote: (c, nc) => `${c} criteria validated without a judgement, ${nc} non-conforming \u2014 this is not a conformity rate`,
     conformanceRate: (std) => `${std} conformity rate`,
-    conformanceProvisional: "provisional",
+    validation: "Validation",
     averageRate: "Average conformity rate",
     averageRateOf: averageOfEn,
     averageRateFact: (pct2, n) => `${pct2}% \u2014 ${averageOfEn(n)}`,
     averageRateNone: "not computable \u2014 no page of the sample has a decided criterion (conforming or non-conforming)",
     averageRateExcluded: (k) => `; ${k} page(s) with no decided criterion, left out of the mean`,
     averageRateOutside: (states, routes) => `; left out of the mean: ${[states ? `${states} journey state(s)` : "", routes ? `${routes} route(s) outside the sample` : ""].filter(Boolean).join(", ")}`,
-    averageRateOpen: (k) => `; ${k} criteria still to assess across these pages, left out of the rates`,
     conformanceNone: (na) => `not computable \u2014 no applicable criterion in this scope (${na} conforming for want of a subject, none other decided or open). An empty denominator is not a rate of 100%.`,
-    conformanceFormula: (v2, a2) => `validated criteria \xF7 applicable criteria (${v2} \xF7 ${a2})`,
     conformanceNa: (na) => `${na} criterion/criteria not applicable, excluded from the denominator`,
-    conformanceOpen: (open) => `${open} criterion/criteria still to assess, counted in the denominator and not in the numerator \u2014 the published rate is a floor`,
     decidedLine: "Decided",
     decidedNote: (c, nc, na, open) => `${c} conforming, ${nc} non-conforming, ${na} conforming for want of a subject, ${open} to assess`,
     provenance: "Where the decisions came from",
     provenanceNote: (engine, scan, agent, human = 0) => `${engine} engine \xB7 ${scan} browser \xB7 ${agent} adjudication${human ? ` \xB7 ${human} human auditor` : ""}`,
-    autoRateNote: (c, d2) => `criteria validated by the engine alone \xF7 criteria decided without the agent (${c} \xF7 ${d2})`,
     warn: "This report covers the subset of criteria checkable automatically. The \u201Cto assess\u201D criteria (rendering / judgment) are adjudicated by the AI agent (`verify --manual`, gated); rendering goes through `scan` (see section 5).",
     derived: (std) => `${std} report. Every criterion is judged on its own tests; the integrity gates (\`check\`/\`verify\`) operate on the same scope.`,
     contents: "Contents",
@@ -58969,17 +59064,17 @@ var L8 = {
     none: "No non-conformity detected by the static engine.",
     cTitle: "3. Conforming criteria (C)",
     cAgentTitle: "Conforming by agent adjudication (judgement, not proven by the engine)",
-    cAgentNote: "These criteria were ruled on by the AI agent from the evidence it cited, not decided by the deterministic engine. They are gated (every verdict cites resolvable evidence) but remain a judgement: they are not counted in the automatic pass rate above.",
+    cAgentNote: "These criteria were ruled on by the AI agent from the evidence it cited, not decided by the deterministic engine. They are gated (every verdict cites resolvable evidence) but remain an AI judgement, which is not a validation: no conformity rate is drawn from them.",
     cHumanTitle: "Conforming by auditor decision (human judgement, not proven by the engine)",
-    cHumanNote: "These criteria were ruled on by a named human auditor from the evidence they cited, under the agent's gate (every verdict cites resolvable evidence). The auditor is the second reader: these verdicts are not sent to the automatic refutation trial (`verify --report`), and are not counted in the automatic pass rate.",
-    pageRatesTitle: "Per-page rate",
-    pageRatesNote: "One row per page: the basis it was judged on, and its rate with the denominator it was computed over.",
+    cHumanNote: "These criteria were ruled on by a named human auditor from the evidence they cited, under the agent's gate (every verdict cites resolvable evidence). The auditor is the second reader: these verdicts are not sent to the automatic refutation trial (`verify --report`).",
+    pageRatesTitle: "Criteria per page",
+    pageRatesNote: "One row per page: the basis it was judged on, and its criteria per status.",
     pageCol: "Page",
     urlCol: "URL",
     basisCol: "Basis",
-    rateCol: "Rate",
+    countsCol: "Criteria",
     conformanceCol: "Conformity rate (conforming \xF7 decided)",
-    pageRatesNotePack: "One row per audited page: its address and its conformity rate \u2014 conforming criteria \xF7 decided criteria (conforming + non-conforming) on that page, in brackets. The criteria still to assess do not enter it: they are counted beside it, and the rate stays provisional while any remain. The header\u2019s \u201Caverage conformity rate\u201D is the mean of these rates.",
+    pageRatesNotePack: "One row per audited page: its address and its conformity rate \u2014 conforming criteria \xF7 decided criteria (conforming + non-conforming) on that page, in brackets. The header\u2019s \u201Caverage conformity rate\u201D is the mean of these rates.",
     naTitle: "4. Conforming for want of a subject",
     naNote: "Nothing of that kind in the audited scope (no table, media or form control, depending on the criterion): conforming, with nothing to verify. Each line says what was looked for, so the claim stays falsifiable.",
     manualTitle: "5. Criteria to assess (judgment / rendering)",
@@ -59038,18 +59133,15 @@ var L8 = {
     denominatorLine: "How the rate is computed",
     summaryTitle: "Summary",
     levelHead: (std, label) => `${std} conformity level: ${label}`,
-    levelProvisional: "provisional",
-    levelProvisionalNote: (open) => `${open} criterion/criteria still to assess; deciding them can only keep or raise this level.`,
-    levelSettled: "every criterion in scope is decided.",
+    unvalidatedHead: (std) => `${std} audit: not validated \u2014 rate unavailable`,
+    unvalidatedNote: (why) => `${why}. This report is a diagnosis: it states neither a conformity rate nor a level.`,
     levelNone: (std) => `${std} conformity level: not computable`,
     levelNoneNote: "no applicable criterion in this scope.",
     verdictHead: (std, state) => `${std} conformance: ${state}`,
     verdictFailed: (nc) => [`not met`, `${nc} non-conforming criterion/criteria.`],
-    verdictOpen: (open) => [`not established`, `no non-conformity found, but ${open} criterion/criteria still to assess.`],
     verdictMet: ["met", "every criterion in the audited scope conforms."],
     rateLabel: "Conformity rate",
     rateValue: (pct2, v2, a2) => `${pct2}% \u2014 ${v2} validated out of ${a2} applicable criterion/criteria`,
-    rangeValue: (hi, best) => `up to ${hi}% depending on the criteria still to assess${best ? ` (at best \u201C${best}\u201D as things stand)` : ""}`,
     tallyLabel: (n) => `The ${n} criteria`,
     tallyValue: (c, nc, na, open) => `${c} conforming \xB7 ${nc} non-conforming \xB7 ${na} not applicable \xB7 ${open} to assess`,
     scaleLabel: "Scale",
@@ -59073,25 +59165,21 @@ var L8 = {
     noPagesNote: "No URL: this audit read source code, and no page of the site was analysed. The defects therefore cannot be located on pages yet; the technical annex explains how to complete the analysis.",
     noPagesNoteTech: "No page in scope: to locate each defect on a URL, run `ultra11y scan --sample --merge <audit.json>` (sample declared in `.ultra11yrc.json`, with each page's `sources`) or capture the pages into `.ultra11y/pages/` before the audit.",
     approximateNote: "\u201C(at least)\u201D: the defect is in a source file several pages declare; it is attributed to the first of them only, so the page list may be incomplete.",
-    fixAdvisory: (n) => `Plus ${n} non-normative recommendation(s), with no effect on the level.`,
+    fixAdvisory: (n) => `Plus ${n} non-normative recommendation(s), with no effect on any criterion's status.`,
     nextTitle: "Reaching a better level",
     nextTitleCore: "Next steps",
-    stepFix: (nc, pct2, v2, a2, floor, level) => [
+    stepFix: (nc, pct2, v2, a2, level) => [
       `Fix the ${nc} non-conforming criterion/criteria`,
-      `: the rate rises to ${floor ? "at least " : ""}${pct2}% (${v2} \xF7 ${a2})${level ? `, i.e. \u201C${level}\u201D` : ""}.`
+      `: the rate rises to ${pct2}% (${v2} \xF7 ${a2})${level ? `, i.e. \u201C${level}\u201D` : ""}.`
     ],
     stepFixCore: (nc) => [`Fix the ${nc} non-conforming criterion/criteria`, ` listed above, then run the audit again.`],
-    stepTarget: (label, min, need, a2, missing, fromNc, fromOpen) => [
-      `Aim for \u201C${label}\u201D (${min}%)`,
-      `: ${need} validated criteria out of ${a2} are required, ${missing} missing \u2014 ${fromNc > 0 ? `${fromNc} from fixing the non-conformities, ${fromOpen} from the criteria still to assess` : "to validate among the criteria still to assess"}.`
-    ],
-    stepOpen: (open) => [
-      `Have the ${open} remaining criterion/criteria assessed`,
-      `: they need a judgment or a test on the displayed pages. Until they are, the announced level is a minimum.`
-    ],
     stepOpenCore: (open) => [
       `Have the ${open} remaining criterion/criteria assessed`,
       `: they need a judgment or a test on the displayed pages. Until they are, conformance cannot be established.`
+    ],
+    stepValidate: [
+      "Have the complete grid validated by a named auditor",
+      ", the engine's verdicts included, on every page of the sample. The conformity rate and level are published on that condition only."
     ],
     stepTop: ["Highest level reached", ": no non-conformity and no open criterion. Re-run the audit whenever the site changes to keep it."],
     ncVerify: "Each block gives the finding, the expected fix and the occurrences to tick. Check each occurrence (inspector, screen reader), fix, then re-run the audit.",
@@ -59119,8 +59207,8 @@ var L8 = {
     expectedFix: "Expected fix",
     occShort: (n) => `${n} occurrence(s)`,
     suggestion: "Suggestion",
-    pageRatesNoteBusiness: "One row per audited page: its address and its pass rate over the criteria already decided for that page (in brackets: criteria decided / criteria in the standard).",
-    manualBusiness: (n) => `**${n} criterion/criteria still to assess.** They need a judgment (is an alternative, a label, a title relevant\u2026) or a test on the displayed pages. Until they are assessed, the announced rate and level are minimums; the procedure is in the technical annex.`,
+    pageCountsNote: "One row per audited page: its address and its criteria per status. These counts are not a conformity rate.",
+    manualBusiness: (n) => `**${n} criterion/criteria still to assess.** They need a judgment (is an alternative, a label, a title relevant\u2026) or a test on the displayed pages. Until they are assessed, no conformity rate or level can be published; the procedure is in the technical annex.`,
     annexDocTitle: (std, date) => `Technical annex \u2014 ${std} audit of ${date}`,
     annexBack: (href) => `Completes the report [${href}](${href}): code locations, audit method and commands. The report itself is written for every reader.`,
     annexNcTitle: "A. Non-conformities \u2014 code locations",
@@ -59206,13 +59294,13 @@ function establishedScs(derived) {
 function partialAuditBanner(lang, untested = NEEDS_RENDERING.map((c) => c.sc), ctx = {}) {
   const set = new Set(untested);
   const labels = NEEDS_RENDERING.filter((c) => set.has(c.sc)).map((c) => c.label[lang]);
-  if (!ctx.scanned) return L8[lang].partialAudit(labels.join(", "));
+  if (!ctx.scanned) return L9[lang].partialAudit(labels.join(", "));
   const notes = [
-    set.has("4.1.3") ? L8[lang].partialAuditLive : "",
-    untested.some((sc) => RENDERED_TIER_SCS.has(sc)) ? L8[lang].partialAuditRendered : "",
-    untested.some((sc) => sc !== "4.1.3" && !RENDERED_TIER_SCS.has(sc)) ? L8[lang].partialAuditProbes : ""
+    set.has("4.1.3") ? L9[lang].partialAuditLive : "",
+    untested.some((sc) => RENDERED_TIER_SCS.has(sc)) ? L9[lang].partialAuditRendered : "",
+    untested.some((sc) => sc !== "4.1.3" && !RENDERED_TIER_SCS.has(sc)) ? L9[lang].partialAuditProbes : ""
   ].filter(Boolean);
-  return L8[lang].partialAuditScanned(labels.join(", "), notes.join(" "));
+  return L9[lang].partialAuditScanned(labels.join(", "), notes.join(" "));
 }
 var RENDERED_TIER_SCS = /* @__PURE__ */ new Set(["1.3.4", "1.4.1", "1.4.3", "1.4.11", "2.4.7"]);
 function ranBrowser(r2) {
@@ -59247,19 +59335,28 @@ function reportCoverage(groups) {
   const t3 = reportTotals(groups);
   return { decided: t3.c + t3.nc, total: t3.c + t3.nc + t3.manual };
 }
-function averageConformanceRate(r2, pages, standard, lang) {
+function averageConformanceRate(r2, pages, standard, lang, conformity = conformityStatus(r2, standard)) {
   const outside = {
     states: pages.filter((p2) => p2.kind === "journey-state").length,
     routes: pages.filter((p2) => p2.kind === "out-of-sample").length
   };
   const rated = samplePages(pages).map((p2) => {
-    const rate = packPageRate(pageTally(pageCriterionRows(r2, p2, standard, lang)));
-    return { id: p2.id, name: p2.name, url: p2.url, pct: rate.pct ?? 0, validated: rate.validated, applicable: rate.decided, open: rate.open };
+    const rows = pageCriterionRows(r2, p2, standard, lang);
+    const rate = packPageRate(pageTally(rows));
+    return {
+      id: p2.id,
+      name: p2.name,
+      url: p2.url,
+      pct: pageRate(rows, conformity)?.pct ?? null,
+      validated: rate.validated,
+      applicable: rate.decided,
+      open: rate.open
+    };
   });
   const counted = rated.filter((p2) => p2.applicable > 0);
   const mean = counted.reduce((n, p2) => n + p2.validated / p2.applicable, 0) / counted.length;
   return {
-    pct: counted.length ? Math.round(mean * 100) : null,
+    pct: conformity.status === "available" && counted.length ? Math.round(mean * 100) : null,
     pages: counted,
     excluded: rated.filter((p2) => p2.applicable === 0).map((p2) => p2.id),
     open: counted.reduce((n, p2) => n + p2.open, 0),
@@ -59268,17 +59365,12 @@ function averageConformanceRate(r2, pages, standard, lang) {
 }
 function averageOutside(avg, lang) {
   const { states, routes } = avg.outside;
-  return states || routes ? L8[lang].averageRateOutside(states, routes) : "";
+  return states || routes ? L9[lang].averageRateOutside(states, routes) : "";
 }
 function averageRateLine(avg, lang) {
-  const s2 = L8[lang];
-  const title = `${s2.averageRate}${avg.open > 0 ? ` (${s2.conformanceProvisional})` : ""}`;
+  const s2 = L9[lang];
   const excluded = (avg.excluded.length ? s2.averageRateExcluded(avg.excluded.length) : "") + averageOutside(avg, lang);
-  const open = avg.pct !== null && avg.open > 0 ? s2.averageRateOpen(avg.open) : "";
-  return avg.pct === null ? `**${title}** : ${s2.averageRateNone}${excluded}` : `**${title}** : ${avg.pct}% \u2014 ${s2.averageRateOf(avg.pages.length)}${open}${excluded}`;
-}
-function pageConformanceCell(p2, lang) {
-  return p2 && p2.applicable > 0 ? formatPackPageRate({ pct: p2.pct, validated: p2.validated, decided: p2.applicable, open: p2.open }, lang) : "\u2014";
+  return avg.pct === null ? `**${s2.averageRate}** : ${s2.averageRateNone}${excluded}` : `**${s2.averageRate}** : ${avg.pct}% \u2014 ${s2.averageRateOf(avg.pages.length)}${excluded}`;
 }
 function decisionProvenance(rows) {
   const decided = rows.filter((r2) => r2.status !== "manual");
@@ -59307,24 +59399,13 @@ function levelAt(scale, validated, applicable) {
 }
 function reportSummary(tally, scale) {
   const rate = conformanceRate(tally);
-  const { validated: v2, applicable: a2, open } = rate;
-  const nc = tally.nc;
-  const pct2 = (x2) => a2 === 0 ? 100 : Math.round(x2 / a2 * 100);
-  const level = levelAt(scale, v2, a2);
-  const summary = { rate, scale, ceilingPct: pct2(v2 + open) };
-  if (level) summary.level = level;
-  const best = levelAt(scale, v2 + open, a2);
-  if (best && open > 0) summary.best = best;
-  if (nc > 0) {
-    const after = levelAt(scale, v2 + nc, a2);
-    summary.afterFix = { validated: v2 + nc, pct: pct2(v2 + nc), ...after ? { level: after } : {} };
-  }
-  const above = scale.filter((l) => level ? l.min > level.min : true).sort((x2, y) => x2.min - y.min)[0];
-  if (above && a2 > 0) {
-    const need = Math.ceil(above.min * a2 / 100);
-    const missing = Math.max(0, need - v2);
-    const fromNc = Math.min(nc, missing);
-    summary.next = { level: above, need, missing, fromNc, fromOpen: missing - fromNc };
+  const { validated, applicable } = rate;
+  const level = levelAt(scale, validated, applicable);
+  const summary = { rate, ...level ? { level } : {} };
+  if (tally.nc > 0) {
+    const fixed = validated + tally.nc;
+    const after = levelAt(scale, fixed, applicable);
+    summary.afterFix = { validated: fixed, pct: Math.round(fixed / applicable * 100), ...after ? { level: after } : {} };
   }
   return summary;
 }
@@ -59352,7 +59433,7 @@ function automationCell(standard, id) {
   return `${n("static")} / ${n("rendered")} / ${n("judgment")}`;
 }
 function exhaustiveGrid(groups, standard, lang, title) {
-  const s2 = L8[lang];
+  const s2 = L9[lang];
   const rows = groups.flatMap((group) => group.rows);
   const out = [
     `## ${title}`,
@@ -59379,7 +59460,7 @@ function cell2(text) {
   return mdText(text).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|");
 }
 function scaleText(scale, lang) {
-  const s2 = L8[lang];
+  const s2 = L9[lang];
   const asc = [...scale].sort((a2, b) => a2.min - b.min);
   return asc.map((l, i) => {
     const next = asc[i + 1];
@@ -59389,33 +59470,29 @@ function scaleText(scale, lang) {
   }).join(" \xB7 ");
 }
 var SUMMARY_PAGES_MAX = 3;
-function summaryModel(lang, std, standard, tot, ncUnits, advisories, resolver, average) {
-  const s2 = L8[lang];
+function summaryModel(lang, std, standard, tot, ncUnits, advisories, conformity, resolver, average) {
+  const s2 = L9[lang];
   const scale = conformityScale(standard, lang);
-  const sum = reportSummary(tot, scale);
-  const { rate } = sum;
-  const leveled = scale.length > 0 && (rate.applicable === 0 || sum.level !== void 0);
+  const sum = conformity.status === "available" ? reportSummary(tot, scale) : void 0;
+  const leveled = sum?.level !== void 0;
   let headline2;
-  if (leveled && rate.applicable === 0) headline2 = [s2.levelNone(std), `\u2014 ${s2.levelNoneNote}`];
-  else if (leveled) {
-    const head = s2.levelHead(std, sum.level.label);
-    headline2 = rate.open > 0 ? [head, `(${s2.levelProvisional}) \u2014 ${s2.levelProvisionalNote(rate.open)}`] : [head, `\u2014 ${s2.levelSettled}`];
-  } else {
-    const [state, note] = tot.nc > 0 ? s2.verdictFailed(tot.nc) : rate.open > 0 ? s2.verdictOpen(rate.open) : s2.verdictMet;
-    headline2 = [s2.verdictHead(std, state), `\u2014 ${note}`];
-  }
   const facts = [];
-  if (!isCore(standard) && rate.applicable > 0) {
-    const range = rate.open > 0 ? ` ; ${s2.rangeValue(sum.ceilingPct, leveled ? sum.best?.label : void 0)}` : "";
-    facts.push({ label: s2.rateLabel, value: `${s2.rateValue(rate.pct, rate.validated, rate.applicable)}${range}` });
-  }
-  if (!isCore(standard) && average?.pct != null) {
-    facts.push({
-      label: s2.averageRate,
-      value: `${s2.averageRateFact(average.pct, average.pages.length)}${average.open > 0 ? s2.averageRateOpen(average.open) : ""}${average.excluded.length ? s2.averageRateExcluded(average.excluded.length) : ""}${averageOutside(average, lang)}`
-    });
-  }
-  facts.push({ label: s2.tallyLabel(rate.total), value: s2.tallyValue(rate.validated, tot.nc, rate.na, rate.open) });
+  if (conformity.status === "available") {
+    const proof = `\u2014 ${conformityProof(conformity, lang)}.`;
+    if (sum?.level) headline2 = [s2.levelHead(std, sum.level.label), proof];
+    else {
+      const [state, note] = tot.nc > 0 ? s2.verdictFailed(tot.nc) : s2.verdictMet;
+      headline2 = [s2.verdictHead(std, state), `\u2014 ${note}`];
+    }
+    facts.push({ label: s2.rateLabel, value: s2.rateValue(conformity.pct, conformity.validated, conformity.applicable) });
+    if (average?.pct != null)
+      facts.push({
+        label: s2.averageRate,
+        value: `${s2.averageRateFact(average.pct, average.pages.length)}${average.excluded.length ? s2.averageRateExcluded(average.excluded.length) : ""}${averageOutside(average, lang)}`
+      });
+  } else if (conformity.reason === "nothing-applicable") headline2 = [s2.levelNone(std), `\u2014 ${s2.levelNoneNote}`];
+  else headline2 = [s2.unvalidatedHead(std), `\u2014 ${s2.unvalidatedNote(unavailableReason(conformity, lang))}`];
+  facts.push({ label: s2.tallyLabel(tot.c + tot.nc + tot.manual), value: s2.tallyValue(Math.max(0, tot.c - tot.na), tot.nc, tot.na, tot.manual) });
   if (leveled) facts.push({ label: s2.scaleLabel, value: scaleText(scale, lang) });
   const withPages = resolver !== void 0 && resolver.pages.length > 0;
   const rows = ncUnits.map((u2) => {
@@ -59439,20 +59516,16 @@ function summaryModel(lang, std, standard, tot, ncUnits, advisories, resolver, a
   });
   const pagesNote = !ncUnits.length ? void 0 : !withPages ? s2.noPagesNote : rows.some((r2) => r2.pages?.approximate) ? s2.approximateNote : void 0;
   const steps = [];
-  if (leveled && rate.applicable > 0) {
-    if (sum.afterFix) {
-      const reached = sum.afterFix.level && sum.afterFix.level.min !== sum.level?.min ? sum.afterFix.level.label : void 0;
-      steps.push(s2.stepFix(tot.nc, sum.afterFix.pct, sum.afterFix.validated, rate.applicable, rate.open > 0, reached));
-    }
-    if (sum.next && sum.next.fromOpen > 0) {
-      const n = sum.next;
-      steps.push(s2.stepTarget(n.level.label, n.level.min, n.need, rate.applicable, n.missing, n.fromNc, n.fromOpen));
-    }
-    if (rate.open > 0) steps.push(s2.stepOpen(rate.open));
-    if (!steps.length) steps.push(s2.stepTop);
+  if (sum?.level) {
+    const after = sum.afterFix;
+    if (after) {
+      const reached = after.level && after.level.min !== sum.level.min ? after.level.label : void 0;
+      steps.push(s2.stepFix(tot.nc, after.pct, after.validated, sum.rate.applicable, reached));
+    } else steps.push(s2.stepTop);
   } else {
     if (tot.nc > 0) steps.push(s2.stepFixCore(tot.nc));
-    if (rate.open > 0) steps.push(s2.stepOpenCore(rate.open));
+    if (tot.manual > 0) steps.push(s2.stepOpenCore(tot.manual));
+    if (conformity.validation === "not-validated" && !isCore(standard)) steps.push(s2.stepValidate);
   }
   return {
     title: s2.summaryTitle,
@@ -59467,11 +59540,11 @@ function summaryModel(lang, std, standard, tot, ncUnits, advisories, resolver, a
       ...pagesNote ? { pagesNote } : {},
       ...advisories ? { advisory: s2.fixAdvisory(advisories) } : {}
     },
-    ...steps.length ? { next: { title: leveled && sum.next ? s2.nextTitle : s2.nextTitleCore, steps } } : {}
+    ...steps.length ? { next: { title: sum?.level && sum.afterFix ? s2.nextTitle : s2.nextTitleCore, steps } } : {}
   };
 }
 function summaryPagesText(p2, lang, link) {
-  const s2 = L8[lang];
+  const s2 = L9[lang];
   if (!p2) return "\u2014";
   const parts = [];
   if (p2.all) parts.push(s2.allPages(p2.all));
@@ -59489,7 +59562,7 @@ function pagesCell(p2, lang) {
   return summaryPagesText(p2, lang, (name, url) => mdLink(mdText(name), url)).replace(/\|/g, "\\|");
 }
 function renderSummary(m3, lang) {
-  const s2 = L8[lang];
+  const s2 = L9[lang];
   const out = [`## ${m3.title}`, "", `**${m3.headline[0]}** ${m3.headline[1]}`, ""];
   for (const f2 of m3.facts) out.push(`- **${f2.label}** : ${f2.value}`);
   out.push("", `### ${m3.fix.title}`, "");
@@ -59518,13 +59591,15 @@ function renderSummary(m3, lang) {
 }
 function renderPageRates(r2, pages, standard, lang) {
   if (!pages.length) return [];
-  const s2 = L8[lang];
+  const s2 = L9[lang];
+  const conformity = conformityStatus(r2, standard);
+  const rateCol = conformity.status === "available" ? s2.conformanceCol : s2.countsCol;
   const out = [`## \u{1F4CB} ${s2.pageRatesTitle}`, "", `> ${s2.pageRatesNote}`, ""];
-  out.push(`| ${s2.pageCol} | ${s2.urlCol} | ${s2.basisCol} | ${s2.rateCol} |`);
+  out.push(`| ${s2.pageCol} | ${s2.urlCol} | ${s2.basisCol} | ${rateCol} |`);
   out.push("| --- | --- | --- | --- |");
   for (const p2 of pages) {
     const rows = pageCriterionRows(r2, p2, standard, lang);
-    out.push(`| ${p2.name}${p2.auth ? " \u{1F512}" : ""} | \`${p2.url}\` | ${basisLabel(p2.basis, lang)} | ${formatPageRate(rows, standard, lang)} |`);
+    out.push(`| ${p2.name}${p2.auth ? " \u{1F512}" : ""} | \`${p2.url}\` | ${basisLabel(p2.basis, lang)} | ${pageStanding(rows, conformity, lang)} |`);
   }
   out.push("");
   return out;
@@ -59562,7 +59637,7 @@ function withReportAnnexes(md, reportPath, read) {
 }
 function partialAuditBusiness(lang, untested) {
   const set = new Set(untested);
-  return L8[lang].partialAuditBusiness(
+  return L9[lang].partialAuditBusiness(
     NEEDS_RENDERING.filter((c) => set.has(c.sc)).map((c) => c.label[lang]).join(", ")
   );
 }
@@ -59570,7 +59645,7 @@ function urlText(url) {
   return isLinkableUrl(url) ? `<${url.replace(/</g, "%3C").replace(/>/g, "%3E")}>` : `\`${url}\``;
 }
 function renderReaderUnit(u2, standard, lang, resolver, cropFor) {
-  const s2 = L8[lang];
+  const s2 = L9[lang];
   const m3 = auditorUnitModel(u2, standard, lang);
   const out = [`#### ${m3.icon} ${m3.label}`, "", `**${m3.criterion.label}** : ${m3.criterion.value}`, ""];
   out.push(`**${s2.problem}** : ${readerMessages(m3.normative, lang).map(mdText).join(" ; ")} (${s2.occShort(m3.occurrences)})`, "");
@@ -59605,7 +59680,7 @@ var STOCK_REMEDIATION = /* @__PURE__ */ new Set(["dyn-remediation", "dyn-reflow"
 function readerFixes(findings, lang) {
   const specific = findings.filter((f2) => !STOCK_REMEDIATION.has(f2.msg?.id ?? ""));
   const fixes = [...new Set(specific.map((f2) => resolveRemediation(f2, lang)))].filter(Boolean);
-  return fixes.length ? fixes : findings.length ? [L8[lang].fixGeneric] : [];
+  return fixes.length ? fixes : findings.length ? [L9[lang].fixGeneric] : [];
 }
 function pageFailingCriteria(r2, page, standard, lang) {
   const normative = (fs) => fs.filter((f2) => !f2.advisory).length;
@@ -59621,7 +59696,7 @@ function pageFailingCriteria(r2, page, standard, lang) {
 }
 var READER_PAGES_MAX = 10;
 function renderReaderAdvisory(u2, lang, resolver) {
-  const s2 = L8[lang];
+  const s2 = L9[lang];
   const messages = readerMessages(u2.findings, lang);
   const fixes = readerFixes(u2.findings, lang);
   let where = s2.occShort(u2.findings.length);
@@ -59705,7 +59780,7 @@ function renderDocuments(r2, lang) {
   return out;
 }
 function render(r2, lang, opts) {
-  const s2 = L8[lang];
+  const s2 = L9[lang];
   const reportFile = reportFileName(opts.standard, r2.date);
   const annexFile = annexFileName(opts.standard, r2.date, lang);
   const rows = opts.groups.flatMap((g) => g.rows);
@@ -59715,7 +59790,8 @@ function render(r2, lang, opts) {
   const { nc: ncUnits, advisory: advisoryUnits } = partitionUnits(prdUnits(r2, opts.standard, lang));
   const pagesRead = r2.scope.pagesAudited?.length ?? 0;
   const derivedPages = pageScope.length ? derivePages(r2, pageScope) : [];
-  const average = opts.conformance && derivedPages.length ? averageConformanceRate(r2, derivedPages, opts.standard, lang) : void 0;
+  const conformity = conformityStatus(r2, opts.standard);
+  const average = conformity.status === "available" && derivedPages.length ? averageConformanceRate(r2, derivedPages, opts.standard, lang, conformity) : void 0;
   const out = [];
   out.push(`# ${s2.title(opts.std)}`, "");
   out.push(`- **${s2.date}** : ${r2.date}`);
@@ -59733,16 +59809,15 @@ function render(r2, lang, opts) {
   } else {
     out.push(`- **${s2.scope}** : ${s2.sourceOnlyScope(r2.scope.files)}`);
   }
-  if (opts.conformance) {
-    const { rate } = opts.conformance;
-    const title = `${s2.conformanceRate(opts.std)}${rate.open > 0 ? ` (${s2.conformanceProvisional})` : ""}`;
+  if (conformity.status === "available") {
     out.push(
-      rate.applicable === 0 ? `- **${title}** : ${s2.conformanceNone(rate.na)}` : `- **${title}** : ${rate.pct}% \u2014 ${s2.conformanceShort(rate.validated, rate.applicable)}`
+      `- **${s2.conformanceRate(opts.std)}** : ${conformity.pct}% \u2014 ${s2.conformanceShort(conformity.validated, conformity.applicable)}`,
+      `- **${s2.validation}** : ${mdText(conformityProof(conformity, lang))}`
     );
     if (average) out.push(`- ${averageRateLine(average, lang)}`);
-  } else {
-    out.push(`- **${s2.rate}** : ${opts.headerRatePct ?? r2.conformancePct}% (${s2.rateNote})`);
-  }
+  } else if (conformity.reason === "nothing-applicable") {
+    out.push(`- **${s2.conformanceRate(opts.std)}** : ${s2.conformanceNone(tot.na)}`);
+  } else out.push(`- **${s2.conformanceRate(opts.std)}** : ${conformityNotice(conformity, lang)}`);
   out.push("");
   if (opts.partialAudit?.length) out.push(`> \u{1F6A8} ${partialAuditBusiness(lang, opts.partialAudit)}`, "");
   if (r2.scope.truncated || r2.scope.captureCoverage?.blindSpots.length) out.push(`> \u26A0\uFE0F ${s2.scopeCaveat}`, "");
@@ -59750,7 +59825,7 @@ function render(r2, lang, opts) {
     out.push(...collectionLines(r2.scope.collection, lang, 5).map((l, i) => i ? `> ${l.trim()}` : `> \u26A0\uFE0F ${l}
 >`), "");
   out.push(`> ${s2.annexPointer(annexFile)}`, "");
-  out.push(...renderSummary(summaryModel(lang, opts.std, opts.standard, tot, ncUnits, advisoryUnits.length, resolver, average), lang));
+  out.push(...renderSummary(summaryModel(lang, opts.std, opts.standard, tot, ncUnits, advisoryUnits.length, conformity, resolver, average), lang));
   const contents = [
     ["synthesis", s2.synthTitle(opts.groupHead)],
     ["non-conformities", s2.ncTitle],
@@ -59791,14 +59866,11 @@ function render(r2, lang, opts) {
     out.push("");
   }
   if (derivedPages.length) {
-    out.push('<a id="page-rates"></a>', `## \u{1F4CB} ${s2.pageRatesTitle}`, "", `> ${average ? s2.pageRatesNotePack : s2.pageRatesNoteBusiness}`, "");
+    out.push('<a id="page-rates"></a>', `## \u{1F4CB} ${s2.pageRatesTitle}`, "", `> ${average ? s2.pageRatesNotePack : s2.pageCountsNote}`, "");
     if (derivedPages.some((p2) => p2.kind)) out.push(`> ${s2.pageKindsNote}`, "");
-    const conf = average ? new Map(average.pages.map((p2) => [p2.id, p2])) : void 0;
-    out.push(`| ${s2.pageCol} | ${s2.urlCol} | ${conf ? s2.conformanceCol : s2.rateCol} |`, "| --- | --- | --- |");
+    out.push(`| ${s2.pageCol} | ${s2.urlCol} | ${average ? s2.conformanceCol : s2.countsCol} |`, "| --- | --- | --- |");
     for (const p2 of derivedPages) {
-      const criteria = pageCriterionRows(r2, p2, opts.standard, lang);
-      const own = conf && p2.kind ? packPageRate(pageTally(criteria)) : void 0;
-      const cell3 = own ? pageConformanceCell({ pct: own.pct ?? 0, validated: own.validated, applicable: own.decided, open: own.open }, lang) : conf ? pageConformanceCell(conf.get(p2.id), lang) : formatPageRate(criteria, opts.standard, lang);
+      const cell3 = pageStanding(pageCriterionRows(r2, p2, opts.standard, lang), conformity, lang);
       out.push(`| ${mdText(pageLabel(p2, lang))}${p2.auth ? " \u{1F512}" : ""} | ${urlText(p2.url)} | ${cell3} |`);
     }
     out.push("");
@@ -59906,18 +59978,15 @@ function render(r2, lang, opts) {
   ax.push(`- **${s2.tool}** : ultra11y v${r2.version} (${pagesRead > 0 ? s2.toolNoteRendered(pagesRead, adjudicated) : s2.toolNote})`);
   ax.push(`- **${s2.scope}** : ${r2.scope.files} ${s2.files} \u2014 ${r2.scope.inputs.join(", ")}`);
   if (opts.conformance) {
-    const { rate, provenance, autoDecided, autoValidated } = opts.conformance;
-    if (rate.applicable > 0) {
-      const notes = [s2.conformanceNa(rate.na)];
-      if (rate.open > 0) notes.push(s2.conformanceOpen(rate.open));
-      ax.push(`- **${s2.denominatorLine}** : ${notes.join(" ; ")}`);
-    }
+    const { rate, provenance } = opts.conformance;
+    if (conformity.status === "available") ax.push(`- **${s2.denominatorLine}** : ${s2.conformanceNa(rate.na)}`);
     ax.push(
       `- **${s2.decidedLine}** : ${rate.decided}/${rate.total} \u2014 ${s2.decidedNote(rate.validated, rate.total - rate.validated - rate.na - rate.open, rate.na, rate.open)}`
     );
     ax.push(`- **${s2.provenance}** : ${s2.provenanceNote(provenance.engine, provenance.scan, provenance.agent, provenance.human)}`);
-    ax.push(`- **${s2.rate}** : ${opts.headerRatePct ?? r2.conformancePct}% \u2014 ${s2.autoRateNote(autoValidated, autoDecided)}`);
   }
+  const automatic = automaticCounts(rows);
+  ax.push(`- **${s2.automatic}** : ${s2.automaticNote(automatic.validated, automatic.nc)}`);
   ax.push(`- **${s2.renderedPages(pagesRead)}**${pagesRead === 0 ? ` \u2014 ${s2.noRenderedPages}` : ""}`);
   for (const e of r2.scope.axe ?? [])
     ax.push(`- **${s2.axeEngine}** : \`axe-core@${e.version}\` (${s2.axeOrigin(e.origin)}${e.runner ? ` ; ${e.runner.split(",").join(", ")}` : ""})`);
@@ -60039,7 +60108,7 @@ function render(r2, lang, opts) {
   return { report: out.join("\n"), annex: ax.join("\n"), reportFile, annexFile };
 }
 function renderRoutes(routes, lang) {
-  const s2 = L8[lang];
+  const s2 = L9[lang];
   const cell3 = (t3) => t3.replace(/\|/g, "\\|");
   const out = [`## ${s2.annexRoutesTitle}`, "", s2.routesIntro(routes.length), "", s2.routesHead, "|---|---|---|---|---|"];
   for (const r2 of routes)
@@ -60052,7 +60121,7 @@ function renderRoutes(routes, lang) {
   return out;
 }
 function renderJourneys(journeys, lang) {
-  const s2 = L8[lang];
+  const s2 = L9[lang];
   const cell3 = (t3) => t3.replace(/\|/g, "\\|").replace(/\n/g, " ");
   const list = journeys.journeys;
   const count = (st) => list.filter((j) => j.status === st).length;
@@ -60086,10 +60155,10 @@ function renderJourneys(journeys, lang) {
   return out;
 }
 function renderReasonLabel(reason, lang) {
-  return L8[lang].renderReason[reason] ?? reason;
+  return L9[lang].renderReason[reason] ?? reason;
 }
 function renderRenderUnits(renders, lang) {
-  const s2 = L8[lang];
+  const s2 = L9[lang];
   const cell3 = (t3) => t3.replace(/\|/g, "\\|").replace(/\n/g, " ");
   const tools = [renders.renderer, renders.transpiler].filter(Boolean).join(", ");
   const out = [
@@ -60113,7 +60182,7 @@ function renderRenderUnits(renders, lang) {
   return out;
 }
 function renderReportDocuments(r2, lang = "en", outDir, cropFor) {
-  const s2 = L8[lang];
+  const s2 = L9[lang];
   return render(r2, lang, { std: s2.wcagStd, groupHead: s2.byGuideline, groups: reportGroups(r2, lang), standard: CORE2, outDir, ...cropFor ? { cropFor } : {} });
 }
 function reportGroups(r2, lang = "en") {
@@ -60136,7 +60205,7 @@ function reportGroups(r2, lang = "en") {
 }
 function packReportGroups(r2, pack, lang = "en") {
   const derived = derivePackResults(r2, pack.key);
-  const s2 = L8[lang];
+  const s2 = L9[lang];
   const naReason = lang === "fr" ? "Rien de la nature de ce crit\xE8re n'est pr\xE9sent dans le p\xE9rim\xE8tre." : "Nothing of this criterion's kind is present in scope.";
   const provisionalNaReason = lang === "fr" ? "Aucun sujet d\xE9tect\xE9 par le moteur ; l'IA doit confirmer la non-applicabilit\xE9 de ce crit\xE8re de jugement." : "The engine detected no subject; the AI must confirm that this judgment criterion is not applicable.";
   const byTheme = /* @__PURE__ */ new Map();
@@ -60161,17 +60230,21 @@ function packReportGroups(r2, pack, lang = "en") {
   }
   return pack.themes.map((t3) => ({ key: `${t3.number}.`, title: themeName(pack, t3.number, lang) ?? "", rows: byTheme.get(t3.number) ?? [] }));
 }
-function automaticRate(derived) {
-  const validated = derived.filter((d2) => d2.status === "C" && !isAdjudicated(d2.decidedBy) && !isProvisionalJudgmentInapplicable(d2)).length;
-  return { pct: packConformancePct(derived), validated, decided: validated + derived.filter((d2) => d2.status === "NC").length };
+function automaticCounts(rows) {
+  return {
+    validated: rows.filter((row) => row.status === "C" && !isAdjudicated(row.decidedBy)).length,
+    nc: rows.filter((row) => row.status === "NC").length
+  };
 }
-function packReportRates(r2, pack) {
-  return { conformance: conformanceRate(reportTotals(packReportGroups(r2, pack))), automatic: automaticRate(derivePackResults(r2, pack.key)) };
-}
-function foldRates(a2, standard) {
-  if (isCore(standard)) return { automaticPassRatePct: a2.conformancePct };
-  const { conformance } = packReportRates(a2, loadPack(standard));
-  return { automaticPassRatePct: a2.conformancePct, conformanceRatePct: conformance.applicable === 0 ? null : conformance.pct, conformance };
+function jsonRates(r2, standard) {
+  const conformity = conformityStatus(r2, standard);
+  const tally = runTally(r2, standard);
+  return {
+    conformity,
+    conformanceRatePct: conformity.status === "available" ? conformity.pct : null,
+    automaticPassRatePct: isCore(standard) ? r2.automaticPassRatePct : packAutomaticPassRatePct(derivePackResults(r2, standard)),
+    criteria: { ...tally, total: tally.c + tally.nc + tally.manual }
+  };
 }
 function renderPackReportDocuments(r2, pack, lang = "en", outDir, cropFor) {
   const derived = derivePackResults(r2, pack.key);
@@ -60179,16 +60252,14 @@ function renderPackReportDocuments(r2, pack, lang = "en", outDir, cropFor) {
   const groups = packReportGroups(r2, pack, lang);
   const rows = groups.flatMap((g) => g.rows);
   const tally = reportTotals(groups);
-  const auto = automaticRate(derived);
   return render(r2, lang, {
     std,
-    groupHead: L8[lang].byTheme,
+    groupHead: L9[lang].byTheme,
     groups,
     derivedOf: std,
     standard: pack.key,
     partialAudit: untestedNeedsRendering(r2, establishedScs(derived)),
-    headerRatePct: auto.pct,
-    conformance: { rate: conformanceRate(tally), provenance: decisionProvenance(rows), autoDecided: auto.decided, autoValidated: auto.validated },
+    conformance: { rate: conformanceRate(tally), provenance: decisionProvenance(rows) },
     // Forwarded, unlike before: without it the per-page screenshots resolved against the
     // CWD instead of the report's own directory, so a pack report written to `audits/`
     // carried links that only worked when read from the repo root.
@@ -60242,7 +60313,7 @@ function unattributedTitle(label = "WCAG") {
 function labelsFor(severity, advisory, tag) {
   return advisory ? ["accessibility", tag, "recommendation", severity] : ["accessibility", tag, severity];
 }
-var L9 = {
+var L10 = {
   fr: {
     fix: "Correction",
     occ: "Occurrence(s)",
@@ -60252,7 +60323,7 @@ var L9 = {
     auth: "Authentification requise",
     yes: "oui",
     file: "Fichier",
-    fileNote: "Ticket regroup\xE9 par fichier source. Un fichier n'est pas une page : il ne porte aucun taux de conformit\xE9 \u2014 seul le p\xE9rim\xE8tre global et la grille par page en portent un.",
+    fileNote: "Ticket regroup\xE9 par fichier source. Un fichier n'est pas une page : il ne porte aucun taux de conformit\xE9 \u2014 seul un audit valid\xE9 par un auditeur nomm\xE9 en a un.",
     truncated: (path) => `_\u2026 corps tronqu\xE9 : le ticket d\xE9passait la limite du tracker. Le d\xE9tail complet est dans \`${path}\`._`,
     prdPath: "audits/prd-<date>.md"
   },
@@ -60265,7 +60336,7 @@ var L9 = {
     auth: "Authentication required",
     yes: "yes",
     file: "File",
-    fileNote: "Ticket grouped by source file. A file is not a page: it carries no conformance rate \u2014 only the overall scope and the per-page grid do.",
+    fileNote: "Ticket grouped by source file. A file is not a page: it carries no conformance rate \u2014 only an audit validated by a named auditor has one.",
     truncated: (path) => `_\u2026 body truncated: the ticket exceeded the tracker's limit. The full detail is in \`${path}\`._`,
     prdPath: "audits/prd-<date>.md"
   }
@@ -60274,7 +60345,7 @@ function renderCriterionBody(unit, standard, lang, opts = {}) {
   return renderAuditorUnit(unit, standard, lang, { ...opts.technical !== void 0 ? { technical: opts.technical } : {} }).join("\n").trimEnd();
 }
 function pagePreamble(page, lang, basisWarning) {
-  const t3 = L9[lang];
+  const t3 = L10[lang];
   const out = [`**${t3.page}** : ${page.name}`, `**${t3.url}** : ${page.url}`];
   if (page.auth) out.push(`**${t3.auth}** : ${t3.yes}`);
   out.push("");
@@ -60282,14 +60353,14 @@ function pagePreamble(page, lang, basisWarning) {
   return out;
 }
 function filePreamble(file, lang) {
-  const t3 = L9[lang];
+  const t3 = L10[lang];
   return [`**${t3.file}** : \`${file}\``, "", `> ${t3.fileNote}`, ""];
 }
 function clampBody(body, limit, lang) {
   if (body.length <= limit) return body;
   const notice = `
 
-${L9[lang].truncated(L9[lang].prdPath)}`;
+${L10[lang].truncated(L10[lang].prdPath)}`;
   const budget = limit - notice.length;
   const head = body.slice(0, Math.max(0, budget));
   const cut = head.lastIndexOf("\n## ");
@@ -60984,7 +61055,7 @@ function detectFrameworks(deps, has2) {
   for (const [pkg, label] of Object.entries(KNOWN_LIBS)) if (dep(pkg)) componentLibraries.push(label);
   return { frameworks, componentLibraries };
 }
-var L10 = {
+var L11 = {
   fr: {
     title: "Obtenir du HTML rendu \xE0 auditer (render)",
     why: "Auditer les sources JSX d'une biblioth\xE8que de composants donne des faux n\xE9gatifs : il faut auditer le HTML r\xE9ellement produit.",
@@ -61011,7 +61082,7 @@ var L10 = {
   }
 };
 function renderPlan(d2, lang = "fr") {
-  const s2 = L10[lang];
+  const s2 = L11[lang];
   const out = [`# ${s2.title}`, "", `> ${s2.why}`, ""];
   if (d2.componentLibraries.length) out.push(`> \u{1F9E9} ${s2.libNote(d2.componentLibraries.join(", "))}`, "");
   out.push(`## ${s2.detected}`, "");
@@ -62135,7 +62206,7 @@ function recomputeTallies2(merged) {
   });
   const decided = merged.criteria.filter((c) => c.status === "NC" || c.status === "C" && !isAdjudicated(c.decidedBy));
   const conform = decided.filter((c) => c.status === "C").length;
-  merged.conformancePct = decided.length === 0 ? 100 : Math.round(conform / decided.length * 100);
+  merged.automaticPassRatePct = decided.length === 0 ? 100 : Math.round(conform / decided.length * 100);
   merged.findings.sort((a2, b) => sevRank[b.severity] - sevRank[a2.severity]);
 }
 function mergeSnapshotAudit(base, snap) {
@@ -64194,13 +64265,12 @@ var M = {
     section: (n) => `Section ${n} manquante dans le rapport.`,
     crit: (id) => `Crit\xE8re inexistant cit\xE9 dans le rapport : ${id}.`,
     na: (id) => `Crit\xE8re NA sans justification : ${id}.`,
-    rateMissing: "Taux de r\xE9ussite absent de l'en-t\xEAte du rapport.",
-    rateRange: (v2) => `Taux de r\xE9ussite hors bornes (0\u2013100) : ${v2}%.`,
-    rateInconsistent: (v2, expected, c, nc) => `Taux de r\xE9ussite incoh\xE9rent avec la synth\xE8se : l'en-t\xEAte indique ${v2}% alors que C automatique \xF7 (C automatique+NC) = ${c} \xF7 ${c + nc} = ${expected}%.`,
+    rateUnvalidated: (claim, line2) => `Taux ou niveau publi\xE9 sans validation humaine compl\xE8te (ligne ${line2}) : \xAB ${claim} \xBB. Un rapport non valid\xE9 affiche des nombres de crit\xE8res et \xAB non valid\xE9 \u2014 taux indisponible \xBB.`,
+    rateRange: (v2) => `Taux hors bornes (0\u2013100) : ${v2}%.`,
     rateArithmetic: (v2, a2, b, expected) => `Taux incoh\xE9rent avec les op\xE9randes qu'il publie : ${v2}% annonc\xE9 pour ${a2} \xF7 ${b} = ${expected}%.`,
     rateUngrounded: (a2, b) => `Taux avec op\xE9randes (${a2} \xF7 ${b}) mais aucune table de synth\xE8se pour les v\xE9rifier : la ligne Total est absente ou non reconnue.`,
     synthesisImpossible: (c, na) => `Synth\xE8se impossible : NA (${na}) d\xE9passe C (${c}), alors que NA est un sous-ensemble de C. La table est corrompue ou \xE9dit\xE9e \xE0 la main.`,
-    rateOperands: (a2, b, admissible) => `Op\xE9randes de taux introuvables dans la synth\xE8se : ${a2} \xF7 ${b}. Les seuls couples que la grille autorise sont ${admissible}.`,
+    rateOperands: (a2, b, admissible) => `Op\xE9randes de taux introuvables dans la synth\xE8se : ${a2} \xF7 ${b}. Le seul couple que la grille autorise est ${admissible}.`,
     overProject: (id) => `Crit\xE8re sur-projet\xE9 : ${id} est marqu\xE9 non conforme dans le rapport mais l'audit ne le d\xE9rive pas comme NC (\xE9l\xE9ment hors p\xE9rim\xE8tre du crit\xE8re).`,
     underProject: (id) => `Crit\xE8re absent : l'audit d\xE9rive ${id} comme non conforme mais le rapport ne le pr\xE9sente pas.`,
     semanticMissing: (p2) => `Gate s\xE9mantique : aucun artefact de verdicts trouv\xE9 (${p2}). G\xE9n\xE9rez la worklist (\`verify --report <md>\`), statuez, puis relancez \u2014 ou passez \`--verdicts <fichier>\`.`,
@@ -64213,13 +64283,12 @@ var M = {
     section: (n) => `Section ${n} missing from the report.`,
     crit: (id) => `Non-existent criterion cited in the report: ${id}.`,
     na: (id) => `NA criterion without a justification: ${id}.`,
-    rateMissing: "Pass rate missing from the report header.",
-    rateRange: (v2) => `Pass rate out of range (0\u2013100): ${v2}%.`,
-    rateInconsistent: (v2, expected, c, nc) => `Pass rate inconsistent with the synthesis table: header says ${v2}% but automatic C \xF7 (automatic C+NC) = ${c} \xF7 ${c + nc} = ${expected}%.`,
+    rateUnvalidated: (claim, line2) => `Rate or level published without a complete human validation (line ${line2}): \u201C${claim}\u201D. An unvalidated report states criteria counts and \u201Cnot validated \u2014 rate unavailable\u201D.`,
+    rateRange: (v2) => `Rate out of range (0\u2013100): ${v2}%.`,
     rateArithmetic: (v2, a2, b, expected) => `Rate inconsistent with the operands it publishes: ${v2}% announced for ${a2} \xF7 ${b} = ${expected}%.`,
     rateUngrounded: (a2, b) => `Rate publishes operands (${a2} \xF7 ${b}) but there is no synthesis table to check them against: the Total row is missing or unrecognised.`,
     synthesisImpossible: (c, na) => `Impossible synthesis: NA (${na}) exceeds C (${c}), while NA is a subset of C. The table is corrupt or hand-edited.`,
-    rateOperands: (a2, b, admissible) => `Rate operands not found in the synthesis table: ${a2} \xF7 ${b}. The only pairs the grid allows are ${admissible}.`,
+    rateOperands: (a2, b, admissible) => `Rate operands not found in the synthesis table: ${a2} \xF7 ${b}. The only pair the grid allows is ${admissible}.`,
     overProject: (id) => `Over-projected criterion: ${id} is marked non-conformant in the report but the audit does not derive it as NC (element outside the criterion's scope).`,
     underProject: (id) => `Missing criterion: the audit derives ${id} as non-conformant but the report does not present it.`,
     semanticMissing: (p2) => `Semantic gate: no verdicts artifact found (${p2}). Generate the worklist (\`verify --report <md>\`), adjudicate it, then re-run \u2014 or pass \`--verdicts <file>\`.`,
@@ -64268,6 +64337,8 @@ function checkReport(md, standard = "wcag", lang = "en", opts = {}) {
     const item = naItem.exec(line2);
     if (item && !line2.includes("_")) issues.push(s2.na(item[1]));
   }
+  const validated = opts.audit ? conformityStatus(opts.audit, standard).status === "available" : gridIsHuman(md, core ? null : pack.criteria.length);
+  if (!validated) for (const { text, line: line2 } of conformityClaims(md, pack)) issues.push(s2.rateUnvalidated(text, line2));
   const rateLines = documentHeaders(md).flatMap((header3) => [...header3.matchAll(/^-\s+\*\*[^*\n]*\*\*\s*:\s*\**\s*(\d+(?:[.,]\d+)?)\s*%([^\n]*)$/gm)]);
   if (perPage) {
     for (const m3 of md.matchAll(/^-\s+\*\*[^*\n]*\*\*\s*:\s*\**\s*(\d+(?:[.,]\d+)?)\s*%/gm)) {
@@ -64276,44 +64347,25 @@ function checkReport(md, standard = "wcag", lang = "en", opts = {}) {
       if (pct2 < 0 || pct2 > 100) issues.push(s2.rateRange(raw));
     }
   }
-  if (rateLines.length === 0) {
-    if (!perPage) issues.push(s2.rateMissing);
-  } else {
-    const totals = perPage ? null : synthesisTotals(md);
-    if (totals && totals.na > totals.c) issues.push(s2.synthesisImpossible(totals.c, totals.na));
-    const validated = totals ? Math.max(0, totals.c - totals.na) : 0;
-    const autoC = totals ? Math.max(0, totals.c - agentConformities(md)) : 0;
-    const admissible = totals ? [
-      [validated, validated + totals.nc + totals.manual],
-      [autoC, autoC + totals.nc]
-    ] : [];
-    let checkedOne = false;
-    for (const m3 of rateLines) {
-      const raw = m3[1];
-      const pct2 = parseFloat(raw.replace(",", "."));
-      if (pct2 < 0 || pct2 > 100) {
-        issues.push(s2.rateRange(raw));
-        continue;
-      }
-      const ops = /\((\d+)\s*÷\s*(\d+)\)/.exec(m3[2] ?? "");
-      if (!ops) continue;
-      const a2 = Number.parseInt(ops[1], 10);
-      const b = Number.parseInt(ops[2], 10);
-      const expected = b === 0 ? 100 : Math.round(a2 / b * 100);
-      if (pct2 !== expected) issues.push(s2.rateArithmetic(raw, a2, b, expected));
-      if (totals && !admissible.some(([x2, y]) => x2 === a2 && y === b)) {
-        issues.push(s2.rateOperands(a2, b, admissible.map(([x2, y]) => `${x2} \xF7 ${y}`).join(", ")));
-      }
-      if (!totals && !perPage) issues.push(s2.rateUngrounded(a2, b));
-      checkedOne = true;
+  const totals = perPage ? null : synthesisTotals(md);
+  if (totals && totals.na > totals.c) issues.push(s2.synthesisImpossible(totals.c, totals.na));
+  const validatedC = totals ? Math.max(0, totals.c - totals.na) : 0;
+  const applicable = totals ? validatedC + totals.nc + totals.manual : 0;
+  for (const m3 of rateLines) {
+    const raw = m3[1];
+    const pct2 = parseFloat(raw.replace(",", "."));
+    if (pct2 < 0 || pct2 > 100) {
+      issues.push(s2.rateRange(raw));
+      continue;
     }
-    if (!checkedOne && !perPage && totals) {
-      const { nc } = totals;
-      const c = autoC;
-      const expected = c + nc === 0 ? 100 : Math.round(c / (c + nc) * 100);
-      const first = rateLines[0][1];
-      if (Math.abs(parseFloat(first.replace(",", ".")) - expected) > 1) issues.push(s2.rateInconsistent(first, expected, c, nc));
-    }
+    const ops = /\((\d+)\s*÷\s*(\d+)\)/.exec(m3[2] ?? "");
+    if (!ops) continue;
+    const a2 = Number.parseInt(ops[1], 10);
+    const b = Number.parseInt(ops[2], 10);
+    const expected = b === 0 ? 100 : Math.round(a2 / b * 100);
+    if (pct2 !== expected) issues.push(s2.rateArithmetic(raw, a2, b, expected));
+    if (totals && (a2 !== validatedC || b !== applicable)) issues.push(s2.rateOperands(a2, b, `${validatedC} \xF7 ${applicable}`));
+    if (!totals && !perPage) issues.push(s2.rateUngrounded(a2, b));
   }
   if (!core && pack && opts.audit && !perPage) {
     const derivedNc = new Set(
@@ -64387,15 +64439,66 @@ function synthesisTotals(md) {
   if (!m3) return null;
   return { c: Number.parseInt(m3[1], 10), nc: Number.parseInt(m3[2], 10), na: Number.parseInt(m3[3], 10), manual: Number.parseInt(m3[4], 10) };
 }
-function agentConformities(md) {
-  let count = 0;
-  for (const line2 of md.split("\n")) {
-    if (!line2.startsWith("|")) continue;
-    const cells = line2.slice(1, line2.endsWith("|") ? -1 : void 0).split("|").map((cell3) => cell3.trim());
-    if (cells.length === 4 && (cells[1] === "C" || cells[1] === "NA") && (cells[3] === "AI" || cells[3] === "IA" || /^audit(?:eur|or)\b/.test(cells[3])))
-      count++;
-  }
-  return count;
+function tableCells(line2) {
+  if (!line2.startsWith("|")) return void 0;
+  return line2.replace(/^\|/, "").replace(/\|\s*$/, "").split(/(?<!\\)\|/).map((c) => c.trim());
+}
+function gridIsHuman(md, criteria) {
+  if (criteria === null) return false;
+  const lines = md.split("\n").map(tableCells);
+  const header3 = lines.findIndex((c) => c?.length === 4 && /^(?:Décidé par|Decided by)$/.test(c[3]));
+  if (header3 < 0) return false;
+  const after = lines.slice(header3 + 2);
+  const end = after.indexOf(void 0);
+  const rows = after.slice(0, end < 0 ? void 0 : end);
+  return rows.length === criteria && rows.every((c) => /^(?:C|NC|NA)$/.test(c[1]) && /^audit(?:eur|or) \(.+\)$/.test(c[3] ?? ""));
+}
+var RATE_WORD = new RegExp("(?<![\\p{L}-])(?:taux|rate|score|niveau|level|conformit\xE9|conformity|conformance|compliance)(?!\\p{L})", "iu");
+var RATE_PHRASE = new RegExp("taux (?:\\p{L}+ )?de (?:conformit\xE9|r\xE9ussite)|niveau de conformit\xE9|(?:conformity|conformance|compliance|pass) (?:rate|level|score)|(?<!\\p{L})score(?!\\p{L})", "iu");
+var PERCENT = /\d+(?:[.,]\d+)?\s*%/;
+var RATIO = /\d\s*%(?:\s*\(\d+\s*\/\s*\d+\)|[^\n]*\(\d+\s*÷\s*\d+\))/;
+function conformityClaims(md, pack) {
+  const scale = pack?.conformityLevels ?? [];
+  const oneOf = (levels) => {
+    const labels = levels.flatMap((l) => Object.values(l.label)).filter((l) => !!l);
+    return labels.length ? new RegExp(`(?<!\\p{L})(?:${labels.map((l) => l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?!\\p{L})`, "iu") : void 0;
+  };
+  const anyLevel = oneOf(scale);
+  const reachedLevel = oneOf(scale.filter((l) => (l.min ?? 0) > 0));
+  const opensWith = (text, level) => level !== void 0 && text.replace(/^[*_\s]+/, "").search(level) === 0;
+  const out = [];
+  const lines = md.split("\n");
+  let fence = null;
+  let rateColumns = /* @__PURE__ */ new Set();
+  lines.forEach((raw, i) => {
+    const f2 = /^\s*(```+|~~~+)/.exec(raw);
+    if (f2) {
+      const mark = f2[1];
+      if (fence === null) fence = mark;
+      else if (mark[0] === fence[0] && mark.length >= fence.length) fence = null;
+      return;
+    }
+    if (fence !== null || /^(?:\s|<|!\[|[-*] \[[ xX]\])/.test(raw)) return;
+    const text = raw.replace(/`[^`]*`/g, "").replace(/«[^»]*»|“[^”]*”|"[^"]*"/g, "").replace(/ — _.*_$/, "");
+    let claimed;
+    const cells = tableCells(text);
+    if (cells) {
+      if (/^\|(?:\s*:?-+:?\s*\|)+\s*$/.test(lines[i + 1] ?? "")) rateColumns = new Set(cells.flatMap((c, n) => RATE_WORD.test(c) ? [n] : []));
+      const rateRow = /^\*\*/.test(cells[0]) && RATE_WORD.test(cells[0]);
+      claimed = cells.some((c, n) => {
+        if (RATIO.test(c)) return true;
+        if (n > 0 && (rateRow || rateColumns.has(n)) && (PERCENT.test(c) || opensWith(c, anyLevel))) return true;
+        return n > 0 && opensWith(c, reachedLevel);
+      });
+    } else {
+      const labelled = /^(?:[-*>]|#{1,6})?\s*(\*{0,2}[^*:]{1,120}\*{0,2})\s*:(.*)$/.exec(text);
+      const bold = [...text.matchAll(/\*\*([^*]+)\*\*/g)].some((b) => opensWith(b[1], reachedLevel));
+      const prose = /^[\p{L}\d]/u.test(text);
+      claimed = RATIO.test(text) || bold || labelled !== null && RATE_WORD.test(labelled[1]) && (/^[\s*]*\d+(?:[.,]\d+)?\s*%/.test(labelled[2]) || opensWith(labelled[2], anyLevel)) || prose && (RATE_PHRASE.test(text) && PERCENT.test(text) || (reachedLevel?.test(text) ?? false));
+    }
+    if (claimed) out.push({ text: raw.trim().slice(0, 120), line: i + 1 });
+  });
+  return out;
 }
 function documentHeaders(md) {
   const headers = [];
@@ -66881,7 +66984,6 @@ var T4 = {
     pagesTitle: "Rapport page par page",
     date: "Date",
     files: "fichiers",
-    rate: "r\xE9ussite automatique",
     conformityRate: "de conformit\xE9 (crit\xE8res valid\xE9s \xF7 applicables)",
     synthesis: "Synth\xE8se",
     synthCaption: (h3) => `Nombre de crit\xE8res par statut, regroup\xE9s par ${h3}.`,
@@ -66893,7 +66995,7 @@ var T4 = {
     notApplicable: "NA",
     toAssess: "\xC0 \xE9valuer",
     group: "Groupe",
-    coverage: (d2, t3) => `Couverture : ${d2}/${t3} crit\xE8re(s) d\xE9cid\xE9(s). Le taux ne porte que sur eux et ne dit rien des ${t3 - d2} autres.`,
+    coverage: (d2, t3) => `Couverture : ${d2}/${t3} crit\xE8re(s) d\xE9cid\xE9(s), ${t3 - d2} \xE0 \xE9valuer. Une couverture n'est pas un taux de conformit\xE9.`,
     ncTitle: "Non-conformit\xE9s",
     ncCaption: "Une entr\xE9e par crit\xE8re non conforme.",
     // NOT « par le moteur statique ». This document is also rendered for a run that captured
@@ -66901,7 +67003,7 @@ var T4 = {
     // naming one tier there tells the reader the other two did not happen.
     noNc: "Aucune non-conformit\xE9 relev\xE9e sur ce p\xE9rim\xE8tre. Les crit\xE8res \xAB \xE0 \xE9valuer \xBB restent \xE0 trancher.",
     recTitle: "Recommandations (non normatives)",
-    recNote: "Bonnes pratiques sans test normatif en \xE9chec : elles ne rendent aucun crit\xE8re non conforme et n'entrent pas dans le taux.",
+    recNote: "Bonnes pratiques sans test normatif en \xE9chec : elles ne rendent aucun crit\xE8re non conforme.",
     occurrences: "Occurrences",
     occCaption: (id) => `Occurrences du crit\xE8re ${id}.`,
     where: "Emplacement",
@@ -66909,11 +67011,14 @@ var T4 = {
     what: "Constat",
     evidence: "Preuve",
     perPage: "Bilan page par page",
-    perPageCaption: "Taux et constats par page, avec la base sur laquelle chaque page a \xE9t\xE9 jug\xE9e.",
+    perPageCaption: "Crit\xE8res par statut pour chaque page (ou son taux, une fois l'audit valid\xE9), avec la base sur laquelle elle a \xE9t\xE9 jug\xE9e.",
+    counts: "Crit\xE8res",
+    decided: (d2, t3) => `${d2}/${t3} crit\xE8res d\xE9cid\xE9s`,
     page: "Page",
     url: "URL",
     basis: "Base",
-    pageRate: "Taux",
+    pageRate: "Taux de conformit\xE9",
+    notValidated: "non valid\xE9 \u2014 taux indisponible",
     sheet: "Fiche",
     grid: "Grille des crit\xE8res",
     gridCaption: (n) => `Statut de chaque crit\xE8re pour la page ${n}.`,
@@ -66945,7 +67050,6 @@ var T4 = {
     pagesTitle: "Page-by-page report",
     date: "Date",
     files: "files",
-    rate: "automatic pass rate",
     conformityRate: "conformity (validated \xF7 applicable criteria)",
     synthesis: "Synthesis",
     synthCaption: (h3) => `Criteria count per status, grouped by ${h3}.`,
@@ -66957,12 +67061,12 @@ var T4 = {
     notApplicable: "NA",
     toAssess: "To assess",
     group: "Group",
-    coverage: (d2, t3) => `Coverage: ${d2}/${t3} criteria decided. The rate covers only those and says nothing about the other ${t3 - d2}.`,
+    coverage: (d2, t3) => `Coverage: ${d2}/${t3} criteria decided, ${t3 - d2} to assess. Coverage is not a conformity rate.`,
     ncTitle: "Non-conformities",
     ncCaption: "One entry per non-conforming criterion.",
     noNc: "No non-conformity found in this scope. The criteria left to assess are still open.",
     recTitle: "Recommendations (non-normative)",
-    recNote: "Good practices with no failing normative test: they never make a criterion non-conforming and do not enter the rate.",
+    recNote: "Good practices with no failing normative test: they never make a criterion non-conforming.",
     occurrences: "Occurrences",
     occCaption: (id) => `Occurrences of criterion ${id}.`,
     where: "Location",
@@ -66970,11 +67074,14 @@ var T4 = {
     what: "Finding",
     evidence: "Evidence",
     perPage: "Page-by-page scoreboard",
-    perPageCaption: "Rate and findings per page, with the basis each page was judged on.",
+    perPageCaption: "Criteria per status for each page (or its rate, once the audit is validated), with the basis it was judged on.",
+    counts: "Criteria",
+    decided: (d2, t3) => `${d2}/${t3} criteria decided`,
     page: "Page",
     url: "URL",
     basis: "Basis",
-    pageRate: "Rate",
+    pageRate: "Conformity rate",
+    notValidated: "not validated \u2014 rate unavailable",
     sheet: "Sheet",
     grid: "Criteria grid",
     gridCaption: (n) => `Each criterion's status for the ${n} page.`,
@@ -67010,16 +67117,15 @@ function headline(result, standard, lang) {
   const groups = core ? reportGroups(result, lang) : packReportGroups(result, loadPack(standard), lang);
   const { decided, total } = reportCoverage(groups);
   const agentRuled = groups.some((g) => g.rows.some((r2) => r2.decidedBy === "agent" && r2.status === "C"));
-  const rate = core ? null : conformanceRate(reportTotals(groups));
-  const pct2 = rate ? rate.pct : result.conformancePct;
-  const num2 = rate ? rate.validated : decided;
-  const den = rate ? rate.applicable : total;
+  const conformity = conformityStatus(result, standard);
   return {
     runs: [
       { text: result.date, mono: true },
       { text: ` \xB7 ${result.scope.files} ${t3.files} \xB7 ` },
-      { text: `${formatRate(den === 0 ? null : pct2, num2, den)}${agentRuled ? "*" : ""}`, strong: true },
-      { text: ` ${core ? t3.rate : t3.conformityRate}` }
+      ...conformity.status === "available" ? [
+        { text: formatRate(conformity.pct, conformity.validated, conformity.applicable), strong: true },
+        { text: ` ${t3.conformityRate} \xB7 ${conformityProof(conformity, lang)}` }
+      ] : [{ text: unavailableLabel(conformity, lang), strong: true }, { text: ` \xB7 ${t3.decided(decided, total)}` }]
     ],
     agentRuled,
     decided,
@@ -67031,8 +67137,9 @@ function summaryBlocks(result, standard, lang) {
   const groups = core ? reportGroups(result, lang) : packReportGroups(result, loadPack(standard), lang);
   const resolver = pageResolver(result);
   const { nc, advisory } = partitionUnits(prdUnits(result, standard, lang));
-  const average = !core && resolver.pages.length ? averageConformanceRate(result, derivePages(result, resolver.pages), standard, lang) : void 0;
-  const m3 = summaryModel(lang, standardLabel(standard), standard, reportTotals(groups), nc, advisory.length, resolver, average);
+  const conformity = conformityStatus(result, standard);
+  const average = conformity.status === "available" && resolver.pages.length ? averageConformanceRate(result, derivePages(result, resolver.pages), standard, lang, conformity) : void 0;
+  const m3 = summaryModel(lang, standardLabel(standard), standard, reportTotals(groups), nc, advisory.length, conformity, resolver, average);
   const out = [
     { kind: "heading", level: 2, text: m3.title, id: "summary" },
     { kind: "para", runs: [{ text: m3.headline[0], strong: true }, ...ticks(` ${m3.headline[1]}`)] },
@@ -67236,13 +67343,14 @@ function scoreboardBlocks(result, standard, lang, sheetHref) {
   const scope = pagesOf(result);
   if (!scope.length) return [];
   const derived = derivePages(result, scope);
+  const conformity = conformityStatus(result, standard);
   const rows = derived.map((p2) => {
     const criteria = pageCriterionRows(result, p2, standard, lang);
     return [
       { text: `${pageLabel(p2, lang)}${p2.auth ? " \u{1F512}" : ""}`, ...sheetHref ? { href: sheetHref(p2.id) } : {} },
       { text: p2.url, mono: true },
       { text: basisLabel(p2.basis, lang) },
-      { text: formatPageRate(criteria, standard, lang), align: "end" }
+      { text: pageStanding(criteria, conformity, lang), align: "end" }
     ];
   });
   const out = [
@@ -67250,9 +67358,10 @@ function scoreboardBlocks(result, standard, lang, sheetHref) {
     {
       kind: "table",
       caption: t3.perPageCaption,
-      columns: [{ text: t3.page }, { text: t3.url }, { text: t3.basis }, { text: t3.pageRate, align: "end" }],
+      columns: [{ text: t3.page }, { text: t3.url }, { text: t3.basis }, { text: conformity.status === "available" ? t3.pageRate : t3.counts, align: "end" }],
       rows
-    }
+    },
+    { kind: "note", tone: "info", runs: ticks(conformityNotice(conformity, lang)) }
   ];
   const orphans = unattributedFindings(result).filter((f2) => !f2.advisory).length;
   if (orphans) out.push({ kind: "note", tone: "warn", runs: ticks(unattributedNote(orphans, lang)) });
@@ -67295,6 +67404,7 @@ function pageGridBlocks(result, page, standard, lang) {
   const rows = pageCriterionRows(result, page, standard, lang);
   if (!rows.length) return [];
   const tally = pageTally(rows);
+  const conformity = conformityStatus(result, standard);
   const table = { kind: "table", caption: t3.gridCaption(page.name), columns: [{ text: t3.criterion }, { text: t3.status }], rows: [] };
   let group = "";
   for (const row of rows) {
@@ -67310,7 +67420,7 @@ function pageGridBlocks(result, page, standard, lang) {
       kind: "para",
       runs: [
         { text: `${t3.pageRate} : `, strong: true },
-        { text: formatPageRate(rows, standard, lang), strong: true }
+        { text: pageRate(rows, conformity) ? pageStanding(rows, conformity, lang) : t3.notValidated, strong: true }
       ]
     },
     { kind: "para", runs: [{ text: t3.tally(tally.c, tally.nc, tally.na, tally.manual) }] },
@@ -67750,16 +67860,19 @@ function summarize(entry2, standard, lang) {
     (g) => g.rows.map((row) => ({ id: row.id, label: row.label, group: `${g.key} ${g.title}`.trim(), status: row.inapplicable ? "NA" : row.status }))
   );
   const totals = reportTotals(groups);
-  const rate = conformanceRate(totals);
+  const conformity = conformityStatus(r2, standard);
   const derived = derivePages(r2, pagesOf(r2));
-  const pages = derived.map((p2) => ({ id: p2.id, name: p2.name, url: p2.url, rate: packPageRate(pageTally(pageCriterionRows(r2, p2, standard, lang))) }));
+  const pages = derived.map((p2) => {
+    const criteria = pageCriterionRows(r2, p2, standard, lang);
+    return { id: p2.id, name: p2.name, url: p2.url, rate: pageRate(criteria, conformity), tally: pageTally(criteria) };
+  });
   return {
     entry: entry2,
     standard,
     rows,
     totals,
-    rate: rate.applicable === 0 ? null : rate,
-    ...!isCore(standard) && derived.length ? { average: averageConformanceRate(r2, derived, standard, lang) } : {},
+    conformity,
+    ...conformity.status === "available" && derived.length ? { average: averageConformanceRate(r2, derived, standard, lang, conformity) } : {},
     pages,
     derived
   };
@@ -67774,6 +67887,7 @@ function classifyChange(before, after) {
   if (before === "manual") return "decided";
   return "requalified";
 }
+var ratePct = (s2) => s2.conformity.status === "available" ? s2.conformity.pct : null;
 var diff = (a2, b) => a2 === null || a2 === void 0 || b === null || b === void 0 ? null : b - a2;
 function evolution(from, to) {
   const before = new Map(from.rows.map((r2) => [r2.id, r2]));
@@ -67792,13 +67906,13 @@ function evolution(from, to) {
   for (const p2 of to.pages) {
     const prev = from.pages.find((q3) => q3.id === p2.id) ?? from.pages.find((q3) => q3.url === p2.url);
     if (prev) matched.add(prev.id);
-    pages.push({ id: p2.id, name: p2.name, url: p2.url, after: p2.rate, ...prev ? { before: prev.rate } : {}, delta: diff(prev?.rate.pct, p2.rate.pct) });
+    pages.push({ id: p2.id, name: p2.name, url: p2.url, after: p2, ...prev ? { before: prev } : {}, delta: diff(prev?.rate?.pct, p2.rate?.pct) });
   }
-  for (const q3 of from.pages) if (!matched.has(q3.id)) pages.push({ id: q3.id, name: q3.name, url: q3.url, before: q3.rate, delta: null });
+  for (const q3 of from.pages) if (!matched.has(q3.id)) pages.push({ id: q3.id, name: q3.name, url: q3.url, before: q3, delta: null });
   return {
     from,
     to,
-    rateDelta: diff(from.rate?.pct, to.rate?.pct),
+    rateDelta: diff(ratePct(from), ratePct(to)),
     averageDelta: diff(from.average?.pct, to.average?.pct),
     grid,
     changes,
@@ -67832,7 +67946,7 @@ var T6 = {
     na: "NA",
     manual: "\xC0 \xE9valuer",
     delta: "\xC9cart",
-    rateNote: "Taux de conformit\xE9 : crit\xE8res valid\xE9s \xF7 crit\xE8res applicables, calcul\xE9 comme dans le rapport. Tant que des crit\xE8res restent \xAB \xE0 \xE9valuer \xBB, il est provisoire. Le taux moyen est la moyenne des taux des pages, selon la m\xE9thode RGAA. Les NA sont compt\xE9s dans C.",
+    rateNote: "Taux de conformit\xE9 : crit\xE8res valid\xE9s \xF7 crit\xE8res applicables, calcul\xE9 comme dans le rapport. Il n'est publi\xE9 que si un auditeur nomm\xE9 a valid\xE9 la grille compl\xE8te, verdicts du moteur compris. Le taux moyen est la moyenne des taux des pages, selon la m\xE9thode RGAA. Les NA sont compt\xE9s dans C.",
     historyCount: (n) => `${n} audit(s) trouv\xE9(s) dans ce dossier.`,
     latestTitle: "Dernier audit",
     openLatest: (d2) => `Ouvrir l'audit du ${d2}`,
@@ -67865,7 +67979,7 @@ var T6 = {
     },
     absent: "absent",
     pagesTitle: "Pages",
-    pagesCaption: "Taux de chaque page avant et apr\xE8s, et leur \xE9cart en points.",
+    pagesCaption: "Crit\xE8res de chaque page avant et apr\xE8s (ou son taux, une fois l'audit valid\xE9), et l'\xE9cart des taux en points.",
     page: "Page",
     newPage: "nouvelle page",
     removedPage: "absente de l'audit r\xE9cent",
@@ -67875,7 +67989,6 @@ var T6 = {
     previous: "Audit pr\xE9c\xE9dent",
     averageLine: (pct2, n) => `Taux moyen de conformit\xE9 : ${pct2} % (moyenne des taux des ${n} page(s) de l'\xE9chantillon).`,
     averageNone: "Taux moyen de conformit\xE9 : aucune page n'a de crit\xE8re d\xE9cid\xE9, il n'y a donc pas de moyenne.",
-    averageOpen: (n) => `Provisoire : ${n} crit\xE8re(s) restent \xE0 \xE9valuer sur ces pages.`,
     averageExcluded: (n) => `${n} page(s) sans crit\xE8re d\xE9cid\xE9 sont exclues de la moyenne.`,
     journeysTitle: "Parcours",
     journeysIntro: (n) => `${n} parcours. Chaque \xE9tape r\xE9alis\xE9e enregistre un \xE9tat de page, audit\xE9 comme une page mais compt\xE9 \xE0 part : ses non-conformit\xE9s comptent pour sa page, il n'entre ni dans le nombre de pages ni dans le taux moyen.`,
@@ -67938,7 +68051,7 @@ var T6 = {
     na: "NA",
     manual: "To assess",
     delta: "Change",
-    rateNote: "Conformity rate: validated criteria \xF7 applicable criteria, computed as in the report. While criteria remain to assess it is provisional. The mean rate is the mean of the page rates, per the RGAA method. NA are counted within C.",
+    rateNote: "Conformity rate: validated criteria \xF7 applicable criteria, computed as in the report. It is published only when a named auditor validated the complete grid, the engine's verdicts included. The mean rate is the mean of the page rates, per the RGAA method. NA are counted within C.",
     historyCount: (n) => `${n} audit(s) found in this directory.`,
     latestTitle: "Latest audit",
     openLatest: (d2) => `Open the audit of ${d2}`,
@@ -67971,7 +68084,7 @@ var T6 = {
     },
     absent: "absent",
     pagesTitle: "Pages",
-    pagesCaption: "Each page's rate before and after, and their change in points.",
+    pagesCaption: "Each page's criteria before and after (or its rate, once the audit is validated), and the change of the rates in points.",
     page: "Page",
     newPage: "new page",
     removedPage: "absent from the newer audit",
@@ -67981,7 +68094,6 @@ var T6 = {
     previous: "Previous audit",
     averageLine: (pct2, n) => `Mean conformity rate: ${pct2} % (mean of the rates of the ${n} sampled page(s)).`,
     averageNone: "Mean conformity rate: no page has a decided criterion, so there is no mean.",
-    averageOpen: (n) => `Provisional: ${n} criterion(ia) remain to assess on these pages.`,
     averageExcluded: (n) => `${n} page(s) with no decided criterion are left out of the mean.`,
     journeysTitle: "Journeys",
     journeysIntro: (n) => `${n} journey(s). Each step done records a page state, audited like a page but counted apart: its non-conformities count against its page, and it enters neither the page count nor the mean rate.`,
@@ -68149,8 +68261,9 @@ function snapshotIndex(ctx, entry2, latest) {
 function journeysOf(ctx, entry2, latest) {
   return entry2.result.scope.journeys?.journeys ?? (latest ? readJourneyRuns(ctx.root)?.journeys ?? [] : []);
 }
-var rateText = (r2) => r2 ? formatRate(r2.pct, r2.validated, r2.applicable) : "\u2014";
-var pageRateText = (r2) => r2 ? formatRate(r2.pct, r2.validated, r2.decided) : "\u2014";
+var rateText = (c, lang) => c.status === "available" ? formatRate(c.pct, c.validated, c.applicable) : unavailableLabel(c, lang);
+var averageText = (s2, lang) => s2.conformity.status === "unavailable" ? unavailableLabel(s2.conformity, lang) : s2.average?.pct == null ? "\u2014" : `${s2.average.pct} %`;
+var pageRateText = (p2, lang) => p2.rate ? formatRate(p2.rate.pct, p2.rate.validated, p2.rate.decided) : pageCounts(p2.tally, lang);
 function statusCell(s2, absent) {
   return s2 ? { status: s2, text: "" } : { text: absent, strong: false };
 }
@@ -68341,10 +68454,7 @@ function averageBlocks(s2, lang) {
   const avg = s2.average;
   if (!avg) return [];
   const out = [{ kind: "para", runs: [{ text: avg.pct === null ? t3.averageNone : t3.averageLine(avg.pct, avg.pages.length), strong: true }] }];
-  const notes = [];
-  if (avg.pct !== null && avg.open > 0) notes.push(t3.averageOpen(avg.open));
-  if (avg.excluded.length) notes.push(t3.averageExcluded(avg.excluded.length));
-  if (notes.length) out.push({ kind: "note", tone: "warn", runs: [{ text: notes.join(" ") }] });
+  if (avg.excluded.length) out.push({ kind: "note", tone: "warn", runs: [{ text: t3.averageExcluded(avg.excluded.length) }] });
   return out;
 }
 function homeDoc(ctx, history, summaryOf) {
@@ -68361,8 +68471,8 @@ function homeDoc(ctx, history, summaryOf) {
     rows.push([
       { text: e.id === e.result.date ? e.result.date : `${e.result.date} (${e.id})`, href: relHref(from, P.audit(e.id)) },
       { text: e.rel, mono: true },
-      { text: rateText(s2.rate), align: "end" },
-      { text: s2.average?.pct === null || s2.average === void 0 ? "\u2014" : `${s2.average.pct} %`, align: "end" },
+      { text: rateText(s2.conformity, ctx.lang), align: "end" },
+      { text: averageText(s2, ctx.lang), align: "end" },
       { text: String(s2.totals.c), align: "end" },
       { text: String(s2.totals.nc), align: "end" },
       { text: String(s2.totals.na), align: "end" },
@@ -68395,8 +68505,8 @@ function homeDoc(ctx, history, summaryOf) {
     const s2 = summaryOf(latest);
     blocks.push({ kind: "heading", level: 2, text: t3.latestTitle, id: "latest" });
     const items = [[{ text: t3.openLatest(latest.result.date), href: relHref(from, P.audit(latest.id)) }]];
-    items.push([{ text: `${t3.rate} : `, strong: true }, { text: rateText(s2.rate) }]);
-    if (s2.average) items.push([{ text: `${t3.average} : `, strong: true }, { text: s2.average.pct === null ? "\u2014" : `${s2.average.pct} %` }]);
+    items.push([{ text: `${t3.rate} : `, strong: true }, { text: rateText(s2.conformity, ctx.lang) }]);
+    if (s2.average) items.push([{ text: `${t3.average} : `, strong: true }, { text: averageText(s2, ctx.lang) }]);
     const prev = history.at(-2);
     if (prev) {
       const evo = evolution(summaryOf(prev), s2);
@@ -68428,15 +68538,15 @@ function evolutionDoc(ctx, evo, from, nav, slugs) {
       rows: [
         [
           { text: t3.rate },
-          { text: rateText(evo.from.rate), align: "end" },
-          { text: rateText(evo.to.rate), align: "end" },
+          { text: rateText(evo.from.conformity, ctx.lang), align: "end" },
+          { text: rateText(evo.to.conformity, ctx.lang), align: "end" },
           { text: t3.points(evo.rateDelta), align: "end" }
         ],
         ...evo.from.average || evo.to.average ? [
           [
             { text: t3.average },
-            { text: evo.from.average?.pct == null ? "\u2014" : `${evo.from.average.pct} %`, align: "end" },
-            { text: evo.to.average?.pct == null ? "\u2014" : `${evo.to.average.pct} %`, align: "end" },
+            { text: averageText(evo.from, ctx.lang), align: "end" },
+            { text: averageText(evo.to, ctx.lang), align: "end" },
             { text: t3.points(evo.averageDelta), align: "end" }
           ]
         ] : []
@@ -68484,8 +68594,8 @@ function evolutionDoc(ctx, evo, from, nav, slugs) {
         const slug3 = slugs.get(p2.id);
         return [
           { text: `${p2.name} (${p2.url})`, ...p2.after && slug3 ? { href: relHref(from, P.page(evo.to.entry.id, slug3)) } : {} },
-          { text: p2.before ? pageRateText(p2.before) : t3.newPage, align: "end" },
-          { text: p2.after ? pageRateText(p2.after) : t3.removedPage, align: "end" },
+          { text: p2.before ? pageRateText(p2.before, ctx.lang) : t3.newPage, align: "end" },
+          { text: p2.after ? pageRateText(p2.after, ctx.lang) : t3.removedPage, align: "end" },
           { text: t3.points(p2.delta), align: "end" }
         ];
       })
@@ -70577,7 +70687,8 @@ Commands:
              settles \u2014 the engine's own rule applicability, not a reading of the
              wording. RGAA: 104 of 106 need more than source to earn C.
   check      Integrity gate on a produced report: every cited criterion resolves,
-             every NA is justified, sections + pass-rate maths are well-formed.
+             every NA is justified, the sections are there, and no conformity rate or
+             level is published unless named humans validated the whole grid.
              --standard tells it which id grammar/registry to validate against.
   verify     Adversarial claim\u2194criterion worklist, then (--apply) gate on
              refuted/unsupported claims. Covers BOTH directions: the report's
@@ -70685,11 +70796,12 @@ Commands:
   serve      The audit results as a small local site: every audit found in --in
              (default: audits; any current audit JSON up to three levels deep, so
              dated copies like audits/2026-09-01/audit-latest.json form the HISTORY),
-             each with its dashboard and grid of the 106 criteria, the conformity
-             rate and the mean page rate (the report's own figures), one sheet per
-             page with its screenshot, the journeys, the component snapshots and its
-             files; and, between two successive audits, the evolution: each criterion
-             whose status changed and the rate change in points. Read-only, node:http
+             each with its dashboard and grid of the 106 criteria, the criteria per
+             status (and the conformity rates once named humans validated the whole
+             grid, the report's own figures), one sheet per page with its screenshot,
+             the journeys, the component snapshots and its files; and, between two
+             successive audits, the evolution: each criterion whose status changed, and
+             the rate change in points between two validated audits. Read-only, node:http
              only, bound to 127.0.0.1 (--host to open it), on --port (default 4711;
              the next free port when busy). It serves files from the audits dir,
              .ultra11y/pages and .ultra11y/render-snapshots only, never lists a
@@ -71104,8 +71216,9 @@ Commandes :
              lecture de l'intitul\xE9. RGAA : 104 sur 106 demandent plus que le source pour
              obtenir C.
   check      Barri\xE8re d'int\xE9grit\xE9 sur un rapport produit : chaque crit\xE8re cit\xE9 se
-             r\xE9sout, chaque NA est justifi\xE9, les sections et le calcul des taux sont
-             bien form\xE9s. --standard indique la grammaire d'identifiants/le registre \xE0
+             r\xE9sout, chaque NA est justifi\xE9, les sections sont l\xE0, et aucun taux ni
+             niveau de conformit\xE9 n'est publi\xE9 sans validation humaine de toute la
+             grille. --standard indique la grammaire d'identifiants/le registre \xE0
              utiliser pour valider.
   verify     Liste de travail contradictoire affirmation\u2194crit\xE8re, puis (--apply)
              barri\xE8re sur les affirmations r\xE9fut\xE9es/non \xE9tay\xE9es. Couvre les DEUX sens :
@@ -71227,11 +71340,12 @@ Commandes :
              trouv\xE9 dans --in (par d\xE9faut : audits ; tout JSON d'audit courant jusqu'\xE0
              trois niveaux de profondeur, si bien que des copies dat\xE9es comme
              audits/2026-09-01/audit-latest.json forment l'HISTORIQUE), chacun avec son
-             tableau de bord et sa grille des 106 crit\xE8res, le taux de conformit\xE9 et le
-             taux moyen par page (les chiffres du rapport lui-m\xEAme), une fiche par page
-             avec sa capture d'\xE9cran, les parcours, les instantan\xE9s de composants et ses
-             fichiers ; et, entre deux audits successifs, l'\xE9volution : chaque crit\xE8re
-             dont le statut a chang\xE9 et l'\xE9cart de taux en points. Lecture seule,
+             tableau de bord et sa grille des 106 crit\xE8res, les crit\xE8res par
+             statut (et les taux de conformit\xE9, ceux du rapport, quand des auditeurs
+             nomm\xE9s ont valid\xE9 toute la grille), une fiche par page avec sa capture
+             d'\xE9cran, les parcours, les instantan\xE9s de composants et ses fichiers ; et,
+             entre deux audits successifs, l'\xE9volution : chaque crit\xE8re dont le statut a
+             chang\xE9, et l'\xE9cart de taux en points entre deux audits valid\xE9s. Lecture seule,
              node:http uniquement, li\xE9 \xE0 127.0.0.1 (--host pour l'ouvrir), sur --port
              (4711 par d\xE9faut ; le port libre suivant s'il est occup\xE9). Il ne sert que
              des fichiers du dossier audits, de .ultra11y/pages et de
@@ -72393,6 +72507,7 @@ async function cmdPages(p2) {
   if (p2.flags.json) {
     const derived2 = derivePages(result, scope);
     const doc = {
+      conformity: conformityStatus(result, standard),
       pages: pagesForStandard(result, derived2, standard, lang),
       unattributed: unattributedFindings(result).length,
       ...isCore(standard) ? {} : { averageRate: averageConformanceRate(result, derived2, standard, lang) }
@@ -72417,13 +72532,15 @@ async function cmdPages(p2) {
   if (format === "grid") {
     console.log(renderPageGrid(result, scope, standard, lang));
     if (!isCore(standard)) {
-      const avg = averageConformanceRate(result, derivePages(result, scope), standard, lang);
-      const rated = new Map(avg.pages.map((pg) => [pg.id, pg]));
-      const cells = derivePages(result, scope).map((pg) => `${pg.name} ${pageConformanceCell(rated.get(pg.id), lang)}`);
-      console.log(`${averageRateLine(avg, lang)}
+      const conformity = conformityStatus(result, standard);
+      if (conformity.status === "available") {
+        const derived2 = derivePages(result, scope);
+        const cells = derived2.map((pg) => `${pg.name} ${pageStanding(pageCriterionRows(result, pg, standard, lang), conformity, lang)}`);
+        console.log(`${averageRateLine(averageConformanceRate(result, derived2, standard, lang, conformity), lang)}
 
 > ${cells.join(" \xB7 ")}
 `);
+      }
     }
     return 0;
   }
@@ -72900,15 +73017,14 @@ async function cmdReport(p2) {
   const untested = isCore(standard) ? [] : packPartialAudit(result, standard);
   const partial = untested.length > 0;
   if (partial && !p2.flags.json) console.error(`\u{1F6A8} ${partialAuditBanner(lang, untested, { scanned: ranBrowser(result) })}`);
-  const rates = isCore(standard) ? void 0 : packReportRates(result, loadPack(standard));
   if (p2.flags.json)
     console.log(
       JSON.stringify(
         {
           path,
           annexPath,
-          conformancePct: rates ? rates.conformance.applicable === 0 ? null : rates.conformance.pct : result.conformancePct,
-          ...rates ? { conformance: rates.conformance, automaticPct: rates.automatic.pct, automatic: rates.automatic } : {},
+          // What the document says (#116): the conformity answer, its rate or null, the counts.
+          ...jsonRates(result, standard),
           date: result.date,
           // The resolved key (`--standard RGAA` → "rgaa"), never the raw flag.
           standard,
@@ -74109,8 +74225,7 @@ function replayLedgerFile(p2, ledger, lang) {
           obsolete: rp.obsolete,
           missing: rp.missing,
           issues: r2.issues,
-          conformancePct: r2.audit.conformancePct,
-          ...foldRates(r2.audit, standard),
+          ...jsonRates(r2.audit, standard),
           grounding: r2.grounding,
           ...r2.audit.scope.collection ? { collection: r2.audit.scope.collection } : {}
         },
@@ -74232,8 +74347,7 @@ function applyAdjudicationFile(p2, adj, lang) {
           notInWorklist: r2.notInWorklist,
           issues: r2.issues,
           ...r2.duplicateCharges ? { duplicateCharges: r2.duplicateCharges } : {},
-          conformancePct: r2.audit.conformancePct,
-          ...foldRates(r2.audit, adj.standard),
+          ...jsonRates(r2.audit, adj.standard),
           findings: r2.audit.findings.length,
           grounding: r2.grounding,
           ...r2.audit.scope.collection ? { collection: r2.audit.scope.collection } : {}
@@ -74918,7 +75032,7 @@ async function cmdScan(p2) {
       );
     else {
       console.log(
-        lang === "fr" ? `Audit statique + dynamique fusionn\xE9 \u2192 ${join41(out, "audit-latest.json")} (${merged.conformancePct}% de r\xE9ussite automatique, ${merged.findings.length} findings).` : `Static + dynamic audit merged \u2192 ${join41(out, "audit-latest.json")} (${merged.conformancePct}% automatic pass rate, ${merged.findings.length} findings).`
+        lang === "fr" ? `Audit statique + dynamique fusionn\xE9 \u2192 ${join41(out, "audit-latest.json")} (${pageCounts(runTally(merged, standard), lang)}, ${merged.findings.length} constats ; ${conformityText(conformityStatus(merged, standard), lang)}).` : `Static + dynamic audit merged \u2192 ${join41(out, "audit-latest.json")} (${pageCounts(runTally(merged, standard), lang)}, ${merged.findings.length} findings; ${conformityText(conformityStatus(merged, standard), lang)}).`
       );
       if (dynamic.snapshots?.length)
         console.log(

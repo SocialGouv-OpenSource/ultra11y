@@ -28,11 +28,13 @@ import { renderAuditorUnit, type AuditorCropLookup } from "./auditor.js";
 import {
   agentMarkNote,
   basisLabel,
-  formatPackPageRate,
+  automaticPagePct,
   formatRate,
   humanMarkNote,
   packPageRate,
+  type PackPageRate,
   pageBasisWarning,
+  pageCounts,
   pageLabel,
   pageView,
   samplePages,
@@ -50,7 +52,8 @@ import {
   themeName,
   titlePlain,
 } from "./standards/index.js";
-import type { AuditResult, DecidedBy, Lang, PageResult, Status } from "./types.js";
+import type { AuditResult, Auditor, DecidedBy, Lang, PageResult, Status } from "./types.js";
+import { type ConformityStatus, conformityNotice, conformityStatus, isHumanGrid, unavailableLabel } from "./conformity.js";
 import { compareSC, scTitle } from "./wcag.js";
 
 /** Marks a file as a PER-PAGE report rather than a conformance report. `check` keys on it to
@@ -90,20 +93,16 @@ const L = {
     viewport: "Fenêtre",
     producer: "Producteur",
     auth: "Authentification requise",
-    rate: "Taux de réussite automatique (vérifications statiques)",
     packRate: "Taux de conformité de la page",
     // The index has its own, shorter header — the sheet's label is a full sentence and would
-    // wreck an eight-column table. Kept as a SEPARATE key: editing `rate` in place would
-    // silently reword the sheet bullet too.
-    rateShort: "Taux (critères décidés)",
+    // wreck an eight-column table. Until the audit is validated the column holds counts.
+    countsShort: "Critères",
     packRateShort: "Taux (conformes ÷ décidés)",
-    rateNote: "sous-ensemble décidable : C ÷ (C + NC)",
-    packRateNote: "critères conformes ÷ (conformes + non conformes) ; ni les non applicables ni ceux à évaluer n'y entrent",
+    pageNotValidated: "non validé — taux indisponible",
+    packRateNote: "critères conformes ÷ (conformes + non conformes) ; les non applicables n'y entrent pas",
     tally: (c: number, nc: number, na: number, m: number) => `${c} conforme(s) · ${nc} non conforme(s) · ${na} non applicable(s) · ${m} à évaluer`,
     coverage: (decided: number, total: number) =>
-      `Couverture : ${decided}/${total} critère(s) évalué(s) — le taux ci-dessus ne porte que sur eux, et ne dit rien des ${total - decided} autres.`,
-    packCoverage: (decided: number, total: number) =>
-      `Couverture : ${decided}/${total} critère(s) évalué(s). Tant qu'il en reste ${total - decided} à évaluer, le taux ci-dessus est provisoire : il peut encore monter ou baisser.`,
+      `Couverture : ${decided}/${total} critère(s) décidé(s), ${total - decided} à évaluer. Une couverture n'est pas un taux de conformité.`,
     tests: "Tests",
     screenshotAlt: (n: string) => `Capture d'écran de la page ${n}`,
     noScreenshot: "Aucune capture d'écran pour cette page (le producteur n'en a pas fourni) — le tier pixel est donc inactif ici.",
@@ -113,7 +112,7 @@ const L = {
     status: "Statut",
     ncTitle: "Non-conformités",
     recTitle: "Recommandations (non normatives)",
-    recNote: "Bonnes pratiques sans test normatif en échec : elles ne rendent aucun critère non conforme et n'entrent pas dans le taux.",
+    recNote: "Bonnes pratiques sans test normatif en échec : elles ne rendent aucun critère non conforme.",
     noNc: "Aucune non-conformité détectée sur cette page par le moteur. Les critères « à évaluer » restent à trancher.",
     sourceWarn:
       "Cette page n'a **pas** d'instantané : ses constats proviennent du code. L'absence de constat n'y vaut donc PAS conformité — les critères non décidés restent « à évaluer ».",
@@ -125,10 +124,9 @@ const L = {
     blocking: "Bloquant",
     major: "Majeur",
     minor: "Mineur",
-    indexNote:
-      "Une fiche par page. `X % (d/t)` : le taux ne porte que sur les `d` critères décidés sur `t` — il ne dit rien des autres. `—` signifie qu'aucun critère n'a été décidé sur cette page, et ne vaut donc NI conformité NI non-conformité.",
+    indexNote: "Une fiche par page, avec le nombre de critères par statut. Un critère à évaluer ne vaut NI conformité NI non-conformité.",
     packIndexNote:
-      "Une fiche par page. `X % (c/d)` : critères conformes ÷ critères décidés (conformes + non conformes) sur la page, la formule RGAA du taux d'une page. Un critère sans sujet sur la page sort du calcul, un critère à évaluer aussi : tant qu'il en reste, leur nombre suit le taux, marqué provisoire. `—` signifie qu'aucun critère n'a été décidé sur cette page, et ne vaut donc NI conformité NI non-conformité.",
+      "Une fiche par page. `X % (c/d)` : critères conformes ÷ critères décidés (conformes + non conformes) sur la page, la formule RGAA du taux d'une page. Un critère sans sujet sur la page sort du calcul.",
   },
   en: {
     docTitle: "Page-by-page accessibility report",
@@ -149,17 +147,14 @@ const L = {
     viewport: "Viewport",
     producer: "Producer",
     auth: "Authentication required",
-    rate: "Automatic static-check pass rate",
     packRate: "Page conformance rate",
-    rateShort: "Rate (decided criteria)",
+    countsShort: "Criteria",
     packRateShort: "Rate (conforming ÷ decided)",
-    rateNote: "decidable subset: C ÷ (C + NC)",
-    packRateNote: "conforming criteria ÷ (conforming + non-conforming); neither the not-applicable ones nor those still to assess enter it",
+    pageNotValidated: "not validated — rate unavailable",
+    packRateNote: "conforming criteria ÷ (conforming + non-conforming); the not-applicable ones do not enter it",
     tally: (c: number, nc: number, na: number, m: number) => `${c} conforming · ${nc} non-conforming · ${na} not applicable · ${m} to assess`,
     coverage: (decided: number, total: number) =>
-      `Coverage: ${decided}/${total} criteria assessed — the rate above covers only those, and says nothing about the other ${total - decided}.`,
-    packCoverage: (decided: number, total: number) =>
-      `Coverage: ${decided}/${total} criteria assessed. While ${total - decided} remain to assess, the rate above is provisional: it can still rise or fall.`,
+      `Coverage: ${decided}/${total} criteria decided, ${total - decided} to assess. Coverage is not a conformity rate.`,
     tests: "Tests",
     screenshotAlt: (n: string) => `Screenshot of the ${n} page`,
     noScreenshot: "No screenshot for this page (the producer supplied none) — the pixel tier is therefore inactive here.",
@@ -169,7 +164,7 @@ const L = {
     status: "Status",
     ncTitle: "Non-conformities",
     recTitle: "Recommendations (non-normative)",
-    recNote: "Good practices with no failing normative test: they never make a criterion non-conforming and do not enter the rate.",
+    recNote: "Good practices with no failing normative test: they never make a criterion non-conforming.",
     noNc: "No non-conformity detected on this page by the engine. The criteria left to assess are still open.",
     sourceWarn:
       "This page has **no** snapshot: its findings come from the code. The absence of a finding therefore does NOT mean conforming — undecided criteria stay “to assess”.",
@@ -181,10 +176,9 @@ const L = {
     blocking: "Blocking",
     major: "Major",
     minor: "Minor",
-    indexNote:
-      "One sheet per page. `X % (d/t)`: the rate covers only the `d` criteria decided out of `t` — it says nothing about the others. `—` means no criterion was decided on this page, so it is NEITHER conformity NOR non-conformity.",
+    indexNote: "One sheet per page, with its criteria per status. A criterion to assess is NEITHER conformity NOR non-conformity.",
     packIndexNote:
-      "One sheet per page. `X % (c/d)`: conforming criteria ÷ decided criteria (conforming + non-conforming) on the page, the RGAA formula for a page's rate. A criterion with no subject on the page leaves the calculation, and so does one still to assess: while any remain, their count follows the rate, marked provisional. `—` means no criterion was decided on this page, so it is NEITHER conformity NOR non-conformity.",
+      "One sheet per page. `X % (c/d)`: conforming criteria ÷ decided criteria (conforming + non-conforming) on the page, the RGAA formula for a page's rate. A criterion with no subject on the page leaves the calculation.",
   },
 } as const;
 
@@ -225,6 +219,8 @@ export interface PageCriterionRow {
   // that happened to trigger a non-conformity.
   tests: string[];
   decidedBy?: DecidedBy;
+  /** Who ruled, when `decidedBy` is "human": a page's rate needs a named auditor. */
+  auditor?: Auditor;
   /** Conforming because nothing of its kind is on this page — see INAPPLICABLE_STATUS. */
   inapplicable?: boolean;
 }
@@ -242,6 +238,7 @@ export function pageCriterionRows(result: AuditResult, page: PageResult, standar
         status: c.status,
         tests: [],
         decidedBy: c.decidedBy,
+        ...(c.auditor ? { auditor: c.auditor } : {}),
         ...(c.inapplicable ? { inapplicable: true } : {}),
       }));
   }
@@ -257,6 +254,7 @@ export function pageCriterionRows(result: AuditResult, page: PageResult, standar
       status: provisionalNa ? ("manual" as const) : (result?.status ?? "manual"),
       tests: packTestIds(pack, pc.id),
       decidedBy: result?.decidedBy,
+      ...(result?.auditor ? { auditor: result.auditor } : {}),
       ...(result?.inapplicable && !provisionalNa ? { inapplicable: true } : {}),
     };
   });
@@ -273,6 +271,7 @@ export function pageCriterionRows(result: AuditResult, page: PageResult, standar
  *  So the projection lives here, once, and the JSON reads it like everything else. */
 export function pagesForStandard(result: AuditResult, pages: PageResult[], standard: StandardId, lang: Lang): PageResult[] {
   if (isCore(standard)) return pages;
+  const conformity = conformityStatus(result, standard);
   return pages.map((p) => {
     const rows = pageCriterionRows(result, p, standard, lang);
     const cov = pageCoverage(rows);
@@ -285,14 +284,15 @@ export function pagesForStandard(result: AuditResult, pages: PageResult[], stand
         findings: [],
         ...(r.decidedBy ? { decidedBy: r.decidedBy } : {}),
       })),
-      conformancePct: pageRatePct(rows, standard),
+      automaticPassRatePct: automaticPagePct(rows),
+      conformanceRatePct: pageRate(rows, conformity)?.pct ?? null,
       decided: cov.decided,
       total: cov.total,
     };
   });
 }
 
-export function pageTally(rows: PageCriterionRow[]): { c: number; nc: number; na: number; manual: number } {
+export function pageTally(rows: Pick<PageCriterionRow, "status" | "inapplicable">[]): { c: number; nc: number; na: number; manual: number } {
   return {
     c: rows.filter((r) => r.status === "C").length,
     nc: rows.filter((r) => r.status === "NC").length,
@@ -335,10 +335,8 @@ export function conformanceRate(t: { c: number; nc: number; na: number; manual: 
   const validated = Math.max(0, t.c - t.na);
   const applicable = validated + t.nc + t.manual;
   return {
-    // No applicable criterion is not a failure — it is a scope with nothing of any kind in it,
-    // and the repository's convention for an empty denominator is 100 (src/audit.ts
-    // conformancePct). Divergent conventions on the same question is how two numbers describing
-    // one grid start disagreeing.
+    // An empty denominator is never published: `conformityStatus` answers `nothing-applicable`
+    // before this percentage is read.
     pct: applicable === 0 ? 100 : Math.round((validated / applicable) * 100),
     validated,
     applicable,
@@ -349,28 +347,21 @@ export function conformanceRate(t: { c: number; nc: number; na: number; manual: 
   };
 }
 
-/** A page's rate under the ACTIVE standard. The WCAG core's is C ÷ (C + NC); a pack's is the
- *  RGAA page rate, conforming ÷ (conforming + non-conforming) with the criteria that have no
- *  subject on the page left out — see `packPageRate` in src/pages.ts for why the criteria still
- *  to assess are not in the denominator (#156), and how the concern that put them there (#148)
- *  is kept.
+/** A page's own conformity rate, or null when none may be published. The audit has to be validated
+ *  as a whole (src/conformity.ts) AND this page's grid ruled by named humans: a journey state or
+ *  a stray route is not part of the validated sample, so it has to earn its own.
  *
- *  NULL when nothing was decided — see `pct` in src/pages.ts. Returning 100 there is what let a
- *  page nobody had assessed be quoted as a page with nothing wrong. */
-export function pageRatePct(rows: PageCriterionRow[], standard: StandardId): number | null {
-  const t = pageTally(rows);
-  if (isCore(standard)) return t.c + t.nc === 0 ? null : Math.round((t.c / (t.c + t.nc)) * 100);
-  return packPageRate(t).pct;
+ *  The RGAA page rate is conforming ÷ (conforming + non-conforming), the criteria that have no
+ *  subject on the page left out — see `packPageRate` in src/pages.ts (#156). */
+export function pageRate(rows: PageCriterionRow[], conformity: ConformityStatus): PackPageRate | null {
+  return conformity.status === "available" && isHumanGrid(rows) ? packPageRate(pageTally(rows)) : null;
 }
 
-/** A page's rate with the two numbers it is computed from, as every surface prints it — and,
- *  under a pack, the criteria still to assess beside it. */
-export function formatPageRate(rows: PageCriterionRow[], standard: StandardId, lang: Lang): string {
-  if (isCore(standard)) {
-    const cov = pageCoverage(rows);
-    return formatRate(pageRatePct(rows, standard), cov.decided, cov.total);
-  }
-  return formatPackPageRate(packPageRate(pageTally(rows)), lang);
+/** What every table prints for a page: its rate with the two numbers it is computed from, or —
+ *  until the audit is validated — its criteria per status. */
+export function pageStanding(rows: PageCriterionRow[], conformity: ConformityStatus, lang: Lang): string {
+  const rate = pageRate(rows, conformity);
+  return rate ? formatRate(rate.pct, rate.validated, rate.decided) : pageCounts(pageTally(rows), lang);
 }
 
 /** One page's dossier: identity, screenshot, rate, the full criteria grid, then every
@@ -393,17 +384,14 @@ export function renderPageReport(result: AuditResult, page: PageResult, opts: Pa
   const rows = pageCriterionRows(result, page, standard, lang);
   const t = pageTally(rows);
   const cov = pageCoverage(rows);
-  const pack = !isCore(standard);
-  const rate = pageRatePct(rows, standard);
+  const conformity = conformityStatus(result, standard);
   out.push(
-    pack
-      ? `- **${s.packRate}** : **${formatPageRate(rows, standard, lang)}** _(${s.packRateNote})_`
-      : `- **${s.rate}** : **${rate === null ? "—" : `${rate} %`}** _(${s.rateNote})_`,
+    pageRate(rows, conformity)
+      ? `- **${s.packRate}** : **${pageStanding(rows, conformity, lang)}** _(${s.packRateNote} ; ${conformityNotice(conformity, lang)})_`
+      : `- **${s.packRate}** : ${conformity.status === "available" ? s.pageNotValidated : unavailableLabel(conformity, lang)}`,
   );
   out.push(`- ${pageTallyNote(t, lang)}`);
-  // The rate alone reads as a verdict on the page. Naming the denominator next to it is
-  // what stops "100 %" over six decided criteria from being quoted as a conformant page.
-  out.push(`- ${(pack ? s.packCoverage : s.coverage)(cov.decided, cov.total)}`, "");
+  out.push(`- ${s.coverage(cov.decided, cov.total)}`, "");
 
   // A source-only page cannot earn conformity by silence. Say so ON THE PAGE, not only in a
   // legend the reader may never reach — this is the sentence that stops a clean-looking
@@ -489,10 +477,11 @@ export function renderPagesIndex(result: AuditResult, pages: PageResult[], opts:
   const lang = opts.lang ?? "en";
   const s = L[lang];
   const out = header(result, pages, standard, lang, s.indexTitle);
-  const pack = !isCore(standard);
-  out.push(`> ${pack ? s.packIndexNote : s.indexNote}`, "");
+  const conformity = conformityStatus(result, standard);
+  const rated = conformity.status === "available";
+  out.push(`> ${conformityNotice(conformity, lang)}`, "", `> ${rated ? s.packIndexNote : s.indexNote}`, "");
   if (pages.some((p) => p.kind)) out.push(`> ${s.kindsNote}`, "");
-  out.push(`| ${s.page} | ${s.url} | ${s.basis} | ${pack ? s.packRateShort : s.rateShort} | ${s.blocking} | ${s.major} | ${s.minor} | ${s.sheet} |`);
+  out.push(`| ${s.page} | ${s.url} | ${s.basis} | ${rated ? s.packRateShort : s.countsShort} | ${s.blocking} | ${s.major} | ${s.minor} | ${s.sheet} |`);
   out.push("| --- | --- | --- | --- | --- | --- | --- | --- |");
   for (const p of pages) {
     const rows = pageCriterionRows(result, p, standard, lang);
@@ -502,7 +491,7 @@ export function renderPagesIndex(result: AuditResult, pages: PageResult[], opts:
     const nc = [...p.findings, ...(result.packFindings ?? []).filter((f) => f.page === p.id)].filter((f) => !f.advisory);
     const href = opts.hrefs?.get(p.id);
     out.push(
-      `| ${pageLabel(p, lang)}${p.auth ? " 🔒" : ""} | \`${p.url}\` | ${basisLabel(p.basis, lang)} | ${formatPageRate(rows, standard, lang)} | ${
+      `| ${pageLabel(p, lang)}${p.auth ? " 🔒" : ""} | \`${p.url}\` | ${basisLabel(p.basis, lang)} | ${pageStanding(rows, conformity, lang)} | ${
         nc.filter((f) => f.severity === "bloquant").length
       } | ${nc.filter((f) => f.severity === "majeur").length} | ${nc.filter((f) => f.severity === "mineur").length} | ${href ? `[${p.id}](${href})` : p.id} |`,
     );

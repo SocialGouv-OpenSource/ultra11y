@@ -44,7 +44,7 @@ const audit = (): AuditResult =>
       { criteriaId: "1.1.1", why: "alt relevance", how: "read the image in context" },
       { criteriaId: "2.4.4", why: "link purpose", how: "read the link in context" },
     ],
-    conformancePct: 0,
+    automaticPassRatePct: 0,
   }) as unknown as AuditResult;
 
 const file = (items: AdjudicationFile["items"]): AdjudicationFile =>

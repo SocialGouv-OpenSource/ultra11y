@@ -21,7 +21,8 @@
 import { copyFileSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { dirname, extname, join, posix, relative, resolve, sep } from "node:path";
-import { formatRate, type PackPageRate } from "./pages.js";
+import { type ConformityStatus, unavailableLabel } from "./conformity.js";
+import { formatRate, pageCounts } from "./pages.js";
 import { indexDoc, pageDoc, pagesIndexDoc } from "./html-report.js";
 import { type Block, type Cell, type Doc, type NavLink, type Run, renderHtmlDocument } from "./html.js";
 import { readJourneyRuns } from "./journey.js";
@@ -29,6 +30,7 @@ import { annexFileName } from "./report.js";
 import { RENDER_SNAPSHOT_INDEX, RENDER_SNAPSHOTS_DIR } from "./render-snapshot.js";
 import { renderSnapshotBlocks } from "./render-snapshot-report.js";
 import {
+  type PageRate,
   type AuditEntry,
   type AuditSummary,
   type ChangeKind,
@@ -98,7 +100,7 @@ const T = {
     manual: "À évaluer",
     delta: "Écart",
     rateNote:
-      "Taux de conformité : critères validés ÷ critères applicables, calculé comme dans le rapport. Tant que des critères restent « à évaluer », il est provisoire. Le taux moyen est la moyenne des taux des pages, selon la méthode RGAA. Les NA sont comptés dans C.",
+      "Taux de conformité : critères validés ÷ critères applicables, calculé comme dans le rapport. Il n'est publié que si un auditeur nommé a validé la grille complète, verdicts du moteur compris. Le taux moyen est la moyenne des taux des pages, selon la méthode RGAA. Les NA sont comptés dans C.",
     historyCount: (n: number) => `${n} audit(s) trouvé(s) dans ce dossier.`,
     latestTitle: "Dernier audit",
     openLatest: (d: string) => `Ouvrir l'audit du ${d}`,
@@ -131,7 +133,7 @@ const T = {
     } as Record<ChangeKind, string>,
     absent: "absent",
     pagesTitle: "Pages",
-    pagesCaption: "Taux de chaque page avant et après, et leur écart en points.",
+    pagesCaption: "Critères de chaque page avant et après (ou son taux, une fois l'audit validé), et l'écart des taux en points.",
     page: "Page",
     newPage: "nouvelle page",
     removedPage: "absente de l'audit récent",
@@ -141,7 +143,6 @@ const T = {
     previous: "Audit précédent",
     averageLine: (pct: number, n: number) => `Taux moyen de conformité : ${pct} % (moyenne des taux des ${n} page(s) de l'échantillon).`,
     averageNone: "Taux moyen de conformité : aucune page n'a de critère décidé, il n'y a donc pas de moyenne.",
-    averageOpen: (n: number) => `Provisoire : ${n} critère(s) restent à évaluer sur ces pages.`,
     averageExcluded: (n: number) => `${n} page(s) sans critère décidé sont exclues de la moyenne.`,
     journeysTitle: "Parcours",
     journeysIntro: (n: number) =>
@@ -208,7 +209,7 @@ const T = {
     manual: "To assess",
     delta: "Change",
     rateNote:
-      "Conformity rate: validated criteria ÷ applicable criteria, computed as in the report. While criteria remain to assess it is provisional. The mean rate is the mean of the page rates, per the RGAA method. NA are counted within C.",
+      "Conformity rate: validated criteria ÷ applicable criteria, computed as in the report. It is published only when a named auditor validated the complete grid, the engine's verdicts included. The mean rate is the mean of the page rates, per the RGAA method. NA are counted within C.",
     historyCount: (n: number) => `${n} audit(s) found in this directory.`,
     latestTitle: "Latest audit",
     openLatest: (d: string) => `Open the audit of ${d}`,
@@ -241,7 +242,7 @@ const T = {
     } as Record<ChangeKind, string>,
     absent: "absent",
     pagesTitle: "Pages",
-    pagesCaption: "Each page's rate before and after, and their change in points.",
+    pagesCaption: "Each page's criteria before and after (or its rate, once the audit is validated), and the change of the rates in points.",
     page: "Page",
     newPage: "new page",
     removedPage: "absent from the newer audit",
@@ -251,7 +252,6 @@ const T = {
     previous: "Previous audit",
     averageLine: (pct: number, n: number) => `Mean conformity rate: ${pct} % (mean of the rates of the ${n} sampled page(s)).`,
     averageNone: "Mean conformity rate: no page has a decided criterion, so there is no mean.",
-    averageOpen: (n: number) => `Provisional: ${n} criterion(ia) remain to assess on these pages.`,
     averageExcluded: (n: number) => `${n} page(s) with no decided criterion are left out of the mean.`,
     journeysTitle: "Journeys",
     journeysIntro: (n: number) =>
@@ -478,8 +478,11 @@ function journeysOf(ctx: Ctx, entry: AuditEntry, latest: boolean): JourneyRecord
   return entry.result.scope.journeys?.journeys ?? (latest ? (readJourneyRuns(ctx.root)?.journeys ?? []) : []);
 }
 
-const rateText = (r: { pct: number; validated: number; applicable: number } | null): string => (r ? formatRate(r.pct, r.validated, r.applicable) : "—");
-const pageRateText = (r: PackPageRate | undefined): string => (r ? formatRate(r.pct, r.validated, r.decided) : "—");
+const rateText = (c: ConformityStatus, lang: Lang): string =>
+  c.status === "available" ? formatRate(c.pct, c.validated, c.applicable) : unavailableLabel(c, lang);
+const averageText = (s: AuditSummary, lang: Lang): string =>
+  s.conformity.status === "unavailable" ? unavailableLabel(s.conformity, lang) : s.average?.pct == null ? "—" : `${s.average.pct} %`;
+const pageRateText = (p: PageRate, lang: Lang): string => (p.rate ? formatRate(p.rate.pct, p.rate.validated, p.rate.decided) : pageCounts(p.tally, lang));
 
 function statusCell(s: Status | undefined, absent: string): Cell {
   return s ? { status: s, text: "" } : { text: absent, strong: false };
@@ -700,10 +703,7 @@ function averageBlocks(s: AuditSummary, lang: Lang): Block[] {
   const avg = s.average;
   if (!avg) return [];
   const out: Block[] = [{ kind: "para", runs: [{ text: avg.pct === null ? t.averageNone : t.averageLine(avg.pct, avg.pages.length), strong: true }] }];
-  const notes: string[] = [];
-  if (avg.pct !== null && avg.open > 0) notes.push(t.averageOpen(avg.open));
-  if (avg.excluded.length) notes.push(t.averageExcluded(avg.excluded.length));
-  if (notes.length) out.push({ kind: "note", tone: "warn", runs: [{ text: notes.join(" ") }] });
+  if (avg.excluded.length) out.push({ kind: "note", tone: "warn", runs: [{ text: t.averageExcluded(avg.excluded.length) }] });
   return out;
 }
 
@@ -721,8 +721,8 @@ function homeDoc(ctx: Ctx, history: AuditEntry[], summaryOf: (e: AuditEntry) => 
     rows.push([
       { text: e.id === e.result.date ? e.result.date : `${e.result.date} (${e.id})`, href: relHref(from, P.audit(e.id)) },
       { text: e.rel, mono: true },
-      { text: rateText(s.rate), align: "end" },
-      { text: s.average?.pct === null || s.average === undefined ? "—" : `${s.average.pct} %`, align: "end" },
+      { text: rateText(s.conformity, ctx.lang), align: "end" },
+      { text: averageText(s, ctx.lang), align: "end" },
       { text: String(s.totals.c), align: "end" },
       { text: String(s.totals.nc), align: "end" },
       { text: String(s.totals.na), align: "end" },
@@ -755,8 +755,8 @@ function homeDoc(ctx: Ctx, history: AuditEntry[], summaryOf: (e: AuditEntry) => 
     const s = summaryOf(latest);
     blocks.push({ kind: "heading", level: 2, text: t.latestTitle, id: "latest" });
     const items: Run[][] = [[{ text: t.openLatest(latest.result.date), href: relHref(from, P.audit(latest.id)) }]];
-    items.push([{ text: `${t.rate} : `, strong: true }, { text: rateText(s.rate) }]);
-    if (s.average) items.push([{ text: `${t.average} : `, strong: true }, { text: s.average.pct === null ? "—" : `${s.average.pct} %` }]);
+    items.push([{ text: `${t.rate} : `, strong: true }, { text: rateText(s.conformity, ctx.lang) }]);
+    if (s.average) items.push([{ text: `${t.average} : `, strong: true }, { text: averageText(s, ctx.lang) }]);
     const prev = history.at(-2);
     if (prev) {
       const evo = evolution(summaryOf(prev), s);
@@ -789,16 +789,16 @@ function evolutionDoc(ctx: Ctx, evo: Evolution, from: string, nav: NavLink[], sl
       rows: [
         [
           { text: t.rate },
-          { text: rateText(evo.from.rate), align: "end" },
-          { text: rateText(evo.to.rate), align: "end" },
+          { text: rateText(evo.from.conformity, ctx.lang), align: "end" },
+          { text: rateText(evo.to.conformity, ctx.lang), align: "end" },
           { text: t.points(evo.rateDelta), align: "end" },
         ],
         ...(evo.from.average || evo.to.average
           ? [
               [
                 { text: t.average },
-                { text: evo.from.average?.pct == null ? "—" : `${evo.from.average.pct} %`, align: "end" as const },
-                { text: evo.to.average?.pct == null ? "—" : `${evo.to.average.pct} %`, align: "end" as const },
+                { text: averageText(evo.from, ctx.lang), align: "end" as const },
+                { text: averageText(evo.to, ctx.lang), align: "end" as const },
                 { text: t.points(evo.averageDelta), align: "end" as const },
               ],
             ]
@@ -849,8 +849,8 @@ function evolutionDoc(ctx: Ctx, evo: Evolution, from: string, nav: NavLink[], sl
         const slug = slugs.get(p.id);
         return [
           { text: `${p.name} (${p.url})`, ...(p.after && slug ? { href: relHref(from, P.page(evo.to.entry.id, slug)) } : {}) },
-          { text: p.before ? pageRateText(p.before) : t.newPage, align: "end" as const },
-          { text: p.after ? pageRateText(p.after) : t.removedPage, align: "end" as const },
+          { text: p.before ? pageRateText(p.before, ctx.lang) : t.newPage, align: "end" as const },
+          { text: p.after ? pageRateText(p.after, ctx.lang) : t.removedPage, align: "end" as const },
           { text: t.points(p.delta), align: "end" as const },
         ];
       }),

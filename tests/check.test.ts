@@ -151,15 +151,15 @@ x
   });
 
   it("flags a pass rate outside 0–100", () => {
-    const tampered = validReport.replace(/:\s*\d+(?:[.,]\d+)?\s*%/, ": 999%");
+    const tampered = validReport.replace("\n## ", "\n- **Taux** : 999%\n\n## ");
     const r = checkReport(tampered);
     expect(r.ok).toBe(false);
     expect(r.issues.some((i) => i.includes("999") || i.toLowerCase().includes("range") || i.toLowerCase().includes("born"))).toBe(true);
   });
 
-  // A header rate must be ARITHMETICALLY consistent with the report's own C/NC synthesis
-  // Total row — not just present and in-range. A report that claims "99%" while its table
-  // implies 1 ÷ (1 + 5) = 17% is lying, and `check` must catch it.
+  // The automatic pass rate counts what a static engine decided on its own. However right its
+  // arithmetic (1 ÷ 6 = 17 % here), it stands in a report's header where a conformity rate would,
+  // and no report publishes it any more: it lives in the JSON, under `automaticPassRatePct`.
   const RATE_REPORT = (headerPct: number) => `# Accessibility audit report — WCAG 2.2 Level AA
 - **Automatic static-check pass rate** : ${headerPct}% (machine-decidable subset: C ÷ (C + NC))
 
@@ -182,22 +182,20 @@ None.
 None.
 `;
 
-  it("fails when the header pass rate contradicts its own C/NC synthesis totals", () => {
-    const r = checkReport(RATE_REPORT(99), "wcag", "en"); // table implies 17%, header says 99%
+  it.each([99, 17])("refuses an automatic pass rate in a report, whether or not it follows from the synthesis (%i%%)", (pct) => {
+    const r = checkReport(RATE_REPORT(pct), "wcag", "en");
     expect(r.ok).toBe(false);
-    expect(r.issues.some((i) => i.toLowerCase().includes("rate") && (i.includes("99") || i.includes("17")))).toBe(true);
+    expect(r.issues).toEqual([expect.stringMatching(/without a complete human validation \(line 2\)/)]);
   });
 
-  it("passes when the header pass rate matches the synthesis totals (17%)", () => {
-    const r = checkReport(RATE_REPORT(17), "wcag", "en"); // 1 ÷ 6 = 17%
-    expect(r.ok).toBe(true);
-    expect(r.issues).toHaveLength(0);
+  it("accepts the same report without it: a diagnosis needs no rate", () => {
+    const r = checkReport(RATE_REPORT(17).replace(/^- \*\*Automatic.*\n/m, ""), "wcag", "en");
+    expect(r.issues).toEqual([]);
   });
 
-  it("gates pack arithmetic too — rejects the former 16% header beside C=0 / NC=21", () => {
-    const report = (pct: number) => `# Rapport d'audit d'accessibilité — RGAA 4.1.2
-- **Taux de réussite automatique** : ${pct}% (sous-ensemble décidable : C ÷ (C + NC))
-
+  it("refuses it in a pack report too — the former 16% header beside C=0 / NC=21, and 0% as well", () => {
+    const report = (header: string) => `# Rapport d'audit d'accessibilité — RGAA 4.1.2
+${header}
 ## 1. Synthèse par thématique
 | Thématique | C | NC | NA | À évaluer |
 |---|---|---|---|---|
@@ -216,44 +214,11 @@ Aucun.
 ## 5. Critères à adjuger
 85 critères restent à trancher.
 `;
-
-    const broken = checkReport(report(16), "rgaa", "fr");
-    expect(broken.ok).toBe(false);
-    expect(broken.issues.join("\n")).toMatch(/16%.*0.*21.*0%/);
-    expect(checkReport(report(0), "rgaa", "fr").ok).toBe(true);
-  });
-
-  it("excludes agent conformities from a pack report's automatic rate", () => {
-    const report = (pct: number) => `# Rapport d'audit d'accessibilité — RGAA 4.1.2
-- **Taux de réussite automatique** : ${pct}% (sous-ensemble décidable : C automatique ÷ (C automatique + NC))
-
-## Grille exhaustive
-| Critère | Statut | Automatisation | Décidé par |
-| --- | :---: | :---: | --- |
-| RGAA 1.1 — Image | C | 1 / 0 / 0 | moteur |
-| RGAA 2.1 — Cadre | C | 0 / 0 / 1 | IA |
-| RGAA 3.1 — Couleur | NC | 1 / 0 / 0 | moteur |
-
-## 1. Synthèse par thématique
-| Thématique | C | NC | NA | À évaluer |
-|---|---|---|---|---|
-| 1. Images | 2 | 1 | 0 | 0 |
-| **Total** | **2** | **1** | **0** | **0** |
-
-## 2. Non-conformités (par priorité)
-Aucune.
-## 3. Critères conformes (C)
-- RGAA 1.1 — Image
-### Critères conformes adjugés par l'IA
-- RGAA 2.1 — Cadre
-## 4. Critères conformes faute de sujet
-Aucun.
-## 5. Critères à adjuger
-Aucun.
-`;
-
-    expect(checkReport(report(50), "rgaa", "fr").ok).toBe(true);
-    expect(checkReport(report(67), "rgaa", "fr").issues.join("\n")).toMatch(/67%.*1.*2.*50%/);
+    for (const pct of [16, 0]) {
+      const r = checkReport(report(`- **Taux de réussite automatique** : ${pct}% (sous-ensemble décidable : C ÷ (C + NC))\n`), "rgaa", "fr");
+      expect(r.issues).toEqual([expect.stringContaining("sans validation humaine complète (ligne 2)")]);
+    }
+    expect(checkReport(report(""), "rgaa", "fr").issues).toEqual([]);
   });
 
   it("gates a derived pack report against the pack's own 2-segment ids", () => {

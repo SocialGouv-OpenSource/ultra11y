@@ -1,8 +1,8 @@
 // #156 — `verify --apply --json` printed one rate, `conformancePct`, and callers read it as THE
-// rate of the adjudicated audit. It is the WCAG core's AUTOMATIC static pass rate, frozen by
-// design against judgements, so a fold that ruled a whole RGAA grid left it where it was. The
-// payload keeps it, and now says what it is (`automaticPassRatePct`) and carries the standard's
-// own conformity rate beside it — the object `report --json` carries.
+// rate of the adjudicated audit. It is an AUTOMATIC pass rate, frozen by design against
+// judgements, so a fold that ruled a whole RGAA grid left it where it was. The payload says what
+// it is (`automaticPassRatePct`) and carries the standard's own conformity beside it — the same
+// object `report --json` carries, with no rate in it until named humans validated the grid (#243).
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,8 +11,9 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { type AdjudicationItem, buildAdjudicationWorklist } from "../src/adjudicate.js";
 import { runAudit } from "../src/audit.js";
 import { main } from "../src/cli.js";
-import { foldRates, packReportRates } from "../src/report.js";
-import { loadPack } from "../src/standards/index.js";
+import { conformityStatus, runTally } from "../src/conformity.js";
+import { jsonRates } from "../src/report.js";
+import { derivePackResults, packAutomaticPassRatePct } from "../src/standards/index.js";
 
 const BAD = new URL("./fixtures/non-conforming/bad.html", import.meta.url).pathname;
 const dir = mkdtempSync(join(tmpdir(), "u11y-fold-rates-"));
@@ -21,23 +22,27 @@ afterEach(() => vi.restoreAllMocks());
 
 const audit = runAudit({ inputs: [BAD] });
 
-describe("foldRates", () => {
-  it("under the core: the automatic pass rate, under its own name, and nothing else", () => {
-    expect(foldRates(audit, "wcag")).toEqual({ automaticPassRatePct: audit.conformancePct });
+describe("jsonRates", () => {
+  it("under the core: the automatic pass rate, under its own name, and no conformity rate", () => {
+    expect(jsonRates(audit, "wcag")).toMatchObject({
+      automaticPassRatePct: audit.automaticPassRatePct,
+      conformanceRatePct: null,
+      conformity: { status: "unavailable", reason: "no-regulatory-rate" },
+    });
   });
 
-  it("under a pack: the standard's conformity rate and its operands, as `report --json` has them", () => {
-    const { conformance } = packReportRates(audit, loadPack("rgaa"));
-    expect(foldRates(audit, "rgaa")).toEqual({
-      automaticPassRatePct: audit.conformancePct,
-      conformanceRatePct: conformance.applicable === 0 ? null : conformance.pct,
-      conformance,
+  it("under a pack: the pack's own automatic rate, its counts, and the conformity answer", () => {
+    expect(jsonRates(audit, "rgaa")).toEqual({
+      automaticPassRatePct: packAutomaticPassRatePct(derivePackResults(audit, "rgaa")),
+      conformanceRatePct: null,
+      conformity: conformityStatus(audit, "rgaa"),
+      criteria: { ...runTally(audit, "rgaa"), total: 106 },
     });
   });
 });
 
 describe("verify --apply --json", () => {
-  it("keeps `conformancePct` and adds the two rates a reader can tell apart", async () => {
+  it("names the automatic rate for what it is, and no conformity rate after an agent's fold", async () => {
     const input = join(dir, "audit.json");
     writeFileSync(input, JSON.stringify(audit));
     const items = buildAdjudicationWorklist(audit, { standard: "rgaa" })
@@ -53,10 +58,11 @@ describe("verify --apply --json", () => {
     expect(await main(["verify", "--apply", adjudication, "--in", input, "--out", join(dir, "out"), "--json"])).toBe(0);
     const j = JSON.parse(out.join("\n"));
 
-    expect(j.automaticPassRatePct).toBe(j.conformancePct);
-    expect(j.conformance.validated).toBeGreaterThan(0);
-    expect(j.conformanceRatePct).toBe(j.conformance.pct);
-    // The fixture tells the two apart, which is the whole point of naming them.
-    expect(j.conformanceRatePct).not.toBe(j.automaticPassRatePct);
+    expect(j).not.toHaveProperty("conformancePct");
+    // Frozen against judgements: the agent's conformities do not move it.
+    expect(j.automaticPassRatePct).toBe(packAutomaticPassRatePct(derivePackResults(audit, "rgaa")));
+    expect(j.criteria.c).toBeGreaterThan(runTally(audit, "rgaa").c);
+    expect(j.conformanceRatePct).toBeNull();
+    expect(j.conformity).toMatchObject({ status: "unavailable", humanDecided: 0 });
   });
 });

@@ -21,7 +21,7 @@ function auditOf(finding: Finding): AuditResult {
     criteria: [],
     findings: [finding],
     residualRisks: [],
-    conformancePct: 50,
+    automaticPassRatePct: 50,
   };
 }
 

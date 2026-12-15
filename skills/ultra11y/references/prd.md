@@ -59,7 +59,7 @@ node scripts/ultra11y.mjs prd --in audit.json --format doc         # product-req
   comme une affirmation de NC. Un constat consultatif qui accompagne un critère par ailleurs
   NC est extrait sous « Recommandations associées ». Il n’entre jamais dans la liste de
   contrôle des occurrences, ne fait jamais basculer un critère en NC, et ne compte jamais dans
-  `conformancePct`.
+  `automaticPassRatePct`.
 - **`--format doc` (document d’exigences produit)** : `audits/prd-doc-YYYY-MM-DD.md` — des
   epics groupés par thématique, une **user story** par critère, des critères d’acceptation
   **Given/When/Then** générés à partir du vrai titre et des vraies techniques du critère de

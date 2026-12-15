@@ -226,19 +226,16 @@ rapporte le statut de `head`, et c’est ainsi qu’un garde-fou en échec se li
 
 - `audit --json` → l’`AuditResult` (également dans `<out>/audit-latest.json`) : `findings[]` avec
   `findingId` stable, `criteriaId`, `severity`, `file`, `line` ; `residualRisks[]` ;
-  `conformancePct` — le **taux de réussite statique automatique**, pas un taux de conformité.
+  `automaticPassRatePct` — le **taux de réussite statique automatique**, pas un taux de conformité.
 - `verify --apply --json` → `{ ok, auditPath, applied, stillManual, rejected, rejectedCriteria[], notInWorklist[],
-  issues[], conformancePct, automaticPassRatePct, conformanceRatePct?, conformance?, findings, grounding }` ;
+  issues[], conformity, conformanceRatePct, automaticPassRatePct, criteria, findings, grounding }` ;
   `ok` suit le code de sortie : `false` dès que le garde-fou a refusé un critère (`rejected > 0`),
   y compris quand le reste a atterri — **`ok: false` ne signifie donc pas « rien n’a été écrit »** :
   la présence d’`auditPath` dit que l’audit partiel a été écrit ; seule la sortie d’un repli où rien
   n’a atterri (ou `--strict`) en est dépourvue. Chaque ligne de refus d’`issues[]` commence par
-  `criterion <id>:` (ou `criterion <id>, page <id>:` pour un verdict de page). `conformancePct` est conservé tel quel — le taux de réussite
-  statique **automatique** du cœur WCAG, qu’aucun jugement ne fait bouger — et `automaticPassRatePct`
-  est le même nombre sous son vrai nom. Sous un référentiel de pack, `conformance` est le taux de
-  conformité propre au référentiel avec ses opérandes (l’objet que porte `report --json`) et
-  `conformanceRatePct` son pourcentage, `null` quand rien n’est applicable : c’est le taux qu’un
-  arbitrage fait bouger. `rejected` ne compte que les verdicts que le garde-fou a refusés ; les critères
+  `criterion <id>:` (ou `criterion <id>, page <id>:` pour un verdict de page). Les quatre
+  champs de taux sont ceux de `report --json`, décrits plus bas ; `automaticPassRatePct` ne bouge
+  avec aucun jugement. `rejected` ne compte que les verdicts que le garde-fou a refusés ; les critères
   ouverts que le fichier n’a jamais mentionnés (un lot, un balayage tronqué) sont dans
   `notInWorklist[]`. Le code de sortie dit si le repli est complet (0) ou non (1) ; pour savoir ce qui
   a atterri, comptez sur `applied + stillManual + rejected + notInWorklist.length`.
@@ -253,13 +250,37 @@ rapporte le statut de `head`, et c’est ainsi qu’un garde-fou en échec se li
   rattachée à la source) n’a pas de source sur disque à rouvrir et est ignoré comme `stdin`, pas compté
   comme `failed`.
 - Sous un référentiel de pack (`--standard rgaa`), `audit-latest.json` est un document `pack-audit` :
-  son `conformancePct` racine est le taux de réussite automatique pour ce référentiel, `core` est
-  l’audit WCAG, et `verify --apply --json` renvoie le taux du **cœur** comme `conformancePct` /
-  `automaticPassRatePct`, à côté de la `conformance` du pack. `report --json` dit ce que dit le
-  rapport : `conformancePct` est le taux de conformité propre au référentiel (validés ÷ validés
-  + NC + à évaluer, NA exclus ; `null` quand rien n’est applicable), `conformance` ses opérandes
-  (`validated`, `applicable`, `na`, `open`, `decided`, `total`), `automaticPct` / `automatic`
-  le taux automatique de l’annexe, et `standard` la clé résolue (`--standard RGAA` → `rgaa`).
+  sa racine porte `conformity` et l’`automaticPassRatePct` de ce référentiel, `core` est l’audit
+  WCAG avec le sien.
+- `report --json`, `verify --apply --json` et le rejeu d’un registre disent ce que dit le rapport,
+  et `standard` est la clé résolue (`--standard RGAA` → `rgaa`) :
+  - `conformity` — un taux peut-il être publié ? `{ status: "available", validation: "validated",
+    pct, validated, applicable, na, scope: { criteria, pages[] }, date, auditors[] }`, ou
+    `{ status: "unavailable", validation, reason, humanDecided, open, total, pendingPages? }`, avec
+    `reason` parmi `open-criteria`, `not-human-validated`, `incomplete-scope`,
+    `nothing-applicable` et `no-regulatory-rate` (socle WCAG) ;
+  - `conformanceRatePct` — le taux de conformité, **`null`** tant que `status` n’est pas `available` ;
+  - `automaticPassRatePct` — ce que le moteur valide seul : un diagnostic, jamais une conformité ;
+  - `criteria` — `{ c, nc, na, manual, total }`, `na` étant inclus dans `c`.
+
+### `conformancePct` n’existe plus
+
+Ce nom portait tantôt le taux automatique, tantôt le taux de conformité. Il n’est plus écrit ; un
+audit ancien qui le porte reste lisible (il y est lu comme `automaticPassRatePct`) et n’est jamais
+requalifié en audit validé.
+
+| Avant | Maintenant |
+| --- | --- |
+| `audit --json`, `audit-latest.json`, `core` : `conformancePct` | `automaticPassRatePct` |
+| `pages.json` : `pages[].conformancePct` | `pages[].automaticPassRatePct` ; le taux de la page est `pages[].conformanceRatePct` |
+| `pages.json` : `averageRate.pct`, `averageRate.pages[].pct` | mêmes noms, `null` tant que l’audit n’est pas validé |
+| `report --json` : `conformancePct`, `conformance` | `conformanceRatePct`, `conformity` (et `criteria` pour les nombres) |
+| `report --json` : `automaticPct`, `automatic` | `automaticPassRatePct` |
+| `verify --apply --json` : `conformancePct`, `conformance` | `automaticPassRatePct`, `conformity` |
+
+Un consommateur qui affichait `conformancePct` doit choisir : `conformanceRatePct` s’il parle de
+conformité (et afficher « non validé » quand il est `null`), `criteria` s’il montre un avancement.
+
 - `check --json` → `{ ok, issues[] }`.
 - `scan --merge --json` → le document d’audit fusionné, ouvert par un résumé `pages` de premier niveau :
   `{ sample, recorded[], refused: [{id, reason}] }` — la taille de l’échantillon déclaré (`--sample`),
@@ -278,6 +299,7 @@ faux certificat de bonne santé que cette conception existe pour empêcher.
    restent non décidés tant que `scan` n’a pas tourné — et sous le RGAA ils restent non décidés après
    un scan propre, qui ne fournit que des signaux, jusqu’à ce que quelqu’un les arbitre. Dites-le ; ne
    laissez pas un résumé d’étape suggérer une couverture complète.
-3. **`conformancePct` est le taux de réussite statique.** Étiquetez-le comme tel.
+3. **`automaticPassRatePct` n’est pas un taux de conformité.** Ne le publiez pas comme un score :
+   `conformanceRatePct` est le seul taux, et `null` veut dire « non validé », pas 0 %.
 4. **Ne laissez jamais un modèle écrire les comptes.** Prenez-les dans le JSON — les nombres existent
    précisément pour que rien n’ait à être redérivé par un modèle qui risque de perdre un champ.

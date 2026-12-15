@@ -10,21 +10,39 @@
   qui relèvent du *rendu* sont décidés par le niveau `scan`. Seul le résidu encore indécidable
   reste listé ici.
 
-## Taux de réussite
+## Taux de conformité
 
 Taux de conformité = **critères conformes ÷ critères applicables × 100**.
 
-Le moteur ne calcule que le **taux de réussite des contrôles statiques automatiques**, sur le
-petit sous-ensemble décidable par la machine qu’il peut réellement trancher : `C ÷ (C + NC)`.
-Comme les critères de succès WCAG sont plus larges que les règles du moteur, ce dénominateur
-est volontairement petit — ce n’est **pas** un taux de conformité complet. Une conformité
-complète WCAG 2.2 AA exige de compléter à la main les critères « à évaluer ».
+**Un taux ou un niveau n’est publié qu’après une validation humaine complète** : chaque critère
+du référentiel décidé par un auditeur **nommé** (`decidedBy: "human"` avec `auditor.name`),
+verdicts du moteur compris, pour l’exécution entière et sur chaque page de l’échantillon. Une
+seule fonction en décide (`conformityStatus`, `src/conformity.ts`) et chaque surface l’interroge :
+rapport, annexe, HTML, grille, fiches, PRD, serveur local, JSON et `check`.
 
-Ce taux reste disponible dans l’artefact complet, à côté de sa qualification. Les synthèses
-(la synthèse console d’`audit`, le décompte de `check --require-decided`) ne l’affichent **pas** : elles affichent `decided/total`, la
-répartition par provenance (`engine`, `scan`, `agent`) et le nombre restant. Cela évite qu’un
-résultat statique comme 11 conformités et 1 non-conformité soit lu comme « 92 % RGAA » alors
-que seuls 12 des 106 critères RGAA ont réellement été décidés.
+| Ce que l’audit contient | Ce qui est publié |
+| --- | --- |
+| Grille complète, chaque critère validé par un auditeur nommé | Le taux, ses opérandes, le périmètre, la date, les auditeurs et le niveau |
+| Diagnostic du moteur seul, de l’agent (même complet), ou mixte | « non validé — taux indisponible » et les nombres de critères |
+| Relecture humaine partielle ou par sondage | « non validé — taux indisponible », et combien de critères sont confirmés |
+| Grille validée, mais échantillon incomplet (aucune page, page lue par sa source, redirigée, audit d’un diff ou tronqué) | « non validé — taux indisponible », périmètre incomplet |
+| Grille validée où aucun critère n’est applicable | « validé, aucun critère applicable — taux indisponible » |
+| Audit écrit par une version sans provenance | Lisible, jamais requalifié en audit validé |
+
+Il n’y a ni taux provisoire, ni plancher, ni niveau pressenti.
+
+**Limite actuelle :** `verify --apply` n’ouvre que les critères encore à évaluer et refuse de
+confirmer un verdict déjà rendu par le moteur. Un audit mené avec la seule ligne de commande reste
+donc « non validé », même quand un auditeur a tranché tout le reste. N’éditez pas le JSON pour
+contourner ce refus : dites que le taux n’est pas disponible.
+
+Le moteur calcule aussi le **taux de réussite des contrôles statiques automatiques**, sur le
+petit sous-ensemble qu’il peut trancher seul : `C ÷ (C + NC)`. Ce n’est **pas** un taux de
+conformité : il reste dans le JSON, sous le nom `automaticPassRatePct`, et n’est imprimé nulle
+part. Les documents et les synthèses console affichent des nombres : `decided/total`, la
+répartition par provenance (`engine`, `scan`, `agent`, `human`) et ce qui reste à évaluer. Cela
+évite qu’un résultat statique comme 11 conformités et 1 non-conformité soit lu comme « 92 % RGAA »
+alors que seuls 12 des 106 critères RGAA ont réellement été décidés.
 
 Les 81 contrôles statiques fournis sont des **règles, pas des critères**. Leur relation est
 de plusieurs à plusieurs : plusieurs règles peuvent servir de preuve à un critère, et un pack
@@ -76,36 +94,36 @@ commandes :
 
 - **En-tête** — date, les pages auditées (les pages de l’échantillon ; les états de parcours et
   les routes hors échantillon sont listés à part, sur leur propre ligne), ou « code source
-  uniquement », le taux principal
-  (pour un rapport de pack : le taux de conformité propre au référentiel, validés ÷
-  applicables, et juste en dessous, quand des pages sont dans le périmètre, le « taux moyen de
-  conformité » — la moyenne des taux des pages de l’échantillon, chacun valant conformes ÷
-  (conformes + non conformes) sur sa page, les critères encore à évaluer étant comptés à côté),
+  uniquement », puis soit « non validé — taux indisponible » avec ce qui manque, soit, pour un
+  audit validé, le taux de conformité du référentiel (validés ÷ applicables), qui l’a validé et
+  quand, et le « taux moyen de conformité » — la moyenne des taux des pages de l’échantillon,
+  chacun valant conformes ÷ (conformes + non conformes) sur sa page —,
   les réserves
   qui changent
   ce qu’un lecteur peut conclure, et le lien vers l’annexe.
-- **Synthèse** — le niveau sur l’échelle publiée du référentiel (`conformityLevels` dans le
-  pack ; RGAA : non conforme < 50 % ≤ partiellement conforme < 100 % = totalement conforme),
-  ou un verdict atteinte / non atteinte / non établie pour le socle WCAG ; un tableau « Ce
+- **Synthèse** — pour un audit validé, le niveau sur l’échelle publiée du référentiel
+  (`conformityLevels` dans le pack ; RGAA : non conforme < 50 % ≤ partiellement conforme < 100 %
+  = totalement conforme) ; sinon « non validé — taux indisponible », sans niveau ; les critères
+  par statut ; un tableau « Ce
   qu'il faut corriger » (« What to fix » en anglais : priorité, critère, occurrences, les
   pages où il a été relevé — en lien, ou « toutes les pages (N/N) » — et la correction
-  attendue) ; et les prochaines étapes : ce que la correction des non-conformités change au
-  taux, combien de critères le niveau suivant demande, les critères encore à évaluer. Tant
-  que des critères restent ouverts, chaque chiffre tiré du taux global est un plancher, et
-  les taux par page et leur moyenne sont provisoires.
+  attendue) ; et les prochaines étapes : corriger, faire évaluer les critères restants, faire
+  valider la grille — ou, sur un audit validé, ce que la correction change au taux.
 - **Les 5 sections sous garde-fou** : (1) synthèse par règle WCAG / thématique
   (C/NC/NA/à évaluer), (2) non-conformités par priorité — par critère : le problème relevé
   (la formulation propre du moteur ; les messages anglais d’axe-core et sa remédiation
   standard sont laissés à l’annexe), les pages concernées avec leur URL et leur nombre
   d’occurrences, un recadrage de preuve quand `--evidence` en a produit un, la correction
   attendue — (3) critères conformes, (4) critères non applicables justifiés, (5) critères à
-  évaluer. Les recommandations, les taux par page (page, URL, taux), la grille repliée
+  évaluer. Les recommandations, les critères par page (page, URL, nombres par statut — ou le
+  taux, une fois l’audit validé), la grille repliée
   critères × pages et, pour chaque page, sa capture d’écran et les critères qui y échouent
   se placent entre (2) et (3).
 
 **`audits/annexe-technique-<standard>-YYYY-MM-DD.md`** (`technical-annex-…` en anglais) **— l’annexe
 technique**, pour le développeur et l’auditeur : outil, fichiers du périmètre, calcul du
-taux, provenance des décisions, taux automatique, contrat d’automatisation, chaque réserve
+taux (audit validé), provenance des décisions, vérifications automatiques en nombres, contrat
+d’automatisation, chaque réserve
 avec sa commande ; (A) le bloc auditeur compact de chaque non-conformité avec sa liste de
 contrôle d’occurrences `file:line`, construit à partir des MÊMES unités que celles émises par
 `prd` et `tickets` (voir `references/tickets.md`) ; (B) les recommandations avec leurs
@@ -113,9 +131,9 @@ fichiers ; (C) pour chaque page, sa base de jugement et ses constats avec sélec
 procédure pour les critères à évaluer ; (E) la grille exhaustive.
 
 Le rapport renvoie vers l’annexe par son simple nom de fichier, et `check` et `verify`
-les lisent comme un seul document : la structure et le taux principal sont dans le rapport,
-les occurrences que `verify` arbitre et le taux automatique que `check` recalcule sont dans
-l’annexe. Un rapport dont l’annexe liée est absente est refusé (exit 2) — gardez les deux
+les lisent comme un seul document : la structure est dans le rapport,
+les occurrences que `verify` arbitre et la grille exhaustive (« Décidé par ») où `check` lit la
+validation sont dans l’annexe. Un rapport dont l’annexe liée est absente est refusé (exit 2) — gardez les deux
 fichiers ensemble.
 
 Les pages proviennent d’instantanés de page capturés (`.ultra11y/pages/`) ou d’un

@@ -111,7 +111,7 @@ describe("the report speaks to every reader", () => {
     expect(report).toContain(`[annexe technique](annexe-technique-rgaa-${audit.date}.md)`);
     expect(annex).toMatch(/^- \[ \] `/m);
     expect(annex).toContain("a[href='/profil']");
-    expect(annex).toContain("Taux de réussite automatique");
+    expect(annex).toContain("Vérifications automatiques (moteur seul)");
     expect(annex).toContain("Contrat d'automatisation");
     // The axe-core wording the report set aside is here, in the same criterion's block.
     const annexBlock = annex.slice(annex.indexOf("#### 🔴 RGAA 6.2"));
@@ -137,10 +137,10 @@ describe("the gates read the report and its annex together", () => {
     expect(buildWorklist(joinReportDocuments(report, annex), "rgaa", Number.POSITIVE_INFINITY)).toHaveLength(occurrences);
   });
 
-  it("checks the annex's automatic rate like the report's headline", () => {
+  it("refuses in the annex the rate it refuses in the report", () => {
     const md = renderPackReport(audit, loadPack("rgaa"), "fr");
     expect(checkReport(md, "rgaa", "fr", { audit }).issues).toEqual([]);
-    const tampered = md.replace(/(Taux de réussite automatique[^\n]*?: )\d+%/, "$199%");
+    const tampered = md.replace(/- \*\*Vérifications automatiques[^\n]*/, "- **Taux de réussite automatique** : 25% — 2 ÷ 8");
     expect(tampered).not.toBe(md);
     expect(checkReport(tampered, "rgaa", "fr", { audit }).issues.some((i) => /[Tt]aux/.test(i))).toBe(true);
   });

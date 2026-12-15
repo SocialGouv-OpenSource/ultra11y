@@ -125,7 +125,7 @@ describe("verdict spelling is not a decision", () => {
     expect(lower.ok).toBe(canonical.ok);
     expect(lower.applied).toBe(canonical.applied);
     expect(lower.stillManual).toBe(canonical.stillManual);
-    expect(lower.audit.conformancePct).toBe(canonical.audit.conformancePct);
+    expect(lower.audit.automaticPassRatePct).toBe(canonical.audit.automaticPassRatePct);
     expect(lower.audit.criteria.find((c) => c.id === "2.4.4")?.status).toBe(canonical.audit.criteria.find((c) => c.id === "2.4.4")?.status);
     // And the equivalence is not vacuous: "c" really was read as a verdict.
     expect(normalizeVerdict("c")).toBe("C");

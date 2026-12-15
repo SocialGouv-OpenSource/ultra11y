@@ -62,7 +62,8 @@ garde-fous arrêtent toute non-conformité hallucinée.
    `--standard rgaa` (voir `references/standards.md`). Passez `--lang` pour correspondre à
    votre conversation ; sans lui, `auto` résout `scope.langs` de l’audit → la locale par défaut
    du référentiel → l’anglais. Ajoutez `--json` à `report` pour obtenir un résumé machine
-   (`{path, conformancePct, date, standard}`) au lieu du seul chemin.
+   (`{path, conformity, conformanceRatePct, automaticPassRatePct, criteria, date, standard}`, voir
+   `references/orchestrators.md`) au lieu du seul chemin.
 6. **Vérifiez l’intégrité :**
    ```
    node scripts/ultra11y.mjs check --report audits/rgaa-YYYY-MM-DD.md
@@ -172,6 +173,5 @@ le désactive.
   prouvé va vers `scan` ; un critère *judgment*, l’agent IA l’arbitre via `verify --manual`
   (sous garde-fou). Tout critère encore non tranché reste dans la section « à évaluer
   manuellement », avec une raison consignée.
-- Le **taux de réussite des contrôles statiques automatiques** du rapport ne couvre que le
-  sous-ensemble décidable par la machine ; la conformité WCAG complète exige votre revue manuelle
-  (ce n’est pas un taux de conformité).
+- Le rapport ne publie ni taux ni niveau de conformité tant qu’un auditeur nommé n’a pas validé
+  toute la grille : il affiche des nombres de critères et « non validé — taux indisponible ».

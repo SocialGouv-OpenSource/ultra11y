@@ -313,6 +313,6 @@ rien et donne le même livrable à chaque fois. Il vérifie que chaque livrable 
 `check` ci-dessus passe (avec un fichier `--allow-undecided` nommant ce qu’un humain doit encore
 trancher), que l’annexe liste chaque route, composant rendu et étape de parcours (sections F, G
 et H), que chaque état de parcours est une page de la grille portant ses propres constats, que
-des pages aux constats différents obtiennent des taux différents, et qu’aucun fichier de test
+des pages aux constats différents obtiennent des décomptes différents, et qu’aucun fichier de test
 n’atteint la sortie. La CI l’exécute dans le job `browser-tier`. Quand cette page et ce test
 divergent, l’un des deux a tort : changez les deux ensemble.

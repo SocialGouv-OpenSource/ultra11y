@@ -10,7 +10,11 @@ node scripts/ultra11y.mjs check --report audits/rgaa-YYYY-MM-DD.md
 Passez le rapport lui-même ; l’annexe technique vers laquelle il pointe (`annexe-technique-…md` /
 `technical-annex-…md`, même répertoire) est lue avec lui, et une annexe manquante est refusée (exit 2).
 Échoue (code non nul) si : l’une des 5 sections manque, un id de critère cité n’existe pas dans le
-référentiel actif, un critère `NA` n’a pas de justification, ou le taux de réussite est absent. C’est
+référentiel actif, un critère `NA` n’a pas de justification, ou si un taux ou un niveau de conformité est publié, où que ce soit
+dans le document, sans que chaque critère ait été décidé par un auditeur nommé (voir
+`references/methodology.md`). L’absence de taux est la forme normale d’un diagnostic. Passez
+`--in <audit.json>` pour juger la validation sur l’audit lui-même plutôt que sur la colonne
+« Décidé par » de l’annexe. C’est
 la protection de base contre les hallucinations. `--quiet` n’émet que le code de sortie ; `--json` la
 liste structurée des problèmes. Pour le rapport d’un pack national, ajoutez `--standard <pack>` pour
 que la bonne grammaire d’ids / le bon registre soit validé.
@@ -184,8 +188,8 @@ preuve — et refuse un verdict humain sans `auditor.name`, ou tout `decidedBy` 
 `human`. Un verdict qui atterrit est enregistré comme `decidedBy: "human"` avec son `auditor` dans
 l’audit, le document du pack et le registre des verdicts (`--ledger` ; un rejeu restaure les deux), et :
 
-- compte comme tout verdict décidé dans le taux de conformité, et reste hors du taux **automatique**
-  (un jugement, pas une mesure) ;
+- est le seul à pouvoir valider un critère : le taux et le niveau ne sont publiés que lorsque toute
+  la grille l’est ainsi ; il reste hors du taux **automatique** (un jugement, pas une mesure) ;
 - se lit « auditeur (Jeanne Dupont, Access42) » dans la colonne « Décidé par » du rapport (jamais
   « IA »), a sa propre liste dans le §3 et son propre compte dans la ligne de provenance de l’annexe,
   et est marqué `C†` (celui de l’agent est `C*`) dans la grille par page et les fiches de page ;

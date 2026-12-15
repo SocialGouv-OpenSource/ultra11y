@@ -13,10 +13,11 @@ import { runAudit } from "../src/audit.js";
 import { main } from "../src/cli.js";
 import { classifyChange, discoverAudits, evolution, summarize } from "../src/serve-history.js";
 import { buildSite, exportStatic, parseRequestPath, relHref, resolveUnder, startServer, type RunningServer } from "../src/serve.js";
-import { averageConformanceRate, packReportRates } from "../src/report.js";
+import { conformityStatus } from "../src/conformity.js";
+import { averageConformanceRate } from "../src/report.js";
 import { derivePages, pagesOf } from "../src/pages.js";
-import { loadPack } from "../src/standards/index.js";
 import { findingsForStandard } from "../src/standards/derive.js";
+import { ruled, threePages } from "./validated-audit.js";
 
 const FIX = join(import.meta.dirname, "fixtures", "serve");
 const AUDITS = join(FIX, "audits");
@@ -84,22 +85,26 @@ describe("audit history", () => {
     for (const e of discoverAudits(AUDITS)) {
       const s = summarize(e, "rgaa", "fr");
       expect(s.rows).toHaveLength(106);
-      const { conformance } = packReportRates(e.result, loadPack("rgaa"));
-      expect(s.rate).toEqual(conformance);
-      expect(s.average).toEqual(averageConformanceRate(e.result, derivePages(e.result, pagesOf(e.result)), "rgaa", "fr"));
+      // Two real diagnoses in the 9.7 format: readable, never validated, so no rate and no mean.
+      expect(s.conformity).toEqual(conformityStatus(e.result, "rgaa"));
+      expect(s.conformity.status).toBe("unavailable");
+      expect(s.average).toBeUndefined();
     }
+    const human = ruled(threePages());
+    const s = summarize({ ...discoverAudits(AUDITS)[0]!, result: human }, "rgaa", "fr");
+    expect(s.conformity).toEqual(conformityStatus(human, "rgaa"));
+    expect(s.average).toEqual(averageConformanceRate(human, derivePages(human, pagesOf(human)), "rgaa", "fr"));
   });
 
-  it("computes the evolution: status changes per criterion, rate deltas, page deltas", () => {
+  it("computes the evolution: status changes per criterion, and no change in points between two diagnoses", () => {
     const [a, b] = discoverAudits(AUDITS).map((e) => summarize(e, "rgaa", "fr"));
     const evo = evolution(a!, b!);
     expect(evo.grid).toHaveLength(106);
     expect(evo.changes.map((c) => [c.id, c.before, c.after, c.kind])).toEqual([["6.2", "NC", "manual", "reopened"]]);
-    expect(evo.rateDelta).toBe(b!.rate!.pct - a!.rate!.pct);
-    expect(evo.averageDelta).toBe(b!.average!.pct! - a!.average!.pct!);
-    expect(evo.averageDelta).toBe(17);
-    const pages = Object.fromEntries(evo.pages.map((p) => [p.id, [p.before?.pct, p.after?.pct, p.delta]]));
-    expect(pages).toEqual({ accueil: [50, 100, 50], contact: [67, 50, -17] });
+    expect(evo.rateDelta).toBeNull();
+    expect(evo.averageDelta).toBeNull();
+    const pages = Object.fromEntries(evo.pages.map((p) => [p.id, [p.before?.tally.nc, p.after?.tally.nc, p.delta]]));
+    expect(pages).toEqual({ accueil: [2, 0, null], contact: [1, 2, null] });
   });
 
   it("names every kind of change by what it means, never only by its colour", () => {
@@ -254,12 +259,13 @@ describe("the server", () => {
     expect((await raw(srv.port, "/audits/2026-09-01/evolution.html")).status).toBe(404);
   });
 
-  it("shows the 106-criteria grid, the rates and the evolution", async () => {
+  it("shows the 106-criteria grid, the counts and the evolution, and no rate on a diagnosis", async () => {
     const dash = (await raw(srv.port, "/audits/2026-10-15/index.html")).body;
     expect(dash.match(/<th scope="row">RGAA \d+\.\d+ — /g)).toHaveLength(106);
     const evo = (await raw(srv.port, "/audits/2026-10-15/evolution.html")).body;
     expect(evo).toContain("Rouvert, à évaluer");
-    expect(evo).toContain("+17 points");
+    expect(evo).toContain("non validé — taux indisponible");
+    expect(evo).not.toMatch(/\d points/);
     const sheet = (await raw(srv.port, "/audits/2026-10-15/pages/accueil.html")).body;
     expect(sheet).toContain('src="../../../files/pages/accueil/screen.png"');
   });

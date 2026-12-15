@@ -19,8 +19,9 @@
 // was handed.
 import type { AuditResult, PackAuditResult, PackCriterionEntry, PackFinding, PackThemeTally, Finding, Lang, ResidualRisk } from "../types.js";
 import { SCHEMA_VERSION } from "../types.js";
+import { conformityStatus } from "../conformity.js";
 import { packAutomatability } from "../adjudicate.js";
-import { derivePackResults, isProvisionalJudgmentInapplicable, packConformancePct, packCriteriaForFinding } from "./derive.js";
+import { derivePackResults, isProvisionalJudgmentInapplicable, packAutomaticPassRatePct, packCriteriaForFinding } from "./derive.js";
 import { CORE_KEY, loadPack } from "./registry.js";
 import { themeName, titlePlain, getCriterion, hasId } from "./pack.js";
 import { standardLabel } from "./index.js";
@@ -46,7 +47,16 @@ export function isPackAudit(v: unknown): v is PackAuditResult {
  *  pack document carries. Every `--in` consumer calls this, so nothing downstream has to know
  *  which shape it was given. */
 export function unwrapAudit<T>(v: T | PackAuditResult): T | AuditResult {
-  return isPackAudit(v) ? v.core : (v as T);
+  return renameLegacyRate(isPackAudit(v) ? v.core : (v as T));
+}
+
+/** Older audits name their AUTOMATIC pass rate `conformancePct`. Renamed on the way in, so a
+ *  document rewritten from one never carries a figure that reads as a conformity rate. */
+function renameLegacyRate<T>(audit: T): T {
+  const a = audit as { tool?: unknown; conformancePct?: unknown } | null;
+  if (!a || typeof a !== "object" || a.tool !== "ultra11y" || !("conformancePct" in a)) return audit;
+  const { conformancePct, ...rest } = a;
+  return { automaticPassRatePct: conformancePct, ...rest } as T;
 }
 
 /** Current ultra11y AuditResult: WCAG-keyed, schema v2+. Rejects stale (pre-v2,
@@ -140,7 +150,7 @@ export function packRefLabel(pack: StandardPack, f: Finding): string {
  * Everything here is a re-keying of results already computed: `derivePackResults` folds the
  * SC verdicts onto the pack's criteria (and prefers an agent adjudication recorded at the
  * pack's own granularity over its own derivation, and folds in the pack's declarative-rule
- * findings), and `packConformancePct` is the pass rate over the pack's own criteria rather
+ * findings), and `packAutomaticPassRatePct` is the pass rate over the pack's own criteria rather
  * than the core's. No verdict is decided here.
  */
 export function packAuditDocument(input: AuditResult | PackAuditResult, packKey: string, lang: Lang): PackAuditResult {
@@ -236,7 +246,8 @@ export function packAuditDocument(input: AuditResult | PackAuditResult, packKey:
     criteria,
     findings,
     residualRisks,
-    conformancePct: packConformancePct(derived),
+    automaticPassRatePct: packAutomaticPassRatePct(derived),
+    conformity: conformityStatus(audit, packKey),
     core: audit,
   };
 }
