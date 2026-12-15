@@ -19,13 +19,13 @@ const named = (el: El, doc: Doc): boolean =>
 
 const INTERACTIVE_ROLES = new Set(["link", "button"]);
 // The link or button an image sits in, if any.
-const enclosingControl = (el: El): El | undefined =>
+export const enclosingControl = (el: El): El | undefined =>
   ancestors(el).find((a) => (a.tag === "a" && attr(a, "href") !== undefined) || a.tag === "button" || INTERACTIVE_ROLES.has((attr(a, "role") ?? "").trim()));
 
 // Does the control carry a name of its own, whatever its images say: text, aria-label,
 // aria-labelledby, or a title nothing else overrides? A name that only comes from a SIBLING
 // image is not one: it says nothing about what this image shows.
-const namesItself = (control: El, doc: Doc): boolean => {
+export const namesItself = (control: El, doc: Doc): boolean => {
   if (visibleLabelText(control) !== "" || named(control, doc)) return true;
   const title = (attr(control, "title") ?? "").trim();
   return title !== "" && accessibleName(control, doc) === title;
