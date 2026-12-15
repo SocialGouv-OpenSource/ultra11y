@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here, generated automatically from the Conventional Commits by semantic-release.
 
+## [9.7.2](https://github.com/SocialGouv-OpenSource/ultra11y/compare/v9.7.1...v9.7.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* point the repository, site and install routes at SocialGouv-OpenSource ([#282](https://github.com/SocialGouv-OpenSource/ultra11y/issues/282)) ([a07d99d](https://github.com/SocialGouv-OpenSource/ultra11y/commit/a07d99d16568525ce5c5783536bbbc3dce08688c))
+
 ## [9.7.1](https://github.com/SocialGouv/ultra11y/compare/v9.7.0...v9.7.1) (2026-11-30)
 
 
