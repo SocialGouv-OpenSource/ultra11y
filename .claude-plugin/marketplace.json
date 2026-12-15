@@ -12,8 +12,8 @@
       "description": "Audits d’accessibilité RGAA 4.1.2 : revue automatique avant commit, push et pull request, et rapports de conformité datés et prouvés, en Markdown, en HTML et page par page, dans Claude Code.",
       "version": "9.7.1",
       "author": { "name": "maxgfr" },
-      "homepage": "https://github.com/SocialGouv/ultra11y",
-      "repository": "https://github.com/SocialGouv/ultra11y",
+      "homepage": "https://github.com/SocialGouv-OpenSource/ultra11y",
+      "repository": "https://github.com/SocialGouv-OpenSource/ultra11y",
       "license": "MIT",
       "category": "quality",
       "keywords": ["accessibility", "a11y", "wcag", "rgaa", "code-review", "audit"]

@@ -1,7 +1,7 @@
 name: Pages
 
 # Publishes the French documentation site (site/) to GitHub Pages:
-# https://socialgouv.github.io/ultra11y/
+# https://socialgouv-opensource.github.io/ultra11y/
 #
 # The numbers the site quotes are generated from the code (`pnpm run build:site`, see
 # src/site-data.ts). The committed site/ is already up to date — tests/site-data.test.ts

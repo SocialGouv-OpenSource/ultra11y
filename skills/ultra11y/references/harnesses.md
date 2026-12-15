@@ -26,7 +26,7 @@ Trois choses sont bonnes à savoir avant le tableau :
 ## Claude Code
 
 ```
-/plugin marketplace add SocialGouv/ultra11y
+/plugin marketplace add SocialGouv-OpenSource/ultra11y
 /plugin install ultra11y@ultra11y
 ```
 
@@ -40,13 +40,13 @@ sous-agents les fichiers de prompt par lot qu’écrit `orchestrate` (`reference
 La revue arrive sous la forme d’un `permissionDecision: "deny"` sur la commande en attente, avec les
 constats dans `additionalContext`.
 
-Skills seules, sans hook : `npx skills add SocialGouv/ultra11y`. Garde-fou seul, pour une installation
+Skills seules, sans hook : `npx skills add SocialGouv-OpenSource/ultra11y`. Garde-fou seul, pour une installation
 npm : `ultra11y install --claude-code`.
 
 ## OpenAI Codex CLI
 
 ```
-codex plugin marketplace add SocialGouv/ultra11y
+codex plugin marketplace add SocialGouv-OpenSource/ultra11y
 codex plugin add ultra11y@ultra11y
 ```
 

@@ -269,7 +269,7 @@ export const PAGES: { file: string; label: string }[] = [
   { file: "commandes.html", label: "Commandes" },
 ];
 
-const REPO = "https://github.com/SocialGouv/ultra11y";
+const REPO = "https://github.com/SocialGouv-OpenSource/ultra11y";
 
 function nav(file: string): string {
   const items = PAGES.map((p) => `<li><a href="${p.file}"${p.file === file ? ' aria-current="page"' : ""}>${esc(p.label)}</a></li>`).join("\n        ");

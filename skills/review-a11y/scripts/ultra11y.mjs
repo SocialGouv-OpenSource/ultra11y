@@ -65022,7 +65022,7 @@ function installCodex({ codexDir, command, skillsSource }) {
       // Codex changes it — and the failure mode of a wrong hash is a gate that never fires.
       "codex: Codex will ask you to trust this hook the first time it fires \u2014 accept it, or review it with /hooks.",
       "codex: restart the session \u2014 hooks load at startup.",
-      "codex: `codex plugin marketplace add SocialGouv/ultra11y` then `codex plugin add ultra11y@ultra11y` is the native route; it ships the skills and the hook together."
+      "codex: `codex plugin marketplace add SocialGouv-OpenSource/ultra11y` then `codex plugin add ultra11y@ultra11y` is the native route; it ships the skills and the hook together."
     ]
   };
 }
@@ -65210,7 +65210,7 @@ function installForTargets(opts) {
           if (!opts.dryRun) r2.reports.push(installClaudeCode({ settingsPath, command: cmd() }));
           else r2.reports.push({ path: settingsPath, changed: false });
           r2.guidance.push(
-            "claude-code: the plugin route (`/plugin marketplace add SocialGouv/ultra11y` then `/plugin install ultra11y@ultra11y`) ships the skills too \u2014 this settings hook only wires the gate.",
+            "claude-code: the plugin route (`/plugin marketplace add SocialGouv-OpenSource/ultra11y` then `/plugin install ultra11y@ultra11y`) ships the skills too \u2014 this settings hook only wires the gate.",
             "claude-code: restart the session \u2014 hooks load at startup."
           );
           break;

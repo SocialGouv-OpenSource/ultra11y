@@ -30,7 +30,7 @@
 <!-- /gen:nav -->
 <main id="contenu">
 <h1>L’audit RGAA complet</h1>
-<p class="lede">Dans l’agent, une phrase suffit : « audite ce site selon le RGAA ». La skill <code>ultra11y</code> suit alors le même parcours sur Claude Code, Codex et OpenCode, décrit dans <a href="https://github.com/SocialGouv/ultra11y/blob/main/skills/ultra11y/references/full-audit.md"><code>references/full-audit.md</code></a>. Chaque étape est une commande du moteur ; l’agent tient le rôle de l’auditeur.</p>
+<p class="lede">Dans l’agent, une phrase suffit : « audite ce site selon le RGAA ». La skill <code>ultra11y</code> suit alors le même parcours sur Claude Code, Codex et OpenCode, décrit dans <a href="https://github.com/SocialGouv-OpenSource/ultra11y/blob/main/skills/ultra11y/references/full-audit.md"><code>references/full-audit.md</code></a>. Chaque étape est une commande du moteur ; l’agent tient le rôle de l’auditeur.</p>
 
 <h2>Le déroulé</h2>
 <ol class="steps">
@@ -103,18 +103,18 @@ test("tableau de bord", async ({ page, ultra11y }) => {
 <p>Avec Cypress, deux branchements : <code>ultra11y(on)</code> dans <code>setupNodeEvents</code> (importé depuis <code>ultra11y/cypress/plugin</code>) et <code>import "ultra11y/cypress"</code> dans le fichier de support. Puis, dans un test :</p>
 <pre><code>cy.visit("/");
 cy.ultra11y({ as: "accueil" });</code></pre>
-<p><code>sweepSample()</code> parcourt d’un coup l’échantillon déclaré dans <code>.ultra11yrc.json</code>. <code>failOn: false</code> enregistre sans faire échouer le test : pratique pour démarrer sur un projet qui a déjà une dette. Toutes les options : <a href="https://github.com/SocialGouv/ultra11y/blob/main/skills/ultra11y/references/e2e.md"><code>references/e2e.md</code></a>.</p>
+<p><code>sweepSample()</code> parcourt d’un coup l’échantillon déclaré dans <code>.ultra11yrc.json</code>. <code>failOn: false</code> enregistre sans faire échouer le test : pratique pour démarrer sur un projet qui a déjà une dette. Toutes les options : <a href="https://github.com/SocialGouv-OpenSource/ultra11y/blob/main/skills/ultra11y/references/e2e.md"><code>references/e2e.md</code></a>.</p>
 
 <h2 id="ci">En CI : le bot <code>rgaa-audit</code> d’iterion</h2>
 <p>ultra11y ne fournit pas d’intégration CI à lui seul. En CI, l’audit passe par le <a href="https://github.com/SocialGouv/iterion/tree/main/bots/rgaa-audit">bot <code>rgaa-audit</code> d’iterion</a> : il installe le moteur à une version épinglée, rend les pages de l’échantillon, fait arbitrer les critères de jugement par des agents en lecture seule, soumet chaque verdict à un second lecteur, contrôle le résultat avec <code>check</code>, puis ouvre un ticket par critère non conforme.</p>
-<p>Le moteur seul, sans agent, ne fait pas un audit : les critères de jugement resteraient « à évaluer ». La mise en place est décrite dans le README du bot ; le contrat entre les deux est dans <a href="https://github.com/SocialGouv/ultra11y/blob/main/skills/ultra11y/references/ci.md"><code>references/ci.md</code></a>.</p>
+<p>Le moteur seul, sans agent, ne fait pas un audit : les critères de jugement resteraient « à évaluer ». La mise en place est décrite dans le README du bot ; le contrat entre les deux est dans <a href="https://github.com/SocialGouv-OpenSource/ultra11y/blob/main/skills/ultra11y/references/ci.md"><code>references/ci.md</code></a>.</p>
 
 <h2>Avant chaque commit : la revue du changement</h2>
 <p>Pendant le développement, la skill <code>review-a11y</code> relit le diff avant chaque commit, push ou <em lang="en">pull request</em>, grâce au hook installé avec l’extension (voir <a href="installation.html#hook">Installer</a>). Après un audit, la skill <code>ultra11y</code> lui confie aussi le diff corrigé, dans un sous-agent qui part d’un contexte vierge.</p>
 </main>
 <!-- gen:footer -->
 <footer class="site-footer">
-  <p>ultra11y 9.7.1 · licence MIT · <a href="https://github.com/SocialGouv/ultra11y">code source sur GitHub</a> · <a href="https://www.npmjs.com/package/ultra11y">paquet npm</a></p>
+  <p>ultra11y 9.7.1 · licence MIT · <a href="https://github.com/SocialGouv-OpenSource/ultra11y">code source sur GitHub</a> · <a href="https://www.npmjs.com/package/ultra11y">paquet npm</a></p>
   <p>Les chiffres de ce site sont calculés depuis le code à chaque publication (<code>pnpm run build:site</code>). RGAA 4.1.2 © DINUM, Licence Ouverte / Etalab 2.0. Corpus ACT © W3C ACT Rules Community Group.</p>
 </footer>
 <!-- /gen:footer -->

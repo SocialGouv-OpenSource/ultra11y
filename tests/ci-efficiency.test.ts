@@ -38,7 +38,9 @@ describe("no shipped CI integration", () => {
     for (const file of WORKFLOWS) {
       for (const [name, j] of Object.entries(workflow(file).jobs)) {
         for (const step of j.steps ?? []) {
-          expect(step.uses === "./" || step.uses?.startsWith("SocialGouv/ultra11y") === true, `${file} › ${name} › ${step.name ?? step.uses}`).toBe(false);
+          expect(step.uses === "./" || step.uses?.startsWith("SocialGouv-OpenSource/ultra11y") === true, `${file} › ${name} › ${step.name ?? step.uses}`).toBe(
+            false,
+          );
         }
       }
     }
