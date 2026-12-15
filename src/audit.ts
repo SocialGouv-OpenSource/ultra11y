@@ -15,6 +15,7 @@ import type {
   CriterionResult,
   DiffScope,
   DocumentAudit,
+  DuplicateScope,
   DynamicEngine,
   Finding,
   PageCoverage,
@@ -55,6 +56,7 @@ import { docRuleRan, runPackRules } from "./standards/pack-rules.js";
 import { buildGraphAndDocs } from "./graph/build.js";
 import type { DepGraph } from "./graph/graph.js";
 import { discover } from "./discover.js";
+import { pairCaptures } from "./duplicates.js";
 import { GRAPH_ONLY_EXT, toPosix } from "./glob.js";
 import { readText, today } from "./util.js";
 import { resolveMessage, resolveRemediation } from "./messages.js";
@@ -942,6 +944,7 @@ function documentAudit(doc: Doc, fired: ReadonlySet<string>): DocumentAudit {
 interface FinalizeExtra {
   truncated?: { limit: number; total: number; skipped: number };
   dedup?: { canonicalFiles: number; duplicateFiles: number };
+  duplicates?: DuplicateScope;
   diff?: DiffScope;
 }
 
@@ -1321,6 +1324,7 @@ function finalize(acc: Accum, inputs: string[], extra: FinalizeExtra = {}): Audi
       files: acc.fileCount,
       ...(extra.truncated ? { truncated: extra.truncated } : {}),
       ...(extra.dedup ? { dedup: extra.dedup } : {}),
+      ...(extra.duplicates ? { duplicates: extra.duplicates } : {}),
       ...(extra.diff ? { diff: extra.diff } : {}),
       ...(acc.opaqueLibs.size ? { rendered: { opaqueLibraries: [...acc.opaqueLibs].sort(), files: acc.opaqueFiles } } : {}),
       ...(acc.sfcFiles ? { sourceTemplate: { files: acc.sfcFiles, extensions: [...acc.sfcExts].sort() } } : {}),
@@ -1389,7 +1393,7 @@ export function runAudit(opts: AuditInput): AuditResult {
   // Content dedup is off in --changed/--staged mode: a changed file must always be
   // audited, and it could otherwise collapse against an unchanged file we never read.
   const dedupMode: DedupMode = opts.changed || opts.since || opts.staged ? "off" : (opts.dedup ?? "exact");
-  const seen = new Set<string>();
+  const seen = new Map<string, string>(); // content hash → the file it was audited as
   let duplicateFiles = 0;
   let truncated: FinalizeExtra["truncated"];
 
@@ -1425,7 +1429,14 @@ export function runAudit(opts: AuditInput): AuditResult {
   const diffMode = opts.changed || opts.since || opts.staged;
   const relevantCaptures =
     opts.captureDiff && diffMode && opts.captureDir ? capturesForSources(opts.captureDir, discovered).filter((c) => !discovered.includes(c)) : [];
-  const files = relevantCaptures.length ? [...discovered, ...relevantCaptures] : discovered;
+  const candidates = relevantCaptures.length ? [...discovered, ...relevantCaptures] : discovered;
+  // ONE PAGE, ONE SET OF FINDINGS (#286): another capture of a page in scope is set aside before
+  // anything is read from it. Like the content dedup it stands in for, off on a diff.
+  const paired = dedupMode === "off" ? undefined : pairCaptures(candidates, (s) => hashContent(s, dedupMode));
+  const aside = new Set(paired?.setAside.map((d) => d.file));
+  const files = aside.size ? candidates.filter((f) => !aside.has(f)) : candidates;
+  const setAside = [...(paired?.setAside ?? [])];
+  duplicateFiles += setAside.filter((d) => d.by === "content").length;
 
   // Cross-file pass: build the dependency graph over the FULL scope (so a changed
   // file's references resolve into unchanged definitions), then run cross rules in
@@ -1509,13 +1520,17 @@ export function runAudit(opts: AuditInput): AuditResult {
         continue; // unreadable / vanished between discovery and read
       }
     }
+    // A snapshot's page is in its path and its meta.json: two of them holding the same DOM are two
+    // pages, or were paired above. Only the same file, named twice, is one.
     if (dedupMode !== "off") {
-      const h = hashContent(content, dedupMode);
-      if (seen.has(h)) {
+      const h = isSnapshotDom(file) ? resolvePath(file) : hashContent(content, dedupMode);
+      const kept = seen.get(h);
+      if (kept !== undefined) {
         duplicateFiles++;
+        setAside.push({ file, kept, by: "content", why: "identical" });
         continue; // identical to an already-audited file — cite the canonical one
       }
-      seen.add(h);
+      seen.set(h, file);
     }
     // `--jsx` forces the JSX parser "for inputs of any extension" — meaning the user's OWN inputs.
     // Captures and page snapshots are appended to the input list by the CLI, not asked for, and
@@ -1549,6 +1564,7 @@ export function runAudit(opts: AuditInput): AuditResult {
   const result = finalize(acc, opts.inputs, {
     ...(truncated ? { truncated } : {}),
     ...(duplicateFiles > 0 ? { dedup: { canonicalFiles, duplicateFiles } } : {}),
+    ...(setAside.length || paired?.unproven.length ? { duplicates: { setAside, unproven: paired?.unproven ?? [] } } : {}),
     ...(diff ? { diff } : {}),
   });
   if (graph) {

@@ -49,6 +49,7 @@ import { buildGraphStreaming } from "./graph/build.js";
 import { discover } from "./discover.js";
 import { toPosix, GRAPH_ONLY_EXT } from "./glob.js";
 import { runCriteria, renderCriteriaReference } from "./criteria.js";
+import { pagesKept, reportMergedCaptures } from "./duplicates.js";
 import { buildCollection, collectionLines, recheckCollection } from "./collection.js";
 import { checkSampleCaptured, checkDecided, checkRendered, checkReport, checkSemantic, isUndecidedFile, type UndecidedFile } from "./check.js";
 import {
@@ -726,7 +727,7 @@ async function cmdAudit(p: ParsedArgs): Promise<number> {
   // Record the pages in scope + attribute the source findings to them, so the per-page grid
   // rebuilds later from this JSON alone (no snapshots on disk, no browser).
   if (pagesInScope) {
-    const scope = pageScopesFrom(readSnapshots("."));
+    const scope = pagesKept(result, pageScopesFrom(readSnapshots(".")), ".");
     if (scope.length) {
       result.scope.pages = scope;
       attributePages(result, scope);
@@ -4392,7 +4393,8 @@ async function cmdJourney(p: ParsedArgs): Promise<number> {
     if (result.snapshots.length) {
       const doms = result.snapshots.map((id) => join(root, PAGES_DIR, id, "dom.html")).filter((f) => existsSync(f));
       if (doms.length) merged = mergeSnapshotAudit(merged, runAudit({ inputs: doms, onWarn: (m) => console.error(m) }));
-      const scope = pageScopesFrom(readSnapshots(root));
+      reportMergedCaptures(merged, discover(merged.scope.inputs).files);
+      const scope = pagesKept(merged, pageScopesFrom(readSnapshots(root)), root);
       if (scope.length) {
         merged.scope.pages = scope;
         attributePages(merged, scope);
@@ -4991,7 +4993,8 @@ async function cmdScan(p: ParsedArgs): Promise<number> {
       // Record the pages in scope so the per-page grid rebuilds from this JSON alone, and
       // attribute the findings that can be attributed. `pageScopesFrom` is what stamps
       // `basis: "snapshot"` — legitimate now, and only now, that the rules have run.
-      const scope = pageScopesFrom(readSnapshots(snapshotRoot ?? "."));
+      reportMergedCaptures(merged, discover(merged.scope.inputs).files);
+      const scope = pagesKept(merged, pageScopesFrom(readSnapshots(snapshotRoot ?? ".")), snapshotRoot ?? ".");
       if (scope.length) {
         merged.scope.pages = scope;
         attributePages(merged, scope);

@@ -50,6 +50,7 @@ import { type ConformityStatus, conformityNotice, conformityProof, conformitySta
 
 export { conformanceRate, type ConformanceRate, tallyRows };
 import { mdLink, mdText } from "./md.js";
+import { duplicatesModel } from "./duplicates.js";
 import { collectionLines, collectionModel } from "./collection.js";
 import { refusalsText } from "./verdict-support.js";
 import { renderAppMap } from "./app-map.js";
@@ -122,8 +123,8 @@ const L = {
     averageRateFact: (pct: number, n: number) => `${pct} % — ${averageOfFr(n)}`,
     averageRateNone: "non calculable — aucune page de l'échantillon n'a de critère décidé (conforme ou non conforme)",
     averageRateExcluded: (k: number) => ` ; ${k} page(s) sans critère décidé, hors moyenne`,
-    averageRateOutside: (states: number, routes: number) =>
-      ` ; hors moyenne : ${[states ? `${states} état(s) de parcours` : "", routes ? `${routes} route(s) hors échantillon` : ""].filter(Boolean).join(", ")}`,
+    averageRateOutside: (states: number, routes: number, captures: number) =>
+      ` ; hors moyenne : ${[states ? `${states} état(s) de parcours` : "", routes ? `${routes} route(s) hors échantillon` : "", captures ? `${captures} autre(s) capture(s) d'une même page` : ""].filter(Boolean).join(", ")}`,
     conformanceNone: (na: number) =>
       `non calculable — aucun critère applicable dans ce périmètre (${na} critère(s) conforme(s) faute de sujet, aucun autre décidé ni ouvert). Un dénominateur vide n'est pas un taux de 100 %.`,
     conformanceNa: (na: number) => `${na} critère(s) non applicable(s) exclu(s) du dénominateur`,
@@ -219,7 +220,7 @@ const L = {
     perPageTitle: "Constats par page",
     perPageNote: "Pour chaque page de l'échantillon : sa capture d'écran et les critères non conformes relevés sur cette page.",
     pageKindsNote:
-      "Les lignes marquées « état de parcours » (un état d'une page, enregistré par un parcours rejoué) ou « hors échantillon » (une route capturée que l'échantillon ne déclare pas) ne sont pas des pages de l'échantillon : leurs constats comptent pour leur critère — et, pour un état, pour la page de l'échantillon dont il est un état —, mais elles n'entrent ni dans le nombre de pages auditées ni dans le taux moyen.",
+      "Les lignes marquées « état de parcours » (un état d'une page, enregistré par un parcours rejoué), « autre capture de la page » (un état ou un viewport capturé à la même adresse) ou « hors échantillon » (une route capturée que l'échantillon ne déclare pas) ne sont pas des pages de l'échantillon : leurs constats comptent pour leur critère — et, pour un état, pour la page de l'échantillon dont il est un état —, mais elles n'entrent ni dans le nombre de pages auditées ni dans le taux moyen.",
     pageNcCriteria: (n: number) => `${n} critère(s) non conforme(s) sur cette page`,
     transverseNote: (list: string) => `Éléments transverses audités sur chaque page : ${list}.`,
     authYes: "🔒 authentification requise",
@@ -320,6 +321,7 @@ const L = {
     // THE READER'S REPORT and ITS TECHNICAL ANNEX.
     pagesAudited: "Pages auditées",
     journeyStatesAudited: "États de parcours",
+    pageStatesAudited: "Autres captures d'une même page",
     outOfSampleAudited: "Routes hors échantillon",
     morePagesAudited: (n: number) => `+${n} autre(s)`,
     sourceOnlyScope: (files: number) => `code source uniquement (${files} fichier(s)) — aucune page du site n'a été analysée`,
@@ -457,8 +459,8 @@ const L = {
     averageRateFact: (pct: number, n: number) => `${pct}% — ${averageOfEn(n)}`,
     averageRateNone: "not computable — no page of the sample has a decided criterion (conforming or non-conforming)",
     averageRateExcluded: (k: number) => `; ${k} page(s) with no decided criterion, left out of the mean`,
-    averageRateOutside: (states: number, routes: number) =>
-      `; left out of the mean: ${[states ? `${states} journey state(s)` : "", routes ? `${routes} route(s) outside the sample` : ""].filter(Boolean).join(", ")}`,
+    averageRateOutside: (states: number, routes: number, captures: number) =>
+      `; left out of the mean: ${[states ? `${states} journey state(s)` : "", routes ? `${routes} route(s) outside the sample` : "", captures ? `${captures} other capture(s) of one page` : ""].filter(Boolean).join(", ")}`,
     conformanceNone: (na: number) =>
       `not computable — no applicable criterion in this scope (${na} conforming for want of a subject, none other decided or open). An empty denominator is not a rate of 100%.`,
     conformanceNa: (na: number) => `${na} criterion/criteria not applicable, excluded from the denominator`,
@@ -545,7 +547,7 @@ const L = {
     perPageTitle: "Findings per page",
     perPageNote: "For each sample page: its screenshot and the criteria found non-conforming on that page.",
     pageKindsNote:
-      "Rows marked “journey state” (a state of a page, recorded by a replayed journey) or “outside the sample” (a captured route the sample does not declare) are not pages of the sample: their findings count against their criterion — and, for a state, against the sample page it is a state of — but they enter neither the audited page count nor the mean rate.",
+      "Rows marked “journey state” (a state of a page, recorded by a replayed journey), “another capture of the page” (a state or a viewport captured at the same address) or “outside the sample” (a captured route the sample does not declare) are not pages of the sample: their findings count against their criterion — and, for a state, against the sample page it is a state of — but they enter neither the audited page count nor the mean rate.",
     pageNcCriteria: (n: number) => `${n} non-conforming criterion/criteria on this page`,
     transverseNote: (list: string) => `Transverse elements audited on every page: ${list}.`,
     authYes: "🔒 authentication required",
@@ -638,6 +640,7 @@ const L = {
     annexTitle: "Appendix — exhaustive criteria grid",
     pagesAudited: "Pages audited",
     journeyStatesAudited: "Journey states",
+    pageStatesAudited: "Other captures of one page",
     outOfSampleAudited: "Routes outside the sample",
     morePagesAudited: (n: number) => `+${n} more`,
     sourceOnlyScope: (files: number) => `source code only (${files} file(s)) — no page of the site was analysed`,
@@ -947,9 +950,9 @@ export interface AverageRate {
   pages: PageConformance[];
   excluded: string[];
   open: number;
-  /** The entries left out because they are not pages of the sample (#232): journey states and
-   *  routes outside the declared sample. Their own rates exist; they are not part of the mean. */
-  outside: { states: number; routes: number };
+  /** The entries left out because they are not pages of the sample (#232): journey states,
+   *  routes outside the declared sample, other captures of a page (absent when there is none). Their own rates exist; they are not part of the mean. */
+  outside: { states: number; routes: number; captures?: number };
 }
 
 export function averageConformanceRate(
@@ -961,7 +964,9 @@ export function averageConformanceRate(
 ): AverageRate {
   // THE MEAN IS OVER THE SAMPLE'S PAGES. A journey state is a state of one of them and a stray
   // route is outside it: averaging them in weighted the contact form seven times over.
+  const captures = pages.filter((p) => p.kind === "page-state").length;
   const outside = {
+    ...(captures ? { captures } : {}),
     states: pages.filter((p) => p.kind === "journey-state").length,
     routes: pages.filter((p) => p.kind === "out-of-sample").length,
   };
@@ -990,8 +995,8 @@ export function averageConformanceRate(
 
 /** The clause naming what the mean leaves out because it is not a sample page. */
 function averageOutside(avg: AverageRate, lang: Lang): string {
-  const { states, routes } = avg.outside;
-  return states || routes ? L[lang].averageRateOutside(states, routes) : "";
+  const { states, routes, captures = 0 } = avg.outside;
+  return states || routes || captures ? L[lang].averageRateOutside(states, routes, captures) : "";
 }
 
 /** The average as the one line the header and the `pages` grid print. Only called on a validated
@@ -1799,6 +1804,8 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
     if (routes.length) out.push(listLine(s.outOfSampleAudited, routes));
     const states = pageScope.filter((p) => p.kind === "journey-state");
     if (states.length) out.push(listLine(s.journeyStatesAudited, states));
+    const captures = pageScope.filter((p) => p.kind === "page-state");
+    if (captures.length) out.push(listLine(s.pageStatesAudited, captures));
   } else {
     out.push(`- **${s.scope}** : ${s.sourceOnlyScope(r.scope.files)}`);
   }
@@ -2058,6 +2065,8 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
     );
   }
   if (r.scope.dedup) ax.push(`- **${s.dedup}** : ${r.scope.dedup.canonicalFiles} ${s.canonical}, ${r.scope.dedup.duplicateFiles} ${s.duplicate}`);
+  const duplicates = duplicatesModel(r, lang);
+  if (duplicates) ax.push(`- **${duplicates.title}** : ${duplicates.intro}`, ...duplicates.lines.map((l) => `  - ${l}`));
   ax.push("");
   ax.push(`> ⚠️ ${s.warn}`, "");
   // Partial-audit advisory (owner decision): names EXACTLY the untested criteria, with the

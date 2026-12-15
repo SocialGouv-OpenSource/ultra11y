@@ -22,7 +22,7 @@
 //      on that criterion. Reading it as `C` on every other page is how a page with no images
 //      scored 100% on "does each image have a relevant alternative?". See `pageStatus`.
 import { findingId } from "./baseline.js";
-import { snapshotPageId } from "./snapshot.js";
+import { pageIdFor, snapshotPageId } from "./snapshot.js";
 import { subjectsAbsent, subjectsForPackCriterion } from "./adjudicate-subjects.js";
 import { CORE, type StandardId, finalVerdicts, getCriterion, isCore, loadPack, themeName } from "./standards/index.js";
 import type { AuditResult, CriterionResult, Finding, Lang, PageCoverage, PageResult, PageScope, Status, ScanRedirect } from "./types.js";
@@ -129,7 +129,7 @@ function classifyPages(result: AuditResult, pages: PageScope[]): PageScope[] {
       if (st.page && shaped && !sampleIds.has(st.page)) states.set(st.page, { name: j.name, step: st.n });
     }
   const sampleUrls = new Set((sample ?? []).map((p) => p.url));
-  const rank = { page: 0, "out-of-sample": 1, "journey-state": 2 } as const;
+  const rank = { page: 0, "out-of-sample": 1, "page-state": 2, "journey-state": 3 } as const;
   // A STATE IS ITS PAGE IN ANOTHER STATE: it belongs to the sample page at the same address,
   // and what fails in it fails on that page. A state whose page is not in the sample belongs to
   // no page of it, and counts against its criterion only.
@@ -140,6 +140,18 @@ function classifyPages(result: AuditResult, pages: PageScope[]): PageScope[] {
     if (sample?.length && !sampleIds.has(p.id) && !sampleUrls.has(p.url)) return { ...p, kind: "out-of-sample" as const };
     return p;
   });
+  // ANOTHER CAPTURE OF A PAGE IS NOT ANOTHER PAGE (#286): a state or a viewport recorded under an id
+  // of its own, at the URL of a page already counted. Its evidence is kept; the page counts once.
+  // The sample's word stands: an entry it declares is a page, whatever address it shares.
+  const main = new Map<string, PageScope>();
+  const inSample = (p: PageScope): boolean => p.declared === true || sampleIds.has(p.id);
+  const pageRank = (p: PageScope): number => (inSample(p) ? 2 : pageIdFor(p.url) === p.id ? 1 : 0);
+  for (const p of classified) {
+    const held = main.get(p.url);
+    if (p.kind === undefined && (!held || pageRank(p) > pageRank(held))) main.set(p.url, p);
+  }
+  for (const [i, p] of classified.entries())
+    if (p.kind === undefined && !inSample(p) && main.get(p.url) !== p) classified[i] = { ...p, kind: "page-state", parent: main.get(p.url)!.id };
   const byUrl = new Map<string, string>();
   for (const p of classified) if (p.kind === undefined && !byUrl.has(address(p.url))) byUrl.set(address(p.url), p.id);
   for (const [i, p] of classified.entries()) {
@@ -180,6 +192,7 @@ export function pageLabel(p: Pick<PageScope, "name" | "kind" | "journey">, lang:
 export function pageKindNote(p: Pick<PageScope, "kind" | "journey">, lang: Lang): string {
   const s = L[lang];
   if (p.kind === "journey-state") return p.journey ? s.journeyStateOf(p.journey.name, p.journey.step) : s.journeyState;
+  if (p.kind === "page-state") return s.pageState;
   if (p.kind === "out-of-sample") return s.outOfSample;
   return "";
 }
@@ -556,10 +569,11 @@ const L = {
     originNote: (o: string) => `Les colonnes sont les URL des pages, relatives à \`${o}\`.`,
     journeyState: "état de parcours",
     journeyStateOf: (name: string, step: number) => `état de parcours — ${name}, étape ${step}`,
+    pageState: "autre capture de la page",
     outOfSample: "hors échantillon",
     offPage: { component: "composant non servi", document: "document téléchargeable", unknown: "sans page" },
     kindNote:
-      "Les colonnes marquées « état de parcours » ou « hors échantillon » ne sont pas des pages de l'échantillon : leurs constats comptent pour leur critère, mais elles n'entrent ni dans le nombre de pages auditées ni dans le taux moyen.",
+      "Les colonnes marquées « état de parcours », « autre capture de la page » ou « hors échantillon » ne sont pas des pages de l'échantillon : leurs constats comptent pour leur critère, mais elles n'entrent ni dans le nombre de pages auditées ni dans le taux moyen.",
   },
   en: {
     title: "Per-page grid",
@@ -587,10 +601,11 @@ const L = {
     originNote: (o: string) => `Columns are the pages' URLs, relative to \`${o}\`.`,
     journeyState: "journey state",
     journeyStateOf: (name: string, step: number) => `journey state — ${name}, step ${step}`,
+    pageState: "another capture of the page",
     outOfSample: "outside the sample",
     offPage: { component: "component no page serves", document: "downloadable document", unknown: "on no page" },
     kindNote:
-      "Columns marked “journey state” or “outside the sample” are not pages of the sample: their findings count against their criterion, but they enter neither the audited page count nor the mean rate.",
+      "Columns marked “journey state”, “another capture of the page” or “outside the sample” are not pages of the sample: their findings count against their criterion, but they enter neither the audited page count nor the mean rate.",
   },
 } as const;
 

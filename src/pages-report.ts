@@ -71,9 +71,10 @@ const L = {
     standard: "Référentiel",
     pagesCount: "Pages",
     journeyStatesCount: "États de parcours",
+    pageStatesCount: "Autres captures d'une même page",
     outOfSampleCount: "Routes hors échantillon",
     kindsNote:
-      "Les lignes marquées « état de parcours » ou « hors échantillon » ne sont pas des pages de l'échantillon : leurs constats comptent pour leur critère, mais elles n'entrent ni dans le nombre de pages ni dans le taux moyen.",
+      "Les lignes marquées « état de parcours », « autre capture de la page » ou « hors échantillon » ne sont pas des pages de l'échantillon : leurs constats comptent pour leur critère, mais elles n'entrent ni dans le nombre de pages ni dans le taux moyen.",
     page: "Page",
     url: "URL",
     basis: "Base",
@@ -125,9 +126,10 @@ const L = {
     standard: "Standard",
     pagesCount: "Pages",
     journeyStatesCount: "Journey states",
+    pageStatesCount: "Other captures of one page",
     outOfSampleCount: "Routes outside the sample",
     kindsNote:
-      "Rows marked “journey state” or “outside the sample” are not pages of the sample: their findings count against their criterion, but they enter neither the page count nor the mean rate.",
+      "Rows marked “journey state”, “another capture of the page” or “outside the sample” are not pages of the sample: their findings count against their criterion, but they enter neither the page count nor the mean rate.",
     page: "Page",
     url: "URL",
     basis: "Basis",
@@ -426,6 +428,7 @@ export function renderPageReport(result: AuditResult, page: PageResult, opts: Pa
 function header(result: AuditResult, pages: PageResult[], standard: StandardId, lang: Lang, title: string): string[] {
   const s = L[lang];
   const states = pages.filter((p) => p.kind === "journey-state").length;
+  const captures = pages.filter((p) => p.kind === "page-state").length;
   const outOfSample = pages.filter((p) => p.kind === "out-of-sample").length;
   return [
     pagesReportMarker(standard),
@@ -438,6 +441,7 @@ function header(result: AuditResult, pages: PageResult[], standard: StandardId, 
     `- **${s.pagesCount}** : ${samplePages(pages).length}`,
     ...(outOfSample ? [`- **${s.outOfSampleCount}** : ${outOfSample}`] : []),
     ...(states ? [`- **${s.journeyStatesCount}** : ${states}`] : []),
+    ...(captures ? [`- **${s.pageStatesCount}** : ${captures}`] : []),
     "",
   ];
 }

@@ -29,7 +29,8 @@ import { parseSitemapUrls, crawlUrls, crawlBound, nameFromUrl } from "./crawl.js
 import {
   PAGES_DIR,
   SNAPSHOT_VERSION,
-  slugifyPageId,
+  pageIdFor,
+  snapshotPageId,
   validateSnapshotMeta,
   writeSnapshot,
   type CollectedPage,
@@ -123,17 +124,6 @@ export interface RunnerOutput {
   // requested URL (Next's `notFound()`), which no URL comparison can detect. Absent for
   // `file://` — absent is never treated as a failure.
   httpStatus?: number;
-}
-
-/** The page id for a scanned target. A served URL slugifies from its PATH, which is the
- *  identity a reader recognises (`/nous-contacter` → `nous-contacter`). A local HTML file
- *  has no meaningful path — slugifying it would name the directory after the absolute path
- *  on whoever's machine ran the scan — so it slugifies from the FILE NAME instead. */
-function pageIdFor(url: string): string {
-  const isUrl = /^https?:\/\//i.test(url);
-  if (isUrl) return slugifyPageId(url);
-  const base = url.split(/[\\/]/).pop() ?? url;
-  return slugifyPageId(base.replace(/\.x?html?$/i, "")) || "page";
 }
 
 /** The runner's probe results, in the shape the snapshot format publishes.
@@ -767,6 +757,14 @@ export function mergeSnapshotAudit(base: AuditResult, snap: AuditResult): AuditR
   // page (it is the one that measured), and a page only the base knew of keeps its record.
   const cov = { ...(base.scope.pageCoverage ?? {}), ...(snap.scope.pageCoverage ?? {}) };
   if (Object.keys(cov).length) merged.scope.pageCoverage = cov;
+  // A capture the base had set aside and this run did read is no longer left out.
+  const readHere = new Set(snap.scope.pagesAudited ?? []);
+  const setAside = [...(base.scope.duplicates?.setAside.filter((d) => !readHere.has(snapshotPageId(d.file) ?? "")) ?? [])];
+  for (const d of snap.scope.duplicates?.setAside ?? []) if (!setAside.some((x) => x.file === d.file)) setAside.push(d);
+  const unproven = [...(base.scope.duplicates?.unproven ?? [])];
+  for (const u of snap.scope.duplicates?.unproven ?? []) if (!unproven.some((x) => x.files.join() === u.files.join())) unproven.push(u);
+  if (setAside.length || unproven.length) merged.scope.duplicates = { setAside, unproven };
+  else delete merged.scope.duplicates;
   // …and the RUN-WIDE stamp of the same evidence, for the same reason once more.
   //
   // `scope.scan.testedScs` answers "was this criterion measured ANYWHERE in this run?", and it
