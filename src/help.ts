@@ -135,6 +135,9 @@ Commands:
              every NA is justified, the sections are there, and no conformity rate or
              level is published unless named humans validated the whole grid.
              --standard tells it which id grammar/registry to validate against.
+             With --in, it also fails on a recorded C or NA that the collected
+             evidence does not support (JSON: refusals). The engine's own C goes back
+             to « to assess » on a page whose captured DOM is missing, cut or empty.
   verify     Adversarial claim↔criterion worklist, then (--apply) gate on
              refuted/unsupported claims. Covers BOTH directions: the report's
              non-conformities (is this failure real?) and the ledger's
@@ -347,6 +350,13 @@ Options:
                      (--in <audit.json>) falls back to that anchor, so a retyping the
                      fold accepted is not refused again at trial; without the audit the
                      cited snippet must match the source literally
+                     A C accounts for every numbered test (citations[].tests, or
+                     testsNotApplicable with the reason), and a C or an NA needs the
+                     evidence of those tests collected, on the right page and state.
+                     What is refused stays « to assess », exits 1 and says why: criterion,
+                     test, page, state, cause (JSON: refusals). On trial, such a claim is
+                     unsupported whatever the reviewer answered. A named human auditor may
+                     rule beyond the collection with complementaryEvidence
   --ledger <file>    verify --apply: record the verdicts the fold ACCEPTED,
                      so a later run replays them for free (default:
                      .ultra11y/verdicts/<standard>.json). Replay re-derives the evidence

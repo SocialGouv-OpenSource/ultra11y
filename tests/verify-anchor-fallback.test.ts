@@ -23,6 +23,7 @@ import { runAudit } from "../src/audit.js";
 import { applyAdjudication, buildAdjudicationWorklist, evidenceForCriteria, type AdjudicationFile, type AdjudicationItem } from "../src/adjudicate.js";
 import { main } from "../src/cli.js";
 import type { AuditResult } from "../src/types.js";
+import { citing } from "./clearing.js";
 
 const dir = mkdtempSync(join(tmpdir(), "u11y-trial-anchor-"));
 
@@ -73,7 +74,7 @@ function foldRetyped(): Folded {
     ...base,
     verdict: "C",
     justification: "vérifié sur la page",
-    citations: [{ file: anchor.file, line: anchor.line, selector: anchor.selector, snippet: retyped }],
+    citations: citing(base, { file: anchor.file, line: anchor.line, selector: anchor.selector, snippet: retyped }),
   };
   const adj = file(items.map((x) => (x.criteriaId === base.criteriaId ? target : ({ ...x, verdict: "manual", reason: "undecidable" } as AdjudicationItem))));
   return { r: applyAdjudication(audit(), adj, { cwd: dir }), criteriaId: base.criteriaId, retyped };

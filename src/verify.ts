@@ -5,7 +5,7 @@
 // fabricated non-conformities surviving into the final report.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AuditResult, CriterionCitation, Lang } from "./types.js";
+import type { AuditResult, CriterionCitation, Lang, VerdictRefusal } from "./types.js";
 import { getSC, scTitle } from "./wcag.js";
 import { type StandardId, isCore, loadPack, getCriterion as getPackCriterion, idCaptureSource, normativeTreatmentText } from "./standards/index.js";
 import { subjectsAbsent, subjectsForPackCriterion, subjectsForSc } from "./adjudicate-subjects.js";
@@ -54,6 +54,9 @@ export interface VerifyItem {
   /** The standard's settled treatment of this criterion (pack data), when it has one. It sits on
    *  the entry because a refuter reads this file, not the criterion's brief. */
   normativeTreatment?: string;
+  /** Why the collected evidence does not support this claimed conformity, whatever the reviewer
+   *  answered (`withholdUnsupported`, src/refute.ts). Set when the verdicts are applied, never by them. */
+  refusals?: VerdictRefusal[];
 }
 
 const plain = (s: string) => s.replace(/\[([^\]]+)\]\(#[^)]*\)/g, "$1");
@@ -127,7 +130,7 @@ export interface ConformityClaim {
   criteriaId: string;
   verdict?: string;
   justification?: string;
-  citations?: { file: string; line?: number; selector?: string; snippet?: string }[];
+  citations?: { file: string; line?: number; selector?: string; snippet?: string; tests?: string[]; viewport?: number }[];
 }
 
 /**
@@ -207,6 +210,9 @@ export function buildConformityWorklist(claims: ConformityClaim[], startAt = 0, 
       line: cite.line ?? 1,
       selector: cite.selector ?? "",
       snippet: cite.snippet ?? "",
+      // Which tests the anchor is claimed for is part of the claim: that is what gets refuted.
+      ...(cite.tests?.length ? { tests: cite.tests } : {}),
+      ...(cite.viewport !== undefined ? { viewport: cite.viewport } : {}),
     }));
     const primary = citations[0];
     if (items.length >= max) return items;
@@ -263,6 +269,7 @@ const T = {
     conformityPartial: "- `partial` — elle l'établit pour l'élément cité, mais la justification déborde sur des cas qu'elle ne couvre pas ;",
     conformityRefuted: "- `refuted` — l'évidence n'établit pas la conformité (elle constate une présence, pas une pertinence) ;",
     conformityUnsupported: "- `unsupported` — l'évidence citée ne permet pas de trancher.",
+    claimedFor: "cité pour",
     uncitedScope: "_périmètre audité (aucune évidence citée)_",
     uncitedQuestion:
       "Rien n'a été collecté pour ce critère et l'agent l'a déclaré non applicable. Ouvrez les pages auditées : n'y a-t-il VRAIMENT rien de ce dont parle le critère ? L'absence de collecte n'est pas une preuve — une page avec du contenu a toujours un ordre de lecture, un ordre de tabulation, du texte à espacer, une mise en page à redistribuer ou à pivoter. `supported` seulement si l'absence est vérifiable sur les pages.",
@@ -297,6 +304,7 @@ const T = {
     conformityPartial: "- `partial` — it establishes it for the cited element, but the justification reaches beyond what it covers;",
     conformityRefuted: "- `refuted` — the evidence does not establish conformity (it observes a presence, not a relevance);",
     conformityUnsupported: "- `unsupported` — the cited evidence is not enough to decide.",
+    claimedFor: "cited for",
     uncitedScope: "_audited scope (no evidence cited)_",
     uncitedQuestion:
       "Nothing was harvested for this criterion and the agent declared it not applicable. Open the audited pages: is there REALLY nothing here the criterion is about? An empty harvest is not proof — a page with content always has a reading order, a focus order, text to space and a layout to reflow or rotate. `supported` only if the absence can be checked on the pages.",
@@ -337,15 +345,16 @@ export function formatWorklist(items: VerifyItem[], semantic: boolean, standard:
   const render = (list: VerifyItem[]) => {
     for (const it of list) renderItem(it);
   };
+  const claimedFor = (cite: CriterionCitation) => (cite.tests?.length ? ` — ${s.claimedFor} ${cite.tests.join(", ")}` : "");
   const renderItem = (it: VerifyItem) => {
     if (it.uncited) out.push(`- [ ] #${it.n} **${it.criteriaId}** @ ${s.uncitedScope} — ${it.claim}`, `      ${s.uncitedQuestion}`);
     else out.push(`- [ ] #${it.n} **${it.criteriaId}** @ \`${it.file}:${it.line}\` (\`${it.selector}\`) — ${it.claim}`);
     if (it.kind === "c" && (it.citations?.length ?? 0) > 1) {
       out.push(lang === "fr" ? "  - Faisceau complet à vérifier ensemble :" : "  - Complete evidence set to verify together:");
       for (const cite of it.citations ?? []) {
-        out.push(`    - \`${cite.file}:${cite.line}\` (\`${cite.selector}\`)${cite.snippet ? ` — \`${cite.snippet.slice(0, 160)}\`` : ""}`);
+        out.push(`    - \`${cite.file}:${cite.line}\` (\`${cite.selector}\`)${cite.snippet ? ` — \`${cite.snippet.slice(0, 160)}\`` : ""}${claimedFor(cite)}`);
       }
-    }
+    } else if (it.kind === "c" && it.citations?.[0]?.tests?.length) out.push(`  - ${s.claimedFor} ${it.citations[0].tests.join(", ")}`);
     // Ground the judgment in the active standard's reference so the verdict is checked
     // against real conditions, not a guess.
     if (core) {

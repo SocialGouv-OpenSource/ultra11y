@@ -29,6 +29,7 @@ import { describe, expect, it } from "vitest";
 
 import { runAudit } from "../src/audit.js";
 import { applyAdjudication, buildAdjudicationWorklist, type AdjudicationFile, type AdjudicationItem } from "../src/adjudicate.js";
+import { citing } from "./clearing.js";
 
 const dir = mkdtempSync(join(tmpdir(), "u11y-cite-"));
 
@@ -79,7 +80,7 @@ describe("a citation that lands on harvested evidence is grounded against that e
       ...base,
       verdict: "C",
       justification: 'Toutes les images de décoration portent alt="" — vérifié sur la page.',
-      citations: [{ file: anchor.file, line: anchor.line, selector: anchor.selector, snippet: retyped }],
+      citations: citing(base, { file: anchor.file, line: anchor.line, selector: anchor.selector, snippet: retyped }),
     };
     const r = applyAdjudication(audit(), file(only(cleared)), { cwd: dir });
     expect(r.rejectedCriteria, r.issues.join("\n")).not.toContain(base.criteriaId);
@@ -109,7 +110,7 @@ describe("a citation that lands on harvested evidence is grounded against that e
       ...base,
       verdict: "C",
       justification: "vérifié",
-      citations: [{ file: anchor.file, line: anchor.line, selector: "video", snippet: '<video controls src="/tour.mp4"></video>' }],
+      citations: citing(base, { file: anchor.file, line: anchor.line, selector: "video", snippet: '<video controls src="/tour.mp4"></video>' }),
     };
     const r = applyAdjudication(audit(), file(only(wrongKind)), { cwd: dir });
     expect(r.rejectedCriteria).toContain(base.criteriaId);
@@ -130,7 +131,7 @@ describe("a citation that lands on harvested evidence is grounded against that e
       ...base,
       verdict: "C",
       justification: "vérifié sur la page",
-      citations: [{ file: anchor.file, line: anchor.line, selector: anchor.selector, snippet: `<${tag} alt="">` }],
+      citations: citing(base, { file: anchor.file, line: anchor.line, selector: anchor.selector, snippet: `<${tag} alt="">` }),
     };
     const r = applyAdjudication(audit(), file(only(cleared)), { cwd: dir });
     expect(r.rejectedCriteria, r.issues.join("\n")).not.toContain(base.criteriaId);
@@ -158,7 +159,12 @@ describe("a citation the file itself supports is never second-guessed", () => {
       ...base,
       verdict: "C",
       justification: "vérifié : le lien porte un intitulé explicite",
-      citations: [{ file: anchor.file, line: anchor.line, selector: "a.fr-link", snippet: '<a href="/contact" class="fr-link">Nous contacter</a>' }],
+      citations: citing(base, {
+        file: anchor.file,
+        line: anchor.line,
+        selector: "a.fr-link",
+        snippet: '<a href="/contact" class="fr-link">Nous contacter</a>',
+      }),
     };
     const r = applyAdjudication(audit(), file(only(neighbour)), { cwd: dir });
     expect(r.rejectedCriteria, r.issues.join("\n")).not.toContain(base.criteriaId);
@@ -223,7 +229,7 @@ describe("an off-harvest refusal explains why the literal check applied", () => 
       ...base,
       verdict: "C",
       justification: "vérifié",
-      citations: [{ file: anchor.file, line: anchor.line, selector: "video", snippet: '<video controls src="/tour.mp4"></video>' }],
+      citations: citing(base, { file: anchor.file, line: anchor.line, selector: "video", snippet: '<video controls src="/tour.mp4"></video>' }),
     };
     const r = applyAdjudication(audit(), file(only(wrongKind)), { cwd: dir });
     expect(r.rejectedCriteria).toContain(base.criteriaId);

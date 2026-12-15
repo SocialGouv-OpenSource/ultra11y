@@ -52016,8 +52016,8 @@ ${g.errors.map((e) => `  \u2717 ${e}`).join("\n")}`);
 }
 
 // src/adjudicate.ts
-import { existsSync as existsSync16, mkdirSync as mkdirSync5, statSync as statSync7, writeFileSync as writeFileSync5 } from "fs";
-import { isAbsolute as isAbsolute3, join as join15, relative as relative7, resolve as resolve7 } from "path";
+import { existsSync as existsSync18, mkdirSync as mkdirSync6, statSync as statSync7, writeFileSync as writeFileSync6 } from "fs";
+import { isAbsolute as isAbsolute3, join as join17, relative as relative7, resolve as resolve7 } from "path";
 
 // src/verapdf.ts
 import { spawnSync } from "child_process";
@@ -53188,6 +53188,1035 @@ function groundItems(items, opts = {}) {
   return s2;
 }
 
+// src/collection.ts
+import { existsSync as existsSync15, readFileSync as readFileSync13, readdirSync as readdirSync4 } from "fs";
+import { join as join14 } from "path";
+
+// src/journey.ts
+import { existsSync as existsSync14, mkdirSync as mkdirSync4, readFileSync as readFileSync12, readdirSync as readdirSync3, writeFileSync as writeFileSync4 } from "fs";
+import { dirname as dirname11, join as join13 } from "path";
+var JOURNEYS_DIR = ".ultra11y/journeys";
+var JOURNEY_RUNS_FILE = ".ultra11y/journey-runs.json";
+var JOURNEY_ACTIONS = ["goto", "click", "fill", "select", "check", "press", "waitFor", "expect"];
+var NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
+var MAX_STEPS = 200;
+var MAX_TIMEOUT = 6e4;
+var TOP_KEYS = /* @__PURE__ */ new Set(["$schema", "name", "description", "startUrl", "storageState", "keyboardOnly", "steps"]);
+var STEP_KEYS = /* @__PURE__ */ new Set(["action", "target", "value", "url", "key", "state", "timeoutMs", "note"]);
+var STATES = /* @__PURE__ */ new Set(["visible", "hidden", "attached", "detached"]);
+var NEEDS_TARGET = /* @__PURE__ */ new Set(["click", "fill", "select", "check", "waitFor", "expect"]);
+var isObj2 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
+var nonEmpty = (v2) => typeof v2 === "string" && v2.trim().length > 0;
+function validateTarget(raw, path, err) {
+  if (!isObj2(raw)) {
+    err(path, 'target must be an object: { "role", "name"? } | { "label" } | { "text" } | { "css" }');
+    return void 0;
+  }
+  const kinds = ["role", "label", "text", "css"].filter((k) => raw[k] !== void 0);
+  if (kinds.length !== 1) {
+    err(path, `target must name exactly one of role, label, text or css (got ${kinds.length ? kinds.join(" + ") : "none"})`);
+    return void 0;
+  }
+  const kind = kinds[0];
+  const allowed = kind === "role" ? ["role", "name", "exact"] : kind === "css" ? ["css"] : [kind, "exact"];
+  for (const k of Object.keys(raw)) if (!allowed.includes(k)) err(`${path}.${k}`, `unknown key "${k}" for a ${kind} target (allowed: ${allowed.join(", ")})`);
+  if (!nonEmpty(raw[kind])) err(`${path}.${kind}`, `${kind} must be a non-empty string`);
+  if (raw.name !== void 0 && !nonEmpty(raw.name)) err(`${path}.name`, "name must be a non-empty string");
+  if (raw.exact !== void 0 && typeof raw.exact !== "boolean") err(`${path}.exact`, "exact must be a boolean");
+  return raw;
+}
+function validateJourney(raw) {
+  const issues = [];
+  const err = (path, message) => {
+    issues.push({ path, message });
+  };
+  if (!isObj2(raw)) {
+    err("", "a journey must be a JSON object { name, startUrl, steps: [...] }");
+    return { ok: false, issues };
+  }
+  for (const k of Object.keys(raw)) if (!TOP_KEYS.has(k)) err(k, `unknown key "${k}" (allowed: ${[...TOP_KEYS].join(", ")})`);
+  if (!nonEmpty(raw.name)) err("name", "name must be a non-empty string");
+  else if (!NAME_RE.test(raw.name)) err("name", `name "${raw.name}" must match ${NAME_RE} (it prefixes the snapshot ids of its steps)`);
+  if (!nonEmpty(raw.startUrl)) err("startUrl", "startUrl must be a non-empty string (an http(s) URL, or a path resolved against --base-url)");
+  if (raw.storageState !== void 0 && !nonEmpty(raw.storageState)) err("storageState", "storageState must be a non-empty path");
+  if (raw.keyboardOnly !== void 0 && typeof raw.keyboardOnly !== "boolean") err("keyboardOnly", "keyboardOnly must be a boolean");
+  if (raw.description !== void 0 && typeof raw.description !== "string") err("description", "description must be a string");
+  if (!Array.isArray(raw.steps) || raw.steps.length === 0) err("steps", "steps must be a non-empty array");
+  else if (raw.steps.length > MAX_STEPS) err("steps", `a journey holds at most ${MAX_STEPS} steps (got ${raw.steps.length}); split it`);
+  else
+    raw.steps.forEach((s2, i) => {
+      const at = `steps[${i}]`;
+      if (!isObj2(s2)) {
+        err(at, "a step must be an object { action, target?, value?, url?, key?, \u2026 }");
+        return;
+      }
+      for (const k of Object.keys(s2)) if (!STEP_KEYS.has(k)) err(`${at}.${k}`, `unknown key "${k}" (allowed: ${[...STEP_KEYS].join(", ")})`);
+      const action = s2.action;
+      if (!JOURNEY_ACTIONS.includes(String(s2.action))) {
+        err(`${at}.action`, `action must be one of ${JOURNEY_ACTIONS.join(", ")} (got ${JSON.stringify(s2.action)})`);
+        return;
+      }
+      if (NEEDS_TARGET.has(action)) {
+        if (s2.target === void 0) err(`${at}.target`, `a ${action} step needs a target`);
+        else validateTarget(s2.target, `${at}.target`, err);
+      } else if (s2.target !== void 0) {
+        if (action === "goto") err(`${at}.target`, "a goto step takes a url, not a target");
+        else validateTarget(s2.target, `${at}.target`, err);
+      }
+      if (action === "goto" && !nonEmpty(s2.url)) err(`${at}.url`, "a goto step needs a url");
+      if (action !== "goto" && s2.url !== void 0) err(`${at}.url`, `url belongs to a goto step, not a ${action} step`);
+      if ((action === "fill" || action === "select") && typeof s2.value !== "string") err(`${at}.value`, `a ${action} step needs a string value`);
+      if (action !== "fill" && action !== "select" && s2.value !== void 0) err(`${at}.value`, `value belongs to a fill or select step, not a ${action} step`);
+      if (action === "press" && !nonEmpty(s2.key)) err(`${at}.key`, 'a press step needs a key (e.g. "Escape", "Enter", "ArrowDown")');
+      if (action !== "press" && s2.key !== void 0) err(`${at}.key`, `key belongs to a press step, not a ${action} step`);
+      if (s2.state !== void 0) {
+        if (action !== "waitFor" && action !== "expect") err(`${at}.state`, `state belongs to a waitFor or expect step, not a ${action} step`);
+        else if (!STATES.has(String(s2.state))) err(`${at}.state`, `state must be one of ${[...STATES].join(", ")}`);
+      }
+      if (s2.timeoutMs !== void 0 && (!Number.isInteger(s2.timeoutMs) || s2.timeoutMs <= 0 || s2.timeoutMs > MAX_TIMEOUT))
+        err(`${at}.timeoutMs`, `timeoutMs must be an integer between 1 and ${MAX_TIMEOUT}`);
+      if (s2.note !== void 0 && typeof s2.note !== "string") err(`${at}.note`, "note must be a string");
+    });
+  if (issues.length) return { ok: false, issues };
+  const { $schema: _schema, ...journey } = raw;
+  return { ok: true, issues, journey };
+}
+function targetLabel(t3) {
+  if (!t3) return "";
+  if ("role" in t3) return t3.name ? `${t3.role} "${t3.name}"` : t3.role;
+  if ("label" in t3) return `label "${t3.label}"`;
+  if ("text" in t3) return `text "${t3.text}"`;
+  return `css ${t3.css}`;
+}
+function stepLabel(s2) {
+  if (s2.action === "goto") return `goto ${s2.url}`;
+  if (s2.action === "press") return `press ${s2.key}${s2.target ? ` on ${targetLabel(s2.target)}` : ""}`;
+  const value = s2.action === "fill" || s2.action === "select" ? ` = "${s2.value}"` : "";
+  const state = s2.state && s2.state !== "visible" ? ` (${s2.state})` : "";
+  return `${s2.action} ${targetLabel(s2.target)}${value}${state}`;
+}
+function stepPageId(journey, n, s2) {
+  let words2 = stepLabel(s2);
+  if (n === 0) words2 = "start";
+  else if (s2.action === "goto") {
+    try {
+      const u2 = new URL(s2.url ?? "", "http://x.invalid");
+      words2 = `goto ${u2.pathname}${u2.hash}`;
+    } catch {
+    }
+  }
+  const slug3 = words2.normalize("NFD").replace(new RegExp("\\p{Diacritic}", "gu"), "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
+  return `${journey}-${String(n).padStart(2, "0")}${slug3 ? `-${slug3}` : ""}`;
+}
+function listJourneyFiles(root) {
+  const dir = join13(root, JOURNEYS_DIR);
+  if (!existsSync14(dir)) return [];
+  return readdirSync3(dir).filter((f2) => f2.endsWith(".json")).sort().map((f2) => {
+    const file = `${JOURNEYS_DIR}/${f2}`;
+    let validation;
+    try {
+      validation = validateJourney(JSON.parse(readFileSync12(join13(dir, f2), "utf8")));
+    } catch (e) {
+      validation = { ok: false, issues: [{ path: "", message: `not valid JSON: ${e instanceof Error ? e.message : String(e)}` }] };
+    }
+    return { file, base: f2.replace(/\.json$/, ""), validation };
+  });
+}
+function duplicateJourneyNames(files) {
+  const byName = /* @__PURE__ */ new Map();
+  for (const f2 of files) {
+    const name = f2.validation.journey?.name;
+    if (name) byName.set(name, [...byName.get(name) ?? [], f2.file]);
+  }
+  return new Map([...byName].filter(([, list]) => list.length > 1));
+}
+function readJourneyRuns(root) {
+  const file = join13(root, JOURNEY_RUNS_FILE);
+  if (!existsSync14(file)) return void 0;
+  try {
+    const raw = JSON.parse(readFileSync12(file, "utf8"));
+    if (!Array.isArray(raw.journeys)) return void 0;
+    return { v: 1, journeys: raw.journeys.filter((j) => isObj2(j) && typeof j.name === "string" && Array.isArray(j.steps)) };
+  } catch {
+    return void 0;
+  }
+}
+function writeJourneyRuns(root, records) {
+  const file = join13(root, JOURNEY_RUNS_FILE);
+  const byName = new Map((readJourneyRuns(root)?.journeys ?? []).map((j) => [j.name, j]));
+  for (const r2 of records) byName.set(r2.name, r2);
+  const journeys = [...byName.values()].sort((a2, b) => a2.name.localeCompare(b.name));
+  mkdirSync4(dirname11(file), { recursive: true });
+  writeFileSync4(file, `${JSON.stringify({ v: 1, journeys }, null, 2)}
+`);
+  return file;
+}
+function notRunRecord(file, journey, base, reason) {
+  const steps = (journey?.steps ?? []).map((s2, i) => ({ n: i + 1, action: s2.action, label: stepLabel(s2), status: "not-run" }));
+  return {
+    name: journey?.name ?? base,
+    file,
+    keyboard: journey?.keyboardOnly === true,
+    status: "not-run",
+    ...reason ? { reason } : {},
+    steps
+  };
+}
+function journeyScopeFor(root) {
+  const files = listJourneyFiles(root);
+  const runs = readJourneyRuns(root)?.journeys ?? [];
+  if (!files.length && !runs.length) return void 0;
+  const byName = new Map(runs.map((r2) => [r2.name, r2]));
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const f2 of files) {
+    const j = f2.validation.journey;
+    const name = j?.name ?? f2.base;
+    seen.add(name);
+    if (!j) {
+      out.push(
+        notRunRecord(
+          f2.file,
+          void 0,
+          f2.base,
+          `invalid journey file: ${f2.validation.issues.map((i) => i.path ? `${i.path}: ${i.message}` : i.message).join("; ")}`
+        )
+      );
+      continue;
+    }
+    out.push(byName.get(name) ?? notRunRecord(f2.file, j, f2.base));
+  }
+  for (const r2 of runs) if (!seen.has(r2.name)) out.push(r2);
+  return { manifest: JOURNEY_RUNS_FILE, journeys: out.sort((a2, b) => a2.name.localeCompare(b.name)) };
+}
+
+// src/collection.ts
+var INITIAL_STATE = "initial";
+var journeyState = (journey, step) => `${journey}#${step}`;
+var PROBED_SCS = Object.keys(PROBE_KEYS).filter((sc) => sc !== "4.1.3");
+var EXPECTED = [
+  "dom.html",
+  "doctype",
+  "styles.json",
+  "boxes.json",
+  "css.json",
+  "screen.png",
+  "axe.json",
+  ...PROBED_SCS.map((sc) => `probe:${sc}`),
+  "scripts.json",
+  "axtree.json",
+  "sr.json",
+  "media.json"
+];
+var FLASH = "media:flash";
+var fileOf = (artefact) => artefact.startsWith("probe:") ? "probes.json" : artefact === FLASH ? "media.json" : artefact === "doctype" ? "meta.json" : artefact;
+var CUT_SHORT = /within \d+ ?ms|time[ds]?[ -]?out|\bbudget of\b/i;
+var INTERACTIONS = /* @__PURE__ */ new Set(["click", "fill", "press", "select", "check"]);
+var PNG_HEAD = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+function rendersNothing(dom) {
+  const body = dom.replace(/<!--[\s\S]*?-->/g, "").replace(/<(head|script|style|template|noscript)\b[\s\S]*?<\/\1\s*>/gi, "");
+  return !/<(img|svg|video|audio|canvas|iframe|object|embed|input|button|select|textarea)\b/i.test(body) && !body.replace(/<[^>]*>/g, "").trim();
+}
+function readManifest(dir) {
+  if (!existsSync15(join14(dir, MANIFEST_FILE))) return void 0;
+  try {
+    const m3 = JSON.parse(readFileSync13(join14(dir, MANIFEST_FILE), "utf8"));
+    if (m3.v > MANIFEST_VERSION || typeof m3.artefacts !== "object" || m3.artefacts === null || evidenceId(m3) !== m3.evidence) return "corrupt";
+    return m3;
+  } catch {
+    return "corrupt";
+  }
+}
+function inspect(root, id, owners) {
+  const dir = join14(root, PAGES_DIR, id);
+  const out = { page: id, present: [], reasons: [] };
+  const why = (code2, artefact, detail) => {
+    out.reasons.push({ code: code2, ...artefact ? { artefact } : {}, ...detail ? { detail: detail.replace(/[`\s]+/g, " ").slice(0, 300) } : {} });
+  };
+  if (!existsSync15(dir)) {
+    why("absent");
+    return out;
+  }
+  const files = /* @__PURE__ */ new Map();
+  for (const f2 of SNAPSHOT_FILES) {
+    try {
+      files.set(f2, readFileSync13(join14(dir, f2)));
+    } catch {
+    }
+  }
+  const manifest = readManifest(dir);
+  if (manifest === void 0) why("no-manifest");
+  else if (manifest === "corrupt") why("corrupt", void 0, MANIFEST_FILE);
+  else {
+    out.evidence = manifest.evidence;
+    if (manifest.page !== id) why("mismatch", void 0, `${MANIFEST_FILE}: ${manifest.page}`);
+    for (const [f2, a2] of Object.entries(manifest.artefacts)) {
+      const bytes = files.get(f2);
+      if (!bytes) why("absent", f2);
+      else if (sha256(bytes) !== a2.sha256) {
+        const owner = owners.get(sha256(bytes));
+        why("mismatch", f2, owner && owner !== id ? `collected for ${owner}` : "edited or replaced since the collection");
+      }
+    }
+    for (const f2 of files.keys()) if (!manifest.artefacts[f2]) why("stale", f2, "not written by this collection");
+  }
+  const faulty = (f2) => out.reasons.some((r2) => r2.artefact === f2);
+  const json = (f2) => {
+    const bytes = files.get(f2);
+    if (!bytes) return void 0;
+    try {
+      return JSON.parse(bytes.toString("utf8"));
+    } catch {
+      return null;
+    }
+  };
+  const credit = (f2, readable, also = [f2]) => {
+    if (!files.has(f2)) return false;
+    if (!readable) why("corrupt", f2);
+    if (faulty(f2)) return false;
+    out.present.push(...also);
+    return true;
+  };
+  const meta2 = validateSnapshotMeta(json("meta.json") ?? null);
+  if (!meta2.ok || !meta2.meta) why("corrupt", void 0, "meta.json");
+  else {
+    const m3 = meta2.meta;
+    if (m3.id !== id) why("mismatch", void 0, `meta.json: ${m3.id}`);
+    if (faulty("meta.json")) why("mismatch", void 0, "meta.json");
+    Object.assign(out, {
+      url: m3.url,
+      ...m3.viewport ? { viewport: m3.viewport } : {},
+      ...m3.capturedAt ? { capturedAt: m3.capturedAt } : {},
+      ...m3.journey ? { journey: m3.journey } : {}
+    });
+    if (m3.doctype !== void 0) out.present.push("doctype");
+    if (m3.loading?.length) why("loading", void 0, m3.loading.join(", "));
+    const placeholders2 = m3.consentMarkers?.filter((c) => c.startsWith("placeholder"));
+    if (placeholders2?.length) why("consent", "media.json", placeholders2.join(", "));
+  }
+  const dom = files.get("dom.html")?.toString("utf8");
+  if (dom === void 0) {
+    if (!faulty("dom.html")) why("absent", "dom.html");
+  } else {
+    const prov = parseCaptureProvenance(dom);
+    if (prov?.page && prov.page !== id) why("mismatch", "dom.html", `collected for ${prov.page}`);
+    else if (!dom.trim() || rendersNothing(dom)) why("empty", "dom.html");
+    else if (!/<\/html>\s*$/i.test(dom)) why("truncated", "dom.html");
+    credit("dom.html", true);
+  }
+  const doc = dom === void 0 ? void 0 : parseHtml(dom, "snapshot");
+  for (const f2 of ["styles.json", "boxes.json"]) {
+    const d2 = json(f2);
+    const readable = Array.isArray(d2?.entries);
+    if (readable && doc && !align(doc, d2.entries)) why("mismatch", f2, "measured on another DOM");
+    else if (d2?.truncated) why("truncated", f2);
+    credit(f2, readable);
+  }
+  const css = json("css.json");
+  if (css?.unreadable) why("truncated", "css.json", `${css.unreadable} unreadable stylesheet(s)`);
+  credit("css.json", Array.isArray(css?.rules));
+  const axe = json("axe.json");
+  if (axe && axe.ran !== true) why("probe-skipped", "axe.json");
+  credit("axe.json", Array.isArray(axe?.violations));
+  const probes = json("probes.json");
+  if (credit("probes.json", !!probes && typeof probes === "object", [])) {
+    const old = (probes.v ?? 1) < PROBES_VERSION;
+    for (const [sc, keys] of Object.entries(PROBE_KEYS)) {
+      const hits = keys.some((k) => probes[k]?.length);
+      const probed = Array.isArray(probes.probed) && probes.probed.includes(sc);
+      if (probed && old && WALK_DEPENDENT_SCS.includes(sc)) why("legacy-format", `probe:${sc}`);
+      else if (probed || hits) out.present.push(`probe:${sc}`);
+    }
+    if (probes.reflow?.width && probes.reflow.width > 320) why("mismatch", "probe:1.4.10", `measured at ${probes.reflow.width}px, not 320px`);
+    for (const s2 of Array.isArray(probes.skipped) ? probes.skipped : []) why(CUT_SHORT.test(s2.why) ? "timeout" : "probe-skipped", `probe:${s2.sc}`, s2.why);
+  }
+  const scripts = asScriptsDigest(json("scripts.json"));
+  if (scripts?.collected === "none") why("probe-skipped", "scripts.json", scripts.why);
+  if (scripts?.truncated || scripts?.invalid) why("truncated", "scripts.json", Object.keys({ ...scripts.truncated, ...scripts.invalid }).join(", "));
+  credit("scripts.json", !!scripts);
+  credit("axtree.json", !!json("axtree.json"));
+  const sr = readSr(dir);
+  if (sr?.truncated) why("truncated", "sr.json");
+  credit("sr.json", !!sr);
+  const media = readMedia(dir);
+  if (credit("media.json", !!media) && !out.journey) {
+    if (media.flash && media.flash.outcome !== "undersampled") out.present.push(FLASH);
+    else if (media.flash || media.flashSkipped)
+      why(CUT_SHORT.test(media.flashSkipped ?? "") ? "timeout" : "probe-skipped", FLASH, media.flashSkipped ?? "undersampled");
+  }
+  for (const f2 of ["screen.png", "screen-full.png", "screen-320.png"]) {
+    const png = files.get(f2);
+    const readable = !!png?.subarray(0, 8).equals(PNG_HEAD);
+    if (readable && png.subarray(-8, -4).toString("latin1") !== "IEND") why("truncated", f2);
+    credit(f2, readable);
+  }
+  return out;
+}
+var same = (a2, b) => a2.code === b.code && a2.artefact === b.artefact;
+function settle(e) {
+  const present = [...new Set(e.present)].sort();
+  const reasons = [...e.reasons];
+  if (existing(reasons)) {
+    const silent = e.expected.filter((x2) => !present.includes(x2) && !reasons.some((r2) => r2.artefact === x2 || r2.artefact === fileOf(x2)));
+    const nameOf2 = (x2) => present.some((p2) => fileOf(p2) === fileOf(x2)) || x2 === "doctype" ? x2 : fileOf(x2);
+    for (const artefact of new Set(silent.map(nameOf2))) reasons.push({ code: "not-collected", artefact });
+  }
+  const whole = reasons.filter((r2) => !r2.artefact).map((r2) => r2.code);
+  const status = whole.some((c) => c === "absent" || c === "not-reached" || c === "timeout" || c === "not-collected") ? "missing" : whole.some((c) => c === "corrupt" || c === "mismatch") || reasons.some((r2) => r2.artefact === "dom.html" && r2.code !== "truncated" && r2.code !== "empty") ? "error" : reasons.length ? "partial" : "complete";
+  const { page, state, parent, interacted, url, viewport, capturedAt, evidence, expected } = e;
+  return {
+    page,
+    state,
+    ...parent ? { parent } : {},
+    ...interacted ? { interacted } : {},
+    ...url ? { url } : {},
+    ...viewport ? { viewport } : {},
+    ...capturedAt ? { capturedAt } : {},
+    ...evidence ? { evidence } : {},
+    status,
+    expected,
+    present,
+    reasons
+  };
+}
+var existing = (reasons) => !reasons.some((r2) => !r2.artefact && (r2.code === "absent" || r2.code === "not-reached" || r2.code === "timeout" || r2.code === "not-collected"));
+var overall = (entries) => {
+  const has2 = (s2) => entries.some((e) => e.status === s2);
+  if (entries.every((e) => e.status === "complete")) return "complete";
+  if (entries.every((e) => e.status === "missing")) return "missing";
+  return has2("error") ? "error" : "partial";
+};
+function snapshotIds(root) {
+  try {
+    return readdirSync4(join14(root, PAGES_DIR), { withFileTypes: true }).filter((d2) => d2.isDirectory()).map((d2) => d2.name).sort();
+  } catch {
+    return [];
+  }
+}
+function ownersOf(root, ids2) {
+  const owners = /* @__PURE__ */ new Map();
+  for (const id of ids2) {
+    const m3 = readManifest(join14(root, PAGES_DIR, id));
+    if (m3 && m3 !== "corrupt") {
+      for (const a2 of Object.values(m3.artefacts)) if (!owners.has(a2.sha256)) owners.set(a2.sha256, m3.page);
+    }
+  }
+  return owners;
+}
+var address = (url) => url.split("#")[0];
+var pathOf = (url) => {
+  try {
+    return new URL(url, "http://x.invalid").pathname.replace(/\/+$/, "");
+  } catch {
+    return void 0;
+  }
+};
+function buildCollection(audit, root) {
+  const ids2 = snapshotIds(root);
+  const owners = ownersOf(root, ids2);
+  const journeys = (audit.scope.journeys ?? journeyScopeFor(root))?.journeys ?? [];
+  const stepAt = (j, n) => j?.steps.find((s2) => s2.n === n);
+  const read = audit.scope.pagesAudited;
+  const refused = new Map((audit.scope.redirected ?? []).map((r2) => [r2.id, r2]));
+  const refusal = (id) => {
+    const r2 = refused.get(id);
+    return r2 && (r2.detail ?? (r2.status ? `HTTP ${r2.status}` : `redirected to ${r2.landed}`));
+  };
+  const entries = [];
+  for (const id of ids2) {
+    const { journey, ...found } = inspect(root, id, owners);
+    const declared = journeys.flatMap((j) => j.steps.filter((s2) => s2.page === id).map((s2) => ({ j, s: s2 })))[0];
+    const at = journey ?? (declared ? { name: declared.j.name, step: declared.s.n } : void 0);
+    if (declared && (journey?.name !== declared.j.name || journey.step !== declared.s.n))
+      found.reasons.push({ code: "mismatch", detail: "meta.json: journey" });
+    const replayed = journey ? journeys.find((j) => j.name === journey.name) : void 0;
+    if (replayed && replayed.status !== "not-run" && !declared) found.reasons.push({ code: "stale", detail: "not recorded by the last replay of the journey" });
+    const why = refusal(id);
+    if (why && !journey) found.reasons.push({ code: "stale", detail: `the last scan did not reach this page: ${why}` });
+    if (read && !read.includes(id)) found.reasons.push({ code: "not-read" });
+    entries.push({ ...found, state: at ? journeyState(at.name, at.step) : INITIAL_STATE, expected: at ? EXPECTED : [...EXPECTED, FLASH] });
+  }
+  let sample = audit.scope.sample?.pages.map((p2) => ({ id: p2.id, url: p2.url })) ?? [];
+  try {
+    sample = [...sample, ...(loadConfig(root)?.sample?.pages ?? []).map((p2) => ({ id: p2.id, url: p2.url }))];
+  } catch {
+  }
+  const known = new Set(entries.map((e) => e.page));
+  const urls = new Set(entries.filter((e) => e.state === INITIAL_STATE && e.url).map((e) => address(e.url)));
+  for (const p2 of sample) {
+    if (known.has(p2.id) || p2.url && urls.has(address(p2.url))) continue;
+    known.add(p2.id);
+    const detail = refusal(p2.id);
+    const code2 = !detail ? "not-collected" : CUT_SHORT.test(detail) ? "timeout" : "not-reached";
+    const expected = [...EXPECTED, FLASH];
+    entries.push({
+      page: p2.id,
+      state: INITIAL_STATE,
+      ...p2.url ? { url: p2.url } : {},
+      expected,
+      present: [],
+      reasons: [{ code: code2, ...detail ? { detail } : {} }]
+    });
+  }
+  const initial = entries.filter((e) => e.state === INITIAL_STATE && e.url);
+  const starts = new Map(
+    listJourneyFiles(root).flatMap((f2) => f2.validation.journey ? [[f2.validation.journey.name, f2.validation.journey.startUrl]] : [])
+  );
+  const states = new Map(entries.filter((e) => e.state !== INITIAL_STATE).map((e) => [e.state, e]));
+  for (const e of states.values()) {
+    const parent = initial.find((p2) => e.url && address(p2.url) === address(e.url));
+    if (parent) e.parent = parent.page;
+    const [name, n] = e.state.split("#");
+    const j = journeys.find((x2) => x2.name === name);
+    if (j?.steps.some((s2) => s2.n <= Number(n) && INTERACTIONS.has(s2.action))) e.interacted = true;
+  }
+  for (const j of journeys) {
+    const start = starts.get(j.name);
+    let parent = start === void 0 ? void 0 : initial.find((p2) => pathOf(p2.url) === pathOf(start))?.page;
+    const steps = j.steps.length ? j.steps : [{ n: 0, action: "goto", label: "", status: j.status }];
+    for (const s2 of steps) {
+      const state = journeyState(j.name, s2.n);
+      const here = states.get(state);
+      if (here) {
+        parent = here.parent ?? here.page;
+        continue;
+      }
+      const reason = stepAt(j, s2.n)?.reason;
+      const detail = reason ?? j.reason;
+      entries.push({
+        page: s2.page ?? `${j.name}-${String(s2.n).padStart(2, "0")}`,
+        state,
+        ...parent ? { parent } : {},
+        expected: EXPECTED,
+        present: [],
+        reasons: [
+          {
+            code: s2.status === "done" ? s2.page ? "absent" : "not-collected" : reason && CUT_SHORT.test(reason) ? "timeout" : "not-reached",
+            ...detail && s2.status !== "done" ? { detail } : {}
+          }
+        ]
+      });
+    }
+  }
+  if (!entries.length) return void 0;
+  const settled = entries.map(settle);
+  return { v: 1, status: overall(settled), entries: settled };
+}
+function recheckCollection(audit, root = ".") {
+  const diag = audit.scope.collection;
+  if (!diag || !existsSync15(join14(root, PAGES_DIR))) return diag;
+  const owners = ownersOf(root, snapshotIds(root));
+  const entries = diag.entries.map((e) => {
+    if (e.status === "missing") return e;
+    const now = inspect(root, e.page, owners);
+    const added = now.reasons.filter((r2) => !e.reasons.some((x2) => same(x2, r2)));
+    if (now.evidence !== e.evidence) added.unshift({ code: "changed" });
+    return added.length ? settle({ ...e, present: e.present.filter((x2) => now.present.includes(x2)), reasons: [...e.reasons, ...added] }) : e;
+  });
+  return { v: 1, status: overall(entries), entries };
+}
+var isOutdated = (r2) => r2.code === "changed" || r2.code === "stale" || r2.code === "absent" || r2.code === "mismatch" && !r2.artefact?.startsWith("probe:");
+function outdatedPages(audit) {
+  const entries = audit.scope.collection?.entries ?? [];
+  return new Set(entries.filter((e) => e.reasons.some(isOutdated)).map((e) => e.parent ?? e.page));
+}
+var INTERACTION = "interaction";
+var ALSO_NEEDS = {
+  wcag: { "3.2.1": [INTERACTION], "3.2.2": [INTERACTION], "3.3.1": [INTERACTION], "3.3.3": [INTERACTION], "3.3.4": [INTERACTION] },
+  rgaa: {
+    "4.8": ["sr.json", "screen.png"],
+    "4.11": [INTERACTION],
+    "4.12": [INTERACTION, "scripts.json"],
+    "4.13": [INTERACTION, "sr.json"],
+    "7.4": [INTERACTION, "scripts.json"],
+    "11.10": [INTERACTION],
+    "11.11": [INTERACTION],
+    "11.12": [INTERACTION]
+  }
+};
+function evidenceOfSubject(id) {
+  const [kind, what] = id.split(":");
+  if (kind === "rendered") {
+    if (what === "4.1.3") return [`probe:4.1.3|${INTERACTION}`];
+    if (what && PROBE_KEYS[what]) return [`probe:${what}`];
+    return [what === "1.3.4" ? "css.json" : "styles.json"];
+  }
+  if (kind === "behaviour") return ["scripts.json"];
+  if (kind === "sr") return ["sr.json"];
+  if (kind === "temporalMedia") return ["media.json"];
+  if (kind === "flashes") return ["media.json", FLASH];
+  if (kind === "computedColours") return ["styles.json"];
+  return kind === "doctype" ? ["doctype"] : [];
+}
+function requiredEvidence(standard, test) {
+  let subjects;
+  let also;
+  let scs = [test];
+  let staticTest = false;
+  if (isCore(standard)) {
+    if (!getSC(test)) return void 0;
+    subjects = subjectsForSc(test);
+    also = ALSO_NEEDS.wcag[test] ?? [];
+  } else {
+    const pack = loadPack(standard);
+    const dot = test.lastIndexOf(".");
+    const whole = getCriterion(pack, test);
+    const id = whole ? test : test.slice(0, dot);
+    const n = whole ? void 0 : test.slice(dot + 1);
+    const pc = whole ?? getCriterion(pack, id);
+    if (!pc || n !== void 0 && !pc.tests?.[n]) return void 0;
+    scs = pc.wcag;
+    subjects = subjectsForPackCriterion(standard, id, scs);
+    const own = ALSO_NEEDS[standard];
+    also = own ? own[id] ?? [] : scs.flatMap((sc) => ALSO_NEEDS.wcag[sc] ?? []);
+    staticTest = n !== void 0 && pc.automation?.tests[n] === "static";
+  }
+  const needs = subjects.flatMap(evidenceOfSubject);
+  return [.../* @__PURE__ */ new Set(["dom.html", ...staticTest ? needs.filter((x2) => x2.startsWith("probe:")) : needs, ...also])];
+}
+function harvestEvidence(standard, criterion) {
+  const subjects = isCore(standard) ? subjectsForSc(criterion) : subjectsForPackCriterion(standard, criterion, getCriterion(loadPack(standard), criterion)?.wcag ?? []);
+  return [.../* @__PURE__ */ new Set(["dom.html", ...subjects.flatMap(evidenceOfSubject)])];
+}
+function collectionFor(audit, q3) {
+  const required = requiredEvidence(q3.standard, q3.test) ?? [];
+  const entries = audit.scope.collection?.entries ?? [];
+  const entry2 = entries.find(
+    (e) => q3.state === void 0 ? e.page === q3.page : e.state === q3.state && (e.page === q3.page || e.parent === q3.page || !e.parent && e.status === "missing")
+  );
+  if (!entry2 || !required.length)
+    return {
+      sufficient: false,
+      status: entry2?.status ?? "missing",
+      required,
+      missing: required,
+      reasons: [{ code: "not-collected", detail: required.length ? "no collection diagnostic for this page and state" : `unknown test ${q3.test}` }],
+      evidence: []
+    };
+  const reasons = [];
+  const explain = (e, list) => {
+    for (const r2 of list)
+      if (!reasons.some((x2) => same(x2, r2) && x2.page === e.page && x2.state === e.state)) reasons.push({ ...r2, page: e.page, state: e.state });
+  };
+  const whole = (e) => e.reasons.filter((r2) => !r2.artefact);
+  const against = (e, x2) => {
+    const found = e.reasons.filter((r2) => r2.artefact === x2 || r2.artefact === fileOf(x2));
+    return found.length || e.present.includes(x2) ? found : [{ code: "not-collected", artefact: x2 }];
+  };
+  const used = /* @__PURE__ */ new Set([entry2]);
+  const interaction = () => {
+    if (entry2.interacted) return true;
+    const states = q3.state === void 0 && entry2.state === INITIAL_STATE ? entries.filter((e) => e.state !== INITIAL_STATE) : [];
+    const here = states.filter((e) => e.parent === entry2.page || !e.parent && e.status === "missing");
+    const open = here.filter((e) => whole(e).length || against(e, "dom.html").length);
+    for (const e of open) explain(e, [...whole(e), ...whole(e).length ? [] : against(e, "dom.html")]);
+    const done = here.filter((e) => e.interacted);
+    if (!done.length) explain(entry2, [{ code: "not-collected", artefact: INTERACTION }]);
+    for (const e of done) used.add(e);
+    return done.length > 0 && !open.length;
+  };
+  explain(entry2, whole(entry2));
+  const missing = required.filter((need) => {
+    const options = need.split("|");
+    const direct = options.filter((o) => o !== INTERACTION);
+    if (!whole(entry2).length && direct.some((o) => !against(entry2, o).length)) return false;
+    if (options.includes(INTERACTION) && interaction()) return false;
+    for (const o of direct) explain(entry2, against(entry2, o));
+    return true;
+  });
+  const blocked = whole(entry2).length > 0;
+  if (q3.viewport !== void 0) {
+    const widthOf = (x2) => x2 === "probe:1.4.10" ? 320 : entry2.viewport?.width;
+    const measured2 = required.filter((x2) => x2 !== "dom.html");
+    for (const x2 of measured2.length ? measured2 : required) {
+      if (widthOf(x2) === q3.viewport || missing.includes(x2)) continue;
+      missing.push(x2);
+      explain(entry2, [{ code: "mismatch", artefact: x2, detail: `collected at ${widthOf(x2) ?? "an unrecorded"}px, not ${q3.viewport}px` }]);
+    }
+  }
+  return {
+    sufficient: !blocked && !missing.length,
+    status: entry2.status,
+    required,
+    missing: blocked ? required : missing,
+    reasons,
+    evidence: [...used].flatMap((e) => e.evidence ? [e.evidence] : [])
+  };
+}
+var collectionReasonLabel = (code2, lang) => L2[lang].code[code2];
+var L2 = {
+  fr: {
+    status: { complete: "compl\xE8te", partial: "partielle", missing: "manquante", error: "en erreur" },
+    code: {
+      absent: "supprim\xE9e depuis la collecte",
+      "not-collected": "non collect\xE9e",
+      empty: "vide",
+      truncated: "tronqu\xE9e",
+      corrupt: "illisible",
+      mismatch: "incoh\xE9rente",
+      stale: "p\xE9rim\xE9e (collecte pr\xE9c\xE9dente)",
+      changed: "recollect\xE9e depuis l'audit",
+      loading: "chargement non termin\xE9",
+      consent: "contenu tiers bloqu\xE9 faute de consentement",
+      timeout: "d\xE9lai d\xE9pass\xE9",
+      "probe-skipped": "mesure non faite",
+      "not-reached": "\xE9tat non atteint",
+      "not-read": "pr\xE9sente mais non lue par cet audit",
+      "no-manifest": "sans manifeste (ancien format ou collecte interrompue)",
+      "legacy-format": "ancien format"
+    },
+    initial: "\xE9tat initial",
+    line: (n, parts) => `Collecte des preuves : ${n} page(s) et \xE9tat(s) attendus \u2014 ${parts}.`,
+    title: "J. Collecte des preuves \u2014 int\xE9grit\xE9 et compl\xE9tude",
+    short: "Collecte des preuves",
+    intro: "Ce tableau qualifie les preuves, pas les crit\xE8res : une collecte compl\xE8te ne vaut pas conformit\xE9, et une preuve manquante ne rend aucun crit\xE8re non applicable. Une non-conformit\xE9 d\xE9montr\xE9e reste \xE9tablie. \xAB Tests non couverts \xBB liste les crit\xE8res dont les preuves requises n'ont pas toutes \xE9t\xE9 collect\xE9es pour cette page et cet \xE9tat.",
+    columns: ["Page", "\xC9tat", "Viewport", "Collecte", "Motifs", "Tests non couverts"],
+    all: "tous",
+    none: "aucun"
+  },
+  en: {
+    status: { complete: "complete", partial: "partial", missing: "missing", error: "error" },
+    code: {
+      absent: "deleted since the collection",
+      "not-collected": "not collected",
+      empty: "empty",
+      truncated: "truncated",
+      corrupt: "unreadable",
+      mismatch: "inconsistent",
+      stale: "stale (an earlier collection)",
+      changed: "collected again since the audit",
+      loading: "still loading",
+      consent: "third-party content blocked without consent",
+      timeout: "timed out",
+      "probe-skipped": "not measured",
+      "not-reached": "state not reached",
+      "not-read": "on disk but not read by this audit",
+      "no-manifest": "no manifest (older format, or an interrupted collection)",
+      "legacy-format": "older format"
+    },
+    initial: "initial state",
+    line: (n, parts) => `Evidence collection: ${n} page(s) and state(s) expected \u2014 ${parts}.`,
+    title: "J. Evidence collection \u2014 integrity and completeness",
+    short: "Evidence collection",
+    intro: "This table qualifies the evidence, not the criteria: a complete collection is not conformity, and missing evidence makes no criterion not applicable. A demonstrated non-conformity stands. \u201CTests not covered\u201D lists the criteria whose required evidence was not all collected for this page and state.",
+    columns: ["Page", "State", "Viewport", "Collection", "Reasons", "Tests not covered"],
+    all: "all",
+    none: "none"
+  }
+};
+var STATUSES = ["complete", "partial", "missing", "error"];
+function reasonText(e, lang) {
+  const s2 = L2[lang];
+  const fr2 = lang === "fr";
+  const byCode = /* @__PURE__ */ new Map();
+  for (const r2 of e.reasons) {
+    const artefact = r2.artefact ? `\`${r2.artefact}\`` : "";
+    const what = artefact && r2.detail ? `${artefact} (${r2.detail})` : artefact || (r2.detail ?? "");
+    byCode.set(r2.code, [...byCode.get(r2.code) ?? [], ...what ? [what] : []]);
+  }
+  return [...byCode].map(([code2, what]) => s2.code[code2] + (what.length ? (fr2 ? " : " : ": ") + what.join(", ") : "")).join(fr2 ? " ; " : "; ");
+}
+function collectionLine(diag, lang) {
+  const parts = STATUSES.flatMap((st) => {
+    const n = diag.entries.filter((e) => e.status === st).length;
+    return n ? [`${n} ${L2[lang].status[st]}`] : [];
+  });
+  return L2[lang].line(diag.entries.length, parts.join(", "));
+}
+function collectionLines(diag, lang, max = 20) {
+  const open = diag.entries.filter((e) => e.status !== "complete");
+  const shown = open.slice(0, max).map((e) => {
+    const state = e.state === INITIAL_STATE ? "" : ` [${e.state}]`;
+    return `  - ${e.page}${state} \u2014 ${L2[lang].status[e.status]} \u2014 ${reasonText(e, lang)}`;
+  });
+  return [collectionLine(diag, lang), ...shown, ...open.length > shown.length ? [`  \u2026 +${open.length - shown.length}`] : []];
+}
+function collectionModel(audit, standard, lang) {
+  const diag = audit.scope.collection;
+  if (!diag) return void 0;
+  const s2 = L2[lang];
+  const ids2 = isCore(standard) ? allSC().map((c) => c.sc) : allCriteria(loadPack(standard)).map((c) => c.id);
+  const rows = diag.entries.map((e) => {
+    const q3 = { standard, page: e.page, ...e.state === INITIAL_STATE ? {} : { state: e.state } };
+    const open = ids2.filter((test) => !collectionFor(audit, { ...q3, test }).sufficient);
+    return [
+      e.page,
+      e.state === INITIAL_STATE ? s2.initial : e.state,
+      e.viewport ? `${e.viewport.width}\xD7${e.viewport.height}` : "\u2014",
+      s2.status[e.status],
+      reasonText(e, lang) || "\u2014",
+      open.length === ids2.length ? s2.all : open.length ? open.map((id) => `\`${id}\``).join(" \xB7 ") : s2.none
+    ];
+  });
+  return { title: s2.title, short: s2.short, line: collectionLine(diag, lang), intro: s2.intro, columns: s2.columns, rows };
+}
+
+// src/verdict-support.ts
+var DAMAGED = /* @__PURE__ */ new Set(["absent", "empty", "truncated", "corrupt", "mismatch", "stale"]);
+var strings = (v2) => typeof v2 === "string" ? [v2] : Array.isArray(v2) ? v2.filter((x2) => typeof x2 === "string") : [];
+function readCited(citations) {
+  return (Array.isArray(citations) ? citations : []).flatMap((c) => {
+    if (typeof c === "string") return [{ page: snapshotPageId(c.replace(/:\d+$/, "")), tests: [] }];
+    if (!c || typeof c !== "object") return [];
+    const { file, tests, viewport } = c;
+    return [
+      {
+        page: typeof file === "string" ? snapshotPageId(file) : void 0,
+        tests: strings(tests).map((t3) => t3.trim()),
+        ...typeof viewport === "number" ? { viewport } : {}
+      }
+    ];
+  });
+}
+function testsNotApplicable(v2) {
+  const raw = v2?.testsNotApplicable;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return Object.fromEntries(Object.entries(raw).flatMap(([test, why]) => typeof why === "string" && why.trim() ? [[test.trim(), why.trim()]] : []));
+}
+function recordedSupport(v2) {
+  const na = testsNotApplicable(v2);
+  const complement = v2?.complementaryEvidence;
+  return {
+    ...Object.keys(na).length ? { testsNotApplicable: na } : {},
+    ...typeof complement === "string" && complement.trim() ? { complementaryEvidence: complement.trim() } : {}
+  };
+}
+function humanlySupported(v2) {
+  return v2.decidedBy === "human" && typeof v2.complementaryEvidence === "string" && !!v2.complementaryEvidence.trim();
+}
+var testsOf = (standard, criterion) => {
+  if (isCore(standard)) return [criterion];
+  return Object.keys(getCriterion(loadPack(standard), criterion)?.tests ?? {}).map((n) => `${criterion}.${n}`);
+};
+var subjectsOf = (standard, criterion) => isCore(standard) ? subjectsForSc(criterion) : subjectsForPackCriterion(standard, criterion, getCriterion(loadPack(standard), criterion)?.wcag ?? []);
+var needsInteraction = (need) => need.split("|").includes(INTERACTION);
+function evidenceBase(audit, root = ".", touched = [], pageInScope = () => true) {
+  const recorded2 = recheckCollection(audit, root);
+  if (recorded2) {
+    const now = { ...audit, scope: { ...audit.scope, collection: recorded2 } };
+    return { audit: now, pages: recordedPages(now).filter((e) => pageInScope(e.page)) };
+  }
+  const ids2 = new Set([...audit.scope.pagesAudited ?? [], ...touched].filter(pageInScope));
+  if (!ids2.size) return { audit, pages: [] };
+  const built = buildCollection({ ...audit, scope: { ...audit.scope, pagesAudited: void 0 } }, root);
+  const found = (built?.entries ?? []).filter((e) => ids2.has(e.page));
+  const known = new Set(found.map((e) => e.page));
+  const gone = [...ids2].filter((page) => !known.has(page)).map((page) => ({ page, state: INITIAL_STATE, status: "missing", expected: [], present: [], reasons: [{ code: "absent" }] }));
+  const pages = [...found, ...gone];
+  return { audit: { ...audit, scope: { ...audit.scope, collection: { v: 1, status: built?.status ?? "missing", entries: pages } } }, pages };
+}
+function recordedPages(audit) {
+  const declared = new Set((audit.scope.sample?.pages ?? []).map((p2) => p2.id));
+  const folded2 = audit.scope.pageCoverage ?? {};
+  return (audit.scope.collection?.entries ?? []).filter(
+    (e) => declared.has(e.page) || folded2[e.page] !== void 0 || !e.reasons.some((r2) => r2.code === "not-read")
+  );
+}
+var sameCause = (a2, b) => a2.page === b.page && a2.state === b.state && a2.cause === b.cause && a2.artefact === b.artefact && a2.detail === b.detail;
+function verdictRefusals(base, standard, claim) {
+  if (humanlySupported(claim)) return [];
+  const { audit } = base;
+  const { criterion, verdict } = claim;
+  const tests = testsOf(standard, criterion);
+  const out = [];
+  const refuse = (of, cause, at2 = {}) => {
+    const r2 = { criterion, verdict, tests: of, ...at2, cause };
+    const seen = out.find((x2) => sameCause(x2, r2));
+    if (seen) seen.tests = [.../* @__PURE__ */ new Set([...seen.tests, ...of])];
+    else out.push(r2);
+  };
+  const cited = readCited(claim.citations);
+  const exempt = testsNotApplicable(claim);
+  const entries = audit.scope.collection?.entries ?? [];
+  const at = (page) => page === void 0 ? void 0 : entries.find((e) => e.page === page);
+  if (claim.engine) {
+    if (!base.pages.some((e) => e.status !== "missing")) return out;
+    const read = verdict === "NA" ? harvestEvidence(standard, criterion) : requiredEvidence(standard, criterion) ?? ["dom.html"];
+    const files = new Set(read.flatMap((need) => need.split("|")).filter((x2) => x2 !== INTERACTION));
+    const scope2 = claim.page === void 0 ? base.pages : [at(claim.page) ?? blank(claim.page), ...base.pages.filter((e) => e.parent === claim.page && e.page !== claim.page)];
+    for (const e of scope2) {
+      const whole = e.reasons.filter((r2) => !r2.artefact && r2.code !== "no-manifest" && !(r2.code === "not-read" && audit.scope.pageCoverage?.[e.page]));
+      const dom = e.reasons.filter((r2) => r2.artefact === "dom.html");
+      const beside = e.reasons.filter((r2) => r2.artefact && DAMAGED.has(r2.code) && [...files].some((x2) => r2.artefact === x2 || r2.artefact === fileOf(x2)));
+      const told = dom.length ? dom : whole.length ? whole : !e.present.includes("dom.html") ? [{ code: "not-collected", artefact: "dom.html" }] : beside;
+      for (const { code: code2, artefact, detail } of told)
+        refuse(tests, code2, { page: e.page, state: e.state, ...artefact ? { artefact } : {}, ...detail ? { detail } : {} });
+    }
+    return out;
+  }
+  const citedFor = (test) => cited.filter((c) => c.tests.length ? c.tests.includes(test) : tests.length === 1);
+  if (verdict === "C") {
+    const unknown = [.../* @__PURE__ */ new Set([...cited.flatMap((c) => c.tests), ...Object.keys(exempt)])].filter((t3) => !tests.includes(t3));
+    if (unknown.length) refuse(unknown, "unknown-test");
+    const open = tests.filter((t3) => !exempt[t3] && !citedFor(t3).length);
+    if (open.length) refuse(open, "test-unaccounted");
+    else if (tests.every((t3) => exempt[t3])) refuse(tests, "test-unaccounted", { detail: "every test is declared not applicable" });
+  }
+  const harvested = /* @__PURE__ */ new Set([...claim.harvested ?? [], ...cited.flatMap((c) => c.page ?? [])]);
+  const searched = harvestEvidence(standard, criterion);
+  if (!base.pages.length && (claim.page === void 0 || !entries.length)) {
+    const seen = audit.scope.subjectsSeen;
+    if (verdict === "NA" && seen && subjectsAbsent(subjectsOf(standard, criterion), new Set(seen))) return out;
+    for (const test of tests) {
+      const needs = verdict === "NA" && !cited.length ? searched : requiredEvidence(standard, test) ?? [];
+      for (const artefact of needs) if (artefact !== "dom.html") refuse([test], "source-only", { artefact });
+    }
+    return out;
+  }
+  const inert = (e) => {
+    const seen = audit.scope.pageSubjects?.[e.page];
+    return !!seen && !["contextChange", "controls", "buttons", "temporalMedia", "frames"].some((s2) => seen.includes(s2)) && !entries.some((x2) => x2.parent === e.page);
+  };
+  const judgedElsewhere = (e) => e.state !== INITIAL_STATE && !e.interacted && (!!at(e.parent) || entries.some((x2) => x2.interacted && x2.state.split("#")[0] === e.state.split("#")[0]));
+  const explain = (test, e, answer, missing) => {
+    const names = new Set(missing.flatMap((m3) => m3.split("|")));
+    const files = new Set(
+      [...names].map((n) => n.startsWith("probe:") ? "probes.json" : n === "media:flash" ? "media.json" : n === "doctype" ? "meta.json" : n)
+    );
+    const reasons = answer.reasons.filter((r2) => !r2.artefact || names.has(r2.artefact) || files.has(r2.artefact) || r2.state !== e.state);
+    const told = reasons.length ? reasons : missing.map((artefact) => ({ code: "not-collected", artefact, page: e.page, state: e.state }));
+    for (const { code: code2, artefact, detail, page, state } of told)
+      refuse([test], code2, { page: page ?? e.page, state: state ?? e.state, ...artefact ? { artefact } : {}, ...detail ? { detail } : {} });
+  };
+  const ask = (test, e, viewport) => {
+    const answer = collectionFor(audit, { standard, test, page: e.page, ...e.state === INITIAL_STATE ? {} : { state: e.state }, viewport });
+    if (answer.sufficient) return;
+    let missing = answer.missing;
+    if (!harvested.has(e.page)) missing = missing.filter((m3) => searched.includes(m3));
+    if (inert(e) || judgedElsewhere(e)) missing = missing.filter((m3) => !needsInteraction(m3));
+    if (missing.length) explain(test, e, answer, missing);
+  };
+  const scope = claim.page === void 0 ? base.pages : [at(claim.page) ?? blank(claim.page)];
+  const asked = new Set(scope.filter((e) => claim.page !== void 0 || verdict === "NA" || e.status !== "missing" || !at(e.parent)));
+  for (const c of cited) {
+    const e = at(c.page);
+    if (e && claim.page === void 0) asked.add(e);
+  }
+  for (const test of tests) for (const e of asked) ask(test, e);
+  for (const test of tests) {
+    const own = citedFor(test);
+    for (const c of own) {
+      const e = at(c.page);
+      if (e && c.viewport !== void 0) ask(test, e, c.viewport);
+    }
+    const need = requiredEvidence(standard, test)?.find(needsInteraction);
+    if (verdict !== "C" || exempt[test] || !own.length || !need) continue;
+    const captures = own.flatMap((c) => at(c.page) ?? []);
+    const acted = (e) => !!e.interacted || need.split("|").some((x2) => x2 !== INTERACTION && e.present.includes(x2));
+    if (captures.some((e) => acted(e) || inert(e)) || claim.page !== void 0 && judgedElsewhere([...asked][0])) continue;
+    const first = captures[0];
+    refuse([test], "state-at-rest", { artefact: INTERACTION, ...first ? { page: first.page, state: first.state } : {} });
+  }
+  return out;
+}
+var blank = (page) => ({ page, state: INITIAL_STATE, status: "missing", expected: [], present: [], reasons: [] });
+function engineRefusals(audit, standard) {
+  if (!audit.scope.collection) return () => [];
+  const base = { audit, pages: recordedPages(audit) };
+  return (criterion, inapplicable, page) => verdictRefusals(base, standard, { criterion, verdict: inapplicable ? "NA" : "C", page, engine: true });
+}
+function engineVerdict(c) {
+  if (!c.withheld || c.status !== "manual" || isAdjudicated(c.decidedBy)) return c;
+  const { withheld, refusals: _refusals, justification: _justification, ...rest } = c;
+  return { ...rest, ...withheld, status: "C" };
+}
+function withheldVerdict(c, refusals) {
+  if (!refusals.length) return c;
+  const { inapplicable, justification, decidedBy, ...rest } = c;
+  return {
+    ...rest,
+    status: "manual",
+    justification: `The engine found nothing against it, but the collected evidence does not support a conformity: ${refusalsText(refusals, "en")}`,
+    refusals,
+    withheld: { ...inapplicable ? { inapplicable } : {}, ...justification ? { justification } : {}, ...decidedBy ? { decidedBy } : {} }
+  };
+}
+function restoreClosures(audit) {
+  const back = /* @__PURE__ */ new Set();
+  audit.criteria = audit.criteria.map((c) => {
+    const raw = engineVerdict(c);
+    if (raw !== c) back.add(c.id);
+    return raw;
+  });
+  if (!back.size) return;
+  audit.residualRisks = audit.residualRisks.filter((r2) => !back.has(r2.criteriaId));
+  recomputeTallies(audit);
+}
+function withholdClosures(audit) {
+  restoreClosures(audit);
+  const refused = engineRefusals(audit, CORE);
+  let moved = false;
+  audit.criteria = audit.criteria.map((c) => {
+    if (c.status !== "C" || isAdjudicated(c.decidedBy)) return c;
+    const held = withheldVerdict(c, refused(c.id, c.inapplicable === true));
+    if (held === c) return c;
+    moved = true;
+    audit.residualRisks.push({ criteriaId: c.id, reason: held.justification, automatability: automatability(c.id) ?? "judgment" });
+    return held;
+  });
+  if (moved) recomputeTallies(audit);
+}
+function unsupportedVerdicts(audit, standard, root = ".", opts = {}) {
+  const records = isCore(standard) ? audit.criteria : audit.packAdjudication?.standard === standard ? audit.packAdjudication.criteria : [];
+  const ruled = records.filter((c) => c.decidedBy === "agent" || c.decidedBy === "human");
+  const touched = ruled.flatMap((c) => [c, ...Object.values(c.pages ?? {})]).flatMap((c) => readCited(c.citations).flatMap((x2) => x2.page ?? []));
+  const base = evidenceBase(audit, root, touched);
+  const out = /* @__PURE__ */ new Map();
+  for (const c of ruled) {
+    const claim = (r2, page) => {
+      if (r2.status !== "C" && r2.status !== "NA") return [];
+      const verdict = isCore(standard) && !r2.citations?.length ? "NA" : r2.status;
+      return verdictRefusals(base, standard, { ...recordedSupport(r2), criterion: c.id, verdict, page, citations: r2.citations, decidedBy: c.decidedBy });
+    };
+    const found = [...claim(c), ...opts.pages === false ? [] : Object.entries(c.pages ?? {}).flatMap(([id, p2]) => claim(p2, id))];
+    if (found.length) out.set(c.id, found);
+  }
+  return out;
+}
+var L3 = {
+  fr: {
+    tests: (ids2) => `test${ids2.length > 1 ? "s" : ""} ${ids2.join(", ")}`,
+    page: "page",
+    state: "\xE9tat",
+    sep: " : ",
+    more: (n) => `+${n} autre(s) motif(s)`,
+    cause: {
+      "test-unaccounted": "non couvert : aucune citation ne le nomme et aucun motif de non-applicabilit\xE9 n'est donn\xE9",
+      "unknown-test": "n'est pas un test de ce crit\xE8re",
+      "state-at-rest": "seule la page au repos est cit\xE9e, or ce test porte sur une interaction",
+      "source-only": "exige une page rendue, et cet audit n'en a lu aucune"
+    }
+  },
+  en: {
+    tests: (ids2) => `test${ids2.length > 1 ? "s" : ""} ${ids2.join(", ")}`,
+    page: "page",
+    state: "state",
+    sep: ": ",
+    more: (n) => `+${n} more reason(s)`,
+    cause: {
+      "test-unaccounted": "not accounted for: no citation names it, and no reason says it does not apply",
+      "unknown-test": "not a test of this criterion",
+      "state-at-rest": "only the page at rest is cited, and this test is about an interaction",
+      "source-only": "needs a rendered page, and this audit read none"
+    }
+  }
+};
+function refusalText(r2, lang) {
+  const s2 = L3[lang];
+  const own = s2.cause;
+  const why = own[r2.cause] ?? collectionReasonLabel(r2.cause, lang);
+  const where = [
+    r2.tests.length ? s2.tests(r2.tests) : "",
+    r2.page ? `${s2.page} ${r2.page}` : "",
+    r2.state && r2.state !== INITIAL_STATE ? `${s2.state} ${r2.state}` : ""
+  ].filter(Boolean);
+  return `${where.join(", ")}${s2.sep}${why}${r2.artefact ? ` \u2014 ${r2.artefact}` : ""}${r2.detail ? ` (${r2.detail})` : ""}`;
+}
+function refusalsText(list, lang, max = 4) {
+  const shown = list.slice(0, max).map((r2) => refusalText(r2, lang));
+  return [...shown, ...list.length > max ? [L3[lang].more(list.length - max)] : []].join(" ; ");
+}
+
 // src/standards/derive.ts
 function ruler(decided) {
   return decided.decidedBy === "human" && decided.auditor ? { decidedBy: "human", auditor: decided.auditor } : { decidedBy: "agent" };
@@ -53268,7 +54297,8 @@ function measuredReason(pc, pageId) {
 }
 function derivePackResults(audit, packKey, pageId) {
   const pack = loadPack(packKey);
-  const byScId = new Map(audit.criteria.map((c) => [c.id, c]));
+  const byScId = new Map(audit.criteria.map((c) => [c.id, engineVerdict(c)]));
+  const refusedFor = engineRefusals(audit, packKey);
   const cov = coverageFor(audit, pageId);
   const ran = unionCoverage(audit);
   const myPackFindings = (audit.packFindings ?? []).filter((f2) => f2.ruleId.startsWith(`pack:${packKey}:`));
@@ -53334,17 +54364,25 @@ function derivePackResults(audit, packKey, pageId) {
   const enabledSecondary = (pack.secondaryMappings ?? []).filter((m3) => m3.enabled === true);
   const secondarySources = enabledSecondary.length ? [...audit.criteria.flatMap((c) => c.findings), ...myPackFindings] : [];
   const adjudicated = audit.packAdjudication?.standard === packKey ? new Map(audit.packAdjudication.criteria.map((c) => [c.id, c])) : void 0;
+  const supported = (r2) => {
+    const refusals = r2.status === "C" ? refusedFor(r2.id, r2.inapplicable === true, pageId) : [];
+    if (!refusals.length) return r2;
+    const { inapplicable: _absence, justification: _why, decidedBy: _scan, ...open } = r2;
+    return { ...open, status: "manual", refusals };
+  };
   return pack.criteria.map((pc) => {
     const base = judgmentGuard(deriveBase(pc), pc);
     const derived = enabledSecondary.length ? applySecondaryMappings(base, pc, enabledSecondary, secondarySources, pack.defaultLocale) : base;
-    const measured2 = measuredRescue(derived, pc, cov, ran, pageId);
+    const measured2 = supported(measuredRescue(derived, pc, cov, ran, pageId));
     const decided = adjudicated?.get(pc.id);
+    const refused = decided?.refusals?.length ? { refusals: decided.refusals } : {};
     if (decided?.status === "manual") {
       const { inapplicable: _absence, ...open } = measured2;
       return {
         ...open,
         status: measured2.status === "NC" ? "NC" : "manual",
         ...decided.justification ? { justification: decided.justification } : {},
+        ...refused,
         ...ruler(decided)
       };
     }
@@ -53362,6 +54400,7 @@ function derivePackResults(audit, packKey, pageId) {
         findings: decided.findings,
         scs: pc.wcag,
         ...decided.justification ? { justification: decided.justification } : {},
+        ...refused,
         ...ruler(decided)
       };
     }
@@ -53400,7 +54439,7 @@ var DEFAULT = {
   notApplicable: { en: "Not applicable", fr: "Non applicable" },
   auditorHeading: { en: "Accessibility criterion", fr: "Crit\xE8re d'accessibilit\xE9" }
 };
-var CORE = {
+var CORE2 = {
   theme: { en: "Principle \xB7 Guideline", fr: "Principe \xB7 R\xE8gle" },
   criterion: { en: "Success criterion", fr: "Crit\xE8re de succ\xE8s" },
   test: { en: "Technique", fr: "Technique" },
@@ -53414,7 +54453,7 @@ function pick(s2, lang, fallbackLang) {
   return s2[lang] ?? s2[fallbackLang] ?? s2.en ?? Object.values(s2)[0];
 }
 function vocabularyFor(standard, lang) {
-  const base = isCore(standard) ? CORE : DEFAULT;
+  const base = isCore(standard) ? CORE2 : DEFAULT;
   const pack = isCore(standard) ? void 0 : getPack(standard);
   const voc = pack?.vocabulary;
   const packDefault = pack?.defaultLocale ?? "en";
@@ -53603,7 +54642,7 @@ function standardCoverage(standard) {
 }
 
 // src/standards/index.ts
-var CORE2 = CORE_KEY;
+var CORE = CORE_KEY;
 function resolveStandard(flag) {
   if (flag === void 0 || flag === true || flag === "") return CORE_KEY;
   const key2 = String(flag).toLowerCase();
@@ -53619,8 +54658,8 @@ function standardLabel(standard) {
 }
 
 // src/prd.ts
-import { mkdirSync as mkdirSync4, writeFileSync as writeFileSync4 } from "fs";
-import { join as join13 } from "path";
+import { mkdirSync as mkdirSync5, writeFileSync as writeFileSync5 } from "fs";
+import { join as join15 } from "path";
 
 // src/pages.ts
 function pageScopesFrom(snapshots) {
@@ -53689,15 +54728,15 @@ function samplePages(pages) {
   return pages.filter((p2) => p2.kind === void 0);
 }
 function offPageLabel(kind, lang) {
-  return L2[lang].offPage[kind];
+  return L4[lang].offPage[kind];
 }
 function pageLabel(p2, lang) {
   const named3 = p2.journey !== void 0 && p2.name.startsWith(`${p2.journey.name} \u2014 ${p2.journey.step}.`);
-  const note = named3 ? L2[lang].journeyState : pageKindNote(p2, lang);
+  const note = named3 ? L4[lang].journeyState : pageKindNote(p2, lang);
   return note ? `${p2.name} (${note})` : p2.name;
 }
 function pageKindNote(p2, lang) {
-  const s2 = L2[lang];
+  const s2 = L4[lang];
   if (p2.kind === "journey-state") return p2.journey ? s2.journeyStateOf(p2.journey.name, p2.journey.step) : s2.journeyState;
   if (p2.kind === "out-of-sample") return s2.outOfSample;
   return "";
@@ -53827,18 +54866,20 @@ function measuredHereReason(sc, cov) {
 function derivePages(result, pages) {
   if (!pages.length) return [];
   const out = [];
+  const refusedFor = engineRefusals(result, CORE);
   for (const p2 of pages) {
     const states = p2.kind === void 0 ? pages.filter((x2) => x2.parent === p2.id).map((x2) => x2.id) : [];
     const ids2 = /* @__PURE__ */ new Set([p2.id, ...states]);
     const own = result.findings.filter((f2) => f2.page !== void 0 && ids2.has(f2.page));
-    const criteria = result.criteria.map((c) => {
+    const criteria = result.criteria.map((recorded2) => {
+      const c = engineVerdict(recorded2);
       const pf = own.filter((f2) => f2.criteriaId === c.id);
       const status = pageStatus(c, pf, p2.basis, p2.coverage);
       const measured2 = status === "C" && c.status !== "C" && c.decidedBy === void 0;
       const ruledElsewhere = c.status === "NC" && status !== "NC" && c.decidedBy !== void 0;
       const decidedBy = ruledElsewhere ? void 0 : c.decidedBy ?? (measured2 ? "scan" : void 0);
       const justification = measured2 ? measuredHereReason(c.id, p2.coverage) : ruledElsewhere ? void 0 : c.justification;
-      return {
+      const row = {
         id: c.id,
         guideline: c.guideline,
         status,
@@ -53850,6 +54891,7 @@ function derivePages(result, pages) {
         // and `pageStatus` has already turned that into an NC above.
         ...c.inapplicable && status === c.status ? { inapplicable: true } : {}
       };
+      return status === "C" && !isAdjudicated(decidedBy) ? withheldVerdict(row, refusedFor(c.id, row.inapplicable === true, p2.id)) : row;
     });
     out.push({
       id: p2.id,
@@ -53874,7 +54916,7 @@ function derivePages(result, pages) {
   return out;
 }
 var MARK = { C: "C", NC: "NC", NA: "\u2014", manual: "?" };
-var L2 = {
+var L4 = {
   fr: {
     title: "Grille par page",
     note: "Statut de chaque crit\xE8re, page par page. `C` conforme \xB7 `NC` non conforme \xB7 `\u2014` non applicable \xB7 `?` \xE0 \xE9valuer.",
@@ -53932,13 +54974,13 @@ function formatRate(rate, validated, applicable) {
   return `${rate === null ? "\u2014" : `${rate} %`} (${validated}/${applicable})`;
 }
 function pageCounts(t3, lang) {
-  return L2[lang].tally(t3.c, t3.nc, t3.na, t3.manual);
+  return L4[lang].tally(t3.c, t3.nc, t3.na, t3.manual);
 }
 function agentMarkNote(lang) {
-  return L2[lang].agentMark;
+  return L4[lang].agentMark;
 }
 function humanMarkNote(lang) {
-  return L2[lang].humanMark;
+  return L4[lang].humanMark;
 }
 function ruledMark(decidedBy, status) {
   if (status !== "C") return "";
@@ -53946,14 +54988,14 @@ function ruledMark(decidedBy, status) {
 }
 function pageBasisWarning(basis, lang) {
   if (basis === "snapshot") return void 0;
-  return basis === "not-audited" ? L2[lang].notAuditedNote : basis === "loading" ? L2[lang].loadingNote : L2[lang].basisNote;
+  return basis === "not-audited" ? L4[lang].notAuditedNote : basis === "loading" ? L4[lang].loadingNote : L4[lang].basisNote;
 }
 function basisLabel(basis, lang) {
-  const s2 = L2[lang];
+  const s2 = L4[lang];
   return basis === "snapshot" ? s2.snapshot : basis === "not-audited" ? s2.notAudited : basis === "loading" ? s2.loading : s2.source;
 }
 function unattributedNote(n, lang) {
-  return L2[lang].unattributed(n);
+  return L4[lang].unattributed(n);
 }
 function pageColumnLabel(page, origin, lang) {
   let label = page.url;
@@ -53980,7 +55022,7 @@ function commonOrigin(pages) {
   return origin;
 }
 function pageOriginNote(origin, lang) {
-  return origin ? L2[lang].originNote(origin) : void 0;
+  return origin ? L4[lang].originNote(origin) : void 0;
 }
 var NOTHING_ON_THIS_PAGE = "Nothing of this criterion's kind is present on this page.";
 function adjudicationOnPage(result, adjudication, page) {
@@ -54092,8 +55134,8 @@ function renderRedirected(redirected, lang = "en") {
 function gridTally(rows, status, pageId, inapplicable) {
   return tallyRows(rows.map((row) => ({ status: status.get(row.id)?.get(pageId) ?? "manual", inapplicable: inapplicable.has(`${row.id}|${pageId}`) })));
 }
-function renderPageGrid(result, pages, standard = CORE2, lang = "en") {
-  const s2 = L2[lang];
+function renderPageGrid(result, pages, standard = CORE, lang = "en") {
+  const s2 = L4[lang];
   const out = [];
   out.push(`## \u{1F4CA} ${s2.title}`, "");
   const derived = derivePages(result, pages);
@@ -54307,7 +55349,7 @@ async function crawlUrls(start, opts) {
 }
 
 // src/sample.ts
-import { existsSync as existsSync14 } from "fs";
+import { existsSync as existsSync16 } from "fs";
 function looksLikeTarget(u2) {
   return /^https?:\/\//i.test(u2) || /^(\.\.?[/\\]|[/\\])/.test(u2) || /\.x?html?$/i.test(u2);
 }
@@ -54343,7 +55385,7 @@ function validateSample(raw) {
     if (p2.auth !== void 0 && typeof p2.auth !== "boolean") err(`sample.pages[${i}].auth`, "auth must be a boolean");
     if (p2.storageState !== void 0 && (typeof p2.storageState !== "string" || p2.storageState.trim() === "")) {
       err(`sample.pages[${i}].storageState`, "storageState must be a non-empty file path string");
-    } else if (typeof p2.storageState === "string" && p2.storageState.trim() !== "" && !existsSync14(p2.storageState)) {
+    } else if (typeof p2.storageState === "string" && p2.storageState.trim() !== "" && !existsSync16(p2.storageState)) {
       warn(
         `sample.pages[${i}].storageState`,
         `storageState path not found: "${p2.storageState}" (resolved from the current directory) \u2014 the scan will not be able to load this session`
@@ -54452,7 +55494,7 @@ function keywordMatches(haystack, keyword) {
 }
 var isTransverseKind = (kind) => /transverse/.test(kind.id);
 var isRepresentativeKind = (kind) => /representative|representatif/.test(kind.id);
-function pathOf(url) {
+function pathOf2(url) {
   try {
     const u2 = new URL(url);
     return safeDecode(u2.pathname) + u2.search;
@@ -54473,7 +55515,7 @@ function lintSample(sample, methodology) {
   const hasTransverse = (sample.transverse ?? []).length > 0;
   const pageKinds = methodology.requiredKinds.filter((k) => !isTransverseKind(k) && !isRepresentativeKind(k));
   const beyondKinds = sample.pages.some((p2) => {
-    const h3 = norm3([p2.name, pathOf(p2.url), p2.id].join(" "));
+    const h3 = norm3([p2.name, pathOf2(p2.url), p2.id].join(" "));
     return !pageKinds.some((kind) => kind.keywords.map(norm3).some((k) => k && keywordMatches(h3, k)));
   });
   const reasons = /* @__PURE__ */ new Map();
@@ -55020,7 +56062,7 @@ var SEV_LABEL = {
   fr: { bloquant: "Bloquant", majeur: "Majeur", mineur: "Mineur" },
   en: { bloquant: "Blocking", majeur: "Major", mineur: "Minor" }
 };
-var L3 = {
+var L5 = {
   fr: {
     lead: "Lecture auditeur",
     tail: "Correspondance normative.",
@@ -55164,7 +56206,7 @@ function relatedLine(related, lang, opts) {
   return `  - \u21B3 ${resolveNote(related, lang)} : \`${related.file}:${related.line}\`${sel}`;
 }
 function renderAuditorUnit(unit, standard, lang, opts = {}) {
-  const s2 = L3[lang];
+  const s2 = L5[lang];
   if (unit.advisory) return opts.compact ? renderCompactAdvisory(unit, lang) : renderAdvisoryUnit(unit, lang, opts);
   const m3 = auditorUnitModel(unit, standard, lang, opts);
   if (opts.compact) return renderCompactUnit(m3, lang, opts);
@@ -55197,7 +56239,7 @@ function renderAuditorUnit(unit, standard, lang, opts = {}) {
   return out;
 }
 function auditorUnitModel(unit, standard, lang, opts = {}) {
-  const s2 = L3[lang];
+  const s2 = L5[lang];
   const v2 = vocabularyFor(standard, lang);
   const fields = [];
   let criterion = { label: v2.criterion, value: unit.criteriaId };
@@ -55251,7 +56293,7 @@ function auditorUnitModel(unit, standard, lang, opts = {}) {
   };
 }
 function renderTechnicalSection(ncView, unit, standard, lang, opts) {
-  const s2 = L3[lang];
+  const s2 = L5[lang];
   const out = [`${subHeading(opts.heading)} ${s2.technical}`, ""];
   const files = uniq(ncView.findings.filter((f2) => !isUrlLocation(f2.file)).map((f2) => f2.file));
   if (files.length) {
@@ -55281,7 +56323,7 @@ function renderTechnicalSection(ncView, unit, standard, lang, opts) {
   return out;
 }
 function renderReproductionContext(normative, lang) {
-  const s2 = L3[lang];
+  const s2 = L5[lang];
   const seen = /* @__PURE__ */ new Set();
   const qualifying = [];
   for (const f2 of normative) {
@@ -55305,7 +56347,7 @@ function renderReproductionContext(normative, lang) {
   return out;
 }
 function renderCompactUnit(m3, lang, opts) {
-  const s2 = L3[lang];
+  const s2 = L5[lang];
   const out = [];
   if (opts.heading) out.push(`${opts.heading} ${m3.icon} ${m3.label}`, "");
   const qualifier = m3.tests.length ? ` (${m3.tests.join(", ")})` : m3.level ? ` (${s2.level} ${m3.level})` : "";
@@ -55334,7 +56376,7 @@ function renderCompactUnit(m3, lang, opts) {
   return out;
 }
 function pagesLine(findings, resolver, lang) {
-  const s2 = L3[lang];
+  const s2 = L5[lang];
   const { pages, orphans, offPage, approximate } = occurrencesByPage(findings, resolver);
   const parts = [];
   const total = samplePages(resolver.pages).length;
@@ -55351,7 +56393,7 @@ function pagesLine(findings, resolver, lang) {
   return `${approximate && !everywhere && pages.length ? `${s2.atLeast} ` : ""}${parts.join(" \xB7 ")}`;
 }
 function renderCompactAdvisory(unit, lang) {
-  const s2 = L3[lang];
+  const s2 = L5[lang];
   const messages = uniq(unit.findings.map((f2) => resolveMessage(f2, lang)));
   const fixes = uniq(unit.findings.map((f2) => resolveRemediation(f2, lang)));
   const shown = unit.findings.slice(0, 3).map((f2) => `\`${f2.file}:${f2.line}\``);
@@ -55361,7 +56403,7 @@ function renderCompactAdvisory(unit, lang) {
   return [`- ${ADVISORY_ICON} **${unit.label}** \u2014 ${messages.map(mdText).join(" ; ")}${where}${suggestion}`];
 }
 function renderAdvisoryUnit(unit, lang, opts) {
-  const s2 = L3[lang];
+  const s2 = L5[lang];
   const out = [];
   if (opts.heading) out.push(`${opts.heading} ${ADVISORY_ICON} ${unit.label}`, "");
   out.push(`> ${s2.advisoryTag} \u2014 ${s2.advisoryNote}`, "");
@@ -55380,7 +56422,7 @@ function renderAdvisoryUnit(unit, lang, opts) {
   return out;
 }
 function auditorHeader(r2, lang, standard) {
-  const s2 = L3[lang];
+  const s2 = L5[lang];
   const v2 = vocabularyFor(standard, lang);
   return [
     `# ${v2.auditorHeading} \u2014 ${standardLabel(standard)}`,
@@ -55393,7 +56435,7 @@ function auditorHeader(r2, lang, standard) {
   ];
 }
 function renderAuditorBacklog(r2, lang = "en", standard = "wcag", opts = {}) {
-  const s2 = L3[lang];
+  const s2 = L5[lang];
   const technical = opts.technical ?? true;
   const { nc, advisory } = partitionUnits(prdUnits(r2, standard, lang));
   const out = auditorHeader(r2, lang, standard);
@@ -55425,7 +56467,7 @@ function renderAuditorPerCriterion(r2, lang = "en", standard = "wcag", opts = {}
 // src/prd.ts
 var SEV_RANK = { bloquant: 0, majeur: 1, mineur: 2 };
 var ICON2 = { bloquant: "\u{1F534}", majeur: "\u{1F7E0}", mineur: "\u{1F7E1}" };
-var L4 = {
+var L6 = {
   fr: {
     title: (std) => `Plan de correction d'accessibilit\xE9 \u2014 ${std}`,
     date: "Date",
@@ -55550,7 +56592,7 @@ function guidanceFor(unit, standard) {
   return guidanceEntriesFor(standard, unit.criteriaId, unit.refs);
 }
 function guidanceExampleBlock(entries, lang) {
-  const s2 = L4[lang];
+  const s2 = L6[lang];
   for (const e of entries) {
     const ex = (e.examples ?? []).find((x2) => x2.bad || x2.good);
     if (!ex) continue;
@@ -55563,7 +56605,7 @@ function guidanceExampleBlock(entries, lang) {
   return [];
 }
 function header(r2, lang, title, note, standard) {
-  const s2 = L4[lang];
+  const s2 = L6[lang];
   const t3 = runTally(r2, standard);
   return [
     `# ${title}`,
@@ -55602,7 +56644,7 @@ function epicsOf(units, standard, lang) {
   return [...groups.values()].sort((a2, b) => a2.key.localeCompare(b.key, void 0, { numeric: true }));
 }
 function acceptanceCriteria(unit, standard, lang, opts = {}) {
-  const s2 = L4[lang];
+  const s2 = L6[lang];
   const prefix2 = opts.checkbox ? "- [ ] " : "- ";
   const hints = [...new Set(unit.findings.map((f2) => `\`${f2.selectorHint}\``))].slice(0, 3).join(", ") || "\u2014";
   const line2 = (req, ref) => `${prefix2}**${s2.given}** ${s2.givenElements(hints)} \xB7 **${s2.when}** ${s2.acWhen} \xB7 **${s2.then}** \xAB ${req} \xBB (${ref}).`;
@@ -55621,7 +56663,7 @@ function acceptanceCriteria(unit, standard, lang, opts = {}) {
 }
 function toRuleOnSection(r2, standard, lang) {
   if (isCore(standard)) return [];
-  const s2 = L4[lang];
+  const s2 = L6[lang];
   const pack = loadPack(standard);
   const manual = derivePackResults(r2, standard).filter((pc) => pc.status === "manual" || isProvisionalJudgmentInapplicable(pc));
   if (!manual.length) return [];
@@ -55636,7 +56678,7 @@ function toRuleOnSection(r2, standard, lang) {
   return out;
 }
 function renderPrdDoc(r2, lang = "en", standard = "wcag") {
-  const s2 = L4[lang];
+  const s2 = L6[lang];
   const units = prdUnits(r2, standard, lang);
   const out = header(r2, lang, s2.title(standardLabel(standard)), s2.docNote, standard);
   if (!units.length) {
@@ -55665,10 +56707,10 @@ function renderPrdDoc(r2, lang = "en", standard = "wcag") {
   return out.join("\n");
 }
 function writePrd(r2, opts) {
-  mkdirSync4(opts.out, { recursive: true });
+  mkdirSync5(opts.out, { recursive: true });
   if (opts.format === "doc") {
-    const p3 = join13(opts.out, `prd-doc-${r2.date}.md`);
-    writeFileSync4(p3, renderPrdDoc(r2, opts.lang, opts.standard));
+    const p3 = join15(opts.out, `prd-doc-${r2.date}.md`);
+    writeFileSync5(p3, renderPrdDoc(r2, opts.lang, opts.standard));
     return [p3];
   }
   const technical = opts.technical ?? true;
@@ -55676,30 +56718,30 @@ function writePrd(r2, opts) {
     const files = renderAuditorPerCriterion(r2, opts.lang, opts.standard, { technical });
     const paths = [];
     for (const f2 of files) {
-      const p3 = join13(opts.out, f2.name);
-      writeFileSync4(p3, f2.content);
+      const p3 = join15(opts.out, f2.name);
+      writeFileSync5(p3, f2.content);
       paths.push(p3);
     }
     return paths;
   }
-  const p2 = join13(opts.out, `prd-${r2.date}.md`);
-  writeFileSync4(p2, renderAuditorBacklog(r2, opts.lang, opts.standard, { technical }));
+  const p2 = join15(opts.out, `prd-${r2.date}.md`);
+  writeFileSync5(p2, renderAuditorBacklog(r2, opts.lang, opts.standard, { technical }));
   return [p2];
 }
 
 // src/affected.ts
 import { execFileSync as execFileSync2 } from "child_process";
-import { existsSync as existsSync15, readFileSync as readFileSync12, realpathSync as realpathSync3 } from "fs";
-import { join as join14, posix as posix3, relative as relative6, resolve as resolve6 } from "path";
+import { existsSync as existsSync17, readFileSync as readFileSync14, realpathSync as realpathSync3 } from "fs";
+import { join as join16, posix as posix3, relative as relative6, resolve as resolve6 } from "path";
 var MARKUP_EXT = /\.(?:html?|xhtml|jsx|tsx|vue|svelte|astro|mdx)$/i;
 var APP_PAGE = /^(?:src\/)?app\/(?:(.+)\/)?page\.(?:tsx|jsx|ts|js|mdx)$/;
 var APP_WRAPPER = /^(?:src\/)?app\/(?:(.+)\/)?(?:layout|template)\.(?:tsx|jsx|ts|js)$/;
 var PAGES_FILE = /^(?:src\/)?pages\/(?!api\/)(.+)\.(?:tsx|jsx|ts|js|mdx|md)$/;
 var NEXT_CONFIGS = ["next.config.js", "next.config.mjs", "next.config.cjs", "next.config.ts", "next.config.mts"];
 function isNextProject(root) {
-  if (NEXT_CONFIGS.some((f2) => existsSync15(join14(root, f2)))) return true;
+  if (NEXT_CONFIGS.some((f2) => existsSync17(join16(root, f2)))) return true;
   try {
-    const pkg = JSON.parse(readFileSync12(join14(root, "package.json"), "utf8"));
+    const pkg = JSON.parse(readFileSync14(join16(root, "package.json"), "utf8"));
     return ["dependencies", "devDependencies", "peerDependencies"].some((k) => typeof pkg[k]?.next === "string");
   } catch {
     return false;
@@ -55806,7 +56848,7 @@ function selectAffected(input) {
   const unmapped = [];
   for (const file of changed) {
     const key2 = keyOf.get(file);
-    const reached = key2 ? [...reverseClosure(graph, key2, (k) => routeOf(toRel(k)) !== null)].map(toRel) : existsSync15(join14(root, file)) ? [file] : [];
+    const reached = key2 ? [...reverseClosure(graph, key2, (k) => routeOf(toRel(k)) !== null)].map(toRel) : existsSync17(join16(root, file)) ? [file] : [];
     let hit = false;
     for (const f2 of reached) {
       for (const s2 of sourceOf2.get(f2) ?? []) {
@@ -55819,7 +56861,7 @@ function selectAffected(input) {
       if (route.kind === "page") addPattern(route.pattern, f2, f2, "page", file);
       else for (const pf of pageFiles.filter((p2) => p2.startsWith(`${route.dir}/`))) addPattern(routeOf(pf).pattern, pf, f2, "layout", file);
     }
-    if (!hit && MARKUP_EXT.test(file) && !isTestArtifact(file) && existsSync15(join14(root, file))) unmapped.push(file);
+    if (!hit && MARKUP_EXT.test(file) && !isTestArtifact(file) && existsSync17(join16(root, file))) unmapped.push(file);
   }
   return {
     changed,
@@ -55855,7 +56897,7 @@ function changedSince(ref, root) {
     ...lines(git2(top, ["diff", "--name-only", "--no-renames", "HEAD"])),
     ...lines(git2(top, ["ls-files", "--others", "--exclude-standard"]))
   ];
-  return [...new Set(all.map((p2) => toPosix2(relative6(abs, join14(top, p2)))))].filter((p2) => !p2.startsWith("../")).sort();
+  return [...new Set(all.map((p2) => toPosix2(relative6(abs, join16(top, p2)))))].filter((p2) => !p2.startsWith("../")).sort();
 }
 
 // src/adjudicate.ts
@@ -55882,12 +56924,12 @@ function adjudicationContract() {
     verdicts: [...VERDICTS],
     manualReasons: [...MANUAL_REASON_VALUES],
     requires: {
-      C: "a non-empty justification AND citations[] naming the harvested evidence it cleared (each anchor resolvable and drawn from this criterion's own evidence, and about the same kind of element the harvest recorded there \u2014 copy the evidence's own `snippet` rather than retyping the element); a criterion with no harvested evidence cannot be C at all",
-      NA: "a non-empty justification, and citations[] whenever evidence was presented \u2014 a criterion whose subject exists NOWHERE in the audited scope is NA, never NC",
+      C: 'a non-empty justification AND citations[] naming the harvested evidence it cleared (each anchor resolvable and drawn from this criterion\'s own evidence, and about the same kind of element the harvest recorded there \u2014 copy the evidence\'s own `snippet` rather than retyping the element); a criterion with no harvested evidence cannot be C at all. EVERY numbered test of the criterion is accounted for (#242): each citation names the test(s) it settles in `tests: ["<criterion>.<n>"]` (a single-test criterion needs none), and a test with nothing to bite on is listed in testsNotApplicable: { "<test id>": "<why>" }. The evidence each test needs must have been COLLECTED, whole, on every page and state in scope; a test about an interaction cites the capture of the state that interaction reached, never the page at rest. Otherwise the criterion is manual',
+      NA: "a non-empty justification, and citations[] whenever evidence was presented \u2014 a criterion whose subject exists NOWHERE in the audited scope is NA, never NC. An empty harvest only proves an absence when the evidence it searched was collected whole",
       NC: "at least one groundable finding, each naming the `file` it was observed in (an NC with no location is refused as flatly as an uncited C \u2014 and a non-conformity that rests on an ABSENCE is still observed on an element of a page, so cite that element) and each citing a normativeRef that resolves against the active standard",
       manual: `a reason \u2208 {${MANUAL_REASON_VALUES.join(", ")}}`,
       pages: `optional on any verdict, a still-manual one included (#231: the run-wide row stays open, the pages it could settle are settled): PER-PAGE OUTCOMES (#197), keyed by AUDITED PAGE id \u2014 { "<page id>": { verdict: "C" | "NC" | "NA", justification, citations?, findings?, notShownHere? } }. Each page verdict passes the SAME gate as the run-level one (justification and citations for a C/NA, groundable findings each citing a test of this criterion for an NC), scoped to THAT page: every citation and finding names the page's own capture (.ultra11y/pages/<id>/dom.html) or a source the page declares \u2014 a verdict settled on another page's evidence covers only that other page. It must agree with the run-wide verdict: a page NC only under a run-wide NC, a page C never under a run-wide NA, and no page C/NA where a run-wide NC finding sits unless its defect is NOT shown on that page (a journey state where the error is not displayed) and the page names it in notShownHere: ["file:line"], and no page NC under a still-manual verdict. A page NA on a page carrying none of the criterion's evidence still grounds the absence: it cites the page's own capture at the element searched (its <main>), unless the engine's per-page census already proves the subject absent there. A page left unnamed keeps the run-wide verdict; there is no per-page "manual" \u2014 a page you cannot decide stays out of the map. Pack standards only: the WCAG core has no page grid of its own`,
-      human: `decidedBy "human" (a human auditor's verdict, instead of the default "agent") requires auditor: { name, organisation? } \u2014 the same evidence gate applies, and the verdict is reported under the auditor's name`,
+      human: `decidedBy "human" (a human auditor's verdict, instead of the default "agent") requires auditor: { name, organisation? } \u2014 the same evidence gate applies, and the verdict is reported under the auditor's name. That auditor may rule beyond what was collected by stating what they observed themselves in complementaryEvidence (a screen reader run, a keyboard pass): it supports their verdict and leaves the collection as incomplete as it is. From an agent it counts for nothing`,
       recommendations: RECOMMENDATION_SHAPE,
       severity: `on every NC finding: ${Object.entries(SEVERITY_RUBRIC).map(([k, v2]) => `${k} = ${v2.en}`).join("; ")}. One defect at one anchor keeps ONE severity, the highest, even when two criteria cite it; a recommendation is always mineur`
     }
@@ -55926,16 +56968,16 @@ function resolveAdjudicationScope(audit, scope, cwd) {
 function readAdjudicationScope(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return void 0;
   const r2 = raw;
-  const strings = (v2) => Array.isArray(v2) && v2.every((x2) => typeof x2 === "string") ? v2 : void 0;
+  const strings2 = (v2) => Array.isArray(v2) && v2.every((x2) => typeof x2 === "string") ? v2 : void 0;
   const out = {};
   const d2 = r2.diff;
-  const changed = d2 && typeof d2 === "object" ? strings(d2.changed) : void 0;
+  const changed = d2 && typeof d2 === "object" ? strings2(d2.changed) : void 0;
   if (changed) out.diff = { ...typeof d2?.since === "string" ? { since: d2.since } : {}, changed };
-  const affected = strings(r2.affectedPages);
+  const affected = strings2(r2.affectedPages);
   if (out.diff && affected) out.affectedPages = affected;
-  const criteria = strings(r2.criteria);
+  const criteria = strings2(r2.criteria);
   if (criteria?.length) out.criteria = criteria;
-  const pages = strings(r2.pages);
+  const pages = strings2(r2.pages);
   if (pages?.length) out.pages = pages;
   return Object.keys(out).length ? out : void 0;
 }
@@ -55950,7 +56992,7 @@ function harvestScope(scope, cwd) {
   const at = (f2) => toPosix2(resolve7(cwd ?? ".", f2));
   const diff2 = scope.diff;
   const changed = new Set((diff2?.changed ?? []).map(at));
-  const captures = diff2 ? capturesForSources(cwd ? join15(cwd, CAPTURES_DIR) : CAPTURES_DIR, diff2.changed) : [];
+  const captures = diff2 ? capturesForSources(cwd ? join17(cwd, CAPTURES_DIR) : CAPTURES_DIR, diff2.changed) : [];
   const captured = new Set(captures.map(at));
   const listed = scope.pages ? new Set(scope.pages) : void 0;
   const reached = new Set(scope.affectedPages ?? []);
@@ -56178,6 +57220,8 @@ function worklistItems(audit, cwd, standard, scope, hs, offer) {
       return {
         ...item,
         ...pc.status === "manual" && pc.justification?.match(/Contre-expertise\s*:/i) ? { previousReview: pc.justification } : {},
+        // What the gate refused last time is said again: the next pass must not repeat it.
+        ...pc.refusals?.length ? { evidenceGaps: pc.refusals } : {},
         ...candidates2.length > item.evidence.length ? {
           evidence: candidates2,
           population: {
@@ -56194,6 +57238,25 @@ function worklistItems(audit, cwd, standard, scope, hs, offer) {
   return audit.residualRisks.filter((r2) => offer(r2.criteriaId)).map(
     (r2) => blankItem(r2.criteriaId, r2.automatability, scTitle(r2.criteriaId) ?? void 0, harvestSubjects(subjectsForSc(r2.criteriaId), docs), limits)
   );
+}
+var harvestedPages = (it) => new Set(it.evidence.flatMap((e) => [e.file, ...(e.alsoAt ?? []).map((a2) => a2.slice(0, a2.lastIndexOf(":")))].flatMap((f2) => pageOfDoc(f2) ?? [])));
+function withEvidenceGaps(items, audit, opts) {
+  const base = evidenceBase(
+    audit,
+    opts.cwd,
+    items.flatMap((it) => [...harvestedPages(it)]),
+    scopedPageFilter(opts.scope)
+  );
+  return items.map((it) => {
+    const { evidenceGaps: _last, ...item } = it;
+    const gaps = verdictRefusals(base, opts.standard, {
+      criterion: it.criteriaId,
+      verdict: it.evidence.length ? "C" : "NA",
+      citations: it.evidence.map((e) => ({ ...e, tests: it.testIds })),
+      harvested: harvestedPages(it)
+    });
+    return gaps.length ? { ...item, evidenceGaps: gaps } : item;
+  });
 }
 function evidenceForCriteria(audit, criteriaIds, opts = {}) {
   const limits = adjudicationLimits(opts.cwd);
@@ -56565,6 +57628,28 @@ function applyAdjudication(audit, adj, opts = {}) {
     const wcag = getCriterion(loadPack(adj.standard), criteriaId)?.wcag ?? [];
     return subjectsAbsent(subjectsForPackCriterion(adj.standard, criteriaId, wcag), new Set(seen));
   };
+  let evidenceCache;
+  const collected = () => evidenceCache ??= evidenceBase(
+    audit,
+    opts.cwd,
+    adj.items.filter((it) => open.has(it.criteriaId)).flatMap((it) => [...harvestedPages(it)]),
+    scopedPageFilter(scoped)
+  );
+  const refusals = /* @__PURE__ */ new Map();
+  const unsupported = (it, verdict, from, page) => {
+    const found = verdictRefusals(collected(), adj.standard, {
+      ...recordedSupport(from),
+      criterion: it.criteriaId,
+      verdict,
+      page,
+      citations: Array.isArray(from.citations) ? from.citations : [],
+      decidedBy: it.decidedBy,
+      harvested: harvestedPages(it)
+    });
+    if (found.length) refusals.set(it.criteriaId, [...refusals.get(it.criteriaId) ?? [], ...found]);
+    return found;
+  };
+  const unsupportedText = (verdict, found) => `the collected evidence does not support a ${verdict} \u2014 ${refusalsText(found, "en")}`;
   for (const it of adj.items) {
     if (!open.has(it.criteriaId)) continue;
     const by = it.decidedBy;
@@ -56592,7 +57677,7 @@ function applyAdjudication(audit, adj, opts = {}) {
         );
       }
       if (it.evidence.length === 0) {
-        if (v2 === "C") {
+        if (v2 === "C" && !humanlySupported(it)) {
           blame(
             it.criteriaId,
             `criterion ${it.criteriaId}: a C verdict needs evidence to cite, and none was harvested for this criterion \u2014 record "manual" (reason "undecidable"); "NA" only if the scope provably contains nothing the criterion is about \u2014 an uncited NA is put on trial by verify`
@@ -56606,6 +57691,8 @@ function applyAdjudication(audit, adj, opts = {}) {
       } else if (cites.length > 0) {
         for (const c of cites) gateCitation(it.criteriaId, `criterion ${it.criteriaId}`, it.evidence, c);
       }
+      const gaps = unsupported(it, v2, it);
+      if (gaps.length) blame(it.criteriaId, `criterion ${it.criteriaId}: ${unsupportedText(v2, gaps)}`);
     } else if (v2 === "NC") {
       if (!it.findings || it.findings.length === 0)
         blame(
@@ -56733,6 +57820,7 @@ function applyAdjudication(audit, adj, opts = {}) {
           const pageCites = (pv.citations ?? []).map((c) => readCitation(c)).filter((c) => c !== null);
           const pageFindings = (pv.findings ?? []).filter((f2) => typeof f2 === "object" && f2 !== null);
           const onPage = (file) => fileOnPage(canonicalEvidenceFile(file), page) || fileOnPage(file, page);
+          const onItsStates = (file) => auditPages.get(snapshotPageId(file) ?? "")?.parent === pageId;
           const pageEvidence = it.evidence.filter(
             (e) => onPage(e.file) || (e.alsoAt ?? []).some((a2) => a2.lastIndexOf(":") > 0 && onPage(a2.slice(0, a2.lastIndexOf(":"))))
           );
@@ -56764,7 +57852,7 @@ function applyAdjudication(audit, adj, opts = {}) {
                 pageV === "C" ? `${subject}: a C verdict must cite at least one of the ${pageEvidence.length} evidence item(s) harvested from this page (citations: [{file, line, \u2026}])` : `${subject}: a NA verdict on a page with evidence must cite it`
               );
             for (const c of pageCites) {
-              if (!onPage(c.file)) {
+              if (!onPage(c.file) && !onItsStates(c.file)) {
                 blame(
                   it.criteriaId,
                   `${subject}: citation ${c.file}:${c.line} is not this page's evidence \u2014 a page outcome cites page ${pageId}'s capture or a source it declares; a verdict settled on another page's evidence covers only that other page`
@@ -56772,6 +57860,14 @@ function applyAdjudication(audit, adj, opts = {}) {
                 continue;
               }
               gateCitation(it.criteriaId, subject, it.evidence, c);
+            }
+            const gaps = unsupported(it, pageV, rawPv, pageId);
+            if (gaps.length) {
+              const issue = `${subject}: ${unsupportedText(pageV, gaps)}`;
+              if (v2 === "NC" || v2 === "manual") {
+                issues.push(issue);
+                delete rawPages[pageId];
+              } else blame(it.criteriaId, issue);
             }
           } else {
             if (!justification) blame(it.criteriaId, `${subject}: an NC verdict on a page requires a justification`);
@@ -56837,6 +57933,7 @@ function applyAdjudication(audit, adj, opts = {}) {
       rejected: 0,
       rejectedCriteria: [],
       notInWorklist,
+      refusals: [...refusals.values()].flat(),
       grounding
     };
   }
@@ -56844,6 +57941,7 @@ function applyAdjudication(audit, adj, opts = {}) {
   for (const id of itemIssues.keys()) if (!rejectedCriteria.includes(id)) rejectedCriteria.push(id);
   const rejectedSet = notFolded;
   const rejectedWhy = (id) => expected[id] ?? (gapIssues.has(id) ? residualNotInWorklistReason() : residualRejectedReason(itemIssues.get(id)?.[0] ?? "refused by the gate"));
+  const refusedFor = (id) => refusals.has(id) ? { refusals: refusals.get(id) } : {};
   const complete = issues.length === 0 && notInWorklist.length === 0;
   const next = structuredClone(audit);
   const critById = new Map(next.criteria.map((c) => [c.id, c]));
@@ -56860,7 +57958,8 @@ function applyAdjudication(audit, adj, opts = {}) {
           status: "manual",
           reason: "undecidable",
           justification: rejectedWhy(it.criteriaId),
-          findings: []
+          findings: [],
+          ...refusedFor(it.criteriaId)
         });
         continue;
       }
@@ -56874,7 +57973,8 @@ function applyAdjudication(audit, adj, opts = {}) {
           findings: [],
           ...ruledBy(it),
           // #231: the pages it could settle, each re-gated above; the run-wide row stays open.
-          ...recordedPages(it)
+          ...recordedPages2(it),
+          ...refusedFor(it.criteriaId)
         });
         continue;
       }
@@ -56885,10 +57985,11 @@ function applyAdjudication(audit, adj, opts = {}) {
       decided.push({
         id: it.criteriaId,
         status: it.verdict,
-        ...it.verdict === "C" || it.verdict === "NA" ? { justification: it.justification.trim(), ...citationsOf(it) } : {},
+        ...it.verdict === "C" || it.verdict === "NA" ? { justification: it.justification.trim(), ...citationsOf(it), ...recordedSupport(it) } : {},
         findings: [...fs, ...recs],
         ...ruledBy(it),
-        ...recordedPages(it)
+        ...recordedPages2(it),
+        ...refusedFor(it.criteriaId)
       });
     }
     const alreadyDecided = new Set(
@@ -56916,6 +58017,7 @@ function applyAdjudication(audit, adj, opts = {}) {
       rejected: rejectedCriteria.length,
       rejectedCriteria,
       notInWorklist,
+      refusals: [...refusals.values()].flat(),
       grounding,
       ...chargedTwice(newFindings)
     };
@@ -56923,7 +58025,12 @@ function applyAdjudication(audit, adj, opts = {}) {
   for (const it of adj.items) {
     const c = critById.get(it.criteriaId);
     if (!c) continue;
-    if (rejectedSet.has(it.criteriaId)) continue;
+    if (!rejectedSet.has(it.criteriaId) || refusals.has(it.criteriaId)) delete c.refusals;
+    if (!rejectedSet.has(it.criteriaId)) delete c.withheld;
+    if (rejectedSet.has(it.criteriaId)) {
+      Object.assign(c, refusedFor(it.criteriaId));
+      continue;
+    }
     if (it.verdict === "manual") {
       c.status = "manual";
       stampRuledBy(c, it);
@@ -56940,6 +58047,8 @@ function applyAdjudication(audit, adj, opts = {}) {
       const cites = citationsOf(it);
       if (cites.citations) c.citations = cites.citations;
       else delete c.citations;
+      delete c.complementaryEvidence;
+      Object.assign(c, recordedSupport(it));
     }
     if (it.verdict === "NC") {
       const fs = it.findings.map((f2) => agentFinding(it.criteriaId, f2));
@@ -56971,6 +58080,7 @@ function applyAdjudication(audit, adj, opts = {}) {
     rejected: rejectedCriteria.length,
     rejectedCriteria,
     notInWorklist,
+    refusals: [...refusals.values()].flat(),
     grounding,
     ...chargedTwice(newFindings)
   };
@@ -57016,7 +58126,15 @@ function citationsOf(it) {
   return citesRecord(it.citations ?? []);
 }
 function citesRecord(cs) {
-  const cites = cs.map((c) => typeof c === "string" ? readCitation(c) : c).filter((c) => c !== null && c !== void 0).map(({ file, line: line2, selector, snippet: snippet2, note }) => ({ file, line: line2, selector, snippet: snippet2, ...note ? { note } : {} }));
+  const cites = cs.map((c) => typeof c === "string" ? readCitation(c) : c).filter((c) => c !== null && c !== void 0).map(({ file, line: line2, selector, snippet: snippet2, note, tests, viewport }) => ({
+    file,
+    line: line2,
+    selector,
+    snippet: snippet2,
+    ...note ? { note } : {},
+    ...tests?.length ? { tests } : {},
+    ...viewport !== void 0 ? { viewport } : {}
+  }));
   return cites.length ? { citations: cites } : {};
 }
 function auditorOf(it) {
@@ -57030,7 +58148,7 @@ function ruledBy(it) {
   const auditor = it.decidedBy === "human" ? auditorOf(it) : void 0;
   return auditor ? { decidedBy: "human", auditor } : { decidedBy: "agent" };
 }
-function recordedPages(it) {
+function recordedPages2(it) {
   const raw = it.pages;
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
   const out = {};
@@ -57044,7 +58162,7 @@ function recordedPages(it) {
     out[pageId] = {
       status,
       ...justification ? { justification } : {},
-      ...status === "NC" ? fs.length ? { findings: fs } : {} : { ...citesRecord(Array.isArray(pv.citations) ? pv.citations : []) },
+      ...status === "NC" ? fs.length ? { findings: fs } : {} : { ...citesRecord(Array.isArray(pv.citations) ? pv.citations : []), ...recordedSupport(pv) },
       ...notShownHere.length ? { notShownHere } : {}
     };
   }
@@ -57144,7 +58262,7 @@ function captureFilesPresent(files, cwd) {
     const m3 = /^(.*(?:^|\/)\.ultra11y\/pages\/[^/]+)\//.exec(f2.replace(/\\/g, "/"));
     if (m3?.[1]) dirs.add(resolve7(cwd ?? process.cwd(), m3[1]));
   }
-  const present = CAPTURE_FILES.filter((name) => [...dirs].some((d2) => existsSync16(join15(d2, name))));
+  const present = CAPTURE_FILES.filter((name) => [...dirs].some((d2) => existsSync18(join17(d2, name))));
   return present.length ? present : ["dom.html"];
 }
 var VERAPDF_RULES_SHOWN = 6;
@@ -57185,7 +58303,7 @@ var T = {
     title: "# Adjudication des crit\xE8res \xE0 \xE9valuer (ultra11y)",
     intro: "Pour CHAQUE crit\xE8re, lisez les \xE9vidences ci-dessous (extraites de la source audit\xE9e) et attribuez un verdict dans `ADJUDICATE.todo.json` (champ `verdict`) :",
     verdicts: [
-      "- `C` \u2014 conforme (renseignez `justification` ET `citations[]` : les \xE9vidences que vous avez lev\xE9es, `file`/`line` recopi\xE9s depuis la liste du crit\xE8re) ;",
+      '- `C` \u2014 conforme (renseignez `justification` ET `citations[]` : les \xE9vidences que vous avez lev\xE9es, `file`/`line` recopi\xE9s depuis la liste du crit\xE8re, chacune nommant dans `tests[]` les tests num\xE9rot\xE9s qu\'elle \xE9tablit \u2014 `["7.5.1"]`). Chaque test du crit\xE8re doit \xEAtre couvert, ou d\xE9clar\xE9 sans objet avec son motif dans `testsNotApplicable` (`{ "7.5.2": "\u2026" }`). Un test qui porte sur une interaction cite la capture de l\'\xE9tat atteint, jamais la page au repos ; une preuve non collect\xE9e laisse le crit\xE8re `manual` ;',
       "- `NC` \u2014 non conforme (ajoutez au moins un `findings[]` : file/line/message, avec un `snippet` groundable ET un `normativeRef` citant le test pr\xE9cis \xE9chou\xE9) ;",
       "- `NA` \u2014 non applicable (renseignez `justification` ; si des \xE9vidences sont pr\xE9sent\xE9es, citez-les aussi dans `citations[]` pour dire lesquelles sortent du p\xE9rim\xE8tre) ;",
       "- `manual` \u2014 ind\xE9cidable statiquement (renseignez `reason` : `needs-rendered-dom` \u2192 `scan`, ou `undecidable`) ;",
@@ -57209,6 +58327,7 @@ var T = {
     renderedHere: "> **RENDU DISPONIBLE pour ce crit\xE8re** \u2014 ses \xE9vidences sont ancr\xE9es dans des captures (`.ultra11y/pages/<id>/`, fichiers list\xE9s dans le contrat) : tranchez depuis ces fichiers, `needs-rendered-dom` serait refus\xE9 ici.",
     perPage: "> **STATUER PAGE PAR PAGE.** Une \xE9vidence repr\xE9sente une CLASSE de contenu : le m\xEAme \xE9l\xE9ment rendu sur plusieurs pages n'est list\xE9 qu'une fois. Sa mention `sur \u2026` donne chaque page o\xF9 la classe appara\xEEt, sous la forme `<id>:<ligne>`. Un verdict de page cite la capture de CETTE page : `file` = `.ultra11y/pages/<id>/dom.html`, `line` = la ligne indiqu\xE9e, `snippet` omis ou recopi\xE9 de la repr\xE9sentante (m\xEAme contenu). Une page absente de la mention `sur \u2026` ne porte pas cette classe. `aussi en` liste les autres occurrences hors capture (la source).",
     absenceRule: "> **UNE NC EN FORME D'ABSENCE S'ANCRE QUAND M\xCAME.** \xAB Il n'y a pas de second syst\xE8me de navigation \xBB, \xAB il n'y a pas de moteur de recherche \xBB, \xAB aucun message d'erreur ne sugg\xE8re le format attendu \xBB : une absence se CONSTATE quelque part. Citez l'\xE9l\xE9ment et la page o\xF9 vous l'avez constat\xE9e \u2014 le `<nav>`, le `<header>`, le formulaire \u2014 avec son `file`, sa `line` et son `snippet`. Une NC sans `file` est refus\xE9e aussi s\xFBrement qu'un `C` sans citations. Et si le sujet du crit\xE8re n'existe nulle part dans le p\xE9rim\xE8tre audit\xE9, le verdict n'est pas `NC` : c'est `NA`, avec sa justification.",
+    gaps: (why) => `> **PREUVES INSUFFISANTES POUR UN \`C\` OU UN \`NA\`** \u2014 ${why}. Une NC constat\xE9e reste recevable ; \xE0 d\xE9faut, \`manual\` (\`undecidable\`). Un \`C\` serait refus\xE9 par le pli.`,
     incomplete: "LECTURE INCOMPL\xC8TE \u2014 un \xAB C \xBB sera refus\xE9 sur ce crit\xE8re",
     // WHAT AN EMPTY HARVEST MAY BE ANSWERED WITH, said outright.
     //
@@ -57254,7 +58373,7 @@ var T = {
     title: "# Criteria adjudication (ultra11y)",
     intro: "For EACH criterion, read the evidence below (harvested from the audited source) and set a verdict in `ADJUDICATE.todo.json` (field `verdict`):",
     verdicts: [
-      "- `C` \u2014 conformant (fill `justification` AND `citations[]`: the evidence you cleared, `file`/`line` copied from the criterion's own list);",
+      '- `C` \u2014 conformant (fill `justification` AND `citations[]`: the evidence you cleared, `file`/`line` copied from the criterion\'s own list, each naming in `tests[]` the numbered tests it settles \u2014 `["7.5.1"]`). Every test of the criterion is covered, or declared without a subject with its reason in `testsNotApplicable` (`{ "7.5.2": "\u2026" }`). A test about an interaction cites the capture of the state it reached, never the page at rest; evidence that was not collected leaves the criterion `manual`;',
       "- `NC` \u2014 non-conformant (add at least one `findings[]`: file/line/message, with a groundable `snippet` AND a `normativeRef` citing the precise failed test);",
       "- `NA` \u2014 not applicable (fill `justification`; when evidence is presented, cite it too in `citations[]` to say which items are out of scope);",
       "- `manual` \u2014 not statically decidable (fill `reason`: `needs-rendered-dom` \u2192 `scan`, or `undecidable`);",
@@ -57278,6 +58397,7 @@ var T = {
     renderedHere: "> **THE RENDERED PAGE IS AVAILABLE for this criterion** \u2014 its evidence is anchored in captures (`.ultra11y/pages/<id>/`, files listed in the contract): decide from those files, `needs-rendered-dom` would be refused here.",
     perPage: "> **RULING PAGE BY PAGE.** An evidence line stands for a content CLASS: the same element rendered on several pages is listed once. Its `on \u2026` mention gives every page the class appears on, as `<id>:<line>`. A page verdict cites THAT page's capture: `file` = `.ultra11y/pages/<id>/dom.html`, `line` = the line given, `snippet` omitted or copied from the representative (same content). A page missing from the `on \u2026` mention does not carry that class. `also at` lists the other occurrences outside the captures (the source).",
     absenceRule: "> **AN NC SHAPED LIKE AN ABSENCE STILL HAS TO BE ANCHORED.** \xAB There is no second navigation system \xBB, \xAB there is no search engine \xBB, \xAB no error message suggests the expected format \xBB: an absence is OBSERVED somewhere. Cite the element and the page you observed it on \u2014 the `<nav>`, the `<header>`, the form \u2014 with its `file`, `line` and `snippet`. An NC with no `file` is refused exactly as surely as a `C` with no citations. And when the criterion's subject exists nowhere in the audited scope, the verdict is not `NC`: it is `NA`, with its justification.",
+    gaps: (why) => `> **NOT ENOUGH EVIDENCE FOR A \`C\` OR AN \`NA\`** \u2014 ${why}. An observed NC still stands; failing that, \`manual\` (\`undecidable\`). The fold would refuse a \`C\`.`,
     incomplete: "INCOMPLETE READING \u2014 a C will be refused on this criterion",
     none: '**NO EVIDENCE WAS HARVESTED FOR THIS CRITERION.** A `C` will be REFUSED here however good the justification: the gate requires at least one citation and there is nothing to cite. Two answers are accepted, and they say different things \u2014 `NA`: nothing in the audited scope is concerned (no script, no document, no component of that kind); `manual` with `reason: "undecidable"`: the subject may exist, but nothing here lets you see it.',
     questions: "To verify manually",
@@ -57373,7 +58493,7 @@ function packGuidanceBlock(standard, criterionId, lang) {
 function plainTest(s2) {
   return s2.replace(/\[([^\]]+)\]\(#[^)]*\)/g, "$1");
 }
-function formatAdjudication(items, lang = "en", standard = CORE2, opts = {}) {
+function formatAdjudication(items, lang = "en", standard = CORE, opts = {}) {
   const s2 = T[lang];
   const shared = opts.sharedContract !== void 0 && opts.contract !== false;
   const { showAlsoAt: shown } = adjudicationLimits(opts.cwd);
@@ -57432,6 +58552,7 @@ function criterionSections(items, lang, standard, pack, opts, shown) {
         ""
       );
     }
+    if (it.evidenceGaps?.length) out.push("", s2.gaps(refusalsText(it.evidenceGaps, lang, 3)), "");
     if (it.signals?.length) {
       out.push(
         "",
@@ -57544,10 +58665,10 @@ function criterionSections(items, lang, standard, pack, opts, shown) {
   return out;
 }
 function writeAdjudication(items, outDir, opts) {
-  mkdirSync5(outDir, { recursive: true });
+  mkdirSync6(outDir, { recursive: true });
   items = items.map(relativizeItem);
-  const todoPath = join15(outDir, "ADJUDICATE.todo.json");
-  const mdPath = join15(outDir, "ADJUDICATE.md");
+  const todoPath = join17(outDir, "ADJUDICATE.todo.json");
+  const mdPath = join17(outDir, "ADJUDICATE.md");
   const file = {
     tool: "ultra11y",
     kind: "adjudication",
@@ -57561,8 +58682,8 @@ function writeAdjudication(items, outDir, opts) {
     ...opts.scope && Object.keys(opts.scope).length ? { scope: opts.scope } : {},
     items
   };
-  writeFileSync5(todoPath, JSON.stringify(file, null, 2) + "\n");
-  writeFileSync5(
+  writeFileSync6(todoPath, JSON.stringify(file, null, 2) + "\n");
+  writeFileSync6(
     mdPath,
     formatAdjudication(items, opts.lang ?? "en", opts.standard, {
       ...opts.unrendered?.length ? { unrendered: opts.unrendered } : {},
@@ -57570,17 +58691,17 @@ function writeAdjudication(items, outDir, opts) {
       ...opts.pages?.length ? { pages: opts.pages } : {}
     })
   );
-  const verdictsPath = join15(outDir, "ADJUDICATE.verdicts.json");
-  writeFileSync5(verdictsPath, JSON.stringify({ ...file, items: slimAdjudicationItems(items) }, null, 2) + "\n");
-  const itemsDir = join15(outDir, "adjudicate");
-  mkdirSync5(itemsDir, { recursive: true });
+  const verdictsPath = join17(outDir, "ADJUDICATE.verdicts.json");
+  writeFileSync6(verdictsPath, JSON.stringify({ ...file, items: slimAdjudicationItems(items) }, null, 2) + "\n");
+  const itemsDir = join17(outDir, "adjudicate");
+  mkdirSync6(itemsDir, { recursive: true });
   const unrendered = new Set(opts.unrendered ?? []);
-  const contractPath = join15(outDir, ADJUDICATION_CONTRACT_FILE);
-  writeFileSync5(contractPath, formatAdjudicationContract(items, opts.lang ?? "en", opts.standard, opts.pages?.length ? { pages: opts.pages } : {}));
+  const contractPath = join17(outDir, ADJUDICATION_CONTRACT_FILE);
+  writeFileSync6(contractPath, formatAdjudicationContract(items, opts.lang ?? "en", opts.standard, opts.pages?.length ? { pages: opts.pages } : {}));
   for (const it of items) {
     const mine = unrendered.has(it.criteriaId) ? [it.criteriaId] : [];
-    writeFileSync5(
-      join15(itemsDir, `${it.criteriaId}.md`),
+    writeFileSync6(
+      join17(itemsDir, `${it.criteriaId}.md`),
       formatAdjudication([it], opts.lang ?? "en", opts.standard, {
         preamble: false,
         sharedContract: ADJUDICATION_CONTRACT_FILE,
@@ -57592,7 +58713,7 @@ function writeAdjudication(items, outDir, opts) {
   return { todoPath, mdPath, verdictsPath, itemsDir, contractPath, count: items.length };
 }
 var ADJUDICATION_CONTRACT_FILE = "ADJUDICATE.contract.md";
-function formatAdjudicationContract(items, lang = "en", standard = CORE2, opts = {}) {
+function formatAdjudicationContract(items, lang = "en", standard = CORE, opts = {}) {
   const s2 = T[lang];
   const pack = isCore(standard) ? void 0 : loadPack(standard);
   return [
@@ -57617,7 +58738,7 @@ var PREFILLED_CITATIONS = 3;
 var CITATION_SNIPPET_MAX = 120;
 function slimAdjudicationItems(items) {
   return items.map((it) => {
-    const { evidence: _evidence, evidenceTruncated: _truncated, ...rest } = it;
+    const { evidence: _evidence, evidenceTruncated: _truncated, evidenceGaps: _gaps, ...rest } = it;
     const citations = it.evidence.slice(0, PREFILLED_CITATIONS).map((e) => ({
       file: e.file,
       line: e.line,
@@ -57644,764 +58765,6 @@ function hydrateAdjudication(adj, audit, opts = {}) {
   }
 }
 
-// src/collection.ts
-import { existsSync as existsSync18, readFileSync as readFileSync14, readdirSync as readdirSync4 } from "fs";
-import { join as join17 } from "path";
-
-// src/journey.ts
-import { existsSync as existsSync17, mkdirSync as mkdirSync6, readFileSync as readFileSync13, readdirSync as readdirSync3, writeFileSync as writeFileSync6 } from "fs";
-import { dirname as dirname11, join as join16 } from "path";
-var JOURNEYS_DIR = ".ultra11y/journeys";
-var JOURNEY_RUNS_FILE = ".ultra11y/journey-runs.json";
-var JOURNEY_ACTIONS = ["goto", "click", "fill", "select", "check", "press", "waitFor", "expect"];
-var NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
-var MAX_STEPS = 200;
-var MAX_TIMEOUT = 6e4;
-var TOP_KEYS = /* @__PURE__ */ new Set(["$schema", "name", "description", "startUrl", "storageState", "keyboardOnly", "steps"]);
-var STEP_KEYS = /* @__PURE__ */ new Set(["action", "target", "value", "url", "key", "state", "timeoutMs", "note"]);
-var STATES = /* @__PURE__ */ new Set(["visible", "hidden", "attached", "detached"]);
-var NEEDS_TARGET = /* @__PURE__ */ new Set(["click", "fill", "select", "check", "waitFor", "expect"]);
-var isObj2 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
-var nonEmpty = (v2) => typeof v2 === "string" && v2.trim().length > 0;
-function validateTarget(raw, path, err) {
-  if (!isObj2(raw)) {
-    err(path, 'target must be an object: { "role", "name"? } | { "label" } | { "text" } | { "css" }');
-    return void 0;
-  }
-  const kinds = ["role", "label", "text", "css"].filter((k) => raw[k] !== void 0);
-  if (kinds.length !== 1) {
-    err(path, `target must name exactly one of role, label, text or css (got ${kinds.length ? kinds.join(" + ") : "none"})`);
-    return void 0;
-  }
-  const kind = kinds[0];
-  const allowed = kind === "role" ? ["role", "name", "exact"] : kind === "css" ? ["css"] : [kind, "exact"];
-  for (const k of Object.keys(raw)) if (!allowed.includes(k)) err(`${path}.${k}`, `unknown key "${k}" for a ${kind} target (allowed: ${allowed.join(", ")})`);
-  if (!nonEmpty(raw[kind])) err(`${path}.${kind}`, `${kind} must be a non-empty string`);
-  if (raw.name !== void 0 && !nonEmpty(raw.name)) err(`${path}.name`, "name must be a non-empty string");
-  if (raw.exact !== void 0 && typeof raw.exact !== "boolean") err(`${path}.exact`, "exact must be a boolean");
-  return raw;
-}
-function validateJourney(raw) {
-  const issues = [];
-  const err = (path, message) => {
-    issues.push({ path, message });
-  };
-  if (!isObj2(raw)) {
-    err("", "a journey must be a JSON object { name, startUrl, steps: [...] }");
-    return { ok: false, issues };
-  }
-  for (const k of Object.keys(raw)) if (!TOP_KEYS.has(k)) err(k, `unknown key "${k}" (allowed: ${[...TOP_KEYS].join(", ")})`);
-  if (!nonEmpty(raw.name)) err("name", "name must be a non-empty string");
-  else if (!NAME_RE.test(raw.name)) err("name", `name "${raw.name}" must match ${NAME_RE} (it prefixes the snapshot ids of its steps)`);
-  if (!nonEmpty(raw.startUrl)) err("startUrl", "startUrl must be a non-empty string (an http(s) URL, or a path resolved against --base-url)");
-  if (raw.storageState !== void 0 && !nonEmpty(raw.storageState)) err("storageState", "storageState must be a non-empty path");
-  if (raw.keyboardOnly !== void 0 && typeof raw.keyboardOnly !== "boolean") err("keyboardOnly", "keyboardOnly must be a boolean");
-  if (raw.description !== void 0 && typeof raw.description !== "string") err("description", "description must be a string");
-  if (!Array.isArray(raw.steps) || raw.steps.length === 0) err("steps", "steps must be a non-empty array");
-  else if (raw.steps.length > MAX_STEPS) err("steps", `a journey holds at most ${MAX_STEPS} steps (got ${raw.steps.length}); split it`);
-  else
-    raw.steps.forEach((s2, i) => {
-      const at = `steps[${i}]`;
-      if (!isObj2(s2)) {
-        err(at, "a step must be an object { action, target?, value?, url?, key?, \u2026 }");
-        return;
-      }
-      for (const k of Object.keys(s2)) if (!STEP_KEYS.has(k)) err(`${at}.${k}`, `unknown key "${k}" (allowed: ${[...STEP_KEYS].join(", ")})`);
-      const action = s2.action;
-      if (!JOURNEY_ACTIONS.includes(String(s2.action))) {
-        err(`${at}.action`, `action must be one of ${JOURNEY_ACTIONS.join(", ")} (got ${JSON.stringify(s2.action)})`);
-        return;
-      }
-      if (NEEDS_TARGET.has(action)) {
-        if (s2.target === void 0) err(`${at}.target`, `a ${action} step needs a target`);
-        else validateTarget(s2.target, `${at}.target`, err);
-      } else if (s2.target !== void 0) {
-        if (action === "goto") err(`${at}.target`, "a goto step takes a url, not a target");
-        else validateTarget(s2.target, `${at}.target`, err);
-      }
-      if (action === "goto" && !nonEmpty(s2.url)) err(`${at}.url`, "a goto step needs a url");
-      if (action !== "goto" && s2.url !== void 0) err(`${at}.url`, `url belongs to a goto step, not a ${action} step`);
-      if ((action === "fill" || action === "select") && typeof s2.value !== "string") err(`${at}.value`, `a ${action} step needs a string value`);
-      if (action !== "fill" && action !== "select" && s2.value !== void 0) err(`${at}.value`, `value belongs to a fill or select step, not a ${action} step`);
-      if (action === "press" && !nonEmpty(s2.key)) err(`${at}.key`, 'a press step needs a key (e.g. "Escape", "Enter", "ArrowDown")');
-      if (action !== "press" && s2.key !== void 0) err(`${at}.key`, `key belongs to a press step, not a ${action} step`);
-      if (s2.state !== void 0) {
-        if (action !== "waitFor" && action !== "expect") err(`${at}.state`, `state belongs to a waitFor or expect step, not a ${action} step`);
-        else if (!STATES.has(String(s2.state))) err(`${at}.state`, `state must be one of ${[...STATES].join(", ")}`);
-      }
-      if (s2.timeoutMs !== void 0 && (!Number.isInteger(s2.timeoutMs) || s2.timeoutMs <= 0 || s2.timeoutMs > MAX_TIMEOUT))
-        err(`${at}.timeoutMs`, `timeoutMs must be an integer between 1 and ${MAX_TIMEOUT}`);
-      if (s2.note !== void 0 && typeof s2.note !== "string") err(`${at}.note`, "note must be a string");
-    });
-  if (issues.length) return { ok: false, issues };
-  const { $schema: _schema, ...journey } = raw;
-  return { ok: true, issues, journey };
-}
-function targetLabel(t3) {
-  if (!t3) return "";
-  if ("role" in t3) return t3.name ? `${t3.role} "${t3.name}"` : t3.role;
-  if ("label" in t3) return `label "${t3.label}"`;
-  if ("text" in t3) return `text "${t3.text}"`;
-  return `css ${t3.css}`;
-}
-function stepLabel(s2) {
-  if (s2.action === "goto") return `goto ${s2.url}`;
-  if (s2.action === "press") return `press ${s2.key}${s2.target ? ` on ${targetLabel(s2.target)}` : ""}`;
-  const value = s2.action === "fill" || s2.action === "select" ? ` = "${s2.value}"` : "";
-  const state = s2.state && s2.state !== "visible" ? ` (${s2.state})` : "";
-  return `${s2.action} ${targetLabel(s2.target)}${value}${state}`;
-}
-function stepPageId(journey, n, s2) {
-  let words2 = stepLabel(s2);
-  if (n === 0) words2 = "start";
-  else if (s2.action === "goto") {
-    try {
-      const u2 = new URL(s2.url ?? "", "http://x.invalid");
-      words2 = `goto ${u2.pathname}${u2.hash}`;
-    } catch {
-    }
-  }
-  const slug3 = words2.normalize("NFD").replace(new RegExp("\\p{Diacritic}", "gu"), "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
-  return `${journey}-${String(n).padStart(2, "0")}${slug3 ? `-${slug3}` : ""}`;
-}
-function listJourneyFiles(root) {
-  const dir = join16(root, JOURNEYS_DIR);
-  if (!existsSync17(dir)) return [];
-  return readdirSync3(dir).filter((f2) => f2.endsWith(".json")).sort().map((f2) => {
-    const file = `${JOURNEYS_DIR}/${f2}`;
-    let validation;
-    try {
-      validation = validateJourney(JSON.parse(readFileSync13(join16(dir, f2), "utf8")));
-    } catch (e) {
-      validation = { ok: false, issues: [{ path: "", message: `not valid JSON: ${e instanceof Error ? e.message : String(e)}` }] };
-    }
-    return { file, base: f2.replace(/\.json$/, ""), validation };
-  });
-}
-function duplicateJourneyNames(files) {
-  const byName = /* @__PURE__ */ new Map();
-  for (const f2 of files) {
-    const name = f2.validation.journey?.name;
-    if (name) byName.set(name, [...byName.get(name) ?? [], f2.file]);
-  }
-  return new Map([...byName].filter(([, list]) => list.length > 1));
-}
-function readJourneyRuns(root) {
-  const file = join16(root, JOURNEY_RUNS_FILE);
-  if (!existsSync17(file)) return void 0;
-  try {
-    const raw = JSON.parse(readFileSync13(file, "utf8"));
-    if (!Array.isArray(raw.journeys)) return void 0;
-    return { v: 1, journeys: raw.journeys.filter((j) => isObj2(j) && typeof j.name === "string" && Array.isArray(j.steps)) };
-  } catch {
-    return void 0;
-  }
-}
-function writeJourneyRuns(root, records) {
-  const file = join16(root, JOURNEY_RUNS_FILE);
-  const byName = new Map((readJourneyRuns(root)?.journeys ?? []).map((j) => [j.name, j]));
-  for (const r2 of records) byName.set(r2.name, r2);
-  const journeys = [...byName.values()].sort((a2, b) => a2.name.localeCompare(b.name));
-  mkdirSync6(dirname11(file), { recursive: true });
-  writeFileSync6(file, `${JSON.stringify({ v: 1, journeys }, null, 2)}
-`);
-  return file;
-}
-function notRunRecord(file, journey, base, reason) {
-  const steps = (journey?.steps ?? []).map((s2, i) => ({ n: i + 1, action: s2.action, label: stepLabel(s2), status: "not-run" }));
-  return {
-    name: journey?.name ?? base,
-    file,
-    keyboard: journey?.keyboardOnly === true,
-    status: "not-run",
-    ...reason ? { reason } : {},
-    steps
-  };
-}
-function journeyScopeFor(root) {
-  const files = listJourneyFiles(root);
-  const runs = readJourneyRuns(root)?.journeys ?? [];
-  if (!files.length && !runs.length) return void 0;
-  const byName = new Map(runs.map((r2) => [r2.name, r2]));
-  const out = [];
-  const seen = /* @__PURE__ */ new Set();
-  for (const f2 of files) {
-    const j = f2.validation.journey;
-    const name = j?.name ?? f2.base;
-    seen.add(name);
-    if (!j) {
-      out.push(
-        notRunRecord(
-          f2.file,
-          void 0,
-          f2.base,
-          `invalid journey file: ${f2.validation.issues.map((i) => i.path ? `${i.path}: ${i.message}` : i.message).join("; ")}`
-        )
-      );
-      continue;
-    }
-    out.push(byName.get(name) ?? notRunRecord(f2.file, j, f2.base));
-  }
-  for (const r2 of runs) if (!seen.has(r2.name)) out.push(r2);
-  return { manifest: JOURNEY_RUNS_FILE, journeys: out.sort((a2, b) => a2.name.localeCompare(b.name)) };
-}
-
-// src/collection.ts
-var INITIAL_STATE = "initial";
-var journeyState = (journey, step) => `${journey}#${step}`;
-var PROBED_SCS = Object.keys(PROBE_KEYS).filter((sc) => sc !== "4.1.3");
-var EXPECTED = [
-  "dom.html",
-  "doctype",
-  "styles.json",
-  "boxes.json",
-  "css.json",
-  "screen.png",
-  "axe.json",
-  ...PROBED_SCS.map((sc) => `probe:${sc}`),
-  "scripts.json",
-  "axtree.json",
-  "sr.json",
-  "media.json"
-];
-var FLASH = "media:flash";
-var fileOf = (artefact) => artefact.startsWith("probe:") ? "probes.json" : artefact === FLASH ? "media.json" : artefact === "doctype" ? "meta.json" : artefact;
-var CUT_SHORT = /within \d+ ?ms|time[ds]?[ -]?out|\bbudget of\b/i;
-var INTERACTIONS = /* @__PURE__ */ new Set(["click", "fill", "press", "select", "check"]);
-var PNG_HEAD = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-function rendersNothing(dom) {
-  const body = dom.replace(/<!--[\s\S]*?-->/g, "").replace(/<(head|script|style|template|noscript)\b[\s\S]*?<\/\1\s*>/gi, "");
-  return !/<(img|svg|video|audio|canvas|iframe|object|embed|input|button|select|textarea)\b/i.test(body) && !body.replace(/<[^>]*>/g, "").trim();
-}
-function readManifest(dir) {
-  if (!existsSync18(join17(dir, MANIFEST_FILE))) return void 0;
-  try {
-    const m3 = JSON.parse(readFileSync14(join17(dir, MANIFEST_FILE), "utf8"));
-    if (m3.v > MANIFEST_VERSION || typeof m3.artefacts !== "object" || m3.artefacts === null || evidenceId(m3) !== m3.evidence) return "corrupt";
-    return m3;
-  } catch {
-    return "corrupt";
-  }
-}
-function inspect(root, id, owners) {
-  const dir = join17(root, PAGES_DIR, id);
-  const out = { page: id, present: [], reasons: [] };
-  const why = (code2, artefact, detail) => {
-    out.reasons.push({ code: code2, ...artefact ? { artefact } : {}, ...detail ? { detail: detail.replace(/[`\s]+/g, " ").slice(0, 300) } : {} });
-  };
-  if (!existsSync18(dir)) {
-    why("absent");
-    return out;
-  }
-  const files = /* @__PURE__ */ new Map();
-  for (const f2 of SNAPSHOT_FILES) {
-    try {
-      files.set(f2, readFileSync14(join17(dir, f2)));
-    } catch {
-    }
-  }
-  const manifest = readManifest(dir);
-  if (manifest === void 0) why("no-manifest");
-  else if (manifest === "corrupt") why("corrupt", void 0, MANIFEST_FILE);
-  else {
-    out.evidence = manifest.evidence;
-    if (manifest.page !== id) why("mismatch", void 0, `${MANIFEST_FILE}: ${manifest.page}`);
-    for (const [f2, a2] of Object.entries(manifest.artefacts)) {
-      const bytes = files.get(f2);
-      if (!bytes) why("absent", f2);
-      else if (sha256(bytes) !== a2.sha256) {
-        const owner = owners.get(sha256(bytes));
-        why("mismatch", f2, owner && owner !== id ? `collected for ${owner}` : "edited or replaced since the collection");
-      }
-    }
-    for (const f2 of files.keys()) if (!manifest.artefacts[f2]) why("stale", f2, "not written by this collection");
-  }
-  const faulty = (f2) => out.reasons.some((r2) => r2.artefact === f2);
-  const json = (f2) => {
-    const bytes = files.get(f2);
-    if (!bytes) return void 0;
-    try {
-      return JSON.parse(bytes.toString("utf8"));
-    } catch {
-      return null;
-    }
-  };
-  const credit = (f2, readable, also = [f2]) => {
-    if (!files.has(f2)) return false;
-    if (!readable) why("corrupt", f2);
-    if (faulty(f2)) return false;
-    out.present.push(...also);
-    return true;
-  };
-  const meta2 = validateSnapshotMeta(json("meta.json") ?? null);
-  if (!meta2.ok || !meta2.meta) why("corrupt", void 0, "meta.json");
-  else {
-    const m3 = meta2.meta;
-    if (m3.id !== id) why("mismatch", void 0, `meta.json: ${m3.id}`);
-    if (faulty("meta.json")) why("mismatch", void 0, "meta.json");
-    Object.assign(out, {
-      url: m3.url,
-      ...m3.viewport ? { viewport: m3.viewport } : {},
-      ...m3.capturedAt ? { capturedAt: m3.capturedAt } : {},
-      ...m3.journey ? { journey: m3.journey } : {}
-    });
-    if (m3.doctype !== void 0) out.present.push("doctype");
-    if (m3.loading?.length) why("loading", void 0, m3.loading.join(", "));
-    const placeholders2 = m3.consentMarkers?.filter((c) => c.startsWith("placeholder"));
-    if (placeholders2?.length) why("consent", "media.json", placeholders2.join(", "));
-  }
-  const dom = files.get("dom.html")?.toString("utf8");
-  if (dom === void 0) {
-    if (!faulty("dom.html")) why("absent", "dom.html");
-  } else {
-    const prov = parseCaptureProvenance(dom);
-    if (prov?.page && prov.page !== id) why("mismatch", "dom.html", `collected for ${prov.page}`);
-    else if (!dom.trim() || rendersNothing(dom)) why("empty", "dom.html");
-    else if (!/<\/html>\s*$/i.test(dom)) why("truncated", "dom.html");
-    credit("dom.html", true);
-  }
-  const doc = dom === void 0 ? void 0 : parseHtml(dom, "snapshot");
-  for (const f2 of ["styles.json", "boxes.json"]) {
-    const d2 = json(f2);
-    const readable = Array.isArray(d2?.entries);
-    if (readable && doc && !align(doc, d2.entries)) why("mismatch", f2, "measured on another DOM");
-    else if (d2?.truncated) why("truncated", f2);
-    credit(f2, readable);
-  }
-  const css = json("css.json");
-  if (css?.unreadable) why("truncated", "css.json", `${css.unreadable} unreadable stylesheet(s)`);
-  credit("css.json", Array.isArray(css?.rules));
-  const axe = json("axe.json");
-  if (axe && axe.ran !== true) why("probe-skipped", "axe.json");
-  credit("axe.json", Array.isArray(axe?.violations));
-  const probes = json("probes.json");
-  if (credit("probes.json", !!probes && typeof probes === "object", [])) {
-    const old = (probes.v ?? 1) < PROBES_VERSION;
-    for (const [sc, keys] of Object.entries(PROBE_KEYS)) {
-      const hits = keys.some((k) => probes[k]?.length);
-      const probed = Array.isArray(probes.probed) && probes.probed.includes(sc);
-      if (probed && old && WALK_DEPENDENT_SCS.includes(sc)) why("legacy-format", `probe:${sc}`);
-      else if (probed || hits) out.present.push(`probe:${sc}`);
-    }
-    if (probes.reflow?.width && probes.reflow.width > 320) why("mismatch", "probe:1.4.10", `measured at ${probes.reflow.width}px, not 320px`);
-    for (const s2 of Array.isArray(probes.skipped) ? probes.skipped : []) why(CUT_SHORT.test(s2.why) ? "timeout" : "probe-skipped", `probe:${s2.sc}`, s2.why);
-  }
-  const scripts = asScriptsDigest(json("scripts.json"));
-  if (scripts?.collected === "none") why("probe-skipped", "scripts.json", scripts.why);
-  if (scripts?.truncated || scripts?.invalid) why("truncated", "scripts.json", Object.keys({ ...scripts.truncated, ...scripts.invalid }).join(", "));
-  credit("scripts.json", !!scripts);
-  credit("axtree.json", !!json("axtree.json"));
-  const sr = readSr(dir);
-  if (sr?.truncated) why("truncated", "sr.json");
-  credit("sr.json", !!sr);
-  const media = readMedia(dir);
-  if (credit("media.json", !!media) && !out.journey) {
-    if (media.flash && media.flash.outcome !== "undersampled") out.present.push(FLASH);
-    else if (media.flash || media.flashSkipped)
-      why(CUT_SHORT.test(media.flashSkipped ?? "") ? "timeout" : "probe-skipped", FLASH, media.flashSkipped ?? "undersampled");
-  }
-  for (const f2 of ["screen.png", "screen-full.png", "screen-320.png"]) {
-    const png = files.get(f2);
-    const readable = !!png?.subarray(0, 8).equals(PNG_HEAD);
-    if (readable && png.subarray(-8, -4).toString("latin1") !== "IEND") why("truncated", f2);
-    credit(f2, readable);
-  }
-  return out;
-}
-var same = (a2, b) => a2.code === b.code && a2.artefact === b.artefact;
-function settle(e) {
-  const present = [...new Set(e.present)].sort();
-  const reasons = [...e.reasons];
-  if (existing(reasons)) {
-    const silent = e.expected.filter((x2) => !present.includes(x2) && !reasons.some((r2) => r2.artefact === x2 || r2.artefact === fileOf(x2)));
-    const nameOf2 = (x2) => present.some((p2) => fileOf(p2) === fileOf(x2)) || x2 === "doctype" ? x2 : fileOf(x2);
-    for (const artefact of new Set(silent.map(nameOf2))) reasons.push({ code: "not-collected", artefact });
-  }
-  const whole = reasons.filter((r2) => !r2.artefact).map((r2) => r2.code);
-  const status = whole.some((c) => c === "absent" || c === "not-reached" || c === "timeout" || c === "not-collected") ? "missing" : whole.some((c) => c === "corrupt" || c === "mismatch") || reasons.some((r2) => r2.artefact === "dom.html" && r2.code !== "truncated" && r2.code !== "empty") ? "error" : reasons.length ? "partial" : "complete";
-  const { page, state, parent, interacted, url, viewport, capturedAt, evidence, expected } = e;
-  return {
-    page,
-    state,
-    ...parent ? { parent } : {},
-    ...interacted ? { interacted } : {},
-    ...url ? { url } : {},
-    ...viewport ? { viewport } : {},
-    ...capturedAt ? { capturedAt } : {},
-    ...evidence ? { evidence } : {},
-    status,
-    expected,
-    present,
-    reasons
-  };
-}
-var existing = (reasons) => !reasons.some((r2) => !r2.artefact && (r2.code === "absent" || r2.code === "not-reached" || r2.code === "timeout" || r2.code === "not-collected"));
-var overall = (entries) => {
-  const has2 = (s2) => entries.some((e) => e.status === s2);
-  if (entries.every((e) => e.status === "complete")) return "complete";
-  if (entries.every((e) => e.status === "missing")) return "missing";
-  return has2("error") ? "error" : "partial";
-};
-function snapshotIds(root) {
-  try {
-    return readdirSync4(join17(root, PAGES_DIR), { withFileTypes: true }).filter((d2) => d2.isDirectory()).map((d2) => d2.name).sort();
-  } catch {
-    return [];
-  }
-}
-function ownersOf(root, ids2) {
-  const owners = /* @__PURE__ */ new Map();
-  for (const id of ids2) {
-    const m3 = readManifest(join17(root, PAGES_DIR, id));
-    if (m3 && m3 !== "corrupt") {
-      for (const a2 of Object.values(m3.artefacts)) if (!owners.has(a2.sha256)) owners.set(a2.sha256, m3.page);
-    }
-  }
-  return owners;
-}
-var address = (url) => url.split("#")[0];
-var pathOf2 = (url) => {
-  try {
-    return new URL(url, "http://x.invalid").pathname.replace(/\/+$/, "");
-  } catch {
-    return void 0;
-  }
-};
-function buildCollection(audit, root) {
-  const ids2 = snapshotIds(root);
-  const owners = ownersOf(root, ids2);
-  const journeys = (audit.scope.journeys ?? journeyScopeFor(root))?.journeys ?? [];
-  const stepAt = (j, n) => j?.steps.find((s2) => s2.n === n);
-  const read = audit.scope.pagesAudited;
-  const refused = new Map((audit.scope.redirected ?? []).map((r2) => [r2.id, r2]));
-  const refusal = (id) => {
-    const r2 = refused.get(id);
-    return r2 && (r2.detail ?? (r2.status ? `HTTP ${r2.status}` : `redirected to ${r2.landed}`));
-  };
-  const entries = [];
-  for (const id of ids2) {
-    const { journey, ...found } = inspect(root, id, owners);
-    const declared = journeys.flatMap((j) => j.steps.filter((s2) => s2.page === id).map((s2) => ({ j, s: s2 })))[0];
-    const at = journey ?? (declared ? { name: declared.j.name, step: declared.s.n } : void 0);
-    if (declared && (journey?.name !== declared.j.name || journey.step !== declared.s.n))
-      found.reasons.push({ code: "mismatch", detail: "meta.json: journey" });
-    const replayed = journey ? journeys.find((j) => j.name === journey.name) : void 0;
-    if (replayed && replayed.status !== "not-run" && !declared) found.reasons.push({ code: "stale", detail: "not recorded by the last replay of the journey" });
-    const why = refusal(id);
-    if (why && !journey) found.reasons.push({ code: "stale", detail: `the last scan did not reach this page: ${why}` });
-    if (read && !read.includes(id)) found.reasons.push({ code: "not-read" });
-    entries.push({ ...found, state: at ? journeyState(at.name, at.step) : INITIAL_STATE, expected: at ? EXPECTED : [...EXPECTED, FLASH] });
-  }
-  let sample = audit.scope.sample?.pages.map((p2) => ({ id: p2.id, url: p2.url })) ?? [];
-  try {
-    sample = [...sample, ...(loadConfig(root)?.sample?.pages ?? []).map((p2) => ({ id: p2.id, url: p2.url }))];
-  } catch {
-  }
-  const known = new Set(entries.map((e) => e.page));
-  const urls = new Set(entries.filter((e) => e.state === INITIAL_STATE && e.url).map((e) => address(e.url)));
-  for (const p2 of sample) {
-    if (known.has(p2.id) || p2.url && urls.has(address(p2.url))) continue;
-    known.add(p2.id);
-    const detail = refusal(p2.id);
-    const code2 = !detail ? "not-collected" : CUT_SHORT.test(detail) ? "timeout" : "not-reached";
-    const expected = [...EXPECTED, FLASH];
-    entries.push({
-      page: p2.id,
-      state: INITIAL_STATE,
-      ...p2.url ? { url: p2.url } : {},
-      expected,
-      present: [],
-      reasons: [{ code: code2, ...detail ? { detail } : {} }]
-    });
-  }
-  const initial = entries.filter((e) => e.state === INITIAL_STATE && e.url);
-  const starts = new Map(
-    listJourneyFiles(root).flatMap((f2) => f2.validation.journey ? [[f2.validation.journey.name, f2.validation.journey.startUrl]] : [])
-  );
-  const states = new Map(entries.filter((e) => e.state !== INITIAL_STATE).map((e) => [e.state, e]));
-  for (const e of states.values()) {
-    const parent = initial.find((p2) => e.url && address(p2.url) === address(e.url));
-    if (parent) e.parent = parent.page;
-    const [name, n] = e.state.split("#");
-    const j = journeys.find((x2) => x2.name === name);
-    if (j?.steps.some((s2) => s2.n <= Number(n) && INTERACTIONS.has(s2.action))) e.interacted = true;
-  }
-  for (const j of journeys) {
-    const start = starts.get(j.name);
-    let parent = start === void 0 ? void 0 : initial.find((p2) => pathOf2(p2.url) === pathOf2(start))?.page;
-    const steps = j.steps.length ? j.steps : [{ n: 0, action: "goto", label: "", status: j.status }];
-    for (const s2 of steps) {
-      const state = journeyState(j.name, s2.n);
-      const here = states.get(state);
-      if (here) {
-        parent = here.parent ?? here.page;
-        continue;
-      }
-      const reason = stepAt(j, s2.n)?.reason;
-      const detail = reason ?? j.reason;
-      entries.push({
-        page: s2.page ?? `${j.name}-${String(s2.n).padStart(2, "0")}`,
-        state,
-        ...parent ? { parent } : {},
-        expected: EXPECTED,
-        present: [],
-        reasons: [
-          {
-            code: s2.status === "done" ? s2.page ? "absent" : "not-collected" : reason && CUT_SHORT.test(reason) ? "timeout" : "not-reached",
-            ...detail && s2.status !== "done" ? { detail } : {}
-          }
-        ]
-      });
-    }
-  }
-  if (!entries.length) return void 0;
-  const settled = entries.map(settle);
-  return { v: 1, status: overall(settled), entries: settled };
-}
-function recheckCollection(audit, root = ".") {
-  const diag = audit.scope.collection;
-  if (!diag || !existsSync18(join17(root, PAGES_DIR))) return diag;
-  const owners = ownersOf(root, snapshotIds(root));
-  const entries = diag.entries.map((e) => {
-    if (e.status === "missing") return e;
-    const now = inspect(root, e.page, owners);
-    const added = now.reasons.filter((r2) => !e.reasons.some((x2) => same(x2, r2)));
-    if (now.evidence !== e.evidence) added.unshift({ code: "changed" });
-    return added.length ? settle({ ...e, present: e.present.filter((x2) => now.present.includes(x2)), reasons: [...e.reasons, ...added] }) : e;
-  });
-  return { v: 1, status: overall(entries), entries };
-}
-var isOutdated = (r2) => r2.code === "changed" || r2.code === "stale" || r2.code === "absent" || r2.code === "mismatch" && !r2.artefact?.startsWith("probe:");
-function outdatedPages(audit) {
-  const entries = audit.scope.collection?.entries ?? [];
-  return new Set(entries.filter((e) => e.reasons.some(isOutdated)).map((e) => e.parent ?? e.page));
-}
-var INTERACTION = "interaction";
-var ALSO_NEEDS = {
-  wcag: { "3.2.1": [INTERACTION], "3.2.2": [INTERACTION], "3.3.1": [INTERACTION], "3.3.3": [INTERACTION], "3.3.4": [INTERACTION] },
-  rgaa: {
-    "4.8": ["sr.json", "screen.png"],
-    "4.11": [INTERACTION],
-    "4.12": [INTERACTION, "scripts.json"],
-    "4.13": [INTERACTION, "sr.json"],
-    "7.4": [INTERACTION, "scripts.json"],
-    "11.10": [INTERACTION],
-    "11.11": [INTERACTION],
-    "11.12": [INTERACTION]
-  }
-};
-function evidenceOfSubject(id) {
-  const [kind, what] = id.split(":");
-  if (kind === "rendered") {
-    if (what === "4.1.3") return [`probe:4.1.3|${INTERACTION}`];
-    if (what && PROBE_KEYS[what]) return [`probe:${what}`];
-    return [what === "1.3.4" ? "css.json" : "styles.json"];
-  }
-  if (kind === "behaviour") return ["scripts.json"];
-  if (kind === "sr") return ["sr.json"];
-  if (kind === "temporalMedia") return ["media.json"];
-  if (kind === "flashes") return ["media.json", FLASH];
-  if (kind === "computedColours") return ["styles.json"];
-  return kind === "doctype" ? ["doctype"] : [];
-}
-function requiredEvidence(standard, test) {
-  let subjects;
-  let also;
-  let scs = [test];
-  let staticTest = false;
-  if (isCore(standard)) {
-    if (!getSC(test)) return void 0;
-    subjects = subjectsForSc(test);
-    also = ALSO_NEEDS.wcag[test] ?? [];
-  } else {
-    const pack = loadPack(standard);
-    const dot = test.lastIndexOf(".");
-    const whole = getCriterion(pack, test);
-    const id = whole ? test : test.slice(0, dot);
-    const n = whole ? void 0 : test.slice(dot + 1);
-    const pc = whole ?? getCriterion(pack, id);
-    if (!pc || n !== void 0 && !pc.tests?.[n]) return void 0;
-    scs = pc.wcag;
-    subjects = subjectsForPackCriterion(standard, id, scs);
-    const own = ALSO_NEEDS[standard];
-    also = own ? own[id] ?? [] : scs.flatMap((sc) => ALSO_NEEDS.wcag[sc] ?? []);
-    staticTest = n !== void 0 && pc.automation?.tests[n] === "static";
-  }
-  const needs = subjects.flatMap(evidenceOfSubject);
-  return [.../* @__PURE__ */ new Set(["dom.html", ...staticTest ? needs.filter((x2) => x2.startsWith("probe:")) : needs, ...also])];
-}
-function collectionFor(audit, q3) {
-  const required = requiredEvidence(q3.standard, q3.test) ?? [];
-  const entries = audit.scope.collection?.entries ?? [];
-  const entry2 = entries.find(
-    (e) => q3.state === void 0 ? e.page === q3.page : e.state === q3.state && (e.page === q3.page || e.parent === q3.page || !e.parent && e.status === "missing")
-  );
-  if (!entry2 || !required.length)
-    return {
-      sufficient: false,
-      status: entry2?.status ?? "missing",
-      required,
-      missing: required,
-      reasons: [{ code: "not-collected", detail: required.length ? "no collection diagnostic for this page and state" : `unknown test ${q3.test}` }],
-      evidence: []
-    };
-  const reasons = [];
-  const explain = (e, list) => {
-    for (const r2 of list)
-      if (!reasons.some((x2) => same(x2, r2) && x2.page === e.page && x2.state === e.state)) reasons.push({ ...r2, page: e.page, state: e.state });
-  };
-  const whole = (e) => e.reasons.filter((r2) => !r2.artefact);
-  const against = (e, x2) => {
-    const found = e.reasons.filter((r2) => r2.artefact === x2 || r2.artefact === fileOf(x2));
-    return found.length || e.present.includes(x2) ? found : [{ code: "not-collected", artefact: x2 }];
-  };
-  const used = /* @__PURE__ */ new Set([entry2]);
-  const interaction = () => {
-    if (entry2.interacted) return true;
-    const states = q3.state === void 0 && entry2.state === INITIAL_STATE ? entries.filter((e) => e.state !== INITIAL_STATE) : [];
-    const here = states.filter((e) => e.parent === entry2.page || !e.parent && e.status === "missing");
-    const open = here.filter((e) => whole(e).length || against(e, "dom.html").length);
-    for (const e of open) explain(e, [...whole(e), ...whole(e).length ? [] : against(e, "dom.html")]);
-    const done = here.filter((e) => e.interacted);
-    if (!done.length) explain(entry2, [{ code: "not-collected", artefact: INTERACTION }]);
-    for (const e of done) used.add(e);
-    return done.length > 0 && !open.length;
-  };
-  explain(entry2, whole(entry2));
-  const missing = required.filter((need) => {
-    const options = need.split("|");
-    const direct = options.filter((o) => o !== INTERACTION);
-    if (!whole(entry2).length && direct.some((o) => !against(entry2, o).length)) return false;
-    if (options.includes(INTERACTION) && interaction()) return false;
-    for (const o of direct) explain(entry2, against(entry2, o));
-    return true;
-  });
-  const blocked = whole(entry2).length > 0;
-  if (q3.viewport !== void 0) {
-    const widthOf = (x2) => x2 === "probe:1.4.10" ? 320 : entry2.viewport?.width;
-    const measured2 = required.filter((x2) => x2 !== "dom.html");
-    for (const x2 of measured2.length ? measured2 : required) {
-      if (widthOf(x2) === q3.viewport || missing.includes(x2)) continue;
-      missing.push(x2);
-      explain(entry2, [{ code: "mismatch", artefact: x2, detail: `collected at ${widthOf(x2) ?? "an unrecorded"}px, not ${q3.viewport}px` }]);
-    }
-  }
-  return {
-    sufficient: !blocked && !missing.length,
-    status: entry2.status,
-    required,
-    missing: blocked ? required : missing,
-    reasons,
-    evidence: [...used].flatMap((e) => e.evidence ? [e.evidence] : [])
-  };
-}
-var L5 = {
-  fr: {
-    status: { complete: "compl\xE8te", partial: "partielle", missing: "manquante", error: "en erreur" },
-    code: {
-      absent: "supprim\xE9e depuis la collecte",
-      "not-collected": "non collect\xE9e",
-      empty: "vide",
-      truncated: "tronqu\xE9e",
-      corrupt: "illisible",
-      mismatch: "incoh\xE9rente",
-      stale: "p\xE9rim\xE9e (collecte pr\xE9c\xE9dente)",
-      changed: "recollect\xE9e depuis l'audit",
-      loading: "chargement non termin\xE9",
-      consent: "contenu tiers bloqu\xE9 faute de consentement",
-      timeout: "d\xE9lai d\xE9pass\xE9",
-      "probe-skipped": "mesure non faite",
-      "not-reached": "\xE9tat non atteint",
-      "not-read": "pr\xE9sente mais non lue par cet audit",
-      "no-manifest": "sans manifeste (ancien format ou collecte interrompue)",
-      "legacy-format": "ancien format"
-    },
-    initial: "\xE9tat initial",
-    line: (n, parts) => `Collecte des preuves : ${n} page(s) et \xE9tat(s) attendus \u2014 ${parts}.`,
-    title: "J. Collecte des preuves \u2014 int\xE9grit\xE9 et compl\xE9tude",
-    short: "Collecte des preuves",
-    intro: "Ce tableau qualifie les preuves, pas les crit\xE8res : une collecte compl\xE8te ne vaut pas conformit\xE9, et une preuve manquante ne rend aucun crit\xE8re non applicable. Une non-conformit\xE9 d\xE9montr\xE9e reste \xE9tablie. \xAB Tests non couverts \xBB liste les crit\xE8res dont les preuves requises n'ont pas toutes \xE9t\xE9 collect\xE9es pour cette page et cet \xE9tat.",
-    columns: ["Page", "\xC9tat", "Viewport", "Collecte", "Motifs", "Tests non couverts"],
-    all: "tous",
-    none: "aucun"
-  },
-  en: {
-    status: { complete: "complete", partial: "partial", missing: "missing", error: "error" },
-    code: {
-      absent: "deleted since the collection",
-      "not-collected": "not collected",
-      empty: "empty",
-      truncated: "truncated",
-      corrupt: "unreadable",
-      mismatch: "inconsistent",
-      stale: "stale (an earlier collection)",
-      changed: "collected again since the audit",
-      loading: "still loading",
-      consent: "third-party content blocked without consent",
-      timeout: "timed out",
-      "probe-skipped": "not measured",
-      "not-reached": "state not reached",
-      "not-read": "on disk but not read by this audit",
-      "no-manifest": "no manifest (older format, or an interrupted collection)",
-      "legacy-format": "older format"
-    },
-    initial: "initial state",
-    line: (n, parts) => `Evidence collection: ${n} page(s) and state(s) expected \u2014 ${parts}.`,
-    title: "J. Evidence collection \u2014 integrity and completeness",
-    short: "Evidence collection",
-    intro: "This table qualifies the evidence, not the criteria: a complete collection is not conformity, and missing evidence makes no criterion not applicable. A demonstrated non-conformity stands. \u201CTests not covered\u201D lists the criteria whose required evidence was not all collected for this page and state.",
-    columns: ["Page", "State", "Viewport", "Collection", "Reasons", "Tests not covered"],
-    all: "all",
-    none: "none"
-  }
-};
-var STATUSES = ["complete", "partial", "missing", "error"];
-function reasonText(e, lang) {
-  const s2 = L5[lang];
-  const fr2 = lang === "fr";
-  const byCode = /* @__PURE__ */ new Map();
-  for (const r2 of e.reasons) {
-    const artefact = r2.artefact ? `\`${r2.artefact}\`` : "";
-    const what = artefact && r2.detail ? `${artefact} (${r2.detail})` : artefact || (r2.detail ?? "");
-    byCode.set(r2.code, [...byCode.get(r2.code) ?? [], ...what ? [what] : []]);
-  }
-  return [...byCode].map(([code2, what]) => s2.code[code2] + (what.length ? (fr2 ? " : " : ": ") + what.join(", ") : "")).join(fr2 ? " ; " : "; ");
-}
-function collectionLine(diag, lang) {
-  const parts = STATUSES.flatMap((st) => {
-    const n = diag.entries.filter((e) => e.status === st).length;
-    return n ? [`${n} ${L5[lang].status[st]}`] : [];
-  });
-  return L5[lang].line(diag.entries.length, parts.join(", "));
-}
-function collectionLines(diag, lang, max = 20) {
-  const open = diag.entries.filter((e) => e.status !== "complete");
-  const shown = open.slice(0, max).map((e) => {
-    const state = e.state === INITIAL_STATE ? "" : ` [${e.state}]`;
-    return `  - ${e.page}${state} \u2014 ${L5[lang].status[e.status]} \u2014 ${reasonText(e, lang)}`;
-  });
-  return [collectionLine(diag, lang), ...shown, ...open.length > shown.length ? [`  \u2026 +${open.length - shown.length}`] : []];
-}
-function collectionModel(audit, standard, lang) {
-  const diag = audit.scope.collection;
-  if (!diag) return void 0;
-  const s2 = L5[lang];
-  const ids2 = isCore(standard) ? allSC().map((c) => c.sc) : allCriteria(loadPack(standard)).map((c) => c.id);
-  const rows = diag.entries.map((e) => {
-    const q3 = { standard, page: e.page, ...e.state === INITIAL_STATE ? {} : { state: e.state } };
-    const open = ids2.filter((test) => !collectionFor(audit, { ...q3, test }).sufficient);
-    return [
-      e.page,
-      e.state === INITIAL_STATE ? s2.initial : e.state,
-      e.viewport ? `${e.viewport.width}\xD7${e.viewport.height}` : "\u2014",
-      s2.status[e.status],
-      reasonText(e, lang) || "\u2014",
-      open.length === ids2.length ? s2.all : open.length ? open.map((id) => `\`${id}\``).join(" \xB7 ") : s2.none
-    ];
-  });
-  return { title: s2.title, short: s2.short, line: collectionLine(diag, lang), intro: s2.intro, columns: s2.columns, rows };
-}
-
 // src/pages-report.ts
 var PAGES_REPORT_MARKER = "ultra11y:pages-report";
 function pagesReportMarker(standard) {
@@ -58411,7 +58774,7 @@ function isPagesReport(md) {
   return md.slice(0, 400).includes(`<!-- ${PAGES_REPORT_MARKER}`);
 }
 var MARK2 = { C: "C", NC: "NC", NA: "\u2014", manual: "?" };
-var L6 = {
+var L7 = {
   fr: {
     docTitle: "Rapport d'accessibilit\xE9 page par page",
     indexTitle: "Rapport page par page \u2014 index",
@@ -58562,7 +58925,7 @@ function pagesForStandard(result, pages, standard, lang) {
   });
 }
 function pageTallyNote(t3, lang) {
-  return L6[lang].tally(t3.c, t3.nc, t3.na, t3.manual);
+  return L7[lang].tally(t3.c, t3.nc, t3.na, t3.manual);
 }
 function pageCoverage(rows) {
   return { decided: conformanceRate(tallyRows(rows)).decided, total: rows.length };
@@ -58575,10 +58938,10 @@ function pageStanding(rows, conformity, lang) {
   return rate ? formatRate(rate.pct, rate.validated, rate.applicable) : pageCounts(tallyRows(rows), lang);
 }
 function renderPageReport(result, page, opts = {}) {
-  const standard = opts.standard ?? CORE2;
+  const standard = opts.standard ?? CORE;
   const lang = opts.lang ?? "en";
   const h3 = opts.heading ?? "##";
-  const s2 = L6[lang];
+  const s2 = L7[lang];
   const out = [];
   out.push(`${h3} ${pageLabel(page, lang)}${page.auth ? " \u{1F512}" : ""}`, "");
   const meta2 = [];
@@ -58632,7 +58995,7 @@ function renderPageReport(result, page, opts = {}) {
   return out.join("\n");
 }
 function header2(result, pages, standard, lang, title) {
-  const s2 = L6[lang];
+  const s2 = L7[lang];
   const states = pages.filter((p2) => p2.kind === "journey-state").length;
   const outOfSample = pages.filter((p2) => p2.kind === "out-of-sample").length;
   return [
@@ -58650,9 +59013,9 @@ function header2(result, pages, standard, lang, title) {
   ];
 }
 function renderPagesIndex(result, pages, opts = {}) {
-  const standard = opts.standard ?? CORE2;
+  const standard = opts.standard ?? CORE;
   const lang = opts.lang ?? "en";
-  const s2 = L6[lang];
+  const s2 = L7[lang];
   const out = header2(result, pages, standard, lang, s2.indexTitle);
   const conformity = conformityStatus(result, standard);
   const rated = conformity.status === "available";
@@ -58674,16 +59037,16 @@ function renderPagesIndex(result, pages, opts = {}) {
   return out.join("\n");
 }
 function renderPagesDocument(result, pages, opts = {}) {
-  const standard = opts.standard ?? CORE2;
+  const standard = opts.standard ?? CORE;
   const lang = opts.lang ?? "en";
   const out = [renderPagesIndex(result, pages, { ...opts, standard, lang })];
   for (const p2 of pages) out.push(renderPageReport(result, p2, { ...opts, standard, lang, heading: "##" }));
   return out.join("\n");
 }
 function renderPageDocument(result, page, opts = {}) {
-  const standard = opts.standard ?? CORE2;
+  const standard = opts.standard ?? CORE;
   const lang = opts.lang ?? "en";
-  const s2 = L6[lang];
+  const s2 = L7[lang];
   const out = [pagesReportMarker(standard), "", `# ${s2.docTitle} \u2014 ${pageLabel(page, lang)}`, "", `- **${s2.date}** : ${result.date}`, ""];
   out.push(renderPageReport(result, page, { ...opts, standard, lang, heading: "##" }));
   return out.join("\n");
@@ -58761,7 +59124,7 @@ function conformityStatus(result, standard) {
     auditors: [...auditors.values()]
   };
 }
-var L7 = {
+var L8 = {
   fr: {
     unavailable: "non valid\xE9 \u2014 taux indisponible",
     noneApplicable: "valid\xE9, aucun crit\xE8re applicable \u2014 taux indisponible",
@@ -58784,10 +59147,10 @@ var L7 = {
   }
 };
 function unavailableLabel(c, lang) {
-  return c.reason === "nothing-applicable" ? L7[lang].noneApplicable : L7[lang].unavailable;
+  return c.reason === "nothing-applicable" ? L8[lang].noneApplicable : L8[lang].unavailable;
 }
 function unavailableReason(c, lang) {
-  const s2 = L7[lang];
+  const s2 = L8[lang];
   return [
     s2.progress(c.humanDecided, c.total, c.open),
     c.reason === "incomplete-scope" ? s2.scope : "",
@@ -58795,14 +59158,14 @@ function unavailableReason(c, lang) {
   ].filter(Boolean).join(" ; ");
 }
 function conformityText(c, lang) {
-  return c.status === "available" ? L7[lang].rate(c.pct, c.validated, c.applicable) : unavailableLabel(c, lang);
+  return c.status === "available" ? L8[lang].rate(c.pct, c.validated, c.applicable) : unavailableLabel(c, lang);
 }
 function conformityNotice(c, lang) {
   return c.status === "available" ? conformityProof(c, lang) : `${unavailableLabel(c, lang)} (${unavailableReason(c, lang)})`;
 }
 function conformityProof(c, lang) {
   const who = c.auditors.map((a2) => a2.organisation ? `${a2.name} (${a2.organisation})` : a2.name).join(", ");
-  return L7[lang].proof(who, c.scope.criteria, c.scope.pages.length, c.date);
+  return L8[lang].proof(who, c.scope.criteria, c.scope.pages.length, c.date);
 }
 
 // src/standards/document.ts
@@ -58864,6 +59227,7 @@ function packAuditDocument(input, packKey, lang) {
       ...d2.decidedBy && !provisionalNa ? { decidedBy: d2.decidedBy } : {},
       ...d2.auditor && !provisionalNa ? { auditor: d2.auditor } : {},
       ...d2.inapplicable && !provisionalNa ? { inapplicable: true } : {},
+      ...d2.refusals?.length ? { refusals: d2.refusals } : {},
       ...pc?.automation ? { automation: pc.automation } : {}
     };
   });
@@ -59312,7 +59676,7 @@ function renderAppMap(r2, standard, rows, lang) {
 import { copyFileSync, existsSync as existsSync20, mkdirSync as mkdirSync8 } from "fs";
 import { join as join19, relative as relative8 } from "path";
 var PER_UNIT_MAX = 8;
-var L8 = {
+var L9 = {
   fr: {
     title: "Rendus visuels des composants (rendu isol\xE9)",
     htmlTitle: "Composants rendus \u2014 instantan\xE9s visuels",
@@ -59381,7 +59745,7 @@ var L8 = {
 var styled = (idx) => idx.styles.status !== "none";
 function unitLabel(u2, lang) {
   const name = u2.kind === "story" ? `${u2.component} \xB7 ${u2.export}` : u2.component;
-  return `${name} (${L8[lang].kind[u2.kind] ?? u2.kind})`;
+  return `${name} (${L9[lang].kind[u2.kind] ?? u2.kind})`;
 }
 function ordered(idx) {
   const counted = (u2) => u2.violations.filter((v2) => v2.counted).length;
@@ -59389,14 +59753,14 @@ function ordered(idx) {
   return [...idx.units].sort((a2, b) => rank(a2) - rank(b) || counted(b) - counted(a2) || a2.file.localeCompare(b.file) || a2.export.localeCompare(b.export));
 }
 function framing(idx, lang) {
-  const s2 = L8[lang];
+  const s2 = L9[lang];
   const done = idx.units.filter((u2) => u2.status === "snapshotted").length;
   const out = [s2.intro(done, idx.browser ?? ""), (s2.styles[idx.styles.status] ?? s2.styles.none)(idx.styles.files.length, idx.styles.skipped.length)];
   if (idx.styles.skipped.length) out.push(s2.skippedList(idx.styles.skipped.map((k) => `\`${k.file}\` (${s2.skippedReason[k.reason] ?? k.reason})`).join(", ")));
   return out;
 }
 function observationLines(u2, lang) {
-  const s2 = L8[lang];
+  const s2 = L9[lang];
   const kept = u2.violations.filter((v2) => v2.counted);
   const page = u2.violations.filter((v2) => v2.setAside === "page-context").length;
   const style = u2.violations.filter((v2) => v2.setAside === "styles").length;
@@ -59410,7 +59774,7 @@ function observationLines(u2, lang) {
   return { head: kept.length ? s2.observations(kept.length) : s2.noObservation, items, tail };
 }
 function renderSnapshotAnnex(idx, lang, outDir) {
-  const s2 = L8[lang];
+  const s2 = L9[lang];
   const cell3 = (t3) => t3.replace(/\n/g, " ");
   const out = [`### ${s2.title}`, ""];
   if (idx.unavailable) {
@@ -59453,7 +59817,7 @@ function renderSnapshotAnnex(idx, lang, outDir) {
 function renderSnapshotBlocks(result, lang, hrefOf, linkedCount = 0) {
   const idx = result.scope.renders?.snapshots;
   if (!idx) return [];
-  const s2 = L8[lang];
+  const s2 = L9[lang];
   const ticks3 = (text) => text.split(/`([^`]+)`/).map((t3, i) => i % 2 ? { text: t3, mono: true } : { text: t3 });
   const blocks = [{ kind: "heading", level: 2, text: s2.htmlTitle, id: "component-renders" }];
   if (idx.unavailable) return [...blocks, { kind: "note", tone: "warn", runs: ticks3(s2.unavailable(idx.unavailable)) }];
@@ -59484,7 +59848,7 @@ var SEV_ORDER2 = ["bloquant", "majeur", "mineur"];
 var PER_PAGE_MAX = 30;
 var averageOfFr = (n) => n > 1 ? `moyenne des taux de conformit\xE9 (conformes \xF7 d\xE9cid\xE9s) des ${n} pages de l'\xE9chantillon` : "taux de conformit\xE9 (conformes \xF7 d\xE9cid\xE9s) de l'unique page de l'\xE9chantillon";
 var averageOfEn = (n) => n > 1 ? `mean of the per-page conformity rates (conforming \xF7 decided) over the ${n} sampled pages` : "conformity rate (conforming \xF7 decided) of the single sampled page";
-var L9 = {
+var L10 = {
   fr: {
     title: (std) => `Rapport d'audit d'accessibilit\xE9 \u2014 ${std}`,
     wcagStd: "WCAG 2.2 niveau AA",
@@ -59547,6 +59911,7 @@ var L9 = {
     naNote: "Rien de ce type dans le p\xE9rim\xE8tre audit\xE9 (aucun tableau, m\xE9dia ou champ, selon le crit\xE8re) : conformes, mais sans rien \xE0 v\xE9rifier. Chaque ligne dit ce qui a \xE9t\xE9 cherch\xE9, pour que l'affirmation reste r\xE9futable.",
     manualTitle: "5. Crit\xE8res \xE0 \xE9valuer (jugement / rendu)",
     manualWarn: "Jugement : `verify --manual` (l'agent d\xE9cide depuis la source, de fa\xE7on gat\xE9e) ; rendu : `scan`. Aucun crit\xE8re n'est marqu\xE9 \xAB conforme \xBB sans justification enregistr\xE9e et gat\xE9e.",
+    refusedTitle: "Conformit\xE9s propos\xE9es et refus\xE9es, faute de preuves collect\xE9es",
     testsToRule: "tests \xE0 trancher",
     manualSummary: (criteria, tests) => `**${criteria} crit\xE8re(s) / ${tests} test(s) restent \xE0 trancher.** Leur statut et leur r\xE9partition S/R/J figurent dans la grille exhaustive (section E).`,
     manualHowTo: "Worklist compl\xE8te (\xE9nonc\xE9s des tests, notes techniques, glossaire) : `verify --manual --in <audit.json> --out <dir>`.",
@@ -59804,6 +60169,7 @@ var L9 = {
     naNote: "Nothing of that kind in the audited scope (no table, media or form control, depending on the criterion): conforming, with nothing to verify. Each line says what was looked for, so the claim stays falsifiable.",
     manualTitle: "5. Criteria to assess (judgment / rendering)",
     manualWarn: "Judgment: `verify --manual` (the agent decides from source, gated); rendering: `scan`. No criterion is marked \u201Cconforming\u201D without a recorded, gated justification.",
+    refusedTitle: "Conformities proposed and refused, for want of collected evidence",
     testsToRule: "tests to rule on",
     manualSummary: (criteria, tests) => `**${criteria} criterion(ia) / ${tests} test(s) remain to be ruled on.** Their status and S/R/J split are in the exhaustive grid (section E).`,
     manualHowTo: "Full worklist (test wording, technical notes, glossary): `verify --manual --in <audit.json> --out <dir>`.",
@@ -60023,13 +60389,13 @@ function establishedScs(derived) {
 function partialAuditBanner(lang, untested = NEEDS_RENDERING.map((c) => c.sc), ctx = {}) {
   const set = new Set(untested);
   const labels = NEEDS_RENDERING.filter((c) => set.has(c.sc)).map((c) => c.label[lang]);
-  if (!ctx.scanned) return L9[lang].partialAudit(labels.join(", "));
+  if (!ctx.scanned) return L10[lang].partialAudit(labels.join(", "));
   const notes = [
-    set.has("4.1.3") ? L9[lang].partialAuditLive : "",
-    untested.some((sc) => RENDERED_TIER_SCS.has(sc)) ? L9[lang].partialAuditRendered : "",
-    untested.some((sc) => sc !== "4.1.3" && !RENDERED_TIER_SCS.has(sc)) ? L9[lang].partialAuditProbes : ""
+    set.has("4.1.3") ? L10[lang].partialAuditLive : "",
+    untested.some((sc) => RENDERED_TIER_SCS.has(sc)) ? L10[lang].partialAuditRendered : "",
+    untested.some((sc) => sc !== "4.1.3" && !RENDERED_TIER_SCS.has(sc)) ? L10[lang].partialAuditProbes : ""
   ].filter(Boolean);
-  return L9[lang].partialAuditScanned(labels.join(", "), notes.join(" "));
+  return L10[lang].partialAuditScanned(labels.join(", "), notes.join(" "));
 }
 var RENDERED_TIER_SCS = /* @__PURE__ */ new Set(["1.3.4", "1.4.1", "1.4.3", "1.4.11", "2.4.7"]);
 function ranBrowser(r2) {
@@ -60075,10 +60441,10 @@ function averageConformanceRate(r2, pages, standard, lang, conformity = conformi
 }
 function averageOutside(avg, lang) {
   const { states, routes } = avg.outside;
-  return states || routes ? L9[lang].averageRateOutside(states, routes) : "";
+  return states || routes ? L10[lang].averageRateOutside(states, routes) : "";
 }
 function averageRateLine(avg, lang) {
-  const s2 = L9[lang];
+  const s2 = L10[lang];
   const excluded = (avg.excluded.length ? s2.averageRateExcluded(avg.excluded.length) : "") + averageOutside(avg, lang);
   return avg.pct === null ? `**${s2.averageRate}** : ${s2.averageRateNone}${excluded}` : `**${s2.averageRate}** : ${avg.pct}% \u2014 ${s2.averageRateOf(avg.pages.length)}${excluded}`;
 }
@@ -60143,7 +60509,7 @@ function automationCell(standard, id) {
   return `${n("static")} / ${n("rendered")} / ${n("judgment")}`;
 }
 function exhaustiveGrid(groups, standard, lang, title) {
-  const s2 = L9[lang];
+  const s2 = L10[lang];
   const rows = groups.flatMap((group) => group.rows);
   const out = [
     `## ${title}`,
@@ -60170,7 +60536,7 @@ function cell2(text) {
   return mdText(text).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|");
 }
 function scaleText(scale, lang) {
-  const s2 = L9[lang];
+  const s2 = L10[lang];
   const asc = [...scale].sort((a2, b) => a2.min - b.min);
   return asc.map((l, i) => {
     const next = asc[i + 1];
@@ -60181,7 +60547,7 @@ function scaleText(scale, lang) {
 }
 var SUMMARY_PAGES_MAX = 3;
 function summaryModel(lang, std, standard, tot, ncUnits, advisories, conformity, resolver, average) {
-  const s2 = L9[lang];
+  const s2 = L10[lang];
   const scale = conformityScale(standard, lang);
   const sum = conformity.status === "available" ? reportSummary(tot, scale) : void 0;
   const leveled = sum?.level !== void 0;
@@ -60255,7 +60621,7 @@ function summaryModel(lang, std, standard, tot, ncUnits, advisories, conformity,
   };
 }
 function summaryPagesText(p2, lang, link) {
-  const s2 = L9[lang];
+  const s2 = L10[lang];
   if (!p2) return "\u2014";
   const parts = [];
   if (p2.all) parts.push(s2.allPages(p2.all));
@@ -60273,7 +60639,7 @@ function pagesCell(p2, lang) {
   return summaryPagesText(p2, lang, (name, url) => mdLink(mdText(name), url)).replace(/\|/g, "\\|");
 }
 function renderSummary(m3, lang) {
-  const s2 = L9[lang];
+  const s2 = L10[lang];
   const out = [`## ${m3.title}`, "", `**${m3.headline[0]}** ${m3.headline[1]}`, ""];
   for (const f2 of m3.facts) out.push(`- **${f2.label}** : ${f2.value}`);
   out.push("", `### ${m3.fix.title}`, "");
@@ -60302,7 +60668,7 @@ function renderSummary(m3, lang) {
 }
 function renderPageRates(r2, pages, standard, lang) {
   if (!pages.length) return [];
-  const s2 = L9[lang];
+  const s2 = L10[lang];
   const conformity = conformityStatus(r2, standard);
   const rateCol = conformity.status === "available" ? s2.conformanceCol : s2.countsCol;
   const out = [`## \u{1F4CB} ${s2.pageRatesTitle}`, "", `> ${s2.pageRatesNote}`, ""];
@@ -60348,7 +60714,7 @@ function withReportAnnexes(md, reportPath, read) {
 }
 function partialAuditBusiness(lang, untested) {
   const set = new Set(untested);
-  return L9[lang].partialAuditBusiness(
+  return L10[lang].partialAuditBusiness(
     NEEDS_RENDERING.filter((c) => set.has(c.sc)).map((c) => c.label[lang]).join(", ")
   );
 }
@@ -60356,7 +60722,7 @@ function urlText(url) {
   return isLinkableUrl(url) ? `<${url.replace(/</g, "%3C").replace(/>/g, "%3E")}>` : `\`${url}\``;
 }
 function renderReaderUnit(u2, standard, lang, resolver, cropFor) {
-  const s2 = L9[lang];
+  const s2 = L10[lang];
   const m3 = auditorUnitModel(u2, standard, lang);
   const out = [`#### ${m3.icon} ${m3.label}`, "", `**${m3.criterion.label}** : ${m3.criterion.value}`, ""];
   out.push(`**${s2.problem}** : ${readerMessages(m3.normative, lang).map(mdText).join(" ; ")} (${s2.occShort(m3.occurrences)})`, "");
@@ -60391,7 +60757,7 @@ var STOCK_REMEDIATION = /* @__PURE__ */ new Set(["dyn-remediation", "dyn-reflow"
 function readerFixes(findings, lang) {
   const specific = findings.filter((f2) => !STOCK_REMEDIATION.has(f2.msg?.id ?? ""));
   const fixes = [...new Set(specific.map((f2) => resolveRemediation(f2, lang)))].filter(Boolean);
-  return fixes.length ? fixes : findings.length ? [L9[lang].fixGeneric] : [];
+  return fixes.length ? fixes : findings.length ? [L10[lang].fixGeneric] : [];
 }
 function pageFailingCriteria(r2, page, standard, lang) {
   const normative = (fs) => fs.filter((f2) => !f2.advisory).length;
@@ -60407,7 +60773,7 @@ function pageFailingCriteria(r2, page, standard, lang) {
 }
 var READER_PAGES_MAX = 10;
 function renderReaderAdvisory(u2, lang, resolver) {
-  const s2 = L9[lang];
+  const s2 = L10[lang];
   const messages = readerMessages(u2.findings, lang);
   const fixes = readerFixes(u2.findings, lang);
   let where = s2.occShort(u2.findings.length);
@@ -60491,7 +60857,7 @@ function renderDocuments(r2, lang) {
   return out;
 }
 function render(r2, lang, opts) {
-  const s2 = L9[lang];
+  const s2 = L10[lang];
   const reportFile = reportFileName(opts.standard, r2.date);
   const annexFile = annexFileName(opts.standard, r2.date, lang);
   const rows = opts.groups.flatMap((g) => g.rows);
@@ -60791,6 +61157,16 @@ function render(r2, lang, opts) {
     }
     ax.push(`> ${s2.manualWarn} ${s2.manualHowTo}`, "");
   }
+  const refused = rows.filter((x2) => x2.refusals?.length);
+  if (refused.length) {
+    const told = /* @__PURE__ */ new Map();
+    for (const x2 of refused) {
+      const why = refusalsText(x2.decidedBy ? x2.refusals : x2.refusals.map((r3) => ({ ...r3, tests: [] })), lang, 6);
+      told.set(why, [...told.get(why) ?? [], x2]);
+    }
+    const names = (xs) => xs.length > 1 ? xs.map((x2) => x2.id).join(", ") : xs[0].label;
+    ax.push(`**${s2.refusedTitle}**`, "", ...[...told].map(([why, xs]) => `- ${names(xs)}${lang === "fr" ? " : " : ": "}${mdText(why)}`), "");
+  }
   ax.push(...exhaustiveGrid(opts.groups, opts.standard, lang, s2.annexGridTitle));
   if (r2.scope.routes?.length) ax.push("", ...renderRoutes(r2.scope.routes, lang));
   if (r2.scope.renders?.units.length) ax.push("", ...renderRenderUnits(r2.scope.renders, lang));
@@ -60817,7 +61193,7 @@ function render(r2, lang, opts) {
   return { report: out.join("\n"), annex: ax.join("\n"), reportFile, annexFile };
 }
 function renderRoutes(routes, lang) {
-  const s2 = L9[lang];
+  const s2 = L10[lang];
   const cell3 = (t3) => t3.replace(/\|/g, "\\|");
   const out = [`## ${s2.annexRoutesTitle}`, "", s2.routesIntro(routes.length), "", s2.routesHead, "|---|---|---|---|---|"];
   for (const r2 of routes)
@@ -60830,7 +61206,7 @@ function renderRoutes(routes, lang) {
   return out;
 }
 function renderJourneys(journeys, lang) {
-  const s2 = L9[lang];
+  const s2 = L10[lang];
   const cell3 = (t3) => t3.replace(/\|/g, "\\|").replace(/\n/g, " ");
   const list = journeys.journeys;
   const count = (st) => list.filter((j) => j.status === st).length;
@@ -60864,10 +61240,10 @@ function renderJourneys(journeys, lang) {
   return out;
 }
 function renderReasonLabel(reason, lang) {
-  return L9[lang].renderReason[reason] ?? reason;
+  return L10[lang].renderReason[reason] ?? reason;
 }
 function renderRenderUnits(renders, lang) {
-  const s2 = L9[lang];
+  const s2 = L10[lang];
   const cell3 = (t3) => t3.replace(/\|/g, "\\|").replace(/\n/g, " ");
   const tools = [renders.renderer, renders.transpiler].filter(Boolean).join(", ");
   const out = [
@@ -60891,8 +61267,8 @@ function renderRenderUnits(renders, lang) {
   return out;
 }
 function renderReportDocuments(r2, lang = "en", outDir, cropFor) {
-  const s2 = L9[lang];
-  return render(r2, lang, { std: s2.wcagStd, groupHead: s2.byGuideline, groups: reportGroups(r2, lang), standard: CORE2, outDir, ...cropFor ? { cropFor } : {} });
+  const s2 = L10[lang];
+  return render(r2, lang, { std: s2.wcagStd, groupHead: s2.byGuideline, groups: reportGroups(r2, lang), standard: CORE, outDir, ...cropFor ? { cropFor } : {} });
 }
 function reportGroups(r2, lang = "en") {
   const byGuideline = /* @__PURE__ */ new Map();
@@ -60906,7 +61282,8 @@ function reportGroups(r2, lang = "en") {
       justification: c.justification,
       decidedBy: c.decidedBy,
       ...c.auditor ? { auditor: c.auditor } : {},
-      ...c.inapplicable ? { inapplicable: true } : {}
+      ...c.inapplicable ? { inapplicable: true } : {},
+      ...c.refusals?.length ? { refusals: c.refusals } : {}
     };
     (byGuideline.get(c.guideline) ?? byGuideline.set(c.guideline, []).get(c.guideline)).push(row);
   }
@@ -60914,7 +61291,7 @@ function reportGroups(r2, lang = "en") {
 }
 function packReportGroups(r2, pack, lang = "en") {
   const derived = derivePackResults(r2, pack.key);
-  const s2 = L9[lang];
+  const s2 = L10[lang];
   const naReason = lang === "fr" ? "Rien de la nature de ce crit\xE8re n'est pr\xE9sent dans le p\xE9rim\xE8tre." : "Nothing of this criterion's kind is present in scope.";
   const provisionalNaReason = lang === "fr" ? "Aucun sujet d\xE9tect\xE9 par le moteur ; l'IA doit confirmer la non-applicabilit\xE9 de ce crit\xE8re de jugement." : "The engine detected no subject; the AI must confirm that this judgment criterion is not applicable.";
   const byTheme = /* @__PURE__ */ new Map();
@@ -60931,6 +61308,7 @@ function packReportGroups(r2, pack, lang = "en") {
       ...pr.decidedBy ? { decidedBy: pr.decidedBy } : {},
       ...pr.auditor ? { auditor: pr.auditor } : {},
       ...pr.inapplicable && !provisionalNa ? { inapplicable: true } : {},
+      ...pr.refusals?.length ? { refusals: pr.refusals } : {},
       // outOfScope / scopedOut criteria are "manual" with their own dedicated justification —
       // never mixed with the "nothing of that kind here" reason (see the manual section above).
       ...provisionalNa ? { justification: provisionalNaReason } : pr.outOfScope ? { justification: s2.outOfScope } : pr.scopedOut ? { justification: s2.scopedOut } : pr.judgment ? { justification: s2.judgment } : pr.inapplicable ? { justification: naReason } : {}
@@ -60957,7 +61335,7 @@ function renderPackReportDocuments(r2, pack, lang = "en", outDir, cropFor) {
   const tally = reportTotals(groups);
   return render(r2, lang, {
     std,
-    groupHead: L9[lang].byTheme,
+    groupHead: L10[lang].byTheme,
     groups,
     derivedOf: std,
     standard: pack.key,
@@ -61016,7 +61394,7 @@ function unattributedTitle(label = "WCAG") {
 function labelsFor(severity, advisory, tag) {
   return advisory ? ["accessibility", tag, "recommendation", severity] : ["accessibility", tag, severity];
 }
-var L10 = {
+var L11 = {
   fr: {
     fix: "Correction",
     occ: "Occurrence(s)",
@@ -61048,7 +61426,7 @@ function renderCriterionBody(unit, standard, lang, opts = {}) {
   return renderAuditorUnit(unit, standard, lang, { ...opts.technical !== void 0 ? { technical: opts.technical } : {} }).join("\n").trimEnd();
 }
 function pagePreamble(page, lang, basisWarning) {
-  const t3 = L10[lang];
+  const t3 = L11[lang];
   const out = [`**${t3.page}** : ${page.name}`, `**${t3.url}** : ${page.url}`];
   if (page.auth) out.push(`**${t3.auth}** : ${t3.yes}`);
   out.push("");
@@ -61056,14 +61434,14 @@ function pagePreamble(page, lang, basisWarning) {
   return out;
 }
 function filePreamble(file, lang) {
-  const t3 = L10[lang];
+  const t3 = L11[lang];
   return [`**${t3.file}** : \`${file}\``, "", `> ${t3.fileNote}`, ""];
 }
 function clampBody(body, limit, lang) {
   if (body.length <= limit) return body;
   const notice = `
 
-${L10[lang].truncated(L10[lang].prdPath)}`;
+${L11[lang].truncated(L11[lang].prdPath)}`;
   const budget = limit - notice.length;
   const head = body.slice(0, Math.max(0, budget));
   const cut = head.lastIndexOf("\n## ");
@@ -61758,7 +62136,7 @@ function detectFrameworks(deps, has2) {
   for (const [pkg, label] of Object.entries(KNOWN_LIBS)) if (dep(pkg)) componentLibraries.push(label);
   return { frameworks, componentLibraries };
 }
-var L11 = {
+var L12 = {
   fr: {
     title: "Obtenir du HTML rendu \xE0 auditer (render)",
     why: "Auditer les sources JSX d'une biblioth\xE8que de composants donne des faux n\xE9gatifs : il faut auditer le HTML r\xE9ellement produit.",
@@ -61785,7 +62163,7 @@ var L11 = {
   }
 };
 function renderPlan(d2, lang = "fr") {
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   const out = [`# ${s2.title}`, "", `> ${s2.why}`, ""];
   if (d2.componentLibraries.length) out.push(`> \u{1F9E9} ${s2.libNote(d2.componentLibraries.join(", "))}`, "");
   out.push(`## ${s2.detected}`, "");
@@ -62825,6 +63203,7 @@ function combineDynamic(sample, rest) {
 }
 function mergeDynamic(audit, dynamic, lang = "en") {
   const merged = JSON.parse(JSON.stringify(audit));
+  restoreClosures(merged);
   const seenFindings = new Set(merged.findings.map(portableFindingId));
   if (dynamic.sample) merged.scope.sample = dynamic.sample;
   if (dynamic.redirected?.length) {
@@ -62912,6 +63291,7 @@ function recomputeTallies2(merged) {
 }
 function mergeSnapshotAudit(base, snap) {
   const merged = JSON.parse(JSON.stringify(base));
+  restoreClosures(merged);
   const inputIdentity = (input) => {
     const posix5 = input.replace(/\\/g, "/");
     const at = posix5.lastIndexOf(PAGES_DIR);
@@ -64693,7 +65073,10 @@ function buildConformityWorklist(claims, startAt = 0, max = VERIFY_MAX) {
       file: cite.file,
       line: cite.line ?? 1,
       selector: cite.selector ?? "",
-      snippet: cite.snippet ?? ""
+      snippet: cite.snippet ?? "",
+      // Which tests the anchor is claimed for is part of the claim: that is what gets refuted.
+      ...cite.tests?.length ? { tests: cite.tests } : {},
+      ...cite.viewport !== void 0 ? { viewport: cite.viewport } : {}
     }));
     const primary = citations[0];
     if (items.length >= max) return items;
@@ -64744,6 +65127,7 @@ var T2 = {
     conformityPartial: "- `partial` \u2014 elle l'\xE9tablit pour l'\xE9l\xE9ment cit\xE9, mais la justification d\xE9borde sur des cas qu'elle ne couvre pas ;",
     conformityRefuted: "- `refuted` \u2014 l'\xE9vidence n'\xE9tablit pas la conformit\xE9 (elle constate une pr\xE9sence, pas une pertinence) ;",
     conformityUnsupported: "- `unsupported` \u2014 l'\xE9vidence cit\xE9e ne permet pas de trancher.",
+    claimedFor: "cit\xE9 pour",
     uncitedScope: "_p\xE9rim\xE8tre audit\xE9 (aucune \xE9vidence cit\xE9e)_",
     uncitedQuestion: "Rien n'a \xE9t\xE9 collect\xE9 pour ce crit\xE8re et l'agent l'a d\xE9clar\xE9 non applicable. Ouvrez les pages audit\xE9es : n'y a-t-il VRAIMENT rien de ce dont parle le crit\xE8re ? L'absence de collecte n'est pas une preuve \u2014 une page avec du contenu a toujours un ordre de lecture, un ordre de tabulation, du texte \xE0 espacer, une mise en page \xE0 redistribuer ou \xE0 pivoter. `supported` seulement si l'absence est v\xE9rifiable sur les pages.",
     conformityCheck: "- [ ] Aucune conformit\xE9 invent\xE9e : un `C` r\xE9fut\xE9 ou non \xE9tay\xE9 retourne \xAB \xE0 \xE9valuer \xBB \u2014 il ne devient PAS une non-conformit\xE9, car r\xE9futer une conformit\xE9 ne prouve rien contre le crit\xE8re.",
@@ -64775,6 +65159,7 @@ var T2 = {
     conformityPartial: "- `partial` \u2014 it establishes it for the cited element, but the justification reaches beyond what it covers;",
     conformityRefuted: "- `refuted` \u2014 the evidence does not establish conformity (it observes a presence, not a relevance);",
     conformityUnsupported: "- `unsupported` \u2014 the cited evidence is not enough to decide.",
+    claimedFor: "cited for",
     uncitedScope: "_audited scope (no evidence cited)_",
     uncitedQuestion: "Nothing was harvested for this criterion and the agent declared it not applicable. Open the audited pages: is there REALLY nothing here the criterion is about? An empty harvest is not proof \u2014 a page with content always has a reading order, a focus order, text to space and a layout to reflow or rotate. `supported` only if the absence can be checked on the pages.",
     conformityCheck: "- [ ] No invented conformity: a refuted or unsupported `C` goes back to \u201Cto assess\u201D \u2014 it does NOT become a non-conformity, because refuting a conformity proves nothing against the criterion.",
@@ -64808,15 +65193,16 @@ function formatWorklist(items, semantic, standard = "wcag", lang = "en") {
   const render2 = (list) => {
     for (const it of list) renderItem(it);
   };
+  const claimedFor = (cite) => cite.tests?.length ? ` \u2014 ${s2.claimedFor} ${cite.tests.join(", ")}` : "";
   const renderItem = (it) => {
     if (it.uncited) out.push(`- [ ] #${it.n} **${it.criteriaId}** @ ${s2.uncitedScope} \u2014 ${it.claim}`, `      ${s2.uncitedQuestion}`);
     else out.push(`- [ ] #${it.n} **${it.criteriaId}** @ \`${it.file}:${it.line}\` (\`${it.selector}\`) \u2014 ${it.claim}`);
     if (it.kind === "c" && (it.citations?.length ?? 0) > 1) {
       out.push(lang === "fr" ? "  - Faisceau complet \xE0 v\xE9rifier ensemble :" : "  - Complete evidence set to verify together:");
       for (const cite of it.citations ?? []) {
-        out.push(`    - \`${cite.file}:${cite.line}\` (\`${cite.selector}\`)${cite.snippet ? ` \u2014 \`${cite.snippet.slice(0, 160)}\`` : ""}`);
+        out.push(`    - \`${cite.file}:${cite.line}\` (\`${cite.selector}\`)${cite.snippet ? ` \u2014 \`${cite.snippet.slice(0, 160)}\`` : ""}${claimedFor(cite)}`);
       }
-    }
+    } else if (it.kind === "c" && it.citations?.[0]?.tests?.length) out.push(`  - ${s2.claimedFor} ${it.citations[0].tests.join(", ")}`);
     if (core) {
       const sc = getSC(it.criteriaId);
       if (sc) {
@@ -65300,7 +65686,7 @@ function byCriterionId(a2, b) {
 function isUndecidedFile(v2) {
   return !!v2 && typeof v2 === "object" && Array.isArray(v2.entries);
 }
-function checkDecided(audit, standard = CORE2, lang = "en", opts = {}) {
+function checkDecided(audit, standard = CORE, lang = "en", opts = {}) {
   const fr2 = lang === "fr";
   const rows = isCore(standard) ? audit.criteria.map((c) => ({ id: c.id, status: c.status, decidedBy: c.decidedBy })) : (() => {
     const activePack = loadPack(standard);
@@ -65370,7 +65756,7 @@ function checkDecided(audit, standard = CORE2, lang = "en", opts = {}) {
   };
   return { ok: issues.length === 0, issues, undecided, allowed, total: rows.length, provenance, ...pages ? { pages } : {} };
 }
-function checkRendered(audit, standard = CORE2, lang = "en", opts = {}) {
+function checkRendered(audit, standard = CORE, lang = "en", opts = {}) {
   const fr2 = lang === "fr";
   const issues = [];
   const declared = /* @__PURE__ */ new Map();
@@ -65421,14 +65807,24 @@ function openPerPage(audit, standard, lang) {
 
 // src/refute.ts
 var WITHDRAWN = /* @__PURE__ */ new Set(["refuted", "unsupported"]);
+function withholdUnsupported(audit, standard, items, root = ".") {
+  if (!items.some((it) => it.kind === "c")) return items;
+  const unsupported = unsupportedVerdicts(audit, standard, root, { pages: false });
+  return items.map((it) => {
+    const refusals = it.kind === "c" ? unsupported.get(it.criteriaId) : void 0;
+    return refusals && ["supported", "partial"].includes((it.verdict ?? "").trim().toLowerCase()) ? { ...it, verdict: "unsupported", refusals } : it;
+  });
+}
 var REASON = {
   fr: {
+    evidence: (why) => `Conformit\xE9 revendiqu\xE9e que les preuves collect\xE9es n'\xE9tayent pas : ${why}. Le crit\xE8re retourne \xAB \xE0 \xE9valuer \xBB \u2014 il ne devient PAS une non-conformit\xE9.`,
     nc: "Non-conformit\xE9 r\xE9fut\xE9e \xE0 la contre-expertise : le constat ne tient pas sur l'\xE9l\xE9ment cit\xE9. Le crit\xE8re retourne \xAB \xE0 \xE9valuer \xBB \u2014 r\xE9futer une non-conformit\xE9 n'\xE9tablit pas la conformit\xE9.",
     c: "Conformit\xE9 revendiqu\xE9e non \xE9tay\xE9e \xE0 la contre-expertise : l'\xE9vidence cit\xE9e constate une pr\xE9sence, pas une conformit\xE9. Le crit\xE8re retourne \xAB \xE0 \xE9valuer \xBB \u2014 il ne devient PAS une non-conformit\xE9.",
     na: "\xAB Non applicable \xBB non \xE9tay\xE9 \xE0 la contre-expertise : rien n'avait \xE9t\xE9 collect\xE9, et l'absence de collecte ne prouve pas que le p\xE9rim\xE8tre ne contient rien de concern\xE9. Le crit\xE8re retourne \xAB \xE0 \xE9valuer \xBB \u2014 il ne devient PAS une non-conformit\xE9.",
     untried: "Conformit\xE9 revendiqu\xE9e jamais mise \xE0 l'\xE9preuve : la contre-expertise n'a rendu aucun verdict sur elle (absente de la worklist, ou laiss\xE9e sans verdict). Le crit\xE8re retourne \xAB \xE0 \xE9valuer \xBB \u2014 il ne devient PAS une non-conformit\xE9."
   },
   en: {
+    evidence: (why) => `Claimed conformity the collected evidence does not support: ${why}. The criterion goes back to \u201Cto assess\u201D \u2014 it does NOT become a non-conformity.`,
     nc: "Non-conformity refuted on review: the observation does not hold on the cited element. The criterion goes back to \u201Cto assess\u201D \u2014 refuting a non-conformity does not establish conformity.",
     c: "Claimed conformity unsupported on review: the cited evidence observes a presence, not a conformity. The criterion goes back to \u201Cto assess\u201D \u2014 it does NOT become a non-conformity.",
     na: "\u201CNot applicable\u201D unsupported on review: nothing had been harvested, and an empty harvest does not prove the scope holds nothing concerned. The criterion goes back to \u201Cto assess\u201D \u2014 it does NOT become a non-conformity.",
@@ -65447,11 +65843,13 @@ function pruneRefuted(audit, standard, items, lang = "en", untried = []) {
   const removedNc = /* @__PURE__ */ new Map();
   const withdrawnC = /* @__PURE__ */ new Set();
   const withdrawnUncited = /* @__PURE__ */ new Set();
+  const gated = /* @__PURE__ */ new Map();
   const notes = /* @__PURE__ */ new Map();
   for (const it of withdrawn) {
     if (it.kind === "c") {
       withdrawnC.add(it.criteriaId);
       if (it.uncited) withdrawnUncited.add(it.criteriaId);
+      if (it.refusals?.length) gated.set(it.criteriaId, it.refusals);
     } else (removedNc.get(it.criteriaId) ?? removedNc.set(it.criteriaId, /* @__PURE__ */ new Set()).get(it.criteriaId)).add(key(it.file, it.line, it.selector));
     if (it.note?.trim()) {
       const criterionNotes = notes.get(it.criteriaId) ?? [];
@@ -65494,7 +65892,9 @@ function pruneRefuted(audit, standard, items, lang = "en", untried = []) {
     if (withdrawnC.has(rec.id) && isAgent) {
       acted.add(rec.id);
       clearedConformities.push(rec.id);
-      setOpen(withReview(rec.id, withdrawnUncited.has(rec.id) ? reason.na : reason.c));
+      const refusals = gated.get(rec.id);
+      setOpen(withReview(rec.id, refusals ? reason.evidence(refusalsText(refusals, lang)) : withdrawnUncited.has(rec.id) ? reason.na : reason.c));
+      if (refusals) rec.refusals = refusals;
     } else if (untriedC.has(rec.id) && isAgent && clearing(rec)) {
       clearedConformities.push(rec.id);
       untriedConformities.push(rec.id);
@@ -65719,6 +66119,7 @@ function reanchorPages(stored, today2, currentFiles, root) {
       verdict: p2.status,
       justification: p2.justification ?? "",
       ...p2.citations ? { citations: reanchor(p2.citations, today2, currentFiles, root) ?? [] } : {},
+      ...recordedSupport(p2),
       // The stored page findings are the raw agent findings (see `entriesFrom`), so they are
       // re-anchored as such and land back on the verdict item as what it carries.
       ...p2.findings ? { findings: reanchor(p2.findings, today2, currentFiles, root) ?? [] } : {},
@@ -65729,7 +66130,7 @@ function reanchorPages(stored, today2, currentFiles, root) {
   }
   return out;
 }
-function emptyLedger(standard = CORE2) {
+function emptyLedger(standard = CORE) {
   return { tool: "ultra11y", kind: "verdict-ledger", schemaVersion: SCHEMA_VERSION, standard, entries: [] };
 }
 function isLedger(v2) {
@@ -65757,7 +66158,7 @@ function writeLedger(path, ledger) {
 function entriesFrom(adj, accepted, date, root) {
   const out = [];
   const portable = (xs) => xs.map((x2) => typeof x2.file === "string" ? { ...x2, file: portableFile(x2.file, root) } : x2);
-  const recordedPages2 = (it) => {
+  const recordedPages3 = (it) => {
     const raw = it.pages;
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return void 0;
     const out2 = {};
@@ -65773,6 +66174,7 @@ function entriesFrom(adj, accepted, date, root) {
         status: v2,
         ...justification ? { justification } : {},
         ...cites.length ? { citations: portable(cites) } : {},
+        ...recordedSupport(pv),
         ...findings.length ? (
           // The RAW agent findings, exactly like the entry's own `findings`: the
           // `agentFinding` conversion re-runs through the fold on replay, and converting
@@ -65788,7 +66190,7 @@ function entriesFrom(adj, accepted, date, root) {
   for (const it of adj.items) {
     if (!accepted.has(it.criteriaId) || it.verdict === null) continue;
     const citations = (it.citations ?? []).map(readCitation).filter((c) => c !== null);
-    const pages = recordedPages2(it);
+    const pages = recordedPages3(it);
     out.push({
       criteriaId: it.criteriaId,
       verdict: it.verdict,
@@ -65797,6 +66199,7 @@ function entriesFrom(adj, accepted, date, root) {
       // Normalised here too: a citation may have arrived as a bare "file:line" string, and a
       // ledger entry has to hold the object form so a replay can re-anchor and re-ground it.
       ...citations.length ? { citations: portable(citations) } : {},
+      ...recordedSupport(it),
       ...it.findings?.length ? { findings: portable(it.findings) } : {},
       ...it.recommendations?.length ? { recommendations: portable(it.recommendations) } : {},
       ...pages ? { pages } : {},
@@ -65872,7 +66275,7 @@ function pruneLedger(ledger, items, reopenedCriteria, clearedConformities, root)
   return { ledger: { ...ledger, entries }, removedEntries, removedFindings };
 }
 function replayLedger(audit, ledger, opts = {}) {
-  const standard = opts.standard ?? ledger.standard ?? CORE2;
+  const standard = opts.standard ?? ledger.standard ?? CORE;
   const worklist = buildAdjudicationWorklist(audit, { cwd: opts.cwd, standard });
   const open = new Map(worklist.map((it) => [it.criteriaId, it]));
   const byId2 = new Map(ledger.entries.map((e) => [e.criteriaId, e]));
@@ -65917,6 +66320,7 @@ function replayLedger(audit, ledger, opts = {}) {
       reason: e.reason ?? null,
       findings: reanchor(e.findings, it.evidence, currentFiles, root) ?? [],
       ...e.citations ? { citations: reanchor(e.citations, it.evidence, currentFiles, root) ?? [] } : {},
+      ...recordedSupport(e),
       ...e.recommendations ? { recommendations: reanchor(e.recommendations, it.evidence, currentFiles, root) ?? [] } : {},
       // The per-page outcomes (#197) travel with the decision, re-anchored against today's
       // evidence exactly like the run-level citations; the fold re-gates each page.
@@ -66157,7 +66561,7 @@ function fixOne(file, source, opts, canWrite = true) {
   const doc = parseSource(source, file, { forceJsx: opts.forceJsx });
   if (doc.capture) return { file, lossy: doc.lossy, items: [], diff: "", applied: 0, written: false, regression: false };
   const findings = runRules(doc);
-  const items = findings.map((f2) => itemOf(f2, opts.standard ?? CORE2));
+  const items = findings.map((f2) => itemOf(f2, opts.standard ?? CORE));
   const edits = [];
   const isJsxAst = doc.kind === "jsx-ast";
   if (!doc.lossy) {
@@ -66253,7 +66657,7 @@ function itemCriterion(it, standard) {
   if (it.packCriteriaIds?.length) return `${loadPack(standard).name} ${it.packCriteriaIds.join(", ")}`;
   return `WCAG ${it.criteriaId}`;
 }
-function fixSummary(r2, lang = "fr", write = false, standard = CORE2) {
+function fixSummary(r2, lang = "fr", write = false, standard = CORE) {
   const out = [];
   const t3 = r2.totals;
   const head = lang === "fr" ? `${write ? "Corrections appliqu\xE9es" : "Corrections propos\xE9es (dry-run)"} : ${t3.auto} auto, ${t3.placeholder} \xE0 compl\xE9ter, ${t3.proposal} jugement \xB7 ${t3.filesWritten} fichier(s) \xE9crit(s)${t3.filesRestaged ? `, ${t3.filesRestaged} re-stag\xE9(s)` : ""}${t3.regressions ? `, ${t3.regressions} bloqu\xE9(s) par le garde anti-r\xE9gression` : ""}${t3.partialStageSkipped ? `, ${t3.partialStageSkipped} ignor\xE9(s) (modifs non-stag\xE9es)` : ""}.` : `${write ? "Fixes applied" : "Proposed fixes (dry-run)"}: ${t3.auto} auto, ${t3.placeholder} fill-in, ${t3.proposal} judgment \xB7 ${t3.filesWritten} file(s) written${t3.filesRestaged ? `, ${t3.filesRestaged} re-staged` : ""}${t3.regressions ? `, ${t3.regressions} blocked by the regression gate` : ""}${t3.partialStageSkipped ? `, ${t3.partialStageSkipped} skipped (unstaged edits)` : ""}.`;
@@ -66997,7 +67401,7 @@ function t2(lang, key2) {
   return STR[lang][key2];
 }
 var ICON4 = { bloquant: "\u{1F534}", majeur: "\u{1F7E0}", mineur: "\u{1F7E1}" };
-function auditSummary(r2, lang, standard = CORE2) {
+function auditSummary(r2, lang, standard = CORE) {
   const pack = isCore(standard) ? null : packAuditDocument(r2, standard, lang);
   const lines = [];
   lines.push(`${pack ? `${auditWord(lang)} ${pack.standardLabel} (${engineWord(lang)})` : t2(lang, "summaryTitle")} \u2014 ${r2.date}`);
@@ -67978,7 +68382,7 @@ function criterionBlocks(unit, standard, lang, level, crops, pages) {
   return out;
 }
 function resolveOccurrence(f2, lang) {
-  return f2.msg ? auditorUnitModel({ criteriaId: f2.criteriaId, title: "", label: "", refs: [], severity: f2.severity, findings: [f2] }, CORE2, lang).messages[0] ?? f2.message : f2.message;
+  return f2.msg ? auditorUnitModel({ criteriaId: f2.criteriaId, title: "", label: "", refs: [], severity: f2.severity, findings: [f2] }, CORE, lang).messages[0] ?? f2.message : f2.message;
 }
 function findingsBlocks(result, standard, lang, level, crops, refusals) {
   const t3 = T4[lang];
@@ -68179,7 +68583,7 @@ function collectionBlocks(result, standard, lang) {
   ];
 }
 function indexDoc(result, opts = {}) {
-  const standard = opts.standard ?? CORE2;
+  const standard = opts.standard ?? CORE;
   const lang = opts.lang ?? "en";
   const t3 = T4[lang];
   const h3 = headline(result, standard, lang);
@@ -68198,7 +68602,7 @@ function indexDoc(result, opts = {}) {
   return { lang, title: `${t3.indexTitle} \u2014 ${stdName(standard)}`, subtitle: h3.runs, ...opts.nav ? { nav: opts.nav } : {}, blocks };
 }
 function compositeDoc(result, opts = {}) {
-  const standard = opts.standard ?? CORE2;
+  const standard = opts.standard ?? CORE;
   const lang = opts.lang ?? "en";
   const t3 = T4[lang];
   const h3 = headline(result, standard, lang);
@@ -68222,7 +68626,7 @@ function compositeDoc(result, opts = {}) {
   return { lang, title: `${t3.reportTitle} ${standardLabel(standard)} \u2014 ${result.date}`, subtitle: h3.runs, ...opts.nav ? { nav: opts.nav } : {}, blocks };
 }
 function pagesIndexDoc(result, opts = { sheetHref: (id) => `./page-${id}.html` }) {
-  const standard = opts.standard ?? CORE2;
+  const standard = opts.standard ?? CORE;
   const lang = opts.lang ?? "en";
   const t3 = T4[lang];
   const h3 = headline(result, standard, lang);
@@ -68232,7 +68636,7 @@ function pagesIndexDoc(result, opts = { sheetHref: (id) => `./page-${id}.html` }
   return { lang, title: `${t3.pagesTitle} \u2014 ${stdName(standard)}`, subtitle: h3.runs, ...opts.nav ? { nav: opts.nav } : {}, blocks };
 }
 function pageDoc(result, page, opts = {}) {
-  const standard = opts.standard ?? CORE2;
+  const standard = opts.standard ?? CORE;
   const lang = opts.lang ?? "en";
   const t3 = T4[lang];
   const blocks = [
@@ -68337,7 +68741,7 @@ function pickRung(cropBytes, shotBytes, budget) {
   return { steps: ["screenshots", "crops"], cropsPerCriterion: 1, shots: false };
 }
 function writeHtml(result, opts) {
-  const standard = opts.standard ?? CORE2;
+  const standard = opts.standard ?? CORE;
   const lang = opts.lang ?? "en";
   const t3 = T5[lang];
   const budget = opts.inlineBudget ?? DEFAULT_INLINE_BUDGET;
@@ -69581,7 +69985,7 @@ import { basename as basename4, join as join38 } from "path";
 
 // src/verdict-rules.ts
 var VERDICT_KINDS = `Rule it (the apply gate is FAIL-CLOSED \u2014 a verdict missing its required field does not fold, and its criterion goes back to \xAB to assess \xBB carrying the refusal):
-   - \`C\` (conforming) \u2014 REQUIRES \`justification\` explaining why the evidence satisfies the criterion, AND \`citations[]\` naming the evidence you cleared (\`file\`/\`line\` copied VERBATIM from this criterion's own evidence; an anchor that is not in that list is treated as fabricated). A criterion presented with NO evidence at all cannot be \`C\` \u2014 it is \`manual\` (\`undecidable\`), or \`NA\` only if the scope provably contains nothing the criterion is about. No harvested evidence is NOT that proof: a page with content always has a reading order, a focus order, text to space and a layout to reflow or rotate \u2014 an uncited NA is put on trial by \`verify\`.
+   - \`C\` (conforming) \u2014 REQUIRES \`justification\` explaining why the evidence satisfies the criterion, AND \`citations[]\` naming the evidence you cleared (\`file\`/\`line\` copied VERBATIM from this criterion's own evidence; an anchor that is not in that list is treated as fabricated). EVERY numbered test of the criterion is accounted for: each citation names the test(s) it settles in \`tests\` (\`["7.5.1"]\`; a single-test criterion needs none), and a test with nothing to bite on goes in \`testsNotApplicable\` ({ "7.5.2": "why" }). A test about an interaction is settled by the capture of the state that interaction reached, never by the page at rest, and one whose evidence was not collected leaves the criterion \`manual\`: neither a valid citation nor a second model agreeing makes up for a measure nobody took. A criterion presented with NO evidence at all cannot be \`C\` \u2014 it is \`manual\` (\`undecidable\`), or \`NA\` only if the scope provably contains nothing the criterion is about. No harvested evidence is NOT that proof: a page with content always has a reading order, a focus order, text to space and a layout to reflow or rotate \u2014 an uncited NA is put on trial by \`verify\`.
    - \`NC\` (non-conforming) \u2014 REQUIRES \`findings\`: at least one groundable \`{ file, line, selector?, message, snippet?, severity?, normativeRef }\` pointing at REAL source. The fold re-grounds every finding; an invented file:line is rejected, and so is a finding with no \`file\` at all. \`normativeRef\` MUST cite the precise failed test \u2014 under a country standard, one of the criterion's OWN numbered tests, listed in its brief under \xAB tests to rule on \xBB. A WCAG id looks alike, denotes an unrelated test, and is rejected.
    - \`NA\` (not applicable) \u2014 REQUIRES \`justification\`, AND \`citations[]\` whenever evidence WAS presented, to say which of those items fall outside the criterion's scope.
    - \`manual\` (still undecidable) \u2014 REQUIRES \`reason\`: \`needs-rendered-dom\` (only a rendered DOM can decide it, and no capture in this run carries its subject) or \`undecidable\` (the evidence cannot settle it either way).
@@ -69611,7 +70015,22 @@ Return ONLY the structured output specified above. Do NOT write, edit, or delete
 var CITATION_ITEMS = {
   type: "object",
   required: ["file", "line"],
-  properties: { file: { type: "string" }, line: { type: "number" }, selector: { type: "string" }, snippet: { type: "string" } }
+  properties: {
+    file: { type: "string" },
+    line: { type: "number" },
+    selector: { type: "string" },
+    snippet: { type: "string" },
+    tests: {
+      type: "array",
+      items: { type: "string" },
+      description: "The numbered tests of the criterion this anchor settles (e.g. ['7.5.1']). Every test of a C is cited, or listed in testsNotApplicable"
+    }
+  }
+};
+var TESTS_NOT_APPLICABLE = {
+  type: "object",
+  additionalProperties: { type: "string" },
+  description: "For a C: the numbered tests of the criterion with nothing to bite on, each with the reason"
 };
 var FINDING_ITEMS = {
   type: "object",
@@ -69655,6 +70074,7 @@ var ADJUDICATE_SCHEMA = {
             description: "REQUIRED for C, and for NA when evidence was presented: the evidence items you cleared, `file`/`line` copied verbatim from this criterion's own evidence[]",
             items: CITATION_ITEMS
           },
+          testsNotApplicable: TESTS_NOT_APPLICABLE,
           reason: { type: ["string", "null"], enum: ["needs-rendered-dom", "undecidable", null], description: "REQUIRED for a still-manual verdict" },
           findings: {
             type: "array",
@@ -69678,6 +70098,7 @@ var ADJUDICATE_SCHEMA = {
                   description: "REQUIRED for a per-page C, and for a per-page NA when evidence was presented",
                   items: CITATION_ITEMS
                 },
+                testsNotApplicable: TESTS_NOT_APPLICABLE,
                 findings: { type: "array", description: "REQUIRED (>=1, groundable) for a per-page NC", items: FINDING_ITEMS },
                 notShownHere: {
                   type: "array",
@@ -69880,14 +70301,14 @@ For EACH of your criteria:
 1. Read its worklist entry for the EVIDENCE: \`evidence[]\` holds source-anchored excerpts (\`file\`, \`line\`, \`selector\`, \`snippet\`) harvested from the audited code \u2014 open the cited files at the cited lines whenever the snippet alone cannot decide.
 1b. Read \`${join38(runAbs, "adjudicate")}/<criteriaId>.md\` for the CRITERION ITSELF \u2014 its official wording, its numbered tests with the standard's own test methodology, the technical note, the particular cases, the glossary terms the tests are defined in terms of and, where the standard has settled one, its normative treatment (binding). The worklist JSON carries none of that: it holds the evidence and the slots your verdict goes into, and ruling on a country standard from the criterion's title alone is how a verdict ends up citing a test it never read. That brief also cites the standard's official page for the criterion: if a wording stays ambiguous and you have a web tool, you MAY read that page to settle it \u2014 never to contradict the vendored text, and a web page is never a \`normativeRef\`.
 2. Rule it (the apply gate is FAIL-CLOSED \u2014 a verdict missing its required field does not fold):
-   - \`C\` (conforming) \u2014 REQUIRES \`justification\` explaining why the evidence satisfies the criterion, AND \`citations[]\` naming the evidence you cleared (\`file\`/\`line\` copied VERBATIM from this item's own \`evidence[]\`; an anchor that is not in that list is treated as fabricated). A criterion whose \`evidence[]\` is empty cannot be \`C\` at all \u2014 it is \`manual\` (\`undecidable\`), or \`NA\` only if the scope provably contains nothing the criterion is about. No harvested evidence is NOT that proof: a page with content always has a reading order, a focus order, text to space and a layout to reflow or rotate \u2014 an uncited NA is put on trial by \`verify\`.
+   - \`C\` (conforming) \u2014 REQUIRES \`justification\` explaining why the evidence satisfies the criterion, AND \`citations[]\` naming the evidence you cleared (\`file\`/\`line\` copied VERBATIM from this item's own \`evidence[]\`; an anchor that is not in that list is treated as fabricated), each with the numbered \`tests\` it settles; a test of the criterion that no citation names is listed in \`testsNotApplicable\` with its reason, or the \`C\` is refused. An interaction test cites the capture of the state reached, not the page at rest. A criterion whose \`evidence[]\` is empty cannot be \`C\` at all \u2014 it is \`manual\` (\`undecidable\`), or \`NA\` only if the scope provably contains nothing the criterion is about. No harvested evidence is NOT that proof: a page with content always has a reading order, a focus order, text to space and a layout to reflow or rotate \u2014 an uncited NA is put on trial by \`verify\`.
    - \`NC\` (non-conforming) \u2014 REQUIRES \`findings\`: at least one groundable \`{ file, line, selector?, message, snippet?, severity?, normativeRef }\` pointing at REAL source. The fold re-grounds every finding; an invented file:line is rejected. \`normativeRef\` MUST cite the precise failed test \u2014 under a country standard, one of the item's OWN tests, which its brief lists for you under \xAB tests to rule on \xBB. A WCAG id looks alike, denotes an unrelated test, and is rejected.
    - \`NA\` (not applicable) \u2014 REQUIRES \`justification\`, AND \`citations[]\` whenever evidence WAS presented, to say which of those items fall outside the criterion's scope.
    - \`manual\` (still undecidable) \u2014 REQUIRES \`reason\`: \`needs-rendered-dom\` (only a rendered DOM can decide, e.g. computed contrast) or \`undecidable\` (the evidence cannot settle it either way).
 2b. ${SEVERITY_RULE}
 3. Never guess. A criterion you cannot decide from real evidence stays \`manual\` with a reason \u2014 that is a valid, honest verdict; the scan tier or a human picks it up.
 
-Return (structured output): \`{ "verdicts": [{ "criteriaId", "verdict", "justification", "citations", "reason", "findings", "pages" }] }\` \u2014 your ITEMS only, every field grounded in what you actually read, every NC finding carrying its \`normativeRef\`, and every C (plus every evidenced NA) carrying its \`citations\`. \`pages\` is the optional per-page outcomes map (#197) of a decided verdict: keyed by audited page id, each page verdict passing the same gate and citing only that page's own capture or declared sources, a page \`NC\` only under a run-wide \`NC\`, so a page whose subject is clean gets its own \`C\` and a page whose subject fails gets its own \`NC\` while an undecided page stays out of the map. A verdict that clears a criterion without naming what it cleared is refused by the fold; the refusal costs THAT criterion \u2014 which stays \xAB to assess \xBB carrying the reason \u2014 and leaves every other verdict standing. So never guess to fill a gap: an honest \`manual\` is worth more than a verdict the gate throws away.
+Return (structured output): \`{ "verdicts": [{ "criteriaId", "verdict", "justification", "citations", "testsNotApplicable", "reason", "findings", "pages" }] }\` \u2014 your ITEMS only, every field grounded in what you actually read, every NC finding carrying its \`normativeRef\`, and every C (plus every evidenced NA) carrying its \`citations\`. \`pages\` is the optional per-page outcomes map (#197) of a decided verdict: keyed by audited page id, each page verdict passing the same gate and citing only that page's own capture or declared sources, a page \`NC\` only under a run-wide \`NC\`, so a page whose subject is clean gets its own \`C\` and a page whose subject fails gets its own \`NC\` while an undecided page stays out of the map. A verdict that clears a criterion without naming what it cleared is refused by the fold; the refusal costs THAT criterion \u2014 which stays \xAB to assess \xBB carrying the reason \u2014 and leaves every other verdict standing. So never guess to fill a gap: an honest \`manual\` is worth more than a verdict the gate throws away.
 ${footer}`,
     refuter: `# Contract: refuter
 
@@ -71407,6 +71828,9 @@ Commands:
              every NA is justified, the sections are there, and no conformity rate or
              level is published unless named humans validated the whole grid.
              --standard tells it which id grammar/registry to validate against.
+             With --in, it also fails on a recorded C or NA that the collected
+             evidence does not support (JSON: refusals). The engine's own C goes back
+             to \xAB to assess \xBB on a page whose captured DOM is missing, cut or empty.
   verify     Adversarial claim\u2194criterion worklist, then (--apply) gate on
              refuted/unsupported claims. Covers BOTH directions: the report's
              non-conformities (is this failure real?) and the ledger's
@@ -71619,6 +72043,13 @@ Options:
                      (--in <audit.json>) falls back to that anchor, so a retyping the
                      fold accepted is not refused again at trial; without the audit the
                      cited snippet must match the source literally
+                     A C accounts for every numbered test (citations[].tests, or
+                     testsNotApplicable with the reason), and a C or an NA needs the
+                     evidence of those tests collected, on the right page and state.
+                     What is refused stays \xAB to assess \xBB, exits 1 and says why: criterion,
+                     test, page, state, cause (JSON: refusals). On trial, such a claim is
+                     unsupported whatever the reviewer answered. A named human auditor may
+                     rule beyond the collection with complementaryEvidence
   --ledger <file>    verify --apply: record the verdicts the fold ACCEPTED,
                      so a later run replays them for free (default:
                      .ultra11y/verdicts/<standard>.json). Replay re-derives the evidence
@@ -72820,7 +73251,12 @@ async function cmdAudit(p2) {
     const journeys = journeyScopeFor(".");
     if (journeys) result.scope.journeys = journeys;
   }
-  if (p2.flags["no-captures"] !== true && !inputs.includes("-") && !scopedToDiff) stampCollection(result, ".");
+  if (p2.flags["no-captures"] !== true && !inputs.includes("-") && !scopedToDiff) stampCollection(result, capturesRoot(result));
+  else if (result.scope.pagesAudited?.length) {
+    const read = evidenceBase(result, capturesRoot(result));
+    if (read.pages.some((e) => e.status !== "missing")) result.scope.collection = read.audit.scope.collection;
+    withholdClosures(result);
+  }
   const rendersInScope = p2.flags["no-captures"] !== true && !inputs.includes("-") && !scopedToDiff;
   if (rendersInScope || inputs.includes(capturesDir)) {
     const renders = renderScopeFor(capturesDir);
@@ -74251,6 +74687,8 @@ function cmdCheck(p2) {
       return 2;
     }
   }
+  const root = typeof p2.flags.cwd === "string" ? p2.flags.cwd : ".";
+  if (audit) refreshCollection(audit, root);
   if (requireDecided && !audit) {
     console.error(
       lang === "fr" ? "ultra11y check : --require-decided exige --in <audit.json> \u2014 la compl\xE9tude est une propri\xE9t\xE9 de l'audit, pas du rapport." : "ultra11y check: --require-decided needs --in <audit.json> \u2014 completeness is a property of the audit, not of the report."
@@ -74283,8 +74721,9 @@ function cmdCheck(p2) {
   const decided = requireDecided && audit ? checkDecided(audit, standard, lang, { allow, pages: requireDecidedPages, allowStale: p2.flags["allow-stale-undecided"] === true }) : null;
   const covered = requireSample ? checkSampleCaptured(".", lang) : null;
   const renderedGate = requireRendered && audit ? checkRendered(audit, standard, lang, { allow }) : null;
-  if (audit) refreshCollection(audit);
   const collection = audit?.scope.collection;
+  const unsupported = audit ? unsupportedVerdicts(audit, standard, root) : /* @__PURE__ */ new Map();
+  const refusals = [...unsupported.values()].flat();
   const res = md ? checkReport(md, standard, lang, { audit }) : { ok: true, issues: [] };
   const sem = p2.flags.semantic === true && typeof rep === "string" && rep ? checkSemantic(md, {
     reportPath: rep,
@@ -74292,7 +74731,7 @@ function cmdCheck(p2) {
     standard,
     lang
   }) : null;
-  const ok = res.ok && (sem === null || sem.ok) && (decided === null || decided.ok) && (covered === null || covered.ok) && (renderedGate === null || renderedGate.ok);
+  const ok = !refusals.length && res.ok && (sem === null || sem.ok) && (decided === null || decided.ok) && (covered === null || covered.ok) && (renderedGate === null || renderedGate.ok);
   if (p2.flags.json) {
     console.log(
       JSON.stringify(
@@ -74303,7 +74742,8 @@ function cmdCheck(p2) {
           ...decided ? { decided } : {},
           ...covered ? { covered } : {},
           ...renderedGate ? { rendered: renderedGate } : {},
-          ...collection ? { collection } : {}
+          ...collection ? { collection } : {},
+          ...refusals.length ? { refusals } : {}
         },
         null,
         2
@@ -74337,7 +74777,14 @@ function cmdCheck(p2) {
         sem ? lang === "fr" ? `\u2713 Rapport valide + gate s\xE9mantique engag\xE9e : ${sem.total} verdict(s), ${sem.grounded} ancr\xE9(s) dans la source${sem.moved ? ` (${sem.moved} d\xE9plac\xE9(s))` : ""}.` : `\u2713 Report valid + semantic gate engaged: ${sem.total} verdict(s), ${sem.grounded} grounded in source${sem.moved ? ` (${sem.moved} moved)` : ""}.` : lang === "fr" ? "\u2713 Rapport valide : sections, crit\xE8res cit\xE9s et justifications NA coh\xE9rents." : "\u2713 Report valid: sections, cited criteria and NA justifications are consistent."
       );
     else
-      for (const i of [...res.issues, ...sem?.issues ?? [], ...decided?.issues ?? [], ...covered?.issues ?? [], ...renderedGate?.issues ?? []])
+      for (const i of [
+        ...res.issues,
+        ...sem?.issues ?? [],
+        ...decided?.issues ?? [],
+        ...covered?.issues ?? [],
+        ...renderedGate?.issues ?? [],
+        ...[...unsupported].map(([id, why]) => unsupportedIssue(id, refusalsText(why, lang), lang))
+      ])
         console.error(`\u2717 ${i}`);
   }
   return ok ? 0 : 1;
@@ -74383,7 +74830,7 @@ function cmdVerify(p2) {
       );
       return 2;
     }
-    const items = parsed;
+    const filled = parsed;
     const applyReport = p2.flags.report;
     if (typeof applyReport !== "string" || !applyReport) {
       console.error(
@@ -74398,6 +74845,7 @@ function cmdVerify(p2) {
     const expectedNc = buildWorklist(repMd, standard, Number.POSITIVE_INFINITY);
     const trial = conformityTrial(p2, standard, lang);
     const expected = [...expectedNc, ...buildConformityWorklist(trial.claims, expectedNc.length, Number.POSITIVE_INFINITY)];
+    const items = withheldItems(p2, standard, filled);
     const r2 = applyVerdicts(items, expected);
     const ctx = readVerifyContext(dirname22(resolve20(apply)));
     const absentItems = r2.failures.filter((f2) => !items.includes(f2));
@@ -74440,6 +74888,8 @@ function cmdVerify(p2) {
           pruned ? lang === "fr" ? `\u2717 ${r2.conformitiesRefused.length} conformit\xE9(s) revendiqu\xE9e(s) non \xE9tay\xE9e(s) \u2014 ces crit\xE8res sont revenus \xE0 \xAB \xE0 \xE9valuer \xBB, ils ne deviennent PAS des non-conformit\xE9s : ${ids2}` : `\u2717 ${r2.conformitiesRefused.length} claimed conformity(ies) unsupported \u2014 those criteria are back to "to assess", they do NOT become non-conformities: ${ids2}` : lang === "fr" ? `\u2717 ${r2.conformitiesRefused.length} conformit\xE9(s) revendiqu\xE9e(s) non \xE9tay\xE9e(s) \u2014 relancez avec --prune pour renvoyer ces crit\xE8res \xE0 \xAB \xE0 \xE9valuer \xBB (ils ne deviennent PAS des non-conformit\xE9s) : ${ids2}` : `\u2717 ${r2.conformitiesRefused.length} claimed conformity(ies) unsupported \u2014 re-run with --prune to send those criteria back to "to assess" (they do NOT become non-conformities): ${ids2}`
         );
       }
+      for (const f2 of r2.conformitiesRefused)
+        if (f2.refusals) console.error(`  \u2717 ${f2.criteriaId}${lang === "fr" ? " : " : ": "}${refusalsText(f2.refusals, lang)}`);
       if (r2.conformitiesUntried.length) {
         const ids2 = [...new Set(r2.conformitiesUntried.map((f2) => f2.criteriaId))].join(", ");
         const absent = r2.conformitiesUntried.some((f2) => !items.includes(f2));
@@ -74458,6 +74908,17 @@ function cmdVerify(p2) {
   }
   return cmdVerifyWorklist(p2, lang);
 }
+function withheldItems(p2, standard, items) {
+  const inFlag = p2.flags.in;
+  if (typeof inFlag !== "string" || !inFlag || inFlag === "-") return items;
+  try {
+    const audit = unwrapAudit(JSON.parse(readText(inFlag)));
+    return withholdUnsupported(audit, standard, items, typeof p2.flags.cwd === "string" ? p2.flags.cwd : ".");
+  } catch {
+    return items;
+  }
+}
+var unsupportedIssue = (criterion, why, lang) => lang === "fr" ? `crit\xE8re ${criterion} : d\xE9clar\xE9 conforme ou non applicable, sans que les preuves collect\xE9es l'\xE9tayent \u2014 ${why}` : `criterion ${criterion}: recorded as conforming or not applicable, and the collected evidence does not support it \u2014 ${why}`;
 function cmdVerifySummary(p2) {
   const standard = stdOf(p2, "verify");
   if (standard === null) return 2;
@@ -74502,13 +74963,17 @@ function cmdVerifySummary(p2) {
   }
   const reportMd = readReportInput(reportPath, "verify", resolveLang(p2.flags));
   if (reportMd === null) return 2;
-  const gate = checkSemantic(reportMd, { reportPath, verdictsPath, standard, lang });
+  const root = typeof p2.flags.cwd === "string" ? p2.flags.cwd : ".";
+  const items = withholdUnsupported(audit, standard, verdicts, root);
+  const semantic = checkSemantic(reportMd, { reportPath, verdictsPath, standard, lang });
+  const withheld = items.flatMap((it) => it.refusals ? [unsupportedIssue(it.criteriaId, refusalsText(it.refusals, lang), lang)] : []);
+  const gate = { ...semantic, ok: semantic.ok && !withheld.length, issues: [...semantic.issues, ...withheld] };
   const summary = buildTrialSummary({
     standard,
     lang,
     audit,
     auditPath: resolve20(auditPath),
-    verdicts,
+    verdicts: items,
     verdictsPath: resolve20(verdictsPath),
     reportMd,
     reportPath: resolve20(reportPath),
@@ -74677,7 +75142,11 @@ function cmdVerifyWorklist(p2, langIn) {
     const cwd = typeof p2.flags.cwd === "string" ? p2.flags.cwd : void 0;
     const scope = scoping ? resolveAdjudicationScope(audit, scoping, cwd) : void 0;
     const scoped = scope ? scopedAdjudicationWorklist(audit, { ...scope, standard, ...cwd ? { cwd } : {} }) : void 0;
-    const adjItems = scoped ? scoped.items : buildAdjudicationWorklist(audit, { standard });
+    const adjItems = withEvidenceGaps(scoped ? scoped.items : buildAdjudicationWorklist(audit, { standard }), audit, {
+      standard,
+      ...cwd ? { cwd } : {},
+      ...scope ? { scope } : {}
+    });
     const web = webAllowed(p2.flags);
     const unrendered = unrenderedResidual(audit, adjItems);
     const pageInScope = scopedPageFilter(scope);
@@ -74883,10 +75352,21 @@ function stampCollection(audit, root) {
   const collection = buildCollection(audit, root);
   if (collection) audit.scope.collection = collection;
   else delete audit.scope.collection;
+  withholdClosures(audit);
+}
+function capturesRoot(audit) {
+  if (existsSync40(PAGES_DIR)) return ".";
+  for (const input of audit.scope.inputs) {
+    const at = input.replace(/\\/g, "/").lastIndexOf(PAGES_DIR);
+    const root = at < 0 ? input : input.slice(0, at) || ".";
+    if (existsSync40(join41(root, PAGES_DIR))) return root;
+  }
+  return ".";
 }
 function refreshCollection(audit, root) {
   const collection = recheckCollection(audit, root);
   if (collection) audit.scope.collection = collection;
+  withholdClosures(audit);
 }
 function reportCollection(audit, lang) {
   const collection = audit.scope.collection;
@@ -74934,13 +75414,14 @@ function replayLedgerFile(p2, ledger, lang) {
     console.log(
       JSON.stringify(
         {
-          ok: r2.rejected === 0,
+          ok: r2.rejected + r2.refusals.length === 0,
           auditPath,
           applied: r2.applied,
           stillManual: r2.stillManual,
           rejected: r2.rejected,
           rejectedCriteria: r2.rejectedCriteria,
           notInWorklist: r2.notInWorklist,
+          refusals: r2.refusals,
           replayed: rp.fresh.length,
           stale: rp.stale,
           obsolete: rp.obsolete,
@@ -74971,10 +75452,11 @@ function replayLedgerFile(p2, ledger, lang) {
         lang === "fr" ? `\u2139 ${rp.obsolete.length} entr\xE9e(s) obsol\xE8te(s) (le moteur les d\xE9cide d\xE9sormais) : ${rp.obsolete.join(", ")}` : `\u2139 ${rp.obsolete.length} obsolete entry(ies) (the engine now decides them): ${rp.obsolete.join(", ")}`
       );
     if (r2.rejected) for (const i of r2.issues) console.error(`  \u2717 ${i}`);
+    else reportOpenPages(r2.refusals, lang);
     reportCollection(r2.audit, lang);
-    return reportIncompleteFold(r2.rejected, auditPath, lang);
+    return reportIncompleteFold(r2.rejected, auditPath, lang) || (r2.refusals.length ? 1 : 0);
   }
-  return r2.rejected ? 1 : 0;
+  return r2.rejected + r2.refusals.length ? 1 : 0;
 }
 function reportDuplicateCharges(list, lang) {
   if (!list?.length) return;
@@ -74990,6 +75472,13 @@ function reportNotInWorklist(ids2, lang) {
   console.error(
     lang === "fr" ? `\u2139 ${ids2.length} crit\xE8re(s) hors de la liste \u2014 absent(s) de ce fichier, rien n'a \xE9t\xE9 refus\xE9 ; ils restent \xE0 \xE9valuer : ${shown}` : `\u2139 ${ids2.length} criterion(ia) not in this worklist \u2014 absent from this file, nothing was refused; they stay to assess: ${shown}`
   );
+}
+function reportOpenPages(refusals, lang) {
+  if (!refusals.length) return;
+  console.error(
+    lang === "fr" ? "\u2717 Pages laiss\xE9es \xE0 \xE9valuer : les preuves collect\xE9es n'\xE9tayent pas la conformit\xE9 propos\xE9e (le verdict du crit\xE8re, lui, est conserv\xE9) :" : "\u2717 Pages left to assess: the collected evidence does not support the conformity proposed for them (the criterion's own verdict stands):"
+  );
+  for (const r2 of refusals) console.error(`  \u2717 ${r2.criterion}${lang === "fr" ? " : " : ": "}${refusalText(r2, lang)}`);
 }
 function reportIncompleteFold(rejected, auditPath, lang) {
   if (rejected === 0) return 0;
@@ -75032,7 +75521,7 @@ function applyAdjudicationFile(p2, adj, lang) {
       lang === "fr" ? `\u26A0 ${r2.rejected} crit\xE8re(s) refus\xE9(s) par la porte \u2014 ils restent \xE0 \xE9valuer, avec le motif du refus :` : `\u26A0 ${r2.rejected} criterion(ia) refused by the gate \u2014 they stay to assess, carrying the refusal:`
     );
     for (const i of r2.issues) console.error(`  \u2717 ${i}`);
-  }
+  } else if (!p2.flags.json) reportOpenPages(r2.refusals, lang);
   if (!p2.flags.json) reportNotInWorklist(r2.notInWorklist, lang);
   if (!p2.flags.json) reportDuplicateCharges(r2.duplicateCharges, lang);
   const out = typeof p2.flags.out === "string" ? p2.flags.out : ".";
@@ -75059,13 +75548,14 @@ function applyAdjudicationFile(p2, adj, lang) {
     console.log(
       JSON.stringify(
         {
-          ok: r2.rejected === 0,
+          ok: r2.rejected + r2.refusals.length === 0,
           auditPath,
           applied: r2.applied,
           stillManual: r2.stillManual,
           rejected: r2.rejected,
           rejectedCriteria: r2.rejectedCriteria,
           notInWorklist: r2.notInWorklist,
+          refusals: r2.refusals,
           issues: r2.issues,
           ...r2.duplicateCharges ? { duplicateCharges: r2.duplicateCharges } : {},
           ...jsonRates(r2.audit, adj.standard),
@@ -75082,9 +75572,9 @@ function applyAdjudicationFile(p2, adj, lang) {
       lang === "fr" ? `${r2.rejected ? "\u26A0" : "\u2713"} ${r2.applied} crit\xE8re(s) adjug\xE9(s), ${r2.stillManual} laiss\xE9(s) en r\xE9siduel${r2.rejected ? `, ${r2.rejected} refus\xE9(s)` : ""}${r2.notInWorklist.length ? `, ${r2.notInWorklist.length} hors de la liste` : ""} \u2192 ${auditPath}` : `${r2.rejected ? "\u26A0" : "\u2713"} ${r2.applied} criterion(ia) adjudicated, ${r2.stillManual} left residual${r2.rejected ? `, ${r2.rejected} refused` : ""}${r2.notInWorklist.length ? `, ${r2.notInWorklist.length} not in this worklist` : ""} \u2192 ${auditPath}`
     );
     reportCollection(r2.audit, lang);
-    return reportIncompleteFold(r2.rejected, auditPath, lang);
+    return reportIncompleteFold(r2.rejected, auditPath, lang) || (r2.refusals.length ? 1 : 0);
   }
-  return r2.rejected ? 1 : 0;
+  return r2.rejected + r2.refusals.length ? 1 : 0;
 }
 async function cmdFix(p2) {
   const inputs = p2.positionals.length ? p2.positionals : ["."];
@@ -75735,6 +76225,7 @@ async function cmdScan(p2) {
       ...dynamic.scanned?.length ? { scanned: dynamic.scanned } : {}
     });
     if (snapshotRoot !== void 0) stampCollection(merged, snapshotRoot);
+    else withholdClosures(merged);
     mkdirSync21(out, { recursive: true });
     const mergedDocument = auditDocumentFor(merged, standard, lang);
     writeFileSync20(join41(out, "audit-latest.json"), JSON.stringify(mergedDocument, null, 2) + "\n");

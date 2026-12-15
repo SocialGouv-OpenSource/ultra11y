@@ -25,6 +25,7 @@ import { join } from "node:path";
 import { runAudit } from "../src/audit.js";
 import { buildAdjudicationWorklist, applyAdjudication, type AdjudicationFile, type AdjudicationItem } from "../src/adjudicate.js";
 import { derivePackResults } from "../src/standards/index.js";
+import { citing, markupDecides } from "./clearing.js";
 
 const dir = mkdtempSync(join(tmpdir(), "u11y-double-charge-"));
 const PAGE = join(dir, "page.html");
@@ -74,8 +75,8 @@ const adjFile = (items: AdjudicationItem[]): AdjudicationFile => ({
 });
 
 const clear = (it: AdjudicationItem): AdjudicationItem =>
-  it.evidence.length
-    ? { ...it, verdict: "C" as const, justification: "vérifié sur la page", citations: [it.evidence[0]!] }
+  it.evidence.length && markupDecides(it)
+    ? { ...it, verdict: "C" as const, justification: "vérifié sur la page", citations: citing(it, it.evidence[0]!) }
     : { ...it, verdict: "manual" as const, reason: "undecidable" };
 
 /** The anchor the ENGINE raised its non-conformity on, for a criterion it decides itself. */

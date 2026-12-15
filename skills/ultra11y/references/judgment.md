@@ -48,7 +48,7 @@ verdict défendable et enregistré, jamais inventé, jamais « conforme » en si
    repose le verdict :
    ```jsonc
    "citations": [
-     { "file": "site/index.html", "line": 42, "selector": "img.hero", "snippet": "<img class=\"hero\" src=\"hero.png\" alt=\"Un randonneur sur une crête\">" }
+     { "file": "site/index.html", "line": 42, "selector": "img.hero", "snippet": "<img class=\"hero\" src=\"hero.png\" alt=\"Un randonneur sur une crête\">", "tests": ["1.3.1"] }
    ]
    ```
    Copiez `file`, `line`, `selector` et `snippet` **depuis l’entrée de preuve de ce critère**
@@ -57,7 +57,8 @@ verdict défendable et enregistré, jamais inventé, jamais « conforme » en si
    compris son `alsoAt`), et ancre le `snippet` dans la source. Un `C` sans citation, ou citant
    une preuve qui n’a jamais été montrée pour ce critère, est refusé ; un critère présenté
    **sans** preuve ne peut pas du tout être `C` — enregistrez `manual` (`undecidable`) avec ce
-   que vous avez vérifié.
+   que vous avez vérifié. `tests` dit quels tests numérotés l’ancre établit : voir « Ce qu’un `C`
+   ou un `NA` doit prouver ».
 3. **Repliez en FAIL-CLOSED** (ajoutez `--ledger` pour enregistrer les verdicts acceptés, afin
    qu’un `verify --apply VERIFY.todo.json … --prune --ledger` ultérieur puisse les réparer et
    qu’une exécution ultérieure puisse les rejouer) :
@@ -71,10 +72,58 @@ verdict défendable et enregistré, jamais inventé, jamais « conforme » en si
    sont rendus à nouveau avec les statuts arbitrés ; le §5 se réduit aux seuls items encore
    `manual`.
 
+### Ce qu’un `C` ou un `NA` doit prouver
+
+Une citation qui se résout prouve qu’un élément existe, pas que les tests du critère ont été
+passés dessus. Le repli confronte donc chaque `C` et chaque `NA` au diagnostic de collecte
+(`scope.collection`, voir `references/pages.md`), relu sur le disque :
+
+- **Chaque test du critère a sa réponse.** Un `C` nomme dans `citations[].tests` les tests que
+  l’ancre établit (`["7.5.1"]`), et dans `testsNotApplicable` les tests sans objet ici, chacun avec
+  son motif (`{ "7.5.3": "Aucune barre de progression." }`). Un critère à test unique se passe de
+  `tests`. Un `C` dont tous les tests sont déclarés sans objet est refusé : c’est un `NA`.
+- **Les preuves de chaque test ont été collectées**, entières, sur chaque page et chaque état du
+  périmètre : une preuve absente, illisible, tronquée, périmée, en erreur ou en délai dépassé
+  refuse le verdict, même si la citation existe. Un instantané sans `manifest.json` ne suffit à
+  aucun test.
+- **Un test qui porte sur une interaction cite ce que l’interaction a montré** : la capture d’un
+  état de parcours où une étape a agi, ou une page dont la sonde correspondante a tourné. La page
+  au repos ne prouve pas ce qui se passe après un clic ; une sonde lancée n’est pas non plus un
+  test réussi, lisez sa mesure.
+- **Le bon écran.** `viewport` (une largeur en px, facultatif) dit à quelle largeur la preuve a
+  été prise ; une capture d’ordinateur ne couvre pas un état mobile.
+- **Un `NA` demande une absence constatée.** Une récolte vide sur une collecte incomplète n’en est
+  pas une. « Aucun constat » ne vaut jamais `C`, et « rien de récolté » ne vaut jamais `NA`.
+
+Un refus nomme le critère, le test, la page, l’état et la cause. Le critère reste « à évaluer »,
+le motif reste dans l’audit (`refusals`, des données typées) et dans l’annexe D du rapport, et le
+brief suivant le rappelle. Un `NC` n’est jamais soumis à cette porte : un échec démontré suffit,
+et les occurrences encore ouvertes restent listées. Sous un `NC` ou un `manual` global, un `C` ou un
+`NA` de page non étayé n’écarte que cette page ; le repli sort quand même en 1.
+
+**Sans page capturée** (audit des seules sources), les sources tiennent lieu de DOM et de rien
+d’autre. Un test que le balisage suffit à trancher peut l’être ; un test qui demande un
+navigateur (styles calculés, sonde, interaction) est refusé avec la cause `source-only`, sauf un
+`NA` que le recensement du moteur établit. Rendez `manual` (`needs-rendered-dom`) et lancez `scan`.
+
+**Les conformités du moteur passent par la même porte**, vérifiées ou closes faute de sujet, pour
+l’audit et pour chaque page. Leur DOM doit être là, entier et de la bonne page, sur chaque page et
+état du périmètre, y compris ceux qui sont déclarés et jamais capturés dès qu’une page l’a été ; un
+fichier que la recherche lit à côté du DOM ne doit pas être abîmé. Sinon le critère redevient
+« à évaluer » avec le motif, et la conformité revient quand la capture est refaite. Une mesure
+jamais prise n’enlève rien ici, et un instantané sans `manifest.json` garde ses clôtures tant que
+son DOM est entier : c’est lui seul que le moteur a lu. Une page saine garde les siennes quand une
+autre est tronquée.
+
+**Un auditeur humain nommé** peut statuer au-delà de la collecte en écrivant ce qu’il a constaté
+lui-même dans `complementaryEvidence` (« Vérifié au clavier sur la page en production, … »). Son
+verdict tient ; la collecte, elle, reste déclarée incomplète. Un agent ne le peut pas : le champ
+est ignoré de sa part.
+
 ### Statuer page par page (`pages`)
 
 Un verdict peut porter une table `pages`, indexée par identifiant de page auditée, dont chaque
-entrée `{ verdict: "C" | "NC" | "NA", justification, citations?, findings?, notShownHere? }`
+entrée `{ verdict: "C" | "NC" | "NA", justification, citations?, testsNotApplicable?, findings?, notShownHere? }`
 passe le même garde-fou que le verdict global, restreint à CETTE page : chaque citation et
 chaque constat nomme la capture de la page (`.ultra11y/pages/<id>/dom.html`) ou une source
 qu’elle déclare. Une page qu’on ne sait pas trancher reste hors de la table et garde le verdict
@@ -212,7 +261,9 @@ la ligne citée :
 - `unsupported` — l’élément cité ne suffit pas pour décider.
 
 Ensuite `node scripts/ultra11y.mjs verify --apply VERIFY.todo.json --report <md> --in audit.json`
-repasse au vert (échoue sur tout verdict `refuted`/`unsupported`/manquant). `--prune --out <dir>`
+repasse au vert (échoue sur tout verdict `refuted`/`unsupported`/manquant). Une conformité que la
+collecte n’étaye pas devient `unsupported` même si le relecteur a répondu `supported` : deux IA
+d’accord ne prouvent pas qu’une action a été faite. `--prune --out <dir>`
 applique plutôt le résultat : les non-conformités réfutées sont supprimées, les conformités
 réfutées ou jamais éprouvées renvoient leur critère à « à évaluer » (jamais à NC), et `--ledger`
 répare le registre de la même façon — en le créant, avec un avis, s’il n’existe pas encore.
@@ -292,6 +343,7 @@ un verdict ne peut pas affirmer une conformité que le garde-fou refuse :
 | Il renvoie | Le garde-fou |
 |---|---|
 | `C`/`NA` sans justification | refuse CE critère |
+| `C` qui laisse un test sans réponse, `C`/`NA` dont les preuves n’ont pas été collectées | refuse CE critère, en nommant test, page, état et cause |
 | `NC` ne citant rien, ou un `file:line` qui ne se résout pas dans la vraie source | le refuse |
 | `NC` citant un `normativeRef` appartenant à un autre critère | le refuse |
 | `manual` sans raison | le refuse |

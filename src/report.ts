@@ -19,6 +19,7 @@ import type {
   RouteCoverage,
   Severity,
   Status,
+  VerdictRefusal,
 } from "./types.js";
 import { isAdjudicated } from "./types.js";
 import { guidelineTitle, scTitle } from "./wcag.js";
@@ -47,6 +48,7 @@ import { type ConformityStatus, conformityNotice, conformityProof, conformitySta
 export { conformanceRate, type ConformanceRate, tallyRows };
 import { mdLink, mdText } from "./md.js";
 import { collectionLines, collectionModel } from "./collection.js";
+import { refusalsText } from "./verdict-support.js";
 import { renderAppMap } from "./app-map.js";
 import { isLinkableUrl } from "./util.js";
 import { renderSnapshotAnnex } from "./render-snapshot-report.js";
@@ -163,6 +165,7 @@ const L = {
     manualTitle: "5. Critères à évaluer (jugement / rendu)",
     manualWarn:
       "Jugement : `verify --manual` (l'agent décide depuis la source, de façon gatée) ; rendu : `scan`. Aucun critère n'est marqué « conforme » sans justification enregistrée et gatée.",
+    refusedTitle: "Conformités proposées et refusées, faute de preuves collectées",
     testsToRule: "tests à trancher",
     manualSummary: (criteria: number, tests: number) =>
       `**${criteria} critère(s) / ${tests} test(s) restent à trancher.** Leur statut et leur répartition S/R/J figurent dans la grille exhaustive (section E).`,
@@ -479,6 +482,7 @@ const L = {
     manualTitle: "5. Criteria to assess (judgment / rendering)",
     manualWarn:
       "Judgment: `verify --manual` (the agent decides from source, gated); rendering: `scan`. No criterion is marked “conforming” without a recorded, gated justification.",
+    refusedTitle: "Conformities proposed and refused, for want of collected evidence",
     testsToRule: "tests to rule on",
     manualSummary: (criteria: number, tests: number) =>
       `**${criteria} criterion(ia) / ${tests} test(s) remain to be ruled on.** Their status and S/R/J split are in the exhaustive grid (section E).`,
@@ -841,6 +845,8 @@ export interface ReportRow {
   /** Conforming because nothing of its kind is in scope — see INAPPLICABLE_STATUS. Section 4
    *  collects these, so section 3 stays the criteria something was actually verified about. */
   inapplicable?: boolean;
+  /** Why a conformity proposed for it was refused, whole or on some pages (#242). */
+  refusals?: VerdictRefusal[];
 }
 
 export interface ReportGroup {
@@ -2070,6 +2076,20 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
     }
     ax.push(`> ${s.manualWarn} ${s.manualHowTo}`, "");
   }
+  // …and what was proposed as conforming and refused for want of evidence, so that an open
+  // criterion — or the open pages of a non-conforming one — says what is missing.
+  const refused = rows.filter((x) => x.refusals?.length);
+  if (refused.length) {
+    // One cut capture withholds every conformity the engine would have read from it: the reason is
+    // said once, with the criteria it holds back.
+    const told = new Map<string, ReportRow[]>();
+    for (const x of refused) {
+      const why = refusalsText(x.decidedBy ? x.refusals! : x.refusals!.map((r) => ({ ...r, tests: [] })), lang, 6);
+      told.set(why, [...(told.get(why) ?? []), x]);
+    }
+    const names = (xs: ReportRow[]): string => (xs.length > 1 ? xs.map((x) => x.id).join(", ") : xs[0]!.label);
+    ax.push(`**${s.refusedTitle}**`, "", ...[...told].map(([why, xs]) => `- ${names(xs)}${lang === "fr" ? " : " : ": "}${mdText(why)}`), "");
+  }
   // E. the index a criterion is looked up in.
   ax.push(...exhaustiveGrid(opts.groups, opts.standard, lang, s.annexGridTitle));
   // F. every route of the application and how it was observed — never silently omitted.
@@ -2214,6 +2234,7 @@ export function reportGroups(r: AuditResult, lang: Lang = "en"): ReportGroup[] {
       decidedBy: c.decidedBy,
       ...(c.auditor ? { auditor: c.auditor } : {}),
       ...(c.inapplicable ? { inapplicable: true } : {}),
+      ...(c.refusals?.length ? { refusals: c.refusals } : {}),
     };
     (byGuideline.get(c.guideline) ?? byGuideline.set(c.guideline, []).get(c.guideline)!).push(row);
   }
@@ -2253,6 +2274,7 @@ export function packReportGroups(r: AuditResult, pack: StandardPack, lang: Lang 
       ...(pr.decidedBy ? { decidedBy: pr.decidedBy } : {}),
       ...(pr.auditor ? { auditor: pr.auditor } : {}),
       ...(pr.inapplicable && !provisionalNa ? { inapplicable: true } : {}),
+      ...(pr.refusals?.length ? { refusals: pr.refusals } : {}),
       // outOfScope / scopedOut criteria are "manual" with their own dedicated justification —
       // never mixed with the "nothing of that kind here" reason (see the manual section above).
       ...(provisionalNa

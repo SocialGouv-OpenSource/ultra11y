@@ -46,9 +46,10 @@ import {
 } from "./adjudicate.js";
 import { PAGES_DIR } from "./snapshot.js";
 import { CORE, type StandardId } from "./standards/index.js";
-import type { AuditResult, Auditor } from "./types.js";
+import type { AuditResult, Auditor, VerdictSupport } from "./types.js";
 import { SCHEMA_VERSION } from "./types.js";
 import { repoRelative } from "./util.js";
+import { recordedSupport } from "./verdict-support.js";
 import type { VerifyItem } from "./verify.js";
 
 /** Where a ledger lives by default, relative to the audited repository root. Committed on
@@ -62,7 +63,7 @@ export function ledgerPath(standard: StandardId, root = "."): string {
 
 /** One page's recorded outcome inside a ledger entry (#197) — the raw verdict shape, like the
  *  entry's own `citations`/`findings`, so a replay hands the fold exactly what it gates. */
-export interface LedgerPageEntry {
+export interface LedgerPageEntry extends VerdictSupport {
   status: "C" | "NC" | "NA";
   justification?: string;
   citations?: Evidence[];
@@ -78,7 +79,7 @@ function splitRef(ref: string): { file: string; line: number } {
   return i > 0 && Number.isInteger(line) ? { file: ref.slice(0, i), line } : { file: ref, line: 0 };
 }
 
-export interface LedgerEntry {
+export interface LedgerEntry extends VerdictSupport {
   criteriaId: string;
   /** The verdict as folded — same vocabulary as an adjudication item. */
   verdict: "C" | "NC" | "NA" | "manual";
@@ -397,6 +398,7 @@ function reanchorPages(
       verdict: p.status,
       justification: p.justification ?? "",
       ...(p.citations ? { citations: reanchor(p.citations, today, currentFiles, root) ?? [] } : {}),
+      ...recordedSupport(p),
       // The stored page findings are the raw agent findings (see `entriesFrom`), so they are
       // re-anchored as such and land back on the verdict item as what it carries.
       ...(p.findings ? { findings: reanchor(p.findings, today, currentFiles, root) ?? [] } : {}),
@@ -492,6 +494,7 @@ export function entriesFrom(adj: AdjudicationFile, accepted: ReadonlySet<string>
         status: v,
         ...(justification ? { justification } : {}),
         ...(cites.length ? { citations: portable(cites) } : {}),
+        ...recordedSupport(pv),
         ...(findings.length
           ? // The RAW agent findings, exactly like the entry's own `findings`: the
             // `agentFinding` conversion re-runs through the fold on replay, and converting
@@ -516,6 +519,7 @@ export function entriesFrom(adj: AdjudicationFile, accepted: ReadonlySet<string>
       // Normalised here too: a citation may have arrived as a bare "file:line" string, and a
       // ledger entry has to hold the object form so a replay can re-anchor and re-ground it.
       ...(citations.length ? { citations: portable(citations) } : {}),
+      ...recordedSupport(it),
       ...(it.findings?.length ? { findings: portable(it.findings) } : {}),
       ...(it.recommendations?.length ? { recommendations: portable(it.recommendations) } : {}),
       ...(pages ? { pages } : {}),
@@ -711,6 +715,7 @@ export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { 
       reason: e.reason ?? null,
       findings: reanchor(e.findings, it.evidence, currentFiles, root) ?? [],
       ...(e.citations ? { citations: reanchor(e.citations, it.evidence, currentFiles, root) ?? [] } : {}),
+      ...recordedSupport(e),
       ...(e.recommendations ? { recommendations: reanchor(e.recommendations, it.evidence, currentFiles, root) ?? [] } : {}),
       // The per-page outcomes (#197) travel with the decision, re-anchored against today's
       // evidence exactly like the run-level citations; the fold re-gates each page.

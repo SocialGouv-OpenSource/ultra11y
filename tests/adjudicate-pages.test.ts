@@ -13,7 +13,7 @@
 // runs over source files, so to exercise the rule two synthetic capture anchors are pushed onto
 // criterion 11.2's evidence, and the real files those anchors name are written under the audited
 // directory — grounding re-opens them from disk, exactly what a rendered audit hands the fold.
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -36,6 +36,8 @@ import { derivePackResults } from "../src/standards/index.js";
 import { PAGES_DIR } from "../src/snapshot.js";
 import type { AuditResult, PageScope, Status } from "../src/types.js";
 import type { VerifyItem } from "../src/verify.js";
+import { citing, markupDecides } from "./clearing.js";
+import { wholeCapture, writeSnapshot } from "./complete-capture.js";
 
 const dir = mkdtempSync(join(tmpdir(), "u11y-adj-pages-"));
 const CAPTURE_LINE = 3;
@@ -59,8 +61,7 @@ writeFileSync(good, pageHtml("Good"));
 // The captures the page-local rule reads, written where the published layout puts them —
 // `snapshotPageId` recovers the page id from exactly this path, and grounding re-opens the file.
 for (const id of ["bad", "good"]) {
-  mkdirSync(join(dir, PAGES_DIR, id), { recursive: true });
-  writeFileSync(join(dir, PAGES_DIR, id, "dom.html"), pageHtml(id === "bad" ? "Bad" : "Good"));
+  writeSnapshot(dir, wholeCapture(id, pageHtml(id === "bad" ? "Bad" : "Good")));
 }
 
 const SCOPE: PageScope[] = [
@@ -87,11 +88,13 @@ const file = (items: AdjudicationItem[], standard: AdjudicationFile["standard"] 
 
 const badCapture = `${PAGES_DIR}/bad/dom.html`;
 const goodCapture = `${PAGES_DIR}/good/dom.html`;
-const BAD_CAPTURE_ANCHOR: Evidence = { file: badCapture, line: CAPTURE_LINE, selector: "label", snippet: LABEL_SNIPPET };
-const GOOD_CAPTURE_ANCHOR: Evidence = { file: goodCapture, line: CAPTURE_LINE, selector: "label", snippet: LABEL_SNIPPET };
+/** A citation says which of the criterion's tests it settles (#242). */
+const TESTS = ["11.2.1", "11.2.2", "11.2.3", "11.2.4", "11.2.5", "11.2.6"];
+const BAD_CAPTURE_ANCHOR: Evidence = { file: badCapture, line: CAPTURE_LINE, selector: "label", snippet: LABEL_SNIPPET, tests: TESTS };
+const GOOD_CAPTURE_ANCHOR: Evidence = { file: goodCapture, line: CAPTURE_LINE, selector: "label", snippet: LABEL_SNIPPET, tests: TESTS };
 /** A citation of 11.2's own harvested source anchor — what the ordinary gates accept without
  *  any page-capture anchor in play. */
-const GOOD_SOURCE_CITATION: Evidence = { file: good, line: CAPTURE_LINE, selector: "label", snippet: LABEL_SNIPPET };
+const GOOD_SOURCE_CITATION: Evidence = { file: good, line: CAPTURE_LINE, selector: "label", snippet: LABEL_SNIPPET, tests: TESTS };
 /** The NC finding the run-wide verdict rests on, observed on bad's source. */
 const SOURCE_FINDING = {
   file: bad,
@@ -140,8 +143,8 @@ function fold112(pages: Record<string, RawPageVerdict> | undefined, runWide: Par
  *  can come back `ok`: the criteria that carry evidence cite it, the rest abstain honestly. */
 const cleared = (items: AdjudicationItem[]): AdjudicationItem[] =>
   items.map((i) =>
-    i.evidence.length && i.evidenceComplete !== false
-      ? ({ ...i, verdict: "C", justification: "vérifié sur la page", citations: [i.evidence[0]!] } as AdjudicationItem)
+    i.evidence.length && i.evidenceComplete !== false && markupDecides(i)
+      ? ({ ...i, verdict: "C", justification: "vérifié sur la page", citations: citing(i, i.evidence[0]!) } as AdjudicationItem)
       : ({ ...i, verdict: "manual", reason: "undecidable" } as AdjudicationItem),
   );
 
@@ -205,7 +208,7 @@ describe("a verdict may settle each audited page (#197)", () => {
     // The page's citations are narrowed to CriterionCitation: the harvester's class bookkeeping
     // describes the evidence, not the claim, and must not be persisted on the verdict.
     const cit = entry?.pages?.good?.citations?.[0];
-    expect(Object.keys(cit ?? {}).sort()).toEqual(["file", "line", "selector", "snippet"]);
+    expect(Object.keys(cit ?? {}).sort()).toEqual(["file", "line", "selector", "snippet", "tests"]);
     // THE GRID: the run-wide row stays NC, each named page reads its own outcome.
     expect(derivePackResults(result, "rgaa").find((c) => c.id === "11.2")?.status).toBe("NC");
     expect(rowOn(result, 0, "11.2")).toMatchObject({ status: "NC" });
@@ -237,8 +240,8 @@ describe("a verdict may settle each audited page (#197)", () => {
           ...it11,
           verdict: "C",
           justification: "Image bouton nommée.",
-          citations: [img!],
-          pages: { bad: { verdict: "C", justification: "Nommée ici aussi.", citations: [img!] } },
+          citations: citing(it11, img!),
+          pages: { bad: { verdict: "C", justification: "Nommée ici aussi.", citations: citing(it11, img!) } },
         } as AdjudicationItem,
       ]),
       { cwd: dir },

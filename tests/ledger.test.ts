@@ -21,6 +21,8 @@ import {
   writeLedger,
 } from "../src/ledger.js";
 import { PAGES_DIR } from "../src/snapshot.js";
+import { markupDecides } from "./clearing.js";
+import { wholeCapture, writeSnapshot } from "./complete-capture.js";
 
 const dir = mkdtempSync(join(tmpdir(), "u11y-ledger-"));
 
@@ -64,7 +66,7 @@ const file = (items: AdjudicationItem[], auditDate = "2026-08-17"): Adjudication
 function adjudicate(items: AdjudicationItem[], maxCleared = 6): AdjudicationItem[] {
   let cleared = 0;
   return items.map((i) => {
-    if (i.evidence.length && cleared < maxCleared) {
+    if (i.evidence.length && markupDecides(i, "wcag") && cleared < maxCleared) {
       cleared++;
       return { ...i, verdict: "C" as const, justification: "Assessed conforming against the harvested evidence.", citations: [i.evidence[0]!] };
     }
@@ -74,10 +76,10 @@ function adjudicate(items: AdjudicationItem[], maxCleared = 6): AdjudicationItem
 
 /** Adjudicate an audit and record the accepted verdicts, exactly as `verify --apply --ledger`
  *  does — the fold decides what is allowed into the ledger, never the caller. */
-function recordLedger(f: string) {
+function recordLedger(f: string, cwd = process.cwd()) {
   const audit = auditOf(f);
   const adj = file(adjudicate(buildAdjudicationWorklist(audit)));
-  const r = applyAdjudication(audit, adj, { cwd: process.cwd() });
+  const r = applyAdjudication(audit, adj, { cwd });
   const refused = new Set(r.rejectedCriteria);
   const accepted = new Set(adj.items.map((i) => i.criteriaId).filter((id) => !refused.has(id)));
   return { audit, adj, applied: r, ledger: mergeLedger(undefined, "wcag", entriesFrom(adj, accepted, audit.date)) };
@@ -188,21 +190,21 @@ describe("replayLedger — parity with the adjudicated audit, without a model", 
 
   it("reanchors snapshot citations when the same audit is replayed in another checkout", () => {
     const snapshot = (root: string): string => {
-      const path = join(root, PAGES_DIR, "accueil", "dom.html");
-      mkdirSync(join(root, PAGES_DIR, "accueil"), { recursive: true });
-      writeFileSync(path, `<!-- ultra11y:capture v="1" page="accueil" url="https://example.test/" -->\n${PAGE_HTML}`);
-      return path;
+      writeSnapshot(root, wholeCapture("accueil", PAGE_HTML));
+      return join(root, PAGES_DIR, "accueil", "dom.html");
     };
-    const first = snapshot(mkdtempSync(join(tmpdir(), "u11y-ledger-first-")));
-    const second = snapshot(mkdtempSync(join(tmpdir(), "u11y-ledger-second-")));
-    const { ledger } = recordLedger(first);
+    const firstRoot = mkdtempSync(join(tmpdir(), "u11y-ledger-first-"));
+    const secondRoot = mkdtempSync(join(tmpdir(), "u11y-ledger-second-"));
+    const first = snapshot(firstRoot);
+    const second = snapshot(secondRoot);
+    const { ledger } = recordLedger(first, firstRoot);
     // Claude commonly omits this optional field. The evidence content and location still
     // identify the unique anchor, so checkout portability must not depend on it.
     const image = ledger.entries.find((entry) => entry.criteriaId === "1.1.1");
     if (image?.citations) image.citations = image.citations.map((citation) => ({ ...citation, selector: "" }));
     const audit = auditOf(second);
-    const rp = replayLedger(audit, ledger, { cwd: process.cwd() });
-    const applied = applyAdjudication(audit, rp.adj, { cwd: process.cwd(), residualReasons: rp.residualReasons });
+    const rp = replayLedger(audit, ledger, { cwd: secondRoot });
+    const applied = applyAdjudication(audit, rp.adj, { cwd: secondRoot, residualReasons: rp.residualReasons });
 
     expect(rp.stale).toEqual([]);
     expect(applied.rejected).toBe(0);
@@ -211,13 +213,13 @@ describe("replayLedger — parity with the adjudicated audit, without a model", 
 
   it("moves grounded off-harvest snapshot citations to the current checkout", () => {
     const snapshot = (root: string): string => {
-      const path = join(root, PAGES_DIR, "accueil", "dom.html");
-      mkdirSync(join(root, PAGES_DIR, "accueil"), { recursive: true });
-      writeFileSync(path, `<!-- ultra11y:capture v="1" page="accueil" url="https://example.test/" -->\n${PAGE_HTML}`);
-      return path;
+      writeSnapshot(root, wholeCapture("accueil", PAGE_HTML));
+      return join(root, PAGES_DIR, "accueil", "dom.html");
     };
-    const first = snapshot(mkdtempSync(join(tmpdir(), "u11y-ledger-off-harvest-first-")));
-    const second = snapshot(mkdtempSync(join(tmpdir(), "u11y-ledger-off-harvest-second-")));
+    const firstRoot = mkdtempSync(join(tmpdir(), "u11y-ledger-off-harvest-first-"));
+    const secondRoot = mkdtempSync(join(tmpdir(), "u11y-ledger-off-harvest-second-"));
+    const first = snapshot(firstRoot);
+    const second = snapshot(secondRoot);
     const original = auditOf(first);
     const items = buildAdjudicationWorklist(original).map((item) =>
       item.criteriaId === "2.4.4"
@@ -232,15 +234,15 @@ describe("replayLedger — parity with the adjudicated audit, without a model", 
         : { ...item, verdict: "manual" as const, reason: "undecidable" as const },
     );
     const adj = file(items);
-    const folded = applyAdjudication(original, adj, { cwd: process.cwd() });
+    const folded = applyAdjudication(original, adj, { cwd: firstRoot });
     expect(folded.rejectedCriteria).not.toContain("2.4.4");
     const accepted = new Set(adj.items.map((item) => item.criteriaId).filter((id) => !folded.rejectedCriteria.includes(id)));
     const ledger = mergeLedger(undefined, "wcag", entriesFrom(adj, accepted, original.date));
 
     const audit = auditOf(second);
-    const rp = replayLedger(audit, ledger, { cwd: process.cwd() });
+    const rp = replayLedger(audit, ledger, { cwd: secondRoot });
     const moved = rp.adj.items.find((item) => item.criteriaId === "2.4.4")?.citations?.[0];
-    const applied = applyAdjudication(audit, rp.adj, { cwd: process.cwd(), residualReasons: rp.residualReasons });
+    const applied = applyAdjudication(audit, rp.adj, { cwd: secondRoot, residualReasons: rp.residualReasons });
 
     expect(typeof moved).toBe("object");
     expect(typeof moved === "string" ? moved : moved?.file).toBe(second);

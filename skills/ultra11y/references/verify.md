@@ -95,6 +95,14 @@ ancres du critère doit toujours correspondre littéralement à la source. Objec
 non-conformité fabriquée ne survit jusqu’au rapport final, et aucune conformité acceptée n’est
 re-réfutée un garde-fou plus loin.
 
+**Un avis favorable ne remplace pas une preuve.** À l’application, chaque conformité est confrontée
+au diagnostic de collecte par la même porte que le repli. Une affirmation que les preuves
+collectées n’étayent pas devient `unsupported`, quel que soit l’avis du relecteur, avec ses motifs
+dans `refusals` ; `--prune` renvoie son critère à « à évaluer ». `check --in <audit.json>` refuse de
+même un audit qui porte un tel verdict : un registre ou un audit d’avant cette règle, dont les `C`
+ne nomment pas leurs tests, est à arbitrer de nouveau. Les captures doivent être présentes là où
+la commande tourne.
+
 **Le « non applicable » d’un agent passe aussi en contre-vérification.** Un NA valide un critère
 (l’audit le replie en `C`, et le taux le compte comme conforme), donc la liste de travail le porte
 comme n’importe quelle conformité revendiquée. Quand il ne cite rien — le cas habituel : rien n’a été
@@ -151,7 +159,8 @@ texte + contexte de chaque lien, les paires de couleurs littérales, les étique
 plan des titres, l’état ARIA, `tabindex`, les changements de langue). Remplissez le `verdict` de chaque
 item (provenance `decidedBy: "agent"` enregistrée) :
 
-- `C` / `NA` — avec une `justification` tirée des preuves ;
+- `C` / `NA` — avec une `justification` tirée des preuves ; un `C` répond de chaque test numéroté
+  (`citations[].tests`, ou `testsNotApplicable` avec le motif) ;
 - `NC` — avec ≥1 constat **ancrable** (`file`/`line`/`message`/`snippet`) ;
 - `manual` — avec un `reason` : `"needs-rendered-dom"` (décider via `scan`) ou `"undecidable"`.
 
@@ -159,7 +168,9 @@ Repliez les verdicts en mode FAIL-CLOSED (en cas de doute, refuser) :
 ```
 node scripts/ultra11y.mjs verify --apply ADJUDICATE.todo.json --in audit.json --out .
 ```
-Il rejette un verdict nul, un `C`/`NA` sans `justification`, un `NC` sans constat ancrable, un
+Il rejette un verdict nul, un `C`/`NA` sans `justification` ou dont les preuves n’ont pas été
+collectées (`references/judgment.md`, « Ce qu’un `C` ou un `NA` doit prouver » ; motifs dans
+`refusals[]` sous `--json`), un `NC` sans constat ancrable, un
 `manual` sans `reason`, ou tout critère résiduel non couvert. Un critère ouvert que le fichier ne
 mentionne pas du tout n’est pas un refus — rien n’a été proposé — et il est nommé à part dans
 `notInWorklist[]` (« hors de la liste ») : replier un lot de 11 critères sur 46 rapporte
@@ -188,7 +199,7 @@ Un auditeur humain nommé arbitre via la **même liste de travail** : sur chaque
 statue, il définit `"decidedBy": "human"` et `"auditor": { "name": "Jeanne Dupont", "organisation": "Access42" }`
 (`organisation` facultatif) à côté du verdict. Le fold applique le **même garde-fou** — un `C` humain
 cite les preuves collectées, un `NC` humain porte des constats ancrables ; un nom n’est pas une
-preuve — et refuse un verdict humain sans `auditor.name`, ou tout `decidedBy` autre que `agent` /
+preuve, mais il peut dire dans `complementaryEvidence` ce qu’il a constaté au-delà de la collecte — et refuse un verdict humain sans `auditor.name`, ou tout `decidedBy` autre que `agent` /
 `human`. Un verdict qui atterrit est enregistré comme `decidedBy: "human"` avec son `auditor` dans
 l’audit, le document du pack et le registre des verdicts (`--ledger` ; un rejeu restaure les deux), et :
 

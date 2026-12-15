@@ -27,6 +27,8 @@ import { subjectsAbsent, subjectsForPackCriterion } from "./adjudicate-subjects.
 import { CORE, type StandardId, derivePackResults, getCriterion, isCore, isProvisionalJudgmentInapplicable, loadPack, themeName } from "./standards/index.js";
 import type { AuditResult, CriterionResult, Finding, Lang, PageCoverage, PageResult, PageScope, Status, ScanRedirect } from "./types.js";
 import { automaticPassRate, conformanceRate, type Tally, tallyRows } from "./rates.js";
+import { isAdjudicated } from "./types.js";
+import { engineRefusals, engineVerdict, withheldVerdict } from "./verdict-support.js";
 import { conformityNotice, conformityStatus } from "./conformity.js";
 import { renderedProvesOn } from "./coverage.js";
 import { renderedRulesFor } from "./rules/rendered.js";
@@ -461,13 +463,17 @@ function measuredHereReason(sc: string, cov: PageCoverage | undefined): string {
 export function derivePages(result: AuditResult, pages: PageScope[]): PageResult[] {
   if (!pages.length) return [];
   const out: PageResult[] = [];
+  const refusedFor = engineRefusals(result, CORE);
   for (const p of pages) {
     // A sample page carries the findings of its journey states: they were seen on this page, in
     // another state. Each finding keeps its own `page`, so every list still names the state.
     const states = p.kind === undefined ? pages.filter((x) => x.parent === p.id).map((x) => x.id) : [];
     const ids = new Set([p.id, ...states]);
     const own = result.findings.filter((f) => f.page !== undefined && ids.has(f.page));
-    const criteria: CriterionResult[] = result.criteria.map((c) => {
+    const criteria: CriterionResult[] = result.criteria.map((recorded) => {
+      // As the engine derived it: one page with no usable DOM reopens the criterion for the run, and
+      // says nothing of the pages whose own evidence is whole.
+      const c = engineVerdict(recorded);
       const pf = own.filter((f) => f.criteriaId === c.id);
       const status = pageStatus(c, pf, p.basis, p.coverage);
       // A `C` this page earned from its OWN measurement, on a criterion the run as a whole did
@@ -481,7 +487,7 @@ export function derivePages(result: AuditResult, pages: PageScope[]): PageResult
       const ruledElsewhere = c.status === "NC" && status !== "NC" && c.decidedBy !== undefined;
       const decidedBy = ruledElsewhere ? undefined : (c.decidedBy ?? (measured ? "scan" : undefined));
       const justification = measured ? measuredHereReason(c.id, p.coverage) : ruledElsewhere ? undefined : c.justification;
-      return {
+      const row: CriterionResult = {
         id: c.id,
         guideline: c.guideline,
         status,
@@ -493,6 +499,7 @@ export function derivePages(result: AuditResult, pages: PageScope[]): PageResult
         // and `pageStatus` has already turned that into an NC above.
         ...(c.inapplicable && status === c.status ? { inapplicable: true } : {}),
       };
+      return status === "C" && !isAdjudicated(decidedBy) ? withheldVerdict(row, refusedFor(c.id, row.inapplicable === true, p.id)) : row;
     });
     out.push({
       id: p.id,

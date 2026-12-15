@@ -20,6 +20,7 @@ import { runAudit } from "../src/audit.js";
 import { applyAdjudication, buildAdjudicationWorklist, type AdjudicationFile, type AdjudicationItem } from "../src/adjudicate.js";
 import { derivePackResults } from "../src/standards/index.js";
 import type { AuditResult } from "../src/types.js";
+import { citing } from "./clearing.js";
 
 const dir = mkdtempSync(join(tmpdir(), "u11y-merge-"));
 const PAGE = join(dir, "page.html");
@@ -44,7 +45,7 @@ function rule(audit: AuditResult, criteriaId: string): AuditResult {
   const src = worklist.find((i) => i.criteriaId === criteriaId);
   if (!src) throw new Error(`${criteriaId} is not open`);
   const item: AdjudicationItem = src.evidence.length
-    ? { ...src, verdict: "C", justification: "vérifié sur la page", citations: [src.evidence[0]!] }
+    ? { ...src, verdict: "C", justification: "vérifié sur la page", citations: citing(src, src.evidence[0]!) }
     : { ...src, verdict: "NA", justification: "aucun élément concerné dans le périmètre" };
   const residualReasons = Object.fromEntries(
     worklist.filter((candidate) => candidate.criteriaId !== criteriaId).map((candidate) => [candidate.criteriaId, "later pass"]),

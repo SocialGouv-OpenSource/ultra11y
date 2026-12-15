@@ -27,12 +27,14 @@ import {
   scopedAdjudicationWorklist,
   writeAdjudication,
   type AdjudicationFile,
+  type Evidence,
   type AdjudicationItem,
 } from "../src/adjudicate.js";
 import { runAudit } from "../src/audit.js";
 import { buildReview } from "../src/review.js";
 import { PAGES_DIR } from "../src/snapshot.js";
 import type { AuditResult } from "../src/types.js";
+import { citing } from "./clearing.js";
 
 const A_BASE =
   '<!doctype html>\n<html lang="fr"><head><title>A</title></head><body><main>\n<h1>A</h1>\n<img src="/logo.png" alt="Logo">\n<a href="/x">Plan du site</a>\n</main></body></html>\n';
@@ -206,6 +208,7 @@ describe("a scoped worklist folds back", () => {
       if (it.criteriaId === "6.1") {
         it.verdict = "C";
         it.justification = "L'intitulé « Plan du site » est explicite hors contexte.";
+        it.citations = citing(items.find((i) => i.criteriaId === "6.1")!, ...(it.citations as Evidence[]));
       } else {
         it.verdict = "manual";
         it.reason = "undecidable";

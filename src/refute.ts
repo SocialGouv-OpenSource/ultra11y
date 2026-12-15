@@ -35,9 +35,10 @@
 // recomputed from source on every run: pruning it here would be undone by the next audit, and
 // a rule that produces a false positive is a bug in the rule, fixed in the rule. Only recorded
 // JUDGEMENTS are pruned, which is the same line `conformityClaimsFromAudit` draws.
-import type { AuditResult, CriterionResult, Finding, Lang, PackCriterionAdjudication } from "./types.js";
+import type { AuditResult, CriterionResult, Finding, Lang, PackCriterionAdjudication, VerdictRefusal } from "./types.js";
 import { recomputeTallies } from "./adjudicate.js";
 import { type StandardId, isCore } from "./standards/index.js";
+import { refusalsText, unsupportedVerdicts } from "./verdict-support.js";
 import type { VerifyItem } from "./verify.js";
 
 /** Verdicts that WITHDRAW a claim. `partial` is deliberately absent: it means the claim holds
@@ -45,8 +46,27 @@ import type { VerifyItem } from "./verify.js";
  *  exactly the pair `applyVerdicts` fails the gate on. */
 const WITHDRAWN: ReadonlySet<string> = new Set(["refuted", "unsupported"]);
 
+/**
+ * A CONFORMITY THE COLLECTION DOES NOT SUPPORT IS NOT SAVED BY A REVIEWER (#242). Two models agreeing
+ * that a criterion is met does not add the measure neither of them had: a claim the gate refuses
+ * (src/verdict-support.ts) is `unsupported` here, whatever the trial answered, carrying why.
+ *
+ * Returns new items; a claim already withdrawn, or never ruled on, keeps its own outcome.
+ */
+export function withholdUnsupported(audit: AuditResult, standard: StandardId, items: VerifyItem[], root = "."): VerifyItem[] {
+  if (!items.some((it) => it.kind === "c")) return items;
+  // The run-wide claims only: a page outcome does not stand trial on its own.
+  const unsupported = unsupportedVerdicts(audit, standard, root, { pages: false });
+  return items.map((it) => {
+    const refusals = it.kind === "c" ? unsupported.get(it.criteriaId) : undefined;
+    return refusals && ["supported", "partial"].includes((it.verdict ?? "").trim().toLowerCase()) ? { ...it, verdict: "unsupported" as const, refusals } : it;
+  });
+}
+
 const REASON = {
   fr: {
+    evidence: (why: string) =>
+      `Conformité revendiquée que les preuves collectées n'étayent pas : ${why}. Le critère retourne « à évaluer » — il ne devient PAS une non-conformité.`,
     nc: "Non-conformité réfutée à la contre-expertise : le constat ne tient pas sur l'élément cité. Le critère retourne « à évaluer » — réfuter une non-conformité n'établit pas la conformité.",
     c: "Conformité revendiquée non étayée à la contre-expertise : l'évidence citée constate une présence, pas une conformité. Le critère retourne « à évaluer » — il ne devient PAS une non-conformité.",
     na: "« Non applicable » non étayé à la contre-expertise : rien n'avait été collecté, et l'absence de collecte ne prouve pas que le périmètre ne contient rien de concerné. Le critère retourne « à évaluer » — il ne devient PAS une non-conformité.",
@@ -54,6 +74,8 @@ const REASON = {
       "Conformité revendiquée jamais mise à l'épreuve : la contre-expertise n'a rendu aucun verdict sur elle (absente de la worklist, ou laissée sans verdict). Le critère retourne « à évaluer » — il ne devient PAS une non-conformité.",
   },
   en: {
+    evidence: (why: string) =>
+      `Claimed conformity the collected evidence does not support: ${why}. The criterion goes back to “to assess” — it does NOT become a non-conformity.`,
     nc: "Non-conformity refuted on review: the observation does not hold on the cited element. The criterion goes back to “to assess” — refuting a non-conformity does not establish conformity.",
     c: "Claimed conformity unsupported on review: the cited evidence observes a presence, not a conformity. The criterion goes back to “to assess” — it does NOT become a non-conformity.",
     na: "“Not applicable” unsupported on review: nothing had been harvested, and an empty harvest does not prove the scope holds nothing concerned. The criterion goes back to “to assess” — it does NOT become a non-conformity.",
@@ -114,11 +136,13 @@ export function pruneRefuted(audit: AuditResult, standard: StandardId, items: Ve
   // Criteria whose withdrawn clearing claim cited NOTHING — an NA — so the recorded reason
   // speaks of an empty harvest, not of « cited evidence » that never existed.
   const withdrawnUncited = new Set<string>();
+  const gated = new Map<string, VerdictRefusal[]>();
   const notes = new Map<string, string[]>();
   for (const it of withdrawn) {
     if (it.kind === "c") {
       withdrawnC.add(it.criteriaId);
       if (it.uncited) withdrawnUncited.add(it.criteriaId);
+      if (it.refusals?.length) gated.set(it.criteriaId, it.refusals);
     } else (removedNc.get(it.criteriaId) ?? removedNc.set(it.criteriaId, new Set()).get(it.criteriaId)!).add(key(it.file, it.line, it.selector));
     if (it.note?.trim()) {
       const criterionNotes = notes.get(it.criteriaId) ?? [];
@@ -154,7 +178,10 @@ export function pruneRefuted(audit: AuditResult, standard: StandardId, items: Ve
 
   /** Shared between the pack layer and the core layer: they carry different record types but
    *  the decision is identical, and writing it twice is how the two drift. */
-  const prune = (rec: { id: string; decidedBy?: string; status?: string; findings: Finding[] }, setOpen: (why: string) => void) => {
+  const prune = (
+    rec: { id: string; decidedBy?: string; status?: string; findings: Finding[]; refusals?: VerdictRefusal[] },
+    setOpen: (why: string) => void,
+  ) => {
     const isAgent = rec.decidedBy === "agent";
     if (rec.decidedBy === "human") human.add(rec.id);
     const drop = removedNc.get(rec.id);
@@ -180,7 +207,9 @@ export function pruneRefuted(audit: AuditResult, standard: StandardId, items: Ve
     if (withdrawnC.has(rec.id) && isAgent) {
       acted.add(rec.id);
       clearedConformities.push(rec.id);
-      setOpen(withReview(rec.id, withdrawnUncited.has(rec.id) ? reason.na : reason.c));
+      const refusals = gated.get(rec.id);
+      setOpen(withReview(rec.id, refusals ? reason.evidence(refusalsText(refusals, lang)) : withdrawnUncited.has(rec.id) ? reason.na : reason.c));
+      if (refusals) rec.refusals = refusals;
     } else if (untriedC.has(rec.id) && isAgent && clearing(rec)) {
       clearedConformities.push(rec.id);
       untriedConformities.push(rec.id);

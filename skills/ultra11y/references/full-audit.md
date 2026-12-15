@@ -221,6 +221,10 @@ sont écrits dans `audits/audit-latest.json`, les refusés restent « à évalue
 nomme son critère (et sa page). Ne passez pas à l’étape 4 sur un repli incomplet sans l’avoir dit :
 régénérez la liste depuis l’audit écrit, retranchez les critères refusés et repliez à nouveau.
 
+Un `C` répond de chaque test du critère, sur des preuves réellement collectées
+(`references/judgment.md`). Un motif de refus « aucune interaction » se corrige par un parcours
+(`journey run`) qui joue l’action, pas par une autre citation. Sinon, le critère est `manual`.
+
 Un critère de rendu dont le brief indique qu’aucune preuve n’a été récoltée ne peut pas être
 `C` (le repli le refuse) : enregistrez `manual` avec la raison `undecidable` et une
 justification qui dit ce que vous avez vérifié, et nommez-le dans le fichier `--allow-undecided`

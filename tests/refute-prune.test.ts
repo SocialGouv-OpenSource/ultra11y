@@ -27,21 +27,27 @@ import { pruneRefuted } from "../src/refute.js";
 import type { VerifyItem } from "../src/verify.js";
 import type { AuditResult } from "../src/types.js";
 import { derivePackResults } from "../src/standards/index.js";
+import { citing, restDecides } from "./clearing.js";
+import { auditCaptures, wholeCapture, writeSnapshot } from "./complete-capture.js";
+import { PAGES_DIR } from "../src/snapshot.js";
 
 const dir = mkdtempSync(join(tmpdir(), "u11y-prune-"));
-const PAGE = join(dir, "page.html");
-writeFileSync(
-  PAGE,
-  `<!doctype html><html lang="fr"><head><title>Boutique</title></head><body><main>
+// A whole capture: what a conformity rests on has to have been collected (#242).
+writeSnapshot(
+  dir,
+  wholeCapture(
+    "page",
+    `<!doctype html><html lang="fr"><head><title>Boutique</title></head><body><main>
 <h1>Bienvenue</h1>
 <img src="hero.png" alt="Un randonneur sur une crête">
 <label for="email">Email</label><input id="email" type="email">
 <input type="image" src="submit.png">
 <a href="/aide">Contacter le support</a>
 </main></body></html>`,
+  ),
 );
 
-const audit = () => runAudit({ inputs: [PAGE] });
+const audit = () => auditCaptures(dir);
 
 const adjFile = (items: AdjudicationItem[]): AdjudicationFile => ({
   tool: "ultra11y",
@@ -52,9 +58,9 @@ const adjFile = (items: AdjudicationItem[]): AdjudicationFile => ({
   items,
 });
 
-const clear = (it: AdjudicationItem): AdjudicationItem =>
-  it.evidence.length
-    ? { ...it, verdict: "C" as const, justification: "vérifié sur la page", citations: [it.evidence[0]!] }
+const clear = (it: AdjudicationItem, standard: "rgaa" | "wcag" = "rgaa"): AdjudicationItem =>
+  it.evidence.length && restDecides(it, standard)
+    ? { ...it, verdict: "C" as const, justification: "vérifié sur la page", citations: citing(it, it.evidence[0]!) }
     : { ...it, verdict: "manual" as const, reason: "undecidable" };
 
 /** An audit where 11.2 is an agent NC and every other criterion an agent C. */
@@ -248,7 +254,7 @@ describe("a refutation it cannot act on is REPORTED, never swallowed", () => {
 describe("the core branch behaves the same way", () => {
   it("reopens a refuted agent conformity on a WCAG success criterion", () => {
     const items = buildAdjudicationWorklist(audit());
-    const r = applyAdjudication(audit(), { ...adjFile(items.map(clear)), standard: "wcag" }, { cwd: dir });
+    const r = applyAdjudication(audit(), { ...adjFile(items.map((it) => clear(it, "wcag"))), standard: "wcag" }, { cwd: dir });
     expect(r.rejectedCriteria, r.issues.join("\n")).toEqual([]);
     const c = r.audit.criteria.find((x) => x.decidedBy === "agent" && x.status === "C" && x.citations?.length)!;
     const cite = c.citations![0]!;

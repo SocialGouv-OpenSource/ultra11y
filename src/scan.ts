@@ -15,6 +15,8 @@ import type {
   Severity,
 } from "./types.js";
 import { automaticPassRate } from "./rates.js";
+import { isAdjudicated } from "./types.js";
+import { restoreClosures } from "./verdict-support.js";
 import { mergeDocumentAudit } from "./documents.js";
 import { lineStartsOf, lineColAt } from "./parse/html.js";
 import { allGuidelines } from "./wcag.js";
@@ -538,6 +540,7 @@ export function combineDynamic(sample: DynamicResult | undefined, rest: DynamicR
  *  clean criterion that axe flags becomes NC; tallies + conformance recompute. */
 export function mergeDynamic(audit: AuditResult, dynamic: DynamicResult, lang: Lang = "en"): AuditResult {
   const merged: AuditResult = JSON.parse(JSON.stringify(audit)) as AuditResult;
+  restoreClosures(merged); // whoever merges holds them to the new collection
   const seenFindings = new Set(merged.findings.map(portableFindingId));
   // Record the normative page sample the dynamic tier ran over (Task 5) — drives the
   // report's « Constats par page » section. Storage-state paths were already dropped upstream.
@@ -683,6 +686,7 @@ export function recomputeTallies(merged: AuditResult): void {
  *     applicability, never remove it). */
 export function mergeSnapshotAudit(base: AuditResult, snap: AuditResult): AuditResult {
   const merged: AuditResult = JSON.parse(JSON.stringify(base)) as AuditResult;
+  restoreClosures(merged); // whoever merges holds them to the new collection
   // The adjudication worklist re-reads `scope.inputs`. Without the snapshot inputs the audit
   // contained rendered findings and page coverage, but its ledger fingerprint was rebuilt
   // from source only — valid verdicts therefore went stale on every fresh CI run.

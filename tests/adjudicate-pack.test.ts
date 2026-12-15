@@ -20,18 +20,18 @@ import {
   type AdjudicationItem,
 } from "../src/adjudicate.js";
 import { derivePackResults, getCriterion, loadPack } from "../src/standards/index.js";
+import { citing, markupDecides, restDecides } from "./clearing.js";
+import { auditCaptures, wholeCapture, writeSnapshot } from "./complete-capture.js";
 
 const dir = mkdtempSync(join(tmpdir(), "u11y-adj-pack-"));
 const PAGE = join(dir, "page.html");
-writeFileSync(
-  PAGE,
-  `<!doctype html><html lang="fr"><head><title>Boutique</title></head><body><main>
+const HTML = `<!doctype html><html lang="fr"><head><title>Boutique</title></head><body><main>
 <h1>Bienvenue</h1>
 <img src="hero.png" alt="Un randonneur sur une crête">
 <label for="email">Email</label><input id="email" type="email">
 <a href="/aide">Contacter le support</a>
-</main></body></html>`,
-);
+</main></body></html>`;
+writeFileSync(PAGE, HTML);
 
 const audit = () => runAudit({ inputs: [PAGE] });
 const rgaaItems = () => buildAdjudicationWorklist(audit(), { standard: "rgaa" });
@@ -47,10 +47,11 @@ const adjFile = (items: AdjudicationItem[], standard = "rgaa"): AdjudicationFile
 
 /** Clear every item so only the item under test can fail the run. A C is evidence-bound
  *  (it must cite the harvested evidence it cleared), and a criterion the harvester found
- *  nothing for cannot be cleared at all — it honestly stays manual. */
-const clear = (it: AdjudicationItem): AdjudicationItem =>
-  it.evidence.length
-    ? { ...it, verdict: "C" as const, justification: "vérifié sur la page", citations: [it.evidence[0]!] }
+ *  nothing for cannot be cleared at all — it honestly stays manual. Neither can one whose tests
+ *  need a rendered page (#242): this audit reads a source file. */
+const clear = (it: AdjudicationItem, decides = markupDecides): AdjudicationItem =>
+  it.evidence.length && decides(it)
+    ? { ...it, verdict: "C" as const, justification: "vérifié sur la page", citations: citing(it, it.evidence[0]!) }
     : { ...it, verdict: "manual" as const, reason: "undecidable" };
 
 const allConforming = (items: AdjudicationItem[], override?: Partial<AdjudicationItem> & { criteriaId: string }): AdjudicationItem[] =>
@@ -215,18 +216,19 @@ describe("folding a pack adjudication back", () => {
   });
 
   it("makes the pack projection reflect the adjudication", () => {
-    const after = folded().audit;
+    // 11.2 reads the rendered names: the page has to have been captured, whole, to be cleared.
+    const root = mkdtempSync(join(tmpdir(), "u11y-adj-pack-captured-"));
+    writeSnapshot(root, wholeCapture("page", HTML));
+    const captured = auditCaptures(root);
+    const verdicts = buildAdjudicationWorklist(captured, { standard: "rgaa" }).map((it) => clear(it, restDecides));
+    const after = applyAdjudication(captured, adjFile(verdicts)).audit;
     const derived = derivePackResults(after, "rgaa");
     expect(derived.find((c) => c.id === "11.2")?.status).toBe("C");
     expect(derived.find((c) => c.id === "11.2")?.decidedBy).toBe("agent");
     // Every criterion the agent CLEARED is now C in the projection — and the ones still
     // manual are exactly the ones it could not clear (no harvested evidence to cite),
     // which is the honest outcome, not a coverage failure.
-    const cleared = new Set(
-      allConforming(rgaaItems())
-        .filter((i) => i.verdict === "C")
-        .map((i) => i.criteriaId),
-    );
+    const cleared = new Set(verdicts.filter((i) => i.verdict === "C").map((i) => i.criteriaId));
     expect(cleared.size).toBeGreaterThan(0);
     for (const id of cleared) expect(derived.find((c) => c.id === id)?.status, id).toBe("C");
     for (const c of derived.filter((c) => c.status === "manual")) expect(cleared.has(c.id), c.id).toBe(false);

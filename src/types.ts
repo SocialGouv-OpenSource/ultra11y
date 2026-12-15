@@ -347,9 +347,48 @@ export interface CriterionCitation {
   selector: string;
   snippet: string;
   note?: string;
+  /** The numbered tests of the criterion this anchor settles (`["7.5.1"]`) — see
+   *  src/verdict-support.ts. A criterion with a single test needs none. */
+  tests?: string[];
+  /** The viewport width the claim is about, when it is not the one the capture was taken at. */
+  viewport?: number;
 }
 
-export interface CriterionResult {
+/** What a clearing verdict (C, or NA) carries beyond its citations (#242). */
+export interface VerdictSupport {
+  /** The tests of the criterion a C declares out of scope, each with the reason: an anchor can
+   *  settle a test, but only a sentence can say that nothing here is what it is about. */
+  testsNotApplicable?: Record<string, string>;
+  /** What a NAMED HUMAN auditor observed beyond what was collected (a screen reader run, a manual
+   *  keyboard pass). It supports that auditor's verdict and leaves the collection as it is. */
+  complementaryEvidence?: string;
+}
+
+/** Why a C or an NA is not supported: the collection's own reason, or what the verdict lacks. */
+export type VerdictRefusalCause =
+  | CollectionReasonCode
+  | "test-unaccounted" // the verdict neither cites evidence for the test nor says why it has no subject
+  | "unknown-test" // it names a test the criterion does not have
+  | "state-at-rest" // the test is about an interaction, and only the page at rest is cited
+  | "source-only"; // the test needs a rendered page, and the audit read none
+
+/** One reason a C or an NA was refused, as data: criterion, tests, page, state and cause (#242). */
+export interface VerdictRefusal {
+  criterion: string;
+  verdict: "C" | "NA";
+  /** The tests it keeps open (`4.12.1`); a success criterion under the WCAG core. */
+  tests: string[];
+  page?: string;
+  /** `initial`, or `<journey>#<step>`. */
+  state?: string;
+  cause: VerdictRefusalCause;
+  /** The evidence concerned, as the collection names it: a snapshot file, `probe:<SC>`,
+   *  `interaction`. */
+  artefact?: string;
+  detail?: string;
+}
+
+export interface CriterionResult extends VerdictSupport {
   id: string; // WCAG success-criterion id, e.g. "1.4.3"
   guideline: string; // WCAG guideline this SC belongs to, e.g. "1.4"
   status: Status;
@@ -370,6 +409,12 @@ export interface CriterionResult {
   decidedBy?: DecidedBy;
   /** Who ruled, when `decidedBy` is "human". */
   auditor?: Auditor;
+  /** Why the last C or NA proposed for this criterion was refused. */
+  refusals?: VerdictRefusal[];
+  /** The conformity the ENGINE derived and the collected evidence does not support (#242). Kept
+   *  aside so a page whose own evidence is whole still has it, and so a later collection that
+   *  fills the gap gives it back. The criterion itself reads `manual`. */
+  withheld?: Pick<CriterionResult, "inapplicable" | "justification" | "decidedBy">;
   /** This criterion is conforming because NOTHING OF ITS KIND IS IN SCOPE, not because
    *  anything was verified — see INAPPLICABLE_STATUS.
    *
@@ -944,7 +989,7 @@ export interface PageResult {
 // to 19 RGAA criteria). Folding those verdicts onto the WCAG criteria would make several RGAA
 // criteria overwrite one another on a shared success criterion, so they are recorded here
 // instead, and `derivePackResults` prefers them over its own derivation.
-export interface PackCriterionAdjudication {
+export interface PackCriterionAdjudication extends VerdictSupport {
   id: string; // pack criterion id, e.g. RGAA "11.2"
   status: Status;
   justification?: string; // REQUIRED for C and NA
@@ -960,6 +1005,9 @@ export interface PackCriterionAdjudication {
   // auditor ruled it (`auditor` says who).
   decidedBy?: "agent" | "human";
   auditor?: Auditor;
+  /** Why a C or an NA proposed here was refused: the whole verdict's on a `manual` entry, one
+   *  page's on an entry that stands (an NC whose other pages stay open). */
+  refusals?: VerdictRefusal[];
   // PER-PAGE OUTCOMES (#197), keyed by audited page id. The verdict above is scope-wide: one
   // NC for RGAA 11.13 whose finding sits on the contact page left the criterion « à évaluer »
   // on every other page that carries the same kind of subject, and the strict per-page gate
@@ -976,7 +1024,7 @@ export interface PackCriterionAdjudication {
  *  a C/NA, groundable findings each citing a test of the criterion for an NC). No `manual`
  *  here by construction: a page the agent could not decide is left OUT of the map and keeps
  *  the run-wide verdict, so a recorded page outcome is always decided. */
-export interface PackPageAdjudication {
+export interface PackPageAdjudication extends VerdictSupport {
   status: "C" | "NC" | "NA";
   justification?: string;
   citations?: CriterionCitation[];
@@ -1591,6 +1639,8 @@ export interface PackCriterionEntry {
   decidedBy?: DecidedBy;
   auditor?: Auditor;
   inapplicable?: boolean;
+  /** Why a C or an NA proposed for it was refused, as typed data (#242). */
+  refusals?: VerdictRefusal[];
   /** The exact test-level contract used to route deterministic checks and adjudication.
    *  Persisted in the pack audit so the JSON artifact is independently exhaustive. */
   automation?: {

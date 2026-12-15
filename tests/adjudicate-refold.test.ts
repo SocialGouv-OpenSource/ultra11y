@@ -20,6 +20,7 @@ import { buildAdjudicationWorklist } from "../src/adjudicate.js";
 import { main } from "../src/cli.js";
 import { derivePackResults } from "../src/standards/index.js";
 import type { AuditResult } from "../src/types.js";
+import { citing } from "./clearing.js";
 
 const dir = mkdtempSync(join(tmpdir(), "u11y-refold-"));
 const PAGE = join(dir, "page.html");
@@ -63,7 +64,7 @@ function oneCitedC(): string {
         criteriaId: "1.1",
         verdict: "C",
         justification: "vérifié sur la page",
-        citations: [{ file: e.file, line: e.line, ...(e.selector ? { selector: e.selector } : {}), ...(e.snippet ? { snippet: e.snippet } : {}) }],
+        citations: citing(src, { file: e.file, line: e.line, ...(e.selector ? { selector: e.selector } : {}), ...(e.snippet ? { snippet: e.snippet } : {}) }),
       },
     ],
   };

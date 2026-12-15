@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { runAudit } from "../src/audit.js";
 import { buildAdjudicationWorklist, applyAdjudication, type AdjudicationFile, type AdjudicationItem } from "../src/adjudicate.js";
 import { buildConformityWorklist, conformityClaimsFromAudit } from "../src/verify.js";
+import { citing, markupDecides } from "./clearing.js";
 
 const dir = mkdtempSync(join(tmpdir(), "u11y-cite-carry-"));
 const PAGE = join(dir, "page.html");
@@ -41,14 +42,21 @@ const adjFile = (items: AdjudicationItem[], standard: string): AdjudicationFile 
 });
 
 /** Every criterion cleared on its own first harvested anchor; evidence-less ones stay manual. */
-const clear = (it: AdjudicationItem): AdjudicationItem =>
-  it.evidence.length
-    ? { ...it, verdict: "C" as const, justification: "vérifié sur la page", citations: [it.evidence[0]!] }
+const clear = (it: AdjudicationItem, standard: string): AdjudicationItem =>
+  it.evidence.length && markupDecides(it, standard)
+    ? { ...it, verdict: "C" as const, justification: "vérifié sur la page", citations: citing(it, it.evidence[0]!) }
     : { ...it, verdict: "manual" as const, reason: "undecidable" };
 
-const foldAll = (standard: string, mutate: (it: AdjudicationItem) => AdjudicationItem = clear) => {
+const foldAll = (standard: string, mutate: (it: AdjudicationItem, standard: string) => AdjudicationItem = clear) => {
   const items = buildAdjudicationWorklist(audit(), { standard });
-  return applyAdjudication(audit(), adjFile(items.map(mutate), standard), { cwd: dir });
+  return applyAdjudication(
+    audit(),
+    adjFile(
+      items.map((it) => mutate(it, standard)),
+      standard,
+    ),
+    { cwd: dir },
+  );
 };
 
 describe("the fold carries the evidence a verdict was cleared on — pack branch", () => {
