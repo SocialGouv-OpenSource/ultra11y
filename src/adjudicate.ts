@@ -59,6 +59,7 @@ import {
   derivePackResults,
   isProvisionalJudgmentInapplicable,
   criterionUrl,
+  normativeTreatmentText,
   glossaryAnchorsOf,
   localize,
   resolveGlossary,
@@ -2642,6 +2643,7 @@ const T = {
     officialSource: (name: string, id: string) => `Texte officiel du critère ${name} ${id}`,
     webLookup:
       "Le texte ci-dessus est celui du référentiel : c'est LUI qui tranche. Si une formulation reste ambiguë et que vous disposez d'un outil web, vous POUVEZ consulter la page officielle ci-dessus pour la lever — jamais pour la contredire, jamais pour élargir un test, et une page web n'est jamais un `normativeRef` : seules les références normatives listées ci-dessous en sont.",
+    normativeTreatment: "Traitement normatif, déjà tranché (donnée du référentiel, à appliquer telle quelle)",
     technicalNote: "Note technique",
     particularCases: "Cas particuliers",
     rulings: (name: string) => `Comment le texte ${name} tranche les cas récurrents de ce critère`,
@@ -2718,6 +2720,7 @@ const T = {
     officialSource: (name: string, id: string) => `Official text of ${name} criterion ${id}`,
     webLookup:
       "The text above is the standard's own, and it is what decides. If a wording stays ambiguous and you have a web tool, you MAY consult the official page above to settle it — never to contradict it, never to widen a test, and a web page is never a `normativeRef`: only the normative references listed below are.",
+    normativeTreatment: "Normative treatment, already settled (data of the standard, apply it as is)",
     technicalNote: "Technical note",
     particularCases: "Particular cases",
     rulings: (name: string) => `How the ${name} text settles this criterion's recurring cases`,
@@ -2792,6 +2795,7 @@ const ADJUDICATION_REF_TEXT = {
     ],
     theme: (n: number, title: string) => `## Theme ${n} — ${title}`,
     tests: "**Citable tests.**",
+    treatment: "**Normative treatment.**",
     rulings: "**Ruling notes.**",
     inherited: (sc: string, title: string) => `**Inherited protocol — WCAG success criterion ${sc} (${title}).**`,
     seeAbove: (sc: string, title: string, first: string) => `**Inherited protocol — WCAG success criterion ${sc} (${title}):** see ${first}.`,
@@ -2844,6 +2848,7 @@ const ADJUDICATION_REF_TEXT = {
     ],
     theme: (n: number, title: string) => `## Thématique ${n} — ${title}`,
     tests: "**Tests citables.**",
+    treatment: "**Traitement normatif.**",
     rulings: "**Notes de décision.**",
     inherited: (sc: string, title: string) => `**Protocole hérité — critère de succès WCAG ${sc} (${title}).**`,
     seeAbove: (sc: string, title: string, first: string) => `**Protocole hérité — critère de succès WCAG ${sc} (${title}) :** voir ${first}.`,
@@ -2891,6 +2896,8 @@ export function renderAdjudicationReference(lang: Lang = "en"): string {
       out.push(`### ${pack.name} ${c.id} — ${plainTest(localize(pack, c.titlePlain, lang))}`, "");
       const tests = Object.keys(c.tests ?? {});
       if (tests.length) out.push(`${t.tests} ${tests.map((k) => `\`${c.id}.${k}\``).join(", ")}`, "");
+      const treatment = normativeTreatmentText(pack, c.id, lang);
+      if (treatment) out.push(`${t.treatment} ${treatment}`, "");
       const ruling = rulingsOf[c.id];
       if (ruling) {
         out.push(t.rulings, "");
@@ -3375,6 +3382,8 @@ function criterionSections(
       // case. The definition cannot be printed under the test that depends on it.
       out.push(...glossaryBlock(pack, crit, lang));
       out.push(...siblingBlock(pack, it.criteriaId, lang, s));
+      const treatment = normativeTreatmentText(pack, it.criteriaId, lang);
+      if (treatment) out.push(`> **${s.normativeTreatment}** — ${treatment}`, "");
       if (keys.length) {
         // WHICH TESTS THE HARVEST ACTUALLY TOUCHES — additive, and only ever additive.
         //

@@ -88,6 +88,7 @@ For EACH of your entries:
    - \`unsupported\` — the source does not establish the claim.
    - \`refuted\` — the source contradicts the claim.
    When unsure, choose the HARSHER verdict — a false pass is worse than a false fail.
+   An entry may carry \`normativeTreatment\`: the standard has settled how that criterion is ruled. Apply it; never refute a claim because WCAG treats the requirement differently.
 3. \`note\` is REQUIRED — one line grounded in what you read (quote or paraphrase the decisive code).
 
 Return (structured output): \`{ "verdicts": [{ "n", "verdict", "note" }] }\` — your ITEMS only.
@@ -199,6 +200,7 @@ For EACH of your entries:
    - \`unsupported\` — the source does not establish the claim.
    - \`refuted\` — the source contradicts the claim.
    When unsure, choose the HARSHER verdict — a false pass is worse than a false fail.
+   An entry may carry \`normativeTreatment\`: the standard has settled how that criterion is ruled. Apply it; never refute a claim because WCAG treats the requirement differently.
 3. \`note\` is REQUIRED — one line grounded in what you read (quote or paraphrase the decisive code).
 
 Return (structured output): \`{ "verdicts": [{ "n", "verdict", "note" }] }\` — your ITEMS only.

@@ -193,6 +193,43 @@ const JUDGMENT_CRITERIA = {
   "13.4": "« cette version offre-t-elle la même information ? » — comparaison de deux documents, hors de portée d’un audit de la page.",
 };
 
+// ---- Normative treatment: criteria whose WCAG counterpart moved on and RGAA's did not ----
+// THE ONE PLACE this decision lives. It is read by a person from the PUBLISHED standard, dated,
+// and shipped in the pack, where the criteria lookup, both AI briefs and the references print it:
+// no model decides it. If an official RGAA publication neutralises 8.1 or 8.2, this entry changes
+// (with the criterion's rules, in this same file) and everything downstream follows. A pending
+// proposal is not a publication.
+const PARSING_TREATMENT = {
+  version: "RGAA 4.1.2",
+  checkedOn: "2026-12-15",
+  source: "https://accessibilite.numerique.gouv.fr/methode/criteres-et-tests/",
+  rationale: {
+    fr: "Le RGAA 4.1.2 publié maintient les critères 8.1 (tests 8.1.1 à 8.1.3) et 8.2 (test 8.2.1) sans note qui les neutralise ; la demande de les considérer toujours conformes est une proposition encore ouverte, pas une publication.",
+    en: "The published RGAA 4.1.2 keeps criteria 8.1 (tests 8.1.1 to 8.1.3) and 8.2 (test 8.2.1) with no note neutralising them; the request to treat both as always conforming is a proposal still open, not a publication.",
+  },
+  difference: {
+    fr: "Différence avec WCAG : le W3C considère le critère de succès 4.1.1 (Analyse syntaxique) toujours satisfait en HTML et WCAG 2.2 l’a retiré. Cela ne rend ces critères RGAA ni conformes ni non applicables.",
+    en: "Difference with WCAG: the W3C considers success criterion 4.1.1 (Parsing) always satisfied for HTML, and WCAG 2.2 removed it. That makes these RGAA criteria neither conforming nor not applicable.",
+  },
+  references: ["https://www.w3.org/WAI/WCAG21/Understanding/parsing.html", "https://github.com/DISIC/accessibilite.numerique.gouv.fr/issues/176"],
+};
+const NORMATIVE_TREATMENTS = {
+  "8.1": {
+    ...PARSING_TREATMENT,
+    decision: {
+      fr: "Le critère 8.1 s’applique tel que publié : un type de document absent, invalide ou mal placé est une non-conformité.",
+      en: "Criterion 8.1 applies as published: a missing, invalid or misplaced document type is a non-conformity.",
+    },
+  },
+  "8.2": {
+    ...PARSING_TREATMENT,
+    decision: {
+      fr: "Le critère 8.2 s’applique tel que publié : un code généré invalide, un id dupliqué compris, est une non-conformité de 8.2.1 et de ce seul test. Il ne vaut un défaut fonctionnel (11.1, 7.1…) que si son effet concret est démontré : étiquette perdue, référence ARIA qui restitue un autre texte, nom absent.",
+      en: "Criterion 8.2 applies as published: invalid generated code, a duplicated id included, is a non-conformity of 8.2.1 and of that test alone. It is a functional defect (11.1, 7.1…) only when its concrete effect is demonstrated: a lost label, an ARIA reference conveying another text, a missing name.",
+    },
+  },
+};
+
 // ruleId → RGAA criterion ids it evidences. Static rules + their axe:/dyn- equivalents so
 // the dynamic-tier merge keeps the same mapping (an axe:color-contrast NC still lands on
 // RGAA 3.2/10.5, not fanned out).
@@ -419,6 +456,13 @@ const DECISIVE_RATIONALE = {
     "An <img> with no alt attribute and no other text alternative fails either way: 1.1.1 if it carries information, 1.2.1 if it is decorative (alt=\"\" was required). Informative by default; 1.2 if decorative — a decorative context the engine can see is routed to 1.2 by img-alt-missing-decorative.",
   "1.2|img-alt-missing-decorative":
     "An <img> with no alt attribute inside a link or button whose visible text already names it repeats that text: it is decorative and fails 1.2.1 (neither alt=\"\" nor aria-hidden/role=presentation). Had it carried information, it would fail 1.1.1 instead — never a conformity.",
+  // 8.2.1 asks that tags, attributes and attribute VALUES be valid, and its methodology runs the
+  // W3C Nu checker, which reports both. The accessibility consequence is a separate question,
+  // left to 7.1 as candidate evidence.
+  "8.2|invalid-aria-attr":
+    "8.2.1 is verified with the W3C Nu checker, which reports an attribute WAI-ARIA does not define as an error. What it costs assistive technology is a separate question: candidate evidence on 7.1.",
+  "8.2|invalid-aria-value":
+    "8.2.1 is verified with the W3C Nu checker, which reports an ARIA value outside the attribute's grammar, or a required reference to no element, as an error. What it costs assistive technology is a separate question: candidate evidence on 7.1.",
 };
 
 // Candidate evidence is test-scoped too. The fallback remains all tests only when one rule id
@@ -586,6 +630,11 @@ async function main() {
     if (!wcagById.has(id)) throw new Error(`JUDGMENT_CRITERIA: unknown RGAA criterion "${id}"`);
   }
   for (const c of criteria) if (JUDGMENT_CRITERIA[c.id]) c.judgment = true;
+  for (const [id, treatment] of Object.entries(NORMATIVE_TREATMENTS)) {
+    const c = criteria.find((x) => x.id === id);
+    if (!c) throw new Error(`NORMATIVE_TREATMENTS: unknown RGAA criterion "${id}"`);
+    c.normativeTreatment = treatment;
+  }
 
   // ---- Declarative pack RULE (usage proof): an RGAA-only ADVISORY recommendation, run by
   // the bounded interpreter (src/standards/pack-rules.ts) AFTER the core engine rules. It
@@ -942,7 +991,15 @@ const DOWNLOAD_EXT = "pdf|docx?|pptx?|xlsx?|odt|ods|odp|rtf|csv|zip|rar|7z|gz|ep
       automationLines.push(`| ${c.id}.${test} | ${tier} | ${decisive.join(", ") || "—"} | ${candidates.join(", ") || "—"} |`);
     }
   }
-  automationLines.push("");
+  automationLines.push("", "## Traitement normatif", "");
+  automationLines.push(
+    "Décisions lues dans le référentiel publié, datées et portées par le pack (`normativeTreatment`). Elles s’imposent aux deux phases IA, qui les reçoivent avec le critère.",
+    "",
+  );
+  for (const { id, normativeTreatment: n } of criteria.filter((c) => c.normativeTreatment)) {
+    automationLines.push(`### RGAA ${id}`, "", `${n.decision.fr} ${n.rationale.fr} ${n.difference.fr}`, "");
+    automationLines.push(`Source : ${n.source} (${n.version}, vérifié le ${n.checkedOn}). Textes confrontés : ${n.references.join(", ")}.`, "");
+  }
   const automationText = automationLines.join("\n");
 
   if (doCheck) {

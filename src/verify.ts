@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AuditResult, CriterionCitation, Lang } from "./types.js";
 import { getSC, scTitle } from "./wcag.js";
-import { type StandardId, isCore, loadPack, getCriterion as getPackCriterion, idCaptureSource } from "./standards/index.js";
+import { type StandardId, isCore, loadPack, getCriterion as getPackCriterion, idCaptureSource, normativeTreatmentText } from "./standards/index.js";
 import { subjectsAbsent, subjectsForPackCriterion, subjectsForSc } from "./adjudicate-subjects.js";
 
 export const VERIFY_MAX = 40;
@@ -51,6 +51,9 @@ export interface VerifyItem {
    *  scope-level question instead (is there really nothing here the criterion is about?) and
    *  the grounding gate has nothing to check. `file` is empty and `line` 0 on such an item. */
   uncited?: boolean;
+  /** The standard's settled treatment of this criterion (pack data), when it has one. It sits on
+   *  the entry because a refuter reads this file, not the criterion's brief. */
+  normativeTreatment?: string;
 }
 
 const plain = (s: string) => s.replace(/\[([^\]]+)\]\(#[^)]*\)/g, "$1");
@@ -267,6 +270,7 @@ const T = {
       "- [ ] Aucune conformité inventée : un `C` réfuté ou non étayé retourne « à évaluer » — il ne devient PAS une non-conformité, car réfuter une conformité ne prouve rien contre le critère.",
     then: "Puis : `ultra11y verify --apply VERIFY.todo.json` (échoue si un verdict est refuted/unsupported).",
     understand: "Comprendre",
+    treatment: "Traitement normatif, déjà tranché",
     moreTests: (n: number, id: string) => `… +${n} autre(s) test(s) — voir \`criteria ${id}\``,
     checklistTitle: "## Liste de contrôle avant clôture",
     checklist: [
@@ -300,6 +304,7 @@ const T = {
       "- [ ] No invented conformity: a refuted or unsupported `C` goes back to “to assess” — it does NOT become a non-conformity, because refuting a conformity proves nothing against the criterion.",
     then: "Then: `ultra11y verify --apply VERIFY.todo.json` (fails if any verdict is refuted/unsupported).",
     understand: "Understanding",
+    treatment: "Normative treatment, already settled",
     moreTests: (n: number, id: string) => `… +${n} more test(s) — see \`criteria ${id}\``,
     checklistTitle: "## Pre-completion checklist",
     checklist: [
@@ -358,6 +363,8 @@ export function formatWorklist(items: VerifyItem[], semantic: boolean, standard:
         // Honest overflow count instead of a silent drop — point at the full list.
         if (tests.length > 6) out.push(`      - ${s.moreTests(tests.length - 6, it.criteriaId)}`);
       }
+      const treatment = normativeTreatmentText(pack, it.criteriaId, lang);
+      if (treatment) out.push(`      ${s.treatment} : ${treatment}`);
     }
   };
   render(ncItems);
@@ -587,6 +594,13 @@ export function writeWorklist(items: VerifyItem[], outDir: string, semantic: boo
     } catch {
       // A stale worklist is expendable; the new one remains the source of truth.
     }
+  }
+  if (!isCore(standard)) {
+    const pack = loadPack(standard);
+    carried = carried.map((it) => {
+      const normativeTreatment = normativeTreatmentText(pack, it.criteriaId, lang);
+      return normativeTreatment ? { ...it, normativeTreatment } : it;
+    });
   }
   writeFileSync(todoPath, JSON.stringify(carried, null, 2) + "\n");
   writeFileSync(mdPath, formatWorklist(carried, semantic, standard, lang));

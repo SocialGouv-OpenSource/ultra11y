@@ -16,6 +16,20 @@ export interface PackTheme {
   count: number;
 }
 
+/** How the standard treats a criterion whose WCAG counterpart has moved on, settled from the
+ *  PUBLISHED text of the standard. It is data of the pack so that nobody re-decides it: both AI
+ *  phases, the criteria lookup and the generated docs print it verbatim. RGAA 8.1 and 8.2 are the
+ *  case: WCAG considers 4.1.1 satisfied for HTML, RGAA 4.1.2 still prescribes both. */
+export interface NormativeTreatment {
+  decision: LocaleString; // what applies, in one sentence
+  version: string; // the published version it was read in, e.g. "RGAA 4.1.2"
+  checkedOn: string; // ISO date of that reading
+  source: string; // the official page
+  rationale: LocaleString;
+  difference: LocaleString; // what WCAG says instead
+  references?: string[]; // the other texts the decision was weighed against
+}
+
 export interface PackCriterion {
   id: string; // pack-local id, e.g. RGAA "1.1"
   theme: number;
@@ -36,6 +50,7 @@ export interface PackCriterion {
   technicalNote?: string[];
   particularCases?: string[];
   wcag: string[]; // bare WCAG SC ids this criterion maps to, e.g. ["1.1.1", "4.1.2"]
+  normativeTreatment?: NormativeTreatment;
   // Per-criterion APPLICABILITY: the engine rule ids whose findings this criterion can
   // actually be non-conformant on. A single WCAG SC maps to MANY pack criteria (RGAA
   // 1.1.1 → 19 criteria: informative-image, CAPTCHA, detailed-description, layout

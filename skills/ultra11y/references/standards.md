@@ -20,9 +20,28 @@ accepté pour les scripts qui le passent ; `--standard wcag` a été supprimé e
   si bien que même la correspondance cite une formulation normative, jamais une traduction
   automatique.
 - **Les correspondances hors du cœur sont explicites.** Un critère RGAA dont la correspondance
-  est entièrement hors du cœur AA est dérivé comme **hors du périmètre du moteur** — statut
-  `manual` avec une justification dédiée, jamais un NA silencieux. Exemple livré : **RGAA 8.1**
-  (doctype → le WCAG 4.1.1 supprimé).
+  est entièrement hors du cœur AA et qu’aucune règle du pack n’atteint est dérivé comme **hors du
+  périmètre du moteur** — statut `manual` avec une justification dédiée, jamais un NA silencieux.
+  **RGAA 8.1** (doctype → le WCAG 4.1.1 supprimé) n’est plus dans ce cas : la règle
+  `pack:rgaa:doctype-missing` décide son test 8.1.1 sur une page capturée.
+
+## 8.1 et 8.2 : maintenus par le RGAA, retirés de WCAG
+
+Le RGAA 4.1.2 publié maintient 8.1 (type de document) et 8.2 (code valide). Le W3C, lui, considère
+le critère WCAG 4.1.1 toujours satisfait en HTML et WCAG 2.2 l’a retiré. ultra11y applique le
+référentiel publié : les deux critères restent à évaluer et peuvent être non conformes.
+
+- **La décision est une donnée du pack**, pas un choix du modèle : `normativeTreatment` porte la
+  décision, la source, la version, la date de vérification, la justification et la différence avec
+  WCAG. Elle s’affiche dans `criteria 8.1`, dans le brief d’arbitrage du critère et sur chaque
+  affirmation de la contre-vérification. Texte complet : `references/rgaa-automation.md`.
+- **Elle se modifie à un seul endroit**, `NORMATIVE_TREATMENTS` dans `scripts/build-pack-rgaa.mjs`,
+  et seulement quand une publication officielle change. Une proposition ouverte n’en est pas une.
+- **Un id dupliqué seul est un défaut de 8.2.1, rien d’autre.** Quand il fait perdre un nom, l’effet
+  est établi et imputé aussi au test fonctionnel : un champ dont l’étiquette part vers le premier
+  élément portant l’id échoue en 11.1.1 (`control-label-missing`) ; une référence ARIA qui restitue
+  le texte d’un autre élément est une preuve candidate de 7.1 (`aria-ref-missing-id`). Le constat
+  cite l’id et les textes en jeu.
 
 ## Consultation du référentiel
 

@@ -13452,8 +13452,8 @@ function isStringEnd(type, ch, input, pos) {
   }
   return ch === (type === "double" ? 34 : 39);
 }
-function readEscapedChar(input, pos, lineStart, curLine, inTemplate, errors) {
-  const throwOnInvalid = !inTemplate;
+function readEscapedChar(input, pos, lineStart, curLine, inTemplate2, errors) {
+  const throwOnInvalid = !inTemplate2;
   pos++;
   const res = (ch2) => ({
     pos,
@@ -13503,7 +13503,7 @@ function readEscapedChar(input, pos, lineStart, curLine, inTemplate, errors) {
       return res("");
     case 56:
     case 57:
-      if (inTemplate) {
+      if (inTemplate2) {
         return res(null);
       } else {
         errors.strictNumericEscape(pos - 1, lineStart, curLine);
@@ -13521,7 +13521,7 @@ function readEscapedChar(input, pos, lineStart, curLine, inTemplate, errors) {
         pos += octalStr.length - 1;
         const next = input.charCodeAt(pos);
         if (octalStr !== "0" || next === 56 || next === 57) {
-          if (inTemplate) {
+          if (inTemplate2) {
             return res(null);
           } else {
             errors.strictNumericEscape(startPos, lineStart, curLine);
@@ -26852,6 +26852,16 @@ var MSG_CATALOG = {
       en: () => `Fix the reference, or add the target element with the expected id.`
     }
   },
+  "aria-ref-missing-id.duplicate-id": {
+    message: {
+      fr: (p2) => `${p2.attr} d\xE9signe id="${p2.id}", port\xE9 par plusieurs \xE9l\xE9ments : la r\xE9f\xE9rence atteint le premier et restitue ${p2.got ? `\xAB ${p2.got} \xBB` : "un texte vide"} au lieu de \xAB ${p2.meant} \xBB.`,
+      en: (p2) => `${p2.attr} points at id="${p2.id}", carried by several elements: the reference reaches the first one and conveys ${p2.got ? `"${p2.got}"` : "no text"} instead of "${p2.meant}".`
+    },
+    remediation: {
+      fr: (p2) => `Donnez un id unique \xE0 l'\xE9l\xE9ment qui contient \xAB ${p2.meant} \xBB et faites pointer ${p2.attr} vers lui.`,
+      en: (p2) => `Give the element containing "${p2.meant}" a unique id and point ${p2.attr} at it.`
+    }
+  },
   "redundant-aria": {
     message: {
       fr: (p2) => `role="${p2.role}" est redondant : <${p2.tag}> a d\xE9j\xE0 ce r\xF4le implicite.`,
@@ -27119,6 +27129,26 @@ var MSG_CATALOG = {
     remediation: {
       fr: () => `Associez un <label for="\u2026"> (ou enveloppez le champ d'un <label>, ou aria-label/aria-labelledby).`,
       en: () => `Associate a <label for="\u2026"> (or wrap the field in a <label>, or use aria-label/aria-labelledby).`
+    }
+  },
+  "control-label-missing.duplicate-id": {
+    message: {
+      fr: (p2) => `Champ <${p2.tag}> sans \xE9tiquette : id="${p2.id}" est dupliqu\xE9, et l'\xE9tiquette \xAB ${p2.label} \xBB est associ\xE9e au premier \xE9l\xE9ment qui le porte (<${p2.owner}>), pas \xE0 ce champ.`,
+      en: (p2) => `Field <${p2.tag}> has no label: id="${p2.id}" is duplicated, and the label "${p2.label}" is associated with the first element carrying it (<${p2.owner}>), not with this field.`
+    },
+    remediation: {
+      fr: () => `Donnez \xE0 ce champ un id unique et sa propre \xE9tiquette <label for="\u2026">.`,
+      en: () => `Give this field a unique id and its own <label for="\u2026">.`
+    }
+  },
+  "control-label-missing.duplicate-reference": {
+    message: {
+      fr: (p2) => `Champ <${p2.tag}> sans \xE9tiquette : aria-labelledby d\xE9signe id="${p2.id}", dupliqu\xE9, et atteint le premier \xE9l\xE9ment qui le porte, vide, au lieu de \xAB ${p2.meant} \xBB.`,
+      en: (p2) => `Field <${p2.tag}> has no label: aria-labelledby points at id="${p2.id}", which is duplicated, and reaches the first element carrying it, which is empty, instead of "${p2.meant}".`
+    },
+    remediation: {
+      fr: (p2) => `Donnez un id unique \xE0 l'\xE9l\xE9ment qui contient \xAB ${p2.meant} \xBB et faites pointer aria-labelledby vers lui.`,
+      en: (p2) => `Give the element containing "${p2.meant}" a unique id and point aria-labelledby at it.`
     }
   },
   "placeholder-as-label": {
@@ -31606,6 +31636,24 @@ var rgaa_default = {
       appliesTo: {
         ruleIds: ["pack:rgaa:doctype-missing"]
       },
+      normativeTreatment: {
+        version: "RGAA 4.1.2",
+        checkedOn: "2026-12-15",
+        source: "https://accessibilite.numerique.gouv.fr/methode/criteres-et-tests/",
+        rationale: {
+          fr: "Le RGAA 4.1.2 publi\xE9 maintient les crit\xE8res 8.1 (tests 8.1.1 \xE0 8.1.3) et 8.2 (test 8.2.1) sans note qui les neutralise ; la demande de les consid\xE9rer toujours conformes est une proposition encore ouverte, pas une publication.",
+          en: "The published RGAA 4.1.2 keeps criteria 8.1 (tests 8.1.1 to 8.1.3) and 8.2 (test 8.2.1) with no note neutralising them; the request to treat both as always conforming is a proposal still open, not a publication."
+        },
+        difference: {
+          fr: "Diff\xE9rence avec WCAG : le W3C consid\xE8re le crit\xE8re de succ\xE8s 4.1.1 (Analyse syntaxique) toujours satisfait en HTML et WCAG 2.2 l\u2019a retir\xE9. Cela ne rend ces crit\xE8res RGAA ni conformes ni non applicables.",
+          en: "Difference with WCAG: the W3C considers success criterion 4.1.1 (Parsing) always satisfied for HTML, and WCAG 2.2 removed it. That makes these RGAA criteria neither conforming nor not applicable."
+        },
+        references: ["https://www.w3.org/WAI/WCAG21/Understanding/parsing.html", "https://github.com/DISIC/accessibilite.numerique.gouv.fr/issues/176"],
+        decision: {
+          fr: "Le crit\xE8re 8.1 s\u2019applique tel que publi\xE9 : un type de document absent, invalide ou mal plac\xE9 est une non-conformit\xE9.",
+          en: "Criterion 8.1 applies as published: a missing, invalid or misplaced document type is a non-conformity."
+        }
+      },
       automation: {
         tests: {
           "1": "rendered",
@@ -31657,6 +31705,24 @@ var rgaa_default = {
           "invalid-aria-value"
         ]
       },
+      normativeTreatment: {
+        version: "RGAA 4.1.2",
+        checkedOn: "2026-12-15",
+        source: "https://accessibilite.numerique.gouv.fr/methode/criteres-et-tests/",
+        rationale: {
+          fr: "Le RGAA 4.1.2 publi\xE9 maintient les crit\xE8res 8.1 (tests 8.1.1 \xE0 8.1.3) et 8.2 (test 8.2.1) sans note qui les neutralise ; la demande de les consid\xE9rer toujours conformes est une proposition encore ouverte, pas une publication.",
+          en: "The published RGAA 4.1.2 keeps criteria 8.1 (tests 8.1.1 to 8.1.3) and 8.2 (test 8.2.1) with no note neutralising them; the request to treat both as always conforming is a proposal still open, not a publication."
+        },
+        difference: {
+          fr: "Diff\xE9rence avec WCAG : le W3C consid\xE8re le crit\xE8re de succ\xE8s 4.1.1 (Analyse syntaxique) toujours satisfait en HTML et WCAG 2.2 l\u2019a retir\xE9. Cela ne rend ces crit\xE8res RGAA ni conformes ni non applicables.",
+          en: "Difference with WCAG: the W3C considers success criterion 4.1.1 (Parsing) always satisfied for HTML, and WCAG 2.2 removed it. That makes these RGAA criteria neither conforming nor not applicable."
+        },
+        references: ["https://www.w3.org/WAI/WCAG21/Understanding/parsing.html", "https://github.com/DISIC/accessibilite.numerique.gouv.fr/issues/176"],
+        decision: {
+          fr: "Le crit\xE8re 8.2 s\u2019applique tel que publi\xE9 : un code g\xE9n\xE9r\xE9 invalide, un id dupliqu\xE9 compris, est une non-conformit\xE9 de 8.2.1 et de ce seul test. Il ne vaut un d\xE9faut fonctionnel (11.1, 7.1\u2026) que si son effet concret est d\xE9montr\xE9 : \xE9tiquette perdue, r\xE9f\xE9rence ARIA qui restitue un autre texte, nom absent.",
+          en: "Criterion 8.2 applies as published: invalid generated code, a duplicated id included, is a non-conformity of 8.2.1 and of that test alone. It is a functional defect (11.1, 7.1\u2026) only when its concrete effect is demonstrated: a lost label, an ARIA reference conveying another text, a missing name."
+        }
+      },
       automation: {
         tests: {
           "1": "static"
@@ -31696,13 +31762,13 @@ var rgaa_default = {
             id: "invalid-aria-attr",
             tests: ["1"],
             effect: "decisive-nc",
-            rationale: "The observed failure exhausts the cited RGAA test."
+            rationale: "8.2.1 is verified with the W3C Nu checker, which reports an attribute WAI-ARIA does not define as an error. What it costs assistive technology is a separate question: candidate evidence on 7.1."
           },
           {
             id: "invalid-aria-value",
             tests: ["1"],
             effect: "decisive-nc",
-            rationale: "The observed failure exhausts the cited RGAA test."
+            rationale: "8.2.1 is verified with the W3C Nu checker, which reports an ARIA value outside the attribute's grammar, or a required reference to no element, as an error. What it costs assistive technology is a separate question: candidate evidence on 7.1."
           }
         ]
       }
@@ -35403,6 +35469,19 @@ function validatePack(raw, opts = {}) {
         }
       }
     }
+    if (c?.normativeTreatment !== void 0) {
+      const n = c.normativeTreatment ?? {};
+      const at = `criteria[${i}].normativeTreatment`;
+      for (const field of ["decision", "rationale", "difference"]) {
+        const text = n[field]?.[loc];
+        if (typeof text !== "string" || text.trim() === "") err(`${at}.${field}`, `criterion "${String(id)}" normativeTreatment.${field}[${loc}] is required`);
+      }
+      if (typeof n.version !== "string" || n.version.trim() === "") err(`${at}.version`, `criterion "${String(id)}" normativeTreatment.version is required`);
+      if (typeof n.source !== "string" || !n.source.startsWith("https://"))
+        err(`${at}.source`, `criterion "${String(id)}" normativeTreatment.source must be an https:// URL`);
+      if (typeof n.checkedOn !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(n.checkedOn))
+        err(`${at}.checkedOn`, `criterion "${String(id)}" normativeTreatment.checkedOn must be a YYYY-MM-DD date`);
+    }
     if (c?.automation !== void 0) {
       const a2 = c.automation;
       const testDefs = c?.tests && typeof c.tests === "object" && !Array.isArray(c.tests) ? c.tests : {};
@@ -38893,15 +38972,56 @@ function labelledbyIsDynamic(el) {
   if (literal === void 0) return hasBoundAttr(el, "aria-labelledby");
   return literal.includes("{");
 }
+var referencedText = (ref, doc) => nameFromContent(ref, doc, isHiddenFromAT(ref)) || (attr(ref, "aria-label") ?? "").trim();
 function ariaLabelledbyText(el, doc) {
   const ids2 = attr(el, "aria-labelledby");
   if (!ids2) return "";
   const parts = [];
   for (const id of ids2.split(/\s+/).filter(Boolean)) {
     const ref = doc.byId.get(id);
-    if (ref) parts.push(nameFromContent(ref, doc, isHiddenFromAT(ref)) || (attr(ref, "aria-label") ?? "").trim());
+    if (ref) parts.push(referencedText(ref, doc));
   }
   return collapse(parts.join(" "));
+}
+var inTemplate = (el) => ancestors(el).some((a2) => a2.tag === "template");
+var holdersByDoc = /* @__PURE__ */ new WeakMap();
+function idHolders(doc) {
+  let map = holdersByDoc.get(doc);
+  if (!map) {
+    map = /* @__PURE__ */ new Map();
+    for (const { id, el } of allIds(doc)) {
+      const held = map.get(id);
+      if (held) held.push(el);
+      else map.set(id, [el]);
+    }
+    holdersByDoc.set(doc, map);
+  }
+  return map;
+}
+function labelLostToDuplicateId(el, doc) {
+  const id = attr(el, "id");
+  const owner = id ? doc.byId.get(id) : void 0;
+  if (!id || !owner || owner === el || doc.kind !== "html" || inTemplate(el) || inTemplate(owner)) return void 0;
+  if (controlLabel(el, doc).via !== "for" || (attr(el, "title") ?? "").trim()) return void 0;
+  const wrapper = ancestors(el).find((a2) => a2.tag === "label");
+  if (wrapper && !hasAttr(wrapper, "for")) return void 0;
+  const label = doc.elements.find((e) => e.tag === "label" && attr(e, "for") === id);
+  return { id, label: nameFromContent(label, doc), owner: owner.tag };
+}
+function referenceLostToDuplicateId(el, doc, ids2, nameless) {
+  if (doc.kind !== "html" || inTemplate(el) || isHiddenFromAT(el)) return void 0;
+  const inside = (e) => ancestors(e).includes(el);
+  for (const id of ids2) {
+    const [owner, ...others] = idHolders(doc).get(id) ?? [];
+    if (!owner || !others.length || inTemplate(owner) || inside(owner)) continue;
+    const got = referencedText(owner, doc);
+    for (const other of others) {
+      if (inTemplate(other) || !(nameless || inside(other))) continue;
+      const meant = referencedText(other, doc);
+      if (meant && meant !== got) return { id, got, meant };
+    }
+  }
+  return void 0;
 }
 var NAMELESS_BY_DEFAULT = /* @__PURE__ */ new Set(["submit", "reset"]);
 function accessibleName(el, doc) {
@@ -39525,6 +39645,7 @@ var VALID_ROLES = /* @__PURE__ */ new Set([
 ]);
 var IDREF_ATTRS = ["aria-labelledby", "aria-describedby", "aria-controls", "aria-owns", "aria-details", "aria-errormessage", "aria-flowto"];
 var IDREF_SINGLE = ["aria-activedescendant"];
+var TEXT_IDREFS = /* @__PURE__ */ new Set(["aria-labelledby", "aria-describedby", "aria-activedescendant"]);
 var invalidAriaRole = {
   id: "invalid-aria-role",
   criteria: ["4.1.2"],
@@ -39575,7 +39696,12 @@ var ariaRefMissingId = {
             msgId: "aria-ref-missing-id",
             params: { attr: a2, ids: missing.map((m3) => `#${m3}`).join(", ") }
           });
+          continue;
         }
+        if (!TEXT_IDREFS.has(a2)) continue;
+        const nameless = a2 === "aria-labelledby" && !isFormField2(el) && !accessibleName(el, doc);
+        const lost = referenceLostToDuplicateId(el, doc, ids2, nameless);
+        if (lost) out.push({ criteriaId: "4.1.2", el, msgId: "aria-ref-missing-id.duplicate-id", params: { attr: a2, ...lost }, severity: "majeur" });
       }
     }
     return out;
@@ -41300,6 +41426,11 @@ var controlLabelMissing = {
       }
       if (!isFormField2(el)) continue;
       if (isNameExempt(el)) continue;
+      const lost = labelLostToDuplicateId(el, doc);
+      if (lost) {
+        out.push({ criteriaId: "4.1.2", el, msgId: "control-label-missing.duplicate-id", params: { tag: el.tag, ...lost } });
+        continue;
+      }
       const { via } = controlLabel(el, doc);
       if (via && REAL_LABEL.has(via)) continue;
       if (via === "title") continue;
@@ -41307,6 +41438,11 @@ var controlLabelMissing = {
       if (hasAttr(el, "placeholder")) continue;
       const id = attr(el, "id");
       if (id === void 0 ? hasBoundAttr(el, "id") : id.includes("{")) continue;
+      const misled = referenceLostToDuplicateId(el, doc, (attr(el, "aria-labelledby") ?? "").split(/\s+/).filter(Boolean), true);
+      if (misled) {
+        out.push({ criteriaId: "4.1.2", el, msgId: "control-label-missing.duplicate-reference", params: { tag: el.tag, ...misled } });
+        continue;
+      }
       out.push({
         criteriaId: "4.1.2",
         el,
@@ -47234,6 +47370,13 @@ function presupposedCriterion(pack, id, lang = pack.defaultLocale) {
 }
 function criterionUrl(pack, id) {
   return pack.criterionUrl ? pack.criterionUrl.replaceAll("{id}", id) : void 0;
+}
+function normativeTreatmentText(pack, id, lang) {
+  const n = getCriterion(pack, id)?.normativeTreatment;
+  if (!n) return void 0;
+  const fr2 = lang === "fr";
+  const refs = n.references?.length ? ` ${fr2 ? "Textes confront\xE9s" : "Weighed against"} : ${n.references.join(", ")}.` : "";
+  return `${localize(pack, n.decision, lang)} ${localize(pack, n.rationale, lang)} ${localize(pack, n.difference, lang)} Source : ${n.source} (${n.version}, ${fr2 ? "v\xE9rifi\xE9 le" : "checked on"} ${n.checkedOn}).${refs}`;
 }
 function resolveGlossary(packKey, anchor) {
   return packGlossary(packKey)?.[anchor];
@@ -56496,6 +56639,7 @@ var T = {
     inheritedComplement: (sc) => `Crit\xE8re de succ\xE8s WCAG ${sc}`,
     officialSource: (name, id) => `Texte officiel du crit\xE8re ${name} ${id}`,
     webLookup: "Le texte ci-dessus est celui du r\xE9f\xE9rentiel : c'est LUI qui tranche. Si une formulation reste ambigu\xEB et que vous disposez d'un outil web, vous POUVEZ consulter la page officielle ci-dessus pour la lever \u2014 jamais pour la contredire, jamais pour \xE9largir un test, et une page web n'est jamais un `normativeRef` : seules les r\xE9f\xE9rences normatives list\xE9es ci-dessous en sont.",
+    normativeTreatment: "Traitement normatif, d\xE9j\xE0 tranch\xE9 (donn\xE9e du r\xE9f\xE9rentiel, \xE0 appliquer telle quelle)",
     technicalNote: "Note technique",
     particularCases: "Cas particuliers",
     rulings: (name) => `Comment le texte ${name} tranche les cas r\xE9currents de ce crit\xE8re`,
@@ -56555,6 +56699,7 @@ var T = {
     inheritedComplement: (sc) => `WCAG success criterion ${sc}`,
     officialSource: (name, id) => `Official text of ${name} criterion ${id}`,
     webLookup: "The text above is the standard's own, and it is what decides. If a wording stays ambiguous and you have a web tool, you MAY consult the official page above to settle it \u2014 never to contradict it, never to widen a test, and a web page is never a `normativeRef`: only the normative references listed below are.",
+    normativeTreatment: "Normative treatment, already settled (data of the standard, apply it as is)",
     technicalNote: "Technical note",
     particularCases: "Particular cases",
     rulings: (name) => `How the ${name} text settles this criterion's recurring cases`,
@@ -56754,6 +56899,8 @@ function criterionSections(items, lang, standard, pack, opts, shown) {
       const keys = Object.keys(tests).filter((key2) => !openTests.size || openTests.has(key2));
       out.push(...glossaryBlock(pack, crit, lang));
       out.push(...siblingBlock(pack, it.criteriaId, lang, s2));
+      const treatment = normativeTreatmentText(pack, it.criteriaId, lang);
+      if (treatment) out.push(`> **${s2.normativeTreatment}** \u2014 ${treatment}`, "");
       if (keys.length) {
         const found = new Set(it.markup ?? []);
         const touched = /* @__PURE__ */ new Map();
@@ -63703,6 +63850,8 @@ function formatPackCriterion(pack, c, lang = "en") {
   }
   if (c.technicalNote?.length) out.push(`${lang === "fr" ? "Note technique" : "Technical note"} : ${c.technicalNote.join(" ")}`);
   if (c.particularCases?.length) out.push(`${lang === "fr" ? "Cas particuliers" : "Particular cases"} : ${c.particularCases.join(" ")}`);
+  const treatment = normativeTreatmentText(pack, c.id, lang);
+  if (treatment) out.push(`${lang === "fr" ? "Traitement normatif" : "Normative treatment"} : ${treatment}`);
   const url = criterionUrl(pack, c.id);
   if (url) out.push(`${lang === "fr" ? "Texte officiel" : "Official text"} : ${url}`);
   out.push(
@@ -64046,6 +64195,7 @@ var T2 = {
     conformityCheck: "- [ ] Aucune conformit\xE9 invent\xE9e : un `C` r\xE9fut\xE9 ou non \xE9tay\xE9 retourne \xAB \xE0 \xE9valuer \xBB \u2014 il ne devient PAS une non-conformit\xE9, car r\xE9futer une conformit\xE9 ne prouve rien contre le crit\xE8re.",
     then: "Puis : `ultra11y verify --apply VERIFY.todo.json` (\xE9choue si un verdict est refuted/unsupported).",
     understand: "Comprendre",
+    treatment: "Traitement normatif, d\xE9j\xE0 tranch\xE9",
     moreTests: (n, id) => `\u2026 +${n} autre(s) test(s) \u2014 voir \`criteria ${id}\``,
     checklistTitle: "## Liste de contr\xF4le avant cl\xF4ture",
     checklist: [
@@ -64076,6 +64226,7 @@ var T2 = {
     conformityCheck: "- [ ] No invented conformity: a refuted or unsupported `C` goes back to \u201Cto assess\u201D \u2014 it does NOT become a non-conformity, because refuting a conformity proves nothing against the criterion.",
     then: "Then: `ultra11y verify --apply VERIFY.todo.json` (fails if any verdict is refuted/unsupported).",
     understand: "Understanding",
+    treatment: "Normative treatment, already settled",
     moreTests: (n, id) => `\u2026 +${n} more test(s) \u2014 see \`criteria ${id}\``,
     checklistTitle: "## Pre-completion checklist",
     checklist: [
@@ -64126,6 +64277,8 @@ function formatWorklist(items, semantic, standard = "wcag", lang = "en") {
         for (const test of tests.slice(0, 6)) out.push(`      - ${plain(test)}`);
         if (tests.length > 6) out.push(`      - ${s2.moreTests(tests.length - 6, it.criteriaId)}`);
       }
+      const treatment = normativeTreatmentText(pack, it.criteriaId, lang);
+      if (treatment) out.push(`      ${s2.treatment} : ${treatment}`);
     }
   };
   render2(ncItems);
@@ -64253,6 +64406,13 @@ function writeWorklist(items, outDir, semantic, standard = "wcag", lang = "en") 
       });
     } catch {
     }
+  }
+  if (!isCore(standard)) {
+    const pack = loadPack(standard);
+    carried = carried.map((it) => {
+      const normativeTreatment = normativeTreatmentText(pack, it.criteriaId, lang);
+      return normativeTreatment ? { ...it, normativeTreatment } : it;
+    });
   }
   writeFileSync11(todoPath, JSON.stringify(carried, null, 2) + "\n");
   writeFileSync11(mdPath, formatWorklist(carried, semantic, standard, lang));
@@ -69121,7 +69281,7 @@ There is no fan-out here and no ITEMS selection: you handle EVERY criterion, one
 
 ## For EACH criterion
 
-1. Read its brief in full \u2014 it carries BOTH halves of the decision: the criterion's official wording with its numbered tests, the standard's own test methodology, the technical note, the particular cases and the glossary terms; and \`evidence[]\`, source-anchored excerpts (\`file\`, \`line\`, \`selector\`, \`snippet\`). Open the cited files at the cited lines whenever the snippet alone cannot decide, and copy the \`snippet\` from the brief rather than retyping it.
+1. Read its brief in full \u2014 it carries BOTH halves of the decision: the criterion's official wording with its numbered tests, the standard's own test methodology, the technical note, the particular cases, the glossary terms and, where the standard has settled one, its normative treatment (binding); and \`evidence[]\`, source-anchored excerpts (\`file\`, \`line\`, \`selector\`, \`snippet\`). Open the cited files at the cited lines whenever the snippet alone cannot decide, and copy the \`snippet\` from the brief rather than retyping it.
 ${verdictRulesMd(2)}
 
 Every item comes back with a verdict. Each one stands or falls on its own: a refusal costs THAT criterion and leaves every other verdict standing \u2014 so work through the list steadily, and never guess to fill a gap.
@@ -69145,6 +69305,7 @@ For EACH entry:
    - \`unsupported\` \u2014 the source does not establish the claim.
    - \`refuted\` \u2014 the source contradicts the claim.
    When unsure, choose the HARSHER verdict \u2014 a false pass is worse than a false fail.
+   An entry may carry \`normativeTreatment\`: the standard has settled how that criterion is ruled. Apply it; never refute a claim because WCAG treats the requirement differently.
 3. \`note\` is REQUIRED \u2014 one line grounded in what you read (quote or paraphrase the decisive code).
 
 Then fold with the engine the RUNBOOK names (its \`Engine:\` line): \`<engine> verify --apply ${join38(runAbs, "VERIFY.todo.json")} --report ${verify.report} ${verify.flags}\` \u2014 the same audit, standard and conformity source the list was generated with, or the claims it covers and the claims the fold expects differ. Without a shell, leave the fold to whoever gave you the file.
@@ -69164,7 +69325,7 @@ Worklist: \`${join38(runAbs, "ADJUDICATE.todo.json")}\` (an object with \`kind: 
 For EACH of your criteria:
 
 1. Read its worklist entry for the EVIDENCE: \`evidence[]\` holds source-anchored excerpts (\`file\`, \`line\`, \`selector\`, \`snippet\`) harvested from the audited code \u2014 open the cited files at the cited lines whenever the snippet alone cannot decide.
-1b. Read \`${join38(runAbs, "adjudicate")}/<criteriaId>.md\` for the CRITERION ITSELF \u2014 its official wording, its numbered tests with the standard's own test methodology, the technical note, the particular cases and the glossary terms the tests are defined in terms of. The worklist JSON carries none of that: it holds the evidence and the slots your verdict goes into, and ruling on a country standard from the criterion's title alone is how a verdict ends up citing a test it never read. That brief also cites the standard's official page for the criterion: if a wording stays ambiguous and you have a web tool, you MAY read that page to settle it \u2014 never to contradict the vendored text, and a web page is never a \`normativeRef\`.
+1b. Read \`${join38(runAbs, "adjudicate")}/<criteriaId>.md\` for the CRITERION ITSELF \u2014 its official wording, its numbered tests with the standard's own test methodology, the technical note, the particular cases, the glossary terms the tests are defined in terms of and, where the standard has settled one, its normative treatment (binding). The worklist JSON carries none of that: it holds the evidence and the slots your verdict goes into, and ruling on a country standard from the criterion's title alone is how a verdict ends up citing a test it never read. That brief also cites the standard's official page for the criterion: if a wording stays ambiguous and you have a web tool, you MAY read that page to settle it \u2014 never to contradict the vendored text, and a web page is never a \`normativeRef\`.
 2. Rule it (the apply gate is FAIL-CLOSED \u2014 a verdict missing its required field does not fold):
    - \`C\` (conforming) \u2014 REQUIRES \`justification\` explaining why the evidence satisfies the criterion, AND \`citations[]\` naming the evidence you cleared (\`file\`/\`line\` copied VERBATIM from this item's own \`evidence[]\`; an anchor that is not in that list is treated as fabricated). A criterion whose \`evidence[]\` is empty cannot be \`C\` at all \u2014 it is \`manual\` (\`undecidable\`), or \`NA\` only if the scope provably contains nothing the criterion is about. No harvested evidence is NOT that proof: a page with content always has a reading order, a focus order, text to space and a layout to reflow or rotate \u2014 an uncited NA is put on trial by \`verify\`.
    - \`NC\` (non-conforming) \u2014 REQUIRES \`findings\`: at least one groundable \`{ file, line, selector?, message, snippet?, severity?, normativeRef }\` pointing at REAL source. The fold re-grounds every finding; an invented file:line is rejected. \`normativeRef\` MUST cite the precise failed test \u2014 under a country standard, one of the item's OWN tests, which its brief lists for you under \xAB tests to rule on \xBB. A WCAG id looks alike, denotes an unrelated test, and is rejected.
@@ -69190,6 +69351,7 @@ For EACH of your entries:
    - \`unsupported\` \u2014 the source does not establish the claim.
    - \`refuted\` \u2014 the source contradicts the claim.
    When unsure, choose the HARSHER verdict \u2014 a false pass is worse than a false fail.
+   An entry may carry \`normativeTreatment\`: the standard has settled how that criterion is ruled. Apply it; never refute a claim because WCAG treats the requirement differently.
 3. \`note\` is REQUIRED \u2014 one line grounded in what you read (quote or paraphrase the decisive code).
 
 Return (structured output): \`{ "verdicts": [{ "n", "verdict", "note" }] }\` \u2014 your ITEMS only.
@@ -70676,6 +70838,8 @@ Commands:
              a theme (--theme N), or the theme list. Carries the WCAG mapping each
              criterion cites + automatability class; a WCAG success-criterion id
              (criteria 1.4.3) prints that mapping target.
+             8.1 and 8.2, kept by RGAA though WCAG dropped 4.1.1, also print the
+             dated normative treatment that settles how they are ruled.
              --glossary [<term>] looks up a term the standard DEFINES (RGAA ships
              119). These definitions are normative \u2014 what "if necessary" or
              "relevant" mean in a test is decided there \u2014 and the adjudication
