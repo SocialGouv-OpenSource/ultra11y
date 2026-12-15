@@ -1958,8 +1958,8 @@
         "en": "Inline language changes marked up"
       },
       "summary": {
-        "fr": "Tout passage rédigé dans une langue différente de la langue principale de la page doit être encadré par un élément portant un attribut lang adéquat, pour que la synthèse vocale change de voix (hors noms propres et termes entrés dans le langage courant).",
-        "en": "Any passage written in a language other than the page's main language must be wrapped in an element carrying an appropriate lang attribute so speech synthesis switches voice (proper nouns and adopted terms excepted)."
+        "fr": "Tout passage rédigé dans une langue différente de la langue principale de la page doit être encadré par un élément portant un attribut lang adéquat, pour que la synthèse vocale change de voix (hors noms propres et termes entrés dans le langage courant). Un libellé d'interface jamais traduit ne se corrige pas ainsi : traduisez-le.",
+        "en": "Any passage written in a language other than the page's main language must be wrapped in an element carrying an appropriate lang attribute so speech synthesis switches voice (proper nouns and adopted terms excepted). An interface label that was never translated is not fixed this way: translate it."
       },
       "impact": "medium",
       "examples": [

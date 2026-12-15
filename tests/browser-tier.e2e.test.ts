@@ -1835,3 +1835,48 @@ describe("structure tags and content zones, state by state (#250)", () => {
     expect(open.status("12.6")).toBe("manual");
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// #251 — A NAME WRITTEN BY A SCRIPT IS IN NO SOURCE FILE: only the captured page has it.
+// ---------------------------------------------------------------------------------------------
+describe("the names a script gives to its commands reach the evidence of 8.7", () => {
+  const PAGE = (menu: string, play: string) => `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Accueil</title>
+<style>.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; }</style></head><body><main><h1>Accueil</h1><div id="bar"></div></main><script>
+  const bar = document.querySelector("#bar");
+  const menu = bar.appendChild(document.createElement("button"));
+  menu.setAttribute("aria-expanded", "false");
+  menu.innerHTML = '<span aria-hidden="true">≡</span><span class="sr"></span>';
+  menu.lastChild.textContent = ${JSON.stringify(menu)};
+  const play = bar.appendChild(document.createElement("button"));
+  play.textContent = "▶";
+  play.ariaLabel = ${JSON.stringify(play)};
+</script></body></html>`;
+
+  async function commands(html: string): Promise<string[]> {
+    const { checkA11y } = await import("../src/integrations/playwright.js");
+    const work = mkdtempSync(join(tmpdir(), "u11y-names-"));
+    const page = await browser!.newPage();
+    const cwd = process.cwd();
+    process.chdir(work);
+    try {
+      await page.setContent(html, { waitUntil: "load" });
+      await checkA11y(page as any, { as: "accueil", name: "Accueil", failOn: false, axe: false, screenshot: false });
+    } finally {
+      process.chdir(cwd);
+      await page.close();
+    }
+    const audit = runAudit({ inputs: [join(work, PAGES_DIR, "accueil", "dom.html")] });
+    const item = buildAdjudicationWorklist(audit, { standard: "rgaa" }).find((i) => i.criteriaId === "8.7")!;
+    return item.evidence.map((e) => e.note ?? "").filter((n) => n.startsWith("command "));
+  }
+
+  it("a collapsible menu and a play control, localised or not", async () => {
+    if (!browserAvailable) return;
+    const lists = (names: [string, string]) => [
+      `command <button> accessible-name="${names[0]}" visible-text="≡"; effective language "fr" (from <html>)`,
+      `command <button> accessible-name="${names[1]}" visible-text="▶"; effective language "fr" (from <html>)`,
+    ];
+    expect(await commands(PAGE("Toggle navigation", "Start animation"))).toEqual(lists(["Toggle navigation", "Start animation"]));
+    expect(await commands(PAGE("Ouvrir le menu", "Lancer l’animation"))).toEqual(lists(["Ouvrir le menu", "Lancer l’animation"]));
+  });
+});

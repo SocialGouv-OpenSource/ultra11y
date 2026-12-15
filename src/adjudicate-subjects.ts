@@ -347,6 +347,20 @@ function renderedText(doc: Doc, el: El): string {
 /** `t`, over rendered text. */
 const rt = (doc: Doc, el: El, n = 60): string => renderedText(doc, el).replace(/\s+/g, " ").trim().slice(0, n);
 
+/** The rendered text a sighted user reads on the element: its sr-only or hidden parts left out. */
+function shownText(doc: Doc, el: El): string {
+  const walk = (e: El): string => {
+    const drawn = exposureOf(e, doc).visual !== "no";
+    let out = "";
+    for (const c of e.children) {
+      if (c.type === "text") out += drawn ? renderedData(doc, c.data) : "";
+      else if (!NON_RENDERED_TAGS.has(c.tag)) out += walk(c);
+    }
+    return out;
+  };
+  return walk(el).replace(/\s+/g, " ").trim();
+}
+
 /** Text-carrying props of a COMPONENT. On a component file the text a page shows is often a
  *  prop (`<Alert description="…">`, `instructionText="…"`), and it is rendered text exactly as
  *  much as a child is — only literal values: a dynamic one proves nothing. */
@@ -549,6 +563,28 @@ export function englishTermsIn(text: string): string[] {
   return [...out];
 }
 
+/** The language an element declares itself, `undefined` when it carries no indication at all. */
+const ownLang = (e: El): string | undefined => attr(e, "lang") ?? attr(e, "xml:lang");
+const primaryLang = (code: string | undefined): string => (code ?? "").trim().toLowerCase().split("-")[0] ?? "";
+/** The element that decides the language `e` is read in: itself or its nearest parent that declares one. */
+const langSource = (e: El): El | undefined => [e, ...ancestors(e)].find((a) => ownLang(a) !== undefined);
+function effectiveLang(e: El): string {
+  const from = langSource(e);
+  return from ? `effective language "${ownLang(from)}" (from <${from.tag}>)` : "no effective language in this file";
+}
+/** Would English here be a change of language that nothing indicates? Not in a page or a passage
+ *  already declared English, nor in one marked as another language than the page's: that one is
+ *  listed with its own code. A `lang` that only repeats the page's, or an empty one, marks nothing. */
+function englishUnmarked(e: El): boolean {
+  const from = langSource(e);
+  const lang = primaryLang(from && ownLang(from));
+  if (lang === "en") return false;
+  const root = ancestors(e).find((a) => a.tag === "html");
+  return !from || from.tag === "html" || lang === "" || lang === primaryLang(root && ownLang(root));
+}
+/** Code is in no human language. */
+const inCode = (e: El): boolean => [e, ...ancestors(e)].some((a) => a.tag === "code" || a.tag === "kbd");
+
 const CONTROL_TAGS = ["input", "select", "textarea"] as const;
 // The rest of the glossary's « champ de saisie de formulaire »: the native output elements it
 // names, and the ARIA roles that stand in for a field. A form built of ARIA widgets is still a
@@ -562,6 +598,10 @@ function isFormField(e: El): boolean {
   const editable = attr(e, "contenteditable");
   return editable !== undefined && editable.trim().toLowerCase() !== "false";
 }
+const COMMAND_ROLES = new Set(["menuitem", "menuitemcheckbox", "menuitemradio", "tab"]);
+/** What the user operates and reads by its name: a button, a disclosure, a menu item, a tab. */
+const isCommand = (e: El): boolean => isButton(e) || e.tag === "summary" || COMMAND_ROLES.has(roleOf(e));
+const inCommand = (e: El): boolean => [e, ...ancestors(e)].some(isCommand);
 // A text run that READS as a list: two or more lines opening on a bullet or a numeral. RGAA
 // 9.3.1 asks about « les informations regroupées visuellement sous forme de liste », and the
 // list that fails it is precisely the one with no <ul> — drawn with « • » and <br>, or with one
@@ -2059,25 +2099,22 @@ export const SUBJECTS: Record<string, Subject> = {
         ),
       ),
       ...d.elements
-        .filter((e) => e.tag !== "html" && attr(e, "lang") !== undefined)
-        .map((e) => h(d, e, `lang="${attr(e, "lang")}" text="${rt(d, e, 40)}"`, `lang|${attr(e, "lang")}|${rt(d, e, 40)}`)),
+        .filter((e) => e.tag !== "html" && ownLang(e) !== undefined)
+        .map((e) => h(d, e, `lang="${ownLang(e)}" text="${rt(d, e, 40)}"`, `lang|${ownLang(e)}|${rt(d, e, 40)}`)),
       // RENDERED text only (#129): a JSX comment, a code fragment or a framework's `<script>`
       // payload is not a passage of the page. The run is the element's OWN text, so the
       // candidate is the element that holds the phrase rather than each of its ancestors, and
-      // a phrase already inside a `lang` override is marked.
+      // a phrase already inside a `lang` override is marked. The text of a command is left to
+      // `commandNames`: what it needs, when it was never translated, is not a `lang`.
       ...textRuns(d)
         .filter(
-          ({ el: e, text }) =>
-            FOREIGN_LEXICON.test(text) &&
-            ![e, ...ancestors(e)].some((a) => a.tag !== "html" && attr(a, "lang") !== undefined) &&
-            roleOf(e) !== "img" &&
-            !insideRoleImg(e),
+          ({ el: e, text }) => FOREIGN_LEXICON.test(text) && englishUnmarked(e) && !inCode(e) && !inCommand(e) && roleOf(e) !== "img" && !insideRoleImg(e),
         )
         .map(({ el: e, text }) =>
           h(
             d,
             e,
-            `candidate foreign passage, NOT marked with lang: "${text.slice(0, 80)}" — a proper noun, a technical term or a word in common use is exempt`,
+            `candidate foreign passage, NOT marked with lang: "${text.slice(0, 80)}" — a proper noun, a technical term or a word in common use is exempt; ${effectiveLang(e)}`,
             `foreign|${text.slice(0, 60)}`,
           ),
         ),
@@ -2088,17 +2125,10 @@ export const SUBJECTS: Record<string, Subject> = {
   // `langParts` already lists is left to it, so one text never becomes two candidates; a page
   // that declares English is skipped whole, since there English is the default language.
   foreignTerms: (docs) =>
-    docs.flatMap((d) => {
-      const root = elementsByTag(d, "html")[0];
-      const declared = ((root && attr(root, "lang")) ?? "").trim().toLowerCase();
-      if (declared.startsWith("en")) return [];
-      return textRuns(d)
+    docs.flatMap((d) =>
+      textRuns(d)
         .filter(
-          ({ el: e, text }) =>
-            !FOREIGN_LEXICON.test(text) &&
-            ![e, ...ancestors(e)].some((a) => a.tag !== "html" && attr(a, "lang") !== undefined) &&
-            roleOf(e) !== "img" &&
-            !insideRoleImg(e),
+          ({ el: e, text }) => !FOREIGN_LEXICON.test(text) && englishUnmarked(e) && !inCode(e) && !inCommand(e) && roleOf(e) !== "img" && !insideRoleImg(e),
         )
         .flatMap(({ el: e, text }) => {
           const terms = englishTermsIn(text);
@@ -2111,13 +2141,51 @@ export const SUBJECTS: Record<string, Subject> = {
             h(
               d,
               e,
-              `candidate English term(s) ${shown}, NOT marked with lang, in "${text.slice(0, 80)}" — a lead, not an NC: exempt when the word is in the French dictionary or in common use and its pronunciation causes no misunderstanding (RGAA 8.7, particular cases)`,
+              `candidate English term(s) ${shown}, NOT marked with lang, in "${text.slice(0, 80)}" — a lead, not an NC: exempt when the word is in the French dictionary or in common use and its pronunciation causes no misunderstanding (RGAA 8.7, particular cases); ${effectiveLang(e)}`,
               `foreignterm|${terms.join("+")}|${text.slice(0, 40)}`,
             ),
           ];
         })
-        .slice(0, 20);
-    }),
+        .slice(0, 20),
+    ),
+
+  // RGAA 8.7 — THE COMMANDS, BY THE NAME THEY EXPOSE (#251). « Start animation » on a French page
+  // sits in an aria-label a script wrote, where no text run goes, and no list of English words
+  // would have it: so every command is handed over with its name, the text it shows and the
+  // language it is read in, and the judge reads them. A lexicon only FLAGS the ones it knows.
+  // A link is listed only when flagged by a name its text does not show: the links have their own
+  // criterion, and a page has hundreds. A name the source cannot know, the browser's own default
+  // one, and a name with no word in it (« › », « 1 ») say nothing about language.
+  commandNames: (docs) =>
+    docs.flatMap((d) =>
+      d.elements.flatMap((e) => {
+        const command = isCommand(e);
+        if ((!command && !(e.tag === "a" && attr(e, "href") !== undefined)) || inNonRendered(e) || insideRoleImg(e)) return [];
+        const written = (s: string): string => (d.kind === "html" ? s : stripExpressions(s)).replace(/\s+/g, " ").trim();
+        const input = e.tag === "input";
+        const value = input && attr(e, "type")?.trim().toLowerCase() !== "image" ? written(attr(e, "value") ?? "") : "";
+        const shown = input ? value : shownText(d, e);
+        const named = ["value", "alt", "title", "aria-label", "aria-labelledby"].some((a) => (attr(e, a) ?? "").trim() !== "");
+        const name = input && !named ? "" : written(accessibleName(e, d));
+        if (!/\p{L}{2}/u.test(`${name} ${shown}`)) return [];
+        const text = `${name} ${shown}`;
+        const english =
+          englishUnmarked(e) &&
+          !descendants(e).some((c) => primaryLang(ownLang(c)) === "en") &&
+          (FOREIGN_LEXICON.test(text) || englishTermsIn(text).length > 0);
+        if (!command && (!english || name === shown)) return [];
+        const marked = [...new Set(descendants(e).flatMap((c) => ownLang(c) ?? []))].map((l) => `, contains lang="${l}"`).join("");
+        const role = roleOf(e);
+        return [
+          h(
+            d,
+            e,
+            `${command ? "command" : "link"} <${e.tag}>${role ? ` role="${role}"` : ""} accessible-name="${name.slice(0, 80)}" visible-text="${shown.slice(0, 80)}"; ${effectiveLang(e)}${marked}${english ? " — reads as English, a lead, not an NC: an interface label meant to be in the page's language has to be TRANSLATED, a lang would not fix it" : ""}`,
+            `command|${e.tag}|${role}|${name}|${shown}|${primaryLang(ownLang(langSource(e) ?? e))}${marked}`,
+          ),
+        ];
+      }),
+    ),
 
   // The document's own language declaration.
   // THE LANGUAGE CODE THAT IS ACTUALLY THERE — RGAA 8.4's own subject, and NOT `docLang`.
@@ -3674,7 +3742,7 @@ export const SC_SUBJECTS: Record<string, string[]> = {
   "2.5.4": ["pointerHandlers"],
   "2.5.7": ["pointerHandlers"],
   "2.5.8": ["stickies", "links"],
-  "3.1.2": ["langParts"],
+  "3.1.2": ["langParts", "commandNames"],
   "3.2.1": ["contextChange"],
   "3.2.2": ["contextChange"],
   "3.2.3": ["repeatedBlocks"],
@@ -3732,7 +3800,7 @@ export const PACK_SUBJECTS: Record<string, Record<string, string[]>> = {
     // — which is how « non applicable » got written for a criterion every page is subject to.
     "8.2": ["markupValidity", "aria"],
     "8.6": ["docTitle"],
-    "8.7": ["langParts", "foreignTerms"],
+    "8.7": ["langParts", "foreignTerms", "commandNames"],
     "8.8": ["langParts"],
     "8.9": ["emptyBlocks", "structure"],
     "8.10": ["readingOrder", "langParts"],
