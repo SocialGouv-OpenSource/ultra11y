@@ -8,7 +8,8 @@
 // so the version token "WCAG 2.2 —" can never be mistaken for a criterion.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { AuditResult, Lang } from "./types.js";
+import { answeredBy } from "./human-overlay.js";
+import type { AuditResult, DecidedBy, Lang } from "./types.js";
 import { automatability, hasSC } from "./wcag.js";
 import { type StandardId, type StandardPack, CORE, criterionCoverage, isCore, loadPack, hasId, idCaptureSource, finalVerdicts } from "./standards/index.js";
 import { buildWorklist, applyVerdicts, type VerifyItem, verifyGroundingInputs } from "./verify.js";
@@ -363,7 +364,8 @@ function tableCells(line: string): string[] | undefined {
 }
 
 /** Does the report's exhaustive grid name a human auditor on EVERY criterion of the standard?
- *  « auditeur (Jeanne Dupont) »: an unnamed auditor validates nothing. */
+ *  « auditeur (Jeanne Dupont) », with who had proposed it when it is not them (#271): an unnamed
+ *  auditor validates nothing, and any other state of a review does not open on their name. */
 function gridIsHuman(md: string, criteria: number | null): boolean {
   if (criteria === null) return false;
   const lines = md.split("\n").map(tableCells);
@@ -372,7 +374,7 @@ function gridIsHuman(md: string, criteria: number | null): boolean {
   const after = lines.slice(header + 2);
   const end = after.indexOf(undefined);
   const rows = after.slice(0, end < 0 ? undefined : end) as string[][];
-  return rows.length === criteria && rows.every((c) => /^(?:C|NC|NA)$/.test(c[1]!) && /^audit(?:eur|or) \(.+\)$/.test(c[3] ?? ""));
+  return rows.length === criteria && rows.every((c) => /^(?:C|NC|NA)$/.test(c[1]!) && /^audit(?:eur|or) \(.+\)(?: — \S.*)?$/.test(c[3] ?? ""));
 }
 
 /** The words a report announces a rate or a level with, in either language. Not « non-conformité ». */
@@ -753,13 +755,14 @@ export function checkDecided(
   // A criterion is counted exactly once, and `manual` wins over its provenance: a still-open
   // criterion recorded as agent-decided (the shape a refused verdict leaves behind) is open,
   // not adjudicated, and counting it under `agent` would be the laundering the gate refuses.
-  const settled = rows.filter((r) => r.status !== "manual");
+  const settled = rows.filter((r) => r.status !== "manual").map((r) => answeredBy(r) ?? "engine");
+  const n = (by: DecidedBy): number => settled.filter((x) => x === by).length;
   const provenance = {
     total: rows.length,
-    engine: settled.filter((r) => r.decidedBy === undefined || r.decidedBy === "engine").length,
-    scan: settled.filter((r) => r.decidedBy === "scan").length,
-    agent: settled.filter((r) => r.decidedBy === "agent").length,
-    human: settled.filter((r) => r.decidedBy === "human").length,
+    engine: n("engine"),
+    scan: n("scan"),
+    agent: n("agent"),
+    human: n("human"),
     declared: allowed.length,
     undecided: undecided.length,
   };

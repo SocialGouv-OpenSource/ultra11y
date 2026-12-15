@@ -414,7 +414,7 @@ function lociOf(audit: AuditResult, standard: StandardId, only?: Pick<PageResult
       captured: basis === undefined ? entry.status !== "missing" : basis === "snapshot" || basis === "loading",
       sources: false,
       key: keyOf(entry),
-      verdicts: new Map(view ? finalVerdicts(view, standard, entry.page).map((v) => [v.id, v]) : []),
+      verdicts: new Map(view ? finalVerdicts(view, standard, entry.page, { alone: true }).map((v) => [v.id, v]) : []),
       ruled: new Set(
         isCore(standard)
           ? (page?.criteria ?? []).filter((c) => isAdjudicated(c.decidedBy)).map((c) => c.id)
@@ -613,9 +613,13 @@ function cellsOf(
         if (judge && refusal.cause !== "test-unaccounted") methods.add(judge);
         say(locate({ ...refusal, code: refusal.cause }, page, entry.state));
       }
-      if (abstained) say({ code: "abstained", ...(ruling.justification ? { detail: ruling.justification } : {}) });
+      // A person examined it and did not let it through: their words are the reason.
+      if (v?.human && v.human.state !== "outdated") say({ code: "abstained", detail: v.human.reason });
+      else if (abstained) say({ code: "abstained", ...(ruling.justification ? { detail: ruling.justification } : {}) });
       else if (!refusal) say({ code: "not-judged" });
     }
+
+    if (v?.human && v.human.state !== "outdated" && v.human.state !== "partial") methods.add("human");
 
     const execution: ExecutionStatus =
       settled && (beyond || !gaps.missing.length)

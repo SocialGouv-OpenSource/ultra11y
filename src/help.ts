@@ -12,6 +12,8 @@ produce a dated conformance report, or author/review accessible markup
 with check/verify gates against hallucinated non-conformities: nothing is declared
 conforming that was not verified. Every output speaks RGAA 4.1.2; WCAG appears only
 as the mapping each RGAA criterion cites (« RGAA 1.1 (WCAG 1.1.1) »).
+It is an aid to auditing, not a certification: no rate exists until a competent, named
+auditor has validated the whole grid (verify --review).
 
 Usage:
   ultra11y audit    <globs… | -> [--out <dir>] [--include <glob>] [--exclude <glob>] [--ext <list>] [--jsx] [--graph] [--json] [--lang auto|en|fr] [--no-default-excludes]
@@ -38,6 +40,8 @@ Usage:
   ultra11y verify   --apply <adjudication.json> --in <audit.json> [--out <dir>]        (fold the adjudication into the audit)
   ultra11y verify   --judge --in <audit.json> [--since <ref>] [--criteria <id,…>] [--pages <id,…>] --out <dir> [--json]   (second reading of the WHOLE first draft, by another session → JUDGE.todo.json)
   ultra11y verify   --apply <JUDGE.todo.json> --in <audit-first-draft.json> --out <dir> [--ledger] [--json]   (fold the judgment, beside the draft)
+  ultra11y verify   --review --in <audit.json> [--sampling <n> [--seed <text>]] [--criteria <id,…>] [--pages <id,…>] --out <dir> [--json]   (a named auditor validates the grid, the engine's verdicts included, or reviews a sample → REVIEW.todo.json)
+  ultra11y verify   --apply <REVIEW.todo.json> --in <audit.json> --out <dir> [--ledger] [--json]   (record the auditor's decisions, over the proposals)
   ultra11y verify   --apply <VERIFY.todo.json> --report <md> --in <audit.json> --out <dir> --prune   (APPLY the trial: delete refuted non-conformities, send refuted conformities back to « à évaluer »)
   ultra11y verify   --summary --verdicts <VERIFY.todo.json> --report <md> --in <audit.json> [--pruned <audit.json>] [--out <dir>] [--json]   (read-only bilan of the trial → TRIAL.md: confirmed, withdrawn/applied, contested engine decisions, coverage, gate)
   ultra11y orchestrate --run <dir> [--phase adjudicate|judge|verify-report] [--eco] [--list] [--lang auto|en|fr]
@@ -546,8 +550,24 @@ Options:
                      support, and leaves the engine's non-conformities and a human's verdicts in
                      place. Exit 1 while an entry has no usable answer: the reading stays partial,
                      and --judge again goes on from there. --since, --criteria and --pages limit it
-  --criteria <ids>   verify --manual, --judge: only these criteria (comma list, ids of --standard)
-  --pages <ids>      verify --manual, --judge: only these audited pages (comma list of page ids) — other
+  --review           verify: with --in <audit.json>, hand the grid to a named auditor. Writes
+                     REVIEW.md (non-conformities and doubtful cases first, with links to the
+                     evidence), one brief per criterion (review/<criterion>.md) and
+                     REVIEW.todo.json, where nothing is filled in. The auditor gives their name
+                     and, on each status and finding, confirmed, contested, revised or open, with a
+                     reason. --apply records it over the proposals, which stay. A contested
+                     non-conformity goes back to « to assess », never to conforming. Only the
+                     validation of the whole grid allows a rate; evidence that changes puts the
+                     decisions concerned, and only them, up for validation again. --apply refuses a
+                     session that announces itself as an agent, but it authenticates nobody.
+                     --criteria and --pages limit it
+  --sampling <n>     verify --review: a quality review instead of a validation: every
+                     non-conformity, then <n> cases drawn among the rest, interactive states and
+                     sensitive cases included. It never allows a rate, whatever its size
+  --seed <text>      verify --review --sampling: what the draw depends on (default: the audit's
+                     date). Same seed, same draw; a larger <n> holds the smaller one
+  --criteria <ids>   verify --manual, --judge, --review: only these criteria (comma list, ids of --standard)
+  --pages <ids>      verify --manual, --judge, --review: only these audited pages (comma list of page ids) — other
                      pages' snapshots are not harvested and a verdict's "pages" map may not name them
   --web / --no-web   verify --manual: whether each brief may INVITE a lookup of the
                      criterion's official page (the URL itself is always printed).
@@ -573,6 +593,8 @@ plus votre jugement, avec des barrières check/verify contre les non-conformité
 inventées : rien n'est déclaré conforme sans avoir été vérifié. Toutes les sorties
 parlent RGAA 4.1.2 ; le WCAG n'apparaît que comme la correspondance citée par chaque
 critère RGAA (« RGAA 1.1 (WCAG 1.1.1) »).
+C'est une aide à l'audit, pas une certification : aucun taux n'existe tant qu'un auditeur
+compétent et nommé n'a pas validé toute la grille (verify --review).
 
 Usage :
   ultra11y audit    <globs… | -> [--out <dir>] [--include <glob>] [--exclude <glob>] [--ext <list>] [--jsx] [--graph] [--json] [--lang auto|en|fr] [--no-default-excludes]
@@ -599,6 +621,8 @@ Usage :
   ultra11y verify   --apply <adjudication.json> --in <audit.json> [--out <dir>]        (intégrer l'arbitrage à l'audit)
   ultra11y verify   --judge --in <audit.json> [--since <ref>] [--criteria <id,…>] [--pages <id,…>] --out <dir> [--json]   (seconde lecture de TOUT le premier jet, par une autre session → JUDGE.todo.json)
   ultra11y verify   --apply <JUDGE.todo.json> --in <audit-first-draft.json> --out <dir> [--ledger] [--json]   (intégrer le jugement, à côté du premier jet)
+  ultra11y verify   --review --in <audit.json> [--sampling <n> [--seed <text>]] [--criteria <id,…>] [--pages <id,…>] --out <dir> [--json]   (un auditeur nommé valide la grille, verdicts du moteur compris, ou relit un échantillon → REVIEW.todo.json)
+  ultra11y verify   --apply <REVIEW.todo.json> --in <audit.json> --out <dir> [--ledger] [--json]   (enregistrer les décisions de l'auditeur, par-dessus les propositions)
   ultra11y verify   --apply <VERIFY.todo.json> --report <md> --in <audit.json> --out <dir> --prune   (APPLIQUER le procès : supprimer les non-conformités réfutées, renvoyer les conformités réfutées « à évaluer »)
   ultra11y verify   --summary --verdicts <VERIFY.todo.json> --report <md> --in <audit.json> [--pruned <audit.json>] [--out <dir>] [--json]   (bilan en lecture seule du procès → TRIAL.md : confirmées, retirées/appliquées, décisions du moteur contestées, couverture, barrière)
   ultra11y orchestrate --run <dir> [--phase adjudicate|judge|verify-report] [--eco] [--list] [--lang auto|en|fr]
@@ -1138,8 +1162,24 @@ Options :
                      verdicts humains. Sortie 1 tant qu'une entrée n'a pas de réponse exploitable : la
                      lecture reste partielle, et --judge relancé la reprend. --since, --criteria et
                      --pages la limitent
-  --criteria <ids>   verify --manual, --judge : seulement ces critères (liste séparée par des virgules, du --standard)
-  --pages <ids>      verify --manual, --judge : seulement ces pages auditées (identifiants séparés par des
+  --review           verify : avec --in <audit.json>, confier la grille à un auditeur nommé. Écrit
+                     REVIEW.md (non-conformités et cas douteux d'abord, avec des liens vers les
+                     preuves), une fiche par critère (review/<critère>.md) et REVIEW.todo.json, où
+                     rien n'est prérempli. L'auditeur donne son nom et, sur chaque statut et chaque
+                     constat, confirmed, contested, revised ou open, avec un motif. --apply
+                     l'enregistre par-dessus les propositions, qui restent. Une non-conformité
+                     contestée redevient « à évaluer », jamais conforme. Seule la validation de
+                     toute la grille ouvre droit à un taux ; une preuve qui change remet à valider
+                     les décisions concernées, et elles seules. --apply refuse une session qui
+                     s'annonce comme un agent, mais n'authentifie personne. --criteria et --pages
+                     la limitent
+  --sampling <n>     verify --review : une revue de qualité au lieu d'une validation : toutes les
+                     non-conformités, puis <n> cas tirés parmi le reste, états interactifs et cas
+                     sensibles compris. Elle n'ouvre jamais droit à un taux, quelle que soit sa taille
+  --seed <text>      verify --review --sampling : ce dont dépend le tirage (par défaut la date de
+                     l'audit). Même graine, même tirage ; un <n> plus grand contient le plus petit
+  --criteria <ids>   verify --manual, --judge, --review : seulement ces critères (liste séparée par des virgules, du --standard)
+  --pages <ids>      verify --manual, --judge, --review : seulement ces pages auditées (identifiants séparés par des
                      virgules) — les instantanés des autres ne sont pas moissonnés et la table
                      "pages" d'un verdict ne peut pas les nommer
   --web / --no-web   verify --manual : si chaque brief peut INVITER à consulter la page

@@ -78,6 +78,7 @@ import {
   scopedAdjudicationWorklist,
   scopedPageFilter,
   type AdjudicationScope,
+  formatAdjudicationContract,
   withEvidenceGaps,
   writeAdjudication,
   applyAdjudication,
@@ -100,8 +101,21 @@ import {
   replayLedger,
   unreadableCaptures,
   type VerdictLedger,
+  withReviews,
   writeLedger,
 } from "./ledger.js";
+import { agentSession } from "./agent-session.js";
+import {
+  applyHumanReview,
+  buildHumanReview,
+  type HumanReviewFile,
+  isHumanReviewFile,
+  mergeHumanReviews,
+  recordHumanVerdicts,
+  refreshHumanReview,
+  writeHumanReview,
+} from "./human-review.js";
+import { aidNotice, auditorName, humanReviewBrief, humanReviewIndex, humanReviewLine } from "./human-review-report.js";
 import { combineDynamic, mergeDynamic, mergeSnapshotAudit, scanPageSummary } from "./scan.js";
 import { resolveAxeEngine } from "./axe-engine.js";
 import {
@@ -149,7 +163,7 @@ import {
   type CssDigest,
   type StyleDigest,
 } from "./snapshot.js";
-import { conformityStatus, conformityText, runTally } from "./conformity.js";
+import { conformityNotice, conformityStatus, conformityText, runTally } from "./conformity.js";
 import { attributePages, derivePages, pageCounts, pageScopesFrom, pagesOf, renderPageGrid, unattributedFindings } from "./pages.js";
 import { pageCriterionRows, pagesForStandard, pageStanding, renderPageDocument, renderPagesDocument, renderPagesIndex } from "./pages-report.js";
 import { crawlBound, crawlUrls, extractTitle, parseSitemapUrls } from "./crawl.js";
@@ -296,6 +310,9 @@ const VALUE_FLAGS = new Set([
   "glossary",
   // `tickets --transport auto|cli|rest`.
   "transport",
+  // `verify --review --sampling <n> [--seed <text>]`: a quality review instead of a validation.
+  "sampling",
+  "seed",
   // `serve`: the port and bind address of the results server, and the static export target.
   "port",
   "host",
@@ -312,6 +329,8 @@ const BOOLEAN_FLAGS = new Set([
   "summary",
   // `verify --judge`: the second reading of a whole first draft (src/second-reading.ts).
   "judge",
+  // `verify --review`: the review of the grid by a named auditor (src/human-review.ts).
+  "review",
   "changed",
   "staged",
   "jsx",
@@ -2139,6 +2158,8 @@ async function cmdReport(p: ParsedArgs): Promise<number> {
     );
   else {
     console.error(testRecordLine(testRecord(result, standard).summary, lang));
+    sayHumanReview(result, standard, lang);
+    console.error(aidNotice(lang));
     console.log(path);
   }
   // Images degrade, non-conformities never — but a composite that could not carry ONE
@@ -2954,6 +2975,8 @@ function cmdCheck(p: ParsedArgs): number {
       console.log(testRecordLine(record.summary, lang));
       const again = secondReadingLine(record, lang);
       if (again) console.log(again);
+      const human = humanReviewLine(audit, standard, lang);
+      if (human) console.log(`${human}.`);
     }
     if (renderedGate?.ok) {
       // Same rule: say what it engaged on. It has two green shapes and they mean different
@@ -3033,6 +3056,7 @@ function cmdVerify(p: ParsedArgs): number {
       return applyAdjudicationFile(p, parsed as AdjudicationFile, lang);
     }
     if (isSecondReadingFile(parsed)) return applySecondReadingFile(p, parsed, lang);
+    if (isHumanReviewFile(parsed)) return applyHumanReviewFile(p, parsed, lang);
     if (isLedger(parsed)) {
       return replayLedgerFile(p, parsed, lang);
     }
@@ -3503,13 +3527,17 @@ function adjudicationScopeOf(p: ParsedArgs, audit: AuditResult, standard: Standa
 }
 
 /** The audit under `--in`, for the second reading; undefined once the reason is said. */
-function auditToJudge(p: ParsedArgs, lang: Lang): AuditResult | undefined {
+function auditToJudge(p: ParsedArgs, lang: Lang, human = false): AuditResult | undefined {
   const inFlag = p.flags.in;
   if (typeof inFlag !== "string" || !inFlag) {
     console.error(
-      lang === "fr"
-        ? "ultra11y verify : la seconde lecture exige --in <audit.json> (le premier jet)."
-        : "ultra11y verify: the second reading requires --in <audit.json> (the first draft).",
+      human
+        ? lang === "fr"
+          ? "ultra11y verify : la revue humaine exige --in <audit.json> (l'audit à valider)."
+          : "ultra11y verify: the human review requires --in <audit.json> (the audit to validate)."
+        : lang === "fr"
+          ? "ultra11y verify : la seconde lecture exige --in <audit.json> (le premier jet)."
+          : "ultra11y verify: the second reading requires --in <audit.json> (the first draft).",
     );
     return undefined;
   }
@@ -3618,6 +3646,169 @@ function applySecondReadingFile(p: ParsedArgs, file: SecondReadingFile, lang: La
     );
   }
   return ok ? 0 : 1;
+}
+
+/** `verify --review`: what is left for a named auditor to review, with the evidence and its reasons.
+ *  `--sampling <n>` asks for a quality review instead of a validation. Nothing is filled in. */
+function cmdReview(p: ParsedArgs, standard: StandardId, lang: Lang, out: string): number {
+  const fr = lang === "fr";
+  if (isCore(standard)) {
+    console.error(
+      fr
+        ? "ultra11y verify : --review porte sur la grille d'un référentiel qui définit une validation (--standard rgaa). Le socle WCAG n'en publie ni validation ni taux."
+        : "ultra11y verify: --review is about the grid of a standard that defines a validation (--standard rgaa). The WCAG core publishes neither a validation nor a rate.",
+    );
+    return 2;
+  }
+  const size = p.flags.sampling === undefined ? undefined : Number(p.flags.sampling);
+  if (size !== undefined && (!Number.isInteger(size) || size < 1)) {
+    console.error(
+      fr ? "ultra11y verify : --sampling exige un nombre de cas à tirer (ex. 30)." : "ultra11y verify: --sampling needs a number of cases to draw (e.g. 30).",
+    );
+    return 2;
+  }
+  if (p.flags.seed !== undefined && (size === undefined || typeof p.flags.seed !== "string" || !p.flags.seed)) {
+    console.error(fr ? "ultra11y verify : --seed <texte> accompagne --sampling <n>." : "ultra11y verify: --seed <text> goes with --sampling <n>.");
+    return 2;
+  }
+  if (p.flags.since !== undefined) {
+    console.error(
+      fr
+        ? "ultra11y verify : --review se limite avec --criteria et --pages, pas --since."
+        : "ultra11y verify: --review is limited with --criteria and --pages, not --since.",
+    );
+    return 2;
+  }
+  const audit = auditToJudge(p, lang, true);
+  if (!audit) return 2;
+  const scoping = adjudicationScopeOf(p, audit, standard, lang);
+  if (scoping === null) return 2;
+  const scope =
+    scoping && (scoping.criteria || scoping.pages)
+      ? { ...(scoping.criteria ? { criteria: scoping.criteria } : {}), ...(scoping.pages ? { pages: scoping.pages } : {}) }
+      : undefined;
+  const cwd = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : undefined;
+  refreshCollection(audit, cwd);
+  const review = buildHumanReview(audit, {
+    standard,
+    ...(cwd ? { cwd } : {}),
+    ...(scope ? { scope } : {}),
+    ...(size !== undefined ? { sampling: { size, ...(typeof p.flags.seed === "string" ? { seed: p.flags.seed } : {}) } } : {}),
+  });
+  const pages = pagesOf(audit).map(({ id, name, url }) => ({ id, name, url }));
+  const w = writeHumanReview(review, out, {
+    index: humanReviewIndex(review, audit, out, lang, cwd),
+    contract: formatAdjudicationContract(review.built.items, lang, standard, pages.length ? { pages } : {}),
+    brief: humanReviewBrief(standard, lang, review.file.places.length, cwd),
+  });
+  const { entries, mode, selection, manifest } = review.file;
+  if (p.flags.json) {
+    console.log(JSON.stringify({ ...w, mode, manifest, count: entries.length, standing: review.standing, ...(selection ? { selection } : {}) }, null, 2));
+    return 0;
+  }
+  const what = mode === "sampling" ? (fr ? "Revue de qualité" : "Quality review") : fr ? "Validation" : "Validation";
+  console.log(
+    fr
+      ? `${what} : ${w.pending} critère(s) à lire sur ${entries.length} proposé(s), ${review.standing} cas déjà décidé(s) → commencez par ${w.indexPath}, répondez dans ${w.todoPath}`
+      : `${what}: ${w.pending} criterion(ia) to read out of ${entries.length} offered, ${review.standing} case(s) already decided → start with ${w.indexPath}, answer in ${w.todoPath}`,
+  );
+  console.log(aidNotice(lang));
+  return 0;
+}
+
+const humanRefusal = (code: string, detail: string, lang: Lang): string => {
+  const fr = lang === "fr";
+  if (code === "agent")
+    return fr
+      ? `cette session s'annonce comme celle d'un agent (variable ${detail}), et une décision humaine ne se prend pas à la place d'un auditeur. L'auditeur lance lui-même cette commande, dans son propre terminal`
+      : `this session announces itself as an agent's (variable ${detail}), and nobody decides in an auditor's place. The auditor runs this command themselves, in their own terminal`;
+  if (code === "auditor")
+    return fr
+      ? "`auditor.name` est vide. L'auditeur donne son nom : il n'est jamais deviné"
+      : "`auditor.name` is empty. The auditor gives their name: it is never guessed";
+  if (code === "manifest")
+    return fr
+      ? "la liste n'est plus celle de cet audit : l'audit, ses captures ou les sources ont changé depuis qu'elle a été écrite. Reprenez avec `verify --review --in <audit>` : les réponses sur des propositions inchangées sont reprises"
+      : "the list is no longer this audit's: the audit, its captures or the sources changed since it was written. Start again with `verify --review --in <audit>`: the answers on unchanged proposals are kept";
+  return fr ? "aucune décision utilisable dans ce fichier" : "no usable decision in this file";
+};
+
+/** `verify --apply <REVIEW.todo.json>`: a named auditor's decisions, over the grid they are about. */
+function applyHumanReviewFile(p: ParsedArgs, file: HumanReviewFile, lang: Lang): number {
+  const fr = lang === "fr";
+  const audit = auditToJudge(p, lang, true);
+  if (!audit) return 2;
+  if (isCore(file.standard) || !getPack(file.standard)) {
+    console.error(fr ? `ultra11y verify : référentiel inconnu : ${file.standard}.` : `ultra11y verify: unknown standard: ${file.standard}.`);
+    return 2;
+  }
+  const cwd = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : undefined;
+  const ledgerFile = ledgerTarget(p, file.standard);
+  const ledger = ledgerFile ? readLedger(ledgerFile) : undefined;
+  if (ledgerFile && existsSync(ledgerFile) && ledger?.standard !== file.standard) {
+    console.error(
+      fr
+        ? `ultra11y verify : registre --ledger invalide ou d'un autre référentiel : ${ledgerFile}.`
+        : `ultra11y verify: --ledger file invalid, or for another standard: ${ledgerFile}.`,
+    );
+    return 2;
+  }
+  refreshCollection(audit, cwd);
+  const r = applyHumanReview(audit, file, cwd ? { cwd } : {});
+  if (!p.flags.json) for (const i of r.issues) console.error(`✗ ${i.criterion}${fr ? " : non retenu — " : ": not taken — "}${i.why.join(" ; ")}`);
+  if (!r.session) {
+    const { code, detail } = r.refused!;
+    if (p.flags.json) console.log(JSON.stringify({ ok: false, refused: code, detail, issues: r.issues }, null, 2));
+    else
+      console.error(
+        fr
+          ? `✗ Revue humaine refusée, rien n'est enregistré : ${humanRefusal(code, detail, lang)}.`
+          : `✗ Human review refused, nothing is recorded: ${humanRefusal(code, detail, lang)}.`,
+      );
+    return 1;
+  }
+  const out = typeof p.flags.out === "string" ? (p.flags.out as string) : ".";
+  mkdirSync(out, { recursive: true });
+  const auditPath = join(out, "audit-latest.json");
+  writeFileSync(auditPath, JSON.stringify(auditDocumentFor(r.audit, file.standard, lang), null, 2) + "\n");
+  if (ledgerFile) {
+    const fresh = r.folded ? entriesFrom(r.folded.adj, r.folded.accepted, r.audit.date, cwd ?? ".") : [];
+    writeLedger(ledgerFile, withReviews(mergeLedger(ledger, file.standard, fresh), r.audit.humanReview));
+  }
+  const { session } = r;
+  const ok = r.issues.length === 0;
+  const conformity = conformityStatus(r.audit, file.standard);
+  if (p.flags.json) console.log(JSON.stringify({ ok, auditPath, session, issues: r.issues, discrepancies: r.discrepancies, conformity }, null, 2));
+  else {
+    const { counts, selection } = session;
+    console.log(
+      fr
+        ? `${ok ? "✓" : "⚠"} ${session.mode === "sampling" ? "Revue de qualité" : "Validation"} enregistrée au nom de ${auditorName(session.auditor)} : ${counts.confirmed} confirmé(s), ${counts.contested} contesté(s), ${counts.revised} tranché(s), ${counts.open} laissé(s) ouvert(s) ; ${session.notReviewed.length} non lu(s) → ${auditPath}`
+        : `${ok ? "✓" : "⚠"} ${session.mode === "sampling" ? "Quality review" : "Validation"} recorded under the name of ${auditorName(session.auditor)}: ${counts.confirmed} confirmed, ${counts.contested} contested, ${counts.revised} ruled, ${counts.open} left open; ${session.notReviewed.length} not read → ${auditPath}`,
+    );
+    if (selection && r.discrepancies.length)
+      console.log(
+        fr
+          ? `⚠ ${r.discrepancies.length} désaccord(s) (${r.discrepancies.join(", ")}) : élargissez l'échantillon avec \`--sampling ${selection.size * 2} --seed ${selection.seed}\`. Le nouveau tirage contient l'ancien.`
+          : `⚠ ${r.discrepancies.length} discrepancy(ies) (${r.discrepancies.join(", ")}): widen the sample with \`--sampling ${selection.size * 2} --seed ${selection.seed}\`. The new draw holds the old one.`,
+      );
+    console.log(`${humanReviewLine(r.audit, file.standard, lang)}. ${conformityNotice(conformity, lang)}`);
+  }
+  return ok ? 0 : 1;
+}
+
+/** Verdicts a file gives as a person's, in a session an agent announces: none of them is taken. */
+function refuseAgentAsHuman(adj: AdjudicationFile, lang: Lang, json: boolean): boolean {
+  const ids = adj.items.filter((it) => it.decidedBy === "human" && it.verdict !== null).map((it) => it.criteriaId);
+  const agent = ids.length ? agentSession() : undefined;
+  if (!agent) return false;
+  if (json) console.log(JSON.stringify({ ok: false, refused: "agent", detail: agent, criteria: ids }, null, 2));
+  console.error(
+    lang === "fr"
+      ? `✗ Adjudication refusée, rien n'est plié : ${ids.length} verdict(s) donné(s) comme humain(s) (${ids.slice(0, 10).join(", ")}), alors que ${humanRefusal("agent", agent, lang)}.`
+      : `✗ Adjudication refused, nothing is folded: ${ids.length} verdict(s) given as a person's (${ids.slice(0, 10).join(", ")}), while ${humanRefusal("agent", agent, lang)}.`,
+  );
+  return true;
 }
 
 /** The `--report` worklist path of `verify`, split out when `--apply` grew a `--prune`. */
@@ -3772,6 +3963,7 @@ function cmdVerifyWorklist(p: ParsedArgs, langIn: Lang): number {
   }
 
   if (p.flags.judge === true) return cmdJudge(p, standard, lang, out);
+  if (p.flags.review === true) return cmdReview(p, standard, lang, out);
 
   // Normal NC-verification worklist path — requires --report.
   const rep = p.flags.report;
@@ -4011,12 +4203,20 @@ function refreshCollection(audit: AuditResult, root?: string): void {
   const collection = recheckCollection(audit, root);
   if (collection) audit.scope.collection = collection;
   withholdClosures(audit);
+  // …and what a person decided, against the evidence it rested on (#271).
+  refreshHumanReview(audit, root);
 }
 
 /** What a fold says of the evidence it folded on. Nothing is refused for it here. */
 function reportCollection(audit: AuditResult, lang: Lang): void {
   const collection = audit.scope.collection;
   if (collection && collection.status !== "complete") for (const l of collectionLines(collection, lang)) console.error(l);
+}
+
+/** Where the human review stands, beside the other notes. Nothing when there is none. */
+function sayHumanReview(audit: AuditResult, standard: StandardId, lang: Lang): void {
+  const line = humanReviewLine(audit, standard, lang);
+  if (line) console.error(`${line}.`);
 }
 
 /** Where to record the verdicts a fold accepted. `--ledger <path>` names a file; `--ledger`
@@ -4054,9 +4254,18 @@ function replayLedgerFile(p: ParsedArgs, ledger: VerdictLedger, lang: Lang): num
   }
   const cwd = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : undefined;
   const standard = resolveStandard(p.flags.standard) ?? ledger.standard;
+  // What people had decided comes back over the new audit first, held against its evidence (#271):
+  // what they settled is not a verdict this ledger lacks.
+  if (ledger.reviews?.standard === standard) audit.humanReview = mergeHumanReviews(ledger.reviews, audit.humanReview);
   refreshCollection(audit, cwd);
   const rp = replayLedger(audit, ledger, { cwd, standard });
-  const r = applyAdjudication(audit, rp.adj, { cwd, strict: p.flags.strict === true, residualReasons: rp.residualReasons, withdrawn: rp.withdrawn });
+  const r = applyAdjudication(audit, rp.adj, {
+    cwd,
+    strict: p.flags.strict === true,
+    residualReasons: rp.residualReasons,
+    withdrawn: rp.withdrawn,
+    reopen: rp.reopen,
+  });
 
   if (!r.ok && (p.flags.strict === true || r.applied + r.stillManual === 0)) {
     if (p.flags.json) console.log(JSON.stringify({ ...r, replay: rp }, null, 2));
@@ -4126,6 +4335,7 @@ function replayLedgerFile(p: ParsedArgs, ledger: VerdictLedger, lang: Lang): num
     if (r.rejected) for (const i of r.issues) console.error(`  ✗ ${i}`);
     else reportOpenPages(r.refusals, lang);
     reportCollection(r.audit, lang);
+    sayHumanReview(r.audit, standard, lang);
     return reportIncompleteFold(r.rejected, auditPath, lang) || (r.refusals.length ? 1 : 0);
   }
   return r.rejected + r.refusals.length ? 1 : 0;
@@ -4224,6 +4434,7 @@ function applyAdjudicationFile(p: ParsedArgs, adj: AdjudicationFile, lang: Lang)
   // against — the fold below is the same fold, with the same refusals.
   const cwd = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : undefined;
   refreshCollection(audit, cwd);
+  if (refuseAgentAsHuman(adj, lang, p.flags.json === true)) return 1;
   hydrateAdjudication(adj, audit, { cwd });
   const strict = p.flags.strict === true;
   const r = applyAdjudication(audit, adj, { cwd, strict });
@@ -4251,6 +4462,11 @@ function applyAdjudicationFile(p: ParsedArgs, adj: AdjudicationFile, lang: Lang)
   if (!p.flags.json) reportNotInWorklist(r.notInWorklist, lang);
   if (!p.flags.json) reportDuplicateCharges(r.duplicateCharges, lang);
   if (!p.flags.json) reportCorrectionsSetAside(r.correctionsSetAside, lang);
+  // A person's verdict is held to its evidence from now on, like any other they give (#271).
+  if (!isCore(adj.standard)) {
+    const refused = new Set(r.rejectedCriteria);
+    recordHumanVerdicts(audit, r.audit, adj, new Set(adj.items.map((it) => it.criteriaId).filter((id) => !refused.has(id))), cwd ? { cwd } : {});
+  }
   // Persist the updated audit so report/prd re-render with the adjudicated statuses.
   const out = typeof p.flags.out === "string" ? (p.flags.out as string) : ".";
   mkdirSync(out, { recursive: true });
@@ -4285,7 +4501,7 @@ function applyAdjudicationFile(p: ParsedArgs, adj: AdjudicationFile, lang: Lang)
     // Paths written relative to the audited root, so the committed ledger names files a
     // reviewer can open and another checkout can replay.
     const fresh = entriesFrom(adj, accepted, r.audit.date, cwd ?? ".");
-    writeLedger(ledgerOut, mergeLedger(readLedger(ledgerOut), adj.standard, fresh));
+    writeLedger(ledgerOut, withReviews(mergeLedger(readLedger(ledgerOut), adj.standard, fresh), r.audit.humanReview));
     if (!p.flags.json)
       console.log(
         lang === "fr"

@@ -239,7 +239,7 @@ function reasonText(r: CellReason, lang: Lang, artefacts: readonly string[] = r.
 
 /** A cell's reasons, one clause per cause. « Nobody settled it » goes without saying beside the
  *  evidence that kept anybody from it. */
-function reasonsText(reasons: readonly CellReason[], lang: Lang): string {
+export function reasonsText(reasons: readonly CellReason[], lang: Lang): string {
   const said = reasons.length > 1 ? reasons.filter((r) => r.code !== "not-judged") : reasons;
   const by = new Map<string, CellReason[]>();
   for (const r of said) {

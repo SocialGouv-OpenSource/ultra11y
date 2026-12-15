@@ -51,6 +51,7 @@ import { findingId } from "./baseline.js";
 import { readCorrection } from "./correction.js";
 import { groundFinding } from "./grounding.js";
 import { type VerdictLedger, entriesFrom, evidenceFingerprint, identityFile, mergeLedger, pruneLedger } from "./ledger.js";
+import { humanlyDecided } from "./human-overlay.js";
 import { pagesOf, shownStatus } from "./pages.js";
 import { type PruneResult, pruneRefuted, withholdUnsupported } from "./refute.js";
 import { PAGES_DIR } from "./snapshot.js";
@@ -384,7 +385,15 @@ const T = {
 const SEP: Record<Lang, string> = { fr: " : ", en: ": " };
 
 /** One entry's brief: what is proposed, then the criterion and its evidence as an adjudicator reads them. */
-export function formatReadingEntry(e: ReadingEntry, item: AdjudicationItem, standard: StandardId, lang: Lang, cwd?: string): string {
+export function formatReadingEntry(
+  e: ReadingEntry,
+  item: AdjudicationItem,
+  standard: StandardId,
+  lang: Lang,
+  cwd?: string,
+  /** For another reader than the judge: a title of its own, and where its contract is. */
+  as: { title?: string; contract?: string } = {},
+): string {
   const t = T[lang];
   const sep = SEP[lang];
   const p = e.proposal;
@@ -394,7 +403,7 @@ export function formatReadingEntry(e: ReadingEntry, item: AdjudicationItem, stan
       .map(([at, v]) => `\`@${at}\` ${said(v)}`)
       .join(", ");
   const out = [
-    t.title(e.id),
+    as.title ?? t.title(e.id),
     "",
     t.draft,
     "",
@@ -420,7 +429,7 @@ export function formatReadingEntry(e: ReadingEntry, item: AdjudicationItem, stan
       : []),
     t.evidence,
     "",
-    formatAdjudication([item], lang, standard, { preamble: false, sharedContract: SECOND_READING_CONTRACT, ...(cwd ? { cwd } : {}) }),
+    formatAdjudication([item], lang, standard, { preamble: false, sharedContract: as.contract ?? SECOND_READING_CONTRACT, ...(cwd ? { cwd } : {}) }),
   ];
   return out.join("\n");
 }
@@ -771,7 +780,7 @@ export function applySecondReading(audit: AuditResult, file: SecondReadingFile, 
     if (typeof id !== "string" || !known.has(id)) issues.push(`unknown entry ${JSON.stringify(id)}`);
     else given.set(id, [...(given.get(id) ?? []), (e as { decisions?: unknown }).decisions]);
   }
-  const human = new Set(built.file.entries.filter((e) => e.proposal.by === "human").map((e) => e.criterion));
+  const human = new Set([...built.file.entries.filter((e) => e.proposal.by === "human").map((e) => e.criterion), ...humanlyDecided(audit, standard)]);
   const byTest = new Map(built.file.entries.flatMap((e) => e.tests.map((t) => [t, e] as const)));
   const ctx = { cwd, citable: citableFile(audit, cwd), human, byTest };
   const harvest = new Map(built.items.map((it) => [it.criteriaId, it.evidence]));

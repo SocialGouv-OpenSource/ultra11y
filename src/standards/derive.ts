@@ -4,6 +4,7 @@
 // Presentation-only: the canonical, gated verdict lives on the WCAG core.
 import { ownPackSubjects, subjectsAbsent, subjectsForPackCriterion } from "../adjudicate-subjects.js";
 import { findingId } from "../baseline.js";
+import { contestedFindings, withHumanDecisions } from "../human-overlay.js";
 import { foldProofs, indexProofs, proofsUnder } from "../proofs.js";
 import { coverageFor, criterionMeasuredOn, unionCoverage } from "../coverage.js";
 import type {
@@ -16,6 +17,7 @@ import type {
   PackCriterionAdjudication,
   Status,
   Finding,
+  HumanMark,
   Severity,
   VerdictRefusal,
   WithdrawnFinding,
@@ -601,6 +603,9 @@ export interface FinalVerdict extends PackCriterionResult {
   occurrences: Finding[];
   /** Everything else attached to the criterion. It never makes it non-conforming. */
   recommendations: Finding[];
+  /** What a named human decided of it, when one did (src/human-overlay.ts). `decidedBy` still says who
+   *  had proposed the status. */
+  human?: HumanMark;
 }
 
 /** THE ONE PROJECTION every surface reads: grids, section titles, counters, details, tickets,
@@ -609,15 +614,16 @@ export interface FinalVerdict extends PackCriterionResult {
  *  Both halves come from here on purpose. A grid read off the statuses and details read off the
  *  findings are two answers to one question, and a conforming criterion carrying a recommendation
  *  was printed « non conforme, 0 occurrence » under a grid that said C (#244). */
-export function finalVerdicts(audit: AuditResult, standard: string, pageId?: string): FinalVerdict[] {
+export function finalVerdicts(audit: AuditResult, standard: string, pageId?: string, opts: { alone?: boolean } = {}): FinalVerdict[] {
   const rows: PackCriterionResult[] = standard === CORE_KEY ? coreRows(audit) : derivePackResults(audit, standard, pageId);
-  return rows.map((row) => {
+  const proposed = rows.map((row): FinalVerdict => {
     const occurrences = row.status === "NC" ? row.findings.filter((f) => !f.advisory) : [];
     const recommendations = row.status === "NC" ? row.findings.filter((f) => f.advisory) : row.findings;
     if (!isProvisionalJudgmentInapplicable(row)) return { ...row, occurrences, recommendations };
     const { inapplicable: _absence, decidedBy: _owner, ...open } = row;
     return { ...open, status: "manual", provisional: true, occurrences, recommendations };
   });
+  return withHumanDecisions(audit, standard, proposed, pageId, opts.alone);
 }
 
 /** The WCAG half, in the shape of the pack's. */
@@ -653,21 +659,29 @@ function coreRows(audit: AuditResult): PackCriterionResult[] {
 }
 
 /** A finding no verdict carries any more: withdrawn by the refutation trial, or replaced when a later
- *  pass ruled its criterion again. History only: the projection above never holds one. */
+ *  pass ruled its criterion again, or contested by a named auditor. History only: the projection above
+ *  never holds one. */
 export interface RetiredFinding extends Omit<WithdrawnFinding, "outcome"> {
-  outcome: WithdrawnFinding["outcome"] | "superseded";
+  outcome: WithdrawnFinding["outcome"] | "superseded" | "contested";
 }
 
 export function retiredFindings(audit: AuditResult, standard: string): RetiredFinding[] {
-  const carried = new Set(finalVerdicts(audit, standard).flatMap((v) => v.findings.map(findingId)));
-  const known = new Set(finalVerdicts(audit, standard).map((v) => v.id));
+  const now = finalVerdicts(audit, standard);
+  const { humanReview: _human, ...proposed } = audit;
+  const before = audit.humanReview ? finalVerdicts(proposed, standard) : now;
+  const contested = before === now ? [] : contestedFindings(audit, standard, before, now).map((c): RetiredFinding => ({ ...c, outcome: "contested" }));
+  const carried = new Set(before.flatMap((v) => v.findings.map(findingId)));
+  const known = new Set(now.map((v) => v.id));
   const ruled = standard === CORE_KEY || audit.packAdjudication?.standard === standard;
   // The flat list keeps every finding an adjudicator ever reported: what no criterion carries now is
   // the first draft of a verdict that was replaced.
   const superseded: RetiredFinding[] = ruled
     ? audit.findings.filter((f) => f.ruleId.startsWith("agent:")).map((finding) => ({ finding, outcome: "superseded" }))
     : [];
-  return [...(audit.withdrawn ?? []), ...superseded].filter(({ finding }) => known.has(finding.criteriaId) && !carried.has(findingId(finding)));
+  return [
+    ...[...(audit.withdrawn ?? []), ...superseded].filter(({ finding }) => known.has(finding.criteriaId) && !carried.has(findingId(finding))),
+    ...contested,
+  ];
 }
 
 /** The non-conformities of a standard as a severity gate counts them: each occurrence once, however
@@ -704,7 +718,7 @@ export function findingsForStandard(audit: AuditResult, standard: string): Findi
   );
   const seen = new Set<string>();
   const out: Finding[] = [];
-  for (const criterion of derivePackResults(audit, standard)) {
+  for (const criterion of finalVerdicts(audit, standard)) {
     for (const finding of criterion.findings) {
       const id = findingId(finding);
       if (!eligible.has(id) || seen.has(id)) continue;

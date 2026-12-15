@@ -23,6 +23,11 @@ autour de lui :
   pas ;
 - il ouvre une issue sur le tableau par critère non conforme, sans modèle dans la boucle.
 
+Ces usages restent de l’**assistance** : en CI, en revue de pull request ou pour une proposition de
+correctif, l’outil signale et propose. Rien n’est corrigé sans qu’on l’ait demandé, et une exécution verte
+ne dit pas que le site est conforme : un taux ou un niveau demande la validation de toute la grille par
+un auditeur nommé (`verify --review`, `references/verify.md`), hors de la CI.
+
 La façon de le lancer, ses variables (`scope_globs`, `rendered`, `serve_command`,
 `ledger_path`, `human_review`, `require_complete`, `post_to_board`…) et son budget sont
 documentés dans le

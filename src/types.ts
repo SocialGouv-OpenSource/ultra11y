@@ -1598,6 +1598,119 @@ export interface AuditResult {
   withdrawn?: WithdrawnFinding[];
   /** The second reading of the first draft (src/second-reading.ts, #278). Optional/additive. */
   secondReading?: SecondReading;
+  /** What named humans decided of the grid (src/human-review.ts, #271). Optional/additive. */
+  humanReview?: HumanReview;
+}
+
+/** What an auditor makes of one status: `confirmed` as it is proposed; `contested`, and nothing takes
+ *  its place; `revised`, their own verdict replacing it; `open`, examined and left to assess. */
+export type HumanDecision = "confirmed" | "contested" | "revised" | "open";
+
+/** `validation`: the auditor answers for every place of what they decide. `sampling`: a quality
+ *  review of a reproducible sample, which never entitles anybody to a rate. */
+export type HumanReviewMode = "validation" | "sampling";
+
+/** How the items of a quality review were chosen, so that anybody can draw the same ones again. */
+export interface HumanReviewSelection {
+  method: "all-nc-then-seeded-strata";
+  seed: string;
+  size: number;
+  /** How many places of a criterion could be drawn, by stratum. */
+  population: { interactive: number; sensitive: number; ordinary: number };
+  /** What was drawn, `<criterion>@<place>`. The non-conformities are not part of the draw. */
+  drawn: string[];
+  /** Drawn, and not decided by anybody yet. */
+  unread: string[];
+}
+
+export interface HumanReviewSession {
+  id: string;
+  mode: HumanReviewMode;
+  /** The day it was recorded, which is not the day of the audit. */
+  date: string;
+  auditor: Auditor;
+  standardVersion: string;
+  /** The identity of the proposals that were reviewed (`sha256:…`). */
+  manifest: string;
+  /** What it was limited to. Absent when it offered everything left to review. */
+  scope?: { criteria?: string[]; pages?: string[] };
+  selection?: HumanReviewSelection;
+  counts: { offered: number } & Record<HumanDecision, number>;
+  /** Offered, and left without a usable decision: nobody's. */
+  notReviewed: string[];
+}
+
+export interface HumanReviewContest {
+  id: string;
+  ruleId: string;
+  file: string;
+  line: number;
+  selector: string;
+  message: string;
+  reason: string;
+}
+
+/** What one place held when it was reviewed. */
+export interface HumanReviewPlace {
+  /** The captures it rests on, by the identity the collection gave them. */
+  evidence?: string;
+  /** A fingerprint of what was harvested there, when no capture identity covers it. */
+  harvest?: string;
+  /** The status there, the page alone and with its states. */
+  statuses: Status[];
+}
+
+/** One decision. Append-only: a later one governs, and never erases an earlier one. */
+export interface HumanReviewRecord {
+  session: string;
+  criterion: string;
+  decision: HumanDecision;
+  reason: string;
+  /** What was proposed to the auditor, and by whom. */
+  proposal: { status: Status; by?: DecidedBy; justification?: string; findings: string[] };
+  /** With `revised`, or when an absence nobody had confirmed is confirmed. */
+  verdict?: Status;
+  contested?: HumanReviewContest[];
+  /** The status the grid held once the decision was recorded, before this layer reads it. */
+  status: Status;
+  /** The occurrences the auditor had before them. */
+  seen: string[];
+  /** The places it answers for, by page id; `sources` for what belongs to no capture. */
+  on: Record<string, HumanReviewPlace>;
+  examined?: CriterionCitation[];
+  complementaryEvidence?: string;
+}
+
+export interface HumanReview {
+  v: 1;
+  standard: string;
+  sessions: HumanReviewSession[];
+  records: HumanReviewRecord[];
+  /** What was harvested differently from what a record rests on, when last compared with the disk. */
+  changed?: { criterion: string; place: string }[];
+}
+
+/** Why a decision no longer holds: another edition of the standard, other evidence, another status,
+ *  an occurrence nobody had seen. */
+export type HumanOutdatedCause = "standard" | "evidence" | "status" | "findings";
+
+/** What the human decisions make of one criterion, on the run or on one page. */
+export interface HumanMark {
+  /** `confirmed` alone is a validation. `sampled`: reviewed by a quality review. `partial`: some of
+   *  the places were never reviewed. `outdated`: what the decision rested on has changed. */
+  state: "confirmed" | "contested" | "open" | "sampled" | "partial" | "outdated";
+  decision: HumanDecision;
+  mode: HumanReviewMode;
+  /** Who had proposed the status the auditor was shown. */
+  proposedBy?: DecidedBy;
+  auditor: Auditor;
+  /** Every auditor whose decision governs here, when there is more than one. */
+  auditors?: Auditor[];
+  date: string;
+  reason: string;
+  why?: HumanOutdatedCause[];
+  /** The places concerned by `outdated` or `partial`. */
+  places?: string[];
 }
 
 /** One answer of the judge: the cells and findings it covers, as they were named. */
@@ -2084,6 +2197,8 @@ export interface PackCriterionEntry {
   justification?: string;
   decidedBy?: DecidedBy;
   auditor?: Auditor;
+  /** What a named human decided of it, over the proposal (#271). */
+  human?: HumanMark;
   inapplicable?: boolean;
   /** Why a C or an NA proposed for it was refused, as typed data (#242). */
   refusals?: VerdictRefusal[];

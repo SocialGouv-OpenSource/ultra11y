@@ -82,6 +82,7 @@ import { guidanceExampleBlock } from "./prd.js";
 import { automaticPassRate } from "./rates.js";
 import { INAPPLICABLE_STATUS } from "./types.js";
 import { derivePages, fileOnPage, pageGridModel, pagesOf } from "./pages.js";
+import { humanlyDecided } from "./human-overlay.js";
 import { CAPTURES_DIR, capturesForSources } from "./capture.js";
 import { selectAffected } from "./affected.js";
 import { routePath } from "./routes.js";
@@ -748,7 +749,7 @@ export function buildAdjudicationWorklist(audit: AuditResult, opts: WorklistOpti
 export interface WorklistOptions extends AdjudicationScope {
   cwd?: string;
   standard?: StandardId;
-  /** Criteria to offer whatever was decided on them: what the second reading reads again. */
+  /** Criteria to offer whatever was decided on them: what the second reading or an auditor reads again. */
   reopen?: readonly string[];
 }
 
@@ -802,12 +803,15 @@ function worklistItems(
         ? audit.packAdjudication.criteria.filter((criterion) => criterion.status !== "manual").map((criterion) => criterion.id)
         : [],
     );
+    // What an auditor settled, an absence they confirmed or a question they left open included, is
+    // not asked of anybody else as long as its evidence has not moved (#271).
+    const settled = humanlyDecided(audit, standard);
     return derivePackResults(audit, standard)
       .filter(
         (pc) =>
           reopen.has(pc.id) ||
-          packResultNeedsAdjudication(pc, getCriterion(pack, pc.id)) ||
-          (pc.status === "NC" && openOnPage.has(pc.id) && !alreadyAdjudicated.has(pc.id)),
+          (!settled.has(pc.id) &&
+            (packResultNeedsAdjudication(pc, getCriterion(pack, pc.id)) || (pc.status === "NC" && openOnPage.has(pc.id) && !alreadyAdjudicated.has(pc.id)))),
       )
       .filter((pc) => offer(pc.id))
       .map((pc) => {
@@ -1421,7 +1425,8 @@ export function applyAdjudication(
     /** What a counter-review withdrew from these verdicts before they were recorded, as the ledger
      *  kept it (`replayLedger`): said again on the record, it changes no verdict. */
     withdrawn?: Record<string, Withdrawal>;
-    /** Criteria the second reading rules again although they are decided (src/second-reading.ts).
+    /** Criteria the second reading (src/second-reading.ts) or a named auditor (src/human-review.ts)
+     *  rules again although they are decided.
      *  Never read from the file: an adjudication may only decide what is open. */
     reopen?: readonly string[];
   } = {},

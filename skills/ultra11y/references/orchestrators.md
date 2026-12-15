@@ -81,6 +81,10 @@ $ENGINE verify --apply "$RUN/ADJUDICATE.verdicts.json" --in "$RUN/audit-latest.j
 $ENGINE verify --judge --in "$RUN/audit-latest.json" --standard rgaa --out "$RUN" --json
 $ENGINE verify --apply "$RUN/JUDGE.todo.json" --in "$RUN/audit-first-draft.json" --out "$RUN" --json
 
+# 4c. HUMAN REVIEW — never part of the automated loop. `verify --review` writes REVIEW.todo.json for a
+#     named auditor; `verify --apply` refuses it (exit 1, `refused: "agent"`) from a session that
+#     announces itself as an agent. Do not work around it: without it the report says « non validé ».
+
 # 5. REPORT — deterministic rendering of the adjudicated audit.
 $ENGINE report --in "$RUN/audit-latest.json" --out audits --standard rgaa --lang fr
 

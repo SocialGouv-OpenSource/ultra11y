@@ -5,6 +5,7 @@
 // fabricated non-conformities surviving into the final report.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { humanlyDecided } from "./human-overlay.js";
 import type { AuditResult, CriterionCitation, Lang, VerdictRefusal } from "./types.js";
 import { getSC, scTitle } from "./wcag.js";
 import { type StandardId, isCore, loadPack, getCriterion as getPackCriterion, idCaptureSource, normativeTreatmentText } from "./standards/index.js";
@@ -188,8 +189,10 @@ export function conformityClaimsFromAudit(audit: AuditResult, standard: Standard
     const pa = audit.packAdjudication;
     if (!pa || pa.standard !== standard) return [];
     const pack = loadPack(standard);
+    // A named auditor who settled it was its second reader (#271).
+    const settled = humanlyDecided(audit, standard);
     return pa.criteria
-      .filter((c) => c.decidedBy === "agent" && clears(c.status))
+      .filter((c) => c.decidedBy === "agent" && clears(c.status) && !settled.has(c.id))
       .filter((c) => needsTrial(c, () => subjectsForPackCriterion(standard, c.id, getPackCriterion(pack, c.id)?.wcag ?? [])))
       .map(claim);
   }

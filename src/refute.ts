@@ -36,6 +36,7 @@
 // recomputed from source on every run: pruning it here would be undone by the next audit, and
 // a rule that produces a false positive is a bug in the rule, fixed in the rule. Only recorded
 // JUDGEMENTS are pruned, which is the same line `conformityClaimsFromAudit` draws.
+import { humanlyDecided } from "./human-overlay.js";
 import type { AuditResult, CriterionResult, Finding, Lang, PackCriterionAdjudication, VerdictRefusal, Withdrawal } from "./types.js";
 import { type Evidence, adjudicationLimits, earlierOf, evidenceForCriteria, occurrenceFiles, recomputeTallies } from "./adjudicate.js";
 import { fileOnPage, pagesOf } from "./pages.js";
@@ -283,6 +284,8 @@ export function pruneRefuted(
   const acted = new Set<string>();
   // Criteria a named human auditor ruled: never pruned by the automatic trial.
   const human = new Set<string>();
+  // …or reviewed over the grid, whoever had proposed the status (#271).
+  const settled = humanlyDecided(audit, standard);
 
   // The run-wide conformities each withdrawal is about, as page-scoped refusals.
   const covered = refutedOn(audit, standard, withdrawn, root);
@@ -299,8 +302,8 @@ export function pruneRefuted(
     rec: Pick<PackCriterionAdjudication, "id" | "status" | "findings" | "refusals" | "pages" | "earlier"> & Pick<CriterionResult, "decidedBy">,
     setOpen: (why: string) => void,
   ) => {
-    if (rec.decidedBy === "human") human.add(rec.id);
-    if (rec.decidedBy !== "agent") return;
+    if (rec.decidedBy === "human" || settled.has(rec.id)) human.add(rec.id);
+    if (rec.decidedBy !== "agent" || human.has(rec.id)) return;
     const before = earlierOf(rec, "withdrawn");
     const drop = removedNc.get(rec.id);
     // An advisory rides alongside the verdict and is not the claim under trial, so a

@@ -22,10 +22,11 @@
 //      on that criterion. Reading it as `C` on every other page is how a page with no images
 //      scored 100% on "does each image have a relevant alternative?". See `pageStatus`.
 import { findingId } from "./baseline.js";
+import { humanAnswers, isValidated } from "./human-overlay.js";
 import { pageIdFor, snapshotPageId } from "./snapshot.js";
 import { subjectsAbsent, subjectsForPackCriterion } from "./adjudicate-subjects.js";
 import { CORE, type StandardId, finalVerdicts, getCriterion, isCore, loadPack, themeName } from "./standards/index.js";
-import type { AuditResult, CriterionResult, Finding, Lang, PageCoverage, PageResult, PageScope, Status, ScanRedirect } from "./types.js";
+import type { AuditResult, CriterionResult, Finding, HumanMark, Lang, PageCoverage, PageResult, PageScope, Status, ScanRedirect } from "./types.js";
 import { automaticPassRate, conformanceRate, type Tally, tallyRows } from "./rates.js";
 import { isAdjudicated } from "./types.js";
 import { engineRefusals, engineVerdict, withheldVerdict } from "./verdict-support.js";
@@ -565,7 +566,7 @@ const L = {
       "Une page marquée « capture en état de chargement » a été enregistrée alors qu'elle s'annonçait encore en cours de chargement (`aria-busy`, indicateur de progression, « Chargement… ») : son contenu n'était pas affiché. Ses constats sont réels, mais l'absence de constat n'y vaut PAS conformité — recapturez-la une fois chargée.",
     agentMark: "`C*` : conformité tranchée par l'agent IA à partir des évidences citées (gaté), et non prouvée par le moteur déterministe.",
     humanMark:
-      "`C†` : conformité tranchée par un auditeur humain nommé à partir des évidences citées (même gate que l'agent), et non prouvée par le moteur déterministe.",
+      "`C†` : conformité tranchée par un auditeur humain nommé, ou validée par lui, à partir des évidences citées (même gate que l'agent), et non prouvée par le moteur déterministe.",
     originNote: (o: string) => `Les colonnes sont les URL des pages, relatives à \`${o}\`.`,
     journeyState: "état de parcours",
     journeyStateOf: (name: string, step: number) => `état de parcours — ${name}, étape ${step}`,
@@ -597,7 +598,8 @@ const L = {
     loadingNote:
       'A page marked "captured while loading" was recorded while it still declared itself loading (`aria-busy`, a progress indicator, « Loading… »): its content was not on screen. Its findings are real, but absence of a finding there does NOT mean conforming — capture it again once it has loaded.',
     agentMark: "`C*`: conformity ruled by the AI agent from the evidence it cited (gated), not proven by the deterministic engine.",
-    humanMark: "`C†`: conformity ruled by a named human auditor from the evidence they cited (the agent's gate), not proven by the deterministic engine.",
+    humanMark:
+      "`C†`: conformity ruled by a named human auditor, or validated by them, from the evidence they cited (the agent's gate), not proven by the deterministic engine.",
     originNote: (o: string) => `Columns are the pages' URLs, relative to \`${o}\`.`,
     journeyState: "journey state",
     journeyStateOf: (name: string, step: number) => `journey state — ${name}, step ${step}`,
@@ -646,8 +648,10 @@ export function shownStatus(row: { status: Status; inapplicable?: boolean }): St
 }
 
 /** The mark a ruled conformity carries after its `C`: `*` for the agent, `†` for a human. */
-export function ruledMark(decidedBy: string | undefined, status: Status): string {
+export function ruledMark(decidedBy: string | undefined, status: Status, human?: HumanMark): string {
   if (status !== "C") return "";
+  // A model's proposal a named auditor validated is the auditor's. What the engine proved needs no mark.
+  if (decidedBy === "agent" && isValidated(human)) return "†";
   return decidedBy === "agent" ? "*" : decidedBy === "human" ? "†" : "";
 }
 
@@ -740,9 +744,11 @@ export interface PageGridModel {
   rows: PageGridRow[];
   /** rowId → pageId → status. Absent ⇒ `manual`; the renderer, not the model, picks the mark. */
   status: Map<string, Map<string, Status>>;
-  /** The `rowId|pageId` cells a named human auditor ruled (`decidedBy: "human"`), so the grid
-   *  can mark them apart from the engine's and the agent's. */
+  /** The `rowId|pageId` cells a named human auditor answers for, by their own verdict or by a
+   *  validation: what a page's rate requires of every one. */
   human: Set<string>;
+  /** Those among the conformities that the engine had not proven, marked apart in the grid. */
+  marked: Set<string>;
   /** The `rowId|pageId` cells conforming for want of a subject: they leave the page's rate. */
   inapplicable: Set<string>;
 }
@@ -888,6 +894,7 @@ export function pageView(result: AuditResult, page: PageResult): AuditResult {
 export function pageGridModel(result: AuditResult, derived: PageResult[], standard: StandardId, lang: Lang): PageGridModel {
   const status = new Map<string, Map<string, Status>>(); // rowId → pageId → status
   const human = new Set<string>();
+  const marked = new Set<string>();
   const inapplicable = new Set<string>();
   const put = (rowId: string, pageId: string, s: Status): void => {
     const m = status.get(rowId) ?? new Map<string, Status>();
@@ -903,9 +910,10 @@ export function pageGridModel(result: AuditResult, derived: PageResult[], standa
       for (const c of p.criteria) {
         put(c.id, p.id, c.status);
         if (c.decidedBy === "human") human.add(`${c.id}|${p.id}`);
+        if (ruledMark(c.decidedBy, c.status) === "†") marked.add(`${c.id}|${p.id}`);
         if (c.inapplicable) inapplicable.add(`${c.id}|${p.id}`);
       }
-    return { rows, status, human, inapplicable };
+    return { rows, status, human, marked, inapplicable };
   }
 
   const pack = loadPack(standard);
@@ -913,11 +921,12 @@ export function pageGridModel(result: AuditResult, derived: PageResult[], standa
   for (const p of derived) {
     for (const pc of finalVerdicts(pageView(result, p), standard, p.id)) {
       put(pc.id, p.id, pc.status);
-      if (pc.decidedBy === "human") human.add(`${pc.id}|${p.id}`);
+      if (ruledMark(pc.decidedBy, pc.status, pc.human) === "†") marked.add(`${pc.id}|${p.id}`);
+      if (humanAnswers(pc)) human.add(`${pc.id}|${p.id}`);
       if (pc.inapplicable) inapplicable.add(`${pc.id}|${p.id}`);
     }
   }
-  return { rows, status, human, inapplicable };
+  return { rows, status, human, marked, inapplicable };
 }
 
 /** The pages a scan REFUSED to record, named in the deliverable.
@@ -998,7 +1007,7 @@ export function renderPageGrid(result: AuditResult, pages: PageScope[], standard
   // announced « 89 % (9/55) », while the same page's own dossier said 47/106. Same command,
   // same page, two denominators; and this grid is what `comment-kind: pages` pastes onto a
   // pull request, so the wrong one was the one people read.
-  const { rows, status, human, inapplicable } = pageGridModel(result, derived, standard, lang);
+  const { rows, status, human, marked, inapplicable } = pageGridModel(result, derived, standard, lang);
   // A rate only once the whole audit is validated by named humans; the counts until then.
   const standing = (p: PageResult): string => {
     const t = gridTally(rows, status, p.id, inapplicable);
@@ -1018,7 +1027,7 @@ export function renderPageGrid(result: AuditResult, pages: PageScope[], standard
     }
     const cells = derived.map((p) => {
       const st = status.get(row.id)?.get(p.id) ?? "manual";
-      const mark = human.has(`${row.id}|${p.id}`) ? ruledMark("human", st) : "";
+      const mark = marked.has(`${row.id}|${p.id}`) ? "†" : "";
       if (mark) humanRuled = true;
       return `${MARK[shownStatus({ status: st, inapplicable: inapplicable.has(`${row.id}|${p.id}`) })]}${mark}`;
     });

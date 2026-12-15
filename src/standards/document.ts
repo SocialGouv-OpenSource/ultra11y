@@ -195,6 +195,7 @@ export function packAuditDocument(input: AuditResult | PackAuditResult, packKey:
       ...(d.provisional ? { justification: provisionalNaReason } : d.justification ? { justification: d.justification } : {}),
       ...(d.decidedBy ? { decidedBy: d.decidedBy } : {}),
       ...(d.auditor ? { auditor: d.auditor } : {}),
+      ...(d.human ? { human: d.human } : {}),
       ...(d.inapplicable ? { inapplicable: true } : {}),
       ...(d.refusals?.length ? { refusals: d.refusals } : {}),
       ...(pc?.automation ? { automation: pc.automation } : {}),

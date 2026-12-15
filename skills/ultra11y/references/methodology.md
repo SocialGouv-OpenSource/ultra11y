@@ -29,7 +29,7 @@ L’arrondi, au pour cent entier, se fait une seule fois, à la fin ; les seuils
 les opérandes, pas sur le pourcentage arrondi.
 
 **Un taux ou un niveau n’est publié qu’après une validation humaine complète** : chaque critère
-du référentiel décidé par un auditeur **nommé** (`decidedBy: "human"` avec `auditor.name`),
+du référentiel décidé par un auditeur **nommé** (par une validation qui tient encore, voir `verify --review`),
 verdicts du moteur compris, pour l’exécution entière et sur chaque page de l’échantillon. Une
 seule fonction en décide (`conformityStatus`, `src/conformity.ts`) et chaque surface l’interroge :
 rapport, annexe, HTML, grille, fiches, PRD, serveur local, JSON et `check`.
@@ -38,7 +38,9 @@ rapport, annexe, HTML, grille, fiches, PRD, serveur local, JSON et `check`.
 | --- | --- |
 | Grille complète, chaque critère validé par un auditeur nommé | Le taux, ses opérandes, le périmètre, la date, les auditeurs et le niveau |
 | Diagnostic du moteur seul, de l’agent (même complet), ou mixte | « non validé — taux indisponible » et les nombres de critères |
-| Relecture humaine partielle ou par sondage | « non validé — taux indisponible », et combien de critères sont confirmés |
+| Validation humaine partielle | « non validé — taux indisponible », et combien de critères sont confirmés |
+| Revue de qualité par échantillonnage, même de toute la grille | « non validé — taux indisponible », et combien de critères ont été vus sur échantillon |
+| Validation dont une preuve a changé depuis | « non validé — taux indisponible », et combien de critères sont à valider de nouveau |
 | Grille validée, mais échantillon incomplet (aucune page, page lue par sa source, redirigée, audit d’un diff ou tronqué) | « non validé — taux indisponible », périmètre incomplet |
 | Grille validée, mais preuves d’une page modifiées, remplacées ou supprimées depuis l’audit | « non validé — taux indisponible », et le nombre de pages à recapturer |
 | Grille validée où aucun critère n’est applicable | « validé, aucun critère applicable — taux indisponible » |
@@ -46,10 +48,14 @@ rapport, annexe, HTML, grille, fiches, PRD, serveur local, JSON et `check`.
 
 Il n’y a ni taux provisoire, ni plancher, ni niveau pressenti.
 
-**Limite actuelle :** `verify --apply` n’ouvre que les critères encore à évaluer et refuse de
-confirmer un verdict déjà rendu par le moteur. Un audit mené avec la seule ligne de commande reste
-donc « non validé », même quand un auditeur a tranché tout le reste. N’éditez pas le JSON pour
-contourner ce refus : dites que le taux n’est pas disponible.
+La validation se fait avec `verify --review` (`references/verify.md`) : l’auditeur confirme, conteste
+ou laisse ouvert chaque statut et chaque constat, ceux du moteur compris. N’éditez pas le JSON pour
+vous en passer : dites que le taux n’est pas disponible.
+
+**ultra11y est un outil d’assistance.** Il prépare les détections et les preuves, un premier modèle
+rédige, un second relit tout. Aucun de ces jugements, même exhaustif, n’est une certification, et
+personne ne doit en déduire une conclusion de conformité. L’outil ne remplace pas un audit mené par une
+personne compétente, et il ne vérifie pas la compétence de celle qui valide.
 
 Le moteur calcule aussi le **taux de réussite des contrôles statiques automatiques**, sur le
 petit sous-ensemble qu’il peut trancher seul : `C ÷ (C + NC)`, les critères sans sujet exclus ;
@@ -132,6 +138,9 @@ commandes :
   limites) et le statut publié, avec les écarts en annexe ; enfin « À examiner en premier », avec des liens vers les
   non-conformités, les preuves à refaire et les tests à juger. C’est une couverture : elle ne dit
   jamais si le site est conforme.
+- **Revue et validation humaines** — quand une revue a eu lieu : combien de critères sont validés, vus
+  sur échantillon, contestés, laissés ouverts ou à valider de nouveau, et les motifs des contestations.
+  Le détail des sessions et des décisions est en annexe M.
 - **Les 5 sections sous garde-fou** : (1) synthèse par règle WCAG / thématique
   (C/NC/NA/à évaluer), (2) non-conformités par priorité — par critère : le problème relevé
   (la formulation propre du moteur ; les messages anglais d’axe-core et sa remédiation

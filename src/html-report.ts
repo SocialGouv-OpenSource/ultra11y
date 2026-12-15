@@ -15,6 +15,8 @@ import { proofsText } from "./proofs.js";
 import { collectionModel } from "./collection.js";
 import { duplicatesModel } from "./duplicates.js";
 import { testRecord } from "./test-record.js";
+import { answeredBy } from "./human-overlay.js";
+import { aidNotice, humanReviewBlocks } from "./human-review-report.js";
 import { testRecordBlocks, testRecordCell, testRecordSheetBlocks, testRecordTitle } from "./test-record-report.js";
 import {
   agentMarkNote,
@@ -248,7 +250,7 @@ function headline(result: AuditResult, standard: StandardId, lang: Lang): { runs
   const core = isCore(standard);
   const groups = core ? reportGroups(result, lang) : packReportGroups(result, loadPack(standard), lang);
   const { decided, total } = reportCoverage(groups);
-  const agentRuled = groups.some((g) => g.rows.some((r) => r.decidedBy === "agent" && r.status === "C"));
+  const agentRuled = groups.some((g) => g.rows.some((r) => answeredBy(r) === "agent" && r.status === "C"));
   // The rate, or the words that replace it, comes from the same answer the Markdown report prints
   // (src/conformity.ts) — published with the two numbers it was computed from, never with another
   // measurement's denominator.
@@ -603,7 +605,7 @@ function criteriaGridBlocks(result: AuditResult, standard: StandardId, lang: Lan
     const tiers = Object.values(criterion?.automation?.tests ?? {});
     const n = (tier: "static" | "rendered" | "judgment") => tiers.filter((value) => value === tier).length;
     const status = shownStatus(row);
-    const owner = ownerLabel(row, t.owner);
+    const owner = ownerLabel(row, t.owner, lang);
     rows.push([
       { text: pack && criterion ? `${pack.name} ${row.id} — ${titlePlain(pack, criterion, lang)}` : row.label },
       { status, text: "" },
@@ -717,7 +719,7 @@ function pageGridBlocks(result: AuditResult, page: PageResult, standard: Standar
       table.rows.push([{ text: group, colspan: 2 }]);
     }
     // A conformity an agent RULED carries the mark here too, exactly as on the Markdown sheet.
-    table.rows.push([{ text: row.label }, { status: shownStatus(row), text: ruledMark(row.decidedBy, row.status) }]);
+    table.rows.push([{ text: row.label }, { status: shownStatus(row), text: ruledMark(row.decidedBy, row.status, row.human) }]);
   }
   const out: Block[] = [
     { kind: "heading", level: 2, text: t.grid },
@@ -732,8 +734,8 @@ function pageGridBlocks(result: AuditResult, page: PageResult, standard: Standar
     { kind: "note", tone: "info", runs: ticks(t.legend) },
     table,
   ];
-  if (rows.some((r) => r.decidedBy === "agent" && r.status === "C")) out.push({ kind: "note", tone: "warn", runs: ticks(agentMarkNote(lang)) });
-  if (rows.some((r) => r.decidedBy === "human" && r.status === "C")) out.push({ kind: "note", tone: "info", runs: ticks(humanMarkNote(lang)) });
+  if (rows.some((r) => ruledMark(r.decidedBy, r.status, r.human) === "*")) out.push({ kind: "note", tone: "warn", runs: ticks(agentMarkNote(lang)) });
+  if (rows.some((r) => ruledMark(r.decidedBy, r.status, r.human) === "†")) out.push({ kind: "note", tone: "info", runs: ticks(humanMarkNote(lang)) });
   return out;
 }
 
@@ -780,6 +782,9 @@ function collectionBlocks(result: AuditResult, standard: StandardId, lang: Lang)
   ];
 }
 
+/** What the tool is, and is not, right under what it found (#271). */
+const aidBlock = (lang: Lang): Block => ({ kind: "note", tone: "info", runs: ticks(aidNotice(lang)) });
+
 /** THE ENTRY POINT. Dashboard only: identity, rate, synthesis, scoreboard, and the links out.
  *  It carries no image, so an artifact viewer opens it instantly however heavy the evidence. */
 export function indexDoc(
@@ -790,7 +795,7 @@ export function indexDoc(
   const lang = opts.lang ?? "en";
   const t = T[lang];
   const h = headline(result, standard, lang);
-  const blocks: Block[] = [...summaryBlocks(result, standard, lang)];
+  const blocks: Block[] = [...summaryBlocks(result, standard, lang), aidBlock(lang)];
   if (opts.links?.length) {
     blocks.push({ kind: "heading", level: 2, text: t.documents, id: "documents" });
     blocks.push({ kind: "list", items: opts.links.map((l) => [{ text: l.text, href: l.href }]) });
@@ -798,6 +803,7 @@ export function indexDoc(
   blocks.push(...scopeBlocks(result, standard, lang));
   blocks.push(...synthesisBlocks(result, standard, lang));
   blocks.push(...testRecordBlocks(testRecord(result, standard), lang, false));
+  blocks.push(...humanReviewBlocks(result, standard, lang, false));
   blocks.push(...criteriaGridBlocks(result, standard, lang));
   if (h.agentRuled) blocks.push({ kind: "note", tone: "warn", runs: ticks(agentMarkNote(lang)) });
   blocks.push(...scoreboardBlocks(result, standard, lang, opts.sheetHref));
@@ -812,7 +818,7 @@ export function compositeDoc(result: AuditResult, opts: HtmlReportOpts = {}): Do
   const lang = opts.lang ?? "en";
   const t = T[lang];
   const h = headline(result, standard, lang);
-  const summary = summaryBlocks(result, standard, lang);
+  const summary = [...summaryBlocks(result, standard, lang), aidBlock(lang)];
   const grouped = rootCauses(result, standard, { baseDir: process.cwd() });
   const blocks: Block[] = [
     ...summary,
@@ -820,6 +826,7 @@ export function compositeDoc(result: AuditResult, opts: HtmlReportOpts = {}): Do
     ...scopeBlocks(result, standard, lang),
     ...synthesisBlocks(result, standard, lang),
     ...testRecordBlocks(testRecord(result, standard), lang, true),
+    ...humanReviewBlocks(result, standard, lang, true),
     ...criteriaGridBlocks(result, standard, lang),
   ];
   if (h.agentRuled) blocks.push({ kind: "note", tone: "warn", runs: ticks(agentMarkNote(lang)) });

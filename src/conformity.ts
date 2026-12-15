@@ -6,17 +6,23 @@
 // auditors, the engine's own verdicts included. Anything less is a diagnosis: it has counts, a
 // coverage and findings, and no percentage that could be read as conformity.
 //
+// A HUMAN REVIEW (src/human-overlay.ts, #271) is how somebody confirms what they did not write
+// themselves. Only a decision of a complete validation that still rests on the same evidence
+// counts: a quality review by sampling never does, however large the sample, nor does a decision
+// whose evidence has changed since.
+//
 // Every surface (report, annex, HTML, per-page dossier, grid, PRD, local server, JSON, `check`)
 // asks `conformityStatus`. None recomputes it, none falls back on the automatic pass rate, and
 // none reads a status recorded in a JSON file: it is derived from the verdicts every time, so
 // an audit written before provenance was recorded is never promoted.
 import { auditorOf } from "./adjudicate.js";
 import { outdatedPages } from "./collection.js";
+import { humanAnswers } from "./human-overlay.js";
 import { derivePages, pagesOf, samplePages } from "./pages.js";
 import { pageCriterionRows } from "./pages-report.js";
 import { conformanceRate, type Tally, tallyRows } from "./rates.js";
 import { finalVerdicts, isCore, type StandardId } from "./standards/index.js";
-import type { AuditResult, Auditor, DecidedBy, Lang, Status } from "./types.js";
+import type { AuditResult, Auditor, DecidedBy, HumanMark, Lang, Status } from "./types.js";
 
 /** Why no rate can be published:
  *  - `no-regulatory-rate`   the active standard defines none (the WCAG core);
@@ -51,6 +57,10 @@ export interface UnavailableConformity {
   humanDecided: number;
   open: number;
   total: number;
+  /** Of the criteria not decided by a human: those a named auditor had decided on evidence that has
+   *  changed since, and those only a quality review looked at. */
+  outdated?: number;
+  sampled?: number;
   /** The sample pages whose own grid is not complete, that the audit did not read, or whose
    *  evidence is stale. */
   pendingPages?: string[];
@@ -63,11 +73,12 @@ interface DecidedRow {
   inapplicable?: boolean;
   decidedBy?: DecidedBy;
   auditor?: Auditor;
+  human?: HumanMark;
 }
 
 /** The named human who decided a row, if one did. An unnamed « human » verdict is nobody's. */
 function humanOf(row: DecidedRow): Auditor | undefined {
-  return row.decidedBy === "human" ? auditorOf(row) : undefined;
+  return humanAnswers(row) ? (row.human?.auditor ?? auditorOf(row)) : undefined;
 }
 
 const isDecided = (row: DecidedRow): boolean => row.status === "C" || row.status === "NC";
@@ -91,6 +102,7 @@ export function conformityStatus(result: AuditResult, standard: StandardId): Con
   const rows = runRows(result, standard);
   const open = rows.filter((row) => !isDecided(row)).length;
   const humanDecided = rows.filter((row) => isDecided(row) && humanOf(row)).length;
+  const inState = (state: HumanMark["state"]): number => rows.filter((row) => row.human?.state === state).length;
   const unavailable = (reason: ConformityReason, pendingPages?: string[]): UnavailableConformity => ({
     status: "unavailable",
     validation: reason === "nothing-applicable" ? "validated" : "not-validated",
@@ -98,6 +110,8 @@ export function conformityStatus(result: AuditResult, standard: StandardId): Con
     humanDecided,
     open,
     total: rows.length,
+    ...(inState("outdated") ? { outdated: inState("outdated") } : {}),
+    ...(inState("sampled") ? { sampled: inState("sampled") } : {}),
     ...(pendingPages?.length ? { pendingPages } : {}),
   });
 
@@ -127,7 +141,7 @@ export function conformityStatus(result: AuditResult, standard: StandardId): Con
   const note = (list: DecidedRow[]) => {
     for (const row of list) {
       const who = humanOf(row);
-      if (who) auditors.set(`${who.name}\0${who.organisation ?? ""}`, who);
+      if (who) for (const a of row.human?.auditors ?? [who]) auditors.set(`${a.name}\0${a.organisation ?? ""}`, a);
     }
   };
   note(rows);
@@ -161,6 +175,8 @@ const L = {
     unavailable: "non validé — taux indisponible",
     noneApplicable: "validé, aucun critère applicable — taux indisponible",
     progress: (human: number, total: number, open: number) => `${human}/${total} critère(s) confirmé(s) par un auditeur nommé, ${open} à évaluer`,
+    outdated: (n: number) => `${n} confirmation(s) humaine(s) à revalider, leur preuve a changé`,
+    sampled: (n: number) => `${n} critère(s) vu(s) seulement par une revue de qualité sur échantillon`,
     scope: "périmètre incomplet",
     stale: (n: number) => `preuves modifiées, remplacées ou supprimées depuis l'audit sur ${n} page(s)`,
     pages: (n: number) => `${n} page(s) à compléter`,
@@ -172,6 +188,8 @@ const L = {
     unavailable: "not validated — rate unavailable",
     noneApplicable: "validated, no applicable criterion — rate unavailable",
     progress: (human: number, total: number, open: number) => `${human}/${total} criteria confirmed by a named auditor, ${open} to assess`,
+    outdated: (n: number) => `${n} human confirmation(s) to validate again, their evidence changed`,
+    sampled: (n: number) => `${n} criterion(ia) seen only by a quality review of a sample`,
     scope: "incomplete scope",
     stale: (n: number) => `evidence edited, replaced or removed since the audit on ${n} page(s)`,
     pages: (n: number) => `${n} page(s) to complete`,
@@ -191,6 +209,8 @@ export function unavailableReason(c: UnavailableConformity, lang: Lang): string 
   const s = L[lang];
   return [
     s.progress(c.humanDecided, c.total, c.open),
+    c.outdated ? s.outdated(c.outdated) : "",
+    c.sampled ? s.sampled(c.sampled) : "",
     c.reason === "incomplete-scope" ? s.scope : "",
     c.pendingPages?.length ? (c.reason === "stale-evidence" ? s.stale : s.pages)(c.pendingPages.length) : "",
   ]

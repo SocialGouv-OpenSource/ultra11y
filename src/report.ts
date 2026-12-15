@@ -16,6 +16,7 @@ import type {
   ContrastTally,
   DecidedBy,
   Finding,
+  HumanMark,
   JourneyScope,
   Lang,
   PageResult,
@@ -59,6 +60,8 @@ import { mdLink, mdText } from "./md.js";
 import { duplicatesModel } from "./duplicates.js";
 import { collectionLines, collectionModel } from "./collection.js";
 import { type TestRecord, type TestRecordSummary, testRecord } from "./test-record.js";
+import { answeredBy } from "./human-overlay.js";
+import { aidNotice, auditorName, humanReviewAnnex, humanReviewSection, humanReviewTitle, openBecause, reviewedOwner } from "./human-review-report.js";
 import { testRecordAnnex, testRecordFileName, testRecordJson, testRecordSection, testRecordTitle } from "./test-record-report.js";
 import { refusalsText } from "./verdict-support.js";
 import { renderAppMap } from "./app-map.js";
@@ -386,6 +389,7 @@ const L = {
       refuted: "réfuté à la contre-expertise",
       unsupported: "non étayé à la contre-expertise",
       superseded: "remplacé par un verdict ultérieur",
+      contested: "contesté par un auditeur nommé",
     },
     annexRoutesTitle: "F. Routes de l'application — couverture",
     routesIntro: (n: number) =>
@@ -714,7 +718,12 @@ const L = {
     annexRetiredTitle: "K. Withdrawn findings — history",
     retiredNote: "These findings were reported, then withdrawn: they enter no total and no section of this report.",
     retiredHead: "| Criterion | Location | Withdrawn finding | Reason |",
-    retiredOutcome: { refuted: "refuted on review", unsupported: "unsupported on review", superseded: "replaced by a later verdict" },
+    retiredOutcome: {
+      refuted: "refuted on review",
+      unsupported: "unsupported on review",
+      superseded: "replaced by a later verdict",
+      contested: "contested by a named auditor",
+    },
     annexRoutesTitle: "F. Application routes — coverage",
     routesIntro: (n: number) =>
       `${n} known route(s): the inventory (\`.ultra11y/routes.json\`), the sample and the recorded pages. Each is listed with how it was observed; none is omitted.`,
@@ -920,6 +929,8 @@ export interface ReportRow {
   // the named `auditor`, reported under their name and never as the AI.
   decidedBy?: DecidedBy;
   auditor?: Auditor;
+  /** What a named human decided of it, over the proposal (src/human-overlay.ts, #271). */
+  human?: HumanMark;
   /** Conforming because nothing of its kind is in scope — see INAPPLICABLE_STATUS. Section 4
    *  collects these, so section 3 stays the criteria something was actually verified about. */
   inapplicable?: boolean;
@@ -1051,25 +1062,24 @@ export function averageRateLine(avg: AverageRate, lang: Lang): string {
  *  adjudication. A grid half ruled by a model is not the one the engine proved, and neither is
  *  one a named human validated. */
 export function decisionProvenance(rows: ReportRow[]): { engine: number; scan: number; agent: number; human: number } {
-  const decided = rows.filter((r) => r.status !== "manual");
-  return {
-    engine: decided.filter((r) => !r.decidedBy || r.decidedBy === "engine").length,
-    scan: decided.filter((r) => r.decidedBy === "scan").length,
-    agent: decided.filter((r) => r.decidedBy === "agent").length,
-    human: decided.filter((r) => r.decidedBy === "human").length,
-  };
+  const decided = rows.filter((r) => r.status !== "manual").map((r) => answeredBy(r) ?? "engine");
+  const n = (by: DecidedBy): number => decided.filter((x) => x === by).length;
+  return { engine: n("engine"), scan: n("scan"), agent: n("agent"), human: n("human") };
 }
 
 /** Who decided a row, as the « Décidé par » cell prints it: the named auditor for a human
  *  verdict — « auditeur (Jeanne Dupont, Access42) » — and the tier's own word otherwise. Raw
  *  text: each surface escapes it its own way. `check` keys on the leading word to keep a ruled
  *  conformity out of the automatic rate. */
-export function ownerLabel(row: Pick<ReportRow, "status" | "decidedBy" | "auditor">, owner: Record<DecidedBy | "pending", string>): string {
-  if (row.status === "manual") return owner.pending;
-  const by = row.decidedBy ?? "engine";
+export function ownerLabel(
+  row: Pick<ReportRow, "status" | "decidedBy" | "auditor" | "human">,
+  owner: Record<DecidedBy | "pending", string>,
+  lang: Lang = "en",
+): string {
+  const by = row.status === "manual" ? "pending" : (row.decidedBy ?? "engine");
+  if (row.human) return reviewedOwner(row.human, owner[by], lang);
   if (by !== "human" || !row.auditor) return owner[by];
-  const who = [row.auditor.name, row.auditor.organisation].filter(Boolean).join(", ");
-  return `${owner.human} (${who})`;
+  return `${owner.human} (${auditorName(row.auditor)})`;
 }
 
 /** One step of a standard's conformity scale, resolved to the report language. */
@@ -1173,7 +1183,7 @@ function exhaustiveGrid(groups: ReportGroup[], standard: StandardId, lang: Lang,
     "| --- | :---: | :---: | --- |",
   ];
   for (const row of rows) {
-    const owner = cell(ownerLabel(row, s.owner));
+    const owner = cell(ownerLabel(row, s.owner, lang));
     out.push(`| ${row.label} | ${row.inapplicable ? "NA" : row.status === "manual" ? "?" : row.status} | ${automationCell(standard, row.id)} | ${owner} |`);
   }
   out.push("", "</details>", "");
@@ -1876,7 +1886,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   if (r.scope.truncated || r.scope.captureCoverage?.blindSpots.length) out.push(`> ⚠️ ${s.scopeCaveat}`, "");
   if (r.scope.collection && r.scope.collection.status !== "complete")
     out.push(...collectionLines(r.scope.collection, lang, 5).map((l, i) => (i ? `> ${l.trim()}` : `> ⚠️ ${l}\n>`)), "");
-  out.push(`> ${s.annexPointer(annexFile)}`, "");
+  out.push(`> ${aidNotice(lang)}`, "", `> ${s.annexPointer(annexFile)}`, "");
 
   // The report opens on the summary — the level and what to fix — so the index comes right
   // after it, never before. Optional sections are left out when this run has none, so every
@@ -1887,10 +1897,12 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   // the same units, which counts nothing.
   const grouped = rootCauses(r, opts.standard, { baseDir: process.cwd() });
   const causes = causesSection(grouped, opts.standard, lang);
+  const reviewed = humanReviewSection(r, opts.standard, lang, annexFile);
   const contents: [string, string][] = [
     ...(causes.length ? [["causes", `🧩 ${causesTitle(lang)}`] as [string, string]] : []),
     ["synthesis", s.synthTitle(opts.groupHead)],
     ["tests-executed", `🔎 ${testRecordTitle(lang)}`],
+    ...(reviewed.length ? [["human-review", humanReviewTitle(lang)] as [string, string]] : []),
     ["non-conformities", s.ncTitle],
     ...(advisoryUnits.length ? [["recommendations", `💡 ${s.recTitle}`] as [string, string]] : []),
     ...(derivedPages.length ? [["page-rates", `📋 ${s.pageRatesTitle}`] as [string, string]] : []),
@@ -1921,6 +1933,8 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   // What was really carried out, apart from what was concluded (#276). The rows are in the annex.
   const record = testRecord(r, opts.standard);
   out.push(...testRecordSection(record, lang, annexFile));
+  // Who reviewed what: a proposal and a decision are never to be taken for one another (#271).
+  out.push(...reviewed);
 
   // 2. non-conformities by priority — the reader's block: problem, pages, fix. Built from the
   // SAME units `prd`/GitHub issues use, so a criterion here is exactly a backlog item.
@@ -2019,9 +2033,9 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   // agent ruled on are both "C", but they are not the same claim. Both lists fold.
   out.push('<a id="conforming"></a>', `## ${s.cTitle}`, "");
   const conform = rows.filter((x) => x.status === "C" && !x.inapplicable);
-  const byEngine = conform.filter((x) => !isAdjudicated(x.decidedBy));
-  const byAgent = conform.filter((x) => x.decidedBy === "agent");
-  const byHuman = conform.filter((x) => x.decidedBy === "human");
+  const byEngine = conform.filter((x) => !isAdjudicated(answeredBy(x)));
+  const byAgent = conform.filter((x) => answeredBy(x) === "agent");
+  const byHuman = conform.filter((x) => answeredBy(x) === "human");
   if (!conform.length) out.push(s.nothing, "");
   else {
     if (byEngine.length)
@@ -2045,7 +2059,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
       out.push(
         ...folded(
           s.showCriteria(byHuman.length),
-          byHuman.map((x) => `- ${x.label} — ${mdText(ownerLabel(x, s.owner))}${x.justification ? ` — _${x.justification}_` : ""}`),
+          byHuman.map((x) => `- ${x.label} — ${mdText(ownerLabel(x, s.owner, lang))}${x.justification ? ` — _${x.justification}_` : ""}`),
         ),
       );
     }
@@ -2265,6 +2279,8 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   ax.push(...renderRetired(retiredFindings(r, opts.standard), lang));
   // L. every test, on every page and state, with what was done of it (#276).
   ax.push("", ...testRecordAnnex(record, lang, opts.outDir));
+  // M. every decision a named human took of it, the replaced ones included (#271).
+  ax.push(...humanReviewAnnex(r, opts.standard, lang));
 
   return { report: out.join("\n"), annex: ax.join("\n"), reportFile, annexFile, record };
 }
@@ -2431,21 +2447,24 @@ export function packReportGroups(r: AuditResult, pack: StandardPack, lang: Lang 
       findings: pr.findings,
       ...(pr.decidedBy ? { decidedBy: pr.decidedBy } : {}),
       ...(pr.auditor ? { auditor: pr.auditor } : {}),
+      ...(pr.human ? { human: pr.human } : {}),
       ...(pr.inapplicable ? { inapplicable: true } : {}),
       ...(pr.refusals?.length ? { refusals: pr.refusals } : {}),
       // outOfScope / scopedOut criteria are "manual" with their own dedicated justification —
       // never mixed with the "nothing of that kind here" reason (see the manual section above).
-      ...(pr.provisional
-        ? { justification: provisionalNaReason }
-        : pr.outOfScope
-          ? { justification: s.outOfScope }
-          : pr.scopedOut
-            ? { justification: s.scopedOut }
-            : pr.judgment
-              ? { justification: s.judgment }
-              : pr.inapplicable
-                ? { justification: naReason }
-                : {}),
+      ...(pr.human && pr.status === "manual"
+        ? { justification: openBecause(pr.human, lang) }
+        : pr.provisional
+          ? { justification: provisionalNaReason }
+          : pr.outOfScope
+            ? { justification: s.outOfScope }
+            : pr.scopedOut
+              ? { justification: s.scopedOut }
+              : pr.judgment
+                ? { justification: s.judgment }
+                : pr.inapplicable
+                  ? { justification: naReason }
+                  : {}),
     };
     (byTheme.get(pr.theme) ?? byTheme.set(pr.theme, []).get(pr.theme)!).push(row);
   }
