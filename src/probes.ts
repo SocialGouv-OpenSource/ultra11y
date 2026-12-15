@@ -1351,7 +1351,8 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
       // restore the budget could skip is a page handed back in the wrong shape.
       await page.setViewportSize(restore).catch(() => {});
       if (r) {
-        out.reflow = r;
+        // A repository may tune the width; the criterion asks about 320px, so say when it was not.
+        out.reflow = limits.reflowWidth === PROBE_DEFAULTS.reflowWidth ? r : { ...r, width: limits.reflowWidth };
         out.probed.push("1.4.10");
       }
     }
@@ -1662,7 +1663,7 @@ export interface LiveProbeResult {
   textSpacing: ProbeHit[];
   /** `widening` names the outermost boxes wider than the viewport — what a developer has to
    *  change. Absent when the page does not scroll, or from a producer that predates the naming. */
-  reflow: { horizontalScroll: boolean; widening?: ProbeHit[]; clipped?: ReflowClipped };
+  reflow: { horizontalScroll: boolean; width?: number; widening?: ProbeHit[]; clipped?: ReflowClipped };
   /** 4.1.3 — content updated by an interaction outside any live region. Present only when the
    *  caller opted in: unlike every other probe here, this one TYPES INTO the page. */
   liveRegion?: ProbeHit[];

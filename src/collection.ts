@@ -1,0 +1,743 @@
+// THE COLLECTION DIAGNOSTIC — was the evidence the declared scope calls for really collected? (#275)
+//
+// A snapshot directory, a non-empty file or a citation that resolves says nothing about what was
+// captured: the DOM may be cut short, the screenshot may be another page's, the probes may have
+// run out of time, the dialog the journey was meant to open may never have opened. This module
+// reads what a run left on disk, with no model and no browser, and says for every page, state and
+// viewport what is there, what is not, and why.
+//
+// It qualifies EVIDENCE and decides no criterion. `complete` never means a test passed, a gap
+// never removes a non-conformity, and neither ever makes a criterion not applicable.
+//
+//   buildCollection    the diagnostic, stored as `scope.collection` in the audit;
+//   recheckCollection  the same diagnostic held against the disk again, at fold and check time;
+//   collectionFor      « is the collection sufficient for this test, on this page, in this state,
+//                      at this viewport? ».
+//
+// Completeness is relative to what the repository DECLARES (its sample, its journeys) and to what
+// a test needs. It never claims that every possible state was explored.
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { PROBE_KEYS, subjectsForPackCriterion, subjectsForSc } from "./adjudicate-subjects.js";
+import { parseCaptureProvenance } from "./capture.js";
+import { loadConfig } from "./config.js";
+import { journeyScopeFor, listJourneyFiles } from "./journey.js";
+import { parseHtml } from "./parse/html.js";
+import {
+  MANIFEST_FILE,
+  MANIFEST_VERSION,
+  PAGES_DIR,
+  PROBES_VERSION,
+  SNAPSHOT_FILES,
+  type SnapshotManifest,
+  type SnapshotMeta,
+  type SnapshotProbes,
+  WALK_DEPENDENT_SCS,
+  align,
+  asScriptsDigest,
+  evidenceId,
+  readMedia,
+  readSr,
+  sha256,
+  validateSnapshotMeta,
+} from "./snapshot.js";
+import { type StandardId, allCriteria, getCriterion, isCore, loadPack } from "./standards/index.js";
+import type {
+  AuditResult,
+  CollectionDiagnostic,
+  CollectionEntry,
+  CollectionReason,
+  CollectionReasonCode,
+  CollectionStatus,
+  JourneyRecord,
+  Lang,
+} from "./types.js";
+import { allSC, getSC } from "./wcag.js";
+
+export const INITIAL_STATE = "initial";
+export const journeyState = (journey: string, step: number): string => `${journey}#${step}`;
+
+const PROBED_SCS = Object.keys(PROBE_KEYS).filter((sc) => sc !== "4.1.3");
+
+/** What a capture of any page is expected to hold. 4.1.3 is left out: its probe types into the
+ *  page and is opt-in, so only the tests that need it ask for it. */
+const EXPECTED = [
+  "dom.html",
+  "doctype",
+  "styles.json",
+  "boxes.json",
+  "css.json",
+  "screen.png",
+  "axe.json",
+  ...PROBED_SCS.map((sc) => `probe:${sc}`),
+  "scripts.json",
+  "axtree.json",
+  "sr.json",
+  "media.json",
+];
+/** The flash measure is `scan`'s, on the page as loaded: a journey state never carries it. */
+const FLASH = "media:flash";
+
+/** The file an evidence name is read from: a fault of the file is a fault of all it holds. */
+const fileOf = (artefact: string): string =>
+  artefact.startsWith("probe:") ? "probes.json" : artefact === FLASH ? "media.json" : artefact === "doctype" ? "meta.json" : artefact;
+
+const CUT_SHORT = /within \d+ ?ms|time[ds]?[ -]?out|\bbudget of\b/i;
+const INTERACTIONS = new Set(["click", "fill", "press", "select", "check"]);
+
+// ---- one snapshot directory, read -----------------------------------------------------------
+
+type Inspected = Omit<CollectionEntry, "status" | "state" | "expected"> & { journey?: SnapshotMeta["journey"] };
+
+const PNG_HEAD = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/** Nothing a reader could perceive: no text, no image, no control. */
+function rendersNothing(dom: string): boolean {
+  const body = dom.replace(/<!--[\s\S]*?-->/g, "").replace(/<(head|script|style|template|noscript)\b[\s\S]*?<\/\1\s*>/gi, "");
+  return !/<(img|svg|video|audio|canvas|iframe|object|embed|input|button|select|textarea)\b/i.test(body) && !body.replace(/<[^>]*>/g, "").trim();
+}
+
+function readManifest(dir: string): SnapshotManifest | "corrupt" | undefined {
+  if (!existsSync(join(dir, MANIFEST_FILE))) return undefined;
+  try {
+    const m = JSON.parse(readFileSync(join(dir, MANIFEST_FILE), "utf8")) as SnapshotManifest;
+    if (m.v > MANIFEST_VERSION || typeof m.artefacts !== "object" || m.artefacts === null || evidenceId(m) !== m.evidence) return "corrupt";
+    return m;
+  } catch {
+    return "corrupt";
+  }
+}
+
+/** Read one snapshot directory, `owners` naming the collection each known file hash belongs to. */
+function inspect(root: string, id: string, owners: Map<string, string>): Inspected {
+  const dir = join(root, PAGES_DIR, id);
+  const out: Inspected = { page: id, present: [], reasons: [] };
+  const why = (code: CollectionReasonCode, artefact?: string, detail?: string): void => {
+    out.reasons.push({ code, ...(artefact ? { artefact } : {}), ...(detail ? { detail: detail.replace(/[`\s]+/g, " ").slice(0, 300) } : {}) });
+  };
+  if (!existsSync(dir)) {
+    why("absent");
+    return out;
+  }
+  const files = new Map<string, Buffer>();
+  for (const f of SNAPSHOT_FILES) {
+    try {
+      files.set(f, readFileSync(join(dir, f)));
+    } catch {
+      /* absent, said below */
+    }
+  }
+
+  // WHAT THIS COLLECTION WROTE, held against what is there now.
+  const manifest = readManifest(dir);
+  if (manifest === undefined) why("no-manifest");
+  else if (manifest === "corrupt") why("corrupt", undefined, MANIFEST_FILE);
+  else {
+    out.evidence = manifest.evidence;
+    if (manifest.page !== id) why("mismatch", undefined, `${MANIFEST_FILE}: ${manifest.page}`);
+    for (const [f, a] of Object.entries(manifest.artefacts)) {
+      const bytes = files.get(f);
+      if (!bytes) why("absent", f);
+      else if (sha256(bytes) !== a.sha256) {
+        const owner = owners.get(sha256(bytes));
+        why("mismatch", f, owner && owner !== id ? `collected for ${owner}` : "edited or replaced since the collection");
+      }
+    }
+    for (const f of files.keys()) if (!manifest.artefacts[f]) why("stale", f, "not written by this collection");
+  }
+  const faulty = (f: string): boolean => out.reasons.some((r) => r.artefact === f);
+
+  const json = (f: string): unknown => {
+    const bytes = files.get(f);
+    if (!bytes) return undefined;
+    try {
+      return JSON.parse(bytes.toString("utf8"));
+    } catch {
+      return null;
+    }
+  };
+  /** Credit a file that is there, reads, and is this collection's own. */
+  const credit = (f: string, readable: boolean, also: string[] = [f]): boolean => {
+    if (!files.has(f)) return false;
+    if (!readable) why("corrupt", f);
+    if (faulty(f)) return false;
+    out.present.push(...also);
+    return true;
+  };
+
+  // IDENTITY.
+  const meta = validateSnapshotMeta(json("meta.json") ?? null);
+  if (!meta.ok || !meta.meta) why("corrupt", undefined, "meta.json");
+  else {
+    const m = meta.meta;
+    if (m.id !== id) why("mismatch", undefined, `meta.json: ${m.id}`);
+    if (faulty("meta.json")) why("mismatch", undefined, "meta.json");
+    Object.assign(out, {
+      url: m.url,
+      ...(m.viewport ? { viewport: m.viewport } : {}),
+      ...(m.capturedAt ? { capturedAt: m.capturedAt } : {}),
+      ...(m.journey ? { journey: m.journey } : {}),
+    });
+    if (m.doctype !== undefined) out.present.push("doctype");
+    if (m.loading?.length) why("loading", undefined, m.loading.join(", "));
+    const placeholders = m.consentMarkers?.filter((c) => c.startsWith("placeholder"));
+    if (placeholders?.length) why("consent", "media.json", placeholders.join(", "));
+  }
+
+  // THE DOM, and the digests joined to it.
+  const dom = files.get("dom.html")?.toString("utf8");
+  if (dom === undefined) {
+    if (!faulty("dom.html")) why("absent", "dom.html");
+  } else {
+    const prov = parseCaptureProvenance(dom);
+    if (prov?.page && prov.page !== id) why("mismatch", "dom.html", `collected for ${prov.page}`);
+    else if (!dom.trim() || rendersNothing(dom)) why("empty", "dom.html");
+    else if (!/<\/html>\s*$/i.test(dom)) why("truncated", "dom.html");
+    credit("dom.html", true);
+  }
+  const doc = dom === undefined ? undefined : parseHtml(dom, "snapshot");
+  for (const f of ["styles.json", "boxes.json"]) {
+    const d = json(f) as { entries?: { i: number; tag: string }[]; truncated?: boolean } | null | undefined;
+    const readable = Array.isArray(d?.entries);
+    if (readable && doc && !align(doc, d!.entries!)) why("mismatch", f, "measured on another DOM");
+    else if (d?.truncated) why("truncated", f);
+    credit(f, readable);
+  }
+  // `truncated` on css.json is no gap: the collector keeps every rule a criterion reads whatever
+  // its cap (src/collector.ts). A sheet the browser refused to open is one.
+  const css = json("css.json") as { rules?: unknown; unreadable?: number } | null | undefined;
+  if (css?.unreadable) why("truncated", "css.json", `${css.unreadable} unreadable stylesheet(s)`);
+  credit("css.json", Array.isArray(css?.rules));
+
+  // WHAT WAS MEASURED.
+  const axe = json("axe.json") as { ran?: boolean; violations?: unknown } | null | undefined;
+  if (axe && axe.ran !== true) why("probe-skipped", "axe.json");
+  credit("axe.json", Array.isArray(axe?.violations));
+  const probes = json("probes.json") as SnapshotProbes | null | undefined;
+  if (credit("probes.json", !!probes && typeof probes === "object", [])) {
+    const old = (probes!.v ?? 1) < PROBES_VERSION;
+    for (const [sc, keys] of Object.entries(PROBE_KEYS)) {
+      const hits = keys.some((k) => ((probes as Record<string, unknown>)[k] as unknown[] | undefined)?.length);
+      const probed = Array.isArray(probes!.probed) && probes!.probed.includes(sc);
+      if (probed && old && WALK_DEPENDENT_SCS.includes(sc)) why("legacy-format", `probe:${sc}`);
+      else if (probed || hits) out.present.push(`probe:${sc}`);
+    }
+    if (probes!.reflow?.width && probes!.reflow.width > 320) why("mismatch", "probe:1.4.10", `measured at ${probes!.reflow.width}px, not 320px`);
+    for (const s of Array.isArray(probes!.skipped) ? probes!.skipped : []) why(CUT_SHORT.test(s.why) ? "timeout" : "probe-skipped", `probe:${s.sc}`, s.why);
+  }
+  const scripts = asScriptsDigest(json("scripts.json"));
+  if (scripts?.collected === "none") why("probe-skipped", "scripts.json", scripts.why);
+  if (scripts?.truncated || scripts?.invalid) why("truncated", "scripts.json", Object.keys({ ...scripts.truncated, ...scripts.invalid }).join(", "));
+  credit("scripts.json", !!scripts);
+  credit("axtree.json", !!json("axtree.json"));
+  const sr = readSr(dir);
+  if (sr?.truncated) why("truncated", "sr.json");
+  credit("sr.json", !!sr);
+  const media = readMedia(dir);
+  if (credit("media.json", !!media) && !out.journey) {
+    if (media!.flash && media!.flash.outcome !== "undersampled") out.present.push(FLASH);
+    else if (media!.flash || media!.flashSkipped)
+      why(CUT_SHORT.test(media!.flashSkipped ?? "") ? "timeout" : "probe-skipped", FLASH, media!.flashSkipped ?? "undersampled");
+  }
+
+  // THE SCREENSHOTS: the signature says PNG, the closing chunk says whole.
+  for (const f of ["screen.png", "screen-full.png", "screen-320.png"]) {
+    const png = files.get(f);
+    const readable = !!png?.subarray(0, 8).equals(PNG_HEAD);
+    if (readable && png!.subarray(-8, -4).toString("latin1") !== "IEND") why("truncated", f);
+    credit(f, readable);
+  }
+  return out;
+}
+
+const same = (a: CollectionReason, b: CollectionReason): boolean => a.code === b.code && a.artefact === b.artefact;
+
+/** The entry's status, from its reasons and its gaps; a gap nothing explains is named. */
+function settle(e: Omit<CollectionEntry, "status">): CollectionEntry {
+  const present = [...new Set(e.present)].sort();
+  const reasons = [...e.reasons];
+  if (existing(reasons)) {
+    const silent = e.expected.filter((x) => !present.includes(x) && !reasons.some((r) => r.artefact === x || r.artefact === fileOf(x)));
+    // A file nothing was read from is one gap; one that holds something else is a gap per piece.
+    const nameOf = (x: string): string => (present.some((p) => fileOf(p) === fileOf(x)) || x === "doctype" ? x : fileOf(x));
+    for (const artefact of new Set(silent.map(nameOf))) reasons.push({ code: "not-collected", artefact });
+  }
+  const whole = reasons.filter((r) => !r.artefact).map((r) => r.code);
+  const status: CollectionStatus = whole.some((c) => c === "absent" || c === "not-reached" || c === "timeout" || c === "not-collected")
+    ? "missing"
+    : whole.some((c) => c === "corrupt" || c === "mismatch") || reasons.some((r) => r.artefact === "dom.html" && r.code !== "truncated" && r.code !== "empty")
+      ? "error"
+      : reasons.length
+        ? "partial"
+        : "complete";
+  const { page, state, parent, interacted, url, viewport, capturedAt, evidence, expected } = e;
+  return {
+    page,
+    state,
+    ...(parent ? { parent } : {}),
+    ...(interacted ? { interacted } : {}),
+    ...(url ? { url } : {}),
+    ...(viewport ? { viewport } : {}),
+    ...(capturedAt ? { capturedAt } : {}),
+    ...(evidence ? { evidence } : {}),
+    status,
+    expected,
+    present,
+    reasons,
+  };
+}
+
+/** Is there a capture to find gaps in? One that was never taken has a single reason, not twenty. */
+const existing = (reasons: CollectionReason[]): boolean =>
+  !reasons.some((r) => !r.artefact && (r.code === "absent" || r.code === "not-reached" || r.code === "timeout" || r.code === "not-collected"));
+
+const overall = (entries: CollectionEntry[]): CollectionStatus => {
+  const has = (s: CollectionStatus): boolean => entries.some((e) => e.status === s);
+  if (entries.every((e) => e.status === "complete")) return "complete";
+  if (entries.every((e) => e.status === "missing")) return "missing";
+  return has("error") ? "error" : "partial";
+};
+
+function snapshotIds(root: string): string[] {
+  try {
+    return readdirSync(join(root, PAGES_DIR), { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name)
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+/** Which collection each file on record belongs to, so a misplaced one can be given back. */
+function ownersOf(root: string, ids: string[]): Map<string, string> {
+  const owners = new Map<string, string>();
+  for (const id of ids) {
+    const m = readManifest(join(root, PAGES_DIR, id));
+    if (m && m !== "corrupt") for (const a of Object.values(m.artefacts)) if (!owners.has(a.sha256)) owners.set(a.sha256, m.page);
+  }
+  return owners;
+}
+
+const address = (url: string): string => url.split("#")[0]!;
+const pathOf = (url: string): string | undefined => {
+  try {
+    return new URL(url, "http://x.invalid").pathname.replace(/\/+$/, "");
+  } catch {
+    return undefined;
+  }
+};
+
+/** The diagnostic for a run: every snapshot on disk, then every declared sample page and journey
+ *  step that has none. Undefined when nothing declares a page, so a source-only audit is
+ *  unchanged. `audit` says which snapshots were read and what the last scan refused. */
+export function buildCollection(audit: AuditResult, root: string): CollectionDiagnostic | undefined {
+  const ids = snapshotIds(root);
+  const owners = ownersOf(root, ids);
+  const journeys = (audit.scope.journeys ?? journeyScopeFor(root))?.journeys ?? [];
+  const stepAt = (j: JourneyRecord | undefined, n: number) => j?.steps.find((s) => s.n === n);
+  const read = audit.scope.pagesAudited;
+  const refused = new Map((audit.scope.redirected ?? []).map((r) => [r.id, r]));
+  const refusal = (id: string): string | undefined => {
+    const r = refused.get(id);
+    return r && (r.detail ?? (r.status ? `HTTP ${r.status}` : `redirected to ${r.landed}`));
+  };
+
+  const entries: Omit<CollectionEntry, "status">[] = [];
+  for (const id of ids) {
+    const { journey, ...found } = inspect(root, id, owners);
+    const declared = journeys.flatMap((j) => j.steps.filter((s) => s.page === id).map((s) => ({ j, s })))[0];
+    const at = journey ?? (declared ? { name: declared.j.name, step: declared.s.n } : undefined);
+    if (declared && (journey?.name !== declared.j.name || journey.step !== declared.s.n))
+      found.reasons.push({ code: "mismatch", detail: "meta.json: journey" });
+    const replayed = journey ? journeys.find((j) => j.name === journey.name) : undefined;
+    // A state the last replay did not reach: what is on disk is an earlier replay's.
+    if (replayed && replayed.status !== "not-run" && !declared) found.reasons.push({ code: "stale", detail: "not recorded by the last replay of the journey" });
+    const why = refusal(id);
+    if (why && !journey) found.reasons.push({ code: "stale", detail: `the last scan did not reach this page: ${why}` });
+    if (read && !read.includes(id)) found.reasons.push({ code: "not-read" });
+    entries.push({ ...found, state: at ? journeyState(at.name, at.step) : INITIAL_STATE, expected: at ? EXPECTED : [...EXPECTED, FLASH] });
+  }
+
+  // DECLARED PAGES WITH NO CAPTURE.
+  let sample = audit.scope.sample?.pages.map((p) => ({ id: p.id, url: p.url })) ?? [];
+  try {
+    sample = [...sample, ...(loadConfig(root)?.sample?.pages ?? []).map((p) => ({ id: p.id, url: p.url }))];
+  } catch {
+    /* an unreadable config is `sample check`'s to report */
+  }
+  const known = new Set(entries.map((e) => e.page));
+  const urls = new Set(entries.filter((e) => e.state === INITIAL_STATE && e.url).map((e) => address(e.url!)));
+  for (const p of sample) {
+    if (known.has(p.id) || (p.url && urls.has(address(p.url)))) continue;
+    known.add(p.id);
+    const detail = refusal(p.id);
+    const code = !detail ? "not-collected" : CUT_SHORT.test(detail) ? "timeout" : "not-reached";
+    const expected = [...EXPECTED, FLASH];
+    entries.push({
+      page: p.id,
+      state: INITIAL_STATE,
+      ...(p.url ? { url: p.url } : {}),
+      expected,
+      present: [],
+      reasons: [{ code, ...(detail ? { detail } : {}) }],
+    });
+  }
+
+  // WHAT EACH STATE IS A STATE OF, and the states a journey was meant to build and did not.
+  const initial = entries.filter((e) => e.state === INITIAL_STATE && e.url);
+  const starts = new Map(
+    listJourneyFiles(root).flatMap((f) => (f.validation.journey ? [[f.validation.journey.name, f.validation.journey.startUrl] as const] : [])),
+  );
+  const states = new Map(entries.filter((e) => e.state !== INITIAL_STATE).map((e) => [e.state, e]));
+  for (const e of states.values()) {
+    const parent = initial.find((p) => e.url && address(p.url!) === address(e.url));
+    if (parent) e.parent = parent.page;
+    const [name, n] = e.state.split("#");
+    const j = journeys.find((x) => x.name === name);
+    if (j?.steps.some((s) => s.n <= Number(n) && INTERACTIONS.has(s.action))) e.interacted = true;
+  }
+  for (const j of journeys) {
+    const start = starts.get(j.name);
+    let parent = start === undefined ? undefined : initial.find((p) => pathOf(p.url!) === pathOf(start))?.page;
+    const steps = j.steps.length ? j.steps : [{ n: 0, action: "goto", label: "", status: j.status }];
+    for (const s of steps) {
+      const state = journeyState(j.name, s.n);
+      const here = states.get(state);
+      if (here) {
+        parent = here.parent ?? here.page;
+        continue;
+      }
+      const reason = stepAt(j, s.n)?.reason;
+      const detail = reason ?? j.reason;
+      entries.push({
+        page: s.page ?? `${j.name}-${String(s.n).padStart(2, "0")}`,
+        state,
+        ...(parent ? { parent } : {}),
+        expected: EXPECTED,
+        present: [],
+        reasons: [
+          {
+            code: s.status === "done" ? (s.page ? "absent" : "not-collected") : reason && CUT_SHORT.test(reason) ? "timeout" : "not-reached",
+            ...(detail && s.status !== "done" ? { detail } : {}),
+          },
+        ],
+      });
+    }
+  }
+  if (!entries.length) return undefined;
+  const settled = entries.map(settle);
+  return { v: 1, status: overall(settled), entries: settled };
+}
+
+/** The audit's diagnostic held against the captures on disk NOW: one deleted, edited or collected
+ *  again since the audit read it no longer supports what is decided from it. Unchanged where
+ *  the captures are not (an audit JSON folded on another machine), undefined where the audit
+ *  carries no diagnostic. */
+export function recheckCollection(audit: AuditResult, root = "."): CollectionDiagnostic | undefined {
+  const diag = audit.scope.collection;
+  if (!diag || !existsSync(join(root, PAGES_DIR))) return diag;
+  const owners = ownersOf(root, snapshotIds(root));
+  const entries = diag.entries.map((e) => {
+    if (e.status === "missing") return e;
+    const now = inspect(root, e.page, owners);
+    const added = now.reasons.filter((r) => !e.reasons.some((x) => same(x, r)));
+    if (now.evidence !== e.evidence) added.unshift({ code: "changed" });
+    return added.length ? settle({ ...e, present: e.present.filter((x) => now.present.includes(x)), reasons: [...e.reasons, ...added] }) : e;
+  });
+  return { v: 1, status: overall(entries), entries };
+}
+
+// ---- what a test needs ------------------------------------------------------------------------
+
+/** A state reached by acting on the page — the one thing no digest of a page at rest replaces. */
+const INTERACTION = "interaction";
+
+/** The tests whose evidence the harvest subjects do not say: what only an interaction shows, and
+ *  what is judged on the rendered picture. Keyed by standard; a pack with no entry of its own
+ *  takes the WCAG ones through its mapping. */
+const ALSO_NEEDS: Record<string, Record<string, string[]>> = {
+  wcag: { "3.2.1": [INTERACTION], "3.2.2": [INTERACTION], "3.3.1": [INTERACTION], "3.3.3": [INTERACTION], "3.3.4": [INTERACTION] },
+  rgaa: {
+    "4.8": ["sr.json", "screen.png"],
+    "4.11": [INTERACTION],
+    "4.12": [INTERACTION, "scripts.json"],
+    "4.13": [INTERACTION, "sr.json"],
+    "7.4": [INTERACTION, "scripts.json"],
+    "11.10": [INTERACTION],
+    "11.11": [INTERACTION],
+    "11.12": [INTERACTION],
+  },
+};
+
+/** The evidence a harvest subject reads. `a|b`: either will do. */
+function evidenceOfSubject(id: string): string[] {
+  const [kind, what] = id.split(":") as [string, string | undefined];
+  if (kind === "rendered") {
+    // The probe fills and toggles the page itself; a replayed journey observes the same thing.
+    if (what === "4.1.3") return [`probe:4.1.3|${INTERACTION}`];
+    if (what && PROBE_KEYS[what]) return [`probe:${what}`];
+    return [what === "1.3.4" ? "css.json" : "styles.json"];
+  }
+  if (kind === "behaviour") return ["scripts.json"];
+  if (kind === "sr") return ["sr.json"];
+  if (kind === "temporalMedia") return ["media.json"];
+  if (kind === "flashes") return ["media.json", FLASH];
+  if (kind === "computedColours") return ["styles.json"];
+  return kind === "doctype" ? ["doctype"] : [];
+}
+
+/** The evidence a test needs, the DOM first. `test` is a criterion id (`10.11`) or one of its
+ *  tests (`10.11.1`); a WCAG success criterion under the core. Undefined when it does not exist. */
+export function requiredEvidence(standard: StandardId, test: string): string[] | undefined {
+  let subjects: string[];
+  let also: string[];
+  let scs = [test];
+  let staticTest = false;
+  if (isCore(standard)) {
+    if (!getSC(test)) return undefined;
+    subjects = subjectsForSc(test);
+    also = ALSO_NEEDS.wcag![test] ?? [];
+  } else {
+    const pack = loadPack(standard);
+    const dot = test.lastIndexOf(".");
+    const whole = getCriterion(pack, test);
+    const id = whole ? test : test.slice(0, dot);
+    const n = whole ? undefined : test.slice(dot + 1);
+    const pc = whole ?? getCriterion(pack, id);
+    if (!pc || (n !== undefined && !pc.tests?.[n])) return undefined;
+    scs = pc.wcag;
+    subjects = subjectsForPackCriterion(standard, id, scs);
+    const own = ALSO_NEEDS[standard];
+    also = own ? (own[id] ?? []) : scs.flatMap((sc) => ALSO_NEEDS.wcag![sc] ?? []);
+    staticTest = n !== undefined && pc.automation?.tests[n] === "static";
+  }
+  const needs = subjects.flatMap(evidenceOfSubject);
+  // A test the pack settles on the markup alone needs the markup — and the probe its criterion
+  // is measured by, when there is one: RGAA 10.12.1 is « static » for its NC, never for a C.
+  return [...new Set(["dom.html", ...(staticTest ? needs.filter((x) => x.startsWith("probe:")) : needs), ...also])];
+}
+
+export interface CollectionQuery {
+  standard: StandardId;
+  /** `10.11.1`, or the criterion `10.11`; a success criterion under the WCAG core. */
+  test: string;
+  /** A page id, or the snapshot id of a journey state. */
+  page: string;
+  /** `initial` or `<journey>#<step>`. Left out, the page as a whole: its own capture, and for a
+   *  test that needs an interaction every state its journeys declare on it. */
+  state?: string;
+  /** Viewport width, in CSS pixels. Left out, whatever width the evidence was taken at. */
+  viewport?: number;
+}
+
+export interface CollectionAnswer {
+  /** Everything this test needs was collected, whole, for this page, state and viewport. It says
+   *  the test CAN be judged, never that it passed. */
+  sufficient: boolean;
+  /** The status of the capture the answer is about; `missing` when there is none. */
+  status: CollectionStatus;
+  required: string[];
+  missing: string[];
+  /** Why each missing piece is missing, with the page and state it is missing from. */
+  reasons: (CollectionReason & { page?: string; state?: string })[];
+  /** The evidence ids the answer rests on. */
+  evidence: string[];
+}
+
+/** « Is the collection sufficient for test X on page P, in state S, at viewport V? » Fails
+ *  closed: no diagnostic, an unknown test, a page or state nobody captured all answer no. */
+export function collectionFor(audit: AuditResult, q: CollectionQuery): CollectionAnswer {
+  const required = requiredEvidence(q.standard, q.test) ?? [];
+  const entries = audit.scope.collection?.entries ?? [];
+  const entry = entries.find((e) =>
+    q.state === undefined ? e.page === q.page : e.state === q.state && (e.page === q.page || e.parent === q.page || (!e.parent && e.status === "missing")),
+  );
+  if (!entry || !required.length)
+    return {
+      sufficient: false,
+      status: entry?.status ?? "missing",
+      required,
+      missing: required,
+      reasons: [{ code: "not-collected", detail: required.length ? "no collection diagnostic for this page and state" : `unknown test ${q.test}` }],
+      evidence: [],
+    };
+
+  const reasons: CollectionAnswer["reasons"] = [];
+  const explain = (e: CollectionEntry, list: CollectionReason[]): void => {
+    for (const r of list)
+      if (!reasons.some((x) => same(x, r) && x.page === e.page && x.state === e.state)) reasons.push({ ...r, page: e.page, state: e.state });
+  };
+  const whole = (e: CollectionEntry): CollectionReason[] => e.reasons.filter((r) => !r.artefact);
+  /** What stands against one piece of evidence in one capture. */
+  const against = (e: CollectionEntry, x: string): CollectionReason[] => {
+    const found = e.reasons.filter((r) => r.artefact === x || r.artefact === fileOf(x));
+    return found.length || e.present.includes(x) ? found : [{ code: "not-collected", artefact: x }];
+  };
+  const used = new Set<CollectionEntry>([entry]);
+
+  const interaction = (): boolean => {
+    if (entry.interacted) return true;
+    // A page at rest shows no interaction; its journeys may have, all of those declared on it.
+    const states = q.state === undefined && entry.state === INITIAL_STATE ? entries.filter((e) => e.state !== INITIAL_STATE) : [];
+    const here = states.filter((e) => e.parent === entry.page || (!e.parent && e.status === "missing"));
+    const open = here.filter((e) => whole(e).length || against(e, "dom.html").length);
+    for (const e of open) explain(e, [...whole(e), ...(whole(e).length ? [] : against(e, "dom.html"))]);
+    const done = here.filter((e) => e.interacted);
+    if (!done.length) explain(entry, [{ code: "not-collected", artefact: INTERACTION }]);
+    for (const e of done) used.add(e);
+    return done.length > 0 && !open.length;
+  };
+
+  explain(entry, whole(entry));
+  const missing = required.filter((need) => {
+    const options = need.split("|");
+    const direct = options.filter((o) => o !== INTERACTION);
+    if (!whole(entry).length && direct.some((o) => !against(entry, o).length)) return false;
+    if (options.includes(INTERACTION) && interaction()) return false;
+    for (const o of direct) explain(entry, against(entry, o));
+    return true;
+  });
+  const blocked = whole(entry).length > 0;
+
+  // THE VIEWPORT: what was measured has to have been measured at that width. The DOM is asked
+  // only when nothing else is, since it is the same document at every width.
+  if (q.viewport !== undefined) {
+    const widthOf = (x: string): number | undefined => (x === "probe:1.4.10" ? 320 : entry.viewport?.width);
+    const measured = required.filter((x) => x !== "dom.html");
+    for (const x of measured.length ? measured : required) {
+      if (widthOf(x) === q.viewport || missing.includes(x)) continue;
+      missing.push(x);
+      explain(entry, [{ code: "mismatch", artefact: x, detail: `collected at ${widthOf(x) ?? "an unrecorded"}px, not ${q.viewport}px` }]);
+    }
+  }
+  return {
+    sufficient: !blocked && !missing.length,
+    status: entry.status,
+    required,
+    missing: blocked ? required : missing,
+    reasons,
+    evidence: [...used].flatMap((e) => (e.evidence ? [e.evidence] : [])),
+  };
+}
+
+// ---- in words -----------------------------------------------------------------------------------
+
+const L = {
+  fr: {
+    status: { complete: "complète", partial: "partielle", missing: "manquante", error: "en erreur" } as Record<CollectionStatus, string>,
+    code: {
+      absent: "supprimée depuis la collecte",
+      "not-collected": "non collectée",
+      empty: "vide",
+      truncated: "tronquée",
+      corrupt: "illisible",
+      mismatch: "incohérente",
+      stale: "périmée (collecte précédente)",
+      changed: "recollectée depuis l'audit",
+      loading: "chargement non terminé",
+      consent: "contenu tiers bloqué faute de consentement",
+      timeout: "délai dépassé",
+      "probe-skipped": "mesure non faite",
+      "not-reached": "état non atteint",
+      "not-read": "présente mais non lue par cet audit",
+      "no-manifest": "sans manifeste (ancien format ou collecte interrompue)",
+      "legacy-format": "ancien format",
+    } as Record<CollectionReasonCode, string>,
+    initial: "état initial",
+    line: (n: number, parts: string) => `Collecte des preuves : ${n} page(s) et état(s) attendus — ${parts}.`,
+    title: "J. Collecte des preuves — intégrité et complétude",
+    short: "Collecte des preuves",
+    intro:
+      "Ce tableau qualifie les preuves, pas les critères : une collecte complète ne vaut pas conformité, et une preuve manquante ne rend aucun critère non applicable. Une non-conformité démontrée reste établie. « Tests non couverts » liste les critères dont les preuves requises n'ont pas toutes été collectées pour cette page et cet état.",
+    columns: ["Page", "État", "Viewport", "Collecte", "Motifs", "Tests non couverts"],
+    all: "tous",
+    none: "aucun",
+  },
+  en: {
+    status: { complete: "complete", partial: "partial", missing: "missing", error: "error" } as Record<CollectionStatus, string>,
+    code: {
+      absent: "deleted since the collection",
+      "not-collected": "not collected",
+      empty: "empty",
+      truncated: "truncated",
+      corrupt: "unreadable",
+      mismatch: "inconsistent",
+      stale: "stale (an earlier collection)",
+      changed: "collected again since the audit",
+      loading: "still loading",
+      consent: "third-party content blocked without consent",
+      timeout: "timed out",
+      "probe-skipped": "not measured",
+      "not-reached": "state not reached",
+      "not-read": "on disk but not read by this audit",
+      "no-manifest": "no manifest (older format, or an interrupted collection)",
+      "legacy-format": "older format",
+    } as Record<CollectionReasonCode, string>,
+    initial: "initial state",
+    line: (n: number, parts: string) => `Evidence collection: ${n} page(s) and state(s) expected — ${parts}.`,
+    title: "J. Evidence collection — integrity and completeness",
+    short: "Evidence collection",
+    intro:
+      "This table qualifies the evidence, not the criteria: a complete collection is not conformity, and missing evidence makes no criterion not applicable. A demonstrated non-conformity stands. “Tests not covered” lists the criteria whose required evidence was not all collected for this page and state.",
+    columns: ["Page", "State", "Viewport", "Collection", "Reasons", "Tests not covered"],
+    all: "all",
+    none: "none",
+  },
+};
+
+const STATUSES: CollectionStatus[] = ["complete", "partial", "missing", "error"];
+
+/** Reasons in words, one clause per kind: `not measured: probe:2.4.7 (…)`. */
+function reasonText(e: CollectionEntry, lang: Lang): string {
+  const s = L[lang];
+  const fr = lang === "fr";
+  const byCode = new Map<CollectionReasonCode, string[]>();
+  for (const r of e.reasons) {
+    const artefact = r.artefact ? `\`${r.artefact}\`` : "";
+    const what = artefact && r.detail ? `${artefact} (${r.detail})` : artefact || (r.detail ?? "");
+    byCode.set(r.code, [...(byCode.get(r.code) ?? []), ...(what ? [what] : [])]);
+  }
+  return [...byCode].map(([code, what]) => s.code[code] + (what.length ? (fr ? " : " : ": ") + what.join(", ") : "")).join(fr ? " ; " : "; ");
+}
+
+/** One sentence: how many captures are expected, and how many in each status. */
+export function collectionLine(diag: CollectionDiagnostic, lang: Lang): string {
+  const parts = STATUSES.flatMap((st) => {
+    const n = diag.entries.filter((e) => e.status === st).length;
+    return n ? [`${n} ${L[lang].status[st]}`] : [];
+  });
+  return L[lang].line(diag.entries.length, parts.join(", "));
+}
+
+/** The sentence, then one line per capture that is not complete — what `verify` and `check` print. */
+export function collectionLines(diag: CollectionDiagnostic, lang: Lang, max = 20): string[] {
+  const open = diag.entries.filter((e) => e.status !== "complete");
+  const shown = open.slice(0, max).map((e) => {
+    const state = e.state === INITIAL_STATE ? "" : ` [${e.state}]`;
+    return `  - ${e.page}${state} — ${L[lang].status[e.status]} — ${reasonText(e, lang)}`;
+  });
+  return [collectionLine(diag, lang), ...shown, ...(open.length > shown.length ? [`  … +${open.length - shown.length}`] : [])];
+}
+
+/** The report's table, in cells both renderers share. Undefined when the audit carries none. */
+export function collectionModel(audit: AuditResult, standard: StandardId, lang: Lang) {
+  const diag = audit.scope.collection;
+  if (!diag) return undefined;
+  const s = L[lang];
+  const ids = isCore(standard) ? allSC().map((c) => c.sc) : allCriteria(loadPack(standard)).map((c) => c.id);
+  const rows = diag.entries.map((e) => {
+    // Asked of the page as a whole for a page, of the state itself for a state.
+    const q = { standard, page: e.page, ...(e.state === INITIAL_STATE ? {} : { state: e.state }) };
+    const open = ids.filter((test) => !collectionFor(audit, { ...q, test }).sufficient);
+    return [
+      e.page,
+      e.state === INITIAL_STATE ? s.initial : e.state,
+      e.viewport ? `${e.viewport.width}×${e.viewport.height}` : "—",
+      s.status[e.status],
+      reasonText(e, lang) || "—",
+      open.length === ids.length ? s.all : open.length ? open.map((id) => `\`${id}\``).join(" · ") : s.none,
+    ];
+  });
+  return { title: s.title, short: s.short, line: collectionLine(diag, lang), intro: s.intro, columns: s.columns, rows };
+}

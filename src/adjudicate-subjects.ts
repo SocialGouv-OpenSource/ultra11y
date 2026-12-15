@@ -773,7 +773,7 @@ function measuredPerPage(sc: string, docs: Doc[], shared: Map<string, unknown>):
 }
 
 /** Which probe lists report on which success criterion (src/probes.ts). */
-const PROBE_KEYS: Record<string, string[]> = {
+export const PROBE_KEYS: Record<string, string[]> = {
   "1.4.4": ["reflowZoom", "inputOverflowZoom"],
   "1.4.10": ["inputOverflowReflow"],
   "1.4.12": ["textSpacing", "inputOverflowSpacing"],

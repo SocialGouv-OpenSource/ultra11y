@@ -51,6 +51,7 @@ import { buildGraphStreaming } from "./graph/build.js";
 import { discover } from "./discover.js";
 import { toPosix, GRAPH_ONLY_EXT } from "./glob.js";
 import { runCriteria, renderCriteriaReference } from "./criteria.js";
+import { buildCollection, collectionLines, recheckCollection } from "./collection.js";
 import { checkSampleCaptured, checkDecided, checkRendered, checkReport, checkSemantic, isUndecidedFile, type UndecidedFile } from "./check.js";
 import {
   buildWorklist,
@@ -740,6 +741,9 @@ async function cmdAudit(p: ParsedArgs): Promise<number> {
     const journeys = journeyScopeFor(".");
     if (journeys) result.scope.journeys = journeys;
   }
+  // Was the evidence the declared scope calls for really collected? Asked even when no snapshot
+  // exists at all: a declared page nobody captured is the first thing it has to say.
+  if (p.flags["no-captures"] !== true && !inputs.includes("-") && !scopedToDiff) stampCollection(result, ".");
   // What ultra11y's render engine did, whenever its manifest is there and the captures are in
   // scope — NOT gated on the captures directory existing: a run where every unit failed or was
   // not attempted writes no capture at all, and that is exactly when its reasons must reach
@@ -2794,6 +2798,8 @@ function cmdCheck(p: ParsedArgs): number {
   const covered = requireSample ? checkSampleCaptured(".", lang) : null;
   // THE INSTRUMENT, one level below coverage: were the criteria needing a browser given one?
   const renderedGate = requireRendered && audit ? checkRendered(audit, standard, lang, { allow }) : null;
+  // THE EVIDENCE under all of them. Informative: it qualifies what the gates read, and fails none.
+  const collection = audit ? recheckCollection(audit) : undefined;
   const res = md ? checkReport(md, standard, lang, { audit }) : { ok: true, issues: [] };
   // --semantic: the support-level gate ON TOP of the structural check. Fails closed —
   // a green exit must always mean the gate engaged (family P0: never green-but-inactive).
@@ -2819,6 +2825,7 @@ function cmdCheck(p: ParsedArgs): number {
           ...(decided ? { decided } : {}),
           ...(covered ? { covered } : {}),
           ...(renderedGate ? { rendered: renderedGate } : {}),
+          ...(collection ? { collection } : {}),
         },
         null,
         2,
@@ -2860,6 +2867,7 @@ function cmdCheck(p: ParsedArgs): number {
           : `✓ Sample covered: all ${covered.declared} declared page(s) have a capture.`,
       );
     }
+    if (collection) for (const l of collectionLines(collection, lang)) console.log(l);
     if (renderedGate?.ok) {
       // Same rule: say what it engaged on. It has two green shapes and they mean different
       // things — pages were rendered, or there was no rendering criterion left to answer for.
@@ -3717,6 +3725,27 @@ function trialContextFlags(p: ParsedArgs, standard: StandardId, source: Conformi
   return flags.join(" ");
 }
 
+/** Record the collection diagnostic (src/collection.ts) on an audit, once everything it reads —
+ *  the pages audited, the journeys, what the scan refused — is on it. */
+function stampCollection(audit: AuditResult, root: string): void {
+  const collection = buildCollection(audit, root);
+  if (collection) audit.scope.collection = collection;
+  else delete audit.scope.collection;
+}
+
+/** The diagnostic a fold or a check works from: the audit's own, held against the captures on
+ *  disk now, and put back on the audit so what is rendered from it says the same. */
+function refreshCollection(audit: AuditResult, root?: string): void {
+  const collection = recheckCollection(audit, root);
+  if (collection) audit.scope.collection = collection;
+}
+
+/** What a fold says of the evidence it folded on. Nothing is refused for it here. */
+function reportCollection(audit: AuditResult, lang: Lang): void {
+  const collection = audit.scope.collection;
+  if (collection && collection.status !== "complete") for (const l of collectionLines(collection, lang)) console.error(l);
+}
+
 /** Where to record the verdicts a fold accepted. `--ledger <path>` names a file; `--ledger`
  *  bare takes the standard's default location. Absent ⇒ nothing is recorded, so a caller who
  *  never asked for a ledger never gets a surprise file in their tree. */
@@ -3752,6 +3781,7 @@ function replayLedgerFile(p: ParsedArgs, ledger: VerdictLedger, lang: Lang): num
   }
   const cwd = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : undefined;
   const standard = resolveStandard(p.flags.standard) ?? ledger.standard;
+  refreshCollection(audit, cwd);
   const rp = replayLedger(audit, ledger, { cwd, standard });
   const r = applyAdjudication(audit, rp.adj, { cwd, strict: p.flags.strict === true, residualReasons: rp.residualReasons });
 
@@ -3787,6 +3817,7 @@ function replayLedgerFile(p: ParsedArgs, ledger: VerdictLedger, lang: Lang): num
           conformancePct: r.audit.conformancePct,
           ...foldRates(r.audit, standard),
           grounding: r.grounding,
+          ...(r.audit.scope.collection ? { collection: r.audit.scope.collection } : {}),
         },
         null,
         2,
@@ -3820,6 +3851,7 @@ function replayLedgerFile(p: ParsedArgs, ledger: VerdictLedger, lang: Lang): num
       );
     // The refusals were only counted on the line above; name them, as the fold does.
     if (r.rejected) for (const i of r.issues) console.error(`  ✗ ${i}`);
+    reportCollection(r.audit, lang);
     return reportIncompleteFold(r.rejected, auditPath, lang);
   }
   return r.rejected ? 1 : 0;
@@ -3893,6 +3925,7 @@ function applyAdjudicationFile(p: ParsedArgs, adj: AdjudicationFile, lang: Lang)
   // function of the audit, so this reconstructs the very anchors the citation gate checks
   // against — the fold below is the same fold, with the same refusals.
   const cwd = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : undefined;
+  refreshCollection(audit, cwd);
   hydrateAdjudication(adj, audit, { cwd });
   const strict = p.flags.strict === true;
   const r = applyAdjudication(audit, adj, { cwd, strict });
@@ -3982,6 +4015,7 @@ function applyAdjudicationFile(p: ParsedArgs, adj: AdjudicationFile, lang: Lang)
           ...foldRates(r.audit, adj.standard),
           findings: r.audit.findings.length,
           grounding: r.grounding,
+          ...(r.audit.scope.collection ? { collection: r.audit.scope.collection } : {}),
         },
         null,
         2,
@@ -3993,6 +4027,7 @@ function applyAdjudicationFile(p: ParsedArgs, adj: AdjudicationFile, lang: Lang)
         ? `${r.rejected ? "⚠" : "✓"} ${r.applied} critère(s) adjugé(s), ${r.stillManual} laissé(s) en résiduel${r.rejected ? `, ${r.rejected} refusé(s)` : ""}${r.notInWorklist.length ? `, ${r.notInWorklist.length} hors de la liste` : ""} → ${auditPath}`
         : `${r.rejected ? "⚠" : "✓"} ${r.applied} criterion(ia) adjudicated, ${r.stillManual} left residual${r.rejected ? `, ${r.rejected} refused` : ""}${r.notInWorklist.length ? `, ${r.notInWorklist.length} not in this worklist` : ""} → ${auditPath}`,
     );
+    reportCollection(r.audit, lang);
     return reportIncompleteFold(r.rejected, auditPath, lang);
   }
   return r.rejected ? 1 : 0;
@@ -4279,6 +4314,7 @@ async function cmdJourney(p: ParsedArgs): Promise<number> {
     stampRoutes(merged, root, lang, { scanned: result.scanned });
     const journeys = journeyScopeFor(root);
     if (journeys) merged.scope.journeys = journeys;
+    stampCollection(merged, root);
     const out = typeof p.flags.out === "string" ? (p.flags.out as string) : "audits";
     mkdirSync(out, { recursive: true });
     const doc = auditDocumentFor(merged, standard, lang);
@@ -4883,6 +4919,7 @@ async function cmdScan(p: ParsedArgs): Promise<number> {
       // disk: under --no-snapshot there are none, and the routes it visited are still scanned.
       ...(dynamic.scanned?.length ? { scanned: dynamic.scanned } : {}),
     });
+    if (snapshotRoot !== undefined) stampCollection(merged, snapshotRoot);
     mkdirSync(out, { recursive: true });
     const mergedDocument = auditDocumentFor(merged, standard, lang);
     writeFileSync(join(out, "audit-latest.json"), JSON.stringify(mergedDocument, null, 2) + "\n");

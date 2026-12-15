@@ -1876,7 +1876,7 @@ async function runLiveProbes(page, opts = {}) {
       await page.setViewportSize(restore).catch(() => {
       });
       if (r) {
-        out.reflow = r;
+        out.reflow = limits.reflowWidth === PROBE_DEFAULTS.reflowWidth ? r : { ...r, width: limits.reflowWidth };
         out.probed.push("1.4.10");
       }
     }
