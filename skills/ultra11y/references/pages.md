@@ -29,9 +29,11 @@ Cette différence n’est pas cosmétique. C’est ce qui rend toute une classe 
                 when nothing makes the element keyboard-reachable), inline handlers, ARIA
                 mutations, live regions, timers, moving content, scripts and stylesheets loaded
   screen.png    viewport screenshot (pixel tier)
+  manifest.json the files this collection wrote, each with its SHA-256, and the page, state,
+                viewport and date they belong to; `evidence` identifies the whole collection
 ```
 
-Les deux derniers sont la moitié « mesure », et ce sont eux qui permettent à une page de
+`probes.json` et `axe.json` sont la moitié « mesure », et ce sont eux qui permettent à une page de
 CONCLURE plutôt que de simplement signaler. `renderedProvesOn` lit `pageCoverage.scs` / `.axe`,
 tous deux dérivés d’eux, si bien qu’une page sans `probes.json` peut lever une non-conformité de
 rendu mais ne peut jamais obtenir une conformité de rendu — 1.4.4, 1.4.10 et 1.4.12 n’ont aucune
@@ -62,6 +64,35 @@ acceptent `behaviour: false` pour le sauter, ou `{ windowMs }` pour changer la f
 ```
 node scripts/ultra11y.mjs audit "src/**/*.tsx" --jsx     # snapshots folded in automatically
 ```
+
+## La collecte est-elle complète ?
+
+Qu’un fichier existe ne prouve pas que la collecte a réussi. `audit`, `scan --merge` et
+`journey run --merge` relisent donc ce qui est sur le disque, sans modèle ni navigateur, et
+inscrivent un diagnostic dans l’audit (`scope.collection`). Il porte une entrée par page et par
+état attendus : chaque instantané, chaque page de l’échantillon déclaré, chaque étape des parcours
+(`.ultra11y/journeys/`), y compris celles qui n’ont jamais été capturées.
+
+| Statut | Sens |
+|---|---|
+| `complete` | tout ce qu’une capture doit contenir est là et lisible |
+| `partial` | une partie manque, est tronquée, périmée, ou n’a pas été mesurée |
+| `missing` | la page ou l’état était attendu et n’a pas été capturé |
+| `error` | la capture existe mais on ne peut pas s’y fier (illisible, ou d’une autre page) |
+
+Chaque motif nomme la preuve concernée : fichier supprimé, capture d’écran d’un autre état, DOM
+coupé, sonde arrêtée par son budget, état jamais atteint, page encore en chargement, fichier laissé
+par une collecte précédente. Un instantané sans `manifest.json` (ancien format, collecte
+interrompue) est `partial` : refaites la capture. Réécrire un instantané efface d’abord les fichiers
+du précédent.
+
+Le repli (`verify --apply`) et `check --in` revérifient les captures sur le disque et affichent ce
+diagnostic ; `--json` le donne sous `collection`. Le rapport le résume en tête, et son annexe J liste,
+pour chaque page et état, les critères dont les preuves requises n’ont pas été collectées.
+
+Le diagnostic qualifie les preuves, jamais les critères : une collecte complète ne vaut pas
+conformité, une preuve manquante ne rend rien non applicable, et une non-conformité démontrée reste.
+Il ne porte que sur le périmètre déclaré, pas sur tous les états possibles de la page.
 
 ## Pourquoi un instantané décide plus qu’une capture
 
@@ -633,6 +664,7 @@ injecté à l’exécution est audité, et la page se ré-audite hors ligne. `sc
 instantanés qu’il vient d’écrire et les intègre, si bien que la grille est remplie dans la même
 exécution.
 
-Un instantané malformé ou illisible est ignoré, jamais fatal : une seule exécution de producteur
-défaillante ne doit pas aveugler tout le rapport. Un instantané dont le `meta.v` est plus récent
+Un instantané malformé ou illisible n’est pas audité, sans être fatal : une seule exécution de
+producteur défaillante ne doit pas aveugler tout le rapport. Le diagnostic de collecte le signale en
+`error`. Un instantané dont le `meta.v` est plus récent
 que ce que comprend le moteur est **refusé** plutôt qu’à moitié lu.

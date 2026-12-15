@@ -19,6 +19,8 @@
 //     scripts.json  what the page's scripts DID during the capture window — listeners, inline
 //                   handlers, ARIA mutations, live regions, timers, moving content, scripts and
 //                   stylesheets loaded (src/behaviour.ts); same join key, verified per entry
+//     manifest.json which files this collection wrote, each with its hash, and the page, state,
+//                   viewport and date they belong to (written last)
 //     screen.png    viewport screenshot (pixel tier — shares boxes.json's coordinates)
 //     screen-320.png   the page at the 320px reflow viewport, as the probe measured it (#184)
 //     screen-full.png  the whole page, height-bounded, when it is taller than the viewport —
@@ -37,7 +39,8 @@
 // a selector would have to survive serialization and re-parsing, an ordinal does not. Each
 // entry repeats its `tag` so the join can be VERIFIED (`alignedStyles`); on any mismatch the
 // whole digest is refused rather than silently mis-attributing a style to the wrong element.
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { SCRIPTS_VERSION } from "./behaviour.js";
 import { formatCaptureComment } from "./capture.js";
@@ -163,7 +166,7 @@ export interface SnapshotProbes {
   inputOverflowZoom?: { selector: string; html: string; detail: string }[];
   inputOverflowSpacing?: { selector: string; html: string; detail: string }[];
   /** `widening` — the outermost boxes wider than the 320px viewport, when the producer named them. */
-  reflow?: { horizontalScroll: boolean; widening?: { selector: string; html: string; detail: string }[]; clipped?: ReflowClipped };
+  reflow?: { horizontalScroll: boolean; width?: number; widening?: { selector: string; html: string; detail: string }[]; clipped?: ReflowClipped };
   probed?: string[];
   /** Why a probe did not run — or did not FINISH — when it did not. The complement of
    *  `probed`, carried for the report and never for a verdict. */
@@ -373,11 +376,80 @@ export function snapshotDir(root: string, id: string): string {
   return join(root, PAGES_DIR, id);
 }
 
+export const MANIFEST_FILE = "manifest.json";
+export const MANIFEST_VERSION = 1;
+
+/** Every file `writeSnapshot` may write beside the manifest. */
+export const SNAPSHOT_FILES = [
+  "meta.json",
+  "dom.html",
+  "styles.json",
+  "boxes.json",
+  "axtree.json",
+  "sr.json",
+  "media.json",
+  "css.json",
+  "probes.json",
+  "axe.json",
+  "scripts.json",
+  "screen.png",
+  "screen-full.png",
+  "screen-320.png",
+] as const;
+
+/** What one collection wrote: the identity its evidence is cited and checked by. */
+export interface SnapshotManifest {
+  v: number;
+  /** `sha256:…` over everything below: another collection has another id. */
+  evidence: string;
+  page: string;
+  url: string;
+  journey?: SnapshotJourney;
+  viewport?: SnapshotViewport;
+  capturedAt?: string;
+  runner?: string;
+  /** `width`: the viewport width of a file not taken at `viewport`. */
+  artefacts: Record<string, { sha256: string; bytes: number; width?: number }>;
+}
+
+export const sha256 = (bytes: string | Buffer): string => createHash("sha256").update(bytes).digest("hex");
+
+/** The evidence id a manifest's own content gives. */
+export function evidenceId(m: Omit<SnapshotManifest, "evidence">): string {
+  const { v, page, url, journey, viewport, capturedAt, runner } = m;
+  const artefacts = Object.entries(m.artefacts).sort(([a], [b]) => (a < b ? -1 : 1));
+  return `sha256:${sha256(JSON.stringify([v, page, url, journey ?? null, viewport ?? null, capturedAt ?? null, runner ?? null, artefacts]))}`;
+}
+
+function writeManifest(dir: string, meta: SnapshotMeta): void {
+  const artefacts: SnapshotManifest["artefacts"] = {};
+  for (const f of SNAPSHOT_FILES) {
+    if (!existsSync(join(dir, f))) continue;
+    const bytes = readFileSync(join(dir, f));
+    artefacts[f] = { sha256: sha256(bytes), bytes: bytes.length, ...(f === "screen-320.png" ? { width: 320 } : {}) };
+  }
+  const body = {
+    v: MANIFEST_VERSION,
+    page: meta.id,
+    url: meta.url,
+    ...(meta.journey ? { journey: meta.journey } : {}),
+    ...(meta.viewport ? { viewport: meta.viewport } : {}),
+    ...(meta.capturedAt ? { capturedAt: meta.capturedAt } : {}),
+    ...(meta.runner ? { runner: meta.runner } : {}),
+    artefacts,
+  };
+  writeFileSync(join(dir, MANIFEST_FILE), `${JSON.stringify({ evidence: evidenceId(body), ...body }, null, 2)}\n`);
+}
+
 /** Write a snapshot, returning its directory. The DOM is prefixed with the standard capture
  *  provenance comment (carrying page + url) so `audit` ingests it as an ordinary capture. */
 export function writeSnapshot(root: string, snap: Snapshot): string {
   const dir = snapshotDir(root, snap.meta.id);
   mkdirSync(dir, { recursive: true });
+  // A collection REPLACES the previous one: a file this one does not write describes a DOM that
+  // is no longer there. The manifest goes first and comes back last, so an interrupted write is
+  // a snapshot with no manifest, never one that looks whole.
+  for (const f of [MANIFEST_FILE, ...SNAPSHOT_FILES]) rmSync(join(dir, f), { force: true });
   writeFileSync(join(dir, "meta.json"), `${JSON.stringify(snap.meta, null, 2)}\n`);
   const comment = formatCaptureComment({
     v: 1,
@@ -423,6 +495,7 @@ export function writeSnapshot(root: string, snap: Snapshot): string {
       /* the brief still carries the reflow measure itself */
     }
   }
+  writeManifest(dir, snap.meta);
   return dir;
 }
 
@@ -786,7 +859,7 @@ export function snapshotPageId(file: string | undefined): string | undefined {
  *  collected from a DIFFERENT DOM than the one serialized is caught and refused WHOLESALE.
  *  Refusing everything is the point — a silently shifted index would attribute one element's
  *  colour to another and manufacture a non-conformity out of nothing. */
-function align<T extends { i: number; tag: string }>(doc: Doc, entries: T[]): Map<number, T> | null {
+export function align<T extends { i: number; tag: string }>(doc: Doc, entries: T[]): Map<number, T> | null {
   const out = new Map<number, T>();
   for (const e of entries) {
     const el = doc.elements[e.i];

@@ -46,6 +46,7 @@ import { conformanceRate, type ConformanceRate, formatPageRate, pageCriterionRow
 
 export { conformanceRate, type ConformanceRate };
 import { mdLink, mdText } from "./md.js";
+import { collectionLines, collectionModel } from "./collection.js";
 import { renderAppMap } from "./app-map.js";
 import { isLinkableUrl } from "./util.js";
 import { renderSnapshotAnnex } from "./render-snapshot-report.js";
@@ -1848,6 +1849,8 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   // The caveats that change what a reader may conclude stay in sight — worded for that reader.
   if (opts.partialAudit?.length) out.push(`> 🚨 ${partialAuditBusiness(lang, opts.partialAudit)}`, "");
   if (r.scope.truncated || r.scope.captureCoverage?.blindSpots.length) out.push(`> ⚠️ ${s.scopeCaveat}`, "");
+  if (r.scope.collection && r.scope.collection.status !== "complete")
+    out.push(...collectionLines(r.scope.collection, lang, 5).map((l, i) => (i ? `> ${l.trim()}` : `> ⚠️ ${l}\n>`)), "");
   out.push(`> ${s.annexPointer(annexFile)}`, "");
 
   // The report opens on the summary — the level and what to fix — so the index comes right
@@ -2200,6 +2203,23 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   // recorded, the rendered units by route, and per evidence source the criteria it can reach (#208).
   const map = renderAppMap(r, opts.standard, rows, lang);
   if (map.length) ax.push("", ...map);
+  // J. was the evidence really collected, per page, state and viewport (#275).
+  const collection = collectionModel(r, opts.standard, lang);
+  if (collection) {
+    const row = (cells: string[]) => `| ${cells.map((c) => c.replace(/\|/g, "\\|").replace(/\n/g, " ")).join(" | ")} |`;
+    ax.push(
+      "",
+      `## ${collection.title}`,
+      "",
+      collection.line,
+      "",
+      `> ${collection.intro}`,
+      "",
+      row(collection.columns),
+      row(collection.columns.map(() => "---")),
+    );
+    ax.push(...collection.rows.map(row), "");
+  }
 
   return { report: out.join("\n"), annex: ax.join("\n"), reportFile, annexFile };
 }

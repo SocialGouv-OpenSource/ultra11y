@@ -13,12 +13,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildAdjudicationWorklist } from "../src/adjudicate.js";
 import { runAudit } from "../src/audit.js";
 import { main } from "../src/cli.js";
+import { buildCollection } from "../src/collection.js";
 import { journeyScopeFor, listJourneyFiles, writeJourneyRuns } from "../src/journey.js";
 import { type JourneyRunResult, runJourneys } from "../src/journey-run.js";
 import { pageScopesFrom } from "../src/pages.js";
 import { renderJourneys } from "../src/report.js";
 import { PAGES_DIR, readSnapshots } from "../src/snapshot.js";
-import type { JourneyRecord, ScriptsDigest } from "../src/types.js";
+import type { AuditResult, JourneyRecord, ScriptsDigest } from "../src/types.js";
 
 const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "journeys");
 
@@ -101,6 +102,23 @@ describe("journey run — keyboard replay over the fixture SPA", () => {
         expect(readFileSync(join(dir, "dom.html"), "utf8")).not.toContain("data-u11y-");
       }
     }
+  });
+
+  // #275 — on captures a real browser took, the diagnostic finds no fault of its own making, and
+  // the journeys that stopped are states nobody reached, not pages with nothing wrong.
+  bit("diagnoses the collection: every recorded state is readable, every unreached one is listed", () => {
+    const audit = { scope: { inputs: [], files: 0, journeys: journeyScopeFor(root) } } as unknown as AuditResult;
+    const entries = buildCollection(audit, root)!.entries;
+    for (const name of ["menu", "formulaire"])
+      for (const st of rec(name).steps) {
+        const e = entries.find((x) => x.page === st.page)!;
+        expect(e.evidence).toMatch(/^sha256:/);
+        expect(e.capturedAt).toBeDefined();
+        expect(e, JSON.stringify(e.reasons)).toMatchObject({ state: `${name}#${st.n}`, status: "complete" });
+      }
+    const unreached = run!.records.flatMap((r) => r.steps.filter((s) => s.status !== "done").map((s) => `${r.name}#${s.n}`));
+    expect(unreached.length).toBeGreaterThan(0);
+    for (const s of unreached) expect(entries.find((x) => x.state === s)?.status, s).toBe("missing");
   });
 
   bit("records the focus order Tab walked to reach a control", () => {

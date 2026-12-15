@@ -716,7 +716,7 @@ export interface RenderSignals {
     inputOverflowReflow?: { selector: string; html: string; detail: string }[];
     inputOverflowZoom?: { selector: string; html: string; detail: string }[];
     inputOverflowSpacing?: { selector: string; html: string; detail: string }[];
-    reflow?: { horizontalScroll: boolean; widening?: { selector: string; html: string; detail: string }[]; clipped?: ReflowClipped };
+    reflow?: { horizontalScroll: boolean; width?: number; widening?: { selector: string; html: string; detail: string }[]; clipped?: ReflowClipped };
     probed?: string[];
     /** Why a probe did not run, or did not finish. Never a verdict — the complement of
      *  `probed`, which is the only field allowed to license a conformity. */
@@ -786,6 +786,68 @@ export interface PageCoverage {
    *  `sr.json`, `media.json`, `probes.json`, `axe.json`, `scripts.json`, `screen.png`… What was
    *  seen and how, for the application map annex — never a verdict. */
   captures?: string[];
+}
+
+/** `complete`: everything a capture is expected to hold is there and reads; `partial`: some of
+ *  it is missing, truncated, stale or was not measured; `missing`: the page or state was
+ *  expected and never captured; `error`: the capture exists and cannot be trusted at all. */
+export type CollectionStatus = "complete" | "partial" | "missing" | "error";
+
+export type CollectionReasonCode =
+  | "absent" // collected, listed in the manifest, gone from the disk since
+  | "not-collected" // the producer never recorded it
+  | "empty"
+  | "truncated"
+  | "corrupt"
+  | "mismatch" // belongs to another page, state or DOM than the one it sits beside
+  | "stale" // left by another collection than the one on record
+  | "changed" // collected again (or edited) since the audit read it
+  | "loading" // collected while the page still declared itself loading
+  | "consent" // third-party content replaced by its consent placeholder
+  | "timeout"
+  | "probe-skipped"
+  | "not-reached" // a state a declared journey or sample expected, never reached
+  | "not-read" // on disk, not read by this audit
+  | "no-manifest" // older format, or a collection interrupted before its end
+  | "legacy-format";
+
+export interface CollectionReason {
+  code: CollectionReasonCode;
+  /** The evidence concerned: a snapshot file (`sr.json`), `probe:<SC>`, `media:flash` or
+   *  `doctype`. Absent when the reason concerns the whole capture. */
+  artefact?: string;
+  /** What the instrument said, verbatim. */
+  detail?: string;
+}
+
+/** What was collected for one page in one state, at one viewport (src/collection.ts). */
+export interface CollectionEntry {
+  /** The page id: the snapshot directory, or the id it would have had. */
+  page: string;
+  /** `initial`, or `<journey>#<step>` for a state a journey builds. */
+  state: string;
+  /** For a journey state: the page it is a state of, when that is known. */
+  parent?: string;
+  /** A journey state reached by acting on the page (click, fill, press, select, check). */
+  interacted?: true;
+  url?: string;
+  viewport?: { width: number; height: number };
+  capturedAt?: string;
+  /** The identity of this exact collection (`sha256:…`, from the snapshot's manifest.json):
+   *  another collection of the same page has another one. */
+  evidence?: string;
+  status: CollectionStatus;
+  expected: string[];
+  present: string[];
+  reasons: CollectionReason[];
+}
+
+/** `scope.collection`: whether the evidence the declared scope calls for was really collected.
+ *  It qualifies the evidence and decides no criterion. */
+export interface CollectionDiagnostic {
+  v: 1;
+  status: CollectionStatus;
+  entries: CollectionEntry[];
 }
 
 /** The diff an audit or an adjudication was scoped to (see `AuditResult.scope.diff`). */
@@ -1079,6 +1141,11 @@ export interface AuditResult {
     // reason, or not run. Set only when journeys exist, so the annex never omits one.
     // Optional/additive.
     journeys?: JourneyScope;
+    // WHETHER THE EVIDENCE WAS REALLY COLLECTED, per page, state and viewport: the snapshots this
+    // run read, plus the declared sample pages and journey steps that have none. Absent on an
+    // audit that declares no page, or written before the field: `collectionFor`
+    // (src/collection.ts) then answers « insufficient ». Optional/additive.
+    collection?: CollectionDiagnostic;
   };
   guidelines: GuidelineTally[];
   criteria: CriterionResult[];

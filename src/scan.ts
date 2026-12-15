@@ -67,7 +67,7 @@ export interface RunnerOutput {
   /** The axe-core build that produced `violations` (src/axe-engine.ts). */
   axe?: AxeEngineInfo;
   /** `widening`: the outermost boxes wider than the viewport, when the producer looked. */
-  reflow: { horizontalScroll: boolean; widening?: ProbeHit[]; clipped?: ReflowClipped };
+  reflow: { horizontalScroll: boolean; width?: number; widening?: ProbeHit[]; clipped?: ReflowClipped };
   // Residual-criteria probes — populated by the local runtime (scan-local.ts). Optional so
   // every caller/test that omits them stays valid.
   focusVisible?: ProbeHit[];
@@ -218,6 +218,7 @@ export function writeRunnerSnapshot(
     runner: extra.runner ?? "scan",
     ...(extra.journey ? { journey: extra.journey } : {}),
     ...(collected.viewport ? { viewport: collected.viewport } : {}),
+    capturedAt: new Date().toISOString(),
     // The doctype, which `dom` cannot carry: `documentElement.outerHTML` starts at <html>.
     // The collector reads it and every OTHER producer forwards it; this one dropped it, so a
     // scanned page arrived with the field absent — "nobody looked" — and RGAA 8.1 stayed « à

@@ -372,6 +372,8 @@ Options:
                      INSTRUMENT, not the answer: a run that rendered a page and still could
                      not settle a criterion passes. Needs --in <audit.json>; honours
                      --allow-undecided.
+                     With --in, check also prints the evidence-collection diagnostic (per page
+                     and state: complete, partial, missing, error, and why); it fails no gate.
   --require-decided[=pages]
                      check: fail while ANY criterion of the standard is still « to assess ».
                      '=pages' also holds EVERY page's own grid to the same bar — a criterion
@@ -918,6 +920,9 @@ Options :
                      l'INSTRUMENT, pas sur la réponse : un run qui a rendu une page et n'a
                      toujours pas pu trancher un critère passe. Exige --in <audit.json> ;
                      respecte --allow-undecided.
+                     Avec --in, check affiche aussi le diagnostic de collecte des preuves (par
+                     page et état : complète, partielle, manquante, en erreur, et pourquoi) ;
+                     il ne fait échouer aucun contrôle.
   --require-decided[=pages]
                      check : échoue tant qu'UN critère du référentiel est encore « à évaluer ».
                      '=pages' tient aussi la grille propre à CHAQUE page au même niveau — un

@@ -9,6 +9,7 @@
 // It also touches no disk. Crops arrive as a lookup (`CropLookup`); whether their bytes end
 // up beside the page or inlined as a data: URI is src/html-emit.ts's problem.
 import { auditorUnitModel } from "./auditor.js";
+import { collectionModel } from "./collection.js";
 import {
   agentMarkNote,
   humanMarkNote,
@@ -631,6 +632,22 @@ export function documentsBlocks(result: AuditResult, lang: Lang): Block[] {
   ];
 }
 
+/** The evidence collection, from the same model as the Markdown annex (src/collection.ts). */
+function collectionBlocks(result: AuditResult, standard: StandardId, lang: Lang): Block[] {
+  const m = collectionModel(result, standard, lang);
+  if (!m) return [];
+  return [
+    { kind: "heading", level: 2, text: m.short, id: "collection" },
+    { kind: "note", tone: result.scope.collection?.status === "complete" ? "info" : "warn", runs: ticks(`${m.line} ${m.intro}`) },
+    {
+      kind: "table",
+      caption: m.short,
+      columns: m.columns.map((text) => ({ text })),
+      rows: m.rows.map((cells) => cells.map((c, i) => ({ text: c.replaceAll("`", ""), ...(i === 0 ? { header: true } : {}) }))),
+    },
+  ];
+}
+
 /** THE ENTRY POINT. Dashboard only: identity, rate, synthesis, scoreboard, and the links out.
  *  It carries no image, so an artifact viewer opens it instantly however heavy the evidence. */
 export function indexDoc(
@@ -652,6 +669,7 @@ export function indexDoc(
   if (h.agentRuled) blocks.push({ kind: "note", tone: "warn", runs: ticks(agentMarkNote(lang)) });
   blocks.push(...scoreboardBlocks(result, standard, lang, opts.sheetHref));
   blocks.push(...documentsBlocks(result, lang));
+  blocks.push(...collectionBlocks(result, standard, lang));
   return { lang, title: `${t.indexTitle} — ${stdName(standard)}`, subtitle: h.runs, ...(opts.nav ? { nav: opts.nav } : {}), blocks };
 }
 
@@ -674,6 +692,7 @@ export function compositeDoc(result: AuditResult, opts: HtmlReportOpts = {}): Do
   const scope = pagesOf(result);
   if (scope.length) blocks.push(...crossGridBlocks(result, derivePages(result, scope), standard, lang));
   blocks.push(...documentsBlocks(result, lang));
+  blocks.push(...collectionBlocks(result, standard, lang));
   blocks.push(...renderSnapshotBlocks(result, lang, opts.componentShots ?? (() => undefined), opts.componentShotsLinked ?? 0));
   // The file opens on the summary (the level, what to fix); the index of the sections that
   // follow sits right after it, and lists only headings that carry an anchor to land on.
