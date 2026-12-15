@@ -676,14 +676,18 @@ describe("the full RGAA audit, end to end on a fixture application (references/f
     }
   });
 
-  it("gives pages with different findings different rates, and keeps each defect on its own page", () => {
+  it("gives pages with different findings different standings, and keeps each defect on its own page", () => {
     if (!browserAvailable) return;
-    const pages = readJson<{ pages: { id: string; criteria: { id: string; status: string }[] }[]; averageRate: { pages: { id: string; pct: number }[] } }>(
-      "audits/pages.json",
-    );
-    const pct = new Map(pages.averageRate.pages.map((p) => [p.id, p.pct]));
-    expect(new Set(pct.values()).size).toBeGreaterThan(1);
-    for (const flawed of ["contact", "documents", "actualites-101"]) expect(pct.get(flawed)!, flawed).toBeLessThan(pct.get("aide")!);
+    const pages = readJson<{
+      pages: { id: string; criteria: { id: string; status: string }[] }[];
+      averageRate: { pct: number | null; pages: { id: string; pct: number | null; validated: number; applicable: number }[] };
+    }>("audits/pages.json");
+    // A scripted agent ruled the whole grid: a complete diagnosis, and no rate (#243).
+    expect(pages.averageRate.pct).toBeNull();
+    expect(pages.averageRate.pages.every((p) => p.pct === null)).toBe(true);
+    const share = new Map(pages.averageRate.pages.map((p) => [p.id, p.validated / p.applicable]));
+    expect(new Set(share.values()).size).toBeGreaterThan(1);
+    for (const flawed of ["contact", "documents", "actualites-101"]) expect(share.get(flawed)!, flawed).toBeLessThan(share.get("aide")!);
     const cell = (page: string, criterion: string) => pages.pages.find((p) => p.id === page)?.criteria.find((c) => c.id === criterion)?.status;
     // The engine's own proof (an unlabelled field) survives the agent's « C » for the rest of the site.
     expect(cell("contact", "11.1")).toBe("NC");
@@ -703,12 +707,13 @@ describe("the full RGAA audit, end to end on a fixture application (references/f
     expect(md).toMatch(/^- \*\*Pages auditées\*\* : 11 — /m);
     expect(md).toMatch(/^- \*\*États de parcours\*\* : 9 — /m);
     expect(md).toMatch(/^- \*\*Routes hors échantillon\*\* : 1 — Ouverture du service en ligne/m);
-    expect(md).toContain("des 11 pages de l'échantillon");
     // Folding its states into the contact page never makes that page look better than any of
-    // them: it fails what the invalid submit revealed, 92 % (47/51), like the state itself.
-    expect(md).toMatch(/^\| Contact - Service de démonstration \| [^|]+ \| 92 % \(47\/51\)/m);
-    expect(md).toMatch(/^\| contact — 4\. click button "Envoyer le message" \(état de parcours\) \| [^|]+ \| 92 % \(47\/51\)/m);
-    expect(md).toContain("hors moyenne : 9 état(s) de parcours, 1 route(s) hors échantillon");
+    // them: it fails the four criteria the invalid submit revealed, like the state itself.
+    expect(md).toMatch(/^\| Contact - Service de démonstration \| [^|]+ \| \d+ C \(dont \d+ NA\) · 4 NC · /m);
+    expect(md).toMatch(/^\| contact — 4\. click button "Envoyer le message" \(état de parcours\) \| [^|]+ \| \d+ C \(dont \d+ NA\) · 4 NC · /m);
+    // Nobody named validated this run: no rate, no mean, no level.
+    expect(md).toContain("non validé — taux indisponible");
+    expect(md).not.toMatch(/Taux moyen de conformité|artiellement conforme/);
     const pages = readJson<{
       pages: { id: string; kind?: string; parent?: string; states?: string[] }[];
       averageRate: { pages: { id: string }[]; outside: { states: number; routes: number } };

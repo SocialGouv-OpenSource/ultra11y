@@ -204,7 +204,7 @@ describe("a criterion closed for want of a subject still says so", () => {
     // tool. The invariant that must not move is the direction: an absent subject can never
     // manufacture a failure, and no criterion carries `NA` any more.
     const bare = audit(doc("<p>Text only.</p>"));
-    expect(bare.conformancePct).toBe(100);
+    expect(bare.automaticPassRatePct).toBe(100);
     expect(bare.criteria.filter((c) => c.status === "NA")).toEqual([]);
     expect(bare.criteria.filter((c) => c.inapplicable).length).toBeGreaterThan(10);
     for (const c of bare.criteria.filter((x) => x.inapplicable)) expect(c.status).not.toBe("NC");

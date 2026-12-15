@@ -79,7 +79,7 @@ const L = {
     yes: "oui",
     file: "Fichier",
     fileNote:
-      "Ticket regroupé par fichier source. Un fichier n'est pas une page : il ne porte aucun taux de conformité — seul le périmètre global et la grille par page en portent un.",
+      "Ticket regroupé par fichier source. Un fichier n'est pas une page : il ne porte aucun taux de conformité — seul un audit validé par un auditeur nommé en a un.",
     truncated: (path: string) => `_… corps tronqué : le ticket dépassait la limite du tracker. Le détail complet est dans \`${path}\`._`,
     prdPath: "audits/prd-<date>.md",
   },
@@ -92,7 +92,7 @@ const L = {
     auth: "Authentication required",
     yes: "yes",
     file: "File",
-    fileNote: "Ticket grouped by source file. A file is not a page: it carries no conformance rate — only the overall scope and the per-page grid do.",
+    fileNote: "Ticket grouped by source file. A file is not a page: it carries no conformance rate — only an audit validated by a named auditor has one.",
     truncated: (path: string) => `_… body truncated: the ticket exceeded the tracker's limit. The full detail is in \`${path}\`._`,
     prdPath: "audits/prd-<date>.md",
   },

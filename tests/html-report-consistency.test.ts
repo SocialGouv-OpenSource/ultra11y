@@ -3,7 +3,7 @@
 // Two defects, both of the shape « two renderers of one fact, and only one of them was right ».
 //
 // The headline read its DENOMINATOR off the pack's derived criteria and its PERCENTAGE off
-// `result.conformancePct`, which is the core audit's ratio over the WCAG success criteria. On
+// `result.automaticPassRatePct`, which is the core audit's ratio over the WCAG success criteria. On
 // egapro that put a rate computed over 55 criteria next to a coverage counted over 106, in one
 // sentence, as though they were one measurement.
 //
@@ -22,6 +22,7 @@ import { conformanceRate, packReportGroups, reportTotals } from "../src/report.j
 import { PAGES_DIR, SNAPSHOT_VERSION, readSnapshots, writeSnapshot } from "../src/snapshot.js";
 import { loadPack } from "../src/standards/index.js";
 import type { Block } from "../src/html.js";
+import { ruled, threePages } from "./validated-audit.js";
 
 const FIX = new URL("./fixtures/", import.meta.url).pathname;
 const base = runAudit({ inputs: [`${FIX}non-conforming/bad.html`] });
@@ -30,19 +31,23 @@ const text = (blocks: Block[] | { blocks: Block[] }): string => JSON.stringify(b
 
 describe("the dashboard's rate and its denominator describe one set", () => {
   it("shows the standard's OWN conformity rate on a pack dashboard, WITH its own operands", () => {
-    const doc = compositeDoc(base, { standard: "rgaa", lang: "fr" });
-    const r = conformanceRate(reportTotals(packReportGroups(base, loadPack("rgaa"), "fr")));
+    const human = ruled(threePages());
+    const doc = compositeDoc(human, { standard: "rgaa", lang: "fr" });
+    const r = conformanceRate(reportTotals(packReportGroups(human, loadPack("rgaa"), "fr")));
     const head = JSON.stringify(doc.subtitle ?? doc.blocks.slice(0, 3));
     expect(head, "the dashboard must not quote the core WCAG ratio over a pack's denominator").toContain(`${r.pct} %`);
     // Half-fixing this was worse than not fixing it: the percentage became the conformity rate
     // while the parenthesis kept `decided/total`, so the header read « 80 % (101/106) ».
     expect(head, "the parenthesis must carry the operands the percentage was computed from").toContain(`(${r.validated}/${r.applicable})`);
-    expect(r.pct).not.toBe(base.conformancePct);
+    expect(r.pct).not.toBe(human.automaticPassRatePct);
   });
 
-  it("leaves the core WCAG dashboard on its own automatic rate", () => {
-    const doc = compositeDoc(base, { standard: "wcag", lang: "fr" });
-    expect(JSON.stringify(doc.subtitle ?? doc.blocks.slice(0, 3))).toContain(`${base.conformancePct} %`);
+  it("gives an unvalidated dashboard, pack or core, its coverage and no percentage", () => {
+    for (const standard of ["rgaa", "wcag"]) {
+      const head = JSON.stringify(compositeDoc(base, { standard, lang: "fr" }).subtitle);
+      expect(head).toContain("non validé — taux indisponible");
+      expect(head).not.toMatch(/\d\s?%/);
+    }
   });
 });
 

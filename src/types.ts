@@ -1,3 +1,5 @@
+import type { ConformityStatus } from "./conformity.js";
+
 // Single source of truth for shared types + the embedded version. sync-version.mjs
 // rewrites VERSION at release time (kept in lockstep with package.json + SKILL.md).
 export const VERSION = "9.7.2";
@@ -286,7 +288,7 @@ export interface Finding {
   // NON-NORMATIVE recommendation: a good-practice signal NOT backed by a testable
   // criterion of the active standard (e.g. "one h1 per page", a best-practice-only axe
   // violation, an agent-noted UX improvement). An advisory finding can NEVER flip a
-  // criterion to NC nor enter `conformancePct`; it is rendered as « Recommandation (non
+  // criterion to NC nor enter `automaticPassRatePct`; it is rendered as « Recommandation (non
   // normative) », never as a non-conformity, but stays attached to its criterion and in
   // the flat findings list so grounding + `check` still resolve it. Optional/additive
   // (no SCHEMA_VERSION bump) — absent ⇒ normative, following the `preliminary`/`origin`/
@@ -919,7 +921,13 @@ export interface PageResult {
   // it as 100 is how 38 pages of an app with 16 known non-conformities each reported "100 %" —
   // the denominator was empty, not the defect list. Readers must render `—`, never a number, and
   // must show `decided/total` beside it so the figure can never be quoted without its basis.
-  conformancePct: number | null;
+  //
+  // AUTOMATIC: C ÷ (C + NC), the ruled conformities left out. JSON only, never printed in a
+  // document a person reads, and never a conformity rate.
+  automaticPassRatePct: number | null;
+  /** Under a country standard only (`pagesForStandard`): the page's own conformity rate, null
+   *  until the whole audit is validated by named humans (src/conformity.ts). */
+  conformanceRatePct?: number | null;
   decided: number; // criteria this page actually decided (C + NC) — the rate's denominator
   total: number; // criteria in scope for this page under the active standard
 }
@@ -1171,7 +1179,7 @@ export interface AuditResult {
   // Automatic static-check pass rate over the machine-DECIDABLE SCs only (the small
   // static set + any judgment SC that fired a definite NC). NOT a full conformance
   // rate — most SCs are needs-rendering/judgment and stay manual (residual risk).
-  conformancePct: number;
+  automaticPassRatePct: number;
   // Set once `verify --apply <adjudication>` has folded an AI adjudication of the manual
   // criteria back into the audit (src/adjudicate.ts). `stillManual` = criteria the agent
   // left as an explicit residual (needs a rendered DOM → `scan`, or genuinely undecidable).
@@ -1550,7 +1558,11 @@ export interface PackAuditResult {
    *  finding fires on when a rule maps to several (RGAA 9.2 AND 12.6 for one landmark miss). */
   findings: PackFinding[];
   residualRisks: ResidualRisk[];
-  conformancePct: number;
+  /** Engine-only pass rate over the pack's criteria. Not a conformity rate. */
+  automaticPassRatePct: number;
+  /** Whether a conformity rate may be published, and the rate when it may. Derived when the
+   *  document is written; readers derive it again rather than trust it. */
+  conformity: ConformityStatus;
   /** The canonical WCAG-keyed engine result. Internal plumbing, never rendered. */
   core: AuditResult;
 }

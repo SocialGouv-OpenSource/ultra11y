@@ -41,7 +41,7 @@ function auditFile(dir: string, over: Partial<AuditResult> = {}): string {
     guidelines: [],
     findings: [F()],
     residualRisks: [],
-    conformancePct: 50,
+    automaticPassRatePct: 50,
     ...over,
   };
   const p = join(dir, "audit.json");

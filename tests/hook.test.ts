@@ -175,7 +175,7 @@ function finding(over: Partial<Finding> = {}): Finding {
   } as Finding;
 }
 
-const auditWith = (findings: Finding[]) => () => ({ findings, conformancePct: 0 }) as unknown as AuditResult;
+const auditWith = (findings: Finding[]) => () => ({ findings, automaticPassRatePct: 0 }) as unknown as AuditResult;
 // The anti-loop marker lives in the OS temp dir and OUTLIVES the run, so a fixed session id
 // would make the end-to-end cases pass once and fail on every rerun. Keying the session on
 // the (fresh) repo path keeps runs independent while staying stable within one test.

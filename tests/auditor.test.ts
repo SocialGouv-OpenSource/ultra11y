@@ -58,7 +58,7 @@ const AUDIT: AuditResult = {
   criteria: [{ id: "1.1.1", guideline: "1.1", status: "NC", findings: [unit("x", "x").findings[0]!] }],
   findings: [unit("1.1.1", "x").findings[0]!],
   residualRisks: [],
-  conformancePct: 50,
+  automaticPassRatePct: 50,
 };
 
 describe("vocabularyFor", () => {

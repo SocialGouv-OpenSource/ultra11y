@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { PAGES_DIR } from "../src/snapshot.js";
 import type { AuditResult, PageResult, PageScope } from "../src/types.js";
 import { formatRate } from "../src/pages.js";
+import { ruled, threePages } from "./validated-audit.js";
 
 // The per-page REPORT (issue #4052): the grid answers "which criteria fail across pages?",
 // the report answers "what is the state of THIS page?". The tests below pin the two
@@ -191,13 +192,16 @@ describe("the index", () => {
     expect(sheet).toContain("12 occurrence");
   });
 
-  it("never prints a bare rate — every cell carries the denominator it was computed over", () => {
+  it("never prints a rate on a diagnosis — every page carries its counts, the open criteria included", () => {
     // The whole of issue #16 item 2: the index is the artefact people paste into a PR, and it
     // printed `100 %` next to three zeroes while its own sheet said two criteria out of 106 had
     // been assessed.
     const rows = md.split("\n").filter((l) => l.startsWith("| Page d'accueil |") || l.startsWith("| Contact |"));
     expect(rows.length).toBe(2);
-    for (const row of rows) expect(row).toMatch(/\| (?:\d+ %|—) \(\d+\/\d+\)(?: · (?:provisoire, )?\d+ à évaluer)? \|/);
+    for (const row of rows) {
+      expect(row).toMatch(/\| \d+ C \(dont \d+ NA\) · \d+ NC · \d+ à évaluer \|/);
+      expect(row).not.toContain("%");
+    }
   });
 
   it("renders `—`, never a number, for a page on which nothing was decided", () => {
@@ -211,23 +215,30 @@ describe("the index", () => {
     expect(formatRate(100, 23, 106)).toBe("100 % (23/106)");
   });
 
-  it("names the short rate column in both languages", () => {
-    expect(md).toContain("| Taux (conformes ÷ décidés) |");
+  it("names the counts column in both languages, and the rate column once the audit is validated", () => {
+    expect(md).toContain("| Critères |");
     const en = renderPagesIndex(result, derived, { standard: "rgaa", lang: "en" });
-    expect(en).toContain("| Rate (conforming ÷ decided) |");
+    expect(en).toContain("| Criteria |");
+    const human = ruled(threePages());
+    const rated = (lang: "fr" | "en") => renderPagesIndex(human, derivePages(human, human.scope.pages!), { standard: "rgaa", lang });
+    expect(rated("fr")).toContain("| Taux (conformes ÷ décidés) |");
+    expect(rated("en")).toContain("| Rate (conforming ÷ decided) |");
     // ...and the eight-column shape is unchanged, so the separator row still lines up.
     const header = md.split("\n").find((l) => l.startsWith("| Page |"))!;
     expect(header.split("|").length - 2).toBe(8);
   });
 
-  it("ANTI-DRIFT: the index cell and the sheet state the same rate over the same denominator", () => {
+  it("ANTI-DRIFT: the index cell and the sheet state the same rate over the same denominator, once validated", () => {
     // These were computed in two places and disagreed — the sheet said 2/106, the index said
-    // 100 %. One helper (`formatPageRate`) now feeds both; this is what stops them parting again.
-    for (const p of derived) {
-      const sheet = renderPageReport(result, p, { standard: "rgaa", lang: "fr" });
+    // 100 %. One helper (`pageStanding`) now feeds both; this is what stops them parting again.
+    const human = ruled(threePages());
+    const pages = derivePages(human, human.scope.pages!);
+    const index = renderPagesIndex(human, pages, { standard: "rgaa", lang: "fr" });
+    for (const p of pages) {
+      const sheet = renderPageReport(human, p, { standard: "rgaa", lang: "fr" });
       const fromSheet = /Taux de conformité de la page\*\* : \*\*([^*]+)\*\*/.exec(sheet);
       expect(fromSheet, `no rate line on the ${p.id} sheet`).toBeTruthy();
-      const row = md.split("\n").find((l) => l.startsWith(`| ${p.name} |`))!;
+      const row = index.split("\n").find((l) => l.startsWith(`| ${p.name} |`))!;
       expect(row).toContain(`| ${fromSheet![1]} |`);
     }
   });

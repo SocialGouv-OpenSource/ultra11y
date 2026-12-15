@@ -34,7 +34,7 @@ const audit = (over: Partial<AuditResult> = {}): AuditResult =>
     guidelines: [],
     findings: [],
     residualRisks: [],
-    conformancePct: 100,
+    automaticPassRatePct: 100,
     ...over,
   }) as unknown as AuditResult;
 
@@ -219,8 +219,8 @@ describe("per-page criterion status", () => {
     const pages = derivePages(r, PAGES);
     // Both 3.1.1 and 2.4.2 are `static`, so both are decided per page.
     // accueil: 1 C (2.4.2), 1 NC (3.1.1), 1 manual → 50%. contact: 2 C → 100%.
-    expect(pages.find((p) => p.id === "accueil")?.conformancePct).toBe(50);
-    expect(pages.find((p) => p.id === "contact")?.conformancePct).toBe(100);
+    expect(pages.find((p) => p.id === "accueil")?.automaticPassRatePct).toBe(50);
+    expect(pages.find((p) => p.id === "contact")?.automaticPassRatePct).toBe(100);
   });
 
   it("collects each page's own findings", () => {
@@ -275,20 +275,21 @@ describe("the rendered grid", () => {
     for (const token of ["NC", "C", "?"]) expect(md).toContain(token);
   });
 
-  it("prints the rate with its denominator, and `—` when nothing was decided", () => {
+  it("prints each page's criteria per status, and no rate when nothing was decided", () => {
     // A page whose criteria are all « à évaluer » decided nothing. The old arithmetic returned
     // 100 for that empty denominator, which is the mechanism behind a whole table of « 100 % ».
     const undecided = audit({ findings: [], criteria: [C("1.1.1", "manual"), C("1.4.3", "manual")] });
     const md = renderPageGrid(undecided, PAGES, "wcag", "en");
-    expect(md).toContain("— (0/2)");
+    expect(md).toContain("0 C (0 NA included) · 0 NC · 2 to assess");
     expect(md).not.toContain("100%");
     expect(md).not.toContain("100 %");
   });
 
-  it("still reports a real rate when criteria WERE decided", () => {
+  it("counts what was decided, without turning it into a percentage", () => {
     const decided = audit({ findings: [], criteria: [C("2.4.2", "C"), C("3.1.1", "C"), C("1.4.3", "manual")] });
     const md = renderPageGrid(decided, PAGES, "wcag", "en");
-    expect(md).toContain("100 % (2/3)");
+    expect(md).toContain("2 C (0 NA included) · 0 NC · 1 to assess");
+    expect(md).not.toMatch(/\d\s?%/);
   });
 
   it("reports the unattributed findings explicitly instead of dropping them", () => {

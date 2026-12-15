@@ -6,6 +6,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AuditResult, Finding, Lang, Severity } from "./types.js";
+import { conformityStatus, conformityText, runTally } from "./conformity.js";
+import { pageCounts } from "./pages.js";
 import { getSC, guidelineTitle, scTitle, techniques as scTechniques } from "./wcag.js";
 import {
   type StandardId,
@@ -13,7 +15,6 @@ import {
   loadPack,
   derivePackResults,
   isProvisionalJudgmentInapplicable,
-  packConformancePct,
   packTestIds,
   packTestsCited,
   standardLabel,
@@ -33,8 +34,8 @@ const L = {
     date: "Date",
     scope: "Périmètre",
     files: "fichier(s)",
-    rate: "Taux de réussite automatique",
-    note: "Backlog des corrections détectées automatiquement. Les critères « à évaluer » (rendu / jugement) sont adjugés par l'agent IA (`verify --manual`, de façon gatée), le rendu via `scan` (voir le rapport).",
+    criteria: "Critères",
+    rate: "Taux de conformité",
     none: "Aucune correction automatique à faire : le moteur statique n'a relevé aucune non-conformité.",
     sev: { bloquant: "Bloquant", majeur: "Majeur", mineur: "Mineur" } as Record<Severity, string>,
     fix: "Correction",
@@ -70,8 +71,8 @@ const L = {
     date: "Date",
     scope: "Scope",
     files: "file(s)",
-    rate: "Automatic static-check pass rate",
-    note: "Backlog of automatically-detected fixes. The “to assess” criteria (rendering / judgment) are adjudicated by the AI agent (`verify --manual`, gated), rendering via `scan` (see the report).",
+    criteria: "Criteria",
+    rate: "Conformity rate",
     none: "No automatic fix to do: the static engine found no non-conformity.",
     sev: { bloquant: "Blocking", majeur: "Major", mineur: "Minor" } as Record<Severity, string>,
     fix: "Fix",
@@ -211,18 +212,16 @@ export function guidanceExampleBlock(entries: GuidanceEntry[], lang: Lang): stri
   return [];
 }
 
-// `ratePct`: the pack-projection rate (packConformancePct over that standard's own
-// criteria), passed by pack callers so the PRD header matches the pack report's header
-// (and its own NC table) instead of the core WCAG `conformancePct`. Core callers pass
-// nothing — unchanged behavior.
-function header(r: AuditResult, lang: Lang, title: string, note: string = L[lang].note, ratePct?: number): string[] {
+function header(r: AuditResult, lang: Lang, title: string, note: string, standard: StandardId): string[] {
   const s = L[lang];
+  const t = runTally(r, standard);
   return [
     `# ${title}`,
     "",
     `- **${s.date}** : ${r.date}`,
     `- **${s.scope}** : ${r.scope.files} ${s.files} — ${r.scope.inputs.join(", ")}`,
-    `- **${s.rate}** : ${ratePct ?? r.conformancePct}%`,
+    `- **${s.criteria}** : ${pageCounts(t, lang)}`,
+    `- **${s.rate}** : ${conformityText(conformityStatus(r, standard), lang)}`,
     "",
     `> ${note}`,
     "",
@@ -341,8 +340,7 @@ export function toRuleOnSection(r: AuditResult, standard: StandardId, lang: Lang
 export function renderPrdDoc(r: AuditResult, lang: Lang = "en", standard: StandardId = "wcag"): string {
   const s = L[lang];
   const units = prdUnits(r, standard, lang);
-  const ratePct = isCore(standard) ? undefined : packConformancePct(derivePackResults(r, standard));
-  const out = header(r, lang, s.title(standardLabel(standard)), s.docNote, ratePct);
+  const out = header(r, lang, s.title(standardLabel(standard)), s.docNote, standard);
   if (!units.length) {
     out.push(s.none, "");
     return out.join("\n");

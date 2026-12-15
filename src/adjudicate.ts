@@ -257,7 +257,7 @@ export interface AdjudicationItem {
   citations?: (Evidence | string)[];
   // Non-normative good practices the agent noted on this criterion — folded back into the
   // audit as ADVISORY findings (grounded exactly like an NC finding, but never affecting
-  // status: they cannot flip the criterion to NC nor enter conformancePct). Optional.
+  // status: they cannot flip the criterion to NC nor enter automaticPassRatePct). Optional.
   recommendations?: AgentFinding[];
   // Who rules: "agent" (the default every worklist is written with) or "human" — a named
   // auditor adjudicating through the same worklist, who then also fills `auditor`. A human
@@ -1297,7 +1297,7 @@ function normativeRefResolves(ref: string | undefined, standard: StandardId, ite
 }
 
 /** Fold an adjudication file back into the audit. Returns a NEW AuditResult with the decided
- *  statuses, agent findings, recomputed conformancePct, a shrunk residual set, and the
+ *  statuses, agent findings, recomputed automaticPassRatePct, a shrunk residual set, and the
  *  `adjudicated` marker.
  *
  *  FAIL-CLOSED PER VERDICT, which is not the same thing as fail-closed per FILE. Every check
@@ -2199,7 +2199,7 @@ export function applyAdjudication(
 
   // Fold recommendations as ADVISORY findings on their criterion — status-neutral (they
   // ride alongside whatever verdict was applied, incl. C/NA/manual) and never enter NC or
-  // conformancePct. A separate pass so a `manual` item (which `continue`s above) still
+  // automaticPassRatePct. A separate pass so a `manual` item (which `continue`s above) still
   // gets its recommendations, and an NC item's reset `c.findings` keeps them appended last.
   for (const it of adj.items) {
     const c = critById.get(it.criteriaId);
@@ -2417,7 +2417,7 @@ function agentFinding(criteriaId: string, f: AgentFinding, advisory = false): Fi
   };
 }
 
-/** Recompute guideline tallies + conformancePct after statuses changed. Mirrors the
+/** Recompute guideline tallies + automaticPassRatePct after statuses changed. Mirrors the
  *  finalize() logic in src/audit.ts so an adjudicated audit is internally consistent. */
 export function recomputeTallies(a: AuditResult): void {
   for (const g of a.guidelines) {
@@ -2427,14 +2427,14 @@ export function recomputeTallies(a: AuditResult): void {
     g.na = inG.filter((c) => c.status === "NA").length;
     g.manual = inG.filter((c) => c.status === "manual").length;
   }
-  // `conformancePct` is labelled everywhere as the AUTOMATIC static-check pass rate, so an
+  // `automaticPassRatePct` is labelled everywhere as the AUTOMATIC static-check pass rate, so an
   // agent's C must not enter it — otherwise one adjudication pass turns a judgement into a
   // machine-verified number, which is exactly the claim the label denies. An agent NC does
   // count: a non-conformity is evidenced (grounded finding + normativeRef) and reporting
   // it lowers the rate, which is the safe direction.
   const decided = a.criteria.filter((c) => c.status === "NC" || (c.status === "C" && !isAdjudicated(c.decidedBy)));
   const conform = decided.filter((c) => c.status === "C").length;
-  a.conformancePct = decided.length === 0 ? 100 : Math.round((conform / decided.length) * 100);
+  a.automaticPassRatePct = decided.length === 0 ? 100 : Math.round((conform / decided.length) * 100);
 }
 
 const residualScanReason = () => "Rendering criterion — decide on the rendered DOM (`scan`).";

@@ -8,8 +8,9 @@
 // standard from the one it asked for.
 import { describe, expect, it } from "vitest";
 
-import { derivePages, pageScopesFrom, pageView, renderPageGrid } from "../src/pages.js";
-import { formatPageRate, pageCoverage, pageCriterionRows, pageRatePct, pagesForStandard } from "../src/pages-report.js";
+import { conformityStatus } from "../src/conformity.js";
+import { derivePages, pageCounts, pageScopesFrom, pageView, renderPageGrid } from "../src/pages.js";
+import { pageCoverage, pageCriterionRows, pageRate, pageStanding, pageTally, pagesForStandard } from "../src/pages-report.js";
 import { derivePackResults, loadPack } from "../src/standards/index.js";
 import type { AuditResult } from "../src/types.js";
 import { runAudit } from "../src/audit.js";
@@ -63,15 +64,15 @@ describe("the JSON output speaks the standard it was asked for", () => {
 // the WCAG core projection. So the grid printed 106 rows and then announced « 89 % (9/55) »,
 // while the same page's own dossier said 47/106. This grid is what `comment-kind: pages`
 // pastes onto a pull request, so it is the number people actually read.
-describe("the Markdown grid's rate is a summary of the grid, not of another standard", () => {
+describe("the Markdown grid's counts are a summary of the grid, not of another standard", () => {
   const result = auditWithPage();
   const scope = result.scope.pages ?? [];
 
-  const rateCell = (standard: "wcag" | "rgaa"): string => {
+  const countsCell = (standard: "wcag" | "rgaa"): string => {
     const line = renderPageGrid(result, scope, standard, "fr")
       .split("\n")
-      .find((l) => l.startsWith("| **Taux**"));
-    if (!line) throw new Error("the grid has no rate row");
+      .find((l) => l.startsWith("| **Critères**"));
+    if (!line) throw new Error("the grid has no counts row");
     return line;
   };
 
@@ -79,22 +80,23 @@ describe("the Markdown grid's rate is a summary of the grid, not of another stan
     const grid = renderPageGrid(result, scope, "rgaa", "fr");
     // One row per RGAA criterion…
     expect(grid.split("\n").filter((l) => /^\| \d+\.\d+ \|/.test(l)).length).toBe(106);
-    // …and a denominator that says so.
-    expect(rateCell("rgaa")).toMatch(/\(\d+\/\d+\)/);
-    expect(rateCell("rgaa")).not.toContain("/55)");
+    // …and counts that add up to them, not to the core's 55.
+    const [c, , nc, open] = [...countsCell("rgaa").matchAll(/\d+/g)].map(Number);
+    expect(c! + nc! + open!).toBe(106);
   });
 
   it("agrees with the per-page dossier, criterion for criterion", () => {
     const [page] = derivePages(result, scope);
     const rows = pageCriterionRows(result, page!, "rgaa", "fr");
     // The dossier's own numbers, rendered by its own helper, must be the ones in the grid.
-    expect(rateCell("rgaa")).toContain(formatPageRate(rows, "rgaa", "fr"));
+    expect(countsCell("rgaa")).toContain(pageStanding(rows, conformityStatus(result, "rgaa"), "fr"));
   });
 
-  it("leaves the core grid exactly as it was", () => {
+  it("counts the core grid over the core's own criteria", () => {
     const [page] = derivePages(result, scope);
-    expect(rateCell("wcag")).toContain(`(${page!.decided}/${page!.total})`);
-    expect(rateCell("wcag")).toContain("/55)");
+    const tally = pageTally(page!.criteria);
+    expect(tally.c + tally.nc + tally.manual).toBe(55);
+    expect(countsCell("wcag")).toContain(pageCounts(tally, "fr"));
   });
 });
 
@@ -164,7 +166,6 @@ describe("an RGAA projection puts EVERY criterion the pack declares through the 
     expect([...rows.map((r) => r.id)].sort()).toEqual([...declared].sort());
     const cov = pageCoverage(rows);
     expect(cov.total).toBe(106);
-    const pct = pageRatePct(rows, "rgaa");
-    expect(pct === null || (pct >= 0 && pct <= 100)).toBe(true);
+    expect(pageRate(rows, conformityStatus(result, "rgaa"))).toBeNull();
   });
 });

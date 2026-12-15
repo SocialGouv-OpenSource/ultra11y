@@ -47,7 +47,7 @@ const synthetic = (): AuditResult => ({
   ],
   findings: [finding("3.1.1", "html-lang-missing")],
   residualRisks: [],
-  conformancePct: 50,
+  automaticPassRatePct: 50,
 });
 
 describe("standards registry", () => {

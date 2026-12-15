@@ -167,18 +167,18 @@ describe("applyAdjudication — updates the audit + records provenance", () => {
   });
 
   it("keeps an agent C out of the AUTOMATIC pass rate, and lets an agent NC into it", () => {
-    // `conformancePct` is labelled everywhere as the automatic static-check rate. An
+    // `automaticPassRatePct` is labelled everywhere as the automatic static-check rate. An
     // adjudicated conformity is a judgement, however well gated, so it must not inflate
     // that number — otherwise one `judge` pass turns opinion into a machine-verified
     // figure. A non-conformity is evidenced, and lowering the rate is the safe direction.
     const audit = auditPage();
-    const before = audit.conformancePct;
+    const before = audit.automaticPassRatePct;
 
     const cleared = buildAdjudicationWorklist(audit).map((i) => clearWith(i, "assessed conforming from source"));
     const rC = applyAdjudication(audit, file(cleared));
     expect(rC.ok).toBe(true);
     expect(rC.audit.criteria.some((c) => c.status === "C" && c.decidedBy === "agent")).toBe(true);
-    expect(rC.audit.conformancePct).toBe(before);
+    expect(rC.audit.automaticPassRatePct).toBe(before);
 
     const accused = buildAdjudicationWorklist(audit).map((i) =>
       i.criteriaId === "2.4.4"
@@ -201,7 +201,7 @@ describe("applyAdjudication — updates the audit + records provenance", () => {
     );
     const rNC = applyAdjudication(audit, file(accused));
     expect(rNC.ok).toBe(true);
-    expect(rNC.audit.conformancePct).toBeLessThan(before);
+    expect(rNC.audit.automaticPassRatePct).toBeLessThan(before);
   });
 
   it("§5 shrinks to only still-manual items and keeps the '## 5.' heading", () => {

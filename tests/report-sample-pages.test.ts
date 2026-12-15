@@ -18,6 +18,7 @@ import { averageConformanceRate, renderPackReport } from "../src/report.js";
 import { PAGES_DIR, readSnapshots } from "../src/snapshot.js";
 import { loadPack } from "../src/standards/index.js";
 import type { AuditResult, Finding } from "../src/types.js";
+import { ruled } from "./validated-audit.js";
 
 /** Two sample pages, one journey state of the contact page and one captured route the sample
  *  does not declare. The state and the stray route both lack a title (RGAA 8.5): if they were
@@ -81,8 +82,11 @@ describe("sample pages, journey states and out-of-sample routes", () => {
     expect(scope.find((p) => p.kind === "journey-state")?.journey).toEqual({ name: "contact", step: 1 });
   });
 
+  // The same sample once named humans ruled it: the mean, and what it leaves out, are printed then.
+  const human = ruled(audit);
+
   it("takes the RGAA mean over the sample pages only, and counts what it leaves out", () => {
-    const avg = averageConformanceRate(audit, derived, "rgaa", "fr");
+    const avg = averageConformanceRate(human, derivePages(human, pagesOf(human)), "rgaa", "fr");
     expect(avg.pages.map((p) => p.id)).toEqual(["accueil", "contact"]);
     expect(avg.outside).toEqual({ states: 1, routes: 1 });
     // The rate formula is untouched: the mean of the two sample pages' own ratios.
@@ -119,8 +123,9 @@ describe("sample pages, journey states and out-of-sample routes", () => {
     expect(md).toContain("- **Pages auditées** : 2 — accueil, contact");
     expect(md).toContain("- **Routes hors échantillon** : 1 — archives");
     expect(md).toContain("- **États de parcours** : 1 — contact-01-click-button-envoyer");
-    expect(md).toContain("des 2 pages de l'échantillon");
-    expect(md).toContain("hors moyenne : 1 état(s) de parcours, 1 route(s) hors échantillon");
+    const rated = renderPackReport(human, loadPack("rgaa"), "fr");
+    expect(rated).toContain("des 2 pages de l'échantillon");
+    expect(rated).toContain("hors moyenne : 1 état(s) de parcours, 1 route(s) hors échantillon");
     // Their findings still count against the criterion — and are located on the labelled entry.
     expect(md).toMatch(
       /RGAA 8\.5 — [^\n]*\| 2 \| [^\n]*archives \(hors échantillon\)[^\n]*contact-01-click-button-envoyer \(état de parcours — contact, étape 1\)/,
@@ -131,7 +136,7 @@ describe("sample pages, journey states and out-of-sample routes", () => {
     const md = renderPackReport(audit, loadPack("rgaa"), "en");
     expect(md).toContain("- **Pages audited** : 2 — accueil, contact");
     expect(md).toContain("- **Journey states** : 1");
-    expect(md).toContain("left out of the mean: 1 journey state(s), 1 route(s) outside the sample");
+    expect(renderPackReport(human, loadPack("rgaa"), "en")).toContain("left out of the mean: 1 journey state(s), 1 route(s) outside the sample");
   });
 
   it("counts the same way in the pages index", () => {

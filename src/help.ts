@@ -130,7 +130,8 @@ Commands:
              settles — the engine's own rule applicability, not a reading of the
              wording. RGAA: 104 of 106 need more than source to earn C.
   check      Integrity gate on a produced report: every cited criterion resolves,
-             every NA is justified, sections + pass-rate maths are well-formed.
+             every NA is justified, the sections are there, and no conformity rate or
+             level is published unless named humans validated the whole grid.
              --standard tells it which id grammar/registry to validate against.
   verify     Adversarial claim↔criterion worklist, then (--apply) gate on
              refuted/unsupported claims. Covers BOTH directions: the report's
@@ -238,11 +239,12 @@ Commands:
   serve      The audit results as a small local site: every audit found in --in
              (default: audits; any current audit JSON up to three levels deep, so
              dated copies like audits/2026-09-01/audit-latest.json form the HISTORY),
-             each with its dashboard and grid of the 106 criteria, the conformity
-             rate and the mean page rate (the report's own figures), one sheet per
-             page with its screenshot, the journeys, the component snapshots and its
-             files; and, between two successive audits, the evolution: each criterion
-             whose status changed and the rate change in points. Read-only, node:http
+             each with its dashboard and grid of the 106 criteria, the criteria per
+             status (and the conformity rates once named humans validated the whole
+             grid, the report's own figures), one sheet per page with its screenshot,
+             the journeys, the component snapshots and its files; and, between two
+             successive audits, the evolution: each criterion whose status changed, and
+             the rate change in points between two validated audits. Read-only, node:http
              only, bound to 127.0.0.1 (--host to open it), on --port (default 4711;
              the next free port when busy). It serves files from the audits dir,
              .ultra11y/pages and .ultra11y/render-snapshots only, never lists a
@@ -658,8 +660,9 @@ Commandes :
              lecture de l'intitulé. RGAA : 104 sur 106 demandent plus que le source pour
              obtenir C.
   check      Barrière d'intégrité sur un rapport produit : chaque critère cité se
-             résout, chaque NA est justifié, les sections et le calcul des taux sont
-             bien formés. --standard indique la grammaire d'identifiants/le registre à
+             résout, chaque NA est justifié, les sections sont là, et aucun taux ni
+             niveau de conformité n'est publié sans validation humaine de toute la
+             grille. --standard indique la grammaire d'identifiants/le registre à
              utiliser pour valider.
   verify     Liste de travail contradictoire affirmation↔critère, puis (--apply)
              barrière sur les affirmations réfutées/non étayées. Couvre les DEUX sens :
@@ -781,11 +784,12 @@ Commandes :
              trouvé dans --in (par défaut : audits ; tout JSON d'audit courant jusqu'à
              trois niveaux de profondeur, si bien que des copies datées comme
              audits/2026-09-01/audit-latest.json forment l'HISTORIQUE), chacun avec son
-             tableau de bord et sa grille des 106 critères, le taux de conformité et le
-             taux moyen par page (les chiffres du rapport lui-même), une fiche par page
-             avec sa capture d'écran, les parcours, les instantanés de composants et ses
-             fichiers ; et, entre deux audits successifs, l'évolution : chaque critère
-             dont le statut a changé et l'écart de taux en points. Lecture seule,
+             tableau de bord et sa grille des 106 critères, les critères par
+             statut (et les taux de conformité, ceux du rapport, quand des auditeurs
+             nommés ont validé toute la grille), une fiche par page avec sa capture
+             d'écran, les parcours, les instantanés de composants et ses fichiers ; et,
+             entre deux audits successifs, l'évolution : chaque critère dont le statut a
+             changé, et l'écart de taux en points entre deux audits validés. Lecture seule,
              node:http uniquement, lié à 127.0.0.1 (--host pour l'ouvrir), sur --port
              (4711 par défaut ; le port libre suivant s'il est occupé). Il ne sert que
              des fichiers du dossier audits, de .ultra11y/pages et de

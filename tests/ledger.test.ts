@@ -157,7 +157,7 @@ describe("replayLedger — parity with the adjudicated audit, without a model", 
     const replayed = applyAdjudication(fresh, rp.adj, { cwd: process.cwd(), residualReasons: rp.residualReasons });
 
     expect(gridOf(replayed.audit)).toBe(gridOf(applied.audit));
-    expect(replayed.audit.conformancePct).toBe(applied.audit.conformancePct);
+    expect(replayed.audit.automaticPassRatePct).toBe(applied.audit.automaticPassRatePct);
     expect(replayed.audit.residualRisks.length).toBe(applied.audit.residualRisks.length);
     expect(replayed.applied).toBe(applied.applied);
     expect(replayed.rejected).toBe(0);

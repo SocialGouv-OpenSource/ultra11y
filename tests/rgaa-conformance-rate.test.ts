@@ -2,7 +2,7 @@
 //
 // egapro's run 33416093626 published « Taux de réussite automatique : 17 % » above a grid
 // reading 91 C / 10 NC / 32 NA / 5 à évaluer. Both are arithmetically correct — 17 % is
-// `packConformancePct`, which counts only the conformities NO agent ruled on (2 out of 12) —
+// `packAutomaticPassRatePct`, which counts only the conformities NO agent ruled on (2 out of 12) —
 // and the headline is still not defensible: a reader takes away 17 % from a document whose own
 // table says nine tenths of the criteria pass.
 //
@@ -14,8 +14,8 @@
 // Three properties follow, and each is a way to publish a wrong number:
 //   • NA leaves the DENOMINATOR — it never was a fourth column here, so it has to be
 //     subtracted from both halves rather than ignored;
-//   • the rate is PROVISIONAL while criteria are open, because an open criterion sits in the
-//     denominator and not in the numerator: the number can only go up;
+//   • there is NO rate while criteria are open or were not decided by a named human: an open
+//     criterion sits in the denominator and not in the numerator (#243, src/conformity.ts);
 //   • the formula is NAMED beside the number, so nobody has to guess which of the three it is.
 import { describe, expect, it } from "vitest";
 
@@ -23,9 +23,11 @@ import { runAudit } from "../src/audit.js";
 import { conformanceRate, renderPackReport, reportTotals } from "../src/report.js";
 import { checkReport } from "../src/check.js";
 import { loadPack } from "../src/standards/index.js";
+import { ruled, threePages } from "./validated-audit.js";
 
 const FIX = new URL("./fixtures/", import.meta.url).pathname;
 const audit = runAudit({ inputs: [`${FIX}non-conforming/bad.html`] });
+const validated = ruled(threePages());
 
 describe("the official RGAA formula", () => {
   it("excludes the non-applicable criteria from BOTH halves", () => {
@@ -41,7 +43,7 @@ describe("the official RGAA formula", () => {
     });
   });
 
-  it("is provisional exactly while a criterion is open", () => {
+  it("counts the criteria still open", () => {
     expect(conformanceRate({ c: 91, nc: 10, na: 32, manual: 5 }).open).toBe(5);
     expect(conformanceRate({ c: 96, nc: 10, na: 32, manual: 0 }).open).toBe(0);
   });
@@ -51,8 +53,8 @@ describe("the official RGAA formula", () => {
   });
 });
 
-describe("the pack report leads with it", () => {
-  const md = renderPackReport(audit, loadPack("rgaa"), "fr");
+describe("the pack report leads with it, once the audit is validated", () => {
+  const md = renderPackReport(validated, loadPack("rgaa"), "fr");
   const t = reportTotals([]);
 
   it("prints the conformity rate, its formula and its two operands", () => {
@@ -61,8 +63,10 @@ describe("the pack report leads with it", () => {
     expect(md).toMatch(/\(\d+ ÷ \d+\)/);
   });
 
-  it("says the rate is provisional while criteria are open", () => {
-    expect(md).toMatch(/provisoire/i);
+  it("has no rate, not even a provisional one, while criteria are open", () => {
+    const open = renderPackReport(audit, loadPack("rgaa"), "fr");
+    expect(open).toMatch(/\*\*Taux de conformité RGAA[^\n]*\*\* : non validé — taux indisponible/);
+    expect(open).not.toMatch(/provisoire|critères validés ÷/i);
   });
 
   it("separates C, NC, NA and « à évaluer » in a decided count", () => {
@@ -73,16 +77,17 @@ describe("the pack report leads with it", () => {
     expect(md).toMatch(/Provenance des décisions/);
   });
 
-  it("keeps the automatic rate, with its own numerator and denominator, below the headline", () => {
+  it("keeps what the engine decided alone as counts, below the headline, never as a rate", () => {
     const headline = md.indexOf("Taux de conformité RGAA");
-    const automatic = md.indexOf("Taux de réussite automatique");
+    const automatic = md.split("\n").find((l) => l.includes("Vérifications automatiques (moteur seul)"))!;
     expect(headline).toBeGreaterThan(-1);
-    expect(automatic).toBeGreaterThan(headline);
-    expect(md.slice(automatic, automatic + 200)).toMatch(/\(\d+ ÷ \d+\)/);
+    expect(md.indexOf(automatic)).toBeGreaterThan(headline);
+    expect(automatic).toMatch(/\d+ critère\(s\) validé\(s\) sans jugement, \d+ non conforme\(s\)/);
+    expect(automatic).not.toContain("%");
   });
 
   it("does the same in English", () => {
-    const en = renderPackReport(audit, loadPack("rgaa"), "en");
+    const en = renderPackReport(validated, loadPack("rgaa"), "en");
     expect(en).toMatch(/RGAA 4\.1\.2 conformity rate/);
     expect(en).toMatch(/validated criteria ÷ applicable criteria/);
   });
@@ -95,14 +100,14 @@ describe("the pack report leads with it", () => {
 });
 
 describe("`check` verifies every rate it finds against the synthesis table", () => {
-  it("accepts a pack report whose two rates both follow from the grid", () => {
-    const md = renderPackReport(audit, loadPack("rgaa"), "fr");
+  it("accepts a pack report whose rates follow from the grid", () => {
+    const md = renderPackReport(validated, loadPack("rgaa"), "fr");
     const r = checkReport(md, "rgaa", "fr");
     expect(r.issues.filter((i) => /[Tt]aux/.test(i))).toEqual([]);
   });
 
   it("rejects a headline rate that does not follow from it", () => {
-    const md = renderPackReport(audit, loadPack("rgaa"), "fr").replace(/(Taux de conformité RGAA[^\n]*?: )\d+%/, "$199%");
-    expect(checkReport(md, "rgaa", "fr").issues.some((i) => /[Tt]aux/.test(i))).toBe(true);
+    const md = renderPackReport(validated, loadPack("rgaa"), "fr").replace(/(Taux de conformité RGAA[^\n]*?: )\d+%/, "$199%");
+    expect(checkReport(md, "rgaa", "fr").issues).toEqual([expect.stringContaining("Taux incohérent avec les opérandes")]);
   });
 });

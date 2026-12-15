@@ -27,7 +27,7 @@ describe("runAudit — non-conforming page", () => {
   });
 
   it("conformance is below 100% and findings are present", () => {
-    expect(r.conformancePct).toBeLessThan(100);
+    expect(r.automaticPassRatePct).toBeLessThan(100);
     expect(r.findings.length).toBeGreaterThan(5);
     expect(r.findings.every((f) => f.file.endsWith("bad.html"))).toBe(true);
   });
@@ -51,7 +51,7 @@ describe("runAudit — conforming page", () => {
 
   it("finds no non-conformity and reports 100% automatic conformance", () => {
     expect(r.findings).toHaveLength(0);
-    expect(r.conformancePct).toBe(100);
+    expect(r.automaticPassRatePct).toBe(100);
     expect(r.criteria.some((c) => c.status === "NC")).toBe(false);
   });
 

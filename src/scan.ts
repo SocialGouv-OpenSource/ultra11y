@@ -663,7 +663,7 @@ export function recomputeTallies(merged: AuditResult): void {
   // human/model judgments as automatic checks.
   const decided = merged.criteria.filter((c) => c.status === "NC" || (c.status === "C" && !isAdjudicated(c.decidedBy)));
   const conform = decided.filter((c) => c.status === "C").length;
-  merged.conformancePct = decided.length === 0 ? 100 : Math.round((conform / decided.length) * 100);
+  merged.automaticPassRatePct = decided.length === 0 ? 100 : Math.round((conform / decided.length) * 100);
   merged.findings.sort((a, b) => sevRank[b.severity] - sevRank[a.severity]);
 }
 

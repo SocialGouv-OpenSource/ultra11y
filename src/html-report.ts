@@ -31,13 +31,13 @@ import {
   type PageResolver,
   pageResolver,
 } from "./pages.js";
-import { formatPageRate, pageCriterionRows, pageTally } from "./pages-report.js";
+import { conformityNotice, conformityProof, conformityStatus, unavailableLabel } from "./conformity.js";
+import { pageCriterionRows, pageRate, pageStanding, pageTally } from "./pages-report.js";
 import { partitionUnits, prdUnits, type PrdUnit } from "./prd.js";
 import {
   automationOverview,
   ownerLabel,
   averageConformanceRate,
-  conformanceRate,
   documentsModel,
   packReportGroups,
   reportCoverage,
@@ -95,7 +95,6 @@ const T = {
     pagesTitle: "Rapport page par page",
     date: "Date",
     files: "fichiers",
-    rate: "réussite automatique",
     conformityRate: "de conformité (critères validés ÷ applicables)",
     synthesis: "Synthèse",
     synthCaption: (h: string) => `Nombre de critères par statut, regroupés par ${h}.`,
@@ -107,7 +106,7 @@ const T = {
     notApplicable: "NA",
     toAssess: "À évaluer",
     group: "Groupe",
-    coverage: (d: number, t: number) => `Couverture : ${d}/${t} critère(s) décidé(s). Le taux ne porte que sur eux et ne dit rien des ${t - d} autres.`,
+    coverage: (d: number, t: number) => `Couverture : ${d}/${t} critère(s) décidé(s), ${t - d} à évaluer. Une couverture n'est pas un taux de conformité.`,
     ncTitle: "Non-conformités",
     ncCaption: "Une entrée par critère non conforme.",
     // NOT « par le moteur statique ». This document is also rendered for a run that captured
@@ -115,7 +114,7 @@ const T = {
     // naming one tier there tells the reader the other two did not happen.
     noNc: "Aucune non-conformité relevée sur ce périmètre. Les critères « à évaluer » restent à trancher.",
     recTitle: "Recommandations (non normatives)",
-    recNote: "Bonnes pratiques sans test normatif en échec : elles ne rendent aucun critère non conforme et n'entrent pas dans le taux.",
+    recNote: "Bonnes pratiques sans test normatif en échec : elles ne rendent aucun critère non conforme.",
     occurrences: "Occurrences",
     occCaption: (id: string) => `Occurrences du critère ${id}.`,
     where: "Emplacement",
@@ -123,11 +122,14 @@ const T = {
     what: "Constat",
     evidence: "Preuve",
     perPage: "Bilan page par page",
-    perPageCaption: "Taux et constats par page, avec la base sur laquelle chaque page a été jugée.",
+    perPageCaption: "Critères par statut pour chaque page (ou son taux, une fois l'audit validé), avec la base sur laquelle elle a été jugée.",
+    counts: "Critères",
+    decided: (d: number, t: number) => `${d}/${t} critères décidés`,
     page: "Page",
     url: "URL",
     basis: "Base",
-    pageRate: "Taux",
+    pageRate: "Taux de conformité",
+    notValidated: "non validé — taux indisponible",
     sheet: "Fiche",
     grid: "Grille des critères",
     gridCaption: (n: string) => `Statut de chaque critère pour la page ${n}.`,
@@ -162,7 +164,6 @@ const T = {
     pagesTitle: "Page-by-page report",
     date: "Date",
     files: "files",
-    rate: "automatic pass rate",
     conformityRate: "conformity (validated ÷ applicable criteria)",
     synthesis: "Synthesis",
     synthCaption: (h: string) => `Criteria count per status, grouped by ${h}.`,
@@ -174,12 +175,12 @@ const T = {
     notApplicable: "NA",
     toAssess: "To assess",
     group: "Group",
-    coverage: (d: number, t: number) => `Coverage: ${d}/${t} criteria decided. The rate covers only those and says nothing about the other ${t - d}.`,
+    coverage: (d: number, t: number) => `Coverage: ${d}/${t} criteria decided, ${t - d} to assess. Coverage is not a conformity rate.`,
     ncTitle: "Non-conformities",
     ncCaption: "One entry per non-conforming criterion.",
     noNc: "No non-conformity found in this scope. The criteria left to assess are still open.",
     recTitle: "Recommendations (non-normative)",
-    recNote: "Good practices with no failing normative test: they never make a criterion non-conforming and do not enter the rate.",
+    recNote: "Good practices with no failing normative test: they never make a criterion non-conforming.",
     occurrences: "Occurrences",
     occCaption: (id: string) => `Occurrences of criterion ${id}.`,
     where: "Location",
@@ -187,11 +188,14 @@ const T = {
     what: "Finding",
     evidence: "Evidence",
     perPage: "Page-by-page scoreboard",
-    perPageCaption: "Rate and findings per page, with the basis each page was judged on.",
+    perPageCaption: "Criteria per status for each page (or its rate, once the audit is validated), with the basis it was judged on.",
+    counts: "Criteria",
+    decided: (d: number, t: number) => `${d}/${t} criteria decided`,
     page: "Page",
     url: "URL",
     basis: "Basis",
-    pageRate: "Rate",
+    pageRate: "Conformity rate",
+    notValidated: "not validated — rate unavailable",
     sheet: "Sheet",
     grid: "Criteria grid",
     gridCaption: (n: string) => `Each criterion's status for the ${n} page.`,
@@ -230,36 +234,28 @@ function ticks(text: string): Run[] {
 
 const stdName = (standard: StandardId): string => (isCore(standard) ? "WCAG 2.2 AA" : loadPack(standard).name);
 
-/** The run's identity line, and the rate WITH its denominator and its agent mark. */
+/** The run's identity line: the conformity rate with its operands once the audit is validated, and
+ *  « not validated » with the coverage until then. */
 function headline(result: AuditResult, standard: StandardId, lang: Lang): { runs: Run[]; agentRuled: boolean; decided: number; total: number } {
   const t = T[lang];
   const core = isCore(standard);
   const groups = core ? reportGroups(result, lang) : packReportGroups(result, loadPack(standard), lang);
   const { decided, total } = reportCoverage(groups);
   const agentRuled = groups.some((g) => g.rows.some((r) => r.decidedBy === "agent" && r.status === "C"));
-  // ONE SET, NOT TWO. The denominator was read off the PACK's derived criteria while the
-  // percentage stayed `result.conformancePct`, which is the CORE audit's ratio over the WCAG
-  // success criteria — so « 29 % (101/106) » described a rate over 55 criteria and a coverage
-  // over 106, side by side, as though they were one measurement.
-  //
-  // A pack dashboard now shows the standard's own conformity rate, the same number and the
-  // same formula the Markdown report leads with (src/report.ts `conformanceRate`), so the two
-  // documents cannot state different figures for the same run.
-  // AND ITS OWN OPERANDS. Half-fixing this was worse than not: the percentage became the
-  // standard's conformity rate while the parenthesis kept `decided/total`, so the header read
-  // « 80 % (101/106) » — a rate over 74 applicable criteria beside a coverage over 106, which
-  // is the very mismatch the fix was for. A rate is published with the two numbers it was
-  // computed from or it is not checkable.
-  const rate = core ? null : conformanceRate(reportTotals(groups));
-  const pct = rate ? rate.pct : result.conformancePct;
-  const num = rate ? rate.validated : decided;
-  const den = rate ? rate.applicable : total;
+  // The rate, or the words that replace it, comes from the same answer the Markdown report prints
+  // (src/conformity.ts) — published with the two numbers it was computed from, never with another
+  // measurement's denominator.
+  const conformity = conformityStatus(result, standard);
   return {
     runs: [
       { text: result.date, mono: true },
       { text: ` · ${result.scope.files} ${t.files} · ` },
-      { text: `${formatRate(den === 0 ? null : pct, num, den)}${agentRuled ? "*" : ""}`, strong: true },
-      { text: ` ${core ? t.rate : t.conformityRate}` },
+      ...(conformity.status === "available"
+        ? [
+            { text: formatRate(conformity.pct, conformity.validated, conformity.applicable), strong: true },
+            { text: ` ${t.conformityRate} · ${conformityProof(conformity, lang)}` },
+          ]
+        : [{ text: unavailableLabel(conformity, lang), strong: true }, { text: ` · ${t.decided(decided, total)}` }]),
     ],
     agentRuled,
     decided,
@@ -275,8 +271,12 @@ function summaryBlocks(result: AuditResult, standard: StandardId, lang: Lang): B
   const resolver = pageResolver(result);
   const { nc, advisory } = partitionUnits(prdUnits(result, standard, lang));
   // The RGAA « taux moyen », computed exactly as the Markdown report computes it.
-  const average = !core && resolver.pages.length ? averageConformanceRate(result, derivePages(result, resolver.pages), standard, lang) : undefined;
-  const m = summaryModel(lang, standardLabel(standard), standard, reportTotals(groups), nc, advisory.length, resolver, average);
+  const conformity = conformityStatus(result, standard);
+  const average =
+    conformity.status === "available" && resolver.pages.length
+      ? averageConformanceRate(result, derivePages(result, resolver.pages), standard, lang, conformity)
+      : undefined;
+  const m = summaryModel(lang, standardLabel(standard), standard, reportTotals(groups), nc, advisory.length, conformity, resolver, average);
   const out: Block[] = [
     { kind: "heading", level: 2, text: m.title, id: "summary" },
     { kind: "para", runs: [{ text: m.headline[0], strong: true }, ...ticks(` ${m.headline[1]}`)] },
@@ -509,16 +509,15 @@ export function scoreboardBlocks(result: AuditResult, standard: StandardId, lang
   const scope = pagesOf(result);
   if (!scope.length) return [];
   const derived = derivePages(result, scope);
-  // Through the standard-aware helpers, exactly like `renderPageRates` in src/report.ts:
-  // `PageResult.conformancePct` is the WCAG core projection, so under a pack this cell used to
-  // quote a rate out of 55 beside a document counting 106.
+  // Through the standard-aware helpers, exactly like `renderPageRates` in src/report.ts.
+  const conformity = conformityStatus(result, standard);
   const rows = derived.map((p) => {
     const criteria = pageCriterionRows(result, p, standard, lang);
     return [
       { text: `${pageLabel(p, lang)}${p.auth ? " 🔒" : ""}`, ...(sheetHref ? { href: sheetHref(p.id) } : {}) },
       { text: p.url, mono: true },
       { text: basisLabel(p.basis, lang) },
-      { text: formatPageRate(criteria, standard, lang), align: "end" as const },
+      { text: pageStanding(criteria, conformity, lang), align: "end" as const },
     ];
   });
   const out: Block[] = [
@@ -526,9 +525,10 @@ export function scoreboardBlocks(result: AuditResult, standard: StandardId, lang
     {
       kind: "table",
       caption: t.perPageCaption,
-      columns: [{ text: t.page }, { text: t.url }, { text: t.basis }, { text: t.pageRate, align: "end" }],
+      columns: [{ text: t.page }, { text: t.url }, { text: t.basis }, { text: conformity.status === "available" ? t.pageRate : t.counts, align: "end" }],
       rows,
     },
+    { kind: "note", tone: "info", runs: ticks(conformityNotice(conformity, lang)) },
   ];
   const orphans = unattributedFindings(result).filter((f) => !f.advisory).length;
   if (orphans) out.push({ kind: "note", tone: "warn", runs: ticks(unattributedNote(orphans, lang)) });
@@ -577,6 +577,7 @@ function pageGridBlocks(result: AuditResult, page: PageResult, standard: Standar
   const rows = pageCriterionRows(result, page, standard, lang);
   if (!rows.length) return [];
   const tally = pageTally(rows);
+  const conformity = conformityStatus(result, standard);
   const table: Block = { kind: "table", caption: t.gridCaption(page.name), columns: [{ text: t.criterion }, { text: t.status }], rows: [] };
   let group = "";
   for (const row of rows) {
@@ -593,7 +594,7 @@ function pageGridBlocks(result: AuditResult, page: PageResult, standard: Standar
       kind: "para",
       runs: [
         { text: `${t.pageRate} : `, strong: true },
-        { text: formatPageRate(rows, standard, lang), strong: true },
+        { text: pageRate(rows, conformity) ? pageStanding(rows, conformity, lang) : t.notValidated, strong: true },
       ],
     },
     { kind: "para", runs: [{ text: t.tally(tally.c, tally.nc, tally.na, tally.manual) }] },

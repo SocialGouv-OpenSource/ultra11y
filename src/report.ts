@@ -28,7 +28,6 @@ import { resolveMessage, resolveRemediation } from "./messages.js";
 import {
   basisLabel,
   derivePages,
-  formatPackPageRate,
   occurrencesByPage,
   type OffPageKind,
   packPageRate,
@@ -42,7 +41,8 @@ import {
 } from "./pages.js";
 import { humanNotes } from "./sample-propose.js";
 import { PAGES_DIR, pageScreenshot } from "./snapshot.js";
-import { conformanceRate, type ConformanceRate, formatPageRate, pageCriterionRows, pageTally } from "./pages-report.js";
+import { conformanceRate, type ConformanceRate, pageCriterionRows, pageRate, pageStanding, pageTally } from "./pages-report.js";
+import { type ConformityStatus, conformityNotice, conformityProof, conformityStatus, runTally, unavailableReason } from "./conformity.js";
 
 export { conformanceRate, type ConformanceRate };
 import { mdLink, mdText } from "./md.js";
@@ -59,7 +59,7 @@ import {
   isProvisionalJudgmentInapplicable,
   localize,
   packCriteriaForFinding,
-  packConformancePct,
+  packAutomaticPassRatePct,
   packTestIds,
   titlePlain as packTitlePlain,
   themeName,
@@ -105,12 +105,12 @@ const L = {
       `moteur statique + tier rendu — ${pages} page(s) capturée(s) auditée(s) sur leur DOM réel${adjudicated > 0 ? `, ${adjudicated} critère(s) de jugement adjugé(s) par l'agent IA (gaté)` : ", aucun critère de jugement adjugé"}`,
     scope: "Périmètre",
     files: "fichier(s)",
-    rate: "Taux de réussite automatique (vérifications statiques)",
-    rateNote: "sous-ensemble décidable par la machine : C ÷ (C + NC)",
+    automatic: "Vérifications automatiques (moteur seul)",
+    automaticNote: (c: number, nc: number) => `${c} critère(s) validé(s) sans jugement, ${nc} non conforme(s) — ce n'est pas un taux de conformité`,
     // THE HEADLINE OF A COUNTRY-STANDARD DELIVERABLE. Worded as the standard words it, with
     // both operands in the open — a reader who cannot recompute the number cannot defend it.
     conformanceRate: (std: string) => `Taux de conformité ${std}`,
-    conformanceProvisional: "provisoire",
+    validation: "Validation",
     averageRate: "Taux moyen de conformité",
     averageRateOf: averageOfFr,
     averageRateFact: (pct: number, n: number) => `${pct} % — ${averageOfFr(n)}`,
@@ -118,20 +118,15 @@ const L = {
     averageRateExcluded: (k: number) => ` ; ${k} page(s) sans critère décidé, hors moyenne`,
     averageRateOutside: (states: number, routes: number) =>
       ` ; hors moyenne : ${[states ? `${states} état(s) de parcours` : "", routes ? `${routes} route(s) hors échantillon` : ""].filter(Boolean).join(", ")}`,
-    averageRateOpen: (k: number) => ` ; ${k} critère(s) encore à évaluer sur ces pages, hors des taux`,
     conformanceNone: (na: number) =>
       `non calculable — aucun critère applicable dans ce périmètre (${na} critère(s) conforme(s) faute de sujet, aucun autre décidé ni ouvert). Un dénominateur vide n'est pas un taux de 100 %.`,
-    conformanceFormula: (v: number, a: number) => `critères validés ÷ critères applicables (${v} ÷ ${a})`,
     conformanceNa: (na: number) => `${na} critère(s) non applicable(s) exclu(s) du dénominateur`,
-    conformanceOpen: (open: number) =>
-      `${open} critère(s) encore à évaluer, comptés au dénominateur et pas au numérateur — le taux publié est donc un plancher`,
     decidedLine: "Décidés",
     decidedNote: (c: number, nc: number, na: number, open: number) =>
       `${c} conforme(s), ${nc} non conforme(s), ${na} conforme(s) faute de sujet, ${open} à évaluer`,
     provenance: "Provenance des décisions",
     provenanceNote: (engine: number, scan: number, agent: number, human = 0) =>
       `${engine} moteur · ${scan} navigateur · ${agent} adjudication${human ? ` · ${human} auditeur humain` : ""}`,
-    autoRateNote: (c: number, d: number) => `critères validés par le moteur seul ÷ critères décidés sans l'agent (${c} ÷ ${d})`,
     warn: "Ce rapport couvre le sous-ensemble de critères vérifiables automatiquement. Les critères « à évaluer » (rendu / jugement) sont adjugés par l'agent IA (`verify --manual`, de façon gatée) ; le rendu passe par `scan` (voir la section 5).",
     derived: (std: string) =>
       `Rapport ${std}. Chaque critère est jugé sur ses propres tests ; la vérification d'intégrité (\`check\`/\`verify\`) opère sur le même périmètre.`,
@@ -150,19 +145,19 @@ const L = {
     cTitle: "3. Critères conformes (C)",
     cAgentTitle: "Conformes par adjudication de l'agent (jugement, non prouvé par le moteur)",
     cAgentNote:
-      "Ces critères ont été tranchés par l'agent IA à partir des évidences citées, non décidés par le moteur déterministe. Ils sont gatés (chaque verdict cite une évidence résolvable) mais restent un jugement : ils ne sont pas comptés dans le taux de réussite automatique ci-dessus.",
+      "Ces critères ont été tranchés par l'agent IA à partir des évidences citées, non décidés par le moteur déterministe. Ils sont gatés (chaque verdict cite une évidence résolvable) mais restent un jugement d'IA, qui ne vaut pas validation : aucun taux de conformité n'en est tiré.",
     cHumanTitle: "Conformes par décision de l'auditeur (jugement humain, non prouvé par le moteur)",
     cHumanNote:
-      "Ces critères ont été tranchés par un auditeur humain nommé, à partir des évidences citées et sous le même gate que l'agent (chaque verdict cite une évidence résolvable). L'auditeur est le second lecteur : ces verdicts ne passent pas par la contre-expertise automatique (`verify --report`), et ne sont pas comptés dans le taux de réussite automatique.",
-    pageRatesTitle: "Taux par page",
-    pageRatesNote: "Une ligne par page : la base sur laquelle elle a été jugée, et son taux avec le dénominateur sur lequel il est calculé.",
+      "Ces critères ont été tranchés par un auditeur humain nommé, à partir des évidences citées et sous le même gate que l'agent (chaque verdict cite une évidence résolvable). L'auditeur est le second lecteur : ces verdicts ne passent pas par la contre-expertise automatique (`verify --report`).",
+    pageRatesTitle: "Critères par page",
+    pageRatesNote: "Une ligne par page : la base sur laquelle elle a été jugée, et ses critères par statut.",
     pageCol: "Page",
     urlCol: "URL",
     basisCol: "Base",
-    rateCol: "Taux",
+    countsCol: "Critères",
     conformanceCol: "Taux de conformité (conformes ÷ décidés)",
     pageRatesNotePack:
-      "Une ligne par page auditée : son adresse et son taux de conformité — critères conformes ÷ critères décidés (conformes + non conformes) sur cette page, entre parenthèses. Les critères encore à évaluer n'y entrent pas : ils sont comptés à côté, et le taux reste provisoire tant qu'il en reste. Le « taux moyen de conformité » de l'en-tête est la moyenne de ces taux.",
+      "Une ligne par page auditée : son adresse et son taux de conformité — critères conformes ÷ critères décidés (conformes + non conformes) sur cette page, entre parenthèses. Le « taux moyen de conformité » de l'en-tête est la moyenne de ces taux.",
     naTitle: "4. Critères conformes faute de sujet",
     naNote:
       "Rien de ce type dans le périmètre audité (aucun tableau, média ou champ, selon le critère) : conformes, mais sans rien à vérifier. Chaque ligne dit ce qui a été cherché, pour que l'affirmation reste réfutable.",
@@ -249,18 +244,15 @@ const L = {
     denominatorLine: "Calcul du taux",
     summaryTitle: "Résumé",
     levelHead: (std: string, label: string) => `Niveau de conformité ${std} : ${label}`,
-    levelProvisional: "provisoire",
-    levelProvisionalNote: (open: number) => `${open} critère(s) restent à évaluer ; leur décision ne peut que maintenir ou relever ce niveau.`,
-    levelSettled: "tous les critères du périmètre sont décidés.",
+    unvalidatedHead: (std: string) => `Audit ${std} : non validé — taux indisponible`,
+    unvalidatedNote: (why: string) => `${why}. Ce rapport est un diagnostic : il ne donne ni taux ni niveau de conformité.`,
     levelNone: (std: string) => `Niveau de conformité ${std} : non calculable`,
     levelNoneNote: "aucun critère applicable dans ce périmètre.",
     verdictHead: (std: string, state: string) => `Conformité ${std} : ${state}`,
     verdictFailed: (nc: number) => [`non atteinte`, `${nc} critère(s) non conforme(s).`],
-    verdictOpen: (open: number) => [`non établie`, `aucune non-conformité relevée, mais ${open} critère(s) restent à évaluer.`],
     verdictMet: ["atteinte", "tous les critères du périmètre audité sont conformes."],
     rateLabel: "Taux de conformité",
     rateValue: (pct: number, v: number, a: number) => `${pct} % — ${v} critère(s) validé(s) sur ${a} applicable(s)`,
-    rangeValue: (hi: number, best?: string) => `jusqu'à ${hi} % selon l'issue des critères à évaluer${best ? ` (au mieux « ${best} » en l'état)` : ""}`,
     tallyLabel: (n: number) => `Bilan des ${n} critères`,
     tallyValue: (c: number, nc: number, na: number, open: number) => `${c} conforme(s) · ${nc} non conforme(s) · ${na} non applicable(s) · ${open} à évaluer`,
     scaleLabel: "Échelle",
@@ -287,29 +279,23 @@ const L = {
       "Aucune page dans le périmètre : pour situer chaque anomalie sur une URL, lancez `ultra11y scan --sample --merge <audit.json>` (échantillon déclaré dans `.ultra11yrc.json`, avec les `sources` de chaque page) ou capturez les pages dans `.ultra11y/pages/` avant l'audit.",
     approximateNote:
       "« (au moins) » : l'anomalie est dans un fichier source déclaré par plusieurs pages ; elle n'est rattachée qu'à la première, la liste des pages peut donc être incomplète.",
-    fixAdvisory: (n: number) => `S'y ajoute(nt) ${n} recommandation(s) non normative(s), sans effet sur le niveau.`,
+    fixAdvisory: (n: number) => `S'y ajoute(nt) ${n} recommandation(s) non normative(s), sans effet sur le statut des critères.`,
     nextTitle: "Pour atteindre un meilleur niveau",
     nextTitleCore: "Prochaines étapes",
     // Each step is [what to do, why it matters]: the first half is emphasized by every renderer.
-    stepFix: (nc: number, pct: number, v: number, a: number, floor: boolean, level?: string): Step => [
+    stepFix: (nc: number, pct: number, v: number, a: number, level?: string): Step => [
       `Corriger les ${nc} critère(s) non conforme(s)`,
-      ` : le taux passe à ${floor ? "au moins " : ""}${pct} % (${v} ÷ ${a})${level ? `, soit « ${level} »` : ""}.`,
+      ` : le taux passe à ${pct} % (${v} ÷ ${a})${level ? `, soit « ${level} »` : ""}.`,
     ],
     stepFixCore: (nc: number): Step => [`Corriger les ${nc} critère(s) non conforme(s)`, ` listés ci-dessus, puis refaire l'audit.`],
-    stepTarget: (label: string, min: number, need: number, a: number, missing: number, fromNc: number, fromOpen: number): Step => [
-      `Viser « ${label} » (${min} %)`,
-      ` : ${need} critère(s) validé(s) sur ${a} sont nécessaires, il en manque ${missing} — ${
-        fromNc > 0 ? `${fromNc} par la correction des non-conformités, ${fromOpen} parmi les critères à évaluer` : "à valider parmi les critères à évaluer"
-      }.`,
-    ],
-    stepOpen: (open: number): Step => [
-      `Faire évaluer les ${open} critère(s) restants`,
-      ` : ils demandent un jugement ou un test sur les pages affichées. Tant qu'ils ne sont pas évalués, le niveau annoncé est un minimum.`,
-    ],
     stepOpenCore: (open: number): Step => [
       `Faire évaluer les ${open} critère(s) restants`,
       ` : ils demandent un jugement ou un test sur les pages affichées. Tant qu'ils ne sont pas évalués, la conformité ne peut pas être établie.`,
     ],
+    stepValidate: [
+      "Faire valider la grille complète par un auditeur nommé",
+      ", verdicts du moteur compris, sur chaque page de l'échantillon. Le taux et le niveau de conformité ne sont publiés qu'à cette condition.",
+    ] as Step,
     stepTop: [
       "Niveau le plus élevé atteint",
       " : aucune non-conformité ni critère ouvert. Rejouez l'audit à chaque évolution du site pour le maintenir.",
@@ -343,10 +329,9 @@ const L = {
     expectedFix: "Correction attendue",
     occShort: (n: number) => `${n} occurrence(s)`,
     suggestion: "Suggestion",
-    pageRatesNoteBusiness:
-      "Une ligne par page auditée : son adresse et son taux de réussite sur les critères déjà décidés pour cette page (entre parenthèses : critères décidés / critères du référentiel).",
+    pageCountsNote: "Une ligne par page auditée : son adresse et ses critères par statut. Ces nombres ne sont pas un taux de conformité.",
     manualBusiness: (n: number) =>
-      `**${n} critère(s) restent à évaluer.** Ils demandent un jugement (pertinence d'une alternative, d'un intitulé, d'un titre…) ou un test sur les pages affichées. Tant qu'ils ne sont pas évalués, le taux et le niveau annoncés sont des minimums ; la marche à suivre est dans l'annexe technique.`,
+      `**${n} critère(s) restent à évaluer.** Ils demandent un jugement (pertinence d'une alternative, d'un intitulé, d'un titre…) ou un test sur les pages affichées. Tant qu'ils ne sont pas évalués, aucun taux ni niveau de conformité ne peut être publié ; la marche à suivre est dans l'annexe technique.`,
     annexDocTitle: (std: string, date: string) => `Annexe technique — audit ${std} du ${date}`,
     annexBack: (href: string) =>
       `Complète le rapport [${href}](${href}) : emplacements dans le code, méthode de l'audit et commandes. Le rapport, lui, s'adresse à tous les lecteurs.`,
@@ -434,10 +419,10 @@ const L = {
       `static engine + rendered tier — ${pages} captured page(s) audited on their real DOM${adjudicated > 0 ? `; ${adjudicated} judgment criterion/criteria adjudicated by the AI agent (gated)` : "; no judgment criterion adjudicated"}`,
     scope: "Scope",
     files: "file(s)",
-    rate: "Automatic static-check pass rate",
-    rateNote: "machine-decidable subset: C ÷ (C + NC)",
+    automatic: "Automatic checks (engine alone)",
+    automaticNote: (c: number, nc: number) => `${c} criteria validated without a judgement, ${nc} non-conforming — this is not a conformity rate`,
     conformanceRate: (std: string) => `${std} conformity rate`,
-    conformanceProvisional: "provisional",
+    validation: "Validation",
     averageRate: "Average conformity rate",
     averageRateOf: averageOfEn,
     averageRateFact: (pct: number, n: number) => `${pct}% — ${averageOfEn(n)}`,
@@ -445,20 +430,15 @@ const L = {
     averageRateExcluded: (k: number) => `; ${k} page(s) with no decided criterion, left out of the mean`,
     averageRateOutside: (states: number, routes: number) =>
       `; left out of the mean: ${[states ? `${states} journey state(s)` : "", routes ? `${routes} route(s) outside the sample` : ""].filter(Boolean).join(", ")}`,
-    averageRateOpen: (k: number) => `; ${k} criteria still to assess across these pages, left out of the rates`,
     conformanceNone: (na: number) =>
       `not computable — no applicable criterion in this scope (${na} conforming for want of a subject, none other decided or open). An empty denominator is not a rate of 100%.`,
-    conformanceFormula: (v: number, a: number) => `validated criteria ÷ applicable criteria (${v} ÷ ${a})`,
     conformanceNa: (na: number) => `${na} criterion/criteria not applicable, excluded from the denominator`,
-    conformanceOpen: (open: number) =>
-      `${open} criterion/criteria still to assess, counted in the denominator and not in the numerator — the published rate is a floor`,
     decidedLine: "Decided",
     decidedNote: (c: number, nc: number, na: number, open: number) =>
       `${c} conforming, ${nc} non-conforming, ${na} conforming for want of a subject, ${open} to assess`,
     provenance: "Where the decisions came from",
     provenanceNote: (engine: number, scan: number, agent: number, human = 0) =>
       `${engine} engine · ${scan} browser · ${agent} adjudication${human ? ` · ${human} human auditor` : ""}`,
-    autoRateNote: (c: number, d: number) => `criteria validated by the engine alone ÷ criteria decided without the agent (${c} ÷ ${d})`,
     warn: "This report covers the subset of criteria checkable automatically. The “to assess” criteria (rendering / judgment) are adjudicated by the AI agent (`verify --manual`, gated); rendering goes through `scan` (see section 5).",
     derived: (std: string) =>
       `${std} report. Every criterion is judged on its own tests; the integrity gates (\`check\`/\`verify\`) operate on the same scope.`,
@@ -477,19 +457,19 @@ const L = {
     cTitle: "3. Conforming criteria (C)",
     cAgentTitle: "Conforming by agent adjudication (judgement, not proven by the engine)",
     cAgentNote:
-      "These criteria were ruled on by the AI agent from the evidence it cited, not decided by the deterministic engine. They are gated (every verdict cites resolvable evidence) but remain a judgement: they are not counted in the automatic pass rate above.",
+      "These criteria were ruled on by the AI agent from the evidence it cited, not decided by the deterministic engine. They are gated (every verdict cites resolvable evidence) but remain an AI judgement, which is not a validation: no conformity rate is drawn from them.",
     cHumanTitle: "Conforming by auditor decision (human judgement, not proven by the engine)",
     cHumanNote:
-      "These criteria were ruled on by a named human auditor from the evidence they cited, under the agent's gate (every verdict cites resolvable evidence). The auditor is the second reader: these verdicts are not sent to the automatic refutation trial (`verify --report`), and are not counted in the automatic pass rate.",
-    pageRatesTitle: "Per-page rate",
-    pageRatesNote: "One row per page: the basis it was judged on, and its rate with the denominator it was computed over.",
+      "These criteria were ruled on by a named human auditor from the evidence they cited, under the agent's gate (every verdict cites resolvable evidence). The auditor is the second reader: these verdicts are not sent to the automatic refutation trial (`verify --report`).",
+    pageRatesTitle: "Criteria per page",
+    pageRatesNote: "One row per page: the basis it was judged on, and its criteria per status.",
     pageCol: "Page",
     urlCol: "URL",
     basisCol: "Basis",
-    rateCol: "Rate",
+    countsCol: "Criteria",
     conformanceCol: "Conformity rate (conforming ÷ decided)",
     pageRatesNotePack:
-      "One row per audited page: its address and its conformity rate — conforming criteria ÷ decided criteria (conforming + non-conforming) on that page, in brackets. The criteria still to assess do not enter it: they are counted beside it, and the rate stays provisional while any remain. The header’s “average conformity rate” is the mean of these rates.",
+      "One row per audited page: its address and its conformity rate — conforming criteria ÷ decided criteria (conforming + non-conforming) on that page, in brackets. The header’s “average conformity rate” is the mean of these rates.",
     naTitle: "4. Conforming for want of a subject",
     naNote:
       "Nothing of that kind in the audited scope (no table, media or form control, depending on the criterion): conforming, with nothing to verify. Each line says what was looked for, so the claim stays falsifiable.",
@@ -564,18 +544,15 @@ const L = {
     denominatorLine: "How the rate is computed",
     summaryTitle: "Summary",
     levelHead: (std: string, label: string) => `${std} conformity level: ${label}`,
-    levelProvisional: "provisional",
-    levelProvisionalNote: (open: number) => `${open} criterion/criteria still to assess; deciding them can only keep or raise this level.`,
-    levelSettled: "every criterion in scope is decided.",
+    unvalidatedHead: (std: string) => `${std} audit: not validated — rate unavailable`,
+    unvalidatedNote: (why: string) => `${why}. This report is a diagnosis: it states neither a conformity rate nor a level.`,
     levelNone: (std: string) => `${std} conformity level: not computable`,
     levelNoneNote: "no applicable criterion in this scope.",
     verdictHead: (std: string, state: string) => `${std} conformance: ${state}`,
     verdictFailed: (nc: number) => [`not met`, `${nc} non-conforming criterion/criteria.`],
-    verdictOpen: (open: number) => [`not established`, `no non-conformity found, but ${open} criterion/criteria still to assess.`],
     verdictMet: ["met", "every criterion in the audited scope conforms."],
     rateLabel: "Conformity rate",
     rateValue: (pct: number, v: number, a: number) => `${pct}% — ${v} validated out of ${a} applicable criterion/criteria`,
-    rangeValue: (hi: number, best?: string) => `up to ${hi}% depending on the criteria still to assess${best ? ` (at best “${best}” as things stand)` : ""}`,
     tallyLabel: (n: number) => `The ${n} criteria`,
     tallyValue: (c: number, nc: number, na: number, open: number) => `${c} conforming · ${nc} non-conforming · ${na} not applicable · ${open} to assess`,
     scaleLabel: "Scale",
@@ -602,30 +579,22 @@ const L = {
       "No page in scope: to locate each defect on a URL, run `ultra11y scan --sample --merge <audit.json>` (sample declared in `.ultra11yrc.json`, with each page's `sources`) or capture the pages into `.ultra11y/pages/` before the audit.",
     approximateNote:
       "“(at least)”: the defect is in a source file several pages declare; it is attributed to the first of them only, so the page list may be incomplete.",
-    fixAdvisory: (n: number) => `Plus ${n} non-normative recommendation(s), with no effect on the level.`,
+    fixAdvisory: (n: number) => `Plus ${n} non-normative recommendation(s), with no effect on any criterion's status.`,
     nextTitle: "Reaching a better level",
     nextTitleCore: "Next steps",
-    stepFix: (nc: number, pct: number, v: number, a: number, floor: boolean, level?: string): Step => [
+    stepFix: (nc: number, pct: number, v: number, a: number, level?: string): Step => [
       `Fix the ${nc} non-conforming criterion/criteria`,
-      `: the rate rises to ${floor ? "at least " : ""}${pct}% (${v} ÷ ${a})${level ? `, i.e. “${level}”` : ""}.`,
+      `: the rate rises to ${pct}% (${v} ÷ ${a})${level ? `, i.e. “${level}”` : ""}.`,
     ],
     stepFixCore: (nc: number): Step => [`Fix the ${nc} non-conforming criterion/criteria`, ` listed above, then run the audit again.`],
-    stepTarget: (label: string, min: number, need: number, a: number, missing: number, fromNc: number, fromOpen: number): Step => [
-      `Aim for “${label}” (${min}%)`,
-      `: ${need} validated criteria out of ${a} are required, ${missing} missing — ${
-        fromNc > 0
-          ? `${fromNc} from fixing the non-conformities, ${fromOpen} from the criteria still to assess`
-          : "to validate among the criteria still to assess"
-      }.`,
-    ],
-    stepOpen: (open: number): Step => [
-      `Have the ${open} remaining criterion/criteria assessed`,
-      `: they need a judgment or a test on the displayed pages. Until they are, the announced level is a minimum.`,
-    ],
     stepOpenCore: (open: number): Step => [
       `Have the ${open} remaining criterion/criteria assessed`,
       `: they need a judgment or a test on the displayed pages. Until they are, conformance cannot be established.`,
     ],
+    stepValidate: [
+      "Have the complete grid validated by a named auditor",
+      ", the engine's verdicts included, on every page of the sample. The conformity rate and level are published on that condition only.",
+    ] as Step,
     stepTop: ["Highest level reached", ": no non-conformity and no open criterion. Re-run the audit whenever the site changes to keep it."] as Step,
     ncVerify:
       "Each block gives the finding, the expected fix and the occurrences to tick. Check each occurrence (inspector, screen reader), fix, then re-run the audit.",
@@ -654,10 +623,9 @@ const L = {
     expectedFix: "Expected fix",
     occShort: (n: number) => `${n} occurrence(s)`,
     suggestion: "Suggestion",
-    pageRatesNoteBusiness:
-      "One row per audited page: its address and its pass rate over the criteria already decided for that page (in brackets: criteria decided / criteria in the standard).",
+    pageCountsNote: "One row per audited page: its address and its criteria per status. These counts are not a conformity rate.",
     manualBusiness: (n: number) =>
-      `**${n} criterion/criteria still to assess.** They need a judgment (is an alternative, a label, a title relevant…) or a test on the displayed pages. Until they are assessed, the announced rate and level are minimums; the procedure is in the technical annex.`,
+      `**${n} criterion/criteria still to assess.** They need a judgment (is an alternative, a label, a title relevant…) or a test on the displayed pages. Until they are assessed, no conformity rate or level can be published; the procedure is in the technical annex.`,
     annexDocTitle: (std: string, date: string) => `Technical annex — ${std} audit of ${date}`,
     annexBack: (href: string) =>
       `Completes the report [${href}](${href}): code locations, audit method and commands. The report itself is written for every reader.`,
@@ -910,7 +878,7 @@ export function reportTotals(groups: ReportGroup[]): ReportTally {
   return tot;
 }
 
-/** The denominator the headline rate never carried. `conformancePct` is computed from the
+/** The denominator the headline rate never carried. `automaticPassRatePct` is computed from the
  *  decided set (src/audit.ts) and then thrown away, which is how « 100 % » reached a pull
  *  request over two decided criteria out of a hundred and six. Every surface that prints the
  *  run-wide rate resolves its `(decided/total)` here. */
@@ -934,10 +902,8 @@ export function reportCoverage(groups: ReportGroup[]): { decided: number; total:
  *  be subtracted from it as well — otherwise every absent subject would count as a criterion
  *  somebody validated.
  *
- *  `open` is what makes the number PROVISIONAL. A criterion still to assess sits in the
- *  denominator and not in the numerator, so the published rate is a floor: it can only rise
- *  as the open ones close. A rate presented as final while five criteria are open is a claim
- *  the audit has not made. */
+ *  WHETHER it may be published at all is not decided here: `conformityStatus` does, and it
+ *  answers no while a criterion is open or was not decided by a named human. */
 /** One page of the sample, rated with the RGAA page formula (`packPageRate`, src/pages.ts).
  *
  *  `applicable` keeps its name for the `averageRate` JSON consumers, and means what the RGAA
@@ -947,7 +913,8 @@ export interface PageConformance {
   id: string;
   name: string;
   url: string;
-  pct: number;
+  /** Null until the audit is validated (src/conformity.ts): the counts beside it stay. */
+  pct: number | null;
   validated: number;
   applicable: number;
   open: number;
@@ -963,9 +930,8 @@ export interface PageConformance {
  *
  *  A page with NO decided criterion has no rate: it is listed in `excluded` and left out of the
  *  mean, rather than counted as the 100 % an empty denominator is not. The mean is taken over the
- *  exact ratios and rounded once, so it is not a mean of rounded percentages. `open` sums the
- *  criteria still to assess on the averaged pages: while it is above zero every page rate is
- *  provisional, and so is their mean. */
+ *  exact ratios and rounded once, so it is not a mean of rounded percentages. NULL as well until the audit is
+ *  validated by named humans: `open` then sums the criteria still to assess on these pages. */
 export interface AverageRate {
   pct: number | null;
   pages: PageConformance[];
@@ -976,7 +942,13 @@ export interface AverageRate {
   outside: { states: number; routes: number };
 }
 
-export function averageConformanceRate(r: AuditResult, pages: PageResult[], standard: StandardId, lang: Lang): AverageRate {
+export function averageConformanceRate(
+  r: AuditResult,
+  pages: PageResult[],
+  standard: StandardId,
+  lang: Lang,
+  conformity: ConformityStatus = conformityStatus(r, standard),
+): AverageRate {
   // THE MEAN IS OVER THE SAMPLE'S PAGES. A journey state is a state of one of them and a stray
   // route is outside it: averaging them in weighted the contact form seven times over.
   const outside = {
@@ -984,13 +956,22 @@ export function averageConformanceRate(r: AuditResult, pages: PageResult[], stan
     routes: pages.filter((p) => p.kind === "out-of-sample").length,
   };
   const rated = samplePages(pages).map((p) => {
-    const rate = packPageRate(pageTally(pageCriterionRows(r, p, standard, lang)));
-    return { id: p.id, name: p.name, url: p.url, pct: rate.pct ?? 0, validated: rate.validated, applicable: rate.decided, open: rate.open };
+    const rows = pageCriterionRows(r, p, standard, lang);
+    const rate = packPageRate(pageTally(rows));
+    return {
+      id: p.id,
+      name: p.name,
+      url: p.url,
+      pct: pageRate(rows, conformity)?.pct ?? null,
+      validated: rate.validated,
+      applicable: rate.decided,
+      open: rate.open,
+    };
   });
   const counted = rated.filter((p) => p.applicable > 0);
   const mean = counted.reduce((n, p) => n + p.validated / p.applicable, 0) / counted.length;
   return {
-    pct: counted.length ? Math.round(mean * 100) : null,
+    pct: conformity.status === "available" && counted.length ? Math.round(mean * 100) : null,
     pages: counted,
     excluded: rated.filter((p) => p.applicable === 0).map((p) => p.id),
     open: counted.reduce((n, p) => n + p.open, 0),
@@ -1004,27 +985,19 @@ function averageOutside(avg: AverageRate, lang: Lang): string {
   return states || routes ? L[lang].averageRateOutside(states, routes) : "";
 }
 
-/** The average as the one line the header and the `pages` grid print — with the criteria still
- *  to assess counted beside it, as every page rate it averages carries them. */
+/** The average as the one line the header and the `pages` grid print. Only called on a validated
+ *  audit: before that there is no mean to speak of. */
 export function averageRateLine(avg: AverageRate, lang: Lang): string {
   const s = L[lang];
-  const title = `${s.averageRate}${avg.open > 0 ? ` (${s.conformanceProvisional})` : ""}`;
   const excluded = (avg.excluded.length ? s.averageRateExcluded(avg.excluded.length) : "") + averageOutside(avg, lang);
-  const open = avg.pct !== null && avg.open > 0 ? s.averageRateOpen(avg.open) : "";
   return avg.pct === null
-    ? `**${title}** : ${s.averageRateNone}${excluded}`
-    : `**${title}** : ${avg.pct}% — ${s.averageRateOf(avg.pages.length)}${open}${excluded}`;
-}
-
-/** One page's conformity rate as a table cell: the rate, the two operands it follows from and
- *  the criteria still to assess — the same string as the page's own sheet. */
-export function pageConformanceCell(p: Pick<PageConformance, "pct" | "validated" | "applicable" | "open"> | undefined, lang: Lang): string {
-  return p && p.applicable > 0 ? formatPackPageRate({ pct: p.pct, validated: p.validated, decided: p.applicable, open: p.open }, lang) : "—";
+    ? `**${s.averageRate}** : ${s.averageRateNone}${excluded}`
+    : `**${s.averageRate}** : ${avg.pct}% — ${s.averageRateOf(avg.pages.length)}${excluded}`;
 }
 
 /** Who settled each criterion — the engine's own tests, a browser measurement, or an
- *  adjudication. Published beside the rate because « 80 % » means something different when
- *  half of it was ruled by a model than when the engine proved it. */
+ *  adjudication. A grid half ruled by a model is not the one the engine proved, and neither is
+ *  one a named human validated. */
 export function decisionProvenance(rows: ReportRow[]): { engine: number; scan: number; agent: number; human: number } {
   const decided = rows.filter((r) => r.status !== "manual");
   return {
@@ -1072,46 +1045,25 @@ function levelAt(scale: LevelStep[], validated: number, applicable: number): Lev
   return scale.find((l) => validated * 100 >= l.min * applicable);
 }
 
-/** Everything the report summary DECIDES, before it is turned into Markdown or HTML: the level
- *  the audited scope reaches, how far the open criteria could move it, what fixing the
- *  non-conformities would give, and what separates it from the next step of the scale.
- *
- *  Pure arithmetic over the same tally §1 prints, so the summary can never disagree with the
- *  synthesis table under it. Every « after » figure is a floor while criteria are open: an open
- *  criterion counts in the denominator and not in the numerator, and deciding it — C, NC or NA
- *  — can only keep or raise the rate. */
+/** The arithmetic of a VALIDATED audit's summary: the level its rate reaches and what fixing the
+ *  non-conformities would give. Only called once `conformityStatus` answers `available`, so no
+ *  criterion is open and fixing is all that separates the site from the top of the scale. Pure
+ *  arithmetic over the tally §1 prints, so the two cannot disagree. */
 export interface ReportSummary {
   rate: ConformanceRate;
-  scale: LevelStep[];
   level?: LevelStep;
-  /** The rate if every open criterion were validated. */
-  ceilingPct: number;
-  best?: LevelStep;
   afterFix?: { validated: number; pct: number; level?: LevelStep };
-  next?: { level: LevelStep; need: number; missing: number; fromNc: number; fromOpen: number };
 }
 
 export function reportSummary(tally: ReportTally, scale: LevelStep[]): ReportSummary {
   const rate = conformanceRate(tally);
-  const { validated: v, applicable: a, open } = rate;
-  const nc = tally.nc;
-  const pct = (x: number) => (a === 0 ? 100 : Math.round((x / a) * 100));
-  const level = levelAt(scale, v, a);
-  const summary: ReportSummary = { rate, scale, ceilingPct: pct(v + open) };
-  if (level) summary.level = level;
-  const best = levelAt(scale, v + open, a);
-  if (best && open > 0) summary.best = best;
-  if (nc > 0) {
-    const after = levelAt(scale, v + nc, a);
-    summary.afterFix = { validated: v + nc, pct: pct(v + nc), ...(after ? { level: after } : {}) };
-  }
-  // The next step up is the LOWEST one above the current level — the one within reach.
-  const above = scale.filter((l) => (level ? l.min > level.min : true)).sort((x, y) => x.min - y.min)[0];
-  if (above && a > 0) {
-    const need = Math.ceil((above.min * a) / 100);
-    const missing = Math.max(0, need - v);
-    const fromNc = Math.min(nc, missing);
-    summary.next = { level: above, need, missing, fromNc, fromOpen: missing - fromNc };
+  const { validated, applicable } = rate;
+  const level = levelAt(scale, validated, applicable);
+  const summary: ReportSummary = { rate, ...(level ? { level } : {}) };
+  if (tally.nc > 0) {
+    const fixed = validated + tally.nc;
+    const after = levelAt(scale, fixed, applicable);
+    summary.afterFix = { validated: fixed, pct: Math.round((fixed / applicable) * 100), ...(after ? { level: after } : {}) };
   }
   return summary;
 }
@@ -1206,15 +1158,16 @@ function scaleText(scale: LevelStep[], lang: Lang): string {
 }
 
 /** THE SUMMARY — one screen that answers the three questions a reader opens the report with:
- *  where does the site stand, what has to be fixed, and what does the next level take.
+ *  where does the site stand, what has to be fixed, and what comes next.
  *
- *  It decides nothing. The level and the arithmetic come from `reportSummary` over the same
- *  tally §1 prints; the rows are the §2 units (`prdUnits`), so a criterion listed here is exactly
+ *  It decides nothing. Whether a rate and a level may be stated comes from `conformityStatus`,
+ *  their arithmetic from `reportSummary` over the same tally §1 prints; the rows are the §2 units (`prdUnits`), so a criterion listed here is exactly
  *  a criterion detailed there. Resolved to text once, here, and serialized twice — Markdown
  *  below, HTML in src/html-report.ts — so the two deliverables cannot word a level differently. */
 export interface SummaryModel {
   title: string;
-  /** The level (or, without a scale, the conformance verdict): emphasized part, then its note. */
+  /** The level (or, without a scale, the conformance verdict) of a validated audit, and « not
+   *  validated » for any other: emphasized part, then its note. */
   headline: readonly [string, string];
   facts: { label: string; value: string }[];
   fix: {
@@ -1257,38 +1210,34 @@ export function summaryModel(
   tot: ReportTally,
   ncUnits: PrdUnit[],
   advisories: number,
+  conformity: ConformityStatus,
   resolver?: PageResolver,
   average?: AverageRate,
 ): SummaryModel {
   const s = L[lang];
   const scale = conformityScale(standard, lang);
-  const sum = reportSummary(tot, scale);
-  const { rate } = sum;
-  const leveled = scale.length > 0 && (rate.applicable === 0 || sum.level !== undefined);
+  const sum = conformity.status === "available" ? reportSummary(tot, scale) : undefined;
+  const leveled = sum?.level !== undefined;
 
   let headline: readonly [string, string];
-  if (leveled && rate.applicable === 0) headline = [s.levelNone(std), `— ${s.levelNoneNote}`];
-  else if (leveled) {
-    const head = s.levelHead(std, sum.level!.label);
-    headline = rate.open > 0 ? [head, `(${s.levelProvisional}) — ${s.levelProvisionalNote(rate.open)}`] : [head, `— ${s.levelSettled}`];
-  } else {
-    const [state, note] = tot.nc > 0 ? s.verdictFailed(tot.nc) : rate.open > 0 ? s.verdictOpen(rate.open) : s.verdictMet;
-    headline = [s.verdictHead(std, state), `— ${note}`];
-  }
-
   const facts: SummaryModel["facts"] = [];
-  if (!isCore(standard) && rate.applicable > 0) {
-    const range = rate.open > 0 ? ` ; ${s.rangeValue(sum.ceilingPct, leveled ? sum.best?.label : undefined)}` : "";
-    facts.push({ label: s.rateLabel, value: `${s.rateValue(rate.pct, rate.validated, rate.applicable)}${range}` });
-  }
-  // The second rate of the RGAA method, beside the first — see `averageConformanceRate`.
-  if (!isCore(standard) && average?.pct != null) {
-    facts.push({
-      label: s.averageRate,
-      value: `${s.averageRateFact(average.pct, average.pages.length)}${average.open > 0 ? s.averageRateOpen(average.open) : ""}${average.excluded.length ? s.averageRateExcluded(average.excluded.length) : ""}${averageOutside(average, lang)}`,
-    });
-  }
-  facts.push({ label: s.tallyLabel(rate.total), value: s.tallyValue(rate.validated, tot.nc, rate.na, rate.open) });
+  if (conformity.status === "available") {
+    const proof = `— ${conformityProof(conformity, lang)}.`;
+    if (sum?.level) headline = [s.levelHead(std, sum.level.label), proof];
+    else {
+      const [state, note] = tot.nc > 0 ? s.verdictFailed(tot.nc) : s.verdictMet;
+      headline = [s.verdictHead(std, state), `— ${note}`];
+    }
+    facts.push({ label: s.rateLabel, value: s.rateValue(conformity.pct, conformity.validated, conformity.applicable) });
+    // The second rate of the RGAA method, beside the first — see `averageConformanceRate`.
+    if (average?.pct != null)
+      facts.push({
+        label: s.averageRate,
+        value: `${s.averageRateFact(average.pct, average.pages.length)}${average.excluded.length ? s.averageRateExcluded(average.excluded.length) : ""}${averageOutside(average, lang)}`,
+      });
+  } else if (conformity.reason === "nothing-applicable") headline = [s.levelNone(std), `— ${s.levelNoneNote}`];
+  else headline = [s.unvalidatedHead(std), `— ${s.unvalidatedNote(unavailableReason(conformity, lang))}`];
+  facts.push({ label: s.tallyLabel(tot.c + tot.nc + tot.manual), value: s.tallyValue(Math.max(0, tot.c - tot.na), tot.nc, tot.na, tot.manual) });
   if (leveled) facts.push({ label: s.scaleLabel, value: scaleText(scale, lang) });
 
   const withPages = resolver !== undefined && resolver.pages.length > 0;
@@ -1319,22 +1268,16 @@ export function summaryModel(
   const pagesNote = !ncUnits.length ? undefined : !withPages ? s.noPagesNote : rows.some((r) => r.pages?.approximate) ? s.approximateNote : undefined;
 
   const steps: Step[] = [];
-  if (leveled && rate.applicable > 0) {
-    if (sum.afterFix) {
-      const reached = sum.afterFix.level && sum.afterFix.level.min !== sum.level?.min ? sum.afterFix.level.label : undefined;
-      steps.push(s.stepFix(tot.nc, sum.afterFix.pct, sum.afterFix.validated, rate.applicable, rate.open > 0, reached));
-    }
-    // A target fixing alone reaches is already named by the step above; only a target that needs
-    // more than the non-conformities earns its own line.
-    if (sum.next && sum.next.fromOpen > 0) {
-      const n = sum.next;
-      steps.push(s.stepTarget(n.level.label, n.level.min, n.need, rate.applicable, n.missing, n.fromNc, n.fromOpen));
-    }
-    if (rate.open > 0) steps.push(s.stepOpen(rate.open));
-    if (!steps.length) steps.push(s.stepTop);
+  if (sum?.level) {
+    const after = sum.afterFix;
+    if (after) {
+      const reached = after.level && after.level.min !== sum.level.min ? after.level.label : undefined;
+      steps.push(s.stepFix(tot.nc, after.pct, after.validated, sum.rate.applicable, reached));
+    } else steps.push(s.stepTop);
   } else {
     if (tot.nc > 0) steps.push(s.stepFixCore(tot.nc));
-    if (rate.open > 0) steps.push(s.stepOpenCore(rate.open));
+    if (tot.manual > 0) steps.push(s.stepOpenCore(tot.manual));
+    if (conformity.validation === "not-validated" && !isCore(standard)) steps.push(s.stepValidate);
   }
 
   return {
@@ -1350,7 +1293,7 @@ export function summaryModel(
       ...(pagesNote ? { pagesNote } : {}),
       ...(advisories ? { advisory: s.fixAdvisory(advisories) } : {}),
     },
-    ...(steps.length ? { next: { title: leveled && sum.next ? s.nextTitle : s.nextTitleCore, steps } } : {}),
+    ...(steps.length ? { next: { title: sum?.level && sum.afterFix ? s.nextTitle : s.nextTitleCore, steps } } : {}),
   };
 }
 
@@ -1471,12 +1414,14 @@ export function splitReportSections(md: string): { preamble: string[]; sections:
 function renderPageRates(r: AuditResult, pages: PageResult[], standard: StandardId, lang: Lang): string[] {
   if (!pages.length) return [];
   const s = L[lang];
+  const conformity = conformityStatus(r, standard);
+  const rateCol = conformity.status === "available" ? s.conformanceCol : s.countsCol;
   const out: string[] = [`## 📋 ${s.pageRatesTitle}`, "", `> ${s.pageRatesNote}`, ""];
-  out.push(`| ${s.pageCol} | ${s.urlCol} | ${s.basisCol} | ${s.rateCol} |`);
+  out.push(`| ${s.pageCol} | ${s.urlCol} | ${s.basisCol} | ${rateCol} |`);
   out.push("| --- | --- | --- | --- |");
   for (const p of pages) {
     const rows = pageCriterionRows(r, p, standard, lang);
-    out.push(`| ${p.name}${p.auth ? " 🔒" : ""} | \`${p.url}\` | ${basisLabel(p.basis, lang)} | ${formatPageRate(rows, standard, lang)} |`);
+    out.push(`| ${p.name}${p.auth ? " 🔒" : ""} | \`${p.url}\` | ${basisLabel(p.basis, lang)} | ${pageStanding(rows, conformity, lang)} |`);
   }
   out.push("");
   return out;
@@ -1491,11 +1436,8 @@ interface RenderOpts {
   standard: StandardId;
   derivedOf?: string;
   partialAudit?: string[];
-  headerRatePct?: number;
-  /** The country standard's OWN conformity rate, which leads the header when a pack report
-   *  supplies it. Absent for the core WCAG report, which is a different document for a
-   *  different reader and keeps its automatic rate as the headline. */
-  conformance?: { rate: ConformanceRate; provenance: ReturnType<typeof decisionProvenance>; autoDecided: number; autoValidated: number };
+  /** A pack report's counts and provenance, for the annex. Absent for the core WCAG report. */
+  conformance?: { rate: ConformanceRate; provenance: ReturnType<typeof decisionProvenance> };
   // Where this report will be WRITTEN. Only used to resolve the per-page screenshots
   // relatively; absent ⇒ paths relative to the CWD, which is what stdout wants.
   outDir?: string;
@@ -1798,8 +1740,11 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   // WHAT THIS RUN DID, read off the run rather than off the engine's capabilities.
   const pagesRead = r.scope.pagesAudited?.length ?? 0;
   const derivedPages = pageScope.length ? derivePages(r, pageScope) : [];
+  // THE ONE ANSWER to « may this document state a rate or a level? » (src/conformity.ts).
+  const conformity = conformityStatus(r, opts.standard);
   // The RGAA « taux moyen » — published wherever the global conformity rate is, and only there.
-  const average = opts.conformance && derivedPages.length ? averageConformanceRate(r, derivedPages, opts.standard, lang) : undefined;
+  const average =
+    conformity.status === "available" && derivedPages.length ? averageConformanceRate(r, derivedPages, opts.standard, lang, conformity) : undefined;
 
   // ================================ THE REPORT ================================
   const out: string[] = [];
@@ -1821,30 +1766,21 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   } else {
     out.push(`- **${s.scope}** : ${s.sourceOnlyScope(r.scope.files)}`);
   }
-  // THE HEADLINE, AND THE ORDER IT IS READ IN.
-  //
-  // The automatic rate led this header, and on egapro it published « 17 % » — arithmetically
-  // right, and taken away by every reader of a document whose own table reads 91 C / 10 NC. So a
-  // pack report leads with the standard's own formula, names it and publishes both operands; the
-  // automatic rate, with its numerator and denominator, is in the annex, where it is read for
-  // what it is — a measure of what the engine settled alone.
-  if (opts.conformance) {
-    const { rate } = opts.conformance;
-    const title = `${s.conformanceRate(opts.std)}${rate.open > 0 ? ` (${s.conformanceProvisional})` : ""}`;
-    // NO APPLICABLE CRITERION IS NOT A HUNDRED PER CENT. « 100 % — validés ÷ applicables (0 ÷ 0) »
-    // printed at the top of a conformance deliverable is a claim nobody made.
+  // THE HEADLINE. A pack report leads with the standard's own formula, both operands in the open,
+  // and with who validated the grid — or says that nobody did, with what is missing.
+  if (conformity.status === "available") {
     out.push(
-      rate.applicable === 0
-        ? `- **${title}** : ${s.conformanceNone(rate.na)}`
-        : `- **${title}** : ${rate.pct}% — ${s.conformanceShort(rate.validated, rate.applicable)}`,
+      `- **${s.conformanceRate(opts.std)}** : ${conformity.pct}% — ${s.conformanceShort(conformity.validated, conformity.applicable)}`,
+      `- **${s.validation}** : ${mdText(conformityProof(conformity, lang))}`,
     );
     // No operands on this line, on purpose: it is a mean of per-page ratios, not one ratio, and
     // `check` reads `(a ÷ b)` in a header bullet as a pair the synthesis table must license. The
-    // per-page operands are in the « Taux par page » table.
+    // per-page operands are in the « Critères par page » table.
     if (average) out.push(`- ${averageRateLine(average, lang)}`);
-  } else {
-    out.push(`- **${s.rate}** : ${opts.headerRatePct ?? r.conformancePct}% (${s.rateNote})`);
-  }
+  } else if (conformity.reason === "nothing-applicable") {
+    // NO APPLICABLE CRITERION IS NOT A HUNDRED PER CENT.
+    out.push(`- **${s.conformanceRate(opts.std)}** : ${s.conformanceNone(tot.na)}`);
+  } else out.push(`- **${s.conformanceRate(opts.std)}** : ${conformityNotice(conformity, lang)}`);
   out.push("");
   // The caveats that change what a reader may conclude stay in sight — worded for that reader.
   if (opts.partialAudit?.length) out.push(`> 🚨 ${partialAuditBusiness(lang, opts.partialAudit)}`, "");
@@ -1856,7 +1792,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   // The report opens on the summary — the level and what to fix — so the index comes right
   // after it, never before. Optional sections are left out when this run has none, so every
   // entry is a link that resolves.
-  out.push(...renderSummary(summaryModel(lang, opts.std, opts.standard, tot, ncUnits, advisoryUnits.length, resolver, average), lang));
+  out.push(...renderSummary(summaryModel(lang, opts.std, opts.standard, tot, ncUnits, advisoryUnits.length, conformity, resolver, average), lang));
 
   const contents: [string, string][] = [
     ["synthesis", s.synthTitle(opts.groupHead)],
@@ -1907,25 +1843,14 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
     out.push("");
   }
 
-  // « Taux par page » — each audited page, its URL and its rate with the denominator. Drawn from
-  // `pageCriterionRows`/`pageRatePct`, the per-page dossier's own helpers.
+  // « Critères par page » — each audited page, its URL and its rate or its counts, through
+  // `pageStanding`, the per-page dossier's own helper.
   if (derivedPages.length) {
-    out.push('<a id="page-rates"></a>', `## 📋 ${s.pageRatesTitle}`, "", `> ${average ? s.pageRatesNotePack : s.pageRatesNoteBusiness}`, "");
+    out.push('<a id="page-rates"></a>', `## 📋 ${s.pageRatesTitle}`, "", `> ${average ? s.pageRatesNotePack : s.pageCountsNote}`, "");
     if (derivedPages.some((p) => p.kind)) out.push(`> ${s.pageKindsNote}`, "");
-    // Under a pack, each page's own conformity rate beside it: the figures the « taux moyen » in
-    // the header is the mean of, so a reader can recompute it.
-    const conf = average ? new Map(average.pages.map((p) => [p.id, p])) : undefined;
-    out.push(`| ${s.pageCol} | ${s.urlCol} | ${conf ? s.conformanceCol : s.rateCol} |`, "| --- | --- | --- |");
+    out.push(`| ${s.pageCol} | ${s.urlCol} | ${average ? s.conformanceCol : s.countsCol} |`, "| --- | --- | --- |");
     for (const p of derivedPages) {
-      const criteria = pageCriterionRows(r, p, opts.standard, lang);
-      // An entry outside the mean still shows its own rate — computed the same way, labelled as
-      // what it is, and absent from the figures the header averages.
-      const own = conf && p.kind ? packPageRate(pageTally(criteria)) : undefined;
-      const cell = own
-        ? pageConformanceCell({ pct: own.pct ?? 0, validated: own.validated, applicable: own.decided, open: own.open }, lang)
-        : conf
-          ? pageConformanceCell(conf.get(p.id), lang)
-          : formatPageRate(criteria, opts.standard, lang);
+      const cell = pageStanding(pageCriterionRows(r, p, opts.standard, lang), conformity, lang);
       out.push(`| ${mdText(pageLabel(p, lang))}${p.auth ? " 🔒" : ""} | ${urlText(p.url)} | ${cell} |`);
     }
     out.push("");
@@ -2067,19 +1992,15 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   ax.push(`- **${s.tool}** : ultra11y v${r.version} (${pagesRead > 0 ? s.toolNoteRendered(pagesRead, adjudicated) : s.toolNote})`);
   ax.push(`- **${s.scope}** : ${r.scope.files} ${s.files} — ${r.scope.inputs.join(", ")}`);
   if (opts.conformance) {
-    const { rate, provenance, autoDecided, autoValidated } = opts.conformance;
-    if (rate.applicable > 0) {
-      const notes = [s.conformanceNa(rate.na)];
-      if (rate.open > 0) notes.push(s.conformanceOpen(rate.open));
-      ax.push(`- **${s.denominatorLine}** : ${notes.join(" ; ")}`);
-    }
+    const { rate, provenance } = opts.conformance;
+    if (conformity.status === "available") ax.push(`- **${s.denominatorLine}** : ${s.conformanceNa(rate.na)}`);
     ax.push(
       `- **${s.decidedLine}** : ${rate.decided}/${rate.total} — ${s.decidedNote(rate.validated, rate.total - rate.validated - rate.na - rate.open, rate.na, rate.open)}`,
     );
     ax.push(`- **${s.provenance}** : ${s.provenanceNote(provenance.engine, provenance.scan, provenance.agent, provenance.human)}`);
-    // Checked by `check` like every header rate: its operands must be a pair the grid licenses.
-    ax.push(`- **${s.rate}** : ${opts.headerRatePct ?? r.conformancePct}% — ${s.autoRateNote(autoValidated, autoDecided)}`);
   }
+  const automatic = automaticCounts(rows);
+  ax.push(`- **${s.automatic}** : ${s.automaticNote(automatic.validated, automatic.nc)}`);
   ax.push(`- **${s.renderedPages(pagesRead)}**${pagesRead === 0 ? ` — ${s.noRenderedPages}` : ""}`);
   // Which axe-core produced the axe verdicts — the pinned copy, or a visible fallback. Written
   // `axe-core@<version> (…)`, never `<version> —`: `check` reads "<x.y.z> —" as a cited criterion.
@@ -2398,42 +2319,37 @@ export function renderPackReport(r: AuditResult, pack: StandardPack, lang: Lang 
   return joinReportDocuments(docs.report, docs.annex);
 }
 
-/** The automatic rate's own two operands, computed exactly as `packConformancePct` computes
- *  its ratio — one formula, published with its numerator and its denominator so a reader can
- *  tell it apart from the conformity rate above it at a glance. */
-function automaticRate(derived: ReturnType<typeof derivePackResults>): { pct: number; validated: number; decided: number } {
-  const validated = derived.filter((d) => d.status === "C" && !isAdjudicated(d.decidedBy) && !isProvisionalJudgmentInapplicable(d)).length;
-  return { pct: packConformancePct(derived), validated, decided: validated + derived.filter((d) => d.status === "NC").length };
+/** What the engine settled alone: criteria validated without any judgement, and non-conforming. */
+function automaticCounts(rows: ReportRow[]): { validated: number; nc: number } {
+  return {
+    validated: rows.filter((row) => row.status === "C" && !isAdjudicated(row.decidedBy)).length,
+    nc: rows.filter((row) => row.status === "NC").length,
+  };
 }
 
-/** The two rates a pack report prints, with their operands, from the same grid the document
- *  renders: the conformity rate it headlines (validated ÷ applicable) and the automatic rate of
- *  its annex. `report --json` carries these, never the WCAG core's `conformancePct` (#116). */
-export function packReportRates(
-  r: AuditResult,
-  pack: StandardPack,
-): { conformance: ConformanceRate; automatic: { pct: number; validated: number; decided: number } } {
-  return { conformance: conformanceRate(reportTotals(packReportGroups(r, pack))), automatic: automaticRate(derivePackResults(r, pack.key)) };
+/** The figures `report --json` and an adjudication fold carry (#116, #156), each under the name
+ *  of what it is:
+ *  - `conformity`            the typed answer to « may a rate be published? » (src/conformity.ts);
+ *  - `conformanceRatePct`    the standard's conformity rate, `null` until that answer is yes;
+ *  - `automaticPassRatePct`  the engine's own pass rate over the active standard's criteria — a
+ *                            diagnosis, never a conformity rate, and published nowhere but in JSON;
+ *  - `criteria`              the grid's counts. */
+export interface JsonRates {
+  conformity: ConformityStatus;
+  conformanceRatePct: number | null;
+  automaticPassRatePct: number;
+  criteria: ReportTally & { total: number };
 }
 
-/** The rates an adjudication fold reports (`verify --apply --json`), named
- *  for what they are (#156).
- *
- *  The fold's payload carried one number, `conformancePct`, and callers read it as THE rate. It
- *  is the WCAG core's AUTOMATIC static pass rate, frozen by design against judgements
- *  (`recomputeTallies` in src/adjudicate.ts), so it barely moves when a whole grid is ruled.
- *  `conformancePct` stays, unchanged, for the consumers that already read it;
- *  `automaticPassRatePct` is the same number under a name that cannot be mistaken; and under a
- *  pack `conformance` is the standard's own conformity rate with its operands — the very object
- *  `report --json` carries, from the same grid — with `conformanceRatePct` its percentage, `null`
- *  when nothing is applicable. */
-export function foldRates(
-  a: AuditResult,
-  standard: StandardId,
-): { automaticPassRatePct: number; conformanceRatePct?: number | null; conformance?: ConformanceRate } {
-  if (isCore(standard)) return { automaticPassRatePct: a.conformancePct };
-  const { conformance } = packReportRates(a, loadPack(standard));
-  return { automaticPassRatePct: a.conformancePct, conformanceRatePct: conformance.applicable === 0 ? null : conformance.pct, conformance };
+export function jsonRates(r: AuditResult, standard: StandardId): JsonRates {
+  const conformity = conformityStatus(r, standard);
+  const tally = runTally(r, standard);
+  return {
+    conformity,
+    conformanceRatePct: conformity.status === "available" ? conformity.pct : null,
+    automaticPassRatePct: isCore(standard) ? r.automaticPassRatePct : packAutomaticPassRatePct(derivePackResults(r, standard)),
+    criteria: { ...tally, total: tally.c + tally.nc + tally.manual },
+  };
 }
 
 /** A derived report for a country standards pack (RGAA, …), projected from the WCAG audit — both
@@ -2454,7 +2370,6 @@ export function renderPackReportDocuments(
   const groups = packReportGroups(r, pack, lang);
   const rows = groups.flatMap((g) => g.rows);
   const tally = reportTotals(groups);
-  const auto = automaticRate(derived);
   return render(r, lang, {
     std,
     groupHead: L[lang].byTheme,
@@ -2462,8 +2377,7 @@ export function renderPackReportDocuments(
     derivedOf: std,
     standard: pack.key,
     partialAudit: untestedNeedsRendering(r, establishedScs(derived)),
-    headerRatePct: auto.pct,
-    conformance: { rate: conformanceRate(tally), provenance: decisionProvenance(rows), autoDecided: auto.decided, autoValidated: auto.validated },
+    conformance: { rate: conformanceRate(tally), provenance: decisionProvenance(rows) },
     // Forwarded, unlike before: without it the per-page screenshots resolved against the
     // CWD instead of the report's own directory, so a pack report written to `audits/`
     // carried links that only worked when read from the repo root.

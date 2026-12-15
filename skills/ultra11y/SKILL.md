@@ -73,7 +73,8 @@ vraiment.
 >    la lecture était INCOMPLÈTE (`evidenceComplete: false`) : un critère dont on vous a montré une
 >    partie peut encore échouer sur ce que vous avez vu, mais ne peut jamais être validé sur ce
 >    que vous n’avez pas vu. Et un `C` arbitré n’est jamais fusionné avec un `C` décidé par le
->    moteur : les rapports le listent à part et le tiennent hors du taux de réussite automatique.
+>    moteur : les rapports le listent à part, et il ne valide rien : sans validation complète par
+>    un auditeur nommé, un audit n’a ni taux ni niveau (« non validé — taux indisponible »).
 > 3b. **Ce qu’on vous montre est la population entière, dite une fois par chose distincte.** Les
 >    preuves sont un représentant par CLASSE DE CONTENU, portant `occurrences`, les autres ancres
 >    dans `alsoAt`, et les `pages` où il apparaît — 887 liens sur 38 pages capturées font 97
@@ -174,7 +175,7 @@ Le savoir du domaine d’abord, puis l’outillage. Lisez celle qui correspond �
 | `references/prd.md` | Le bloc d’auditeur sous forme de backlog (markdown) |
 | `references/tickets.md` | Déposer ce backlog en tickets : GitHub, GitLab, Jira, et à quelle granularité |
 | `references/standards.md` · `references/guidance.md` | Le RGAA et sa correspondance WCAG, recommandations d’implémentation |
-| `references/methodology.md` | Statuts, taux de réussite, sévérités, format du rapport |
+| `references/methodology.md` | Statuts, qui peut publier un taux, sévérités, format du rapport |
 | `references/cross-file.md` | `--graph` : imports et règles inter-fichiers |
 | `references/orchestration.md` | Répartir les phases de jugement entre des sous-agents |
 
@@ -285,7 +286,7 @@ Le savoir du domaine d’abord, puis l’outillage. Lisez celle qui correspond �
   source seule garde ses critères non décidés « à évaluer » ; lisez **`references/pages.md`**.
 - **"Je veux un rapport PAR PAGE, pas une matrice"** → `pages --in audits/audit-latest.json
   --format report --split page --out audits` : un dossier par page —
-  identité, sa capture d’écran, son taux, CHAQUE critère du référentiel avec son statut sur
+  identité, sa capture d’écran, ses critères par statut, CHAQUE critère du référentiel avec son statut sur
   cette page, puis chaque non-conformité sous forme du bloc d’auditeur ordinaire. Rien n’est
   redécidé (la même projection que la grille) et aucun format n’est inventé (le même bloc
   d’auditeur que le rapport), donc une fiche de page et le rapport de conformité ne peuvent pas
@@ -531,7 +532,7 @@ justifié et que chaque risque résiduel est nommé. Voir **`references/methodol
 
 **Les recommandations consultatives forment une classe à part.** Un signal de bonne pratique
 SANS test normatif en échec s’affiche dans une section dédiée et ne peut jamais faire basculer un
-critère en `NC` ni entrer dans `conformancePct`. Un `NC` exige une `normativeRef` ; une
+critère en `NC` ni entrer dans `automaticPassRatePct`. Un `NC` exige une `normativeRef` ; une
 recommandation non. Ne promouvez pas l’une en l’autre — voir **`references/false-positives.md`**.
 
 ## À ne pas faire

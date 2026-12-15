@@ -75,7 +75,7 @@ export interface AuditJson {
   scope: { inputs: string[]; files: number; truncated?: { limit: number; total: number; skipped: number }; langs?: string[] };
   criteria: { id: string; status: string; findings: unknown[] }[];
   findings: { ruleId: string; criteriaId: string; file: string; line: number; severity: string; message: string }[];
-  conformancePct?: number;
+  automaticPassRatePct?: number;
 }
 
 /** Run `audit … --json` and parse stdout. Fails loudly if stdout is not valid JSON. */

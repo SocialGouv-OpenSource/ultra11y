@@ -32,7 +32,7 @@ const audit = (criteria: Pick<CriterionResult, "id" | "status">[]): AuditResult 
     guidelines: [],
     findings: [],
     residualRisks: [],
-    conformancePct: 100,
+    automaticPassRatePct: 100,
   }) as unknown as AuditResult;
 
 describe("check --require-decided", () => {

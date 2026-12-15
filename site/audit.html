@@ -78,7 +78,7 @@
   <dt><strong>NC : non conforme</strong></dt>
   <dd>Au moins un élément réel échoue à un test. La non-conformité pointe vers la page, le fichier et la ligne.</dd>
   <dt><strong>NA : non applicable</strong></dt>
-  <dd>Le critère ne concerne pas la page (pas de vidéo, pas de tableau…). Le NA est justifié, et contre-vérifié comme un « conforme » : il compte comme un succès dans le taux.</dd>
+  <dd>Le critère ne concerne pas la page (pas de vidéo, pas de tableau…). Le NA est justifié, et contre-vérifié comme un « conforme ». Il ne compte pas dans le taux de conformité.</dd>
   <dt><strong>À évaluer</strong></dt>
   <dd>Personne n’a encore tranché. Ni échec ni réussite : un travail restant, affiché comme tel. Le moteur ne conclut jamais « conforme » sur un silence, sauf pour <span data-gen="rgaa.deterministic">8.3 et 8.5</span> (langue et titre de la page).</dd>
 </dl>
@@ -86,8 +86,8 @@
 <h2>Les livrables</h2>
 <ul>
   <li><strong>Le rapport RGAA daté</strong>, en Markdown et en HTML imprimable : résumé, synthèse par thématique, non-conformités par priorité, critères à évaluer, puis une annexe technique avec les occurrences.</li>
-  <li><strong>La grille page par page</strong> : une ligne par critère, une colonne par page, le taux de conformité de chaque page (conformes ÷ décidés) et le taux moyen de l’échantillon.</li>
-  <li><strong>Un dossier par page</strong> : sa capture d’écran, son taux, chacun des <span data-gen="rgaa.criteria">106</span> critères avec son statut, et chaque non-conformité illustrée.</li>
+  <li><strong>La grille page par page</strong> : une ligne par critère, une colonne par page, et le nombre de critères par statut sur chaque page. Les taux (par page, moyen, global) et le niveau s’y ajoutent quand un auditeur nommé a validé chaque critère de la grille.</li>
+  <li><strong>Un dossier par page</strong> : sa capture d’écran, ses critères par statut, chacun des <span data-gen="rgaa.criteria">106</span> critères avec son statut, et chaque non-conformité illustrée.</li>
   <li><strong>Sur demande, un <em lang="en">backlog</em> et des tickets</strong> GitHub, GitLab ou Jira : un ticket par critère, par page ou par fichier. Relancer ne crée pas de doublon.</li>
 </ul>
 <p>Chaque non-conformité y est décrite par le même <strong>bloc d’auditeur</strong> : thématique, critère et intitulé officiel, test, constat, état attendu, méthode de vérification, occurrences. Le rapport, les dossiers et les tickets ne peuvent donc pas se contredire.</p>

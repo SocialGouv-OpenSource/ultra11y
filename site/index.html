@@ -54,7 +54,7 @@
 <h2>Ce que vous obtenez</h2>
 <ul>
   <li><strong>Le rapport RGAA daté</strong>, en Markdown et en HTML imprimable : résumé, synthèse par thématique, non-conformités par priorité, critères restant à évaluer.</li>
-  <li><strong>La grille des <span data-gen="rgaa.criteria">106</span> critères, page par page</strong>, avec le taux de conformité de chaque page et le taux moyen de l’échantillon : les chiffres qu’attend une déclaration d’accessibilité.</li>
+  <li><strong>La grille des <span data-gen="rgaa.criteria">106</span> critères, page par page</strong>, avec le nombre de critères conformes, non conformes, non applicables et à évaluer. Le taux de conformité et le niveau n’apparaissent que si un auditeur nommé a validé toute la grille.</li>
   <li><strong>Un dossier par page</strong>, avec sa capture d’écran et chaque non-conformité illustrée.</li>
   <li>Sur demande, <strong>un <em lang="en">backlog</em> et des tickets</strong> GitHub, GitLab ou Jira.</li>
 </ul>
@@ -92,7 +92,7 @@
   </div>
   <div class="card">
     <h3>Des garde-fous</h3>
-    <p>Chaque verdict de l’IA est remis en cause avant d’entrer dans le taux. <code>check</code> et <code>verify</code> refusent un critère inventé, une non-conformité sans élément réel, un « conforme » sur des preuves incomplètes.</p>
+    <p>Chaque verdict de l’IA est remis en cause avant d’entrer dans le rapport. <code>check</code> et <code>verify</code> refusent un critère inventé, une non-conformité sans élément réel, un « conforme » sur des preuves incomplètes, un taux ou un niveau sans validation humaine.</p>
   </div>
 </div>
 
@@ -107,7 +107,7 @@
 <h2>Ce que ce n’est pas</h2>
 <ul>
   <li><strong>Pas une certification.</strong> Un rapport ultra11y prépare un audit RGAA. Avant une déclaration d’accessibilité officielle, une personne compétente relit les verdicts de jugement.</li>
-  <li><strong>Pas un « score ».</strong> Le taux porte sur les critères décidés. Ce qui n’a pas été vérifié reste « à évaluer », jamais « conforme » par défaut.</li>
+  <li><strong>Pas un « score ».</strong> Un diagnostic automatique ou fait par l’IA, même complet, ne donne ni taux ni niveau : « non validé — taux indisponible ». Ce qui n’a pas été vérifié reste « à évaluer », jamais « conforme » par défaut.</li>
   <li><strong>Pas infaillible côté IA.</strong> Les garde-fous vérifient que l’IA cite ses preuves, pas qu’elle juge juste. Voir <a href="fiabilite.html">Fiabilité</a>.</li>
   <li><strong>Pas Lighthouse.</strong> Lighthouse exécute une partie des règles d’axe-core. ultra11y utilise axe-core directement et ajoute ses propres règles.</li>
 </ul>

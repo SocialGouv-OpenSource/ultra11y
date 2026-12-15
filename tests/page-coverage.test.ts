@@ -57,7 +57,7 @@ function audit(criteria: CriterionResult[], coverage?: Record<string, PageCovera
     criteria,
     findings: [],
     residualRisks: [],
-    conformancePct: 100,
+    automaticPassRatePct: 100,
   } as unknown as AuditResult;
 }
 

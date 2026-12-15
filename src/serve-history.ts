@@ -3,8 +3,9 @@
 //
 // It DECIDES NOTHING, like every other rendering surface. A criterion's status is the row
 // `packReportGroups` produces for the report's grid; the conformity rate is `conformanceRate`
-// over the same totals (src/pages-report.ts); the mean rate is `averageConformanceRate`
-// (src/report.ts); a page's rate is `packPageRate` over `pageCriterionRows`, exactly as its
+// over the same totals (src/pages-report.ts), and only when `conformityStatus`
+// (src/conformity.ts) lets it be published; the mean rate is `averageConformanceRate`
+// (src/report.ts); a page's rate is `pageRate` over `pageCriterionRows`, exactly as its
 // sheet prints it. The history only LINES THESE UP across audits and subtracts: a second
 // computation of a rate is a second chance for the server to contradict the report it serves.
 //
@@ -18,8 +19,9 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { averageConformanceRate, packReportGroups, reportGroups, reportTotals, type AverageRate, type ReportTally } from "./report.js";
-import { conformanceRate, pageCriterionRows, pageTally, type ConformanceRate } from "./pages-report.js";
-import { derivePages, packPageRate, pagesOf, type PackPageRate } from "./pages.js";
+import { type ConformityStatus, conformityStatus } from "./conformity.js";
+import { pageCriterionRows, pageRate, pageTally } from "./pages-report.js";
+import { derivePages, pagesOf, type PackPageRate } from "./pages.js";
 import { isCurrentAudit, unwrapAudit } from "./standards/document.js";
 import { isCore, loadPack, type StandardId } from "./standards/index.js";
 import type { AuditResult, Lang, PageResult, Status } from "./types.js";
@@ -157,7 +159,9 @@ export interface PageRate {
   id: string;
   name: string;
   url: string;
-  rate: PackPageRate;
+  /** Null until the audit is validated: `tally` is what the page then shows. */
+  rate: PackPageRate | null;
+  tally: ReportTally;
 }
 
 /** What one audit says, in the numbers the server shows. */
@@ -166,10 +170,9 @@ export interface AuditSummary {
   standard: StandardId;
   rows: GridRow[];
   totals: ReportTally;
-  /** The conformity rate (validated ÷ applicable). NULL when nothing is applicable: the report
-   *  refuses to print « 100 % (0/0) », and so does the server. */
-  rate: ConformanceRate | null;
-  /** The RGAA « taux moyen » over the pages, when the audit has pages. */
+  /** May a conformity rate be published, and which — the report's own answer. */
+  conformity: ConformityStatus;
+  /** The RGAA « taux moyen » over the pages, when the audit is validated and has pages. */
   average?: AverageRate;
   pages: PageRate[];
   /** The pages as `derivePages` projects them, for the sheets. */
@@ -183,16 +186,19 @@ export function summarize(entry: AuditEntry, standard: StandardId, lang: Lang): 
     g.rows.map((row) => ({ id: row.id, label: row.label, group: `${g.key} ${g.title}`.trim(), status: row.inapplicable ? ("NA" as const) : row.status })),
   );
   const totals = reportTotals(groups);
-  const rate = conformanceRate(totals);
+  const conformity = conformityStatus(r, standard);
   const derived = derivePages(r, pagesOf(r));
-  const pages = derived.map((p) => ({ id: p.id, name: p.name, url: p.url, rate: packPageRate(pageTally(pageCriterionRows(r, p, standard, lang))) }));
+  const pages = derived.map((p) => {
+    const criteria = pageCriterionRows(r, p, standard, lang);
+    return { id: p.id, name: p.name, url: p.url, rate: pageRate(criteria, conformity), tally: pageTally(criteria) };
+  });
   return {
     entry,
     standard,
     rows,
     totals,
-    rate: rate.applicable === 0 ? null : rate,
-    ...(!isCore(standard) && derived.length ? { average: averageConformanceRate(r, derived, standard, lang) } : {}),
+    conformity,
+    ...(conformity.status === "available" && derived.length ? { average: averageConformanceRate(r, derived, standard, lang, conformity) } : {}),
     pages,
     derived,
   };
@@ -227,8 +233,8 @@ export interface PageEvolution {
   id: string;
   name: string;
   url: string;
-  before?: PackPageRate;
-  after?: PackPageRate;
+  before?: PageRate;
+  after?: PageRate;
   /** Percentage points, NULL when either side has no rate. */
   delta: number | null;
 }
@@ -246,6 +252,8 @@ export interface Evolution {
   changes: CriterionChange[];
   pages: PageEvolution[];
 }
+
+const ratePct = (s: AuditSummary): number | null => (s.conformity.status === "available" ? s.conformity.pct : null);
 
 const diff = (a: number | null | undefined, b: number | null | undefined): number | null =>
   a === null || a === undefined || b === null || b === undefined ? null : b - a;
@@ -269,13 +277,13 @@ export function evolution(from: AuditSummary, to: AuditSummary): Evolution {
   for (const p of to.pages) {
     const prev = from.pages.find((q) => q.id === p.id) ?? from.pages.find((q) => q.url === p.url);
     if (prev) matched.add(prev.id);
-    pages.push({ id: p.id, name: p.name, url: p.url, after: p.rate, ...(prev ? { before: prev.rate } : {}), delta: diff(prev?.rate.pct, p.rate.pct) });
+    pages.push({ id: p.id, name: p.name, url: p.url, after: p, ...(prev ? { before: prev } : {}), delta: diff(prev?.rate?.pct, p.rate?.pct) });
   }
-  for (const q of from.pages) if (!matched.has(q.id)) pages.push({ id: q.id, name: q.name, url: q.url, before: q.rate, delta: null });
+  for (const q of from.pages) if (!matched.has(q.id)) pages.push({ id: q.id, name: q.name, url: q.url, before: q, delta: null });
   return {
     from,
     to,
-    rateDelta: diff(from.rate?.pct, to.rate?.pct),
+    rateDelta: diff(ratePct(from), ratePct(to)),
     averageDelta: diff(from.average?.pct, to.average?.pct),
     grid,
     changes,

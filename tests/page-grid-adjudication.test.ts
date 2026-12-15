@@ -19,12 +19,14 @@ import { describe, expect, it } from "vitest";
 
 import { runAudit } from "../src/audit.js";
 import { applyAdjudication, buildAdjudicationWorklist, type AdjudicationFile, type AdjudicationItem } from "../src/adjudicate.js";
-import { formatPageRate, type PageCriterionRow, pageCriterionRows, pageRatePct, pageTally } from "../src/pages-report.js";
+import { type PageCriterionRow, pageCriterionRows, pageRate, pageStanding, pageTally } from "../src/pages-report.js";
+import { conformityStatus } from "../src/conformity.js";
 import { subjectsAbsent, subjectsForPackCriterion } from "../src/adjudicate-subjects.js";
 import { derivePackResults, loadPack } from "../src/standards/index.js";
 import { derivePages, pagesOf, attributePages, pageGridModel, renderPageGrid, unattributedFindings } from "../src/pages.js";
 import { averageConformanceRate } from "../src/report.js";
 import type { AuditResult, Finding, PageScope } from "../src/types.js";
+import { AUDITOR, validated } from "./validated-audit.js";
 
 const dir = mkdtempSync(join(tmpdir(), "u11y-grid-adj-"));
 const PAGE = join(dir, "page.html");
@@ -229,36 +231,42 @@ describe("a page's rate is the RGAA page formula, conforming ÷ (conforming + no
     group: "g",
     status,
     tests: [],
+    decidedBy: "human",
+    auditor: AUDITOR,
     ...(inapplicable ? { inapplicable } : {}),
   });
+  const unruled = runAudit({ inputs: [new URL("./fixtures/non-conforming/bad.html", import.meta.url).pathname] });
+  const available = validated({ c: 8, nc: 1, na: 2, manual: 0 });
+  const unavailable = conformityStatus(unruled, "rgaa");
   const rows = [...Array.from({ length: 6 }, () => row("C")), row("C", true), row("C", true), row("NC"), row("manual")];
 
-  it("under a pack: neither a criterion with no subject nor one still to assess enters it", () => {
-    expect(pageRatePct(rows, "rgaa")).toBe(86);
-    expect(formatPageRate(rows, "rgaa", "en")).toBe("86 % (6/7) · provisional, 1 to assess");
-    expect(formatPageRate(rows, "rgaa", "fr")).toBe("86 % (6/7) · provisoire, 1 à évaluer");
+  it("under a pack: a criterion with no subject does not enter it", () => {
+    const complete = rows.filter((r) => r.status !== "manual");
+    expect(pageRate(complete, available)?.pct).toBe(86);
+    expect(pageStanding(complete, available, "en")).toBe("86 % (6/7)");
+    expect(pageStanding([row("C"), row("C"), row("NC"), row("C", true)], available, "en")).toBe("67 % (2/3)");
   });
 
-  it("prints the criteria still open beside a page with no non-conformity, and marks it provisional", () => {
-    const open = [row("C"), row("C"), row("manual"), row("manual")];
-    expect(pageRatePct(open, "rgaa")).toBe(100);
-    expect(formatPageRate(open, "rgaa", "en")).toBe("100 % (2/2) · provisional, 2 to assess");
+  it("is replaced by the counts while a criterion is open, even on a validated audit", () => {
+    expect(pageRate(rows, available)).toBeNull();
+    expect(pageStanding(rows, available, "en")).toBe("8 C (2 NA included) · 1 NC · 1 to assess");
+    expect(pageStanding(rows, available, "fr")).toBe("8 C (dont 2 NA) · 1 NC · 1 à évaluer");
   });
 
-  it("is final, with no open count, once nothing is left to assess", () => {
-    expect(formatPageRate([row("C"), row("C"), row("NC"), row("C", true)], "rgaa", "en")).toBe("67 % (2/3)");
+  it("is replaced by the counts, however complete the page, until the audit is validated", () => {
+    const complete = [row("C"), row("C")];
+    expect(unavailable.status).toBe("unavailable");
+    expect(pageRate(complete, unavailable)).toBeNull();
+    expect(pageStanding(complete, unavailable, "fr")).not.toMatch(/%/);
   });
 
-  it("stays — when nothing was decided, rather than a score", () => {
-    const none = [row("manual"), row("C", true)];
-    expect(pageRatePct(none, "rgaa")).toBeNull();
-    expect(formatPageRate(none, "rgaa", "en")).toBe("— (0/0) · 1 to assess");
-    expect(formatPageRate(none, "rgaa", "en")).not.toMatch(/\d %/);
+  it("stays — when nothing applies on the page, rather than a score", () => {
+    expect(pageRate([row("C", true)], available)?.pct).toBeNull();
+    expect(pageStanding([row("C", true)], available, "en")).toBe("— (0/0)");
   });
 
-  it("keeps the WCAG core on its own overall arithmetic", () => {
-    expect(pageRatePct(rows, "wcag")).toBe(89);
-    expect(formatPageRate(rows, "wcag", "en")).toBe("89 % (9/10)");
+  it("gives the WCAG core counts, never a rate", () => {
+    expect(pageStanding(rows, conformityStatus(unruled, "wcag"), "en")).toBe("8 C (2 NA included) · 1 NC · 1 to assess");
   });
 });
 
@@ -385,53 +393,50 @@ describe("two pages judged from source carry their own rates (#156)", () => {
   const rowsOf = (audit: AuditResult, id: string) =>
     pageCriterionRows(audit, derivePages(audit, audit.scope.pages ?? []).find((p) => p.id === id)!, "rgaa", "fr");
 
-  it("gives the page with the findings a lower rate than the page without", () => {
+  it("gives the page with the findings fewer conformities and more failures than the page without", () => {
     const audit = ruled(sourcePages());
     const home = rowsOf(audit, "home");
     const about = rowsOf(audit, "about");
     expect(pageTally(home).nc).toBeGreaterThan(0);
     expect(pageTally(about).nc).toBe(0);
-    const homeRate = pageRatePct(home, "rgaa");
-    const aboutRate = pageRatePct(about, "rgaa");
-    expect(homeRate).not.toBeNull();
-    expect(aboutRate).toBe(100);
-    expect(homeRate!).toBeLessThan(aboutRate!);
-    // Each rate is conforming ÷ (conforming + non-conforming) over that page alone.
-    const t = pageTally(home);
-    expect(homeRate).toBe(Math.round(((t.c - t.na) / (t.c - t.na + t.nc)) * 100));
+    expect(pageTally(home).c).toBeGreaterThan(0);
+    // An agent ruled these pages: they have counts, and no rate (#243).
+    expect(pageRate(home, conformityStatus(audit, "rgaa"))).toBeNull();
+    expect(pageRate(about, conformityStatus(audit, "rgaa"))).toBeNull();
   });
 
-  it("prints the criteria still to assess beside each rate, and marks it provisional", () => {
+  it("prints the criteria still to assess beside the decided ones, and no rate", () => {
     const audit = ruled(sourcePages());
     for (const id of ["home", "about"]) {
       const rows = rowsOf(audit, id);
       const open = pageTally(rows).manual;
       expect(open).toBeGreaterThan(0);
-      expect(formatPageRate(rows, "rgaa", "fr")).toMatch(new RegExp(`^\\d+ % \\(\\d+/\\d+\\) · provisoire, ${open} à évaluer$`));
+      expect(pageStanding(rows, conformityStatus(audit, "rgaa"), "fr")).toMatch(new RegExp(`^\\d+ C .*· \\d+ NC · ${open} à évaluer$`));
     }
   });
 
-  it("states two different rates in the grid's rate row and in the mean", () => {
+  it("states two different standings in the grid's counts row and in the mean's operands", () => {
     const audit = ruled(sourcePages());
     const grid = renderPageGrid(audit, audit.scope.pages ?? [], "rgaa", "fr");
-    const rateRow = grid.split("\n").find((l) => l.startsWith("| **Taux** |"))!;
+    const rateRow = grid.split("\n").find((l) => l.startsWith("| **Critères** |"))!;
     const cells = rateRow
       .split("|")
       .slice(2, -1)
       .map((c) => c.trim());
     expect(cells).toHaveLength(2);
     expect(cells[0]).not.toBe(cells[1]);
-    expect(cells[0]).toBe(`**${formatPageRate(rowsOf(audit, "home"), "rgaa", "fr")}**`);
+    expect(cells[0]).toBe(`**${pageStanding(rowsOf(audit, "home"), conformityStatus(audit, "rgaa"), "fr")}**`);
     const avg = averageConformanceRate(audit, derivePages(audit, audit.scope.pages ?? []), "rgaa", "fr");
-    expect(new Set(avg.pages.map((p) => p.pct)).size).toBe(2);
+    expect(avg.pct).toBeNull();
+    expect(new Set(avg.pages.map((p) => `${p.validated}/${p.applicable}`)).size).toBe(2);
   });
 
   it("has no rate on a page where nothing was decided — never 100 %", () => {
     const audit = sourcePages();
     const t = pageTally(rowsOf(audit, "about"));
     expect(t.c - t.na + t.nc).toBe(0);
-    expect(pageRatePct(rowsOf(audit, "about"), "rgaa")).toBeNull();
-    expect(formatPageRate(rowsOf(audit, "about"), "rgaa", "en")).toMatch(/^— \(0\/0\) · \d+ to assess$/);
+    expect(pageRate(rowsOf(audit, "about"), conformityStatus(audit, "rgaa"))).toBeNull();
+    expect(pageStanding(rowsOf(audit, "about"), conformityStatus(audit, "rgaa"), "en")).not.toMatch(/%/);
     const avg = averageConformanceRate(audit, derivePages(audit, audit.scope.pages ?? []), "rgaa", "fr");
     expect(avg.excluded).toContain("about");
     expect(avg.pages.map((p) => p.id)).not.toContain("about");

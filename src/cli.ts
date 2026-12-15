@@ -18,11 +18,9 @@ import { changedSince, selectAffected, type AffectedResult } from "./affected.js
 import {
   averageConformanceRate,
   averageRateLine,
-  foldRates,
-  pageConformanceCell,
   writeReportFiles,
   packPartialAudit,
-  packReportRates,
+  jsonRates,
   partialAuditBanner,
   ranBrowser,
   withReportAnnexes,
@@ -145,8 +143,9 @@ import {
   type CssDigest,
   type StyleDigest,
 } from "./snapshot.js";
-import { attributePages, derivePages, pageScopesFrom, pagesOf, renderPageGrid, unattributedFindings } from "./pages.js";
-import { pagesForStandard, renderPageDocument, renderPagesDocument, renderPagesIndex } from "./pages-report.js";
+import { conformityStatus, conformityText, runTally } from "./conformity.js";
+import { attributePages, derivePages, pageCounts, pageScopesFrom, pagesOf, renderPageGrid, unattributedFindings } from "./pages.js";
+import { pageCriterionRows, pagesForStandard, pageStanding, renderPageDocument, renderPagesDocument, renderPagesIndex } from "./pages-report.js";
 import { crawlBound, crawlUrls, extractTitle, parseSitemapUrls } from "./crawl.js";
 import { classifyProbe, describeUnreachable, type PageProbe, probePage, type Unreachable } from "./reachability.js";
 import { CORE_KEY, derivePackResults, resolveStandard, getPack, hasId, isCore, loadPack, findingsForStandard, type StandardId } from "./standards/index.js";
@@ -1322,6 +1321,7 @@ async function cmdPages(p: ParsedArgs): Promise<number> {
     // Under a pack, the RGAA « taux moyen » and the per-page rates it averages (src/report.ts
     // `averageConformanceRate`) — the same figures the report prints beside its global rate.
     const doc = {
+      conformity: conformityStatus(result, standard),
       pages: pagesForStandard(result, derived, standard, lang),
       unattributed: unattributedFindings(result).length,
       ...(isCore(standard) ? {} : { averageRate: averageConformanceRate(result, derived, standard, lang) }),
@@ -1354,13 +1354,16 @@ async function cmdPages(p: ParsedArgs): Promise<number> {
   }
   if (format === "grid") {
     console.log(renderPageGrid(result, scope, standard, lang));
-    // Under a pack, the « taux moyen » under the grid, with the per-page rate each page
+    // Under a pack, once the audit is validated, the « taux moyen » under the grid, with the per-page rate each page
     // contributes to it — the same rate as the grid's own rate row.
     if (!isCore(standard)) {
-      const avg = averageConformanceRate(result, derivePages(result, scope), standard, lang);
-      const rated = new Map(avg.pages.map((pg) => [pg.id, pg]));
-      const cells = derivePages(result, scope).map((pg) => `${pg.name} ${pageConformanceCell(rated.get(pg.id), lang)}`);
-      console.log(`${averageRateLine(avg, lang)}\n\n> ${cells.join(" · ")}\n`);
+      const conformity = conformityStatus(result, standard);
+      // Until the audit is validated, the grid's own notice and counts are all there is to say.
+      if (conformity.status === "available") {
+        const derived = derivePages(result, scope);
+        const cells = derived.map((pg) => `${pg.name} ${pageStanding(pageCriterionRows(result, pg, standard, lang), conformity, lang)}`);
+        console.log(`${averageRateLine(averageConformanceRate(result, derived, standard, lang, conformity), lang)}\n\n> ${cells.join(" · ")}\n`);
+      }
     }
     return 0;
   }
@@ -2051,19 +2054,14 @@ async function cmdReport(p: ParsedArgs): Promise<number> {
   const untested = isCore(standard) ? [] : packPartialAudit(result, standard);
   const partial = untested.length > 0;
   if (partial && !p.flags.json) console.error(`🚨 ${partialAuditBanner(lang, untested, { scanned: ranBrowser(result) })}`);
-  // The rate the document headlines, never another one (#116): a pack report prints its own
-  // conformity rate (validated ÷ applicable) over its own grid, not the WCAG core's
-  // `conformancePct`. Its operands travel with it — and `null`, not 100, when nothing is
-  // applicable, as the report itself refuses to print « 100 % (0 ÷ 0) ».
-  const rates = isCore(standard) ? undefined : packReportRates(result, loadPack(standard));
   if (p.flags.json)
     console.log(
       JSON.stringify(
         {
           path,
           annexPath,
-          conformancePct: rates ? (rates.conformance.applicable === 0 ? null : rates.conformance.pct) : result.conformancePct,
-          ...(rates ? { conformance: rates.conformance, automaticPct: rates.automatic.pct, automatic: rates.automatic } : {}),
+          // What the document says (#116): the conformity answer, its rate or null, the counts.
+          ...jsonRates(result, standard),
           date: result.date,
           // The resolved key (`--standard RGAA` → "rgaa"), never the raw flag.
           standard,
@@ -3814,8 +3812,7 @@ function replayLedgerFile(p: ParsedArgs, ledger: VerdictLedger, lang: Lang): num
           obsolete: rp.obsolete,
           missing: rp.missing,
           issues: r.issues,
-          conformancePct: r.audit.conformancePct,
-          ...foldRates(r.audit, standard),
+          ...jsonRates(r.audit, standard),
           grounding: r.grounding,
           ...(r.audit.scope.collection ? { collection: r.audit.scope.collection } : {}),
         },
@@ -4011,8 +4008,7 @@ function applyAdjudicationFile(p: ParsedArgs, adj: AdjudicationFile, lang: Lang)
           notInWorklist: r.notInWorklist,
           issues: r.issues,
           ...(r.duplicateCharges ? { duplicateCharges: r.duplicateCharges } : {}),
-          conformancePct: r.audit.conformancePct,
-          ...foldRates(r.audit, adj.standard),
+          ...jsonRates(r.audit, adj.standard),
           findings: r.audit.findings.length,
           grounding: r.grounding,
           ...(r.audit.scope.collection ? { collection: r.audit.scope.collection } : {}),
@@ -4939,8 +4935,8 @@ async function cmdScan(p: ParsedArgs): Promise<number> {
     else {
       console.log(
         lang === "fr"
-          ? `Audit statique + dynamique fusionné → ${join(out, "audit-latest.json")} (${merged.conformancePct}% de réussite automatique, ${merged.findings.length} findings).`
-          : `Static + dynamic audit merged → ${join(out, "audit-latest.json")} (${merged.conformancePct}% automatic pass rate, ${merged.findings.length} findings).`,
+          ? `Audit statique + dynamique fusionné → ${join(out, "audit-latest.json")} (${pageCounts(runTally(merged, standard), lang)}, ${merged.findings.length} constats ; ${conformityText(conformityStatus(merged, standard), lang)}).`
+          : `Static + dynamic audit merged → ${join(out, "audit-latest.json")} (${pageCounts(runTally(merged, standard), lang)}, ${merged.findings.length} findings; ${conformityText(conformityStatus(merged, standard), lang)}).`,
       );
       if (dynamic.snapshots?.length)
         console.log(

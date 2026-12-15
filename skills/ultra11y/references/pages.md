@@ -256,7 +256,9 @@ les dossiers et le HTML sont des documents pour une personne ; celui-ci est l’
 qu’un job ultérieur, un badge ou un tableau de bord peut lire sans rien re-dériver, et la sortie
 standard seule ne peut pas les servir — en CI, l’appelant est une étape d’orchestrateur, et une
 matrice critère × page ne tient pas dans une sortie d’étape. Sa forme est `{ pages: [{ id, name, url, basis, kind?, journey?, criteria: [{ id, status, decidedBy }],
-conformancePct, decided, total }], unattributed, averageRate }`. `kind` est absent pour une page
+automaticPassRatePct, conformanceRatePct, decided, total }], unattributed, conformity, averageRate }`.
+`conformity` dit si un taux peut être publié (voir `methodology.md`) ; tant que non,
+`conformanceRatePct` est `null` sur chaque page et `averageRate.pct` aussi. `kind` est absent pour une page
 de l’échantillon, `journey-state` pour un état enregistré par un parcours rejoué (`journey`
 donne alors `{ name, step }`), `out-of-sample` pour une route capturée que l’échantillon déclaré
 ne liste pas. Ces deux dernières gardent leur fiche et leurs constats, qui comptent pour leur
@@ -274,18 +276,18 @@ la page appliquée à cette seule page — conformes ÷ (conformes + non conform
 l’`applicable` d’une page est l’ensemble de ses critères décidés, les non applicables exclus,
 comme la méthode RGAA les compte — `pct` est la moyenne de ces ratios exacts arrondie une seule
 fois, une page sans aucun critère décidé est listée dans `excluded` et laissée hors de la moyenne
-(jamais comptée à 100 %), et `open` compte les critères encore à évaluer sur ces pages : tant
-qu’il est supérieur à zéro, chaque taux — et donc la moyenne — est provisoire. La grille imprime
-la même ligne sous son tableau, suivie du taux de chaque page tel que sa fiche l’imprime ;
-`report` l’imprime sous son taux principal, dans sa synthèse et comme dernière colonne de « Taux
-par page ».
+(jamais comptée à 100 %), et `open` compte les critères encore à évaluer sur ces pages. **Chaque
+`pct` est `null` tant qu’un auditeur nommé n’a pas validé toute la grille** ; les opérandes, eux,
+restent. Sur un audit validé, la grille imprime la moyenne sous son tableau, suivie du taux de
+chaque page tel que sa fiche l’imprime, et `report` l’imprime sous son taux principal, dans sa
+synthèse et comme dernière colonne de « Critères par page ». Sur tout autre, ces mêmes
+emplacements portent les critères par statut.
 
 Jusqu’à #156, le taux de page était la formule globale appliquée à la page (validés ÷ validés +
 NC + à évaluer). Sur les pages jugées depuis la source, un critère non conforme sur une autre
 page y est « à évaluer », et les verdicts valables pour toute l’exécution atterrissent sur chaque
 page, si bien qu’un critère ouvert pesait exactement comme une non-conformité et que chaque page
-imprimait le taux global. Le taux global garde cette formule : c’est un plancher sur tout
-l’échantillon, et ses critères ouverts font partie de l’affirmation qu’il porte.
+imprimait le taux global.
 
 Une ligne par critère (ceux du pack sous `--standard`), une colonne par page :
 `C` conforme · `NC` non conforme · `—` non applicable · `?` à évaluer. La même grille est
@@ -323,7 +325,7 @@ node scripts/ultra11y.mjs pages --in audits/audit-latest.json --standard rgaa --
 ```
 
 La fiche de chaque page porte, dans l’ordre : son identité (nom, URL, badge d’authentification,
-base instantané/source), **sa capture d’écran**, son taux et son décompte C/NC/NA/à évaluer,
+base instantané/source), **sa capture d’écran**, son décompte C/NC/NA/à évaluer (et son taux, sur un audit validé),
 **chaque critère du référentiel actif** avec son statut sur cette page, puis chaque
 non-conformité sous la forme du **bloc de conformité de l’auditeur** ordinaire.
 
@@ -441,16 +443,16 @@ absent chaque fois qu’il n’y a rien à signaler est un garde-fou qui se dés
 exactement quand il compte). Un audit écrit avant que ce champ n’existe le laisse indéfini, est
 lu comme « inconnu », et garde la base qu’il avait enregistrée.
 
-**Un taux calculé sur rien n’est pas un taux.** Le taux par page est la formule de page du RGAA,
-conformes ÷ (conformes + non conformes) : un critère sans objet sur la page en sort, tout comme
-un critère encore à évaluer — ceux-là sont comptés à côté du taux, qui est marqué provisoire
-tant qu’il en reste : `96 % (70/73) · provisional, 9 to assess`. Il est **nul** quand rien n’a
-été décidé — rendu `—`, jamais un nombre, et toujours à côté de son dénominateur : `— (0/106)`
-sous le cœur, `— (0/0) · 12 to assess` sous un pack. Renvoyer 100 dans ce cas, c’est ainsi que
+**Un taux que personne n’a validé n’est pas un taux.** Tant qu’un auditeur nommé n’a pas validé
+toute la grille, une page affiche ses critères par statut — `72 C (dont 2 NA) · 3 NC · 31 à
+évaluer` — et « non validé — taux indisponible », jamais un pourcentage, même provisoire. Une fois
+l’audit validé, le taux par page est la formule de page du RGAA, conformes ÷ (conformes + non
+conformes), un critère sans objet sur la page en sortant : `96 % (70/73)`. Il est **nul** quand
+rien ne s’applique — rendu `— (0/0)`, jamais un nombre. Renvoyer 100 dans ce cas, c’est ainsi que
 trente-huit fiches ont rapporté une page parfaite pour une application dans laquelle un auditeur
 humain venait de trouver seize non-conformités : les critères étaient tous « à évaluer », donc
-rien n’était décidé, donc le taux valait 100. La cellule de l’index porte le même crochet que la
-ligne de taux de la fiche, issu d’un seul calcul partagé, si bien que l’artefact que l’on colle
+rien n’était décidé, donc le taux valait 100. La cellule de l’index porte la même valeur que la
+fiche, issue d’un seul calcul partagé, si bien que l’artefact que l’on colle
 dans une pull request ne peut plus dire quelque chose que sa propre fiche contredit.
 
 **3. Le silence ne décide que ce que le moteur PEUT décider.** Un `NC` valable pour tout le
@@ -586,15 +588,16 @@ node scripts/ultra11y.mjs serve --static site                # the same pages as
   elles s’alignent selon leur `date`. Les copies identiques comptent une fois ; les autres JSON
   (pages.json, listes de travail, jeux de tickets) sont ignorés.
 - **Par audit :** son tableau de bord (résumé, synthèse, la grille des 106 critères, le tableau
-  des scores par page), l’index des pages avec le **taux moyen** du RGAA, une fiche par page avec
+  des critères par page), l’index des pages (avec le **taux moyen** du RGAA sur un audit
+  validé), une fiche par page avec
   sa capture d’écran, les parcours, les instantanés de composants
   (`.ultra11y/render-snapshots/index.json`) et ses fichiers — le rapport, l’annexe (avec
   l’annexe I, la carte de l’application, quand l’annexe en a une), le JSON.
-- **Entre deux audits successifs :** l’évolution en points du taux de conformité et du taux
-  moyen, les critères par statut avant et après, chaque critère dont le statut a changé (corrigé,
-  régression, décidé, rouvert, requalifié) et l’évolution du taux de chaque page.
-- **Rien n’est recalculé.** Les taux sont ceux du rapport lui-même (`conformanceRate`,
-  `averageConformanceRate`, le taux de la fiche de page) ; les pages sont produites par les
+- **Entre deux audits successifs :** les critères par statut avant et après, chaque critère dont
+  le statut a changé (corrigé, régression, décidé, rouvert, requalifié) et les critères par statut
+  de chaque page ; l’évolution en points des taux seulement entre deux audits **validés**.
+- **Rien n’est recalculé.** Les nombres et les taux sont ceux du rapport lui-même
+  (`conformityStatus`, `averageConformanceRate`, la fiche de page) ; les pages sont produites par les
   constructeurs du rapport HTML.
 - **Les captures n’appartiennent qu’au dernier audit.** `.ultra11y/pages` et
   `.ultra11y/render-snapshots` contiennent l’état courant ; un audit plus ancien ne montre une

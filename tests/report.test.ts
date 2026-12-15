@@ -18,7 +18,7 @@ import { mergeDynamic } from "../src/scan.js";
 import { localTestedScs } from "../src/scan-local.js";
 import { prdUnits, partitionUnits } from "../src/prd.js";
 import { renderAuditorBacklog } from "../src/auditor.js";
-import { derivePackResults, loadPack, packConformancePct, registerRuntimePack } from "../src/standards/index.js";
+import { derivePackResults, loadPack, registerRuntimePack } from "../src/standards/index.js";
 import type { AuditResult, DynamicResult, Finding } from "../src/types.js";
 
 const FIX = new URL("./fixtures/", import.meta.url).pathname;
@@ -35,7 +35,8 @@ describe("renderReport (WCAG 2.2 AA markdown)", () => {
     expect(md).toContain("## 3. Critères conformes (C)");
     expect(md).toContain("## 4. Critères conformes faute de sujet");
     expect(md).toContain("## 5. Critères à évaluer (jugement / rendu)");
-    expect(md).toMatch(/Taux de réussite automatique[^*]*\*\* : \d+%/);
+    expect(md).toMatch(/Vérifications automatiques \(moteur seul\)\*\* : \d+ critère\(s\) validé\(s\)/);
+    expect(md).not.toContain("Taux de réussite automatique");
     expect(md).toContain("Pages rendues réellement testées : 0");
     expect(md).toContain("## E. Grille exhaustive des critères");
   });
@@ -44,7 +45,7 @@ describe("renderReport (WCAG 2.2 AA markdown)", () => {
     const summary = md.indexOf("## Résumé");
     expect(summary).toBeGreaterThan(-1);
     expect(summary).toBeLessThan(md.indexOf("## 1."));
-    expect(md).toMatch(/\*\*Conformité WCAG 2\.2 niveau AA : non atteinte\*\* — \d+ critère\(s\) non conforme\(s\)/);
+    expect(md).toMatch(/\*\*Audit WCAG 2\.2 niveau AA : non validé — taux indisponible\*\* — 0\/55 critère\(s\) confirmé\(s\) par un auditeur nommé/);
     expect(md).toContain("### Ce qu'il faut corriger");
     expect(md).toContain("| 🔴 Bloquant | 3.1.1 — Langue de la page |");
     expect(md).toContain("### Prochaines étapes");
@@ -339,20 +340,24 @@ describe("renderPackReport (derived RGAA view)", () => {
   });
 });
 
-// Task #9: the pack report's header pass-rate must be the projection tally
-// (packConformancePct over the pack's OWN criteria), consistent with its own §1
-// synthesis table / §2 NC table — never the core WCAG `conformancePct`, which is a
-// different criteria basis (WCAG SCs, not pack criteria) and can diverge from it.
-describe("pack report header rate uses the projection tally, not core conformancePct (Task #9)", () => {
-  it("renderPackReport's header % is packConformancePct(derivePackResults(r, pack.key)) — wired via render()'s headerRatePct opt", () => {
-    const expected = packConformancePct(derivePackResults(bad, "rgaa"));
-    const md = renderPackReport(bad, loadPack("rgaa"), "fr");
-    expect(md).toMatch(new RegExp(`Taux de réussite automatique[^*]*\\*\\* : ${expected}%`));
+// Task #9: what the pack report says the engine decided alone must be counted over the pack's OWN
+// criteria, consistent with its §1 synthesis table / §2 NC table — never over the core WCAG ones,
+// which are a different basis and can diverge from it.
+describe("the automatic checks are counted over the active standard's own criteria (Task #9)", () => {
+  const line = (md: string) => md.split("\n").find((l) => l.includes("Vérifications automatiques (moteur seul)"));
+  const decidedAlone = (rows: { status: string; decidedBy?: string; judgment?: boolean }[]) => [
+    rows.filter((r) => r.status === "C" && !r.judgment).length,
+    rows.filter((r) => r.status === "NC").length,
+  ];
+
+  it("over the pack's criteria in a pack report", () => {
+    const [c, nc] = decidedAlone(derivePackResults(bad, "rgaa"));
+    expect(line(renderPackReport(bad, loadPack("rgaa"), "fr"))).toContain(`${c} critère(s) validé(s) sans jugement, ${nc} non conforme(s)`);
   });
 
-  it("renderReport (core WCAG) is UNCHANGED — its header % stays r.conformancePct, never a pack rate", () => {
-    const md = renderReport(bad, "fr");
-    expect(md).toMatch(new RegExp(`Taux de réussite automatique[^*]*\\*\\* : ${bad.conformancePct}%`));
+  it("over the success criteria in the core report", () => {
+    const [c, nc] = decidedAlone(bad.criteria);
+    expect(line(renderReport(bad, "fr"))).toContain(`${c} critère(s) validé(s) sans jugement, ${nc} non conforme(s)`);
   });
 });
 

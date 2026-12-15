@@ -14,8 +14,11 @@ un audit, l’agent le mène de bout en bout et vous remet un **rapport de confo
 Ce que vous obtenez :
 
 - le rapport RGAA daté, en Markdown et en HTML imprimable ;
-- la grille des **106 critères**, page par page, avec le taux de conformité de chaque page
-  et le taux moyen de l’échantillon, les chiffres qu’attend une déclaration d’accessibilité ;
+- la grille des **106 critères**, page par page, avec le nombre de critères conformes, non
+  conformes, non applicables et à évaluer ;
+- le taux de conformité, le taux moyen de l’échantillon et le niveau, **uniquement quand un
+  auditeur nommé a validé chaque critère de la grille**, verdicts du moteur compris. Avant cela,
+  le rapport est un diagnostic : « non validé — taux indisponible » ;
 - un dossier par page, avec capture d’écran et chaque non-conformité illustrée ;
 - sur demande, un backlog et des tickets GitHub, GitLab ou Jira.
 

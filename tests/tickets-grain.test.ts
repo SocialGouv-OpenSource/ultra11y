@@ -39,7 +39,7 @@ const audit = (over: Partial<AuditResult> = {}): AuditResult =>
     guidelines: [],
     findings: [],
     residualRisks: [],
-    conformancePct: 100,
+    automaticPassRatePct: 100,
     ...over,
   }) as unknown as AuditResult;
 
