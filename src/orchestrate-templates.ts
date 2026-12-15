@@ -300,7 +300,7 @@ There is no fan-out here and no ITEMS selection: you handle EVERY criterion, one
 
 ## For EACH criterion
 
-1. Read its brief in full — it carries BOTH halves of the decision: the criterion's official wording with its numbered tests, the standard's own test methodology, the technical note, the particular cases and the glossary terms; and \`evidence[]\`, source-anchored excerpts (\`file\`, \`line\`, \`selector\`, \`snippet\`). Open the cited files at the cited lines whenever the snippet alone cannot decide, and copy the \`snippet\` from the brief rather than retyping it.
+1. Read its brief in full — it carries BOTH halves of the decision: the criterion's official wording with its numbered tests, the standard's own test methodology, the technical note, the particular cases, the glossary terms and, where the standard has settled one, its normative treatment (binding); and \`evidence[]\`, source-anchored excerpts (\`file\`, \`line\`, \`selector\`, \`snippet\`). Open the cited files at the cited lines whenever the snippet alone cannot decide, and copy the \`snippet\` from the brief rather than retyping it.
 ${verdictRulesMd(2)}
 
 Every item comes back with a verdict. Each one stands or falls on its own: a refusal costs THAT criterion and leaves every other verdict standing — so work through the list steadily, and never guess to fill a gap.
@@ -333,6 +333,7 @@ For EACH entry:
    - \`unsupported\` — the source does not establish the claim.
    - \`refuted\` — the source contradicts the claim.
    When unsure, choose the HARSHER verdict — a false pass is worse than a false fail.
+   An entry may carry \`normativeTreatment\`: the standard has settled how that criterion is ruled. Apply it; never refute a claim because WCAG treats the requirement differently.
 3. \`note\` is REQUIRED — one line grounded in what you read (quote or paraphrase the decisive code).
 
 Then fold with the engine the RUNBOOK names (its \`Engine:\` line): \`<engine> verify --apply ${join(runAbs, "VERIFY.todo.json")} --report ${verify.report} ${verify.flags}\` — the same audit, standard and conformity source the list was generated with, or the claims it covers and the claims the fold expects differ. Without a shell, leave the fold to whoever gave you the file.
@@ -356,7 +357,7 @@ Worklist: \`${join(runAbs, "ADJUDICATE.todo.json")}\` (an object with \`kind: "a
 For EACH of your criteria:
 
 1. Read its worklist entry for the EVIDENCE: \`evidence[]\` holds source-anchored excerpts (\`file\`, \`line\`, \`selector\`, \`snippet\`) harvested from the audited code — open the cited files at the cited lines whenever the snippet alone cannot decide.
-1b. Read \`${join(runAbs, "adjudicate")}/<criteriaId>.md\` for the CRITERION ITSELF — its official wording, its numbered tests with the standard's own test methodology, the technical note, the particular cases and the glossary terms the tests are defined in terms of. The worklist JSON carries none of that: it holds the evidence and the slots your verdict goes into, and ruling on a country standard from the criterion's title alone is how a verdict ends up citing a test it never read. That brief also cites the standard's official page for the criterion: if a wording stays ambiguous and you have a web tool, you MAY read that page to settle it — never to contradict the vendored text, and a web page is never a \`normativeRef\`.
+1b. Read \`${join(runAbs, "adjudicate")}/<criteriaId>.md\` for the CRITERION ITSELF — its official wording, its numbered tests with the standard's own test methodology, the technical note, the particular cases, the glossary terms the tests are defined in terms of and, where the standard has settled one, its normative treatment (binding). The worklist JSON carries none of that: it holds the evidence and the slots your verdict goes into, and ruling on a country standard from the criterion's title alone is how a verdict ends up citing a test it never read. That brief also cites the standard's official page for the criterion: if a wording stays ambiguous and you have a web tool, you MAY read that page to settle it — never to contradict the vendored text, and a web page is never a \`normativeRef\`.
 2. Rule it (the apply gate is FAIL-CLOSED — a verdict missing its required field does not fold):
    - \`C\` (conforming) — REQUIRES \`justification\` explaining why the evidence satisfies the criterion, AND \`citations[]\` naming the evidence you cleared (\`file\`/\`line\` copied VERBATIM from this item's own \`evidence[]\`; an anchor that is not in that list is treated as fabricated). A criterion whose \`evidence[]\` is empty cannot be \`C\` at all — it is \`manual\` (\`undecidable\`), or \`NA\` only if the scope provably contains nothing the criterion is about. No harvested evidence is NOT that proof: a page with content always has a reading order, a focus order, text to space and a layout to reflow or rotate — an uncited NA is put on trial by \`verify\`.
    - \`NC\` (non-conforming) — REQUIRES \`findings\`: at least one groundable \`{ file, line, selector?, message, snippet?, severity?, normativeRef }\` pointing at REAL source. The fold re-grounds every finding; an invented file:line is rejected. \`normativeRef\` MUST cite the precise failed test — under a country standard, one of the item's OWN tests, which its brief lists for you under « tests to rule on ». A WCAG id looks alike, denotes an unrelated test, and is rejected.
@@ -382,6 +383,7 @@ For EACH of your entries:
    - \`unsupported\` — the source does not establish the claim.
    - \`refuted\` — the source contradicts the claim.
    When unsure, choose the HARSHER verdict — a false pass is worse than a false fail.
+   An entry may carry \`normativeTreatment\`: the standard has settled how that criterion is ruled. Apply it; never refute a claim because WCAG treats the requirement differently.
 3. \`note\` is REQUIRED — one line grounded in what you read (quote or paraphrase the decisive code).
 
 Return (structured output): \`{ "verdicts": [{ "n", "verdict", "note" }] }\` — your ITEMS only.

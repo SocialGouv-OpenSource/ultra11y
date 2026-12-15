@@ -2728,6 +2728,16 @@ var MSG_CATALOG = {
       en: () => `Fix the reference, or add the target element with the expected id.`
     }
   },
+  "aria-ref-missing-id.duplicate-id": {
+    message: {
+      fr: (p) => `${p.attr} d\xE9signe id="${p.id}", port\xE9 par plusieurs \xE9l\xE9ments : la r\xE9f\xE9rence atteint le premier et restitue ${p.got ? `\xAB ${p.got} \xBB` : "un texte vide"} au lieu de \xAB ${p.meant} \xBB.`,
+      en: (p) => `${p.attr} points at id="${p.id}", carried by several elements: the reference reaches the first one and conveys ${p.got ? `"${p.got}"` : "no text"} instead of "${p.meant}".`
+    },
+    remediation: {
+      fr: (p) => `Donnez un id unique \xE0 l'\xE9l\xE9ment qui contient \xAB ${p.meant} \xBB et faites pointer ${p.attr} vers lui.`,
+      en: (p) => `Give the element containing "${p.meant}" a unique id and point ${p.attr} at it.`
+    }
+  },
   "redundant-aria": {
     message: {
       fr: (p) => `role="${p.role}" est redondant : <${p.tag}> a d\xE9j\xE0 ce r\xF4le implicite.`,
@@ -2995,6 +3005,26 @@ var MSG_CATALOG = {
     remediation: {
       fr: () => `Associez un <label for="\u2026"> (ou enveloppez le champ d'un <label>, ou aria-label/aria-labelledby).`,
       en: () => `Associate a <label for="\u2026"> (or wrap the field in a <label>, or use aria-label/aria-labelledby).`
+    }
+  },
+  "control-label-missing.duplicate-id": {
+    message: {
+      fr: (p) => `Champ <${p.tag}> sans \xE9tiquette : id="${p.id}" est dupliqu\xE9, et l'\xE9tiquette \xAB ${p.label} \xBB est associ\xE9e au premier \xE9l\xE9ment qui le porte (<${p.owner}>), pas \xE0 ce champ.`,
+      en: (p) => `Field <${p.tag}> has no label: id="${p.id}" is duplicated, and the label "${p.label}" is associated with the first element carrying it (<${p.owner}>), not with this field.`
+    },
+    remediation: {
+      fr: () => `Donnez \xE0 ce champ un id unique et sa propre \xE9tiquette <label for="\u2026">.`,
+      en: () => `Give this field a unique id and its own <label for="\u2026">.`
+    }
+  },
+  "control-label-missing.duplicate-reference": {
+    message: {
+      fr: (p) => `Champ <${p.tag}> sans \xE9tiquette : aria-labelledby d\xE9signe id="${p.id}", dupliqu\xE9, et atteint le premier \xE9l\xE9ment qui le porte, vide, au lieu de \xAB ${p.meant} \xBB.`,
+      en: (p) => `Field <${p.tag}> has no label: aria-labelledby points at id="${p.id}", which is duplicated, and reaches the first element carrying it, which is empty, instead of "${p.meant}".`
+    },
+    remediation: {
+      fr: (p) => `Donnez un id unique \xE0 l'\xE9l\xE9ment qui contient \xAB ${p.meant} \xBB et faites pointer aria-labelledby vers lui.`,
+      en: (p) => `Give the element containing "${p.meant}" a unique id and point aria-labelledby at it.`
     }
   },
   "placeholder-as-label": {

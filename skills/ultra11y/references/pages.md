@@ -234,9 +234,8 @@ préexistant.
 `tests/rgaa-coverage.test.ts` fixe un plancher de **50 sur 106** critères rattachés à une règle
 du moteur, contre 43 avant ce niveau — les règles de rendu plus deux règles déclaratives du pack
 (`optgroup` sans `label`, une valeur `dir` invalide). Une refonte qui détache silencieusement un
-critère fait échouer la CI au lieu de rétrécir l’audit sans bruit. Les critères que rien ne peut
-décider restent à zéro, *visiblement* : RGAA 8.1 ne correspond qu’au WCAG 4.1.1 supprimé, et 13.3
-dépend de documents bureautiques téléchargeables.
+critère fait échouer la CI au lieu de rétrécir l’audit sans bruit. Les critères qu’aucune règle
+n’atteint restent à zéro, *visiblement*, dans `references/rgaa-automation.md`.
 
 ## La grille par page
 
@@ -306,7 +305,7 @@ chaque constat porte sa `page`.
 
 Le statut par page n’est pas calculé une seconde fois : une *vue* par page de l’audit est
 fournie à la même projection que celle qu’utilise le rapport (`derivePackResults`). La grille et
-le rapport concordent donc par construction — les critères hors périmètre (RGAA 8.1), les
+le rapport concordent donc par construction — les critères hors périmètre, les
 critères frères écartés du périmètre, les surcharges du pack et le traitement des
 recommandations viennent tous d’une seule implémentation, pas d’une seconde qui dériverait.
 

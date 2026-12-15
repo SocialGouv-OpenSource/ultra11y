@@ -2,7 +2,15 @@
 import type { Doc, El } from "../parse/html.js";
 import { attr, boundAttr, hasAttr, hasBoundAttr, hasDynamicSpread, descendants, ancestors, visibleText, textContent } from "../parse/html.js";
 import { isIntrinsic } from "../parse/jsx-bridge.js";
-import { controlLabel, isFormField, mayInjectContent, isNameExempt, labelledbyResolvesEmpty } from "../name.js";
+import {
+  controlLabel,
+  isFormField,
+  mayInjectContent,
+  isNameExempt,
+  labelledbyResolvesEmpty,
+  labelLostToDuplicateId,
+  referenceLostToDuplicateId,
+} from "../name.js";
 import { isValidAutocomplete, CREDENTIAL_FIELDS } from "../autofill.js";
 
 // The element's WHOLE content is a slot/snippet passthrough — a DIRECT `<slot>` child or
@@ -53,6 +61,11 @@ const controlLabelMissing: Rule = {
       }
       if (!isFormField(el)) continue;
       if (isNameExempt(el)) continue; // not exposed, or explicitly presentational
+      const lost = labelLostToDuplicateId(el, doc);
+      if (lost) {
+        out.push({ criteriaId: "4.1.2", el, msgId: "control-label-missing.duplicate-id", params: { tag: el.tag, ...lost } });
+        continue;
+      }
       const { via } = controlLabel(el, doc);
       if (via && REAL_LABEL.has(via)) continue;
       // title yields an accessible name (accname fallback / WCAG H65) — a weak one, surfaced
@@ -70,6 +83,11 @@ const controlLabelMissing: Rule = {
       // attribute is absent (#115).
       const id = attr(el, "id");
       if (id === undefined ? hasBoundAttr(el, "id") : id.includes("{")) continue;
+      const misled = referenceLostToDuplicateId(el, doc, (attr(el, "aria-labelledby") ?? "").split(/\s+/).filter(Boolean), true);
+      if (misled) {
+        out.push({ criteriaId: "4.1.2", el, msgId: "control-label-missing.duplicate-reference", params: { tag: el.tag, ...misled } });
+        continue;
+      }
       out.push({
         criteriaId: "4.1.2",
         el,

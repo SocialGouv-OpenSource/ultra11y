@@ -25,6 +25,10 @@ The RGAA criteria, tests, glossary and their WCAG mapping live in `src/data/stan
 "pack" format and its loader (`src/standards/`) are internal plumbing: there is no user-facing
 command or flag to load another standard.
 
+A criterion WCAG has dropped but RGAA still publishes (8.1, 8.2) carries a dated
+`normativeTreatment`, written once in `NORMATIVE_TREATMENTS` in that script. Change it only when
+DINUM publishes a change, and update `checkedOn` with the source.
+
 ## PR checklist
 
 - [ ] Tests added; `pnpm test`, `pnpm typecheck`, `pnpm lint` green.

@@ -69,8 +69,8 @@ portée, avec la raison. Un critère peut en porter plusieurs.
 | 7.3 | fixed | les preuves incluent les actions de pointeur sur les contrôles natifs et les écouteurs. limit : pas de règle pour `onfocus="this.blur()"` (7.3.2). |
 | 7.4 | fixed | `on-input-context-change` (un `<select>` qui navigue) est routé comme candidat. |
 | 7.5 | fixed | preuves : conteneurs de type statut n’importe où et scripts qui écrivent dans la page, plus la sonde de région live. |
-| 8.1 | fixed | un fichier source sans doctype est récolté ; NA refusé. |
-| 8.2 | fixed | fausse NC : un id réutilisé entre les branches `v-if`/`v-else`. `invalid-aria-attr`/`invalid-aria-value` décident 8.2.1. Preuves : le document à valider avec son doctype, les id en double, l’imbrication d’éléments interactifs. NA refusé. limit : pas de validation W3C Nu complète hors ligne. |
+| 8.1 | fixed | un fichier source sans doctype est récolté ; NA refusé. Maintien par le RGAA 4.1.2 documenté malgré le retrait de WCAG 4.1.1 (#246). |
+| 8.2 | fixed | fausse NC : un id réutilisé entre les branches `v-if`/`v-else`. `invalid-aria-attr`/`invalid-aria-value` décident 8.2.1. Preuves : le document à valider avec son doctype, les id en double, l’imbrication d’éléments interactifs. NA refusé. limit : pas de validation W3C Nu complète hors ligne. Maintien documenté comme pour 8.1 ; un id dupliqué qui fait perdre une étiquette ou une référence ARIA est aussi imputé à 11.1 ou 7.1 (#246). |
 | 8.3 | fixed | C par le silence sur le seul `xml:lang` en HTML5 : la méthodologie ne l’accepte que pour XHTML 1.1 (ACT b5c3f8 est d’accord — désormais cohérent, 169/187). limit : une SPA dont le `lang` est défini à l’exécution se lit comme manquant dans la source. |
 | 8.4 | OK | écarté : « `lang="zz"` passe » ne se reproduit pas (vérification dans le registre). |
 | 8.5 | fixed | (#67) un `<svg><title>` comptait comme titre de la page. |

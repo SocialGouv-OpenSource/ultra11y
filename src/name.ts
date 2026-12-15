@@ -2,7 +2,7 @@
 // enough for the link/button/image/control naming rules. Not a full implementation
 // (no rendered CSS), so it stays conservative: it only claims a name it can see.
 import type { Doc, El, HNode } from "./parse/html.js";
-import { attr, hasAttr, boundAttr, hasBoundAttr, descendants, ancestors } from "./parse/html.js";
+import { attr, hasAttr, boundAttr, hasBoundAttr, descendants, ancestors, allIds } from "./parse/html.js";
 import { isIntrinsic } from "./parse/jsx-bridge.js";
 
 const collapse = (s: string): string => s.replace(/\s+/g, " ").trim();
@@ -254,15 +254,76 @@ export function labelledbyIsDynamic(el: El): boolean {
   return literal.includes("{");
 }
 
+/** The text an idref target contributes: its content (a hidden target still names), or its
+ *  aria-label. */
+const referencedText = (ref: El, doc: Doc): string => nameFromContent(ref, doc, isHiddenFromAT(ref)) || (attr(ref, "aria-label") ?? "").trim();
+
 function ariaLabelledbyText(el: El, doc: Doc): string {
   const ids = attr(el, "aria-labelledby");
   if (!ids) return "";
   const parts: string[] = [];
   for (const id of ids.split(/\s+/).filter(Boolean)) {
     const ref = doc.byId.get(id);
-    if (ref) parts.push(nameFromContent(ref, doc, isHiddenFromAT(ref)) || (attr(ref, "aria-label") ?? "").trim());
+    if (ref) parts.push(referencedText(ref, doc));
   }
   return collapse(parts.join(" "));
+}
+
+// ---- What a duplicated id really breaks (RGAA 8.2 → 11.1 / 7.1) ----
+// A duplicated id is a syntax defect (8.2.1) and, alone, nothing more. These two helpers answer
+// the other question, « did this one cost somebody something? », and only with a proof: every
+// `for` and every idref resolves to the FIRST element carrying the id, so the effect can be read
+// off the document. Plain HTML only (a page, or a capture of one): in a component the copies may
+// never coexist, and the id may be rewritten.
+const inTemplate = (el: El): boolean => ancestors(el).some((a) => a.tag === "template");
+const holdersByDoc = new WeakMap<Doc, Map<string, El[]>>();
+/** Every element carrying each id, in document order. Built once per document, on demand. */
+function idHolders(doc: Doc): Map<string, El[]> {
+  let map = holdersByDoc.get(doc);
+  if (!map) {
+    map = new Map();
+    for (const { id, el } of allIds(doc)) {
+      const held = map.get(id);
+      if (held) held.push(el);
+      else map.set(id, [el]);
+    }
+    holdersByDoc.set(doc, map);
+  }
+  return map;
+}
+
+/** The `<label for>` this field was meant to have, which names the first holder of its id
+ *  instead, leaving the field with no label, ARIA name or title at all. */
+export function labelLostToDuplicateId(el: El, doc: Doc): { id: string; label: string; owner: string } | undefined {
+  const id = attr(el, "id");
+  const owner = id ? doc.byId.get(id) : undefined;
+  if (!id || !owner || owner === el || doc.kind !== "html" || inTemplate(el) || inTemplate(owner)) return undefined;
+  if (controlLabel(el, doc).via !== "for" || (attr(el, "title") ?? "").trim()) return undefined;
+  // A wrapping <label> names the field only when it has no `for` sending it elsewhere.
+  const wrapper = ancestors(el).find((a) => a.tag === "label");
+  if (wrapper && !hasAttr(wrapper, "for")) return undefined;
+  const label = doc.elements.find((e) => e.tag === "label" && attr(e, "for") === id)!;
+  return { id, label: nameFromContent(label, doc), owner: owner.tag };
+}
+
+/** An idref of `el` that reaches the wrong element because its id is duplicated, with the text it
+ *  conveys (`got`) and the text it was meant to (`meant`). Proven when the element CONTAINS
+ *  another holder of that id (a dialog and its own title) while the first one is elsewhere, or
+ *  when `nameless`: the reference leaves the element with no name though another holder has text. */
+export function referenceLostToDuplicateId(el: El, doc: Doc, ids: string[], nameless: boolean): { id: string; got: string; meant: string } | undefined {
+  if (doc.kind !== "html" || inTemplate(el) || isHiddenFromAT(el)) return undefined;
+  const inside = (e: El): boolean => ancestors(e).includes(el);
+  for (const id of ids) {
+    const [owner, ...others] = idHolders(doc).get(id) ?? [];
+    if (!owner || !others.length || inTemplate(owner) || inside(owner)) continue;
+    const got = referencedText(owner, doc);
+    for (const other of others) {
+      if (inTemplate(other) || !(nameless || inside(other))) continue;
+      const meant = referencedText(other, doc);
+      if (meant && meant !== got) return { id, got, meant };
+    }
+  }
+  return undefined;
 }
 
 const NAMELESS_BY_DEFAULT = new Set(["submit", "reset"]); // UA supplies a default label

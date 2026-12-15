@@ -13,6 +13,7 @@ import {
   packsForSc,
   packGlossary,
   criterionUrl,
+  normativeTreatmentText,
   getCriterion as getPackCriterion,
   listTheme as listPackTheme,
   titlePlain as packTitlePlain,
@@ -120,6 +121,8 @@ export function formatPackCriterion(pack: StandardPack, c: PackCriterion, lang: 
   }
   if (c.technicalNote?.length) out.push(`${lang === "fr" ? "Note technique" : "Technical note"} : ${c.technicalNote.join(" ")}`);
   if (c.particularCases?.length) out.push(`${lang === "fr" ? "Cas particuliers" : "Particular cases"} : ${c.particularCases.join(" ")}`);
+  const treatment = normativeTreatmentText(pack, c.id, lang);
+  if (treatment) out.push(`${lang === "fr" ? "Traitement normatif" : "Normative treatment"} : ${treatment}`);
   const url = criterionUrl(pack, c.id);
   if (url) out.push(`${lang === "fr" ? "Texte officiel" : "Official text"} : ${url}`);
   out.push(

@@ -197,6 +197,19 @@ export function criterionUrl(pack: StandardPack, id: string): string | undefined
   return pack.criterionUrl ? pack.criterionUrl.replaceAll("{id}", id) : undefined;
 }
 
+/** A criterion's settled normative treatment as one paragraph, or undefined when it has none.
+ *  The ONE rendering of it: the lookup, both AI briefs and the references print this text. */
+export function normativeTreatmentText(pack: StandardPack, id: string, lang: string): string | undefined {
+  const n = getCriterion(pack, id)?.normativeTreatment;
+  if (!n) return undefined;
+  const fr = lang === "fr";
+  const refs = n.references?.length ? ` ${fr ? "Textes confrontés" : "Weighed against"} : ${n.references.join(", ")}.` : "";
+  return (
+    `${localize(pack, n.decision, lang)} ${localize(pack, n.rationale, lang)} ${localize(pack, n.difference, lang)} ` +
+    `Source : ${n.source} (${n.version}, ${fr ? "vérifié le" : "checked on"} ${n.checkedOn}).${refs}`
+  );
+}
+
 export function resolveGlossary(packKey: string, anchor: string): GlossaryEntry | undefined {
   return packGlossary(packKey)?.[anchor];
 }

@@ -73,6 +73,10 @@ contre-vérification partielle. Pour chaque entrée, ouvrez le code cité et att
 - `refuted` — fausse (l’élément cité est en réalité conforme) ;
 - `unsupported` — l’élément cité ne suffit pas pour décider.
 
+Une entrée peut porter `normativeTreatment` : la décision du référentiel sur ce critère, déjà
+tranchée et datée (8.1 et 8.2, que WCAG traite autrement). Appliquez-la telle quelle ; un écart avec
+WCAG n’est jamais un motif de réfutation.
+
 En mode `--semantic`, confirmez explicitement que l’extrait cité **étaye** la non-conformité. L’étape
 de génération de la liste de travail accepte aussi `--json` (émet `{mdPath, todoPath, count, items}`
 pour qu’un agent puisse remplir les verdicts en mémoire). **Traitez en priorité les constats

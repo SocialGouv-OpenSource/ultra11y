@@ -119,6 +119,8 @@ Commands:
              a theme (--theme N), or the theme list. Carries the WCAG mapping each
              criterion cites + automatability class; a WCAG success-criterion id
              (criteria 1.4.3) prints that mapping target.
+             8.1 and 8.2, kept by RGAA though WCAG dropped 4.1.1, also print the
+             dated normative treatment that settles how they are ruled.
              --glossary [<term>] looks up a term the standard DEFINES (RGAA ships
              119). These definitions are normative — what "if necessary" or
              "relevant" mean in a test is decided there — and the adjudication

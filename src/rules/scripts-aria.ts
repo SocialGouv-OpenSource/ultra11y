@@ -2,7 +2,16 @@
 import type { Doc, El } from "../parse/html.js";
 import { attr, hasAttr, hasBoundAttr, hasDynamicSpread, descendants, ancestors } from "../parse/html.js";
 import { isIntrinsic } from "../parse/jsx-bridge.js";
-import { accessibleName, mayInjectContent, isHiddenFromAT, isDisplayHidden, isPresentational, labelledbyIsDynamic } from "../name.js";
+import {
+  accessibleName,
+  mayInjectContent,
+  isHiddenFromAT,
+  isDisplayHidden,
+  isPresentational,
+  labelledbyIsDynamic,
+  isFormField,
+  referenceLostToDuplicateId,
+} from "../name.js";
 import { ARIA_ATTRS, ARIA_REQUIRED_ATTRS, ARIA_REQUIRED_PARENT, IMPLICIT_CONTAINER_ROLE, NAME_PROHIBITED_ROLES, isValidAriaValue } from "../aria.js";
 import type { Rule, RuleFinding } from "./rule.js";
 
@@ -138,6 +147,8 @@ const VALID_ROLES = new Set([
 
 const IDREF_ATTRS = ["aria-labelledby", "aria-describedby", "aria-controls", "aria-owns", "aria-details", "aria-errormessage", "aria-flowto"];
 const IDREF_SINGLE = ["aria-activedescendant"];
+// The references whose target's TEXT is what assistive technology speaks.
+const TEXT_IDREFS = new Set(["aria-labelledby", "aria-describedby", "aria-activedescendant"]);
 
 const invalidAriaRole: Rule = {
   id: "invalid-aria-role",
@@ -195,7 +206,14 @@ const ariaRefMissingId: Rule = {
             msgId: "aria-ref-missing-id",
             params: { attr: a, ids: missing.map((m) => `#${m}`).join(", ") },
           });
+          continue;
         }
+        // The id exists, twice, and the reference reaches the wrong one. A field left without a
+        // name by it belongs to 11.1 (control-label-missing says why), not here.
+        if (!TEXT_IDREFS.has(a)) continue;
+        const nameless = a === "aria-labelledby" && !isFormField(el) && !accessibleName(el, doc);
+        const lost = referenceLostToDuplicateId(el, doc, ids, nameless);
+        if (lost) out.push({ criteriaId: "4.1.2", el, msgId: "aria-ref-missing-id.duplicate-id", params: { attr: a, ...lost }, severity: "majeur" });
       }
     }
     return out;

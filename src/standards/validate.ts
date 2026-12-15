@@ -236,6 +236,21 @@ export function validatePack(raw: unknown, opts: ValidateOpts = {}): PackValidat
         }
       }
     }
+    // Optional normative treatment (src/standards/types.ts NormativeTreatment). A decision that
+    // does not say where, in which version and when it was read is an opinion: refused.
+    if (c?.normativeTreatment !== undefined) {
+      const n = (c.normativeTreatment ?? {}) as Record<string, unknown>;
+      const at = `criteria[${i}].normativeTreatment`;
+      for (const field of ["decision", "rationale", "difference"]) {
+        const text = (n[field] as Record<string, unknown> | undefined)?.[loc];
+        if (typeof text !== "string" || text.trim() === "") err(`${at}.${field}`, `criterion "${String(id)}" normativeTreatment.${field}[${loc}] is required`);
+      }
+      if (typeof n.version !== "string" || n.version.trim() === "") err(`${at}.version`, `criterion "${String(id)}" normativeTreatment.version is required`);
+      if (typeof n.source !== "string" || !n.source.startsWith("https://"))
+        err(`${at}.source`, `criterion "${String(id)}" normativeTreatment.source must be an https:// URL`);
+      if (typeof n.checkedOn !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(n.checkedOn))
+        err(`${at}.checkedOn`, `criterion "${String(id)}" normativeTreatment.checkedOn must be a YYYY-MM-DD date`);
+    }
     // Optional TEST-level automation contract. When present it is total and fail-closed:
     // every declared test is classified exactly once, every applicable rule is described,
     // and silence may prove C only when every test has a decisive instrument.

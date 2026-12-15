@@ -379,3 +379,19 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 13.12.1 | judgment | — | — |
 | 13.12.2 | judgment | — | — |
 | 13.12.3 | judgment | — | — |
+
+## Traitement normatif
+
+Décisions lues dans le référentiel publié, datées et portées par le pack (`normativeTreatment`). Elles s’imposent aux deux phases IA, qui les reçoivent avec le critère.
+
+### RGAA 8.1
+
+Le critère 8.1 s’applique tel que publié : un type de document absent, invalide ou mal placé est une non-conformité. Le RGAA 4.1.2 publié maintient les critères 8.1 (tests 8.1.1 à 8.1.3) et 8.2 (test 8.2.1) sans note qui les neutralise ; la demande de les considérer toujours conformes est une proposition encore ouverte, pas une publication. Différence avec WCAG : le W3C considère le critère de succès 4.1.1 (Analyse syntaxique) toujours satisfait en HTML et WCAG 2.2 l’a retiré. Cela ne rend ces critères RGAA ni conformes ni non applicables.
+
+Source : https://accessibilite.numerique.gouv.fr/methode/criteres-et-tests/ (RGAA 4.1.2, vérifié le 2026-12-15). Textes confrontés : https://www.w3.org/WAI/WCAG21/Understanding/parsing.html, https://github.com/DISIC/accessibilite.numerique.gouv.fr/issues/176.
+
+### RGAA 8.2
+
+Le critère 8.2 s’applique tel que publié : un code généré invalide, un id dupliqué compris, est une non-conformité de 8.2.1 et de ce seul test. Il ne vaut un défaut fonctionnel (11.1, 7.1…) que si son effet concret est démontré : étiquette perdue, référence ARIA qui restitue un autre texte, nom absent. Le RGAA 4.1.2 publié maintient les critères 8.1 (tests 8.1.1 à 8.1.3) et 8.2 (test 8.2.1) sans note qui les neutralise ; la demande de les considérer toujours conformes est une proposition encore ouverte, pas une publication. Différence avec WCAG : le W3C considère le critère de succès 4.1.1 (Analyse syntaxique) toujours satisfait en HTML et WCAG 2.2 l’a retiré. Cela ne rend ces critères RGAA ni conformes ni non applicables.
+
+Source : https://accessibilite.numerique.gouv.fr/methode/criteres-et-tests/ (RGAA 4.1.2, vérifié le 2026-12-15). Textes confrontés : https://www.w3.org/WAI/WCAG21/Understanding/parsing.html, https://github.com/DISIC/accessibilite.numerique.gouv.fr/issues/176.
