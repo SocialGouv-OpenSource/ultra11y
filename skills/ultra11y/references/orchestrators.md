@@ -173,8 +173,8 @@ $ENGINE tickets --in "$RUN/audit-latest.json" --out "$RUN" --lang en
 # → $RUN/issues-<date>.json   (writing the set files nothing; add --dry-run to be explicit)
 ```
 
-`--grain` décide de ce qu’est un item : `criterion` (par défaut), `page`, `page-criterion`,
-`single` ou `file`. L’enveloppe et la forme d’un item sont les mêmes à chaque granularité.
+`--grain` décide de ce qu’est un item : `criterion` (par défaut), `component`, `page`,
+`page-criterion`, `single` ou `file`. L’enveloppe et la forme d’un item sont les mêmes à chaque granularité.
 
 ```jsonc
 {
@@ -191,6 +191,10 @@ $ENGINE tickets --in "$RUN/audit-latest.json" --out "$RUN" --lang en
   }]
 }
 ```
+
+Au grain `component`, le `scope` porte la recommandation globale en données : `group`, `confidence`,
+`criteria`, `pages`, `states`, `cause`, `plan` (étapes, vérifications et critères couverts) et
+`corrections` (celles de chaque défaut). Une occurrence relevée par plusieurs outils porte `proofs`.
 
 À la granularité par défaut, une issue par critère, pas par occurrence — un `alt` manquant sur
 quarante images est un seul item avec quarante `occurrences`, pas quarante tickets. **La

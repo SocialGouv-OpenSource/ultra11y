@@ -168,11 +168,8 @@ describe("engine + axe, then the judgment", () => {
   it("axe decides 6.2 on the link and only signals 1.1 on its image", () => {
     const audit = captured(CARD, [THUMB]).audit();
     expect(row(audit, "6.2").status).toBe("NC");
-    expect(
-      row(audit, "6.2")
-        .findings.map((f) => f.ruleId)
-        .sort(),
-    ).toEqual(["axe:link-name", "icon-only-control-unnamed"]);
+    // One link, one defect, and both instruments named behind it (#268).
+    expect(row(audit, "6.2").findings.map((f) => [f.ruleId, f.proofs?.map((p) => p.ruleId)])).toEqual([["icon-only-control-unnamed", ["axe:link-name"]]]);
     expect(row(audit, "1.1").status).toBe("manual");
     expect(row(audit, "1.1").candidateFindings?.map((f) => f.ruleId)).toEqual(["axe:image-alt"]);
   });

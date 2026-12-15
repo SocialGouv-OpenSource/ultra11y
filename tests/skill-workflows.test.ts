@@ -67,7 +67,7 @@ describe("tickets.md teaches filing into a tracker", () => {
   const t = read("tickets.md");
   it("covers the command, every grain and all three providers", () => {
     expect(t).toMatch(/ultra11y\.mjs tickets/);
-    for (const grain of ["criterion", "page-criterion", "single", "file"]) expect(t, `grain ${grain}`).toContain(grain);
+    for (const grain of ["criterion", "component", "page-criterion", "single", "file"]) expect(t, `grain ${grain}`).toContain(grain);
     for (const provider of ["github", "gitlab", "jira"]) expect(t, `provider ${provider}`).toContain(provider);
   });
 

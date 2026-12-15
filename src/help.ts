@@ -22,7 +22,7 @@ Usage:
   ultra11y report   --in <audit.json> [--evidence [--evidence-max <n>]] [--out <dir>]   (the Markdown report, illustrated with annotated crops)
   ultra11y report   --in <audit.json> --html [--evidence] [--inline-budget <bytes>] [--theme neutral|dsfr [--root <dir>]] [--out <dir>]   (index.html + a printable single file)
   ultra11y prd      --in <audit.json> [--out <dir>] [--split criterion] [--format audit|doc] [--no-technical] [--standard rgaa] [--lang auto|en|fr]
-  ultra11y tickets  --in <audit.json> [--provider auto|github|gitlab|jira] [--grain criterion|page|page-criterion|single|file] [--transport auto|cli|rest]
+  ultra11y tickets  --in <audit.json> [--provider auto|github|gitlab|jira] [--grain criterion|component|page|page-criterion|single|file] [--transport auto|cli|rest]
   ultra11y tickets  [--out <dir>] [--max-tickets <n>] [--dry-run] [--json] [--standard rgaa] [--no-technical] [--lang auto|en|fr]
   ultra11y render   [<dir>] [--transpiler esbuild|typescript|sucrase] [--timeout <ms>] [--include <glob>] [--exclude <glob>] [--no-stories] [--no-snapshots] [--browser-path <file>] [--json]   (ultra11y's render engine: components, pages, stories → .ultra11y/captures + .ultra11y/render.json + .ultra11y/render-snapshots)
   ultra11y render   [<dir>] --detect | --coverage | --storybook [--captures <dir>] [--json] [--lang auto|en|fr]
@@ -86,8 +86,9 @@ Commands:
   tickets    File the audit as TRACKER TICKETS — GitHub, GitLab or Jira. Reads an
              audit.json and pushes; it writes no markdown, exactly as prd/report
              write markdown and push nothing. --grain chooses what ONE ticket is:
-             per criterion (default), per page, per page+criterion, per file, or one
-             consolidated. De-dupe is by exact title, so re-running never duplicates.
+             per criterion (default), per page, per page+criterion, per file, per
+             component (the shared cause of several defects first, with one correction
+             plan, then what no component holds), or one consolidated. De-dupe is by exact title, so re-running never duplicates.
              --dry-run prints the plan without creating anything.
   render     ultra11y's own render engine: get the RENDERED HTML of a project's
              components, so component libraries like DSFR are checked as the HTML
@@ -313,7 +314,7 @@ Options:
                      technique + Contexte de reproduction) for a pure-auditor block
   --provider <id>    tickets: auto|github|gitlab|jira. 'auto' reads ULTRA11Y_TICKET_PROVIDER,
                      then .ultra11yrc.json, then the git remote (Jira is never auto-detected)
-  --grain <mode>     tickets: what one ticket is — criterion (default) | page | page-criterion | single | file
+  --grain <mode>     tickets: what one ticket is — criterion (default) | component | page | page-criterion | single | file
   --transport <t>    tickets: auto|cli|rest. 'auto' prefers the CLI (gh/glab),
                      falling back to REST when only a token is available. Jira is REST-only
   --max-tickets <n>  tickets: refuse to file more than n tickets in one run (default 200)
@@ -570,7 +571,7 @@ Usage :
   ultra11y report   --in <audit.json> [--evidence [--evidence-max <n>]] [--out <dir>]   (le rapport Markdown, illustré de recadrages annotés)
   ultra11y report   --in <audit.json> --html [--evidence] [--inline-budget <bytes>] [--theme neutral|dsfr [--root <dir>]] [--out <dir>]   (index.html + un fichier unique imprimable)
   ultra11y prd      --in <audit.json> [--out <dir>] [--split criterion] [--format audit|doc] [--no-technical] [--standard rgaa] [--lang auto|en|fr]
-  ultra11y tickets  --in <audit.json> [--provider auto|github|gitlab|jira] [--grain criterion|page|page-criterion|single|file] [--transport auto|cli|rest]
+  ultra11y tickets  --in <audit.json> [--provider auto|github|gitlab|jira] [--grain criterion|component|page|page-criterion|single|file] [--transport auto|cli|rest]
   ultra11y tickets  [--out <dir>] [--max-tickets <n>] [--dry-run] [--json] [--standard rgaa] [--no-technical] [--lang auto|en|fr]
   ultra11y render   [<dir>] [--transpiler esbuild|typescript|sucrase] [--timeout <ms>] [--include <glob>] [--exclude <glob>] [--no-stories] [--no-snapshots] [--browser-path <file>] [--json]   (le moteur de rendu d'ultra11y : composants, pages, stories → .ultra11y/captures + .ultra11y/render.json + .ultra11y/render-snapshots)
   ultra11y render   [<dir>] --detect | --coverage | --storybook [--captures <dir>] [--json] [--lang auto|en|fr]
@@ -637,7 +638,9 @@ Commandes :
              audit.json et pousse ; il n'écrit aucun Markdown, exactement comme
              prd/report écrivent du Markdown et ne poussent rien. --grain choisit ce
              qu'est UN ticket : par critère (défaut), par page, par page+critère, par
-             fichier, ou un seul consolidé. Le dédoublonnage se fait sur le titre
+             fichier, par composant (la cause commune de plusieurs défauts d'abord, avec
+             un plan de correction, puis ce qu'aucun composant ne porte), ou un seul
+             consolidé. Le dédoublonnage se fait sur le titre
              exact : relancer ne crée jamais de doublon. --dry-run affiche le plan sans
              rien créer.
   render     Le moteur de rendu propre à ultra11y : obtenir le HTML RENDU des
@@ -880,7 +883,7 @@ Options :
                      technique + Contexte de reproduction) pour un bloc d'auditeur pur
   --provider <id>    tickets : auto|github|gitlab|jira. 'auto' lit ULTRA11Y_TICKET_PROVIDER,
                      puis .ultra11yrc.json, puis le remote git (Jira n'est jamais détecté automatiquement)
-  --grain <mode>     tickets : ce qu'est un ticket — criterion (défaut) | page | page-criterion | single | file
+  --grain <mode>     tickets : ce qu'est un ticket — criterion (défaut) | component | page | page-criterion | single | file
   --transport <t>    tickets : auto|cli|rest. 'auto' préfère la CLI (gh/glab),
                      et se rabat sur REST quand seul un jeton est disponible. Jira est en REST uniquement
   --max-tickets <n>  tickets : refuser de déposer plus de n tickets en un run (200 par défaut)

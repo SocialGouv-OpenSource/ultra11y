@@ -9,6 +9,7 @@
 // future country pack reads its own — no term is hardcoded to one standard.
 import type { AuditResult, Finding, Lang, Severity } from "./types.js";
 import { prdUnits, partitionUnits, effortOf, guidanceFor, guidanceExampleBlock, acceptanceCriteria, type PrdUnit, type PrdFile } from "./prd.js";
+import { proofsText } from "./proofs.js";
 import { getSC, guidelineTitle, principleTitle, techniques as scTechniques } from "./wcag.js";
 import { resolveMessage, resolveRemediation, resolveNote } from "./messages.js";
 import { type StandardId, isCore, loadPack, packTestIdsCited, standardLabel, themeName, vocabularyFor } from "./standards/index.js";
@@ -229,6 +230,8 @@ function renderOccurrenceDetails(out: string[], f: Finding, lang: Lang, s: (type
   // AUDITOR_OCCURRENCE is anchored `^\s*-\s\[ \]` and tolerates leading space.
   const crop = cropFor?.(f);
   if (crop) out.push(`${indent}  - ![${crop.alt}](${crop.href})`);
+  const proofs = proofsText(f, lang);
+  if (proofs) out.push(`${indent}  - ${mdText(proofs)}`);
   if (f.related) out.push(indent + relatedLine(f.related, lang, { selector: true }));
   if (f.origin) {
     const comp = f.origin.component ?? f.origin.sourceFile ?? f.file;

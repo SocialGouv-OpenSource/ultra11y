@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, resolve as resolvePath } from "node:path";
 import type {
+  ComponentRegion,
   AuditResult,
   AxeEngineInfo,
   ContrastMeasure,
@@ -36,6 +37,7 @@ import { isFullDocument } from "./rules/rule.js";
 import {
   contrastMeasures,
   contrastRuleOf,
+  axeTarget,
   measureForAxe,
   renderedRulesFor,
   renderedRulesRan,
@@ -56,6 +58,7 @@ import { docRuleRan, runPackRules } from "./standards/pack-rules.js";
 import { buildGraphAndDocs } from "./graph/build.js";
 import type { DepGraph } from "./graph/graph.js";
 import { discover } from "./discover.js";
+import { componentRegions } from "./components.js";
 import { pairCaptures } from "./duplicates.js";
 import { GRAPH_ONLY_EXT, toPosix } from "./glob.js";
 import { readText, today } from "./util.js";
@@ -458,6 +461,7 @@ interface Accum {
   // scope-wide presence can never conclude absence HERE. See pageView (src/pages.ts), which
   // narrows onto this, and EXISTENCE_SUBJECTS for the only subjects allowed to conclude at all.
   pageSubjects: Map<string, Set<string>>;
+  components: Record<string, ComponentRegion[]>;
   // AXE coverage: page ids on which an axe pass actually RAN. Separate from `probedScs`
   // because axe covers a whole family of criteria at once rather than one per probe, and
   // because — the same rule as everywhere in this tier — a rule engine that did not run has
@@ -554,6 +558,7 @@ function newAccum(): Accum {
     unmeasured: new Map(),
     subjectsSeen: new Set(),
     pageSubjects: new Map(),
+    components: {},
   };
 }
 
@@ -709,6 +714,8 @@ export function foldDoc(acc: Accum, doc: Doc, graph?: DepGraph): void {
     // static predicates only know native elements, not resolved components).
     for (const f of cross.findings) acc.applicable.set(f.criteriaId, true);
   }
+  const regions = componentRegions(doc, pageAddressOf(doc));
+  if (regions.length) acc.components[doc.file] = regions;
   for (const f of findings) {
     acc.allFindings.push(f);
     const arr = acc.byCriterion.get(f.criteriaId) ?? [];
@@ -828,7 +835,7 @@ export function foldDoc(acc: Accum, doc: Doc, graph?: DepGraph): void {
         // and only the second may conclude.
         acc.renderedScs.add(sc);
       }
-      for (const f of probeFindings(probes, doc.file, pageId)) {
+      for (const f of probeFindings(probes, doc, pageId)) {
         const list = acc.byCriterion.get(f.criteriaId) ?? [];
         list.push(f);
         acc.byCriterion.set(f.criteriaId, list);
@@ -1070,6 +1077,12 @@ function renderedProvesReason(sc: string, acc: Accum): string {
   return `Measured on the rendered pages: ${rules.join(", ")} ran on all ${acc.pageIds.size} page(s) in scope and raised nothing. Conformity here is a MEASUREMENT, not a judgement — a page whose signals were incomplete would have kept this criterion open.`;
 }
 
+/** Which element of the capture a browser measure is about, when its selector or markup settles it. */
+export function measuredElement(doc: Doc, node: { target?: string[]; html?: string }): Pick<Finding, "element"> {
+  const el = axeTarget(doc, node);
+  return el ? { element: { line: el.line, start: el.start } } : {};
+}
+
 /** Turn what a live probe OBSERVED into findings on the page it observed them.
  *
  *  Each hit is a definite failure the browser reproduced — text clipped at 200% zoom, a page
@@ -1079,7 +1092,8 @@ function renderedProvesReason(sc: string, acc: Accum): string {
  *
  *  Anchored at the snapshot's own file:line 1: the probe measured the RENDERED page, and
  *  pretending to know which source line produced it would be a citation nobody could check. */
-function probeFindings(probes: NonNullable<RenderSignals["probes"]>, file: string, page: string): Finding[] {
+function probeFindings(probes: NonNullable<RenderSignals["probes"]>, doc: Doc, page: string): Finding[] {
+  const file = doc.file;
   const out: Finding[] = [];
   const add = (criteriaId: string, ruleId: string, severity: Severity, selector: string, snippet: string, message: string): void => {
     out.push({
@@ -1094,6 +1108,7 @@ function probeFindings(probes: NonNullable<RenderSignals["probes"]>, file: strin
       remediation: "",
       snippet: snippet.slice(0, 200),
       page,
+      ...measuredElement(doc, { target: [selector], html: snippet }),
     });
   };
   const buckets: [keyof typeof probes, Exclude<DynamicEngine, "axe" | "reflow">][] = [
@@ -1199,6 +1214,7 @@ function axeFindings(violations: NonNullable<NonNullable<RenderSignals["axe"]>["
         ...(msg ? { msg, contrast: measure } : {}),
         snippet: (n.html ?? "").slice(0, 200),
         page,
+        ...measuredElement(doc, n),
         ...(advisory ? { advisory: true } : {}),
       });
     }
@@ -1349,6 +1365,7 @@ function finalize(acc: Accum, inputs: string[], extra: FinalizeExtra = {}): Audi
       // Per page, and omitted when no page was read — same rule as above: absent means "this
       // audit predates the fold", never "nothing was found".
       ...(acc.pageSubjects.size ? { pageSubjects: Object.fromEntries([...acc.pageSubjects].map(([id, set]) => [id, [...set].sort()])) } : {}),
+      ...(Object.keys(acc.components).length ? { components: acc.components } : {}),
       // The pages this run genuinely read. Written UNCONDITIONALLY — `[]` is the whole point,
       // because "this audit read no page" is exactly the claim a source-only run needs to make,
       // and an omit-when-empty field would say nothing precisely then. See scope.pagesAudited.

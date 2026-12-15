@@ -13,7 +13,11 @@
 import { describe, it, expect } from "vitest";
 import { SUBJECTS } from "../src/adjudicate-subjects.js";
 import { isLink, linkContext, textLink } from "../src/links.js";
+import { componentRegions } from "../src/components.js";
 import { parseSource } from "../src/parse/source.js";
+import { axeTarget } from "../src/rules/rendered.js";
+import { buildTickets } from "../src/tickets/grain.js";
+import type { AuditResult } from "../src/types.js";
 import { runRules } from "../src/rules/registry.js";
 
 const SMALL = 2000;
@@ -128,6 +132,110 @@ describe("perf shape — rule execution must not be quadratic in element count",
         // Under 50 ms the ratio of two timings is noise; a block read again for each link takes seconds.
         expect(large / Math.max(small, 50), `${name} in <${tag}>: ${small.toFixed(0)} ms, then ${large.toFixed(0)} ms`).toBeLessThan(10);
       }
+  });
+
+  describe("components and groups of defects (#268)", () => {
+    const page = (n: number, row: (i: number) => string) =>
+      parseSource(
+        `<!doctype html><html lang="en"><head><title>t</title></head><body><section>${Array.from({ length: n }, (_, i) => row(i)).join("")}</section></body></html>`,
+        "perf.html",
+      );
+    /** 4x the input, four times the cost give or take: the median of five, after a warm-up. */
+    const grows = (work: (n: number) => () => void): number => {
+      const time = (n: number): number => {
+        const samples = Array.from({ length: 5 }, () => {
+          const run = work(n);
+          const t0 = performance.now();
+          run();
+          return performance.now() - t0;
+        });
+        return samples.sort((a, b) => a - b)[2]!;
+      };
+      time(SMALL);
+      return time(LARGE) / Math.max(time(SMALL), 1);
+    };
+
+    it("a table of small action buttons is not read again for each of its rows", () => {
+      const row = (i: number) => `<div><p>Row ${i} of the table</p><span><button>a</button><button>b</button></span></div>`;
+      expect(
+        grows((n) =>
+          (
+            (doc) => () =>
+              void componentRegions(doc, "/")
+          )(page(n, row)),
+        ),
+      ).toBeLessThan(10);
+    });
+
+    it("thousands of alike siblings are gathered in one pass", () => {
+      expect(
+        grows((n) =>
+          (
+            (doc) => () =>
+              void componentRegions(doc, "/")
+          )(page(n, () => "<button>a</button>")),
+        ),
+      ).toBeLessThan(10);
+    });
+
+    it("a positional selector costs one reading of the page", () => {
+      const find = (n: number) =>
+        (
+          (doc) => () =>
+            expect(axeTarget(doc, { target: [`button:nth-child(${n})`] })?.tag).toBe("button")
+        )(page(n, () => "<button>a</button>"));
+      expect(grows(find)).toBeLessThan(10);
+    });
+
+    it("a defect finds its form among thousands", () => {
+      const audit = (n: number) => {
+        const regions = Array.from({ length: n }, (_, i) => ({
+          kind: "form",
+          key: `f${i}`,
+          locator: `form#f${i}`,
+          basis: "declared",
+          start: i * 10,
+          end: i * 10 + 9,
+          line: 1,
+          endLine: 1,
+        }));
+        const findings = regions.flatMap((r) =>
+          [1, 2].map((k) => ({
+            ruleId: "x",
+            criteriaId: "1.1.1",
+            file: "a.html",
+            line: 1,
+            col: 1,
+            selectorHint: "i",
+            severity: "majeur",
+            message: "",
+            remediation: "",
+            snippet: "",
+            sourceStart: r.start + k,
+            sourceEnd: r.start + k + 1,
+          })),
+        );
+        return {
+          tool: "ultra11y",
+          standard: "wcag",
+          version: "0",
+          schemaVersion: 2,
+          date: "2026-01-01",
+          guidelines: [],
+          residualRisks: [],
+          automaticPassRatePct: 0,
+          scope: { inputs: [], files: 1, components: { "a.html": regions } },
+          criteria: [{ id: "1.1.1", guideline: "1.1", status: "NC", findings }],
+          findings,
+        } as unknown as AuditResult;
+      };
+      const tickets = (n: number) =>
+        (
+          (a) => () =>
+            void expect(buildTickets(a, { grain: "component", standard: "wcag", lang: "en" }).tickets).toHaveLength(n)
+        )(audit(n));
+      expect(grows((n) => tickets(n / 4))).toBeLessThan(10);
+    });
   });
 
   it("keeps ordinary markup itself sub-quadratic", () => {

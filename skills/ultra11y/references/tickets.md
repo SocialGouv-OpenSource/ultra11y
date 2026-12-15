@@ -10,6 +10,7 @@ node scripts/ultra11y.mjs audit "src/**/*.tsx" --graph --out audit.json
 
 node scripts/ultra11y.mjs tickets --in audit.json --dry-run                       # ALWAYS start here
 node scripts/ultra11y.mjs tickets --in audit.json                                 # one ticket per criterion
+node scripts/ultra11y.mjs tickets --in audit.json --grain component               # one per shared component, then the rest per criterion
 node scripts/ultra11y.mjs tickets --in audit.json --grain page                    # one ticket per page
 node scripts/ultra11y.mjs tickets --in audit.json --grain page-criterion          # one per page × criterion
 node scripts/ultra11y.mjs tickets --in audit.json --grain single                  # one consolidated ticket
@@ -41,6 +42,7 @@ Ce qui compte comme UN ticket. Par défaut `criterion`.
 |---|---|---|
 | `criterion` | un critère, sur tout le périmètre | `[a11y] WCAG 1.1.1 — Non-text Content` |
 | `single` | l’audit entier | `[a11y] WCAG — Accessibility audit` |
+| `component` | un composant et tous ses défauts, puis un critère pour ce qu’aucun composant ne porte | `[a11y] WCAG [component:carousel-une-3f2a1c] — Accessibility audit`, `[a11y] WCAG [independent] 1.1.1 — Non-text Content` |
 | `page` | une page et chaque non-conformité qu’elle porte | `[a11y] WCAG [page:accueil] — Accessibility audit` |
 | `page-criterion` | un critère **sur** une page | `[a11y] WCAG [page:accueil] 1.1.1 — Non-text Content` |
 | `file` | un fichier source | `[a11y] WCAG [file:src/Button.tsx] — Accessibility audit` |
@@ -50,9 +52,41 @@ non normative reçoit le suffixe ` (recommendation)` et l’étiquette `recommen
 qu’elle ne soit jamais triée comme une non-conformité.
 
 Choisissez selon qui fait le travail : `criterion` convient à une personne qui corrige une
-règle partout, `page`/`page-criterion` à une équipe propriétaire de pages, `file` au
+règle partout, `component` à celle qui reprend un carrousel ou une fenêtre d’un bloc, `page`/`page-criterion` à une équipe propriétaire de pages, `file` au
 propriétaire d’un composant, `single` à « un ticket de suivi, on travaillera à partir du
 rapport ».
+
+### Le grain `component` : la cause avant le critère
+
+Un carrousel mal écrit fait échouer cinq critères sur chaque page qui l’emploie. Le rapport
+(Markdown et HTML) et les tickets `component` et `single` commencent par ces causes : cause
+présumée, plan de correction avec ses vérifications, pages, états, critères et occurrences.
+
+- **Ce qui réunit des défauts est un lieu**, jamais un texte qui se ressemble : le même
+  composant (carrousel, fenêtre modale, formulaire), le même fichier de composant, ou le même
+  élément identifié répété sur plusieurs documents. Un défaut appartient à un seul groupe ; un
+  défaut isolé n’en a pas.
+- **La confiance est dite** : élevée (fichier source connu), moyenne (composant déclaré par le
+  balisage, ou élément identique sur plusieurs documents), faible (reconnu à sa classe ou à sa
+  forme), confirmée (une personne l’a décidé).
+- **Le groupe ne compte rien.** La grille, les taux et le détail par critère sont les mêmes avec
+  ou sans lui. Ce que l’outil a seulement relevé dans le composant est listé à part, non compté.
+- **Une personne tranche**, dans `.ultra11yrc.json`, sans relancer l’audit. `by` et `reason` sont
+  obligatoires ; une décision sur un groupe absent est signalée.
+
+```json
+{ "grouping": [
+  { "group": "carousel-une-3f2a1c", "decision": "confirm", "by": "A. Auditrice", "reason": "Même composant sur les deux pages" },
+  { "group": "form-contact-9b01de", "decision": "split", "by": "A. Auditrice", "reason": "Deux équipes" },
+  { "group": "element-logo-77c2f0", "decision": "merge", "into": "source-header-51aa03", "by": "A. Auditrice", "reason": "Le logo est dans l’en-tête" }
+] }
+```
+
+Un défaut relevé par axe-core et par le moteur sur le même élément est UN défaut avec deux
+preuves : il compte une fois, et l’occurrence nomme l’autre outil (« Aussi relevé par »).
+
+Passer de `criterion` à `component` sur un tracker déjà rempli dépose de nouveaux titres : gardez un
+seul des deux grains par tracker.
 
 ### Les grains par page conservent les règles d’honnêteté des pages
 

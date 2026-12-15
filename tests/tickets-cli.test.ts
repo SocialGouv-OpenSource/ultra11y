@@ -5,7 +5,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "../src/cli.js";
+import { rootCauses } from "../src/causes.js";
 import type { AuditResult, CriterionResult, Finding } from "../src/types.js";
+import { auditPages, FAULTY } from "./carousel-recipe.js";
 
 const F = (over: Partial<Finding> = {}): Finding => ({
   ruleId: "input-image-alt-missing",
@@ -291,5 +293,45 @@ describe("prd no longer pushes anything", () => {
     const payload = JSON.parse(out.join("\n"));
     expect(payload.paths.length).toBeGreaterThan(0);
     expect(payload.gh).toBeUndefined();
+  });
+});
+
+describe("--grain component, and what a person decided of the groups", () => {
+  const recorded = auditPages(FAULTY).audit();
+  const carousel = rootCauses(recorded, "rgaa").causes.find((c) => c.kind === "carousel")!.id;
+  const run = async (config?: object, command = ["tickets", "--grain", "component", "--dry-run", "--json"]) => {
+    const cwd = process.cwd();
+    writeFileSync(join(dir, "a.json"), JSON.stringify(recorded));
+    if (config) writeFileSync(join(dir, ".ultra11yrc.json"), JSON.stringify(config));
+    process.chdir(dir);
+    try {
+      return await main([...command, "--in", "a.json", "--standard", "rgaa", "--lang", "en"]);
+    } finally {
+      process.chdir(cwd);
+    }
+  };
+  const scopes = () => (JSON.parse(out.join("\n")).tickets as { scope: { group?: string; confidence?: string } }[]).map((t) => t.scope);
+  const signed = { by: "A. Auditor", reason: "Seen on the site" };
+
+  it("gives the groups as data", async () => {
+    expect(await run()).toBe(0);
+    expect(scopes().find((s) => s.group === carousel)?.confidence).toBe("low");
+  });
+
+  it("applies a decision without running the audit again", async () => {
+    expect(await run({ grouping: [{ group: carousel, decision: "confirm", ...signed }] })).toBe(0);
+    expect(scopes().find((s) => s.group === carousel)?.confidence).toBe("confirmed");
+  });
+
+  it("warns about a decision on a group this audit does not hold", async () => {
+    expect(await run({ grouping: [{ group: "form-gone-000000", decision: "split", ...signed }] })).toBe(0);
+    expect(err.join()).toContain('no group "form-gone-000000"');
+  });
+
+  it("refuses a decision nobody signed, in tickets and in report", async () => {
+    const config = { grouping: [{ group: carousel, decision: "split", reason: "x" }] };
+    expect(await run(config)).toBe(2);
+    expect(await run(config, ["report", "--out", "r"])).toBe(2);
+    expect(err.join()).toContain("grouping[0].by is required");
   });
 });

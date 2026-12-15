@@ -23,6 +23,7 @@ import { mergeDocumentAudit } from "./documents.js";
 import { type Doc, lineStartsOf, lineColAt } from "./parse/html.js";
 import { parseSource } from "./parse/source.js";
 import { axeFindingRuleId } from "./buttons.js";
+import { axeTarget } from "./rules/rendered.js";
 import { allGuidelines } from "./wcag.js";
 import { PROBE_SEVERITY, PROBE_WCAG, axeNodeTreatment, scForAxe } from "./axe-map.js";
 import { unionAxeEngines } from "./axe-engine.js";
@@ -616,9 +617,13 @@ export function mergeDynamic(audit: AuditResult, dynamic: DynamicResult, lang: L
     // selector + snippet are ALWAYS kept as the anchor of last resort; line stays 0 (never
     // a fabricated line) when the snippet resolves nowhere (e.g. a served-URL scan, or DOM
     // that differs from source).
-    const anchor = resolveHostAnchor(file, df.snippet);
+    // The selector first, on a page that is a file: the markup of three identical buttons is the
+    // first one's, three times (#268).
+    const host = hostDoc(file);
+    const el = host && axeTarget(host, { target: [df.selector], html: df.snippet });
+    const anchor = el ? { line: el.line, col: el.col, start: el.start, end: el.end } : resolveHostAnchor(file, df.snippet);
     const finding: Finding = {
-      ruleId: df.engine === "axe" ? axeFindingRuleId(df.axeRule, df.snippet, df.selector, hostDoc(file)) : `dyn-${df.engine}`,
+      ruleId: df.engine === "axe" ? axeFindingRuleId(df.axeRule, df.snippet, df.selector, host) : `dyn-${df.engine}`,
       criteriaId: df.criteriaId,
       file,
       line: anchor?.line ?? 0,
@@ -734,6 +739,7 @@ export function mergeSnapshotAudit(base: AuditResult, snap: AuditResult): AuditR
     pageSubjects[page] = [...new Set([...(pageSubjects[page] ?? []), ...subjects])].sort();
   }
   if (Object.keys(pageSubjects).length) merged.scope.pageSubjects = pageSubjects;
+  if (snap.scope.components) merged.scope.components = { ...base.scope.components, ...snap.scope.components };
   // THE SAME TEXT IS NOT COUNTED TWICE (#264). The scan folds axe's live `color-contrast` hits
   // before the snapshot of the same page is audited; that audit confronts each hit with the
   // engine's own measure, so its account of the page replaces the bare one.
@@ -743,7 +749,12 @@ export function mergeSnapshotAudit(base: AuditResult, snap: AuditResult): AuditR
       .map(([id]) => id),
   );
   const pageIdOf = (f: Finding): string => f.page ?? (base.scope.sample?.pages ?? []).find((p) => p.url === f.file)?.id ?? pageIdFor(f.file);
-  const superseded = (f: Finding): boolean => f.ruleId === "axe:color-contrast" && reread.has(pageIdOf(f));
+  // Every other measure of the live pass comes back through the snapshot it wrote, anchored in the
+  // capture: the same observation, dropped here when the snapshot holds it, and only then (#268).
+  const observation = (f: Finding): string => `${pageIdOf(f)}|${f.criteriaId}|${f.ruleId.split(/[:-]/)[0]}|${f.selectorHint}|${resolveMessage(f, "en")}`;
+  const recorded = new Set(snap.findings.filter((f) => /^(?:axe:|dyn-)/.test(f.ruleId)).map(observation));
+  const superseded = (f: Finding): boolean =>
+    (f.ruleId === "axe:color-contrast" && reread.has(pageIdOf(f))) || (/^(?:axe:|dyn-)/.test(f.ruleId) && recorded.has(observation(f)));
   merged.findings = merged.findings.filter((f) => !superseded(f));
   for (const c of merged.criteria) c.findings = c.findings.filter((f) => !superseded(f));
   const contrasts = { ...base.scope.contrast?.states, ...snap.scope.contrast?.states };

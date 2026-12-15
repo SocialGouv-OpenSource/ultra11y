@@ -9,6 +9,9 @@
 // It also touches no disk. Crops arrive as a lookup (`CropLookup`); whether their bytes end
 // up beside the page or inlined as a data: URI is src/html-emit.ts's problem.
 import { advisoryUnitModel, auditorUnitModel } from "./auditor.js";
+import { causeAnchor, causeModel, causesIntro, causesTitle, criterionAnchor, partOfLabel, splitLines, splitTitle } from "./cause-render.js";
+import { type CauseReport, type RootCause, causeTitle, rootCauses } from "./causes.js";
+import { proofsText } from "./proofs.js";
 import { collectionModel } from "./collection.js";
 import { duplicatesModel } from "./duplicates.js";
 import { testRecord } from "./test-record.js";
@@ -367,10 +370,27 @@ function synthesisBlocks(result: AuditResult, standard: StandardId, lang: Lang):
 
 /** One non-conformity, from `auditorUnitModel` — the same decisions the Markdown block makes,
  *  presented as a table of occurrences with their crops rather than as a checklist. */
-function criterionBlocks(unit: PrdUnit, standard: StandardId, lang: Lang, level: 2 | 3 | 4, crops?: CropLookup, pages?: PageResolver): Block[] {
+function criterionBlocks(
+  unit: PrdUnit,
+  standard: StandardId,
+  lang: Lang,
+  level: 2 | 3 | 4,
+  crops?: CropLookup,
+  pages?: PageResolver,
+  causes: readonly RootCause[] = [],
+): Block[] {
   const t = T[lang];
   const m = auditorUnitModel(unit, standard, lang, { collapse: true });
-  const out: Block[] = [{ kind: "heading", level, text: `${m.icon} ${m.label}`, id: `c-${unit.criteriaId}` }];
+  const out: Block[] = [{ kind: "heading", level, text: `${m.icon} ${m.label}`, id: criterionAnchor(unit.criteriaId) }];
+  const mine = causes.filter((c) => c.criteria.includes(unit.criteriaId));
+  if (mine.length)
+    out.push({
+      kind: "para",
+      runs: [
+        { text: `${partOfLabel(lang)} : `, strong: true },
+        ...mine.flatMap((c, i): Run[] => [...(i ? [{ text: ", " }] : []), { text: causeTitle(c, lang).replaceAll("`", ""), href: `#${causeAnchor(c)}` }]),
+      ],
+    });
   out.push({ kind: "note", tone: "info", runs: ticks(m.normativeNote) });
   out.push({ kind: "list", items: m.fields.map((f) => [{ text: `${f.label} : `, strong: true }, ...ticks(f.value)]) });
   out.push({
@@ -424,7 +444,7 @@ function occurrenceBlocks(findings: Finding[], caption: string, lang: Lang, crop
       ...(withPages ? [page ? { text: `${pageLabel(page, lang)} (${page.url})` } : { text: offPageLabel(pages.offPageKind(f), lang) }] : []),
       { text: `${f.file}:${f.line}`, mono: true },
       { text: f.selectorHint, mono: true },
-      { text: resolveOccurrence(f, lang) },
+      { text: [resolveOccurrence(f, lang), proofsText(f, lang)?.replaceAll("`", "")].filter(Boolean).join(" — ") },
     ];
     if (hasEvidence) cells.push({ text: crops?.(f) ? "▣" : "" });
     return cells;
@@ -451,8 +471,65 @@ function resolveOccurrence(f: Finding, lang: Lang): string {
     : f.message;
 }
 
+/** The components and causes, first: the plan of each, linked both ways with the criteria below. */
+function causeBlocks(report: CauseReport, standard: StandardId, lang: Lang): Block[] {
+  if (!report.causes.length && !report.split.length) return [];
+  const t = T[lang];
+  const out: Block[] = [
+    { kind: "heading", level: 2, text: causesTitle(lang), id: "causes" },
+    { kind: "note", tone: "info", runs: ticks(causesIntro(lang)) },
+  ];
+  for (const cause of report.causes) {
+    const m = causeModel(cause, standard, lang);
+    const table = (caption: string, rows: typeof m.occurrences.rows, linked: boolean): Block => ({
+      kind: "table",
+      caption,
+      columns: [{ text: t.criterion }, { text: t.where }, { text: t.selector }, { text: t.what }],
+      rows: rows.map((r) => [
+        { text: r.criteriaId, ...(linked ? { href: `#${criterionAnchor(r.criteriaId)}` } : {}) },
+        { text: `${r.finding.file}:${r.finding.line}`, mono: true },
+        { text: r.finding.selectorHint, mono: true },
+        { text: r.text.replaceAll("`", "") },
+      ]),
+    });
+    out.push(
+      { kind: "heading", level: 3, text: m.title.replaceAll("`", ""), id: m.anchor },
+      {
+        kind: "list",
+        items: [
+          ...m.facts.map((f): Run[] => [{ text: `${f.label} : `, strong: true }, ...ticks(f.value)]),
+          [
+            { text: `${m.criteria.label} : `, strong: true },
+            ...m.criteria.ids.flatMap((id, i): Run[] => [...(i ? [{ text: ", " }] : []), { text: id, href: `#${criterionAnchor(id)}` }]),
+          ],
+        ],
+      },
+      { kind: "heading", level: 4, text: m.plan.title },
+      { kind: "list", items: m.plan.steps.map((s): Run[] => ticks(`${s.text}${s.answers ? ` (${s.answers})` : ""} ${s.check}`)) },
+    );
+    if (m.corrections.rows.length)
+      out.push(
+        { kind: "heading", level: 4, text: m.corrections.title },
+        { kind: "list", items: m.corrections.rows.map((r): Run[] => ticks(`${r.fix} (${r.criteriaId})`)) },
+      );
+    out.push({ kind: "details", summary: m.occurrences.title, blocks: [table(m.title.replaceAll("`", ""), m.occurrences.rows, true)] });
+    if (m.signals) out.push({ kind: "details", summary: m.signals.title, blocks: [table(m.signals.title, m.signals.rows, false)] });
+  }
+  if (report.split.length)
+    out.push({ kind: "para", runs: [{ text: splitTitle(lang), strong: true }] }, { kind: "list", items: splitLines(report, lang).map(ticks) });
+  return out;
+}
+
 /** §2 + §Recommendations — every non-conformity, then the advisory units. */
-function findingsBlocks(result: AuditResult, standard: StandardId, lang: Lang, level: 2 | 3, crops?: CropLookup, refusals?: RefusalLookup): Block[] {
+function findingsBlocks(
+  result: AuditResult,
+  standard: StandardId,
+  lang: Lang,
+  level: 2 | 3,
+  crops?: CropLookup,
+  refusals?: RefusalLookup,
+  causes: readonly RootCause[] = [],
+): Block[] {
   const t = T[lang];
   const resolver = pageResolver(result);
   const { nc, advisory } = partitionUnits(prdUnits(result, standard, lang));
@@ -461,7 +538,7 @@ function findingsBlocks(result: AuditResult, standard: StandardId, lang: Lang, l
   // know that the pictures below are a subset of the occurrences listed beside them.
   out.push(...refusalBlocks(refusals?.(null)));
   if (!nc.length) out.push({ kind: "para", runs: [{ text: t.noNc }] });
-  for (const u of nc) out.push(...criterionBlocks(u, standard, lang, level === 2 ? 3 : 4, crops, resolver));
+  for (const u of nc) out.push(...criterionBlocks(u, standard, lang, level === 2 ? 3 : 4, crops, resolver, causes));
   if (advisory.length) {
     out.push({ kind: "heading", level: 2, text: t.recTitle, id: "rec" });
     out.push({ kind: "note", tone: "info", runs: ticks(t.recNote) });
@@ -727,15 +804,17 @@ export function compositeDoc(result: AuditResult, opts: HtmlReportOpts = {}): Do
   const t = T[lang];
   const h = headline(result, standard, lang);
   const summary = summaryBlocks(result, standard, lang);
+  const grouped = rootCauses(result, standard, { baseDir: process.cwd() });
   const blocks: Block[] = [
     ...summary,
+    ...causeBlocks(grouped, standard, lang),
     ...scopeBlocks(result, standard, lang),
     ...synthesisBlocks(result, standard, lang),
     ...testRecordBlocks(testRecord(result, standard), lang, true),
     ...criteriaGridBlocks(result, standard, lang),
   ];
   if (h.agentRuled) blocks.push({ kind: "note", tone: "warn", runs: ticks(agentMarkNote(lang)) });
-  blocks.push(...findingsBlocks(result, standard, lang, 2, opts.crops, opts.refusals));
+  blocks.push(...findingsBlocks(result, standard, lang, 2, opts.crops, opts.refusals, grouped.causes));
   blocks.push(...scoreboardBlocks(result, standard, lang));
   const scope = pagesOf(result);
   if (scope.length) blocks.push(...crossGridBlocks(result, derivePages(result, scope), standard, lang));

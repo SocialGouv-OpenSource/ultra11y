@@ -253,9 +253,14 @@ describe("axe's findings follow the same owner", () => {
     ];
     writeFileSync(join(dir, "axe.json"), JSON.stringify({ ran: true, violations }));
     const audit = runAudit({ inputs: [join(dir, "dom.html")] });
-    const rules = (id: string) => row(audit, id).findings.map((f) => f.ruleId);
-    expect(rules("7.1").sort()).toEqual(["axe:button-name", "button-empty-name"]);
-    expect(rules("11.9").sort()).toEqual(["axe:form-button-name", "axe:form-button-name", "form-button-empty-name"]);
+    // One defect per button, with what axe said of it (#268).
+    const rules = (id: string) => row(audit, id).findings.map((f) => [f.ruleId, f.proofs?.map((p) => p.ruleId)]);
+    expect(rules("7.1")).toEqual([["button-empty-name", ["axe:button-name"]]]);
+    // The submit button both instruments found, and the reset one only axe did.
+    expect(rules("11.9")).toEqual([
+      ["form-button-empty-name", ["axe:form-button-name"]],
+      ["axe:form-button-name", undefined],
+    ]);
   });
 
   it("on a served page, with no DOM to read, the node's own markup and selector decide", () => {

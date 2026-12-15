@@ -16,15 +16,16 @@
 //   2. THE INTERFACE STAYS NARROW. Jira's project key, issue type and priority are provider
 //      CONFIG, mapped inside src/tickets/providers/jira.ts. Widening TicketProvider for one
 //      tracker's field set is exactly the coupling this seam exists to prevent.
-import type { Lang, PageScope, Severity } from "../types.js";
+import type { CauseBasis, CauseConfidence, CauseKind, PlanStep } from "../causes.js";
+import type { DefectProof, Lang, PageScope, Severity } from "../types.js";
 import type { StandardId } from "../standards/index.js";
 
 export type ProviderId = "github" | "gitlab" | "jira";
 export type TransportMode = "auto" | "cli" | "rest";
-export type TicketGrain = "criterion" | "page" | "page-criterion" | "single" | "file";
+export type TicketGrain = "criterion" | "component" | "page" | "page-criterion" | "single" | "file";
 
 export const ALL_PROVIDERS: readonly ProviderId[] = ["github", "gitlab", "jira"];
-export const ALL_GRAINS: readonly TicketGrain[] = ["criterion", "page", "page-criterion", "single", "file"];
+export const ALL_GRAINS: readonly TicketGrain[] = ["criterion", "component", "page", "page-criterion", "single", "file"];
 
 /** The id used in a page-grain title when a finding belongs to no page. Part of the de-dupe
  *  grain, so it must never drift. */
@@ -35,6 +36,21 @@ export const UNATTRIBUTED_ID = "unattributed";
 export type TicketScope =
   | { grain: "criterion"; criteriaId: string }
   | { grain: "single" }
+  // `criteria`: the criteria the component makes fail. `plan` and `corrections` are the global
+  // recommendation as data, for whoever reviews it without parsing the body.
+  | {
+      grain: "component";
+      group: string;
+      kind: CauseKind;
+      basis: CauseBasis;
+      confidence: CauseConfidence;
+      criteria: string[];
+      pages: string[];
+      states: string[];
+      cause: string;
+      plan: PlanStep[];
+      corrections: { criteriaId: string; fixes: string[] }[];
+    }
   // `basis` mirrors PageScope["basis"] (src/types.ts); "none" is the page-grain-only value for a
   // ticket that stands for the findings no page could claim.
   | { grain: "page"; pageId: string; pageName: string; url: string; auth?: boolean; basis: PageScope["basis"] | "none" }
@@ -61,6 +77,8 @@ export interface TicketOccurrence {
   line: number;
   selector: string;
   message: string;
+  /** The other instruments that found the same defect. Absent when only one did. */
+  proofs?: DefectProof[];
 }
 
 /** The envelope `tickets --out` writes. A workflow engine reads ONE stable path instead of

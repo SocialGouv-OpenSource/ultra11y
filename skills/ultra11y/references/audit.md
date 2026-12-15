@@ -57,7 +57,9 @@ garde-fous arrêtent toute non-conformité hallucinée.
    `references/methodology.md`. La section A de l’annexe produit un **bloc auditeur** compact
    par critère NC, regroupés par sévérité — construits à partir des MÊMES unités que celles
    qu’émettent `prd` et `tickets` (voir `references/prd.md`), de sorte que le rapport et le
-   backlog ne divergent jamais. Gardez les deux fichiers ensemble : `check`/`verify --report`
+   backlog ne divergent jamais. Quand plusieurs défauts tiennent à un même composant, le
+   rapport les réunit avant ces sections, avec un plan de correction (voir
+   `references/tickets.md`, grain `component`). Gardez les deux fichiers ensemble : `check`/`verify --report`
    lisent l’annexe vers laquelle pointe le rapport. Un troisième fichier,
    `audits/test-record-rgaa-YYYY-MM-DD.json`, dit quels tests ont réellement été exécutés, page
    par page et état par état (résumé dans le rapport, détail dans l’annexe L). Pour un référentiel national, ajoutez
