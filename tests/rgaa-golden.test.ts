@@ -155,9 +155,6 @@ const KNOWN_GAPS = new Map<string, string>([
   ["trap 4.12-points-mouse-only evidence-missing", "#254: the judge is given the chart, not its points"],
   ["trap 4.13-points-without-name-or-state evidence-missing", "#254: the judge is given the chart, not its points"],
   ["trap 7.4-page-changes-on-choice evidence-missing", "#256: the list that loads another page is not in the evidence handed to the judge"],
-  ["trap 8.6-same-title-after-the-query evidence-missing", "#285: the judge is given the title without the state of the page, the query included"],
-  ["trap 8.9-empty-paragraph-as-spacer evidence-missing", "#285: the spacer is not in the evidence handed to the judge"],
-  ["trap 12.11-choices-on-hover-only evidence-missing", "#285: the checkboxes revealed on hover are not in the evidence handed to the judge"],
   ["chain generic-correction", "#269: an adjudicated defect carries « Address the reported non-conformity. »"],
   ["chain component-grouping", "#268: no ticket groups the defects of one component"],
   ["chain second-reading-complete", "#278: only the non-conformities, and the conformities ruled by an agent, are submitted"],
@@ -177,7 +174,9 @@ const HANDED_OVER = [
   "6.1-read-more-without-context",
   "7.5-consent-message-silent",
   "7.5-results-message-silent",
+  "8.6-same-title-after-the-query",
   "8.7-foreign-sentence-unmarked",
+  "8.9-empty-paragraph-as-spacer",
   "9.1-heading-that-names-nothing",
   "10.4-text-cut-at-200-percent",
   "10.6-link-by-colour-only",
@@ -190,6 +189,7 @@ const HANDED_OVER = [
   "11.10-required-not-said",
   "11.11-date-without-suggestion",
   "11.11-email-without-suggestion",
+  "12.11-choices-on-hover-only",
   "12.6-search-without-mechanism",
 ];
 
@@ -326,7 +326,8 @@ describe("RGAA golden grids", () => {
       return applyAdjudication(
         audit,
         { tool: "ultra11y", kind: "adjudication", schemaVersion: 2, standard: "rgaa", auditDate: "2026-01-01", items: [{ ...item, ...verdict }] },
-        { cwd: reference.dir },
+        // Where the captures are: elsewhere, a C is refused because its page cannot be read.
+        { cwd: join(reference.dir, "rendered", "cases") },
       );
     };
     let results: TrapResult[];
@@ -430,8 +431,12 @@ describe("RGAA golden grids", () => {
       "conformity-without-interaction": {
         right: () => {
           const item = buildAdjudicationWorklist(auditOf("cases/page-2"), { standard: "rgaa" }).find((i) => i.criteriaId === "12.11")!;
-          const r = adjudicate("cases/page-2", { verdict: "C", justification: "The checkboxes carry tabindex=0.", citations: [item.evidence[0]!] });
-          return ruling(r.audit).status === "manual";
+          const r = adjudicate("cases/page-2", {
+            verdict: "C",
+            justification: "The checkboxes carry tabindex=0.",
+            citations: [item.evidence.find((e) => e.selector === "input")!],
+          });
+          return ruling(r.audit).status === "manual" && ruling(r.audit).refusals?.every((x) => x.artefact === "interaction") === true;
         },
         control: () => ruling(hoverOnly().audit).status === "NC",
       },

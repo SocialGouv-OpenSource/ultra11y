@@ -480,6 +480,7 @@ const ALSO_NEEDS: Record<string, Record<string, string[]>> = {
     "11.10": [INTERACTION],
     "11.11": [INTERACTION],
     "11.12": [INTERACTION],
+    "12.11": [INTERACTION],
   },
 };
 
@@ -497,6 +498,7 @@ function evidenceOfSubject(id: string): string[] {
   if (kind === "temporalMedia") return ["media.json"];
   if (kind === "flashes") return ["media.json", FLASH];
   if (kind === "computedColours") return ["styles.json"];
+  if (kind === "hoverRevealed") return ["css.json", "styles.json"];
   return kind === "doctype" ? ["doctype"] : [];
 }
 

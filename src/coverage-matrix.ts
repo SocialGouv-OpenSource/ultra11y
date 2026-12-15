@@ -53,7 +53,7 @@ export interface CriterionPaths {
 }
 
 /** Subjects that read a capture's digests and nothing else: no source file carries them. */
-const CAPTURE_ONLY_SUBJECTS = new Set(["doctype", "computedColours"]);
+const CAPTURE_ONLY_SUBJECTS = new Set(["doctype", "computedColours", "hoverRevealed"]);
 /** Subjects about the whole document — a component fragment rendered alone carries none of them. */
 const DOCUMENT_SUBJECTS = new Set(["doctype", "docTitle", "docLang", "declaredLang", "siteMapPage", "markupValidity"]);
 /** Subjects whose evidence a live browser produces (probe measures, axe, behaviour, the

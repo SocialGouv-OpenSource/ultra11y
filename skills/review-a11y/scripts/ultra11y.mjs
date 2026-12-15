@@ -8973,8 +8973,8 @@ var estree = (superClass) => class ESTreeParserMixin extends superClass {
     }
     return node;
   }
-  parseMember(base, startLoc, state, computed, optional) {
-    const node = super.parseMember(base, startLoc, state, computed, optional);
+  parseMember(base, startLoc, state, computed2, optional) {
+    const node = super.parseMember(base, startLoc, state, computed2, optional);
     if (node.type === "OptionalMemberExpression") {
       this.castNodeTo(node, "MemberExpression");
     } else {
@@ -16053,9 +16053,9 @@ var ExpressionParser = class extends LValParser {
     if (!noCalls && this.match(6)) {
       return this.parseCoverCallAndAsyncArrowHead(base, startLoc, state, optional);
     } else {
-      const computed = this.eat(0);
-      if (computed || optional || this.eat(12)) {
-        return this.parseMember(base, startLoc, state, computed, optional);
+      const computed2 = this.eat(0);
+      if (computed2 || optional || this.eat(12)) {
+        return this.parseMember(base, startLoc, state, computed2, optional);
       } else {
         return this.stopParseSubscript(base, state);
       }
@@ -16065,11 +16065,11 @@ var ExpressionParser = class extends LValParser {
     state.stop = true;
     return base;
   }
-  parseMember(base, startLoc, state, computed, optional) {
+  parseMember(base, startLoc, state, computed2, optional) {
     const node = this.startNodeAt(startLoc);
     node.object = base;
-    node.computed = computed;
-    if (computed) {
+    node.computed = computed2;
+    if (computed2) {
       node.property = this.parseExpression();
       this.expect(1);
     } else if (this.match(134)) {
@@ -21888,10 +21888,10 @@ var typescript = (superClass) => class TypeScriptParserMixin extends superClass 
 function isPossiblyLiteralEnum(expression) {
   if (expression.type !== "MemberExpression") return false;
   const {
-    computed,
+    computed: computed2,
     property
   } = expression;
-  if (computed && property.type !== "StringLiteral" && (property.type !== "TemplateLiteral" || property.expressions.length > 0)) {
+  if (computed2 && property.type !== "StringLiteral" && (property.type !== "TemplateLiteral" || property.expressions.length > 0)) {
     return false;
   }
   return isUncomputedMemberExpressionChain(expression.object);
@@ -26256,6 +26256,7 @@ function attachSignals(doc) {
     ...css ? { css } : {},
     ...existsSync2(shot) ? { screenshot: shot } : {},
     ...meta2?.doctype !== void 0 ? { doctype: meta2.doctype } : {},
+    ...typeof meta2?.url === "string" ? { url: meta2.url } : {},
     ...probes ? { probes } : {},
     ...axe ? { axe } : {},
     // Not aligned wholesale like the styles: its reader verifies each entry's tag against the
@@ -28016,10 +28017,10 @@ function exposureOf(el, doc) {
   if (known) return known;
   const c = chainOf(el, doc);
   const gone = c.boxless || c.unseen;
-  const computed = cssOf(el, doc) !== void 0 && el.tag !== "area";
+  const computed2 = cssOf(el, doc) !== void 0 && el.tag !== "area";
   const out = {
-    visual: gone || c.transparent ? "no" : computed ? inSight(el, doc) : "unknown",
-    at: gone || c.ariaHidden || c.inert ? "no" : computed && !outsideOpenDialog(el, doc) ? "yes" : "unknown",
+    visual: gone || c.transparent ? "no" : computed2 ? inSight(el, doc) : "unknown",
+    at: gone || c.ariaHidden || c.inert ? "no" : computed2 && !outsideOpenDialog(el, doc) ? "yes" : "unknown",
     tab: tabOf(el, doc)
   };
   exposures.set(el, out);
@@ -38948,6 +38949,105 @@ function pageRules(docs, d2) {
     return { ...rule, where };
   });
 }
+var ordinalCache = /* @__PURE__ */ new WeakMap();
+function computed(d2, e) {
+  if (!d2.signals?.styles) return void 0;
+  let ordinals = ordinalCache.get(d2);
+  if (!ordinals) ordinalCache.set(d2, ordinals = new Map(d2.elements.map((x2, i) => [x2, i])));
+  return d2.signals.styles.get(ordinals.get(e) ?? -1)?.css;
+}
+var notDisplayed = (d2, e) => computed(d2, e)?.visibility === "hidden" || [e, ...ancestors(e)].some(
+  (a2) => attr(a2, "hidden") !== void 0 || parseInlineStyle(attr(a2, "style") ?? "").get("display") === "none" || computed(d2, a2)?.display === "none"
+);
+function selectorChains(selector) {
+  const out = [];
+  let chain = [];
+  let cur = "";
+  let combinator = "";
+  let depth = 0;
+  const close = () => {
+    if (cur) chain.unshift({ compound: cur, combinator });
+    if (cur) combinator = "";
+    cur = "";
+  };
+  for (let i = 0; i < selector.length; i++) {
+    const c = selector[i];
+    if (c === "\\") cur += c + (selector[++i] ?? "");
+    else if (depth === 0 && c === ",") {
+      close();
+      out.push(chain);
+      chain = [];
+      combinator = "";
+    } else if (depth === 0 && /[\s>+~]/.test(c)) {
+      close();
+      if (/\S/.test(c) || !combinator) combinator = c.trim() || " ";
+    } else {
+      if (c === "(" || c === "[") depth++;
+      if (c === ")" || c === "]") depth--;
+      cur += c;
+    }
+  }
+  close();
+  out.push(chain);
+  return out;
+}
+function matchesChain(e, chain) {
+  const [own, ...rest] = chain;
+  if (!own) return false;
+  const classes = (attr(e, "class") ?? "").split(/\s+/);
+  const compound = subjectCompounds(own.compound)?.[0];
+  if (compound && !((!compound.tag || compound.tag === e.tag) && compound.ids.every((i) => attr(e, "id") === i) && compound.classes.every((k) => classes.includes(k)) && compound.attrs.every((a2) => attr(e, a2) !== void 0)))
+    return false;
+  if (!rest.length) return true;
+  const before = (e.parent?.children ?? []).filter((c) => c.type === "element" && c.start < e.start);
+  const next = own.combinator === ">" ? ancestors(e).slice(0, 1) : own.combinator === "+" ? before.slice(-1) : own.combinator === "~" ? before : ancestors(e);
+  return next.some((x2) => matchesChain(x2, rest));
+}
+var REVEALS = (decls) => !!decls.display && decls.display !== "none" || decls.visibility === "visible";
+var KEYBOARD_STATE = /:(?:focus|checked|target)|\[(?:open|aria-expanded)/;
+function hoverReveals(d2) {
+  const rules = (d2.signals?.css?.rules ?? []).filter((r2) => REVEALS(r2.decls) && /:hover|:focus|:checked|:target|\[/.test(r2.selector));
+  const parts = rules.flatMap((r2) => selectorChains(r2.selector).map((chain) => ({ chain, text: r2.selector })));
+  const hover = parts.filter((p2) => p2.chain.slice(1).some((c) => /:hover/.test(c.compound)));
+  if (!hover.length) return [];
+  const out = [];
+  for (const el of d2.elements) {
+    if (!notDisplayed(d2, el)) continue;
+    const rule = hover.find((p2) => matchesChain(el, p2.chain));
+    if (!rule) continue;
+    const keyboard = parts.find((p2) => p2.chain.slice(1).some((c) => KEYBOARD_STATE.test(c.compound)) && matchesChain(el, p2.chain));
+    out.push({ el, rule: rule.text, ...keyboard ? { keyboard: keyboard.text } : {} });
+  }
+  return out;
+}
+var HOVER_ONLY = "shown by a :hover rule ONLY";
+var isHoverOnlyControl = (e) => e.note?.includes(HOVER_ONLY) ?? false;
+var COUNT_OR_STEP = new RegExp("(?<![\\p{L}\\d])(?:(?:\\d[\\d\\s.,]*|aucune?|no)\\s+(?:r\xE9sultat|result|document|article|annonce|offre|produit|product|item)s?|(?:page|\xE9tape|step|question)\\s+\\d+\\s*(?:\\/|sur|of|de)\\s*\\d+)(?!\\p{L})", "iu");
+function pageState(d2) {
+  const shown = (e) => !notDisplayed(d2, e);
+  const h1 = elementsByTag(d2, "h1").find((e) => shown(e) && rt(d2, e));
+  const query = [
+    ...[...new URLSearchParams(/\?([^#]*)/.exec(d2.signals?.url ?? "")?.[1] ?? "")].map(([k, v2]) => `${k}=${v2}`),
+    ...elementsByTag(d2, "input").filter((e) => (attr(e, "type") === "search" || ancestors(e).some((a2) => roleOf2(a2) === "search" || a2.tag === "search")) && attr(e, "value")?.trim()).map((e) => `${attr(e, "name") ?? "search"}=${attr(e, "value")}`)
+  ];
+  const step = d2.elements.find((e) => attr(e, "aria-current") === "step" && shown(e));
+  const counts = textRuns(d2).filter((r2) => r2.text.length <= 120 && COUNT_OR_STEP.test(r2.text) && shown(r2.el)).map((r2) => r2.text);
+  return [
+    `h1="${h1 ? rt(d2, h1, 80) : ""}"`,
+    ...query.length ? [`query="${[...new Set(query)].join("&").slice(0, 80)}"`] : [],
+    ...counts.length ? [`results/step="${[...new Set(counts)].slice(0, 2).join(" \xB7 ").slice(0, 120)}"`] : [],
+    ...step ? [`current step="${rt(d2, step, 60)}"`] : []
+  ].join(" ");
+}
+var CONTENT_BINDING = /html|text|bind|children|content/i;
+var REFERS_TO_ID = ["aria-describedby", "aria-labelledby", "aria-errormessage", "aria-controls", "aria-owns", "aria-details"];
+function emptyParagraphs(d2) {
+  const awaited = new Set(d2.elements.flatMap((e) => REFERS_TO_ID.flatMap((a2) => (attr(e, a2) ?? "").split(/\s+/))));
+  const written = new Set([...d2.signals?.scripts?.updates ?? [], ...d2.signals?.scripts?.liveRegions ?? []].map((u2) => u2.i));
+  return elementsByTag(d2, "p").filter(
+    (e) => e.children.every((c) => c.type === "text" ? c.data.replace(/&nbsp;|&#160;|&#xa0;|[\s\u200b\ufeff]/gi, "") === "" : c.tag === "br") && !inNonRendered(e) && !notDisplayed(d2, e) && ![e, ...ancestors(e)].some((a2) => attr(a2, "aria-live") !== void 0 || ["status", "alert", "log", "timer"].includes(roleOf2(a2))) && !hasDynamicSpread(e) && !Object.keys(e.attribs).some((a2) => CONTENT_BINDING.test(a2)) && !awaited.has(attr(e, "id") ?? "\0") && !written.has(d2.elements.indexOf(e))
+  );
+}
 function headingAnchors(docs, tags) {
   return docs.flatMap(
     (d2) => elementsByTag(d2, ...tags).concat(d2.elements.filter((e) => roleOf2(e) === "heading")).map(
@@ -39060,6 +39160,22 @@ var SUBJECTS = {
       )
     )
   ]),
+  // RGAA 8.9.1 — a paragraph with nothing in it, which its methodology names when it makes a
+  // margin. What it is FOR is not in the markup, so it is shown, never charged.
+  emptyBlocks: (docs) => docs.flatMap(
+    (d2) => emptyParagraphs(d2).map((e) => {
+      const around = (e.parent?.children ?? []).filter((c) => c.type === "element");
+      const at = around.indexOf(e);
+      const [before, after] = [around[at - 1], around[at + 1]].map((x2) => x2 ? `<${selectorFor(x2)}>` : "nothing");
+      const hooks = Object.keys(e.attribs).filter((a2) => a2 === "id" || a2.startsWith("data-"));
+      return h(
+        d2,
+        e,
+        `empty <p> (white space only) between ${before} and ${after}, role="${attr(e, "role") ?? ""}" \u2014 is it a spacer?${hooks.length ? ` It carries ${hooks.join(", ")}: check that no script fills it.` : ""}`,
+        `emptyblock|${attr(e, "class") ?? ""}|${attr(e, "role") ?? ""}|${hooks.length > 0}`
+      );
+    })
+  ),
   // Tables, with the parts that decide whether they are data or layout.
   tables: (docs) => docs.flatMap(
     (d2) => (
@@ -39380,10 +39496,22 @@ var SUBJECTS = {
       )
     )
   ),
-  // The document's title, with the page it belongs to, so "is it pertinent?" is answerable.
-  docTitle: (docs) => docs.flatMap(
-    (d2) => elementsByTag(d2, "title").map((e) => h(d2, e, `page="${pageOfDoc(d2.file) ?? "source"}" <title>${t(e, 80)}</title>`, `doctitle|${t(e, 80)}`))
-  ),
+  // The document's title, with the page it belongs to and the state that page is in, so "is it
+  // pertinent?" is answerable: a search page whose title does not move with the query reads well
+  // alone (#285). The state is part of the class, or the results page would collapse into the empty
+  // search page that shares its title; its figures are not, they move without the title being wrong.
+  docTitle: (docs) => {
+    const all = docs.flatMap(
+      (d2) => elementsByTag(d2, "title").filter((e) => !ancestors(e).some((a2) => a2.tag === "svg")).map((e) => ({ d: d2, e, page: pageOfDoc(d2.file) ?? "source", title: t(e, 80), state: pageState(d2) }))
+    );
+    const byTitle = /* @__PURE__ */ new Map();
+    for (const x2 of all) byTitle.set(x2.title, [...byTitle.get(x2.title) ?? [], x2]);
+    return all.map(({ d: d2, e, page, title, state }) => {
+      const others = byTitle.get(title).filter((o) => o.state !== state);
+      const shared = others.length ? ` \u2014 SAME title on ${others.length} other page(s) in another state: ${others.slice(0, 2).map((o) => `${o.page} (${o.state})`).join(", ")}` : "";
+      return h(d2, e, `page="${page}" <title>${title}</title> \u2014 state of the page: ${state}${shared}`, `doctitle|${title}|${state.replace(/\d+/g, "<n>")}`);
+    });
+  },
   // The doctype — the subject of RGAA 8.1, which maps onto no WCAG 2.2 criterion, so the pack
   // is the only place it can be named.
   //
@@ -39915,6 +40043,27 @@ var SUBJECTS = {
       }
     }
     return out;
+  }),
+  // …and the content a captured stylesheet reveals without any relation in the markup (#285): each
+  // control in it, or the content itself when it holds none.
+  hoverRevealed: (docs) => docs.flatMap((d2) => {
+    const revealed = hoverReveals(d2);
+    return revealed.flatMap(({ el, rule, keyboard }) => {
+      const controls = d2.elements.filter((e) => (e === el || ancestors(e).includes(el)) && isTabStop(e));
+      const also = keyboard ? `shown by ${rule.slice(0, 80)} and on a keyboard state by ${keyboard.slice(0, 80)}: can that state be reached?` : `${HOVER_ONLY}: ${rule.slice(0, 80)}`;
+      if (!controls.length)
+        return [
+          h(d2, el, `<${el.tag}> "${t(el, 40)}", not displayed at rest, shown on hover by ${rule.slice(0, 80)} \u2014 it holds no control`, `hovertext|${rule}`)
+        ];
+      return controls.map(
+        (e) => h(
+          d2,
+          e,
+          `<${e.tag}> in <${selectorFor(el)}>, not displayed at rest: no key reaches it there, whatever its tabindex ("${attr(e, "tabindex") ?? ""}") \u2014 ${also}. Is it reachable with the keyboard another way?`,
+          `hovercontrol|${rule}|${e.tag}|${keyboard ?? ""}`
+        )
+      );
+    });
   }),
   // ---- RENDERING CRITERIA: what an adjudicator can cite ----------------------------------
   //
@@ -40569,7 +40718,7 @@ var PACK_SUBJECTS = {
     "8.6": ["docTitle"],
     "8.7": ["langParts", "foreignTerms"],
     "8.8": ["langParts"],
-    "8.9": ["structure"],
+    "8.9": ["emptyBlocks", "structure"],
     "8.10": ["readingOrder", "langParts"],
     // Theme 9 — structure.
     // The outline only: `headings` also carries labels, legends and captions for WCAG 2.4.6.
@@ -40609,7 +40758,9 @@ var PACK_SUBJECTS = {
     "12.8": ["focusOrder", "tabOrder"],
     "12.9": ["focusables", "rendered:2.1.2", "pointerHandlers", "tabOrder"],
     "12.10": ["shortcuts", "externalScripts"],
-    "12.11": ["additionalContent", "rendered:1.4.13", "pointerHandlers", "focusables"],
+    // The pointer-only listeners too: they are the fact 7.3 is judged on, and the content such a
+    // listener shows is this criterion's.
+    "12.11": ["additionalContent", "hoverRevealed", "rendered:1.4.13", "behaviour:keyboard", "pointerHandlers", "focusables"],
     // Theme 4 — multimedia. 4.10 (is automatically-triggered sound controllable?) maps onto
     // WCAG 1.4.2, which is `static` and therefore has no subject of its own — but the pack
     // flags 4.10 `judgment`, so judgmentGuard reopens it and it would arrive with nothing.
@@ -53483,6 +53634,27 @@ var PACK_RULINGS = {
         "Dans ce cas, le bouton image doit \xEAtre \xE9valu\xE9 avec la th\xE9matique \xAB Scripts \xBB."
       ]
     },
+    "7.3": {
+      notes: [
+        q2(
+          "Un contenu que SEULE la feuille de style r\xE9v\xE8le au survol (`:hover`), sans gestionnaire d'\xE9v\xE9nement, n'a pas de script \xE0 juger ici : si un composant qu'il contient n'est pas atteignable au clavier, c'est une NC 12.11. Quand un script est en cause (un `mouseenter` qui ouvre un panneau), l'action r\xE9serv\xE9e au pointeur \xE9choue en 7.3 ; si le contenu r\xE9v\xE9l\xE9 contient des composants hors d'atteinte du clavier, 12.11 ne peut pas \xEAtre conforme sur ce m\xEAme fait.",
+          "Content that ONLY the stylesheet reveals on hover (`:hover`), with no event handler, has no script to judge here: if a component in it cannot be reached with the keyboard, that is a 12.11 NC. When a script is involved (a `mouseenter` that opens a panel), the pointer-only action fails 7.3; if the revealed content holds components out of the keyboard's reach, 12.11 cannot pass on that same fact."
+        )
+      ],
+      grounds: ["Retrouver dans le document, tous les \xE9l\xE9ments sur lesquels est impl\xE9ment\xE9 un gestionnaire d\u2019\xE9v\xE9nements JavaScript"]
+    },
+    "8.6": {
+      notes: [
+        q2(
+          "Un titre se juge contre l'\xC9TAT de sa page, affich\xE9 \xE0 c\xF4t\xE9 de lui (titre principal, requ\xEAte, nombre de r\xE9sultats, \xE9tape), jamais seul. Comparez-le aussi aux pages que la moisson signale avec le m\xEAme titre dans un autre \xE9tat : un titre qui reste celui de la recherche vide alors que la page donne les r\xE9sultats d'une requ\xEAte n'identifie pas cette page de mani\xE8re unique. Un titre g\xE9n\xE9rique sur une page qui n'a pas d'autre \xE9tat n'est pas en d\xE9faut pour cela.",
+          "A title is judged against the STATE of its page, shown beside it (main heading, query, number of results, step), never alone. Compare it as well with the pages the harvest reports under the same title in another state: a title that stays that of the empty search while the page gives the results of a query does not identify that page uniquely. A generic title on a page that has no other state is not at fault for it."
+        )
+      ],
+      grounds: [
+        "Contenu de la balise <title> d\u2019une page web permettant d\u2019identifier de mani\xE8re claire, concise et unique les contenus/la nature de la page",
+        "il permet de retrouver la page dans l\u2019historique de navigation ou la liste des onglets"
+      ]
+    },
     "8.7": {
       notes: [
         q2(
@@ -53510,6 +53682,19 @@ var PACK_RULINGS = {
         "utilise une balise `<main>` visible unique",
         "Si le document poss\xE8de plusieurs \xE9l\xE9ments `<main>`, v\xE9rifier qu\u2019un seul de ces \xE9l\xE9ments est visible",
         "Lorsque le doctype d\xE9clar\xE9 dans la page n\u2019est pas le doctype HTML5, ce crit\xE8re est non applicable."
+      ]
+    },
+    "8.9": {
+      notes: [
+        q2(
+          "Un paragraphe vide n'\xE9choue que s'il sert \xE0 cr\xE9er une marge : c'est sa FONCTION qui d\xE9cide, pas son vide. Regardez ce qui l'entoure et ce que la page affiche. N'en sont pas : un emplacement qu'un script ou un composant remplit, une zone de message, un point de montage. Avec `role=\"presentation\"`, la m\xE9thode l'admet quand cet usage reste justifi\xE9.",
+          'An empty paragraph fails only when it is there to make a margin: what it is FOR decides, not its emptiness. Look at what surrounds it and at what the page shows. Not spacers: a placeholder that a script or a component fills, a message area, a mount point. With `role="presentation"`, the methodology accepts it when that use remains justified.'
+        )
+      ],
+      grounds: [
+        "des paragraphes vides ou encore des espaces utilis\xE9s pour cr\xE9er des effets de marges",
+        "Cela peut \xEAtre acceptable sur un \xE9l\xE9ment `<blockquote>` ou un paragraphe vide",
+        "utilisation de balises HTML pour une finalit\xE9 diff\xE9rente de celle pr\xE9vue dans les sp\xE9cifications"
       ]
     },
     "9.4": {
@@ -53608,6 +53793,18 @@ var PACK_RULINGS = {
         )
       ],
       grounds: ["respectent-elles au moins une de ces conditions ?", "correspondant \xE0 sa nature"]
+    },
+    "12.11": {
+      notes: [
+        q2(
+          "`tabindex=\"0\"` dans le code ne prouve rien : un composant en `display: none` ou `visibility: hidden` n'est atteint par aucune touche. Une conformit\xE9 cite un \xE9tat o\xF9 le contenu additionnel a \xE9t\xE9 ouvert et montre que ses composants s'atteignent au clavier. Un contenu r\xE9v\xE9l\xE9 au survol seulement, qui contient un champ ou un lien et qu'aucun autre chemin ne donne au clavier, est une NC. Sans aucun contenu additionnel sur la page, la r\xE9ponse est NA, pas C. Ne d\xE9clarez pas conforme un \xE9l\xE9ment que vous avez jug\xE9 non conforme en 7.3.",
+          '`tabindex="0"` in the source proves nothing: no key reaches a component in `display: none` or `visibility: hidden`. A conformity cites a state where the additional content was opened, and shows that its components can be reached with the keyboard. Content revealed on hover only, holding a field or a link that no other path gives to the keyboard, is an NC. With no additional content on the page at all, the answer is NA, not C. Do not clear an element you ruled non-conforming under 7.3.'
+        )
+      ],
+      grounds: [
+        "v\xE9rifier que ces composants d\u2019interface sont atteignables au clavier",
+        "Retrouver dans le document l\u2019ensemble des contenus additionnels apparaissant au survol, \xE0 la prise de focus ou \xE0 l\u2019activation d\u2019un composant d\u2019interface"
+      ]
     }
   }
 };
@@ -54241,7 +54438,8 @@ var ALSO_NEEDS = {
     "7.4": [INTERACTION, "scripts.json"],
     "11.10": [INTERACTION],
     "11.11": [INTERACTION],
-    "11.12": [INTERACTION]
+    "11.12": [INTERACTION],
+    "12.11": [INTERACTION]
   }
 };
 function evidenceOfSubject(id) {
@@ -54256,6 +54454,7 @@ function evidenceOfSubject(id) {
   if (kind === "temporalMedia") return ["media.json"];
   if (kind === "flashes") return ["media.json", FLASH];
   if (kind === "computedColours") return ["styles.json"];
+  if (kind === "hoverRevealed") return ["css.json", "styles.json"];
   return kind === "doctype" ? ["doctype"] : [];
 }
 function requiredEvidence(standard, test) {
@@ -54462,21 +54661,41 @@ function collectionModel(audit, standard, lang) {
 }
 
 // src/verdict-support.ts
+var isMeasure = (selector) => typeof selector === "string" && /^(?:(?:probe|axe|rendered|scripts|sr|css):|css$)/.test(selector);
+var FAILS_WITH = { rgaa: { "12.11": "7.3" } };
 var DAMAGED = /* @__PURE__ */ new Set(["absent", "empty", "truncated", "corrupt", "mismatch", "stale"]);
 var strings = (v2) => typeof v2 === "string" ? [v2] : Array.isArray(v2) ? v2.filter((x2) => typeof x2 === "string") : [];
 function readCited(citations) {
   return (Array.isArray(citations) ? citations : []).flatMap((c) => {
     if (typeof c === "string") return [{ page: snapshotPageId(c.replace(/:\d+$/, "")), tests: [] }];
     if (!c || typeof c !== "object") return [];
-    const { file, tests, viewport } = c;
+    const { file, tests, viewport, selector } = c;
     return [
       {
         page: typeof file === "string" ? snapshotPageId(file) : void 0,
         tests: strings(tests).map((t3) => t3.trim()),
-        ...typeof viewport === "number" ? { viewport } : {}
+        ...typeof viewport === "number" ? { viewport } : {},
+        ...isMeasure(selector) ? { measure: true } : {}
       }
     ];
   });
+}
+var placeOf = (file, line2) => `${snapshotPageId(file) ?? file}:${line2}`;
+function contradictions(audit, standard, claim) {
+  const rival = FAILS_WITH[standard]?.[claim.criterion];
+  if (!rival) return [];
+  const recorded2 = audit.packAdjudication?.standard === standard ? audit.packAdjudication.criteria.find((c) => c.id === rival && c.status === "NC") : void 0;
+  const cleared = /* @__PURE__ */ new Set([
+    ...(claim.hoverOnly ?? []).map((at) => placeOf(at.slice(0, at.lastIndexOf(":")), at.slice(at.lastIndexOf(":") + 1))),
+    ...(claim.citations ?? []).flatMap((c) => {
+      if (typeof c === "string") return [placeOf(c.replace(/:\d+$/, ""), /:(\d+)$/.exec(c)?.[1])];
+      const { file, line: line2, selector } = c ?? {};
+      return typeof file === "string" && !isMeasure(selector) ? [placeOf(file, line2)] : [];
+    })
+  ]);
+  return [...recorded2?.findings ?? [], ...claim.failing?.get(rival) ?? []].flatMap(
+    ({ file, line: line2 }) => typeof file === "string" && cleared.has(placeOf(file, line2)) && (claim.page === void 0 || snapshotPageId(file) === claim.page) ? [{ file, line: line2, rival }] : []
+  );
 }
 function testsNotApplicable(v2) {
   const raw = v2?.testsNotApplicable;
@@ -54554,6 +54773,10 @@ function verdictRefusals(base, standard, claim) {
     }
     return out;
   }
+  for (const { file, line: line2, rival } of contradictions(audit, standard, claim)) {
+    const page = snapshotPageId(file);
+    refuse(tests, "contradicted", { ...page ? { page, state: at(page)?.state ?? INITIAL_STATE } : {}, detail: `${rival}, ${file}:${line2}` });
+  }
   const citedFor = (test) => cited.filter((c) => c.tests.length ? c.tests.includes(test) : tests.length === 1);
   if (verdict === "C") {
     const unknown = [.../* @__PURE__ */ new Set([...cited.flatMap((c) => c.tests), ...Object.keys(exempt)])].filter((t3) => !tests.includes(t3));
@@ -54562,7 +54785,7 @@ function verdictRefusals(base, standard, claim) {
     if (open.length) refuse(open, "test-unaccounted");
     else if (tests.every((t3) => exempt[t3])) refuse(tests, "test-unaccounted", { detail: "every test is declared not applicable" });
   }
-  const harvested = /* @__PURE__ */ new Set([...claim.harvested ?? [], ...cited.flatMap((c) => c.page ?? [])]);
+  const harvested = /* @__PURE__ */ new Set([...claim.harvested ?? [], ...cited.flatMap((c) => c.measure ? [] : c.page ?? [])]);
   const searched = harvestEvidence(standard, criterion);
   if (!base.pages.length && (claim.page === void 0 || !entries.length)) {
     const seen = audit.scope.subjectsSeen;
@@ -54694,6 +54917,7 @@ var L3 = {
       "test-unaccounted": "non couvert : aucune citation ne le nomme et aucun motif de non-applicabilit\xE9 n'est donn\xE9",
       "unknown-test": "n'est pas un test de ce crit\xE8re",
       "state-at-rest": "seule la page au repos est cit\xE9e, or ce test porte sur une interaction",
+      contradicted: "un autre crit\xE8re est non conforme sur ce m\xEAme \xE9l\xE9ment",
       "source-only": "exige une page rendue, et cet audit n'en a lu aucune",
       refuted: "retir\xE9e \xE0 la contre-expertise",
       untried: "jamais mise \xE0 l'\xE9preuve par la contre-expertise"
@@ -54709,6 +54933,7 @@ var L3 = {
       "test-unaccounted": "not accounted for: no citation names it, and no reason says it does not apply",
       "unknown-test": "not a test of this criterion",
       "state-at-rest": "only the page at rest is cited, and this test is about an interaction",
+      contradicted: "another criterion is non-conforming on this very element",
       "source-only": "needs a rendered page, and this audit read none",
       refuted: "withdrawn on review",
       untried: "never tried on review"
@@ -57821,6 +58046,7 @@ function worklistItems(audit, cwd, standard, scope, hs, offer) {
   );
 }
 var harvestedPages = (it) => new Set(it.evidence.flatMap((e) => [e.file, ...(e.alsoAt ?? []).map((a2) => a2.slice(0, a2.lastIndexOf(":")))].flatMap((f2) => pageOfDoc(f2) ?? [])));
+var subjectPages = (it) => harvestedPages({ evidence: it.evidence.filter((e) => !isMeasure(e.selector)) });
 function withEvidenceGaps(items, audit, opts) {
   const base = evidenceBase(
     audit,
@@ -57834,7 +58060,7 @@ function withEvidenceGaps(items, audit, opts) {
       criterion: it.criteriaId,
       verdict: it.evidence.length ? "C" : "NA",
       citations: it.evidence.map((e) => ({ ...e, tests: it.testIds })),
-      harvested: harvestedPages(it)
+      harvested: subjectPages(it)
     });
     return gaps.length ? { ...item, evidenceGaps: gaps } : item;
   });
@@ -58220,6 +58446,11 @@ function applyAdjudication(audit, adj, opts = {}) {
     adj.items.filter((it) => open.has(it.criteriaId)).flatMap((it) => [...harvestedPages(it)]),
     scopedPageFilter(scoped)
   );
+  const failing = new Map(
+    adj.items.flatMap(
+      (it) => it.verdict === "NC" && open.has(it.criteriaId) ? [[it.criteriaId, [it, ...Object.values(it.pages ?? {})].flatMap((x2) => Array.isArray(x2?.findings) ? x2.findings : []).filter((f2) => !!f2)]] : []
+    )
+  );
   const refusals = /* @__PURE__ */ new Map();
   const unsupported = (it, verdict, from, page) => {
     const found = verdictRefusals(collected(), adj.standard, {
@@ -58229,7 +58460,9 @@ function applyAdjudication(audit, adj, opts = {}) {
       page,
       citations: Array.isArray(from.citations) ? from.citations : [],
       decidedBy: it.decidedBy,
-      harvested: harvestedPages(it)
+      harvested: subjectPages(it),
+      hoverOnly: it.evidence.filter(isHoverOnlyControl).flatMap((e) => [`${e.file}:${e.line}`, ...e.alsoAt ?? []]),
+      failing
     });
     if (found.length) refusals.set(it.criteriaId, [...refusals.get(it.criteriaId) ?? [], ...found]);
     return found;
@@ -60023,7 +60256,7 @@ import { dirname as dirname12, join as join20, relative as relative9 } from "pat
 
 // src/coverage-matrix.ts
 var EVIDENCE_SOURCES = ["static", "render", "snapshot", "journey", "judgement"];
-var CAPTURE_ONLY_SUBJECTS = /* @__PURE__ */ new Set(["doctype", "computedColours"]);
+var CAPTURE_ONLY_SUBJECTS = /* @__PURE__ */ new Set(["doctype", "computedColours", "hoverRevealed"]);
 var DOCUMENT_SUBJECTS = /* @__PURE__ */ new Set(["doctype", "docTitle", "docLang", "declaredLang", "siteMapPage", "markupValidity"]);
 var BROWSER_SUBJECT = /^(?:rendered|behaviour|sr):/;
 var BROWSER_ENRICHED_SUBJECTS = /* @__PURE__ */ new Set(["flashes", "temporalMedia"]);

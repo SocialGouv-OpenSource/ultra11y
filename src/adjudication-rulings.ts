@@ -22,7 +22,9 @@
 //     alt was taken for a relevant one (#248);
 //   • 7.1 / 11.9 — the name of a carousel or menu button was charged under 11.9, a criterion about
 //     the buttons of a form, and a name in another language was charged under 7.1 for that alone
-//     (#249).
+//     (#249);
+//   • 8.6 / 8.9 / 12.11 — a title cleared without the state of its page, an empty paragraph
+//     never looked at, a hover-only field cleared on its `tabindex` while 7.3 failed it (#285).
 //
 // Each entry below is a ruling NOTE, not a new rule: `grounds` holds the standard's own words
 // it rests on, copied verbatim from the vendored pack (src/data/standards/rgaa.json and its
@@ -143,6 +145,27 @@ export const PACK_RULINGS: Record<string, Record<string, PackRuling>> = {
         "Dans ce cas, le bouton image doit être évalué avec la thématique « Scripts ».",
       ],
     },
+    "7.3": {
+      notes: [
+        q(
+          "Un contenu que SEULE la feuille de style révèle au survol (`:hover`), sans gestionnaire d'événement, n'a pas de script à juger ici : si un composant qu'il contient n'est pas atteignable au clavier, c'est une NC 12.11. Quand un script est en cause (un `mouseenter` qui ouvre un panneau), l'action réservée au pointeur échoue en 7.3 ; si le contenu révélé contient des composants hors d'atteinte du clavier, 12.11 ne peut pas être conforme sur ce même fait.",
+          "Content that ONLY the stylesheet reveals on hover (`:hover`), with no event handler, has no script to judge here: if a component in it cannot be reached with the keyboard, that is a 12.11 NC. When a script is involved (a `mouseenter` that opens a panel), the pointer-only action fails 7.3; if the revealed content holds components out of the keyboard's reach, 12.11 cannot pass on that same fact.",
+        ),
+      ],
+      grounds: ["Retrouver dans le document, tous les éléments sur lesquels est implémenté un gestionnaire d’événements JavaScript"],
+    },
+    "8.6": {
+      notes: [
+        q(
+          "Un titre se juge contre l'ÉTAT de sa page, affiché à côté de lui (titre principal, requête, nombre de résultats, étape), jamais seul. Comparez-le aussi aux pages que la moisson signale avec le même titre dans un autre état : un titre qui reste celui de la recherche vide alors que la page donne les résultats d'une requête n'identifie pas cette page de manière unique. Un titre générique sur une page qui n'a pas d'autre état n'est pas en défaut pour cela.",
+          "A title is judged against the STATE of its page, shown beside it (main heading, query, number of results, step), never alone. Compare it as well with the pages the harvest reports under the same title in another state: a title that stays that of the empty search while the page gives the results of a query does not identify that page uniquely. A generic title on a page that has no other state is not at fault for it.",
+        ),
+      ],
+      grounds: [
+        "Contenu de la balise <title> d’une page web permettant d’identifier de manière claire, concise et unique les contenus/la nature de la page",
+        "il permet de retrouver la page dans l’historique de navigation ou la liste des onglets",
+      ],
+    },
     "8.7": {
       notes: [
         q(
@@ -170,6 +193,19 @@ export const PACK_RULINGS: Record<string, Record<string, PackRuling>> = {
         "utilise une balise `<main>` visible unique",
         "Si le document possède plusieurs éléments `<main>`, vérifier qu’un seul de ces éléments est visible",
         "Lorsque le doctype déclaré dans la page n’est pas le doctype HTML5, ce critère est non applicable.",
+      ],
+    },
+    "8.9": {
+      notes: [
+        q(
+          "Un paragraphe vide n'échoue que s'il sert à créer une marge : c'est sa FONCTION qui décide, pas son vide. Regardez ce qui l'entoure et ce que la page affiche. N'en sont pas : un emplacement qu'un script ou un composant remplit, une zone de message, un point de montage. Avec `role=\"presentation\"`, la méthode l'admet quand cet usage reste justifié.",
+          'An empty paragraph fails only when it is there to make a margin: what it is FOR decides, not its emptiness. Look at what surrounds it and at what the page shows. Not spacers: a placeholder that a script or a component fills, a message area, a mount point. With `role="presentation"`, the methodology accepts it when that use remains justified.',
+        ),
+      ],
+      grounds: [
+        "des paragraphes vides ou encore des espaces utilisés pour créer des effets de marges",
+        "Cela peut être acceptable sur un élément `<blockquote>` ou un paragraphe vide",
+        "utilisation de balises HTML pour une finalité différente de celle prévue dans les spécifications",
       ],
     },
     "9.4": {
@@ -268,6 +304,18 @@ export const PACK_RULINGS: Record<string, Record<string, PackRuling>> = {
         ),
       ],
       grounds: ["respectent-elles au moins une de ces conditions ?", "correspondant à sa nature"],
+    },
+    "12.11": {
+      notes: [
+        q(
+          "`tabindex=\"0\"` dans le code ne prouve rien : un composant en `display: none` ou `visibility: hidden` n'est atteint par aucune touche. Une conformité cite un état où le contenu additionnel a été ouvert et montre que ses composants s'atteignent au clavier. Un contenu révélé au survol seulement, qui contient un champ ou un lien et qu'aucun autre chemin ne donne au clavier, est une NC. Sans aucun contenu additionnel sur la page, la réponse est NA, pas C. Ne déclarez pas conforme un élément que vous avez jugé non conforme en 7.3.",
+          '`tabindex="0"` in the source proves nothing: no key reaches a component in `display: none` or `visibility: hidden`. A conformity cites a state where the additional content was opened, and shows that its components can be reached with the keyboard. Content revealed on hover only, holding a field or a link that no other path gives to the keyboard, is an NC. With no additional content on the page at all, the answer is NA, not C. Do not clear an element you ruled non-conforming under 7.3.',
+        ),
+      ],
+      grounds: [
+        "vérifier que ces composants d’interface sont atteignables au clavier",
+        "Retrouver dans le document l’ensemble des contenus additionnels apparaissant au survol, à la prise de focus ou à l’activation d’un composant d’interface",
+      ],
     },
   },
 };

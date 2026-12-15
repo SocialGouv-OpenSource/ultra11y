@@ -92,10 +92,10 @@ portée, avec la raison. Un critère peut en porter plusieurs.
 | 8.3 | fixed | C par le silence sur le seul `xml:lang` en HTML5 : la méthodologie ne l’accepte que pour XHTML 1.1 (ACT b5c3f8 est d’accord — désormais cohérent, 169/187). limit : une SPA dont le `lang` est défini à l’exécution se lit comme manquant dans la source. |
 | 8.4 | OK | écarté : « `lang="zz"` passe » ne se reproduit pas (vérification dans le registre). |
 | 8.5 | fixed | (#67) un `<svg><title>` comptait comme titre de la page. |
-| 8.6 | OK | limit : pas de candidat pour les titres par défaut (« React App »). |
+| 8.6 | fixed | le titre est montré avec l’état de sa page (titre principal, requête, nombre de résultats, étape) et les pages qui portent le même titre dans un autre état. limit : pas de candidat pour les titres par défaut (« React App »). |
 | 8.7 | OK | |
 | 8.8 | limit | `lang-invalid` reste ici un candidat ; les étiquettes à usage privé du style `x-klingon` sont acceptées. |
-| 8.9 | OK | |
+| 8.9 | fixed | les paragraphes vides sont montrés avec ce qui les entoure ; ceux qui attendent leur contenu (zone live, cible ARIA, contenu écrit par un script) sont écartés. |
 | 8.10 | OK | écarté : `dir={x}` en JSX ne produit pas de fausse NC. limit : pas de détecteur pour du texte RTL sans `dir`. |
 | 9.1 | fixed | `role=heading` est récolté. limit : un texte stylé comme un titre n’est pas récolté. |
 | 9.2 | OK | |
@@ -128,7 +128,7 @@ portée, avec la raison. Un critère peut en porter plusieurs.
 | 12.8 | fixed | preuves : l’ordre de tabulation du DOM (c’était seulement tabindex). NA refusé. |
 | 12.9 | fixed | la sonde de piège clavier est montrée. |
 | 12.10 | fixed | un raccourci dans un script local est lu ; `accesskey` récolté. |
-| 12.11 | fixed | la sonde de survol est montrée. |
+| 12.11 | fixed | la sonde de survol est montrée, ainsi que les composants qu’une règle `:hover` capturée est seule à afficher ; un `C` demande un état où l’on a agi. |
 | 13.1 | fixed | les minuteurs dans un script local sont lus. |
 | 13.2 | limit | `window.open` dans un script externe ne fait pas partie de `newWindow`, qui peut donc encore fermer 13.2 par absence. |
 | 13.3 | fixed | NA erroné sur les liens `.odt`/`.pptx`/de téléchargement. Issue #90 : le moteur LIT désormais les PDF — nommés comme entrées, ou téléchargés par `scan` depuis des liens de même origine dans `.ultra11y/documents` — et les cinq règles de document (`pdf-untagged`, `pdf-lang-missing`, `pdf-title-missing`, `pdf-no-text`, et `pdf-structure-shallow` à titre indicatif) atteignent 13.3 comme preuves **candidates**, routées par identifiant de règle (13.3 n’est pas rattaché à 2.4.2). Le brief liste chaque document avec chaque vérification, citable à sa ligne d’en-tête. limit : candidat seulement — « si nécessaire » admet une version alternative accessible qu’aucune vérification de document ne voit, et passer les vérifications n’est jamais une conformité PDF/UA (veraPDF/PAC) ; un fichier illisible (chiffré, malformé, tronqué) est listé comme tel et jugé à la main ; un document authentifié n’est téléchargé qu’avec la session (`scan --storage-state`, ou le contexte propre de la fixture Playwright — issue #111) ; les formats bureautiques autres que PDF ne sont pas ouverts. |

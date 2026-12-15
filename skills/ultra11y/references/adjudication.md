@@ -468,6 +468,12 @@ travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaq
 
 **Tests citables.** `7.3.1`, `7.3.2`
 
+**Notes de décision.**
+
+- Un contenu que SEULE la feuille de style révèle au survol (`:hover`), sans gestionnaire d'événement, n'a pas de script à juger ici : si un composant qu'il contient n'est pas atteignable au clavier, c'est une NC 12.11. Quand un script est en cause (un `mouseenter` qui ouvre un panneau), l'action réservée au pointeur échoue en 7.3 ; si le contenu révélé contient des composants hors d'atteinte du clavier, 12.11 ne peut pas être conforme sur ce même fait.
+
+**Fondements.** « Retrouver dans le document, tous les éléments sur lesquels est implémenté un gestionnaire d’événements JavaScript »
+
 **Protocole hérité — critère de succès WCAG 1.3.1 (Information et relations) :** voir RGAA 3.1.
 
 **Protocole hérité — critère de succès WCAG 2.1.1 (Clavier) :** voir RGAA 4.11.
@@ -547,6 +553,12 @@ travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaq
 
 **Tests citables.** `8.6.1`
 
+**Notes de décision.**
+
+- Un titre se juge contre l'ÉTAT de sa page, affiché à côté de lui (titre principal, requête, nombre de résultats, étape), jamais seul. Comparez-le aussi aux pages que la moisson signale avec le même titre dans un autre état : un titre qui reste celui de la recherche vide alors que la page donne les résultats d'une requête n'identifie pas cette page de manière unique. Un titre générique sur une page qui n'a pas d'autre état n'est pas en défaut pour cela.
+
+**Fondements.** « Contenu de la balise <title> d’une page web permettant d’identifier de manière claire, concise et unique les contenus/la nature de la page » · « il permet de retrouver la page dans l’historique de navigation ou la liste des onglets »
+
 ### RGAA 8.7 — Dans chaque page web, chaque changement de langue est-il indiqué dans le code source (hors cas particuliers) ?
 
 **Tests citables.** `8.7.1`
@@ -576,6 +588,12 @@ travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaq
 ### RGAA 8.9 — Dans chaque page web, les balises ne doivent pas être utilisées uniquement à des fins de présentation. Cette règle est-elle respectée ?
 
 **Tests citables.** `8.9.1`
+
+**Notes de décision.**
+
+- Un paragraphe vide n'échoue que s'il sert à créer une marge : c'est sa FONCTION qui décide, pas son vide. Regardez ce qui l'entoure et ce que la page affiche. N'en sont pas : un emplacement qu'un script ou un composant remplit, une zone de message, un point de montage. Avec `role="presentation"`, la méthode l'admet quand cet usage reste justifié.
+
+**Fondements.** « des paragraphes vides ou encore des espaces utilisés pour créer des effets de marges » · « Cela peut être acceptable sur un élément `<blockquote>` ou un paragraphe vide » · « utilisation de balises HTML pour une finalité différente de celle prévue dans les spécifications »
 
 **Protocole hérité — critère de succès WCAG 1.3.1 (Information et relations) :** voir RGAA 3.1.
 
@@ -1058,6 +1076,12 @@ travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaq
 ### RGAA 12.11 — Dans chaque page web, les contenus additionnels apparaissant au survol, à la prise de focus ou à l’activation d’un composant d’interface sont-ils si nécessaire atteignables au clavier ?
 
 **Tests citables.** `12.11.1`
+
+**Notes de décision.**
+
+- `tabindex="0"` dans le code ne prouve rien : un composant en `display: none` ou `visibility: hidden` n'est atteint par aucune touche. Une conformité cite un état où le contenu additionnel a été ouvert et montre que ses composants s'atteignent au clavier. Un contenu révélé au survol seulement, qui contient un champ ou un lien et qu'aucun autre chemin ne donne au clavier, est une NC. Sans aucun contenu additionnel sur la page, la réponse est NA, pas C. Ne déclarez pas conforme un élément que vous avez jugé non conforme en 7.3.
+
+**Fondements.** « vérifier que ces composants d’interface sont atteignables au clavier » · « Retrouver dans le document l’ensemble des contenus additionnels apparaissant au survol, à la prise de focus ou à l’activation d’un composant d’interface »
 
 **Protocole hérité — critère de succès WCAG 2.1.1 (Clavier) :** voir RGAA 4.11.
 

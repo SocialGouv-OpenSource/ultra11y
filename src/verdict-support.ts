@@ -66,9 +66,26 @@ export interface ClearingClaim extends VerdictSupport {
   /** The pages this criterion's evidence was harvested from, beside those it cites. Unknown once
    *  the verdict is recorded. */
   harvested?: ReadonlySet<string>;
+  /** Where its evidence holds a control the stylesheet shows on hover only, as `file:line`. */
+  hoverOnly?: readonly string[];
+  /** The findings of the non-conformities ruled in the same pass, by criterion. What the audit
+   *  already records is read from it. */
+  failing?: ReadonlyMap<string, readonly Anchored[]>;
   /** Derived by the engine, not ruled by anyone. */
   engine?: boolean;
 }
+
+/** Anything that points at a line. */
+type Anchored = { file?: unknown; line?: unknown };
+
+/** A measure of the page (`probe:1.4.13`, `scripts:keyboard`) or a rule of its stylesheets: it says
+ *  what was looked for, not that the page holds the criterion's subject. */
+export const isMeasure = (selector: unknown): boolean => typeof selector === "string" && /^(?:(?:probe|axe|rendered|scripts|sr|css):|css$)/.test(selector);
+
+/** ONE FACT, ONE READING (#285). What additional content holds cannot be out of the keyboard's reach
+ *  for one criterion and within it for the other. One way only: content the stylesheet alone
+ *  reveals fails 12.11 and leaves 7.3, which is about scripts, untouched. */
+const FAILS_WITH: Record<string, Record<string, string>> = { rgaa: { "12.11": "7.3" } };
 
 /** A fault of the file itself, where `not-collected` and `probe-skipped` say nothing was measured. */
 const DAMAGED: ReadonlySet<string> = new Set(["absent", "empty", "truncated", "corrupt", "mismatch", "stale"]);
@@ -82,6 +99,8 @@ export interface EvidenceBase {
 
 interface Cited {
   page?: string;
+  /** A measure, not an element of the page. */
+  measure?: boolean;
   tests: string[];
   viewport?: number;
 }
@@ -92,15 +111,39 @@ function readCited(citations: readonly unknown[] | undefined): Cited[] {
   return (Array.isArray(citations) ? citations : []).flatMap((c): Cited[] => {
     if (typeof c === "string") return [{ page: snapshotPageId(c.replace(/:\d+$/, "")), tests: [] }];
     if (!c || typeof c !== "object") return [];
-    const { file, tests, viewport } = c as { file?: unknown; tests?: unknown; viewport?: unknown };
+    const { file, tests, viewport, selector } = c as { file?: unknown; tests?: unknown; viewport?: unknown; selector?: unknown };
     return [
       {
         page: typeof file === "string" ? snapshotPageId(file) : undefined,
         tests: strings(tests).map((t) => t.trim()),
         ...(typeof viewport === "number" ? { viewport } : {}),
+        ...(isMeasure(selector) ? { measure: true } : {}),
       },
     ];
   });
+}
+
+/** One place, however the path to its capture is written. */
+const placeOf = (file: string, line: unknown): string => `${snapshotPageId(file) ?? file}:${line}`;
+
+/** Where the criterion that shares this one's fact fails on what this claim clears. */
+function contradictions(audit: AuditResult, standard: StandardId, claim: ClearingClaim): { file: string; line: unknown; rival: string }[] {
+  const rival = FAILS_WITH[standard]?.[claim.criterion];
+  if (!rival) return [];
+  const recorded = audit.packAdjudication?.standard === standard ? audit.packAdjudication.criteria.find((c) => c.id === rival && c.status === "NC") : undefined;
+  const cleared = new Set([
+    ...(claim.hoverOnly ?? []).map((at) => placeOf(at.slice(0, at.lastIndexOf(":")), at.slice(at.lastIndexOf(":") + 1))),
+    ...(claim.citations ?? []).flatMap((c) => {
+      if (typeof c === "string") return [placeOf(c.replace(/:\d+$/, ""), /:(\d+)$/.exec(c)?.[1])];
+      const { file, line, selector } = (c ?? {}) as Anchored & { selector?: unknown };
+      return typeof file === "string" && !isMeasure(selector) ? [placeOf(file, line)] : [];
+    }),
+  ]);
+  return [...(recorded?.findings ?? []), ...(claim.failing?.get(rival) ?? [])].flatMap(({ file, line }: Anchored) =>
+    typeof file === "string" && cleared.has(placeOf(file, line)) && (claim.page === undefined || snapshotPageId(file) === claim.page)
+      ? [{ file, line, rival }]
+      : [],
+  );
 }
 
 /** The tests a verdict declares out of scope, keeping only those that say why. */
@@ -223,6 +266,11 @@ export function verdictRefusals(base: EvidenceBase, standard: StandardId, claim:
     return out;
   }
 
+  for (const { file, line, rival } of contradictions(audit, standard, claim)) {
+    const page = snapshotPageId(file);
+    refuse(tests, "contradicted", { ...(page ? { page, state: at(page)?.state ?? INITIAL_STATE } : {}), detail: `${rival}, ${file}:${line}` });
+  }
+
   // EVERY TEST IS ACCOUNTED FOR. With a single test, a citation can only be about that one.
   const citedFor = (test: string): Cited[] => cited.filter((c) => (c.tests.length ? c.tests.includes(test) : tests.length === 1));
   if (verdict === "C") {
@@ -234,7 +282,7 @@ export function verdictRefusals(base: EvidenceBase, standard: StandardId, claim:
     else if (tests.every((t) => exempt[t])) refuse(tests, "test-unaccounted", { detail: "every test is declared not applicable" });
   }
 
-  const harvested = new Set([...(claim.harvested ?? []), ...cited.flatMap((c) => c.page ?? [])]);
+  const harvested = new Set([...(claim.harvested ?? []), ...cited.flatMap((c) => (c.measure ? [] : (c.page ?? [])))]);
   const searched = harvestEvidence(standard, criterion);
 
   // NO PAGE WAS CAPTURED: the sources are the DOM, and nothing of what a browser would add.
@@ -412,6 +460,7 @@ const L = {
       "test-unaccounted": "non couvert : aucune citation ne le nomme et aucun motif de non-applicabilité n'est donné",
       "unknown-test": "n'est pas un test de ce critère",
       "state-at-rest": "seule la page au repos est citée, or ce test porte sur une interaction",
+      contradicted: "un autre critère est non conforme sur ce même élément",
       "source-only": "exige une page rendue, et cet audit n'en a lu aucune",
       refuted: "retirée à la contre-expertise",
       untried: "jamais mise à l'épreuve par la contre-expertise",
@@ -427,6 +476,7 @@ const L = {
       "test-unaccounted": "not accounted for: no citation names it, and no reason says it does not apply",
       "unknown-test": "not a test of this criterion",
       "state-at-rest": "only the page at rest is cited, and this test is about an interaction",
+      contradicted: "another criterion is non-conforming on this very element",
       "source-only": "needs a rendered page, and this audit read none",
       refuted: "withdrawn on review",
       untried: "never tried on review",
