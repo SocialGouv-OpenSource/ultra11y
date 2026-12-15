@@ -200,7 +200,8 @@ function cellHtml(c: Cell, tag: "th" | "td", skin: Skin): string {
   if (c.colspan && c.colspan > 1) attrs.push(`colspan="${c.colspan}"`);
   let inner: string;
   if (c.status) {
-    inner = `<span class="${skin.status(c.status)}">${esc(MARK[c.status])}</span>`;
+    // `text` beside a status is its mark: « C* », explained by the note under the grid.
+    inner = `<span class="${skin.status(c.status)}">${esc(MARK[c.status])}</span>${esc(c.text)}`;
   } else {
     // An empty data cell is announced as "blank"; the em dash says "no value" out loud, and
     // is not the bare "-" the engine's own advisory rule flags.

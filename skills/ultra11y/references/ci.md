@@ -51,7 +51,7 @@ bot s’appuie sur :
 | `verify --apply <adjudication.json> --ledger <file>` | le repli fail-closed, qui enregistre les verdicts acceptés ; sort en 1 dès qu’un critère est refusé (repli incomplet, audit partiel écrit), comme le rejeu d’un registre |
 | `verify --report …` · `verify --apply <VERIFY.todo.json> --prune` | la contre-vérification : chaque affirmation écrite mise à l’épreuve, les réfutées retirées |
 | `report` · `report --html` | le rapport de conformité daté, et son HTML imprimable |
-| `check --report <md>` | le contrôle d’intégrité : chaque critère cité se résout, chaque NA est justifié |
+| `check --report <md>` | le contrôle d’intégrité : chaque critère cité se résout, chaque NA est justifié, le document ne se contredit pas |
 | `check --in … --require-decided=pages [--allow-undecided <file>] [--require-rendered]` | les contrôles d’exhaustivité |
 | `pages --in … --json --out <dir>` | la grille des critères par page (`pages.json`) |
 | `tickets --in … --dry-run --transport rest` | le plan d’issues, une par critère non conforme |

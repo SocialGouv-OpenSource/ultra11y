@@ -1261,6 +1261,17 @@ export interface AuditResult {
   // cannot overwrite each other. `derivePackResults` prefers these over its own derivation.
   // Optional/additive (no SCHEMA_VERSION bump).
   packAdjudication?: { standard: string; criteria: PackCriterionAdjudication[] };
+  // The findings the refutation trial WITHDREW (src/refute.ts), kept apart from every list a
+  // verdict or a count reads: they left the report, not the record of the audit (#244).
+  // Optional/additive (no SCHEMA_VERSION bump).
+  withdrawn?: WithdrawnFinding[];
+}
+
+/** A finding deleted by the refutation trial, and what the trial said of it. */
+export interface WithdrawnFinding {
+  finding: Finding;
+  outcome: "refuted" | "unsupported";
+  note?: string;
 }
 
 // ---- optional dynamic tier (axe-core in a headless browser): a host/target

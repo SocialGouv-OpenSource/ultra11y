@@ -64,6 +64,9 @@ rapport ».
   toute route) reçoivent leur PROPRE ticket, `[a11y] WCAG [unattributed] — Accessibility audit`.
   Ils ne sont jamais abandonnés ni répartis entre les pages — les répartir inventerait des
   non-conformités.
+- Une non-conformité **de portée globale**, sans élément à désigner, rejoint ce même ticket aux grains
+  `page`, `page-criterion` et `file`, avec sa justification : aucune page ni aucun fichier ne la
+  porte seul.
 - Sans **aucune page dans le périmètre**, `--grain page` sort en `1` et vous dit de capturer
   des instantanés de page (`ultra11y/playwright` · `ultra11y/cypress`) ou de scanner un
   échantillon (`scan --sample`). Il ne dépose jamais zéro ticket en silence.

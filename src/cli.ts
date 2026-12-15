@@ -150,7 +150,7 @@ import { attributePages, derivePages, pageCounts, pageScopesFrom, pagesOf, rende
 import { pageCriterionRows, pagesForStandard, pageStanding, renderPageDocument, renderPagesDocument, renderPagesIndex } from "./pages-report.js";
 import { crawlBound, crawlUrls, extractTitle, parseSitemapUrls } from "./crawl.js";
 import { classifyProbe, describeUnreachable, type PageProbe, probePage, type Unreachable } from "./reachability.js";
-import { CORE_KEY, derivePackResults, resolveStandard, getPack, hasId, isCore, loadPack, findingsForStandard, type StandardId } from "./standards/index.js";
+import { CORE_KEY, derivePackResults, resolveStandard, getPack, hasId, isCore, loadPack, nonConformingFindings, type StandardId } from "./standards/index.js";
 import { hasSC } from "./wcag.js";
 import { auditDocumentFor, isCurrentAudit, packAuditDocument, unwrapAudit } from "./standards/document.js";
 import { loadRuntimeStandards, loadConfig, type Ultra11yConfig } from "./config.js";
@@ -610,7 +610,7 @@ async function cmdAuditFromFile(p: ParsedArgs, inPath: string): Promise<number> 
 
   const failOnSet = failOnRaw !== undefined;
   const failOn = failOnSet ? (failOnParsed ?? "bloquant") : undefined;
-  const failing = failOn ? findingsAtOrAbove(findingsForStandard(result, standard), failOn) : [];
+  const failing = failOn ? findingsAtOrAbove(nonConformingFindings(result, standard), failOn) : [];
 
   if (p.flags.json) console.log(JSON.stringify(auditDocumentFor(result, standard, lang), null, 2));
   else {
@@ -811,7 +811,7 @@ async function cmdAudit(p: ParsedArgs): Promise<number> {
   // Gate on THIS standard's findings. Under the core that is the engine's own list; under a
   // pack it also carries the pack's declarative-rule findings, which are part of its verdict
   // and were previously invisible to the gate for want of a `--standard` to select them.
-  const failing = failOn ? findingsAtOrAbove(findingsForStandard(result, standard), failOn) : [];
+  const failing = failOn ? findingsAtOrAbove(nonConformingFindings(result, standard), failOn) : [];
   const blindSpots = requireCaptures ? (result.scope.captureCoverage?.blindSpots ?? []) : [];
 
   if (p.flags.json) console.log(JSON.stringify(document, null, 2));

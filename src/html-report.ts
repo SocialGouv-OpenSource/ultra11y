@@ -8,7 +8,7 @@
 //
 // It also touches no disk. Crops arrive as a lookup (`CropLookup`); whether their bytes end
 // up beside the page or inlined as a data: URI is src/html-emit.ts's problem.
-import { auditorUnitModel } from "./auditor.js";
+import { advisoryUnitModel, auditorUnitModel } from "./auditor.js";
 import { collectionModel } from "./collection.js";
 import {
   agentMarkNote,
@@ -27,12 +27,13 @@ import {
   unattributedFindings,
   unattributedNote,
   pageGridModel,
+  shownStatus,
   pageView,
   type PageResolver,
   pageResolver,
 } from "./pages.js";
 import { conformityNotice, conformityProof, conformityStatus, unavailableLabel } from "./conformity.js";
-import { pageCriterionRows, pageRate, pageStanding } from "./pages-report.js";
+import { pageCriterionRows, pageFindings, pageRate, pageStanding, pageTallyNote } from "./pages-report.js";
 import { tallyRows } from "./rates.js";
 import { partitionUnits, prdUnits, type PrdUnit } from "./prd.js";
 import {
@@ -40,6 +41,7 @@ import {
   ownerLabel,
   averageConformanceRate,
   documentsModel,
+  naSubsetNote,
   packReportGroups,
   reportCoverage,
   reportGroups,
@@ -48,10 +50,9 @@ import {
   summaryPagesText,
 } from "./report.js";
 import { CORE, type StandardId, isCore, loadPack, standardLabel, titlePlain } from "./standards/index.js";
-import { findingsForStandard } from "./standards/derive.js";
 import type { Block, Cell, Doc, Run } from "./html.js";
 import { renderSnapshotBlocks, type SnapshotHref } from "./render-snapshot-report.js";
-import type { AuditResult, Finding, Lang, PageResult, Status } from "./types.js";
+import type { AuditResult, Finding, Lang, PageResult } from "./types.js";
 
 /** Resolves the annotated crop for one occurrence. Same contract as the auditor block's
  *  `cropFor`, and for the same reason: this module never learns how a finding is keyed. */
@@ -120,6 +121,7 @@ const T = {
     where: "Emplacement",
     selector: "Sélecteur",
     what: "Constat",
+    reach: "Portée",
     evidence: "Preuve",
     perPage: "Bilan page par page",
     perPageCaption: "Critères par statut pour chaque page (ou son taux, une fois l'audit validé), avec la base sur laquelle elle a été jugée.",
@@ -137,7 +139,6 @@ const T = {
     criterion: "Critère",
     status: "Statut",
     legend: "`C` conforme · `NC` non conforme · `—` non applicable · `?` à évaluer.",
-    tally: (c: number, nc: number, na: number, m: number) => `${c} conforme(s) · ${nc} non conforme(s) · ${na} non applicable(s) · ${m} à évaluer`,
     manualWarn:
       "Un critère « à évaluer » n'est ni conforme ni non conforme : personne ne l'a encore tranché. Les critères de jugement s'adjugent avec `verify --manual`, ceux « à restituer » avec `scan`.",
     documents: "Documents",
@@ -186,6 +187,7 @@ const T = {
     where: "Location",
     selector: "Selector",
     what: "Finding",
+    reach: "Scope",
     evidence: "Evidence",
     perPage: "Page-by-page scoreboard",
     perPageCaption: "Criteria per status for each page (or its rate, once the audit is validated), with the basis it was judged on.",
@@ -203,7 +205,6 @@ const T = {
     criterion: "Criterion",
     status: "Status",
     legend: "`C` conforming · `NC` non-conforming · `—` not applicable · `?` to assess.",
-    tally: (c: number, nc: number, na: number, m: number) => `${c} conforming · ${nc} non-conforming · ${na} not applicable · ${m} to assess`,
     manualWarn:
       'A criterion "to assess" is neither conforming nor non-conforming: nobody has ruled on it yet. Judgment criteria are adjudicated with `verify --manual`, rendering ones with `scan`.',
     documents: "Documents",
@@ -300,7 +301,7 @@ function summaryBlocks(result: AuditResult, standard: StandardId, lang: Lang): B
       rows: m.fix.rows.map((r) => [
         { text: `${r.icon} ${r.priority}` },
         { text: r.criterion },
-        { text: String(r.occurrences), align: "end" as const },
+        { text: r.occurrences, align: "end" as const },
         // Page names only: a cell carries one link, and the occurrence tables in the full report
         // link every page.
         ...(pagesColumn ? [{ text: summaryPagesText(r.pages, lang, (name) => name) }] : []),
@@ -355,6 +356,7 @@ function synthesisBlocks(result: AuditResult, standard: StandardId, lang: Lang):
       ],
       rows,
     },
+    { kind: "note", tone: "info", runs: ticks(naSubsetNote(tot, lang)) },
     { kind: "note", tone: "warn", runs: ticks(t.coverage(decided, total)) },
     { kind: "note", tone: "warn", runs: ticks(t.manualWarn) },
   ];
@@ -370,11 +372,34 @@ function criterionBlocks(unit: PrdUnit, standard: StandardId, lang: Lang, level:
   out.push({ kind: "list", items: m.fields.map((f) => [{ text: `${f.label} : `, strong: true }, ...ticks(f.value)]) });
   out.push({
     kind: "para",
-    runs: [{ text: `${t.what} (${m.conformanceTerms.nonConformant}) : `, strong: true }, { text: `${m.occurrences} — ${m.messages.join(" ; ")}` }],
+    runs: [{ text: `${t.what} (${m.conformanceTerms.nonConformant}) : `, strong: true }, ...ticks(m.statement)],
   });
+  if (m.reach) out.push({ kind: "para", runs: [{ text: `${t.reach} : `, strong: true }, { text: m.reach }] });
   if (m.fixes.length) out.push({ kind: "para", runs: [{ text: `${m.conformanceTerms.conformant} : `, strong: true }, { text: m.fixes.join(" ; ") }] });
 
-  const hasEvidence = crops ? m.normative.some((f) => crops(f)) : false;
+  out.push(...occurrenceBlocks(m.normative, t.occCaption(unit.criteriaId), lang, crops, pages));
+  if (m.advisories.length) out.push(...occurrenceBlocks(m.advisories, advisoryUnitModel(unit, lang).associated, lang, undefined, pages));
+  return out;
+}
+
+/** One recommendation, on a criterion that is NOT non-conforming. It never borrows the block above:
+ *  printed through it, a conforming criterion read « Non conforme : 0 » (#244). */
+function recommendationBlocks(unit: PrdUnit, lang: Lang, level: 2 | 3 | 4, crops?: CropLookup, pages?: PageResolver): Block[] {
+  const m = advisoryUnitModel(unit, lang);
+  const said = [m.observation, ...(m.suggestion ? [m.suggestion] : [])];
+  return [
+    { kind: "heading", level, text: `${m.icon} ${unit.label}`, id: `c-${unit.criteriaId}` },
+    { kind: "note", tone: "info", runs: ticks(m.note) },
+    ...said.map((f): Block => ({ kind: "para", runs: [{ text: `${f.label} : `, strong: true }, ...ticks(f.value)] })),
+    ...occurrenceBlocks(unit.findings, T[lang].occCaption(unit.criteriaId), lang, crops, pages),
+  ];
+}
+
+/** Where the findings of one block are: the table, then the crops. */
+function occurrenceBlocks(findings: Finding[], caption: string, lang: Lang, crops?: CropLookup, pages?: PageResolver): Block[] {
+  const t = T[lang];
+  const out: Block[] = [];
+  const hasEvidence = crops ? findings.some((f) => crops(f)) : false;
   // THE PAGE, FIRST. An RGAA reader locates a defect by the page it is on; the file and selector
   // are what the developer needs next. Only when the audit has pages — a source-only run has
   // nothing to put there, and an empty column would read as « on no page ».
@@ -386,7 +411,7 @@ function criterionBlocks(unit: PrdUnit, standard: StandardId, lang: Lang, level:
     { text: t.what },
     ...(hasEvidence ? [{ text: t.evidence }] : []),
   ];
-  const rows = m.normative.map((f) => {
+  const rows = findings.map((f) => {
     const page = withPages ? pages.pageOf(f) : undefined;
     const cells: Cell[] = [
       // Name AND address, as text: the artifact links nothing outside itself (html-emit.ts
@@ -401,12 +426,12 @@ function criterionBlocks(unit: PrdUnit, standard: StandardId, lang: Lang, level:
     if (hasEvidence) cells.push({ text: crops?.(f) ? "▣" : "" });
     return cells;
   });
-  if (rows.length) out.push({ kind: "table", caption: t.occCaption(unit.criteriaId), columns, rows });
+  if (rows.length) out.push({ kind: "table", caption, columns, rows });
 
   // The crops themselves, as figures — one per occurrence that has one. A table cell is the
   // wrong container for a 960px image, and `<figure>` gives the caption a home.
   if (crops) {
-    for (const f of m.normative) {
+    for (const f of findings) {
       const c = crops(f);
       if (c) out.push({ kind: "figure", src: c.href, alt: c.alt, caption: `${f.file}:${f.line} — ${f.selectorHint}` });
     }
@@ -437,7 +462,7 @@ function findingsBlocks(result: AuditResult, standard: StandardId, lang: Lang, l
   if (advisory.length) {
     out.push({ kind: "heading", level: 2, text: t.recTitle, id: "rec" });
     out.push({ kind: "note", tone: "info", runs: ticks(t.recNote) });
-    for (const u of advisory) out.push(...criterionBlocks(u, standard, lang, level === 2 ? 3 : 4, crops));
+    for (const u of advisory) out.push(...recommendationBlocks(u, lang, level === 2 ? 3 : 4, crops, resolver));
   }
   return out;
 }
@@ -483,7 +508,7 @@ function criteriaGridBlocks(result: AuditResult, standard: StandardId, lang: Lan
     const criterion = pack?.criteria.find((entry) => entry.id === row.id);
     const tiers = Object.values(criterion?.automation?.tests ?? {});
     const n = (tier: "static" | "rendered" | "judgment") => tiers.filter((value) => value === tier).length;
-    const status = row.inapplicable ? "NA" : row.status;
+    const status = shownStatus(row);
     const owner = ownerLabel(row, t.owner);
     rows.push([
       { text: pack && criterion ? `${pack.name} ${row.id} — ${titlePlain(pack, criterion, lang)}` : row.label },
@@ -545,7 +570,7 @@ export function scoreboardBlocks(result: AuditResult, standard: StandardId, lang
 export function crossGridBlocks(result: AuditResult, derived: PageResult[], standard: StandardId, lang: Lang): Block[] {
   const t = T[lang];
   if (!derived.length) return [];
-  const { rows, status } = pageGridModel(result, derived, standard, lang);
+  const { rows, status, inapplicable } = pageGridModel(result, derived, standard, lang);
   if (!rows.length) return [];
   const origin = commonOrigin(derived);
   const originNote = pageOriginNote(origin, lang);
@@ -561,7 +586,13 @@ export function crossGridBlocks(result: AuditResult, derived: PageResult[], stan
       group = row.group;
       table.rows.push([{ text: group, colspan: derived.length + 1 }]);
     }
-    table.rows.push([{ text: row.label }, ...derived.map((p) => ({ status: (status.get(row.id)?.get(p.id) ?? "manual") as Status, text: "" }))]);
+    table.rows.push([
+      { text: row.label },
+      ...derived.map((p) => ({
+        status: shownStatus({ status: status.get(row.id)?.get(p.id) ?? "manual", inapplicable: inapplicable.has(`${row.id}|${p.id}`) }),
+        text: "",
+      })),
+    ]);
   }
   return [
     { kind: "heading", level: 2, text: t.grid, id: "grid" },
@@ -576,7 +607,6 @@ function pageGridBlocks(result: AuditResult, page: PageResult, standard: Standar
   const t = T[lang];
   const rows = pageCriterionRows(result, page, standard, lang);
   if (!rows.length) return [];
-  const tally = tallyRows(rows);
   const conformity = conformityStatus(result, standard);
   const table: Block = { kind: "table", caption: t.gridCaption(page.name), columns: [{ text: t.criterion }, { text: t.status }], rows: [] };
   let group = "";
@@ -586,7 +616,7 @@ function pageGridBlocks(result: AuditResult, page: PageResult, standard: Standar
       table.rows.push([{ text: group, colspan: 2 }]);
     }
     // A conformity an agent RULED carries the mark here too, exactly as on the Markdown sheet.
-    table.rows.push([{ text: row.label }, { status: row.status, text: ruledMark(row.decidedBy, row.status) }]);
+    table.rows.push([{ text: row.label }, { status: shownStatus(row), text: ruledMark(row.decidedBy, row.status) }]);
   }
   const out: Block[] = [
     { kind: "heading", level: 2, text: t.grid },
@@ -597,7 +627,7 @@ function pageGridBlocks(result: AuditResult, page: PageResult, standard: Standar
         { text: pageRate(rows, conformity) ? pageStanding(rows, conformity, lang) : t.notValidated, strong: true },
       ],
     },
-    { kind: "para", runs: [{ text: t.tally(tally.c, tally.nc, tally.na, tally.manual) }] },
+    { kind: "para", runs: [{ text: pageTallyNote(tallyRows(rows), lang) }] },
     { kind: "note", tone: "info", runs: ticks(t.legend) },
     table,
   ];
@@ -757,19 +787,19 @@ export function pageDoc(result: AuditResult, page: PageResult, opts: HtmlReportO
   // Markdown sheet has filtered them by page since it was written (src/pages.ts): two renderers
   // of one fact, and only one of them was right.
   const view = pageView(result, page);
-  const { nc, advisory } = partitionUnits(prdUnits(view, standard, lang));
+  const { nc, advisory } = partitionUnits(prdUnits(view, standard, lang, page.id));
   blocks.push({ kind: "heading", level: 2, text: t.ncTitle });
   if (!nc.length) blocks.push({ kind: "para", runs: [{ text: t.noNc }] });
   for (const u of nc) blocks.push(...criterionBlocks(u, standard, lang, 3, opts.crops));
   if (advisory.length) {
     blocks.push({ kind: "heading", level: 2, text: t.recTitle });
     blocks.push({ kind: "note", tone: "info", runs: ticks(t.recNote) });
-    for (const u of advisory) blocks.push(...criterionBlocks(u, standard, lang, 3, opts.crops));
+    for (const u of advisory) blocks.push(...recommendationBlocks(u, lang, 3, opts.crops));
   }
   return {
     lang,
     title: `${page.name} — ${stdName(standard)}`,
-    subtitle: [{ text: result.date, mono: true }, { text: ` · ${findingsForStandard(view, standard).length} ${t.what.toLowerCase()}` }],
+    subtitle: [{ text: result.date, mono: true }, { text: ` · ${pageFindings(result, page, standard).occurrences.length} ${t.what.toLowerCase()}` }],
     ...(opts.nav ? { nav: opts.nav } : {}),
     blocks,
   };

@@ -10,7 +10,7 @@
 // by page and print them":
 //
 //   1. NOTHING IS RE-DECIDED HERE. Every status comes from `derivePages` and, for a country
-//      standard, from `derivePackResults(pageView(...))` — the very projection `report` and
+//      standard, from `finalVerdicts(pageView(...))` — the very projection `report` and
 //      the grid already use. A second implementation would drift, and the first symptom of
 //      drift in an accessibility report is a criterion silently declared conforming.
 //   2. THE NON-CONFORMITIES ARE RENDERED BY `renderAuditorUnit`. The auditor conformance
@@ -23,7 +23,8 @@
 // on disk, and the caller decides whether to reference it relatively or copy it beside the
 // report (it does copy, so an uploaded `audits/` artefact keeps its images), which keeps
 // this module pure and testable.
-import { prdUnits } from "./prd.js";
+import { findingId } from "./baseline.js";
+import { partitionUnits, prdUnits } from "./prd.js";
 import { renderAuditorUnit, type AuditorCropLookup } from "./auditor.js";
 import {
   agentMarkNote,
@@ -35,21 +36,12 @@ import {
   pageLabel,
   pageView,
   samplePages,
+  shownStatus,
   ruledMark,
   unattributedFindings,
 } from "./pages.js";
-import {
-  CORE,
-  type StandardId,
-  derivePackResults,
-  isCore,
-  isProvisionalJudgmentInapplicable,
-  loadPack,
-  packTestIds,
-  themeName,
-  titlePlain,
-} from "./standards/index.js";
-import type { AuditResult, Auditor, DecidedBy, Lang, PageResult, Status } from "./types.js";
+import { CORE, type StandardId, finalVerdicts, isCore, loadPack, packTestIds, themeName, titlePlain } from "./standards/index.js";
+import type { AuditResult, Auditor, DecidedBy, Finding, Lang, PageResult, Status } from "./types.js";
 import { automaticPassRate, conformanceRate, type ConformanceRate, type Tally, tallyRows } from "./rates.js";
 import { type ConformityStatus, conformityNotice, conformityStatus, isHumanGrid, unavailableLabel } from "./conformity.js";
 import { compareSC, scTitle } from "./wcag.js";
@@ -241,21 +233,39 @@ export function pageCriterionRows(result: AuditResult, page: PageResult, standar
       }));
   }
   const pack = loadPack(standard);
-  const byId = new Map(derivePackResults(pageView(result, page), standard, page.id).map((r) => [r.id, r]));
+  const byId = new Map(finalVerdicts(pageView(result, page), standard, page.id).map((r) => [r.id, r]));
   return pack.criteria.map((pc) => {
     const result = byId.get(pc.id);
-    const provisionalNa = result ? isProvisionalJudgmentInapplicable(result, pc) : false;
     return {
       id: pc.id,
       label: `${pc.id} — ${titlePlain(pack, pc, lang)}`,
       group: `${pc.theme}. ${themeName(pack, pc.theme, lang) ?? ""}`.trim(),
-      status: provisionalNa ? ("manual" as const) : (result?.status ?? "manual"),
+      status: result?.status ?? "manual",
       tests: packTestIds(pack, pc.id),
       decidedBy: result?.decidedBy,
       ...(result?.auditor ? { auditor: result.auditor } : {}),
-      ...(result?.inapplicable && !provisionalNa ? { inapplicable: true } : {}),
+      ...(result?.inapplicable ? { inapplicable: true } : {}),
     };
   });
+}
+
+/** What ONE page's sheet details, each finding once with the criteria it counts against: the
+ *  occurrences of its non-conformities and its recommendations. The raw `page.findings` also hold
+ *  the engine's candidates and what a later verdict replaced, which no criterion of the page counts. */
+export function pageFindings(
+  result: AuditResult,
+  page: PageResult,
+  standard: StandardId,
+): Record<"occurrences" | "recommendations", { finding: Finding; criteria: string[] }[]> {
+  const verdicts = finalVerdicts(pageView(result, page), standard, page.id);
+  const once = (kind: "occurrences" | "recommendations") => {
+    const byId = new Map<string, { finding: Finding; criteria: string[] }>();
+    for (const v of verdicts)
+      for (const finding of v[kind])
+        (byId.get(findingId(finding)) ?? byId.set(findingId(finding), { finding, criteria: [] }).get(findingId(finding))!).criteria.push(v.id);
+    return [...byId.values()];
+  };
+  return { occurrences: once("occurrences"), recommendations: once("recommendations") };
 }
 
 /** The pages, PROJECTED ONTO THE ACTIVE STANDARD — criteria, coverage and rate.
@@ -273,8 +283,10 @@ export function pagesForStandard(result: AuditResult, pages: PageResult[], stand
   return pages.map((p) => {
     const rows = pageCriterionRows(result, p, standard, lang);
     const operands = conformanceRate(tallyRows(rows));
+    const { occurrences, recommendations } = pageFindings(result, p, standard);
     return {
       ...p,
+      findings: [...occurrences, ...recommendations].map((x) => x.finding),
       criteria: rows.map((r) => ({
         id: r.id,
         guideline: r.group,
@@ -292,13 +304,15 @@ export function pagesForStandard(result: AuditResult, pages: PageResult[], stand
   });
 }
 
-/** The tally as one sentence — « X conforme(s) · Y non conforme(s) · … ». Exported for the
+/** The tally as one sentence — « X conforme(s) · Y non conforme(s) · … ». FOUR DISJOINT COUNTS, as
+ *  the grid under it shows four statuses: NA is a subset of C in a `Tally`, and printing the two
+ *  side by side made a page of 106 criteria add up to more (#244). Exported for the
  *  same reason `formatRate` is: the sheet, the HTML and the pull-request grid all state a
  *  page's standing, and a surface that phrases its own is a surface that will drift. The
  *  « à évaluer » count is the half readers drop, and it is the one that says how much of the
  *  page nobody has ruled on yet. */
 export function pageTallyNote(t: Tally, lang: Lang): string {
-  return L[lang].tally(t.c, t.nc, t.na, t.manual);
+  return L[lang].tally(t.c - t.na, t.nc, t.na, t.manual);
 }
 
 /** How much of the page is decided — coverage, not a rate — extracted so the sheet's
@@ -384,7 +398,7 @@ export function renderPageReport(result: AuditResult, page: PageResult, opts: Pa
       group = row.group;
       out.push(withTests ? `| **${group}** | | |` : `| **${group}** | |`);
     }
-    const mark = `${MARK[row.status]}${ruledMark(row.decidedBy, row.status)}`;
+    const mark = `${MARK[shownStatus(row)]}${ruledMark(row.decidedBy, row.status)}`;
     if (withTests) out.push(`| ${row.label} | ${row.tests.map((t) => `\`${t}\``).join(" ")} | ${mark} |`);
     else out.push(`| ${row.label} | ${mark} |`);
   }
@@ -394,9 +408,7 @@ export function renderPageReport(result: AuditResult, page: PageResult, opts: Pa
 
   // The non-conformities, rendered by the ONE auditor block (invariant 2). Feeding
   // `prdUnits` the page view is what scopes them to this page without a second grouping.
-  const units = prdUnits(pageView(result, page), standard, lang);
-  const ncUnits = units.filter((u) => !u.advisory);
-  const advUnits = units.filter((u) => u.advisory);
+  const { nc: ncUnits, advisory: advUnits } = partitionUnits(prdUnits(pageView(result, page), standard, lang, page.id));
 
   const unit = { heading: `${h}##`, collapse: true, ...(opts.cropFor ? { cropFor: opts.cropFor } : {}) };
   out.push(`${h}# ${s.ncTitle}`, "");
@@ -444,10 +456,8 @@ export function renderPagesIndex(result: AuditResult, pages: PageResult[], opts:
   out.push("| --- | --- | --- | --- | --- | --- | --- | --- |");
   for (const p of pages) {
     const rows = pageCriterionRows(result, p, standard, lang);
-    // Severity counts must see the SAME findings the rate did. Under a pack the rate comes from
-    // `derivePackResults`, which reads packFindings; counting only `p.findings` printed
-    // "0 · 0 · 0" beside a rate that had already counted those non-conformities.
-    const nc = [...p.findings, ...(result.packFindings ?? []).filter((f) => f.page === p.id)].filter((f) => !f.advisory);
+    // Severity counts must see the SAME findings the grid did, pack findings included.
+    const nc = pageFindings(result, p, standard).occurrences.map((x) => x.finding);
     const href = opts.hrefs?.get(p.id);
     out.push(
       `| ${pageLabel(p, lang)}${p.auth ? " 🔒" : ""} | \`${p.url}\` | ${basisLabel(p.basis, lang)} | ${pageStanding(rows, conformity, lang)} | ${

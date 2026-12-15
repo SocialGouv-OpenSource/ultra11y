@@ -16,6 +16,7 @@ import type {
   Finding,
   Severity,
   VerdictRefusal,
+  WithdrawnFinding,
 } from "../types.js";
 import { CORE_KEY, loadPack } from "./registry.js";
 import { knownScStatus } from "../wcag.js";
@@ -527,7 +528,9 @@ export function derivePackResults(audit: AuditResult, packKey: string, pageId?: 
         theme: pc.theme,
         status: na ? INAPPLICABLE_STATUS : decided.status,
         ...(na ? { inapplicable: true } : {}),
-        findings: decided.findings,
+        // Ruled NC on top of an NC the engine proved: both hold, each element once. The ruling used
+        // to replace the proof, and its occurrences left every document without a word (#244).
+        findings: decided.status === "NC" && measured.status === "NC" ? withProof(decided.findings, measured.findings) : decided.findings,
         scs: pc.wcag,
         ...(decided.justification ? { justification: decided.justification } : {}),
         ...refused,
@@ -539,6 +542,95 @@ export function derivePackResults(audit: AuditResult, packKey: string, pageId?: 
     // `runTally` in src/conformity.ts) to publish/count it as the open judgment it still is.
     return isProvisionalJudgmentInapplicable(measured, pc) ? { ...measured, judgment: true } : measured;
   });
+}
+
+/** The findings of a ruling, plus the proven ones on elements it does not already charge. */
+function withProof(ruled: Finding[], proven: Finding[]): Finding[] {
+  const anchor = (f: Finding): string => `${f.file}|${f.line}|${f.selectorHint}`;
+  const charged = new Set(ruled.filter((f) => !f.advisory).map(anchor));
+  return [...ruled, ...proven.filter((f) => !f.advisory && !charged.has(anchor(f)))];
+}
+
+/** THE FINAL VERDICT on one criterion: what every document states, after the derivation, the
+ *  adjudication, the refutation and the publication rules. */
+export interface FinalVerdict extends PackCriterionResult {
+  /** No subject was detected for a judgment criterion and nobody confirmed it: the row is open. */
+  provisional?: true;
+  /** The occurrences a non-conformity counts. Empty under any other status — and under a
+   *  non-conformity of global scope, which its `justification` carries. */
+  occurrences: Finding[];
+  /** Everything else attached to the criterion. It never makes it non-conforming. */
+  recommendations: Finding[];
+}
+
+/** THE ONE PROJECTION every surface reads: grids, section titles, counters, details, tickets,
+ *  exports and per-page sheets (`audit` = `pageView(...)` with its `pageId`).
+ *
+ *  Both halves come from here on purpose. A grid read off the statuses and details read off the
+ *  findings are two answers to one question, and a conforming criterion carrying a recommendation
+ *  was printed « non conforme, 0 occurrence » under a grid that said C (#244). */
+export function finalVerdicts(audit: AuditResult, standard: string, pageId?: string): FinalVerdict[] {
+  const rows: PackCriterionResult[] = standard === CORE_KEY ? coreRows(audit) : derivePackResults(audit, standard, pageId);
+  return rows.map((row) => {
+    const occurrences = row.status === "NC" ? row.findings.filter((f) => !f.advisory) : [];
+    const recommendations = row.status === "NC" ? row.findings.filter((f) => f.advisory) : row.findings;
+    if (!isProvisionalJudgmentInapplicable(row)) return { ...row, occurrences, recommendations };
+    const { inapplicable: _absence, decidedBy: _owner, ...open } = row;
+    return { ...open, status: "manual", provisional: true, occurrences, recommendations };
+  });
+}
+
+/** The WCAG half, in the shape of the pack's. */
+function coreRows(audit: AuditResult): PackCriterionResult[] {
+  const rows = audit.criteria.map((c): PackCriterionResult => {
+    const carried = new Set(c.findings.map(findingId));
+    return {
+      id: c.id,
+      theme: 0,
+      status: c.status,
+      // The flat list is the one a caller narrows, so it decides — except for what an adjudicator
+      // reported, which it keeps from one round to the next: there the criterion's own list does.
+      findings: audit.findings.filter((f) => f.criteriaId === c.id && (!f.ruleId.startsWith("agent:") || carried.has(findingId(f)))),
+      scs: [c.id],
+      ...(c.justification ? { justification: c.justification } : {}),
+      ...(c.decidedBy ? { decidedBy: c.decidedBy } : {}),
+      ...(c.auditor ? { auditor: c.auditor } : {}),
+      ...(c.inapplicable ? { inapplicable: true } : {}),
+    };
+  });
+  // A finding whose criterion the grid does not hold still says what it says: never dropped.
+  const known = new Set(rows.map((r) => r.id));
+  for (const id of new Set(audit.findings.map((f) => f.criteriaId)))
+    if (!known.has(id) && /^\d+\.\d+\.\d+$/.test(id)) {
+      const findings = audit.findings.filter((f) => f.criteriaId === id);
+      rows.push({ id, theme: 0, status: findings.some((f) => !f.advisory) ? "NC" : "manual", findings, scs: [id] });
+    }
+  return rows;
+}
+
+/** A finding no verdict carries any more: withdrawn by the refutation trial, or replaced when a later
+ *  pass ruled its criterion again. History only: the projection above never holds one. */
+export interface RetiredFinding extends Omit<WithdrawnFinding, "outcome"> {
+  outcome: WithdrawnFinding["outcome"] | "superseded";
+}
+
+export function retiredFindings(audit: AuditResult, standard: string): RetiredFinding[] {
+  const carried = new Set(finalVerdicts(audit, standard).flatMap((v) => v.findings.map(findingId)));
+  const known = new Set(finalVerdicts(audit, standard).map((v) => v.id));
+  const ruled = standard === CORE_KEY || audit.packAdjudication?.standard === standard;
+  // The flat list keeps every finding an adjudicator ever reported: what no criterion carries now is
+  // the first draft of a verdict that was replaced.
+  const superseded: RetiredFinding[] = ruled
+    ? audit.findings.filter((f) => f.ruleId.startsWith("agent:")).map((finding) => ({ finding, outcome: "superseded" }))
+    : [];
+  return [...(audit.withdrawn ?? []), ...superseded].filter(({ finding }) => known.has(finding.criteriaId) && !carried.has(findingId(finding)));
+}
+
+/** The non-conformities of a standard as a severity gate counts them: each occurrence once, however
+ *  many criteria it fails, and never a recommendation. */
+export function nonConformingFindings(audit: AuditResult, standard: string): Finding[] {
+  const byId = new Map(finalVerdicts(audit, standard).flatMap((v) => v.occurrences.map((f) => [findingId(f), f] as const)));
+  return [...byId.values()];
 }
 
 /** The findings a rendering keyed by `standard` should show.

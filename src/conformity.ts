@@ -15,7 +15,7 @@ import { outdatedPages } from "./collection.js";
 import { derivePages, pagesOf, samplePages } from "./pages.js";
 import { pageCriterionRows } from "./pages-report.js";
 import { conformanceRate, type Tally, tallyRows } from "./rates.js";
-import { derivePackResults, isCore, isProvisionalJudgmentInapplicable, type StandardId } from "./standards/index.js";
+import { finalVerdicts, isCore, type StandardId } from "./standards/index.js";
 import type { AuditResult, Auditor, DecidedBy, Lang, Status } from "./types.js";
 
 /** Why no rate can be published:
@@ -79,13 +79,7 @@ export function isHumanGrid(rows: DecidedRow[]): boolean {
 
 /** The run-wide grid, as the report's own rows state it. */
 function runRows(result: AuditResult, standard: StandardId): DecidedRow[] {
-  if (isCore(standard)) return result.criteria;
-  return derivePackResults(result, standard).map((row) => {
-    if (!isProvisionalJudgmentInapplicable(row)) return row;
-    // Subject absence is evidence, not a verdict: the report prints this row as open.
-    const { inapplicable: _absence, ...open } = row;
-    return { ...open, status: "manual" as const };
-  });
+  return isCore(standard) ? result.criteria : finalVerdicts(result, standard);
 }
 
 /** The run-wide counts — what a diagnosis shows where a rate would mislead. */

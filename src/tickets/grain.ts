@@ -9,12 +9,12 @@
 // `scope.pages`, `packFindings` and `pageView`, all of which `prdUnits()` has already
 // discarded by the time it returns.
 import type { AuditResult, Finding, Lang, PageResult, Severity } from "../types.js";
+import { findingId } from "../baseline.js";
 import { resolveMessage } from "../messages.js";
 import { repoRelative } from "../util.js";
-import { type PrdUnit, prdUnits } from "../prd.js";
+import { type PrdUnit, narrowUnits, prdUnits } from "../prd.js";
 import { renderAuditorBacklog } from "../auditor.js";
-import { attributePages, derivePages, pageBasisWarning, pageView, pagesOf, unattributedFindings, unattributedNote } from "../pages.js";
-import { isCore } from "../standards/index.js";
+import { attributePages, derivePages, pageBasisWarning, pageResolver, pageView, pagesOf, unattributedFindings, unattributedNote } from "../pages.js";
 import { type GrainOptions, type Ticket, type TicketOccurrence, type TicketPlan, UNATTRIBUTED_ID } from "./types.js";
 import {
   clampBody,
@@ -37,18 +37,6 @@ const SEV_RANK: Record<Severity, number> = { bloquant: 0, majeur: 1, mineur: 2 }
  *  alarming default, so an empty group can never masquerade as blocking. */
 function worstOf(items: { severity: Severity }[]): Severity {
   return items.reduce<Severity>((worst, x) => (SEV_RANK[x.severity] < SEV_RANK[worst] ? x.severity : worst), "mineur");
-}
-
-/** A view of the audit restricted to one FILE. Deliberately does NOT touch `criteria`: a file
- *  is not a page and earns no conformance verdict. Kept private so nobody is tempted to
- *  compute a per-file rate from it. */
-function fileView(result: AuditResult, file: string, baseDir: string): AuditResult {
-  const owns = (f: Finding): boolean => sourceOf(f, baseDir) === file;
-  return {
-    ...result,
-    findings: result.findings.filter(owns),
-    ...(result.packFindings ? { packFindings: result.packFindings.filter(owns) } : {}),
-  };
 }
 
 /** The occurrences a ticket carries, so a consumer never has to parse them back out of the
@@ -84,6 +72,27 @@ export function buildTickets(result: AuditResult, opts: GrainOptions): TicketPla
     occurrences: occurrencesOf([unit], lang),
   });
 
+  /** What no page (or no file) can claim: the occurrences found on none, and the non-conformities of
+   *  global scope, which have no occurrence to be found by. */
+  const unattributedTicket = (units: PrdUnit[]): Ticket => {
+    const advisory = units.every((u) => u.advisory === true);
+    // The number in the note must describe the list under it, each finding once.
+    const announced = new Set(units.flatMap((u) => u.findings.map(findingId))).size;
+    return {
+      title: unattributedTitle(label),
+      body: clamp(
+        [...(announced ? [`> ${unattributedNote(announced, lang)}`, ""] : []), renderAuditorBacklog(result, lang, standard, { ...backlogOpts, units })].join(
+          "\n",
+        ),
+      ),
+      labels: labelsFor(worstOf(units), advisory, tag),
+      severity: worstOf(units),
+      advisory,
+      scope: { grain: "page", pageId: UNATTRIBUTED_ID, pageName: UNATTRIBUTED_ID, url: "", basis: "none" },
+      occurrences: occurrencesOf(units, lang),
+    };
+  };
+
   if (grain === "criterion") {
     const tickets = prdUnits(result, standard, lang).map((u) => ticketFromUnit(u, criterionTitle(u, label), { grain: "criterion", criteriaId: u.criteriaId }));
     return { tickets, unattributed: 0 };
@@ -116,16 +125,17 @@ export function buildTickets(result: AuditResult, opts: GrainOptions): TicketPla
   }
 
   if (grain === "file") {
-    const files = [...new Set(result.findings.map((f) => sourceOf(f, baseDir)))].sort();
+    // The RUN's units, narrowed to each file. Deriving them from a narrowed audit does not narrow
+    // them: a pack reads `criteria[].findings`, so every file's ticket carried every file's defects.
+    const all = prdUnits(result, standard, lang);
+    const files = [...new Set(all.flatMap((u) => u.findings.map((f) => sourceOf(f, baseDir))))].sort();
     const tickets: Ticket[] = [];
     for (const file of files) {
-      const view = fileView(result, file, baseDir);
-      const units = prdUnits(view, standard, lang);
-      if (!units.length) continue;
+      const units = narrowUnits(all, (f) => sourceOf(f, baseDir) === file);
       const advisory = units.every((u) => u.advisory === true);
       tickets.push({
         title: fileTitle(file, label),
-        body: clamp([...filePreamble(file, lang), renderAuditorBacklog(view, lang, standard, backlogOpts)].join("\n")),
+        body: clamp([...filePreamble(file, lang), renderAuditorBacklog(result, lang, standard, { ...backlogOpts, units })].join("\n")),
         labels: labelsFor(worstOf(units), advisory, tag),
         severity: worstOf(units),
         advisory,
@@ -133,6 +143,8 @@ export function buildTickets(result: AuditResult, opts: GrainOptions): TicketPla
         occurrences: occurrencesOf(units, lang),
       });
     }
+    const global = all.filter((u) => u.global);
+    if (global.length) tickets.push(unattributedTicket(global));
     return { tickets, unattributed: 0 };
   }
 
@@ -148,7 +160,7 @@ export function buildTickets(result: AuditResult, opts: GrainOptions): TicketPla
 
   for (const page of derived) {
     const view = pageView(result, page);
-    const units = prdUnits(view, standard, lang);
+    const units = prdUnits(view, standard, lang, page.id);
     if (!units.length) continue;
     const warning = pageBasisWarning(page.basis, lang);
     const preamble = pagePreamble(page, lang, warning);
@@ -157,7 +169,7 @@ export function buildTickets(result: AuditResult, opts: GrainOptions): TicketPla
       const advisory = units.every((u) => u.advisory === true);
       tickets.push({
         title: pageTitle(page.id, label),
-        body: clamp([...preamble, renderAuditorBacklog(view, lang, standard, backlogOpts)].join("\n")),
+        body: clamp([...preamble, renderAuditorBacklog(view, lang, standard, { ...backlogOpts, units })].join("\n")),
         labels: labelsFor(worstOf(units), advisory, tag),
         severity: worstOf(units),
         advisory,
@@ -184,33 +196,10 @@ export function buildTickets(result: AuditResult, opts: GrainOptions): TicketPla
   // Honesty rule 1: findings no page could claim get their OWN ticket. Dropping them would
   // hide non-conformities; spreading them across pages would invent them. Both grains emit
   // it, so the orphan backlog is never a casualty of the chosen granularity.
-  if (orphans.length) {
-    // `orphans` spans both channels; the view must keep them SEPARATE or the pack ones land in
-    // `findings` and again in `packFindings`, and the ticket counts each defect twice.
-    const coreOrphans = result.findings.filter((f) => !f.page);
-    const view: AuditResult = {
-      ...result,
-      findings: coreOrphans,
-      ...(result.packFindings ? { packFindings: result.packFindings.filter((f) => !f.page) } : {}),
-    };
-    const units = prdUnits(view, standard, lang);
-    if (units.length) {
-      const advisory = units.every((u) => u.advisory === true);
-      // The number in the note must describe the list under it. Under the WCAG core the backlog
-      // never projects pack findings, so quoting the both-channel total there would announce
-      // orphans the ticket does not go on to show.
-      const announced = isCore(standard) ? coreOrphans.length : orphans.length;
-      tickets.push({
-        title: unattributedTitle(label),
-        body: clamp([`> ${unattributedNote(announced, lang)}`, "", renderAuditorBacklog(view, lang, standard, backlogOpts)].join("\n")),
-        labels: labelsFor(worstOf(units), advisory, tag),
-        severity: worstOf(units),
-        advisory,
-        scope: { grain: "page", pageId: UNATTRIBUTED_ID, pageName: UNATTRIBUTED_ID, url: "", basis: "none" },
-        occurrences: occurrencesOf(units, lang),
-      });
-    }
-  }
+  const resolver = pageResolver(result);
+  const all = prdUnits(result, standard, lang);
+  const unclaimed = [...narrowUnits(all, (f) => !resolver.pageOf(f)), ...all.filter((u) => u.global)];
+  if (unclaimed.length) tickets.push(unattributedTicket(unclaimed));
 
   return { tickets, unattributed: orphans.length };
 }
