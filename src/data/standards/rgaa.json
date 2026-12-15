@@ -5594,11 +5594,11 @@
       "techniques": ["G59", "H4", "F44", "F85", "SCR26", "SCR27", "SCR37", "C27"],
       "wcag": ["2.4.3"],
       "appliesTo": {
-        "ruleIds": ["axe:tabindex", "dyn-dialog-focus", "positive-tabindex"]
+        "ruleIds": ["axe:tabindex", "dyn-dialog-focus", "dyn-focus-hidden", "positive-tabindex"]
       },
       "automation": {
         "tests": {
-          "1": "judgment",
+          "1": "rendered",
           "2": "judgment"
         },
         "rules": [
@@ -5613,6 +5613,12 @@
             "tests": ["1", "2"],
             "effect": "candidate",
             "rationale": "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+          },
+          {
+            "id": "dyn-focus-hidden",
+            "tests": ["1"],
+            "effect": "decisive-nc",
+            "rationale": "12.8.1 asks whether « l’ordre de tabulation dans le contenu est cohérent », and its methodology walks the page with Tab and checks that « l’ordre de déplacement du focus reste cohérent relativement au contenu considéré ». Tab was pressed in the captured state and stopped on an element that nothing showed, even while it had the focus: the order goes through content that this state does not offer. Measured on the focused element, never deduced from a position out of the frame: without that measure the criterion stays open."
           },
           {
             "id": "positive-tabindex",

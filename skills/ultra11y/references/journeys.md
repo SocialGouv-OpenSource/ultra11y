@@ -46,8 +46,13 @@ piège clavier sur l’anneau, survol), et ces observations de parcours :
 | Mode clavier : Tab parcourt tout l’ordre et n’atteint jamais le contrôle | 2.1.1 (bloquant) | 7.3 |
 | Ni Tab ni Shift+Tab ne permettent de quitter une région | 2.1.2 (bloquant) | 12.9 |
 | Focus non déplacé dans une boîte de dialogue ouverte, ou non rendu à l’élément qui l’a ouverte | 2.4.3 | 12.8 |
+| Tab s’arrête sur un élément que rien n’affiche, même pendant qu’il a le focus (lien d’une diapositive inactive) | 2.4.3 | 12.8 |
 | Une erreur affichée après une action, liée à aucun champ (`aria-describedby`, `aria-errormessage`, `<label>`) | 3.3.1 | 11.10 |
 | Du texte qui apparaît hors de toute région live après une action | 4.1.3 (mineur) | 7.5 |
+
+Les arrêts de Tab sont enregistrés dans l’ordre, à chaque étape, dans `probes.json` (`tabStops`) : on
+compare ainsi l’ordre de tabulation avant et après un changement de diapositive. `dynamic.md` dit ce
+que chaque arrêt mesure.
 
 En mode clavier, `click`, `check`, `fill` et `select` atteignent d’abord leur cible avec Tab (et
 Shift+Tab), puis appuient sur Entrée ou Espace, ou saisissent le texte. Chaque étape enregistre l’ordre

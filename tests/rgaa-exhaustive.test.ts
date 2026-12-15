@@ -37,6 +37,8 @@ const UNSEEDED: Record<string, string> = {
   "axe:form-button-name":
     "axe's own `button-name` renamed on a form button (src/buttons.ts); the golden page's only unnamed buttons are a script's and an image's, and tests/button-attribution.test.ts seeds it",
   "axe:document-title": "the golden non-conforming page has a title (8.5 is C there); its static twin `title-missing-empty` is seeded by the recall matrix",
+  "dyn-focus-hidden":
+    "needs the order of the focus, recorded since #253: the frozen captures are older, and tests/inactive-focus.e2e.test.ts seeds it in a real browser, on the mini-site too",
 };
 
 describe("every RGAA criterion has its four guarantees", () => {

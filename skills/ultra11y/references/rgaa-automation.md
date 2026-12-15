@@ -100,7 +100,7 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 12.5 | 0 / 0 / 3 | 0 / 0 / 0 | non | IA |
 | 12.6 | 0 / 0 / 1 | 0 / 6 / 0 | non | IA + signaux |
 | 12.7 | 0 / 0 / 2 | 0 / 4 / 0 | non | IA + signaux |
-| 12.8 | 0 / 0 / 2 | 0 / 3 / 0 | non | IA + signaux |
+| 12.8 | 0 / 1 / 1 | 1 / 3 / 0 | non | NC déterministe + résidu IA |
 | 12.9 | 0 / 0 / 1 | 0 / 1 / 0 | non | IA + signaux |
 | 12.10 | 0 / 0 / 1 | 0 / 0 / 0 | non | IA |
 | 12.11 | 0 / 0 / 1 | 0 / 0 / 0 | non | IA |
@@ -353,7 +353,7 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 12.6.1 | judgment | — | `axe:landmark-one-main`, `bypass-blocks-missing`, `landmark-redundant`, `missing-main-landmark`, `nav-landmark-missing`, `nav-landmark-unnamed` |
 | 12.7.1 | judgment | — | `axe:bypass`, `bypass-blocks-missing` |
 | 12.7.2 | judgment | — | `axe:skip-link`, `bypass-blocks-missing`, `skip-link-target-missing` |
-| 12.8.1 | judgment | — | `axe:tabindex`, `dyn-dialog-focus`, `positive-tabindex` |
+| 12.8.1 | rendered | `dyn-focus-hidden` | `axe:tabindex`, `dyn-dialog-focus`, `positive-tabindex` |
 | 12.8.2 | judgment | — | `dyn-dialog-focus` |
 | 12.9.1 | judgment | — | `dyn-keyboard-trap` |
 | 12.10.1 | judgment | — | — |

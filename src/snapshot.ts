@@ -54,6 +54,7 @@ import type {
   CssDigest,
   MediaDigest,
   ReflowClipped,
+  TabStop,
   RenderSignals,
   ScriptsDigest,
   SrDigest,
@@ -146,6 +147,8 @@ export interface SnapshotProbes {
    *  re-audit. A false positive gets argued away in review; a false CONFORME is what a
    *  declaration of accessibility then repeats. */
   focusObscured?: { selector: string; html: string; detail: string }[];
+  /** 12.8 — where Tab stopped in this state, in order, and what was drawn then. */
+  tabStops?: TabStop[];
   hover?: { selector: string; html: string; detail: string }[];
   reflowZoom?: { selector: string; html: string; detail: string }[];
   textSpacing?: { selector: string; html: string; detail: string }[];

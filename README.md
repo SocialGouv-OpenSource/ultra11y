@@ -152,8 +152,8 @@ qu'il s'agit d'un audit généré par ultra11y. Détail dans `NOTICE`.
   **104 critères sur 106 demandent un arbitrage pour obtenir `C`**.
 - **Le moteur fait le travail mécanique** : 109 vérifications statiques, puis le rendu.
   Sur les 258 tests officiels, une règle tranche
-  **32 tests `static` sur 23 critères** et **4 tests `rendered` sur 4 critères** ;
-  les **222 tests `judgment` sur 91 critères** passent par l’agent.
+  **32 tests `static` sur 23 critères** et **5 tests `rendered` sur 5 critères** ;
+  les **221 tests `judgment` sur 91 critères** passent par l’agent.
 - **Chaque verdict cite sa preuve.** `check` et `verify` rejettent un critère inventé, une
   non-conformité sans élément réel, un « conforme » sur des preuves incomplètes.
 - **Mesuré sur un corpus qu’il n’a pas écrit** (W3C ACT). Chiffres et limites :

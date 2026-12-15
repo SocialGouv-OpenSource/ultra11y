@@ -25228,6 +25228,7 @@ function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFocusables
   // compare with: that element is recorded as such, and the check refuses to accuse it.
   const stillHeld = focusedHeld && document.activeElement === held ? held : null;
   window.__u11yF = {};
+  window.__u11yStops = null; // a walk measures its own state: a journey replays several in one page
   let n = 0;
   for (const e of focusables) {
     const proxy = proxyFor(e);
@@ -25318,6 +25319,80 @@ var FOCUS_OBSCURED_PROBE = `(() => { ${PRELUDE}
   if (overlay.contains(e)) return null;                 // it is the component's own container
   return { key: key, selector: __sel(e), html: __html(e), overlay: __sel(overlay) };
 })()`;
+var FOCUS_STOP_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
+  const e = document.activeElement;
+  if (!e || e === document.body || e === document.documentElement) return null;
+  const W = window.__u11yStops || (window.__u11yStops = { ids: new WeakMap(), n: 0 });
+  if (W.ids.has(e)) return { id: W.ids.get(e) };
+  const id = ++W.n;
+  W.ids.set(e, id);
+  const opaque = (n) => !n.checkVisibility || n.checkVisibility({ opacityProperty: true, checkOpacity: true });
+  const inStack = () => Array.from(e.getClientRects()).slice(0, 3).some((r) => {
+    const x = (Math.max(r.left, 0) + Math.min(r.right, window.innerWidth)) / 2;
+    const y = (Math.max(r.top, 0) + Math.min(r.bottom, window.innerHeight)) / 2;
+    return document.elementsFromPoint(x, y).some((n) => n === e || e.contains(n));
+  });
+  const drawn = (els) => new Promise((res) => {
+    const obs = new IntersectionObserver((list) => {
+      obs.disconnect();
+      res(new Set(list.filter((i) => i.intersectionRatio > 0).map((i) => i.target)));
+    });
+    for (const n of els) obs.observe(n);
+    setTimeout(() => { obs.disconnect(); res(null); }, 500);
+  });
+  const up = [];
+  for (let n = e; n && n !== document.body && n !== document.documentElement; n = n.parentElement) up.push(n);
+  const out = { id: id, selector: __sel(e), shown: 'yes', name: (e.getAttribute('aria-label') || e.textContent || e.getAttribute('title') || e.getAttribute('name') || '').replace(/\\s+/g, ' ').trim().slice(0, 60) };
+  if (!opaque(e) || !inStack()) {
+    // Let whatever the focus set off finish: a skip link sliding in, a carousel following.
+    const running = (document.getAnimations ? document.getAnimations() : []).filter((a) => a.playState === 'running' && a.effect && up.includes(a.effect.target));
+    await Promise.race([Promise.all(running.map((a) => a.finished.catch(() => 0))), new Promise((r) => setTimeout(r, 1000))]);
+    // A smooth scroll may still be on its way: take the same step at once.
+    e.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    await __frames();
+    if (document.activeElement !== e) out.shown = 'unknown';
+    else if (!opaque(e) || !inStack()) {
+      const twins = up.map((n) => Array.from(n.parentElement.children).filter((s) => s !== n && s.tagName === n.tagName).slice(0, 20));
+      const seen = await drawn([e].concat(twins.flat()));
+      const point = up.some((n) => { const r = n.getBoundingClientRect(); return r.width <= 1 && r.height <= 1; });
+      const s = getComputedStyle(e);
+      const own = e.getBoundingClientRect();
+      const itself = point || own.width <= 1 || own.height <= 1 || parseFloat(s.opacity) === 0 || (s.clip && s.clip !== 'auto') || (s.clipPath && s.clipPath !== 'none');
+      const field = /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) || e.isContentEditable;
+      const at = seen ? twins.findIndex((t) => t.some((n) => seen.has(n) && opaque(n))) : -1;
+      const inPage = (e.getAttribute('href') || '').charAt(0) === '#';
+      if (seen && opaque(e) && seen.has(e)) out.shown = 'yes';
+      else if (!seen || itself || field || (inPage && at < 0)) out.shown = 'unknown';
+      else {
+        out.shown = 'no';
+        out.html = (e.outerHTML || '').replace(/ data-u11y-[\\w-]+="[^"]*"/g, '').slice(0, 160);
+        if (at >= 0) { out.item = __sel(up[at]); out.beside = __sel(twins[at].find((n) => seen.has(n) && opaque(n))); }
+      }
+    }
+  }
+  const shut = up.slice(1).find((n) => { const s = getComputedStyle(n); return (n.scrollLeft && s.overflowX === 'hidden') || (n.scrollTop && s.overflowY === 'hidden'); });
+  if (shut) out.scrolled = __sel(shut);
+  const mute = e.closest('[aria-hidden="true"]');
+  if (mute) out.ariaHidden = __sel(mute);
+  return out;
+})()`;
+function hiddenStops(stops) {
+  if (!Array.isArray(stops)) return [];
+  const label = (s2) => s2 ? s2.name ? `\xAB ${s2.name} \xBB` : s2.selector : "\u2014";
+  return stops.flatMap(
+    (stop, i) => stop.shown === "no" ? [
+      {
+        stop,
+        params: {
+          sequence: [stops[i - 1], stop, stops[i + 1]].map(label).join(" \u2192 "),
+          position: String(i + 1),
+          ...stop.item && stop.beside ? { item: stop.item, beside: stop.beside } : {},
+          ...stop.ariaHidden ? { ariaHidden: stop.ariaHidden } : {}
+        }
+      }
+    ] : []
+  );
+}
 var HOVER_SETUP_PROBE = `(() => { ${PRELUDE}
   const out = [];
   let n = 0;
@@ -25363,9 +25438,10 @@ async function probeFocusVisible(page, scope = "", limits = PROBE_DEFAULTS, dead
 }
 async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadline) {
   const { count, capped } = readSetup(await page.evaluate(focusSetupExpr(scope, limits.maxFocusables)), limits);
-  if (!count) return { visible: [], obscured: [], complete: true };
+  if (!count) return { visible: [], obscured: [], tabStops: [], complete: true };
   const hits = [];
   const obscured = [];
+  const tabStops = /* @__PURE__ */ new Map();
   const seen = /* @__PURE__ */ new Set();
   const limit = tabPressBudget(count, limits);
   let prevKey = null;
@@ -25380,6 +25456,10 @@ async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadlin
     await page.keyboard.press("Tab");
     const r2 = await page.evaluate(FOCUS_CHECK_PROBE);
     if (!r2 || r2.devTools) continue;
+    if (!deadline?.out()) {
+      const { id, ...stop } = await page.evaluate(FOCUS_STOP_PROBE).catch(() => null) ?? {};
+      if (typeof id === "number" && stop.selector) tabStops.set(id, stop);
+    }
     if (r2.untagged) {
       untagged++;
       continue;
@@ -25416,7 +25496,7 @@ async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadlin
   }
   if (cutShort && seen.size >= count) cutShort = void 0;
   const why = cappedRing(capped, limits) ?? cutShort ?? (untagged > 0 ? `Tab crossed ${untagged} element(s) the tagging pass never matched \u2014 a control focusable in the browser but not by this selector (a skip link revealed on focus, a widget moving focus into an untagged node). They were never compared, so this page is not cleared` : unmeasured > 0 ? `${unmeasured} element(s) held focus from page load and could not be photographed unfocused (the page pulled focus straight back), so their focus indicator was never compared and this page is not cleared` : void 0);
-  return { visible: hits, obscured, complete: !why, ...why ? { why } : {} };
+  return { visible: hits, obscured, tabStops: [...tabStops.values()], complete: !why, ...why ? { why } : {} };
 }
 var NATIVE_SEGMENT_STOPS = {
   date: 5,
@@ -25640,6 +25720,7 @@ async function runLiveProbes(page, opts = {}) {
     if (r2) {
       out.focusVisible = r2.visible;
       out.focusObscured = r2.obscured;
+      if (r2.tabStops.length) out.tabStops = r2.tabStops;
       for (const sc of ["2.4.7", "2.4.11"]) {
         if (!want(sc)) continue;
         if (r2.complete) out.probed.push(sc);
@@ -27604,6 +27685,17 @@ var MSG_CATALOG = {
       en: () => `Verified at render time by axe-core; fix the cited element.`
     }
   },
+  // Where Tab stopped while nothing showed it (src/probes.ts FOCUS_STOP_PROBE).
+  "dyn-focus-hidden": {
+    message: {
+      fr: (p2) => `La touche Tab donne le focus \xE0 un \xE9l\xE9ment que rien n'affiche, m\xEAme pendant qu'il a le focus (arr\xEAt n\xB0 ${p2.position} : ${p2.sequence}).${p2.item ? ` Il se trouve dans ${p2.item}, hors de vue, alors que ${p2.beside} est affich\xE9.` : ""}${p2.ariaHidden ? ` ${p2.ariaHidden} le retire aussi aux technologies d'assistance (aria-hidden="true").` : ""}`,
+      en: (p2) => `Tab moves focus to an element that nothing shows, even while it has the focus (stop ${p2.position}: ${p2.sequence}).${p2.item ? ` It sits in ${p2.item}, out of sight, while ${p2.beside} is shown.` : ""}${p2.ariaHidden ? ` ${p2.ariaHidden} also removes it from assistive technology (aria-hidden="true").` : ""}`
+    },
+    remediation: {
+      fr: () => `Retirez le contenu inactif de la tabulation et des technologies d'assistance tant qu'il n'est pas affich\xE9 (attribut inert ou hidden, visibility: hidden), puis rendez-le \xE0 l'affichage.`,
+      en: () => `Take the inactive content out of the tab order and of assistive technology while it is not shown (the inert or hidden attribute, visibility: hidden), and bring it back when it is.`
+    }
+  },
   // ---- Journey observations (`journey run`, src/journey-run.ts) ----
   // Worded once, in the run's language, into the probe hit's `detail` — the same channel the
   // live probes use — so a snapshot re-audited offline carries the sentence the replay wrote.
@@ -28699,6 +28791,8 @@ var PROBE_WCAG = {
   // no tier measured it: 2.4.11 harvested ZERO evidence, so no agent could ever rule it `C` —
   // a criterion condemned to `manual` for want of an instrument, not for want of a judgement.
   "focus-obscured": "2.4.11",
+  "focus-hidden": "2.4.3",
+  // Focus Order — Tab stopped on an element that nothing showed, even then
   "reflow-zoom": "1.4.4",
   // Resize Text / 200% zoom — content clipped/lost when enlarged
   "text-spacing": "1.4.12",
@@ -28735,6 +28829,7 @@ var PROBE_SEVERITY = {
   // under an element the author fixed over the page. A keyboard user cannot see where they
   // are — the same class of blocker as focus that produces no indicator at all.
   "focus-obscured": "majeur",
+  "focus-hidden": "majeur",
   "reflow-zoom": "majeur",
   "text-spacing": "mineur",
   hover: "mineur",
@@ -34513,11 +34608,11 @@ var rgaa_default = {
       techniques: ["G59", "H4", "F44", "F85", "SCR26", "SCR27", "SCR37", "C27"],
       wcag: ["2.4.3"],
       appliesTo: {
-        ruleIds: ["axe:tabindex", "dyn-dialog-focus", "positive-tabindex"]
+        ruleIds: ["axe:tabindex", "dyn-dialog-focus", "dyn-focus-hidden", "positive-tabindex"]
       },
       automation: {
         tests: {
-          "1": "judgment",
+          "1": "rendered",
           "2": "judgment"
         },
         rules: [
@@ -34532,6 +34627,12 @@ var rgaa_default = {
             tests: ["1", "2"],
             effect: "candidate",
             rationale: "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+          },
+          {
+            id: "dyn-focus-hidden",
+            tests: ["1"],
+            effect: "decisive-nc",
+            rationale: "12.8.1 asks whether \xAB l\u2019ordre de tabulation dans le contenu est coh\xE9rent \xBB, and its methodology walks the page with Tab and checks that \xAB l\u2019ordre de d\xE9placement du focus reste coh\xE9rent relativement au contenu consid\xE9r\xE9 \xBB. Tab was pressed in the captured state and stopped on an element that nothing showed, even while it had the focus: the order goes through content that this state does not offer. Measured on the focused element, never deduced from a position out of the frame: without that measure the criterion stays open."
           },
           {
             id: "positive-tabindex",
@@ -38623,6 +38724,30 @@ var PROBE_KEYS = {
   "4.1.3": ["liveRegion"]
 };
 var MEASURED_SCS = ["1.3.4", "1.4.1", "1.4.3", "1.4.4", "1.4.10", "1.4.11", "1.4.12", "1.4.13", "2.1.2", "2.4.7", "2.4.11", "4.1.3"];
+function contradictoryStops(docs, lacks) {
+  return docs.flatMap((d2) => {
+    const page = pageOfDoc(d2.file);
+    if (page === void 0) return [];
+    const stops = d2.signals?.probes?.tabStops;
+    if (!stops)
+      return d2.elements.filter((e) => isTabStop(e) && exposureOf(e, d2).tab === "yes" && exposureOf(e, d2)[lacks] === "no").map(
+        (e) => h(
+          d2,
+          e,
+          `page="${page}" <${e.tag}> "${t(e, 40)}": the markup puts it in the tab order; the focus itself was NOT measured \u2014 does Tab reach it, and does it appear then?`,
+          `stop|${lacks}|${selectorFor(e)}|${t(e, 40)}`
+        )
+      );
+    return stops.flatMap((s2, i) => {
+      const seen = s2.shown === "no" ? "nothing showed it while it had the focus" : s2.shown === "unknown" ? "could not tell whether anything showed it while it had the focus" : s2.scrolled ? `shown only because the browser scrolled ${s2.scrolled}, a frame that offers no scrolling` : "";
+      const muted = s2.ariaHidden ? `assistive technology is not given it (aria-hidden="true" on ${s2.ariaHidden})` : "";
+      if (lacks === "visual" ? !seen : !muted) return [];
+      const state = s2.item && s2.beside ? ` \u2014 it sits in ${s2.item}, out of sight, while ${s2.beside} is shown` : "";
+      const note = `page="${page}" Tab stopped here (stop ${i + 1} of ${stops.length}) "${s2.name}": ${[seen, muted].filter(Boolean).join("; ")}${state}`;
+      return [hAt(d2, 1, s2.selector, note, `stop|${lacks}|${s2.selector}|${s2.shown}|${s2.scrolled ?? ""}`)];
+    });
+  });
+}
 var insideRoleImg = (e) => ancestors(e).some((a2) => roleOf2(a2) === "img");
 var collapsed = (s2) => s2.replace(/\s+/g, " ").trim();
 var quoted = (s2, n) => `"${s2.length > n ? `${s2.slice(0, n)}\u2026` : s2}"`;
@@ -40334,6 +40459,8 @@ var SUBJECTS = {
       )
     ];
   }),
+  unseenStops: (docs) => contradictoryStops(docs, "visual"),
+  mutedStops: (docs) => contradictoryStops(docs, "at"),
   // RGAA 8.2 — the generated source, judged against the W3C checker. The engine's own validity
   // rules report the failures; this is what the adjudicator rules a `C` on: the document, its
   // doctype, and what a validator would flag first.
@@ -40816,7 +40943,7 @@ var PACK_SUBJECTS = {
     "12.5": ["repeatedBlocks", "navMechanisms"],
     "12.6": ["contentZones"],
     "12.7": ["landmarks"],
-    "12.8": ["focusOrder", "tabOrder"],
+    "12.8": ["unseenStops", "focusOrder", "tabOrder"],
     "12.9": ["focusables", "rendered:2.1.2", "pointerHandlers", "tabOrder"],
     "12.10": ["shortcuts", "externalScripts"],
     // The pointer-only listeners too: they are the fact 7.3 is judged on, and the content such a
@@ -40854,7 +40981,7 @@ var PACK_SUBJECTS = {
     // handlers and the focusable surface, never about the page's headings and lists.
     // The behaviour digest (scripts.json, #190) is what these are judged on in a capture: a
     // listener on a `<div>`, an `aria-expanded` the script toggles, a status that is announced.
-    "7.1": ["aria", "scriptButtons", "pointerHandlers", "behaviour:clickable", "behaviour:aria", "sr:widgets"],
+    "7.1": ["aria", "mutedStops", "scriptButtons", "pointerHandlers", "behaviour:clickable", "behaviour:aria", "sr:widgets"],
     "7.2": ["scriptAlternatives"],
     "7.3": ["pointerHandlers", "pointerActions", "focusables", "behaviour:keyboard", "behaviour:clickable", "sr:widgets"],
     "7.4": ["contextChange"],
@@ -48046,6 +48173,11 @@ function probeFindings(probes, file, page) {
     const hits = probes[key2];
     if (!Array.isArray(hits)) continue;
     for (const h3 of hits) add2(PROBE_WCAG[engine], `dyn-${engine}`, PROBE_SEVERITY[engine], h3.selector, h3.html, h3.detail);
+  }
+  for (const { stop, params } of hiddenStops(probes.tabStops)) {
+    const msg = { id: "dyn-focus-hidden", params };
+    add2(PROBE_WCAG["focus-hidden"], msg.id, PROBE_SEVERITY["focus-hidden"], stop.selector, stop.html ?? "", resolveMessage({ message: "", msg }, "en"));
+    out[out.length - 1].msg = msg;
   }
   if (probes.reflow?.horizontalScroll) {
     const wide = probes.reflow.widening ?? [];
@@ -63858,6 +63990,7 @@ function probesOf(out) {
     // very document persisted beside them. Dropping them while still writing `probed` is what
     // turned a measured keyboard trap into a silent `C`.
     ...out.focusObscured ? { focusObscured: out.focusObscured } : {},
+    ...out.tabStops ? { tabStops: out.tabStops } : {},
     ...out.keyboardTrap ? { keyboardTrap: out.keyboardTrap } : {},
     ...out.hover ? { hover: out.hover } : {},
     ...out.reflowZoom ? { reflowZoom: out.reflowZoom } : {},
@@ -64025,6 +64158,19 @@ function toDynamicResult(out, target, lang = "en", engine = "axe-core@playwright
       ...clipped.clippedCapped !== void 0 ? { clippedCapped: clipped.clippedCapped } : {}
     });
   }
+  for (const { stop, params } of hiddenStops(out.tabStops))
+    findings.push({
+      criteriaId: PROBE_WCAG["focus-hidden"],
+      axeRule: "focus-hidden",
+      impact: "serious",
+      severity: PROBE_SEVERITY["focus-hidden"],
+      message: resolveMessage({ message: "", msg: { id: "dyn-focus-hidden", params } }, lang),
+      selector: stop.selector,
+      snippet: stop.html ?? "",
+      engine: "focus-hidden",
+      page,
+      msg: { id: "dyn-focus-hidden", params }
+    });
   for (const { key: key2, engine: probe } of PROBE_FIELDS) {
     const hits = out[key2];
     if (!hits) continue;
@@ -64169,7 +64315,7 @@ function mergeDynamic(audit, dynamic, lang = "en") {
         ...df.clippedCapped !== void 0 ? { clippedCapped: df.clippedCapped } : {}
       };
       return { id: "dyn-reflow", ...Object.keys(params).length ? { params } : {} };
-    })() : { id: "dyn-remediation", params: { message: df.message } };
+    })() : df.msg ?? { id: "dyn-remediation", params: { message: df.message } };
     const file = df.page ?? dynamic.target;
     const anchor = resolveHostAnchor(file, df.snippet);
     const finding = {
@@ -64181,7 +64327,7 @@ function mergeDynamic(audit, dynamic, lang = "en") {
       selectorHint: df.selector,
       severity: df.severity,
       message: df.message,
-      remediation,
+      remediation: df.msg ? resolveRemediation({ remediation: "", msg: df.msg }, lang) : remediation,
       msg,
       snippet: df.snippet,
       ...anchor ? { sourceStart: anchor.start, sourceEnd: anchor.end } : {},
@@ -64819,6 +64965,7 @@ async function runOnPage(browser, axe, target, isFile, opts) {
     const focusRing = await probeFocusRing(page).catch((e) => ({
       visible: empty2,
       obscured: empty2,
+      tabStops: [],
       complete: false,
       why: String(e?.message ?? e).slice(0, 160)
     }));
@@ -64913,6 +65060,7 @@ async function runOnPage(browser, axe, target, isFile, opts) {
       reflow,
       focusVisible: dialogFocus.length ? [...focusVisible, ...dialogFocus] : focusVisible,
       focusObscured: focusRing.obscured,
+      ...focusRing.tabStops.length ? { tabStops: focusRing.tabStops } : {},
       hover,
       keyboardTrap,
       reflowZoom,
@@ -72671,7 +72819,8 @@ async function capture(page, axe, lang) {
     reflow: { horizontalScroll: false },
     probed: [],
     skipped: ["1.4.4", "1.4.10", "1.4.12", "1.4.13", "2.1.2", "2.4.7", "2.4.11"].map((sc) => ({ sc, why: `the live probes failed: ${firstLine3(e)}` })),
-    focusObscured: void 0
+    focusObscured: void 0,
+    tabStops: void 0
   }));
   await page.evaluate("window.__u11yJ && window.__u11yJ.restore()").catch(() => {
   });
@@ -72685,6 +72834,7 @@ async function capture(page, axe, lang) {
     reflow: probes.reflow,
     focusVisible: probes.focusVisible,
     ...probes.focusObscured ? { focusObscured: probes.focusObscured } : {},
+    ...probes.tabStops ? { tabStops: probes.tabStops } : {},
     hover: probes.hover,
     keyboardTrap: probes.keyboardTrap,
     reflowZoom: probes.reflowZoom,

@@ -1490,6 +1490,7 @@ function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFocusables
   // compare with: that element is recorded as such, and the check refuses to accuse it.
   const stillHeld = focusedHeld && document.activeElement === held ? held : null;
   window.__u11yF = {};
+  window.__u11yStops = null; // a walk measures its own state: a journey replays several in one page
   let n = 0;
   for (const e of focusables) {
     const proxy = proxyFor(e);
@@ -1580,6 +1581,63 @@ var FOCUS_OBSCURED_PROBE = `(() => { ${PRELUDE}
   if (overlay.contains(e)) return null;                 // it is the component's own container
   return { key: key, selector: __sel(e), html: __html(e), overlay: __sel(overlay) };
 })()`;
+var FOCUS_STOP_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
+  const e = document.activeElement;
+  if (!e || e === document.body || e === document.documentElement) return null;
+  const W = window.__u11yStops || (window.__u11yStops = { ids: new WeakMap(), n: 0 });
+  if (W.ids.has(e)) return { id: W.ids.get(e) };
+  const id = ++W.n;
+  W.ids.set(e, id);
+  const opaque = (n) => !n.checkVisibility || n.checkVisibility({ opacityProperty: true, checkOpacity: true });
+  const inStack = () => Array.from(e.getClientRects()).slice(0, 3).some((r) => {
+    const x = (Math.max(r.left, 0) + Math.min(r.right, window.innerWidth)) / 2;
+    const y = (Math.max(r.top, 0) + Math.min(r.bottom, window.innerHeight)) / 2;
+    return document.elementsFromPoint(x, y).some((n) => n === e || e.contains(n));
+  });
+  const drawn = (els) => new Promise((res) => {
+    const obs = new IntersectionObserver((list) => {
+      obs.disconnect();
+      res(new Set(list.filter((i) => i.intersectionRatio > 0).map((i) => i.target)));
+    });
+    for (const n of els) obs.observe(n);
+    setTimeout(() => { obs.disconnect(); res(null); }, 500);
+  });
+  const up = [];
+  for (let n = e; n && n !== document.body && n !== document.documentElement; n = n.parentElement) up.push(n);
+  const out = { id: id, selector: __sel(e), shown: 'yes', name: (e.getAttribute('aria-label') || e.textContent || e.getAttribute('title') || e.getAttribute('name') || '').replace(/\\s+/g, ' ').trim().slice(0, 60) };
+  if (!opaque(e) || !inStack()) {
+    // Let whatever the focus set off finish: a skip link sliding in, a carousel following.
+    const running = (document.getAnimations ? document.getAnimations() : []).filter((a) => a.playState === 'running' && a.effect && up.includes(a.effect.target));
+    await Promise.race([Promise.all(running.map((a) => a.finished.catch(() => 0))), new Promise((r) => setTimeout(r, 1000))]);
+    // A smooth scroll may still be on its way: take the same step at once.
+    e.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    await __frames();
+    if (document.activeElement !== e) out.shown = 'unknown';
+    else if (!opaque(e) || !inStack()) {
+      const twins = up.map((n) => Array.from(n.parentElement.children).filter((s) => s !== n && s.tagName === n.tagName).slice(0, 20));
+      const seen = await drawn([e].concat(twins.flat()));
+      const point = up.some((n) => { const r = n.getBoundingClientRect(); return r.width <= 1 && r.height <= 1; });
+      const s = getComputedStyle(e);
+      const own = e.getBoundingClientRect();
+      const itself = point || own.width <= 1 || own.height <= 1 || parseFloat(s.opacity) === 0 || (s.clip && s.clip !== 'auto') || (s.clipPath && s.clipPath !== 'none');
+      const field = /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) || e.isContentEditable;
+      const at = seen ? twins.findIndex((t) => t.some((n) => seen.has(n) && opaque(n))) : -1;
+      const inPage = (e.getAttribute('href') || '').charAt(0) === '#';
+      if (seen && opaque(e) && seen.has(e)) out.shown = 'yes';
+      else if (!seen || itself || field || (inPage && at < 0)) out.shown = 'unknown';
+      else {
+        out.shown = 'no';
+        out.html = (e.outerHTML || '').replace(/ data-u11y-[\\w-]+="[^"]*"/g, '').slice(0, 160);
+        if (at >= 0) { out.item = __sel(up[at]); out.beside = __sel(twins[at].find((n) => seen.has(n) && opaque(n))); }
+      }
+    }
+  }
+  const shut = up.slice(1).find((n) => { const s = getComputedStyle(n); return (n.scrollLeft && s.overflowX === 'hidden') || (n.scrollTop && s.overflowY === 'hidden'); });
+  if (shut) out.scrolled = __sel(shut);
+  const mute = e.closest('[aria-hidden="true"]');
+  if (mute) out.ariaHidden = __sel(mute);
+  return out;
+})()`;
 var HOVER_SETUP_PROBE = `(() => { ${PRELUDE}
   const out = [];
   let n = 0;
@@ -1622,9 +1680,10 @@ function cappedRing(capped, limits) {
 }
 async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadline) {
   const { count, capped } = readSetup(await page.evaluate(focusSetupExpr(scope, limits.maxFocusables)), limits);
-  if (!count) return { visible: [], obscured: [], complete: true };
+  if (!count) return { visible: [], obscured: [], tabStops: [], complete: true };
   const hits = [];
   const obscured = [];
+  const tabStops = /* @__PURE__ */ new Map();
   const seen = /* @__PURE__ */ new Set();
   const limit = tabPressBudget(count, limits);
   let prevKey = null;
@@ -1639,6 +1698,10 @@ async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadlin
     await page.keyboard.press("Tab");
     const r = await page.evaluate(FOCUS_CHECK_PROBE);
     if (!r || r.devTools) continue;
+    if (!deadline?.out()) {
+      const { id, ...stop } = await page.evaluate(FOCUS_STOP_PROBE).catch(() => null) ?? {};
+      if (typeof id === "number" && stop.selector) tabStops.set(id, stop);
+    }
     if (r.untagged) {
       untagged++;
       continue;
@@ -1675,7 +1738,7 @@ async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadlin
   }
   if (cutShort && seen.size >= count) cutShort = void 0;
   const why = cappedRing(capped, limits) ?? cutShort ?? (untagged > 0 ? `Tab crossed ${untagged} element(s) the tagging pass never matched \u2014 a control focusable in the browser but not by this selector (a skip link revealed on focus, a widget moving focus into an untagged node). They were never compared, so this page is not cleared` : unmeasured > 0 ? `${unmeasured} element(s) held focus from page load and could not be photographed unfocused (the page pulled focus straight back), so their focus indicator was never compared and this page is not cleared` : void 0);
-  return { visible: hits, obscured, complete: !why, ...why ? { why } : {} };
+  return { visible: hits, obscured, tabStops: [...tabStops.values()], complete: !why, ...why ? { why } : {} };
 }
 var NATIVE_SEGMENT_STOPS = {
   date: 5,
@@ -1899,6 +1962,7 @@ async function runLiveProbes(page, opts = {}) {
     if (r) {
       out.focusVisible = r.visible;
       out.focusObscured = r.obscured;
+      if (r.tabStops.length) out.tabStops = r.tabStops;
       for (const sc of ["2.4.7", "2.4.11"]) {
         if (!want(sc)) continue;
         if (r.complete) out.probed.push(sc);
@@ -3430,6 +3494,17 @@ var MSG_CATALOG = {
     remediation: {
       fr: () => `V\xE9rifi\xE9 au rendu par axe-core ; corrigez l'\xE9l\xE9ment cit\xE9.`,
       en: () => `Verified at render time by axe-core; fix the cited element.`
+    }
+  },
+  // Where Tab stopped while nothing showed it (src/probes.ts FOCUS_STOP_PROBE).
+  "dyn-focus-hidden": {
+    message: {
+      fr: (p) => `La touche Tab donne le focus \xE0 un \xE9l\xE9ment que rien n'affiche, m\xEAme pendant qu'il a le focus (arr\xEAt n\xB0 ${p.position} : ${p.sequence}).${p.item ? ` Il se trouve dans ${p.item}, hors de vue, alors que ${p.beside} est affich\xE9.` : ""}${p.ariaHidden ? ` ${p.ariaHidden} le retire aussi aux technologies d'assistance (aria-hidden="true").` : ""}`,
+      en: (p) => `Tab moves focus to an element that nothing shows, even while it has the focus (stop ${p.position}: ${p.sequence}).${p.item ? ` It sits in ${p.item}, out of sight, while ${p.beside} is shown.` : ""}${p.ariaHidden ? ` ${p.ariaHidden} also removes it from assistive technology (aria-hidden="true").` : ""}`
+    },
+    remediation: {
+      fr: () => `Retirez le contenu inactif de la tabulation et des technologies d'assistance tant qu'il n'est pas affich\xE9 (attribut inert ou hidden, visibility: hidden), puis rendez-le \xE0 l'affichage.`,
+      en: () => `Take the inactive content out of the tab order and of assistive technology while it is not shown (the inert or hidden attribute, visibility: hidden), and bring it back when it is.`
     }
   },
   // ---- Journey observations (`journey run`, src/journey-run.ts) ----

@@ -1337,6 +1337,17 @@ var MSG_CATALOG = {
       en: () => `Verified at render time by axe-core; fix the cited element.`
     }
   },
+  // Where Tab stopped while nothing showed it (src/probes.ts FOCUS_STOP_PROBE).
+  "dyn-focus-hidden": {
+    message: {
+      fr: (p) => `La touche Tab donne le focus \xE0 un \xE9l\xE9ment que rien n'affiche, m\xEAme pendant qu'il a le focus (arr\xEAt n\xB0 ${p.position} : ${p.sequence}).${p.item ? ` Il se trouve dans ${p.item}, hors de vue, alors que ${p.beside} est affich\xE9.` : ""}${p.ariaHidden ? ` ${p.ariaHidden} le retire aussi aux technologies d'assistance (aria-hidden="true").` : ""}`,
+      en: (p) => `Tab moves focus to an element that nothing shows, even while it has the focus (stop ${p.position}: ${p.sequence}).${p.item ? ` It sits in ${p.item}, out of sight, while ${p.beside} is shown.` : ""}${p.ariaHidden ? ` ${p.ariaHidden} also removes it from assistive technology (aria-hidden="true").` : ""}`
+    },
+    remediation: {
+      fr: () => `Retirez le contenu inactif de la tabulation et des technologies d'assistance tant qu'il n'est pas affich\xE9 (attribut inert ou hidden, visibility: hidden), puis rendez-le \xE0 l'affichage.`,
+      en: () => `Take the inactive content out of the tab order and of assistive technology while it is not shown (the inert or hidden attribute, visibility: hidden), and bring it back when it is.`
+    }
+  },
   // ---- Journey observations (`journey run`, src/journey-run.ts) ----
   // Worded once, in the run's language, into the probe hit's `detail` — the same channel the
   // live probes use — so a snapshot re-audited offline carries the sentence the replay wrote.

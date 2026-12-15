@@ -35,7 +35,7 @@ export const WALK_DEPENDENT_SCS: readonly string[] = ["1.4.13", "2.1.2", "2.4.7"
 
 /** What the 320px reflow probe found beyond the viewport, per element (#184). A type-only
  *  import: erased at build, so this module still depends on nothing at run time. */
-import type { ReflowClipped } from "./types.js";
+import type { ReflowClipped, TabStop } from "./types.js";
 
 /** The reflow measure as a message parameter: how much TEXT and how many CONTROLS lie beyond
  *  the viewport. Absent on a capture older than the measure, so the sentence then says nothing
@@ -649,6 +649,7 @@ export function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFoc
   // compare with: that element is recorded as such, and the check refuses to accuse it.
   const stillHeld = focusedHeld && document.activeElement === held ? held : null;
   window.__u11yF = {};
+  window.__u11yStops = null; // a walk measures its own state: a journey replays several in one page
   let n = 0;
   for (const e of focusables) {
     const proxy = proxyFor(e);
@@ -769,6 +770,99 @@ export const FOCUS_OBSCURED_PROBE = `(() => { ${PRELUDE}
   return { key: key, selector: __sel(e), html: __html(e), overlay: __sel(overlay) };
 })()`;
 
+// RGAA 12.8 — run after the same Tab press as the two checks above: is the element that HAS the
+// focus drawn anywhere? Two native answers must agree before it is called hidden: the hit-test
+// stack at its boxes (which leaves out what an ancestor clips) and an IntersectionObserver (which
+// also answers for pointer-events: none). An element under a banner is in the stack: that is
+// 2.4.11, not this. The position of the box is never the argument.
+//
+// "unknown", never "no", for the ways of hiding that a sound page uses as well:
+//   - a box reduced to a point or clipped by its own style: the screen-reader-only technique, and
+//     the sentinels of a focus trap;
+//   - its OWN zero opacity: a control laid over the drawing that stands for it;
+//   - a form field, whose label or styled twin is what the user sees;
+//   - a link into the page itself, with no shown sibling: a skip link that never appears is 12.7.
+// Each element is measured once: a second visit only returns its id.
+export const FOCUS_STOP_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
+  const e = document.activeElement;
+  if (!e || e === document.body || e === document.documentElement) return null;
+  const W = window.__u11yStops || (window.__u11yStops = { ids: new WeakMap(), n: 0 });
+  if (W.ids.has(e)) return { id: W.ids.get(e) };
+  const id = ++W.n;
+  W.ids.set(e, id);
+  const opaque = (n) => !n.checkVisibility || n.checkVisibility({ opacityProperty: true, checkOpacity: true });
+  const inStack = () => Array.from(e.getClientRects()).slice(0, 3).some((r) => {
+    const x = (Math.max(r.left, 0) + Math.min(r.right, window.innerWidth)) / 2;
+    const y = (Math.max(r.top, 0) + Math.min(r.bottom, window.innerHeight)) / 2;
+    return document.elementsFromPoint(x, y).some((n) => n === e || e.contains(n));
+  });
+  const drawn = (els) => new Promise((res) => {
+    const obs = new IntersectionObserver((list) => {
+      obs.disconnect();
+      res(new Set(list.filter((i) => i.intersectionRatio > 0).map((i) => i.target)));
+    });
+    for (const n of els) obs.observe(n);
+    setTimeout(() => { obs.disconnect(); res(null); }, 500);
+  });
+  const up = [];
+  for (let n = e; n && n !== document.body && n !== document.documentElement; n = n.parentElement) up.push(n);
+  const out = { id: id, selector: __sel(e), shown: 'yes', name: (e.getAttribute('aria-label') || e.textContent || e.getAttribute('title') || e.getAttribute('name') || '').replace(/\\s+/g, ' ').trim().slice(0, 60) };
+  if (!opaque(e) || !inStack()) {
+    // Let whatever the focus set off finish: a skip link sliding in, a carousel following.
+    const running = (document.getAnimations ? document.getAnimations() : []).filter((a) => a.playState === 'running' && a.effect && up.includes(a.effect.target));
+    await Promise.race([Promise.all(running.map((a) => a.finished.catch(() => 0))), new Promise((r) => setTimeout(r, 1000))]);
+    // A smooth scroll may still be on its way: take the same step at once.
+    e.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    await __frames();
+    if (document.activeElement !== e) out.shown = 'unknown';
+    else if (!opaque(e) || !inStack()) {
+      const twins = up.map((n) => Array.from(n.parentElement.children).filter((s) => s !== n && s.tagName === n.tagName).slice(0, 20));
+      const seen = await drawn([e].concat(twins.flat()));
+      const point = up.some((n) => { const r = n.getBoundingClientRect(); return r.width <= 1 && r.height <= 1; });
+      const s = getComputedStyle(e);
+      const own = e.getBoundingClientRect();
+      const itself = point || own.width <= 1 || own.height <= 1 || parseFloat(s.opacity) === 0 || (s.clip && s.clip !== 'auto') || (s.clipPath && s.clipPath !== 'none');
+      const field = /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) || e.isContentEditable;
+      const at = seen ? twins.findIndex((t) => t.some((n) => seen.has(n) && opaque(n))) : -1;
+      const inPage = (e.getAttribute('href') || '').charAt(0) === '#';
+      if (seen && opaque(e) && seen.has(e)) out.shown = 'yes';
+      else if (!seen || itself || field || (inPage && at < 0)) out.shown = 'unknown';
+      else {
+        out.shown = 'no';
+        out.html = (e.outerHTML || '').replace(/ data-u11y-[\\w-]+="[^"]*"/g, '').slice(0, 160);
+        if (at >= 0) { out.item = __sel(up[at]); out.beside = __sel(twins[at].find((n) => seen.has(n) && opaque(n))); }
+      }
+    }
+  }
+  const shut = up.slice(1).find((n) => { const s = getComputedStyle(n); return (n.scrollLeft && s.overflowX === 'hidden') || (n.scrollTop && s.overflowY === 'hidden'); });
+  if (shut) out.scrolled = __sel(shut);
+  const mute = e.closest('[aria-hidden="true"]');
+  if (mute) out.ariaHidden = __sel(mute);
+  return out;
+})()`;
+
+/** The stops of a walk that nothing showed while they had the focus, each with what came before and
+ *  after it: the parameters of the `dyn-focus-hidden` message (src/messages.ts). */
+export function hiddenStops(stops: readonly TabStop[] | undefined): { stop: TabStop; params: Record<string, string> }[] {
+  if (!Array.isArray(stops)) return [];
+  const label = (s: TabStop | undefined): string => (s ? (s.name ? `« ${s.name} »` : s.selector) : "—");
+  return stops.flatMap((stop, i) =>
+    stop.shown === "no"
+      ? [
+          {
+            stop,
+            params: {
+              sequence: [stops[i - 1], stop, stops[i + 1]].map(label).join(" → "),
+              position: String(i + 1),
+              ...(stop.item && stop.beside ? { item: stop.item, beside: stop.beside } : {}),
+              ...(stop.ariaHidden ? { ariaHidden: stop.ariaHidden } : {}),
+            },
+          },
+        ]
+      : [],
+  );
+}
+
 // 1.4.13 Content on Hover — find triggers whose aria-describedby target is hidden, so
 // hovering can reveal it. probeHover then checks it is dismissible (Escape).
 export const HOVER_SETUP_PROBE = `(() => { ${PRELUDE}
@@ -813,6 +907,8 @@ export interface FocusRingHits extends RingCoverage {
   visible: ProbeHit[];
   /** 2.4.11 — the focused component was entirely hidden behind author-created content. */
   obscured: ProbeHit[];
+  /** 12.8 — every element focus stopped on, in order, whatever the walk managed to finish. */
+  tabStops: TabStop[];
 }
 
 /** DID THE WALK CROSS THE WHOLE RING?
@@ -862,9 +958,10 @@ export async function probeFocusRing(page: Any, scope = "", limits: ProbeLimits 
   const { count, capped } = readSetup(await page.evaluate(focusSetupExpr(scope, limits.maxFocusables)), limits);
   // A page with nothing focusable has no ring to cross — the walk is vacuously whole, and
   // saying otherwise would withhold a conformity the page has earned.
-  if (!count) return { visible: [], obscured: [], complete: true };
+  if (!count) return { visible: [], obscured: [], tabStops: [], complete: true };
   const hits: ProbeHit[] = [];
   const obscured: ProbeHit[] = [];
+  const tabStops = new Map<number, TabStop>();
   const seen = new Set<string>();
   const limit = tabPressBudget(count, limits);
   let prevKey: string | null = null;
@@ -892,6 +989,12 @@ export async function probeFocusRing(page: Any, scope = "", limits: ProbeLimits 
       unmeasured?: boolean;
     } | null;
     if (!r || r.devTools) continue;
+    // Third question on the same element, asked of the untagged ones too: the tagging pass leaves
+    // out what is transparent, which is how some sliders hide the slides that are not shown.
+    if (!deadline?.out()) {
+      const { id, ...stop } = ((await page.evaluate(FOCUS_STOP_PROBE).catch(() => null)) ?? {}) as Partial<TabStop> & { id?: number };
+      if (typeof id === "number" && stop.selector) tabStops.set(id, stop as TabStop);
+    }
     // Tab landed on a focusable the setup never tagged. Nothing here can be measured, and the
     // walk must not later claim it crossed the whole ring: a skip link that only appears on
     // focus is exactly the control this criterion is about.
@@ -957,7 +1060,7 @@ export async function probeFocusRing(page: Any, scope = "", limits: ProbeLimits 
       : unmeasured > 0
         ? `${unmeasured} element(s) held focus from page load and could not be photographed unfocused (the page pulled focus straight back), so their focus indicator was never compared and this page is not cleared`
         : undefined);
-  return { visible: hits, obscured, complete: !why, ...(why ? { why } : {}) };
+  return { visible: hits, obscured, tabStops: [...tabStops.values()], complete: !why, ...(why ? { why } : {}) };
 }
 
 // HOW MANY TAB STOPS ONE NATIVE CONTROL LEGITIMATELY HOLDS.
@@ -1384,6 +1487,7 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
     if (r) {
       out.focusVisible = r.visible;
       out.focusObscured = r.obscured;
+      if (r.tabStops.length) out.tabStops = r.tabStops;
       // WHAT IT FOUND IS KEPT EITHER WAY; WHAT IT MAY CONCLUDE IS NOT.
       //
       // A hit is a failure the browser reproduced on an element it really did focus, so a
@@ -1655,6 +1759,8 @@ export interface LiveProbeResult {
   /** 2.4.11 — the focused component entirely hidden behind author-created content. Optional
    *  so every existing caller and fixture that omits it stays valid. */
   focusObscured?: ProbeHit[];
+  /** 12.8 — where Tab stopped in this state, in order. */
+  tabStops?: TabStop[];
   hover: ProbeHit[];
   /** 2.1.2 — focus that Tab cannot move off. Empty AND `probed` carrying "2.1.2" is the only
    *  combination that means "the ring was walked and it always let go". */

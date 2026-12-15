@@ -444,6 +444,7 @@ async function capture(page: Any, axe: AxeEngine, lang: Lang): Promise<RunnerOut
     probed: [] as string[],
     skipped: ["1.4.4", "1.4.10", "1.4.12", "1.4.13", "2.1.2", "2.4.7", "2.4.11"].map((sc) => ({ sc, why: `the live probes failed: ${firstLine(e)}` })),
     focusObscured: undefined as ProbeHit[] | undefined,
+    tabStops: undefined,
   }));
   await page.evaluate("window.__u11yJ && window.__u11yJ.restore()").catch(() => {});
   // Never fatal: a window that could not be read is written `collected: "none"`, with the reason.
@@ -456,6 +457,7 @@ async function capture(page: Any, axe: AxeEngine, lang: Lang): Promise<RunnerOut
     reflow: probes.reflow,
     focusVisible: probes.focusVisible,
     ...(probes.focusObscured ? { focusObscured: probes.focusObscured } : {}),
+    ...(probes.tabStops ? { tabStops: probes.tabStops } : {}),
     hover: probes.hover,
     keyboardTrap: probes.keyboardTrap,
     reflowZoom: probes.reflowZoom,

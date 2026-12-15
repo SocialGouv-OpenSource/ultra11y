@@ -402,7 +402,7 @@ const RULE_TO_CRITERIA = {
   // clavier » is the RGAA home of WCAG 2.1.1 for a scripted control; 12.8 carries 2.4.3 (focus
   // order, which a dialog's focus handling is part of); 11.10 carries 3.3.1. Candidate evidence:
   // the official tests also ask about alternatives and cases a replay does not see.
-  "dyn-keyboard-unreachable": ["7.3"], "dyn-dialog-focus": ["12.8"], "dyn-error-unassociated": ["11.10"],
+  "dyn-keyboard-unreachable": ["7.3"], "dyn-dialog-focus": ["12.8"], "dyn-focus-hidden": ["12.8"], "dyn-error-unassociated": ["11.10"],
   // Theme 13 — consultation (13.1 time limits, 13.8 moving/blinking)
   "meta-refresh-redirect": ["13.1"], "blink-marquee": ["13.8"], "autoplay-media": ["4.10"],
   "axe:no-autoplay-audio": ["4.10"], "axe:blink": ["13.8"], "axe:marquee": ["13.8"],
@@ -484,10 +484,15 @@ const DECISIVE_RULE_TESTS = {
   "7.1|axe:button-name": ["1"],
   "7.1|axe:input-button-name": ["1"],
   "7.1|label-in-name-mismatch": ["3"],
+  "12.8|dyn-focus-hidden": ["1"],
 };
 
 // A decisive contract whose reason is narrower than the generic sentence says so here.
 const DECISIVE_RATIONALE = {
+  // Not 10.8.1, which asks whether HIDDEN contents are meant to be ignored by assistive technology:
+  // a slide out of the frame stays exposed. Not 7.1 either, which keeps aria-hidden as a candidate.
+  "12.8|dyn-focus-hidden":
+    "12.8.1 asks whether « l’ordre de tabulation dans le contenu est cohérent », and its methodology walks the page with Tab and checks that « l’ordre de déplacement du focus reste cohérent relativement au contenu considéré ». Tab was pressed in the captured state and stopped on an element that nothing showed, even while it had the focus: the order goes through content that this state does not offer. Measured on the focused element, never deduced from a position out of the frame: without that measure the criterion stays open.",
   "1.1|img-alt-missing":
     "An <img> with no alt attribute and no other text alternative fails either way: 1.1.1 if it carries information, 1.2.1 if it is decorative (alt=\"\" was required). Informative by default; 1.2 if decorative — a decorative context the engine can see is routed to 1.2 by img-alt-missing-decorative. The image of a link with no name is never charged here: its alternative is the link's name, which fails 6.2.1 (glossary, « Image porteuse d’information », note 1).",
   "1.2|img-alt-missing-decorative":

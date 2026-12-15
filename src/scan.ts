@@ -10,6 +10,7 @@ import type {
   Finding,
   Lang,
   ReflowClipped,
+  TabStop,
   SamplePage,
   ScanRedirect,
   Severity,
@@ -34,8 +35,8 @@ import {
   type SnapshotMeta,
   type SnapshotProbes,
 } from "./snapshot.js";
-import { resolveMessage } from "./messages.js";
-import { PROBES_VERSION, reflowClippedParams } from "./probes.js";
+import { resolveMessage, resolveRemediation } from "./messages.js";
+import { PROBES_VERSION, hiddenStops, reflowClippedParams } from "./probes.js";
 import { today } from "./util.js";
 import { findingId } from "./baseline.js";
 
@@ -76,6 +77,8 @@ export interface RunnerOutput {
   focusVisible?: ProbeHit[];
   /** 2.4.11 — the component receiving focus entirely hidden behind author-created content. */
   focusObscured?: ProbeHit[];
+  /** 12.8 — where Tab stopped in this state, in order, and what was drawn then. */
+  tabStops?: TabStop[];
   reflowZoom?: ProbeHit[];
   textSpacing?: ProbeHit[];
   hover?: ProbeHit[];
@@ -152,6 +155,7 @@ function probesOf(out: RunnerOutput): SnapshotProbes {
     // very document persisted beside them. Dropping them while still writing `probed` is what
     // turned a measured keyboard trap into a silent `C`.
     ...(out.focusObscured ? { focusObscured: out.focusObscured } : {}),
+    ...(out.tabStops ? { tabStops: out.tabStops } : {}),
     ...(out.keyboardTrap ? { keyboardTrap: out.keyboardTrap } : {}),
     ...(out.hover ? { hover: out.hover } : {}),
     ...(out.reflowZoom ? { reflowZoom: out.reflowZoom } : {}),
@@ -370,6 +374,19 @@ export function toDynamicResult(out: RunnerOutput, target: string, lang: Lang = 
       ...(clipped.clippedCapped !== undefined ? { clippedCapped: clipped.clippedCapped } : {}),
     });
   }
+  for (const { stop, params } of hiddenStops(out.tabStops))
+    findings.push({
+      criteriaId: PROBE_WCAG["focus-hidden"],
+      axeRule: "focus-hidden",
+      impact: "serious",
+      severity: PROBE_SEVERITY["focus-hidden"],
+      message: resolveMessage({ message: "", msg: { id: "dyn-focus-hidden", params } }, lang),
+      selector: stop.selector,
+      snippet: stop.html ?? "",
+      engine: "focus-hidden",
+      page,
+      msg: { id: "dyn-focus-hidden", params },
+    });
   // Residual-criteria probes (local runtime). Each hit the probe OBSERVED becomes a
   // definite NC on the SC it evidences; an absent/empty array contributes nothing.
   for (const { key, engine: probe } of PROBE_FIELDS) {
@@ -586,7 +603,7 @@ export function mergeDynamic(audit: AuditResult, dynamic: DynamicResult, lang: L
     // own bilingual reflow prose; "dyn-remediation" covers axe-core + the residual
     // probes, whose MESSAGE is the engine's own text (never translated — passed
     // through verbatim via params.message) while the REMEDIATION is still ours.
-    const msg: { id: string; params?: Record<string, string> } =
+    const msg: NonNullable<Finding["msg"]> =
       df.engine === "reflow"
         ? (() => {
             const params: Record<string, string> = {
@@ -596,7 +613,7 @@ export function mergeDynamic(audit: AuditResult, dynamic: DynamicResult, lang: L
             };
             return { id: "dyn-reflow", ...(Object.keys(params).length ? { params } : {}) };
           })()
-        : { id: "dyn-remediation", params: { message: df.message } };
+        : (df.msg ?? { id: "dyn-remediation", params: { message: df.message } });
     const file = df.page ?? dynamic.target;
     // Anchor at a real host file:line by locating the cited outerHTML in the source (R3).
     // selector + snippet are ALWAYS kept as the anchor of last resort; line stays 0 (never
@@ -612,7 +629,7 @@ export function mergeDynamic(audit: AuditResult, dynamic: DynamicResult, lang: L
       selectorHint: df.selector,
       severity: df.severity,
       message: df.message,
-      remediation,
+      remediation: df.msg ? resolveRemediation({ remediation: "", msg: df.msg }, lang) : remediation,
       msg,
       snippet: df.snippet,
       ...(anchor ? { sourceStart: anchor.start, sourceEnd: anchor.end } : {}),

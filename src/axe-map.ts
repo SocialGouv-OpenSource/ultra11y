@@ -16,6 +16,7 @@ export const PROBE_WCAG: Record<Exclude<DynamicEngine, "axe" | "reflow">, string
   // no tier measured it: 2.4.11 harvested ZERO evidence, so no agent could ever rule it `C` —
   // a criterion condemned to `manual` for want of an instrument, not for want of a judgement.
   "focus-obscured": "2.4.11",
+  "focus-hidden": "2.4.3", // Focus Order — Tab stopped on an element that nothing showed, even then
   "reflow-zoom": "1.4.4", // Resize Text / 200% zoom — content clipped/lost when enlarged
   "text-spacing": "1.4.12", // Text Spacing — clipping/overlap under the WCAG spacing override
   hover: "1.4.13", // Content on Hover or Focus — not dismissible/hoverable/persistent
@@ -45,6 +46,7 @@ export const PROBE_SEVERITY: Record<Exclude<DynamicEngine, "axe" | "reflow">, Se
   // under an element the author fixed over the page. A keyboard user cannot see where they
   // are — the same class of blocker as focus that produces no indicator at all.
   "focus-obscured": "majeur",
+  "focus-hidden": "majeur",
   "reflow-zoom": "majeur",
   "text-spacing": "mineur",
   hover: "mineur",

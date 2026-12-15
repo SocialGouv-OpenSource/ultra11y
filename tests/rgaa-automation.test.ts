@@ -23,7 +23,7 @@ describe("RGAA test-level automation contract", () => {
       static: tiers.filter((tier) => tier === "static").length,
       rendered: tiers.filter((tier) => tier === "rendered").length,
       judgment: tiers.filter((tier) => tier === "judgment").length,
-    }).toEqual({ static: 32, rendered: 4, judgment: 222 });
+    }).toEqual({ static: 32, rendered: 5, judgment: 221 });
     expect(pack.criteria.filter((criterion) => Object.values(criterion.automation!.tests).includes("judgment"))).toHaveLength(91);
   });
 
@@ -39,8 +39,8 @@ describe("RGAA test-level automation contract", () => {
     const readme = readFileSync(join(process.cwd(), "README.md"), "utf8");
     // The README is in French; these are the automation figures it quotes.
     expect(readme).toContain("32 tests `static` sur 23 critères");
-    expect(readme).toContain("4 tests `rendered` sur 4 critères");
-    expect(readme).toContain("222 tests `judgment` sur 91 critères");
+    expect(readme).toContain("5 tests `rendered` sur 5 critères");
+    expect(readme).toContain("221 tests `judgment` sur 91 critères");
     expect(readme).toContain("104 critères sur 106 demandent un arbitrage pour obtenir `C`");
   });
 
@@ -147,6 +147,7 @@ describe("RGAA test-level automation contract", () => {
       { test: "11.8.2", tier: "static", rules: ["pack:rgaa:optgroup-without-label"] },
       { test: "11.9.1", tier: "static", rules: ["axe:form-button-name", "form-button-empty-name"] },
       { test: "11.9.2", tier: "static", rules: ["form-label-in-name-mismatch"] },
+      { test: "12.8.1", tier: "rendered", rules: ["dyn-focus-hidden"] },
     ]);
   });
 

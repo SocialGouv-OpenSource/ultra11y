@@ -126,7 +126,7 @@ describe("the page model", () => {
     expect(html).toContain("Aucune page rendue");
     expect(html).toContain("Grille exhaustive des critères");
     expect(html).toContain("32 test(s) static");
-    expect(html).toContain("222 judgment");
+    expect(html).toContain("221 judgment");
     expect(html.match(/RGAA \d+\.\d+/g)?.length).toBeGreaterThanOrEqual(106);
     expect(html).not.toContain("[image porteuse d’information]");
   });

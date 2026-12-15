@@ -47,7 +47,7 @@ import { discover } from "./discover.js";
 import { GRAPH_ONLY_EXT, toPosix } from "./glob.js";
 import { readText, today } from "./util.js";
 import { resolveMessage } from "./messages.js";
-import { reflowClippedParams } from "./probes.js";
+import { hiddenStops, reflowClippedParams } from "./probes.js";
 import { isPdfPath, loadPdfDoc, mergeDocumentAudit, pdfDocFromBytes, readDocumentOrigin } from "./documents.js";
 import { PDF_MAX_BYTES } from "./parse/pdf.js";
 import { pdfCheckOutcomes } from "./rules/pdf.js";
@@ -1060,6 +1060,11 @@ function probeFindings(probes: NonNullable<RenderSignals["probes"]>, file: strin
     const hits = probes[key] as { selector: string; html: string; detail: string }[] | undefined;
     if (!Array.isArray(hits)) continue;
     for (const h of hits) add(PROBE_WCAG[engine], `dyn-${engine}`, PROBE_SEVERITY[engine], h.selector, h.html, h.detail);
+  }
+  for (const { stop, params } of hiddenStops(probes.tabStops)) {
+    const msg = { id: "dyn-focus-hidden", params };
+    add(PROBE_WCAG["focus-hidden"], msg.id, PROBE_SEVERITY["focus-hidden"], stop.selector, stop.html ?? "", resolveMessage({ message: "", msg }, "en"));
+    out[out.length - 1]!.msg = msg;
   }
   if (probes.reflow?.horizontalScroll) {
     // Anchored on the first box the probe found widening the page, and naming them all — the
