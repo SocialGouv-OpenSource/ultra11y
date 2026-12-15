@@ -1328,6 +1328,7 @@
         "control-label-missing",
         "placeholder-as-label",
         "form-field-multiple-labels",
+        "label-for-invalid",
         "select-has-option",
         "button-empty-name",
         "form-button-empty-name",

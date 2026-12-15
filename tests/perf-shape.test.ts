@@ -63,6 +63,12 @@ describe("perf shape — rule execution must not be quadratic in element count",
     ).toBeLessThan(3);
   });
 
+  it("keeps the curve of unlabelled sibling fields in the same class (#261)", () => {
+    const fields = (n: number) =>
+      `<!doctype html><html lang="en"><head><title>t</title></head><body><main>${Array.from({ length: n }, (_, i) => `<input type="text" name="n${i}"><i></i>`).join("")}</main></body></html>`;
+    expect(growth(fields) / growth(plainMarkup)).toBeLessThan(3);
+  });
+
   it("keeps ordinary markup itself sub-quadratic", () => {
     const g = growth(plainMarkup);
     expect(g, `4x the markup cost ${g.toFixed(1)}x the time`).toBeLessThan(10);

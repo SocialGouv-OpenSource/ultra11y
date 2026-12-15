@@ -235,6 +235,28 @@ Une capture sans `styles.json` ni `boxes.json` ne dit que ce que le balisage mas
 (`hidden`, `aria-hidden`, style en ligne) ; le reste est inconnu. Deux limites : la capture ne dit
 pas si une fenêtre ouverte est modale, ni si un `clip-path` ou un autre élément recouvre le contenu.
 
+### L’étiquette de chaque champ, dans l’état qui le montre
+
+`audit` associe un `<label>` à un champ comme le fait le navigateur : `for` désigne le **premier**
+élément de la page qui porte l’id, et un `<label>` sans `for` n’étiquette que le premier champ qu’il
+contient. L’étiquette d’une copie masquée ne vaut donc pas pour le champ visible, même si les deux
+partagent un id, et un texte simplement voisin n’est jamais une étiquette.
+
+- **11.1.1** : un `<label>` vide, ou masqué aux technologies d’assistance alors que le champ ne
+  l’est pas, n’est pas une étiquette. Un `<label>` masqué à la vue seulement (`sr-only`), un texte
+  masqué référencé par `aria-labelledby` et un `title` en sont une. Le constat dit quelle
+  association échoue (11.1.2).
+- **8.2.1** : un `for` qui n’est l’id d’aucun champ de la page est un code invalide, que l’état
+  montre l’étiquette ou non (`label-for-invalid`).
+- La pertinence de l’étiquette (**11.2**) et la présence d’un texte visible près du champ
+  (**11.1.3**) restent à arbitrer.
+
+Quand la capture contient `axtree.json`, le brief donne pour chaque champ le nom calculé par le
+navigateur (`browser-name="…"`). S’il contredit le balisage, le brief porte la mention « MARKUP AND
+TREE DISAGREE » et la règle du moteur ne conclut pas : c’est à vous d’ouvrir la page. Dans un composant
+source (JSX, Vue, Svelte), tout `<label>` dont le `for` correspond à l’id, ou qui entoure le champ,
+continue de compter : son texte et ses copies se décident à l’exécution.
+
 ### Ce qui rend ce niveau digne de confiance
 
 Il peut dire « non conforme » parce qu’il peut aussi dire **« je ne sais pas »**. Chacun de ces

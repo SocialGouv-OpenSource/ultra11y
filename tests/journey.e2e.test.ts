@@ -422,3 +422,67 @@ describe("what each state exposes, on captures a browser took", () => {
     expect(field(OPEN)).not.toMatch(/not visible|not exposed/);
   });
 });
+
+// #261 — the label of each field, resolved in the state that shows it, held against the name the
+// browser really computed. `corrected.html` is the same page with every association repaired.
+describe("the label of each field, on captures a browser took", () => {
+  const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "labels");
+  const dirs: Record<string, string> = {};
+  let site: Server | undefined;
+
+  beforeAll(async () => {
+    if (!browserAvailable) return;
+    site = createServer((req, res) => {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(readFileSync(join(FIXTURES, req.url?.startsWith("/corrected") ? "corrected.html" : "index.html")));
+    });
+    await new Promise<void>((resolve) => site!.listen(0, "127.0.0.1", resolve));
+    const addr = site.address();
+    const baseUrl = typeof addr === "object" && addr ? `http://127.0.0.1:${addr.port}/` : "";
+    for (const name of ["index", "corrected"]) {
+      dirs[name] = mkdtempSync(join(tmpdir(), "u11y-labels-"));
+      const journey = { name: "etat", startUrl: `/${name}`, steps: [{ action: "click" as const, target: { css: "#ouvrir" } }] };
+      await runJourneys([{ journey, file: "etat.json" }], { root: dirs[name]!, cwd: process.cwd(), lang: "fr", keyboard: false, baseUrl });
+    }
+  }, 180_000);
+  afterAll(() => {
+    site?.close();
+  });
+  const audit = (name: string, ...states: string[]) => runAudit({ inputs: states.map((s) => join(dirs[name]!, PAGES_DIR, s)) });
+  const START = "etat-00-start";
+  const OPEN = "etat-01-click-css-ouvrir";
+
+  bit("reports the visible fields the browser gives no name, each with the association that fails", () => {
+    const found = audit("index", START).findings.filter((f) => f.ruleId === "control-label-missing");
+    expect(Object.fromEntries(found.map((f) => [f.selectorHint, f.msg?.id]))).toEqual({
+      "form#large input#q": "control-label-missing.duplicate-id",
+      "input#annee": "control-label-missing.silent-label",
+      "input#langue": "control-label-missing.silent-label",
+    });
+    for (const f of found) expect(f.message).toContain("The browser's accessibility tree gives it no name.");
+  });
+
+  bit("judges the fields of the dialog once it is open, and only there", () => {
+    const inDialog = (state: string) =>
+      audit("index", state).findings.filter((f) => f.ruleId === "control-label-missing" && /editeur|collection/.test(f.selectorHint));
+    expect(inDialog(START)).toEqual([]);
+    expect(inDialog(OPEN).map((f) => [f.selectorHint, f.msg?.id])).toEqual([["input#editeur", "control-label-missing.dangling-for"]]);
+    expect(inDialog(OPEN)[0]!.message).toContain('for="inconnu"');
+  });
+
+  bit("tells the judge where the browser and the markup disagree", () => {
+    const file = join(dirs.index!, PAGES_DIR, START, "dom.html");
+    const doc = parseHtml(readFileSync(file, "utf8"), file);
+    attachSignals(doc);
+    const note = (id: string) => harvestSubjects(["controls"], [doc]).find((x) => x.ev.selector === `input#${id}`)!.ev.note!;
+    expect(note("auteur")).toMatch(/browser-name="Auteur".*a name that no label explains/);
+    expect(note("cote")).toMatch(/browser-name="".*the markup labels this field and the browser exposes no name/);
+    expect(note("sujet")).toMatch(/browser-name="Sujet"$/);
+    expect(note("titre")).toMatch(/browser-name="Titre"$/);
+  });
+
+  bit("finds nothing to report once every association is repaired, in either state", () => {
+    const ids = ["control-label-missing", "label-for-invalid", "label-for-dangling", "form-field-multiple-labels", "duplicate-id"];
+    expect(audit("corrected", START, OPEN).findings.filter((f) => ids.includes(f.ruleId))).toEqual([]);
+  });
+});

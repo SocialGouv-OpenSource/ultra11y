@@ -99,7 +99,7 @@
     "judgment": 38
   },
   "engine": {
-    "staticRules": 108,
+    "staticRules": 109,
     "crossRules": 8,
     "renderedRules": 6,
     "packRules": 4,
@@ -165,7 +165,7 @@
     "overallPct": 47
   },
   "tests": {
-    "fixtures": 252
+    "fixtures": 254
   },
   "criteria": [
     {
@@ -896,7 +896,8 @@
         "duplicate-attribute",
         "duplicate-id",
         "invalid-aria-attr",
-        "invalid-aria-value"
+        "invalid-aria-value",
+        "label-for-invalid"
       ],
       "signals": [],
       "advisory": [],

@@ -2,9 +2,10 @@
 // enough for the link/button/image/control naming rules. Not a full implementation
 // (no rendered CSS), so it stays conservative: it only claims a name it can see.
 import type { Doc, El, HNode } from "./parse/html.js";
-import { attr, hasAttr, boundAttr, hasBoundAttr, descendants, ancestors, allIds } from "./parse/html.js";
+import type { AxNode } from "./types.js";
+import { attr, hasAttr, boundAttr, hasBoundAttr, descendants, ancestors, allIds, textContent } from "./parse/html.js";
 import { isIntrinsic } from "./parse/jsx-bridge.js";
-import { hiddenInSource, hidesSubtree, isHiddenFromAT } from "./exposure.js";
+import { hiddenInSource, hidesSubtree, isCapture, isDisplayHidden, isHiddenFromAT, ordinalsOf } from "./exposure.js";
 
 // What is hidden, and from whom, is answered by src/exposure.ts alone.
 export { isDisplayHidden, isHiddenFromAT } from "./exposure.js";
@@ -98,14 +99,16 @@ export function labelledbyResolvesEmpty(el: El, doc: Doc): boolean {
   return true;
 }
 
-/** Text content of a subtree, with <img> names and <svg><title> folded in. */
-function nameFromContent(el: El, doc?: Doc, includeHiddenSubtree = false): string {
+/** Text content of a subtree, with <img> names and <svg><title> folded in. `except` is left out:
+ *  a field is no part of the label that wraps it. */
+function nameFromContent(el: El, doc?: Doc, includeHiddenSubtree = false, except?: El): string {
   let out = "";
   const walk = (n: HNode): void => {
     if (n.type === "text") {
       out += n.data;
       return;
     }
+    if (n === except) return;
     // Hidden descendants do not contribute to a name-from-content computation. Check this
     // before the image/SVG branches: an aria-hidden image's alt and a hidden SVG's title are
     // hidden too. Only the descendant's own state is checked here because aria-labelledby is
@@ -240,8 +243,8 @@ function ariaLabelledbyText(el: El, doc: Doc): string {
 }
 
 // ---- What a duplicated id really breaks (RGAA 8.2 → 11.1 / 7.1) ----
-// A duplicated id is a syntax defect (8.2.1) and, alone, nothing more. These two helpers answer
-// the other question, « did this one cost somebody something? », and only with a proof: every
+// A duplicated id is a syntax defect (8.2.1) and, alone, nothing more. `labelFailure` and the helper
+// below answer the other question, « did this one cost somebody something? », and only with a proof: every
 // `for` and every idref resolves to the FIRST element carrying the id, so the effect can be read
 // off the document. Plain HTML only (a page, or a capture of one): in a component the copies may
 // never coexist, and the id may be rewritten.
@@ -262,19 +265,8 @@ function idHolders(doc: Doc): Map<string, El[]> {
   return map;
 }
 
-/** The `<label for>` this field was meant to have, which names the first holder of its id
- *  instead, leaving the field with no label, ARIA name or title at all. */
-export function labelLostToDuplicateId(el: El, doc: Doc): { id: string; label: string; owner: string } | undefined {
-  const id = attr(el, "id");
-  const owner = id ? doc.byId.get(id) : undefined;
-  if (!id || !owner || owner === el || doc.kind !== "html" || inTemplate(el) || inTemplate(owner)) return undefined;
-  if (controlLabel(el, doc).via !== "for" || (attr(el, "title") ?? "").trim()) return undefined;
-  // A wrapping <label> names the field only when it has no `for` sending it elsewhere.
-  const wrapper = ancestors(el).find((a) => a.tag === "label");
-  if (wrapper && !hasAttr(wrapper, "for")) return undefined;
-  const label = doc.elements.find((e) => e.tag === "label" && attr(e, "for") === id)!;
-  return { id, label: nameFromContent(label, doc), owner: owner.tag };
-}
+/** Every element that carries an id, in document order: the first is the one it designates. */
+export const holdersOf = (doc: Doc, id: string): readonly El[] => idHolders(doc).get(id) ?? [];
 
 /** An idref of `el` that reaches the wrong element because its id is duplicated, with the text it
  *  conveys (`got`) and the text it was meant to (`meant`). Proven when the element CONTAINS
@@ -342,24 +334,204 @@ export function isFormField(el: El): boolean {
   return true;
 }
 
+// ---- THE LABEL OF A FIELD: one resolution, for the rules and for the judge's evidence (#261) ----
+//
+// It follows what the browser does, in the order the RGAA glossary gives (« Étiquette de champ de
+// formulaire »): aria-labelledby, else aria-label, else <label>, else title. A <label> is the
+// label of ONE element: the first that holds the id in its `for`, or, with no `for`, the first
+// labelable element it contains. So a `for` equal to the field's id is no proof, and neither is a
+// text placed next to it.
+//
+// What each official test asks, and what is settled here:
+//   11.1.1  is the field tied to one of the five mechanisms? An empty <label>, or one that this
+//           state hides, is none: the glossary calls a label a text that says what to enter. A
+//           label hidden from sight alone (sr-only) is one, and so is a `title`.
+//   11.1.2  does the `for` hold the id of the field? `labelFailure` says where it leads instead.
+//   11.1.3  is there a visible text beside a label that is not visible? Left to the judge.
+// Whether the label is RELEVANT is criterion 11.2, and never decided here.
+//
+// PLAIN HTML ONLY (a page, or a capture of one). In a component the copies may never coexist, the
+// text may be injected and the id rewritten: there, a `for` equal to the id and a label around the
+// field keep counting as labels.
+
+const LABELABLE = new Set(["button", "input", "meter", "output", "progress", "select", "textarea"]);
+const isLabelable = (el: El): boolean => LABELABLE.has(el.tag) && !(el.tag === "input" && (attr(el, "type") ?? "").trim().toLowerCase() === "hidden");
+
+/** The field a <label> with no `for` labels: the first labelable element in it. (`descendants`
+ *  does not follow the order of the document.) */
+function firstIn(label: El, doc: Doc): El | undefined {
+  const at = ordinalsOf(doc);
+  return descendants(label)
+    .filter(isLabelable)
+    .sort((a, b) => at.get(a)! - at.get(b)!)[0];
+}
+
+// Template markup parsed as HTML (Angular, Vue or Alpine in the page, a server-side language): the
+// text of a label and the field it contains may be decided later. A capture has nothing left to
+// decide, whatever attributes the framework left behind.
+const DIRECTIVE = /^(?:[:@*[(#]|v-|x-|ng-|data-ng-|data-bind|th:|data-i18n|i18n)/i;
+const isTemplated = (label: El, doc: Doc): boolean =>
+  !isCapture(doc) &&
+  ([label, ...descendants(label)].some((e) => Object.keys(e.attribs).some((k) => DIRECTIVE.test(k))) || /\{[{%#]|<%/.test(textContent(label)));
+
+const labelsForByDoc = new WeakMap<Doc, Map<string, El[]>>();
+/** The <label>s of a document by the value of their `for`. Built once per document, on demand. */
+function labelsForId(doc: Doc, id: string): El[] {
+  let map = labelsForByDoc.get(doc);
+  if (!map) {
+    map = new Map();
+    for (const el of doc.elements) {
+      const target = el.tag === "label" ? attr(el, "for") : undefined;
+      if (!target) continue;
+      const held = map.get(target);
+      if (held) held.push(el);
+      else map.set(target, [el]);
+    }
+    labelsForByDoc.set(doc, map);
+  }
+  return map.get(id) ?? [];
+}
+
+/** The element an id reaches: the first of the page that holds it. A <template> is inert. */
+const idOwner = (doc: Doc, id: string): El | undefined => holdersOf(doc, id).find((e) => !inTemplate(e));
+/** Can what the markup says of this field's labels be taken literally? */
+const isSettled = (el: El, doc: Doc): boolean => doc.kind === "html" && !inTemplate(el);
+
+/** The <label> elements the browser associates with a field, those naming its id first. An
+ *  associated label may still be empty: see `labelElementText`. */
+export function labelsOf(el: El, doc: Doc): El[] {
+  const id = attr(el, "id");
+  const byId = id ? labelsForId(doc, id) : [];
+  const around = ancestors(el).filter((a) => a.tag === "label" && !byId.includes(a));
+  if (!isSettled(el, doc)) return [...byId, ...around];
+  return [
+    ...(id && idOwner(doc, id) === el ? byId.filter((l) => !inTemplate(l)) : []),
+    ...around.filter((l) => !hasAttr(l, "for") && (firstIn(l, doc) === el || isTemplated(l, doc))),
+  ];
+}
+
+/** Does this state keep the label from assistive technology while it exposes the field? (When
+ *  both are hidden, as in a closed dialog, the label is read as the state that shows them will.) */
+const isSilenced = (label: El, el: El, doc: Doc): boolean =>
+  !isHiddenFromAT(el, doc) && (isDisplayHidden(label, doc) || [label, ...ancestors(label)].some((a) => attr(a, "aria-hidden") === "true"));
+
+/** The text a <label> gives to a field, "" when it gives none. */
+function labelText(label: El, el: El, doc: Doc): string {
+  if (isSilenced(label, el, doc)) return "";
+  return (
+    ariaLabelledbyText(label, doc) || (attr(label, "aria-label") ?? "").trim() || nameFromContent(label, doc, false, el) || (attr(label, "title") ?? "").trim()
+  );
+}
+
+/** Does the label name the field? Yes when its content cannot be read: a component, a custom
+ *  element or a template may render text the parse does not see. */
+const labelSpeaks = (label: El, el: El, doc: Doc): boolean =>
+  !isSettled(el, doc) ||
+  labelText(label, el, doc) !== "" ||
+  (!isSilenced(label, el, doc) && (isTemplated(label, doc) || descendants(label).some((d) => d.tag === "slot" || /[A-Z-]/.test(d.tag))));
+
+/** What the <label>s of a field say, joined as the browser joins them. "" when there is none. */
+export const labelElementText = (el: El, doc: Doc): string =>
+  collapse(
+    labelsOf(el, doc)
+      .map((l) => labelText(l, el, doc))
+      .join(" "),
+  );
+
+/** The labels of a field that really name it. */
+export const speakingLabelsOf = (el: El, doc: Doc): El[] => labelsOf(el, doc).filter((l) => labelSpeaks(l, el, doc));
+
 export interface LabelInfo {
   hasLabel: boolean;
   via: "for" | "wrapping" | "aria-labelledby" | "aria-label" | "title" | null;
 }
 
-/** Does a form field have a programmatic label/name? (placeholder does NOT count.) */
+/** Which mechanism labels a form field? A placeholder does NOT count. */
 export function controlLabel(el: El, doc: Doc): LabelInfo {
   // Mirror accessibleName's guard: a labelledby is a real label only when it resolves to
   // text, OR is a DYNAMIC binding (present but value unknown). A literal aria-labelledby
   // whose target is missing/empty names nothing — the field is effectively unlabeled.
   if ((attr(el, "aria-labelledby") && ariaLabelledbyText(el, doc)) || labelledbyIsDynamic(el)) return { hasLabel: true, via: "aria-labelledby" };
   if ((boundAttr(el, "aria-label") ?? "").trim()) return { hasLabel: true, via: "aria-label" };
-  const id = attr(el, "id");
-  if (id) {
-    const lbl = doc.elements.find((e) => e.tag === "label" && attr(e, "for") === id);
-    if (lbl) return { hasLabel: true, via: "for" };
-  }
-  if (ancestors(el).some((a) => a.tag === "label")) return { hasLabel: true, via: "wrapping" };
+  const [label] = speakingLabelsOf(el, doc);
+  if (label) return { hasLabel: true, via: attr(label, "for") && attr(label, "for") === attr(el, "id") ? "for" : "wrapping" };
   if ((attr(el, "title") ?? "").trim()) return { hasLabel: true, via: "title" };
   return { hasLabel: false, via: null };
+}
+
+/** Why a <label> that exists does not label this field. `label` is its text. */
+export type LabelFailure =
+  /** Its `for` names an id that another element holds first. */
+  | { kind: "duplicate-id"; id: string; label: string; owner: string }
+  /** It is tied to the field, and says nothing: empty, or hidden (`label` is then what it hides). */
+  | { kind: "silent-label"; label: string }
+  /** It surrounds the field, and goes elsewhere: to the holder of `id`, or to the first field it
+   *  contains (no `id`). */
+  | { kind: "label-elsewhere"; id: string; label: string; owner: string }
+  /** It stands right beside the field, and its `for` holds an id that does not exist. The only
+   *  one read from a position: it explains a missing label, it never proves one. */
+  | { kind: "dangling-for"; id: string; label: string };
+
+/** The elements just before and just after this one under the same parent, found from its place in
+ *  the document: a form may hold thousands of siblings. */
+function besides(el: El, doc: Doc): El[] {
+  const at = ordinalsOf(doc).get(el)!;
+  let before: El | null | undefined = doc.elements[at - 1];
+  while (before && before.parent !== el.parent) before = before.parent;
+  const after = doc.elements[at + 1 + descendants(el).length];
+  return [before, after].filter((e): e is El => !!e && e.parent === el.parent);
+}
+
+/** The association that fails, for a field that has no label at all; undefined when the field has
+ *  one, or when no <label> was meant for it. */
+export function labelFailure(el: El, doc: Doc): LabelFailure | undefined {
+  if (!isSettled(el, doc) || controlLabel(el, doc).via) return undefined;
+  const id = attr(el, "id");
+  const said = (l: El): string => nameFromContent(l, doc, false, el).slice(0, 80);
+  const owner = id ? idOwner(doc, id) : undefined;
+  const meant = id && owner !== el ? labelsForId(doc, id).find((l) => !inTemplate(l)) : undefined;
+  if (id && owner && meant) return { kind: "duplicate-id", id, label: said(meant), owner: owner.tag };
+  const [silent] = labelsOf(el, doc);
+  if (silent) return { kind: "silent-label", label: said(silent) };
+  const around = ancestors(el).find((a) => a.tag === "label");
+  if (around) {
+    const target = attr(around, "for");
+    const holder = target === undefined ? firstIn(around, doc) : idOwner(doc, target);
+    return { kind: "label-elsewhere", id: target ?? "", label: said(around), owner: holder?.tag ?? "" };
+  }
+  const stray = besides(el, doc).find((l) => l.tag === "label" && (attr(l, "for") ?? "") !== "" && !doc.byId.has(attr(l, "for")!));
+  return stray ? { kind: "dangling-for", id: attr(stray, "for")!, label: said(stray) } : undefined;
+}
+
+const axByTree = new WeakMap<AxNode, Map<number, AxNode>>();
+/** The name the browser computed for an element, "" when it exposes the element without one.
+ *  Undefined when the capture does not say: no accessibility tree, or no node for the element. A
+ *  file field is left out, because the browser names it after its own button. */
+export function browserNameOf(el: El, doc: Doc): string | undefined {
+  const tree = doc.signals?.axtree;
+  const ordinal = ordinalsOf(doc).get(el);
+  if (!tree || ordinal === undefined || (el.tag === "input" && (attr(el, "type") ?? "").trim().toLowerCase() === "file")) return undefined;
+  let map = axByTree.get(tree);
+  if (!map) {
+    map = new Map();
+    const todo = [tree];
+    for (let n = todo.pop(); n; n = todo.pop()) {
+      if (n.i !== undefined && !map.has(n.i)) map.set(n.i, n);
+      todo.push(...(n.children ?? []));
+    }
+    axByTree.set(tree, map);
+  }
+  const node = map.get(ordinal);
+  return node && node.tag === el.tag ? (node.name ?? "").trim() : undefined;
+}
+
+/** Where the accessibility tree contradicts the markup: "unexpected" when the browser names a
+ *  field that nothing in the markup labels (its placeholder put aside), "absent" when it exposes
+ *  no name for one that has a label. Neither settles the question alone, so neither accuses. */
+export function labelDisagreement(el: El, doc: Doc): "unexpected" | "absent" | undefined {
+  const name = browserNameOf(el, doc);
+  if (name === undefined) return undefined;
+  const { via } = controlLabel(el, doc);
+  if (via) return name === "" ? "absent" : undefined;
+  return name !== "" && name !== collapse(attr(el, "placeholder") ?? "") ? "unexpected" : undefined;
 }

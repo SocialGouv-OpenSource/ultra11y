@@ -37,6 +37,18 @@ const buttonTest = (p: MsgParams, lang: Lang): string => {
   return lang === "fr" ? ` (test RGAA ${test})` : ` (RGAA test ${test})`;
 };
 
+/** The name the browser computed for the element, appended to the proof when the capture recorded
+ *  it (`ax`, absent otherwise: nothing is then said of a tree nobody read). */
+const axName = (p: MsgParams): Record<Lang, string> =>
+  p.ax === undefined
+    ? { fr: "", en: "" }
+    : p.ax === ""
+      ? { fr: " L'arbre d'accessibilité du navigateur ne lui donne aucun nom.", en: " The browser's accessibility tree gives it no name." }
+      : {
+          fr: ` L'arbre d'accessibilité du navigateur ne lui donne pour nom que son placeholder (« ${p.ax} »).`,
+          en: ` The browser's accessibility tree gives it no name but its placeholder ("${p.ax}").`,
+        };
+
 export const MSG_CATALOG: Record<string, MsgEntry> = {
   // ---- Document rules (src/rules/pdf.ts) ----
   "pdf-untagged": {
@@ -1059,8 +1071,8 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
   // ---- Theme 11 — Forms (src/rules/forms.ts) ----------------------------------
   "control-label-missing": {
     message: {
-      fr: (p) => `Champ de formulaire <${p.tag}> sans étiquette — aucun label associé.`,
-      en: (p) => `Form field <${p.tag}> has no label — no associated label.`,
+      fr: (p) => `Champ de formulaire <${p.tag}> sans étiquette — aucun label associé.${axName(p).fr}`,
+      en: (p) => `Form field <${p.tag}> has no label — no associated label.${axName(p).en}`,
     },
     remediation: {
       fr: () => `Associez un <label for="…"> (ou enveloppez le champ d'un <label>, ou aria-label/aria-labelledby).`,
@@ -1070,21 +1082,61 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
   "control-label-missing.duplicate-id": {
     message: {
       fr: (p) =>
-        `Champ <${p.tag}> sans étiquette : id="${p.id}" est dupliqué, et l'étiquette « ${p.label} » est associée au premier élément qui le porte (<${p.owner}>), pas à ce champ.`,
+        `Champ <${p.tag}> sans étiquette : id="${p.id}" est dupliqué, et l'étiquette « ${p.label} » est associée au premier élément qui le porte (<${p.owner}>), pas à ce champ.${axName(p).fr}`,
       en: (p) =>
-        `Field <${p.tag}> has no label: id="${p.id}" is duplicated, and the label "${p.label}" is associated with the first element carrying it (<${p.owner}>), not with this field.`,
+        `Field <${p.tag}> has no label: id="${p.id}" is duplicated, and the label "${p.label}" is associated with the first element carrying it (<${p.owner}>), not with this field.${axName(p).en}`,
     },
     remediation: {
       fr: () => `Donnez à ce champ un id unique et sa propre étiquette <label for="…">.`,
       en: () => `Give this field a unique id and its own <label for="…">.`,
     },
   },
+  "control-label-missing.silent-label": {
+    message: {
+      fr: (p) =>
+        `Champ <${p.tag}> sans étiquette : la balise <label> qui lui est associée ${p.label ? `est masquée aux technologies d'assistance (« ${p.label} »)` : "est vide"}.${axName(p).fr}`,
+      en: (p) =>
+        `Field <${p.tag}> has no label: the <label> associated with it is ${p.label ? `hidden from assistive technologies ("${p.label}")` : "empty"}.${axName(p).en}`,
+    },
+    remediation: {
+      fr: (p) =>
+        p.label
+          ? `Affichez cette étiquette, ou masquez-la visuellement seulement (classe sr-only), sans display:none, visibility:hidden ni aria-hidden.`
+          : `Écrivez dans ce <label> un texte qui indique la saisie attendue.`,
+      en: (p) =>
+        p.label
+          ? `Show this label, or hide it visually only (an sr-only class), without display:none, visibility:hidden or aria-hidden.`
+          : `Write in this <label> a text that says what to enter.`,
+    },
+  },
+  "control-label-missing.label-elsewhere": {
+    message: {
+      fr: (p) =>
+        `Champ <${p.tag}> sans étiquette : le <label> qui l'entoure (« ${p.label} ») ${p.id ? `désigne for="${p.id}", ${p.owner ? `l'id d'un autre élément (<${p.owner}>)` : "qu'aucun élément ne porte"}` : p.owner ? `est associé au premier champ qu'il contient (<${p.owner}>), pas à celui-ci` : "a un attribut for vide"}.${axName(p).fr}`,
+      en: (p) =>
+        `Field <${p.tag}> has no label: the <label> around it ("${p.label}") ${p.id ? `points at for="${p.id}", ${p.owner ? `the id of another element (<${p.owner}>)` : "which no element carries"}` : p.owner ? `is associated with the first field it contains (<${p.owner}>), not with this one` : "has an empty for attribute"}.${axName(p).en}`,
+    },
+    remediation: {
+      fr: () => `Donnez à ce champ un id unique et une étiquette dont l'attribut for porte cet id.`,
+      en: () => `Give this field a unique id and a label whose for attribute holds that id.`,
+    },
+  },
+  "control-label-missing.dangling-for": {
+    message: {
+      fr: (p) => `Champ <${p.tag}> sans étiquette : le <label> voisin (« ${p.label} ») porte for="${p.id}", qui n'est l'id d'aucun élément.${axName(p).fr}`,
+      en: (p) => `Field <${p.tag}> has no label: the <label> beside it ("${p.label}") has for="${p.id}", which is the id of no element.${axName(p).en}`,
+    },
+    remediation: {
+      fr: () => `Si cette étiquette est la sienne, donnez à l'attribut for la valeur de l'id du champ ; sinon, ajoutez au champ sa propre étiquette.`,
+      en: () => `If this label is meant for it, set its for attribute to the field's id; otherwise, give the field its own label.`,
+    },
+  },
   "control-label-missing.duplicate-reference": {
     message: {
       fr: (p) =>
-        `Champ <${p.tag}> sans étiquette : aria-labelledby désigne id="${p.id}", dupliqué, et atteint le premier élément qui le porte, vide, au lieu de « ${p.meant} ».`,
+        `Champ <${p.tag}> sans étiquette : aria-labelledby désigne id="${p.id}", dupliqué, et atteint le premier élément qui le porte, vide, au lieu de « ${p.meant} ».${axName(p).fr}`,
       en: (p) =>
-        `Field <${p.tag}> has no label: aria-labelledby points at id="${p.id}", which is duplicated, and reaches the first element carrying it, which is empty, instead of "${p.meant}".`,
+        `Field <${p.tag}> has no label: aria-labelledby points at id="${p.id}", which is duplicated, and reaches the first element carrying it, which is empty, instead of "${p.meant}".${axName(p).en}`,
     },
     remediation: {
       fr: (p) => `Donnez un id unique à l'élément qui contient « ${p.meant} » et faites pointer aria-labelledby vers lui.`,
@@ -1139,6 +1191,16 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
     remediation: {
       fr: (p) => `Donnez au champ id="${p.id}", corrigez l'attribut for, ou enveloppez le champ dans le <label>.`,
       en: (p) => `Give the field id="${p.id}", fix the for attribute, or wrap the field inside the <label>.`,
+    },
+  },
+  "label-for-invalid": {
+    message: {
+      fr: (p) => `Code source invalide : <label for="${p.id}"> ne désigne aucun champ de la page (l'attribut for doit porter l'id d'un champ).`,
+      en: (p) => `Invalid source code: <label for="${p.id}"> designates no field of the page (the for attribute must hold the id of a field).`,
+    },
+    remediation: {
+      fr: () => `Donnez à l'attribut for l'id du champ étiqueté, ou retirez-le si l'étiquette entoure son champ.`,
+      en: () => `Set the for attribute to the id of the labelled field, or remove it if the label wraps its field.`,
     },
   },
   "aria-invalid-no-description": {

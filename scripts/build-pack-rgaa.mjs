@@ -138,7 +138,7 @@ const RULE_SC = {
   "h1-missing": ["1.3.1"], "h1-multiple": ["1.3.1"], "heading-order-skip": ["1.3.1"], "html-lang-missing": ["3.1.1"],
   "icon-only-control-unnamed": ["2.4.4", "4.1.2"], "iframe-title-missing": ["4.1.2"], "img-alt-missing": ["1.1.1"], "img-alt-missing-decorative": ["1.1.1"], "img-alt-missing-link": ["1.1.1"], "img-alt-missing-button": ["1.1.1"],
   "inline-lang-change-missing": ["3.1.2"], "input-image-alt-missing": ["1.1.1"], "invalid-aria-role": ["4.1.2"],
-  "label-for-dangling": ["1.3.1"], "lang-invalid": ["3.1.1", "3.1.2"], "layout-table-data-markup": ["1.3.1"],
+  "label-for-dangling": ["1.3.1"], "label-for-invalid": ["4.1.2"], "lang-invalid": ["3.1.1", "3.1.2"], "layout-table-data-markup": ["1.3.1"],
   "link-empty-name": ["2.4.4"], "list-structure": ["1.3.1"], "live-region-conflict": ["4.1.3"], "media-no-track": ["1.2.2"],
   "meta-refresh-redirect": ["2.2.1"], "meta-viewport-zoom-block": ["1.4.4"], "missing-main-landmark": ["1.3.1"],
   "multiple-main-landmark": ["1.3.1"], "rendered-multiple-main": ["1.3.1"], "landmark-redundant": ["1.3.1"], "nav-landmark-missing": ["1.3.1"], "nav-landmark-unnamed": ["1.3.1"],
@@ -333,6 +333,9 @@ const RULE_TO_CRITERIA = {
   // candidate: the user may be warned by a text before it, which the rule cannot see.
   "on-input-context-change": ["7.4"],
   // Theme 8 — document (8.2 valid code, 8.3 default lang, 8.4 lang relevant, 8.5 title, 8.7/8.8 lang changes)
+  // A `for` that is the id of no field of the page is an invalid attribute value (8.2.1). The field
+  // left without a label is a separate question: 11.1.
+  "label-for-invalid": ["8.2"],
   "duplicate-id": ["8.2"], "axe:duplicate-id": ["8.2"], "axe:duplicate-id-aria": ["8.2"], "axe:duplicate-id-active": ["8.2"],
   "html-lang-missing": ["8.3"], "axe:html-has-lang": ["8.3"],
   "document-language-missing": ["8.3"],
@@ -436,6 +439,7 @@ const DECISIVE_RULE_TESTS = {
   "8.2|axe:duplicate-id-aria": ["1"],
   "8.2|axe:duplicate-id-active": ["1"],
   "8.2|duplicate-attribute": ["1"],
+  "8.2|label-for-invalid": ["1"],
   "8.2|invalid-aria-attr": ["1"],
   "8.2|invalid-aria-value": ["1"],
   "8.3|document-language-missing": ["1"],
@@ -497,6 +501,8 @@ const DECISIVE_RATIONALE = {
   // 8.2.1 asks that tags, attributes and attribute VALUES be valid, and its methodology runs the
   // W3C Nu checker, which reports both. The accessibility consequence is a separate question,
   // left to 7.1 as candidate evidence.
+  "8.2|label-for-invalid":
+    "8.2.1 is verified with the W3C Nu checker, which reports as an error a <label for> whose value is not the id of a form control that is not hidden. Whether a field is left without a label is a separate question: 11.1.",
   "8.2|invalid-aria-attr":
     "8.2.1 is verified with the W3C Nu checker, which reports an attribute WAI-ARIA does not define as an error. What it costs assistive technology is a separate question: candidate evidence on 7.1.",
   "8.2|invalid-aria-value":

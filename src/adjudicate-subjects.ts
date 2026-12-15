@@ -37,6 +37,16 @@ import {
   textContent,
 } from "./parse/html.js";
 import { exposureOf, isCapture, isDisplayHidden, isTabStop } from "./exposure.js";
+import {
+  type LabelFailure,
+  browserNameOf,
+  isFormField as isLabelledField,
+  labelDisagreement,
+  labelElementText,
+  labelFailure,
+  labelsOf,
+  speakingLabelsOf,
+} from "./name.js";
 import { parseInlineStyle } from "./color.js";
 import type { Evidence } from "./adjudicate.js";
 import { AXE_WCAG } from "./axe-map.js";
@@ -612,12 +622,37 @@ function embeddedMediaKind(el: El): "temporal" | "non-temporal" | "unknown" {
   return "unknown";
 }
 
+/** The text of the <label> that reaches this very field (src/name.ts), never the one of another
+ *  element that shares its id. In a component, the raw text of the label is shown. */
 function labelFor(doc: Doc, el: El): string {
-  const id = attr(el, "id");
-  const lbl = id ? elementsByTag(doc, "label").find((l) => attr(l, "for") === id) : undefined;
-  if (lbl) return t(lbl, 40);
-  const wrapping = ancestors(el).find((a) => a.tag === "label");
-  return wrapping ? t(wrapping, 40) : "";
+  if (doc.kind === "html") return labelElementText(el, doc).slice(0, 40);
+  const [label] = labelsOf(el, doc);
+  return label ? t(label, 40) : "";
+}
+
+/** What the judge must know of a field's label beyond its attributes: the name the browser gave
+ *  it, which association fails, and where the tree contradicts the markup. "" when there is
+ *  nothing of the kind to say. `finding` is what makes the field a case of its own. */
+function labelEvidence(doc: Doc, el: El): { note: string; finding: string } {
+  const name = browserNameOf(el, doc);
+  // Widgets take their name from their content as well: only the fields a <label> can name are compared.
+  const failure = isLabelledField(el) ? labelFailure(el, doc) : undefined;
+  const said: Record<LabelFailure["kind"], (f: LabelFailure & { id?: string; owner?: string }) => string> = {
+    "duplicate-id": (f) => `the <label for="${f.id}"> "${f.label}" goes to the first holder of that id (<${f.owner}>), not to this field`,
+    "silent-label": (f) => `the associated <label> is ${f.label ? `hidden from assistive technology ("${f.label}")` : "empty"}`,
+    "label-elsewhere": (f) =>
+      `the <label> around this field ("${f.label}") is not its label: ${f.id ? `it has for="${f.id}"` : `it goes to ${f.owner ? `the first field it contains (<${f.owner}>)` : "no field"}`}`,
+    "dangling-for": (f) => `the <label> beside it ("${f.label}") has for="${f.id}", the id of no element`,
+  };
+  const contradiction = isLabelledField(el) ? labelDisagreement(el, doc) : undefined;
+  const finding = [
+    failure ? said[failure.kind](failure) : "",
+    contradiction === "absent" ? "MARKUP AND TREE DISAGREE: the markup labels this field and the browser exposes no name" : "",
+    contradiction === "unexpected" ? "MARKUP AND TREE DISAGREE: the browser exposes a name that no label explains" : "",
+  ]
+    .filter(Boolean)
+    .join("; ");
+  return { note: `${name === undefined ? "" : ` browser-name="${name.slice(0, 80)}"`}${finding ? ` — ${finding}` : ""}`, finding };
 }
 
 const BUTTON_OWNER: Record<ButtonFunction, string> = {
@@ -664,9 +699,7 @@ function labelledByText(doc: Doc, el: El): string | undefined {
  *  is the one place a token has to be attributed across a relationship rather than read off
  *  the element, so it is stated here rather than smuggled into the generic `markupOf`. */
 function labelElementTokens(doc: Doc, el: El): string[] {
-  const id = attr(el, "id");
-  if (id && elementsByTag(doc, "label").some((l) => attr(l, "for") === id)) return ["label"];
-  return ancestors(el).some((a) => a.tag === "label") ? ["label"] : [];
+  return speakingLabelsOf(el, doc).length ? ["label"] : [];
 }
 
 /** The page a snapshot document belongs to (`.ultra11y/pages/<id>/dom.html`), else undefined
@@ -1485,16 +1518,17 @@ export const SUBJECTS: Record<string, Subject> = {
       d.elements.filter(isFormField).map((e) => {
         const native = (CONTROL_TAGS as readonly string[]).includes(e.tag) || FIELD_TAGS.has(e.tag);
         const labelledBy = labelledByText(d, e);
+        const { note, finding } = labelEvidence(d, e);
         return h(
           d,
           e,
-          `<${e.tag}${attr(e, "type") ? ` type="${attr(e, "type")}"` : ""}${native ? "" : ` role="${roleOf(e)}"`}> label="${labelFor(d, e)}" placeholder="${attr(e, "placeholder") ?? ""}" aria-label="${attr(e, "aria-label") ?? ""}" aria-labelledby="${attr(e, "aria-labelledby") ?? ""}"${labelledBy !== undefined ? ` labelledby-text="${labelledBy}"` : ""} title="${attr(e, "title") ?? ""}" required=${attr(e, "required") !== undefined || attr(e, "aria-required") === "true"} describedby="${attr(e, "aria-describedby") ?? ""}"`,
+          `<${e.tag}${attr(e, "type") ? ` type="${attr(e, "type")}"` : ""}${native ? "" : ` role="${roleOf(e)}"`}> label="${labelFor(d, e)}" placeholder="${attr(e, "placeholder") ?? ""}" aria-label="${attr(e, "aria-label") ?? ""}" aria-labelledby="${attr(e, "aria-labelledby") ?? ""}"${labelledBy !== undefined ? ` labelledby-text="${labelledBy}"` : ""} title="${attr(e, "title") ?? ""}" required=${attr(e, "required") !== undefined || attr(e, "aria-required") === "true"} describedby="${attr(e, "aria-describedby") ?? ""}"${note}`,
           // EVERY naming mechanism is part of the identity (#130). The class used to be the
           // `<label>` text and the `name` only, so on a step whose fields are named by
           // `aria-labelledby` — no <label>, no name — every field collapsed into one class with
           // a step-1 `aria-label` field and travelled as its `alsoAt`: the labels 11.2/11.4/11.5
           // are ruled on were never shown.
-          `control|${e.tag}|${attr(e, "type") ?? roleOf(e)}|${labelFor(d, e)}|${attr(e, "name") ?? ""}|${attr(e, "aria-label") ?? ""}|${labelledBy ?? attr(e, "aria-labelledby") ?? ""}|${attr(e, "title") ?? ""}|${attr(e, "placeholder") ?? ""}`,
+          `control|${e.tag}|${attr(e, "type") ?? roleOf(e)}|${labelFor(d, e)}|${attr(e, "name") ?? ""}|${attr(e, "aria-label") ?? ""}|${labelledBy ?? attr(e, "aria-labelledby") ?? ""}|${attr(e, "title") ?? ""}|${attr(e, "placeholder") ?? ""}${finding ? `|${finding}` : ""}`,
           labelElementTokens(d, e),
         );
       }),

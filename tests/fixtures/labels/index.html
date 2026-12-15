@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <title>Catalogue de la médiathèque</title>
+    <style>
+      .etroit { display: none }
+      @media (max-width: 600px) { .etroit { display: block } .large { display: none } }
+      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+      #genere::before { content: "Auteur" }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Catalogue</h1>
+      <!-- The defect: both fields hold the same id, and the label goes to the first, hidden one. -->
+      <form id="etroit" class="etroit"><label for="q">Rechercher</label><input type="search" id="q" name="q"></form>
+      <form id="large" class="large"><input type="search" id="q" name="q"></form>
+      <!-- Labels that nobody sees and that name their field all the same. -->
+      <form><label class="sr-only" for="titre">Titre</label><input type="text" id="titre"></form>
+      <p id="sujet-texte" hidden>Sujet</p><input type="text" id="sujet" aria-labelledby="sujet-texte">
+      <!-- Labels tied to their field that say nothing. -->
+      <form><label for="annee" style="display: none">Année</label><input type="text" id="annee"></form>
+      <form><label for="langue"></label><input type="text" id="langue"></form>
+      <!-- A name the markup does not show, and one the browser drops. -->
+      <form><label id="genere" for="auteur"></label><input type="text" id="auteur"></form>
+      <form><label for="cote"></label><input type="text" id="cote" title="Cote du document"></form>
+      <button type="button" id="ouvrir" onclick="document.getElementById('fenetre').showModal()">Recherche avancée</button>
+      <dialog id="fenetre" aria-label="Recherche avancée">
+        <form><label for="inconnu">Éditeur</label><input type="text" id="editeur"></form>
+        <form><label for="collection">Collection</label><input type="text" id="collection"></form>
+        <button type="button" onclick="this.closest('dialog').close()">Fermer</button>
+      </dialog>
+    </main>
+  </body>
+</html>
