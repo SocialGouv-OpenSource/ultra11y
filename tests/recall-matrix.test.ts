@@ -110,6 +110,7 @@ const PAGE_SEED: Record<string, string> = {
   "document-language-missing": `<!doctype html><html><head><title>t</title></head><body><main><p>Text without language</p></main></body></html>`,
   "html-lang-xml-lang-mismatch": `<!doctype html><html lang="fr" xml:lang="en"><head><title>t</title></head><body><main>x</main></body></html>`,
   "duplicate-attribute": `<!doctype html><html lang="en"><head><title>t</title></head><body><main><p class="a" class="b">x</p></main></body></html>`,
+  "label-for-invalid": `<!doctype html><html lang="en"><head><title>t</title></head><body><main><p id="total">12</p><form><label for="total">Name</label></form></main></body></html>`,
   "lang-invalid": `<!doctype html><html lang="english"><head><title>t</title></head><body><main>x</main></body></html>`,
   "title-missing-empty": `<!doctype html><html lang="en"><head><title></title></head><body><main>x</main></body></html>`,
   "skip-link-target-missing": `<!doctype html><html lang="en"><head><title>t</title></head><body><a href="#gone">Skip</a><div>content, no #gone target</div></body></html>`,

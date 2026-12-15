@@ -10,8 +10,9 @@
 // WHAT THIS IS NOT. It is a simulation from the tree the browser computed, never a run of a real
 // screen reader: it says what is EXPOSED (role, accessible name, value, description, states),
 // not how NVDA or VoiceOver voices it, and it cannot see a reader's own heuristics. So it is
-// evidence for the adjudicator and nothing more — no rule reads it, and nothing here can make a
-// criterion conformant. A page with no `axtree.json` has no `sr.json`, and its criteria keep
+// evidence for the adjudicator. One rule reads it, never to accuse: a field with no label shows the
+// name the browser gave it, and is left to the judge when the two disagree (src/name.ts). Nothing
+// here can make a criterion conformant. A page with no `axtree.json` has no `sr.json`, and its criteria keep
 // whatever the rest of the evidence says.
 //
 // THE JOIN. Every node the tree keeps for a DOM element carries that element's document-order

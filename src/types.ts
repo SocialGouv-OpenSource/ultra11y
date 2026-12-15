@@ -502,9 +502,11 @@ export interface CssDigest {
 }
 
 /** The accessibility tree as the browser computed it. Deliberately loose: producers differ.
- *  `scan` and `journey run` record it from Chromium (src/screen-reader.ts); no rule consumes it —
- *  it rides along as evidence for the agent's adjudication, through the screen-reader digest
- *  derived from it (`sr.json`), rather than driving an automated verdict. */
+ *  `scan` and `journey run` record it from Chromium (src/screen-reader.ts). It rides along as
+ *  evidence for the agent's adjudication, through the screen-reader digest derived from it
+ *  (`sr.json`), and no verdict is drawn from it alone. One rule reads it: the name of a field is
+ *  shown beside a missing label, and one that no label explains withholds the finding
+ *  (src/name.ts `browserNameOf`). */
 export interface AxNode {
   role?: string;
   name?: string;

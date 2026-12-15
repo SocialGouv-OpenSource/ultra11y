@@ -1,15 +1,22 @@
 // Theme 11 — Forms: every field has a programmatic label + group/structure checks.
 import type { Doc, El } from "../parse/html.js";
-import { attr, boundAttr, hasAttr, hasBoundAttr, hasDynamicSpread, descendants, ancestors, visibleText, textContent } from "../parse/html.js";
+import { allIds, attr, boundAttr, hasAttr, hasBoundAttr, hasDynamicSpread, descendants, ancestors, visibleText, textContent } from "../parse/html.js";
 import { isIntrinsic } from "../parse/jsx-bridge.js";
+import { isCapture } from "../exposure.js";
 import {
+  type LabelFailure,
+  browserNameOf,
   controlLabel,
+  holdersOf,
   isFormField,
-  mayInjectContent,
   isNameExempt,
+  labelDisagreement,
+  labelFailure,
   labelledbyResolvesEmpty,
-  labelLostToDuplicateId,
+  labelsOf,
+  mayInjectContent,
   referenceLostToDuplicateId,
+  speakingLabelsOf,
 } from "../name.js";
 import { formOwner } from "../buttons.js";
 import { isValidAutocomplete, CREDENTIAL_FIELDS } from "../autofill.js";
@@ -21,7 +28,7 @@ import { isValidAutocomplete, CREDENTIAL_FIELDS } from "../autofill.js";
 function contentInjected(el: El): boolean {
   return el.children.some((c) => (c.type === "element" && c.tag === "slot") || (c.type === "text" && /\{@render|\{children/.test(c.data)));
 }
-import type { Rule, RuleFinding } from "./rule.js";
+import { type Rule, type RuleFinding, selectorOf, shellBodyInjected } from "./rule.js";
 
 // title/placeholder are NOT real labels for these rules
 const REAL_LABEL = new Set(["for", "wrapping", "aria-label", "aria-labelledby"]);
@@ -49,6 +56,20 @@ function customFieldNamed(el: El, doc: Doc): boolean {
   return (boundAttr(el, "title") ?? "").trim() !== "";
 }
 
+/** Tell one holder of a duplicated id from the others: by the nearest container that has an id of
+ *  its own. The plain hint would designate the first holder, which is not the one at fault. */
+function hintAmongTwins(el: El, doc: Doc): string {
+  const scope = ancestors(el).find((a) => attr(a, "id") && holdersOf(doc, attr(a, "id")!).length === 1);
+  return scope ? `${selectorOf(scope)} ${selectorOf(el)}` : selectorOf(el);
+}
+
+const FAILED_LABEL: Record<LabelFailure["kind"], Pick<RuleFinding, "msgId">> = {
+  "duplicate-id": { msgId: "control-label-missing.duplicate-id" },
+  "silent-label": { msgId: "control-label-missing.silent-label" },
+  "label-elsewhere": { msgId: "control-label-missing.label-elsewhere" },
+  "dangling-for": { msgId: "control-label-missing.dangling-for" },
+};
+
 const controlLabelMissing: Rule = {
   id: "control-label-missing",
   criteria: ["4.1.2"],
@@ -57,22 +78,30 @@ const controlLabelMissing: Rule = {
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
+      // What the browser exposed, when the capture recorded it: part of the proof.
+      const ax = browserNameOf(el, doc);
+      const proof = { tag: el.tag, ...(ax === undefined ? {} : { ax }) };
       if (isCustomTextField(el)) {
-        if (!customFieldNamed(el, doc)) out.push({ criteriaId: "4.1.2", el, msgId: "control-label-missing", params: { tag: el.tag } });
+        if (!ax && !customFieldNamed(el, doc)) out.push({ criteriaId: "4.1.2", el, msgId: "control-label-missing", params: proof });
         continue;
       }
       if (!isFormField(el)) continue;
       if (isNameExempt(el, doc)) continue; // not exposed, or explicitly presentational
-      const lost = labelLostToDuplicateId(el, doc);
-      if (lost) {
-        out.push({ criteriaId: "4.1.2", el, msgId: "control-label-missing.duplicate-id", params: { tag: el.tag, ...lost } });
-        continue;
-      }
-      const { via } = controlLabel(el, doc);
-      if (via && REAL_LABEL.has(via)) continue;
       // title yields an accessible name (accname fallback / WCAG H65) — a weak one, surfaced
       // as a minor control-name-title-only finding, not a blocking "no label".
-      if (via === "title") continue;
+      if (controlLabel(el, doc).via) continue;
+      // The browser found a name the markup does not show (generated content…): the judge is
+      // told of the disagreement, and nothing is proven here.
+      if (labelDisagreement(el, doc)) continue;
+      // A <label> was meant for this field, and does not reach it: the association itself fails,
+      // placeholder or not. A label that merely stands beside it proves nothing by itself.
+      const failure = labelFailure(el, doc);
+      if (failure && failure.kind !== "dangling-for") {
+        const { kind, ...why } = failure;
+        const hint = kind === "duplicate-id" ? { selectorHint: hintAmongTwins(el, doc) } : {};
+        out.push({ criteriaId: "4.1.2", el, ...FAILED_LABEL[kind], params: { ...proof, ...why }, ...hint });
+        continue;
+      }
       // A spread (JSX {...props} / Vue v-bind="…" / Svelte {...rest}) may inject
       // aria-label/aria-labelledby we can't see — don't assert a missing label.
       if (hasDynamicSpread(el)) continue;
@@ -87,15 +116,11 @@ const controlLabelMissing: Rule = {
       if (id === undefined ? hasBoundAttr(el, "id") : id.includes("{")) continue;
       const misled = referenceLostToDuplicateId(el, doc, (attr(el, "aria-labelledby") ?? "").split(/\s+/).filter(Boolean), true);
       if (misled) {
-        out.push({ criteriaId: "4.1.2", el, msgId: "control-label-missing.duplicate-reference", params: { tag: el.tag, ...misled } });
+        out.push({ criteriaId: "4.1.2", el, msgId: "control-label-missing.duplicate-reference", params: { ...proof, ...misled } });
         continue;
       }
-      out.push({
-        criteriaId: "4.1.2",
-        el,
-        msgId: "control-label-missing",
-        params: { tag: el.tag },
-      });
+      if (failure) out.push({ criteriaId: "4.1.2", el, ...FAILED_LABEL["dangling-for"], params: { ...proof, id: failure.id, label: failure.label } });
+      else out.push({ criteriaId: "4.1.2", el, msgId: "control-label-missing", params: proof });
     }
     return out;
   },
@@ -113,6 +138,8 @@ const placeholderAsLabel: Rule = {
       if (!hasAttr(el, "placeholder")) continue;
       const { via } = controlLabel(el, doc);
       if (via && REAL_LABEL.has(via)) continue;
+      const failure = labelFailure(el, doc);
+      if (failure && failure.kind !== "dangling-for") continue; // control-label-missing says which label fails
       out.push({
         criteriaId: "4.1.2",
         el,
@@ -158,22 +185,19 @@ const formFieldMultipleLabels: Rule = {
   severity: "mineur",
   exposure: "at",
   run(doc: Doc): RuleFinding[] {
-    const counts = new Map<string, number>();
-    for (const el of doc.elements) {
-      if (el.tag !== "label") continue;
-      const f = attr(el, "for");
-      if (f) counts.set(f, (counts.get(f) ?? 0) + 1);
-    }
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
       if (!isFormField(el)) continue;
       const id = attr(el, "id");
-      if (id && (counts.get(id) ?? 0) > 1) {
+      // Only the labels that reach this field and say something: the second holder of the id has
+      // none, and an empty or hidden <label> adds nothing to hear.
+      const count = id ? speakingLabelsOf(el, doc).filter((l) => attr(l, "for") === id).length : 0;
+      if (id && count > 1) {
         out.push({
           criteriaId: "4.1.2",
           el,
           msgId: "form-field-multiple-labels",
-          params: { tag: el.tag, count: counts.get(id) ?? 0, id },
+          params: { tag: el.tag, count, id },
         });
       }
     }
@@ -255,6 +279,36 @@ const labelForDangling: Rule = {
         msgId: "label-for-dangling",
         params: { id: f },
       });
+    }
+    return out;
+  },
+};
+
+// RGAA 8.2.1 — « les valeurs d'attributs respectent les règles d'écriture », checked with the W3C
+// Nu checker, which reports a `for` that is not « the ID of a non-hidden form control ». This is
+// about the source of the page, whatever the state shows; what it costs a user is another
+// question, answered on the field (control-label-missing, 11.1). Whole pages only: the field of a
+// component or of a fragment may be rendered by another file. One valid holder of the id is
+// enough, and a custom element may be a form control of its own.
+const FOR_TARGETS = new Set(["button", "input", "meter", "output", "progress", "select", "textarea"]);
+const labelForInvalid: Rule = {
+  id: "label-for-invalid",
+  criteria: ["4.1.2"],
+  severity: "majeur",
+  scope: "page",
+  run(doc: Doc): RuleFinding[] {
+    if (doc.kind !== "html" || (!isCapture(doc) && shellBodyInjected(doc))) return [];
+    const inert = (el: El): boolean => ancestors(el).some((a) => a.tag === "template");
+    const targets = new Set<string>();
+    for (const { id, el } of allIds(doc)) {
+      const hiddenInput = el.tag === "input" && (attr(el, "type") ?? "").trim().toLowerCase() === "hidden";
+      if ((FOR_TARGETS.has(el.tag) && !hiddenInput) || el.tag.includes("-")) targets.add(id);
+    }
+    const out: RuleFinding[] = [];
+    for (const el of doc.elements) {
+      const id = el.tag === "label" ? (attr(el, "for") ?? "").trim() : "";
+      if (!id || /[{<%]/.test(id) || targets.has(id) || inert(el)) continue; // empty, or a template expression
+      out.push({ criteriaId: "4.1.2", el, msgId: "label-for-invalid", params: { id } });
     }
     return out;
   },
@@ -534,11 +588,8 @@ function tokenize(s: string): string[] {
     .filter(Boolean);
 }
 function fieldText(el: El, doc: Doc): string {
-  const id = attr(el, "id");
-  const forLabel = id ? doc.elements.find((e) => e.tag === "label" && attr(e, "for") === id) : undefined;
-  const wrapping = ancestors(el).find((a) => a.tag === "label");
-  const labelText = forLabel ? textContent(forLabel) : wrapping ? textContent(wrapping) : "";
-  return `${attr(el, "name") ?? ""} ${attr(el, "id") ?? ""} ${labelText}`;
+  const [label] = labelsOf(el, doc);
+  return `${attr(el, "name") ?? ""} ${attr(el, "id") ?? ""} ${label ? textContent(label) : ""}`;
 }
 function isDateField(el: El, doc: Doc): boolean {
   if (el.tag !== "input") return false;
@@ -664,6 +715,7 @@ export const formsRules: Rule[] = [
   formFieldMultipleLabels,
   selectHasOption,
   labelForDangling,
+  labelForInvalid,
   ariaInvalidNoDescription,
   errorNotAssociated,
   fieldPurposeIncomplete,

@@ -4053,6 +4053,7 @@ Note: For this success criterion, "the same order relative to other page content
         "control-label-missing",
         "placeholder-as-label",
         "form-field-multiple-labels",
+        "label-for-invalid",
         "select-has-option",
         "button-empty-name",
         "form-button-empty-name",
@@ -26283,6 +26284,10 @@ var buttonTest = (p2, lang) => {
   const test = p2.fn === "submit" || p2.fn === "reset" ? "11.9.1" : "7.1.1";
   return lang === "fr" ? ` (test RGAA ${test})` : ` (RGAA test ${test})`;
 };
+var axName = (p2) => p2.ax === void 0 ? { fr: "", en: "" } : p2.ax === "" ? { fr: " L'arbre d'accessibilit\xE9 du navigateur ne lui donne aucun nom.", en: " The browser's accessibility tree gives it no name." } : {
+  fr: ` L'arbre d'accessibilit\xE9 du navigateur ne lui donne pour nom que son placeholder (\xAB ${p2.ax} \xBB).`,
+  en: ` The browser's accessibility tree gives it no name but its placeholder ("${p2.ax}").`
+};
 var MSG_CATALOG = {
   // ---- Document rules (src/rules/pdf.ts) ----
   "pdf-untagged": {
@@ -27201,8 +27206,8 @@ var MSG_CATALOG = {
   // ---- Theme 11 — Forms (src/rules/forms.ts) ----------------------------------
   "control-label-missing": {
     message: {
-      fr: (p2) => `Champ de formulaire <${p2.tag}> sans \xE9tiquette \u2014 aucun label associ\xE9.`,
-      en: (p2) => `Form field <${p2.tag}> has no label \u2014 no associated label.`
+      fr: (p2) => `Champ de formulaire <${p2.tag}> sans \xE9tiquette \u2014 aucun label associ\xE9.${axName(p2).fr}`,
+      en: (p2) => `Form field <${p2.tag}> has no label \u2014 no associated label.${axName(p2).en}`
     },
     remediation: {
       fr: () => `Associez un <label for="\u2026"> (ou enveloppez le champ d'un <label>, ou aria-label/aria-labelledby).`,
@@ -27211,18 +27216,48 @@ var MSG_CATALOG = {
   },
   "control-label-missing.duplicate-id": {
     message: {
-      fr: (p2) => `Champ <${p2.tag}> sans \xE9tiquette : id="${p2.id}" est dupliqu\xE9, et l'\xE9tiquette \xAB ${p2.label} \xBB est associ\xE9e au premier \xE9l\xE9ment qui le porte (<${p2.owner}>), pas \xE0 ce champ.`,
-      en: (p2) => `Field <${p2.tag}> has no label: id="${p2.id}" is duplicated, and the label "${p2.label}" is associated with the first element carrying it (<${p2.owner}>), not with this field.`
+      fr: (p2) => `Champ <${p2.tag}> sans \xE9tiquette : id="${p2.id}" est dupliqu\xE9, et l'\xE9tiquette \xAB ${p2.label} \xBB est associ\xE9e au premier \xE9l\xE9ment qui le porte (<${p2.owner}>), pas \xE0 ce champ.${axName(p2).fr}`,
+      en: (p2) => `Field <${p2.tag}> has no label: id="${p2.id}" is duplicated, and the label "${p2.label}" is associated with the first element carrying it (<${p2.owner}>), not with this field.${axName(p2).en}`
     },
     remediation: {
       fr: () => `Donnez \xE0 ce champ un id unique et sa propre \xE9tiquette <label for="\u2026">.`,
       en: () => `Give this field a unique id and its own <label for="\u2026">.`
     }
   },
+  "control-label-missing.silent-label": {
+    message: {
+      fr: (p2) => `Champ <${p2.tag}> sans \xE9tiquette : la balise <label> qui lui est associ\xE9e ${p2.label ? `est masqu\xE9e aux technologies d'assistance (\xAB ${p2.label} \xBB)` : "est vide"}.${axName(p2).fr}`,
+      en: (p2) => `Field <${p2.tag}> has no label: the <label> associated with it is ${p2.label ? `hidden from assistive technologies ("${p2.label}")` : "empty"}.${axName(p2).en}`
+    },
+    remediation: {
+      fr: (p2) => p2.label ? `Affichez cette \xE9tiquette, ou masquez-la visuellement seulement (classe sr-only), sans display:none, visibility:hidden ni aria-hidden.` : `\xC9crivez dans ce <label> un texte qui indique la saisie attendue.`,
+      en: (p2) => p2.label ? `Show this label, or hide it visually only (an sr-only class), without display:none, visibility:hidden or aria-hidden.` : `Write in this <label> a text that says what to enter.`
+    }
+  },
+  "control-label-missing.label-elsewhere": {
+    message: {
+      fr: (p2) => `Champ <${p2.tag}> sans \xE9tiquette : le <label> qui l'entoure (\xAB ${p2.label} \xBB) ${p2.id ? `d\xE9signe for="${p2.id}", ${p2.owner ? `l'id d'un autre \xE9l\xE9ment (<${p2.owner}>)` : "qu'aucun \xE9l\xE9ment ne porte"}` : p2.owner ? `est associ\xE9 au premier champ qu'il contient (<${p2.owner}>), pas \xE0 celui-ci` : "a un attribut for vide"}.${axName(p2).fr}`,
+      en: (p2) => `Field <${p2.tag}> has no label: the <label> around it ("${p2.label}") ${p2.id ? `points at for="${p2.id}", ${p2.owner ? `the id of another element (<${p2.owner}>)` : "which no element carries"}` : p2.owner ? `is associated with the first field it contains (<${p2.owner}>), not with this one` : "has an empty for attribute"}.${axName(p2).en}`
+    },
+    remediation: {
+      fr: () => `Donnez \xE0 ce champ un id unique et une \xE9tiquette dont l'attribut for porte cet id.`,
+      en: () => `Give this field a unique id and a label whose for attribute holds that id.`
+    }
+  },
+  "control-label-missing.dangling-for": {
+    message: {
+      fr: (p2) => `Champ <${p2.tag}> sans \xE9tiquette : le <label> voisin (\xAB ${p2.label} \xBB) porte for="${p2.id}", qui n'est l'id d'aucun \xE9l\xE9ment.${axName(p2).fr}`,
+      en: (p2) => `Field <${p2.tag}> has no label: the <label> beside it ("${p2.label}") has for="${p2.id}", which is the id of no element.${axName(p2).en}`
+    },
+    remediation: {
+      fr: () => `Si cette \xE9tiquette est la sienne, donnez \xE0 l'attribut for la valeur de l'id du champ ; sinon, ajoutez au champ sa propre \xE9tiquette.`,
+      en: () => `If this label is meant for it, set its for attribute to the field's id; otherwise, give the field its own label.`
+    }
+  },
   "control-label-missing.duplicate-reference": {
     message: {
-      fr: (p2) => `Champ <${p2.tag}> sans \xE9tiquette : aria-labelledby d\xE9signe id="${p2.id}", dupliqu\xE9, et atteint le premier \xE9l\xE9ment qui le porte, vide, au lieu de \xAB ${p2.meant} \xBB.`,
-      en: (p2) => `Field <${p2.tag}> has no label: aria-labelledby points at id="${p2.id}", which is duplicated, and reaches the first element carrying it, which is empty, instead of "${p2.meant}".`
+      fr: (p2) => `Champ <${p2.tag}> sans \xE9tiquette : aria-labelledby d\xE9signe id="${p2.id}", dupliqu\xE9, et atteint le premier \xE9l\xE9ment qui le porte, vide, au lieu de \xAB ${p2.meant} \xBB.${axName(p2).fr}`,
+      en: (p2) => `Field <${p2.tag}> has no label: aria-labelledby points at id="${p2.id}", which is duplicated, and reaches the first element carrying it, which is empty, instead of "${p2.meant}".${axName(p2).en}`
     },
     remediation: {
       fr: (p2) => `Donnez un id unique \xE0 l'\xE9l\xE9ment qui contient \xAB ${p2.meant} \xBB et faites pointer aria-labelledby vers lui.`,
@@ -27277,6 +27312,16 @@ var MSG_CATALOG = {
     remediation: {
       fr: (p2) => `Donnez au champ id="${p2.id}", corrigez l'attribut for, ou enveloppez le champ dans le <label>.`,
       en: (p2) => `Give the field id="${p2.id}", fix the for attribute, or wrap the field inside the <label>.`
+    }
+  },
+  "label-for-invalid": {
+    message: {
+      fr: (p2) => `Code source invalide : <label for="${p2.id}"> ne d\xE9signe aucun champ de la page (l'attribut for doit porter l'id d'un champ).`,
+      en: (p2) => `Invalid source code: <label for="${p2.id}"> designates no field of the page (the for attribute must hold the id of a field).`
+    },
+    remediation: {
+      fr: () => `Donnez \xE0 l'attribut for l'id du champ \xE9tiquet\xE9, ou retirez-le si l'\xE9tiquette entoure son champ.`,
+      en: () => `Set the for attribute to the id of the labelled field, or remove it if the label wraps its field.`
     }
   },
   "aria-invalid-no-description": {
@@ -31977,7 +32022,8 @@ var rgaa_default = {
           "duplicate-attribute",
           "duplicate-id",
           "invalid-aria-attr",
-          "invalid-aria-value"
+          "invalid-aria-value",
+          "label-for-invalid"
         ]
       },
       normativeTreatment: {
@@ -32044,6 +32090,12 @@ var rgaa_default = {
             tests: ["1"],
             effect: "decisive-nc",
             rationale: "8.2.1 is verified with the W3C Nu checker, which reports an ARIA value outside the attribute's grammar, or a required reference to no element, as an error. What it costs assistive technology is a separate question: candidate evidence on 7.1."
+          },
+          {
+            id: "label-for-invalid",
+            tests: ["1"],
+            effect: "decisive-nc",
+            rationale: "8.2.1 is verified with the W3C Nu checker, which reports as an error a <label for> whose value is not the id of a form control that is not hidden. Whether a field is left without a label is a separate question: 11.1."
           }
         ]
       }
@@ -36588,13 +36640,14 @@ function labelledbyResolvesEmpty(el, doc) {
   }
   return true;
 }
-function nameFromContent(el, doc, includeHiddenSubtree = false) {
+function nameFromContent(el, doc, includeHiddenSubtree = false, except) {
   let out = "";
   const walk4 = (n) => {
     if (n.type === "text") {
       out += n.data;
       return;
     }
+    if (n === except) return;
     if (!includeHiddenSubtree && (hidesSubtree(n, doc) || attr(n, "aria-hidden") === "true")) return;
     if (!isPresentational(n)) {
       const own = (attr(n, "aria-label") ?? "").trim();
@@ -36703,16 +36756,7 @@ function idHolders(doc) {
   }
   return map;
 }
-function labelLostToDuplicateId(el, doc) {
-  const id = attr(el, "id");
-  const owner = id ? doc.byId.get(id) : void 0;
-  if (!id || !owner || owner === el || doc.kind !== "html" || inTemplate(el) || inTemplate(owner)) return void 0;
-  if (controlLabel(el, doc).via !== "for" || (attr(el, "title") ?? "").trim()) return void 0;
-  const wrapper = ancestors(el).find((a2) => a2.tag === "label");
-  if (wrapper && !hasAttr(wrapper, "for")) return void 0;
-  const label = doc.elements.find((e) => e.tag === "label" && attr(e, "for") === id);
-  return { id, label: nameFromContent(label, doc), owner: owner.tag };
-}
+var holdersOf = (doc, id) => idHolders(doc).get(id) ?? [];
 function referenceLostToDuplicateId(el, doc, ids2, nameless) {
   if (doc.kind !== "html" || inTemplate(el) || isHiddenFromAT(el, doc)) return void 0;
   const inside = (e) => ancestors(e).includes(el);
@@ -36763,17 +36807,109 @@ function isFormField(el) {
   }
   return true;
 }
+var LABELABLE = /* @__PURE__ */ new Set(["button", "input", "meter", "output", "progress", "select", "textarea"]);
+var isLabelable = (el) => LABELABLE.has(el.tag) && !(el.tag === "input" && (attr(el, "type") ?? "").trim().toLowerCase() === "hidden");
+function firstIn(label, doc) {
+  const at = ordinalsOf2(doc);
+  return descendants(label).filter(isLabelable).sort((a2, b) => at.get(a2) - at.get(b))[0];
+}
+var DIRECTIVE = /^(?:[:@*[(#]|v-|x-|ng-|data-ng-|data-bind|th:|data-i18n|i18n)/i;
+var isTemplated = (label, doc) => !isCapture(doc) && ([label, ...descendants(label)].some((e) => Object.keys(e.attribs).some((k) => DIRECTIVE.test(k))) || /\{[{%#]|<%/.test(textContent(label)));
+var labelsForByDoc = /* @__PURE__ */ new WeakMap();
+function labelsForId(doc, id) {
+  let map = labelsForByDoc.get(doc);
+  if (!map) {
+    map = /* @__PURE__ */ new Map();
+    for (const el of doc.elements) {
+      const target = el.tag === "label" ? attr(el, "for") : void 0;
+      if (!target) continue;
+      const held = map.get(target);
+      if (held) held.push(el);
+      else map.set(target, [el]);
+    }
+    labelsForByDoc.set(doc, map);
+  }
+  return map.get(id) ?? [];
+}
+var idOwner = (doc, id) => holdersOf(doc, id).find((e) => !inTemplate(e));
+var isSettled = (el, doc) => doc.kind === "html" && !inTemplate(el);
+function labelsOf(el, doc) {
+  const id = attr(el, "id");
+  const byId2 = id ? labelsForId(doc, id) : [];
+  const around = ancestors(el).filter((a2) => a2.tag === "label" && !byId2.includes(a2));
+  if (!isSettled(el, doc)) return [...byId2, ...around];
+  return [
+    ...id && idOwner(doc, id) === el ? byId2.filter((l) => !inTemplate(l)) : [],
+    ...around.filter((l) => !hasAttr(l, "for") && (firstIn(l, doc) === el || isTemplated(l, doc)))
+  ];
+}
+var isSilenced = (label, el, doc) => !isHiddenFromAT(el, doc) && (isDisplayHidden(label, doc) || [label, ...ancestors(label)].some((a2) => attr(a2, "aria-hidden") === "true"));
+function labelText(label, el, doc) {
+  if (isSilenced(label, el, doc)) return "";
+  return ariaLabelledbyText(label, doc) || (attr(label, "aria-label") ?? "").trim() || nameFromContent(label, doc, false, el) || (attr(label, "title") ?? "").trim();
+}
+var labelSpeaks = (label, el, doc) => !isSettled(el, doc) || labelText(label, el, doc) !== "" || !isSilenced(label, el, doc) && (isTemplated(label, doc) || descendants(label).some((d2) => d2.tag === "slot" || /[A-Z-]/.test(d2.tag)));
+var labelElementText = (el, doc) => collapse(
+  labelsOf(el, doc).map((l) => labelText(l, el, doc)).join(" ")
+);
+var speakingLabelsOf = (el, doc) => labelsOf(el, doc).filter((l) => labelSpeaks(l, el, doc));
 function controlLabel(el, doc) {
   if (attr(el, "aria-labelledby") && ariaLabelledbyText(el, doc) || labelledbyIsDynamic(el)) return { hasLabel: true, via: "aria-labelledby" };
   if ((boundAttr(el, "aria-label") ?? "").trim()) return { hasLabel: true, via: "aria-label" };
-  const id = attr(el, "id");
-  if (id) {
-    const lbl = doc.elements.find((e) => e.tag === "label" && attr(e, "for") === id);
-    if (lbl) return { hasLabel: true, via: "for" };
-  }
-  if (ancestors(el).some((a2) => a2.tag === "label")) return { hasLabel: true, via: "wrapping" };
+  const [label] = speakingLabelsOf(el, doc);
+  if (label) return { hasLabel: true, via: attr(label, "for") && attr(label, "for") === attr(el, "id") ? "for" : "wrapping" };
   if ((attr(el, "title") ?? "").trim()) return { hasLabel: true, via: "title" };
   return { hasLabel: false, via: null };
+}
+function besides(el, doc) {
+  const at = ordinalsOf2(doc).get(el);
+  let before = doc.elements[at - 1];
+  while (before && before.parent !== el.parent) before = before.parent;
+  const after = doc.elements[at + 1 + descendants(el).length];
+  return [before, after].filter((e) => !!e && e.parent === el.parent);
+}
+function labelFailure(el, doc) {
+  if (!isSettled(el, doc) || controlLabel(el, doc).via) return void 0;
+  const id = attr(el, "id");
+  const said = (l) => nameFromContent(l, doc, false, el).slice(0, 80);
+  const owner = id ? idOwner(doc, id) : void 0;
+  const meant = id && owner !== el ? labelsForId(doc, id).find((l) => !inTemplate(l)) : void 0;
+  if (id && owner && meant) return { kind: "duplicate-id", id, label: said(meant), owner: owner.tag };
+  const [silent] = labelsOf(el, doc);
+  if (silent) return { kind: "silent-label", label: said(silent) };
+  const around = ancestors(el).find((a2) => a2.tag === "label");
+  if (around) {
+    const target = attr(around, "for");
+    const holder = target === void 0 ? firstIn(around, doc) : idOwner(doc, target);
+    return { kind: "label-elsewhere", id: target ?? "", label: said(around), owner: holder?.tag ?? "" };
+  }
+  const stray = besides(el, doc).find((l) => l.tag === "label" && (attr(l, "for") ?? "") !== "" && !doc.byId.has(attr(l, "for")));
+  return stray ? { kind: "dangling-for", id: attr(stray, "for"), label: said(stray) } : void 0;
+}
+var axByTree = /* @__PURE__ */ new WeakMap();
+function browserNameOf(el, doc) {
+  const tree = doc.signals?.axtree;
+  const ordinal = ordinalsOf2(doc).get(el);
+  if (!tree || ordinal === void 0 || el.tag === "input" && (attr(el, "type") ?? "").trim().toLowerCase() === "file") return void 0;
+  let map = axByTree.get(tree);
+  if (!map) {
+    map = /* @__PURE__ */ new Map();
+    const todo = [tree];
+    for (let n = todo.pop(); n; n = todo.pop()) {
+      if (n.i !== void 0 && !map.has(n.i)) map.set(n.i, n);
+      todo.push(...n.children ?? []);
+    }
+    axByTree.set(tree, map);
+  }
+  const node = map.get(ordinal);
+  return node && node.tag === el.tag ? (node.name ?? "").trim() : void 0;
+}
+function labelDisagreement(el, doc) {
+  const name = browserNameOf(el, doc);
+  if (name === void 0) return void 0;
+  const { via } = controlLabel(el, doc);
+  if (via) return name === "" ? "absent" : void 0;
+  return name !== "" && name !== collapse(attr(el, "placeholder") ?? "") ? "unexpected" : void 0;
 }
 
 // src/rules/links.ts
@@ -36964,9 +37100,7 @@ var fieldLabelInNameMismatch = {
       if (!isFormField(el) || hiddenInSource(el, doc) || hasDynamicSpread(el)) continue;
       const ariaLabel = (attr(el, "aria-label") ?? "").trim();
       if (!ariaLabel || ariaLabel.includes("{") || hasAttr(el, "aria-labelledby") || hasBoundAttr(el, "aria-labelledby")) continue;
-      const id = attr(el, "id");
-      const forLabel = id && !id.includes("{") ? doc.elements.find((e) => e.tag === "label" && attr(e, "for") === id) : void 0;
-      const label = forLabel ?? ancestors(el).find((a2) => a2.tag === "label");
+      const label = labelsOf(el, doc).find((l) => !(attr(l, "for") ?? "").includes("{"));
       if (!label || isHiddenFromAT(label, doc)) continue;
       if (descendants(label).some((d2) => d2.tag === "slot" || d2.tag !== "#fragment" && !isIntrinsic(d2.tag))) continue;
       const visible2 = primaryLabelText(label, doc);
@@ -38269,11 +38403,26 @@ function embeddedMediaKind(el) {
   return "unknown";
 }
 function labelFor(doc, el) {
-  const id = attr(el, "id");
-  const lbl = id ? elementsByTag(doc, "label").find((l) => attr(l, "for") === id) : void 0;
-  if (lbl) return t(lbl, 40);
-  const wrapping = ancestors(el).find((a2) => a2.tag === "label");
-  return wrapping ? t(wrapping, 40) : "";
+  if (doc.kind === "html") return labelElementText(el, doc).slice(0, 40);
+  const [label] = labelsOf(el, doc);
+  return label ? t(label, 40) : "";
+}
+function labelEvidence(doc, el) {
+  const name = browserNameOf(el, doc);
+  const failure = isFormField(el) ? labelFailure(el, doc) : void 0;
+  const said = {
+    "duplicate-id": (f2) => `the <label for="${f2.id}"> "${f2.label}" goes to the first holder of that id (<${f2.owner}>), not to this field`,
+    "silent-label": (f2) => `the associated <label> is ${f2.label ? `hidden from assistive technology ("${f2.label}")` : "empty"}`,
+    "label-elsewhere": (f2) => `the <label> around this field ("${f2.label}") is not its label: ${f2.id ? `it has for="${f2.id}"` : `it goes to ${f2.owner ? `the first field it contains (<${f2.owner}>)` : "no field"}`}`,
+    "dangling-for": (f2) => `the <label> beside it ("${f2.label}") has for="${f2.id}", the id of no element`
+  };
+  const contradiction = isFormField(el) ? labelDisagreement(el, doc) : void 0;
+  const finding = [
+    failure ? said[failure.kind](failure) : "",
+    contradiction === "absent" ? "MARKUP AND TREE DISAGREE: the markup labels this field and the browser exposes no name" : "",
+    contradiction === "unexpected" ? "MARKUP AND TREE DISAGREE: the browser exposes a name that no label explains" : ""
+  ].filter(Boolean).join("; ");
+  return { note: `${name === void 0 ? "" : ` browser-name="${name.slice(0, 80)}"`}${finding ? ` \u2014 ${finding}` : ""}`, finding };
 }
 var BUTTON_OWNER = {
   submit: "submits its form: RGAA 11.9",
@@ -38303,9 +38452,7 @@ function labelledByText(doc, el) {
   return parts.map((p2) => rt(doc, p2, 60)).join(" ").slice(0, 80);
 }
 function labelElementTokens(doc, el) {
-  const id = attr(el, "id");
-  if (id && elementsByTag(doc, "label").some((l) => attr(l, "for") === id)) return ["label"];
-  return ancestors(el).some((a2) => a2.tag === "label") ? ["label"] : [];
+  return speakingLabelsOf(el, doc).length ? ["label"] : [];
 }
 function pageOfDoc(file) {
   const m3 = /(?:^|\/)\.ultra11y\/pages\/([^/]+)\//.exec(file.replace(/\\/g, "/"));
@@ -38854,16 +39001,17 @@ var SUBJECTS = {
     (d2) => d2.elements.filter(isFormField2).map((e) => {
       const native = CONTROL_TAGS.includes(e.tag) || FIELD_TAGS2.has(e.tag);
       const labelledBy = labelledByText(d2, e);
+      const { note, finding } = labelEvidence(d2, e);
       return h(
         d2,
         e,
-        `<${e.tag}${attr(e, "type") ? ` type="${attr(e, "type")}"` : ""}${native ? "" : ` role="${roleOf2(e)}"`}> label="${labelFor(d2, e)}" placeholder="${attr(e, "placeholder") ?? ""}" aria-label="${attr(e, "aria-label") ?? ""}" aria-labelledby="${attr(e, "aria-labelledby") ?? ""}"${labelledBy !== void 0 ? ` labelledby-text="${labelledBy}"` : ""} title="${attr(e, "title") ?? ""}" required=${attr(e, "required") !== void 0 || attr(e, "aria-required") === "true"} describedby="${attr(e, "aria-describedby") ?? ""}"`,
+        `<${e.tag}${attr(e, "type") ? ` type="${attr(e, "type")}"` : ""}${native ? "" : ` role="${roleOf2(e)}"`}> label="${labelFor(d2, e)}" placeholder="${attr(e, "placeholder") ?? ""}" aria-label="${attr(e, "aria-label") ?? ""}" aria-labelledby="${attr(e, "aria-labelledby") ?? ""}"${labelledBy !== void 0 ? ` labelledby-text="${labelledBy}"` : ""} title="${attr(e, "title") ?? ""}" required=${attr(e, "required") !== void 0 || attr(e, "aria-required") === "true"} describedby="${attr(e, "aria-describedby") ?? ""}"${note}`,
         // EVERY naming mechanism is part of the identity (#130). The class used to be the
         // `<label>` text and the `name` only, so on a step whose fields are named by
         // `aria-labelledby` — no <label>, no name — every field collapsed into one class with
         // a step-1 `aria-label` field and travelled as its `alsoAt`: the labels 11.2/11.4/11.5
         // are ruled on were never shown.
-        `control|${e.tag}|${attr(e, "type") ?? roleOf2(e)}|${labelFor(d2, e)}|${attr(e, "name") ?? ""}|${attr(e, "aria-label") ?? ""}|${labelledBy ?? attr(e, "aria-labelledby") ?? ""}|${attr(e, "title") ?? ""}|${attr(e, "placeholder") ?? ""}`,
+        `control|${e.tag}|${attr(e, "type") ?? roleOf2(e)}|${labelFor(d2, e)}|${attr(e, "name") ?? ""}|${attr(e, "aria-label") ?? ""}|${labelledBy ?? attr(e, "aria-labelledby") ?? ""}|${attr(e, "title") ?? ""}|${attr(e, "placeholder") ?? ""}${finding ? `|${finding}` : ""}`,
         labelElementTokens(d2, e)
       );
     })
@@ -42197,6 +42345,16 @@ function customFieldNamed(el, doc) {
   if ((boundAttr(el, "aria-label") ?? "").trim()) return true;
   return (boundAttr(el, "title") ?? "").trim() !== "";
 }
+function hintAmongTwins(el, doc) {
+  const scope = ancestors(el).find((a2) => attr(a2, "id") && holdersOf(doc, attr(a2, "id")).length === 1);
+  return scope ? `${selectorOf(scope)} ${selectorOf(el)}` : selectorOf(el);
+}
+var FAILED_LABEL = {
+  "duplicate-id": { msgId: "control-label-missing.duplicate-id" },
+  "silent-label": { msgId: "control-label-missing.silent-label" },
+  "label-elsewhere": { msgId: "control-label-missing.label-elsewhere" },
+  "dangling-for": { msgId: "control-label-missing.dangling-for" }
+};
 var controlLabelMissing = {
   id: "control-label-missing",
   criteria: ["4.1.2"],
@@ -42205,35 +42363,34 @@ var controlLabelMissing = {
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
+      const ax = browserNameOf(el, doc);
+      const proof = { tag: el.tag, ...ax === void 0 ? {} : { ax } };
       if (isCustomTextField(el)) {
-        if (!customFieldNamed(el, doc)) out.push({ criteriaId: "4.1.2", el, msgId: "control-label-missing", params: { tag: el.tag } });
+        if (!ax && !customFieldNamed(el, doc)) out.push({ criteriaId: "4.1.2", el, msgId: "control-label-missing", params: proof });
         continue;
       }
       if (!isFormField(el)) continue;
       if (isNameExempt(el, doc)) continue;
-      const lost = labelLostToDuplicateId(el, doc);
-      if (lost) {
-        out.push({ criteriaId: "4.1.2", el, msgId: "control-label-missing.duplicate-id", params: { tag: el.tag, ...lost } });
+      if (controlLabel(el, doc).via) continue;
+      if (labelDisagreement(el, doc)) continue;
+      const failure = labelFailure(el, doc);
+      if (failure && failure.kind !== "dangling-for") {
+        const { kind, ...why } = failure;
+        const hint = kind === "duplicate-id" ? { selectorHint: hintAmongTwins(el, doc) } : {};
+        out.push({ criteriaId: "4.1.2", el, ...FAILED_LABEL[kind], params: { ...proof, ...why }, ...hint });
         continue;
       }
-      const { via } = controlLabel(el, doc);
-      if (via && REAL_LABEL.has(via)) continue;
-      if (via === "title") continue;
       if (hasDynamicSpread(el)) continue;
       if (hasAttr(el, "placeholder")) continue;
       const id = attr(el, "id");
       if (id === void 0 ? hasBoundAttr(el, "id") : id.includes("{")) continue;
       const misled = referenceLostToDuplicateId(el, doc, (attr(el, "aria-labelledby") ?? "").split(/\s+/).filter(Boolean), true);
       if (misled) {
-        out.push({ criteriaId: "4.1.2", el, msgId: "control-label-missing.duplicate-reference", params: { tag: el.tag, ...misled } });
+        out.push({ criteriaId: "4.1.2", el, msgId: "control-label-missing.duplicate-reference", params: { ...proof, ...misled } });
         continue;
       }
-      out.push({
-        criteriaId: "4.1.2",
-        el,
-        msgId: "control-label-missing",
-        params: { tag: el.tag }
-      });
+      if (failure) out.push({ criteriaId: "4.1.2", el, ...FAILED_LABEL["dangling-for"], params: { ...proof, id: failure.id, label: failure.label } });
+      else out.push({ criteriaId: "4.1.2", el, msgId: "control-label-missing", params: proof });
     }
     return out;
   }
@@ -42250,6 +42407,8 @@ var placeholderAsLabel = {
       if (!hasAttr(el, "placeholder")) continue;
       const { via } = controlLabel(el, doc);
       if (via && REAL_LABEL.has(via)) continue;
+      const failure = labelFailure(el, doc);
+      if (failure && failure.kind !== "dangling-for") continue;
       out.push({
         criteriaId: "4.1.2",
         el,
@@ -42289,22 +42448,17 @@ var formFieldMultipleLabels = {
   severity: "mineur",
   exposure: "at",
   run(doc) {
-    const counts = /* @__PURE__ */ new Map();
-    for (const el of doc.elements) {
-      if (el.tag !== "label") continue;
-      const f2 = attr(el, "for");
-      if (f2) counts.set(f2, (counts.get(f2) ?? 0) + 1);
-    }
     const out = [];
     for (const el of doc.elements) {
       if (!isFormField(el)) continue;
       const id = attr(el, "id");
-      if (id && (counts.get(id) ?? 0) > 1) {
+      const count = id ? speakingLabelsOf(el, doc).filter((l) => attr(l, "for") === id).length : 0;
+      if (id && count > 1) {
         out.push({
           criteriaId: "4.1.2",
           el,
           msgId: "form-field-multiple-labels",
-          params: { tag: el.tag, count: counts.get(id) ?? 0, id }
+          params: { tag: el.tag, count, id }
         });
       }
     }
@@ -42369,6 +42523,29 @@ var labelForDangling = {
         msgId: "label-for-dangling",
         params: { id: f2 }
       });
+    }
+    return out;
+  }
+};
+var FOR_TARGETS = /* @__PURE__ */ new Set(["button", "input", "meter", "output", "progress", "select", "textarea"]);
+var labelForInvalid = {
+  id: "label-for-invalid",
+  criteria: ["4.1.2"],
+  severity: "majeur",
+  scope: "page",
+  run(doc) {
+    if (doc.kind !== "html" || !isCapture(doc) && shellBodyInjected(doc)) return [];
+    const inert = (el) => ancestors(el).some((a2) => a2.tag === "template");
+    const targets = /* @__PURE__ */ new Set();
+    for (const { id, el } of allIds(doc)) {
+      const hiddenInput = el.tag === "input" && (attr(el, "type") ?? "").trim().toLowerCase() === "hidden";
+      if (FOR_TARGETS.has(el.tag) && !hiddenInput || el.tag.includes("-")) targets.add(id);
+    }
+    const out = [];
+    for (const el of doc.elements) {
+      const id = el.tag === "label" ? (attr(el, "for") ?? "").trim() : "";
+      if (!id || /[{<%]/.test(id) || targets.has(id) || inert(el)) continue;
+      out.push({ criteriaId: "4.1.2", el, msgId: "label-for-invalid", params: { id } });
     }
     return out;
   }
@@ -42583,11 +42760,8 @@ function tokenize(s2) {
   return s2.toLowerCase().split(/[-_\s.]+|(?<=[a-z0-9])(?=[A-Z])/).filter(Boolean);
 }
 function fieldText(el, doc) {
-  const id = attr(el, "id");
-  const forLabel = id ? doc.elements.find((e) => e.tag === "label" && attr(e, "for") === id) : void 0;
-  const wrapping = ancestors(el).find((a2) => a2.tag === "label");
-  const labelText = forLabel ? textContent(forLabel) : wrapping ? textContent(wrapping) : "";
-  return `${attr(el, "name") ?? ""} ${attr(el, "id") ?? ""} ${labelText}`;
+  const [label] = labelsOf(el, doc);
+  return `${attr(el, "name") ?? ""} ${attr(el, "id") ?? ""} ${label ? textContent(label) : ""}`;
 }
 function isDateField(el, doc) {
   if (el.tag !== "input") return false;
@@ -42693,6 +42867,7 @@ var formsRules = [
   formFieldMultipleLabels,
   selectHasOption,
   labelForDangling,
+  labelForInvalid,
   ariaInvalidNoDescription,
   errorNotAssociated,
   fieldPurposeIncomplete,

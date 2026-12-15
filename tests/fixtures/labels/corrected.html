@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <title>Catalogue de la médiathèque</title>
+    <style>
+      .etroit { display: none }
+      @media (max-width: 600px) { .etroit { display: block } .large { display: none } }
+      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Catalogue</h1>
+      <!-- The same page, corrected: one id and one label for each field. -->
+      <form id="etroit" class="etroit"><label for="q">Rechercher</label><input type="search" id="q" name="q"></form>
+      <form id="large" class="large"><label for="q-large">Rechercher</label><input type="search" id="q-large" name="q"></form>
+      <!-- Labels that nobody sees and that name their field all the same. -->
+      <form><label class="sr-only" for="titre">Titre</label><input type="text" id="titre"></form>
+      <p id="sujet-texte" hidden>Sujet</p><input type="text" id="sujet" aria-labelledby="sujet-texte">
+      <form><label for="annee">Année</label><input type="text" id="annee"></form>
+      <form><label for="langue">Langue</label><input type="text" id="langue"></form>
+      <form><label for="auteur">Auteur</label><input type="text" id="auteur"></form>
+      <form><label for="cote">Cote</label><input type="text" id="cote" title="Cote du document"></form>
+      <button type="button" id="ouvrir" onclick="document.getElementById('fenetre').showModal()">Recherche avancée</button>
+      <dialog id="fenetre" aria-label="Recherche avancée">
+        <form><label for="editeur">Éditeur</label><input type="text" id="editeur"></form>
+        <form><label for="collection">Collection</label><input type="text" id="collection"></form>
+        <button type="button" onclick="this.closest('dialog').close()">Fermer</button>
+      </dialog>
+    </main>
+  </body>
+</html>

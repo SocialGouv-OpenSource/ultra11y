@@ -3104,7 +3104,8 @@
           "duplicate-attribute",
           "duplicate-id",
           "invalid-aria-attr",
-          "invalid-aria-value"
+          "invalid-aria-value",
+          "label-for-invalid"
         ]
       },
       "normativeTreatment": {
@@ -3171,6 +3172,12 @@
             "tests": ["1"],
             "effect": "decisive-nc",
             "rationale": "8.2.1 is verified with the W3C Nu checker, which reports an ARIA value outside the attribute's grammar, or a required reference to no element, as an error. What it costs assistive technology is a separate question: candidate evidence on 7.1."
+          },
+          {
+            "id": "label-for-invalid",
+            "tests": ["1"],
+            "effect": "decisive-nc",
+            "rationale": "8.2.1 is verified with the W3C Nu checker, which reports as an error a <label for> whose value is not the id of a form control that is not hidden. Whether a field is left without a label is a separate question: 11.1."
           }
         ]
       }

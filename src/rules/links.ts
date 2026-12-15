@@ -3,7 +3,17 @@ import type { Doc, El } from "../parse/html.js";
 import { attr, boundAttr, hasAttr, hasBoundAttr, hasDynamicSpread, ancestors, descendants, visibleText } from "../parse/html.js";
 import { isIntrinsic } from "../parse/jsx-bridge.js";
 import { buttonFunction, isButton, isFormButton, isImageButton } from "../buttons.js";
-import { accessibleName, mayInjectContent, isFormField, controlLabel, isHiddenFromAT, isNameExempt, primaryLabelText, visibleLabelText } from "../name.js";
+import {
+  accessibleName,
+  mayInjectContent,
+  isFormField,
+  controlLabel,
+  labelsOf,
+  isHiddenFromAT,
+  isNameExempt,
+  primaryLabelText,
+  visibleLabelText,
+} from "../name.js";
 import { hiddenInSource } from "../exposure.js";
 import type { Rule, RuleFinding } from "./rule.js";
 
@@ -273,9 +283,8 @@ const fieldLabelInNameMismatch: Rule = {
       if (!isFormField(el) || hiddenInSource(el, doc) || hasDynamicSpread(el)) continue;
       const ariaLabel = (attr(el, "aria-label") ?? "").trim();
       if (!ariaLabel || ariaLabel.includes("{") || hasAttr(el, "aria-labelledby") || hasBoundAttr(el, "aria-labelledby")) continue;
-      const id = attr(el, "id");
-      const forLabel = id && !id.includes("{") ? doc.elements.find((e) => e.tag === "label" && attr(e, "for") === id) : undefined;
-      const label = forLabel ?? ancestors(el).find((a) => a.tag === "label");
+      // A computed id may be held by another element at runtime: no comparison is drawn from it.
+      const label = labelsOf(el, doc).find((l) => !(attr(l, "for") ?? "").includes("{"));
       if (!label || isHiddenFromAT(label, doc)) continue;
       // A child component or slot may render more label text than the parse can see.
       if (descendants(label).some((d) => d.tag === "slot" || (d.tag !== "#fragment" && !isIntrinsic(d.tag)))) continue;

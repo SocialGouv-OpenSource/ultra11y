@@ -151,7 +151,6 @@ const KNOWN_GAPS = new Map<string, string>([
     "trap 11.9-submit-with-vague-name defect-missed",
     "#249: the mismatch with the visible text closes the criterion, and the vague name itself is never raised",
   ],
-  ["trap 8.2-label-for-leads-nowhere defect-missed", "#261: the dangling for is a candidate for 11.1 only, and the duplicated id closes 8.2 without it"],
   ["trap 9.1-title-not-marked-up evidence-missing", "#263: only marked-up headings are handed to the judge"],
   ["trap 4.12-points-mouse-only evidence-missing", "#254: the judge is given the chart, not its points"],
   ["trap 4.13-points-without-name-or-state evidence-missing", "#254: the judge is given the chart, not its points"],
