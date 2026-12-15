@@ -16,9 +16,11 @@ name: Standards source refresh
 # reproduce — the exact failure mode where an audit tool stops being trustworthy.
 #
 #   - nothing changed upstream -> green no-op.
-#   - changed + every gate green -> commit + push straight to main, then trigger
-#     ci.yml explicitly (a GITHUB_TOKEN push does NOT trigger it); a successful CI then
-#     triggers release.yml on the exact validated SHA.
+#   - changed + every gate green -> commit straight to main through the GitHub API
+#     (scripts/signed-commit.mjs: the commit is signed by GitHub, as the branch ruleset
+#     requires), then trigger ci.yml explicitly (a GITHUB_TOKEN commit does NOT trigger it);
+#     a successful CI then triggers release.yml on the exact validated SHA. If main moved
+#     since the checkout, the commit is refused and the next daily cron starts again.
 #   - any gate red -> nothing is pushed and no PR is opened; the run fails and the next
 #     daily cron retries. A red run means a normative change needs human adjudication
 #     (a renamed criterion, a new SC, a changed test grid) — never auto-resolve it.
@@ -44,7 +46,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          persist-credentials: true
+          persist-credentials: false # no git push: the commit goes through the API
 
       - uses: pnpm/action-setup@v6
 
@@ -92,12 +94,6 @@ jobs:
             git --no-pager diff --stat
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
-
-      - name: Configure git identity
-        if: steps.detect.outputs.changed == 'true'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
 
       - name: Rebuild the bundle and stage build outputs
         # check:build diffs the working tree against the INDEX, so stage first — otherwise
@@ -149,17 +145,13 @@ jobs:
         if: steps.detect.outputs.changed == 'true'
         run: pnpm run demo
 
-      - name: Commit and push the refreshed sources to main
+      - name: Commit the refreshed sources to main (signed by GitHub through the API)
         if: steps.detect.outputs.changed == 'true'
         run: |
           SUMMARY=$(sed -E 's/\x1b\[[0-9;]*m//g' /tmp/test-output.log | grep -E "Test Files|Tests" | tail -2 || true)
-          git add -A
-          git commit \
-            -m "chore(standards): refresh the vendored WCAG and RGAA sources" \
-            -m "automated refresh, all gates green" \
-            -m "${SUMMARY:-no test summary captured}"
-          git pull --rebase origin main
-          git push origin HEAD:main
+          node scripts/signed-commit.mjs --branch main \
+            --message "chore(standards): refresh the vendored WCAG and RGAA sources" \
+            --body "$(printf 'automated refresh, all gates green\n\n%s' "${SUMMARY:-no test summary captured}")"
 
       - name: Trigger CI on main
         if: steps.detect.outputs.changed == 'true'
