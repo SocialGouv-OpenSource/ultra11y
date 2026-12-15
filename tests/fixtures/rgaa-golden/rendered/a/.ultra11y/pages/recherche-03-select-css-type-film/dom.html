@@ -1,0 +1,55 @@
+<!-- ultra11y:capture v="1" name="recherche — 3. select css #type = &quot;Film&quot;" page="recherche-03-select-css-type-film" url="http://tilleuls.test/a/resultats.html" -->
+<html lang="fr" style=""><head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Catalogue — Médiathèque des Tilleuls</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <a id="acces-rapide" href="#contenu">Accéder au contenu principal</a>
+    <header id="entete">
+      <a id="logo" href="index.html"><img src="../img/logo.svg" alt="" width="40" height="40"> <span>Médiathèque des Tilleuls</span></a>
+      <nav id="menu" aria-label="Navigation principale">
+        <ul>
+          <li><a href="index.html">Accueil</a></li>
+          <li><a href="resultats.html" aria-current="page">Catalogue</a></li>
+          <li><a href="donnees.html">Statistiques de prêts</a></li>
+          <li><a href="inscription.html">Inscription aux ateliers</a></li>
+        </ul>
+      </nav>
+      <form id="recherche" action="resultats.html" role="search">
+        <label for="q">Rechercher un document</label>
+        <input type="search" id="q" name="q" style="">
+        <button type="submit">Rechercher</button>
+      </form>
+    </header>
+    <main id="contenu" tabindex="-1">
+      <h1>Rechercher dans le catalogue</h1>
+      <p>Saisissez un titre, un auteur ou un thème pour trouver les documents, les films et les ateliers proposés par la médiathèque.</p>
+      <form id="filtre" action="resultats.html">
+        <label for="type">Filtrer par type</label>
+        <select id="type" name="type">
+          <option value="">Tous les types</option>
+          <option>Livre</option>
+          <option>Film</option>
+          <option>Atelier</option>
+        </select>
+        <button type="submit" id="appliquer">Appliquer</button>
+      </form>
+      <button type="button" id="trier">Trier par titre</button>
+      <button type="button" id="nouveaute" disabled="">Afficher la dernière nouveauté</button>
+      <p id="message" role="status">Résultats triés par titre.</p>
+      <ul id="liste"><li id="ajout"><details><summary>Les Horloges de Valombre</summary><p>Ce premier roman, lauréat du prix des Libraires de Valombre, arrive dès cette semaine au rayon nouveautés.</p></details> <span>Livre</span></li>
+        
+        
+        
+        
+      <li data-type="Livre"><details><summary>Histoires du soir pour les petits</summary><p>Un recueil de contes illustrés, pensé pour être lu à voix haute dès trois ans.</p></details> <span>Livre</span></li><li data-type="Atelier"><details><summary>Initiation à l’enluminure</summary><p>Une séance de deux heures pour découvrir la calligraphie et les pigments du Moyen Âge.</p></details> <span>Atelier</span></li><li data-type="Livre"><details><summary>Les Rives de Valombre</summary><p>Un roman contemporain qui tisse la vie de trois familles de la commune au fil des saisons.</p></details> <span>Livre</span></li><li data-type="Film"><details><summary>Lumière sur nos campagnes</summary><p>Un documentaire qui suit la transformation des villages de la vallée et de leurs habitants.</p></details> <span>Film</span></li></ul>
+    </main>
+    <footer id="pied">
+      <p>La Médiathèque des Tilleuls vous accueille au 12, place des Tilleuls, 45210 Valombre.</p>
+    </footer>
+    <script src="app.js"></script>
+  
+
+</body></html>

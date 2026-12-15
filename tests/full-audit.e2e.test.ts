@@ -16,6 +16,10 @@
 // the one `verify --manual` wrote, the trial prunes what the fold recorded, and the
 // deliverables pass the gates the skill tells the user they pass.
 //
+// Beside it, the mini-site of the frozen reference (tests/fixtures/rgaa-golden/site, #273) is
+// replayed on both variants: its journeys must still reach every recorded state, in the DOM the
+// captures froze.
+//
 // It needs Chromium (scan), so it lives in the browser tier (vitest.browser.config.ts, the
 // `browser-tier` CI job, where ULTRA11Y_REQUIRE_BROWSER turns a skip into a failure).
 import { spawn } from "node:child_process";
@@ -26,6 +30,7 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loadReference, serveReference } from "../scripts/reference-corpus.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = join(REPO, "scripts", "ultra11y.mjs");
@@ -760,4 +765,31 @@ describe("the full RGAA audit, end to end on a fixture application (references/f
     expect(files.filter((f) => /(__snapshots__|\.test\.|\.spec\.|^e2e\/)/.test(f))).toEqual([]);
     if (reactResolvable) expect(readJson<{ testFilesIgnored: number }>(".ultra11y/render.json").testFilesIgnored).toBeGreaterThanOrEqual(1);
   });
+});
+
+describe("the frozen reference, replayed (tests/fixtures/rgaa-golden/site)", () => {
+  const { dir, manifest } = loadReference();
+  for (const variant of manifest.variants) {
+    it(
+      `variant ${variant}: the journeys reach every recorded state, and find the DOM its captures froze`,
+      async () => {
+        if (!browserAvailable) return;
+        const root = mkdtempSync(join(tmpdir(), "u11y-reference-replay-"));
+        cpSync(join(dir, "site", ".ultra11y"), join(root, ".ultra11y"), { recursive: true });
+        const site = await serveReference();
+        try {
+          await step(["journey", "run", "--all", "--root", root, "--base-url", `${site.origin}/${variant}/`]);
+        } finally {
+          await site.close();
+        }
+        const runs = JSON.parse(readFileSync(join(root, ".ultra11y", "journey-runs.json"), "utf8")) as { journeys: { name: string; status: string }[] };
+        expect(runs.journeys.map((j) => j.status)).toEqual(runs.journeys.map(() => "done"));
+        for (const [state, { capture }] of Object.entries(manifest.states)) {
+          const live = readFileSync(join(root, ".ultra11y", "pages", capture, "dom.html"), "utf8").replaceAll(site.origin, manifest.environment.origin);
+          expect(live, state).toBe(readFileSync(join(dir, "rendered", variant, ".ultra11y", "pages", capture, "dom.html"), "utf8"));
+        }
+      },
+      STEP_TIMEOUT_MS + 5_000,
+    );
+  }
 });

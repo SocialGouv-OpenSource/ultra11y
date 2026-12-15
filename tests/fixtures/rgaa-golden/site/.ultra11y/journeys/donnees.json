@@ -1,0 +1,5 @@
+{
+  "name": "donnees",
+  "startUrl": "donnees.html",
+  "steps": [{ "action": "click", "target": { "css": ".point[data-valeur=\"180\"]" } }]
+}

@@ -1,0 +1,1 @@
+{"violations":[{"id":"tabindex","impact":"serious","help":"Elements should not have tabindex greater than zero","tags":["cat.keyboard","best-practice"],"nodes":[{"target":["#acces-rapide"],"html":"<a id=\"acces-rapide\" href=\"#contenu\" tabindex=\"1\">Accéder au contenu principal</a>"}]}],"ran":true,"engine":{"version":"4.13.0","origin":"ultra11y","runner":"journey"}}

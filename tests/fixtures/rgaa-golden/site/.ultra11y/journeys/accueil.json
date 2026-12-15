@@ -1,0 +1,11 @@
+{
+  "name": "accueil",
+  "startUrl": "index.html",
+  "keyboardOnly": true,
+  "steps": [
+    { "action": "click", "target": { "css": "#accepter" } },
+    { "action": "click", "target": { "css": "#suivante" } },
+    { "action": "click", "target": { "css": "#ouvrir-recherche" } },
+    { "action": "click", "target": { "css": "#fermer-recherche" } }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "evidence": "sha256:c61e8024681718716942d17441f7ad9b46acda624f8e2a1b6e5a7bc0205584f8",
+  "v": 1,
+  "page": "donnees-01-click-css-point-data-valeur-180",
+  "url": "http://tilleuls.test/b/donnees.html",
+  "journey": {
+    "name": "donnees",
+    "step": 1,
+    "action": "click",
+    "keyboard": false
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-15T19:10:53.965Z",
+  "runner": "journey",
+  "artefacts": {
+    "meta.json": {
+      "sha256": "173255034a1a2e6553cfe7932a2cc53d687c7db377edca60237750145ebb5b40",
+      "bytes": 441
+    },
+    "dom.html": {
+      "sha256": "f9a2d05e0445a3ccc43fd8a797f31752eaa0b14a74d1f458712518639be3c0ed",
+      "bytes": 2968
+    },
+    "styles.json": {
+      "sha256": "d2cfb29598c9ebab52fde901baa3601d4429b98f4873f90d63ce2b4280539a66",
+      "bytes": 45386
+    },
+    "boxes.json": {
+      "sha256": "f6cff093421d0eebabc3515349bd823f84d5cfa800da122d46b95e39130fd056",
+      "bytes": 2612
+    },
+    "axtree.json": {
+      "sha256": "81dae6871afbdd7807415f5b432335cba28270e27cd70d95bf996cade3506c6a",
+      "bytes": 3578
+    },
+    "sr.json": {
+      "sha256": "cd107bc9aabfd9620568f11a55e18cd7ae9ffadc8e29bb002bf4e0d61783e02c",
+      "bytes": 4286
+    },
+    "media.json": {
+      "sha256": "b8f390e6e52a3aebfd35e2f64415c3b5b385c5011ecd08b6fd94969d4f21ce58",
+      "bytes": 116
+    },
+    "css.json": {
+      "sha256": "4d2c8bd9ddb1d02461f54ac542a5b8980ec3e49363f2cd1a212e060dbe32b728",
+      "bytes": 8680
+    },
+    "probes.json": {
+      "sha256": "593692e88a903f198588adcb3e0228fb7b11fb622f4cf7b9941e1f04b9f7aa59",
+      "bytes": 508
+    },
+    "axe.json": {
+      "sha256": "cd1f9dea3f3e8a610f1b7113d4ed3f45f512001f47976dc13f678dd4a2ea2869",
+      "bytes": 1002
+    },
+    "scripts.json": {
+      "sha256": "4b6baa0d72cc334067f5b1e4c718e33e6ce4ffaab257f37803af8ff253f4351a",
+      "bytes": 1384
+    }
+  }
+}

@@ -4,8 +4,8 @@
 //   1. every official test has a declared tier (static / rendered / judgment);
 //   2. the criterion names harvest subjects, every one of which exists — a criterion handed to
 //      the adjudicator with nothing to look at is where an audit quietly becomes an opinion;
-//   3. both golden grids give it an expected verdict (tests/rgaa-golden.test.ts holds the
-//      engine to them);
+//   3. both golden grids, and both variants of the mini-site, give it an expected verdict
+//      (tests/rgaa-golden.test.ts holds the engine to them);
 //   4. every DECISIVE rule — the ones that make a criterion non-conforming with no adjudicator
 //      in the loop — has a recall seed proving it fires: a registered static rule is seeded by
 //      tests/recall-matrix.test.ts (which refuses an unseeded one); a pack rule, an axe rule or a
@@ -14,6 +14,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { loadReference } from "../scripts/reference-corpus.mjs";
 import { SUBJECTS, subjectsForPackCriterion } from "../src/adjudicate-subjects.js";
 import { runAudit } from "../src/audit.js";
 import { ALL_RULES } from "../src/rules/registry.js";
@@ -55,8 +56,10 @@ describe("every RGAA criterion has its four guarantees", () => {
     expect(unknown).toEqual([]);
   });
 
-  it("3 — both golden grids carry every criterion", () => {
-    for (const name of ["non-conforme", "conforme"]) expect(Object.keys(grid(name)).sort(), name).toEqual(pack.criteria.map((c) => c.id).sort());
+  it("3 — both golden grids and both variants of the mini-site carry every criterion", () => {
+    const ids = pack.criteria.map((c) => c.id).sort();
+    for (const name of ["non-conforme", "conforme"]) expect(Object.keys(grid(name)).sort(), name).toEqual(ids);
+    for (const t of loadReference().truths) expect(Object.keys(t.inventory).sort(), t.variant).toEqual(ids);
   });
 
   it("4 — every decisive rule has a recall seed", () => {

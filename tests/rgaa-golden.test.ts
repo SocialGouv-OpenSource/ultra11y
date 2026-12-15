@@ -5,8 +5,8 @@
 // a page whose truth is known — and that is how five wrong « non applicable » (8.2, 10.11,
 // 10.12, 12.8, 13.9) reached a signed report without any test going red.
 //
-// tests/fixtures/rgaa-golden/ holds two pages and, for each, the verdict a human auditor gives
-// all 106 RGAA 4.1.2 criteria, with the official test it rests on:
+// tests/fixtures/rgaa-golden/ holds two pages and, for each, the verdict expected for all 106
+// RGAA 4.1.2 criteria, with the official test it rests on (no human review is on record yet):
 //
 //   non-conforme.html  a municipal workshop page carrying one or more real defects for every
 //                      criterion that can fail on a single page, with a real image, a real
@@ -26,12 +26,17 @@
 //   4. a criterion it hands to the adjudicator, and that is not NA, arrives with something to
 //      cite: an empty harvest leaves the adjudicator only NA or « undecidable » to choose from,
 //      which is exactly how the five wrong NAs above were written.
+//
+// The same directory holds a mini-site in two variants, recorded state by state (#273). Its truth
+// is finer: one assertion per occurrence, page and state (tests/reference-corpus.test.ts checks
+// that truth itself). Here the engine is held to it, on the whole variant and on each state.
 import { describe, expect, it, beforeAll, afterAll } from "vitest";
 import { createHash } from "node:crypto";
 import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { assertions, loadReference } from "../scripts/reference-corpus.mjs";
 import { runAudit } from "../src/audit.js";
 import { buildAdjudicationWorklist } from "../src/adjudicate.js";
 import { derivePackResults, type PackCriterionResult } from "../src/standards/derive.js";
@@ -101,11 +106,25 @@ function renderedRun(name: string): Run {
   return { shape: "rendered", audit: runAudit({ inputs: [join(RENDERED, `${name}-html`)] }), cwd: DIR };
 }
 
-/** Where the engine still disagrees with the ground truth, each with the reason it is not fixed.
- *  Keys are `<page> <shape> <criterion> <verdict|evidence>`. An entry that stops happening fails
- *  the last test below, so this list can only shrink. Empty: every disagreement found when the
- *  grids were written has been fixed (see skills/ultra11y/references/rgaa-review.md). */
-const KNOWN_GAPS = new Map<string, string>();
+/** Where the engine still disagrees with the ground truth: each entry names the ticket that will
+ *  fix it, then the reason. Keys are `<page> <shape> <criterion> <verdict|evidence>` for the two
+ *  golden pages and `<variant> <state> <criterion> <unproven-nc|cleared|open>` for the mini-site.
+ *  An entry that stops happening fails the last test below, so this list can only shrink. */
+const KNOWN_GAPS = new Map<string, string>([
+  ...["accueil", "accueil-consentement", "accueil-suivante"].map((s): [string, string] => [
+    `b ${s} 11.1 unproven-nc`,
+    "#252: the field of the closed dialog is judged as if it were exposed in this state",
+  ]),
+  ...["accueil", "accueil-consentement", "accueil-suivante", "accueil-recherche"].map((s): [string, string] => [
+    `b ${s} 12.8 open`,
+    "#253: the links of the slides out of the frame are not reported",
+  ]),
+  ["b resultats-ajout 12.8 open", "#255: the tab order after an insertion is not measured"],
+  ...["inscription", "inscription-envoi", "inscription-renvoi"].flatMap((s): [string, string][] => [
+    [`b ${s} 12.8 open`, "#255: a positive tabindex is only a candidate, left to the adjudicator"],
+    [`b ${s} 11.13 open`, "#270: the missing, invalid or wrong tokens are only candidates, left to the adjudicator"],
+  ]),
+]);
 
 const observed = new Set<string>();
 function unexplained(keys: string[]): string[] {
@@ -179,6 +198,58 @@ describe("RGAA golden grids", () => {
       });
     });
   }
+
+  describe("mini-site", () => {
+    const reference = loadReference();
+    const all = assertions(reference);
+    // The detections #274 protects: a regression that merely leaves one open has to show.
+    const STABLE = new Set(["6.2", "7.1", "10.1", "11.13", "12.8"]);
+
+    for (const truth of reference.truths) {
+      const { variant } = truth;
+      const captures = join(reference.dir, "rendered", variant, PAGES_DIR);
+      const expected = (id: string) => (truth.inventory[id]!.status === "undetermined" ? "manual" : truth.inventory[id]!.status);
+
+      it(`${variant}: every criterion the engine decides on the whole variant carries the expected verdict`, () => {
+        const wrong: string[] = [];
+        const site = join(reference.dir, "site", variant);
+        for (const [shape, inputs] of [
+          ["source", [site]],
+          ["rendered", [captures]],
+        ] as const) {
+          for (const r of derivePackResults(runAudit({ inputs: [...inputs] }), "rgaa")) {
+            const got = engineVerdict(r);
+            if (got !== undefined && got !== expected(r.id)) wrong.push(`${variant} ${shape} ${r.id} verdict`);
+          }
+        }
+        expect(unexplained(wrong)).toEqual([]);
+      });
+
+      it(`${variant}: every criterion handed to the adjudicator, and not NA, arrives with evidence to cite`, () => {
+        const worklist = buildAdjudicationWorklist(runAudit({ inputs: [captures] }), { cwd: join(reference.dir, "rendered", variant), standard: "rgaa" });
+        const empty = worklist.filter((i) => ["C", "NC"].includes(expected(i.criteriaId)) && i.evidence.length === 0);
+        expect(unexplained(empty.map((i) => `${variant} rendered ${i.criteriaId} evidence`))).toEqual([]);
+      });
+
+      it(`${variant}: in each state, the engine proves no NC the truth does not hold, and clears none it holds`, () => {
+        const wrong: string[] = [];
+        for (const [state, { capture }] of Object.entries(reference.manifest.states)) {
+          for (const r of derivePackResults(runAudit({ inputs: [join(captures, capture)] }), "rgaa")) {
+            const here = new Set(all.filter((a) => a.variant === variant && a.state === state && a.criterion === r.id).map((a) => a.status));
+            const got = engineVerdict(r);
+            if (got === "NC" && !here.has("NC")) wrong.push(`${variant} ${state} ${r.id} unproven-nc`);
+            if ((got === "C" && here.has("NC")) || (got === "NA" && (here.has("NC") || here.has("C")))) wrong.push(`${variant} ${state} ${r.id} cleared`);
+            if (got === undefined && here.has("NC") && STABLE.has(r.id)) wrong.push(`${variant} ${state} ${r.id} open`);
+          }
+        }
+        expect(unexplained(wrong)).toEqual([]);
+      });
+    }
+  });
+
+  it("every known gap names the ticket that will fix it", () => {
+    for (const [gap, why] of KNOWN_GAPS) expect(why, gap).toMatch(/^#\d+: ./);
+  });
 
   it("no known gap is listed that no longer happens (the ratchet only tightens)", () => {
     expect([...KNOWN_GAPS.keys()].filter((k) => !observed.has(k))).toEqual([]);

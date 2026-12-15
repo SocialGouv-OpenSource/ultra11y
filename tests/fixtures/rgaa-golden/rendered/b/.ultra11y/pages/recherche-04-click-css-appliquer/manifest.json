@@ -1,0 +1,64 @@
+{
+  "evidence": "sha256:fad32b397fbd7f3138e19878068b8c00042c490bedc54466ea9fa3fa4748f0ae",
+  "v": 1,
+  "page": "recherche-04-click-css-appliquer",
+  "url": "http://tilleuls.test/b/resultats.html?type=Film",
+  "journey": {
+    "name": "recherche",
+    "step": 4,
+    "action": "click",
+    "keyboard": false
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-15T19:11:28.419Z",
+  "runner": "journey",
+  "artefacts": {
+    "meta.json": {
+      "sha256": "3393a23c00ad98a756b05bf3b889eae23686ea752306719926499dbf55a10ad1",
+      "bytes": 430
+    },
+    "dom.html": {
+      "sha256": "dfebf5b9182c2f6aef195da2f6c451f335e168dee82f0436d70c256ca1f81580",
+      "bytes": 3215
+    },
+    "styles.json": {
+      "sha256": "363749a11c8effc978ba36847ce19b22d56be610bb903bafbe143f82d7805558",
+      "bytes": 57960
+    },
+    "boxes.json": {
+      "sha256": "84026a6e52971c0f7b734317b1e2a43836a78b00faea1a491cc81602dad0d6be",
+      "bytes": 3259
+    },
+    "axtree.json": {
+      "sha256": "8e792ed1e98310a3fb11b67feb4bc062cf77c952fedac4712991184cd0ef73f5",
+      "bytes": 3991
+    },
+    "sr.json": {
+      "sha256": "fef7807fd5c88b749ec674237bb4a0dd4170ec438c1db1b8f43dbee0782ea182",
+      "bytes": 4390
+    },
+    "media.json": {
+      "sha256": "b8f390e6e52a3aebfd35e2f64415c3b5b385c5011ecd08b6fd94969d4f21ce58",
+      "bytes": 116
+    },
+    "css.json": {
+      "sha256": "4d2c8bd9ddb1d02461f54ac542a5b8980ec3e49363f2cd1a212e060dbe32b728",
+      "bytes": 8680
+    },
+    "probes.json": {
+      "sha256": "4f7d8b6384181a2b6ce47db758fe3c58f382c9a193beaddbc0183c7333bae8ff",
+      "bytes": 214
+    },
+    "axe.json": {
+      "sha256": "16b576e6eb6fe2c47937019d423b3a883350cf3282392e8f7e2ed48351db6063",
+      "bytes": 741
+    },
+    "scripts.json": {
+      "sha256": "68fc23c4d1c61c872ea206fc20e30b2d3ab2201c27621dbb969ba4cd46ae540f",
+      "bytes": 976
+    }
+  }
+}

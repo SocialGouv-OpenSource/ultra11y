@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "recherche-02-click-css-nouveaute",
+  "name": "recherche — 2. click css #nouveaute",
+  "url": "http://tilleuls.test/b/resultats.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-15T19:11:22.901Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "recherche",
+    "step": 2,
+    "action": "click",
+    "keyboard": false
+  }
+}

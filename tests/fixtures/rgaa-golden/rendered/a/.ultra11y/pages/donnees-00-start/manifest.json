@@ -1,0 +1,64 @@
+{
+  "evidence": "sha256:fa0f560309e59864602dfc4ca6f59293dfc4284c7e3c64acd113b466c6137541",
+  "v": 1,
+  "page": "donnees-00-start",
+  "url": "http://tilleuls.test/a/donnees.html",
+  "journey": {
+    "name": "donnees",
+    "step": 0,
+    "action": "goto",
+    "keyboard": false
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-15T19:09:54.656Z",
+  "runner": "journey",
+  "artefacts": {
+    "meta.json": {
+      "sha256": "71f3a1463fc52b1533375f9a44cf6c14c12c8bff1cfd6d5d0d27b7694224d60f",
+      "bytes": 394
+    },
+    "dom.html": {
+      "sha256": "8a9ab4030dee3552843e48c346956f757c4539f9be7df5c0c0c190c63fdc8eb8",
+      "bytes": 3967
+    },
+    "styles.json": {
+      "sha256": "60e0291a32357f01b89162f8fcd8cb520f3c39aca2715c3d5d9db982b2d2e39c",
+      "bytes": 64187
+    },
+    "boxes.json": {
+      "sha256": "4f35424032e597203fc6b0f8079e0d351c8372f7947f990221725ec4303bf6f1",
+      "bytes": 3698
+    },
+    "axtree.json": {
+      "sha256": "9c5e51a880d97a3c2c1895e4e67d9e5606ede167f032c65d8c169e94d806ed49",
+      "bytes": 5809
+    },
+    "sr.json": {
+      "sha256": "64d20552c937d57146b3f2193cacb8c061963487e23511c41fd81be333cb28e4",
+      "bytes": 6659
+    },
+    "media.json": {
+      "sha256": "b8f390e6e52a3aebfd35e2f64415c3b5b385c5011ecd08b6fd94969d4f21ce58",
+      "bytes": 116
+    },
+    "css.json": {
+      "sha256": "e18e8ec48f6ee20d35a2a4bc0ec5118b3ef78a31142a8ea9d2040c6e15d65949",
+      "bytes": 8756
+    },
+    "probes.json": {
+      "sha256": "4f7d8b6384181a2b6ce47db758fe3c58f382c9a193beaddbc0183c7333bae8ff",
+      "bytes": 214
+    },
+    "axe.json": {
+      "sha256": "b4ff5c765e6da519053133391cf182ce3d91daa8fd9e2f190b58af9b821b6ab2",
+      "bytes": 98
+    },
+    "scripts.json": {
+      "sha256": "52279210a09a09ec0fb45179b36ccd77c3fac13dba39c764f0db38f7647f868f",
+      "bytes": 2047
+    }
+  }
+}

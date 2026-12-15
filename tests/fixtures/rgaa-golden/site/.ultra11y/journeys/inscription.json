@@ -1,0 +1,13 @@
+{
+  "name": "inscription",
+  "startUrl": "inscription.html",
+  "steps": [
+    { "action": "fill", "target": { "css": "#courriel" }, "value": "visiteuse" },
+    { "action": "fill", "target": { "css": "#naissance" }, "value": "demain" },
+    { "action": "click", "target": { "css": "#envoyer" } },
+    { "action": "fill", "target": { "css": "#nom" }, "value": "Exemple" },
+    { "action": "fill", "target": { "css": "#courriel" }, "value": "visiteuse@exemple.fr" },
+    { "action": "fill", "target": { "css": "#naissance" }, "value": "14/07/1990" },
+    { "action": "click", "target": { "css": "#envoyer" } }
+  ]
+}

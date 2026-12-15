@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "recherche-04-click-css-appliquer",
+  "name": "recherche — 4. click css #appliquer",
+  "url": "http://tilleuls.test/b/resultats.html?type=Film",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-15T19:11:28.419Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "recherche",
+    "step": 4,
+    "action": "click",
+    "keyboard": false
+  }
+}

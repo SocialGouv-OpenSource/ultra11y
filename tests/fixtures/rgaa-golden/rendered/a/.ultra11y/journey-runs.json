@@ -1,0 +1,244 @@
+{
+  "v": 1,
+  "journeys": [
+    {
+      "name": "accueil",
+      "file": ".ultra11y/journeys/accueil.json",
+      "keyboard": true,
+      "status": "done",
+      "steps": [
+        {
+          "n": 0,
+          "action": "goto",
+          "label": "goto index.html",
+          "status": "done",
+          "page": "accueil-00-start"
+        },
+        {
+          "n": 1,
+          "action": "click",
+          "label": "click css #accepter",
+          "status": "done",
+          "focus": [
+            "link \"Accéder au contenu principal\"",
+            "link \"Médiathèque des Tilleuls\"",
+            "link \"Accueil\"",
+            "link \"Catalogue\"",
+            "link \"Statistiques de prêts\"",
+            "link \"Inscription aux ateliers\"",
+            "textbox \"Rechercher un document\"",
+            "button \"Rechercher\"",
+            "button \"Ouvrir la recherche\"",
+            "link \"Découvrir le programme complet du festival\"",
+            "button \"Actualité précédente\"",
+            "button \"Actualité suivante\"",
+            "button \"Festival du polar en novembre\"",
+            "button \"Nouvel espace jeux de société\"",
+            "button \"Ateliers d’écriture pour les jeunes\"",
+            "link \"Lire la suite\"",
+            "link \"S’inscrire à un atelier\"",
+            "link \"Statistiques de prêts\"",
+            "button \"Accepter les cookies\""
+          ],
+          "keyboard": "focus",
+          "page": "accueil-01-click-css-accepter"
+        },
+        {
+          "n": 2,
+          "action": "click",
+          "label": "click css #suivante",
+          "status": "done",
+          "focus": [
+            "link \"Accéder au contenu principal\"",
+            "link \"Médiathèque des Tilleuls\"",
+            "link \"Accueil\"",
+            "link \"Catalogue\"",
+            "link \"Statistiques de prêts\"",
+            "link \"Inscription aux ateliers\"",
+            "textbox \"Rechercher un document\"",
+            "button \"Rechercher\"",
+            "button \"Ouvrir la recherche\"",
+            "link \"Découvrir le programme complet du festival\"",
+            "button \"Actualité précédente\"",
+            "button \"Actualité suivante\""
+          ],
+          "keyboard": "focus",
+          "page": "accueil-02-click-css-suivante"
+        },
+        {
+          "n": 3,
+          "action": "click",
+          "label": "click css #ouvrir-recherche",
+          "status": "done",
+          "focus": [
+            "button \"Festival du polar en novembre\"",
+            "button \"Nouvel espace jeux de société\"",
+            "button \"Ateliers d’écriture pour les jeunes\"",
+            "link \"Lire la suite\"",
+            "link \"S’inscrire à un atelier\"",
+            "link \"Statistiques de prêts\"",
+            "<body>",
+            "link \"Accéder au contenu principal\"",
+            "link \"Médiathèque des Tilleuls\"",
+            "link \"Accueil\"",
+            "link \"Catalogue\"",
+            "link \"Statistiques de prêts\"",
+            "link \"Inscription aux ateliers\"",
+            "textbox \"Rechercher un document\"",
+            "button \"Rechercher\"",
+            "button \"Ouvrir la recherche\""
+          ],
+          "keyboard": "focus",
+          "page": "accueil-03-click-css-ouvrir-recherche"
+        },
+        {
+          "n": 4,
+          "action": "click",
+          "label": "click css #fermer-recherche",
+          "status": "done",
+          "focus": [
+            "button \"Rechercher\"",
+            "button \"Fermer\""
+          ],
+          "keyboard": "focus",
+          "page": "accueil-04-click-css-fermer-recherche"
+        }
+      ]
+    },
+    {
+      "name": "donnees",
+      "file": ".ultra11y/journeys/donnees.json",
+      "keyboard": false,
+      "status": "done",
+      "steps": [
+        {
+          "n": 0,
+          "action": "goto",
+          "label": "goto donnees.html",
+          "status": "done",
+          "page": "donnees-00-start"
+        },
+        {
+          "n": 1,
+          "action": "click",
+          "label": "click css .point[data-valeur=\"180\"]",
+          "status": "done",
+          "page": "donnees-01-click-css-point-data-valeur-180"
+        }
+      ]
+    },
+    {
+      "name": "inscription",
+      "file": ".ultra11y/journeys/inscription.json",
+      "keyboard": false,
+      "status": "done",
+      "steps": [
+        {
+          "n": 0,
+          "action": "goto",
+          "label": "goto inscription.html",
+          "status": "done",
+          "page": "inscription-00-start"
+        },
+        {
+          "n": 1,
+          "action": "fill",
+          "label": "fill css #courriel = \"visiteuse\"",
+          "status": "done",
+          "page": "inscription-01-fill-css-courriel-visiteuse"
+        },
+        {
+          "n": 2,
+          "action": "fill",
+          "label": "fill css #naissance = \"demain\"",
+          "status": "done",
+          "page": "inscription-02-fill-css-naissance-demain"
+        },
+        {
+          "n": 3,
+          "action": "click",
+          "label": "click css #envoyer",
+          "status": "done",
+          "page": "inscription-03-click-css-envoyer"
+        },
+        {
+          "n": 4,
+          "action": "fill",
+          "label": "fill css #nom = \"Exemple\"",
+          "status": "done",
+          "page": "inscription-04-fill-css-nom-exemple"
+        },
+        {
+          "n": 5,
+          "action": "fill",
+          "label": "fill css #courriel = \"visiteuse@exemple.fr\"",
+          "status": "done",
+          "page": "inscription-05-fill-css-courriel-visiteuse-exemple-fr"
+        },
+        {
+          "n": 6,
+          "action": "fill",
+          "label": "fill css #naissance = \"14/07/1990\"",
+          "status": "done",
+          "page": "inscription-06-fill-css-naissance-14-07-1990"
+        },
+        {
+          "n": 7,
+          "action": "click",
+          "label": "click css #envoyer",
+          "status": "done",
+          "page": "inscription-07-click-css-envoyer"
+        }
+      ]
+    },
+    {
+      "name": "recherche",
+      "file": ".ultra11y/journeys/recherche.json",
+      "keyboard": false,
+      "status": "done",
+      "steps": [
+        {
+          "n": 0,
+          "action": "goto",
+          "label": "goto resultats.html",
+          "status": "done",
+          "page": "recherche-00-start"
+        },
+        {
+          "n": 1,
+          "action": "click",
+          "label": "click css #trier",
+          "status": "done",
+          "page": "recherche-01-click-css-trier",
+          "observed": [
+            "live-region"
+          ]
+        },
+        {
+          "n": 2,
+          "action": "click",
+          "label": "click css #nouveaute",
+          "status": "done",
+          "page": "recherche-02-click-css-nouveaute",
+          "observed": [
+            "live-region"
+          ]
+        },
+        {
+          "n": 3,
+          "action": "select",
+          "label": "select css #type = \"Film\"",
+          "status": "done",
+          "page": "recherche-03-select-css-type-film"
+        },
+        {
+          "n": 4,
+          "action": "click",
+          "label": "click css #appliquer",
+          "status": "done",
+          "page": "recherche-04-click-css-appliquer"
+        }
+      ]
+    }
+  ]
+}

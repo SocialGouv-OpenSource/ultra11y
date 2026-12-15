@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Statistiques de prêts — Médiathèque des Tilleuls</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <a id="acces-rapide" href="#contenu">Accéder au contenu principal</a>
+    <header id="entete">
+      <a id="logo" href="index.html"><img src="../img/logo.svg" alt="" width="40" height="40"></a> <span>Médiathèque des Tilleuls</span>
+      <nav id="menu" aria-label="Navigation principale">
+        <ul>
+          <li><a href="inscription.html">Inscription aux ateliers</a></li>
+          <li><a href="donnees.html" aria-current="page">Statistiques de prêts</a></li>
+          <li><a href="index.html">Accueil</a></li>
+          <li><a href="resultats.html">Catalogue</a></li>
+        </ul>
+      </nav>
+      <form id="recherche" action="resultats.html">
+        <label for="q">Rechercher un document</label>
+        <input type="search" id="q" name="q">
+        <button type="submit">Rechercher</button>
+      </form>
+    </header>
+    <main id="contenu" tabindex="-1">
+      <h1 id="graphique-titre">Prêts de documents par trimestre</h1>
+      <p>Ce graphique présente le nombre de prêts de documents enregistrés à chaque trimestre de l’année écoulée. Il permet de repérer les périodes de forte affluence, notamment la rentrée de septembre et les semaines qui la suivent.</p>
+      <p>Choisissez un trimestre dans le graphique pour afficher sa valeur.</p>
+      <svg id="graphique" viewBox="0 0 360 200" width="360" height="200">
+        <path d="M30 20V170H340M60 140L140 110L220 125L300 80"></path>
+        <g class="point" data-valeur="120"><circle cx="60" cy="140" r="12"></circle></g><text x="52" y="190">T1</text>
+        <g class="point" data-valeur="180"><circle cx="140" cy="110" r="12"></circle></g><text x="132" y="190">T2</text>
+        <g class="point" data-valeur="150"><circle cx="220" cy="125" r="12"></circle></g><text x="212" y="190">T3</text>
+        <g class="point" data-valeur="240"><circle cx="300" cy="80" r="12"></circle></g><text x="292" y="190">T4</text>
+      </svg>
+      <p id="valeur"></p>
+    </main>
+    <main id="suite">
+      <h2>Horaires d’ouverture</h2>
+      <p>La médiathèque est ouverte du mardi au samedi de 10 h à 18 h 30, ainsi que le dimanche après-midi de 14 h à 17 h. Elle reste fermée les jours fériés et la première quinzaine d’août, période consacrée à l’inventaire annuel des collections.</p>
+    </main>
+    <footer id="pied">
+      <p>La Médiathèque des Tilleuls vous accueille au 12, place des Tilleuls, 45210 Valombre.</p>
+    </footer>
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "accueil-03-click-css-ouvrir-recherche",
+  "name": "accueil — 3. click css #ouvrir-recherche",
+  "url": "http://tilleuls.test/a/index.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-15T19:09:48.953Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "accueil",
+    "step": 3,
+    "action": "click",
+    "keyboard": true
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "donnees-01-click-css-point-data-valeur-180",
+  "name": "donnees — 1. click css .point[data-valeur=\"180\"]",
+  "url": "http://tilleuls.test/a/donnees.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-15T19:09:57.242Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "donnees",
+    "step": 1,
+    "action": "click",
+    "keyboard": false
+  }
+}

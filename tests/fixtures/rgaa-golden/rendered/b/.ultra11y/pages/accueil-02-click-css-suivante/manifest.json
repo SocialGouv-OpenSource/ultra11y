@@ -1,0 +1,64 @@
+{
+  "evidence": "sha256:56d382c12152923fc4cbd5165930c5bd0119bb4e7888a525ead869c99fc6c83e",
+  "v": 1,
+  "page": "accueil-02-click-css-suivante",
+  "url": "http://tilleuls.test/b/index.html",
+  "journey": {
+    "name": "accueil",
+    "step": 2,
+    "action": "click",
+    "keyboard": true
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-15T19:10:42.558Z",
+  "runner": "journey",
+  "artefacts": {
+    "meta.json": {
+      "sha256": "31a91757eee2787e8459d443bcd28123731af7227625040eea4f477867e879f3",
+      "bytes": 407
+    },
+    "dom.html": {
+      "sha256": "e4800fa003e1086c53499d84198374bc822761a8fe4425aa2c916f626f5942d8",
+      "bytes": 6743
+    },
+    "styles.json": {
+      "sha256": "81ac0722fb26c7f83032b238f779c3f3b4fc8598066f5ee33e4c8a3ebac633a2",
+      "bytes": 81279
+    },
+    "boxes.json": {
+      "sha256": "434131566fff909731b19ae02a981760b95be4d9c8693bdcfe2ba3657efee84f",
+      "bytes": 4655
+    },
+    "axtree.json": {
+      "sha256": "97b92fe5ce3506f7300eef9782650680ad414095aa35109d615e54c876aa9c1a",
+      "bytes": 7858
+    },
+    "sr.json": {
+      "sha256": "aa3e3a5ed69ef5441940c879d027217148dbc46c0683a6a5b8e3a7b5ded3b713",
+      "bytes": 8949
+    },
+    "media.json": {
+      "sha256": "b8f390e6e52a3aebfd35e2f64415c3b5b385c5011ecd08b6fd94969d4f21ce58",
+      "bytes": 116
+    },
+    "css.json": {
+      "sha256": "4d2c8bd9ddb1d02461f54ac542a5b8980ec3e49363f2cd1a212e060dbe32b728",
+      "bytes": 8680
+    },
+    "probes.json": {
+      "sha256": "4f46e67f9220d2cbfda0c7b6cbaa1a67a7bb770e71a44a11f09b48321f14b512",
+      "bytes": 2809
+    },
+    "axe.json": {
+      "sha256": "278cc9c951367fbae9f0965c412d9de8e03e159c3c97b79556c184f346f67fbc",
+      "bytes": 3352
+    },
+    "scripts.json": {
+      "sha256": "c23b22f70a99dca6f72ff02d2ff4a7d30de79face6817db11522402384b5bc12",
+      "bytes": 2342
+    }
+  }
+}

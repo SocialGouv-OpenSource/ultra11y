@@ -1,5 +1,6 @@
 {
-  "$comment": "Ground truth for its CONFORMING twin: the verdict a human RGAA 4.1.2 auditor gives each of the 106 criteria, established from the official tests (src/data/standards/rgaa.json). verdict is C, NC, NA or manual (undeterminable from this one page). tests/rgaa-golden.test.ts holds the engine to it.",
+  "$comment": "Ground truth for its CONFORMING twin: the verdict expected for each of the 106 RGAA 4.1.2 criteria, established from the official tests (src/data/standards/rgaa.json). verdict is C, NC, NA or manual (undeterminable from this one page). tests/rgaa-golden.test.ts holds the engine to it. No human review of this grid is on record.",
+  "review": "pending-human-review",
   "page": "conforme.html",
   "criteria": {
     "1.1": {

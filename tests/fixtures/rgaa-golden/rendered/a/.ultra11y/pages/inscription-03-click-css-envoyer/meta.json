@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "inscription-03-click-css-envoyer",
+  "name": "inscription — 3. click css #envoyer",
+  "url": "http://tilleuls.test/a/inscription.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-15T19:10:08.535Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "inscription",
+    "step": 3,
+    "action": "click",
+    "keyboard": false
+  }
+}

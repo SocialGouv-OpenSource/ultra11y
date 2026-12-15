@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "accueil-02-click-css-suivante",
+  "name": "accueil — 2. click css #suivante",
+  "url": "http://tilleuls.test/b/index.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-15T19:10:42.558Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "accueil",
+    "step": 2,
+    "action": "click",
+    "keyboard": true
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "inscription-00-start",
+  "name": "inscription — 0. goto inscription.html",
+  "url": "http://tilleuls.test/b/inscription.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-15T19:10:57.069Z",
+  "runner": "journey",
+  "doctype": "",
+  "journey": {
+    "name": "inscription",
+    "step": 0,
+    "action": "goto",
+    "keyboard": false
+  }
+}

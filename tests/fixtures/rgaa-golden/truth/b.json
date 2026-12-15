@@ -1,0 +1,2355 @@
+{
+  "variant": "b",
+  "standard": {
+    "key": "rgaa",
+    "version": "4.1.2"
+  },
+  "review": "pending-human-review",
+  "inventory": {
+    "1.1": {
+      "status": "NC",
+      "test": "1.1.1",
+      "reason": "Fails on: entrance-drawing."
+    },
+    "1.2": {
+      "status": "NC",
+      "test": "1.2.1",
+      "reason": "Fails on: poster-image, consent-icon."
+    },
+    "1.3": {
+      "status": "NC",
+      "test": "1.3.1",
+      "reason": "Fails on: room-drawing."
+    },
+    "1.4": {
+      "status": "NA",
+      "test": "1.4.1",
+      "reason": "No image is used as a CAPTCHA or test image.",
+      "absence": {
+        "selector": "[id*='captcha' i], [class*='captcha' i], img[src*='captcha' i]"
+      }
+    },
+    "1.5": {
+      "status": "NA",
+      "test": "1.5.1",
+      "reason": "No CAPTCHA.",
+      "absence": {
+        "selector": "[id*='captcha' i], [class*='captcha' i], img[src*='captcha' i]"
+      }
+    },
+    "1.6": {
+      "status": "NA",
+      "test": "1.6.1",
+      "reason": "The drawings are simple: a short alternative holds all they show, no detailed description is needed.",
+      "absence": {
+        "selector": "[longdesc], img[aria-describedby]"
+      }
+    },
+    "1.7": {
+      "status": "NA",
+      "test": "1.7.1",
+      "reason": "No image has a detailed description.",
+      "absence": {
+        "selector": "[longdesc], img[aria-describedby]"
+      }
+    },
+    "1.8": {
+      "status": "NA",
+      "test": "1.8.1",
+      "reason": "The image files contain no text; the labels of the chart are real text.",
+      "absence": {
+        "pattern": "<svg xmlns[^]*<text"
+      }
+    },
+    "1.9": {
+      "status": "NA",
+      "test": "1.9.1",
+      "reason": "No image has a caption.",
+      "absence": {
+        "selector": "figure, figcaption"
+      }
+    },
+    "2.1": {
+      "status": "NA",
+      "test": "2.1.1",
+      "reason": "No frame.",
+      "absence": {
+        "selector": "iframe, frame"
+      }
+    },
+    "2.2": {
+      "status": "NA",
+      "test": "2.2.1",
+      "reason": "No frame.",
+      "absence": {
+        "selector": "iframe, frame"
+      }
+    },
+    "3.1": {
+      "status": "NC",
+      "test": "3.1.4",
+      "reason": "Fails on: carousel-dots-state."
+    },
+    "3.2": {
+      "status": "NC",
+      "test": "3.2.1",
+      "reason": "Fails on: slide-text."
+    },
+    "3.3": {
+      "status": "NC",
+      "test": "3.3.1",
+      "reason": "Fails on: carousel-dots."
+    },
+    "4.1": {
+      "status": "NA",
+      "test": "4.1.1",
+      "reason": "No temporal media.",
+      "absence": {
+        "selector": "video, audio, object, embed, track"
+      }
+    },
+    "4.2": {
+      "status": "NA",
+      "test": "4.2.1",
+      "reason": "No temporal media.",
+      "absence": {
+        "selector": "video, audio, object, embed, track"
+      }
+    },
+    "4.3": {
+      "status": "NA",
+      "test": "4.3.1",
+      "reason": "No temporal media.",
+      "absence": {
+        "selector": "video, audio, object, embed, track"
+      }
+    },
+    "4.4": {
+      "status": "NA",
+      "test": "4.4.1",
+      "reason": "No temporal media.",
+      "absence": {
+        "selector": "video, audio, object, embed, track"
+      }
+    },
+    "4.5": {
+      "status": "NA",
+      "test": "4.5.1",
+      "reason": "No temporal media.",
+      "absence": {
+        "selector": "video, audio, object, embed, track"
+      }
+    },
+    "4.6": {
+      "status": "NA",
+      "test": "4.6.1",
+      "reason": "No temporal media.",
+      "absence": {
+        "selector": "video, audio, object, embed, track"
+      }
+    },
+    "4.7": {
+      "status": "NA",
+      "test": "4.7.1",
+      "reason": "No temporal media.",
+      "absence": {
+        "selector": "video, audio, object, embed, track"
+      }
+    },
+    "4.8": {
+      "status": "NC",
+      "test": "4.8.1",
+      "reason": "Fails on: chart-alternative."
+    },
+    "4.9": {
+      "status": "NA",
+      "test": "4.9.1",
+      "reason": "The chart has no alternative.",
+      "absence": {
+        "selector": "#tableau, #lien-tableau"
+      }
+    },
+    "4.10": {
+      "status": "NA",
+      "test": "4.10.1",
+      "reason": "No temporal media.",
+      "absence": {
+        "selector": "video, audio, object, embed, track"
+      }
+    },
+    "4.11": {
+      "status": "NA",
+      "test": "4.11.1",
+      "reason": "No temporal media.",
+      "absence": {
+        "selector": "video, audio, object, embed, track"
+      }
+    },
+    "4.12": {
+      "status": "NC",
+      "test": "4.12.1",
+      "reason": "Fails on: chart-points-operable."
+    },
+    "4.13": {
+      "status": "NC",
+      "test": "4.13.1",
+      "reason": "Fails on: chart-points-exposed."
+    },
+    "5.1": {
+      "status": "NA",
+      "test": "5.1.1",
+      "reason": "No complex data table.",
+      "absence": {
+        "selector": "[rowspan], [colspan], td[headers], th[headers]"
+      }
+    },
+    "5.2": {
+      "status": "NA",
+      "test": "5.2.1",
+      "reason": "No complex data table, hence no summary.",
+      "absence": {
+        "selector": "table[summary], table[aria-describedby]"
+      }
+    },
+    "5.3": {
+      "status": "NA",
+      "test": "5.3.1",
+      "reason": "No layout table.",
+      "absence": {
+        "selector": "table[role='presentation'], table[role='none']"
+      }
+    },
+    "5.4": {
+      "status": "NA",
+      "test": "5.4.1",
+      "reason": "No table.",
+      "absence": {
+        "selector": "table"
+      }
+    },
+    "5.5": {
+      "status": "NA",
+      "test": "5.5.1",
+      "reason": "No table.",
+      "absence": {
+        "selector": "table"
+      }
+    },
+    "5.6": {
+      "status": "NA",
+      "test": "5.6.1",
+      "reason": "No table.",
+      "absence": {
+        "selector": "table"
+      }
+    },
+    "5.7": {
+      "status": "NA",
+      "test": "5.7.1",
+      "reason": "No table.",
+      "absence": {
+        "selector": "table"
+      }
+    },
+    "5.8": {
+      "status": "NA",
+      "test": "5.8.1",
+      "reason": "No layout table.",
+      "absence": {
+        "selector": "table[role='presentation'], table[role='none']"
+      }
+    },
+    "6.1": {
+      "status": "NC",
+      "test": "6.1.1",
+      "reason": "Fails on: link-explicit."
+    },
+    "6.2": {
+      "status": "NC",
+      "test": "6.2.1",
+      "reason": "Fails on: logo-link."
+    },
+    "7.1": {
+      "status": "NC",
+      "test": "7.1.3",
+      "reason": "Fails on: carousel-dots-named."
+    },
+    "7.2": {
+      "status": "NA",
+      "test": "7.2.1",
+      "reason": "No script has an alternative.",
+      "absence": {
+        "selector": "noscript"
+      }
+    },
+    "7.3": {
+      "status": "undetermined",
+      "test": "7.3.1",
+      "reason": "Whether a control drawn inside a non-temporal medium is charged to the generic script criterion as well as to theme 4 is an attribution question the official tests leave open; the defect itself is charged to 4.12.",
+      "missing": "A human decision on the attribution (7.3 in addition to 4.12, or not)."
+    },
+    "7.4": {
+      "status": "NC",
+      "test": "7.4.1",
+      "reason": "Fails on: filter-choice."
+    },
+    "7.5": {
+      "status": "NC",
+      "test": "7.5.1",
+      "reason": "Fails on: consent-saved, sorted-message, form-alert, form-success."
+    },
+    "8.1": {
+      "status": "NC",
+      "test": "8.1.1",
+      "reason": "Fails on: doctype."
+    },
+    "8.2": {
+      "status": "NC",
+      "test": "8.2.1",
+      "reason": "Fails on: unique-slide-ids, obsolete-font, obsolete-align, dangling-label."
+    },
+    "8.3": {
+      "status": "C",
+      "test": "8.3.1",
+      "reason": "<html lang=\"fr\"> on every page.",
+      "subject": {
+        "state": "accueil",
+        "selector": "html[lang='fr']"
+      }
+    },
+    "8.4": {
+      "status": "C",
+      "test": "8.4.1",
+      "reason": "« fr » is a valid code and the language of the content.",
+      "subject": {
+        "state": "accueil",
+        "selector": "html[lang='fr']"
+      }
+    },
+    "8.5": {
+      "status": "C",
+      "test": "8.5.1",
+      "reason": "Every page has a <title>.",
+      "subject": {
+        "state": "accueil",
+        "selector": "title"
+      }
+    },
+    "8.6": {
+      "status": "C",
+      "test": "8.6.1",
+      "reason": "Each title names the page, then the site.",
+      "subject": {
+        "state": "inscription",
+        "selector": "title"
+      }
+    },
+    "8.7": {
+      "status": "NC",
+      "test": "8.7.1",
+      "reason": "Fails on: english-quote."
+    },
+    "8.8": {
+      "status": "NA",
+      "test": "8.8.1",
+      "reason": "No language change is indicated.",
+      "absence": {
+        "selector": "body [lang]"
+      }
+    },
+    "8.9": {
+      "status": "undetermined",
+      "test": "8.9.1",
+      "reason": "The tag is presentational by nature and is charged to 10.1.1; whether 8.9 applies to it as well is an attribution question.",
+      "missing": "A human decision on the attribution (8.9 in addition to 10.1, or not)."
+    },
+    "8.10": {
+      "status": "NA",
+      "test": "8.10.1",
+      "reason": "No text reads from right to left.",
+      "absence": {
+        "selector": "[dir], bdo, bdi"
+      }
+    },
+    "9.1": {
+      "status": "NC",
+      "test": "9.1.3",
+      "reason": "Fails on: hours-heading."
+    },
+    "9.2": {
+      "status": "NC",
+      "test": "9.2.1",
+      "reason": "Fails on: two-mains."
+    },
+    "9.3": {
+      "status": "C",
+      "test": "9.3.1",
+      "reason": "The navigation, the slides and the results are <ul> lists.",
+      "subject": {
+        "state": "resultats",
+        "selector": "#menu ul > li"
+      }
+    },
+    "9.4": {
+      "status": "C",
+      "test": "9.4.2",
+      "reason": "The quotation is in a <blockquote>.",
+      "subject": {
+        "state": "accueil",
+        "selector": "blockquote#avis"
+      }
+    },
+    "10.1": {
+      "status": "NC",
+      "test": "10.1.3",
+      "reason": "Fails on: spaced-motto, font-presentation, align-presentation."
+    },
+    "10.2": {
+      "status": "C",
+      "test": "10.2.1",
+      "reason": "No information comes from generated content or background images: it stays without the style sheet.",
+      "subject": {
+        "state": "accueil",
+        "selector": "#une"
+      }
+    },
+    "10.3": {
+      "status": "C",
+      "test": "10.3.1",
+      "reason": "Without the style sheet the pages read in source order, which makes sense.",
+      "subject": {
+        "state": "accueil",
+        "selector": "main#contenu h1"
+      }
+    },
+    "10.4": {
+      "status": "NC",
+      "test": "10.4.1",
+      "reason": "Fails on: hours-zoom."
+    },
+    "10.5": {
+      "status": "C",
+      "test": "10.5.1",
+      "reason": "Every text colour comes with a background colour, its own or the one of body.",
+      "subject": {
+        "state": "accueil",
+        "selector": "body"
+      }
+    },
+    "10.6": {
+      "status": "NC",
+      "test": "10.6.1",
+      "reason": "Fails on: link-in-paragraph."
+    },
+    "10.7": {
+      "status": "NC",
+      "test": "10.7.1",
+      "reason": "Fails on: carousel-dots-focus."
+    },
+    "10.8": {
+      "status": "NC",
+      "test": "10.8.1",
+      "reason": "Fails on: closure-notice."
+    },
+    "10.9": {
+      "status": "C",
+      "test": "10.9.1",
+      "reason": "« le formulaire ci-dessous » names the form as well as its place.",
+      "subject": {
+        "state": "inscription",
+        "selector": "main > p"
+      }
+    },
+    "10.10": {
+      "status": "C",
+      "test": "10.10.1",
+      "reason": "« le formulaire ci-dessous » names the form as well as its place.",
+      "subject": {
+        "state": "inscription",
+        "selector": "main > p"
+      }
+    },
+    "10.11": {
+      "status": "NC",
+      "test": "10.11.1",
+      "reason": "Fails on: search-dialog-reflow, hours-reflow."
+    },
+    "10.12": {
+      "status": "NC",
+      "test": "10.12.1",
+      "reason": "Fails on: slide-spacing, hours-spacing."
+    },
+    "10.13": {
+      "status": "NA",
+      "test": "10.13.1",
+      "reason": "Nothing appears on hover or on focus.",
+      "absence": {
+        "pattern": ":hover|mouseenter|mouseover|onfocus|\"focus\""
+      }
+    },
+    "10.14": {
+      "status": "NA",
+      "test": "10.14.1",
+      "reason": "Nothing appears through CSS alone.",
+      "absence": {
+        "pattern": ":hover|mouseenter|mouseover|onfocus|\"focus\""
+      }
+    },
+    "11.1": {
+      "status": "NC",
+      "test": "11.1.2",
+      "reason": "Fails on: dialog-search-field."
+    },
+    "11.2": {
+      "status": "C",
+      "test": "11.2.1",
+      "reason": "Every label that is associated with a field states what to enter in it.",
+      "subject": {
+        "state": "inscription",
+        "selector": "label[for='nom']"
+      }
+    },
+    "11.3": {
+      "status": "C",
+      "test": "11.3.2",
+      "reason": "The header search field has the same label on every page.",
+      "subject": {
+        "state": "inscription",
+        "selector": "label[for='q']"
+      }
+    },
+    "11.4": {
+      "status": "C",
+      "test": "11.4.1",
+      "reason": "Each label sits just above its field or to its left.",
+      "subject": {
+        "state": "inscription",
+        "selector": "label[for='courriel'] + input"
+      }
+    },
+    "11.5": {
+      "status": "NA",
+      "test": "11.5.1",
+      "reason": "No fields of the same nature to group.",
+      "absence": {
+        "selector": "fieldset, legend, [role='radiogroup'], input[type='radio'], input[type='checkbox']"
+      }
+    },
+    "11.6": {
+      "status": "NA",
+      "test": "11.6.1",
+      "reason": "No group of fields.",
+      "absence": {
+        "selector": "fieldset, legend, [role='radiogroup'], input[type='radio'], input[type='checkbox']"
+      }
+    },
+    "11.7": {
+      "status": "NA",
+      "test": "11.7.1",
+      "reason": "No group of fields.",
+      "absence": {
+        "selector": "fieldset, legend, [role='radiogroup'], input[type='radio'], input[type='checkbox']"
+      }
+    },
+    "11.8": {
+      "status": "NA",
+      "test": "11.8.1",
+      "reason": "Lists of two to four options: nothing to group.",
+      "absence": {
+        "selector": "optgroup"
+      }
+    },
+    "11.9": {
+      "status": "NC",
+      "test": "11.9.1",
+      "reason": "Fails on: form-submit, form-submit-visible-name."
+    },
+    "11.10": {
+      "status": "NC",
+      "test": "11.10.2",
+      "reason": "Fails on: required-indication, format-indication, missing-name-error, format-errors."
+    },
+    "11.11": {
+      "status": "NC",
+      "test": "11.11.1",
+      "reason": "Fails on: date-correction, email-correction."
+    },
+    "11.12": {
+      "status": "undetermined",
+      "test": "11.12.1",
+      "reason": "Registering sends personal data. The copy promises a cancellation, but nothing behind the form stores or cancels anything: the offline site has no server.",
+      "missing": "A registration that is stored, and a step to review or cancel it."
+    },
+    "11.13": {
+      "status": "NC",
+      "test": "11.13.1",
+      "reason": "Fails on: name-purpose, email-purpose, birth-purpose."
+    },
+    "12.1": {
+      "status": "C",
+      "test": "12.1.1",
+      "reason": "A navigation menu and a search engine on every page.",
+      "subject": {
+        "state": "donnees",
+        "selector": "nav#menu"
+      }
+    },
+    "12.2": {
+      "status": "NC",
+      "test": "12.2.1",
+      "reason": "Fails on: menu-position."
+    },
+    "12.3": {
+      "status": "NA",
+      "test": "12.3.1",
+      "reason": "No site map page.",
+      "absence": {
+        "selector": "a[href*='plan']"
+      }
+    },
+    "12.4": {
+      "status": "NA",
+      "test": "12.4.1",
+      "reason": "No site map page.",
+      "absence": {
+        "selector": "a[href*='plan']"
+      }
+    },
+    "12.5": {
+      "status": "C",
+      "test": "12.5.1",
+      "reason": "The search form is in the header, after the menu, on every page.",
+      "subject": {
+        "state": "inscription",
+        "selector": "#entete > nav + #recherche"
+      }
+    },
+    "12.6": {
+      "status": "NC",
+      "test": "12.6.1",
+      "reason": "Fails on: search-zone."
+    },
+    "12.7": {
+      "status": "C",
+      "test": "12.7.1",
+      "reason": "« Accéder au contenu principal » is the first link of every page, always visible, and leads to #contenu.",
+      "subject": {
+        "state": "donnees",
+        "selector": "#acces-rapide[href='#contenu']"
+      }
+    },
+    "12.8": {
+      "status": "NC",
+      "test": "12.8.1",
+      "reason": "Fails on: slides-tab-order, added-result-order, form-tab-order."
+    },
+    "12.9": {
+      "status": "C",
+      "test": "12.9.1",
+      "reason": "Tab goes through every focusable element and leaves the document; the native modal dialog closes with Escape and its button.",
+      "subject": {
+        "state": "accueil-recherche",
+        "selector": "#fenetre"
+      }
+    },
+    "12.10": {
+      "status": "NA",
+      "test": "12.10.1",
+      "reason": "No single-key shortcut.",
+      "absence": {
+        "selector": "[accesskey]",
+        "pattern": "document\\.addEventListener|window\\.addEventListener"
+      }
+    },
+    "12.11": {
+      "status": "C",
+      "test": "12.11.1",
+      "reason": "The dialog and the details open from the keyboard and their content is reachable.",
+      "subject": {
+        "state": "resultats",
+        "selector": "#liste summary"
+      }
+    },
+    "13.1": {
+      "status": "NA",
+      "test": "13.1.1",
+      "reason": "No time limit, refresh or timed redirect.",
+      "absence": {
+        "selector": "meta[http-equiv='refresh']",
+        "pattern": "setTimeout|setInterval"
+      }
+    },
+    "13.2": {
+      "status": "NA",
+      "test": "13.2.1",
+      "reason": "Nothing opens a window.",
+      "absence": {
+        "selector": "[target]",
+        "pattern": "window\\.open"
+      }
+    },
+    "13.3": {
+      "status": "NA",
+      "test": "13.3.1",
+      "reason": "No office document to download.",
+      "absence": {
+        "selector": "a[href$='.pdf'], a[href$='.odt'], a[href$='.docx'], a[download]"
+      }
+    },
+    "13.4": {
+      "status": "NA",
+      "test": "13.4.1",
+      "reason": "No office document to download.",
+      "absence": {
+        "selector": "a[href$='.pdf'], a[href$='.odt'], a[href$='.docx'], a[download]"
+      }
+    },
+    "13.5": {
+      "status": "NA",
+      "test": "13.5.1",
+      "reason": "No cryptic content.",
+      "absence": {
+        "pattern": "¯|:-[)(]"
+      }
+    },
+    "13.6": {
+      "status": "NA",
+      "test": "13.6.1",
+      "reason": "No cryptic content.",
+      "absence": {
+        "pattern": "¯|:-[)(]"
+      }
+    },
+    "13.7": {
+      "status": "NA",
+      "test": "13.7.1",
+      "reason": "Nothing flashes.",
+      "absence": {
+        "selector": "marquee, blink, video, canvas, img[src$='.gif'], animate, animateTransform",
+        "pattern": "@keyframes|animation|setInterval|requestAnimationFrame"
+      }
+    },
+    "13.8": {
+      "status": "NA",
+      "test": "13.8.1",
+      "reason": "Nothing moves by itself: the carousel advances on request only.",
+      "absence": {
+        "selector": "marquee, blink, video, canvas, img[src$='.gif'], animate, animateTransform",
+        "pattern": "@keyframes|animation|setInterval|requestAnimationFrame"
+      }
+    },
+    "13.9": {
+      "status": "C",
+      "test": "13.9.1",
+      "reason": "Nothing depends on the orientation of the screen.",
+      "subject": {
+        "state": "accueil",
+        "selector": "main#contenu"
+      }
+    },
+    "13.10": {
+      "status": "NA",
+      "test": "13.10.1",
+      "reason": "No complex gesture.",
+      "absence": {
+        "pattern": "touchstart|touchmove|pointermove|gesture"
+      }
+    },
+    "13.11": {
+      "status": "C",
+      "test": "13.11.1",
+      "reason": "Every pointer action is bound to click or submit, hence to the release.",
+      "subject": {
+        "state": "accueil",
+        "selector": "#suivante"
+      }
+    },
+    "13.12": {
+      "status": "NA",
+      "test": "13.12.1",
+      "reason": "No motion of the device is used.",
+      "absence": {
+        "pattern": "devicemotion|deviceorientation"
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "entrance-drawing",
+      "criterion": "1.1",
+      "test": "1.1.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#dessin-entree:not([alt])",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The drawing shows the steps and the ramp, which no text gives, and has no alternative of any kind.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "logo-image",
+      "criterion": "1.2",
+      "test": "1.2.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche",
+        "resultats",
+        "resultats-ajout",
+        "resultats-choix",
+        "resultats-filtre",
+        "donnees",
+        "donnees-point",
+        "inscription",
+        "inscription-envoi",
+        "inscription-renvoi"
+      ],
+      "subject": {
+        "selector": "#logo img[alt='']",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "Decorative: the site name is written next to it. alt is empty; what is missing is the link's text, charged to 6.2.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "poster-image",
+      "criterion": "1.2",
+      "test": "1.2.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#exposition img[alt]:not([alt=''])",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The decorative drawing has an alt, which repeats the heading next to it.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "consent-icon",
+      "criterion": "1.2",
+      "test": "1.2.1",
+      "states": [
+        "accueil"
+      ],
+      "subject": {
+        "selector": "#bouclier[alt]:not([alt=''])",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The ornamental shield has a non-empty alt.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "room-drawing",
+      "criterion": "1.3",
+      "test": "1.3.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#dessin-salle",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The alternative is a file name and says nothing of the drawing.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "carousel-dots-state",
+      "criterion": "3.1",
+      "test": "3.1.4",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": ".pastille.active",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The current dot differs from the others by its colour only, with no shape, text or state.",
+      "evidence": [
+        "dom.html",
+        "styles.json"
+      ]
+    },
+    {
+      "id": "slide-text",
+      "criterion": "3.2",
+      "test": "3.2.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": ".carte p",
+        "count": 3
+      },
+      "status": "NC",
+      "reason": "#8a8a8a on #ffffff is 3.45:1 for 16px text.",
+      "evidence": [
+        "dom.html",
+        "styles.json"
+      ]
+    },
+    {
+      "id": "slide-heading",
+      "criterion": "3.2",
+      "test": "3.2.3",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": ".carte h2",
+        "count": 3
+      },
+      "status": "C",
+      "reason": "#8a8a8a on #ffffff is 3.45:1 for 24px text without bold, where 3:1 is required.",
+      "evidence": [
+        "dom.html",
+        "styles.json"
+      ]
+    },
+    {
+      "id": "text-on-tint",
+      "criterion": "3.2",
+      "test": "3.2.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#exposition p",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "#222222 on 10 % blue over white (#e5edf5 once composited) is above 13:1; the link in it, #0050a0, is above 6:1.",
+      "evidence": [
+        "dom.html",
+        "styles.json"
+      ]
+    },
+    {
+      "id": "carousel-dots",
+      "criterion": "3.3",
+      "test": "3.3.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": ".pastille:not(.active)",
+        "count": 2
+      },
+      "status": "NC",
+      "reason": "#d9d9d9 on #ffffff is 1.4:1, and nothing else draws the dot.",
+      "evidence": [
+        "dom.html",
+        "styles.json"
+      ]
+    },
+    {
+      "id": "borderless-button",
+      "criterion": "3.3",
+      "test": "3.3.1",
+      "states": [
+        "accueil"
+      ],
+      "subject": {
+        "selector": "#refuser",
+        "count": 1
+      },
+      "status": "NA",
+      "reason": "The button has no border and no background of its own: its underlined text is enough to identify it, so no component colour is needed (special case).",
+      "evidence": [
+        "dom.html",
+        "styles.json"
+      ]
+    },
+    {
+      "id": "chart-alternative",
+      "criterion": "4.8",
+      "test": "4.8.1",
+      "states": [
+        "donnees",
+        "donnees-point"
+      ],
+      "subject": {
+        "selector": "#graphique",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The chart carries the quarterly figures; no adjacent link or button leads to an alternative.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "chart-points-operable",
+      "criterion": "4.12",
+      "test": "4.12.1",
+      "states": [
+        "donnees",
+        "donnees-point"
+      ],
+      "subject": {
+        "selector": ".point:not([tabindex])",
+        "count": 4
+      },
+      "status": "NC",
+      "reason": "The points answer a click only: none can take the focus, and nothing else in the page gives the values.",
+      "evidence": [
+        "dom.html",
+        "scripts.json"
+      ]
+    },
+    {
+      "id": "chart-points-exposed",
+      "criterion": "4.13",
+      "test": "4.13.1",
+      "states": [
+        "donnees",
+        "donnees-point"
+      ],
+      "subject": {
+        "selector": ".point:not([role]):not([aria-label])",
+        "count": 4
+      },
+      "status": "NC",
+      "reason": "The points expose no name, role or state, and there is no compatible alternative.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ]
+    },
+    {
+      "id": "link-in-context",
+      "criterion": "6.1",
+      "test": "6.1.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#lien-exposition",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "« Lire la suite » follows, in the same paragraph, the sentence on the exhibition, and its section heading names it: the context makes it explicit.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "link-explicit",
+      "criterion": "6.1",
+      "test": "6.1.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#lien-prets",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "« Lire la suite », alone in its paragraph under « Venir à la médiathèque », leads to the loan statistics: neither the text nor the context says so.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "logo-link",
+      "criterion": "6.2",
+      "test": "6.2.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche",
+        "resultats",
+        "resultats-ajout",
+        "resultats-choix",
+        "resultats-filtre",
+        "donnees",
+        "donnees-point",
+        "inscription",
+        "inscription-envoi",
+        "inscription-renvoi"
+      ],
+      "subject": {
+        "selector": "#logo",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The link contains only an image with an empty alt: it has no text.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ]
+    },
+    {
+      "id": "carousel-dots-named",
+      "criterion": "7.1",
+      "test": "7.1.3",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#pastilles button",
+        "count": 3
+      },
+      "status": "NC",
+      "reason": "The three dots are empty buttons: no name.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ]
+    },
+    {
+      "id": "previous-button",
+      "criterion": "7.1",
+      "test": "7.1.3",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#precedente",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "Native button whose visible text is its name.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ]
+    },
+    {
+      "id": "chart-points-script",
+      "criterion": "7.1",
+      "test": "7.1.3",
+      "states": [
+        "donnees",
+        "donnees-point"
+      ],
+      "subject": {
+        "selector": ".point",
+        "count": 4
+      },
+      "status": "undetermined",
+      "reason": "Whether a control drawn inside a non-temporal medium is charged to the generic script criterion as well as to theme 4 is an attribution question the official tests leave open; the defect itself is charged to 4.13.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ],
+      "missing": "A human decision on the attribution (7.1 in addition to 4.13, or not)."
+    },
+    {
+      "id": "chart-points-keyboard",
+      "criterion": "7.3",
+      "test": "7.3.1",
+      "states": [
+        "donnees",
+        "donnees-point"
+      ],
+      "subject": {
+        "selector": ".point",
+        "count": 4
+      },
+      "status": "undetermined",
+      "reason": "Whether a control drawn inside a non-temporal medium is charged to the generic script criterion as well as to theme 4 is an attribution question the official tests leave open; the defect itself is charged to 4.12.",
+      "evidence": [
+        "dom.html",
+        "scripts.json"
+      ],
+      "missing": "A human decision on the attribution (7.3 in addition to 4.12, or not)."
+    },
+    {
+      "id": "filter-choice",
+      "criterion": "7.4",
+      "test": "7.4.1",
+      "states": [
+        "resultats",
+        "resultats-choix",
+        "resultats-filtre"
+      ],
+      "subject": {
+        "selector": "#type",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "Choosing a type loads another page at once; no text warns of it beforehand.",
+      "evidence": [
+        "dom.html",
+        "scripts.json"
+      ]
+    },
+    {
+      "id": "sort-in-page",
+      "criterion": "7.4",
+      "test": "7.4.1",
+      "states": [
+        "resultats-ajout"
+      ],
+      "subject": {
+        "selector": "#trier",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "Sorting reorders the list in place on the press of an explicit button: no context change.",
+      "evidence": [
+        "dom.html",
+        "scripts.json"
+      ]
+    },
+    {
+      "id": "consent-saved",
+      "criterion": "7.5",
+      "test": "7.5.1",
+      "states": [
+        "accueil-consentement"
+      ],
+      "subject": {
+        "selector": "#message:not([role])",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "« Vos choix ont été enregistrés. » appears in a plain paragraph, without role=\"status\".",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ]
+    },
+    {
+      "id": "sorted-message",
+      "criterion": "7.5",
+      "test": "7.5.1",
+      "states": [
+        "resultats-ajout"
+      ],
+      "subject": {
+        "selector": "#message:not([role])",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The result of the sort is written in a plain paragraph, without role=\"status\".",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ]
+    },
+    {
+      "id": "chart-value",
+      "criterion": "7.5",
+      "test": "7.5.1",
+      "states": [
+        "donnees-point"
+      ],
+      "subject": {
+        "selector": "#valeur:not([role])",
+        "count": 1
+      },
+      "status": "undetermined",
+      "reason": "The value appears outside any live region; whether it is a status message or the requested content itself can be argued both ways.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ],
+      "missing": "A human decision on the nature of the message."
+    },
+    {
+      "id": "form-alert",
+      "criterion": "7.5",
+      "test": "7.5.2",
+      "states": [
+        "inscription-envoi"
+      ],
+      "subject": {
+        "selector": "#bilan:not([role])",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The message that warns of the failure is a plain paragraph, without role=\"alert\".",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ]
+    },
+    {
+      "id": "form-success",
+      "criterion": "7.5",
+      "test": "7.5.1",
+      "states": [
+        "inscription-renvoi"
+      ],
+      "subject": {
+        "selector": "#confirmation:not([role])",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The success message is a plain paragraph, without role=\"status\".",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ]
+    },
+    {
+      "id": "doctype",
+      "criterion": "8.1",
+      "test": "8.1.1",
+      "states": [
+        "inscription",
+        "inscription-envoi",
+        "inscription-renvoi"
+      ],
+      "subject": {
+        "selector": "html",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The page is served without a doctype; meta.json records an empty one.",
+      "evidence": [
+        "meta.json"
+      ]
+    },
+    {
+      "id": "doctype-other-pages",
+      "criterion": "8.1",
+      "test": "8.1.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche",
+        "resultats",
+        "resultats-ajout",
+        "resultats-choix",
+        "resultats-filtre",
+        "donnees",
+        "donnees-point"
+      ],
+      "subject": {
+        "selector": "html",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "The document starts with <!doctype html>; meta.json records it.",
+      "evidence": [
+        "meta.json"
+      ]
+    },
+    {
+      "id": "unique-slide-ids",
+      "criterion": "8.2",
+      "test": "8.2.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "[id='carte-2']",
+        "count": 2
+      },
+      "status": "NC",
+      "reason": "The id « carte-2 » is used twice. Nothing refers to it: a syntax defect with no functional effect.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "obsolete-font",
+      "criterion": "8.2",
+      "test": "8.2.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "font",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "<font> is not a tag of the declared document type.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "obsolete-align",
+      "criterion": "8.2",
+      "test": "8.2.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#pied p[align]",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "align is not an attribute of <p> in the declared document type.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "dangling-label",
+      "criterion": "8.2",
+      "test": "8.2.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "label[for='q-modale']",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "for must hold the id of a field of the page; « q-modale » exists nowhere.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "english-quote",
+      "criterion": "8.7",
+      "test": "8.7.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#avis:not([lang])",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "An English sentence in a French page, with no lang on it or above it.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "untranslated-command",
+      "criterion": "8.7",
+      "test": "8.7.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#suivante[aria-label]",
+        "count": 1
+      },
+      "status": "undetermined",
+      "reason": "The accessible name « Next slide » was not translated: adding lang would not be the fix, and the test speaks of the texts of the page.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ],
+      "missing": "A human decision: translation advice only, or a language change under 8.7."
+    },
+    {
+      "id": "exempted-word",
+      "criterion": "8.7",
+      "test": "8.7.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#week-end",
+        "count": 1
+      },
+      "status": "NA",
+      "reason": "« week-end » is in the French dictionary: exempted by the special cases.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "font-tag",
+      "criterion": "8.9",
+      "test": "8.9.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "font",
+        "count": 1
+      },
+      "status": "undetermined",
+      "reason": "The tag is presentational by nature and is charged to 10.1.1; whether 8.9 applies to it as well is an attribution question.",
+      "evidence": [
+        "dom.html"
+      ],
+      "missing": "A human decision on the attribution (8.9 in addition to 10.1, or not)."
+    },
+    {
+      "id": "hours-heading",
+      "criterion": "9.1",
+      "test": "9.1.3",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "p.intertitre",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The passage looks like the other section titles and introduces a section, but is a <p> without role=\"heading\".",
+      "evidence": [
+        "dom.html",
+        "styles.json"
+      ]
+    },
+    {
+      "id": "heading-outline",
+      "criterion": "9.1",
+      "test": "9.1.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "h1",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "One h1, and h2 for the sections that have a heading.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "aria-wrapper",
+      "criterion": "9.2",
+      "test": "9.2.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "div[role='main'] > main#contenu",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "One visible <main> tag. The role=\"main\" wrapper around it is not a second one.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ]
+    },
+    {
+      "id": "two-mains",
+      "criterion": "9.2",
+      "test": "9.2.1",
+      "states": [
+        "donnees",
+        "donnees-point"
+      ],
+      "subject": {
+        "selector": "main",
+        "count": 2
+      },
+      "status": "NC",
+      "reason": "Two visible <main> tags in the page.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "spaced-motto",
+      "criterion": "10.1",
+      "test": "10.1.3",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#devise",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "Spaces separate the letters of each word.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "font-presentation",
+      "criterion": "10.1",
+      "test": "10.1.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "font[color]",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "<font> is a presentational tag.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "align-presentation",
+      "criterion": "10.1",
+      "test": "10.1.2",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#pied p[align='center']",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "align is a presentational attribute.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "hours-zoom",
+      "criterion": "10.4",
+      "test": "10.4.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#horaires-texte",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "height: 48px with overflow: hidden. At 200 % zoom the text needs three lines of 24px and the last is cut; text-only zoom cuts more.",
+      "evidence": [
+        "boxes.json",
+        "styles.json"
+      ]
+    },
+    {
+      "id": "link-in-paragraph",
+      "criterion": "10.6",
+      "test": "10.6.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#lien-atelier",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "In the paragraph, the link differs by its colour only: #1a3d6d on text #222222 is 1.46:1, and no other sign appears on hover.",
+      "evidence": [
+        "dom.html",
+        "styles.json"
+      ]
+    },
+    {
+      "id": "navigation-links",
+      "criterion": "10.6",
+      "test": "10.6.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche",
+        "resultats",
+        "resultats-ajout",
+        "resultats-choix",
+        "resultats-filtre",
+        "donnees",
+        "donnees-point",
+        "inscription",
+        "inscription-envoi",
+        "inscription-renvoi"
+      ],
+      "subject": {
+        "selector": "#menu a",
+        "count": 4
+      },
+      "status": "NA",
+      "reason": "The links of an isolated navigation list are not surrounded by text: their nature is evident.",
+      "evidence": [
+        "dom.html",
+        "styles.json"
+      ]
+    },
+    {
+      "id": "carousel-dots-focus",
+      "criterion": "10.7",
+      "test": "10.7.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#pastilles button",
+        "count": 3
+      },
+      "status": "NC",
+      "reason": "outline: none on focus, and nothing replaces it.",
+      "evidence": [
+        "styles.json",
+        "probes.json"
+      ]
+    },
+    {
+      "id": "offscreen-slides",
+      "criterion": "10.8",
+      "test": "10.8.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": ".carte:nth-child(3)",
+        "count": 1
+      },
+      "status": "NA",
+      "reason": "The slide is pushed out of the frame but not hidden in the sense of the glossary: it stays exposed. Its reachable link is charged to 12.8.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ]
+    },
+    {
+      "id": "closure-notice",
+      "criterion": "10.8",
+      "test": "10.8.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#fermeture[aria-hidden='true']",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The notice of the closure is visible and useful, and hidden from assistive technologies with no way to reveal it.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ]
+    },
+    {
+      "id": "search-dialog-reflow",
+      "criterion": "10.11",
+      "test": "10.11.1",
+      "states": [
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#fenetre",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "width: 420px and overflow: hidden. At 320px the close button starts at 337px: out of the window, and no scrolling reaches it.",
+      "evidence": [
+        "boxes.json",
+        "styles.json"
+      ]
+    },
+    {
+      "id": "hours-reflow",
+      "criterion": "10.11",
+      "test": "10.11.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#horaires-texte",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "At 320px the text needs seven lines and only two are shown.",
+      "evidence": [
+        "boxes.json",
+        "styles.json"
+      ]
+    },
+    {
+      "id": "slide-spacing",
+      "criterion": "10.12",
+      "test": "10.12.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": ".carte",
+        "count": 3
+      },
+      "status": "NC",
+      "reason": "Fixed height with overflow: hidden: with the four spacings applied the slide overflows and its link is cut.",
+      "evidence": [
+        "boxes.json",
+        "styles.json"
+      ]
+    },
+    {
+      "id": "hours-spacing",
+      "criterion": "10.12",
+      "test": "10.12.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#horaires-texte",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "With the four spacings applied the text needs a third line, which is cut.",
+      "evidence": [
+        "boxes.json",
+        "styles.json"
+      ]
+    },
+    {
+      "id": "dialog-search-field",
+      "criterion": "11.1",
+      "test": "11.1.2",
+      "states": [
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "#q-fenetre",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The label's for, « q-modale », is not the id of the field, and nothing else names it.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ]
+    },
+    {
+      "id": "header-search-field",
+      "criterion": "11.1",
+      "test": "11.1.2",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche",
+        "resultats",
+        "resultats-ajout",
+        "resultats-choix",
+        "resultats-filtre",
+        "donnees",
+        "donnees-point",
+        "inscription",
+        "inscription-envoi",
+        "inscription-renvoi"
+      ],
+      "subject": {
+        "selector": "label[for='q'] + #q",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "The label's for equals the id of the field, and is visible beside it.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ]
+    },
+    {
+      "id": "form-submit",
+      "criterion": "11.9",
+      "test": "11.9.1",
+      "states": [
+        "inscription",
+        "inscription-envoi",
+        "inscription-renvoi"
+      ],
+      "subject": {
+        "selector": "#envoyer[aria-label]",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "aria-label=\"Bouton\" replaces the visible « Envoyer » and says nothing of the action.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ]
+    },
+    {
+      "id": "form-submit-visible-name",
+      "criterion": "11.9",
+      "test": "11.9.2",
+      "states": [
+        "inscription",
+        "inscription-envoi",
+        "inscription-renvoi"
+      ],
+      "subject": {
+        "selector": "#envoyer[aria-label]",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The accessible name « Bouton » does not contain the visible « Envoyer ».",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ]
+    },
+    {
+      "id": "form-reset",
+      "criterion": "11.9",
+      "test": "11.9.1",
+      "states": [
+        "inscription",
+        "inscription-envoi",
+        "inscription-renvoi"
+      ],
+      "subject": {
+        "selector": "#effacer",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "« Réinitialiser » states the action of the button.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ]
+    },
+    {
+      "id": "required-indication",
+      "criterion": "11.10",
+      "test": "11.10.2",
+      "states": [
+        "inscription"
+      ],
+      "subject": {
+        "selector": "#inscription input[required]",
+        "count": 2
+      },
+      "status": "NC",
+      "reason": "Both fields are required in the code, and nothing visible says so.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "format-indication",
+      "criterion": "11.10",
+      "test": "11.10.5",
+      "states": [
+        "inscription"
+      ],
+      "subject": {
+        "selector": "#naissance:not([aria-describedby])",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The date must be written JJ/MM/AAAA, which no visible text says before submission.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "missing-name-error",
+      "criterion": "11.10",
+      "test": "11.10.3",
+      "states": [
+        "inscription-envoi"
+      ],
+      "subject": {
+        "selector": "#nom:not([aria-invalid])",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The only message is « Échec de l’envoi »: it names no field, and the field has no aria-invalid.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ]
+    },
+    {
+      "id": "format-errors",
+      "criterion": "11.10",
+      "test": "11.10.6",
+      "states": [
+        "inscription-envoi"
+      ],
+      "subject": {
+        "selector": "#courriel:not([aria-invalid]), #naissance:not([aria-invalid])",
+        "count": 2
+      },
+      "status": "NC",
+      "reason": "No message identifies the fields whose format is refused, and none has aria-invalid.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ]
+    },
+    {
+      "id": "date-correction",
+      "criterion": "11.11",
+      "test": "11.11.1",
+      "states": [
+        "inscription-envoi"
+      ],
+      "subject": {
+        "selector": "#naissance",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The date is refused and the expected format is suggested nowhere.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "email-correction",
+      "criterion": "11.11",
+      "test": "11.11.1",
+      "states": [
+        "inscription-envoi"
+      ],
+      "subject": {
+        "selector": "#courriel",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The address is refused and the expected format is suggested nowhere.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "name-purpose",
+      "criterion": "11.13",
+      "test": "11.13.1",
+      "states": [
+        "inscription",
+        "inscription-envoi",
+        "inscription-renvoi"
+      ],
+      "subject": {
+        "selector": "#nom:not([autocomplete])",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The user's surname, without autocomplete.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "email-purpose",
+      "criterion": "11.13",
+      "test": "11.13.1",
+      "states": [
+        "inscription",
+        "inscription-envoi",
+        "inscription-renvoi"
+      ],
+      "subject": {
+        "selector": "#courriel[autocomplete='courriel']",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "« courriel » is not one of the possible values of autocomplete.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "birth-purpose",
+      "criterion": "11.13",
+      "test": "11.13.1",
+      "states": [
+        "inscription",
+        "inscription-envoi",
+        "inscription-renvoi"
+      ],
+      "subject": {
+        "selector": "#naissance[autocomplete='name']",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "« name » is a valid value, and the wrong one for a birth date.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "search-purpose",
+      "criterion": "11.13",
+      "test": "11.13.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche",
+        "resultats",
+        "resultats-ajout",
+        "resultats-choix",
+        "resultats-filtre",
+        "donnees",
+        "donnees-point",
+        "inscription",
+        "inscription-envoi",
+        "inscription-renvoi"
+      ],
+      "subject": {
+        "selector": "#q",
+        "count": 1
+      },
+      "status": "NA",
+      "reason": "A search term is not information about the user: the test does not apply to the field.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "menu-position",
+      "criterion": "12.2",
+      "test": "12.2.1",
+      "states": [
+        "donnees",
+        "donnees-point"
+      ],
+      "subject": {
+        "selector": "#menu li:first-child a[href='inscription.html']",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The four entries come in another order on this page than on the others.",
+      "evidence": [
+        "dom.html"
+      ]
+    },
+    {
+      "id": "search-zone",
+      "criterion": "12.6",
+      "test": "12.6.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche",
+        "resultats",
+        "resultats-ajout",
+        "resultats-choix",
+        "resultats-filtre",
+        "donnees",
+        "donnees-point",
+        "inscription",
+        "inscription-envoi",
+        "inscription-renvoi"
+      ],
+      "subject": {
+        "selector": "#recherche:not([role])",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The search zone of the header has no landmark and no heading, no button hides it, and no link leads to it or sits just before it.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ]
+    },
+    {
+      "id": "main-zone-wrapper",
+      "criterion": "12.6",
+      "test": "12.6.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": "div[role='main'] > main#contenu",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "The main zone has the right landmark, twice, and the skip link leads to it: one condition of the test is enough.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ]
+    },
+    {
+      "id": "filter-zone-wrapper",
+      "criterion": "12.6",
+      "test": "12.6.1",
+      "states": [
+        "resultats",
+        "resultats-ajout",
+        "resultats-choix",
+        "resultats-filtre"
+      ],
+      "subject": {
+        "selector": "div[role='search'] > form[role='search']",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "The zone has the right landmark, twice: redundant, but one condition of the test is enough.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ]
+    },
+    {
+      "id": "slides-tab-order",
+      "criterion": "12.8",
+      "test": "12.8.1",
+      "states": [
+        "accueil",
+        "accueil-consentement",
+        "accueil-suivante",
+        "accueil-recherche"
+      ],
+      "subject": {
+        "selector": ".carte a",
+        "count": 3
+      },
+      "status": "NC",
+      "reason": "The links of the two slides out of the frame take the focus while nothing shows them.",
+      "evidence": [
+        "dom.html",
+        "boxes.json"
+      ]
+    },
+    {
+      "id": "added-result-order",
+      "criterion": "12.8",
+      "test": "12.8.2",
+      "states": [
+        "resultats-ajout"
+      ],
+      "subject": {
+        "selector": "#liste > #ajout:last-child",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The new result is displayed first (order: -1) and reached last.",
+      "evidence": [
+        "dom.html",
+        "boxes.json"
+      ]
+    },
+    {
+      "id": "form-tab-order",
+      "criterion": "12.8",
+      "test": "12.8.1",
+      "states": [
+        "inscription",
+        "inscription-envoi",
+        "inscription-renvoi"
+      ],
+      "subject": {
+        "selector": "#envoyer[tabindex='1'], #naissance[tabindex='2']",
+        "count": 2
+      },
+      "status": "NC",
+      "reason": "The submit button, then the birth date, come first in the page, ahead of the header and of the name.",
+      "evidence": [
+        "dom.html",
+        "boxes.json"
+      ]
+    }
+  ]
+}
