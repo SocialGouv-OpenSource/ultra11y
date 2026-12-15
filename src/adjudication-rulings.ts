@@ -25,6 +25,8 @@
 //     (#249);
 //   • 8.6 / 8.9 / 12.11 — a title cleared without the state of its page, an empty paragraph
 //     never looked at, a hover-only field cleared on its `tabindex` while 7.3 failed it (#285);
+//   • 9.1 — a plausible list of levels cleared the criterion, and a title that no heading marks up
+//     was never looked at (#263);
 //   • 8.7 / 8.8 — « add lang » was the advice on a command nobody had translated, which makes it
 //     better pronounced and no better understood (#251).
 //
@@ -231,6 +233,33 @@ export const PACK_RULINGS: Record<string, Record<string, PackRuling>> = {
         ),
       ],
       grounds: ["Pour chaque passage de texte validé au test 8.7.1, vérifier que :", "Le code de langue est valide ;", "Le code de langue est pertinent."],
+    },
+    "9.1": {
+      notes: [
+        q(
+          "9.1.1 juge la COHÉRENCE de la hiérarchie, pas son décompte : un saut de niveau, plusieurs `<h1>` ou l'absence de `<h1>` ne sont pas une NC à eux seuls. La NC montre un titre dont le niveau contredit sa place.",
+          "9.1.1 judges whether the hierarchy is COHERENT, not its count: a skipped level, several `<h1>` or no `<h1>` is not an NC on its own. The NC shows a heading whose level contradicts its place.",
+        ),
+        q(
+          "Une hiérarchie plausible ne prouve rien sur 9.1.2 : lisez chaque titre avec ce qu'il introduit (`opens`). Un titre vide, ou qui ne dit pas ce que donne sa section, échoue quel que soit son niveau.",
+          "A plausible hierarchy proves nothing about 9.1.2: read each heading with what it introduces (`opens`). An empty heading, or one that does not say what its section gives, fails whatever its level.",
+        ),
+        q(
+          "9.1.3 : un « visual title » est une piste mesurée, pas un constat. NC s'il titre ce qui suit ; rien pour une accroche, une étiquette, une légende ou un décor. Statuez sur chacun avant de déclarer C ; leur absence ne prouve rien (un fichier source n'est pas mesuré). Une section sans aucun texte de titre n'échoue pas ici ; un titre visuellement caché compte comme présent.",
+          '9.1.3: a "visual title" is a measured lead, not a finding. An NC if it titles what follows; nothing for a tagline, a label, a caption or decoration. Rule on each before answering C; their absence proves nothing (a source file is not measured). A section with no title text at all does not fail here; a visually hidden heading counts as present.',
+        ),
+        q(
+          "Un repère ou une balise de structure absents relèvent de 9.2 et 12.6, jamais de 9.1.",
+          "A missing landmark or structure tag belongs to 9.2 and 12.6, never to 9.1.",
+        ),
+      ],
+      grounds: [
+        "la présence de sauts hiérarchiques n’invalide pas le critère tant que cette hiérarchie plus lâche reste cohérente",
+        "La hiérarchie de titres ne doit pas obligatoirement contenir un titre <h1> .",
+        "Pour chaque titre identifié au test 9.1.1, vérifier que son contenu est pertinent",
+        "chaque passage de texte constituant un [titre](#titre) est-il structuré",
+        "les titres visuellement cachés via CSS sont considérés comme présents et valident le critère 9.1 .",
+      ],
     },
     "9.4": {
       notes: [

@@ -617,6 +617,15 @@ travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaq
 
 **Tests citables.** `9.1.1`, `9.1.2`, `9.1.3`
 
+**Notes de décision.**
+
+- 9.1.1 juge la COHÉRENCE de la hiérarchie, pas son décompte : un saut de niveau, plusieurs `<h1>` ou l'absence de `<h1>` ne sont pas une NC à eux seuls. La NC montre un titre dont le niveau contredit sa place.
+- Une hiérarchie plausible ne prouve rien sur 9.1.2 : lisez chaque titre avec ce qu'il introduit (`opens`). Un titre vide, ou qui ne dit pas ce que donne sa section, échoue quel que soit son niveau.
+- 9.1.3 : un « visual title » est une piste mesurée, pas un constat. NC s'il titre ce qui suit ; rien pour une accroche, une étiquette, une légende ou un décor. Statuez sur chacun avant de déclarer C ; leur absence ne prouve rien (un fichier source n'est pas mesuré). Une section sans aucun texte de titre n'échoue pas ici ; un titre visuellement caché compte comme présent.
+- Un repère ou une balise de structure absents relèvent de 9.2 et 12.6, jamais de 9.1.
+
+**Fondements.** « la présence de sauts hiérarchiques n’invalide pas le critère tant que cette hiérarchie plus lâche reste cohérente » · « La hiérarchie de titres ne doit pas obligatoirement contenir un titre <h1> . » · « Pour chaque titre identifié au test 9.1.1, vérifier que son contenu est pertinent » · « chaque passage de texte constituant un titre est-il structuré » · « les titres visuellement cachés via CSS sont considérés comme présents et valident le critère 9.1 . »
+
 **Protocole hérité — critère de succès WCAG 1.3.1 (Information et relations) :** voir RGAA 3.1.
 
 **Protocole hérité — critère de succès WCAG 2.4.1 (Contourner des blocs).**

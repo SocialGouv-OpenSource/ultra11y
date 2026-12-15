@@ -40,6 +40,7 @@ export default defineConfig({
       "tests/scan-redirects.e2e.test.ts",
       // What Tab reaches while nothing shows it (#253): same browser, same job.
       "tests/inactive-focus.e2e.test.ts",
+      "tests/headings.e2e.test.ts",
       "tests/opencode-smoke.e2e.test.ts",
       "tests/codex-smoke.e2e.test.ts",
     ],

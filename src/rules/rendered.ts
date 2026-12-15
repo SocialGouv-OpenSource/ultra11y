@@ -370,7 +370,7 @@ const LARGE_BOLD_PX = 18.66;
 /** RGAA 3.2.2 and 3.2.4 write the same limit « 18,5px ». */
 const RGAA_LARGE_BOLD_PX = 18.5;
 
-function typeOf(css: Record<string, string>): { fontSize?: number; fontWeight: number; bold: boolean } {
+export function typeOf(css: Record<string, string>): { fontSize?: number; fontWeight: number; bold: boolean } {
   const px = Number.parseFloat(css.fontSize ?? "");
   const declared = Number.parseInt(css.fontWeight ?? "400", 10);
   const fontWeight = Number.isFinite(declared) ? declared : css.fontWeight === "bold" ? 700 : 400;

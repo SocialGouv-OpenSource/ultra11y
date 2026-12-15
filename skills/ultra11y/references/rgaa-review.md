@@ -97,7 +97,7 @@ portée, avec la raison. Un critère peut en porter plusieurs.
 | 8.8 | limit | `lang-invalid` reste ici un candidat ; les étiquettes à usage privé du style `x-klingon` sont acceptées. |
 | 8.9 | fixed | les paragraphes vides sont montrés avec ce qui les entoure ; ceux qui attendent leur contenu (zone live, cible ARIA, contenu écrit par un script) sont écartés. |
 | 8.10 | OK | écarté : `dir={x}` en JSX ne produit pas de fausse NC. limit : pas de détecteur pour du texte RTL sans `dir`. |
-| 9.1 | fixed | `role=heading` est récolté. limit : un texte stylé comme un titre n’est pas récolté. |
+| 9.1 | fixed | chaque titre (`<hx>`, `role=heading`) est montré avec son niveau, son exposition dans l’état et ce qu’il introduit ; les passages mesurés comme des titres (taille, graisse, position) sans être balisés sont des pistes pour 9.1.3 (#263). limit : ni un titre distingué par sa seule couleur, ses capitales ou son espacement, ni rien sur un fichier source, où aucun style n’est calculé. |
 | 9.2 | OK | |
 | 9.3 | fixed | NA erroné : l’absence de `<ul>` valait « aucune liste » — `role=list` et les listes dessinées avec des puces/`<br>` sont récoltés, et 9.3 est marqué jugement (« regroupées visuellement »). Fausse NC : un `<transition-group>`/`<ng-container>` dans une liste. `dl-structure` routé comme candidat. |
 | 9.4 | fixed | montre les citations (`<q>`, `<blockquote>`, texte entre guillemets) au lieu du plan. |
