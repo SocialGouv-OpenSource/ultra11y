@@ -117,7 +117,8 @@ sauf sous `.ultra11y/`, que la portée ignore.
 
 ## Comment ce dépôt se publie lui-même (npm trusted publishing)
 
-Le workflow de release de ce dépôt ne détient **aucun token npm**. Il publie par OIDC : le job
+Le workflow de release se lance à la main, sur `main` uniquement
+(`gh workflow run release.yml --ref main`) : ni un merge ni une CI verte ne publient. Il ne détient **aucun token npm**. Il publie par OIDC : le job
 demande à GitHub un id-token de courte durée (`permissions: id-token: write`) et l’échange
 auprès de registry.npmjs.org contre un identifiant limité à ce paquet. Cela dépend d’un
 **trusted publisher** configuré sur npmjs.com qui nomme ce dépôt et `release.yml`, et de **npm

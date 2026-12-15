@@ -141,6 +141,8 @@ describe("skill docs stay in sync with the CLI", () => {
       "--sandbox",
       "--ask-for-approval",
       "--log-denials",
+      // `gh workflow run release.yml --ref main`: how this repository is released (README, ci.md).
+      "--ref",
     ]);
     for (const f of flags) {
       if (removed.has(f) || foreign.has(f)) continue;
