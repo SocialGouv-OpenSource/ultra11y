@@ -2784,6 +2784,7 @@ var wcag_default = {
       ruleIds: [
         "img-alt-missing",
         "img-alt-missing-decorative",
+        "img-alt-missing-link",
         "canvas-fallback-missing",
         "decorative-alt-misuse",
         "decorative-marked-exposed",
@@ -26368,14 +26369,24 @@ var MSG_CATALOG = {
       en: () => `Add alt="\u2026" (a description if the image conveys information, alt="" if it is decorative).`
     }
   },
-  "img-alt-missing-decorative": {
+  "img-alt-missing-link": {
     message: {
-      fr: (p2) => `<${p2.tag}> sans attribut alt dans un lien ou un bouton d\xE9j\xE0 intitul\xE9 par son texte \u2014 l'image le r\xE9p\xE8te, elle est d\xE9corative et doit \xEAtre ignor\xE9e.`,
-      en: (p2) => `<${p2.tag}> has no alt attribute inside a link or button its own text already names \u2014 the image repeats it, so it is decorative and must be ignored.`
+      fr: (p2) => `<${p2.tag}> sans alternative textuelle dans un lien sans intitul\xE9 \u2014 c'est l'intitul\xE9 du lien qui manque.`,
+      en: (p2) => `<${p2.tag}> has no text alternative inside a link with no name \u2014 what is missing is the link's name.`
     },
     remediation: {
-      fr: () => `Ajoutez alt="" (ou aria-hidden="true") ; si l'image apporte une information que le texte n'a pas, d\xE9crivez-la dans alt="\u2026".`,
-      en: () => `Add alt="" (or aria-hidden="true"); if the image carries information the text does not, describe it in alt="\u2026".`
+      fr: () => `Intitulez le lien, pas l'image : si elle est son seul contenu, son alt indique la destination du lien ; si un lien voisin m\xE8ne au m\xEAme endroit, r\xE9unissez les deux en un seul lien contenant le texte et l'image avec alt="".`,
+      en: () => `Name the link, not the picture: if the image is its only content, its alt states where the link goes; if a neighbouring link leads to the same place, merge the two into one link holding the text and the image with alt="".`
+    }
+  },
+  "img-alt-missing-decorative": {
+    message: {
+      fr: (p2) => `<${p2.tag}> sans attribut alt dans un lien ou un bouton qui a d\xE9j\xE0 un intitul\xE9 (texte, aria-label, aria-labelledby ou title) \u2014 l'image n'y ajoute rien, elle est d\xE9corative et doit \xEAtre ignor\xE9e.`,
+      en: (p2) => `<${p2.tag}> has no alt attribute inside a link or button that already has a name (text, aria-label, aria-labelledby or title) \u2014 the image adds nothing to it, so it is decorative and must be ignored.`
+    },
+    remediation: {
+      fr: () => `Ajoutez alt="" (ou aria-hidden="true") ; si l'image apporte une information que l'intitul\xE9 n'a pas, d\xE9crivez-la dans alt="\u2026".`,
+      en: () => `Add alt="" (or aria-hidden="true"); if the image carries information the name does not, describe it in alt="\u2026".`
     }
   },
   "autocomplete-token-invalid": {
@@ -26817,8 +26828,8 @@ var MSG_CATALOG = {
       en: (p2) => `${p2.kind === "link" ? "Link" : "Button"} with an icon only (img/svg/i) and no accessible name.`
     },
     remediation: {
-      fr: () => `Ajoutez un alt/aria-label sur l'ic\xF4ne ou un texte masqu\xE9 visuellement (classe visually-hidden).`,
-      en: () => `Add an alt/aria-label on the icon, or a visually-hidden text (visually-hidden class).`
+      fr: (p2) => p2.kind === "link" ? `Donnez un intitul\xE9 au lien : un texte (visible ou masqu\xE9 visuellement), ou une alternative de l'ic\xF4ne qui indique la destination. Si un lien voisin m\xE8ne au m\xEAme endroit, r\xE9unissez les deux en un seul lien et gardez alt="" sur l'image : ne r\xE9p\xE9tez pas le texte voisin dans alt.` : `Ajoutez un alt/aria-label sur l'ic\xF4ne ou un texte masqu\xE9 visuellement (classe visually-hidden).`,
+      en: (p2) => p2.kind === "link" ? `Give the link a name: text (visible or visually hidden), or an alternative on the icon that states the destination. If a neighbouring link leads to the same place, merge the two into one link and keep alt="" on the image: do not repeat the neighbouring text in alt.` : `Add an alt/aria-label on the icon, or a visually-hidden text (visually-hidden class).`
     }
   },
   "control-name-title-only": {
@@ -29112,7 +29123,7 @@ var rgaa_default = {
             id: "img-alt-missing",
             tests: ["1"],
             effect: "decisive-nc",
-            rationale: 'An <img> with no alt attribute and no other text alternative fails either way: 1.1.1 if it carries information, 1.2.1 if it is decorative (alt="" was required). Informative by default; 1.2 if decorative \u2014 a decorative context the engine can see is routed to 1.2 by img-alt-missing-decorative.'
+            rationale: `An <img> with no alt attribute and no other text alternative fails either way: 1.1.1 if it carries information, 1.2.1 if it is decorative (alt="" was required). Informative by default; 1.2 if decorative \u2014 a decorative context the engine can see is routed to 1.2 by img-alt-missing-decorative. The image of a link with no name is never charged here: its alternative is the link's name, which fails 6.2.1 (glossary, \xAB Image porteuse d\u2019information \xBB, note 1).`
           },
           {
             id: "input-image-alt-missing",
@@ -29224,7 +29235,7 @@ var rgaa_default = {
             id: "img-alt-missing-decorative",
             tests: ["1"],
             effect: "decisive-nc",
-            rationale: 'An <img> with no alt attribute inside a link or button whose visible text already names it repeats that text: it is decorative and fails 1.2.1 (neither alt="" nor aria-hidden/role=presentation). Had it carried information, it would fail 1.1.1 instead \u2014 never a conformity.'
+            rationale: 'An <img> with no alt attribute inside a link or button that already has a name of its own (text, aria-label, aria-labelledby or title) adds nothing to it: it is decorative and fails 1.2.1 (neither alt="" nor aria-hidden/role=presentation). Had it carried information, it would fail 1.1.1 instead \u2014 never a conformity.'
           }
         ]
       }
@@ -39071,16 +39082,260 @@ function controlLabel(el, doc) {
   return { hasLabel: false, via: null };
 }
 
+// src/rules/links.ts
+function hasIconChild(el) {
+  return descendants(el).some((d2) => {
+    if (d2.tag === "img") {
+      const a2 = attr(d2, "alt");
+      return a2 === void 0 || a2.trim() === "";
+    }
+    if (d2.tag === "svg") {
+      const titled = descendants(d2).some((x2) => x2.tag === "title" && visibleText(x2));
+      return !titled && !(attr(d2, "aria-label") ?? "").trim();
+    }
+    if (d2.tag === "i") return /(^|\s|-)(icon|fa|glyphicon|material-icons)/.test((attr(d2, "class") ?? "").toLowerCase());
+    return false;
+  });
+}
+var isButton2 = (el) => {
+  if (el.tag === "button") return true;
+  if ((attr(el, "role") ?? "") === "button") return true;
+  if (el.tag === "input") return isButtonInput(el) || (attr(el, "type") ?? "").trim().toLowerCase() === "image";
+  return false;
+};
+function formOwner(el, doc) {
+  const literal = attr(el, "form");
+  if (literal === void 0 && hasBoundAttr(el, "form")) return void 0;
+  if (literal !== void 0) {
+    const explicit = literal.trim();
+    if (explicit.includes("{")) return void 0;
+    if (!explicit) return null;
+    const owner = doc.byId.get(explicit);
+    return owner?.tag === "form" ? owner : null;
+  }
+  return ancestors(el).find((ancestor) => ancestor.tag === "form") ?? null;
+}
+function isFormButton(el, doc) {
+  if (!isButton2(el)) return false;
+  const role = (attr(el, "role") ?? "").trim().toLowerCase();
+  if (role && role !== "button") return false;
+  return formOwner(el, doc)?.tag === "form";
+}
+function isLiveImageMapLink(el, doc) {
+  if (el.tag !== "area" || !hasAttr(el, "href")) return false;
+  const map = ancestors(el).find((a2) => a2.tag === "map");
+  const name = (attr(map ?? el, "name") ?? "").trim();
+  if (!map || !name || name.includes("{")) return false;
+  return doc.elements.some((e) => e.tag === "img" && (attr(e, "usemap") ?? "").trim() === `#${name}`);
+}
+function isUnnamedLink(el, doc) {
+  return el.tag === "a" && hasAttr(el, "href") && isUnnamed(el, doc);
+}
+function isUnnamed(el, doc) {
+  if (isNameExempt(el)) return false;
+  if (accessibleName(el, doc) !== "") return false;
+  return !mayInjectContent(el);
+}
+var linkEmptyName = {
+  id: "link-empty-name",
+  criteria: ["2.4.4"],
+  severity: "bloquant",
+  run(doc) {
+    const out = [];
+    for (const el of doc.elements) {
+      if (!isUnnamedLink(el, doc) && !(isLiveImageMapLink(el, doc) && isUnnamed(el, doc))) continue;
+      if (hasIconChild(el)) continue;
+      out.push({
+        criteriaId: "2.4.4",
+        el,
+        msgId: "link-empty-name"
+      });
+    }
+    return out;
+  }
+};
+function emptyButtonFindings(doc, formSpecific) {
+  const out = [];
+  for (const el of doc.elements) {
+    if (!isButton2(el)) continue;
+    if (isFormButton(el, doc) !== formSpecific) continue;
+    if (isNameExempt(el)) continue;
+    if (accessibleName(el, doc) !== "") continue;
+    if (mayInjectContent(el)) continue;
+    if (hasIconChild(el)) continue;
+    out.push({
+      criteriaId: "4.1.2",
+      el,
+      msgId: "button-empty-name"
+    });
+  }
+  return out;
+}
+var buttonEmptyName = {
+  id: "button-empty-name",
+  criteria: ["4.1.2"],
+  severity: "bloquant",
+  run: (doc) => emptyButtonFindings(doc, false)
+};
+var formButtonEmptyName = {
+  id: "form-button-empty-name",
+  criteria: ["4.1.2"],
+  severity: "bloquant",
+  run: (doc) => emptyButtonFindings(doc, true)
+};
+var iconOnlyControlUnnamed = {
+  id: "icon-only-control-unnamed",
+  criteria: ["2.4.4", "4.1.2"],
+  severity: "bloquant",
+  run(doc) {
+    const out = [];
+    for (const el of doc.elements) {
+      const link = el.tag === "a" && hasAttr(el, "href");
+      const button = isButton2(el);
+      if (!link && !button) continue;
+      if (!isUnnamed(el, doc)) continue;
+      if (!hasIconChild(el)) continue;
+      out.push({
+        criteriaId: link ? "2.4.4" : "4.1.2",
+        el,
+        msgId: "icon-only-control-unnamed",
+        params: { kind: link ? "link" : "button" }
+      });
+    }
+    return out;
+  }
+};
+var controlNameTitleOnly = {
+  id: "control-name-title-only",
+  criteria: ["4.1.2"],
+  severity: "mineur",
+  run(doc) {
+    const out = [];
+    for (const el of doc.elements) {
+      const link = el.tag === "a" && hasAttr(el, "href");
+      const field = !link && !isButton2(el) && isFormField2(el);
+      if (!link && !isButton2(el) && !field) continue;
+      if (isNameExempt(el)) continue;
+      const title = (attr(el, "title") ?? "").trim();
+      if (!title || title.includes("{")) continue;
+      if (hasAttr(el, "aria-label") || hasAttr(el, "aria-labelledby")) continue;
+      if (mayInjectContent(el)) continue;
+      if (el.tag === "input" && (attr(el, "type") ?? "").trim().toLowerCase() === "image" && (boundAttr(el, "alt") ?? "").trim()) continue;
+      if (el.tag === "input" && (attr(el, "value") ?? "").trim()) continue;
+      if (el.tag === "input" && ["submit", "reset"].includes((attr(el, "type") ?? "").trim().toLowerCase())) continue;
+      if (field && controlLabel(el, doc).via !== "title") continue;
+      const hasContentName = visibleText(el).trim() !== "" || descendants(el).some(
+        (d2) => d2.tag === "img" && (attr(d2, "alt") ?? "").trim() !== "" || d2.tag === "svg" && descendants(d2).some((x2) => x2.tag === "title" && visibleText(x2).trim() !== "")
+      );
+      if (!field && hasContentName) continue;
+      out.push({
+        criteriaId: "4.1.2",
+        el,
+        msgId: "control-name-title-only",
+        params: { kind: link ? "link" : field ? "field" : "button" }
+      });
+    }
+    return out;
+  }
+};
+var normalizeName = (s2) => s2.toLowerCase().replace(/[\u2018\u2019\u201c\u201d]/g, "'").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+function labelInNameMismatchFindings(doc, scope) {
+  const out = [];
+  for (const el of doc.elements) {
+    if (!isIntrinsic(el.tag)) continue;
+    const role = (attr(el, "role") ?? "").trim().toLowerCase();
+    const link = el.tag === "a" && hasAttr(el, "href") && (!role || role === "link") || role === "link";
+    if (!link && !isButton2(el) && !["button", "menuitem", "tab", "checkbox", "radio", "switch"].includes(role)) continue;
+    if (link !== (scope === "link")) continue;
+    if (!link && isFormButton(el, doc) !== (scope === "form")) continue;
+    if (isNameExempt(el)) continue;
+    const ariaLabel = (attr(el, "aria-label") ?? "").trim();
+    if (!ariaLabel || ariaLabel.includes("{")) continue;
+    if (hasAttr(el, "aria-labelledby")) continue;
+    const visible2 = visibleLabelText(el);
+    if (!visible2 || visible2.includes("{")) continue;
+    if (visible2.length < 3) continue;
+    if (mayInjectContent(el)) continue;
+    const name = normalizeName(ariaLabel);
+    const label = normalizeName(visible2);
+    if (!label || !name || name.includes(label)) continue;
+    out.push({
+      criteriaId: "2.5.3",
+      el,
+      msgId: "label-in-name-mismatch",
+      params: { visible: visible2, name: ariaLabel }
+    });
+  }
+  return out;
+}
+var labelInNameMismatch = {
+  id: "label-in-name-mismatch",
+  criteria: ["2.5.3"],
+  severity: "majeur",
+  run: (doc) => labelInNameMismatchFindings(doc, "control")
+};
+var formLabelInNameMismatch = {
+  id: "form-label-in-name-mismatch",
+  criteria: ["2.5.3"],
+  severity: "majeur",
+  run: (doc) => labelInNameMismatchFindings(doc, "form")
+};
+var fieldLabelInNameMismatch = {
+  id: "field-label-in-name-mismatch",
+  criteria: ["2.5.3"],
+  severity: "majeur",
+  run(doc) {
+    const out = [];
+    for (const el of doc.elements) {
+      if (!isFormField2(el) || isHiddenFromAT(el) || hasDynamicSpread(el)) continue;
+      const ariaLabel = (attr(el, "aria-label") ?? "").trim();
+      if (!ariaLabel || ariaLabel.includes("{") || hasAttr(el, "aria-labelledby") || hasBoundAttr(el, "aria-labelledby")) continue;
+      const id = attr(el, "id");
+      const forLabel = id && !id.includes("{") ? doc.elements.find((e) => e.tag === "label" && attr(e, "for") === id) : void 0;
+      const label = forLabel ?? ancestors(el).find((a2) => a2.tag === "label");
+      if (!label || isHiddenFromAT(label)) continue;
+      if (descendants(label).some((d2) => d2.tag === "slot" || d2.tag !== "#fragment" && !isIntrinsic(d2.tag))) continue;
+      const visible2 = primaryLabelText(label);
+      if (!visible2 || visible2.includes("{") || visible2.length < 3) continue;
+      const name = normalizeName(ariaLabel);
+      const intitule = normalizeName(visible2);
+      if (!intitule || !name || name.includes(intitule)) continue;
+      out.push({ criteriaId: "2.5.3", el, msgId: "field-label-in-name-mismatch", params: { visible: visible2, name: ariaLabel } });
+    }
+    return out;
+  }
+};
+var linkLabelInNameMismatch = {
+  id: "link-label-in-name-mismatch",
+  criteria: ["2.5.3"],
+  severity: "majeur",
+  run: (doc) => labelInNameMismatchFindings(doc, "link")
+};
+var linksRules = [
+  linkEmptyName,
+  buttonEmptyName,
+  formButtonEmptyName,
+  iconOnlyControlUnnamed,
+  controlNameTitleOnly,
+  labelInNameMismatch,
+  formLabelInNameMismatch,
+  linkLabelInNameMismatch,
+  fieldLabelInNameMismatch
+];
+
 // src/rules/images.ts
 var isHidden = isNameExempt;
 var named = (el, doc) => !!(boundAttr(el, "aria-label") ?? "").trim() || hasBoundAttr(el, "aria-labelledby") && !labelledbyResolvesEmpty(el, doc);
 var INTERACTIVE_ROLES = /* @__PURE__ */ new Set(["link", "button"]);
-var textedControl = (el) => {
-  for (const a2 of ancestors(el)) {
-    const interactive = a2.tag === "a" && attr(a2, "href") !== void 0 || a2.tag === "button" || INTERACTIVE_ROLES.has((attr(a2, "role") ?? "").trim());
-    if (interactive) return visibleLabelText(a2) !== "" ? a2 : void 0;
-  }
-  return void 0;
+var enclosingControl = (el) => ancestors(el).find((a2) => a2.tag === "a" && attr(a2, "href") !== void 0 || a2.tag === "button" || INTERACTIVE_ROLES.has((attr(a2, "role") ?? "").trim()));
+var namesItself = (control, doc) => {
+  if (visibleLabelText(control) !== "" || named(control, doc)) return true;
+  const title = (attr(control, "title") ?? "").trim();
+  return title !== "" && accessibleName(control, doc) === title;
+};
+var isCaptioned = (el) => {
+  const figure = ancestors(el).find((a2) => a2.tag === "figure");
+  return !!figure && descendants(figure).some((d2) => d2.tag === "figcaption" && visibleText(d2).trim() !== "");
 };
 function unnamedImages(doc) {
   const out = [];
@@ -39102,7 +39357,16 @@ function unnamedImages(doc) {
   }
   return out;
 }
-var decorativeContext = (el) => el.tag === "img" && attr(el, "alt") === void 0 && textedControl(el) !== void 0;
+var inUnnamedLink = (el, doc) => {
+  if (el.tag === "area") return false;
+  const control = enclosingControl(el);
+  return !!control && !hasDynamicSpread(control) && isUnnamedLink(control, doc);
+};
+var decorativeContext = (el, doc) => {
+  if (el.tag !== "img" || attr(el, "alt") !== void 0 || isCaptioned(el)) return false;
+  const control = enclosingControl(el);
+  return !!control && namesItself(control, doc);
+};
 var imgAltMissing = {
   id: "img-alt-missing",
   criteria: ["1.1.1"],
@@ -39121,13 +39385,26 @@ var imgAltMissing = {
         });
         continue;
       }
-      if (decorativeContext(el)) continue;
+      if (inUnnamedLink(el, doc) || decorativeContext(el, doc)) continue;
       out.push({
         criteriaId: "1.1.1",
         el,
         msgId: "img-alt-missing",
         params: { tag: el.tag }
       });
+    }
+    return out;
+  }
+};
+var imgAltMissingLink = {
+  id: "img-alt-missing-link",
+  criteria: ["1.1.1"],
+  severity: "bloquant",
+  run(doc) {
+    const out = [];
+    for (const { el, titleOnly } of unnamedImages(doc)) {
+      if (titleOnly || !inUnnamedLink(el, doc)) continue;
+      out.push({ criteriaId: "1.1.1", el, msgId: "img-alt-missing-link", params: { tag: el.tag } });
     }
     return out;
   }
@@ -39139,7 +39416,7 @@ var imgAltMissingDecorative = {
   run(doc) {
     const out = [];
     for (const { el, titleOnly } of unnamedImages(doc)) {
-      if (titleOnly || !decorativeContext(el)) continue;
+      if (titleOnly || !decorativeContext(el, doc)) continue;
       out.push({ criteriaId: "1.1.1", el, msgId: "img-alt-missing-decorative", params: { tag: el.tag } });
     }
     return out;
@@ -39298,6 +39575,7 @@ var figureCaptionUnassociated = {
 var imagesRules = [
   figureCaptionUnassociated,
   imgAltMissing,
+  imgAltMissingLink,
   imgAltMissingDecorative,
   decorativeAltMisuse,
   canvasFallbackMissing,
@@ -41075,244 +41353,6 @@ var tablesRules = [
   headersAttrDangling,
   tableScopeInvalid,
   thNoDataCells
-];
-
-// src/rules/links.ts
-function hasIconChild(el) {
-  return descendants(el).some((d2) => {
-    if (d2.tag === "img") {
-      const a2 = attr(d2, "alt");
-      return a2 === void 0 || a2.trim() === "";
-    }
-    if (d2.tag === "svg") {
-      const titled = descendants(d2).some((x2) => x2.tag === "title" && visibleText(x2));
-      return !titled && !(attr(d2, "aria-label") ?? "").trim();
-    }
-    if (d2.tag === "i") return /(^|\s|-)(icon|fa|glyphicon|material-icons)/.test((attr(d2, "class") ?? "").toLowerCase());
-    return false;
-  });
-}
-var isButton2 = (el) => {
-  if (el.tag === "button") return true;
-  if ((attr(el, "role") ?? "") === "button") return true;
-  if (el.tag === "input") return isButtonInput(el) || (attr(el, "type") ?? "").trim().toLowerCase() === "image";
-  return false;
-};
-function formOwner(el, doc) {
-  const literal = attr(el, "form");
-  if (literal === void 0 && hasBoundAttr(el, "form")) return void 0;
-  if (literal !== void 0) {
-    const explicit = literal.trim();
-    if (explicit.includes("{")) return void 0;
-    if (!explicit) return null;
-    const owner = doc.byId.get(explicit);
-    return owner?.tag === "form" ? owner : null;
-  }
-  return ancestors(el).find((ancestor) => ancestor.tag === "form") ?? null;
-}
-function isFormButton(el, doc) {
-  if (!isButton2(el)) return false;
-  const role = (attr(el, "role") ?? "").trim().toLowerCase();
-  if (role && role !== "button") return false;
-  return formOwner(el, doc)?.tag === "form";
-}
-function isLiveImageMapLink(el, doc) {
-  if (el.tag !== "area" || !hasAttr(el, "href")) return false;
-  const map = ancestors(el).find((a2) => a2.tag === "map");
-  const name = (attr(map ?? el, "name") ?? "").trim();
-  if (!map || !name || name.includes("{")) return false;
-  return doc.elements.some((e) => e.tag === "img" && (attr(e, "usemap") ?? "").trim() === `#${name}`);
-}
-var linkEmptyName = {
-  id: "link-empty-name",
-  criteria: ["2.4.4"],
-  severity: "bloquant",
-  run(doc) {
-    const out = [];
-    for (const el of doc.elements) {
-      if (!(el.tag === "a" && hasAttr(el, "href")) && !isLiveImageMapLink(el, doc)) continue;
-      if (isNameExempt(el)) continue;
-      if (accessibleName(el, doc) !== "") continue;
-      if (mayInjectContent(el)) continue;
-      if (hasIconChild(el)) continue;
-      out.push({
-        criteriaId: "2.4.4",
-        el,
-        msgId: "link-empty-name"
-      });
-    }
-    return out;
-  }
-};
-function emptyButtonFindings(doc, formSpecific) {
-  const out = [];
-  for (const el of doc.elements) {
-    if (!isButton2(el)) continue;
-    if (isFormButton(el, doc) !== formSpecific) continue;
-    if (isNameExempt(el)) continue;
-    if (accessibleName(el, doc) !== "") continue;
-    if (mayInjectContent(el)) continue;
-    if (hasIconChild(el)) continue;
-    out.push({
-      criteriaId: "4.1.2",
-      el,
-      msgId: "button-empty-name"
-    });
-  }
-  return out;
-}
-var buttonEmptyName = {
-  id: "button-empty-name",
-  criteria: ["4.1.2"],
-  severity: "bloquant",
-  run: (doc) => emptyButtonFindings(doc, false)
-};
-var formButtonEmptyName = {
-  id: "form-button-empty-name",
-  criteria: ["4.1.2"],
-  severity: "bloquant",
-  run: (doc) => emptyButtonFindings(doc, true)
-};
-var iconOnlyControlUnnamed = {
-  id: "icon-only-control-unnamed",
-  criteria: ["2.4.4", "4.1.2"],
-  severity: "bloquant",
-  run(doc) {
-    const out = [];
-    for (const el of doc.elements) {
-      const link = el.tag === "a" && hasAttr(el, "href");
-      const button = isButton2(el);
-      if (!link && !button) continue;
-      if (isNameExempt(el)) continue;
-      if (accessibleName(el, doc) !== "") continue;
-      if (mayInjectContent(el)) continue;
-      if (!hasIconChild(el)) continue;
-      out.push({
-        criteriaId: link ? "2.4.4" : "4.1.2",
-        el,
-        msgId: "icon-only-control-unnamed",
-        params: { kind: link ? "link" : "button" }
-      });
-    }
-    return out;
-  }
-};
-var controlNameTitleOnly = {
-  id: "control-name-title-only",
-  criteria: ["4.1.2"],
-  severity: "mineur",
-  run(doc) {
-    const out = [];
-    for (const el of doc.elements) {
-      const link = el.tag === "a" && hasAttr(el, "href");
-      const field = !link && !isButton2(el) && isFormField2(el);
-      if (!link && !isButton2(el) && !field) continue;
-      if (isNameExempt(el)) continue;
-      const title = (attr(el, "title") ?? "").trim();
-      if (!title || title.includes("{")) continue;
-      if (hasAttr(el, "aria-label") || hasAttr(el, "aria-labelledby")) continue;
-      if (mayInjectContent(el)) continue;
-      if (el.tag === "input" && (attr(el, "type") ?? "").trim().toLowerCase() === "image" && (boundAttr(el, "alt") ?? "").trim()) continue;
-      if (el.tag === "input" && (attr(el, "value") ?? "").trim()) continue;
-      if (el.tag === "input" && ["submit", "reset"].includes((attr(el, "type") ?? "").trim().toLowerCase())) continue;
-      if (field && controlLabel(el, doc).via !== "title") continue;
-      const hasContentName = visibleText(el).trim() !== "" || descendants(el).some(
-        (d2) => d2.tag === "img" && (attr(d2, "alt") ?? "").trim() !== "" || d2.tag === "svg" && descendants(d2).some((x2) => x2.tag === "title" && visibleText(x2).trim() !== "")
-      );
-      if (!field && hasContentName) continue;
-      out.push({
-        criteriaId: "4.1.2",
-        el,
-        msgId: "control-name-title-only",
-        params: { kind: link ? "link" : field ? "field" : "button" }
-      });
-    }
-    return out;
-  }
-};
-var normalizeName = (s2) => s2.toLowerCase().replace(/[\u2018\u2019\u201c\u201d]/g, "'").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-function labelInNameMismatchFindings(doc, scope) {
-  const out = [];
-  for (const el of doc.elements) {
-    if (!isIntrinsic(el.tag)) continue;
-    const role = (attr(el, "role") ?? "").trim().toLowerCase();
-    const link = el.tag === "a" && hasAttr(el, "href") && (!role || role === "link") || role === "link";
-    if (!link && !isButton2(el) && !["button", "menuitem", "tab", "checkbox", "radio", "switch"].includes(role)) continue;
-    if (link !== (scope === "link")) continue;
-    if (!link && isFormButton(el, doc) !== (scope === "form")) continue;
-    if (isNameExempt(el)) continue;
-    const ariaLabel = (attr(el, "aria-label") ?? "").trim();
-    if (!ariaLabel || ariaLabel.includes("{")) continue;
-    if (hasAttr(el, "aria-labelledby")) continue;
-    const visible2 = visibleLabelText(el);
-    if (!visible2 || visible2.includes("{")) continue;
-    if (visible2.length < 3) continue;
-    if (mayInjectContent(el)) continue;
-    const name = normalizeName(ariaLabel);
-    const label = normalizeName(visible2);
-    if (!label || !name || name.includes(label)) continue;
-    out.push({
-      criteriaId: "2.5.3",
-      el,
-      msgId: "label-in-name-mismatch",
-      params: { visible: visible2, name: ariaLabel }
-    });
-  }
-  return out;
-}
-var labelInNameMismatch = {
-  id: "label-in-name-mismatch",
-  criteria: ["2.5.3"],
-  severity: "majeur",
-  run: (doc) => labelInNameMismatchFindings(doc, "control")
-};
-var formLabelInNameMismatch = {
-  id: "form-label-in-name-mismatch",
-  criteria: ["2.5.3"],
-  severity: "majeur",
-  run: (doc) => labelInNameMismatchFindings(doc, "form")
-};
-var fieldLabelInNameMismatch = {
-  id: "field-label-in-name-mismatch",
-  criteria: ["2.5.3"],
-  severity: "majeur",
-  run(doc) {
-    const out = [];
-    for (const el of doc.elements) {
-      if (!isFormField2(el) || isHiddenFromAT(el) || hasDynamicSpread(el)) continue;
-      const ariaLabel = (attr(el, "aria-label") ?? "").trim();
-      if (!ariaLabel || ariaLabel.includes("{") || hasAttr(el, "aria-labelledby") || hasBoundAttr(el, "aria-labelledby")) continue;
-      const id = attr(el, "id");
-      const forLabel = id && !id.includes("{") ? doc.elements.find((e) => e.tag === "label" && attr(e, "for") === id) : void 0;
-      const label = forLabel ?? ancestors(el).find((a2) => a2.tag === "label");
-      if (!label || isHiddenFromAT(label)) continue;
-      if (descendants(label).some((d2) => d2.tag === "slot" || d2.tag !== "#fragment" && !isIntrinsic(d2.tag))) continue;
-      const visible2 = primaryLabelText(label);
-      if (!visible2 || visible2.includes("{") || visible2.length < 3) continue;
-      const name = normalizeName(ariaLabel);
-      const intitule = normalizeName(visible2);
-      if (!intitule || !name || name.includes(intitule)) continue;
-      out.push({ criteriaId: "2.5.3", el, msgId: "field-label-in-name-mismatch", params: { visible: visible2, name: ariaLabel } });
-    }
-    return out;
-  }
-};
-var linkLabelInNameMismatch = {
-  id: "link-label-in-name-mismatch",
-  criteria: ["2.5.3"],
-  severity: "majeur",
-  run: (doc) => labelInNameMismatchFindings(doc, "link")
-};
-var linksRules = [
-  linkEmptyName,
-  buttonEmptyName,
-  formButtonEmptyName,
-  iconOnlyControlUnnamed,
-  controlNameTitleOnly,
-  labelInNameMismatch,
-  formLabelInNameMismatch,
-  linkLabelInNameMismatch,
-  fieldLabelInNameMismatch
 ];
 
 // src/autofill.ts
@@ -44042,7 +44082,8 @@ var SUPPRESSIBLE_BY_SPREAD = [
   "link-empty-name",
   "control-label-missing",
   "img-alt-missing",
-  "img-alt-missing-decorative"
+  "img-alt-missing-decorative",
+  "img-alt-missing-link"
 ];
 var crossAriaForwarding = {
   id: "cross-aria-forwarding",
@@ -52372,6 +52413,29 @@ function adjudicationForWcagRefs(scs, lang) {
 var q2 = (fr2, en2) => ({ fr: fr2, en: en2 });
 var PACK_RULINGS = {
   rgaa: {
+    "1.1": {
+      notes: [
+        q2(
+          "Une image qui est le SEUL contenu d'un lien n'est pas jug\xE9e ici : son alternative est l'intitul\xE9 du lien, jug\xE9e en 6.2 (lien sans intitul\xE9) ou 6.1 (intitul\xE9 qui n'explique pas le lien). N'en faites pas une NC 1.1 de plus : ce serait compter deux fois le m\xEAme d\xE9faut. Le signal `axe:image-alt` ne dit pas si l'image est dans un lien : v\xE9rifiez-le avant de la citer. Les autres images de la page gardent leur propre jugement : une image autonome porteuse d'information sans alternative reste une NC 1.1.",
+          "An image that is the ONLY content of a link is not judged here: its alternative is the link's name, judged under 6.2 (a link with no name) or 6.1 (a name that does not explain the link). Do not add a 1.1 NC for it: that would count one defect twice. The `axe:image-alt` signal does not say whether the image is in a link: check before citing it. The other images of the page keep their own ruling: a standalone informative image with no alternative is still a 1.1 NC."
+        )
+      ],
+      grounds: [
+        "Note 1 : lorsque l\u2019image est le seul contenu d\u2019un lien, son alternative est l\u2019intitul\xE9 du lien. Dans ce cas, l\u2019alternative de l\u2019image devrait \xEAtre \xE9valu\xE9e avec la th\xE9matique \xAB Liens \xBB."
+      ]
+    },
+    "1.2": {
+      notes: [
+        q2(
+          'Une image de d\xE9coration avec `alt=""` dans un lien sans intitul\xE9 est CONFORME \xE0 1.2.1 : c\'est le lien qui \xE9choue, en 6.2. Ne demandez pas une alternative qui r\xE9p\xE8te le texte ou le titre voisin pour nommer le lien ; la correction est de donner un intitul\xE9 au lien, ou de le r\xE9unir avec le lien voisin qui m\xE8ne au m\xEAme endroit.',
+          'A decorative image with `alt=""` in a link with no name PASSES 1.2.1: the link is what fails, under 6.2. Do not ask for an alternative that repeats the neighbouring text or heading in order to name the link; the fix is to name the link, or to merge it with the neighbouring link that leads to the same place.'
+        )
+      ],
+      grounds: [
+        'La balise `<img>` poss\xE8de un attribut `alt` vide (`alt=""`) et est d\xE9pourvue de tout autre attribut permettant de fournir une [alternative textuelle](#alternative-textuelle-image) ;',
+        "Une mani\xE8re de traiter ce type de liens est d\u2019inclure l\u2019image dans le lien texte de fa\xE7on \xE0 constituer un lien composite, ce qui \xE9vitera la redondance."
+      ]
+    },
     "6.1": {
       notes: [
         q2(

@@ -99,7 +99,7 @@
     "judgment": 38
   },
   "engine": {
-    "staticRules": 103,
+    "staticRules": 104,
     "crossRules": 8,
     "renderedRules": 6,
     "packRules": 4,

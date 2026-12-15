@@ -106,6 +106,7 @@
       "ruleIds": [
         "img-alt-missing",
         "img-alt-missing-decorative",
+        "img-alt-missing-link",
         "canvas-fallback-missing",
         "decorative-alt-misuse",
         "decorative-marked-exposed",

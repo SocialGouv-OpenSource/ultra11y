@@ -16,6 +16,8 @@
 //   • 6.1 — placeholder links meaningless to every reader were ruled bloquant, where the
 //     criterion's own particular case makes them NA;
 //   • 12.3 — the same placeholder links were charged again, majeur, in the site map.
+//   • 1.1 / 1.2 — an image that is the only content of an unnamed link was charged as an
+//     informative image without alternative, on top of the link's own 6.2 (#247).
 //
 // Each entry below is a ruling NOTE, not a new rule: `grounds` holds the standard's own words
 // it rests on, copied verbatim from the vendored pack (src/data/standards/rgaa.json and its
@@ -40,6 +42,29 @@ const q = (fr: string, en: string): LocaleText => ({ fr, en });
  *  misread are here; every other criterion is read from its brief alone. */
 export const PACK_RULINGS: Record<string, Record<string, PackRuling>> = {
   rgaa: {
+    "1.1": {
+      notes: [
+        q(
+          "Une image qui est le SEUL contenu d'un lien n'est pas jugée ici : son alternative est l'intitulé du lien, jugée en 6.2 (lien sans intitulé) ou 6.1 (intitulé qui n'explique pas le lien). N'en faites pas une NC 1.1 de plus : ce serait compter deux fois le même défaut. Le signal `axe:image-alt` ne dit pas si l'image est dans un lien : vérifiez-le avant de la citer. Les autres images de la page gardent leur propre jugement : une image autonome porteuse d'information sans alternative reste une NC 1.1.",
+          "An image that is the ONLY content of a link is not judged here: its alternative is the link's name, judged under 6.2 (a link with no name) or 6.1 (a name that does not explain the link). Do not add a 1.1 NC for it: that would count one defect twice. The `axe:image-alt` signal does not say whether the image is in a link: check before citing it. The other images of the page keep their own ruling: a standalone informative image with no alternative is still a 1.1 NC.",
+        ),
+      ],
+      grounds: [
+        "Note 1 : lorsque l’image est le seul contenu d’un lien, son alternative est l’intitulé du lien. Dans ce cas, l’alternative de l’image devrait être évaluée avec la thématique « Liens ».",
+      ],
+    },
+    "1.2": {
+      notes: [
+        q(
+          'Une image de décoration avec `alt=""` dans un lien sans intitulé est CONFORME à 1.2.1 : c\'est le lien qui échoue, en 6.2. Ne demandez pas une alternative qui répète le texte ou le titre voisin pour nommer le lien ; la correction est de donner un intitulé au lien, ou de le réunir avec le lien voisin qui mène au même endroit.',
+          'A decorative image with `alt=""` in a link with no name PASSES 1.2.1: the link is what fails, under 6.2. Do not ask for an alternative that repeats the neighbouring text or heading in order to name the link; the fix is to name the link, or to merge it with the neighbouring link that leads to the same place.',
+        ),
+      ],
+      grounds: [
+        'La balise `<img>` possède un attribut `alt` vide (`alt=""`) et est dépourvue de tout autre attribut permettant de fournir une [alternative textuelle](#alternative-textuelle-image) ;',
+        "Une manière de traiter ce type de liens est d’inclure l’image dans le lien texte de façon à constituer un lien composite, ce qui évitera la redondance.",
+      ],
+    },
     "6.1": {
       notes: [
         q(

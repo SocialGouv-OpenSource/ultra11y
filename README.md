@@ -150,7 +150,7 @@ qu'il s'agit d'un audit généré par ultra11y. Détail dans `NOTICE`.
   évaluer ». Seuls 8.3 et 8.5 (langue et titre de la page) peuvent être déclarés conformes
   sur une mesure complète sans erreur :
   **104 critères sur 106 demandent un arbitrage pour obtenir `C`**.
-- **Le moteur fait le travail mécanique** : 103 vérifications statiques, puis le rendu.
+- **Le moteur fait le travail mécanique** : 104 vérifications statiques, puis le rendu.
   Sur les 258 tests officiels, une règle tranche
   **32 tests `static` sur 23 critères** et **3 tests `rendered` sur 3 critères** ;
   les **223 tests `judgment` sur 92 critères** passent par l’agent.

@@ -70,7 +70,7 @@ describe("every ruling note rests on the standard's own words", () => {
   }
 
   it("covers the criteria the field review found misread", () => {
-    expect(Object.keys(PACK_RULINGS.rgaa ?? {}).sort()).toEqual(["10.10", "10.11", "12.3", "6.1", "8.7", "9.4"].sort());
+    expect(Object.keys(PACK_RULINGS.rgaa ?? {}).sort()).toEqual(["1.1", "1.2", "10.10", "10.11", "12.3", "6.1", "8.7", "9.4"].sort());
   });
 });
 

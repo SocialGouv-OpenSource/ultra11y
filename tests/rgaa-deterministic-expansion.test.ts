@@ -195,10 +195,13 @@ describe("RGAA — an image with no alt attribute is a non-conformity (#203)", (
     }
   });
 
-  it("an <img> that is the only content of a link stays informative (1.1)", () => {
+  // Glossary, « Image porteuse d'information », note 1 (#247): its alternative is the link's name,
+  // evaluated with the links theme. Every case is in tests/image-link-attribution.test.ts.
+  it("an <img> that is the only content of a link is the link's NC (6.2), not one of 1.1", () => {
     const row = rgaa('<a href="/"><img src="logo.png"></a>');
-    expect(row("1.1")?.status).toBe("NC");
-    expect(altRules('<a href="/"><img src="logo.png"></a>')).toEqual(["img-alt-missing"]);
+    expect(row("6.2")?.status).toBe("NC");
+    expect(row("1.1")?.status).not.toBe("NC");
+    expect(altRules('<a href="/"><img src="logo.png"></a>')).toEqual(["img-alt-missing-link"]);
   });
 
   it("aria-hidden / role=presentation without alt is how RGAA 1.2.1 ignores a decorative image: no NC", () => {

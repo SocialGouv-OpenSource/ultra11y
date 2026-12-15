@@ -38,6 +38,12 @@ travail et cette page ne peuvent jamais diverger. Trois règles gouvernent chaqu
 
 **Tests citables.** `1.1.1`, `1.1.2`, `1.1.3`, `1.1.4`, `1.1.5`, `1.1.6`, `1.1.7`, `1.1.8`
 
+**Notes de décision.**
+
+- Une image qui est le SEUL contenu d'un lien n'est pas jugée ici : son alternative est l'intitulé du lien, jugée en 6.2 (lien sans intitulé) ou 6.1 (intitulé qui n'explique pas le lien). N'en faites pas une NC 1.1 de plus : ce serait compter deux fois le même défaut. Le signal `axe:image-alt` ne dit pas si l'image est dans un lien : vérifiez-le avant de la citer. Les autres images de la page gardent leur propre jugement : une image autonome porteuse d'information sans alternative reste une NC 1.1.
+
+**Fondements.** « Note 1 : lorsque l’image est le seul contenu d’un lien, son alternative est l’intitulé du lien. Dans ce cas, l’alternative de l’image devrait être évaluée avec la thématique « Liens ». »
+
 **Protocole hérité — critère de succès WCAG 1.1.1 (Contenu non textuel).**
 
 **Trancher.** Conforme si CHAQUE contenu non textuel porte une alternative qui remplit la même fonction : description du sens pour une image informative, alt="" pour une image décorative, description de l'action pour un contrôle. Non conforme dès qu'une alternative est absente, vide alors que l'image porte du sens, ou hors sujet (nom de fichier, « image », « logo »).
@@ -53,6 +59,12 @@ travail et cette page ne peuvent jamais diverger. Trois règles gouvernent chaqu
 ### RGAA 1.2 — Chaque image de décoration est-elle correctement ignorée par les technologies d’assistance ?
 
 **Tests citables.** `1.2.1`, `1.2.2`, `1.2.3`, `1.2.4`, `1.2.5`, `1.2.6`
+
+**Notes de décision.**
+
+- Une image de décoration avec `alt=""` dans un lien sans intitulé est CONFORME à 1.2.1 : c'est le lien qui échoue, en 6.2. Ne demandez pas une alternative qui répète le texte ou le titre voisin pour nommer le lien ; la correction est de donner un intitulé au lien, ou de le réunir avec le lien voisin qui mène au même endroit.
+
+**Fondements.** « La balise `<img>` possède un attribut `alt` vide (`alt=""`) et est dépourvue de tout autre attribut permettant de fournir une alternative textuelle ; » · « Une manière de traiter ce type de liens est d’inclure l’image dans le lien texte de façon à constituer un lien composite, ce qui évitera la redondance. »
 
 **Protocole hérité — critère de succès WCAG 1.1.1 (Contenu non textuel) :** voir RGAA 1.1.
 

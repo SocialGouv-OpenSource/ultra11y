@@ -13,7 +13,7 @@ référentiel qui y renvoient. Identifiants et niveaux viennent de la source W3C
 
 | Critère | Intitulé | Niveau | Automatisabilité | Règles | RGAA |
 |---|---|---|---|---|---|
-| 1.1.1 | Contenu non textuel | A | judgment | img-alt-missing, img-alt-missing-decorative, canvas-fallback-missing, decorative-alt-misuse, decorative-marked-exposed, input-image-alt-missing, object-embed-no-name, chart-no-accessible-name, figure-caption-unassociated, pdf-no-text | 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.9, 4.7, 4.8, 4.9, 6.1, 6.2, 7.2, 10.2, 13.3, 13.4, 13.5, 13.6 |
+| 1.1.1 | Contenu non textuel | A | judgment | img-alt-missing, img-alt-missing-decorative, img-alt-missing-link, canvas-fallback-missing, decorative-alt-misuse, decorative-marked-exposed, input-image-alt-missing, object-embed-no-name, chart-no-accessible-name, figure-caption-unassociated, pdf-no-text | 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.9, 4.7, 4.8, 4.9, 6.1, 6.2, 7.2, 10.2, 13.3, 13.4, 13.5, 13.6 |
 
 ## 1.2 Média temporel
 

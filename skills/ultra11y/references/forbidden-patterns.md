@@ -22,6 +22,12 @@
 ❌ `<button><svg/></button>` sans nom. ✅ `aria-label` ou texte masqué visuellement.
 WCAG 2.4.4 / 4.1.2 (`icon-only-control-unnamed`).
 
+Une **image seule dans un lien** est jugée avec le lien, pas avec les images : son alternative est
+l’intitulé du lien (glossaire RGAA, « Image porteuse d’information », note 1). Lien sans intitulé :
+un seul défaut, 6.2, jamais 1.1 en plus. Ne répétez pas le titre voisin dans `alt` pour le
+corriger : réunissez l’image et le texte dans un même lien, avec `alt=""` sur l’image. Si le lien
+a déjà un intitulé (texte, `aria-label`…), l’image sans `alt` relève de 1.2 (`alt=""` requis).
+
 ### 6. `<label>` non associé au champ
 ❌ une étiquette visuelle sans `for` ni enveloppement. ✅ `<label for="id">` ou un label englobant.
 WCAG 4.1.2 (`control-label-missing`).
