@@ -75,6 +75,19 @@ describe("GitHub workflow economy", () => {
   });
 });
 
+// Issue #284: the browser suites skip themselves without Chromium, and `vitest.browser.config.ts`
+// listing one says nothing about CI running it. The journey suite was never executed there.
+describe("the browser tier", () => {
+  it("runs every suite of vitest.browser.config.ts, with the browser required", () => {
+    const suites = [...read("vitest.browser.config.ts").matchAll(/"(tests\/[\w.-]+\.test\.ts)"/g)].map((m) => m[1] ?? "");
+    expect(suites.length).toBeGreaterThan(0);
+    const runs = (job("ci.yml", "browser-tier").steps ?? []).filter((s) => s.run?.includes("test:browser"));
+    for (const step of runs) expect(step.env?.ULTRA11Y_REQUIRE_BROWSER, step.name).toBe("1");
+    const executed = runs.flatMap((s) => s.run?.match(/tests\/[\w.-]+\.test\.ts/g) ?? []);
+    expect(executed.sort()).toEqual(suites.sort());
+  });
+});
+
 // The repository's own PR gate: changed code, then one rendered page, no model.
 describe("the PR accessibility gate", () => {
   const j = () => job("static-rgaa.yml", "static-rgaa");
