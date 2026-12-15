@@ -104,7 +104,7 @@ describe("orchestrate's verify-report commands carry the run's context (#59)", (
   it("generation → list → apply puts the engine NC AND the adjudicated C on trial, with no ledger around", async () => {
     expect(existsSync(join(D, ".ultra11y"))).toBe(false);
     const run = freshRun("run-a");
-    const [, verify] = listPhases(run, ENGINE);
+    const [, , verify] = listPhases(run, ENGINE);
     expect(verify!.prerequisite).toContain(`--in ${join(run, "audit-latest.json")}`);
     expect(verify!.prerequisite).toContain("--standard rgaa");
 
@@ -118,7 +118,7 @@ describe("orchestrate's verify-report commands carry the run's context (#59)", (
 
     for (const it of [readTodo(run)]) writeFileSync(join(run, "VERIFY.todo.json"), JSON.stringify(it.map((i) => ({ ...i, verdict: "supported", note: "vu" }))));
     expect(orchestrateRun(run, ENGINE, { phase: "verify-report", eco: true }).exitCode).toBe(0);
-    const phase = listPhases(run, ENGINE)[1]!;
+    const phase = listPhases(run, ENGINE)[2]!;
     // The apply names the report the list was generated from, and the same audit and standard.
     expect(phase.apply).toContain(`--report ${REPORT}`);
     expect(phase.apply).toContain(`--in ${join(run, "audit-latest.json")}`);
@@ -138,10 +138,10 @@ describe("orchestrate's verify-report commands carry the run's context (#59)", (
 
   it("the fan-out workflow's fold step is the same contextual apply", async () => {
     const run = freshRun("run-b");
-    await cli(argvOf(listPhases(run, ENGINE)[1]!.prerequisite, REPORT));
+    await cli(argvOf(listPhases(run, ENGINE)[2]!.prerequisite, REPORT));
     orchestrateRun(run, ENGINE, { phase: "verify-report" });
     const wf = readFileSync(join(run, "orchestration", "verify-report.workflow.mjs"), "utf8");
-    expect(wf).toContain(listPhases(run, ENGINE)[1]!.apply);
+    expect(wf).toContain(listPhases(run, ENGINE)[2]!.apply);
   });
 
   it("an older ledger in the working directory does not change what the orchestrated trial covers", async () => {
@@ -157,7 +157,7 @@ describe("orchestrate's verify-report commands carry the run's context (#59)", (
     );
     try {
       const run = freshRun("run-c");
-      await cli(argvOf(listPhases(run, ENGINE)[1]!.prerequisite, REPORT));
+      await cli(argvOf(listPhases(run, ENGINE)[2]!.prerequisite, REPORT));
       expect(
         readTodo(run)
           .map((i) => i.criteriaId)
@@ -174,7 +174,7 @@ describe("orchestrate's verify-report commands carry the run's context (#59)", (
       (await cli(["verify", "--report", REPORT, "--in", join(run, "audit-latest.json"), "--standard", "rgaa", "--no-conformities", "--out", run])).code,
     ).toBe(0);
     expect(readTodo(run).map((i) => i.criteriaId)).toEqual(["1.1", "8.3"]);
-    const apply = listPhases(run, ENGINE)[1]!.apply;
+    const apply = listPhases(run, ENGINE)[2]!.apply;
     expect(apply).toContain("--no-conformities");
     fill(run);
     writeFileSync(join(run, "VERIFY.todo.json"), readFileSync(join(run, "VERIFY.filled.json")));

@@ -52,20 +52,21 @@ describe("orchestrate — listPhases", () => {
   it("reports both phases not ready on an empty run, naming the producing command", () => {
     const run = makeRun();
     const phases = listPhases(run, ENGINE);
-    expect(phases.map((p) => p.name)).toEqual(["adjudicate", "verify-report"]);
+    expect(phases.map((p) => p.name)).toEqual(["adjudicate", "judge", "verify-report"]);
     for (const p of phases) {
       expect(p.ready).toBe(false);
       expect(p.items).toBe(0);
     }
     expect(phases[0]!.prerequisite).toContain("verify --manual");
-    expect(phases[1]!.prerequisite).toContain("verify --report");
+    expect(phases[1]!.prerequisite).toContain("verify --judge");
+    expect(phases[2]!.prerequisite).toContain("verify --report");
   });
 
   it("reports ready phases with real item counts and absolute worklist paths", () => {
     const run = makeRun({ adjudicate: 5, verify: 2 });
     const phases = listPhases(run, ENGINE);
     expect(phases[0]).toMatchObject({ name: "adjudicate", ready: true, items: 5 });
-    expect(phases[1]).toMatchObject({ name: "verify-report", ready: true, items: 2 });
+    expect(phases[2]).toMatchObject({ name: "verify-report", ready: true, items: 2 });
     for (const p of phases) expect(isAbsolute(p.worklist)).toBe(true);
   });
 });
@@ -214,7 +215,7 @@ describe("orchestrate — contracts & runbook", () => {
     orchestrateRun(run, ENGINE);
     const dir = join(run, "orchestration", "agents");
     const files = readdirSync(dir);
-    expect(files.sort()).toEqual(["adjudicator.md", "refuter.md"]);
+    expect(files.sort()).toEqual(["adjudicator.md", "judge.md", "refuter.md"]);
     for (const f of files) {
       const md = readFileSync(join(dir, f), "utf8");
       expect(md).toContain("Return, don't write");

@@ -15,7 +15,7 @@ intitulé officiel, ses tests numérotés et, sous un référentiel national, la
 chemins absolus et les vrais ids d’items intégrés :
 
 ```
-node scripts/ultra11y.mjs orchestrate --run <dir> [--phase adjudicate|verify-report] [--eco] [--list]
+node scripts/ultra11y.mjs orchestrate --run <dir> [--phase adjudicate|judge|verify-report] [--eco] [--list]
 ```
 
 `orchestrate --run <dir> --manifest --json` imprime la même boucle sous forme de données — pour chaque
@@ -106,6 +106,11 @@ Ce qui revient est un rapport destiné à un humain.
 
 ## Les règles qui ne plient pas
 
+- **Le juge n’est pas l’arbitre.** Les lots de la phase `judge` vont à d’autres sous-agents que ceux de
+  `adjudicate`, sans leur raisonnement. Recopiez chaque `decisions` renvoyé dans l’entrée du même `id`
+  de `JUDGE.todo.json`, et remplissez `judge` (session, modèle, paramètres) : le moteur l’enregistre
+  sans pouvoir le vérifier. Une phase interrompue se reprend : `orchestrate` ne relance que les entrées
+  encore vides.
 - **Les sous-agents n’écrivent jamais la liste de travail.** Chaque contrat émis se termine par la
   règle de l’unique écrivain, et le fold `--apply` « fail-closed » (en cas de doute, refuser) reste
   toujours chez vous, l’orchestrateur. Le seul fichier qu’un sous-agent peut écrire est l’`output` de

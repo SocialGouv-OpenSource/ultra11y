@@ -1,5 +1,6 @@
 import { basename, join } from "node:path";
 import type { OrchestrationBatch, OrchestrationManifest, PhaseBatches } from "./orchestrate.js";
+import { FIRST_DRAFT_FILE, SECOND_READING_BRIEFS, SECOND_READING_CONTRACT, SECOND_READING_FILE } from "./second-reading.js";
 import { SEVERITY_RULE, verdictRulesMd } from "./verdict-rules.js";
 
 // ---------------------------------------------------------------------------
@@ -91,10 +92,15 @@ const ADJUDICATE_SCHEMA = {
             items: CITATION_ITEMS,
           },
           testsNotApplicable: TESTS_NOT_APPLICABLE,
+          siteWide: {
+            type: "string",
+            description:
+              "OPTIONAL on an NC with nothing to point at (a page or a mechanism that exists nowhere): the failed test of this criterion, with a justification, citations of where it was looked for, and no findings",
+          },
           reason: { type: ["string", "null"], enum: ["needs-rendered-dom", "undecidable", null], description: "REQUIRED for a still-manual verdict" },
           findings: {
             type: "array",
-            description: "REQUIRED (>=1, groundable) for NC",
+            description: "REQUIRED (>=1, groundable) for NC, unless siteWide names the failed test",
             items: FINDING_ITEMS,
           },
           // PER-PAGE OUTCOMES (#197), mirroring the contract's `pages` clause: optional on a
@@ -152,6 +158,52 @@ const VERIFY_SCHEMA = {
   },
 };
 
+const { criteriaId: _criteriaId, ...REVISION } = ADJUDICATE_SCHEMA.properties.verdicts.items.properties;
+const JUDGE_SCHEMA = {
+  type: "object",
+  required: ["entries"],
+  properties: {
+    entries: {
+      type: "array",
+      items: {
+        type: "object",
+        required: ["id", "decisions"],
+        properties: {
+          id: { type: "string" },
+          decisions: {
+            type: "array",
+            description: "Together they cover every cell and every finding of the entry, each of them once",
+            items: {
+              type: "object",
+              required: ["decision", "reason"],
+              properties: {
+                cells: { type: "array", items: { type: "string" }, description: "e.g. 'rgaa:11.1.*@*' or 'rgaa:11.1.2@contact:initial'" },
+                findings: { type: "array", items: { type: "string" }, description: "ids of the entry's proposal.findings" },
+                decision: { enum: ["confirmed", "revised", "undecided"] },
+                reason: { type: "string" },
+                evidence: {
+                  type: "array",
+                  description: "REQUIRED, unless undecided or confirming a criterion left to assess",
+                  items: CITATION_ITEMS,
+                },
+                revision: {
+                  type: "object",
+                  description: "With revised on cells: the criterion's new verdict",
+                  required: ["verdict"],
+                  properties: REVISION,
+                },
+                normativeRef: { type: "string", description: "With revised on findings: the test they really fail" },
+                severity: { enum: ["bloquant", "majeur", "mineur"] },
+                message: { type: "string" },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+};
+
 interface PhaseSpec {
   role: string;
   title: string;
@@ -165,6 +217,12 @@ const PHASE_SPECS: Record<string, PhaseSpec> = {
     title: "Adjudicate",
     schema: ADJUDICATE_SCHEMA,
     description: (n) => `Adjudicate the ${n} residual judgment criterion(ia) of an ultra11y audit (fan-out, fail-closed fold)`,
+  },
+  judge: {
+    role: "judge",
+    title: "Judge",
+    schema: JUDGE_SCHEMA,
+    description: (n) => `Second reading of ${n} criterion(ia) of an ultra11y first draft, by agents that did not write it`,
   },
   "verify-report": {
     role: "refuter",
@@ -240,7 +298,9 @@ export function batchPromptMd(pb: PhaseBatches, b: OrchestrationBatch, contract:
   const briefs =
     pb.phase === "adjudicate"
       ? `\nEach criterion's brief — its official wording, numbered tests and methodology — is beside the worklist; read it before ruling:\n\n${b.ids.map((id) => `- \`${join(pb.run, "adjudicate", `${id}.md`)}\``).join("\n")}\n`
-      : "";
+      : pb.phase === "judge"
+        ? `\nEach entry's brief — what the draft states, the official tests and the evidence — is beside the worklist; read it before judging:\n\n${b.ids.map((id) => `- \`${join(pb.run, SECOND_READING_BRIEFS, `${id.slice(id.indexOf(":") + 1)}.md`)}\``).join("\n")}\n`
+        : "";
   return `# ultra11y ${pb.phase} — batch ${b.id} (${b.role})
 
 You are one subagent of an ultra11y fan-out: batch ${b.index} of ${pb.batches.length} of the « ${spec.title} » phase. This file is your whole brief — nothing else needs to be passed to you.
@@ -357,13 +417,34 @@ Then fold with the engine the RUNBOOK names (its \`Engine:\` line): \`<engine> v
 `;
 }
 
+/** What a judge does, whoever dispatches it. The rules themselves are in `JUDGE.contract.md`, once. */
+const judgeRules = (runAbs: string): string => `For EACH entry:
+
+1. Read \`${join(runAbs, SECOND_READING_CONTRACT)}\` once, then the entry's brief \`${join(runAbs, SECOND_READING_BRIEFS)}/<criterion>.md\`: what the draft states, the criterion's official tests and the evidence. Open the files it names; collect nothing new.
+2. Look for what would prove the draft wrong: a counter-example to a C or an NA on every page and state, a non-conformity that does not exist, is filed under the wrong test or misses occurrences, an open criterion the evidence settles, a failure nobody reported.
+3. Give every cell and every finding one decision, \`confirmed\`, \`revised\` or \`undecided\`, with its reason and the evidence you opened. An agreement is not evidence, and the fold refuses a C or an NA the collection does not support. When in doubt, \`undecided\`.`;
+
+/** The sequential judge. */
+function ecoJudgeContract(runAbs: string): string {
+  return `# Contract: judge (sequential / --eco)
+
+You read again the whole first draft of an ultra11y audit. You must be a NEW session: whoever adjudicated cannot judge its own draft.
+
+You handle EVERY entry of \`${join(runAbs, SECOND_READING_FILE)}\` whose \`decisions\` is still empty, one at a time, and write its \`decisions\` in that same file. Saving as you go is enough to stop and resume. Fill \`judge\` with your session, model and parameters. Change nothing else in it: the manifest is checked.
+
+${judgeRules(runAbs)}
+
+Then fold with the engine the RUNBOOK names (its \`Engine:\` line): \`<engine> verify --apply ${join(runAbs, SECOND_READING_FILE)} --in ${join(runAbs, FIRST_DRAFT_FILE)} --out ${runAbs}\`. Without a shell, leave the fold to whoever gave you the file. Do not edit any other file.
+`;
+}
+
 // `engineAbs` is deliberately NOT a parameter: the emitted workflow injects `ENGINE` as a
 // constant and the contract refers to it by name, so a second copy of the path here could only
 // ever disagree with the one the agent is actually handed.
 export function agentContracts(runAbs: string, opts: { eco?: boolean; verify?: VerifyCommandContext } = {}): Record<string, string> {
   const footer = ONE_WRITER_FOOTER.replaceAll("<RUN>", runAbs);
   const verify = opts.verify ?? { report: "<report.md>", flags: `--in ${join(runAbs, "audit-latest.json")}` };
-  if (opts.eco) return { adjudicator: ecoAdjudicatorContract(runAbs), refuter: ecoRefuterContract(runAbs, verify) };
+  if (opts.eco) return { adjudicator: ecoAdjudicatorContract(runAbs), judge: ecoJudgeContract(runAbs), refuter: ecoRefuterContract(runAbs, verify) };
   return {
     adjudicator: `# Contract: adjudicator
 
@@ -384,6 +465,16 @@ For EACH of your criteria:
 3. Never guess. A criterion you cannot decide from real evidence stays \`manual\` with a reason — that is a valid, honest verdict; the scan tier or a human picks it up.
 
 Return (structured output): \`{ "verdicts": [{ "criteriaId", "verdict", "justification", "citations", "testsNotApplicable", "reason", "findings", "pages" }] }\` — your ITEMS only, every field grounded in what you actually read, every NC finding carrying its \`normativeRef\`, and every C (plus every evidenced NA) carrying its \`citations\`. \`pages\` is the optional per-page outcomes map (#197) of a decided verdict: keyed by audited page id, each page verdict passing the same gate and citing only that page's own capture or declared sources, a page \`NC\` only under a run-wide \`NC\`, so a page whose subject is clean gets its own \`C\` and a page whose subject fails gets its own \`NC\` while an undecided page stays out of the map. A verdict that clears a criterion without naming what it cleared is refused by the fold; the refusal costs THAT criterion — which stays « to assess » carrying the reason — and leaves every other verdict standing. So never guess to fill a gap: an honest \`manual\` is worth more than a verdict the gate throws away.
+${footer}`,
+    judge: `# Contract: judge
+
+You read again the first draft of an ultra11y audit, which you did not write. The ACTIVE STANDARD is the worklist's \`standard\` field.
+
+Worklist: \`${join(runAbs, SECOND_READING_FILE)}\`. Handle ONLY the entries whose \`id\` is named in your prompt (\`ITEMS=<id,…>\`).
+
+${judgeRules(runAbs)}
+
+Return (structured output): \`{ "entries": [{ "id", "decisions" }] }\` — your ITEMS only. The orchestrator copies each \`decisions\` into the entry of the same id, and fills \`judge\` with the session, model and parameters that answered.
 ${footer}`,
     refuter: `# Contract: refuter
 
@@ -455,10 +546,11 @@ ${status}
 
 1. **Audit** (if not done): \`${cmd("audit")}\` → \`${join(runAbs, "audit-latest.json")}\`.
 2. **Adjudicate the residual criteria** — \`${cmd("adjudicate-worklist")}\` writes \`${join(runAbs, "ADJUDICATE.todo.json")}\`. For EVERY item, apply \`${join(runAbs, "orchestration", "agents", "adjudicator.md")}\` yourself (read the evidence, rule C/NC/NA/manual, fill the required justification/findings/reason IN the todo file). Then fold — gated per verdict, so a refusal costs its own criterion and no other: \`${cmd("adjudicate-fold")}\`. It exits 0 only when the gate refused nothing; any refusal exits 1 with the partial audit still written and a closing « Repli incomplet » line — the refused criteria (each line names \`criterion <id>\`, and the page when page-scoped) stay to assess: regenerate the worklist from the written audit, rule them again and fold. Add \`--ledger .ultra11y/verdicts/<standard>.json\` to RECORD the verdicts that landed, so CI can replay them without a model (\`verify --apply .ultra11y/verdicts/<standard>.json\` — on a first run, with no ledger yet at that default path, the replay is a no-op that exits 0); \`--strict\` restores the old all-or-nothing fold.
-3. **Report**: \`${cmd("report")}\`.
-4. **Verify the report's claims** — \`${cmd("verify-worklist")}\` writes \`${join(runAbs, "VERIFY.todo.json")}\` (and \`${join(runAbs, "VERIFY.context.json")}\`, the context it was built from): the report's non-conformities AND the conformities the adjudication cleared in that audit. For EVERY entry, apply \`${join(runAbs, "orchestration", "agents", "refuter.md")}\` yourself (open file:line, verdict supported/partial/refuted/unsupported + note IN the todo file). Then: \`${cmd("verify-fold")}\`. Generation and apply carry the SAME \`--in\`, \`--standard\` and conformity source (\`--conformities <file>\` / \`--no-conformities\`, if you used one): a list built from another source covers other claims, and \`--max-verify 0\` does not fix that — regenerate it. \`--no-conformities\` or an explicit \`--max-verify\` makes a PARTIAL trial; do not present it as covering the audit.
-5. **Gate**: \`${cmd("gate")}\` must exit 0 before presenting anything.
-6. **Fix & re-audit**: \`${cmd("fix")}\`, hand-apply the judgment fixes, then loop from step 1 until the gate stays green.
+3. **Judge the whole first draft** — \`${cmd("judge-worklist")}\` freezes it and writes \`${join(runAbs, SECOND_READING_FILE)}\`: every criterion, whoever ruled it. A NEW session applies \`${join(runAbs, "orchestration", "agents", "judge.md")}\`: whoever wrote the draft does not judge it. Then: \`${cmd("judge-fold")}\`. It exits 0 when every expected entry has a usable answer; a partial reading exits 1, names what is missing and stays partial in the report. Run the first command again to go on from there. A complete reading is not a conformity.
+4. **Report**: \`${cmd("report")}\`.
+5. **Verify the report's claims** — \`${cmd("verify-worklist")}\` writes \`${join(runAbs, "VERIFY.todo.json")}\` (and \`${join(runAbs, "VERIFY.context.json")}\`, the context it was built from): the report's non-conformities AND the conformities the adjudication cleared in that audit, those the judge settled already answered. For EVERY other entry, apply \`${join(runAbs, "orchestration", "agents", "refuter.md")}\` yourself (open file:line, verdict supported/partial/refuted/unsupported + note IN the todo file). Then: \`${cmd("verify-fold")}\`. Generation and apply carry the SAME \`--in\`, \`--standard\` and conformity source (\`--conformities <file>\` / \`--no-conformities\`, if you used one): a list built from another source covers other claims, and \`--max-verify 0\` does not fix that — regenerate it. \`--no-conformities\` or an explicit \`--max-verify\` makes a PARTIAL trial; do not present it as covering the audit.
+6. **Gate**: \`${cmd("gate")}\` must exit 0 before presenting anything.
+7. **Fix & re-audit**: \`${cmd("fix")}\`, hand-apply the judgment fixes, then loop from step 1 until the gate stays green.
 
 ## With subagents — the same phases, fanned out
 

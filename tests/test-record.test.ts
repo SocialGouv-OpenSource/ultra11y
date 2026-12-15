@@ -140,17 +140,20 @@ describe("two captures of one journey step", () => {
 
 describe("executed, partial, not executed, in error", () => {
   it("tells the four apart in one audit, and traces each to its evidence", () => {
-    const a = mixedAudit(root);
-    const r = testRecord(fold(a, root, cleared(a, root, "10.12", TAKEN)).audit, "rgaa");
-
-    // Executed: the evidence is whole, and a ruling accounts for this very test.
-    expect(cell(r, "10.12.1@contact:initial")).toMatchObject({
+    // Executed: the evidence is whole, and a ruling accounts for this very test. Every declared state
+    // has been captured, or the gate refuses the C (#278).
+    const whole = mixedAudit(root, { closed: true });
+    const ruled = testRecord(fold(whole, root, cleared(whole, root, "10.12", CAPTURES)).audit, "rgaa");
+    expect(cell(ruled, "10.12.1@contact:initial")).toMatchObject({
       execution: "executed",
       methods: ["engine", "browser", "ai"],
       reasons: [],
       evidence: { required: ["dom.html", "probe:1.4.12"], missing: [], files: [".ultra11y/pages/contact/dom.html", ".ultra11y/pages/contact/probes.json"] },
       verdict: { status: "C", by: "agent" },
     });
+    rmSync(join(root, ".ultra11y", "pages", CLOSED), { recursive: true });
+    const a = mixedAudit(root);
+    const r = testRecord(a, "rgaa");
     // In error: the probe ran out of time, and the file says so.
     expect(cell(r, "10.11.1@contact:initial")).toMatchObject({
       execution: "error",
@@ -239,7 +242,7 @@ describe("a test left undecided says why", () => {
     } as AdjudicationItem;
     const c = cell(testRecord(fold(a, root, item).audit, "rgaa"), "9.2.1@contact:initial");
     expect(c.execution).toBe("partial");
-    expect(c.reasons).toEqual([{ code: "abstained", detail: expect.stringContaining("not decidable from the available evidence") }]);
+    expect(c.reasons).toEqual([{ code: "abstained", detail: "The outline cannot be read without the editor." }]);
     expect(c.verdict.status).toBe("manual");
   });
 
@@ -277,7 +280,7 @@ describe("the dimensions stay apart", () => {
   it("says the second reading is not done, everywhere, whoever ruled", () => {
     for (const a of [mixedAudit(root), ruled(threePages())]) {
       const r = testRecord(a, "rgaa");
-      expect(r.summary.secondReading).toEqual({ done: 0, total: 106 });
+      expect(r.summary.secondReading).toEqual({ done: 0, total: 106, confirmed: 0, revised: 0, undecided: 0, notJudged: 0, added: 0 });
       expect([...r.cells, ...r.criteria].every((x) => x.secondReading.status === "not-done")).toBe(true);
     }
   });

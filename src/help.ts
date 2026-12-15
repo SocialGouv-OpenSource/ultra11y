@@ -36,9 +36,11 @@ Usage:
   ultra11y verify   --report <md> --in <audit.json> --manual [--out <dir>] [--json]   (adjudicate the manual criteria)
   ultra11y verify   --in <audit.json> --manual [--since <ref>] [--criteria <id,…>] [--pages <id,…>]   (a pull request's review: only what the change can affect, + review.json)
   ultra11y verify   --apply <adjudication.json> --in <audit.json> [--out <dir>]        (fold the adjudication into the audit)
+  ultra11y verify   --judge --in <audit.json> [--since <ref>] [--criteria <id,…>] [--pages <id,…>] --out <dir> [--json]   (second reading of the WHOLE first draft, by another session → JUDGE.todo.json)
+  ultra11y verify   --apply <JUDGE.todo.json> --in <audit-first-draft.json> --out <dir> [--ledger] [--json]   (fold the judgment, beside the draft)
   ultra11y verify   --apply <VERIFY.todo.json> --report <md> --in <audit.json> --out <dir> --prune   (APPLY the trial: delete refuted non-conformities, send refuted conformities back to « à évaluer »)
   ultra11y verify   --summary --verdicts <VERIFY.todo.json> --report <md> --in <audit.json> [--pruned <audit.json>] [--out <dir>] [--json]   (read-only bilan of the trial → TRIAL.md: confirmed, withdrawn/applied, contested engine decisions, coverage, gate)
-  ultra11y orchestrate --run <dir> [--phase adjudicate|verify-report] [--eco] [--list] [--lang auto|en|fr]
+  ultra11y orchestrate --run <dir> [--phase adjudicate|judge|verify-report] [--eco] [--list] [--lang auto|en|fr]
   ultra11y orchestrate --run <dir> --manifest [--json]   (the loop as data: each step's command/argv, inputs, outputs, exit contract, next step — for any orchestrator)
   ultra11y fix      <globs… | -> [--write] [--iterate] [--changed | --since <ref> | --staged] [--safe] [--include <glob>] [--exclude <glob>] [--ext <list>] [--only <ids>] [--jsx] [--json] [--lang auto|en|fr]
   ultra11y init     [--hook] [--fail-on blocking|major|minor]
@@ -155,8 +157,8 @@ Commands:
              criterion, or only show its subject exists?). A refuted conformity
              sends its criterion back to « to assess », never to NC.
   orchestrate  Emit the run's multi-agent orchestration from its CURRENT worklists:
-             per ready phase (adjudicate over ADJUDICATE.todo.json, verify-report
-             over VERIFY.todo.json) a harness-neutral <phase>.batches.json, one
+             per ready phase (adjudicate over ADJUDICATE.todo.json, judge over
+             JUDGE.todo.json, verify-report over VERIFY.todo.json) a harness-neutral <phase>.batches.json, one
              self-contained prompt per batch under <phase>/ (hand it verbatim to
              any subagent), and the Claude Code Workflow script rendered from the
              same batches; the agents/<role>.md dispatch contracts, and a
@@ -424,8 +426,8 @@ Options:
                      verdict in THIS refresh. Intended for paid adjudication refreshes; the
                      default remains strict so stale exceptions are cleaned from the repo.
   --run <dir>        orchestrate: the run dir holding the worklists (ADJUDICATE.todo.json,
-                     VERIFY.todo.json); artifacts land under <dir>/orchestration/
-  --phase <name>     orchestrate: emit one phase only — adjudicate | verify-report
+                     JUDGE.todo.json, VERIFY.todo.json); artifacts land under <dir>/orchestration/
+  --phase <name>     orchestrate: emit one phase only — adjudicate | judge | verify-report
                      (exit 2 with the producing command if its worklist is missing)
   --eco              orchestrate: emit only RUNBOOK.md + agents/*.md (no batches, no workflow) — the explicit
                      sequential low-token path (also what a no-subagent harness follows)
@@ -534,8 +536,17 @@ Options:
                      findings on the changed files, { criterion, file, line, severity, message,
                      remediation }, for inline review comments. \`verify --apply\` re-derives the
                      evidence under the same scope (it is stored in the worklist)
-  --criteria <ids>   verify --manual: only these criteria (comma list, ids of --standard)
-  --pages <ids>      verify --manual: only these audited pages (comma list of page ids) — other
+  --judge            verify: with --in <audit.json>, freeze the first draft (audit-first-draft.json)
+                     and write JUDGE.todo.json: one entry per criterion, whoever ruled it and
+                     whatever was ruled, with a brief each (judge/<criterion>.md) and one contract
+                     (JUDGE.contract.md). Another session answers confirmed, revised or undecided on
+                     every cell and finding, with the reason and the evidence. Nothing is collected
+                     again. --apply checks the manifest's hash, refuses what the evidence does not
+                     support, and leaves the engine's non-conformities and a human's verdicts in
+                     place. Exit 1 while an entry has no usable answer: the reading stays partial,
+                     and --judge again goes on from there. --since, --criteria and --pages limit it
+  --criteria <ids>   verify --manual, --judge: only these criteria (comma list, ids of --standard)
+  --pages <ids>      verify --manual, --judge: only these audited pages (comma list of page ids) — other
                      pages' snapshots are not harvested and a verdict's "pages" map may not name them
   --web / --no-web   verify --manual: whether each brief may INVITE a lookup of the
                      criterion's official page (the URL itself is always printed).
@@ -585,9 +596,11 @@ Usage :
   ultra11y verify   --report <md> --in <audit.json> --manual [--out <dir>] [--json]   (arbitrer les critères manuels)
   ultra11y verify   --in <audit.json> --manual [--since <ref>] [--criteria <id,…>] [--pages <id,…>]   (revue de pull request : seulement ce que le changement peut toucher, + review.json)
   ultra11y verify   --apply <adjudication.json> --in <audit.json> [--out <dir>]        (intégrer l'arbitrage à l'audit)
+  ultra11y verify   --judge --in <audit.json> [--since <ref>] [--criteria <id,…>] [--pages <id,…>] --out <dir> [--json]   (seconde lecture de TOUT le premier jet, par une autre session → JUDGE.todo.json)
+  ultra11y verify   --apply <JUDGE.todo.json> --in <audit-first-draft.json> --out <dir> [--ledger] [--json]   (intégrer le jugement, à côté du premier jet)
   ultra11y verify   --apply <VERIFY.todo.json> --report <md> --in <audit.json> --out <dir> --prune   (APPLIQUER le procès : supprimer les non-conformités réfutées, renvoyer les conformités réfutées « à évaluer »)
   ultra11y verify   --summary --verdicts <VERIFY.todo.json> --report <md> --in <audit.json> [--pruned <audit.json>] [--out <dir>] [--json]   (bilan en lecture seule du procès → TRIAL.md : confirmées, retirées/appliquées, décisions du moteur contestées, couverture, barrière)
-  ultra11y orchestrate --run <dir> [--phase adjudicate|verify-report] [--eco] [--list] [--lang auto|en|fr]
+  ultra11y orchestrate --run <dir> [--phase adjudicate|judge|verify-report] [--eco] [--list] [--lang auto|en|fr]
   ultra11y orchestrate --run <dir> --manifest [--json]   (la boucle sous forme de données : commande/argv de chaque étape, entrées, sorties, contrat de sortie, étape suivante — pour tout orchestrateur)
   ultra11y fix      <globs… | -> [--write] [--iterate] [--changed | --since <ref> | --staged] [--safe] [--include <glob>] [--exclude <glob>] [--ext <list>] [--only <ids>] [--jsx] [--json] [--lang auto|en|fr]
   ultra11y init     [--hook] [--fail-on blocking|major|minor]
@@ -709,7 +722,7 @@ Commandes :
              réfutée renvoie son critère « à évaluer », jamais en NC.
   orchestrate  Émet l'orchestration multi-agents du run depuis ses listes de travail
              ACTUELLES : pour chaque phase prête (adjudicate sur ADJUDICATE.todo.json,
-             verify-report sur VERIFY.todo.json) un <phase>.batches.json neutre vis-à-vis
+             judge sur JUDGE.todo.json, verify-report sur VERIFY.todo.json) un <phase>.batches.json neutre vis-à-vis
              du harnais, un prompt autonome par lot sous <phase>/ (à transmettre tel quel
              à n'importe quel sous-agent), et le script Workflow Claude Code rendu depuis
              les mêmes lots ; les contrats de répartition agents/<role>.md, et un repli
@@ -991,8 +1004,8 @@ Options :
                      rafraîchissements d'arbitrage payants ; le défaut reste strict pour que les
                      exceptions périmées soient nettoyées du dépôt.
   --run <dir>        orchestrate : le dossier du run contenant les listes de travail (ADJUDICATE.todo.json,
-                     VERIFY.todo.json) ; les artefacts arrivent sous <dir>/orchestration/
-  --phase <name>     orchestrate : n'émettre qu'une phase — adjudicate | verify-report
+                     JUDGE.todo.json, VERIFY.todo.json) ; les artefacts arrivent sous <dir>/orchestration/
+  --phase <name>     orchestrate : n'émettre qu'une phase — adjudicate | judge | verify-report
                      (sortie en 2 avec la commande productrice si sa liste de travail manque)
   --eco              orchestrate : n'émettre que RUNBOOK.md + agents/*.md (ni lots, ni workflow) — la voie
                      séquentielle explicite économe en tokens (aussi celle que suit un harnais sans sous-agents)
@@ -1112,8 +1125,18 @@ Options :
                      constats du moteur sur les fichiers modifiés, { criterion, file, line,
                      severity, message, remediation }, pour des commentaires de revue en ligne.
                      \`verify --apply\` re-dérive l'évidence sous la même portée (stockée dans la liste)
-  --criteria <ids>   verify --manual : seulement ces critères (liste séparée par des virgules, du --standard)
-  --pages <ids>      verify --manual : seulement ces pages auditées (identifiants séparés par des
+  --judge            verify : avec --in <audit.json>, figer le premier jet (audit-first-draft.json)
+                     et écrire JUDGE.todo.json : une entrée par critère, quel que soit son statut et
+                     qui l'a décidé, avec une fiche chacune (judge/<critère>.md) et un seul contrat
+                     (JUDGE.contract.md). Une autre session répond confirmed, revised ou undecided
+                     sur chaque cellule et chaque constat, avec le motif et les preuves. Rien n'est
+                     collecté à nouveau. --apply vérifie l'empreinte du manifeste, refuse ce que les
+                     preuves n'étayent pas, et laisse en place les non-conformités du moteur et les
+                     verdicts humains. Sortie 1 tant qu'une entrée n'a pas de réponse exploitable : la
+                     lecture reste partielle, et --judge relancé la reprend. --since, --criteria et
+                     --pages la limitent
+  --criteria <ids>   verify --manual, --judge : seulement ces critères (liste séparée par des virgules, du --standard)
+  --pages <ids>      verify --manual, --judge : seulement ces pages auditées (identifiants séparés par des
                      virgules) — les instantanés des autres ne sont pas moissonnés et la table
                      "pages" d'un verdict ne peut pas les nommer
   --web / --no-web   verify --manual : si chaque brief peut INVITER à consulter la page

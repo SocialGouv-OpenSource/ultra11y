@@ -35,6 +35,9 @@ verdict défendable et enregistré, jamais inventé, jamais « conforme » en si
      preuves ont été présentées, pour dire quels items sortent du périmètre) ;
    - `manual` — indécidable à partir de ce qui est capturé, avec une `reason` :
      `"needs-rendered-dom"` (décider via `scan`) ou `"undecidable"`.
+   - `siteWide` — pour une `NC` **sans élément à désigner** (un mécanisme ou une page qui n’existe
+     nulle part) : le numéro du test en échec, une `justification`, des `citations[]` là où vous
+     l’avez cherché, et aucun constat. Refusée si une page ou un état déclaré n’a pas été capturé.
    - `recommendations[]` — une **bonne pratique sans test normatif en échec** (par ex.
      « indiquer le format/le poids d’un lien de téléchargement », « un seul `<h1>` par page »)
      n’est PAS une NC : enregistrez-la comme recommandation non normative (ancrable exactement
@@ -83,7 +86,7 @@ passés dessus. Le repli confronte donc chaque `C` et chaque `NA` au diagnostic 
   son motif (`{ "7.5.3": "Aucune barre de progression." }`). Un critère à test unique se passe de
   `tests`. Un `C` dont tous les tests sont déclarés sans objet est refusé : c’est un `NA`.
 - **Les preuves de chaque test ont été collectées**, entières, sur chaque page et chaque état du
-  périmètre : une preuve absente, illisible, tronquée, périmée, en erreur ou en délai dépassé
+  périmètre, un état de parcours déclaré et jamais capturé compris : une preuve absente, illisible, tronquée, périmée, en erreur ou en délai dépassé
   refuse le verdict, même si la citation existe. Un instantané sans `manifest.json` ne suffit à
   aucun test.
 - **Un test qui porte sur une interaction cite ce que l’interaction a montré** : la capture d’un
@@ -278,6 +281,60 @@ répare le registre de la même façon — en le créant, avec un avis, s’il n
 > derrière un critère de succès WCAG. La liste de contrôle avant achèvement vous empêche de
 > conclure trop tôt. La règle qui ne plie jamais : aucun critère résiduel n’atteint `C` sans
 > une justification enregistrée et passée par le garde-fou.
+
+## Seconde lecture du premier jet — `verify --judge`
+
+L’arbitrage ne traite que ce que le moteur a laissé ouvert, et la contre-vérification n’attaque que ce
+qui est affirmé. La seconde lecture prend **tout** : chaque critère de la portée, décidé par le moteur
+ou par l’IA, quel que soit son statut. Elle ne collecte rien.
+
+```
+node scripts/ultra11y.mjs verify --judge --in audit.json --standard rgaa --out audits
+node scripts/ultra11y.mjs verify --apply audits/JUDGE.todo.json --in audits/audit-first-draft.json --out audits --ledger
+```
+
+**Qui juge.** Une session distincte de celle qui a arbitré. Elle lit une fois `JUDGE.contract.md`, puis
+`judge/<critère>.md` : ce que le premier jet affirme, les tests officiels, les preuves. Elle remplit
+`decisions` dans `JUDGE.todo.json`, et `judge` (session, modèle, paramètres).
+
+**Une décision** nomme des cellules, des constats, son motif et les preuves ouvertes :
+
+```jsonc
+"decisions": [
+  { "findings": ["f-33ecad066e15"], "decision": "confirmed", "reason": "…", "evidence": [{ "file": "…", "line": 12, "selector": "…", "snippet": "…" }] },
+  { "cells": ["rgaa:6.1.*@*"], "decision": "revised", "reason": "Une occurrence manquait.", "evidence": [ … ],
+    "revision": { "verdict": "NC", "findings": [ … ] } }
+]
+```
+
+Une cellule est un test sur une page et un état, sous l’identifiant du relevé des tests ; `*` vaut pour
+tous les lieux, `6.1.*` pour tous les tests du critère. Chaque cellule et chaque constat reçoit une
+décision, et une seule.
+
+| Décision du juge | Effet |
+| --- | --- |
+| `confirmed` | le statut tient, si les preuves collectées l’étayent toujours |
+| `revised` sur des cellules | `revision` passe par le même repli qu’un arbitrage, refus compris |
+| `revised` sur des constats | le constat est retiré, ou reclassé sous `normativeRef`, ou corrigé (`severity`, `message`) |
+| `undecided` | un `C` ou un `NA` redevient « à évaluer » ; une `NC` tient |
+| réponse absente ou inexploitable | « non jugé » : le `C` ou le `NA` d’une IA redevient « à évaluer », le reste tient |
+
+Ce qui ne bouge pas :
+
+- **Deux modèles d’accord ne font pas une preuve.** Une `C` ou une `NA` que la collecte n’étaye pas est
+  refusée, confirmée ou non. Il n’y a pas de vote.
+- **Une non-conformité établie par le moteur et un verdict humain restent en place.** Le désaccord est
+  consigné : la règle se corrige, ou un humain tranche.
+- **Le premier jet n’est jamais effacé.** `secondReading.entries[]` garde, par critère, ce qu’il
+  affirmait, les décisions et le résultat ; les verdicts remplacés restent sous `earlier`.
+
+Le manifeste porte une empreinte du premier jet, des captures et de la portée. Si l’un d’eux change,
+`--apply` refuse le fichier entier et `--judge` repart de zéro. Sinon, relancer `--judge` sur le même
+`--out` reprend où la lecture s’était arrêtée. `--since`, `--criteria` et `--pages` la limitent : le
+rapport dit alors ce qu’elle couvre, et qu’elle ne dit rien du reste du site.
+
+Ses limites : le juge est déclaré, pas vérifié ; les recommandations ne sont pas relues ; une
+contestation d’un `C` du moteur ne se rejoue pas depuis le registre.
 
 ## Sous un référentiel national, la liste de travail parle ce référentiel
 

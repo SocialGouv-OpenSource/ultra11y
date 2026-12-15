@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AdjudicationFile, Evidence } from "../src/adjudicate.js";
 import { main } from "../src/cli.js";
+import type { SecondReadingFile } from "../src/second-reading.js";
 import type { ReviewFile } from "../src/review.js";
 
 const A_BASE =
@@ -232,5 +233,68 @@ describe("verify --manual --since", () => {
     expect(doc.reviewPath).toBeUndefined();
     expect(existsSync("out/full-wl/review.json")).toBe(false);
     expect((JSON.parse(readFileSync("out/full-wl/ADJUDICATE.todo.json", "utf8")) as AdjudicationFile).scope).toBeUndefined();
+  });
+});
+
+describe("verify --judge --since (#278)", () => {
+  it("reads again the criteria the diff reaches, and says the rest was not read", async () => {
+    const r = await run([
+      "verify",
+      "--judge",
+      "--in",
+      "out/full/audit-latest.json",
+      "--standard",
+      "rgaa",
+      "--out",
+      "out/judge",
+      "--since",
+      "main",
+      "--lang",
+      "en",
+      "--json",
+    ]);
+    expect(r.code).toBe(0);
+    const { count, standard, pending } = JSON.parse(r.out) as Record<string, number>;
+    expect(standard).toBe(106);
+    expect(count).toBeGreaterThan(0);
+    expect(count).toBeLessThan(106);
+    expect(pending).toBe(count);
+    const todo = JSON.parse(readFileSync("out/judge/JUDGE.todo.json", "utf8")) as SecondReadingFile;
+    expect(todo.scope?.diff).toEqual({ since: "main", changed: ["src/a.html"] });
+    // The engine's own finding on the changed line is an entry to judge, not only what it left open.
+    const images = todo.entries.find((e) => e.criterion === "1.1")!;
+    expect(images.proposal).toMatchObject({ status: "NC", by: "engine", findings: [{ file: "src/a.html", line: 4 }] });
+    expect(todo.entries.some((e) => e.criterion === "11.1")).toBe(false);
+
+    for (const e of todo.entries)
+      e.decisions = [
+        {
+          cells: [`rgaa:${e.criterion}.*@*`],
+          findings: e.proposal.findings.map((f) => f.id),
+          decision: "confirmed",
+          reason: "Read again.",
+          evidence: [{ file: "src/a.html", line: 5, selector: "a", snippet: '<a href="/x">Plan du site</a>' }],
+        },
+      ];
+    writeFileSync("out/judge/JUDGE.todo.json", JSON.stringify(todo));
+    const a = await run([
+      "verify",
+      "--apply",
+      "out/judge/JUDGE.todo.json",
+      "--in",
+      "out/judge/audit-first-draft.json",
+      "--out",
+      "out/judge",
+      "--lang",
+      "en",
+      "--json",
+    ]);
+    expect(a.code).toBe(0);
+    expect(JSON.parse(a.out)).toMatchObject({
+      ok: true,
+      status: "complete",
+      scope: { since: "main", changed: 1 },
+      criteria: { expected: count, standard: 106, confirmed: count },
+    });
   });
 });

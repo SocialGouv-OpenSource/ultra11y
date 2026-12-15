@@ -52,7 +52,7 @@ import { runCriteria, renderCriteriaReference } from "./criteria.js";
 import { pagesKept, reportMergedCaptures } from "./duplicates.js";
 import { buildCollection, collectionLines, recheckCollection } from "./collection.js";
 import { testRecord } from "./test-record.js";
-import { testRecordLine } from "./test-record-report.js";
+import { secondReadingLine, testRecordLine } from "./test-record-report.js";
 import { checkSampleCaptured, checkDecided, checkRendered, checkReport, checkSemantic, isUndecidedFile, type UndecidedFile } from "./check.js";
 import {
   buildWorklist,
@@ -154,7 +154,29 @@ import { attributePages, derivePages, pageCounts, pageScopesFrom, pagesOf, rende
 import { pageCriterionRows, pagesForStandard, pageStanding, renderPageDocument, renderPagesDocument, renderPagesIndex } from "./pages-report.js";
 import { crawlBound, crawlUrls, extractTitle, parseSitemapUrls } from "./crawl.js";
 import { classifyProbe, describeUnreachable, type PageProbe, probePage, type Unreachable } from "./reachability.js";
-import { CORE_KEY, derivePackResults, resolveStandard, getPack, hasId, isCore, loadPack, nonConformingFindings, type StandardId } from "./standards/index.js";
+import {
+  applySecondReading,
+  buildSecondReading,
+  FIRST_DRAFT_FILE,
+  isSecondReadingFile,
+  prefillTrial,
+  readingInProgress,
+  readingLedger,
+  type SecondReadingFile,
+  writeSecondReading,
+} from "./second-reading.js";
+import {
+  CORE_KEY,
+  derivePackResults,
+  finalVerdicts,
+  resolveStandard,
+  getPack,
+  hasId,
+  isCore,
+  loadPack,
+  nonConformingFindings,
+  type StandardId,
+} from "./standards/index.js";
 import { hasSC } from "./wcag.js";
 import { auditDocumentFor, isCurrentAudit, packAuditDocument, unwrapAudit } from "./standards/document.js";
 import { groupingDecisions, loadRuntimeStandards, loadConfig, type Ultra11yConfig } from "./config.js";
@@ -288,6 +310,8 @@ const BOOLEAN_FLAGS = new Set([
   "prune",
   // `verify --summary`: the read-only bilan of a counter-review (src/trial-summary.ts).
   "summary",
+  // `verify --judge`: the second reading of a whole first draft (src/second-reading.ts).
+  "judge",
   "changed",
   "staged",
   "jsx",
@@ -2925,7 +2949,12 @@ function cmdCheck(p: ParsedArgs): number {
       );
     }
     if (collection) for (const l of collectionLines(collection, lang)) console.log(l);
-    if (audit) console.log(testRecordLine(testRecord(audit, standard).summary, lang));
+    if (audit) {
+      const record = testRecord(audit, standard);
+      console.log(testRecordLine(record.summary, lang));
+      const again = secondReadingLine(record, lang);
+      if (again) console.log(again);
+    }
     if (renderedGate?.ok) {
       // Same rule: say what it engaged on. It has two green shapes and they mean different
       // things — pages were rendered, or there was no rendering criterion left to answer for.
@@ -3003,6 +3032,7 @@ function cmdVerify(p: ParsedArgs): number {
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && (parsed as { kind?: string }).kind === "adjudication") {
       return applyAdjudicationFile(p, parsed as AdjudicationFile, lang);
     }
+    if (isSecondReadingFile(parsed)) return applySecondReadingFile(p, parsed, lang);
     if (isLedger(parsed)) {
       return replayLedgerFile(p, parsed, lang);
     }
@@ -3174,6 +3204,18 @@ function cmdVerify(p: ParsedArgs): number {
   }
 
   return cmdVerifyWorklist(p, lang);
+}
+
+/** What a second reading already settled of these claims is not asked again (src/second-reading.ts). */
+function prefilledTrial(p: ParsedArgs, standard: StandardId, items: VerifyItem[]): VerifyItem[] {
+  const inFlag = p.flags.in;
+  if (typeof inFlag !== "string" || !inFlag || inFlag === "-") return items;
+  try {
+    const audit = unwrapAudit(JSON.parse(readText(inFlag))) as AuditResult;
+    return prefillTrial(audit, standard, items, typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : ".");
+  } catch {
+    return items; // the trial's own reading of --in falls back the same way
+  }
 }
 
 /** The verdicts of a trial, held against the evidence the audit under `--in` rests on. */
@@ -3460,6 +3502,124 @@ function adjudicationScopeOf(p: ParsedArgs, audit: AuditResult, standard: Standa
   return Object.keys(scope).length ? scope : undefined;
 }
 
+/** The audit under `--in`, for the second reading; undefined once the reason is said. */
+function auditToJudge(p: ParsedArgs, lang: Lang): AuditResult | undefined {
+  const inFlag = p.flags.in;
+  if (typeof inFlag !== "string" || !inFlag) {
+    console.error(
+      lang === "fr"
+        ? "ultra11y verify : la seconde lecture exige --in <audit.json> (le premier jet)."
+        : "ultra11y verify: the second reading requires --in <audit.json> (the first draft).",
+    );
+    return undefined;
+  }
+  try {
+    const audit = unwrapAudit(JSON.parse(readText(inFlag))) as AuditResult;
+    if (Array.isArray(audit.criteria)) return audit;
+  } catch {
+    // Said below, with the shape.
+  }
+  console.error(M.fileNotFoundOrInvalid("verify", "--in", inFlag, lang));
+  return undefined;
+}
+
+/** `verify --judge`: write the manifest of the first draft and one brief per criterion, whoever ruled
+ *  it and whatever was ruled (src/second-reading.ts). Nothing is collected and no model is called. */
+function cmdJudge(p: ParsedArgs, standard: StandardId, lang: Lang, out: string): number {
+  let audit = auditToJudge(p, lang);
+  if (!audit) return 2;
+  const cwd = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : undefined;
+  // A partial reading was applied to this very audit: go on from the draft it is about, unless
+  // another scope is asked for.
+  const going = readingInProgress(audit, out, standard);
+  const draft = going ? (unwrapAudit(going.draft) as AuditResult) : audit;
+  const scoping = adjudicationScopeOf(p, draft, standard, lang);
+  if (scoping === null) return 2;
+  const asked = scoping ? resolveAdjudicationScope(draft, scoping, cwd) : undefined;
+  const resumed =
+    going !== undefined && (["since", "criteria", "pages"].every((f) => p.flags[f] === undefined) || JSON.stringify(asked) === JSON.stringify(going.scope));
+  const scope = resumed ? going.scope : asked;
+  if (resumed) audit = draft;
+  refreshCollection(audit, cwd);
+  const built = buildSecondReading(audit, { standard, ...(cwd ? { cwd } : {}), ...(scope ? { scope } : {}) });
+  const w = writeSecondReading(built, audit, out, lang, cwd);
+  if (!resumed) writeFileSync(join(out, FIRST_DRAFT_FILE), JSON.stringify(auditDocumentFor(audit, standard, lang), null, 2) + "\n");
+  const { entries, places, manifest } = built.file;
+  const findings = entries.reduce((n, e) => n + e.proposal.findings.length, 0);
+  const total = finalVerdicts(audit, standard).length;
+  if (p.flags.json)
+    console.log(
+      JSON.stringify(
+        { ...w, draftPath: join(out, FIRST_DRAFT_FILE), manifest, count: entries.length, standard: total, places: places.length, findings },
+        null,
+        2,
+      ),
+    );
+  else
+    console.log(
+      lang === "fr"
+        ? `${w.pending} critère(s) à juger sur ${entries.length} attendu(s)${entries.length < total ? ` (périmètre limité : ${total} au référentiel)` : ""}, ${places.length} page(s) ou état(s), ${findings} constat(s) → ${w.todoPath} ; contrat : ${w.contractPath} ; fiches : ${w.briefsDir}/`
+        : `${w.pending} criterion(ia) to judge out of ${entries.length} expected${entries.length < total ? ` (limited scope: the standard has ${total})` : ""}, ${places.length} page(s) or state(s), ${findings} finding(s) → ${w.todoPath}; contract: ${w.contractPath}; briefs: ${w.briefsDir}/`,
+    );
+  return 0;
+}
+
+/** `verify --apply <JUDGE.todo.json>`: the judge's decisions, over the draft they are about. */
+function applySecondReadingFile(p: ParsedArgs, file: SecondReadingFile, lang: Lang): number {
+  const audit = auditToJudge(p, lang);
+  if (!audit) return 2;
+  if (!isCore(file.standard) && !getPack(file.standard)) {
+    console.error(lang === "fr" ? `ultra11y verify : référentiel inconnu : ${file.standard}.` : `ultra11y verify: unknown standard: ${file.standard}.`);
+    return 2;
+  }
+  const cwd = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : undefined;
+  const ledgerFile = ledgerTarget(p, file.standard);
+  const ledger = ledgerFile ? readLedger(ledgerFile) : undefined;
+  if (ledgerFile && (existsSync(ledgerFile) ? ledger?.standard !== file.standard : false)) {
+    console.error(
+      lang === "fr"
+        ? `ultra11y verify : registre --ledger invalide ou d'un autre référentiel : ${ledgerFile}.`
+        : `ultra11y verify: --ledger file invalid, or for another standard: ${ledgerFile}.`,
+    );
+    return 2;
+  }
+  refreshCollection(audit, cwd);
+  const r = applySecondReading(audit, file, { ...(cwd ? { cwd } : {}), lang });
+  if (!r.reading) {
+    if (p.flags.json) console.log(JSON.stringify({ ok: false, refused: r.refused }, null, 2));
+    else
+      console.error(
+        lang === "fr"
+          ? `✗ Seconde lecture refusée, rien n'est appliqué : ${r.refused}. Reprenez avec \`verify --judge --in <premier jet>\`.`
+          : `✗ Second reading refused, nothing is applied: ${r.refused}. Start again with \`verify --judge --in <first draft>\`.`,
+      );
+    return 1;
+  }
+  const out = typeof p.flags.out === "string" ? (p.flags.out as string) : ".";
+  mkdirSync(out, { recursive: true });
+  const auditPath = join(out, "audit-latest.json");
+  writeFileSync(auditPath, JSON.stringify(auditDocumentFor(r.audit, file.standard, lang), null, 2) + "\n");
+  if (ledgerFile) writeLedger(ledgerFile, readingLedger(ledger ?? emptyLedger(file.standard), r, cwd));
+  const { reading } = r;
+  const ok = reading.status === "complete";
+  const open = reading.entries.filter((e) => e.outcome === "not-judged");
+  if (p.flags.json) {
+    const { entries: _entries, earlier: _earlier, ...head } = reading;
+    console.log(JSON.stringify({ ok, auditPath, ...head, notJudged: open.map((e) => ({ criterion: e.criterion, issues: e.issues })) }, null, 2));
+  } else {
+    for (const i of reading.issues ?? []) console.error(`✗ ${i}`);
+    for (const e of open) console.error(`✗ ${e.criterion}${lang === "fr" ? " : non jugé — " : ": not judged — "}${e.issues!.join(" ; ")}`);
+    for (const e of reading.entries) if (e.refusals) console.error(`  ✗ ${e.criterion}${lang === "fr" ? " : " : ": "}${refusalsText(e.refusals, lang)}`);
+    const c = reading.criteria;
+    console.log(
+      lang === "fr"
+        ? `${ok ? "✓ Seconde lecture complète" : "⚠ Seconde lecture partielle"} : ${c.confirmed} confirmé(s), ${c.revised} révisé(s), ${c.undecided} sans conclusion, ${c.notJudged} non jugé(s), sur ${c.expected} attendu(s) ; ${reading.findings.added} constat(s) ajouté(s) → ${auditPath}`
+        : `${ok ? "✓ Second reading complete" : "⚠ Second reading partial"}: ${c.confirmed} confirmed, ${c.revised} revised, ${c.undecided} with no conclusion, ${c.notJudged} not judged, out of ${c.expected} expected; ${reading.findings.added} finding(s) added → ${auditPath}`,
+    );
+  }
+  return ok ? 0 : 1;
+}
+
 /** The `--report` worklist path of `verify`, split out when `--apply` grew a `--prune`. */
 function cmdVerifyWorklist(p: ParsedArgs, langIn: Lang): number {
   let lang = langIn;
@@ -3611,6 +3771,8 @@ function cmdVerifyWorklist(p: ParsedArgs, langIn: Lang): number {
     return 0;
   }
 
+  if (p.flags.judge === true) return cmdJudge(p, standard, lang, out);
+
   // Normal NC-verification worklist path — requires --report.
   const rep = p.flags.report;
   if (typeof rep !== "string" || !rep) {
@@ -3649,7 +3811,7 @@ function cmdVerifyWorklist(p: ParsedArgs, langIn: Lang): number {
   const conformities = trial.claims;
   const cItems = buildConformityWorklist(conformities, ncItems.length, cMax);
   const cAll = Number.isFinite(cMax) ? buildConformityWorklist(conformities, 0, Number.POSITIVE_INFINITY).length : cItems.length;
-  const items = [...ncItems, ...cItems];
+  const items = prefilledTrial(p, standard, [...ncItems, ...cItems]);
   const droppedNc = ncAll - ncItems.length;
   const droppedC = cAll - cItems.length;
   if (droppedNc > 0 || droppedC > 0)

@@ -3,6 +3,15 @@ import { join, resolve } from "node:path";
 import { unrenderedResidual, type AdjudicationFile, type AdjudicationItem } from "./adjudicate.js";
 import type { AuditResult } from "./types.js";
 import { agentContracts, batchPromptMd, phaseSpec, phaseWorkflowScript, runbookMd, toBatches } from "./orchestrate-templates.js";
+import {
+  FIRST_DRAFT_FILE,
+  isAnswered,
+  isSecondReadingFile,
+  type ReadingEntry,
+  SECOND_READING_BRIEFS,
+  SECOND_READING_CONTRACT,
+  SECOND_READING_FILE,
+} from "./second-reading.js";
 import { readVerifyContext, type VerifyItem } from "./verify.js";
 
 // ---------------------------------------------------------------------------
@@ -16,8 +25,9 @@ import { readVerifyContext, type VerifyItem } from "./verify.js";
 // placeholders — exactly what the check/verify gates exist to prevent.
 // ---------------------------------------------------------------------------
 
-export const PHASES = ["adjudicate", "verify-report"] as const;
+export const PHASES = ["adjudicate", "judge", "verify-report"] as const;
 export type PhaseName = (typeof PHASES)[number];
+export type PhaseRole = "adjudicator" | "judge" | "refuter";
 
 /** Small worklists don't amortize a fan-out — orchestrate says so and nudges --eco. */
 export const SMALL_WORKLIST = 3;
@@ -30,7 +40,8 @@ export interface PhaseInfo {
   /** Absolute path of the worklist this phase fans out over. */
   worklist: string;
   items: number;
-  /** The injected fan-out ids (criteriaId for adjudicate, `n` for verify-report). */
+  /** The injected fan-out ids (criteriaId for adjudicate, `n` for verify-report), and the entry id for
+   *  judge. Judge and verify-report leave out what already has an answer. */
   ids: string[];
   /** The engine command that produces the worklist when it is missing. */
   prerequisite: string;
@@ -84,7 +95,17 @@ export function verifyRunContext(runDir: string): { report: string; flags: strin
 export const GLOBS_PLACEHOLDER = "<globs>";
 export const REPORT_PLACEHOLDER = "<report.md>";
 
-export type EngineStepId = "audit" | "adjudicate-worklist" | "adjudicate-fold" | "report" | "verify-worklist" | "verify-fold" | "gate" | "fix";
+export type EngineStepId =
+  | "audit"
+  | "adjudicate-worklist"
+  | "adjudicate-fold"
+  | "judge-worklist"
+  | "judge-fold"
+  | "report"
+  | "verify-worklist"
+  | "verify-fold"
+  | "gate"
+  | "fix";
 
 /** EVERY ENGINE COMMAND OF THE LOOP, BUILT ONCE (#82) — as argv after `node <engine>`. The
  *  phase table, the manifest and (through the manifest) the RUNBOOK and the workflow's fold
@@ -96,6 +117,8 @@ function engineArgs(run: string): Record<EngineStepId, string[]> {
     audit: ["audit", GLOBS_PLACEHOLDER, "--graph", "--out", run],
     "adjudicate-worklist": ["verify", "--manual", "--in", audit, "--out", run],
     "adjudicate-fold": ["verify", "--apply", join(run, "ADJUDICATE.todo.json"), "--in", audit, "--out", run],
+    "judge-worklist": ["verify", "--judge", "--in", audit, ...(v.standard ? ["--standard", v.standard] : []), "--out", run],
+    "judge-fold": ["verify", "--apply", join(run, SECOND_READING_FILE), "--in", join(run, FIRST_DRAFT_FILE), "--out", run],
     report: ["report", "--in", audit, "--out", run],
     "verify-worklist": ["verify", "--report", v.report, ...v.flagArgs, "--out", run],
     "verify-fold": ["verify", "--apply", join(run, "VERIFY.todo.json"), "--report", v.report, ...v.flagArgs],
@@ -108,6 +131,19 @@ function engineArgs(run: string): Record<EngineStepId, string[]> {
 export function renderCommand(engineAbs: string, args: string[]): string {
   return `node ${engineAbs} ${args.map((a) => (a === GLOBS_PLACEHOLDER ? `"${a}"` : a)).join(" ")}`;
 }
+
+/** The entries of a second reading still without an answer; undefined when there is no readable one. */
+function judgeEntries(path: string): ReadingEntry[] | undefined {
+  try {
+    const file = JSON.parse(readFileSync(path, "utf8")) as unknown;
+    return isSecondReadingFile(file) ? file.entries.filter((e) => !isAnswered(e)) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A claim the second reading or an earlier trial settled is not asked again. */
+const untried = (it: VerifyItem): boolean => !it.verdict;
 
 export function listPhases(runDir: string, engineAbs: string): PhaseInfo[] {
   const run = resolve(runDir);
@@ -127,6 +163,9 @@ export function listPhases(runDir: string, engineAbs: string): PhaseInfo[] {
     }
   }
 
+  const judgePath = join(run, SECOND_READING_FILE);
+  const entries = judgeEntries(judgePath);
+
   const verPath = join(run, "VERIFY.todo.json");
   let verIds: string[] = [];
   let verReady = false;
@@ -135,7 +174,7 @@ export function listPhases(runDir: string, engineAbs: string): PhaseInfo[] {
       const items = JSON.parse(readFileSync(verPath, "utf8")) as VerifyItem[];
       if (Array.isArray(items)) {
         verReady = true;
-        verIds = items.map((i) => String(i.n));
+        verIds = items.filter(untried).map((i) => String(i.n));
       }
     } catch {
       /* unreadable worklist = not ready */
@@ -152,6 +191,15 @@ export function listPhases(runDir: string, engineAbs: string): PhaseInfo[] {
       ids: adjIds,
       prerequisite: renderCommand(engineAbs, args["adjudicate-worklist"]),
       apply: renderCommand(engineAbs, args["adjudicate-fold"]),
+    },
+    {
+      name: "judge",
+      ready: entries !== undefined,
+      worklist: judgePath,
+      items: entries?.length ?? 0,
+      ids: (entries ?? []).map((e) => e.id),
+      prerequisite: renderCommand(engineAbs, args["judge-worklist"]),
+      apply: renderCommand(engineAbs, args["judge-fold"]),
     },
     {
       name: "verify-report",
@@ -173,10 +221,10 @@ export interface OrchestrationBatch {
   /** Stable, run-unique id (`<phase>-<NN>`): the prompt file and the output file are named after it. */
   id: string;
   phase: PhaseName;
-  role: "adjudicator" | "refuter";
+  role: PhaseRole;
   /** 1-based position in the phase. */
   index: number;
-  /** The worklist ids this batch handles (criteriaId for adjudicate, `n` for verify-report) — its `ITEMS=`. */
+  /** The worklist ids this batch handles (criteriaId for adjudicate, the entry id for judge, `n` for verify-report) — its `ITEMS=`. */
   ids: string[];
   /** The exact worklist entries those ids name, copied from the CURRENT worklist. */
   items: unknown[];
@@ -196,7 +244,7 @@ export interface PhaseBatches {
   kind: "ultra11y-orchestration-batches";
   schemaVersion: 1;
   phase: PhaseName;
-  role: "adjudicator" | "refuter";
+  role: PhaseRole;
   run: string;
   engine: string;
   worklist: string;
@@ -216,10 +264,12 @@ export function batchPaths(runDir: string, phase: string): { file: string; promp
 /** The worklist entries in order, best effort (an unreadable worklist has no items to slice). */
 function worklistItems(ph: PhaseInfo): unknown[] {
   if (!ph.ready) return [];
+  if (ph.name === "judge") return judgeEntries(ph.worklist) ?? [];
   try {
     const raw = JSON.parse(readFileSync(ph.worklist, "utf8")) as unknown;
     const items = ph.name === "adjudicate" ? (raw as { items?: unknown }).items : raw;
-    return Array.isArray(items) ? items : [];
+    if (!Array.isArray(items)) return [];
+    return ph.name === "verify-report" ? (items as VerifyItem[]).filter(untried) : items;
   } catch {
     return [];
   }
@@ -230,7 +280,7 @@ function worklistItems(ph: PhaseInfo): unknown[] {
 export function phaseBatches(ph: PhaseInfo, runDir: string, engineAbs: string, batchSize = BATCH_SIZE): PhaseBatches {
   const run = resolve(runDir);
   const spec = phaseSpec(ph.name);
-  const role = spec.role as "adjudicator" | "refuter";
+  const role = spec.role as PhaseRole;
   const items = worklistItems(ph);
   const chunks = toBatches(ph.ids, batchSize);
   const width = Math.max(2, String(chunks.length).length);
@@ -283,7 +333,7 @@ export interface ManifestStep {
   /** Engine steps: what each exit code means for the caller. */
   exit?: Record<string, string>;
   /** Judgment steps. */
-  role?: "adjudicator" | "refuter";
+  role?: PhaseRole;
   contract?: string;
   worklist?: string;
   items?: number;
@@ -343,7 +393,7 @@ export function buildManifest(runDir: string, engineAbs: string, batchSize = BAT
     ready: ready(inputs),
     next,
   });
-  const judgment = (id: string, ph: PhaseInfo, role: "adjudicator" | "refuter", title: string, inputs: string[], next: string): ManifestStep => {
+  const judgment = (id: string, ph: PhaseInfo, role: PhaseRole, title: string, inputs: string[], next: string): ManifestStep => {
     const pb = phaseBatches(ph, run, engineAbs, batchSize);
     return {
       id,
@@ -365,7 +415,9 @@ export function buildManifest(runDir: string, engineAbs: string, batchSize = BAT
       next,
     };
   };
-  const [adj, ver] = phases as [PhaseInfo, PhaseInfo];
+  const [adj, jud, ver] = phases as [PhaseInfo, PhaseInfo, PhaseInfo];
+  const judTodo = join(run, SECOND_READING_FILE);
+  const draft = join(run, FIRST_DRAFT_FILE);
   const verAudit = v.flagArgs[v.flagArgs.indexOf("--in") + 1]!;
   return {
     kind: "ultra11y-orchestration-manifest",
@@ -411,6 +463,34 @@ export function buildManifest(runDir: string, engineAbs: string, batchSize = BAT
         {
           "0": "complete fold: the gate refused nothing (manual verdicts and notInWorklist[] are not refusals)",
           "1": "incomplete fold: a refusal — the partial audit is still written (auditPath), the refused criteria named in rejectedCriteria[] / issues[] stay to assess — or nothing landed, or --strict and a refusal (nothing written)",
+          "2": EXIT_USAGE,
+        },
+        "judge-worklist",
+      ),
+      engine(
+        "judge-worklist",
+        "Second reading — the manifest of the whole first draft, frozen",
+        [audit],
+        [judTodo, join(run, SECOND_READING_CONTRACT), join(run, SECOND_READING_BRIEFS), draft],
+        { "0": "manifest written (on a reading already begun: what is still to judge)", "2": EXIT_USAGE },
+        "judge",
+      ),
+      judgment(
+        "judge",
+        jud,
+        "judge",
+        "Judge — confirm, revise or leave open every entry, in a session that did not write the draft",
+        [judTodo, join(run, SECOND_READING_CONTRACT), join(run, SECOND_READING_BRIEFS)],
+        "judge-fold",
+      ),
+      engine(
+        "judge-fold",
+        "Fold — the judgment, beside the first draft it is about",
+        [judTodo, draft],
+        [audit],
+        {
+          "0": "complete reading: every expected entry has a usable answer (it says nothing of conformity)",
+          "1": "partial reading: the entries without one are named in notJudged[], the audit is still written and says so — or the file is about another draft (`refused`), and nothing is written",
           "2": EXIT_USAGE,
         },
         "report",

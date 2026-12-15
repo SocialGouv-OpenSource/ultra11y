@@ -528,6 +528,20 @@ export interface VerdictRefusal {
 /** What a counter-review took back from one criterion (src/refute.ts). A refusal with a `page` is
  *  about that page; one without is about every page. `justification` is why the criterion went back
  *  to « to assess », absent when its run-wide verdict stands. */
+/** A verdict this criterion carried, or was proposed, before the one it has now: refused by the
+ *  gate, withdrawn by the trial, or replaced by a later ruling (#278). The oldest comes first. */
+export interface EarlierVerdict {
+  status: Status;
+  outcome: "refused" | "withdrawn" | "superseded";
+  decidedBy?: DecidedBy;
+  auditor?: Auditor;
+  reason?: string;
+  justification?: string;
+  citations?: CriterionCitation[];
+  findings?: Finding[];
+  pages?: Record<string, PackPageAdjudication>;
+}
+
 export interface Withdrawal {
   justification?: string;
   refusals: VerdictRefusal[];
@@ -569,6 +583,9 @@ export interface CriterionResult extends VerdictSupport {
    *  justification must go with it — a stale one would have the report explaining that a site
    *  has no images directly above the images it found. */
   inapplicable?: boolean;
+  earlier?: EarlierVerdict[];
+  /** The test a non-conformity of the whole site fails, when no element carries it. */
+  siteWide?: string;
 }
 
 // ---- rendered signals (page snapshots) ---------------------------------------------------
@@ -1235,6 +1252,10 @@ export interface PackCriterionAdjudication extends VerdictSupport {
   // auditor ruled it (`auditor` says who).
   decidedBy?: "agent" | "human";
   auditor?: Auditor;
+  earlier?: EarlierVerdict[];
+  /** The test a non-conformity of the whole site fails, when no element carries it: what is missing
+   *  is missing everywhere. Its `justification` and `citations` say where it was looked for. */
+  siteWide?: string;
   /** Why a C or an NA proposed here was refused: the whole verdict's on a `manual` entry, one
    *  page's on an entry that stands (an NC whose other pages stay open). */
   refusals?: VerdictRefusal[];
@@ -1516,6 +1537,76 @@ export interface AuditResult {
   // verdict or a count reads: they left the report, not the record of the audit (#244).
   // Optional/additive (no SCHEMA_VERSION bump).
   withdrawn?: WithdrawnFinding[];
+  /** The second reading of the first draft (src/second-reading.ts, #278). Optional/additive. */
+  secondReading?: SecondReading;
+}
+
+/** One answer of the judge: the cells and findings it covers, as they were named. */
+export interface JudgeDecision {
+  /** `rgaa:11.1.1@contact:initial`; `*` stands for every state, `rgaa:11.1.*` for every test. */
+  cells: string[];
+  findings: string[];
+  decision: "confirmed" | "revised" | "undecided";
+  reason: string;
+  evidence: CriterionCitation[];
+  /** The status a revision proposes. The gate may have refused it: see `refusals`, `kept`. */
+  proposed?: Status;
+  /** The test a finding was filed again under. */
+  normativeRef?: string;
+}
+
+export interface SecondReadingEntry {
+  criterion: string;
+  /** What the first draft stated, kept whole whatever was decided since. */
+  first: {
+    /** As the first draft published it, and the proposal behind it when the gate had refused one. */
+    status: Status;
+    by?: DecidedBy;
+    proposed?: { status: Status; by?: DecidedBy };
+    justification?: string;
+    reason?: string;
+    citations?: CriterionCitation[];
+    /** The places whose status is not the run-wide one, and those whose proposal is not either. */
+    places?: Record<string, { status: Status; by?: DecidedBy }>;
+    placesProposed?: Record<string, { status: Status; by?: DecidedBy }>;
+    findings: { id: string; ruleId: string; file: string; line: number; selector: string; message: string; severity: Severity; normativeRef?: string }[];
+  };
+  outcome: "confirmed" | "revised" | "undecided" | "not-judged";
+  decisions: JudgeDecision[];
+  /** The status once the decisions were applied. */
+  result: Status;
+  /** The findings the judge added, by id. */
+  added?: string[];
+  /** The contested verdict stands: proven by the engine, or ruled by a named human. */
+  kept?: "engine" | "human";
+  /** What the collected evidence does not support, whoever proposed it. */
+  refusals?: VerdictRefusal[];
+  /** Why the answer was not taken. Such an entry is not judged. */
+  issues?: string[];
+}
+
+export interface SecondReading {
+  v: 1;
+  standard: string;
+  /** The identity of the first draft that was read (`sha256:…`). */
+  manifest: string;
+  date: string;
+  /** Who judged, as declared: session, model, parameters. Nothing verifies it. */
+  judge?: Record<string, unknown>;
+  /** What the reading was limited to. Absent when it covers everything the audit holds. */
+  scope?: { since?: string; changed?: number; criteria?: string[]; pages?: string[] };
+  /** `complete`: every entry expected has a decision. It says nothing of conformity. */
+  status: "complete" | "partial";
+  /** The pages and states read, as the part of a cell id after `@`. */
+  places: string[];
+  criteria: { expected: number; standard: number; confirmed: number; revised: number; undecided: number; notJudged: number };
+  cells: { expected: number; judged: number };
+  findings: { expected: number; judged: number; confirmed: number; revised: number; undecided: number; added: number };
+  entries: SecondReadingEntry[];
+  /** Answers naming something the first draft does not hold. */
+  issues?: string[];
+  /** The readings of earlier drafts of this same audit. */
+  earlier?: SecondReading[];
 }
 
 /** A finding deleted by the refutation trial, and what the trial said of it. */

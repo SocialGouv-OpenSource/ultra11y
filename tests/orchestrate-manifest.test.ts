@@ -57,7 +57,21 @@ function makeRun(opts: { adjudicate?: number; verify?: number; audit?: boolean }
   return run;
 }
 
-const ORDER = ["audit", "adjudicate-worklist", "adjudicate", "adjudicate-fold", "report", "verify-worklist", "verify", "verify-fold", "gate", "fix"];
+const ORDER = [
+  "audit",
+  "adjudicate-worklist",
+  "adjudicate",
+  "adjudicate-fold",
+  "judge-worklist",
+  "judge",
+  "judge-fold",
+  "report",
+  "verify-worklist",
+  "verify",
+  "verify-fold",
+  "gate",
+  "fix",
+];
 
 describe("orchestrate --manifest — the step graph as data (#82)", () => {
   it("lists every step of the loop in order, each linked to the next by id", () => {
@@ -143,10 +157,12 @@ describe("orchestrate --manifest — the step graph as data (#82)", () => {
     const m = buildManifest(run, ENGINE);
     const rb = readFileSync(join(run, "orchestration", "RUNBOOK.md"), "utf8");
     for (const s of m.steps.filter((x) => x.kind === "engine")) expect(rb).toContain(s.command!);
-    const [adj, ver] = listPhases(run, ENGINE);
+    const [adj, jud, ver] = listPhases(run, ENGINE);
     const step = (id: string) => m.steps.find((s) => s.id === id)!;
     expect(adj!.prerequisite).toBe(step("adjudicate-worklist").command);
     expect(adj!.apply).toBe(step("adjudicate-fold").command);
+    expect(jud!.prerequisite).toBe(step("judge-worklist").command);
+    expect(jud!.apply).toBe(step("judge-fold").command);
     expect(ver!.prerequisite).toBe(step("verify-worklist").command);
     expect(ver!.apply).toBe(step("verify-fold").command);
   });

@@ -47,7 +47,7 @@ var require_constants = __commonJS({
     var NO_DOTS_SLASH = `(?!${DOTS_SLASH})`;
     var QMARK_NO_DOT = `[^.${SLASH_LITERAL}]`;
     var STAR = `${QMARK}*?`;
-    var SEP = "/";
+    var SEP2 = "/";
     var POSIX_CHARS = {
       DOT_LITERAL,
       PLUS_LITERAL,
@@ -64,7 +64,7 @@ var require_constants = __commonJS({
       QMARK_NO_DOT,
       STAR,
       START_ANCHOR,
-      SEP
+      SEP: SEP2
     };
     var WINDOWS_CHARS = {
       ...POSIX_CHARS,
@@ -2658,8 +2658,8 @@ var require_ignore = __commonJS({
 });
 
 // src/cli.ts
-import { realpathSync as realpathSync9, writeFileSync as writeFileSync20, mkdirSync as mkdirSync21, existsSync as existsSync41, copyFileSync as copyFileSync7, rmSync as rmSync9 } from "fs";
-import { join as join42, relative as relative17, resolve as resolve22, dirname as dirname22 } from "path";
+import { realpathSync as realpathSync9, writeFileSync as writeFileSync21, mkdirSync as mkdirSync22, existsSync as existsSync42, copyFileSync as copyFileSync7, rmSync as rmSync9 } from "fs";
+import { join as join43, relative as relative17, resolve as resolve22, dirname as dirname22 } from "path";
 import { fileURLToPath as fileURLToPath5, pathToFileURL } from "url";
 
 // src/types.ts
@@ -24660,7 +24660,7 @@ function buildAxTree(nodes, ordinals) {
     if (SILENT_ROLES.has(role) && !name && !states.length) return kids();
     if (kept >= AX_MAX_NODES) return [];
     kept++;
-    const join43 = n.backendDOMNodeId !== void 0 ? ordinals?.get(n.backendDOMNodeId) : void 0;
+    const join44 = n.backendDOMNodeId !== void 0 ? ordinals?.get(n.backendDOMNodeId) : void 0;
     const value = clip(str(n.value));
     const description = clip(str(n.description));
     const children = kids();
@@ -24674,7 +24674,7 @@ function buildAxTree(nodes, ordinals) {
         ...disabled ? { disabled } : {},
         ...focusable ? { focusable } : {},
         ...states.length ? { states } : {},
-        ...join43 ? { i: join43.i, tag: join43.tag } : {},
+        ...join44 ? { i: join44.i, tag: join44.tag } : {},
         ...children.length ? { children } : {}
       }
     ];
@@ -25658,8 +25658,8 @@ async function probeHoverWalk(page, limits = PROBE_DEFAULTS, deadline) {
       continue;
     }
     await page.waitForTimeout(150);
-    const shown2 = await page.evaluate(hoverVisibleExpr(tr.target));
-    if (!shown2) continue;
+    const shown3 = await page.evaluate(hoverVisibleExpr(tr.target));
+    if (!shown3) continue;
     await page.keyboard.press("Escape");
     await page.waitForTimeout(100);
     const dismissed = await page.evaluate(hoverVisibleExpr(tr.target, true));
@@ -29792,8 +29792,8 @@ function compose(sheet, el, top = CLEAR) {
     if (acc.a < OPAQUE) {
       const image = css.backgroundImage;
       if (image && image !== "none") return { cause: /gradient\(/i.test(image) ? "gradient" : "background-image" };
-      const declared = css.backgroundColor;
-      const bg = declared ? parseColor(declared) : CLEAR;
+      const declared2 = css.backgroundColor;
+      const bg = declared2 ? parseColor(declared2) : CLEAR;
       if (!bg) return { cause: "colour-syntax" };
       if (bg.a > 0 && acc.a > 0) composited = true;
       acc = over(acc, bg);
@@ -29995,8 +29995,8 @@ var LARGE_BOLD_PX = 18.66;
 var RGAA_LARGE_BOLD_PX = 18.5;
 function typeOf2(css) {
   const px2 = Number.parseFloat(css.fontSize ?? "");
-  const declared = Number.parseInt(css.fontWeight ?? "400", 10);
-  const fontWeight = Number.isFinite(declared) ? declared : css.fontWeight === "bold" ? 700 : 400;
+  const declared2 = Number.parseInt(css.fontWeight ?? "400", 10);
+  const fontWeight = Number.isFinite(declared2) ? declared2 : css.fontWeight === "bold" ? 700 : 400;
   return { ...Number.isFinite(px2) ? { fontSize: px2 } : {}, fontWeight, bold: fontWeight >= 700 };
 }
 var ICON_FONT = /material-(icons|symbols)|(^|\s)(fa|fas|far|fab|glyphicon|icon)(\s|$)/i;
@@ -30033,8 +30033,8 @@ function measureText(sheet, el) {
   const css = sheet.css(el);
   const text = ownText(el);
   if (!css || !text || !hasBox(sheet, el)) return void 0;
-  const declared = el.parent && ancestors(el).some((a2) => a2.tag === "svg") ? css.fill ?? "" : css.color;
-  if (declared === void 0) return void 0;
+  const declared2 = el.parent && ancestors(el).some((a2) => a2.tag === "svg") ? css.fill ?? "" : css.color;
+  if (declared2 === void 0) return void 0;
   const size2 = typeOf2(css);
   const large = (size2.fontSize ?? 0) >= LARGE_PX || size2.bold && (size2.fontSize ?? 0) >= LARGE_BOLD_PX;
   const base = {
@@ -30044,7 +30044,7 @@ function measureText(sheet, el) {
   };
   if (inactive(el) || labelsInactive(sheet.doc, el)) return { ...base, outcome: "exempt", exception: "inactive" };
   const unmeasured = (unresolved) => ({ ...base, outcome: "unmeasured", unresolved });
-  const ink2 = parseColor(declared);
+  const ink2 = parseColor(declared2);
   if (!ink2) return unmeasured("colour-syntax");
   if (ink2.a === 0) return unmeasured("transparent-text");
   const measured2 = (fg, bg2, resolved) => {
@@ -30102,9 +30102,9 @@ function partsOf(sheet, el, around) {
     draws2 = true;
     parts.push({ part: "fill", fg: inside.color, bg: around.color, ratio: contrastRatio(inside.color, around.color), composited: inside.composited });
   }
-  const line2 = (part, declared, under) => {
+  const line2 = (part, declared2, under) => {
     draws2 = true;
-    const colour = parseColor(declared ?? "");
+    const colour = parseColor(declared2 ?? "");
     const seen = colour ? compose(sheet, under, colour) : void 0;
     if (!seen || !("color" in seen)) {
       cause ??= seen && "cause" in seen ? seen.cause : "colour-syntax";
@@ -30151,8 +30151,8 @@ function frameOf(sheet, el) {
   return doubt ? "unknown" : void 0;
 }
 function mayHoldGlyph(sheet, el) {
-  const shown2 = descendants(el).filter((d2) => exposureOf(d2, sheet.doc).visual !== "no");
-  if (shown2.length) return true;
+  const shown3 = descendants(el).filter((d2) => exposureOf(d2, sheet.doc).visual !== "no");
+  if (shown3.length) return true;
   const decls = pseudoDeclarations(sheet, el);
   return decls === void 0 || decls.some((d2) => drawnContent(d2.content));
 }
@@ -30255,10 +30255,10 @@ function contrastMeasures(doc) {
 var shownContrastMeasures = (doc) => contrastMeasures(doc).filter((x2) => exposureOf(x2.el, doc).visual !== "no");
 var contrastRuleOf = (m3) => m3.subject === "component" ? "rendered-nontext-contrast" : m3.resolved === "screenshot" ? "rendered-contrast-pixel" : "rendered-contrast";
 function measureForAxe(doc, node) {
-  const texts = contrastMeasures(doc).filter((x2) => x2.m.subject === "text");
-  if (!texts.length) return void 0;
+  const texts2 = contrastMeasures(doc).filter((x2) => x2.m.subject === "text");
+  if (!texts2.length) return void 0;
   const el = axeTarget(doc, node);
-  return el && texts.find((x2) => x2.el === el)?.m;
+  return el && texts2.find((x2) => x2.el === el)?.m;
 }
 var failuresOf = (doc, id) => contrastMeasures(doc).filter(({ m: m3 }) => m3.outcome === "fail" && contrastRuleOf(m3) === id);
 var renderedContrast = {
@@ -37483,10 +37483,10 @@ function validatePack(raw, opts = {}) {
   themes?.forEach((t3, i) => {
     const n = t3?.number;
     if (typeof n !== "number") return;
-    const declared = t3?.count;
+    const declared2 = t3?.count;
     const actual = countByTheme.get(n) ?? 0;
-    if (typeof declared === "number" && declared !== actual) {
-      err(`themes[${i}].count`, `theme ${n} declares count ${declared} but has ${actual} criteria`);
+    if (typeof declared2 === "number" && declared2 !== actual) {
+      err(`themes[${i}].count`, `theme ${n} declares count ${declared2} but has ${actual} criteria`);
     }
   });
   if (p2.vocabulary !== void 0) {
@@ -38477,8 +38477,8 @@ function chartMeasure(doc, el) {
   const patterns = shapes.filter(
     (s2) => (of(s2, "fill") ?? "").startsWith("url(") || !/^(none)?$/.test(cssOf3(doc, s2)?.strokeDasharray ?? attr(s2, "stroke-dasharray") ?? "")
   ).length;
-  const texts = descendants(el).filter((d2) => d2.tag === "text").length;
-  return `${shapes.length} shape(s), ${colours.size ? `${colours.size} colour(s)` : "colours not recorded"}, ${patterns} with a pattern or a dashed line, ${texts} <text>`;
+  const texts2 = descendants(el).filter((d2) => d2.tag === "text").length;
+  return `${shapes.length} shape(s), ${colours.size ? `${colours.size} colour(s)` : "colours not recorded"}, ${patterns} with a pattern or a dashed line, ${texts2} <text>`;
 }
 
 // src/headings.ts
@@ -38493,8 +38493,8 @@ var roleOf2 = (e) => (attr(e, "role") ?? "").trim().toLowerCase().split(/\s+/)[0
 var collapse3 = (s2) => s2.replace(/\s+/g, " ").trim();
 var isHeading = (e) => /^h[1-6]$/.test(e.tag) || roleOf2(e) === "heading";
 function headingLevelOf(e) {
-  const declared = Number(attr(e, "aria-level"));
-  if (Number.isInteger(declared) && declared >= 1) return declared;
+  const declared2 = Number(attr(e, "aria-level"));
+  if (Number.isInteger(declared2) && declared2 >= 1) return declared2;
   return /^h[1-6]$/.test(e.tag) ? Number(e.tag[1]) : void 0;
 }
 var NOT_TEXT = /* @__PURE__ */ new Set(["script", "style", "template", "noscript", "head", "title", "svg", "math", "select", "textarea", "datalist", "iframe", "object"]);
@@ -39259,21 +39259,21 @@ var controlsIn = (el) => descendants(el).filter((d2) => CONTROLS2.has(d2.tag)).l
 function wraps(outer, inner) {
   return ancestors(inner).includes(outer) && visibleText(outer) === visibleText(inner) && controlsIn(outer) === controlsIn(inner);
 }
-function shownMainTags(doc, shown2 = shownIn(doc)) {
-  return elementsByTag(doc, "main").map((el) => ({ el, shown: shown2(el) })).filter((m3) => m3.shown !== "no");
+function shownMainTags(doc, shown3 = shownIn(doc)) {
+  return elementsByTag(doc, "main").map((el) => ({ el, shown: shown3(el) })).filter((m3) => m3.shown !== "no");
 }
-function landmarkZones(doc, role, shown2 = shownIn(doc)) {
-  const all2 = doc.elements.filter((e) => landmarkRole(doc, e) === role && shown2(e) !== "no");
+function landmarkZones(doc, role, shown3 = shownIn(doc)) {
+  const all2 = doc.elements.filter((e) => landmarkRole(doc, e) === role && shown3(e) !== "no");
   const wrappersOf = new Map(all2.map((el) => [el, all2.filter((outer) => outer !== el && wraps(outer, el))]));
   const wrappers = new Set([...wrappersOf.values()].flat());
   return all2.filter((el) => !wrappers.has(el)).map((el) => ({ el, wrappers: wrappersOf.get(el) }));
 }
 function redundantLandmarks(doc) {
-  const shown2 = shownIn(doc);
+  const shown3 = shownIn(doc);
   const out = [];
   for (const role of ["main", "search"]) {
-    if (role === "main" && shownMainTags(doc, shown2).length > 1) continue;
-    const zones = landmarkZones(doc, role, shown2);
+    if (role === "main" && shownMainTags(doc, shown3).length > 1) continue;
+    const zones = landmarkZones(doc, role, shown3);
     for (const z of zones) for (const el of z.wrappers) out.push({ role, el, twin: z.el, how: "nested" });
     const nameOf2 = (z) => [z.el, ...z.wrappers].map((e) => landmarkName(doc, e)).find((n) => n !== void 0) ?? "";
     zones.forEach((z, i) => {
@@ -39312,11 +39312,11 @@ function inPageTarget(doc, link) {
 }
 var within = (el, box) => el === box || ancestors(el).includes(box);
 function contentZones(doc) {
-  const shown2 = shownIn(doc);
+  const shown3 = shownIn(doc);
   const zones = [];
   for (const el of doc.elements) {
     const role = landmarkRole(doc, el);
-    if (role && ZONES.has(role)) zones.push({ el, kind: role, landmark: true, shown: shown2(el), twins: [], accessLinks: [] });
+    if (role && ZONES.has(role)) zones.push({ el, kind: role, landmark: true, shown: shown3(el), twins: [], accessLinks: [] });
   }
   const searches = /* @__PURE__ */ new Set();
   for (const field of doc.elements.filter(isSearchField)) {
@@ -39325,17 +39325,17 @@ function contentZones(doc) {
   }
   for (const el of searches) {
     if (zones.some((z) => z.kind === "search" && z.landmark && within(z.el, el))) continue;
-    zones.push({ el, kind: "search", landmark: false, shown: shown2(el), twins: [], accessLinks: [] });
+    zones.push({ el, kind: "search", landmark: false, shown: shown3(el), twins: [], accessLinks: [] });
   }
   zones.sort((a2, b) => a2.el.start - b.el.start);
   if (!zones.length) return zones;
-  const stops = doc.elements.filter((e) => isStop(e) && shown2(e) !== "no");
-  const headings2 = doc.elements.filter((e) => isHeading2(e) && shown2(e) !== "no" && (visibleText(e) || descendants(e).some((d2) => attr(d2, "alt"))));
+  const stops = doc.elements.filter((e) => isStop(e) && shown3(e) !== "no");
+  const headings2 = doc.elements.filter((e) => isHeading2(e) && shown3(e) !== "no" && (visibleText(e) || descendants(e).some((d2) => attr(d2, "alt"))));
   const links = stops.flatMap((el) => {
     const target = inPageTarget(doc, el);
     return target ? [{ el, target }] : [];
   });
-  const texts = doc.elements.filter((e) => !["script", "style"].includes(e.tag) && e.children.some((c) => c.type === "text" && c.data.trim() !== ""));
+  const texts2 = doc.elements.filter((e) => !["script", "style"].includes(e.tag) && e.children.some((c) => c.type === "text" && c.data.trim() !== ""));
   for (const z of zones) {
     const name = landmarkName(doc, z.el);
     if (name !== void 0) z.name = name;
@@ -39348,7 +39348,7 @@ function contentZones(doc) {
     });
     const first = [...same2].reduce((a2, b) => b.start < a2.start ? b : a2);
     const before = stops.filter((s2) => s2.end <= first.start).at(-1);
-    if (before && !texts.some((e) => e.start >= before.end && e.end <= first.start && shown2(e) !== "no")) {
+    if (before && !texts2.some((e) => e.start >= before.end && e.end <= first.start && shown3(e) !== "no")) {
       const controlled = (attr(before, "aria-controls") ?? "").split(/\s+/).map((id) => doc.byId.get(id));
       const controls = controlled.some((c) => c !== void 0 && (within(c, z.el) || within(z.el, c)));
       const home = owner(before);
@@ -40061,8 +40061,8 @@ function textRuns(doc) {
   return out;
 }
 function nearestHeading(doc, el) {
-  const shown2 = isCapture(doc) && !isDisplayHidden(el, doc);
-  const headings2 = elementsByTag(doc, "h1", "h2", "h3", "h4", "h5", "h6").filter((x2) => x2.start < el.start && !(shown2 && isDisplayHidden(x2, doc)));
+  const shown3 = isCapture(doc) && !isDisplayHidden(el, doc);
+  const headings2 = elementsByTag(doc, "h1", "h2", "h3", "h4", "h5", "h6").filter((x2) => x2.start < el.start && !(shown3 && isDisplayHidden(x2, doc)));
   const last = headings2[headings2.length - 1];
   return last ? t(last, 80) : void 0;
 }
@@ -40578,12 +40578,12 @@ function imagesOf(d2) {
   if (!elements.length) return [];
   const index = new Map(d2.elements.map((e, i) => [e, i]));
   const headings2 = d2.elements.filter((e) => isHeading(e) && !isDisplayHidden(e, d2));
-  const texts = /* @__PURE__ */ new Map();
+  const texts2 = /* @__PURE__ */ new Map();
   const textOf2 = (e) => {
-    let text = texts.get(e);
+    let text = texts2.get(e);
     if (text === void 0) {
       text = isDisplayHidden(e, d2) ? "" : collapsed(renderedText(d2, e));
-      texts.set(e, text);
+      texts2.set(e, text);
     }
     return text;
   };
@@ -40965,14 +40965,14 @@ var HOVER_ONLY = "shown by a :hover rule ONLY";
 var isHoverOnlyControl = (e) => e.note?.includes(HOVER_ONLY) ?? false;
 var COUNT_OR_STEP = new RegExp("(?<![\\p{L}\\d])(?:(?:\\d[\\d\\s.,]*|aucune?|no)\\s+(?:r\xE9sultat|result|document|article|annonce|offre|produit|product|item)s?|(?:page|\xE9tape|step|question)\\s+\\d+\\s*(?:\\/|sur|of|de)\\s*\\d+)(?!\\p{L})", "iu");
 function pageState(d2) {
-  const shown2 = (e) => !notDisplayed(d2, e);
-  const h1 = elementsByTag(d2, "h1").find((e) => shown2(e) && rt(d2, e));
+  const shown3 = (e) => !notDisplayed(d2, e);
+  const h1 = elementsByTag(d2, "h1").find((e) => shown3(e) && rt(d2, e));
   const query = [
     ...[...new URLSearchParams(/\?([^#]*)/.exec(d2.signals?.url ?? "")?.[1] ?? "")].map(([k, v2]) => `${k}=${v2}`),
     ...elementsByTag(d2, "input").filter((e) => (attr(e, "type") === "search" || ancestors(e).some((a2) => roleOf3(a2) === "search" || a2.tag === "search")) && attr(e, "value")?.trim()).map((e) => `${attr(e, "name") ?? "search"}=${attr(e, "value")}`)
   ];
-  const step = d2.elements.find((e) => attr(e, "aria-current") === "step" && shown2(e));
-  const counts = textRuns(d2).filter((r2) => r2.text.length <= 120 && COUNT_OR_STEP.test(r2.text) && shown2(r2.el)).map((r2) => r2.text);
+  const step = d2.elements.find((e) => attr(e, "aria-current") === "step" && shown3(e));
+  const counts = textRuns(d2).filter((r2) => r2.text.length <= 120 && COUNT_OR_STEP.test(r2.text) && shown3(r2.el)).map((r2) => r2.text);
   return [
     `h1="${h1 ? rt(d2, h1, 80) : ""}"`,
     ...query.length ? [`query="${[...new Set(query)].join("&").slice(0, 80)}"`] : [],
@@ -41276,7 +41276,7 @@ var SUBJECTS = {
   // RGAA 9.2 — the document's structure TAGS, and only the tags: an ARIA wrapper is listed as what
   // it is, so that nobody counts role="main" as a second <main>.
   structureTags: (docs) => docs.flatMap((d2) => {
-    const shown2 = shownIn(d2);
+    const shown3 = shownIn(d2);
     const tags = ["header", "nav", "main", "footer"];
     const els = elementsByTag(d2, ...tags);
     const out = els.map((e) => {
@@ -41284,7 +41284,7 @@ var SUBJECTS = {
       const links = e.tag === "nav" ? `, ${elementsByTag(d2, "a").filter((a2) => ancestors(a2).includes(e)).length} link(s)` : "";
       const name = attr(e, "aria-label") ? ` aria-label="${attr(e, "aria-label")}"` : "";
       const place = inside ? `inside <${inside.tag}>` : "at page level";
-      return h(d2, e, `<${e.tag}> tag${name}, ${place}${links} \u2014 ${SHOWN[shown2(e)]}`, `structure|${e.tag}|${name}|${place}|${shown2(e)}`);
+      return h(d2, e, `<${e.tag}> tag${name}, ${place}${links} \u2014 ${SHOWN[shown3(e)]}`, `structure|${e.tag}|${name}|${place}|${shown3(e)}`);
     });
     const native = { banner: "header", navigation: "nav", main: "main", contentinfo: "footer" };
     for (const e of d2.elements) {
@@ -41294,14 +41294,14 @@ var SUBJECTS = {
         h(
           d2,
           e,
-          `<${e.tag} role="${attr(e, "role")}"> \u2014 an ARIA role, not a <${tag}> tag: it neither replaces nor doubles one \u2014 ${SHOWN[shown2(e)]}`,
-          `structure-role|${e.tag}|${attr(e, "role")}|${shown2(e)}`
+          `<${e.tag} role="${attr(e, "role")}"> \u2014 an ARIA role, not a <${tag}> tag: it neither replaces nor doubles one \u2014 ${SHOWN[shown3(e)]}`,
+          `structure-role|${e.tag}|${attr(e, "role")}|${shown3(e)}`
         )
       );
     }
     const body = elementsByTag(d2, "body")[0];
     if (body) {
-      const mains = shownMainTags(d2, shown2);
+      const mains = shownMainTags(d2, shown3);
       const count = tags.map((tag) => `<${tag}> ${els.filter((e) => e.tag === tag).length}`).join(", ");
       const which = mains.length > 1 ? ` (${mains.map((m3) => selectorFor(m3.el)).join(", ")})` : "";
       const note = `structure tags of the page: ${count}; <main> tags not hidden: ${mains.length}${which}; doctype: ${doctypeOf(d2) || "none found"}`;
@@ -41314,7 +41314,7 @@ var SUBJECTS = {
   // landmark at all, which no list of landmarks could show, and the zones this state hides.
   contentZones: (docs) => docs.flatMap((d2) => {
     const zones = contentZones(d2);
-    const shown2 = shownIn(d2);
+    const shown3 = shownIn(d2);
     const out = zones.map((z) => {
       const { note, cls: cls2 } = zoneMechanisms(d2, z);
       const what = z.landmark ? `${z.kind} zone` : `${z.kind} zone with no landmark`;
@@ -41331,7 +41331,7 @@ var SUBJECTS = {
     if (body) {
       const kinds = ["banner", "navigation", "main", "contentinfo", "search"];
       const count = kinds.map((kind) => {
-        const distinct = landmarkZones(d2, kind, shown2).length + zones.filter((z) => z.kind === kind && !z.landmark && z.shown !== "no").length;
+        const distinct = landmarkZones(d2, kind, shown3).length + zones.filter((z) => z.kind === kind && !z.landmark && z.shown !== "no").length;
         const hidden = zones.filter((z) => z.kind === kind && z.shown === "no").length;
         return `${kind} ${distinct}${hidden ? ` (+${hidden} hidden)` : ""}`;
       });
@@ -41500,12 +41500,12 @@ var SUBJECTS = {
     ).flatMap(({ el: e, text }) => {
       const terms = englishTermsIn(text);
       if (!terms.length) return [];
-      const shown2 = terms.slice(0, 3).map((x2) => `"${x2}"`).join(", ");
+      const shown3 = terms.slice(0, 3).map((x2) => `"${x2}"`).join(", ");
       return [
         h(
           d2,
           e,
-          `candidate English term(s) ${shown2}, NOT marked with lang, in "${text.slice(0, 80)}" \u2014 a lead, not an NC: exempt when the word is in the French dictionary or in common use and its pronunciation causes no misunderstanding (RGAA 8.7, particular cases); ${effectiveLang(e)}`,
+          `candidate English term(s) ${shown3}, NOT marked with lang, in "${text.slice(0, 80)}" \u2014 a lead, not an NC: exempt when the word is in the French dictionary or in common use and its pronunciation causes no misunderstanding (RGAA 8.7, particular cases); ${effectiveLang(e)}`,
           `foreignterm|${terms.join("+")}|${text.slice(0, 40)}`
         )
       ];
@@ -41525,21 +41525,21 @@ var SUBJECTS = {
       const written = (s2) => (d2.kind === "html" ? s2 : stripExpressions(s2)).replace(/\s+/g, " ").trim();
       const input = e.tag === "input";
       const value = input && attr(e, "type")?.trim().toLowerCase() !== "image" ? written(attr(e, "value") ?? "") : "";
-      const shown2 = input ? value : shownText(d2, e);
+      const shown3 = input ? value : shownText(d2, e);
       const named3 = ["value", "alt", "title", "aria-label", "aria-labelledby"].some((a2) => (attr(e, a2) ?? "").trim() !== "");
       const name = input && !named3 ? "" : written(accessibleName(e, d2));
-      if (!new RegExp("\\p{L}{2}", "u").test(`${name} ${shown2}`)) return [];
-      const text = `${name} ${shown2}`;
+      if (!new RegExp("\\p{L}{2}", "u").test(`${name} ${shown3}`)) return [];
+      const text = `${name} ${shown3}`;
       const english = englishUnmarked(e) && !descendants(e).some((c) => primaryLang(ownLang(c)) === "en") && (FOREIGN_LEXICON.test(text) || englishTermsIn(text).length > 0);
-      if (!command && (!english || name === shown2)) return [];
+      if (!command && (!english || name === shown3)) return [];
       const marked = [...new Set(descendants(e).flatMap((c) => ownLang(c) ?? []))].map((l) => `, contains lang="${l}"`).join("");
       const role = roleOf3(e);
       return [
         h(
           d2,
           e,
-          `${command ? "command" : "link"} <${e.tag}>${role ? ` role="${role}"` : ""} accessible-name="${name.slice(0, 80)}" visible-text="${shown2.slice(0, 80)}"; ${effectiveLang(e)}${marked}${english ? " \u2014 reads as English, a lead, not an NC: an interface label meant to be in the page's language has to be TRANSLATED, a lang would not fix it" : ""}`,
-          `command|${e.tag}|${role}|${name}|${shown2}|${primaryLang(ownLang(langSource(e) ?? e))}${marked}`
+          `${command ? "command" : "link"} <${e.tag}>${role ? ` role="${role}"` : ""} accessible-name="${name.slice(0, 80)}" visible-text="${shown3.slice(0, 80)}"; ${effectiveLang(e)}${marked}${english ? " \u2014 reads as English, a lead, not an NC: an interface label meant to be in the page's language has to be TRANSLATED, a lang would not fix it" : ""}`,
+          `command|${e.tag}|${role}|${name}|${shown3}|${primaryLang(ownLang(langSource(e) ?? e))}${marked}`
         )
       ];
     })
@@ -46057,7 +46057,7 @@ function We(e, t3 = false) {
     return e.substring(g, j);
   }
   r(D, "scanNumber");
-  function T8() {
+  function T9() {
     let g = "", j = n;
     for (; ; ) {
       if (n >= l) {
@@ -46118,7 +46118,7 @@ function We(e, t3 = false) {
     }
     return g;
   }
-  r(T8, "scanString");
+  r(T9, "scanString");
   function d2() {
     if (s2 = "", p2 = 0, i = n, u2 = f2, w2 = c, n >= l) return i = l, o = 17;
     let g = e.charCodeAt(n);
@@ -46144,7 +46144,7 @@ function We(e, t3 = false) {
       case 44:
         return n++, o = 5;
       case 34:
-        return n++, s2 = T8(), o = 10;
+        return n++, s2 = T9(), o = 10;
       case 47:
         const j = n - 1;
         if (e.charCodeAt(n + 1) === 47) {
@@ -46298,7 +46298,7 @@ function Me(e, t3, l = Y.DEFAULT) {
     } : () => true;
   }
   r(w2, "toEndVisit");
-  const p2 = c(t3.onObjectBegin), _2 = u2(t3.onObjectProperty), h3 = w2(t3.onObjectEnd), D = c(t3.onArrayBegin), T8 = w2(t3.onArrayEnd), d2 = u2(t3.onLiteralValue), v2 = f2(t3.onSeparator), $ = o(t3.onComment), g = f2(t3.onError), j = l && l.disallowComments, y = l && l.allowTrailingComma;
+  const p2 = c(t3.onObjectBegin), _2 = u2(t3.onObjectProperty), h3 = w2(t3.onObjectEnd), D = c(t3.onArrayBegin), T9 = w2(t3.onArrayEnd), d2 = u2(t3.onLiteralValue), v2 = f2(t3.onSeparator), $ = o(t3.onComment), g = f2(t3.onError), j = l && l.disallowComments, y = l && l.allowTrailingComma;
   function A2() {
     for (; ; ) {
       const b = n.scan();
@@ -46404,7 +46404,7 @@ function Me(e, t3, l = Y.DEFAULT) {
       } else F && k(6, [], []);
       b ? (s2.push(0), b = false) : s2[s2.length - 1]++, U() || k(4, [], [4, 5]), F = true;
     }
-    return T8(), b || s2.pop(), n.getToken() !== 4 ? k(8, [4], []) : A2(), true;
+    return T9(), b || s2.pop(), n.getToken() !== 4 ? k(8, [4], []) : A2(), true;
   }
   r(G, "parseArray");
   function U() {
@@ -46466,17 +46466,17 @@ var Ge = r((e, t3, l) => {
     if (x(l, s2)) {
       if (H(l, s2).isFile()) return s2;
     } else if (!s2.endsWith(".json")) {
-      const T8 = `${s2}.json`;
-      if (x(l, T8)) return T8;
+      const T9 = `${s2}.json`;
+      if (x(l, T9)) return T9;
     }
     return;
   }
   const [i, ...o] = e.split("/"), f2 = i[0] === "@" ? `${i}/${o.shift()}` : i, u2 = o.join("/"), c = ze();
   if (c) {
-    const { resolveRequest: T8 } = c;
+    const { resolveRequest: T9 } = c;
     try {
       if (f2 === e) {
-        const d2 = T8(m2.join(f2, se), t3);
+        const d2 = T9(m2.join(f2, se), t3);
         if (d2) {
           const v2 = te(d2, u2, false, l);
           if (v2 && x(l, v2)) return v2;
@@ -46484,9 +46484,9 @@ var Ge = r((e, t3, l) => {
       } else {
         let d2;
         try {
-          d2 = T8(e, t3, { extensions: [".json"] });
+          d2 = T9(e, t3, { extensions: [".json"] });
         } catch {
-          d2 = T8(m2.join(e, le), t3);
+          d2 = T9(m2.join(e, le), t3);
         }
         if (d2) return d2;
       }
@@ -46497,20 +46497,20 @@ var Ge = r((e, t3, l) => {
   if (!w2 || !((n = H(l, w2)) != null && n.isDirectory())) return;
   const p2 = Pe(l, w2), _2 = m2.join(p2, se);
   if (x(l, _2)) {
-    const T8 = te(_2, u2, false, l);
-    if (T8 === false) return;
-    if (T8 && x(l, T8) && H(l, T8).isFile()) return T8;
+    const T9 = te(_2, u2, false, l);
+    if (T9 === false) return;
+    if (T9 && x(l, T9) && H(l, T9).isFile()) return T9;
   }
   const h3 = m2.join(p2, u2), D = h3.endsWith(".json");
   if (!D) {
-    const T8 = `${h3}.json`;
-    if (x(l, T8)) return T8;
+    const T9 = `${h3}.json`;
+    if (x(l, T9)) return T9;
   }
   if (x(l, h3)) {
     if (H(l, h3).isDirectory()) {
-      const T8 = m2.join(h3, se);
-      if (x(l, T8)) {
-        const v2 = te(T8, "", true, l);
+      const T9 = m2.join(h3, se);
+      if (x(l, T9)) {
+        const v2 = te(T9, "", true, l);
         if (v2 && x(l, v2)) return v2;
       }
       const d2 = m2.join(h3, le);
@@ -46605,7 +46605,7 @@ var Z = r((e, t3) => {
 }, "interpolateConfigDir");
 var Xe = ["outDir", "declarationDir", "outFile", "rootDir", "baseUrl", "tsBuildInfoFile"];
 var Ye = r((e) => {
-  var t3, l, n, s2, i, o, f2, u2, c, w2, p2, _2, h3, D, T8, d2, v2, $, g, j, y, A2, k, P2, M4, V, z, G, U, b, F, W, I2;
+  var t3, l, n, s2, i, o, f2, u2, c, w2, p2, _2, h3, D, T9, d2, v2, $, g, j, y, A2, k, P2, M4, V, z, G, U, b, F, W, I2;
   if (e.strict) {
     const a2 = ["noImplicitAny", "noImplicitThis", "strictNullChecks", "strictFunctionTypes", "strictBindCallApply", "strictPropertyInitialization", "strictBuiltinIteratorReturn", "alwaysStrict", "useUnknownInCatchVariables"];
     for (const B of a2) e[B] === void 0 && (e[B] = true);
@@ -46616,7 +46616,7 @@ var Ye = r((e) => {
   }
   if (e.module) {
     let a2 = e.module.toLowerCase();
-    if (a2 === "es2015" && (a2 = "es6"), e.module = a2, (a2 === "es6" || a2 === "es2020" || a2 === "es2022" || a2 === "esnext" || a2 === "none" || a2 === "system" || a2 === "umd" || a2 === "amd") && ((f2 = e.moduleResolution) != null || (e.moduleResolution = "classic")), a2 === "system" && ((u2 = e.allowSyntheticDefaultImports) != null || (e.allowSyntheticDefaultImports = true)), (a2 === "node16" || a2 === "node18" || a2 === "node20" || a2 === "nodenext" || a2 === "preserve") && ((c = e.esModuleInterop) != null || (e.esModuleInterop = true), (w2 = e.allowSyntheticDefaultImports) != null || (e.allowSyntheticDefaultImports = true)), (a2 === "node16" || a2 === "node18" || a2 === "node20" || a2 === "nodenext") && ((p2 = e.moduleDetection) != null || (e.moduleDetection = "force")), a2 === "node16" && ((_2 = e.target) != null || (e.target = "es2022"), (h3 = e.moduleResolution) != null || (e.moduleResolution = "node16")), a2 === "node18" && ((D = e.target) != null || (e.target = "es2022"), (T8 = e.moduleResolution) != null || (e.moduleResolution = "node16")), a2 === "node20" && ((d2 = e.target) != null || (e.target = "es2023"), (v2 = e.moduleResolution) != null || (e.moduleResolution = "node16"), ($ = e.resolveJsonModule) != null || (e.resolveJsonModule = true)), a2 === "nodenext" && ((g = e.target) != null || (e.target = "esnext"), (j = e.moduleResolution) != null || (e.moduleResolution = "nodenext"), (y = e.resolveJsonModule) != null || (e.resolveJsonModule = true)), a2 === "node16" || a2 === "node18" || a2 === "node20" || a2 === "nodenext") {
+    if (a2 === "es2015" && (a2 = "es6"), e.module = a2, (a2 === "es6" || a2 === "es2020" || a2 === "es2022" || a2 === "esnext" || a2 === "none" || a2 === "system" || a2 === "umd" || a2 === "amd") && ((f2 = e.moduleResolution) != null || (e.moduleResolution = "classic")), a2 === "system" && ((u2 = e.allowSyntheticDefaultImports) != null || (e.allowSyntheticDefaultImports = true)), (a2 === "node16" || a2 === "node18" || a2 === "node20" || a2 === "nodenext" || a2 === "preserve") && ((c = e.esModuleInterop) != null || (e.esModuleInterop = true), (w2 = e.allowSyntheticDefaultImports) != null || (e.allowSyntheticDefaultImports = true)), (a2 === "node16" || a2 === "node18" || a2 === "node20" || a2 === "nodenext") && ((p2 = e.moduleDetection) != null || (e.moduleDetection = "force")), a2 === "node16" && ((_2 = e.target) != null || (e.target = "es2022"), (h3 = e.moduleResolution) != null || (e.moduleResolution = "node16")), a2 === "node18" && ((D = e.target) != null || (e.target = "es2022"), (T9 = e.moduleResolution) != null || (e.moduleResolution = "node16")), a2 === "node20" && ((d2 = e.target) != null || (e.target = "es2023"), (v2 = e.moduleResolution) != null || (e.moduleResolution = "node16"), ($ = e.resolveJsonModule) != null || (e.resolveJsonModule = true)), a2 === "nodenext" && ((g = e.target) != null || (e.target = "esnext"), (j = e.moduleResolution) != null || (e.moduleResolution = "nodenext"), (y = e.resolveJsonModule) != null || (e.resolveJsonModule = true)), a2 === "node16" || a2 === "node18" || a2 === "node20" || a2 === "nodenext") {
       const B = e.target;
       (B === "es3" || B === "es2022" || B === "es2023" || B === "es2024" || B === "esnext") && ((A2 = e.useDefineForClassFields) != null || (e.useDefineForClassFields = true));
     }
@@ -46729,7 +46729,7 @@ var De = r(({ config: e, path: t3 }, l = Ke()) => {
   const n = m2.dirname(t3), { files: s2, include: i, exclude: o, compilerOptions: f2 } = e, u2 = r((d2) => m2.isAbsolute(d2) ? d2 : _e(n, d2), "resolvePattern"), c = s2 == null ? void 0 : s2.map(u2), w2 = Ce(f2), p2 = l ? "" : "i", h3 = (o || en(f2)).map((d2) => {
     const v2 = u2(d2), $ = ye(v2).replaceAll(String.raw`\*\*/`, "(.+/)?").replaceAll(String.raw`\*`, `${K}*`).replaceAll(String.raw`\?`, K);
     return new RegExp(`^${$}($|/)`, p2);
-  }), D = s2 || i ? i : [je], T8 = D ? D.map((d2) => {
+  }), D = s2 || i ? i : [je], T9 = D ? D.map((d2) => {
     let v2 = u2(d2);
     tn.test(v2) && (v2 = _e(v2, je));
     const $ = ye(v2).replaceAll(String.raw`/\*\*`, `(/${fe}${ae}${K}*)*?`).replaceAll(/(\/)?\\\*/g, (g, j) => {
@@ -46744,7 +46744,7 @@ var De = r(({ config: e, path: t3 }, l = Ke()) => {
   return (d2) => {
     if (!m2.isAbsolute(d2)) throw new Error("filePath must be absolute");
     if (Fe && (d2 = L(d2)), c != null && c.includes(d2)) return e;
-    if (!(!w2.some((v2) => d2.endsWith(v2)) || h3.some((v2) => v2.test(d2))) && T8 && T8.some((v2) => v2.test(d2))) return e;
+    if (!(!w2.some((v2) => d2.endsWith(v2)) || h3.some((v2) => v2.test(d2))) && T9 && T9.some((v2) => v2.test(d2))) return e;
   };
 }, "createFilesMatcher");
 var he = r((e, t3, l) => {
@@ -48285,9 +48285,9 @@ function resolveGlossary(packKey, anchor) {
 var GLOSSARY_REF = /\[[^\]]+\]\(#([^)]+)\)/g;
 function glossaryAnchorsOf(crit) {
   if (!crit) return [];
-  const texts = [...Object.values(crit.tests ?? {}).flat(), ...crit.technicalNote ?? [], ...crit.particularCases ?? []];
+  const texts2 = [...Object.values(crit.tests ?? {}).flat(), ...crit.technicalNote ?? [], ...crit.particularCases ?? []];
   const seen = /* @__PURE__ */ new Set();
-  for (const t3 of texts) {
+  for (const t3 of texts2) {
     GLOSSARY_REF.lastIndex = 0;
     for (let m3 = GLOSSARY_REF.exec(t3); m3; m3 = GLOSSARY_REF.exec(t3)) if (m3[1]) seen.add(m3[1]);
   }
@@ -52928,8 +52928,8 @@ async function fetchDocument(url, fetcher, opts = {}) {
       await res.discard?.().catch(() => void 0);
       return { reason: `HTTP ${res.status}` };
     }
-    const declared = Number(res.header("content-length") ?? "");
-    if (Number.isFinite(declared) && declared > maxBytes) {
+    const declared2 = Number(res.header("content-length") ?? "");
+    if (Number.isFinite(declared2) && declared2 > maxBytes) {
       await res.discard?.().catch(() => void 0);
       return { reason: `larger than ${maxBytes} bytes` };
     }
@@ -56045,6 +56045,7 @@ function adjudicationOnPage(result, adjudication, page) {
     }
     if (c.status === "C" && absentHere(c.id)) return [{ ...c, status: "NA", justification: NOTHING_ON_THIS_PAGE }];
     if (c.status !== "NC") return [c];
+    if (c.siteWide) return [c];
     const findings = c.findings.filter(onPage);
     if (findings.some((f2) => !f2.advisory)) return [{ ...c, findings }];
     if (absentHere(c.id)) return [{ ...c, status: "NA", findings: [], justification: NOTHING_ON_THIS_PAGE }];
@@ -56534,8 +56535,8 @@ function sampleFromSnapshots(snapshots) {
     ...s2.meta.notes ? { notes: s2.meta.notes } : {}
   }));
 }
-function unionSample(declared, snapshotted) {
-  const pages = [...declared?.pages ?? []];
+function unionSample(declared2, snapshotted) {
+  const pages = [...declared2?.pages ?? []];
   const declaredIds = new Set(pages.map((p2) => p2.id));
   const snapIds = new Set(snapshotted.map((p2) => p2.id));
   const undeclared = snapshotted.filter((p2) => !declaredIds.has(p2.id));
@@ -56543,10 +56544,10 @@ function unionSample(declared, snapshotted) {
   return {
     sample: {
       pages: [...pages, ...undeclared],
-      ...declared?.transverse?.length ? { transverse: declared.transverse } : {},
-      ...declared?.global?.length ? { global: declared.global } : {},
-      ...declared?.exempt?.length ? { exempt: declared.exempt } : {},
-      ...carryAbsent(declared?.absent)
+      ...declared2?.transverse?.length ? { transverse: declared2.transverse } : {},
+      ...declared2?.global?.length ? { global: declared2.global } : {},
+      ...declared2?.exempt?.length ? { exempt: declared2.exempt } : {},
+      ...carryAbsent(declared2?.absent)
     },
     undeclared,
     uncaptured
@@ -56947,11 +56948,11 @@ function humanNotes(notes) {
   return (notes ?? "").split(" | ").filter((s2) => s2.trim() && !s2.startsWith(PROPOSAL_NOTE)).join(" | ");
 }
 function applyProposal(existing2, proposal) {
-  const declared = existing2?.pages ?? [];
+  const declared2 = existing2?.pages ?? [];
   const prior = /* @__PURE__ */ new Map();
   const claimed = /* @__PURE__ */ new Set();
   const byId2 = /* @__PURE__ */ new Map();
-  for (const d2 of declared) if (!byId2.has(d2.id)) byId2.set(d2.id, d2);
+  for (const d2 of declared2) if (!byId2.has(d2.id)) byId2.set(d2.id, d2);
   for (const p2 of proposal.pages) {
     const d2 = byId2.get(p2.id);
     if (d2 && !claimed.has(d2)) {
@@ -56961,16 +56962,16 @@ function applyProposal(existing2, proposal) {
   }
   for (const p2 of proposal.pages) {
     if (prior.has(p2)) continue;
-    const d2 = declared.find((x2) => x2.url === p2.url && !claimed.has(x2));
+    const d2 = declared2.find((x2) => x2.url === p2.url && !claimed.has(x2));
     if (d2) {
       prior.set(p2, d2);
       claimed.add(d2);
     }
   }
   const urlCount = /* @__PURE__ */ new Map();
-  for (const d2 of declared) urlCount.set(d2.url, (urlCount.get(d2.url) ?? 0) + 1);
+  for (const d2 of declared2) urlCount.set(d2.url, (urlCount.get(d2.url) ?? 0) + 1);
   const humanWork = (p2) => p2.auth !== void 0 || !!p2.storageState || !!p2.sources?.length || humanNotes(p2.notes) !== "" || (urlCount.get(p2.url) ?? 0) > 1;
-  const outside2 = declared.filter((d2) => !claimed.has(d2));
+  const outside2 = declared2.filter((d2) => !claimed.has(d2));
   const kept = outside2.filter(humanWork);
   const dropped = outside2.filter((d2) => !humanWork(d2));
   const used = /* @__PURE__ */ new Set([...kept.map((p2) => p2.id), ...[...prior.values()].map((d2) => d2.id)]);
@@ -57374,9 +57375,9 @@ function renderCompactAdvisory(unit, lang) {
   const s2 = L3[lang];
   const messages = uniq(unit.findings.map((f2) => resolveMessage(f2, lang)));
   const fixes = uniq(unit.findings.map((f2) => resolveRemediation(f2, lang)));
-  const shown2 = unit.findings.slice(0, 3).map((f2) => `\`${f2.file}:${f2.line}\``);
-  const more = unit.findings.length > shown2.length ? ` +${unit.findings.length - shown2.length}` : "";
-  const where = ` (${unit.findings.length} ${s2.occ} : ${shown2.join(", ")}${more})`;
+  const shown3 = unit.findings.slice(0, 3).map((f2) => `\`${f2.file}:${f2.line}\``);
+  const more = unit.findings.length > shown3.length ? ` +${unit.findings.length - shown3.length}` : "";
+  const where = ` (${unit.findings.length} ${s2.occ} : ${shown3.join(", ")}${more})`;
   const suggestion = fixes.length ? ` \u2014 _${s2.suggestion}_ : ${fixes.map(mdText).join(" ; ")}` : "";
   return [`- ${ADVISORY_ICON} **${unit.label}** \u2014 ${messages.map(mdText).join(" ; ")}${where}${suggestion}`];
 }
@@ -57538,8 +57539,8 @@ function packCoverage(pack, pc) {
       why: `every WCAG success criterion this maps to (${pc.wcag.join(", ")}) is outside the engine's 2.2 AA core \u2014 AAA or removed. Declare it out of scope; never claim conformity.`
     };
   }
-  const declared = pc.appliesTo?.ruleIds;
-  if (declared === void 0) {
+  const declared2 = pc.appliesTo?.ruleIds;
+  if (declared2 === void 0) {
     const tiers2 = pc.wcag.map((sc) => coreCoverage(sc)?.tier).filter((t3) => t3 !== void 0);
     const tier2 = tiers2.includes("judgment") ? "judgment" : cheapest(tiers2) ?? "judgment";
     return {
@@ -57565,12 +57566,12 @@ function packCoverage(pack, pc) {
       sourceIsEnough: tier2 === "source" && pc.automation.completeBySilence === true,
       canFailFrom: failTiers,
       alsoNeeds: evidenceTiers.filter((value) => value !== tier2),
-      engineRules: [...declared],
+      engineRules: [...declared2],
       applicabilityDeclared: true,
       why: tier2 === "judgment" ? `the test-level matrix leaves a judgment step; ${decisiveRules.length} rule(s) may prove NC and ${candidates2} non-conclusive signal(s) are routed to adjudication.` : `the test-level matrix is complete at the ${tier2} tier and explicitly ${pc.automation.completeBySilence ? "allows" : "forbids"} conformity by measured silence.`
     };
   }
-  const engineRules = [...declared];
+  const engineRules = [...declared2];
   const tiers = engineRules.map((r2) => ruleTier(r2, pack));
   if (pc.judgment) {
     return {
@@ -57681,6 +57682,51 @@ function matrixBySource(matrix) {
 var isWithoutSubject = (c) => c.execution === "executed" && (c.verdict.status === "NA" || c.verdict.status === "manual" && c.firstVerdict.status === "NA");
 var SOURCES_STATE = "sources";
 var NOT_READ = { status: "not-done" };
+var placeIdOf = (cell3) => cell3.slice(cell3.indexOf("@") + 1);
+function refsOf(cell3) {
+  const place = placeIdOf(cell3);
+  const test = cell3.slice(0, cell3.indexOf("@"));
+  const all2 = `${test.slice(0, test.lastIndexOf("."))}.*`;
+  return [cell3, `${test}@*`, `${all2}@${place}`, `${all2}@*`];
+}
+function namingCell(decisions) {
+  const by = /* @__PURE__ */ new Map();
+  for (const d2 of decisions) for (const ref of d2.cells) by.set(ref, (by.get(ref) ?? /* @__PURE__ */ new Set()).add(d2));
+  return (cell3) => [...new Set(refsOf(cell3).flatMap((ref) => [...by.get(ref) ?? []]))];
+}
+function readingsOf(audit, standard, published2) {
+  const r2 = audit.secondReading?.standard === standard ? audit.secondReading : void 0;
+  const places2 = new Set(r2?.places);
+  return new Map(
+    (r2?.entries ?? []).map((entry2) => [
+      entry2.criterion,
+      { entry: entry2, places: places2, current: entry2.result === published2.get(entry2.criterion), naming: namingCell(entry2.decisions) }
+    ])
+  );
+}
+var because = (status, reason) => ({ status, ...reason ? { reason } : {} });
+function readingStatus(entry2) {
+  if (entry2.outcome === "not-judged") return because("not-judged", entry2.issues?.join(" ; "));
+  return because(entry2.outcome, [...new Set(entry2.decisions.map((d2) => d2.reason))].join(" "));
+}
+function cellReading(read2, place, cell3) {
+  if (!read2?.current || !read2.places.has(place)) return NOT_READ;
+  const { entry: entry2 } = read2;
+  if (entry2.outcome === "not-judged") return readingStatus(entry2);
+  const d2 = read2.naming(cell3)[0];
+  if (!d2) return NOT_READ;
+  const held = entry2.outcome === "undecided" && (entry2.kept !== void 0 || entry2.refusals !== void 0);
+  return because(d2.decision === "revised" && held ? "undecided" : d2.decision, d2.reason);
+}
+function draftVerdict(audit, standard, criterion, at, read2) {
+  const first = read2?.entry.first;
+  if (first && (!at || read2.places.has(at.place)))
+    return (at && (first.placesProposed?.[at.place] ?? first.places?.[at.place])) ?? (at ? void 0 : first.proposed) ?? { status: first.status, ...first.by ? { by: first.by } : {} };
+  const draft = recordedRuling(audit, standard, criterion)?.earlier?.[0];
+  if (!draft) return void 0;
+  const status = (at?.page !== void 0 ? draft.pages?.[at.page]?.status : void 0) ?? draft.status;
+  return { status, ...draft.decidedBy ? { by: draft.decidedBy } : {} };
+}
 var FAILURES = /* @__PURE__ */ new Set(["absent", "empty", "corrupt", "mismatch", "stale", "changed", "timeout"]);
 var METHOD_OF = { agent: "ai", human: "human" };
 var METHOD_ORDER = ["engine", "browser", "ai", "human"];
@@ -57795,7 +57841,7 @@ function contractOf(standard, criterion, tests) {
   };
 }
 var dirOf = (page) => `${PAGES_DIR}/${page}`;
-function cellsOf2(audit, standard, criterion, at, ran, docRules) {
+function cellsOf2(audit, standard, criterion, at, ran, docRules, read2) {
   const { entry: entry2, sources } = at;
   const page = sources ? void 0 : entry2.page;
   const tests = testsOf(standard, criterion);
@@ -57821,6 +57867,7 @@ function cellsOf2(audit, standard, criterion, at, ran, docRules) {
     decidedBy: by,
     ...page !== void 0 && !absent ? { harvested: /* @__PURE__ */ new Set([page]) } : {}
   };
+  const draft = draftVerdict(audit, standard, criterion, { place: at.key, ...page !== void 0 ? { page } : {} }, read2) ?? first;
   const beyond = clears && humanlySupported(claim);
   const refused = clears && (sources || at.diagnosed) ? verdictRefusals({ audit, pages: sources ? [] : [entry2] }, standard, claim) : [];
   const proposal = first.status === "NA" && contract.confirmsAbsence;
@@ -57887,8 +57934,8 @@ function cellsOf2(audit, standard, criterion, at, ran, docRules) {
       evidence: { ...gaps.held, missing: gaps.missing },
       reasons,
       occurrences: failing.map(findingId),
-      firstVerdict: first,
-      secondReading: NOT_READ,
+      firstVerdict: draft,
+      secondReading: cellReading(read2, at.key, `${standard}:${test}@${at.key}`),
       verdict
     };
   });
@@ -57926,31 +57973,67 @@ function evidenceOn(audit, standard, test, at, harvested) {
     )
   };
 }
+function readingRecord(audit, standard, now) {
+  const r2 = audit.secondReading;
+  if (r2?.standard !== standard) return void 0;
+  const { manifest, status, judge, scope, criteria, cells, findings, issues } = r2;
+  return {
+    manifest,
+    status,
+    ...judge ? { judge } : {},
+    ...scope ? { scope } : {},
+    criteria,
+    cells,
+    findings,
+    ...issues ? { issues } : {},
+    changes: r2.entries.flatMap(({ outcome, ...e }) => {
+      if (outcome === "confirmed") return [];
+      const { reason } = readingStatus({ outcome, ...e });
+      return [
+        {
+          criterion: e.criterion,
+          outcome,
+          first: { status: e.first.status, ...e.first.by ? { by: e.first.by } : {} },
+          result: e.result,
+          contested: e.decisions.reduce((n, d2) => n + (d2.decision === "revised" ? d2.findings.length : 0), 0),
+          added: e.added?.length ?? 0,
+          ...e.kept ? { kept: e.kept } : {},
+          ...reason ? { reason } : {}
+        }
+      ];
+    }),
+    outdated: r2.entries.filter((e) => now.get(e.criterion) !== e.result).map((e) => e.criterion)
+  };
+}
 function testRecord(audit, standard, page) {
   attributePages(audit, pagesOf(audit));
   const loci = lociOf(audit, standard, page);
   const verdicts = new Map((page ? finalVerdicts(pageView(audit, page), standard, page.id) : finalVerdicts(audit, standard)).map((v2) => [v2.id, v2]));
+  const runWide = new Map((page ? finalVerdicts(audit, standard) : [...verdicts.values()]).map((v2) => [v2.id, shownStatus(v2)]));
+  const readings3 = readingsOf(audit, standard, runWide);
   const matrix = coverageMatrix(standard);
   const docRules = docSignalRuleIds();
   const perCriterion = matrix.map(({ id, sources }) => {
     const contract = contractOf(standard, id, testsOf(standard, id));
     const rules = testsOf(standard, id).flatMap(contract.rulesOf);
     const ran = new Set(rules.filter((r2) => loci.some((l) => l.coverage && ruleRanOn(r2, l.coverage, contract.scs, docRules))));
-    return { id, sources, cells: loci.flatMap((l) => cellsOf2(audit, standard, id, l, ran, docRules)) };
+    return { id, sources, cells: loci.flatMap((l) => cellsOf2(audit, standard, id, l, ran, docRules, readings3.get(id))) };
   });
   const cells = perCriterion.flatMap((c) => c.cells);
   const criteria = perCriterion.map(({ id, sources, cells: own }) => {
     const counts = countExecutions(own.map((c) => c.execution));
     const v2 = verdicts.get(id);
     const verdict = withReason(v2);
+    const read2 = readings3.get(id);
+    const first = firstVerdict(audit, standard, v2, id, page?.id);
     return {
       id,
       execution: aggregateExecution(counts),
       cells: counts,
       methods: ordered(own.flatMap((c) => c.methods)),
       reachableBy: sources,
-      firstVerdict: firstVerdict(audit, standard, v2, id, page?.id),
-      secondReading: NOT_READ,
+      firstVerdict: draftVerdict(audit, standard, id, page ? { place: placeIdOf(own[0]?.id ?? "@"), page: page.id } : void 0, read2) ?? first,
+      secondReading: read2?.current && (!page || own.some((c) => c.secondReading.status !== "not-done")) ? readingStatus(read2.entry) : NOT_READ,
       verdict,
       occurrences: v2?.occurrences.length ?? 0,
       ...verdict.status === "NC" && counts.executed < counts.total ? { ncOpen: true } : {}
@@ -57977,6 +58060,8 @@ function testRecord(audit, standard, page) {
       cells: countExecutions(byState.get(keyOf(id)) ?? [])
     };
   });
+  const reading2 = page ? void 0 : readingRecord(audit, standard, runWide);
+  const reads = (s2) => criteria.filter((c) => c.secondReading.status === s2).length;
   const tally = (pick3) => {
     const n = (s2) => criteria.filter((c) => pick3(c) === s2).length;
     return { C: n("C"), NC: n("NC"), NA: n("NA"), manual: n("manual") };
@@ -57997,9 +58082,18 @@ function testRecord(audit, standard, page) {
         captured: loci.filter((l) => l.captured).length
       },
       firstVerdicts: tally((c) => c.firstVerdict.status),
-      secondReading: { done: 0, total: criteria.length },
+      secondReading: {
+        done: reads("confirmed") + reads("revised") + reads("undecided"),
+        total: criteria.length,
+        confirmed: reads("confirmed"),
+        revised: reads("revised"),
+        undecided: reads("undecided"),
+        notJudged: reads("not-judged"),
+        added: audit.secondReading?.standard === standard ? audit.secondReading.findings.added : 0
+      },
       verdicts: tally((c) => c.verdict.status)
     },
+    ...reading2 ? { reading: reading2 } : {},
     criteria,
     states,
     cells
@@ -58028,8 +58122,17 @@ var L4 = {
     second: "Seconde lecture",
     final: "Statut publi\xE9",
     tally: (t3) => `${t3.C} C \xB7 ${t3.NC} NC \xB7 ${t3.NA} NA \xB7 ${t3.manual} \xE0 \xE9valuer`,
-    secondTally: (done, total) => done ? `${done}/${total} crit\xE8res relus` : `non faite (0/${total} crit\xE8res)`,
-    notDone: "non faite",
+    secondTally: (s2) => s2.done + s2.notJudged ? `${s2.done}/${s2.total} crit\xE8res jug\xE9s : ${s2.confirmed} confirm\xE9(s), ${s2.revised} r\xE9vis\xE9(s), ${s2.undecided} sans conclusion ; ${s2.notJudged} sans r\xE9ponse exploitable ; ${s2.added} constat(s) ajout\xE9(s)` : `non faite (0/${s2.total} crit\xE8res)`,
+    reading: { "not-done": "non faite", "not-judged": "non jug\xE9", confirmed: "confirm\xE9", revised: "r\xE9vis\xE9", undecided: "sans conclusion" },
+    partialReading: (n) => `Seconde lecture partielle : ${n} crit\xE8re(s) attendu(s) n'ont pas de r\xE9ponse exploitable.`,
+    completeReading: "Seconde lecture compl\xE8te : chaque crit\xE8re attendu a re\xE7u une r\xE9ponse.",
+    scopedReading: (expected, total, s2) => `Elle est limit\xE9e \xE0 ${expected} crit\xE8re(s) sur ${total}${s2.since ? `, ceux que touche le diff depuis \`${s2.since}\`` : s2.changed !== void 0 ? ", ceux que touche le diff" : ""}${s2.pages ? `, sur ${s2.pages.length} page(s)` : ""} : elle ne dit rien du reste du site.`,
+    readingNote: "Le premier jet et son jugement restent enregistr\xE9s tous les deux. Une relecture, m\xEAme compl\xE8te, n'est ni une preuve de conformit\xE9 ni une validation humaine ; le juge est d\xE9clar\xE9 par celui qui a lanc\xE9 la relecture, sans v\xE9rification. Les recommandations ne sont pas relues.",
+    outdated: (ids2) => `Statu\xE9s \xE0 nouveau depuis, donc non relus : ${ids2}`,
+    differences: "\xC9carts entre le premier jet et la seconde lecture",
+    changeColumns: ["Crit\xE8re", "D\xE9cision", "Premier jet", "Apr\xE8s jugement", "Constats", "Motif"],
+    moved: (out, added) => [out ? `${out} contest\xE9(s)` : "", added ? `${added} ajout\xE9(s)` : ""].filter(Boolean).join(", "),
+    kept: { engine: "non-conformit\xE9 \xE9tablie par le moteur, maintenue", human: "verdict humain, maintenu" },
     toExamine: "\xC0 examiner en premier",
     nc: (n, open) => `${n} crit\xE8re(s) non conforme(s)${open.length ? ` ; la non-conformit\xE9 est \xE9tablie, mais d'autres tests restent ouverts pour ${open.map((x2) => `\`${x2}\``).join(", ")}` : ""}`,
     failed: "\xC0 refaire",
@@ -58085,8 +58188,17 @@ var L4 = {
     second: "Second reading",
     final: "Published status",
     tally: (t3) => `${t3.C} C \xB7 ${t3.NC} NC \xB7 ${t3.NA} NA \xB7 ${t3.manual} to assess`,
-    secondTally: (done, total) => done ? `${done}/${total} criteria read again` : `not done (0/${total} criteria)`,
-    notDone: "not done",
+    secondTally: (s2) => s2.done + s2.notJudged ? `${s2.done}/${s2.total} criteria judged: ${s2.confirmed} confirmed, ${s2.revised} revised, ${s2.undecided} with no conclusion; ${s2.notJudged} with no usable answer; ${s2.added} finding(s) added` : `not done (0/${s2.total} criteria)`,
+    reading: { "not-done": "not done", "not-judged": "not judged", confirmed: "confirmed", revised: "revised", undecided: "no conclusion" },
+    partialReading: (n) => `Partial second reading: ${n} expected criterion(ia) have no usable answer.`,
+    completeReading: "Complete second reading: every expected criterion got an answer.",
+    scopedReading: (expected, total, s2) => `It is limited to ${expected} criterion(ia) of ${total}${s2.since ? `, those the diff since \`${s2.since}\` reaches` : s2.changed !== void 0 ? ", those the diff reaches" : ""}${s2.pages ? `, on ${s2.pages.length} page(s)` : ""}: it says nothing of the rest of the site.`,
+    readingNote: "The first draft and its judgment both stay on record. A reading, even a complete one, is neither evidence of conformity nor a human validation; the judge is declared by whoever ran the reading, and not verified. Recommendations are not read again.",
+    outdated: (ids2) => `Ruled again since, so not read: ${ids2}`,
+    differences: "Differences between the first draft and the second reading",
+    changeColumns: ["Criterion", "Decision", "First draft", "After judgment", "Findings", "Reason"],
+    moved: (out, added) => [out ? `${out} contested` : "", added ? `${added} added` : ""].filter(Boolean).join(", "),
+    kept: { engine: "non-conformity proven by the engine, upheld", human: "human verdict, upheld" },
     toExamine: "To examine first",
     nc: (n, open) => `${n} non-conforming criterion(ia)${open.length ? `; the non-conformity is established, but other tests are still open for ${open.map((x2) => `\`${x2}\``).join(", ")}` : ""}`,
     failed: "To run again",
@@ -58126,6 +58238,10 @@ var L4 = {
 };
 function testRecordLine(summary, lang) {
   return L4[lang].line(summary.cells, summary.withoutSubject);
+}
+function secondReadingLine(record, lang) {
+  const t3 = L4[lang];
+  return record.reading && `${t3.second}${t3.sep}${t3.secondTally(record.summary.secondReading)}. ${readingLines(record.reading, t3)[0]}`;
 }
 function testRecordFileName(standard, date) {
   return `test-record-${isCore(standard) ? "wcag" : standard}-${date}.json`;
@@ -58183,6 +58299,7 @@ function grouped(cells) {
       c.firstVerdict,
       c.verdict.status,
       c.verdict.by,
+      c.secondReading.status,
       statusOf(c)
     ]);
     const same2 = groups.get(key2);
@@ -58208,7 +58325,7 @@ function rowOf(group, lang) {
     evidence.join(" ; ") || "\u2014",
     reasonsText(c.reasons, lang) || (isWithoutSubject(c) ? t3.noSubject : "\u2014"),
     signed(c.firstVerdict, t3),
-    t3.notDone,
+    t3.reading[c.secondReading.status],
     `${signed(c.verdict, t3)}${nc}`
   ];
 }
@@ -58229,13 +58346,13 @@ function leads(record, pick3, lang) {
     }
   }
   const all2 = [...by.values()].sort((a2, b) => b.cells.length - a2.cells.length);
-  const shown2 = all2.slice(0, MAX_LEADS).map(({ reason, cells }) => {
+  const shown3 = all2.slice(0, MAX_LEADS).map(({ reason, cells }) => {
     const places2 = new Set(cells.map((c) => placeOf3(c, t3)));
     const { page: _page, state: _state, ...said } = reason;
     const file = places2.size === 1 && reason.file ? ` \u2014 \`${reason.file}\`` : "";
     return { text: `${reasonText(said, lang)} \u2014 ${places2.size === 1 ? [...places2][0] : t3.onPlaces(places2.size)}, ${t3.nTests(cells.length)}${file}`, at: cells };
   });
-  return { shown: shown2, more: all2.length - shown2.length };
+  return { shown: shown3, more: all2.length - shown3.length };
 }
 function toExamine(record, lang) {
   const t3 = L4[lang];
@@ -58261,9 +58378,23 @@ var levelRows = (s2, t3) => [
 ];
 var stageItems = (s2, t3) => [
   [t3.first, t3.tally(s2.firstVerdicts)],
-  [t3.second, t3.secondTally(s2.secondReading.done, s2.secondReading.total)],
+  [t3.second, t3.secondTally(s2.secondReading)],
   [t3.final, t3.tally(s2.verdicts)]
 ];
+var readingLines = (r2, t3) => [
+  r2.status === "complete" ? t3.completeReading : t3.partialReading(r2.criteria.notJudged),
+  ...r2.scope || r2.criteria.expected < r2.criteria.standard ? [t3.scopedReading(r2.criteria.expected, r2.criteria.standard, r2.scope ?? {})] : [],
+  ...r2.outdated.length ? [t3.outdated(r2.outdated.map((x2) => `\`${x2}\``).join(", "))] : [],
+  t3.readingNote
+];
+var changeRows = (r2, t3) => r2.changes.map((c) => [
+  c.criterion,
+  t3.reading[c.outcome],
+  signed(c.first, t3),
+  t3.verdict[c.result],
+  t3.moved(c.contested, c.added) || "\u2014",
+  [c.kept ? t3.kept[c.kept] : "", c.reason ?? ""].filter(Boolean).join(" \u2014 ") || "\u2014"
+]);
 var denominator = (record, t3) => t3.denominator(
   record.summary.tests.total,
   record.states.length,
@@ -58276,7 +58407,7 @@ var criterionRows = (record, t3) => {
     ...countCells(c.cells),
     c.methods.map((m3) => t3.method[m3]).join(", ") || "\u2014",
     signed(c.firstVerdict, t3),
-    t3.notDone,
+    t3.reading[c.secondReading.status],
     signed(c.verdict, t3)
   ]);
 };
@@ -58305,14 +58436,19 @@ function testRecordSection(record, lang, annex) {
     "",
     ...stageItems(s2, t3).map(([label, value]) => `- **${label}**${t3.sep}${value}`),
     "",
+    ...record.reading ? [
+      `> ${readingLines(record.reading, t3).map(mdText).join(" ")}`,
+      "",
+      ...record.reading.changes.length ? [`${t3.differences}${t3.sep}${record.reading.changes.length} \u2014 [${t3.detail}](./${annex}#second-reading)`, ""] : []
+    ] : [],
     `### ${t3.toExamine}`,
     ""
   ];
   const link = (lead) => `${mdText(lead.text)} \u2014 [${t3.detail}](./${annex}#${anchorOf(lead.at[0])})`;
   const items = [
     ...lists.nc ? [`- ${lists.nc} \u2014 [${t3.detail}](#non-conformities)`] : [],
-    ...[[t3.failed, lists.failed], [t3.missing, lists.missing]].flatMap(([label, { shown: shown2, more }]) => [
-      ...shown2.map((l) => `- ${label}${t3.sep}${link(l)}`),
+    ...[[t3.failed, lists.failed], [t3.missing, lists.missing]].flatMap(([label, { shown: shown3, more }]) => [
+      ...shown3.map((l) => `- ${label}${t3.sep}${link(l)}`),
       ...more ? [`- ${label}${t3.sep}${t3.more(more)}`] : []
     ]),
     ...lists.open.slice(0, MAX_LEADS).map((l) => `- ${link(l)}`),
@@ -58354,6 +58490,7 @@ function testRecordAnnex(record, lang, outDir) {
     `> ${t3.annexIntro}`,
     "",
     ...table(criterionColumns(t3), criterionRows(record, t3)),
+    ...record.reading?.changes.length ? ['<a id="second-reading"></a>', `### ${t3.differences}`, "", ...table(t3.changeColumns, changeRows(record.reading, t3))] : [],
     ...table(
       stateColumns(t3),
       record.states.map((s2) => stateCells(s2, t3))
@@ -58427,6 +58564,8 @@ function testRecordBlocks(record, lang, rows) {
     { kind: "note", tone: "info", runs: runs(`${denominator(record, t3)} ${t3.note}`) },
     { kind: "heading", level: 3, text: t3.stages },
     { kind: "list", items: stageItems(s2, t3).map(([label, value]) => [{ text: `${label}${t3.sep}`, strong: true }, { text: value }]) },
+    ...record.reading ? [{ kind: "note", tone: record.reading.status === "complete" ? "info" : "warn", runs: runs(readingLines(record.reading, t3).join(" ")) }] : [],
+    ...rows && record.reading?.changes.length ? [{ kind: "details", summary: t3.differences, blocks: [htmlTable(t3.differences, t3.changeColumns, changeRows(record.reading, t3))] }] : [],
     { kind: "heading", level: 3, text: t3.toExamine },
     items.length ? { kind: "list", items } : { kind: "para", runs: [{ text: t3.nothing }] },
     ...rows ? [
@@ -59366,7 +59505,7 @@ function adjudicationContract() {
     requires: {
       C: 'a non-empty justification AND citations[] naming the harvested evidence it cleared (each anchor resolvable and drawn from this criterion\'s own evidence, and about the same kind of element the harvest recorded there \u2014 copy the evidence\'s own `snippet` rather than retyping the element); a criterion with no harvested evidence cannot be C at all. EVERY numbered test of the criterion is accounted for (#242): each citation names the test(s) it settles in `tests: ["<criterion>.<n>"]` (a single-test criterion needs none), and a test with nothing to bite on is listed in testsNotApplicable: { "<test id>": "<why>" }. The evidence each test needs must have been COLLECTED, whole, on every page and state in scope; a test about an interaction cites the capture of the state that interaction reached, never the page at rest. Otherwise the criterion is manual',
       NA: "a non-empty justification, and citations[] whenever evidence was presented \u2014 a criterion whose subject exists NOWHERE in the audited scope is NA, never NC. An empty harvest only proves an absence when the evidence it searched was collected whole",
-      NC: "at least one groundable finding, each naming the `file` it was observed in (an NC with no location is refused as flatly as an uncited C \u2014 and a non-conformity that rests on an ABSENCE is still observed on an element of a page, so cite that element) and each citing a normativeRef that resolves against the active standard",
+      NC: 'at least one groundable finding, each naming the `file` it was observed in (an NC with no location is refused as flatly as an uncited C \u2014 and a non-conformity that rests on an ABSENCE is still observed on an element of a page, so cite that element) and each citing a normativeRef that resolves against the active standard. Only when the failure is that of the WHOLE SITE and no element carries it: siteWide: "<test id>" instead of findings, with a justification and citations[] of where it was looked for, every page having been collected',
       manual: `a reason \u2208 {${MANUAL_REASON_VALUES.join(", ")}}`,
       pages: `optional on any verdict, a still-manual one included (#231: the run-wide row stays open, the pages it could settle are settled): PER-PAGE OUTCOMES (#197), keyed by AUDITED PAGE id \u2014 { "<page id>": { verdict: "C" | "NC" | "NA", justification, citations?, findings?, notShownHere? } }. Each page verdict passes the SAME gate as the run-level one (justification and citations for a C/NA, groundable findings each citing a test of this criterion for an NC), scoped to THAT page: every citation and finding names the page's own capture (.ultra11y/pages/<id>/dom.html) or a source the page declares \u2014 a verdict settled on another page's evidence covers only that other page. It must agree with the run-wide verdict: a page NC only under a run-wide NC, a page C never under a run-wide NA, and no page C/NA where a run-wide NC finding sits unless its defect is NOT shown on that page (a journey state where the error is not displayed) and the page names it in notShownHere: ["file:line"], and no page NC under a still-manual verdict. A page NA on a page carrying none of the criterion's evidence still grounds the absence: it cites the page's own capture at the element searched (its <main>), unless the engine's per-page census already proves the subject absent there. A page left unnamed keeps the run-wide verdict; there is no per-page "manual" \u2014 a page you cannot decide stays out of the map. Pack standards only: the WCAG core has no page grid of its own`,
       human: `decidedBy "human" (a human auditor's verdict, instead of the default "agent") requires auditor: { name, organisation? } \u2014 the same evidence gate applies, and the verdict is reported under the auditor's name. That auditor may rule beyond what was collected by stating what they observed themselves in complementaryEvidence (a screen reader run, a keyboard pass): it supports their verdict and leaves the collection as incomplete as it is. From an agent it counts for nothing`,
@@ -59613,12 +59752,15 @@ function scopedAdjudicationWorklist(audit, opts = {}) {
     considered.push(id);
     return !wanted || wanted.has(id);
   };
-  const items = worklistItems(audit, opts.cwd, opts.standard, scope, hs, offer).filter((it) => !scope.diff || it.evidence.length > 0);
+  const reopen = new Set(opts.reopen);
+  const items = worklistItems(audit, opts.cwd, opts.standard, scope, hs, offer, reopen).filter(
+    (it) => !scope.diff || it.evidence.length > 0 || reopen.has(it.criteriaId)
+  );
   const kept = items.map((it) => it.criteriaId);
   const keptSet = new Set(kept);
   return { items, kept, dropped: considered.filter((id) => !keptSet.has(id)) };
 }
-function worklistItems(audit, cwd, standard, scope, hs, offer) {
+function worklistItems(audit, cwd, standard, scope, hs, offer, reopen = EMPTY_IDS) {
   const docs = docsForAudit(audit, cwd, scope);
   const limits = adjudicationLimits(cwd);
   const inScope = (findings) => hs ? (findings ?? []).filter((f2) => hs.touches(f2)) : [...findings ?? []];
@@ -59631,7 +59773,7 @@ function worklistItems(audit, cwd, standard, scope, hs, offer) {
       audit.packAdjudication?.standard === standard ? audit.packAdjudication.criteria.filter((criterion) => criterion.status !== "manual").map((criterion) => criterion.id) : []
     );
     return derivePackResults(audit, standard).filter(
-      (pc) => packResultNeedsAdjudication(pc, getCriterion(pack, pc.id)) || pc.status === "NC" && openOnPage.has(pc.id) && !alreadyAdjudicated.has(pc.id)
+      (pc) => reopen.has(pc.id) || packResultNeedsAdjudication(pc, getCriterion(pack, pc.id)) || pc.status === "NC" && openOnPage.has(pc.id) && !alreadyAdjudicated.has(pc.id)
     ).filter((pc) => offer(pc.id)).map((pc) => {
       const crit = getCriterion(pack, pc.id);
       const candidateFindings = inScope(pc.candidateFindings);
@@ -59786,11 +59928,19 @@ function withinAuditInput(file, audit, cwd) {
   }
   return false;
 }
+function citableFile(audit, cwd) {
+  let files;
+  const captures = resolve7(cwd ?? process.cwd(), PAGES_DIR);
+  return (file) => {
+    if (file.replace(/\\/g, "/").includes(`${PAGES_DIR}/`)) return resolve7(cwd ?? process.cwd(), file).startsWith(`${captures}/`);
+    return withinAuditInput(file, audit, cwd) || (files ??= auditFiles(audit, cwd)).has(file) || files.has(canonicalEvidenceFile(file));
+  };
+}
 function offHarvestHint(criteriaId, evidence) {
   const anchors = [...new Set(evidence.map((e) => e.selector?.trim() || `${e.file}:${e.line}`).filter(Boolean))];
-  const shown2 = anchors.slice(0, 4).join(", ");
+  const shown3 = anchors.slice(0, 4).join(", ");
   const rest = anchors.length > 4 ? `, +${anchors.length - 4}` : "";
-  return anchors.length ? ` \u2014 this anchor is not among the evidence harvested for ${criteriaId}, so the snippet was verified literally rather than vouched for by the harvest. Cite one of: ${shown2}${rest}.` : ` \u2014 ${criteriaId} was harvested no evidence, so nothing can vouch for a transcription here. If the criterion has no subject in scope, the verdict is NA with a justification and no citation to ground.`;
+  return anchors.length ? ` \u2014 this anchor is not among the evidence harvested for ${criteriaId}, so the snippet was verified literally rather than vouched for by the harvest. Cite one of: ${shown3}${rest}.` : ` \u2014 ${criteriaId} was harvested no evidence, so nothing can vouch for a transcription here. If the criterion has no subject in scope, the verdict is NA with a justification and no citation to ground.`;
 }
 function tagOf2(x2) {
   const fromSnippet = /<\s*([a-zA-Z][\w-]*)/.exec(x2.snippet ?? "");
@@ -59965,7 +60115,7 @@ function applyAdjudication(audit, adj, opts = {}) {
   const scoped = readAdjudicationScope(adj.scope);
   const scopedIds = scoped && !packMode ? new Set(buildAdjudicationWorklist(audit, { ...scoped, standard: adj.standard, cwd: opts.cwd }).map((it) => it.criteriaId)) : void 0;
   if (packMode) {
-    for (const item of buildAdjudicationWorklist(audit, { ...scoped, standard: adj.standard, cwd: opts.cwd })) {
+    for (const item of buildAdjudicationWorklist(audit, { ...scoped, standard: adj.standard, cwd: opts.cwd, reopen: opts.reopen })) {
       open.add(item.criteriaId);
       if (byId2.has(item.criteriaId)) continue;
       if (Object.hasOwn(expected, item.criteriaId)) uncovered(item.criteriaId);
@@ -60149,10 +60299,26 @@ function applyAdjudication(audit, adj, opts = {}) {
       const gaps = unsupported(it, v2, it);
       if (gaps.length) blame(it.criteriaId, `criterion ${it.criteriaId}: ${unsupportedText(v2, gaps)}`);
     } else if (v2 === "NC") {
-      if (!it.findings || it.findings.length === 0)
+      if (isSiteWide(it)) {
+        if (typeof it.siteWide !== "string" || !normativeRefResolves(it.siteWide, adj.standard, isCore(adj.standard) ? void 0 : it.criteriaId))
+          blame(it.criteriaId, `criterion ${it.criteriaId}: siteWide "${String(it.siteWide)}" is not a test of this criterion`);
+        if (it.findings?.length)
+          blame(
+            it.criteriaId,
+            `criterion ${it.criteriaId}: an NC is either siteWide or located \u2014 drop siteWide and keep the findings that point at an element`
+          );
+        if (!it.justification?.trim())
+          blame(it.criteriaId, `criterion ${it.criteriaId}: a siteWide NC requires a justification saying what is missing from the whole site`);
+        const looked = (Array.isArray(it.citations) ? it.citations : []).map(readCitation).filter((c) => c !== null);
+        if (!looked.length) blame(it.criteriaId, `criterion ${it.criteriaId}: a siteWide NC must cite where it was looked for (citations: [{file, line, \u2026}])`);
+        for (const c of looked) gateCitation(it.criteriaId, `criterion ${it.criteriaId}`, it.evidence, c);
+        const unseen2 = verdictRefusals(collected(), adj.standard, { criterion: it.criteriaId, verdict: "NA", engine: true });
+        if (unseen2.length)
+          blame(it.criteriaId, `criterion ${it.criteriaId}: a siteWide NC needs every page in scope collected \u2014 ${refusalsText(unseen2, "en")}`);
+      } else if (!it.findings || it.findings.length === 0)
         blame(
           it.criteriaId,
-          `criterion ${it.criteriaId}: an NC verdict requires at least one groundable finding \u2014 { file, line, message, snippet, normativeRef } pointing at a real anchor from this criterion's own evidence`
+          `criterion ${it.criteriaId}: an NC verdict requires at least one groundable finding \u2014 { file, line, message, snippet, normativeRef } pointing at a real anchor from this criterion's own evidence (or siteWide, when what is missing is missing from the whole site)`
         );
       for (const f2 of it.findings ?? []) gateFinding(it.criteriaId, `criterion ${it.criteriaId}`, it.evidence, f2);
     } else if (v2 === "manual") {
@@ -60417,7 +60583,8 @@ function applyAdjudication(audit, adj, opts = {}) {
           reason: "undecidable",
           justification: rejectedWhy(it.criteriaId),
           findings: [],
-          ...refusedFor(it.criteriaId)
+          ...refusedFor(it.criteriaId),
+          ...refusedProposal(it)
         });
         continue;
       }
@@ -60427,7 +60594,7 @@ function applyAdjudication(audit, adj, opts = {}) {
           id: it.criteriaId,
           status: "manual",
           reason: it.reason === "needs-rendered-dom" ? "needs-rendered-dom" : "undecidable",
-          justification: opts.withdrawn?.[it.criteriaId]?.justification ?? (it.reason === "needs-rendered-dom" ? residualScanReason() : residualUndecidableReason()),
+          justification: opts.withdrawn?.[it.criteriaId]?.justification ?? abstention(it),
           findings: [],
           ...ruledBy(it),
           // #231: the pages it could settle, each re-gated above; the run-wide row stays open.
@@ -60444,6 +60611,7 @@ function applyAdjudication(audit, adj, opts = {}) {
         id: it.criteriaId,
         status: it.verdict,
         ...it.verdict === "C" || it.verdict === "NA" ? { justification: it.justification.trim(), ...citationsOf(it), ...recordedSupport(it) } : {},
+        ...isSiteWide(it) ? { justification: it.justification.trim(), ...citationsOf(it), siteWide: it.siteWide } : {},
         findings: [...fs, ...recs],
         ...ruledBy(it),
         ...recordedPages2(it),
@@ -60462,7 +60630,7 @@ function applyAdjudication(audit, adj, opts = {}) {
     if (audit.packAdjudication?.standard === adj.standard) {
       for (const c of audit.packAdjudication.criteria) carried.set(c.id, c);
     }
-    for (const c of decided) carried.set(c.id, c);
+    for (const c of decided) carried.set(c.id, withEarlier(c, carried.get(c.id)));
     next.packAdjudication = { standard: adj.standard, criteria: [...carried.values()] };
     next.findings = [...next.findings, ...newFindings];
     next.adjudicated = { date: adj.auditDate, applied, stillManual, ...rejectedCriteria.length ? { rejected: rejectedCriteria.length } : {} };
@@ -60482,17 +60650,21 @@ function applyAdjudication(audit, adj, opts = {}) {
   }
   for (const it of adj.items) {
     const c = critById.get(it.criteriaId);
+    const draft = c && isAdjudicated(c.decidedBy) ? earlierOf(c, "superseded") : void 0;
     if (!c) continue;
     if (!rejectedSet.has(it.criteriaId) || refusals.has(it.criteriaId)) delete c.refusals;
     if (!rejectedSet.has(it.criteriaId)) delete c.withheld;
     if (rejectedSet.has(it.criteriaId)) {
-      Object.assign(c, refusedFor(it.criteriaId));
+      const proposal = refusedProposal(it).earlier;
+      Object.assign(c, refusedFor(it.criteriaId), proposal ? { earlier: [...c.earlier ?? [], ...proposal] } : {});
       continue;
     }
+    if (draft) c.earlier = [...c.earlier ?? [], draft];
+    delete c.siteWide;
     if (it.verdict === "manual") {
       c.status = "manual";
       stampRuledBy(c, it);
-      c.justification = it.reason === "needs-rendered-dom" ? residualScanReason() : residualUndecidableReason();
+      c.justification = abstention(it);
       stillManual++;
       continue;
     }
@@ -60513,6 +60685,7 @@ function applyAdjudication(audit, adj, opts = {}) {
       c.findings = fs;
       newFindings.push(...fs);
       delete c.justification;
+      if (isSiteWide(it)) Object.assign(c, { justification: it.justification.trim(), siteWide: it.siteWide });
       delete c.citations;
     }
   }
@@ -60580,6 +60753,33 @@ function duplicateCharges(findings) {
 }
 var anchorKey = (file, line2, selector) => `${file.trim()}|${line2}|${selector.trim()}`;
 var EMPTY_IDS = /* @__PURE__ */ new Set();
+var isSiteWide = (it) => it.siteWide !== void 0 && it.siteWide !== null;
+var abstention = (it) => it.justification?.trim() || (it.reason === "needs-rendered-dom" ? residualScanReason() : residualUndecidableReason());
+function earlierOf(rec, outcome) {
+  const { status, decidedBy, auditor, reason, justification, citations, findings, pages } = rec;
+  return {
+    status,
+    outcome,
+    ...decidedBy ? { decidedBy } : {},
+    ...auditor ? { auditor } : {},
+    ...reason ? { reason } : {},
+    ...justification ? { justification } : {},
+    ...citations?.length ? { citations } : {},
+    ...findings?.length ? { findings } : {},
+    ...pages ? { pages } : {}
+  };
+}
+function withEarlier(c, before) {
+  const same2 = before && before.status === c.status && before.justification === c.justification && JSON.stringify(before.findings) === JSON.stringify(c.findings);
+  const earlier = [...before?.earlier ?? [], ...before?.decidedBy && !same2 ? [earlierOf(before, "superseded")] : [], ...c.earlier ?? []];
+  return earlier.length ? { ...c, earlier } : c;
+}
+function refusedProposal(it) {
+  const status = normalizeVerdict(it.verdict);
+  if (!status) return {};
+  const justification = typeof it.justification === "string" ? it.justification.trim() : "";
+  return { earlier: [earlierOf({ status, ...ruledBy(it), ...justification ? { justification } : {} }, "refused")] };
+}
 function citationsOf(it) {
   return citesRecord(it.citations ?? []);
 }
@@ -60779,9 +60979,9 @@ var T = {
     renderedAvailable: (files) => `**RENDU DISPONIBLE.** Cet audit a ing\xE9r\xE9 des captures de page : le rendu de la page est sur le disque, sous \`.ultra11y/pages/<id>/\` \u2014 ${listFiles(files, CAPTURE_FILE_LABEL.fr, "et")}. Un crit\xE8re \xAB \xE0 restituer \xBB \u2014 information par la couleur, op\xE9rabilit\xE9 clavier d'un script, geste au pointeur \u2014 se tranche DEPUIS CES FICHIERS : lisez-les comme vous liriez la source. \`needs-rendered-dom\` reste la bonne r\xE9ponse pour un crit\xE8re dont aucune capture ne porte le sujet, et pour lui seul.`,
     nothingRendered: (ids2) => `**AUCUN RENDU DANS CETTE PORT\xC9E.** ${ids2.length} crit\xE8re(s) exigent une page rendue, et aucune page n'a \xE9t\xE9 instantan\xE9e ici : personne ne peut les trancher depuis la source, et \`needs-rendered-dom\` est pour eux la seule r\xE9ponse honn\xEAte. Rendez AVANT d'adjuger \u2014 \`ultra11y scan <url> --merge <audit.json>\` (ou \`scan --sample\`) \u2014 puis reconstruisez cette liste : la mesure en ferme la plupart sans mod\xE8le, donc sans facture. Concern\xE9s : ${ids2.map((id) => `\`${id}\``).join(" \xB7 ")}`,
     briefContract: "> **CONTRAT DE VERDICT** \u2014 le pli est FERM\xC9 : un verdict auquel il manque son champ obligatoire est refus\xE9, et son crit\xE8re retourne \xAB \xE0 \xE9valuer \xBB en portant le refus. Renseignez le verdict de CE crit\xE8re, ici :",
-    contractTitle: "# Contrat de verdict (ultra11y) \u2014 commun \xE0 chaque brief `adjudicate/<crit\xE8re>.md`",
+    contractTitle: "# Contrat de verdict (ultra11y) \u2014 commun \xE0 chaque brief de crit\xE8re",
     contractLead: "Ce fichier est \xE9crit UNE fois par liste de travail : chaque brief y renvoie au lieu de le r\xE9p\xE9ter. Lisez-le avant le premier brief ; ses r\xE8gles valent pour chaque crit\xE8re.",
-    sharedContract: (file) => `> **CONTRAT DE VERDICT** \u2014 dans \`${file}\` (\xE0 c\xF4t\xE9 du dossier \`adjudicate/\`), commun \xE0 tous les crit\xE8res : lisez-le UNE fois avant le premier brief. Le pli est FERM\xC9 : un verdict qui ne le respecte pas est refus\xE9, et son crit\xE8re retourne \xAB \xE0 \xE9valuer \xBB. Un \`normativeRef\` cite un test de CE crit\xE8re (liste en fin de brief), jamais un id WCAG.`,
+    sharedContract: (file) => `> **CONTRAT DE VERDICT** \u2014 dans \`${file}\` (dossier parent de ce brief), commun \xE0 tous les crit\xE8res : lisez-le UNE fois avant le premier brief. Le pli est FERM\xC9 : un verdict qui ne le respecte pas est refus\xE9, et son crit\xE8re retourne \xAB \xE0 \xE9valuer \xBB. Un \`normativeRef\` cite un test de CE crit\xE8re (liste en fin de brief), jamais un id WCAG.`,
     renderedHere: "> **RENDU DISPONIBLE pour ce crit\xE8re** \u2014 ses \xE9vidences sont ancr\xE9es dans des captures (`.ultra11y/pages/<id>/`, fichiers list\xE9s dans le contrat) : tranchez depuis ces fichiers, `needs-rendered-dom` serait refus\xE9 ici.",
     perPage: "> **STATUER PAGE PAR PAGE.** Une \xE9vidence repr\xE9sente une CLASSE de contenu : le m\xEAme \xE9l\xE9ment rendu sur plusieurs pages n'est list\xE9 qu'une fois. Sa mention `sur \u2026` donne chaque page o\xF9 la classe appara\xEEt, sous la forme `<id>:<ligne>`. Un verdict de page cite la capture de CETTE page : `file` = `.ultra11y/pages/<id>/dom.html`, `line` = la ligne indiqu\xE9e, `snippet` omis ou recopi\xE9 de la repr\xE9sentante (m\xEAme contenu). Une page absente de la mention `sur \u2026` ne porte pas cette classe. `aussi en` liste les autres occurrences hors capture (la source).",
     absenceRule: "> **UNE NC EN FORME D'ABSENCE S'ANCRE QUAND M\xCAME.** \xAB Il n'y a pas de second syst\xE8me de navigation \xBB, \xAB il n'y a pas de moteur de recherche \xBB, \xAB aucun message d'erreur ne sugg\xE8re le format attendu \xBB : une absence se CONSTATE quelque part. Citez l'\xE9l\xE9ment et la page o\xF9 vous l'avez constat\xE9e \u2014 le `<nav>`, le `<header>`, le formulaire \u2014 avec son `file`, sa `line` et son `snippet`. Une NC sans `file` est refus\xE9e aussi s\xFBrement qu'un `C` sans citations. Et si le sujet du crit\xE8re n'existe nulle part dans le p\xE9rim\xE8tre audit\xE9, le verdict n'est pas `NC` : c'est `NA`, avec sa justification.",
@@ -60823,8 +61023,8 @@ var T = {
     roleMechanical: "m\xE9canique \u2014 existence / forme",
     roleJudgment: "jugement \u2014 pertinence",
     pagesNote: (pages, all2 = false) => {
-      const shown2 = pages.slice(0, all2 ? pages.length : 8).map((p2) => `${p2.id} \u2014 ${p2.name} (${p2.url})`).join(", ");
-      return `**Pages audit\xE9es (ids utilisables comme cl\xE9s de \`pages\`)** : ${shown2}${!all2 && pages.length > 8 ? `, \u2026 +${pages.length - 8}` : ""}`;
+      const shown3 = pages.slice(0, all2 ? pages.length : 8).map((p2) => `${p2.id} \u2014 ${p2.name} (${p2.url})`).join(", ");
+      return `**Pages audit\xE9es (ids utilisables comme cl\xE9s de \`pages\`)** : ${shown3}${!all2 && pages.length > 8 ? `, \u2026 +${pages.length - 8}` : ""}`;
     }
   },
   en: {
@@ -60849,9 +61049,9 @@ var T = {
     renderedAvailable: (files) => `**THE RENDERED PAGE IS AVAILABLE.** This audit ingested page captures: the rendered page is on disk under \`.ultra11y/pages/<id>/\` \u2014 ${listFiles(files, CAPTURE_FILE_LABEL.en, "and")}. A needs-rendering criterion \u2014 information by colour, keyboard operability of a script, a pointer gesture \u2014 is decided FROM THOSE FILES: read them as you would read the source. \`needs-rendered-dom\` stays the right answer for a criterion no capture carries the subject of, and for that alone.`,
     nothingRendered: (ids2) => `**NOTHING WAS RENDERED IN THIS SCOPE.** ${ids2.length} criteria need a rendered page, and no page was snapshotted here: nobody can settle them from source, and \`needs-rendered-dom\` is the only honest answer for them. Render BEFORE adjudicating \u2014 \`ultra11y scan <url> --merge <audit.json>\` (or \`scan --sample\`) \u2014 then rebuild this worklist: the measurement closes most of them with no model in the loop, and so with no bill. Affected: ${ids2.map((id) => `\`${id}\``).join(" \xB7 ")}`,
     briefContract: "> **VERDICT CONTRACT** \u2014 the fold is FAIL-CLOSED: a verdict missing its required field is refused, and its criterion goes back to \xAB to assess \xBB carrying the refusal. Record THIS criterion's verdict, here:",
-    contractTitle: "# Verdict contract (ultra11y) \u2014 shared by every `adjudicate/<criterion>.md` brief",
+    contractTitle: "# Verdict contract (ultra11y) \u2014 shared by every criterion brief",
     contractLead: "This file is written ONCE per worklist: every brief points here instead of repeating it. Read it before the first brief; its rules apply to every criterion.",
-    sharedContract: (file) => `> **VERDICT CONTRACT** \u2014 in \`${file}\` (next to the \`adjudicate/\` directory), shared by every criterion: read it ONCE before the first brief. The fold is FAIL-CLOSED: a verdict that breaks it is refused, and its criterion goes back to \xAB to assess \xBB. A \`normativeRef\` cites a test of THIS criterion (listed at the end of the brief), never a WCAG id.`,
+    sharedContract: (file) => `> **VERDICT CONTRACT** \u2014 in \`${file}\` (this brief's parent directory), shared by every criterion: read it ONCE before the first brief. The fold is FAIL-CLOSED: a verdict that breaks it is refused, and its criterion goes back to \xAB to assess \xBB. A \`normativeRef\` cites a test of THIS criterion (listed at the end of the brief), never a WCAG id.`,
     renderedHere: "> **THE RENDERED PAGE IS AVAILABLE for this criterion** \u2014 its evidence is anchored in captures (`.ultra11y/pages/<id>/`, files listed in the contract): decide from those files, `needs-rendered-dom` would be refused here.",
     perPage: "> **RULING PAGE BY PAGE.** An evidence line stands for a content CLASS: the same element rendered on several pages is listed once. Its `on \u2026` mention gives every page the class appears on, as `<id>:<line>`. A page verdict cites THAT page's capture: `file` = `.ultra11y/pages/<id>/dom.html`, `line` = the line given, `snippet` omitted or copied from the representative (same content). A page missing from the `on \u2026` mention does not carry that class. `also at` lists the other occurrences outside the captures (the source).",
     absenceRule: "> **AN NC SHAPED LIKE AN ABSENCE STILL HAS TO BE ANCHORED.** \xAB There is no second navigation system \xBB, \xAB there is no search engine \xBB, \xAB no error message suggests the expected format \xBB: an absence is OBSERVED somewhere. Cite the element and the page you observed it on \u2014 the `<nav>`, the `<header>`, the form \u2014 with its `file`, `line` and `snippet`. An NC with no `file` is refused exactly as surely as a `C` with no citations. And when the criterion's subject exists nowhere in the audited scope, the verdict is not `NC`: it is `NA`, with its justification.",
@@ -60884,8 +61084,8 @@ var T = {
     roleMechanical: "mechanical \u2014 existence / form",
     roleJudgment: "judgment \u2014 relevance",
     pagesNote: (pages, all2 = false) => {
-      const shown2 = pages.slice(0, all2 ? pages.length : 8).map((p2) => `${p2.id} \u2014 ${p2.name} (${p2.url})`).join(", ");
-      return `**Audited pages (usable as \`pages\` keys)**: ${shown2}${!all2 && pages.length > 8 ? `, \u2026 +${pages.length - 8}` : ""}`;
+      const shown3 = pages.slice(0, all2 ? pages.length : 8).map((p2) => `${p2.id} \u2014 ${p2.name} (${p2.url})`).join(", ");
+      return `**Audited pages (usable as \`pages\` keys)**: ${shown3}${!all2 && pages.length > 8 ? `, \u2026 +${pages.length - 8}` : ""}`;
     }
   }
 };
@@ -60954,14 +61154,14 @@ function plainTest(s2) {
 function formatAdjudication(items, lang = "en", standard = CORE, opts = {}) {
   const s2 = T[lang];
   const shared = opts.sharedContract !== void 0 && opts.contract !== false;
-  const { showAlsoAt: shown2 } = adjudicationLimits(opts.cwd);
+  const { showAlsoAt: shown3 } = adjudicationLimits(opts.cwd);
   const pack = isCore(standard) ? void 0 : loadPack(standard);
   const out = shared ? [s2.sharedContract(opts.sharedContract), ""] : opts.contract === false ? [] : opts.preamble === false ? [s2.briefContract, "", ...s2.verdicts, "", s2.rule, "", s2.absenceRule, "", `> ${severityRubricLine(lang)}`, ""] : [s2.title, "", s2.intro, "", ...s2.verdicts, "", s2.rule, "", s2.absenceRule, "", `> ${severityRubricLine(lang)}`, "", s2.then, ""];
   if (shared) {
     if (items.some((it) => it.evidence.some((e) => isSnapshotFile(e.file)))) out.push(s2.renderedHere, "");
     if (opts.unrendered?.length) out.push(`> ${s2.nothingRendered(opts.unrendered)}`, "");
   } else out.push(...runWideNotes(items, lang, pack, opts));
-  out.push(...criterionSections(items, lang, standard, pack, opts, shown2));
+  out.push(...criterionSections(items, lang, standard, pack, opts, shown3));
   return out.join("\n");
 }
 function runWideNotes(items, lang, pack, opts, allPages = false) {
@@ -60998,7 +61198,7 @@ function inheritedProtocolLines(protocols, s2, label) {
   }
   return out;
 }
-function criterionSections(items, lang, standard, pack, opts, shown2) {
+function criterionSections(items, lang, standard, pack, opts, shown3) {
   const s2 = T[lang];
   const out = [];
   for (const it of items) {
@@ -61040,7 +61240,7 @@ function criterionSections(items, lang, standard, pack, opts, shown2) {
         const extra = [
           e.occurrences && e.occurrences > 1 ? `\xD7${e.occurrences}` : "",
           onPages.length > 1 || onPages.length === 1 && !isSnapshotFile(e.file) ? `${s2.on} ${onPages.join(", ")}` : !onPages.length && e.pages?.length ? `${s2.on} ${e.pages.slice(0, 4).join(", ")}${e.pages.length > 4 ? "\u2026" : ""}` : "",
-          elsewhere.length ? `${s2.alsoAt} ${elsewhere.slice(0, shown2).join(", ")}${elsewhere.length > shown2 ? "\u2026" : ""}` : ""
+          elsewhere.length ? `${s2.alsoAt} ${elsewhere.slice(0, shown3).join(", ")}${elsewhere.length > shown3 ? "\u2026" : ""}` : ""
         ].filter(Boolean).join(" ");
         out.push(`- \`${e.file}:${e.line}\` (\`${e.selector}\`)${extra ? ` [${extra}]` : ""}${e.note ? ` \u2014 ${e.note}` : ""}`);
         if (e.snippet?.trim()) {
@@ -61298,10 +61498,10 @@ function evidenceBase(audit, root = ".", touched = [], pageInScope = () => true)
   return { audit: { ...audit, scope: { ...audit.scope, collection: { v: 1, status: built?.status ?? "missing", entries: pages } } }, pages };
 }
 function recordedPages(audit) {
-  const declared = new Set((audit.scope.sample?.pages ?? []).map((p2) => p2.id));
+  const declared2 = new Set((audit.scope.sample?.pages ?? []).map((p2) => p2.id));
   const folded2 = audit.scope.pageCoverage ?? {};
   return (audit.scope.collection?.entries ?? []).filter(
-    (e) => declared.has(e.page) || folded2[e.page] !== void 0 || !e.reasons.some((r2) => r2.code === "not-read")
+    (e) => declared2.has(e.page) || folded2[e.page] !== void 0 || !e.reasons.some((r2) => r2.code === "not-read")
   );
 }
 var sameCause = (a2, b) => a2.page === b.page && a2.state === b.state && a2.cause === b.cause && a2.artefact === b.artefact && a2.detail === b.detail;
@@ -61393,6 +61593,8 @@ function verdictRefusals(base, standard, claim) {
   };
   const scope = claim.page === void 0 ? base.pages : [at(claim.page) ?? blank2(claim.page)];
   const asked = new Set(scope.filter((e) => claim.page !== void 0 || verdict === "NA" || e.status !== "missing" || !at(e.parent)));
+  for (const e of base.pages)
+    if (e.status === "missing" && e.parent !== void 0 && at(e.parent) && (claim.page === void 0 || e.parent === claim.page)) asked.add(e);
   for (const c of cited) {
     const e = at(c.page);
     if (e && claim.page === void 0) asked.add(e);
@@ -61527,8 +61729,8 @@ function refusalText(r2, lang) {
   return `${where.join(", ")}${s2.sep}${why}${r2.artefact ? ` \u2014 ${r2.artefact}` : ""}${r2.detail ? ` (${r2.detail})` : ""}`;
 }
 function refusalsText(list2, lang, max = 4) {
-  const shown2 = list2.slice(0, max).map((r2) => refusalText(r2, lang));
-  return [...shown2, ...list2.length > max ? [L8[lang].more(list2.length - max)] : []].join(" ; ");
+  const shown3 = list2.slice(0, max).map((r2) => refusalText(r2, lang));
+  return [...shown3, ...list2.length > max ? [L8[lang].more(list2.length - max)] : []].join(" ; ");
 }
 
 // src/standards/derive.ts
@@ -62111,12 +62313,12 @@ function buildCollection(audit, root) {
   const entries = [];
   for (const id of ids2) {
     const { journey, ...found } = inspect(root, id, owners);
-    const declared = journeys.flatMap((j) => j.steps.filter((s2) => s2.page === id).map((s2) => ({ j, s: s2 })))[0];
-    const at = journey ?? (declared ? { name: declared.j.name, step: declared.s.n } : void 0);
-    if (declared && (journey?.name !== declared.j.name || journey.step !== declared.s.n))
+    const declared2 = journeys.flatMap((j) => j.steps.filter((s2) => s2.page === id).map((s2) => ({ j, s: s2 })))[0];
+    const at = journey ?? (declared2 ? { name: declared2.j.name, step: declared2.s.n } : void 0);
+    if (declared2 && (journey?.name !== declared2.j.name || journey.step !== declared2.s.n))
       found.reasons.push({ code: "mismatch", detail: "meta.json: journey" });
     const replayed = journey ? journeys.find((j) => j.name === journey.name) : void 0;
-    if (replayed && replayed.status !== "not-run" && !declared) found.reasons.push({ code: "stale", detail: "not recorded by the last replay of the journey" });
+    if (replayed && replayed.status !== "not-run" && !declared2) found.reasons.push({ code: "stale", detail: "not recorded by the last replay of the journey" });
     const why = refusal(id);
     if (why && !journey) found.reasons.push({ code: "stale", detail: `the last scan did not reach this page: ${why}` });
     if (read2 && !read2.includes(id)) found.reasons.push({ code: "not-read" });
@@ -62416,11 +62618,11 @@ function collectionLine(diag, lang) {
 }
 function collectionLines(diag, lang, max = 20) {
   const open = diag.entries.filter((e) => e.status !== "complete");
-  const shown2 = open.slice(0, max).map((e) => {
+  const shown3 = open.slice(0, max).map((e) => {
     const state = e.state === INITIAL_STATE ? "" : ` [${e.state}]`;
     return `  - ${e.page}${state} \u2014 ${L9[lang].status[e.status]} \u2014 ${reasonText2(e, lang)}`;
   });
-  return [collectionLine(diag, lang), ...shown2, ...open.length > shown2.length ? [`  \u2026 +${open.length - shown2.length}`] : []];
+  return [collectionLine(diag, lang), ...shown3, ...open.length > shown3.length ? [`  \u2026 +${open.length - shown3.length}`] : []];
 }
 function collectionModel(audit, standard, lang) {
   const diag = audit.scope.collection;
@@ -62537,8 +62739,8 @@ function pairCaptures(files, hash = (s2) => createHash4("sha1").update(s2).diges
     }
     const url = meta2?.url ?? prov?.url;
     const address2 = url && addressOf(url, root);
-    const declared = !!address2 && sampleOf(root).some((p2) => p2?.id === id && typeof p2.url === "string" && addressOf(p2.url, root) === address2);
-    snaps.push({ ...input, root, id, meta: meta2, declared, main: declared || !!address2 && pageIdFor(url) === id, ...address2 ? { address: address2 } : {} });
+    const declared2 = !!address2 && sampleOf(root).some((p2) => p2?.id === id && typeof p2.url === "string" && addressOf(p2.url, root) === address2);
+    snaps.push({ ...input, root, id, meta: meta2, declared: declared2, main: declared2 || !!address2 && pageIdFor(url) === id, ...address2 ? { address: address2 } : {} });
   }
   const out = { setAside: [], unproven: [] };
   const gone = /* @__PURE__ */ new Set();
@@ -62648,8 +62850,8 @@ function setAsideFiles(audit) {
 function pagesKept(audit, scopes, root) {
   const gone = new Set([...setAsideFiles(audit)].map((f2) => resolve9(f2)));
   const kept = scopes.filter((p2) => !gone.has(resolve9(root, PAGES_DIR, p2.id, "dom.html")));
-  const declared = new Set(samplePagesOf(root).map((p2) => p2?.id));
-  return kept.map((p2) => declared.has(p2.id) && kept.some((o) => o !== p2 && o.url === p2.url) ? { ...p2, declared: true } : p2);
+  const declared2 = new Set(samplePagesOf(root).map((p2) => p2?.id));
+  return kept.map((p2) => declared2.has(p2.id) && kept.some((o) => o !== p2 && o.url === p2.url) ? { ...p2, declared: true } : p2);
 }
 function reportMergedCaptures(audit, files) {
   const known = setAsideFiles(audit);
@@ -62711,8 +62913,8 @@ function duplicatesModel(audit, lang, max = 20) {
   if (!d2 || !d2.setAside.length && !d2.unproven.length) return void 0;
   const s2 = L10[lang];
   const named3 = (files) => {
-    const shown2 = files.slice(0, 8).map((f2) => `\`${f2}\``);
-    return `${shown2.join(", ")}${files.length > shown2.length ? `, \u2026 (+${files.length - shown2.length})` : ""}`;
+    const shown3 = files.slice(0, 8).map((f2) => `\`${f2}\``);
+    return `${shown3.join(", ")}${files.length > shown3.length ? `, \u2026 (+${files.length - shown3.length})` : ""}`;
   };
   const cap = (lines2) => lines2.length > max ? [...lines2.slice(0, max), s2.more(lines2.length - max)] : lines2;
   const aside = d2.setAside.map((x2) => {
@@ -62993,11 +63195,11 @@ function recordExposure(acc, doc, page, unexplored) {
     if (!u2.finding.advisory) acc.unexplored.push({ finding: u2.finding, page, address: address2, identity: identities.get(u2.el), lacks: u2.lacks });
   }
   if (!doc.signals?.styles || doc.signals.capturedLoading?.length) return;
-  const shown2 = acc.exposed.get(address2) ?? { visual: /* @__PURE__ */ new Set(), at: /* @__PURE__ */ new Set(), tab: /* @__PURE__ */ new Set() };
-  acc.exposed.set(address2, shown2);
+  const shown3 = acc.exposed.get(address2) ?? { visual: /* @__PURE__ */ new Set(), at: /* @__PURE__ */ new Set(), tab: /* @__PURE__ */ new Set() };
+  acc.exposed.set(address2, shown3);
   for (const [el, identity] of identities) {
     const is = exposureOf(el, doc);
-    for (const p2 of ["visual", "at", "tab"]) if (is[p2] === "yes") shown2[p2].add(identity);
+    for (const p2 of ["visual", "at", "tab"]) if (is[p2] === "yes") shown3[p2].add(identity);
   }
 }
 var CONTRASTS_LISTED = 50;
@@ -63030,16 +63232,16 @@ function unmeasuredReason(sc, acc) {
   const where = Object.entries(acc.contrast).flatMap(
     ([page, s2]) => s2.unmeasured.filter((m3) => rules.includes(contrastRuleOf(m3))).map((m3) => `${m3.selector} (${page}: ${m3.unresolved})`)
   );
-  const shown2 = [...new Set(where)].slice(0, 8);
-  const listed2 = shown2.length ? ` Not measured: ${shown2.join(", ")}${where.length > shown2.length ? `, and ${where.length - shown2.length} more` : ""}.` : "";
+  const shown3 = [...new Set(where)].slice(0, 8);
+  const listed2 = shown3.length ? ` Not measured: ${shown3.join(", ")}${where.length > shown3.length ? `, and ${where.length - shown3.length} more` : ""}.` : "";
   return `A contrast could not be measured, so this criterion is neither failed nor conforming yet.${listed2} Read the colours on the displayed page and rule on them.`;
 }
 function unexploredReason(sc, acc) {
   const where = [...new Set(acc.unexplored.filter((u2) => u2.finding.criteriaId === sc).map((u2) => `${u2.finding.selectorHint} (${u2.page})`))].sort();
   if (!where.length) return void 0;
-  const shown2 = where.slice(0, 8);
-  const rest = where.length - shown2.length;
-  return `Content that would fail this criterion, or that could not be measured, is in the page but exposed by no captured state, so it is neither a failure nor a conformity yet: ${shown2.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}. Capture the state that shows it (an opened dialog, an unfolded panel, another viewport) and audit again.`;
+  const shown3 = where.slice(0, 8);
+  const rest = where.length - shown3.length;
+  return `Content that would fail this criterion, or that could not be measured, is in the page but exposed by no captured state, so it is neither a failure nor a conformity yet: ${shown3.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}. Capture the state that shows it (an opened dialog, an unfolded panel, another viewport) and audit again.`;
 }
 function foldDoc(acc, doc, graph) {
   if (doc.kind === "pdf") {
@@ -63283,9 +63485,9 @@ function partialProbeReason(sc, acc) {
   const probed = acc.probedScs.get(sc);
   if (!probed || probed.size === 0 || probed.size >= acc.pageIds.size) return void 0;
   const missing = [...acc.pageIds].filter((p2) => !probed.has(p2)).sort();
-  const shown2 = missing.slice(0, 8);
-  const rest = missing.length - shown2.length;
-  return `Probed on ${probed.size} of the ${acc.pageIds.size} pages in scope, so this criterion stays open: conformity here is measured on EVERY page or on none, and the page nobody probed is exactly where the failure would be. Not probed: ${shown2.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}.`;
+  const shown3 = missing.slice(0, 8);
+  const rest = missing.length - shown3.length;
+  return `Probed on ${probed.size} of the ${acc.pageIds.size} pages in scope, so this criterion stays open: conformity here is measured on EVERY page or on none, and the page nobody probed is exactly where the failure would be. Not probed: ${shown3.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}.`;
 }
 function renderedProvesReason(sc, acc) {
   if (AXE_DECIDES[sc] && acc.axeRan.size === acc.pageIds.size) {
@@ -63855,9 +64057,9 @@ var SEV_EN = { bloquant: "blocking", majeur: "major", mineur: "minor" };
 var MAX_DIGEST = 10;
 function digestOf(findings) {
   const rgaa = loadPack("rgaa");
-  const shown2 = findings.slice(0, MAX_DIGEST).map((f2) => `- ${f2.file}:${f2.line} \u2014 ${packRefLabel(rgaa, f2)} (${SEV_EN[f2.severity]}) \u2014 ${f2.message}`);
-  if (findings.length > MAX_DIGEST) shown2.push(`- \u2026and ${findings.length - MAX_DIGEST} more (the skill re-runs the engine and sees all of them).`);
-  return shown2.join("\n");
+  const shown3 = findings.slice(0, MAX_DIGEST).map((f2) => `- ${f2.file}:${f2.line} \u2014 ${packRefLabel(rgaa, f2)} (${SEV_EN[f2.severity]}) \u2014 ${f2.message}`);
+  if (findings.length > MAX_DIGEST) shown3.push(`- \u2026and ${findings.length - MAX_DIGEST} more (the skill re-runs the engine and sees all of them).`);
+  return shown3.join("\n");
 }
 var SCOPE_HINT = {
   commit: "--staged --graph",
@@ -64041,7 +64243,7 @@ function rootCauses(audit, standard, opts = {}) {
   const causes = [...drafts].map(([id, d2]) => {
     const entries = [...d2.defects, ...d2.signals];
     const seen = new Set(entries.flatMap((e) => resolver.pageOf(e.finding)?.id ?? []));
-    const shown2 = resolver.pages.filter((p2) => seen.has(p2.id));
+    const shown3 = resolver.pages.filter((p2) => seen.has(p2.id));
     const isState = (p2) => p2.kind === "journey-state" || p2.kind === "page-state";
     return {
       id,
@@ -64054,8 +64256,8 @@ function rootCauses(audit, standard, opts = {}) {
       defects: d2.defects,
       signals: d2.signals,
       criteria: uniq2(d2.defects.map((e) => e.criteriaId)).sort((a2, b) => (order2.get(a2) ?? 0) - (order2.get(b) ?? 0)),
-      pages: shown2.filter((p2) => !isState(p2)),
-      states: shown2.filter(isState),
+      pages: shown3.filter((p2) => !isState(p2)),
+      states: shown3.filter(isState),
       files: uniq2(entries.map((e) => e.finding.file)),
       ...d2.place.facts ? { facts: d2.place.facts } : {},
       merged: d2.merged,
@@ -65849,8 +66051,8 @@ function renderReaderAdvisory(u2, lang, resolver) {
   if (resolver.pages.length) {
     const { pages } = occurrencesByPage(u2.findings, resolver);
     if (pages.length) {
-      const shown2 = pages.slice(0, 3).map(({ page }) => mdLink(mdText(page.name), page.url));
-      where += ` : ${shown2.join(", ")}${pages.length > 3 ? ` ${s2.morePages(pages.length - 3)}` : ""}`;
+      const shown3 = pages.slice(0, 3).map(({ page }) => mdLink(mdText(page.name), page.url));
+      where += ` : ${shown3.join(", ")}${pages.length > 3 ? ` ${s2.morePages(pages.length - 3)}` : ""}`;
     }
   }
   const suggestion = fixes.length ? ` \u2014 _${s2.suggestion}_ : ${fixes.map(mdText).join(" ; ")}` : "";
@@ -65941,9 +66143,9 @@ function renderOpenContrasts(scope, lang, s2) {
       rows.set(row2, states);
     }
   if (!rows.size) return [];
-  const shown2 = [...rows].slice(0, OPEN_CONTRASTS_SHOWN).map(([row2, states]) => `${row2} (${states.join(", ")})`);
-  const rest = rows.size - shown2.length;
-  return [`## ${s2.contrastOpenTitle}`, "", `> ${s2.contrastOpen}`, "", ...shown2, ...rest > 0 ? [`- ${s2.contrastMore(rest)}`] : [], ""];
+  const shown3 = [...rows].slice(0, OPEN_CONTRASTS_SHOWN).map(([row2, states]) => `${row2} (${states.join(", ")})`);
+  const rest = rows.size - shown3.length;
+  return [`## ${s2.contrastOpenTitle}`, "", `> ${s2.contrastOpen}`, "", ...shown3, ...rest > 0 ? [`- ${s2.contrastMore(rest)}`] : [], ""];
 }
 function render(r2, lang, opts) {
   const s2 = L13[lang];
@@ -70499,13 +70701,13 @@ function applyVerdicts(items, expected) {
   let missing = 0;
   const failures = [];
   const withdrawn = [];
-  const untried = [];
+  const untried2 = [];
   for (const it of items) {
     const v2 = normalizeVerdict2(it.verdict);
     if (v2 !== null && PASSING.has(v2)) continue;
     failures.push(it);
     if (v2 === "refuted" || v2 === "unsupported") withdrawn.push(it);
-    else untried.push(it);
+    else untried2.push(it);
     if (v2 === "refuted") refuted++;
     else if (v2 === "unsupported") unsupported++;
     else if (v2 === null) unadjudicated++;
@@ -70516,7 +70718,7 @@ function applyVerdicts(items, expected) {
     for (const e of expected) {
       if (!covered.has(itemKey(e))) {
         failures.push(e);
-        untried.push(e);
+        untried2.push(e);
         missing++;
       }
     }
@@ -70532,7 +70734,7 @@ function applyVerdicts(items, expected) {
     missing,
     failures,
     conformitiesRefused: withdrawn.filter((f2) => f2.kind === "c"),
-    conformitiesUntried: untried.filter((f2) => f2.kind === "c")
+    conformitiesUntried: untried2.filter((f2) => f2.kind === "c")
   };
 }
 var VERIFY_CONTEXT_FILE = "VERIFY.context.json";
@@ -71152,7 +71354,7 @@ function sectionBody(md, n) {
 }
 function checkSampleCaptured(root = ".", lang = "en") {
   const fr2 = lang === "fr";
-  let declared = [];
+  let declared2 = [];
   const rc = join26(root, ".ultra11yrc.json");
   let raw;
   try {
@@ -71162,7 +71364,7 @@ function checkSampleCaptured(root = ".", lang = "en") {
   }
   try {
     const cfg = JSON.parse(raw);
-    declared = cfg.sample?.pages ?? [];
+    declared2 = cfg.sample?.pages ?? [];
   } catch (e) {
     return {
       ok: false,
@@ -71174,7 +71376,7 @@ function checkSampleCaptured(root = ".", lang = "en") {
       captured: 0
     };
   }
-  if (!declared.length) return { ok: true, issues: [], missing: [], declared: 0, captured: 0 };
+  if (!declared2.length) return { ok: true, issues: [], missing: [], declared: 0, captured: 0 };
   let captured = /* @__PURE__ */ new Set();
   try {
     captured = new Set(
@@ -71182,15 +71384,15 @@ function checkSampleCaptured(root = ".", lang = "en") {
     );
   } catch {
   }
-  const missing = declared.filter((p2) => !captured.has(p2.id)).map((p2) => ({ id: p2.id, name: p2.name ?? p2.id, url: p2.url ?? "" }));
+  const missing = declared2.filter((p2) => !captured.has(p2.id)).map((p2) => ({ id: p2.id, name: p2.name ?? p2.id, url: p2.url ?? "" }));
   const issues = [];
   if (missing.length) {
-    const kept = declared.length - missing.length;
+    const kept = declared2.length - missing.length;
     issues.push(
-      fr2 ? `${kept}/${declared.length} page(s) d\xE9clar\xE9e(s) ont \xE9t\xE9 captur\xE9es. Aucune capture pour : ${missing.map((m3) => `${m3.name} (${m3.id})`).join(", ")}. Une page d\xE9clar\xE9e sans capture n'est pas une page conforme, c'est une page que personne n'a regard\xE9e.` : `${kept}/${declared.length} declared page(s) were captured. No capture for: ${missing.map((m3) => `${m3.name} (${m3.id})`).join(", ")}. A declared page with no capture is not a page that passed \u2014 it is a page nobody looked at.`
+      fr2 ? `${kept}/${declared2.length} page(s) d\xE9clar\xE9e(s) ont \xE9t\xE9 captur\xE9es. Aucune capture pour : ${missing.map((m3) => `${m3.name} (${m3.id})`).join(", ")}. Une page d\xE9clar\xE9e sans capture n'est pas une page conforme, c'est une page que personne n'a regard\xE9e.` : `${kept}/${declared2.length} declared page(s) were captured. No capture for: ${missing.map((m3) => `${m3.name} (${m3.id})`).join(", ")}. A declared page with no capture is not a page that passed \u2014 it is a page nobody looked at.`
     );
   }
-  return { ok: issues.length === 0, issues, missing, declared: declared.length, captured: captured.size };
+  return { ok: issues.length === 0, issues, missing, declared: declared2.length, captured: captured.size };
 }
 function byCriterionId(a2, b) {
   const pa = a2.split(".").map(Number);
@@ -71208,7 +71410,7 @@ function checkDecided(audit, standard = CORE, lang = "en", opts = {}) {
   const fr2 = lang === "fr";
   const rows = finalVerdicts(audit, standard);
   const issues = [];
-  const declared = /* @__PURE__ */ new Map();
+  const declared2 = /* @__PURE__ */ new Map();
   for (const e of opts.allow?.entries ?? []) {
     if (!e.criteriaId) continue;
     if (!e.reason?.trim()) {
@@ -71217,12 +71419,12 @@ function checkDecided(audit, standard = CORE, lang = "en", opts = {}) {
       );
       continue;
     }
-    declared.set(e.criteriaId, e);
+    declared2.set(e.criteriaId, e);
   }
   const perPage = opts.pages ? openPerPage(audit, standard, lang) : [];
   const open = new Set(rows.filter((r2) => r2.status === "manual").map((r2) => r2.id));
   const openAnywhere = /* @__PURE__ */ new Set([...open, ...perPage.flatMap((p2) => p2.undecided)]);
-  for (const id of declared.keys()) {
+  for (const id of declared2.keys()) {
     if (!openAnywhere.has(id)) {
       if (opts.allowStale) continue;
       issues.push(
@@ -71230,14 +71432,14 @@ function checkDecided(audit, standard = CORE, lang = "en", opts = {}) {
       );
     }
   }
-  const undecided = [...open].filter((id) => !declared.has(id)).sort(byCriterionId);
-  const allowed = [...open].filter((id) => declared.has(id)).map((id) => declared.get(id));
+  const undecided = [...open].filter((id) => !declared2.has(id)).sort(byCriterionId);
+  const allowed = [...open].filter((id) => declared2.has(id)).map((id) => declared2.get(id));
   if (undecided.length) {
     issues.push(
       fr2 ? `${undecided.length}/${rows.length} crit\xE8re(s) encore \xAB \xE0 \xE9valuer \xBB : ${undecided.join(", ")}.` : `${undecided.length}/${rows.length} criterion(ia) still to assess: ${undecided.join(", ")}.`
     );
   }
-  const pages = opts.pages ? perPage.map((p2) => ({ ...p2, undecided: p2.undecided.filter((id) => !declared.has(id)) })).filter((p2) => p2.undecided.length) : void 0;
+  const pages = opts.pages ? perPage.map((p2) => ({ ...p2, undecided: p2.undecided.filter((id) => !declared2.has(id)) })).filter((p2) => p2.undecided.length) : void 0;
   const pageCount = pages?.length ?? 0;
   const everywhere = pageCount && pages ? pages[0].undecided.filter((id) => pages.every((p2) => p2.undecided.includes(id))) : [];
   if (everywhere.length) {
@@ -71267,7 +71469,7 @@ function checkDecided(audit, standard = CORE, lang = "en", opts = {}) {
 function checkRendered(audit, standard = CORE, lang = "en", opts = {}) {
   const fr2 = lang === "fr";
   const issues = [];
-  const declared = /* @__PURE__ */ new Map();
+  const declared2 = /* @__PURE__ */ new Map();
   for (const e of opts.allow?.entries ?? []) {
     if (!e.criteriaId) continue;
     if (!e.reason?.trim()) {
@@ -71276,7 +71478,7 @@ function checkRendered(audit, standard = CORE, lang = "en", opts = {}) {
       );
       continue;
     }
-    declared.set(e.criteriaId, e);
+    declared2.set(e.criteriaId, e);
   }
   const audited = audit.scope.pagesAudited;
   const pagesAudited = audited?.length ?? 0;
@@ -71285,8 +71487,8 @@ function checkRendered(audit, standard = CORE, lang = "en", opts = {}) {
     return { ok: issues.length === 0, issues, open: [], allowed: [], pagesAudited };
   }
   const rendering = renderingCriteriaOpen(audit, standard);
-  const open = rendering.filter((id) => !declared.has(id)).sort(byCriterionId);
-  const allowed = rendering.filter((id) => declared.has(id)).map((id) => declared.get(id));
+  const open = rendering.filter((id) => !declared2.has(id)).sort(byCriterionId);
+  const allowed = rendering.filter((id) => declared2.has(id)).map((id) => declared2.get(id));
   if (open.length) {
     issues.push(
       fr2 ? `${open.length} crit\xE8re(s) exigent une page rendue et aucune page n'a \xE9t\xE9 instantan\xE9e : ${open.join(", ")}. Lancez \`ultra11y scan <url> --merge <audit.json>\` (ou \`scan --sample\`) avant d'adjuger \u2014 la mesure en ferme la plupart sans mod\xE8le.` : `${open.length} criterion(ia) need a rendered page and no page was snapshotted: ${open.join(", ")}. Run \`ultra11y scan <url> --merge <audit.json>\` (or \`scan --sample\`) before adjudicating \u2014 the measurement closes most of them with no model in the loop.`
@@ -71398,12 +71600,12 @@ function refutedOn(audit, standard, withdrawn, root) {
   }
   return out;
 }
-function pruneRefuted(audit, standard, items, lang = "en", untried = [], root = ".") {
+function pruneRefuted(audit, standard, items, lang = "en", untried2 = [], root = ".") {
   const next = structuredClone(audit);
   const reason = REASON[lang] ?? REASON.en;
   const withdrawn = items.filter((it) => WITHDRAWN.has((it.verdict ?? "").trim().toLowerCase()));
   const withdrawnIds = new Set(withdrawn.filter((it) => it.kind === "c").map((it) => it.criteriaId));
-  const untriedC = new Set(untried.filter((it) => it.kind === "c" && !withdrawnIds.has(it.criteriaId)).map((it) => it.criteriaId));
+  const untriedC = new Set(untried2.filter((it) => it.kind === "c" && !withdrawnIds.has(it.criteriaId)).map((it) => it.criteriaId));
   const removedNc = /* @__PURE__ */ new Map();
   const withdrawnC = /* @__PURE__ */ new Set();
   const withdrawnUncited = /* @__PURE__ */ new Set();
@@ -71443,6 +71645,7 @@ function pruneRefuted(audit, standard, items, lang = "en", untried = [], root = 
   const prune = (rec, setOpen) => {
     if (rec.decidedBy === "human") human.add(rec.id);
     if (rec.decidedBy !== "agent") return;
+    const before = earlierOf(rec, "withdrawn");
     const drop2 = removedNc.get(rec.id);
     const refuted = (f2) => !f2.advisory && !!drop2?.has(findingKey(f2));
     const tried = withdrawnC.has(rec.id);
@@ -71492,6 +71695,7 @@ function pruneRefuted(audit, standard, items, lang = "en", untried = [], root = 
       untriedConformities.push(rec.id);
       why = reason.untried;
     }
+    if (why !== void 0 || lost.length || left.refusals.length) rec.earlier = [...rec.earlier ?? [], before];
     if (why !== void 0) setOpen(why);
     const refusals = unique([...rec.refusals ?? [], ...tried && rec.status !== "NC" ? gated.get(rec.id) ?? [] : [], ...left.refusals]);
     if (refusals.length) rec.refusals = refusals;
@@ -71687,9 +71891,9 @@ function verdictStillHolds(entry2, today2, opts) {
   const contributing = /* @__PURE__ */ new Set([...evidenceFilesOf(today2), ...evidenceFilesOf(today2, root)]);
   const silent = (entry2.evidenceFiles ?? []).filter((f2) => !contributing.has(f2) && !contributing.has(identityFile(f2, root)) && exists(f2));
   if (silent.length > 0) {
-    const shown2 = silent.slice(0, 4);
+    const shown3 = silent.slice(0, 4);
     return stale(
-      `Ledger verdict is STALE \u2014 ${silent.length} file(s) the verdict was ruled against are still on disk but produced no evidence in this run (${shown2.join(", ")}${silent.length > shown2.length ? ", and more" : ""}). Evidence that shrank because nobody read it is not evidence that shrank because the code did.`
+      `Ledger verdict is STALE \u2014 ${silent.length} file(s) the verdict was ruled against are still on disk but produced no evidence in this run (${shown3.join(", ")}${silent.length > shown3.length ? ", and more" : ""}). Evidence that shrank because nobody read it is not evidence that shrank because the code did.`
     );
   }
   return { holds: true };
@@ -71797,6 +72001,7 @@ function entriesFrom(adj, accepted, date, root) {
       verdict: it.verdict,
       ...it.justification?.trim() ? { justification: it.justification.trim() } : {},
       ...it.reason ? { reason: it.reason } : {},
+      ...it.siteWide ? { siteWide: it.siteWide } : {},
       // Normalised here too: a citation may have arrived as a bare "file:line" string, and a
       // ledger entry has to hold the object form so a replay can re-anchor and re-ground it.
       ...citations.length ? { citations: portable(citations) } : {},
@@ -71825,7 +72030,7 @@ function mergeLedger(existing2, standard, fresh) {
   return { ...base, schemaVersion: SCHEMA_VERSION, standard, entries: [...byId2.values()] };
 }
 function pruneLedger(ledger, items, reopenedCriteria, clearedConformities, root, taken = {}) {
-  const reopened = new Set(reopenedCriteria);
+  const reopened2 = new Set(reopenedCriteria);
   const cleared = new Set(clearedConformities);
   const withdrawn = /* @__PURE__ */ new Map();
   const findingKey2 = (f2) => `${identityFile(f2.file, root)}|${f2.line}|${(f2.selector ?? "").trim()}`;
@@ -71842,7 +72047,7 @@ function pruneLedger(ledger, items, reopenedCriteria, clearedConformities, root,
   for (const entry2 of ledger.entries) {
     const id = entry2.criteriaId;
     const anchors = withdrawn.get(id);
-    const back = reopened.has(id);
+    const back = reopened2.has(id);
     const said = taken[id];
     const about = said?.refusals.length ? said.refusals : cleared.has(id) ? [{ criterion: id, verdict: "C", tests: [], cause: "refuted" }] : [];
     if (entry2.decidedBy === "human" || !back && !about.length && !anchors?.size) {
@@ -71930,6 +72135,7 @@ function replayLedger(audit, ledger, opts = {}) {
       verdict: e.verdict,
       justification: e.justification ?? "",
       reason: e.reason ?? null,
+      ...e.siteWide ? { siteWide: e.siteWide } : {},
       findings: reanchor(e.findings, it.evidence, currentFiles, root) ?? [],
       ...e.citations ? { citations: reanchor(e.citations, it.evidence, currentFiles, root) ?? [] } : {},
       ...recordedSupport(e),
@@ -71963,8 +72169,8 @@ function invocationFor(argv1, cwd) {
   if (p2.includes("/node_modules/.bin/") || p2.includes("/node_modules/ultra11y/")) return "npx ultra11y";
   if (basename3(p2) !== "ultra11y.mjs") return BARE;
   const rel = isAbsolute6(argv1) ? relative13(cwd, argv1) : argv1;
-  const shown2 = rel && !rel.startsWith("..") && !isAbsolute6(rel) ? rel.split(sep5).join("/") : argv1;
-  return `node ${quote(shown2)}`;
+  const shown3 = rel && !rel.startsWith("..") && !isAbsolute6(rel) ? rel.split(sep5).join("/") : argv1;
+  return `node ${quote(shown3)}`;
 }
 function rewriteInvocation(text, invocation) {
   if (invocation === BARE || !text.includes("`ultra11y ")) return text;
@@ -75651,12 +75857,12 @@ async function startServer(opts) {
     }
   }
   for (const h3 of ["127.0.0.1", "localhost", "[::1]", host.includes(":") ? `[${host}]` : host]) allowedHosts.add(`${h3}:${port}`.toLowerCase());
-  const shown2 = host.includes(":") ? `[${host}]` : host;
+  const shown3 = host.includes(":") ? `[${host}]` : host;
   return {
     server,
     host,
     port,
-    url: `http://${shown2}:${port}/`,
+    url: `http://${shown3}:${port}/`,
     close: () => new Promise((ok) => {
       server.closeAllConnections?.();
       server.close(() => ok());
@@ -75690,12 +75896,788 @@ function exportStatic(opts) {
   return { outDir: out, pages, files };
 }
 
+// src/second-reading.ts
+import { createHash as createHash11 } from "crypto";
+import { existsSync as existsSync39, mkdirSync as mkdirSync20, readFileSync as readFileSync32, writeFileSync as writeFileSync19 } from "fs";
+import { join as join39 } from "path";
+var SECOND_READING_FILE = "JUDGE.todo.json";
+var SECOND_READING_CONTRACT = "JUDGE.contract.md";
+var FIRST_DRAFT_FILE = "audit-first-draft.json";
+var SECOND_READING_BRIEFS = "judge";
+var isSecondReadingFile = (v2) => !!v2 && typeof v2 === "object" && v2.kind === "second-reading" && Array.isArray(v2.entries);
+var readingFindingId = (f2, root = ".") => `f-${createHash11("sha256").update(`${findingId({ ...f2, file: identityFile(f2.file, root) })}|${f2.normativeRef ?? ""}`).digest("hex").slice(0, 12)}`;
+var isEngines = (ruleId) => !ruleId.startsWith("agent:");
+function reopened(audit, standard, ids2) {
+  if (!isCore(standard)) return audit;
+  const open = new Set(ids2);
+  const known = new Set(audit.residualRisks.map((r2) => r2.criteriaId));
+  return {
+    ...audit,
+    criteria: audit.criteria.map((c) => open.has(c.id) ? { ...c, status: "manual" } : c),
+    residualRisks: [
+      ...audit.residualRisks,
+      ...ids2.filter((id) => !known.has(id)).map((id) => ({ criteriaId: id, reason: "", automatability: automatability(id) ?? "judgment" }))
+    ]
+  };
+}
+function proposalOf(audit, record, cells, criterion, occurrences, places2, root) {
+  const row2 = record.criteria.find((c) => c.id === criterion);
+  const ruling = isCore(record.standard) ? audit.criteria.find((c) => c.id === criterion) : audit.packAdjudication?.standard === record.standard ? audit.packAdjudication.criteria.find((c) => c.id === criterion) : void 0;
+  const published2 = { status: row2.verdict.status, ...row2.verdict.by ? { by: row2.verdict.by } : {} };
+  const same2 = (a2, b) => a2.status === b.status && a2.by === b.by;
+  const at = {};
+  const proposed = {};
+  for (const c of cells) {
+    const place = placeIdOf(c.id);
+    if (!places2.has(place)) continue;
+    const here = { status: c.verdict.status, ...c.verdict.by ? { by: c.verdict.by } : {} };
+    if (!same2(here, published2)) at[place] = here;
+    if (!same2(c.firstVerdict, here)) proposed[place] = c.firstVerdict;
+  }
+  const reason = ruling?.reason;
+  return {
+    ...published2,
+    ...same2(row2.firstVerdict, published2) ? {} : { proposed: row2.firstVerdict },
+    ...row2.verdict.justification ? { justification: row2.verdict.justification } : {},
+    ...reason ? { reason } : {},
+    ...ruling?.citations?.length ? { citations: ruling.citations.map((c) => ({ ...c, file: identityFile(c.file, root) })) } : {},
+    ...Object.keys(at).length ? { places: at } : {},
+    ...Object.keys(proposed).length ? { placesProposed: proposed } : {},
+    findings: occurrences.map((f2) => ({
+      id: readingFindingId(f2, root),
+      ruleId: f2.ruleId,
+      file: identityFile(f2.file, root),
+      line: f2.line,
+      selector: f2.selectorHint,
+      message: f2.message,
+      severity: f2.severity,
+      ...f2.normativeRef ? { normativeRef: f2.normativeRef } : {}
+    }))
+  };
+}
+function buildSecondReading(audit, opts) {
+  const { standard, scope } = opts;
+  const root = opts.cwd ?? ".";
+  const record = testRecord(audit, standard);
+  const all2 = record.criteria.map((c) => c.id);
+  const listed2 = scopedAdjudicationWorklist(reopened(audit, standard, all2), { ...scope, standard, ...opts.cwd ? { cwd: opts.cwd } : {}, reopen: all2 }).items;
+  const items = withEvidenceGaps(listed2, audit, { standard, ...opts.cwd ? { cwd: opts.cwd } : {}, ...scope ? { scope } : {} });
+  const byId2 = new Map(items.map((it) => [it.criteriaId, it]));
+  const inScope = scopedPageFilter(scope);
+  const states = new Map(record.states.map((s2) => [`${s2.page ?? ""}\0${s2.state}`, s2]));
+  const cellsOf4 = new Map(all2.map((id) => [id, []]));
+  for (const c of record.cells) cellsOf4.get(c.criterion).push(c);
+  const cellPlaces = new Map(record.cells.map((c) => [placeIdOf(c.id), c]));
+  const places2 = [...cellPlaces].flatMap(([id, c]) => {
+    if (inScope && c.page !== void 0 && !inScope(c.page)) return [];
+    const s2 = states.get(`${c.page ?? ""}\0${c.state}`);
+    return [
+      {
+        id,
+        ...c.page !== void 0 ? { page: c.page } : {},
+        state: c.state,
+        ...s2?.parent ? { parent: s2.parent } : {},
+        ...s2?.collection ? { collection: s2.collection } : {},
+        ...s2?.evidence ? { evidence: s2.evidence } : {}
+      }
+    ];
+  });
+  const placeIds = new Set(places2.map((p2) => p2.id));
+  const findings = /* @__PURE__ */ new Map();
+  const outside2 = /* @__PURE__ */ new Map();
+  const changed = new Set(scope?.diff?.changed.map((f2) => identityFile(f2, root)));
+  const pageOf = (f2) => f2.page ?? captureOf(f2.file);
+  const mine = (f2) => {
+    const page = pageOf(f2);
+    return !inScope || page !== void 0 && inScope(page) || changed.has(identityFile(f2.file, root));
+  };
+  const entries = finalVerdicts(audit, standard).flatMap((v2) => {
+    const item = byId2.get(v2.id);
+    const occurrences = [...new Map(v2.occurrences.filter(mine).map((f2) => [readingFindingId(f2, root), f2])).values()];
+    if (!item || scope?.diff && !item.evidence.length && !occurrences.length) return [];
+    const elsewhere = v2.occurrences.filter((f2) => !mine(f2)).length;
+    if (elsewhere) outside2.set(v2.id, elsewhere);
+    for (const f2 of occurrences) findings.set(readingFindingId(f2, root), { criterion: v2.id, finding: f2 });
+    return [
+      {
+        id: `${standard}:${v2.id}`,
+        criterion: v2.id,
+        ...item.title ? { title: item.title } : {},
+        tests: testsOf(standard, v2.id),
+        proposal: proposalOf(audit, record, cellsOf4.get(v2.id) ?? [], v2.id, occurrences, placeIds, root),
+        evidence: { fingerprint: evidenceFingerprint(item.evidence, root), count: item.evidence.length },
+        decisions: []
+      }
+    ];
+  });
+  const limited = scope && Object.keys(scope).length ? { scope } : {};
+  const manifest = `sha256:${createHash11("sha256").update(JSON.stringify({ v: 1, version: VERSION, standard, ...limited, places: places2, entries })).digest("hex")}`;
+  const file = {
+    tool: "ultra11y",
+    kind: "second-reading",
+    schemaVersion: 1,
+    standard,
+    auditDate: audit.date,
+    manifest,
+    ...limited,
+    judge: { session: "", model: "", parameters: {} },
+    places: places2,
+    entries
+  };
+  const offered = new Set(entries.map((e) => e.criterion));
+  return { file, items: items.filter((it) => offered.has(it.criteriaId)), findings, outside: outside2 };
+}
+var captureOf = (file) => new RegExp(`(?:^|/)${PAGES_DIR.replace(".", "\\.")}/([^/]+)/`).exec(file.replace(/\\/g, "/"))?.[1];
+var T7 = {
+  fr: {
+    title: (id) => `# Seconde lecture : ${id}`,
+    draft: "## Ce que le premier jet affirme",
+    status: "Statut",
+    by: "d\xE9cid\xE9 par",
+    nobody: "personne",
+    proposed: "Propos\xE9 avant refus",
+    elsewhere: "Statuts propres \xE0 une page ou un \xE9tat",
+    why: "Justification du premier jet",
+    cites: "Preuves cit\xE9es par le premier jet",
+    findings: "Constats \xE0 juger un par un",
+    cells: "Cellules",
+    evidence: "## Le crit\xE8re, ses tests et les preuves collect\xE9es",
+    contract: [
+      "# Contrat de la seconde lecture",
+      "",
+      "Vous jugez le premier jet, sans l'avoir \xE9crit. Chaque entr\xE9e de `JUDGE.todo.json` est un crit\xE8re : remplissez ses `decisions`. Rien n'est collect\xE9 \xE0 nouveau : tout est dans les captures et les sources d\xE9j\xE0 audit\xE9es.",
+      "",
+      "Lisez les tests officiels de la fiche et ouvrez les preuves. Ne jugez pas sur la seule justification du premier jet.",
+      "",
+      "- **C ou NA propos\xE9** : cherchez activement un contre-exemple, sur chaque page et chaque \xE9tat.",
+      "- **NC propos\xE9e** : le constat existe-t-il, est-il class\xE9 sous le bon test, en manque-t-il des occurrences, la correction est-elle juste ?",
+      "- **\xC0 \xE9valuer** : les preuves permettent-elles de conclure ? Sinon, dites ce qui manque.",
+      "- Un d\xE9faut que personne n'a relev\xE9 est une r\xE9vision comme une autre.",
+      "",
+      "Une d\xE9cision : `{ cells, findings, decision, reason, evidence, revision? }`.",
+      "",
+      "- `cells` : les cellules qu'elle couvre, `<r\xE9f\xE9rentiel>:<test>@<lieu>`. `*` vaut pour tous les lieux, et `rgaa:11.1.*@*` pour tous les tests du crit\xE8re. `findings` : des identifiants, en toutes lettres. Chaque cellule et chaque constat re\xE7oit une d\xE9cision et une seule ; une m\xEAme d\xE9cision peut en couvrir plusieurs.",
+      "- `decision` : `confirmed`, `revised` ou `undecided`. `reason` est toujours requis.",
+      "- `evidence` : `[{ file, line, selector, snippet }]`, ouvertes par vous, sur les pages des cellules nomm\xE9es. Requise, sauf pour `undecided` et pour confirmer \xAB \xE0 \xE9valuer \xBB.",
+      "- `revised` sur des cellules : `revision` est le nouveau verdict du crit\xE8re, au format d\xE9crit plus bas. Ses `findings` s'ajoutent aux constats conserv\xE9s. Une C ou une NA couvre toutes les cellules, et suppose que tous les constats du premier jet soient retir\xE9s.",
+      "- `revised` sur des constats : `normativeRef` les reclasse sous le test r\xE9ellement en \xE9chec, d'un autre crit\xE8re au besoin ; `severity` ou `message` les corrigent ; sans aucun des trois, ils sont retir\xE9s.",
+      "",
+      "Un accord n'est pas une preuve. La porte refuse toute C ou NA que la collecte n'\xE9taye pas, m\xEAme confirm\xE9e. Une non-conformit\xE9 \xE9tablie par le moteur et un verdict humain restent en place : contestez-les, le d\xE9saccord est consign\xE9. Dans le doute, `undecided`.",
+      "",
+      "## Les lieux",
+      ""
+    ],
+    revision: "\n---\n\nLe format d'une `revision` :\n"
+  },
+  en: {
+    title: (id) => `# Second reading: ${id}`,
+    draft: "## What the first draft states",
+    status: "Status",
+    by: "decided by",
+    nobody: "nobody",
+    proposed: "Proposed before a refusal",
+    elsewhere: "Statuses of one page or state",
+    why: "The draft's justification",
+    cites: "Evidence the draft cites",
+    findings: "Findings to judge one by one",
+    cells: "Cells",
+    evidence: "## The criterion, its tests and the evidence collected",
+    contract: [
+      "# Contract of the second reading",
+      "",
+      "You judge the first draft; you did not write it. Each entry of `JUDGE.todo.json` is a criterion: fill in its `decisions`. Nothing is collected again: everything is in the captures and sources already audited.",
+      "",
+      "Read the official tests in the brief and open the evidence. Do not judge on the draft's justification alone.",
+      "",
+      "- **C or NA proposed**: actively look for a counter-example, on every page and every state.",
+      "- **NC proposed**: does the finding exist, is it filed under the right test, are occurrences missing, is the fix right?",
+      "- **To assess**: does the evidence allow a conclusion? If not, say what is missing.",
+      "- A defect nobody reported is a revision like any other.",
+      "",
+      "One decision: `{ cells, findings, decision, reason, evidence, revision? }`.",
+      "",
+      "- `cells`: the cells it covers, `<standard>:<test>@<place>`. `*` stands for every place, and `rgaa:11.1.*@*` for every test of the criterion. `findings`: ids, spelled out. Each cell and each finding gets one decision and one only; one decision may cover several.",
+      "- `decision`: `confirmed`, `revised` or `undecided`. `reason` is always required.",
+      "- `evidence`: `[{ file, line, selector, snippet }]`, opened by you, on the pages of the cells named. Required, except for `undecided` and to confirm \u201Cto assess\u201D.",
+      "- `revised` on cells: `revision` is the criterion's new verdict, in the shape described below. Its `findings` are added to those kept. A C or an NA covers every cell, and needs every finding of the draft withdrawn.",
+      "- `revised` on findings: `normativeRef` files them again under the test that really fails, another criterion's if need be; `severity` or `message` correct them; with none of the three, they are withdrawn.",
+      "",
+      "An agreement is not evidence. The gate refuses any C or NA the collection does not support, confirmed or not. A non-conformity the engine proved and a human's verdict stay in place: contest them, the disagreement is recorded. When in doubt, `undecided`.",
+      "",
+      "## The places",
+      ""
+    ],
+    revision: "\n---\n\nThe shape of a `revision`:\n"
+  }
+};
+var SEP = { fr: " : ", en: ": " };
+function formatReadingEntry(e, item, standard, lang, cwd) {
+  const t3 = T7[lang];
+  const sep9 = SEP[lang];
+  const p2 = e.proposal;
+  const said = (v2) => `\`${v2.status}\`${v2.by ? ` (${t3.by} ${v2.by})` : ""}`;
+  const places2 = (m3) => Object.entries(m3 ?? {}).map(([at, v2]) => `\`@${at}\` ${said(v2)}`).join(", ");
+  const out = [
+    t3.title(e.id),
+    "",
+    t3.draft,
+    "",
+    `- ${t3.status}${sep9}${p2.by ? said(p2) : `\`${p2.status}\` (${t3.by} ${t3.nobody})`}`,
+    ...p2.proposed ? [`- ${t3.proposed}${sep9}${said(p2.proposed)}`] : [],
+    ...p2.places ? [`- ${t3.elsewhere}${sep9}${places2(p2.places)}`] : [],
+    ...p2.justification ? [`- ${t3.why}${sep9}${p2.justification.replace(/\s+/g, " ")}`] : [],
+    ...p2.citations?.length ? [`- ${t3.cites}${sep9}${p2.citations.map((c) => `\`${c.file}:${c.line}\`${c.tests?.length ? ` (${c.tests.join(", ")})` : ""}`).join(", ")}`] : [],
+    `- ${t3.cells}${sep9}${e.tests.map((x2) => `\`${standard}:${x2}@*\``).join(", ")}`,
+    "",
+    ...p2.findings.length ? [
+      `${t3.findings}${sep9}`,
+      "",
+      ...p2.findings.map(
+        (f2) => `- \`${f2.id}\` ${f2.normativeRef ? `(${f2.normativeRef}) ` : ""}\`${f2.file}:${f2.line}\` (\`${f2.selector}\`) [${f2.severity}, \`${f2.ruleId}\`] \u2014 ${f2.message.replace(/\s+/g, " ")}`
+      ),
+      ""
+    ] : [],
+    t3.evidence,
+    "",
+    formatAdjudication([item], lang, standard, { preamble: false, sharedContract: SECOND_READING_CONTRACT, ...cwd ? { cwd } : {} })
+  ];
+  return out.join("\n");
+}
+var isAnswered = (e) => Array.isArray(e.decisions) && e.decisions.length > 0;
+function writeSecondReading(built, audit, outDir, lang, cwd) {
+  const { file } = built;
+  const todoPath = join39(outDir, SECOND_READING_FILE);
+  const contractPath = join39(outDir, SECOND_READING_CONTRACT);
+  const briefsDir = join39(outDir, SECOND_READING_BRIEFS);
+  mkdirSync20(briefsDir, { recursive: true });
+  let before;
+  if (existsSync39(todoPath)) {
+    try {
+      const old = JSON.parse(readFileSync32(todoPath, "utf8"));
+      if (isSecondReadingFile(old) && old.manifest === file.manifest) before = old;
+    } catch {
+    }
+  }
+  const answers = new Map((before?.entries ?? []).filter(isAnswered).map((e) => [e.id, e.decisions]));
+  const entries = file.entries.map((e) => ({ ...e, decisions: answers.get(e.id) ?? [] }));
+  writeFileSync19(todoPath, `${JSON.stringify({ ...file, ...before?.judge ? { judge: before.judge } : {}, entries }, null, 2)}
+`);
+  const t3 = T7[lang];
+  const inScope = scopedPageFilter(file.scope);
+  const pages = pagesOf(audit).filter((p2) => !inScope || inScope(p2.id)).map(({ id, name, url }) => ({ id, name, url }));
+  writeFileSync19(
+    contractPath,
+    [
+      ...t3.contract,
+      ...file.places.map((p2) => `- \`@${p2.id}\`${p2.page ? ` \u2014 \`${PAGES_DIR}/${p2.page}/\`` : ""}${p2.collection ? ` \u2014 ${p2.collection}` : ""}`),
+      t3.revision,
+      formatAdjudicationContract(built.items, lang, file.standard, pages.length ? { pages } : {})
+    ].join("\n")
+  );
+  const items = new Map(built.items.map((it) => [it.criteriaId, it]));
+  for (const e of entries) writeFileSync19(join39(briefsDir, `${e.criterion}.md`), formatReadingEntry(e, items.get(e.criterion), file.standard, lang, cwd));
+  return { todoPath, contractPath, briefsDir, pending: entries.filter((e) => !isAnswered(e)).length };
+}
+var texts = (v2) => v2 === void 0 || v2 === null ? [] : Array.isArray(v2) && v2.every((x2) => typeof x2 === "string") ? v2.map((x2) => x2.trim()) : void 0;
+function readAnswer(entry2, raw, built, opts) {
+  const issues = [];
+  const out = [];
+  const { standard, places: places2 } = built.file;
+  const cells = entry2.tests.flatMap((test) => places2.map((p2) => ({ id: `${standard}:${test}@${p2.id}`, page: p2.page })));
+  const ownRefs = new Set(cells.flatMap((c) => refsOf(c.id)));
+  const ownFindings = new Set(entry2.proposal.findings.map((f2) => f2.id));
+  const taken = /* @__PURE__ */ new Map();
+  const all2 = Array.isArray(raw) ? raw : [];
+  if (raw !== void 0 && !Array.isArray(raw)) issues.push("`decisions` must be an array");
+  else if (!all2.length) issues.push("no decision");
+  all2.forEach((d2, i) => {
+    const say2 = (m3) => void issues.push(`decision #${i + 1}: ${m3}`);
+    if (!d2 || typeof d2 !== "object" || Array.isArray(d2)) return say2("not an object");
+    const r2 = d2;
+    const decision = typeof r2.decision === "string" ? r2.decision.trim().toLowerCase() : "";
+    if (decision !== "confirmed" && decision !== "revised" && decision !== "undecided") return say2(`unknown decision ${JSON.stringify(r2.decision)}`);
+    const reason = typeof r2.reason === "string" ? r2.reason.trim() : "";
+    if (!reason) say2("a reason is required");
+    const refs = texts(r2.cells);
+    const ids2 = texts(r2.findings);
+    if (!refs || !ids2) return say2("`cells` and `findings` are arrays of ids");
+    if (!refs.length && !ids2.length && cells.length) return say2("names neither a cell nor a finding");
+    const naming = new Set(refs);
+    const named3 = cells.filter((c) => refsOf(c.id).some((ref) => naming.has(ref)));
+    for (const ref of refs) if (!ownRefs.has(ref)) say2(`unknown cell ${ref}`);
+    for (const id of ids2) if (!ownFindings.has(id)) say2(`unknown finding ${id}`);
+    for (const x2 of /* @__PURE__ */ new Set([...named3.map((c) => c.id), ...ids2])) taken.set(x2, (taken.get(x2) ?? 0) + 1);
+    const cited = r2.evidence === void 0 || r2.evidence === null ? [] : Array.isArray(r2.evidence) ? r2.evidence : void 0;
+    if (!cited) say2("`evidence` must be an array");
+    const pages = new Set((named3.length ? named3 : cells).flatMap((c) => c.page ?? []));
+    const evidence = (cited ?? []).flatMap((c) => {
+      const e = typeof c === "string" || c && typeof c === "object" ? readCitation(c) : null;
+      if (!e || typeof e.file !== "string" || typeof e.line !== "number") {
+        say2("a piece of evidence is { file, line, selector?, snippet? }");
+        return [];
+      }
+      const page = captureOf(e.file);
+      if (page !== void 0 && !pages.has(page)) say2(`evidence ${e.file}:${e.line} belongs to another page than the ones named`);
+      else if (!opts.citable(e.file)) say2(`evidence ${e.file}:${e.line} is not a file this audit read`);
+      else {
+        const g = groundFinding({ file: e.file, line: e.line, selector: e.selector, snippet: e.snippet }, { cwd: opts.cwd });
+        const { fallback } = evidenceFallback(opts.harvest, e, adjudicationLimits(opts.cwd).citationDrift);
+        if (!g.ok && !(fallback && groundFinding(fallback, { cwd: opts.cwd }).ok)) say2(g.issue ?? `evidence ${e.file}:${e.line} does not resolve`);
+      }
+      const { file, line: line2, selector = "", snippet: snippet2 = "", tests } = e;
+      return [{ file, line: line2, selector, snippet: snippet2, ...tests?.length ? { tests } : {} }];
+    });
+    const staysOpen = decision === "confirmed" && entry2.proposal.status === "manual" && !ids2.length;
+    if (decision !== "undecided" && !staysOpen && !evidence.length) say2("evidence is required");
+    const kept = { cells: refs, findings: ids2, decision, reason, evidence };
+    if (decision !== "revised") return void out.push({ ...kept });
+    if (named3.length && ids2.length) return say2("a revision names cells or findings, not both");
+    if (ids2.length) {
+      const ref = typeof r2.normativeRef === "string" && r2.normativeRef.trim() ? r2.normativeRef.trim() : void 0;
+      const target = ref ? opts.byTest.get(ref) : void 0;
+      if (ref && !target) return say2(`normativeRef ${ref} is not a test of this reading`);
+      if (target && target !== entry2 && opts.human.has(target.criterion))
+        return say2(`${target.criterion} was ruled by a named human: the finding cannot be filed there`);
+      const severity = r2.severity;
+      if (severity !== void 0 && !["bloquant", "majeur", "mineur"].includes(severity)) return say2(`unknown severity ${JSON.stringify(r2.severity)}`);
+      const message = typeof r2.message === "string" && r2.message.trim() ? r2.message.trim() : void 0;
+      return void out.push({ ...kept, ...ref ? { normativeRef: ref } : {}, ...severity ? { severity } : {}, ...message ? { message } : {} });
+    }
+    const revision = r2.revision;
+    const proposed = revision && typeof revision === "object" ? normalizeVerdict(revision.verdict) : void 0;
+    if (!proposed) return say2("a revision of the status carries `revision.verdict` (C, NC, NA or manual)");
+    out.push({ ...kept, proposed, revision });
+  });
+  const twice = [...taken].filter(([, n]) => n > 1).map(([x2]) => x2);
+  if (twice.length) issues.push(`decided more than once: ${shown2(twice)}`);
+  const left = [...cells.map((c) => c.id), ...entry2.proposal.findings.map((f2) => f2.id)].filter((x2) => !taken.has(x2));
+  if (left.length && all2.length) issues.push(`left without a decision: ${shown2(left)}`);
+  const revisions = out.filter((d2) => d2.proposed);
+  if (revisions.length > 1) issues.push("a criterion has one verdict: say what differs by page in `revision.pages`");
+  const to = revisions[0];
+  if (to && (to.proposed === "C" || to.proposed === "NA")) {
+    if (out.some((d2) => d2 !== to && d2.cells.length)) issues.push(`a ${to.proposed} answers for every cell of the criterion`);
+    const elsewhere = built.outside.get(entry2.criterion);
+    if (elsewhere) issues.push(`a ${to.proposed} leaves ${elsewhere} finding(s) standing outside this reading`);
+    const gone = new Set(out.flatMap((d2) => d2.decision === "revised" ? d2.findings : []));
+    const standing = entry2.proposal.findings.filter((f2) => !isEngines(f2.ruleId) && !gone.has(f2.id));
+    if (standing.length) issues.push(`a ${to.proposed} leaves findings standing: ${shown2(standing.map((f2) => f2.id))}`);
+  }
+  return { decisions: out, issues };
+}
+var shown2 = (xs) => `${xs.slice(0, 6).join(", ")}${xs.length > 6 ? `, +${xs.length - 6}` : ""}`;
+function reviseDraft(audit, built, answers, human, byTest, opts) {
+  const { standard } = built.file;
+  const cwd = opts.cwd;
+  const kept = /* @__PURE__ */ new Map();
+  const withdrawn = /* @__PURE__ */ new Map();
+  const folds = /* @__PURE__ */ new Map();
+  const movedFrom = /* @__PURE__ */ new Map();
+  const itemOf2 = (criteriaId, over2) => ({
+    criteriaId,
+    automatability: "judgment",
+    verdict: null,
+    justification: "",
+    reason: null,
+    findings: [],
+    ...over2,
+    evidence: [],
+    decidedBy: "agent"
+  });
+  const usable = built.file.entries.filter((e) => !answers.get(e.criterion).issues.length);
+  for (const e of usable) {
+    const { decisions } = answers.get(e.criterion);
+    if (human.has(e.criterion)) {
+      if (decisions.some((d2) => d2.decision !== "confirmed")) kept.set(e.criterion, "human");
+      continue;
+    }
+    const to = decisions.find((d2) => d2.proposed);
+    if (!to) continue;
+    if (to.proposed !== "NC" && e.proposal.status === "NC" && e.proposal.findings.some((f2) => isEngines(f2.ruleId))) {
+      kept.set(e.criterion, "engine");
+      continue;
+    }
+    const { decidedBy: _by, auditor: _who, complementaryEvidence: _beyond, ...verdict } = to.revision;
+    const findings = Array.isArray(verdict.findings) ? [...verdict.findings] : [];
+    folds.set(e.criterion, itemOf2(e.criterion, { ...verdict, findings, verdict: to.proposed, justification: verdict.justification?.trim() || to.reason }));
+  }
+  const file = (target, f2) => {
+    const into = folds.get(target);
+    if (into?.verdict === "NC") into.findings.push(f2);
+    else folds.set(target, itemOf2(target, { verdict: "NC", findings: [f2] }));
+  };
+  const placeKey = (f2) => `${f2.file}|${f2.line}|${f2.selectorHint.trim()}`;
+  for (const e of usable) {
+    if (human.has(e.criterion)) continue;
+    const again = (f2, over2 = {}) => ({
+      file: f2.file,
+      line: f2.line,
+      selector: f2.selectorHint,
+      snippet: f2.snippet,
+      message: f2.message,
+      severity: f2.severity,
+      normativeRef: f2.normativeRef ?? e.tests[0],
+      ...over2
+    });
+    const taken = /* @__PURE__ */ new Set();
+    for (const d2 of answers.get(e.criterion).decisions) {
+      if (d2.decision !== "revised") continue;
+      for (const id of d2.findings) {
+        const f2 = built.findings.get(id).finding;
+        if (isEngines(f2.ruleId)) {
+          kept.set(e.criterion, "engine");
+          continue;
+        }
+        withdrawn.set(id, { criterion: e.criterion, reason: d2.reason });
+        taken.add(placeKey(f2));
+        if (!d2.normativeRef && !d2.severity && !d2.message) continue;
+        const target = d2.normativeRef ? byTest.get(d2.normativeRef).criterion : e.criterion;
+        file(
+          target,
+          again(f2, {
+            ...d2.normativeRef ? { normativeRef: d2.normativeRef } : {},
+            ...d2.severity ? { severity: d2.severity } : {},
+            ...d2.message ? { message: d2.message } : {}
+          })
+        );
+        if (target !== e.criterion) movedFrom.set(target, (movedFrom.get(target) ?? /* @__PURE__ */ new Set()).add(e.criterion));
+      }
+    }
+    if (taken.size)
+      for (const { id } of e.proposal.findings) {
+        const f2 = built.findings.get(id).finding;
+        if (!withdrawn.has(id) && !isEngines(f2.ruleId) && taken.has(placeKey(f2))) file(e.criterion, again(f2));
+      }
+  }
+  const ids2 = [...folds.keys()];
+  const adj = {
+    tool: "ultra11y",
+    kind: "adjudication",
+    schemaVersion: 1,
+    standard,
+    auditDate: audit.date,
+    scope: { ...opts.scope, criteria: ids2 },
+    items: [...folds.values()]
+  };
+  const refusals = /* @__PURE__ */ new Map();
+  const wrong = /* @__PURE__ */ new Map();
+  if (!ids2.length) return { wrong, kept, withdrawn, adj, accepted: /* @__PURE__ */ new Set(), refusals };
+  const base = reopened(audit, standard, ids2);
+  hydrateAdjudication(adj, base, { ...cwd ? { cwd } : {}, reopen: ids2 });
+  const fold = applyAdjudication(base, adj, { cwd, reopen: ids2 });
+  for (const r2 of fold.refusals) refusals.set(r2.criterion, [...refusals.get(r2.criterion) ?? [], r2]);
+  for (const id of fold.rejectedCriteria) {
+    if (refusals.has(id)) continue;
+    const why = fold.issues.filter((x2) => x2.startsWith(`criterion ${id}:`) || x2.startsWith(`criterion ${id},`));
+    for (const from of movedFrom.get(id) ?? [id])
+      wrong.set(from, [...wrong.get(from) ?? [], ...why.length ? why : [`criterion ${id}: the revision was refused`]]);
+  }
+  const rejected = new Set(fold.rejectedCriteria);
+  return { wrong, kept, withdrawn, adj, fold, accepted: new Set(ids2.filter((id) => !rejected.has(id))), refusals };
+}
+function applySecondReading(audit, file, opts = {}) {
+  const { cwd } = opts;
+  const root = cwd ?? ".";
+  const lang = opts.lang ?? "en";
+  const { standard } = file;
+  const scope = readAdjudicationScope(file.scope);
+  const built = buildSecondReading(audit, { standard, ...cwd ? { cwd } : {}, ...scope ? { scope } : {} });
+  if (built.file.manifest !== file.manifest)
+    return {
+      audit,
+      refused: `the manifest is not this draft's (${String(file.manifest).slice(0, 19)}\u2026, expected ${built.file.manifest.slice(0, 19)}\u2026): the audit, its captures or the sources changed since it was written`
+    };
+  const known = new Map(built.file.entries.map((e) => [e.id, e]));
+  const issues = [];
+  const given = /* @__PURE__ */ new Map();
+  for (const e of file.entries) {
+    const id = e?.id;
+    if (typeof id !== "string" || !known.has(id)) issues.push(`unknown entry ${JSON.stringify(id)}`);
+    else given.set(id, [...given.get(id) ?? [], e.decisions]);
+  }
+  const human = new Set(built.file.entries.filter((e) => e.proposal.by === "human").map((e) => e.criterion));
+  const byTest = new Map(built.file.entries.flatMap((e) => e.tests.map((t3) => [t3, e])));
+  const ctx = { cwd, citable: citableFile(audit, cwd), human, byTest };
+  const harvest = new Map(built.items.map((it) => [it.criteriaId, it.evidence]));
+  const answers = /* @__PURE__ */ new Map();
+  for (const e of built.file.entries) {
+    const got = given.get(e.id) ?? [];
+    answers.set(
+      e.criterion,
+      got.length > 1 ? { decisions: [], issues: [`answered ${got.length} times`] } : got.length ? readAnswer(e, got[0], built, { ...ctx, harvest: harvest.get(e.criterion) ?? [] }) : { decisions: [], issues: ["missing from the file"] }
+    );
+  }
+  let step = reviseDraft(audit, built, answers, human, byTest, { scope, cwd });
+  while (step.wrong.size) {
+    for (const [id, why] of step.wrong) answers.get(id).issues.push(...why);
+    step = reviseDraft(audit, built, answers, human, byTest, { scope, cwd });
+  }
+  const { kept, withdrawn, adj, fold, accepted, refusals } = step;
+  const trial = [];
+  const untried2 = [];
+  const opened = /* @__PURE__ */ new Map();
+  const claim = (e, verdict, note, pages = []) => ({
+    n: trial.length + untried2.length + 1,
+    criteriaId: e.criterion,
+    file: "",
+    line: 0,
+    selector: "",
+    claim: e.proposal.justification ?? "",
+    verdict,
+    note,
+    kind: "c",
+    ...pages.length ? { citations: pages.map((p2) => ({ file: `${PAGES_DIR}/${p2}/dom.html`, line: 1, selector: "", snippet: "" })) } : { uncited: true }
+  });
+  const pageAt = new Map(built.file.places.map((p2) => [p2.id, p2.page]));
+  for (const e of built.file.entries) {
+    const { decisions, issues: wrong } = answers.get(e.criterion);
+    const agents = e.proposal.by === "agent";
+    const clears = e.proposal.status === "C" || e.proposal.status === "NA";
+    if (wrong.length) {
+      if (clears && agents) untried2.push(claim(e, null, ""));
+      continue;
+    }
+    if (!clears || human.has(e.criterion) || accepted.has(e.criterion)) continue;
+    const open = decisions.filter((d2) => d2.decision === "undecided" || d2.proposed);
+    if (!open.length) {
+      if (agents) trial.push(claim(e, "supported", decisions.map((d2) => d2.reason).join(" ")));
+      continue;
+    }
+    const why = open.map((d2) => d2.reason).join(" ");
+    if (!agents) opened.set(e.criterion, why);
+    else {
+      const naming = namingCell(open);
+      const cells = e.tests.flatMap((x2) => built.file.places.map((p2) => `${standard}:${x2}@${p2.id}`)).filter((c) => naming(c).length > 0);
+      const on3 = [...new Set(cells.map((c) => pageAt.get(placeIdOf(c))))];
+      trial.push(claim(e, "unsupported", why, on3.every((p2) => p2 !== void 0) ? on3 : []));
+    }
+  }
+  for (const [id, { criterion, reason }] of withdrawn) {
+    const f2 = built.findings.get(id).finding;
+    trial.push({
+      n: trial.length + untried2.length + 1,
+      criteriaId: criterion,
+      file: f2.file,
+      line: f2.line,
+      selector: f2.selectorHint,
+      claim: f2.message,
+      verdict: "refuted",
+      note: reason
+    });
+  }
+  const held = withholdUnsupported(audit, standard, trial, root);
+  for (const it of held) if (it.refusals) refusals.set(it.criteriaId, [...refusals.get(it.criteriaId) ?? [], ...it.refusals]);
+  const pruned = pruneRefuted(audit, standard, held, lang, untried2, root);
+  const next = pruned.audit;
+  if (fold) {
+    const flat = new Set(next.findings.map(findingId));
+    for (const id of accepted) graft(next, fold.audit, audit, standard, id, flat);
+  }
+  for (const [id, why] of opened) reopenEngines(next, standard, id, why);
+  if (isCore(standard)) recomputeTallies(next);
+  delete next.secondReading;
+  const after = testRecord(next, standard);
+  const now = new Map(after.criteria.map((c) => [c.id, c.verdict.status]));
+  const current = new Map(finalVerdicts(next, standard).map((v2) => [v2.id, v2.occurrences.map((f2) => readingFindingId(f2, root))]));
+  const entries = built.file.entries.map((e) => {
+    const { decisions, issues: wrong } = answers.get(e.criterion);
+    const refused = refusals.get(e.criterion);
+    const why = kept.get(e.criterion);
+    const had = new Set(e.proposal.findings.map((f2) => f2.id));
+    const added = accepted.has(e.criterion) ? (current.get(e.criterion) ?? []).filter((id) => !had.has(id)) : [];
+    const dropped = why !== void 0 || !accepted.has(e.criterion) && (refused !== void 0 || decisions.some((d2) => d2.proposed));
+    return {
+      criterion: e.criterion,
+      first: e.proposal,
+      outcome: wrong.length ? "not-judged" : dropped || decisions.some((d2) => d2.decision === "undecided") ? "undecided" : accepted.has(e.criterion) || decisions.some((d2) => d2.decision === "revised") ? "revised" : "confirmed",
+      decisions: wrong.length ? [] : decisions.map(({ revision: _revision, severity: _severity, message: _message, ...d2 }) => d2),
+      result: now.get(e.criterion) ?? "manual",
+      ...added.length ? { added } : {},
+      ...why ? { kept: why } : {},
+      ...refused ? { refusals: refused } : {},
+      ...wrong.length ? { issues: wrong } : {}
+    };
+  });
+  next.secondReading = {
+    v: 1,
+    standard,
+    manifest: file.manifest,
+    date: audit.date,
+    ...declared(file.judge) ? { judge: file.judge } : {},
+    ...scope ? {
+      scope: {
+        ...scope.diff?.since ? { since: scope.diff.since } : {},
+        ...scope.diff ? { changed: scope.diff.changed.length } : {},
+        ...scope.criteria ? { criteria: scope.criteria } : {},
+        ...scope.pages || scope.affectedPages ? { pages: scope.pages ?? scope.affectedPages } : {}
+      }
+    } : {},
+    ...countReading(entries, built.file, after.criteria.length),
+    status: issues.length || entries.some((e) => e.outcome === "not-judged") ? "partial" : "complete",
+    places: built.file.places.map((p2) => p2.id),
+    entries,
+    ...issues.length ? { issues } : {},
+    ...audit.secondReading ? { earlier: [...audit.secondReading.earlier ?? [], { ...audit.secondReading, earlier: void 0 }] } : {}
+  };
+  return { audit: next, reading: next.secondReading, pruned, trial: held, ...fold ? { folded: { adj, accepted } } : {} };
+}
+var declared = (judge) => !!judge && typeof judge === "object" && !Array.isArray(judge) && Object.values(judge).some((v2) => v2 && typeof v2 === "object" ? Object.keys(v2).length > 0 : !!v2);
+function countReading(entries, file, total) {
+  const n = (o) => entries.filter((e) => e.outcome === o).length;
+  const tests = new Map(file.entries.map((e) => [e.criterion, e.tests.length * file.places.length]));
+  const size2 = (list2) => list2.reduce((s2, e) => s2 + (tests.get(e.criterion) ?? 0), 0);
+  const judged = entries.filter((e) => e.outcome !== "not-judged");
+  const on3 = (d2) => judged.reduce((s2, e) => s2 + e.decisions.reduce((k, x2) => k + (x2.decision === d2 ? x2.findings.length : 0), 0), 0);
+  return {
+    criteria: {
+      expected: entries.length,
+      standard: total,
+      confirmed: n("confirmed"),
+      revised: n("revised"),
+      undecided: n("undecided"),
+      notJudged: n("not-judged")
+    },
+    cells: { expected: size2(entries), judged: size2(judged) },
+    findings: {
+      expected: entries.reduce((s2, e) => s2 + e.first.findings.length, 0),
+      judged: judged.reduce((s2, e) => s2 + e.first.findings.length, 0),
+      confirmed: on3("confirmed"),
+      revised: on3("revised"),
+      undecided: on3("undecided"),
+      added: entries.reduce((s2, e) => s2 + (e.added?.length ?? 0), 0)
+    }
+  };
+}
+function graft(next, folded2, draft, standard, id, flat) {
+  const merge = (rec, stands) => {
+    if (rec.status !== "NC" || stands?.status !== "NC") return rec.findings;
+    const had = new Set(stands.findings.map(findingId));
+    return [...stands.findings, ...rec.findings.filter((f2) => !had.has(findingId(f2)))];
+  };
+  let findings = [];
+  if (isCore(standard)) {
+    const rec = folded2.criteria.find((c) => c.id === id);
+    const was = draft.criteria.find((c) => c.id === id);
+    const stands = next.criteria.find((c) => c.id === id);
+    const proven = was.findings.filter((f2) => isEngines(f2.ruleId) && !f2.advisory);
+    findings = merge(rec, stands);
+    if (rec.status === "NC") findings = [...new Map([...proven, ...findings].map((f2) => [findingId(f2), f2])).values()];
+    const earlier = [...was.earlier ?? [], earlierOf(was, "superseded")];
+    next.criteria = next.criteria.map((c) => c.id === id ? { ...rec, findings, earlier } : c);
+    next.residualRisks = next.residualRisks.filter((r2) => r2.criteriaId !== id);
+    if (rec.status === "manual") next.residualRisks.push({ criteriaId: id, reason: rec.justification ?? "", automatability: automatability(id) ?? "judgment" });
+  } else {
+    const rec = folded2.packAdjudication.criteria.find((c) => c.id === id);
+    const stands = next.packAdjudication?.standard === standard ? next.packAdjudication.criteria.find((c) => c.id === id) : void 0;
+    findings = merge(rec, stands);
+    const pages = rec.status === "NC" ? { ...stands?.pages, ...rec.pages } : rec.pages;
+    const merged = { ...rec, findings, ...pages && Object.keys(pages).length ? { pages } : {} };
+    const others = next.packAdjudication?.standard === standard ? next.packAdjudication.criteria.filter((c) => c.id !== id) : [];
+    next.packAdjudication = { standard, criteria: [...others, merged] };
+  }
+  for (const f2 of findings) {
+    const key2 = findingId(f2);
+    if (flat.has(key2)) continue;
+    flat.add(key2);
+    next.findings.push(f2);
+  }
+}
+function reopenEngines(next, standard, id, why) {
+  if (isCore(standard)) {
+    next.criteria = next.criteria.map((c) => {
+      if (c.id !== id) return c;
+      const { inapplicable: _absence, ...rest } = c;
+      return {
+        ...rest,
+        status: "manual",
+        justification: why,
+        decidedBy: "agent",
+        earlier: [...c.earlier ?? [], earlierOf(c, "withdrawn")]
+      };
+    });
+    next.residualRisks.push({ criteriaId: id, reason: why, automatability: automatability(id) ?? "judgment" });
+    return;
+  }
+  const others = next.packAdjudication?.standard === standard ? next.packAdjudication.criteria.filter((c) => c.id !== id) : [];
+  next.packAdjudication = {
+    standard,
+    criteria: [...others, { id, status: "manual", reason: "undecidable", justification: why, findings: [], decidedBy: "agent" }]
+  };
+}
+function prefillTrial(audit, standard, items, root = ".") {
+  const reading2 = audit.secondReading?.standard === standard ? audit.secondReading : void 0;
+  if (!reading2) return items;
+  const at = (f2, selector) => `${identityFile(f2.file, root)}|${f2.line}|${selector.trim()}`;
+  const now = new Map(
+    finalVerdicts(audit, standard).map((v2) => [
+      v2.id,
+      { status: shownStatus(v2), ids: new Map(v2.occurrences.map((f2) => [at(f2, f2.selectorHint), readingFindingId(f2, root)])) }
+    ])
+  );
+  const read2 = new Map(
+    reading2.entries.map((e) => [
+      e.criterion,
+      {
+        e,
+        on: new Map([
+          ...(e.added ?? []).flatMap((id) => e.decisions.filter((d2) => d2.proposed).map((d2) => [id, d2])),
+          ...e.decisions.flatMap((d2) => d2.findings.map((id) => [id, d2]))
+        ])
+      }
+    ])
+  );
+  return items.map((it) => {
+    const known = read2.get(it.criteriaId);
+    const v2 = now.get(it.criteriaId);
+    if (it.verdict || !known || !v2) return it;
+    const { e, on: on3 } = known;
+    if (e.outcome === "not-judged" || e.result !== v2.status) return it;
+    if (it.kind === "c") {
+      if (e.outcome === "undecided" || e.result === "NC" || e.result === "manual") return it;
+      return { ...it, verdict: "supported", note: e.decisions.map((d3) => d3.reason).join(" ") };
+    }
+    const id = v2.ids.get(at(it, it.selector));
+    const d2 = id === void 0 ? void 0 : on3.get(id);
+    if (!d2 || d2.decision === "undecided") return it;
+    const contested = d2.decision === "revised" && d2.findings.length > 0;
+    return { ...it, verdict: contested ? "refuted" : "supported", note: d2.reason };
+  });
+}
+function readingInProgress(audit, outDir, standard) {
+  const reading2 = audit.secondReading;
+  if (reading2?.standard !== standard) return void 0;
+  try {
+    const file = JSON.parse(readFileSync32(join39(outDir, SECOND_READING_FILE), "utf8"));
+    if (!isSecondReadingFile(file) || file.manifest !== reading2.manifest) return void 0;
+    const now = new Map(finalVerdicts(audit, standard).map((v2) => [v2.id, shownStatus(v2)]));
+    if (reading2.entries.some((e) => now.get(e.criterion) !== e.result)) return void 0;
+    return { draft: JSON.parse(readFileSync32(join39(outDir, FIRST_DRAFT_FILE), "utf8")), ...file.scope ? { scope: readAdjudicationScope(file.scope) } : {} };
+  } catch {
+    return void 0;
+  }
+}
+function readingLedger(ledger, r2, root = ".") {
+  const { pruned, trial = [], folded: folded2, audit } = r2;
+  const repaired = pruned ? pruneLedger(ledger, trial, pruned.reopenedCriteria, pruned.clearedConformities, root, pruned.withdrawn).ledger : ledger;
+  if (!folded2) return repaired;
+  const left = new Map(repaired.entries.map((e) => [e.criteriaId, e]));
+  const fresh = entriesFrom(folded2.adj, folded2.accepted, audit.date, root).map((e) => {
+    const stands = left.get(e.criteriaId);
+    if (e.verdict !== "NC" || stands?.verdict !== "NC" || !stands.findings?.length) return e;
+    const key2 = (f2) => `${identityFile(f2.file, root)}|${f2.line}|${f2.normativeRef}|${(f2.selector ?? "").trim()}`;
+    const had = new Set(stands.findings.map(key2));
+    const pages = { ...stands.pages, ...e.pages };
+    return { ...e, findings: [...stands.findings, ...(e.findings ?? []).filter((f2) => !had.has(key2(f2)))], ...Object.keys(pages).length ? { pages } : {} };
+  });
+  return mergeLedger(repaired, ledger.standard, fresh);
+}
+
 // src/orchestrate.ts
-import { existsSync as existsSync39, mkdirSync as mkdirSync20, readFileSync as readFileSync32, rmSync as rmSync7, writeFileSync as writeFileSync19 } from "fs";
-import { join as join40, resolve as resolve20 } from "path";
+import { existsSync as existsSync40, mkdirSync as mkdirSync21, readFileSync as readFileSync33, rmSync as rmSync7, writeFileSync as writeFileSync20 } from "fs";
+import { join as join41, resolve as resolve20 } from "path";
 
 // src/orchestrate-templates.ts
-import { basename as basename4, join as join39 } from "path";
+import { basename as basename4, join as join40 } from "path";
 
 // src/verdict-rules.ts
 var VERDICT_KINDS = `Rule it (the apply gate is FAIL-CLOSED \u2014 a verdict missing its required field does not fold, and its criterion goes back to \xAB to assess \xBB carrying the refusal):
@@ -75789,10 +76771,14 @@ var ADJUDICATE_SCHEMA = {
             items: CITATION_ITEMS
           },
           testsNotApplicable: TESTS_NOT_APPLICABLE,
+          siteWide: {
+            type: "string",
+            description: "OPTIONAL on an NC with nothing to point at (a page or a mechanism that exists nowhere): the failed test of this criterion, with a justification, citations of where it was looked for, and no findings"
+          },
           reason: { type: ["string", "null"], enum: ["needs-rendered-dom", "undecidable", null], description: "REQUIRED for a still-manual verdict" },
           findings: {
             type: "array",
-            description: "REQUIRED (>=1, groundable) for NC",
+            description: "REQUIRED (>=1, groundable) for NC, unless siteWide names the failed test",
             items: FINDING_ITEMS
           },
           // PER-PAGE OUTCOMES (#197), mirroring the contract's `pages` clause: optional on a
@@ -75846,12 +76832,63 @@ var VERIFY_SCHEMA = {
     }
   }
 };
+var { criteriaId: _criteriaId, ...REVISION } = ADJUDICATE_SCHEMA.properties.verdicts.items.properties;
+var JUDGE_SCHEMA = {
+  type: "object",
+  required: ["entries"],
+  properties: {
+    entries: {
+      type: "array",
+      items: {
+        type: "object",
+        required: ["id", "decisions"],
+        properties: {
+          id: { type: "string" },
+          decisions: {
+            type: "array",
+            description: "Together they cover every cell and every finding of the entry, each of them once",
+            items: {
+              type: "object",
+              required: ["decision", "reason"],
+              properties: {
+                cells: { type: "array", items: { type: "string" }, description: "e.g. 'rgaa:11.1.*@*' or 'rgaa:11.1.2@contact:initial'" },
+                findings: { type: "array", items: { type: "string" }, description: "ids of the entry's proposal.findings" },
+                decision: { enum: ["confirmed", "revised", "undecided"] },
+                reason: { type: "string" },
+                evidence: {
+                  type: "array",
+                  description: "REQUIRED, unless undecided or confirming a criterion left to assess",
+                  items: CITATION_ITEMS
+                },
+                revision: {
+                  type: "object",
+                  description: "With revised on cells: the criterion's new verdict",
+                  required: ["verdict"],
+                  properties: REVISION
+                },
+                normativeRef: { type: "string", description: "With revised on findings: the test they really fail" },
+                severity: { enum: ["bloquant", "majeur", "mineur"] },
+                message: { type: "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+};
 var PHASE_SPECS = {
   adjudicate: {
     role: "adjudicator",
     title: "Adjudicate",
     schema: ADJUDICATE_SCHEMA,
     description: (n) => `Adjudicate the ${n} residual judgment criterion(ia) of an ultra11y audit (fan-out, fail-closed fold)`
+  },
+  judge: {
+    role: "judge",
+    title: "Judge",
+    schema: JUDGE_SCHEMA,
+    description: (n) => `Second reading of ${n} criterion(ia) of an ultra11y first draft, by agents that did not write it`
   },
   "verify-report": {
     role: "refuter",
@@ -75872,7 +76909,7 @@ function toBatches(ids2, batchSize) {
 }
 function phaseWorkflowScript(pb) {
   const spec = phaseSpec(pb.phase);
-  const scriptPath = join39(pb.run, "orchestration", `${pb.phase}.workflow.mjs`);
+  const scriptPath = join40(pb.run, "orchestration", `${pb.phase}.workflow.mjs`);
   const meta2 = { name: `ultra11y-${pb.phase}`, description: spec.description(pb.items), phases: [{ title: spec.title }] };
   return [
     `export const meta = ${JSON.stringify(meta2)}`,
@@ -75880,7 +76917,7 @@ function phaseWorkflowScript(pb) {
     `// NOT a plain Node script: launch via the Workflow tool \u2014 Workflow({ scriptPath: ${JSON.stringify(scriptPath)} }).`,
     `// Emitted by \`ultra11y orchestrate\` from the CURRENT worklist. The worklist is the source`,
     `// of truth: if it changes, re-run \`orchestrate --phase ${pb.phase}\` before launching.`,
-    `// One adapter of ${join39(pb.run, "orchestration", `${pb.phase}.batches.json`)} \u2014 the harness-neutral batches.`,
+    `// One adapter of ${join40(pb.run, "orchestration", `${pb.phase}.batches.json`)} \u2014 the harness-neutral batches.`,
     ``,
     `// Constants for THIS run (injected at emit time; no Date.now/Math.random in this harness).`,
     `const RUN = ${JSON.stringify(pb.run)}`,
@@ -75915,7 +76952,11 @@ function batchPromptMd(pb, b, contract) {
   const briefs = pb.phase === "adjudicate" ? `
 Each criterion's brief \u2014 its official wording, numbered tests and methodology \u2014 is beside the worklist; read it before ruling:
 
-${b.ids.map((id) => `- \`${join39(pb.run, "adjudicate", `${id}.md`)}\``).join("\n")}
+${b.ids.map((id) => `- \`${join40(pb.run, "adjudicate", `${id}.md`)}\``).join("\n")}
+` : pb.phase === "judge" ? `
+Each entry's brief \u2014 what the draft states, the official tests and the evidence \u2014 is beside the worklist; read it before judging:
+
+${b.ids.map((id) => `- \`${join40(pb.run, SECOND_READING_BRIEFS, `${id.slice(id.indexOf(":") + 1)}.md`)}\``).join("\n")}
 ` : "";
   return `# ultra11y ${pb.phase} \u2014 batch ${b.id} (${b.role})
 
@@ -75964,8 +77005,8 @@ There is no fan-out here and no ITEMS selection: you handle EVERY criterion, one
 
 ## Which files \u2014 your prompt decides, and it wins over this document
 
-- **With a shell.** Read \`${join39(runAbs, "ADJUDICATE.todo.json")}\`, fill each item's verdict in place, then fold with the engine the RUNBOOK names (its \`Engine:\` line, \`node <\u2026>/ultra11y.mjs\`): \`<engine> verify --apply ${join39(runAbs, "ADJUDICATE.todo.json")} --in ${join39(runAbs, "audit-latest.json")} --out ${runAbs}\`. Each criterion's brief cites the standard's official page for it; if a wording stays ambiguous and you have a web tool, you MAY read that page to settle it \u2014 never to contradict the vendored text, and a web page is never a \`normativeRef\`.
-- **Without a shell** (CI: Read, Grep, Glob, Edit, Write only). Do NOT open \`ADJUDICATE.todo.json\` or \`ADJUDICATE.md\` \u2014 they run to hundreds of kilobytes and will swamp your context. Read \`${join39(runAbs, "ADJUDICATE.contract.md")}\` once \u2014 the verdict contract every brief points to, with the audited page ids and how to cite a page \u2014 then \`${join39(runAbs, "adjudicate")}/<criteriaId>.md\`, one small brief per criterion carrying its evidence, its decision protocol and its numbered tests. Write your verdicts into \`${join39(runAbs, "ADJUDICATE.verdicts.json")}\` \u2014 the ONLY file you write. Someone else folds; you never run the engine.
+- **With a shell.** Read \`${join40(runAbs, "ADJUDICATE.todo.json")}\`, fill each item's verdict in place, then fold with the engine the RUNBOOK names (its \`Engine:\` line, \`node <\u2026>/ultra11y.mjs\`): \`<engine> verify --apply ${join40(runAbs, "ADJUDICATE.todo.json")} --in ${join40(runAbs, "audit-latest.json")} --out ${runAbs}\`. Each criterion's brief cites the standard's official page for it; if a wording stays ambiguous and you have a web tool, you MAY read that page to settle it \u2014 never to contradict the vendored text, and a web page is never a \`normativeRef\`.
+- **Without a shell** (CI: Read, Grep, Glob, Edit, Write only). Do NOT open \`ADJUDICATE.todo.json\` or \`ADJUDICATE.md\` \u2014 they run to hundreds of kilobytes and will swamp your context. Read \`${join40(runAbs, "ADJUDICATE.contract.md")}\` once \u2014 the verdict contract every brief points to, with the audited page ids and how to cite a page \u2014 then \`${join40(runAbs, "adjudicate")}/<criteriaId>.md\`, one small brief per criterion carrying its evidence, its decision protocol and its numbered tests. Write your verdicts into \`${join40(runAbs, "ADJUDICATE.verdicts.json")}\` \u2014 the ONLY file you write. Someone else folds; you never run the engine.
 
 ## For EACH criterion
 
@@ -75982,7 +77023,7 @@ function ecoRefuterContract(runAbs, verify) {
 
 You are an adversarial skeptic verifying the non-conformities of an ultra11y report. Your job is to try to REFUTE each claim: assume it is wrong until the source proves it.
 
-There is no fan-out here and no ITEMS selection: you handle EVERY entry of \`${join39(runAbs, "VERIFY.todo.json")}\` (a JSON array; each entry has \`n\`, \`criteriaId\`, \`file\`, \`line\`, \`selector\`, \`claim\`), one at a time, writing your verdict into that same file.
+There is no fan-out here and no ITEMS selection: you handle EVERY entry of \`${join40(runAbs, "VERIFY.todo.json")}\` (a JSON array; each entry has \`n\`, \`criteriaId\`, \`file\`, \`line\`, \`selector\`, \`claim\`), one at a time, writing your verdict into that same file.
 
 For EACH entry:
 
@@ -75996,24 +77037,41 @@ For EACH entry:
    An entry may carry \`normativeTreatment\`: the standard has settled how that criterion is ruled. Apply it; never refute a claim because WCAG treats the requirement differently.
 3. \`note\` is REQUIRED \u2014 one line grounded in what you read (quote or paraphrase the decisive code).
 
-Then fold with the engine the RUNBOOK names (its \`Engine:\` line): \`<engine> verify --apply ${join39(runAbs, "VERIFY.todo.json")} --report ${verify.report} ${verify.flags}\` \u2014 the same audit, standard and conformity source the list was generated with, or the claims it covers and the claims the fold expects differ. Without a shell, leave the fold to whoever gave you the file.
+Then fold with the engine the RUNBOOK names (its \`Engine:\` line): \`<engine> verify --apply ${join40(runAbs, "VERIFY.todo.json")} --report ${verify.report} ${verify.flags}\` \u2014 the same audit, standard and conformity source the list was generated with, or the claims it covers and the claims the fold expects differ. Without a shell, leave the fold to whoever gave you the file.
+`;
+}
+var judgeRules = (runAbs) => `For EACH entry:
+
+1. Read \`${join40(runAbs, SECOND_READING_CONTRACT)}\` once, then the entry's brief \`${join40(runAbs, SECOND_READING_BRIEFS)}/<criterion>.md\`: what the draft states, the criterion's official tests and the evidence. Open the files it names; collect nothing new.
+2. Look for what would prove the draft wrong: a counter-example to a C or an NA on every page and state, a non-conformity that does not exist, is filed under the wrong test or misses occurrences, an open criterion the evidence settles, a failure nobody reported.
+3. Give every cell and every finding one decision, \`confirmed\`, \`revised\` or \`undecided\`, with its reason and the evidence you opened. An agreement is not evidence, and the fold refuses a C or an NA the collection does not support. When in doubt, \`undecided\`.`;
+function ecoJudgeContract(runAbs) {
+  return `# Contract: judge (sequential / --eco)
+
+You read again the whole first draft of an ultra11y audit. You must be a NEW session: whoever adjudicated cannot judge its own draft.
+
+You handle EVERY entry of \`${join40(runAbs, SECOND_READING_FILE)}\` whose \`decisions\` is still empty, one at a time, and write its \`decisions\` in that same file. Saving as you go is enough to stop and resume. Fill \`judge\` with your session, model and parameters. Change nothing else in it: the manifest is checked.
+
+${judgeRules(runAbs)}
+
+Then fold with the engine the RUNBOOK names (its \`Engine:\` line): \`<engine> verify --apply ${join40(runAbs, SECOND_READING_FILE)} --in ${join40(runAbs, FIRST_DRAFT_FILE)} --out ${runAbs}\`. Without a shell, leave the fold to whoever gave you the file. Do not edit any other file.
 `;
 }
 function agentContracts(runAbs, opts = {}) {
   const footer = ONE_WRITER_FOOTER.replaceAll("<RUN>", runAbs);
-  const verify = opts.verify ?? { report: "<report.md>", flags: `--in ${join39(runAbs, "audit-latest.json")}` };
-  if (opts.eco) return { adjudicator: ecoAdjudicatorContract(runAbs), refuter: ecoRefuterContract(runAbs, verify) };
+  const verify = opts.verify ?? { report: "<report.md>", flags: `--in ${join40(runAbs, "audit-latest.json")}` };
+  if (opts.eco) return { adjudicator: ecoAdjudicatorContract(runAbs), judge: ecoJudgeContract(runAbs), refuter: ecoRefuterContract(runAbs, verify) };
   return {
     adjudicator: `# Contract: adjudicator
 
 You adjudicate the residual judgment criteria of an ultra11y audit \u2014 the ones the deterministic engine could not decide (alt-text relevance, link purpose in context, reading order\u2026). The ACTIVE STANDARD is recorded in the worklist's \`standard\` field: under a country standard (e.g. \`rgaa\`) the items are that standard's OWN criteria, each carrying its numbered tests \u2014 not WCAG success criteria.
 
-Worklist: \`${join39(runAbs, "ADJUDICATE.todo.json")}\` (an object with \`kind: "adjudication"\` and \`items[]\`). Handle ONLY the criteria whose \`criteriaId\` is named in your prompt (\`ITEMS=<id,\u2026>\`).
+Worklist: \`${join40(runAbs, "ADJUDICATE.todo.json")}\` (an object with \`kind: "adjudication"\` and \`items[]\`). Handle ONLY the criteria whose \`criteriaId\` is named in your prompt (\`ITEMS=<id,\u2026>\`).
 
 For EACH of your criteria:
 
 1. Read its worklist entry for the EVIDENCE: \`evidence[]\` holds source-anchored excerpts (\`file\`, \`line\`, \`selector\`, \`snippet\`) harvested from the audited code \u2014 open the cited files at the cited lines whenever the snippet alone cannot decide.
-1b. Read \`${join39(runAbs, "adjudicate")}/<criteriaId>.md\` for the CRITERION ITSELF \u2014 its official wording, its numbered tests with the standard's own test methodology, the technical note, the particular cases, the glossary terms the tests are defined in terms of and, where the standard has settled one, its normative treatment (binding). The worklist JSON carries none of that: it holds the evidence and the slots your verdict goes into, and ruling on a country standard from the criterion's title alone is how a verdict ends up citing a test it never read. That brief also cites the standard's official page for the criterion: if a wording stays ambiguous and you have a web tool, you MAY read that page to settle it \u2014 never to contradict the vendored text, and a web page is never a \`normativeRef\`.
+1b. Read \`${join40(runAbs, "adjudicate")}/<criteriaId>.md\` for the CRITERION ITSELF \u2014 its official wording, its numbered tests with the standard's own test methodology, the technical note, the particular cases, the glossary terms the tests are defined in terms of and, where the standard has settled one, its normative treatment (binding). The worklist JSON carries none of that: it holds the evidence and the slots your verdict goes into, and ruling on a country standard from the criterion's title alone is how a verdict ends up citing a test it never read. That brief also cites the standard's official page for the criterion: if a wording stays ambiguous and you have a web tool, you MAY read that page to settle it \u2014 never to contradict the vendored text, and a web page is never a \`normativeRef\`.
 2. Rule it (the apply gate is FAIL-CLOSED \u2014 a verdict missing its required field does not fold):
    - \`C\` (conforming) \u2014 REQUIRES \`justification\` explaining why the evidence satisfies the criterion, AND \`citations[]\` naming the evidence you cleared (\`file\`/\`line\` copied VERBATIM from this item's own \`evidence[]\`; an anchor that is not in that list is treated as fabricated), each with the numbered \`tests\` it settles; a test of the criterion that no citation names is listed in \`testsNotApplicable\` with its reason, or the \`C\` is refused. An interaction test cites the capture of the state reached, not the page at rest. A criterion whose \`evidence[]\` is empty cannot be \`C\` at all \u2014 it is \`manual\` (\`undecidable\`), or \`NA\` only if the scope provably contains nothing the criterion is about. No harvested evidence is NOT that proof: a page with content always has a reading order, a focus order, text to space and a layout to reflow or rotate \u2014 an uncited NA is put on trial by \`verify\`.
    - \`NC\` (non-conforming) \u2014 REQUIRES \`findings\`: at least one groundable \`{ file, line, selector?, message, snippet?, severity?, normativeRef }\` pointing at REAL source. The fold re-grounds every finding; an invented file:line is rejected. \`normativeRef\` MUST cite the precise failed test \u2014 under a country standard, one of the item's OWN tests, which its brief lists for you under \xAB tests to rule on \xBB. A WCAG id looks alike, denotes an unrelated test, and is rejected.
@@ -76024,11 +77082,21 @@ For EACH of your criteria:
 
 Return (structured output): \`{ "verdicts": [{ "criteriaId", "verdict", "justification", "citations", "testsNotApplicable", "reason", "findings", "pages" }] }\` \u2014 your ITEMS only, every field grounded in what you actually read, every NC finding carrying its \`normativeRef\`, and every C (plus every evidenced NA) carrying its \`citations\`. \`pages\` is the optional per-page outcomes map (#197) of a decided verdict: keyed by audited page id, each page verdict passing the same gate and citing only that page's own capture or declared sources, a page \`NC\` only under a run-wide \`NC\`, so a page whose subject is clean gets its own \`C\` and a page whose subject fails gets its own \`NC\` while an undecided page stays out of the map. A verdict that clears a criterion without naming what it cleared is refused by the fold; the refusal costs THAT criterion \u2014 which stays \xAB to assess \xBB carrying the reason \u2014 and leaves every other verdict standing. So never guess to fill a gap: an honest \`manual\` is worth more than a verdict the gate throws away.
 ${footer}`,
+    judge: `# Contract: judge
+
+You read again the first draft of an ultra11y audit, which you did not write. The ACTIVE STANDARD is the worklist's \`standard\` field.
+
+Worklist: \`${join40(runAbs, SECOND_READING_FILE)}\`. Handle ONLY the entries whose \`id\` is named in your prompt (\`ITEMS=<id,\u2026>\`).
+
+${judgeRules(runAbs)}
+
+Return (structured output): \`{ "entries": [{ "id", "decisions" }] }\` \u2014 your ITEMS only. The orchestrator copies each \`decisions\` into the entry of the same id, and fills \`judge\` with the session, model and parameters that answered.
+${footer}`,
     refuter: `# Contract: refuter
 
 You are an adversarial skeptic verifying the non-conformities of an ultra11y report. Your job is to try to REFUTE each claim: assume it is wrong until the source proves it.
 
-Worklist: \`${join39(runAbs, "VERIFY.todo.json")}\` (a JSON array; each entry has \`n\`, \`criteriaId\`, \`file\`, \`line\`, \`selector\`, \`claim\`). Handle ONLY the entries whose \`n\` is named in your prompt (\`ITEMS=<n,\u2026>\`).
+Worklist: \`${join40(runAbs, "VERIFY.todo.json")}\` (a JSON array; each entry has \`n\`, \`criteriaId\`, \`file\`, \`line\`, \`selector\`, \`claim\`). Handle ONLY the entries whose \`n\` is named in your prompt (\`ITEMS=<n,\u2026>\`).
 
 For EACH of your entries:
 
@@ -76058,8 +77126,8 @@ function runbookMd(manifest, unrendered = []) {
 > no model in the loop \u2014 then re-emit this runbook:
 >
 > \`\`\`
-> ${engine} scan <url> --runtime local --merge ${join39(runAbs, "audit-latest.json")} --out ${runAbs}
-> ${engine} verify --manual --in ${join39(runAbs, "audit-latest.json")} --out ${runAbs}
+> ${engine} scan <url> --runtime local --merge ${join40(runAbs, "audit-latest.json")} --out ${runAbs}
+> ${engine} verify --manual --in ${join40(runAbs, "audit-latest.json")} --out ${runAbs}
 > ${engine} orchestrate --run ${runAbs}
 > \`\`\`
 >
@@ -76081,16 +77149,17 @@ ${status}
 
 ## The loop (play every role yourself, one item at a time)
 
-1. **Audit** (if not done): \`${cmd("audit")}\` \u2192 \`${join39(runAbs, "audit-latest.json")}\`.
-2. **Adjudicate the residual criteria** \u2014 \`${cmd("adjudicate-worklist")}\` writes \`${join39(runAbs, "ADJUDICATE.todo.json")}\`. For EVERY item, apply \`${join39(runAbs, "orchestration", "agents", "adjudicator.md")}\` yourself (read the evidence, rule C/NC/NA/manual, fill the required justification/findings/reason IN the todo file). Then fold \u2014 gated per verdict, so a refusal costs its own criterion and no other: \`${cmd("adjudicate-fold")}\`. It exits 0 only when the gate refused nothing; any refusal exits 1 with the partial audit still written and a closing \xAB Repli incomplet \xBB line \u2014 the refused criteria (each line names \`criterion <id>\`, and the page when page-scoped) stay to assess: regenerate the worklist from the written audit, rule them again and fold. Add \`--ledger .ultra11y/verdicts/<standard>.json\` to RECORD the verdicts that landed, so CI can replay them without a model (\`verify --apply .ultra11y/verdicts/<standard>.json\` \u2014 on a first run, with no ledger yet at that default path, the replay is a no-op that exits 0); \`--strict\` restores the old all-or-nothing fold.
-3. **Report**: \`${cmd("report")}\`.
-4. **Verify the report's claims** \u2014 \`${cmd("verify-worklist")}\` writes \`${join39(runAbs, "VERIFY.todo.json")}\` (and \`${join39(runAbs, "VERIFY.context.json")}\`, the context it was built from): the report's non-conformities AND the conformities the adjudication cleared in that audit. For EVERY entry, apply \`${join39(runAbs, "orchestration", "agents", "refuter.md")}\` yourself (open file:line, verdict supported/partial/refuted/unsupported + note IN the todo file). Then: \`${cmd("verify-fold")}\`. Generation and apply carry the SAME \`--in\`, \`--standard\` and conformity source (\`--conformities <file>\` / \`--no-conformities\`, if you used one): a list built from another source covers other claims, and \`--max-verify 0\` does not fix that \u2014 regenerate it. \`--no-conformities\` or an explicit \`--max-verify\` makes a PARTIAL trial; do not present it as covering the audit.
-5. **Gate**: \`${cmd("gate")}\` must exit 0 before presenting anything.
-6. **Fix & re-audit**: \`${cmd("fix")}\`, hand-apply the judgment fixes, then loop from step 1 until the gate stays green.
+1. **Audit** (if not done): \`${cmd("audit")}\` \u2192 \`${join40(runAbs, "audit-latest.json")}\`.
+2. **Adjudicate the residual criteria** \u2014 \`${cmd("adjudicate-worklist")}\` writes \`${join40(runAbs, "ADJUDICATE.todo.json")}\`. For EVERY item, apply \`${join40(runAbs, "orchestration", "agents", "adjudicator.md")}\` yourself (read the evidence, rule C/NC/NA/manual, fill the required justification/findings/reason IN the todo file). Then fold \u2014 gated per verdict, so a refusal costs its own criterion and no other: \`${cmd("adjudicate-fold")}\`. It exits 0 only when the gate refused nothing; any refusal exits 1 with the partial audit still written and a closing \xAB Repli incomplet \xBB line \u2014 the refused criteria (each line names \`criterion <id>\`, and the page when page-scoped) stay to assess: regenerate the worklist from the written audit, rule them again and fold. Add \`--ledger .ultra11y/verdicts/<standard>.json\` to RECORD the verdicts that landed, so CI can replay them without a model (\`verify --apply .ultra11y/verdicts/<standard>.json\` \u2014 on a first run, with no ledger yet at that default path, the replay is a no-op that exits 0); \`--strict\` restores the old all-or-nothing fold.
+3. **Judge the whole first draft** \u2014 \`${cmd("judge-worklist")}\` freezes it and writes \`${join40(runAbs, SECOND_READING_FILE)}\`: every criterion, whoever ruled it. A NEW session applies \`${join40(runAbs, "orchestration", "agents", "judge.md")}\`: whoever wrote the draft does not judge it. Then: \`${cmd("judge-fold")}\`. It exits 0 when every expected entry has a usable answer; a partial reading exits 1, names what is missing and stays partial in the report. Run the first command again to go on from there. A complete reading is not a conformity.
+4. **Report**: \`${cmd("report")}\`.
+5. **Verify the report's claims** \u2014 \`${cmd("verify-worklist")}\` writes \`${join40(runAbs, "VERIFY.todo.json")}\` (and \`${join40(runAbs, "VERIFY.context.json")}\`, the context it was built from): the report's non-conformities AND the conformities the adjudication cleared in that audit, those the judge settled already answered. For EVERY other entry, apply \`${join40(runAbs, "orchestration", "agents", "refuter.md")}\` yourself (open file:line, verdict supported/partial/refuted/unsupported + note IN the todo file). Then: \`${cmd("verify-fold")}\`. Generation and apply carry the SAME \`--in\`, \`--standard\` and conformity source (\`--conformities <file>\` / \`--no-conformities\`, if you used one): a list built from another source covers other claims, and \`--max-verify 0\` does not fix that \u2014 regenerate it. \`--no-conformities\` or an explicit \`--max-verify\` makes a PARTIAL trial; do not present it as covering the audit.
+6. **Gate**: \`${cmd("gate")}\` must exit 0 before presenting anything.
+7. **Fix & re-audit**: \`${cmd("fix")}\`, hand-apply the judgment fixes, then loop from step 1 until the gate stays green.
 
 ## With subagents \u2014 the same phases, fanned out
 
-\`orchestrate --run ${runAbs} --phase <p>\` writes \`${join39(runAbs, "orchestration", "<p>.batches.json")}\` (every batch as data: its items, the schema its answer must match, its output path and the fold) and one self-contained prompt per batch under \`${join39(runAbs, "orchestration", "<p>")}/<batch-id>.md\`. On any harness: hand each prompt file VERBATIM to one subagent, save each returned JSON at that batch's \`output\` (\`${join39(runAbs, "orchestration", "out", "<p>")}/<batch-id>.json\`), fill the worklist from those answers yourself, then run the phase's fold above. On Claude Code, \`Workflow({ scriptPath: "${join39(runAbs, "orchestration", "<p>.workflow.mjs")}" })\` dispatches the same batches in one call. You stay the sole writer either way.
+\`orchestrate --run ${runAbs} --phase <p>\` writes \`${join40(runAbs, "orchestration", "<p>.batches.json")}\` (every batch as data: its items, the schema its answer must match, its output path and the fold) and one self-contained prompt per batch under \`${join40(runAbs, "orchestration", "<p>")}/<batch-id>.md\`. On any harness: hand each prompt file VERBATIM to one subagent, save each returned JSON at that batch's \`output\` (\`${join40(runAbs, "orchestration", "out", "<p>")}/<batch-id>.json\`), fill the worklist from those answers yourself, then run the phase's fold above. On Claude Code, \`Workflow({ scriptPath: "${join40(runAbs, "orchestration", "<p>.workflow.mjs")}" })\` dispatches the same batches in one call. You stay the sole writer either way.
 ${batchList(manifest)}`;
 }
 function batchList(manifest) {
@@ -76103,7 +77172,7 @@ ${lines2.join("\n")}
 }
 
 // src/orchestrate.ts
-var PHASES = ["adjudicate", "verify-report"];
+var PHASES = ["adjudicate", "judge", "verify-report"];
 var SMALL_WORKLIST = 3;
 var BATCH_SIZE = 8;
 function runStandard(run) {
@@ -76111,7 +77180,7 @@ function runStandard(run) {
   if (ctx?.standard) return ctx.standard;
   for (const f2 of ["ADJUDICATE.todo.json", "audit-latest.json"]) {
     try {
-      const std = JSON.parse(readFileSync32(join40(run, f2), "utf8")).standard;
+      const std = JSON.parse(readFileSync33(join41(run, f2), "utf8")).standard;
       if (typeof std === "string" && std) return std;
     } catch {
     }
@@ -76122,7 +77191,7 @@ function verifyRunContext(runDir) {
   const run = resolve20(runDir);
   const ctx = readVerifyContext(run);
   const standard = runStandard(run);
-  const flagArgs = ["--in", ctx?.in ?? join40(run, "audit-latest.json")];
+  const flagArgs = ["--in", ctx?.in ?? join41(run, "audit-latest.json")];
   if (standard) flagArgs.push("--standard", standard);
   if (ctx?.conformities.source === "file") flagArgs.push("--conformities", ctx.conformities.path);
   if (ctx?.conformities.source === "disabled") flagArgs.push("--no-conformities");
@@ -76136,30 +77205,41 @@ function verifyRunContext(runDir) {
 var GLOBS_PLACEHOLDER = "<globs>";
 var REPORT_PLACEHOLDER = "<report.md>";
 function engineArgs(run) {
-  const audit = join40(run, "audit-latest.json");
+  const audit = join41(run, "audit-latest.json");
   const v2 = verifyRunContext(run);
   return {
     audit: ["audit", GLOBS_PLACEHOLDER, "--graph", "--out", run],
     "adjudicate-worklist": ["verify", "--manual", "--in", audit, "--out", run],
-    "adjudicate-fold": ["verify", "--apply", join40(run, "ADJUDICATE.todo.json"), "--in", audit, "--out", run],
+    "adjudicate-fold": ["verify", "--apply", join41(run, "ADJUDICATE.todo.json"), "--in", audit, "--out", run],
+    "judge-worklist": ["verify", "--judge", "--in", audit, ...v2.standard ? ["--standard", v2.standard] : [], "--out", run],
+    "judge-fold": ["verify", "--apply", join41(run, SECOND_READING_FILE), "--in", join41(run, FIRST_DRAFT_FILE), "--out", run],
     report: ["report", "--in", audit, "--out", run],
     "verify-worklist": ["verify", "--report", v2.report, ...v2.flagArgs, "--out", run],
-    "verify-fold": ["verify", "--apply", join40(run, "VERIFY.todo.json"), "--report", v2.report, ...v2.flagArgs],
-    gate: ["check", "--report", v2.report, ...v2.standard ? ["--standard", v2.standard] : [], "--semantic", "--verdicts", join40(run, "VERIFY.todo.json")],
+    "verify-fold": ["verify", "--apply", join41(run, "VERIFY.todo.json"), "--report", v2.report, ...v2.flagArgs],
+    gate: ["check", "--report", v2.report, ...v2.standard ? ["--standard", v2.standard] : [], "--semantic", "--verdicts", join41(run, "VERIFY.todo.json")],
     fix: ["fix", GLOBS_PLACEHOLDER, "--write", "--iterate"]
   };
 }
 function renderCommand(engineAbs, args) {
   return `node ${engineAbs} ${args.map((a2) => a2 === GLOBS_PLACEHOLDER ? `"${a2}"` : a2).join(" ")}`;
 }
+function judgeEntries(path) {
+  try {
+    const file = JSON.parse(readFileSync33(path, "utf8"));
+    return isSecondReadingFile(file) ? file.entries.filter((e) => !isAnswered(e)) : void 0;
+  } catch {
+    return void 0;
+  }
+}
+var untried = (it) => !it.verdict;
 function listPhases(runDir, engineAbs) {
   const run = resolve20(runDir);
-  const adjPath = join40(run, "ADJUDICATE.todo.json");
+  const adjPath = join41(run, "ADJUDICATE.todo.json");
   let adjIds = [];
   let adjReady = false;
-  if (existsSync39(adjPath)) {
+  if (existsSync40(adjPath)) {
     try {
-      const f2 = JSON.parse(readFileSync32(adjPath, "utf8"));
+      const f2 = JSON.parse(readFileSync33(adjPath, "utf8"));
       if (f2 && f2.kind === "adjudication" && Array.isArray(f2.items)) {
         adjReady = true;
         adjIds = f2.items.map((i) => i.criteriaId);
@@ -76167,15 +77247,17 @@ function listPhases(runDir, engineAbs) {
     } catch {
     }
   }
-  const verPath = join40(run, "VERIFY.todo.json");
+  const judgePath = join41(run, SECOND_READING_FILE);
+  const entries = judgeEntries(judgePath);
+  const verPath = join41(run, "VERIFY.todo.json");
   let verIds = [];
   let verReady = false;
-  if (existsSync39(verPath)) {
+  if (existsSync40(verPath)) {
     try {
-      const items = JSON.parse(readFileSync32(verPath, "utf8"));
+      const items = JSON.parse(readFileSync33(verPath, "utf8"));
       if (Array.isArray(items)) {
         verReady = true;
-        verIds = items.map((i) => String(i.n));
+        verIds = items.filter(untried).map((i) => String(i.n));
       }
     } catch {
     }
@@ -76192,6 +77274,15 @@ function listPhases(runDir, engineAbs) {
       apply: renderCommand(engineAbs, args["adjudicate-fold"])
     },
     {
+      name: "judge",
+      ready: entries !== void 0,
+      worklist: judgePath,
+      items: entries?.length ?? 0,
+      ids: (entries ?? []).map((e) => e.id),
+      prerequisite: renderCommand(engineAbs, args["judge-worklist"]),
+      apply: renderCommand(engineAbs, args["judge-fold"])
+    },
+    {
       name: "verify-report",
       ready: verReady,
       worklist: verPath,
@@ -76203,15 +77294,17 @@ function listPhases(runDir, engineAbs) {
   ];
 }
 function batchPaths(runDir, phase) {
-  const orch = join40(resolve20(runDir), "orchestration");
-  return { file: join40(orch, `${phase}.batches.json`), promptDir: join40(orch, phase), outDir: join40(orch, "out", phase) };
+  const orch = join41(resolve20(runDir), "orchestration");
+  return { file: join41(orch, `${phase}.batches.json`), promptDir: join41(orch, phase), outDir: join41(orch, "out", phase) };
 }
 function worklistItems2(ph) {
   if (!ph.ready) return [];
+  if (ph.name === "judge") return judgeEntries(ph.worklist) ?? [];
   try {
-    const raw = JSON.parse(readFileSync32(ph.worklist, "utf8"));
+    const raw = JSON.parse(readFileSync33(ph.worklist, "utf8"));
     const items = ph.name === "adjudicate" ? raw.items : raw;
-    return Array.isArray(items) ? items : [];
+    if (!Array.isArray(items)) return [];
+    return ph.name === "verify-report" ? items.filter(untried) : items;
   } catch {
     return [];
   }
@@ -76224,7 +77317,7 @@ function phaseBatches(ph, runDir, engineAbs, batchSize = BATCH_SIZE) {
   const chunks = toBatches(ph.ids, batchSize);
   const width = Math.max(2, String(chunks.length).length);
   const { promptDir, outDir } = batchPaths(run, ph.name);
-  const contract = join40(run, "orchestration", "agents", `${role}.md`);
+  const contract = join41(run, "orchestration", "agents", `${role}.md`);
   return {
     kind: "ultra11y-orchestration-batches",
     schemaVersion: 1,
@@ -76247,8 +77340,8 @@ function phaseBatches(ph, runDir, engineAbs, batchSize = BATCH_SIZE) {
         ids: ids2,
         items: items.slice(i * batchSize, i * batchSize + ids2.length),
         contract,
-        prompt: join40(promptDir, `${id}.md`),
-        output: join40(outDir, `${id}.json`),
+        prompt: join41(promptDir, `${id}.md`),
+        output: join41(outDir, `${id}.json`),
         schema: spec.schema,
         fold: ph.apply
       };
@@ -76261,11 +77354,11 @@ function buildManifest(runDir, engineAbs, batchSize = BATCH_SIZE) {
   const args = engineArgs(run);
   const phases = listPhases(run, engineAbs);
   const v2 = verifyRunContext(run);
-  const audit = join40(run, "audit-latest.json");
-  const adjTodo = join40(run, "ADJUDICATE.todo.json");
-  const verTodo = join40(run, "VERIFY.todo.json");
+  const audit = join41(run, "audit-latest.json");
+  const adjTodo = join41(run, "ADJUDICATE.todo.json");
+  const verTodo = join41(run, "VERIFY.todo.json");
   const placeholder = (f2) => f2 === GLOBS_PLACEHOLDER || f2 === REPORT_PLACEHOLDER;
-  const ready = (inputs) => inputs.every((f2) => placeholder(f2) || existsSync39(f2));
+  const ready = (inputs) => inputs.every((f2) => placeholder(f2) || existsSync40(f2));
   const engine = (id, title, inputs, outputs, exit, next) => ({
     id,
     kind: "engine",
@@ -76285,7 +77378,7 @@ function buildManifest(runDir, engineAbs, batchSize = BATCH_SIZE) {
       kind: "judgment",
       title,
       role,
-      contract: join40(run, "orchestration", "agents", `${role}.md`),
+      contract: join41(run, "orchestration", "agents", `${role}.md`),
       worklist: ph.worklist,
       items: ph.items,
       batches: pb.batches.map((b) => b.ids),
@@ -76300,7 +77393,9 @@ function buildManifest(runDir, engineAbs, batchSize = BATCH_SIZE) {
       next
     };
   };
-  const [adj, ver] = phases;
+  const [adj, jud, ver] = phases;
+  const judTodo = join41(run, SECOND_READING_FILE);
+  const draft = join41(run, FIRST_DRAFT_FILE);
   const verAudit = v2.flagArgs[v2.flagArgs.indexOf("--in") + 1];
   return {
     kind: "ultra11y-orchestration-manifest",
@@ -76326,7 +77421,7 @@ function buildManifest(runDir, engineAbs, batchSize = BATCH_SIZE) {
         "adjudicate-worklist",
         "Adjudication worklist \u2014 the criteria the engine could not decide",
         [audit],
-        [adjTodo, join40(run, "ADJUDICATE.md"), join40(run, "ADJUDICATE.verdicts.json"), join40(run, "ADJUDICATE.contract.md"), join40(run, "adjudicate")],
+        [adjTodo, join41(run, "ADJUDICATE.md"), join41(run, "ADJUDICATE.verdicts.json"), join41(run, "ADJUDICATE.contract.md"), join41(run, "adjudicate")],
         { "0": "worklist written (possibly empty: nothing to adjudicate)", "2": EXIT_USAGE },
         "adjudicate"
       ),
@@ -76335,7 +77430,7 @@ function buildManifest(runDir, engineAbs, batchSize = BATCH_SIZE) {
         adj,
         "adjudicator",
         "Adjudicate \u2014 fill every item's verdict (C/NC/NA/manual)",
-        [adjTodo, join40(run, "ADJUDICATE.contract.md"), join40(run, "adjudicate")],
+        [adjTodo, join41(run, "ADJUDICATE.contract.md"), join41(run, "adjudicate")],
         "adjudicate-fold"
       ),
       engine(
@@ -76346,6 +77441,34 @@ function buildManifest(runDir, engineAbs, batchSize = BATCH_SIZE) {
         {
           "0": "complete fold: the gate refused nothing (manual verdicts and notInWorklist[] are not refusals)",
           "1": "incomplete fold: a refusal \u2014 the partial audit is still written (auditPath), the refused criteria named in rejectedCriteria[] / issues[] stay to assess \u2014 or nothing landed, or --strict and a refusal (nothing written)",
+          "2": EXIT_USAGE
+        },
+        "judge-worklist"
+      ),
+      engine(
+        "judge-worklist",
+        "Second reading \u2014 the manifest of the whole first draft, frozen",
+        [audit],
+        [judTodo, join41(run, SECOND_READING_CONTRACT), join41(run, SECOND_READING_BRIEFS), draft],
+        { "0": "manifest written (on a reading already begun: what is still to judge)", "2": EXIT_USAGE },
+        "judge"
+      ),
+      judgment(
+        "judge",
+        jud,
+        "judge",
+        "Judge \u2014 confirm, revise or leave open every entry, in a session that did not write the draft",
+        [judTodo, join41(run, SECOND_READING_CONTRACT), join41(run, SECOND_READING_BRIEFS)],
+        "judge-fold"
+      ),
+      engine(
+        "judge-fold",
+        "Fold \u2014 the judgment, beside the first draft it is about",
+        [judTodo, draft],
+        [audit],
+        {
+          "0": "complete reading: every expected entry has a usable answer (it says nothing of conformity)",
+          "1": "partial reading: the entries without one are named in notJudged[], the audit is still written and says so \u2014 or the file is about another draft (`refused`), and nothing is written",
           "2": EXIT_USAGE
         },
         "report"
@@ -76362,7 +77485,7 @@ function buildManifest(runDir, engineAbs, batchSize = BATCH_SIZE) {
         "verify-worklist",
         "Trial worklist \u2014 the report's non-conformities and the audit's claimed conformities",
         [v2.report, verAudit],
-        [verTodo, join40(run, "VERIFY.md"), join40(run, "VERIFY.context.json")],
+        [verTodo, join41(run, "VERIFY.md"), join41(run, "VERIFY.context.json")],
         { "0": "worklist written", "2": EXIT_USAGE },
         "verify"
       ),
@@ -76396,8 +77519,8 @@ function buildManifest(runDir, engineAbs, batchSize = BATCH_SIZE) {
 }
 function unrenderedInRun(run) {
   try {
-    const audit = JSON.parse(readFileSync32(join40(run, "audit-latest.json"), "utf8"));
-    const todo = JSON.parse(readFileSync32(join40(run, "ADJUDICATE.todo.json"), "utf8"));
+    const audit = JSON.parse(readFileSync33(join41(run, "audit-latest.json"), "utf8"));
+    const todo = JSON.parse(readFileSync33(join41(run, "ADJUDICATE.todo.json"), "utf8"));
     return unrenderedResidual(audit, todo.items ?? []);
   } catch {
     return [];
@@ -76405,7 +77528,7 @@ function unrenderedInRun(run) {
 }
 function orchestrateRun(runDir, engineAbs, opts = {}) {
   const run = resolve20(runDir);
-  if (!existsSync39(run)) {
+  if (!existsSync40(run)) {
     return { exitCode: 2, written: [], notices: [], errors: [`run dir not found: ${run}`], phases: [] };
   }
   const phases = listPhases(run, engineAbs);
@@ -76432,22 +77555,22 @@ function orchestrateRun(runDir, engineAbs, opts = {}) {
     }
     selected = [ph];
   }
-  const orchDir = join40(run, "orchestration");
-  const agentsDir = join40(orchDir, "agents");
-  mkdirSync20(join40(orchDir, "out"), { recursive: true });
-  mkdirSync20(agentsDir, { recursive: true });
+  const orchDir = join41(run, "orchestration");
+  const agentsDir = join41(orchDir, "agents");
+  mkdirSync21(join41(orchDir, "out"), { recursive: true });
+  mkdirSync21(agentsDir, { recursive: true });
   const written = [];
   const notices = [];
   for (const [name, content] of Object.entries(agentContracts(run, { eco: opts.eco === true, verify: verifyRunContext(run) }))) {
-    const p2 = join40(agentsDir, `${name}.md`);
-    writeFileSync19(p2, content);
+    const p2 = join41(agentsDir, `${name}.md`);
+    writeFileSync20(p2, content);
     written.push(p2);
   }
   const emitted = new Set(opts.eco ? [] : selected.filter((p2) => p2.items > 0).map((p2) => p2.name));
   for (const ph of phases) {
     if (emitted.has(ph.name)) continue;
     const { file, promptDir } = batchPaths(run, ph.name);
-    const stale = [join40(orchDir, `${ph.name}.workflow.mjs`), file, promptDir].filter((f2) => existsSync39(f2));
+    const stale = [join41(orchDir, `${ph.name}.workflow.mjs`), file, promptDir].filter((f2) => existsSync40(f2));
     if (stale.length) {
       for (const f2 of stale) rmSync7(f2, { recursive: true, force: true });
       const why = opts.eco ? "--eco takes the sequential path" : !ph.ready ? "its worklist no longer exists" : ph.items === 0 ? "its worklist is now empty" : `--phase ${opts.phase} emits that phase only`;
@@ -76467,30 +77590,30 @@ function orchestrateRun(runDir, engineAbs, opts = {}) {
       const pb = phaseBatches(ph, run, engineAbs, BATCH_SIZE);
       const paths = batchPaths(run, ph.name);
       rmSync7(paths.promptDir, { recursive: true, force: true });
-      mkdirSync20(paths.promptDir, { recursive: true });
-      mkdirSync20(paths.outDir, { recursive: true });
-      writeFileSync19(paths.file, `${JSON.stringify(pb, null, 2)}
+      mkdirSync21(paths.promptDir, { recursive: true });
+      mkdirSync21(paths.outDir, { recursive: true });
+      writeFileSync20(paths.file, `${JSON.stringify(pb, null, 2)}
 `);
       written.push(paths.file);
       for (const b of pb.batches) {
-        writeFileSync19(b.prompt, batchPromptMd(pb, b, contracts[pb.role] ?? ""));
+        writeFileSync20(b.prompt, batchPromptMd(pb, b, contracts[pb.role] ?? ""));
         written.push(b.prompt);
       }
-      const p2 = join40(orchDir, `${ph.name}.workflow.mjs`);
-      writeFileSync19(p2, phaseWorkflowScript(pb));
+      const p2 = join41(orchDir, `${ph.name}.workflow.mjs`);
+      writeFileSync20(p2, phaseWorkflowScript(pb));
       written.push(p2);
     }
   }
-  const rb = join40(orchDir, "RUNBOOK.md");
-  writeFileSync19(rb, runbookMd(buildManifest(run, engineAbs), unrenderedInRun(run)));
+  const rb = join41(orchDir, "RUNBOOK.md");
+  writeFileSync20(rb, runbookMd(buildManifest(run, engineAbs), unrenderedInRun(run)));
   written.push(rb);
   return { exitCode: 0, written, notices, errors: [], phases };
 }
 
 // src/trial-summary.ts
-import { createHash as createHash11 } from "crypto";
-import { readFileSync as readFileSync33 } from "fs";
-var sha2562 = (path) => createHash11("sha256").update(readFileSync33(path)).digest("hex");
+import { createHash as createHash12 } from "crypto";
+import { readFileSync as readFileSync34 } from "fs";
+var sha2562 = (path) => createHash12("sha256").update(readFileSync34(path)).digest("hex");
 var entry = (it) => ({
   n: it.n,
   kind: it.kind ?? "nc",
@@ -76567,7 +77690,7 @@ function buildTrialSummary(input) {
     (input.pruned && withdrawalLanded(input.pruned.audit, standard, it, dry.withdrawn[it.criteriaId]?.refusals ?? []) ? applied : notApplied).push(entry(it));
   const confirmed = verdicts.filter((it) => !foreign.has(it) && ["supported", "partial"].includes(norm5(it.verdict) ?? "")).map(entry);
   const contestedEngine = verdicts.filter((it) => contested.has(it) && !foreign.has(it)).map(entry);
-  const untried = [
+  const untried2 = [
     ...verdicts.filter((it) => !foreign.has(it) && !["supported", "partial", "refuted", "unsupported"].includes(norm5(it.verdict) ?? "")),
     ...missingItems
   ].map(entry);
@@ -76595,21 +77718,21 @@ function buildTrialSummary(input) {
       confirmed: ids(confirmed),
       withdrawn: ids([...applied, ...notApplied]),
       contested: ids(contestedEngine),
-      untried: ids(untried),
+      untried: ids(untried2),
       foreign: ids(foreignEntries)
     },
     confirmed,
     withdrawals: { applied, notApplied },
     contestedEngine,
-    untried,
+    untried: untried2,
     foreign: foreignEntries,
     coverage,
     application: { ok: r2.unadjudicated + r2.invalid + r2.missing === 0, pruned: input.pruned !== void 0 },
     gate,
-    validated: gate.ok && coverage.complete && contestedEngine.length === 0 && untried.length === 0
+    validated: gate.ok && coverage.complete && contestedEngine.length === 0 && untried2.length === 0
   };
 }
-var T7 = {
+var T8 = {
   fr: {
     title: "Bilan de contre-expertise",
     validated: "**Contre-expertise ex\xE9cut\xE9e, gate s\xE9mantique vert** \u2014 l'audit peut \xEAtre pr\xE9sent\xE9 comme valid\xE9 par la contre-expertise.",
@@ -76688,7 +77811,7 @@ var T7 = {
   }
 };
 function formatTrialSummary(s2, lang = "en") {
-  const t3 = T7[lang] ?? T7.en;
+  const t3 = T8[lang] ?? T8.en;
   const why = [];
   if (!s2.gate.ok) why.push(t3.whyGate(s2.gate.failed));
   if (s2.contestedEngine.length) why.push(t3.whyContested(s2.contestedEngine.length));
@@ -76763,8 +77886,8 @@ ${xs.map(line2).join("\n")}` : t3.none;
 }
 
 // src/journey-run.ts
-import { existsSync as existsSync40, readdirSync as readdirSync10, readFileSync as readFileSync34, rmSync as rmSync8 } from "fs";
-import { join as join41, resolve as resolve21 } from "path";
+import { existsSync as existsSync41, readdirSync as readdirSync10, readFileSync as readFileSync35, rmSync as rmSync8 } from "fs";
+import { join as join42, resolve as resolve21 } from "path";
 var JOURNEY_ENGINE = "axe-core@playwright (journey)";
 var DEFAULT_TIMEOUT = 5e3;
 var MAX_TABS = 250;
@@ -77184,12 +78307,12 @@ async function capture(page, axe, lang, observe) {
 }
 var say = (id, params, lang) => resolveMessage({ message: "", msg: { id, params } }, lang);
 function clearJourneySnapshots(root, name) {
-  const dir = join41(root, PAGES_DIR);
-  if (!existsSync40(dir)) return;
+  const dir = join42(root, PAGES_DIR);
+  if (!existsSync41(dir)) return;
   for (const id of readdirSync10(dir)) {
     try {
-      const meta2 = JSON.parse(readFileSync34(join41(dir, id, "meta.json"), "utf8"));
-      if (meta2.runner === "journey" && meta2.journey?.name === name) rmSync8(join41(dir, id), { recursive: true, force: true });
+      const meta2 = JSON.parse(readFileSync35(join42(dir, id, "meta.json"), "utf8"));
+      if (meta2.runner === "journey" && meta2.journey?.name === name) rmSync8(join42(dir, id), { recursive: true, force: true });
     } catch {
     }
   }
@@ -77269,7 +78392,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
   };
   clearJourneySnapshots(opts.root, journey.name);
   const storageState = journey.storageState ? resolve21(opts.root, journey.storageState) : opts.storageState;
-  if (storageState && !existsSync40(storageState)) return fail(start, `storageState not found: ${storageState}`);
+  if (storageState && !existsSync41(storageState)) return fail(start, `storageState not found: ${storageState}`);
   let startUrl;
   try {
     startUrl = new URL(journey.startUrl, opts.baseUrl).href;
@@ -77546,9 +78669,11 @@ Usage:
   ultra11y verify   --report <md> --in <audit.json> --manual [--out <dir>] [--json]   (adjudicate the manual criteria)
   ultra11y verify   --in <audit.json> --manual [--since <ref>] [--criteria <id,\u2026>] [--pages <id,\u2026>]   (a pull request's review: only what the change can affect, + review.json)
   ultra11y verify   --apply <adjudication.json> --in <audit.json> [--out <dir>]        (fold the adjudication into the audit)
+  ultra11y verify   --judge --in <audit.json> [--since <ref>] [--criteria <id,\u2026>] [--pages <id,\u2026>] --out <dir> [--json]   (second reading of the WHOLE first draft, by another session \u2192 JUDGE.todo.json)
+  ultra11y verify   --apply <JUDGE.todo.json> --in <audit-first-draft.json> --out <dir> [--ledger] [--json]   (fold the judgment, beside the draft)
   ultra11y verify   --apply <VERIFY.todo.json> --report <md> --in <audit.json> --out <dir> --prune   (APPLY the trial: delete refuted non-conformities, send refuted conformities back to \xAB \xE0 \xE9valuer \xBB)
   ultra11y verify   --summary --verdicts <VERIFY.todo.json> --report <md> --in <audit.json> [--pruned <audit.json>] [--out <dir>] [--json]   (read-only bilan of the trial \u2192 TRIAL.md: confirmed, withdrawn/applied, contested engine decisions, coverage, gate)
-  ultra11y orchestrate --run <dir> [--phase adjudicate|verify-report] [--eco] [--list] [--lang auto|en|fr]
+  ultra11y orchestrate --run <dir> [--phase adjudicate|judge|verify-report] [--eco] [--list] [--lang auto|en|fr]
   ultra11y orchestrate --run <dir> --manifest [--json]   (the loop as data: each step's command/argv, inputs, outputs, exit contract, next step \u2014 for any orchestrator)
   ultra11y fix      <globs\u2026 | -> [--write] [--iterate] [--changed | --since <ref> | --staged] [--safe] [--include <glob>] [--exclude <glob>] [--ext <list>] [--only <ids>] [--jsx] [--json] [--lang auto|en|fr]
   ultra11y init     [--hook] [--fail-on blocking|major|minor]
@@ -77665,8 +78790,8 @@ Commands:
              criterion, or only show its subject exists?). A refuted conformity
              sends its criterion back to \xAB to assess \xBB, never to NC.
   orchestrate  Emit the run's multi-agent orchestration from its CURRENT worklists:
-             per ready phase (adjudicate over ADJUDICATE.todo.json, verify-report
-             over VERIFY.todo.json) a harness-neutral <phase>.batches.json, one
+             per ready phase (adjudicate over ADJUDICATE.todo.json, judge over
+             JUDGE.todo.json, verify-report over VERIFY.todo.json) a harness-neutral <phase>.batches.json, one
              self-contained prompt per batch under <phase>/ (hand it verbatim to
              any subagent), and the Claude Code Workflow script rendered from the
              same batches; the agents/<role>.md dispatch contracts, and a
@@ -77934,8 +79059,8 @@ Options:
                      verdict in THIS refresh. Intended for paid adjudication refreshes; the
                      default remains strict so stale exceptions are cleaned from the repo.
   --run <dir>        orchestrate: the run dir holding the worklists (ADJUDICATE.todo.json,
-                     VERIFY.todo.json); artifacts land under <dir>/orchestration/
-  --phase <name>     orchestrate: emit one phase only \u2014 adjudicate | verify-report
+                     JUDGE.todo.json, VERIFY.todo.json); artifacts land under <dir>/orchestration/
+  --phase <name>     orchestrate: emit one phase only \u2014 adjudicate | judge | verify-report
                      (exit 2 with the producing command if its worklist is missing)
   --eco              orchestrate: emit only RUNBOOK.md + agents/*.md (no batches, no workflow) \u2014 the explicit
                      sequential low-token path (also what a no-subagent harness follows)
@@ -78044,8 +79169,17 @@ Options:
                      findings on the changed files, { criterion, file, line, severity, message,
                      remediation }, for inline review comments. \`verify --apply\` re-derives the
                      evidence under the same scope (it is stored in the worklist)
-  --criteria <ids>   verify --manual: only these criteria (comma list, ids of --standard)
-  --pages <ids>      verify --manual: only these audited pages (comma list of page ids) \u2014 other
+  --judge            verify: with --in <audit.json>, freeze the first draft (audit-first-draft.json)
+                     and write JUDGE.todo.json: one entry per criterion, whoever ruled it and
+                     whatever was ruled, with a brief each (judge/<criterion>.md) and one contract
+                     (JUDGE.contract.md). Another session answers confirmed, revised or undecided on
+                     every cell and finding, with the reason and the evidence. Nothing is collected
+                     again. --apply checks the manifest's hash, refuses what the evidence does not
+                     support, and leaves the engine's non-conformities and a human's verdicts in
+                     place. Exit 1 while an entry has no usable answer: the reading stays partial,
+                     and --judge again goes on from there. --since, --criteria and --pages limit it
+  --criteria <ids>   verify --manual, --judge: only these criteria (comma list, ids of --standard)
+  --pages <ids>      verify --manual, --judge: only these audited pages (comma list of page ids) \u2014 other
                      pages' snapshots are not harvested and a verdict's "pages" map may not name them
   --web / --no-web   verify --manual: whether each brief may INVITE a lookup of the
                      criterion's official page (the URL itself is always printed).
@@ -78094,9 +79228,11 @@ Usage :
   ultra11y verify   --report <md> --in <audit.json> --manual [--out <dir>] [--json]   (arbitrer les crit\xE8res manuels)
   ultra11y verify   --in <audit.json> --manual [--since <ref>] [--criteria <id,\u2026>] [--pages <id,\u2026>]   (revue de pull request : seulement ce que le changement peut toucher, + review.json)
   ultra11y verify   --apply <adjudication.json> --in <audit.json> [--out <dir>]        (int\xE9grer l'arbitrage \xE0 l'audit)
+  ultra11y verify   --judge --in <audit.json> [--since <ref>] [--criteria <id,\u2026>] [--pages <id,\u2026>] --out <dir> [--json]   (seconde lecture de TOUT le premier jet, par une autre session \u2192 JUDGE.todo.json)
+  ultra11y verify   --apply <JUDGE.todo.json> --in <audit-first-draft.json> --out <dir> [--ledger] [--json]   (int\xE9grer le jugement, \xE0 c\xF4t\xE9 du premier jet)
   ultra11y verify   --apply <VERIFY.todo.json> --report <md> --in <audit.json> --out <dir> --prune   (APPLIQUER le proc\xE8s : supprimer les non-conformit\xE9s r\xE9fut\xE9es, renvoyer les conformit\xE9s r\xE9fut\xE9es \xAB \xE0 \xE9valuer \xBB)
   ultra11y verify   --summary --verdicts <VERIFY.todo.json> --report <md> --in <audit.json> [--pruned <audit.json>] [--out <dir>] [--json]   (bilan en lecture seule du proc\xE8s \u2192 TRIAL.md : confirm\xE9es, retir\xE9es/appliqu\xE9es, d\xE9cisions du moteur contest\xE9es, couverture, barri\xE8re)
-  ultra11y orchestrate --run <dir> [--phase adjudicate|verify-report] [--eco] [--list] [--lang auto|en|fr]
+  ultra11y orchestrate --run <dir> [--phase adjudicate|judge|verify-report] [--eco] [--list] [--lang auto|en|fr]
   ultra11y orchestrate --run <dir> --manifest [--json]   (la boucle sous forme de donn\xE9es : commande/argv de chaque \xE9tape, entr\xE9es, sorties, contrat de sortie, \xE9tape suivante \u2014 pour tout orchestrateur)
   ultra11y fix      <globs\u2026 | -> [--write] [--iterate] [--changed | --since <ref> | --staged] [--safe] [--include <glob>] [--exclude <glob>] [--ext <list>] [--only <ids>] [--jsx] [--json] [--lang auto|en|fr]
   ultra11y init     [--hook] [--fail-on blocking|major|minor]
@@ -78218,7 +79354,7 @@ Commandes :
              r\xE9fut\xE9e renvoie son crit\xE8re \xAB \xE0 \xE9valuer \xBB, jamais en NC.
   orchestrate  \xC9met l'orchestration multi-agents du run depuis ses listes de travail
              ACTUELLES : pour chaque phase pr\xEAte (adjudicate sur ADJUDICATE.todo.json,
-             verify-report sur VERIFY.todo.json) un <phase>.batches.json neutre vis-\xE0-vis
+             judge sur JUDGE.todo.json, verify-report sur VERIFY.todo.json) un <phase>.batches.json neutre vis-\xE0-vis
              du harnais, un prompt autonome par lot sous <phase>/ (\xE0 transmettre tel quel
              \xE0 n'importe quel sous-agent), et le script Workflow Claude Code rendu depuis
              les m\xEAmes lots ; les contrats de r\xE9partition agents/<role>.md, et un repli
@@ -78500,8 +79636,8 @@ Options :
                      rafra\xEEchissements d'arbitrage payants ; le d\xE9faut reste strict pour que les
                      exceptions p\xE9rim\xE9es soient nettoy\xE9es du d\xE9p\xF4t.
   --run <dir>        orchestrate : le dossier du run contenant les listes de travail (ADJUDICATE.todo.json,
-                     VERIFY.todo.json) ; les artefacts arrivent sous <dir>/orchestration/
-  --phase <name>     orchestrate : n'\xE9mettre qu'une phase \u2014 adjudicate | verify-report
+                     JUDGE.todo.json, VERIFY.todo.json) ; les artefacts arrivent sous <dir>/orchestration/
+  --phase <name>     orchestrate : n'\xE9mettre qu'une phase \u2014 adjudicate | judge | verify-report
                      (sortie en 2 avec la commande productrice si sa liste de travail manque)
   --eco              orchestrate : n'\xE9mettre que RUNBOOK.md + agents/*.md (ni lots, ni workflow) \u2014 la voie
                      s\xE9quentielle explicite \xE9conome en tokens (aussi celle que suit un harnais sans sous-agents)
@@ -78621,8 +79757,18 @@ Options :
                      constats du moteur sur les fichiers modifi\xE9s, { criterion, file, line,
                      severity, message, remediation }, pour des commentaires de revue en ligne.
                      \`verify --apply\` re-d\xE9rive l'\xE9vidence sous la m\xEAme port\xE9e (stock\xE9e dans la liste)
-  --criteria <ids>   verify --manual : seulement ces crit\xE8res (liste s\xE9par\xE9e par des virgules, du --standard)
-  --pages <ids>      verify --manual : seulement ces pages audit\xE9es (identifiants s\xE9par\xE9s par des
+  --judge            verify : avec --in <audit.json>, figer le premier jet (audit-first-draft.json)
+                     et \xE9crire JUDGE.todo.json : une entr\xE9e par crit\xE8re, quel que soit son statut et
+                     qui l'a d\xE9cid\xE9, avec une fiche chacune (judge/<crit\xE8re>.md) et un seul contrat
+                     (JUDGE.contract.md). Une autre session r\xE9pond confirmed, revised ou undecided
+                     sur chaque cellule et chaque constat, avec le motif et les preuves. Rien n'est
+                     collect\xE9 \xE0 nouveau. --apply v\xE9rifie l'empreinte du manifeste, refuse ce que les
+                     preuves n'\xE9tayent pas, et laisse en place les non-conformit\xE9s du moteur et les
+                     verdicts humains. Sortie 1 tant qu'une entr\xE9e n'a pas de r\xE9ponse exploitable : la
+                     lecture reste partielle, et --judge relanc\xE9 la reprend. --since, --criteria et
+                     --pages la limitent
+  --criteria <ids>   verify --manual, --judge : seulement ces crit\xE8res (liste s\xE9par\xE9e par des virgules, du --standard)
+  --pages <ids>      verify --manual, --judge : seulement ces pages audit\xE9es (identifiants s\xE9par\xE9s par des
                      virgules) \u2014 les instantan\xE9s des autres ne sont pas moissonn\xE9s et la table
                      "pages" d'un verdict ne peut pas les nommer
   --web / --no-web   verify --manual : si chaque brief peut INVITER \xE0 consulter la page
@@ -78782,6 +79928,8 @@ var BOOLEAN_FLAGS = /* @__PURE__ */ new Set([
   "prune",
   // `verify --summary`: the read-only bilan of a counter-review (src/trial-summary.ts).
   "summary",
+  // `verify --judge`: the second reading of a whole first draft (src/second-reading.ts).
+  "judge",
   "changed",
   "staged",
   "jsx",
@@ -79046,13 +80194,13 @@ async function cmdAudit(p2) {
   const capturesFlag = typeof p2.flags.captures === "string" && p2.flags.captures ? p2.flags.captures : void 0;
   const capturesDir = capturesFlag ?? CAPTURES_DIR;
   const scopedToDiff = p2.flags.changed === true || p2.flags.staged === true || since !== void 0;
-  const capturesWanted = p2.flags["no-captures"] !== true && !inputs.includes("-") && (capturesFlag !== void 0 || existsSync41(capturesDir));
+  const capturesWanted = p2.flags["no-captures"] !== true && !inputs.includes("-") && (capturesFlag !== void 0 || existsSync42(capturesDir));
   const useCaptures = capturesWanted && !scopedToDiff && !inputs.includes(capturesDir);
-  const pagesWanted = p2.flags["no-captures"] !== true && !inputs.includes("-") && existsSync41(PAGES_DIR);
+  const pagesWanted = p2.flags["no-captures"] !== true && !inputs.includes("-") && existsSync42(PAGES_DIR);
   const usePages = pagesWanted && !scopedToDiff && !inputs.includes(PAGES_DIR);
   const pagesInScope = pagesWanted && !scopedToDiff;
   const documentsGlob = `${DOCUMENTS_DIR}/*.pdf`;
-  const useDocuments = p2.flags["no-pdf"] !== true && !inputs.includes("-") && !scopedToDiff && existsSync41(DOCUMENTS_DIR) && !inputs.includes(documentsGlob) && !inputs.includes(DOCUMENTS_DIR);
+  const useDocuments = p2.flags["no-pdf"] !== true && !inputs.includes("-") && !scopedToDiff && existsSync42(DOCUMENTS_DIR) && !inputs.includes(documentsGlob) && !inputs.includes(DOCUMENTS_DIR);
   const auditInputs = [...inputs, ...useCaptures ? [capturesDir] : [], ...usePages ? [PAGES_DIR] : [], ...useDocuments ? [documentsGlob] : []];
   if (useCaptures)
     console.error(
@@ -79117,10 +80265,10 @@ async function cmdAudit(p2) {
   if (typeof p2.flags.out === "string") {
     const out = p2.flags.out;
     const asFile = out.toLowerCase().endsWith(".json");
-    const target = asFile ? out : join42(out, "audit-latest.json");
+    const target = asFile ? out : join43(out, "audit-latest.json");
     try {
-      mkdirSync21(asFile ? dirname22(out) : out, { recursive: true });
-      writeFileSync20(target, JSON.stringify(document, null, 2) + "\n");
+      mkdirSync22(asFile ? dirname22(out) : out, { recursive: true });
+      writeFileSync21(target, JSON.stringify(document, null, 2) + "\n");
       console.error(lang === "fr" ? `\u2192 audit \xE9crit dans ${target}` : `\u2192 audit written to ${target}`);
     } catch {
     }
@@ -79160,12 +80308,12 @@ async function cmdPagesDiscover(p2) {
     if (!snaps.length) {
       if (p2.flags["routes-only"] === true) {
         console.error(
-          lang === "fr" ? `\u2139\uFE0F ultra11y pages discover : aucun instantan\xE9 sous ${join42(root, PAGES_DIR)} \u2014 aucune route captur\xE9e par des tests E2E \xE0 ajouter \xE0 l'inventaire. Rien n'a \xE9t\xE9 \xE9crit.` : `\u2139\uFE0F ultra11y pages discover: no snapshot under ${join42(root, PAGES_DIR)} \u2014 no route captured by E2E tests to add to the inventory. Nothing was written.`
+          lang === "fr" ? `\u2139\uFE0F ultra11y pages discover : aucun instantan\xE9 sous ${join43(root, PAGES_DIR)} \u2014 aucune route captur\xE9e par des tests E2E \xE0 ajouter \xE0 l'inventaire. Rien n'a \xE9t\xE9 \xE9crit.` : `\u2139\uFE0F ultra11y pages discover: no snapshot under ${join43(root, PAGES_DIR)} \u2014 no route captured by E2E tests to add to the inventory. Nothing was written.`
         );
         return 0;
       }
       console.error(
-        lang === "fr" ? `ultra11y pages discover : aucun instantan\xE9 sous ${join42(root, PAGES_DIR)} \u2014 lancez d'abord vos tests E2E avec checkA11y, ou \`scan --sample\`.` : `ultra11y pages discover: no snapshot under ${join42(root, PAGES_DIR)} \u2014 run your E2E tests with checkA11y first, or \`scan --sample\`.`
+        lang === "fr" ? `ultra11y pages discover : aucun instantan\xE9 sous ${join43(root, PAGES_DIR)} \u2014 lancez d'abord vos tests E2E avec checkA11y, ou \`scan --sample\`.` : `ultra11y pages discover: no snapshot under ${join43(root, PAGES_DIR)} \u2014 run your E2E tests with checkA11y first, or \`scan --sample\`.`
       );
       return 1;
     }
@@ -79387,9 +80535,9 @@ function proposalSummary(lang, proposal, applied) {
   return lang === "fr" ? `${n} page(s) propos\xE9e(s) sur ${proposal.considered} d\xE9couverte(s) \xB7 ${represented}/${proposal.clusters.length} gabarit(s) repr\xE9sent\xE9(s)${proposal.leftOut ? ` (${proposal.leftOut} laiss\xE9(s) par --sample-size)` : ""}${absent ? ` \xB7 sans page : ${absent}` : ""}${applied.kept.length ? ` \xB7 ${applied.kept.length} page(s) d\xE9clar\xE9e(s) conserv\xE9e(s)` : ""}${applied.dropped.length ? ` \xB7 ${applied.dropped.length} retir\xE9e(s)` : ""}` : `${n} page(s) proposed out of ${proposal.considered} discovered \xB7 ${represented}/${proposal.clusters.length} template(s) represented${proposal.leftOut ? ` (${proposal.leftOut} left out by --sample-size)` : ""}${absent ? ` \xB7 no page for: ${absent}` : ""}${applied.kept.length ? ` \xB7 ${applied.kept.length} declared page(s) kept` : ""}${applied.dropped.length ? ` \xB7 ${applied.dropped.length} dropped` : ""}`;
 }
 function persistSample(sample, lang) {
-  const file = join42(process.cwd(), ".ultra11yrc.json");
+  const file = join43(process.cwd(), ".ultra11yrc.json");
   let doc = {};
-  if (existsSync41(file)) {
+  if (existsSync42(file)) {
     try {
       doc = JSON.parse(readText(file));
     } catch {
@@ -79400,7 +80548,7 @@ function persistSample(sample, lang) {
     }
   }
   doc.sample = sample;
-  writeFileSync20(file, `${JSON.stringify(doc, null, 2)}
+  writeFileSync21(file, `${JSON.stringify(doc, null, 2)}
 `);
   return file;
 }
@@ -79519,8 +80667,8 @@ async function cmdPages(p2) {
     console.log(json);
     const outDir2 = typeof p2.flags.out === "string" && p2.flags.out ? p2.flags.out : "";
     if (outDir2) {
-      mkdirSync21(outDir2, { recursive: true });
-      writeFileSync20(join42(outDir2, "pages.json"), `${json}
+      mkdirSync22(outDir2, { recursive: true });
+      writeFileSync21(join43(outDir2, "pages.json"), `${json}
 `);
     }
     return 0;
@@ -79552,27 +80700,27 @@ async function cmdPages(p2) {
   const derived = derivePages(result, scope);
   const split = p2.flags.split === "page";
   const outDir = typeof p2.flags.out === "string" && p2.flags.out ? p2.flags.out : void 0;
-  const shotOf = (id) => pageScreenshot(PAGES_DIR, id) ?? join42(PAGES_DIR, id, "screen.png");
+  const shotOf = (id) => pageScreenshot(PAGES_DIR, id) ?? join43(PAGES_DIR, id, "screen.png");
   const shotsRelative = (fileDir) => {
     const m3 = /* @__PURE__ */ new Map();
     for (const pg of derived) {
-      if (existsSync41(shotOf(pg.id))) m3.set(pg.id, relative17(fileDir, shotOf(pg.id)).split("\\").join("/"));
+      if (existsSync42(shotOf(pg.id))) m3.set(pg.id, relative17(fileDir, shotOf(pg.id)).split("\\").join("/"));
     }
     return m3;
   };
   const shotPaths = (pages) => {
     const m3 = /* @__PURE__ */ new Map();
-    for (const pg of pages) if (existsSync41(shotOf(pg.id))) m3.set(pg.id, shotOf(pg.id));
+    for (const pg of pages) if (existsSync42(shotOf(pg.id))) m3.set(pg.id, shotOf(pg.id));
     return m3;
   };
   const shotsCopiedInto = (dir) => {
     const m3 = /* @__PURE__ */ new Map();
-    const assets = join42(dir, "assets");
+    const assets = join43(dir, "assets");
     for (const pg of derived) {
       const src = shotOf(pg.id);
-      if (!existsSync41(src)) continue;
-      mkdirSync21(assets, { recursive: true });
-      copyFileSync7(src, join42(assets, `${pg.id}.png`));
+      if (!existsSync42(src)) continue;
+      mkdirSync22(assets, { recursive: true });
+      copyFileSync7(src, join43(assets, `${pg.id}.png`));
       m3.set(pg.id, `./assets/${pg.id}.png`);
     }
     return m3;
@@ -79591,7 +80739,7 @@ async function cmdPages(p2) {
   }
   const theme = wantHtml ? themeOf(p2, "pages", projectRootOf(p2), lang) : NEUTRAL_THEME;
   if (!theme) return 2;
-  mkdirSync21(outDir, { recursive: true });
+  mkdirSync22(outDir, { recursive: true });
   const manifest = wantEvidence ? writeEvidence(evidenceScope(result, standard), { outDir, ...evidenceCapsOf(p2) }) : void 0;
   const cropFor = manifest ? (f2) => {
     const c = manifest.crops.get(findingId(f2));
@@ -79600,7 +80748,7 @@ async function cmdPages(p2) {
   if (manifest) {
     const total = evidenceNotice(manifest, null, lang);
     console.error(
-      lang === "fr" ? `ultra11y : ${manifest.totals.imaged} vignette(s) \xE9crite(s) dans ${join42(outDir, "assets")}.` : `ultra11y: ${manifest.totals.imaged} crop(s) written to ${join42(outDir, "assets")}.`
+      lang === "fr" ? `ultra11y : ${manifest.totals.imaged} vignette(s) \xE9crite(s) dans ${join43(outDir, "assets")}.` : `ultra11y: ${manifest.totals.imaged} crop(s) written to ${join43(outDir, "assets")}.`
     );
     for (const line2 of total) console.error(line2);
   }
@@ -79609,8 +80757,8 @@ async function cmdPages(p2) {
     ...manifest ? { evidenceNotice: (id) => evidenceNotice(manifest, id, lang) } : {}
   };
   if (!split) {
-    const file = join42(outDir, `pages-${result.date}.md`);
-    writeFileSync20(file, `${renderPagesDocument(result, derived, { standard, lang, screenshots: shotsCopiedInto(outDir), ...evidenceOpts })}
+    const file = join43(outDir, `pages-${result.date}.md`);
+    writeFileSync21(file, `${renderPagesDocument(result, derived, { standard, lang, screenshots: shotsCopiedInto(outDir), ...evidenceOpts })}
 `);
     const html2 = wantHtml ? emitHtml(result, {
       outDir,
@@ -79630,11 +80778,11 @@ async function cmdPages(p2) {
   const sheet = (id) => `page-${id}.md`;
   const hrefs = new Map(derived.map((pg) => [pg.id, `./${sheet(pg.id)}`]));
   for (const pg of derived) {
-    writeFileSync20(join42(outDir, sheet(pg.id)), `${renderPageDocument(result, pg, { standard, lang, screenshots: shots, ...evidenceOpts })}
+    writeFileSync21(join43(outDir, sheet(pg.id)), `${renderPageDocument(result, pg, { standard, lang, screenshots: shots, ...evidenceOpts })}
 `);
   }
-  const index = join42(outDir, "index.md");
-  writeFileSync20(index, `${renderPagesIndex(result, derived, { standard, lang, hrefs })}
+  const index = join43(outDir, "index.md");
+  writeFileSync21(index, `${renderPagesIndex(result, derived, { standard, lang, hrefs })}
 `);
   const html = wantHtml ? emitHtml(result, {
     outDir,
@@ -79722,7 +80870,7 @@ async function cmdSnapshot(p2) {
           2
         )
       );
-    else if (!snaps.length) console.log(lang === "fr" ? `Aucun instantan\xE9 dans ${join42(root, PAGES_DIR)}.` : `No snapshot in ${join42(root, PAGES_DIR)}.`);
+    else if (!snaps.length) console.log(lang === "fr" ? `Aucun instantan\xE9 dans ${join43(root, PAGES_DIR)}.` : `No snapshot in ${join43(root, PAGES_DIR)}.`);
     else for (const s2 of snaps) console.log(`${s2.meta.id}	${s2.meta.name}	${s2.meta.url}${s2.meta.auth ? "	[auth]" : ""}`);
     return 0;
   }
@@ -79790,7 +80938,7 @@ async function cmdSnapshot(p2) {
     );
     return 1;
   }
-  const result = runAudit({ inputs: [join42(dir, "dom.html")], onWarn: (m3) => console.error(m3) });
+  const result = runAudit({ inputs: [join43(dir, "dom.html")], onWarn: (m3) => console.error(m3) });
   const failOnRaw = p2.flags["fail-on"];
   const failOnParsed = parseFailOn(failOnRaw);
   if (failOnRaw !== void 0 && failOnParsed === null) {
@@ -79963,8 +81111,8 @@ function cmdCriteria(p2) {
 }
 function evidenceScope(result, standard) {
   if (isCore(standard)) return result;
-  const shown2 = new Set(derivePackResults(result, standard).flatMap((d2) => d2.findings.map(findingId)));
-  const keep = (f2) => shown2.has(findingId(f2));
+  const shown3 = new Set(derivePackResults(result, standard).flatMap((d2) => d2.findings.map(findingId)));
+  const keep = (f2) => shown3.has(findingId(f2));
   return { ...result, findings: result.findings.filter(keep), ...result.packFindings ? { packFindings: result.packFindings.filter(keep) } : {} };
 }
 function stampGrouping(result, standard, cmd, lang) {
@@ -80240,8 +81388,8 @@ async function cmdTickets(p2) {
   const ticketsOut = typeof p2.flags.out === "string" && p2.flags.out ? p2.flags.out : void 0;
   let setPath;
   if (ticketsOut) {
-    mkdirSync21(ticketsOut, { recursive: true });
-    setPath = join42(ticketsOut, `issues-${result.date}.json`);
+    mkdirSync22(ticketsOut, { recursive: true });
+    setPath = join43(ticketsOut, `issues-${result.date}.json`);
     const payload = {
       tool: "ultra11y",
       kind: "issues",
@@ -80252,7 +81400,7 @@ async function cmdTickets(p2) {
       count: plan.tickets.length,
       issues: plan.tickets
     };
-    writeFileSync20(setPath, `${JSON.stringify(payload, null, 2)}
+    writeFileSync21(setPath, `${JSON.stringify(payload, null, 2)}
 `);
     if (!json) console.log(setPath);
   }
@@ -80348,8 +81496,8 @@ async function cmdRender(p2) {
   const lang = resolveLang(p2.flags, {});
   if (p2.flags.storybook === true || typeof p2.flags.storybook === "string") {
     const sbDir = p2.positionals[0] ?? "storybook-static";
-    const indexPath = existsSync41(join42(sbDir, "index.json")) ? join42(sbDir, "index.json") : join42(sbDir, "stories.json");
-    if (!existsSync41(indexPath)) {
+    const indexPath = existsSync42(join43(sbDir, "index.json")) ? join43(sbDir, "index.json") : join43(sbDir, "stories.json");
+    if (!existsSync42(indexPath)) {
       console.error(
         lang === "fr" ? `ultra11y render : aucun index Storybook (index.json/stories.json) dans ${sbDir}.` : `ultra11y render: no Storybook index (index.json/stories.json) in ${sbDir}.`
       );
@@ -80359,7 +81507,7 @@ async function cmdRender(p2) {
     const provById = new Map(stories.map((s2) => [s2.id, storyProvenance(s2)]));
     const capturesFlag = typeof p2.flags.captures === "string" && p2.flags.captures ? p2.flags.captures : void 0;
     const htmlDir = capturesFlag ?? sbDir;
-    const htmlFiles = existsSync41(htmlDir) ? discover([htmlDir]).files.filter((f2) => /\.html?$/i.test(f2)) : [];
+    const htmlFiles = existsSync42(htmlDir) ? discover([htmlDir]).files.filter((f2) => /\.html?$/i.test(f2)) : [];
     const outDir = ".ultra11y/captures";
     let attributed = 0;
     let skipped = 0;
@@ -80381,8 +81529,8 @@ async function cmdRender(p2) {
         continue;
       }
       try {
-        mkdirSync21(outDir, { recursive: true });
-        writeFileSync20(join42(outDir, `${hitId}.html`), `${formatCaptureComment(prov)}
+        mkdirSync22(outDir, { recursive: true });
+        writeFileSync21(join43(outDir, `${hitId}.html`), `${formatCaptureComment(prov)}
 ${raw}${raw.endsWith("\n") ? "" : "\n"}`);
         attributed++;
       } catch {
@@ -80404,11 +81552,11 @@ ${raw}${raw.endsWith("\n") ? "" : "\n"}`);
   }
   if (p2.flags.coverage === true) {
     const capturesFlag = typeof p2.flags.captures === "string" && p2.flags.captures ? p2.flags.captures : void 0;
-    const capturesDir = capturesFlag ?? join42(root, ".ultra11y/captures");
+    const capturesDir = capturesFlag ?? join43(root, ".ultra11y/captures");
     const graphExt = [...GRAPH_ONLY_EXT, ...asList(p2.flags.ext) ?? []];
     const sourceFiles = discover([root], { include: asList(p2.flags.include), exclude: asList(p2.flags.exclude), ext: graphExt }).files;
     const graph = buildGraphStreaming(sourceFiles);
-    const capFiles = existsSync41(capturesDir) ? discover([capturesDir]).files : [];
+    const capFiles = existsSync42(capturesDir) ? discover([capturesDir]).files : [];
     const entries = capFiles.map((f2) => ({ file: toPosix2(f2), provenance: parseCaptureProvenance(readText(f2)) }));
     const cov = computeCaptureCoverage(graph, entries);
     if (p2.flags.json) console.log(JSON.stringify(cov, null, 2));
@@ -80417,22 +81565,22 @@ ${raw}${raw.endsWith("\n") ? "" : "\n"}`);
   }
   if (p2.flags.detect !== true) return cmdRenderEngine(p2, root, lang);
   let deps = {};
-  const pkgPath = join42(root, "package.json");
-  if (existsSync41(pkgPath)) {
+  const pkgPath = join43(root, "package.json");
+  if (existsSync42(pkgPath)) {
     try {
       const pkg = JSON.parse(readText(pkgPath));
       deps = { ...pkg.dependencies ?? {}, ...pkg.devDependencies ?? {} };
     } catch {
     }
   }
-  const detection = detectFrameworks(deps, (f2) => existsSync41(join42(root, f2)));
+  const detection = detectFrameworks(deps, (f2) => existsSync42(join43(root, f2)));
   if (p2.flags.json) console.log(JSON.stringify(detection, null, 2));
   else console.log(renderPlan(detection, lang));
   return 0;
 }
 async function cmdRenderEngine(p2, root, lang) {
   const fr2 = lang === "fr";
-  if (!existsSync41(root)) {
+  if (!existsSync42(root)) {
     console.error(fr2 ? `ultra11y render : dossier introuvable : ${root}.` : `ultra11y render: no such directory: ${root}.`);
     return 2;
   }
@@ -80470,7 +81618,7 @@ async function cmdRenderEngine(p2, root, lang) {
     warn: (m3) => console.error(m3),
     onProgress: p2.flags.json ? void 0 : (done, total, id) => console.error(`ultra11y render: snapshot [${done}/${total}] ${id}`)
   }) : void 0;
-  if (!snapshots) rmSync9(join42(root, RENDER_SNAPSHOTS_DIR), { recursive: true, force: true });
+  if (!snapshots) rmSync9(join43(root, RENDER_SNAPSHOTS_DIR), { recursive: true, force: true });
   const snapshotLine = snapshotSummaryLine(snapshots, snapshotsOff, n.rendered, lang);
   if (snapshotLine && p2.flags.json) console.error(snapshotLine);
   const code2 = manifest.units.length > 0 && n.rendered === 0 ? 1 : 0;
@@ -80499,12 +81647,12 @@ async function cmdRenderEngine(p2, root, lang) {
     );
   if (snapshotLine) out.push(snapshotLine);
   out.push(
-    fr2 ? `\u2192 captures dans ${join42(root, CAPTURES_DIR)}, manifeste ${join42(root, RENDER_MANIFEST)}. Puis : \`ultra11y audit\` (depuis ${root}).` : `\u2192 captures in ${join42(root, CAPTURES_DIR)}, manifest ${join42(root, RENDER_MANIFEST)}. Then: \`ultra11y audit\` (from ${root}).`
+    fr2 ? `\u2192 captures dans ${join43(root, CAPTURES_DIR)}, manifeste ${join43(root, RENDER_MANIFEST)}. Puis : \`ultra11y audit\` (depuis ${root}).` : `\u2192 captures in ${join43(root, CAPTURES_DIR)}, manifest ${join43(root, RENDER_MANIFEST)}. Then: \`ultra11y audit\` (from ${root}).`
   );
   console.log(out.join("\n"));
   if (code2)
     console.error(
-      fr2 ? `ultra11y render : aucune unit\xE9 rendue sur ${manifest.units.length} \u2014 chaque raison est dans ${join42(root, RENDER_MANIFEST)} et dans l'audit.` : `ultra11y render: no unit rendered out of ${manifest.units.length} \u2014 every reason is in ${join42(root, RENDER_MANIFEST)} and in the audit.`
+      fr2 ? `ultra11y render : aucune unit\xE9 rendue sur ${manifest.units.length} \u2014 chaque raison est dans ${join43(root, RENDER_MANIFEST)} et dans l'audit.` : `ultra11y render: no unit rendered out of ${manifest.units.length} \u2014 every reason is in ${join43(root, RENDER_MANIFEST)} and in the audit.`
     );
   return code2;
 }
@@ -80640,7 +81788,12 @@ function cmdCheck(p2) {
       );
     }
     if (collection) for (const l of collectionLines(collection, lang)) console.log(l);
-    if (audit) console.log(testRecordLine(testRecord(audit, standard).summary, lang));
+    if (audit) {
+      const record = testRecord(audit, standard);
+      console.log(testRecordLine(record.summary, lang));
+      const again = secondReadingLine(record, lang);
+      if (again) console.log(again);
+    }
     if (renderedGate?.ok) {
       console.log(
         lang === "fr" ? `\u2713 Rendu : ${renderedGate.pagesAudited} page(s) r\xE9ellement audit\xE9e(s) \u2014 les crit\xE8res de rendu ont eu un navigateur.` : `\u2713 Rendered: ${renderedGate.pagesAudited} page(s) actually audited \u2014 the rendering criteria were given a browser.`
@@ -80676,7 +81829,7 @@ function cmdVerify(p2) {
     try {
       raw = readText(apply);
     } catch {
-      if (isDefaultLedgerPath(apply) && !existsSync41(apply)) {
+      if (isDefaultLedgerPath(apply) && !existsSync42(apply)) {
         console.error(
           lang === "fr" ? `\u24D8 ultra11y verify : aucun registre de verdicts en ${apply} (premier passage) \u2014 rien \xE0 rejouer. Le repli \`verify --apply <ADJUDICATE.todo.json> --ledger\` le cr\xE9era.` : `\u24D8 ultra11y verify: no verdict ledger at ${apply} (first run) \u2014 nothing to replay. The fold \`verify --apply <ADJUDICATE.todo.json> --ledger\` will create it.`
         );
@@ -80695,6 +81848,7 @@ function cmdVerify(p2) {
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && parsed.kind === "adjudication") {
       return applyAdjudicationFile(p2, parsed, lang);
     }
+    if (isSecondReadingFile(parsed)) return applySecondReadingFile(p2, parsed, lang);
     if (isLedger(parsed)) {
       return replayLedgerFile(p2, parsed, lang);
     }
@@ -80782,6 +81936,16 @@ function cmdVerify(p2) {
   }
   return cmdVerifyWorklist(p2, lang);
 }
+function prefilledTrial(p2, standard, items) {
+  const inFlag = p2.flags.in;
+  if (typeof inFlag !== "string" || !inFlag || inFlag === "-") return items;
+  try {
+    const audit = unwrapAudit(JSON.parse(readText(inFlag)));
+    return prefillTrial(audit, standard, items, typeof p2.flags.cwd === "string" ? p2.flags.cwd : ".");
+  } catch {
+    return items;
+  }
+}
 function withheldItems(p2, standard, items) {
   const inFlag = p2.flags.in;
   if (typeof inFlag !== "string" || !inFlag || inFlag === "-") return items;
@@ -80859,15 +82023,15 @@ function cmdVerifySummary(p2) {
     return 0;
   }
   const out = typeof p2.flags.out === "string" && p2.flags.out ? p2.flags.out : ".";
-  mkdirSync21(out, { recursive: true });
-  const mdPath = join42(out, "TRIAL.md");
-  writeFileSync20(mdPath, formatTrialSummary(summary, lang));
+  mkdirSync22(out, { recursive: true });
+  const mdPath = join43(out, "TRIAL.md");
+  writeFileSync21(mdPath, formatTrialSummary(summary, lang));
   console.log(
     summary.validated ? lang === "fr" ? `\u2713 Bilan de contre-expertise \u2192 ${mdPath} \u2014 gate s\xE9mantique vert.` : `\u2713 Counter-review summary \u2192 ${mdPath} \u2014 semantic gate green.` : lang === "fr" ? `Bilan de contre-expertise \u2192 ${mdPath} \u2014 audit NON valid\xE9 (gate ${summary.gate.ok ? "vert" : "en \xE9chec"}, ${summary.contestedEngine.length} d\xE9cision(s) moteur contest\xE9e(s), ${summary.untried.length} jamais mise(s) \xE0 l'\xE9preuve, ${summary.foreign.length} \xE9trang\xE8re(s)).` : `Counter-review summary \u2192 ${mdPath} \u2014 audit NOT validated (gate ${summary.gate.ok ? "green" : "failing"}, ${summary.contestedEngine.length} contested engine decision(s), ${summary.untried.length} never tried, ${summary.foreign.length} foreign).`
   );
   return 0;
 }
-function applyPrune(p2, standard, items, lang, untried = []) {
+function applyPrune(p2, standard, items, lang, untried2 = []) {
   const inFlag = p2.flags.in;
   if (typeof inFlag !== "string" || !inFlag || inFlag === "-") {
     console.error(
@@ -80883,12 +82047,12 @@ function applyPrune(p2, standard, items, lang, untried = []) {
     return void 0;
   }
   const root = typeof p2.flags.cwd === "string" ? p2.flags.cwd : ".";
-  const pruned = pruneRefuted(audit, standard, items, lang, untried, root);
+  const pruned = pruneRefuted(audit, standard, items, lang, untried2, root);
   const ledgerFile = ledgerTarget(p2, standard);
   let ledgerRepair;
   if (ledgerFile) {
     let ledger = readLedger(ledgerFile);
-    if (!ledger && !existsSync41(ledgerFile)) {
+    if (!ledger && !existsSync42(ledgerFile)) {
       ledger = emptyLedger(standard);
       console.error(
         lang === "fr" ? `\u26A0 Aucun registre en ${ledgerFile} \u2014 un registre vide est cr\xE9\xE9. Les verdicts d\xE9j\xE0 repli\xE9s n'y figurent pas : repliez-les avec \`verify --apply <ADJUDICATE.todo.json> --ledger\` pour qu'ils soient rejouables.` : `\u26A0 No ledger at ${ledgerFile} \u2014 creating an empty one. Verdicts folded earlier are not in it: fold them with \`verify --apply <ADJUDICATE.todo.json> --ledger\` to make them replayable.`
@@ -80903,8 +82067,8 @@ function applyPrune(p2, standard, items, lang, untried = []) {
     ledgerRepair = pruneLedger(ledger, items, pruned.reopenedCriteria, pruned.clearedConformities, root, pruned.withdrawn);
   }
   const out = typeof p2.flags.out === "string" ? p2.flags.out : ".";
-  mkdirSync21(out, { recursive: true });
-  writeFileSync20(join42(out, "audit-latest.json"), JSON.stringify(auditDocumentFor(pruned.audit, standard, lang), null, 2) + "\n");
+  mkdirSync22(out, { recursive: true });
+  writeFileSync21(join43(out, "audit-latest.json"), JSON.stringify(auditDocumentFor(pruned.audit, standard, lang), null, 2) + "\n");
   if (ledgerFile && ledgerRepair) {
     writeLedger(ledgerFile, ledgerRepair.ledger);
     if (!p2.flags.json)
@@ -80913,11 +82077,11 @@ function applyPrune(p2, standard, items, lang, untried = []) {
       );
   }
   if (!p2.flags.json) {
-    const reopened = [.../* @__PURE__ */ new Set([...pruned.reopenedCriteria, ...pruned.clearedConformities])];
+    const reopened2 = [.../* @__PURE__ */ new Set([...pruned.reopenedCriteria, ...pruned.clearedConformities])];
     console.log(
-      lang === "fr" ? `\u2713 Contre-expertise appliqu\xE9e : ${pruned.removedFindings} non-conformit\xE9(s) supprim\xE9e(s), ${reopened.length} crit\xE8re(s) de retour \xE0 \xAB \xE0 \xE9valuer \xBB${pruned.untriedConformities.length ? ` (dont ${pruned.untriedConformities.length} conformit\xE9(s) jamais mise(s) \xE0 l'\xE9preuve)` : ""}.` : `\u2713 Trial applied: ${pruned.removedFindings} non-conformity(ies) deleted, ${reopened.length} criterion(ia) back to \u201Cto assess\u201D${pruned.untriedConformities.length ? ` (${pruned.untriedConformities.length} of them conformity(ies) never tried)` : ""}.`
+      lang === "fr" ? `\u2713 Contre-expertise appliqu\xE9e : ${pruned.removedFindings} non-conformit\xE9(s) supprim\xE9e(s), ${reopened2.length} crit\xE8re(s) de retour \xE0 \xAB \xE0 \xE9valuer \xBB${pruned.untriedConformities.length ? ` (dont ${pruned.untriedConformities.length} conformit\xE9(s) jamais mise(s) \xE0 l'\xE9preuve)` : ""}.` : `\u2713 Trial applied: ${pruned.removedFindings} non-conformity(ies) deleted, ${reopened2.length} criterion(ia) back to \u201Cto assess\u201D${pruned.untriedConformities.length ? ` (${pruned.untriedConformities.length} of them conformity(ies) never tried)` : ""}.`
     );
-    if (reopened.length) console.log(`  ${reopened.join(", ")}`);
+    if (reopened2.length) console.log(`  ${reopened2.join(", ")}`);
     if (pruned.withdrawnPages.length) {
       console.log(lang === "fr" ? "  Verdicts de page retir\xE9s avec elles :" : "  Page outcomes withdrawn with them:");
       for (const r2 of pruned.withdrawnPages) console.log(`  - ${r2.criterion}${lang === "fr" ? " : " : ": "}${refusalText(r2, lang)}`);
@@ -80994,6 +82158,103 @@ function adjudicationScopeOf(p2, audit, standard, lang) {
   }
   return Object.keys(scope).length ? scope : void 0;
 }
+function auditToJudge(p2, lang) {
+  const inFlag = p2.flags.in;
+  if (typeof inFlag !== "string" || !inFlag) {
+    console.error(
+      lang === "fr" ? "ultra11y verify : la seconde lecture exige --in <audit.json> (le premier jet)." : "ultra11y verify: the second reading requires --in <audit.json> (the first draft)."
+    );
+    return void 0;
+  }
+  try {
+    const audit = unwrapAudit(JSON.parse(readText(inFlag)));
+    if (Array.isArray(audit.criteria)) return audit;
+  } catch {
+  }
+  console.error(M3.fileNotFoundOrInvalid("verify", "--in", inFlag, lang));
+  return void 0;
+}
+function cmdJudge(p2, standard, lang, out) {
+  let audit = auditToJudge(p2, lang);
+  if (!audit) return 2;
+  const cwd = typeof p2.flags.cwd === "string" ? p2.flags.cwd : void 0;
+  const going = readingInProgress(audit, out, standard);
+  const draft = going ? unwrapAudit(going.draft) : audit;
+  const scoping = adjudicationScopeOf(p2, draft, standard, lang);
+  if (scoping === null) return 2;
+  const asked = scoping ? resolveAdjudicationScope(draft, scoping, cwd) : void 0;
+  const resumed = going !== void 0 && (["since", "criteria", "pages"].every((f2) => p2.flags[f2] === void 0) || JSON.stringify(asked) === JSON.stringify(going.scope));
+  const scope = resumed ? going.scope : asked;
+  if (resumed) audit = draft;
+  refreshCollection(audit, cwd);
+  const built = buildSecondReading(audit, { standard, ...cwd ? { cwd } : {}, ...scope ? { scope } : {} });
+  const w2 = writeSecondReading(built, audit, out, lang, cwd);
+  if (!resumed) writeFileSync21(join43(out, FIRST_DRAFT_FILE), JSON.stringify(auditDocumentFor(audit, standard, lang), null, 2) + "\n");
+  const { entries, places: places2, manifest } = built.file;
+  const findings = entries.reduce((n, e) => n + e.proposal.findings.length, 0);
+  const total = finalVerdicts(audit, standard).length;
+  if (p2.flags.json)
+    console.log(
+      JSON.stringify(
+        { ...w2, draftPath: join43(out, FIRST_DRAFT_FILE), manifest, count: entries.length, standard: total, places: places2.length, findings },
+        null,
+        2
+      )
+    );
+  else
+    console.log(
+      lang === "fr" ? `${w2.pending} crit\xE8re(s) \xE0 juger sur ${entries.length} attendu(s)${entries.length < total ? ` (p\xE9rim\xE8tre limit\xE9 : ${total} au r\xE9f\xE9rentiel)` : ""}, ${places2.length} page(s) ou \xE9tat(s), ${findings} constat(s) \u2192 ${w2.todoPath} ; contrat : ${w2.contractPath} ; fiches : ${w2.briefsDir}/` : `${w2.pending} criterion(ia) to judge out of ${entries.length} expected${entries.length < total ? ` (limited scope: the standard has ${total})` : ""}, ${places2.length} page(s) or state(s), ${findings} finding(s) \u2192 ${w2.todoPath}; contract: ${w2.contractPath}; briefs: ${w2.briefsDir}/`
+    );
+  return 0;
+}
+function applySecondReadingFile(p2, file, lang) {
+  const audit = auditToJudge(p2, lang);
+  if (!audit) return 2;
+  if (!isCore(file.standard) && !getPack(file.standard)) {
+    console.error(lang === "fr" ? `ultra11y verify : r\xE9f\xE9rentiel inconnu : ${file.standard}.` : `ultra11y verify: unknown standard: ${file.standard}.`);
+    return 2;
+  }
+  const cwd = typeof p2.flags.cwd === "string" ? p2.flags.cwd : void 0;
+  const ledgerFile = ledgerTarget(p2, file.standard);
+  const ledger = ledgerFile ? readLedger(ledgerFile) : void 0;
+  if (ledgerFile && (existsSync42(ledgerFile) ? ledger?.standard !== file.standard : false)) {
+    console.error(
+      lang === "fr" ? `ultra11y verify : registre --ledger invalide ou d'un autre r\xE9f\xE9rentiel : ${ledgerFile}.` : `ultra11y verify: --ledger file invalid, or for another standard: ${ledgerFile}.`
+    );
+    return 2;
+  }
+  refreshCollection(audit, cwd);
+  const r2 = applySecondReading(audit, file, { ...cwd ? { cwd } : {}, lang });
+  if (!r2.reading) {
+    if (p2.flags.json) console.log(JSON.stringify({ ok: false, refused: r2.refused }, null, 2));
+    else
+      console.error(
+        lang === "fr" ? `\u2717 Seconde lecture refus\xE9e, rien n'est appliqu\xE9 : ${r2.refused}. Reprenez avec \`verify --judge --in <premier jet>\`.` : `\u2717 Second reading refused, nothing is applied: ${r2.refused}. Start again with \`verify --judge --in <first draft>\`.`
+      );
+    return 1;
+  }
+  const out = typeof p2.flags.out === "string" ? p2.flags.out : ".";
+  mkdirSync22(out, { recursive: true });
+  const auditPath = join43(out, "audit-latest.json");
+  writeFileSync21(auditPath, JSON.stringify(auditDocumentFor(r2.audit, file.standard, lang), null, 2) + "\n");
+  if (ledgerFile) writeLedger(ledgerFile, readingLedger(ledger ?? emptyLedger(file.standard), r2, cwd));
+  const { reading: reading2 } = r2;
+  const ok = reading2.status === "complete";
+  const open = reading2.entries.filter((e) => e.outcome === "not-judged");
+  if (p2.flags.json) {
+    const { entries: _entries, earlier: _earlier, ...head } = reading2;
+    console.log(JSON.stringify({ ok, auditPath, ...head, notJudged: open.map((e) => ({ criterion: e.criterion, issues: e.issues })) }, null, 2));
+  } else {
+    for (const i of reading2.issues ?? []) console.error(`\u2717 ${i}`);
+    for (const e of open) console.error(`\u2717 ${e.criterion}${lang === "fr" ? " : non jug\xE9 \u2014 " : ": not judged \u2014 "}${e.issues.join(" ; ")}`);
+    for (const e of reading2.entries) if (e.refusals) console.error(`  \u2717 ${e.criterion}${lang === "fr" ? " : " : ": "}${refusalsText(e.refusals, lang)}`);
+    const c = reading2.criteria;
+    console.log(
+      lang === "fr" ? `${ok ? "\u2713 Seconde lecture compl\xE8te" : "\u26A0 Seconde lecture partielle"} : ${c.confirmed} confirm\xE9(s), ${c.revised} r\xE9vis\xE9(s), ${c.undecided} sans conclusion, ${c.notJudged} non jug\xE9(s), sur ${c.expected} attendu(s) ; ${reading2.findings.added} constat(s) ajout\xE9(s) \u2192 ${auditPath}` : `${ok ? "\u2713 Second reading complete" : "\u26A0 Second reading partial"}: ${c.confirmed} confirmed, ${c.revised} revised, ${c.undecided} with no conclusion, ${c.notJudged} not judged, out of ${c.expected} expected; ${reading2.findings.added} finding(s) added \u2192 ${auditPath}`
+    );
+  }
+  return ok ? 0 : 1;
+}
 function cmdVerifyWorklist(p2, langIn) {
   let lang = langIn;
   const standard = stdOf(p2, "verify");
@@ -81030,9 +82291,9 @@ function cmdVerifyWorklist(p2, langIn) {
     const pageInScope = scopedPageFilter(scope);
     const auditedPages = pagesOf(audit).filter((pg) => !pageInScope || pageInScope(pg.id)).map(({ id, name, url }) => ({ id, name, url }));
     const w2 = writeAdjudication(adjItems, out, { standard, auditDate: audit.date, lang, unrendered, web, pages: auditedPages, ...scope ? { scope } : {} });
-    const reviewPath = scope?.diff ? join42(out, REVIEW_FILE) : void 0;
+    const reviewPath = scope?.diff ? join43(out, REVIEW_FILE) : void 0;
     const review = scope?.diff ? buildReview(audit, scope.diff, { standard, lang, ...cwd ? { cwd } : {} }) : void 0;
-    if (reviewPath && review) writeFileSync20(reviewPath, JSON.stringify(review, null, 2) + "\n");
+    if (reviewPath && review) writeFileSync21(reviewPath, JSON.stringify(review, null, 2) + "\n");
     if (scope && scoped) {
       const what = [
         scope.diff ? lang === "fr" ? `diff${scope.diff.since ? ` depuis ${scope.diff.since}` : ""} (${scope.diff.changed.length} fichier(s), ${scope.affectedPages?.length ?? 0} page(s) touch\xE9e(s))` : `diff${scope.diff.since ? ` since ${scope.diff.since}` : ""} (${scope.diff.changed.length} file(s), ${scope.affectedPages?.length ?? 0} page(s) reached)` : "",
@@ -81092,6 +82353,7 @@ function cmdVerifyWorklist(p2, langIn) {
     );
     return 0;
   }
+  if (p2.flags.judge === true) return cmdJudge(p2, standard, lang, out);
   const rep = p2.flags.report;
   if (typeof rep !== "string" || !rep) {
     console.error(
@@ -81121,7 +82383,7 @@ function cmdVerifyWorklist(p2, langIn) {
   const conformities = trial.claims;
   const cItems = buildConformityWorklist(conformities, ncItems.length, cMax);
   const cAll = Number.isFinite(cMax) ? buildConformityWorklist(conformities, 0, Number.POSITIVE_INFINITY).length : cItems.length;
-  const items = [...ncItems, ...cItems];
+  const items = prefilledTrial(p2, standard, [...ncItems, ...cItems]);
   const droppedNc = ncAll - ncItems.length;
   const droppedC = cAll - cItems.length;
   if (droppedNc > 0 || droppedC > 0)
@@ -81179,7 +82441,7 @@ function conformityTrial(p2, standard, lang) {
   }
   const path = named3 ?? ledgerPath(standard);
   const source = { source: named3 ? "file" : "ledger", path: resolve22(path) };
-  if (!existsSync41(path)) {
+  if (!existsSync42(path)) {
     if (named3) {
       console.error(
         lang === "fr" ? `ultra11y verify : fichier --conformities introuvable : ${named3}.` : `ultra11y verify: --conformities file not found: ${named3}.`
@@ -81233,11 +82495,11 @@ function stampCollection(audit, root) {
   withholdClosures(audit);
 }
 function capturesRoot(audit) {
-  if (existsSync41(PAGES_DIR)) return ".";
+  if (existsSync42(PAGES_DIR)) return ".";
   for (const input of audit.scope.inputs) {
     const at = input.replace(/\\/g, "/").lastIndexOf(PAGES_DIR);
     const root = at < 0 ? input : input.slice(0, at) || ".";
-    if (existsSync41(join42(root, PAGES_DIR))) return root;
+    if (existsSync42(join43(root, PAGES_DIR))) return root;
   }
   return ".";
 }
@@ -81284,9 +82546,9 @@ function replayLedgerFile(p2, ledger, lang) {
     return 1;
   }
   const out = typeof p2.flags.out === "string" ? p2.flags.out : ".";
-  mkdirSync21(out, { recursive: true });
-  const auditPath = join42(out, "audit-latest.json");
-  writeFileSync20(auditPath, `${JSON.stringify(auditDocumentFor(r2.audit, standard, lang), null, 2)}
+  mkdirSync22(out, { recursive: true });
+  const auditPath = join43(out, "audit-latest.json");
+  writeFileSync21(auditPath, `${JSON.stringify(auditDocumentFor(r2.audit, standard, lang), null, 2)}
 `);
   if (p2.flags.json)
     console.log(
@@ -81346,9 +82608,9 @@ function reportDuplicateCharges(list2, lang) {
 }
 function reportNotInWorklist(ids2, lang) {
   if (!ids2.length) return;
-  const shown2 = ids2.slice(0, 40).join(", ") + (ids2.length > 40 ? ` \u2026 +${ids2.length - 40}` : "");
+  const shown3 = ids2.slice(0, 40).join(", ") + (ids2.length > 40 ? ` \u2026 +${ids2.length - 40}` : "");
   console.error(
-    lang === "fr" ? `\u2139 ${ids2.length} crit\xE8re(s) hors de la liste \u2014 absent(s) de ce fichier, rien n'a \xE9t\xE9 refus\xE9 ; ils restent \xE0 \xE9valuer : ${shown2}` : `\u2139 ${ids2.length} criterion(ia) not in this worklist \u2014 absent from this file, nothing was refused; they stay to assess: ${shown2}`
+    lang === "fr" ? `\u2139 ${ids2.length} crit\xE8re(s) hors de la liste \u2014 absent(s) de ce fichier, rien n'a \xE9t\xE9 refus\xE9 ; ils restent \xE0 \xE9valuer : ${shown3}` : `\u2139 ${ids2.length} criterion(ia) not in this worklist \u2014 absent from this file, nothing was refused; they stay to assess: ${shown3}`
   );
 }
 function reportOpenPages(refusals, lang) {
@@ -81403,9 +82665,9 @@ function applyAdjudicationFile(p2, adj, lang) {
   if (!p2.flags.json) reportNotInWorklist(r2.notInWorklist, lang);
   if (!p2.flags.json) reportDuplicateCharges(r2.duplicateCharges, lang);
   const out = typeof p2.flags.out === "string" ? p2.flags.out : ".";
-  mkdirSync21(out, { recursive: true });
-  const auditPath = join42(out, "audit-latest.json");
-  writeFileSync20(auditPath, JSON.stringify(auditDocumentFor(r2.audit, adj.standard, lang), null, 2) + "\n");
+  mkdirSync22(out, { recursive: true });
+  const auditPath = join43(out, "audit-latest.json");
+  writeFileSync21(auditPath, JSON.stringify(auditDocumentFor(r2.audit, adj.standard, lang), null, 2) + "\n");
   const ledgerOut = ledgerTarget(p2, adj.standard);
   if (ledgerOut) {
     const blind = unreadableCaptures(r2.audit);
@@ -81668,7 +82930,7 @@ async function cmdJourney(p2) {
       lang
     );
     if (result.snapshots.length) {
-      const doms = result.snapshots.map((id) => join42(root, PAGES_DIR, id, "dom.html")).filter((f2) => existsSync41(f2));
+      const doms = result.snapshots.map((id) => join43(root, PAGES_DIR, id, "dom.html")).filter((f2) => existsSync42(f2));
       if (doms.length) merged = mergeSnapshotAudit(merged, runAudit({ inputs: doms, onWarn: (m3) => console.error(m3) }));
       reportMergedCaptures(merged, discover(merged.scope.inputs).files);
       const scope = pagesKept(merged, pageScopesFrom(readSnapshots(root)), root);
@@ -81682,14 +82944,14 @@ async function cmdJourney(p2) {
     if (journeys) merged.scope.journeys = journeys;
     stampCollection(merged, root);
     const out = typeof p2.flags.out === "string" ? p2.flags.out : "audits";
-    mkdirSync21(out, { recursive: true });
+    mkdirSync22(out, { recursive: true });
     const doc = auditDocumentFor(merged, standard, lang);
-    writeFileSync20(join42(out, "audit-latest.json"), `${JSON.stringify(doc, null, 2)}
+    writeFileSync21(join43(out, "audit-latest.json"), `${JSON.stringify(doc, null, 2)}
 `);
     if (p2.flags.json) console.log(JSON.stringify({ journeys: result.records, ...doc }, null, 2));
     else
       console.log(
-        lang === "fr" ? `Parcours fusionn\xE9s \u2192 ${join42(out, "audit-latest.json")} (${result.snapshots.length} \xE9tat(s) de page dans ${PAGES_DIR}/, bilan dans ${JOURNEY_RUNS_FILE}).` : `Journeys merged \u2192 ${join42(out, "audit-latest.json")} (${result.snapshots.length} page state(s) in ${PAGES_DIR}/, run record in ${JOURNEY_RUNS_FILE}).`
+        lang === "fr" ? `Parcours fusionn\xE9s \u2192 ${join43(out, "audit-latest.json")} (${result.snapshots.length} \xE9tat(s) de page dans ${PAGES_DIR}/, bilan dans ${JOURNEY_RUNS_FILE}).` : `Journeys merged \u2192 ${join43(out, "audit-latest.json")} (${result.snapshots.length} page state(s) in ${PAGES_DIR}/, run record in ${JOURNEY_RUNS_FILE}).`
       );
   } else if (p2.flags.json) console.log(JSON.stringify({ journeys: result.records, snapshots: result.snapshots, findings: result.findings }, null, 2));
   else
@@ -81777,7 +83039,7 @@ async function cmdScan(p2) {
   const mergeAudit = peekMergeAudit(p2.flags.merge);
   const lang = resolveLang(p2.flags, mergeAudit ? { audit: mergeAudit, standard } : { standard });
   for (const target of p2.positionals.filter((a2) => a2 !== "-")) {
-    if (/^https?:\/\//i.test(target) || existsSync41(target)) continue;
+    if (/^https?:\/\//i.test(target) || existsSync42(target)) continue;
     console.error(
       lang === "fr" ? `ultra11y scan : fichier introuvable (file not found) : ${target}. Passez une URL http(s):// ou un fichier HTML existant.` : `ultra11y scan: File not found: ${target}. Pass an http(s):// URL or an existing HTML file.`
     );
@@ -82085,7 +83347,7 @@ async function cmdScan(p2) {
     }
     let merged = mergeDynamic(audit, dynamic, lang);
     if (dynamic.snapshots?.length) {
-      const doms = dynamic.snapshots.map((id) => join42(snapshotRoot ?? ".", PAGES_DIR, id, "dom.html")).filter((f2) => existsSync41(f2));
+      const doms = dynamic.snapshots.map((id) => join43(snapshotRoot ?? ".", PAGES_DIR, id, "dom.html")).filter((f2) => existsSync42(f2));
       if (doms.length) {
         const snapAudit = runAudit({ inputs: [...doms, ...documentFiles], onWarn: (m3) => console.error(m3) });
         merged = mergeSnapshotAudit(merged, snapAudit);
@@ -82106,9 +83368,9 @@ async function cmdScan(p2) {
     });
     if (snapshotRoot !== void 0) stampCollection(merged, snapshotRoot);
     else withholdClosures(merged);
-    mkdirSync21(out, { recursive: true });
+    mkdirSync22(out, { recursive: true });
     const mergedDocument = auditDocumentFor(merged, standard, lang);
-    writeFileSync20(join42(out, "audit-latest.json"), JSON.stringify(mergedDocument, null, 2) + "\n");
+    writeFileSync21(join43(out, "audit-latest.json"), JSON.stringify(mergedDocument, null, 2) + "\n");
     if (p2.flags.json)
       console.log(
         JSON.stringify(
@@ -82124,7 +83386,7 @@ async function cmdScan(p2) {
       );
     else {
       console.log(
-        lang === "fr" ? `Audit statique + dynamique fusionn\xE9 \u2192 ${join42(out, "audit-latest.json")} (${pageCounts(runTally(merged, standard), lang)}, ${merged.findings.length} constats ; ${conformityText(conformityStatus(merged, standard), lang)}).` : `Static + dynamic audit merged \u2192 ${join42(out, "audit-latest.json")} (${pageCounts(runTally(merged, standard), lang)}, ${merged.findings.length} findings; ${conformityText(conformityStatus(merged, standard), lang)}).`
+        lang === "fr" ? `Audit statique + dynamique fusionn\xE9 \u2192 ${join43(out, "audit-latest.json")} (${pageCounts(runTally(merged, standard), lang)}, ${merged.findings.length} constats ; ${conformityText(conformityStatus(merged, standard), lang)}).` : `Static + dynamic audit merged \u2192 ${join43(out, "audit-latest.json")} (${pageCounts(runTally(merged, standard), lang)}, ${merged.findings.length} findings; ${conformityText(conformityStatus(merged, standard), lang)}).`
       );
       if (dynamic.snapshots?.length)
         console.log(
@@ -82289,7 +83551,7 @@ function cmdOrchestrate(p2) {
   }
   const engineAbs = realpathSync9(fileURLToPath5(import.meta.url));
   if (p2.flags.list === true) {
-    if (!existsSync41(runFlag)) {
+    if (!existsSync42(runFlag)) {
       console.error(M3.runDirNotFound(runFlag, lang));
       return 2;
     }
@@ -82297,7 +83559,7 @@ function cmdOrchestrate(p2) {
     return 0;
   }
   if (p2.flags.manifest === true) {
-    if (!existsSync41(runFlag)) {
+    if (!existsSync42(runFlag)) {
       console.error(M3.runDirNotFound(runFlag, lang));
       return 2;
     }
@@ -82329,7 +83591,7 @@ function cmdOrchestrate(p2) {
     );
   } else {
     console.log(
-      lang === "fr" ? `Suivez ${join42(runFlag, "orchestration", "RUNBOOK.md")} s\xE9quentiellement (chemin \xE9co).` : `Follow ${join42(runFlag, "orchestration", "RUNBOOK.md")} sequentially (the eco path).`
+      lang === "fr" ? `Suivez ${join43(runFlag, "orchestration", "RUNBOOK.md")} s\xE9quentiellement (chemin \xE9co).` : `Follow ${join43(runFlag, "orchestration", "RUNBOOK.md")} sequentially (the eco path).`
     );
   }
   if (p2.flags.phase === void 0 && workflows.length === 0 && p2.flags.eco !== true) {
@@ -82351,7 +83613,7 @@ async function cmdServe(p2) {
   }
   const auditsDir = typeof p2.flags.in === "string" && p2.flags.in ? p2.flags.in : "audits";
   const root = typeof p2.flags.root === "string" && p2.flags.root ? p2.flags.root : ".";
-  if (!existsSync41(auditsDir)) {
+  if (!existsSync42(auditsDir)) {
     console.error(
       resolveLang(p2.flags) === "fr" ? `ultra11y serve : dossier d'audits introuvable : ${auditsDir} (lancez d'abord \`audit \u2026 --out ${auditsDir}\`, ou passez --in <dir>).` : `ultra11y serve: audits directory not found: ${auditsDir} (run \`audit \u2026 --out ${auditsDir}\` first, or pass --in <dir>).`
     );

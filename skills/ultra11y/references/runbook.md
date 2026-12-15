@@ -31,6 +31,14 @@ node scripts/ultra11y.mjs verify --apply audits/ADJUDICATE.todo.json --in audits
 # The worklist is authoritative. A run-wide NC may be present because other page cells remain
 # open: every emitted item gets one grounded verdict, or an explicit manual reason.
 
+# 3b. Another session judges the WHOLE first draft, the engine's verdicts included. Same captures.
+node scripts/ultra11y.mjs verify --judge --in audits/audit-latest.json --standard rgaa --out audits
+node scripts/ultra11y.mjs orchestrate --run audits --phase judge           # batches + prompts for subagents (optional)
+#   … every entry of audits/JUDGE.todo.json gets its decisions …
+node scripts/ultra11y.mjs verify --apply audits/JUDGE.todo.json --in audits/audit-first-draft.json \
+  --out audits --ledger
+# Exit 1 = partial: run --judge again, only the entries without an answer are left.
+
 # 4. A second reader puts those claims on trial, and the outcome is APPLIED.
 node scripts/ultra11y.mjs report --in audits/audit-latest.json --standard rgaa --out audits
 node scripts/ultra11y.mjs verify --report audits/<report>.md --in audits/audit-latest.json --out audits --max-verify 0

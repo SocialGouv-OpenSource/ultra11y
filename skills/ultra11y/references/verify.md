@@ -147,6 +147,11 @@ revient à « à évaluer ». Le seul NA qui n’est PAS mis à l’épreuve est
 moteur prouve déjà — chaque sujet du critère est une espèce d’élément (`<img>`, `<table>`, un contrôle
 de formulaire…) et aucune n’existe nulle part dans le périmètre.
 
+**Ce que la seconde lecture a tranché n’est pas redemandé.** Après un `verify --judge` replié
+(`references/judgment.md`), la liste arrive avec ces affirmations déjà remplies, le motif du juge en
+note. Une non-conformité du moteur qu’il conteste y est `refuted` : elle tient, et le garde-fou reste
+rouge tant que la règle n’est pas corrigée ou qu’un humain n’a pas tranché.
+
 ### Le bilan de contre-vérification — `verify --summary`
 
 ```

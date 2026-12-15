@@ -31,6 +31,9 @@ import { dirname, extname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadReference, serveReference } from "../scripts/reference-corpus.mjs";
+import type { SecondReadingFile } from "../src/second-reading.js";
+import { unwrapAudit } from "../src/standards/document.js";
+import type { AuditResult } from "../src/types.js";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = join(REPO, "scripts", "ultra11y.mjs");
@@ -187,6 +190,19 @@ function walk(rel: string): string[] {
     const child = join(rel, name);
     return statSync(join(project, child)).isDirectory() ? walk(child) : [child];
   });
+}
+
+/** A judge who upholds the whole first draft, on the root element of one capture. */
+function uphold(file: string): void {
+  const todo = readJson<SecondReadingFile>(file);
+  const at = `.ultra11y/pages/${todo.places.find((p) => p.page)!.page}/dom.html`;
+  const line = read(at)
+    .split("\n")
+    .findIndex((l) => /<html/i.test(l));
+  const evidence = [{ file: at, line: line + 1, selector: "html", snippet: read(at).match(/<html[^>]*>/i)![0] }];
+  for (const e of todo.entries)
+    e.decisions = [{ cells: [`rgaa:${e.criterion}.*@*`], findings: e.proposal.findings.map((f) => f.id), decision: "confirmed", reason: "Relu.", evidence }];
+  writeFileSync(join(project, file), JSON.stringify(todo));
 }
 
 // ── The scripted auditor ────────────────────────────────────────────────────────────────
@@ -409,6 +425,31 @@ describe("the full RGAA audit, end to end on a fixture application (references/f
         ]);
         expect(fold).toMatch(/verdict\(s\) enregistré\(s\) au registre/);
         expect(fold).not.toMatch(/✗/);
+
+        // 3b. Another session judges the whole first draft, on the same captures. Beside the chain,
+        // which goes on from the adjudicated audit: this judge is a script that upholds everything.
+        const judged = await step(["verify", "--judge", "--in", "audits/audit-latest.json", "--standard", "rgaa", "--lang", "fr", "--out", "audits-judge"]);
+        expect(judged).toContain("106 critère(s) à juger sur 106 attendu(s)");
+        uphold("audits-judge/JUDGE.todo.json");
+        const reading = JSON.parse(
+          await step([
+            "verify",
+            "--apply",
+            "audits-judge/JUDGE.todo.json",
+            "--in",
+            "audits-judge/audit-first-draft.json",
+            "--lang",
+            "fr",
+            "--out",
+            "audits-judge",
+            "--json",
+          ]),
+        ) as { ok: boolean; criteria: Record<string, number>; cells: Record<string, number> };
+        expect(reading).toMatchObject({ ok: true, criteria: { expected: 106, standard: 106, confirmed: 106, notJudged: 0 } });
+        expect(reading.cells.judged).toBe(reading.cells.expected);
+        // What the draft left open is still open: reading it again grants nothing.
+        const { entries } = (unwrapAudit(readJson("audits-judge/audit-latest.json")) as AuditResult).secondReading!;
+        expect(entries.filter((e) => e.result !== e.first.status).map((e) => e.criterion)).toEqual([]);
 
         // 4. Challenge the claims: the adversarial trial, applied with --prune.
         await step(["report", "--in", "audits/audit-latest.json", "--standard", "rgaa", "--lang", "fr", "--out", "audits"]);
