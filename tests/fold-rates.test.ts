@@ -14,6 +14,7 @@ import { main } from "../src/cli.js";
 import { conformityStatus, runTally } from "../src/conformity.js";
 import { automaticPassRate } from "../src/rates.js";
 import { jsonRates } from "../src/report.js";
+import { testRecord } from "../src/test-record.js";
 import { derivePackResults } from "../src/standards/index.js";
 import { citing, markupDecides } from "./clearing.js";
 
@@ -39,6 +40,7 @@ describe("jsonRates", () => {
       conformanceRatePct: null,
       conformity: conformityStatus(audit, "rgaa"),
       criteria: { ...runTally(audit, "rgaa"), total: 106 },
+      testRecord: testRecord(audit, "rgaa").summary,
     });
   });
 });

@@ -45,6 +45,8 @@ import type { AuditResult, Auditor, DecidedBy, Finding, Lang, PageResult, Status
 import { automaticPassRate, conformanceRate, type ConformanceRate, type Tally, tallyRows } from "./rates.js";
 import { type ConformityStatus, conformityNotice, conformityStatus, isHumanGrid, unavailableLabel } from "./conformity.js";
 import { compareSC, scTitle } from "./wcag.js";
+import { testRecord } from "./test-record.js";
+import { testRecordCell, testRecordSheet, testRecordTitle } from "./test-record-report.js";
 
 /** Marks a file as a PER-PAGE report rather than a conformance report. `check` keys on it to
  *  apply the gates that mean something here (no invented criterion, sane rate) instead of
@@ -422,6 +424,9 @@ export function renderPageReport(result: AuditResult, page: PageResult, opts: Pa
     for (const u of advUnits) out.push(...renderAuditorUnit(u, standard, lang, unit));
   }
 
+  // What was really carried out on this page, its states included (#276).
+  out.push(...testRecordSheet(testRecord(result, standard, page), lang, h));
+
   return out.join("\n");
 }
 
@@ -456,15 +461,17 @@ export function renderPagesIndex(result: AuditResult, pages: PageResult[], opts:
   const rated = conformity.status === "available";
   out.push(`> ${conformityNotice(conformity, lang)}`, "", `> ${rated ? s.packIndexNote : s.indexNote}`, "");
   if (pages.some((p) => p.kind)) out.push(`> ${s.kindsNote}`, "");
-  out.push(`| ${s.page} | ${s.url} | ${s.basis} | ${rated ? s.packRateShort : s.countsShort} | ${s.blocking} | ${s.major} | ${s.minor} | ${s.sheet} |`);
-  out.push("| --- | --- | --- | --- | --- | --- | --- | --- |");
+  out.push(
+    `| ${s.page} | ${s.url} | ${s.basis} | ${rated ? s.packRateShort : s.countsShort} | ${testRecordTitle(lang)} | ${s.blocking} | ${s.major} | ${s.minor} | ${s.sheet} |`,
+  );
+  out.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
   for (const p of pages) {
     const rows = pageCriterionRows(result, p, standard, lang);
     // Severity counts must see the SAME findings the grid did, pack findings included.
     const nc = pageFindings(result, p, standard).occurrences.map((x) => x.finding);
     const href = opts.hrefs?.get(p.id);
     out.push(
-      `| ${pageLabel(p, lang)}${p.auth ? " 🔒" : ""} | \`${p.url}\` | ${basisLabel(p.basis, lang)} | ${pageStanding(rows, conformity, lang)} | ${
+      `| ${pageLabel(p, lang)}${p.auth ? " 🔒" : ""} | \`${p.url}\` | ${basisLabel(p.basis, lang)} | ${pageStanding(rows, conformity, lang)} | ${testRecordCell(testRecord(result, standard, p))} | ${
         nc.filter((f) => f.severity === "bloquant").length
       } | ${nc.filter((f) => f.severity === "majeur").length} | ${nc.filter((f) => f.severity === "mineur").length} | ${href ? `[${p.id}](${href})` : p.id} |`,
     );

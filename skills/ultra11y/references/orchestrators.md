@@ -273,7 +273,50 @@ rapporte le statut de `head`, et c’est ainsi qu’un garde-fou en échec se li
     sans sujet exclus des deux termes : un diagnostic, jamais une conformité. **`null`** quand le
     moteur n’a tranché aucun critère applicable (il valait 100 auparavant) : `null` n’est ni 100 %
     ni 0 %, et vaut aussi pour `audit --json`, `audit-latest.json`, `core` et `pages.json` ;
-  - `criteria` — `{ c, nc, na, manual, total }`, `na` étant inclus dans `c`.
+  - `criteria` — `{ c, nc, na, manual, total }`, `na` étant inclus dans `c` ;
+  - `testRecord` — le résumé du relevé des tests réellement exécutés, décrit ci-dessous. Une
+    couverture, jamais un taux de conformité. `report --json` donne aussi `testRecordPath`.
+
+### Le relevé des tests : `test-record-<référentiel>-<date>.json`
+
+`report` écrit ce fichier à côté du rapport. Il est dérivé de l’audit à chaque rendu : ce n’est pas
+une seconde source, ne le modifiez pas et ne le relisez pas comme un audit. Sa racine porte `v`
+(1), `kind` (`"test-record"`), `standard`, `version`, `date`, `summary`, puis trois listes :
+`criteria` (une ligne par critère), `states` (une par page et état) et `cells` (une par test, page
+et état ; une cellule par ligne de texte). Tout ce qui est attendu y figure, y compris les états
+déclarés et jamais capturés.
+
+Une cellule :
+
+| Champ | Contenu |
+| --- | --- |
+| `id` | `<référentiel>:<test>@<page>:initial` pour une page au repos, `<référentiel>:<test>@<parcours>#<étape>` pour un état de parcours, `<référentiel>:<test>@sources` quand aucune page n’a été capturée. Exemples : `rgaa:10.11.1@contact:initial`, `rgaa:10.11.1@form#2`. Si un second répertoire revendique la même étape (reste d’un rejeu), le sien est suivi de `:<page>` |
+| `criterion`, `test`, `page`, `state` | les parties de l’identifiant, `page` étant le nom du répertoire de capture |
+| `execution` | `executed`, `partial`, `not-executed` ou `error` |
+| `methods` | qui a agi : `engine`, `browser`, `ai`, `human` |
+| `subject` | `present`, `absent` ou `unknown` : le sujet du critère a-t-il été trouvé là |
+| `evidence` | `required`, `available`, `missing` (noms de preuves), `files` (fichiers derrière `available`), `captures` (identité `sha256:` des captures) |
+| `reasons` | pourquoi le test n’est pas entièrement exécuté : `{ code, artefact?, file?, detail?, page?, state? }` |
+| `occurrences` | les `findingId` qui font échouer ce test précis |
+| `firstVerdict` | `{ status, by? }` : ce qui a été proposé avant un refus, un retrait ou une confirmation manquante |
+| `secondReading` | `{ status: "not-done" }` : aucune seconde lecture n’est encore enregistrée |
+| `verdict` | `{ status, by?, justification? }` : le statut publié du **critère** sur cette page et cet état |
+
+L’`id` ne contient rien de ce qui a été trouvé : il reste le même après une nouvelle capture ou un
+changement de verdict. Pour savoir si les preuves ont changé, comparez `evidence.captures`.
+
+- `executed` : les preuves requises sont là, entières, **et** quelque chose a tranché ce test (le
+  moteur là où son silence ou sa recherche suffit, ou un jugement qui rend compte de ce test). Un
+  `NA` dont le sujet a été cherché sur des preuves entières en fait partie (`summary.withoutSubject`).
+- `partial` : quelque chose a agi sans trancher, ou une preuve manque. Une non-conformité prouvée
+  par une règle reste `partial` (`nc-open`) : les autres éléments ne sont pas jugés. Le `NC` tient.
+- `not-executed` : rien n’a agi. `error` : une capture ou un instrument a échoué, il faut refaire.
+
+`summary` donne `criteria`, `tests` et `cells` sous la forme `{ executed, partial, notExecuted,
+error, total }`, `total` étant toujours le dénominateur, puis `withoutSubject`,
+`states: { expected, captured }`, `firstVerdicts`, `secondReading: { done, total }` et `verdicts`. Un
+critère ou un test regroupé n’est `executed` que si toutes ses cellules le sont. `pages.json` porte le
+même `testRecord`, et chaque page ses comptes sous `tests`, états compris.
 
 ### `conformancePct` n’existe plus
 

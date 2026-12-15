@@ -118,7 +118,7 @@ export function coverageFor(audit: AuditResult, pageId?: string): PageCoverage |
  *                 can decline on a page whose digest was incomplete;
  *   • anything else is a static engine rule, and the static set runs in full against every
  *                 document the audit parsed — so reading this page's DOM ran all of them. */
-function ruleRanOn(ruleId: string, cov: PageCoverage, scs: string[], docRules: Set<string>): boolean {
+export function ruleRanOn(ruleId: string, cov: PageCoverage, scs: string[], docRules: Set<string>): boolean {
   if (ruleId.startsWith("axe:")) return cov.axe === true;
   if (ruleId.startsWith("dyn-")) return scs.some((sc) => cov.scs?.includes(sc) === true);
   if (RENDERED_SIGNAL_RULES.includes(ruleId)) return cov.rules?.includes(ruleId) === true;

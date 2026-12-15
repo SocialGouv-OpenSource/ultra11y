@@ -91,6 +91,10 @@ Le repli (`verify --apply`) et `check --in` revérifient les captures sur le dis
 diagnostic ; `--json` le donne sous `collection`. Le rapport le résume en tête, et son annexe J liste,
 pour chaque page et état, les critères dont les preuves requises n’ont pas été collectées.
 
+Une preuve collectée n’est pas un test exécuté. Le rapport compte à part les tests réellement
+exécutés, partiels, non exécutés et en erreur ; l’annexe L et la fiche de chaque page les listent
+état par état, avec la preuve manquante et le motif (format : `references/orchestrators.md`).
+
 Le diagnostic qualifie les preuves, jamais les critères : une collecte complète ne vaut pas
 conformité, une preuve manquante ne rend rien non applicable, et une non-conformité démontrée reste.
 C’est en revanche lui que le repli, la contre-vérification et `check` consultent pour refuser un `C`
@@ -332,7 +336,7 @@ les dossiers et le HTML sont des documents pour une personne ; celui-ci est l’
 qu’un job ultérieur, un badge ou un tableau de bord peut lire sans rien re-dériver, et la sortie
 standard seule ne peut pas les servir — en CI, l’appelant est une étape d’orchestrateur, et une
 matrice critère × page ne tient pas dans une sortie d’étape. Sa forme est `{ pages: [{ id, name, url, basis, kind?, journey?, criteria: [{ id, status, decidedBy }],
-automaticPassRatePct, conformanceRatePct, validated, applicable, decided, total }], unattributed, conformity, averageRate }`.
+automaticPassRatePct, conformanceRatePct, validated, applicable, decided, total, tests }], testRecord, unattributed, conformity, averageRate }`.
 `validated ÷ applicable` sont les opérandes de `conformanceRatePct`, sous un pack uniquement ;
 `decided/total` est une couverture (les non applicables y sont comptés), jamais un dénominateur de taux.
 `conformity` dit si un taux peut être publié (voir `methodology.md`) ; tant que non,

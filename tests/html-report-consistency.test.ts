@@ -22,6 +22,11 @@ import { conformanceRate, packReportGroups, reportTotals } from "../src/report.j
 import { PAGES_DIR, SNAPSHOT_VERSION, readSnapshots, writeSnapshot } from "../src/snapshot.js";
 import { loadPack } from "../src/standards/index.js";
 import type { Block } from "../src/html.js";
+import { checkReport } from "../src/check.js";
+import { renderHtmlDocument } from "../src/html.js";
+import { testRecord } from "../src/test-record.js";
+import { testRecordLine } from "../src/test-record-report.js";
+import { mixedAudit } from "./mixed-audit.js";
 import { ruled, threePages } from "./validated-audit.js";
 
 const FIX = new URL("./fixtures/", import.meta.url).pathname;
@@ -116,5 +121,30 @@ describe("a page card shows that page's findings and no other page's", () => {
         .map((p) => p.id)
         .sort(),
     ).toEqual(["home", "other"]);
+  });
+});
+
+describe("the dashboard states the same test record as the report (#276)", () => {
+  it("gives the run and each page the counts of the record, and every state its rows", () => {
+    const root = mkdtempSync(join(tmpdir(), "u11y-html-record-"));
+    const audit = mixedAudit(root);
+    rmSync(root, { recursive: true, force: true });
+    const line = testRecordLine(testRecord(audit, "rgaa").summary, "fr");
+    const doc = compositeDoc(audit, { standard: "rgaa", lang: "fr" });
+    expect(text(doc)).toContain(line);
+    for (const page of derivePages(audit, pagesOf(audit))) {
+      const own = testRecord(audit, "rgaa", page).summary;
+      expect(text(pageDoc(audit, page, { standard: "rgaa", lang: "fr" })), page.id).toContain(testRecordLine(own, "fr"));
+      expect(text(doc), page.id).toContain(`${own.cells.executed}/${own.cells.total}`);
+    }
+    const html = renderHtmlDocument(doc);
+    const targets = [...html.matchAll(/href="#(tests-[^"]+)"/g)].map((m) => m[1]!);
+    expect(targets.length).toBeGreaterThan(0);
+    for (const t of targets) expect(html).toContain(`id="${t}"`);
+    expect(checkReport(html, "rgaa", "fr", { audit }).issues).toEqual([]);
+    // A count changed by hand is refused.
+    const { partial } = testRecord(audit, "rgaa").summary.cells;
+    const forged = html.replaceAll(`· ${partial} partiel(s)`, `· ${partial + 1} partiel(s)`);
+    expect(checkReport(forged, "rgaa", "fr", { audit }).issues.join("\n")).toMatch(/Relevé des tests contradictoire/);
   });
 });

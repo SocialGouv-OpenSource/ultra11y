@@ -2659,7 +2659,7 @@ var require_ignore = __commonJS({
 
 // src/cli.ts
 import { realpathSync as realpathSync9, writeFileSync as writeFileSync20, mkdirSync as mkdirSync21, existsSync as existsSync41, copyFileSync as copyFileSync7, rmSync as rmSync9 } from "fs";
-import { join as join42, relative as relative16, resolve as resolve22, dirname as dirname22 } from "path";
+import { join as join42, relative as relative17, resolve as resolve22, dirname as dirname22 } from "path";
 import { fileURLToPath as fileURLToPath5, pathToFileURL } from "url";
 
 // src/types.ts
@@ -28411,9 +28411,9 @@ function matchesFrom(el, steps, at) {
       if (step.combinator === ">") break;
     }
   } else {
-    const row = siblings(el);
-    const i = row.indexOf(el);
-    before.push(...step.combinator === "+" ? row.slice(Math.max(0, i - 1), i) : row.slice(0, i));
+    const row2 = siblings(el);
+    const i = row2.indexOf(el);
+    before.push(...step.combinator === "+" ? row2.slice(Math.max(0, i - 1), i) : row2.slice(0, i));
   }
   let left = false;
   for (const candidate of before) {
@@ -29144,28 +29144,28 @@ function sentenceOf(root, link, doc) {
   return collapse2(text.slice(from, to));
 }
 var span = (cell3) => Math.max(1, Number.parseInt(attr(cell3, "colspan") ?? "1", 10) || 1);
-var cellsOf = (row) => row.children.filter((c) => c.type === "element" && (c.tag === "td" || c.tag === "th"));
+var cellsOf = (row2) => row2.children.filter((c) => c.type === "element" && (c.tag === "td" || c.tag === "th"));
 var columnOf = (c, cells) => cells.slice(0, cells.indexOf(c)).reduce((n, x2) => n + span(x2), 0);
 var headersByTable = /* @__PURE__ */ new WeakMap();
-function headersOf(table) {
-  const known = headersByTable.get(table);
+function headersOf(table2) {
+  const known = headersByTable.get(table2);
   if (known) return known;
-  const out = descendants(table).filter((r2) => r2.tag === "tr" && ancestors(r2).find((a2) => a2.tag === "table") === table).flatMap((row) => {
-    const cells = cellsOf(row);
-    return cells.filter((c) => c.tag === "th").map((cell3) => ({ cell: cell3, row, column: columnOf(cell3, cells) }));
+  const out = descendants(table2).filter((r2) => r2.tag === "tr" && ancestors(r2).find((a2) => a2.tag === "table") === table2).flatMap((row2) => {
+    const cells = cellsOf(row2);
+    return cells.filter((c) => c.tag === "th").map((cell3) => ({ cell: cell3, row: row2, column: columnOf(cell3, cells) }));
   });
-  headersByTable.set(table, out);
+  headersByTable.set(table2, out);
   return out;
 }
 function headerCells(cell3, doc) {
   const named3 = (attr(cell3, "headers") ?? "").split(/\s+/).filter(Boolean);
   if (named3.length) return named3.map((id) => doc.byId.get(id)).filter((e) => !!e);
-  const row = cell3.parent;
-  const table = ancestors(cell3).find((a2) => a2.tag === "table");
-  if (row?.tag !== "tr" || !table) return [];
-  const mine = cellsOf(row);
+  const row2 = cell3.parent;
+  const table2 = ancestors(cell3).find((a2) => a2.tag === "table");
+  if (row2?.tag !== "tr" || !table2) return [];
+  const mine = cellsOf(row2);
   const column = columnOf(cell3, mine);
-  const above = headersOf(table).filter((h3) => h3.row.start < row.start && h3.column <= column && column < h3.column + span(h3.cell)).map((h3) => h3.cell);
+  const above = headersOf(table2).filter((h3) => h3.row.start < row2.start && h3.column <= column && column < h3.column + span(h3.cell)).map((h3) => h3.cell);
   return [...above, ...mine.filter((c) => c.tag === "th" && c !== cell3)];
 }
 function linkContext(el, doc) {
@@ -40008,7 +40008,7 @@ function imagesOf(d2) {
     const functional = e.tag === "area" && attr(e, "href") !== void 0 || e.tag === "input" || !!control && !ownName;
     const role = functional ? control ? `functional: only its images can name the <${control.tag}>, which has ${accessibleName(control, d2).trim() ? `the name ${quoted(collapsed(accessibleName(control, d2)), 60)}` : "NO name"} \u2014 judge that name with the ${control.tag === "button" || roleOf3(control) === "button" ? "button" : "link"}` : "functional: it is the control" : ignored || emptyAlt ? "declared decorative" : "to judge";
     const inside = control && ownName ? `; inside a <${control.tag}> already named ${quoted(collapsed(accessibleName(control, d2)), 60)}` : "";
-    const leads = [];
+    const leads2 = [];
     if (alternative && !dynamic && !ignored) {
       const forks = caption ? "the image has a caption, so 1.2 is not applicable: judge the relevance, 1.3" : "if the image only decorates, 1.2; if it informs, its relevance, 1.3";
       if (!functional) {
@@ -40021,19 +40021,19 @@ function imagesOf(d2) {
           ...[before, after].flatMap((x2) => x2 ? [[x2.heading ? "the heading" : "the text beside it", x2.text]] : [])
         ];
         const twin = near.find(([, text]) => repeats(alternative, text));
-        if (twin) leads.push(`its alternative repeats ${twin[0]} ${quoted(twin[1], 80)} (${forks})`);
+        if (twin) leads2.push(`its alternative repeats ${twin[0]} ${quoted(twin[1], 80)} (${forks})`);
       }
       const bare = words(alternative);
-      if (FILE_NAME_ALT.test(alternative)) leads.push(`its alternative is a file name (${forks})`);
-      else if (GENERIC_ALT.has(bare)) leads.push(`its alternative is a generic word (${forks})`);
+      if (FILE_NAME_ALT.test(alternative)) leads2.push(`its alternative is a file name (${forks})`);
+      else if (GENERIC_ALT.has(bare)) leads2.push(`its alternative is a generic word (${forks})`);
       const consentBox = !control && (consentContainerOf(e) || ancestors(e).some((a2) => !["body", "html"].includes(a2.tag) && CONSENT_BOX.test(`${attr(a2, "id") ?? ""} ${attr(a2, "class") ?? ""}`)));
-      if (consentBox && !(width > ICON_MAX || height > ICON_MAX)) leads.push(`an icon with an alternative in a consent box (${forks})`);
+      if (consentBox && !(width > ICON_MAX || height > ICON_MAX)) leads2.push(`an icon with an alternative in a consent box (${forks})`);
     }
     if (!functional && (ignored || emptyAlt)) {
       const file = `${attr(e, "src") ?? ""} ${attr(e, "class") ?? ""}`;
       const why = ignored && alternative && !dynamic ? `it carries the alternative ${quoted(alternative, 60)} and is hidden from assistive technologies` : e.tag !== "svg" && caption ? "it has a caption, which makes 1.2 not applicable" : e.tag === "img" && DATA_PICTURE.test(file) && !PICTOGRAM.test(file) ? "its file name announces data" : "";
       if (why)
-        leads.push(
+        leads2.push(
           `declared decorative, but ${why} (if the image informs, 1.1${ignored && e.tag === "svg" ? "; if it decorates, 1.2.4 wants neither <title> nor name" : ""})`
         );
     }
@@ -40055,10 +40055,10 @@ function imagesOf(d2) {
     return h(
       d2,
       e,
-      `<${e.tag}${e.tag === "input" ? ' type="image"' : ""}>${altState(e)}${attributes}${svgFacts}${source} \u2014 role=${role}${inside}${context}${displayed}${leads.length ? ` \u2014 LEAD: ${leads.join("; ")}` : ""}`,
+      `<${e.tag}${e.tag === "input" ? ' type="image"' : ""}>${altState(e)}${attributes}${svgFacts}${source} \u2014 role=${role}${inside}${context}${displayed}${leads2.length ? ` \u2014 LEAD: ${leads2.join("; ")}` : ""}`,
       // The same logo on 38 pages is one decision. What makes the same file another decision is
       // its alternative and how it is exposed, a caption, the control it names, or a lead.
-      `image|${e.tag}|${attr(e, "alt") ?? "\u2205"}|${attributes}|${alternative}|${attr(e, "src") ?? drawing}|${functional ? "functional" : control ? "named" : ""}|${caption}|${leads.join("|")}`
+      `image|${e.tag}|${attr(e, "alt") ?? "\u2205"}|${attributes}|${alternative}|${attr(e, "src") ?? drawing}|${functional ? "functional" : control ? "named" : ""}|${caption}|${leads2.join("|")}`
     );
   });
 }
@@ -43534,16 +43534,16 @@ var dataTableNoHeaders = {
       const hasTh = ths.length > 0;
       const hasAssoc = desc.some((d2) => (d2.tag === "td" || d2.tag === "th") && (hasBoundAttr(d2, "scope") || hasBoundAttr(d2, "headers")));
       const rows = desc.filter((d2) => d2.tag === "tr");
-      const cellsOf3 = (tr) => tr.children.filter((c) => c.type === "element" && (c.tag === "th" || c.tag === "td"));
+      const cellsOf4 = (tr) => tr.children.filter((c) => c.type === "element" && (c.tag === "th" || c.tag === "td"));
       const allThInThead = hasTh && ths.every((th) => ancestors(th).some((a2) => a2.tag === "thead"));
       const headerRow = rows.find((r2) => {
-        const cells = cellsOf3(r2);
+        const cells = cellsOf4(r2);
         return cells.length > 0 && cells.every((c) => c.tag === "th");
       });
-      const allThInHeaderRow = hasTh && headerRow !== void 0 && ths.every((th) => cellsOf3(headerRow).includes(th));
+      const allThInHeaderRow = hasTh && headerRow !== void 0 && ths.every((th) => cellsOf4(headerRow).includes(th));
       const allThFirstCol = hasTh && ths.every((th) => {
         const tr = ancestors(th).find((a2) => a2.tag === "tr");
-        return tr !== void 0 && cellsOf3(tr)[0] === th;
+        return tr !== void 0 && cellsOf4(tr)[0] === th;
       });
       if (hasTh && (hasAssoc || allThInThead || allThInHeaderRow || allThFirstCol)) continue;
       if (!hasTh) {
@@ -43616,8 +43616,8 @@ var sortableHeaderNoAriaSort = {
       const isHeader = el.tag === "th" || (attr(el, "role") ?? "").trim() === "columnheader";
       if (!isHeader) continue;
       if (hasAttr(el, "aria-sort")) continue;
-      const table = ancestors(el).find((a2) => a2.tag === "table");
-      if (table && isLayoutTable(table)) continue;
+      const table2 = ancestors(el).find((a2) => a2.tag === "table");
+      if (table2 && isLayoutTable(table2)) continue;
       const desc = descendants(el);
       if (!isSortControl(el) && !desc.some(isSortControl)) continue;
       if (!signalsSort(el) && !desc.some(signalsSort)) continue;
@@ -43665,10 +43665,10 @@ var headersAttrDangling = {
       if (el.tag !== "td" && el.tag !== "th") continue;
       const raw = (attr(el, "headers") ?? "").trim();
       if (!raw || raw.includes("{")) continue;
-      const table = ownerTable(el);
-      if (!table) continue;
+      const table2 = ownerTable(el);
+      if (!table2) continue;
       const inTable = new Map(
-        descendants(table).filter((d2) => d2.tag === "th" || d2.tag === "td").map((d2) => [attr(d2, "id") ?? "", d2])
+        descendants(table2).filter((d2) => d2.tag === "th" || d2.tag === "td").map((d2) => [attr(d2, "id") ?? "", d2])
       );
       const bad = raw.split(/\s+/).filter(Boolean).filter((id) => {
         const target = inTable.get(id);
@@ -43699,10 +43699,10 @@ var TEMPLATE_MARKER = /\{\{|\{%|<%|\$\{/;
 function elementChildren(el) {
   return el.children.filter((c) => c.type === "element");
 }
-function htmlTableGrid(table) {
-  if (mayInjectContent(table) || TEMPLATE_MARKER.test(textContent(table))) return void 0;
+function htmlTableGrid(table2) {
+  if (mayInjectContent(table2) || TEMPLATE_MARKER.test(textContent(table2))) return void 0;
   const rows = [];
-  for (const child of elementChildren(table)) {
+  for (const child of elementChildren(table2)) {
     if (child.tag === "tr") rows.push(child);
     else if (["thead", "tbody", "tfoot"].includes(child.tag)) {
       for (const r2 of elementChildren(child)) {
@@ -43711,7 +43711,7 @@ function htmlTableGrid(table) {
       }
     } else if (!["caption", "colgroup"].includes(child.tag)) return void 0;
   }
-  if (elementChildren(table).some((c, i, all2) => c.tag === "tfoot" && i < all2.length - 1)) return void 0;
+  if (elementChildren(table2).some((c, i, all2) => c.tag === "tfoot" && i < all2.length - 1)) return void 0;
   const grid = [];
   const NATIVE_ROLE_OK = { tr: ["row"], th: ["columnheader"], td: ["cell", "gridcell"] };
   const remapped = (el) => {
@@ -43776,7 +43776,7 @@ function unassignedColumnHeaders(grid, doc) {
       if (isHiddenFromAT(header3.el, doc) || !visibleText(header3.el).trim()) return;
       const id = (attr(header3.el, "id") ?? "").trim();
       if (id && referenced.has(id)) return;
-      const assigned = grid.slice(headRows).some((row) => row[col] !== void 0 && row[col].headers === void 0);
+      const assigned = grid.slice(headRows).some((row2) => row2[col] !== void 0 && row2[col].headers === void 0);
       if (!assigned) out.push(header3.el);
     });
   }
@@ -43788,16 +43788,16 @@ var thNoDataCells = {
   severity: "mineur",
   run(doc) {
     const out = [];
-    for (const table of doc.elements) {
-      if (table.tag !== "table" || isLayoutTable(table)) continue;
-      const cells = descendants(table).filter((d2) => d2.tag === "td" || d2.tag === "th");
+    for (const table2 of doc.elements) {
+      if (table2.tag !== "table" || isLayoutTable(table2)) continue;
+      const cells = descendants(table2).filter((d2) => d2.tag === "td" || d2.tag === "th");
       const headers = cells.filter((c) => c.tag === "th");
       if (!headers.length) continue;
       const dataCells = cells.filter((c) => c.tag === "td");
       if (!dataCells.length) continue;
       if (!dataCells.every((c) => (attr(c, "headers") ?? "").trim() !== "")) {
         if (doc.kind === "html")
-          for (const th of unassignedColumnHeaders(htmlTableGrid(table), doc)) out.push({ criteriaId: "1.3.1", el: th, msgId: "th-no-data-cells" });
+          for (const th of unassignedColumnHeaders(htmlTableGrid(table2), doc)) out.push({ criteriaId: "1.3.1", el: th, msgId: "th-no-data-cells" });
         continue;
       }
       const referenced = new Set(dataCells.flatMap((c) => (attr(c, "headers") ?? "").split(/\s+/).filter(Boolean)));
@@ -44266,14 +44266,14 @@ var disabledContextContent = {
     const out = [];
     for (const el of doc.elements) {
       const isDisabledFieldset = el.tag === "fieldset" && hasAttr(el, "disabled");
-      const isInert = hasAttr(el, "inert");
-      if (!isDisabledFieldset && !isInert) continue;
+      const isInert2 = hasAttr(el, "inert");
+      if (!isDisabledFieldset && !isInert2) continue;
       const desc = descendants(el);
       if (!desc.some(isFormField)) continue;
       if (hasDynamicSpread(el)) continue;
       if (ariaBusyInScope(el)) continue;
       if (desc.some(isSubmitControl)) continue;
-      if (isInert) out.push({ criteriaId: "4.1.2", el, msgId: "disabled-context-content.inert" });
+      if (isInert2) out.push({ criteriaId: "4.1.2", el, msgId: "disabled-context-content.inert" });
       else out.push({ criteriaId: "4.1.2", el, msgId: "disabled-context-content.fieldset" });
     }
     return out;
@@ -51757,9 +51757,9 @@ function notRunRecord(file, journey, base, reason) {
 }
 function journeyScopeFor(root) {
   const files = listJourneyFiles(root);
-  const runs = readJourneyRuns(root)?.journeys ?? [];
-  if (!files.length && !runs.length) return void 0;
-  const byName = new Map(runs.map((r2) => [r2.name, r2]));
+  const runs2 = readJourneyRuns(root)?.journeys ?? [];
+  if (!files.length && !runs2.length) return void 0;
+  const byName = new Map(runs2.map((r2) => [r2.name, r2]));
   const out = [];
   const seen = /* @__PURE__ */ new Set();
   for (const f2 of files) {
@@ -51779,7 +51779,7 @@ function journeyScopeFor(root) {
     }
     out.push(byName.get(name) ?? notRunRecord(f2.file, j, f2.base));
   }
-  for (const r2 of runs) if (!seen.has(r2.name)) out.push(r2);
+  for (const r2 of runs2) if (!seen.has(r2.name)) out.push(r2);
   return { manifest: JOURNEY_RUNS_FILE, journeys: out.sort((a2, b) => a2.name.localeCompare(b.name)) };
 }
 
@@ -51858,36 +51858,36 @@ function routeCoverage(input) {
   const rows = /* @__PURE__ */ new Map();
   const ensure = (url) => {
     const key2 = routePath(url);
-    let row = rows.get(key2);
-    if (!row) {
-      row = { path: key2, url, sample: false, observed: "not-reached" };
-      rows.set(key2, row);
+    let row2 = rows.get(key2);
+    if (!row2) {
+      row2 = { path: key2, url, sample: false, observed: "not-reached" };
+      rows.set(key2, row2);
     }
-    return row;
+    return row2;
   };
   for (const r2 of input.inventory?.routes ?? []) ensure(r2.url);
   for (const s2 of input.sample ?? []) {
-    const row = ensure(s2.url);
-    row.sample = true;
-    if (row.observed === "not-reached" && s2.sources?.length) row.observed = "source";
+    const row2 = ensure(s2.url);
+    row2.sample = true;
+    if (row2.observed === "not-reached" && s2.sources?.length) row2.observed = "source";
   }
   for (const p2 of input.pages ?? []) {
-    const row = ensure(p2.url);
+    const row2 = ensure(p2.url);
     const observed = p2.runner === "scan" || p2.runner === "journey" ? "scanned" : "captured";
-    if (ORDER[observed] < ORDER[row.observed] || observed === row.observed && !row.page) {
-      row.observed = observed;
-      if (p2.id) row.page = p2.id;
+    if (ORDER[observed] < ORDER[row2.observed] || observed === row2.observed && !row2.page) {
+      row2.observed = observed;
+      if (p2.id) row2.page = p2.id;
     }
   }
   for (const r2 of input.refused ?? []) {
-    const row = ensure(r2.requested);
-    if (row.observed !== "not-reached") continue;
+    const row2 = ensure(r2.requested);
+    if (row2.observed !== "not-reached") continue;
     const detail = r2.reason === "http-status" ? String(r2.status ?? "") : r2.reason === "error" ? r2.detail : r2.landed;
-    row.why = { reason: r2.reason ?? "redirect", ...detail ? { detail } : {} };
+    row2.why = { reason: r2.reason ?? "redirect", ...detail ? { detail } : {} };
   }
   for (const url of input.bounded ?? []) {
-    const row = ensure(url);
-    if (row.observed === "not-reached" && !row.why) row.why = { reason: "max-routes", ...input.max !== void 0 ? { detail: String(input.max) } : {} };
+    const row2 = ensure(url);
+    if (row2.observed === "not-reached" && !row2.why) row2.why = { reason: "max-routes", ...input.max !== void 0 ? { detail: String(input.max) } : {} };
   }
   return [...rows.values()].sort((a2, b) => Number(b.sample) - Number(a2.sample) || a2.path.localeCompare(b.path));
 }
@@ -51955,7 +51955,7 @@ function newUnrendered(current, baseline) {
 
 // src/adjudicate.ts
 import { existsSync as existsSync16, mkdirSync as mkdirSync6, statSync as statSync6, writeFileSync as writeFileSync6 } from "fs";
-import { isAbsolute as isAbsolute3, join as join16, relative as relative7, resolve as resolve7 } from "path";
+import { isAbsolute as isAbsolute3, join as join16, relative as relative8, resolve as resolve7 } from "path";
 
 // src/documents.ts
 import { existsSync as existsSync11, readFileSync as readFileSync10, realpathSync as realpathSync2, statSync as statSync4 } from "fs";
@@ -52360,12 +52360,12 @@ function unpredict(data2, parms) {
   let o = 0;
   for (let i = 0; i + rowLen < data2.length + 1 && o < out.length; i += rowLen + 1) {
     const type = data2[i];
-    const row = Buffer.from(data2.subarray(i + 1, i + 1 + rowLen));
+    const row2 = Buffer.from(data2.subarray(i + 1, i + 1 + rowLen));
     for (let x2 = 0; x2 < rowLen; x2++) {
-      const left = x2 >= bpp ? row[x2 - bpp] : 0;
+      const left = x2 >= bpp ? row2[x2 - bpp] : 0;
       const up = prev[x2];
       const ul = x2 >= bpp ? prev[x2 - bpp] : 0;
-      let v2 = row[x2];
+      let v2 = row2[x2];
       if (type === 1) v2 += left;
       else if (type === 2) v2 += up;
       else if (type === 3) v2 += left + up >> 1;
@@ -52376,11 +52376,11 @@ function unpredict(data2, parms) {
         const pc = Math.abs(p2 - ul);
         v2 += pa <= pb && pa <= pc ? left : pb <= pc ? up : ul;
       }
-      row[x2] = v2 & 255;
+      row2[x2] = v2 & 255;
     }
-    row.copy(out, o);
+    row2.copy(out, o);
     o += rowLen;
-    prev = row;
+    prev = row2;
   }
   return out.subarray(0, o);
 }
@@ -53134,7 +53134,7 @@ function walkStructure(doc, root) {
   let nextTable = 0;
   const stack = [{ v: root.get("K") ?? null, table: void 0 }];
   while (stack.length) {
-    const { v: v2, table } = stack.pop();
+    const { v: v2, table: table2 } = stack.pop();
     const r2 = doc.get(v2);
     if (Array.isArray(r2)) {
       if (seenArrays.has(r2)) continue;
@@ -53143,7 +53143,7 @@ function walkStructure(doc, root) {
         st.truncated = true;
         break;
       }
-      for (const k2 of r2) stack.push({ v: k2, table });
+      for (const k2 of r2) stack.push({ v: k2, table: table2 });
       continue;
     }
     if (!isDict(r2) || seen.has(r2)) continue;
@@ -53155,13 +53155,13 @@ function walkStructure(doc, root) {
       break;
     }
     const type = mapRole(s2);
-    let inTable = table;
+    let inTable = table2;
     if (HEADING.test(type)) st.headings++;
     else if (type === "Table") {
       st.tables++;
       inTable = nextTable++;
       tableHasTh.set(inTable, false);
-    } else if (type === "TH" && table !== void 0) tableHasTh.set(table, true);
+    } else if (type === "TH" && table2 !== void 0) tableHasTh.set(table2, true);
     else if (type === "Figure") {
       st.figures++;
       const alt = pdfText(doc.get(r2.get("Alt")))?.trim() || pdfText(doc.get(r2.get("ActualText")))?.trim();
@@ -54975,7 +54975,7 @@ function derivePages(result, pages) {
       const ruledElsewhere = c.status === "NC" && status !== "NC" && c.decidedBy !== void 0;
       const decidedBy = ruledElsewhere ? void 0 : c.decidedBy ?? (measured2 ? "scan" : void 0);
       const justification = measured2 ? measuredHereReason(c.id, p2.coverage) : ruledElsewhere ? void 0 : c.justification;
-      const row = {
+      const row2 = {
         id: c.id,
         guideline: c.guideline,
         status,
@@ -54987,7 +54987,7 @@ function derivePages(result, pages) {
         // and `pageStatus` has already turned that into an NC above.
         ...c.inapplicable && status === c.status ? { inapplicable: true } : {}
       };
-      return status === "C" && !isAdjudicated(decidedBy) ? withheldVerdict(row, refusedFor(c.id, row.inapplicable === true, p2.id)) : row;
+      return status === "C" && !isAdjudicated(decidedBy) ? withheldVerdict(row2, refusedFor(c.id, row2.inapplicable === true, p2.id)) : row2;
     });
     out.push({
       id: p2.id,
@@ -55080,8 +55080,8 @@ function agentMarkNote(lang) {
 function humanMarkNote(lang) {
   return L2[lang].humanMark;
 }
-function shownStatus(row) {
-  return row.status === "C" && row.inapplicable ? "NA" : row.status;
+function shownStatus(row2) {
+  return row2.status === "C" && row2.inapplicable ? "NA" : row2.status;
 }
 function ruledMark(decidedBy, status) {
   if (status !== "C") return "";
@@ -55231,7 +55231,7 @@ function renderRedirected(redirected, lang = "en") {
   return out;
 }
 function gridTally(rows, status, pageId, inapplicable) {
-  return tallyRows(rows.map((row) => ({ status: status.get(row.id)?.get(pageId) ?? "manual", inapplicable: inapplicable.has(`${row.id}|${pageId}`) })));
+  return tallyRows(rows.map((row2) => ({ status: status.get(row2.id)?.get(pageId) ?? "manual", inapplicable: inapplicable.has(`${row2.id}|${pageId}`) })));
 }
 function renderPageGrid(result, pages, standard = CORE, lang = "en") {
   const s2 = L2[lang];
@@ -55257,7 +55257,7 @@ function renderPageGrid(result, pages, standard = CORE, lang = "en") {
   const { rows, status, human, inapplicable } = pageGridModel(result, derived, standard, lang);
   const standing = (p2) => {
     const t3 = gridTally(rows, status, p2.id, inapplicable);
-    if (!rated || !rows.every((row) => human.has(`${row.id}|${p2.id}`)) || t3.manual) return pageCounts(t3, lang);
+    if (!rated || !rows.every((row2) => human.has(`${row2.id}|${p2.id}`)) || t3.manual) return pageCounts(t3, lang);
     const rate = conformanceRate(t3);
     return formatRate(rate.pct, rate.validated, rate.applicable);
   };
@@ -55265,18 +55265,18 @@ function renderPageGrid(result, pages, standard = CORE, lang = "en") {
   out.push(`| _${s2.snapshot}?_ | ${derived.map((p2) => `_${basisLabel(p2.basis, lang)}_`).join(" | ")} |`);
   let group = "";
   let humanRuled = false;
-  for (const row of rows) {
-    if (row.group !== group) {
-      group = row.group;
+  for (const row2 of rows) {
+    if (row2.group !== group) {
+      group = row2.group;
       out.push(`| **${group}** | ${derived.map(() => "").join(" | ")} |`);
     }
     const cells = derived.map((p2) => {
-      const st = status.get(row.id)?.get(p2.id) ?? "manual";
-      const mark = human.has(`${row.id}|${p2.id}`) ? ruledMark("human", st) : "";
+      const st = status.get(row2.id)?.get(p2.id) ?? "manual";
+      const mark = human.has(`${row2.id}|${p2.id}`) ? ruledMark("human", st) : "";
       if (mark) humanRuled = true;
-      return `${MARK[shownStatus({ status: st, inapplicable: inapplicable.has(`${row.id}|${p2.id}`) })]}${mark}`;
+      return `${MARK[shownStatus({ status: st, inapplicable: inapplicable.has(`${row2.id}|${p2.id}`) })]}${mark}`;
     });
-    out.push(`| ${row.label} | ${cells.join(" | ")} |`);
+    out.push(`| ${row2.label} | ${cells.join(" | ")} |`);
   }
   out.push("");
   if (humanRuled) out.push(`> ${humanMarkNote(lang)}`, "");
@@ -56569,6 +56569,1013 @@ function renderAuditorPerCriterion(r2, lang = "en", standard = "wcag", opts = {}
   });
 }
 
+// src/standards/coverage.ts
+var TIER_ORDER = ["source", "cross-file", "rendered-page", "browser"];
+var STATIC_RULE_IDS = new Set(ALL_RULES.map((r2) => r2.id));
+var CROSS_RULE_IDS = new Set(CROSS_RULES.map((r2) => r2.id));
+function ruleTier(ruleId, pack) {
+  if (ruleId.startsWith("pack:")) {
+    const prefix2 = pack ? `pack:${pack.key}:` : "";
+    const own = prefix2 && ruleId.startsWith(prefix2) ? pack?.rules?.find((rule) => rule.id === ruleId.slice(prefix2.length)) : void 0;
+    return own?.doc ? "rendered-page" : "source";
+  }
+  if (ruleId.startsWith("agent:")) return "judgment";
+  if (ruleId.startsWith("axe:") || ruleId.startsWith("dyn-")) return "browser";
+  if (ruleId.startsWith("rendered-")) return "rendered-page";
+  if (CROSS_RULE_IDS.has(ruleId)) return "cross-file";
+  if (STATIC_RULE_IDS.has(ruleId)) return "source";
+  if (pack && ruleId.endsWith("*")) return "source";
+  return "source";
+}
+function cheapest(tiers) {
+  for (const t3 of TIER_ORDER) if (tiers.includes(t3)) return t3;
+  return void 0;
+}
+function dedupe(tiers) {
+  return TIER_ORDER.filter((t3) => tiers.includes(t3));
+}
+function coreCoverage(sc) {
+  const c = getSC(sc);
+  if (!c) return void 0;
+  const engineRules = [...c.ruleIds];
+  const tiers = engineRules.map((r2) => ruleTier(r2));
+  if (c.automatability === "judgment") {
+    return {
+      tier: "judgment",
+      sourceIsEnough: false,
+      canFailFrom: dedupe(tiers),
+      alsoNeeds: [],
+      engineRules,
+      applicabilityDeclared: true,
+      why: "WCAG automatability class `judgment`: the evidence can be gathered, but the verdict is a reading of meaning."
+    };
+  }
+  if (c.automatability === "needs-rendering") {
+    const tier2 = tiers.includes("rendered-page") ? "rendered-page" : "browser";
+    return {
+      tier: tier2,
+      sourceIsEnough: false,
+      canFailFrom: dedupe(tiers),
+      alsoNeeds: dedupe(tiers).filter((t3) => t3 !== tier2),
+      engineRules,
+      applicabilityDeclared: true,
+      why: tier2 === "rendered-page" ? "WCAG automatability class `needs-rendering`, and a rendered-* rule covers it: a captured page snapshot is enough, no live browser." : "WCAG automatability class `needs-rendering`: only a real browser produces this evidence."
+    };
+  }
+  const tier = cheapest(tiers) ?? "source";
+  return {
+    tier,
+    sourceIsEnough: tier === "source",
+    canFailFrom: dedupe(tiers),
+    alsoNeeds: dedupe(tiers).filter((t3) => t3 !== tier),
+    engineRules,
+    applicabilityDeclared: true,
+    why: "WCAG automatability class `static`: an engine rule decides it from the source tree."
+  };
+}
+function outOfCore(pack, pc) {
+  const ownRuleIds = new Set((pack.rules ?? []).map((r2) => `pack:${pack.key}:${r2.id}`));
+  if ((pc.appliesTo?.ruleIds ?? []).some((id) => ownRuleIds.has(id))) return false;
+  return pc.wcag.every((sc) => {
+    const s2 = knownScStatus(sc);
+    return s2 === "out-of-core" || s2 === "removed";
+  });
+}
+function packCoverage(pack, pc) {
+  if (outOfCore(pack, pc)) {
+    return {
+      tier: "out-of-scope",
+      sourceIsEnough: false,
+      canFailFrom: [],
+      alsoNeeds: [],
+      engineRules: [],
+      applicabilityDeclared: true,
+      why: `every WCAG success criterion this maps to (${pc.wcag.join(", ")}) is outside the engine's 2.2 AA core \u2014 AAA or removed. Declare it out of scope; never claim conformity.`
+    };
+  }
+  const declared = pc.appliesTo?.ruleIds;
+  if (declared === void 0) {
+    const tiers2 = pc.wcag.map((sc) => coreCoverage(sc)?.tier).filter((t3) => t3 !== void 0);
+    const tier2 = tiers2.includes("judgment") ? "judgment" : cheapest(tiers2) ?? "judgment";
+    return {
+      tier: tier2,
+      sourceIsEnough: tier2 === "source",
+      canFailFrom: dedupe(tiers2),
+      alsoNeeds: dedupe(tiers2).filter((t3) => t3 !== tier2),
+      engineRules: [],
+      applicabilityDeclared: false,
+      why: "the pack declares no rule applicability, so this is inferred from the WCAG success criteria it maps to."
+    };
+  }
+  if (pc.automation) {
+    const decisiveRules = pc.automation.rules.filter((rule) => rule.effect === "decisive-nc").map((rule) => rule.id);
+    const failTiers = dedupe(decisiveRules.map((rule) => ruleTier(rule, pack)));
+    const testTiers = Object.values(pc.automation.tests);
+    const evidenceTiers = dedupe(pc.automation.rules.map((rule) => ruleTier(rule.id, pack)));
+    const renderedTier = evidenceTiers.includes("rendered-page") ? "rendered-page" : "browser";
+    const tier2 = pc.automation.completeBySilence === true ? testTiers.includes("rendered") ? renderedTier : "source" : "judgment";
+    const candidates2 = pc.automation.rules.filter((rule) => rule.effect === "candidate").length;
+    return {
+      tier: tier2,
+      sourceIsEnough: tier2 === "source" && pc.automation.completeBySilence === true,
+      canFailFrom: failTiers,
+      alsoNeeds: evidenceTiers.filter((value) => value !== tier2),
+      engineRules: [...declared],
+      applicabilityDeclared: true,
+      why: tier2 === "judgment" ? `the test-level matrix leaves a judgment step; ${decisiveRules.length} rule(s) may prove NC and ${candidates2} non-conclusive signal(s) are routed to adjudication.` : `the test-level matrix is complete at the ${tier2} tier and explicitly ${pc.automation.completeBySilence ? "allows" : "forbids"} conformity by measured silence.`
+    };
+  }
+  const engineRules = [...declared];
+  const tiers = engineRules.map((r2) => ruleTier(r2, pack));
+  if (pc.judgment) {
+    return {
+      tier: "judgment",
+      sourceIsEnough: false,
+      canFailFrom: dedupe(tiers),
+      alsoNeeds: [],
+      engineRules,
+      applicabilityDeclared: true,
+      why: "the standard flags this criterion as judgment: it asks more than its mapped success criteria, so it never inherits a Conforming verdict \u2014 though an engine rule can still fail it."
+    };
+  }
+  if (!engineRules.length) {
+    return {
+      tier: "judgment",
+      sourceIsEnough: false,
+      canFailFrom: [],
+      alsoNeeds: [],
+      engineRules,
+      applicabilityDeclared: true,
+      why: "the standard declares that no engine rule can evidence this criterion \u2014 it is yours to rule on."
+    };
+  }
+  const tier = cheapest(tiers) ?? "judgment";
+  return {
+    tier,
+    sourceIsEnough: tier === "source",
+    canFailFrom: dedupe(tiers),
+    alsoNeeds: dedupe(tiers).filter((t3) => t3 !== tier),
+    engineRules,
+    applicabilityDeclared: true,
+    why: `the standard declares ${engineRules.length} applicable engine rule${engineRules.length === 1 ? "" : "s"}; the cheapest evidence tier among them is \`${tier}\`.`
+  };
+}
+function criterionCoverage(standard, id) {
+  if (isCore(standard)) return coreCoverage(id);
+  const pack = loadPack(standard);
+  const pc = getCriterion(pack, id);
+  return pc ? packCoverage(pack, pc) : void 0;
+}
+function standardCoverage(standard) {
+  const out = /* @__PURE__ */ new Map();
+  if (isCore(standard)) {
+    for (const c of allSC()) {
+      const cov = coreCoverage(c.sc);
+      if (cov) out.set(c.sc, cov);
+    }
+    return out;
+  }
+  const pack = loadPack(standard);
+  for (const pc of allCriteria(pack)) out.set(pc.id, packCoverage(pack, pc));
+  return out;
+}
+
+// src/coverage-matrix.ts
+var EVIDENCE_SOURCES = ["static", "render", "snapshot", "journey", "judgement"];
+var CAPTURE_ONLY_SUBJECTS = /* @__PURE__ */ new Set(["doctype", "computedColours", "computedComponents", "hoverRevealed"]);
+var DOCUMENT_SUBJECTS = /* @__PURE__ */ new Set(["doctype", "docTitle", "docLang", "declaredLang", "siteMapPage", "markupValidity"]);
+var BROWSER_SUBJECT = /^(?:rendered|behaviour|sr):/;
+var BROWSER_ENRICHED_SUBJECTS = /* @__PURE__ */ new Set(["flashes", "temporalMedia"]);
+var PAGE_SCOPE_RULES = new Set(ALL_RULES.filter((r2) => r2.scope === "page").map((r2) => r2.id));
+function subjectSources(id) {
+  if (BROWSER_SUBJECT.test(id)) return ["snapshot", "journey"];
+  const out = [];
+  if (!CAPTURE_ONLY_SUBJECTS.has(id)) out.push("static");
+  if (!CAPTURE_ONLY_SUBJECTS.has(id) && !DOCUMENT_SUBJECTS.has(id)) out.push("render");
+  out.push("snapshot");
+  if (BROWSER_ENRICHED_SUBJECTS.has(id)) out.push("journey");
+  return out;
+}
+function ruleSources(ruleId, standard) {
+  const tier = ruleTier(ruleId, isCore(standard) ? void 0 : loadPack(standard));
+  if (tier === "judgment") return ["judgement"];
+  if (tier === "browser") return ["journey"];
+  if (tier === "rendered-page") return ["snapshot"];
+  if (tier === "cross-file") return ["static"];
+  const bare = ruleId.replace(/\*$/, "");
+  return PAGE_SCOPE_RULES.has(bare) ? ["static", "snapshot"] : ["static", "render", "snapshot"];
+}
+var order = (s2) => EVIDENCE_SOURCES.filter((x2) => s2.includes(x2));
+function coverageMatrix(standard) {
+  const coverage = standardCoverage(standard);
+  const rows = isCore(standard) ? allSC().map((sc) => ({ id: sc.sc, rules: [...sc.ruleIds], subjects: subjectsForSc(sc.sc) })) : allCriteria(loadPack(standard)).map((pc) => ({
+    id: pc.id,
+    rules: [.../* @__PURE__ */ new Set([...pc.appliesTo?.ruleIds ?? [], ...(pc.automation?.rules ?? []).map((r2) => r2.id)])],
+    subjects: subjectsForPackCriterion(standard, pc.id, pc.wcag)
+  }));
+  return rows.map(({ id, rules, subjects }) => {
+    const paths = [];
+    for (const r2 of rules) for (const source of ruleSources(r2, standard)) paths.push({ source, via: `rule:${r2}` });
+    for (const s2 of subjects) if (SUBJECTS[s2]) for (const source of subjectSources(s2)) paths.push({ source, via: `subject:${s2}` });
+    if (subjects.some((s2) => SUBJECTS[s2])) paths.push({ source: "judgement", via: "verify --manual" });
+    return {
+      id,
+      tier: coverage.get(id)?.tier ?? "judgment",
+      sources: order([...new Set(paths.map((p2) => p2.source))]),
+      paths
+    };
+  });
+}
+function matrixBySource(matrix) {
+  const out = Object.fromEntries(EVIDENCE_SOURCES.map((s2) => [s2, []]));
+  for (const row2 of matrix) for (const s2 of row2.sources) out[s2].push(row2.id);
+  return out;
+}
+
+// src/test-record.ts
+var isWithoutSubject = (c) => c.execution === "executed" && (c.verdict.status === "NA" || c.verdict.status === "manual" && c.firstVerdict.status === "NA");
+var SOURCES_STATE = "sources";
+var NOT_READ = { status: "not-done" };
+var FAILURES = /* @__PURE__ */ new Set(["absent", "empty", "corrupt", "mismatch", "stale", "changed", "timeout"]);
+var METHOD_OF = { agent: "ai", human: "human" };
+var METHOD_ORDER = ["engine", "browser", "ai", "human"];
+var ordered = (m3) => METHOD_ORDER.filter((x2) => new Set(m3).has(x2));
+function countExecutions(statuses) {
+  const n = (s2) => statuses.filter((x2) => x2 === s2).length;
+  return { executed: n("executed"), partial: n("partial"), notExecuted: n("not-executed"), error: n("error"), total: statuses.length };
+}
+function aggregateExecution(c) {
+  if (c.total > 0 && c.executed === c.total) return "executed";
+  return c.executed + c.partial > 0 ? "partial" : c.error > 0 ? "error" : "not-executed";
+}
+var recordedRuling = (audit, standard, id) => isCore(standard) ? audit.criteria.find((c) => c.id === id && isAdjudicated(c.decidedBy)) : audit.packAdjudication?.standard === standard ? audit.packAdjudication.criteria.find((c) => c.id === id) : void 0;
+function lociOf(audit, standard, only) {
+  const scopes = new Map(pagesOf(audit).map((p2) => [p2.id, p2]));
+  const diagnosed = audit.scope.collection ? recordedPages(audit) : [];
+  const known = new Set(diagnosed.map((e) => e.page));
+  const undiagnosed = [...scopes.values()].filter((p2) => !known.has(p2.id)).map(
+    (p2) => ({
+      ...blank2(p2.id),
+      state: p2.journey ? journeyState(p2.journey.name, p2.journey.step) : INITIAL_STATE,
+      url: p2.url,
+      ...p2.parent ? { parent: p2.parent } : {}
+    })
+  );
+  const mine = only && /* @__PURE__ */ new Set([only.id, ...only.states ?? []]);
+  const entries = [...diagnosed, ...undiagnosed].filter((e) => !mine || mine.has(e.page) || e.parent === only.id);
+  const claims = /* @__PURE__ */ new Map();
+  for (const e of entries) if (e.state !== INITIAL_STATE) claims.set(e.state, [...claims.get(e.state) ?? [], e]);
+  const keyOf = (e) => {
+    if (e.state === INITIAL_STATE) return `${e.page}:${INITIAL_STATE}`;
+    const same2 = claims.get(e.state);
+    const owner = same2.find((x2) => !x2.reasons.some((r2) => r2.code === "stale" && !r2.artefact)) ?? same2[0];
+    return e === owner ? e.state : `${e.state}:${e.page}`;
+  };
+  const loci = entries.map((entry2) => {
+    const scope = scopes.get(entry2.page);
+    const basis = scope?.basis;
+    const { parent: _parent, kind: _kind, ...alone } = scope ?? { parent: void 0, kind: void 0 };
+    const page = scope ? derivePages(audit, [alone])[0] : void 0;
+    const view = page && pageView(audit, page);
+    const seen = audit.scope.pageSubjects?.[entry2.page];
+    return {
+      entry: entry2,
+      diagnosed: known.has(entry2.page),
+      captured: basis === void 0 ? entry2.status !== "missing" : basis === "snapshot" || basis === "loading",
+      sources: false,
+      key: keyOf(entry2),
+      verdicts: new Map(view ? finalVerdicts(view, standard, entry2.page).map((v2) => [v2.id, v2]) : []),
+      ruled: new Set(
+        isCore(standard) ? (page?.criteria ?? []).filter((c) => isAdjudicated(c.decidedBy)).map((c) => c.id) : view?.packAdjudication?.standard === standard ? view.packAdjudication.criteria.map((c) => c.id) : []
+      ),
+      ...scope?.coverage ? { coverage: scope.coverage } : {},
+      ...seen ? { seen: new Set(seen) } : {}
+    };
+  });
+  if (only || loci.some((l) => l.captured)) return loci;
+  const verdicts = finalVerdicts(audit, standard);
+  return [
+    {
+      entry: { ...blank2(""), state: SOURCES_STATE },
+      diagnosed: true,
+      captured: false,
+      sources: true,
+      key: SOURCES_STATE,
+      verdicts: new Map(verdicts.map((v2) => [v2.id, v2])),
+      ruled: new Set(verdicts.filter((v2) => recordedRuling(audit, standard, v2.id)).map((v2) => v2.id)),
+      ...audit.scope.files > 0 ? { coverage: { dom: true } } : {},
+      ...audit.scope.subjectsSeen ? { seen: new Set(audit.scope.subjectsSeen) } : {}
+    },
+    ...loci
+  ];
+}
+function firstVerdict(audit, standard, v2, id, page) {
+  const withdrawn = (audit.withdrawn ?? []).some(
+    ({ finding: f2 }) => f2.criteriaId === id && !f2.advisory && (page === void 0 || (f2.page ?? snapshotPageId(f2.file)) === page)
+  );
+  if (withdrawn) return { status: "NC", by: "agent" };
+  if (!v2) return { status: "manual" };
+  const final = published(v2);
+  if (final.status !== "manual") return final;
+  if (v2.provisional) return { status: "NA", by: "engine" };
+  const refusals = v2.refusals ?? [];
+  const refused = refusals.find((r2) => r2.page === void 0 || r2.page === page) ?? refusals[0];
+  if (!refused) return final;
+  const by = recordedRuling(audit, standard, id)?.refusals?.length ? v2.decidedBy : "engine";
+  return { status: refused.verdict, ...by ? { by } : {} };
+}
+function published(v2) {
+  const status = shownStatus(v2);
+  const by = v2.decidedBy ?? (status === "manual" ? void 0 : "engine");
+  return { status, ...by ? { by } : {} };
+}
+var withReason = (v2) => v2 ? { ...published(v2), ...v2.justification ? { justification: v2.justification } : {} } : { status: "manual" };
+function contractOf(standard, criterion, tests) {
+  if (isCore(standard))
+    return {
+      scs: [criterion],
+      rulesOf: () => [...getSC(criterion)?.ruleIds ?? []],
+      testsFailedBy: () => [criterion],
+      conclusive: false,
+      confirmsAbsence: false
+    };
+  const pc = getCriterion(loadPack(standard), criterion);
+  const rules = pc?.automation?.rules ?? [];
+  return {
+    scs: pc?.wcag ?? [],
+    rulesOf: (test) => rules.filter((r2) => r2.tests.some((n) => `${criterion}.${n}` === test)).map((r2) => r2.id),
+    testsFailedBy: (f2) => f2.normativeRef && tests.includes(f2.normativeRef) ? [f2.normativeRef] : tests.length === 1 ? tests : (rules.find((r2) => r2.id === f2.ruleId)?.tests ?? []).map((n) => `${criterion}.${n}`),
+    conclusive: pc?.automation?.completeBySilence === true,
+    confirmsAbsence: Object.values(pc?.automation?.tests ?? {}).includes("judgment")
+  };
+}
+var dirOf = (page) => `${PAGES_DIR}/${page}`;
+function cellsOf2(audit, standard, criterion, at, ran, docRules) {
+  const { entry: entry2, sources } = at;
+  const page = sources ? void 0 : entry2.page;
+  const tests = testsOf(standard, criterion);
+  const contract = contractOf(standard, criterion, tests);
+  const v2 = at.verdicts.get(criterion);
+  const whole = at.ruled.has(criterion) ? recordedRuling(audit, standard, criterion) : void 0;
+  const ruling = whole && ((page !== void 0 ? whole.pages?.[page] : void 0) ?? whole);
+  const by = whole?.decidedBy;
+  const method = by && METHOD_OF[by];
+  const absent = at.seen !== void 0 && subjectsAbsent(subjectsOf(standard, criterion), at.seen);
+  const occurrences = v2?.occurrences ?? [];
+  const subject = absent ? "absent" : occurrences.length || at.seen && subjectsOf(standard, criterion).some((s2) => at.seen.has(s2)) ? "present" : "unknown";
+  const verdict = withReason(v2);
+  const first = firstVerdict(audit, standard, v2, criterion, page);
+  const support = ruling ? recordedSupport(ruling) : {};
+  const clears = method !== void 0 && v2?.status === "C" && isAdjudicated(v2.decidedBy);
+  const claim = {
+    ...support,
+    criterion,
+    verdict: verdict.status === "NA" ? "NA" : "C",
+    ...page !== void 0 ? { page } : {},
+    citations: ruling?.citations,
+    decidedBy: by,
+    ...page !== void 0 && !absent ? { harvested: /* @__PURE__ */ new Set([page]) } : {}
+  };
+  const beyond = clears && humanlySupported(claim);
+  const refused = clears && (sources || at.diagnosed) ? verdictRefusals({ audit, pages: sources ? [] : [entry2] }, standard, claim) : [];
+  const proposal = first.status === "NA" && contract.confirmsAbsence;
+  const heldElsewhere = !!v2?.refusals?.length && first.by === "engine" && !proposal && v2.refusals.every((r2) => r2.page !== void 0 && r2.page !== page);
+  const engineSettles = v2?.status === "C" && !isAdjudicated(v2.decidedBy) || v2?.status === "manual" && heldElsewhere;
+  const searchOnly = absent || engineSettles && first.status === "NA";
+  return tests.map((test) => {
+    const gaps = evidenceOn(audit, standard, test, at, !searchOnly);
+    const failing = occurrences.filter((f2) => contract.testsFailedBy(f2).includes(test));
+    const methods = /* @__PURE__ */ new Set();
+    if (at.coverage) {
+      for (const id of contract.rulesOf(test))
+        if (ran.has(id) && ruleRanOn(id, at.coverage, contract.scs, docRules)) methods.add(ruleTier(id) === "browser" ? "browser" : "engine");
+      if (absent) methods.add("engine");
+    }
+    for (const f2 of failing) methods.add(f2.ruleId.startsWith("agent:") ? method ?? "ai" : ruleTier(f2.ruleId) === "browser" ? "browser" : "engine");
+    if (engineSettles && !methods.size && (at.coverage || !sources)) methods.add(v2.decidedBy === "scan" ? "browser" : "engine");
+    const reasons = gaps.reasons.map((r2) => locate(r2, page, entry2.state));
+    const say2 = (r2) => {
+      if (!reasons.some((x2) => x2.code === r2.code && x2.artefact === r2.artefact && x2.page === r2.page)) reasons.push(r2);
+    };
+    let settled = engineSettles;
+    if (heldElsewhere && settled) {
+      for (const { cause, ...r2 } of v2.refusals) if (r2.tests.includes(test)) say2(locate({ ...r2, code: cause }, page, entry2.state));
+    }
+    if (clears) {
+      const against = refused.filter((r2) => r2.tests.includes(test));
+      if (!against.some((r2) => r2.cause === "test-unaccounted")) methods.add(method);
+      settled = against.length === 0;
+      for (const { cause, artefact, detail, page: where, state } of against)
+        say2(locate({ code: cause, artefact, detail, page: where, state }, page, entry2.state));
+    } else if (v2?.status === "NC" && failing.length) {
+      const charged = new Set(method && ruling?.status === "NC" ? (ruling.findings ?? []).map(findingId) : []);
+      const ruledHere = failing.some((f2) => charged.has(findingId(f2)));
+      if (ruledHere) methods.add(method);
+      settled = contract.conclusive || ruledHere;
+      if (!settled) say2({ code: "nc-open" });
+    } else if (v2?.status === "NC" && !occurrences.length && method) {
+      methods.add(method);
+      settled = tests.length === 1;
+      if (!settled) say2({ code: "nc-open" });
+    } else if (!settled) {
+      const abstained = method !== void 0 && ruling?.status === "manual";
+      const against = (v2?.refusals ?? []).filter((r2) => r2.tests.includes(test));
+      const refusal = against.find((r2) => r2.page === void 0 || r2.page === page) ?? against[0];
+      if (refusal) {
+        const judge = METHOD_OF[first.by ?? "engine"];
+        if (judge && refusal.cause !== "test-unaccounted") methods.add(judge);
+        say2(locate({ ...refusal, code: refusal.cause }, page, entry2.state));
+      }
+      if (abstained) say2({ code: "abstained", ...ruling.justification ? { detail: ruling.justification } : {} });
+      else if (!refusal) say2({ code: "not-judged" });
+    }
+    const execution = settled && (beyond || !gaps.missing.length) ? "executed" : !beyond && gaps.reasons.some((r2) => FAILURES.has(r2.code)) ? "error" : methods.size ? "partial" : "not-executed";
+    return {
+      id: `${standard}:${test}@${at.key}`,
+      criterion,
+      test,
+      ...page !== void 0 ? { page } : {},
+      state: entry2.state,
+      execution,
+      methods: ordered(methods),
+      subject,
+      evidence: { ...gaps.held, missing: gaps.missing },
+      reasons,
+      occurrences: failing.map(findingId),
+      firstVerdict: first,
+      secondReading: NOT_READ,
+      verdict
+    };
+  });
+}
+function locate(r2, page, state) {
+  const where = r2.page ?? page;
+  const file = r2.artefact && r2.artefact !== INTERACTION && where !== void 0 ? `${dirOf(where)}/${fileOf(r2.artefact)}` : void 0;
+  return {
+    code: r2.code,
+    ...r2.artefact ? { artefact: r2.artefact } : {},
+    ...file ? { file } : {},
+    ...r2.detail ? { detail: r2.detail } : {},
+    ...r2.page !== void 0 && r2.page !== page ? { page: r2.page } : {},
+    ...r2.state !== void 0 && (r2.state !== state || r2.page !== void 0 && r2.page !== page) ? { state: r2.state } : {}
+  };
+}
+function evidenceOn(audit, standard, test, at, harvested) {
+  const { entry: entry2 } = at;
+  const asked = evidenceGaps(audit, standard, test, at.sources ? blank2("") : entry2, { harvested });
+  const missing = at.sources ? asked.required.filter((x2) => x2 !== "dom.html" || !at.coverage) : at.diagnosed ? asked.missing : asked.required;
+  const available = asked.required.filter((x2) => !missing.includes(x2));
+  const files = at.sources ? [] : [
+    ...new Set(
+      available.flatMap(
+        (x2) => x2.split("|").filter((o) => entry2.present.includes(o)).map((o) => `${dirOf(entry2.page)}/${fileOf(o)}`)
+      )
+    )
+  ];
+  return {
+    held: { required: asked.required, available, files, captures: asked.evidence },
+    missing,
+    reasons: at.sources ? missing.map((artefact) => ({ code: "source-only", artefact })) : !at.diagnosed ? [{ code: "undiagnosed" }] : (
+      // A capture that is not there lacks everything: its one reason, not one per file.
+      asked.reasons.filter((r2) => entry2.status !== "missing" || !r2.artefact || r2.page !== entry2.page)
+    )
+  };
+}
+function testRecord(audit, standard, page) {
+  attributePages(audit, pagesOf(audit));
+  const loci = lociOf(audit, standard, page);
+  const verdicts = new Map((page ? finalVerdicts(pageView(audit, page), standard, page.id) : finalVerdicts(audit, standard)).map((v2) => [v2.id, v2]));
+  const matrix = coverageMatrix(standard);
+  const docRules = docSignalRuleIds();
+  const perCriterion = matrix.map(({ id, sources }) => {
+    const contract = contractOf(standard, id, testsOf(standard, id));
+    const rules = testsOf(standard, id).flatMap(contract.rulesOf);
+    const ran = new Set(rules.filter((r2) => loci.some((l) => l.coverage && ruleRanOn(r2, l.coverage, contract.scs, docRules))));
+    return { id, sources, cells: loci.flatMap((l) => cellsOf2(audit, standard, id, l, ran, docRules)) };
+  });
+  const cells = perCriterion.flatMap((c) => c.cells);
+  const criteria = perCriterion.map(({ id, sources, cells: own }) => {
+    const counts = countExecutions(own.map((c) => c.execution));
+    const v2 = verdicts.get(id);
+    const verdict = withReason(v2);
+    return {
+      id,
+      execution: aggregateExecution(counts),
+      cells: counts,
+      methods: ordered(own.flatMap((c) => c.methods)),
+      reachableBy: sources,
+      firstVerdict: firstVerdict(audit, standard, v2, id, page?.id),
+      secondReading: NOT_READ,
+      verdict,
+      occurrences: v2?.occurrences.length ?? 0,
+      ...verdict.status === "NC" && counts.executed < counts.total ? { ncOpen: true } : {}
+    };
+  });
+  const byTest = /* @__PURE__ */ new Map();
+  const byState = /* @__PURE__ */ new Map();
+  const keyOf = (c) => `${c.page ?? ""}\0${c.state}`;
+  for (const c of cells) {
+    byTest.set(c.test, [...byTest.get(c.test) ?? [], c.execution]);
+    const list = byState.get(keyOf(c));
+    if (list) list.push(c.execution);
+    else byState.set(keyOf(c), [c.execution]);
+  }
+  const states = loci.map(({ entry: entry2, diagnosed, sources }) => {
+    const id = { ...sources ? {} : { page: entry2.page }, state: entry2.state };
+    return {
+      ...id,
+      ...entry2.parent ? { parent: entry2.parent } : {},
+      ...entry2.url ? { url: entry2.url } : {},
+      ...diagnosed && !sources ? { collection: entry2.status } : {},
+      ...entry2.evidence ? { evidence: entry2.evidence } : {},
+      ...sources ? {} : { dir: dirOf(entry2.page) },
+      cells: countExecutions(byState.get(keyOf(id)) ?? [])
+    };
+  });
+  const tally = (pick3) => {
+    const n = (s2) => criteria.filter((c) => pick3(c) === s2).length;
+    return { C: n("C"), NC: n("NC"), NA: n("NA"), manual: n("manual") };
+  };
+  return {
+    v: 1,
+    kind: "test-record",
+    standard,
+    version: audit.version ?? VERSION,
+    date: audit.date,
+    summary: {
+      criteria: countExecutions(criteria.map((c) => c.execution)),
+      tests: countExecutions([...byTest.values()].map((s2) => aggregateExecution(countExecutions(s2)))),
+      cells: countExecutions(cells.map((c) => c.execution)),
+      withoutSubject: cells.filter(isWithoutSubject).length,
+      states: {
+        expected: states.filter((s2) => s2.page !== void 0).length,
+        captured: loci.filter((l) => l.captured).length
+      },
+      firstVerdicts: tally((c) => c.firstVerdict.status),
+      secondReading: { done: 0, total: criteria.length },
+      verdicts: tally((c) => c.verdict.status)
+    },
+    criteria,
+    states,
+    cells
+  };
+}
+
+// src/test-record-report.ts
+import { relative as relative6 } from "path";
+var L4 = {
+  fr: {
+    title: "Tests r\xE9ellement ex\xE9cut\xE9s",
+    annexTitle: "L. Relev\xE9 des tests \u2014 par crit\xE8re, page et \xE9tat",
+    line: (c, na) => `Tests r\xE9ellement ex\xE9cut\xE9s : ${c.executed}/${c.total} ex\xE9cut\xE9(s) (dont ${na} sans sujet) \xB7 ${c.partial} partiel(s) \xB7 ${c.notExecuted} non ex\xE9cut\xE9(s) \xB7 ${c.error} en erreur.`,
+    denominator: (tests, places, sources) => `Sont attendus les ${tests} tests du r\xE9f\xE9rentiel dans ${places === 1 ? "le seul p\xE9rim\xE8tre audit\xE9" : `chacun des ${places} p\xE9rim\xE8tres`} (${sources ? "code source" : "page ou \xE9tat de page"}${sources && places > 1 ? ", puis page ou \xE9tat d\xE9clar\xE9" : ""}), y compris l\xE0 o\xF9 rien n'a \xE9t\xE9 captur\xE9.`,
+    note: "Un test est ex\xE9cut\xE9 quand toutes ses preuves ont \xE9t\xE9 collect\xE9es et que le moteur ou un juge l'a tranch\xE9 ; un test sans sujet, recherch\xE9 sur des preuves compl\xE8tes, en fait partie. Ces nombres disent ce qui a \xE9t\xE9 fait, jamais si le site est conforme : un crit\xE8re non conforme le reste m\xEAme si d'autres de ses tests sont ouverts.",
+    level: "Niveau",
+    criteria: "Crit\xE8res",
+    tests: "Tests",
+    cells: "Tests par page et \xE9tat",
+    criterion: "Crit\xE8re",
+    page: "Page",
+    state: "\xC9tat",
+    counts: ["Ex\xE9cut\xE9s", "Partiels", "Non ex\xE9cut\xE9s", "En erreur", "Total"],
+    stages: "\xC9tapes du jugement",
+    first: "Premier verdict",
+    second: "Seconde lecture",
+    final: "Statut publi\xE9",
+    tally: (t3) => `${t3.C} C \xB7 ${t3.NC} NC \xB7 ${t3.NA} NA \xB7 ${t3.manual} \xE0 \xE9valuer`,
+    secondTally: (done, total) => done ? `${done}/${total} crit\xE8res relus` : `non faite (0/${total} crit\xE8res)`,
+    notDone: "non faite",
+    toExamine: "\xC0 examiner en premier",
+    nc: (n, open) => `${n} crit\xE8re(s) non conforme(s)${open.length ? ` ; la non-conformit\xE9 est \xE9tablie, mais d'autres tests restent ouverts pour ${open.map((x2) => `\`${x2}\``).join(", ")}` : ""}`,
+    failed: "\xC0 refaire",
+    missing: "Preuve manquante",
+    open: (n) => `${n} test(s) \xE0 juger, preuves compl\xE8tes`,
+    nTests: (n) => `${n} test(s)`,
+    onPlaces: (n) => `${n} pages et \xE9tats`,
+    more: (n) => `et ${n} autre(s) motif(s), dans le d\xE9tail`,
+    morePlaces: (n) => `et ${n} autre(s) page(s) ou \xE9tat(s) o\xF9 il reste des tests \xE0 juger, dans le d\xE9tail`,
+    detail: "d\xE9tail",
+    nothing: "Rien \xE0 signaler : tous les tests attendus ont \xE9t\xE9 ex\xE9cut\xE9s.",
+    allRows: (file) => `Le d\xE9tail par page et par \xE9tat est dans l'annexe ; une ligne par test, page et \xE9tat dans [${file}](./${file}).`,
+    annexIntro: "Ce relev\xE9 dit ce qui a \xE9t\xE9 fait, et non ce que l'outil sait faire (sections E et I). La premi\xE8re table a une ligne par crit\xE8re ; ensuite, pour chaque page et \xE9tat, les tests de m\xEAme situation partagent une ligne. Le statut est celui du crit\xE8re sur cette page : \xAB NC (autre test) \xBB signale qu'un test voisin l'a fait \xE9chouer.",
+    rows: ["Tests", "Ex\xE9cution", "M\xE9thode", "Preuves", "Motif", "Premier verdict", "Seconde lecture", "Statut du crit\xE8re"],
+    methods: "M\xE9thodes",
+    evidenceIn: "Preuves collect\xE9es",
+    none: "aucune",
+    status: { executed: "ex\xE9cut\xE9", partial: "partiel", "not-executed": "non ex\xE9cut\xE9", error: "en erreur" },
+    method: { engine: "moteur", browser: "navigateur", ai: "IA", human: "auditeur" },
+    by: { engine: "moteur", scan: "navigateur", agent: "IA", human: "auditeur" },
+    verdict: { C: "C", NC: "NC", NA: "NA", manual: "\xE0 \xE9valuer" },
+    available: "collect\xE9es",
+    lacking: "manquantes",
+    sibling: "autre test",
+    noSubject: "sans sujet",
+    initial: "\xE9tat initial",
+    sources: "code source",
+    sep: " : ",
+    reason: {
+      undiagnosed: "collecte non v\xE9rifi\xE9e par cet audit",
+      "not-judged": "personne n'a tranch\xE9 ce test",
+      "nc-open": "non-conformit\xE9 \xE9tablie, les autres \xE9l\xE9ments restent \xE0 juger",
+      abstained: "examin\xE9, non tranch\xE9"
+    },
+    onPage: (p2) => `sur ${p2}`
+  },
+  en: {
+    title: "Tests actually carried out",
+    annexTitle: "L. Test record \u2014 by criterion, page and state",
+    line: (c, na) => `Tests actually carried out: ${c.executed}/${c.total} executed (${na} of them with no subject) \xB7 ${c.partial} partial \xB7 ${c.notExecuted} not executed \xB7 ${c.error} in error.`,
+    denominator: (tests, places, sources) => `Expected: the standard's ${tests} tests in ${places === 1 ? "the one audited place" : `each of ${places} places`} (${sources ? "source code" : "page or page state"}${sources && places > 1 ? ", then declared page or state" : ""}), where nothing was captured included.`,
+    note: "A test is executed when all its evidence was collected and the engine or a judge settled it; a test with no subject, searched for on whole evidence, is one of them. These numbers say what was done, never whether the site conforms: a non-conforming criterion stays so even while others of its tests are open.",
+    level: "Level",
+    criteria: "Criteria",
+    tests: "Tests",
+    cells: "Tests by page and state",
+    criterion: "Criterion",
+    page: "Page",
+    state: "State",
+    counts: ["Executed", "Partial", "Not executed", "In error", "Total"],
+    stages: "Stages of the judgment",
+    first: "First verdict",
+    second: "Second reading",
+    final: "Published status",
+    tally: (t3) => `${t3.C} C \xB7 ${t3.NC} NC \xB7 ${t3.NA} NA \xB7 ${t3.manual} to assess`,
+    secondTally: (done, total) => done ? `${done}/${total} criteria read again` : `not done (0/${total} criteria)`,
+    notDone: "not done",
+    toExamine: "To examine first",
+    nc: (n, open) => `${n} non-conforming criterion(ia)${open.length ? `; the non-conformity is established, but other tests are still open for ${open.map((x2) => `\`${x2}\``).join(", ")}` : ""}`,
+    failed: "To run again",
+    missing: "Missing evidence",
+    open: (n) => `${n} test(s) to judge, evidence complete`,
+    nTests: (n) => `${n} test(s)`,
+    onPlaces: (n) => `${n} pages and states`,
+    more: (n) => `and ${n} more reason(s), in the detail`,
+    morePlaces: (n) => `and ${n} more page(s) or state(s) with tests still to judge, in the detail`,
+    detail: "detail",
+    nothing: "Nothing to report: every expected test was executed.",
+    allRows: (file) => `The detail by page and state is in the annex; one row per test, page and state in [${file}](./${file}).`,
+    annexIntro: "This record says what was done, not what the tool can do (sections E and I). The first table has one row per criterion; then, for each page and state, the tests in the same situation share a row. The status is the criterion's on that page: \u201CNC (sibling test)\u201D says that a neighbouring test failed it.",
+    rows: ["Tests", "Execution", "Method", "Evidence", "Reason", "First verdict", "Second reading", "Criterion status"],
+    methods: "Methods",
+    evidenceIn: "Evidence collected",
+    none: "none",
+    status: { executed: "executed", partial: "partial", "not-executed": "not executed", error: "in error" },
+    method: { engine: "engine", browser: "browser", ai: "AI", human: "auditor" },
+    by: { engine: "engine", scan: "browser", agent: "AI", human: "auditor" },
+    verdict: { C: "C", NC: "NC", NA: "NA", manual: "to assess" },
+    available: "collected",
+    lacking: "missing",
+    sibling: "sibling test",
+    noSubject: "no subject",
+    initial: "initial state",
+    sources: "source code",
+    sep: ": ",
+    reason: {
+      undiagnosed: "collection not checked by this audit",
+      "not-judged": "nobody settled this test",
+      "nc-open": "non-conformity established, the other elements are still to judge",
+      abstained: "examined, not settled"
+    },
+    onPage: (p2) => `on ${p2}`
+  }
+};
+function testRecordLine(summary, lang) {
+  return L4[lang].line(summary.cells, summary.withoutSubject);
+}
+function testRecordFileName(standard, date) {
+  return `test-record-${isCore(standard) ? "wcag" : standard}-${date}.json`;
+}
+function testRecordJson(record) {
+  const { cells, criteria, states, ...head } = record;
+  const list = (name, rows) => `"${name}": [
+${rows.map((r2) => `    ${JSON.stringify(r2)}`).join(",\n")}
+  ]`;
+  const body = JSON.stringify(head, null, 2).replace(/\n}$/, "");
+  return `${body},
+  ${list("criteria", criteria)},
+  ${list("states", states)},
+  ${list("cells", cells)}
+}
+`;
+}
+var countCells = (c) => [c.executed, c.partial, c.notExecuted, c.error, c.total];
+var placeOf = (s2, t3) => s2.state === SOURCES_STATE ? t3.sources : s2.state === INITIAL_STATE ? s2.page : `${s2.page} [${s2.state}]`;
+var anchorOf = (s2) => `tests-${s2.page === void 0 ? SOURCES_STATE : encodeURIComponent(s2.page)}`;
+var signed = (v2, t3) => `${t3.verdict[v2.status]}${v2.by ? ` (${t3.by[v2.by]})` : ""}`;
+function reasonText(r2, lang, artefacts = r2.artefact ? [r2.artefact] : []) {
+  const t3 = L4[lang];
+  const what = [
+    artefacts.map((x2) => `\`${x2}\``).join(", "),
+    r2.page ? t3.onPage(r2.state && r2.state !== INITIAL_STATE ? `${r2.page} [${r2.state}]` : r2.page) : "",
+    r2.detail ? `(${r2.detail})` : ""
+  ];
+  return `${t3.reason[r2.code] ?? causeLabel(r2.code, lang)}${what.some(Boolean) ? t3.sep + what.filter(Boolean).join(" ") : ""}`;
+}
+function reasonsText(reasons, lang) {
+  const said = reasons.length > 1 ? reasons.filter((r2) => r2.code !== "not-judged") : reasons;
+  const by = /* @__PURE__ */ new Map();
+  for (const r2 of said) {
+    const key2 = JSON.stringify([r2.code, r2.detail, r2.page, r2.state, r2.artefact === void 0]);
+    by.set(key2, [...by.get(key2) ?? [], r2]);
+  }
+  return [...by.values()].map(
+    (same2) => reasonText(
+      same2[0],
+      lang,
+      same2.map((r2) => r2.artefact).filter((x2) => x2 !== void 0)
+    )
+  ).join(" ; ");
+}
+function grouped(cells) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const c of cells) {
+    const key2 = JSON.stringify([
+      c.execution,
+      c.methods,
+      c.evidence.available,
+      c.evidence.missing,
+      c.reasons,
+      c.firstVerdict,
+      c.verdict.status,
+      c.verdict.by,
+      statusOf(c)
+    ]);
+    const same2 = groups.get(key2);
+    if (same2) same2.push(c);
+    else groups.set(key2, [c]);
+  }
+  return [...groups.values()];
+}
+var statusOf = (c) => c.verdict.status === "NC" ? c.occurrences.length : 0;
+function rowOf(group, lang) {
+  const t3 = L4[lang];
+  const c = group[0];
+  const ticked = (xs) => xs.map((x2) => `\`${x2}\``).join(", ");
+  const evidence = [
+    c.evidence.available.length ? `${t3.available}${t3.sep}${ticked(c.evidence.available)}` : "",
+    c.evidence.missing.length ? `${t3.lacking}${t3.sep}${ticked(c.evidence.missing)}` : ""
+  ].filter(Boolean);
+  const nc = c.verdict.status === "NC" ? ` \u2014 ${c.occurrences.length ? c.occurrences.length : t3.sibling}` : "";
+  return [
+    group.map((x2) => `\`${x2.test}\``).join(" "),
+    t3.status[c.execution],
+    c.methods.map((m3) => t3.method[m3]).join(", ") || "\u2014",
+    evidence.join(" ; ") || "\u2014",
+    reasonsText(c.reasons, lang) || (isWithoutSubject(c) ? t3.noSubject : "\u2014"),
+    signed(c.firstVerdict, t3),
+    t3.notDone,
+    `${signed(c.verdict, t3)}${nc}`
+  ];
+}
+var MAX_LEADS = 6;
+function leads(record, pick3, lang) {
+  const t3 = L4[lang];
+  const by = /* @__PURE__ */ new Map();
+  for (const c of record.cells) {
+    if (!pick3(c)) continue;
+    for (const r2 of c.reasons) {
+      if (r2.code === "not-judged" || r2.code === "nc-open" || r2.code === "abstained" || r2.code === "test-unaccounted") continue;
+      const { artefact: _artefact, ...bare } = r2;
+      const reason = r2.code === "source-only" ? bare : r2;
+      const key2 = `${r2.code}|${reason.artefact ?? ""}|${r2.detail ?? ""}`;
+      const found = by.get(key2);
+      if (!found) by.set(key2, { reason, cells: [c] });
+      else if (found.cells.at(-1) !== c) found.cells.push(c);
+    }
+  }
+  const all2 = [...by.values()].sort((a2, b) => b.cells.length - a2.cells.length);
+  const shown = all2.slice(0, MAX_LEADS).map(({ reason, cells }) => {
+    const places = new Set(cells.map((c) => placeOf(c, t3)));
+    const { page: _page, state: _state, ...said } = reason;
+    const file = places.size === 1 && reason.file ? ` \u2014 \`${reason.file}\`` : "";
+    return { text: `${reasonText(said, lang)} \u2014 ${places.size === 1 ? [...places][0] : t3.onPlaces(places.size)}, ${t3.nTests(cells.length)}${file}`, at: cells };
+  });
+  return { shown, more: all2.length - shown.length };
+}
+function toExamine(record, lang) {
+  const t3 = L4[lang];
+  const nc = record.criteria.filter((c) => c.verdict.status === "NC");
+  const ready = /* @__PURE__ */ new Map();
+  for (const c of record.cells) if (c.execution !== "executed" && !c.evidence.missing.length) ready.set(anchorOf(c), [...ready.get(anchorOf(c)) ?? [], c]);
+  return {
+    ...nc.length ? {
+      nc: t3.nc(
+        nc.length,
+        nc.filter((c) => c.ncOpen).map((c) => c.id)
+      )
+    } : {},
+    failed: leads(record, (c) => c.execution === "error", lang),
+    missing: leads(record, (c) => c.execution !== "error" && c.evidence.missing.length > 0, lang),
+    open: [...ready.values()].map((cells) => ({ text: `${placeOf(cells[0], t3)} \u2014 ${t3.open(cells.length)}`, at: cells }))
+  };
+}
+var levelRows = (s2, t3) => [
+  [t3.criteria, ...countCells(s2.criteria)],
+  [t3.tests, ...countCells(s2.tests)],
+  [t3.cells, ...countCells(s2.cells)]
+];
+var stageItems = (s2, t3) => [
+  [t3.first, t3.tally(s2.firstVerdicts)],
+  [t3.second, t3.secondTally(s2.secondReading.done, s2.secondReading.total)],
+  [t3.final, t3.tally(s2.verdicts)]
+];
+var denominator = (record, t3) => t3.denominator(
+  record.summary.tests.total,
+  record.states.length,
+  record.states.some((s2) => s2.state === SOURCES_STATE)
+);
+var criterionRows = (record, t3) => {
+  const name = isCore(record.standard) ? "WCAG" : loadPack(record.standard).name;
+  return record.criteria.map((c) => [
+    `${name} ${c.id}`,
+    ...countCells(c.cells),
+    c.methods.map((m3) => t3.method[m3]).join(", ") || "\u2014",
+    signed(c.firstVerdict, t3),
+    t3.notDone,
+    signed(c.verdict, t3)
+  ]);
+};
+var criterionColumns = (t3) => [t3.criterion, ...t3.counts, t3.methods, t3.first, t3.second, t3.final];
+var stateColumns = (t3) => [t3.page, t3.state, ...t3.counts];
+var stateCells = (s2, t3) => [
+  s2.page ?? "\u2014",
+  s2.state === INITIAL_STATE ? t3.initial : s2.state === SOURCES_STATE ? t3.sources : s2.state,
+  ...countCells(s2.cells)
+];
+var cellsIn = (record, s2) => record.cells.filter((c) => c.page === s2.page && c.state === s2.state);
+var row = (cells) => `| ${cells.map((c) => mdText(String(c)).replace(/\|/g, "\\|").replace(/\n/g, " ")).join(" | ")} |`;
+var table = (head, rows) => [row(head), row(head.map(() => "---")), ...rows.map(row), ""];
+function testRecordSection(record, lang, annex) {
+  const t3 = L4[lang];
+  const s2 = record.summary;
+  const lists = toExamine(record, lang);
+  const out = [
+    '<a id="tests-executed"></a>',
+    `## \u{1F50E} ${t3.title}`,
+    "",
+    testRecordLine(s2, lang),
+    "",
+    ...table([t3.level, ...t3.counts], levelRows(s2, t3)),
+    `> ${denominator(record, t3)} ${t3.note}`,
+    "",
+    ...stageItems(s2, t3).map(([label, value]) => `- **${label}**${t3.sep}${value}`),
+    "",
+    `### ${t3.toExamine}`,
+    ""
+  ];
+  const link = (lead) => `${mdText(lead.text)} \u2014 [${t3.detail}](./${annex}#${anchorOf(lead.at[0])})`;
+  const items = [
+    ...lists.nc ? [`- ${lists.nc} \u2014 [${t3.detail}](#non-conformities)`] : [],
+    ...[[t3.failed, lists.failed], [t3.missing, lists.missing]].flatMap(([label, { shown, more }]) => [
+      ...shown.map((l) => `- ${label}${t3.sep}${link(l)}`),
+      ...more ? [`- ${label}${t3.sep}${t3.more(more)}`] : []
+    ]),
+    ...lists.open.slice(0, MAX_LEADS).map((l) => `- ${link(l)}`),
+    ...lists.open.length > MAX_LEADS ? [`- ${t3.morePlaces(lists.open.length - MAX_LEADS)}`] : []
+  ];
+  out.push(...items.length ? items : [t3.nothing], "", t3.allRows(testRecordFileName(record.standard, record.date)), "");
+  return out;
+}
+function stateRows(record, s2, lang, outDir, anchor = false) {
+  const t3 = L4[lang];
+  const cells = cellsIn(record, s2);
+  const files = [...new Set(cells.flatMap((c) => c.evidence.files))];
+  const named3 = files.map((f2) => {
+    const name = f2.slice(f2.lastIndexOf("/") + 1);
+    return outDir === void 0 ? `\`${f2}\`` : `[\`${name}\`](<${relative6(outDir, f2).split("\\").join("/")}>)`;
+  });
+  return [
+    // A page's sheet repeats its states' rows: only the annex is linked to.
+    ...anchor ? [`<a id="${anchorOf(s2)}"></a>`] : [],
+    "<details>",
+    `<summary>${placeOf(s2, t3)} \u2014 ${cells.length ? testRecordLine({ cells: s2.cells, withoutSubject: cells.filter(isWithoutSubject).length }, lang) : ""}</summary>`,
+    "",
+    ...s2.dir ? [`${t3.evidenceIn}${t3.sep}${named3.join(" \xB7 ") || t3.none}`, ""] : [],
+    ...table(
+      t3.rows,
+      grouped(cells).map((g) => rowOf(g, lang))
+    ),
+    "</details>",
+    ""
+  ];
+}
+function testRecordAnnex(record, lang, outDir) {
+  const t3 = L4[lang];
+  return [
+    `## ${t3.annexTitle}`,
+    "",
+    testRecordLine(record.summary, lang),
+    "",
+    `> ${t3.annexIntro}`,
+    "",
+    ...table(criterionColumns(t3), criterionRows(record, t3)),
+    ...table(
+      stateColumns(t3),
+      record.states.map((s2) => stateCells(s2, t3))
+    ),
+    ...record.states.flatMap((s2) => stateRows(record, s2, lang, outDir, true))
+  ];
+}
+function testRecordSheet(record, lang, h3) {
+  const t3 = L4[lang];
+  return [
+    `${h3}# ${t3.title}`,
+    "",
+    testRecordLine(record.summary, lang),
+    "",
+    `> ${t3.note}`,
+    "",
+    ...table(
+      stateColumns(t3),
+      record.states.map((s2) => stateCells(s2, t3))
+    ),
+    ...record.states.flatMap((s2) => stateRows(record, s2, lang))
+  ];
+}
+var plain = (text) => text.replaceAll("`", "");
+var runs = (text) => text.split(/`([^`]+)`/).flatMap((part, i) => part === "" ? [] : [i % 2 === 1 ? { text: part, mono: true } : { text: part }]);
+var htmlRow = (cells) => cells.map((c, i) => ({ text: plain(String(c)), ...i === 0 ? { header: true } : {}, ...typeof c === "number" ? { align: "end" } : {} }));
+var htmlTable = (caption, head, rows) => ({
+  kind: "table",
+  caption,
+  columns: head.map((text, i) => ({ text, ...typeof rows[0]?.[i] === "number" ? { align: "end" } : {} })),
+  rows: rows.map(htmlRow)
+});
+var stateBlocks = (record, lang) => {
+  const t3 = L4[lang];
+  return record.states.flatMap((s2) => [
+    { kind: "heading", level: 3, text: `${t3.title} \u2014 ${placeOf(s2, t3)}`, id: anchorOf(s2) },
+    {
+      kind: "details",
+      summary: t3.detail,
+      blocks: [
+        htmlTable(
+          `${t3.title} \u2014 ${placeOf(s2, t3)}`,
+          t3.rows,
+          grouped(cellsIn(record, s2)).map((g) => rowOf(g, lang))
+        )
+      ]
+    }
+  ]);
+};
+function testRecordBlocks(record, lang, rows) {
+  const t3 = L4[lang];
+  const s2 = record.summary;
+  const lists = toExamine(record, lang);
+  const item = (label, lead) => [
+    ...runs(label ? `${label}${t3.sep}${lead.text}` : lead.text),
+    ...rows ? [{ text: " \u2014 " }, { text: t3.detail, href: `#${anchorOf(lead.at[0])}` }] : []
+  ];
+  const items = [
+    ...lists.nc ? [[...runs(lists.nc), ...rows ? [{ text: " \u2014 " }, { text: t3.detail, href: "#nc" }] : []]] : [],
+    ...lists.failed.shown.map((l) => item(t3.failed, l)),
+    ...lists.failed.more ? [runs(`${t3.failed}${t3.sep}${t3.more(lists.failed.more)}`)] : [],
+    ...lists.missing.shown.map((l) => item(t3.missing, l)),
+    ...lists.missing.more ? [runs(`${t3.missing}${t3.sep}${t3.more(lists.missing.more)}`)] : [],
+    ...lists.open.slice(0, MAX_LEADS).map((l) => item("", l)),
+    ...lists.open.length > MAX_LEADS ? [runs(t3.morePlaces(lists.open.length - MAX_LEADS))] : []
+  ];
+  return [
+    { kind: "heading", level: 2, text: t3.title, id: "tests-executed" },
+    { kind: "para", runs: [{ text: testRecordLine(s2, lang) }] },
+    htmlTable(t3.title, [t3.level, ...t3.counts], levelRows(s2, t3)),
+    { kind: "note", tone: "info", runs: runs(`${denominator(record, t3)} ${t3.note}`) },
+    { kind: "heading", level: 3, text: t3.stages },
+    { kind: "list", items: stageItems(s2, t3).map(([label, value]) => [{ text: `${label}${t3.sep}`, strong: true }, { text: value }]) },
+    { kind: "heading", level: 3, text: t3.toExamine },
+    items.length ? { kind: "list", items } : { kind: "para", runs: [{ text: t3.nothing }] },
+    ...rows ? [
+      htmlTable(
+        `${t3.title} \u2014 ${t3.cells.toLowerCase()}`,
+        stateColumns(t3),
+        record.states.map((x2) => stateCells(x2, t3))
+      ),
+      {
+        kind: "details",
+        summary: `${t3.title} \u2014 ${t3.criteria.toLowerCase()}`,
+        blocks: [htmlTable(`${t3.title} \u2014 ${t3.criteria.toLowerCase()}`, criterionColumns(t3), criterionRows(record, t3))]
+      },
+      ...stateBlocks(record, lang)
+    ] : []
+  ];
+}
+function testRecordSheetBlocks(record, lang) {
+  const t3 = L4[lang];
+  return [
+    { kind: "heading", level: 2, text: t3.title, id: "tests-executed" },
+    { kind: "para", runs: [{ text: testRecordLine(record.summary, lang) }] },
+    { kind: "note", tone: "info", runs: runs(t3.note) },
+    htmlTable(
+      `${t3.title} \u2014 ${t3.cells.toLowerCase()}`,
+      stateColumns(t3),
+      record.states.map((s2) => stateCells(s2, t3))
+    ),
+    ...stateBlocks(record, lang)
+  ];
+}
+var testRecordCell = (record) => `${record.summary.cells.executed}/${record.summary.cells.total}`;
+var testRecordTitle = (lang) => L4[lang].title;
+
 // src/pages-report.ts
 var PAGES_REPORT_MARKER = "ultra11y:pages-report";
 function pagesReportMarker(standard) {
@@ -56578,7 +57585,7 @@ function isPagesReport(md) {
   return md.slice(0, 400).includes(`<!-- ${PAGES_REPORT_MARKER}`);
 }
 var MARK2 = { C: "C", NC: "NC", NA: "\u2014", manual: "?" };
-var L4 = {
+var L5 = {
   fr: {
     docTitle: "Rapport d'accessibilit\xE9 page par page",
     indexTitle: "Rapport page par page \u2014 index",
@@ -56743,7 +57750,7 @@ function pagesForStandard(result, pages, standard, lang) {
   });
 }
 function pageTallyNote(t3, lang) {
-  return L4[lang].tally(t3.c - t3.na, t3.nc, t3.na, t3.manual);
+  return L5[lang].tally(t3.c - t3.na, t3.nc, t3.na, t3.manual);
 }
 function pageCoverage(rows) {
   return { decided: conformanceRate(tallyRows(rows)).decided, total: rows.length };
@@ -56759,7 +57766,7 @@ function renderPageReport(result, page, opts = {}) {
   const standard = opts.standard ?? CORE;
   const lang = opts.lang ?? "en";
   const h3 = opts.heading ?? "##";
-  const s2 = L4[lang];
+  const s2 = L5[lang];
   const out = [];
   out.push(`${h3} ${pageLabel(page, lang)}${page.auth ? " \u{1F512}" : ""}`, "");
   const meta2 = [];
@@ -56787,14 +57794,14 @@ function renderPageReport(result, page, opts = {}) {
   out.push(withTests ? `| ${s2.criterion} | ${s2.tests} | ${s2.status} |` : `| ${s2.criterion} | ${s2.status} |`);
   out.push(withTests ? "| --- | --- | --- |" : "| --- | --- |");
   let group = "";
-  for (const row of rows) {
-    if (row.group !== group) {
-      group = row.group;
+  for (const row2 of rows) {
+    if (row2.group !== group) {
+      group = row2.group;
       out.push(withTests ? `| **${group}** | | |` : `| **${group}** | |`);
     }
-    const mark = `${MARK2[shownStatus(row)]}${ruledMark(row.decidedBy, row.status)}`;
-    if (withTests) out.push(`| ${row.label} | ${row.tests.map((t4) => `\`${t4}\``).join(" ")} | ${mark} |`);
-    else out.push(`| ${row.label} | ${mark} |`);
+    const mark = `${MARK2[shownStatus(row2)]}${ruledMark(row2.decidedBy, row2.status)}`;
+    if (withTests) out.push(`| ${row2.label} | ${row2.tests.map((t4) => `\`${t4}\``).join(" ")} | ${mark} |`);
+    else out.push(`| ${row2.label} | ${mark} |`);
   }
   out.push("", `> ${s2.manualWarn}`, "");
   if (rows.some((r2) => r2.decidedBy === "agent" && r2.status === "C")) out.push(`> ${agentMarkNote(lang)}`, "");
@@ -56808,10 +57815,11 @@ function renderPageReport(result, page, opts = {}) {
     out.push(`${h3}# \u{1F4A1} ${s2.recTitle}`, "", `> ${s2.recNote}`, "");
     for (const u2 of advUnits) out.push(...renderAuditorUnit(u2, standard, lang, unit));
   }
+  out.push(...testRecordSheet(testRecord(result, standard, page), lang, h3));
   return out.join("\n");
 }
 function header(result, pages, standard, lang, title) {
-  const s2 = L4[lang];
+  const s2 = L5[lang];
   const states = pages.filter((p2) => p2.kind === "journey-state").length;
   const captures = pages.filter((p2) => p2.kind === "page-state").length;
   const outOfSample = pages.filter((p2) => p2.kind === "out-of-sample").length;
@@ -56833,20 +57841,22 @@ function header(result, pages, standard, lang, title) {
 function renderPagesIndex(result, pages, opts = {}) {
   const standard = opts.standard ?? CORE;
   const lang = opts.lang ?? "en";
-  const s2 = L4[lang];
+  const s2 = L5[lang];
   const out = header(result, pages, standard, lang, s2.indexTitle);
   const conformity = conformityStatus(result, standard);
   const rated = conformity.status === "available";
   out.push(`> ${conformityNotice(conformity, lang)}`, "", `> ${rated ? s2.packIndexNote : s2.indexNote}`, "");
   if (pages.some((p2) => p2.kind)) out.push(`> ${s2.kindsNote}`, "");
-  out.push(`| ${s2.page} | ${s2.url} | ${s2.basis} | ${rated ? s2.packRateShort : s2.countsShort} | ${s2.blocking} | ${s2.major} | ${s2.minor} | ${s2.sheet} |`);
-  out.push("| --- | --- | --- | --- | --- | --- | --- | --- |");
+  out.push(
+    `| ${s2.page} | ${s2.url} | ${s2.basis} | ${rated ? s2.packRateShort : s2.countsShort} | ${testRecordTitle(lang)} | ${s2.blocking} | ${s2.major} | ${s2.minor} | ${s2.sheet} |`
+  );
+  out.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
   for (const p2 of pages) {
     const rows = pageCriterionRows(result, p2, standard, lang);
     const nc = pageFindings(result, p2, standard).occurrences.map((x2) => x2.finding);
     const href = opts.hrefs?.get(p2.id);
     out.push(
-      `| ${pageLabel(p2, lang)}${p2.auth ? " \u{1F512}" : ""} | \`${p2.url}\` | ${basisLabel(p2.basis, lang)} | ${pageStanding(rows, conformity, lang)} | ${nc.filter((f2) => f2.severity === "bloquant").length} | ${nc.filter((f2) => f2.severity === "majeur").length} | ${nc.filter((f2) => f2.severity === "mineur").length} | ${href ? `[${p2.id}](${href})` : p2.id} |`
+      `| ${pageLabel(p2, lang)}${p2.auth ? " \u{1F512}" : ""} | \`${p2.url}\` | ${basisLabel(p2.basis, lang)} | ${pageStanding(rows, conformity, lang)} | ${testRecordCell(testRecord(result, standard, p2))} | ${nc.filter((f2) => f2.severity === "bloquant").length} | ${nc.filter((f2) => f2.severity === "majeur").length} | ${nc.filter((f2) => f2.severity === "mineur").length} | ${href ? `[${p2.id}](${href})` : p2.id} |`
     );
   }
   out.push("");
@@ -56864,19 +57874,19 @@ function renderPagesDocument(result, pages, opts = {}) {
 function renderPageDocument(result, page, opts = {}) {
   const standard = opts.standard ?? CORE;
   const lang = opts.lang ?? "en";
-  const s2 = L4[lang];
+  const s2 = L5[lang];
   const out = [pagesReportMarker(standard), "", `# ${s2.docTitle} \u2014 ${pageLabel(page, lang)}`, "", `- **${s2.date}** : ${result.date}`, ""];
   out.push(renderPageReport(result, page, { ...opts, standard, lang, heading: "##" }));
   return out.join("\n");
 }
 
 // src/conformity.ts
-function humanOf(row) {
-  return row.decidedBy === "human" ? auditorOf(row) : void 0;
+function humanOf(row2) {
+  return row2.decidedBy === "human" ? auditorOf(row2) : void 0;
 }
-var isDecided = (row) => row.status === "C" || row.status === "NC";
+var isDecided = (row2) => row2.status === "C" || row2.status === "NC";
 function isHumanGrid(rows) {
-  return rows.length > 0 && rows.every((row) => isDecided(row) && humanOf(row) !== void 0);
+  return rows.length > 0 && rows.every((row2) => isDecided(row2) && humanOf(row2) !== void 0);
 }
 function runRows(result, standard) {
   return isCore(standard) ? result.criteria : finalVerdicts(result, standard);
@@ -56886,8 +57896,8 @@ function runTally(result, standard) {
 }
 function conformityStatus(result, standard) {
   const rows = runRows(result, standard);
-  const open = rows.filter((row) => !isDecided(row)).length;
-  const humanDecided = rows.filter((row) => isDecided(row) && humanOf(row)).length;
+  const open = rows.filter((row2) => !isDecided(row2)).length;
+  const humanDecided = rows.filter((row2) => isDecided(row2) && humanOf(row2)).length;
   const unavailable = (reason, pendingPages) => ({
     status: "unavailable",
     validation: reason === "nothing-applicable" ? "validated" : "not-validated",
@@ -56910,15 +57920,15 @@ function conformityStatus(result, standard) {
   if (stale.length) return unavailable("stale-evidence", stale);
   const auditors = /* @__PURE__ */ new Map();
   const note = (list) => {
-    for (const row of list) {
-      const who = humanOf(row);
+    for (const row2 of list) {
+      const who = humanOf(row2);
       if (who) auditors.set(`${who.name}\0${who.organisation ?? ""}`, who);
     }
   };
   note(rows);
   const sampleIds = new Set(pages.map((page) => page.id));
   const grids = derivePages(result, pagesOf(result)).filter((page) => sampleIds.has(page.id)).map((page) => ({ id: page.id, rows: pageCriterionRows(result, page, standard, "en") }));
-  const openPages = grids.filter((grid) => grid.rows.some((row) => !isDecided(row))).map((grid) => grid.id);
+  const openPages = grids.filter((grid) => grid.rows.some((row2) => !isDecided(row2))).map((grid) => grid.id);
   if (openPages.length) return unavailable("open-criteria", openPages);
   const unvalidated = grids.filter((grid) => !isHumanGrid(grid.rows)).map((grid) => grid.id);
   if (unvalidated.length) return unavailable("not-human-validated", unvalidated);
@@ -56937,7 +57947,7 @@ function conformityStatus(result, standard) {
     auditors: [...auditors.values()]
   };
 }
-var L5 = {
+var L6 = {
   fr: {
     unavailable: "non valid\xE9 \u2014 taux indisponible",
     noneApplicable: "valid\xE9, aucun crit\xE8re applicable \u2014 taux indisponible",
@@ -56960,10 +57970,10 @@ var L5 = {
   }
 };
 function unavailableLabel(c, lang) {
-  return c.reason === "nothing-applicable" ? L5[lang].noneApplicable : L5[lang].unavailable;
+  return c.reason === "nothing-applicable" ? L6[lang].noneApplicable : L6[lang].unavailable;
 }
 function unavailableReason(c, lang) {
-  const s2 = L5[lang];
+  const s2 = L6[lang];
   return [
     s2.progress(c.humanDecided, c.total, c.open),
     c.reason === "incomplete-scope" ? s2.scope : "",
@@ -56971,14 +57981,14 @@ function unavailableReason(c, lang) {
   ].filter(Boolean).join(" ; ");
 }
 function conformityText(c, lang) {
-  return c.status === "available" ? L5[lang].rate(c.pct, c.validated, c.applicable) : unavailableLabel(c, lang);
+  return c.status === "available" ? L6[lang].rate(c.pct, c.validated, c.applicable) : unavailableLabel(c, lang);
 }
 function conformityNotice(c, lang) {
   return c.status === "available" ? conformityProof(c, lang) : `${unavailableLabel(c, lang)} (${unavailableReason(c, lang)})`;
 }
 function conformityProof(c, lang) {
   const who = c.auditors.map((a2) => a2.organisation ? `${a2.name} (${a2.organisation})` : a2.name).join(", ");
-  return L5[lang].proof(who, c.scope.criteria, c.scope.pages.length, c.date);
+  return L6[lang].proof(who, c.scope.criteria, c.scope.pages.length, c.date);
 }
 
 // src/guidance/resolve.ts
@@ -57012,7 +58022,7 @@ function guidanceEntriesFor(standard, criterionId, wcagRefs) {
 // src/prd.ts
 var SEV_RANK = { bloquant: 0, majeur: 1, mineur: 2 };
 var ICON2 = { bloquant: "\u{1F534}", majeur: "\u{1F7E0}", mineur: "\u{1F7E1}" };
-var L6 = {
+var L7 = {
   fr: {
     title: (std) => `Plan de correction d'accessibilit\xE9 \u2014 ${std}`,
     date: "Date",
@@ -57136,7 +58146,7 @@ function guidanceFor(unit, standard) {
   return guidanceEntriesFor(standard, unit.criteriaId, unit.refs);
 }
 function guidanceExampleBlock(entries, lang) {
-  const s2 = L6[lang];
+  const s2 = L7[lang];
   for (const e of entries) {
     const ex = (e.examples ?? []).find((x2) => x2.bad || x2.good);
     if (!ex) continue;
@@ -57149,7 +58159,7 @@ function guidanceExampleBlock(entries, lang) {
   return [];
 }
 function header2(r2, lang, title, note, standard) {
-  const s2 = L6[lang];
+  const s2 = L7[lang];
   const t3 = runTally(r2, standard);
   return [
     `# ${title}`,
@@ -57188,7 +58198,7 @@ function epicsOf(units, standard, lang) {
   return [...groups.values()].sort((a2, b) => a2.key.localeCompare(b.key, void 0, { numeric: true }));
 }
 function acceptanceCriteria(unit, standard, lang, opts = {}) {
-  const s2 = L6[lang];
+  const s2 = L7[lang];
   const prefix2 = opts.checkbox ? "- [ ] " : "- ";
   const hints = [...new Set(unit.findings.map((f2) => `\`${f2.selectorHint}\``))].slice(0, 3).join(", ") || "\u2014";
   const line2 = (req, ref) => `${prefix2}**${s2.given}** ${s2.givenElements(hints)} \xB7 **${s2.when}** ${s2.acWhen} \xB7 **${s2.then}** \xAB ${req} \xBB (${ref}).`;
@@ -57207,7 +58217,7 @@ function acceptanceCriteria(unit, standard, lang, opts = {}) {
 }
 function toRuleOnSection(r2, standard, lang) {
   if (isCore(standard)) return [];
-  const s2 = L6[lang];
+  const s2 = L7[lang];
   const pack = loadPack(standard);
   const manual = finalVerdicts(r2, standard).filter((pc) => pc.status === "manual");
   if (!manual.length) return [];
@@ -57222,7 +58232,7 @@ function toRuleOnSection(r2, standard, lang) {
   return out;
 }
 function renderPrdDoc(r2, lang = "en", standard = "wcag") {
-  const s2 = L6[lang];
+  const s2 = L7[lang];
   const units = prdUnits(r2, standard, lang);
   const out = header2(r2, lang, s2.title(standardLabel(standard)), s2.docNote, standard);
   if (!units.length) {
@@ -57277,7 +58287,7 @@ function writePrd(r2, opts) {
 // src/affected.ts
 import { execFileSync as execFileSync2 } from "child_process";
 import { existsSync as existsSync15, readFileSync as readFileSync12, realpathSync as realpathSync3 } from "fs";
-import { join as join15, posix as posix3, relative as relative6, resolve as resolve6 } from "path";
+import { join as join15, posix as posix3, relative as relative7, resolve as resolve6 } from "path";
 var MARKUP_EXT = /\.(?:html?|xhtml|jsx|tsx|vue|svelte|astro|mdx)$/i;
 var APP_PAGE = /^(?:src\/)?app\/(?:(.+)\/)?page\.(?:tsx|jsx|ts|js|mdx)$/;
 var APP_WRAPPER = /^(?:src\/)?app\/(?:(.+)\/)?(?:layout|template)\.(?:tsx|jsx|ts|js)$/;
@@ -57347,7 +58357,7 @@ function buildAffectedGraph(root) {
 }
 function selectAffected(input) {
   const root = resolve6(input.root);
-  const toRel = (key2) => toPosix2(relative6(root, resolve6(key2)));
+  const toRel = (key2) => toPosix2(relative7(root, resolve6(key2)));
   const changed = [...new Set(input.changed.map((c) => posix3.normalize(toPosix2(c)).replace(/^\.\//, "")))].sort();
   const empty2 = { changed, routes: [], unresolved: [], unmapped: [] };
   if (!changed.length) return empty2;
@@ -57369,7 +58379,7 @@ function selectAffected(input) {
   const unresolved = /* @__PURE__ */ new Map();
   const add2 = (path, entry2, kind, file, sampleId) => {
     const hit = known.get(path);
-    const row = routes.get(path) ?? {
+    const row2 = routes.get(path) ?? {
       path,
       ...rebase(path, hit?.url, input.baseUrl) ? { url: rebase(path, hit?.url, input.baseUrl) } : {},
       entry: entry2,
@@ -57377,8 +58387,8 @@ function selectAffected(input) {
       ...sampleId ?? hit?.sampleId ? { sampleId: sampleId ?? hit?.sampleId } : {},
       changed: []
     };
-    if (!row.changed.includes(file) && row.changed.length < 5) row.changed.push(file);
-    routes.set(path, row);
+    if (!row2.changed.includes(file) && row2.changed.length < 5) row2.changed.push(file);
+    routes.set(path, row2);
   };
   const addPattern = (pattern, page, entry2, kind, file) => {
     if (!pattern.includes("[")) {
@@ -57442,7 +58452,7 @@ function changedSince(ref, root) {
     ...lines2(git2(top, ["diff", "--name-only", "--no-renames", "HEAD"])),
     ...lines2(git2(top, ["ls-files", "--others", "--exclude-standard"]))
   ];
-  return [...new Set(all2.map((p2) => toPosix2(relative6(abs, join15(top, p2)))))].filter((p2) => !p2.startsWith("../")).sort();
+  return [...new Set(all2.map((p2) => toPosix2(relative7(abs, join15(top, p2)))))].filter((p2) => !p2.startsWith("../")).sort();
 }
 
 // src/adjudicate.ts
@@ -57862,7 +58872,7 @@ function canonicalEvidenceFile(file) {
 }
 function worklistPath(file) {
   if (!isAbsolute3(file)) return file;
-  const rel = relative7(process.cwd(), file);
+  const rel = relative8(process.cwd(), file);
   return rel && !rel.startsWith("..") && !isAbsolute3(rel) ? rel.replace(/\\/g, "/") : file;
 }
 function relativizeItem(it) {
@@ -57883,7 +58893,7 @@ function withinAuditInput(file, audit, cwd) {
     const root = resolve7(cwd ?? process.cwd(), input);
     try {
       if (statSync6(root).isDirectory()) {
-        const rel = relative7(root, target);
+        const rel = relative8(root, target);
         if (rel === "" || rel !== ".." && !rel.startsWith("../") && !isAbsolute3(rel)) return true;
       } else if (root === target) return true;
     } catch {
@@ -58536,7 +59546,7 @@ function applyAdjudication(audit, adj, opts = {}) {
           findings: [],
           ...ruledBy(it),
           // #231: the pages it could settle, each re-gated above; the run-wide row stays open.
-          ...recordedPages(it),
+          ...recordedPages2(it),
           ...refusedFor(it.criteriaId)
         });
         continue;
@@ -58551,7 +59561,7 @@ function applyAdjudication(audit, adj, opts = {}) {
         ...it.verdict === "C" || it.verdict === "NA" ? { justification: it.justification.trim(), ...citationsOf(it), ...recordedSupport(it) } : {},
         findings: [...fs, ...recs],
         ...ruledBy(it),
-        ...recordedPages(it),
+        ...recordedPages2(it),
         ...refusedFor(it.criteriaId)
       });
     }
@@ -58711,7 +59721,7 @@ function ruledBy(it) {
   const auditor = it.decidedBy === "human" ? auditorOf(it) : void 0;
   return auditor ? { decidedBy: "human", auditor } : { decidedBy: "agent" };
 }
-function recordedPages(it) {
+function recordedPages2(it) {
   const raw = it.pages;
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
   const out = {};
@@ -59348,21 +60358,21 @@ function readCited(citations) {
     ];
   });
 }
-var placeOf = (file, line2) => `${snapshotPageId(file) ?? file}:${line2}`;
+var placeOf2 = (file, line2) => `${snapshotPageId(file) ?? file}:${line2}`;
 function contradictions(audit, standard, claim) {
   const rival = FAILS_WITH[standard]?.[claim.criterion];
   if (!rival) return [];
   const recorded2 = audit.packAdjudication?.standard === standard ? audit.packAdjudication.criteria.find((c) => c.id === rival && c.status === "NC") : void 0;
   const cleared = /* @__PURE__ */ new Set([
-    ...(claim.hoverOnly ?? []).map((at) => placeOf(at.slice(0, at.lastIndexOf(":")), at.slice(at.lastIndexOf(":") + 1))),
+    ...(claim.hoverOnly ?? []).map((at) => placeOf2(at.slice(0, at.lastIndexOf(":")), at.slice(at.lastIndexOf(":") + 1))),
     ...(claim.citations ?? []).flatMap((c) => {
-      if (typeof c === "string") return [placeOf(c.replace(/:\d+$/, ""), /:(\d+)$/.exec(c)?.[1])];
+      if (typeof c === "string") return [placeOf2(c.replace(/:\d+$/, ""), /:(\d+)$/.exec(c)?.[1])];
       const { file, line: line2, selector } = c ?? {};
-      return typeof file === "string" && !isMeasure(selector) ? [placeOf(file, line2)] : [];
+      return typeof file === "string" && !isMeasure(selector) ? [placeOf2(file, line2)] : [];
     })
   ]);
   return [...recorded2?.findings ?? [], ...claim.failing?.get(rival) ?? []].flatMap(
-    ({ file, line: line2 }) => typeof file === "string" && cleared.has(placeOf(file, line2)) && (claim.page === void 0 || snapshotPageId(file) === claim.page) ? [{ file, line: line2, rival }] : []
+    ({ file, line: line2 }) => typeof file === "string" && cleared.has(placeOf2(file, line2)) && (claim.page === void 0 || snapshotPageId(file) === claim.page) ? [{ file, line: line2, rival }] : []
   );
 }
 function testsNotApplicable(v2) {
@@ -59391,7 +60401,7 @@ function evidenceBase(audit, root = ".", touched = [], pageInScope = () => true)
   const recorded2 = recheckCollection(audit, root);
   if (recorded2) {
     const now = { ...audit, scope: { ...audit.scope, collection: recorded2 } };
-    return { audit: now, pages: recordedPages2(now).filter((e) => pageInScope(e.page)) };
+    return { audit: now, pages: recordedPages(now).filter((e) => pageInScope(e.page)) };
   }
   const ids2 = new Set([...audit.scope.pagesAudited ?? [], ...touched].filter(pageInScope));
   if (!ids2.size) return { audit, pages: [] };
@@ -59402,7 +60412,7 @@ function evidenceBase(audit, root = ".", touched = [], pageInScope = () => true)
   const pages = [...found, ...gone];
   return { audit: { ...audit, scope: { ...audit.scope, collection: { v: 1, status: built?.status ?? "missing", entries: pages } } }, pages };
 }
-function recordedPages2(audit) {
+function recordedPages(audit) {
   const declared = new Set((audit.scope.sample?.pages ?? []).map((p2) => p2.id));
   const folded2 = audit.scope.pageCoverage ?? {};
   return (audit.scope.collection?.entries ?? []).filter(
@@ -59410,6 +60420,32 @@ function recordedPages2(audit) {
   );
 }
 var sameCause = (a2, b) => a2.page === b.page && a2.state === b.state && a2.cause === b.cause && a2.artefact === b.artefact && a2.detail === b.detail;
+function isInert(audit, e) {
+  const seen = audit.scope.pageSubjects?.[e.page];
+  return !!seen && !["contextChange", "controls", "buttons", "temporalMedia", "frames"].some((s2) => seen.includes(s2)) && !audit.scope.collection?.entries.some((x2) => x2.parent === e.page);
+}
+function isJudgedElsewhere(audit, e) {
+  const entries = audit.scope.collection?.entries ?? [];
+  return e.state !== INITIAL_STATE && !e.interacted && (e.parent !== void 0 && entries.some((x2) => x2.page === e.parent) || entries.some((x2) => x2.interacted && x2.state.split("#")[0] === e.state.split("#")[0]));
+}
+function evidenceGaps(audit, standard, test, e, opts) {
+  const answer = collectionFor(audit, { standard, test, page: e.page, ...e.state === INITIAL_STATE ? {} : { state: e.state }, viewport: opts.viewport });
+  const searched = opts.harvested ? void 0 : harvestEvidence(standard, isCore(standard) ? test : test.slice(0, test.lastIndexOf(".")));
+  const atRest = isInert(audit, e) || isJudgedElsewhere(audit, e);
+  const needed = (need) => (!searched || searched.includes(need)) && !(atRest && needsInteraction(need));
+  const required = answer.required.filter(needed);
+  const missing = answer.missing.filter(needed);
+  if (answer.sufficient || !missing.length) return { required, missing: [], reasons: [], evidence: answer.evidence };
+  const names = new Set(missing.flatMap((m3) => m3.split("|")));
+  const files = new Set([...names].map(fileOf));
+  const reasons = answer.reasons.filter((r2) => !r2.artefact || names.has(r2.artefact) || files.has(r2.artefact) || r2.state !== e.state);
+  return {
+    required,
+    missing,
+    reasons: reasons.length ? reasons : missing.map((artefact) => ({ code: "not-collected", artefact, page: e.page, state: e.state })),
+    evidence: answer.evidence
+  };
+}
 function verdictRefusals(base, standard, claim) {
   if (humanlySupported(claim)) return [];
   const { audit } = base;
@@ -59464,28 +60500,11 @@ function verdictRefusals(base, standard, claim) {
     }
     return out;
   }
-  const inert = (e) => {
-    const seen = audit.scope.pageSubjects?.[e.page];
-    return !!seen && !["contextChange", "controls", "buttons", "temporalMedia", "frames"].some((s2) => seen.includes(s2)) && !entries.some((x2) => x2.parent === e.page);
-  };
-  const judgedElsewhere = (e) => e.state !== INITIAL_STATE && !e.interacted && (!!at(e.parent) || entries.some((x2) => x2.interacted && x2.state.split("#")[0] === e.state.split("#")[0]));
-  const explain = (test, e, answer, missing) => {
-    const names = new Set(missing.flatMap((m3) => m3.split("|")));
-    const files = new Set(
-      [...names].map((n) => n.startsWith("probe:") ? "probes.json" : n === "media:flash" ? "media.json" : n === "doctype" ? "meta.json" : n)
-    );
-    const reasons = answer.reasons.filter((r2) => !r2.artefact || names.has(r2.artefact) || files.has(r2.artefact) || r2.state !== e.state);
-    const told = reasons.length ? reasons : missing.map((artefact) => ({ code: "not-collected", artefact, page: e.page, state: e.state }));
-    for (const { code: code2, artefact, detail, page, state } of told)
-      refuse([test], code2, { page: page ?? e.page, state: state ?? e.state, ...artefact ? { artefact } : {}, ...detail ? { detail } : {} });
-  };
+  const inert = (e) => isInert(audit, e);
+  const judgedElsewhere = (e) => isJudgedElsewhere(audit, e);
   const ask = (test, e, viewport) => {
-    const answer = collectionFor(audit, { standard, test, page: e.page, ...e.state === INITIAL_STATE ? {} : { state: e.state }, viewport });
-    if (answer.sufficient) return;
-    let missing = answer.missing;
-    if (!harvested.has(e.page)) missing = missing.filter((m3) => searched.includes(m3));
-    if (inert(e) || judgedElsewhere(e)) missing = missing.filter((m3) => !needsInteraction(m3));
-    if (missing.length) explain(test, e, answer, missing);
+    for (const { code: code2, artefact, detail, page, state } of evidenceGaps(audit, standard, test, e, { harvested: harvested.has(e.page), viewport }).reasons)
+      refuse([test], code2, { page: page ?? e.page, state: state ?? e.state, ...artefact ? { artefact } : {}, ...detail ? { detail } : {} });
   };
   const scope = claim.page === void 0 ? base.pages : [at(claim.page) ?? blank2(claim.page)];
   const asked = new Set(scope.filter((e) => claim.page !== void 0 || verdict === "NA" || e.status !== "missing" || !at(e.parent)));
@@ -59513,7 +60532,7 @@ function verdictRefusals(base, standard, claim) {
 var blank2 = (page) => ({ page, state: INITIAL_STATE, status: "missing", expected: [], present: [], reasons: [] });
 function engineRefusals(audit, standard) {
   if (!audit.scope.collection) return () => [];
-  const base = { audit, pages: recordedPages2(audit) };
+  const base = { audit, pages: recordedPages(audit) };
   return (criterion, inapplicable, page) => verdictRefusals(base, standard, { criterion, verdict: inapplicable ? "NA" : "C", page, engine: true });
 }
 function engineVerdict(c) {
@@ -59574,7 +60593,7 @@ function unsupportedVerdicts(audit, standard, root = ".", opts = {}) {
   }
   return out;
 }
-var L7 = {
+var L8 = {
   fr: {
     tests: (ids2) => `test${ids2.length > 1 ? "s" : ""} ${ids2.join(", ")}`,
     page: "page",
@@ -59608,10 +60627,13 @@ var L7 = {
     }
   }
 };
+function causeLabel(cause, lang) {
+  const own = L8[lang].cause;
+  return own[cause] ?? collectionReasonLabel(cause, lang);
+}
 function refusalText(r2, lang) {
-  const s2 = L7[lang];
-  const own = s2.cause;
-  const why = own[r2.cause] ?? collectionReasonLabel(r2.cause, lang);
+  const s2 = L8[lang];
+  const why = causeLabel(r2.cause, lang);
   const where = [
     r2.tests.length ? s2.tests(r2.tests) : "",
     r2.page ? `${s2.page} ${r2.page}` : "",
@@ -59621,7 +60643,7 @@ function refusalText(r2, lang) {
 }
 function refusalsText(list, lang, max = 4) {
   const shown = list.slice(0, max).map((r2) => refusalText(r2, lang));
-  return [...shown, ...list.length > max ? [L7[lang].more(list.length - max)] : []].join(" ; ");
+  return [...shown, ...list.length > max ? [L8[lang].more(list.length - max)] : []].join(" ; ");
 }
 
 // src/standards/derive.ts
@@ -59826,11 +60848,11 @@ function withProof(ruled, proven) {
 }
 function finalVerdicts(audit, standard, pageId) {
   const rows = standard === CORE_KEY ? coreRows(audit) : derivePackResults(audit, standard, pageId);
-  return rows.map((row) => {
-    const occurrences = row.status === "NC" ? row.findings.filter((f2) => !f2.advisory) : [];
-    const recommendations = row.status === "NC" ? row.findings.filter((f2) => f2.advisory) : row.findings;
-    if (!isProvisionalJudgmentInapplicable(row)) return { ...row, occurrences, recommendations };
-    const { inapplicable: _absence, decidedBy: _owner, ...open } = row;
+  return rows.map((row2) => {
+    const occurrences = row2.status === "NC" ? row2.findings.filter((f2) => !f2.advisory) : [];
+    const recommendations = row2.status === "NC" ? row2.findings.filter((f2) => f2.advisory) : row2.findings;
+    if (!isProvisionalJudgmentInapplicable(row2)) return { ...row2, occurrences, recommendations };
+    const { inapplicable: _absence, decidedBy: _owner, ...open } = row2;
     return { ...open, status: "manual", provisional: true, occurrences, recommendations };
   });
 }
@@ -59910,177 +60932,6 @@ function vocabularyFor(standard, lang) {
     auditorHeading: term("auditorHeading"),
     normativeNote: pick2(voc?.normativeNote, lang, packDefault)
   };
-}
-
-// src/standards/coverage.ts
-var TIER_ORDER = ["source", "cross-file", "rendered-page", "browser"];
-var STATIC_RULE_IDS = new Set(ALL_RULES.map((r2) => r2.id));
-var CROSS_RULE_IDS = new Set(CROSS_RULES.map((r2) => r2.id));
-function ruleTier(ruleId, pack) {
-  if (ruleId.startsWith("pack:")) {
-    const prefix2 = pack ? `pack:${pack.key}:` : "";
-    const own = prefix2 && ruleId.startsWith(prefix2) ? pack?.rules?.find((rule) => rule.id === ruleId.slice(prefix2.length)) : void 0;
-    return own?.doc ? "rendered-page" : "source";
-  }
-  if (ruleId.startsWith("agent:")) return "judgment";
-  if (ruleId.startsWith("axe:") || ruleId.startsWith("dyn-")) return "browser";
-  if (ruleId.startsWith("rendered-")) return "rendered-page";
-  if (CROSS_RULE_IDS.has(ruleId)) return "cross-file";
-  if (STATIC_RULE_IDS.has(ruleId)) return "source";
-  if (pack && ruleId.endsWith("*")) return "source";
-  return "source";
-}
-function cheapest(tiers) {
-  for (const t3 of TIER_ORDER) if (tiers.includes(t3)) return t3;
-  return void 0;
-}
-function dedupe(tiers) {
-  return TIER_ORDER.filter((t3) => tiers.includes(t3));
-}
-function coreCoverage(sc) {
-  const c = getSC(sc);
-  if (!c) return void 0;
-  const engineRules = [...c.ruleIds];
-  const tiers = engineRules.map((r2) => ruleTier(r2));
-  if (c.automatability === "judgment") {
-    return {
-      tier: "judgment",
-      sourceIsEnough: false,
-      canFailFrom: dedupe(tiers),
-      alsoNeeds: [],
-      engineRules,
-      applicabilityDeclared: true,
-      why: "WCAG automatability class `judgment`: the evidence can be gathered, but the verdict is a reading of meaning."
-    };
-  }
-  if (c.automatability === "needs-rendering") {
-    const tier2 = tiers.includes("rendered-page") ? "rendered-page" : "browser";
-    return {
-      tier: tier2,
-      sourceIsEnough: false,
-      canFailFrom: dedupe(tiers),
-      alsoNeeds: dedupe(tiers).filter((t3) => t3 !== tier2),
-      engineRules,
-      applicabilityDeclared: true,
-      why: tier2 === "rendered-page" ? "WCAG automatability class `needs-rendering`, and a rendered-* rule covers it: a captured page snapshot is enough, no live browser." : "WCAG automatability class `needs-rendering`: only a real browser produces this evidence."
-    };
-  }
-  const tier = cheapest(tiers) ?? "source";
-  return {
-    tier,
-    sourceIsEnough: tier === "source",
-    canFailFrom: dedupe(tiers),
-    alsoNeeds: dedupe(tiers).filter((t3) => t3 !== tier),
-    engineRules,
-    applicabilityDeclared: true,
-    why: "WCAG automatability class `static`: an engine rule decides it from the source tree."
-  };
-}
-function outOfCore(pack, pc) {
-  const ownRuleIds = new Set((pack.rules ?? []).map((r2) => `pack:${pack.key}:${r2.id}`));
-  if ((pc.appliesTo?.ruleIds ?? []).some((id) => ownRuleIds.has(id))) return false;
-  return pc.wcag.every((sc) => {
-    const s2 = knownScStatus(sc);
-    return s2 === "out-of-core" || s2 === "removed";
-  });
-}
-function packCoverage(pack, pc) {
-  if (outOfCore(pack, pc)) {
-    return {
-      tier: "out-of-scope",
-      sourceIsEnough: false,
-      canFailFrom: [],
-      alsoNeeds: [],
-      engineRules: [],
-      applicabilityDeclared: true,
-      why: `every WCAG success criterion this maps to (${pc.wcag.join(", ")}) is outside the engine's 2.2 AA core \u2014 AAA or removed. Declare it out of scope; never claim conformity.`
-    };
-  }
-  const declared = pc.appliesTo?.ruleIds;
-  if (declared === void 0) {
-    const tiers2 = pc.wcag.map((sc) => coreCoverage(sc)?.tier).filter((t3) => t3 !== void 0);
-    const tier2 = tiers2.includes("judgment") ? "judgment" : cheapest(tiers2) ?? "judgment";
-    return {
-      tier: tier2,
-      sourceIsEnough: tier2 === "source",
-      canFailFrom: dedupe(tiers2),
-      alsoNeeds: dedupe(tiers2).filter((t3) => t3 !== tier2),
-      engineRules: [],
-      applicabilityDeclared: false,
-      why: "the pack declares no rule applicability, so this is inferred from the WCAG success criteria it maps to."
-    };
-  }
-  if (pc.automation) {
-    const decisiveRules = pc.automation.rules.filter((rule) => rule.effect === "decisive-nc").map((rule) => rule.id);
-    const failTiers = dedupe(decisiveRules.map((rule) => ruleTier(rule, pack)));
-    const testTiers = Object.values(pc.automation.tests);
-    const evidenceTiers = dedupe(pc.automation.rules.map((rule) => ruleTier(rule.id, pack)));
-    const renderedTier = evidenceTiers.includes("rendered-page") ? "rendered-page" : "browser";
-    const tier2 = pc.automation.completeBySilence === true ? testTiers.includes("rendered") ? renderedTier : "source" : "judgment";
-    const candidates2 = pc.automation.rules.filter((rule) => rule.effect === "candidate").length;
-    return {
-      tier: tier2,
-      sourceIsEnough: tier2 === "source" && pc.automation.completeBySilence === true,
-      canFailFrom: failTiers,
-      alsoNeeds: evidenceTiers.filter((value) => value !== tier2),
-      engineRules: [...declared],
-      applicabilityDeclared: true,
-      why: tier2 === "judgment" ? `the test-level matrix leaves a judgment step; ${decisiveRules.length} rule(s) may prove NC and ${candidates2} non-conclusive signal(s) are routed to adjudication.` : `the test-level matrix is complete at the ${tier2} tier and explicitly ${pc.automation.completeBySilence ? "allows" : "forbids"} conformity by measured silence.`
-    };
-  }
-  const engineRules = [...declared];
-  const tiers = engineRules.map((r2) => ruleTier(r2, pack));
-  if (pc.judgment) {
-    return {
-      tier: "judgment",
-      sourceIsEnough: false,
-      canFailFrom: dedupe(tiers),
-      alsoNeeds: [],
-      engineRules,
-      applicabilityDeclared: true,
-      why: "the standard flags this criterion as judgment: it asks more than its mapped success criteria, so it never inherits a Conforming verdict \u2014 though an engine rule can still fail it."
-    };
-  }
-  if (!engineRules.length) {
-    return {
-      tier: "judgment",
-      sourceIsEnough: false,
-      canFailFrom: [],
-      alsoNeeds: [],
-      engineRules,
-      applicabilityDeclared: true,
-      why: "the standard declares that no engine rule can evidence this criterion \u2014 it is yours to rule on."
-    };
-  }
-  const tier = cheapest(tiers) ?? "judgment";
-  return {
-    tier,
-    sourceIsEnough: tier === "source",
-    canFailFrom: dedupe(tiers),
-    alsoNeeds: dedupe(tiers).filter((t3) => t3 !== tier),
-    engineRules,
-    applicabilityDeclared: true,
-    why: `the standard declares ${engineRules.length} applicable engine rule${engineRules.length === 1 ? "" : "s"}; the cheapest evidence tier among them is \`${tier}\`.`
-  };
-}
-function criterionCoverage(standard, id) {
-  if (isCore(standard)) return coreCoverage(id);
-  const pack = loadPack(standard);
-  const pc = getCriterion(pack, id);
-  return pc ? packCoverage(pack, pc) : void 0;
-}
-function standardCoverage(standard) {
-  const out = /* @__PURE__ */ new Map();
-  if (isCore(standard)) {
-    for (const c of allSC()) {
-      const cov = coreCoverage(c.sc);
-      if (cov) out.set(c.sc, cov);
-    }
-    return out;
-  }
-  const pack = loadPack(standard);
-  for (const pc of allCriteria(pack)) out.set(pc.id, packCoverage(pack, pc));
-  return out;
 }
 
 // src/standards/index.ts
@@ -60567,8 +61418,8 @@ function collectionFor(audit, q3) {
     evidence: [...used].flatMap((e) => e.evidence ? [e.evidence] : [])
   };
 }
-var collectionReasonLabel = (code2, lang) => L8[lang].code[code2];
-var L8 = {
+var collectionReasonLabel = (code2, lang) => L9[lang].code[code2];
+var L9 = {
   fr: {
     status: { complete: "compl\xE8te", partial: "partielle", missing: "manquante", error: "en erreur" },
     code: {
@@ -60629,8 +61480,8 @@ var L8 = {
   }
 };
 var STATUSES = ["complete", "partial", "missing", "error"];
-function reasonText(e, lang) {
-  const s2 = L8[lang];
+function reasonText2(e, lang) {
+  const s2 = L9[lang];
   const fr2 = lang === "fr";
   const byCode = /* @__PURE__ */ new Map();
   for (const r2 of e.reasons) {
@@ -60643,22 +61494,22 @@ function reasonText(e, lang) {
 function collectionLine(diag, lang) {
   const parts = STATUSES.flatMap((st) => {
     const n = diag.entries.filter((e) => e.status === st).length;
-    return n ? [`${n} ${L8[lang].status[st]}`] : [];
+    return n ? [`${n} ${L9[lang].status[st]}`] : [];
   });
-  return L8[lang].line(diag.entries.length, parts.join(", "));
+  return L9[lang].line(diag.entries.length, parts.join(", "));
 }
 function collectionLines(diag, lang, max = 20) {
   const open = diag.entries.filter((e) => e.status !== "complete");
   const shown = open.slice(0, max).map((e) => {
     const state = e.state === INITIAL_STATE ? "" : ` [${e.state}]`;
-    return `  - ${e.page}${state} \u2014 ${L8[lang].status[e.status]} \u2014 ${reasonText(e, lang)}`;
+    return `  - ${e.page}${state} \u2014 ${L9[lang].status[e.status]} \u2014 ${reasonText2(e, lang)}`;
   });
   return [collectionLine(diag, lang), ...shown, ...open.length > shown.length ? [`  \u2026 +${open.length - shown.length}`] : []];
 }
 function collectionModel(audit, standard, lang) {
   const diag = audit.scope.collection;
   if (!diag) return void 0;
-  const s2 = L8[lang];
+  const s2 = L9[lang];
   const ids2 = isCore(standard) ? allSC().map((c) => c.sc) : allCriteria(loadPack(standard)).map((c) => c.id);
   const rows = diag.entries.map((e) => {
     const q3 = { standard, page: e.page, ...e.state === INITIAL_STATE ? {} : { state: e.state } };
@@ -60668,7 +61519,7 @@ function collectionModel(audit, standard, lang) {
       e.state === INITIAL_STATE ? s2.initial : e.state,
       e.viewport ? `${e.viewport.width}\xD7${e.viewport.height}` : "\u2014",
       s2.status[e.status],
-      reasonText(e, lang) || "\u2014",
+      reasonText2(e, lang) || "\u2014",
       open.length === ids2.length ? s2.all : open.length ? open.map((id) => `\`${id}\``).join(" \xB7 ") : s2.none
     ];
   });
@@ -60691,14 +61542,14 @@ function savedFrom(source) {
   const m3 = /<!--\s*saved from url=\(\d+\)(\S+)\s*-->/i.exec(head) ?? /<!--\s*Page saved with SingleFile\s+url:\s*(\S+)/i.exec(head);
   return m3 && HTTP.test(m3[1]) ? m3[1] : void 0;
 }
-var plain = (s2) => s2.replace(/&amp;/gi, "&").replace(/\s+/g, " ").trim();
+var plain2 = (s2) => s2.replace(/&amp;/gi, "&").replace(/\s+/g, " ").trim();
 function titleOf(source) {
-  return plain(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(source)?.[1] ?? "") || void 0;
+  return plain2(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(source)?.[1] ?? "") || void 0;
 }
 function canonicalOf(source) {
   const tag = (source.match(/<link\b[^>]*>/gi) ?? []).find((t3) => /\brel\s*=\s*["']?canonical\b/i.test(t3));
   const href = tag && /\bhref\s*=\s*["']?([^"'\s>]+)/i.exec(tag)?.[1];
-  return href && HTTP.test(href) ? addressOf(plain(href), ".") : void 0;
+  return href && HTTP.test(href) ? addressOf(plain2(href), ".") : void 0;
 }
 function samplePagesOf(root) {
   try {
@@ -60893,7 +61744,7 @@ function reportMergedCaptures(audit, files) {
   const same2 = (a2, b) => a2.files.join("\0") === b.files.join("\0");
   audit.scope.duplicates = { ...scope, unproven: [...scope.unproven.filter((u2) => !found.some((f2) => same2(u2, f2))), ...found] };
 }
-var L9 = {
+var L10 = {
   fr: {
     title: "Entr\xE9es en double",
     intro: "Une page donn\xE9e deux fois n'est compt\xE9e qu'une fois. Une entr\xE9e n'est \xE9cart\xE9e que si l'adresse, l'\xE9chantillon, la provenance ou un contenu identique prouve qu'il s'agit de la m\xEAme page dans le m\xEAme \xE9tat ; une simple ressemblance est signal\xE9e, jamais fusionn\xE9e.",
@@ -60942,7 +61793,7 @@ var L9 = {
 function duplicatesModel(audit, lang, max = 20) {
   const d2 = audit.scope.duplicates;
   if (!d2 || !d2.setAside.length && !d2.unproven.length) return void 0;
-  const s2 = L9[lang];
+  const s2 = L10[lang];
   const named3 = (files) => {
     const shown = files.slice(0, 8).map((f2) => `\`${f2}\``);
     return `${shown.join(", ")}${files.length > shown.length ? `, \u2026 (+${files.length - shown.length})` : ""}`;
@@ -62153,59 +63004,7 @@ function decide(payload, deps = {}) {
 
 // src/report.ts
 import { copyFileSync as copyFileSync2, existsSync as existsSync22, mkdirSync as mkdirSync9, writeFileSync as writeFileSync8 } from "fs";
-import { dirname as dirname12, join as join21, relative as relative9 } from "path";
-
-// src/coverage-matrix.ts
-var EVIDENCE_SOURCES = ["static", "render", "snapshot", "journey", "judgement"];
-var CAPTURE_ONLY_SUBJECTS = /* @__PURE__ */ new Set(["doctype", "computedColours", "computedComponents", "hoverRevealed"]);
-var DOCUMENT_SUBJECTS = /* @__PURE__ */ new Set(["doctype", "docTitle", "docLang", "declaredLang", "siteMapPage", "markupValidity"]);
-var BROWSER_SUBJECT = /^(?:rendered|behaviour|sr):/;
-var BROWSER_ENRICHED_SUBJECTS = /* @__PURE__ */ new Set(["flashes", "temporalMedia"]);
-var PAGE_SCOPE_RULES = new Set(ALL_RULES.filter((r2) => r2.scope === "page").map((r2) => r2.id));
-function subjectSources(id) {
-  if (BROWSER_SUBJECT.test(id)) return ["snapshot", "journey"];
-  const out = [];
-  if (!CAPTURE_ONLY_SUBJECTS.has(id)) out.push("static");
-  if (!CAPTURE_ONLY_SUBJECTS.has(id) && !DOCUMENT_SUBJECTS.has(id)) out.push("render");
-  out.push("snapshot");
-  if (BROWSER_ENRICHED_SUBJECTS.has(id)) out.push("journey");
-  return out;
-}
-function ruleSources(ruleId, standard) {
-  const tier = ruleTier(ruleId, isCore(standard) ? void 0 : loadPack(standard));
-  if (tier === "judgment") return ["judgement"];
-  if (tier === "browser") return ["journey"];
-  if (tier === "rendered-page") return ["snapshot"];
-  if (tier === "cross-file") return ["static"];
-  const bare = ruleId.replace(/\*$/, "");
-  return PAGE_SCOPE_RULES.has(bare) ? ["static", "snapshot"] : ["static", "render", "snapshot"];
-}
-var order = (s2) => EVIDENCE_SOURCES.filter((x2) => s2.includes(x2));
-function coverageMatrix(standard) {
-  const coverage = standardCoverage(standard);
-  const rows = isCore(standard) ? allSC().map((sc) => ({ id: sc.sc, rules: [...sc.ruleIds], subjects: subjectsForSc(sc.sc) })) : allCriteria(loadPack(standard)).map((pc) => ({
-    id: pc.id,
-    rules: [.../* @__PURE__ */ new Set([...pc.appliesTo?.ruleIds ?? [], ...(pc.automation?.rules ?? []).map((r2) => r2.id)])],
-    subjects: subjectsForPackCriterion(standard, pc.id, pc.wcag)
-  }));
-  return rows.map(({ id, rules, subjects }) => {
-    const paths = [];
-    for (const r2 of rules) for (const source of ruleSources(r2, standard)) paths.push({ source, via: `rule:${r2}` });
-    for (const s2 of subjects) if (SUBJECTS[s2]) for (const source of subjectSources(s2)) paths.push({ source, via: `subject:${s2}` });
-    if (subjects.some((s2) => SUBJECTS[s2])) paths.push({ source: "judgement", via: "verify --manual" });
-    return {
-      id,
-      tier: coverage.get(id)?.tier ?? "judgment",
-      sources: order([...new Set(paths.map((p2) => p2.source))]),
-      paths
-    };
-  });
-}
-function matrixBySource(matrix) {
-  const out = Object.fromEntries(EVIDENCE_SOURCES.map((s2) => [s2, []]));
-  for (const row of matrix) for (const s2 of row.sources) out[s2].push(row.id);
-  return out;
-}
+import { dirname as dirname12, join as join21, relative as relative10 } from "path";
 
 // src/app-map.ts
 var CAPTURE_LABEL = {
@@ -62381,7 +63180,7 @@ function renderAppMap(r2, standard, rows, lang) {
   }
   out.push(`### ${s2.sourcesTitle}`, "", s2.sourcesHead, "|---|---|---|---|");
   const reached = matrixBySource(coverageMatrix(standard));
-  const statusOf2 = new Map(rows.map((x2) => [x2.id, x2]));
+  const statusOf3 = new Map(rows.map((x2) => [x2.id, x2]));
   const captured = pages.filter((p2) => p2.basis === "snapshot" || p2.basis === "loading");
   const axe = captured.filter((p2) => coverage[p2.id]?.axe).length;
   const judged = rows.filter((x2) => x2.decidedBy === "agent" || x2.decidedBy === "human").length;
@@ -62389,7 +63188,7 @@ function renderAppMap(r2, standard, rows, lang) {
     const ids2 = reached[src];
     const seen = src === "static" ? s2.seen.static(r2.scope.files) : src === "render" ? s2.seen.render(rendered.length) : src === "snapshot" ? s2.seen.snapshot(captured.length) : src === "journey" ? s2.seen.journey(axe, captured.filter((p2) => stateOf.has(p2.id)).length) : s2.seen.judgement(judged);
     const decided = ids2.filter((id) => {
-      const st = statusOf2.get(id)?.status;
+      const st = statusOf3.get(id)?.status;
       return st === "C" || st === "NC" || st === "NA";
     }).length;
     out.push(`| ${s2.source[src]} | ${seen} | ${ids2.map((id) => `\`${id}\``).join(" \xB7 ") || s2.nothing} | ${s2.decided(decided, ids2.length)} |`);
@@ -62400,9 +63199,9 @@ function renderAppMap(r2, standard, rows, lang) {
 
 // src/render-snapshot-report.ts
 import { copyFileSync, existsSync as existsSync21, mkdirSync as mkdirSync8 } from "fs";
-import { join as join20, relative as relative8 } from "path";
+import { join as join20, relative as relative9 } from "path";
 var PER_UNIT_MAX = 8;
-var L10 = {
+var L11 = {
   fr: {
     title: "Rendus visuels des composants (rendu isol\xE9)",
     htmlTitle: "Composants rendus \u2014 instantan\xE9s visuels",
@@ -62471,22 +63270,22 @@ var L10 = {
 var styled = (idx) => idx.styles.status !== "none";
 function unitLabel(u2, lang) {
   const name = u2.kind === "story" ? `${u2.component} \xB7 ${u2.export}` : u2.component;
-  return `${name} (${L10[lang].kind[u2.kind] ?? u2.kind})`;
+  return `${name} (${L11[lang].kind[u2.kind] ?? u2.kind})`;
 }
-function ordered(idx) {
+function ordered2(idx) {
   const counted = (u2) => u2.violations.filter((v2) => v2.counted).length;
   const rank = (u2) => u2.status === "failed" ? 2 : counted(u2) ? 0 : 1;
   return [...idx.units].sort((a2, b) => rank(a2) - rank(b) || counted(b) - counted(a2) || a2.file.localeCompare(b.file) || a2.export.localeCompare(b.export));
 }
 function framing(idx, lang) {
-  const s2 = L10[lang];
+  const s2 = L11[lang];
   const done = idx.units.filter((u2) => u2.status === "snapshotted").length;
   const out = [s2.intro(done, idx.browser ?? ""), (s2.styles[idx.styles.status] ?? s2.styles.none)(idx.styles.files.length, idx.styles.skipped.length)];
   if (idx.styles.skipped.length) out.push(s2.skippedList(idx.styles.skipped.map((k) => `\`${k.file}\` (${s2.skippedReason[k.reason] ?? k.reason})`).join(", ")));
   return out;
 }
 function observationLines(u2, lang) {
-  const s2 = L10[lang];
+  const s2 = L11[lang];
   const kept = u2.violations.filter((v2) => v2.counted);
   const page = u2.violations.filter((v2) => v2.setAside === "page-context").length;
   const style = u2.violations.filter((v2) => v2.setAside === "styles").length;
@@ -62500,7 +63299,7 @@ function observationLines(u2, lang) {
   return { head: kept.length ? s2.observations(kept.length) : s2.noObservation, items, tail };
 }
 function renderSnapshotAnnex(idx, lang, outDir) {
-  const s2 = L10[lang];
+  const s2 = L11[lang];
   const cell3 = (t3) => t3.replace(/\n/g, " ");
   const out = [`### ${s2.title}`, ""];
   if (idx.unavailable) {
@@ -62514,14 +63313,14 @@ function renderSnapshotAnnex(idx, lang, outDir) {
   for (const p2 of framing(idx, lang)) out.push(`> ${p2}`, ">");
   out.pop();
   out.push("");
-  for (const u2 of ordered(idx)) {
+  for (const u2 of ordered2(idx)) {
     out.push("<details>", `<summary>${cell3(unitLabel(u2, lang))} \u2014 <code>${cell3(u2.file)}</code></summary>`, "");
     if (u2.status === "failed") {
       out.push(`_${s2.failed(cell3(u2.error ?? "?"))}_`, "", "</details>", "");
       continue;
     }
     if (u2.screenshot && existsSync21(u2.screenshot)) {
-      let href = relative8(outDir ?? ".", u2.screenshot).split("\\").join("/");
+      let href = relative9(outDir ?? ".", u2.screenshot).split("\\").join("/");
       if (outDir) {
         try {
           mkdirSync8(join20(outDir, "assets", "components"), { recursive: true });
@@ -62543,7 +63342,7 @@ function renderSnapshotAnnex(idx, lang, outDir) {
 function renderSnapshotBlocks(result, lang, hrefOf, linkedCount = 0) {
   const idx = result.scope.renders?.snapshots;
   if (!idx) return [];
-  const s2 = L10[lang];
+  const s2 = L11[lang];
   const ticks3 = (text) => text.split(/`([^`]+)`/).map((t3, i) => i % 2 ? { text: t3, mono: true } : { text: t3 });
   const blocks = [{ kind: "heading", level: 2, text: s2.htmlTitle, id: "component-renders" }];
   if (idx.unavailable) return [...blocks, { kind: "note", tone: "warn", runs: ticks3(s2.unavailable(idx.unavailable)) }];
@@ -62552,7 +63351,7 @@ function renderSnapshotBlocks(result, lang, hrefOf, linkedCount = 0) {
   blocks.push({ kind: "note", tone: "info", runs: ticks3(intro ?? "") });
   for (const p2 of rest) blocks.push({ kind: "note", tone: idx.styles.status === "project" ? "info" : "warn", runs: ticks3(p2) });
   if (linkedCount) blocks.push({ kind: "note", tone: "info", runs: ticks3(s2.linked(linkedCount)) });
-  for (const u2 of ordered(idx)) {
+  for (const u2 of ordered2(idx)) {
     const inner = [{ kind: "para", runs: [{ text: u2.file, mono: true }] }];
     if (u2.status === "failed") inner.push({ kind: "para", runs: [{ text: s2.failed(u2.error ?? "?"), em: true }] });
     else {
@@ -62574,7 +63373,7 @@ var SEV_ORDER2 = ["bloquant", "majeur", "mineur"];
 var PER_PAGE_MAX = 30;
 var averageOfFr = (n) => n > 1 ? `moyenne des taux de conformit\xE9 (conformes \xF7 d\xE9cid\xE9s) des ${n} pages de l'\xE9chantillon` : "taux de conformit\xE9 (conformes \xF7 d\xE9cid\xE9s) de l'unique page de l'\xE9chantillon";
 var averageOfEn = (n) => n > 1 ? `mean of the per-page conformity rates (conforming \xF7 decided) over the ${n} sampled pages` : "conformity rate (conforming \xF7 decided) of the single sampled page";
-var L11 = {
+var L12 = {
   fr: {
     title: (std) => `Rapport d'audit d'accessibilit\xE9 \u2014 ${std}`,
     wcagStd: "WCAG 2.2 niveau AA",
@@ -63145,13 +63944,13 @@ function establishedScs(derived) {
 function partialAuditBanner(lang, untested = NEEDS_RENDERING.map((c) => c.sc), ctx = {}) {
   const set = new Set(untested);
   const labels = NEEDS_RENDERING.filter((c) => set.has(c.sc)).map((c) => c.label[lang]);
-  if (!ctx.scanned) return L11[lang].partialAudit(labels.join(", "));
+  if (!ctx.scanned) return L12[lang].partialAudit(labels.join(", "));
   const notes = [
-    set.has("4.1.3") ? L11[lang].partialAuditLive : "",
-    untested.some((sc) => RENDERED_TIER_SCS.has(sc)) ? L11[lang].partialAuditRendered : "",
-    untested.some((sc) => sc !== "4.1.3" && !RENDERED_TIER_SCS.has(sc)) ? L11[lang].partialAuditProbes : ""
+    set.has("4.1.3") ? L12[lang].partialAuditLive : "",
+    untested.some((sc) => RENDERED_TIER_SCS.has(sc)) ? L12[lang].partialAuditRendered : "",
+    untested.some((sc) => sc !== "4.1.3" && !RENDERED_TIER_SCS.has(sc)) ? L12[lang].partialAuditProbes : ""
   ].filter(Boolean);
-  return L11[lang].partialAuditScanned(labels.join(", "), notes.join(" "));
+  return L12[lang].partialAuditScanned(labels.join(", "), notes.join(" "));
 }
 var RENDERED_TIER_SCS = /* @__PURE__ */ new Set(["1.3.4", "1.4.1", "1.4.3", "1.4.11", "2.4.7"]);
 function ranBrowser(r2) {
@@ -63162,7 +63961,7 @@ function packPartialAudit(r2, standard) {
   return untestedNeedsRendering(r2, establishedScs(derivePackResults(r2, standard)));
 }
 function naSubsetNote(t3, lang) {
-  return L11[lang].naSubset(t3.c + t3.nc + t3.manual);
+  return L12[lang].naSubset(t3.c + t3.nc + t3.manual);
 }
 function reportTotals(groups) {
   return tallyRows(groups.flatMap((g) => g.rows));
@@ -63202,10 +64001,10 @@ function averageConformanceRate(r2, pages, standard, lang, conformity = conformi
 }
 function averageOutside(avg, lang) {
   const { states, routes, captures = 0 } = avg.outside;
-  return states || routes || captures ? L11[lang].averageRateOutside(states, routes, captures) : "";
+  return states || routes || captures ? L12[lang].averageRateOutside(states, routes, captures) : "";
 }
 function averageRateLine(avg, lang) {
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   const excluded = (avg.excluded.length ? s2.averageRateExcluded(avg.excluded.length) : "") + averageOutside(avg, lang);
   return avg.pct === null ? `**${s2.averageRate}** : ${s2.averageRateNone}${excluded}` : `**${s2.averageRate}** : ${avg.pct}% \u2014 ${s2.averageRateOf(avg.pages.length)}${excluded}`;
 }
@@ -63218,11 +64017,11 @@ function decisionProvenance(rows) {
     human: decided.filter((r2) => r2.decidedBy === "human").length
   };
 }
-function ownerLabel(row, owner) {
-  if (row.status === "manual") return owner.pending;
-  const by = row.decidedBy ?? "engine";
-  if (by !== "human" || !row.auditor) return owner[by];
-  const who = [row.auditor.name, row.auditor.organisation].filter(Boolean).join(", ");
+function ownerLabel(row2, owner) {
+  if (row2.status === "manual") return owner.pending;
+  const by = row2.decidedBy ?? "engine";
+  if (by !== "human" || !row2.auditor) return owner[by];
+  const who = [row2.auditor.name, row2.auditor.organisation].filter(Boolean).join(", ");
   return `${owner.human} (${who})`;
 }
 function conformityScale(standard, lang) {
@@ -63270,7 +64069,7 @@ function automationCell(standard, id) {
   return `${n("static")} / ${n("rendered")} / ${n("judgment")}`;
 }
 function exhaustiveGrid(groups, standard, lang, title) {
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   const rows = groups.flatMap((group) => group.rows);
   const out = [
     `## ${title}`,
@@ -63283,9 +64082,9 @@ function exhaustiveGrid(groups, standard, lang, title) {
     `| ${s2.criterionCol} | ${s2.statusCol} | ${s2.automationCol} | ${s2.decidedByCol} |`,
     "| --- | :---: | :---: | --- |"
   ];
-  for (const row of rows) {
-    const owner = cell2(ownerLabel(row, s2.owner));
-    out.push(`| ${row.label} | ${row.inapplicable ? "NA" : row.status === "manual" ? "?" : row.status} | ${automationCell(standard, row.id)} | ${owner} |`);
+  for (const row2 of rows) {
+    const owner = cell2(ownerLabel(row2, s2.owner));
+    out.push(`| ${row2.label} | ${row2.inapplicable ? "NA" : row2.status === "manual" ? "?" : row2.status} | ${automationCell(standard, row2.id)} | ${owner} |`);
   }
   out.push("", "</details>", "");
   return out;
@@ -63297,7 +64096,7 @@ function cell2(text) {
   return mdText(text).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|");
 }
 function scaleText(scale, lang) {
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   const asc = [...scale].sort((a2, b) => a2.min - b.min);
   return asc.map((l, i) => {
     const next = asc[i + 1];
@@ -63308,7 +64107,7 @@ function scaleText(scale, lang) {
 }
 var SUMMARY_PAGES_MAX = 3;
 function summaryModel(lang, std, standard, tot, ncUnits, advisories, conformity, resolver, average) {
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   const scale = conformityScale(standard, lang);
   const sum = conformity.status === "available" ? reportSummary(tot, scale) : void 0;
   const leveled = sum?.level !== void 0;
@@ -63387,7 +64186,7 @@ function summaryModel(lang, std, standard, tot, ncUnits, advisories, conformity,
   };
 }
 function summaryPagesText(p2, lang, link) {
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   if (!p2) return "\u2014";
   const parts = [];
   if (p2.all) parts.push(s2.allPages(p2.all));
@@ -63405,7 +64204,7 @@ function pagesCell(p2, lang) {
   return summaryPagesText(p2, lang, (name, url) => mdLink(mdText(name), url)).replace(/\|/g, "\\|");
 }
 function renderSummary(m3, lang) {
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   const out = [`## ${m3.title}`, "", `**${m3.headline[0]}** ${m3.headline[1]}`, ""];
   for (const f2 of m3.facts) out.push(`- **${f2.label}** : ${f2.value}`);
   out.push("", `### ${m3.fix.title}`, "");
@@ -63434,7 +64233,7 @@ function renderSummary(m3, lang) {
 }
 function renderPageRates(r2, pages, standard, lang) {
   if (!pages.length) return [];
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   const conformity = conformityStatus(r2, standard);
   const rateCol = conformity.status === "available" ? s2.conformanceCol : s2.countsCol;
   const out = [`## \u{1F4CB} ${s2.pageRatesTitle}`, "", `> ${s2.pageRatesNote}`, ""];
@@ -63480,7 +64279,7 @@ function withReportAnnexes(md, reportPath, read2) {
 }
 function partialAuditBusiness(lang, untested) {
   const set = new Set(untested);
-  return L11[lang].partialAuditBusiness(
+  return L12[lang].partialAuditBusiness(
     NEEDS_RENDERING.filter((c) => set.has(c.sc)).map((c) => c.label[lang]).join(", ")
   );
 }
@@ -63488,7 +64287,7 @@ function urlText(url) {
   return isLinkableUrl(url) ? `<${url.replace(/</g, "%3C").replace(/>/g, "%3E")}>` : `\`${url}\``;
 }
 function renderReaderUnit(u2, standard, lang, resolver, cropFor) {
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   const m3 = auditorUnitModel(u2, standard, lang);
   const out = [`#### ${m3.icon} ${m3.label}`, "", `**${m3.criterion.label}** : ${m3.criterion.value}`, ""];
   out.push(
@@ -63527,17 +64326,17 @@ var STOCK_REMEDIATION = /* @__PURE__ */ new Set(["dyn-remediation", "dyn-reflow"
 function readerFixes(findings, lang) {
   const specific = findings.filter((f2) => !STOCK_REMEDIATION.has(f2.msg?.id ?? ""));
   const fixes = [...new Set(specific.map((f2) => resolveRemediation(f2, lang)))].filter(Boolean);
-  return fixes.length ? fixes : findings.length ? [L11[lang].fixGeneric] : [];
+  return fixes.length ? fixes : findings.length ? [L12[lang].fixGeneric] : [];
 }
 function pageFailingCriteria(r2, page, standard, lang) {
   return partitionUnits(prdUnits(pageView(r2, page), standard, lang, page.id)).nc.map((u2) => ({
     label: u2.label,
-    count: u2.global ? globalStatement(u2, lang) : L11[lang].occShort(u2.findings.filter((f2) => !f2.advisory).length)
+    count: u2.global ? globalStatement(u2, lang) : L12[lang].occShort(u2.findings.filter((f2) => !f2.advisory).length)
   }));
 }
 var READER_PAGES_MAX = 10;
 function renderReaderAdvisory(u2, lang, resolver) {
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   const messages = readerMessages(u2.findings, lang);
   const fixes = readerFixes(u2.findings, lang);
   let where = s2.occShort(u2.findings.length);
@@ -63606,16 +64405,16 @@ function renderDocuments(r2, lang) {
     `| ${m3.columns.join(" | ")} |`,
     `| --- | --- |${" --- |".repeat(m3.columns.length - 2)}`
   ];
-  m3.rows.forEach((row, i) => {
+  m3.rows.forEach((row2, i) => {
     const d2 = docs[i];
     const name = mdText(d2.url ?? d2.file);
     const label = d2.title ? `${name} \u2014 \xAB ${mdText(d2.title.slice(0, 60))} \xBB` : name;
     const linked = d2.pages?.length ? d2.pages.map((p2) => `\`${p2}\``).join(", ") : "\u2014";
-    if (row.unreadable) {
-      out.push(`| ${label} | ${linked} | ${row.cells[2]} |${" |".repeat(m3.columns.length - 3)}`);
+    if (row2.unreadable) {
+      out.push(`| ${label} | ${linked} | ${row2.cells[2]} |${" |".repeat(m3.columns.length - 3)}`);
       return;
     }
-    out.push(`| ${label} | ${linked} | ${row.cells.slice(2).join(" | ")} |`);
+    out.push(`| ${label} | ${linked} | ${row2.cells.slice(2).join(" | ")} |`);
   });
   out.push("");
   return out;
@@ -63630,18 +64429,18 @@ function renderOpenContrasts(scope, lang, s2) {
   const rows = /* @__PURE__ */ new Map();
   for (const [state, { unmeasured }] of Object.entries(scope?.states ?? {}))
     for (const m3 of unmeasured) {
-      const row = `- \`${m3.selector}\` (${s2.contrastSubject[m3.subject]}) : ${contrastCause(m3.unresolved ?? "colour-syntax", lang)}`;
-      const states = rows.get(row) ?? [];
+      const row2 = `- \`${m3.selector}\` (${s2.contrastSubject[m3.subject]}) : ${contrastCause(m3.unresolved ?? "colour-syntax", lang)}`;
+      const states = rows.get(row2) ?? [];
       if (!states.includes(state)) states.push(state);
-      rows.set(row, states);
+      rows.set(row2, states);
     }
   if (!rows.size) return [];
-  const shown = [...rows].slice(0, OPEN_CONTRASTS_SHOWN).map(([row, states]) => `${row} (${states.join(", ")})`);
+  const shown = [...rows].slice(0, OPEN_CONTRASTS_SHOWN).map(([row2, states]) => `${row2} (${states.join(", ")})`);
   const rest = rows.size - shown.length;
   return [`## ${s2.contrastOpenTitle}`, "", `> ${s2.contrastOpen}`, "", ...shown, ...rest > 0 ? [`- ${s2.contrastMore(rest)}`] : [], ""];
 }
 function render(r2, lang, opts) {
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   const reportFile = reportFileName(opts.standard, r2.date);
   const annexFile = annexFileName(opts.standard, r2.date, lang);
   const rows = opts.groups.flatMap((g) => g.rows);
@@ -63691,6 +64490,7 @@ function render(r2, lang, opts) {
   out.push(...renderSummary(summaryModel(lang, opts.std, opts.standard, tot, ncUnits, advisoryUnits.length, conformity, resolver, average), lang));
   const contents = [
     ["synthesis", s2.synthTitle(opts.groupHead)],
+    ["tests-executed", `\u{1F50E} ${testRecordTitle(lang)}`],
     ["non-conformities", s2.ncTitle],
     ...advisoryUnits.length ? [["recommendations", `\u{1F4A1} ${s2.recTitle}`]] : [],
     ...derivedPages.length ? [["page-rates", `\u{1F4CB} ${s2.pageRatesTitle}`]] : [],
@@ -63711,6 +64511,8 @@ function render(r2, lang, opts) {
   }
   out.push(`| **${s2.total}** | **${tot.c}** | **${tot.nc}** | **${tot.na}** | **${tot.manual}** |`, "");
   out.push(`> ${naSubsetNote(tot, lang)}`, "");
+  const record = testRecord(r2, opts.standard);
+  out.push(...testRecordSection(record, lang, annexFile));
   out.push('<a id="non-conformities"></a>', `## ${s2.ncTitle}`, "");
   if (ncUnits.length === 0) {
     out.push(s2.none, "");
@@ -63759,7 +64561,7 @@ function render(r2, lang, opts) {
       if (notes) out.push(`- _${notes}_`);
       const shot = pageScreenshot(PAGES_DIR, pg.id) ?? join21(PAGES_DIR, pg.id, "screen.png");
       if (existsSync22(shot)) {
-        let href = relative9(opts.outDir ?? ".", shot).split("\\").join("/");
+        let href = relative10(opts.outDir ?? ".", shot).split("\\").join("/");
         if (opts.outDir) {
           try {
             mkdirSync9(join21(opts.outDir, "assets"), { recursive: true });
@@ -63915,8 +64717,8 @@ function render(r2, lang, opts) {
     ax.push("");
   }
   if (derivedPages.length) {
-    const table = renderPageRates(r2, derivedPages, opts.standard, lang);
-    ax.push(`## ${s2.annexPagesTitle}`, "", ...table.slice(2));
+    const table2 = renderPageRates(r2, derivedPages, opts.standard, lang);
+    ax.push(`## ${s2.annexPagesTitle}`, "", ...table2.slice(2));
     for (const pg of derivedPages) {
       const { occurrences: nc, recommendations: adv } = pageFindings(r2, pg, opts.standard);
       ax.push("<details>", `<summary>${pg.name} \u2014 <code>${pg.url}</code> \u2014 ${pg.auth ? s2.authYes : s2.authNo}</summary>`, "");
@@ -63936,7 +64738,7 @@ function render(r2, lang, opts) {
   if (!manual.length) ax.push(s2.nothing, "");
   else {
     if (pack5 && exhaustiveContract) {
-      const tests = manual.reduce((count, row) => count + packTestIds(pack5, row.id).length, 0);
+      const tests = manual.reduce((count, row2) => count + packTestIds(pack5, row2.id).length, 0);
       ax.push(s2.manualSummary(manual.length, tests), "");
     } else {
       const lines2 = manual.map((x2) => {
@@ -63967,7 +64769,7 @@ function render(r2, lang, opts) {
   if (map.length) ax.push("", ...map);
   const collection = collectionModel(r2, opts.standard, lang);
   if (collection) {
-    const row = (cells) => `| ${cells.map((c) => c.replace(/\|/g, "\\|").replace(/\n/g, " ")).join(" | ")} |`;
+    const row2 = (cells) => `| ${cells.map((c) => c.replace(/\|/g, "\\|").replace(/\n/g, " ")).join(" | ")} |`;
     ax.push(
       "",
       `## ${collection.title}`,
@@ -63976,17 +64778,18 @@ function render(r2, lang, opts) {
       "",
       `> ${collection.intro}`,
       "",
-      row(collection.columns),
-      row(collection.columns.map(() => "---"))
+      row2(collection.columns),
+      row2(collection.columns.map(() => "---"))
     );
-    ax.push(...collection.rows.map(row), "");
+    ax.push(...collection.rows.map(row2), "");
   }
   ax.push(...renderRetired(retiredFindings(r2, opts.standard), lang));
-  return { report: out.join("\n"), annex: ax.join("\n"), reportFile, annexFile };
+  ax.push("", ...testRecordAnnex(record, lang, opts.outDir));
+  return { report: out.join("\n"), annex: ax.join("\n"), reportFile, annexFile, record };
 }
 function renderRetired(retired, lang) {
   if (!retired.length) return [];
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   const out = ["", `## ${s2.annexRetiredTitle}`, "", `> ${s2.retiredNote}`, "", s2.retiredHead, "|---|---|---|---|"];
   for (const { finding: f2, outcome, note } of retired)
     out.push(
@@ -63996,7 +64799,7 @@ function renderRetired(retired, lang) {
   return out;
 }
 function renderRoutes(routes, lang) {
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   const cell3 = (t3) => t3.replace(/\|/g, "\\|");
   const out = [`## ${s2.annexRoutesTitle}`, "", s2.routesIntro(routes.length), "", s2.routesHead, "|---|---|---|---|---|"];
   for (const r2 of routes)
@@ -64009,7 +64812,7 @@ function renderRoutes(routes, lang) {
   return out;
 }
 function renderJourneys(journeys, lang) {
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   const cell3 = (t3) => t3.replace(/\|/g, "\\|").replace(/\n/g, " ");
   const list = journeys.journeys;
   const count = (st) => list.filter((j) => j.status === st).length;
@@ -64043,10 +64846,10 @@ function renderJourneys(journeys, lang) {
   return out;
 }
 function renderReasonLabel(reason, lang) {
-  return L11[lang].renderReason[reason] ?? reason;
+  return L12[lang].renderReason[reason] ?? reason;
 }
 function renderRenderUnits(renders, lang) {
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   const cell3 = (t3) => t3.replace(/\|/g, "\\|").replace(/\n/g, " ");
   const tools = [renders.renderer, renders.transpiler].filter(Boolean).join(", ");
   const out = [
@@ -64070,14 +64873,14 @@ function renderRenderUnits(renders, lang) {
   return out;
 }
 function renderReportDocuments(r2, lang = "en", outDir, cropFor) {
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   return render(r2, lang, { std: s2.wcagStd, groupHead: s2.byGuideline, groups: reportGroups(r2, lang), standard: CORE, outDir, ...cropFor ? { cropFor } : {} });
 }
 function reportGroups(r2, lang = "en") {
   const byGuideline = /* @__PURE__ */ new Map();
   for (const c of r2.criteria) {
     const title = scTitle(c.id, lang);
-    const row = {
+    const row2 = {
       id: c.id,
       label: title ? `${c.id} \u2014 ${title}` : c.id,
       status: c.status,
@@ -64088,19 +64891,19 @@ function reportGroups(r2, lang = "en") {
       ...c.inapplicable ? { inapplicable: true } : {},
       ...c.refusals?.length ? { refusals: c.refusals } : {}
     };
-    (byGuideline.get(c.guideline) ?? byGuideline.set(c.guideline, []).get(c.guideline)).push(row);
+    (byGuideline.get(c.guideline) ?? byGuideline.set(c.guideline, []).get(c.guideline)).push(row2);
   }
   return r2.guidelines.map((g) => ({ key: g.key, title: guidelineTitle(g.key, lang) ?? g.title, rows: byGuideline.get(g.key) ?? [] }));
 }
 function packReportGroups(r2, pack, lang = "en") {
   const derived = finalVerdicts(r2, pack.key);
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   const naReason = lang === "fr" ? "Rien de la nature de ce crit\xE8re n'est pr\xE9sent dans le p\xE9rim\xE8tre." : "Nothing of this criterion's kind is present in scope.";
   const provisionalNaReason = lang === "fr" ? "Aucun sujet d\xE9tect\xE9 par le moteur ; l'IA doit confirmer la non-applicabilit\xE9 de ce crit\xE8re de jugement." : "The engine detected no subject; the AI must confirm that this judgment criterion is not applicable.";
   const byTheme = /* @__PURE__ */ new Map();
   for (const pr of derived) {
     const pc = pack.criteria.find((c) => c.id === pr.id);
-    const row = {
+    const row2 = {
       id: pr.id,
       // PLAIN, not the official title with its glossary links: `[image porteuse d'information](#…)`
       // points at anchors no report carries, and reads as markup in every grid and list.
@@ -64115,7 +64918,7 @@ function packReportGroups(r2, pack, lang = "en") {
       // never mixed with the "nothing of that kind here" reason (see the manual section above).
       ...pr.provisional ? { justification: provisionalNaReason } : pr.outOfScope ? { justification: s2.outOfScope } : pr.scopedOut ? { justification: s2.scopedOut } : pr.judgment ? { justification: s2.judgment } : pr.inapplicable ? { justification: naReason } : {}
     };
-    (byTheme.get(pr.theme) ?? byTheme.set(pr.theme, []).get(pr.theme)).push(row);
+    (byTheme.get(pr.theme) ?? byTheme.set(pr.theme, []).get(pr.theme)).push(row2);
   }
   return pack.themes.map((t3) => ({ key: `${t3.number}.`, title: themeName(pack, t3.number, lang) ?? "", rows: byTheme.get(t3.number) ?? [] }));
 }
@@ -64126,7 +64929,8 @@ function jsonRates(r2, standard) {
     conformity,
     conformanceRatePct: conformity.status === "available" ? conformity.pct : null,
     automaticPassRatePct: automaticPassRate(isCore(standard) ? r2.criteria : derivePackResults(r2, standard)),
-    criteria: { ...tally, total: tally.c + tally.nc + tally.manual }
+    criteria: { ...tally, total: tally.c + tally.nc + tally.manual },
+    testRecord: testRecord(r2, standard).summary
   };
 }
 function renderPackReportDocuments(r2, pack, lang = "en", outDir, cropFor) {
@@ -64137,7 +64941,7 @@ function renderPackReportDocuments(r2, pack, lang = "en", outDir, cropFor) {
   const tally = reportTotals(groups);
   return render(r2, lang, {
     std,
-    groupHead: L11[lang].byTheme,
+    groupHead: L12[lang].byTheme,
     groups,
     derivedOf: std,
     standard: pack.key,
@@ -64157,7 +64961,9 @@ function writeReportFiles(r2, opts) {
   const annexPath = join21(opts.out, docs.annexFile);
   writeFileSync8(annexPath, docs.annex);
   writeFileSync8(path, docs.report);
-  return { path, annexPath };
+  const testRecordPath = join21(opts.out, testRecordFileName(opts.standard, r2.date));
+  writeFileSync8(testRecordPath, testRecordJson(docs.record));
+  return { path, annexPath, testRecordPath };
 }
 
 // src/tickets/types.ts
@@ -64196,7 +65002,7 @@ function unattributedTitle(label = "WCAG") {
 function labelsFor(severity, advisory, tag) {
   return advisory ? ["accessibility", tag, "recommendation", severity] : ["accessibility", tag, severity];
 }
-var L12 = {
+var L13 = {
   fr: {
     fix: "Correction",
     occ: "Occurrence(s)",
@@ -64228,7 +65034,7 @@ function renderCriterionBody(unit, standard, lang, opts = {}) {
   return renderAuditorUnit(unit, standard, lang, { ...opts.technical !== void 0 ? { technical: opts.technical } : {} }).join("\n").trimEnd();
 }
 function pagePreamble(page, lang, basisWarning) {
-  const t3 = L12[lang];
+  const t3 = L13[lang];
   const out = [`**${t3.page}** : ${page.name}`, `**${t3.url}** : ${page.url}`];
   if (page.auth) out.push(`**${t3.auth}** : ${t3.yes}`);
   out.push("");
@@ -64236,14 +65042,14 @@ function pagePreamble(page, lang, basisWarning) {
   return out;
 }
 function filePreamble(file, lang) {
-  const t3 = L12[lang];
+  const t3 = L13[lang];
   return [`**${t3.file}** : \`${file}\``, "", `> ${t3.fileNote}`, ""];
 }
 function clampBody(body, limit, lang) {
   if (body.length <= limit) return body;
   const notice = `
 
-${L12[lang].truncated(L12[lang].prdPath)}`;
+${L13[lang].truncated(L13[lang].prdPath)}`;
   const budget = limit - notice.length;
   const head = body.slice(0, Math.max(0, budget));
   const cut = head.lastIndexOf("\n## ");
@@ -64930,7 +65736,7 @@ function detectFrameworks(deps, has2) {
   for (const [pkg, label] of Object.entries(KNOWN_LIBS)) if (dep(pkg)) componentLibraries.push(label);
   return { frameworks, componentLibraries };
 }
-var L13 = {
+var L14 = {
   fr: {
     title: "Obtenir du HTML rendu \xE0 auditer (render)",
     why: "Auditer les sources JSX d'une biblioth\xE8que de composants donne des faux n\xE9gatifs : il faut auditer le HTML r\xE9ellement produit.",
@@ -64957,7 +65763,7 @@ var L13 = {
   }
 };
 function renderPlan(d2, lang = "fr") {
-  const s2 = L13[lang];
+  const s2 = L14[lang];
   const out = [`# ${s2.title}`, "", `> ${s2.why}`, ""];
   if (d2.componentLibraries.length) out.push(`> \u{1F9E9} ${s2.libNote(d2.componentLibraries.join(", "))}`, "");
   out.push(`## ${s2.detected}`, "");
@@ -65003,7 +65809,7 @@ import { spawn } from "child_process";
 import { existsSync as existsSync23, mkdirSync as mkdirSync10, mkdtempSync, readFileSync as readFileSync16, rmSync as rmSync2, unlinkSync, writeFileSync as writeFileSync9 } from "fs";
 import { createRequire as createRequire3 } from "module";
 import { availableParallelism, tmpdir as tmpdir2 } from "os";
-import { dirname as dirname13, join as join22, relative as relative10, resolve as resolve13 } from "path";
+import { dirname as dirname13, join as join22, relative as relative11, resolve as resolve13 } from "path";
 var RENDER_MANIFEST = ".ultra11y/render.json";
 var DEFAULT_RENDER_TIMEOUT_MS = 1e4;
 var TEST_DIRS = /* @__PURE__ */ new Set(["test", "tests", "__snapshots__", "__fixtures__", "fixtures", "e2e", "cypress", "playwright"]);
@@ -65673,7 +66479,7 @@ function renderScopeFor(capturesDir) {
   const m3 = readRenderManifest(manifestPath);
   if (!m3) return void 0;
   return {
-    manifest: toPosix2(relative10(process.cwd(), resolve13(manifestPath))) || toPosix2(manifestPath),
+    manifest: toPosix2(relative11(process.cwd(), resolve13(manifestPath))) || toPosix2(manifestPath),
     ...m3.renderer ? { renderer: m3.renderer } : {},
     ...m3.transpiler ? { transpiler: m3.transpiler } : {},
     ...renderCounts(m3.units),
@@ -65685,7 +66491,7 @@ function renderScopeFor(capturesDir) {
 import { createServer } from "http";
 import { existsSync as existsSync26, mkdirSync as mkdirSync11, readdirSync as readdirSync6, readFileSync as readFileSync18, realpathSync as realpathSync5, rmSync as rmSync3, statSync as statSync9, writeFileSync as writeFileSync10 } from "fs";
 import { createRequire as createRequire5 } from "module";
-import { dirname as dirname15, extname as extname3, isAbsolute as isAbsolute4, join as join24, relative as relative11, resolve as resolve15, sep as sep4 } from "path";
+import { dirname as dirname15, extname as extname3, isAbsolute as isAbsolute4, join as join24, relative as relative12, resolve as resolve15, sep as sep4 } from "path";
 
 // src/scan-local.ts
 import { existsSync as existsSync25, readdirSync as readdirSync5, realpathSync as realpathSync4, statSync as statSync8 } from "fs";
@@ -67176,7 +67982,7 @@ function findProjectStyles(root) {
   const abs = resolve15(root);
   const realRoot = real(abs);
   const label = (f2) => {
-    const rel = relative11(realRoot, real(f2));
+    const rel = relative12(realRoot, real(f2));
     return toPosix2(rel.startsWith("..") || isAbsolute4(rel) ? f2 : rel);
   };
   const files = [];
@@ -67519,7 +68325,7 @@ function renderSnapshotScopeFor(capturesDir) {
     if (!u2.screenshot) return u2;
     const abs = resolve15(projectRoot2, u2.screenshot);
     const { screenshot: _drop, ...rest } = u2;
-    return existsSync26(abs) ? { ...u2, screenshot: toPosix2(relative11(process.cwd(), abs)) || toPosix2(abs) } : rest;
+    return existsSync26(abs) ? { ...u2, screenshot: toPosix2(relative12(process.cwd(), abs)) || toPosix2(abs) } : rest;
   });
   return { ...index, units };
 }
@@ -67824,8 +68630,8 @@ function renderCriteriaReference(lang = "fr") {
       const hits = packsForSc(c.sc);
       const packCols = packs.map((p2) => hits.find((h3) => h3.key === p2.key)?.ids.join(", ") ?? "\u2014");
       const title = scTitle(c.sc, lang) ?? c.title;
-      const row = [c.sc, title.replace(/\|/g, "\\|"), c.level, c.automatability, c.ruleIds.join(", ") || "\u2014", ...packCols];
-      out.push(`| ${row.join(" | ")} |`);
+      const row2 = [c.sc, title.replace(/\|/g, "\\|"), c.level, c.automatability, c.ruleIds.join(", ") || "\u2014", ...packCols];
+      out.push(`| ${row2.join(" | ")} |`);
     }
     out.push("");
   }
@@ -67840,7 +68646,7 @@ import { dirname as dirname16, join as join26 } from "path";
 import { existsSync as existsSync27, mkdirSync as mkdirSync12, readFileSync as readFileSync19, writeFileSync as writeFileSync11 } from "fs";
 import { join as join25 } from "path";
 var VERIFY_MAX = 40;
-var plain2 = (s2) => s2.replace(/\[([^\]]+)\]\(#[^)]*\)/g, "$1");
+var plain3 = (s2) => s2.replace(/\[([^\]]+)\]\(#[^)]*\)/g, "$1");
 function auditorCriterionLine(standard) {
   const id = isCore(standard) ? "\\d{1,2}(?:\\.\\d{1,2}){2}" : idCaptureSource(loadPack(standard));
   return new RegExp(`^\\*\\*[^*:]+\\*\\*\\s*:\\s*(${id})(?:\\s*\u2014.*)?\\s*$`);
@@ -68040,7 +68846,7 @@ function formatWorklist(items, semantic, standard = "wcag", lang = "en") {
       const tests = Object.values(c?.tests ?? {}).flat();
       if (tests.length) {
         out.push(`      ${pack.name} ${it.criteriaId} :`);
-        for (const test of tests.slice(0, 6)) out.push(`      - ${plain2(test)}`);
+        for (const test of tests.slice(0, 6)) out.push(`      - ${plain3(test)}`);
         if (tests.length > 6) out.push(`      - ${s2.moreTests(tests.length - 6, it.criteriaId)}`);
       }
       const treatment = normativeTreatmentText(pack, it.criteriaId, lang);
@@ -68199,6 +69005,8 @@ var M = {
     column: (total, rows) => `Synth\xE8se qui ne s'additionne pas : total ${total}, somme des lignes ${rows}.`,
     audit: (id, said, audit) => `Document contraire \xE0 l'audit : ${id} y est ${said}, l'audit donne ${audit}.`,
     counted: (c, nc, na, m3) => `${c} C hors NA \xB7 ${nc} NC \xB7 ${na} NA \xB7 ${m3} \xE0 \xE9valuer`,
+    record: (what, said, other) => `Relev\xE9 des tests contradictoire (${what}) : ${said} \xE0 un endroit, ${other} \xE0 un autre.`,
+    recordOf: { total: "total", states: "pages et \xE9tats", criteria: "crit\xE8res", detail: "d\xE9tail", line: "synth\xE8se", audit: "audit" },
     toAssess: "\xE0 \xE9valuer",
     occurrences: (n) => `${n} occurrence(s)`,
     on: (page) => ` [page : ${page}]`
@@ -68215,6 +69023,8 @@ var M = {
     column: (total, rows) => `Synthesis that does not add up: total ${total}, sum of the rows ${rows}.`,
     audit: (id, said, audit) => `Document at odds with the audit: ${id} is ${said} there, the audit gives ${audit}.`,
     counted: (c, nc, na, m3) => `${c} C besides NA \xB7 ${nc} NC \xB7 ${na} NA \xB7 ${m3} to assess`,
+    record: (what, said, other) => `Contradictory test record (${what}): ${said} in one place, ${other} in another.`,
+    recordOf: { total: "total", states: "pages and states", criteria: "criteria", detail: "detail", line: "summary", audit: "audit" },
     toAssess: "to assess",
     occurrences: (n) => `${n} occurrence(s)`,
     on: (page) => ` [page: ${page}]`
@@ -68237,12 +69047,21 @@ function linearizeHtml(html) {
   }
   return out.join("\n");
 }
-var cellsOf2 = (line2) => line2.replace(/^\|/, "").replace(/\|\s*$/, "").split(/(?<!\\)\|/).map((c) => c.trim());
+var cellsOf3 = (line2) => line2.replace(/^\|/, "").replace(/\|\s*$/, "").split(/(?<!\\)\|/).map((c) => c.trim());
 var STATUS = { C: "C", NC: "NC", NA: "NA", "\u2014": "NA", "?": "manual" };
-var statusOf = (cell3) => STATUS[/^(?:NC|NA|C|—|\?)(?![\p{L}])/u.exec(cell3)?.[0] ?? ""];
+var statusOf2 = (cell3) => STATUS[/^(?:NC|NA|C|—|\?)(?![\p{L}])/u.exec(cell3)?.[0] ?? ""];
 var FINDING = /^(?:-\s+)?\*\*(?:Constat|Finding|Problème constaté|Problem found)\b[^*]*\*\*\s*:\s*(.*)$/;
 var GLOBAL = /^(?:portée globale, sans emplacement|global scope, no location)\s+—\s+\S/;
 var TALLY = /(\d+) (?:conforme\(s\)|conforming) · (\d+) (?:non conforme\(s\)|non-conforming) · (\d+) (?:non applicable\(s\)|not applicable) · (\d+) (?:à évaluer|to assess)/;
+var RECORD = /: (\d+)\/(\d+) (?:exécuté\(s\) \(dont (\d+) sans sujet\)|executed \((\d+) of them with no subject\)) · (\d+) (?:partiel\(s\)|partial) · (\d+) (?:non exécuté\(s\)|not executed) · (\d+) (?:en erreur|in error)/;
+var RECORD_TABLE = {
+  Niveau: "levels",
+  Level: "levels",
+  Crit\u00E8re: "criteria",
+  Criterion: "criteria",
+  Page: "states"
+};
+var sumOf = (rows) => [0, 1, 2, 3, 4].map((i) => rows.reduce((n, r2) => n + r2[i], 0));
 var tallyOf = (n) => ({ c: Number(n[0]), nc: Number(n[1]), na: Number(n[2]), manual: Number(n[3]) });
 function readSheets(md, idGrammar) {
   const perPage = isPagesReport(md);
@@ -68258,7 +69077,8 @@ function readSheets(md, idGrammar) {
     summary: [],
     rows: [],
     tallies: [],
-    groups: []
+    groups: [],
+    tests: { lines: [], details: [], levels: [], criteria: [], states: [] }
   });
   const sheets = [blank3()];
   let sheet = sheets[0];
@@ -68267,7 +69087,7 @@ function readSheets(md, idGrammar) {
   let group;
   let groupLevel = 0;
   let section;
-  let table;
+  let table2;
   let caption = "";
   let fence = false;
   const closeGroup = () => {
@@ -68281,7 +69101,7 @@ function readSheets(md, idGrammar) {
     if (heading) {
       const level = heading[1].length;
       const title = heading[2];
-      table = void 0;
+      table2 = void 0;
       if (group && level <= groupLevel) closeGroup();
       if (level <= nc) {
         nc = 0;
@@ -68307,37 +69127,53 @@ function readSheets(md, idGrammar) {
       continue;
     }
     if (line2.startsWith("|")) {
-      const cells = cellsOf2(line2);
-      if (!table) {
+      const cells = cellsOf3(line2);
+      if (!table2) {
         const at = cells.findIndex((c) => /^(?:Statut|Status)$/.test(c));
+        const counts = cells.findIndex((c) => /^(?:Exécutés|Executed)$/.test(c));
+        const kind = RECORD_TABLE[cells[0]];
+        if (counts > 0 && kind) {
+          table2 = { kind, at: counts };
+          continue;
+        }
         if (/^(?:Critère|Criterion)$/.test(cells[0]) && at > 0) {
-          table = { kind: "grid", at };
+          table2 = { kind: "grid", at };
           if (cells.some((c) => /^(?:Décidé par|Decided by)$/.test(c))) sheet.runWide = true;
-        } else if (cells.length === 5 && cells[1] === "C" && cells[2] === "NC" && cells[3] === "NA") table = { kind: "synthesis", at: 1 };
-        else if (/^(?:Critère|Criterion)$/.test(cells[1] ?? "") && cells[2] === "Occurrences") table = { kind: "summary", at: 2 };
-        else if (section && /^Occurrences (?:du critère|of criterion)\s/.test(caption)) table = { kind: "occurrences", at: 0 };
-        else table = void 0;
-        if (!table) table = { kind: "summary", at: -1 };
+        } else if (cells.length === 5 && cells[1] === "C" && cells[2] === "NC" && cells[3] === "NA") table2 = { kind: "synthesis", at: 1 };
+        else if (/^(?:Critère|Criterion)$/.test(cells[1] ?? "") && cells[2] === "Occurrences") table2 = { kind: "summary", at: 2 };
+        else if (section && /^Occurrences (?:du critère|of criterion)\s/.test(caption)) table2 = { kind: "occurrences", at: 0 };
+        else table2 = void 0;
+        if (!table2) table2 = { kind: "summary", at: -1 };
         continue;
       }
-      if (table.at < 0 || /^[\s|:-]+$/.test(line2)) continue;
-      if (table.kind === "occurrences") section.listed++;
-      else if (table.kind === "synthesis") {
+      if (table2.at < 0 || /^[\s|:-]+$/.test(line2)) continue;
+      if (table2.kind === "levels" || table2.kind === "criteria" || table2.kind === "states") {
+        sheet.tests[table2.kind].push(cells.slice(table2.at, table2.at + 5).map(Number));
+        continue;
+      }
+      if (table2.kind === "occurrences") section.listed++;
+      else if (table2.kind === "synthesis") {
         const numbers = cells.slice(1).map((c) => c.replace(/\*/g, ""));
         if (numbers.some((n) => !/^\d+$/.test(n))) continue;
         if (cells[0].startsWith("**")) sheet.total = tallyOf(numbers);
         else sheet.rows.push(tallyOf(numbers));
       } else {
-        const id = label.exec(cells[table.kind === "grid" ? 0 : 1] ?? "")?.[1];
-        const said = cells[table.at] ?? "";
-        const status = statusOf(said);
-        if (id && table.kind === "summary") sheet.summary.push({ id, said: /^\d+$/.test(said) ? said : "global" });
+        const id = label.exec(cells[table2.kind === "grid" ? 0 : 1] ?? "")?.[1];
+        const said = cells[table2.at] ?? "";
+        const status = statusOf2(said);
+        if (id && table2.kind === "summary") sheet.summary.push({ id, said: /^\d+$/.test(said) ? said : "global" });
         else if (id && status) sheet.grid.set(id, status);
       }
       continue;
     }
-    table = void 0;
+    table2 = void 0;
     if (line2.trim()) caption = line2;
+    const record = RECORD.exec(line2);
+    if (record) {
+      const counts = [record[1], record[5], record[6], record[7], record[2]].map(Number);
+      if (line2.startsWith("<summary>")) sheet.tests.details.push(counts);
+      else sheet.tests.lines.push({ counts, withoutSubject: Number(record[3] ?? record[4]) });
+    }
     const tally = TALLY.exec(line2);
     if (tally) sheet.tallies.push(tallyOf(tally.slice(1)));
     const listed = stated ? item.exec(line2) : null;
@@ -68360,6 +69196,23 @@ function readSheets(md, idGrammar) {
   }
   closeGroup();
   return sheets;
+}
+function testRecordIssues(tests, s2) {
+  const line2 = tests.lines[0]?.counts;
+  if (!line2) return [];
+  const show = (c) => c.join(" / ");
+  const out = [];
+  const same2 = (what, a2, b) => {
+    if (show(a2) !== show(b)) out.push(s2.record(what, show(a2), show(b)));
+  };
+  const every = [...tests.lines.map((l) => l.counts), ...tests.details, ...tests.levels, ...tests.criteria, ...tests.states];
+  for (const c of every) same2(s2.recordOf.total, [c[4]], [c[0] + c[1] + c[2] + c[3]]);
+  for (const l of tests.lines) same2(s2.recordOf.line, line2, l.counts);
+  if (tests.levels.length) same2(s2.recordOf.line, line2, tests.levels.at(-1));
+  if (tests.states.length) same2(s2.recordOf.states, line2, sumOf(tests.states));
+  if (tests.criteria.length) same2(s2.recordOf.criteria, line2, sumOf(tests.criteria));
+  if (tests.details.length) same2(s2.recordOf.detail, line2, sumOf(tests.details));
+  return out;
 }
 function consistencyIssues(text, standard = CORE, lang = "en", audit) {
   const s2 = M[lang];
@@ -68397,6 +69250,7 @@ function consistencyIssues(text, standard = CORE, lang = "en", audit) {
       const flat = (t3) => `${t3.c} / ${t3.nc} / ${t3.na} / ${t3.manual}`;
       if (flat(rows) !== flat(sheet.total)) add2(s2.column(flat(sheet.total), flat(rows)));
     }
+    for (const issue of testRecordIssues(sheet.tests, s2)) add2(issue);
     for (const g of sheet.groups) if (g.to - g.from !== g.said) add2(s2.group(g.title, g.to - g.from));
     for (const id of new Set(sections.map((x2) => x2.id))) {
       const mine = sections.filter((x2) => x2.id === id);
@@ -68408,6 +69262,13 @@ function consistencyIssues(text, standard = CORE, lang = "en", audit) {
       const expected = said[0] === "global" ? 0 : Number(said[0]);
       if (said[0] !== void 0 && listed !== expected && (listed > 0 || grid.size)) add2(s2.listed(id, say2(said[0]), listed));
     }
+  }
+  const told = sheets[0].tests.lines[0];
+  if (audit && told && sheets[0].runWide) {
+    const { cells, withoutSubject } = testRecord(audit, standard).summary;
+    const now = [cells.executed, cells.partial, cells.notExecuted, cells.error, cells.total, withoutSubject].join(" / ");
+    const said = [...told.counts, told.withoutSubject].join(" / ");
+    if (said !== now) issues.push(s2.record(s2.recordOf.audit, said, now));
   }
   if (audit && sheets[0].runWide) {
     for (const v2 of finalVerdicts(audit, standard)) {
@@ -69501,7 +70362,7 @@ function replayLedger(audit, ledger, opts = {}) {
 }
 
 // src/invocation.ts
-import { basename as basename3, isAbsolute as isAbsolute6, relative as relative12, sep as sep5 } from "path";
+import { basename as basename3, isAbsolute as isAbsolute6, relative as relative13, sep as sep5 } from "path";
 var BARE = "ultra11y";
 var quote = (p2) => /[\s"'$`\\]/.test(p2) && !p2.includes('"') ? `"${p2}"` : p2;
 function invocationFor(argv1, cwd) {
@@ -69510,7 +70371,7 @@ function invocationFor(argv1, cwd) {
   if (p2.includes("/_npx/")) return "npx -y ultra11y";
   if (p2.includes("/node_modules/.bin/") || p2.includes("/node_modules/ultra11y/")) return "npx ultra11y";
   if (basename3(p2) !== "ultra11y.mjs") return BARE;
-  const rel = isAbsolute6(argv1) ? relative12(cwd, argv1) : argv1;
+  const rel = isAbsolute6(argv1) ? relative13(cwd, argv1) : argv1;
   const shown = rel && !rel.startsWith("..") && !isAbsolute6(rel) ? rel.split(sep5).join("/") : argv1;
   return `node ${quote(shown)}`;
 }
@@ -69841,7 +70702,7 @@ function fixSummary(r2, lang = "fr", write = false, standard = CORE) {
 // src/init.ts
 import { writeFileSync as writeFileSync14, mkdirSync as mkdirSync14, chmodSync, realpathSync as realpathSync6 } from "fs";
 import { execFileSync as execFileSync7 } from "child_process";
-import { join as join28, relative as relative13, sep as sep6 } from "path";
+import { join as join28, relative as relative14, sep as sep6 } from "path";
 var EN_SEV = { bloquant: "blocking", majeur: "major", mineur: "minor" };
 function repoRoot() {
   try {
@@ -69854,7 +70715,7 @@ function resolveEnginePath(root) {
   const argv1 = process.argv[1] ?? "scripts/ultra11y.mjs";
   try {
     const abs = realpathSync6(argv1);
-    return abs.startsWith(root + sep6) ? relative13(root, abs) : abs;
+    return abs.startsWith(root + sep6) ? relative14(root, abs) : abs;
   } catch {
     return argv1;
   }
@@ -70572,24 +71433,24 @@ function auditSummary(r2, lang, standard = CORE) {
     // `g.title` is the baked-in English title (JSON back-compat); resolve by key + lang.
     r2.guidelines.map((g) => ({ name: `${g.key} ${guidelineTitle(g.key, lang) ?? g.title}`, c: g.c, nc: g.nc, na: g.na, manual: g.manual }))
   );
-  const sum = (k) => rows.reduce((n, row) => n + row[k], 0);
+  const sum = (k) => rows.reduce((n, row2) => n + row2[k], 0);
   const total = sum("c") + sum("nc") + sum("manual");
   lines2.push(
     `${r2.scope.files} ${t2(lang, "files")} \xB7 ${total - sum("manual")}/${total} ${t2(lang, "decided")} (C ${sum("c")} \xB7 NC ${sum("nc")}) \xB7 ${sum("manual")} ${t2(lang, "toAdjudicate")}`
   );
   lines2.push("");
   const head = pack ? t2(lang, "theme") : t2(lang, "guideline");
-  const nameW = Math.max(head.length, ...rows.map((row) => row.name.length));
+  const nameW = Math.max(head.length, ...rows.map((row2) => row2.name.length));
   const cols = [
     ["C", 1],
     ["NC", 2],
     ["NA", 2],
     ["\u23F3", 2]
   ];
-  const numW = cols.map(([, w2], i) => Math.max(w2, ...rows.map((row) => String([row.c, row.nc, row.na, row.manual][i]).length)));
+  const numW = cols.map(([, w2], i) => Math.max(w2, ...rows.map((row2) => String([row2.c, row2.nc, row2.na, row2.manual][i]).length)));
   lines2.push(`${head.padEnd(nameW)}  ${cols.map(([label, w2], i) => " ".repeat(numW[i] - w2) + label).join("  ")}`);
-  for (const row of rows) {
-    lines2.push(`${row.name.padEnd(nameW)}  ${[row.c, row.nc, row.na, row.manual].map((n, i) => String(n).padStart(numW[i])).join("  ")}`);
+  for (const row2 of rows) {
+    lines2.push(`${row2.name.padEnd(nameW)}  ${[row2.c, row2.nc, row2.na, row2.manual].map((n, i) => String(n).padStart(numW[i])).join("  ")}`);
   }
   lines2.push(`  ${t2(lang, "naSubset")}`);
   lines2.push("");
@@ -71134,7 +71995,7 @@ function runHtml(r2) {
   if (r2.em) inner = `<em>${inner}</em>`;
   return r2.href ? `<a href="${esc(r2.href)}">${inner}</a>` : inner;
 }
-var runsHtml = (runs) => runs.map(runHtml).join("");
+var runsHtml = (runs2) => runs2.map(runHtml).join("");
 function cellHtml(c, tag, skin) {
   const attrs = [];
   if (tag === "th") attrs.push('scope="row"');
@@ -71171,14 +72032,14 @@ function blockHtml(b, skin) {
       const out = [...skin.table.open, `<caption>${esc(b.caption)}</caption>`, "<thead><tr>"];
       for (const col of b.columns) out.push(`<th scope="col"${cellCls(skin, col.align === "end")}>${esc(col.text)}</th>`);
       out.push("</tr></thead><tbody>");
-      for (const row of b.rows) {
-        const group = row.length === 1 && (row[0]?.colspan ?? 0) > 1;
+      for (const row2 of b.rows) {
+        const group = row2.length === 1 && (row2[0]?.colspan ?? 0) > 1;
         if (group) {
-          const c = row[0];
+          const c = row2[0];
           out.push(`<tr class="${skin.group}"><th scope="colgroup" colspan="${c.colspan}"${cellCls(skin, false)}>${esc(c.text)}</th></tr>`);
           continue;
         }
-        out.push(`<tr>${row.map((c, i) => cellHtml(c, i === 0 || c.header ? "th" : "td", skin)).join("")}</tr>`);
+        out.push(`<tr>${row2.map((c, i) => cellHtml(c, i === 0 || c.header ? "th" : "td", skin)).join("")}</tr>`);
       }
       const [first = "", ...rest] = skin.table.close;
       out.push(`</tbody>${first}`, ...rest);
@@ -71621,14 +72482,14 @@ function criteriaGridBlocks(result, standard, lang) {
   const groups = isCore(standard) ? reportGroups(result, lang) : packReportGroups(result, loadPack(standard), lang);
   const pack = isCore(standard) ? void 0 : loadPack(standard);
   const rows = [];
-  for (const row of groups.flatMap((group) => group.rows)) {
-    const criterion = pack?.criteria.find((entry2) => entry2.id === row.id);
+  for (const row2 of groups.flatMap((group) => group.rows)) {
+    const criterion = pack?.criteria.find((entry2) => entry2.id === row2.id);
     const tiers = Object.values(criterion?.automation?.tests ?? {});
     const n = (tier) => tiers.filter((value) => value === tier).length;
-    const status = shownStatus(row);
-    const owner = ownerLabel(row, t3.owner);
+    const status = shownStatus(row2);
+    const owner = ownerLabel(row2, t3.owner);
     rows.push([
-      { text: pack && criterion ? `${pack.name} ${row.id} \u2014 ${titlePlain(pack, criterion, lang)}` : row.label },
+      { text: pack && criterion ? `${pack.name} ${row2.id} \u2014 ${titlePlain(pack, criterion, lang)}` : row2.label },
       { status, text: "" },
       { text: pack ? `${n("static")} / ${n("rendered")} / ${n("judgment")}` : "\u2014", align: "end" },
       { text: owner }
@@ -71656,7 +72517,8 @@ function scoreboardBlocks(result, standard, lang, sheetHref) {
       { text: `${pageLabel(p2, lang)}${p2.auth ? " \u{1F512}" : ""}`, ...sheetHref ? { href: sheetHref(p2.id) } : {} },
       { text: p2.url, mono: true },
       { text: basisLabel(p2.basis, lang) },
-      { text: pageStanding(criteria, conformity, lang), align: "end" }
+      { text: pageStanding(criteria, conformity, lang), align: "end" },
+      { text: testRecordCell(testRecord(result, standard, p2)), align: "end" }
     ];
   });
   const out = [
@@ -71664,7 +72526,13 @@ function scoreboardBlocks(result, standard, lang, sheetHref) {
     {
       kind: "table",
       caption: t3.perPageCaption,
-      columns: [{ text: t3.page }, { text: t3.url }, { text: t3.basis }, { text: conformity.status === "available" ? t3.pageRate : t3.counts, align: "end" }],
+      columns: [
+        { text: t3.page },
+        { text: t3.url },
+        { text: t3.basis },
+        { text: conformity.status === "available" ? t3.pageRate : t3.counts, align: "end" },
+        { text: testRecordTitle(lang), align: "end" }
+      ],
       rows
     },
     { kind: "note", tone: "info", runs: ticks(conformityNotice(conformity, lang)) }
@@ -71684,22 +72552,22 @@ function crossGridBlocks(result, derived, standard, lang) {
   if (!rows.length) return [];
   const origin = commonOrigin(derived);
   const originNote = pageOriginNote(origin, lang);
-  const table = {
+  const table2 = {
     kind: "table",
     caption: t3.crossGridCaption,
     columns: [{ text: t3.criterion }, ...derived.map((p2) => ({ text: pageColumnLabel(p2, origin, lang) }))],
     rows: []
   };
   let group = "";
-  for (const row of rows) {
-    if (row.group !== group) {
-      group = row.group;
-      table.rows.push([{ text: group, colspan: derived.length + 1 }]);
+  for (const row2 of rows) {
+    if (row2.group !== group) {
+      group = row2.group;
+      table2.rows.push([{ text: group, colspan: derived.length + 1 }]);
     }
-    table.rows.push([
-      { text: row.label },
+    table2.rows.push([
+      { text: row2.label },
       ...derived.map((p2) => ({
-        status: shownStatus({ status: status.get(row.id)?.get(p2.id) ?? "manual", inapplicable: inapplicable.has(`${row.id}|${p2.id}`) }),
+        status: shownStatus({ status: status.get(row2.id)?.get(p2.id) ?? "manual", inapplicable: inapplicable.has(`${row2.id}|${p2.id}`) }),
         text: ""
       }))
     ]);
@@ -71708,7 +72576,7 @@ function crossGridBlocks(result, derived, standard, lang) {
     { kind: "heading", level: 2, text: t3.grid, id: "grid" },
     { kind: "note", tone: "info", runs: ticks(t3.legend) },
     ...originNote ? [{ kind: "note", tone: "info", runs: ticks(originNote) }] : [],
-    table
+    table2
   ];
 }
 function pageGridBlocks(result, page, standard, lang) {
@@ -71716,14 +72584,14 @@ function pageGridBlocks(result, page, standard, lang) {
   const rows = pageCriterionRows(result, page, standard, lang);
   if (!rows.length) return [];
   const conformity = conformityStatus(result, standard);
-  const table = { kind: "table", caption: t3.gridCaption(page.name), columns: [{ text: t3.criterion }, { text: t3.status }], rows: [] };
+  const table2 = { kind: "table", caption: t3.gridCaption(page.name), columns: [{ text: t3.criterion }, { text: t3.status }], rows: [] };
   let group = "";
-  for (const row of rows) {
-    if (row.group !== group) {
-      group = row.group;
-      table.rows.push([{ text: group, colspan: 2 }]);
+  for (const row2 of rows) {
+    if (row2.group !== group) {
+      group = row2.group;
+      table2.rows.push([{ text: group, colspan: 2 }]);
     }
-    table.rows.push([{ text: row.label }, { status: shownStatus(row), text: ruledMark(row.decidedBy, row.status) }]);
+    table2.rows.push([{ text: row2.label }, { status: shownStatus(row2), text: ruledMark(row2.decidedBy, row2.status) }]);
   }
   const out = [
     { kind: "heading", level: 2, text: t3.grid },
@@ -71736,7 +72604,7 @@ function pageGridBlocks(result, page, standard, lang) {
     },
     { kind: "para", runs: [{ text: pageTallyNote(tallyRows(rows), lang) }] },
     { kind: "note", tone: "info", runs: ticks(t3.legend) },
-    table
+    table2
   ];
   if (rows.some((r2) => r2.decidedBy === "agent" && r2.status === "C")) out.push({ kind: "note", tone: "warn", runs: ticks(agentMarkNote(lang)) });
   if (rows.some((r2) => r2.decidedBy === "human" && r2.status === "C")) out.push({ kind: "note", tone: "info", runs: ticks(humanMarkNote(lang)) });
@@ -71753,11 +72621,11 @@ function documentsBlocks(result, lang) {
       caption: m3.title,
       columns: m3.columns.map((text) => ({ text })),
       rows: m3.rows.map(
-        (row) => row.unreadable ? [
-          { text: row.cells[0], header: true },
-          { text: row.cells[1], mono: true },
-          { text: row.cells[2], colspan: m3.columns.length - 2 }
-        ] : row.cells.map((text, i) => i === 0 ? { text, header: true } : i === 1 ? { text, mono: true } : { text })
+        (row2) => row2.unreadable ? [
+          { text: row2.cells[0], header: true },
+          { text: row2.cells[1], mono: true },
+          { text: row2.cells[2], colspan: m3.columns.length - 2 }
+        ] : row2.cells.map((text, i) => i === 0 ? { text, header: true } : i === 1 ? { text, mono: true } : { text })
       )
     }
   ];
@@ -71788,6 +72656,7 @@ function indexDoc(result, opts = {}) {
   }
   blocks.push(...scopeBlocks(result, standard, lang));
   blocks.push(...synthesisBlocks(result, standard, lang));
+  blocks.push(...testRecordBlocks(testRecord(result, standard), lang, false));
   blocks.push(...criteriaGridBlocks(result, standard, lang));
   if (h3.agentRuled) blocks.push({ kind: "note", tone: "warn", runs: ticks(agentMarkNote(lang)) });
   blocks.push(...scoreboardBlocks(result, standard, lang, opts.sheetHref));
@@ -71805,6 +72674,7 @@ function compositeDoc(result, opts = {}) {
     ...summary,
     ...scopeBlocks(result, standard, lang),
     ...synthesisBlocks(result, standard, lang),
+    ...testRecordBlocks(testRecord(result, standard), lang, true),
     ...criteriaGridBlocks(result, standard, lang)
   ];
   if (h3.agentRuled) blocks.push({ kind: "note", tone: "warn", runs: ticks(agentMarkNote(lang)) });
@@ -71862,6 +72732,7 @@ function pageDoc(result, page, opts = {}) {
     blocks.push({ kind: "note", tone: "info", runs: ticks(t3.recNote) });
     for (const u2 of advisory) blocks.push(...recommendationBlocks(u2, lang, 3, opts.crops));
   }
+  blocks.push(...testRecordSheetBlocks(testRecord(result, standard, page), lang));
   return {
     lang,
     title: `${page.name} \u2014 ${stdName(standard)}`,
@@ -72088,12 +72959,12 @@ function noticeRuns(notices) {
 // src/serve.ts
 import { copyFileSync as copyFileSync6, createReadStream, existsSync as existsSync38, mkdirSync as mkdirSync19, readdirSync as readdirSync9, readFileSync as readFileSync31, realpathSync as realpathSync8, statSync as statSync13, writeFileSync as writeFileSync18 } from "fs";
 import { createServer as createServer2 } from "http";
-import { dirname as dirname21, extname as extname4, join as join38, posix as posix4, relative as relative15, resolve as resolve19, sep as sep8 } from "path";
+import { dirname as dirname21, extname as extname4, join as join38, posix as posix4, relative as relative16, resolve as resolve19, sep as sep8 } from "path";
 
 // src/serve-history.ts
 import { createHash as createHash9 } from "crypto";
 import { readdirSync as readdirSync8, readFileSync as readFileSync30, statSync as statSync12 } from "fs";
-import { join as join37, relative as relative14, sep as sep7 } from "path";
+import { join as join37, relative as relative15, sep as sep7 } from "path";
 var HISTORY_MAX_DEPTH = 3;
 var HISTORY_MAX_BYTES = 64 * 1024 * 1024;
 var SKIP_DIRS = /* @__PURE__ */ new Set(["assets", "node_modules"]);
@@ -72127,7 +72998,7 @@ var slug2 = (s2) => s2.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+|-+$/g, 
 function discoverAudits(dir) {
   const found = [];
   const seen = /* @__PURE__ */ new Set();
-  const depth = (f2) => relative14(dir, f2.file).split(sep7).length;
+  const depth = (f2) => relative15(dir, f2.file).split(sep7).length;
   const files = jsonFiles(dir).sort((a2, b) => depth(a2) - depth(b) || a2.file.localeCompare(b.file));
   for (const f2 of files) {
     let raw;
@@ -72149,7 +73020,7 @@ function discoverAudits(dir) {
     seen.add(hash);
     found.push({
       file: f2.file,
-      rel: relative14(dir, f2.file).split(sep7).join("/"),
+      rel: relative15(dir, f2.file).split(sep7).join("/"),
       dir: join37(f2.file, ".."),
       mtimeMs: f2.mtimeMs,
       result: parsed
@@ -72168,7 +73039,7 @@ function summarize(entry2, standard, lang) {
   const r2 = entry2.result;
   const groups = isCore(standard) ? reportGroups(r2, lang) : packReportGroups(r2, loadPack(standard), lang);
   const rows = groups.flatMap(
-    (g) => g.rows.map((row) => ({ id: row.id, label: row.label, group: `${g.key} ${g.title}`.trim(), status: row.inapplicable ? "NA" : row.status }))
+    (g) => g.rows.map((row2) => ({ id: row2.id, label: row2.label, group: `${g.key} ${g.title}`.trim(), status: row2.inapplicable ? "NA" : row2.status }))
   );
   const totals = reportTotals(groups);
   const conformity = conformityStatus(r2, standard);
@@ -72543,7 +73414,7 @@ function parseRequestPath(raw) {
 }
 function fileRoute(ctx, mount, abs) {
   const base = resolve19(ctx.mounts[mount]);
-  const rel = relative15(base, resolve19(abs));
+  const rel = relative16(base, resolve19(abs));
   if (!rel || rel.startsWith("..")) return void 0;
   const segs = rel.split(sep8);
   if (!resolveUnder(base, segs)) return void 0;
@@ -72974,7 +73845,7 @@ function filesDoc(ctx, entry2, history, latest, from, nav, summary, slugs) {
       continue;
     }
     rows.push([
-      { text: relative15(ctx.mounts.audits, f2).split(sep8).join("/"), mono: true, href: relHref(from, route) },
+      { text: relative16(ctx.mounts.audits, f2).split(sep8).join("/"), mono: true, href: relHref(from, route) },
       { text: t3.kinds[fileKind(f2) ?? "text"] ?? "\u2014" },
       { text: size(bytes, ctx.lang), align: "end" }
     ]);
@@ -73994,7 +74865,7 @@ function shownOf(audit, standard, id) {
   }
   return audit.criteria.find((c) => c.id === id);
 }
-var anchorOf = (it) => `${it.file.trim()}|${it.line}|${(it.selector ?? "").trim()}`;
+var anchorOf2 = (it) => `${it.file.trim()}|${it.line}|${(it.selector ?? "").trim()}`;
 var findingAnchor = (f2) => `${f2.file.trim()}|${f2.line}|${(f2.selectorHint ?? "").trim()}`;
 function withdrawalLanded(pruned, standard, it, about) {
   const rec = shownOf(pruned, standard, it.criteriaId);
@@ -74003,13 +74874,13 @@ function withdrawalLanded(pruned, standard, it, about) {
     const standing = Object.entries(pages ?? {}).some(([page, o]) => o.status !== "NC" && isWithdrawnOn(about, page));
     return !standing && (!rec || rec.status !== "C" && rec.status !== "NA");
   }
-  const k = anchorOf(it);
+  const k = anchorOf2(it);
   return !rec?.findings.some((f2) => !f2.advisory && findingAnchor(f2) === k);
 }
 function engineStillCarries(afterPrune, standard, it) {
   if (it.kind === "c") return false;
   const rec = shownOf(afterPrune, standard, it.criteriaId);
-  const k = anchorOf(it);
+  const k = anchorOf2(it);
   return !!rec?.findings.some((f2) => !f2.advisory && !f2.ruleId.startsWith("agent:") && findingAnchor(f2) === k);
 }
 var ids = (xs) => [...new Set(xs.map((x2) => x2.criteriaId))].sort((a2, b) => a2.localeCompare(b, "en", { numeric: true }));
@@ -74178,7 +75049,7 @@ function formatTrialSummary(s2, lang = "en") {
   const list = (xs) => xs.length ? `${t3.distinct(ids(xs).length)}.
 
 ${xs.map(line2).join("\n")}` : t3.none;
-  const row = (label, c) => `| ${label} | ${c.supported} | ${c.partial} | ${c.refuted} | ${c.unsupported} | ${c.unadjudicated} | ${c.invalid} | ${c.missing} |`;
+  const row2 = (label, c) => `| ${label} | ${c.supported} | ${c.partial} | ${c.refuted} | ${c.unsupported} | ${c.unadjudicated} | ${c.invalid} | ${c.missing} |`;
   const idRow = (role, f2) => `| ${role} | \`${f2.path}\`${f2.date ? ` (${f2.date})` : ""} | \`${f2.sha256.slice(0, 12)}\` |`;
   return [
     `# ${t3.title}`,
@@ -74206,8 +75077,8 @@ ${xs.map(line2).join("\n")}` : t3.none;
     "",
     t3.head,
     "|---|---|---|---|---|---|---|---|",
-    row(t3.nc, s2.claims.nc),
-    row(t3.c, s2.claims.c),
+    row2(t3.nc, s2.claims.nc),
+    row2(t3.c, s2.claims.c),
     "",
     `## ${t3.confirmed}`,
     "",
@@ -74968,7 +75839,10 @@ Commands:
              scan tier decides the needs-rendering ones.
   report     Render an audit into a dated RGAA 4.1.2 conformance report
              (audits/rgaa-YYYY-MM-DD.md): metadata, per-theme synthesis table,
-             non-conformities by priority, conforming + not-applicable lists.
+             non-conformities by priority, conforming + not-applicable lists. It also
+             says which tests were really carried out, per page and state (executed,
+             partial, not executed, in error), apart from any verdict: a summary in the
+             report, the rows in annex L and in test-record-<standard>-<date>.json.
   prd        Turn an AuditResult into an AUDITOR conformance backlog
              (audits/prd-YYYY-MM-DD.md), one entry per criterion rendered with the
              RGAA vocabulary ("Th\xE9matique/Crit\xE8re/Test") \u2014 theme, criterion +
@@ -75032,8 +75906,9 @@ Commands:
              It also fails on a document that contradicts itself: a status in the
              details that is not the grid's, a counter that is not its list, a
              non-conformity with neither an occurrence nor a justification, a
-             synthesis that does not add up. Reads the Markdown report, the per-page
-             report and their HTML versions.
+             synthesis that does not add up, a count of executed tests that is not the
+             sum of its rows. Reads the Markdown report, the per-page report and their
+             HTML versions.
              --standard tells it which id grammar/registry to validate against.
              With --in, it also fails on a recorded C or NA that the collected
              evidence does not support (JSON: refusals). The engine's own C goes back
@@ -75141,6 +76016,7 @@ Commands:
              UNATTRIBUTED, never spread across pages; and "no finding here" means
              conforming only for a page whose real rendered DOM was audited. A page
              known only by source attribution keeps its undecided criteria "to assess".
+             It also counts the tests really carried out, per page in --json ('tests').
   serve      The audit results as a small local site: every audit found in --in
              (default: audits; any current audit JSON up to three levels deep, so
              dated copies like audits/2026-09-01/audit-latest.json form the HISTORY),
@@ -75510,7 +76386,10 @@ Commandes :
   report     Transforme un audit en rapport de conformit\xE9 RGAA 4.1.2 dat\xE9
              (audits/rgaa-AAAA-MM-JJ.md) : m\xE9tadonn\xE9es, tableau de synth\xE8se par
              th\xE9matique, non-conformit\xE9s par priorit\xE9, listes des crit\xE8res conformes
-             et non applicables.
+             et non applicables. Il dit aussi quels tests ont r\xE9ellement \xE9t\xE9 ex\xE9cut\xE9s,
+             par page et par \xE9tat (ex\xE9cut\xE9, partiel, non ex\xE9cut\xE9, en erreur), \xE0 part de
+             tout verdict : un r\xE9sum\xE9 dans le rapport, les lignes dans l'annexe L et dans
+             test-record-<r\xE9f\xE9rentiel>-<date>.json.
   prd        Transforme un AuditResult en backlog de conformit\xE9 d'AUDITEUR
              (audits/prd-AAAA-MM-JJ.md), une entr\xE9e par crit\xE8re r\xE9dig\xE9e avec le
              vocabulaire RGAA (\xAB Th\xE9matique/Crit\xE8re/Test \xBB) \u2014 th\xE9matique, crit\xE8re +
@@ -75578,7 +76457,8 @@ Commandes :
              grille. \xC9choue aussi sur un document qui se contredit : un statut du
              d\xE9tail qui n'est pas celui de la grille, un compteur qui n'est pas sa
              liste, une non-conformit\xE9 sans occurrence ni justification, une synth\xE8se
-             qui ne s'additionne pas. Lit le rapport Markdown, le rapport par page et
+             qui ne s'additionne pas, un nombre de tests ex\xE9cut\xE9s qui n'est pas la somme
+             de ses lignes. Lit le rapport Markdown, le rapport par page et
              leurs versions HTML. --standard indique la grammaire d'identifiants/le registre \xE0
              utiliser pour valider.
   verify     Liste de travail contradictoire affirmation\u2194crit\xE8re, puis (--apply)
@@ -75696,7 +76576,8 @@ Commandes :
              page) \u2014 tout le reste est signal\xE9 NON ATTRIBU\xC9, jamais r\xE9parti entre les
              pages ; et \xAB aucun constat ici \xBB ne vaut conformit\xE9 que pour une page dont
              le vrai DOM rendu a \xE9t\xE9 audit\xE9. Une page connue seulement par attribution de
-             source garde ses crit\xE8res non tranch\xE9s \xAB \xE0 \xE9valuer \xBB.
+             source garde ses crit\xE8res non tranch\xE9s \xAB \xE0 \xE9valuer \xBB. Elle compte aussi les
+             tests r\xE9ellement ex\xE9cut\xE9s, par page dans --json (\xAB tests \xBB).
   serve      Les r\xE9sultats d'audit sous forme d'un petit site local : chaque audit
              trouv\xE9 dans --in (par d\xE9faut : audits ; tout JSON d'audit courant jusqu'\xE0
              trois niveaux de profondeur, si bien que des copies dat\xE9es comme
@@ -76877,7 +77758,9 @@ async function cmdPages(p2) {
     const derived2 = derivePages(result, scope);
     const doc = {
       conformity: conformityStatus(result, standard),
-      pages: pagesForStandard(result, derived2, standard, lang),
+      // …and the tests really carried out, run-wide and per page (src/test-record.ts).
+      testRecord: testRecord(result, standard).summary,
+      pages: pagesForStandard(result, derived2, standard, lang).map((pg, i) => ({ ...pg, tests: testRecord(result, standard, derived2[i]).summary.cells })),
       unattributed: unattributedFindings(result).length,
       ...isCore(standard) ? {} : { averageRate: averageConformanceRate(result, derived2, standard, lang) }
     };
@@ -76900,6 +77783,8 @@ async function cmdPages(p2) {
   }
   if (format === "grid") {
     console.log(renderPageGrid(result, scope, standard, lang));
+    console.log(`${testRecordLine(testRecord(result, standard).summary, lang)}
+`);
     if (!isCore(standard)) {
       const conformity = conformityStatus(result, standard);
       if (conformity.status === "available") {
@@ -76920,7 +77805,7 @@ async function cmdPages(p2) {
   const shotsRelative = (fileDir) => {
     const m3 = /* @__PURE__ */ new Map();
     for (const pg of derived) {
-      if (existsSync41(shotOf(pg.id))) m3.set(pg.id, relative16(fileDir, shotOf(pg.id)).split("\\").join("/"));
+      if (existsSync41(shotOf(pg.id))) m3.set(pg.id, relative17(fileDir, shotOf(pg.id)).split("\\").join("/"));
     }
     return m3;
   };
@@ -77379,7 +78264,7 @@ async function cmdReport(p2) {
     const c = manifest.crops.get(findingId(f2));
     return c ? { href: c.href, alt: c.alt[lang] } : void 0;
   } : void 0;
-  const { path, annexPath } = writeReportFiles(result, { out, lang, standard, ...cropFor ? { cropFor } : {} });
+  const { path, annexPath, testRecordPath } = writeReportFiles(result, { out, lang, standard, ...cropFor ? { cropFor } : {} });
   let html;
   if (p2.flags.html === true) {
     html = emitHtml(result, { outDir: out, standard, lang, ...manifest ? { evidence: manifest } : {}, inlineBudget: budgetOf(p2), theme });
@@ -77393,6 +78278,7 @@ async function cmdReport(p2) {
         {
           path,
           annexPath,
+          testRecordPath,
           // What the document says (#116): the conformity answer, its rate or null, the counts.
           ...jsonRates(result, standard),
           date: result.date,
@@ -77405,7 +78291,10 @@ async function cmdReport(p2) {
         2
       )
     );
-  else console.log(path);
+  else {
+    console.error(testRecordLine(testRecord(result, standard).summary, lang));
+    console.log(path);
+  }
   return html?.imagesDropped ? 1 : 0;
 }
 async function cmdPrd(p2) {
@@ -77982,6 +78871,7 @@ function cmdCheck(p2) {
       );
     }
     if (collection) for (const l of collectionLines(collection, lang)) console.log(l);
+    if (audit) console.log(testRecordLine(testRecord(audit, standard).summary, lang));
     if (renderedGate?.ok) {
       console.log(
         lang === "fr" ? `\u2713 Rendu : ${renderedGate.pagesAudited} page(s) r\xE9ellement audit\xE9e(s) \u2014 les crit\xE8res de rendu ont eu un navigateur.` : `\u2713 Rendered: ${renderedGate.pagesAudited} page(s) actually audited \u2014 the rendering criteria were given a browser.`
@@ -78861,11 +79751,11 @@ async function cmdJourney(p2) {
   const files = listJourneyFiles(root);
   if (sub === "list") {
     const lang2 = resolveLang(p2.flags);
-    const runs = new Map((readJourneyRuns(root)?.journeys ?? []).map((r2) => [r2.name, r2]));
+    const runs2 = new Map((readJourneyRuns(root)?.journeys ?? []).map((r2) => [r2.name, r2]));
     const dupes2 = duplicateJourneyNames(files);
     const rows = files.map((f2) => {
       const j = f2.validation.journey;
-      const last = j ? runs.get(j.name) : void 0;
+      const last = j ? runs2.get(j.name) : void 0;
       const twins = j ? dupes2.get(j.name)?.filter((x2) => x2 !== f2.file) : void 0;
       const issues = [
         ...f2.validation.issues,
