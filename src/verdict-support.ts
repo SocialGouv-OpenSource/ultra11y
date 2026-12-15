@@ -168,11 +168,11 @@ export function humanlySupported(v: { decidedBy?: unknown; complementaryEvidence
   return v.decidedBy === "human" && typeof v.complementaryEvidence === "string" && !!v.complementaryEvidence.trim();
 }
 
-const testsOf = (standard: StandardId, criterion: string): string[] => {
+export const testsOf = (standard: StandardId, criterion: string): string[] => {
   if (isCore(standard)) return [criterion];
   return Object.keys(getCriterion(loadPack(standard), criterion)?.tests ?? {}).map((n) => `${criterion}.${n}`);
 };
-const subjectsOf = (standard: StandardId, criterion: string): string[] =>
+export const subjectsOf = (standard: StandardId, criterion: string): string[] =>
   isCore(standard) ? subjectsForSc(criterion) : subjectsForPackCriterion(standard, criterion, getCriterion(loadPack(standard), criterion)?.wcag ?? []);
 
 const needsInteraction = (need: string): boolean => need.split("|").includes(INTERACTION);
@@ -210,7 +210,7 @@ export function evidenceBase(
 /** The captures the recorded diagnostic holds for this audit. A directory it did not read and
  *  nothing declares is a leftover, not its scope; one whose DOM it folded is in scope whatever
  *  page that DOM claims to be. */
-function recordedPages(audit: AuditResult): CollectionEntry[] {
+export function recordedPages(audit: AuditResult): CollectionEntry[] {
   const declared = new Set((audit.scope.sample?.pages ?? []).map((p) => p.id));
   const folded = audit.scope.pageCoverage ?? {};
   return (audit.scope.collection?.entries ?? []).filter(
@@ -220,6 +220,56 @@ function recordedPages(audit: AuditResult): CollectionEntry[] {
 
 const sameCause = (a: VerdictRefusal, b: VerdictRefusal): boolean =>
   a.page === b.page && a.state === b.state && a.cause === b.cause && a.artefact === b.artefact && a.detail === b.detail;
+
+/** Nothing on this page can be acted on: no script, no control, no player, and no journey on it. */
+function isInert(audit: AuditResult, e: CollectionEntry): boolean {
+  const seen = audit.scope.pageSubjects?.[e.page];
+  return (
+    !!seen &&
+    !["contextChange", "controls", "buttons", "temporalMedia", "frames"].some((s) => seen.includes(s)) &&
+    !audit.scope.collection?.entries.some((x) => x.parent === e.page)
+  );
+}
+
+/** A state no step acted on yet: what its journey goes on to do is judged where it does it. */
+function isJudgedElsewhere(audit: AuditResult, e: CollectionEntry): boolean {
+  const entries = audit.scope.collection?.entries ?? [];
+  return (
+    e.state !== INITIAL_STATE &&
+    !e.interacted &&
+    ((e.parent !== undefined && entries.some((x) => x.page === e.parent)) ||
+      entries.some((x) => x.interacted && x.state.split("#")[0] === e.state.split("#")[0]))
+  );
+}
+
+/** What one test needs on one page and state, what of it is missing, and why. The gate below refuses
+ *  on it and the test record (src/test-record.ts) states it: one reading of the collection.
+ *  `harvested`: the criterion has something to judge there. Where it has nothing, only the search
+ *  itself has to hold. */
+export function evidenceGaps(
+  audit: AuditResult,
+  standard: StandardId,
+  test: string,
+  e: CollectionEntry,
+  opts: { harvested: boolean; viewport?: number },
+): { required: string[]; missing: string[]; reasons: CollectionAnswer["reasons"]; evidence: string[] } {
+  const answer = collectionFor(audit, { standard, test, page: e.page, ...(e.state === INITIAL_STATE ? {} : { state: e.state }), viewport: opts.viewport });
+  const searched = opts.harvested ? undefined : harvestEvidence(standard, isCore(standard) ? test : test.slice(0, test.lastIndexOf(".")));
+  const atRest = isInert(audit, e) || isJudgedElsewhere(audit, e);
+  const needed = (need: string): boolean => (!searched || searched.includes(need)) && !(atRest && needsInteraction(need));
+  const required = answer.required.filter(needed);
+  const missing = answer.missing.filter(needed);
+  if (answer.sufficient || !missing.length) return { required, missing: [], reasons: [], evidence: answer.evidence };
+  const names = new Set(missing.flatMap((m) => m.split("|")));
+  const files = new Set([...names].map(fileOf));
+  const reasons = answer.reasons.filter((r) => !r.artefact || names.has(r.artefact) || files.has(r.artefact) || r.state !== e.state);
+  return {
+    required,
+    missing,
+    reasons: reasons.length ? reasons : missing.map((artefact) => ({ code: "not-collected" as const, artefact, page: e.page, state: e.state })),
+    evidence: answer.evidence,
+  };
+}
 
 /** Why this C or NA cannot stand; empty when it can. THE gate of #242: every entry point calls it. */
 export function verdictRefusals(base: EvidenceBase, standard: StandardId, claim: ClearingClaim): VerdictRefusal[] {
@@ -296,36 +346,11 @@ export function verdictRefusals(base: EvidenceBase, standard: StandardId, claim:
     return out;
   }
 
-  /** Nothing on this page can be acted on: no script, no control, no player, and no journey on it. */
-  const inert = (e: CollectionEntry): boolean => {
-    const seen = audit.scope.pageSubjects?.[e.page];
-    return (
-      !!seen && !["contextChange", "controls", "buttons", "temporalMedia", "frames"].some((s) => seen.includes(s)) && !entries.some((x) => x.parent === e.page)
-    );
-  };
-  /** A state no step acted on yet: what its journey goes on to do is judged where it does it. */
-  const judgedElsewhere = (e: CollectionEntry): boolean =>
-    e.state !== INITIAL_STATE && !e.interacted && (!!at(e.parent) || entries.some((x) => x.interacted && x.state.split("#")[0] === e.state.split("#")[0]));
-  const explain = (test: string, e: CollectionEntry, answer: CollectionAnswer, missing: string[]): void => {
-    const names = new Set(missing.flatMap((m) => m.split("|")));
-    const files = new Set(
-      [...names].map((n) => (n.startsWith("probe:") ? "probes.json" : n === "media:flash" ? "media.json" : n === "doctype" ? "meta.json" : n)),
-    );
-    const reasons = answer.reasons.filter((r) => !r.artefact || names.has(r.artefact) || files.has(r.artefact) || r.state !== e.state);
-    const told: CollectionAnswer["reasons"] = reasons.length
-      ? reasons
-      : missing.map((artefact) => ({ code: "not-collected", artefact, page: e.page, state: e.state }));
-    for (const { code, artefact, detail, page, state } of told)
-      refuse([test], code, { page: page ?? e.page, state: state ?? e.state, ...(artefact ? { artefact } : {}), ...(detail ? { detail } : {}) });
-  };
+  const inert = (e: CollectionEntry): boolean => isInert(audit, e);
+  const judgedElsewhere = (e: CollectionEntry): boolean => isJudgedElsewhere(audit, e);
   const ask = (test: string, e: CollectionEntry, viewport?: number): void => {
-    const answer = collectionFor(audit, { standard, test, page: e.page, ...(e.state === INITIAL_STATE ? {} : { state: e.state }), viewport });
-    if (answer.sufficient) return;
-    let missing = answer.missing;
-    // Where the criterion has nothing harvested, only the search itself has to hold.
-    if (!harvested.has(e.page)) missing = missing.filter((m) => searched.includes(m));
-    if (inert(e) || judgedElsewhere(e)) missing = missing.filter((m) => !needsInteraction(m));
-    if (missing.length) explain(test, e, answer, missing);
+    for (const { code, artefact, detail, page, state } of evidenceGaps(audit, standard, test, e, { harvested: harvested.has(e.page), viewport }).reasons)
+      refuse([test], code, { page: page ?? e.page, state: state ?? e.state, ...(artefact ? { artefact } : {}), ...(detail ? { detail } : {}) });
   };
 
   // EVERY PAGE AND STATE IN SCOPE. A declared state nobody reached is asked of the page it belongs
@@ -359,7 +384,7 @@ export function verdictRefusals(base: EvidenceBase, standard: StandardId, claim:
   return out;
 }
 
-const blank = (page: string): CollectionEntry => ({ page, state: INITIAL_STATE, status: "missing", expected: [], present: [], reasons: [] });
+export const blank = (page: string): CollectionEntry => ({ page, state: INITIAL_STATE, status: "missing", expected: [], present: [], reasons: [] });
 
 /** Why the engine's own C on this criterion cannot stand, from the diagnostic the audit carries.
  *  None without one: an audit that never qualified its captures is read as it always was. */
@@ -484,11 +509,16 @@ const L = {
   },
 } as const;
 
+/** A cause in words. */
+export function causeLabel(cause: VerdictRefusalCause, lang: Lang): string {
+  const own: Partial<Record<VerdictRefusalCause, string>> = L[lang].cause;
+  return own[cause] ?? collectionReasonLabel(cause as Parameters<typeof collectionReasonLabel>[0], lang);
+}
+
 /** One refusal in words: `test 4.12.1, page ventes, state modale#1: timed out — interaction (…)`. */
 export function refusalText(r: VerdictRefusal, lang: Lang): string {
   const s = L[lang];
-  const own: Partial<Record<VerdictRefusalCause, string>> = s.cause;
-  const why = own[r.cause] ?? collectionReasonLabel(r.cause as Parameters<typeof collectionReasonLabel>[0], lang);
+  const why = causeLabel(r.cause, lang);
   const where = [
     r.tests.length ? s.tests(r.tests) : "",
     r.page ? `${s.page} ${r.page}` : "",

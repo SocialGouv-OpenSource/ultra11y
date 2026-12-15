@@ -138,3 +138,16 @@ describe("the partial-audit banner does not contradict the grid printed undernea
     expect(untestedNeedsRendering(bySilence)).toContain("4.1.3");
   });
 });
+
+describe("the tests really carried out are said beside the banner (#276)", () => {
+  it("counts a source-only run against all the tests, on the sources and no page", () => {
+    const md = renderPackReport(source, loadPack("rgaa"), "fr");
+    const [, executed, total] = /Tests réellement exécutés : (\d+)\/(\d+) exécuté/.exec(md)!;
+    expect(Number(total)).toBe(258);
+    expect(Number(executed)).toBeLessThan(258);
+    expect(md).toContain("dans le seul périmètre audité (code source)");
+    expect(md).toMatch(/\*\*Seconde lecture\*\* : non faite \(0\/106 critères\)/);
+    // What a capture would bring is said once, not once per file.
+    expect(md.match(/Preuve manquante : exige une page rendue/g)).toHaveLength(1);
+  });
+});

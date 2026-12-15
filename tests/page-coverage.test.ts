@@ -21,6 +21,7 @@ import { coverageFor, criterionMeasuredOn, intersectCoverage, renderedProvesOn, 
 import { derivePages, pagesOf } from "../src/pages.js";
 import { derivePackResults } from "../src/standards/derive.js";
 import { registerRuntimePack } from "../src/standards/index.js";
+import { testRecord } from "../src/test-record.js";
 import type { AuditResult, CriterionResult, PageCoverage, PageScope } from "../src/types.js";
 
 // ---- fixtures -----------------------------------------------------------------------------
@@ -262,5 +263,18 @@ describe("pack projection", () => {
       FULL,
     );
     expect(rgaa(a).get("11.9")?.status).toBe(rgaa(a, "accueil").get("11.9")?.status);
+  });
+});
+
+describe("the record of a page follows the same coverage (#276)", () => {
+  it("credits a rule to the pages it ran on, and to no other", () => {
+    const a = audit([{ id: "1.4.3", guideline: "1.4", status: "manual", findings: [] }], FULL);
+    const measured = testRecord(a, "rgaa").cells.find((c) => c.test === "3.2.1")!;
+    expect(measured.methods).toContain("browser");
+    const never = testRecord(
+      audit([{ id: "1.4.3", guideline: "1.4", status: "manual", findings: [] }], { accueil: { dom: true }, aide: { dom: true } }),
+      "rgaa",
+    );
+    expect(never.cells.find((c) => c.test === "3.2.1")!.methods).not.toContain("browser");
   });
 });

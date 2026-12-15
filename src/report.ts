@@ -52,6 +52,8 @@ export { conformanceRate, type ConformanceRate, tallyRows };
 import { mdLink, mdText } from "./md.js";
 import { duplicatesModel } from "./duplicates.js";
 import { collectionLines, collectionModel } from "./collection.js";
+import { type TestRecord, type TestRecordSummary, testRecord } from "./test-record.js";
+import { testRecordAnnex, testRecordFileName, testRecordJson, testRecordSection, testRecordTitle } from "./test-record-report.js";
 import { refusalsText } from "./verdict-support.js";
 import { renderAppMap } from "./app-map.js";
 import { isLinkableUrl } from "./util.js";
@@ -1474,6 +1476,8 @@ export interface ReportDocuments {
   annex: string;
   reportFile: string;
   annexFile: string;
+  /** Every test on every page and state, the source of both documents' counts. */
+  record: TestRecord;
 }
 
 /** `wcag-2026-09-17.md` / `rgaa-2026-09-17.md` — the name every script already globs. */
@@ -1839,6 +1843,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
 
   const contents: [string, string][] = [
     ["synthesis", s.synthTitle(opts.groupHead)],
+    ["tests-executed", `🔎 ${testRecordTitle(lang)}`],
     ["non-conformities", s.ncTitle],
     ...(advisoryUnits.length ? [["recommendations", `💡 ${s.recTitle}`] as [string, string]] : []),
     ...(derivedPages.length ? [["page-rates", `📋 ${s.pageRatesTitle}`] as [string, string]] : []),
@@ -1863,6 +1868,10 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   // SAY THAT NA IS A SUBSET OF C: anyone adding the four columns would otherwise overshoot the
   // criterion count and conclude the grid is wrong.
   out.push(`> ${naSubsetNote(tot, lang)}`, "");
+
+  // What was really carried out, apart from what was concluded (#276). The rows are in the annex.
+  const record = testRecord(r, opts.standard);
+  out.push(...testRecordSection(record, lang, annexFile));
 
   // 2. non-conformities by priority — the reader's block: problem, pages, fix. Built from the
   // SAME units `prd`/GitHub issues use, so a criterion here is exactly a backlog item.
@@ -2205,8 +2214,10 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   }
   // K. what was once reported and no longer is: never in a count above, never forgotten either.
   ax.push(...renderRetired(retiredFindings(r, opts.standard), lang));
+  // L. every test, on every page and state, with what was done of it (#276).
+  ax.push("", ...testRecordAnnex(record, lang, opts.outDir));
 
-  return { report: out.join("\n"), annex: ax.join("\n"), reportFile, annexFile };
+  return { report: out.join("\n"), annex: ax.join("\n"), reportFile, annexFile, record };
 }
 
 /** The annex's history of withdrawn findings (#244). Worklist-inert: table rows, no checkbox. */
@@ -2410,6 +2421,8 @@ export interface JsonRates {
   conformanceRatePct: number | null;
   automaticPassRatePct: number | null;
   criteria: ReportTally & { total: number };
+  /** The tests really carried out (src/test-record.ts), with their denominators: coverage, no rate. */
+  testRecord: TestRecordSummary;
 }
 
 export function jsonRates(r: AuditResult, standard: StandardId): JsonRates {
@@ -2420,6 +2433,7 @@ export function jsonRates(r: AuditResult, standard: StandardId): JsonRates {
     conformanceRatePct: conformity.status === "available" ? conformity.pct : null,
     automaticPassRatePct: automaticPassRate(isCore(standard) ? r.criteria : derivePackResults(r, standard)),
     criteria: { ...tally, total: tally.c + tally.nc + tally.manual },
+    testRecord: testRecord(r, standard).summary,
   };
 }
 
@@ -2467,9 +2481,9 @@ export interface ReportOpts {
   cropFor?: AuditorCropLookup;
 }
 
-/** Render and write the report and its technical annex, side by side. The WCAG report is
+/** Render and write the report, its technical annex and the test record, side by side. The WCAG report is
  *  canonical (`wcag-<date>.md`); a pack report is a derived `<pack>-<date>.md`. */
-export function writeReportFiles(r: AuditResult, opts: ReportOpts): { path: string; annexPath: string } {
+export function writeReportFiles(r: AuditResult, opts: ReportOpts): { path: string; annexPath: string; testRecordPath: string } {
   const docs = isCore(opts.standard)
     ? renderReportDocuments(r, opts.lang, opts.out, opts.cropFor)
     : renderPackReportDocuments(r, loadPack(opts.standard), opts.lang, opts.out, opts.cropFor);
@@ -2479,7 +2493,9 @@ export function writeReportFiles(r: AuditResult, opts: ReportOpts): { path: stri
   // The annex first: a report is never on disk pointing at an annex that is not.
   writeFileSync(annexPath, docs.annex);
   writeFileSync(path, docs.report);
-  return { path, annexPath };
+  const testRecordPath = join(opts.out, testRecordFileName(opts.standard, r.date));
+  writeFileSync(testRecordPath, testRecordJson(docs.record));
+  return { path, annexPath, testRecordPath };
 }
 
 /** Render and write both documents; returns the report's path. */

@@ -51,6 +51,8 @@ import { toPosix, GRAPH_ONLY_EXT } from "./glob.js";
 import { runCriteria, renderCriteriaReference } from "./criteria.js";
 import { pagesKept, reportMergedCaptures } from "./duplicates.js";
 import { buildCollection, collectionLines, recheckCollection } from "./collection.js";
+import { testRecord } from "./test-record.js";
+import { testRecordLine } from "./test-record-report.js";
 import { checkSampleCaptured, checkDecided, checkRendered, checkReport, checkSemantic, isUndecidedFile, type UndecidedFile } from "./check.js";
 import {
   buildWorklist,
@@ -1332,7 +1334,9 @@ async function cmdPages(p: ParsedArgs): Promise<number> {
     // `averageConformanceRate`) — the same figures the report prints beside its global rate.
     const doc = {
       conformity: conformityStatus(result, standard),
-      pages: pagesForStandard(result, derived, standard, lang),
+      // …and the tests really carried out, run-wide and per page (src/test-record.ts).
+      testRecord: testRecord(result, standard).summary,
+      pages: pagesForStandard(result, derived, standard, lang).map((pg, i) => ({ ...pg, tests: testRecord(result, standard, derived[i]).summary.cells })),
       unattributed: unattributedFindings(result).length,
       ...(isCore(standard) ? {} : { averageRate: averageConformanceRate(result, derived, standard, lang) }),
     };
@@ -1364,6 +1368,7 @@ async function cmdPages(p: ParsedArgs): Promise<number> {
   }
   if (format === "grid") {
     console.log(renderPageGrid(result, scope, standard, lang));
+    console.log(`${testRecordLine(testRecord(result, standard).summary, lang)}\n`);
     // Under a pack, once the audit is validated, the « taux moyen » under the grid, with the per-page rate each page
     // contributes to it — the same rate as the grid's own rate row.
     if (!isCore(standard)) {
@@ -2049,7 +2054,7 @@ async function cmdReport(p: ParsedArgs): Promise<number> {
       }
     : undefined;
 
-  const { path, annexPath } = writeReportFiles(result, { out, lang, standard, ...(cropFor ? { cropFor } : {}) });
+  const { path, annexPath, testRecordPath } = writeReportFiles(result, { out, lang, standard, ...(cropFor ? { cropFor } : {}) });
   // The HTML tier: the artifact's front door plus the detachable, printable composite. Written
   // beside the Markdown, in the same `--out`, so the directory stays one self-contained root.
   let html: ReturnType<typeof writeHtml> | undefined;
@@ -2071,6 +2076,7 @@ async function cmdReport(p: ParsedArgs): Promise<number> {
         {
           path,
           annexPath,
+          testRecordPath,
           // What the document says (#116): the conformity answer, its rate or null, the counts.
           ...jsonRates(result, standard),
           date: result.date,
@@ -2083,7 +2089,10 @@ async function cmdReport(p: ParsedArgs): Promise<number> {
         2,
       ),
     );
-  else console.log(path);
+  else {
+    console.error(testRecordLine(testRecord(result, standard).summary, lang));
+    console.log(path);
+  }
   // Images degrade, non-conformities never — but a composite that could not carry ONE
   // illustration is a degraded deliverable, and the caller is told with an exit code rather
   // than a line it may not be reading.
@@ -2890,6 +2899,7 @@ function cmdCheck(p: ParsedArgs): number {
       );
     }
     if (collection) for (const l of collectionLines(collection, lang)) console.log(l);
+    if (audit) console.log(testRecordLine(testRecord(audit, standard).summary, lang));
     if (renderedGate?.ok) {
       // Same rule: say what it engaged on. It has two green shapes and they mean different
       // things — pages were rendered, or there was no rendering criterion left to answer for.

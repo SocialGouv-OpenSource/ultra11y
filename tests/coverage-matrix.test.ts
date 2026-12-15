@@ -5,15 +5,18 @@
 // évaluer », or rule it on nothing. The matrix is derived from the engine's own tables
 // (src/coverage-matrix.ts); this file fails the build the day a criterion loses its last path,
 // a path names a subject or a rule nobody ships, or `criteria --plan` stops saying so.
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { runAudit } from "../src/audit.js";
 import { SUBJECTS } from "../src/adjudicate-subjects.js";
 import { EVIDENCE_SOURCES, coverageMatrix, ruleSources, subjectSources } from "../src/coverage-matrix.js";
 import { runCriteria } from "../src/criteria.js";
 import { CROSS_RULES } from "../src/rules/cross-registry.js";
 import { renderedRules } from "../src/rules/rendered.js";
 import { ALL_RULES } from "../src/rules/registry.js";
+import { testRecord } from "../src/test-record.js";
 
 const RGAA = JSON.parse(readFileSync(join(import.meta.dirname, "..", "src", "data", "standards", "rgaa.json"), "utf8")) as {
   key: string;
@@ -101,5 +104,17 @@ describe("criteria --plan reports the matrix", () => {
     vi.spyOn(console, "log").mockImplementation((s: unknown) => void out.push(String(s)));
     runCriteria({ plan: true, lang: "fr", standard: "rgaa" });
     expect(out.join("\n")).toMatch(/Chacun des 106 critères est atteint par au moins une source de preuve/);
+  });
+});
+
+describe("what can be reached is not what was carried out (#276)", () => {
+  it("leaves every criterion a source can reach unexecuted on a run that read nothing", () => {
+    const dir = mkdtempSync(join(tmpdir(), "u11y-matrix-"));
+    const record = testRecord(runAudit({ inputs: [dir] }), "rgaa");
+    rmSync(dir, { recursive: true, force: true });
+    for (const c of record.criteria) {
+      expect(c.reachableBy.length, c.id).toBeGreaterThan(0);
+      expect(c.execution, c.id).toBe("not-executed");
+    }
   });
 });

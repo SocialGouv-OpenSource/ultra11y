@@ -125,6 +125,12 @@ commandes :
   pages où il a été relevé — en lien, ou « toutes les pages (N/N) » — et la correction
   attendue) ; et les prochaines étapes : corriger, faire évaluer les critères restants, faire
   valider la grille — ou, sur un audit validé, ce que la correction change au taux.
+- **Tests réellement exécutés** — combien de tests ont été exécutés, partiellement exécutés, non
+  exécutés ou en erreur, par critère, par test et par page et état, les états jamais capturés
+  compris ; puis, séparément, le premier verdict, la seconde lecture (« non faite » tant que rien
+  ne l’enregistre) et le statut publié ; enfin « À examiner en premier », avec des liens vers les
+  non-conformités, les preuves à refaire et les tests à juger. C’est une couverture : elle ne dit
+  jamais si le site est conforme.
 - **Les 5 sections sous garde-fou** : (1) synthèse par règle WCAG / thématique
   (C/NC/NA/à évaluer), (2) non-conformités par priorité — par critère : le problème relevé
   (la formulation propre du moteur ; les messages anglais d’axe-core et sa remédiation
@@ -144,7 +150,11 @@ avec sa commande ; (A) le bloc auditeur compact de chaque non-conformité avec s
 contrôle d’occurrences `file:line`, construit à partir des MÊMES unités que celles émises par
 `prd` et `tickets` (voir `references/tickets.md`) ; (B) les recommandations avec leurs
 fichiers ; (C) pour chaque page, sa base de jugement et ses constats avec sélecteurs ; (D) la
-procédure pour les critères à évaluer ; (E) la grille exhaustive.
+procédure pour les critères à évaluer ; (E) la grille exhaustive ; (L) le relevé des tests, par
+critère puis par page et état, avec méthode, preuves, motif, premier verdict et statut publié.
+
+**`audits/test-record-<standard>-YYYY-MM-DD.json`** — le même relevé, une ligne par test, page et
+état (format : `references/orchestrators.md`).
 
 Le rapport renvoie vers l’annexe par son simple nom de fichier, et `check` et `verify`
 les lisent comme un seul document : la structure est dans le rapport,

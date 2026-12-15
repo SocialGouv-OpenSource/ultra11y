@@ -58,11 +58,13 @@ garde-fous arrêtent toute non-conformité hallucinée.
    par critère NC, regroupés par sévérité — construits à partir des MÊMES unités que celles
    qu’émettent `prd` et `tickets` (voir `references/prd.md`), de sorte que le rapport et le
    backlog ne divergent jamais. Gardez les deux fichiers ensemble : `check`/`verify --report`
-   lisent l’annexe vers laquelle pointe le rapport. Pour un référentiel national, ajoutez
+   lisent l’annexe vers laquelle pointe le rapport. Un troisième fichier,
+   `audits/test-record-rgaa-YYYY-MM-DD.json`, dit quels tests ont réellement été exécutés, page
+   par page et état par état (résumé dans le rapport, détail dans l’annexe L). Pour un référentiel national, ajoutez
    `--standard rgaa` (voir `references/standards.md`). Passez `--lang` pour correspondre à
    votre conversation ; sans lui, `auto` résout `scope.langs` de l’audit → la locale par défaut
    du référentiel → l’anglais. Ajoutez `--json` à `report` pour obtenir un résumé machine
-   (`{path, conformity, conformanceRatePct, automaticPassRatePct, criteria, date, standard}`, voir
+   (`{path, testRecordPath, testRecord, conformity, conformanceRatePct, automaticPassRatePct, criteria, date, standard}`, voir
    `references/orchestrators.md`) au lieu du seul chemin.
 6. **Vérifiez l’intégrité :**
    ```

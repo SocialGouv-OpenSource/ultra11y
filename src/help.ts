@@ -73,7 +73,10 @@ Commands:
              scan tier decides the needs-rendering ones.
   report     Render an audit into a dated RGAA 4.1.2 conformance report
              (audits/rgaa-YYYY-MM-DD.md): metadata, per-theme synthesis table,
-             non-conformities by priority, conforming + not-applicable lists.
+             non-conformities by priority, conforming + not-applicable lists. It also
+             says which tests were really carried out, per page and state (executed,
+             partial, not executed, in error), apart from any verdict: a summary in the
+             report, the rows in annex L and in test-record-<standard>-<date>.json.
   prd        Turn an AuditResult into an AUDITOR conformance backlog
              (audits/prd-YYYY-MM-DD.md), one entry per criterion rendered with the
              RGAA vocabulary ("Thématique/Critère/Test") — theme, criterion +
@@ -137,8 +140,9 @@ Commands:
              It also fails on a document that contradicts itself: a status in the
              details that is not the grid's, a counter that is not its list, a
              non-conformity with neither an occurrence nor a justification, a
-             synthesis that does not add up. Reads the Markdown report, the per-page
-             report and their HTML versions.
+             synthesis that does not add up, a count of executed tests that is not the
+             sum of its rows. Reads the Markdown report, the per-page report and their
+             HTML versions.
              --standard tells it which id grammar/registry to validate against.
              With --in, it also fails on a recorded C or NA that the collected
              evidence does not support (JSON: refusals). The engine's own C goes back
@@ -246,6 +250,7 @@ Commands:
              UNATTRIBUTED, never spread across pages; and "no finding here" means
              conforming only for a page whose real rendered DOM was audited. A page
              known only by source attribution keeps its undecided criteria "to assess".
+             It also counts the tests really carried out, per page in --json ('tests').
   serve      The audit results as a small local site: every audit found in --in
              (default: audits; any current audit JSON up to three levels deep, so
              dated copies like audits/2026-09-01/audit-latest.json form the HISTORY),
@@ -616,7 +621,10 @@ Commandes :
   report     Transforme un audit en rapport de conformité RGAA 4.1.2 daté
              (audits/rgaa-AAAA-MM-JJ.md) : métadonnées, tableau de synthèse par
              thématique, non-conformités par priorité, listes des critères conformes
-             et non applicables.
+             et non applicables. Il dit aussi quels tests ont réellement été exécutés,
+             par page et par état (exécuté, partiel, non exécuté, en erreur), à part de
+             tout verdict : un résumé dans le rapport, les lignes dans l'annexe L et dans
+             test-record-<référentiel>-<date>.json.
   prd        Transforme un AuditResult en backlog de conformité d'AUDITEUR
              (audits/prd-AAAA-MM-JJ.md), une entrée par critère rédigée avec le
              vocabulaire RGAA (« Thématique/Critère/Test ») — thématique, critère +
@@ -684,7 +692,8 @@ Commandes :
              grille. Échoue aussi sur un document qui se contredit : un statut du
              détail qui n'est pas celui de la grille, un compteur qui n'est pas sa
              liste, une non-conformité sans occurrence ni justification, une synthèse
-             qui ne s'additionne pas. Lit le rapport Markdown, le rapport par page et
+             qui ne s'additionne pas, un nombre de tests exécutés qui n'est pas la somme
+             de ses lignes. Lit le rapport Markdown, le rapport par page et
              leurs versions HTML. --standard indique la grammaire d'identifiants/le registre à
              utiliser pour valider.
   verify     Liste de travail contradictoire affirmation↔critère, puis (--apply)
@@ -802,7 +811,8 @@ Commandes :
              page) — tout le reste est signalé NON ATTRIBUÉ, jamais réparti entre les
              pages ; et « aucun constat ici » ne vaut conformité que pour une page dont
              le vrai DOM rendu a été audité. Une page connue seulement par attribution de
-             source garde ses critères non tranchés « à évaluer ».
+             source garde ses critères non tranchés « à évaluer ». Elle compte aussi les
+             tests réellement exécutés, par page dans --json (« tests »).
   serve      Les résultats d'audit sous forme d'un petit site local : chaque audit
              trouvé dans --in (par défaut : audits ; tout JSON d'audit courant jusqu'à
              trois niveaux de profondeur, si bien que des copies datées comme

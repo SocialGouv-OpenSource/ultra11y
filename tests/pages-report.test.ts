@@ -12,6 +12,9 @@ import { join } from "node:path";
 import { PAGES_DIR } from "../src/snapshot.js";
 import type { AuditResult, PageResult, PageScope } from "../src/types.js";
 import { formatRate } from "../src/pages.js";
+import { testRecord } from "../src/test-record.js";
+import { testRecordLine } from "../src/test-record-report.js";
+import { mixedAudit } from "./mixed-audit.js";
 import { ruled, threePages } from "./validated-audit.js";
 
 // The per-page REPORT (issue #4052): the grid answers "which criteria fail across pages?",
@@ -223,9 +226,15 @@ describe("the index", () => {
     const rated = (lang: "fr" | "en") => renderPagesIndex(human, derivePages(human, human.scope.pages!), { standard: "rgaa", lang });
     expect(rated("fr")).toContain("| Taux (conformes ÷ décidés) |");
     expect(rated("en")).toContain("| Rate (conforming ÷ decided) |");
-    // ...and the eight-column shape is unchanged, so the separator row still lines up.
+    // ...beside the tests really carried out (#276): nine columns, and the separator row lines up.
     const header = md.split("\n").find((l) => l.startsWith("| Page |"))!;
-    expect(header.split("|").length - 2).toBe(8);
+    expect(header.split("|").length - 2).toBe(9);
+    expect(
+      md
+        .split("\n")
+        .find((l) => l.startsWith("| --- |"))!
+        .split("|").length - 2,
+    ).toBe(9);
   });
 
   it("ANTI-DRIFT: the index cell and the sheet state the same rate over the same denominator, once validated", () => {
@@ -309,5 +318,36 @@ describe("the main report speaks of every page in scope, not only a scanned samp
   it("keeps the §1–5 numbering the conformance gate requires", () => {
     const md = renderPackReport(result, loadPack("rgaa"), "fr");
     expect(checkReport(md, "rgaa", "fr").ok).toBe(true);
+  });
+});
+
+describe("a page sheet says which tests were carried out on it, state by state (#276)", () => {
+  const root = mkdtempSync(join(tmpdir(), "u11y-sheet-record-"));
+  const audit = mixedAudit(root);
+  const pages = derivePages(audit, audit.scope.pages!);
+  const of = (id: string) => pages.find((p) => p.id === id)!;
+
+  it("folds the states of the page into its count, the one never captured included", () => {
+    const md = renderPageDocument(audit, of("accueil"), { standard: "rgaa", lang: "en" });
+    const record = testRecord(audit, "rgaa", of("accueil"));
+    expect(record.states.map((s) => s.state)).toEqual(["initial", "menu#0", "menu#1", "menu#2"]);
+    expect(record.summary.cells.total).toBe(258 * 4);
+    expect(md).toContain(testRecordLine(record.summary, "en"));
+    expect(md).toContain("| menu-02-press | menu#2 | 0 | 0 | 0 | 258 | 258 |");
+    expect(checkReport(md, "rgaa", "en").issues.filter((i) => /test record/i.test(i))).toEqual([]);
+  });
+
+  it("names the evidence that failed on the page concerned, and not on the other", () => {
+    const sheet = (id: string) => renderPageDocument(audit, of(id), { standard: "rgaa", lang: "en" });
+    expect(sheet("contact")).toContain("timed out: `probe:1.4.10` (the probe budget of 20000ms ran out)");
+    expect(sheet("accueil")).not.toContain("the probe budget of 20000ms ran out");
+  });
+
+  it("gives the index of pages the same count as the sheet", () => {
+    const { executed, total } = testRecord(audit, "rgaa", of("contact")).summary.cells;
+    const line = renderPagesIndex(audit, pages, { standard: "rgaa", lang: "en" })
+      .split("\n")
+      .find((l) => l.startsWith("| ") && l.includes("/contact`"))!;
+    expect(line).toContain(`| ${executed}/${total} |`);
   });
 });

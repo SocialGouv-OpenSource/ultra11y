@@ -10,6 +10,7 @@ import type { AuditResult, Lang, Status } from "./types.js";
 import { CORE, type StandardId, finalVerdicts, idCaptureSource, isCore, loadPack } from "./standards/index.js";
 import { isPagesReport } from "./pages-report.js";
 import { shownStatus } from "./pages.js";
+import { testRecord } from "./test-record.js";
 import { AUDITOR_OCCURRENCE } from "./verify.js";
 
 const M = {
@@ -25,6 +26,8 @@ const M = {
     column: (total: string, rows: string) => `Synthèse qui ne s'additionne pas : total ${total}, somme des lignes ${rows}.`,
     audit: (id: string, said: string, audit: string) => `Document contraire à l'audit : ${id} y est ${said}, l'audit donne ${audit}.`,
     counted: (c: number, nc: number, na: number, m: number) => `${c} C hors NA · ${nc} NC · ${na} NA · ${m} à évaluer`,
+    record: (what: string, said: string, other: string) => `Relevé des tests contradictoire (${what}) : ${said} à un endroit, ${other} à un autre.`,
+    recordOf: { total: "total", states: "pages et états", criteria: "critères", detail: "détail", line: "synthèse", audit: "audit" },
     toAssess: "à évaluer",
     occurrences: (n: number) => `${n} occurrence(s)`,
     on: (page: string) => ` [page : ${page}]`,
@@ -41,6 +44,8 @@ const M = {
     column: (total: string, rows: string) => `Synthesis that does not add up: total ${total}, sum of the rows ${rows}.`,
     audit: (id: string, said: string, audit: string) => `Document at odds with the audit: ${id} is ${said} there, the audit gives ${audit}.`,
     counted: (c: number, nc: number, na: number, m: number) => `${c} C besides NA · ${nc} NC · ${na} NA · ${m} to assess`,
+    record: (what: string, said: string, other: string) => `Contradictory test record (${what}): ${said} in one place, ${other} in another.`,
+    recordOf: { total: "total", states: "pages and states", criteria: "criteria", detail: "detail", line: "summary", audit: "audit" },
     toAssess: "to assess",
     occurrences: (n: number) => `${n} occurrence(s)`,
     on: (page: string) => ` [page: ${page}]`,
@@ -112,6 +117,16 @@ interface Sheet {
   /** « X conforme(s) · Y non conforme(s) · Z non applicable(s) · W à évaluer »: disjoint. */
   tallies: Tally[];
   groups: { title: string; said: number; from: number; to: number }[];
+  /** The test record (#276), as [executed, partial, not executed, in error, total]. */
+  tests: {
+    /** The sentence, wherever it is said of the whole sheet, with its « no subject » count. */
+    lines: { counts: number[]; withoutSubject: number }[];
+    /** The same sentence over the rows of one page and state. */
+    details: number[][];
+    levels: number[][];
+    criteria: number[][];
+    states: number[][];
+  };
 }
 
 const cellsOf = (line: string): string[] =>
@@ -128,6 +143,19 @@ const FINDING = /^(?:-\s+)?\*\*(?:Constat|Finding|Problème constaté|Problem fo
 const GLOBAL = /^(?:portée globale, sans emplacement|global scope, no location)\s+—\s+\S/;
 const TALLY =
   /(\d+) (?:conforme\(s\)|conforming) · (\d+) (?:non conforme\(s\)|non-conforming) · (\d+) (?:non applicable\(s\)|not applicable) · (\d+) (?:à évaluer|to assess)/;
+
+/** `testRecordLine` (src/test-record-report.ts), read back. */
+const RECORD =
+  /: (\d+)\/(\d+) (?:exécuté\(s\) \(dont (\d+) sans sujet\)|executed \((\d+) of them with no subject\)) · (\d+) (?:partiel\(s\)|partial) · (\d+) (?:non exécuté\(s\)|not executed) · (\d+) (?:en erreur|in error)/;
+/** The tables of the record, by their first column. */
+const RECORD_TABLE: Record<string, "levels" | "criteria" | "states"> = {
+  Niveau: "levels",
+  Level: "levels",
+  Critère: "criteria",
+  Criterion: "criteria",
+  Page: "states",
+};
+const sumOf = (rows: readonly number[][]): number[] => [0, 1, 2, 3, 4].map((i) => rows.reduce((n, r) => n + r[i]!, 0));
 
 const tallyOf = (n: readonly (string | undefined)[]): Tally => ({ c: Number(n[0]), nc: Number(n[1]), na: Number(n[2]), manual: Number(n[3]) });
 
@@ -146,6 +174,7 @@ function readSheets(md: string, idGrammar: string): Sheet[] {
     rows: [],
     tallies: [],
     groups: [],
+    tests: { lines: [], details: [], levels: [], criteria: [], states: [] },
   });
   const sheets = [blank()];
   let sheet = sheets[0]!;
@@ -154,7 +183,7 @@ function readSheets(md: string, idGrammar: string): Sheet[] {
   let group: Sheet["groups"][number] | undefined;
   let groupLevel = 0;
   let section: Section | undefined;
-  let table: { kind: "grid" | "synthesis" | "summary" | "occurrences"; at: number } | undefined;
+  let table: { kind: "grid" | "synthesis" | "summary" | "occurrences" | "levels" | "criteria" | "states"; at: number } | undefined;
   let caption = "";
   let fence = false;
   const closeGroup = (): void => {
@@ -200,6 +229,12 @@ function readSheets(md: string, idGrammar: string): Sheet[] {
       const cells = cellsOf(line);
       if (!table) {
         const at = cells.findIndex((c) => /^(?:Statut|Status)$/.test(c));
+        const counts = cells.findIndex((c) => /^(?:Exécutés|Executed)$/.test(c));
+        const kind = RECORD_TABLE[cells[0]!];
+        if (counts > 0 && kind) {
+          table = { kind, at: counts };
+          continue;
+        }
         if (/^(?:Critère|Criterion)$/.test(cells[0]!) && at > 0) {
           table = { kind: "grid", at };
           if (cells.some((c) => /^(?:Décidé par|Decided by)$/.test(c))) sheet.runWide = true;
@@ -212,6 +247,10 @@ function readSheets(md: string, idGrammar: string): Sheet[] {
         continue;
       }
       if (table.at < 0 || /^[\s|:-]+$/.test(line)) continue;
+      if (table.kind === "levels" || table.kind === "criteria" || table.kind === "states") {
+        sheet.tests[table.kind].push(cells.slice(table.at, table.at + 5).map(Number));
+        continue;
+      }
       if (table.kind === "occurrences") section!.listed++;
       else if (table.kind === "synthesis") {
         const numbers = cells.slice(1).map((c) => c.replace(/\*/g, ""));
@@ -230,6 +269,12 @@ function readSheets(md: string, idGrammar: string): Sheet[] {
     table = undefined;
     if (line.trim()) caption = line;
 
+    const record = RECORD.exec(line);
+    if (record) {
+      const counts = [record[1], record[5], record[6], record[7], record[2]].map(Number);
+      if (line.startsWith("<summary>")) sheet.tests.details.push(counts);
+      else sheet.tests.lines.push({ counts, withoutSubject: Number(record[3] ?? record[4]) });
+    }
     const tally = TALLY.exec(line);
     if (tally) sheet.tallies.push(tallyOf(tally.slice(1)));
     const listed = stated ? item.exec(line) : null;
@@ -253,6 +298,26 @@ function readSheets(md: string, idGrammar: string): Sheet[] {
   }
   closeGroup();
   return sheets;
+}
+
+/** Every count of the test record is made of the same cells: the sentence, its tables and the detail
+ *  of each page and state. */
+function testRecordIssues(tests: Sheet["tests"], s: (typeof M)[Lang]): string[] {
+  const line = tests.lines[0]?.counts;
+  if (!line) return [];
+  const show = (c: readonly number[]): string => c.join(" / ");
+  const out: string[] = [];
+  const same = (what: string, a: readonly number[], b: readonly number[]): void => {
+    if (show(a) !== show(b)) out.push(s.record(what, show(a), show(b)));
+  };
+  const every = [...tests.lines.map((l) => l.counts), ...tests.details, ...tests.levels, ...tests.criteria, ...tests.states];
+  for (const c of every) same(s.recordOf.total, [c[4]!], [c[0]! + c[1]! + c[2]! + c[3]!]);
+  for (const l of tests.lines) same(s.recordOf.line, line, l.counts);
+  if (tests.levels.length) same(s.recordOf.line, line, tests.levels.at(-1)!);
+  if (tests.states.length) same(s.recordOf.states, line, sumOf(tests.states));
+  if (tests.criteria.length) same(s.recordOf.criteria, line, sumOf(tests.criteria));
+  if (tests.details.length) same(s.recordOf.detail, line, sumOf(tests.details));
+  return out;
 }
 
 /** Every contradiction `md` carries, one sentence each. `audit` adds the comparison with the
@@ -297,6 +362,7 @@ export function consistencyIssues(text: string, standard: StandardId = CORE, lan
       const flat = (t: Tally): string => `${t.c} / ${t.nc} / ${t.na} / ${t.manual}`;
       if (flat(rows) !== flat(sheet.total)) add(s.column(flat(sheet.total), flat(rows)));
     }
+    for (const issue of testRecordIssues(sheet.tests, s)) add(issue);
     for (const g of sheet.groups) if (g.to - g.from !== g.said) add(s.group(g.title, g.to - g.from));
 
     for (const id of new Set(sections.map((x) => x.id))) {
@@ -310,6 +376,14 @@ export function consistencyIssues(text: string, standard: StandardId = CORE, lan
       const expected = said[0] === "global" ? 0 : Number(said[0]);
       if (said[0] !== undefined && listed !== expected && (listed > 0 || grid.size)) add(s.listed(id, say(said[0]), listed));
     }
+  }
+
+  const told = sheets[0]!.tests.lines[0];
+  if (audit && told && sheets[0]!.runWide) {
+    const { cells, withoutSubject } = testRecord(audit, standard).summary;
+    const now = [cells.executed, cells.partial, cells.notExecuted, cells.error, cells.total, withoutSubject].join(" / ");
+    const said = [...told.counts, told.withoutSubject].join(" / ");
+    if (said !== now) issues.push(s.record(s.recordOf.audit, said, now));
   }
 
   // Only a run-wide grid answers for the run; what a page's sheet says is settled above.

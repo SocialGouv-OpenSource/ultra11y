@@ -11,6 +11,8 @@
 import { advisoryUnitModel, auditorUnitModel } from "./auditor.js";
 import { collectionModel } from "./collection.js";
 import { duplicatesModel } from "./duplicates.js";
+import { testRecord } from "./test-record.js";
+import { testRecordBlocks, testRecordCell, testRecordSheetBlocks, testRecordTitle } from "./test-record-report.js";
 import {
   agentMarkNote,
   humanMarkNote,
@@ -549,6 +551,7 @@ export function scoreboardBlocks(result: AuditResult, standard: StandardId, lang
       { text: p.url, mono: true },
       { text: basisLabel(p.basis, lang) },
       { text: pageStanding(criteria, conformity, lang), align: "end" as const },
+      { text: testRecordCell(testRecord(result, standard, p)), align: "end" as const },
     ];
   });
   const out: Block[] = [
@@ -556,7 +559,13 @@ export function scoreboardBlocks(result: AuditResult, standard: StandardId, lang
     {
       kind: "table",
       caption: t.perPageCaption,
-      columns: [{ text: t.page }, { text: t.url }, { text: t.basis }, { text: conformity.status === "available" ? t.pageRate : t.counts, align: "end" }],
+      columns: [
+        { text: t.page },
+        { text: t.url },
+        { text: t.basis },
+        { text: conformity.status === "available" ? t.pageRate : t.counts, align: "end" },
+        { text: testRecordTitle(lang), align: "end" },
+      ],
       rows,
     },
     { kind: "note", tone: "info", runs: ticks(conformityNotice(conformity, lang)) },
@@ -702,6 +711,7 @@ export function indexDoc(
   }
   blocks.push(...scopeBlocks(result, standard, lang));
   blocks.push(...synthesisBlocks(result, standard, lang));
+  blocks.push(...testRecordBlocks(testRecord(result, standard), lang, false));
   blocks.push(...criteriaGridBlocks(result, standard, lang));
   if (h.agentRuled) blocks.push({ kind: "note", tone: "warn", runs: ticks(agentMarkNote(lang)) });
   blocks.push(...scoreboardBlocks(result, standard, lang, opts.sheetHref));
@@ -721,6 +731,7 @@ export function compositeDoc(result: AuditResult, opts: HtmlReportOpts = {}): Do
     ...summary,
     ...scopeBlocks(result, standard, lang),
     ...synthesisBlocks(result, standard, lang),
+    ...testRecordBlocks(testRecord(result, standard), lang, true),
     ...criteriaGridBlocks(result, standard, lang),
   ];
   if (h.agentRuled) blocks.push({ kind: "note", tone: "warn", runs: ticks(agentMarkNote(lang)) });
@@ -802,6 +813,7 @@ export function pageDoc(result: AuditResult, page: PageResult, opts: HtmlReportO
     blocks.push({ kind: "note", tone: "info", runs: ticks(t.recNote) });
     for (const u of advisory) blocks.push(...recommendationBlocks(u, lang, 3, opts.crops));
   }
+  blocks.push(...testRecordSheetBlocks(testRecord(result, standard, page), lang));
   return {
     lang,
     title: `${page.name} — ${stdName(standard)}`,
