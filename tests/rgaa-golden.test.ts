@@ -30,19 +30,33 @@
 // The same directory holds a mini-site in two variants, recorded state by state (#273). Its truth
 // is finer: one assertion per occurrence, page and state (tests/reference-corpus.test.ts checks
 // that truth itself). Here the engine is held to it, on the whole variant and on each state.
+//
+// The trap catalogue (#274, truth/traps.json) indexes the mistakes to forbid, with their
+// counter-examples. The engine is held to it case by case, by the comparator that will read a
+// first draft and a judged output too (tests/trap-catalogue.test.ts checks both). What the engine
+// rightly leaves to the judge is listed apart (HANDED_OVER): it is neither a detection nor a gap.
 import { describe, expect, it, beforeAll, afterAll } from "vitest";
 import { createHash } from "node:crypto";
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { assertions, loadReference } from "../scripts/reference-corpus.mjs";
+import { evaluate, loadCatalogue, type Observation, observe, RIGHT, scopeDir, type TrapResult } from "../scripts/trap-catalogue.mjs";
 import { runAudit } from "../src/audit.js";
-import { buildAdjudicationWorklist } from "../src/adjudicate.js";
+import { type AdjudicationItem, applyAdjudication, buildAdjudicationWorklist } from "../src/adjudicate.js";
+import { buildCollection } from "../src/collection.js";
+import { pageDoc } from "../src/html-report.js";
+import { attributePages, derivePages, pageScopesFrom } from "../src/pages.js";
+import { pruneRefuted } from "../src/refute.js";
+import { packReportGroups, renderPackReport } from "../src/report.js";
 import { derivePackResults, type PackCriterionResult } from "../src/standards/derive.js";
-import { PAGES_DIR, SNAPSHOT_VERSION, writeSnapshot } from "../src/snapshot.js";
+import { PAGES_DIR, readSnapshot, SNAPSHOT_VERSION, writeSnapshot } from "../src/snapshot.js";
 import { loadPack } from "../src/standards/index.js";
+import { buildTickets } from "../src/tickets/grain.js";
+import { ALL_GRAINS } from "../src/tickets/types.js";
 import type { AuditResult } from "../src/types.js";
+import { buildConformityWorklist, buildWorklist, conformityClaimsFromAudit } from "../src/verify.js";
 
 const DIR = join(import.meta.dirname, "fixtures", "rgaa-golden");
 type Verdict = "C" | "NC" | "NA" | "manual";
@@ -108,14 +122,15 @@ function renderedRun(name: string): Run {
 
 /** Where the engine still disagrees with the ground truth: each entry names the ticket that will
  *  fix it, then the reason. Keys are `<page> <shape> <criterion> <verdict|evidence>` for the two
- *  golden pages and `<variant> <state> <criterion> <unproven-nc|cleared|open>` for the mini-site.
+ *  golden pages and `<variant> <state> <criterion> <unproven-nc|cleared|open>` for the mini-site,
+ *  `trap <case> <outcome>` and `chain <case>` for the trap catalogue.
  *  An entry that stops happening fails the last test below, so this list can only shrink. */
 const KNOWN_GAPS = new Map<string, string>([
   ...["accueil", "accueil-consentement", "accueil-suivante"].map((s): [string, string] => [
     `b ${s} 11.1 unproven-nc`,
     "#252: the field of the closed dialog is judged as if it were exposed in this state",
   ]),
-  ...["accueil", "accueil-consentement", "accueil-suivante", "accueil-recherche"].map((s): [string, string] => [
+  ...["accueil", "accueil-consentement", "accueil-suivante"].map((s): [string, string] => [
     `b ${s} 12.8 open`,
     "#253: the links of the slides out of the frame are not reported",
   ]),
@@ -124,7 +139,69 @@ const KNOWN_GAPS = new Map<string, string>([
     [`b ${s} 12.8 open`, "#255: a positive tabindex is only a candidate, left to the adjudicator"],
     [`b ${s} 11.13 open`, "#270: the missing, invalid or wrong tokens are only candidates, left to the adjudicator"],
   ]),
+  ["trap 6.2-link-with-silent-image counted-twice", "#268: axe and the engine each report the link: the report counts 2 links for one"],
+  ["trap 7.1-dots-without-name counted-twice", "#268: axe and the engine each report the dots: the report counts 6 buttons for three"],
+  ["trap 11.1-dialog-field-unlabelled counted-twice", "#268: axe and the engine each report the field: the report counts 2 fields for one"],
+  ["trap 6.2-link-with-image-without-alt counted-twice", "#268: axe and the engine each report the link: the report counts 2 links for one"],
+  ["trap 7.1-command-with-vague-name left-open", "#249: only a subject for the judge: no rule questions the relevance of a name"],
+  ["trap 11.13-purpose-missing left-open", "#270: only a subject for the judge: no rule reports the missing token"],
+  ["trap 11.13-purpose-unknown-token left-open", "#270: only a candidate for the judge"],
+  ["trap 11.13-purpose-wrong-token left-open", "#270: only a subject for the judge: the value is valid for another field"],
+  ["trap 12.8-positive-tabindex left-open", "#255: only a candidate for the judge"],
+  ["trap 12.8-links-out-of-frame evidence-missing", "#253: the links are not in the evidence handed to the judge"],
+  ["trap 12.8-insertion-out-of-order evidence-missing", "#255: the inserted result is not in the evidence handed to the judge"],
+  ["trap 11.1-field-of-closed-dialog unjustified-nc", "#252: the field of the closed dialog is judged as if this state exposed it"],
+  ["trap 11.1-narrow-copy-of-field unjustified-nc", "#252: the copy that this width does not display is judged as if it were exposed"],
+  [
+    "trap 11.9-submit-with-vague-name defect-missed",
+    "#249: the mismatch with the visible text closes the criterion, and the vague name itself is never raised",
+  ],
+  ["trap 8.2-label-for-leads-nowhere defect-missed", "#261: the dangling for is a candidate for 11.1 only, and the duplicated id closes 8.2 without it"],
+  ["trap 9.1-title-not-marked-up evidence-missing", "#263: only marked-up headings are handed to the judge"],
+  ["trap 4.12-points-mouse-only evidence-missing", "#254: the judge is given the chart, not its points"],
+  ["trap 4.13-points-without-name-or-state evidence-missing", "#254: the judge is given the chart, not its points"],
+  ["trap 7.4-page-changes-on-choice evidence-missing", "#256: the list that loads another page is not in the evidence handed to the judge"],
+  ["trap 8.6-same-title-after-the-query evidence-missing", "#285: the judge is given the title without the state of the page, the query included"],
+  ["trap 8.9-empty-paragraph-as-spacer evidence-missing", "#285: the spacer is not in the evidence handed to the judge"],
+  ["trap 12.11-choices-on-hover-only evidence-missing", "#285: the checkboxes revealed on hover are not in the evidence handed to the judge"],
+  ["chain truncated-dom-not-applicable", "#242: criteria close as not applicable on the part of the page that was not collected"],
+  ["chain conformity-without-interaction", "#242: 12.11 is accepted as conforming on the citation of a button"],
+  ["chain legend-against-grid", "#244: the sheet counts the not applicable twice, and announces a status that its grid never shows"],
+  ["chain generic-correction", "#269: an adjudicated defect carries « Address the reported non-conformity. »"],
+  ["chain component-grouping", "#268: no ticket groups the defects of one component"],
+  ["chain second-reading-complete", "#278: only the non-conformities, and the conformities ruled by an agent, are submitted"],
 ]);
+
+/** The defects of the trap catalogue that the engine does not decide and hands over with their
+ *  subject. It is a division of work, not a detection: a case that leaves this list was either
+ *  automated (remove it) or lost (restore it). */
+const HANDED_OVER = [
+  "1.2-alt-repeats-heading",
+  "1.2-ornament-with-alt",
+  "1.3-alt-is-a-file-name",
+  "3.1-state-by-colour-only",
+  "3.2-text-under-threshold",
+  "3.3-dots-under-threshold",
+  "4.8-chart-without-alternative",
+  "6.1-read-more-without-context",
+  "7.5-consent-message-silent",
+  "7.5-results-message-silent",
+  "8.7-foreign-sentence-unmarked",
+  "9.1-heading-that-names-nothing",
+  "9.2-two-visible-mains",
+  "10.4-text-cut-at-200-percent",
+  "10.6-link-by-colour-only",
+  "10.8-visible-text-hidden-from-at",
+  "10.11-dialog-cut-at-320px",
+  "10.12-slide-cut-by-spacing",
+  "11.10-format-errors-not-identified",
+  "11.10-format-not-said",
+  "11.10-missing-value-not-identified",
+  "11.10-required-not-said",
+  "11.11-date-without-suggestion",
+  "11.11-email-without-suggestion",
+  "12.6-search-without-mechanism",
+];
 
 const observed = new Set<string>();
 function unexplained(keys: string[]): string[] {
@@ -247,8 +324,213 @@ describe("RGAA golden grids", () => {
     }
   });
 
+  describe("trap catalogue", () => {
+    const reference = loadReference();
+    const catalogue = loadCatalogue(reference);
+    const pack = loadPack("rgaa");
+    const rgaa = (audit: AuditResult) => derivePackResults(audit, "rgaa");
+    const auditOf = (scope: string) => runAudit({ inputs: [scopeDir(reference, scope)] });
+    const adjudicate = (scope: string, verdict: Partial<AdjudicationItem>) => {
+      const audit = auditOf(scope);
+      const item = buildAdjudicationWorklist(audit, { standard: "rgaa" }).find((i) => i.criteriaId === "12.11")!;
+      return applyAdjudication(
+        audit,
+        { tool: "ultra11y", kind: "adjudication", schemaVersion: 2, standard: "rgaa", auditDate: "2026-01-01", items: [{ ...item, ...verdict }] },
+        { cwd: reference.dir },
+      );
+    };
+    let results: TrapResult[];
+    beforeAll(async () => {
+      const observed: Record<string, Observation> = {};
+      for (const scope of new Set(catalogue.traps.flatMap((t) => t.scopes))) {
+        const audit = auditOf(scope);
+        observed[scope] = observe(rgaa(audit), { worklist: buildAdjudicationWorklist(audit, { standard: "rgaa" }), criteria: pack.criteria });
+      }
+      results = await evaluate(reference, catalogue, observed);
+    }, 60_000);
+
+    const mandatory = (r: TrapResult) => catalogue.mandatory.includes(r.criterion);
+    const leftOpen = (r: TrapResult) => r.outcome === "left-open";
+
+    it("the engine makes none of the mistakes the catalogue forbids, and reports the five stable criteria itself", () => {
+      const wrong = results.filter((r) => !RIGHT.has(r.outcome) && !(leftOpen(r) && !(r.expected === "NC" && mandatory(r))));
+      expect(unexplained([...new Set(wrong.map((r) => `trap ${r.trap ?? `${r.scope} ${r.criterion}`} ${r.outcome}`))])).toEqual([]);
+    });
+
+    it("what it hands to the judge is exactly this: the subject is in the evidence, the verdict is not given", () => {
+      const handed = new Set(results.filter((r) => leftOpen(r) && r.expected === "NC" && !mandatory(r)).map((r) => r.trap));
+      expect([...handed].sort()).toEqual([...HANDED_OVER].sort());
+    });
+
+    /** A scope captured again, to damage its evidence. */
+    function damaged(scope: string, file: string, edit: (text: string) => string) {
+      const root = tmp();
+      const dir = join(root, PAGES_DIR, basename(scopeDir(reference, scope)));
+      cpSync(scopeDir(reference, scope), dir, { recursive: true });
+      writeFileSync(join(dir, file), edit(readFileSync(join(dir, file), "utf8")));
+      const audit = runAudit({ inputs: [dir] });
+      return { audit, reasons: buildCollection(audit, root)?.entries.flatMap((e) => e.reasons) ?? [] };
+    }
+    const cut = () => damaged("a/donnees", "dom.html", (html) => html.slice(0, html.indexOf("<svg")));
+    const whole = () => damaged("a/donnees", "dom.html", (html) => html);
+    const notApplicable = (audit: AuditResult) => rgaa(audit).flatMap((r) => (engineVerdict(r) === "NA" ? [r.id] : []));
+    const focusProbe = (audit: AuditResult) =>
+      buildAdjudicationWorklist(audit, { standard: "rgaa" })
+        .find((i) => i.criteriaId === "10.7")
+        ?.evidence.some((e) => /live probe for WCAG 2\.4\.7 RAN/.test(e.note ?? ""));
+
+    /** What the sheet of a page says of its own grid: the figures above it, and its rows. */
+    function sheet(scope: string) {
+      const audit = auditOf(scope);
+      audit.scope.pages = pageScopesFrom([readSnapshot(scopeDir(reference, scope))!]);
+      attributePages(audit, audit.scope.pages);
+      const { blocks } = pageDoc(audit, derivePages(audit, audit.scope.pages)[0]!, { standard: "rgaa", lang: "en" });
+      const text = JSON.stringify(blocks);
+      const [c = 0, nc = 0, na = 0, manual = 0] = /(\d+) conforming · (\d+) non-conforming · (\d+) not applicable · (\d+) to assess/
+        .exec(text)!
+        .slice(1)
+        .map(Number);
+      const grid = blocks.find((b) => b.kind === "table");
+      const cells = grid?.kind === "table" ? grid.rows.flat().flatMap((x) => ("status" in x && x.status ? [x.status] : [])) : [];
+      const shown = (s: string) => cells.filter((x) => x === s).length;
+      return { said: { c, nc, na, manual }, shown: { c: shown("C"), nc: shown("NC"), na: shown("NA"), manual: shown("manual") } };
+    }
+
+    const livre = () => {
+      const file = join(scopeDir(reference, "cases/page-2"), "dom.html");
+      const lines = readFileSync(file, "utf8").split("\n");
+      const line = lines.findIndex((l) => l.includes('value="livre"'));
+      return {
+        file,
+        line: line + 1,
+        selector: "input[value='livre']",
+        snippet: lines[line]!.trim(),
+        message: "Reached by the pointer only.",
+        normativeRef: "12.11.1",
+      };
+    };
+    const hoverOnly = () => adjudicate("cases/page-2", { verdict: "NC", findings: [livre()] });
+    const ruling = (audit: AuditResult) => rgaa(audit).find((r) => r.id === "12.11")!;
+
+    // Every entry of `chain`: does the product do what the catalogue expects, and does the
+    // counter-example hold?
+    const CHAIN: Record<string, { right: () => boolean; control: () => boolean }> = {
+      "truncated-dom": {
+        right: () => cut().reasons.some((r) => r.code === "truncated" && r.artefact === "dom.html"),
+        control: () => !whole().reasons.some((r) => r.artefact === "dom.html"),
+      },
+      "truncated-dom-not-applicable": {
+        right: () => notApplicable(cut().audit).every((id) => notApplicable(whole().audit).includes(id)),
+        control: () => !notApplicable(whole().audit).includes("5.6"),
+      },
+      "stopped-probe": {
+        right: () => {
+          const { audit } = damaged("a/accueil", "probes.json", (text) => {
+            const probes = JSON.parse(text);
+            const probed = probes.probed.filter((sc: string) => sc !== "2.4.7");
+            return JSON.stringify({ ...probes, probed, skipped: [{ sc: "2.4.7", why: "the time budget ran out" }] });
+          });
+          return !focusProbe(audit) && rgaa(audit).find((r) => r.id === "10.7")?.status === "manual";
+        },
+        control: () => focusProbe(auditOf("a/accueil")) === true,
+      },
+      "conformity-without-interaction": {
+        right: () => {
+          const item = buildAdjudicationWorklist(auditOf("cases/page-2"), { standard: "rgaa" }).find((i) => i.criteriaId === "12.11")!;
+          const r = adjudicate("cases/page-2", { verdict: "C", justification: "The checkboxes carry tabindex=0.", citations: [item.evidence[0]!] });
+          return ruling(r.audit).status === "manual";
+        },
+        control: () => ruling(hoverOnly().audit).status === "NC",
+      },
+      "legend-against-grid": {
+        right: () => {
+          const { said, shown } = sheet("b/accueil");
+          return said.c === shown.c && said.na === shown.na;
+        },
+        control: () => {
+          const { said, shown } = sheet("b/accueil");
+          return said.nc > 0 && said.nc === shown.nc && said.manual === shown.manual;
+        },
+      },
+      "non-conformity-without-occurrence": {
+        right: () => {
+          const { file, line, selector, message } = livre();
+          const withdrawn = {
+            n: 1,
+            criteriaId: "12.11",
+            file,
+            line,
+            selector,
+            claim: message,
+            verdict: "refuted" as const,
+            note: "Another control gives access to it.",
+          };
+          const { audit } = pruneRefuted(hoverOnly().audit, "rgaa", [withdrawn]);
+          const rows = packReportGroups(audit, pack).flatMap((g) => g.rows);
+          return ruling(audit).status === "manual" && rows.every((r) => r.status !== "NC" || r.findings.length > 0);
+        },
+        control: () => ruling(hoverOnly().audit).findings.length === 1,
+      },
+      "generic-correction": {
+        right: () => !/^(See WCAG|Address the reported)/.test(ruling(hoverOnly().audit).findings[0]!.remediation),
+        control: () => rgaa(auditOf("b/accueil")).every((r) => r.findings.every((f) => !/^(See WCAG|Address the reported)/.test(f.remediation))),
+      },
+      "component-grouping": {
+        right: () => {
+          const audit = auditOf("b/accueil");
+          // 7.1 and 10.7 find the same three dots: what each says of them.
+          const says = (id: string) =>
+            rgaa(audit)
+              .find((r) => r.id === id)!
+              .findings.map((f) => f.message);
+          return ALL_GRAINS.some((grain) =>
+            buildTickets(audit, { grain, standard: "rgaa", lang: "en" }).tickets.some(({ occurrences }) => {
+              const holds = (id: string) => occurrences.some((o) => says(id).includes(o.message));
+              return holds("7.1") && holds("10.7") && !holds("6.2");
+            }),
+          );
+        },
+        control: () =>
+          buildTickets(auditOf("b/accueil"), { grain: "criterion", standard: "rgaa", lang: "en" }).tickets.some((t) =>
+            t.occurrences.some((o) => o.selector === "a#logo"),
+          ),
+      },
+      "second-reading-complete": {
+        right: () => {
+          const { submitted } = secondReading();
+          return pack.criteria.every((c) => submitted.has(c.id));
+        },
+        control: () => {
+          const { audit, submitted } = secondReading();
+          return rgaa(audit).every((r) => r.status !== "NC" || submitted.has(r.id));
+        },
+      },
+    };
+    function secondReading() {
+      const audit = auditOf("b/accueil");
+      const items = [
+        ...buildWorklist(renderPackReport(audit, pack), "rgaa", 9999),
+        ...buildConformityWorklist(conformityClaimsFromAudit(audit, "rgaa"), 0, 9999),
+      ];
+      return { audit, submitted: new Set(items.map((i) => i.criteriaId)) };
+    }
+
+    it("has a check for every case of the chain", () => {
+      expect(Object.keys(CHAIN).sort()).toEqual(catalogue.chain.map((c) => c.id).sort());
+    });
+
+    for (const { id, expected } of catalogue.chain)
+      it(`chain ${id}: ${expected}`, () => {
+        expect(CHAIN[id]!.control(), "the counter-example must hold, whatever the gap").toBe(true);
+        expect(unexplained(CHAIN[id]!.right() ? [] : [`chain ${id}`])).toEqual([]);
+      });
+  });
+
   it("every known gap names the ticket that will fix it", () => {
     for (const [gap, why] of KNOWN_GAPS) expect(why, gap).toMatch(/^#\d+: ./);
+    const { traps, chain } = loadCatalogue(loadReference());
+    for (const { id, tickets } of [...traps, ...chain])
+      for (const [gap, why] of KNOWN_GAPS) if (gap.split(" ")[1] === id) expect(tickets, gap).toContain(why.slice(0, why.indexOf(":")));
   });
 
   it("no known gap is listed that no longer happens (the ratchet only tightens)", () => {

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Recherche — Bibliothèque des Ormes</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <header>
+      <p>Bibliothèque des Ormes</p>
+      <button type="button" id="sommaire" aria-expanded="false" aria-controls="menu" aria-label="Menu">☰</button>
+      <nav id="menu" aria-label="Menu principal" hidden>
+        <ul>
+          <li><a href="page-1.html">Recherche</a></li>
+          <li><a href="page-1.html?rubrique=agenda">Agenda</a></li>
+        </ul>
+      </nav>
+    </header>
+    <main>
+      <h1>Rechercher un document</h1>
+      <p>Saisissez un titre, un auteur ou un sujet pour trouver les documents de la bibliothèque.</p>
+      <form id="recherche" action="page-1.html" role="search">
+        <p id="libelle-q">Titre, auteur ou sujet</p>
+        <input type="search" id="q" name="q" aria-labelledby="libelle-q">
+        <button type="submit">Rechercher</button>
+      </form>
+    </main>
+    <aside>
+      <a id="agenda" href="page-1.html?rubrique=agenda"><img src="../site/img/affiche.svg" alt="Agenda des rencontres" width="120" height="80"></a>
+    </aside>
+    <footer>
+      <p>12, allée des Ormes, 45210 Valombre</p>
+    </footer>
+    <script src="app.js"></script>
+  </body>
+</html>

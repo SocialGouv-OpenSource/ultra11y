@@ -1,0 +1,66 @@
+<!-- ultra11y:capture v="1" name="« jardin », 12 documents, page 1 sur 6 — Recherche — Bibliothèque des Ormes" page="cases-page-3-html" url="http://villeneuve.test/cases/page-3.html" -->
+<html lang="fr"><head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>« jardin », 12 documents, page 1 sur 6 — Recherche — Bibliothèque des Ormes</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <header>
+      <p>Bibliothèque des Ormes</p>
+      <button type="button" id="sommaire" aria-expanded="false" aria-controls="menu" aria-label="Menu">☰</button>
+      <nav id="menu" aria-label="Menu principal" hidden="">
+        <ul>
+          <li><a href="page-1.html">Recherche</a></li>
+          <li><a href="page-1.html?rubrique=agenda">Agenda</a></li>
+        </ul>
+      </nav>
+    </header>
+    <main>
+      <h1>Résultats pour « jardin »</h1>
+      <p id="nombre">12 documents, page 1 sur 6</p>
+      <form id="recherche" action="page-1.html" role="search">
+        <p id="libelle-q">Titre, auteur ou sujet</p>
+        <input type="search" id="q" name="q" aria-labelledby="libelle-q">
+        <button type="submit">Rechercher</button>
+      </form>
+      <div id="filtre">
+        <button type="button" id="ouvrir-types" aria-expanded="false" aria-controls="types">Type de document</button>
+        <fieldset class="choix" id="types" hidden="">
+          <legend>Types à garder</legend>
+          <label><input type="checkbox" name="type" value="livre"> Livre</label>
+          <label><input type="checkbox" name="type" value="film"> Film</label>
+        </fieldset>
+      </div>
+      <p id="rappel" role="status"></p>
+      <ol id="resultats">
+        <li><a href="page-1.html?notice=1">Le potager en carrés</a></li>
+        <li><a href="page-1.html?notice=2">Histoire des jardins ouvriers</a></li>
+      </ol>
+      <nav id="pagination" aria-label="Pages de résultats">
+        <ul>
+          <li><a href="page-1.html?p=1" aria-current="page"><span class="hors-ecran">Page </span>1</a></li>
+          <li><a href="page-1.html?p=2"><span class="hors-ecran">Page </span>2</a></li>
+        </ul>
+      </nav>
+      <h2 id="pratique">Horaires d’ouverture</h2>
+      <p>La bibliothèque est ouverte du mardi au samedi de 10 h à 18 h.</p>
+      <h2>Le fonds en chiffres</h2>
+      <p>L’une des cultures les plus demandées au jardin partagé est la <a id="goyave" href="page-1.html?sujet=goyave">goyave</a>.</p>
+      <table id="prets">
+        <caption>Prêts mensuels par type de document</caption>
+        <tbody><tr><th scope="col">Type</th><th scope="col">Janvier</th><th scope="col">Février</th><th scope="col">Mars</th><th scope="col">Avril</th><th scope="col">Mai</th><th scope="col">Juin</th></tr>
+        <tr><th scope="row">Livres</th><td>412</td><td>398</td><td>437</td><td>405</td><td>389</td><td>451</td></tr>
+        <tr><th scope="row">Films</th><td>120</td><td>131</td><td>118</td><td>97</td><td>102</td><td>88</td></tr>
+      </tbody></table>
+    </main>
+    <aside>
+      <a id="agenda" href="page-1.html?rubrique=agenda"><img src="../site/img/affiche.svg" alt="Agenda des rencontres" width="120" height="80"></a>
+    </aside>
+    <footer>
+      <p>12, allée des Ormes, 45210 Valombre</p>
+    </footer>
+    <script src="app.js"></script>
+  
+
+</body></html>

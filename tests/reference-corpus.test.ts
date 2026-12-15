@@ -9,6 +9,7 @@ import { appendFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assertions, integrityIssues, loadReference, REFERENCE_DIR, type Reference, serveReference, truthIssues } from "../scripts/reference-corpus.mjs";
+import { CASE_PAGES } from "../scripts/trap-catalogue.mjs";
 import { validateJourney } from "../src/journey.js";
 import { evidenceId, type SnapshotManifest, sha256 } from "../src/snapshot.js";
 import { loadPack } from "../src/standards/index.js";
@@ -42,8 +43,10 @@ describe("the reference corpus", () => {
   });
 
   it("keeps each capture's own manifest true after the screenshots are dropped and the origin frozen", () => {
-    const dirs = ["", "a", "b"].map((v) => join(REFERENCE_DIR, "rendered", v, ".ultra11y", "pages")).flatMap((d) => readdirSync(d).map((id) => join(d, id)));
-    expect(dirs).toHaveLength(2 + 2 * Object.keys(reference.manifest.states).length);
+    const dirs = ["", "cases", "a", "b"]
+      .map((v) => join(REFERENCE_DIR, "rendered", v, ".ultra11y", "pages"))
+      .flatMap((d) => readdirSync(d).map((id) => join(d, id)));
+    expect(dirs).toHaveLength(2 + CASE_PAGES.length + 2 * Object.keys(reference.manifest.states).length);
     for (const dir of dirs) {
       const m = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as SnapshotManifest;
       expect(m.evidence, dir).toBe(evidenceId(m));
@@ -86,7 +89,7 @@ describe("the reference corpus", () => {
   });
 
   it("needs no network and gives no answer away in what an auditor reads", () => {
-    const files = ["site", join("rendered", "a"), join("rendered", "b")].flatMap((d) =>
+    const files = ["site", "cases", join("rendered", "a"), join("rendered", "b"), join("rendered", "cases")].flatMap((d) =>
       readdirSync(join(REFERENCE_DIR, d), { recursive: true, withFileTypes: true })
         .filter((e) => e.isFile())
         .map((e) => join(e.parentPath, e.name)),
@@ -94,7 +97,7 @@ describe("the reference corpus", () => {
     for (const f of files) {
       expect(f.slice(REFERENCE_DIR.length)).not.toMatch(/conform|defect|valid|wrong|fail|\bnc\b|\bok\b|expected|truth/i);
       // The engine's own measures (axe.json, probes.json…) are evidence, not authored content.
-      if (!f.startsWith(join(REFERENCE_DIR, "site")) && !f.endsWith("dom.html")) continue;
+      if (!["site", "cases"].some((d) => f.startsWith(join(REFERENCE_DIR, d))) && !f.endsWith("dom.html")) continue;
       const text = readFileSync(f, "utf8").replace(/<!-- ultra11y:capture [\s\S]*?-->/, "");
       expect(text, f).not.toMatch(/conforme|defect|rgaa|wcag|expected|truth|<!--(?!>)|\/\*|^\s*\/\//im);
       expect(text.replaceAll("http://www.w3.org/2000/svg", "").replaceAll(reference.manifest.environment.origin, ""), f).not.toMatch(/https?:\/\//);

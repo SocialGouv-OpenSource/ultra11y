@@ -5,10 +5,11 @@
 // tests/rgaa-golden.test.ts audits the reference as a real browser captured it — computed styles,
 // boxes, axe results and the live probes (focus walk, keyboard trap, reflow, text spacing…). That
 // cannot be produced inside the test without a browser, so it is recorded here, once, and
-// committed: the two golden pages with `scan`, and every declared state of the mini-site, on each
-// variant, with `journey run`.
+// committed: the two golden pages and the pages of the trap catalogue with `scan`, and every
+// declared state of the mini-site, on each variant, with `journey run`.
 //
 //   node scripts/record-rgaa-golden.mjs pages --change "…"   the two golden pages
+//   node scripts/record-rgaa-golden.mjs cases --change "…"   the pages of the trap catalogue
 //   node scripts/record-rgaa-golden.mjs site --change "…"    the states of the mini-site
 //   node scripts/record-rgaa-golden.mjs seal --change "…"    nothing recorded: the truth alone changed
 //
@@ -22,6 +23,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hashCorpus, REFERENCE_DIR as dir, serveReference } from "./reference-corpus.mjs";
+import { CASE_PAGES } from "./trap-catalogue.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PAGES = ["non-conforme", "conforme"];
@@ -31,8 +33,8 @@ const SNAPSHOTS = join(".ultra11y", "pages");
 
 const [mode] = process.argv.slice(2);
 const change = process.argv[process.argv.indexOf("--change") + 1];
-if (!["pages", "site", "seal"].includes(mode) || !process.argv.includes("--change") || !change?.trim()) {
-  console.error('usage: node scripts/record-rgaa-golden.mjs pages|site|seal --change "<what changed, and why>"');
+if (!["pages", "cases", "site", "seal"].includes(mode) || !process.argv.includes("--change") || !change?.trim()) {
+  console.error('usage: node scripts/record-rgaa-golden.mjs pages|cases|site|seal --change "<what changed, and why>"');
   process.exit(2);
 }
 
@@ -78,21 +80,23 @@ function reseal(to) {
   writeFileSync(file, `${JSON.stringify({ evidence, ...body, artefacts }, null, 2)}\n`);
 }
 
-async function recordPages(root) {
+/** `pages` by path from the reference, kept under `rendered`. */
+async function recordPages(root, pages, rendered) {
   const { origin, close } = await serveReference(0, dir);
   try {
-    await ultra11y(["scan", ...PAGES.map((p) => `${origin}/${p}.html`), "--runtime", "local", "--root", root, "--out", join(root, "out")]);
+    await ultra11y(["scan", ...pages.map((p) => `${origin}/${p}.html`), "--runtime", "local", "--root", root, "--out", join(root, "out")]);
   } finally {
     await close();
   }
-  for (const page of PAGES) {
-    const to = join(dir, "rendered", SNAPSHOTS, `${page}-html`);
-    keep(join(root, SNAPSHOTS, `${page}-html`), to, origin, PAGES_ORIGIN);
+  for (const page of pages) {
+    const id = `${page.replaceAll("/", "-")}-html`;
+    const to = join(rendered, SNAPSHOTS, id);
+    keep(join(root, SNAPSHOTS, id), to, origin, PAGES_ORIGIN);
     const meta = JSON.parse(readFileSync(join(to, "meta.json"), "utf8"));
     meta.notes = `source sha256 ${createHash("sha256").update(readFileSync(join(dir, `${page}.html`))).digest("hex")}`;
     writeFileSync(join(to, "meta.json"), `${JSON.stringify(meta, null, 2)}\n`);
     reseal(to);
-    console.log(`recorded ${page}-html`);
+    console.log(`recorded ${id}`);
   }
 }
 
@@ -129,7 +133,13 @@ async function recordSite(root) {
 
 const root = mkdtempSync(join(tmpdir(), "u11y-golden-rec-"));
 try {
-  if (mode === "pages") await recordPages(root);
+  if (mode === "pages") await recordPages(root, PAGES, join(dir, "rendered"));
+  if (mode === "cases")
+    await recordPages(
+      root,
+      CASE_PAGES.map((p) => `cases/${p}`),
+      join(dir, "rendered", "cases"),
+    );
   if (mode === "site") await recordSite(root);
 } finally {
   rmSync(root, { recursive: true, force: true });

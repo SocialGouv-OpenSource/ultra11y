@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "id": "cases-page-3-html",
+  "name": "« jardin », 12 documents, page 1 sur 6 — Recherche — Bibliothèque des Ormes",
+  "url": "http://villeneuve.test/cases/page-3.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-15T19:57:50.809Z",
+  "runner": "scan",
+  "doctype": "<!DOCTYPE html>",
+  "notes": "source sha256 f15fd26d3072a95438e1743d06507072dee1fa7a176700cd5bca8fedbc451551"
+}
