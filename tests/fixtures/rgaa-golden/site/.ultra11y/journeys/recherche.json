@@ -1,0 +1,10 @@
+{
+  "name": "recherche",
+  "startUrl": "resultats.html",
+  "steps": [
+    { "action": "click", "target": { "css": "#trier" } },
+    { "action": "click", "target": { "css": "#nouveaute" } },
+    { "action": "select", "target": { "css": "#type" }, "value": "Film" },
+    { "action": "click", "target": { "css": "#appliquer" } }
+  ]
+}

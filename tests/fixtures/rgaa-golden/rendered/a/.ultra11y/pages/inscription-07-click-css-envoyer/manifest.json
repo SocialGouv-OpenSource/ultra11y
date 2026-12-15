@@ -1,0 +1,64 @@
+{
+  "evidence": "sha256:d59b629c98390723c10439ebac77bdddc2f3914193a892c842ca0dafeb1e5048",
+  "v": 1,
+  "page": "inscription-07-click-css-envoyer",
+  "url": "http://tilleuls.test/a/inscription.html",
+  "journey": {
+    "name": "inscription",
+    "step": 7,
+    "action": "click",
+    "keyboard": false
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-15T19:10:18.997Z",
+  "runner": "journey",
+  "artefacts": {
+    "meta.json": {
+      "sha256": "b89af8008136eaaee125fcece3c1b6ab4ec634bb5e2e102c64517795ff5e076a",
+      "bytes": 424
+    },
+    "dom.html": {
+      "sha256": "182bd27695e798957a1ba86269bf80157204a6c0b07efc644297a3b2e65ab7c0",
+      "bytes": 3632
+    },
+    "styles.json": {
+      "sha256": "fd31329cee474838b3483cc193a10c6c0a81378ce057caa4e921d360531e5603",
+      "bytes": 50813
+    },
+    "boxes.json": {
+      "sha256": "8e2522d2a3f4108f6a1b2c694c3b4e797e6ea9404aa6f5b08a914ded597c1399",
+      "bytes": 2937
+    },
+    "axtree.json": {
+      "sha256": "161307ff20315d0d17f2a23332fbdff90272b1d1fc92face486ec029e1908216",
+      "bytes": 4934
+    },
+    "sr.json": {
+      "sha256": "0b188ad1406f9f69bca7d27edbae70ee74ebbb20bf7c3ea0a7140c2cdb48bc6f",
+      "bytes": 5488
+    },
+    "media.json": {
+      "sha256": "b8f390e6e52a3aebfd35e2f64415c3b5b385c5011ecd08b6fd94969d4f21ce58",
+      "bytes": 116
+    },
+    "css.json": {
+      "sha256": "e18e8ec48f6ee20d35a2a4bc0ec5118b3ef78a31142a8ea9d2040c6e15d65949",
+      "bytes": 8756
+    },
+    "probes.json": {
+      "sha256": "4f7d8b6384181a2b6ce47db758fe3c58f382c9a193beaddbc0183c7333bae8ff",
+      "bytes": 214
+    },
+    "axe.json": {
+      "sha256": "b4ff5c765e6da519053133391cf182ce3d91daa8fd9e2f190b58af9b821b6ab2",
+      "bytes": 98
+    },
+    "scripts.json": {
+      "sha256": "847797298d5ba29fe69ab0e3ee1348e5ab73191b88bf3f7228d48e7a5fd023e8",
+      "bytes": 880
+    }
+  }
+}

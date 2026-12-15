@@ -115,13 +115,22 @@ const uniq = <T>(xs: T[]): T[] => [...new Set(xs)];
 const ordered = (xs: Source[]): Source[] => SOURCE_ORDER.filter((s) => xs.includes(s));
 const pct = (n: number, d: number): number => (d ? Math.round((n / d) * 100) : 0);
 
-function countFiles(dir: string): number {
+/** Count the files under `dir`, leaving out the directories listed in `skip`. */
+function countFiles(dir: string, skip: readonly string[] = []): number {
   let n = 0;
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
-    n += statSync(p).isDirectory() ? countFiles(p) : 1;
+    if (skip.includes(p)) continue;
+    n += statSync(p).isDirectory() ? countFiles(p, skip) : 1;
   }
   return n;
+}
+
+/** Hand-written fixture files. The recorded captures of the reference site are generated from
+ *  them, about ten files per state: counting them would inflate a figure the site publishes. */
+function countFixtures(root: string): number {
+  const dir = join(root, "tests", "fixtures");
+  return countFiles(dir, [join(dir, "rgaa-golden", "rendered")]);
 }
 
 /** Compute every number the site quotes. `root` is the repository root. */
@@ -246,7 +255,7 @@ export function buildSiteData(root: string): SiteData {
       failed,
       overallPct: pct(caught, failedTotal),
     },
-    tests: { fixtures: countFiles(join(root, "tests", "fixtures")) },
+    tests: { fixtures: countFixtures(root) },
     criteria,
   };
 }

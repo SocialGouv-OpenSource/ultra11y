@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "accueil-00-start",
+  "name": "accueil — 0. goto index.html",
+  "url": "http://tilleuls.test/a/index.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-15T19:09:41.215Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "accueil",
+    "step": 0,
+    "action": "goto",
+    "keyboard": true
+  }
+}

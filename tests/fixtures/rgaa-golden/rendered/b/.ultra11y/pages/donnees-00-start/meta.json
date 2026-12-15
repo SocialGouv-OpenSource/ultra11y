@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "donnees-00-start",
+  "name": "donnees — 0. goto donnees.html",
+  "url": "http://tilleuls.test/b/donnees.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-15T19:10:51.416Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "donnees",
+    "step": 0,
+    "action": "goto",
+    "keyboard": false
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "recherche-00-start",
+  "name": "recherche — 0. goto resultats.html",
+  "url": "http://tilleuls.test/b/resultats.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-15T19:11:17.807Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "recherche",
+    "step": 0,
+    "action": "goto",
+    "keyboard": false
+  }
+}

@@ -4,7 +4,8 @@
 // from a fresh generation, so a page can never advertise a coverage the engine no longer has.
 //
 // Regenerate with: pnpm run build:site
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildSiteData, renderData, renderPage, SITE_PAGES } from "../src/site-data.js";
 
@@ -35,6 +36,13 @@ describe("site/ is generated from the code, never hand-edited", () => {
     const expected = Object.fromEntries([...md.matchAll(/^\| (\d+\.\d+) \|[^|]+\|[^|]+\|[^|]+\| ([^|]+?) \|$/gm)].map((m) => [m[1], routing[m[2] as string]]));
     expect(Object.keys(expected)).toHaveLength(data.rgaa.criteria);
     expect(Object.fromEntries(data.criteria.map((c) => [c.id, c.level]))).toEqual(expected);
+  });
+
+  it("does not count the recorded captures of the reference site as fixtures", () => {
+    const tracked = readdirSync(new URL("./fixtures", import.meta.url), { recursive: true, withFileTypes: true }).filter((e) => e.isFile());
+    const captures = tracked.filter((e) => e.parentPath.includes(join("rgaa-golden", "rendered")));
+    expect(captures.length).toBeGreaterThan(0);
+    expect(data.tests.fixtures).toBe(tracked.length - captures.length);
   });
 
   it("never counts an advisory rule as evidence for a source", () => {

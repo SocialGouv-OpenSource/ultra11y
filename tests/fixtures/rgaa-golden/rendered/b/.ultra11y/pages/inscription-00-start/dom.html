@@ -1,0 +1,61 @@
+<!-- ultra11y:capture v="1" name="inscription — 0. goto inscription.html" page="inscription-00-start" url="http://tilleuls.test/b/inscription.html" -->
+<html lang="fr"><head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Inscription aux ateliers — Médiathèque des Tilleuls</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <a id="acces-rapide" href="#contenu">Accéder au contenu principal</a>
+    <header id="entete">
+      <a id="logo" href="index.html"><img src="../img/logo.svg" alt="" width="40" height="40"></a> <span>Médiathèque des Tilleuls</span>
+      <nav id="menu" aria-label="Navigation principale">
+        <ul>
+          <li><a href="index.html">Accueil</a></li>
+          <li><a href="resultats.html">Catalogue</a></li>
+          <li><a href="donnees.html">Statistiques de prêts</a></li>
+          <li><a href="inscription.html" aria-current="page">Inscription aux ateliers</a></li>
+        </ul>
+      </nav>
+      <form id="recherche" action="resultats.html">
+        <label for="q">Rechercher un document</label>
+        <input type="search" id="q" name="q">
+        <button type="submit">Rechercher</button>
+      </form>
+    </header>
+    <main id="contenu" tabindex="-1">
+      <h1>Inscription aux ateliers</h1>
+      <p>Réservez votre place en quelques minutes en remplissant le formulaire ci-dessous. La confirmation vous est envoyée par courriel, et une annulation reste possible jusqu’à 48 heures avant le début de l’atelier.</p>
+      <form id="inscription" novalidate="">
+        <p class="champ">
+          <label for="nom">Nom</label>
+          <input type="text" id="nom" name="nom" required="">
+        </p>
+        <p class="champ">
+          <label for="courriel">Adresse électronique</label>
+          <input type="email" id="courriel" name="courriel" required="" autocomplete="courriel">
+        </p>
+        <p class="champ">
+          <label for="naissance">Date de naissance</label>
+          <input type="text" id="naissance" name="naissance" autocomplete="name" tabindex="2">
+        </p>
+        <p>
+          <label for="atelier">Atelier souhaité</label>
+          <select id="atelier" name="atelier">
+            <option>Initiation à l’enluminure</option>
+            <option>Ateliers d’écriture pour les jeunes</option>
+          </select>
+        </p>
+        <p id="bilan"></p>
+        <button type="submit" id="envoyer" aria-label="Bouton" tabindex="1">Envoyer</button>
+        <button type="reset" id="effacer">Réinitialiser</button>
+      </form>
+      <p id="confirmation"></p>
+    </main>
+    <footer id="pied">
+      <p>La Médiathèque des Tilleuls vous accueille au 12, place des Tilleuls, 45210 Valombre.</p>
+    </footer>
+    <script src="app.js"></script>
+  
+
+</body></html>

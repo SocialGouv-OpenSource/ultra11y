@@ -13,10 +13,21 @@ conforme, et pour chacune le verdict attendu des 106 critères. `tests/rgaa-gold
 audite les deux comme fichier source, comme capture et comme capture navigateur enregistrée, et
 échoue si le moteur décide quoi que ce soit d’autre, efface une NC attendue, dit NA (même
 provisoirement) là où la vérité n’est pas NA, ou transmet à l’arbitre un critère qui n’est pas
-NA sans rien à citer. Sa liste de lacunes connues est **vide**.
+NA sans rien à citer. Sa liste de lacunes connues est **vide** pour ces deux pages.
 `tests/rgaa-exhaustive.test.ts` vérifie que chaque critère a un niveau par test, des sujets de
 récolte, une ligne de référence dans les deux grilles, et une graine de rappel pour chaque règle
 décisive.
+
+Le même dossier contient un mini-site hors ligne de quatre pages en deux variantes, `site/a` et
+`site/b`, dont les parcours (`site/.ultra11y/journeys/`) atteignent treize états : carrousel,
+recherche en modale, consentement, résultats, graphique SVG, formulaire en erreur. Sa vérité est
+à part, dans `truth/` : une assertion par occurrence, page et état, avec le test officiel, l’ancre
+ou la preuve d’absence et la justification, puis l’inventaire des 106 critères par variante. Ce qui
+ne peut pas être établi y est `undetermined`, avec ce qu’il faudrait collecter. `truth/` et les
+`*.expected.json` ne doivent jamais être fournis à un modèle évalué, ni les deux pages historiques
+sous leur nom, qui donne la réponse. **Aucune de ces vérités n’a encore été relue par un humain** :
+elles portent toutes `pending-human-review`. Les écarts du moteur sur le mini-site sont listés dans
+`KNOWN_GAPS` avec le ticket qui les corrigera.
 
 **Légende des statuts.** `OK` — revu, rien à changer. `fixed` — un défaut reproduit, corrigé
 avec un test qui a d’abord échoué. `limit` — une limite connue, conservée exprès ou hors de

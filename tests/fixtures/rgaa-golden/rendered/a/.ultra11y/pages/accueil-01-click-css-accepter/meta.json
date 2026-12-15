@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "accueil-01-click-css-accepter",
+  "name": "accueil — 1. click css #accepter",
+  "url": "http://tilleuls.test/a/index.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-15T19:09:43.785Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "accueil",
+    "step": 1,
+    "action": "click",
+    "keyboard": true
+  }
+}

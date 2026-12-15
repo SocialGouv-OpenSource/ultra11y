@@ -1,0 +1,38 @@
+* { box-sizing: border-box; }
+body { max-width: 60rem; margin: 0 auto; padding: 0 1rem; color: #222222; background-color: #ffffff; font: 1rem/1.5 sans-serif; }
+a { color: #0050a0; background-color: #ffffff; }
+a:focus, button:focus, input:focus, select:focus, summary:focus, .point:focus { outline: 3px solid #0050a0; outline-offset: 2px; }
+button, input, select { font: inherit; color: #222222; background-color: #ffffff; border: 1px solid #595959; }
+h1, h2, .intertitre { margin: 1rem 0 0.5rem; font-size: 1.5rem; font-weight: normal; line-height: 1.3; }
+h1 { font-size: 2rem; }
+img, svg { max-width: 100%; height: auto; }
+#menu ul { display: flex; flex-wrap: wrap; gap: 1rem; padding: 0; list-style: none; }
+#menu a { text-decoration: none; }
+#devise { white-space: pre-wrap; }
+#cartes, #liste { padding: 0; list-style: none; }
+#une { overflow: clip; }
+#cartes { display: flex; }
+.carte { flex: 0 0 100%; height: 10.5rem; overflow: hidden; }
+.carte h2 { margin: 0; color: #8a8a8a; background-color: #ffffff; }
+.carte p { max-width: 24rem; margin: 0.5rem 0; color: #8a8a8a; background-color: #ffffff; }
+.pastille { width: 1.5rem; height: 1.5rem; padding: 0; border: 0; border-radius: 1rem; background-color: #d9d9d9; }
+.pastille.active { background-color: #b00020; }
+.pastille:focus { outline: none; }
+.hors-ecran { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#exposition { padding: 0.5rem; background-color: rgba(0, 80, 160, 0.1); }
+#exposition a { background-color: transparent; }
+#lien-atelier { color: #1a3d6d; text-decoration: none; }
+#horaires-texte { height: 48px; overflow: hidden; }
+#refuser { border: 0; text-decoration: underline; }
+#fenetre { left: 0; right: auto; width: 420px; max-width: none; overflow: hidden; padding: 1rem; color: #222222; background-color: #ffffff; border: 1px solid #222222; }
+#fermer-recherche { position: absolute; top: 1rem; right: 1rem; }
+#liste { display: flex; flex-direction: column; }
+#liste li { padding: 0.5rem 0; border-top: 1px solid #595959; }
+#graphique path { fill: none; stroke: #0050a0; stroke-width: 3; }
+#graphique circle { fill: #0050a0; cursor: pointer; }
+#graphique text { fill: #222222; }
+td, th { padding: 0.25rem 1rem; border: 1px solid #595959; }
+.champ label, .champ span { display: block; }
+.champ input { width: 100%; max-width: 24rem; }
+#bilan { color: #b00020; background-color: #ffffff; }
+@media (max-width: 30rem) { #recherche { display: none; } .carte { height: auto; } }

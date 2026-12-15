@@ -1,0 +1,103 @@
+<!-- ultra11y:capture v="1" name="accueil — 3. click css #ouvrir-recherche" page="accueil-03-click-css-ouvrir-recherche" url="http://tilleuls.test/a/index.html" -->
+<html lang="fr" style=""><head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Accueil — Médiathèque des Tilleuls</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <a id="acces-rapide" href="#contenu" tabindex="1">Accéder au contenu principal</a>
+    <header id="entete">
+      <a id="logo" href="index.html"><img src="../img/logo.svg" alt="" width="40" height="40"> <span>Médiathèque des Tilleuls</span></a>
+      <nav id="menu" aria-label="Navigation principale">
+        <ul>
+          <li><a href="index.html" aria-current="page">Accueil</a></li>
+          <li><a href="resultats.html">Catalogue</a></li>
+          <li><a href="donnees.html">Statistiques de prêts</a></li>
+          <li><a href="inscription.html">Inscription aux ateliers</a></li>
+        </ul>
+      </nav>
+      <form id="recherche" action="resultats.html" role="search">
+        <label for="q">Rechercher un document</label>
+        <input type="search" id="q" name="q" style="">
+        <button type="submit">Rechercher</button>
+      </form>
+      <button type="button" id="ouvrir-recherche">Ouvrir la recherche</button>
+      <dialog id="fenetre" aria-labelledby="fenetre-titre" open="">
+        <h2 id="fenetre-titre">Recherche dans le catalogue</h2>
+        <form id="recherche-fenetre" action="resultats.html" role="search" aria-label="Recherche dans le catalogue">
+          <label for="q-fenetre">Rechercher un document</label>
+          <input type="search" id="q-fenetre" name="q" style="">
+          <button type="submit">Rechercher</button>
+        </form>
+        <button type="button" id="fermer-recherche">Fermer</button>
+      </dialog>
+    </header>
+    <main id="contenu" tabindex="-1">
+      <h1>Bienvenue à la Médiathèque des Tilleuls</h1>
+      <p id="devise">Lire, écouter, découvrir au cœur de Valombre</p>
+      <p>Située au centre de Valombre, la Médiathèque des Tilleuls vous accueille dans un lieu lumineux et chaleureux, ouvert à toutes et à tous. Romans, documentaires, films, musique et ateliers : tout est réuni pour partager le plaisir de lire et de découvrir.</p>
+      <section id="une" aria-label="Actualités de la médiathèque">
+        <ul id="cartes">
+          <li class="carte" id="carte-1" hidden="">
+            <h2>Festival du polar en novembre</h2>
+            <p>Pendant trois semaines, rencontres avec des autrices, lectures à voix haute et expositions célèbrent le roman policier dans tous les espaces de la médiathèque.</p>
+            <a href="resultats.html">Découvrir le programme complet du festival</a>
+          </li>
+          <li class="carte" id="carte-2">
+            <h2>Nouvel espace jeux de société</h2>
+            <p>Une collection de plus de cent jeux de société est désormais consultable sur place et empruntable avec la carte d’adhérent.</p>
+            <a href="donnees.html#suite">Consulter les horaires de l’espace jeux</a>
+          </li>
+          <li class="carte" id="carte-3" hidden="">
+            <h2>Ateliers d’écriture pour les jeunes</h2>
+            <p>Chaque samedi matin, des animateurs proposent aux enfants de huit à douze ans d’inventer et d’illustrer leurs propres histoires.</p>
+            <a href="inscription.html">Voir le calendrier des ateliers</a>
+          </li>
+        </ul>
+        <button type="button" id="precedente">Actualité précédente</button>
+        <button type="button" id="suivante">Actualité suivante</button>
+        <span id="pastilles">
+          <button type="button" class="pastille"><span class="hors-ecran">Festival du polar en novembre</span></button>
+          <button type="button" class="pastille active" aria-current="true"><span class="hors-ecran">Nouvel espace jeux de société</span></button>
+          <button type="button" class="pastille"><span class="hors-ecran">Ateliers d’écriture pour les jeunes</span></button>
+        </span>
+      </section>
+      <article id="exposition">
+        <h2>Exposition de cartes postales anciennes</h2>
+        <img src="../img/affiche.svg" alt="" width="120" height="80">
+        <p>Du 5 mars au 30 avril, découvrez au premier étage une collection inédite de cartes postales de Valombre et de ses environs. <a id="lien-exposition" href="resultats.html">Lire la suite</a></p>
+      </article>
+      <section id="acces">
+        <h2>Venir à la médiathèque</h2>
+        <img id="dessin-entree" src="../img/entree.svg" alt="Dessin de la porte d’entrée de la médiathèque, précédée de trois marches à gauche et d’une rampe d’accès à droite." width="200" height="120">
+        <img id="dessin-salle" src="../img/salle.svg" alt="Dessin d’une table ronde entourée de quatre chaises, dans la salle de lecture." width="120" height="120">
+        <p>Pour une visite en groupe, merci de contacter l’accueil au préalable afin que nous puissions vous réserver le meilleur accueil. <a id="lien-atelier" href="inscription.html">S’inscrire à un atelier</a></p>
+        <p><a id="lien-prets" href="donnees.html">Statistiques de prêts</a></p>
+      </section>
+      <section id="horaires">
+        <h2 class="intertitre">Horaires d’ouverture</h2>
+        <p id="horaires-texte">La médiathèque est ouverte du mardi au samedi de 10 h à 18 h 30, ainsi que le dimanche après-midi de 14 h à 17 h. Elle reste fermée les jours fériés et la première quinzaine d’août, période consacrée à l’inventaire annuel des collections.</p>
+        <p id="week-end">La médiathèque accueille également le public le week-end.</p>
+        <p id="fermeture">La médiathèque sera exceptionnellement fermée le samedi 14 mars.</p>
+      </section>
+      <blockquote id="avis" lang="en">
+        <p>This library feels like a warm living room where every book seems to be waiting just for me.</p>
+      </blockquote>
+      <p>Une visiteuse de passage</p>
+    </main>
+    <footer id="pied">
+      <p>La Médiathèque des Tilleuls vous accueille au 12, place des Tilleuls, 45210 Valombre.</p>
+    </footer>
+    <section id="consentement" aria-labelledby="consentement-titre" hidden="">
+      <img id="bouclier" src="../img/bouclier.svg" alt="" width="32" height="32">
+      <h2 id="consentement-titre">Respect de votre vie privée</h2>
+      <p>Nous utilisons des témoins de connexion afin de mesurer l’audience du site et améliorer nos contenus et nos services. Vous pouvez accepter ou refuser leur utilisation librement, sans que cela ne limite votre accès aux ressources de la médiathèque.</p>
+      <button type="button" id="accepter">Accepter les cookies</button>
+      <button type="button" id="refuser">Refuser les cookies</button>
+    </section>
+    <p id="message" role="status">Vos choix ont été enregistrés.</p>
+    <script src="app.js"></script>
+  
+
+</body></html>
