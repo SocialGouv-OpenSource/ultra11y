@@ -74,7 +74,7 @@ describe("cy.ultra11y and the behaviour digest", () => {
     expect(calls.evals).toContain(BEHAVIOUR_START);
     expect(calls.waited).toContain(BEHAVIOUR_WINDOW_MS);
     const scripts = calls.task?.scripts;
-    expect(scripts).toMatchObject({ v: 1, collected: "dom" });
+    expect(scripts).toMatchObject({ v: 2, collected: "dom" });
     expect(scripts.why).toMatch(/no CDP session/);
     expect(scripts.listeners).toEqual([expect.objectContaining({ selector: "div", flagged: true })]);
   });

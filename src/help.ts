@@ -215,7 +215,8 @@ Commands:
              keyboard does with a dialog (focus in, Tab and Shift+Tab inside, what
              closes it, focus back: 2.4.3; Escape is recorded, never required),
              errors tied to no field (3.3.1), text appearing outside a live region
-             (4.1.3). A failing step stops its journey
+             (4.1.3), a page, a window or a focus that changes on focus (3.2.1), on
+             typing or on choosing (3.2.2) with no text announcing it. A failing step stops its journey
              with the reason; the annex lists every step done / failed / not run.
              Exit 1 when a journey failed.
   sample     Normative page-sample (échantillon) helper. 'sample check' lints the
@@ -787,7 +788,9 @@ Commandes :
              quitter du 2.1.2), ce que le clavier fait d'une boîte de dialogue (focus à
              l'ouverture, Tab et Maj+Tab dedans, ce qui la ferme, focus rendu : 2.4.3 ;
              Échap est consigné, jamais exigé), les erreurs liées à aucun champ (3.3.1),
-             le texte qui apparaît hors d'une région live (4.1.3). Une étape en
+             le texte qui apparaît hors d'une région live (4.1.3), une page, une fenêtre
+             ou un focus qui change au focus (3.2.1), à la saisie ou au choix (3.2.2)
+             sans texte qui l'annonce. Une étape en
              échec arrête son parcours avec la raison ; l'annexe liste chaque étape
              faite / en échec / non jouée.
              Code de sortie 1 quand un parcours a échoué.

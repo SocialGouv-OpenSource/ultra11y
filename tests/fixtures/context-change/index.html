@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Catalogue</title>
+<style>
+  body { font-family: system-ui, sans-serif; color: #1e1e1e; background: #fff; padding: 1rem; }
+  button { font: inherit; color: #000091; padding: .4rem .8rem; border: 1px solid #000091; background: #fff; }
+  input, select { font: inherit; padding: .3rem; min-width: 8rem; }
+</style>
+</head>
+<body>
+<header id="entete"></header>
+<main id="contenu"></main>
+<script>
+// One form per path: they differ only by what happens when it is used.
+const TYPE = '<label for="type">Type de document</label> <select id="type"><option value="">Tous</option><option value="film">Films</option></select>';
+const SEARCH = '<label for="mot">Mot recherché</label> <input type="text" id="mot" name="mot">';
+const SUBMIT = '<button type="submit">Rechercher</button>';
+const LIST = '<ul id="resultats"><li>Carnet de route</li><li>Atlas des vents</li><li>Herbier</li></ul>';
+const go = (where) => { location.href = where; };
+const $ = (id) => document.getElementById(id);
+const FORMS = {
+  // Choosing loads another page, and nothing says so.
+  choix: { main: `<form>${TYPE}</form>`, wire: () => $("type").addEventListener("change", () => go("/films")) },
+  // The same, announced by a text tied to the list, away from it.
+  annonce: {
+    main: `<p id="consigne">La page se recharge automatiquement dès que vous choisissez un type.</p><section><div><form>${TYPE.replace("<select", '<select aria-describedby="rappel consigne"')}</form></div></section>`,
+    wire: () => $("type").addEventListener("change", () => go("/films")),
+  },
+  // Nobody tries this one.
+  intact: { main: `<form>${TYPE}</form>`, wire: () => $("type").addEventListener("change", () => go("/films")) },
+  // A search in the header, sent by its button or by Enter.
+  entete: { header: `<form role="search" action="/films">${SEARCH} ${SUBMIT}</form>`, main: "<h1>Catalogue</h1>" },
+  // The same search in a window.
+  fenetre: {
+    main: `<button type="button" id="ouvrir">Chercher</button><dialog id="boite" aria-label="Recherche"><form role="search" action="/films">${SEARCH} ${SUBMIT}</form></dialog>`,
+    wire: () => $("ouvrir").addEventListener("click", () => $("boite").showModal()),
+  },
+  // The list follows what is typed. The address does too; the focus and the page do not move.
+  direct: {
+    main: `<form role="search">${SEARCH}</form>${LIST}`,
+    wire: () =>
+      $("mot").addEventListener("input", (e) => {
+        history.replaceState(null, "", `?mot=${e.target.value}`);
+        for (const li of $("resultats").children) li.hidden = !li.textContent.toLowerCase().includes(e.target.value);
+      }),
+  },
+  // Typing the first part sends the focus to the second.
+  saut: {
+    main: '<form><label for="jour">Jour</label> <input id="jour"> <label for="mois">Mois</label> <input id="mois"></form>',
+    wire: () => $("jour").addEventListener("input", (e) => e.target.value.length > 1 && $("mois").focus()),
+  },
+  // The page is left as soon as the field has the focus.
+  focus: { main: `<form>${SEARCH}</form>`, wire: () => $("mot").addEventListener("focus", () => go("/films")) },
+  // Nothing while typing: the field acts once it is left.
+  quitte: { main: `<form>${SEARCH}</form>`, wire: () => $("mot").addEventListener("change", () => go("/films")) },
+  // Choosing opens a window.
+  guichet: { main: `<form>${TYPE}</form>`, wire: () => $("type").addEventListener("change", () => window.open("/films")) },
+  films: { main: "<h1>Films</h1>" },
+};
+const name = location.pathname.slice(1);
+const form = FORMS[name] ?? FORMS.films;
+if (name === "films") document.title = "Films";
+$("entete").innerHTML = form.header ?? "";
+$("contenu").innerHTML = form.main;
+form.wire?.();
+</script>
+</body>
+</html>

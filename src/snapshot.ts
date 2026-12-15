@@ -51,6 +51,7 @@ import type {
   AxNode,
   BoxDigest,
   BoxEntry,
+  ContextObservation,
   CssDigest,
   DialogObservation,
   MediaDigest,
@@ -169,6 +170,12 @@ export interface SnapshotProbes {
   dialogFocus?: { selector: string; html: string; detail: string }[];
   /** What happened to a dialog at this step, defect or not: the evidence of 12.8 and 12.9. */
   dialogs?: DialogObservation[];
+  /** What each action did to this page, defect or not: the evidence of 7.4. One that replaced the
+   *  page is recorded on the state it left, where the control is. */
+  contexts?: ContextObservation[];
+  /** …and those that are defects: 3.2.1 on taking the focus, 3.2.2 on changing a value. */
+  contextOnFocus?: { selector: string; html: string; detail: string }[];
+  contextOnInput?: { selector: string; html: string; detail: string }[];
   errorUnassociated?: { selector: string; html: string; detail: string }[];
   /** The three stresses applied to a FILLED input, each folding onto the criterion its own
    *  stress evidences (320px reflow 1.4.10, 200% zoom 1.4.4, text spacing 1.4.12). */

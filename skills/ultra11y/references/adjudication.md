@@ -497,6 +497,12 @@ travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaq
 
 **Tests citables.** `7.4.1`
 
+**Notes de décision.**
+
+- NC si la focalisation, la saisie ou le choix d'une valeur suffit à charger une page, ouvrir une fenêtre ou déplacer le focus, sans texte qui l'annonce avant. Ce n'est pas une NC quand l'utilisateur l'a demandé : bouton ou lien explicite, recherche validée par Entrée. Une liste mise à jour sur place n'est un changement de contexte que si le contenu de la page est réorganisé de façon significative. Qu'elle soit annoncée ou non relève de 7.5, jamais de 7.4.
+
+**Fondements.** « L’utilisateur est averti par un texte de l’action du script et du type de changement avant son déclenchement ; » · « Un changement de contenu n’est pas toujours un changement de contexte. » · « la réorganisation significative du contenu d’une page »
+
 **Protocole hérité — critère de succès WCAG 3.2.1 (Au focus).**
 
 **Trancher.** Conforme si recevoir le focus ne déclenche AUCUN changement de contexte. Non conforme si le focus ouvre une fenêtre, soumet un formulaire ou déplace le focus ailleurs.

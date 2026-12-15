@@ -11,6 +11,7 @@ import type {
   Finding,
   Lang,
   ReflowClipped,
+  ContextObservation,
   DialogObservation,
   TabStop,
   SamplePage,
@@ -100,6 +101,9 @@ export interface RunnerOutput {
   keyboardUnreachable?: ProbeHit[];
   dialogFocus?: ProbeHit[];
   dialogs?: DialogObservation[];
+  contexts?: ContextObservation[];
+  contextOnFocus?: ProbeHit[];
+  contextOnInput?: ProbeHit[];
   errorUnassociated?: ProbeHit[];
   // WHICH SUCCESS CRITERIA THIS RUN ACTUALLY MEASURED ON THIS PAGE — the load-bearing half.
   //
@@ -163,6 +167,9 @@ function probesOf(out: RunnerOutput): SnapshotProbes {
     ...(out.keyboardUnreachable?.length ? { keyboardUnreachable: out.keyboardUnreachable } : {}),
     ...(out.dialogFocus?.length ? { dialogFocus: out.dialogFocus } : {}),
     ...(out.dialogs?.length ? { dialogs: out.dialogs } : {}),
+    ...(out.contexts?.length ? { contexts: out.contexts } : {}),
+    ...(out.contextOnFocus?.length ? { contextOnFocus: out.contextOnFocus } : {}),
+    ...(out.contextOnInput?.length ? { contextOnInput: out.contextOnInput } : {}),
     ...(out.errorUnassociated?.length ? { errorUnassociated: out.errorUnassociated } : {}),
     reflow: out.reflow,
     // The contract this file is written under, so a future reader knows what `probed` means
@@ -306,6 +313,8 @@ const PROBE_FIELDS: { key: keyof RunnerOutput; engine: Exclude<DynamicEngine, "a
   { key: "liveRegion", engine: "live-region" },
   { key: "keyboardUnreachable", engine: "keyboard-unreachable" },
   { key: "dialogFocus", engine: "dialog-focus" },
+  { key: "contextOnFocus", engine: "context-on-focus" },
+  { key: "contextOnInput", engine: "context-on-input" },
   { key: "errorUnassociated", engine: "error-unassociated" },
 ];
 

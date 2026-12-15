@@ -268,7 +268,7 @@ var COLLECT_SNAPSHOT = `(() => {
 })()`;
 
 // src/behaviour.ts
-var SCRIPTS_VERSION = 1;
+var SCRIPTS_VERSION = 2;
 var BEHAVIOUR_WINDOW_MS = 2e3;
 var BEHAVIOUR_CAPS = {
   listeners: 200,
@@ -285,7 +285,8 @@ var ACTIVATION_EVENTS = ["click", "dblclick", "auxclick", "mousedown", "mouseup"
 var HOVER_EVENTS = ["mouseover", "mouseenter", "mouseout", "mouseleave", "pointerover", "pointerenter", "pointerout", "pointerleave"];
 var KEY_EVENTS = ["keydown", "keyup", "keypress"];
 var FOCUS_EVENTS = ["focus", "blur", "focusin", "focusout"];
-var WATCHED = /* @__PURE__ */ new Set([...ACTIVATION_EVENTS, ...HOVER_EVENTS, ...KEY_EVENTS, ...FOCUS_EVENTS]);
+var VALUE_EVENTS = ["change", "input", "beforeinput", "search"];
+var WATCHED = /* @__PURE__ */ new Set([...ACTIVATION_EVENTS, ...HOVER_EVENTS, ...KEY_EVENTS, ...FOCUS_EVENTS, ...VALUE_EVENTS]);
 var TIMER_HOOK_BODY = (since) => `
   if (!window.__ultra11yTimers) {
     const t = { since: '${since}', intervals: new Map(), timeouts: 0, long: [], paused: false, orig: { si: window.setInterval, ci: window.clearInterval, st: window.setTimeout } };

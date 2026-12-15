@@ -23,6 +23,7 @@ import { parseHtml } from "../src/parse/html.js";
 import { renderJourneys } from "../src/report.js";
 import { COLLECT_SNAPSHOT, PAGES_DIR, SNAPSHOT_VERSION, attachSignals, readSnapshots, writeSnapshot } from "../src/snapshot.js";
 import type { AuditResult, JourneyRecord, ScriptsDigest } from "../src/types.js";
+import { evidenceBase, verdictRefusals } from "../src/verdict-support.js";
 import { auditCaptures } from "./complete-capture.js";
 
 const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "journeys");
@@ -654,5 +655,184 @@ describe("a dialog, opened, crossed and closed with the keyboard", () => {
     const scope = { manifest: "", journeys: replay.records };
     expect(renderJourneys(scope, "fr").join("\n")).toMatch(/press Escape \| terminée \| `bouton-02[^|]*\| dialog "Rechercher un ouvrage" toujours ouverte/);
     expect(renderJourneys(scope, "en").join("\n")).toMatch(/closed, focus not back on its trigger \(on <body>\)/);
+  });
+});
+
+// #256 — one form per path (tests/fixtures/context-change), which differ only by what happens when
+// they are used. What the user asked for, and what a list does in place, is never a failure.
+describe("a change of context, around each action", () => {
+  const PAGE = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "context-change", "index.html");
+  const choose: JourneyStep = { action: "select", target: { label: "Type de document" }, value: "film" };
+  const type: JourneyStep = { action: "fill", target: { label: "Mot recherché" }, value: "atlas" };
+  const submit: JourneyStep = { action: "click", target: { role: "button", name: "Rechercher" } };
+  const enter: JourneyStep = { action: "press", key: "Enter" };
+  const JOURNEYS: Record<string, JourneyStep[]> = {
+    choix: [choose],
+    annonce: [choose],
+    entete: [type, submit],
+    valide: [type, enter],
+    fenetre: [{ action: "click", target: { role: "button", name: "Chercher" } }, type, submit],
+    direct: [type],
+    saut: [{ action: "fill", target: { label: "Jour" }, value: "12" }],
+    focus: [type, submit],
+    quitte: [type],
+    guichet: [choose],
+    intact: [{ action: "press", key: "Escape" }],
+  };
+  // What the pointer does differently: it lands on the control at once.
+  const BY_POINTER = ["choix", "fenetre", "direct", "saut", "focus"];
+  const START: Record<string, string> = { valide: "entete" };
+  let dir = "";
+  let site: Server | undefined;
+  let audit: AuditResult;
+  const replays: Record<string, JourneyRunResult> = {};
+
+  const replay = (root: string, keyboard: boolean, baseUrl: string) =>
+    runJourneys(
+      Object.entries(JOURNEYS)
+        .filter(([name]) => keyboard || BY_POINTER.includes(name))
+        .map(([name, steps]) => ({ journey: { name, startUrl: `/${START[name] ?? name}`, steps }, file: name })),
+      { root, cwd: process.cwd(), lang: "fr", keyboard, baseUrl },
+    );
+  beforeAll(async () => {
+    if (!browserAvailable) return;
+    site = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(readFileSync(PAGE));
+    });
+    await new Promise<void>((resolve) => site!.listen(0, "127.0.0.1", resolve));
+    const addr = site.address();
+    const baseUrl = typeof addr === "object" && addr ? `http://127.0.0.1:${addr.port}/` : "";
+    dir = mkdtempSync(join(tmpdir(), "u11y-context-"));
+    replays.keyboard = await replay(dir, true, baseUrl);
+    replays.pointer = await replay(mkdtempSync(join(tmpdir(), "u11y-context-")), false, baseUrl);
+    audit = auditCaptures(dir, replays.keyboard.records);
+  }, 600_000);
+  afterAll(() => {
+    site?.close();
+  });
+
+  const steps = (name: string, mode = "keyboard") => replays[mode]!.records.find((r) => r.name === name)!.steps;
+  const seen = (name: string, mode = "keyboard") => steps(name, mode).flatMap((s) => s.contexts ?? []);
+  const path = (url: string) => new URL(url).pathname;
+  /** What the replay charges, as `<state> <success criterion>`. */
+  const defects = (name: string, mode = "keyboard") =>
+    replays[mode]!.findings.filter((f) => f.engine.startsWith("context-on-") && f.sample?.id.startsWith(`${name}-`)).map(
+      (f) => `${steps(name, mode).find((s) => s.page === f.sample!.id)!.n} ${f.criteriaId} ${f.selector}`,
+    );
+  const brief = (name: string) =>
+    (buildAdjudicationWorklist(audit, { cwd: dir, standard: "rgaa" }).find((i) => i.criteriaId === "7.4")?.evidence ?? [])
+      .map((e) => `${e.selector} ${e.note ?? ""}`)
+      .filter((n) => n.includes(`journey "${name}"`))
+      .join("\n");
+
+  bit("documents the page that a choice loads, with the action and both states, on the page that did it", () => {
+    for (const mode of ["keyboard", "pointer"]) {
+      expect(seen("choix", mode), mode).toMatchObject([
+        {
+          step: 1,
+          action: "selection",
+          by: 'select label "Type de document" = "film"',
+          selector: "select#type",
+          name: 'combobox "Type de document"',
+          before: { title: "Catalogue", focus: 'combobox "Type de document"' },
+          after: { title: "Films", focus: "<body>" },
+          loaded: true,
+        },
+      ]);
+      expect([path(seen("choix", mode)[0]!.before.url), path(seen("choix", mode)[0]!.after.url)]).toEqual(["/choix", "/films"]);
+      expect(defects("choix", mode), mode).toEqual(["0 3.2.2 select#type"]);
+    }
+    const f = audit.findings.filter((x) => x.ruleId === "dyn-context-on-input" && x.page === steps("choix")[0]!.page);
+    expect(f.map((x) => x.selectorHint)).toEqual(["select#type"]);
+    expect(f[0]!.message).toMatch(/Avant : « Catalogue » \(.*\/choix\)\. Après : « Films » \(.*\/films\)/);
+    expect(brief("choix")).toMatch(
+      /^select#type .*selection, "select .*ANOTHER PAGE, "Catalogue" \(\/choix\) → "Films" \(\/films\).*no text near it announces/,
+    );
+  });
+
+  bit("keeps the text that announces the same change, and leaves it to judge", () => {
+    expect(seen("annonce")).toMatchObject([{ loaded: true, warning: "La page se recharge automatiquement dès que vous choisissez un type." }]);
+    expect(defects("annonce")).toEqual([]);
+    expect(brief("annonce")).toMatch(/ANOTHER PAGE.*text near it: "La page se recharge automatiquement/);
+  });
+
+  bit("charges nothing to a search the user sends, in a header, in a window, with the button or with Enter", () => {
+    for (const [mode, name] of [
+      ["keyboard", "entete"],
+      ["keyboard", "valide"],
+      ["keyboard", "fenetre"],
+      ["pointer", "fenetre"],
+    ] as const) {
+      expect(
+        steps(name, mode).map((s) => s.status),
+        `${mode} ${name}`,
+      ).toEqual(steps(name, mode).map(() => "done"));
+      expect(seen(name, mode).at(-1), `${mode} ${name}`).toMatchObject({ action: "activation", loaded: true, after: { title: "Films" } });
+      expect(defects(name, mode), `${mode} ${name}`).toEqual([]);
+    }
+    expect(seen("fenetre")[0]).toMatchObject({ action: "activation", dialog: 'dialog "Recherche"' });
+    expect(brief("entete")).toMatch(/textbox "Mot recherché".*input, "fill .*nothing changes/);
+  });
+
+  bit("records a list updated in place as that: same page, same focus, no failure", () => {
+    for (const mode of ["keyboard", "pointer"]) {
+      expect(seen("direct", mode), mode).toMatchObject([
+        { action: "input", content: "ul#resultats", before: { focus: 'textbox "Mot recherché"' }, after: { focus: 'textbox "Mot recherché"' } },
+      ]);
+      expect(seen("direct", mode)[0]).not.toHaveProperty("loaded");
+      expect(defects("direct", mode), mode).toEqual([]);
+    }
+    // The page's own listener, and none of the replay's.
+    const scripts = JSON.parse(readFileSync(join(dir, PAGES_DIR, steps("direct")[1]!.page!, "scripts.json"), "utf8")) as ScriptsDigest;
+    expect([scripts.listeners?.map((l) => `${l.selector} ${l.events}`), scripts.delegated ?? []]).toEqual([["input#mot input"], []]);
+    expect(brief("direct")).toMatch(/text updated in place in ul#resultats, same page, address now \/direct\?mot=atlas/);
+  });
+
+  bit("reports the focus a script moves while the user types", () => {
+    for (const mode of ["keyboard", "pointer"]) {
+      expect(seen("saut", mode), mode).toMatchObject([{ action: "input", moved: true, after: { focus: 'textbox "Mois"' } }]);
+      expect(defects("saut", mode), mode).toEqual(["1 3.2.2 input#jour"]);
+    }
+  });
+
+  bit("reports the page left on focus alone, names the field, and says that the step was not performed", () => {
+    for (const mode of ["keyboard", "pointer"]) {
+      expect(seen("focus", mode), mode).toMatchObject([{ action: "focus", selector: "input#mot", loaded: true, before: { focus: "<body>" } }]);
+      expect(defects("focus", mode), mode).toEqual(["0 3.2.1 input#mot"]);
+      expect(steps("focus", mode).map((s) => s.status)).toEqual(["done", "failed", "not-run"]);
+      expect(steps("focus", mode)[1]!.reason).toMatch(/replaced when textbox "Mot recherché" took the focus/);
+    }
+  });
+
+  bit("reports a field that acts once it is left, and credits no probe to the page it left", () => {
+    expect(seen("quitte")).toMatchObject([{ action: "input", selector: "input#mot", loaded: true }]);
+    expect(defects("quitte")).toEqual(["1 3.2.2 input#mot"]);
+    const probes = JSON.parse(readFileSync(join(dir, PAGES_DIR, steps("quitte")[1]!.page!, "probes.json"), "utf8"));
+    expect(probes.probed).toEqual([]);
+    expect(probes.skipped).toContainEqual({ sc: "2.4.7", why: expect.stringMatching(/another page replaced/) });
+  });
+
+  bit("reports the window a choice opens", () => {
+    expect(seen("guichet")).toMatchObject([{ action: "selection", opened: expect.stringMatching(/\/films$/) }]);
+    expect(defects("guichet")).toEqual(["1 3.2.2 select#type"]);
+  });
+
+  bit("holds back the conformity of 7.4 where a form was not used, and names the field", () => {
+    const harvested = new Set(audit.scope.collection!.entries.map((e) => e.page));
+    const missing = verdictRefusals(evidenceBase(audit, dir), "rgaa", { criterion: "7.4", verdict: "C", citations: [], harvested }).filter((r) =>
+      r.detail?.startsWith("never exercised"),
+    );
+    // Escape was pressed on one page, the other field only had the focus. The month of "saut" was never
+    // typed in either, and nothing is asked of it: its capture proves that no script listens to it.
+    expect(new Set(missing.map((r) => `${r.state!.split("#")[0]} ${r.detail}`))).toEqual(
+      new Set(["intact never exercised: select#type", "focus never exercised: input#mot"]),
+    );
+  });
+
+  bit("tells each change in the annex, in both languages", () => {
+    const scope = { manifest: "", journeys: replays.keyboard!.records };
+    expect(renderJourneys(scope, "fr").join("\n")).toMatch(/choix d'une valeur dans combobox "Type de document" : autre page \(.*\/choix → .*\/films\)/);
+    expect(renderJourneys(scope, "en").join("\n")).toMatch(/typing in textbox "Mot recherché": text changed in place \(ul#resultats\)/);
   });
 });

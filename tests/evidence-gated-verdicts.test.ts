@@ -29,7 +29,7 @@ import { renderPackReport } from "../src/report.js";
 import { PAGES_DIR, type Snapshot } from "../src/snapshot.js";
 import type { packAuditDocument } from "../src/standards/document.js";
 import { derivePackResults, loadPack } from "../src/standards/index.js";
-import type { AuditResult, JourneyRecord, VerdictRefusal, VerdictRefusalCause } from "../src/types.js";
+import type { AuditResult, JourneyRecord, VerdictRefusal, VerdictRefusalCause, ContextObservation } from "../src/types.js";
 import { refusalText, unsupportedVerdicts } from "../src/verdict-support.js";
 import { auditCaptures, wholeCapture, wholeProbes, writeSnapshot } from "./complete-capture.js";
 
@@ -75,6 +75,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The field of the form, given a value on the way: a click elsewhere says nothing of it (#256). */
+const TYPED: ContextObservation = {
+  journey: "filtres",
+  step: 1,
+  action: "input",
+  by: 'fill label "Courriel"',
+  selector: "input#courriel",
+  name: 'textbox "Courriel"',
+  before: { url: "https://example.test/ventes", title: "Ventes", focus: 'textbox "Courriel"' },
+  after: { url: "https://example.test/ventes", title: "Ventes", focus: 'textbox "Courriel"' },
+};
+
 const capture = (id: string, over: Partial<Snapshot> = {}): void => {
   const step = id === OPENED ? 0 : id === CLICKED ? 1 : undefined;
   writeSnapshot(
@@ -93,7 +105,7 @@ const capture = (id: string, over: Partial<Snapshot> = {}): void => {
 const collect = (over: { rest?: Partial<Snapshot>; clicked?: Partial<Snapshot> } = {}): AuditResult => {
   capture(REST, over.rest);
   capture(OPENED);
-  capture(CLICKED, over.clicked);
+  capture(CLICKED, { probes: wholeProbes({ contexts: [TYPED] }), ...over.clicked });
   return auditCaptures(root, [journey()]);
 };
 

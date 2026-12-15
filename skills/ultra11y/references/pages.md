@@ -24,12 +24,14 @@ Cette différence n’est pas cosmétique. C’est ce qui rend toute une classe 
                 found beside them; and, on a scanned page, the flash measure of a 1.5 s viewport
                 recording (RGAA 13.7: `none`, `below-threshold`, `over-threshold`, or
                 `undersampled` — which measured nothing)
-  probes.json   what the LIVE probes measured here — and `probed`, which ones actually ran
+  probes.json   what the LIVE probes measured here — and `probed`, which ones actually ran;
+                on a journey step, `contexts` too: what each action changed around the user
   axe.json      the axe pass that ran beside them (`ran: true` is what makes its silence usable);
                 `contrast` lists what `color-contrast` failed or could not decide, and why
   scripts.json  what the page's SCRIPTS did during a short capture window: listeners (flagged
                 when nothing makes the element keyboard-reachable), inline handlers, ARIA
-                mutations, live regions, timers, moving content, scripts and stylesheets loaded
+                mutations, live regions, timers, moving content, scripts and stylesheets loaded.
+                From `v: 2`, the listeners for what a field receives too (`change`, `input`…)
   screen.png    viewport screenshot (pixel tier)
   manifest.json the files this collection wrote, each with its SHA-256, and the page, state,
                 viewport and date they belong to; `evidence` identifies the whole collection

@@ -18,11 +18,12 @@
 // a test needs. It never claims that every possible state was explored.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { PROBE_KEYS, subjectsForPackCriterion, subjectsForSc } from "./adjudicate-subjects.js";
+import { PROBE_KEYS, isNamed, selectorFor, subjectsForPackCriterion, subjectsForSc } from "./adjudicate-subjects.js";
 import { parseCaptureProvenance } from "./capture.js";
 import { loadConfig } from "./config.js";
+import { reactiveFields } from "./context-change.js";
 import { journeyScopeFor, listJourneyFiles } from "./journey.js";
-import { parseHtml } from "./parse/html.js";
+import { type El, attr, parseHtml } from "./parse/html.js";
 import {
   MANIFEST_FILE,
   MANIFEST_VERSION,
@@ -83,11 +84,18 @@ export const fileOf = (artefact: string): string =>
   artefact.startsWith("probe:") ? "probes.json" : artefact === FLASH ? "media.json" : artefact === "doctype" ? "meta.json" : artefact;
 
 const CUT_SHORT = /within \d+ ?ms|time[ds]?[ -]?out|\bbudget of\b/i;
+/** A control of this very state was acted on: where that led is on record here, on this state. */
+export const ACTED = "probe:contexts";
 const INTERACTIONS = new Set(["click", "fill", "press", "select", "check"]);
 
 // ---- one snapshot directory, read -----------------------------------------------------------
 
-type Inspected = Omit<CollectionEntry, "status" | "state" | "expected"> & { journey?: SnapshotMeta["journey"] };
+type Inspected = Omit<CollectionEntry, "status" | "state" | "expected"> & {
+  journey?: SnapshotMeta["journey"];
+  /** The fields a script may listen to, and the selectors of those a journey gave a value to. */
+  fields?: El[];
+  tried?: string[];
+};
 
 const PNG_HEAD = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -223,12 +231,17 @@ function inspect(root: string, id: string, owners: Map<string, string>): Inspect
       else if (probed || hits) out.present.push(`probe:${sc}`);
     }
     if (probes!.reflow?.width && probes!.reflow.width > 320) why("mismatch", "probe:1.4.10", `measured at ${probes!.reflow.width}px, not 320px`);
+    // Taking the focus of a field is not exercising it.
+    const acted = (Array.isArray(probes!.contexts) ? probes!.contexts : []).filter((o) => o.action !== "focus");
+    if (acted.length) out.present.push(ACTED);
+    out.tried = acted.map((o) => o.selector);
     for (const s of Array.isArray(probes!.skipped) ? probes!.skipped : []) why(CUT_SHORT.test(s.why) ? "timeout" : "probe-skipped", `probe:${s.sc}`, s.why);
   }
   const scripts = asScriptsDigest(json("scripts.json"));
   if (scripts?.collected === "none") why("probe-skipped", "scripts.json", scripts.why);
   if (scripts?.truncated || scripts?.invalid) why("truncated", "scripts.json", Object.keys({ ...scripts.truncated, ...scripts.invalid }).join(", "));
   credit("scripts.json", !!scripts);
+  if (doc) out.fields = reactiveFields(doc.elements, faulty("scripts.json") ? undefined : scripts);
   credit("axtree.json", !!json("axtree.json"));
   const sr = readSr(dir);
   if (sr?.truncated) why("truncated", "sr.json");
@@ -270,12 +283,13 @@ function settle(e: Omit<CollectionEntry, "status">): CollectionEntry {
       : reasons.length
         ? "partial"
         : "complete";
-  const { page, state, parent, interacted, url, viewport, capturedAt, evidence, expected } = e;
+  const { page, state, parent, interacted, untried, url, viewport, capturedAt, evidence, expected } = e;
   return {
     page,
     state,
     ...(parent ? { parent } : {}),
     ...(interacted ? { interacted } : {}),
+    ...(untried ? { untried } : {}),
     ...(url ? { url } : {}),
     ...(viewport ? { viewport } : {}),
     ...(capturedAt ? { capturedAt } : {}),
@@ -362,8 +376,10 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
   };
 
   const entries: Omit<CollectionEntry, "status">[] = [];
+  const forms = new Map<string, { fields: El[]; tried: string[] }>();
   for (const id of ids) {
-    const { journey, ...found } = inspect(root, id, owners);
+    const { journey, fields = [], tried = [], ...found } = inspect(root, id, owners);
+    forms.set(id, { fields, tried });
     const declared = journeys.flatMap((j) => j.steps.filter((s) => s.page === id).map((s) => ({ j, s })))[0];
     const at = journey ?? (declared ? { name: declared.j.name, step: declared.s.n } : undefined);
     if (declared && (journey?.name !== declared.j.name || journey.step !== declared.s.n))
@@ -414,6 +430,25 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
     const [name, n] = e.state.split("#");
     const j = journeys.find((x) => x.name === name);
     if (j?.steps.some((s) => s.n <= Number(n) && INTERACTIONS.has(s.action))) e.interacted = true;
+  }
+  // THE FIELDS NOBODY EXERCISED. One tried on this page counts in all its states, and so does one a
+  // journey tried before it got here: the same control, followed from page to page.
+  for (const e of entries) {
+    const own = forms.get(e.page);
+    if (!own?.fields.length) continue;
+    const near = entries.filter(
+      (x) =>
+        x === e ||
+        (x.parent ?? x.page) === (e.parent ?? e.page) ||
+        (!!x.url && !!e.url && address(x.url) === address(e.url)) ||
+        (e.state !== INITIAL_STATE && x.state.split("#")[0] === e.state.split("#")[0]),
+    );
+    const tried = near.flatMap((x) => forms.get(x.page)?.tried ?? []);
+    const done = own.fields.filter((f) => tried.some((s) => isNamed(f, s)));
+    // One button of a radio group answers for the group.
+    const groups = new Set(done.map((f) => attr(f, "type") === "radio" && attr(f, "name")).filter(Boolean));
+    const left = own.fields.filter((f) => !done.includes(f) && !(attr(f, "type") === "radio" && groups.has(attr(f, "name") ?? "")));
+    if (left.length) e.untried = [...new Set(left.map(selectorFor))];
   }
   for (const j of journeys) {
     const start = starts.get(j.name);
@@ -505,6 +540,11 @@ const ALSO_NEEDS: Record<string, Record<string, string[]>> = {
 /** Asked for only where a state called for it and it could not be finished: what Tab goes through in
  *  a dialog a journey opened (src/journey-run.ts). Most states open none and miss nothing. */
 const WHERE_CUT: Record<string, Record<string, string>> = { wcag: { "2.4.3": "probe:2.4.3" }, rgaa: { "12.8": "probe:2.4.3" } };
+
+/** The criteria about what happens when a field is used: acting on something else on the page says
+ *  nothing of it, so each field a script may listen to has to have been exercised (#256). */
+const EACH_FIELD: Record<string, ReadonlySet<string>> = { wcag: new Set(["3.2.1", "3.2.2"]), rgaa: new Set(["7.4"]) };
+export const asksEachField = (standard: StandardId, criterion: string): boolean => EACH_FIELD[standard]?.has(criterion) === true;
 
 /** The evidence a harvest subject reads. `a|b`: either will do. */
 function evidenceOfSubject(id: string): string[] {
@@ -598,7 +638,8 @@ export function collectionFor(audit: AuditResult, q: CollectionQuery): Collectio
   const entry = entries.find((e) =>
     q.state === undefined ? e.page === q.page : e.state === q.state && (e.page === q.page || e.parent === q.page || (!e.parent && e.status === "missing")),
   );
-  const cut = WHERE_CUT[q.standard]?.[isCore(q.standard) ? q.test : q.test.split(".").slice(0, 2).join(".")];
+  const criterion = isCore(q.standard) ? q.test : q.test.split(".").slice(0, 2).join(".");
+  const cut = WHERE_CUT[q.standard]?.[criterion];
   const known = requiredEvidence(q.standard, q.test) ?? [];
   const required = cut && known.length && entry?.reasons.some((r) => r.artefact === cut) ? [...known, cut] : known;
   if (!entry || !required.length)
@@ -638,11 +679,16 @@ export function collectionFor(audit: AuditResult, q: CollectionQuery): Collectio
   };
 
   explain(entry, whole(entry));
+  const untried = asksEachField(q.standard, criterion) ? (entry.untried ?? []) : [];
+  if (untried.length)
+    explain(entry, [
+      { code: "not-collected", artefact: INTERACTION, detail: `never exercised: ${untried.slice(0, 3).join(", ")}${untried.length > 3 ? "…" : ""}` },
+    ]);
   const missing = required.filter((need) => {
     const options = need.split("|");
     const direct = options.filter((o) => o !== INTERACTION);
     if (!whole(entry).length && direct.some((o) => !against(entry, o).length)) return false;
-    if (options.includes(INTERACTION) && interaction()) return false;
+    if (options.includes(INTERACTION) && interaction() && !untried.length) return false;
     for (const o of direct) explain(entry, against(entry, o));
     return true;
   });

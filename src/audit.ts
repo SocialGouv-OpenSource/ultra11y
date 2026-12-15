@@ -1134,6 +1134,8 @@ function probeFindings(probes: NonNullable<RenderSignals["probes"]>, doc: Doc, p
     // What a replayed journey observed on the state this snapshot holds (`journey run`).
     ["keyboardUnreachable", "keyboard-unreachable"],
     ["dialogFocus", "dialog-focus"],
+    ["contextOnFocus", "context-on-focus"],
+    ["contextOnInput", "context-on-input"],
     ["errorUnassociated", "error-unassociated"],
   ];
   for (const [key, engine] of buckets) {

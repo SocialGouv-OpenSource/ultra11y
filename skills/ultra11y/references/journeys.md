@@ -49,6 +49,8 @@ piège clavier sur l’anneau, survol), et ces observations de parcours :
 | Tab s’arrête sur un élément que rien n’affiche, même pendant qu’il a le focus (lien d’une diapositive inactive) | 2.4.3 | 12.8 |
 | Une erreur affichée après une action, liée à aucun champ (`aria-describedby`, `aria-errormessage`, `<label>`) | 3.3.1 | 11.10 |
 | Du texte qui apparaît hors de toute région live après une action | 4.1.3 (mineur) | 7.5 |
+| Prendre le focus change de page, ouvre une fenêtre ou envoie le focus ailleurs, sans avertissement à proximité | 3.2.1 | 7.4 |
+| Saisir ou choisir une valeur a le même effet, sans avertissement à proximité | 3.2.2 | 7.4 |
 
 Les arrêts de Tab sont enregistrés dans l’ordre, à chaque étape, dans `probes.json` (`tabStops`) : on
 compare ainsi l’ordre de tabulation avant et après un changement de diapositive. `dynamic.md` dit ce
@@ -88,6 +90,32 @@ boîte qui se referme pendant les sondes : aucune de leurs mesures n’est alors
 Derrière un `<dialog>` ouvert par `showModal()`, la page est inerte : la capture le consigne
 (`meta.json`, `modals`) et l’audit sait que rien n’y est exposé. Une capture plus ancienne ne le dit
 pas, et l’exposition de ce qui est derrière reste inconnue.
+
+### Les changements de contexte
+
+Autour de chaque action, le rejeu consigne dans `probes.json` (`contexts`) et dans l’annexe H : le geste
+(focus, saisie, choix, activation explicite), le contrôle, l’adresse, le titre et le focus avant puis
+après, la fenêtre ouverte, et le texte voisin qui annonce le changement s’il y en a un. L’observation
+est rangée sur l’état où se trouve le contrôle, donc sur la page quittée quand l’action en charge une
+autre.
+
+Le glossaire du RGAA nomme quatre changements de contexte : « l’ouverture d’une nouvelle fenêtre, le
+déplacement du focus sur un composant différent, le déplacement vers une nouvelle page » et « la
+réorganisation significative du contenu ». Les trois premiers se mesurent. Provoqués par le focus, la
+saisie ou le choix, sans texte qui prévienne, ils donnent un candidat à 7.4.1 : l’avertissement peut
+être écrit ailleurs, c’est à vous de le lire. La réorganisation du contenu reste une piste à juger.
+
+Ce qui n’est **pas** un défaut de 7.4 :
+
+- **Une recherche envoyée** par son bouton, par un lien ou par Entrée : l’utilisateur l’a demandée.
+- **Une liste mise à jour sur place**, même si l’adresse suit la saisie : « un changement de contenu
+  n’est pas toujours un changement de contexte ». Savoir si la mise à jour est annoncée relève de 7.5.
+
+Ce qui est un **manque de couverture** : un champ auquel aucune étape n’a donné de valeur. Dès qu’un
+script peut l’écouter, 7.4 ne peut pas être déclaré conforme sur cette page, et le refus nomme le champ.
+Écrivez donc une étape `fill`, `select` ou `check` par champ (un bouton radio vaut pour son groupe),
+avant d’envoyer le formulaire. N’envoyez jamais un formulaire qui agit pour de vrai (paiement,
+inscription, message) hors d’un environnement de test.
 
 **Honnêteté.** Une étape dont le localisateur ne correspond à rien, dont la navigation échoue ou
 aboutit ailleurs, ou qui dépasse son délai arrête son parcours, avec le motif. Les étapes suivantes

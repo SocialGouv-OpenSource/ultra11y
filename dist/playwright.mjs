@@ -290,7 +290,7 @@ var COLLECT_SNAPSHOT = `(() => {
 })()`;
 
 // src/behaviour.ts
-var SCRIPTS_VERSION = 1;
+var SCRIPTS_VERSION = 2;
 var BEHAVIOUR_WINDOW_MS = 2e3;
 var BEHAVIOUR_CAPS = {
   listeners: 200,
@@ -307,7 +307,8 @@ var ACTIVATION_EVENTS = ["click", "dblclick", "auxclick", "mousedown", "mouseup"
 var HOVER_EVENTS = ["mouseover", "mouseenter", "mouseout", "mouseleave", "pointerover", "pointerenter", "pointerout", "pointerleave"];
 var KEY_EVENTS = ["keydown", "keyup", "keypress"];
 var FOCUS_EVENTS = ["focus", "blur", "focusin", "focusout"];
-var WATCHED = /* @__PURE__ */ new Set([...ACTIVATION_EVENTS, ...HOVER_EVENTS, ...KEY_EVENTS, ...FOCUS_EVENTS]);
+var VALUE_EVENTS = ["change", "input", "beforeinput", "search"];
+var WATCHED = /* @__PURE__ */ new Set([...ACTIVATION_EVENTS, ...HOVER_EVENTS, ...KEY_EVENTS, ...FOCUS_EVENTS, ...VALUE_EVENTS]);
 var TIMER_HOOK_BODY = (since) => `
   if (!window.__ultra11yTimers) {
     const t = { since: '${since}', intervals: new Map(), timeouts: 0, long: [], paused: false, orig: { si: window.setInterval, ci: window.clearInterval, st: window.setTimeout } };
@@ -3717,6 +3718,26 @@ var MSG_CATALOG = {
     remediation: {
       fr: () => `\xC0 la fermeture, rendez le focus \xE0 l'\xE9l\xE9ment qui a ouvert la bo\xEEte de dialogue.`,
       en: () => `On closing, return focus to the element that opened the dialog.`
+    }
+  },
+  "journey-context-change": {
+    message: {
+      fr: (p) => {
+        const what = p.change === "page" ? `une autre page s'affiche` : p.change === "window" ? `une fen\xEAtre s'ouvre (${p.to})` : `un script d\xE9place le focus sur ${p.focus}`;
+        const on = p.on === "focus" ? "La prise de focus" : p.on === "input" ? "La saisie" : "Le choix d'une valeur";
+        const states = p.change === "page" ? ` Avant : \xAB ${p.title} \xBB (${p.from}). Apr\xE8s : \xAB ${p.now} \xBB (${p.to}).` : "";
+        return `${on} dans ${p.control} suffit (\xAB ${p.action} \xBB) : ${what}, sans bouton ni lien, et aucun texte proche ne l'annonce.${states}`;
+      },
+      en: (p) => {
+        const what = p.change === "page" ? `another page is shown` : p.change === "window" ? `a window opens (${p.to})` : `a script moves the focus to ${p.focus}`;
+        const on = p.on === "focus" ? "Taking the focus" : p.on === "input" ? "Typing" : "Choosing a value";
+        const states = p.change === "page" ? ` Before: "${p.title}" (${p.from}). After: "${p.now}" (${p.to}).` : "";
+        return `${on} in ${p.control} is enough ("${p.action}"): ${what}, with no button or link, and no text near it says so.${states}`;
+      }
+    },
+    remediation: {
+      fr: () => `Confiez ce changement \xE0 un bouton explicite, ou annoncez-le par un texte plac\xE9 avant le champ.`,
+      en: () => `Leave that change to an explicit button, or announce it in a text placed before the field.`
     }
   },
   "journey-error-unassociated": {

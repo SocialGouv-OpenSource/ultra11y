@@ -155,7 +155,6 @@ const KNOWN_GAPS = new Map<string, string>([
   ],
   ["trap 4.12-points-mouse-only evidence-missing", "#254: the judge is given the chart, not its points"],
   ["trap 4.13-points-without-name-or-state evidence-missing", "#254: the judge is given the chart, not its points"],
-  ["trap 7.4-page-changes-on-choice evidence-missing", "#256: the list that loads another page is not in the evidence handed to the judge"],
   [
     "trap 3.2-text-under-threshold defect-missed",
     "#264: the truth (#273, to review) counts the text of the three slides in every state; the engine charges the one this state draws and sets aside the two out of the frame (#252)",
@@ -174,6 +173,7 @@ const HANDED_OVER = [
   "3.1-state-by-colour-only",
   "4.8-chart-without-alternative",
   "6.1-read-more-without-context",
+  "7.4-page-changes-on-choice",
   "7.5-consent-message-silent",
   "7.5-results-message-silent",
   "8.6-same-title-after-the-query",

@@ -50,7 +50,7 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 7.1 | 2 / 0 / 1 | 6 / 30 / 0 | non | NC déterministe + résidu IA |
 | 7.2 | 0 / 0 / 2 | 0 / 0 / 0 | non | IA |
 | 7.3 | 0 / 0 / 2 | 0 / 2 / 0 | non | IA + signaux |
-| 7.4 | 0 / 0 / 1 | 0 / 1 / 0 | non | IA + signaux |
+| 7.4 | 0 / 0 / 1 | 0 / 3 / 0 | non | IA + signaux |
 | 7.5 | 0 / 0 / 3 | 0 / 3 / 0 | non | IA + signaux |
 | 8.1 | 0 / 1 / 2 | 1 / 0 / 0 | non | NC déterministe + résidu IA |
 | 8.2 | 1 / 0 / 0 | 8 / 0 / 0 | non | NC déterministe + résidu IA |
@@ -250,7 +250,7 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 7.2.2 | judgment | — | — |
 | 7.3.1 | judgment | — | `clickable-noninteractive`, `dyn-keyboard-unreachable` |
 | 7.3.2 | judgment | — | `dyn-keyboard-unreachable` |
-| 7.4.1 | judgment | — | `on-input-context-change` |
+| 7.4.1 | judgment | — | `dyn-context-on-focus`, `dyn-context-on-input`, `on-input-context-change` |
 | 7.5.1 | judgment | — | `dyn-live-region`, `live-region-conflict`, `status-message-not-assertive` |
 | 7.5.2 | judgment | — | `dyn-live-region`, `live-region-conflict`, `status-message-not-assertive` |
 | 7.5.3 | judgment | — | `dyn-live-region`, `live-region-conflict`, `status-message-not-assertive` |

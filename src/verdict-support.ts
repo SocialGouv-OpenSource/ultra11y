@@ -14,7 +14,9 @@
 //     that carries the criterion's subject;
 //   • an NA needs the same where something was harvested; where nothing was, it needs the harvest
 //     to have run on evidence that is there. An empty harvest over a missing file proves nothing;
-//   • a test about an interaction is never settled by a page at rest.
+//   • a test about an interaction is never settled by a page at rest;
+//   • one about what a field does when it is used (RGAA 7.4) is never settled while a field a script
+//     may listen to was not exercised: pressing another button says nothing of it (#256).
 //
 // WITH NO CAPTURED PAGE (a source-only audit) the sources stand for the DOM and for nothing else:
 // a test that only needs the markup can be ruled, one that needs a browser cannot.
@@ -37,9 +39,11 @@
 import { subjectsAbsent, subjectsForPackCriterion, subjectsForSc } from "./adjudicate-subjects.js";
 import { recomputeTallies } from "./adjudicate.js";
 import {
+  ACTED,
   type CollectionAnswer,
   INITIAL_STATE,
   INTERACTION,
+  asksEachField,
   buildCollection,
   collectionFor,
   collectionReasonLabel,
@@ -254,8 +258,11 @@ export function evidenceGaps(
   opts: { harvested: boolean; viewport?: number },
 ): { required: string[]; missing: string[]; reasons: CollectionAnswer["reasons"]; evidence: string[] } {
   const answer = collectionFor(audit, { standard, test, page: e.page, ...(e.state === INITIAL_STATE ? {} : { state: e.state }), viewport: opts.viewport });
-  const searched = opts.harvested ? undefined : harvestEvidence(standard, isCore(standard) ? test : test.slice(0, test.lastIndexOf(".")));
-  const atRest = isInert(audit, e) || isJudgedElsewhere(audit, e);
+  const criterion = isCore(standard) ? test : test.slice(0, test.lastIndexOf("."));
+  const searched = opts.harvested ? undefined : harvestEvidence(standard, criterion);
+  // A field its journey never used, here or later, is judged nowhere else.
+  const unused = asksEachField(standard, criterion) && !!e.untried?.length;
+  const atRest = isInert(audit, e) || (!unused && isJudgedElsewhere(audit, e));
   const needed = (need: string): boolean => (!searched || searched.includes(need)) && !(atRest && needsInteraction(need));
   const required = answer.required.filter(needed);
   const missing = answer.missing.filter(needed);
@@ -380,7 +387,11 @@ export function verdictRefusals(base: EvidenceBase, standard: StandardId, claim:
     if (verdict !== "C" || exempt[test] || !own.length || !need) continue;
     const captures = own.flatMap((c) => at(c.page) ?? []);
     // A probe that acts on the page itself is such a capture too, where the test accepts one.
-    const acted = (e: CollectionEntry): boolean => !!e.interacted || need.split("|").some((x) => x !== INTERACTION && e.present.includes(x));
+    // So is a state an action left for another page: what it did is recorded there, with its control.
+    const acted = (e: CollectionEntry): boolean =>
+      !!e.interacted ||
+      (asksEachField(standard, criterion) && e.present.includes(ACTED)) ||
+      need.split("|").some((x) => x !== INTERACTION && e.present.includes(x));
     if (captures.some((e) => acted(e) || inert(e)) || (claim.page !== undefined && judgedElsewhere([...asked][0]!))) continue;
     const first = captures[0];
     refuse([test], "state-at-rest", { artefact: INTERACTION, ...(first ? { page: first.page, state: first.state } : {}) });

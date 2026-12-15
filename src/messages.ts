@@ -1756,6 +1756,32 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
       en: () => `On closing, return focus to the element that opened the dialog.`,
     },
   },
+  "journey-context-change": {
+    message: {
+      fr: (p) => {
+        const what =
+          p.change === "page"
+            ? `une autre page s'affiche`
+            : p.change === "window"
+              ? `une fenêtre s'ouvre (${p.to})`
+              : `un script déplace le focus sur ${p.focus}`;
+        const on = p.on === "focus" ? "La prise de focus" : p.on === "input" ? "La saisie" : "Le choix d'une valeur";
+        const states = p.change === "page" ? ` Avant : « ${p.title} » (${p.from}). Après : « ${p.now} » (${p.to}).` : "";
+        return `${on} dans ${p.control} suffit (« ${p.action} ») : ${what}, sans bouton ni lien, et aucun texte proche ne l'annonce.${states}`;
+      },
+      en: (p) => {
+        const what =
+          p.change === "page" ? `another page is shown` : p.change === "window" ? `a window opens (${p.to})` : `a script moves the focus to ${p.focus}`;
+        const on = p.on === "focus" ? "Taking the focus" : p.on === "input" ? "Typing" : "Choosing a value";
+        const states = p.change === "page" ? ` Before: "${p.title}" (${p.from}). After: "${p.now}" (${p.to}).` : "";
+        return `${on} in ${p.control} is enough ("${p.action}"): ${what}, with no button or link, and no text near it says so.${states}`;
+      },
+    },
+    remediation: {
+      fr: () => `Confiez ce changement à un bouton explicite, ou annoncez-le par un texte placé avant le champ.`,
+      en: () => `Leave that change to an explicit button, or announce it in a text placed before the field.`,
+    },
+  },
   "journey-error-unassociated": {
     message: {
       fr: (p) =>

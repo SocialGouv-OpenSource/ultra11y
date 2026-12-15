@@ -406,6 +406,9 @@ const RULE_TO_CRITERIA = {
   // order, which a dialog's focus handling is part of); 11.10 carries 3.3.1. Candidate evidence:
   // the official tests also ask about alternatives and cases a replay does not see.
   "dyn-keyboard-unreachable": ["7.3"], "dyn-dialog-focus": ["12.8"], "dyn-focus-hidden": ["12.8"], "dyn-error-unassociated": ["11.10"],
+  // 7.4 carries 3.2.1 and 3.2.2. Candidate: what a replay proves is that the change happened and that
+  // neither a button nor a link asked for it. 7.4.1 is also met by a text that warns, wherever it is.
+  "dyn-context-on-focus": ["7.4"], "dyn-context-on-input": ["7.4"],
   // Theme 13 — consultation (13.1 time limits, 13.8 moving/blinking)
   "meta-refresh-redirect": ["13.1"], "blink-marquee": ["13.8"], "autoplay-media": ["4.10"],
   "axe:no-autoplay-audio": ["4.10"], "axe:blink": ["13.8"], "axe:marquee": ["13.8"],
@@ -603,6 +606,8 @@ const CANDIDATE_RULE_TESTS = {
   "12.8|axe:tabindex": ["1"],
   "12.8|positive-tabindex": ["1"],
   "7.4|on-input-context-change": ["1"],
+  "7.4|dyn-context-on-focus": ["1"],
+  "7.4|dyn-context-on-input": ["1"],
   // Candidate, not decisive like its axe twins: in a component a <dt>/<dd> is routinely rendered
   // into a parent component's <dl> that this file cannot see.
   "9.3|dl-structure": ["3"],

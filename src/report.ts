@@ -7,6 +7,7 @@
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import type {
+  ContextObservation,
   DialogObservation,
   AuditResult,
   Auditor,
@@ -25,6 +26,7 @@ import type {
   Status,
   VerdictRefusal,
 } from "./types.js";
+import { isAnotherPage } from "./context-change.js";
 import { isAdjudicated } from "./types.js";
 import { guidelineTitle, scTitle } from "./wcag.js";
 import { prdUnits, partitionUnits, type PrdUnit } from "./prd.js";
@@ -425,6 +427,16 @@ const L = {
         : o.event === "open"
           ? `${o.name} toujours ouverte`
           : `${o.name} fermée${o.kept === undefined ? "" : o.kept ? ", focus rendu au déclencheur" : `, focus non rendu au déclencheur (sur ${o.focus})`}`,
+    journeyContext: (o: ContextObservation, page: boolean) => {
+      const on = { focus: "prise de focus sur", input: "saisie dans", selection: "choix d'une valeur dans", activation: "activation de" }[o.action];
+      const what = [
+        page ? `autre page (${o.before.url} → ${o.after.url})` : "",
+        o.opened !== undefined ? `fenêtre ouverte (${o.opened})` : "",
+        o.moved ? `focus déplacé sur ${o.after.focus}` : "",
+        o.content && !page && !o.dialog ? `texte modifié sur place (${o.content})` : "",
+      ].filter(Boolean);
+      return what.length ? `${on} ${o.name} : ${what.join(", ")}${o.warning ? ` ; texte proche : « ${o.warning} »` : ""}` : "";
+    },
     journeysTodo: (n: number) =>
       `${n} parcours non terminé(s). Corrigez l'étape en échec (ou le localisateur), puis \`ultra11y journey run <nom> --keyboard --merge <audit.json>\`.`,
     annexRendersTitle: "G. Composants rendus par le moteur ultra11y",
@@ -744,6 +756,16 @@ const L = {
         : o.event === "open"
           ? `${o.name} still open`
           : `${o.name} closed${o.kept === undefined ? "" : o.kept ? ", focus back on its trigger" : `, focus not back on its trigger (on ${o.focus})`}`,
+    journeyContext: (o: ContextObservation, page: boolean) => {
+      const on = { focus: "taking the focus on", input: "typing in", selection: "choosing a value in", activation: "activating" }[o.action];
+      const what = [
+        page ? `another page (${o.before.url} → ${o.after.url})` : "",
+        o.opened !== undefined ? `window opened (${o.opened})` : "",
+        o.moved ? `focus moved to ${o.after.focus}` : "",
+        o.content && !page && !o.dialog ? `text changed in place (${o.content})` : "",
+      ].filter(Boolean);
+      return what.length ? `${on} ${o.name}: ${what.join(", ")}${o.warning ? `; text near it: "${o.warning}"` : ""}` : "";
+    },
     journeysTodo: (n: number) =>
       `${n} journey(s) not completed. Fix the failing step (or its locator), then \`ultra11y journey run <name> --keyboard --merge <audit.json>\`.`,
     annexRendersTitle: "G. Components rendered by ultra11y's engine",
@@ -2311,6 +2333,7 @@ export function renderJourneys(journeys: JourneyScope, lang: Lang): string[] {
         st.keyboard && st.keyboard !== "focus" ? s.journeyKeyboard(st.keyboard) : "",
         st.observed?.length ? st.observed.join(", ") : "",
         ...(st.dialogs ?? []).map(s.journeyDialog),
+        ...(st.contexts ?? []).map((o) => s.journeyContext(o, isAnotherPage(o))),
         st.note,
       ]
         .filter(Boolean)
