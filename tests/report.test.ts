@@ -280,8 +280,8 @@ describe("renderPackReport (derived RGAA view)", () => {
     expect(md).toContain("## 1. Synthèse par thématique");
     expect(md).toMatch(/RGAA \d+\.\d+ —/); // pack-keyed criterion labels
     expect(md).toContain("32 test(s) static");
-    expect(md).toContain("5 rendered");
-    expect(md).toContain("221 judgment");
+    expect(md).toContain("10 rendered");
+    expect(md).toContain("216 judgment");
   });
 
   // RGAA 8.1 (doctype) used to be the report's out-of-scope example: it maps only onto the

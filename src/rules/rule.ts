@@ -1,7 +1,7 @@
 // Rule contract + helpers shared by every rule module and the registry.
 // Kept dependency-light (no value import of the registry) to avoid cycles.
 import type { Doc, El } from "../parse/html.js";
-import type { Finding, Severity } from "../types.js";
+import type { ContrastMeasure, Finding, Severity } from "../types.js";
 import type { ExposureProperty } from "../exposure.js";
 import { snippet, textContent, elementsByTag, boundAttr } from "../parse/html.js";
 import { MSG_CATALOG, type MsgParams } from "../messages.js";
@@ -49,6 +49,8 @@ export interface RuleFinding {
   // may be normative overall yet mark an individual finding as a non-normative
   // recommendation, or vice-versa. Absent ⇒ inherit the rule's `advisory`.
   advisory?: boolean;
+  /** The contrast measure this finding reports (src/rules/rendered.ts). */
+  contrast?: ContrastMeasure;
 }
 
 export interface Rule {
@@ -118,6 +120,7 @@ export function toFinding(doc: Doc, ruleId: string, def: Severity, rf: RuleFindi
     remediation: entry.remediation.en(params),
     msg: rf.params ? { id: rf.msgId, params: rf.params } : { id: rf.msgId },
     snippet: snippet(doc, rf.el),
+    ...(rf.contrast ? { contrast: rf.contrast } : {}),
     // Only carry source offsets when they index into the *real* file. For lossy
     // JSX/TSX the offsets are into the transformed HTML string, so `fix` must not
     // edit by range and finding identity falls back to line/selector.

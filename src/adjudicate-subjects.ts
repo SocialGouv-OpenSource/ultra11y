@@ -54,7 +54,8 @@ import { accessibleName, isPresentational, labelledbyResolvesEmpty, visibleLabel
 import { enclosingControl, namesItself } from "./rules/images.js";
 import { type ContentZone, type Shown, contentZones, landmarkRole, landmarkZones, shownIn, shownMainTags } from "./landmarks.js";
 import { doctypeOf } from "./rules/mandatory.js";
-import { computedTextPairs, renderedRulesFor, renderedRulesRan } from "./rules/rendered.js";
+import { contrastLine } from "./messages.js";
+import { renderedRulesFor, renderedRulesRan, shownContrastMeasures } from "./rules/rendered.js";
 import { rendersNativeLink } from "./rules/rule.js";
 import { type ButtonFunction, buttonFunction, isButton, isFormButton } from "./buttons.js";
 import { consentContainerOf, consentNote } from "./consent.js";
@@ -109,6 +110,24 @@ export interface Harvested {
 }
 
 export type Subject = (docs: Doc[]) => Harvested[];
+
+/** One anchor per distinct measure of a page: the same two colours on the same kind of element, in
+ *  the same state, are one question. The ones without a ratio come first. */
+function contrastEvidence(docs: Doc[], subject: "text" | "component"): Harvested[] {
+  return docs.flatMap((d) => {
+    const seen = new Set<string>();
+    return shownContrastMeasures(d)
+      .filter((x) => x.m.subject === subject)
+      .sort((a, b) => Number(b.m.outcome === "unmeasured") - Number(a.m.outcome === "unmeasured"))
+      .flatMap(({ el, m }) => {
+        const note = contrastLine(m, "en");
+        const cls = `computed|${m.outcome === "unmeasured" ? `${m.selector}|` : ""}${note}`;
+        if (seen.has(cls)) return [];
+        seen.add(cls);
+        return [h(d, el, note, cls)];
+      });
+  });
+}
 
 const selectorFor = (el: El): string => {
   const id = el.attribs.id ? `#${el.attribs.id}` : "";
@@ -3121,29 +3140,10 @@ export const SUBJECTS: Record<string, Subject> = {
         ),
     ]),
 
-  // The text colour pairs the BROWSER computed, with their ratio — the passing half of what
-  // the rendered contrast rule measures (it reports only failures).
-  computedColours: (docs) =>
-    docs.flatMap((d) => {
-      const seen = new Set<string>();
-      const out: Harvested[] = [];
-      for (const p of computedTextPairs(d)) {
-        const fg = `rgb(${p.fg.r}, ${p.fg.g}, ${p.fg.b})`;
-        const bg = `rgb(${p.bg.r}, ${p.bg.g}, ${p.bg.b})`;
-        const key = `${fg}|${bg}|${p.large}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        out.push(
-          h(
-            d,
-            p.el,
-            `computed text colour ${fg} on ${bg} — ${p.ratio.toFixed(2)}:1 (${p.large ? "large text, threshold 3:1" : "threshold 4.5:1"})`,
-            `computed|${key}`,
-          ),
-        );
-      }
-      return out;
-    }),
+  // Every contrast the engine MEASURED (#264), passing or not, and every one it could not: the
+  // records the findings and the report read, word for word. Texts for 3.2, components for 3.3.
+  computedColours: (docs) => contrastEvidence(docs, "text"),
+  computedComponents: (docs) => contrastEvidence(docs, "component"),
 
   // RGAA 10.4 — text resized to 200 %. What clips it: a fixed height with overflow hidden, a
   // font size frozen in px, and a viewport that forbids zoom.
@@ -3912,7 +3912,7 @@ export const PACK_SUBJECTS: Record<string, Record<string, string[]>> = {
     // badge — and a chart, which encodes its series in colour (#130). Links follow.
     "3.1": ["colourState", "nonTemporalMedia", "colourPairs", "links"],
     "3.2": ["colourPairs", "computedColours", "colourDecls", "rendered:1.4.3", "stylesheets"],
-    "3.3": ["colourPairs", "colourDecls", "rendered:1.4.11", "controls", "buttons", "stylesheets"],
+    "3.3": ["colourPairs", "computedComponents", "colourDecls", "rendered:1.4.11", "controls", "buttons", "stylesheets"],
     // Theme 7 — scripts. "Is each script operable by keyboard AND pointer?" is about the
     // handlers and the focusable surface, never about the page's headings and lists.
     // The behaviour digest (scripts.json, #190) is what these are judged on in a capture: a

@@ -943,6 +943,7 @@ async function runOnPage(
       ...(httpStatus !== undefined ? { httpStatus } : {}),
       violations,
       axe: axeRun.engine,
+      ...(axeRun.contrast ? { axeContrast: axeRun.contrast } : {}),
       reflow,
       focusVisible: dialogFocus.length ? [...focusVisible, ...dialogFocus] : focusVisible,
       focusObscured: focusRing.obscured,

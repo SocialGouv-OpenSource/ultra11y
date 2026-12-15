@@ -9,6 +9,9 @@ import { dirname, resolve as resolvePath } from "node:path";
 import type {
   AuditResult,
   AxeEngineInfo,
+  ContrastMeasure,
+  ContrastScope,
+  ContrastTally,
   CriterionResult,
   DiffScope,
   DocumentAudit,
@@ -29,14 +32,22 @@ import { attachSignals, isSnapshotDom, PROBES_VERSION, snapshotPageId, WALK_DEPE
 import { attr, dynamicSpreadMayProvide, elementsByTag, type Doc, type CaptureProvenance } from "./parse/html.js";
 import { CAPTURES_DIR, computeCaptureCoverage, enrichCaptureOrigins, isUnderDir, readCaptureDir, capturesForSources } from "./capture.js";
 import { isFullDocument } from "./rules/rule.js";
-import { renderedRulesFor, renderedRulesRan, renderedTestedScs } from "./rules/rendered.js";
+import {
+  contrastMeasures,
+  contrastRuleOf,
+  measureForAxe,
+  renderedRulesFor,
+  renderedRulesRan,
+  renderedTestedScs,
+  shownContrastMeasures,
+} from "./rules/rendered.js";
 import { renderedProvesOn } from "./coverage.js";
 import { axeFindingRuleId } from "./buttons.js";
 import { AXE_DECIDES, PROBE_SEVERITY, PROBE_WCAG, axeNodeTreatment, scForAxe } from "./axe-map.js";
 import { unionAxeEngines } from "./axe-engine.js";
 import { subjectsAbsent, subjectsForSc, subjectsPresentIn } from "./adjudicate-subjects.js";
 import { runRules, type Unexplored } from "./rules/registry.js";
-import { type ExposureProperty, exposureOf, identitiesOf, pageAddressOf } from "./exposure.js";
+import { awaitsAnotherState, type ExposureProperty, exposureOf, identitiesOf, pageAddressOf } from "./exposure.js";
 import { runCrossRules } from "./rules/cross-registry.js";
 import { exportsMetadataTitle, isAppLayoutFile, isUnderAppDir } from "./rules/next-metadata.js";
 import { listPacks } from "./standards/registry.js";
@@ -46,7 +57,7 @@ import type { DepGraph } from "./graph/graph.js";
 import { discover } from "./discover.js";
 import { GRAPH_ONLY_EXT, toPosix } from "./glob.js";
 import { readText, today } from "./util.js";
-import { resolveMessage } from "./messages.js";
+import { resolveMessage, resolveRemediation } from "./messages.js";
 import { hiddenStops, reflowClippedParams } from "./probes.js";
 import { isPdfPath, loadPdfDoc, mergeDocumentAudit, pdfDocFromBytes, readDocumentOrigin } from "./documents.js";
 import { PDF_MAX_BYTES } from "./parse/pdf.js";
@@ -394,7 +405,7 @@ interface Accum {
   uncertainStatic: Map<string, string>;
   /** Findings set aside on content the capture does not expose (src/exposure.ts), and what each
    *  page did expose, over all its captured states: the second settles the first. */
-  unexplored: { finding: Finding; page: string; address: string; identity?: string; lacks: ExposureProperty }[];
+  unexplored: { finding: Pick<Finding, "ruleId" | "criteriaId" | "selectorHint">; page: string; address: string; identity?: string; lacks: ExposureProperty }[];
   exposed: Map<string, Record<ExposureProperty, Set<string>>>;
   // Without a graph: an App Router layout in scope that sets the document <title> through the
   // Next.js metadata API, and the shell components outside `app/` whose title-less <head> it
@@ -455,6 +466,10 @@ interface Accum {
   pageCaptures: Map<string, Set<string>>;
   // The axe-core builds those passes recorded (src/axe-engine.ts) — what the report names.
   axeEngines: AxeEngineInfo[];
+  /** The contrasts of each captured state (#264), and per page the rules that met one they could
+   *  not measure: silence about such an element is not a conformity. */
+  contrast: ContrastScope["states"];
+  unmeasured: Map<string, Set<string>>;
 }
 
 // Precompute the static success criteria + their applicability predicates once.
@@ -533,6 +548,8 @@ function newAccum(): Accum {
     axeRan: new Set(),
     pageCaptures: new Map(),
     axeEngines: [],
+    contrast: {},
+    unmeasured: new Map(),
     subjectsSeen: new Set(),
     pageSubjects: new Map(),
   };
@@ -598,6 +615,48 @@ function recordExposure(acc: Accum, doc: Doc, page: string, unexplored: Unexplor
   }
 }
 
+const CONTRASTS_LISTED = 50;
+
+/** Keep what this state's contrast measures come to (src/rules/rendered.ts). The failures are
+ *  findings already; what is kept here is the count, and every element left without a ratio. */
+function recordContrasts(acc: Accum, doc: Doc, page: string): void {
+  const open = new Set<string>();
+  if (doc.signals?.styles) {
+    const tally = (): ContrastTally => ({ pass: 0, fail: 0, exempt: 0, unmeasured: 0 });
+    const state = { text: tally(), component: tally(), unmeasured: [] as ContrastMeasure[] };
+    for (const { m } of shownContrastMeasures(doc)) {
+      state[m.subject][m.outcome]++;
+      if (m.outcome !== "unmeasured") continue;
+      open.add(contrastRuleOf(m));
+      if (state.unmeasured.length < CONTRASTS_LISTED) state.unmeasured.push(m);
+    }
+    acc.contrast[page] = state;
+    // A closed dialog over a gradient has no measure either, in no state that shows it.
+    const identities = identitiesOf(doc);
+    for (const { el, m } of contrastMeasures(doc)) {
+      if (m.outcome !== "unmeasured" || exposureOf(el, doc).visual !== "no" || !awaitsAnotherState(el, doc)) continue;
+      const finding = { ruleId: contrastRuleOf(m), criteriaId: m.subject === "text" ? "1.4.3" : "1.4.11", selectorHint: m.selector };
+      acc.unexplored.push({ finding, page, address: pageAddressOf(doc), identity: identities.get(el), lacks: "visual" });
+    }
+  } else if (doc.signals?.axe?.contrast?.some((c) => c.result === "undecided")) {
+    // No computed style to measure from, and axe says itself that it could not decide.
+    open.add("rendered-contrast");
+  }
+  if (open.size) acc.unmeasured.set(page, new Set([...(acc.unmeasured.get(page) ?? []), ...open]));
+}
+
+/** Why a contrast criterion stays open although nothing failed: an element has no ratio. */
+function unmeasuredReason(sc: string, acc: Accum): string | undefined {
+  const rules = renderedRulesFor(sc);
+  if (![...acc.unmeasured.values()].some((ids) => rules.some((id) => ids.has(id)))) return undefined;
+  const where = Object.entries(acc.contrast).flatMap(([page, s]) =>
+    s.unmeasured.filter((m) => rules.includes(contrastRuleOf(m))).map((m) => `${m.selector} (${page}: ${m.unresolved})`),
+  );
+  const shown = [...new Set(where)].slice(0, 8);
+  const listed = shown.length ? ` Not measured: ${shown.join(", ")}${where.length > shown.length ? `, and ${where.length - shown.length} more` : ""}.` : "";
+  return `A contrast could not be measured, so this criterion is neither failed nor conforming yet.${listed} Read the colours on the displayed page and rule on them.`;
+}
+
 /** Why a criterion stays open although nothing failed: the content that would fail it is in the
  *  page and no captured state shows it. Names it, so somebody can go and open it. */
 function unexploredReason(sc: string, acc: Accum): string | undefined {
@@ -605,7 +664,7 @@ function unexploredReason(sc: string, acc: Accum): string | undefined {
   if (!where.length) return undefined;
   const shown = where.slice(0, 8);
   const rest = where.length - shown.length;
-  return `Content that would fail this criterion is in the page but exposed by no captured state, so it is neither a failure nor a conformity yet: ${shown.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}. Capture the state that shows it (an opened dialog, an unfolded panel, another viewport) and audit again.`;
+  return `Content that would fail this criterion, or that could not be measured, is in the page but exposed by no captured state, so it is neither a failure nor a conformity yet: ${shown.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}. Capture the state that shows it (an opened dialog, an unfolded panel, another viewport) and audit again.`;
 }
 
 /** Fold one parsed document into the accumulator, then let it be GC'd. When a
@@ -723,6 +782,7 @@ export function foldDoc(acc: Accum, doc: Doc, graph?: DepGraph): void {
       for (const id of subjectsPresentIn(doc, own)) own.add(id);
       acc.pageSubjects.set(pageId, own);
     }
+    if (!placeholder) recordContrasts(acc, doc, pageId);
     for (const ruleId of placeholder ? [] : renderedRulesRan(doc.signals)) {
       const seen = acc.renderedRan.get(ruleId) ?? new Set<string>();
       seen.add(pageId);
@@ -781,7 +841,7 @@ export function foldDoc(acc: Accum, doc: Doc, graph?: DepGraph): void {
       if (!placeholder) acc.axeRan.add(pageId);
       if (axe.engine) acc.axeEngines.push(axe.engine);
       for (const sc of Object.keys(AXE_DECIDES)) acc.renderedScs.add(sc);
-      for (const f of axeFindings(axe.violations ?? [], doc, pageId)) {
+      for (const f of axeFindings(axe.violations ?? [], doc, pageId, findings)) {
         const list = acc.byCriterion.get(f.criteriaId) ?? [];
         list.push(f);
         acc.byCriterion.set(f.criteriaId, list);
@@ -930,6 +990,7 @@ function scopeCoverage(acc: Accum): PageCoverage | undefined {
     rules: onEvery(acc.renderedRan),
     scs: onEvery(acc.probedScs),
     unexplored: acc.unexplored.map((u) => u.finding.ruleId),
+    unmeasured: [...new Set([...acc.unmeasured.values()].flatMap((ids) => [...ids]))],
   };
 }
 
@@ -971,6 +1032,7 @@ function pageCoverageOf(acc: Accum): Record<string, PageCoverage> {
       ...(rules.length ? { rules } : {}),
       ...(scs.length ? { scs } : {}),
       ...(unexplored.length ? { unexplored } : {}),
+      ...(acc.unmeasured.has(id) ? { unmeasured: [...acc.unmeasured.get(id)!].sort() } : {}),
       ...(captures.length ? { captures } : {}),
     };
   }
@@ -1101,8 +1163,12 @@ function probeFindings(probes: NonNullable<RenderSignals["probes"]>, file: strin
  *
  *  Anchored at the snapshot's own file:line 1, like the probes and for the same reason: axe
  *  measured the rendered page, and naming a source line it never read would be a citation
- *  nobody could check. `Finding.page` carries the attribution that matters. */
-function axeFindings(violations: NonNullable<NonNullable<RenderSignals["axe"]>["violations"]>, doc: Doc, page: string): Finding[] {
+ *  nobody could check. `Finding.page` carries the attribution that matters.
+ *
+ *  `color-contrast` is RECONCILED with the engine's own measure of the same element (#264): one
+ *  failure both measured is one finding, the engine's, whose record says what axe found; where
+ *  they differ, axe's finding is kept and says why the two do not conclude alike. */
+function axeFindings(violations: NonNullable<NonNullable<RenderSignals["axe"]>["violations"]>, doc: Doc, page: string, own: Finding[]): Finding[] {
   const file = doc.file;
   const out: Finding[] = [];
   for (const v of violations) {
@@ -1112,16 +1178,22 @@ function axeFindings(violations: NonNullable<NonNullable<RenderSignals["axe"]>["
     for (const n of nodes) {
       const { severity, advisory } = axeNodeTreatment(v.id, v.tags, v.impact, n.html);
       const selectorHint = n.target?.join(" ") || "document";
+      const measure = v.id === "color-contrast" ? measureForAxe(doc, n) : undefined;
+      if (measure && own.some((f) => f.contrast === measure)) continue;
+      const help = v.help ?? v.id;
+      const why = measure?.axe?.why;
+      const msg = why ? { id: "axe-contrast-disagreement", params: { help, why } } : undefined;
       out.push({
         ruleId: axeFindingRuleId(v.id, n.html, selectorHint, doc),
         criteriaId,
-        file,
+        file: doc.file,
         line: 1,
         col: 1,
         selectorHint,
         severity,
-        message: `${v.help ?? v.id} (axe: ${v.id})`,
-        remediation: "",
+        message: msg ? resolveMessage({ message: help, msg }, "en") : `${help} (axe: ${v.id})`,
+        remediation: msg ? resolveRemediation({ remediation: "", msg }, "en") : "",
+        ...(msg ? { msg, contrast: measure } : {}),
         snippet: (n.html ?? "").slice(0, 200),
         page,
         ...(advisory ? { advisory: true } : {}),
@@ -1207,7 +1279,7 @@ function finalize(acc: Accum, inputs: string[], extra: FinalizeExtra = {}): Audi
       // engine can't decide — leave it for the agent to adjudicate (`verify --manual`,
       // gated) or the `scan` tier (rendering criteria); never a silent conforming.
       status = "manual";
-      justification = unexploredReason(c.sc, acc) ?? partialProbeReason(c.sc, acc);
+      justification = unexploredReason(c.sc, acc) ?? unmeasuredReason(c.sc, acc) ?? partialProbeReason(c.sc, acc);
       residualRisks.push({ criteriaId: c.sc, reason: residualReason(c.automatability, c.sc), automatability: c.automatability });
     }
     criteria.push({
@@ -1282,6 +1354,7 @@ function finalize(acc: Accum, inputs: string[], extra: FinalizeExtra = {}): Audi
       ...(acc.pageIds.size ? { pageCoverage: pageCoverageOf(acc) } : {}),
       // Which axe-core produced the axe verdicts read from the captures. Omitted when none says.
       ...(acc.axeEngines.length ? { axe: unionAxeEngines(acc.axeEngines) } : {}),
+      ...(Object.keys(acc.contrast).length ? { contrast: { v: 1 as const, states: acc.contrast } } : {}),
     },
     guidelines,
     criteria,

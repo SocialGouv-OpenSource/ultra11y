@@ -90,8 +90,8 @@ vraiment.
 >    ligne) — le garde-fou refuse l’occurrence d’une autre page.
 > 4. **Le reliquat est explicite, jamais conforme en silence** : l’agent IA *arbitre* lui-même
 >    chaque critère *de jugement* (`verify --manual`, sous contrôle), et les critères *de rendu*
->    vont à `scan`. **Un scan propre ne conclut jamais `C`** : le contrat d’automatisation du RGAA marque ces règles comme preuves *candidates* (RGAA 3.2, 3.3, 10.4,
->    10.11, 10.12, 12.9…), si bien que le scan peut prouver une non-conformité mais que son
+>    vont à `scan`. **Un scan propre ne conclut jamais `C`** : le contrat d’automatisation du RGAA marque ces règles comme preuves *candidates* (RGAA 10.4,
+>    10.11, 10.12, 12.9…) ou partielles (un contraste mesuré insuffisant prouve 3.2 ou 3.3), si bien que le scan peut prouver une non-conformité mais que son
 >    silence ne produit que des signaux, et le critère reste « à évaluer » pour que vous
 >    l’arbitriez — ou que vous le déclariez indécidable, avec sa raison, quand son brief ne porte
 >    aucune preuve citable (un `C` sans rien à citer est refusé). Tout critère encore non prouvé
@@ -339,7 +339,8 @@ Le savoir du domaine d’abord, puis l’outillage. Lisez celle qui correspond �
   bornées et des pages authentifiées ; lisez **`references/dynamic.md`**.
 - **"Fermer les critères revenus en `needs-rendered-dom`"** → il ne leur fallait pas un meilleur
   modèle, il leur fallait un navigateur. `scan` enregistre CE QU’IL A MESURÉ à côté de chaque
-  instantané (`probes.json`, `axe.json`). **Un scan propre ne les ferme pas** : 3.2/3.3/10.4/10.11/10.12 ne portent que des règles de scan *candidates*, donc un scan
+  instantané (`probes.json`, `axe.json`). **Un scan propre ne les ferme pas** : 10.4/10.11/10.12 ne portent que des règles de scan *candidates*, et une
+  mesure de contraste ne couvre ni les textes en image ni les éléments graphiques (3.2/3.3), donc un scan
   propre les laisse « à évaluer » — le scan peut encore lever leurs non-conformités, et 10.1/12.8
   deviennent arbitrables à partir du DOM capturé. Statuez sur eux dans `verify --manual` ; là où
   un brief ne montre aucune preuve récoltée, un `C` est refusé, donc enregistrez `manual`

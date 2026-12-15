@@ -155,6 +155,10 @@ const KNOWN_GAPS = new Map<string, string>([
   ["trap 4.12-points-mouse-only evidence-missing", "#254: the judge is given the chart, not its points"],
   ["trap 4.13-points-without-name-or-state evidence-missing", "#254: the judge is given the chart, not its points"],
   ["trap 7.4-page-changes-on-choice evidence-missing", "#256: the list that loads another page is not in the evidence handed to the judge"],
+  [
+    "trap 3.2-text-under-threshold defect-missed",
+    "#264: the truth (#273, to review) counts the text of the three slides in every state; the engine charges the one this state draws and sets aside the two out of the frame (#252)",
+  ],
   ["chain generic-correction", "#269: an adjudicated defect carries « Address the reported non-conformity. »"],
   ["chain component-grouping", "#268: no ticket groups the defects of one component"],
   ["chain second-reading-complete", "#278: only the non-conformities, and the conformities ruled by an agent, are submitted"],
@@ -168,8 +172,6 @@ const HANDED_OVER = [
   "1.2-ornament-with-alt",
   "1.3-alt-is-a-file-name",
   "3.1-state-by-colour-only",
-  "3.2-text-under-threshold",
-  "3.3-dots-under-threshold",
   "4.8-chart-without-alternative",
   "6.1-read-more-without-context",
   "7.5-consent-message-silent",
@@ -270,7 +272,7 @@ describe("RGAA golden grids", () => {
     const reference = loadReference();
     const all = assertions(reference);
     // The detections #274 protects: a regression that merely leaves one open has to show.
-    const STABLE = new Set(["6.2", "7.1", "10.1", "11.13", "12.8"]);
+    const STABLE = new Set(["3.2", "3.3", "6.2", "7.1", "10.1", "11.13", "12.8"]);
 
     for (const truth of reference.truths) {
       const { variant } = truth;

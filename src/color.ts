@@ -88,6 +88,24 @@ export function contrastRatio(a: RGBA, b: RGBA): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** Source-over: the colour seen when `top` is painted on `under`. Alpha is kept, so a stack can be
+ *  composited from the top down, and the channels are NOT rounded: rounding belongs to display. */
+export function over(top: RGBA, under: RGBA): RGBA {
+  const a = top.a + under.a * (1 - top.a);
+  if (a === 0) return { r: 0, g: 0, b: 0, a: 0 };
+  const mix = (t: number, u: number): number => (t * top.a + u * under.a * (1 - top.a)) / a;
+  return { r: mix(top.r, under.r), g: mix(top.g, under.g), b: mix(top.b, under.b), a };
+}
+
+/** `#rrggbb`, the channels rounded to what a screen shows. */
+export function toHex({ r, g, b }: Pick<RGBA, "r" | "g" | "b">): string {
+  return `#${[r, g, b].map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** A ratio as it is written down: cut to two decimals, never rounded up. 4.499:1 fails 4.5:1, and
+ *  printing it « 4.50:1 » would state the opposite of the verdict beside it. */
+export const formatRatio = (ratio: number): string => (Math.floor(ratio * 100 + 1e-9) / 100).toFixed(2);
+
 /** Split an inline `style` attribute into a lowercased property → value map. */
 export function parseInlineStyle(style: string): Map<string, string> {
   const out = new Map<string, string>();

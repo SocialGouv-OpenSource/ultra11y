@@ -497,7 +497,7 @@ function evidenceOfSubject(id: string): string[] {
   if (kind === "sr") return ["sr.json"];
   if (kind === "temporalMedia") return ["media.json"];
   if (kind === "flashes") return ["media.json", FLASH];
-  if (kind === "computedColours") return ["styles.json"];
+  if (kind === "computedColours" || kind === "computedComponents") return ["styles.json"];
   if (kind === "hoverRevealed") return ["css.json", "styles.json"];
   return kind === "doctype" ? ["doctype"] : [];
 }

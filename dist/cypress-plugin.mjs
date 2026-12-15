@@ -22,6 +22,65 @@ var axName = (p) => p.ax === void 0 ? { fr: "", en: "" } : p.ax === "" ? { fr: "
   fr: ` L'arbre d'accessibilit\xE9 du navigateur ne lui donne pour nom que son placeholder (\xAB ${p.ax} \xBB).`,
   en: ` The browser's accessibility tree gives it no name but its placeholder ("${p.ax}").`
 };
+var SPECIAL_CASE = {
+  inactive: { fr: "composant inactif", en: "inactive component" },
+  "text-identified": {
+    fr: "composant identifi\xE9 par son texte, dont la limite n'est pas n\xE9cessaire",
+    en: "component identified by its text, whose boundary is not needed"
+  },
+  "browser-default": { fr: "apparence par d\xE9faut du navigateur, non modifi\xE9e", en: "browser default rendering, left unchanged" },
+  decorative: { fr: "texte d\xE9coratif", en: "decorative text" },
+  logo: { fr: "texte d'un logo", en: "text of a logo" },
+  mechanism: { fr: "m\xE9canisme de la page donnant un contraste suffisant", en: "page mechanism giving a sufficient contrast" },
+  "large-bold": {
+    fr: "texte en gras entre 18,5px et 18,66px, agrandi pour le RGAA seulement",
+    en: "bold text between 18.5px and 18.66px, large for RGAA only"
+  },
+  "same-colour": { fr: "texte de la couleur m\xEAme de son fond, donc non visible", en: "text of the very colour of its background, hence not visible" },
+  "text-shadow": { fr: "ombre port\xE9e autour du texte", en: "shadow around the text" },
+  glyph: { fr: "ic\xF4ne dont la couleur n'est pas prouv\xE9e", en: "icon whose colour is not proven" },
+  frame: { fr: "limite dessin\xE9e par un autre \xE9l\xE9ment", en: "boundary drawn by another element" }
+};
+var DIFFERS = {
+  "other-colours": { fr: "les couleurs calcul\xE9es ici atteignent le seuil", en: "the colours computed here reach the threshold" },
+  "special-case": { fr: "un cas particulier du crit\xE8re s'applique", en: "a special case of the criterion applies" },
+  "background-settled": { fr: "le fond n'a pas pu \xEAtre \xE9tabli ici", en: "the background could not be settled here" },
+  "not-reported": { fr: "axe-core n'a rien signal\xE9", en: "axe-core reported nothing" }
+};
+var PART = {
+  text: { fr: "texte", en: "text" },
+  fill: { fr: "fond du composant", en: "component fill" },
+  border: { fr: "bordure", en: "border" },
+  outline: { fr: "contour", en: "outline" },
+  shadow: { fr: "ombre", en: "shadow" },
+  glyph: { fr: "ic\xF4ne", en: "icon" },
+  frame: { fr: "cadre d'un autre \xE9l\xE9ment", en: "frame of another element" }
+};
+var RESOLVED = {
+  opaque: { fr: "fond opaque", en: "opaque background" },
+  composited: { fr: "couleurs compos\xE9es avec les transparences", en: "colours composited through the transparencies" },
+  screenshot: { fr: "fond lu sur la capture d'\xE9cran", en: "background read on the screenshot" }
+};
+var values = (p, lang) => {
+  const size = p.size === void 0 ? "" : lang === "fr" ? `, ${p.size}px, graisse ${p.weight}` : `, ${p.size}px, weight ${p.weight}`;
+  const how = RESOLVED[String(p.resolved)]?.[lang];
+  return `${PART[String(p.part)]?.[lang] ?? p.part} ${p.fg} ${lang === "fr" ? "sur" : "on"} ${p.bg}${size}${how ? `, ${how}` : ""}`;
+};
+var confronted = (p, lang) => {
+  if (p.axeUndecided !== void 0) return lang === "fr" ? `axe-core n'a pas pu trancher (${p.axeUndecided})` : `axe-core could not decide (${p.axeUndecided})`;
+  if (p.axe === void 0) return "";
+  return p.axe === "not-reported" ? DIFFERS["not-reported"][lang] : `${lang === "fr" ? "axe-core rel\xE8ve un \xE9chec" : "axe-core reports a failure"}: ${DIFFERS[String(p.axe)]?.[lang] ?? p.axe}`;
+};
+function contrastDetail(p, lang) {
+  if (p.fg === void 0) return "";
+  const doubt = p.exception === void 0 ? "" : SPECIAL_CASE[p.exception]?.[lang];
+  const axe = confronted(p, lang);
+  return [
+    ` ${lang === "fr" ? "Mesur\xE9" : "Measured"}: ${values(p, lang)}.`,
+    doubt ? lang === "fr" ? ` \xC0 v\xE9rifier, un cas particulier peut s'appliquer : ${doubt}.` : ` To check, a special case may apply: ${doubt}.` : "",
+    axe ? ` ${axe[0].toUpperCase()}${axe.slice(1)}.` : ""
+  ].join("").replace(/(Mesuré|échec):/g, "$1 :");
+}
 var MSG_CATALOG = {
   // ---- Document rules (src/rules/pdf.ts) ----
   "pdf-untagged": {
@@ -488,8 +547,8 @@ var MSG_CATALOG = {
   // computed style, or a region of the screenshot. An auditor can go and re-check either.
   "rendered-contrast": {
     message: {
-      fr: (p) => `Contraste insuffisant au rendu : ratio ${p.ratio}:1 entre le texte et son fond effectif (minimum ${p.min}:1 pour du texte ${p.textSize === "large" ? "large" : "normal"}).`,
-      en: (p) => `Insufficient contrast at render: ${p.ratio}:1 between the text and its effective background (minimum ${p.min}:1 for ${p.textSize === "large" ? "large" : "normal"} text).`
+      fr: (p) => `Contraste insuffisant au rendu : ratio ${p.ratio}:1 entre le texte et son fond effectif (minimum ${p.min}:1 pour du texte ${p.textSize === "large" ? "large" : "normal"}).${contrastDetail(p, "fr")}`,
+      en: (p) => `Insufficient contrast at render: ${p.ratio}:1 between the text and its effective background (minimum ${p.min}:1 for ${p.textSize === "large" ? "large" : "normal"} text).${contrastDetail(p, "en")}`
     },
     remediation: {
       fr: (p) => `Assombrissez le texte ou \xE9claircissez le fond pour atteindre au moins ${p.min}:1 (mesur\xE9 sur les styles calcul\xE9s de la page rendue).`,
@@ -498,12 +557,22 @@ var MSG_CATALOG = {
   },
   "rendered-contrast-pixel": {
     message: {
-      fr: (p) => `Contraste insuffisant mesur\xE9 sur la capture d'\xE9cran : ratio ${p.ratio}:1 (minimum ${p.min}:1 pour du texte ${p.textSize === "large" ? "large" : "normal"}). Le fond vient d'une image ou d'un d\xE9grad\xE9, invisible aux styles calcul\xE9s.`,
-      en: (p) => `Insufficient contrast measured on the screenshot: ${p.ratio}:1 (minimum ${p.min}:1 for ${p.textSize === "large" ? "large" : "normal"} text). The background comes from an image or gradient, which computed styles cannot express.`
+      fr: (p) => `Contraste insuffisant mesur\xE9 sur la capture d'\xE9cran : ratio ${p.ratio}:1 (minimum ${p.min}:1 pour du texte ${p.textSize === "large" ? "large" : "normal"}). Le fond vient d'une image, d'un d\xE9grad\xE9 ou d'un autre \xE9l\xE9ment, invisible aux styles calcul\xE9s.${contrastDetail(p, "fr")}`,
+      en: (p) => `Insufficient contrast measured on the screenshot: ${p.ratio}:1 (minimum ${p.min}:1 for ${p.textSize === "large" ? "large" : "normal"} text). The background comes from an image, a gradient or another element, which computed styles cannot express.${contrastDetail(p, "en")}`
     },
     remediation: {
       fr: (p) => `Garantissez au moins ${p.min}:1 sur toute la zone : ajoutez un fond opaque sous le texte, un voile, ou une ombre port\xE9e. Le fond a \xE9t\xE9 mesur\xE9 sur les pixels de la zone occup\xE9e par le texte.`,
       en: (p) => `Guarantee at least ${p.min}:1 across the whole area: add an opaque backing behind the text, a scrim, or a text shadow. The background was measured on the pixels of the text's own box.`
+    }
+  },
+  "axe-contrast-disagreement": {
+    message: {
+      fr: (p) => `${p.help} (axe : color-contrast). ultra11y ne conclut pas comme axe-core sur cet \xE9l\xE9ment : ${DIFFERS[String(p.why)]?.fr ?? p.why}.`,
+      en: (p) => `${p.help} (axe: color-contrast). ultra11y does not conclude like axe-core on this element: ${DIFFERS[String(p.why)]?.en ?? p.why}.`
+    },
+    remediation: {
+      fr: () => `Relevez les deux couleurs r\xE9ellement affich\xE9es sur l'\xE9l\xE9ment, puis corrigez-les si leur contraste est sous le seuil.`,
+      en: () => `Read the two colours actually displayed on the element, then fix them if their contrast is below the threshold.`
     }
   },
   "rendered-link-colour-only": {
@@ -518,8 +587,8 @@ var MSG_CATALOG = {
   },
   "rendered-nontext-contrast": {
     message: {
-      fr: (p) => `Limite du composant <${p.control}> non perceptible : ni son fond (${p.ratio}:1 avec l'environnement) ni sa bordure n'atteignent 3:1 \u2014 rien n'indique visuellement o\xF9 commence le champ.`,
-      en: (p) => `The <${p.control}> boundary is not perceivable: neither its fill (${p.ratio}:1 against its surroundings) nor its border reaches 3:1 \u2014 nothing shows visually where the control begins.`
+      fr: (p) => `Limite du composant <${p.control}> non perceptible : rien de ce qu'il dessine (fond, bordure, contour, ic\xF4ne) n'atteint 3:1 ; le mieux contrast\xE9 est \xE0 ${p.ratio}:1.${contrastDetail(p, "fr")}`,
+      en: (p) => `The <${p.control}> boundary is not perceivable: nothing it draws (fill, border, outline, icon) reaches 3:1; the best contrasted part is at ${p.ratio}:1.${contrastDetail(p, "en")}`
     },
     remediation: {
       fr: () => `Donnez au composant une bordure visible contrastant \xE0 3:1 avec le fond environnant, ou un fond distinct du fond environnant \xE0 3:1. Un box-shadow ou un outline visible conviennent aussi.`,

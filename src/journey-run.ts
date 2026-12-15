@@ -454,6 +454,7 @@ async function capture(page: Any, axe: AxeEngine, lang: Lang): Promise<RunnerOut
     url: page.url() as string,
     violations,
     axe: axeRun.engine,
+    ...(axeRun.contrast ? { axeContrast: axeRun.contrast } : {}),
     reflow: probes.reflow,
     focusVisible: probes.focusVisible,
     ...(probes.focusObscured ? { focusObscured: probes.focusObscured } : {}),

@@ -36,6 +36,7 @@ import {
   recordDocumentPages,
   storeDocument,
 } from "../document-store.js";
+import type { AxeContrast } from "../types.js";
 import { type AxeEngine, type AxeEngineInfo, resolveAxeEngine, runAxe } from "../axe-engine.js";
 import { runLiveProbes } from "../probes.js";
 import {
@@ -242,7 +243,7 @@ async function runAxePass(
   page: PlaywrightPage,
   mode: boolean | "auto" | undefined,
   lang: CheckLang,
-): Promise<{ ran: true; violations: unknown[]; engine: AxeEngineInfo } | undefined> {
+): Promise<{ ran: true; violations: unknown[]; engine: AxeEngineInfo; contrast?: AxeContrast[] } | undefined> {
   if (mode === false) return undefined;
   const demanded = mode === true;
   let engine: AxeEngine;
@@ -258,7 +259,7 @@ async function runAxePass(
   }
   try {
     const res = await runAxe(engine, page, "playwright");
-    return { ran: true, violations: res.violations, engine: res.engine };
+    return { ran: true, violations: res.violations, engine: res.engine, ...(res.contrast ? { contrast: res.contrast } : {}) };
   } catch (e) {
     // Loud, for the same reason a failed probe is: a swallowed failure is indistinguishable
     // from a clean page, and the criteria simply stay to assess with nobody able to tell why.

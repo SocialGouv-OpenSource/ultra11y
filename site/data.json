@@ -74,17 +74,17 @@
     "tests": {
       "total": 258,
       "static": 32,
-      "rendered": 5,
-      "judgment": 221,
-      "decidable": 37
+      "rendered": 10,
+      "judgment": 216,
+      "decidable": 42
     },
     "levels": {
       "det": 2,
-      "nc": 25,
-      "hint": 27,
+      "nc": 27,
+      "hint": 25,
       "llm": 52
     },
-    "provable": 27,
+    "provable": 29,
     "deterministic": [
       "8.3",
       "8.5"
@@ -128,8 +128,8 @@
     {
       "key": "rendered",
       "touched": 6,
-      "decisive": 1,
-      "signalOnly": 5
+      "decisive": 3,
+      "signalOnly": 3
     },
     {
       "key": "pack",
@@ -363,19 +363,22 @@
       "id": "3.2",
       "theme": 3,
       "title": "Dans chaque page web, le contraste entre la couleur du texte et la couleur de son arrière-plan est-il suffisamment élevé (hors cas particuliers) ?",
-      "level": "hint",
+      "level": "nc",
       "sources": [
         "static",
         "axe",
         "rendered"
       ],
-      "decisiveSources": [],
-      "decisive": [],
+      "decisiveSources": [
+        "rendered"
+      ],
+      "decisive": [
+        "rendered-contrast"
+      ],
       "signals": [
         "axe:color-contrast",
         "axe:color-contrast-enhanced",
         "contrast-literal",
-        "rendered-contrast",
         "rendered-contrast-pixel"
       ],
       "advisory": [],
@@ -385,15 +388,17 @@
       "id": "3.3",
       "theme": 3,
       "title": "Dans chaque page web, les couleurs utilisées dans les composants d’interface ou les éléments graphiques porteurs d’informations sont-elles suffisamment contrastées (hors cas particuliers) ?",
-      "level": "hint",
+      "level": "nc",
       "sources": [
         "rendered"
       ],
-      "decisiveSources": [],
-      "decisive": [],
-      "signals": [
+      "decisiveSources": [
+        "rendered"
+      ],
+      "decisive": [
         "rendered-nontext-contrast"
       ],
+      "signals": [],
       "advisory": [],
       "tests": 4
     },

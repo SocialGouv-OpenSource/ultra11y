@@ -23,7 +23,7 @@ describe("RGAA test-level automation contract", () => {
       static: tiers.filter((tier) => tier === "static").length,
       rendered: tiers.filter((tier) => tier === "rendered").length,
       judgment: tiers.filter((tier) => tier === "judgment").length,
-    }).toEqual({ static: 32, rendered: 5, judgment: 221 });
+    }).toEqual({ static: 32, rendered: 10, judgment: 216 });
     expect(pack.criteria.filter((criterion) => Object.values(criterion.automation!.tests).includes("judgment"))).toHaveLength(91);
   });
 
@@ -39,8 +39,8 @@ describe("RGAA test-level automation contract", () => {
     const readme = readFileSync(join(process.cwd(), "README.md"), "utf8");
     // The README is in French; these are the automation figures it quotes.
     expect(readme).toContain("32 tests `static` sur 23 critères");
-    expect(readme).toContain("5 tests `rendered` sur 5 critères");
-    expect(readme).toContain("221 tests `judgment` sur 91 critères");
+    expect(readme).toContain("10 tests `rendered` sur 7 critères");
+    expect(readme).toContain("216 tests `judgment` sur 91 critères");
     expect(readme).toContain("104 critères sur 106 demandent un arbitrage pour obtenir `C`");
   });
 
@@ -96,6 +96,11 @@ describe("RGAA test-level automation contract", () => {
       { test: "1.2.1", tier: "static", rules: ["img-alt-missing-decorative"] },
       { test: "1.9.1", tier: "static", rules: ["figure-caption-unassociated"] },
       { test: "2.1.1", tier: "static", rules: ["axe:frame-title", "iframe-title-missing"] },
+      { test: "3.2.1", tier: "rendered", rules: ["rendered-contrast"] },
+      { test: "3.2.2", tier: "rendered", rules: ["rendered-contrast"] },
+      { test: "3.2.3", tier: "rendered", rules: ["rendered-contrast"] },
+      { test: "3.2.4", tier: "rendered", rules: ["rendered-contrast"] },
+      { test: "3.3.1", tier: "rendered", rules: ["rendered-nontext-contrast"] },
       { test: "5.7.2", tier: "static", rules: ["table-scope-invalid"] },
       { test: "5.7.3", tier: "static", rules: ["table-scope-invalid"] },
       { test: "5.7.4", tier: "static", rules: ["headers-attr-dangling"] },

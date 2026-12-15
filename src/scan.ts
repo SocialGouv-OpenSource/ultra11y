@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type {
   AuditResult,
+  AxeContrast,
   AxeEngineInfo,
   DocumentAudit,
   DynamicEngine,
@@ -70,6 +71,8 @@ export interface RunnerOutput {
   violations: { id: string; impact: string | null; help: string; tags?: string[]; nodes: { target: string[]; html: string }[] }[];
   /** The axe-core build that produced `violations` (src/axe-engine.ts). */
   axe?: AxeEngineInfo;
+  /** What its `color-contrast` failed or could not decide, with axe's values. */
+  axeContrast?: AxeContrast[];
   /** `widening`: the outermost boxes wider than the viewport, when the producer looked. */
   reflow: { horizontalScroll: boolean; width?: number; widening?: ProbeHit[]; clipped?: ReflowClipped };
   // Residual-criteria probes — populated by the local runtime (scan-local.ts). Optional so
@@ -273,7 +276,7 @@ export function writeRunnerSnapshot(
       // `ran: true` is the axe counterpart of `probed`: the pass happened, so its silence on
       // the criteria AXE_DECIDES is usable. A RunnerOutput always carries `violations` because
       // a runner always runs axe — that is the one instrument neither runtime skips.
-      axe: { violations: out.violations, ran: true, ...(out.axe ? { engine: out.axe } : {}) },
+      axe: { violations: out.violations, ran: true, ...(out.axe ? { engine: out.axe } : {}), ...(out.axeContrast ? { contrast: out.axeContrast } : {}) },
       // What the page's scripts did during the capture window (#190). Written whatever it says —
       // `collected: "none"` included: a producer that looked and could not is not one that never
       // looked. The journey runner (#189) goes through this same function, so it only has to set
@@ -737,6 +740,20 @@ export function mergeSnapshotAudit(base: AuditResult, snap: AuditResult): AuditR
     pageSubjects[page] = [...new Set([...(pageSubjects[page] ?? []), ...subjects])].sort();
   }
   if (Object.keys(pageSubjects).length) merged.scope.pageSubjects = pageSubjects;
+  // THE SAME TEXT IS NOT COUNTED TWICE (#264). The scan folds axe's live `color-contrast` hits
+  // before the snapshot of the same page is audited; that audit confronts each hit with the
+  // engine's own measure, so its account of the page replaces the bare one.
+  const reread = new Set(
+    Object.entries(snap.scope.pageCoverage ?? {})
+      .filter(([, c]) => c.axe)
+      .map(([id]) => id),
+  );
+  const pageIdOf = (f: Finding): string => f.page ?? (base.scope.sample?.pages ?? []).find((p) => p.url === f.file)?.id ?? pageIdFor(f.file);
+  const superseded = (f: Finding): boolean => f.ruleId === "axe:color-contrast" && reread.has(pageIdOf(f));
+  merged.findings = merged.findings.filter((f) => !superseded(f));
+  for (const c of merged.criteria) c.findings = c.findings.filter((f) => !superseded(f));
+  const contrasts = { ...base.scope.contrast?.states, ...snap.scope.contrast?.states };
+  if (Object.keys(contrasts).length) merged.scope.contrast = { v: 1, states: contrasts };
   const seenFindings = new Set(merged.findings.map(portableFindingId));
   // The base was a SOURCE audit; the snapshot audit is the run that actually read the pages.
   // Deep-copying only the base's scope would throw that evidence away and downgrade genuinely

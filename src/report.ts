@@ -9,6 +9,9 @@ import { dirname, join, relative } from "node:path";
 import type {
   AuditResult,
   Auditor,
+  ContrastMeasure,
+  ContrastScope,
+  ContrastTally,
   DecidedBy,
   Finding,
   JourneyScope,
@@ -25,7 +28,7 @@ import { isAdjudicated } from "./types.js";
 import { guidelineTitle, scTitle } from "./wcag.js";
 import { prdUnits, partitionUnits, type PrdUnit } from "./prd.js";
 import { auditorUnitModel, globalStatement, renderAuditorUnit, type AuditorCropLookup } from "./auditor.js";
-import { resolveMessage, resolveRemediation } from "./messages.js";
+import { contrastCause, resolveMessage, resolveRemediation } from "./messages.js";
 import {
   basisLabel,
   derivePages,
@@ -357,6 +360,14 @@ const L = {
         : origin === "unpinned"
           ? "copie d'ultra11y, mais pas à la version épinglée"
           : "copie du projet audité — celle d'ultra11y n'était pas résolvable",
+    contrasts: "Contrastes mesurés au rendu",
+    contrastTally: (subject: "text" | "component", t: ContrastTally) =>
+      `${subject === "text" ? "textes" : "composants"} : ${t.pass} suffisant(s), ${t.fail} insuffisant(s), ${t.exempt} hors du critère (cas particulier), ${t.unmeasured} non mesuré(s)`,
+    contrastOpenTitle: "Contrastes non mesurés",
+    contrastOpen:
+      "Le moteur n'a pas pu établir les deux couleurs de ces éléments. Aucune valeur n'est estimée et aucune conformité n'en est déduite : relevez les couleurs sur la page affichée.",
+    contrastSubject: { text: "texte", component: "composant" },
+    contrastMore: (n: number) => `et ${n} autre(s), dont la liste complète par état est dans l'audit JSON (\`scope.contrast\`)`,
     axeMixed:
       "Plusieurs versions d'axe-core ont produit les verdicts axe de cet audit : d'un niveau à l'autre, leurs résultats ne sont pas strictement comparables.",
     annexRetiredTitle: "K. Constats retirés — historique",
@@ -666,6 +677,14 @@ const L = {
         : origin === "unpinned"
           ? "ultra11y's own copy, but not at the pinned version"
           : "the audited project's copy — ultra11y's own was not resolvable",
+    contrasts: "Contrasts measured at render",
+    contrastTally: (subject: "text" | "component", t: ContrastTally) =>
+      `${subject === "text" ? "texts" : "components"}: ${t.pass} sufficient, ${t.fail} insufficient, ${t.exempt} outside the criterion (special case), ${t.unmeasured} not measured`,
+    contrastOpenTitle: "Contrasts not measured",
+    contrastOpen:
+      "The engine could not settle the two colours of these elements. No value is estimated and no conformity is drawn from them: read the colours on the displayed page.",
+    contrastSubject: { text: "text", component: "component" },
+    contrastMore: (n: number) => `and ${n} more; the audit JSON lists them per state (\`scope.contrast\`)`,
     axeMixed: "More than one axe-core version produced this audit's axe verdicts: from one tier to another, their results are not strictly comparable.",
     annexRetiredTitle: "K. Withdrawn findings — history",
     retiredNote: "These findings were reported, then withdrawn: they enter no total and no section of this report.",
@@ -1709,6 +1728,34 @@ function renderDocuments(r: AuditResult, lang: Lang): string[] {
   return out;
 }
 
+const contrastTotals = (scope: ContrastScope, subject: ContrastMeasure["subject"]): ContrastTally => {
+  const total: ContrastTally = { pass: 0, fail: 0, exempt: 0, unmeasured: 0 };
+  for (const state of Object.values(scope.states)) for (const k of Object.keys(total) as (keyof ContrastTally)[]) total[k] += state[subject][k];
+  return total;
+};
+
+const OPEN_CONTRASTS_SHOWN = 30;
+
+/** The elements whose contrast stays unknown (#264): which, why, and in which captured states. */
+function renderOpenContrasts(
+  scope: ContrastScope | undefined,
+  lang: Lang,
+  s: { contrastOpenTitle: string; contrastOpen: string; contrastSubject: Record<ContrastMeasure["subject"], string>; contrastMore: (n: number) => string },
+): string[] {
+  const rows = new Map<string, string[]>();
+  for (const [state, { unmeasured }] of Object.entries(scope?.states ?? {}))
+    for (const m of unmeasured) {
+      const row = `- \`${m.selector}\` (${s.contrastSubject[m.subject]}) : ${contrastCause(m.unresolved ?? "colour-syntax", lang)}`;
+      const states = rows.get(row) ?? [];
+      if (!states.includes(state)) states.push(state);
+      rows.set(row, states);
+    }
+  if (!rows.size) return [];
+  const shown = [...rows].slice(0, OPEN_CONTRASTS_SHOWN).map(([row, states]) => `${row} (${states.join(", ")})`);
+  const rest = rows.size - shown.length;
+  return [`## ${s.contrastOpenTitle}`, "", `> ${s.contrastOpen}`, "", ...shown, ...(rest > 0 ? [`- ${s.contrastMore(rest)}`] : []), ""];
+}
+
 function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   const s = L[lang];
   const reportFile = reportFileName(opts.standard, r.date);
@@ -1993,6 +2040,8 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   // `axe-core@<version> (…)`, never `<version> —`: `check` reads "<x.y.z> —" as a cited criterion.
   for (const e of r.scope.axe ?? [])
     ax.push(`- **${s.axeEngine}** : \`axe-core@${e.version}\` (${s.axeOrigin(e.origin)}${e.runner ? ` ; ${e.runner.split(",").join(", ")}` : ""})`);
+  for (const subject of r.scope.contrast ? (["text", "component"] as const) : [])
+    ax.push(`- **${s.contrasts}** : ${s.contrastTally(subject, contrastTotals(r.scope.contrast!, subject))}`);
   const automation = automationOverview(opts.standard);
   if (automation) {
     ax.push(
@@ -2028,6 +2077,8 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   if (r.scope.captures) ax.push(`> ✅ ${s.captures(r.scope.captures.files)}`, "");
   if (r.scope.captureCoverage?.blindSpots.length) ax.push(`> ⚠️ ${s.blindSpots(r.scope.captureCoverage.blindSpots.length)}`, "");
   if (new Set((r.scope.axe ?? []).map((e) => e.version)).size > 1) ax.push(`> ⚠️ ${s.axeMixed}`, "");
+
+  ax.push(...renderOpenContrasts(r.scope.contrast, lang, s));
 
   // A. every non-conformity with its occurrence checklist — the lines `verify` adjudicates.
   ax.push(`## ${s.annexNcTitle}`, "");
