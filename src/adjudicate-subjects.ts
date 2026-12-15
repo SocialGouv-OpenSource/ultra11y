@@ -41,6 +41,8 @@ import type { Evidence } from "./adjudicate.js";
 import { AXE_WCAG } from "./axe-map.js";
 import { accessibleName, isDisplayHidden, isPresentational, labelledbyResolvesEmpty, visibleLabelText } from "./name.js";
 import { enclosingControl, namesItself } from "./rules/images.js";
+import { type ContentZone, type Shown, contentZones, landmarkRole, landmarkZones, shownIn, shownMainTags } from "./landmarks.js";
+import { doctypeOf } from "./rules/mandatory.js";
 import { computedTextPairs, renderedRulesFor, renderedRulesRan } from "./rules/rendered.js";
 import { rendersNativeLink } from "./rules/rule.js";
 import { consentContainerOf, consentNote } from "./consent.js";
@@ -140,6 +142,41 @@ function h(doc: Doc, el: El, note: string, cls?: string, markupExtra?: string[])
     markup: markupOf(el, markupExtra),
   };
 }
+
+/** How an element stands in the state that was read, for the structure and zone inventories. */
+const SHOWN: Record<Shown, string> = {
+  yes: "visible in this state",
+  no: "hidden in this state",
+  unknown: "not hidden by the markup (a stylesheet may hide it: the source does not say)",
+};
+
+/** What 12.6.1 accepts, as found around one zone. The CLASS keeps which mechanisms there are,
+ *  with their text except for the main zone, whose heading differs on every page. */
+function zoneMechanisms(doc: Doc, z: ContentZone): { note: string; cls: string } {
+  const role = landmarkRole(doc, z.el);
+  const found: string[] = [];
+  const kinds: string[] = [];
+  const add = (kind: string, text: string): void => {
+    found.push(`${kind}${text}`);
+    kinds.push(z.kind === "main" ? kind : `${kind}${text}`);
+  };
+  if (z.landmark) add(`landmark "${role}"`, "");
+  if (z.heading) add("heading", ` "${t(z.heading, 40)}"`);
+  if (z.button)
+    add(
+      "button just before it",
+      ` "${t(z.button.el, 30) || (attr(z.button.el, "aria-label") ?? "")}"${z.button.controls ? " (aria-controls points to the zone)" : " (does it hide the zone?)"}`,
+    );
+  if (z.skipLink) add("skip link just before it", ` "${t(z.skipLink, 40)}"`);
+  if (z.accessLinks[0]) add("in-page link to it", ` "${t(z.accessLinks[0], 40)}" (visible, or visible on focus?)`);
+  return { note: found.length ? found.join(", ") : "NONE of the five found in the markup", cls: kinds.join(",") || "none" };
+}
+
+/** In-page links: the skip links and quick access links of 12.6, 12.7 and WCAG 2.4.1. */
+const inPageLinks = (d: Doc): Harvested[] =>
+  elementsByTag(d, "a")
+    .filter((e) => (attr(e, "href") ?? "").startsWith("#"))
+    .map((e) => h(d, e, `in-page link (skip link?) text="${t(e, 40)}" href="${attr(e, "href")}"`, `skiplink|${t(e, 40)}|${attr(e, "href")}`));
 
 /** A document-level anchor, for signals that have no element to hang on (a source import, a
  *  stylesheet rule, a doctype). Anchored at a real line so grounding can still resolve it. */
@@ -1548,7 +1585,7 @@ export const SUBJECTS: Record<string, Subject> = {
   // Landmarks and the navigation structure that lets a user bypass repeated blocks.
   landmarks: (docs) =>
     docs.flatMap((d) => [
-      ...elementsByTag(d, "header", "nav", "main", "footer", "aside", "form", "section")
+      ...elementsByTag(d, "header", "nav", "main", "footer", "aside", "form", "section", "search")
         .concat(d.elements.filter((e) => ["banner", "navigation", "main", "contentinfo", "complementary", "search", "region"].includes(attr(e, "role") ?? "")))
         .filter((e, i, a) => a.indexOf(e) === i)
         .map((e) =>
@@ -1559,10 +1596,79 @@ export const SUBJECTS: Record<string, Subject> = {
             `landmark|${e.tag}|${attr(e, "role") ?? ""}|${attr(e, "aria-label") ?? ""}`,
           ),
         ),
-      ...elementsByTag(d, "a")
-        .filter((e) => (attr(e, "href") ?? "").startsWith("#"))
-        .map((e) => h(d, e, `in-page link (skip link?) text="${t(e, 40)}" href="${attr(e, "href")}"`, `skiplink|${t(e, 40)}|${attr(e, "href")}`)),
+      ...inPageLinks(d),
     ]),
+
+  // RGAA 9.2 — the document's structure TAGS, and only the tags: an ARIA wrapper is listed as what
+  // it is, so that nobody counts role="main" as a second <main>.
+  structureTags: (docs) =>
+    docs.flatMap((d) => {
+      const shown = shownIn(d);
+      const tags = ["header", "nav", "main", "footer"];
+      const els = elementsByTag(d, ...tags);
+      const out = els.map((e) => {
+        const inside = ancestors(e).find((a) => [...tags, "article", "aside", "section"].includes(a.tag));
+        const links = e.tag === "nav" ? `, ${elementsByTag(d, "a").filter((a) => ancestors(a).includes(e)).length} link(s)` : "";
+        const name = attr(e, "aria-label") ? ` aria-label="${attr(e, "aria-label")}"` : "";
+        const place = inside ? `inside <${inside.tag}>` : "at page level";
+        return h(d, e, `<${e.tag}> tag${name}, ${place}${links} — ${SHOWN[shown(e)]}`, `structure|${e.tag}|${name}|${place}|${shown(e)}`);
+      });
+      const native: Record<string, string> = { banner: "header", navigation: "nav", main: "main", contentinfo: "footer" };
+      for (const e of d.elements) {
+        const tag = native[(attr(e, "role") ?? "").trim().toLowerCase()];
+        if (!tag || e.tag === tag) continue;
+        out.push(
+          h(
+            d,
+            e,
+            `<${e.tag} role="${attr(e, "role")}"> — an ARIA role, not a <${tag}> tag: it neither replaces nor doubles one — ${SHOWN[shown(e)]}`,
+            `structure-role|${e.tag}|${attr(e, "role")}|${shown(e)}`,
+          ),
+        );
+      }
+      const body = elementsByTag(d, "body")[0];
+      if (body) {
+        const mains = shownMainTags(d, shown);
+        const count = tags.map((tag) => `<${tag}> ${els.filter((e) => e.tag === tag).length}`).join(", ");
+        const which = mains.length > 1 ? ` (${mains.map((m) => selectorFor(m.el)).join(", ")})` : "";
+        const note = `structure tags of the page: ${count}; <main> tags not hidden: ${mains.length}${which}; doctype: ${doctypeOf(d) || "none found"}`;
+        out.push(h(d, body, note, `structure-count|${note}`));
+      }
+      return out;
+    }),
+
+  // RGAA 12.6 — the zones it names, each with what 12.6.1 accepts for it: any ONE of a landmark, a
+  // heading, a hide button, a skip link, a quick access link. Including the search with no
+  // landmark at all, which no list of landmarks could show, and the zones this state hides.
+  contentZones: (docs) =>
+    docs.flatMap((d) => {
+      const zones = contentZones(d);
+      const shown = shownIn(d);
+      const out = zones.map((z) => {
+        const { note, cls } = zoneMechanisms(d, z);
+        const what = z.landmark ? `${z.kind} zone` : `${z.kind} zone with no landmark`;
+        const name = z.name === undefined ? "no name" : `name "${z.name.slice(0, 60)}"`;
+        const twins = z.twins.length ? `; the same zone is also exposed by ${z.twins.map(selectorFor).join(", ")} (redundant, not a failure)` : "";
+        return h(
+          d,
+          z.el,
+          `${what}: <${z.el.tag}>, ${name}, ${SHOWN[z.shown]}; 12.6.1: ${note}${twins}`,
+          `zone|${what}|${z.el.tag}|${z.name ?? ""}|${z.shown}|${cls}|${z.twins.length}`,
+        );
+      });
+      const body = elementsByTag(d, "body")[0];
+      if (body) {
+        const kinds = ["banner", "navigation", "main", "contentinfo", "search"] as const;
+        const count = kinds.map((kind) => {
+          const distinct = landmarkZones(d, kind, shown).length + zones.filter((z) => z.kind === kind && !z.landmark && z.shown !== "no").length;
+          const hidden = zones.filter((z) => z.kind === kind && z.shown === "no").length;
+          return `${kind} ${distinct}${hidden ? ` (+${hidden} hidden)` : ""}`;
+        });
+        const note = `zones of the page: ${count.join(", ")} — a kind at 0 may still be there with neither tag nor role: look for it on the page`;
+        out.push(h(d, body, note, `zone-count|${note}`));
+      }
+      return [...out, ...inPageLinks(d)];
+    }),
 
   // Every mechanism that leads to a page — the subject of "multiple ways".
   navMechanisms: (docs) =>
@@ -3356,7 +3462,9 @@ export const PACK_SUBJECTS: Record<string, Record<string, string[]>> = {
     // Theme 9 — structure.
     // The outline only: `headings` also carries labels, legends and captions for WCAG 2.4.6.
     "9.1": ["headingOutline"],
-    "9.2": ["landmarks"],
+    // 9.2 counts structure TAGS, 12.6 asks what reaches or skips a ZONE: one list for both was how
+    // a redundant landmark came to be charged on 9.2 (#250).
+    "9.2": ["structureTags"],
     "9.3": ["lists"],
     "9.4": ["quotes"],
     // Theme 11 — forms.
@@ -3384,7 +3492,7 @@ export const PACK_SUBJECTS: Record<string, Record<string, string[]>> = {
     "12.4": ["repeatedBlocks", "navMechanisms"],
     // The search engine is the criterion's subject, and `navMechanisms` is what finds it.
     "12.5": ["repeatedBlocks", "navMechanisms"],
-    "12.6": ["landmarks"],
+    "12.6": ["contentZones"],
     "12.7": ["landmarks"],
     "12.8": ["focusOrder", "tabOrder"],
     "12.9": ["focusables", "rendered:2.1.2", "pointerHandlers", "tabOrder"],

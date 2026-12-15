@@ -641,6 +641,7 @@ const RULE_SC_COVERAGE = {
     "fieldset-legend-missing", "data-table-no-headers", "table-caption-missing",
     "layout-table-data-markup", "heading-order-skip", "h1-missing", "h1-multiple", "list-structure", "dl-structure",
     "empty-heading", "label-for-dangling", "missing-main-landmark", "multiple-main-landmark",
+    "rendered-multiple-main", "landmark-redundant",
     "sortable-header-no-aria-sort", "nav-landmark-missing", "nav-landmark-unnamed", "aria-required-parent",
     "headers-attr-dangling", "th-no-data-cells", "table-scope-invalid",
     "radio-checkbox-group-ungrouped", "table-empty-data-cell", "css-generated-content-informative",

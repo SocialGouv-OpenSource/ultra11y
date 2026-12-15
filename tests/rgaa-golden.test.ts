@@ -188,7 +188,6 @@ const HANDED_OVER = [
   "7.5-results-message-silent",
   "8.7-foreign-sentence-unmarked",
   "9.1-heading-that-names-nothing",
-  "9.2-two-visible-mains",
   "10.4-text-cut-at-200-percent",
   "10.6-link-by-colour-only",
   "10.8-visible-text-hidden-from-at",

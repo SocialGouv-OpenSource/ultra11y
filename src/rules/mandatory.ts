@@ -18,7 +18,7 @@ function titleSetByFramework(doc: Doc): boolean {
 
 /** The doctype this document declares: the capture records it beside the DOM, a source file
  *  carries it in its first lines. Empty when neither says. */
-function doctypeOf(doc: Doc): string {
+export function doctypeOf(doc: Doc): string {
   if (doc.signals?.doctype !== undefined) return doc.signals.doctype;
   return /<!doctype[^>]*>/i.exec(doc.source.slice(0, 2000))?.[0] ?? "";
 }

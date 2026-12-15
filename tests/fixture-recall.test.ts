@@ -51,6 +51,7 @@ const OUT_OF_SCOPE: Record<string, string> = {
   "rendered-contrast-pixel": "needs a screenshot — tests/browser-tier.e2e.test.ts",
   "rendered-nontext-contrast": "needs a snapshot's computed styles — tests/browser-tier.e2e.test.ts",
   "rendered-link-colour-only": "needs a snapshot's computed styles — tests/browser-tier.e2e.test.ts",
+  "rendered-multiple-main": "needs a snapshot's computed styles — tests/structure-vs-landmarks.test.ts",
   "rendered-focus-not-visible": "needs a snapshot's stylesheet rules — tests/browser-tier.e2e.test.ts",
   "rendered-orientation-lock": "needs a snapshot's stylesheet rules — tests/browser-tier.e2e.test.ts",
   // Document rules. Their input is a PDF file, and this fixture is a site's markup.

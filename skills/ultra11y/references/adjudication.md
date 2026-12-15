@@ -604,6 +604,13 @@ travail et cette page ne peuvent jamais diverger. Trois règles gouvernent chaqu
 
 **Tests citables.** `9.2.1`
 
+**Notes de décision.**
+
+- 9.2.1 compte des BALISES. Un conteneur `role="main"` autour d'un unique `<main>` visible n'en fait pas un second : aucune NC 9.2 ne peut reposer sur ce seul conteneur. À l'inverse, `role="main"` sans balise `<main>` ne satisfait pas 9.2.1.
+- Deux balises `<main>` visibles en même temps sont une NC 9.2.1, citée une fois, ici. Elles ne sont pas une seconde NC sur 12.6 : la zone principale garde son repère.
+
+**Fondements.** « utilise une balise `<main>` visible unique » · « Si le document possède plusieurs éléments `<main>`, vérifier qu’un seul de ces éléments est visible » · « Lorsque le doctype déclaré dans la page n’est pas le doctype HTML5, ce critère est non applicable. »
+
 **Protocole hérité — critère de succès WCAG 1.3.1 (Information et relations) :** voir RGAA 3.1.
 
 ### RGAA 9.3 — Dans chaque page web, chaque liste est-elle correctement structurée ?
@@ -978,6 +985,13 @@ travail et cette page ne peuvent jamais diverger. Trois règles gouvernent chaqu
 ### RGAA 12.6 — Les zones de regroupement de contenus présentes dans plusieurs pages web (zones d’en-tête, de navigation principale, de contenu principal, de pied de page et de moteur de recherche) peuvent-elles être atteintes ou évitées ?
 
 **Tests citables.** `12.6.1`
+
+**Notes de décision.**
+
+- UNE SEULE des cinq conditions suffit pour chaque zone (repère, titre, bouton qui masque, lien d'évitement, lien d'accès rapide). Un repère absent n'est donc pas une NC à lui seul : la NC demande de montrer la zone ET l'absence des quatre autres mécanismes.
+- Un repère redondant (deux `role="search"` pour la même recherche, un `role="main"` autour de `<main>`) ou plusieurs `<nav>` ne sont pas une NC : chaque zone a son repère. C'est au plus une recommandation. Jugez chaque zone sur sa propre preuve : une navigation sans nom ne prouve rien sur une zone de recherche.
+
+**Fondements.** « respectent-elles au moins une de ces conditions ? » · « correspondant à sa nature »
 
 **Protocole hérité — critère de succès WCAG 1.3.1 (Information et relations) :** voir RGAA 3.1.
 

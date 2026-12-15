@@ -51,8 +51,23 @@ Règles du moteur : `heading-order-skip`, `empty-heading` ; `h1-missing`/`h1-mul
 - `<main>` est la cible du lien d’évitement, et a besoin de `tabindex="-1"` pour accepter le
   focus.
 
-Règles du moteur : `missing-main-landmark`, `multiple-main-landmark`, `nav-landmark-missing`,
-`nav-landmark-unnamed`, `skip-link-target-missing`.
+**9.2 et 12.6 ne posent pas la même question**, et un même fait n’est compté qu’une fois :
+
+- **9.2.1 compte des balises** : `<header>`, `<nav>`, `<footer>` et un seul `<main>` visible. Un
+  `<div role="main">` autour de l’unique `<main>` n’en fait pas un second. Deux `<main>` visibles
+  dans une capture sont une non-conformité prouvée (`rendered-multiple-main`) ; dans une source,
+  où une feuille de style peut masquer l’un des deux, c’est un indice (`multiple-main-landmark`).
+- **12.6.1 demande qu’on puisse atteindre ou éviter chaque zone** (en-tête, navigation principale,
+  contenu principal, pied de page, recherche) par **un seul** de ces moyens : un repère, un titre,
+  un bouton qui la masque juste avant elle, un lien d’évitement juste avant elle, un lien d’accès
+  rapide. Un repère absent ne suffit donc pas à conclure, et un repère redondant (deux
+  `role="search"` pour la même recherche) n’est qu’une recommandation (`landmark-redundant`).
+
+La fiche d’arbitrage de 9.2 liste les balises, celle de 12.6 les zones avec les moyens trouvés
+pour chacune, et dit lesquelles sont masquées dans l’état capturé.
+
+Règles du moteur : `missing-main-landmark`, `multiple-main-landmark`, `rendered-multiple-main`,
+`landmark-redundant`, `nav-landmark-missing`, `nav-landmark-unnamed`, `skip-link-target-missing`.
 
 ## Listes
 

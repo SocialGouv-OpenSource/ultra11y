@@ -1,9 +1,11 @@
 // Theme 12 — Navigation + page landmarks (statically-checkable slice).
 import type { Doc, El } from "../parse/html.js";
-import { ancestors, attr, descendants, elementsByTag, hasAttr, hasBoundAttr, hasDynamicSpread } from "../parse/html.js";
+import { ancestors, attr, descendants, elementsByTag, hasAttr } from "../parse/html.js";
 import { isIntrinsic } from "../parse/jsx-bridge.js";
+import { landmarkName, landmarkZones, redundantLandmarks, shownMainTags } from "../landmarks.js";
 import { isHiddenFromAT } from "../name.js";
-import { type Rule, type RuleFinding, shellBodyInjected } from "./rule.js";
+import { doctypeOf } from "./mandatory.js";
+import { type Rule, type RuleFinding, selectorOf, shellBodyInjected } from "./rule.js";
 
 // JSX/SFC: a child component or a `{children}`/`{expr}` child may inject the <main> at
 // runtime (a Next.js layout supplies <main> via {children}). Never assert "no main" then.
@@ -28,13 +30,6 @@ function navLandmarks(doc: Doc): El[] {
     if (e.tag === "nav") return true;
     return (attr(e, "role") ?? "").trim().toLowerCase() === "navigation";
   });
-}
-
-/** A <nav> carries a distinguishing accessible name (literal or dynamically bound). */
-function navIsNamed(el: El): boolean {
-  if ((attr(el, "aria-label") ?? "").trim() || hasAttr(el, "aria-labelledby")) return true;
-  if (hasBoundAttr(el, "aria-label") || hasBoundAttr(el, "aria-labelledby")) return true; // value injected at runtime
-  return hasDynamicSpread(el); // a spread may inject aria-label — can't prove it unnamed
 }
 
 const skipLinkTargetMissing: Rule = {
@@ -116,20 +111,63 @@ const missingMainLandmark: Rule = {
   },
 };
 
+// RGAA 9.2.1 « utilise une balise <main> visible unique »: the test counts <main> TAGS, and only
+// those that are shown. A role="main" wrapper is no second <main>, and a <main hidden> is the
+// way the standard itself allows several.
+//
+// Two rules, one per strength of proof, and never both on the same document:
+//   • rendered-multiple-main   a capture whose computed styles show at least two <main>, on a page
+//                             the criterion applies to. Nothing is left to judge: 9.2 fails.
+//   • multiple-main-landmark  a source file, where a stylesheet may hide all but one (the
+//                             technical note of 9.2 accepts it), or a page declaring another
+//                             doctype than HTML5 (9.2 does not apply): evidence for the judge.
+function extraMains(doc: Doc): { mains: El[]; proven: boolean } {
+  const mains = shownMainTags(doc);
+  const seen = mains.filter((m) => m.shown === "yes");
+  const proven = seen.length > 1 && /^\s*<!doctype\s+html\s*(?:(?:system\s+)?["']about:legacy-compat["']\s*)?>/i.test(doctypeOf(doc));
+  return { mains: (proven ? seen : mains).map((m) => m.el), proven };
+}
+
 const multipleMainLandmark: Rule = {
   id: "multiple-main-landmark",
   criteria: ["1.3.1"],
   severity: "majeur",
   scope: "page",
   run(doc: Doc): RuleFinding[] {
-    const mains = mainLandmarks(doc);
-    if (mains.length <= 1) return [];
-    return mains.slice(1).map((el) => ({
-      criteriaId: "1.3.1",
-      el,
-      msgId: "multiple-main-landmark",
-      params: { count: mains.length },
-    }));
+    const { mains, proven } = extraMains(doc);
+    if (proven) return [];
+    return mains.slice(1).map((el) => ({ criteriaId: "1.3.1", el, msgId: "multiple-main-landmark", params: { count: mains.length } }));
+  },
+};
+
+const renderedMultipleMain: Rule = {
+  id: "rendered-multiple-main",
+  criteria: ["1.3.1"],
+  severity: "majeur",
+  scope: "page",
+  run(doc: Doc): RuleFinding[] {
+    const { mains, proven } = extraMains(doc);
+    if (!proven) return [];
+    return mains.slice(1).map((el) => ({ criteriaId: "1.3.1", el, msgId: "rendered-multiple-main", params: { count: mains.length } }));
+  },
+};
+
+// The same zone exposed twice as `main` or `search`: a role="search" around a role="search" form,
+// two search regions nothing tells apart. RGAA 12.6.1 asks that each zone meet ONE of its
+// conditions, and a redundant landmark still meets the first: a recommendation, never an NC.
+const landmarkRedundant: Rule = {
+  id: "landmark-redundant",
+  criteria: ["1.3.1"],
+  severity: "mineur",
+  scope: "page",
+  advisory: true,
+  run(doc: Doc): RuleFinding[] {
+    return redundantLandmarks(doc).map(({ role, el, twin, how }) => {
+      const params = { role, zone: selectorOf(el), twin: selectorOf(twin), line: twin.line };
+      return how === "nested"
+        ? { criteriaId: "1.3.1", el, msgId: "landmark-redundant.nested", params }
+        : { criteriaId: "1.3.1", el, msgId: "landmark-redundant.repeated", params };
+    });
   },
 };
 
@@ -166,18 +204,22 @@ const navLandmarkMissing: Rule = {
   },
 };
 
-// ≥2 navigation regions where at least one lacks a distinguishing accessible name — AT
-// users cannot tell them apart (RGAA 12.6). Fires only on the unnamed landmark(s); a
-// single unnamed <nav> is fine (nothing to disambiguate) and never fires.
+// ≥2 exposed navigation regions where at least one lacks a distinguishing accessible name — AT
+// users cannot tell them apart. Fires only on the unnamed landmark(s); a single unnamed <nav> is
+// fine (nothing to disambiguate), one the state hides is not exposed, and a wrapper around the
+// same <nav> is the same navigation. On RGAA 12.6 it is evidence only: an unnamed <nav> still has
+// the landmark of its nature, and it says nothing about another zone (a search, for instance).
 const navLandmarkUnnamed: Rule = {
   id: "nav-landmark-unnamed",
   criteria: ["1.3.1"],
   severity: "mineur",
   scope: "page",
   run(doc: Doc): RuleFinding[] {
-    const navs = navLandmarks(doc);
+    const navs = landmarkZones(doc, "navigation");
     if (navs.length < 2) return [];
-    return navs.filter((n) => !navIsNamed(n)).map((el) => ({ criteriaId: "1.3.1", el, msgId: "nav-landmark-unnamed" }));
+    return navs
+      .filter((n) => [n.el, ...n.wrappers].every((e) => landmarkName(doc, e) === undefined && !hasAttr(e, "aria-labelledby")))
+      .map(({ el }) => ({ criteriaId: "1.3.1", el, msgId: "nav-landmark-unnamed" }));
   },
 };
 
@@ -256,6 +298,8 @@ export const navigationRules: Rule[] = [
   positiveTabindex,
   missingMainLandmark,
   multipleMainLandmark,
+  renderedMultipleMain,
+  landmarkRedundant,
   navLandmarkMissing,
   navLandmarkUnnamed,
 ];

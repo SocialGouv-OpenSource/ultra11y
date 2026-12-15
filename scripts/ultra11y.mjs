@@ -3011,6 +3011,8 @@ var wcag_default = {
         "label-for-dangling",
         "missing-main-landmark",
         "multiple-main-landmark",
+        "rendered-multiple-main",
+        "landmark-redundant",
         "sortable-header-no-aria-sort",
         "nav-landmark-missing",
         "nav-landmark-unnamed",
@@ -27379,12 +27381,42 @@ var MSG_CATALOG = {
   },
   "multiple-main-landmark": {
     message: {
-      fr: (p2) => `Plusieurs rep\xE8res <main> dans la page (${p2.count}) \u2014 un seul contenu principal est autoris\xE9.`,
-      en: (p2) => `Multiple <main> landmarks in the page (${p2.count}) \u2014 only one main content area is allowed.`
+      fr: (p2) => `Plusieurs balises <main> dans la page (${p2.count}) \u2014 une seule doit \xEAtre visible.`,
+      en: (p2) => `Multiple <main> tags in the page (${p2.count}) \u2014 only one may be visible.`
     },
     remediation: {
-      fr: () => `Conservez un unique <main>/role="main" ; structurez le reste avec <section>/<aside>.`,
-      en: () => `Keep a single <main>/role="main"; structure the rest with <section>/<aside>.`
+      fr: () => `Conservez un unique <main> visible : attribut \`hidden\` sur les autres, ou <section>/<aside> \xE0 leur place.`,
+      en: () => `Keep a single visible <main>: the \`hidden\` attribute on the others, or <section>/<aside> instead.`
+    }
+  },
+  "rendered-multiple-main": {
+    message: {
+      fr: (p2) => `${p2.count} balises <main> visibles en m\xEAme temps dans la page \u2014 une seule doit l'\xEAtre.`,
+      en: (p2) => `${p2.count} <main> tags are visible at the same time in the page \u2014 only one may be.`
+    },
+    remediation: {
+      fr: () => `Conservez un unique <main> visible : attribut \`hidden\` sur les autres, ou <section>/<aside> \xE0 leur place.`,
+      en: () => `Keep a single visible <main>: the \`hidden\` attribute on the others, or <section>/<aside> instead.`
+    }
+  },
+  "landmark-redundant.nested": {
+    message: {
+      fr: (p2) => `La m\xEAme zone est expos\xE9e deux fois avec le r\xF4le \xAB ${p2.role} \xBB : ${p2.zone} entoure ${p2.twin} (ligne ${p2.line}). Redondant, pas non conforme : un seul rep\xE8re suffit.`,
+      en: (p2) => `The same zone is exposed twice with the role "${p2.role}": ${p2.zone} wraps ${p2.twin} (line ${p2.line}). Redundant, not a failure: one landmark is enough.`
+    },
+    remediation: {
+      fr: () => `Ne gardez le r\xF4le que sur un des deux \xE9l\xE9ments.`,
+      en: () => `Keep the role on one of the two elements only.`
+    }
+  },
+  "landmark-redundant.repeated": {
+    message: {
+      fr: (p2) => `Deux zones expos\xE9es avec le r\xF4le \xAB ${p2.role} \xBB que rien ne distingue : ${p2.zone} et ${p2.twin} (ligne ${p2.line}). Redondant, pas non conforme en soi.`,
+      en: (p2) => `Two zones exposed with the role "${p2.role}" and nothing to tell them apart: ${p2.zone} and ${p2.twin} (line ${p2.line}). Redundant, not a failure by itself.`
+    },
+    remediation: {
+      fr: () => `N'exposez qu'une seule des deux zones \xE0 la fois, ou donnez \xE0 chacune un nom distinct (aria-label ou aria-labelledby) si leur fonction diff\xE8re.`,
+      en: () => `Expose only one of the two at a time, or give each a distinct name (aria-label or aria-labelledby) when their purpose differs.`
     }
   },
   "nav-landmark-missing": {
@@ -28278,9 +28310,9 @@ var renderedNonTextContrast = {
       const own = parseColor(css.backgroundColor ?? "");
       const fill = own && own.a >= 1 ? own : surrounding.color;
       if (contrastRatio(fill, surrounding.color) >= 3) continue;
-      const isButton3 = el.tag === "button" || el.tag === "input" && ["button", "submit", "reset"].includes(type);
+      const isButton4 = el.tag === "button" || el.tag === "input" && ["button", "submit", "reset"].includes(type);
       const glyph = parseColor(css.color ?? "");
-      if (isButton3 && glyph && glyph.a >= 1 && contrastRatio(glyph, surrounding.color) >= 3) continue;
+      if (isButton4 && glyph && glyph.a >= 1 && contrastRatio(glyph, surrounding.color) >= 3) continue;
       const borders = borderColours(css);
       if (borders.some((b) => contrastRatio(b, surrounding.color) >= 3 || contrastRatio(b, fill) >= 3)) continue;
       out.push({
@@ -32281,11 +32313,11 @@ var rgaa_default = {
       particularCases: ["Lorsque le doctype d\xE9clar\xE9 dans la page n\u2019est pas le doctype HTML5, ce crit\xE8re est non applicable."],
       wcag: ["1.3.1"],
       appliesTo: {
-        ruleIds: ["missing-main-landmark", "multiple-main-landmark", "nav-landmark-missing"]
+        ruleIds: ["missing-main-landmark", "multiple-main-landmark", "nav-landmark-missing", "rendered-multiple-main"]
       },
       automation: {
         tests: {
-          "1": "judgment"
+          "1": "rendered"
         },
         rules: [
           {
@@ -32298,13 +32330,19 @@ var rgaa_default = {
             id: "multiple-main-landmark",
             tests: ["1"],
             effect: "candidate",
-            rationale: "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+            rationale: "9.2.1 asks for one single VISIBLE <main>. The source shows several, but not whether a stylesheet hides all but one, which the technical note accepts; and a doctype other than HTML5 makes 9.2 not applicable."
           },
           {
             id: "nav-landmark-missing",
             tests: ["1"],
             effect: "candidate",
             rationale: "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+          },
+          {
+            id: "rendered-multiple-main",
+            tests: ["1"],
+            effect: "decisive-nc",
+            rationale: "The observed failure exhausts the cited RGAA test."
           }
         ]
       }
@@ -34092,8 +34130,8 @@ var rgaa_default = {
         ruleIds: [
           "axe:landmark-one-main",
           "bypass-blocks-missing",
+          "landmark-redundant",
           "missing-main-landmark",
-          "multiple-main-landmark",
           "nav-landmark-missing",
           "nav-landmark-unnamed"
         ]
@@ -34107,7 +34145,7 @@ var rgaa_default = {
             id: "axe:landmark-one-main",
             tests: ["1"],
             effect: "candidate",
-            rationale: "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+            rationale: "12.6.1 is met by any ONE of five conditions (landmark, heading, hide button, skip link, quick access link). A missing landmark is evidence about the first only: the zone fails when none of the five holds."
           },
           {
             id: "bypass-blocks-missing",
@@ -34116,28 +34154,28 @@ var rgaa_default = {
             rationale: "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
           },
           {
+            id: "landmark-redundant",
+            tests: ["1"],
+            effect: "candidate",
+            rationale: "A zone exposed twice with the right role still meets the first condition of 12.6.1: a recommendation, never a non-conformity by itself."
+          },
+          {
             id: "missing-main-landmark",
             tests: ["1"],
             effect: "candidate",
-            rationale: "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
-          },
-          {
-            id: "multiple-main-landmark",
-            tests: ["1"],
-            effect: "candidate",
-            rationale: "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+            rationale: "12.6.1 is met by any ONE of five conditions (landmark, heading, hide button, skip link, quick access link). A missing landmark is evidence about the first only: the zone fails when none of the five holds."
           },
           {
             id: "nav-landmark-missing",
             tests: ["1"],
             effect: "candidate",
-            rationale: "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+            rationale: "12.6.1 is met by any ONE of five conditions (landmark, heading, hide button, skip link, quick access link). A missing landmark is evidence about the first only: the zone fails when none of the five holds."
           },
           {
             id: "nav-landmark-unnamed",
             tests: ["1"],
             effect: "candidate",
-            rationale: "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+            rationale: "An unnamed <nav> still has the landmark of its nature, the first of the five conditions of 12.6.1: it helps tell the main navigation from the others, and proves nothing about any other zone."
           }
         ]
       }
@@ -36991,6 +37029,456 @@ var imagesRules = [
   chartNoAccessibleName
 ];
 
+// src/landmarks.ts
+var ROLES = /* @__PURE__ */ new Set(["banner", "navigation", "main", "contentinfo", "search", "complementary", "region", "form"]);
+var ZONES = /* @__PURE__ */ new Set(["banner", "navigation", "main", "contentinfo", "search"]);
+var SECTIONING_TAGS = /* @__PURE__ */ new Set(["article", "aside", "main", "nav", "section"]);
+var SECTIONING_ROLES = /* @__PURE__ */ new Set(["article", "complementary", "main", "navigation", "region"]);
+var squash = (s2) => s2.replace(/\s+/g, " ").trim();
+function shownIn(doc) {
+  const styles = doc.signals?.styles;
+  if (!styles) return (el) => isHiddenFromAT(el) ? "no" : "unknown";
+  const index = new Map(doc.elements.map((el, i) => [el, i]));
+  const css = (el) => styles.get(index.get(el) ?? -1)?.css;
+  return (el) => {
+    if ([el, ...ancestors(el)].some((n) => attr(n, "aria-hidden") === "true" || hasAttr(n, "inert") || css(n)?.display === "none")) return "no";
+    const own = css(el);
+    if (!own) return isHiddenFromAT(el) ? "no" : "unknown";
+    return own.visibility === "hidden" || own.visibility === "collapse" ? "no" : "yes";
+  };
+}
+function landmarkName(doc, el) {
+  const ids2 = (attr(el, "aria-labelledby") ?? "").split(/\s+/).filter(Boolean);
+  const referenced = squash(ids2.map((id) => doc.byId.has(id) ? visibleText(doc.byId.get(id)) : "").join(" "));
+  const own = referenced || squash(attr(el, "aria-label") ?? "") || squash(attr(el, "title") ?? "");
+  if (own) return own;
+  if (hasBoundAttr(el, "aria-label") && !hasAttr(el, "aria-label")) return "(bound at runtime)";
+  if (hasBoundAttr(el, "aria-labelledby") && !hasAttr(el, "aria-labelledby")) return "(bound at runtime)";
+  if (ids2.length && doc.kind !== "html" || hasDynamicSpread(el)) return "(not decidable from the source)";
+  return void 0;
+}
+function landmarkRole(doc, el) {
+  const explicit = squash(attr(el, "role") ?? "").toLowerCase().split(" ")[0];
+  if (explicit) {
+    if (!ROLES.has(explicit)) return void 0;
+    return (explicit === "region" || explicit === "form") && landmarkName(doc, el) === void 0 ? void 0 : explicit;
+  }
+  switch (el.tag) {
+    case "main":
+    case "search":
+      return el.tag;
+    case "nav":
+      return "navigation";
+    case "aside":
+      return "complementary";
+    case "form":
+      return landmarkName(doc, el) === void 0 ? void 0 : "form";
+    case "section":
+      return landmarkName(doc, el) === void 0 ? void 0 : "region";
+    case "header":
+    case "footer":
+      if (ancestors(el).some((a2) => SECTIONING_TAGS.has(a2.tag) || SECTIONING_ROLES.has(attr(a2, "role") ?? ""))) return void 0;
+      return el.tag === "header" ? "banner" : "contentinfo";
+    default:
+      return void 0;
+  }
+}
+var CONTROLS = /* @__PURE__ */ new Set(["a", "button", "input", "select", "textarea"]);
+var controlsIn = (el) => descendants(el).filter((d2) => CONTROLS.has(d2.tag)).length;
+function wraps(outer, inner) {
+  return ancestors(inner).includes(outer) && visibleText(outer) === visibleText(inner) && controlsIn(outer) === controlsIn(inner);
+}
+function shownMainTags(doc, shown = shownIn(doc)) {
+  return elementsByTag(doc, "main").map((el) => ({ el, shown: shown(el) })).filter((m3) => m3.shown !== "no");
+}
+function landmarkZones(doc, role, shown = shownIn(doc)) {
+  const all = doc.elements.filter((e) => landmarkRole(doc, e) === role && shown(e) !== "no");
+  const wrappersOf = new Map(all.map((el) => [el, all.filter((outer) => outer !== el && wraps(outer, el))]));
+  const wrappers = new Set([...wrappersOf.values()].flat());
+  return all.filter((el) => !wrappers.has(el)).map((el) => ({ el, wrappers: wrappersOf.get(el) }));
+}
+function redundantLandmarks(doc) {
+  const shown = shownIn(doc);
+  const out = [];
+  for (const role of ["main", "search"]) {
+    if (role === "main" && shownMainTags(doc, shown).length > 1) continue;
+    const zones = landmarkZones(doc, role, shown);
+    for (const z of zones) for (const el of z.wrappers) out.push({ role, el, twin: z.el, how: "nested" });
+    const nameOf2 = (z) => [z.el, ...z.wrappers].map((e) => landmarkName(doc, e)).find((n) => n !== void 0) ?? "";
+    zones.forEach((z, i) => {
+      const twin = zones.slice(0, i).find((o) => role === "main" || nameOf2(o).toLowerCase() === nameOf2(z).toLowerCase());
+      if (twin) out.push({ role, el: z.el, twin: twin.el, how: "repeated" });
+    });
+  }
+  return out;
+}
+var SEARCH = /search|recherch/i;
+var isSearchField = (e) => (e.tag === "input" || attr(e, "role") === "searchbox") && !["hidden", "submit", "button", "image", "reset", "checkbox", "radio"].includes((attr(e, "type") ?? "").toLowerCase()) && (attr(e, "type")?.toLowerCase() === "search" || attr(e, "role") === "searchbox" || attr(e, "name") === "q" || SEARCH.test(["name", "id", "class", "placeholder", "aria-label", "title"].map((a2) => attr(e, a2) ?? "").join(" ")));
+function searchZoneOf(field) {
+  const up = ancestors(field).filter((a2) => a2.tag !== "body" && a2.tag !== "html");
+  const form = up.find((a2) => a2.tag === "form");
+  const most = (form ? controlsIn(form) : 1) + 2;
+  const named3 = up.filter((a2) => SEARCH.test(`${attr(a2, "id") ?? ""} ${attr(a2, "class") ?? ""}`) && controlsIn(a2) <= most);
+  return named3.at(-1) ?? form ?? field.parent ?? field;
+}
+var isButton2 = (e) => e.tag === "button" || e.tag === "summary" || attr(e, "role") === "button" || e.tag === "input" && ["button", "submit", "image", "reset"].includes((attr(e, "type") ?? "").toLowerCase());
+var isStop = (e) => isButton2(e) || e.tag === "a" && hasAttr(e, "href") || CONTROLS.has(e.tag) && e.tag !== "a" && attr(e, "type") !== "hidden";
+var isHeading = (e) => /^h[1-6]$/.test(e.tag) ? !attr(e, "role") || attr(e, "role") === "heading" : attr(e, "role") === "heading";
+function sends(button) {
+  const type = (attr(button, "type") ?? "").toLowerCase();
+  if (button.tag === "input") return type !== "button";
+  return button.tag === "button" && type !== "button" && ancestors(button).some((a2) => a2.tag === "form");
+}
+function inPageTarget(doc, link) {
+  const href = squash(attr(link, "href") ?? "");
+  if (link.tag !== "a" || !href.startsWith("#") || href === "#") return void 0;
+  let id = href.slice(1);
+  try {
+    id = decodeURIComponent(id);
+  } catch {
+  }
+  return doc.byId.get(id) ?? doc.elements.find((e) => e.tag === "a" && attr(e, "name") === id);
+}
+var within = (el, box) => el === box || ancestors(el).includes(box);
+function contentZones(doc) {
+  const shown = shownIn(doc);
+  const zones = [];
+  for (const el of doc.elements) {
+    const role = landmarkRole(doc, el);
+    if (role && ZONES.has(role)) zones.push({ el, kind: role, landmark: true, shown: shown(el), twins: [], accessLinks: [] });
+  }
+  const searches = /* @__PURE__ */ new Set();
+  for (const field of doc.elements.filter(isSearchField)) {
+    if (zones.some((z) => z.kind === "search" && z.landmark && within(field, z.el))) continue;
+    searches.add(searchZoneOf(field));
+  }
+  for (const el of searches) {
+    if (zones.some((z) => z.kind === "search" && z.landmark && within(z.el, el))) continue;
+    zones.push({ el, kind: "search", landmark: false, shown: shown(el), twins: [], accessLinks: [] });
+  }
+  zones.sort((a2, b) => a2.el.start - b.el.start);
+  if (!zones.length) return zones;
+  const stops = doc.elements.filter((e) => isStop(e) && shown(e) !== "no");
+  const headings2 = doc.elements.filter((e) => isHeading(e) && shown(e) !== "no" && (visibleText(e) || descendants(e).some((d2) => attr(d2, "alt"))));
+  const links = stops.flatMap((el) => {
+    const target = inPageTarget(doc, el);
+    return target ? [{ el, target }] : [];
+  });
+  const texts = doc.elements.filter((e) => !["script", "style"].includes(e.tag) && e.children.some((c) => c.type === "text" && c.data.trim() !== ""));
+  for (const z of zones) {
+    const name = landmarkName(doc, z.el);
+    if (name !== void 0) z.name = name;
+    z.twins = zones.filter((o) => o !== z && o.landmark && z.landmark && o.kind === z.kind && (wraps(o.el, z.el) || wraps(z.el, o.el))).map((o) => o.el);
+    const same2 = /* @__PURE__ */ new Set([z.el, ...z.twins]);
+    const owner = (h3) => [h3, ...ancestors(h3)].find((a2) => zones.some((o) => o.el === a2));
+    z.heading = headings2.find((h3) => {
+      const o = owner(h3);
+      return o !== void 0 && same2.has(o);
+    });
+    const first = [...same2].reduce((a2, b) => b.start < a2.start ? b : a2);
+    const before = stops.filter((s2) => s2.end <= first.start).at(-1);
+    if (before && !texts.some((e) => e.start >= before.end && e.end <= first.start && shown(e) !== "no")) {
+      const controlled = (attr(before, "aria-controls") ?? "").split(/\s+/).map((id) => doc.byId.get(id));
+      const controls = controlled.some((c) => c !== void 0 && (within(c, z.el) || within(z.el, c)));
+      const home = owner(before);
+      if (isButton2(before) && (controls || !sends(before) && (!home || within(z.el, home)))) z.button = { el: before, controls };
+      const target = inPageTarget(doc, before);
+      if (target && target.start >= first.end) z.skipLink = before;
+    }
+    z.accessLinks = links.filter((l) => [...same2].some((e) => within(l.target, e)) && !within(l.el, z.el)).map((l) => l.el);
+  }
+  return zones;
+}
+
+// src/rules/next-metadata.ts
+var NEXT_METADATA = /export\s+(?:const\s+(?:metadata|generateMetadata)\b|(?:async\s+)?function\s+generateMetadata\b)/;
+var TITLE_KEY = /\btitle\s*:/;
+function exportsMetadataTitle(source) {
+  return NEXT_METADATA.test(source) && TITLE_KEY.test(source);
+}
+var APP_ROUTE_FILE = /(?:^|\/)app\/(?:.+\/)?(?:layout|page)\.(?:tsx|jsx|ts|js)$/;
+var APP_LAYOUT_FILE = /(?:^|\/)app\/(?:.+\/)?layout\.(?:tsx|jsx|ts|js)$/;
+var UNDER_APP_DIR = /(?:^|\/)app\//;
+var posix = (file) => file.replace(/\\/g, "/");
+function isAppRouteFile(file) {
+  return APP_ROUTE_FILE.test(posix(file));
+}
+function isAppLayoutFile(file) {
+  return APP_LAYOUT_FILE.test(posix(file));
+}
+function isUnderAppDir(file) {
+  return UNDER_APP_DIR.test(posix(file));
+}
+
+// src/rules/mandatory.ts
+function titleSetByFramework(doc) {
+  if (doc.kind === "html") return false;
+  return exportsMetadataTitle(doc.source);
+}
+function doctypeOf(doc) {
+  if (doc.signals?.doctype !== void 0) return doc.signals.doctype;
+  return /<!doctype[^>]*>/i.exec(doc.source.slice(0, 2e3))?.[0] ?? "";
+}
+function declaredLanguage(doc, el) {
+  const lang = (attr(el, "lang") ?? "").trim();
+  if (lang) return lang;
+  return /XHTML\s+1\.1/i.test(doctypeOf(doc)) ? (attr(el, "xml:lang") ?? "").trim() : "";
+}
+function spreadMayDeclareLanguage(el) {
+  return dynamicSpreadMayProvide(el, ["lang", "xml:lang"]);
+}
+var htmlLangMissing = {
+  id: "html-lang-missing",
+  criteria: ["3.1.1"],
+  severity: "bloquant",
+  scope: "page",
+  run(doc) {
+    const html = elementsByTag(doc, "html")[0];
+    if (!html) return [];
+    const lang = declaredLanguage(doc, html);
+    if (lang) return [];
+    if (spreadMayDeclareLanguage(html)) return [];
+    return [
+      {
+        criteriaId: "3.1.1",
+        el: html,
+        msgId: "html-lang-missing"
+      }
+    ];
+  }
+};
+var documentLanguageMissing = {
+  id: "document-language-missing",
+  criteria: ["3.1.1"],
+  severity: "bloquant",
+  scope: "page",
+  run(doc) {
+    const html = elementsByTag(doc, "html")[0];
+    if (!html) return [];
+    if (declaredLanguage(doc, html)) return [];
+    if (spreadMayDeclareLanguage(html)) return [];
+    const ignored = /* @__PURE__ */ new Set(["script", "style", "title", "noscript", "template", "svg"]);
+    const uncovered = doc.elements.find((el) => {
+      if (ignored.has(el.tag) || isDisplayHidden(el)) return false;
+      const hasDirectText3 = el.children.some((child) => child.type === "text" && child.data.trim() !== "");
+      if (!hasDirectText3) return false;
+      return ![el, ...ancestors(el)].some((node) => declaredLanguage(doc, node) !== "");
+    });
+    if (!uncovered) return [];
+    return [{ criteriaId: "3.1.1", el: uncovered, msgId: "document-language-missing" }];
+  }
+};
+var htmlLangXmlLangMismatch = {
+  id: "html-lang-xml-lang-mismatch",
+  criteria: ["3.1.1"],
+  severity: "majeur",
+  scope: "page",
+  run(doc) {
+    const html = elementsByTag(doc, "html")[0];
+    if (!html) return [];
+    const lang = (attr(html, "lang") ?? "").trim();
+    const xmlLang = (attr(html, "xml:lang") ?? "").trim();
+    const primary = (value) => value.toLowerCase().split("-")[0];
+    if (!lang || !xmlLang || primary(lang) === primary(xmlLang)) return [];
+    return [{ criteriaId: "3.1.1", el: html, msgId: "html-lang-xml-lang-mismatch", params: { lang, xmlLang } }];
+  }
+};
+var duplicateAttribute = {
+  id: "duplicate-attribute",
+  criteria: ["4.1.2"],
+  severity: "majeur",
+  run(doc) {
+    if (doc.kind !== "html" || doc.lossy) return [];
+    const out = [];
+    const tag = /<([A-Za-z][\w:-]*)(\s[^<>]*?)\/?\s*>/gs;
+    const attribute = /([^\s"'<>/=]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g;
+    let match;
+    while (match = tag.exec(doc.source)) {
+      const body = match[2] ?? "";
+      const seen = /* @__PURE__ */ new Set();
+      let duplicate = "";
+      attribute.lastIndex = 0;
+      let a2;
+      while (a2 = attribute.exec(body)) {
+        const name = (a2[1] ?? "").toLowerCase();
+        if (!name) continue;
+        if (seen.has(name)) {
+          duplicate = name;
+          break;
+        }
+        seen.add(name);
+      }
+      if (!duplicate) continue;
+      const el = doc.elements.find((candidate) => candidate.start === match.index);
+      if (el) out.push({ criteriaId: "4.1.2", el, msgId: "duplicate-attribute", params: { attr: duplicate } });
+    }
+    return out;
+  }
+};
+var titleMissingEmpty = {
+  id: "title-missing-empty",
+  criteria: ["2.4.2"],
+  severity: "bloquant",
+  scope: "page",
+  run(doc) {
+    const titles = elementsByTag(doc, "title").filter((t3) => !ancestors(t3).some((a2) => a2.tag === "svg" || a2.tag === "math"));
+    const hasNonEmpty = doc.kind === "html" ? !!titles[0] && visibleText(titles[0]).length > 0 : titles.some((t3) => visibleText(t3).length > 0);
+    if (hasNonEmpty) return [];
+    if (titleSetByFramework(doc) || shellHeadInjected(doc)) return [];
+    const anchor = elementsByTag(doc, "head")[0] ?? elementsByTag(doc, "html")[0] ?? doc.elements[0];
+    if (!anchor) return [];
+    return [
+      {
+        criteriaId: "2.4.2",
+        el: anchor,
+        msgId: "title-missing-empty",
+        params: { titleState: titles.length ? "empty" : "absent" }
+      }
+    ];
+  }
+};
+function armsExclusive(a2, b) {
+  if (!a2 || !b) return false;
+  const sa = a2.split("/").filter(Boolean);
+  const sb = b.split("/").filter(Boolean);
+  const n = Math.min(sa.length, sb.length);
+  for (let i = 0; i < n; i++) {
+    if (sa[i] === sb[i]) continue;
+    const ca = /^c(\d+)/.exec(sa[i])?.[1];
+    const cb = /^c(\d+)/.exec(sb[i])?.[1];
+    return ca !== void 0 && ca === cb;
+  }
+  return false;
+}
+var VUE_IF = "v-if";
+var VUE_ARMS = ["v-else-if", "v-else"];
+function vueArms(el) {
+  const out = /* @__PURE__ */ new Map();
+  for (const node of [el, ...ancestors(el)]) {
+    const isArm = VUE_ARMS.some((a2) => node.attribs[a2] !== void 0);
+    if (node.attribs[VUE_IF] === void 0 && !isArm) continue;
+    const siblings = (node.parent?.children ?? []).filter((c) => c.type === "element");
+    let i = siblings.indexOf(node);
+    let arm = 0;
+    while (i > 0 && VUE_ARMS.some((a2) => siblings[i].attribs[a2] !== void 0)) {
+      i--;
+      arm++;
+    }
+    if (siblings[i]?.attribs[VUE_IF] === void 0) continue;
+    out.set(siblings[i].start, arm);
+  }
+  return out;
+}
+function sfcArmsExclusive(a2, b) {
+  const ma = vueArms(a2);
+  if (!ma.size) return false;
+  const mb2 = vueArms(b);
+  for (const [head, arm] of ma) if (mb2.has(head) && mb2.get(head) !== arm) return true;
+  return false;
+}
+var duplicateId = {
+  id: "duplicate-id",
+  criteria: ["4.1.2"],
+  severity: "majeur",
+  run(doc) {
+    const out = [];
+    const byId2 = /* @__PURE__ */ new Map();
+    for (const { id, el } of allIds(doc)) {
+      if (id.includes("{")) continue;
+      const prior = byId2.get(id);
+      if (!prior) {
+        byId2.set(id, [el]);
+        continue;
+      }
+      if (prior.some((p2) => !armsExclusive(p2.branchArm, el.branchArm) && !sfcArmsExclusive(p2, el))) {
+        out.push({ criteriaId: "4.1.2", el, msgId: "duplicate-id", params: { id } });
+      }
+      prior.push(el);
+    }
+    return out;
+  }
+};
+var inlineLangChangeMissing = {
+  id: "inline-lang-change-missing",
+  criteria: ["3.1.2"],
+  severity: "mineur",
+  run(doc) {
+    const out = [];
+    for (const el of doc.elements) {
+      if (el.tag === "html") continue;
+      if (!hasAttr(el, "lang")) continue;
+      if ((attr(el, "lang") ?? "").trim() === "") {
+        out.push({
+          criteriaId: "3.1.2",
+          el,
+          msgId: "inline-lang-change-missing",
+          params: { tag: el.tag }
+        });
+      }
+    }
+    return out;
+  }
+};
+var BCP47 = /^([A-Za-z]{2,3}|[xXiI])(-[A-Za-z0-9]{1,8})*$/;
+var TWO_LETTER_SUBTAGS = new Set(
+  "aa ab ae af ak am an ar as av ay az ba be bg bh bi bm bn bo br bs ca ce ch co cr cs cu cv cy da de dv dz ee el en eo es et eu fa ff fi fj fo fr fy ga gd gl gn gu gv ha he hi ho hr ht hu hy hz ia id ie ig ii ik io is it iu ja jv ka kg ki kj kk kl km kn ko kr ks ku kv kw ky la lb lg li ln lo lt lu lv mg mh mi mk ml mn mr ms mt my na nb nd ne ng nl nn no nr nv ny oc oj om or os pa pi pl ps pt qu rm rn ro ru rw sa sc sd se sg si sk sl sm sn so sq sr ss st su sv sw ta te tg th ti tk tl tn to tr ts tt tw ty ug uk ur uz ve vi vo wa wo xh yi yo za zh zu in iw ji jw mo sh".split(" ")
+);
+var THREE_LETTER_SHADOWED = new Set(
+  "eng fra fre deu ger spa ita por nld dut rus zho chi jpn kor ara pol swe nob nno dan fin ces cze ell gre tur heb hin hun ron rum ukr cat eus baq glg ltz gle gla cym wel isl ice lit lav est slk slo slv hrv srp bul mkd mac sqi alb hye arm kat geo fas per urd ben tam tel vie tha ind bre cos epo lat afr bel bos mlt".split(" ")
+);
+function primarySubtagUnregistered(lang) {
+  const primary = (lang.split("-")[0] ?? "").toLowerCase();
+  if (primary.length === 2) return !TWO_LETTER_SUBTAGS.has(primary);
+  if (primary.length === 3) return THREE_LETTER_SHADOWED.has(primary);
+  return false;
+}
+function governsText(el) {
+  const walk4 = (n) => {
+    if (n.type === "text") return n.data.trim() !== "";
+    if (hasAttr(n, "lang")) return false;
+    if (isDisplayHidden(n)) return false;
+    if (n.tag === "img") return (attr(n, "alt") ?? "").trim() !== "" && attr(n, "aria-hidden") !== "true";
+    return n.children.some(walk4);
+  };
+  return el.children.some(walk4);
+}
+function boundToExpression(doc, value) {
+  const expressive = doc.kind === "jsx-ast" || doc.kind === "jsx-lossy" || doc.kind === "sfc";
+  return expressive && value.startsWith("{") && value.endsWith("}");
+}
+var langInvalid = {
+  id: "lang-invalid",
+  criteria: ["3.1.1", "3.1.2"],
+  severity: "mineur",
+  run(doc) {
+    const out = [];
+    for (const el of doc.elements) {
+      const lang = (attr(el, "lang") ?? "").trim();
+      if (!lang) continue;
+      if (boundToExpression(doc, lang)) continue;
+      if (BCP47.test(lang) && !primarySubtagUnregistered(lang)) continue;
+      if (el.tag !== "html" && !governsText(el)) continue;
+      out.push({
+        criteriaId: el.tag === "html" ? "3.1.1" : "3.1.2",
+        el,
+        msgId: "lang-invalid",
+        params: { lang, tag: el.tag }
+      });
+    }
+    return out;
+  }
+};
+var mandatoryRules = [
+  htmlLangMissing,
+  documentLanguageMissing,
+  htmlLangXmlLangMismatch,
+  titleMissingEmpty,
+  duplicateId,
+  duplicateAttribute,
+  inlineLangChangeMissing,
+  langInvalid
+];
+
 // src/media.ts
 var FLASH_WINDOW_MS = 1500;
 var FLASH_MIN_FPS = 20;
@@ -37229,6 +37717,31 @@ function h(doc, el, note, cls2, markupExtra) {
     markup: markupOf(el, markupExtra)
   };
 }
+var SHOWN = {
+  yes: "visible in this state",
+  no: "hidden in this state",
+  unknown: "not hidden by the markup (a stylesheet may hide it: the source does not say)"
+};
+function zoneMechanisms(doc, z) {
+  const role = landmarkRole(doc, z.el);
+  const found = [];
+  const kinds = [];
+  const add2 = (kind, text) => {
+    found.push(`${kind}${text}`);
+    kinds.push(z.kind === "main" ? kind : `${kind}${text}`);
+  };
+  if (z.landmark) add2(`landmark "${role}"`, "");
+  if (z.heading) add2("heading", ` "${t(z.heading, 40)}"`);
+  if (z.button)
+    add2(
+      "button just before it",
+      ` "${t(z.button.el, 30) || (attr(z.button.el, "aria-label") ?? "")}"${z.button.controls ? " (aria-controls points to the zone)" : " (does it hide the zone?)"}`
+    );
+  if (z.skipLink) add2("skip link just before it", ` "${t(z.skipLink, 40)}"`);
+  if (z.accessLinks[0]) add2("in-page link to it", ` "${t(z.accessLinks[0], 40)}" (visible, or visible on focus?)`);
+  return { note: found.length ? found.join(", ") : "NONE of the five found in the markup", cls: kinds.join(",") || "none" };
+}
+var inPageLinks = (d2) => elementsByTag(d2, "a").filter((e) => (attr(e, "href") ?? "").startsWith("#")).map((e) => h(d2, e, `in-page link (skip link?) text="${t(e, 40)}" href="${attr(e, "href")}"`, `skiplink|${t(e, 40)}|${attr(e, "href")}`));
 function hAt(doc, line2, selector, note, cls2) {
   return {
     ev: { file: doc.file, line: line2, selector, snippet: (doc.source.split("\n")[line2 - 1] ?? "").trim().slice(0, 160), note },
@@ -37449,7 +37962,7 @@ function isFormField2(e) {
   return editable !== void 0 && editable.trim().toLowerCase() !== "false";
 }
 var BUTTON_INPUT_TYPES = /* @__PURE__ */ new Set(["submit", "reset", "button", "image"]);
-function isButton2(e) {
+function isButton3(e) {
   if (e.tag === "button") return true;
   if (e.tag === "input") return BUTTON_INPUT_TYPES.has((attr(e, "type") ?? "").trim().toLowerCase());
   return roleOf(e) === "button";
@@ -37691,7 +38204,7 @@ var CONSENT_BOX = /consent|cookie|rgpd|gdpr/i;
 var ICON_MAX = 64;
 var IMAGE_BLOCKS = /* @__PURE__ */ new Set(["article", "aside", "body", "dialog", "footer", "form", "header", "li", "main", "nav", "section", "table", "td", "th"]);
 var HEADING = /^h[1-6]$/;
-var isHeading = (e) => HEADING.test(e.tag) || roleOf(e) === "heading";
+var isHeading2 = (e) => HEADING.test(e.tag) || roleOf(e) === "heading";
 function imageAlternative(d2, e) {
   const aria = (boundAttr(e, "aria-label") ?? "").trim() !== "" || hasBoundAttr(e, "aria-labelledby") && !labelledbyResolvesEmpty(e, d2);
   if (!aria && (e.tag === "svg" || ancestors(e).some((a2) => a2.tag === "svg"))) return collapsed(svgTitle(e) ?? "");
@@ -37728,7 +38241,7 @@ function imagesOf(d2) {
   const elements = elementsByTag(d2, "img", "svg", "area", "object", "embed", "canvas").concat(elementsByTag(d2, "input").filter((e) => (attr(e, "type") ?? "").trim().toLowerCase() === "image")).concat(d2.elements.filter((e) => roleOf(e) === "img")).filter((e, i, a2) => a2.indexOf(e) === i && !insideRoleImg(e));
   if (!elements.length) return [];
   const index = new Map(d2.elements.map((e, i) => [e, i]));
-  const headings2 = d2.elements.filter((e) => isHeading(e) && !isDisplayHidden(e));
+  const headings2 = d2.elements.filter((e) => isHeading2(e) && !isDisplayHidden(e));
   const texts = /* @__PURE__ */ new Map();
   const textOf = (e) => {
     let text = texts.get(e);
@@ -37747,7 +38260,7 @@ function imagesOf(d2) {
         if (s2.type === "element") hops++;
         if (s2.type === "element" && s2.tag === "figcaption") continue;
         const text = s2.type === "text" ? collapsed(renderedData(d2, s2.data)) : textOf(s2);
-        if (text) return { text, heading: s2.type === "element" && isHeading(s2) };
+        if (text) return { text, heading: s2.type === "element" && isHeading2(s2) };
       }
     }
     return void 0;
@@ -38094,7 +38607,7 @@ var SUBJECTS = {
   // Buttons — the subject of RGAA 11.9 (« l'intitulé de chaque bouton est-il pertinent ? »),
   // which used to read `controls` and so was never shown a single button.
   buttons: (docs) => docs.flatMap(
-    (d2) => d2.elements.filter(isButton2).map((e) => {
+    (d2) => d2.elements.filter(isButton3).map((e) => {
       const name = e.tag === "input" ? attr(e, "value") ?? attr(e, "alt") ?? "" : t(e, 60);
       const form = ancestors(e).some((a2) => a2.tag === "form") || attr(e, "form") !== void 0;
       return h(
@@ -38182,7 +38695,7 @@ var SUBJECTS = {
   ]),
   // Landmarks and the navigation structure that lets a user bypass repeated blocks.
   landmarks: (docs) => docs.flatMap((d2) => [
-    ...elementsByTag(d2, "header", "nav", "main", "footer", "aside", "form", "section").concat(d2.elements.filter((e) => ["banner", "navigation", "main", "contentinfo", "complementary", "search", "region"].includes(attr(e, "role") ?? ""))).filter((e, i, a2) => a2.indexOf(e) === i).map(
+    ...elementsByTag(d2, "header", "nav", "main", "footer", "aside", "form", "section", "search").concat(d2.elements.filter((e) => ["banner", "navigation", "main", "contentinfo", "complementary", "search", "region"].includes(attr(e, "role") ?? ""))).filter((e, i, a2) => a2.indexOf(e) === i).map(
       (e) => h(
         d2,
         e,
@@ -38190,8 +38703,75 @@ var SUBJECTS = {
         `landmark|${e.tag}|${attr(e, "role") ?? ""}|${attr(e, "aria-label") ?? ""}`
       )
     ),
-    ...elementsByTag(d2, "a").filter((e) => (attr(e, "href") ?? "").startsWith("#")).map((e) => h(d2, e, `in-page link (skip link?) text="${t(e, 40)}" href="${attr(e, "href")}"`, `skiplink|${t(e, 40)}|${attr(e, "href")}`))
+    ...inPageLinks(d2)
   ]),
+  // RGAA 9.2 — the document's structure TAGS, and only the tags: an ARIA wrapper is listed as what
+  // it is, so that nobody counts role="main" as a second <main>.
+  structureTags: (docs) => docs.flatMap((d2) => {
+    const shown = shownIn(d2);
+    const tags = ["header", "nav", "main", "footer"];
+    const els = elementsByTag(d2, ...tags);
+    const out = els.map((e) => {
+      const inside = ancestors(e).find((a2) => [...tags, "article", "aside", "section"].includes(a2.tag));
+      const links = e.tag === "nav" ? `, ${elementsByTag(d2, "a").filter((a2) => ancestors(a2).includes(e)).length} link(s)` : "";
+      const name = attr(e, "aria-label") ? ` aria-label="${attr(e, "aria-label")}"` : "";
+      const place = inside ? `inside <${inside.tag}>` : "at page level";
+      return h(d2, e, `<${e.tag}> tag${name}, ${place}${links} \u2014 ${SHOWN[shown(e)]}`, `structure|${e.tag}|${name}|${place}|${shown(e)}`);
+    });
+    const native = { banner: "header", navigation: "nav", main: "main", contentinfo: "footer" };
+    for (const e of d2.elements) {
+      const tag = native[(attr(e, "role") ?? "").trim().toLowerCase()];
+      if (!tag || e.tag === tag) continue;
+      out.push(
+        h(
+          d2,
+          e,
+          `<${e.tag} role="${attr(e, "role")}"> \u2014 an ARIA role, not a <${tag}> tag: it neither replaces nor doubles one \u2014 ${SHOWN[shown(e)]}`,
+          `structure-role|${e.tag}|${attr(e, "role")}|${shown(e)}`
+        )
+      );
+    }
+    const body = elementsByTag(d2, "body")[0];
+    if (body) {
+      const mains = shownMainTags(d2, shown);
+      const count = tags.map((tag) => `<${tag}> ${els.filter((e) => e.tag === tag).length}`).join(", ");
+      const which = mains.length > 1 ? ` (${mains.map((m3) => selectorFor(m3.el)).join(", ")})` : "";
+      const note = `structure tags of the page: ${count}; <main> tags not hidden: ${mains.length}${which}; doctype: ${doctypeOf(d2) || "none found"}`;
+      out.push(h(d2, body, note, `structure-count|${note}`));
+    }
+    return out;
+  }),
+  // RGAA 12.6 — the zones it names, each with what 12.6.1 accepts for it: any ONE of a landmark, a
+  // heading, a hide button, a skip link, a quick access link. Including the search with no
+  // landmark at all, which no list of landmarks could show, and the zones this state hides.
+  contentZones: (docs) => docs.flatMap((d2) => {
+    const zones = contentZones(d2);
+    const shown = shownIn(d2);
+    const out = zones.map((z) => {
+      const { note, cls: cls2 } = zoneMechanisms(d2, z);
+      const what = z.landmark ? `${z.kind} zone` : `${z.kind} zone with no landmark`;
+      const name = z.name === void 0 ? "no name" : `name "${z.name.slice(0, 60)}"`;
+      const twins = z.twins.length ? `; the same zone is also exposed by ${z.twins.map(selectorFor).join(", ")} (redundant, not a failure)` : "";
+      return h(
+        d2,
+        z.el,
+        `${what}: <${z.el.tag}>, ${name}, ${SHOWN[z.shown]}; 12.6.1: ${note}${twins}`,
+        `zone|${what}|${z.el.tag}|${z.name ?? ""}|${z.shown}|${cls2}|${z.twins.length}`
+      );
+    });
+    const body = elementsByTag(d2, "body")[0];
+    if (body) {
+      const kinds = ["banner", "navigation", "main", "contentinfo", "search"];
+      const count = kinds.map((kind) => {
+        const distinct = landmarkZones(d2, kind, shown).length + zones.filter((z) => z.kind === kind && !z.landmark && z.shown !== "no").length;
+        const hidden = zones.filter((z) => z.kind === kind && z.shown === "no").length;
+        return `${kind} ${distinct}${hidden ? ` (+${hidden} hidden)` : ""}`;
+      });
+      const note = `zones of the page: ${count.join(", ")} \u2014 a kind at 0 may still be there with neither tag nor role: look for it on the page`;
+      out.push(h(d2, body, note, `zone-count|${note}`));
+    }
+    return [...out, ...inPageLinks(d2)];
+  }),
   // Every mechanism that leads to a page — the subject of "multiple ways".
   navMechanisms: (docs) => docs.flatMap((d2) => [
     ...elementsByTag(d2, "nav").map(
@@ -38482,7 +39062,7 @@ var SUBJECTS = {
     ...linesOf(d2, /addEventListener\(\s*["'](?:click|dblclick|mousedown|mouseup|pointerdown|pointerup|touchstart|touchend)["']/).map(
       (l) => hAt(d2, l.line, "listener", `pointer listener \u2014 does the action fire on release, or can it be aborted/undone? ${l.text}`, `pointerlistener|${l.text}`)
     ),
-    ...d2.elements.filter((e) => isButton2(e) && !Object.keys(e.attribs).some((k) => /^on/i.test(k))).slice(0, 1).map((e) => h(d2, e, `native <${e.tag}> activation fires on release (click)`, `pointer|native|${e.tag}`))
+    ...d2.elements.filter((e) => isButton3(e) && !Object.keys(e.attribs).some((k) => /^on/i.test(k))).slice(0, 1).map((e) => h(d2, e, `native <${e.tag}> activation fires on release (click)`, `pointer|native|${e.tag}`))
   ]),
   // The scripts a page LOADS. The code-construct criteria (12.10 shortcuts, 13.1 time limits,
   // 13.8 motion, 13.10–13.12 gestures, pointer and device motion) are decided on code the page
@@ -39589,7 +40169,9 @@ var PACK_SUBJECTS = {
     // Theme 9 — structure.
     // The outline only: `headings` also carries labels, legends and captions for WCAG 2.4.6.
     "9.1": ["headingOutline"],
-    "9.2": ["landmarks"],
+    // 9.2 counts structure TAGS, 12.6 asks what reaches or skips a ZONE: one list for both was how
+    // a redundant landmark came to be charged on 9.2 (#250).
+    "9.2": ["structureTags"],
     "9.3": ["lists"],
     "9.4": ["quotes"],
     // Theme 11 — forms.
@@ -39617,7 +40199,7 @@ var PACK_SUBJECTS = {
     "12.4": ["repeatedBlocks", "navMechanisms"],
     // The search engine is the criterion's subject, and `navMechanisms` is what finds it.
     "12.5": ["repeatedBlocks", "navMechanisms"],
-    "12.6": ["landmarks"],
+    "12.6": ["contentZones"],
     "12.7": ["landmarks"],
     "12.8": ["focusOrder", "tabOrder"],
     "12.9": ["focusables", "rendered:2.1.2", "pointerHandlers", "tabOrder"],
@@ -40731,295 +41313,6 @@ var scriptsAriaRules = [
   ariaRequiredAttr,
   ariaRequiredParent,
   ariaProhibitedAttr
-];
-
-// src/rules/next-metadata.ts
-var NEXT_METADATA = /export\s+(?:const\s+(?:metadata|generateMetadata)\b|(?:async\s+)?function\s+generateMetadata\b)/;
-var TITLE_KEY = /\btitle\s*:/;
-function exportsMetadataTitle(source) {
-  return NEXT_METADATA.test(source) && TITLE_KEY.test(source);
-}
-var APP_ROUTE_FILE = /(?:^|\/)app\/(?:.+\/)?(?:layout|page)\.(?:tsx|jsx|ts|js)$/;
-var APP_LAYOUT_FILE = /(?:^|\/)app\/(?:.+\/)?layout\.(?:tsx|jsx|ts|js)$/;
-var UNDER_APP_DIR = /(?:^|\/)app\//;
-var posix = (file) => file.replace(/\\/g, "/");
-function isAppRouteFile(file) {
-  return APP_ROUTE_FILE.test(posix(file));
-}
-function isAppLayoutFile(file) {
-  return APP_LAYOUT_FILE.test(posix(file));
-}
-function isUnderAppDir(file) {
-  return UNDER_APP_DIR.test(posix(file));
-}
-
-// src/rules/mandatory.ts
-function titleSetByFramework(doc) {
-  if (doc.kind === "html") return false;
-  return exportsMetadataTitle(doc.source);
-}
-function doctypeOf(doc) {
-  if (doc.signals?.doctype !== void 0) return doc.signals.doctype;
-  return /<!doctype[^>]*>/i.exec(doc.source.slice(0, 2e3))?.[0] ?? "";
-}
-function declaredLanguage(doc, el) {
-  const lang = (attr(el, "lang") ?? "").trim();
-  if (lang) return lang;
-  return /XHTML\s+1\.1/i.test(doctypeOf(doc)) ? (attr(el, "xml:lang") ?? "").trim() : "";
-}
-function spreadMayDeclareLanguage(el) {
-  return dynamicSpreadMayProvide(el, ["lang", "xml:lang"]);
-}
-var htmlLangMissing = {
-  id: "html-lang-missing",
-  criteria: ["3.1.1"],
-  severity: "bloquant",
-  scope: "page",
-  run(doc) {
-    const html = elementsByTag(doc, "html")[0];
-    if (!html) return [];
-    const lang = declaredLanguage(doc, html);
-    if (lang) return [];
-    if (spreadMayDeclareLanguage(html)) return [];
-    return [
-      {
-        criteriaId: "3.1.1",
-        el: html,
-        msgId: "html-lang-missing"
-      }
-    ];
-  }
-};
-var documentLanguageMissing = {
-  id: "document-language-missing",
-  criteria: ["3.1.1"],
-  severity: "bloquant",
-  scope: "page",
-  run(doc) {
-    const html = elementsByTag(doc, "html")[0];
-    if (!html) return [];
-    if (declaredLanguage(doc, html)) return [];
-    if (spreadMayDeclareLanguage(html)) return [];
-    const ignored = /* @__PURE__ */ new Set(["script", "style", "title", "noscript", "template", "svg"]);
-    const uncovered = doc.elements.find((el) => {
-      if (ignored.has(el.tag) || isDisplayHidden(el)) return false;
-      const hasDirectText3 = el.children.some((child) => child.type === "text" && child.data.trim() !== "");
-      if (!hasDirectText3) return false;
-      return ![el, ...ancestors(el)].some((node) => declaredLanguage(doc, node) !== "");
-    });
-    if (!uncovered) return [];
-    return [{ criteriaId: "3.1.1", el: uncovered, msgId: "document-language-missing" }];
-  }
-};
-var htmlLangXmlLangMismatch = {
-  id: "html-lang-xml-lang-mismatch",
-  criteria: ["3.1.1"],
-  severity: "majeur",
-  scope: "page",
-  run(doc) {
-    const html = elementsByTag(doc, "html")[0];
-    if (!html) return [];
-    const lang = (attr(html, "lang") ?? "").trim();
-    const xmlLang = (attr(html, "xml:lang") ?? "").trim();
-    const primary = (value) => value.toLowerCase().split("-")[0];
-    if (!lang || !xmlLang || primary(lang) === primary(xmlLang)) return [];
-    return [{ criteriaId: "3.1.1", el: html, msgId: "html-lang-xml-lang-mismatch", params: { lang, xmlLang } }];
-  }
-};
-var duplicateAttribute = {
-  id: "duplicate-attribute",
-  criteria: ["4.1.2"],
-  severity: "majeur",
-  run(doc) {
-    if (doc.kind !== "html" || doc.lossy) return [];
-    const out = [];
-    const tag = /<([A-Za-z][\w:-]*)(\s[^<>]*?)\/?\s*>/gs;
-    const attribute = /([^\s"'<>/=]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g;
-    let match;
-    while (match = tag.exec(doc.source)) {
-      const body = match[2] ?? "";
-      const seen = /* @__PURE__ */ new Set();
-      let duplicate = "";
-      attribute.lastIndex = 0;
-      let a2;
-      while (a2 = attribute.exec(body)) {
-        const name = (a2[1] ?? "").toLowerCase();
-        if (!name) continue;
-        if (seen.has(name)) {
-          duplicate = name;
-          break;
-        }
-        seen.add(name);
-      }
-      if (!duplicate) continue;
-      const el = doc.elements.find((candidate) => candidate.start === match.index);
-      if (el) out.push({ criteriaId: "4.1.2", el, msgId: "duplicate-attribute", params: { attr: duplicate } });
-    }
-    return out;
-  }
-};
-var titleMissingEmpty = {
-  id: "title-missing-empty",
-  criteria: ["2.4.2"],
-  severity: "bloquant",
-  scope: "page",
-  run(doc) {
-    const titles = elementsByTag(doc, "title").filter((t3) => !ancestors(t3).some((a2) => a2.tag === "svg" || a2.tag === "math"));
-    const hasNonEmpty = doc.kind === "html" ? !!titles[0] && visibleText(titles[0]).length > 0 : titles.some((t3) => visibleText(t3).length > 0);
-    if (hasNonEmpty) return [];
-    if (titleSetByFramework(doc) || shellHeadInjected(doc)) return [];
-    const anchor = elementsByTag(doc, "head")[0] ?? elementsByTag(doc, "html")[0] ?? doc.elements[0];
-    if (!anchor) return [];
-    return [
-      {
-        criteriaId: "2.4.2",
-        el: anchor,
-        msgId: "title-missing-empty",
-        params: { titleState: titles.length ? "empty" : "absent" }
-      }
-    ];
-  }
-};
-function armsExclusive(a2, b) {
-  if (!a2 || !b) return false;
-  const sa = a2.split("/").filter(Boolean);
-  const sb = b.split("/").filter(Boolean);
-  const n = Math.min(sa.length, sb.length);
-  for (let i = 0; i < n; i++) {
-    if (sa[i] === sb[i]) continue;
-    const ca = /^c(\d+)/.exec(sa[i])?.[1];
-    const cb = /^c(\d+)/.exec(sb[i])?.[1];
-    return ca !== void 0 && ca === cb;
-  }
-  return false;
-}
-var VUE_IF = "v-if";
-var VUE_ARMS = ["v-else-if", "v-else"];
-function vueArms(el) {
-  const out = /* @__PURE__ */ new Map();
-  for (const node of [el, ...ancestors(el)]) {
-    const isArm = VUE_ARMS.some((a2) => node.attribs[a2] !== void 0);
-    if (node.attribs[VUE_IF] === void 0 && !isArm) continue;
-    const siblings = (node.parent?.children ?? []).filter((c) => c.type === "element");
-    let i = siblings.indexOf(node);
-    let arm = 0;
-    while (i > 0 && VUE_ARMS.some((a2) => siblings[i].attribs[a2] !== void 0)) {
-      i--;
-      arm++;
-    }
-    if (siblings[i]?.attribs[VUE_IF] === void 0) continue;
-    out.set(siblings[i].start, arm);
-  }
-  return out;
-}
-function sfcArmsExclusive(a2, b) {
-  const ma = vueArms(a2);
-  if (!ma.size) return false;
-  const mb2 = vueArms(b);
-  for (const [head, arm] of ma) if (mb2.has(head) && mb2.get(head) !== arm) return true;
-  return false;
-}
-var duplicateId = {
-  id: "duplicate-id",
-  criteria: ["4.1.2"],
-  severity: "majeur",
-  run(doc) {
-    const out = [];
-    const byId2 = /* @__PURE__ */ new Map();
-    for (const { id, el } of allIds(doc)) {
-      if (id.includes("{")) continue;
-      const prior = byId2.get(id);
-      if (!prior) {
-        byId2.set(id, [el]);
-        continue;
-      }
-      if (prior.some((p2) => !armsExclusive(p2.branchArm, el.branchArm) && !sfcArmsExclusive(p2, el))) {
-        out.push({ criteriaId: "4.1.2", el, msgId: "duplicate-id", params: { id } });
-      }
-      prior.push(el);
-    }
-    return out;
-  }
-};
-var inlineLangChangeMissing = {
-  id: "inline-lang-change-missing",
-  criteria: ["3.1.2"],
-  severity: "mineur",
-  run(doc) {
-    const out = [];
-    for (const el of doc.elements) {
-      if (el.tag === "html") continue;
-      if (!hasAttr(el, "lang")) continue;
-      if ((attr(el, "lang") ?? "").trim() === "") {
-        out.push({
-          criteriaId: "3.1.2",
-          el,
-          msgId: "inline-lang-change-missing",
-          params: { tag: el.tag }
-        });
-      }
-    }
-    return out;
-  }
-};
-var BCP47 = /^([A-Za-z]{2,3}|[xXiI])(-[A-Za-z0-9]{1,8})*$/;
-var TWO_LETTER_SUBTAGS = new Set(
-  "aa ab ae af ak am an ar as av ay az ba be bg bh bi bm bn bo br bs ca ce ch co cr cs cu cv cy da de dv dz ee el en eo es et eu fa ff fi fj fo fr fy ga gd gl gn gu gv ha he hi ho hr ht hu hy hz ia id ie ig ii ik io is it iu ja jv ka kg ki kj kk kl km kn ko kr ks ku kv kw ky la lb lg li ln lo lt lu lv mg mh mi mk ml mn mr ms mt my na nb nd ne ng nl nn no nr nv ny oc oj om or os pa pi pl ps pt qu rm rn ro ru rw sa sc sd se sg si sk sl sm sn so sq sr ss st su sv sw ta te tg th ti tk tl tn to tr ts tt tw ty ug uk ur uz ve vi vo wa wo xh yi yo za zh zu in iw ji jw mo sh".split(" ")
-);
-var THREE_LETTER_SHADOWED = new Set(
-  "eng fra fre deu ger spa ita por nld dut rus zho chi jpn kor ara pol swe nob nno dan fin ces cze ell gre tur heb hin hun ron rum ukr cat eus baq glg ltz gle gla cym wel isl ice lit lav est slk slo slv hrv srp bul mkd mac sqi alb hye arm kat geo fas per urd ben tam tel vie tha ind bre cos epo lat afr bel bos mlt".split(" ")
-);
-function primarySubtagUnregistered(lang) {
-  const primary = (lang.split("-")[0] ?? "").toLowerCase();
-  if (primary.length === 2) return !TWO_LETTER_SUBTAGS.has(primary);
-  if (primary.length === 3) return THREE_LETTER_SHADOWED.has(primary);
-  return false;
-}
-function governsText(el) {
-  const walk4 = (n) => {
-    if (n.type === "text") return n.data.trim() !== "";
-    if (hasAttr(n, "lang")) return false;
-    if (isDisplayHidden(n)) return false;
-    if (n.tag === "img") return (attr(n, "alt") ?? "").trim() !== "" && attr(n, "aria-hidden") !== "true";
-    return n.children.some(walk4);
-  };
-  return el.children.some(walk4);
-}
-function boundToExpression(doc, value) {
-  const expressive = doc.kind === "jsx-ast" || doc.kind === "jsx-lossy" || doc.kind === "sfc";
-  return expressive && value.startsWith("{") && value.endsWith("}");
-}
-var langInvalid = {
-  id: "lang-invalid",
-  criteria: ["3.1.1", "3.1.2"],
-  severity: "mineur",
-  run(doc) {
-    const out = [];
-    for (const el of doc.elements) {
-      const lang = (attr(el, "lang") ?? "").trim();
-      if (!lang) continue;
-      if (boundToExpression(doc, lang)) continue;
-      if (BCP47.test(lang) && !primarySubtagUnregistered(lang)) continue;
-      if (el.tag !== "html" && !governsText(el)) continue;
-      out.push({
-        criteriaId: el.tag === "html" ? "3.1.1" : "3.1.2",
-        el,
-        msgId: "lang-invalid",
-        params: { lang, tag: el.tag }
-      });
-    }
-    return out;
-  }
-};
-var mandatoryRules = [
-  htmlLangMissing,
-  documentLanguageMissing,
-  htmlLangXmlLangMismatch,
-  titleMissingEmpty,
-  duplicateId,
-  duplicateAttribute,
-  inlineLangChangeMissing,
-  langInvalid
 ];
 
 // src/rules/headings.ts
@@ -42168,11 +42461,6 @@ function navLandmarks(doc) {
     return (attr(e, "role") ?? "").trim().toLowerCase() === "navigation";
   });
 }
-function navIsNamed(el) {
-  if ((attr(el, "aria-label") ?? "").trim() || hasAttr(el, "aria-labelledby")) return true;
-  if (hasBoundAttr(el, "aria-label") || hasBoundAttr(el, "aria-labelledby")) return true;
-  return hasDynamicSpread(el);
-}
 var skipLinkTargetMissing = {
   id: "skip-link-target-missing",
   criteria: ["2.4.1"],
@@ -42245,20 +42533,45 @@ var missingMainLandmark = {
     ];
   }
 };
+function extraMains(doc) {
+  const mains = shownMainTags(doc);
+  const seen = mains.filter((m3) => m3.shown === "yes");
+  const proven = seen.length > 1 && /^\s*<!doctype\s+html\s*(?:(?:system\s+)?["']about:legacy-compat["']\s*)?>/i.test(doctypeOf(doc));
+  return { mains: (proven ? seen : mains).map((m3) => m3.el), proven };
+}
 var multipleMainLandmark = {
   id: "multiple-main-landmark",
   criteria: ["1.3.1"],
   severity: "majeur",
   scope: "page",
   run(doc) {
-    const mains = mainLandmarks(doc);
-    if (mains.length <= 1) return [];
-    return mains.slice(1).map((el) => ({
-      criteriaId: "1.3.1",
-      el,
-      msgId: "multiple-main-landmark",
-      params: { count: mains.length }
-    }));
+    const { mains, proven } = extraMains(doc);
+    if (proven) return [];
+    return mains.slice(1).map((el) => ({ criteriaId: "1.3.1", el, msgId: "multiple-main-landmark", params: { count: mains.length } }));
+  }
+};
+var renderedMultipleMain = {
+  id: "rendered-multiple-main",
+  criteria: ["1.3.1"],
+  severity: "majeur",
+  scope: "page",
+  run(doc) {
+    const { mains, proven } = extraMains(doc);
+    if (!proven) return [];
+    return mains.slice(1).map((el) => ({ criteriaId: "1.3.1", el, msgId: "rendered-multiple-main", params: { count: mains.length } }));
+  }
+};
+var landmarkRedundant = {
+  id: "landmark-redundant",
+  criteria: ["1.3.1"],
+  severity: "mineur",
+  scope: "page",
+  advisory: true,
+  run(doc) {
+    return redundantLandmarks(doc).map(({ role, el, twin, how }) => {
+      const params = { role, zone: selectorOf(el), twin: selectorOf(twin), line: twin.line };
+      return how === "nested" ? { criteriaId: "1.3.1", el, msgId: "landmark-redundant.nested", params } : { criteriaId: "1.3.1", el, msgId: "landmark-redundant.repeated", params };
+    });
   }
 };
 var NAV_CLUSTER_MIN = 4;
@@ -42294,9 +42607,9 @@ var navLandmarkUnnamed = {
   severity: "mineur",
   scope: "page",
   run(doc) {
-    const navs = navLandmarks(doc);
+    const navs = landmarkZones(doc, "navigation");
     if (navs.length < 2) return [];
-    return navs.filter((n) => !navIsNamed(n)).map((el) => ({ criteriaId: "1.3.1", el, msgId: "nav-landmark-unnamed" }));
+    return navs.filter((n) => [n.el, ...n.wrappers].every((e) => landmarkName(doc, e) === void 0 && !hasAttr(e, "aria-labelledby"))).map(({ el }) => ({ criteriaId: "1.3.1", el, msgId: "nav-landmark-unnamed" }));
   }
 };
 var CONTENT_LANDMARK_ROLES = /* @__PURE__ */ new Set(["main", "complementary", "region", "form", "search", "application", "document"]);
@@ -42353,6 +42666,8 @@ var navigationRules = [
   positiveTabindex,
   missingMainLandmark,
   multipleMainLandmark,
+  renderedMultipleMain,
+  landmarkRedundant,
   navLandmarkMissing,
   navLandmarkUnnamed
 ];
@@ -44387,8 +44702,8 @@ var crossNameRefCrossFile = {
         if (f2 && !f2.includes("{") && !doc.byId.has(f2) && idDefinedAnywhere(graph, f2))
           suppress.push({ ruleId: "label-for-dangling", line: el.line, reason: `cible #${f2} d\xE9finie dans un autre fichier du graphe` });
       }
-      const isHeading2 = HEADING_TAG.test(el.tag) || (attr(el, "role") ?? "") === "heading";
-      if (isHeading2) {
+      const isHeading3 = HEADING_TAG.test(el.tag) || (attr(el, "role") ?? "") === "heading";
+      if (isHeading3) {
         const lb = (attr(el, "aria-labelledby") ?? "").trim();
         const ids2 = lb.includes("{") ? [] : lb.split(/\s+/).filter(Boolean);
         if (ids2.length && ids2.every((id) => !doc.byId.has(id) && idDefinedAnywhere(graph, id)))
@@ -52683,6 +52998,23 @@ var PACK_RULINGS = {
         "le crit\xE8re est applicable, uniquement lorsque l\u2019absence d\u2019indication de langue peut provoquer une incompr\xE9hension pour la restitution."
       ]
     },
+    "9.2": {
+      notes: [
+        q2(
+          '9.2.1 compte des BALISES. Un conteneur `role="main"` autour d\'un unique `<main>` visible n\'en fait pas un second : aucune NC 9.2 ne peut reposer sur ce seul conteneur. \xC0 l\'inverse, `role="main"` sans balise `<main>` ne satisfait pas 9.2.1.',
+          '9.2.1 counts TAGS. A `role="main"` container around a single visible `<main>` is not a second one: no 9.2 NC can rest on that container alone. Conversely, `role="main"` with no `<main>` tag does not meet 9.2.1.'
+        ),
+        q2(
+          "Deux balises `<main>` visibles en m\xEAme temps sont une NC 9.2.1, cit\xE9e une fois, ici. Elles ne sont pas une seconde NC sur 12.6 : la zone principale garde son rep\xE8re.",
+          "Two `<main>` tags visible at the same time are a 9.2.1 NC, cited once, here. They are not a second NC on 12.6: the main zone still has its landmark."
+        )
+      ],
+      grounds: [
+        "utilise une balise `<main>` visible unique",
+        "Si le document poss\xE8de plusieurs \xE9l\xE9ments `<main>`, v\xE9rifier qu\u2019un seul de ces \xE9l\xE9ments est visible",
+        "Lorsque le doctype d\xE9clar\xE9 dans la page n\u2019est pas le doctype HTML5, ce crit\xE8re est non applicable."
+      ]
+    },
     "9.4": {
       notes: [
         q2(
@@ -52753,6 +53085,19 @@ var PACK_RULINGS = {
         "v\xE9rifier qu\u2019ils sont \xE0 jour (ni obsol\xE8tes ni en erreur) et conduisent \xE0 la page indiqu\xE9e par leur intitul\xE9",
         "Il n'est pas obligatoire que toutes les pages soient pr\xE9sentes dans le plan du site si elles peuvent \xEAtre atteintes, par exemple, \xE0 partir de la page d'accueil d'une rubrique ou d'un catalogue."
       ]
+    },
+    "12.6": {
+      notes: [
+        q2(
+          "UNE SEULE des cinq conditions suffit pour chaque zone (rep\xE8re, titre, bouton qui masque, lien d'\xE9vitement, lien d'acc\xE8s rapide). Un rep\xE8re absent n'est donc pas une NC \xE0 lui seul : la NC demande de montrer la zone ET l'absence des quatre autres m\xE9canismes.",
+          "ANY ONE of the five conditions is enough for each zone (landmark, heading, button that hides it, skip link, quick access link). A missing landmark is therefore not an NC on its own: the NC has to show the zone AND the absence of the four other mechanisms."
+        ),
+        q2(
+          'Un rep\xE8re redondant (deux `role="search"` pour la m\xEAme recherche, un `role="main"` autour de `<main>`) ou plusieurs `<nav>` ne sont pas une NC : chaque zone a son rep\xE8re. C\'est au plus une recommandation. Jugez chaque zone sur sa propre preuve : une navigation sans nom ne prouve rien sur une zone de recherche.',
+          'A redundant landmark (two `role="search"` for the same search, a `role="main"` around `<main>`) or several `<nav>` is not an NC: each zone has its landmark. It is a recommendation at most. Judge each zone on its own evidence: an unnamed navigation proves nothing about a search zone.'
+        )
+      ],
+      grounds: ["respectent-elles au moins une de ces conditions ?", "correspondant \xE0 sa nature"]
     }
   }
 };

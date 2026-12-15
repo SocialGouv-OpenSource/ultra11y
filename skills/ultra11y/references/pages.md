@@ -105,7 +105,7 @@ donc ces règles tournent :
 |---|---|---|
 | `html-lang-missing` | 3.1.1 | **8.3** |
 | `title-missing-empty` | 2.4.2 | **8.5 / 8.6** |
-| `missing-main-landmark` | 1.3.1 | 12.6 |
+| `missing-main-landmark` | 1.3.1 | 9.2 / 12.6 |
 
 Aucune d’elles ne peut être jugée à partir du rendu d’un composant, et plusieurs ne peuvent pas
 non plus l’être à partir de la source dès qu’un framework injecte la coquille du document. C’est
