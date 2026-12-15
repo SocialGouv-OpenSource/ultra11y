@@ -1669,8 +1669,10 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
         }.`,
     },
     remediation: {
-      fr: () => `Vérifié au rendu par axe-core ; corrigez l'élément cité.`,
-      en: () => `Verified at render time by axe-core; fix the cited element.`,
+      fr: (p) =>
+        `Retirez ce qui impose une largeur${p.widening ? ` à ${String(p.widening)}` : ""} (largeur fixe, min-width, texte insécable) pour que la page tienne dans 320px ; seuls un tableau de données, une carte ou un schéma gardent leur propre défilement horizontal.`,
+      en: (p) =>
+        `Remove what forces a width${p.widening ? ` on ${String(p.widening)}` : ""} (fixed width, min-width, unbreakable text) so the page fits in 320px; only a data table, a map or a diagram keeps a horizontal scroll of its own.`,
     },
   },
   // Where Tab stopped while nothing showed it (src/probes.ts FOCUS_STOP_PROBE).
@@ -1858,7 +1860,16 @@ export function resolveMessage(
   return entry ? entry.message[lang](f.msg?.params ?? {}) : f.message;
 }
 
-/** Resolve a finding's remediation by lang — mirrors resolveMessage. */
+/** What to change for an axe-core rule that no rule of the engine words without a measure. */
+export const AXE_REMEDIATION: Record<string, Record<Lang, string>> = {
+  "color-contrast": {
+    fr: "Changez la couleur du texte ou celle de son fond jusqu'à un contraste d'au moins 4,5:1, ou 3:1 pour un texte d'au moins 24px (18,5px en gras).",
+    en: "Change the colour of the text or of its background until the contrast is at least 4.5:1, or 3:1 for text of at least 24px (18.5px in bold).",
+  },
+};
+
+/** Resolve a finding's remediation by lang — mirrors resolveMessage. What a document PRINTS goes
+ *  through src/correction.ts `fixesOf`, which also knows the findings that have none. */
 export function resolveRemediation(
   f: { remediation: string; msg?: { id: string; params?: MsgParams }; i18n?: { remediation: Partial<Record<Lang, string>> } },
   lang: Lang,
@@ -1867,19 +1878,7 @@ export function resolveRemediation(
   if (localized) return localized;
   const entry = entryFor(f.msg?.id);
   if (entry) return entry.remediation[lang](f.msg?.params ?? {});
-  return lang === "en" ? f.remediation : (stockRemediation(f.remediation, lang) ?? f.remediation);
-}
-
-/** THE ENGINE'S OWN DEFAULT REMEDIATIONS, BAKED IN ENGLISH (#232). An agent-declared
- *  non-conformity carries no catalog id — its message is the agent's — so the fold stamps one
- *  of two stock English remediations on it (src/adjudicate.ts `agentFinding`), and every NC row
- *  of a French report read « Address the reported non-conformity. ». They are recognised here,
- *  at render time, so audits already written are fixed too and the JSON stays as it is. */
-function stockRemediation(text: string, lang: Lang): string | undefined {
-  if (lang !== "fr") return undefined;
-  if (text === "Address the reported non-conformity.") return "Corrigez la non-conformité relevée.";
-  const sc = /^See WCAG (\d+\.\d+\.\d+)\.$/.exec(text)?.[1];
-  return sc ? `Voir le critère de succès WCAG ${sc}.` : undefined;
+  return f.remediation;
 }
 
 /** Resolve a cross-file RelatedSite's note by lang: NOTE_CATALOG entry when `noteId` is

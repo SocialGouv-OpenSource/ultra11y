@@ -17,6 +17,7 @@ import type {
   Automatability,
   CriterionCitation,
   DiffScope,
+  Correction,
   EarlierVerdict,
   Finding,
   Lang,
@@ -54,6 +55,8 @@ import type { Doc } from "./parse/html.js";
 import { ADJUDICATION, adjudicationForWcagRefs, type InheritedProtocol } from "./adjudication-data.js";
 import { PACK_RULINGS, packRulingNotes, SEVERITY_RUBRIC, severityRubricLine } from "./adjudication-rulings.js";
 import { scTitle, getSC, hasSC, techniquesFor, understanding } from "./wcag.js";
+import { fixesOf, readCorrection } from "./correction.js";
+import { CORRECTION_RULE } from "./verdict-rules.js";
 import { groundFinding, type GroundingSummary } from "./grounding.js";
 import {
   type StandardId,
@@ -163,6 +166,9 @@ export interface AgentFinding {
   // when it is absent or does not resolve against the active standard. A recommendation
   // (advisory) needs none — a good practice has no normative test by definition.
   normativeRef?: string;
+  // What to change, whole or absent (#269). Untrusted like the rest: `readCorrection` keeps it
+  // only when each part says something of this defect, and never refuses the finding for it.
+  correction?: Correction;
 }
 
 /** One page's outcome inside a verdict (#197).
@@ -356,6 +362,7 @@ export function adjudicationContract(): AdjudicationContract {
       manual: `a reason ∈ {${MANUAL_REASON_VALUES.join(", ")}}`,
       pages: `optional on any verdict, a still-manual one included (#231: the run-wide row stays open, the pages it could settle are settled): PER-PAGE OUTCOMES (#197), keyed by AUDITED PAGE id — { "<page id>": { verdict: "C" | "NC" | "NA", justification, citations?, findings?, notShownHere? } }. Each page verdict passes the SAME gate as the run-level one (justification and citations for a C/NA, groundable findings each citing a test of this criterion for an NC), scoped to THAT page: every citation and finding names the page's own capture (.ultra11y/pages/<id>/dom.html) or a source the page declares — a verdict settled on another page's evidence covers only that other page. It must agree with the run-wide verdict: a page NC only under a run-wide NC, a page C never under a run-wide NA, and no page C/NA where a run-wide NC finding sits unless its defect is NOT shown on that page (a journey state where the error is not displayed) and the page names it in notShownHere: ["file:line"], and no page NC under a still-manual verdict. A page NA on a page carrying none of the criterion's evidence still grounds the absence: it cites the page's own capture at the element searched (its <main>), unless the engine's per-page census already proves the subject absent there. A page left unnamed keeps the run-wide verdict; there is no per-page "manual" — a page you cannot decide stays out of the map. Pack standards only: the WCAG core has no page grid of its own`,
       human: `decidedBy "human" (a human auditor's verdict, instead of the default "agent") requires auditor: { name, organisation? } — the same evidence gate applies, and the verdict is reported under the auditor's name. That auditor may rule beyond what was collected by stating what they observed themselves in complementaryEvidence (a screen reader run, a keyboard pass): it supports their verdict and leaves the collection as incomplete as it is. From an agent it counts for nothing`,
+      correction: CORRECTION_RULE,
       recommendations: RECOMMENDATION_SHAPE,
       severity: `on every NC finding: ${(Object.entries(SEVERITY_RUBRIC) as [string, { en: string }][]).map(([k, v]) => `${k} = ${v.en}`).join("; ")}. One defect at one anchor keeps ONE severity, the highest, even when two criteria cite it; a recommendation is always mineur`,
     },
@@ -1281,6 +1288,9 @@ export interface ApplyAdjudicationResult {
    *  the severities it got and the single one the rubric keeps. A WARNING: nothing was refused
    *  or rewritten. Absent when there is none. */
   duplicateCharges?: string[];
+  /** The corrections this fold set aside (#269): incomplete, or fit for any defect. A WARNING: the
+   *  findings stand, and the documents ask a person instead. Absent when there is none. */
+  correctionsSetAside?: string[];
 }
 
 const NC_SEVERITY_DEFAULT: Severity = "majeur";
@@ -2220,6 +2230,7 @@ export function applyAdjudication(
     return all.length ? { refusals: all } : {};
   };
   const complete = issues.length === 0 && notInWorklist.length === 0;
+  const setAside = () => correctionsSetAside(adj.items.filter((it) => !rejectedSet.has(it.criteriaId)));
 
   // Apply: clone the audit, update the decided criteria + append agent findings.
   const next: AuditResult = structuredClone(audit);
@@ -2333,6 +2344,7 @@ export function applyAdjudication(
       refusals: [...refusals.values()].flat(),
       grounding,
       ...chargedTwice(newFindings),
+      ...setAside(),
     };
   }
 
@@ -2425,6 +2437,7 @@ export function applyAdjudication(
     refusals: [...refusals.values()].flat(),
     grounding,
     ...chargedTwice(newFindings),
+    ...setAside(),
   };
 }
 
@@ -2635,8 +2648,25 @@ function stampRuledBy(c: { decidedBy?: string; auditor?: Auditor }, it: Adjudica
   else delete c.auditor;
 }
 
+/** The corrections that will not be published, and why. One that was never given is not listed: the
+ *  documents ask for it, and a verdict recorded before the field existed has nothing to repeat. */
+function correctionsSetAside(items: readonly AdjudicationItem[]): { correctionsSetAside?: string[] } {
+  const out = items.flatMap((it) =>
+    [it, ...Object.values(it.pages ?? {})]
+      .flatMap((from) => (from?.verdict === "NC" ? gatedPageFindings(from.findings) : []))
+      .flatMap((f) => {
+        const read = readCorrection(f.correction, f);
+        if ("correction" in read || read.refused === "missing") return [];
+        const why = read.refused === "incomplete" ? `${read.parts.join(", ")} missing` : `${read.parts.join(", ")} would fit any defect`;
+        return [`criterion ${it.criteriaId}: ${f.file}:${f.line} — ${why}`];
+      }),
+  );
+  return out.length ? { correctionsSetAside: [...new Set(out)] } : {};
+}
+
 function agentFinding(criteriaId: string, f: AgentFinding, advisory = false): Finding {
-  return {
+  const read = readCorrection(f.correction, f);
+  const finding: Finding = {
     ruleId: `agent:${criteriaId}`,
     criteriaId,
     file: f.file,
@@ -2645,7 +2675,8 @@ function agentFinding(criteriaId: string, f: AgentFinding, advisory = false): Fi
     selectorHint: f.selector ?? "",
     severity: agentSeverity(f.severity, advisory),
     message: f.message,
-    remediation: getSC(criteriaId)?.understanding ? `See WCAG ${criteriaId}.` : "Address the reported non-conformity.",
+    remediation: "",
+    ...("correction" in read ? { correction: read.correction } : {}),
     snippet: f.snippet ?? "",
     // The gate immediately above this fold spent real effort proving this reference resolves
     // to a test of THIS criterion (`normativeRefResolves`); dropping it here is what made the
@@ -2654,6 +2685,8 @@ function agentFinding(criteriaId: string, f: AgentFinding, advisory = false): Fi
     ...(f.normativeRef && !advisory ? { normativeRef: f.normativeRef.trim() } : {}),
     ...(advisory ? { advisory: true } : {}),
   };
+  // The canonical English bake, for a consumer that reads only this field.
+  return { ...finding, remediation: fixesOf([finding], "en")[0]?.text ?? "" };
 }
 
 /** Recompute guideline tallies + automaticPassRatePct after statuses changed. Mirrors the
@@ -2816,7 +2849,7 @@ const T = {
       "Pour CHAQUE critère, lisez les évidences ci-dessous (extraites de la source auditée) et attribuez un verdict dans `ADJUDICATE.todo.json` (champ `verdict`) :",
     verdicts: [
       '- `C` — conforme (renseignez `justification` ET `citations[]` : les évidences que vous avez levées, `file`/`line` recopiés depuis la liste du critère, chacune nommant dans `tests[]` les tests numérotés qu\'elle établit — `["7.5.1"]`). Chaque test du critère doit être couvert, ou déclaré sans objet avec son motif dans `testsNotApplicable` (`{ "7.5.2": "…" }`). Un test qui porte sur une interaction cite la capture de l\'état atteint, jamais la page au repos ; une preuve non collectée laisse le critère `manual` ;',
-      "- `NC` — non conforme (ajoutez au moins un `findings[]` : file/line/message, avec un `snippet` groundable ET un `normativeRef` citant le test précis échoué) ;",
+      "- `NC` — non conforme (ajoutez au moins un `findings[]` : file/line/message, avec un `snippet` groundable ET un `normativeRef` citant le test précis échoué ; `correction` si vous en établissez une) ;",
       "- `NA` — non applicable (renseignez `justification` ; si des évidences sont présentées, citez-les aussi dans `citations[]` pour dire lesquelles sortent du périmètre) ;",
       "- `manual` — indécidable statiquement (renseignez `reason` : `needs-rendered-dom` → `scan`, ou `undecidable`) ;",
       '- `pages` — résultats PAR PAGE (#197, optionnel sur un verdict tranché C/NC/NA) : objet `{ "<id de page auditée>": { verdict: "C"|"NC"|"NA", justification, citations?, findings? } }`. Chaque verdict de page passe la même porte que le verdict global, limitée à CETTE page : chaque citation et chaque constat nomme sa capture (`.ultra11y/pages/<id>/dom.html`) ou une source qu\'elle déclare. Une NC de page exige une NC globale. Une page absente de la carte garde le verdict global — il n\'y a pas de `manual` par page : une page indécidable reste hors de la carte.',
@@ -2845,6 +2878,8 @@ const T = {
       "> **RENDU DISPONIBLE pour ce critère** — ses évidences sont ancrées dans des captures (`.ultra11y/pages/<id>/`, fichiers listés dans le contrat) : tranchez depuis ces fichiers, `needs-rendered-dom` serait refusé ici.",
     perPage:
       "> **STATUER PAGE PAR PAGE.** Une évidence représente une CLASSE de contenu : le même élément rendu sur plusieurs pages n'est listé qu'une fois. Sa mention `sur …` donne chaque page où la classe apparaît, sous la forme `<id>:<ligne>`. Un verdict de page cite la capture de CETTE page : `file` = `.ultra11y/pages/<id>/dom.html`, `line` = la ligne indiquée, `snippet` omis ou recopié de la représentante (même contenu). Une page absente de la mention `sur …` ne porte pas cette classe. `aussi en` liste les autres occurrences hors capture (la source).",
+    correctionRule:
+      "> **UNE CORRECTION SE DONNE ENTIÈRE OU PAS DU TOUT.** Un constat NC peut porter `correction: { expected, action, check }`, dans la langue de son `message` : `expected`, ce que l'utilisateur perçoit ou peut faire une fois le défaut corrigé ; `action`, ce qu'il faut changer sur CET élément, nommé comme les preuves le nomment (balise, attribut ou texte) ; `check`, comment constater que c'est fait. Si les preuves n'établissent aucune correction sûre, omettez le champ : le défaut reste, et le rapport pose la question à une personne. Une phrase qui irait à n'importe quel défaut (« corriger la non-conformité relevée », « rendre accessible ») est écartée de même, jamais le constat. Ne proposez ni d'annoncer deux fois ce qui est déjà lu (un `alt` qui répète le texte de son lien), ni `lang` sur un texte à traduire, ni une commande dans une autre.",
     absenceRule:
       "> **UNE NC EN FORME D'ABSENCE S'ANCRE QUAND MÊME.** « Il n'y a pas de second système de navigation », « il n'y a pas de moteur de recherche », « aucun message d'erreur ne suggère le format attendu » : une absence se CONSTATE quelque part. Citez l'élément et la page où vous l'avez constatée — le `<nav>`, le `<header>`, le formulaire — avec son `file`, sa `line` et son `snippet`. Une NC sans `file` est refusée aussi sûrement qu'un `C` sans citations. Et si le sujet du critère n'existe nulle part dans le périmètre audité, le verdict n'est pas `NC` : c'est `NA`, avec sa justification.",
     gaps: (why: string): string =>
@@ -2904,7 +2939,7 @@ const T = {
     intro: "For EACH criterion, read the evidence below (harvested from the audited source) and set a verdict in `ADJUDICATE.todo.json` (field `verdict`):",
     verdicts: [
       '- `C` — conformant (fill `justification` AND `citations[]`: the evidence you cleared, `file`/`line` copied from the criterion\'s own list, each naming in `tests[]` the numbered tests it settles — `["7.5.1"]`). Every test of the criterion is covered, or declared without a subject with its reason in `testsNotApplicable` (`{ "7.5.2": "…" }`). A test about an interaction cites the capture of the state it reached, never the page at rest; evidence that was not collected leaves the criterion `manual`;',
-      "- `NC` — non-conformant (add at least one `findings[]`: file/line/message, with a groundable `snippet` AND a `normativeRef` citing the precise failed test);",
+      "- `NC` — non-conformant (add at least one `findings[]`: file/line/message, with a groundable `snippet` AND a `normativeRef` citing the precise failed test; a `correction` when you can establish one);",
       "- `NA` — not applicable (fill `justification`; when evidence is presented, cite it too in `citations[]` to say which items are out of scope);",
       "- `manual` — not statically decidable (fill `reason`: `needs-rendered-dom` → `scan`, or `undecidable`);",
       '- `pages` — PER-PAGE outcomes (#197, optional on a decided C/NC/NA verdict): an object `{ "<audited page id>": { verdict: "C"|"NC"|"NA", justification, citations?, findings? } }`. Each page verdict passes the same gate as the run-level one, scoped to THAT page: every citation and finding names its capture (`.ultra11y/pages/<id>/dom.html`) or a source it declares. A page NC needs a run-wide NC. A page left unnamed keeps the run-wide verdict — there is no per-page `manual`: a page you cannot decide stays out of the map.',
@@ -2933,6 +2968,7 @@ const T = {
       "> **THE RENDERED PAGE IS AVAILABLE for this criterion** — its evidence is anchored in captures (`.ultra11y/pages/<id>/`, files listed in the contract): decide from those files, `needs-rendered-dom` would be refused here.",
     perPage:
       "> **RULING PAGE BY PAGE.** An evidence line stands for a content CLASS: the same element rendered on several pages is listed once. Its `on …` mention gives every page the class appears on, as `<id>:<line>`. A page verdict cites THAT page's capture: `file` = `.ultra11y/pages/<id>/dom.html`, `line` = the line given, `snippet` omitted or copied from the representative (same content). A page missing from the `on …` mention does not carry that class. `also at` lists the other occurrences outside the captures (the source).",
+    correctionRule: `> ${CORRECTION_RULE.replace(/^A CORRECTION IS GIVEN WHOLE OR NOT AT ALL\./, "**A CORRECTION IS GIVEN WHOLE OR NOT AT ALL.**")}`,
     absenceRule:
       "> **AN NC SHAPED LIKE AN ABSENCE STILL HAS TO BE ANCHORED.** « There is no second navigation system », « there is no search engine », « no error message suggests the expected format »: an absence is OBSERVED somewhere. Cite the element and the page you observed it on — the `<nav>`, the `<header>`, the form — with its `file`, `line` and `snippet`. An NC with no `file` is refused exactly as surely as a `C` with no citations. And when the criterion's subject exists nowhere in the audited scope, the verdict is not `NC`: it is `NA`, with its justification.",
     gaps: (why: string): string =>
@@ -3390,8 +3426,8 @@ export function formatAdjudication(
     : opts.contract === false
       ? []
       : opts.preamble === false
-        ? [s.briefContract, "", ...s.verdicts, "", s.rule, "", s.absenceRule, "", `> ${severityRubricLine(lang)}`, ""]
-        : [s.title, "", s.intro, "", ...s.verdicts, "", s.rule, "", s.absenceRule, "", `> ${severityRubricLine(lang)}`, "", s.then, ""];
+        ? [s.briefContract, "", ...s.verdicts, "", s.rule, "", s.absenceRule, "", `> ${severityRubricLine(lang)}`, "", s.correctionRule, ""]
+        : [s.title, "", s.intro, "", ...s.verdicts, "", s.rule, "", s.absenceRule, "", `> ${severityRubricLine(lang)}`, "", s.correctionRule, "", s.then, ""];
   if (shared) {
     if (items.some((it) => it.evidence.some((e) => isSnapshotFile(e.file)))) out.push(s.renderedHere, "");
     if (opts.unrendered?.length) out.push(`> ${s.nothingRendered(opts.unrendered)}`, "");
@@ -3838,6 +3874,8 @@ export function formatAdjudicationContract(
     s.absenceRule,
     "",
     `> ${severityRubricLine(lang)}`,
+    "",
+    s.correctionRule,
     "",
     s.perPage,
     "",

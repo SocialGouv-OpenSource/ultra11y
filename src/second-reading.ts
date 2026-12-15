@@ -48,6 +48,7 @@ import {
   withEvidenceGaps,
 } from "./adjudicate.js";
 import { findingId } from "./baseline.js";
+import { readCorrection } from "./correction.js";
 import { groundFinding } from "./grounding.js";
 import { type VerdictLedger, entriesFrom, evidenceFingerprint, identityFile, mergeLedger, pruneLedger } from "./ledger.js";
 import { pagesOf, shownStatus } from "./pages.js";
@@ -55,7 +56,7 @@ import { type PruneResult, pruneRefuted, withholdUnsupported } from "./refute.js
 import { PAGES_DIR } from "./snapshot.js";
 import { type StandardId, finalVerdicts, isCore } from "./standards/index.js";
 import { type TestCell, type TestRecord, namingCell, placeIdOf, refsOf, testRecord } from "./test-record.js";
-import type { AuditResult, Finding, JudgeDecision, Lang, SecondReading, SecondReadingEntry, Severity, Status } from "./types.js";
+import type { AuditResult, Correction, Finding, JudgeDecision, Lang, SecondReading, SecondReadingEntry, Severity, Status } from "./types.js";
 import { VERSION } from "./types.js";
 import { testsOf } from "./verdict-support.js";
 import type { VerifyItem } from "./verify.js";
@@ -100,11 +101,13 @@ export interface RawDecision {
   evidence?: (Evidence | string)[];
   /** With `revised` on cells: the new verdict, in the shape of an adjudication. */
   revision?: Partial<Omit<AdjudicationItem, "criteriaId" | "evidence">>;
-  /** With `revised` on findings: the test it really fails, or its right severity or wording.
+  /** With `revised` on findings: the test it really fails, or its right severity, wording or correction.
    *  Without any of them the finding is withdrawn. */
   normativeRef?: string;
   severity?: Severity;
   message?: string;
+  /** What to change instead (#269), whole; `null` when the one proposed is wrong and none is sure. */
+  correction?: Correction | null;
 }
 
 export interface SecondReadingFile {
@@ -193,6 +196,7 @@ function proposalOf(
       message: f.message,
       severity: f.severity,
       ...(f.normativeRef ? { normativeRef: f.normativeRef } : {}),
+      ...(f.correction ? { correction: f.correction } : {}),
     })),
   };
 }
@@ -304,6 +308,7 @@ const T = {
     why: "Justification du premier jet",
     cites: "Preuves citées par le premier jet",
     findings: "Constats à juger un par un",
+    fix: "Correction proposée (action / résultat attendu / vérification)",
     cells: "Cellules",
     evidence: "## Le critère, ses tests et les preuves collectées",
     contract: [
@@ -324,7 +329,7 @@ const T = {
       "- `decision` : `confirmed`, `revised` ou `undecided`. `reason` est toujours requis.",
       "- `evidence` : `[{ file, line, selector, snippet }]`, ouvertes par vous, sur les pages des cellules nommées. Requise, sauf pour `undecided` et pour confirmer « à évaluer ».",
       "- `revised` sur des cellules : `revision` est le nouveau verdict du critère, au format décrit plus bas. Ses `findings` s'ajoutent aux constats conservés. Une C ou une NA couvre toutes les cellules, et suppose que tous les constats du premier jet soient retirés.",
-      "- `revised` sur des constats : `normativeRef` les reclasse sous le test réellement en échec, d'un autre critère au besoin ; `severity` ou `message` les corrigent ; sans aucun des trois, ils sont retirés.",
+      "- `revised` sur des constats : `normativeRef` les reclasse sous le test réellement en échec, d'un autre critère au besoin ; `severity`, `message` ou `correction` les corrigent (`correction: null` quand celle du premier jet est fausse et qu'aucune n'est sûre) ; sans aucun des quatre, ils sont retirés.",
       "",
       "Un accord n'est pas une preuve. La porte refuse toute C ou NA que la collecte n'étaye pas, même confirmée. Une non-conformité établie par le moteur et un verdict humain restent en place : contestez-les, le désaccord est consigné. Dans le doute, `undecided`.",
       "",
@@ -344,6 +349,7 @@ const T = {
     why: "The draft's justification",
     cites: "Evidence the draft cites",
     findings: "Findings to judge one by one",
+    fix: "Proposed correction (action / expected result / check)",
     cells: "Cells",
     evidence: "## The criterion, its tests and the evidence collected",
     contract: [
@@ -364,7 +370,7 @@ const T = {
       "- `decision`: `confirmed`, `revised` or `undecided`. `reason` is always required.",
       "- `evidence`: `[{ file, line, selector, snippet }]`, opened by you, on the pages of the cells named. Required, except for `undecided` and to confirm “to assess”.",
       "- `revised` on cells: `revision` is the criterion's new verdict, in the shape described below. Its `findings` are added to those kept. A C or an NA covers every cell, and needs every finding of the draft withdrawn.",
-      "- `revised` on findings: `normativeRef` files them again under the test that really fails, another criterion's if need be; `severity` or `message` correct them; with none of the three, they are withdrawn.",
+      "- `revised` on findings: `normativeRef` files them again under the test that really fails, another criterion's if need be; `severity`, `message` or `correction` correct them (`correction: null` when the draft's is wrong and none is sure); with none of the four, they are withdrawn.",
       "",
       "An agreement is not evidence. The gate refuses any C or NA the collection does not support, confirmed or not. A non-conformity the engine proved and a human's verdict stay in place: contest them, the disagreement is recorded. When in doubt, `undecided`.",
       "",
@@ -407,7 +413,7 @@ export function formatReadingEntry(e: ReadingEntry, item: AdjudicationItem, stan
           "",
           ...p.findings.map(
             (f) =>
-              `- \`${f.id}\` ${f.normativeRef ? `(${f.normativeRef}) ` : ""}\`${f.file}:${f.line}\` (\`${f.selector}\`) [${f.severity}, \`${f.ruleId}\`] — ${f.message.replace(/\s+/g, " ")}`,
+              `- \`${f.id}\` ${f.normativeRef ? `(${f.normativeRef}) ` : ""}\`${f.file}:${f.line}\` (\`${f.selector}\`) [${f.severity}, \`${f.ruleId}\`] — ${f.message.replace(/\s+/g, " ")}${f.correction ? `\n  - ${t.fix}${sep}${[f.correction.action, f.correction.expected, f.correction.check].join(" / ").replace(/\s+/g, " ")}` : ""}`,
           ),
           "",
         ]
@@ -474,7 +480,7 @@ const texts = (v: unknown): string[] | undefined =>
   v === undefined || v === null ? [] : Array.isArray(v) && v.every((x) => typeof x === "string") ? v.map((x) => x.trim()) : undefined;
 
 interface Answer {
-  decisions: (JudgeDecision & { revision?: RawDecision["revision"]; severity?: Severity; message?: string })[];
+  decisions: (JudgeDecision & { revision?: RawDecision["revision"]; severity?: Severity; message?: string; correction?: Correction | null })[];
   issues: string[];
 }
 
@@ -550,7 +556,22 @@ function readAnswer(
       const severity = r.severity as Severity | undefined;
       if (severity !== undefined && !["bloquant", "majeur", "mineur"].includes(severity)) return say(`unknown severity ${JSON.stringify(r.severity)}`);
       const message = typeof r.message === "string" && r.message.trim() ? r.message.trim() : undefined;
-      return void out.push({ ...kept, ...(ref ? { normativeRef: ref } : {}), ...(severity ? { severity } : {}), ...(message ? { message } : {}) });
+      // Held to what a first draft's is (src/correction.ts), against each defect it is given for.
+      const given = r.correction as unknown;
+      if (given)
+        for (const id of ids) {
+          const f = built.findings.get(id)?.finding;
+          if (!f) continue; // already reported as unknown
+          const read = readCorrection(given, { message: message ?? f.message, selector: f.selectorHint, snippet: f.snippet });
+          if ("refused" in read) return say(`the correction is ${read.refused === "generic" ? "fit for any defect" : "incomplete"}: ${read.parts.join(", ")}`);
+        }
+      return void out.push({
+        ...kept,
+        ...(ref ? { normativeRef: ref } : {}),
+        ...(severity ? { severity } : {}),
+        ...(message ? { message } : {}),
+        ...(given ? { correction: given as Correction } : given === null ? { correction: null } : {}),
+      });
     }
     const revision = r.revision as RawDecision["revision"] | undefined;
     const proposed = revision && typeof revision === "object" ? normalizeVerdict(revision.verdict) : undefined;
@@ -664,6 +685,7 @@ function reviseDraft(
       message: f.message,
       severity: f.severity,
       normativeRef: f.normativeRef ?? e.tests[0]!,
+      ...(f.correction ? { correction: f.correction } : {}),
       ...over,
     });
     const taken = new Set<string>();
@@ -677,7 +699,7 @@ function reviseDraft(
         }
         withdrawn.set(id, { criterion: e.criterion, reason: d.reason });
         taken.add(placeKey(f));
-        if (!d.normativeRef && !d.severity && !d.message) continue;
+        if (!d.normativeRef && !d.severity && !d.message && d.correction === undefined) continue;
         const target = d.normativeRef ? byTest.get(d.normativeRef)!.criterion : e.criterion;
         file(
           target,
@@ -685,6 +707,7 @@ function reviseDraft(
             ...(d.normativeRef ? { normativeRef: d.normativeRef } : {}),
             ...(d.severity ? { severity: d.severity } : {}),
             ...(d.message ? { message: d.message } : {}),
+            ...(d.correction !== undefined ? { correction: d.correction ?? undefined } : {}),
           }),
         );
         if (target !== e.criterion) movedFrom.set(target, (movedFrom.get(target) ?? new Set()).add(e.criterion));
@@ -861,7 +884,7 @@ export function applySecondReading(audit: AuditResult, file: SecondReadingFile, 
           : accepted.has(e.criterion) || decisions.some((d) => d.decision === "revised")
             ? "revised"
             : "confirmed",
-      decisions: wrong.length ? [] : decisions.map(({ revision: _revision, severity: _severity, message: _message, ...d }) => d),
+      decisions: wrong.length ? [] : decisions.map(({ revision: _revision, severity: _severity, message: _message, correction: _correction, ...d }) => d),
       result: now.get(e.criterion) ?? "manual",
       ...(added.length ? { added } : {}),
       ...(why ? { kept: why } : {}),

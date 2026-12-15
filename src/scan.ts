@@ -593,8 +593,6 @@ export function mergeDynamic(audit: AuditResult, dynamic: DynamicResult, lang: L
   // earlier scan): the report names every engine its axe verdicts came from.
   if (dynamic.axe) merged.scope.axe = unionAxeEngines(merged.scope.axe, [dynamic.axe]);
   const byId = new Map(merged.criteria.map((c) => [c.id, c]));
-  const remediation =
-    lang === "fr" ? "Vérifié au rendu par axe-core ; corrigez l'élément cité." : "Verified at render time by axe-core; fix the cited element.";
 
   // The page axe read, when it is a file on disk: it says which form a button belongs to.
   const hosts = new Map<string, Doc | undefined>();
@@ -640,7 +638,7 @@ export function mergeDynamic(audit: AuditResult, dynamic: DynamicResult, lang: L
       selectorHint: df.selector,
       severity: df.severity,
       message: df.message,
-      remediation: df.msg ? resolveRemediation({ remediation: "", msg: df.msg }, lang) : remediation,
+      remediation: resolveRemediation({ remediation: "", msg }, lang),
       msg,
       snippet: df.snippet,
       ...(anchor ? { sourceStart: anchor.start, sourceEnd: anchor.end } : {}),

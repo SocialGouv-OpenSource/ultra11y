@@ -1418,8 +1418,8 @@ var MSG_CATALOG = {
       en: (p) => `Horizontal scrolling at 320px width${p.widening ? ` \u2014 the page is widened by ${String(p.widening)}` : ""}${p.clippedText === void 0 ? "" : p.clippedCapped !== void 0 ? `; the measure of content beyond the viewport is INCOMPLETE (stopped after ${String(p.clippedCapped)} text nodes): at least ${String(p.clippedText)} text block(s) and ${String(p.clippedControls)} control(s) or replaced element(s) lie beyond the viewport` : p.clippedText === "0" && p.clippedControls === "0" ? "; no text or control lies beyond the viewport: only boxes overflow" : `; ${String(p.clippedText)} text block(s) and ${String(p.clippedControls)} control(s) or replaced element(s) lie beyond the viewport`}.`
     },
     remediation: {
-      fr: () => `V\xE9rifi\xE9 au rendu par axe-core ; corrigez l'\xE9l\xE9ment cit\xE9.`,
-      en: () => `Verified at render time by axe-core; fix the cited element.`
+      fr: (p) => `Retirez ce qui impose une largeur${p.widening ? ` \xE0 ${String(p.widening)}` : ""} (largeur fixe, min-width, texte ins\xE9cable) pour que la page tienne dans 320px ; seuls un tableau de donn\xE9es, une carte ou un sch\xE9ma gardent leur propre d\xE9filement horizontal.`,
+      en: (p) => `Remove what forces a width${p.widening ? ` on ${String(p.widening)}` : ""} (fixed width, min-width, unbreakable text) so the page fits in 320px; only a data table, a map or a diagram keeps a horizontal scroll of its own.`
     }
   },
   // Where Tab stopped while nothing showed it (src/probes.ts FOCUS_STOP_PROBE).

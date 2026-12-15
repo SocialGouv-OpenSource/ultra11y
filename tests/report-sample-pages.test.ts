@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { runAudit } from "../src/audit.js";
-import { resolveRemediation } from "../src/messages.js";
+import { fixesOf } from "../src/correction.js";
 import { attributePages, derivePages, occurrencesByPage, pageResolver, pageScopesFrom, pagesOf } from "../src/pages.js";
 import { renderPagesIndex } from "../src/pages-report.js";
 import { averageConformanceRate, renderPackReport } from "../src/report.js";
@@ -195,12 +195,13 @@ describe("occurrences on no page say what they were found in", () => {
 });
 
 describe("the stock remediation of an agent-declared non-conformity", () => {
-  it("is French in a French report and stays English under --lang en", () => {
-    const f = { remediation: "Address the reported non-conformity." };
-    expect(resolveRemediation(f, "fr")).toBe("Corrigez la non-conformité relevée.");
-    expect(resolveRemediation(f, "en")).toBe("Address the reported non-conformity.");
-    expect(resolveRemediation({ remediation: "See WCAG 1.1.1." }, "fr")).toBe("Voir le critère de succès WCAG 1.1.1.");
-    // An agent's own remediation is never rewritten.
-    expect(resolveRemediation({ remediation: "Add an alt." }, "fr")).toBe("Add an alt.");
+  // #269: an audit written before the contract had a correction carries one of these two. Neither
+  // is published as a correction, in any language.
+  it("gives way to a question in the language of the report", () => {
+    for (const remediation of ["Address the reported non-conformity.", "See WCAG 1.1.1."]) {
+      const f = { ruleId: "agent:1.1", criteriaId: "1.1", normativeRef: "1.1.1", selectorHint: "img", remediation } as Finding;
+      expect(fixesOf([f], "fr")[0]!.text).toMatch(/^À définir par une personne : .*`img` \(test 1\.1\.1\)/);
+      expect(fixesOf([f], "en")[0]!.text).toMatch(/^To be defined by a person: .*`img` \(test 1\.1\.1\)/);
+    }
   });
 });

@@ -27969,8 +27969,8 @@ var MSG_CATALOG = {
       en: (p2) => `Horizontal scrolling at 320px width${p2.widening ? ` \u2014 the page is widened by ${String(p2.widening)}` : ""}${p2.clippedText === void 0 ? "" : p2.clippedCapped !== void 0 ? `; the measure of content beyond the viewport is INCOMPLETE (stopped after ${String(p2.clippedCapped)} text nodes): at least ${String(p2.clippedText)} text block(s) and ${String(p2.clippedControls)} control(s) or replaced element(s) lie beyond the viewport` : p2.clippedText === "0" && p2.clippedControls === "0" ? "; no text or control lies beyond the viewport: only boxes overflow" : `; ${String(p2.clippedText)} text block(s) and ${String(p2.clippedControls)} control(s) or replaced element(s) lie beyond the viewport`}.`
     },
     remediation: {
-      fr: () => `V\xE9rifi\xE9 au rendu par axe-core ; corrigez l'\xE9l\xE9ment cit\xE9.`,
-      en: () => `Verified at render time by axe-core; fix the cited element.`
+      fr: (p2) => `Retirez ce qui impose une largeur${p2.widening ? ` \xE0 ${String(p2.widening)}` : ""} (largeur fixe, min-width, texte ins\xE9cable) pour que la page tienne dans 320px ; seuls un tableau de donn\xE9es, une carte ou un sch\xE9ma gardent leur propre d\xE9filement horizontal.`,
+      en: (p2) => `Remove what forces a width${p2.widening ? ` on ${String(p2.widening)}` : ""} (fixed width, min-width, unbreakable text) so the page fits in 320px; only a data table, a map or a diagram keeps a horizontal scroll of its own.`
     }
   },
   // Where Tab stopped while nothing showed it (src/probes.ts FOCUS_STOP_PROBE).
@@ -28112,18 +28112,18 @@ function resolveMessage(f2, lang) {
   const entry2 = entryFor(f2.msg?.id);
   return entry2 ? entry2.message[lang](f2.msg?.params ?? {}) : f2.message;
 }
+var AXE_REMEDIATION = {
+  "color-contrast": {
+    fr: "Changez la couleur du texte ou celle de son fond jusqu'\xE0 un contraste d'au moins 4,5:1, ou 3:1 pour un texte d'au moins 24px (18,5px en gras).",
+    en: "Change the colour of the text or of its background until the contrast is at least 4.5:1, or 3:1 for text of at least 24px (18.5px in bold)."
+  }
+};
 function resolveRemediation(f2, lang) {
   const localized = f2.i18n?.remediation?.[lang];
   if (localized) return localized;
   const entry2 = entryFor(f2.msg?.id);
   if (entry2) return entry2.remediation[lang](f2.msg?.params ?? {});
-  return lang === "en" ? f2.remediation : stockRemediation(f2.remediation, lang) ?? f2.remediation;
-}
-function stockRemediation(text, lang) {
-  if (lang !== "fr") return void 0;
-  if (text === "Address the reported non-conformity.") return "Corrigez la non-conformit\xE9 relev\xE9e.";
-  const sc = /^See WCAG (\d+\.\d+\.\d+)\.$/.exec(text)?.[1];
-  return sc ? `Voir le crit\xE8re de succ\xE8s WCAG ${sc}.` : void 0;
+  return f2.remediation;
 }
 function resolveNote(related, lang) {
   const entry2 = related.noteId ? NOTE_CATALOG[related.noteId] : void 0;
@@ -29191,20 +29191,20 @@ function besides(el, doc) {
 function labelFailure(el, doc) {
   if (!isSettled(el, doc) || controlLabel(el, doc).via) return void 0;
   const id = attr(el, "id");
-  const said = (l) => nameFromContent(l, doc, false, el).slice(0, 80);
+  const said2 = (l) => nameFromContent(l, doc, false, el).slice(0, 80);
   const owner = id ? idOwner(doc, id) : void 0;
   const meant = id && owner !== el ? labelsForId(doc, id).find((l) => !inTemplate(l)) : void 0;
-  if (id && owner && meant) return { kind: "duplicate-id", id, label: said(meant), owner: owner.tag };
+  if (id && owner && meant) return { kind: "duplicate-id", id, label: said2(meant), owner: owner.tag };
   const [silent] = labelsOf(el, doc);
-  if (silent) return { kind: "silent-label", label: said(silent) };
+  if (silent) return { kind: "silent-label", label: said2(silent) };
   const around = ancestors(el).find((a2) => a2.tag === "label");
   if (around) {
     const target = attr(around, "for");
     const holder = target === void 0 ? firstIn(around, doc) : idOwner(doc, target);
-    return { kind: "label-elsewhere", id: target ?? "", label: said(around), owner: holder?.tag ?? "" };
+    return { kind: "label-elsewhere", id: target ?? "", label: said2(around), owner: holder?.tag ?? "" };
   }
   const stray = besides(el, doc).find((l) => l.tag === "label" && (attr(l, "for") ?? "") !== "" && !doc.byId.has(attr(l, "for")));
-  return stray ? { kind: "dangling-for", id: attr(stray, "for"), label: said(stray) } : void 0;
+  return stray ? { kind: "dangling-for", id: attr(stray, "for"), label: said2(stray) } : void 0;
 }
 var axByTree = /* @__PURE__ */ new WeakMap();
 function browserNameOf(el, doc) {
@@ -29354,10 +29354,10 @@ function headerCells(cell3, doc) {
 }
 function linkContext(el, doc) {
   const own = collapse2(visuallyRenderedText(el, doc)) || accessibleName(el, doc).trim();
-  const said = /* @__PURE__ */ new Set(["", own]);
+  const said2 = /* @__PURE__ */ new Set(["", own]);
   const fresh = (text) => {
-    if (said.has(text)) return void 0;
-    said.add(text);
+    if (said2.has(text)) return void 0;
+    said2.add(text);
     return text;
   };
   const around = ancestors(el);
@@ -29521,13 +29521,13 @@ function stateCue(el, doc, state) {
 }
 function textLink(el, doc) {
   if (!isLink(el)) return void 0;
-  const words2 = wordsIn(el, doc);
-  const line2 = words2 && lineOf(el, doc);
+  const words3 = wordsIn(el, doc);
+  const line2 = words3 && lineOf(el, doc);
   if (!line2) return void 0;
   const { text, at, end } = textAround(line2.block, el, doc);
   const around = collapse2(`${text.slice(Math.max(0, at - 60), at)}[${text.slice(at, end)}]${text.slice(end, end + 60)}`);
   const base = { el, prose: PROSE.has(line2.block.tag), line: around, hover: stateCue(el, doc, "hover"), focus: stateCue(el, doc, "focus") };
-  const css = cssOf2(words2, doc);
+  const css = cssOf2(words3, doc);
   const beside = line2.before ?? line2.after;
   const nearby = cssOf2(beside, doc);
   if (!css || !nearby) return base;
@@ -29933,8 +29933,8 @@ function pseudoDeclarations(sheet, el) {
   return sheet.pseudo?.filter((r2) => r2.selectors.some((s2) => matchesSelector(el, s2) !== false)).map((r2) => r2.decls);
 }
 function pseudoBehind(sheet, el) {
-  const said = sheet.axe.get(el);
-  if (sheet.axeValues || said) return said?.reason === "pseudoContent";
+  const said2 = sheet.axe.get(el);
+  if (sheet.axeValues || said2) return said2?.reason === "pseudoContent";
   if (!sheet.pseudo?.length) return false;
   return [el, ...ancestors(el)].some((n) => {
     const decls = Object.assign({}, ...pseudoDeclarations(sheet, n) ?? []);
@@ -30001,8 +30001,8 @@ function sheetOf(doc) {
 }
 var STATE_ATTRIBUTES = ["aria-selected", "aria-current", "aria-pressed", "aria-checked", "aria-expanded", "checked"];
 function elementStateOf(el) {
-  const said = STATE_ATTRIBUTES.filter((a2) => attr(el, a2) !== void 0).map((a2) => a2 === "checked" ? a2 : `${a2}="${attr(el, a2)}"`);
-  return said.length ? said.join(" ") : void 0;
+  const said2 = STATE_ATTRIBUTES.filter((a2) => attr(el, a2) !== void 0).map((a2) => a2 === "checked" ? a2 : `${a2}="${attr(el, a2)}"`);
+  return said2.length ? said2.join(" ") : void 0;
 }
 function blank(sheet, el, subject, threshold) {
   const state = sheet.doc.capture?.page;
@@ -30249,10 +30249,10 @@ function measureComponent(sheet, el) {
 function confront(sheet, el, m3) {
   const axe = sheet.doc.signals?.axe;
   if (!axe?.ran || m3.subject !== "text") return void 0;
-  const said = sheet.axe.get(el);
-  const ratio = said?.ratio !== void 0 ? { ratio: said.ratio } : {};
-  if (said?.result === "undecided") return { verdict: "undecided", ...ratio, ...said.reason ? { reason: said.reason } : {} };
-  if (said) {
+  const said2 = sheet.axe.get(el);
+  const ratio = said2?.ratio !== void 0 ? { ratio: said2.ratio } : {};
+  if (said2?.result === "undecided") return { verdict: "undecided", ...ratio, ...said2.reason ? { reason: said2.reason } : {} };
+  if (said2) {
     if (m3.outcome === "fail") return { verdict: "fail", ...ratio };
     const why = m3.outcome === "pass" ? "other-colours" : m3.outcome === "exempt" ? "special-case" : "background-settled";
     return { verdict: "fail", ...ratio, why };
@@ -38418,16 +38418,16 @@ var unrecorded = (doc, el) => {
 };
 function sentence(d2, subject, other, gap) {
   const colour = d2.colour.length ? `colour: ${list(d2.colour)}` : "no colour differs";
-  const words2 = d2.texts ? `; visible texts: ${quoted(d2.texts[0])} / ${quoted(d2.texts[1])}` : "";
+  const words3 = d2.texts ? `; visible texts: ${quoted(d2.texts[0])} / ${quoted(d2.texts[1])}` : "";
   switch (outcomeOf(d2)) {
     case "colour-only":
       return `${subject} differs from ${other} by its COLOUR ONLY (${list(d2.colour)}): same size, border and drawing, same visible text or none${gap}`;
     case "text":
       return `${subject} differs from ${other} by its colour (${list(d2.colour)}) and its visible text (${quoted(d2.texts[0])} / ${quoted(d2.texts[1])}), by nothing else${gap}: does the text say the state, or only name the element?`;
     case "unsettled":
-      return `${subject} against ${other}: ${colour}${words2}; NOT SETTLED by the capture: ${list(d2.unsettled)}`;
+      return `${subject} against ${other}: ${colour}${words3}; NOT SETTLED by the capture: ${list(d2.unsettled)}`;
     case "cue":
-      return `${subject} differs from ${other} by something other than colour: ${list(d2.cues)} (${colour}${words2})`;
+      return `${subject} differs from ${other} by something other than colour: ${list(d2.cues)} (${colour}${words3})`;
     default:
       return `${subject} is drawn like ${other}${d2.texts ? `, apart from its visible text (${quoted(d2.texts[0])} / ${quoted(d2.texts[1])})` : ""}: no colour gives the state here`;
   }
@@ -38439,7 +38439,7 @@ function stateMeasure(docs, doc, el, marks) {
   const { peers, levels } = peersOf(doc, el);
   const others = peers.filter((p2) => marks(p2) !== mine);
   const gap = unrecorded(doc, el);
-  const said = [];
+  const said2 = [];
   const outcomes = [];
   let worst;
   for (const peer of others.slice(0, MAX_PEERS)) {
@@ -38451,7 +38451,7 @@ function stateMeasure(docs, doc, el, marks) {
     const same2 = others.filter((p2) => marks(p2) === marks(others[0]));
     if (outOfLine(doc, el, same2)) worst.cues.push("a position out of the line of the others");
     outcomes.push(outcomeOf(worst));
-    said.push(sentence(worst, "it", `its ${others.length > 1 ? `${others.length} peers` : "peer"} in another state`, gap));
+    said2.push(sentence(worst, "it", `its ${others.length > 1 ? `${others.length} peers` : "peer"} in another state`, gap));
   }
   const address2 = pageAddressOf(doc);
   const place2 = placeOf(el);
@@ -38461,13 +38461,13 @@ function stateMeasure(docs, doc, el, marks) {
     if (!twin || twin.tag !== el.tag || marks(twin) === mine || !shown(other, twin)) continue;
     const d2 = compare({ doc, el }, { doc: other, el: twin }, 0);
     outcomes.push(outcomeOf(d2));
-    said.push(sentence(d2, "this same element", `itself in the state "${other.capture?.page ?? other.file}"`, gap));
+    said2.push(sentence(d2, "this same element", `itself in the state "${other.capture?.page ?? other.file}"`, gap));
     break;
   }
-  if (!said.length)
+  if (!said2.length)
     return "MEASURED: no other element, and no other capture of this page, shows it in another state: nothing to compare it with. Open the page before ruling";
   const open = outcomes.some((o) => o !== "cue" && o !== "same");
-  return `MEASURED: ${said.join(" \u2014 ")}.${open ? ` ${ELSEWHERE}` : ""}`;
+  return `MEASURED: ${said2.join(" \u2014 ")}.${open ? ` ${ELSEWHERE}` : ""}`;
 }
 var MARK_MAX = 64;
 var MARK_MIN = 4;
@@ -39977,8 +39977,8 @@ var selectorFor = (el) => {
 var isNamed = (el, selector) => {
   let n = el;
   for (const part of selector.split(" > ").reverse()) {
-    const plain4 = part.replace(/\\([0-9a-f]{1,6}) /gi, (_2, hex2) => String.fromCodePoint(Number.parseInt(hex2, 16))).replace(/\\(.)/g, "$1");
-    const m3 = /^([\w-]+)(?:([#.])(.+?))?(?::nth-of-type\((\d+)\))?$/.exec(plain4);
+    const plain5 = part.replace(/\\([0-9a-f]{1,6}) /gi, (_2, hex2) => String.fromCodePoint(Number.parseInt(hex2, 16))).replace(/\\(.)/g, "$1");
+    const m3 = /^([\w-]+)(?:([#.])(.+?))?(?::nth-of-type\((\d+)\))?$/.exec(plain5);
     if (!m3 || !n || n.tag !== m3[1]) return false;
     if (m3[3] && (m3[2] === "#" ? n.attribs.id : n.attribs.class?.trim().split(/\s+/)[0]) !== m3[3]) return false;
     const { tag } = n;
@@ -40352,7 +40352,7 @@ function labelFor(doc, el) {
 function labelEvidence(doc, el) {
   const name = browserNameOf(el, doc);
   const failure = isFormField(el) ? labelFailure(el, doc) : void 0;
-  const said = {
+  const said2 = {
     "duplicate-id": (f2) => `the <label for="${f2.id}"> "${f2.label}" goes to the first holder of that id (<${f2.owner}>), not to this field`,
     "silent-label": (f2) => `the associated <label> is ${f2.label ? `hidden from assistive technology ("${f2.label}")` : "empty"}`,
     "label-elsewhere": (f2) => `the <label> around this field ("${f2.label}") is not its label: ${f2.id ? `it has for="${f2.id}"` : `it goes to ${f2.owner ? `the first field it contains (<${f2.owner}>)` : "no field"}`}`,
@@ -40360,7 +40360,7 @@ function labelEvidence(doc, el) {
   };
   const contradiction = isFormField(el) ? labelDisagreement(el, doc) : void 0;
   const finding = [
-    failure ? said[failure.kind](failure) : "",
+    failure ? said2[failure.kind](failure) : "",
     contradiction === "absent" ? "MARKUP AND TREE DISAGREE: the markup labels this field and the browser exposes no name" : "",
     contradiction === "unexpected" ? "MARKUP AND TREE DISAGREE: the browser exposes a name that no label explains" : ""
   ].filter(Boolean).join("; ");
@@ -41155,14 +41155,14 @@ function headingOutlineOf(d2) {
   for (const x2 of headings2) {
     const role = roleOf3(x2.el);
     const level = x2.level === void 0 ? "no aria-level (9.1.3 asks for one)" : `level ${x2.level}`;
-    const said = x2.text ? "" : x2.name ? ` name="${x2.name.slice(0, 60)}"` : " EMPTY: no text and no accessible name";
+    const said2 = x2.text ? "" : x2.name ? ` name="${x2.name.slice(0, 60)}"` : " EMPTY: no text and no accessible name";
     const is = isCapture(d2) ? exposureOf(x2.el, d2) : void 0;
     const inTree = exposed?.get(ordinals.get(x2.el));
     const differs = exposed !== void 0 && is?.at === "yes" && inTree !== String(x2.level ?? "none");
     if (differs) mismatches++;
     const tree = differs ? ` \u2014 accessibility tree of this state: ${inTree ? `heading level ${inTree}` : "NOT a heading"}` : "";
     const opens = x2.opens ? ` opens="${x2.opens}"` : " opens nothing";
-    const note = `<${x2.el.tag}${role ? ` role="${role}"` : ""}> ${level} text="${x2.text.slice(0, 60)}"${said}${opens}${tree}`;
+    const note = `<${x2.el.tag}${role ? ` role="${role}"` : ""}> ${level} text="${x2.text.slice(0, 60)}"${said2}${opens}${tree}`;
     out.push(h(d2, x2.el, note, `heading|${note}`));
     const away = is?.visual === "no" && is.at === "no" ? " (hidden in this state)" : is?.visual === "no" ? " (visually hidden)" : is?.at === "no" ? " (hidden from assistive technology)" : "";
     line2.push({ at: x2.el.start, text: `h${x2.level ?? "?"} "${(x2.text || x2.name || "EMPTY").slice(0, OUTLINE_TEXT)}"${away}` });
@@ -42855,12 +42855,12 @@ function flashAnchor(d2, page) {
       `page="${page}" flash measure did NOT run: ${media.flashSkipped ?? "no reason recorded"} \u2014 ${plural(animated, "media or animated element", "media or animated elements")} inventoried`,
       `flashskip|${media.flashSkipped ?? ""}|${animated}`
     );
-  const said = f2.outcome === "undersampled" ? `UNDERSAMPLED (${f2.fps} frames/s, under the ${FLASH_MIN_FPS} frames/s a negative result needs: a faster flash would alias to a slower one or to a still page) \u2014 measured nothing` : f2.outcome === "none" ? "no luminance flash in any cell" : f2.outcome === "below-threshold" ? `luminance changes seen, at most ${f2.maxFlashesPerSecond} flash(es)/s, flashing area ${f2.flashingArea} px\xB2 (threshold ${f2.areaThreshold} px\xB2) \u2014 under the general flash threshold` : `OVER the general flash threshold: ${f2.maxFlashesPerSecond} flashes/s over ${f2.flashingArea} px\xB2 (threshold ${f2.areaThreshold} px\xB2)`;
+  const said2 = f2.outcome === "undersampled" ? `UNDERSAMPLED (${f2.fps} frames/s, under the ${FLASH_MIN_FPS} frames/s a negative result needs: a faster flash would alias to a slower one or to a still page) \u2014 measured nothing` : f2.outcome === "none" ? "no luminance flash in any cell" : f2.outcome === "below-threshold" ? `luminance changes seen, at most ${f2.maxFlashesPerSecond} flash(es)/s, flashing area ${f2.flashingArea} px\xB2 (threshold ${f2.areaThreshold} px\xB2) \u2014 under the general flash threshold` : `OVER the general flash threshold: ${f2.maxFlashesPerSecond} flashes/s over ${f2.flashingArea} px\xB2 (threshold ${f2.areaThreshold} px\xB2)`;
   return hAt(
     d2,
     1,
     "probe:flash",
-    `page="${page}" flash measure RAN on a ${f2.durationMs} ms viewport recording (${f2.frames} frames, ${f2.fps} frames/s \u2014 flashing observable up to ${Math.floor(f2.fps / 2)} Hz): ${said}; ${plural(animated, "media or animated element", "media or animated elements")} on the page \u2014 ${limits}`,
+    `page="${page}" flash measure RAN on a ${f2.durationMs} ms viewport recording (${f2.frames} frames, ${f2.fps} frames/s \u2014 flashing observable up to ${Math.floor(f2.fps / 2)} Hz): ${said2}; ${plural(animated, "media or animated element", "media or animated elements")} on the page \u2014 ${limits}`,
     `flash|${f2.outcome}|${f2.maxFlashesPerSecond}|${animated}`
   );
 }
@@ -52636,16 +52636,16 @@ function stepLabel(s2) {
   return `${s2.action} ${targetLabel(s2.target)}${value}${state}`;
 }
 function stepPageId(journey, n, s2) {
-  let words2 = stepLabel(s2);
-  if (n === 0) words2 = "start";
+  let words3 = stepLabel(s2);
+  if (n === 0) words3 = "start";
   else if (s2.action === "goto") {
     try {
       const u2 = new URL(s2.url ?? "", "http://x.invalid");
-      words2 = `goto ${u2.pathname}${u2.hash}`;
+      words3 = `goto ${u2.pathname}${u2.hash}`;
     } catch {
     }
   }
-  const slug4 = words2.normalize("NFD").replace(new RegExp("\\p{Diacritic}", "gu"), "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
+  const slug4 = words3.normalize("NFD").replace(new RegExp("\\p{Diacritic}", "gu"), "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
   return `${journey}-${String(n).padStart(2, "0")}${slug4 ? `-${slug4}` : ""}`;
 }
 function listJourneyFiles(root) {
@@ -55708,6 +55708,200 @@ function severityRubricLine(lang) {
   return lang === "fr" ? `**GRAVIT\xC9** (\`severity\`, sur chaque constat NC) \u2014 \`bloquant\` : ${r2.bloquant.fr} ; \`majeur\` : ${r2.majeur.fr} ; \`mineur\` : ${r2.mineur.fr}. Un d\xE9faut constat\xE9 au m\xEAme endroit sous deux crit\xE8res garde UNE gravit\xE9, la plus haute, pas une par crit\xE8re. Une recommandation n'est jamais au-dessus de \`mineur\`.` : `**SEVERITY** (\`severity\`, on every NC finding) \u2014 \`bloquant\`: ${r2.bloquant.en}; \`majeur\`: ${r2.majeur.en}; \`mineur\`: ${r2.mineur.en}. A defect observed at the same place under two criteria keeps ONE severity, the highest, not one per criterion. A recommendation is never above \`mineur\`.`;
 }
 
+// src/md.ts
+var CODE_SPAN = /`[^`]*`/g;
+var TAG = /<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]*)?\/?>|<!DOCTYPE(?:\s[^<>]*)?>/gi;
+function mdText(s2) {
+  let out = "";
+  let last = 0;
+  CODE_SPAN.lastIndex = 0;
+  for (let m3 = CODE_SPAN.exec(s2); m3; m3 = CODE_SPAN.exec(s2)) {
+    out += escapeTags(s2.slice(last, m3.index)) + m3[0];
+    last = m3.index + m3[0].length;
+  }
+  return out + escapeTags(s2.slice(last));
+}
+function escapeTags(s2) {
+  return s2.replace(TAG, (tag) => `\`${tag}\``);
+}
+function mdLink(text, url) {
+  const label = text.replace(/([\\[\]])/g, "\\$1");
+  if (!isLinkableUrl(url)) return label;
+  const dest = url.replace(/</g, "%3C").replace(/>/g, "%3E");
+  return `[${label}](<${dest}>)`;
+}
+
+// src/correction.ts
+var PARTS2 = ["expected", "action", "check"];
+var GRAMMAR = /^(?:the|this|that|these|those|and|but|for|with|without|from|into|onto|over|under|its?|their|them|they|you|your|our|are|was|were|been|being|have|has|had|will|can|could|may|might|must|should|shall|not|each|every|all|any|some|one|when|where|which|who|what|how|than|then|there|here|also|only|such|same|other|after|before|once|now|anyone|everyone|les|des|une|aux|dans|pour|avec|sans|sur|sous|par|cette|cet|ces|ses|son|leurs?|votre|vos|notre|nos|est|sont|etre|soit|soient|ete|ont|avoir|peut|peuvent|pouvoir|doit|doivent|devoir|faut|que|qui|quoi|dont|elles?|ils?|lui|tout|tous|toutes?|chaque|plus|moins|tres|bien|comme|ainsi|alors|donc|car|puis|apres|avant|lors|quand|ici|meme|autres?|aucune?|encore|chacune?|afin|selon)$/;
+var AUDIT = /^(?:non$|fix|correct|corrig|adress|address|resol|resou|solv|remed|repair|repar|handl|trait|improv|amelior|ensur|assur|veill|mak(?:e|es|ing)$|rend(?:re|ez|s|u|er|ered)?$|faire$|fait(?:es)?$|appl(?:y|ied|iqu)|need|besoin|necess|issue|problem|defect|defaut|anomal|nonconform|conform|complian|comply|compl(?:ies|ied)$|respect|violat|fail|echou|echec|pass(?:e|es|ed|ent)?$|meet|satisf|valid|accessib|a11y|standard|referenti|rgaa|wcag|eaa$|criteri|criter|critere|test|rule|regle|requir|exig|guideline|recommend|recommand|norm(?:e|es|ati\w+)?$|audit|report|rapport|signal|relev|find|found|constat|cit(?:e|ed|ee|es|ees)$|concern|element|page|site|user|utilisat|person|appropri|proper|adequat|adapt|suitabl|good$|best$|bonne|practic|pratiqu|see$|voir$|voyez$|refer|check|verif|controle|again$|longer$|run$|rerun|relanc|rejou|axe$|core$|ultra11y|tool|outil|follow|suiv|possible|work|fonctionn)/;
+var NAMED2 = /`[^`]+`|<\/?[a-z][^<>]*>|\b(?:aria|data)-[a-z]+\b|\b[a-z-]+="[^"]*"|«[^»]+»|“[^”]+”|"[^"]+"|\b\d+(?:[.,]\d+)?\s?(?::\s?1\b|(?:px|r?em|ms|s)\b|%)/gi;
+var plain = (s2) => s2.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+var words2 = (s2) => (plain(s2).match(/[a-z][a-z0-9]{2,}/g) ?? []).filter((w2) => !GRAMMAR.test(w2) && !AUDIT.test(w2));
+var stem = (w2) => w2.slice(0, 5).replace(/s$/, "");
+function said(text) {
+  const bare = text.replace(/https?:\/\/\S+/gi, " ");
+  const named3 = (bare.match(NAMED2) ?? []).filter(
+    (n) => /^[`<]/.test(n) ? !/^`\s*(?:wcag|rgaa|\d)/i.test(n) : /\d/.test(n) || /[=-]/.test(n) || words2(n).length > 0
+  );
+  return { named: named3, words: new Set(words2(bare.replace(NAMED2, " ")).map(stem)) };
+}
+var wouldFitAnyDefect = (text) => {
+  const s2 = said(text);
+  return new Set(s2.named.map(plain)).size + s2.words.size < 2;
+};
+function pointsAt(action, f2) {
+  const s2 = said(action);
+  if (s2.named.length) return true;
+  const evidence = new Set(words2(`${f2.message} ${f2.selector ?? ""} ${f2.snippet}`).map(stem));
+  return [...s2.words].some((w2) => evidence.has(w2));
+}
+function readCorrection(raw, f2) {
+  if (raw === void 0 || raw === null || raw === "") return { refused: "missing", parts: [] };
+  const given = typeof raw === "object" ? raw : {};
+  const part = (p2) => typeof given[p2] === "string" ? given[p2].replace(/\s+/g, " ").trim() : "";
+  const correction = { expected: part("expected"), action: part("action"), check: part("check") };
+  const absent = PARTS2.filter((p2) => !correction[p2]);
+  if (absent.length) return { refused: "incomplete", parts: absent };
+  const evidence = { message: String(f2.message ?? ""), snippet: String(f2.snippet ?? ""), ...f2.selector ? { selector: String(f2.selector) } : {} };
+  const generic = PARTS2.filter(
+    (p2, i) => wouldFitAnyDefect(correction[p2]) || p2 === "action" && !pointsAt(correction.action, evidence) || // One sentence written twice says one thing.
+    PARTS2.slice(0, i).some((q3) => plain(correction[q3]) === plain(correction[p2]))
+  );
+  return generic.length ? { refused: "generic", parts: generic } : { correction };
+}
+var L2 = {
+  fr: {
+    expected: "R\xE9sultat attendu",
+    check: "V\xE9rifier",
+    review: "\xC0 d\xE9finir par une personne",
+    none: (where, test) => `aucune correction s\xFBre n'est \xE9tablie pour ${where}${test ? ` (test ${test})` : ""}. Questions : `,
+    questions: [
+      "que doit percevoir ou pouvoir faire l'utilisateur \xE0 cet endroit ?",
+      "Quel changement de cet \xE9l\xE9ment le permet, sans r\xE9p\xE9ter ce qui est d\xE9j\xE0 annonc\xE9 ni placer une commande dans une autre ?",
+      "Comment le constater sur la page ?"
+    ],
+    more: (n) => ` et ${n} autre(s)`,
+    here: "ce d\xE9faut"
+  },
+  en: {
+    expected: "Expected result",
+    check: "Check",
+    review: "To be defined by a person",
+    none: (where, test) => `no reliable correction is established for ${where}${test ? ` (test ${test})` : ""}. Questions: `,
+    questions: [
+      "what should the user perceive or be able to do here?",
+      "Which change to this element allows it, without repeating what is already announced or placing one control inside another?",
+      "How can it be seen on the page?"
+    ],
+    more: (n) => ` and ${n} more`,
+    here: "this defect"
+  }
+};
+var FIRST_QUESTION = [
+  {
+    of: /^(?:1\.\d+|1\.1\.1)$/,
+    fr: "l'information de l'image est-elle d\xE9j\xE0 donn\xE9e \xE0 c\xF4t\xE9 d'elle, et sinon, quel texte la rend en entier ?",
+    en: "is the information of the image already given next to it, and if not, which text gives all of it?"
+  },
+  {
+    of: /^(?:6\.\d+|2\.4\.(?:4|9))$/,
+    fr: "un autre lien voisin m\xE8ne-t-il \xE0 la m\xEAme adresse, et quel intitul\xE9 unique dit la destination ?",
+    en: "does another link beside it lead to the same address, and which single name says where it goes?"
+  },
+  {
+    of: /^(?:7\.1|11\.9|4\.1\.2)$/,
+    fr: "quels nom, r\xF4le et \xE9tat la commande doit-elle annoncer, et un \xE9l\xE9ment HTML natif les donne-t-il ?",
+    en: "which name, role and state should the control announce, and does a native HTML element give them?"
+  },
+  {
+    of: /^(?:8\.[3478]|3\.1\.[12])$/,
+    fr: "ce texte doit-il \xEAtre traduit, ou est-il bien \xE9crit dans une autre langue, qui reste \xE0 d\xE9clarer ?",
+    en: "should this text be translated, or is it rightly written in another language, still to be declared?"
+  }
+];
+var LOCATED_MAX = 3;
+var uniq = (xs) => [...new Set(xs)];
+var ended = (s2) => /[.!?…]$/.test(s2) ? s2 : `${s2}.`;
+function correctionFix(c, lang) {
+  const t3 = L2[lang];
+  const colon = lang === "fr" ? " :" : ":";
+  return { kind: "correction", text: `${ended(c.action)} ${t3.expected}${colon} ${ended(c.expected)} ${t3.check}${colon} ${ended(c.check)}`, short: c.action };
+}
+function reviewFix(findings, lang) {
+  const t3 = L2[lang];
+  const { criteriaId, normativeRef } = findings[0];
+  const places2 = uniq(findings.map((f2) => f2.selectorHint || f2.file && `${f2.file}:${f2.line}`).filter(Boolean));
+  const where = places2.length ? `${places2.slice(0, LOCATED_MAX).map((p2) => `\`${p2.replaceAll("`", "'")}\``).join(", ")}${places2.length > LOCATED_MAX ? t3.more(places2.length - LOCATED_MAX) : ""}` : t3.here;
+  const first = FIRST_QUESTION.find((q3) => q3.of.test(criteriaId))?.[lang];
+  const [result, ...rest] = t3.questions;
+  const questions = [...first ? [first, result.charAt(0).toUpperCase() + result.slice(1)] : [result], ...rest].join(" ");
+  return { kind: "review", text: `${t3.review}${lang === "fr" ? " :" : ":"} ${t3.none(where, normativeRef ?? "")}${questions}`, short: t3.review };
+}
+function ruleText(ruleId, lang) {
+  const twins = ruleId.startsWith("axe:") ? AXE_STATIC_TWIN[ruleId.slice(4)] : ruleId.startsWith("dyn-") ? PROBE_STATIC_TWIN[ruleId.slice(4)] : [ruleId];
+  const own = ruleId.startsWith("axe:") ? AXE_REMEDIATION[ruleId.slice(4)]?.[lang] : void 0;
+  if (own) return own;
+  const texts2 = uniq((twins ?? []).flatMap((id) => MSG_CATALOG[id]?.remediation[lang] ?? []).filter((r2) => r2.length === 0));
+  return texts2.length === 1 ? texts2[0]({}) : void 0;
+}
+var unworded = (f2) => f2.msg?.id === "dyn-remediation";
+function fixOf(f2, lang) {
+  if (f2.correction) return correctionFix(f2.correction, lang);
+  const said2 = f2.ruleId.startsWith("agent:") ? (
+    // The engine or axe-core found the same defect on the same element: its correction holds.
+    f2.proofs?.map((p2) => ruleText(p2.ruleId, lang)).find((t3) => t3 !== void 0)
+  ) : unworded(f2) ? ruleText(f2.ruleId, lang) : resolveRemediation(f2, lang);
+  return said2 ? { kind: "rule", text: said2, short: said2 } : void 0;
+}
+function fixesOf(findings, lang) {
+  const known = /* @__PURE__ */ new Map();
+  const open = /* @__PURE__ */ new Map();
+  const unsaid = [];
+  for (const f2 of findings) {
+    const fix = fixOf(f2, lang);
+    if (fix) known.set(fix.text, known.get(fix.text) ?? fix);
+    else if (!f2.advisory) unsaid.push([f2, `${f2.criteriaId}|${f2.normativeRef ?? ""}`]);
+  }
+  for (const [f2, key2] of unsaid) {
+    if (unworded(f2) && known.size) continue;
+    const list2 = open.get(key2);
+    if (list2) list2.push(f2);
+    else open.set(key2, [f2]);
+  }
+  return [...known.values(), ...[...open.values()].map((list2) => reviewFix(list2, lang))];
+}
+function fixLines(label, fixes) {
+  if (!fixes.length) return [];
+  const short = fixes.length === 1 ? fixes : fixes.filter((f2) => f2.kind === "rule");
+  const rest = fixes.filter((f2) => !short.includes(f2));
+  return [`**${label}** : ${short.map((f2) => mdText(f2.text)).join(" ; ")}`.trimEnd(), ...rest.length ? ["", ...rest.map((f2) => `- ${mdText(f2.text)}`)] : []];
+}
+
+// src/verdict-rules.ts
+var VERDICT_KINDS = `Rule it (the apply gate is FAIL-CLOSED \u2014 a verdict missing its required field does not fold, and its criterion goes back to \xAB to assess \xBB carrying the refusal):
+   - \`C\` (conforming) \u2014 REQUIRES \`justification\` explaining why the evidence satisfies the criterion, AND \`citations[]\` naming the evidence you cleared (\`file\`/\`line\` copied VERBATIM from this criterion's own evidence; an anchor that is not in that list is treated as fabricated). EVERY numbered test of the criterion is accounted for: each citation names the test(s) it settles in \`tests\` (\`["7.5.1"]\`; a single-test criterion needs none), and a test with nothing to bite on goes in \`testsNotApplicable\` ({ "7.5.2": "why" }). A test about an interaction is settled by the capture of the state that interaction reached, never by the page at rest, and one whose evidence was not collected leaves the criterion \`manual\`: neither a valid citation nor a second model agreeing makes up for a measure nobody took. A criterion presented with NO evidence at all cannot be \`C\` \u2014 it is \`manual\` (\`undecidable\`), or \`NA\` only if the scope provably contains nothing the criterion is about. No harvested evidence is NOT that proof: a page with content always has a reading order, a focus order, text to space and a layout to reflow or rotate \u2014 an uncited NA is put on trial by \`verify\`.
+   - \`NC\` (non-conforming) \u2014 REQUIRES \`findings\`: at least one groundable \`{ file, line, selector?, message, snippet?, severity?, correction?, normativeRef }\` pointing at REAL source. The fold re-grounds every finding; an invented file:line is rejected, and so is a finding with no \`file\` at all. \`normativeRef\` MUST cite the precise failed test \u2014 under a country standard, one of the criterion's OWN numbered tests, listed in its brief under \xAB tests to rule on \xBB. A WCAG id looks alike, denotes an unrelated test, and is rejected.
+   - \`NA\` (not applicable) \u2014 REQUIRES \`justification\`, AND \`citations[]\` whenever evidence WAS presented, to say which of those items fall outside the criterion's scope.
+   - \`manual\` (still undecidable) \u2014 REQUIRES \`reason\`: \`needs-rendered-dom\` (only a rendered DOM can decide it, and no capture in this run carries its subject) or \`undecidable\` (the evidence cannot settle it either way).
+   - \`pages\` (per-page outcomes, #197) \u2014 OPTIONAL on any verdict, a still-\`manual\` one included (#231: the run-wide row stays open, the pages you could settle are settled): an object keyed by AUDITED PAGE id, each entry { verdict: \`C\`|\`NC\`|\`NA\`, justification, citations?, findings?, notShownHere? }. Each page verdict passes the SAME fail-closed gate as the run-level one, scoped to THAT page: every citation and finding names the page's own capture (\`.ultra11y/pages/<id>/dom.html\`) or a source the page declares \u2014 a verdict settled on another page's evidence covers only that other page. It agrees with the run-wide verdict: a page \`NC\` only under a run-wide \`NC\`, no page \`C\` under a run-wide \`NA\`, no page \`C\`/\`NA\` where a run-wide finding sits \u2014 unless that finding's defect is NOT shown on this page (a journey state where the error is not displayed): name it in \`notShownHere: ["file:line"]\` and cite this page's own evidence. A page \`NA\` on a page that carries none of the criterion's evidence still grounds the absence: cite the page's own capture at the element you searched (its \`<main>\`), unless the engine's per-page census already proves the subject absent there. A page left unnamed keeps the run-wide verdict; there is no per-page \`manual\` \u2014 a page you cannot decide stays out of the map. A page whose subject is clean gets its own \`C\`; a page whose subject fails gets its own \`NC\`.`;
+var WORKLIST_RULE = `THE WORKLIST IS THE RESIDUAL. Return exactly one verdict for EVERY criterion presented \u2014 never omit an item because the engine already reported a run-wide \`NC\`. The strict page gate deliberately puts such a criterion back on the worklist when page-level cells remain open. It is not surplus and it is not already resolved for this task: inspect the complete evidence and rule it. If the evidence cannot settle it, return \`manual\` with a reason; never leave its verdict blank.`;
+var ABSENCE_RULE = `AN NC SHAPED LIKE AN ABSENCE IS STILL ANCHORED. \xAB No second navigation system \xBB, \xAB no search engine \xBB, \xAB no error message suggests the expected format \xBB \u2014 an absence is OBSERVED somewhere: cite the element and the page you observed it on. And when the criterion's subject exists nowhere in the audited scope, the verdict is \`NA\` with its justification, never \`NC\`.
+
+AND CITE FROM THIS CRITERION'S OWN ANCHORS, NOT THE THING YOU ARE RULING OUT. An absence pulls you toward the element you are arguing ABOUT \u2014 the search form that is not a site search engine, the menu that is not a second navigation system \u2014 and that element is, precisely because it is off-topic, absent from what this criterion was harvested. A citation on one of the criterion's own anchors is vouched for by the harvest; one outside it has its snippet verified LITERALLY, character for character, and a retyping then fails. Cite the region you inspected \u2014 the \`header\`, the \`nav\`, the \`footer\` the brief listed \u2014 and say in the justification what you did not find in it.`;
+var CAPTURE_RULE = `THE RENDERED PAGE MAY BE ON DISK. When a criterion's evidence is anchored under \`.ultra11y/pages/<id>/\`, the browser already ran: \`dom.html\` is there to read, beside whichever digests its producer captured (\`styles.json\`, \`boxes.json\`, \`css.json\`, \`probes.json\`, \`scripts.json\`, \`screen.png\`\u2026) \u2014 the brief names the ones that exist, and only those. \`needs-rendered-dom\` is refused on such a criterion \u2014 decide it from those files, or answer \`undecidable\` and say what the capture does not settle.`;
+var NEVER_GUESS_RULE = `Never guess. A criterion you cannot decide from real evidence stays \`manual\` with its reason \u2014 that is a valid, honest verdict, and it is worth more than a verdict the gate throws away.`;
+var SCOPE_RULE = `Rule ONLY on the criteria presented. Never introduce another \u2014 a verdict for a criterion nobody asked about is dropped, and under the fold it would otherwise overwrite what the deterministic engine already decided.`;
+var CONFORMITY_RULE = `A \`C\` WILL BE ATTACKED, exactly as an \`NC\` is. Every conformity you record goes into an adversarial worklist where a second reader opens your citations and asks whether they ESTABLISH the criterion or merely show that its subject exists \u2014 a present \`alt\` is not a relevant \`alt\`, a present \`<title>\` is not a title that describes the page. Cite the evidence that answers the criterion's own question, and when the evidence only proves presence, the honest verdict is \`manual\`.`;
+var SEVERITY_RULE = `SEVERITY FOLLOWS ONE RUBRIC. Give every NC finding a \`severity\`: \`bloquant\` \u2014 no access, no workaround; \`majeur\` \u2014 access at the cost of a significant extra effort; \`mineur\` \u2014 a nuisance. A defect observed at the same anchor under two criteria keeps ONE severity, the highest, not one per criterion: charge it where it fails most directly, and repeat it elsewhere only for a different failure. A recommendation is never above \`mineur\` \u2014 a defect that leaves no access fails a test, and is an NC.`;
+var CORRECTION_RULE = `A CORRECTION IS GIVEN WHOLE OR NOT AT ALL. An NC finding may carry \`correction: { expected, action, check }\`, in the language of its \`message\`: \`expected\` \u2014 what the user perceives or can do once it is fixed; \`action\` \u2014 what to change on THIS element, named as the evidence names it (its tag, attribute or text); \`check\` \u2014 how to see that it is done. When the evidence does not establish a safe one, leave \`correction\` out: the defect stands, and the report asks a person. A sentence that would fit any defect (\xAB fix the reported issue \xBB, \xAB make it accessible \xBB) is set aside the same way, never the finding. Never propose to announce twice what is already read (an \`alt\` repeating the text of its link), \`lang\` on a text that has to be translated, or a control inside another.`;
+var TAIL = [WORKLIST_RULE, ABSENCE_RULE, CAPTURE_RULE, NEVER_GUESS_RULE, SCOPE_RULE, CONFORMITY_RULE, SEVERITY_RULE, CORRECTION_RULE];
+function verdictRulesMd(startAt) {
+  const lines2 = [`${startAt}. ${VERDICT_KINDS}`];
+  TAIL.forEach((rule, i) => lines2.push(`${startAt + 1 + i}. ${rule}`));
+  return lines2.join("\n");
+}
+
 // src/grounding.ts
 import { existsSync as existsSync13, readFileSync as readFileSync11 } from "fs";
 import { resolve as resolve5 } from "path";
@@ -55859,15 +56053,15 @@ function samplePages(pages) {
   return pages.filter((p2) => p2.kind === void 0);
 }
 function offPageLabel(kind, lang) {
-  return L2[lang].offPage[kind];
+  return L3[lang].offPage[kind];
 }
 function pageLabel(p2, lang) {
   const named3 = p2.journey !== void 0 && p2.name.startsWith(`${p2.journey.name} \u2014 ${p2.journey.step}.`);
-  const note = named3 ? L2[lang].journeyState : pageKindNote(p2, lang);
+  const note = named3 ? L3[lang].journeyState : pageKindNote(p2, lang);
   return note ? `${p2.name} (${note})` : p2.name;
 }
 function pageKindNote(p2, lang) {
-  const s2 = L2[lang];
+  const s2 = L3[lang];
   if (p2.kind === "journey-state") return p2.journey ? s2.journeyStateOf(p2.journey.name, p2.journey.step) : s2.journeyState;
   if (p2.kind === "page-state") return s2.pageState;
   if (p2.kind === "out-of-sample") return s2.outOfSample;
@@ -56048,7 +56242,7 @@ function derivePages(result, pages) {
   return out;
 }
 var MARK = { C: "C", NC: "NC", NA: "\u2014", manual: "?" };
-var L2 = {
+var L3 = {
   fr: {
     title: "Grille par page",
     note: "Statut de chaque crit\xE8re, page par page. `C` conforme \xB7 `NC` non conforme \xB7 `\u2014` non applicable \xB7 `?` \xE0 \xE9valuer.",
@@ -56108,13 +56302,13 @@ function formatRate(rate, validated, applicable) {
   return `${rate === null ? "\u2014" : `${rate} %`} (${validated}/${applicable})`;
 }
 function pageCounts(t3, lang) {
-  return L2[lang].tally(t3.c, t3.nc, t3.na, t3.manual);
+  return L3[lang].tally(t3.c, t3.nc, t3.na, t3.manual);
 }
 function agentMarkNote(lang) {
-  return L2[lang].agentMark;
+  return L3[lang].agentMark;
 }
 function humanMarkNote(lang) {
-  return L2[lang].humanMark;
+  return L3[lang].humanMark;
 }
 function shownStatus(row2) {
   return row2.status === "C" && row2.inapplicable ? "NA" : row2.status;
@@ -56125,14 +56319,14 @@ function ruledMark(decidedBy, status) {
 }
 function pageBasisWarning(basis, lang) {
   if (basis === "snapshot") return void 0;
-  return basis === "not-audited" ? L2[lang].notAuditedNote : basis === "loading" ? L2[lang].loadingNote : L2[lang].basisNote;
+  return basis === "not-audited" ? L3[lang].notAuditedNote : basis === "loading" ? L3[lang].loadingNote : L3[lang].basisNote;
 }
 function basisLabel(basis, lang) {
-  const s2 = L2[lang];
+  const s2 = L3[lang];
   return basis === "snapshot" ? s2.snapshot : basis === "not-audited" ? s2.notAudited : basis === "loading" ? s2.loading : s2.source;
 }
 function unattributedNote(n, lang) {
-  return L2[lang].unattributed(n);
+  return L3[lang].unattributed(n);
 }
 function pageColumnLabel(page, origin, lang) {
   let label = page.url;
@@ -56159,7 +56353,7 @@ function commonOrigin(pages) {
   return origin;
 }
 function pageOriginNote(origin, lang) {
-  return origin ? L2[lang].originNote(origin) : void 0;
+  return origin ? L3[lang].originNote(origin) : void 0;
 }
 var NOTHING_ON_THIS_PAGE = "Nothing of this criterion's kind is present on this page.";
 function adjudicationOnPage(result, adjudication, page) {
@@ -56271,7 +56465,7 @@ function gridTally(rows, status, pageId, inapplicable) {
   return tallyRows(rows.map((row2) => ({ status: status.get(row2.id)?.get(pageId) ?? "manual", inapplicable: inapplicable.has(`${row2.id}|${pageId}`) })));
 }
 function renderPageGrid(result, pages, standard = CORE, lang = "en") {
-  const s2 = L2[lang];
+  const s2 = L3[lang];
   const out = [];
   out.push(`## \u{1F4CA} ${s2.title}`, "");
   const derived = derivePages(result, pages);
@@ -56320,29 +56514,6 @@ function renderPageGrid(result, pages, standard = CORE, lang = "en") {
   const orphans = unattributedFindings(result);
   if (orphans.length) out.push(`> ${s2.unattributed(orphans.length)}`, "");
   return out.join("\n");
-}
-
-// src/md.ts
-var CODE_SPAN = /`[^`]*`/g;
-var TAG = /<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]*)?\/?>|<!DOCTYPE(?:\s[^<>]*)?>/gi;
-function mdText(s2) {
-  let out = "";
-  let last = 0;
-  CODE_SPAN.lastIndex = 0;
-  for (let m3 = CODE_SPAN.exec(s2); m3; m3 = CODE_SPAN.exec(s2)) {
-    out += escapeTags(s2.slice(last, m3.index)) + m3[0];
-    last = m3.index + m3[0].length;
-  }
-  return out + escapeTags(s2.slice(last));
-}
-function escapeTags(s2) {
-  return s2.replace(TAG, (tag) => `\`${tag}\``);
-}
-function mdLink(text, url) {
-  const label = text.replace(/([\\[\]])/g, "\\$1");
-  if (!isLinkableUrl(url)) return label;
-  const dest = url.replace(/</g, "%3C").replace(/>/g, "%3E");
-  return `[${label}](<${dest}>)`;
 }
 
 // src/sample-propose.ts
@@ -56405,9 +56576,9 @@ function nameFromUrl(url) {
   }
   const last = path.split("/").filter(Boolean).pop();
   if (!last) return "Accueil";
-  const words2 = last.replace(/\.x?html?$/i, "").replace(/[-_]+/g, " ").trim();
-  if (!words2) return "Accueil";
-  return words2.charAt(0).toUpperCase() + words2.slice(1);
+  const words3 = last.replace(/\.x?html?$/i, "").replace(/[-_]+/g, " ").trim();
+  if (!words3) return "Accueil";
+  return words3.charAt(0).toUpperCase() + words3.slice(1);
 }
 function canonicalUrl(url) {
   try {
@@ -56950,7 +57121,7 @@ function proposeSample(inputs, opts) {
   const bare = strippedTitles(titles);
   const pages = pageInputs.map((i) => {
     const parsed = parseUrl(i.url);
-    const words2 = parsed.segments.map((s2) => s2.replace(/\.x?html?$/i, "")).join(" ");
+    const words3 = parsed.segments.map((s2) => s2.replace(/\.x?html?$/i, "")).join(" ");
     const root = parsed.segments.length === 0 || /^index\.x?html?$/i.test(parsed.segments.join("/"));
     return {
       key: keyOf(i),
@@ -56963,7 +57134,7 @@ function proposeSample(inputs, opts) {
       parsed,
       depth: root ? 0 : parsed.segments.length,
       hasQuery: parsed.query.length ? 1 : 0,
-      urlHay: norm3(`${words2.replace(/[-_.+~]+/g, " ")}${root ? " home index" : ""}`),
+      urlHay: norm3(`${words3.replace(/[-_.+~]+/g, " ")}${root ? " home index" : ""}`),
       titleHay: norm3(bare.get(keyOf(i)) ?? ""),
       ...i.html ? { facts: readFacts(i.html, i.url) } : {}
     };
@@ -57170,7 +57341,7 @@ var SEV_LABEL = {
   fr: { bloquant: "Bloquant", majeur: "Majeur", mineur: "Mineur" },
   en: { bloquant: "Blocking", majeur: "Major", mineur: "Minor" }
 };
-var L3 = {
+var L4 = {
   fr: {
     lead: "Lecture auditeur",
     tail: "Correspondance normative.",
@@ -57215,6 +57386,11 @@ var L3 = {
     pagesLabel: "Pages",
     allPages: (n) => `toutes les pages (${n}/${n})`,
     morePages: (n) => `+${n} autre(s)`,
+    outcome: "R\xE9sultat attendu et v\xE9rification",
+    testHolds: (wording, id) => `le test ${id} est valid\xE9 pour chaque \xE9l\xE9ment signal\xE9 : \xAB ${wording} \xBB`,
+    criterionHolds: (ids2) => `chaque \xE9l\xE9ment signal\xE9 respecte le crit\xE8re${ids2 ? ` (test ${ids2})` : ""}.`,
+    auditAgain: (rules) => `Relancer l'audit : ${rules} ne le signale plus.`,
+    lookAgain: "Revoir chacun d'eux \xE0 l'inspecteur et au lecteur d'\xE9cran.",
     globalNc: "port\xE9e globale, sans emplacement",
     unfounded: "ni occurrence ni justification enregistr\xE9e",
     reach: "Port\xE9e",
@@ -57269,6 +57445,11 @@ var L3 = {
     pagesLabel: "Pages",
     allPages: (n) => `all pages (${n}/${n})`,
     morePages: (n) => `+${n} more`,
+    outcome: "Expected result and check",
+    testHolds: (wording, id) => `test ${id} passes on every element reported: \u201C${wording}\u201D`,
+    criterionHolds: (ids2) => `every element reported meets the criterion${ids2 ? ` (test ${ids2})` : ""}.`,
+    auditAgain: (rules) => `Run the audit again: ${rules} no longer reports it.`,
+    lookAgain: "Look at each of them again with the inspector and a screen reader.",
     globalNc: "global scope, no location",
     unfounded: "neither an occurrence nor a justification on record",
     reach: "Scope",
@@ -57282,12 +57463,12 @@ var L3 = {
 };
 function globalStatement(unit, lang) {
   const why = unit.global?.justification;
-  return why ? `${L3[lang].globalNc} \u2014 ${why.replace(/\s+/g, " ")}` : L3[lang].unfounded;
+  return why ? `${L4[lang].globalNc} \u2014 ${why.replace(/\s+/g, " ")}` : L4[lang].unfounded;
 }
 function globalReach(unit, lang) {
-  return unit.global?.onePage ? L3[lang].reachPage : L3[lang].reachPages(unit.global?.pages ?? 0);
+  return unit.global?.onePage ? L4[lang].reachPage : L4[lang].reachPages(unit.global?.pages ?? 0);
 }
-var uniq = (xs) => [...new Set(xs.filter(Boolean))];
+var uniq2 = (xs) => [...new Set(xs.filter(Boolean))];
 var PAGES_LISTED_MAX = 10;
 var COMPACT_OPEN_MAX = 5;
 function groupOccurrences(findings, collapse5) {
@@ -57333,7 +57514,7 @@ function relatedLine(related, lang, opts) {
   return `  - \u21B3 ${resolveNote(related, lang)} : \`${related.file}:${related.line}\`${sel}`;
 }
 function renderAuditorUnit(unit, standard, lang, opts = {}) {
-  const s2 = L3[lang];
+  const s2 = L4[lang];
   if (unit.advisory) return opts.compact ? renderCompactAdvisory(unit, lang) : renderAdvisoryUnit(unit, lang, opts);
   const m3 = auditorUnitModel(unit, standard, lang, opts);
   if (opts.compact) return renderCompactUnit(m3, lang, opts);
@@ -57344,7 +57525,8 @@ function renderAuditorUnit(unit, standard, lang, opts = {}) {
   out.push("");
   out.push(`**${s2.finding} (${m3.conformanceTerms.nonConformant})** : ${m3.statement}`);
   if (m3.reach) out.push(`**${s2.reach}** : ${m3.reach}`);
-  if (m3.fixes.length) out.push(`**${s2.expected} (${m3.conformanceTerms.conformant})** : ${m3.fixes.map(mdText).join(" ; ")}`);
+  const fixes = fixLines(`${s2.expected} (${m3.conformanceTerms.conformant})`, m3.fixes);
+  out.push(...fixes, ...fixes.length > 1 ? [""] : []);
   if (m3.reach === void 0) out.push(`**${s2.verification}** : ${s2.verify}`);
   out.push("");
   for (const group of m3.groups) {
@@ -57367,8 +57549,24 @@ function renderAuditorUnit(unit, standard, lang, opts = {}) {
   }
   return out;
 }
+function outcomeOf2(fixes, normative, standard, unit, lang) {
+  if (!fixes.some((f2) => f2.kind === "rule")) return void 0;
+  const s2 = L4[lang];
+  const measured2 = normative.filter((f2) => !f2.ruleId.startsWith("agent:"));
+  const rules = uniq2(measured2.map((f2) => f2.ruleId));
+  const pack = isCore(standard) ? void 0 : loadPack(standard);
+  const tied = pack?.criteria.find((c) => c.id === unit.criteriaId)?.automation?.rules ?? [];
+  const ids2 = /* @__PURE__ */ new Set([
+    ...normative.flatMap((f2) => f2.ruleId.startsWith("agent:") && f2.normativeRef ? [f2.normativeRef] : []),
+    ...tied.filter((r2) => rules.includes(r2.id)).flatMap((r2) => r2.tests.map((n) => `${unit.criteriaId}.${n}`))
+  ]);
+  const tests = pack ? packTests(pack, unit.criteriaId).filter((t3) => ids2.has(t3.id)) : [];
+  const quoted3 = tests.length === 1 && /^[^?]*\?$/.test(tests[0].wording);
+  const result = quoted3 ? s2.testHolds(tests[0].wording, tests[0].id) : s2.criterionHolds(tests.map((t3) => t3.id).join(", "));
+  return { label: s2.outcome, value: `${result} ${rules.length ? s2.auditAgain(rules.map((r2) => `\`${r2}\``).join(", ")) : s2.lookAgain}` };
+}
 function auditorUnitModel(unit, standard, lang, opts = {}) {
-  const s2 = L3[lang];
+  const s2 = L4[lang];
   const v2 = vocabularyFor(standard, lang);
   const fields = [];
   let criterion = { label: v2.criterion, value: unit.criteriaId };
@@ -57403,7 +57601,9 @@ function auditorUnitModel(unit, standard, lang, opts = {}) {
   }
   fields.push({ label: s2.priority, value: `${ICON[unit.severity]} ${SEV_LABEL[lang][unit.severity]}` });
   const normative = unit.findings.filter((f2) => !f2.advisory);
-  const messages = uniq(normative.map((f2) => resolveMessage(f2, lang)));
+  const messages = uniq2(normative.map((f2) => resolveMessage(f2, lang)));
+  const fixes = fixesOf(normative, lang);
+  const outcome2 = outcomeOf2(fixes, normative, standard, unit, lang);
   return {
     severity: unit.severity,
     icon: ICON[unit.severity],
@@ -57420,14 +57620,15 @@ function auditorUnitModel(unit, standard, lang, opts = {}) {
     statement: normative.length ? `${normative.length} ${s2.occ} \u2014 ${messages.map(mdText).join(" ; ")}` : mdText(globalStatement(unit, lang)),
     ...normative.length ? {} : { reach: globalReach(unit, lang) },
     messages,
-    fixes: uniq(normative.map((f2) => resolveRemediation(f2, lang))),
+    fixes,
+    ...outcome2 ? { outcome: outcome2 } : {},
     groups: groupOccurrences(normative, opts.collapse === true).map((g) => ({ lead: g[0], count: g.length, findings: g }))
   };
 }
 function renderTechnicalSection(ncView, unit, standard, lang, opts) {
-  const s2 = L3[lang];
+  const s2 = L4[lang];
   const out = [`${subHeading(opts.heading)} ${s2.technical}`, ""];
-  const files = uniq(ncView.findings.filter((f2) => !isUrlLocation(f2.file)).map((f2) => f2.file));
+  const files = uniq2(ncView.findings.filter((f2) => !isUrlLocation(f2.file)).map((f2) => f2.file));
   if (files.length) {
     out.push(`**${s2.impactedFiles}**`, "");
     for (const f2 of files) out.push(`- \`${f2}\``);
@@ -57443,8 +57644,8 @@ function renderTechnicalSection(ncView, unit, standard, lang, opts) {
     pageLines.push(`- \`${f2.file}\`${suffix}`);
   }
   if (pageLines.length) out.push(`**${s2.pages}**`, "", ...pageLines, "");
-  const changes = uniq(ncView.findings.map((f2) => resolveRemediation(f2, lang)));
-  if (changes.length) out.push(`**${s2.change}**`, "", ...changes.map((fx) => `- ${mdText(fx)}`), "");
+  const changes = fixesOf(ncView.findings, lang);
+  if (changes.length) out.push(`**${s2.change}**`, "", ...changes.map((fx) => `- ${mdText(fx.text)}`), "");
   out.push(...guidanceExampleBlock(guidanceFor(unit, standard), lang));
   out.push(`**${s2.ac}**`, "");
   out.push(...acceptanceCriteria(ncView, standard, lang, { checkbox: true }));
@@ -57454,7 +57655,7 @@ function renderTechnicalSection(ncView, unit, standard, lang, opts) {
   return out;
 }
 function renderReproductionContext(normative, lang) {
-  const s2 = L3[lang];
+  const s2 = L4[lang];
   const seen = /* @__PURE__ */ new Set();
   const qualifying = [];
   for (const f2 of normative) {
@@ -57478,7 +57679,7 @@ function renderReproductionContext(normative, lang) {
   return out;
 }
 function renderCompactUnit(m3, lang, opts) {
-  const s2 = L3[lang];
+  const s2 = L4[lang];
   const out = [];
   if (opts.heading) out.push(`${opts.heading} ${m3.icon} ${m3.label}`, "");
   const qualifier = m3.tests.length ? ` (${m3.tests.join(", ")})` : m3.level ? ` (${s2.level} ${m3.level})` : "";
@@ -57487,7 +57688,7 @@ function renderCompactUnit(m3, lang, opts) {
   if (m3.reach) out.push(`**${s2.reach}** : ${m3.reach}`, "");
   const where = opts.pages?.pages.length ? pagesLine(m3.normative, opts.pages, lang) : void 0;
   if (where) out.push(`**${s2.pagesLabel}** : ${where}`, "");
-  if (m3.fixes.length) out.push(`**${s2.fix}** : ${m3.fixes.map(mdText).join(" ; ")}`, "");
+  if (m3.fixes.length) out.push(...fixLines(s2.fix, m3.fixes), "");
   const fold = m3.occurrences > COMPACT_OPEN_MAX;
   if (fold) out.push("<details>", `<summary>${s2.showOccurrences(m3.occurrences)}</summary>`, "");
   for (const group of m3.groups) {
@@ -57508,7 +57709,7 @@ function renderCompactUnit(m3, lang, opts) {
   return out;
 }
 function pagesLine(findings, resolver, lang) {
-  const s2 = L3[lang];
+  const s2 = L4[lang];
   const { pages, orphans, offPage, approximate } = occurrencesByPage(findings, resolver);
   const parts = [];
   const total = samplePages(resolver.pages).length;
@@ -57525,30 +57726,30 @@ function pagesLine(findings, resolver, lang) {
   return `${approximate && !everywhere && pages.length ? `${s2.atLeast} ` : ""}${parts.join(" \xB7 ")}`;
 }
 function renderCompactAdvisory(unit, lang) {
-  const s2 = L3[lang];
-  const messages = uniq(unit.findings.map((f2) => resolveMessage(f2, lang)));
-  const fixes = uniq(unit.findings.map((f2) => resolveRemediation(f2, lang)));
+  const s2 = L4[lang];
+  const messages = uniq2(unit.findings.map((f2) => resolveMessage(f2, lang)));
+  const fixes = fixesOf(unit.findings, lang);
   const shown3 = unit.findings.slice(0, 3).map((f2) => `\`${f2.file}:${f2.line}\``);
   const more = unit.findings.length > shown3.length ? ` +${unit.findings.length - shown3.length}` : "";
   const where = ` (${unit.findings.length} ${s2.occ} : ${shown3.join(", ")}${more})`;
-  const suggestion = fixes.length ? ` \u2014 _${s2.suggestion}_ : ${fixes.map(mdText).join(" ; ")}` : "";
+  const suggestion = fixes.length ? ` \u2014 _${s2.suggestion}_ : ${fixes.map((f2) => mdText(f2.text)).join(" ; ")}` : "";
   return [`- ${ADVISORY_ICON} **${unit.label}** \u2014 ${messages.map(mdText).join(" ; ")}${where}${suggestion}`];
 }
 function advisoryUnitModel(unit, lang) {
-  const s2 = L3[lang];
-  const messages = uniq(unit.findings.map((f2) => resolveMessage(f2, lang)));
-  const fixes = uniq(unit.findings.map((f2) => resolveRemediation(f2, lang)));
+  const s2 = L4[lang];
+  const messages = uniq2(unit.findings.map((f2) => resolveMessage(f2, lang)));
+  const fixes = fixesOf(unit.findings, lang);
   return {
     icon: ADVISORY_ICON,
     tag: s2.advisoryTag,
     note: `${s2.advisoryTag} \u2014 ${s2.advisoryNote}`,
     observation: { label: s2.observation, value: `${unit.findings.length} ${s2.occ} \u2014 ${messages.map(mdText).join(" ; ")}` },
-    ...fixes.length ? { suggestion: { label: s2.suggestion, value: fixes.map(mdText).join(" ; ") } } : {},
+    ...fixes.length ? { suggestion: { label: s2.suggestion, value: fixes.map((f2) => mdText(f2.text)).join(" ; ") } } : {},
     associated: s2.associatedRec
   };
 }
 function renderAdvisoryUnit(unit, lang, opts) {
-  const s2 = L3[lang];
+  const s2 = L4[lang];
   const out = [];
   if (opts.heading) out.push(`${opts.heading} ${ADVISORY_ICON} ${unit.label}`, "");
   out.push(`> ${advisoryUnitModel(unit, lang).note}`, "");
@@ -57566,7 +57767,7 @@ function renderAdvisoryUnit(unit, lang, opts) {
   return out;
 }
 function auditorHeader(r2, lang, standard) {
-  const s2 = L3[lang];
+  const s2 = L4[lang];
   const v2 = vocabularyFor(standard, lang);
   return [
     `# ${v2.auditorHeading} \u2014 ${standardLabel(standard)}`,
@@ -57579,7 +57780,7 @@ function auditorHeader(r2, lang, standard) {
   ];
 }
 function renderAuditorBacklog(r2, lang = "en", standard = "wcag", opts = {}) {
-  const s2 = L3[lang];
+  const s2 = L4[lang];
   const technical = opts.technical ?? true;
   const { nc, advisory } = partitionUnits(opts.units ?? prdUnits(r2, standard, lang));
   const out = auditorHeader(r2, lang, standard);
@@ -58255,7 +58456,7 @@ function testRecord(audit, standard, page) {
 
 // src/test-record-report.ts
 import { relative as relative6 } from "path";
-var L4 = {
+var L5 = {
   fr: {
     title: "Tests r\xE9ellement ex\xE9cut\xE9s",
     annexTitle: "L. Relev\xE9 des tests \u2014 par crit\xE8re, page et \xE9tat",
@@ -58390,10 +58591,10 @@ var L4 = {
   }
 };
 function testRecordLine(summary, lang) {
-  return L4[lang].line(summary.cells, summary.withoutSubject);
+  return L5[lang].line(summary.cells, summary.withoutSubject);
 }
 function secondReadingLine(record, lang) {
-  const t3 = L4[lang];
+  const t3 = L5[lang];
   return record.reading && `${t3.second}${t3.sep}${t3.secondTally(record.summary.secondReading)}. ${readingLines(record.reading, t3)[0]}`;
 }
 function testRecordFileName(standard, date) {
@@ -58417,7 +58618,7 @@ var placeOf3 = (s2, t3) => s2.state === SOURCES_STATE ? t3.sources : s2.state ==
 var anchorOf = (s2) => `tests-${s2.page === void 0 ? SOURCES_STATE : encodeURIComponent(s2.page)}`;
 var signed = (v2, t3) => `${t3.verdict[v2.status]}${v2.by ? ` (${t3.by[v2.by]})` : ""}`;
 function reasonText(r2, lang, artefacts = r2.artefact ? [r2.artefact] : []) {
-  const t3 = L4[lang];
+  const t3 = L5[lang];
   const what = [
     artefacts.map((x2) => `\`${x2}\``).join(", "),
     r2.page ? t3.onPage(r2.state && r2.state !== INITIAL_STATE ? `${r2.page} [${r2.state}]` : r2.page) : "",
@@ -58426,9 +58627,9 @@ function reasonText(r2, lang, artefacts = r2.artefact ? [r2.artefact] : []) {
   return `${t3.reason[r2.code] ?? causeLabel(r2.code, lang)}${what.some(Boolean) ? t3.sep + what.filter(Boolean).join(" ") : ""}`;
 }
 function reasonsText(reasons, lang) {
-  const said = reasons.length > 1 ? reasons.filter((r2) => r2.code !== "not-judged") : reasons;
+  const said2 = reasons.length > 1 ? reasons.filter((r2) => r2.code !== "not-judged") : reasons;
   const by = /* @__PURE__ */ new Map();
-  for (const r2 of said) {
+  for (const r2 of said2) {
     const key2 = JSON.stringify([r2.code, r2.detail, r2.page, r2.state, r2.artefact === void 0]);
     by.set(key2, [...by.get(key2) ?? [], r2]);
   }
@@ -58463,7 +58664,7 @@ function grouped(cells) {
 }
 var statusOf = (c) => c.verdict.status === "NC" ? c.occurrences.length : 0;
 function rowOf(group, lang) {
-  const t3 = L4[lang];
+  const t3 = L5[lang];
   const c = group[0];
   const ticked = (xs) => xs.map((x2) => `\`${x2}\``).join(", ");
   const evidence = [
@@ -58484,7 +58685,7 @@ function rowOf(group, lang) {
 }
 var MAX_LEADS = 6;
 function leads(record, pick3, lang) {
-  const t3 = L4[lang];
+  const t3 = L5[lang];
   const by = /* @__PURE__ */ new Map();
   for (const c of record.cells) {
     if (!pick3(c)) continue;
@@ -58501,14 +58702,14 @@ function leads(record, pick3, lang) {
   const all2 = [...by.values()].sort((a2, b) => b.cells.length - a2.cells.length);
   const shown3 = all2.slice(0, MAX_LEADS).map(({ reason, cells }) => {
     const places2 = new Set(cells.map((c) => placeOf3(c, t3)));
-    const { page: _page, state: _state, ...said } = reason;
+    const { page: _page, state: _state, ...said2 } = reason;
     const file = places2.size === 1 && reason.file ? ` \u2014 \`${reason.file}\`` : "";
-    return { text: `${reasonText(said, lang)} \u2014 ${places2.size === 1 ? [...places2][0] : t3.onPlaces(places2.size)}, ${t3.nTests(cells.length)}${file}`, at: cells };
+    return { text: `${reasonText(said2, lang)} \u2014 ${places2.size === 1 ? [...places2][0] : t3.onPlaces(places2.size)}, ${t3.nTests(cells.length)}${file}`, at: cells };
   });
   return { shown: shown3, more: all2.length - shown3.length };
 }
 function toExamine(record, lang) {
-  const t3 = L4[lang];
+  const t3 = L5[lang];
   const nc = record.criteria.filter((c) => c.verdict.status === "NC");
   const ready = /* @__PURE__ */ new Map();
   for (const c of record.cells) if (c.execution !== "executed" && !c.evidence.missing.length) ready.set(anchorOf(c), [...ready.get(anchorOf(c)) ?? [], c]);
@@ -58575,7 +58776,7 @@ var cellsIn = (record, s2) => record.cells.filter((c) => c.page === s2.page && c
 var row = (cells) => `| ${cells.map((c) => mdText(String(c)).replace(/\|/g, "\\|").replace(/\n/g, " ")).join(" | ")} |`;
 var table = (head, rows) => [row(head), row(head.map(() => "---")), ...rows.map(row), ""];
 function testRecordSection(record, lang, annex) {
-  const t3 = L4[lang];
+  const t3 = L5[lang];
   const s2 = record.summary;
   const lists = toExamine(record, lang);
   const out = [
@@ -58611,7 +58812,7 @@ function testRecordSection(record, lang, annex) {
   return out;
 }
 function stateRows(record, s2, lang, outDir, anchor = false) {
-  const t3 = L4[lang];
+  const t3 = L5[lang];
   const cells = cellsIn(record, s2);
   const files = [...new Set(cells.flatMap((c) => c.evidence.files))];
   const named3 = files.map((f2) => {
@@ -58634,7 +58835,7 @@ function stateRows(record, s2, lang, outDir, anchor = false) {
   ];
 }
 function testRecordAnnex(record, lang, outDir) {
-  const t3 = L4[lang];
+  const t3 = L5[lang];
   return [
     `## ${t3.annexTitle}`,
     "",
@@ -58652,7 +58853,7 @@ function testRecordAnnex(record, lang, outDir) {
   ];
 }
 function testRecordSheet(record, lang, h3) {
-  const t3 = L4[lang];
+  const t3 = L5[lang];
   return [
     `${h3}# ${t3.title}`,
     "",
@@ -58667,9 +58868,9 @@ function testRecordSheet(record, lang, h3) {
     ...record.states.flatMap((s2) => stateRows(record, s2, lang))
   ];
 }
-var plain = (text) => text.replaceAll("`", "");
+var plain2 = (text) => text.replaceAll("`", "");
 var runs = (text) => text.split(/`([^`]+)`/).flatMap((part, i) => part === "" ? [] : [i % 2 === 1 ? { text: part, mono: true } : { text: part }]);
-var htmlRow = (cells) => cells.map((c, i) => ({ text: plain(String(c)), ...i === 0 ? { header: true } : {}, ...typeof c === "number" ? { align: "end" } : {} }));
+var htmlRow = (cells) => cells.map((c, i) => ({ text: plain2(String(c)), ...i === 0 ? { header: true } : {}, ...typeof c === "number" ? { align: "end" } : {} }));
 var htmlTable = (caption, head, rows) => ({
   kind: "table",
   caption,
@@ -58677,7 +58878,7 @@ var htmlTable = (caption, head, rows) => ({
   rows: rows.map(htmlRow)
 });
 var stateBlocks = (record, lang) => {
-  const t3 = L4[lang];
+  const t3 = L5[lang];
   return record.states.flatMap((s2) => [
     { kind: "heading", level: 3, text: `${t3.title} \u2014 ${placeOf3(s2, t3)}`, id: anchorOf(s2) },
     {
@@ -58694,7 +58895,7 @@ var stateBlocks = (record, lang) => {
   ]);
 };
 function testRecordBlocks(record, lang, rows) {
-  const t3 = L4[lang];
+  const t3 = L5[lang];
   const s2 = record.summary;
   const lists = toExamine(record, lang);
   const item = (label, lead) => [
@@ -58737,7 +58938,7 @@ function testRecordBlocks(record, lang, rows) {
   ];
 }
 function testRecordSheetBlocks(record, lang) {
-  const t3 = L4[lang];
+  const t3 = L5[lang];
   return [
     { kind: "heading", level: 2, text: t3.title, id: "tests-executed" },
     { kind: "para", runs: [{ text: testRecordLine(record.summary, lang) }] },
@@ -58751,7 +58952,7 @@ function testRecordSheetBlocks(record, lang) {
   ];
 }
 var testRecordCell = (record) => `${record.summary.cells.executed}/${record.summary.cells.total}`;
-var testRecordTitle = (lang) => L4[lang].title;
+var testRecordTitle = (lang) => L5[lang].title;
 
 // src/pages-report.ts
 var PAGES_REPORT_MARKER = "ultra11y:pages-report";
@@ -58762,7 +58963,7 @@ function isPagesReport(md) {
   return md.slice(0, 400).includes(`<!-- ${PAGES_REPORT_MARKER}`);
 }
 var MARK2 = { C: "C", NC: "NC", NA: "\u2014", manual: "?" };
-var L5 = {
+var L6 = {
   fr: {
     docTitle: "Rapport d'accessibilit\xE9 page par page",
     indexTitle: "Rapport page par page \u2014 index",
@@ -58927,7 +59128,7 @@ function pagesForStandard(result, pages, standard, lang) {
   });
 }
 function pageTallyNote(t3, lang) {
-  return L5[lang].tally(t3.c - t3.na, t3.nc, t3.na, t3.manual);
+  return L6[lang].tally(t3.c - t3.na, t3.nc, t3.na, t3.manual);
 }
 function pageCoverage(rows) {
   return { decided: conformanceRate(tallyRows(rows)).decided, total: rows.length };
@@ -58943,7 +59144,7 @@ function renderPageReport(result, page, opts = {}) {
   const standard = opts.standard ?? CORE;
   const lang = opts.lang ?? "en";
   const h3 = opts.heading ?? "##";
-  const s2 = L5[lang];
+  const s2 = L6[lang];
   const out = [];
   out.push(`${h3} ${pageLabel(page, lang)}${page.auth ? " \u{1F512}" : ""}`, "");
   const meta2 = [];
@@ -58996,7 +59197,7 @@ function renderPageReport(result, page, opts = {}) {
   return out.join("\n");
 }
 function header(result, pages, standard, lang, title) {
-  const s2 = L5[lang];
+  const s2 = L6[lang];
   const states = pages.filter((p2) => p2.kind === "journey-state").length;
   const captures = pages.filter((p2) => p2.kind === "page-state").length;
   const outOfSample = pages.filter((p2) => p2.kind === "out-of-sample").length;
@@ -59018,7 +59219,7 @@ function header(result, pages, standard, lang, title) {
 function renderPagesIndex(result, pages, opts = {}) {
   const standard = opts.standard ?? CORE;
   const lang = opts.lang ?? "en";
-  const s2 = L5[lang];
+  const s2 = L6[lang];
   const out = header(result, pages, standard, lang, s2.indexTitle);
   const conformity = conformityStatus(result, standard);
   const rated = conformity.status === "available";
@@ -59051,7 +59252,7 @@ function renderPagesDocument(result, pages, opts = {}) {
 function renderPageDocument(result, page, opts = {}) {
   const standard = opts.standard ?? CORE;
   const lang = opts.lang ?? "en";
-  const s2 = L5[lang];
+  const s2 = L6[lang];
   const out = [pagesReportMarker(standard), "", `# ${s2.docTitle} \u2014 ${pageLabel(page, lang)}`, "", `- **${s2.date}** : ${result.date}`, ""];
   out.push(renderPageReport(result, page, { ...opts, standard, lang, heading: "##" }));
   return out.join("\n");
@@ -59124,7 +59325,7 @@ function conformityStatus(result, standard) {
     auditors: [...auditors.values()]
   };
 }
-var L6 = {
+var L7 = {
   fr: {
     unavailable: "non valid\xE9 \u2014 taux indisponible",
     noneApplicable: "valid\xE9, aucun crit\xE8re applicable \u2014 taux indisponible",
@@ -59147,10 +59348,10 @@ var L6 = {
   }
 };
 function unavailableLabel(c, lang) {
-  return c.reason === "nothing-applicable" ? L6[lang].noneApplicable : L6[lang].unavailable;
+  return c.reason === "nothing-applicable" ? L7[lang].noneApplicable : L7[lang].unavailable;
 }
 function unavailableReason(c, lang) {
-  const s2 = L6[lang];
+  const s2 = L7[lang];
   return [
     s2.progress(c.humanDecided, c.total, c.open),
     c.reason === "incomplete-scope" ? s2.scope : "",
@@ -59158,14 +59359,14 @@ function unavailableReason(c, lang) {
   ].filter(Boolean).join(" ; ");
 }
 function conformityText(c, lang) {
-  return c.status === "available" ? L6[lang].rate(c.pct, c.validated, c.applicable) : unavailableLabel(c, lang);
+  return c.status === "available" ? L7[lang].rate(c.pct, c.validated, c.applicable) : unavailableLabel(c, lang);
 }
 function conformityNotice(c, lang) {
   return c.status === "available" ? conformityProof(c, lang) : `${unavailableLabel(c, lang)} (${unavailableReason(c, lang)})`;
 }
 function conformityProof(c, lang) {
   const who = c.auditors.map((a2) => a2.organisation ? `${a2.name} (${a2.organisation})` : a2.name).join(", ");
-  return L6[lang].proof(who, c.scope.criteria, c.scope.pages.length, c.date);
+  return L7[lang].proof(who, c.scope.criteria, c.scope.pages.length, c.date);
 }
 
 // src/guidance/resolve.ts
@@ -59199,7 +59400,7 @@ function guidanceEntriesFor(standard, criterionId, wcagRefs) {
 // src/prd.ts
 var SEV_RANK = { bloquant: 0, majeur: 1, mineur: 2 };
 var ICON2 = { bloquant: "\u{1F534}", majeur: "\u{1F7E0}", mineur: "\u{1F7E1}" };
-var L7 = {
+var L8 = {
   fr: {
     title: (std) => `Plan de correction d'accessibilit\xE9 \u2014 ${std}`,
     date: "Date",
@@ -59323,7 +59524,7 @@ function guidanceFor(unit, standard) {
   return guidanceEntriesFor(standard, unit.criteriaId, unit.refs);
 }
 function guidanceExampleBlock(entries, lang) {
-  const s2 = L7[lang];
+  const s2 = L8[lang];
   for (const e of entries) {
     const ex = (e.examples ?? []).find((x2) => x2.bad || x2.good);
     if (!ex) continue;
@@ -59336,7 +59537,7 @@ function guidanceExampleBlock(entries, lang) {
   return [];
 }
 function header2(r2, lang, title, note, standard) {
-  const s2 = L7[lang];
+  const s2 = L8[lang];
   const t3 = runTally(r2, standard);
   return [
     `# ${title}`,
@@ -59375,7 +59576,7 @@ function epicsOf(units, standard, lang) {
   return [...groups.values()].sort((a2, b) => a2.key.localeCompare(b.key, void 0, { numeric: true }));
 }
 function acceptanceCriteria(unit, standard, lang, opts = {}) {
-  const s2 = L7[lang];
+  const s2 = L8[lang];
   const prefix2 = opts.checkbox ? "- [ ] " : "- ";
   const hints = [...new Set(unit.findings.map((f2) => `\`${f2.selectorHint}\``))].slice(0, 3).join(", ") || "\u2014";
   const line2 = (req, ref) => `${prefix2}**${s2.given}** ${s2.givenElements(hints)} \xB7 **${s2.when}** ${s2.acWhen} \xB7 **${s2.then}** \xAB ${req} \xBB (${ref}).`;
@@ -59394,7 +59595,7 @@ function acceptanceCriteria(unit, standard, lang, opts = {}) {
 }
 function toRuleOnSection(r2, standard, lang) {
   if (isCore(standard)) return [];
-  const s2 = L7[lang];
+  const s2 = L8[lang];
   const pack = loadPack(standard);
   const manual = finalVerdicts(r2, standard).filter((pc) => pc.status === "manual");
   if (!manual.length) return [];
@@ -59409,7 +59610,7 @@ function toRuleOnSection(r2, standard, lang) {
   return out;
 }
 function renderPrdDoc(r2, lang = "en", standard = "wcag") {
-  const s2 = L7[lang];
+  const s2 = L8[lang];
   const units = prdUnits(r2, standard, lang);
   const out = header2(r2, lang, s2.title(standardLabel(standard)), s2.docNote, standard);
   if (!units.length) {
@@ -59662,6 +59863,7 @@ function adjudicationContract() {
       manual: `a reason \u2208 {${MANUAL_REASON_VALUES.join(", ")}}`,
       pages: `optional on any verdict, a still-manual one included (#231: the run-wide row stays open, the pages it could settle are settled): PER-PAGE OUTCOMES (#197), keyed by AUDITED PAGE id \u2014 { "<page id>": { verdict: "C" | "NC" | "NA", justification, citations?, findings?, notShownHere? } }. Each page verdict passes the SAME gate as the run-level one (justification and citations for a C/NA, groundable findings each citing a test of this criterion for an NC), scoped to THAT page: every citation and finding names the page's own capture (.ultra11y/pages/<id>/dom.html) or a source the page declares \u2014 a verdict settled on another page's evidence covers only that other page. It must agree with the run-wide verdict: a page NC only under a run-wide NC, a page C never under a run-wide NA, and no page C/NA where a run-wide NC finding sits unless its defect is NOT shown on that page (a journey state where the error is not displayed) and the page names it in notShownHere: ["file:line"], and no page NC under a still-manual verdict. A page NA on a page carrying none of the criterion's evidence still grounds the absence: it cites the page's own capture at the element searched (its <main>), unless the engine's per-page census already proves the subject absent there. A page left unnamed keeps the run-wide verdict; there is no per-page "manual" \u2014 a page you cannot decide stays out of the map. Pack standards only: the WCAG core has no page grid of its own`,
       human: `decidedBy "human" (a human auditor's verdict, instead of the default "agent") requires auditor: { name, organisation? } \u2014 the same evidence gate applies, and the verdict is reported under the auditor's name. That auditor may rule beyond what was collected by stating what they observed themselves in complementaryEvidence (a screen reader run, a keyboard pass): it supports their verdict and leaves the collection as incomplete as it is. From an agent it counts for nothing`,
+      correction: CORRECTION_RULE,
       recommendations: RECOMMENDATION_SHAPE,
       severity: `on every NC finding: ${Object.entries(SEVERITY_RUBRIC).map(([k, v2]) => `${k} = ${v2.en}`).join("; ")}. One defect at one anchor keeps ONE severity, the highest, even when two criteria cite it; a recommendation is always mineur`
     }
@@ -60720,6 +60922,7 @@ function applyAdjudication(audit, adj, opts = {}) {
     return all2.length ? { refusals: all2 } : {};
   };
   const complete = issues.length === 0 && notInWorklist.length === 0;
+  const setAside = () => correctionsSetAside(adj.items.filter((it) => !rejectedSet.has(it.criteriaId)));
   const next = structuredClone(audit);
   const critById = new Map(next.criteria.map((c) => [c.id, c]));
   const newFindings = [];
@@ -60798,7 +61001,8 @@ function applyAdjudication(audit, adj, opts = {}) {
       notInWorklist,
       refusals: [...refusals.values()].flat(),
       grounding,
-      ...chargedTwice(newFindings)
+      ...chargedTwice(newFindings),
+      ...setAside()
     };
   }
   for (const it of adj.items) {
@@ -60866,7 +61070,8 @@ function applyAdjudication(audit, adj, opts = {}) {
     notInWorklist,
     refusals: [...refusals.values()].flat(),
     grounding,
-    ...chargedTwice(newFindings)
+    ...chargedTwice(newFindings),
+    ...setAside()
   };
 }
 function agentSeverity(v2, advisory) {
@@ -60985,8 +61190,20 @@ function stampRuledBy(c, it) {
   if (r2.auditor) c.auditor = r2.auditor;
   else delete c.auditor;
 }
+function correctionsSetAside(items) {
+  const out = items.flatMap(
+    (it) => [it, ...Object.values(it.pages ?? {})].flatMap((from) => from?.verdict === "NC" ? gatedPageFindings(from.findings) : []).flatMap((f2) => {
+      const read2 = readCorrection(f2.correction, f2);
+      if ("correction" in read2 || read2.refused === "missing") return [];
+      const why = read2.refused === "incomplete" ? `${read2.parts.join(", ")} missing` : `${read2.parts.join(", ")} would fit any defect`;
+      return [`criterion ${it.criteriaId}: ${f2.file}:${f2.line} \u2014 ${why}`];
+    })
+  );
+  return out.length ? { correctionsSetAside: [...new Set(out)] } : {};
+}
 function agentFinding(criteriaId, f2, advisory = false) {
-  return {
+  const read2 = readCorrection(f2.correction, f2);
+  const finding = {
     ruleId: `agent:${criteriaId}`,
     criteriaId,
     file: f2.file,
@@ -60995,7 +61212,8 @@ function agentFinding(criteriaId, f2, advisory = false) {
     selectorHint: f2.selector ?? "",
     severity: agentSeverity(f2.severity, advisory),
     message: f2.message,
-    remediation: getSC(criteriaId)?.understanding ? `See WCAG ${criteriaId}.` : "Address the reported non-conformity.",
+    remediation: "",
+    ..."correction" in read2 ? { correction: read2.correction } : {},
     snippet: f2.snippet ?? "",
     // The gate immediately above this fold spent real effort proving this reference resolves
     // to a test of THIS criterion (`normativeRefResolves`); dropping it here is what made the
@@ -61004,6 +61222,7 @@ function agentFinding(criteriaId, f2, advisory = false) {
     ...f2.normativeRef && !advisory ? { normativeRef: f2.normativeRef.trim() } : {},
     ...advisory ? { advisory: true } : {}
   };
+  return { ...finding, remediation: fixesOf([finding], "en")[0]?.text ?? "" };
 }
 function recomputeTallies(a2) {
   for (const g of a2.guidelines) {
@@ -61115,7 +61334,7 @@ var T = {
     intro: "Pour CHAQUE crit\xE8re, lisez les \xE9vidences ci-dessous (extraites de la source audit\xE9e) et attribuez un verdict dans `ADJUDICATE.todo.json` (champ `verdict`) :",
     verdicts: [
       '- `C` \u2014 conforme (renseignez `justification` ET `citations[]` : les \xE9vidences que vous avez lev\xE9es, `file`/`line` recopi\xE9s depuis la liste du crit\xE8re, chacune nommant dans `tests[]` les tests num\xE9rot\xE9s qu\'elle \xE9tablit \u2014 `["7.5.1"]`). Chaque test du crit\xE8re doit \xEAtre couvert, ou d\xE9clar\xE9 sans objet avec son motif dans `testsNotApplicable` (`{ "7.5.2": "\u2026" }`). Un test qui porte sur une interaction cite la capture de l\'\xE9tat atteint, jamais la page au repos ; une preuve non collect\xE9e laisse le crit\xE8re `manual` ;',
-      "- `NC` \u2014 non conforme (ajoutez au moins un `findings[]` : file/line/message, avec un `snippet` groundable ET un `normativeRef` citant le test pr\xE9cis \xE9chou\xE9) ;",
+      "- `NC` \u2014 non conforme (ajoutez au moins un `findings[]` : file/line/message, avec un `snippet` groundable ET un `normativeRef` citant le test pr\xE9cis \xE9chou\xE9 ; `correction` si vous en \xE9tablissez une) ;",
       "- `NA` \u2014 non applicable (renseignez `justification` ; si des \xE9vidences sont pr\xE9sent\xE9es, citez-les aussi dans `citations[]` pour dire lesquelles sortent du p\xE9rim\xE8tre) ;",
       "- `manual` \u2014 ind\xE9cidable statiquement (renseignez `reason` : `needs-rendered-dom` \u2192 `scan`, ou `undecidable`) ;",
       '- `pages` \u2014 r\xE9sultats PAR PAGE (#197, optionnel sur un verdict tranch\xE9 C/NC/NA) : objet `{ "<id de page audit\xE9e>": { verdict: "C"|"NC"|"NA", justification, citations?, findings? } }`. Chaque verdict de page passe la m\xEAme porte que le verdict global, limit\xE9e \xE0 CETTE page : chaque citation et chaque constat nomme sa capture (`.ultra11y/pages/<id>/dom.html`) ou une source qu\'elle d\xE9clare. Une NC de page exige une NC globale. Une page absente de la carte garde le verdict global \u2014 il n\'y a pas de `manual` par page : une page ind\xE9cidable reste hors de la carte.'
@@ -61137,6 +61356,7 @@ var T = {
     sharedContract: (file) => `> **CONTRAT DE VERDICT** \u2014 dans \`${file}\` (dossier parent de ce brief), commun \xE0 tous les crit\xE8res : lisez-le UNE fois avant le premier brief. Le pli est FERM\xC9 : un verdict qui ne le respecte pas est refus\xE9, et son crit\xE8re retourne \xAB \xE0 \xE9valuer \xBB. Un \`normativeRef\` cite un test de CE crit\xE8re (liste en fin de brief), jamais un id WCAG.`,
     renderedHere: "> **RENDU DISPONIBLE pour ce crit\xE8re** \u2014 ses \xE9vidences sont ancr\xE9es dans des captures (`.ultra11y/pages/<id>/`, fichiers list\xE9s dans le contrat) : tranchez depuis ces fichiers, `needs-rendered-dom` serait refus\xE9 ici.",
     perPage: "> **STATUER PAGE PAR PAGE.** Une \xE9vidence repr\xE9sente une CLASSE de contenu : le m\xEAme \xE9l\xE9ment rendu sur plusieurs pages n'est list\xE9 qu'une fois. Sa mention `sur \u2026` donne chaque page o\xF9 la classe appara\xEEt, sous la forme `<id>:<ligne>`. Un verdict de page cite la capture de CETTE page : `file` = `.ultra11y/pages/<id>/dom.html`, `line` = la ligne indiqu\xE9e, `snippet` omis ou recopi\xE9 de la repr\xE9sentante (m\xEAme contenu). Une page absente de la mention `sur \u2026` ne porte pas cette classe. `aussi en` liste les autres occurrences hors capture (la source).",
+    correctionRule: "> **UNE CORRECTION SE DONNE ENTI\xC8RE OU PAS DU TOUT.** Un constat NC peut porter `correction: { expected, action, check }`, dans la langue de son `message` : `expected`, ce que l'utilisateur per\xE7oit ou peut faire une fois le d\xE9faut corrig\xE9 ; `action`, ce qu'il faut changer sur CET \xE9l\xE9ment, nomm\xE9 comme les preuves le nomment (balise, attribut ou texte) ; `check`, comment constater que c'est fait. Si les preuves n'\xE9tablissent aucune correction s\xFBre, omettez le champ : le d\xE9faut reste, et le rapport pose la question \xE0 une personne. Une phrase qui irait \xE0 n'importe quel d\xE9faut (\xAB corriger la non-conformit\xE9 relev\xE9e \xBB, \xAB rendre accessible \xBB) est \xE9cart\xE9e de m\xEAme, jamais le constat. Ne proposez ni d'annoncer deux fois ce qui est d\xE9j\xE0 lu (un `alt` qui r\xE9p\xE8te le texte de son lien), ni `lang` sur un texte \xE0 traduire, ni une commande dans une autre.",
     absenceRule: "> **UNE NC EN FORME D'ABSENCE S'ANCRE QUAND M\xCAME.** \xAB Il n'y a pas de second syst\xE8me de navigation \xBB, \xAB il n'y a pas de moteur de recherche \xBB, \xAB aucun message d'erreur ne sugg\xE8re le format attendu \xBB : une absence se CONSTATE quelque part. Citez l'\xE9l\xE9ment et la page o\xF9 vous l'avez constat\xE9e \u2014 le `<nav>`, le `<header>`, le formulaire \u2014 avec son `file`, sa `line` et son `snippet`. Une NC sans `file` est refus\xE9e aussi s\xFBrement qu'un `C` sans citations. Et si le sujet du crit\xE8re n'existe nulle part dans le p\xE9rim\xE8tre audit\xE9, le verdict n'est pas `NC` : c'est `NA`, avec sa justification.",
     gaps: (why) => `> **PREUVES INSUFFISANTES POUR UN \`C\` OU UN \`NA\`** \u2014 ${why}. Une NC constat\xE9e reste recevable ; \xE0 d\xE9faut, \`manual\` (\`undecidable\`). Un \`C\` serait refus\xE9 par le pli.`,
     incomplete: "LECTURE INCOMPL\xC8TE \u2014 un \xAB C \xBB sera refus\xE9 sur ce crit\xE8re",
@@ -61185,7 +61405,7 @@ var T = {
     intro: "For EACH criterion, read the evidence below (harvested from the audited source) and set a verdict in `ADJUDICATE.todo.json` (field `verdict`):",
     verdicts: [
       '- `C` \u2014 conformant (fill `justification` AND `citations[]`: the evidence you cleared, `file`/`line` copied from the criterion\'s own list, each naming in `tests[]` the numbered tests it settles \u2014 `["7.5.1"]`). Every test of the criterion is covered, or declared without a subject with its reason in `testsNotApplicable` (`{ "7.5.2": "\u2026" }`). A test about an interaction cites the capture of the state it reached, never the page at rest; evidence that was not collected leaves the criterion `manual`;',
-      "- `NC` \u2014 non-conformant (add at least one `findings[]`: file/line/message, with a groundable `snippet` AND a `normativeRef` citing the precise failed test);",
+      "- `NC` \u2014 non-conformant (add at least one `findings[]`: file/line/message, with a groundable `snippet` AND a `normativeRef` citing the precise failed test; a `correction` when you can establish one);",
       "- `NA` \u2014 not applicable (fill `justification`; when evidence is presented, cite it too in `citations[]` to say which items are out of scope);",
       "- `manual` \u2014 not statically decidable (fill `reason`: `needs-rendered-dom` \u2192 `scan`, or `undecidable`);",
       '- `pages` \u2014 PER-PAGE outcomes (#197, optional on a decided C/NC/NA verdict): an object `{ "<audited page id>": { verdict: "C"|"NC"|"NA", justification, citations?, findings? } }`. Each page verdict passes the same gate as the run-level one, scoped to THAT page: every citation and finding names its capture (`.ultra11y/pages/<id>/dom.html`) or a source it declares. A page NC needs a run-wide NC. A page left unnamed keeps the run-wide verdict \u2014 there is no per-page `manual`: a page you cannot decide stays out of the map.'
@@ -61207,6 +61427,7 @@ var T = {
     sharedContract: (file) => `> **VERDICT CONTRACT** \u2014 in \`${file}\` (this brief's parent directory), shared by every criterion: read it ONCE before the first brief. The fold is FAIL-CLOSED: a verdict that breaks it is refused, and its criterion goes back to \xAB to assess \xBB. A \`normativeRef\` cites a test of THIS criterion (listed at the end of the brief), never a WCAG id.`,
     renderedHere: "> **THE RENDERED PAGE IS AVAILABLE for this criterion** \u2014 its evidence is anchored in captures (`.ultra11y/pages/<id>/`, files listed in the contract): decide from those files, `needs-rendered-dom` would be refused here.",
     perPage: "> **RULING PAGE BY PAGE.** An evidence line stands for a content CLASS: the same element rendered on several pages is listed once. Its `on \u2026` mention gives every page the class appears on, as `<id>:<line>`. A page verdict cites THAT page's capture: `file` = `.ultra11y/pages/<id>/dom.html`, `line` = the line given, `snippet` omitted or copied from the representative (same content). A page missing from the `on \u2026` mention does not carry that class. `also at` lists the other occurrences outside the captures (the source).",
+    correctionRule: `> ${CORRECTION_RULE.replace(/^A CORRECTION IS GIVEN WHOLE OR NOT AT ALL\./, "**A CORRECTION IS GIVEN WHOLE OR NOT AT ALL.**")}`,
     absenceRule: "> **AN NC SHAPED LIKE AN ABSENCE STILL HAS TO BE ANCHORED.** \xAB There is no second navigation system \xBB, \xAB there is no search engine \xBB, \xAB no error message suggests the expected format \xBB: an absence is OBSERVED somewhere. Cite the element and the page you observed it on \u2014 the `<nav>`, the `<header>`, the form \u2014 with its `file`, `line` and `snippet`. An NC with no `file` is refused exactly as surely as a `C` with no citations. And when the criterion's subject exists nowhere in the audited scope, the verdict is not `NC`: it is `NA`, with its justification.",
     gaps: (why) => `> **NOT ENOUGH EVIDENCE FOR A \`C\` OR AN \`NA\`** \u2014 ${why}. An observed NC still stands; failing that, \`manual\` (\`undecidable\`). The fold would refuse a \`C\`.`,
     incomplete: "INCOMPLETE READING \u2014 a C will be refused on this criterion",
@@ -61309,7 +61530,7 @@ function formatAdjudication(items, lang = "en", standard = CORE, opts = {}) {
   const shared = opts.sharedContract !== void 0 && opts.contract !== false;
   const { showAlsoAt: shown3 } = adjudicationLimits(opts.cwd);
   const pack = isCore(standard) ? void 0 : loadPack(standard);
-  const out = shared ? [s2.sharedContract(opts.sharedContract), ""] : opts.contract === false ? [] : opts.preamble === false ? [s2.briefContract, "", ...s2.verdicts, "", s2.rule, "", s2.absenceRule, "", `> ${severityRubricLine(lang)}`, ""] : [s2.title, "", s2.intro, "", ...s2.verdicts, "", s2.rule, "", s2.absenceRule, "", `> ${severityRubricLine(lang)}`, "", s2.then, ""];
+  const out = shared ? [s2.sharedContract(opts.sharedContract), ""] : opts.contract === false ? [] : opts.preamble === false ? [s2.briefContract, "", ...s2.verdicts, "", s2.rule, "", s2.absenceRule, "", `> ${severityRubricLine(lang)}`, "", s2.correctionRule, ""] : [s2.title, "", s2.intro, "", ...s2.verdicts, "", s2.rule, "", s2.absenceRule, "", `> ${severityRubricLine(lang)}`, "", s2.correctionRule, "", s2.then, ""];
   if (shared) {
     if (items.some((it) => it.evidence.some((e) => isSnapshotFile(e.file)))) out.push(s2.renderedHere, "");
     if (opts.unrendered?.length) out.push(`> ${s2.nothingRendered(opts.unrendered)}`, "");
@@ -61539,6 +61760,8 @@ function formatAdjudicationContract(items, lang = "en", standard = CORE, opts = 
     s2.absenceRule,
     "",
     `> ${severityRubricLine(lang)}`,
+    "",
+    s2.correctionRule,
     "",
     s2.perPage,
     "",
@@ -61835,7 +62058,7 @@ function unsupportedVerdicts(audit, standard, root = ".", opts = {}) {
   }
   return out;
 }
-var L8 = {
+var L9 = {
   fr: {
     tests: (ids2) => `test${ids2.length > 1 ? "s" : ""} ${ids2.join(", ")}`,
     page: "page",
@@ -61870,11 +62093,11 @@ var L8 = {
   }
 };
 function causeLabel(cause, lang) {
-  const own = L8[lang].cause;
+  const own = L9[lang].cause;
   return own[cause] ?? collectionReasonLabel(cause, lang);
 }
 function refusalText(r2, lang) {
-  const s2 = L8[lang];
+  const s2 = L9[lang];
   const why = causeLabel(r2.cause, lang);
   const where = [
     r2.tests.length ? s2.tests(r2.tests) : "",
@@ -61885,7 +62108,7 @@ function refusalText(r2, lang) {
 }
 function refusalsText(list2, lang, max = 4) {
   const shown3 = list2.slice(0, max).map((r2) => refusalText(r2, lang));
-  return [...shown3, ...list2.length > max ? [L8[lang].more(list2.length - max)] : []].join(" ; ");
+  return [...shown3, ...list2.length > max ? [L9[lang].more(list2.length - max)] : []].join(" ; ");
 }
 
 // src/standards/derive.ts
@@ -62719,8 +62942,8 @@ function collectionFor(audit, q3) {
     evidence: [...used].flatMap((e) => e.evidence ? [e.evidence] : [])
   };
 }
-var collectionReasonLabel = (code2, lang) => L9[lang].code[code2];
-var L9 = {
+var collectionReasonLabel = (code2, lang) => L10[lang].code[code2];
+var L10 = {
   fr: {
     status: { complete: "compl\xE8te", partial: "partielle", missing: "manquante", error: "en erreur" },
     code: {
@@ -62782,7 +63005,7 @@ var L9 = {
 };
 var STATUSES = ["complete", "partial", "missing", "error"];
 function reasonText2(e, lang) {
-  const s2 = L9[lang];
+  const s2 = L10[lang];
   const fr2 = lang === "fr";
   const byCode = /* @__PURE__ */ new Map();
   for (const r2 of e.reasons) {
@@ -62795,22 +63018,22 @@ function reasonText2(e, lang) {
 function collectionLine(diag, lang) {
   const parts = STATUSES.flatMap((st) => {
     const n = diag.entries.filter((e) => e.status === st).length;
-    return n ? [`${n} ${L9[lang].status[st]}`] : [];
+    return n ? [`${n} ${L10[lang].status[st]}`] : [];
   });
-  return L9[lang].line(diag.entries.length, parts.join(", "));
+  return L10[lang].line(diag.entries.length, parts.join(", "));
 }
 function collectionLines(diag, lang, max = 20) {
   const open = diag.entries.filter((e) => e.status !== "complete");
   const shown3 = open.slice(0, max).map((e) => {
     const state = e.state === INITIAL_STATE ? "" : ` [${e.state}]`;
-    return `  - ${e.page}${state} \u2014 ${L9[lang].status[e.status]} \u2014 ${reasonText2(e, lang)}`;
+    return `  - ${e.page}${state} \u2014 ${L10[lang].status[e.status]} \u2014 ${reasonText2(e, lang)}`;
   });
   return [collectionLine(diag, lang), ...shown3, ...open.length > shown3.length ? [`  \u2026 +${open.length - shown3.length}`] : []];
 }
 function collectionModel(audit, standard, lang) {
   const diag = audit.scope.collection;
   if (!diag) return void 0;
-  const s2 = L9[lang];
+  const s2 = L10[lang];
   const ids2 = isCore(standard) ? allSC().map((c) => c.sc) : allCriteria(loadPack(standard)).map((c) => c.id);
   const rows = diag.entries.map((e) => {
     const q3 = { standard, page: e.page, ...e.state === INITIAL_STATE ? {} : { state: e.state } };
@@ -62843,14 +63066,14 @@ function savedFrom(source) {
   const m3 = /<!--\s*saved from url=\(\d+\)(\S+)\s*-->/i.exec(head) ?? /<!--\s*Page saved with SingleFile\s+url:\s*(\S+)/i.exec(head);
   return m3 && HTTP.test(m3[1]) ? m3[1] : void 0;
 }
-var plain2 = (s2) => s2.replace(/&amp;/gi, "&").replace(/\s+/g, " ").trim();
+var plain3 = (s2) => s2.replace(/&amp;/gi, "&").replace(/\s+/g, " ").trim();
 function titleOf(source) {
-  return plain2(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(source)?.[1] ?? "") || void 0;
+  return plain3(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(source)?.[1] ?? "") || void 0;
 }
 function canonicalOf(source) {
   const tag = (source.match(/<link\b[^>]*>/gi) ?? []).find((t3) => /\brel\s*=\s*["']?canonical\b/i.test(t3));
   const href = tag && /\bhref\s*=\s*["']?([^"'\s>]+)/i.exec(tag)?.[1];
-  return href && HTTP.test(href) ? addressOf(plain2(href), ".") : void 0;
+  return href && HTTP.test(href) ? addressOf(plain3(href), ".") : void 0;
 }
 function samplePagesOf(root) {
   try {
@@ -63045,7 +63268,7 @@ function reportMergedCaptures(audit, files) {
   const same2 = (a2, b) => a2.files.join("\0") === b.files.join("\0");
   audit.scope.duplicates = { ...scope, unproven: [...scope.unproven.filter((u2) => !found.some((f2) => same2(u2, f2))), ...found] };
 }
-var L10 = {
+var L11 = {
   fr: {
     title: "Entr\xE9es en double",
     intro: "Une page donn\xE9e deux fois n'est compt\xE9e qu'une fois. Une entr\xE9e n'est \xE9cart\xE9e que si l'adresse, l'\xE9chantillon, la provenance ou un contenu identique prouve qu'il s'agit de la m\xEAme page dans le m\xEAme \xE9tat ; une simple ressemblance est signal\xE9e, jamais fusionn\xE9e.",
@@ -63094,7 +63317,7 @@ var L10 = {
 function duplicatesModel(audit, lang, max = 20) {
   const d2 = audit.scope.duplicates;
   if (!d2 || !d2.setAside.length && !d2.unproven.length) return void 0;
-  const s2 = L10[lang];
+  const s2 = L11[lang];
   const named3 = (files) => {
     const shown3 = files.slice(0, 8).map((f2) => `\`${f2}\``);
     return `${shown3.join(", ")}${files.length > shown3.length ? `, \u2026 (+${files.length - shown3.length})` : ""}`;
@@ -64326,7 +64549,7 @@ var SEV_RANK2 = { bloquant: 0, majeur: 1, mineur: 2 };
 var KIND_RANK = { carousel: 0, dialog: 1, form: 2, source: 3, element: 4 };
 var COMPONENT_FILE = /\.(?:[jt]sx|vue|svelte|astro)$/i;
 var PAGE_FILE = /(?:^|\/)(?:(?:page|layout|template|error|loading|not-found|_app|_document|app)\.\w+$|(?:pages|views|routes)\/)|(?:Page|View|Screen|Layout)\.\w+$/i;
-var uniq2 = (xs) => [...new Set(xs)];
+var uniq3 = (xs) => [...new Set(xs)];
 var nesting = /* @__PURE__ */ new WeakMap();
 function holdersOf2(regions) {
   let holders = nesting.get(regions);
@@ -64420,7 +64643,7 @@ function rootCauses(audit, standard, opts = {}) {
     for (const f2 of v2.status === "NC" ? v2.recommendations : [...v2.recommendations, ...v2.candidateFindings ?? []]) add2("signals", v2.id, f2);
   }
   for (const [id, d2] of drafts) {
-    const elsewhere = uniq2([...d2.defects, ...d2.signals].map((e) => e.finding.file)).length > 1;
+    const elsewhere = uniq3([...d2.defects, ...d2.signals].map((e) => e.finding.file)).length > 1;
     if (!d2.defects.length || d2.defects.length + d2.signals.length < 2 || d2.place.kind === "element" && !elsewhere) drafts.delete(id);
   }
   const { split, unknown } = applyDecisions(drafts, audit.scope.grouping ?? []);
@@ -64440,10 +64663,10 @@ function rootCauses(audit, standard, opts = {}) {
       severity: d2.defects.reduce((worst, e) => SEV_RANK2[e.finding.severity] < SEV_RANK2[worst] ? e.finding.severity : worst, "mineur"),
       defects: d2.defects,
       signals: d2.signals,
-      criteria: uniq2(d2.defects.map((e) => e.criteriaId)).sort((a2, b) => (order2.get(a2) ?? 0) - (order2.get(b) ?? 0)),
+      criteria: uniq3(d2.defects.map((e) => e.criteriaId)).sort((a2, b) => (order2.get(a2) ?? 0) - (order2.get(b) ?? 0)),
       pages: shown3.filter((p2) => !isState(p2)),
       states: shown3.filter(isState),
-      files: uniq2(entries.map((e) => e.finding.file)),
+      files: uniq3(entries.map((e) => e.finding.file)),
       ...d2.place.facts ? { facts: d2.place.facts } : {},
       merged: d2.merged,
       ...d2.decision ? { decision: d2.decision } : {}
@@ -64482,11 +64705,10 @@ function causeIndex(causes) {
   const held = new Map(causes.flatMap((cause) => cause.defects.map((e) => [`${e.criteriaId}\0${findingId(e.finding)}`, cause])));
   return (f2, criteriaId) => held.get(`${criteriaId}\0${findingId(f2)}`);
 }
-var ELSEWHERE2 = /^(?:dyn-remediation|dyn-reflow)$/;
 function causeCorrections(cause, lang) {
   return cause.criteria.flatMap((criteriaId) => {
-    const own = cause.defects.filter((e) => e.criteriaId === criteriaId && !ELSEWHERE2.test(e.finding.msg?.id ?? ""));
-    const fixes = uniq2(own.map((e) => resolveRemediation(e.finding, lang)).filter(Boolean));
+    const own = cause.defects.filter((e) => e.criteriaId === criteriaId).map((e) => e.finding);
+    const fixes = fixesOf(own, lang).map((f2) => f2.text);
     return fixes.length ? [{ criteriaId, fixes }] : [];
   });
 }
@@ -64745,7 +64967,7 @@ function causeText(cause, lang) {
 }
 
 // src/cause-render.ts
-var L11 = {
+var L12 = {
   fr: {
     title: "Composants et causes \xE0 traiter en premier",
     intro: "Chaque groupe r\xE9unit les d\xE9fauts d'un m\xEAme composant et propose une correction d'ensemble. Le regroupement aide \xE0 corriger : il ne change ni la grille ni le nombre de non-conformit\xE9s, et le d\xE9tail par crit\xE8re suit, complet. Pour confirmer, s\xE9parer ou r\xE9unir des groupes, voir `grouping` dans `.ultra11yrc.json`.",
@@ -64793,19 +65015,19 @@ var L11 = {
     colon: ":"
   }
 };
-var causesTitle = (lang) => L11[lang].title;
-var causesIntro = (lang) => L11[lang].intro;
-var partOfLabel = (lang) => L11[lang].partOf;
+var causesTitle = (lang) => L12[lang].title;
+var causesIntro = (lang) => L12[lang].intro;
+var partOfLabel = (lang) => L12[lang].partOf;
 var causeAnchor = (cause) => `cause-${cause.id}`;
 var criterionAnchor = (criteriaId) => `c-${criteriaId}`;
 var causeLinkText = (cause, lang) => mdText(causeTitle(cause, lang)).split("`").map((part, i) => i % 2 ? part : part.replace(/[[\]]/g, "\\$&")).join("`");
 var LISTED_MAX = 10;
 function listed(names, lang) {
   const rest = names.length - LISTED_MAX;
-  return rest > 0 ? `${names.slice(0, LISTED_MAX).join(", ")} ${L11[lang].more(rest)}` : names.join(", ");
+  return rest > 0 ? `${names.slice(0, LISTED_MAX).join(", ")} ${L12[lang].more(rest)}` : names.join(", ");
 }
 function causeModel(cause, standard, lang) {
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   const names = (pages) => listed(
     pages.map((p2) => pageLabel(p2, lang)),
     lang
@@ -64853,7 +65075,7 @@ function causeModel(cause, standard, lang) {
   };
 }
 function causeBody(cause, standard, lang, link = (id) => id) {
-  const c = L11[lang].colon;
+  const c = L12[lang].colon;
   const m3 = causeModel(cause, standard, lang);
   return [
     ...m3.facts.map((f2) => `- **${f2.label}**${c} ${mdText(f2.value)}`),
@@ -64870,7 +65092,7 @@ function causeBody(cause, standard, lang, link = (id) => id) {
 }
 function causesSection(report2, standard, lang) {
   if (!report2.causes.length && !report2.split.length) return [];
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   const link = (id) => `[${id}](#${criterionAnchor(id)})`;
   const out = ['<a id="causes"></a>', `## \u{1F9E9} ${s2.title}`, "", `> ${s2.intro}`, ""];
   for (const cause of report2.causes) {
@@ -64885,9 +65107,9 @@ function causesSection(report2, standard, lang) {
   return out;
 }
 function splitLines(report2, lang) {
-  return report2.split.map((x2) => `\`${x2.id}\` (\`${x2.locator}\`), ${L11[lang].by} ${x2.decision.by}${L11[lang].colon} ${x2.decision.reason}`);
+  return report2.split.map((x2) => `\`${x2.id}\` (\`${x2.locator}\`), ${L12[lang].by} ${x2.decision.by}${L12[lang].colon} ${x2.decision.reason}`);
 }
-var splitTitle = (lang) => L11[lang].split;
+var splitTitle = (lang) => L12[lang].split;
 
 // src/app-map.ts
 var CAPTURE_LABEL = {
@@ -65084,7 +65306,7 @@ function renderAppMap(r2, standard, rows, lang) {
 import { copyFileSync, existsSync as existsSync21, mkdirSync as mkdirSync8 } from "fs";
 import { join as join20, relative as relative9 } from "path";
 var PER_UNIT_MAX = 8;
-var L12 = {
+var L13 = {
   fr: {
     title: "Rendus visuels des composants (rendu isol\xE9)",
     htmlTitle: "Composants rendus \u2014 instantan\xE9s visuels",
@@ -65153,7 +65375,7 @@ var L12 = {
 var styled = (idx) => idx.styles.status !== "none";
 function unitLabel(u2, lang) {
   const name = u2.kind === "story" ? `${u2.component} \xB7 ${u2.export}` : u2.component;
-  return `${name} (${L12[lang].kind[u2.kind] ?? u2.kind})`;
+  return `${name} (${L13[lang].kind[u2.kind] ?? u2.kind})`;
 }
 function ordered2(idx) {
   const counted = (u2) => u2.violations.filter((v2) => v2.counted).length;
@@ -65161,14 +65383,14 @@ function ordered2(idx) {
   return [...idx.units].sort((a2, b) => rank(a2) - rank(b) || counted(b) - counted(a2) || a2.file.localeCompare(b.file) || a2.export.localeCompare(b.export));
 }
 function framing(idx, lang) {
-  const s2 = L12[lang];
+  const s2 = L13[lang];
   const done = idx.units.filter((u2) => u2.status === "snapshotted").length;
   const out = [s2.intro(done, idx.browser ?? ""), (s2.styles[idx.styles.status] ?? s2.styles.none)(idx.styles.files.length, idx.styles.skipped.length)];
   if (idx.styles.skipped.length) out.push(s2.skippedList(idx.styles.skipped.map((k) => `\`${k.file}\` (${s2.skippedReason[k.reason] ?? k.reason})`).join(", ")));
   return out;
 }
 function observationLines(u2, lang) {
-  const s2 = L12[lang];
+  const s2 = L13[lang];
   const kept = u2.violations.filter((v2) => v2.counted);
   const page = u2.violations.filter((v2) => v2.setAside === "page-context").length;
   const style = u2.violations.filter((v2) => v2.setAside === "styles").length;
@@ -65182,7 +65404,7 @@ function observationLines(u2, lang) {
   return { head: kept.length ? s2.observations(kept.length) : s2.noObservation, items, tail };
 }
 function renderSnapshotAnnex(idx, lang, outDir) {
-  const s2 = L12[lang];
+  const s2 = L13[lang];
   const cell3 = (t3) => t3.replace(/\n/g, " ");
   const out = [`### ${s2.title}`, ""];
   if (idx.unavailable) {
@@ -65225,7 +65447,7 @@ function renderSnapshotAnnex(idx, lang, outDir) {
 function renderSnapshotBlocks(result, lang, hrefOf, linkedCount = 0) {
   const idx = result.scope.renders?.snapshots;
   if (!idx) return [];
-  const s2 = L12[lang];
+  const s2 = L13[lang];
   const ticks3 = (text) => text.split(/`([^`]+)`/).map((t3, i) => i % 2 ? { text: t3, mono: true } : { text: t3 });
   const blocks = [{ kind: "heading", level: 2, text: s2.htmlTitle, id: "component-renders" }];
   if (idx.unavailable) return [...blocks, { kind: "note", tone: "warn", runs: ticks3(s2.unavailable(idx.unavailable)) }];
@@ -65256,7 +65478,7 @@ var SEV_ORDER2 = ["bloquant", "majeur", "mineur"];
 var PER_PAGE_MAX = 30;
 var averageOfFr = (n) => n > 1 ? `moyenne des taux de conformit\xE9 (conformes \xF7 d\xE9cid\xE9s) des ${n} pages de l'\xE9chantillon` : "taux de conformit\xE9 (conformes \xF7 d\xE9cid\xE9s) de l'unique page de l'\xE9chantillon";
 var averageOfEn = (n) => n > 1 ? `mean of the per-page conformity rates (conforming \xF7 decided) over the ${n} sampled pages` : "conformity rate (conforming \xF7 decided) of the single sampled page";
-var L13 = {
+var L14 = {
   fr: {
     title: (std) => `Rapport d'audit d'accessibilit\xE9 \u2014 ${std}`,
     wcagStd: "WCAG 2.2 niveau AA",
@@ -65402,7 +65624,6 @@ var L13 = {
     fixTitle: "Ce qu'il faut corriger",
     fixIntro: (n) => `${n} crit\xE8re(s) non conforme(s), du plus au moins bloquant.`,
     fixDetail: "Le d\xE9tail par page est en section 2.",
-    fixGeneric: "Corrigez chaque \xE9l\xE9ment signal\xE9 sur les pages concern\xE9es (liste pr\xE9cise dans l'annexe technique).",
     globalShort: "port\xE9e globale",
     offStandard: "constat WCAG que ce r\xE9f\xE9rentiel ne compte pas",
     fixCols: ["Priorit\xE9", "Crit\xE8re", "Occurrences", "Correction attendue"],
@@ -65678,7 +65899,6 @@ var L13 = {
     fixTitle: "What to fix",
     fixIntro: (n) => `${n} non-conforming criterion/criteria, most blocking first.`,
     fixDetail: "The per-page detail is in section 2.",
-    fixGeneric: "Fix each element reported on the pages concerned (exact list in the technical annex).",
     globalShort: "global scope",
     offStandard: "a WCAG finding this standard does not count",
     fixCols: ["Priority", "Criterion", "Occurrences", "Expected fix"],
@@ -65849,13 +66069,13 @@ function establishedScs(derived) {
 function partialAuditBanner(lang, untested = NEEDS_RENDERING.map((c) => c.sc), ctx = {}) {
   const set = new Set(untested);
   const labels = NEEDS_RENDERING.filter((c) => set.has(c.sc)).map((c) => c.label[lang]);
-  if (!ctx.scanned) return L13[lang].partialAudit(labels.join(", "));
+  if (!ctx.scanned) return L14[lang].partialAudit(labels.join(", "));
   const notes = [
-    set.has("4.1.3") ? L13[lang].partialAuditLive : "",
-    untested.some((sc) => RENDERED_TIER_SCS.has(sc)) ? L13[lang].partialAuditRendered : "",
-    untested.some((sc) => sc !== "4.1.3" && !RENDERED_TIER_SCS.has(sc)) ? L13[lang].partialAuditProbes : ""
+    set.has("4.1.3") ? L14[lang].partialAuditLive : "",
+    untested.some((sc) => RENDERED_TIER_SCS.has(sc)) ? L14[lang].partialAuditRendered : "",
+    untested.some((sc) => sc !== "4.1.3" && !RENDERED_TIER_SCS.has(sc)) ? L14[lang].partialAuditProbes : ""
   ].filter(Boolean);
-  return L13[lang].partialAuditScanned(labels.join(", "), notes.join(" "));
+  return L14[lang].partialAuditScanned(labels.join(", "), notes.join(" "));
 }
 var RENDERED_TIER_SCS = /* @__PURE__ */ new Set(["1.3.4", "1.4.1", "1.4.3", "1.4.11", "2.4.7"]);
 function ranBrowser(r2) {
@@ -65866,7 +66086,7 @@ function packPartialAudit(r2, standard) {
   return untestedNeedsRendering(r2, establishedScs(derivePackResults(r2, standard)));
 }
 function naSubsetNote(t3, lang) {
-  return L13[lang].naSubset(t3.c + t3.nc + t3.manual);
+  return L14[lang].naSubset(t3.c + t3.nc + t3.manual);
 }
 function reportTotals(groups) {
   return tallyRows(groups.flatMap((g) => g.rows));
@@ -65906,10 +66126,10 @@ function averageConformanceRate(r2, pages, standard, lang, conformity = conformi
 }
 function averageOutside(avg, lang) {
   const { states, routes, captures = 0 } = avg.outside;
-  return states || routes || captures ? L13[lang].averageRateOutside(states, routes, captures) : "";
+  return states || routes || captures ? L14[lang].averageRateOutside(states, routes, captures) : "";
 }
 function averageRateLine(avg, lang) {
-  const s2 = L13[lang];
+  const s2 = L14[lang];
   const excluded = (avg.excluded.length ? s2.averageRateExcluded(avg.excluded.length) : "") + averageOutside(avg, lang);
   return avg.pct === null ? `**${s2.averageRate}** : ${s2.averageRateNone}${excluded}` : `**${s2.averageRate}** : ${avg.pct}% \u2014 ${s2.averageRateOf(avg.pages.length)}${excluded}`;
 }
@@ -65974,7 +66194,7 @@ function automationCell(standard, id) {
   return `${n("static")} / ${n("rendered")} / ${n("judgment")}`;
 }
 function exhaustiveGrid(groups, standard, lang, title) {
-  const s2 = L13[lang];
+  const s2 = L14[lang];
   const rows = groups.flatMap((group) => group.rows);
   const out = [
     `## ${title}`,
@@ -66001,7 +66221,7 @@ function cell2(text) {
   return mdText(text).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|");
 }
 function scaleText(scale, lang) {
-  const s2 = L13[lang];
+  const s2 = L14[lang];
   const asc = [...scale].sort((a2, b) => a2.min - b.min);
   return asc.map((l, i) => {
     const next = asc[i + 1];
@@ -66012,7 +66232,7 @@ function scaleText(scale, lang) {
 }
 var SUMMARY_PAGES_MAX = 3;
 function summaryModel(lang, std, standard, tot, ncUnits, advisories, conformity, resolver, average) {
-  const s2 = L13[lang];
+  const s2 = L14[lang];
   const scale = conformityScale(standard, lang);
   const sum = conformity.status === "available" ? reportSummary(tot, scale) : void 0;
   const leveled = sum?.level !== void 0;
@@ -66038,8 +66258,8 @@ function summaryModel(lang, std, standard, tot, ncUnits, advisories, conformity,
   const withPages = resolver !== void 0 && resolver.pages.length > 0;
   const rows = ncUnits.map((u2) => {
     const m3 = auditorUnitModel(u2, standard, lang);
-    const fixes = readerFixes(m3.normative, lang);
-    const fix = (fixes[0] ?? "") + (fixes.length > 1 ? ` ${s2.moreFixes(fixes.length - 1)}` : "");
+    const fixes = m3.fixes;
+    const fix = (fixes[0]?.short ?? "") + (fixes.length > 1 ? ` ${s2.moreFixes(fixes.length - 1)}` : "");
     const occurrences = m3.reach ? s2.globalShort : String(m3.occurrences);
     if (!withPages) return { icon: m3.icon, priority: s2.sev[u2.severity], criterion: u2.label, occurrences, fix };
     if (m3.reach) {
@@ -66091,7 +66311,7 @@ function summaryModel(lang, std, standard, tot, ncUnits, advisories, conformity,
   };
 }
 function summaryPagesText(p2, lang, link) {
-  const s2 = L13[lang];
+  const s2 = L14[lang];
   if (!p2) return "\u2014";
   const parts = [];
   if (p2.all) parts.push(s2.allPages(p2.all));
@@ -66109,7 +66329,7 @@ function pagesCell(p2, lang) {
   return summaryPagesText(p2, lang, (name, url) => mdLink(mdText(name), url)).replace(/\|/g, "\\|");
 }
 function renderSummary(m3, lang) {
-  const s2 = L13[lang];
+  const s2 = L14[lang];
   const out = [`## ${m3.title}`, "", `**${m3.headline[0]}** ${m3.headline[1]}`, ""];
   for (const f2 of m3.facts) out.push(`- **${f2.label}** : ${f2.value}`);
   out.push("", `### ${m3.fix.title}`, "");
@@ -66138,7 +66358,7 @@ function renderSummary(m3, lang) {
 }
 function renderPageRates(r2, pages, standard, lang) {
   if (!pages.length) return [];
-  const s2 = L13[lang];
+  const s2 = L14[lang];
   const conformity = conformityStatus(r2, standard);
   const rateCol = conformity.status === "available" ? s2.conformanceCol : s2.countsCol;
   const out = [`## \u{1F4CB} ${s2.pageRatesTitle}`, "", `> ${s2.pageRatesNote}`, ""];
@@ -66184,7 +66404,7 @@ function withReportAnnexes(md, reportPath, read2) {
 }
 function partialAuditBusiness(lang, untested) {
   const set = new Set(untested);
-  return L13[lang].partialAuditBusiness(
+  return L14[lang].partialAuditBusiness(
     NEEDS_RENDERING.filter((c) => set.has(c.sc)).map((c) => c.label[lang]).join(", ")
   );
 }
@@ -66192,7 +66412,7 @@ function urlText(url) {
   return isLinkableUrl(url) ? `<${url.replace(/</g, "%3C").replace(/>/g, "%3E")}>` : `\`${url}\``;
 }
 function renderReaderUnit(u2, standard, lang, resolver, cropFor, causes = []) {
-  const s2 = L13[lang];
+  const s2 = L14[lang];
   const m3 = auditorUnitModel(u2, standard, lang);
   const mine = causes.filter((c) => c.criteria.includes(u2.criteriaId));
   const out = [
@@ -66226,8 +66446,8 @@ function renderReaderUnit(u2, standard, lang, resolver, cropFor, causes = []) {
   } else {
     out.push(`**${s2.whereCode}** : ${s2.inCodeOnly(m3.occurrences)}`, "");
   }
-  const fixes = readerFixes(m3.normative, lang);
-  if (fixes.length) out.push(`**${s2.expectedFix}** : ${fixes.map(mdText).join(" ; ")}`, "");
+  if (m3.fixes.length) out.push(...fixLines(s2.expectedFix, m3.fixes), "");
+  if (m3.outcome) out.push(`**${m3.outcome.label}** : ${mdText(m3.outcome.value)}`, "");
   return out;
 }
 function readerMessages(findings, lang) {
@@ -66235,23 +66455,17 @@ function readerMessages(findings, lang) {
   const from = own.length ? own : findings;
   return [...new Set(from.map((f2) => resolveMessage(f2, lang).replace(/\s*\(axe: [^)]*\)\s*$/, "")))].filter(Boolean);
 }
-var STOCK_REMEDIATION = /* @__PURE__ */ new Set(["dyn-remediation", "dyn-reflow"]);
-function readerFixes(findings, lang) {
-  const specific = findings.filter((f2) => !STOCK_REMEDIATION.has(f2.msg?.id ?? ""));
-  const fixes = [...new Set(specific.map((f2) => resolveRemediation(f2, lang)))].filter(Boolean);
-  return fixes.length ? fixes : findings.length ? [L13[lang].fixGeneric] : [];
-}
 function pageFailingCriteria(r2, page, standard, lang) {
   return partitionUnits(prdUnits(pageView(r2, page), standard, lang, page.id)).nc.map((u2) => ({
     label: u2.label,
-    count: u2.global ? globalStatement(u2, lang) : L13[lang].occShort(u2.findings.filter((f2) => !f2.advisory).length)
+    count: u2.global ? globalStatement(u2, lang) : L14[lang].occShort(u2.findings.filter((f2) => !f2.advisory).length)
   }));
 }
 var READER_PAGES_MAX = 10;
 function renderReaderAdvisory(u2, lang, resolver) {
-  const s2 = L13[lang];
+  const s2 = L14[lang];
   const messages = readerMessages(u2.findings, lang);
-  const fixes = readerFixes(u2.findings, lang);
+  const fixes = fixesOf(u2.findings, lang);
   let where = s2.occShort(u2.findings.length);
   if (resolver.pages.length) {
     const { pages } = occurrencesByPage(u2.findings, resolver);
@@ -66260,7 +66474,7 @@ function renderReaderAdvisory(u2, lang, resolver) {
       where += ` : ${shown3.join(", ")}${pages.length > 3 ? ` ${s2.morePages(pages.length - 3)}` : ""}`;
     }
   }
-  const suggestion = fixes.length ? ` \u2014 _${s2.suggestion}_ : ${fixes.map(mdText).join(" ; ")}` : "";
+  const suggestion = fixes.length ? ` \u2014 _${s2.suggestion}_ : ${fixes.map((f2) => mdText(f2.text)).join(" ; ")}` : "";
   return `- \u{1F4A1} **${u2.label}** \u2014 ${messages.map(mdText).join(" ; ")} (${where})${suggestion}`;
 }
 function documentsModel(r2, lang) {
@@ -66353,7 +66567,7 @@ function renderOpenContrasts(scope, lang, s2) {
   return [`## ${s2.contrastOpenTitle}`, "", `> ${s2.contrastOpen}`, "", ...shown3, ...rest > 0 ? [`- ${s2.contrastMore(rest)}`] : [], ""];
 }
 function render(r2, lang, opts) {
-  const s2 = L13[lang];
+  const s2 = L14[lang];
   const reportFile = reportFileName(opts.standard, r2.date);
   const annexFile = annexFileName(opts.standard, r2.date, lang);
   const rows = opts.groups.flatMap((g) => g.rows);
@@ -66706,7 +66920,7 @@ function render(r2, lang, opts) {
 }
 function renderRetired(retired, lang) {
   if (!retired.length) return [];
-  const s2 = L13[lang];
+  const s2 = L14[lang];
   const out = ["", `## ${s2.annexRetiredTitle}`, "", `> ${s2.retiredNote}`, "", s2.retiredHead, "|---|---|---|---|"];
   for (const { finding: f2, outcome: outcome2, note } of retired)
     out.push(
@@ -66716,7 +66930,7 @@ function renderRetired(retired, lang) {
   return out;
 }
 function renderRoutes(routes, lang) {
-  const s2 = L13[lang];
+  const s2 = L14[lang];
   const cell3 = (t3) => t3.replace(/\|/g, "\\|");
   const out = [`## ${s2.annexRoutesTitle}`, "", s2.routesIntro(routes.length), "", s2.routesHead, "|---|---|---|---|---|"];
   for (const r2 of routes)
@@ -66729,7 +66943,7 @@ function renderRoutes(routes, lang) {
   return out;
 }
 function renderJourneys(journeys, lang) {
-  const s2 = L13[lang];
+  const s2 = L14[lang];
   const cell3 = (t3) => t3.replace(/\|/g, "\\|").replace(/\n/g, " ");
   const list2 = journeys.journeys;
   const count = (st) => list2.filter((j) => j.status === st).length;
@@ -66765,10 +66979,10 @@ function renderJourneys(journeys, lang) {
   return out;
 }
 function renderReasonLabel(reason, lang) {
-  return L13[lang].renderReason[reason] ?? reason;
+  return L14[lang].renderReason[reason] ?? reason;
 }
 function renderRenderUnits(renders, lang) {
-  const s2 = L13[lang];
+  const s2 = L14[lang];
   const cell3 = (t3) => t3.replace(/\|/g, "\\|").replace(/\n/g, " ");
   const tools = [renders.renderer, renders.transpiler].filter(Boolean).join(", ");
   const out = [
@@ -66792,7 +67006,7 @@ function renderRenderUnits(renders, lang) {
   return out;
 }
 function renderReportDocuments(r2, lang = "en", outDir, cropFor) {
-  const s2 = L13[lang];
+  const s2 = L14[lang];
   return render(r2, lang, { std: s2.wcagStd, groupHead: s2.byGuideline, groups: reportGroups(r2, lang), standard: CORE, outDir, ...cropFor ? { cropFor } : {} });
 }
 function reportGroups(r2, lang = "en") {
@@ -66816,7 +67030,7 @@ function reportGroups(r2, lang = "en") {
 }
 function packReportGroups(r2, pack, lang = "en") {
   const derived = finalVerdicts(r2, pack.key);
-  const s2 = L13[lang];
+  const s2 = L14[lang];
   const naReason = lang === "fr" ? "Rien de la nature de ce crit\xE8re n'est pr\xE9sent dans le p\xE9rim\xE8tre." : "Nothing of this criterion's kind is present in scope.";
   const provisionalNaReason = lang === "fr" ? "Aucun sujet d\xE9tect\xE9 par le moteur ; l'IA doit confirmer la non-applicabilit\xE9 de ce crit\xE8re de jugement." : "The engine detected no subject; the AI must confirm that this judgment criterion is not applicable.";
   const byTheme = /* @__PURE__ */ new Map();
@@ -66860,7 +67074,7 @@ function renderPackReportDocuments(r2, pack, lang = "en", outDir, cropFor) {
   const tally = reportTotals(groups);
   return render(r2, lang, {
     std,
-    groupHead: L13[lang].byTheme,
+    groupHead: L14[lang].byTheme,
     groups,
     derivedOf: std,
     standard: pack.key,
@@ -66927,7 +67141,7 @@ function unattributedTitle(label = "WCAG") {
 function labelsFor(severity, advisory, tag) {
   return advisory ? ["accessibility", tag, "recommendation", severity] : ["accessibility", tag, severity];
 }
-var L14 = {
+var L15 = {
   fr: {
     fix: "Correction",
     occ: "Occurrence(s)",
@@ -66959,7 +67173,7 @@ function renderCriterionBody(unit, standard, lang, opts = {}) {
   return renderAuditorUnit(unit, standard, lang, { ...opts.technical !== void 0 ? { technical: opts.technical } : {} }).join("\n").trimEnd();
 }
 function pagePreamble(page, lang, basisWarning) {
-  const t3 = L14[lang];
+  const t3 = L15[lang];
   const out = [`**${t3.page}** : ${page.name}`, `**${t3.url}** : ${page.url}`];
   if (page.auth) out.push(`**${t3.auth}** : ${t3.yes}`);
   out.push("");
@@ -66970,14 +67184,14 @@ function renderCause(cause, standard, lang, heading = "#") {
   return [`${heading} ${causeTitle(cause, lang)}`, "", ...causeBody(cause, standard, lang), ""];
 }
 function filePreamble(file, lang) {
-  const t3 = L14[lang];
+  const t3 = L15[lang];
   return [`**${t3.file}** : \`${file}\``, "", `> ${t3.fileNote}`, ""];
 }
 function clampBody(body, limit, lang) {
   if (body.length <= limit) return body;
   const notice = `
 
-${L14[lang].truncated(L14[lang].prdPath)}`;
+${L15[lang].truncated(L15[lang].prdPath)}`;
   const budget = limit - notice.length;
   const head = body.slice(0, Math.max(0, budget));
   const cut = head.lastIndexOf("\n## ");
@@ -66996,6 +67210,7 @@ function occurrencesOf(units, lang) {
       line: f2.line,
       selector: f2.selectorHint,
       message: resolveMessage(f2, lang),
+      ...f2.correction ? { correction: f2.correction } : {},
       ...f2.proofs ? { proofs: f2.proofs } : {}
     }))
   );
@@ -67728,7 +67943,7 @@ function detectFrameworks(deps, has2) {
   for (const [pkg, label] of Object.entries(KNOWN_LIBS)) if (dep(pkg)) componentLibraries.push(label);
   return { frameworks, componentLibraries };
 }
-var L15 = {
+var L16 = {
   fr: {
     title: "Obtenir du HTML rendu \xE0 auditer (render)",
     why: "Auditer les sources JSX d'une biblioth\xE8que de composants donne des faux n\xE9gatifs : il faut auditer le HTML r\xE9ellement produit.",
@@ -67755,7 +67970,7 @@ var L15 = {
   }
 };
 function renderPlan(d2, lang = "fr") {
-  const s2 = L15[lang];
+  const s2 = L16[lang];
   const out = [`# ${s2.title}`, "", `> ${s2.why}`, ""];
   if (d2.componentLibraries.length) out.push(`> \u{1F9E9} ${s2.libNote(d2.componentLibraries.join(", "))}`, "");
   out.push(`## ${s2.detected}`, "");
@@ -68283,9 +68498,9 @@ async function renderFile(runner, tmp, job, unitMs) {
 var slug2 = (s2) => s2.replace(/\.[^./]+$/, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "") || "unit";
 function componentFallback(rel) {
   const base = rel.split("/").pop() ?? rel;
-  const stem = base.replace(/\.[^.]+$/, "").replace(/\.stories$/i, "");
-  if (/^(index|page|layout)$/i.test(stem)) return rel.split("/").slice(-2, -1)[0] ?? stem;
-  return stem;
+  const stem2 = base.replace(/\.[^.]+$/, "").replace(/\.stories$/i, "");
+  if (/^(index|page|layout)$/i.test(stem2)) return rel.split("/").slice(-2, -1)[0] ?? stem2;
+  return stem2;
 }
 function storySource(root, rel) {
   for (const e of [".tsx", ".jsx", ".ts", ".js"]) {
@@ -68827,7 +69042,6 @@ function mergeDynamic(audit, dynamic, lang = "en") {
   }
   if (dynamic.axe) merged.scope.axe = unionAxeEngines(merged.scope.axe, [dynamic.axe]);
   const byId2 = new Map(merged.criteria.map((c) => [c.id, c]));
-  const remediation = lang === "fr" ? "V\xE9rifi\xE9 au rendu par axe-core ; corrigez l'\xE9l\xE9ment cit\xE9." : "Verified at render time by axe-core; fix the cited element.";
   const hosts = /* @__PURE__ */ new Map();
   const hostDoc = (file) => {
     if (!hosts.has(file)) hosts.set(file, /\.x?html?$/i.test(file) && existsSync24(file) ? parseSource(readFileSync17(file, "utf8"), file) : void 0);
@@ -68857,7 +69071,7 @@ function mergeDynamic(audit, dynamic, lang = "en") {
       selectorHint: df.selector,
       severity: df.severity,
       message: df.message,
-      remediation: df.msg ? resolveRemediation({ remediation: "", msg: df.msg }, lang) : remediation,
+      remediation: resolveRemediation({ remediation: "", msg }, lang),
       msg,
       snippet: df.snippet,
       ...anchor ? { sourceStart: anchor.start, sourceEnd: anchor.end } : {},
@@ -69900,9 +70114,9 @@ var TAILWIND_SOURCE = /@tailwind\b|@import\s+["']tailwindcss[/"']|@import\s+url\
 var BUILD_DIRS = [".next/static/css", "dist/assets", "build/static/css"];
 function firstExisting(root, stems) {
   const out = [];
-  for (const stem of stems)
+  for (const stem2 of stems)
     for (const e of CODE_EXT) {
-      const f2 = join24(root, `${stem}${e}`);
+      const f2 = join24(root, `${stem2}${e}`);
       if (existsSync26(f2)) {
         out.push(f2);
         break;
@@ -70650,7 +70864,7 @@ import { dirname as dirname16, join as join26 } from "path";
 import { existsSync as existsSync27, mkdirSync as mkdirSync12, readFileSync as readFileSync19, writeFileSync as writeFileSync11 } from "fs";
 import { join as join25 } from "path";
 var VERIFY_MAX = 40;
-var plain3 = (s2) => s2.replace(/\[([^\]]+)\]\(#[^)]*\)/g, "$1");
+var plain4 = (s2) => s2.replace(/\[([^\]]+)\]\(#[^)]*\)/g, "$1");
 function auditorCriterionLine(standard) {
   const id = isCore(standard) ? "\\d{1,2}(?:\\.\\d{1,2}){2}" : idCaptureSource(loadPack(standard));
   return new RegExp(`^\\*\\*[^*:]+\\*\\*\\s*:\\s*(${id})(?:\\s*\u2014.*)?\\s*$`);
@@ -70850,7 +71064,7 @@ function formatWorklist(items, semantic, standard = "wcag", lang = "en") {
       const tests = Object.values(c?.tests ?? {}).flat();
       if (tests.length) {
         out.push(`      ${pack.name} ${it.criteriaId} :`);
-        for (const test of tests.slice(0, 6)) out.push(`      - ${plain3(test)}`);
+        for (const test of tests.slice(0, 6)) out.push(`      - ${plain4(test)}`);
         if (tests.length > 6) out.push(`      - ${s2.moreTests(tests.length - 6, it.criteriaId)}`);
       }
       const treatment = normativeTreatmentText(pack, it.criteriaId, lang);
@@ -70999,17 +71213,17 @@ function writeWorklist(items, outDir, semantic, standard = "wcag", lang = "en") 
 var M = {
   fr: {
     noGrid: "Aucune grille de crit\xE8res reconnue dans ce document : rien ne permet de v\xE9rifier ses statuts.",
-    status: (id, said, grid) => `Statut contradictoire : le d\xE9tail pr\xE9sente ${id} comme ${said}, la grille dit ${grid}.`,
+    status: (id, said2, grid) => `Statut contradictoire : le d\xE9tail pr\xE9sente ${id} comme ${said2}, la grille dit ${grid}.`,
     missing: (id) => `Non-conformit\xE9 sans d\xE9tail : la grille dit ${id} NC, aucune section ne le pr\xE9sente.`,
     hollow: (id) => `Non-conformit\xE9 sans fondement : ${id} n'a ni occurrence ni justification.`,
     counts: (id, a2, b) => `Occurrences contradictoires pour ${id} : ${a2} \xE0 un endroit, ${b} \xE0 un autre.`,
-    listed: (id, said, listed2) => `Occurrences contradictoires pour ${id} : ${said} annonc\xE9e(s), ${listed2} d\xE9taill\xE9e(s).`,
+    listed: (id, said2, listed2) => `Occurrences contradictoires pour ${id} : ${said2} annonc\xE9e(s), ${listed2} d\xE9taill\xE9e(s).`,
     group: (title, listed2) => `Compteur contradictoire : \xAB ${title} \xBB ouvre ${listed2} crit\xE8re(s).`,
-    sum: (what, said, grid) => `Synth\xE8se qui ne s'additionne pas (${what}) : ${said}, alors que la grille donne ${grid}.`,
+    sum: (what, said2, grid) => `Synth\xE8se qui ne s'additionne pas (${what}) : ${said2}, alors que la grille donne ${grid}.`,
     column: (total, rows) => `Synth\xE8se qui ne s'additionne pas : total ${total}, somme des lignes ${rows}.`,
-    audit: (id, said, audit) => `Document contraire \xE0 l'audit : ${id} y est ${said}, l'audit donne ${audit}.`,
+    audit: (id, said2, audit) => `Document contraire \xE0 l'audit : ${id} y est ${said2}, l'audit donne ${audit}.`,
     counted: (c, nc, na, m3) => `${c} C hors NA \xB7 ${nc} NC \xB7 ${na} NA \xB7 ${m3} \xE0 \xE9valuer`,
-    record: (what, said, other) => `Relev\xE9 des tests contradictoire (${what}) : ${said} \xE0 un endroit, ${other} \xE0 un autre.`,
+    record: (what, said2, other) => `Relev\xE9 des tests contradictoire (${what}) : ${said2} \xE0 un endroit, ${other} \xE0 un autre.`,
     recordOf: { total: "total", states: "pages et \xE9tats", criteria: "crit\xE8res", detail: "d\xE9tail", line: "synth\xE8se", audit: "audit" },
     toAssess: "\xE0 \xE9valuer",
     occurrences: (n) => `${n} occurrence(s)`,
@@ -71017,17 +71231,17 @@ var M = {
   },
   en: {
     noGrid: "No criteria grid recognised in this document: nothing lets its statuses be checked.",
-    status: (id, said, grid) => `Contradictory status: the details present ${id} as ${said}, the grid says ${grid}.`,
+    status: (id, said2, grid) => `Contradictory status: the details present ${id} as ${said2}, the grid says ${grid}.`,
     missing: (id) => `Non-conformity with no details: the grid says ${id} is NC, no section presents it.`,
     hollow: (id) => `Unfounded non-conformity: ${id} has neither an occurrence nor a justification.`,
     counts: (id, a2, b) => `Contradictory occurrences for ${id}: ${a2} in one place, ${b} in another.`,
-    listed: (id, said, listed2) => `Contradictory occurrences for ${id}: ${said} announced, ${listed2} detailed.`,
+    listed: (id, said2, listed2) => `Contradictory occurrences for ${id}: ${said2} announced, ${listed2} detailed.`,
     group: (title, listed2) => `Contradictory counter: \u201C${title}\u201D opens ${listed2} criterion(ia).`,
-    sum: (what, said, grid) => `Synthesis that does not add up (${what}): ${said}, while the grid gives ${grid}.`,
+    sum: (what, said2, grid) => `Synthesis that does not add up (${what}): ${said2}, while the grid gives ${grid}.`,
     column: (total, rows) => `Synthesis that does not add up: total ${total}, sum of the rows ${rows}.`,
-    audit: (id, said, audit) => `Document at odds with the audit: ${id} is ${said} there, the audit gives ${audit}.`,
+    audit: (id, said2, audit) => `Document at odds with the audit: ${id} is ${said2} there, the audit gives ${audit}.`,
     counted: (c, nc, na, m3) => `${c} C besides NA \xB7 ${nc} NC \xB7 ${na} NA \xB7 ${m3} to assess`,
-    record: (what, said, other) => `Contradictory test record (${what}): ${said} in one place, ${other} in another.`,
+    record: (what, said2, other) => `Contradictory test record (${what}): ${said2} in one place, ${other} in another.`,
     recordOf: { total: "total", states: "pages and states", criteria: "criteria", detail: "detail", line: "summary", audit: "audit" },
     toAssess: "to assess",
     occurrences: (n) => `${n} occurrence(s)`,
@@ -71163,9 +71377,9 @@ function readSheets(md, idGrammar) {
         else sheet.rows.push(tallyOf(numbers));
       } else {
         const id = label.exec(cells[table2.kind === "grid" ? 0 : 1] ?? "")?.[1];
-        const said = cells[table2.at] ?? "";
-        const status = statusOf2(said);
-        if (id && table2.kind === "summary") sheet.summary.push({ id, said: /^\d+$/.test(said) ? said : "global" });
+        const said2 = cells[table2.at] ?? "";
+        const status = statusOf2(said2);
+        if (id && table2.kind === "summary") sheet.summary.push({ id, said: /^\d+$/.test(said2) ? said2 : "global" });
         else if (id && status) sheet.grid.set(id, status);
       }
       continue;
@@ -71227,7 +71441,7 @@ function consistencyIssues(text, standard = CORE, lang = "en", audit) {
   const issues = [];
   if (html && !sheets.some((x2) => x2.grid.size)) issues.push(s2.noGrid);
   const name = (st) => st === "manual" ? s2.toAssess : st;
-  const say2 = (said) => said === "global" ? "global" : s2.occurrences(Number(said));
+  const say2 = (said2) => said2 === "global" ? "global" : s2.occurrences(Number(said2));
   const show = (t3) => s2.counted(t3.c, t3.nc, t3.na, t3.manual);
   for (const sheet of sheets) {
     const at = sheet.page ? s2.on(sheet.page) : "";
@@ -71259,29 +71473,29 @@ function consistencyIssues(text, standard = CORE, lang = "en", audit) {
     for (const id of new Set(sections.map((x2) => x2.id))) {
       const mine = sections.filter((x2) => x2.id === id);
       if (mine.some((x2) => x2.hollow) || grid.size && mine.every((x2) => x2.said === void 0)) add2(s2.hollow(id));
-      const said = [...mine.flatMap((x2) => x2.said ?? []), ...sheet.summary.filter((x2) => x2.id === id).map((x2) => x2.said)];
-      const other = said.find((x2) => x2 !== said[0]);
-      if (other !== void 0) add2(s2.counts(id, say2(said[0]), say2(other)));
+      const said2 = [...mine.flatMap((x2) => x2.said ?? []), ...sheet.summary.filter((x2) => x2.id === id).map((x2) => x2.said)];
+      const other = said2.find((x2) => x2 !== said2[0]);
+      if (other !== void 0) add2(s2.counts(id, say2(said2[0]), say2(other)));
       const listed2 = Math.max(...mine.map((x2) => x2.listed));
-      const expected = said[0] === "global" ? 0 : Number(said[0]);
-      if (said[0] !== void 0 && listed2 !== expected && (listed2 > 0 || grid.size)) add2(s2.listed(id, say2(said[0]), listed2));
+      const expected = said2[0] === "global" ? 0 : Number(said2[0]);
+      if (said2[0] !== void 0 && listed2 !== expected && (listed2 > 0 || grid.size)) add2(s2.listed(id, say2(said2[0]), listed2));
     }
   }
   const told = sheets[0].tests.lines[0];
   if (audit && told && sheets[0].runWide) {
     const { cells, withoutSubject } = testRecord(audit, standard).summary;
     const now = [cells.executed, cells.partial, cells.notExecuted, cells.error, cells.total, withoutSubject].join(" / ");
-    const said = [...told.counts, told.withoutSubject].join(" / ");
-    if (said !== now) issues.push(s2.record(s2.recordOf.audit, said, now));
+    const said2 = [...told.counts, told.withoutSubject].join(" / ");
+    if (said2 !== now) issues.push(s2.record(s2.recordOf.audit, said2, now));
   }
   if (audit && sheets[0].runWide) {
     for (const v2 of finalVerdicts(audit, standard)) {
       const truth = shownStatus(v2);
       const cell3 = sheets[0].grid.get(v2.id);
       if (cell3 && cell3 !== truth) issues.push(s2.audit(v2.id, name(cell3), name(truth)));
-      const said = sheets[0].sections.find((x2) => x2.id === v2.id)?.said;
+      const said2 = sheets[0].sections.find((x2) => x2.id === v2.id)?.said;
       const count = v2.occurrences.length ? String(v2.occurrences.length) : "global";
-      if (truth === "NC" && said !== void 0 && said !== count) issues.push(s2.audit(v2.id, say2(said), say2(count)));
+      if (truth === "NC" && said2 !== void 0 && said2 !== count) issues.push(s2.audit(v2.id, say2(said2), say2(count)));
     }
   }
   return [...new Set(issues)];
@@ -71998,7 +72212,7 @@ function buildReview(audit, diff2, opts) {
       line: a2.line,
       severity: f2.severity,
       message,
-      remediation: resolveRemediation(f2, lang),
+      remediation: fixesOf([f2], lang)[0]?.text ?? "",
       ruleId: f2.ruleId
     });
   }
@@ -72259,8 +72473,8 @@ function pruneLedger(ledger, items, reopenedCriteria, clearedConformities, root,
     const id = entry2.criteriaId;
     const anchors = withdrawn.get(id);
     const back = reopened2.has(id);
-    const said = taken[id];
-    const about = said?.refusals.length ? said.refusals : cleared.has(id) ? [{ criterion: id, verdict: "C", tests: [], cause: "refuted" }] : [];
+    const said2 = taken[id];
+    const about = said2?.refusals.length ? said2.refusals : cleared.has(id) ? [{ criterion: id, verdict: "C", tests: [], cause: "refuted" }] : [];
     if (entry2.decidedBy === "human" || !back && !about.length && !anchors?.size) {
       entries.push(entry2);
       continue;
@@ -72282,7 +72496,7 @@ function pruneLedger(ledger, items, reopenedCriteria, clearedConformities, root,
     if (entry2.verdict !== "manual" || !left.pages) removedEntries++;
     if (!left.pages) continue;
     const { evidenceFingerprint: evidenceFingerprint2, evidenceAnchors, evidenceFiles, evidenceCount, date, decidedBy } = entry2;
-    const justification = said?.justification ?? entry2.justification;
+    const justification = said2?.justification ?? entry2.justification;
     entries.push({
       criteriaId: id,
       verdict: "manual",
@@ -74392,18 +74606,27 @@ function criterionBlocks(unit, standard, lang, level, crops, pages, causes = [])
     runs: [{ text: `${t3.what} (${m3.conformanceTerms.nonConformant}) : `, strong: true }, ...ticks(m3.statement)]
   });
   if (m3.reach) out.push({ kind: "para", runs: [{ text: `${t3.reach} : `, strong: true }, { text: m3.reach }] });
-  if (m3.fixes.length) out.push({ kind: "para", runs: [{ text: `${m3.conformanceTerms.conformant} : `, strong: true }, { text: m3.fixes.join(" ; ") }] });
+  if (m3.fixes.length) {
+    const short = m3.fixes.length === 1 ? m3.fixes : m3.fixes.filter((f2) => f2.kind === "rule");
+    out.push({
+      kind: "para",
+      runs: [{ text: `${m3.conformanceTerms.conformant} : `, strong: true }, ...ticks(short.map((f2) => f2.text).join(" ; "))]
+    });
+    const rest = m3.fixes.filter((f2) => !short.includes(f2));
+    if (rest.length) out.push({ kind: "list", items: rest.map((f2) => ticks(f2.text)) });
+  }
+  if (m3.outcome) out.push({ kind: "para", runs: [{ text: `${m3.outcome.label} : `, strong: true }, ...ticks(m3.outcome.value)] });
   out.push(...occurrenceBlocks(m3.normative, t3.occCaption(unit.criteriaId), lang, crops, pages));
   if (m3.advisories.length) out.push(...occurrenceBlocks(m3.advisories, advisoryUnitModel(unit, lang).associated, lang, void 0, pages));
   return out;
 }
 function recommendationBlocks(unit, lang, level, crops, pages) {
   const m3 = advisoryUnitModel(unit, lang);
-  const said = [m3.observation, ...m3.suggestion ? [m3.suggestion] : []];
+  const said2 = [m3.observation, ...m3.suggestion ? [m3.suggestion] : []];
   return [
     { kind: "heading", level, text: `${m3.icon} ${unit.label}`, id: `c-${unit.criteriaId}` },
     { kind: "note", tone: "info", runs: ticks(m3.note) },
-    ...said.map((f2) => ({ kind: "para", runs: [{ text: `${f2.label} : `, strong: true }, ...ticks(f2.value)] })),
+    ...said2.map((f2) => ({ kind: "para", runs: [{ text: `${f2.label} : `, strong: true }, ...ticks(f2.value)] })),
     ...occurrenceBlocks(unit.findings, T4[lang].occCaption(unit.criteriaId), lang, crops, pages)
   ];
 }
@@ -76162,7 +76385,8 @@ function proposalOf(audit, record, cells, criterion, occurrences, places2, root)
       selector: f2.selectorHint,
       message: f2.message,
       severity: f2.severity,
-      ...f2.normativeRef ? { normativeRef: f2.normativeRef } : {}
+      ...f2.normativeRef ? { normativeRef: f2.normativeRef } : {},
+      ...f2.correction ? { correction: f2.correction } : {}
     }))
   };
 }
@@ -76251,6 +76475,7 @@ var T7 = {
     why: "Justification du premier jet",
     cites: "Preuves cit\xE9es par le premier jet",
     findings: "Constats \xE0 juger un par un",
+    fix: "Correction propos\xE9e (action / r\xE9sultat attendu / v\xE9rification)",
     cells: "Cellules",
     evidence: "## Le crit\xE8re, ses tests et les preuves collect\xE9es",
     contract: [
@@ -76271,7 +76496,7 @@ var T7 = {
       "- `decision` : `confirmed`, `revised` ou `undecided`. `reason` est toujours requis.",
       "- `evidence` : `[{ file, line, selector, snippet }]`, ouvertes par vous, sur les pages des cellules nomm\xE9es. Requise, sauf pour `undecided` et pour confirmer \xAB \xE0 \xE9valuer \xBB.",
       "- `revised` sur des cellules : `revision` est le nouveau verdict du crit\xE8re, au format d\xE9crit plus bas. Ses `findings` s'ajoutent aux constats conserv\xE9s. Une C ou une NA couvre toutes les cellules, et suppose que tous les constats du premier jet soient retir\xE9s.",
-      "- `revised` sur des constats : `normativeRef` les reclasse sous le test r\xE9ellement en \xE9chec, d'un autre crit\xE8re au besoin ; `severity` ou `message` les corrigent ; sans aucun des trois, ils sont retir\xE9s.",
+      "- `revised` sur des constats : `normativeRef` les reclasse sous le test r\xE9ellement en \xE9chec, d'un autre crit\xE8re au besoin ; `severity`, `message` ou `correction` les corrigent (`correction: null` quand celle du premier jet est fausse et qu'aucune n'est s\xFBre) ; sans aucun des quatre, ils sont retir\xE9s.",
       "",
       "Un accord n'est pas une preuve. La porte refuse toute C ou NA que la collecte n'\xE9taye pas, m\xEAme confirm\xE9e. Une non-conformit\xE9 \xE9tablie par le moteur et un verdict humain restent en place : contestez-les, le d\xE9saccord est consign\xE9. Dans le doute, `undecided`.",
       "",
@@ -76291,6 +76516,7 @@ var T7 = {
     why: "The draft's justification",
     cites: "Evidence the draft cites",
     findings: "Findings to judge one by one",
+    fix: "Proposed correction (action / expected result / check)",
     cells: "Cells",
     evidence: "## The criterion, its tests and the evidence collected",
     contract: [
@@ -76311,7 +76537,7 @@ var T7 = {
       "- `decision`: `confirmed`, `revised` or `undecided`. `reason` is always required.",
       "- `evidence`: `[{ file, line, selector, snippet }]`, opened by you, on the pages of the cells named. Required, except for `undecided` and to confirm \u201Cto assess\u201D.",
       "- `revised` on cells: `revision` is the criterion's new verdict, in the shape described below. Its `findings` are added to those kept. A C or an NA covers every cell, and needs every finding of the draft withdrawn.",
-      "- `revised` on findings: `normativeRef` files them again under the test that really fails, another criterion's if need be; `severity` or `message` correct them; with none of the three, they are withdrawn.",
+      "- `revised` on findings: `normativeRef` files them again under the test that really fails, another criterion's if need be; `severity`, `message` or `correction` correct them (`correction: null` when the draft's is wrong and none is sure); with none of the four, they are withdrawn.",
       "",
       "An agreement is not evidence. The gate refuses any C or NA the collection does not support, confirmed or not. A non-conformity the engine proved and a human's verdict stay in place: contest them, the disagreement is recorded. When in doubt, `undecided`.",
       "",
@@ -76326,15 +76552,15 @@ function formatReadingEntry(e, item, standard, lang, cwd) {
   const t3 = T7[lang];
   const sep9 = SEP[lang];
   const p2 = e.proposal;
-  const said = (v2) => `\`${v2.status}\`${v2.by ? ` (${t3.by} ${v2.by})` : ""}`;
-  const places2 = (m3) => Object.entries(m3 ?? {}).map(([at, v2]) => `\`@${at}\` ${said(v2)}`).join(", ");
+  const said2 = (v2) => `\`${v2.status}\`${v2.by ? ` (${t3.by} ${v2.by})` : ""}`;
+  const places2 = (m3) => Object.entries(m3 ?? {}).map(([at, v2]) => `\`@${at}\` ${said2(v2)}`).join(", ");
   const out = [
     t3.title(e.id),
     "",
     t3.draft,
     "",
-    `- ${t3.status}${sep9}${p2.by ? said(p2) : `\`${p2.status}\` (${t3.by} ${t3.nobody})`}`,
-    ...p2.proposed ? [`- ${t3.proposed}${sep9}${said(p2.proposed)}`] : [],
+    `- ${t3.status}${sep9}${p2.by ? said2(p2) : `\`${p2.status}\` (${t3.by} ${t3.nobody})`}`,
+    ...p2.proposed ? [`- ${t3.proposed}${sep9}${said2(p2.proposed)}`] : [],
     ...p2.places ? [`- ${t3.elsewhere}${sep9}${places2(p2.places)}`] : [],
     ...p2.justification ? [`- ${t3.why}${sep9}${p2.justification.replace(/\s+/g, " ")}`] : [],
     ...p2.citations?.length ? [`- ${t3.cites}${sep9}${p2.citations.map((c) => `\`${c.file}:${c.line}\`${c.tests?.length ? ` (${c.tests.join(", ")})` : ""}`).join(", ")}`] : [],
@@ -76344,7 +76570,8 @@ function formatReadingEntry(e, item, standard, lang, cwd) {
       `${t3.findings}${sep9}`,
       "",
       ...p2.findings.map(
-        (f2) => `- \`${f2.id}\` ${f2.normativeRef ? `(${f2.normativeRef}) ` : ""}\`${f2.file}:${f2.line}\` (\`${f2.selector}\`) [${f2.severity}, \`${f2.ruleId}\`] \u2014 ${f2.message.replace(/\s+/g, " ")}`
+        (f2) => `- \`${f2.id}\` ${f2.normativeRef ? `(${f2.normativeRef}) ` : ""}\`${f2.file}:${f2.line}\` (\`${f2.selector}\`) [${f2.severity}, \`${f2.ruleId}\`] \u2014 ${f2.message.replace(/\s+/g, " ")}${f2.correction ? `
+  - ${t3.fix}${sep9}${[f2.correction.action, f2.correction.expected, f2.correction.check].join(" / ").replace(/\s+/g, " ")}` : ""}`
       ),
       ""
     ] : [],
@@ -76452,7 +76679,21 @@ function readAnswer(entry2, raw, built, opts) {
       const severity = r2.severity;
       if (severity !== void 0 && !["bloquant", "majeur", "mineur"].includes(severity)) return say2(`unknown severity ${JSON.stringify(r2.severity)}`);
       const message = typeof r2.message === "string" && r2.message.trim() ? r2.message.trim() : void 0;
-      return void out.push({ ...kept, ...ref ? { normativeRef: ref } : {}, ...severity ? { severity } : {}, ...message ? { message } : {} });
+      const given = r2.correction;
+      if (given)
+        for (const id of ids2) {
+          const f2 = built.findings.get(id)?.finding;
+          if (!f2) continue;
+          const read2 = readCorrection(given, { message: message ?? f2.message, selector: f2.selectorHint, snippet: f2.snippet });
+          if ("refused" in read2) return say2(`the correction is ${read2.refused === "generic" ? "fit for any defect" : "incomplete"}: ${read2.parts.join(", ")}`);
+        }
+      return void out.push({
+        ...kept,
+        ...ref ? { normativeRef: ref } : {},
+        ...severity ? { severity } : {},
+        ...message ? { message } : {},
+        ...given ? { correction: given } : given === null ? { correction: null } : {}
+      });
     }
     const revision = r2.revision;
     const proposed = revision && typeof revision === "object" ? normalizeVerdict(revision.verdict) : void 0;
@@ -76528,6 +76769,7 @@ function reviseDraft(audit, built, answers, human, byTest, opts) {
       message: f2.message,
       severity: f2.severity,
       normativeRef: f2.normativeRef ?? e.tests[0],
+      ...f2.correction ? { correction: f2.correction } : {},
       ...over2
     });
     const taken = /* @__PURE__ */ new Set();
@@ -76541,14 +76783,15 @@ function reviseDraft(audit, built, answers, human, byTest, opts) {
         }
         withdrawn.set(id, { criterion: e.criterion, reason: d2.reason });
         taken.add(placeKey(f2));
-        if (!d2.normativeRef && !d2.severity && !d2.message) continue;
+        if (!d2.normativeRef && !d2.severity && !d2.message && d2.correction === void 0) continue;
         const target = d2.normativeRef ? byTest.get(d2.normativeRef).criterion : e.criterion;
         file(
           target,
           again(f2, {
             ...d2.normativeRef ? { normativeRef: d2.normativeRef } : {},
             ...d2.severity ? { severity: d2.severity } : {},
-            ...d2.message ? { message: d2.message } : {}
+            ...d2.message ? { message: d2.message } : {},
+            ...d2.correction !== void 0 ? { correction: d2.correction ?? void 0 } : {}
           })
         );
         if (target !== e.criterion) movedFrom.set(target, (movedFrom.get(target) ?? /* @__PURE__ */ new Set()).add(e.criterion));
@@ -76701,7 +76944,7 @@ function applySecondReading(audit, file, opts = {}) {
       criterion: e.criterion,
       first: e.proposal,
       outcome: wrong.length ? "not-judged" : dropped || decisions.some((d2) => d2.decision === "undecided") ? "undecided" : accepted.has(e.criterion) || decisions.some((d2) => d2.decision === "revised") ? "revised" : "confirmed",
-      decisions: wrong.length ? [] : decisions.map(({ revision: _revision, severity: _severity, message: _message, ...d2 }) => d2),
+      decisions: wrong.length ? [] : decisions.map(({ revision: _revision, severity: _severity, message: _message, correction: _correction, ...d2 }) => d2),
       result: now.get(e.criterion) ?? "manual",
       ...added.length ? { added } : {},
       ...why ? { kept: why } : {},
@@ -76889,31 +77132,6 @@ import { join as join41, resolve as resolve20 } from "path";
 
 // src/orchestrate-templates.ts
 import { basename as basename4, join as join40 } from "path";
-
-// src/verdict-rules.ts
-var VERDICT_KINDS = `Rule it (the apply gate is FAIL-CLOSED \u2014 a verdict missing its required field does not fold, and its criterion goes back to \xAB to assess \xBB carrying the refusal):
-   - \`C\` (conforming) \u2014 REQUIRES \`justification\` explaining why the evidence satisfies the criterion, AND \`citations[]\` naming the evidence you cleared (\`file\`/\`line\` copied VERBATIM from this criterion's own evidence; an anchor that is not in that list is treated as fabricated). EVERY numbered test of the criterion is accounted for: each citation names the test(s) it settles in \`tests\` (\`["7.5.1"]\`; a single-test criterion needs none), and a test with nothing to bite on goes in \`testsNotApplicable\` ({ "7.5.2": "why" }). A test about an interaction is settled by the capture of the state that interaction reached, never by the page at rest, and one whose evidence was not collected leaves the criterion \`manual\`: neither a valid citation nor a second model agreeing makes up for a measure nobody took. A criterion presented with NO evidence at all cannot be \`C\` \u2014 it is \`manual\` (\`undecidable\`), or \`NA\` only if the scope provably contains nothing the criterion is about. No harvested evidence is NOT that proof: a page with content always has a reading order, a focus order, text to space and a layout to reflow or rotate \u2014 an uncited NA is put on trial by \`verify\`.
-   - \`NC\` (non-conforming) \u2014 REQUIRES \`findings\`: at least one groundable \`{ file, line, selector?, message, snippet?, severity?, normativeRef }\` pointing at REAL source. The fold re-grounds every finding; an invented file:line is rejected, and so is a finding with no \`file\` at all. \`normativeRef\` MUST cite the precise failed test \u2014 under a country standard, one of the criterion's OWN numbered tests, listed in its brief under \xAB tests to rule on \xBB. A WCAG id looks alike, denotes an unrelated test, and is rejected.
-   - \`NA\` (not applicable) \u2014 REQUIRES \`justification\`, AND \`citations[]\` whenever evidence WAS presented, to say which of those items fall outside the criterion's scope.
-   - \`manual\` (still undecidable) \u2014 REQUIRES \`reason\`: \`needs-rendered-dom\` (only a rendered DOM can decide it, and no capture in this run carries its subject) or \`undecidable\` (the evidence cannot settle it either way).
-   - \`pages\` (per-page outcomes, #197) \u2014 OPTIONAL on any verdict, a still-\`manual\` one included (#231: the run-wide row stays open, the pages you could settle are settled): an object keyed by AUDITED PAGE id, each entry { verdict: \`C\`|\`NC\`|\`NA\`, justification, citations?, findings?, notShownHere? }. Each page verdict passes the SAME fail-closed gate as the run-level one, scoped to THAT page: every citation and finding names the page's own capture (\`.ultra11y/pages/<id>/dom.html\`) or a source the page declares \u2014 a verdict settled on another page's evidence covers only that other page. It agrees with the run-wide verdict: a page \`NC\` only under a run-wide \`NC\`, no page \`C\` under a run-wide \`NA\`, no page \`C\`/\`NA\` where a run-wide finding sits \u2014 unless that finding's defect is NOT shown on this page (a journey state where the error is not displayed): name it in \`notShownHere: ["file:line"]\` and cite this page's own evidence. A page \`NA\` on a page that carries none of the criterion's evidence still grounds the absence: cite the page's own capture at the element you searched (its \`<main>\`), unless the engine's per-page census already proves the subject absent there. A page left unnamed keeps the run-wide verdict; there is no per-page \`manual\` \u2014 a page you cannot decide stays out of the map. A page whose subject is clean gets its own \`C\`; a page whose subject fails gets its own \`NC\`.`;
-var WORKLIST_RULE = `THE WORKLIST IS THE RESIDUAL. Return exactly one verdict for EVERY criterion presented \u2014 never omit an item because the engine already reported a run-wide \`NC\`. The strict page gate deliberately puts such a criterion back on the worklist when page-level cells remain open. It is not surplus and it is not already resolved for this task: inspect the complete evidence and rule it. If the evidence cannot settle it, return \`manual\` with a reason; never leave its verdict blank.`;
-var ABSENCE_RULE = `AN NC SHAPED LIKE AN ABSENCE IS STILL ANCHORED. \xAB No second navigation system \xBB, \xAB no search engine \xBB, \xAB no error message suggests the expected format \xBB \u2014 an absence is OBSERVED somewhere: cite the element and the page you observed it on. And when the criterion's subject exists nowhere in the audited scope, the verdict is \`NA\` with its justification, never \`NC\`.
-
-AND CITE FROM THIS CRITERION'S OWN ANCHORS, NOT THE THING YOU ARE RULING OUT. An absence pulls you toward the element you are arguing ABOUT \u2014 the search form that is not a site search engine, the menu that is not a second navigation system \u2014 and that element is, precisely because it is off-topic, absent from what this criterion was harvested. A citation on one of the criterion's own anchors is vouched for by the harvest; one outside it has its snippet verified LITERALLY, character for character, and a retyping then fails. Cite the region you inspected \u2014 the \`header\`, the \`nav\`, the \`footer\` the brief listed \u2014 and say in the justification what you did not find in it.`;
-var CAPTURE_RULE = `THE RENDERED PAGE MAY BE ON DISK. When a criterion's evidence is anchored under \`.ultra11y/pages/<id>/\`, the browser already ran: \`dom.html\` is there to read, beside whichever digests its producer captured (\`styles.json\`, \`boxes.json\`, \`css.json\`, \`probes.json\`, \`scripts.json\`, \`screen.png\`\u2026) \u2014 the brief names the ones that exist, and only those. \`needs-rendered-dom\` is refused on such a criterion \u2014 decide it from those files, or answer \`undecidable\` and say what the capture does not settle.`;
-var NEVER_GUESS_RULE = `Never guess. A criterion you cannot decide from real evidence stays \`manual\` with its reason \u2014 that is a valid, honest verdict, and it is worth more than a verdict the gate throws away.`;
-var SCOPE_RULE = `Rule ONLY on the criteria presented. Never introduce another \u2014 a verdict for a criterion nobody asked about is dropped, and under the fold it would otherwise overwrite what the deterministic engine already decided.`;
-var CONFORMITY_RULE = `A \`C\` WILL BE ATTACKED, exactly as an \`NC\` is. Every conformity you record goes into an adversarial worklist where a second reader opens your citations and asks whether they ESTABLISH the criterion or merely show that its subject exists \u2014 a present \`alt\` is not a relevant \`alt\`, a present \`<title>\` is not a title that describes the page. Cite the evidence that answers the criterion's own question, and when the evidence only proves presence, the honest verdict is \`manual\`.`;
-var SEVERITY_RULE = `SEVERITY FOLLOWS ONE RUBRIC. Give every NC finding a \`severity\`: \`bloquant\` \u2014 no access, no workaround; \`majeur\` \u2014 access at the cost of a significant extra effort; \`mineur\` \u2014 a nuisance. A defect observed at the same anchor under two criteria keeps ONE severity, the highest, not one per criterion: charge it where it fails most directly, and repeat it elsewhere only for a different failure. A recommendation is never above \`mineur\` \u2014 a defect that leaves no access fails a test, and is an NC.`;
-var TAIL = [WORKLIST_RULE, ABSENCE_RULE, CAPTURE_RULE, NEVER_GUESS_RULE, SCOPE_RULE, CONFORMITY_RULE, SEVERITY_RULE];
-function verdictRulesMd(startAt) {
-  const lines2 = [`${startAt}. ${VERDICT_KINDS}`];
-  TAIL.forEach((rule, i) => lines2.push(`${startAt + 1 + i}. ${rule}`));
-  return lines2.join("\n");
-}
-
-// src/orchestrate-templates.ts
 var ONE_WRITER_FOOTER = `
 ## Return, don't write
 
@@ -76952,6 +77170,16 @@ var FINDING_ITEMS = {
     message: { type: "string" },
     snippet: { type: "string" },
     severity: { enum: ["bloquant", "majeur", "mineur"] },
+    correction: {
+      type: "object",
+      description: "Optional, whole or absent: never a sentence that would fit any defect",
+      required: ["expected", "action", "check"],
+      properties: {
+        expected: { type: "string", description: "What the user perceives or can do once it is fixed" },
+        action: { type: "string", description: "What to change on this element, named as the evidence names it" },
+        check: { type: "string", description: "How to see that it is done" }
+      }
+    },
     normativeRef: {
       type: "string",
       description: "The precise failed test of the ACTIVE standard. WCAG core: a success-criterion id (e.g. '1.1.1'). Country standard: a test OF THIS ITEM'S OWN CRITERION (e.g. '11.2.1' on item 11.2) \u2014 a WCAG id looks alike but denotes an unrelated test and is rejected."
@@ -77285,10 +77513,11 @@ For EACH of your criteria:
 1b. Read \`${join40(runAbs, "adjudicate")}/<criteriaId>.md\` for the CRITERION ITSELF \u2014 its official wording, its numbered tests with the standard's own test methodology, the technical note, the particular cases, the glossary terms the tests are defined in terms of and, where the standard has settled one, its normative treatment (binding). The worklist JSON carries none of that: it holds the evidence and the slots your verdict goes into, and ruling on a country standard from the criterion's title alone is how a verdict ends up citing a test it never read. That brief also cites the standard's official page for the criterion: if a wording stays ambiguous and you have a web tool, you MAY read that page to settle it \u2014 never to contradict the vendored text, and a web page is never a \`normativeRef\`.
 2. Rule it (the apply gate is FAIL-CLOSED \u2014 a verdict missing its required field does not fold):
    - \`C\` (conforming) \u2014 REQUIRES \`justification\` explaining why the evidence satisfies the criterion, AND \`citations[]\` naming the evidence you cleared (\`file\`/\`line\` copied VERBATIM from this item's own \`evidence[]\`; an anchor that is not in that list is treated as fabricated), each with the numbered \`tests\` it settles; a test of the criterion that no citation names is listed in \`testsNotApplicable\` with its reason, or the \`C\` is refused. An interaction test cites the capture of the state reached, not the page at rest. A criterion whose \`evidence[]\` is empty cannot be \`C\` at all \u2014 it is \`manual\` (\`undecidable\`), or \`NA\` only if the scope provably contains nothing the criterion is about. No harvested evidence is NOT that proof: a page with content always has a reading order, a focus order, text to space and a layout to reflow or rotate \u2014 an uncited NA is put on trial by \`verify\`.
-   - \`NC\` (non-conforming) \u2014 REQUIRES \`findings\`: at least one groundable \`{ file, line, selector?, message, snippet?, severity?, normativeRef }\` pointing at REAL source. The fold re-grounds every finding; an invented file:line is rejected. \`normativeRef\` MUST cite the precise failed test \u2014 under a country standard, one of the item's OWN tests, which its brief lists for you under \xAB tests to rule on \xBB. A WCAG id looks alike, denotes an unrelated test, and is rejected.
+   - \`NC\` (non-conforming) \u2014 REQUIRES \`findings\`: at least one groundable \`{ file, line, selector?, message, snippet?, severity?, correction?, normativeRef }\` pointing at REAL source. The fold re-grounds every finding; an invented file:line is rejected. \`normativeRef\` MUST cite the precise failed test \u2014 under a country standard, one of the item's OWN tests, which its brief lists for you under \xAB tests to rule on \xBB. A WCAG id looks alike, denotes an unrelated test, and is rejected.
    - \`NA\` (not applicable) \u2014 REQUIRES \`justification\`, AND \`citations[]\` whenever evidence WAS presented, to say which of those items fall outside the criterion's scope.
    - \`manual\` (still undecidable) \u2014 REQUIRES \`reason\`: \`needs-rendered-dom\` (only a rendered DOM can decide, e.g. computed contrast) or \`undecidable\` (the evidence cannot settle it either way).
 2b. ${SEVERITY_RULE}
+2c. ${CORRECTION_RULE}
 3. Never guess. A criterion you cannot decide from real evidence stays \`manual\` with a reason \u2014 that is a valid, honest verdict; the scan tier or a human picks it up.
 
 Return (structured output): \`{ "verdicts": [{ "criteriaId", "verdict", "justification", "citations", "testsNotApplicable", "reason", "findings", "pages" }] }\` \u2014 your ITEMS only, every field grounded in what you actually read, every NC finding carrying its \`normativeRef\`, and every C (plus every evidenced NA) carrying its \`citations\`. \`pages\` is the optional per-page outcomes map (#197) of a decided verdict: keyed by audited page id, each page verdict passing the same gate and citing only that page's own capture or declared sources, a page \`NC\` only under a run-wide \`NC\`, so a page whose subject is clean gets its own \`C\` and a page whose subject fails gets its own \`NC\` while an undecided page stays out of the map. A verdict that clears a criterion without naming what it cleared is refused by the fold; the refusal costs THAT criterion \u2014 which stays \xAB to assess \xBB carrying the reason \u2014 and leaves every other verdict standing. So never guess to fill a gap: an honest \`manual\` is worth more than a verdict the gate throws away.
@@ -83058,6 +83287,14 @@ function reportDuplicateCharges(list2, lang) {
   for (const d2 of list2.slice(0, 20)) console.error(`  \u26A0 ${d2}`);
   if (list2.length > 20) console.error(`  \u2026 +${list2.length - 20}`);
 }
+function reportCorrectionsSetAside(list2, lang) {
+  if (!list2?.length) return;
+  console.error(
+    lang === "fr" ? `\u26A0 ${list2.length} correction(s) \xE9cart\xE9e(s), incompl\xE8te(s) ou bonne(s) pour n'importe quel d\xE9faut \u2014 les constats restent, le rapport pose la question \xE0 une personne :` : `\u26A0 ${list2.length} correction(s) set aside, incomplete or fit for any defect \u2014 the findings stand, the report asks a person:`
+  );
+  for (const d2 of list2.slice(0, 20)) console.error(`  \u26A0 ${d2}`);
+  if (list2.length > 20) console.error(`  \u2026 +${list2.length - 20}`);
+}
 function reportNotInWorklist(ids2, lang) {
   if (!ids2.length) return;
   const shown3 = ids2.slice(0, 40).join(", ") + (ids2.length > 40 ? ` \u2026 +${ids2.length - 40}` : "");
@@ -83116,6 +83353,7 @@ function applyAdjudicationFile(p2, adj, lang) {
   } else if (!p2.flags.json) reportOpenPages(r2.refusals, lang);
   if (!p2.flags.json) reportNotInWorklist(r2.notInWorklist, lang);
   if (!p2.flags.json) reportDuplicateCharges(r2.duplicateCharges, lang);
+  if (!p2.flags.json) reportCorrectionsSetAside(r2.correctionsSetAside, lang);
   const out = typeof p2.flags.out === "string" ? p2.flags.out : ".";
   mkdirSync22(out, { recursive: true });
   const auditPath = join43(out, "audit-latest.json");
@@ -83150,6 +83388,7 @@ function applyAdjudicationFile(p2, adj, lang) {
           refusals: r2.refusals,
           issues: r2.issues,
           ...r2.duplicateCharges ? { duplicateCharges: r2.duplicateCharges } : {},
+          ...r2.correctionsSetAside ? { correctionsSetAside: r2.correctionsSetAside } : {},
           ...jsonRates(r2.audit, adj.standard),
           findings: r2.audit.findings.length,
           grounding: r2.grounding,

@@ -324,6 +324,17 @@ export interface AxeContrast {
   reason?: string;
 }
 
+/** What an adjudicator proposes against one defect (#269). Kept only when each part says something of
+ *  this defect (src/correction.ts `readCorrection`). */
+export interface Correction {
+  /** What the user perceives or can do once it is corrected. */
+  expected: string;
+  /** What to change, on the element of the evidence. */
+  action: string;
+  /** How to see that it is done. */
+  check: string;
+}
+
 export interface Finding {
   ruleId: string;
   criteriaId: string;
@@ -334,6 +345,10 @@ export interface Finding {
   severity: Severity;
   message: string;
   remediation: string;
+  // The adjudicator's correction of THIS defect, whole, in the words and the language of its
+  // `message`. The second reading examines it here. Optional/additive: absent on an `agent:`
+  // finding ⇒ none was given, or it would have fitted any defect, and the documents ask a person.
+  correction?: Correction;
   // Language-neutral resolution key (src/messages.ts MSG_CATALOG), additive/optional so
   // older AuditResult JSON (no `msg`) still renders via the baked message/remediation
   // above. `message`/`remediation` are the canonical ENGLISH bake (AI-facing); a renderer
@@ -1613,7 +1628,17 @@ export interface SecondReadingEntry {
     /** The places whose status is not the run-wide one, and those whose proposal is not either. */
     places?: Record<string, { status: Status; by?: DecidedBy }>;
     placesProposed?: Record<string, { status: Status; by?: DecidedBy }>;
-    findings: { id: string; ruleId: string; file: string; line: number; selector: string; message: string; severity: Severity; normativeRef?: string }[];
+    findings: {
+      id: string;
+      ruleId: string;
+      file: string;
+      line: number;
+      selector: string;
+      message: string;
+      severity: Severity;
+      normativeRef?: string;
+      correction?: Correction;
+    }[];
   };
   outcome: "confirmed" | "revised" | "undecided" | "not-judged";
   decisions: JudgeDecision[];

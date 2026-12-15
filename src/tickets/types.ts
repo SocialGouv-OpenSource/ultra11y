@@ -17,7 +17,7 @@
 //      CONFIG, mapped inside src/tickets/providers/jira.ts. Widening TicketProvider for one
 //      tracker's field set is exactly the coupling this seam exists to prevent.
 import type { CauseBasis, CauseConfidence, CauseKind, PlanStep } from "../causes.js";
-import type { DefectProof, Lang, PageScope, Severity } from "../types.js";
+import type { Correction, DefectProof, Lang, PageScope, Severity } from "../types.js";
 import type { StandardId } from "../standards/index.js";
 
 export type ProviderId = "github" | "gitlab" | "jira";
@@ -77,6 +77,8 @@ export interface TicketOccurrence {
   line: number;
   selector: string;
   message: string;
+  /** The adjudicator's correction of this defect, when it gave one that names what to change. */
+  correction?: Correction;
   /** The other instruments that found the same defect. Absent when only one did. */
   proofs?: DefectProof[];
 }

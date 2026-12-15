@@ -4147,6 +4147,18 @@ function reportDuplicateCharges(list: string[] | undefined, lang: Lang): void {
   if (list.length > 20) console.error(`  … +${list.length - 20}`);
 }
 
+/** The corrections the fold set aside (#269), each with the part to write again. */
+function reportCorrectionsSetAside(list: string[] | undefined, lang: Lang): void {
+  if (!list?.length) return;
+  console.error(
+    lang === "fr"
+      ? `⚠ ${list.length} correction(s) écartée(s), incomplète(s) ou bonne(s) pour n'importe quel défaut — les constats restent, le rapport pose la question à une personne :`
+      : `⚠ ${list.length} correction(s) set aside, incomplete or fit for any defect — the findings stand, the report asks a person:`,
+  );
+  for (const d of list.slice(0, 20)) console.error(`  ⚠ ${d}`);
+  if (list.length > 20) console.error(`  … +${list.length - 20}`);
+}
+
 function reportNotInWorklist(ids: string[], lang: Lang): void {
   if (!ids.length) return;
   const shown = ids.slice(0, 40).join(", ") + (ids.length > 40 ? ` … +${ids.length - 40}` : "");
@@ -4238,6 +4250,7 @@ function applyAdjudicationFile(p: ParsedArgs, adj: AdjudicationFile, lang: Lang)
   } else if (!p.flags.json) reportOpenPages(r.refusals, lang);
   if (!p.flags.json) reportNotInWorklist(r.notInWorklist, lang);
   if (!p.flags.json) reportDuplicateCharges(r.duplicateCharges, lang);
+  if (!p.flags.json) reportCorrectionsSetAside(r.correctionsSetAside, lang);
   // Persist the updated audit so report/prd re-render with the adjudicated statuses.
   const out = typeof p.flags.out === "string" ? (p.flags.out as string) : ".";
   mkdirSync(out, { recursive: true });
@@ -4298,6 +4311,7 @@ function applyAdjudicationFile(p: ParsedArgs, adj: AdjudicationFile, lang: Lang)
           refusals: r.refusals,
           issues: r.issues,
           ...(r.duplicateCharges ? { duplicateCharges: r.duplicateCharges } : {}),
+          ...(r.correctionsSetAside ? { correctionsSetAside: r.correctionsSetAside } : {}),
           ...jsonRates(r.audit, adj.standard),
           findings: r.audit.findings.length,
           grounding: r.grounding,

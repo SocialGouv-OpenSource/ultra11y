@@ -18,7 +18,8 @@ import { resolve } from "node:path";
 import type { AuditResult, DiffScope, Finding, Lang, Severity } from "./types.js";
 import { isCore, loadPack, type StandardId } from "./standards/index.js";
 import { packCriteriaOf } from "./standards/document.js";
-import { resolveMessage, resolveRemediation } from "./messages.js";
+import { fixesOf } from "./correction.js";
+import { resolveMessage } from "./messages.js";
 import { toPosix } from "./glob.js";
 
 export const REVIEW_FILE = "review.json";
@@ -85,7 +86,7 @@ export function buildReview(audit: AuditResult, diff: DiffScope, opts: { standar
       line: a.line,
       severity: f.severity,
       message,
-      remediation: resolveRemediation(f, lang),
+      remediation: fixesOf([f], lang)[0]?.text ?? "",
       ruleId: f.ruleId,
     });
   }

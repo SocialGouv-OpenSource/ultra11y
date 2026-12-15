@@ -14,7 +14,7 @@
 import { createHash } from "node:crypto";
 import { findingId } from "./baseline.js";
 import { GENERATED_ID } from "./components.js";
-import { resolveRemediation } from "./messages.js";
+import { fixesOf } from "./correction.js";
 import { pageResolver } from "./pages.js";
 import { snapshotPageId } from "./snapshot.js";
 import { finalVerdicts } from "./standards/derive.js";
@@ -295,15 +295,12 @@ export function causeIndex(causes: readonly RootCause[]): (f: Finding, criteriaI
 
 // ---- what to say of a group --------------------------------------------------------------
 
-const ELSEWHERE = /^(?:dyn-remediation|dyn-reflow)$/;
-
 /** THE CORRECTIONS OF THE DEFECTS THEMSELVES, one line per criterion: what the plan below does not
- *  cover in general terms. It prints each finding's own remediation, so a rule or a judge that says
- *  more precisely what to change is read here without another edit (#269). */
+ *  cover in general terms, or the questions a person has to answer where none is known (#269). */
 export function causeCorrections(cause: RootCause, lang: Lang): { criteriaId: string; fixes: string[] }[] {
   return cause.criteria.flatMap((criteriaId) => {
-    const own = cause.defects.filter((e) => e.criteriaId === criteriaId && !ELSEWHERE.test(e.finding.msg?.id ?? ""));
-    const fixes = uniq(own.map((e) => resolveRemediation(e.finding, lang)).filter(Boolean));
+    const own = cause.defects.filter((e) => e.criteriaId === criteriaId).map((e) => e.finding);
+    const fixes = fixesOf(own, lang).map((f) => f.text);
     return fixes.length ? [{ criteriaId, fixes }] : [];
   });
 }
