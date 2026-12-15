@@ -102,7 +102,11 @@ describe("RGAA test-level automation contract", () => {
       { test: "5.8.1", tier: "static", rules: ["layout-table-data-markup"] },
       { test: "6.1.5", tier: "static", rules: ["link-label-in-name-mismatch"] },
       { test: "6.2.1", tier: "static", rules: ["axe:link-name", "icon-only-control-unnamed", "link-empty-name"] },
-      { test: "7.1.1", tier: "static", rules: ["axe:button-name", "axe:input-button-name", "button-empty-name", "menuitem-empty-name"] },
+      {
+        test: "7.1.1",
+        tier: "static",
+        rules: ["axe:button-name", "axe:input-button-name", "button-empty-name", "icon-only-control-unnamed", "menuitem-empty-name"],
+      },
       { test: "7.1.3", tier: "static", rules: ["label-in-name-mismatch"] },
       { test: "8.1.1", tier: "rendered", rules: ["pack:rgaa:doctype-missing"] },
       {
@@ -140,7 +144,7 @@ describe("RGAA test-level automation contract", () => {
       { test: "11.5.1", tier: "static", rules: ["radio-checkbox-group-ungrouped"] },
       { test: "11.6.1", tier: "static", rules: ["fieldset-legend-missing"] },
       { test: "11.8.2", tier: "static", rules: ["pack:rgaa:optgroup-without-label"] },
-      { test: "11.9.1", tier: "static", rules: ["form-button-empty-name"] },
+      { test: "11.9.1", tier: "static", rules: ["axe:form-button-name", "form-button-empty-name"] },
       { test: "11.9.2", tier: "static", rules: ["form-label-in-name-mismatch"] },
     ]);
   });

@@ -46,6 +46,7 @@ import { type ContentZone, type Shown, contentZones, landmarkRole, landmarkZones
 import { doctypeOf } from "./rules/mandatory.js";
 import { computedTextPairs, renderedRulesFor, renderedRulesRan } from "./rules/rendered.js";
 import { rendersNativeLink } from "./rules/rule.js";
+import { type ButtonFunction, buttonFunction, isButton, isFormButton } from "./buttons.js";
 import { consentContainerOf, consentNote } from "./consent.js";
 import { FLASH_MIN_FPS } from "./media.js";
 import { SR_FIELD_ROLES, SR_LIVE_ROLES, SR_SCRIPTED_STATES, SR_WIDGET_ROLES } from "./screen-reader.js";
@@ -551,13 +552,6 @@ function isFormField(e: El): boolean {
   const editable = attr(e, "contenteditable");
   return editable !== undefined && editable.trim().toLowerCase() !== "false";
 }
-// « Bouton (formulaire) »: the three HTML button forms the glossary lists, and role="button".
-const BUTTON_INPUT_TYPES = new Set(["submit", "reset", "button", "image"]);
-function isButton(e: El): boolean {
-  if (e.tag === "button") return true;
-  if (e.tag === "input") return BUTTON_INPUT_TYPES.has((attr(e, "type") ?? "").trim().toLowerCase());
-  return roleOf(e) === "button";
-}
 // A text run that READS as a list: two or more lines opening on a bullet or a numeral. RGAA
 // 9.3.1 asks about « les informations regroupées visuellement sous forme de liste », and the
 // list that fails it is precisely the one with no <ul> — drawn with « • » and <br>, or with one
@@ -624,6 +618,30 @@ function labelFor(doc: Doc, el: El): string {
   if (lbl) return t(lbl, 40);
   const wrapping = ancestors(el).find((a) => a.tag === "label");
   return wrapping ? t(wrapping, 40) : "";
+}
+
+const BUTTON_OWNER: Record<ButtonFunction, string> = {
+  submit: "submits its form: RGAA 11.9",
+  reset: "resets its form: RGAA 11.9",
+  "form-script": "in a form, but it neither submits nor resets it, a script drives it: RGAA 7.1 rather than 11.9",
+  script: "outside any form: RGAA 7.1 rather than 11.9",
+};
+/** A button, what activates it (src/buttons.ts), and the name assistive technology computes. */
+function buttonAnchor(d: Doc, e: El): Harvested {
+  const label = e.tag === "input" ? (attr(e, "value") ?? attr(e, "alt") ?? "") : t(e, 60);
+  const name = accessibleName(e, d).slice(0, 80);
+  const fn = buttonFunction(e, d);
+  const states = ["aria-expanded", "aria-haspopup", "aria-pressed", "aria-controls"]
+    .filter((a) => attr(e, a) !== undefined)
+    .map((a) => ` ${a}="${attr(e, a)}"`);
+  return h(
+    d,
+    e,
+    `<${e.tag}${attr(e, "type") ? ` type="${attr(e, "type")}"` : ""}${e.tag === "button" || e.tag === "input" ? "" : ' role="button"'}> label="${label}" aria-label="${attr(e, "aria-label") ?? ""}" aria-labelledby="${attr(e, "aria-labelledby") ?? ""}" title="${attr(e, "title") ?? ""}" accessible-name="${name}"${states.join("")} (${BUTTON_OWNER[fn]})`,
+    // The owner and the computed name are part of the identity: « OK » in a form and « OK » on a
+    // menu are two questions, and so are two buttons named by two different aria-labelledby.
+    `button|${e.tag}|${fn}|${label}|${attr(e, "aria-label") ?? ""}|${name}${states.join("")}`,
+  );
 }
 
 /** The text `aria-labelledby` points at, when every id it names is in this document — else
@@ -1483,20 +1501,13 @@ export const SUBJECTS: Record<string, Subject> = {
     ),
 
   // Buttons — the subject of RGAA 11.9 (« l'intitulé de chaque bouton est-il pertinent ? »),
-  // which used to read `controls` and so was never shown a single button.
-  buttons: (docs) =>
-    docs.flatMap((d) =>
-      d.elements.filter(isButton).map((e) => {
-        const name = e.tag === "input" ? (attr(e, "value") ?? attr(e, "alt") ?? "") : t(e, 60);
-        const form = ancestors(e).some((a) => a.tag === "form") || attr(e, "form") !== undefined;
-        return h(
-          d,
-          e,
-          `<${e.tag}${attr(e, "type") ? ` type="${attr(e, "type")}"` : ""}${e.tag === "button" || e.tag === "input" ? "" : ' role="button"'}> label="${name}" aria-label="${attr(e, "aria-label") ?? ""}" aria-labelledby="${attr(e, "aria-labelledby") ?? ""}" title="${attr(e, "title") ?? ""}"${form ? " (in a form)" : " (outside any form: RGAA 7.1 rather than 11.9, unless it submits one)"}`,
-          `button|${e.tag}|${name}|${attr(e, "aria-label") ?? ""}`,
-        );
-      }),
-    ),
+  // which used to read `controls` and so was never shown a single button. Every button is listed,
+  // each saying what activates it, so the judge sees which ones are another criterion's.
+  buttons: (docs) => docs.flatMap((d) => d.elements.filter(isButton).map((e) => buttonAnchor(d, e))),
+
+  // RGAA 7.1.3 (« le composant possède un nom pertinent ») — the buttons a script drives, with the
+  // state they expose. A button with no ARIA and no inline handler reached no subject of 7.1.
+  scriptButtons: (docs) => docs.flatMap((d) => d.elements.filter((e) => isButton(e) && !isFormButton(e, d)).map((e) => buttonAnchor(d, e))),
 
   // The `autocomplete` token a field carries — the subject of "identify input purpose".
   autocomplete: (docs) =>
@@ -3540,7 +3551,7 @@ export const PACK_SUBJECTS: Record<string, Record<string, string[]>> = {
     // handlers and the focusable surface, never about the page's headings and lists.
     // The behaviour digest (scripts.json, #190) is what these are judged on in a capture: a
     // listener on a `<div>`, an `aria-expanded` the script toggles, a status that is announced.
-    "7.1": ["aria", "pointerHandlers", "behaviour:clickable", "behaviour:aria", "sr:widgets"],
+    "7.1": ["aria", "scriptButtons", "pointerHandlers", "behaviour:clickable", "behaviour:aria", "sr:widgets"],
     "7.2": ["scriptAlternatives"],
     "7.3": ["pointerHandlers", "pointerActions", "focusables", "behaviour:keyboard", "behaviour:clickable", "sr:widgets"],
     "7.4": ["contextChange"],

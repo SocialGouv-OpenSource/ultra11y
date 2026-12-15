@@ -36,6 +36,12 @@ l’état de l’`alt` (absent ou vide), le contrôle qui la contient, le titre,
 légende et la taille, et signale par `LEAD` un motif de l’ouvrir. Ce n’est jamais une
 non-conformité en soi. Ne recommandez `alt=""` qu’une fois la décoration établie.
 
+Un **bouton sans nom** est un seul défaut, rattaché à ce qui l’actionne : 11.9 s’il envoie ou
+réinitialise un formulaire (attribut `form` compris), 7.1 s’il est piloté par un script
+(`type="button"`, `role="button"`, menu, carrousel), même placé dans un formulaire (glossaire RGAA,
+« Image porteuse d’information », note 2). Seule exception : `<input type="image">` sans alternative
+relève de 1.1.3.
+
 ### 6. `<label>` non associé au champ
 ❌ une étiquette visuelle sans `for` ni enveloppement. ✅ `<label for="id">` ou un label englobant.
 WCAG 4.1.2 (`control-label-missing`).

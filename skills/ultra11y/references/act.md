@@ -37,7 +37,7 @@ signifie que chaque écart sur cette règle est listé plus bas avec l’argumen
 | Règle ACT | WCAG | Règles du moteur | Verdict | Détectés |
 |---|---|---|---|---|
 | [Document has heading for non-repeated content](https://act-rules.github.io/rules/047fe0) | — | `bypass-blocks-missing` | 🟨 partiellement cohérente | 3/4 |
-| [Image has non-empty accessible name](https://act-rules.github.io/rules/23a2a8) | 1.1.1 | `img-alt-missing`, `img-alt-missing-decorative`, `img-alt-missing-link` | ✅ cohérente | 5/5 |
+| [Image has non-empty accessible name](https://act-rules.github.io/rules/23a2a8) | 1.1.1 | `img-alt-missing`, `img-alt-missing-decorative`, `img-alt-missing-link`, `img-alt-missing-button` | ✅ cohérente | 5/5 |
 | [Letter spacing in style attributes is not !important](https://act-rules.github.io/rules/24afc2) | 1.4.12 | `letter-spacing-important` | 🟨 partiellement cohérente | 3/4 |
 | [HTML page has non-empty title](https://act-rules.github.io/rules/2779a5) | 2.4.2 | `title-missing-empty` | ✅ cohérente | 5/5 |
 | [Visible label is part of accessible name](https://act-rules.github.io/rules/2ee8b8) | 2.5.3 | `label-in-name-mismatch`, `link-label-in-name-mismatch` | 🟦 divergente (documentée) | 3/3 |
@@ -46,7 +46,7 @@ signifie que chaque écart sur cette règle est listé plus bas avec l’argumen
 | [Element marked as decorative is not exposed](https://act-rules.github.io/rules/46ca7f) | — | `decorative-marked-exposed` | ✅ cohérente | 3/3 |
 | [Audio or video element that plays automatically has a control mechanism](https://act-rules.github.io/rules/4c31df) | — | `autoplay-media` | 🟦 divergente (documentée) | 5/5 |
 | [Element with role attribute has required states and properties](https://act-rules.github.io/rules/4e8ab6) | 4.1.2 | `aria-required-attr` | ✅ cohérente | 2/2 |
-| [Image button has non-empty accessible name](https://act-rules.github.io/rules/59796f) | 1.1.1, 4.1.2 | `input-image-alt-missing` | ✅ cohérente | 3/3 |
+| [Image button has non-empty accessible name](https://act-rules.github.io/rules/59796f) | 1.1.1, 4.1.2 | `input-image-alt-missing`, `image-button-empty-name` | ✅ cohérente | 3/3 |
 | [HTML page lang and xml:lang attributes have matching values](https://act-rules.github.io/rules/5b7ae0) | 3.1.1 | `html-lang-xml-lang-mismatch` | ✅ cohérente | 2/2 |
 | [ARIA state or property is permitted](https://act-rules.github.io/rules/5c01ea) | — | `aria-prohibited-attr` | ✅ cohérente | 2/2 |
 | [ARIA attribute is defined in WAI-ARIA](https://act-rules.github.io/rules/5f99a7) | — | `invalid-aria-attr` | ✅ cohérente | 2/2 |
@@ -58,7 +58,7 @@ signifie que chaque écart sur cette règle est listé plus bas avec l’argumen
 | [SVG element with explicit role has non-empty accessible name](https://act-rules.github.io/rules/7d6734) | 1.1.1 | `img-alt-missing` | ✅ cohérente | 4/4 |
 | [Audio or video element avoids automatically playing audio](https://act-rules.github.io/rules/80f0bf) | 1.4.2 | `autoplay-media` | 🟦 divergente (documentée) | 2/2 |
 | [Object element rendering non-text content has non-empty accessible name](https://act-rules.github.io/rules/8fc3b6) | 1.1.1 | `object-embed-no-name` | ✅ cohérente | 4/4 |
-| [Button has non-empty accessible name](https://act-rules.github.io/rules/97a4e1) | 4.1.2 | `button-empty-name`, `icon-only-control-unnamed` | ✅ cohérente | 5/5 |
+| [Button has non-empty accessible name](https://act-rules.github.io/rules/97a4e1) | 4.1.2 | `button-empty-name`, `form-button-empty-name`, `icon-only-control-unnamed` | ✅ cohérente | 5/5 |
 | [Word spacing in style attributes is not !important](https://act-rules.github.io/rules/9e45ec) | 1.4.12 | `word-spacing-important` | 🟨 partiellement cohérente | 3/4 |
 | [Headers attribute specified on a cell refers to cells in the same table element](https://act-rules.github.io/rules/a25f45) | 1.3.1 | `headers-attr-dangling` | ✅ cohérente | 4/4 |
 | [Document has a landmark with non-repeated content](https://act-rules.github.io/rules/b40fd1) | — | `bypass-blocks-missing` | 🟨 partiellement cohérente | 1/3 |

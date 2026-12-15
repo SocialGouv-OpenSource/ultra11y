@@ -2,7 +2,7 @@
 import type { Doc, El } from "../parse/html.js";
 import { attr, hasBoundAttr, boundAttr, hasDynamicSpread, visibleText, textContent, ancestors, descendants } from "../parse/html.js";
 import { accessibleName, isNameExempt, labelledbyResolvesEmpty, mayInjectContent, visibleLabelText } from "../name.js";
-import { isUnnamedLink } from "./links.js";
+import { isUnnamedButton, isUnnamedLink } from "./links.js";
 import type { Rule, RuleFinding } from "./rule.js";
 
 // Not exposed to assistive tech (aria-hidden / [hidden] / an inline display:none or
@@ -39,8 +39,9 @@ const isCaptioned = (el: El): boolean => {
 };
 
 // The candidate <img>/role=img/<area> elements that have no text alternative at all, with
-// the title-only case flagged. Shared by the three rules below, which partition them: the
-// image of an unnamed link, the decorative context, and the informative default.
+// the title-only case flagged. Shared by the four rules below, which partition them: the
+// image of an unnamed link, of an unnamed button, the decorative context, and the informative
+// default.
 function unnamedImages(doc: Doc): Array<{ el: El; titleOnly: boolean }> {
   const out: Array<{ el: El; titleOnly: boolean }> = [];
   for (const el of doc.elements) {
@@ -76,12 +77,15 @@ function unnamedImages(doc: Doc): Array<{ el: El; titleOnly: boolean }> {
 // « lorsque l'image est le seul contenu d'un lien, son alternative est l'intitulé du lien », to be
 // evaluated with the links theme. The missing alternative IS the missing link name (6.2.1), one
 // defect reported on the link; whether the image is informative is not established by it.
-const inUnnamedLink = (el: El, doc: Doc): boolean => {
-  if (el.tag === "area") return false; // 1.1.2 owns an image-map area: it is not a link's content
+// Note 2 says the same of a <button>: « l'alternative de l'image est l'intitulé du bouton », evaluated
+// with the forms theme (11.9) or the scripts theme (7.1) according to what controls the button.
+const unnamedControlOf = (el: El, doc: Doc): "link" | "button" | undefined => {
+  if (el.tag === "area") return undefined; // 1.1.2 owns an image-map area: it is not a link's content
   const control = enclosingControl(el);
-  // A {...spread} on the link may carry its name, and the cross-file pass then withdraws the link
+  // A {...spread} on the control may carry its name, and the cross-file pass then withdraws its
   // finding: the image keeps its own rather than leaving the defect charged nowhere.
-  return !!control && !hasDynamicSpread(control) && isUnnamedLink(control, doc);
+  if (!control || hasDynamicSpread(control)) return undefined;
+  return isUnnamedLink(control, doc) ? "link" : isUnnamedButton(control, doc) ? "button" : undefined;
 };
 
 // An <img> with no alt inside a link or button that already has a name of its own: the image adds
@@ -118,7 +122,7 @@ const imgAltMissing: Rule = {
         });
         continue;
       }
-      if (inUnnamedLink(el, doc) || decorativeContext(el, doc)) continue; // owned by the two rules below
+      if (unnamedControlOf(el, doc) || decorativeContext(el, doc)) continue; // owned by the three rules below
       out.push({
         criteriaId: "1.1.1",
         el,
@@ -132,7 +136,7 @@ const imgAltMissing: Rule = {
 
 // The same missing alternative, on an image whose link has no name. WCAG fails twice on it:
 // 1.1.1 here (F65) and 2.4.4 on the link (F89). RGAA charges it once, on the link (6.2.1, see
-// inUnnamedLink), so the pack maps this id to no criterion.
+// unnamedControlOf), so the pack maps this id to no criterion.
 const imgAltMissingLink: Rule = {
   id: "img-alt-missing-link",
   criteria: ["1.1.1"],
@@ -141,8 +145,25 @@ const imgAltMissingLink: Rule = {
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const { el, titleOnly } of unnamedImages(doc)) {
-      if (titleOnly || !inUnnamedLink(el, doc)) continue;
+      if (titleOnly || unnamedControlOf(el, doc) !== "link") continue;
       out.push({ criteriaId: "1.1.1", el, msgId: "img-alt-missing-link", params: { tag: el.tag } });
+    }
+    return out;
+  },
+};
+
+// Its twin on a button with no name: 1.1.1 here, and the button's own 4.1.2, which RGAA charges once
+// under 11.9 or 7.1.
+const imgAltMissingButton: Rule = {
+  id: "img-alt-missing-button",
+  criteria: ["1.1.1"],
+  severity: "bloquant",
+  exposure: "at",
+  run(doc: Doc): RuleFinding[] {
+    const out: RuleFinding[] = [];
+    for (const { el, titleOnly } of unnamedImages(doc)) {
+      if (titleOnly || unnamedControlOf(el, doc) !== "button") continue;
+      out.push({ criteriaId: "1.1.1", el, msgId: "img-alt-missing-button", params: { tag: el.tag } });
     }
     return out;
   },
@@ -361,6 +382,7 @@ export const imagesRules: Rule[] = [
   figureCaptionUnassociated,
   imgAltMissing,
   imgAltMissingLink,
+  imgAltMissingButton,
   imgAltMissingDecorative,
   decorativeAltMisuse,
   canvasFallbackMissing,

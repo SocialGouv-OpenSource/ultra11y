@@ -506,7 +506,7 @@
             "id": "input-image-alt-missing",
             "tests": ["3"],
             "effect": "decisive-nc",
-            "rationale": "The observed failure exhausts the cited RGAA test."
+            "rationale": "Test 1.1.3 asks of each <input type=\"image\">, in a form or not, whether it HAS a text alternative. 11.9.1 asks whether the alt is relevant « s’il est présent »: an absent one is charged here, once."
           },
           {
             "id": "object-embed-no-name",
@@ -2577,8 +2577,10 @@
           "axe:nested-interactive",
           "axe:presentation-role-conflict",
           "button-empty-name",
+          "cross-icon-only-unnamed",
           "cross-prop-drilled-name-lost",
           "disabled-context-content",
+          "icon-only-control-unnamed",
           "invalid-aria-attr",
           "invalid-aria-role",
           "invalid-aria-value",
@@ -2738,7 +2740,13 @@
             "id": "button-empty-name",
             "tests": ["1"],
             "effect": "decisive-nc",
-            "rationale": "The observed failure exhausts the cited RGAA test."
+            "rationale": "A button no form acts on does nothing without a script, so it is an interface component of 7.1 (glossary, « Le nom, le rôle, la valeur… »: buttons « contrôlés via JavaScript sont à évaluer avec le critère 7.1 »); with no accessible name it fails 7.1.1, whose method asks for « un nom explicite »."
+          },
+          {
+            "id": "cross-icon-only-unnamed",
+            "tests": ["1"],
+            "effect": "candidate",
+            "rationale": "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
           },
           {
             "id": "cross-prop-drilled-name-lost",
@@ -2751,6 +2759,12 @@
             "tests": ["1", "2", "3"],
             "effect": "candidate",
             "rationale": "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+          },
+          {
+            "id": "icon-only-control-unnamed",
+            "tests": ["1"],
+            "effect": "decisive-nc",
+            "rationale": "The observed failure exhausts the cited RGAA test."
           },
           {
             "id": "invalid-aria-attr",
@@ -4935,7 +4949,7 @@
       "particularCases": ["Pour le test 11.9.2, voir cas particuliers critère 11.2."],
       "wcag": ["2.5.3", "4.1.2"],
       "appliesTo": {
-        "ruleIds": ["cross-icon-only-unnamed", "form-button-empty-name", "form-label-in-name-mismatch", "icon-only-control-unnamed"]
+        "ruleIds": ["axe:form-button-name", "cross-icon-only-unnamed", "form-button-empty-name", "form-label-in-name-mismatch"]
       },
       "automation": {
         "tests": {
@@ -4943,6 +4957,12 @@
           "2": "static"
         },
         "rules": [
+          {
+            "id": "axe:form-button-name",
+            "tests": ["1"],
+            "effect": "decisive-nc",
+            "rationale": "The observed failure exhausts the cited RGAA test."
+          },
           {
             "id": "cross-icon-only-unnamed",
             "tests": ["1"],
@@ -4953,19 +4973,13 @@
             "id": "form-button-empty-name",
             "tests": ["1"],
             "effect": "decisive-nc",
-            "rationale": "The observed failure exhausts the cited RGAA test."
+            "rationale": "A button the form itself acts on (submit or reset, owned by a <form>, the form attribute included, or by role=\"form\") with no name at all: none of the sources 11.9.1 lists (aria-labelledby, aria-label, value, content, title) gives it one. A button driven by a script is charged under 7.1 instead (glossary, « Image porteuse d’information », note 2)."
           },
           {
             "id": "form-label-in-name-mismatch",
             "tests": ["2"],
             "effect": "decisive-nc",
             "rationale": "The observed failure exhausts the cited RGAA test."
-          },
-          {
-            "id": "icon-only-control-unnamed",
-            "tests": ["1"],
-            "effect": "candidate",
-            "rationale": "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
           }
         ]
       }

@@ -118,8 +118,9 @@ describe("1.1 still fails where an informative image is established, or the role
     expect(charges(auditOf('export const A = (props) => <a href="/x" {...props}><img src="p.png" /></a>;', "A.tsx"))).toContain(INFORMATIVE);
   });
 
-  it("the unnamed button is not this ticket's: 1.1 is not dropped while nothing else fails it", () => {
-    expect(charged('<button type="button"><img src="x.png"></button>')).toEqual([INFORMATIVE]);
+  // Note 2 of the same glossary entry: the button owns it, tests/button-attribution.test.ts (#249).
+  it("the image of an unnamed button is the button's defect, not one of theme 1", () => {
+    expect(charged('<button type="button"><img src="x.png"></button>')).toEqual([]);
   });
 });
 

@@ -35,9 +35,10 @@ describe("button-empty-name (7.1)", () => {
     expect(findOf(`<form id="checkout"></form><button form="checkout"></button>`, "form-button-empty-name")).toHaveLength(1);
   });
 
-  it("treats input[type=image] as a form button named by alt", () => {
-    expect(findOf(`<form><input type="image" src="send.png"></form>`, "form-button-empty-name")).toHaveLength(1);
-    expect(findOf(`<form><input type="image" src="send.png" alt="Envoyer"></form>`, "form-button-empty-name")).toHaveLength(0);
+  it("gives input[type=image] its own id: its missing name is a missing alternative (RGAA 1.1.3)", () => {
+    expect(findOf(`<form><input type="image" src="send.png"></form>`, "image-button-empty-name")).toHaveLength(1);
+    expect(findOf(`<form><input type="image" src="send.png"></form>`, "form-button-empty-name")).toHaveLength(0);
+    expect(findOf(`<form><input type="image" src="send.png" alt="Envoyer"></form>`, "image-button-empty-name")).toHaveLength(0);
   });
 
   it("does not let hidden descendant text provide a name", () => {
@@ -90,6 +91,10 @@ describe("label-in-name-mismatch (11.9)", () => {
 });
 
 describe("icon-only-control-unnamed (6.2/7.1)", () => {
+  it("leaves the icon button of a form to form-button-empty-name", () => {
+    expect(findOf(`<form><button><svg></svg></button></form>`, "icon-only-control-unnamed")).toHaveLength(0);
+    expect(findOf(`<form><button><svg></svg></button></form>`, "form-button-empty-name")).toHaveLength(1);
+  });
   it("conforming: icon button with aria-label", () => {
     expect(findOf(`<button aria-label="Fermer"><svg></svg></button>`, "icon-only-control-unnamed")).toHaveLength(0);
   });

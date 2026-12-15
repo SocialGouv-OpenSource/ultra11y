@@ -18,7 +18,9 @@ import { automaticPassRate } from "./rates.js";
 import { isAdjudicated } from "./types.js";
 import { restoreClosures } from "./verdict-support.js";
 import { mergeDocumentAudit } from "./documents.js";
-import { lineStartsOf, lineColAt } from "./parse/html.js";
+import { type Doc, lineStartsOf, lineColAt } from "./parse/html.js";
+import { parseSource } from "./parse/source.js";
+import { axeFindingRuleId } from "./buttons.js";
 import { allGuidelines } from "./wcag.js";
 import { PROBE_SEVERITY, PROBE_WCAG, axeNodeTreatment, scForAxe } from "./axe-map.js";
 import { unionAxeEngines } from "./axe-engine.js";
@@ -571,6 +573,13 @@ export function mergeDynamic(audit: AuditResult, dynamic: DynamicResult, lang: L
   const remediation =
     lang === "fr" ? "Vérifié au rendu par axe-core ; corrigez l'élément cité." : "Verified at render time by axe-core; fix the cited element.";
 
+  // The page axe read, when it is a file on disk: it says which form a button belongs to.
+  const hosts = new Map<string, Doc | undefined>();
+  const hostDoc = (file: string): Doc | undefined => {
+    if (!hosts.has(file)) hosts.set(file, /\.x?html?$/i.test(file) && existsSync(file) ? parseSource(readFileSync(file, "utf8"), file) : undefined);
+    return hosts.get(file);
+  };
+
   for (const df of dynamic.findings) {
     const c = byId.get(df.criteriaId);
     if (!c) continue;
@@ -596,7 +605,7 @@ export function mergeDynamic(audit: AuditResult, dynamic: DynamicResult, lang: L
     // that differs from source).
     const anchor = resolveHostAnchor(file, df.snippet);
     const finding: Finding = {
-      ruleId: df.engine === "axe" ? `axe:${df.axeRule}` : `dyn-${df.engine}`,
+      ruleId: df.engine === "axe" ? axeFindingRuleId(df.axeRule, df.snippet, df.selector, hostDoc(file)) : `dyn-${df.engine}`,
       criteriaId: df.criteriaId,
       file,
       line: anchor?.line ?? 0,

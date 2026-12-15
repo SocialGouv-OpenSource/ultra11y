@@ -2,6 +2,7 @@
 import type { Doc, El } from "../parse/html.js";
 import { attr, boundAttr, hasAttr, hasBoundAttr, hasDynamicSpread, ancestors, descendants, visibleText } from "../parse/html.js";
 import { isIntrinsic } from "../parse/jsx-bridge.js";
+import { buttonFunction, isButton, isFormButton, isImageButton } from "../buttons.js";
 import {
   accessibleName,
   mayInjectContent,
@@ -31,39 +32,6 @@ function hasIconChild(el: El): boolean {
   });
 }
 
-const isButton = (el: El): boolean => {
-  if (el.tag === "button") return true;
-  if ((attr(el, "role") ?? "") === "button") return true;
-  if (el.tag === "input") return isButtonInput(el) || (attr(el, "type") ?? "").trim().toLowerCase() === "image";
-  return false;
-};
-
-/** Resolve the HTML form owner far enough to distinguish RGAA theme 11 buttons from
- * script/UI controls. `undefined` is deliberately undecidable: a dynamic `form={...}` /
- * `:form="..."` binding must stay in the generic WCAG rule instead of being credited to a
- * concrete form. */
-function formOwner(el: El, doc: Doc): El | null | undefined {
-  const literal = attr(el, "form");
-  if (literal === undefined && hasBoundAttr(el, "form")) return undefined;
-  if (literal !== undefined) {
-    const explicit = literal.trim();
-    if (explicit.includes("{")) return undefined;
-    if (!explicit) return null;
-    const owner = doc.byId.get(explicit);
-    return owner?.tag === "form" ? owner : null;
-  }
-  return ancestors(el).find((ancestor) => ancestor.tag === "form") ?? null;
-}
-
-/** RGAA 11.9 is scoped to buttons of a form. A native button whose explicit role changes
- * its semantics (menuitem/tab/…) belongs to theme 7 even if its tag happens to be button. */
-function isFormButton(el: El, doc: Doc): boolean {
-  if (!isButton(el)) return false;
-  const role = (attr(el, "role") ?? "").trim().toLowerCase();
-  if (role && role !== "button") return false;
-  return formOwner(el, doc)?.tag === "form";
-}
-
 /** An `<area href>` is a link only once its `<map>` is actually wired to an image: an area in
  *  a map no `<img usemap>` references renders nothing and is in no focus order. */
 function isLiveImageMapLink(el: El, doc: Doc): boolean {
@@ -79,6 +47,12 @@ function isLiveImageMapLink(el: El, doc: Doc): boolean {
  *  reports that link. */
 export function isUnnamedLink(el: El, doc: Doc): boolean {
   return el.tag === "a" && hasAttr(el, "href") && isUnnamed(el, doc);
+}
+
+/** The same for a button, `<input type="image">` excepted: the link and the button are the two
+ *  controls whose only image gives them their name. */
+export function isUnnamedButton(el: El, doc: Doc): boolean {
+  return isButton(el) && !isImageButton(el) && isUnnamed(el, doc);
 }
 
 function isUnnamed(el: El, doc: Doc): boolean {
@@ -107,30 +81,19 @@ const linkEmptyName: Rule = {
   },
 };
 
-function emptyButtonFindings(doc: Doc, formSpecific: boolean): RuleFinding[] {
-  const out: RuleFinding[] = [];
-  for (const el of doc.elements) {
-    if (!isButton(el)) continue;
-    if (isFormButton(el, doc) !== formSpecific) continue;
-    if (isNameExempt(el, doc)) continue; // not exposed, or explicitly presentational
-    if (accessibleName(el, doc) !== "") continue;
-    if (mayInjectContent(el)) continue; // name supplied by a <slot>/child component
-    if (hasIconChild(el)) continue; // handled by icon-only-control-unnamed
-    out.push({
-      criteriaId: "4.1.2",
-      el,
-      msgId: "button-empty-name",
-    });
-  }
-  return out;
-}
-
+// Which criterion owns the name is buttonFunction()'s answer, never the tag's or the icon's: a
+// button the form acts on is RGAA 11.9's, one a script drives is 7.1's (src/buttons.ts). The two
+// rules below and the icon-only one partition the unnamed buttons, so one missing name is one
+// finding.
 const buttonEmptyName: Rule = {
   id: "button-empty-name",
   criteria: ["4.1.2"],
   severity: "bloquant",
   exposure: "at",
-  run: (doc) => emptyButtonFindings(doc, false),
+  run: (doc) =>
+    doc.elements
+      .filter((el) => isUnnamedButton(el, doc) && !isFormButton(el, doc) && !hasIconChild(el)) // icon: icon-only-control-unnamed
+      .map((el) => ({ criteriaId: "4.1.2", el, msgId: "button-empty-name", params: { fn: buttonFunction(el, doc) } })),
 };
 
 const formButtonEmptyName: Rule = {
@@ -138,7 +101,28 @@ const formButtonEmptyName: Rule = {
   criteria: ["4.1.2"],
   severity: "bloquant",
   exposure: "at",
-  run: (doc) => emptyButtonFindings(doc, true),
+  run: (doc) =>
+    doc.elements
+      .filter((el) => isUnnamedButton(el, doc) && isFormButton(el, doc))
+      .map((el) => ({
+        criteriaId: "4.1.2",
+        el,
+        msgId: hasIconChild(el) ? "icon-only-control-unnamed" : "button-empty-name",
+        params: { kind: "button", fn: buttonFunction(el, doc) },
+      })),
+};
+
+// An <input type="image"> with no name fails WCAG twice, like the image of an unnamed link: 1.1.1
+// (input-image-alt-missing) and 4.1.2 here. RGAA charges it once: test 1.1.3 asks whether « chaque
+// bouton de type image » HAS an alternative, where 11.9.1 only reads the alt « s'il est présent ».
+// So the pack maps this id to no criterion.
+const imageButtonEmptyName: Rule = {
+  id: "image-button-empty-name",
+  criteria: ["4.1.2"],
+  severity: "bloquant",
+  exposure: "at",
+  run: (doc) =>
+    doc.elements.filter((el) => isImageButton(el) && isUnnamed(el, doc)).map((el) => ({ criteriaId: "4.1.2", el, msgId: "input-image-alt-missing" })),
 };
 
 const iconOnlyControlUnnamed: Rule = {
@@ -149,16 +133,14 @@ const iconOnlyControlUnnamed: Rule = {
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
-      const link = el.tag === "a" && hasAttr(el, "href");
-      const button = isButton(el);
-      if (!link && !button) continue;
-      if (!isUnnamed(el, doc)) continue;
+      const link = isUnnamedLink(el, doc);
+      if (!link && !(isUnnamedButton(el, doc) && !isFormButton(el, doc))) continue; // a form button: form-button-empty-name
       if (!hasIconChild(el)) continue;
       out.push({
         criteriaId: link ? "2.4.4" : "4.1.2",
         el,
         msgId: "icon-only-control-unnamed",
-        params: { kind: link ? "link" : "button" },
+        params: link ? { kind: "link" } : { kind: "button", fn: buttonFunction(el, doc) },
       });
     }
     return out;
@@ -330,6 +312,7 @@ export const linksRules: Rule[] = [
   linkEmptyName,
   buttonEmptyName,
   formButtonEmptyName,
+  imageButtonEmptyName,
   iconOnlyControlUnnamed,
   controlNameTitleOnly,
   labelInNameMismatch,

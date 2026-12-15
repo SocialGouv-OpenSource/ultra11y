@@ -40,7 +40,7 @@ function auditOfPages(pages: { id: string; name: string; url: string; dom: strin
 }
 
 const GOOD = '<html lang="fr"><head><title>Accueil</title></head><body><main><h1>Bonjour</h1></main></body></html>';
-const BAD = '<html lang="fr"><head><title>Contact</title></head><body><main><img src="a.png"><form><button type="button"></button></form></main></body></html>';
+const BAD = '<html lang="fr"><head><title>Contact</title></head><body><main><img src="a.png"><form><button type="submit"></button></form></main></body></html>';
 
 describe("renderPageReport", () => {
   const { result, derived } = auditOfPages([

@@ -34,6 +34,8 @@ const UNSEEDED: Record<string, string> = {
   "axe:duplicate-id-active": "deprecated in axe-core (tag wcag2a-obsolete, WCAG 4.1.1 removed): the scan's tag set does not run it",
   "axe:duplicate-id-aria":
     "the static twin `duplicate-id` decides 8.2.1 on the same pages; the golden page's duplicated id is not one axe reports through an ARIA reference",
+  "axe:form-button-name":
+    "axe's own `button-name` renamed on a form button (src/buttons.ts); the golden page's only unnamed buttons are a script's and an image's, and tests/button-attribution.test.ts seeds it",
   "axe:document-title": "the golden non-conforming page has a title (8.5 is C there); its static twin `title-missing-empty` is seeded by the recall matrix",
 };
 
