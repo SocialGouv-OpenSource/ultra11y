@@ -882,7 +882,7 @@ export function attachSignals(doc: Doc): void {
   const sr = readSr(dir);
   const media = readMedia(dir);
   const css = readJson<CssDigest>(join(dir, "css.json"));
-  const meta = readJson<{ doctype?: string; loading?: unknown }>(join(dir, "meta.json"));
+  const meta = readJson<{ doctype?: string; url?: unknown; loading?: unknown }>(join(dir, "meta.json"));
   const loading = Array.isArray(meta?.loading) ? meta.loading.filter((m): m is string => typeof m === "string") : [];
   const probes = readJson<SnapshotProbes>(join(dir, "probes.json"));
   const axe = readJson<NonNullable<RenderSignals["axe"]>>(join(dir, "axe.json"));
@@ -901,6 +901,7 @@ export function attachSignals(doc: Doc): void {
     ...(css ? { css } : {}),
     ...(existsSync(shot) ? { screenshot: shot } : {}),
     ...(meta?.doctype !== undefined ? { doctype: meta.doctype } : {}),
+    ...(typeof meta?.url === "string" ? { url: meta.url } : {}),
     ...(probes ? { probes } : {}),
     ...(axe ? { axe } : {}),
     // Not aligned wholesale like the styles: its reader verifies each entry's tag against the

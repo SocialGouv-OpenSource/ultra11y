@@ -1448,6 +1448,167 @@ function pageRules(docs: Doc[], d: Doc): (CssRule & { where: string })[] {
   });
 }
 
+const ordinalCache = new WeakMap<Doc, Map<El, number>>();
+/** The browser's computed style of an element of a capture, when the digest was recorded. */
+function computed(d: Doc, e: El): Record<string, string> | undefined {
+  if (!d.signals?.styles) return undefined;
+  let ordinals = ordinalCache.get(d);
+  if (!ordinals) ordinalCache.set(d, (ordinals = new Map(d.elements.map((x, i) => [x, i]))));
+  return d.signals.styles.get(ordinals.get(e) ?? -1)?.css;
+}
+
+/** Nothing of this element is displayed here, as far as the markup and the computed styles say.
+ *  Opacity is left out: what is transparent still takes the focus. */
+const notDisplayed = (d: Doc, e: El): boolean =>
+  computed(d, e)?.visibility === "hidden" ||
+  [e, ...ancestors(e)].some(
+    (a) => attr(a, "hidden") !== undefined || parseInlineStyle(attr(a, "style") ?? "").get("display") === "none" || computed(d, a)?.display === "none",
+  );
+
+// ---- CONTENT A STYLESHEET REVEALS (#285) -------------------------------------------------
+//
+// Filter checkboxes in `display: none`, shown by `.filter:hover .choices`, carry `tabindex="0"`
+// and no ARIA relation at all. Nothing in the markup says they are additional content, so RGAA
+// 12.11 was cleared without them. The captured rule says it, and names the elements.
+
+/** A selector list, each selector as its compounds from the last one back, with the combinator
+ *  that ties each compound to the one before it. */
+function selectorChains(selector: string): { compound: string; combinator: string }[][] {
+  const out: { compound: string; combinator: string }[][] = [];
+  let chain: { compound: string; combinator: string }[] = [];
+  let cur = "";
+  let combinator = "";
+  let depth = 0;
+  const close = (): void => {
+    if (cur) chain.unshift({ compound: cur, combinator });
+    if (cur) combinator = "";
+    cur = "";
+  };
+  for (let i = 0; i < selector.length; i++) {
+    const c = selector[i]!;
+    if (c === "\\") cur += c + (selector[++i] ?? "");
+    else if (depth === 0 && c === ",") {
+      close();
+      out.push(chain);
+      chain = [];
+      combinator = "";
+    } else if (depth === 0 && /[\s>+~]/.test(c)) {
+      close();
+      if (/\S/.test(c) || !combinator) combinator = c.trim() || " ";
+    } else {
+      if (c === "(" || c === "[") depth++;
+      if (c === ")" || c === "]") depth--;
+      cur += c;
+    }
+  }
+  close();
+  out.push(chain);
+  return out;
+}
+
+/** Does this element match the chain, its pseudo-classes aside? */
+function matchesChain(e: El, chain: { compound: string; combinator: string }[]): boolean {
+  const [own, ...rest] = chain;
+  if (!own) return false;
+  const classes = (attr(e, "class") ?? "").split(/\s+/);
+  const compound = subjectCompounds(own.compound)?.[0];
+  if (
+    compound &&
+    !(
+      (!compound.tag || compound.tag === e.tag) &&
+      compound.ids.every((i) => attr(e, "id") === i) &&
+      compound.classes.every((k) => classes.includes(k)) &&
+      compound.attrs.every((a) => attr(e, a) !== undefined)
+    )
+  )
+    return false;
+  if (!rest.length) return true;
+  const before = (e.parent?.children ?? []).filter((c): c is El => c.type === "element" && c.start < e.start);
+  const next = own.combinator === ">" ? ancestors(e).slice(0, 1) : own.combinator === "+" ? before.slice(-1) : own.combinator === "~" ? before : ancestors(e);
+  return next.some((x) => matchesChain(x, rest));
+}
+
+const REVEALS = (decls: Record<string, string>): boolean => (!!decls.display && decls.display !== "none") || decls.visibility === "visible";
+const KEYBOARD_STATE = /:(?:focus|checked|target)|\[(?:open|aria-expanded)/;
+
+/** What a captured `:hover` rule shows of content this capture does not display, and the rule that
+ *  shows the same content on a state the keyboard can reach, when there is one. */
+function hoverReveals(d: Doc): { el: El; rule: string; keyboard?: string }[] {
+  const rules = (d.signals?.css?.rules ?? []).filter((r) => REVEALS(r.decls) && /:hover|:focus|:checked|:target|\[/.test(r.selector));
+  const parts = rules.flatMap((r) => selectorChains(r.selector).map((chain) => ({ chain, text: r.selector })));
+  // The state has to be another element's: `a:hover` restyles the link it is on.
+  const hover = parts.filter((p) => p.chain.slice(1).some((c) => /:hover/.test(c.compound)));
+  if (!hover.length) return [];
+  const out: { el: El; rule: string; keyboard?: string }[] = [];
+  for (const el of d.elements) {
+    if (!notDisplayed(d, el)) continue;
+    const rule = hover.find((p) => matchesChain(el, p.chain));
+    if (!rule) continue;
+    const keyboard = parts.find((p) => p.chain.slice(1).some((c) => KEYBOARD_STATE.test(c.compound)) && matchesChain(el, p.chain));
+    out.push({ el, rule: rule.text, ...(keyboard ? { keyboard: keyboard.text } : {}) });
+  }
+  return out;
+}
+
+const HOVER_ONLY = "shown by a :hover rule ONLY";
+/** A control the stylesheet shows on hover and on nothing else: the fact that RGAA 7.3 and 12.11
+ *  must not read in two ways (src/verdict-support.ts). */
+export const isHoverOnlyControl = (e: Pick<Evidence, "note">): boolean => e.note?.includes(HOVER_ONLY) ?? false;
+
+// ---- THE STATE A TITLE IS READ AGAINST — RGAA 8.6 (#285) ---------------------------------
+
+const COUNT_OR_STEP =
+  /(?<![\p{L}\d])(?:(?:\d[\d\s.,]*|aucune?|no)\s+(?:résultat|result|document|article|annonce|offre|produit|product|item)s?|(?:page|étape|step|question)\s+\d+\s*(?:\/|sur|of|de)\s*\d+)(?!\p{L})/iu;
+
+/** What the page says of its own state: its main heading, the query it answers, how many results,
+ *  which page or step. The title is judged against it, never alone. */
+function pageState(d: Doc): string {
+  const shown = (e: El): boolean => !notDisplayed(d, e);
+  const h1 = elementsByTag(d, "h1").find((e) => shown(e) && rt(d, e));
+  const query = [
+    ...[...new URLSearchParams(/\?([^#]*)/.exec(d.signals?.url ?? "")?.[1] ?? "")].map(([k, v]) => `${k}=${v}`),
+    ...elementsByTag(d, "input")
+      .filter((e) => (attr(e, "type") === "search" || ancestors(e).some((a) => roleOf(a) === "search" || a.tag === "search")) && attr(e, "value")?.trim())
+      .map((e) => `${attr(e, "name") ?? "search"}=${attr(e, "value")}`),
+  ];
+  const step = d.elements.find((e) => attr(e, "aria-current") === "step" && shown(e));
+  const counts = textRuns(d)
+    .filter((r) => r.text.length <= 120 && COUNT_OR_STEP.test(r.text) && shown(r.el))
+    .map((r) => r.text);
+  return [
+    `h1="${h1 ? rt(d, h1, 80) : ""}"`,
+    ...(query.length ? [`query="${[...new Set(query)].join("&").slice(0, 80)}"`] : []),
+    ...(counts.length ? [`results/step="${[...new Set(counts)].slice(0, 2).join(" · ").slice(0, 120)}"`] : []),
+    ...(step ? [`current step="${rt(d, step, 60)}"`] : []),
+  ].join(" ");
+}
+
+// ---- BLOCKS THAT HOLD NOTHING — RGAA 8.9 (#285) ------------------------------------------
+
+/** An attribute that puts content in at run time, whatever the framework (`v-html`, `[innerText]`,
+ *  `x-text`, `dangerouslySetInnerHTML`, `set:html`, `data-bind`). */
+const CONTENT_BINDING = /html|text|bind|children|content/i;
+const REFERS_TO_ID = ["aria-describedby", "aria-labelledby", "aria-errormessage", "aria-controls", "aria-owns", "aria-details"];
+
+/** The paragraphs that hold only white space and are displayed, those known to wait for their
+ *  content left out: a live region, the target of an ARIA relation, one the capture saw a script
+ *  write into, a binding, the inside of a <template>. */
+function emptyParagraphs(d: Doc): El[] {
+  const awaited = new Set(d.elements.flatMap((e) => REFERS_TO_ID.flatMap((a) => (attr(e, a) ?? "").split(/\s+/))));
+  const written = new Set([...(d.signals?.scripts?.updates ?? []), ...(d.signals?.scripts?.liveRegions ?? [])].map((u) => u.i));
+  return elementsByTag(d, "p").filter(
+    (e) =>
+      e.children.every((c) => (c.type === "text" ? c.data.replace(/&nbsp;|&#160;|&#xa0;|[\s\u200b\ufeff]/gi, "") === "" : c.tag === "br")) &&
+      !inNonRendered(e) &&
+      !notDisplayed(d, e) &&
+      ![e, ...ancestors(e)].some((a) => attr(a, "aria-live") !== undefined || ["status", "alert", "log", "timer"].includes(roleOf(a))) &&
+      !hasDynamicSpread(e) &&
+      !Object.keys(e.attribs).some((a) => CONTENT_BINDING.test(a)) &&
+      !awaited.has(attr(e, "id") ?? "\0") &&
+      !written.has(d.elements.indexOf(e)),
+  );
+}
+
 /** Headings by tag, plus `role="heading"` (RGAA 9.1's tests name it beside <hx>). */
 function headingAnchors(docs: Doc[], tags: string[]): Harvested[] {
   return docs.flatMap((d) =>
@@ -1589,6 +1750,24 @@ export const SUBJECTS: Record<string, Subject> = {
         ),
       ),
     ]),
+
+  // RGAA 8.9.1 — a paragraph with nothing in it, which its methodology names when it makes a
+  // margin. What it is FOR is not in the markup, so it is shown, never charged.
+  emptyBlocks: (docs) =>
+    docs.flatMap((d) =>
+      emptyParagraphs(d).map((e) => {
+        const around = (e.parent?.children ?? []).filter((c): c is El => c.type === "element");
+        const at = around.indexOf(e);
+        const [before, after] = [around[at - 1], around[at + 1]].map((x) => (x ? `<${selectorFor(x)}>` : "nothing"));
+        const hooks = Object.keys(e.attribs).filter((a) => a === "id" || a.startsWith("data-"));
+        return h(
+          d,
+          e,
+          `empty <p> (white space only) between ${before} and ${after}, role="${attr(e, "role") ?? ""}" — is it a spacer?${hooks.length ? ` It carries ${hooks.join(", ")}: check that no script fills it.` : ""}`,
+          `emptyblock|${attr(e, "class") ?? ""}|${attr(e, "role") ?? ""}|${hooks.length > 0}`,
+        );
+      }),
+    ),
 
   // Tables, with the parts that decide whether they are data or layout.
   tables: (docs) =>
@@ -1995,11 +2174,29 @@ export const SUBJECTS: Record<string, Subject> = {
       ),
     ),
 
-  // The document's title, with the page it belongs to, so "is it pertinent?" is answerable.
-  docTitle: (docs) =>
-    docs.flatMap((d) =>
-      elementsByTag(d, "title").map((e) => h(d, e, `page="${pageOfDoc(d.file) ?? "source"}" <title>${t(e, 80)}</title>`, `doctitle|${t(e, 80)}`)),
-    ),
+  // The document's title, with the page it belongs to and the state that page is in, so "is it
+  // pertinent?" is answerable: a search page whose title does not move with the query reads well
+  // alone (#285). The state is part of the class, or the results page would collapse into the empty
+  // search page that shares its title; its figures are not, they move without the title being wrong.
+  docTitle: (docs) => {
+    const all = docs.flatMap((d) =>
+      elementsByTag(d, "title")
+        .filter((e) => !ancestors(e).some((a) => a.tag === "svg"))
+        .map((e) => ({ d, e, page: pageOfDoc(d.file) ?? "source", title: t(e, 80), state: pageState(d) })),
+    );
+    const byTitle = new Map<string, typeof all>();
+    for (const x of all) byTitle.set(x.title, [...(byTitle.get(x.title) ?? []), x]);
+    return all.map(({ d, e, page, title, state }) => {
+      const others = byTitle.get(title)!.filter((o) => o.state !== state);
+      const shared = others.length
+        ? ` — SAME title on ${others.length} other page(s) in another state: ${others
+            .slice(0, 2)
+            .map((o) => `${o.page} (${o.state})`)
+            .join(", ")}`
+        : "";
+      return h(d, e, `page="${page}" <title>${title}</title> — state of the page: ${state}${shared}`, `doctitle|${title}|${state.replace(/\d+/g, "<n>")}`);
+    });
+  },
 
   // The doctype — the subject of RGAA 8.1, which maps onto no WCAG 2.2 criterion, so the pack
   // is the only place it can be named.
@@ -2667,6 +2864,31 @@ export const SUBJECTS: Record<string, Subject> = {
         }
       }
       return out;
+    }),
+
+  // …and the content a captured stylesheet reveals without any relation in the markup (#285): each
+  // control in it, or the content itself when it holds none.
+  hoverRevealed: (docs) =>
+    docs.flatMap((d) => {
+      const revealed = hoverReveals(d);
+      return revealed.flatMap(({ el, rule, keyboard }) => {
+        const controls = d.elements.filter((e) => (e === el || ancestors(e).includes(el)) && isTabStop(e));
+        const also = keyboard
+          ? `shown by ${rule.slice(0, 80)} and on a keyboard state by ${keyboard.slice(0, 80)}: can that state be reached?`
+          : `${HOVER_ONLY}: ${rule.slice(0, 80)}`;
+        if (!controls.length)
+          return [
+            h(d, el, `<${el.tag}> "${t(el, 40)}", not displayed at rest, shown on hover by ${rule.slice(0, 80)} — it holds no control`, `hovertext|${rule}`),
+          ];
+        return controls.map((e) =>
+          h(
+            d,
+            e,
+            `<${e.tag}> in <${selectorFor(el)}>, not displayed at rest: no key reaches it there, whatever its tabindex ("${attr(e, "tabindex") ?? ""}") — ${also}. Is it reachable with the keyboard another way?`,
+            `hovercontrol|${rule}|${e.tag}|${keyboard ?? ""}`,
+          ),
+        );
+      });
     }),
 
   // ---- RENDERING CRITERIA: what an adjudicator can cite ----------------------------------
@@ -3512,7 +3734,7 @@ export const PACK_SUBJECTS: Record<string, Record<string, string[]>> = {
     "8.6": ["docTitle"],
     "8.7": ["langParts", "foreignTerms"],
     "8.8": ["langParts"],
-    "8.9": ["structure"],
+    "8.9": ["emptyBlocks", "structure"],
     "8.10": ["readingOrder", "langParts"],
     // Theme 9 — structure.
     // The outline only: `headings` also carries labels, legends and captions for WCAG 2.4.6.
@@ -3552,7 +3774,9 @@ export const PACK_SUBJECTS: Record<string, Record<string, string[]>> = {
     "12.8": ["focusOrder", "tabOrder"],
     "12.9": ["focusables", "rendered:2.1.2", "pointerHandlers", "tabOrder"],
     "12.10": ["shortcuts", "externalScripts"],
-    "12.11": ["additionalContent", "rendered:1.4.13", "pointerHandlers", "focusables"],
+    // The pointer-only listeners too: they are the fact 7.3 is judged on, and the content such a
+    // listener shows is this criterion's.
+    "12.11": ["additionalContent", "hoverRevealed", "rendered:1.4.13", "behaviour:keyboard", "pointerHandlers", "focusables"],
     // Theme 4 — multimedia. 4.10 (is automatically-triggered sound controllable?) maps onto
     // WCAG 1.4.2, which is `static` and therefore has no subject of its own — but the pack
     // flags 4.10 `judgment`, so judgmentGuard reopens it and it would arrive with nothing.

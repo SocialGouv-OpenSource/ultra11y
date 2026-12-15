@@ -41,6 +41,7 @@ import {
   ALWAYS_APPLICABLE,
   type Harvested,
   harvestSubjects,
+  isHoverOnlyControl,
   isSnapshotFile,
   pageOfDoc,
   subjectsAbsent,
@@ -80,7 +81,7 @@ import { CAPTURES_DIR, capturesForSources } from "./capture.js";
 import { selectAffected } from "./affected.js";
 import { routePath } from "./routes.js";
 import { toPosix } from "./glob.js";
-import { type EvidenceBase, evidenceBase, humanlySupported, recordedSupport, refusalsText, verdictRefusals } from "./verdict-support.js";
+import { type EvidenceBase, evidenceBase, humanlySupported, isMeasure, recordedSupport, refusalsText, verdictRefusals } from "./verdict-support.js";
 
 /** Cap on CONTENT CLASSES shown per criterion — not on anchors.
  *
@@ -850,6 +851,10 @@ function worklistItems(
 const harvestedPages = (it: Pick<AdjudicationItem, "evidence">): Set<string> =>
   new Set(it.evidence.flatMap((e) => [e.file, ...(e.alsoAt ?? []).map((a) => a.slice(0, a.lastIndexOf(":")))].flatMap((f) => pageOfDoc(f) ?? [])));
 
+/** Those that hold something of the criterion's subject. A measure is taken on every page, whatever
+ *  is on it. */
+const subjectPages = (it: Pick<AdjudicationItem, "evidence">): Set<string> => harvestedPages({ evidence: it.evidence.filter((e) => !isMeasure(e.selector)) });
+
 /** Say on each item, BEFORE anyone rules, what the collection lacks for a clearing verdict to stand
  *  (#242): the best possible one — every anchor cited for every test — is put to the same gate the
  *  fold asks. Advisory, and worth saying early: a model paid to clear it would be paid for nothing. */
@@ -870,7 +875,7 @@ export function withEvidenceGaps(
       criterion: it.criteriaId,
       verdict: it.evidence.length ? "C" : "NA",
       citations: it.evidence.map((e) => ({ ...e, tests: it.testIds })),
-      harvested: harvestedPages(it),
+      harvested: subjectPages(it),
     });
     return gaps.length ? { ...item, evidenceGaps: gaps } : item;
   });
@@ -1718,6 +1723,14 @@ export function applyAdjudication(
       adj.items.filter((it) => open.has(it.criteriaId)).flatMap((it) => [...harvestedPages(it)]),
       scopedPageFilter(scoped),
     ));
+  // What this pass finds non-conforming, for the criterion that shares the same fact (#285).
+  const failing = new Map(
+    adj.items.flatMap((it) =>
+      it.verdict === "NC" && open.has(it.criteriaId)
+        ? [[it.criteriaId, [it, ...Object.values(it.pages ?? {})].flatMap((x) => (Array.isArray(x?.findings) ? x.findings : [])).filter((f) => !!f)] as const]
+        : [],
+    ),
+  );
   const refusals = new Map<string, VerdictRefusal[]>();
   const unsupported = (it: AdjudicationItem, verdict: "C" | "NA", from: AdjudicationItem | PageVerdict, page?: string): VerdictRefusal[] => {
     const found = verdictRefusals(collected(), adj.standard, {
@@ -1727,7 +1740,9 @@ export function applyAdjudication(
       page,
       citations: Array.isArray(from.citations) ? from.citations : [],
       decidedBy: it.decidedBy,
-      harvested: harvestedPages(it),
+      harvested: subjectPages(it),
+      hoverOnly: it.evidence.filter(isHoverOnlyControl).flatMap((e) => [`${e.file}:${e.line}`, ...(e.alsoAt ?? [])]),
+      failing,
     });
     if (found.length) refusals.set(it.criteriaId, [...(refusals.get(it.criteriaId) ?? []), ...found]);
     return found;

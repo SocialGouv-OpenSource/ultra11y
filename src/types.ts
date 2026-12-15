@@ -370,6 +370,7 @@ export type VerdictRefusalCause =
   | "test-unaccounted" // the verdict neither cites evidence for the test nor says why it has no subject
   | "unknown-test" // it names a test the criterion does not have
   | "state-at-rest" // the test is about an interaction, and only the page at rest is cited
+  | "contradicted" // another criterion fails on the very element this one clears
   | "source-only" // the test needs a rendered page, and the audit read none
   | "refuted" // the counter-review withdrew it (src/refute.ts); `detail` is the reviewer's note
   | "untried"; // the counter-review never ruled on it
@@ -740,6 +741,8 @@ export interface RenderSignals {
   /** The loading markers the page still carried when it was captured (SnapshotMeta.loading).
    *  Its findings stand; its silence proves nothing — the content was not there yet. */
   capturedLoading?: string[];
+  /** The address the page was captured at: its query is part of the state it shows. */
+  url?: string;
   /** Computed style by document-order index. Absent when the digest failed verification. */
   styles?: Map<number, StyleEntry>;
   boxes?: Map<number, BoxEntry>;

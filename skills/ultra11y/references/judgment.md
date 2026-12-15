@@ -89,7 +89,12 @@ passés dessus. Le repli confronte donc chaque `C` et chaque `NA` au diagnostic 
 - **Un test qui porte sur une interaction cite ce que l’interaction a montré** : la capture d’un
   état de parcours où une étape a agi, ou une page dont la sonde correspondante a tourné. La page
   au repos ne prouve pas ce qui se passe après un clic ; une sonde lancée n’est pas non plus un
-  test réussi, lisez sa mesure.
+  test réussi, lisez sa mesure. C’est aussi le cas de 12.11 : `tabindex="0"` dans le code ne prouve
+  pas qu’une touche atteint un champ que seul le survol affiche. Une page sans contenu additionnel
+  est un `NA`.
+- **Un même fait ne se lit pas de deux façons.** Un `C` ou un `NA` sur 12.11 est refusé (cause
+  `contradicted`) quand 7.3 est non conforme sur un élément qu’il cite, ou sur un composant que la
+  récolte montre affiché au survol seulement.
 - **Le bon écran.** `viewport` (une largeur en px, facultatif) dit à quelle largeur la preuve a
   été prise ; une capture d’ordinateur ne couvre pas un état mobile.
 - **Un `NA` demande une absence constatée.** Une récolte vide sur une collecte incomplète n’en est
