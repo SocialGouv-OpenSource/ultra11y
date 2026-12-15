@@ -92,6 +92,8 @@ pour chaque page et état, les critères dont les preuves requises n’ont pas �
 
 Le diagnostic qualifie les preuves, jamais les critères : une collecte complète ne vaut pas
 conformité, une preuve manquante ne rend rien non applicable, et une non-conformité démontrée reste.
+C’est en revanche lui que le repli, la contre-vérification et `check` consultent pour refuser un `C`
+ou un `NA` sans preuves, celui du moteur compris (`references/judgment.md`, « Ce qu’un `C` ou un `NA` doit prouver »).
 Il ne porte que sur le périmètre déclaré, pas sur tous les états possibles de la page.
 
 ## Pourquoi un instantané décide plus qu’une capture

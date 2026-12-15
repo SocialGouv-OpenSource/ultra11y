@@ -56,6 +56,7 @@ import { loadPack } from "../src/standards/index.js";
 import { buildTickets } from "../src/tickets/grain.js";
 import { ALL_GRAINS } from "../src/tickets/types.js";
 import type { AuditResult } from "../src/types.js";
+import { withholdClosures } from "../src/verdict-support.js";
 import { buildConformityWorklist, buildWorklist, conformityClaimsFromAudit } from "../src/verify.js";
 
 const DIR = join(import.meta.dirname, "fixtures", "rgaa-golden");
@@ -164,8 +165,6 @@ const KNOWN_GAPS = new Map<string, string>([
   ["trap 8.6-same-title-after-the-query evidence-missing", "#285: the judge is given the title without the state of the page, the query included"],
   ["trap 8.9-empty-paragraph-as-spacer evidence-missing", "#285: the spacer is not in the evidence handed to the judge"],
   ["trap 12.11-choices-on-hover-only evidence-missing", "#285: the checkboxes revealed on hover are not in the evidence handed to the judge"],
-  ["chain truncated-dom-not-applicable", "#242: criteria close as not applicable on the part of the page that was not collected"],
-  ["chain conformity-without-interaction", "#242: 12.11 is accepted as conforming on the citation of a button"],
   ["chain legend-against-grid", "#244: the sheet counts the not applicable twice, and announces a status that its grid never shows"],
   ["chain generic-correction", "#269: an adjudicated defect carries « Address the reported non-conformity. »"],
   ["chain component-grouping", "#268: no ticket groups the defects of one component"],
@@ -368,7 +367,10 @@ describe("RGAA golden grids", () => {
       cpSync(scopeDir(reference, scope), dir, { recursive: true });
       writeFileSync(join(dir, file), edit(readFileSync(join(dir, file), "utf8")));
       const audit = runAudit({ inputs: [dir] });
-      return { audit, reasons: buildCollection(audit, root)?.entries.flatMap((e) => e.reasons) ?? [] };
+      // What `audit` and `scan` do once the run is over: the diagnostic, then the closures it allows.
+      audit.scope.collection = buildCollection(audit, root);
+      withholdClosures(audit);
+      return { audit, reasons: audit.scope.collection?.entries.flatMap((e) => e.reasons) ?? [] };
     }
     const cut = () => damaged("a/donnees", "dom.html", (html) => html.slice(0, html.indexOf("<svg")));
     const whole = () => damaged("a/donnees", "dom.html", (html) => html);

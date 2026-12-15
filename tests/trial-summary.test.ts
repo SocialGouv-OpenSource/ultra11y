@@ -15,6 +15,10 @@ import { main } from "../src/cli.js";
 import { derivePackResults } from "../src/standards/index.js";
 import type { AuditResult, PackCriterionAdjudication } from "../src/types.js";
 import type { VerifyItem } from "../src/verify.js";
+import type { AdjudicationItem } from "../src/adjudicate.js";
+import { PAGES_DIR } from "../src/snapshot.js";
+import { citing } from "./clearing.js";
+import { wholeCapture, writeSnapshot } from "./complete-capture.js";
 
 async function cli(argv: string[]): Promise<{ code: number; out: string; err: string }> {
   const out: string[] = [];
@@ -53,6 +57,7 @@ interface Summary {
   validated: boolean;
 }
 
+const PAGE = join(PAGES_DIR, "page", "dom.html");
 let prev = "";
 let D = "";
 let REPORT = "";
@@ -65,32 +70,37 @@ beforeAll(async () => {
   prev = process.cwd();
   D = realpathSync(mkdtempSync(join(tmpdir(), "u11y-trial-summary-")));
   process.chdir(D);
-  writeFileSync(
-    "page.html",
-    `<!doctype html>
+  // A whole capture: 3.2 is judged on the rendered styles, which a source file does not have (#242).
+  writeSnapshot(
+    D,
+    wholeCapture(
+      "page",
+      `<!doctype html>
 <html>
 <head><title>Page de démonstration</title></head>
 <body><main><h1>Démonstration</h1><img src="demo.png" alt=""></main></body>
 </html>
 `,
+    ),
   );
-  await cli(["audit", "page.html", "--standard", "rgaa", "--lang", "fr", "--out", "audit"]);
+  await cli(["audit", PAGE, "--standard", "rgaa", "--lang", "fr", "--out", "audit"]);
   await cli(["verify", "--manual", "--in", "audit/audit-latest.json", "--standard", "rgaa", "--lang", "fr", "--out", "manual"]);
   const adj = JSON.parse(readFileSync("manual/ADJUDICATE.todo.json", "utf8")) as {
     items: Array<Record<string, unknown> & { criteriaId: string; evidence: Array<Record<string, unknown>> }>;
   };
   const pick = (id: string) => adj.items.find((i) => i.criteriaId === id)!;
   const ev = (id: string) => pick(id).evidence[0]!;
+  const cited = (id: string) => citing(pick(id) as unknown as AdjudicationItem, ev(id));
   adj.items = [
-    { ...pick("8.6"), verdict: "C", justification: "Le titre « Page de démonstration » décrit bien cette page de démonstration.", citations: [ev("8.6")] },
-    { ...pick("1.2"), verdict: "C", justification: "L'image demo.png est décorative sur cette page.", citations: [ev("1.2")] },
-    { ...pick("3.2"), verdict: "C", justification: "Aucune feuille de style : les contrastes sont ceux du navigateur.", citations: [ev("3.2")] },
+    { ...pick("8.6"), verdict: "C", justification: "Le titre « Page de démonstration » décrit bien cette page de démonstration.", citations: cited("8.6") },
+    { ...pick("1.2"), verdict: "C", justification: "L'image demo.png est décorative sur cette page.", citations: cited("1.2") },
+    { ...pick("3.2"), verdict: "C", justification: "Aucune feuille de style : les contrastes sont ceux du navigateur.", citations: cited("3.2") },
     {
       ...pick("1.1"),
       verdict: "NC",
       findings: [
         {
-          file: "page.html",
+          file: PAGE,
           line: 4,
           selector: "img",
           message: "Image porteuse d'information sans alternative textuelle.",

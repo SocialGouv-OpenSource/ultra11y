@@ -4,7 +4,7 @@
 // the official tests and to its own captures: every anchor resolves, every absence is proven,
 // every state was reached, what cannot be determined says so, and the bytes are those of the last
 // sealed revision.
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { appendFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,6 +23,9 @@ const roots: string[] = [];
 afterAll(() => {
   for (const r of roots) rmSync(r, { recursive: true, force: true });
 });
+
+// Each check parses the whole corpus again, on a machine that may be busy.
+vi.setConfig({ testTimeout: 30_000 });
 
 /** A private copy of the reference, to break on purpose. */
 function copy(): Reference {

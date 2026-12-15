@@ -21,6 +21,8 @@ import { main } from "../src/cli.js";
 import { unwrapAudit } from "../src/standards/document.js";
 import { derivePackResults } from "../src/standards/index.js";
 import type { AuditResult, PackAuditResult } from "../src/types.js";
+import type { AdjudicationItem } from "../src/adjudicate.js";
+import { citing } from "./clearing.js";
 
 let root: string;
 beforeEach(() => {
@@ -118,7 +120,7 @@ async function fold(R: string, decide: Record<string, "C" | "manual">) {
       expect(evidence.length).toBeGreaterThan(0); // a cited C grounds against harvested evidence
       it.verdict = "C";
       it.justification = "Vérifié sur la page : l'élément cité porte l'alternative attendue.";
-      it.citations = [evidence[0]];
+      it.citations = citing(it as unknown as AdjudicationItem, evidence[0]!);
     } else {
       it.verdict = "manual";
       it.reason = "undecidable";

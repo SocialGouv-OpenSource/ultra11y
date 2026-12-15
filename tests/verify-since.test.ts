@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { AdjudicationFile } from "../src/adjudicate.js";
+import type { AdjudicationFile, Evidence } from "../src/adjudicate.js";
 import { main } from "../src/cli.js";
 import type { ReviewFile } from "../src/review.js";
 
@@ -116,6 +116,8 @@ describe("verify --manual --since", () => {
       if (it.criteriaId === "6.1") {
         it.verdict = "C";
         it.justification = "L'intitulé « Plan du site » est explicite hors contexte.";
+        // The pre-filled citations name the anchors; which tests they settle is the adjudicator's.
+        for (const c of it.citations as Evidence[]) c.tests = ["6.1.1", "6.1.2", "6.1.3", "6.1.4", "6.1.5"];
       } else {
         it.verdict = "manual";
         it.reason = "undecidable";

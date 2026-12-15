@@ -25,6 +25,8 @@ import type {
   ResidualRisk,
   Severity,
   Status,
+  VerdictRefusal,
+  VerdictSupport,
 } from "./types.js";
 import { SCHEMA_VERSION } from "./types.js";
 import { discover } from "./discover.js";
@@ -77,6 +79,7 @@ import { CAPTURES_DIR, capturesForSources } from "./capture.js";
 import { selectAffected } from "./affected.js";
 import { routePath } from "./routes.js";
 import { toPosix } from "./glob.js";
+import { type EvidenceBase, evidenceBase, humanlySupported, recordedSupport, refusalsText, verdictRefusals } from "./verdict-support.js";
 
 /** Cap on CONTENT CLASSES shown per criterion — not on anchors.
  *
@@ -134,6 +137,10 @@ export interface Evidence {
   alsoAt?: string[];
   /** Page ids this class appears on, when it was harvested from rendered captures. */
   pages?: string[];
+  /** On a CITATION: the numbered tests it settles, and the viewport width it speaks for when that
+   *  is not the capture's own (src/verdict-support.ts). The harvest sets neither. */
+  tests?: string[];
+  viewport?: number;
 }
 
 export type CriterionVerdict = "C" | "NC" | "NA" | "manual" | null;
@@ -166,7 +173,7 @@ export interface AgentFinding {
  *  NO "manual" here, on purpose — an undecided page stays out of the map and keeps the run-wide
  *  verdict, so a page outcome is always C, NC or NA. Keyed by AUDITED PAGE id, and every entry
  *  passes the same fail-closed gate the run-level verdict does. */
-export interface PageVerdict {
+export interface PageVerdict extends VerdictSupport {
   verdict: "C" | "NC" | "NA";
   justification: string;
   citations?: (Evidence | string)[];
@@ -202,7 +209,7 @@ export function pageNotShown(pv: unknown): string[] {
   return raw.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim());
 }
 
-export interface AdjudicationItem {
+export interface AdjudicationItem extends VerdictSupport {
   criteriaId: string;
   automatability: Automatability;
   /** Feedback from an adversarial review that reopened this criterion. It is context for the
@@ -234,6 +241,9 @@ export interface AdjudicationItem {
    *  can report a failure it saw, but it cannot clear what it never looked at. */
   evidenceComplete?: boolean;
   evidenceTruncated?: { shown: number; total: number };
+  /** What the collection is missing for a C or an NA to stand here (#242), said before anyone
+   *  rules. Advisory: the fold works it out again from the audit and the disk. */
+  evidenceGaps?: VerdictRefusal[];
   /** The markup the harvest actually found, as flat tokens (see `Harvested.markup`). Read by
    *  the brief to say which of the criterion's numbered tests the evidence TOUCHES — never to
    *  say which it does not. Derived, so `hydrateAdjudication` restores it with the evidence. */
@@ -333,12 +343,12 @@ export function adjudicationContract(): AdjudicationContract {
     verdicts: [...VERDICTS],
     manualReasons: [...MANUAL_REASON_VALUES],
     requires: {
-      C: "a non-empty justification AND citations[] naming the harvested evidence it cleared (each anchor resolvable and drawn from this criterion's own evidence, and about the same kind of element the harvest recorded there — copy the evidence's own `snippet` rather than retyping the element); a criterion with no harvested evidence cannot be C at all",
-      NA: "a non-empty justification, and citations[] whenever evidence was presented — a criterion whose subject exists NOWHERE in the audited scope is NA, never NC",
+      C: 'a non-empty justification AND citations[] naming the harvested evidence it cleared (each anchor resolvable and drawn from this criterion\'s own evidence, and about the same kind of element the harvest recorded there — copy the evidence\'s own `snippet` rather than retyping the element); a criterion with no harvested evidence cannot be C at all. EVERY numbered test of the criterion is accounted for (#242): each citation names the test(s) it settles in `tests: ["<criterion>.<n>"]` (a single-test criterion needs none), and a test with nothing to bite on is listed in testsNotApplicable: { "<test id>": "<why>" }. The evidence each test needs must have been COLLECTED, whole, on every page and state in scope; a test about an interaction cites the capture of the state that interaction reached, never the page at rest. Otherwise the criterion is manual',
+      NA: "a non-empty justification, and citations[] whenever evidence was presented — a criterion whose subject exists NOWHERE in the audited scope is NA, never NC. An empty harvest only proves an absence when the evidence it searched was collected whole",
       NC: "at least one groundable finding, each naming the `file` it was observed in (an NC with no location is refused as flatly as an uncited C — and a non-conformity that rests on an ABSENCE is still observed on an element of a page, so cite that element) and each citing a normativeRef that resolves against the active standard",
       manual: `a reason ∈ {${MANUAL_REASON_VALUES.join(", ")}}`,
       pages: `optional on any verdict, a still-manual one included (#231: the run-wide row stays open, the pages it could settle are settled): PER-PAGE OUTCOMES (#197), keyed by AUDITED PAGE id — { "<page id>": { verdict: "C" | "NC" | "NA", justification, citations?, findings?, notShownHere? } }. Each page verdict passes the SAME gate as the run-level one (justification and citations for a C/NA, groundable findings each citing a test of this criterion for an NC), scoped to THAT page: every citation and finding names the page's own capture (.ultra11y/pages/<id>/dom.html) or a source the page declares — a verdict settled on another page's evidence covers only that other page. It must agree with the run-wide verdict: a page NC only under a run-wide NC, a page C never under a run-wide NA, and no page C/NA where a run-wide NC finding sits unless its defect is NOT shown on that page (a journey state where the error is not displayed) and the page names it in notShownHere: ["file:line"], and no page NC under a still-manual verdict. A page NA on a page carrying none of the criterion's evidence still grounds the absence: it cites the page's own capture at the element searched (its <main>), unless the engine's per-page census already proves the subject absent there. A page left unnamed keeps the run-wide verdict; there is no per-page "manual" — a page you cannot decide stays out of the map. Pack standards only: the WCAG core has no page grid of its own`,
-      human: `decidedBy "human" (a human auditor's verdict, instead of the default "agent") requires auditor: { name, organisation? } — the same evidence gate applies, and the verdict is reported under the auditor's name`,
+      human: `decidedBy "human" (a human auditor's verdict, instead of the default "agent") requires auditor: { name, organisation? } — the same evidence gate applies, and the verdict is reported under the auditor's name. That auditor may rule beyond what was collected by stating what they observed themselves in complementaryEvidence (a screen reader run, a keyboard pass): it supports their verdict and leaves the collection as incomplete as it is. From an agent it counts for nothing`,
       recommendations: RECOMMENDATION_SHAPE,
       severity: `on every NC finding: ${(Object.entries(SEVERITY_RUBRIC) as [string, { en: string }][]).map(([k, v]) => `${k} = ${v.en}`).join("; ")}. One defect at one anchor keeps ONE severity, the highest, even when two criteria cite it; a recommendation is always mineur`,
     },
@@ -808,6 +818,8 @@ function worklistItems(
         return {
           ...item,
           ...(pc.status === "manual" && pc.justification?.match(/Contre-expertise\s*:/i) ? { previousReview: pc.justification } : {}),
+          // What the gate refused last time is said again: the next pass must not repeat it.
+          ...(pc.refusals?.length ? { evidenceGaps: pc.refusals } : {}),
           ...(candidates.length > item.evidence.length
             ? {
                 evidence: candidates,
@@ -831,6 +843,36 @@ function worklistItems(
     .map((r: ResidualRisk) =>
       blankItem(r.criteriaId, r.automatability, scTitle(r.criteriaId) ?? undefined, harvestSubjects(subjectsForSc(r.criteriaId), docs), limits),
     );
+}
+
+/** The captured pages and states a criterion's evidence was harvested from. */
+const harvestedPages = (it: Pick<AdjudicationItem, "evidence">): Set<string> =>
+  new Set(it.evidence.flatMap((e) => [e.file, ...(e.alsoAt ?? []).map((a) => a.slice(0, a.lastIndexOf(":")))].flatMap((f) => pageOfDoc(f) ?? [])));
+
+/** Say on each item, BEFORE anyone rules, what the collection lacks for a clearing verdict to stand
+ *  (#242): the best possible one — every anchor cited for every test — is put to the same gate the
+ *  fold asks. Advisory, and worth saying early: a model paid to clear it would be paid for nothing. */
+export function withEvidenceGaps(
+  items: AdjudicationItem[],
+  audit: AuditResult,
+  opts: { standard: StandardId; cwd?: string; scope?: AdjudicationScope },
+): AdjudicationItem[] {
+  const base = evidenceBase(
+    audit,
+    opts.cwd,
+    items.flatMap((it) => [...harvestedPages(it)]),
+    scopedPageFilter(opts.scope),
+  );
+  return items.map((it) => {
+    const { evidenceGaps: _last, ...item } = it;
+    const gaps = verdictRefusals(base, opts.standard, {
+      criterion: it.criteriaId,
+      verdict: it.evidence.length ? "C" : "NA",
+      citations: it.evidence.map((e) => ({ ...e, tests: it.testIds })),
+      harvested: harvestedPages(it),
+    });
+    return gaps.length ? { ...item, evidenceGaps: gaps } : item;
+  });
 }
 
 /** The harvested evidence behind ARBITRARY criteria — including ones a prior fold already
@@ -1192,6 +1234,8 @@ export interface ApplyAdjudicationResult {
    *  « to assess » and keep `ok` false — the fold is incomplete — but they are named apart.
    *  In strict mode they are also carried in `issues`, since a gap still voids the whole fold. */
   notInWorklist: string[];
+  /** Every C or NA — a criterion's or one page's — the collected evidence does not support (#242). */
+  refusals: VerdictRefusal[];
   grounding: GroundingSummary;
   /** Anchors this fold charged as NC under several criteria (`duplicateCharges`), each naming
    *  the severities it got and the single one the rubric keeps. A WARNING: nothing was refused
@@ -1653,6 +1697,32 @@ export function applyAdjudication(
     const wcag = getCriterion(loadPack(adj.standard), criteriaId)?.wcag ?? [];
     return subjectsAbsent(subjectsForPackCriterion(adj.standard, criteriaId, wcag), new Set(seen));
   };
+  // IS A C OR AN NA SUPPORTED BY WHAT WAS COLLECTED (#242)? Asked of src/verdict-support.ts, of the
+  // evidence as it is on disk now; memoised, since a file of `manual` and NC never asks.
+  let evidenceCache: EvidenceBase | undefined;
+  const collected = (): EvidenceBase =>
+    (evidenceCache ??= evidenceBase(
+      audit,
+      opts.cwd,
+      adj.items.filter((it) => open.has(it.criteriaId)).flatMap((it) => [...harvestedPages(it)]),
+      scopedPageFilter(scoped),
+    ));
+  const refusals = new Map<string, VerdictRefusal[]>();
+  const unsupported = (it: AdjudicationItem, verdict: "C" | "NA", from: AdjudicationItem | PageVerdict, page?: string): VerdictRefusal[] => {
+    const found = verdictRefusals(collected(), adj.standard, {
+      ...recordedSupport(from),
+      criterion: it.criteriaId,
+      verdict,
+      page,
+      citations: Array.isArray(from.citations) ? from.citations : [],
+      decidedBy: it.decidedBy,
+      harvested: harvestedPages(it),
+    });
+    if (found.length) refusals.set(it.criteriaId, [...(refusals.get(it.criteriaId) ?? []), ...found]);
+    return found;
+  };
+  const unsupportedText = (verdict: string, found: VerdictRefusal[]): string =>
+    `the collected evidence does not support a ${verdict} — ${refusalsText(found, "en")}`;
   for (const it of adj.items) {
     // A surplus verdict is already blamed above (« not open for adjudication ») and the fold
     // below records nothing for it. Gating it further would read `it.evidence` — which
@@ -1703,7 +1773,7 @@ export function applyAdjudication(
         // criterion's own tests, from a rendered capture or by hand. An accepted NA is not the
         // end of it: it cites nothing, so `verify` puts it on trial as an UNCITED claim
         // (buildConformityWorklist) unless the engine itself proved the subject absent.
-        if (v === "C") {
+        if (v === "C" && !humanlySupported(it)) {
           blame(
             it.criteriaId,
             `criterion ${it.criteriaId}: a C verdict needs evidence to cite, and none was harvested for this criterion — record "manual" (reason "undecidable"); "NA" only if the scope provably contains nothing the criterion is about — an uncited NA is put on trial by verify`,
@@ -1728,6 +1798,8 @@ export function applyAdjudication(
       } else if (cites.length > 0) {
         for (const c of cites) gateCitation(it.criteriaId, `criterion ${it.criteriaId}`, it.evidence, c);
       }
+      const gaps = unsupported(it, v, it);
+      if (gaps.length) blame(it.criteriaId, `criterion ${it.criteriaId}: ${unsupportedText(v, gaps)}`);
     } else if (v === "NC") {
       if (!it.findings || it.findings.length === 0)
         blame(
@@ -1909,6 +1981,9 @@ export function applyAdjudication(
           // THE PAGE'S EVIDENCE: the anchors of this criterion (representatives or `alsoAt`
           // siblings) that sit on this page. It decides what a page C/NA must cite.
           const onPage = (file: string): boolean => fileOnPage(canonicalEvidenceFile(file), page) || fileOnPage(file, page);
+          // A state of the page is the page in another state (#232): what an interaction showed
+          // there is this page's evidence for the tests that are about it.
+          const onItsStates = (file: string): boolean => auditPages.get(snapshotPageId(file) ?? "")?.parent === pageId;
           const pageEvidence = it.evidence.filter(
             (e) => onPage(e.file) || (e.alsoAt ?? []).some((a) => a.lastIndexOf(":") > 0 && onPage(a.slice(0, a.lastIndexOf(":")))),
           );
@@ -1949,7 +2024,7 @@ export function applyAdjudication(
                   : `${subject}: a NA verdict on a page with evidence must cite it`,
               );
             for (const c of pageCites) {
-              if (!onPage(c.file)) {
+              if (!onPage(c.file) && !onItsStates(c.file)) {
                 blame(
                   it.criteriaId,
                   `${subject}: citation ${c.file}:${c.line} is not this page's evidence — a page outcome cites page ${pageId}'s capture or a source it declares; a verdict settled on another page's evidence covers only that other page`,
@@ -1957,6 +2032,18 @@ export function applyAdjudication(
                 continue;
               }
               gateCitation(it.criteriaId, subject, it.evidence, c);
+            }
+            const gaps = unsupported(it, pageV, rawPv as PageVerdict, pageId);
+            if (gaps.length) {
+              const issue = `${subject}: ${unsupportedText(pageV, gaps)}`;
+              // UNDER AN NC THE FAILURE STANDS, and only this page stays open: dropping a proven
+              // defect because another page could not be cleared would lose the one thing the
+              // evidence does establish. The same for a still-manual row. The page leaves the
+              // verdict itself, so that no ledger replays it.
+              if (v === "NC" || v === "manual") {
+                issues.push(issue);
+                delete (rawPages as Record<string, unknown>)[pageId];
+              } else blame(it.criteriaId, issue);
             }
           } else {
             if (!justification) blame(it.criteriaId, `${subject}: an NC verdict on a page requires a justification`);
@@ -2043,6 +2130,7 @@ export function applyAdjudication(
       rejected: 0,
       rejectedCriteria: [],
       notInWorklist,
+      refusals: [...refusals.values()].flat(),
       grounding,
     };
   }
@@ -2054,6 +2142,7 @@ export function applyAdjudication(
   const rejectedSet = notFolded;
   const rejectedWhy = (id: string) =>
     expected[id] ?? (gapIssues.has(id) ? residualNotInWorklistReason() : residualRejectedReason(itemIssues.get(id)?.[0] ?? "refused by the gate"));
+  const refusedFor = (id: string): { refusals?: VerdictRefusal[] } => (refusals.has(id) ? { refusals: refusals.get(id)! } : {});
   const complete = issues.length === 0 && notInWorklist.length === 0;
 
   // Apply: clone the audit, update the decided criteria + append agent findings.
@@ -2082,6 +2171,7 @@ export function applyAdjudication(
           reason: "undecidable",
           justification: rejectedWhy(it.criteriaId),
           findings: [],
+          ...refusedFor(it.criteriaId),
         });
         continue;
       }
@@ -2096,6 +2186,7 @@ export function applyAdjudication(
           ...ruledBy(it),
           // #231: the pages it could settle, each re-gated above; the run-wide row stays open.
           ...recordedPages(it),
+          ...refusedFor(it.criteriaId),
         });
         continue;
       }
@@ -2106,10 +2197,11 @@ export function applyAdjudication(
       decided.push({
         id: it.criteriaId,
         status: it.verdict as Status,
-        ...(it.verdict === "C" || it.verdict === "NA" ? { justification: it.justification.trim(), ...citationsOf(it) } : {}),
+        ...(it.verdict === "C" || it.verdict === "NA" ? { justification: it.justification.trim(), ...citationsOf(it), ...recordedSupport(it) } : {}),
         findings: [...fs, ...recs],
         ...ruledBy(it),
         ...recordedPages(it),
+        ...refusedFor(it.criteriaId),
       });
     }
     // An OPEN criterion the file never mentioned — a coverage gap, or one the caller declared
@@ -2156,6 +2248,7 @@ export function applyAdjudication(
       rejected: rejectedCriteria.length,
       rejectedCriteria,
       notInWorklist,
+      refusals: [...refusals.values()].flat(),
       grounding,
       ...chargedTwice(newFindings),
     };
@@ -2164,7 +2257,12 @@ export function applyAdjudication(
   for (const it of adj.items) {
     const c = critById.get(it.criteriaId);
     if (!c) continue; // an item for a non-residual criterion — ignore (coverage already gated)
-    if (rejectedSet.has(it.criteriaId)) continue; // refused: the criterion keeps its `manual` status
+    if (!rejectedSet.has(it.criteriaId) || refusals.has(it.criteriaId)) delete c.refusals;
+    if (!rejectedSet.has(it.criteriaId)) delete c.withheld;
+    if (rejectedSet.has(it.criteriaId)) {
+      Object.assign(c, refusedFor(it.criteriaId)); // refused: the criterion keeps its `manual` status
+      continue;
+    }
     if (it.verdict === "manual") {
       c.status = "manual";
       stampRuledBy(c, it);
@@ -2186,6 +2284,8 @@ export function applyAdjudication(
       const cites = citationsOf(it);
       if (cites.citations) c.citations = cites.citations;
       else delete c.citations;
+      delete c.complementaryEvidence;
+      Object.assign(c, recordedSupport(it));
     }
     if (it.verdict === "NC") {
       const fs: Finding[] = it.findings.map((f) => agentFinding(it.criteriaId, f));
@@ -2234,6 +2334,7 @@ export function applyAdjudication(
     rejected: rejectedCriteria.length,
     rejectedCriteria,
     notInWorklist,
+    refusals: [...refusals.values()].flat(),
     grounding,
     ...chargedTwice(newFindings),
   };
@@ -2336,7 +2437,15 @@ function citesRecord(cs: readonly (Evidence | string)[]): { citations?: Criterio
   const cites = cs
     .map((c) => (typeof c === "string" ? readCitation(c) : c))
     .filter((c): c is Evidence => c !== null && c !== undefined)
-    .map(({ file, line, selector, snippet, note }) => ({ file, line, selector, snippet, ...(note ? { note } : {}) }));
+    .map(({ file, line, selector, snippet, note, tests, viewport }) => ({
+      file,
+      line,
+      selector,
+      snippet,
+      ...(note ? { note } : {}),
+      ...(tests?.length ? { tests } : {}),
+      ...(viewport !== undefined ? { viewport } : {}),
+    }));
   return cites.length ? { citations: cites } : {};
 }
 
@@ -2383,7 +2492,7 @@ function recordedPages(it: AdjudicationItem): { pages?: Record<string, PackPageA
     out[pageId] = {
       status,
       ...(justification ? { justification } : {}),
-      ...(status === "NC" ? (fs.length ? { findings: fs } : {}) : { ...citesRecord(Array.isArray(pv.citations) ? pv.citations : []) }),
+      ...(status === "NC" ? (fs.length ? { findings: fs } : {}) : { ...citesRecord(Array.isArray(pv.citations) ? pv.citations : []), ...recordedSupport(pv) }),
       ...(notShownHere.length ? { notShownHere } : {}),
     };
   }
@@ -2578,7 +2687,7 @@ const T = {
     intro:
       "Pour CHAQUE critère, lisez les évidences ci-dessous (extraites de la source auditée) et attribuez un verdict dans `ADJUDICATE.todo.json` (champ `verdict`) :",
     verdicts: [
-      "- `C` — conforme (renseignez `justification` ET `citations[]` : les évidences que vous avez levées, `file`/`line` recopiés depuis la liste du critère) ;",
+      '- `C` — conforme (renseignez `justification` ET `citations[]` : les évidences que vous avez levées, `file`/`line` recopiés depuis la liste du critère, chacune nommant dans `tests[]` les tests numérotés qu\'elle établit — `["7.5.1"]`). Chaque test du critère doit être couvert, ou déclaré sans objet avec son motif dans `testsNotApplicable` (`{ "7.5.2": "…" }`). Un test qui porte sur une interaction cite la capture de l\'état atteint, jamais la page au repos ; une preuve non collectée laisse le critère `manual` ;',
       "- `NC` — non conforme (ajoutez au moins un `findings[]` : file/line/message, avec un `snippet` groundable ET un `normativeRef` citant le test précis échoué) ;",
       "- `NA` — non applicable (renseignez `justification` ; si des évidences sont présentées, citez-les aussi dans `citations[]` pour dire lesquelles sortent du périmètre) ;",
       "- `manual` — indécidable statiquement (renseignez `reason` : `needs-rendered-dom` → `scan`, ou `undecidable`) ;",
@@ -2610,6 +2719,8 @@ const T = {
       "> **STATUER PAGE PAR PAGE.** Une évidence représente une CLASSE de contenu : le même élément rendu sur plusieurs pages n'est listé qu'une fois. Sa mention `sur …` donne chaque page où la classe apparaît, sous la forme `<id>:<ligne>`. Un verdict de page cite la capture de CETTE page : `file` = `.ultra11y/pages/<id>/dom.html`, `line` = la ligne indiquée, `snippet` omis ou recopié de la représentante (même contenu). Une page absente de la mention `sur …` ne porte pas cette classe. `aussi en` liste les autres occurrences hors capture (la source).",
     absenceRule:
       "> **UNE NC EN FORME D'ABSENCE S'ANCRE QUAND MÊME.** « Il n'y a pas de second système de navigation », « il n'y a pas de moteur de recherche », « aucun message d'erreur ne suggère le format attendu » : une absence se CONSTATE quelque part. Citez l'élément et la page où vous l'avez constatée — le `<nav>`, le `<header>`, le formulaire — avec son `file`, sa `line` et son `snippet`. Une NC sans `file` est refusée aussi sûrement qu'un `C` sans citations. Et si le sujet du critère n'existe nulle part dans le périmètre audité, le verdict n'est pas `NC` : c'est `NA`, avec sa justification.",
+    gaps: (why: string): string =>
+      `> **PREUVES INSUFFISANTES POUR UN \`C\` OU UN \`NA\`** — ${why}. Une NC constatée reste recevable ; à défaut, \`manual\` (\`undecidable\`). Un \`C\` serait refusé par le pli.`,
     incomplete: "LECTURE INCOMPLÈTE — un « C » sera refusé sur ce critère",
     // WHAT AN EMPTY HARVEST MAY BE ANSWERED WITH, said outright.
     //
@@ -2664,7 +2775,7 @@ const T = {
     title: "# Criteria adjudication (ultra11y)",
     intro: "For EACH criterion, read the evidence below (harvested from the audited source) and set a verdict in `ADJUDICATE.todo.json` (field `verdict`):",
     verdicts: [
-      "- `C` — conformant (fill `justification` AND `citations[]`: the evidence you cleared, `file`/`line` copied from the criterion's own list);",
+      '- `C` — conformant (fill `justification` AND `citations[]`: the evidence you cleared, `file`/`line` copied from the criterion\'s own list, each naming in `tests[]` the numbered tests it settles — `["7.5.1"]`). Every test of the criterion is covered, or declared without a subject with its reason in `testsNotApplicable` (`{ "7.5.2": "…" }`). A test about an interaction cites the capture of the state it reached, never the page at rest; evidence that was not collected leaves the criterion `manual`;',
       "- `NC` — non-conformant (add at least one `findings[]`: file/line/message, with a groundable `snippet` AND a `normativeRef` citing the precise failed test);",
       "- `NA` — not applicable (fill `justification`; when evidence is presented, cite it too in `citations[]` to say which items are out of scope);",
       "- `manual` — not statically decidable (fill `reason`: `needs-rendered-dom` → `scan`, or `undecidable`);",
@@ -2696,6 +2807,8 @@ const T = {
       "> **RULING PAGE BY PAGE.** An evidence line stands for a content CLASS: the same element rendered on several pages is listed once. Its `on …` mention gives every page the class appears on, as `<id>:<line>`. A page verdict cites THAT page's capture: `file` = `.ultra11y/pages/<id>/dom.html`, `line` = the line given, `snippet` omitted or copied from the representative (same content). A page missing from the `on …` mention does not carry that class. `also at` lists the other occurrences outside the captures (the source).",
     absenceRule:
       "> **AN NC SHAPED LIKE AN ABSENCE STILL HAS TO BE ANCHORED.** « There is no second navigation system », « there is no search engine », « no error message suggests the expected format »: an absence is OBSERVED somewhere. Cite the element and the page you observed it on — the `<nav>`, the `<header>`, the form — with its `file`, `line` and `snippet`. An NC with no `file` is refused exactly as surely as a `C` with no citations. And when the criterion's subject exists nowhere in the audited scope, the verdict is not `NC`: it is `NA`, with its justification.",
+    gaps: (why: string): string =>
+      `> **NOT ENOUGH EVIDENCE FOR A \`C\` OR AN \`NA\`** — ${why}. An observed NC still stands; failing that, \`manual\` (\`undecidable\`). The fold would refuse a \`C\`.`,
     incomplete: "INCOMPLETE READING — a C will be refused on this criterion",
     none: '**NO EVIDENCE WAS HARVESTED FOR THIS CRITERION.** A `C` will be REFUSED here however good the justification: the gate requires at least one citation and there is nothing to cite. Two answers are accepted, and they say different things — `NA`: nothing in the audited scope is concerned (no script, no document, no component of that kind); `manual` with `reason: "undecidable"`: the subject may exist, but nothing here lets you see it.',
     questions: "To verify manually",
@@ -2780,10 +2893,13 @@ const ADJUDICATION_REF_TEXT = {
       "the criterion mapped onto it, and the standard's own text prevails.",
       "",
       "It is the same dataset `verify --manual` loads into `ADJUDICATE.md`, so the worklist and",
-      "this page can never disagree. Three rules govern every verdict:",
+      "this page can never disagree. Four rules govern every verdict:",
       "",
       "- **A non-conformity must cite a normative test that resolves** — one of the criterion's",
       "  numbered tests; `verify --apply` rejects a `normativeRef` that does not exist.",
+      "- **A conformity answers for every test** — a citation naming it in `tests`, or the reason it has",
+      "  no subject in `testsNotApplicable` — on evidence that was collected, for that page and state. A",
+      "  page at rest never proves an interaction, and an empty harvest never proves an absence.",
       "- **A good practice with no failing test is a recommendation**, not a non-conformity — it",
       "  never flips a criterion, never enters the conformance rate.",
       "- **A decided verdict may settle each page of the audit** (#197): an optional `pages` map",
@@ -2829,10 +2945,14 @@ const ADJUDICATION_REF_TEXT = {
       "large que le critère qui lui est rattaché, et le texte du référentiel prime.",
       "",
       "C’est le même jeu de données que `verify --manual` charge dans `ADJUDICATE.md` : la liste de",
-      "travail et cette page ne peuvent jamais diverger. Trois règles gouvernent chaque verdict :",
+      "travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaque verdict :",
       "",
       "- **Une non-conformité doit citer un test normatif qui se résout** — l’un des tests numérotés",
       "  du critère ; `verify --apply` rejette un `normativeRef` qui n’existe pas.",
+      "- **Une conformité répond de chaque test** — une citation qui le nomme dans `tests`, ou le motif",
+      "  pour lequel il est sans objet dans `testsNotApplicable` — sur des preuves collectées, pour cette",
+      "  page et cet état. Une page au repos ne prouve jamais une interaction, ni une récolte vide une",
+      "  absence.",
       "- **Une bonne pratique sans test en échec est une recommandation**, pas une non-conformité — elle",
       "  ne fait jamais basculer un critère et n’entre jamais dans le taux de conformité.",
       "- **Un verdict peut statuer sur chaque page de l’audit** (#197) : une table `pages`",
@@ -3253,6 +3373,7 @@ function criterionSections(
         "",
       );
     }
+    if (it.evidenceGaps?.length) out.push("", s.gaps(refusalsText(it.evidenceGaps, lang, 3)), "");
     if (it.signals?.length) {
       out.push(
         "",
@@ -3610,7 +3731,7 @@ const CITATION_SNIPPET_MAX = 120;
 
 export function slimAdjudicationItems(items: AdjudicationItem[]): AdjudicationItem[] {
   return items.map((it) => {
-    const { evidence: _evidence, evidenceTruncated: _truncated, ...rest } = it;
+    const { evidence: _evidence, evidenceTruncated: _truncated, evidenceGaps: _gaps, ...rest } = it;
     // THE CITATIONS ARRIVE FILLED IN.
     //
     // This file is the only one a CI adjudicator writes, and it used to arrive with no evidence

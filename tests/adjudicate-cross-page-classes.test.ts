@@ -13,7 +13,7 @@
 //
 // It also pins the subject restrictions the same issue found: 1.3 is about images and nothing
 // else, 9.1 about the heading outline and not the form labels.
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -25,6 +25,8 @@ import { parseHtml } from "../src/parse/html.js";
 import { attributePages } from "../src/pages.js";
 import { PAGES_DIR } from "../src/snapshot.js";
 import type { AuditResult, PageScope } from "../src/types.js";
+import { citing } from "./clearing.js";
+import { wholeCapture, writeSnapshot } from "./complete-capture.js";
 
 const NAV = (links: string[]) => `<nav aria-label="Principale">${links.map((l) => `<a href="/${l}">${l}</a>`).join("")}</nav>`;
 const page = (title: string, nav: string) =>
@@ -47,8 +49,7 @@ const PAGES: Record<string, string> = {
   c: page("C", NAV(["contact", "aide"])),
 };
 for (const [id, html] of Object.entries(PAGES)) {
-  mkdirSync(join(root, PAGES_DIR, id), { recursive: true });
-  writeFileSync(join(root, PAGES_DIR, id, "dom.html"), html);
+  writeSnapshot(root, wholeCapture(id, html));
 }
 const capture = (id: string) => join(root, PAGES_DIR, id, "dom.html");
 
@@ -122,16 +123,24 @@ describe("repeated blocks are classed by content, not by page (#222)", () => {
           schemaVersion: 2,
           standard: "rgaa",
           auditDate: "2026-11-25",
-          items: [{ ...it122, verdict: "C", justification: "même ordre partout sauf c", citations: it122.evidence, pages } as unknown as AdjudicationItem],
+          items: [
+            {
+              ...it122,
+              verdict: "C",
+              justification: "même ordre partout sauf c",
+              citations: citing(it122, ...it122.evidence),
+              pages,
+            } as unknown as AdjudicationItem,
+          ],
         } as AdjudicationFile,
         { cwd: root },
       );
-    const ok = fold({ b: { verdict: "C", justification: "en-tête identique", citations: [sibling("b")] } });
+    const ok = fold({ b: { verdict: "C", justification: "en-tête identique", citations: citing(it122, sibling("b")) } });
     expect(
       ok.issues.filter((i) => i.includes("12.2")),
       ok.issues.join("\n"),
     ).toEqual([]);
-    const crossed = fold({ b: { verdict: "C", justification: "en-tête identique", citations: [sibling("a")] } });
+    const crossed = fold({ b: { verdict: "C", justification: "en-tête identique", citations: citing(it122, sibling("a")) } });
     expect(
       crossed.issues.some((i) => i.includes("12.2, page b") && /not this page.s evidence/.test(i)),
       crossed.issues.join("\n"),

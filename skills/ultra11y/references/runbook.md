@@ -173,6 +173,11 @@ couverture complète.
   garde-fou a refusé porte sa raison dans sa propre justification ; c’est presque toujours un
   brief qui n’a jamais énoncé la règle, ou une collecte sans ancre sur le sujet du critère —
   pas un modèle qui a abandonné.
+- **Un `C` est refusé faute de preuves.** Le motif nomme le test, la page, l’état et la cause
+  (annexe D du rapport, `refusals` dans l’audit). Complétez la collecte (`scan` à nouveau, un
+  parcours pour une interaction jamais jouée), régénérez la liste et repliez. Dans un
+  registre antérieur à cette règle, le `C` d’un critère à plusieurs tests ne dit pas lesquels il
+  établit : il ne se rejoue plus, et le critère est à arbitrer de nouveau.
 - **Le registre se rejoue comme périmé.** Son empreinte couvre les preuves que la collecte a
   LUES SUR LE DISQUE. `scan --merge` reporte désormais les entrées des instantanés de page
   dans cette collecte, et les chemins des instantanés ne dépendent pas du checkout. Une

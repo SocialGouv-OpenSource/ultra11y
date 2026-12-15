@@ -16,10 +16,14 @@ C’est un complément pour mener l’examen : un critère de succès pose souve
 large que le critère qui lui est rattaché, et le texte du référentiel prime.
 
 C’est le même jeu de données que `verify --manual` charge dans `ADJUDICATE.md` : la liste de
-travail et cette page ne peuvent jamais diverger. Trois règles gouvernent chaque verdict :
+travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaque verdict :
 
 - **Une non-conformité doit citer un test normatif qui se résout** — l’un des tests numérotés
   du critère ; `verify --apply` rejette un `normativeRef` qui n’existe pas.
+- **Une conformité répond de chaque test** — une citation qui le nomme dans `tests`, ou le motif
+  pour lequel il est sans objet dans `testsNotApplicable` — sur des preuves collectées, pour cette
+  page et cet état. Une page au repos ne prouve jamais une interaction, ni une récolte vide une
+  absence.
 - **Une bonne pratique sans test en échec est une recommandation**, pas une non-conformité — elle
   ne fait jamais basculer un critère et n’entre jamais dans le taux de conformité.
 - **Un verdict peut statuer sur chaque page de l’audit** (#197) : une table `pages`

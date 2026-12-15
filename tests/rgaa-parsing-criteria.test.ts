@@ -24,6 +24,7 @@ import { classifySc, validatePack } from "../src/standards/validate.js";
 import { derivePackResults, getCriterion, loadPack } from "../src/standards/index.js";
 import { buildWorklist, formatWorklist, writeWorklist } from "../src/verify.js";
 import type { AuditResult, PageScope } from "../src/types.js";
+import { citing } from "./clearing.js";
 
 const roots: string[] = [];
 const tmp = (): string => {
@@ -167,7 +168,7 @@ describe("8.1 and 8.2 are decided independently on every surface", () => {
         const ruled = items.map((i): AdjudicationItem => {
           if (i.criteriaId !== id) return i;
           expect(i.evidence.length, `${id} reaches the adjudicator with evidence`).toBeGreaterThan(0);
-          return { ...i, verdict: "C", justification: "vérifié sur la capture", citations: [i.evidence[0]!] } as AdjudicationItem;
+          return { ...i, verdict: "C", justification: "vérifié sur la capture", citations: citing(i, i.evidence[0]!) } as AdjudicationItem;
         });
         const folded = applyAdjudication(
           audit,

@@ -15,6 +15,7 @@ import { conformityStatus, runTally } from "../src/conformity.js";
 import { automaticPassRate } from "../src/rates.js";
 import { jsonRates } from "../src/report.js";
 import { derivePackResults } from "../src/standards/index.js";
+import { citing, markupDecides } from "./clearing.js";
 
 const BAD = new URL("./fixtures/non-conforming/bad.html", import.meta.url).pathname;
 const dir = mkdtempSync(join(tmpdir(), "u11y-fold-rates-"));
@@ -47,8 +48,8 @@ describe("verify --apply --json", () => {
     const input = join(dir, "audit.json");
     writeFileSync(input, JSON.stringify(audit));
     const items = buildAdjudicationWorklist(audit, { standard: "rgaa" })
-      .filter((i) => !i.signals?.length && i.evidence.length && i.evidenceComplete !== false)
-      .map((i) => ({ ...i, verdict: "C", justification: "vérifié sur le code", citations: [i.evidence[0]!] }) as AdjudicationItem);
+      .filter((i) => !i.signals?.length && i.evidence.length && i.evidenceComplete !== false && markupDecides(i))
+      .map((i) => ({ ...i, verdict: "C", justification: "vérifié sur le code", citations: citing(i, i.evidence[0]!) }) as AdjudicationItem);
     expect(items.length).toBeGreaterThan(0);
     const adjudication = join(dir, "adjudication.json");
     writeFileSync(adjudication, JSON.stringify({ tool: "ultra11y", kind: "adjudication", schemaVersion: 2, standard: "rgaa", auditDate: audit.date, items }));

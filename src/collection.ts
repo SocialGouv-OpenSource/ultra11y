@@ -79,7 +79,7 @@ const EXPECTED = [
 const FLASH = "media:flash";
 
 /** The file an evidence name is read from: a fault of the file is a fault of all it holds. */
-const fileOf = (artefact: string): string =>
+export const fileOf = (artefact: string): string =>
   artefact.startsWith("probe:") ? "probes.json" : artefact === FLASH ? "media.json" : artefact === "doctype" ? "meta.json" : artefact;
 
 const CUT_SHORT = /within \d+ ?ms|time[ds]?[ -]?out|\bbudget of\b/i;
@@ -464,7 +464,7 @@ export function outdatedPages(audit: AuditResult): Set<string> {
 // ---- what a test needs ------------------------------------------------------------------------
 
 /** A state reached by acting on the page — the one thing no digest of a page at rest replaces. */
-const INTERACTION = "interaction";
+export const INTERACTION = "interaction";
 
 /** The tests whose evidence the harvest subjects do not say: what only an interaction shows, and
  *  what is judged on the rendered picture. Keyed by standard; a pack with no entry of its own
@@ -529,6 +529,15 @@ export function requiredEvidence(standard: StandardId, test: string): string[] |
   // A test the pack settles on the markup alone needs the markup — and the probe its criterion
   // is measured by, when there is one: RGAA 10.12.1 is « static » for its NC, never for a C.
   return [...new Set(["dom.html", ...(staticTest ? needs.filter((x) => x.startsWith("probe:")) : needs), ...also])];
+}
+
+/** The evidence a criterion's SUBJECT is looked for in. An empty harvest over it says the subject
+ *  is not there; what else its tests need is about judging it, and has nothing to judge then. */
+export function harvestEvidence(standard: StandardId, criterion: string): string[] {
+  const subjects = isCore(standard)
+    ? subjectsForSc(criterion)
+    : subjectsForPackCriterion(standard, criterion, getCriterion(loadPack(standard), criterion)?.wcag ?? []);
+  return [...new Set(["dom.html", ...subjects.flatMap(evidenceOfSubject)])];
 }
 
 export interface CollectionQuery {
@@ -633,6 +642,9 @@ export function collectionFor(audit: AuditResult, q: CollectionQuery): Collectio
     evidence: [...used].flatMap((e) => (e.evidence ? [e.evidence] : [])),
   };
 }
+
+/** A reason code in words, for whoever else reports one (src/verdict-support.ts). */
+export const collectionReasonLabel = (code: CollectionReasonCode, lang: Lang): string => L[lang].code[code];
 
 // ---- in words -----------------------------------------------------------------------------------
 

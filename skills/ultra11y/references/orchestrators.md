@@ -59,10 +59,12 @@ $ENGINE verify --manual --in "$RUN/audit-latest.json" --out "$RUN" --json
 #    re-hydrates the evidence from the audit, so a verdicts-only file is accepted. An agent
 #    WITH a shell (a Claude Code, Codex or OpenCode session) fills ADJUDICATE.todo.json in place instead — one
 #    file or the other, never both. Each `citations[]` entry is { file, line, selector,
-#    snippet } copied from the criterion's own evidence (references/judgment.md).
+#    snippet, tests } copied from the criterion's own evidence, `tests` being the numbered tests
+#    the anchor settles (references/judgment.md).
 
 # 4. FOLD — partial by default: every verdict the gate accepts lands, every refusal is named
-#    in `rejectedCriteria[]` / `issues[]`, and a criterion absent from the file — a coverage
+#    in `rejectedCriteria[]` / `issues[]` (a want of collected evidence also in `refusals[]`:
+#    criterion, tests, page, state, cause), and a criterion absent from the file — a coverage
 #    gap, not a refusal — is named apart in `notInWorklist[]` and stays to assess. A verdict for a criterion a previous fold already decided is refused too
 #    (« not open for adjudication »), so re-applying a file on the written-back audit is safe.
 #    Exit 0 only when the gate refused nothing. Any refusal exits 1: the accepted verdicts
@@ -133,7 +135,7 @@ lire le code source d’ultra11y :
     "manualReasons": ["needs-rendered-dom", "undecidable"],
     "requires": {
       "C":  "a non-empty justification AND citations[] naming the harvested evidence it cleared …",
-      "NA": "a non-empty justification",
+      "NA": "a non-empty justification, and an absence the collected evidence shows …",
       "NC": "at least one groundable finding, each citing a normativeRef that resolves against the active standard",
       "manual": "a reason ∈ {needs-rendered-dom, undecidable}"
     }
@@ -145,7 +147,8 @@ lire le code source d’ultra11y :
 Notez ce que coûte `C` : un verdict qui disculpe est contrôlé exactement comme un verdict qui accuse.
 Il doit nommer dans `citations[]` les preuves qu’il a écartées, chaque ancre étant résoluble et tirée
 des preuves collectées pour ce critère — et un critère présenté **sans** aucune preuve ne peut pas du
-tout être `C`. C’est ce qui empêche « C partout avec une phrase plausible » de passer.
+tout être `C`. Chaque test numéroté a sa réponse (`citations[].tests`, ou `testsNotApplicable` avec le
+motif), et les preuves de ce test ont été collectées. C’est ce qui empêche « C partout avec une phrase plausible » de passer.
 
 L’en-tête est **indicatif**. `verify --apply` valide contre ses propres constantes, donc modifier le
 contrat dans le fichier n’élargit rien.

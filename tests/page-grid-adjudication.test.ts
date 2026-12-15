@@ -28,6 +28,9 @@ import { tallyRows } from "../src/rates.js";
 import { averageConformanceRate } from "../src/report.js";
 import type { AuditResult, Finding, PageScope } from "../src/types.js";
 import { AUDITOR, validated } from "./validated-audit.js";
+import { PAGES_DIR } from "../src/snapshot.js";
+import { citing, markupDecides } from "./clearing.js";
+import { auditCaptures, wholeCapture, writeSnapshot } from "./complete-capture.js";
 
 const dir = mkdtempSync(join(tmpdir(), "u11y-grid-adj-"));
 const PAGE = join(dir, "page.html");
@@ -51,8 +54,8 @@ const file = (items: AdjudicationItem[]): AdjudicationFile => ({
 function adjudicated(): AuditResult {
   const base = runAudit({ inputs: [PAGE] });
   const items = buildAdjudicationWorklist(base, { standard: "rgaa" }).map((i) =>
-    i.evidence.length && i.evidenceComplete !== false
-      ? ({ ...i, verdict: "C", justification: "vérifié sur la page", citations: [i.evidence[0]!] } as AdjudicationItem)
+    i.evidence.length && i.evidenceComplete !== false && markupDecides(i)
+      ? ({ ...i, verdict: "C", justification: "vérifié sur la page", citations: citing(i, i.evidence[0]!) } as AdjudicationItem)
       : ({ ...i, verdict: "manual", reason: "undecidable" } as AdjudicationItem),
   );
   const r = applyAdjudication(base, file(items), { cwd: dir });
@@ -97,17 +100,12 @@ describe("a non-conformity the agent ruled stays on the pages it was found on", 
     `<!doctype html><html lang="fr"><head><title>${title}</title></head><body><main><h1>${title}</h1><label for="e">Champ</label><input id="e" type="email"></main></body></html>`;
 
   function twoPages(): { audit: AuditResult; bad: string; good: string } {
-    const bad = join(dir, "ruled-bad.html");
-    const good = join(dir, "ruled-good.html");
-    writeFileSync(bad, LABEL("Bad"));
-    writeFileSync(good, LABEL("Good"));
-    const audit = runAudit({ inputs: [bad, good] });
-    audit.scope.pages = [
-      { id: "bad", name: "Bad", url: "https://x/bad", sources: [bad], basis: "snapshot" },
-      { id: "good", name: "Good", url: "https://x/good", sources: [good], basis: "snapshot" },
-    ];
-    audit.scope.pagesAudited = ["bad", "good"];
-    attributePages(audit, audit.scope.pages);
+    const root = mkdtempSync(join(tmpdir(), "u11y-grid-ruled-"));
+    writeSnapshot(root, wholeCapture("bad", LABEL("Bad")));
+    writeSnapshot(root, wholeCapture("good", LABEL("Good")));
+    const audit = auditCaptures(root);
+    const bad = join(root, PAGES_DIR, "bad", "dom.html");
+    const good = join(root, PAGES_DIR, "good", "dom.html");
     return { audit, bad, good };
   }
 
@@ -181,7 +179,7 @@ describe("a non-conformity the agent ruled stays on the pages it was found on", 
     expect(target?.evidence.length).toBeGreaterThan(0);
     const folded = applyAdjudication(
       audit,
-      file([{ ...target!, verdict: "C", justification: "Étiquettes pertinentes.", citations: [target!.evidence[0]!] } as AdjudicationItem]),
+      file([{ ...target!, verdict: "C", justification: "Étiquettes pertinentes.", citations: citing(target!, target!.evidence[0]!) } as AdjudicationItem]),
     );
     const cells = grid(folded.audit);
     expect(cells?.get("bad")).toBe("C");
@@ -299,22 +297,21 @@ describe("a run-wide conformity on a page that has none of the criterion's subje
 
 describe("a strict page grid can adjudicate a run-level non-conformity", () => {
   it("puts an NC criterion back on the worklist and accepts its adjudication when another page is still open", () => {
-    const bad = join(dir, "bad-page.html");
-    const good = join(dir, "good-page.html");
-    writeFileSync(
-      bad,
-      '<!doctype html><html lang="fr"><head><title>Bad</title></head><body><main><h1>Bad</h1><input type="image" src="/x.png"></main></body></html>',
+    const root = mkdtempSync(join(tmpdir(), "u11y-grid-strict-"));
+    writeSnapshot(
+      root,
+      wholeCapture(
+        "bad",
+        '<!doctype html><html lang="fr"><head><title>Bad</title></head><body><main><h1>Bad</h1><input type="image" src="/x.png"></main></body></html>',
+      ),
     );
-    writeFileSync(good, '<!doctype html><html lang="fr"><head><title>Good</title></head><body><main><h1>Good</h1><p>Texte</p></main></body></html>');
-    const audit = runAudit({ inputs: [bad, good] });
-    audit.scope.pages = [
-      { id: "bad", name: "Bad", url: "https://x/bad", sources: [bad], basis: "snapshot" },
-      { id: "good", name: "Good", url: "https://x/good", sources: [good], basis: "snapshot" },
-    ];
-    audit.scope.pagesAudited = ["bad", "good"];
-    attributePages(audit, audit.scope.pages);
+    writeSnapshot(
+      root,
+      wholeCapture("good", '<!doctype html><html lang="fr"><head><title>Good</title></head><body><main><h1>Good</h1><p>Texte</p></main></body></html>'),
+    );
+    const audit = auditCaptures(root);
 
-    const before = pageGridModel(audit, derivePages(audit, audit.scope.pages), "rgaa", "fr");
+    const before = pageGridModel(audit, derivePages(audit, audit.scope.pages ?? []), "rgaa", "fr");
     expect(before.status.get("1.1")?.get("bad")).toBe("NC");
     expect(before.status.get("1.1")?.get("good")).toBe("manual");
 
@@ -377,14 +374,17 @@ describe("two pages judged from source carry their own rates (#156)", () => {
     return audit;
   }
 
-  /** Rule what the engine raised nothing on: a C citing its evidence, an NA where there is none. */
+  /** Rule what the engine raised nothing on: a C citing its evidence, an NA where there is none,
+   *  and nothing where the source alone cannot say. */
   function ruled(audit: AuditResult): AuditResult {
     const items = buildAdjudicationWorklist(audit, { standard: "rgaa" })
       .filter((i) => !i.signals?.length)
       .map((i) =>
-        i.evidence.length && i.evidenceComplete !== false
-          ? ({ ...i, verdict: "C", justification: "vérifié sur le code", citations: [i.evidence[0]!] } as AdjudicationItem)
-          : ({ ...i, verdict: "NA", justification: "aucun sujet de ce critère dans le périmètre", findings: [] } as AdjudicationItem),
+        i.evidence.length && i.evidenceComplete !== false && markupDecides(i)
+          ? ({ ...i, verdict: "C", justification: "vérifié sur le code", citations: citing(i, i.evidence[0]!) } as AdjudicationItem)
+          : i.evidence.length
+            ? ({ ...i, verdict: "manual", reason: "undecidable" } as AdjudicationItem)
+            : ({ ...i, verdict: "NA", justification: "aucun sujet de ce critère dans le périmètre", findings: [] } as AdjudicationItem),
       );
     const r = applyAdjudication(audit, file(items), { cwd: dir });
     expect(r.applied, r.issues.join("\n")).toBeGreaterThan(0);

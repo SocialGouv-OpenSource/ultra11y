@@ -72,7 +72,10 @@ vraiment.
 >    *sans* preuve ne peut pas du tout être `C` ; il reste `manual`. Pas davantage un critère dont
 >    la lecture était INCOMPLÈTE (`evidenceComplete: false`) : un critère dont on vous a montré une
 >    partie peut encore échouer sur ce que vous avez vu, mais ne peut jamais être validé sur ce
->    que vous n’avez pas vu. Et un `C` arbitré n’est jamais fusionné avec un `C` décidé par le
+>    que vous n’avez pas vu. Chaque test numéroté du critère a sa réponse — une citation qui le
+>    nomme (`tests`), ou le motif pour lequel il est sans objet (`testsNotApplicable`) — et ses
+>    preuves doivent avoir été collectées sur la bonne page et dans le bon état : une page au repos
+>    ne prouve pas une interaction. Et un `C` arbitré n’est jamais fusionné avec un `C` décidé par le
 >    moteur : les rapports le listent à part, et il ne valide rien : sans validation complète par
 >    un auditeur nommé, un audit n’a ni taux ni niveau (« non validé — taux indisponible »).
 > 3b. **Ce qu’on vous montre est la population entière, dite une fois par chose distincte.** Les

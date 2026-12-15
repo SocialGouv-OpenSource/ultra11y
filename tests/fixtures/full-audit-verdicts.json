@@ -1,5 +1,5 @@
 {
-  "about": "The scripted auditor of tests/full-audit.e2e.test.ts: one verdict per RGAA criterion the worklist of tests/fixtures/full-audit-app hands over. `cite: \"all\"` cites every evidence anchor the worklist harvested for that criterion (copied from the worklist, never retyped); `except` leaves out the anchors a verdict does not clear; `at` names the evidence anchor an NC finding is drawn from (by file, selector, snippet or note; `from` reads it in another criterion's evidence). A criterion may also settle EACH PAGE of the audit (#197): `pages` maps an audited page id to its own ruling — verdict, `justification`, `cite: \"page\"` (which cites the anchors on that page's own capture, representatives or `alsoAt` siblings — never another page's) and its own `findings` (`at` an anchor on that page's capture, or `observed` there directly when the harvest anchored it on another state) — and `pagesElse` rules every page left unnamed. The run-wide verdict stays what it is; the per-page outcomes are what close every page cell of the strict `--require-decided=pages` gate. A criterion missing here fails the test by name, so a worklist that changes shape is seen, not silently filled.",
+  "about": "The scripted auditor of tests/full-audit.e2e.test.ts: one verdict per RGAA criterion the worklist of tests/fixtures/full-audit-app hands over. `cite: \"all\"` cites every evidence anchor the worklist harvested for that criterion (copied from the worklist, never retyped); `except` leaves out the anchors a verdict does not clear; `testsNotApplicable` gives the reason each test with no subject here is left out, the citations being cited for all the others (#242); `at` names the evidence anchor an NC finding is drawn from (by file, selector, snippet or note; `from` reads it in another criterion's evidence). A criterion may also settle EACH PAGE of the audit (#197): `pages` maps an audited page id to its own ruling — verdict, `justification`, `cite: \"page\"` (which cites the anchors on that page's own capture, representatives or `alsoAt` siblings — never another page's) and its own `findings` (`at` an anchor on that page's capture, or `observed` there directly when the harvest anchored it on another state) — and `pagesElse` rules every page left unnamed. The run-wide verdict stays what it is; the per-page outcomes are what close every page cell of the strict `--require-decided=pages` gate. A criterion missing here fails the test by name, so a worklist that changes shape is seen, not silently filled.",
   "verdicts": {
     "1.1": {
       "verdict": "NC",
@@ -31,9 +31,25 @@
     },
     "1.9": { "verdict": "NA", "justification": "No image has a caption (no figure, no figcaption).", "cite": "all" },
     "2.2": { "verdict": "NA", "justification": "No frame or iframe on any page." },
-    "3.1": { "verdict": "C", "justification": "Every link sits in a list or keeps its default underline; no information relies on colour alone.", "cite": "all" },
-    "3.2": { "verdict": "C", "justification": "Measured pairs: #1e1e1e and #000091 on white, white on #000091 — all above 4.5:1.", "cite": "all" },
-    "3.3": { "verdict": "C", "justification": "The focus outline (#000091 on white) and the button background (#000091) are above 3:1 against their surroundings.", "cite": "all" },
+    "3.1": { "verdict": "C", "justification": "Every link sits in a list or keeps its default underline; no information relies on colour alone.", "cite": "all",
+      "testsNotApplicable": {
+        "3.1.2": "No text refers to a colour.",
+        "3.1.3": "Neither image file is served: no page paints an image that could carry this information.",
+        "3.1.5": "No time-based media.",
+        "3.1.6": "No non-time-based media."
+      } },
+    "3.2": { "verdict": "C", "justification": "Measured pairs: #1e1e1e and #000091 on white, white on #000091 — all above 4.5:1.", "cite": "all",
+      "testsNotApplicable": {
+        "3.2.2": "No bold text is rendered below 18.5px: bold is used by the headings only.",
+        "3.2.3": "Only the headings reach 24px, and they are bold.",
+        "3.2.5": "No page offers a contrast mechanism: the default colours already pass."
+      } },
+    "3.3": { "verdict": "C", "justification": "The focus outline (#000091 on white) and the button background (#000091) are above 3:1 against their surroundings.", "cite": "all",
+      "testsNotApplicable": {
+        "3.3.2": "No page paints a graphical element: neither image file is served.",
+        "3.3.3": "No page paints a graphical element: neither image file is served.",
+        "3.3.4": "No page offers a contrast mechanism: the default colours already pass."
+      } },
     "4.1": { "verdict": "NA", "justification": "No time-based media." },
     "4.2": { "verdict": "NA", "justification": "No time-based media." },
     "4.3": { "verdict": "NA", "justification": "No synchronised media." },
@@ -58,6 +74,11 @@
       "verdict": "C",
       "justification": "Each named link is explicit from its own text (« Aide », « Plan du site », « page de contact »…); the unnamed logo link is a 6.2 failure.",
       "cite": "all",
+      "testsNotApplicable": {
+        "6.1.2": "The only image link is the unnamed logo, the 6.2 failure, and no page renders it.",
+        "6.1.3": "No composite link.",
+        "6.1.4": "No SVG link."
+      },
       "except": [{ "file": "src/components/SiteLogo.tsx" }, { "file": ".ultra11y/captures/src-components-SiteLogo__SiteLogo.html" }]
     },
     "6.2": {
@@ -128,39 +149,80 @@
     "8.10": { "verdict": "NA", "justification": "No right-to-left content.", "cite": "all" },
     "9.1": { "verdict": "C", "justification": "One h1 per page, then h2 sections, in order.", "cite": "all" },
     "9.2": { "verdict": "C", "justification": "header, nav, main and footer frame every page, with a skip link to main.", "cite": "all" },
-    "9.3": { "verdict": "C", "justification": "Every list is a ul of li.", "cite": "all" },
+    "9.3": { "verdict": "C", "justification": "Every list is a ul of li.", "cite": "all",
+      "testsNotApplicable": {
+        "9.3.2": "No ordered list, nor content laid out as one.",
+        "9.3.3": "No description list, nor content laid out as one."
+      } },
     "9.4": { "verdict": "NA", "justification": "No quotation." },
     "10.1": { "verdict": "C", "justification": "Presentation comes from a stylesheet; no presentational attribute.", "cite": "all" },
     "10.2": { "verdict": "C", "justification": "Every piece of content is in the markup; nothing is injected by CSS.", "cite": "all" },
     "10.3": { "verdict": "C", "justification": "The source order (header, nav, main, footer) reads the same without CSS.", "cite": "all" },
     "10.4": { "verdict": "C", "justification": "Sizes are in rem and the 200 % probe found nothing.", "cite": "all" },
-    "10.5": { "verdict": "C", "justification": "body declares both colour and background; the button declares both.", "cite": "all" },
+    "10.5": { "verdict": "C", "justification": "body declares both colour and background; the button declares both.", "cite": "all",
+      "testsNotApplicable": {
+        "10.5.3": "No background image."
+      } },
     "10.6": { "verdict": "C", "justification": "Links in running text keep their default underline.", "cite": "all" },
     "10.7": { "verdict": "C", "justification": "A 3px #000091 outline on every focusable element; the focus probe found nothing.", "cite": "all" },
     "10.8": { "verdict": "C", "justification": "The off-screen skip link is meant to be read and shows on focus; nothing else is hidden.", "cite": "all" },
-    "10.9": { "verdict": "C", "justification": "The instructions name the steps in words, never by shape or position.", "cite": "all" },
-    "10.10": { "verdict": "C", "justification": "The instructions name the steps in words, never by shape or position.", "cite": "all" },
-    "10.11": { "verdict": "C", "justification": "The 320px probe found no horizontal scrolling.", "cite": "all" },
+    "10.9": { "verdict": "C", "justification": "The instructions name the steps in words, never by shape or position.", "cite": "all",
+      "testsNotApplicable": {
+        "10.9.2": "Neither image file is served: no page paints an image that could carry this information.",
+        "10.9.3": "No time-based media.",
+        "10.9.4": "No non-time-based media."
+      } },
+    "10.10": { "verdict": "C", "justification": "The instructions name the steps in words, never by shape or position.", "cite": "all",
+      "testsNotApplicable": {
+        "10.10.2": "Neither image file is served: no page paints an image that could carry this information.",
+        "10.10.3": "No time-based media.",
+        "10.10.4": "No non-time-based media."
+      } },
+    "10.11": { "verdict": "C", "justification": "The 320px probe found no horizontal scrolling.", "cite": "all",
+      "testsNotApplicable": {
+        "10.11.2": "No content reads vertically."
+      } },
     "10.12": { "verdict": "C", "justification": "The text-spacing probe found no loss of content.", "cite": "all" },
-    "10.13": { "verdict": "C", "justification": "No content appears on hover or focus apart from the skip link, which stays until focus leaves.", "cite": "all" },
-    "10.14": { "verdict": "C", "justification": "The only CSS-revealed content is the skip link, revealed on keyboard focus.", "cite": "all" },
+    "10.13": { "verdict": "C", "justification": "No content appears on hover or focus apart from the skip link, which stays until focus leaves.", "cite": "all",
+      "testsNotApplicable": {
+        "10.13.2": "No content appears on hover."
+      } },
+    "10.14": { "verdict": "C", "justification": "The only CSS-revealed content is the skip link, revealed on keyboard focus.", "cite": "all",
+      "testsNotApplicable": {
+        "10.14.1": "No content appears on hover."
+      } },
     "11.1": {
       "verdict": "C",
       "justification": "The engine proved the unlabelled email field of the contact page (11.1.1); every other field, on every other page, has a label.",
       "cite": "all",
+      "testsNotApplicable": {
+        "11.1.3": "Every label is a visible <label> right above its field."
+      },
       "except": [{ "selector": "input", "snippetIncludes": "name=\"courriel\"" }]
     },
     "11.2": {
       "verdict": "C",
       "justification": "Each existing label names its field (« Nom », « Identifiant », « Mot de passe », « Message »…).",
       "cite": "all",
+      "testsNotApplicable": {
+        "11.2.2": "No field carries a title.",
+        "11.2.3": "No field carries an aria-label.",
+        "11.2.4": "No field carries an aria-labelledby.",
+        "11.2.6": "No button stands for the label of a field."
+      },
       "except": [{ "selector": "input", "snippetIncludes": "name=\"courriel\"" }]
     },
-    "11.3": { "verdict": "C", "justification": "No two fields with the same function carry different labels.", "cite": "all" },
+    "11.3": { "verdict": "C", "justification": "No two fields with the same function carry different labels.", "cite": "all",
+      "testsNotApplicable": {
+        "11.3.1": "No page repeats a field."
+      } },
     "11.4": {
       "verdict": "C",
       "justification": "Each label sits right above its field.",
       "cite": "all",
+      "testsNotApplicable": {
+        "11.4.3": "No checkbox, radio button or switch."
+      },
       "except": [{ "selector": "input", "snippetIncludes": "name=\"courriel\"" }]
     },
     "11.5": { "verdict": "C", "justification": "Each form is short and single-purpose: no group of same-nature fields needs a fieldset.", "cite": "all" },
@@ -203,50 +265,62 @@
             }
           ]
         },
-        "contact": {
-          "verdict": "C",
-          "justification": "No error message is displayed on this state: the form has not been submitted yet.",
-          "cite": "page"
-        },
         "contact-00-start": {
           "verdict": "C",
-          "justification": "No error message is displayed on this state: the form has not been submitted yet.",
-          "cite": "page"
+          "justification": "The fields carry no mandatory or format mark, and no error message is displayed: the form has not been submitted yet.",
+          "cite": "page",
+          "testsNotApplicable": {
+            "11.10.3": "No error message in this state: the form has not been submitted yet.",
+            "11.10.4": "No field carries aria-invalid.",
+            "11.10.6": "No error message in this state: the form has not been submitted yet.",
+            "11.10.7": "No field carries aria-invalid."
+          }
         },
         "contact-01-fill-label-nom-exemple": {
           "verdict": "C",
-          "justification": "No error message is displayed on this state: the form has not been submitted yet.",
-          "cite": "page"
+          "justification": "The fields carry no mandatory or format mark, and no error message is displayed: the form has not been submitted yet.",
+          "cite": "page",
+          "testsNotApplicable": {
+            "11.10.3": "No error message in this state: the form has not been submitted yet.",
+            "11.10.4": "No field carries aria-invalid.",
+            "11.10.6": "No error message in this state: the form has not been submitted yet.",
+            "11.10.7": "No field carries aria-invalid."
+          }
         },
         "contact-02-fill-css-input-name-courriel-pas-une-adr": {
           "verdict": "C",
-          "justification": "No error message is displayed on this state: the form has not been submitted yet.",
-          "cite": "page"
+          "justification": "The fields carry no mandatory or format mark, and no error message is displayed: the form has not been submitted yet.",
+          "cite": "page",
+          "testsNotApplicable": {
+            "11.10.3": "No error message in this state: the form has not been submitted yet.",
+            "11.10.4": "No field carries aria-invalid.",
+            "11.10.6": "No error message in this state: the form has not been submitted yet.",
+            "11.10.7": "No field carries aria-invalid."
+          }
         },
         "contact-03-fill-label-message-message-de-test": {
           "verdict": "C",
-          "justification": "No error message is displayed on this state: the form has not been submitted yet.",
-          "cite": "page"
-        },
-        "connexion": {
-          "verdict": "NA",
-          "justification": "This form displays no error message.",
-          "cite": "page"
-        },
-        "recherche": {
-          "verdict": "NA",
-          "justification": "This form displays no error message.",
-          "cite": "page"
-        },
-        "recherche-2": {
-          "verdict": "NA",
-          "justification": "This form displays no error message.",
-          "cite": "page"
+          "justification": "The fields carry no mandatory or format mark, and no error message is displayed: the form has not been submitted yet.",
+          "cite": "page",
+          "testsNotApplicable": {
+            "11.10.3": "No error message in this state: the form has not been submitted yet.",
+            "11.10.4": "No field carries aria-invalid.",
+            "11.10.6": "No error message in this state: the form has not been submitted yet.",
+            "11.10.7": "No field carries aria-invalid."
+          }
         }
       }
     },
-    "11.11": { "verdict": "NA", "justification": "No input control, so no error message to suggest from.", "cite": "all" },
-    "11.12": { "verdict": "NA", "justification": "No form has legal, financial or personal-data consequences.", "cite": "all" },
+    "11.11": {
+      "verdict": "manual",
+      "reason": "undecidable",
+      "justification": "The contact form controls its input; the sign-in and search forms were never submitted, so whether they display an error message, and what it suggests, was not observed."
+    },
+    "11.12": {
+      "verdict": "manual",
+      "reason": "undecidable",
+      "justification": "No form announces legal, financial or personal-data consequences, but the sign-in and search forms were never submitted: what their validation does was not observed."
+    },
     "11.13": {
       "verdict": "NC",
       "findings": [
@@ -387,9 +461,9 @@
     "13.5": { "verdict": "NA", "justification": "No cryptic content." },
     "13.6": { "verdict": "NA", "justification": "No cryptic content." },
     "13.7": {
-      "verdict": "NA",
-      "justification": "Nothing on any page flashes. The flash measure (media.json) recorded every scanned page's viewport for about 1.5 s at some 60 frames a second and saw no luminance flash in any cell; the media inventory found no video, canvas, animated image, SVG animation or running CSS animation on any page or journey state, and the two images are not served, so they paint nothing that could flash. The journey states record the inventory only: each is a state of a page measured above, with no animated element of its own.",
-      "cite": "all"
+      "verdict": "manual",
+      "reason": "undecidable",
+      "justification": "The flash measure (media.json) ran on every scanned page and saw no luminance flash, but it does not run on a journey state: whether the open menu or the submitted form flashes was inventoried, not measured."
     },
     "13.8": { "verdict": "NA", "justification": "No moving or blinking content: every page's behaviour digest (scripts.json) records no self-updating element and no CSS animation longer than 5 s.", "cite": "all" },
     "13.9": { "verdict": "C", "justification": "No orientation lock; the orientation probe found nothing.", "cite": "all" },
@@ -409,7 +483,11 @@
     "entries": [
       { "criteriaId": "1.3", "reason": "The trial refuted the « non applicable » claim; a human has to rule the relevance of the alternatives once the images carry one." },
       { "criteriaId": "1.8", "reason": "The image file is not served, so whether it is an image of text needs the original asset." },
-      { "criteriaId": "8.2", "reason": "Validity of the generated source needs a validator run on each page." }
+      { "criteriaId": "8.2", "reason": "Validity of the generated source needs a validator run on each page." },
+      { "criteriaId": "11.10", "reason": "Decided for the run (a non-conformity of the contact form); left open on the sign-in and search pages, whose forms no journey submitted." },
+      { "criteriaId": "11.11", "reason": "The sign-in and search forms were never submitted: their error messages, if any, were not observed." },
+      { "criteriaId": "11.12", "reason": "The sign-in and search forms were never submitted: what their validation does was not observed." },
+      { "criteriaId": "13.7", "reason": "The flash measure does not run on journey states." }
     ]
   }
 }

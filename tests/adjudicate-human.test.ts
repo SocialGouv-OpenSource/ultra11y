@@ -12,13 +12,12 @@
 //     conformities on trial; a named auditor is the second reader, so theirs are not tried;
 //   • counted like any decided verdict in the conformity rate, kept out of the AUTOMATIC rate
 //     (it is a judgement, not a measurement), and shown as « auditeur (name) », never « IA ».
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { type AdjudicationFile, type AdjudicationItem, applyAdjudication, buildAdjudicationWorklist } from "../src/adjudicate.js";
-import { runAudit } from "../src/audit.js";
 import { checkDecided, checkReport } from "../src/check.js";
 import { entriesFrom, mergeLedger, replayLedger } from "../src/ledger.js";
 import { renderPackReport, renderReport } from "../src/report.js";
@@ -26,23 +25,30 @@ import { derivePackResults, loadPack } from "../src/standards/index.js";
 import { renderPageGrid } from "../src/pages.js";
 import { renderPageReport } from "../src/pages-report.js";
 import { derivePages } from "../src/pages.js";
+import { PAGES_DIR } from "../src/snapshot.js";
 import { pruneRefuted } from "../src/refute.js";
 import { buildConformityWorklist, conformityClaimsFromAudit } from "../src/verify.js";
+import { citing, restDecides } from "./clearing.js";
+import { auditCaptures, wholeCapture, writeSnapshot } from "./complete-capture.js";
 
 const dir = mkdtempSync(join(tmpdir(), "u11y-adj-human-"));
-const PAGE = join(dir, "page.html");
-writeFileSync(
-  PAGE,
-  `<!doctype html><html lang="fr"><head><title>Boutique</title></head><body><main>
+const PAGE = join(dir, PAGES_DIR, "page", "dom.html");
+// A whole capture: what a conformity rests on has to have been collected (#242).
+writeSnapshot(
+  dir,
+  wholeCapture(
+    "page",
+    `<!doctype html><html lang="fr"><head><title>Boutique</title></head><body><main>
 <h1>Bienvenue</h1>
 <img src="hero.png" alt="Un randonneur sur une crête">
 <label for="email">Email</label><input id="email" type="email">
 <a href="/aide">Contacter le support</a>
 </main></body></html>`,
+  ),
 );
 
 const AUDITOR = { name: "Jeanne Dupont", organisation: "Access42" };
-const audit = () => runAudit({ inputs: [PAGE] });
+const audit = () => auditCaptures(dir);
 
 const adjFile = (items: AdjudicationItem[], standard = "rgaa"): AdjudicationFile => ({
   tool: "ultra11y",
@@ -53,15 +59,15 @@ const adjFile = (items: AdjudicationItem[], standard = "rgaa"): AdjudicationFile
   items,
 });
 
-const clear = (it: AdjudicationItem): AdjudicationItem =>
-  it.evidence.length
-    ? { ...it, verdict: "C" as const, justification: "vérifié sur la page", citations: [it.evidence[0]!] }
+const clear = (it: AdjudicationItem, standard: "rgaa" | "wcag" = "rgaa"): AdjudicationItem =>
+  it.evidence.length && restDecides(it, standard)
+    ? { ...it, verdict: "C" as const, justification: "vérifié sur la page", citations: citing(it, it.evidence[0]!) }
     : { ...it, verdict: "manual" as const, reason: "undecidable" };
 
 /** Every open criterion cleared by the agent, except `id`, which the human rules. */
 function filled(standard: "rgaa" | "wcag", id: string, human: Partial<AdjudicationItem>): AdjudicationFile {
   const items = buildAdjudicationWorklist(audit(), { standard }).map((it) =>
-    it.criteriaId === id ? ({ ...clear(it), ...human } as AdjudicationItem) : clear(it),
+    it.criteriaId === id ? ({ ...clear(it, standard), ...human } as AdjudicationItem) : clear(it, standard),
   );
   return adjFile(items, standard);
 }
@@ -172,6 +178,8 @@ describe("the page grid and the page sheet mark it `C†`, apart from the agent'
 
 describe("the reports say « auditeur », never « IA »", () => {
   const folded = applyAdjudication(audit(), filled("rgaa", "11.2", HUMAN)).audit;
+  // One sheet, no page grid: the rows below are the exhaustive grid's.
+  delete folded.scope.pages;
   const md = renderPackReport(folded, loadPack("rgaa"), "fr");
 
   it("names the auditor in the exhaustive grid's « Décidé par » column", () => {

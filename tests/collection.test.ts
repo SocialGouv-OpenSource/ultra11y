@@ -424,6 +424,10 @@ describe("a validated rate and the evidence it rests on (#245)", () => {
 
   it("the command line reads the disk: `report`, `pages` and `check` agree after an edit", async () => {
     const a = validatedOnDisk();
+    // The auditor says what they observed beyond the captures: their verdicts stand (#242), so what
+    // the edit takes away is the rate and nothing else.
+    const observed = { complementaryEvidence: "Operated by hand, with a screen reader, on the day of the audit." };
+    for (const c of a.packAdjudication!.criteria) for (const r of [c, ...Object.values(c.pages ?? {})]) Object.assign(r, observed);
     const cwd = process.cwd();
     process.chdir(root);
     try {

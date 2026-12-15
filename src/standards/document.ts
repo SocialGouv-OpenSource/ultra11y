@@ -197,6 +197,7 @@ export function packAuditDocument(input: AuditResult | PackAuditResult, packKey:
       ...(d.decidedBy && !provisionalNa ? { decidedBy: d.decidedBy } : {}),
       ...(d.auditor && !provisionalNa ? { auditor: d.auditor } : {}),
       ...(d.inapplicable && !provisionalNa ? { inapplicable: true } : {}),
+      ...(d.refusals?.length ? { refusals: d.refusals } : {}),
       ...(pc?.automation ? { automation: pc.automation } : {}),
     };
   });

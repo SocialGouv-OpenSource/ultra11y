@@ -160,11 +160,13 @@ node scripts/ultra11y.mjs verify --apply .ultra11y/review/ADJUDICATE.verdicts.js
    (`adjudicate/<critère>.md`, puis une fois `ADJUDICATE.contract.md`) et le source complet du
    composant (pas seulement la ligne signalée), puis écrivez le verdict dans
    `ADJUDICATE.verdicts.json` — C avec justification et citations (pré-remplies : gardez celles
-   que vous avez vérifiées), NC avec un constat ancré et son `normativeRef`, ou `manual` avec
+   que vous avez vérifiées, et nommez dans `tests` les tests que chacune établit ; un test sans
+   objet va dans `testsNotApplicable` avec son motif), NC avec un constat ancré et son `normativeRef`, ou `manual` avec
    `needs-rendered-dom` (→ risque résiduel de rendu, §1b) ou `undecidable`.
 3. **`verify --apply`** replie les verdicts dans l’audit, fail-closed : la portée est enregistrée
    dans la liste, si bien que les preuves sont re-dérivées sur le même diff et que les citations
-   s’ancrent ; un verdict non étayé est refusé et le critère reste « à évaluer » — nommez-le
+   s’ancrent ; sans page capturée, seul un test que le balisage suffit à trancher peut être `C`
+   (sinon : `manual`, `needs-rendered-dom`) ; un verdict non étayé est refusé et le critère reste « à évaluer » — nommez-le
    ainsi dans le rapport, jamais comme conforme.
 
 À côté de la liste, `review.json` porte les constats du moteur sur les fichiers modifiés, chacun

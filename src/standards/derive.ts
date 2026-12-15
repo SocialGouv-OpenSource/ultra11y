@@ -5,11 +5,23 @@
 import { ownPackSubjects, subjectsAbsent, subjectsForPackCriterion } from "../adjudicate-subjects.js";
 import { findingId } from "../baseline.js";
 import { coverageFor, criterionMeasuredOn, unionCoverage } from "../coverage.js";
-import type { AuditResult, Auditor, CriterionResult, DecidedBy, PageCoverage, PackCriterionAdjudication, Status, Finding, Severity } from "../types.js";
+import type {
+  AuditResult,
+  Auditor,
+  CriterionResult,
+  DecidedBy,
+  PageCoverage,
+  PackCriterionAdjudication,
+  Status,
+  Finding,
+  Severity,
+  VerdictRefusal,
+} from "../types.js";
 import { CORE_KEY, loadPack } from "./registry.js";
 import { knownScStatus } from "../wcag.js";
 import type { LocaleString, PackCriterion, PackOverride, SecondaryMapping, StandardPack } from "./types.js";
 import { INAPPLICABLE_STATUS, isAdjudicated } from "../types.js";
+import { engineRefusals, engineVerdict } from "../verdict-support.js";
 
 /** Who a recorded pack verdict reads as ruled by. A record with no `decidedBy` (a refusal the
  *  gate left behind) has always read as the agent's here; only a named human is anyone else. */
@@ -48,6 +60,8 @@ export interface PackCriterionResult {
   decidedBy?: DecidedBy;
   /** Who ruled, when a named human auditor did (`decidedBy: "human"`). */
   auditor?: Auditor;
+  /** Why a C or an NA proposed for it was refused (#242), in whole or on some pages. */
+  refusals?: VerdictRefusal[];
   /** Conforming because nothing of its kind is in scope, not because anything was verified.
    *  Mirrors CriterionResult.inapplicable — see INAPPLICABLE_STATUS. */
   inapplicable?: boolean;
@@ -258,7 +272,9 @@ function measuredReason(pc: PackCriterion, pageId: string | undefined): string {
 
 export function derivePackResults(audit: AuditResult, packKey: string, pageId?: string): PackCriterionResult[] {
   const pack = loadPack(packKey);
-  const byScId = new Map(audit.criteria.map((c) => [c.id, c]));
+  // As the engine derived them: the evidence is asked for below, at the pack's own criterion.
+  const byScId = new Map(audit.criteria.map((c) => [c.id, engineVerdict(c)]));
+  const refusedFor = engineRefusals(audit, packKey);
   // WHAT WAS MEASURED, and where. `pageId` focuses the projection on one page — the per-page
   // grid and the per-page sheet pass it — and its absence means the whole run, where the
   // answer is the INTERSECTION across every page ("measured everywhere, or nothing"). Both
@@ -458,11 +474,20 @@ export function derivePackResults(audit: AuditResult, packKey: string, pageId?: 
   // never erase an NC the deterministic or rendered tier already proved.
   const adjudicated = audit.packAdjudication?.standard === packKey ? new Map(audit.packAdjudication.criteria.map((c) => [c.id, c])) : undefined;
 
+  /** A C the engine reached, checked or for want of a subject, on evidence that was there (#242). */
+  const supported = (r: PackCriterionResult): PackCriterionResult => {
+    const refusals = r.status === "C" ? refusedFor(r.id, r.inapplicable === true, pageId) : [];
+    if (!refusals.length) return r;
+    const { inapplicable: _absence, justification: _why, decidedBy: _scan, ...open } = r;
+    return { ...open, status: "manual", refusals };
+  };
+
   return pack.criteria.map((pc) => {
     const base = judgmentGuard(deriveBase(pc), pc);
     const derived = enabledSecondary.length ? applySecondaryMappings(base, pc, enabledSecondary, secondarySources, pack.defaultLocale) : base;
-    const measured = measuredRescue(derived, pc, cov, ran, pageId);
+    const measured = supported(measuredRescue(derived, pc, cov, ran, pageId));
     const decided = adjudicated?.get(pc.id);
+    const refused = decided?.refusals?.length ? { refusals: decided.refusals } : {};
     if (decided?.status === "manual") {
       // An abstention keeps the criterion OPEN, so the absence-derived `inapplicable` must not
       // ride along: the report counts NA inside C (src/report.ts tallyRows), and a row that is
@@ -474,6 +499,7 @@ export function derivePackResults(audit: AuditResult, packKey: string, pageId?: 
         ...open,
         status: measured.status === "NC" ? "NC" : "manual",
         ...(decided.justification ? { justification: decided.justification } : {}),
+        ...refused,
         ...ruler(decided),
       };
     }
@@ -504,6 +530,7 @@ export function derivePackResults(audit: AuditResult, packKey: string, pageId?: 
         findings: decided.findings,
         scs: pc.wcag,
         ...(decided.justification ? { justification: decided.justification } : {}),
+        ...refused,
         ...ruler(decided),
       };
     }

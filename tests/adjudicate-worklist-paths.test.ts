@@ -11,6 +11,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { type AdjudicationFile, applyAdjudication, buildAdjudicationWorklist, writeAdjudication } from "../src/adjudicate.js";
 import { runAudit } from "../src/audit.js";
+import { citing } from "./clearing.js";
 
 mkdirSync(join(process.cwd(), "tmp"), { recursive: true });
 const root = mkdtempSync(join(process.cwd(), "tmp", "u11y-paths-"));
@@ -42,7 +43,7 @@ describe("the adjudication worklist", () => {
     const links = todo.items.find((i) => i.criteriaId === "6.1")!;
     const file: AdjudicationFile = {
       ...todo,
-      items: [{ ...links, verdict: "C", justification: "Chaque intitulé de lien est explicite.", citations: links.evidence.slice(0, 1) }],
+      items: [{ ...links, verdict: "C", justification: "Chaque intitulé de lien est explicite.", citations: citing(links, links.evidence[0]!) }],
     };
     const r = applyAdjudication(audit, file, { cwd: process.cwd() });
     expect(r.issues.filter((i) => i.startsWith("criterion 6.1"))).toEqual([]);

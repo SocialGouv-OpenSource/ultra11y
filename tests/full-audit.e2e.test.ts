@@ -64,6 +64,7 @@ interface ScriptedPageVerdict {
   verdict: "C" | "NC" | "NA";
   justification?: string;
   cite?: "page";
+  testsNotApplicable?: Record<string, string>;
   // `at` draws the finding from a harvested anchor on this page's capture; `observed` cites the
   // page's capture directly (line, selector, snippet), as an auditor who opened it would — the
   // fold grounds it against the file strictly, since it is not on a harvested anchor.
@@ -82,6 +83,9 @@ interface ScriptedVerdict {
   reason?: string;
   cite?: "all";
   except?: Match[];
+  // The criterion's tests that have no subject on this site, each with the reason (#242). Every
+  // other test is the one the citations are cited for.
+  testsNotApplicable?: Record<string, string>;
   findings?: { at: Match; from?: string; message: string; normativeRef: string; severity: string }[];
   // Per-page outcomes (#197), keyed by audited page id: a page whose subject fails gets its own
   // NC, a clean one its own C, one out of scope its own NA — each gated by the fold like the
@@ -130,7 +134,19 @@ const ALLOWED_UNDECIDED: Record<string, string> = {
   // Markup validity needs a validator run on every page, and ultra11y ships none (no new
   // dependency): its own rules prove some invalid markup NC, never a whole page valid.
   "8.2": "validity of the generated source needs an external validator, which this run does not have",
+  // The three below were decided until #242, on evidence this run does not collect.
+  // 11.11 was « no input control », which the contact journey itself contradicts; 11.12 was read
+  // from the forms at rest. Both tests are about what a form answers.
+  "11.11": "no journey submits the sign-in and search forms, so the messages they answer with are unknown",
+  "11.12": "no journey submits the sign-in and search forms, so what their validation does is unknown",
+  // Decided since #208 on the flash measure of the scanned pages, which skips journey states.
+  "13.7": "the flash measure does not run on journey states, so nine of the captured states are unmeasured",
 };
+
+// DECIDED FOR THE RUN, OPEN ON SOME PAGES (#242). The invalid-address error makes 11.10 an NC of
+// the contact form; whether the other forms answer with an error was never observed, and their
+// « non applicable » rested on the form at rest.
+const ALLOWED_OPEN_PAGES: Record<string, string[]> = { "11.10": ["connexion", "recherche", "recherche-2"] };
 
 let project = "";
 let origin = "";
@@ -185,6 +201,17 @@ const anchorOf = (e: Anchor) =>
     ? { file: e.file, line: e.line }
     : { file: e.file, line: e.line, ...(e.selector ? { selector: e.selector } : {}), ...(e.snippet ? { snippet: e.snippet } : {}) };
 
+/** The support a C owes (#242): what each citation is cited for, and why the other tests have no
+ *  subject. The script names the exempt tests; the anchors answer for all the others. */
+function support(v: { verdict: string; testsNotApplicable?: Record<string, string> }, testIds: string[], cited: Anchor[]) {
+  const exempt = v.testsNotApplicable ?? {};
+  const tests = testIds.filter((id) => !exempt[id]);
+  return {
+    citations: cited.map((e) => ({ ...anchorOf(e), ...(v.verdict === "C" ? { tests } : {}) })),
+    ...(v.testsNotApplicable ? { testsNotApplicable: exempt } : {}),
+  };
+}
+
 /** The evidence an auditor reads to rule ONE page of a criterion: the anchors on that page's
  *  own capture (`.ultra11y/pages/<id>/dom.html`), whether the class representative sits there or
  *  one of its `alsoAt` siblings does — a sibling is cited at its own bare `file:line`. Nothing else:
@@ -209,11 +236,11 @@ function pagePool(evidence: Anchor[], pageId: string): Anchor[] {
  *  each citation copied from that item's own evidence, and — for the criteria the agent rules
  *  page by page — an outcome per audited page (the worklist's `pages[]` header lists the ids),
  *  each settled on that page's own evidence, which is what lets the fold close every page cell
- *  of 11.13, 7.5 and 11.10. */
+ *  of 11.13 and 7.5, and of 11.10 wherever the form was submitted. */
 function adjudicate(todoRel: string): void {
   const todo = readJson<{
     pages?: { id: string; name: string; url: string }[] | undefined;
-    items: (Record<string, unknown> & { criteriaId: string; evidence?: Anchor[] })[];
+    items: (Record<string, unknown> & { criteriaId: string; testIds?: string[]; evidence?: Anchor[] })[];
   }>(todoRel);
   const auditPages = (todo.pages ?? []).map((p) => p.id);
   const unscripted = todo.items.map((i) => i.criteriaId).filter((id) => !AUDITOR.verdicts[id]);
@@ -226,7 +253,7 @@ function adjudicate(todoRel: string): void {
     if (v.reason) item.reason = v.reason;
     if (v.cite === "all") {
       const kept = evidence.filter((e) => !(v.except ?? []).some((m) => matches(e, m)));
-      if (kept.length) item.citations = kept.map(anchorOf);
+      if (kept.length) Object.assign(item, support(v, item.testIds ?? [], kept));
     }
     if (v.findings) {
       item.findings = v.findings.map((f) => {
@@ -257,7 +284,7 @@ function adjudicate(todoRel: string): void {
           // otherwise stands on its justification — the same rule the fold holds it to.
           const pool = pagePool(evidence, pageId);
           if (pv.verdict === "C") expect(pool.length, `${item.criteriaId}, page ${pageId}: no harvested evidence to cite`).toBeGreaterThan(0);
-          if (pool.length) out.citations = pool.map(anchorOf);
+          if (pool.length) Object.assign(out, support(pv, item.testIds ?? [], pool));
         }
         if (pv.findings) {
           out.findings = pv.findings.map((f) => {
@@ -454,22 +481,24 @@ describe("the full RGAA audit, end to end on a fixture application (references/f
         ]);
         expect(decided).toMatch(/106 critères portent un verdict/);
         // …and WITHOUT the allowance, exactly the allow-listed criteria are still open, on the run
-        // and on every page: 103 of 106 decided. Before the media and screen-reader probes (#208),
-        // 13.7 was on that list too (102 of 106).
+        // and on every page: 100 of 106 decided. It was 103 while a verdict could rest on evidence
+        // nobody had collected (#242); each criterion that reopened says why in the allow-list.
         const open = await ultra11y(["check", "--in", "audits/audit-latest.json", "--standard", "rgaa", "--require-decided=pages", "--json"]);
         const gate = JSON.parse(open.out.slice(open.out.indexOf("{"))) as {
           decided: { undecided: string[]; total: number; pages?: { id: string; undecided: string[] }[] };
         };
         const allowed = Object.keys(ALLOWED_UNDECIDED).sort();
-        expect(AUDITOR.undecidable.entries.map((e) => e.criteriaId).sort(), "the --allow-undecided file is the allow-list").toEqual(allowed);
+        expect(AUDITOR.undecidable.entries.map((e) => e.criteriaId).sort(), "the --allow-undecided file is the allow-list").toEqual(
+          [...allowed, ...Object.keys(ALLOWED_OPEN_PAGES)].sort(),
+        );
         expect(gate.decided.total).toBe(106);
         expect([...gate.decided.undecided].sort(), "criteria left undecided outside the justified allow-list").toEqual(allowed);
-        expect(gate.decided.total - gate.decided.undecided.length).toBe(103);
+        expect(gate.decided.total - gate.decided.undecided.length).toBe(100);
         for (const pg of gate.decided.pages ?? [])
           expect(
             pg.undecided.filter((id) => !ALLOWED_UNDECIDED[id]),
             `page ${pg.id}: undecided outside the allow-list`,
-          ).toEqual([]);
+          ).toEqual(Object.keys(ALLOWED_OPEN_PAGES).filter((id) => ALLOWED_OPEN_PAGES[id]?.includes(pg.id)));
         await step(["check", "--report", "audits/pages/index.md", "--standard", "rgaa"]);
         annex = read(report.replace("/rgaa-", "/annexe-technique-rgaa-"));
       } catch (e) {

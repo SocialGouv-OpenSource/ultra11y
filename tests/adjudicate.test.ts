@@ -14,6 +14,7 @@ import {
   type AdjudicationFile,
   type AdjudicationItem,
 } from "../src/adjudicate.js";
+import { markupDecides } from "./clearing.js";
 
 const dir = mkdtempSync(join(tmpdir(), "u11y-adj-"));
 function fixture(name: string, html: string): string {
@@ -120,7 +121,9 @@ describe("buildAdjudicationWorklist", () => {
 // criterion with NO evidence cannot be C at all (it stays manual). These helpers build the
 // honest shape so the fixtures below exercise the gate rather than fight it.
 const clearWith = (i: AdjudicationItem, justification: string): AdjudicationItem =>
-  i.evidence.length ? { ...i, verdict: "C" as const, justification, citations: [i.evidence[0]!] } : { ...i, verdict: "manual" as const, reason: "undecidable" };
+  i.evidence.length && markupDecides(i, "wcag")
+    ? { ...i, verdict: "C" as const, justification, citations: [i.evidence[0]!] }
+    : { ...i, verdict: "manual" as const, reason: "undecidable" };
 
 describe("applyAdjudication — updates the audit + records provenance", () => {
   it("applies a C verdict with justification and records decidedBy:agent", () => {

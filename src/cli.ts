@@ -65,7 +65,8 @@ import {
   readVerifyContext,
   writeVerifyContext,
 } from "./verify.js";
-import { pruneRefuted, type PruneResult } from "./refute.js";
+import { pruneRefuted, withholdUnsupported, type PruneResult } from "./refute.js";
+import { evidenceBase, refusalText, refusalsText, unsupportedVerdicts, withholdClosures } from "./verdict-support.js";
 import { groundItems } from "./grounding.js";
 import { buildReview, REVIEW_FILE } from "./review.js";
 import {
@@ -74,6 +75,7 @@ import {
   scopedAdjudicationWorklist,
   scopedPageFilter,
   type AdjudicationScope,
+  withEvidenceGaps,
   writeAdjudication,
   applyAdjudication,
   hydrateAdjudication,
@@ -157,7 +159,7 @@ import { buildTrialSummary, formatTrialSummary } from "./trial-summary.js";
 import { readStdin, readText, today } from "./util.js";
 import { duplicateJourneyNames, journeyScopeFor, listJourneyFiles, readJourneyRuns, writeJourneyRuns, JOURNEYS_DIR, JOURNEY_RUNS_FILE } from "./journey.js";
 import { JOURNEY_ENGINE, runJourneys } from "./journey-run.js";
-import type { RenderSignals, RenderSnapshotIndex } from "./types.js";
+import type { RenderSignals, RenderSnapshotIndex, VerdictRefusal } from "./types.js";
 import { helpText } from "./help.js";
 import { M } from "./cli-text.js";
 
@@ -742,7 +744,13 @@ async function cmdAudit(p: ParsedArgs): Promise<number> {
   }
   // Was the evidence the declared scope calls for really collected? Asked even when no snapshot
   // exists at all: a declared page nobody captured is the first thing it has to say.
-  if (p.flags["no-captures"] !== true && !inputs.includes("-") && !scopedToDiff) stampCollection(result, ".");
+  if (p.flags["no-captures"] !== true && !inputs.includes("-") && !scopedToDiff) stampCollection(result, capturesRoot(result));
+  else if (result.scope.pagesAudited?.length) {
+    // A narrower run answers for the captures it read, and for no other.
+    const read = evidenceBase(result, capturesRoot(result));
+    if (read.pages.some((e) => e.status !== "missing")) result.scope.collection = read.audit.scope.collection;
+    withholdClosures(result);
+  }
   // What ultra11y's render engine did, whenever its manifest is there and the captures are in
   // scope — NOT gated on the captures directory existing: a run where every unit failed or was
   // not attempted writes no capture at all, and that is exactly when its reasons must reach
@@ -2751,6 +2759,9 @@ function cmdCheck(p: ParsedArgs): number {
       return 2;
     }
   }
+  // Everything below reads the audit against the captures as they are now.
+  const root = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : ".";
+  if (audit) refreshCollection(audit, root);
   if (requireDecided && !audit) {
     console.error(
       lang === "fr"
@@ -2799,10 +2810,11 @@ function cmdCheck(p: ParsedArgs): number {
   const covered = requireSample ? checkSampleCaptured(".", lang) : null;
   // THE INSTRUMENT, one level below coverage: were the criteria needing a browser given one?
   const renderedGate = requireRendered && audit ? checkRendered(audit, standard, lang, { allow }) : null;
-  // THE EVIDENCE under all of them. Informative: it qualifies what the gates read, and fails none.
-  // But a rate printed over evidence that changed since is refused: `conformityStatus` reads it.
-  if (audit) refreshCollection(audit);
+  // THE EVIDENCE under all of them. The diagnostic is informative; a recorded C or NA it does not
+  // support is not (#242): the verdict was folded before the gate, or its evidence has changed since.
   const collection = audit?.scope.collection;
+  const unsupported = audit ? unsupportedVerdicts(audit, standard, root) : new Map<string, VerdictRefusal[]>();
+  const refusals = [...unsupported.values()].flat();
   const res = md ? checkReport(md, standard, lang, { audit }) : { ok: true, issues: [] };
   // --semantic: the support-level gate ON TOP of the structural check. Fails closed —
   // a green exit must always mean the gate engaged (family P0: never green-but-inactive).
@@ -2817,7 +2829,12 @@ function cmdCheck(p: ParsedArgs): number {
         })
       : null;
   const ok =
-    res.ok && (sem === null || sem.ok) && (decided === null || decided.ok) && (covered === null || covered.ok) && (renderedGate === null || renderedGate.ok);
+    !refusals.length &&
+    res.ok &&
+    (sem === null || sem.ok) &&
+    (decided === null || decided.ok) &&
+    (covered === null || covered.ok) &&
+    (renderedGate === null || renderedGate.ok);
   if (p.flags.json) {
     console.log(
       JSON.stringify(
@@ -2829,6 +2846,7 @@ function cmdCheck(p: ParsedArgs): number {
           ...(covered ? { covered } : {}),
           ...(renderedGate ? { rendered: renderedGate } : {}),
           ...(collection ? { collection } : {}),
+          ...(refusals.length ? { refusals } : {}),
         },
         null,
         2,
@@ -2891,7 +2909,14 @@ function cmdCheck(p: ParsedArgs): number {
             : "✓ Report valid: sections, cited criteria and NA justifications are consistent.",
       );
     else
-      for (const i of [...res.issues, ...(sem?.issues ?? []), ...(decided?.issues ?? []), ...(covered?.issues ?? []), ...(renderedGate?.issues ?? [])])
+      for (const i of [
+        ...res.issues,
+        ...(sem?.issues ?? []),
+        ...(decided?.issues ?? []),
+        ...(covered?.issues ?? []),
+        ...(renderedGate?.issues ?? []),
+        ...[...unsupported].map(([id, why]) => unsupportedIssue(id, refusalsText(why, lang), lang)),
+      ])
         console.error(`✗ ${i}`);
   }
   return ok ? 0 : 1;
@@ -2952,7 +2977,7 @@ function cmdVerify(p: ParsedArgs): number {
       );
       return 2;
     }
-    const items = parsed as VerifyItem[];
+    const filled = parsed as VerifyItem[];
     // Coverage gate (fail closed): --report is REQUIRED — without the report the gate
     // cannot know which NCs the verdicts are supposed to cover, and an empty [] would
     // pass green while covering nothing (family P0: a passing exit must mean the gate
@@ -2977,6 +3002,8 @@ function cmdVerify(p: ParsedArgs): number {
     const expectedNc = buildWorklist(repMd, standard, Number.POSITIVE_INFINITY);
     const trial = conformityTrial(p, standard, lang);
     const expected = [...expectedNc, ...buildConformityWorklist(trial.claims, expectedNc.length, Number.POSITIVE_INFINITY)];
+    // What was collected has the last word over both readers (src/refute.ts).
+    const items = withheldItems(p, standard, filled);
     const r = applyVerdicts(items, expected);
     // WHY IS SOMETHING MISSING? (#59) Two causes, two different remedies: a CAP left the claim
     // out — `--max-verify 0` fixes it — or the list was generated from ANOTHER claim source
@@ -3074,6 +3101,8 @@ function cmdVerify(p: ParsedArgs): number {
               : `✗ ${r.conformitiesRefused.length} claimed conformity(ies) unsupported — re-run with --prune to send those criteria back to "to assess" (they do NOT become non-conformities): ${ids}`,
         );
       }
+      for (const f of r.conformitiesRefused)
+        if (f.refusals) console.error(`  ✗ ${f.criteriaId}${lang === "fr" ? " : " : ": "}${refusalsText(f.refusals, lang)}`);
       // A conformity nobody ruled on is a different failure: the trial is INCOMPLETE. Under
       // --prune it is sent back to « to assess » too (src/refute.ts) — a claim that stood no
       // trial must not keep counting as conforming through every later `check`.
@@ -3109,6 +3138,23 @@ function cmdVerify(p: ParsedArgs): number {
 
   return cmdVerifyWorklist(p, lang);
 }
+
+/** The verdicts of a trial, held against the evidence the audit under `--in` rests on. */
+function withheldItems(p: ParsedArgs, standard: StandardId, items: VerifyItem[]): VerifyItem[] {
+  const inFlag = p.flags.in;
+  if (typeof inFlag !== "string" || !inFlag || inFlag === "-") return items;
+  try {
+    const audit = unwrapAudit(JSON.parse(readText(inFlag))) as AuditResult;
+    return withholdUnsupported(audit, standard, items, typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : ".");
+  } catch {
+    return items; // the command that owns --in reports malformed input
+  }
+}
+
+const unsupportedIssue = (criterion: string, why: string, lang: Lang): string =>
+  lang === "fr"
+    ? `critère ${criterion} : déclaré conforme ou non applicable, sans que les preuves collectées l'étayent — ${why}`
+    : `criterion ${criterion}: recorded as conforming or not applicable, and the collected evidence does not support it — ${why}`;
 
 /** `verify --summary` — the read-only bilan of a counter-review (src/trial-summary.ts, #60).
  *
@@ -3166,13 +3212,17 @@ function cmdVerifySummary(p: ParsedArgs): number {
   }
   const reportMd = readReportInput(reportPath, "verify", resolveLang(p.flags));
   if (reportMd === null) return 2;
-  const gate = checkSemantic(reportMd, { reportPath, verdictsPath, standard, lang });
+  const root = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : ".";
+  const items = withholdUnsupported(audit, standard, verdicts as VerifyItem[], root);
+  const semantic = checkSemantic(reportMd, { reportPath, verdictsPath, standard, lang });
+  const withheld = items.flatMap((it) => (it.refusals ? [unsupportedIssue(it.criteriaId, refusalsText(it.refusals, lang), lang)] : []));
+  const gate = { ...semantic, ok: semantic.ok && !withheld.length, issues: [...semantic.issues, ...withheld] };
   const summary = buildTrialSummary({
     standard,
     lang,
     audit,
     auditPath: resolve(auditPath),
-    verdicts: verdicts as VerifyItem[],
+    verdicts: items,
     verdictsPath: resolve(verdictsPath),
     reportMd,
     reportPath: resolve(reportPath),
@@ -3407,7 +3457,11 @@ function cmdVerifyWorklist(p: ParsedArgs, langIn: Lang): number {
     const cwd = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : undefined;
     const scope = scoping ? resolveAdjudicationScope(audit, scoping, cwd) : undefined;
     const scoped = scope ? scopedAdjudicationWorklist(audit, { ...scope, standard, ...(cwd ? { cwd } : {}) }) : undefined;
-    const adjItems = scoped ? scoped.items : buildAdjudicationWorklist(audit, { standard });
+    const adjItems = withEvidenceGaps(scoped ? scoped.items : buildAdjudicationWorklist(audit, { standard }), audit, {
+      standard,
+      ...(cwd ? { cwd } : {}),
+      ...(scope ? { scope } : {}),
+    });
     // MAY THIS BRIEF INVITE A WEB LOOKUP? The criterion's official URL is printed either
     // way — it is a fact about where the vendored text came from. The sentence telling an
     // adjudicator it may go read it is an instruction, and it is only true where a web tool
@@ -3734,6 +3788,18 @@ function stampCollection(audit: AuditResult, root: string): void {
   const collection = buildCollection(audit, root);
   if (collection) audit.scope.collection = collection;
   else delete audit.scope.collection;
+  withholdClosures(audit);
+}
+
+/** Where the captures an audit read sit: here, or under the project it was pointed at. */
+function capturesRoot(audit: AuditResult): string {
+  if (existsSync(PAGES_DIR)) return ".";
+  for (const input of audit.scope.inputs) {
+    const at = input.replace(/\\/g, "/").lastIndexOf(PAGES_DIR);
+    const root = at < 0 ? input : input.slice(0, at) || ".";
+    if (existsSync(join(root, PAGES_DIR))) return root;
+  }
+  return ".";
 }
 
 /** The diagnostic a fold, a check or a published document works from: the audit's own, held against
@@ -3741,6 +3807,7 @@ function stampCollection(audit: AuditResult, root: string): void {
 function refreshCollection(audit: AuditResult, root?: string): void {
   const collection = recheckCollection(audit, root);
   if (collection) audit.scope.collection = collection;
+  withholdClosures(audit);
 }
 
 /** What a fold says of the evidence it folded on. Nothing is refused for it here. */
@@ -3805,13 +3872,14 @@ function replayLedgerFile(p: ParsedArgs, ledger: VerdictLedger, lang: Lang): num
     console.log(
       JSON.stringify(
         {
-          ok: r.rejected === 0,
+          ok: r.rejected + r.refusals.length === 0,
           auditPath,
           applied: r.applied,
           stillManual: r.stillManual,
           rejected: r.rejected,
           rejectedCriteria: r.rejectedCriteria,
           notInWorklist: r.notInWorklist,
+          refusals: r.refusals,
           replayed: rp.fresh.length,
           stale: rp.stale,
           obsolete: rp.obsolete,
@@ -3853,10 +3921,11 @@ function replayLedgerFile(p: ParsedArgs, ledger: VerdictLedger, lang: Lang): num
       );
     // The refusals were only counted on the line above; name them, as the fold does.
     if (r.rejected) for (const i of r.issues) console.error(`  ✗ ${i}`);
+    else reportOpenPages(r.refusals, lang);
     reportCollection(r.audit, lang);
-    return reportIncompleteFold(r.rejected, auditPath, lang);
+    return reportIncompleteFold(r.rejected, auditPath, lang) || (r.refusals.length ? 1 : 0);
   }
-  return r.rejected ? 1 : 0;
+  return r.rejected + r.refusals.length ? 1 : 0;
 }
 
 /** Name the open criteria a fold did not carry, APART from the refusals. A lot (a partial
@@ -3883,6 +3952,18 @@ function reportNotInWorklist(ids: string[], lang: Lang): void {
       ? `ℹ ${ids.length} critère(s) hors de la liste — absent(s) de ce fichier, rien n'a été refusé ; ils restent à évaluer : ${shown}`
       : `ℹ ${ids.length} criterion(ia) not in this worklist — absent from this file, nothing was refused; they stay to assess: ${shown}`,
   );
+}
+
+/** The page outcomes a fold could not keep while the criterion's own verdict stands (#242): an NC
+ *  survives, and the pages that were cleared without the evidence for it stay open. */
+function reportOpenPages(refusals: VerdictRefusal[], lang: Lang): void {
+  if (!refusals.length) return;
+  console.error(
+    lang === "fr"
+      ? "✗ Pages laissées à évaluer : les preuves collectées n'étayent pas la conformité proposée (le verdict du critère, lui, est conservé) :"
+      : "✗ Pages left to assess: the collected evidence does not support the conformity proposed for them (the criterion's own verdict stands):",
+  );
+  for (const r of refusals) console.error(`  ✗ ${r.criterion}${lang === "fr" ? " : " : ": "}${refusalText(r, lang)}`);
 }
 
 /** A PARTIAL FOLD IS NOT A SUCCESS (#223). The audit is written — every verdict that proved
@@ -3951,7 +4032,7 @@ function applyAdjudicationFile(p: ParsedArgs, adj: AdjudicationFile, lang: Lang)
         : `⚠ ${r.rejected} criterion(ia) refused by the gate — they stay to assess, carrying the refusal:`,
     );
     for (const i of r.issues) console.error(`  ✗ ${i}`);
-  }
+  } else if (!p.flags.json) reportOpenPages(r.refusals, lang);
   if (!p.flags.json) reportNotInWorklist(r.notInWorklist, lang);
   if (!p.flags.json) reportDuplicateCharges(r.duplicateCharges, lang);
   // Persist the updated audit so report/prd re-render with the adjudicated statuses.
@@ -4004,13 +4085,14 @@ function applyAdjudicationFile(p: ParsedArgs, adj: AdjudicationFile, lang: Lang)
     console.log(
       JSON.stringify(
         {
-          ok: r.rejected === 0,
+          ok: r.rejected + r.refusals.length === 0,
           auditPath,
           applied: r.applied,
           stillManual: r.stillManual,
           rejected: r.rejected,
           rejectedCriteria: r.rejectedCriteria,
           notInWorklist: r.notInWorklist,
+          refusals: r.refusals,
           issues: r.issues,
           ...(r.duplicateCharges ? { duplicateCharges: r.duplicateCharges } : {}),
           ...jsonRates(r.audit, adj.standard),
@@ -4029,9 +4111,9 @@ function applyAdjudicationFile(p: ParsedArgs, adj: AdjudicationFile, lang: Lang)
         : `${r.rejected ? "⚠" : "✓"} ${r.applied} criterion(ia) adjudicated, ${r.stillManual} left residual${r.rejected ? `, ${r.rejected} refused` : ""}${r.notInWorklist.length ? `, ${r.notInWorklist.length} not in this worklist` : ""} → ${auditPath}`,
     );
     reportCollection(r.audit, lang);
-    return reportIncompleteFold(r.rejected, auditPath, lang);
+    return reportIncompleteFold(r.rejected, auditPath, lang) || (r.refusals.length ? 1 : 0);
   }
-  return r.rejected ? 1 : 0;
+  return r.rejected + r.refusals.length ? 1 : 0;
 }
 
 async function cmdFix(p: ParsedArgs): Promise<number> {
@@ -4921,6 +5003,7 @@ async function cmdScan(p: ParsedArgs): Promise<number> {
       ...(dynamic.scanned?.length ? { scanned: dynamic.scanned } : {}),
     });
     if (snapshotRoot !== undefined) stampCollection(merged, snapshotRoot);
+    else withholdClosures(merged);
     mkdirSync(out, { recursive: true });
     const mergedDocument = auditDocumentFor(merged, standard, lang);
     writeFileSync(join(out, "audit-latest.json"), JSON.stringify(mergedDocument, null, 2) + "\n");
