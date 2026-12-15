@@ -2,6 +2,7 @@
 // Kept dependency-light (no value import of the registry) to avoid cycles.
 import type { Doc, El } from "../parse/html.js";
 import type { Finding, Severity } from "../types.js";
+import type { ExposureProperty } from "../exposure.js";
 import { snippet, textContent, elementsByTag, boundAttr } from "../parse/html.js";
 import { MSG_CATALOG, type MsgParams } from "../messages.js";
 
@@ -64,6 +65,10 @@ export interface Rule {
   // The input this rule reads. Absent ⇒ markup (HTML/JSX/SFC). `pdf` rules run ONLY on a
   // document Doc (src/rules/pdf.ts), and markup rules never run on one — see `runRules`.
   input?: "pdf";
+  // The property an element must have, in the captured state, for this rule to be about it:
+  // drawn, exposed to assistive technology, reachable by Tab (src/exposure.ts). Applied by
+  // `runRules`, on captures only. Absent ⇒ the rule reads the markup whatever it exposes.
+  exposure?: ExposureProperty;
   run(doc: Doc): RuleFinding[];
 }
 

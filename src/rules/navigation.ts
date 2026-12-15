@@ -269,12 +269,12 @@ const bypassBlocksMissing: Rule = {
   scope: "page",
   run(doc: Doc): RuleFinding[] {
     if (doc.kind !== "html" || shellBodyInjected(doc)) return [];
-    const nav = doc.elements.find((e) => (e.tag === "nav" || roleOf(e) === "navigation") && !isHiddenFromAT(e));
+    const nav = doc.elements.find((e) => (e.tag === "nav" || roleOf(e) === "navigation") && !isHiddenFromAT(e, doc));
     if (!nav) return [];
     const insideRepeated = (el: El): boolean => [el, ...ancestors(el)].some(isRepeatedBlock);
     for (const el of doc.elements) {
       if (couldBypass(el)) return [];
-      if (isHiddenFromAT(el)) continue;
+      if (isHiddenFromAT(el, doc)) continue;
       const role = roleOf(el);
       if (CONTENT_LANDMARK_ROLES.has(role) || (!role && CONTENT_LANDMARK_TAGS.has(el.tag))) return [];
       const heading = role === "heading" || (!role && /^h[1-6]$/.test(el.tag));
@@ -283,7 +283,7 @@ const bypassBlocksMissing: Rule = {
     // Real content after the navigation, outside every repeated block.
     let text = "";
     for (const el of doc.elements) {
-      if (el.start <= nav.end || NON_CONTENT_TEXT.has(el.tag) || isHiddenFromAT(el) || insideRepeated(el)) continue;
+      if (el.start <= nav.end || NON_CONTENT_TEXT.has(el.tag) || isHiddenFromAT(el, doc) || insideRepeated(el)) continue;
       if (ancestors(el).some((a) => NON_CONTENT_TEXT.has(a.tag))) continue;
       for (const c of el.children) if (c.type === "text") text += c.data;
     }

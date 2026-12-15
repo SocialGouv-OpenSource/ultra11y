@@ -27832,6 +27832,165 @@ function parseInlineStyle(style) {
   return out;
 }
 
+// src/exposure.ts
+var HIDDEN_STYLE = /(^|;)\s*(display\s*:\s*none|visibility\s*:\s*(hidden|collapse))\s*(;|$)/i;
+var DRAWN_ELSEWHERE = /* @__PURE__ */ new Set(["area", "title", "desc"]);
+var isCapture = (doc) => doc.signals !== void 0 || doc.capture?.page !== void 0;
+function hiddenByMarkup(el) {
+  const hidden = attr(el, "hidden");
+  return hidden !== void 0 && !hidden.includes("{") || HIDDEN_STYLE.test(attr(el, "style") ?? "");
+}
+var readings = /* @__PURE__ */ new WeakMap();
+function reading(doc) {
+  const known = readings.get(doc);
+  if (known && known.styles === doc.signals?.styles && known.boxes === doc.signals?.boxes) return known;
+  const r2 = {
+    styles: doc.signals?.styles,
+    boxes: doc.signals?.boxes,
+    ordinals: new Map(doc.elements.map((el, i) => [el, i])),
+    chains: /* @__PURE__ */ new Map(),
+    exposures: /* @__PURE__ */ new Map(),
+    dialogs: isCapture(doc) ? doc.elements.filter((e) => e.tag === "dialog" && hasAttr(e, "open")) : []
+  };
+  readings.set(doc, r2);
+  return r2;
+}
+var ordinalsOf2 = (doc) => reading(doc).ordinals;
+function cssOf(el, doc) {
+  const i = reading(doc).ordinals.get(el);
+  const css = i === void 0 ? void 0 : doc.signals?.styles?.get(i)?.css;
+  return css?.display === void 0 ? void 0 : css;
+}
+function boxOf(el, doc) {
+  const i = reading(doc).ordinals.get(el);
+  return i === void 0 ? void 0 : doc.signals?.boxes?.get(i);
+}
+var unseen = (css) => css.visibility === "hidden" || css.visibility === "collapse";
+var isSummaryOf = (el, details) => details.children.find((c) => c.type === "element" && c.tag === "summary") === el;
+function chainOf(el, doc) {
+  const { chains } = reading(doc);
+  const todo = [];
+  for (let n = el; n && !chains.has(n); n = n.parent) todo.push(n);
+  for (const n of todo.reverse()) {
+    const up = n.parent ? chains.get(n.parent) : void 0;
+    const css = cssOf(n, doc);
+    const folded2 = css && n.parent?.tag === "details" && !hasAttr(n.parent, "open") && !isSummaryOf(n, n.parent);
+    const none = css ? css.display === "none" && !DRAWN_ELSEWHERE.has(n.tag) || folded2 === true : hiddenByMarkup(n);
+    chains.set(n, {
+      boxless: up?.boxless === true || none,
+      unseen: css ? unseen(css) : up?.unseen === true,
+      transparent: up?.transparent === true || Number.parseFloat(css?.opacity ?? "1") === 0,
+      ariaHidden: up?.ariaHidden === true || attr(n, "aria-hidden") === "true",
+      inert: up?.inert === true || isCapture(doc) && hasAttr(n, "inert")
+    });
+  }
+  return chains.get(el);
+}
+var clips = (v2) => v2 === "hidden" || v2 === "clip";
+function inSight(el, doc) {
+  const box = boxOf(el, doc);
+  const css = cssOf(el, doc);
+  if (!box || !css) return "unknown";
+  const root = doc.elements.find((e) => e.tag === "html");
+  const origin = root && boxOf(root, doc) || { x: 0, y: 0 };
+  let pinned = false;
+  let position = css.position ?? "static";
+  const clipped = (a2, b) => clips(a2.overflowX) && (b.w <= 1 || box.x + box.w <= b.x || box.x >= b.x + b.w) || clips(a2.overflowY) && (b.h <= 1 || box.y + box.h <= b.y || box.y >= b.y + b.h);
+  if (clips(css.overflowX) && box.w <= 1 || clips(css.overflowY) && box.h <= 1) return "no";
+  for (const a2 of ancestors(el)) {
+    if (position === "fixed") pinned = true;
+    if (pinned || a2.tag === "body" || a2.tag === "html") break;
+    const style = cssOf(a2, doc);
+    const at = boxOf(a2, doc);
+    if (!style) continue;
+    if (position === "absolute" && (style.position ?? "static") === "static") continue;
+    if (at && clipped(style, at)) return "no";
+    position = style.position ?? "static";
+  }
+  const x2 = pinned ? box.x : box.x - origin.x;
+  const y = pinned ? box.y : box.y - origin.y;
+  const rtl = (root && (attr(root, "dir") ?? "").toLowerCase() === "rtl") === true;
+  if (!rtl && box.w > 0 && x2 + box.w <= 0 || box.h > 0 && y + box.h <= 0) return "no";
+  return box.w > 0 && box.h > 0 ? "yes" : "unknown";
+}
+var DISABLEABLE = /* @__PURE__ */ new Set(["button", "input", "select", "textarea"]);
+var NATIVE_STOPS = /* @__PURE__ */ new Set(["button", "select", "textarea", "iframe", "summary"]);
+function isTabStop(el) {
+  const ti = attr(el, "tabindex");
+  if (ti !== void 0 && Number.parseInt(ti, 10) < 0) return false;
+  if (hasAttr(el, "disabled")) return false;
+  if (ti !== void 0) return true;
+  if (el.tag === "a" || el.tag === "area") return hasAttr(el, "href");
+  if (el.tag === "input") return (attr(el, "type") ?? "").toLowerCase() !== "hidden";
+  return NATIVE_STOPS.has(el.tag) || (attr(el, "contenteditable") ?? "false") !== "false";
+}
+function tabOf(el, doc) {
+  if (isDisplayHidden(el, doc) || chainOf(el, doc).inert) return "no";
+  if (!isTabStop(el)) {
+    return /[A-Z-]/.test(el.tag) || ["object", "embed", "audio", "video"].includes(el.tag) ? "unknown" : "no";
+  }
+  if (isCapture(doc) && DISABLEABLE.has(el.tag)) {
+    const fieldset = ancestors(el).find((a2) => a2.tag === "fieldset" && hasAttr(a2, "disabled"));
+    const legend = fieldset?.children.find((c) => c.type === "element" && c.tag === "legend");
+    if (fieldset && !(legend && ancestors(el).includes(legend))) return "no";
+  }
+  const radio = el.tag === "input" && (attr(el, "type") ?? "").toLowerCase() === "radio" && !hasAttr(el, "checked");
+  return radio || !cssOf(el, doc) || outsideOpenDialog(el, doc) ? "unknown" : "yes";
+}
+var outsideOpenDialog = (el, doc) => {
+  const { dialogs } = reading(doc);
+  return dialogs.length > 0 && !dialogs.some((d2) => d2 === el || ancestors(el).includes(d2));
+};
+function exposureOf(el, doc) {
+  const { exposures } = reading(doc);
+  const known = exposures.get(el);
+  if (known) return known;
+  const c = chainOf(el, doc);
+  const gone = c.boxless || c.unseen;
+  const computed = cssOf(el, doc) !== void 0 && el.tag !== "area";
+  const out = {
+    visual: gone || c.transparent ? "no" : computed ? inSight(el, doc) : "unknown",
+    at: gone || c.ariaHidden || c.inert ? "no" : computed && !outsideOpenDialog(el, doc) ? "yes" : "unknown",
+    tab: tabOf(el, doc)
+  };
+  exposures.set(el, out);
+  return out;
+}
+var isDisplayHidden = (el, doc) => chainOf(el, doc).boxless || chainOf(el, doc).unseen;
+var isHiddenFromAT = (el, doc) => exposureOf(el, doc).at === "no";
+function hidesSubtree(el, doc) {
+  const css = doc && !DRAWN_ELSEWHERE.has(el.tag) ? cssOf(el, doc) : void 0;
+  if (!css || !doc) return hiddenByMarkup(el);
+  if (css.display === "none") return true;
+  const above = el.parent ? cssOf(el.parent, doc) : void 0;
+  return unseen(css) && !(above && unseen(above));
+}
+var hiddenInSource = (el, doc) => !isCapture(doc) && isHiddenFromAT(el, doc);
+function awaitsAnotherState(el, doc) {
+  if (isDisplayHidden(el, doc) || chainOf(el, doc).inert) return true;
+  if (exposureOf(el, doc).visual !== "no") return false;
+  return ![el, ...ancestors(el)].some((a2) => {
+    const box = boxOf(a2, doc);
+    return box !== void 0 && box.w <= 1 && box.h <= 1 && clips(cssOf(a2, doc)?.overflowX);
+  });
+}
+var pageAddressOf = (doc) => doc.capture?.url?.split("#")[0] || doc.file;
+function identityOf(el) {
+  const id = attr(el, "id");
+  if (id) return `${el.tag}#${id}`;
+  const unchanging = ["name", "type", "href", "src", "alt", "for", "title"].map((a2) => attr(el, a2) ?? "").join("|");
+  const text = el.children.map((c) => c.type === "text" ? c.data : "").join(" ");
+  return `${el.tag}|${unchanging}|${text.replace(/\s+/g, " ").trim().slice(0, 80)}`;
+}
+function identitiesOf(doc) {
+  const byIdentity = /* @__PURE__ */ new Map();
+  for (const el of doc.elements) {
+    const identity = identityOf(el);
+    byIdentity.set(identity, byIdentity.has(identity) ? null : el);
+  }
+  return new Map([...byIdentity].flatMap(([identity, el]) => el ? [[el, identity]] : []));
+}
+
 // src/pixel.ts
 import { deflateSync, inflateSync } from "zlib";
 var SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
@@ -28087,18 +28246,13 @@ function styleAt(doc, i) {
 function hasDirectText(el) {
   return el.children.some((c) => c.type === "text" && c.data.trim() !== "");
 }
-var DISABLEABLE = /* @__PURE__ */ new Set(["button", "input", "select", "textarea", "option", "optgroup", "fieldset"]);
+var DISABLEABLE2 = /* @__PURE__ */ new Set(["button", "input", "select", "textarea", "option", "optgroup", "fieldset"]);
 function inactive(el) {
   for (let n = el; n; n = n.parent) {
     if (attr(n, "aria-disabled") === "true") return true;
-    if (DISABLEABLE.has(n.tag) && attr(n, "disabled") !== void 0) return true;
+    if (DISABLEABLE2.has(n.tag) && attr(n, "disabled") !== void 0) return true;
   }
   return false;
-}
-function invisible(css) {
-  if (css.display === "none" || css.visibility === "hidden") return true;
-  const op = Number.parseFloat(css.opacity ?? "1");
-  return Number.isFinite(op) && op === 0;
 }
 function backdropOf(doc, index, el) {
   for (let p2 = el; p2; p2 = p2.parent) {
@@ -28120,19 +28274,14 @@ function isLargeText(css) {
   const bold = Number.isFinite(weight) ? weight >= 700 : css.fontWeight === "bold";
   return px >= 24 || px >= 18.66 && bold;
 }
-function elementIndex(doc) {
-  const m3 = /* @__PURE__ */ new Map();
-  doc.elements.forEach((el, i) => m3.set(el, i));
-  return m3;
-}
 function computedTextPairs(doc) {
   if (!doc.signals?.styles) return [];
-  const index = elementIndex(doc);
+  const index = ordinalsOf2(doc);
   const out = [];
   for (const [el, i] of index) {
     if (SKIP_TAGS.has(el.tag) || !hasDirectText(el)) continue;
     const css = styleAt(doc, i)?.css;
-    if (!css || invisible(css)) continue;
+    if (!css || exposureOf(el, doc).visual === "no") continue;
     const fg = parseColor(css.color ?? "");
     if (!fg || fg.a < 1) continue;
     const bd = backdropOf(doc, index, el);
@@ -28145,14 +28294,15 @@ var renderedContrast = {
   id: "rendered-contrast",
   criteria: ["1.4.3"],
   severity: "majeur",
+  exposure: "visual",
   run(doc) {
     if (!doc.signals?.styles) return [];
-    const index = elementIndex(doc);
+    const index = ordinalsOf2(doc);
     const out = [];
     for (const [el, i] of index) {
       if (SKIP_TAGS.has(el.tag) || !hasDirectText(el) || inactive(el)) continue;
       const css = styleAt(doc, i)?.css;
-      if (!css || invisible(css)) continue;
+      if (!css) continue;
       const fg = parseColor(css.color ?? "");
       if (!fg || fg.a < 1) continue;
       const bd = backdropOf(doc, index, el);
@@ -28175,6 +28325,7 @@ var renderedContrastPixel = {
   id: "rendered-contrast-pixel",
   criteria: ["1.4.3"],
   severity: "majeur",
+  exposure: "visual",
   run(doc) {
     const shot = doc.signals?.screenshot;
     const boxes = doc.signals?.boxes;
@@ -28186,12 +28337,12 @@ var renderedContrastPixel = {
       return [];
     }
     if (!img) return [];
-    const index = elementIndex(doc);
+    const index = ordinalsOf2(doc);
     const out = [];
     for (const [el, i] of index) {
       if (SKIP_TAGS.has(el.tag) || !hasDirectText(el) || inactive(el)) continue;
       const css = styleAt(doc, i)?.css;
-      if (!css || invisible(css)) continue;
+      if (!css) continue;
       if (backdropOf(doc, index, el)) continue;
       const fg = parseColor(css.color ?? "");
       if (!fg || fg.a < 1) continue;
@@ -28241,9 +28392,10 @@ var renderedLinkColourOnly = {
   id: "rendered-link-colour-only",
   criteria: ["1.4.1"],
   severity: "majeur",
+  exposure: "visual",
   run(doc) {
     if (!doc.signals?.styles) return [];
-    const index = elementIndex(doc);
+    const index = ordinalsOf2(doc);
     const out = [];
     for (const [el, i] of index) {
       if (el.tag !== "a" || !hasDirectText(el)) continue;
@@ -28253,7 +28405,7 @@ var renderedLinkColourOnly = {
       const css = styleAt(doc, i)?.css;
       const pi = index.get(parent);
       const parentCss = pi === void 0 ? void 0 : styleAt(doc, pi)?.css;
-      if (!css || !parentCss || invisible(css)) continue;
+      if (!css || !parentCss) continue;
       if (hasNonColourAffordance(css, parentCss)) continue;
       const linkColor = parseColor(css.color ?? "");
       const textColor = parseColor(parentCss.color ?? "");
@@ -28288,9 +28440,10 @@ var renderedNonTextContrast = {
   id: "rendered-nontext-contrast",
   criteria: ["1.4.11"],
   severity: "majeur",
+  exposure: "visual",
   run(doc) {
     if (!doc.signals?.styles) return [];
-    const index = elementIndex(doc);
+    const index = ordinalsOf2(doc);
     const out = [];
     for (const [el, i] of index) {
       if (!BOUNDED_CONTROLS.has(el.tag) || inactive(el)) continue;
@@ -28299,7 +28452,7 @@ var renderedNonTextContrast = {
       if (el.tag === "button" && WORD.test(visibleText(el))) continue;
       if (el.tag === "input" && ["button", "submit", "reset"].includes(type) && WORD.test(el.attribs.value ?? "")) continue;
       const css = styleAt(doc, i)?.css;
-      if (!css || invisible(css)) continue;
+      if (!css) continue;
       if (VISUALLY_HIDDEN_CLASS.test(el.attribs.class ?? "")) continue;
       const box = doc.signals?.boxes?.get(i);
       if (box && box.w <= 1 && box.h <= 1) continue;
@@ -36079,6 +36232,7 @@ function docSignalRuleIds() {
 // src/coverage.ts
 function renderedProvesOn(sc, cov) {
   if (!cov) return false;
+  if (cov.unexplored?.some((ruleId) => renderedRulesFor(sc).includes(ruleId))) return false;
   if (cov.scs?.includes(sc)) return true;
   if (AXE_DECIDES[sc] && cov.axe) return true;
   const rules = renderedRulesFor(sc);
@@ -36095,6 +36249,10 @@ function unionCoverage(audit) {
     scs: [...new Set(all.flatMap((c) => c.scs ?? []))].sort()
   };
 }
+var unexploredOf = (entries) => {
+  const ids2 = [...new Set(entries.flatMap((c) => c.unexplored ?? []))].sort();
+  return ids2.length ? { unexplored: ids2 } : {};
+};
 function intersectCoverage(audit) {
   const entries = Object.values(audit.scope.pageCoverage ?? {});
   if (!entries.length) return void 0;
@@ -36103,7 +36261,9 @@ function intersectCoverage(audit) {
     dom: entries.every((c) => c.dom === true),
     axe: entries.every((c) => c.axe === true),
     rules: onEvery((c) => c.rules),
-    scs: onEvery((c) => c.scs)
+    scs: onEvery((c) => c.scs),
+    // The other way round: one page holding something nobody has seen is enough.
+    ...unexploredOf(entries)
   };
 }
 function coverageFor(audit, pageId) {
@@ -36122,6 +36282,7 @@ function criterionMeasuredOn(ruleIds2, scs, cov, ran) {
   const docRules = docSignalRuleIds();
   const inThisRun = ruleIds2.filter((id) => ruleRanOn(id, ran, scs, docRules));
   if (!inThisRun.length) return false;
+  if (ruleIds2.some((id) => cov.unexplored?.includes(id))) return false;
   return inThisRun.every((id) => ruleRanOn(id, cov, scs, docRules));
 }
 
@@ -36283,28 +36444,12 @@ function isButtonInput(el) {
 function mayInjectContent(el) {
   return descendants(el).some((d2) => d2.tag === "slot" || d2.tag !== "#fragment" && !isIntrinsic(d2.tag));
 }
-var HIDDEN_STYLE = /(^|;)\s*(display\s*:\s*none|visibility\s*:\s*(hidden|collapse))\s*(;|$)/i;
-function isLocallyDisplayHidden(el) {
-  const hidden = attr(el, "hidden");
-  const staticallyHidden = hidden !== void 0 && !hidden.includes("{");
-  return staticallyHidden || HIDDEN_STYLE.test(attr(el, "style") ?? "");
-}
-function isDisplayHidden(el) {
-  for (const node of [el, ...ancestors(el)]) {
-    if (isLocallyDisplayHidden(node)) return true;
-  }
-  return false;
-}
-function isHiddenFromAT(el) {
-  if (isDisplayHidden(el)) return true;
-  return [el, ...ancestors(el)].some((node) => attr(node, "aria-hidden") === "true");
-}
 var NATIVE_FOCUSABLE = /* @__PURE__ */ new Set(["button", "select", "textarea", "iframe", "summary"]);
-var DISABLEABLE2 = /* @__PURE__ */ new Set(["button", "input", "select", "textarea"]);
+var DISABLEABLE3 = /* @__PURE__ */ new Set(["button", "input", "select", "textarea"]);
 function isFocusableElement(el) {
   const ti = attr(el, "tabindex");
   if (ti !== void 0 && !ti.includes("{") && ti.trim() !== "" && !Number.isNaN(Number(ti.trim()))) return true;
-  if (DISABLEABLE2.has(el.tag) && hasAttr(el, "disabled")) return false;
+  if (DISABLEABLE3.has(el.tag) && hasAttr(el, "disabled")) return false;
   if (NATIVE_FOCUSABLE.has(el.tag)) return true;
   if (el.tag === "a" || el.tag === "area") return hasAttr(el, "href");
   if (el.tag === "input") return (attr(el, "type") ?? "text").trim().toLowerCase() !== "hidden";
@@ -36314,8 +36459,8 @@ function isPresentational(el) {
   if (!["presentation", "none"].includes((attr(el, "role") ?? "").trim().toLowerCase())) return false;
   return !isFocusableElement(el);
 }
-function isNameExempt(el) {
-  return isHiddenFromAT(el) || isPresentational(el);
+function isNameExempt(el, doc) {
+  return hiddenInSource(el, doc) || isPresentational(el);
 }
 function embeddedImageName(n, doc) {
   if (isPresentational(n)) return "";
@@ -36334,7 +36479,7 @@ function labelledbyResolvesEmpty(el, doc) {
       if (doc.kind !== "html") return false;
       continue;
     }
-    if (nameFromContent(ref, doc, isHiddenFromAT(ref)) || (attr(ref, "aria-label") ?? "").trim()) return false;
+    if (nameFromContent(ref, doc, isHiddenFromAT(ref, doc)) || (attr(ref, "aria-label") ?? "").trim()) return false;
     if (mayInjectContent(ref)) return false;
   }
   return true;
@@ -36346,7 +36491,7 @@ function nameFromContent(el, doc, includeHiddenSubtree = false) {
       out += n.data;
       return;
     }
-    if (!includeHiddenSubtree && (isLocallyDisplayHidden(n) || attr(n, "aria-hidden") === "true")) return;
+    if (!includeHiddenSubtree && (hidesSubtree(n, doc) || attr(n, "aria-hidden") === "true")) return;
     if (!isPresentational(n)) {
       const own = (attr(n, "aria-label") ?? "").trim();
       if (own && !own.includes("{")) {
@@ -36362,7 +36507,7 @@ function nameFromContent(el, doc, includeHiddenSubtree = false) {
     if (n.tag === "svg") {
       if (isPresentational(n)) return;
       const title = descendants(n).find((d2) => d2.tag === "title");
-      if (title && (includeHiddenSubtree || !isLocallyDisplayHidden(title) && attr(title, "aria-hidden") !== "true")) {
+      if (title && (includeHiddenSubtree || !hidesSubtree(title, doc) && attr(title, "aria-hidden") !== "true")) {
         out += " " + nameFromContent(title, doc, includeHiddenSubtree);
       }
       return;
@@ -36372,7 +36517,7 @@ function nameFromContent(el, doc, includeHiddenSubtree = false) {
   for (const c of el.children) walk4(c);
   return collapse(out);
 }
-function visibleLabelText(el) {
+function visibleLabelText(el, doc) {
   let out = "";
   const nonText = /* @__PURE__ */ new Set(["script", "style", "title", "desc", "noscript", "template", "canvas", "video", "img"]);
   const walk4 = (n) => {
@@ -36380,7 +36525,7 @@ function visibleLabelText(el) {
       out += n.data;
       return;
     }
-    if (isLocallyDisplayHidden(n) || attr(n, "aria-hidden") === "true" || nonText.has(n.tag)) return;
+    if (hidesSubtree(n, doc) || attr(n, "aria-hidden") === "true" || nonText.has(n.tag)) return;
     for (const child of n.children) walk4(child);
   };
   for (const child of el.children) walk4(child);
@@ -36393,7 +36538,7 @@ function visibleLabelText(el) {
 var NOT_INTITULE_CLASS = /(^|\s)(fr-hint-text|fr-sr-only|sr-only|visually-hidden|visuallyhidden|hint-text|help-text)(\s|$)/;
 var VISUALLY_HIDDEN_CLASS2 = /(^|\s)(fr-sr-only|sr-only|visually-hidden|visuallyhidden)(\s|$)/;
 var FIELD_DESCENDANT = /* @__PURE__ */ new Set(["input", "select", "textarea", "button", "datalist", "output"]);
-function primaryLabelText(label) {
+function primaryLabelText(label, doc) {
   if ([label, ...ancestors(label)].some((e) => VISUALLY_HIDDEN_CLASS2.test(attr(e, "class") ?? ""))) return "";
   let out = "";
   const nonText = /* @__PURE__ */ new Set(["script", "style", "title", "desc", "noscript", "template", "canvas", "video", "img", "svg"]);
@@ -36402,14 +36547,14 @@ function primaryLabelText(label) {
       out += n.data;
       return;
     }
-    if (isLocallyDisplayHidden(n) || attr(n, "aria-hidden") === "true" || nonText.has(n.tag) || FIELD_DESCENDANT.has(n.tag)) return;
+    if (hidesSubtree(n, doc) || attr(n, "aria-hidden") === "true" || nonText.has(n.tag) || FIELD_DESCENDANT.has(n.tag)) return;
     if (NOT_INTITULE_CLASS.test(attr(n, "class") ?? "")) return;
     for (const child of n.children) walk4(child);
   };
   for (const child of label.children) walk4(child);
   return collapse(out);
 }
-function visuallyRenderedText(el) {
+function visuallyRenderedText(el, doc) {
   let out = "";
   const nonText = /* @__PURE__ */ new Set(["script", "style", "title", "desc", "noscript", "template", "canvas", "video", "img"]);
   const walk4 = (n) => {
@@ -36417,7 +36562,7 @@ function visuallyRenderedText(el) {
       out += n.data;
       return;
     }
-    if (isLocallyDisplayHidden(n) || nonText.has(n.tag)) return;
+    if (hidesSubtree(n, doc) || nonText.has(n.tag)) return;
     for (const child of n.children) walk4(child);
   };
   for (const child of el.children) walk4(child);
@@ -36428,7 +36573,7 @@ function labelledbyIsDynamic(el) {
   if (literal === void 0) return hasBoundAttr(el, "aria-labelledby");
   return literal.includes("{");
 }
-var referencedText = (ref, doc) => nameFromContent(ref, doc, isHiddenFromAT(ref)) || (attr(ref, "aria-label") ?? "").trim();
+var referencedText = (ref, doc) => nameFromContent(ref, doc, isHiddenFromAT(ref, doc)) || (attr(ref, "aria-label") ?? "").trim();
 function ariaLabelledbyText(el, doc) {
   const ids2 = attr(el, "aria-labelledby");
   if (!ids2) return "";
@@ -36465,7 +36610,7 @@ function labelLostToDuplicateId(el, doc) {
   return { id, label: nameFromContent(label, doc), owner: owner.tag };
 }
 function referenceLostToDuplicateId(el, doc, ids2, nameless) {
-  if (doc.kind !== "html" || inTemplate(el) || isHiddenFromAT(el)) return void 0;
+  if (doc.kind !== "html" || inTemplate(el) || isHiddenFromAT(el, doc)) return void 0;
   const inside = (e) => ancestors(e).includes(el);
   for (const id of ids2) {
     const [owner, ...others] = idHolders(doc).get(id) ?? [];
@@ -36577,7 +36722,7 @@ function isUnnamedLink(el, doc) {
   return el.tag === "a" && hasAttr(el, "href") && isUnnamed(el, doc);
 }
 function isUnnamed(el, doc) {
-  if (isNameExempt(el)) return false;
+  if (isNameExempt(el, doc)) return false;
   if (accessibleName(el, doc) !== "") return false;
   return !mayInjectContent(el);
 }
@@ -36585,6 +36730,7 @@ var linkEmptyName = {
   id: "link-empty-name",
   criteria: ["2.4.4"],
   severity: "bloquant",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
@@ -36604,7 +36750,7 @@ function emptyButtonFindings(doc, formSpecific) {
   for (const el of doc.elements) {
     if (!isButton(el)) continue;
     if (isFormButton(el, doc) !== formSpecific) continue;
-    if (isNameExempt(el)) continue;
+    if (isNameExempt(el, doc)) continue;
     if (accessibleName(el, doc) !== "") continue;
     if (mayInjectContent(el)) continue;
     if (hasIconChild(el)) continue;
@@ -36620,18 +36766,21 @@ var buttonEmptyName = {
   id: "button-empty-name",
   criteria: ["4.1.2"],
   severity: "bloquant",
+  exposure: "at",
   run: (doc) => emptyButtonFindings(doc, false)
 };
 var formButtonEmptyName = {
   id: "form-button-empty-name",
   criteria: ["4.1.2"],
   severity: "bloquant",
+  exposure: "at",
   run: (doc) => emptyButtonFindings(doc, true)
 };
 var iconOnlyControlUnnamed = {
   id: "icon-only-control-unnamed",
   criteria: ["2.4.4", "4.1.2"],
   severity: "bloquant",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
@@ -36654,13 +36803,14 @@ var controlNameTitleOnly = {
   id: "control-name-title-only",
   criteria: ["4.1.2"],
   severity: "mineur",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
       const link = el.tag === "a" && hasAttr(el, "href");
       const field = !link && !isButton(el) && isFormField(el);
       if (!link && !isButton(el) && !field) continue;
-      if (isNameExempt(el)) continue;
+      if (isNameExempt(el, doc)) continue;
       const title = (attr(el, "title") ?? "").trim();
       if (!title || title.includes("{")) continue;
       if (hasAttr(el, "aria-label") || hasAttr(el, "aria-labelledby")) continue;
@@ -36693,11 +36843,11 @@ function labelInNameMismatchFindings(doc, scope) {
     if (!link && !isButton(el) && !["button", "menuitem", "tab", "checkbox", "radio", "switch"].includes(role)) continue;
     if (link !== (scope === "link")) continue;
     if (!link && isFormButton(el, doc) !== (scope === "form")) continue;
-    if (isNameExempt(el)) continue;
+    if (isNameExempt(el, doc)) continue;
     const ariaLabel = (attr(el, "aria-label") ?? "").trim();
     if (!ariaLabel || ariaLabel.includes("{")) continue;
     if (hasAttr(el, "aria-labelledby")) continue;
-    const visible2 = visibleLabelText(el);
+    const visible2 = visibleLabelText(el, doc);
     if (!visible2 || visible2.includes("{")) continue;
     if (visible2.length < 3) continue;
     if (mayInjectContent(el)) continue;
@@ -36717,30 +36867,33 @@ var labelInNameMismatch = {
   id: "label-in-name-mismatch",
   criteria: ["2.5.3"],
   severity: "majeur",
+  exposure: "at",
   run: (doc) => labelInNameMismatchFindings(doc, "control")
 };
 var formLabelInNameMismatch = {
   id: "form-label-in-name-mismatch",
   criteria: ["2.5.3"],
   severity: "majeur",
+  exposure: "at",
   run: (doc) => labelInNameMismatchFindings(doc, "form")
 };
 var fieldLabelInNameMismatch = {
   id: "field-label-in-name-mismatch",
   criteria: ["2.5.3"],
   severity: "majeur",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
-      if (!isFormField(el) || isHiddenFromAT(el) || hasDynamicSpread(el)) continue;
+      if (!isFormField(el) || hiddenInSource(el, doc) || hasDynamicSpread(el)) continue;
       const ariaLabel = (attr(el, "aria-label") ?? "").trim();
       if (!ariaLabel || ariaLabel.includes("{") || hasAttr(el, "aria-labelledby") || hasBoundAttr(el, "aria-labelledby")) continue;
       const id = attr(el, "id");
       const forLabel = id && !id.includes("{") ? doc.elements.find((e) => e.tag === "label" && attr(e, "for") === id) : void 0;
       const label = forLabel ?? ancestors(el).find((a2) => a2.tag === "label");
-      if (!label || isHiddenFromAT(label)) continue;
+      if (!label || isHiddenFromAT(label, doc)) continue;
       if (descendants(label).some((d2) => d2.tag === "slot" || d2.tag !== "#fragment" && !isIntrinsic(d2.tag))) continue;
-      const visible2 = primaryLabelText(label);
+      const visible2 = primaryLabelText(label, doc);
       if (!visible2 || visible2.includes("{") || visible2.length < 3) continue;
       const name = normalizeName(ariaLabel);
       const intitule = normalizeName(visible2);
@@ -36754,6 +36907,7 @@ var linkLabelInNameMismatch = {
   id: "link-label-in-name-mismatch",
   criteria: ["2.5.3"],
   severity: "majeur",
+  exposure: "at",
   run: (doc) => labelInNameMismatchFindings(doc, "link")
 };
 var linksRules = [
@@ -36774,7 +36928,7 @@ var named = (el, doc) => !!(boundAttr(el, "aria-label") ?? "").trim() || hasBoun
 var INTERACTIVE_ROLES = /* @__PURE__ */ new Set(["link", "button"]);
 var enclosingControl = (el) => ancestors(el).find((a2) => a2.tag === "a" && attr(a2, "href") !== void 0 || a2.tag === "button" || INTERACTIVE_ROLES.has((attr(a2, "role") ?? "").trim()));
 var namesItself = (control, doc) => {
-  if (visibleLabelText(control) !== "" || named(control, doc)) return true;
+  if (visibleLabelText(control, doc) !== "" || named(control, doc)) return true;
   const title = (attr(control, "title") ?? "").trim();
   return title !== "" && accessibleName(control, doc) === title;
 };
@@ -36789,7 +36943,7 @@ function unnamedImages(doc) {
     const svgTree = el.tag === "svg" || ancestors(el).some((a2) => a2.tag === "svg");
     const isImg = el.tag === "img" || el.tag === "area" || role === "img" || svgTree && (role === "graphics-document" || role === "graphics-symbol");
     if (!isImg) continue;
-    if (isHidden(el) && el.tag !== "area") continue;
+    if (isHidden(el, doc) && el.tag !== "area") continue;
     const altLiteral = attr(el, "alt");
     const whitespaceAlt = altLiteral !== void 0 && altLiteral !== "" && altLiteral.trim() === "";
     if (hasBoundAttr(el, "alt") && !whitespaceAlt || named(el, doc)) continue;
@@ -36816,6 +36970,7 @@ var imgAltMissing = {
   id: "img-alt-missing",
   criteria: ["1.1.1"],
   severity: "bloquant",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const { el, titleOnly } of unnamedImages(doc)) {
@@ -36845,6 +37000,7 @@ var imgAltMissingLink = {
   id: "img-alt-missing-link",
   criteria: ["1.1.1"],
   severity: "bloquant",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const { el, titleOnly } of unnamedImages(doc)) {
@@ -36858,6 +37014,7 @@ var imgAltMissingDecorative = {
   id: "img-alt-missing-decorative",
   criteria: ["1.1.1"],
   severity: "majeur",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const { el, titleOnly } of unnamedImages(doc)) {
@@ -36901,6 +37058,7 @@ var canvasFallbackMissing = {
   id: "canvas-fallback-missing",
   criteria: ["1.1.1"],
   severity: "majeur",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
@@ -36921,11 +37079,12 @@ var inputImageAltMissing = {
   id: "input-image-alt-missing",
   criteria: ["1.1.1"],
   severity: "bloquant",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
       if (el.tag !== "input" || (attr(el, "type") ?? "").toLowerCase() !== "image") continue;
-      if (isHidden(el)) continue;
+      if (isHidden(el, doc)) continue;
       const alt = (boundAttr(el, "alt") ?? "").trim();
       if (alt || named(el, doc) || (attr(el, "title") ?? "").trim()) continue;
       out.push({
@@ -36941,11 +37100,12 @@ var objectEmbedNoName = {
   id: "object-embed-no-name",
   criteria: ["1.1.1"],
   severity: "majeur",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
       if (el.tag !== "object" && el.tag !== "embed") continue;
-      if (isHidden(el)) continue;
+      if (isHidden(el, doc)) continue;
       if (hasDynamicSpread(el)) continue;
       if (named(el, doc) || accessibleName(el, doc).trim() !== "") continue;
       out.push({
@@ -36963,13 +37123,14 @@ var chartNoAccessibleName = {
   id: "chart-no-accessible-name",
   criteria: ["1.1.1"],
   severity: "majeur",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
       if (el.tag !== "svg" && el.tag !== "div") continue;
       const cls2 = attr(el, "class") ?? "";
       if (!CHART_CLASS.test(cls2)) continue;
-      if (isHidden(el)) continue;
+      if (isHidden(el, doc)) continue;
       if (hasDynamicSpread(el)) continue;
       if (ancestors(el).some((a2) => CHART_CLASS.test(attr(a2, "class") ?? ""))) continue;
       if (named(el, doc) || accessibleName(el, doc).trim() !== "") continue;
@@ -36994,11 +37155,12 @@ var figureCaptionUnassociated = {
   id: "figure-caption-unassociated",
   criteria: ["1.1.1"],
   severity: "majeur",
+  exposure: "at",
   advisory: true,
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
-      if (el.tag !== "figure" || isHidden(el) || hasDynamicSpread(el)) continue;
+      if (el.tag !== "figure" || isHidden(el, doc) || hasDynamicSpread(el)) continue;
       const desc = descendants(el);
       const caption = desc.find((d2) => d2.tag === "figcaption" && ancestors(d2).find((a2) => a2.tag === "figure") === el);
       if (!caption || !desc.some((d2) => d2 !== caption && isCaptionedImage(d2) && !ancestors(d2).includes(caption))) continue;
@@ -37036,16 +37198,7 @@ var SECTIONING_TAGS = /* @__PURE__ */ new Set(["article", "aside", "main", "nav"
 var SECTIONING_ROLES = /* @__PURE__ */ new Set(["article", "complementary", "main", "navigation", "region"]);
 var squash = (s2) => s2.replace(/\s+/g, " ").trim();
 function shownIn(doc) {
-  const styles = doc.signals?.styles;
-  if (!styles) return (el) => isHiddenFromAT(el) ? "no" : "unknown";
-  const index = new Map(doc.elements.map((el, i) => [el, i]));
-  const css = (el) => styles.get(index.get(el) ?? -1)?.css;
-  return (el) => {
-    if ([el, ...ancestors(el)].some((n) => attr(n, "aria-hidden") === "true" || hasAttr(n, "inert") || css(n)?.display === "none")) return "no";
-    const own = css(el);
-    if (!own) return isHiddenFromAT(el) ? "no" : "unknown";
-    return own.visibility === "hidden" || own.visibility === "collapse" ? "no" : "yes";
-  };
+  return (el) => exposureOf(el, doc).at;
 }
 function landmarkName(doc, el) {
   const ids2 = (attr(el, "aria-labelledby") ?? "").split(/\s+/).filter(Boolean);
@@ -37259,7 +37412,7 @@ var documentLanguageMissing = {
     if (spreadMayDeclareLanguage(html)) return [];
     const ignored = /* @__PURE__ */ new Set(["script", "style", "title", "noscript", "template", "svg"]);
     const uncovered = doc.elements.find((el) => {
-      if (ignored.has(el.tag) || isDisplayHidden(el)) return false;
+      if (ignored.has(el.tag) || isDisplayHidden(el, doc)) return false;
       const hasDirectText3 = el.children.some((child) => child.type === "text" && child.data.trim() !== "");
       if (!hasDirectText3) return false;
       return ![el, ...ancestors(el)].some((node) => declaredLanguage(doc, node) !== "");
@@ -37432,11 +37585,11 @@ function primarySubtagUnregistered(lang) {
   if (primary.length === 3) return THREE_LETTER_SHADOWED.has(primary);
   return false;
 }
-function governsText(el) {
+function governsText(el, doc) {
   const walk4 = (n) => {
     if (n.type === "text") return n.data.trim() !== "";
     if (hasAttr(n, "lang")) return false;
-    if (isDisplayHidden(n)) return false;
+    if (isDisplayHidden(n, doc)) return false;
     if (n.tag === "img") return (attr(n, "alt") ?? "").trim() !== "" && attr(n, "aria-hidden") !== "true";
     return n.children.some(walk4);
   };
@@ -37457,7 +37610,7 @@ var langInvalid = {
       if (!lang) continue;
       if (boundToExpression(doc, lang)) continue;
       if (BCP47.test(lang) && !primarySubtagUnregistered(lang)) continue;
-      if (el.tag !== "html" && !governsText(el)) continue;
+      if (el.tag !== "html" && !governsText(el, doc)) continue;
       out.push({
         criteriaId: el.tag === "html" ? "3.1.1" : "3.1.2",
         el,
@@ -37707,12 +37860,24 @@ function markupOf(el, extra) {
   }
   return [...out];
 }
+var NEVER_SHOWN = /* @__PURE__ */ new Set(["html", "head", "title", "meta", "link", "script", "style", "template", "noscript", "area", "source", "track", "param"]);
+function stateNote(doc, el) {
+  if (!isCapture(doc) || NEVER_SHOWN.has(el.tag)) return void 0;
+  const is = exposureOf(el, doc);
+  if (is.visual !== "no" && is.at !== "no") return void 0;
+  const lost = [is.visual === "no" ? "not visible" : "", is.at === "no" ? "not exposed to assistive technology" : ""].filter(Boolean);
+  const still = [is.visual === "yes" ? "visible" : "", is.at === "yes" ? "exposed to assistive technology" : "", is.tab === "yes" ? "reachable by Tab" : ""];
+  const kept = still.filter(Boolean);
+  const away = is.visual === "no" && is.at === "no";
+  return `in this state: ${lost.join(", ")}${isTabStop(el) && is.tab === "no" ? ", not reachable by Tab" : ""}${kept.length ? `; still ${kept.join(", ")}` : ""}${away ? " \u2014 outside this state's visible content: judge it in a state that shows it" : ""}`;
+}
 function h(doc, el, note, cls2, markupExtra) {
   const consent = consentContainerOf(el);
-  const tagged = consent ? `${consentNote(consent.kind, consent.vendor)} ${note}` : note;
+  const state = stateNote(doc, el);
+  const tagged = `${consent ? `${consentNote(consent.kind, consent.vendor)} ` : ""}${note}${state ? ` [${state}]` : ""}`;
   return {
     ev: { file: doc.file, line: el.line, selector: selectorFor(el), snippet: snippet(doc, el, 160), note: tagged },
-    cls: stable(`${cls2 ?? `${el.tag}|${note}`}${consent ? `|consent-none:${consent.kind}` : ""}`),
+    cls: stable(`${cls2 ?? `${el.tag}|${note}`}${consent ? `|consent-none:${consent.kind}` : ""}${state ? `|${state}` : ""}`),
     at: el.start,
     markup: markupOf(el, markupExtra)
   };
@@ -37840,7 +38005,8 @@ function textRuns(doc) {
   return out;
 }
 function nearestHeading(doc, el) {
-  const headings2 = elementsByTag(doc, "h1", "h2", "h3", "h4", "h5", "h6").filter((x2) => x2.start < el.start);
+  const shown = isCapture(doc) && !isDisplayHidden(el, doc);
+  const headings2 = elementsByTag(doc, "h1", "h2", "h3", "h4", "h5", "h6").filter((x2) => x2.start < el.start && !(shown && isDisplayHidden(x2, doc)));
   const last = headings2[headings2.length - 1];
   return last ? t(last, 80) : void 0;
 }
@@ -38054,15 +38220,6 @@ function cssEvidence(docs, d2, re2, captured, kind) {
 }
 var SENSORY = /(?<![\p{L}-])(?:ci-dessus|ci-dessous|à droite|a droite|à gauche|a gauche|bouton (?:vert|rouge|bleu)|en rouge|en vert|le carré|la case de droite|above|below|to the right|to the left|green button|red button|round button)(?![\p{L}-])/iu;
 var INSTRUCTION = /\b(?:cliquez|cliquer|sélectionnez|selectionnez|utilisez|appuyez|touchez|consultez|reportez-vous|remplissez|choisissez|ci-après|ci-contre|ci-dessus|ci-dessous|à droite|à gauche|en haut|en bas|click|select|press|tap|use the|see the|fill in|choose)\b/i;
-function isTabbable(e) {
-  const ti = attr(e, "tabindex");
-  if (ti !== void 0 && Number.parseInt(ti, 10) < 0) return false;
-  if (attr(e, "disabled") !== void 0 || attr(e, "hidden") !== void 0) return false;
-  if (ti !== void 0) return true;
-  if (e.tag === "a" || e.tag === "area") return attr(e, "href") !== void 0;
-  if (e.tag === "input") return (attr(e, "type") ?? "").toLowerCase() !== "hidden";
-  return ["button", "select", "textarea", "iframe", "summary"].includes(e.tag) || (attr(e, "contenteditable") ?? "false") !== "false";
-}
 var reflowItems = (r2) => r2?.horizontalScroll ? [
   ...(r2.widening ?? []).map((w2) => ({ kind: "box", ...w2 })),
   ...(r2.clipped?.text ?? []).map((w2) => ({ kind: "text", ...w2 })),
@@ -38241,12 +38398,12 @@ function imagesOf(d2) {
   const elements = elementsByTag(d2, "img", "svg", "area", "object", "embed", "canvas").concat(elementsByTag(d2, "input").filter((e) => (attr(e, "type") ?? "").trim().toLowerCase() === "image")).concat(d2.elements.filter((e) => roleOf(e) === "img")).filter((e, i, a2) => a2.indexOf(e) === i && !insideRoleImg(e));
   if (!elements.length) return [];
   const index = new Map(d2.elements.map((e, i) => [e, i]));
-  const headings2 = d2.elements.filter((e) => isHeading2(e) && !isDisplayHidden(e));
+  const headings2 = d2.elements.filter((e) => isHeading2(e) && !isDisplayHidden(e, d2));
   const texts = /* @__PURE__ */ new Map();
   const textOf = (e) => {
     let text = texts.get(e);
     if (text === void 0) {
-      text = isDisplayHidden(e) ? "" : collapsed(renderedText(d2, e));
+      text = isDisplayHidden(e, d2) ? "" : collapsed(renderedText(d2, e));
       texts.set(e, text);
     }
     return text;
@@ -38293,7 +38450,7 @@ function imagesOf(d2) {
         const cardHeadings = block && block.tag !== "main" && block.tag !== "body" ? headings2.filter((x2) => ancestors(x2).includes(block)) : [];
         const near = [
           ["the caption", caption],
-          [`the text of its own <${control?.tag}>`, control ? visibleLabelText(control) : ""],
+          [`the text of its own <${control?.tag}>`, control ? visibleLabelText(control, d2) : ""],
           ...under ? [["the heading", textOf(under)]] : [],
           ...cardHeadings.map((x2) => ["the heading", textOf(x2)]),
           ...[before, after].flatMap((x2) => x2 ? [[x2.heading ? "the heading" : "the text beside it", x2.text]] : [])
@@ -38322,7 +38479,7 @@ function imagesOf(d2) {
     const drawing = e.tag !== "img" && !ignored ? `${source}${descendants(e).map((x2) => x2.tag === "path" ? attr(x2, "d") : void 0).find(Boolean)?.slice(0, 60) ?? ""}` : "";
     const displayed = (
       // An <area> never has a box of its own.
-      box && e.tag !== "area" && (box.w === 0 || box.h === 0) || isDisplayHidden(e) ? "; not displayed in this state" : box && box.w > 0 ? `; ${box.w}x${box.h} px${d2.signals?.screenshot ? ` at ${box.x},${box.y} of screen.png` : ""}` : width > 0 && height > 0 ? `; ${width}x${height} (declared)` : ""
+      box && e.tag !== "area" && (box.w === 0 || box.h === 0) || isDisplayHidden(e, d2) ? "; not displayed in this state" : box && box.w > 0 ? `; ${box.w}x${box.h} px${d2.signals?.screenshot ? ` at ${box.x},${box.y} of screen.png` : ""}` : width > 0 && height > 0 ? `; ${width}x${height} (declared)` : ""
     );
     const context = [
       under ? `; under=${quoted(textOf(under), 80)}` : "",
@@ -39705,7 +39862,7 @@ var SUBJECTS = {
   // RGAA 12.8 — the tab order, as the DOM gives it: what Tab reaches, in order. One anchor per
   // document, on the first focusable, so the population is one decision per page.
   tabOrder: (docs) => docs.flatMap((d2) => {
-    const focusables = d2.elements.filter(isTabbable);
+    const focusables = d2.elements.filter((e) => isTabStop(e) && exposureOf(e, d2).tab !== "no");
     if (!focusables.length) return [];
     const order2 = focusables.slice(0, 15).map(
       (e) => `${e.tag}${attr(e, "tabindex") !== void 0 ? `[tabindex=${attr(e, "tabindex")}]` : ""} "${t(e, 20) || attr(e, "aria-label") || attr(e, "name") || ""}"`
@@ -40358,11 +40515,12 @@ var iframeTitleMissing = {
   id: "iframe-title-missing",
   criteria: ["4.1.2"],
   severity: "bloquant",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
       if (el.tag !== "iframe") continue;
-      if (isNameExempt(el)) continue;
+      if (isNameExempt(el, doc)) continue;
       const title = (attr(el, "title") ?? "").trim();
       const aria = (attr(el, "aria-label") ?? "").trim();
       const labelledby = (attr(el, "aria-labelledby") ?? "").trim();
@@ -40591,8 +40749,8 @@ function isInteractive(el) {
   if (el.tag === "input") return (attr(el, "type") ?? "text").toLowerCase() !== "hidden";
   return INTERACTIVE_ROLES2.includes((attr(el, "role") ?? "").trim());
 }
-var DISABLEABLE3 = /* @__PURE__ */ new Set(["button", "input", "select", "textarea", "fieldset", "optgroup", "option"]);
-var isDisabled = (el) => DISABLEABLE3.has(el.tag) && hasAttr(el, "disabled");
+var DISABLEABLE4 = /* @__PURE__ */ new Set(["button", "input", "select", "textarea", "fieldset", "optgroup", "option"]);
+var isDisabled = (el) => DISABLEABLE4.has(el.tag) && hasAttr(el, "disabled");
 function isFocusable(el) {
   const tiRaw = attr(el, "tabindex");
   if (tiRaw !== void 0) {
@@ -40873,7 +41031,7 @@ var GENERIC_TAGS = /* @__PURE__ */ new Set(["div", "span", "b", "i", "u", "small
 function ownedElements(el, doc) {
   const out = [];
   const visit = (c) => {
-    if (isHiddenFromAT(c) || c.tag === "script" || c.tag === "template" || c.tag === "style") return;
+    if (isHiddenFromAT(c, doc) || c.tag === "script" || c.tag === "template" || c.tag === "style") return;
     const explicit = (attr(c, "role") ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
     if (explicit === "group") {
       walk4(c);
@@ -40909,6 +41067,7 @@ var ariaRequiredChildren = {
   id: "aria-required-children",
   criteria: ["4.1.2"],
   severity: "majeur",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
@@ -40917,7 +41076,7 @@ var ariaRequiredChildren = {
       const allowed = OWNED_ALLOWED[role];
       if (!req && !allowed) continue;
       if (attr(el, "aria-busy") === "true") continue;
-      if (isHiddenFromAT(el)) continue;
+      if (hiddenInSource(el, doc)) continue;
       if (mayInjectContent(el)) continue;
       if (req && !hasAttr(el, "aria-owns") && !descendants(el).some((d2) => satisfiesChild(d2, req))) {
         out.push({ criteriaId: "4.1.2", el, msgId: "aria-required-children", params: { role, req: req.join("/") } });
@@ -40940,8 +41099,8 @@ var ariaHiddenFocusable = {
     const out = [];
     for (const el of doc.elements) {
       if (attr(el, "aria-hidden") !== "true") continue;
-      if (isDisplayHidden(el)) continue;
-      const focusable = (n) => isFocusable(n) && !isDisplayHidden(n);
+      if (isDisplayHidden(el, doc)) continue;
+      const focusable = (n) => isFocusable(n) && exposureOf(n, doc).tab !== "no";
       const focusableHere = focusable(el) || descendants(el).some(focusable);
       if (!focusableHere) continue;
       out.push({
@@ -40974,13 +41133,14 @@ var presentationalChildrenFocusable = {
   id: "presentational-children-focusable",
   criteria: ["4.1.2"],
   severity: "majeur",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
       const explicit = (attr(el, "role") ?? "").trim().toLowerCase();
       const role = explicit || (el.tag === "button" ? "button" : "");
-      if (!PRESENTATIONAL_CHILDREN.has(role) || isHiddenFromAT(el)) continue;
-      const child = descendants(el).find((node) => isFocusable(node) && !isDisplayHidden(node));
+      if (!PRESENTATIONAL_CHILDREN.has(role) || hiddenInSource(el, doc)) continue;
+      const child = descendants(el).find((node) => isFocusable(node) && exposureOf(node, doc).tab !== "no");
       if (child) out.push({ criteriaId: "4.1.2", el: child, msgId: "presentational-children-focusable", params: { role } });
     }
     return out;
@@ -40995,7 +41155,7 @@ var decorativeMarkedExposed = {
     for (const el of doc.elements) {
       const role = (attr(el, "role") ?? "").trim().toLowerCase();
       const decorative = role === "none" || role === "presentation" || el.tag === "img" && attr(el, "alt") === "";
-      if (!decorative || isDisplayHidden(el)) continue;
+      if (!decorative || isDisplayHidden(el, doc)) continue;
       const named3 = (attr(el, "aria-label") ?? "").trim() || (attr(el, "aria-labelledby") ?? "").trim() || (attr(el, "title") ?? "").trim();
       if (!isFocusable(el) && !named3) continue;
       const nonText = ["img", "svg", "canvas", "object", "embed"].includes(el.tag);
@@ -41008,9 +41168,10 @@ var menuitemEmptyName = {
   id: "menuitem-empty-name",
   criteria: ["4.1.2"],
   severity: "bloquant",
+  exposure: "at",
   run(doc) {
     return doc.elements.filter((el) => ["menuitem", "menuitemcheckbox", "menuitemradio"].includes((attr(el, "role") ?? "").trim().toLowerCase())).filter(
-      (el) => !isHiddenFromAT(el) && !hasDynamicSpread(el) && !mayInjectContent(el) && !labelledbyIsDynamic(el) && accessibleName(el, doc).trim() === ""
+      (el) => !hiddenInSource(el, doc) && !hasDynamicSpread(el) && !mayInjectContent(el) && !labelledbyIsDynamic(el) && accessibleName(el, doc).trim() === ""
     ).map((el) => ({ criteriaId: "4.1.2", el, msgId: "menuitem-empty-name" }));
   }
 };
@@ -41185,6 +41346,7 @@ var ariaRequiredAttr = {
   id: "aria-required-attr",
   criteria: ["4.1.2"],
   severity: "majeur",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
@@ -41193,7 +41355,7 @@ var ariaRequiredAttr = {
       if (!role || role.includes("{")) continue;
       const required = ARIA_REQUIRED_ATTRS[role.split(/\s+/)[0] ?? ""];
       if (!required) continue;
-      if (isHiddenFromAT(el)) continue;
+      if (hiddenInSource(el, doc)) continue;
       if (hasDynamicSpread(el)) continue;
       const absent = (a2) => !hasBoundAttr(el, a2) || attr(el, a2) !== void 0 && attr(el, a2).trim() === "";
       const missing = required.filter((a2) => absent(a2) && !nativelyProvides(el, a2));
@@ -41212,6 +41374,7 @@ var ariaRequiredParent = {
   id: "aria-required-parent",
   criteria: ["1.3.1"],
   severity: "majeur",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
@@ -41220,7 +41383,7 @@ var ariaRequiredParent = {
       if (!role || role.includes("{")) continue;
       const accepted = ARIA_REQUIRED_PARENT[role.split(/\s+/)[0] ?? ""];
       if (!accepted) continue;
-      if (isHiddenFromAT(el)) continue;
+      if (hiddenInSource(el, doc)) continue;
       const chain = ancestors(el);
       if (chain.some((a2) => !isIntrinsic(a2.tag))) continue;
       if (doc.elements.some((e) => hasAttr(e, "aria-owns"))) continue;
@@ -41268,6 +41431,7 @@ var ariaProhibitedAttr = {
   id: "aria-prohibited-attr",
   criteria: ["4.1.2"],
   severity: "mineur",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
@@ -41282,7 +41446,7 @@ var ariaProhibitedAttr = {
         }
       }
       const semantics = decidableRole(el);
-      if (semantics === void 0 || isHiddenFromAT(el) || hasDynamicSpread(el)) continue;
+      if (semantics === void 0 || hiddenInSource(el, doc) || hasDynamicSpread(el)) continue;
       const unsupported = literalAriaAttrs(el).map(([k]) => k).filter((k) => ROLE_SPECIFIC_ATTRS[k] && !ROLE_SPECIFIC_ATTRS[k].includes(semantics));
       if (!unsupported.length) continue;
       out.push({
@@ -41770,7 +41934,7 @@ function ariaGrid(grid) {
   }
   return out;
 }
-function unassignedColumnHeaders(grid) {
+function unassignedColumnHeaders(grid, doc) {
   if (!grid || grid.length < 2) return [];
   let headRows = 0;
   while (headRows < grid.length && grid[headRows].length > 0 && grid[headRows].every((c) => c.header)) headRows++;
@@ -41779,7 +41943,7 @@ function unassignedColumnHeaders(grid) {
   const referenced = new Set(grid.flat().flatMap((c) => c.headers ?? []));
   for (let h3 = 0; h3 < headRows; h3++) {
     grid[h3].forEach((header3, col) => {
-      if (isHiddenFromAT(header3.el) || !visibleText(header3.el).trim()) return;
+      if (isHiddenFromAT(header3.el, doc) || !visibleText(header3.el).trim()) return;
       const id = (attr(header3.el, "id") ?? "").trim();
       if (id && referenced.has(id)) return;
       const assigned = grid.slice(headRows).some((row) => row[col] !== void 0 && row[col].headers === void 0);
@@ -41803,7 +41967,7 @@ var thNoDataCells = {
       if (!dataCells.length) continue;
       if (!dataCells.every((c) => (attr(c, "headers") ?? "").trim() !== "")) {
         if (doc.kind === "html")
-          for (const th of unassignedColumnHeaders(htmlTableGrid(table))) out.push({ criteriaId: "1.3.1", el: th, msgId: "th-no-data-cells" });
+          for (const th of unassignedColumnHeaders(htmlTableGrid(table), doc)) out.push({ criteriaId: "1.3.1", el: th, msgId: "th-no-data-cells" });
         continue;
       }
       const referenced = new Set(dataCells.flatMap((c) => (attr(c, "headers") ?? "").split(/\s+/).filter(Boolean)));
@@ -41817,8 +41981,8 @@ var thNoDataCells = {
     if (doc.kind === "html") {
       for (const grid of doc.elements) {
         const role = (attr(grid, "role") ?? "").trim().toLowerCase();
-        if (!["grid", "table", "treegrid"].includes(role) || grid.tag === "table" || isHiddenFromAT(grid)) continue;
-        for (const th of unassignedColumnHeaders(ariaGrid(grid))) out.push({ criteriaId: "1.3.1", el: th, msgId: "th-no-data-cells" });
+        if (!["grid", "table", "treegrid"].includes(role) || grid.tag === "table" || isHiddenFromAT(grid, doc)) continue;
+        for (const th of unassignedColumnHeaders(ariaGrid(grid), doc)) out.push({ criteriaId: "1.3.1", el: th, msgId: "th-no-data-cells" });
       }
     }
     return out;
@@ -41926,7 +42090,7 @@ function isCustomTextField(el) {
   return CUSTOM_FIELD_ROLES.has(role);
 }
 function customFieldNamed(el, doc) {
-  if (isNameExempt(el) || hasDynamicSpread(el)) return true;
+  if (isNameExempt(el, doc) || hasDynamicSpread(el)) return true;
   if (hasAttr(el, "aria-placeholder")) return true;
   const labelledby = attr(el, "aria-labelledby");
   if (labelledby !== void 0 ? !labelledbyResolvesEmpty(el, doc) && labelledby.trim() !== "" : hasBoundAttr(el, "aria-labelledby")) return true;
@@ -41937,6 +42101,7 @@ var controlLabelMissing = {
   id: "control-label-missing",
   criteria: ["4.1.2"],
   severity: "bloquant",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
@@ -41945,7 +42110,7 @@ var controlLabelMissing = {
         continue;
       }
       if (!isFormField(el)) continue;
-      if (isNameExempt(el)) continue;
+      if (isNameExempt(el, doc)) continue;
       const lost = labelLostToDuplicateId(el, doc);
       if (lost) {
         out.push({ criteriaId: "4.1.2", el, msgId: "control-label-missing.duplicate-id", params: { tag: el.tag, ...lost } });
@@ -41977,6 +42142,7 @@ var placeholderAsLabel = {
   id: "placeholder-as-label",
   criteria: ["4.1.2"],
   severity: "majeur",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
@@ -41998,6 +42164,7 @@ var fieldsetLegendMissing = {
   id: "fieldset-legend-missing",
   criteria: ["1.3.1"],
   severity: "majeur",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
@@ -42020,6 +42187,7 @@ var formFieldMultipleLabels = {
   id: "form-field-multiple-labels",
   criteria: ["4.1.2"],
   severity: "mineur",
+  exposure: "at",
   run(doc) {
     const counts = /* @__PURE__ */ new Map();
     for (const el of doc.elements) {
@@ -42047,6 +42215,7 @@ var selectHasOption = {
   id: "select-has-option",
   criteria: ["4.1.2"],
   severity: "mineur",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
@@ -42067,6 +42236,7 @@ var labelForDangling = {
   id: "label-for-dangling",
   criteria: ["1.3.1"],
   severity: "majeur",
+  exposure: "at",
   run(doc) {
     const out = [];
     let idProps;
@@ -42107,6 +42277,7 @@ var ariaInvalidNoDescription = {
   id: "aria-invalid-no-description",
   criteria: ["3.3.1"],
   severity: "majeur",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
@@ -42131,6 +42302,7 @@ var errorNotAssociated = {
   id: "error-not-associated",
   criteria: ["3.3.1"],
   severity: "majeur",
+  exposure: "at",
   run(doc) {
     const referenced = /* @__PURE__ */ new Set();
     const anchorTargets = /* @__PURE__ */ new Set();
@@ -42180,6 +42352,7 @@ var fieldPurposeIncomplete = {
   id: "field-purpose-incomplete",
   criteria: ["1.3.5", "4.1.2"],
   severity: "mineur",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
@@ -42362,6 +42535,7 @@ var autocompleteTokenInvalid = {
   id: "autocomplete-token-invalid",
   criteria: ["1.3.5"],
   severity: "majeur",
+  exposure: "at",
   run(doc) {
     const out = [];
     for (const el of doc.elements) {
@@ -42370,7 +42544,7 @@ var autocompleteTokenInvalid = {
       if (value === void 0 || value.includes("{")) continue;
       if (value.trim() === "") continue;
       if (hasAttr(el, "disabled") || attr(el, "aria-disabled") === "true") continue;
-      if (isNameExempt(el)) continue;
+      if (isNameExempt(el, doc)) continue;
       if (isValidAutocomplete(value)) continue;
       out.push({ criteriaId: "1.3.5", el, msgId: "autocomplete-token-invalid", params: { value: value.trim() } });
     }
@@ -42639,12 +42813,12 @@ var bypassBlocksMissing = {
   scope: "page",
   run(doc) {
     if (doc.kind !== "html" || shellBodyInjected(doc)) return [];
-    const nav = doc.elements.find((e) => (e.tag === "nav" || roleOf2(e) === "navigation") && !isHiddenFromAT(e));
+    const nav = doc.elements.find((e) => (e.tag === "nav" || roleOf2(e) === "navigation") && !isHiddenFromAT(e, doc));
     if (!nav) return [];
     const insideRepeated = (el) => [el, ...ancestors(el)].some(isRepeatedBlock);
     for (const el of doc.elements) {
       if (couldBypass(el)) return [];
-      if (isHiddenFromAT(el)) continue;
+      if (isHiddenFromAT(el, doc)) continue;
       const role = roleOf2(el);
       if (CONTENT_LANDMARK_ROLES.has(role) || !role && CONTENT_LANDMARK_TAGS.has(el.tag)) return [];
       const heading = role === "heading" || !role && /^h[1-6]$/.test(el.tag);
@@ -42652,7 +42826,7 @@ var bypassBlocksMissing = {
     }
     let text = "";
     for (const el of doc.elements) {
-      if (el.start <= nav.end || NON_CONTENT_TEXT.has(el.tag) || isHiddenFromAT(el) || insideRepeated(el)) continue;
+      if (el.start <= nav.end || NON_CONTENT_TEXT.has(el.tag) || isHiddenFromAT(el, doc) || insideRepeated(el)) continue;
       if (ancestors(el).some((a2) => NON_CONTENT_TEXT.has(a2.tag))) continue;
       for (const c of el.children) if (c.type === "text") text += c.data;
     }
@@ -42787,8 +42961,8 @@ var cssGeneratedContentInformative = {
   }
 };
 var INPUTS_WITHOUT_TEXT = /* @__PURE__ */ new Set(["hidden", "checkbox", "radio", "range", "color", "file", "image", "button"]);
-function hasRelevantText(el) {
-  if (visuallyRenderedText(el)) return true;
+function hasRelevantText(el, doc) {
+  if (visuallyRenderedText(el, doc)) return true;
   if (el.tag === "input") return !INPUTS_WITHOUT_TEXT.has((attr(el, "type") ?? "text").trim().toLowerCase());
   if (el.tag === "textarea") return true;
   return false;
@@ -42803,8 +42977,8 @@ function spacingImportantRule(id, property, minimum) {
       const escaped = property.replace("-", "\\-");
       const declaration = new RegExp(`(?:^|;)\\s*${escaped}\\s*:\\s*([^;!]+)\\s*!important(?=\\s*;|$)`, "gi");
       for (const el of doc.elements) {
-        if (["script", "style", "svg", "canvas", "video", "img"].includes(el.tag) || isDisplayHidden(el)) continue;
-        if (!hasRelevantText(el)) continue;
+        if (["script", "style", "svg", "canvas", "video", "img"].includes(el.tag) || isDisplayHidden(el, doc)) continue;
+        if (!hasRelevantText(el, doc)) continue;
         const style = attr(el, "style") ?? "";
         const chainStyles = [el, ...ancestors(el)].map((node) => (attr(node, "style") ?? "").toLowerCase());
         if (chainStyles.some((value2) => /(?:^|;)\s*(?:left|right|top|bottom)\s*:\s*-\d+(?:px|em|rem)/.test(value2))) continue;
@@ -43174,7 +43348,7 @@ var ALL_RULES = [
   ...pdfRules
 ];
 var SEVERITY_ORDER = { bloquant: 0, majeur: 1, mineur: 2 };
-function runRules(doc, only) {
+function runRules(doc, only, unexplored) {
   const out = [];
   const fullDoc = isFullDocument(doc);
   const pdf = doc.kind === "pdf";
@@ -43182,7 +43356,11 @@ function runRules(doc, only) {
     if (only && !only.has(rule.id)) continue;
     if (rule.input === "pdf" !== pdf) continue;
     if (rule.scope === "page" && !fullDoc) continue;
-    for (const rf of rule.run(doc)) out.push(toFinding(doc, rule.id, rule.severity, rf, rule.advisory));
+    for (const rf of rule.run(doc)) {
+      const finding = toFinding(doc, rule.id, rule.severity, rf, rule.advisory);
+      if (!rule.exposure || !isCapture(doc) || exposureOf(rf.el, doc)[rule.exposure] !== "no") out.push(finding);
+      else if (awaitsAnotherState(rf.el, doc)) unexplored?.push({ finding, el: rf.el, lacks: rule.exposure });
+    }
   }
   out.sort((a2, b) => a2.line - b.line || a2.col - b.col || SEVERITY_ORDER[a2.severity] - SEVERITY_ORDER[b.severity]);
   return out;
@@ -47021,6 +47199,8 @@ function newAccum() {
     byCriterion: /* @__PURE__ */ new Map(),
     applicable: /* @__PURE__ */ new Map(),
     uncertainStatic: /* @__PURE__ */ new Map(),
+    unexplored: [],
+    exposed: /* @__PURE__ */ new Map(),
     metadataTitleShells: /* @__PURE__ */ new Set(),
     allFindings: [],
     packFindings: [],
@@ -47069,6 +47249,27 @@ function holdBackFrameworkTitle(acc, doc, findings) {
   );
   return findings.filter((f2) => f2.ruleId !== "title-missing-empty");
 }
+function recordExposure(acc, doc, page, unexplored) {
+  const address2 = pageAddressOf(doc);
+  const identities = identitiesOf(doc);
+  for (const u2 of unexplored) {
+    if (!u2.finding.advisory) acc.unexplored.push({ finding: u2.finding, page, address: address2, identity: identities.get(u2.el), lacks: u2.lacks });
+  }
+  if (!doc.signals?.styles || doc.signals.capturedLoading?.length) return;
+  const shown = acc.exposed.get(address2) ?? { visual: /* @__PURE__ */ new Set(), at: /* @__PURE__ */ new Set(), tab: /* @__PURE__ */ new Set() };
+  acc.exposed.set(address2, shown);
+  for (const [el, identity] of identities) {
+    const is = exposureOf(el, doc);
+    for (const p2 of ["visual", "at", "tab"]) if (is[p2] === "yes") shown[p2].add(identity);
+  }
+}
+function unexploredReason(sc, acc) {
+  const where = [...new Set(acc.unexplored.filter((u2) => u2.finding.criteriaId === sc).map((u2) => `${u2.finding.selectorHint} (${u2.page})`))].sort();
+  if (!where.length) return void 0;
+  const shown = where.slice(0, 8);
+  const rest = where.length - shown.length;
+  return `Content that would fail this criterion is in the page but exposed by no captured state, so it is neither a failure nor a conformity yet: ${shown.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}. Capture the state that shows it (an opened dialog, an unfolded panel, another viewport) and audit again.`;
+}
 function foldDoc(acc, doc, graph) {
   if (doc.kind === "pdf") {
     foldDocument(acc, doc);
@@ -47078,7 +47279,9 @@ function foldDoc(acc, doc, graph) {
     const id = snapshotPageId(doc.file);
     if (id) doc.capture = { v: 1, ...doc.capture ?? {}, page: id };
   }
-  let findings = runRules(doc);
+  const unexplored = [];
+  let findings = runRules(doc, void 0, unexplored);
+  if (doc.capture?.page) recordExposure(acc, doc, doc.capture.page, unexplored);
   if (!graph) findings = holdBackFrameworkTitle(acc, doc, findings);
   if (graph) {
     const cross = runCrossRules(doc, graph);
@@ -47261,7 +47464,8 @@ function scopeCoverage(acc) {
     dom: true,
     axe: acc.axeRan.size === acc.pageIds.size,
     rules: onEvery(acc.renderedRan),
-    scs: onEvery(acc.probedScs)
+    scs: onEvery(acc.probedScs),
+    unexplored: acc.unexplored.map((u2) => u2.finding.ruleId)
   };
 }
 function captureFilesOf(signals) {
@@ -47285,6 +47489,7 @@ function pageCoverageOf(acc) {
   for (const id of [...acc.pageIds].sort()) {
     const rules = on3(acc.renderedRan, id);
     const scs = on3(acc.probedScs, id);
+    const unexplored = [...new Set(acc.unexplored.filter((u2) => u2.page === id).map((u2) => u2.finding.ruleId))].sort();
     const captures = [...acc.pageCaptures.get(id) ?? []].sort();
     out[id] = {
       // Its DOM was parsed and folded, so the whole static rule set ran against it.
@@ -47292,6 +47497,7 @@ function pageCoverageOf(acc) {
       ...acc.axeRan.has(id) ? { axe: true } : {},
       ...rules.length ? { rules } : {},
       ...scs.length ? { scs } : {},
+      ...unexplored.length ? { unexplored } : {},
       ...captures.length ? { captures } : {}
     };
   }
@@ -47408,6 +47614,7 @@ function axeFindings(violations, file, page) {
 }
 function finalize(acc, inputs, extra = {}) {
   const documentFindings = documentFindingsOf(acc.documents);
+  acc.unexplored = acc.unexplored.filter((u2) => !u2.identity || !acc.exposed.get(u2.address)?.[u2.lacks].has(u2.identity));
   const criteria = [];
   const residualRisks = [];
   for (const c of allSC()) {
@@ -47448,7 +47655,7 @@ function finalize(acc, inputs, extra = {}) {
       decidedBy = "scan";
     } else {
       status = "manual";
-      justification = partialProbeReason(c.sc, acc);
+      justification = unexploredReason(c.sc, acc) ?? partialProbeReason(c.sc, acc);
       residualRisks.push({ criteriaId: c.sc, reason: residualReason(c.automatability, c.sc), automatability: c.automatability });
     }
     criteria.push({

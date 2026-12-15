@@ -333,7 +333,7 @@ function ariaGrid(grid: El): Grid {
 
 /** Column headers (in the leading all-header rows) that no later cell of their column is
  *  assigned to. */
-function unassignedColumnHeaders(grid: Grid): El[] {
+function unassignedColumnHeaders(grid: Grid, doc: Doc): El[] {
   if (!grid || grid.length < 2) return [];
   let headRows = 0;
   while (headRows < grid.length && grid[headRows]!.length > 0 && grid[headRows]!.every((c) => c.header)) headRows++;
@@ -343,7 +343,7 @@ function unassignedColumnHeaders(grid: Grid): El[] {
   const referenced = new Set(grid.flat().flatMap((c) => c.headers ?? []));
   for (let h = 0; h < headRows; h++) {
     grid[h]!.forEach((header, col) => {
-      if (isHiddenFromAT(header.el) || !visibleText(header.el).trim()) return; // empty/hidden: other rules own it
+      if (isHiddenFromAT(header.el, doc) || !visibleText(header.el).trim()) return; // empty/hidden: other rules own it
       const id = (attr(header.el, "id") ?? "").trim();
       if (id && referenced.has(id)) return;
       // implicitly: a later cell in the same column that carries no `headers` list of its own
@@ -377,7 +377,7 @@ const thNoDataCells: Rule = {
       // head it — which the simple-grid model below decides when the table allows it.
       if (!dataCells.every((c) => (attr(c, "headers") ?? "").trim() !== "")) {
         if (doc.kind === "html")
-          for (const th of unassignedColumnHeaders(htmlTableGrid(table))) out.push({ criteriaId: "1.3.1", el: th, msgId: "th-no-data-cells" });
+          for (const th of unassignedColumnHeaders(htmlTableGrid(table), doc)) out.push({ criteriaId: "1.3.1", el: th, msgId: "th-no-data-cells" });
         continue;
       }
       const referenced = new Set(dataCells.flatMap((c) => (attr(c, "headers") ?? "").split(/\s+/).filter(Boolean)));
@@ -392,8 +392,8 @@ const thNoDataCells: Rule = {
     if (doc.kind === "html") {
       for (const grid of doc.elements) {
         const role = (attr(grid, "role") ?? "").trim().toLowerCase();
-        if (!["grid", "table", "treegrid"].includes(role) || grid.tag === "table" || isHiddenFromAT(grid)) continue;
-        for (const th of unassignedColumnHeaders(ariaGrid(grid))) out.push({ criteriaId: "1.3.1", el: th, msgId: "th-no-data-cells" });
+        if (!["grid", "table", "treegrid"].includes(role) || grid.tag === "table" || isHiddenFromAT(grid, doc)) continue;
+        for (const th of unassignedColumnHeaders(ariaGrid(grid), doc)) out.push({ criteriaId: "1.3.1", el: th, msgId: "th-no-data-cells" });
       }
     }
     return out;

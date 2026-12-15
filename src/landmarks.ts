@@ -10,7 +10,7 @@
 // This module reads the facts; src/rules/navigation.ts and the harvest (adjudicate-subjects.ts)
 // share them, so what the rules report and what the judge is shown cannot disagree.
 import { type Doc, type El, ancestors, attr, descendants, elementsByTag, hasAttr, hasBoundAttr, hasDynamicSpread, visibleText } from "./parse/html.js";
-import { isHiddenFromAT } from "./name.js";
+import { exposureOf } from "./exposure.js";
 
 export type LandmarkRole = "banner" | "navigation" | "main" | "contentinfo" | "search" | "complementary" | "region" | "form";
 /** The zones RGAA 12.6 names: header, navigation, main content, footer and search engine. */
@@ -24,19 +24,9 @@ const SECTIONING_TAGS = new Set(["article", "aside", "main", "nav", "section"]);
 const SECTIONING_ROLES = new Set(["article", "complementary", "main", "navigation", "region"]);
 const squash = (s: string): string => s.replace(/\s+/g, " ").trim();
 
-/** Where the browser recorded computed styles, they decide; elsewhere the markup can only prove
- *  that an element is hidden, never that it is shown. */
+/** Is an element exposed in the state this document records (src/exposure.ts)? */
 export function shownIn(doc: Doc): (el: El) => Shown {
-  const styles = doc.signals?.styles;
-  if (!styles) return (el) => (isHiddenFromAT(el) ? "no" : "unknown");
-  const index = new Map(doc.elements.map((el, i) => [el, i]));
-  const css = (el: El): Record<string, string> | undefined => styles.get(index.get(el) ?? -1)?.css;
-  return (el) => {
-    if ([el, ...ancestors(el)].some((n) => attr(n, "aria-hidden") === "true" || hasAttr(n, "inert") || css(n)?.display === "none")) return "no";
-    const own = css(el);
-    if (!own) return isHiddenFromAT(el) ? "no" : "unknown";
-    return own.visibility === "hidden" || own.visibility === "collapse" ? "no" : "yes";
-  };
+  return (el) => exposureOf(el, doc).at;
 }
 
 /** The name that tells two landmarks of one role apart. `undefined`: none. A value only the

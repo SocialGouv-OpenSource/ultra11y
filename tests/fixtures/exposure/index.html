@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <title>Inscription à la lettre d'information</title>
+    <style>
+      .mobile { display: none }
+      @media (max-width: 600px) { .mobile { display: block } .desktop { display: none } }
+      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+      .evitement { position: absolute; left: -9999px }
+      .evitement:focus { left: 0 }
+      .masque { visibility: hidden }
+      .cadre { width: 300px; overflow: hidden; white-space: nowrap }
+      .cadre > * { display: inline-block; width: 300px }
+    </style>
+  </head>
+  <body>
+    <a class="evitement" id="evitement" href="#contenu">Aller au contenu</a>
+    <main id="contenu">
+      <h1>Lettre d'information</h1>
+      <!-- The defect: the desktop field has no label. Its hidden mobile copy does. -->
+      <form class="desktop"><p>Courriel</p><input type="text" id="courriel-bureau" name="courriel"></form>
+      <form class="mobile"><label for="courriel-mobile">Courriel</label><input type="text" id="courriel-mobile" name="courriel"></form>
+      <!-- Valid names given by texts nobody sees. -->
+      <form><label class="sr-only" id="intitule" for="nom">Nom</label><input type="text" id="nom"></form>
+      <p id="prenom-texte" hidden>Prénom</p><input type="text" id="prenom" aria-labelledby="prenom-texte">
+      <details><summary id="resume">Options</summary><input type="text" id="option"></details>
+      <p class="masque"><button type="button" id="invisible">Brouillon</button></p>
+      <div aria-hidden="true"><button type="button" id="tu">Partager</button></div>
+      <div class="cadre"><a id="vue-1" href="#un">Première vue</a><a id="vue-2" href="#deux">Deuxième vue</a></div>
+      <button type="button" id="ouvrir" onclick="document.getElementById('fenetre').showModal()">Ouvrir la recherche</button>
+      <dialog id="fenetre" aria-label="Recherche"><input type="search" id="recherche"><button type="button" onclick="this.closest('dialog').close()">Fermer</button></dialog>
+    </main>
+  </body>
+</html>

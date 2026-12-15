@@ -34,7 +34,8 @@ import { renderedProvesOn } from "./coverage.js";
 import { AXE_DECIDES, PROBE_SEVERITY, PROBE_WCAG, axeNodeTreatment, scForAxe } from "./axe-map.js";
 import { unionAxeEngines } from "./axe-engine.js";
 import { subjectsAbsent, subjectsForSc, subjectsPresentIn } from "./adjudicate-subjects.js";
-import { runRules } from "./rules/registry.js";
+import { runRules, type Unexplored } from "./rules/registry.js";
+import { type ExposureProperty, exposureOf, identitiesOf, pageAddressOf } from "./exposure.js";
 import { runCrossRules } from "./rules/cross-registry.js";
 import { exportsMetadataTitle, isAppLayoutFile, isUnderAppDir } from "./rules/next-metadata.js";
 import { listPacks } from "./standards/registry.js";
@@ -390,6 +391,10 @@ interface Accum {
   // Static criteria whose source shape makes the deterministic rule inconclusive. A clean
   // rule run is not conformity here: the criterion remains manual and enters residualRisks.
   uncertainStatic: Map<string, string>;
+  /** Findings set aside on content the capture does not expose (src/exposure.ts), and what each
+   *  page did expose, over all its captured states: the second settles the first. */
+  unexplored: { finding: Finding; page: string; address: string; identity?: string; lacks: ExposureProperty }[];
+  exposed: Map<string, Record<ExposureProperty, Set<string>>>;
   // Without a graph: an App Router layout in scope that sets the document <title> through the
   // Next.js metadata API, and the shell components outside `app/` whose title-less <head> it
   // may fill, held back from a decisive 2.4.2 failure (see holdBackFrameworkTitle).
@@ -505,6 +510,8 @@ function newAccum(): Accum {
     byCriterion: new Map(),
     applicable: new Map(),
     uncertainStatic: new Map(),
+    unexplored: [],
+    exposed: new Map(),
     metadataTitleShells: new Set(),
     allFindings: [],
     packFindings: [],
@@ -571,6 +578,35 @@ function holdBackFrameworkTitle(acc: Accum, doc: Doc, findings: Finding[]): Find
   return findings.filter((f) => f.ruleId !== "title-missing-empty");
 }
 
+/** THE EVIDENCE OF ONE STATE IS NEVER CREDITED TO ANOTHER (#252). What a state does not expose is
+ *  kept apart from its findings, with the identity of the element, so that another state of the
+ *  SAME page (its address) may settle it by showing that element. */
+function recordExposure(acc: Accum, doc: Doc, page: string, unexplored: Unexplored[]): void {
+  const address = pageAddressOf(doc);
+  const identities = identitiesOf(doc);
+  for (const u of unexplored) {
+    // A recommendation fails nothing, so it holds nothing open either.
+    if (!u.finding.advisory) acc.unexplored.push({ finding: u.finding, page, address, identity: identities.get(u.el), lacks: u.lacks });
+  }
+  if (!doc.signals?.styles || doc.signals.capturedLoading?.length) return;
+  const shown = acc.exposed.get(address) ?? { visual: new Set(), at: new Set(), tab: new Set() };
+  acc.exposed.set(address, shown);
+  for (const [el, identity] of identities) {
+    const is = exposureOf(el, doc);
+    for (const p of ["visual", "at", "tab"] as const) if (is[p] === "yes") shown[p].add(identity);
+  }
+}
+
+/** Why a criterion stays open although nothing failed: the content that would fail it is in the
+ *  page and no captured state shows it. Names it, so somebody can go and open it. */
+function unexploredReason(sc: string, acc: Accum): string | undefined {
+  const where = [...new Set(acc.unexplored.filter((u) => u.finding.criteriaId === sc).map((u) => `${u.finding.selectorHint} (${u.page})`))].sort();
+  if (!where.length) return undefined;
+  const shown = where.slice(0, 8);
+  const rest = where.length - shown.length;
+  return `Content that would fail this criterion is in the page but exposed by no captured state, so it is neither a failure nor a conformity yet: ${shown.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}. Capture the state that shows it (an opened dialog, an unfolded panel, another viewport) and audit again.`;
+}
+
 /** Fold one parsed document into the accumulator, then let it be GC'd. When a
  *  graph is supplied, cross-file findings are added and graph-proven false
  *  positives are suppressed (matched by ruleId + line on this same doc). */
@@ -597,7 +633,9 @@ export function foldDoc(acc: Accum, doc: Doc, graph?: DepGraph): void {
     const id = snapshotPageId(doc.file);
     if (id) doc.capture = { v: 1, ...(doc.capture ?? {}), page: id };
   }
-  let findings = runRules(doc);
+  const unexplored: Unexplored[] = [];
+  let findings = runRules(doc, undefined, unexplored);
+  if (doc.capture?.page) recordExposure(acc, doc, doc.capture.page, unexplored);
   if (!graph) findings = holdBackFrameworkTitle(acc, doc, findings);
   if (graph) {
     const cross = runCrossRules(doc, graph);
@@ -890,6 +928,7 @@ function scopeCoverage(acc: Accum): PageCoverage | undefined {
     axe: acc.axeRan.size === acc.pageIds.size,
     rules: onEvery(acc.renderedRan),
     scs: onEvery(acc.probedScs),
+    unexplored: acc.unexplored.map((u) => u.finding.ruleId),
   };
 }
 
@@ -922,6 +961,7 @@ function pageCoverageOf(acc: Accum): Record<string, PageCoverage> {
   for (const id of [...acc.pageIds].sort()) {
     const rules = on(acc.renderedRan, id);
     const scs = on(acc.probedScs, id);
+    const unexplored = [...new Set(acc.unexplored.filter((u) => u.page === id).map((u) => u.finding.ruleId))].sort();
     const captures = [...(acc.pageCaptures.get(id) ?? [])].sort();
     out[id] = {
       // Its DOM was parsed and folded, so the whole static rule set ran against it.
@@ -929,6 +969,7 @@ function pageCoverageOf(acc: Accum): Record<string, PageCoverage> {
       ...(acc.axeRan.has(id) ? { axe: true } : {}),
       ...(rules.length ? { rules } : {}),
       ...(scs.length ? { scs } : {}),
+      ...(unexplored.length ? { unexplored } : {}),
       ...(captures.length ? { captures } : {}),
     };
   }
@@ -1084,6 +1125,8 @@ function axeFindings(violations: NonNullable<NonNullable<RenderSignals["axe"]>["
 
 function finalize(acc: Accum, inputs: string[], extra: FinalizeExtra = {}): AuditResult {
   const documentFindings = documentFindingsOf(acc.documents);
+  // Whatever another state of the page exposed has been judged there, on its own evidence.
+  acc.unexplored = acc.unexplored.filter((u) => !u.identity || !acc.exposed.get(u.address)?.[u.lacks].has(u.identity));
   const criteria: CriterionResult[] = [];
   const residualRisks: ResidualRisk[] = [];
 
@@ -1156,7 +1199,7 @@ function finalize(acc: Accum, inputs: string[], extra: FinalizeExtra = {}): Audi
       // engine can't decide — leave it for the agent to adjudicate (`verify --manual`,
       // gated) or the `scan` tier (rendering criteria); never a silent conforming.
       status = "manual";
-      justification = partialProbeReason(c.sc, acc);
+      justification = unexploredReason(c.sc, acc) ?? partialProbeReason(c.sc, acc);
       residualRisks.push({ criteriaId: c.sc, reason: residualReason(c.automatability, c.sc), automatability: c.automatability });
     }
     criteria.push({

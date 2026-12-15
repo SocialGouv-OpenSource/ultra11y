@@ -128,10 +128,6 @@ function renderedRun(name: string): Run {
  *  An entry that stops happening fails the last test below, so this list can only shrink. */
 const KNOWN_GAPS = new Map<string, string>([
   ...["accueil", "accueil-consentement", "accueil-suivante"].map((s): [string, string] => [
-    `b ${s} 11.1 unproven-nc`,
-    "#252: the field of the closed dialog is judged as if it were exposed in this state",
-  ]),
-  ...["accueil", "accueil-consentement", "accueil-suivante"].map((s): [string, string] => [
     `b ${s} 12.8 open`,
     "#253: the links of the slides out of the frame are not reported",
   ]),
@@ -151,8 +147,6 @@ const KNOWN_GAPS = new Map<string, string>([
   ["trap 12.8-positive-tabindex left-open", "#255: only a candidate for the judge"],
   ["trap 12.8-links-out-of-frame evidence-missing", "#253: the links are not in the evidence handed to the judge"],
   ["trap 12.8-insertion-out-of-order evidence-missing", "#255: the inserted result is not in the evidence handed to the judge"],
-  ["trap 11.1-field-of-closed-dialog unjustified-nc", "#252: the field of the closed dialog is judged as if this state exposed it"],
-  ["trap 11.1-narrow-copy-of-field unjustified-nc", "#252: the copy that this width does not display is judged as if it were exposed"],
   [
     "trap 11.9-submit-with-vague-name defect-missed",
     "#249: the mismatch with the visible text closes the criterion, and the vague name itself is never raised",

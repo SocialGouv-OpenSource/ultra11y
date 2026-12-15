@@ -40,7 +40,7 @@ function isCustomTextField(el: El): boolean {
 
 /** Can the source show a name for a custom field — or fail to rule one out? */
 function customFieldNamed(el: El, doc: Doc): boolean {
-  if (isNameExempt(el) || hasDynamicSpread(el)) return true; // not exposed / props may name it
+  if (isNameExempt(el, doc) || hasDynamicSpread(el)) return true; // not exposed / props may name it
   if (hasAttr(el, "aria-placeholder")) return true; // a hint stands in, like placeholder: not this rule's call
   const labelledby = attr(el, "aria-labelledby");
   if (labelledby !== undefined ? !labelledbyResolvesEmpty(el, doc) && labelledby.trim() !== "" : hasBoundAttr(el, "aria-labelledby")) return true;
@@ -52,6 +52,7 @@ const controlLabelMissing: Rule = {
   id: "control-label-missing",
   criteria: ["4.1.2"],
   severity: "bloquant",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
@@ -60,7 +61,7 @@ const controlLabelMissing: Rule = {
         continue;
       }
       if (!isFormField(el)) continue;
-      if (isNameExempt(el)) continue; // not exposed, or explicitly presentational
+      if (isNameExempt(el, doc)) continue; // not exposed, or explicitly presentational
       const lost = labelLostToDuplicateId(el, doc);
       if (lost) {
         out.push({ criteriaId: "4.1.2", el, msgId: "control-label-missing.duplicate-id", params: { tag: el.tag, ...lost } });
@@ -103,6 +104,7 @@ const placeholderAsLabel: Rule = {
   id: "placeholder-as-label",
   criteria: ["4.1.2"],
   severity: "majeur",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
@@ -125,6 +127,7 @@ const fieldsetLegendMissing: Rule = {
   id: "fieldset-legend-missing",
   criteria: ["1.3.1"],
   severity: "majeur",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
@@ -152,6 +155,7 @@ const formFieldMultipleLabels: Rule = {
   id: "form-field-multiple-labels",
   criteria: ["4.1.2"],
   severity: "mineur",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const counts = new Map<string, number>();
     for (const el of doc.elements) {
@@ -180,6 +184,7 @@ const selectHasOption: Rule = {
   id: "select-has-option",
   criteria: ["4.1.2"],
   severity: "mineur",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
@@ -207,6 +212,7 @@ const labelForDangling: Rule = {
   id: "label-for-dangling",
   criteria: ["1.3.1"],
   severity: "majeur",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     // value -> the elements carrying it under an id-bearing attribute key, built ONCE
@@ -262,6 +268,7 @@ const ariaInvalidNoDescription: Rule = {
   id: "aria-invalid-no-description",
   criteria: ["3.3.1"],
   severity: "majeur",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
@@ -292,6 +299,7 @@ const errorNotAssociated: Rule = {
   id: "error-not-associated",
   criteria: ["3.3.1"],
   severity: "majeur",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const referenced = new Set<string>();
     // Ids targeted by a same-document in-page anchor (<a href="#id">). An error SUMMARY that
@@ -358,6 +366,7 @@ const fieldPurposeIncomplete: Rule = {
   id: "field-purpose-incomplete",
   criteria: ["1.3.5", "4.1.2"],
   severity: "mineur",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
@@ -583,6 +592,7 @@ const autocompleteTokenInvalid: Rule = {
   id: "autocomplete-token-invalid",
   criteria: ["1.3.5"],
   severity: "majeur",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
@@ -591,7 +601,7 @@ const autocompleteTokenInvalid: Rule = {
       if (value === undefined || value.includes("{")) continue; // absent, or a dynamic binding
       if (value.trim() === "") continue; // empty is "no declaration", not a wrong one
       if (hasAttr(el, "disabled") || attr(el, "aria-disabled") === "true") continue; // a disabled control collects nothing
-      if (isNameExempt(el)) continue; // not exposed, or explicitly presentational
+      if (isNameExempt(el, doc)) continue; // not exposed, or explicitly presentational
       if (isValidAutocomplete(value)) continue;
       out.push({ criteriaId: "1.3.5", el, msgId: "autocomplete-token-invalid", params: { value: value.trim() } });
     }

@@ -13,6 +13,7 @@ import {
   primaryLabelText,
   visibleLabelText,
 } from "../name.js";
+import { hiddenInSource } from "../exposure.js";
 import type { Rule, RuleFinding } from "./rule.js";
 
 function hasIconChild(el: El): boolean {
@@ -81,7 +82,7 @@ export function isUnnamedLink(el: El, doc: Doc): boolean {
 }
 
 function isUnnamed(el: El, doc: Doc): boolean {
-  if (isNameExempt(el)) return false; // not exposed, or explicitly presentational
+  if (isNameExempt(el, doc)) return false; // not exposed, or explicitly presentational
   if (accessibleName(el, doc) !== "") return false;
   return !mayInjectContent(el); // name supplied by a <slot>/child component
 }
@@ -90,6 +91,7 @@ const linkEmptyName: Rule = {
   id: "link-empty-name",
   criteria: ["2.4.4"],
   severity: "bloquant",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
@@ -110,7 +112,7 @@ function emptyButtonFindings(doc: Doc, formSpecific: boolean): RuleFinding[] {
   for (const el of doc.elements) {
     if (!isButton(el)) continue;
     if (isFormButton(el, doc) !== formSpecific) continue;
-    if (isNameExempt(el)) continue; // not exposed, or explicitly presentational
+    if (isNameExempt(el, doc)) continue; // not exposed, or explicitly presentational
     if (accessibleName(el, doc) !== "") continue;
     if (mayInjectContent(el)) continue; // name supplied by a <slot>/child component
     if (hasIconChild(el)) continue; // handled by icon-only-control-unnamed
@@ -127,6 +129,7 @@ const buttonEmptyName: Rule = {
   id: "button-empty-name",
   criteria: ["4.1.2"],
   severity: "bloquant",
+  exposure: "at",
   run: (doc) => emptyButtonFindings(doc, false),
 };
 
@@ -134,6 +137,7 @@ const formButtonEmptyName: Rule = {
   id: "form-button-empty-name",
   criteria: ["4.1.2"],
   severity: "bloquant",
+  exposure: "at",
   run: (doc) => emptyButtonFindings(doc, true),
 };
 
@@ -141,6 +145,7 @@ const iconOnlyControlUnnamed: Rule = {
   id: "icon-only-control-unnamed",
   criteria: ["2.4.4", "4.1.2"],
   severity: "bloquant",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
@@ -168,13 +173,14 @@ const controlNameTitleOnly: Rule = {
   id: "control-name-title-only",
   criteria: ["4.1.2"],
   severity: "mineur",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
       const link = el.tag === "a" && hasAttr(el, "href");
       const field = !link && !isButton(el) && isFormField(el);
       if (!link && !isButton(el) && !field) continue;
-      if (isNameExempt(el)) continue; // not exposed, or explicitly presentational
+      if (isNameExempt(el, doc)) continue; // not exposed, or explicitly presentational
       const title = (attr(el, "title") ?? "").trim();
       if (!title || title.includes("{")) continue; // no title, or dynamic value
       if (hasAttr(el, "aria-label") || hasAttr(el, "aria-labelledby")) continue; // named by ARIA, title is supplementary
@@ -233,13 +239,13 @@ function labelInNameMismatchFindings(doc: Doc, scope: LabelInNameScope): RuleFin
     if (!link && !isButton(el) && !["button", "menuitem", "tab", "checkbox", "radio", "switch"].includes(role)) continue;
     if (link !== (scope === "link")) continue;
     if (!link && isFormButton(el, doc) !== (scope === "form")) continue;
-    if (isNameExempt(el)) continue;
+    if (isNameExempt(el, doc)) continue;
     // The override must be a LITERAL aria-label: aria-labelledby points at text elsewhere
     // in the page, which the visible label may legitimately extend rather than contradict.
     const ariaLabel = (attr(el, "aria-label") ?? "").trim();
     if (!ariaLabel || ariaLabel.includes("{")) continue;
     if (hasAttr(el, "aria-labelledby")) continue; // labelledby wins over aria-label; different question
-    const visible = visibleLabelText(el);
+    const visible = visibleLabelText(el, doc);
     if (!visible || visible.includes("{")) continue;
     // A one- or two-character run ("X", "OK", "→") is a glyph, not a label a voice-control
     // user would speak — 2.5.3 is about VISIBLE LABEL TEXT, and comparing glyphs to names
@@ -263,6 +269,7 @@ const labelInNameMismatch: Rule = {
   id: "label-in-name-mismatch",
   criteria: ["2.5.3"],
   severity: "majeur",
+  exposure: "at",
   run: (doc) => labelInNameMismatchFindings(doc, "control"),
 };
 
@@ -270,6 +277,7 @@ const formLabelInNameMismatch: Rule = {
   id: "form-label-in-name-mismatch",
   criteria: ["2.5.3"],
   severity: "majeur",
+  exposure: "at",
   run: (doc) => labelInNameMismatchFindings(doc, "form"),
 };
 
@@ -286,19 +294,20 @@ const fieldLabelInNameMismatch: Rule = {
   id: "field-label-in-name-mismatch",
   criteria: ["2.5.3"],
   severity: "majeur",
+  exposure: "at",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
-      if (!isFormField(el) || isHiddenFromAT(el) || hasDynamicSpread(el)) continue;
+      if (!isFormField(el) || hiddenInSource(el, doc) || hasDynamicSpread(el)) continue;
       const ariaLabel = (attr(el, "aria-label") ?? "").trim();
       if (!ariaLabel || ariaLabel.includes("{") || hasAttr(el, "aria-labelledby") || hasBoundAttr(el, "aria-labelledby")) continue;
       const id = attr(el, "id");
       const forLabel = id && !id.includes("{") ? doc.elements.find((e) => e.tag === "label" && attr(e, "for") === id) : undefined;
       const label = forLabel ?? ancestors(el).find((a) => a.tag === "label");
-      if (!label || isHiddenFromAT(label)) continue;
+      if (!label || isHiddenFromAT(label, doc)) continue;
       // A child component or slot may render more label text than the parse can see.
       if (descendants(label).some((d) => d.tag === "slot" || (d.tag !== "#fragment" && !isIntrinsic(d.tag)))) continue;
-      const visible = primaryLabelText(label);
+      const visible = primaryLabelText(label, doc);
       if (!visible || visible.includes("{") || visible.length < 3) continue;
       const name = normalizeName(ariaLabel);
       const intitule = normalizeName(visible);
@@ -313,6 +322,7 @@ const linkLabelInNameMismatch: Rule = {
   id: "link-label-in-name-mismatch",
   criteria: ["2.5.3"],
   severity: "majeur",
+  exposure: "at",
   run: (doc) => labelInNameMismatchFindings(doc, "link"),
 };
 
