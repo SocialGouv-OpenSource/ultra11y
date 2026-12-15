@@ -65,7 +65,7 @@ Copier-coller dans une session fraîche, au racine du dépôt. Le moteur tourne 
 >    **`init --help` n'écrit RIEN (pas d'effet de bord)**.
 > 8. **tickets** — **toujours `--dry-run` d'abord ; ne dépose JAMAIS sur un vrai dépôt
 >    depuis ce plan** (utilise un dépôt bac à sable). `--dry-run` sur `bad.json` ne crée rien
->    et sort 0 ; les 5 grains (`criterion`, `page`, `page-criterion`, `single`, `file`) ;
+>    et sort 0 ; les 6 grains (`criterion`, `component`, `page`, `page-criterion`, `single`, `file`) ;
 >    **`--grain page` sans page en périmètre → exit 1 + remède nommé** ; **`--max-tickets 2`
 >    au-delà → exit 2, refus, jamais de troncature** ; `--provider jira` non configuré →
 >    exit 1 nommant `ULTRA11Y_JIRA_URL` (**jamais la valeur d'un secret**) ; `--json`

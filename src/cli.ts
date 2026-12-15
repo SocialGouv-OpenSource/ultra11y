@@ -124,6 +124,7 @@ import { DOCUMENTS_DIR, downloadSnapshotDocuments } from "./documents.js";
 import { LOCAL_ENGINE, runScanLocal, runScanManyLocal, runCrawlScanLocal, runSampleScanLocal, localTierStatus } from "./scan-local.js";
 import { validateSample, lintSample, kindLabel, isTransverseKind, proposeSamplePages, mergeSample, sampleFromSnapshots, unionSample } from "./sample.js";
 import { runFix, fixSummary } from "./fix.js";
+import { rootCauses } from "./causes.js";
 import { findingId, parseFailOn, findingsAtOrAbove, newDynamicFindings, newUnrendered } from "./baseline.js";
 import { repoRoot, resolveEnginePath, writeHook } from "./init.js";
 import { installForTargets, parseTargets, statusReport, uninstallForTargets } from "./install/index.js";
@@ -156,13 +157,13 @@ import { classifyProbe, describeUnreachable, type PageProbe, probePage, type Unr
 import { CORE_KEY, derivePackResults, resolveStandard, getPack, hasId, isCore, loadPack, nonConformingFindings, type StandardId } from "./standards/index.js";
 import { hasSC } from "./wcag.js";
 import { auditDocumentFor, isCurrentAudit, packAuditDocument, unwrapAudit } from "./standards/document.js";
-import { loadRuntimeStandards, loadConfig, type Ultra11yConfig } from "./config.js";
+import { groupingDecisions, loadRuntimeStandards, loadConfig, type Ultra11yConfig } from "./config.js";
 import { buildManifest, listPhases, orchestrateRun, PHASES } from "./orchestrate.js";
 import { buildTrialSummary, formatTrialSummary } from "./trial-summary.js";
 import { readStdin, readText, today } from "./util.js";
 import { duplicateJourneyNames, journeyScopeFor, listJourneyFiles, readJourneyRuns, writeJourneyRuns, JOURNEYS_DIR, JOURNEY_RUNS_FILE } from "./journey.js";
 import { JOURNEY_ENGINE, runJourneys } from "./journey-run.js";
-import type { RenderSignals, RenderSnapshotIndex, VerdictRefusal } from "./types.js";
+import type { GroupingDecision, RenderSignals, RenderSnapshotIndex, VerdictRefusal } from "./types.js";
 import { helpText } from "./help.js";
 import { M } from "./cli-text.js";
 
@@ -1987,6 +1988,27 @@ function evidenceScope(result: AuditResult, standard: StandardId): AuditResult {
   return { ...result, findings: result.findings.filter(keep), ...(result.packFindings ? { packFindings: result.packFindings.filter(keep) } : {}) };
 }
 
+/** Put on the audit in memory what a person decided of the groups of defects, for the documents that
+ *  name them. Never written back: the decision lives in the configuration. False on a bad entry. */
+function stampGrouping(result: AuditResult, standard: StandardId, cmd: string, lang: Lang): boolean {
+  let decisions: GroupingDecision[];
+  try {
+    decisions = groupingDecisions(loadConfig(process.cwd()));
+  } catch (e) {
+    console.error(`ultra11y ${cmd}${lang === "fr" ? " :" : ":"} ${e instanceof Error ? e.message : String(e)}`);
+    return false;
+  }
+  if (!decisions.length) return true;
+  result.scope.grouping = decisions;
+  for (const d of rootCauses(result, standard, { baseDir: process.cwd() }).unknown)
+    console.error(
+      lang === "fr"
+        ? `ultra11y ${cmd} : la décision « ${d.decision} » ne s'applique pas, cet audit n'a pas de groupe « ${d.group} »${d.into ? ` à réunir avec « ${d.into} »` : ""}.`
+        : `ultra11y ${cmd}: the "${d.decision}" decision does not apply, this audit has no group "${d.group}"${d.into ? ` to merge into "${d.into}"` : ""}.`,
+    );
+  return true;
+}
+
 async function cmdReport(p: ParsedArgs): Promise<number> {
   const inFlag = p.flags.in;
   if (typeof inFlag !== "string" || !inFlag) {
@@ -2011,6 +2033,8 @@ async function cmdReport(p: ParsedArgs): Promise<number> {
   refreshCollection(result);
   const out = typeof p.flags.out === "string" ? (p.flags.out as string) : "audits";
   const lang = resolveLang(p.flags, { audit: result, standard });
+
+  if (!stampGrouping(result, standard, "report", lang)) return 2;
 
   // `report` renders documents only (Markdown, --html). The CI renderings (--format
   // sarif|github) were removed: CI runs through iterion's rgaa-audit bot, which reads the JSON.
@@ -2239,6 +2263,8 @@ async function cmdTickets(p: ParsedArgs): Promise<number> {
   const fr = lang === "fr";
   const json = p.flags.json === true;
   const dryRun = p.flags["dry-run"] === true;
+
+  if (!stampGrouping(result, standard, "tickets", lang)) return 2;
 
   let config: Ultra11yConfig["tickets"];
   try {
@@ -5528,7 +5554,7 @@ export async function main(argv: string[]): Promise<number> {
     split: ["criterion", "page"],
     runtime: ["auto", "local"],
     provider: ["auto", "github", "gitlab", "jira"],
-    grain: ["criterion", "page", "page-criterion", "single", "file"],
+    grain: ["criterion", "component", "page", "page-criterion", "single", "file"],
     transport: ["auto", "cli", "rest"],
   };
   for (const [flag, allowed] of Object.entries(ENUM_FLAGS)) {

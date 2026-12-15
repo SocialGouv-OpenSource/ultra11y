@@ -294,6 +294,12 @@ export const AXE_ADVISORY_EXCEPTIONS: Record<string, boolean> = {
 // rule above. Kept as data (not just prose) so tests/axe-map.test.ts can DERIVE the
 // consistency check — assert every twin is actually registered and normative — instead
 // of hand-duplicating (and risking drift from) this table.
+//
+// It also says when an axe finding and an engine finding on ONE element are one defect with two
+// proofs (src/proofs.ts, #268), so it names every engine rule asking the same question, pinned or
+// not. A rule that asks another question of the same element does not belong here.
+const UNNAMED_BUTTON = ["button-empty-name", "icon-only-control-unnamed"];
+const UNNAMED_FIELD = ["control-label-missing"];
 export const AXE_STATIC_TWIN: Record<string, string[]> = {
   "heading-order": ["heading-order-skip"],
   tabindex: ["positive-tabindex"],
@@ -315,7 +321,55 @@ export const AXE_STATIC_TWIN: Record<string, string[]> = {
   "nested-interactive": ["nested-interactive"],
   "form-field-multiple-labels": ["form-field-multiple-labels"],
   "aria-required-children": ["aria-required-children"],
+  // images, frames
+  "image-alt": ["img-alt-missing"],
+  "area-alt": ["area-alt-missing"],
+  "input-image-alt": ["input-image-alt-missing", "image-button-empty-name"],
+  "object-alt": ["object-embed-no-name"],
+  "frame-title": ["iframe-title-missing"],
+  // names
+  "link-name": ["link-empty-name", "icon-only-control-unnamed"],
+  "button-name": UNNAMED_BUTTON,
+  "input-button-name": UNNAMED_BUTTON,
+  "form-button-name": ["form-button-empty-name"], // the id src/buttons.ts gives a form button
+  "aria-command-name": [...UNNAMED_BUTTON, "menuitem-empty-name", "link-empty-name"],
+  label: UNNAMED_FIELD,
+  "select-name": UNNAMED_FIELD,
+  "aria-input-field-name": UNNAMED_FIELD,
+  "aria-toggle-field-name": UNNAMED_FIELD,
+  // ARIA, ids
+  "aria-roles": ["invalid-aria-role"],
+  "aria-hidden-focus": ["aria-hidden-focusable"],
+  "duplicate-id-active": ["duplicate-id"],
+  "duplicate-id-aria": ["duplicate-id"],
+  // the document
+  "html-has-lang": ["html-lang-missing", "document-language-missing"],
+  "html-lang-valid": ["lang-invalid"],
+  "valid-lang": ["lang-invalid"],
+  "html-xml-lang-mismatch": ["html-lang-xml-lang-mismatch"],
+  "document-title": ["title-missing-empty"],
+  bypass: ["bypass-blocks-missing"],
+  // structure, presentation, time
+  list: ["list-structure"],
+  listitem: ["list-structure"],
+  "scope-attr-valid": ["table-scope-invalid"],
+  "link-in-text-block": ["rendered-link-colour-only"],
+  "meta-viewport": ["meta-viewport-zoom-block"],
+  "meta-viewport-large": ["meta-viewport-zoom-block"],
+  "no-autoplay-audio": ["autoplay-media"],
+  blink: ["blink-marquee"],
+  marquee: ["blink-marquee"],
 };
+
+/** The same, for what a probe observes in the browser and the engine reads in the capture. */
+export const PROBE_STATIC_TWIN: Record<string, string[]> = {
+  "focus-visible": ["rendered-focus-not-visible"],
+  "error-unassociated": ["error-not-associated"],
+};
+
+/** Questions asked once per document: each instrument anchors the answer where it wants (`html`,
+ *  `head`, `body`), so the document itself is the element. */
+export const AXE_DOCUMENT_RULES: ReadonlySet<string> = new Set(["html-has-lang", "document-title", "bypass", "landmark-one-main"]);
 
 /** A best-practice-only axe violation carries tags but NO `wcag<digits>` SC tag (only
  *  umbrellas like `wcag2aa`/`best-practice`/`cat.*`) — it evidences no testable WCAG

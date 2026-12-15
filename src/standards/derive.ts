@@ -4,12 +4,14 @@
 // Presentation-only: the canonical, gated verdict lives on the WCAG core.
 import { ownPackSubjects, subjectsAbsent, subjectsForPackCriterion } from "../adjudicate-subjects.js";
 import { findingId } from "../baseline.js";
+import { foldProofs, indexProofs, proofsUnder } from "../proofs.js";
 import { coverageFor, criterionMeasuredOn, unionCoverage } from "../coverage.js";
 import type {
   AuditResult,
   Auditor,
   CriterionResult,
   DecidedBy,
+  DefectProof,
   PageCoverage,
   PackCriterionAdjudication,
   Status,
@@ -489,9 +491,13 @@ export function derivePackResults(audit: AuditResult, packKey: string, pageId?: 
     return { ...open, status: "manual", refusals };
   };
 
+  // One defect two instruments found is one occurrence with two proofs (#268).
+  const proofs = indexProofs([...audit.criteria.flatMap((c) => c.findings), ...myPackFindings]);
+
   return pack.criteria.map((pc) => {
     const base = judgmentGuard(deriveBase(pc), pc);
-    const derived = enabledSecondary.length ? applySecondaryMappings(base, pc, enabledSecondary, secondarySources, pack.defaultLocale) : base;
+    const projected = enabledSecondary.length ? applySecondaryMappings(base, pc, enabledSecondary, secondarySources, pack.defaultLocale) : base;
+    const derived = { ...projected, findings: foldProofs(projected.findings, proofs) };
     const measured = supported(measuredRescue(derived, pc, cov, ran, pageId));
     const decided = adjudicated?.get(pc.id);
     const refused = decided?.refusals?.length ? { refusals: decided.refusals } : {};
@@ -553,12 +559,36 @@ export function derivePackResults(audit: AuditResult, packKey: string, pageId?: 
 /** The findings of a ruling, plus the proven ones on elements it does not already charge. */
 function withProof(ruled: Finding[], proven: Finding[]): Finding[] {
   const anchor = (f: Finding): string => `${f.file}|${f.line}|${f.selectorHint}`;
-  const charged = new Set(ruled.filter((f) => !f.advisory).map(anchor));
+  // A browser measure is anchored on the page and selects in its own words: the line of its element
+  // and its opening tag say which element it is, when no other one there has the same (#268).
+  const markup = (f: Finding): string | undefined => {
+    const tag = /^<[^>]*>/.exec(f.snippet.trim())?.[0];
+    return tag && `${f.file}|${f.element?.line ?? f.line}|${tag}`;
+  };
+  const alike = new Map<string, number>();
+  for (const f of proven) alike.set(`${f.ruleId}|${markup(f)}`, (alike.get(`${f.ruleId}|${markup(f)}`) ?? 0) + 1);
+  const defects = ruled.filter((f) => !f.advisory);
+  const charged = new Set(defects.map(anchor));
+  const chargedMarkup = new Set(defects.flatMap((f) => markup(f) ?? []));
+  const isCharged = (f: Finding): boolean => charged.has(anchor(f)) || (alike.get(`${f.ruleId}|${markup(f)}`) === 1 && chargedMarkup.has(markup(f) ?? ""));
   // On one element, the ruling's words and the engine's measure: the values behind an insufficient
-  // contrast stay, whatever the model wrote (#264).
+  // contrast stay, whatever the model wrote (#264), and so do the names of what had found it.
   const measure = new Map(proven.flatMap((f) => (f.contrast && !f.advisory ? [[anchor(f), f.contrast] as const] : [])));
-  const kept = ruled.map((f) => (!f.advisory && !f.contrast && measure.has(anchor(f)) ? { ...f, contrast: measure.get(anchor(f))! } : f));
-  return [...kept, ...proven.filter((f) => !f.advisory && !charged.has(anchor(f)))];
+  const under = proven.filter((f) => !f.advisory && isCharged(f));
+  const proofsAt = new Map<string, Finding[]>();
+  for (const p of under)
+    for (const key of new Set([anchor(p), markup(p) ?? anchor(p)])) {
+      const list = proofsAt.get(key);
+      if (list) list.push(p);
+      else proofsAt.set(key, [p]);
+    }
+  const kept = ruled.map((f) => {
+    if (f.advisory) return f;
+    const contrast = f.contrast ?? measure.get(anchor(f));
+    const proofs: DefectProof[] = [...new Set([...(proofsAt.get(anchor(f)) ?? []), ...(proofsAt.get(markup(f) ?? "") ?? [])])].flatMap(proofsUnder);
+    return contrast || proofs.length ? { ...f, ...(contrast ? { contrast } : {}), ...(proofs.length ? { proofs } : {}) } : f;
+  });
+  return [...kept, ...proven.filter((f) => !f.advisory && !isCharged(f))];
 }
 
 /** THE FINAL VERDICT on one criterion: what every document states, after the derivation, the
@@ -592,6 +622,7 @@ export function finalVerdicts(audit: AuditResult, standard: string, pageId?: str
 
 /** The WCAG half, in the shape of the pack's. */
 function coreRows(audit: AuditResult): PackCriterionResult[] {
+  const proofs = indexProofs(audit.findings);
   const rows = audit.criteria.map((c): PackCriterionResult => {
     const carried = new Set(c.findings.map(findingId));
     return {
@@ -600,7 +631,10 @@ function coreRows(audit: AuditResult): PackCriterionResult[] {
       status: c.status,
       // The flat list is the one a caller narrows, so it decides — except for what an adjudicator
       // reported, which it keeps from one round to the next: there the criterion's own list does.
-      findings: audit.findings.filter((f) => f.criteriaId === c.id && (!f.ruleId.startsWith("agent:") || carried.has(findingId(f)))),
+      findings: foldProofs(
+        audit.findings.filter((f) => f.criteriaId === c.id && (!f.ruleId.startsWith("agent:") || carried.has(findingId(f)))),
+        proofs,
+      ),
       scs: [c.id],
       ...(c.justification ? { justification: c.justification } : {}),
       ...(c.decidedBy ? { decidedBy: c.decidedBy } : {}),

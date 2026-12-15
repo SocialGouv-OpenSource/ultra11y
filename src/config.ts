@@ -15,7 +15,7 @@ import { checkGuidance } from "./pack.js";
 import { registerRuntimeGuidance, hasGuidance } from "./guidance/index.js";
 import type { GuidanceDataset } from "./guidance/types.js";
 import type { LocaleString } from "./standards/types.js";
-import type { Glossary, SampleConfig } from "./types.js";
+import type { Glossary, GroupingDecision, SampleConfig } from "./types.js";
 
 export interface Ultra11yConfig {
   packs?: string[];
@@ -41,10 +41,14 @@ export interface Ultra11yConfig {
   // key in this block is a hard error — they belong in the environment.
   tickets?: {
     provider?: "github" | "gitlab" | "jira";
-    grain?: "criterion" | "page" | "page-criterion" | "single" | "file";
+    grain?: "criterion" | "component" | "page" | "page-criterion" | "single" | "file";
     transport?: "auto" | "cli" | "rest";
     maxTickets?: number;
   };
+  // What a person decided of the groups of defects `report` and `tickets` propose (src/causes.ts):
+  // confirm one, split it, or merge it into another. Read when a document is rendered, so no
+  // audit has to be run again, and no verdict moves. See `groupingDecisions`.
+  grouping?: GroupingDecision[];
   // The HTML deliverables (`report --html`, `pages --html`, `serve`). `theme`: `neutral`
   // (default) or `dsfr`, read from the project's own `@gouvfr/dsfr`, which ultra11y never ships
   // (src/theme.ts). `--theme` wins, the same precedence `standard` has.
@@ -117,6 +121,25 @@ export function loadConfig(cwd: string): Ultra11yConfig | null {
     throw new Error(`${CONFIG_FILE}: must be a JSON object`);
   }
   return parsed as Ultra11yConfig;
+}
+
+/** The `grouping` block, read strictly: a decision nobody signed or explained is not one, and one
+ *  that is skipped in silence would leave its author believing it applies. */
+export function groupingDecisions(config: Pick<Ultra11yConfig, "grouping"> | null): GroupingDecision[] {
+  const raw: unknown = config?.grouping ?? [];
+  if (!Array.isArray(raw)) throw new Error(`${CONFIG_FILE}: grouping must be a list`);
+  return raw.map((entry: unknown, i): GroupingDecision => {
+    const d = (entry ?? {}) as Partial<Record<keyof GroupingDecision, unknown>>;
+    const text = (key: keyof GroupingDecision): string => {
+      const value = d[key];
+      if (typeof value !== "string" || !value.trim()) throw new Error(`${CONFIG_FILE}: grouping[${i}].${key} is required`);
+      return value.trim();
+    };
+    const decision = text("decision");
+    if (decision !== "confirm" && decision !== "split" && decision !== "merge")
+      throw new Error(`${CONFIG_FILE}: grouping[${i}].decision must be confirm, split or merge (got "${decision}")`);
+    return { group: text("group"), decision, ...(decision === "merge" ? { into: text("into") } : {}), by: text("by"), reason: text("reason") };
+  });
 }
 
 /** A --pack path: a .json file IS the pack; a directory holds pack.json (+ optional

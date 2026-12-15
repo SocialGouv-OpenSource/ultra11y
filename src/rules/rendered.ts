@@ -294,8 +294,8 @@ const offersContrast = (doc: Doc): boolean =>
       CONTRAST_CONTROL.test(`${attr(e, "aria-label") ?? ""} ${attr(e, "title") ?? ""} ${attr(e, "value") ?? ""} ${visibleText(e).slice(0, 80)}`),
   );
 
-/** The element axe named: its selector, else its markup, when exactly one element answers. */
-function axeTarget(doc: Doc, node: { target?: string[]; html?: string }): El | undefined {
+/** The element axe or a probe named: its selector, else its markup, when exactly one element answers. */
+export function axeTarget(doc: Doc, node: { target?: string[]; html?: string }): El | undefined {
   const selectors = node.target?.length === 1 ? parseSelectors(node.target[0]!) : undefined;
   const bySelector = selectors ? doc.elements.filter((e) => selectors.some((s) => matchesSelector(e, s) === true)) : [];
   if (bySelector.length === 1) return bySelector[0];

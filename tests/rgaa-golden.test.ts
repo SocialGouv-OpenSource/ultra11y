@@ -142,10 +142,6 @@ const KNOWN_GAPS = new Map<string, string>([
     ],
     [`b ${s} 11.13 open`, "#270: the missing, invalid or wrong tokens are only candidates, left to the adjudicator"],
   ]),
-  ["trap 6.2-link-with-silent-image counted-twice", "#268: axe and the engine each report the link: the report counts 2 links for one"],
-  ["trap 7.1-dots-without-name counted-twice", "#268: axe and the engine each report the dots: the report counts 6 buttons for three"],
-  ["trap 11.1-dialog-field-unlabelled counted-twice", "#268: axe and the engine each report the field: the report counts 2 fields for one"],
-  ["trap 6.2-link-with-image-without-alt counted-twice", "#268: axe and the engine each report the link: the report counts 2 links for one"],
   ["trap 7.1-command-with-vague-name left-open", "#249: only a subject for the judge: no rule questions the relevance of a name"],
   ["trap 11.13-purpose-missing left-open", "#270: only a subject for the judge: no rule reports the missing token"],
   ["trap 11.13-purpose-unknown-token left-open", "#270: only a candidate for the judge"],
@@ -165,7 +161,6 @@ const KNOWN_GAPS = new Map<string, string>([
     "#264: the truth (#273, to review) counts the text of the three slides in every state; the engine charges the one this state draws and sets aside the two out of the frame (#252)",
   ],
   ["chain generic-correction", "#269: an adjudicated defect carries « Address the reported non-conformity. »"],
-  ["chain component-grouping", "#268: no ticket groups the defects of one component"],
   ["chain second-reading-complete", "#278: only the non-conformities, and the conformities ruled by an agent, are submitted"],
 ]);
 

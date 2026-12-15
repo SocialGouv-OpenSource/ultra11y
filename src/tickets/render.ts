@@ -8,6 +8,8 @@ import type { Lang, PageResult, Severity } from "../types.js";
 import type { PrdUnit } from "../prd.js";
 import { type StandardId, isCore, loadPack } from "../standards/index.js";
 import { renderAuditorUnit } from "../auditor.js";
+import { type RootCause, causeTitle } from "../causes.js";
+import { causeBody } from "../cause-render.js";
 import { UNATTRIBUTED_ID } from "./types.js";
 
 /** Stable, language-neutral suffix marking a non-normative recommendation apart from a
@@ -52,6 +54,16 @@ export function pageCriterionTitle(pageId: string, unit: PrdUnit, label = "WCAG"
 
 export function fileTitle(file: string, label = "WCAG"): string {
   return `[a11y] ${label} [file:${file}] — ${AUDIT_FRAME}`;
+}
+
+/** The group id, never its wording: the id is the same in every language and on every run. */
+export function componentTitle(cause: RootCause, label = "WCAG"): string {
+  return `[a11y] ${label} [component:${cause.id}] — ${AUDIT_FRAME}`;
+}
+
+/** A criterion's defects outside every component, in the `component` grain. */
+export function independentTitle(unit: PrdUnit, label = "WCAG"): string {
+  return `[a11y] ${label} [independent] ${unit.criteriaId} — ${unit.title}${unit.advisory ? RECOMMENDATION_SUFFIX : ""}`;
 }
 
 export function unattributedTitle(label = "WCAG"): string {
@@ -115,6 +127,11 @@ export function pagePreamble(page: Pick<PageResult, "name" | "url" | "auth">, la
   out.push("");
   if (basisWarning) out.push(`> ⚠️ ${basisWarning}`, "");
   return out;
+}
+
+/** What opens a component's ticket: the cause and the plan, before the detail per criterion. */
+export function renderCause(cause: RootCause, standard: StandardId, lang: Lang, heading: "#" | "##" = "#"): string[] {
+  return [`${heading} ${causeTitle(cause, lang)}`, "", ...causeBody(cause, standard, lang), ""];
 }
 
 export function filePreamble(file: string, lang: Lang): string[] {

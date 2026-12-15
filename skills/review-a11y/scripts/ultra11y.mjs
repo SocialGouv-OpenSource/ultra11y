@@ -25990,8 +25990,8 @@ function slugifyPageId(input) {
     }
   } catch {
   }
-  const slug3 = path.normalize("NFD").replace(new RegExp("\\p{Diacritic}", "gu"), "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  if (slug3) return slug3;
+  const slug4 = path.normalize("NFD").replace(new RegExp("\\p{Diacritic}", "gu"), "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  if (slug4) return slug4;
   return path === "/" || path === "" ? "accueil" : "page";
 }
 function pageIdFor(url) {
@@ -28424,6 +28424,23 @@ function attributeTest(name, op, value, insensitive) {
   };
 }
 var siblings = (el) => el.parent ? el.parent.children.filter((c) => c.type === "element") : [el];
+var ranks = /* @__PURE__ */ new WeakMap();
+function rankOf(el) {
+  if (!el.parent) return { child: 1, type: 1 };
+  let row2 = ranks.get(el.parent);
+  if (!row2) {
+    const perTag = /* @__PURE__ */ new Map();
+    row2 = new Map(
+      siblings(el).map((s2, i) => {
+        const type = (perTag.get(s2.tag) ?? 0) + 1;
+        perTag.set(s2.tag, type);
+        return [s2, { child: i + 1, type }];
+      })
+    );
+    ranks.set(el.parent, row2);
+  }
+  return row2.get(el) ?? { child: 0, type: 0 };
+}
 function parseSelectors(text) {
   const out = [];
   let current = { steps: [{ tests: [] }] };
@@ -28451,7 +28468,8 @@ function parseSelectors(text) {
       const nth = name === "nth-child" ? /^\s*(\d+)\s*$/.exec(g.arg ?? "")?.[1] : name === "first-child" ? "1" : void 0;
       if (PSEUDO_ELEMENT.has(name)) current.pseudoElement = name;
       else if (g.colons === "::") current.pseudoElement = name;
-      else if (nth !== void 0) last().tests.push((el) => siblings(el)[Number(nth) - 1] === el);
+      else if (nth !== void 0) last().tests.push((el) => rankOf(el).child === Number(nth));
+      else if (name === "nth-of-type" && /^\s*\d+\s*$/.test(g.arg ?? "")) last().tests.push((el) => rankOf(el).type === Number(g.arg));
       else if (name === "last-child") last().tests.push((el) => siblings(el).at(-1) === el);
       else if (name === "root") last().tests.push((el) => el.tag === "html");
       else last().tests.push(() => void 0);
@@ -28705,6 +28723,74 @@ var AXE_ADVISORY_EXCEPTIONS = {
   "definition-list": false,
   dlitem: false
 };
+var UNNAMED_BUTTON = ["button-empty-name", "icon-only-control-unnamed"];
+var UNNAMED_FIELD = ["control-label-missing"];
+var AXE_STATIC_TWIN = {
+  "heading-order": ["heading-order-skip"],
+  tabindex: ["positive-tabindex"],
+  "skip-link": ["skip-link-target-missing"],
+  "label-title-only": ["control-name-title-only"],
+  "landmark-one-main": ["missing-main-landmark", "multiple-main-landmark"],
+  "empty-heading": ["empty-heading"],
+  "duplicate-id": ["duplicate-id"],
+  "aria-required-attr": ["aria-required-attr"],
+  "aria-required-parent": ["aria-required-parent"],
+  "aria-valid-attr": ["invalid-aria-attr"],
+  "aria-valid-attr-value": ["invalid-aria-value"],
+  "autocomplete-valid": ["autocomplete-token-invalid"],
+  "label-content-name-mismatch": ["label-in-name-mismatch", "link-label-in-name-mismatch"],
+  "td-headers-attr": ["headers-attr-dangling"],
+  "th-has-data-cells": ["th-no-data-cells"],
+  "definition-list": ["dl-structure"],
+  dlitem: ["dl-structure"],
+  "nested-interactive": ["nested-interactive"],
+  "form-field-multiple-labels": ["form-field-multiple-labels"],
+  "aria-required-children": ["aria-required-children"],
+  // images, frames
+  "image-alt": ["img-alt-missing"],
+  "area-alt": ["area-alt-missing"],
+  "input-image-alt": ["input-image-alt-missing", "image-button-empty-name"],
+  "object-alt": ["object-embed-no-name"],
+  "frame-title": ["iframe-title-missing"],
+  // names
+  "link-name": ["link-empty-name", "icon-only-control-unnamed"],
+  "button-name": UNNAMED_BUTTON,
+  "input-button-name": UNNAMED_BUTTON,
+  "form-button-name": ["form-button-empty-name"],
+  // the id src/buttons.ts gives a form button
+  "aria-command-name": [...UNNAMED_BUTTON, "menuitem-empty-name", "link-empty-name"],
+  label: UNNAMED_FIELD,
+  "select-name": UNNAMED_FIELD,
+  "aria-input-field-name": UNNAMED_FIELD,
+  "aria-toggle-field-name": UNNAMED_FIELD,
+  // ARIA, ids
+  "aria-roles": ["invalid-aria-role"],
+  "aria-hidden-focus": ["aria-hidden-focusable"],
+  "duplicate-id-active": ["duplicate-id"],
+  "duplicate-id-aria": ["duplicate-id"],
+  // the document
+  "html-has-lang": ["html-lang-missing", "document-language-missing"],
+  "html-lang-valid": ["lang-invalid"],
+  "valid-lang": ["lang-invalid"],
+  "html-xml-lang-mismatch": ["html-lang-xml-lang-mismatch"],
+  "document-title": ["title-missing-empty"],
+  bypass: ["bypass-blocks-missing"],
+  // structure, presentation, time
+  list: ["list-structure"],
+  listitem: ["list-structure"],
+  "scope-attr-valid": ["table-scope-invalid"],
+  "link-in-text-block": ["rendered-link-colour-only"],
+  "meta-viewport": ["meta-viewport-zoom-block"],
+  "meta-viewport-large": ["meta-viewport-zoom-block"],
+  "no-autoplay-audio": ["autoplay-media"],
+  blink: ["blink-marquee"],
+  marquee: ["blink-marquee"]
+};
+var PROBE_STATIC_TWIN = {
+  "focus-visible": ["rendered-focus-not-visible"],
+  "error-unassociated": ["error-not-associated"]
+};
+var AXE_DOCUMENT_RULES = /* @__PURE__ */ new Set(["html-has-lang", "document-title", "bypass", "landmark-one-main"]);
 function axeAdvisory(tags) {
   const t3 = tags ?? [];
   if (t3.length === 0) return false;
@@ -29846,13 +29932,13 @@ function axeTarget(doc, node) {
 var AXE_LISTED = { contrast: 200, violations: 10 };
 function axeContrasts(doc) {
   const axe = doc.signals?.axe;
-  const listed = axe?.contrast ?? (axe?.violations ?? []).filter((v2) => v2.id === "color-contrast").flatMap((v2) => (v2.nodes ?? []).map((n) => ({ result: "fail", target: n.target ?? [], html: n.html ?? "" })));
+  const listed2 = axe?.contrast ?? (axe?.violations ?? []).filter((v2) => v2.id === "color-contrast").flatMap((v2) => (v2.nodes ?? []).map((n) => ({ result: "fail", target: n.target ?? [], html: n.html ?? "" })));
   const by = /* @__PURE__ */ new Map();
-  for (const c of listed) {
+  for (const c of listed2) {
     const el = axeTarget(doc, c);
     if (el) by.set(el, c);
   }
-  return { by, whole: by.size === listed.length && listed.length < AXE_LISTED[axe?.contrast ? "contrast" : "violations"] };
+  return { by, whole: by.size === listed2.length && listed2.length < AXE_LISTED[axe?.contrast ? "contrast" : "violations"] };
 }
 function sheetOf(doc) {
   const index = ordinalsOf2(doc);
@@ -38361,10 +38447,10 @@ function colourGroups(doc, marked) {
   for (const el of doc.elements) {
     if (done.has(el) || marked(el) || !isMark(doc, el)) continue;
     const { peers, levels } = peersOf(doc, el);
-    const alike = peers.filter((p2) => !done.has(p2) && !marked(p2) && isMark(doc, p2)).map((p2) => ({ p: p2, outcome: outcomeOf(compare({ doc, el }, { doc, el: p2 }, 0)) }));
-    const alone = alike.filter((x2) => x2.outcome === "colour-only").map((x2) => x2.p);
+    const alike2 = peers.filter((p2) => !done.has(p2) && !marked(p2) && isMark(doc, p2)).map((p2) => ({ p: p2, outcome: outcomeOf(compare({ doc, el }, { doc, el: p2 }, 0)) }));
+    const alone = alike2.filter((x2) => x2.outcome === "colour-only").map((x2) => x2.p);
     if (!alone.length) continue;
-    const group = [el, ...alike.filter((x2) => x2.outcome === "colour-only" || x2.outcome === "same").map((x2) => x2.p)];
+    const group = [el, ...alike2.filter((x2) => x2.outcome === "colour-only" || x2.outcome === "same").map((x2) => x2.p)];
     for (const p2 of group) done.add(p2);
     const colours = new Set(group.map((e) => ["backgroundColor", "color", "borderTopColor"].map((k) => cssOf3(doc, e)?.[k]).join(" / ")));
     const beside = levels > 0 ? group.map((e) => drawnText(doc, ancestors(e)[levels - 1])) : el.parent ? [drawnText(doc, el.parent)] : [];
@@ -40078,8 +40164,8 @@ var FRENCH_LEAD = new Set(
 );
 function englishTermsIn(text) {
   const out = /* @__PURE__ */ new Set();
-  const listed = text.match(new RegExp(ENGLISH_TERMS.source, "giu"));
-  for (const m3 of listed ?? []) out.add(m3.toLowerCase());
+  const listed2 = text.match(new RegExp(ENGLISH_TERMS.source, "giu"));
+  for (const m3 of listed2 ?? []) out.add(m3.toLowerCase());
   for (const m3 of text.matchAll(ING_COMPOUND)) {
     const lead = (m3[1] ?? "").toLowerCase();
     const ing = (m3[2] ?? "").toLowerCase();
@@ -42260,8 +42346,8 @@ var SUBJECTS = {
     const focusables = d2.elements.filter((e) => isTabStop(e) && exposureOf(e, d2).tab !== "no");
     if (!focusables.length) return [];
     const stops = d2.signals?.probes?.tabStops ?? [];
-    const ranks = stops.map((s2) => focusables.findIndex((e) => isNamed(e, s2.selector)));
-    const backwards = ranks.filter((r2, i) => r2 < 0 || r2 > ranks[(i + 1) % ranks.length]).length;
+    const ranks2 = stops.map((s2) => focusables.findIndex((e) => isNamed(e, s2.selector)));
+    const backwards = ranks2.filter((r2, i) => r2 < 0 || r2 > ranks2[(i + 1) % ranks2.length]).length;
     if (backwards > 1 || stops.length && focusables.some((e) => Number(attr(e, "tabindex")) > 0)) {
       const walked = stops.slice(0, 15).map((s2) => `${s2.selector.split(" > ").at(-1)} "${s2.name.slice(0, 20)}"`);
       return [
@@ -47972,6 +48058,128 @@ function discover(inputs, opts = {}) {
   return { files, changedMode, gitUnavailable, ...staged ? { stagedContent: staged } : {} };
 }
 
+// src/components.ts
+var childrenOf = (el) => el.children.filter((c) => c.type === "element");
+var roleOf5 = (el) => (attr(el, "role") ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
+var squash2 = (s2) => s2.replace(/\s+/g, " ").trim();
+var STATE_CLASS = /^(?:is|has|js)-|^(?:active|current|selected|open(?:ed)?|closed|shown?|hide|hidden|visible|expanded|collapsed|focused|hover|loading|loaded|disabled|error|invalid|valid)$|(?:--?|_)(?:active|open(?:ed)?|selected|current|expanded|visible|hidden|initialized|enabled)$/i;
+var GENERATED_ID = /^(?::|radix-|headlessui-|react-)|\d{4,}/;
+var classesOf = (el) => (attr(el, "class") ?? "").split(/\s+/).filter((c) => c && !STATE_CLASS.test(c)).sort().join(".");
+var idOf = (el) => {
+  const id = attr(el, "id") ?? "";
+  return GENERATED_ID.test(id) ? "" : id;
+};
+var shapeOf2 = (el) => `${el.tag}.${classesOf(el)}`;
+var CAROUSEL = /carr?ousel|slide\s?show|diaporama/i;
+var CAROUSEL_CLASS = /^(?:swiper|swiper-container|slick-slider|splide|glide|flickity)$|(?:^|[-_])(?:carr?ousel|slideshow|diaporama)$/i;
+var isButtonLike = (el) => el.tag === "button" || roleOf5(el) === "button" || roleOf5(el) === "tab";
+var isPositionControl = (el) => (isButtonLike(el) || el.tag === "a" && /^#/.test(attr(el, "href") ?? "")) && squash2(visibleText(el)).length <= 3;
+function alike(siblings2, keep) {
+  const by = /* @__PURE__ */ new Map();
+  for (const el of siblings2) {
+    if (!keep(el)) continue;
+    const same2 = by.get(shapeOf2(el));
+    if (same2) same2.push(el);
+    else by.set(shapeOf2(el), [el]);
+  }
+  const [best2] = [...by.values()].sort((a2, b) => b.length - a2.length);
+  return best2 && best2.length > 1 ? best2 : [];
+}
+var pagersIn = (parent) => alike(
+  childrenOf(parent).flatMap((c) => c.tag === "li" ? childrenOf(c).length === 1 ? childrenOf(c) : [] : [c]),
+  isPositionControl
+);
+var holdsContent = (el) => !isButtonLike(el) && (squash2(visibleText(el)).length > 3 || el.tag === "img" || descendants(el).some((d2) => d2.tag === "img"));
+var isCard = (el) => !ancestors(el).some((a2) => a2.tag === "nav") && [el, ...descendants(el)].some((d2) => /^(?:h[1-6]|img|picture|video|article)$/.test(d2.tag) || squash2(visibleText(d2)).length > 60);
+function itemsIn(region, count, apartFrom) {
+  let best2 = [];
+  for (const list2 of [region, ...descendants(region)]) {
+    if (apartFrom && (list2 === apartFrom || ancestors(list2).includes(apartFrom))) continue;
+    const items = alike(childrenOf(list2), holdsContent);
+    if (count === void 0 ? items.length > best2.length : items.length === count) best2 = items;
+    if (count !== void 0 && best2.length) break;
+  }
+  return best2;
+}
+var CLIMB = 4;
+var BUTTON_GROUPS_MAX = 8;
+function undeclaredCarousel(parent, groups) {
+  const pagers = pagersIn(parent);
+  if (!pagers.length) return void 0;
+  for (const el of ancestors(parent).slice(0, CLIMB)) {
+    if (["body", "main", "html", "form", "dialog"].includes(el.tag) || (groups.get(el) ?? 0) > BUTTON_GROUPS_MAX) return void 0;
+    const items = itemsIn(el, pagers.length, parent);
+    if (items.length && items.every(isCard)) return { el, kind: "carousel", basis: "structure", pagers, items };
+  }
+  return void 0;
+}
+function find(doc) {
+  const found = [];
+  const held = /* @__PURE__ */ new Set();
+  const carousel = (f2) => {
+    if (held.has(f2.el) || ancestors(f2.el).some((a2) => held.has(a2))) return;
+    held.add(f2.el);
+    found.push(f2);
+  };
+  for (const el of doc.elements) {
+    if (el.tag === "dialog" || ["dialog", "alertdialog"].includes(roleOf5(el))) found.push({ el, kind: "dialog", basis: "declared" });
+    else if (el.tag === "form" || roleOf5(el) === "form") found.push({ el, kind: "form", basis: "declared" });
+    else if (CAROUSEL.test(attr(el, "aria-roledescription") ?? "")) carousel({ el, kind: "carousel", basis: "declared" });
+    else if ((attr(el, "class") ?? "").split(/\s+/).some((c) => CAROUSEL_CLASS.test(c)) && childrenOf(el).length)
+      carousel({ el, kind: "carousel", basis: "class" });
+  }
+  const parents = new Set(doc.elements.filter(isPositionControl).flatMap((el) => (el.parent?.tag === "li" ? el.parent.parent : el.parent) ?? []));
+  const groups = /* @__PURE__ */ new Map();
+  for (const parent of parents) for (const a2 of ancestors(parent).slice(0, CLIMB)) groups.set(a2, (groups.get(a2) ?? 0) + 1);
+  for (const parent of parents) {
+    const hit = undeclaredCarousel(parent, groups);
+    if (hit) carousel(hit);
+  }
+  return found;
+}
+function controlsOf({ el, kind, items }) {
+  const inItems = new Set((items ?? []).flatMap(descendants));
+  const controls = descendants(el).filter(
+    (d2) => kind === "carousel" ? isButtonLike(d2) && !inItems.has(d2) : ["input", "select", "textarea", "button"].includes(d2.tag)
+  );
+  const says = (c) => [c.tag, classesOf(c) || idOf(c), kind === "carousel" ? "" : `${attr(c, "type") ?? ""}:${attr(c, "name") ?? ""}`].join("|");
+  return [...new Set(controls.map(says))].sort().join(",");
+}
+function labelOf(el, doc) {
+  const by = (attr(el, "aria-labelledby") ?? "").split(/\s+/).flatMap((id) => doc.byId.get(id) ?? []);
+  const heading = descendants(el).find((d2) => /^h[1-6]$/.test(d2.tag));
+  const label = squash2(attr(el, "aria-label") ?? by.map(visibleText).join(" ")) || (el.tag === "form" || !heading ? "" : squash2(visibleText(heading)));
+  return label ? label.slice(0, 80) : void 0;
+}
+var repeatedLinks = (items) => items.filter((item) => {
+  const to = [item, ...descendants(item)].flatMap((d2) => d2.tag === "a" ? attr(d2, "href") ?? [] : []).filter((h3) => h3 && h3 !== "#");
+  return new Set(to).size < to.length;
+}).length;
+function componentRegions(doc, address2) {
+  if (doc.kind === "pdf") return [];
+  return find(doc).map((f2) => {
+    const { el, kind, basis } = f2;
+    const classes = classesOf(el);
+    const identity = classes ? `.${classes}|${controlsOf(f2)}` : idOf(el) ? `#${idOf(el)}${kind === "carousel" ? "" : `|${controlsOf(f2)}`}` : "";
+    const items = kind === "carousel" ? f2.items ?? itemsIn(el) : [];
+    const pagers = kind === "carousel" ? f2.pagers ?? descendants(el).map(pagersIn).sort((a2, b) => b.length - a2.length)[0] ?? [] : [];
+    const label = labelOf(el, doc);
+    return {
+      kind,
+      // Nothing an author wrote names it: it is the component of this page, and of no other.
+      key: `${kind}|${el.tag}${identity || `@${address2}|${controlsOf(f2)}`}`,
+      locator: `${el.tag}${attr(el, "id") ? `#${attr(el, "id")}` : classes ? `.${classes.split(".")[0]}` : ""}`,
+      ...label ? { label } : {},
+      basis,
+      start: el.start,
+      end: el.end,
+      line: el.line,
+      endLine: lineColAt(doc.lineStarts, Math.max(el.start, el.end - 1)).line,
+      ...kind === "carousel" ? { facts: { items: items.length, pagers: pagers.length, repeatedLinks: repeatedLinks(items) } } : {}
+    };
+  }).sort((a2, b) => a2.start - b.start || b.end - a2.end);
+}
+
 // src/duplicates.ts
 import { createHash as createHash4 } from "crypto";
 import { existsSync as existsSync18, readFileSync as readFileSync14 } from "fs";
@@ -52056,6 +52264,22 @@ function loadConfig(cwd) {
   }
   return parsed;
 }
+function groupingDecisions(config) {
+  const raw = config?.grouping ?? [];
+  if (!Array.isArray(raw)) throw new Error(`${CONFIG_FILE}: grouping must be a list`);
+  return raw.map((entry2, i) => {
+    const d2 = entry2 ?? {};
+    const text = (key2) => {
+      const value = d2[key2];
+      if (typeof value !== "string" || !value.trim()) throw new Error(`${CONFIG_FILE}: grouping[${i}].${key2} is required`);
+      return value.trim();
+    };
+    const decision = text("decision");
+    if (decision !== "confirm" && decision !== "split" && decision !== "merge")
+      throw new Error(`${CONFIG_FILE}: grouping[${i}].decision must be confirm, split or merge (got "${decision}")`);
+    return { group: text("group"), decision, ...decision === "merge" ? { into: text("into") } : {}, by: text("by"), reason: text("reason") };
+  });
+}
 function packPaths(path) {
   if (!existsSync7(path)) return null;
   if (statSync3(path).isDirectory()) {
@@ -52281,8 +52505,8 @@ function stepPageId(journey, n, s2) {
     } catch {
     }
   }
-  const slug3 = words2.normalize("NFD").replace(new RegExp("\\p{Diacritic}", "gu"), "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
-  return `${journey}-${String(n).padStart(2, "0")}${slug3 ? `-${slug3}` : ""}`;
+  const slug4 = words2.normalize("NFD").replace(new RegExp("\\p{Diacritic}", "gu"), "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
+  return `${journey}-${String(n).padStart(2, "0")}${slug4 ? `-${slug4}` : ""}`;
 }
 function listJourneyFiles(root) {
   const dir = join9(root, JOURNEYS_DIR);
@@ -52534,6 +52758,82 @@ function newDynamicFindings(current, baseline) {
 function newUnrendered(current, baseline) {
   const known = new Set((baseline.redirected ?? []).map((r2) => routePath(r2.requested)));
   return (current.redirected ?? []).filter((r2) => !known.has(routePath(r2.requested)));
+}
+
+// src/proofs.ts
+var RANK3 = { bloquant: 0, majeur: 1, mineur: 2 };
+function twinsOf(ruleId) {
+  if (ruleId.startsWith("axe:")) return AXE_STATIC_TWIN[ruleId.slice(4)];
+  return ruleId.startsWith("dyn-") ? PROBE_STATIC_TWIN[ruleId.slice(4)] : void 0;
+}
+var placeOf2 = (f2) => {
+  const start = f2.element?.start ?? f2.sourceStart;
+  return start === void 0 ? void 0 : `${f2.file}\0${start}`;
+};
+var proofOf = (f2) => ({ ruleId: f2.ruleId, selector: f2.selectorHint, message: f2.message });
+function indexProofs(findings) {
+  const index = { statedBy: /* @__PURE__ */ new Map(), proven: /* @__PURE__ */ new Map() };
+  const measured2 = findings.filter((f2) => twinsOf(f2.ruleId));
+  if (!measured2.length) return index;
+  const engine = /* @__PURE__ */ new Map();
+  const put = (key2, f2) => {
+    const list2 = engine.get(key2);
+    if (list2) list2.push(f2);
+    else engine.set(key2, [f2]);
+  };
+  for (const f2 of findings) {
+    if (twinsOf(f2.ruleId)) continue;
+    const place = placeOf2(f2);
+    if (place !== void 0) put(place, f2);
+    put(f2.file, f2);
+  }
+  for (const m3 of measured2) {
+    const place = AXE_DOCUMENT_RULES.has(m3.ruleId.slice(4)) ? m3.file : placeOf2(m3);
+    const twins = twinsOf(m3.ruleId);
+    const own = place === void 0 ? void 0 : engine.get(place)?.find((f2) => twins.includes(f2.ruleId));
+    if (!own || index.statedBy.has(findingId(m3))) continue;
+    const measuredLeads = own.advisory === true && !m3.advisory;
+    const [lead, other] = measuredLeads ? [m3, own] : [own, m3];
+    const id = findingId(lead);
+    if (measuredLeads && index.proven.has(id)) continue;
+    const known = index.proven.get(id) ?? lead;
+    index.statedBy.set(findingId(other), id);
+    index.proven.set(id, {
+      ...known,
+      // As severe as the most severe of its proofs: joining them never lowers a defect.
+      severity: !other.advisory && RANK3[other.severity] < RANK3[known.severity] ? other.severity : known.severity,
+      proofs: [...known.proofs ?? [], proofOf(other)]
+    });
+  }
+  return index;
+}
+function foldProofs(findings, index) {
+  if (!index.statedBy.size) return findings;
+  const here = new Map(findings.map((f2) => [findingId(f2), f2]));
+  const statedHere = (f2) => {
+    const lead = here.get(index.statedBy.get(findingId(f2)) ?? "");
+    return lead && (!lead.advisory || f2.advisory) ? lead : void 0;
+  };
+  const carried = new Set(findings.flatMap((f2) => statedHere(f2) ? [index.statedBy.get(findingId(f2))] : []));
+  return findings.flatMap((f2) => {
+    if (statedHere(f2)) return [];
+    const proven = carried.has(findingId(f2)) ? index.proven.get(findingId(f2)) : void 0;
+    return [proven ? { ...f2, severity: RANK3[proven.severity] < RANK3[f2.severity] ? proven.severity : f2.severity, proofs: proven.proofs } : f2];
+  });
+}
+var proofsUnder = (f2) => [proofOf(f2), ...f2.proofs ?? []];
+var INSTRUMENT = {
+  fr: { axe: "axe-core", dyn: "sonde navigateur", engine: "moteur", also: "Aussi relev\xE9 par" },
+  en: { axe: "axe-core", dyn: "browser probe", engine: "engine", also: "Also found by" }
+};
+function proofsText(f2, lang) {
+  if (!f2.proofs?.length) return void 0;
+  const t3 = INSTRUMENT[lang];
+  const named3 = f2.proofs.map((p2) => {
+    const [who, rule] = p2.ruleId.startsWith("axe:") ? [t3.axe, p2.ruleId.slice(4)] : p2.ruleId.startsWith("dyn-") ? [t3.dyn, p2.ruleId.slice(4)] : [t3.engine, p2.ruleId];
+    return `${who}, \`${rule}\`${p2.selector ? ` (\`${p2.selector}\`)` : ""}`;
+  });
+  return `${t3.also}${lang === "fr" ? " :" : ":"} ${named3.join(" ; ")}`;
 }
 
 // src/adjudicate.ts
@@ -53526,7 +53826,7 @@ function scanContent(doc, pages, treeComplete) {
   const fontSeen = /* @__PURE__ */ new Set();
   const formSeen = /* @__PURE__ */ new Set();
   const ids2 = /* @__PURE__ */ new Map();
-  const idOf = (o) => {
+  const idOf2 = (o) => {
     let id = ids2.get(o);
     if (id === void 0) ids2.set(o, id = ids2.size + 1);
     return id;
@@ -53599,7 +53899,7 @@ function scanContent(doc, pages, treeComplete) {
       if (s2 instanceof PdfStream) streams.push(s2);
       else complete = false;
     }
-    const key2 = `${streams.map((s2) => s2.start).join(",")}|${page.resources ? idOf(page.resources) : 0}`;
+    const key2 = `${streams.map((s2) => s2.start).join(",")}|${page.resources ? idOf2(page.resources) : 0}`;
     const memo = pageMemo.get(key2);
     if (memo !== void 0) {
       countFonts(page.resources);
@@ -56851,6 +57151,8 @@ function renderOccurrenceDetails(out, f2, lang, s2, indent, cropFor) {
   if (f2.secondary?.note) out.push(`${indent}  - \u21B3 ${f2.secondary.note}`);
   const crop = cropFor?.(f2);
   if (crop) out.push(`${indent}  - ![${crop.alt}](${crop.href})`);
+  const proofs = proofsText(f2, lang);
+  if (proofs) out.push(`${indent}  - ${mdText(proofs)}`);
   if (f2.related) out.push(indent + relatedLine(f2.related, lang, { selector: true }));
   if (f2.origin) {
     const comp = f2.origin.component ?? f2.origin.sourceFile ?? f2.file;
@@ -57842,7 +58144,7 @@ ${rows.map((r2) => `    ${JSON.stringify(r2)}`).join(",\n")}
 `;
 }
 var countCells = (c) => [c.executed, c.partial, c.notExecuted, c.error, c.total];
-var placeOf2 = (s2, t3) => s2.state === SOURCES_STATE ? t3.sources : s2.state === INITIAL_STATE ? s2.page : `${s2.page} [${s2.state}]`;
+var placeOf3 = (s2, t3) => s2.state === SOURCES_STATE ? t3.sources : s2.state === INITIAL_STATE ? s2.page : `${s2.page} [${s2.state}]`;
 var anchorOf = (s2) => `tests-${s2.page === void 0 ? SOURCES_STATE : encodeURIComponent(s2.page)}`;
 var signed = (v2, t3) => `${t3.verdict[v2.status]}${v2.by ? ` (${t3.by[v2.by]})` : ""}`;
 function reasonText(r2, lang, artefacts = r2.artefact ? [r2.artefact] : []) {
@@ -57928,7 +58230,7 @@ function leads(record, pick3, lang) {
   }
   const all2 = [...by.values()].sort((a2, b) => b.cells.length - a2.cells.length);
   const shown2 = all2.slice(0, MAX_LEADS).map(({ reason, cells }) => {
-    const places2 = new Set(cells.map((c) => placeOf2(c, t3)));
+    const places2 = new Set(cells.map((c) => placeOf3(c, t3)));
     const { page: _page, state: _state, ...said } = reason;
     const file = places2.size === 1 && reason.file ? ` \u2014 \`${reason.file}\`` : "";
     return { text: `${reasonText(said, lang)} \u2014 ${places2.size === 1 ? [...places2][0] : t3.onPlaces(places2.size)}, ${t3.nTests(cells.length)}${file}`, at: cells };
@@ -57949,7 +58251,7 @@ function toExamine(record, lang) {
     } : {},
     failed: leads(record, (c) => c.execution === "error", lang),
     missing: leads(record, (c) => c.execution !== "error" && c.evidence.missing.length > 0, lang),
-    open: [...ready.values()].map((cells) => ({ text: `${placeOf2(cells[0], t3)} \u2014 ${t3.open(cells.length)}`, at: cells }))
+    open: [...ready.values()].map((cells) => ({ text: `${placeOf3(cells[0], t3)} \u2014 ${t3.open(cells.length)}`, at: cells }))
   };
 }
 var levelRows = (s2, t3) => [
@@ -58031,7 +58333,7 @@ function stateRows(record, s2, lang, outDir, anchor = false) {
     // A page's sheet repeats its states' rows: only the annex is linked to.
     ...anchor ? [`<a id="${anchorOf(s2)}"></a>`] : [],
     "<details>",
-    `<summary>${placeOf2(s2, t3)} \u2014 ${cells.length ? testRecordLine({ cells: s2.cells, withoutSubject: cells.filter(isWithoutSubject).length }, lang) : ""}</summary>`,
+    `<summary>${placeOf3(s2, t3)} \u2014 ${cells.length ? testRecordLine({ cells: s2.cells, withoutSubject: cells.filter(isWithoutSubject).length }, lang) : ""}</summary>`,
     "",
     ...s2.dir ? [`${t3.evidenceIn}${t3.sep}${named3.join(" \xB7 ") || t3.none}`, ""] : [],
     ...table(
@@ -58087,13 +58389,13 @@ var htmlTable = (caption, head, rows) => ({
 var stateBlocks = (record, lang) => {
   const t3 = L4[lang];
   return record.states.flatMap((s2) => [
-    { kind: "heading", level: 3, text: `${t3.title} \u2014 ${placeOf2(s2, t3)}`, id: anchorOf(s2) },
+    { kind: "heading", level: 3, text: `${t3.title} \u2014 ${placeOf3(s2, t3)}`, id: anchorOf(s2) },
     {
       kind: "details",
       summary: t3.detail,
       blocks: [
         htmlTable(
-          `${t3.title} \u2014 ${placeOf2(s2, t3)}`,
+          `${t3.title} \u2014 ${placeOf3(s2, t3)}`,
           t3.rows,
           grouped(cellsIn(record, s2)).map((g) => rowOf(g, lang))
         )
@@ -59121,9 +59423,9 @@ function readAdjudicationScope(raw) {
 }
 function scopedPageFilter(scope) {
   if (!scope || !scope.pages && !scope.diff) return void 0;
-  const listed = scope.pages ? new Set(scope.pages) : void 0;
+  const listed2 = scope.pages ? new Set(scope.pages) : void 0;
   const reached = scope.diff ? new Set(scope.affectedPages ?? []) : void 0;
-  return (id) => (!listed || listed.has(id)) && (!reached || reached.has(id));
+  return (id) => (!listed2 || listed2.has(id)) && (!reached || reached.has(id));
 }
 function harvestScope(scope, cwd) {
   if (!scope || !scope.diff && !scope.pages) return void 0;
@@ -59132,9 +59434,9 @@ function harvestScope(scope, cwd) {
   const changed = new Set((diff2?.changed ?? []).map(at));
   const captures = diff2 ? capturesForSources(cwd ? join16(cwd, CAPTURES_DIR) : CAPTURES_DIR, diff2.changed) : [];
   const captured = new Set(captures.map(at));
-  const listed = scope.pages ? new Set(scope.pages) : void 0;
+  const listed2 = scope.pages ? new Set(scope.pages) : void 0;
   const reached = new Set(scope.affectedPages ?? []);
-  const pageAllowed = (page) => page === void 0 || !listed || listed.has(page);
+  const pageAllowed = (page) => page === void 0 || !listed2 || listed2.has(page);
   const inDiff = (file, page) => !diff2 || changed.has(at(file)) || captured.has(at(file)) || page !== void 0 && reached.has(page);
   return {
     files(discovered) {
@@ -60941,21 +61243,21 @@ function readCited(citations) {
     ];
   });
 }
-var placeOf3 = (file, line2) => `${snapshotPageId(file) ?? file}:${line2}`;
+var placeOf4 = (file, line2) => `${snapshotPageId(file) ?? file}:${line2}`;
 function contradictions(audit, standard, claim) {
   const rival = FAILS_WITH[standard]?.[claim.criterion];
   if (!rival) return [];
   const recorded2 = audit.packAdjudication?.standard === standard ? audit.packAdjudication.criteria.find((c) => c.id === rival && c.status === "NC") : void 0;
   const cleared = /* @__PURE__ */ new Set([
-    ...(claim.hoverOnly ?? []).map((at) => placeOf3(at.slice(0, at.lastIndexOf(":")), at.slice(at.lastIndexOf(":") + 1))),
+    ...(claim.hoverOnly ?? []).map((at) => placeOf4(at.slice(0, at.lastIndexOf(":")), at.slice(at.lastIndexOf(":") + 1))),
     ...(claim.citations ?? []).flatMap((c) => {
-      if (typeof c === "string") return [placeOf3(c.replace(/:\d+$/, ""), /:(\d+)$/.exec(c)?.[1])];
+      if (typeof c === "string") return [placeOf4(c.replace(/:\d+$/, ""), /:(\d+)$/.exec(c)?.[1])];
       const { file, line: line2, selector } = c ?? {};
-      return typeof file === "string" && !isMeasure(selector) ? [placeOf3(file, line2)] : [];
+      return typeof file === "string" && !isMeasure(selector) ? [placeOf4(file, line2)] : [];
     })
   ]);
   return [...recorded2?.findings ?? [], ...claim.failing?.get(rival) ?? []].flatMap(
-    ({ file, line: line2 }) => typeof file === "string" && cleared.has(placeOf3(file, line2)) && (claim.page === void 0 || snapshotPageId(file) === claim.page) ? [{ file, line: line2, rival }] : []
+    ({ file, line: line2 }) => typeof file === "string" && cleared.has(placeOf4(file, line2)) && (claim.page === void 0 || snapshotPageId(file) === claim.page) ? [{ file, line: line2, rival }] : []
   );
 }
 function testsNotApplicable(v2) {
@@ -61383,9 +61685,11 @@ function derivePackResults(audit, packKey, pageId) {
     const { inapplicable: _absence, justification: _why, decidedBy: _scan, ...open } = r2;
     return { ...open, status: "manual", refusals };
   };
+  const proofs = indexProofs([...audit.criteria.flatMap((c) => c.findings), ...myPackFindings]);
   return pack.criteria.map((pc) => {
     const base = judgmentGuard(deriveBase(pc), pc);
-    const derived = enabledSecondary.length ? applySecondaryMappings(base, pc, enabledSecondary, secondarySources, pack.defaultLocale) : base;
+    const projected = enabledSecondary.length ? applySecondaryMappings(base, pc, enabledSecondary, secondarySources, pack.defaultLocale) : base;
+    const derived = { ...projected, findings: foldProofs(projected.findings, proofs) };
     const measured2 = supported(measuredRescue(derived, pc, cov, ran, pageId));
     const decided = adjudicated?.get(pc.id);
     const refused = decided?.refusals?.length ? { refusals: decided.refusals } : {};
@@ -61424,10 +61728,32 @@ function derivePackResults(audit, packKey, pageId) {
 }
 function withProof(ruled, proven) {
   const anchor = (f2) => `${f2.file}|${f2.line}|${f2.selectorHint}`;
-  const charged = new Set(ruled.filter((f2) => !f2.advisory).map(anchor));
+  const markup = (f2) => {
+    const tag = /^<[^>]*>/.exec(f2.snippet.trim())?.[0];
+    return tag && `${f2.file}|${f2.element?.line ?? f2.line}|${tag}`;
+  };
+  const alike2 = /* @__PURE__ */ new Map();
+  for (const f2 of proven) alike2.set(`${f2.ruleId}|${markup(f2)}`, (alike2.get(`${f2.ruleId}|${markup(f2)}`) ?? 0) + 1);
+  const defects = ruled.filter((f2) => !f2.advisory);
+  const charged = new Set(defects.map(anchor));
+  const chargedMarkup = new Set(defects.flatMap((f2) => markup(f2) ?? []));
+  const isCharged = (f2) => charged.has(anchor(f2)) || alike2.get(`${f2.ruleId}|${markup(f2)}`) === 1 && chargedMarkup.has(markup(f2) ?? "");
   const measure = new Map(proven.flatMap((f2) => f2.contrast && !f2.advisory ? [[anchor(f2), f2.contrast]] : []));
-  const kept = ruled.map((f2) => !f2.advisory && !f2.contrast && measure.has(anchor(f2)) ? { ...f2, contrast: measure.get(anchor(f2)) } : f2);
-  return [...kept, ...proven.filter((f2) => !f2.advisory && !charged.has(anchor(f2)))];
+  const under = proven.filter((f2) => !f2.advisory && isCharged(f2));
+  const proofsAt = /* @__PURE__ */ new Map();
+  for (const p2 of under)
+    for (const key2 of /* @__PURE__ */ new Set([anchor(p2), markup(p2) ?? anchor(p2)])) {
+      const list2 = proofsAt.get(key2);
+      if (list2) list2.push(p2);
+      else proofsAt.set(key2, [p2]);
+    }
+  const kept = ruled.map((f2) => {
+    if (f2.advisory) return f2;
+    const contrast = f2.contrast ?? measure.get(anchor(f2));
+    const proofs = [.../* @__PURE__ */ new Set([...proofsAt.get(anchor(f2)) ?? [], ...proofsAt.get(markup(f2) ?? "") ?? []])].flatMap(proofsUnder);
+    return contrast || proofs.length ? { ...f2, ...contrast ? { contrast } : {}, ...proofs.length ? { proofs } : {} } : f2;
+  });
+  return [...kept, ...proven.filter((f2) => !f2.advisory && !isCharged(f2))];
 }
 function finalVerdicts(audit, standard, pageId) {
   const rows = standard === CORE_KEY ? coreRows(audit) : derivePackResults(audit, standard, pageId);
@@ -61440,6 +61766,7 @@ function finalVerdicts(audit, standard, pageId) {
   });
 }
 function coreRows(audit) {
+  const proofs = indexProofs(audit.findings);
   const rows = audit.criteria.map((c) => {
     const carried = new Set(c.findings.map(findingId));
     return {
@@ -61448,7 +61775,10 @@ function coreRows(audit) {
       status: c.status,
       // The flat list is the one a caller narrows, so it decides — except for what an adjudicator
       // reported, which it keeps from one round to the next: there the criterion's own list does.
-      findings: audit.findings.filter((f2) => f2.criteriaId === c.id && (!f2.ruleId.startsWith("agent:") || carried.has(findingId(f2)))),
+      findings: foldProofs(
+        audit.findings.filter((f2) => f2.criteriaId === c.id && (!f2.ruleId.startsWith("agent:") || carried.has(findingId(f2)))),
+        proofs
+      ),
       scs: [c.id],
       ...c.justification ? { justification: c.justification } : {},
       ...c.decidedBy ? { decidedBy: c.decidedBy } : {},
@@ -62628,7 +62958,8 @@ function newAccum() {
     contrast: {},
     unmeasured: /* @__PURE__ */ new Map(),
     subjectsSeen: /* @__PURE__ */ new Set(),
-    pageSubjects: /* @__PURE__ */ new Map()
+    pageSubjects: /* @__PURE__ */ new Map(),
+    components: {}
   };
 }
 function primarySubtag(lang) {
@@ -62700,8 +63031,8 @@ function unmeasuredReason(sc, acc) {
     ([page, s2]) => s2.unmeasured.filter((m3) => rules.includes(contrastRuleOf(m3))).map((m3) => `${m3.selector} (${page}: ${m3.unresolved})`)
   );
   const shown2 = [...new Set(where)].slice(0, 8);
-  const listed = shown2.length ? ` Not measured: ${shown2.join(", ")}${where.length > shown2.length ? `, and ${where.length - shown2.length} more` : ""}.` : "";
-  return `A contrast could not be measured, so this criterion is neither failed nor conforming yet.${listed} Read the colours on the displayed page and rule on them.`;
+  const listed2 = shown2.length ? ` Not measured: ${shown2.join(", ")}${where.length > shown2.length ? `, and ${where.length - shown2.length} more` : ""}.` : "";
+  return `A contrast could not be measured, so this criterion is neither failed nor conforming yet.${listed2} Read the colours on the displayed page and rule on them.`;
 }
 function unexploredReason(sc, acc) {
   const where = [...new Set(acc.unexplored.filter((u2) => u2.finding.criteriaId === sc).map((u2) => `${u2.finding.selectorHint} (${u2.page})`))].sort();
@@ -62731,6 +63062,8 @@ function foldDoc(acc, doc, graph) {
     findings = findings.concat(cross.findings);
     for (const f2 of cross.findings) acc.applicable.set(f2.criteriaId, true);
   }
+  const regions = componentRegions(doc, pageAddressOf(doc));
+  if (regions.length) acc.components[doc.file] = regions;
   for (const f2 of findings) {
     acc.allFindings.push(f2);
     const arr2 = acc.byCriterion.get(f2.criteriaId) ?? [];
@@ -62804,7 +63137,7 @@ function foldDoc(acc, doc, graph) {
         acc.probedScs.set(sc, seen);
         acc.renderedScs.add(sc);
       }
-      for (const f2 of probeFindings(probes, doc.file, pageId)) {
+      for (const f2 of probeFindings(probes, doc, pageId)) {
         const list2 = acc.byCriterion.get(f2.criteriaId) ?? [];
         list2.push(f2);
         acc.byCriterion.set(f2.criteriaId, list2);
@@ -62965,7 +63298,12 @@ function renderedProvesReason(sc, acc) {
   const rules = renderedRulesFor(sc);
   return `Measured on the rendered pages: ${rules.join(", ")} ran on all ${acc.pageIds.size} page(s) in scope and raised nothing. Conformity here is a MEASUREMENT, not a judgement \u2014 a page whose signals were incomplete would have kept this criterion open.`;
 }
-function probeFindings(probes, file, page) {
+function measuredElement(doc, node) {
+  const el = axeTarget(doc, node);
+  return el ? { element: { line: el.line, start: el.start } } : {};
+}
+function probeFindings(probes, doc, page) {
+  const file = doc.file;
   const out = [];
   const add2 = (criteriaId, ruleId, severity, selector, snippet2, message) => {
     out.push({
@@ -62979,7 +63317,8 @@ function probeFindings(probes, file, page) {
       message,
       remediation: "",
       snippet: snippet2.slice(0, 200),
-      page
+      page,
+      ...measuredElement(doc, { target: [selector], html: snippet2 })
     });
   };
   const buckets = [
@@ -63062,6 +63401,7 @@ function axeFindings(violations, doc, page, own) {
         ...msg ? { msg, contrast: measure } : {},
         snippet: (n.html ?? "").slice(0, 200),
         page,
+        ...measuredElement(doc, n),
         ...advisory ? { advisory: true } : {}
       });
     }
@@ -63174,6 +63514,7 @@ function finalize(acc, inputs, extra = {}) {
       // Per page, and omitted when no page was read — same rule as above: absent means "this
       // audit predates the fold", never "nothing was found".
       ...acc.pageSubjects.size ? { pageSubjects: Object.fromEntries([...acc.pageSubjects].map(([id, set]) => [id, [...set].sort()])) } : {},
+      ...Object.keys(acc.components).length ? { components: acc.components } : {},
       // The pages this run genuinely read. Written UNCONDITIONALLY — `[]` is the whole point,
       // because "this audit read no page" is exactly the claim a source-only run needs to make,
       // and an omit-when-empty field would say nothing precisely then. See scope.pagesAudited.
@@ -63592,6 +63933,575 @@ function decide(payload, deps = {}) {
 import { copyFileSync as copyFileSync2, existsSync as existsSync22, mkdirSync as mkdirSync9, writeFileSync as writeFileSync8 } from "fs";
 import { dirname as dirname12, join as join21, relative as relative10 } from "path";
 
+// src/causes.ts
+import { createHash as createHash7 } from "crypto";
+var SEV_RANK2 = { bloquant: 0, majeur: 1, mineur: 2 };
+var KIND_RANK = { carousel: 0, dialog: 1, form: 2, source: 3, element: 4 };
+var COMPONENT_FILE = /\.(?:[jt]sx|vue|svelte|astro)$/i;
+var PAGE_FILE = /(?:^|\/)(?:(?:page|layout|template|error|loading|not-found|_app|_document|app)\.\w+$|(?:pages|views|routes)\/)|(?:Page|View|Screen|Layout)\.\w+$/i;
+var uniq2 = (xs) => [...new Set(xs)];
+var nesting = /* @__PURE__ */ new WeakMap();
+function holdersOf2(regions) {
+  let holders = nesting.get(regions);
+  if (!holders) {
+    holders = [];
+    let open = -1;
+    for (const [i, r2] of regions.entries()) {
+      while (open >= 0 && regions[open].end < r2.end) open = holders[open];
+      holders.push(open);
+      open = i;
+    }
+    nesting.set(regions, holders);
+  }
+  return holders;
+}
+function regionOf(f2, regions) {
+  if (!regions?.length) return void 0;
+  const at = f2.element?.start ?? f2.sourceStart;
+  const startsBefore = (r2) => at === void 0 ? r2.line < f2.line : r2.start <= at;
+  const endsAfter = (r2) => at === void 0 ? f2.line < r2.endLine : at < r2.end;
+  let low = 0;
+  for (let high = regions.length; low < high; ) {
+    const middle = low + high >> 1;
+    if (startsBefore(regions[middle])) low = middle + 1;
+    else high = middle;
+  }
+  const holders = holdersOf2(regions);
+  let own;
+  for (let i = low - 1; i >= 0; i = holders[i]) {
+    const r2 = regions[i];
+    if (!endsAfter(r2)) continue;
+    own ??= r2;
+    if (own.kind !== "form" || r2.kind === "dialog") return r2;
+  }
+  return own;
+}
+function componentFile(f2) {
+  const fromCapture = f2.origin?.sourceFile !== void 0 && snapshotPageId(f2.origin.capture) === void 0;
+  const file = fromCapture ? f2.origin.sourceFile : f2.file;
+  return COMPONENT_FILE.test(file) && !PAGE_FILE.test(file) ? file : void 0;
+}
+var OWN_TO_PAGE = /\s(?:style|data-u11y-[\w-]+|aria-current|tabindex)=(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+var IDENTIFYING = /\s(?:id|href|src|name)=(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))/gi;
+function identifiedTag(f2) {
+  const tag = /^\s*(<[a-z][\w-]*(?:"[^"]*"|'[^']*'|[^"'>])*>)/i.exec(f2.snippet ?? "")?.[1];
+  if (!tag) return void 0;
+  const values2 = [...tag.matchAll(IDENTIFYING)].map((m3) => m3[1] ?? m3[2] ?? m3[3] ?? "");
+  return values2.some((v2) => v2 !== "#" && !GENERATED_ID.test(v2)) ? tag.replace(OWN_TO_PAGE, "").replace(/\s+/g, " ") : void 0;
+}
+function placeOf5(f2, audit, baseDir) {
+  const source = componentFile(f2);
+  const region = regionOf(f2, audit.scope.components?.[f2.file] ?? audit.scope.components?.[f2.origin?.capture ?? ""]);
+  if (region)
+    return {
+      key: region.key,
+      kind: region.kind,
+      basis: region.basis,
+      confidence: source ? "high" : region.basis === "declared" ? "medium" : "low",
+      locator: region.locator,
+      ...region.label ? { label: region.label } : {},
+      ...region.facts ? { facts: region.facts } : {}
+    };
+  if (source) {
+    const file = repoRelative(source, baseDir);
+    return { key: `source|${file}`, kind: "source", basis: "source", confidence: "high", locator: file };
+  }
+  const tag = identifiedTag(f2);
+  return tag ? { key: `element|${tag}`, kind: "element", basis: "element", confidence: "medium", locator: f2.selectorHint } : void 0;
+}
+var slug = (s2) => s2.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase().slice(-32).replace(/^-+/, "");
+function idFor(p2) {
+  const name = p2.kind === "source" ? p2.locator.replace(/^.*\//, "").replace(/\.\w+$/, "") : p2.locator.replace(/^[\w-]+(?=[#.[])/, "");
+  return [p2.kind, slug(name), createHash7("sha256").update(p2.key).digest("hex").slice(0, 6)].filter(Boolean).join("-");
+}
+var CONFIDENCE_RANK = { low: 0, medium: 1, high: 2, confirmed: 3 };
+function rootCauses(audit, standard, opts = {}) {
+  const verdicts = finalVerdicts(audit, standard);
+  const order2 = new Map(verdicts.map((v2, i) => [v2.id, i]));
+  const drafts = /* @__PURE__ */ new Map();
+  const add2 = (list2, criteriaId, finding) => {
+    const place = placeOf5(finding, audit, opts.baseDir ?? "");
+    if (!place) return;
+    const id = idFor(place);
+    const draft = drafts.get(id) ?? { place, defects: [], signals: [], merged: [] };
+    if (CONFIDENCE_RANK[place.confidence] < CONFIDENCE_RANK[draft.place.confidence]) draft.place = { ...draft.place, confidence: place.confidence };
+    draft[list2].push({ criteriaId, finding });
+    drafts.set(id, draft);
+  };
+  for (const v2 of verdicts) {
+    for (const f2 of v2.occurrences) add2("defects", v2.id, f2);
+    for (const f2 of v2.status === "NC" ? v2.recommendations : [...v2.recommendations, ...v2.candidateFindings ?? []]) add2("signals", v2.id, f2);
+  }
+  for (const [id, d2] of drafts) {
+    const elsewhere = uniq2([...d2.defects, ...d2.signals].map((e) => e.finding.file)).length > 1;
+    if (!d2.defects.length || d2.defects.length + d2.signals.length < 2 || d2.place.kind === "element" && !elsewhere) drafts.delete(id);
+  }
+  const { split, unknown } = applyDecisions(drafts, audit.scope.grouping ?? []);
+  const resolver = pageResolver(audit);
+  const causes = [...drafts].map(([id, d2]) => {
+    const entries = [...d2.defects, ...d2.signals];
+    const seen = new Set(entries.flatMap((e) => resolver.pageOf(e.finding)?.id ?? []));
+    const shown2 = resolver.pages.filter((p2) => seen.has(p2.id));
+    const isState = (p2) => p2.kind === "journey-state" || p2.kind === "page-state";
+    return {
+      id,
+      kind: d2.place.kind,
+      basis: d2.place.basis,
+      confidence: d2.decision?.decision === "confirm" || d2.merged.length ? "confirmed" : d2.place.confidence,
+      locator: d2.place.locator,
+      ...d2.place.label ? { label: d2.place.label } : {},
+      severity: d2.defects.reduce((worst, e) => SEV_RANK2[e.finding.severity] < SEV_RANK2[worst] ? e.finding.severity : worst, "mineur"),
+      defects: d2.defects,
+      signals: d2.signals,
+      criteria: uniq2(d2.defects.map((e) => e.criteriaId)).sort((a2, b) => (order2.get(a2) ?? 0) - (order2.get(b) ?? 0)),
+      pages: shown2.filter((p2) => !isState(p2)),
+      states: shown2.filter(isState),
+      files: uniq2(entries.map((e) => e.finding.file)),
+      ...d2.place.facts ? { facts: d2.place.facts } : {},
+      merged: d2.merged,
+      ...d2.decision ? { decision: d2.decision } : {}
+    };
+  });
+  causes.sort(
+    (a2, b) => SEV_RANK2[a2.severity] - SEV_RANK2[b.severity] || b.criteria.length - a2.criteria.length || b.defects.length - a2.defects.length || KIND_RANK[a2.kind] - KIND_RANK[b.kind] || a2.id.localeCompare(b.id)
+  );
+  return { causes, split, unknown };
+}
+function applyDecisions(drafts, decisions) {
+  const split = [];
+  const unknown = [];
+  for (const decision of decisions) {
+    const draft = drafts.get(decision.group);
+    const into = decision.decision === "merge" ? drafts.get(decision.into ?? "") : void 0;
+    if (!draft || decision.decision === "merge" && (!into || into === draft)) {
+      unknown.push(decision);
+      continue;
+    }
+    if (decision.decision === "confirm") draft.decision = decision;
+    else {
+      drafts.delete(decision.group);
+      if (!into) split.push({ id: decision.group, locator: draft.place.locator, decision });
+      else {
+        into.defects.push(...draft.defects);
+        into.signals.push(...draft.signals);
+        into.merged.push(decision.group, ...draft.merged);
+        into.decision = decision;
+      }
+    }
+  }
+  return { split, unknown };
+}
+function causeIndex(causes) {
+  const held = new Map(causes.flatMap((cause) => cause.defects.map((e) => [`${e.criteriaId}\0${findingId(e.finding)}`, cause])));
+  return (f2, criteriaId) => held.get(`${criteriaId}\0${findingId(f2)}`);
+}
+var ELSEWHERE2 = /^(?:dyn-remediation|dyn-reflow)$/;
+function causeCorrections(cause, lang) {
+  return cause.criteria.flatMap((criteriaId) => {
+    const own = cause.defects.filter((e) => e.criteriaId === criteriaId && !ELSEWHERE2.test(e.finding.msg?.id ?? ""));
+    const fixes = uniq2(own.map((e) => resolveRemediation(e.finding, lang)).filter(Boolean));
+    return fixes.length ? [{ criteriaId, fixes }] : [];
+  });
+}
+function carouselPlan(facts) {
+  const n = facts?.repeatedLinks ?? 0;
+  const total = facts?.items ?? 0;
+  return [
+    {
+      fr: [
+        `Structure : reprendre le carrousel comme un seul composant, une r\xE9gion nomm\xE9e qui contient la liste des diapositives et ses commandes.${n ? ` ${n} carte(s) sur ${total} portent plusieurs liens vers la m\xEAme adresse (image, titre, texte, appel \xE0 l'action) : si son usage le justifie, une carte ne garde qu'un lien, dont le nom est le titre.` : ""}`,
+        n ? "Chaque carte ne re\xE7oit qu'un seul arr\xEAt de tabulation par destination, et le nom du lien dit o\xF9 il m\xE8ne hors de son contexte." : "La r\xE9gion est annonc\xE9e avec son nom, et la liste avec son nombre de diapositives."
+      ],
+      en: [
+        `Structure: rebuild the carousel as one component, a named region holding the list of slides and its commands.${n ? ` ${n} card(s) out of ${total} hold several links to one address (image, title, text, call to action): where its use justifies it, a card keeps a single link, named by its title.` : ""}`,
+        n ? "Each card gets one tab stop per destination, and the name of its link says where it goes out of context." : "The region is announced with its name, and the list with its number of slides."
+      ],
+      rgaa: ["1.1", "1.2", "1.3", "6.1", "6.2", "9.1", "9.3"],
+      wcag: ["1.1.1", "1.3.1", "2.4.4"]
+    },
+    {
+      fr: [
+        "Noms : donner \xE0 chaque commande (pr\xE9c\xE9dent, suivant, position) un nom qui dit son action, dans la langue de la page.",
+        "Un lecteur d'\xE9cran lit pour chaque bouton une action compr\xE9hensible, prononc\xE9e dans la langue de la page (\xAB Diapositive 2 sur 3 \xBB)."
+      ],
+      en: [
+        "Names: give every command (previous, next, position) a name that says what it does, in the language of the page.",
+        'A screen reader announces an understandable action for each button, spoken in the language of the page ("Slide 2 of 3").'
+      ],
+      rgaa: ["7.1", "8.7", "8.8", "11.9"],
+      wcag: ["2.5.3", "3.1.1", "3.1.2", "4.1.2"]
+    },
+    {
+      fr: [
+        "\xC9tats : dire quelle diapositive est affich\xE9e dans le code (`aria-current` sur sa commande) et \xE0 l'\u0153il autrement que par la seule couleur, avec un contraste d'au moins 3:1.",
+        "En niveaux de gris, la position courante se distingue encore ; un lecteur d'\xE9cran l'annonce."
+      ],
+      en: [
+        "States: say which slide is shown in the code (`aria-current` on its command) and to the eye by more than colour alone, with a contrast of at least 3:1.",
+        "In greyscale the current position still stands out; a screen reader announces it."
+      ],
+      rgaa: ["3.1", "3.3"],
+      wcag: ["1.4.1", "1.4.11"]
+    },
+    {
+      fr: [
+        "Focus : rendre le focus visible sur chaque commande et retirer tout `tabindex` positif, pour que l'ordre de tabulation suive l'ordre de lecture.",
+        "Au clavier seul, chaque commande s'atteint, se voit et s'active, dans l'ordre o\xF9 elle est lue."
+      ],
+      en: [
+        "Focus: make the focus visible on every command and remove any positive `tabindex`, so the tab order follows the reading order.",
+        "With the keyboard alone, every command can be reached, seen and activated, in reading order."
+      ],
+      rgaa: ["7.3", "10.7", "12.8", "12.9"],
+      wcag: ["2.1.1", "2.1.2", "2.4.3", "2.4.7"]
+    },
+    {
+      fr: [
+        "Diapositives inactives : les masquer \xE0 tous (`hidden` ou `inert`), leurs liens compris.",
+        "La touche Tab n'entre jamais dans une diapositive qui n'est pas affich\xE9e, et un lecteur d'\xE9cran ne la lit pas."
+      ],
+      en: [
+        "Inactive slides: hide them from everyone (`hidden` or `inert`), their links included.",
+        "Tab never enters a slide that is not shown, and a screen reader does not read it."
+      ],
+      rgaa: ["10.8", "12.8"],
+      wcag: ["1.3.2", "2.4.3"]
+    },
+    {
+      fr: [
+        "Lecture : si le carrousel d\xE9file seul, proposer une commande de pause plac\xE9e avant les diapositives ; pr\xE9c\xE9dent et suivant fonctionnent \xE0 la souris, au clavier et au toucher.",
+        "Le d\xE9filement s'arr\xEAte avec la commande et ne reprend pas sans action de l'utilisateur."
+      ],
+      en: [
+        "Playing: if the carousel moves by itself, offer a pause command placed before the slides; previous and next work with the mouse, the keyboard and touch.",
+        "The motion stops with the command and does not resume without the user's action."
+      ],
+      rgaa: ["13.8"],
+      wcag: ["2.2.2"]
+    }
+  ];
+}
+var DIALOG_PLAN = [
+  {
+    fr: [
+      'Structure : un \xE9l\xE9ment `dialog` ou `role="dialog"` avec `aria-modal`, nomm\xE9 par son titre ; chaque champ et chaque bouton qu\'il contient porte un nom.',
+      "\xC0 l'ouverture, un lecteur d'\xE9cran annonce une bo\xEEte de dialogue et son nom, puis chaque commande par le sien."
+    ],
+    en: [
+      'Structure: a `dialog` element or `role="dialog"` with `aria-modal`, named by its title; every field and button inside it has a name.',
+      "On opening, a screen reader announces a dialog and its name, then each control by its own."
+    ],
+    rgaa: ["6.2", "7.1", "11.1", "11.2", "11.9"],
+    wcag: ["1.3.1", "3.3.2", "4.1.2"]
+  },
+  {
+    fr: [
+      "Focus : il entre dans la fen\xEAtre \xE0 l'ouverture, n'en sort pas tant qu'elle est ouverte, et revient au bouton d'ouverture \xE0 la fermeture ; \xC9chap ferme.",
+      "Tout le parcours se fait au clavier, sans jamais atteindre la page derri\xE8re la fen\xEAtre."
+    ],
+    en: [
+      "Focus: it enters the dialog on opening, stays inside while it is open, and returns to the opening button on closing; Escape closes it.",
+      "The whole sequence works with the keyboard, without ever reaching the page behind the dialog."
+    ],
+    rgaa: ["7.3", "10.7", "12.8", "12.9"],
+    wcag: ["2.1.1", "2.1.2", "2.4.3", "2.4.7"]
+  },
+  {
+    fr: [
+      "Affichage : le contenu de la fen\xEAtre reste lisible et atteignable \xE0 200 % et sur un \xE9cran de 320 px de large.",
+      "\xC0 320 px, rien n'est coup\xE9 et le bouton de fermeture reste visible."
+    ],
+    en: [
+      "Display: the content of the dialog stays readable and reachable at 200% and on a screen 320px wide.",
+      "At 320px nothing is cut off and the close button stays visible."
+    ],
+    rgaa: ["10.4", "10.11", "10.12"],
+    wcag: ["1.4.4", "1.4.10", "1.4.12"]
+  }
+];
+var FORM_PLAN = [
+  {
+    fr: [
+      "\xC9tiquettes : chaque champ a une \xE9tiquette visible reli\xE9e par `for` et `id`, et les champs de m\xEAme nature sont regroup\xE9s sous une l\xE9gende.",
+      "Cliquer sur l'\xE9tiquette place le focus dans le champ ; un lecteur d'\xE9cran lit le nom du champ et de son groupe."
+    ],
+    en: [
+      "Labels: each field has a visible label tied to it with `for` and `id`, and fields of one kind are grouped under a legend.",
+      "Clicking the label puts the focus in the field; a screen reader reads the name of the field and of its group."
+    ],
+    rgaa: ["11.1", "11.2", "11.4", "11.5", "11.6", "11.7", "11.8"],
+    wcag: ["1.3.1", "2.5.3", "3.3.2"]
+  },
+  {
+    fr: ["Boutons : chaque bouton porte un nom qui dit ce qu'il envoie ou annule.", "Le nom de chaque bouton se comprend lu seul."],
+    en: ["Buttons: each button has a name that says what it sends or cancels.", "The name of each button makes sense read alone."],
+    rgaa: ["7.1", "11.9"],
+    wcag: ["4.1.2"]
+  },
+  {
+    fr: [
+      "Saisie : annoncer les champs obligatoires et les formats attendus avant la saisie ; apr\xE8s une erreur, dire quel champ est en cause et comment le corriger, avec `aria-describedby`.",
+      "Envoyer le formulaire vide, puis avec un format faux : chaque erreur nomme son champ et propose une correction."
+    ],
+    en: [
+      "Input: announce required fields and expected formats before typing; after an error, say which field is concerned and how to correct it, with `aria-describedby`.",
+      "Send the form empty, then with a wrong format: each error names its field and suggests a correction."
+    ],
+    rgaa: ["11.10", "11.11"],
+    wcag: ["3.3.1", "3.3.3"]
+  },
+  {
+    fr: [
+      "Finalit\xE9 : les champs sur la personne portent le bon jeton `autocomplete`.",
+      "Le navigateur propose de remplir chacun de ces champs avec la bonne donn\xE9e."
+    ],
+    en: ["Purpose: fields about the person carry the right `autocomplete` token.", "The browser offers to fill each of these fields with the right data."],
+    rgaa: ["11.13"],
+    wcag: ["1.3.5"]
+  }
+];
+var SHARED_PLAN = {
+  source: [
+    {
+      fr: [
+        "Corriger le composant dans son fichier source, une fois, avec les corrections ci-dessous.",
+        "Reconstruire, puis relancer l'audit sur chaque page qui l'emploie : le groupe dispara\xEEt partout \xE0 la fois."
+      ],
+      en: [
+        "Correct the component in its source file, once, with the corrections below.",
+        "Rebuild, then run the audit again on every page that uses it: the group disappears everywhere at once."
+      ],
+      rgaa: [],
+      wcag: []
+    }
+  ],
+  element: [
+    {
+      fr: [
+        "Corriger l'\xE9l\xE9ment dans le gabarit ou le composant qui l'\xE9crit, une fois, avec les corrections ci-dessous.",
+        "Relancer l'audit sur chaque page cit\xE9e : s'il reste un d\xE9faut sur l'une d'elles, elle n'emploie pas ce gabarit."
+      ],
+      en: [
+        "Correct the element in the template or component that writes it, once, with the corrections below.",
+        "Run the audit again on every page listed: if a defect remains on one of them, that page does not use this template."
+      ],
+      rgaa: [],
+      wcag: []
+    }
+  ]
+};
+function causePlan(cause, standard, lang) {
+  const specs = cause.kind === "carousel" ? carouselPlan(cause.facts) : cause.kind === "dialog" ? DIALOG_PLAN : cause.kind === "form" ? FORM_PLAN : SHARED_PLAN[cause.kind];
+  return specs.map((spec) => ({
+    text: spec[lang][0],
+    check: spec[lang][1],
+    criteria: standard === "rgaa" ? cause.criteria.filter((id) => spec.rgaa.includes(id)) : (
+      // Any other standard is joined by the success criterion behind each defect.
+      cause.criteria.filter((id) => cause.defects.some((e) => e.criteriaId === id && spec.wcag.includes(e.finding.criteriaId)))
+    )
+  }));
+}
+var KIND_NAME = {
+  fr: { carousel: "Carrousel", dialog: "Fen\xEAtre modale", form: "Formulaire", source: "Composant", element: "\xC9l\xE9ment r\xE9p\xE9t\xE9" },
+  en: { carousel: "Carousel", dialog: "Dialog", form: "Form", source: "Component", element: "Repeated element" }
+};
+function causeTitle(cause, lang) {
+  const named3 = cause.label && !/\d\.\d/.test(cause.label);
+  const label = named3 ? lang === "fr" ? ` \xAB ${cause.label} \xBB` : ` \u201C${cause.label}\u201D` : "";
+  return `${KIND_NAME[lang][cause.kind]}${label} (\`${cause.locator}\`)`;
+}
+var CONFIDENCE = {
+  fr: { confirmed: "confirm\xE9e par une personne", high: "\xE9lev\xE9e", medium: "moyenne", low: "faible, \xE0 confirmer" },
+  en: { confirmed: "confirmed by a person", high: "high", medium: "medium", low: "low, to confirm" }
+};
+var confidenceText = (c, lang) => CONFIDENCE[lang][c];
+function provenanceText(cause, lang) {
+  const fr2 = lang === "fr";
+  const f2 = cause.facts;
+  const why = {
+    declared: ["le balisage d\xE9clare ce composant (\xE9l\xE9ment ou r\xF4le)", "the markup declares this component (an element or a role)"],
+    class: ["reconnu \xE0 son nom de classe", "recognised by its class name"],
+    structure: [
+      `reconnu \xE0 sa forme : ${f2?.pagers ?? 0} boutons de position \xE0 c\xF4t\xE9 de ${f2?.items ?? 0} cartes semblables`,
+      `recognised by its shape: ${f2?.pagers ?? 0} position buttons beside ${f2?.items ?? 0} alike cards`
+    ],
+    source: ["les d\xE9fauts sont dans un m\xEAme fichier de composant", "the defects are in one component file"],
+    element: [
+      `m\xEAme balise ouvrante, identifiant ou adresse compris, dans ${cause.files.length} captures ou fichiers`,
+      `same opening tag, its id or address included, in ${cause.files.length} captures or files`
+    ]
+  };
+  const d2 = cause.decision;
+  const decided = d2 ? fr2 ? ` ; ${d2.decision === "merge" ? `r\xE9uni avec ${cause.merged.join(", ")}` : "confirm\xE9"} par ${d2.by} : ${d2.reason}` : `; ${d2.decision === "merge" ? `merged with ${cause.merged.join(", ")}` : "confirmed"} by ${d2.by}: ${d2.reason}` : "";
+  return `${why[cause.basis][fr2 ? 0 : 1]}${decided}`;
+}
+function causeText(cause, lang) {
+  const n = cause.defects.length;
+  const c = cause.criteria.length;
+  const addresses = new Set([...cause.pages, ...cause.states].map((p2) => p2.url.split("#")[0]));
+  const counted = cause.pages.length + cause.states.length ? [
+    [cause.pages.length, "page(s)", "page(s)"],
+    [cause.states.length, "\xE9tat(s)", "state(s)"]
+  ] : [[cause.files.length, "fichier(s)", "file(s)"]];
+  const places2 = counted.filter(([k]) => k).map(([k, fr2, en2]) => `${k} ${lang === "fr" ? fr2 : en2}`).join(lang === "fr" ? " et " : " and ");
+  const what = {
+    carousel: [
+      "ses commandes, ses \xE9tats et ses diapositives ont \xE9t\xE9 \xE9crits sans mod\xE8le d'interaction accessible",
+      "its commands, states and slides were written without an accessible interaction model"
+    ],
+    dialog: ["la fen\xEAtre a \xE9t\xE9 \xE9crite sans g\xE9rer le nom, le focus et les commandes", "the dialog was written without handling names, focus and controls"],
+    form: ["les champs du formulaire ne suivent pas un m\xEAme mod\xE8le accessible", "the fields of the form do not follow one accessible pattern"],
+    source: ["un m\xEAme composant est repris tel quel partout o\xF9 il est employ\xE9", "one component is reused as it is wherever it is used"],
+    element: addresses.size === 1 ? ["un seul \xE9l\xE9ment, encore en d\xE9faut dans chaque \xE9tat relev\xE9 de la page", "one element, still at fault in every captured state of the page"] : ["un gabarit partag\xE9 \xE9crit le m\xEAme \xE9l\xE9ment \xE0 plusieurs endroits", "a shared template writes the same element in several places"]
+  };
+  return lang === "fr" ? `${what[cause.kind][0]} : ${n} d\xE9faut(s) sur ${c} crit\xE8re(s), dans ${places2}` : `${what[cause.kind][1]}: ${n} defect(s) against ${c} criterion(a), in ${places2}`;
+}
+
+// src/cause-render.ts
+var L11 = {
+  fr: {
+    title: "Composants et causes \xE0 traiter en premier",
+    intro: "Chaque groupe r\xE9unit les d\xE9fauts d'un m\xEAme composant et propose une correction d'ensemble. Le regroupement aide \xE0 corriger : il ne change ni la grille ni le nombre de non-conformit\xE9s, et le d\xE9tail par crit\xE8re suit, complet. Pour confirmer, s\xE9parer ou r\xE9unir des groupes, voir `grouping` dans `.ultra11yrc.json`.",
+    group: "Groupe",
+    cause: "Cause pr\xE9sum\xE9e",
+    basis: "Regroupement",
+    confidence: "confiance",
+    pages: "Pages",
+    states: "\xC9tats",
+    files: "Fichiers",
+    criteria: "Crit\xE8res en d\xE9faut",
+    plan: "Plan de correction",
+    answers: "r\xE9pond \xE0",
+    check: "V\xE9rifier",
+    corrections: "Corrections propres \xE0 chaque d\xE9faut",
+    occurrences: (n) => `Voir les ${n} d\xE9fauts de ce groupe`,
+    signals: "Aussi relev\xE9 dans ce composant, \xE0 juger (non compt\xE9)",
+    split: "Groupes s\xE9par\xE9s par d\xE9cision",
+    by: "par",
+    partOf: "Cause commune",
+    more: (n) => `et ${n} autre(s)`,
+    colon: " :"
+  },
+  en: {
+    title: "Components and causes to fix first",
+    intro: "Each group gathers the defects of one component and proposes one overall correction. Grouping helps to fix: it changes neither the grid nor the number of non-conformities, and the full detail per criterion follows. To confirm, split or merge groups, see `grouping` in `.ultra11yrc.json`.",
+    group: "Group",
+    cause: "Presumed cause",
+    basis: "Grouping",
+    confidence: "confidence",
+    pages: "Pages",
+    states: "States",
+    files: "Files",
+    criteria: "Failing criteria",
+    plan: "Correction plan",
+    answers: "answers",
+    check: "Check",
+    corrections: "Corrections specific to each defect",
+    occurrences: (n) => `Show the ${n} defects of this group`,
+    signals: "Also noticed in this component, to be judged (not counted)",
+    split: "Groups split by decision",
+    by: "by",
+    partOf: "Shared cause",
+    more: (n) => `and ${n} more`,
+    colon: ":"
+  }
+};
+var causesTitle = (lang) => L11[lang].title;
+var causesIntro = (lang) => L11[lang].intro;
+var partOfLabel = (lang) => L11[lang].partOf;
+var causeAnchor = (cause) => `cause-${cause.id}`;
+var criterionAnchor = (criteriaId) => `c-${criteriaId}`;
+var causeLinkText = (cause, lang) => mdText(causeTitle(cause, lang)).split("`").map((part, i) => i % 2 ? part : part.replace(/[[\]]/g, "\\$&")).join("`");
+var LISTED_MAX = 10;
+function listed(names, lang) {
+  const rest = names.length - LISTED_MAX;
+  return rest > 0 ? `${names.slice(0, LISTED_MAX).join(", ")} ${L11[lang].more(rest)}` : names.join(", ");
+}
+function causeModel(cause, standard, lang) {
+  const s2 = L11[lang];
+  const names = (pages) => listed(
+    pages.map((p2) => pageLabel(p2, lang)),
+    lang
+  );
+  const row2 = ({ criteriaId, finding }) => ({
+    criteriaId,
+    finding,
+    text: [resolveMessage(finding, lang), proofsText(finding, lang)].filter(Boolean).join(" \u2014 ")
+  });
+  return {
+    id: cause.id,
+    anchor: causeAnchor(cause),
+    title: causeTitle(cause, lang),
+    facts: [
+      { label: s2.group, value: `\`${cause.id}\`` },
+      { label: s2.cause, value: causeText(cause, lang) },
+      { label: s2.basis, value: `${provenanceText(cause, lang)} (${s2.confidence} ${confidenceText(cause.confidence, lang)})` },
+      ...cause.pages.length ? [{ label: s2.pages, value: names(cause.pages) }] : [],
+      ...cause.states.length ? [{ label: s2.states, value: names(cause.states) }] : [],
+      ...cause.pages.length || cause.states.length ? [] : [
+        {
+          label: s2.files,
+          value: listed(
+            cause.files.map((f2) => `\`${f2}\``),
+            lang
+          )
+        }
+      ]
+    ],
+    criteria: { label: s2.criteria, ids: cause.criteria },
+    plan: {
+      title: s2.plan,
+      steps: causePlan(cause, standard, lang).map((p2) => ({
+        text: p2.text,
+        check: `${s2.check}${s2.colon} ${p2.check}`,
+        ...p2.criteria.length ? { answers: `${s2.answers} ${p2.criteria.join(", ")}` } : {}
+      }))
+    },
+    corrections: {
+      title: s2.corrections,
+      rows: causeCorrections(cause, lang).flatMap(({ criteriaId, fixes }) => fixes.map((fix) => ({ criteriaId, fix })))
+    },
+    occurrences: { title: s2.occurrences(cause.defects.length), rows: cause.defects.map(row2) },
+    ...cause.signals.length ? { signals: { title: s2.signals, rows: cause.signals.map(row2) } } : {}
+  };
+}
+function causeBody(cause, standard, lang, link = (id) => id) {
+  const c = L11[lang].colon;
+  const m3 = causeModel(cause, standard, lang);
+  return [
+    ...m3.facts.map((f2) => `- **${f2.label}**${c} ${mdText(f2.value)}`),
+    // Never « **label** : <id> » at the start of a line: that is how the gates read the criterion
+    // a block is about, and a group is about none.
+    `- **${m3.criteria.label}**${c} ${m3.criteria.ids.map(link).join(", ")}`,
+    "",
+    `**${m3.plan.title}**`,
+    "",
+    ...m3.plan.steps.flatMap((p2, i) => [`${i + 1}. ${mdText(p2.text)}${p2.answers ? ` _(${p2.answers})_` : ""}`, `   - ${mdText(p2.check)}`]),
+    "",
+    ...m3.corrections.rows.length ? [`**${m3.corrections.title}**`, "", ...m3.corrections.rows.map((r2) => `- ${mdText(r2.fix)} _(${r2.criteriaId})_`), ""] : []
+  ];
+}
+function causesSection(report2, standard, lang) {
+  if (!report2.causes.length && !report2.split.length) return [];
+  const s2 = L11[lang];
+  const link = (id) => `[${id}](#${criterionAnchor(id)})`;
+  const out = ['<a id="causes"></a>', `## \u{1F9E9} ${s2.title}`, "", `> ${s2.intro}`, ""];
+  for (const cause of report2.causes) {
+    const m3 = causeModel(cause, standard, lang);
+    out.push(`<a id="${m3.anchor}"></a>`, `### ${mdText(m3.title)}`, "", ...causeBody(cause, standard, lang, link));
+    const rows = (list2, ref) => list2.map((r2) => `- \`${r2.finding.file}:${r2.finding.line}\` (\`${r2.finding.selectorHint}\`) ${mdText(r2.text)} _(${ref(r2.criteriaId)})_`);
+    out.push("<details>", `<summary>${m3.occurrences.title}</summary>`, "", ...rows(m3.occurrences.rows, link), "", "</details>", "");
+    if (m3.signals)
+      out.push("<details>", `<summary>${m3.signals.title} (${m3.signals.rows.length})</summary>`, "", ...rows(m3.signals.rows, (id) => id), "", "</details>", "");
+  }
+  if (report2.split.length) out.push(`**${s2.split}**`, "", ...splitLines(report2, lang).map((l) => `- ${l}`), "");
+  return out;
+}
+function splitLines(report2, lang) {
+  return report2.split.map((x2) => `\`${x2.id}\` (\`${x2.locator}\`), ${L11[lang].by} ${x2.decision.by}${L11[lang].colon} ${x2.decision.reason}`);
+}
+var splitTitle = (lang) => L11[lang].split;
+
 // src/app-map.ts
 var CAPTURE_LABEL = {
   fr: {
@@ -63787,7 +64697,7 @@ function renderAppMap(r2, standard, rows, lang) {
 import { copyFileSync, existsSync as existsSync21, mkdirSync as mkdirSync8 } from "fs";
 import { join as join20, relative as relative9 } from "path";
 var PER_UNIT_MAX = 8;
-var L11 = {
+var L12 = {
   fr: {
     title: "Rendus visuels des composants (rendu isol\xE9)",
     htmlTitle: "Composants rendus \u2014 instantan\xE9s visuels",
@@ -63856,7 +64766,7 @@ var L11 = {
 var styled = (idx) => idx.styles.status !== "none";
 function unitLabel(u2, lang) {
   const name = u2.kind === "story" ? `${u2.component} \xB7 ${u2.export}` : u2.component;
-  return `${name} (${L11[lang].kind[u2.kind] ?? u2.kind})`;
+  return `${name} (${L12[lang].kind[u2.kind] ?? u2.kind})`;
 }
 function ordered2(idx) {
   const counted = (u2) => u2.violations.filter((v2) => v2.counted).length;
@@ -63864,14 +64774,14 @@ function ordered2(idx) {
   return [...idx.units].sort((a2, b) => rank(a2) - rank(b) || counted(b) - counted(a2) || a2.file.localeCompare(b.file) || a2.export.localeCompare(b.export));
 }
 function framing(idx, lang) {
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   const done = idx.units.filter((u2) => u2.status === "snapshotted").length;
   const out = [s2.intro(done, idx.browser ?? ""), (s2.styles[idx.styles.status] ?? s2.styles.none)(idx.styles.files.length, idx.styles.skipped.length)];
   if (idx.styles.skipped.length) out.push(s2.skippedList(idx.styles.skipped.map((k) => `\`${k.file}\` (${s2.skippedReason[k.reason] ?? k.reason})`).join(", ")));
   return out;
 }
 function observationLines(u2, lang) {
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   const kept = u2.violations.filter((v2) => v2.counted);
   const page = u2.violations.filter((v2) => v2.setAside === "page-context").length;
   const style = u2.violations.filter((v2) => v2.setAside === "styles").length;
@@ -63885,7 +64795,7 @@ function observationLines(u2, lang) {
   return { head: kept.length ? s2.observations(kept.length) : s2.noObservation, items, tail };
 }
 function renderSnapshotAnnex(idx, lang, outDir) {
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   const cell3 = (t3) => t3.replace(/\n/g, " ");
   const out = [`### ${s2.title}`, ""];
   if (idx.unavailable) {
@@ -63928,7 +64838,7 @@ function renderSnapshotAnnex(idx, lang, outDir) {
 function renderSnapshotBlocks(result, lang, hrefOf, linkedCount = 0) {
   const idx = result.scope.renders?.snapshots;
   if (!idx) return [];
-  const s2 = L11[lang];
+  const s2 = L12[lang];
   const ticks3 = (text) => text.split(/`([^`]+)`/).map((t3, i) => i % 2 ? { text: t3, mono: true } : { text: t3 });
   const blocks = [{ kind: "heading", level: 2, text: s2.htmlTitle, id: "component-renders" }];
   if (idx.unavailable) return [...blocks, { kind: "note", tone: "warn", runs: ticks3(s2.unavailable(idx.unavailable)) }];
@@ -63959,7 +64869,7 @@ var SEV_ORDER2 = ["bloquant", "majeur", "mineur"];
 var PER_PAGE_MAX = 30;
 var averageOfFr = (n) => n > 1 ? `moyenne des taux de conformit\xE9 (conformes \xF7 d\xE9cid\xE9s) des ${n} pages de l'\xE9chantillon` : "taux de conformit\xE9 (conformes \xF7 d\xE9cid\xE9s) de l'unique page de l'\xE9chantillon";
 var averageOfEn = (n) => n > 1 ? `mean of the per-page conformity rates (conforming \xF7 decided) over the ${n} sampled pages` : "conformity rate (conforming \xF7 decided) of the single sampled page";
-var L12 = {
+var L13 = {
   fr: {
     title: (std) => `Rapport d'audit d'accessibilit\xE9 \u2014 ${std}`,
     wcagStd: "WCAG 2.2 niveau AA",
@@ -64532,13 +65442,13 @@ function establishedScs(derived) {
 function partialAuditBanner(lang, untested = NEEDS_RENDERING.map((c) => c.sc), ctx = {}) {
   const set = new Set(untested);
   const labels = NEEDS_RENDERING.filter((c) => set.has(c.sc)).map((c) => c.label[lang]);
-  if (!ctx.scanned) return L12[lang].partialAudit(labels.join(", "));
+  if (!ctx.scanned) return L13[lang].partialAudit(labels.join(", "));
   const notes = [
-    set.has("4.1.3") ? L12[lang].partialAuditLive : "",
-    untested.some((sc) => RENDERED_TIER_SCS.has(sc)) ? L12[lang].partialAuditRendered : "",
-    untested.some((sc) => sc !== "4.1.3" && !RENDERED_TIER_SCS.has(sc)) ? L12[lang].partialAuditProbes : ""
+    set.has("4.1.3") ? L13[lang].partialAuditLive : "",
+    untested.some((sc) => RENDERED_TIER_SCS.has(sc)) ? L13[lang].partialAuditRendered : "",
+    untested.some((sc) => sc !== "4.1.3" && !RENDERED_TIER_SCS.has(sc)) ? L13[lang].partialAuditProbes : ""
   ].filter(Boolean);
-  return L12[lang].partialAuditScanned(labels.join(", "), notes.join(" "));
+  return L13[lang].partialAuditScanned(labels.join(", "), notes.join(" "));
 }
 var RENDERED_TIER_SCS = /* @__PURE__ */ new Set(["1.3.4", "1.4.1", "1.4.3", "1.4.11", "2.4.7"]);
 function ranBrowser(r2) {
@@ -64549,7 +65459,7 @@ function packPartialAudit(r2, standard) {
   return untestedNeedsRendering(r2, establishedScs(derivePackResults(r2, standard)));
 }
 function naSubsetNote(t3, lang) {
-  return L12[lang].naSubset(t3.c + t3.nc + t3.manual);
+  return L13[lang].naSubset(t3.c + t3.nc + t3.manual);
 }
 function reportTotals(groups) {
   return tallyRows(groups.flatMap((g) => g.rows));
@@ -64589,10 +65499,10 @@ function averageConformanceRate(r2, pages, standard, lang, conformity = conformi
 }
 function averageOutside(avg, lang) {
   const { states, routes, captures = 0 } = avg.outside;
-  return states || routes || captures ? L12[lang].averageRateOutside(states, routes, captures) : "";
+  return states || routes || captures ? L13[lang].averageRateOutside(states, routes, captures) : "";
 }
 function averageRateLine(avg, lang) {
-  const s2 = L12[lang];
+  const s2 = L13[lang];
   const excluded = (avg.excluded.length ? s2.averageRateExcluded(avg.excluded.length) : "") + averageOutside(avg, lang);
   return avg.pct === null ? `**${s2.averageRate}** : ${s2.averageRateNone}${excluded}` : `**${s2.averageRate}** : ${avg.pct}% \u2014 ${s2.averageRateOf(avg.pages.length)}${excluded}`;
 }
@@ -64657,7 +65567,7 @@ function automationCell(standard, id) {
   return `${n("static")} / ${n("rendered")} / ${n("judgment")}`;
 }
 function exhaustiveGrid(groups, standard, lang, title) {
-  const s2 = L12[lang];
+  const s2 = L13[lang];
   const rows = groups.flatMap((group) => group.rows);
   const out = [
     `## ${title}`,
@@ -64684,7 +65594,7 @@ function cell2(text) {
   return mdText(text).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|");
 }
 function scaleText(scale, lang) {
-  const s2 = L12[lang];
+  const s2 = L13[lang];
   const asc = [...scale].sort((a2, b) => a2.min - b.min);
   return asc.map((l, i) => {
     const next = asc[i + 1];
@@ -64695,7 +65605,7 @@ function scaleText(scale, lang) {
 }
 var SUMMARY_PAGES_MAX = 3;
 function summaryModel(lang, std, standard, tot, ncUnits, advisories, conformity, resolver, average) {
-  const s2 = L12[lang];
+  const s2 = L13[lang];
   const scale = conformityScale(standard, lang);
   const sum = conformity.status === "available" ? reportSummary(tot, scale) : void 0;
   const leveled = sum?.level !== void 0;
@@ -64732,9 +65642,9 @@ function summaryModel(lang, std, standard, tot, ncUnits, advisories, conformity,
     const found = occurrencesByPage(m3.normative, resolver);
     const total = samplePages(resolver.pages).length;
     const all2 = total > SUMMARY_PAGES_MAX && samplePages(found.pages.map((x2) => x2.page)).length === total ? total : void 0;
-    const listed = all2 ? [] : found.pages.slice(0, SUMMARY_PAGES_MAX).map(({ page }) => ({ name: pageLabel(page, lang), url: page.url }));
+    const listed2 = all2 ? [] : found.pages.slice(0, SUMMARY_PAGES_MAX).map(({ page }) => ({ name: pageLabel(page, lang), url: page.url }));
     const pages = {
-      listed,
+      listed: listed2,
       more: all2 ? 0 : Math.max(0, found.pages.length - SUMMARY_PAGES_MAX),
       ...all2 ? { all: all2 } : {},
       orphans: found.orphans,
@@ -64774,7 +65684,7 @@ function summaryModel(lang, std, standard, tot, ncUnits, advisories, conformity,
   };
 }
 function summaryPagesText(p2, lang, link) {
-  const s2 = L12[lang];
+  const s2 = L13[lang];
   if (!p2) return "\u2014";
   const parts = [];
   if (p2.all) parts.push(s2.allPages(p2.all));
@@ -64792,7 +65702,7 @@ function pagesCell(p2, lang) {
   return summaryPagesText(p2, lang, (name, url) => mdLink(mdText(name), url)).replace(/\|/g, "\\|");
 }
 function renderSummary(m3, lang) {
-  const s2 = L12[lang];
+  const s2 = L13[lang];
   const out = [`## ${m3.title}`, "", `**${m3.headline[0]}** ${m3.headline[1]}`, ""];
   for (const f2 of m3.facts) out.push(`- **${f2.label}** : ${f2.value}`);
   out.push("", `### ${m3.fix.title}`, "");
@@ -64821,7 +65731,7 @@ function renderSummary(m3, lang) {
 }
 function renderPageRates(r2, pages, standard, lang) {
   if (!pages.length) return [];
-  const s2 = L12[lang];
+  const s2 = L13[lang];
   const conformity = conformityStatus(r2, standard);
   const rateCol = conformity.status === "available" ? s2.conformanceCol : s2.countsCol;
   const out = [`## \u{1F4CB} ${s2.pageRatesTitle}`, "", `> ${s2.pageRatesNote}`, ""];
@@ -64867,17 +65777,25 @@ function withReportAnnexes(md, reportPath, read2) {
 }
 function partialAuditBusiness(lang, untested) {
   const set = new Set(untested);
-  return L12[lang].partialAuditBusiness(
+  return L13[lang].partialAuditBusiness(
     NEEDS_RENDERING.filter((c) => set.has(c.sc)).map((c) => c.label[lang]).join(", ")
   );
 }
 function urlText(url) {
   return isLinkableUrl(url) ? `<${url.replace(/</g, "%3C").replace(/>/g, "%3E")}>` : `\`${url}\``;
 }
-function renderReaderUnit(u2, standard, lang, resolver, cropFor) {
-  const s2 = L12[lang];
+function renderReaderUnit(u2, standard, lang, resolver, cropFor, causes = []) {
+  const s2 = L13[lang];
   const m3 = auditorUnitModel(u2, standard, lang);
-  const out = [`#### ${m3.icon} ${m3.label}`, "", `**${m3.criterion.label}** : ${m3.criterion.value}`, ""];
+  const mine = causes.filter((c) => c.criteria.includes(u2.criteriaId));
+  const out = [
+    ...mine.length ? [`<a id="${criterionAnchor(u2.criteriaId)}"></a>`] : [],
+    `#### ${m3.icon} ${m3.label}`,
+    "",
+    `**${m3.criterion.label}** : ${m3.criterion.value}`,
+    ""
+  ];
+  if (mine.length) out.push(`**${partOfLabel(lang)}** : ${mine.map((c) => `[${causeLinkText(c, lang)}](#${causeAnchor(c)})`).join(", ")}`, "");
   out.push(
     `**${s2.problem}** : ${m3.reach ? m3.statement : readerMessages(m3.normative, lang).map(mdText).join(" ; ")}${m3.reach ? "" : ` (${s2.occShort(m3.occurrences)})`}`,
     ""
@@ -64914,17 +65832,17 @@ var STOCK_REMEDIATION = /* @__PURE__ */ new Set(["dyn-remediation", "dyn-reflow"
 function readerFixes(findings, lang) {
   const specific = findings.filter((f2) => !STOCK_REMEDIATION.has(f2.msg?.id ?? ""));
   const fixes = [...new Set(specific.map((f2) => resolveRemediation(f2, lang)))].filter(Boolean);
-  return fixes.length ? fixes : findings.length ? [L12[lang].fixGeneric] : [];
+  return fixes.length ? fixes : findings.length ? [L13[lang].fixGeneric] : [];
 }
 function pageFailingCriteria(r2, page, standard, lang) {
   return partitionUnits(prdUnits(pageView(r2, page), standard, lang, page.id)).nc.map((u2) => ({
     label: u2.label,
-    count: u2.global ? globalStatement(u2, lang) : L12[lang].occShort(u2.findings.filter((f2) => !f2.advisory).length)
+    count: u2.global ? globalStatement(u2, lang) : L13[lang].occShort(u2.findings.filter((f2) => !f2.advisory).length)
   }));
 }
 var READER_PAGES_MAX = 10;
 function renderReaderAdvisory(u2, lang, resolver) {
-  const s2 = L12[lang];
+  const s2 = L13[lang];
   const messages = readerMessages(u2.findings, lang);
   const fixes = readerFixes(u2.findings, lang);
   let where = s2.occShort(u2.findings.length);
@@ -65028,7 +65946,7 @@ function renderOpenContrasts(scope, lang, s2) {
   return [`## ${s2.contrastOpenTitle}`, "", `> ${s2.contrastOpen}`, "", ...shown2, ...rest > 0 ? [`- ${s2.contrastMore(rest)}`] : [], ""];
 }
 function render(r2, lang, opts) {
-  const s2 = L12[lang];
+  const s2 = L13[lang];
   const reportFile = reportFileName(opts.standard, r2.date);
   const annexFile = annexFileName(opts.standard, r2.date, lang);
   const rows = opts.groups.flatMap((g) => g.rows);
@@ -65076,7 +65994,10 @@ function render(r2, lang, opts) {
 >`), "");
   out.push(`> ${s2.annexPointer(annexFile)}`, "");
   out.push(...renderSummary(summaryModel(lang, opts.std, opts.standard, tot, ncUnits, advisoryUnits.length, conformity, resolver, average), lang));
+  const grouped2 = rootCauses(r2, opts.standard, { baseDir: process.cwd() });
+  const causes = causesSection(grouped2, opts.standard, lang);
   const contents = [
+    ...causes.length ? [["causes", `\u{1F9E9} ${causesTitle(lang)}`]] : [],
     ["synthesis", s2.synthTitle(opts.groupHead)],
     ["tests-executed", `\u{1F50E} ${testRecordTitle(lang)}`],
     ["non-conformities", s2.ncTitle],
@@ -65089,6 +66010,7 @@ function render(r2, lang, opts) {
     ["to-assess", s2.manualTitle]
   ];
   out.push(`## ${s2.contents}`, "", ...contents.map(([id, title]) => `- [${title}](#${id})`), "");
+  out.push(...causes);
   const th = s2.th(opts.groupHead);
   out.push('<a id="synthesis"></a>', `## ${s2.synthTitle(opts.groupHead)}`, "");
   out.push(`| ${th.join(" | ")} |`);
@@ -65110,7 +66032,7 @@ function render(r2, lang, opts) {
       const group = ncUnits.filter((u2) => u2.severity === sev);
       if (!group.length) continue;
       out.push(`### ${ICON3[sev]} ${s2.sev[sev]} (${group.length})`, "");
-      for (const u2 of group) out.push(...renderReaderUnit(u2, opts.standard, lang, resolver, opts.cropFor));
+      for (const u2 of group) out.push(...renderReaderUnit(u2, opts.standard, lang, resolver, opts.cropFor, grouped2.causes));
     }
   }
   if (advisoryUnits.length) {
@@ -65377,7 +66299,7 @@ function render(r2, lang, opts) {
 }
 function renderRetired(retired, lang) {
   if (!retired.length) return [];
-  const s2 = L12[lang];
+  const s2 = L13[lang];
   const out = ["", `## ${s2.annexRetiredTitle}`, "", `> ${s2.retiredNote}`, "", s2.retiredHead, "|---|---|---|---|"];
   for (const { finding: f2, outcome, note } of retired)
     out.push(
@@ -65387,7 +66309,7 @@ function renderRetired(retired, lang) {
   return out;
 }
 function renderRoutes(routes, lang) {
-  const s2 = L12[lang];
+  const s2 = L13[lang];
   const cell3 = (t3) => t3.replace(/\|/g, "\\|");
   const out = [`## ${s2.annexRoutesTitle}`, "", s2.routesIntro(routes.length), "", s2.routesHead, "|---|---|---|---|---|"];
   for (const r2 of routes)
@@ -65400,7 +66322,7 @@ function renderRoutes(routes, lang) {
   return out;
 }
 function renderJourneys(journeys, lang) {
-  const s2 = L12[lang];
+  const s2 = L13[lang];
   const cell3 = (t3) => t3.replace(/\|/g, "\\|").replace(/\n/g, " ");
   const list2 = journeys.journeys;
   const count = (st) => list2.filter((j) => j.status === st).length;
@@ -65435,10 +66357,10 @@ function renderJourneys(journeys, lang) {
   return out;
 }
 function renderReasonLabel(reason, lang) {
-  return L12[lang].renderReason[reason] ?? reason;
+  return L13[lang].renderReason[reason] ?? reason;
 }
 function renderRenderUnits(renders, lang) {
-  const s2 = L12[lang];
+  const s2 = L13[lang];
   const cell3 = (t3) => t3.replace(/\|/g, "\\|").replace(/\n/g, " ");
   const tools = [renders.renderer, renders.transpiler].filter(Boolean).join(", ");
   const out = [
@@ -65462,7 +66384,7 @@ function renderRenderUnits(renders, lang) {
   return out;
 }
 function renderReportDocuments(r2, lang = "en", outDir, cropFor) {
-  const s2 = L12[lang];
+  const s2 = L13[lang];
   return render(r2, lang, { std: s2.wcagStd, groupHead: s2.byGuideline, groups: reportGroups(r2, lang), standard: CORE, outDir, ...cropFor ? { cropFor } : {} });
 }
 function reportGroups(r2, lang = "en") {
@@ -65486,7 +66408,7 @@ function reportGroups(r2, lang = "en") {
 }
 function packReportGroups(r2, pack, lang = "en") {
   const derived = finalVerdicts(r2, pack.key);
-  const s2 = L12[lang];
+  const s2 = L13[lang];
   const naReason = lang === "fr" ? "Rien de la nature de ce crit\xE8re n'est pr\xE9sent dans le p\xE9rim\xE8tre." : "Nothing of this criterion's kind is present in scope.";
   const provisionalNaReason = lang === "fr" ? "Aucun sujet d\xE9tect\xE9 par le moteur ; l'IA doit confirmer la non-applicabilit\xE9 de ce crit\xE8re de jugement." : "The engine detected no subject; the AI must confirm that this judgment criterion is not applicable.";
   const byTheme = /* @__PURE__ */ new Map();
@@ -65530,7 +66452,7 @@ function renderPackReportDocuments(r2, pack, lang = "en", outDir, cropFor) {
   const tally = reportTotals(groups);
   return render(r2, lang, {
     std,
-    groupHead: L12[lang].byTheme,
+    groupHead: L13[lang].byTheme,
     groups,
     derivedOf: std,
     standard: pack.key,
@@ -65557,7 +66479,7 @@ function writeReportFiles(r2, opts) {
 
 // src/tickets/types.ts
 var ALL_PROVIDERS = ["github", "gitlab", "jira"];
-var ALL_GRAINS = ["criterion", "page", "page-criterion", "single", "file"];
+var ALL_GRAINS = ["criterion", "component", "page", "page-criterion", "single", "file"];
 var UNATTRIBUTED_ID = "unattributed";
 var TICKET_SET_SCHEMA_VERSION = 1;
 
@@ -65585,13 +66507,19 @@ function pageCriterionTitle(pageId, unit, label = "WCAG") {
 function fileTitle(file, label = "WCAG") {
   return `[a11y] ${label} [file:${file}] \u2014 ${AUDIT_FRAME}`;
 }
+function componentTitle(cause, label = "WCAG") {
+  return `[a11y] ${label} [component:${cause.id}] \u2014 ${AUDIT_FRAME}`;
+}
+function independentTitle(unit, label = "WCAG") {
+  return `[a11y] ${label} [independent] ${unit.criteriaId} \u2014 ${unit.title}${unit.advisory ? RECOMMENDATION_SUFFIX : ""}`;
+}
 function unattributedTitle(label = "WCAG") {
   return `[a11y] ${label} [${UNATTRIBUTED_ID}] \u2014 ${AUDIT_FRAME}`;
 }
 function labelsFor(severity, advisory, tag) {
   return advisory ? ["accessibility", tag, "recommendation", severity] : ["accessibility", tag, severity];
 }
-var L13 = {
+var L14 = {
   fr: {
     fix: "Correction",
     occ: "Occurrence(s)",
@@ -65623,22 +66551,25 @@ function renderCriterionBody(unit, standard, lang, opts = {}) {
   return renderAuditorUnit(unit, standard, lang, { ...opts.technical !== void 0 ? { technical: opts.technical } : {} }).join("\n").trimEnd();
 }
 function pagePreamble(page, lang, basisWarning) {
-  const t3 = L13[lang];
+  const t3 = L14[lang];
   const out = [`**${t3.page}** : ${page.name}`, `**${t3.url}** : ${page.url}`];
   if (page.auth) out.push(`**${t3.auth}** : ${t3.yes}`);
   out.push("");
   if (basisWarning) out.push(`> \u26A0\uFE0F ${basisWarning}`, "");
   return out;
 }
+function renderCause(cause, standard, lang, heading = "#") {
+  return [`${heading} ${causeTitle(cause, lang)}`, "", ...causeBody(cause, standard, lang), ""];
+}
 function filePreamble(file, lang) {
-  const t3 = L13[lang];
+  const t3 = L14[lang];
   return [`**${t3.file}** : \`${file}\``, "", `> ${t3.fileNote}`, ""];
 }
 function clampBody(body, limit, lang) {
   if (body.length <= limit) return body;
   const notice = `
 
-${L13[lang].truncated(L13[lang].prdPath)}`;
+${L14[lang].truncated(L14[lang].prdPath)}`;
   const budget = limit - notice.length;
   const head = body.slice(0, Math.max(0, budget));
   const cut = head.lastIndexOf("\n## ");
@@ -65646,12 +66577,20 @@ ${L13[lang].truncated(L13[lang].prdPath)}`;
 }
 
 // src/tickets/grain.ts
-var SEV_RANK2 = { bloquant: 0, majeur: 1, mineur: 2 };
+var SEV_RANK3 = { bloquant: 0, majeur: 1, mineur: 2 };
 function worstOf(items) {
-  return items.reduce((worst, x2) => SEV_RANK2[x2.severity] < SEV_RANK2[worst] ? x2.severity : worst, "mineur");
+  return items.reduce((worst, x2) => SEV_RANK3[x2.severity] < SEV_RANK3[worst] ? x2.severity : worst, "mineur");
 }
 function occurrencesOf(units, lang) {
-  return units.flatMap((u2) => u2.findings.map((f2) => ({ file: f2.file, line: f2.line, selector: f2.selectorHint, message: resolveMessage(f2, lang) })));
+  return units.flatMap(
+    (u2) => u2.findings.map((f2) => ({
+      file: f2.file,
+      line: f2.line,
+      selector: f2.selectorHint,
+      message: resolveMessage(f2, lang),
+      ...f2.proofs ? { proofs: f2.proofs } : {}
+    }))
+  );
 }
 function sourceOf2(f2, baseDir) {
   return repoRelative(f2.origin?.sourceFile ?? f2.file, baseDir);
@@ -65694,6 +66633,56 @@ function buildTickets(result, opts) {
     const tickets2 = prdUnits(result, standard, lang).map((u2) => ticketFromUnit(u2, criterionTitle(u2, label), { grain: "criterion", criteriaId: u2.criteriaId }));
     return { tickets: tickets2, unattributed: 0 };
   }
+  if (grain === "component") {
+    const all3 = prdUnits(result, standard, lang);
+    const { causes } = rootCauses(result, standard, { baseDir });
+    const holderOf = causeIndex(causes);
+    const held = new Map(causes.map((c) => [c.id, []]));
+    const independent = [];
+    for (const u2 of all3) {
+      if (u2.global) {
+        independent.push(u2);
+        continue;
+      }
+      const by = /* @__PURE__ */ new Map();
+      for (const f2 of u2.findings) {
+        const holder = holderOf(f2, u2.criteriaId)?.id;
+        const list2 = by.get(holder);
+        if (list2) list2.push(f2);
+        else by.set(holder, [f2]);
+      }
+      for (const [holder, findings] of by) (holder === void 0 ? independent : held.get(holder)).push(...narrowUnits([{ ...u2, findings }], () => true));
+    }
+    const tickets2 = causes.flatMap((cause) => {
+      const units = held.get(cause.id);
+      if (!units.length) return [];
+      return [
+        {
+          title: componentTitle(cause, label),
+          body: clamp2([...renderCause(cause, standard, lang), renderAuditorBacklog(result, lang, standard, { ...backlogOpts, units })].join("\n")),
+          labels: labelsFor(cause.severity, false, tag),
+          severity: cause.severity,
+          advisory: false,
+          scope: {
+            grain: "component",
+            group: cause.id,
+            kind: cause.kind,
+            basis: cause.basis,
+            confidence: cause.confidence,
+            criteria: cause.criteria,
+            pages: cause.pages.map((p2) => p2.id),
+            states: cause.states.map((p2) => p2.id),
+            cause: causeText(cause, lang),
+            plan: causePlan(cause, standard, lang),
+            corrections: causeCorrections(cause, lang)
+          },
+          occurrences: occurrencesOf(units, lang)
+        }
+      ];
+    });
+    for (const u2 of independent) tickets2.push(ticketFromUnit(u2, independentTitle(u2, label), { grain: "criterion", criteriaId: u2.criteriaId }));
+    return { tickets: tickets2, unattributed: 0 };
+  }
   if (grain === "single") {
     const units = prdUnits(result, standard, lang);
     if (!units.length) return { tickets: [], unattributed: 0 };
@@ -65704,7 +66693,13 @@ function buildTickets(result, opts) {
           // renderAuditorBacklog — not a second template. It also fixes a real inconsistency
           // in the pre-v3 consolidated body, which sectioned advisory units AMONG the
           // severity groups instead of isolating them in their own trailing section.
-          body: clamp2(renderAuditorBacklog(result, lang, standard, backlogOpts)),
+          // The components and their plans come first, in the same body.
+          body: clamp2(
+            [
+              ...rootCauses(result, standard, { baseDir }).causes.flatMap((cause) => renderCause(cause, standard, lang, "##")),
+              renderAuditorBacklog(result, lang, standard, backlogOpts)
+            ].join("\n")
+          ),
           labels: labelsFor(
             worstOf(units),
             units.every((u2) => u2.advisory === true),
@@ -66325,7 +67320,7 @@ function detectFrameworks(deps, has2) {
   for (const [pkg, label] of Object.entries(KNOWN_LIBS)) if (dep(pkg)) componentLibraries.push(label);
   return { frameworks, componentLibraries };
 }
-var L14 = {
+var L15 = {
   fr: {
     title: "Obtenir du HTML rendu \xE0 auditer (render)",
     why: "Auditer les sources JSX d'une biblioth\xE8que de composants donne des faux n\xE9gatifs : il faut auditer le HTML r\xE9ellement produit.",
@@ -66352,7 +67347,7 @@ var L14 = {
   }
 };
 function renderPlan(d2, lang = "fr") {
-  const s2 = L14[lang];
+  const s2 = L15[lang];
   const out = [`# ${s2.title}`, "", `> ${s2.why}`, ""];
   if (d2.componentLibraries.length) out.push(`> \u{1F9E9} ${s2.libNote(d2.componentLibraries.join(", "))}`, "");
   out.push(`## ${s2.detected}`, "");
@@ -66877,7 +67872,7 @@ async function renderFile(runner, tmp, job, unitMs) {
   }
   return out;
 }
-var slug = (s2) => s2.replace(/\.[^./]+$/, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "") || "unit";
+var slug2 = (s2) => s2.replace(/\.[^./]+$/, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "") || "unit";
 function componentFallback(rel) {
   const base = rel.split("/").pop() ?? rel;
   const stem = base.replace(/\.[^.]+$/, "").replace(/\.stories$/i, "");
@@ -66900,8 +67895,8 @@ async function runRenderEngine(opts) {
   const rendererLabel = renderer ? `${renderer.name} ${renderer.version}` : void 0;
   const units = [];
   const usedIds = /* @__PURE__ */ new Set();
-  const idFor = (file, exp) => {
-    const base = `${slug(file)}__${exp === "*" ? "file" : slug(exp)}`;
+  const idFor2 = (file, exp) => {
+    const base = `${slug2(file)}__${exp === "*" ? "file" : slug2(exp)}`;
     let id = base;
     for (let n = 2; usedIds.has(id); n++) id = `${base}-${n}`;
     usedIds.add(id);
@@ -66909,7 +67904,7 @@ async function runRenderEngine(opts) {
   };
   const kindOf = (t3) => t3.kind === "stories" ? "story" : t3.route !== void 0 ? "page" : "component";
   const fileLevel = (t3, status, reason, detail) => ({
-    id: idFor(t3.file, "*"),
+    id: idFor2(t3.file, "*"),
     file: t3.file,
     export: "*",
     component: componentFallback(t3.file),
@@ -66978,7 +67973,7 @@ async function runRenderEngine(opts) {
       const source = t3.kind === "stories" ? storySource(root, t3.file) : t3.file;
       for (const u2 of o.units) {
         const r2 = o.results.get(u2.export);
-        const id = idFor(t3.file, u2.export);
+        const id = idFor2(t3.file, u2.export);
         const base = {
           id,
           file: t3.file,
@@ -67437,9 +68432,11 @@ function mergeDynamic(audit, dynamic, lang = "en") {
       return { id: "dyn-reflow", ...Object.keys(params).length ? { params } : {} };
     })() : df.msg ?? { id: "dyn-remediation", params: { message: df.message } };
     const file = df.page ?? dynamic.target;
-    const anchor = resolveHostAnchor(file, df.snippet);
+    const host = hostDoc(file);
+    const el = host && axeTarget(host, { target: [df.selector], html: df.snippet });
+    const anchor = el ? { line: el.line, col: el.col, start: el.start, end: el.end } : resolveHostAnchor(file, df.snippet);
     const finding = {
-      ruleId: df.engine === "axe" ? axeFindingRuleId(df.axeRule, df.snippet, df.selector, hostDoc(file)) : `dyn-${df.engine}`,
+      ruleId: df.engine === "axe" ? axeFindingRuleId(df.axeRule, df.snippet, df.selector, host) : `dyn-${df.engine}`,
       criteriaId: df.criteriaId,
       file,
       line: anchor?.line ?? 0,
@@ -67518,11 +68515,14 @@ function mergeSnapshotAudit(base, snap) {
     pageSubjects[page] = [.../* @__PURE__ */ new Set([...pageSubjects[page] ?? [], ...subjects])].sort();
   }
   if (Object.keys(pageSubjects).length) merged.scope.pageSubjects = pageSubjects;
+  if (snap.scope.components) merged.scope.components = { ...base.scope.components, ...snap.scope.components };
   const reread = new Set(
     Object.entries(snap.scope.pageCoverage ?? {}).filter(([, c]) => c.axe).map(([id]) => id)
   );
   const pageIdOf = (f2) => f2.page ?? (base.scope.sample?.pages ?? []).find((p2) => p2.url === f2.file)?.id ?? pageIdFor(f2.file);
-  const superseded = (f2) => f2.ruleId === "axe:color-contrast" && reread.has(pageIdOf(f2));
+  const observation = (f2) => `${pageIdOf(f2)}|${f2.criteriaId}|${f2.ruleId.split(/[:-]/)[0]}|${f2.selectorHint}|${resolveMessage(f2, "en")}`;
+  const recorded2 = new Set(snap.findings.filter((f2) => /^(?:axe:|dyn-)/.test(f2.ruleId)).map(observation));
+  const superseded = (f2) => f2.ruleId === "axe:color-contrast" && reread.has(pageIdOf(f2)) || /^(?:axe:|dyn-)/.test(f2.ruleId) && recorded2.has(observation(f2));
   merged.findings = merged.findings.filter((f2) => !superseded(f2));
   for (const c of merged.criteria) c.findings = c.findings.filter((f2) => !superseded(f2));
   const contrasts = { ...base.scope.contrast?.states, ...snap.scope.contrast?.states };
@@ -68961,7 +69961,7 @@ function formatSC(c, lang = "en") {
   const glossary = coreGlossary(lang);
   out.push(
     ...definedTerms(
-      ((lang === "fr" ? c.termsFr : c.terms) ?? []).map((slug3) => [slug3, glossary[slug3]]),
+      ((lang === "fr" ? c.termsFr : c.terms) ?? []).map((slug4) => [slug4, glossary[slug4]]),
       lang
     )
   );
@@ -69590,8 +70590,8 @@ var M = {
     missing: (id) => `Non-conformit\xE9 sans d\xE9tail : la grille dit ${id} NC, aucune section ne le pr\xE9sente.`,
     hollow: (id) => `Non-conformit\xE9 sans fondement : ${id} n'a ni occurrence ni justification.`,
     counts: (id, a2, b) => `Occurrences contradictoires pour ${id} : ${a2} \xE0 un endroit, ${b} \xE0 un autre.`,
-    listed: (id, said, listed) => `Occurrences contradictoires pour ${id} : ${said} annonc\xE9e(s), ${listed} d\xE9taill\xE9e(s).`,
-    group: (title, listed) => `Compteur contradictoire : \xAB ${title} \xBB ouvre ${listed} crit\xE8re(s).`,
+    listed: (id, said, listed2) => `Occurrences contradictoires pour ${id} : ${said} annonc\xE9e(s), ${listed2} d\xE9taill\xE9e(s).`,
+    group: (title, listed2) => `Compteur contradictoire : \xAB ${title} \xBB ouvre ${listed2} crit\xE8re(s).`,
     sum: (what, said, grid) => `Synth\xE8se qui ne s'additionne pas (${what}) : ${said}, alors que la grille donne ${grid}.`,
     column: (total, rows) => `Synth\xE8se qui ne s'additionne pas : total ${total}, somme des lignes ${rows}.`,
     audit: (id, said, audit) => `Document contraire \xE0 l'audit : ${id} y est ${said}, l'audit donne ${audit}.`,
@@ -69608,8 +70608,8 @@ var M = {
     missing: (id) => `Non-conformity with no details: the grid says ${id} is NC, no section presents it.`,
     hollow: (id) => `Unfounded non-conformity: ${id} has neither an occurrence nor a justification.`,
     counts: (id, a2, b) => `Contradictory occurrences for ${id}: ${a2} in one place, ${b} in another.`,
-    listed: (id, said, listed) => `Contradictory occurrences for ${id}: ${said} announced, ${listed} detailed.`,
-    group: (title, listed) => `Contradictory counter: \u201C${title}\u201D opens ${listed} criterion(ia).`,
+    listed: (id, said, listed2) => `Contradictory occurrences for ${id}: ${said} announced, ${listed2} detailed.`,
+    group: (title, listed2) => `Contradictory counter: \u201C${title}\u201D opens ${listed2} criterion(ia).`,
     sum: (what, said, grid) => `Synthesis that does not add up (${what}): ${said}, while the grid gives ${grid}.`,
     column: (total, rows) => `Synthesis that does not add up: total ${total}, sum of the rows ${rows}.`,
     audit: (id, said, audit) => `Document at odds with the audit: ${id} is ${said} there, the audit gives ${audit}.`,
@@ -69767,8 +70767,8 @@ function readSheets(md, idGrammar) {
     }
     const tally = TALLY.exec(line2);
     if (tally) sheet.tallies.push(tallyOf(tally.slice(1)));
-    const listed = stated ? item.exec(line2) : null;
-    if (listed) sheet.stated.push({ id: listed[1], status: stated });
+    const listed2 = stated ? item.exec(line2) : null;
+    if (listed2) sheet.stated.push({ id: listed2[1], status: stated });
     if (!nc) continue;
     const opened = criterion.exec(line2);
     if (opened && section?.id !== opened[2]) {
@@ -69849,9 +70849,9 @@ function consistencyIssues(text, standard = CORE, lang = "en", audit) {
       const said = [...mine.flatMap((x2) => x2.said ?? []), ...sheet.summary.filter((x2) => x2.id === id).map((x2) => x2.said)];
       const other = said.find((x2) => x2 !== said[0]);
       if (other !== void 0) add2(s2.counts(id, say2(said[0]), say2(other)));
-      const listed = Math.max(...mine.map((x2) => x2.listed));
+      const listed2 = Math.max(...mine.map((x2) => x2.listed));
       const expected = said[0] === "global" ? 0 : Number(said[0]);
-      if (said[0] !== void 0 && listed !== expected && (listed > 0 || grid.size)) add2(s2.listed(id, say2(said[0]), listed));
+      if (said[0] !== void 0 && listed2 !== expected && (listed2 > 0 || grid.size)) add2(s2.listed(id, say2(said[0]), listed2));
     }
   }
   const told = sheets[0].tests.lines[0];
@@ -70602,7 +71602,7 @@ function buildReview(audit, diff2, opts) {
 }
 
 // src/ledger.ts
-import { createHash as createHash7 } from "crypto";
+import { createHash as createHash8 } from "crypto";
 import { existsSync as existsSync29, mkdirSync as mkdirSync13, readFileSync as readFileSync21, writeFileSync as writeFileSync12 } from "fs";
 import { dirname as dirname17, isAbsolute as isAbsolute5, join as join27, resolve as resolve17 } from "path";
 var LEDGER_DIR = ".ultra11y/verdicts";
@@ -70637,7 +71637,7 @@ var anchorKey2 = (e, root) => {
 };
 function evidenceFingerprint(evidence, root) {
   const keys = evidence.map((e) => anchorKey2(e, root)).sort();
-  return `sha256:${createHash7("sha256").update(`${keys.length}
+  return `sha256:${createHash8("sha256").update(`${keys.length}
 ${keys.join("\n")}`).digest("hex").slice(0, 32)}`;
 }
 function evidenceFilesOf(evidence, root) {
@@ -70648,7 +71648,7 @@ function evidenceAnchorsOf(evidence, root) {
   for (const e of evidence) out.add(anchorHash(e, root));
   return [...out].sort().join(",");
 }
-var anchorHash = (e, root) => createHash7("sha256").update(anchorKey2(e, root)).digest("hex").slice(0, 16);
+var anchorHash = (e, root) => createHash8("sha256").update(anchorKey2(e, root)).digest("hex").slice(0, 16);
 function verdictStillHolds(entry2, today2, opts) {
   const stale = (why) => ({ holds: false, why });
   const was = entry2.evidenceCount;
@@ -72090,7 +73090,7 @@ function captureCoverageSummary(cov, lang) {
 }
 
 // src/evidence.ts
-import { createHash as createHash8 } from "crypto";
+import { createHash as createHash9 } from "crypto";
 import { existsSync as existsSync36, mkdirSync as mkdirSync17, readFileSync as readFileSync27, writeFileSync as writeFileSync16 } from "fs";
 import { join as join34 } from "path";
 var DEFAULT_GEOMETRY = { pad: 24, minWidth: 320, minHeight: 120, maxWidth: 960, maxHeight: 540 };
@@ -72287,7 +73287,7 @@ function bump(t3, reason) {
   t3.skipped[reason] = (t3.skipped[reason] ?? 0) + 1;
 }
 function cropName(f2) {
-  return `${createHash8("sha1").update(findingId(f2)).digest("hex").slice(0, 12)}.png`;
+  return `${createHash9("sha1").update(findingId(f2)).digest("hex").slice(0, 12)}.png`;
 }
 function writeEvidence(result, opts) {
   const root = opts.root ?? process.cwd();
@@ -72955,10 +73955,19 @@ function synthesisBlocks(result, standard, lang) {
     { kind: "note", tone: "warn", runs: ticks(t3.manualWarn) }
   ];
 }
-function criterionBlocks(unit, standard, lang, level, crops, pages) {
+function criterionBlocks(unit, standard, lang, level, crops, pages, causes = []) {
   const t3 = T4[lang];
   const m3 = auditorUnitModel(unit, standard, lang, { collapse: true });
-  const out = [{ kind: "heading", level, text: `${m3.icon} ${m3.label}`, id: `c-${unit.criteriaId}` }];
+  const out = [{ kind: "heading", level, text: `${m3.icon} ${m3.label}`, id: criterionAnchor(unit.criteriaId) }];
+  const mine = causes.filter((c) => c.criteria.includes(unit.criteriaId));
+  if (mine.length)
+    out.push({
+      kind: "para",
+      runs: [
+        { text: `${partOfLabel(lang)} : `, strong: true },
+        ...mine.flatMap((c, i) => [...i ? [{ text: ", " }] : [], { text: causeTitle(c, lang).replaceAll("`", ""), href: `#${causeAnchor(c)}` }])
+      ]
+    });
   out.push({ kind: "note", tone: "info", runs: ticks(m3.normativeNote) });
   out.push({ kind: "list", items: m3.fields.map((f2) => [{ text: `${f2.label} : `, strong: true }, ...ticks(f2.value)]) });
   out.push({
@@ -73003,7 +74012,7 @@ function occurrenceBlocks(findings, caption, lang, crops, pages) {
       ...withPages ? [page ? { text: `${pageLabel(page, lang)} (${page.url})` } : { text: offPageLabel(pages.offPageKind(f2), lang) }] : [],
       { text: `${f2.file}:${f2.line}`, mono: true },
       { text: f2.selectorHint, mono: true },
-      { text: resolveOccurrence(f2, lang) }
+      { text: [resolveOccurrence(f2, lang), proofsText(f2, lang)?.replaceAll("`", "")].filter(Boolean).join(" \u2014 ") }
     ];
     if (hasEvidence) cells.push({ text: crops?.(f2) ? "\u25A3" : "" });
     return cells;
@@ -73020,14 +74029,61 @@ function occurrenceBlocks(findings, caption, lang, crops, pages) {
 function resolveOccurrence(f2, lang) {
   return f2.msg ? auditorUnitModel({ criteriaId: f2.criteriaId, title: "", label: "", refs: [], severity: f2.severity, findings: [f2] }, CORE, lang).messages[0] ?? f2.message : f2.message;
 }
-function findingsBlocks(result, standard, lang, level, crops, refusals) {
+function causeBlocks(report2, standard, lang) {
+  if (!report2.causes.length && !report2.split.length) return [];
+  const t3 = T4[lang];
+  const out = [
+    { kind: "heading", level: 2, text: causesTitle(lang), id: "causes" },
+    { kind: "note", tone: "info", runs: ticks(causesIntro(lang)) }
+  ];
+  for (const cause of report2.causes) {
+    const m3 = causeModel(cause, standard, lang);
+    const table2 = (caption, rows, linked) => ({
+      kind: "table",
+      caption,
+      columns: [{ text: t3.criterion }, { text: t3.where }, { text: t3.selector }, { text: t3.what }],
+      rows: rows.map((r2) => [
+        { text: r2.criteriaId, ...linked ? { href: `#${criterionAnchor(r2.criteriaId)}` } : {} },
+        { text: `${r2.finding.file}:${r2.finding.line}`, mono: true },
+        { text: r2.finding.selectorHint, mono: true },
+        { text: r2.text.replaceAll("`", "") }
+      ])
+    });
+    out.push(
+      { kind: "heading", level: 3, text: m3.title.replaceAll("`", ""), id: m3.anchor },
+      {
+        kind: "list",
+        items: [
+          ...m3.facts.map((f2) => [{ text: `${f2.label} : `, strong: true }, ...ticks(f2.value)]),
+          [
+            { text: `${m3.criteria.label} : `, strong: true },
+            ...m3.criteria.ids.flatMap((id, i) => [...i ? [{ text: ", " }] : [], { text: id, href: `#${criterionAnchor(id)}` }])
+          ]
+        ]
+      },
+      { kind: "heading", level: 4, text: m3.plan.title },
+      { kind: "list", items: m3.plan.steps.map((s2) => ticks(`${s2.text}${s2.answers ? ` (${s2.answers})` : ""} ${s2.check}`)) }
+    );
+    if (m3.corrections.rows.length)
+      out.push(
+        { kind: "heading", level: 4, text: m3.corrections.title },
+        { kind: "list", items: m3.corrections.rows.map((r2) => ticks(`${r2.fix} (${r2.criteriaId})`)) }
+      );
+    out.push({ kind: "details", summary: m3.occurrences.title, blocks: [table2(m3.title.replaceAll("`", ""), m3.occurrences.rows, true)] });
+    if (m3.signals) out.push({ kind: "details", summary: m3.signals.title, blocks: [table2(m3.signals.title, m3.signals.rows, false)] });
+  }
+  if (report2.split.length)
+    out.push({ kind: "para", runs: [{ text: splitTitle(lang), strong: true }] }, { kind: "list", items: splitLines(report2, lang).map(ticks) });
+  return out;
+}
+function findingsBlocks(result, standard, lang, level, crops, refusals, causes = []) {
   const t3 = T4[lang];
   const resolver = pageResolver(result);
   const { nc, advisory } = partitionUnits(prdUnits(result, standard, lang));
   const out = [{ kind: "heading", level: 2, text: t3.ncTitle, id: "nc" }];
   out.push(...refusalBlocks(refusals?.(null)));
   if (!nc.length) out.push({ kind: "para", runs: [{ text: t3.noNc }] });
-  for (const u2 of nc) out.push(...criterionBlocks(u2, standard, lang, level === 2 ? 3 : 4, crops, resolver));
+  for (const u2 of nc) out.push(...criterionBlocks(u2, standard, lang, level === 2 ? 3 : 4, crops, resolver, causes));
   if (advisory.length) {
     out.push({ kind: "heading", level: 2, text: t3.recTitle, id: "rec" });
     out.push({ kind: "note", tone: "info", runs: ticks(t3.recNote) });
@@ -73261,15 +74317,17 @@ function compositeDoc(result, opts = {}) {
   const t3 = T4[lang];
   const h3 = headline(result, standard, lang);
   const summary = summaryBlocks(result, standard, lang);
+  const grouped2 = rootCauses(result, standard, { baseDir: process.cwd() });
   const blocks = [
     ...summary,
+    ...causeBlocks(grouped2, standard, lang),
     ...scopeBlocks(result, standard, lang),
     ...synthesisBlocks(result, standard, lang),
     ...testRecordBlocks(testRecord(result, standard), lang, true),
     ...criteriaGridBlocks(result, standard, lang)
   ];
   if (h3.agentRuled) blocks.push({ kind: "note", tone: "warn", runs: ticks(agentMarkNote(lang)) });
-  blocks.push(...findingsBlocks(result, standard, lang, 2, opts.crops, opts.refusals));
+  blocks.push(...findingsBlocks(result, standard, lang, 2, opts.crops, opts.refusals, grouped2.causes));
   blocks.push(...scoreboardBlocks(result, standard, lang));
   const scope = pagesOf(result);
   if (scope.length) blocks.push(...crossGridBlocks(result, derivePages(result, scope), standard, lang));
@@ -73553,7 +74611,7 @@ import { createServer as createServer2 } from "http";
 import { dirname as dirname21, extname as extname4, join as join38, posix as posix4, relative as relative16, resolve as resolve19, sep as sep8 } from "path";
 
 // src/serve-history.ts
-import { createHash as createHash9 } from "crypto";
+import { createHash as createHash10 } from "crypto";
 import { readdirSync as readdirSync8, readFileSync as readFileSync30, statSync as statSync12 } from "fs";
 import { join as join37, relative as relative15, sep as sep7 } from "path";
 var HISTORY_MAX_DEPTH = 3;
@@ -73585,7 +74643,7 @@ function jsonFiles(dir, depth = 0, out = []) {
 function historySignature(dir) {
   return jsonFiles(dir).map((f2) => `${f2.file}\0${f2.size}\0${f2.mtimeMs}`).join("\n");
 }
-var slug2 = (s2) => s2.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+|-+$/g, "") || "audit";
+var slug3 = (s2) => s2.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+|-+$/g, "") || "audit";
 function discoverAudits(dir) {
   const found = [];
   const seen = /* @__PURE__ */ new Set();
@@ -73599,7 +74657,7 @@ function discoverAudits(dir) {
       continue;
     }
     if (!raw.includes('"ultra11y"')) continue;
-    const hash = createHash9("sha256").update(raw).digest("hex");
+    const hash = createHash10("sha256").update(raw).digest("hex");
     if (seen.has(hash)) continue;
     let parsed;
     try {
@@ -73620,7 +74678,7 @@ function discoverAudits(dir) {
   found.sort((a2, b) => a2.result.date.localeCompare(b.result.date) || a2.mtimeMs - b.mtimeMs || a2.rel.localeCompare(b.rel));
   const used = /* @__PURE__ */ new Map();
   return found.map((e) => {
-    const base = slug2(e.result.date);
+    const base = slug3(e.result.date);
     const n = (used.get(base) ?? 0) + 1;
     used.set(base, n);
     return { ...e, id: n === 1 ? base : `${base}-${n}` };
@@ -73920,7 +74978,7 @@ var P = {
   home: "index.html",
   audit: (id) => `audits/${id}/index.html`,
   pagesIndex: (id) => `audits/${id}/pages/index.html`,
-  page: (id, slug3) => `audits/${id}/pages/${slug3}.html`,
+  page: (id, slug4) => `audits/${id}/pages/${slug4}.html`,
   evolution: (id) => `audits/${id}/evolution.html`,
   journeys: (id) => `audits/${id}/journeys.html`,
   components: (id) => `audits/${id}/components.html`,
@@ -74161,9 +75219,9 @@ function buildSite(opts) {
     }
     const derivedIds = summary().derived.map((p2) => p2.id);
     for (const pid of derivedIds) {
-      const slug3 = slugsOf().get(pid);
-      routes.set(P.page(entry2.id, slug3), () => {
-        const from = P.page(entry2.id, slug3);
+      const slug4 = slugsOf().get(pid);
+      routes.set(P.page(entry2.id, slug4), () => {
+        const from = P.page(entry2.id, slug4);
         const page = summary().derived.find((p2) => p2.id === pid);
         const shot = screenshotRoute(ctx, entry2, pid, isLatest);
         const doc = pageDoc(r2, page, { standard, lang, nav: navFor(from, navItems), ...shot ? { screenshot: relHref(from, shot) } : {} });
@@ -74364,9 +75422,9 @@ function evolutionDoc(ctx, evo, from, nav, slugs) {
       caption: t3.pagesCaption,
       columns: [{ text: t3.page }, { text: t3.before, align: "end" }, { text: t3.after, align: "end" }, { text: t3.delta, align: "end" }],
       rows: evo.pages.map((p2) => {
-        const slug3 = slugs.get(p2.id);
+        const slug4 = slugs.get(p2.id);
         return [
-          { text: `${p2.name} (${p2.url})`, ...p2.after && slug3 ? { href: relHref(from, P.page(evo.to.entry.id, slug3)) } : {} },
+          { text: `${p2.name} (${p2.url})`, ...p2.after && slug4 ? { href: relHref(from, P.page(evo.to.entry.id, slug4)) } : {} },
           { text: p2.before ? pageRateText(p2.before, ctx.lang) : t3.newPage, align: "end" },
           { text: p2.after ? pageRateText(p2.after, ctx.lang) : t3.removedPage, align: "end" },
           { text: t3.points(p2.delta), align: "end" }
@@ -74407,13 +75465,13 @@ function journeysDoc(ctx, entry2, journeys, from, nav, slugs) {
       caption: t3.stepsCaption(j.name),
       columns: [{ text: t3.stepN, align: "end" }, { text: t3.step }, { text: t3.status }, { text: t3.keyboard }, { text: t3.pageState }, { text: t3.note }],
       rows: j.steps.map((s2) => {
-        const slug3 = s2.page ? slugs.get(s2.page) : void 0;
+        const slug4 = s2.page ? slugs.get(s2.page) : void 0;
         return [
           { text: String(s2.n), align: "end" },
           { text: s2.label, mono: true },
           { text: t3.stepStatus[s2.status] ?? s2.status },
           { text: s2.keyboard ? t3.keyboardHow[s2.keyboard] ?? s2.keyboard : "\u2014" },
-          s2.page ? { text: s2.page, mono: true, ...slug3 ? { href: relHref(from, P.page(entry2.id, slug3)) } : {} } : { text: "\u2014" },
+          s2.page ? { text: s2.page, mono: true, ...slug4 ? { href: relHref(from, P.page(entry2.id, slug4)) } : {} } : { text: "\u2014" },
           { text: [s2.reason, s2.note].filter(Boolean).join(" \u2014 ") || "\u2014" }
         ];
       })
@@ -74460,9 +75518,9 @@ function filesDoc(ctx, entry2, history, latest, from, nav, summary, slugs) {
       columns: [{ text: t3.page }, { text: t3.capture }],
       rows: summary.derived.map((p2) => {
         const shot = screenshotRoute(ctx, entry2, p2.id, latest);
-        const slug3 = slugs.get(p2.id);
+        const slug4 = slugs.get(p2.id);
         return [
-          { text: p2.name, ...slug3 ? { href: relHref(from, P.page(entry2.id, slug3)) } : {} },
+          { text: p2.name, ...slug4 ? { href: relHref(from, P.page(entry2.id, slug4)) } : {} },
           shot ? { text: shot.split("/").slice(2).join("/"), mono: true, href: relHref(from, shot) } : { text: t3.noShot }
         ];
       })
@@ -75430,9 +76488,9 @@ function orchestrateRun(runDir, engineAbs, opts = {}) {
 }
 
 // src/trial-summary.ts
-import { createHash as createHash10 } from "crypto";
+import { createHash as createHash11 } from "crypto";
 import { readFileSync as readFileSync33 } from "fs";
-var sha2562 = (path) => createHash10("sha256").update(readFileSync33(path)).digest("hex");
+var sha2562 = (path) => createHash11("sha256").update(readFileSync33(path)).digest("hex");
 var entry = (it) => ({
   n: it.n,
   kind: it.kind ?? "nc",
@@ -76474,7 +77532,7 @@ Usage:
   ultra11y report   --in <audit.json> [--evidence [--evidence-max <n>]] [--out <dir>]   (the Markdown report, illustrated with annotated crops)
   ultra11y report   --in <audit.json> --html [--evidence] [--inline-budget <bytes>] [--theme neutral|dsfr [--root <dir>]] [--out <dir>]   (index.html + a printable single file)
   ultra11y prd      --in <audit.json> [--out <dir>] [--split criterion] [--format audit|doc] [--no-technical] [--standard rgaa] [--lang auto|en|fr]
-  ultra11y tickets  --in <audit.json> [--provider auto|github|gitlab|jira] [--grain criterion|page|page-criterion|single|file] [--transport auto|cli|rest]
+  ultra11y tickets  --in <audit.json> [--provider auto|github|gitlab|jira] [--grain criterion|component|page|page-criterion|single|file] [--transport auto|cli|rest]
   ultra11y tickets  [--out <dir>] [--max-tickets <n>] [--dry-run] [--json] [--standard rgaa] [--no-technical] [--lang auto|en|fr]
   ultra11y render   [<dir>] [--transpiler esbuild|typescript|sucrase] [--timeout <ms>] [--include <glob>] [--exclude <glob>] [--no-stories] [--no-snapshots] [--browser-path <file>] [--json]   (ultra11y's render engine: components, pages, stories \u2192 .ultra11y/captures + .ultra11y/render.json + .ultra11y/render-snapshots)
   ultra11y render   [<dir>] --detect | --coverage | --storybook [--captures <dir>] [--json] [--lang auto|en|fr]
@@ -76538,8 +77596,9 @@ Commands:
   tickets    File the audit as TRACKER TICKETS \u2014 GitHub, GitLab or Jira. Reads an
              audit.json and pushes; it writes no markdown, exactly as prd/report
              write markdown and push nothing. --grain chooses what ONE ticket is:
-             per criterion (default), per page, per page+criterion, per file, or one
-             consolidated. De-dupe is by exact title, so re-running never duplicates.
+             per criterion (default), per page, per page+criterion, per file, per
+             component (the shared cause of several defects first, with one correction
+             plan, then what no component holds), or one consolidated. De-dupe is by exact title, so re-running never duplicates.
              --dry-run prints the plan without creating anything.
   render     ultra11y's own render engine: get the RENDERED HTML of a project's
              components, so component libraries like DSFR are checked as the HTML
@@ -76765,7 +77824,7 @@ Options:
                      technique + Contexte de reproduction) for a pure-auditor block
   --provider <id>    tickets: auto|github|gitlab|jira. 'auto' reads ULTRA11Y_TICKET_PROVIDER,
                      then .ultra11yrc.json, then the git remote (Jira is never auto-detected)
-  --grain <mode>     tickets: what one ticket is \u2014 criterion (default) | page | page-criterion | single | file
+  --grain <mode>     tickets: what one ticket is \u2014 criterion (default) | component | page | page-criterion | single | file
   --transport <t>    tickets: auto|cli|rest. 'auto' prefers the CLI (gh/glab),
                      falling back to REST when only a token is available. Jira is REST-only
   --max-tickets <n>  tickets: refuse to file more than n tickets in one run (default 200)
@@ -77021,7 +78080,7 @@ Usage :
   ultra11y report   --in <audit.json> [--evidence [--evidence-max <n>]] [--out <dir>]   (le rapport Markdown, illustr\xE9 de recadrages annot\xE9s)
   ultra11y report   --in <audit.json> --html [--evidence] [--inline-budget <bytes>] [--theme neutral|dsfr [--root <dir>]] [--out <dir>]   (index.html + un fichier unique imprimable)
   ultra11y prd      --in <audit.json> [--out <dir>] [--split criterion] [--format audit|doc] [--no-technical] [--standard rgaa] [--lang auto|en|fr]
-  ultra11y tickets  --in <audit.json> [--provider auto|github|gitlab|jira] [--grain criterion|page|page-criterion|single|file] [--transport auto|cli|rest]
+  ultra11y tickets  --in <audit.json> [--provider auto|github|gitlab|jira] [--grain criterion|component|page|page-criterion|single|file] [--transport auto|cli|rest]
   ultra11y tickets  [--out <dir>] [--max-tickets <n>] [--dry-run] [--json] [--standard rgaa] [--no-technical] [--lang auto|en|fr]
   ultra11y render   [<dir>] [--transpiler esbuild|typescript|sucrase] [--timeout <ms>] [--include <glob>] [--exclude <glob>] [--no-stories] [--no-snapshots] [--browser-path <file>] [--json]   (le moteur de rendu d'ultra11y : composants, pages, stories \u2192 .ultra11y/captures + .ultra11y/render.json + .ultra11y/render-snapshots)
   ultra11y render   [<dir>] --detect | --coverage | --storybook [--captures <dir>] [--json] [--lang auto|en|fr]
@@ -77088,7 +78147,9 @@ Commandes :
              audit.json et pousse ; il n'\xE9crit aucun Markdown, exactement comme
              prd/report \xE9crivent du Markdown et ne poussent rien. --grain choisit ce
              qu'est UN ticket : par crit\xE8re (d\xE9faut), par page, par page+crit\xE8re, par
-             fichier, ou un seul consolid\xE9. Le d\xE9doublonnage se fait sur le titre
+             fichier, par composant (la cause commune de plusieurs d\xE9fauts d'abord, avec
+             un plan de correction, puis ce qu'aucun composant ne porte), ou un seul
+             consolid\xE9. Le d\xE9doublonnage se fait sur le titre
              exact : relancer ne cr\xE9e jamais de doublon. --dry-run affiche le plan sans
              rien cr\xE9er.
   render     Le moteur de rendu propre \xE0 ultra11y : obtenir le HTML RENDU des
@@ -77331,7 +78392,7 @@ Options :
                      technique + Contexte de reproduction) pour un bloc d'auditeur pur
   --provider <id>    tickets : auto|github|gitlab|jira. 'auto' lit ULTRA11Y_TICKET_PROVIDER,
                      puis .ultra11yrc.json, puis le remote git (Jira n'est jamais d\xE9tect\xE9 automatiquement)
-  --grain <mode>     tickets : ce qu'est un ticket \u2014 criterion (d\xE9faut) | page | page-criterion | single | file
+  --grain <mode>     tickets : ce qu'est un ticket \u2014 criterion (d\xE9faut) | component | page | page-criterion | single | file
   --transport <t>    tickets : auto|cli|rest. 'auto' pr\xE9f\xE8re la CLI (gh/glab),
                      et se rabat sur REST quand seul un jeton est disponible. Jira est en REST uniquement
   --max-tickets <n>  tickets : refuser de d\xE9poser plus de n tickets en un run (200 par d\xE9faut)
@@ -78906,6 +79967,22 @@ function evidenceScope(result, standard) {
   const keep = (f2) => shown2.has(findingId(f2));
   return { ...result, findings: result.findings.filter(keep), ...result.packFindings ? { packFindings: result.packFindings.filter(keep) } : {} };
 }
+function stampGrouping(result, standard, cmd, lang) {
+  let decisions;
+  try {
+    decisions = groupingDecisions(loadConfig(process.cwd()));
+  } catch (e) {
+    console.error(`ultra11y ${cmd}${lang === "fr" ? " :" : ":"} ${e instanceof Error ? e.message : String(e)}`);
+    return false;
+  }
+  if (!decisions.length) return true;
+  result.scope.grouping = decisions;
+  for (const d2 of rootCauses(result, standard, { baseDir: process.cwd() }).unknown)
+    console.error(
+      lang === "fr" ? `ultra11y ${cmd} : la d\xE9cision \xAB ${d2.decision} \xBB ne s'applique pas, cet audit n'a pas de groupe \xAB ${d2.group} \xBB${d2.into ? ` \xE0 r\xE9unir avec \xAB ${d2.into} \xBB` : ""}.` : `ultra11y ${cmd}: the "${d2.decision}" decision does not apply, this audit has no group "${d2.group}"${d2.into ? ` to merge into "${d2.into}"` : ""}.`
+    );
+  return true;
+}
 async function cmdReport(p2) {
   const inFlag = p2.flags.in;
   if (typeof inFlag !== "string" || !inFlag) {
@@ -78930,6 +80007,7 @@ async function cmdReport(p2) {
   refreshCollection(result);
   const out = typeof p2.flags.out === "string" ? p2.flags.out : "audits";
   const lang = resolveLang(p2.flags, { audit: result, standard });
+  if (!stampGrouping(result, standard, "report", lang)) return 2;
   if (p2.flags.format !== void 0) {
     console.error(
       lang === "fr" ? `ultra11y report : --format n'est pas pris en charge (re\xE7u "${String(p2.flags.format)}") ; report \xE9crit du Markdown, ou du HTML avec --html.` : `ultra11y report: --format is not supported (got "${String(p2.flags.format)}"); report writes Markdown, or HTML with --html.`
@@ -79093,6 +80171,7 @@ async function cmdTickets(p2) {
   const fr2 = lang === "fr";
   const json = p2.flags.json === true;
   const dryRun = p2.flags["dry-run"] === true;
+  if (!stampGrouping(result, standard, "tickets", lang)) return 2;
   let config;
   try {
     config = loadConfig(process.cwd())?.tickets;
@@ -81406,7 +82485,7 @@ async function main(argv) {
     split: ["criterion", "page"],
     runtime: ["auto", "local"],
     provider: ["auto", "github", "gitlab", "jira"],
-    grain: ["criterion", "page", "page-criterion", "single", "file"],
+    grain: ["criterion", "component", "page", "page-criterion", "single", "file"],
     transport: ["auto", "cli", "rest"]
   };
   for (const [flag, allowed] of Object.entries(ENUM_FLAGS)) {

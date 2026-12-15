@@ -64,6 +64,26 @@ function attributeTest(name: string, op: string | undefined, value: string, inse
 
 const siblings = (el: El): El[] => (el.parent ? el.parent.children.filter((c): c is El => c.type === "element") : [el]);
 
+/** The rank of an element among its siblings, and among those of its tag, both from 1. Read once per
+ *  parent: a capture of thousands of rows is asked about thousands of them. */
+const ranks = new WeakMap<El, Map<El, { child: number; type: number }>>();
+function rankOf(el: El): { child: number; type: number } {
+  if (!el.parent) return { child: 1, type: 1 };
+  let row = ranks.get(el.parent);
+  if (!row) {
+    const perTag = new Map<string, number>();
+    row = new Map(
+      siblings(el).map((s, i) => {
+        const type = (perTag.get(s.tag) ?? 0) + 1;
+        perTag.set(s.tag, type);
+        return [s, { child: i + 1, type }];
+      }),
+    );
+    ranks.set(el.parent, row);
+  }
+  return row.get(el) ?? { child: 0, type: 0 };
+}
+
 /** Parse a selector list, or undefined when its syntax is beyond this matcher. */
 export function parseSelectors(text: string): Selector[] | undefined {
   const out: Selector[] = [];
@@ -93,7 +113,8 @@ export function parseSelectors(text: string): Selector[] | undefined {
       if (PSEUDO_ELEMENT.has(name)) current.pseudoElement = name;
       // `::marker`, `::placeholder`… style something else than the element itself.
       else if (g.colons === "::") current.pseudoElement = name;
-      else if (nth !== undefined) last().tests.push((el) => siblings(el)[Number(nth) - 1] === el);
+      else if (nth !== undefined) last().tests.push((el) => rankOf(el).child === Number(nth));
+      else if (name === "nth-of-type" && /^\s*\d+\s*$/.test(g.arg ?? "")) last().tests.push((el) => rankOf(el).type === Number(g.arg));
       else if (name === "last-child") last().tests.push((el) => siblings(el).at(-1) === el);
       else if (name === "root") last().tests.push((el) => el.tag === "html");
       else last().tests.push(() => undefined);

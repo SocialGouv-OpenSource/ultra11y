@@ -27,6 +27,8 @@ import { renderHtmlDocument } from "../src/html.js";
 import { testRecord } from "../src/test-record.js";
 import { testRecordLine } from "../src/test-record-report.js";
 import { mixedAudit } from "./mixed-audit.js";
+import { rootCauses } from "../src/causes.js";
+import { auditPages, FAULTY } from "./carousel-recipe.js";
 import { ruled, threePages } from "./validated-audit.js";
 
 const FIX = new URL("./fixtures/", import.meta.url).pathname;
@@ -146,5 +148,27 @@ describe("the dashboard states the same test record as the report (#276)", () =>
     const { partial } = testRecord(audit, "rgaa").summary.cells;
     const forged = html.replaceAll(`· ${partial} partiel(s)`, `· ${partial + 1} partiel(s)`);
     expect(checkReport(forged, "rgaa", "fr", { audit }).issues.join("\n")).toMatch(/Relevé des tests contradictoire/);
+  });
+});
+
+describe("the HTML report opens on the same causes as the Markdown one", () => {
+  const { audit } = auditPages(FAULTY, { axe: true });
+  const blocks = compositeDoc(audit(), { standard: "rgaa", lang: "en" }).blocks;
+  const ids = blocks.flatMap((b) => (b.kind === "heading" && b.id ? [b.id] : []));
+
+  it("before the detail per criterion, every group of the audit", () => {
+    const { causes } = rootCauses(audit(), "rgaa");
+    expect(causes.length).toBeGreaterThan(2);
+    for (const c of causes) expect(ids).toContain(`cause-${c.id}`);
+    expect(ids.indexOf("causes")).toBeLessThan(ids.indexOf("nc"));
+    expect(ids.indexOf("causes")).toBeLessThan(ids.indexOf("synthesis"));
+    expect(text(blocks)).toContain("Also found by: axe-core");
+  });
+
+  it("with links both ways that all land on a heading", () => {
+    const hrefs = [...text(blocks).matchAll(/"href":"#([^"]+)"/g)].map((m) => m[1]!);
+    expect(hrefs.some((h) => h.startsWith("cause-"))).toBe(true);
+    expect(hrefs.some((h) => h.startsWith("c-"))).toBe(true);
+    for (const h of hrefs) expect(ids, h).toContain(h);
   });
 });

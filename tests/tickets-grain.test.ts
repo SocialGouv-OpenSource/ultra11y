@@ -5,6 +5,7 @@ import { buildTickets } from "../src/tickets/grain.js";
 import { RECOMMENDATION_SUFFIX } from "../src/tickets/render.js";
 import { ALL_GRAINS, type TicketGrain } from "../src/tickets/types.js";
 import type { AuditResult, CriterionResult, Finding, PageScope } from "../src/types.js";
+import { auditPages, FAULTY, FIXED } from "./carousel-recipe.js";
 
 const F = (over: Partial<Finding> = {}): Finding => ({
   ruleId: "img-alt-missing",
@@ -250,5 +251,57 @@ describe("bodies", () => {
   it("states that a file carries no conformance rate", () => {
     const [t] = buildTickets(r, opts("file")).tickets;
     expect(t?.body).toContain("Un fichier n'est pas une page");
+  });
+});
+
+describe("the component grain starts with the causes", () => {
+  const { audit: recorded } = auditPages(FAULTY, { axe: true });
+  const component = (lang: "fr" | "en" = "en") => buildTickets(recorded(), { grain: "component", standard: "rgaa", lang }).tickets;
+  const key = (o: { file: string; line: number; selector: string; message: string }) => `${o.file}:${o.line} ${o.selector} ${o.message}`;
+
+  it("files the shared components first, then what none of them holds", () => {
+    const grains = component().map((t) => t.scope.grain);
+    expect(grains[0]).toBe("component");
+    expect(grains.lastIndexOf("component")).toBeLessThan(grains.indexOf("criterion"));
+  });
+
+  it("carries the plan, the confidence and the criteria as data, for the reviewer of the recommendation", () => {
+    const carousel = component().find((t) => t.scope.grain === "component" && t.scope.kind === "carousel")!;
+    const scope = carousel.scope as Extract<typeof carousel.scope, { grain: "component" }>;
+    expect(scope).toMatchObject({ basis: "class", confidence: "low", pages: expect.arrayContaining(["home", "agenda"]) });
+    expect(scope.plan).toHaveLength(6);
+    expect(scope.corrections.map((c) => c.criteriaId)).toEqual(scope.criteria);
+    expect(carousel.body.indexOf("Correction plan")).toBeLessThan(carousel.body.indexOf("- [ ] "));
+    expect(carousel.occurrences.some((o) => o.proofs?.some((p) => p.ruleId === "axe:button-name"))).toBe(true);
+  });
+
+  it("holds every occurrence of the criterion grain, each once", () => {
+    const of = (grain: TicketGrain) =>
+      buildTickets(recorded(), { grain, standard: "rgaa", lang: "en" })
+        .tickets.flatMap((t) => t.occurrences.map(key))
+        .sort();
+    expect(of("component")).toEqual(of("criterion"));
+  });
+
+  it("keeps one title per component in every language, and none of the criterion grain's", () => {
+    const named = (lang: "fr" | "en") =>
+      component(lang)
+        .filter((t) => t.scope.grain === "component")
+        .map((t) => t.title);
+    expect(named("fr")).toEqual(named("en"));
+    const criterion = new Set(buildTickets(recorded(), { grain: "criterion", standard: "rgaa", lang: "en" }).tickets.map((t) => t.title));
+    for (const t of component()) expect(criterion.has(t.title), t.title).toBe(false);
+  });
+
+  it("opens the consolidated ticket with the same plans", () => {
+    const [t] = buildTickets(recorded(), { grain: "single", standard: "rgaa", lang: "en" }).tickets;
+    expect(t!.body.startsWith("## ")).toBe(true);
+    expect(t!.body.indexOf("Inactive slides:")).toBeGreaterThan(0);
+    expect(t!.body.indexOf("Inactive slides:")).toBeLessThan(t!.body.indexOf("- [ ] "));
+  });
+
+  it("files no component ticket on the corrected pages", () => {
+    const { tickets } = buildTickets(auditPages(FIXED).audit(), { grain: "component", standard: "rgaa", lang: "en" });
+    expect(tickets.filter((t) => t.scope.grain === "component")).toEqual([]);
   });
 });

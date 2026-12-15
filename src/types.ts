@@ -418,6 +418,49 @@ export interface Finding {
   // (src/auditor.ts). Optional/additive (no SCHEMA_VERSION bump) — absent ⇒ ordinary
   // SC-faithful projection, following the `advisory`/`preliminary`/`origin` pattern.
   secondary?: { note?: string };
+  // THE ELEMENT A BROWSER MEASURE IS ABOUT (#268), when exactly one element of the capture answers
+  // the selector axe or the probe gave. `line` stays the page's, as for every measure of a page.
+  // It is what tells that two instruments report one element. Optional/additive.
+  element?: { line: number; start: number };
+  // The OTHER instruments that found this defect on this element (#268, src/proofs.ts). Set by the
+  // projection only, on the finding that stands for them all: one defect, every proof named.
+  proofs?: DefectProof[];
+}
+
+/** One more proof of a defect another finding states. */
+export interface DefectProof {
+  ruleId: string;
+  selector: string;
+  message: string;
+}
+
+/** A component or a functional container a page or a source holds, as `audit` recognised it
+ *  (src/components.ts, #268): what a group of defects is about. */
+export interface ComponentRegion {
+  kind: "carousel" | "dialog" | "form";
+  /** The same in every page and state that shows the component. */
+  key: string;
+  /** `section#une`, for a reader. */
+  locator: string;
+  label?: string;
+  /** What says so: the author (a role, a tag), a class name, or the shape of the markup. */
+  basis: "declared" | "class" | "structure";
+  start: number;
+  end: number;
+  line: number;
+  endLine: number;
+  /** Items, position buttons, and items holding several links to one address. */
+  facts?: { items: number; pagers: number; repeatedLinks: number };
+}
+
+/** What a person decided of one group of defects: `.ultra11yrc.json` `grouping` (#268). */
+export interface GroupingDecision {
+  group: string;
+  decision: "confirm" | "split" | "merge";
+  /** `merge`: the group that takes the defects. */
+  into?: string;
+  by: string;
+  reason: string;
 }
 
 /** ONE ANCHOR A VERDICT WAS SETTLED ON — the evidence an agent cleared a criterion on for a
@@ -1369,6 +1412,11 @@ export interface AuditResult {
     // per page so a 37-page audit carries one object instead of repeating the rule lists.
     // Optional/additive: absent means UNKNOWN and closes nothing (see PageCoverage).
     pageCoverage?: Record<string, PageCoverage>;
+    // The components each file holds, by the file its findings cite (src/components.ts, #268).
+    components?: Record<string, ComponentRegion[]>;
+    // What a person decided of the groups of defects, read from `.ultra11yrc.json` when a document
+    // is rendered (src/causes.ts). Never written by an audit.
+    grouping?: GroupingDecision[];
     // Set when dynamic scan results were merged in: which needs-rendering SCs the scan's
     // engines/probes actually MEASURED (verdict coverage — independent of whether anything
     // was found). The local runtime: the 320px reflow, plus zoom / text

@@ -28,6 +28,8 @@ import type {
 import { isAdjudicated } from "./types.js";
 import { guidelineTitle, scTitle } from "./wcag.js";
 import { prdUnits, partitionUnits, type PrdUnit } from "./prd.js";
+import { causeAnchor, causeLinkText, causesSection, causesTitle, criterionAnchor, partOfLabel } from "./cause-render.js";
+import { type RootCause, rootCauses } from "./causes.js";
 import { auditorUnitModel, globalStatement, renderAuditorUnit, type AuditorCropLookup } from "./auditor.js";
 import { contrastCause, resolveMessage, resolveRemediation } from "./messages.js";
 import {
@@ -1564,10 +1566,25 @@ function urlText(url: string): string {
 /** One non-conformity for the report's reader: what is wrong, where (pages and their URLs), and
  *  what to do. The criterion line keeps the `**<criterion>** : <id> — <title>` grammar `check`
  *  projects the NC set from; the file:line checklist `verify` works on is in the annex. */
-function renderReaderUnit(u: PrdUnit, standard: StandardId, lang: Lang, resolver: PageResolver, cropFor?: AuditorCropLookup): string[] {
+function renderReaderUnit(
+  u: PrdUnit,
+  standard: StandardId,
+  lang: Lang,
+  resolver: PageResolver,
+  cropFor?: AuditorCropLookup,
+  causes: readonly RootCause[] = [],
+): string[] {
   const s = L[lang];
   const m = auditorUnitModel(u, standard, lang);
-  const out: string[] = [`#### ${m.icon} ${m.label}`, "", `**${m.criterion.label}** : ${m.criterion.value}`, ""];
+  const mine = causes.filter((c) => c.criteria.includes(u.criteriaId));
+  const out: string[] = [
+    ...(mine.length ? [`<a id="${criterionAnchor(u.criteriaId)}"></a>`] : []),
+    `#### ${m.icon} ${m.label}`,
+    "",
+    `**${m.criterion.label}** : ${m.criterion.value}`,
+    "",
+  ];
+  if (mine.length) out.push(`**${partOfLabel(lang)}** : ${mine.map((c) => `[${causeLinkText(c, lang)}](#${causeAnchor(c)})`).join(", ")}`, "");
   out.push(
     `**${s.problem}** : ${m.reach ? m.statement : readerMessages(m.normative, lang).map(mdText).join(" ; ")}${m.reach ? "" : ` (${s.occShort(m.occurrences)})`}`,
     "",
@@ -1854,7 +1871,12 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   // entry is a link that resolves.
   out.push(...renderSummary(summaryModel(lang, opts.std, opts.standard, tot, ncUnits, advisoryUnits.length, conformity, resolver, average), lang));
 
+  // THE COMPONENTS FIRST (#268): one carousel fixed closes several of the entries below. A view of
+  // the same units, which counts nothing.
+  const grouped = rootCauses(r, opts.standard, { baseDir: process.cwd() });
+  const causes = causesSection(grouped, opts.standard, lang);
   const contents: [string, string][] = [
+    ...(causes.length ? [["causes", `🧩 ${causesTitle(lang)}`] as [string, string]] : []),
     ["synthesis", s.synthTitle(opts.groupHead)],
     ["tests-executed", `🔎 ${testRecordTitle(lang)}`],
     ["non-conformities", s.ncTitle],
@@ -1867,6 +1889,8 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
     ["to-assess", s.manualTitle],
   ];
   out.push(`## ${s.contents}`, "", ...contents.map(([id, title]) => `- [${title}](#${id})`), "");
+
+  out.push(...causes);
 
   // 1. synthesis
   const th = s.th(opts.groupHead);
@@ -1897,7 +1921,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
       const group = ncUnits.filter((u) => u.severity === sev);
       if (!group.length) continue;
       out.push(`### ${ICON[sev]} ${s.sev[sev]} (${group.length})`, "");
-      for (const u of group) out.push(...renderReaderUnit(u, opts.standard, lang, resolver, opts.cropFor));
+      for (const u of group) out.push(...renderReaderUnit(u, opts.standard, lang, resolver, opts.cropFor, grouped.causes));
     }
   }
 
