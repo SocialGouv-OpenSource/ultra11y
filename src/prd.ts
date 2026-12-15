@@ -7,14 +7,14 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AuditResult, Finding, Lang, Severity } from "./types.js";
 import { conformityStatus, conformityText, runTally } from "./conformity.js";
-import { pageCounts } from "./pages.js";
+import { pageCounts, pagesOf, samplePages } from "./pages.js";
+import { mdText } from "./md.js";
 import { getSC, guidelineTitle, scTitle, techniques as scTechniques } from "./wcag.js";
 import {
   type StandardId,
   isCore,
   loadPack,
-  derivePackResults,
-  isProvisionalJudgmentInapplicable,
+  finalVerdicts,
   packTestIds,
   packTestsCited,
   standardLabel,
@@ -23,7 +23,7 @@ import {
 } from "./standards/index.js";
 import { guidanceEntriesFor } from "./guidance/resolve.js";
 import type { GuidanceEntry } from "./guidance/types.js";
-import { renderAuditorBacklog, renderAuditorPerCriterion, occurrenceLine, relatedLine } from "./auditor.js";
+import { globalStatement, renderAuditorBacklog, renderAuditorPerCriterion, occurrenceLine, relatedLine } from "./auditor.js";
 
 const SEV_RANK: Record<Severity, number> = { bloquant: 0, majeur: 1, mineur: 2 };
 const ICON: Record<Severity, string> = { bloquant: "🔴", majeur: "🟠", mineur: "🟡" };
@@ -110,57 +110,55 @@ export interface PrdUnit {
   refs: string[]; // related WCAG SC ids (pack units) — empty for the WCAG core
   severity: Severity; // most severe finding in the group
   findings: Finding[];
-  // True when EVERY finding in the group is advisory (non-normative): the unit is a
-  // « Recommandation (non normative) », never a non-conformity. A mixed unit (≥1 normative
-  // finding) is NC and stays NC — advisory findings then ride along inside it. Renderers
+  // True when the criterion is NOT non-conforming: what is attached to it is a
+  // « Recommandation (non normative) », never a non-conformity. A non-conforming unit stays NC
+  // and its advisory findings ride along inside it. Renderers
   // route advisory units to the recommendations channel (report §Recommandations, the
   // `recommendation`-labelled GitHub issue), never the NC channel. Optional/additive
   // (absent ⇒ normative) — `prdUnits` always sets it; hand-built units may omit it.
   advisory?: boolean;
+  /** A non-conformity with no located occurrence: why it was ruled, and over how many pages. A
+   *  renderer states both, where a count would say « 0 occurrence » (#244). */
+  global?: { justification?: string; pages: number; onePage?: true };
 }
 
-/** Group findings into actionable units (one backlog item / one GitHub issue),
- *  ordered by severity then id. Core groups by WCAG SC; a pack groups by its own
- *  criteria projected from the WCAG-keyed audit. */
-export function prdUnits(r: AuditResult, standard: StandardId = "wcag", lang: Lang = "en"): PrdUnit[] {
-  const units: PrdUnit[] = [];
-  const mostSevere = (fs: Finding[]): Severity => [...fs].sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity])[0]?.severity ?? "mineur";
-  const sortFindings = (fs: Finding[]) => [...fs].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
-  // All-advisory ⇒ recommendation unit; a single normative finding makes it an NC unit.
-  const allAdvisory = (fs: Finding[]) => fs.length > 0 && fs.every((f) => f.advisory);
+const mostSevere = (fs: Finding[]): Severity => [...fs].sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity])[0]?.severity ?? "mineur";
 
-  if (isCore(standard)) {
-    const byCrit = new Map<string, Finding[]>();
-    for (const f of r.findings) (byCrit.get(f.criteriaId) ?? byCrit.set(f.criteriaId, []).get(f.criteriaId)!).push(f);
-    for (const [criteriaId, fs] of byCrit) {
-      const title = scTitle(criteriaId, lang);
-      units.push({
-        criteriaId,
-        title: title ?? criteriaId,
-        label: title ? `${criteriaId} — ${title}` : criteriaId,
-        refs: [],
-        severity: mostSevere(fs),
-        findings: sortFindings(fs),
-        advisory: allAdvisory(fs),
-      });
-    }
-  } else {
-    const pack = loadPack(standard);
-    for (const pr of derivePackResults(r, standard)) {
-      if (!pr.findings.length) continue;
-      const pc = pack.criteria.find((c) => c.id === pr.id)!;
-      const t = packTitlePlain(pack, pc, lang);
-      units.push({
-        criteriaId: pr.id,
-        title: t,
-        label: `${pack.name} ${pr.id} — ${t}`,
-        refs: pc.wcag,
-        severity: mostSevere(pr.findings),
-        findings: sortFindings(pr.findings),
-        advisory: allAdvisory(pr.findings),
-      });
-    }
-  }
+/** Group findings into actionable units (one backlog item / one GitHub issue),
+ *  ordered by severity then id — one per criterion the final projection (`finalVerdicts`) rules
+ *  non-conforming, or leaves a recommendation on. The criterion's STATUS decides which of the two
+ *  it is, so a section can never disagree with the grid. `pageId` goes with a `pageView`. */
+export function prdUnits(r: AuditResult, standard: StandardId = "wcag", lang: Lang = "en", pageId?: string): PrdUnit[] {
+  const sortFindings = (fs: Finding[]) => [...fs].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+  const pack = isCore(standard) ? undefined : loadPack(standard);
+  const units = finalVerdicts(r, standard, pageId)
+    .filter((v) => v.status === "NC" || v.findings.length > 0)
+    .map((v): PrdUnit => {
+      const pc = pack?.criteria.find((c) => c.id === v.id);
+      const title = pc ? packTitlePlain(pack!, pc, lang) : scTitle(v.id, lang);
+      const nc = v.status === "NC";
+      const global = nc && !v.occurrences.length;
+      return {
+        criteriaId: v.id,
+        title: title ?? v.id,
+        label: pc ? `${pack!.name} ${v.id} — ${title}` : title ? `${v.id} — ${title}` : v.id,
+        refs: pc?.wcag ?? [],
+        // A defect is as severe as its occurrences, never as a recommendation beside them. One that
+        // has none gets the severity an ungraded non-conformity gets (src/adjudicate.ts).
+        severity: global ? "majeur" : mostSevere(nc ? v.occurrences : v.findings),
+        findings: sortFindings(v.findings),
+        advisory: !nc,
+        ...(global
+          ? {
+              global: {
+                ...(v.justification?.trim() ? { justification: v.justification.trim() } : {}),
+                pages: samplePages(pagesOf(r)).length,
+                ...(pageId ? { onePage: true as const } : {}),
+              },
+            }
+          : {}),
+      };
+    });
   units.sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity] || a.criteriaId.localeCompare(b.criteriaId, undefined, { numeric: true }));
   return units;
 }
@@ -173,6 +171,18 @@ export function partitionUnits(units: PrdUnit[]): { nc: PrdUnit[]; advisory: Prd
   const advisory: PrdUnit[] = [];
   for (const u of units) (u.advisory ? advisory : nc).push(u);
   return { nc, advisory };
+}
+
+/** The units narrowed to the occurrences `owns` keeps — one file's, one orphan list's. A unit left
+ *  with nothing leaves, and one left with its recommendations only is presented as such there: its
+ *  non-conformity is somewhere else, or of global scope. */
+export function narrowUnits(units: PrdUnit[], owns: (f: Finding) => boolean): PrdUnit[] {
+  return units.flatMap((u) => {
+    const findings = u.findings.filter(owns);
+    if (!findings.length) return [];
+    const defects = u.advisory ? [] : findings.filter((f) => !f.advisory);
+    return [{ ...u, findings, severity: mostSevere(defects.length ? defects : findings), advisory: !defects.length, global: undefined }];
+  });
 }
 
 const SEV_WEIGHT: Record<Severity, number> = { bloquant: 3, majeur: 2, mineur: 1 };
@@ -324,7 +334,7 @@ export function toRuleOnSection(r: AuditResult, standard: StandardId, lang: Lang
   if (isCore(standard)) return [];
   const s = L[lang];
   const pack = loadPack(standard);
-  const manual = derivePackResults(r, standard).filter((pc) => pc.status === "manual" || isProvisionalJudgmentInapplicable(pc));
+  const manual = finalVerdicts(r, standard).filter((pc) => pc.status === "manual");
   if (!manual.length) return [];
   const out: string[] = [`## ${s.toRuleOn} (${manual.length})`, "", `> ${s.toRuleOnNote}`, ""];
   for (const pc of manual) {
@@ -362,7 +372,8 @@ export function renderPrdDoc(r: AuditResult, lang: Lang = "en", standard: Standa
       out.push(...acceptanceCriteria(u, standard, lang));
       const techs = isCore(standard) ? scTechniques(u.criteriaId) : [];
       if (techs.length) out.push("", `_${s.techniques} : ${techs.join(", ")}_`);
-      out.push("", `**${s.tasks} (${u.findings.length})**`, "");
+      out.push("", `**${s.tasks} (${u.findings.length + (u.global ? 1 : 0)})**`, "");
+      if (u.global) out.push(`- [ ] ${mdText(globalStatement(u, lang))}`);
       for (const f of u.findings) {
         out.push(occurrenceLine(f, lang, { marker: "checkbox" }));
         if (f.related) out.push(relatedLine(f.related, lang, { selector: false }));

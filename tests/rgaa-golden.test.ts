@@ -159,7 +159,6 @@ const KNOWN_GAPS = new Map<string, string>([
   ["trap 8.6-same-title-after-the-query evidence-missing", "#285: the judge is given the title without the state of the page, the query included"],
   ["trap 8.9-empty-paragraph-as-spacer evidence-missing", "#285: the spacer is not in the evidence handed to the judge"],
   ["trap 12.11-choices-on-hover-only evidence-missing", "#285: the checkboxes revealed on hover are not in the evidence handed to the judge"],
-  ["chain legend-against-grid", "#244: the sheet counts the not applicable twice, and announces a status that its grid never shows"],
   ["chain generic-correction", "#269: an adjudicated defect carries « Address the reported non-conformity. »"],
   ["chain component-grouping", "#268: no ticket groups the defects of one component"],
   ["chain second-reading-complete", "#278: only the non-conformities, and the conformities ruled by an agent, are submitted"],

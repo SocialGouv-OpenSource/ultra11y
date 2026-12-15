@@ -19,6 +19,29 @@ la protection de base contre les hallucinations. `--quiet` n’émet que le code
 liste structurée des problèmes. Pour le rapport d’un pack national, ajoutez `--standard <pack>` pour
 que la bonne grammaire d’ids / le bon registre soit validé.
 
+#### Un document ne peut pas se contredire
+
+Grille, titres de section, compteurs, détails, tickets et exports viennent tous de la même projection
+finale des verdicts. `check` relit le document produit et échoue dès que deux de ses affirmations ne
+peuvent pas être vraies ensemble :
+
+- le détail présente un critère avec un autre statut que la grille, ou la grille porte une NC
+  qu’aucune section ne présente ;
+- un compteur ne correspond pas à ce qu’il compte : occurrences annoncées et listées, critères par
+  priorité, tableau du résumé ;
+- une non-conformité n’a ni occurrence ni justification. Une NC **de portée globale** (aucun élément à
+  désigner) affiche sa justification et sa portée, jamais « 0 occurrence » ;
+- la synthèse ne s’additionne pas. Dans le tableau, NA est inclus dans C ; dans la phrase
+  « X conforme(s) · Y non conforme(s) · Z non applicable(s) · W à évaluer », les quatre nombres sont
+  disjoints et leur somme est le nombre de critères.
+
+Le contrôle porte sur le rapport Markdown et son annexe, sur `pages --format report`, et sur les
+versions HTML (`check --report <rapport>.html`, où l’obligation des 5 sections ne s’applique pas). Avec
+`--in <audit.json>`, les statuts et les occurrences du rapport sont aussi comparés à ceux de l’audit.
+
+Un constat retiré par la contre-vérification, ou remplacé par un verdict ultérieur, ne compte plus nulle
+part. L’annexe technique le garde dans sa section « Constats retirés — historique », avec le motif.
+
 ### Garde-fou sémantique — `check --report … --semantic`
 
 ```

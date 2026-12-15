@@ -134,6 +134,11 @@ Commands:
   check      Integrity gate on a produced report: every cited criterion resolves,
              every NA is justified, the sections are there, and no conformity rate or
              level is published unless named humans validated the whole grid.
+             It also fails on a document that contradicts itself: a status in the
+             details that is not the grid's, a counter that is not its list, a
+             non-conformity with neither an occurrence nor a justification, a
+             synthesis that does not add up. Reads the Markdown report, the per-page
+             report and their HTML versions.
              --standard tells it which id grammar/registry to validate against.
              With --in, it also fails on a recorded C or NA that the collected
              evidence does not support (JSON: refusals). The engine's own C goes back
@@ -331,7 +336,7 @@ Options:
                      journey run: the base a relative startUrl resolves against
   --fail-on <sev>    audit/init/snapshot/scan --baseline: gate severity — blocking|major|minor (fr aliases accepted)  (default: blocking)
   --hook             init: write a git pre-commit accessibility gate (staged snapshot + auto-fix by default)
-  --report <file>    check/verify: the report markdown to gate
+  --report <file>    check/verify: the report to gate — Markdown (check also reads the HTML version)
   --theme <N>        criteria: list RGAA theme N
   --theme <name>     report --html, pages --html, serve: the HTML look — neutral (default) or
                      dsfr, read from the PROJECT's own @gouvfr/dsfr (resolved from --root);
@@ -675,7 +680,11 @@ Commandes :
   check      Barrière d'intégrité sur un rapport produit : chaque critère cité se
              résout, chaque NA est justifié, les sections sont là, et aucun taux ni
              niveau de conformité n'est publié sans validation humaine de toute la
-             grille. --standard indique la grammaire d'identifiants/le registre à
+             grille. Échoue aussi sur un document qui se contredit : un statut du
+             détail qui n'est pas celui de la grille, un compteur qui n'est pas sa
+             liste, une non-conformité sans occurrence ni justification, une synthèse
+             qui ne s'additionne pas. Lit le rapport Markdown, le rapport par page et
+             leurs versions HTML. --standard indique la grammaire d'identifiants/le registre à
              utiliser pour valider.
   verify     Liste de travail contradictoire affirmation↔critère, puis (--apply)
              barrière sur les affirmations réfutées/non étayées. Couvre les DEUX sens :
@@ -886,7 +895,7 @@ Options :
                      journey run : la base contre laquelle se résout un startUrl relatif
   --fail-on <sev>    audit/init/snapshot/scan --baseline : sévérité de la barrière — blocking|major|minor (alias français acceptés)  (par défaut : blocking)
   --hook             init : écrire une barrière git pre-commit d'accessibilité (instantané staged + correction automatique par défaut)
-  --report <file>    check/verify : le rapport Markdown à contrôler
+  --report <file>    check/verify : le rapport à contrôler — Markdown (check lit aussi la version HTML)
   --theme <N>        criteria : lister la thématique RGAA N
   --theme <nom>      report --html, pages --html, serve : l'apparence HTML — neutral (par défaut)
                      ou dsfr, lu dans le @gouvfr/dsfr DU PROJET (résolu depuis --root) ;

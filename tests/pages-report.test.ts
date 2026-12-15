@@ -129,7 +129,7 @@ describe("renderPageReport", () => {
       expect(row, `criterion ${pc.id} missing from the grid`).not.toBeNull();
       const criterion = pack.criteria.find((candidate) => candidate.id === pc.id);
       const published = isProvisionalJudgmentInapplicable(pc, criterion) ? "manual" : pc.status;
-      expect(row![1], `criterion ${pc.id}`).toBe(MARK[published]);
+      expect(row![1], `criterion ${pc.id}`).toBe(MARK[published === "C" && pc.inapplicable ? "NA" : published]);
     }
   });
 });

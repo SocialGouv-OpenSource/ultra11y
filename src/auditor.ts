@@ -72,6 +72,11 @@ const L = {
     pagesLabel: "Pages",
     allPages: (n: number) => `toutes les pages (${n}/${n})`,
     morePages: (n: number) => `+${n} autre(s)`,
+    globalNc: "portée globale, sans emplacement",
+    unfounded: "ni occurrence ni justification enregistrée",
+    reach: "Portée",
+    reachPage: "la page entière",
+    reachPages: (n: number) => (n ? `l'ensemble du périmètre audité (${n} page(s))` : "l'ensemble du périmètre audité"),
     offPage: (n: number) => `${n} occurrence(s) sans page identifiée`,
     offPageComponent: (n: number) => `${n} occurrence(s) dans un composant non servi`,
     offPageDocument: (n: number) => `${n} occurrence(s) dans un document téléchargeable`,
@@ -122,12 +127,30 @@ const L = {
     pagesLabel: "Pages",
     allPages: (n: number) => `all pages (${n}/${n})`,
     morePages: (n: number) => `+${n} more`,
+    globalNc: "global scope, no location",
+    unfounded: "neither an occurrence nor a justification on record",
+    reach: "Scope",
+    reachPage: "the whole page",
+    reachPages: (n: number) => (n ? `the whole audited scope (${n} page(s))` : "the whole audited scope"),
     offPage: (n: number) => `${n} occurrence(s) on no page`,
     offPageComponent: (n: number) => `${n} occurrence(s) in a component no page serves`,
     offPageDocument: (n: number) => `${n} occurrence(s) in a downloadable document`,
     atLeast: "at least on",
   },
 } as const;
+
+/** What a non-conformity with no located occurrence rests on: « portée globale, sans emplacement —
+ *  <justification> ». Never « 0 occurrence », which reads as no defect; and when nothing at all was
+ *  recorded, the sentence says so and `check` refuses the document (src/consistency.ts). */
+export function globalStatement(unit: PrdUnit, lang: Lang): string {
+  const why = unit.global?.justification;
+  return why ? `${L[lang].globalNc} — ${why.replace(/\s+/g, " ")}` : L[lang].unfounded;
+}
+
+/** How far a global non-conformity reaches. */
+export function globalReach(unit: PrdUnit, lang: Lang): string {
+  return unit.global?.onePage ? L[lang].reachPage : L[lang].reachPages(unit.global?.pages ?? 0);
+}
 
 const uniq = (xs: string[]): string[] => [...new Set(xs.filter(Boolean))];
 
@@ -287,9 +310,11 @@ export function renderAuditorUnit(unit: PrdUnit, standard: StandardId, lang: Lan
   // sub-list — so verify.ts's worklist never captures a recommendation as an NC claim. Its
   // POSITION (before any newly-introduced heading) is load-bearing for the parser.
   out.push("");
-  out.push(`**${s.finding} (${m.conformanceTerms.nonConformant})** : ${m.occurrences} ${s.occ} — ${m.messages.map(mdText).join(" ; ")}`);
+  out.push(`**${s.finding} (${m.conformanceTerms.nonConformant})** : ${m.statement}`);
+  if (m.reach) out.push(`**${s.reach}** : ${m.reach}`);
   if (m.fixes.length) out.push(`**${s.expected} (${m.conformanceTerms.conformant})** : ${m.fixes.map(mdText).join(" ; ")}`);
-  out.push(`**${s.verification}** : ${s.verify}`, "");
+  if (m.reach === undefined) out.push(`**${s.verification}** : ${s.verify}`);
+  out.push("");
   for (const group of m.groups) {
     // A GROUP HEADER, when several occurrences share a rule and a selector. It is deliberately
     // NOT checkbox-shaped: `verify` must see one item per claimed non-conformity, not one per
@@ -360,6 +385,11 @@ export interface AuditorUnitModel {
   normative: Finding[];
   advisories: Finding[];
   occurrences: number;
+  /** The finding in one sentence, Markdown-escaped: the count and the messages, or what a
+   *  non-conformity of global scope rests on. */
+  statement: string;
+  /** Set when there is no located occurrence: how far the non-conformity reaches. */
+  reach?: string;
   messages: string[];
   fixes: string[];
   groups: AuditorOccurrenceGroup[];
@@ -418,6 +448,7 @@ export function auditorUnitModel(unit: PrdUnit, standard: StandardId, lang: Lang
   fields.push({ label: s.priority, value: `${ICON[unit.severity]} ${SEV_LABEL[lang][unit.severity]}` });
 
   const normative = unit.findings.filter((f) => !f.advisory);
+  const messages = uniq(normative.map((f) => resolveMessage(f, lang)));
   return {
     severity: unit.severity,
     icon: ICON[unit.severity],
@@ -431,7 +462,9 @@ export function auditorUnitModel(unit: PrdUnit, standard: StandardId, lang: Lang
     normative,
     advisories: unit.findings.filter((f) => f.advisory),
     occurrences: normative.length,
-    messages: uniq(normative.map((f) => resolveMessage(f, lang))),
+    statement: normative.length ? `${normative.length} ${s.occ} — ${messages.map(mdText).join(" ; ")}` : mdText(globalStatement(unit, lang)),
+    ...(normative.length ? {} : { reach: globalReach(unit, lang) }),
+    messages,
     fixes: uniq(normative.map((f) => resolveRemediation(f, lang))),
     groups: groupOccurrences(normative, opts.collapse === true).map((g) => ({ lead: g[0]!, count: g.length, findings: g })),
   };
@@ -467,9 +500,8 @@ function renderTechnicalSection(ncView: PrdUnit, unit: PrdUnit, standard: Standa
   if (pageLines.length) out.push(`**${s.pages}**`, "", ...pageLines, "");
 
   // Expected change — deduped remediation texts + the shared before/after guidance example.
-  out.push(`**${s.change}**`, "");
-  for (const fx of uniq(ncView.findings.map((f) => resolveRemediation(f, lang)))) out.push(`- ${mdText(fx)}`);
-  out.push("");
+  const changes = uniq(ncView.findings.map((f) => resolveRemediation(f, lang)));
+  if (changes.length) out.push(`**${s.change}**`, "", ...changes.map((fx) => `- ${mdText(fx)}`), "");
   out.push(...guidanceExampleBlock(guidanceFor(unit, standard), lang));
 
   // Acceptance criteria — the shared Given/When/Then generator, as a checkbox list.
@@ -530,7 +562,8 @@ function renderCompactUnit(m: AuditorUnitModel, lang: Lang, opts: AuditorUnitOpt
   // `<id> —`, and « 2.1.1 — » would hand it « 1.1 ».
   const qualifier = m.tests.length ? ` (${m.tests.join(", ")})` : m.level ? ` (${s.level} ${m.level})` : "";
   out.push(`**${m.criterion.label}** : ${m.criterion.value}${qualifier}`, "");
-  out.push(`**${s.finding}** : ${m.occurrences} ${s.occ} — ${m.messages.map(mdText).join(" ; ")}`, "");
+  out.push(`**${s.finding}** : ${m.statement}`, "");
+  if (m.reach) out.push(`**${s.reach}** : ${m.reach}`, "");
   const where = opts.pages?.pages.length ? pagesLine(m.normative, opts.pages, lang) : undefined;
   if (where) out.push(`**${s.pagesLabel}** : ${where}`, "");
   if (m.fixes.length) out.push(`**${s.fix}** : ${m.fixes.map(mdText).join(" ; ")}`, "");
@@ -589,6 +622,25 @@ function renderCompactAdvisory(unit: PrdUnit, lang: Lang): string[] {
   return [`- ${ADVISORY_ICON} **${unit.label}** — ${messages.map(mdText).join(" ; ")}${where}${suggestion}`];
 }
 
+/** What a recommendation block says, for the Markdown and the HTML renderers alike (#244): the HTML
+ *  used to print it through the non-conformity block, count 0. Values are Markdown-escaped. */
+export function advisoryUnitModel(
+  unit: PrdUnit,
+  lang: Lang,
+): { icon: string; tag: string; note: string; observation: AuditorField; suggestion?: AuditorField; associated: string } {
+  const s = L[lang];
+  const messages = uniq(unit.findings.map((f) => resolveMessage(f, lang)));
+  const fixes = uniq(unit.findings.map((f) => resolveRemediation(f, lang)));
+  return {
+    icon: ADVISORY_ICON,
+    tag: s.advisoryTag,
+    note: `${s.advisoryTag} — ${s.advisoryNote}`,
+    observation: { label: s.observation, value: `${unit.findings.length} ${s.occ} — ${messages.map(mdText).join(" ; ")}` },
+    ...(fixes.length ? { suggestion: { label: s.suggestion, value: fixes.map(mdText).join(" ; ") } } : {}),
+    associated: s.associatedRec,
+  };
+}
+
 /** The auditor block for ONE advisory (non-normative recommendation) unit. Rendered with
  *  the « Recommandation (non normative) » vocabulary, NEVER the non-conformity wording.
  *  Crucially, the criterion reference deliberately AVOIDS the "**label** : <id>" colon
@@ -599,15 +651,14 @@ function renderAdvisoryUnit(unit: PrdUnit, lang: Lang, opts: AuditorUnitOpts): s
   const s = L[lang];
   const out: string[] = [];
   if (opts.heading) out.push(`${opts.heading} ${ADVISORY_ICON} ${unit.label}`, "");
-  out.push(`> ${s.advisoryTag} — ${s.advisoryNote}`, "");
+  out.push(`> ${advisoryUnitModel(unit, lang).note}`, "");
   out.push(`**${s.advisoryTag}** — ${unit.criteriaId} · ${unit.title}`);
   // Same rule as the auditor block above: under a pack the deliverable names that pack's
   // criteria and nothing else.
-  const messages = uniq(unit.findings.map((f) => resolveMessage(f, lang)));
-  const fixes = uniq(unit.findings.map((f) => resolveRemediation(f, lang)));
+  const m = advisoryUnitModel(unit, lang);
   out.push("");
-  out.push(`**${s.observation}** : ${unit.findings.length} ${s.occ} — ${messages.map(mdText).join(" ; ")}`);
-  if (fixes.length) out.push(`**${s.suggestion}** : ${fixes.map(mdText).join(" ; ")}`);
+  out.push(`**${m.observation.label}** : ${m.observation.value}`);
+  if (m.suggestion) out.push(`**${m.suggestion.label}** : ${m.suggestion.value}`);
   out.push("");
   for (const f of unit.findings) {
     out.push(occurrenceLine(f, lang, { marker: "checkbox" }));
@@ -634,6 +685,8 @@ function auditorHeader(r: AuditResult, lang: Lang, standard: StandardId): string
 export interface AuditorBacklogOpts {
   // Emit the technical ticket sections per unit. Default true; `prd --no-technical` off.
   technical?: boolean;
+  /** The units to render when the document covers less than the audit: one file, the orphans. */
+  units?: PrdUnit[];
 }
 
 /** A single auditor backlog, sectioned by priority (bloquant → majeur → mineur), with
@@ -641,7 +694,7 @@ export interface AuditorBacklogOpts {
 export function renderAuditorBacklog(r: AuditResult, lang: Lang = "en", standard: StandardId = "wcag", opts: AuditorBacklogOpts = {}): string {
   const s = L[lang];
   const technical = opts.technical ?? true;
-  const { nc, advisory } = partitionUnits(prdUnits(r, standard, lang));
+  const { nc, advisory } = partitionUnits(opts.units ?? prdUnits(r, standard, lang));
   const out = auditorHeader(r, lang, standard);
   if (!nc.length && !advisory.length) {
     out.push(s.none, "");

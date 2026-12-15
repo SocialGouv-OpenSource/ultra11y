@@ -13,7 +13,8 @@
 // So `--prune` applies the outcome. The two axes are NOT symmetric, and the asymmetry is the
 // whole doctrine:
 //
-//   A refuted NON-CONFORMITY is deleted. If it was the criterion's last one, the criterion
+//   A refuted NON-CONFORMITY is deleted — from the verdicts and every count; `audit.withdrawn`
+//   keeps it, with what the trial said, for the record. If it was the criterion's last one, the criterion
 //   goes back to « to assess » — never to conforming. Deleting a failure does not establish a
 //   pass; it establishes that nobody has shown one.
 //
@@ -316,12 +317,24 @@ export function pruneRefuted(
     const lost = (rec.findings ?? []).filter(refuted);
     // THE PAGE OUTCOMES GO WITH WHAT THEY RESTED ON (#287). The page grids read them before the
     // run-wide verdict, so one left behind kept publishing the claim the trial had withdrawn.
-    const left = withdrawFromPages(rec.pages, about, refuted, releasedRefs(lost, keep));
+    const rulings = rec.pages;
+    const left = withdrawFromPages(rulings, about, refuted, releasedRefs(lost, keep));
     if (left.pages) rec.pages = left.pages;
     else delete rec.pages;
     withdrawnPages.push(...left.refusals);
 
     let why: string | undefined;
+    // They leave every list, not the record: each element once, with what the trial said of it (#244).
+    const gone = new Map([...lost, ...pageFailures(rulings, findingKey).filter(refuted)].map((f) => [findingKey(f), f]));
+    for (const [k, finding] of gone) {
+      const { verdict, note } = withdrawn.find((it) => it.criteriaId === rec.id && it.kind !== "c" && key(it.file, it.line, it.selector) === k)!;
+      (next.withdrawn ??= []).push({
+        finding,
+        outcome: verdict!.trim().toLowerCase() as "refuted" | "unsupported",
+        ...(note?.trim() ? { note: note.trim() } : {}),
+      });
+    }
+
     if (drop?.size && rec.status === "NC") {
       acted.add(rec.id);
       for (const f of lost) deleted.add(`${rec.id}|${findingKey(f)}`);
@@ -369,7 +382,7 @@ export function pruneRefuted(
         rec.status = "manual";
         rec.reason = "undecidable";
         rec.justification = why;
-        rec.findings = [];
+        rec.findings = (rec.findings ?? []).filter((f) => f.advisory); // a recommendation was not on trial
         // …unless page outcomes stand: they are still this agent's, and are read as such (the
         // shape of a still-`manual` verdict that settles some of its pages, #231).
         if (!rec.pages) delete rec.decidedBy;
@@ -381,7 +394,7 @@ export function pruneRefuted(
       prune(rec, (why) => {
         rec.status = "manual";
         rec.justification = why;
-        rec.findings = [];
+        rec.findings = (rec.findings ?? []).filter((f) => f.advisory); // a recommendation was not on trial
         delete rec.decidedBy;
         delete rec.citations;
         delete rec.inapplicable;

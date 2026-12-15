@@ -24,7 +24,7 @@ import type {
 import { isAdjudicated } from "./types.js";
 import { guidelineTitle, scTitle } from "./wcag.js";
 import { prdUnits, partitionUnits, type PrdUnit } from "./prd.js";
-import { auditorUnitModel, renderAuditorUnit, type AuditorCropLookup } from "./auditor.js";
+import { auditorUnitModel, globalStatement, renderAuditorUnit, type AuditorCropLookup } from "./auditor.js";
 import { resolveMessage, resolveRemediation } from "./messages.js";
 import {
   basisLabel,
@@ -41,7 +41,7 @@ import {
 } from "./pages.js";
 import { humanNotes } from "./sample-propose.js";
 import { PAGES_DIR, pageScreenshot } from "./snapshot.js";
-import { pageCriterionRows, pageRate, pageStanding } from "./pages-report.js";
+import { pageCriterionRows, pageFindings, pageRate, pageStanding } from "./pages-report.js";
 import { automaticPassRate, automaticRate, conformanceRate, type ConformanceRate, meanRatePct, type Tally, tallyRows } from "./rates.js";
 import { type ConformityStatus, conformityNotice, conformityProof, conformityStatus, runTally, unavailableReason } from "./conformity.js";
 
@@ -58,9 +58,11 @@ import {
   isCore,
   loadPack,
   derivePackResults,
-  isProvisionalJudgmentInapplicable,
-  localize,
+  finalVerdicts,
   packCriteriaForFinding,
+  type RetiredFinding,
+  retiredFindings,
+  localize,
   packTestIds,
   titlePlain as packTitlePlain,
   themeName,
@@ -265,6 +267,8 @@ const L = {
     fixIntro: (n: number) => `${n} critère(s) non conforme(s), du plus au moins bloquant.`,
     fixDetail: "Le détail par page est en section 2.",
     fixGeneric: "Corrigez chaque élément signalé sur les pages concernées (liste précise dans l'annexe technique).",
+    globalShort: "portée globale",
+    offStandard: "constat WCAG que ce référentiel ne compte pas",
     fixCols: ["Priorité", "Critère", "Occurrences", "Correction attendue"],
     fixNone: "Aucune non-conformité relevée : rien à corriger à ce stade.",
     moreFixes: (n: number) => `(+${n} autre(s) correction(s))`,
@@ -355,6 +359,14 @@ const L = {
           : "copie du projet audité — celle d'ultra11y n'était pas résolvable",
     axeMixed:
       "Plusieurs versions d'axe-core ont produit les verdicts axe de cet audit : d'un niveau à l'autre, leurs résultats ne sont pas strictement comparables.",
+    annexRetiredTitle: "K. Constats retirés — historique",
+    retiredNote: "Ces constats ont été relevés puis retirés : ils ne comptent dans aucun total ni dans aucune section de ce rapport.",
+    retiredHead: "| Critère | Emplacement | Constat retiré | Motif |",
+    retiredOutcome: {
+      refuted: "réfuté à la contre-expertise",
+      unsupported: "non étayé à la contre-expertise",
+      superseded: "remplacé par un verdict ultérieur",
+    },
     annexRoutesTitle: "F. Routes de l'application — couverture",
     routesIntro: (n: number) =>
       `${n} route(s) connue(s) : l'inventaire (\`.ultra11y/routes.json\`), l'échantillon et les pages enregistrées. Chacune est listée avec la façon dont elle a été observée ; aucune n'est omise.`,
@@ -570,6 +582,8 @@ const L = {
     fixIntro: (n: number) => `${n} non-conforming criterion/criteria, most blocking first.`,
     fixDetail: "The per-page detail is in section 2.",
     fixGeneric: "Fix each element reported on the pages concerned (exact list in the technical annex).",
+    globalShort: "global scope",
+    offStandard: "a WCAG finding this standard does not count",
     fixCols: ["Priority", "Criterion", "Occurrences", "Expected fix"],
     fixNone: "No non-conformity found: nothing to fix at this stage.",
     moreFixes: (n: number) => `(+${n} more fix(es))`,
@@ -653,6 +667,10 @@ const L = {
           ? "ultra11y's own copy, but not at the pinned version"
           : "the audited project's copy — ultra11y's own was not resolvable",
     axeMixed: "More than one axe-core version produced this audit's axe verdicts: from one tier to another, their results are not strictly comparable.",
+    annexRetiredTitle: "K. Withdrawn findings — history",
+    retiredNote: "These findings were reported, then withdrawn: they enter no total and no section of this report.",
+    retiredHead: "| Criterion | Location | Withdrawn finding | Reason |",
+    retiredOutcome: { refuted: "refuted on review", unsupported: "unsupported on review", superseded: "replaced by a later verdict" },
     annexRoutesTitle: "F. Application routes — coverage",
     routesIntro: (n: number) =>
       `${n} known route(s): the inventory (\`.ultra11y/routes.json\`), the sample and the recorded pages. Each is listed with how it was observed; none is omitted.`,
@@ -857,6 +875,11 @@ export interface ReportGroup {
 
 /** The §1 synthesis arithmetic over one group's rows is `tallyRows` (src/rates.ts). */
 export type ReportTally = Tally;
+
+/** « NA est inclus dans C », for every surface that prints the synthesis table. */
+export function naSubsetNote(t: ReportTally, lang: Lang): string {
+  return L[lang].naSubset(t.c + t.nc + t.manual);
+}
 
 /** The §1 « Total » row: the same arithmetic over every group. */
 export function reportTotals(groups: ReportGroup[]): ReportTally {
@@ -1144,7 +1167,7 @@ export interface SummaryModel {
     columns: readonly string[];
     /** The « Pages » column header — present only when the audit has pages in scope. */
     pagesColumn?: string;
-    rows: { icon: string; priority: string; criterion: string; occurrences: number; pages?: SummaryPages; fix: string }[];
+    rows: { icon: string; priority: string; criterion: string; occurrences: string; pages?: SummaryPages; fix: string }[];
     /** Under the table: why there is no URL at all, or why a page list may be incomplete. */
     pagesNote?: string;
     advisory?: string;
@@ -1214,7 +1237,12 @@ export function summaryModel(
     // of the summary into a paragraph. The count says there are more; §2 carries all of them.
     const fixes = readerFixes(m.normative, lang);
     const fix = (fixes[0] ?? "") + (fixes.length > 1 ? ` ${s.moreFixes(fixes.length - 1)}` : "");
-    if (!withPages) return { icon: m.icon, priority: s.sev[u.severity], criterion: u.label, occurrences: m.occurrences, fix };
+    const occurrences = m.reach ? s.globalShort : String(m.occurrences);
+    if (!withPages) return { icon: m.icon, priority: s.sev[u.severity], criterion: u.label, occurrences, fix };
+    if (m.reach) {
+      const pages: SummaryPages = { listed: [], more: 0, all: samplePages(resolver.pages).length, orphans: 0, approximate: false };
+      return { icon: m.icon, priority: s.sev[u.severity], criterion: u.label, occurrences, pages, fix };
+    }
     const found = occurrencesByPage(m.normative, resolver);
     // « Every page » is a finding in itself: the defect lives in something all pages share, and is
     // fixed once. Below four pages, naming them is as short as saying so. Every page OF THE
@@ -1230,7 +1258,7 @@ export function summaryModel(
       offPage: found.offPage,
       approximate: found.approximate && !all,
     };
-    return { icon: m.icon, priority: s.sev[u.severity], criterion: u.label, occurrences: m.occurrences, pages, fix };
+    return { icon: m.icon, priority: s.sev[u.severity], criterion: u.label, occurrences, pages, fix };
   });
   const pagesNote = !ncUnits.length ? undefined : !withPages ? s.noPagesNote : rows.some((r) => r.pages?.approximate) ? s.approximateNote : undefined;
 
@@ -1499,12 +1527,16 @@ function renderReaderUnit(u: PrdUnit, standard: StandardId, lang: Lang, resolver
   const s = L[lang];
   const m = auditorUnitModel(u, standard, lang);
   const out: string[] = [`#### ${m.icon} ${m.label}`, "", `**${m.criterion.label}** : ${m.criterion.value}`, ""];
-  out.push(`**${s.problem}** : ${readerMessages(m.normative, lang).map(mdText).join(" ; ")} (${s.occShort(m.occurrences)})`, "");
+  out.push(
+    `**${s.problem}** : ${m.reach ? m.statement : readerMessages(m.normative, lang).map(mdText).join(" ; ")}${m.reach ? "" : ` (${s.occShort(m.occurrences)})`}`,
+    "",
+  );
   // One picture of the defect, when the evidence tier drew one: it says more to this reader than
   // any selector. Every other crop hangs off its occurrence in the annex.
   const example = cropFor ? m.normative.map((f) => cropFor(f)).find((c) => c !== undefined) : undefined;
   if (example) out.push(`![${example.alt}](${example.href})`, "");
-  if (resolver.pages.length) {
+  if (m.reach) out.push(`**${s.pagesConcerned}** : ${m.reach}`, "");
+  else if (resolver.pages.length) {
     const { pages, offPage, approximate } = occurrencesByPage(m.normative, resolver);
     const total = samplePages(resolver.pages).length;
     const lines: string[] = [];
@@ -1548,23 +1580,12 @@ function readerFixes(findings: Finding[], lang: Lang): string[] {
 }
 
 /** The criteria ONE page fails, in the active standard's terms, with the occurrences behind each.
- *  Statuses come from `pageCriterionRows` — the per-page grid's own projection — so this list and
- *  the grid cannot disagree. */
-function pageFailingCriteria(r: AuditResult, page: PageResult, standard: StandardId, lang: Lang): { label: string; count: number }[] {
-  const normative = (fs: Finding[]) => fs.filter((f) => !f.advisory).length;
-  if (isCore(standard)) {
-    return pageCriterionRows(r, page, standard, lang)
-      .filter((row) => row.status === "NC")
-      .map((row) => ({
-        label: `${row.id} — ${scTitle(row.id, lang) ?? ""}`.trim(),
-        count: normative(page.criteria.find((c) => c.id === row.id)?.findings ?? []),
-      }));
-  }
-  const pack = loadPack(standard);
-  const byId = new Map(derivePackResults(pageView(r, page), standard, page.id).map((x) => [x.id, x]));
-  return pageCriterionRows(r, page, standard, lang)
-    .filter((row) => row.status === "NC")
-    .map((row) => ({ label: `${pack.name} ${row.label}`, count: normative(byId.get(row.id)?.findings ?? []) }));
+ *  The page sheet's own units, so this list, the sheet and the per-page grid cannot disagree. */
+function pageFailingCriteria(r: AuditResult, page: PageResult, standard: StandardId, lang: Lang): { label: string; count: string }[] {
+  return partitionUnits(prdUnits(pageView(r, page), standard, lang, page.id)).nc.map((u) => ({
+    label: u.label,
+    count: u.global ? globalStatement(u, lang) : L[lang].occShort(u.findings.filter((f) => !f.advisory).length),
+  }));
 }
 
 /** How many pages a reader block lists by URL before counting the rest. */
@@ -1787,7 +1808,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   out.push(`| **${s.total}** | **${tot.c}** | **${tot.nc}** | **${tot.na}** | **${tot.manual}** |`, "");
   // SAY THAT NA IS A SUBSET OF C: anyone adding the four columns would otherwise overshoot the
   // criterion count and conclude the grid is wrong.
-  out.push(`> ${s.naSubset(tot.c + tot.nc + tot.manual)}`, "");
+  out.push(`> ${naSubsetNote(tot, lang)}`, "");
 
   // 2. non-conformities by priority — the reader's block: problem, pages, fix. Built from the
   // SAME units `prd`/GitHub issues use, so a criterion here is exactly a backlog item.
@@ -1840,7 +1861,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
     // Pages the scan refused to record: a silently shorter deliverable reads as a complete one.
     if (r.scope.redirected?.length) out.push(...renderRedirected(r.scope.redirected, lang), "");
     for (const pg of derivedPages) {
-      const adv = pg.findings.filter((f) => f.advisory);
+      const adv = pageFindings(r, pg, opts.standard).recommendations;
       out.push("<details>", `<summary>${pageLabel(pg, lang)} — <code>${pg.url}</code> — ${pg.auth ? s.authYes : s.authNo}</summary>`, "");
       // THE PAGE'S OWN VERDICTS, not its raw findings: the criteria the per-page grid rules
       // non-conforming here, each with how many occurrences back it. Raw findings listed an
@@ -1873,7 +1894,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
         }
         out.push("", `![${s.screenshotAlt(pg.name)}](${href})`, "");
       }
-      for (const { label, count } of failing.slice(0, PER_PAGE_MAX)) out.push(`- ${label} (${s.occShort(count)})`);
+      for (const { label, count } of failing.slice(0, PER_PAGE_MAX)) out.push(`- ${label} (${count})`);
       // A cap that says nothing reads as a complete list.
       if (failing.length > PER_PAGE_MAX) out.push(`- _${s.perPageMore(failing.length - PER_PAGE_MAX, failing.length)}_`);
       out.push("", "</details>", "");
@@ -2041,19 +2062,20 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   if (derivedPages.length) {
     const table = renderPageRates(r, derivedPages, opts.standard, lang);
     ax.push(`## ${s.annexPagesTitle}`, "", ...table.slice(2));
-    // Standard-aware label: a pack deliverable speaks its own criteria, falling back to the WCAG
-    // success criterion for a finding no pack criterion claims. `loadPack` once, never per finding.
-    const pack = isCore(opts.standard) ? undefined : loadPack(opts.standard);
     for (const pg of derivedPages) {
-      const nc = pg.findings.filter((f) => !f.advisory);
-      const adv = pg.findings.filter((f) => f.advisory);
+      // The occurrences this page's own grid counts, under the criteria it counts them against.
+      const { occurrences: nc, recommendations: adv } = pageFindings(r, pg, opts.standard);
       ax.push("<details>", `<summary>${pg.name} — <code>${pg.url}</code> — ${pg.auth ? s.authYes : s.authNo}</summary>`, "");
       ax.push(`- ${nc.length} ${s.ncCount}${adv.length ? ` · ${adv.length} ${s.advCount}` : ""}`);
-      for (const f of nc.slice(0, PER_PAGE_MAX)) {
-        const crits = pack ? packCriteriaForFinding(pack, f) : [];
-        const label = crits.length ? crits.join(", ") : f.criteriaId;
-        ax.push(`  - [${label}] \`${f.selectorHint}\` — ${mdText(resolveMessage(f, lang))}`);
-      }
+      for (const { finding: f, criteria } of nc.slice(0, PER_PAGE_MAX))
+        ax.push(`  - [${criteria.join(", ")}] \`${f.selectorHint}\` — ${mdText(resolveMessage(f, lang))}`);
+      // What the engine saw against a success criterion this referential does not have: no criterion
+      // of the grid counts it, and it is not silenced either. Under its WCAG id.
+      const uncounted = pg.findings.filter(
+        (f) => pack5 && !f.advisory && !pack5.criteria.some((c) => c.id === f.criteriaId) && !packCriteriaForFinding(pack5, f).length,
+      );
+      for (const f of uncounted.slice(0, PER_PAGE_MAX))
+        ax.push(`  - [${f.criteriaId}] \`${f.selectorHint}\` — ${mdText(resolveMessage(f, lang))} (${s.offStandard})`);
       // A cap that says nothing reads as a complete list.
       if (nc.length > PER_PAGE_MAX) ax.push(`  - _${s.perPageMore(nc.length - PER_PAGE_MAX, nc.length)}_`);
       ax.push("", "</details>", "");
@@ -2121,8 +2143,23 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
     );
     ax.push(...collection.rows.map(row), "");
   }
+  // K. what was once reported and no longer is: never in a count above, never forgotten either.
+  ax.push(...renderRetired(retiredFindings(r, opts.standard), lang));
 
   return { report: out.join("\n"), annex: ax.join("\n"), reportFile, annexFile };
+}
+
+/** The annex's history of withdrawn findings (#244). Worklist-inert: table rows, no checkbox. */
+function renderRetired(retired: RetiredFinding[], lang: Lang): string[] {
+  if (!retired.length) return [];
+  const s = L[lang];
+  const out = ["", `## ${s.annexRetiredTitle}`, "", `> ${s.retiredNote}`, "", s.retiredHead, "|---|---|---|---|"];
+  for (const { finding: f, outcome, note } of retired)
+    out.push(
+      `| ${cell(f.criteriaId)} | \`${f.file}:${f.line}\` (\`${f.selectorHint.replace(/\|/g, "\\|")}\`) | ${cell(resolveMessage(f, lang))} | ${s.retiredOutcome[outcome]}${note ? ` — ${cell(note)}` : ""} |`,
+    );
+  out.push("");
+  return out;
 }
 
 /** The annex's route table: every route of `scope.routes`, sample first. Worklist-inert (no
@@ -2253,7 +2290,7 @@ export function renderReport(r: AuditResult, lang: Lang = "en", outDir?: string,
 /** A PACK report's criterion rows, grouped by theme. The pack twin of `reportGroups`, and
  *  extracted for the same reason: one projection of a status, consumed by every surface. */
 export function packReportGroups(r: AuditResult, pack: StandardPack, lang: Lang = "en"): ReportGroup[] {
-  const derived = derivePackResults(r, pack.key);
+  const derived = finalVerdicts(r, pack.key);
   const s = L[lang];
   const naReason = lang === "fr" ? "Rien de la nature de ce critère n'est présent dans le périmètre." : "Nothing of this criterion's kind is present in scope.";
   const provisionalNaReason =
@@ -2263,21 +2300,20 @@ export function packReportGroups(r: AuditResult, pack: StandardPack, lang: Lang 
   const byTheme = new Map<number, ReportRow[]>();
   for (const pr of derived) {
     const pc = pack.criteria.find((c) => c.id === pr.id)!;
-    const provisionalNa = isProvisionalJudgmentInapplicable(pr, pc);
     const row: ReportRow = {
       id: pr.id,
       // PLAIN, not the official title with its glossary links: `[image porteuse d'information](#…)`
       // points at anchors no report carries, and reads as markup in every grid and list.
       label: `${pack.name} ${pr.id} — ${packTitlePlain(pack, pc, lang)}`,
-      status: provisionalNa ? "manual" : pr.status,
+      status: pr.status,
       findings: pr.findings,
       ...(pr.decidedBy ? { decidedBy: pr.decidedBy } : {}),
       ...(pr.auditor ? { auditor: pr.auditor } : {}),
-      ...(pr.inapplicable && !provisionalNa ? { inapplicable: true } : {}),
+      ...(pr.inapplicable ? { inapplicable: true } : {}),
       ...(pr.refusals?.length ? { refusals: pr.refusals } : {}),
       // outOfScope / scopedOut criteria are "manual" with their own dedicated justification —
       // never mixed with the "nothing of that kind here" reason (see the manual section above).
-      ...(provisionalNa
+      ...(pr.provisional
         ? { justification: provisionalNaReason }
         : pr.outOfScope
           ? { justification: s.outOfScope }

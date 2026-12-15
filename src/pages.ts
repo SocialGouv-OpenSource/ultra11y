@@ -24,7 +24,7 @@
 import { findingId } from "./baseline.js";
 import { snapshotPageId } from "./snapshot.js";
 import { subjectsAbsent, subjectsForPackCriterion } from "./adjudicate-subjects.js";
-import { CORE, type StandardId, derivePackResults, getCriterion, isCore, isProvisionalJudgmentInapplicable, loadPack, themeName } from "./standards/index.js";
+import { CORE, type StandardId, finalVerdicts, getCriterion, isCore, loadPack, themeName } from "./standards/index.js";
 import type { AuditResult, CriterionResult, Finding, Lang, PageCoverage, PageResult, PageScope, Status, ScanRedirect } from "./types.js";
 import { automaticPassRate, conformanceRate, type Tally, tallyRows } from "./rates.js";
 import { isAdjudicated } from "./types.js";
@@ -624,6 +624,12 @@ export function humanMarkNote(lang: Lang): string {
   return L[lang].humanMark;
 }
 
+/** The status a grid cell SHOWS: « non applicable » for a criterion conforming for want of a
+ *  subject, which every count states apart (#244). Rates keep reading the status itself. */
+export function shownStatus(row: { status: Status; inapplicable?: boolean }): Status {
+  return row.status === "C" && row.inapplicable ? "NA" : row.status;
+}
+
 /** The mark a ruled conformity carries after its `C`: `*` for the agent, `†` for a human. */
 export function ruledMark(decidedBy: string | undefined, status: Status): string {
   if (status !== "C") return "";
@@ -860,7 +866,7 @@ export function pageView(result: AuditResult, page: PageResult): AuditResult {
  *
  *  Exported because the Markdown grid and the HTML report draw
  *  the same table: two copies of this loop is two chances to disagree about what a page's
- *  status IS. Every status still comes from `derivePackResults` over a `pageView`, never from a
+ *  status IS. Every status still comes from `finalVerdicts` over a `pageView`, never from a
  *  local re-derivation. */
 export function pageGridModel(result: AuditResult, derived: PageResult[], standard: StandardId, lang: Lang): PageGridModel {
   const status = new Map<string, Map<string, Status>>(); // rowId → pageId → status
@@ -888,12 +894,10 @@ export function pageGridModel(result: AuditResult, derived: PageResult[], standa
   const pack = loadPack(standard);
   const rows = pack.criteria.map((pc) => ({ id: pc.id, label: pc.id, group: `${pc.theme}. ${themeName(pack, pc.theme, lang) ?? ""}`.trim() }));
   for (const p of derived) {
-    for (const pc of derivePackResults(pageView(result, p), standard, p.id)) {
-      const criterion = pack.criteria.find((row) => row.id === pc.id);
-      const provisional = isProvisionalJudgmentInapplicable(pc, criterion);
-      put(pc.id, p.id, provisional ? "manual" : pc.status);
+    for (const pc of finalVerdicts(pageView(result, p), standard, p.id)) {
+      put(pc.id, p.id, pc.status);
       if (pc.decidedBy === "human") human.add(`${pc.id}|${p.id}`);
-      if (pc.inapplicable && !provisional) inapplicable.add(`${pc.id}|${p.id}`);
+      if (pc.inapplicable) inapplicable.add(`${pc.id}|${p.id}`);
     }
   }
   return { rows, status, human, inapplicable };
@@ -999,7 +1003,7 @@ export function renderPageGrid(result: AuditResult, pages: PageScope[], standard
       const st = status.get(row.id)?.get(p.id) ?? "manual";
       const mark = human.has(`${row.id}|${p.id}`) ? ruledMark("human", st) : "";
       if (mark) humanRuled = true;
-      return `${MARK[st]}${mark}`;
+      return `${MARK[shownStatus({ status: st, inapplicable: inapplicable.has(`${row.id}|${p.id}`) })]}${mark}`;
     });
     out.push(`| ${row.label} | ${cells.join(" | ")} |`);
   }

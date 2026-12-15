@@ -22,7 +22,7 @@ import { SCHEMA_VERSION } from "../types.js";
 import { conformityStatus } from "../conformity.js";
 import { automaticPassRate, tallyRows } from "../rates.js";
 import { packAutomatability } from "../adjudicate.js";
-import { derivePackResults, isProvisionalJudgmentInapplicable, packCriteriaForFinding } from "./derive.js";
+import { finalVerdicts, packCriteriaForFinding } from "./derive.js";
 import { CORE_KEY, loadPack } from "./registry.js";
 import { themeName, titlePlain, getCriterion, hasId } from "./pack.js";
 import { standardLabel } from "./index.js";
@@ -148,7 +148,7 @@ export function packRefLabel(pack: StandardPack, f: Finding): string {
 /**
  * Build the pack-keyed document from a core audit.
  *
- * Everything here is a re-keying of results already computed: `derivePackResults` folds the
+ * Everything here is a re-keying of results already computed: `finalVerdicts` folds the
  * SC verdicts onto the pack's criteria (and prefers an agent adjudication recorded at the
  * pack's own granularity over its own derivation, and folds in the pack's declarative-rule
  * findings), and `automaticPassRate` is the pass rate over the pack's own criteria rather
@@ -162,7 +162,7 @@ export function packAuditDocument(input: AuditResult | PackAuditResult, packKey:
   // idempotent, so the corruption cannot be reintroduced by the next unguarded reader either.
   const audit = unwrapAudit(input) as AuditResult;
   const pack = loadPack(packKey);
-  const derived = derivePackResults(audit, packKey);
+  const derived = finalVerdicts(audit, packKey);
   const provisionalNaReason =
     lang === "fr"
       ? "Aucun sujet détecté par le moteur ; l'IA doit confirmer la non-applicabilité de ce critère de jugement."
@@ -183,7 +183,6 @@ export function packAuditDocument(input: AuditResult | PackAuditResult, packKey:
   const seen = new Map<Finding, string[]>();
   const criteria: PackCriterionEntry[] = derived.map((d) => {
     const pc = getCriterion(pack, d.id);
-    const provisionalNa = isProvisionalJudgmentInapplicable(d, pc);
     for (const f of d.findings) (seen.get(f) ?? seen.set(f, []).get(f)!).push(d.id);
     return {
       id: d.id,
@@ -191,12 +190,12 @@ export function packAuditDocument(input: AuditResult | PackAuditResult, packKey:
       title: pc ? titlePlain(pack, pc, lang) : d.id,
       // Subject absence is evidence for adjudicating a judgment criterion, not a verdict.
       // Publish the same open row as the Markdown report, worklist and completeness gates.
-      status: provisionalNa ? "manual" : d.status,
+      status: d.status,
       findings: d.findings.map((f) => packFinding(f, [d.id])),
-      ...(provisionalNa ? { justification: provisionalNaReason } : d.justification ? { justification: d.justification } : {}),
-      ...(d.decidedBy && !provisionalNa ? { decidedBy: d.decidedBy } : {}),
-      ...(d.auditor && !provisionalNa ? { auditor: d.auditor } : {}),
-      ...(d.inapplicable && !provisionalNa ? { inapplicable: true } : {}),
+      ...(d.provisional ? { justification: provisionalNaReason } : d.justification ? { justification: d.justification } : {}),
+      ...(d.decidedBy ? { decidedBy: d.decidedBy } : {}),
+      ...(d.auditor ? { auditor: d.auditor } : {}),
+      ...(d.inapplicable ? { inapplicable: true } : {}),
       ...(d.refusals?.length ? { refusals: d.refusals } : {}),
       ...(pc?.automation ? { automation: pc.automation } : {}),
     };

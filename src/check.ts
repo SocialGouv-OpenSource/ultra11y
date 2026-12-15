@@ -10,23 +10,12 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { AuditResult, Lang } from "./types.js";
 import { automatability, hasSC } from "./wcag.js";
-import {
-  type StandardId,
-  type StandardPack,
-  CORE,
-  criterionCoverage,
-  getCriterion,
-  isCore,
-  loadPack,
-  hasId,
-  idCaptureSource,
-  derivePackResults,
-  isProvisionalJudgmentInapplicable,
-} from "./standards/index.js";
+import { type StandardId, type StandardPack, CORE, criterionCoverage, isCore, loadPack, hasId, idCaptureSource, finalVerdicts } from "./standards/index.js";
 import { buildWorklist, applyVerdicts, type VerifyItem, verifyGroundingInputs } from "./verify.js";
 import { groundItems } from "./grounding.js";
 import { isPagesReport, pageCriterionRows } from "./pages-report.js";
 import { conformityStatus } from "./conformity.js";
+import { consistencyIssues, isHtmlDocument, linearizeHtml } from "./consistency.js";
 import { conformanceRate, ratePct } from "./rates.js";
 import { attributePages, derivePages, pagesOf } from "./pages.js";
 import { PAGES_DIR } from "./snapshot.js";
@@ -99,8 +88,11 @@ export interface CheckOpts {
   audit?: AuditResult;
 }
 
-export function checkReport(md: string, standard: StandardId = "wcag", lang: Lang = "en", opts: CheckOpts = {}): CheckResult {
+export function checkReport(text: string, standard: StandardId = "wcag", lang: Lang = "en", opts: CheckOpts = {}): CheckResult {
   const issues: string[] = [];
+  // The HTML deliverable is read through the same gates, minus the §1–5 structure it never had.
+  const html = isHtmlDocument(text);
+  const md = html ? linearizeHtml(text) : text;
   const s = M[lang];
   const core = isCore(standard);
   const pack = core ? null : loadPack(standard);
@@ -135,7 +127,7 @@ export function checkReport(md: string, standard: StandardId = "wcag", lang: Lan
   const perPage = isPagesReport(md);
 
   // 1. required sections (language-agnostic: "## 1." … "## 5.")
-  if (!perPage) {
+  if (!perPage && !html) {
     for (let n = 1; n <= 5; n++) {
       if (!new RegExp(`^##\\s+${n}\\.`, "m").test(md)) issues.push(s.section(n));
     }
@@ -217,9 +209,9 @@ export function checkReport(md: string, standard: StandardId = "wcag", lang: Lan
   // or drops a real one. Only runs for a pack standard with an audit in hand.
   // Skipped for a per-page report: its NC set is per page, so comparing it to the SCOPE-WIDE
   // derivation would flag every criterion that fails on one page and not another.
-  if (!core && pack && opts.audit && !perPage) {
+  if (!core && pack && opts.audit && !perPage && !html) {
     const derivedNc = new Set(
-      derivePackResults(opts.audit, standard)
+      finalVerdicts(opts.audit, standard)
         .filter((r) => r.status === "NC")
         .map((r) => r.id),
     );
@@ -242,7 +234,7 @@ export function checkReport(md: string, standard: StandardId = "wcag", lang: Lan
   //     already separates that claim under its own heading;
   //   · treats an ABSENT `pagesAudited` as unknown, never as zero — an audit written
   //     before that field existed must not start failing.
-  if (opts.audit) {
+  if (opts.audit && !html) {
     const engineC = sectionBody(md, 3).split(/^###\s/m)[0] ?? "";
     const cItem = new RegExp(`^-\\s+(?:[A-Za-z]+\\s+)?(${idGrammar})\\s*—`, "gm");
     const scanned = hasScanEvidence(opts.audit);
@@ -258,6 +250,10 @@ export function checkReport(md: string, standard: StandardId = "wcag", lang: Lan
       }
     }
   }
+
+  // 7. consistency: what the document says twice, it says once. A grid status, a section title, a
+  // counter and the details under it are four readings of one verdict (src/consistency.ts).
+  issues.push(...consistencyIssues(text, standard, lang, opts.audit));
 
   return { ok: issues.length === 0, issues };
 }
@@ -661,19 +657,9 @@ export function checkDecided(
   opts: { allow?: UndecidedFile; pages?: boolean; allowStale?: boolean } = {},
 ): DecidedResult {
   const fr = lang === "fr";
-  const rows = isCore(standard)
-    ? audit.criteria.map((c) => ({ id: c.id, status: c.status, decidedBy: c.decidedBy }))
-    : (() => {
-        const activePack = loadPack(standard);
-        return derivePackResults(audit, standard).map((c) => ({
-          id: c.id,
-          // Subject absence is evidence for adjudicating a judgment criterion, not a verdict.
-          // `verify` and every report surface already keep this shape open; the completeness
-          // gate must ask the same question or it under-reports the residual work.
-          status: isProvisionalJudgmentInapplicable(c, getCriterion(activePack, c.id)) ? ("manual" as const) : c.status,
-          decidedBy: c.decidedBy,
-        }));
-      })();
+  // Subject absence is evidence for adjudicating a judgment criterion, not a verdict: the final
+  // projection keeps that shape open, and so does this count of the residual work.
+  const rows = finalVerdicts(audit, standard);
   const issues: string[] = [];
 
   const declared = new Map<string, UndecidedAllowance>();
@@ -853,14 +839,9 @@ export function checkRendered(audit: AuditResult, standard: StandardId = CORE, l
  *  fold `buildAdjudicationWorklist` applies — because a criterion needing a rendered DOM for
  *  any one of them needs one, full stop. */
 function renderingCriteriaOpen(audit: AuditResult, standard: StandardId): string[] {
-  if (isCore(standard)) {
-    return audit.criteria.filter((c) => c.status === "manual" && automatability(c.id) === "needs-rendering").map((c) => c.id);
-  }
-  const pack = loadPack(standard);
-  return derivePackResults(audit, standard)
-    .filter((pc) => pc.status === "manual")
-    .filter((pc) => (getCriterion(pack, pc.id)?.wcag ?? pc.scs).some((sc) => automatability(sc) === "needs-rendering"))
-    .map((pc) => pc.id);
+  return finalVerdicts(audit, standard)
+    .filter((v) => v.status === "manual" && v.scs.some((sc) => automatability(sc) === "needs-rendering"))
+    .map((v) => v.id);
 }
 
 /** Every page in scope, with the criteria still « to assess » on it — BEFORE any allowance is

@@ -156,7 +156,7 @@ describe("de-dupe keys never collide", () => {
 
 describe("advisory units stay out of the non-conformity channel", () => {
   const adv = F({ advisory: true, ruleId: "one-h1", criteriaId: "1.3.1" });
-  const r = audit({ findings: [adv], criteria: [C("1.3.1", "NC", [adv])] });
+  const r = audit({ findings: [adv], criteria: [C("1.3.1", "C", [adv])] });
 
   it("suffixes the title and labels it a recommendation", () => {
     const [t] = buildTickets(r, opts("criterion")).tickets;
