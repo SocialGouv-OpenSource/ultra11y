@@ -74,6 +74,13 @@ $ENGINE verify --manual --in "$RUN/audit-latest.json" --out "$RUN" --json
 #    refusal, audit left untouched). A `manual` verdict (undecidable) is not a refusal.
 $ENGINE verify --apply "$RUN/ADJUDICATE.verdicts.json" --in "$RUN/audit-latest.json" --out "$RUN" --json
 
+# 4b. JUDGE — freeze the draft, have ANOTHER session fill `entries[].decisions` in JUDGE.todo.json,
+#     then fold. Exit 0: every expected entry has a usable answer. Exit 1: partial (the audit is
+#     still written, `notJudged[]` names the entries), or the file is about another draft
+#     (`refused`, nothing written). Run --judge again to resume.
+$ENGINE verify --judge --in "$RUN/audit-latest.json" --standard rgaa --out "$RUN" --json
+$ENGINE verify --apply "$RUN/JUDGE.todo.json" --in "$RUN/audit-first-draft.json" --out "$RUN" --json
+
 # 5. REPORT — deterministic rendering of the adjudicated audit.
 $ENGINE report --in "$RUN/audit-latest.json" --out audits --standard rgaa --lang fr
 
@@ -87,7 +94,7 @@ chacun est refusé nommément, et l’exécution s’arrête. C’est ce qui ren
 
 **En CI, le bot `rgaa-audit` d’iterion exécute ce pipeline pour vous**, avec des agents en lecture
 seule à l’étape 3 et une passe de contre-vérification après elle (voir `references/ci.md`). Dans tous
-les cas, les étapes 1, 2, 4, 5 et 6 restent déterministes, et seule l’étape 3 fait intervenir un modèle.
+les cas, les étapes 1, 2, 4, 5 et 6 restent déterministes, et seules les étapes 3 et 4b font intervenir un modèle.
 
 ## La boucle sous forme de données — `orchestrate --manifest`
 
@@ -106,7 +113,7 @@ engine, standard?, placeholders[], phases[], steps[] }`. Chaque étape porte :
   écrit est littéralement ce que la suivante lit ;
 - étapes moteur : `command` (une ligne shell) et `argv` (`["node", <engine>, …]`), plus `exit` —
   ce que `0`, `1` et `2` signifient pour cette étape (le tableau ci-dessous, par étape) ;
-- étapes de jugement : `role` (`adjudicator` | `refuter`), `contract` (le contrat de dispatch
+- étapes de jugement : `role` (`adjudicator` | `judge` | `refuter`), `contract` (le contrat de dispatch
   qu’`orchestrate` écrit sous `orchestration/agents/`), `worklist`, `items`, `batches` (les ids d’items
   que traite chaque sous-agent) et `schema` (le fragment structuré qu’un lot renvoie quand il est
   distribué ; le chemin séquentiel remplit la liste de travail sur place) ; plus, pour les mêmes lots
@@ -302,8 +309,8 @@ Une cellule :
 | `evidence` | `required`, `available`, `missing` (noms de preuves), `files` (fichiers derrière `available`), `captures` (identité `sha256:` des captures) |
 | `reasons` | pourquoi le test n’est pas entièrement exécuté : `{ code, artefact?, file?, detail?, page?, state? }` |
 | `occurrences` | les `findingId` qui font échouer ce test précis |
-| `firstVerdict` | `{ status, by? }` : ce qui a été proposé avant un refus, un retrait ou une confirmation manquante |
-| `secondReading` | `{ status: "not-done" }` : aucune seconde lecture n’est encore enregistrée |
+| `firstVerdict` | `{ status, by? }` : ce qui a été proposé avant un refus, un retrait, une confirmation manquante ou un jugement contraire |
+| `secondReading` | `{ status, reason? }` : `confirmed`, `revised`, `undecided` (examiné, sans conclusion), `not-judged` (attendu, sans réponse exploitable) ou `not-done` (hors de la seconde lecture, ou statué à nouveau depuis) |
 | `verdict` | `{ status, by?, justification? }` : le statut publié du **critère** sur cette page et cet état |
 
 L’`id` ne contient rien de ce qui a été trouvé : il reste le même après une nouvelle capture ou un
@@ -318,7 +325,10 @@ changement de verdict. Pour savoir si les preuves ont changé, comparez `evidenc
 
 `summary` donne `criteria`, `tests` et `cells` sous la forme `{ executed, partial, notExecuted,
 error, total }`, `total` étant toujours le dénominateur, puis `withoutSubject`,
-`states: { expected, captured }`, `firstVerdicts`, `secondReading: { done, total }` et `verdicts`. Un
+`states: { expected, captured }`, `firstVerdicts`, `secondReading: { done, total, confirmed,
+revised, undecided, notJudged, added }` et `verdicts`. `reading`, présent quand une seconde lecture a eu
+lieu, en donne le manifeste, l’état (`complete` ou `partial`), le périmètre, le juge déclaré et les
+écarts (`changes`). Un
 critère ou un test regroupé n’est `executed` que si toutes ses cellules le sont. `pages.json` porte le
 même `testRecord`, et chaque page ses comptes sous `tests`, états compris.
 

@@ -357,7 +357,11 @@ export function verdictRefusals(base: EvidenceBase, standard: StandardId, claim:
   // to, where it holds back the tests that need it and no other. An NA is asked for it too: what
   // such a state holds is precisely what nobody knows.
   const scope = claim.page === undefined ? base.pages : [at(claim.page) ?? blank(claim.page)];
+  // …and the document of every one of them is asked for whatever the test needs: a C says something
+  // of a declared state too, and nobody has seen that one (the engine's own C is refused there).
   const asked = new Set(scope.filter((e) => claim.page !== undefined || verdict === "NA" || e.status !== "missing" || !at(e.parent)));
+  for (const e of base.pages)
+    if (e.status === "missing" && e.parent !== undefined && at(e.parent) && (claim.page === undefined || e.parent === claim.page)) asked.add(e);
   for (const c of cited) {
     const e = at(c.page);
     if (e && claim.page === undefined) asked.add(e);

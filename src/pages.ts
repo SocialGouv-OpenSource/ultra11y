@@ -824,6 +824,8 @@ function adjudicationOnPage(
     }
     if (c.status === "C" && absentHere(c.id)) return [{ ...c, status: "NA" as const, justification: NOTHING_ON_THIS_PAGE }];
     if (c.status !== "NC") return [c];
+    // What is missing from the whole site is missing here too.
+    if (c.siteWide) return [c];
     const findings = c.findings.filter(onPage);
     if (findings.some((f) => !f.advisory)) return [{ ...c, findings }];
     // The same exception for an NC ruled elsewhere: the adjudicator ruled the criterion over

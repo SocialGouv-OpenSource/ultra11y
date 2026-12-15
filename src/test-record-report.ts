@@ -10,11 +10,13 @@ import type { Block, Cell, Column, Run } from "./html.js";
 import { mdText } from "./md.js";
 import { type StandardId, isCore, loadPack } from "./standards/index.js";
 import {
+  type CellReading,
   type CellReason,
   type CellReasonCode,
   type CellVerdict,
   type ExecutionCounts,
   type ExecutionStatus,
+  type ReadingRecord,
   SOURCES_STATE,
   isWithoutSubject,
   type StateRecord,
@@ -25,6 +27,8 @@ import {
 } from "./test-record.js";
 import type { DecidedBy, Lang, Status } from "./types.js";
 import { causeLabel } from "./verdict-support.js";
+
+type ReadingScope = NonNullable<ReadingRecord["scope"]>;
 
 const L = {
   fr: {
@@ -48,8 +52,25 @@ const L = {
     second: "Seconde lecture",
     final: "Statut publié",
     tally: (t: Record<Status, number>) => `${t.C} C · ${t.NC} NC · ${t.NA} NA · ${t.manual} à évaluer`,
-    secondTally: (done: number, total: number) => (done ? `${done}/${total} critères relus` : `non faite (0/${total} critères)`),
-    notDone: "non faite",
+    secondTally: (s: TestRecordSummary["secondReading"]) =>
+      s.done + s.notJudged
+        ? `${s.done}/${s.total} critères jugés : ${s.confirmed} confirmé(s), ${s.revised} révisé(s), ${s.undecided} sans conclusion ; ${s.notJudged} sans réponse exploitable ; ${s.added} constat(s) ajouté(s)`
+        : `non faite (0/${s.total} critères)`,
+    reading: { "not-done": "non faite", "not-judged": "non jugé", confirmed: "confirmé", revised: "révisé", undecided: "sans conclusion" } as Record<
+      CellReading["status"],
+      string
+    >,
+    partialReading: (n: number) => `Seconde lecture partielle : ${n} critère(s) attendu(s) n'ont pas de réponse exploitable.`,
+    completeReading: "Seconde lecture complète : chaque critère attendu a reçu une réponse.",
+    scopedReading: (expected: number, total: number, s: ReadingScope) =>
+      `Elle est limitée à ${expected} critère(s) sur ${total}${s.since ? `, ceux que touche le diff depuis \`${s.since}\`` : s.changed !== undefined ? ", ceux que touche le diff" : ""}${s.pages ? `, sur ${s.pages.length} page(s)` : ""} : elle ne dit rien du reste du site.`,
+    readingNote:
+      "Le premier jet et son jugement restent enregistrés tous les deux. Une relecture, même complète, n'est ni une preuve de conformité ni une validation humaine ; le juge est déclaré par celui qui a lancé la relecture, sans vérification. Les recommandations ne sont pas relues.",
+    outdated: (ids: string) => `Statués à nouveau depuis, donc non relus : ${ids}`,
+    differences: "Écarts entre le premier jet et la seconde lecture",
+    changeColumns: ["Critère", "Décision", "Premier jet", "Après jugement", "Constats", "Motif"],
+    moved: (out: number, added: number) => [out ? `${out} contesté(s)` : "", added ? `${added} ajouté(s)` : ""].filter(Boolean).join(", "),
+    kept: { engine: "non-conformité établie par le moteur, maintenue", human: "verdict humain, maintenu" },
     toExamine: "À examiner en premier",
     nc: (n: number, open: string[]) =>
       `${n} critère(s) non conforme(s)${open.length ? ` ; la non-conformité est établie, mais d'autres tests restent ouverts pour ${open.map((x) => `\`${x}\``).join(", ")}` : ""}`,
@@ -109,8 +130,25 @@ const L = {
     second: "Second reading",
     final: "Published status",
     tally: (t: Record<Status, number>) => `${t.C} C · ${t.NC} NC · ${t.NA} NA · ${t.manual} to assess`,
-    secondTally: (done: number, total: number) => (done ? `${done}/${total} criteria read again` : `not done (0/${total} criteria)`),
-    notDone: "not done",
+    secondTally: (s: TestRecordSummary["secondReading"]) =>
+      s.done + s.notJudged
+        ? `${s.done}/${s.total} criteria judged: ${s.confirmed} confirmed, ${s.revised} revised, ${s.undecided} with no conclusion; ${s.notJudged} with no usable answer; ${s.added} finding(s) added`
+        : `not done (0/${s.total} criteria)`,
+    reading: { "not-done": "not done", "not-judged": "not judged", confirmed: "confirmed", revised: "revised", undecided: "no conclusion" } as Record<
+      CellReading["status"],
+      string
+    >,
+    partialReading: (n: number) => `Partial second reading: ${n} expected criterion(ia) have no usable answer.`,
+    completeReading: "Complete second reading: every expected criterion got an answer.",
+    scopedReading: (expected: number, total: number, s: ReadingScope) =>
+      `It is limited to ${expected} criterion(ia) of ${total}${s.since ? `, those the diff since \`${s.since}\` reaches` : s.changed !== undefined ? ", those the diff reaches" : ""}${s.pages ? `, on ${s.pages.length} page(s)` : ""}: it says nothing of the rest of the site.`,
+    readingNote:
+      "The first draft and its judgment both stay on record. A reading, even a complete one, is neither evidence of conformity nor a human validation; the judge is declared by whoever ran the reading, and not verified. Recommendations are not read again.",
+    outdated: (ids: string) => `Ruled again since, so not read: ${ids}`,
+    differences: "Differences between the first draft and the second reading",
+    changeColumns: ["Criterion", "Decision", "First draft", "After judgment", "Findings", "Reason"],
+    moved: (out: number, added: number) => [out ? `${out} contested` : "", added ? `${added} added` : ""].filter(Boolean).join(", "),
+    kept: { engine: "non-conformity proven by the engine, upheld", human: "human verdict, upheld" },
     toExamine: "To examine first",
     nc: (n: number, open: string[]) =>
       `${n} non-conforming criterion(ia)${open.length ? `; the non-conformity is established, but other tests are still open for ${open.map((x) => `\`${x}\``).join(", ")}` : ""}`,
@@ -157,6 +195,12 @@ type Strings = (typeof L)[Lang];
  *  sheet. `check` reads it back (src/consistency.ts). */
 export function testRecordLine(summary: Pick<TestRecordSummary, "cells" | "withoutSubject">, lang: Lang): string {
   return L[lang].line(summary.cells, summary.withoutSubject);
+}
+
+/** What became of the second reading, for the command line. Nothing when nobody read again. */
+export function secondReadingLine(record: TestRecord, lang: Lang): string | undefined {
+  const t = L[lang];
+  return record.reading && `${t.second}${t.sep}${t.secondTally(record.summary.secondReading)}. ${readingLines(record.reading, t)[0]}`;
 }
 
 /** The export beside the report. */
@@ -227,6 +271,7 @@ function grouped(cells: readonly TestCell[]): TestCell[][] {
       c.firstVerdict,
       c.verdict.status,
       c.verdict.by,
+      c.secondReading.status,
       statusOf(c),
     ]);
     const same = groups.get(key);
@@ -255,7 +300,7 @@ function rowOf(group: readonly TestCell[], lang: Lang): string[] {
     evidence.join(" ; ") || "—",
     reasonsText(c.reasons, lang) || (isWithoutSubject(c) ? t.noSubject : "—"),
     signed(c.firstVerdict, t),
-    t.notDone,
+    t.reading[c.secondReading.status],
     `${signed(c.verdict, t)}${nc}`,
   ];
 }
@@ -331,9 +376,28 @@ const levelRows = (s: TestRecordSummary, t: Strings): (string | number)[][] => [
 
 const stageItems = (s: TestRecordSummary, t: Strings): [string, string][] => [
   [t.first, t.tally(s.firstVerdicts)],
-  [t.second, t.secondTally(s.secondReading.done, s.secondReading.total)],
+  [t.second, t.secondTally(s.secondReading)],
   [t.final, t.tally(s.verdicts)],
 ];
+
+/** What the second reading covers and what it does not, one sentence each. */
+const readingLines = (r: ReadingRecord, t: Strings): string[] => [
+  r.status === "complete" ? t.completeReading : t.partialReading(r.criteria.notJudged),
+  ...(r.scope || r.criteria.expected < r.criteria.standard ? [t.scopedReading(r.criteria.expected, r.criteria.standard, r.scope ?? {})] : []),
+  ...(r.outdated.length ? [t.outdated(r.outdated.map((x) => `\`${x}\``).join(", "))] : []),
+  t.readingNote,
+];
+
+/** Its differences: the first draft beside what the judgment left. A confirmation is not one. */
+const changeRows = (r: ReadingRecord, t: Strings): string[][] =>
+  r.changes.map((c) => [
+    c.criterion,
+    t.reading[c.outcome],
+    signed(c.first, t),
+    t.verdict[c.result],
+    t.moved(c.contested, c.added) || "—",
+    [c.kept ? t.kept[c.kept] : "", c.reason ?? ""].filter(Boolean).join(" — ") || "—",
+  ]);
 
 const denominator = (record: TestRecord, t: Strings): string =>
   t.denominator(
@@ -349,7 +413,7 @@ const criterionRows = (record: TestRecord, t: Strings): (string | number)[][] =>
     ...countCells(c.cells),
     c.methods.map((m) => t.method[m]).join(", ") || "—",
     signed(c.firstVerdict, t),
-    t.notDone,
+    t.reading[c.secondReading.status],
     signed(c.verdict, t),
   ]);
 };
@@ -384,6 +448,13 @@ export function testRecordSection(record: TestRecord, lang: Lang, annex: string)
     "",
     ...stageItems(s, t).map(([label, value]) => `- **${label}**${t.sep}${value}`),
     "",
+    ...(record.reading
+      ? [
+          `> ${readingLines(record.reading, t).map(mdText).join(" ")}`,
+          "",
+          ...(record.reading.changes.length ? [`${t.differences}${t.sep}${record.reading.changes.length} — [${t.detail}](./${annex}#second-reading)`, ""] : []),
+        ]
+      : []),
     `### ${t.toExamine}`,
     "",
   ];
@@ -437,6 +508,9 @@ export function testRecordAnnex(record: TestRecord, lang: Lang, outDir?: string)
     `> ${t.annexIntro}`,
     "",
     ...table(criterionColumns(t), criterionRows(record, t)),
+    ...(record.reading?.changes.length
+      ? ['<a id="second-reading"></a>', `### ${t.differences}`, "", ...table(t.changeColumns, changeRows(record.reading, t))]
+      : []),
     ...table(
       stateColumns(t),
       record.states.map((s) => stateCells(s, t)),
@@ -521,6 +595,12 @@ export function testRecordBlocks(record: TestRecord, lang: Lang, rows: boolean):
     { kind: "note", tone: "info", runs: runs(`${denominator(record, t)} ${t.note}`) },
     { kind: "heading", level: 3, text: t.stages },
     { kind: "list", items: stageItems(s, t).map(([label, value]) => [{ text: `${label}${t.sep}`, strong: true }, { text: value }]) },
+    ...(record.reading
+      ? [{ kind: "note", tone: record.reading.status === "complete" ? "info" : "warn", runs: runs(readingLines(record.reading, t).join(" ")) } as Block]
+      : []),
+    ...(rows && record.reading?.changes.length
+      ? [{ kind: "details", summary: t.differences, blocks: [htmlTable(t.differences, t.changeColumns, changeRows(record.reading, t))] } as Block]
+      : []),
     { kind: "heading", level: 3, text: t.toExamine },
     items.length ? { kind: "list", items } : { kind: "para", runs: [{ text: t.nothing }] },
     ...(rows

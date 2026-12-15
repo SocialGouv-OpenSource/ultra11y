@@ -15,7 +15,7 @@
 //
 //   execution       was the test carried out, whole, here?
 //   firstVerdict    what was proposed before any refusal or withdrawal;
-//   secondReading   what an independent review made of it: « not done » until #278 records one;
+//   secondReading   what an independent judge made of it (#278), « not done » without one;
 //   verdict         the criterion's status on that page and state, as the grids publish it.
 //
 // WHAT COUNTS AS EXECUTED. The evidence the test needs is there, whole, AND something settled the
@@ -39,9 +39,13 @@ import type {
   CollectionStatus,
   CriterionCitation,
   DecidedBy,
+  EarlierVerdict,
   Finding,
+  JudgeDecision,
   PageCoverage,
   PageResult,
+  SecondReading,
+  SecondReadingEntry,
   Status,
   VerdictRefusal,
   VerdictRefusalCause,
@@ -85,9 +89,12 @@ export interface CellVerdict {
   by?: DecidedBy;
 }
 
-/** The second reading. One value until #278 records its decisions. */
-export interface SecondReading {
-  status: "not-done";
+/** What the second reading (src/second-reading.ts) made of it. `not-done`: nobody read it again, or
+ *  the status changed since. `not-judged`: it was expected, and no usable answer came. `undecided`:
+ *  it was examined and not settled, or what the judge proposed could not stand. */
+export interface CellReading {
+  status: "not-done" | "not-judged" | JudgeDecision["decision"];
+  reason?: string;
 }
 
 /** One test, on one page, in one state. */
@@ -122,7 +129,7 @@ export interface TestCell {
   /** The occurrences that fail THIS test here, by finding id. */
   occurrences: string[];
   firstVerdict: CellVerdict;
-  secondReading: SecondReading;
+  secondReading: CellReading;
   /** The status of the CRITERION on this page and state: a non-conformity may come from a sibling
    *  test, which `occurrences` tells apart. */
   verdict: CellVerdict & { justification?: string };
@@ -146,7 +153,7 @@ export interface CriterionRecord {
   /** What the engine's tables say can reach it (src/coverage-matrix.ts): a capability, not a fact. */
   reachableBy: EvidenceSource[];
   firstVerdict: CellVerdict;
-  secondReading: SecondReading;
+  secondReading: CellReading;
   /** The run-wide status, the one the criteria grid states. */
   verdict: CellVerdict & { justification?: string };
   occurrences: number;
@@ -178,8 +185,30 @@ export interface TestRecordSummary {
   states: { expected: number; captured: number };
   /** Over the criteria of the standard. `decided` + `open` = the total. */
   firstVerdicts: Record<Status, number>;
-  secondReading: { done: number; total: number };
+  /** `done`: the criteria a judge answered for, whatever the answer. It says nothing of conformity. */
+  secondReading: { done: number; total: number; confirmed: number; revised: number; undecided: number; notJudged: number; added: number };
   verdicts: Record<Status, number>;
+}
+
+/** What the second reading changed, left open or never answered: the first draft beside the result. */
+export interface ReadingChange {
+  criterion: string;
+  outcome: Exclude<SecondReadingEntry["outcome"], "confirmed">;
+  first: CellVerdict;
+  /** The status the reading left. */
+  result: Status;
+  /** Findings of the first draft the judge withdrew or corrected. */
+  contested: number;
+  added: number;
+  kept?: SecondReadingEntry["kept"];
+  reason?: string;
+}
+
+/** The second reading of the whole run. */
+export interface ReadingRecord extends Pick<SecondReading, "manifest" | "status" | "judge" | "scope" | "criteria" | "cells" | "findings" | "issues"> {
+  changes: ReadingChange[];
+  /** The criteria ruled again since: what was read is not what is published. */
+  outdated: string[];
 }
 
 export interface TestRecord {
@@ -189,6 +218,8 @@ export interface TestRecord {
   version: string;
   date: string;
   summary: TestRecordSummary;
+  /** Absent when nobody read the first draft again, and from a page's own record. */
+  reading?: ReadingRecord;
   criteria: CriterionRecord[];
   states: StateRecord[];
   cells: TestCell[];
@@ -199,7 +230,86 @@ export const isWithoutSubject = (c: TestCell): boolean =>
   c.execution === "executed" && (c.verdict.status === "NA" || (c.verdict.status === "manual" && c.firstVerdict.status === "NA"));
 
 export const SOURCES_STATE = "sources";
-const NOT_READ: SecondReading = { status: "not-done" };
+const NOT_READ: CellReading = { status: "not-done" };
+
+/** The part of a cell id after `@`: its page and state. */
+export const placeIdOf = (cell: string): string => cell.slice(cell.indexOf("@") + 1);
+
+/** The references that name one cell, its own id first: `rgaa:11.1.1@contact:initial`, `rgaa:11.1.1@*`,
+ *  `rgaa:11.1.*@contact:initial`, `rgaa:11.1.*@*`. */
+export function refsOf(cell: string): string[] {
+  const place = placeIdOf(cell);
+  const test = cell.slice(0, cell.indexOf("@"));
+  const all = `${test.slice(0, test.lastIndexOf("."))}.*`;
+  return [cell, `${test}@*`, `${all}@${place}`, `${all}@*`];
+}
+
+/** Which of these name a cell, read off an index: a judge may spell out every cell of a large run. */
+export function namingCell<T extends { cells: readonly string[] }>(decisions: readonly T[]): (cell: string) => T[] {
+  const by = new Map<string, Set<T>>();
+  for (const d of decisions) for (const ref of d.cells) by.set(ref, (by.get(ref) ?? new Set()).add(d));
+  return (cell) => [...new Set(refsOf(cell).flatMap((ref) => [...(by.get(ref) ?? [])]))];
+}
+
+/** The second reading of one criterion, ready to be asked cell by cell. */
+interface Reading {
+  entry: SecondReadingEntry;
+  places: ReadonlySet<string>;
+  /** It still speaks of the published status. */
+  current: boolean;
+  naming: (cell: string) => JudgeDecision[];
+}
+
+function readingsOf(audit: AuditResult, standard: StandardId, published: ReadonlyMap<string, Status>): Map<string, Reading> {
+  const r = audit.secondReading?.standard === standard ? audit.secondReading : undefined;
+  const places = new Set(r?.places);
+  return new Map(
+    (r?.entries ?? []).map((entry) => [
+      entry.criterion,
+      { entry, places, current: entry.result === published.get(entry.criterion), naming: namingCell(entry.decisions) },
+    ]),
+  );
+}
+
+const because = (status: CellReading["status"], reason: string | undefined): CellReading => ({ status, ...(reason ? { reason } : {}) });
+
+/** A criterion's answer as one status, and why. */
+function readingStatus(entry: SecondReadingEntry): CellReading {
+  if (entry.outcome === "not-judged") return because("not-judged", entry.issues?.join(" ; "));
+  return because(entry.outcome, [...new Set(entry.decisions.map((d) => d.reason))].join(" "));
+}
+
+/** The same for one cell. */
+function cellReading(read: Reading | undefined, place: string, cell: string): CellReading {
+  if (!read?.current || !read.places.has(place)) return NOT_READ;
+  const { entry } = read;
+  if (entry.outcome === "not-judged") return readingStatus(entry);
+  const d = read.naming(cell)[0];
+  if (!d) return NOT_READ;
+  // What the judge proposed and the evidence, the engine or a human kept from standing is not settled.
+  const held = entry.outcome === "undecided" && (entry.kept !== undefined || entry.refusals !== undefined);
+  return because(d.decision === "revised" && held ? "undecided" : d.decision, d.reason);
+}
+
+/** What the first draft stated of a criterion, or of it in one place, when the audit kept it. */
+function draftVerdict(
+  audit: AuditResult,
+  standard: StandardId,
+  criterion: string,
+  at: { place: string; page?: string } | undefined,
+  read: Reading | undefined,
+): CellVerdict | undefined {
+  const first = read?.entry.first;
+  if (first && (!at || read!.places.has(at.place)))
+    return (
+      (at && (first.placesProposed?.[at.place] ?? first.places?.[at.place])) ??
+      (at ? undefined : first.proposed) ?? { status: first.status, ...(first.by ? { by: first.by } : {}) }
+    );
+  const draft = recordedRuling(audit, standard, criterion)?.earlier?.[0];
+  if (!draft) return undefined;
+  const status = (at?.page !== undefined ? draft.pages?.[at.page]?.status : undefined) ?? draft.status;
+  return { status, ...(draft.decidedBy ? { by: draft.decidedBy } : {}) };
+}
 
 /** The evidence is there and cannot be used, or the instrument stopped: to be run again. Every
  *  other reason says nobody produced it. */
@@ -248,7 +358,11 @@ interface Locus {
   seen?: ReadonlySet<string>;
 }
 
-const recordedRuling = (audit: AuditResult, standard: StandardId, id: string): (Ruling & { pages?: Record<string, Ruling> }) | undefined =>
+const recordedRuling = (
+  audit: AuditResult,
+  standard: StandardId,
+  id: string,
+): (Ruling & { pages?: Record<string, Ruling>; earlier?: EarlierVerdict[] }) | undefined =>
   isCore(standard)
     ? audit.criteria.find((c) => c.id === id && isAdjudicated(c.decidedBy))
     : audit.packAdjudication?.standard === standard
@@ -399,7 +513,15 @@ function contractOf(standard: StandardId, criterion: string, tests: string[]): C
 const dirOf = (page: string): string => `${PAGES_DIR}/${page}`;
 
 /** Every test of one criterion, in one state. */
-function cellsOf(audit: AuditResult, standard: StandardId, criterion: string, at: Locus, ran: ReadonlySet<string>, docRules: Set<string>): TestCell[] {
+function cellsOf(
+  audit: AuditResult,
+  standard: StandardId,
+  criterion: string,
+  at: Locus,
+  ran: ReadonlySet<string>,
+  docRules: Set<string>,
+  read: Reading | undefined,
+): TestCell[] {
   const { entry, sources } = at;
   const page = sources ? undefined : entry.page;
   const tests = testsOf(standard, criterion);
@@ -429,6 +551,7 @@ function cellsOf(audit: AuditResult, standard: StandardId, criterion: string, at
     decidedBy: by,
     ...(page !== undefined && !absent ? { harvested: new Set([page]) } : {}),
   };
+  const draft = draftVerdict(audit, standard, criterion, { place: at.key, ...(page !== undefined ? { page } : {}) }, read) ?? first;
   const beyond = clears && humanlySupported(claim);
   const refused = clears && (sources || at.diagnosed) ? verdictRefusals({ audit, pages: sources ? [] : [entry] }, standard, claim) : [];
   // …and the engine's own: conclusive by construction, or for want of a subject.
@@ -514,8 +637,8 @@ function cellsOf(audit: AuditResult, standard: StandardId, criterion: string, at
       evidence: { ...gaps.held, missing: gaps.missing },
       reasons,
       occurrences: failing.map(findingId),
-      firstVerdict: first,
-      secondReading: NOT_READ,
+      firstVerdict: draft,
+      secondReading: cellReading(read, at.key, `${standard}:${test}@${at.key}`),
       verdict,
     };
   });
@@ -571,6 +694,39 @@ function evidenceOn(
   };
 }
 
+function readingRecord(audit: AuditResult, standard: StandardId, now: ReadonlyMap<string, Status>): ReadingRecord | undefined {
+  const r = audit.secondReading;
+  if (r?.standard !== standard) return undefined;
+  const { manifest, status, judge, scope, criteria, cells, findings, issues } = r;
+  return {
+    manifest,
+    status,
+    ...(judge ? { judge } : {}),
+    ...(scope ? { scope } : {}),
+    criteria,
+    cells,
+    findings,
+    ...(issues ? { issues } : {}),
+    changes: r.entries.flatMap(({ outcome, ...e }) => {
+      if (outcome === "confirmed") return [];
+      const { reason } = readingStatus({ outcome, ...e });
+      return [
+        {
+          criterion: e.criterion,
+          outcome,
+          first: { status: e.first.status, ...(e.first.by ? { by: e.first.by } : {}) },
+          result: e.result,
+          contested: e.decisions.reduce((n, d) => n + (d.decision === "revised" ? d.findings.length : 0), 0),
+          added: e.added?.length ?? 0,
+          ...(e.kept ? { kept: e.kept } : {}),
+          ...(reason ? { reason } : {}),
+        },
+      ];
+    }),
+    outdated: r.entries.filter((e) => now.get(e.criterion) !== e.result).map((e) => e.criterion),
+  };
+}
+
 // ---- the record -------------------------------------------------------------------------------
 
 /** The whole record, or one page's (`page`, with the states that are its own). */
@@ -579,6 +735,9 @@ export function testRecord(audit: AuditResult, standard: StandardId, page?: Page
   attributePages(audit, pagesOf(audit));
   const loci = lociOf(audit, standard, page);
   const verdicts = new Map((page ? finalVerdicts(pageView(audit, page), standard, page.id) : finalVerdicts(audit, standard)).map((v) => [v.id, v]));
+  // A second reading speaks of the run-wide status, whichever page is looked at.
+  const runWide = new Map((page ? finalVerdicts(audit, standard) : [...verdicts.values()]).map((v) => [v.id, shownStatus(v)]));
+  const readings = readingsOf(audit, standard, runWide);
   const matrix = coverageMatrix(standard);
   const docRules = docSignalRuleIds();
   const perCriterion = matrix.map(({ id, sources }) => {
@@ -586,7 +745,7 @@ export function testRecord(audit: AuditResult, standard: StandardId, page?: Page
     const rules = testsOf(standard, id).flatMap(contract.rulesOf);
     // A rule no page ran is an instrument this run does not own: it did not act anywhere.
     const ran = new Set(rules.filter((r) => loci.some((l) => l.coverage && ruleRanOn(r, l.coverage, contract.scs, docRules))));
-    return { id, sources, cells: loci.flatMap((l) => cellsOf(audit, standard, id, l, ran, docRules)) };
+    return { id, sources, cells: loci.flatMap((l) => cellsOf(audit, standard, id, l, ran, docRules, readings.get(id))) };
   });
   const cells = perCriterion.flatMap((c) => c.cells);
 
@@ -594,14 +753,16 @@ export function testRecord(audit: AuditResult, standard: StandardId, page?: Page
     const counts = countExecutions(own.map((c) => c.execution));
     const v = verdicts.get(id);
     const verdict = withReason(v);
+    const read = readings.get(id);
+    const first = firstVerdict(audit, standard, v, id, page?.id);
     return {
       id,
       execution: aggregateExecution(counts),
       cells: counts,
       methods: ordered(own.flatMap((c) => c.methods)),
       reachableBy: sources,
-      firstVerdict: firstVerdict(audit, standard, v, id, page?.id),
-      secondReading: NOT_READ,
+      firstVerdict: draftVerdict(audit, standard, id, page ? { place: placeIdOf(own[0]?.id ?? "@"), page: page.id } : undefined, read) ?? first,
+      secondReading: read?.current && (!page || own.some((c) => c.secondReading.status !== "not-done")) ? readingStatus(read.entry) : NOT_READ,
       verdict,
       occurrences: v?.occurrences.length ?? 0,
       ...(verdict.status === "NC" && counts.executed < counts.total ? { ncOpen: true as const } : {}),
@@ -630,6 +791,8 @@ export function testRecord(audit: AuditResult, standard: StandardId, page?: Page
     };
   });
 
+  const reading = page ? undefined : readingRecord(audit, standard, runWide);
+  const reads = (s: CellReading["status"]): number => criteria.filter((c) => c.secondReading.status === s).length;
   const tally = (pick: (c: CriterionRecord) => Status): Record<Status, number> => {
     const n = (s: Status): number => criteria.filter((c) => pick(c) === s).length;
     return { C: n("C"), NC: n("NC"), NA: n("NA"), manual: n("manual") };
@@ -650,9 +813,18 @@ export function testRecord(audit: AuditResult, standard: StandardId, page?: Page
         captured: loci.filter((l) => l.captured).length,
       },
       firstVerdicts: tally((c) => c.firstVerdict.status),
-      secondReading: { done: 0, total: criteria.length },
+      secondReading: {
+        done: reads("confirmed") + reads("revised") + reads("undecided"),
+        total: criteria.length,
+        confirmed: reads("confirmed"),
+        revised: reads("revised"),
+        undecided: reads("undecided"),
+        notJudged: reads("not-judged"),
+        added: audit.secondReading?.standard === standard ? audit.secondReading.findings.added : 0,
+      },
       verdicts: tally((c) => c.verdict.status),
     },
+    ...(reading ? { reading } : {}),
     criteria,
     states,
     cells,

@@ -127,8 +127,9 @@ commandes :
   valider la grille — ou, sur un audit validé, ce que la correction change au taux.
 - **Tests réellement exécutés** — combien de tests ont été exécutés, partiellement exécutés, non
   exécutés ou en erreur, par critère, par test et par page et état, les états jamais capturés
-  compris ; puis, séparément, le premier verdict, la seconde lecture (« non faite » tant que rien
-  ne l’enregistre) et le statut publié ; enfin « À examiner en premier », avec des liens vers les
+  compris ; puis, séparément, le premier verdict, la seconde lecture (« non faite » sans elle ;
+  sinon critères confirmés, révisés, sans conclusion et non jugés, sur le nombre attendu, et ses
+  limites) et le statut publié, avec les écarts en annexe ; enfin « À examiner en premier », avec des liens vers les
   non-conformités, les preuves à refaire et les tests à juger. C’est une couverture : elle ne dit
   jamais si le site est conforme.
 - **Les 5 sections sous garde-fou** : (1) synthèse par règle WCAG / thématique

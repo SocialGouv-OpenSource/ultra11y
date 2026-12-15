@@ -17,6 +17,7 @@ import type {
   Automatability,
   CriterionCitation,
   DiffScope,
+  EarlierVerdict,
   Finding,
   Lang,
   PackCriterionAdjudication,
@@ -29,7 +30,7 @@ import type {
   Withdrawal,
   VerdictSupport,
 } from "./types.js";
-import { SCHEMA_VERSION } from "./types.js";
+import { SCHEMA_VERSION, isAdjudicated } from "./types.js";
 import { discover } from "./discover.js";
 import { setAsideFiles } from "./duplicates.js";
 import { readText } from "./util.js";
@@ -270,6 +271,9 @@ export interface AdjudicationItem extends VerdictSupport {
   // because that is the shape the worklist's own `alsoAt` uses and a real run reached for it.
   // See `readCitation` — the gate is identical either way, a string just carries no snippet.
   citations?: (Evidence | string)[];
+  // For an NC nobody can point at (no site map, no second way to navigate anywhere): the test it
+  // fails, with a justification and the citations of where it was looked for. Instead of `findings`.
+  siteWide?: string;
   // Non-normative good practices the agent noted on this criterion — folded back into the
   // audit as ADVISORY findings (grounded exactly like an NC finding, but never affecting
   // status: they cannot flip the criterion to NC nor enter automaticPassRatePct). Optional.
@@ -348,7 +352,7 @@ export function adjudicationContract(): AdjudicationContract {
     requires: {
       C: 'a non-empty justification AND citations[] naming the harvested evidence it cleared (each anchor resolvable and drawn from this criterion\'s own evidence, and about the same kind of element the harvest recorded there — copy the evidence\'s own `snippet` rather than retyping the element); a criterion with no harvested evidence cannot be C at all. EVERY numbered test of the criterion is accounted for (#242): each citation names the test(s) it settles in `tests: ["<criterion>.<n>"]` (a single-test criterion needs none), and a test with nothing to bite on is listed in testsNotApplicable: { "<test id>": "<why>" }. The evidence each test needs must have been COLLECTED, whole, on every page and state in scope; a test about an interaction cites the capture of the state that interaction reached, never the page at rest. Otherwise the criterion is manual',
       NA: "a non-empty justification, and citations[] whenever evidence was presented — a criterion whose subject exists NOWHERE in the audited scope is NA, never NC. An empty harvest only proves an absence when the evidence it searched was collected whole",
-      NC: "at least one groundable finding, each naming the `file` it was observed in (an NC with no location is refused as flatly as an uncited C — and a non-conformity that rests on an ABSENCE is still observed on an element of a page, so cite that element) and each citing a normativeRef that resolves against the active standard",
+      NC: 'at least one groundable finding, each naming the `file` it was observed in (an NC with no location is refused as flatly as an uncited C — and a non-conformity that rests on an ABSENCE is still observed on an element of a page, so cite that element) and each citing a normativeRef that resolves against the active standard. Only when the failure is that of the WHOLE SITE and no element carries it: siteWide: "<test id>" instead of findings, with a justification and citations[] of where it was looked for, every page having been collected',
       manual: `a reason ∈ {${MANUAL_REASON_VALUES.join(", ")}}`,
       pages: `optional on any verdict, a still-manual one included (#231: the run-wide row stays open, the pages it could settle are settled): PER-PAGE OUTCOMES (#197), keyed by AUDITED PAGE id — { "<page id>": { verdict: "C" | "NC" | "NA", justification, citations?, findings?, notShownHere? } }. Each page verdict passes the SAME gate as the run-level one (justification and citations for a C/NA, groundable findings each citing a test of this criterion for an NC), scoped to THAT page: every citation and finding names the page's own capture (.ultra11y/pages/<id>/dom.html) or a source the page declares — a verdict settled on another page's evidence covers only that other page. It must agree with the run-wide verdict: a page NC only under a run-wide NC, a page C never under a run-wide NA, and no page C/NA where a run-wide NC finding sits unless its defect is NOT shown on that page (a journey state where the error is not displayed) and the page names it in notShownHere: ["file:line"], and no page NC under a still-manual verdict. A page NA on a page carrying none of the criterion's evidence still grounds the absence: it cites the page's own capture at the element searched (its <main>), unless the engine's per-page census already proves the subject absent there. A page left unnamed keeps the run-wide verdict; there is no per-page "manual" — a page you cannot decide stays out of the map. Pack standards only: the WCAG core has no page grid of its own`,
       human: `decidedBy "human" (a human auditor's verdict, instead of the default "agent") requires auditor: { name, organisation? } — the same evidence gate applies, and the verdict is reported under the auditor's name. That auditor may rule beyond what was collected by stating what they observed themselves in complementaryEvidence (a screen reader run, a keyboard pass): it supports their verdict and leaves the collection as incomplete as it is. From an agent it counts for nothing`,
@@ -737,6 +741,8 @@ export function buildAdjudicationWorklist(audit: AuditResult, opts: WorklistOpti
 export interface WorklistOptions extends AdjudicationScope {
   cwd?: string;
   standard?: StandardId;
+  /** Criteria to offer whatever was decided on them: what the second reading reads again. */
+  reopen?: readonly string[];
 }
 
 /** A scoped worklist and what the scope did: `kept` are the criteria offered, `dropped` the open
@@ -757,7 +763,10 @@ export function scopedAdjudicationWorklist(audit: AuditResult, opts: WorklistOpt
     considered.push(id);
     return !wanted || wanted.has(id);
   };
-  const items = worklistItems(audit, opts.cwd, opts.standard, scope, hs, offer).filter((it) => !scope.diff || it.evidence.length > 0);
+  const reopen = new Set(opts.reopen);
+  const items = worklistItems(audit, opts.cwd, opts.standard, scope, hs, offer, reopen).filter(
+    (it) => !scope.diff || it.evidence.length > 0 || reopen.has(it.criteriaId),
+  );
   const kept = items.map((it) => it.criteriaId);
   const keptSet = new Set(kept);
   return { items, kept, dropped: considered.filter((id) => !keptSet.has(id)) };
@@ -770,6 +779,7 @@ function worklistItems(
   scope: AdjudicationScope,
   hs: HarvestScope | undefined,
   offer: (id: string) => boolean,
+  reopen: ReadonlySet<string> = EMPTY_IDS,
 ): AdjudicationItem[] {
   const docs = docsForAudit(audit, cwd, scope);
   const limits = adjudicationLimits(cwd);
@@ -787,7 +797,10 @@ function worklistItems(
     );
     return derivePackResults(audit, standard)
       .filter(
-        (pc) => packResultNeedsAdjudication(pc, getCriterion(pack, pc.id)) || (pc.status === "NC" && openOnPage.has(pc.id) && !alreadyAdjudicated.has(pc.id)),
+        (pc) =>
+          reopen.has(pc.id) ||
+          packResultNeedsAdjudication(pc, getCriterion(pack, pc.id)) ||
+          (pc.status === "NC" && openOnPage.has(pc.id) && !alreadyAdjudicated.has(pc.id)),
       )
       .filter((pc) => offer(pc.id))
       .map((pc) => {
@@ -1038,6 +1051,16 @@ function withinAuditInput(file: string, audit: AuditResult, cwd?: string): boole
     }
   }
   return false;
+}
+
+/** Is this a file the audit read, whoever cites it? One of its captures, or a source in its scope. */
+export function citableFile(audit: AuditResult, cwd?: string): (file: string) => boolean {
+  let files: Set<string> | undefined;
+  const captures = resolve(cwd ?? process.cwd(), PAGES_DIR);
+  return (file) => {
+    if (file.replace(/\\/g, "/").includes(`${PAGES_DIR}/`)) return resolve(cwd ?? process.cwd(), file).startsWith(`${captures}/`);
+    return withinAuditInput(file, audit, cwd) || (files ??= auditFiles(audit, cwd)).has(file) || files.has(canonicalEvidenceFile(file));
+  };
 }
 
 /** Does this citation name evidence the criterion actually carries?
@@ -1388,6 +1411,9 @@ export function applyAdjudication(
     /** What a counter-review withdrew from these verdicts before they were recorded, as the ledger
      *  kept it (`replayLedger`): said again on the record, it changes no verdict. */
     withdrawn?: Record<string, Withdrawal>;
+    /** Criteria the second reading rules again although they are decided (src/second-reading.ts).
+     *  Never read from the file: an adjudication may only decide what is open. */
+    reopen?: readonly string[];
   } = {},
 ): ApplyAdjudicationResult {
   const issues: string[] = [];
@@ -1440,7 +1466,7 @@ export function applyAdjudication(
       ? new Set(buildAdjudicationWorklist(audit, { ...scoped, standard: adj.standard, cwd: opts.cwd }).map((it) => it.criteriaId))
       : undefined;
   if (packMode) {
-    for (const item of buildAdjudicationWorklist(audit, { ...scoped, standard: adj.standard, cwd: opts.cwd })) {
+    for (const item of buildAdjudicationWorklist(audit, { ...scoped, standard: adj.standard, cwd: opts.cwd, reopen: opts.reopen })) {
       open.add(item.criteriaId);
       if (byId.has(item.criteriaId)) continue;
       if (Object.hasOwn(expected, item.criteriaId)) uncovered(item.criteriaId);
@@ -1831,10 +1857,27 @@ export function applyAdjudication(
       const gaps = unsupported(it, v, it);
       if (gaps.length) blame(it.criteriaId, `criterion ${it.criteriaId}: ${unsupportedText(v, gaps)}`);
     } else if (v === "NC") {
-      if (!it.findings || it.findings.length === 0)
+      if (isSiteWide(it)) {
+        if (typeof it.siteWide !== "string" || !normativeRefResolves(it.siteWide, adj.standard, isCore(adj.standard) ? undefined : it.criteriaId))
+          blame(it.criteriaId, `criterion ${it.criteriaId}: siteWide "${String(it.siteWide)}" is not a test of this criterion`);
+        if (it.findings?.length)
+          blame(
+            it.criteriaId,
+            `criterion ${it.criteriaId}: an NC is either siteWide or located — drop siteWide and keep the findings that point at an element`,
+          );
+        if (!it.justification?.trim())
+          blame(it.criteriaId, `criterion ${it.criteriaId}: a siteWide NC requires a justification saying what is missing from the whole site`);
+        const looked = (Array.isArray(it.citations) ? it.citations : []).map(readCitation).filter((c): c is Evidence => c !== null);
+        if (!looked.length) blame(it.criteriaId, `criterion ${it.criteriaId}: a siteWide NC must cite where it was looked for (citations: [{file, line, …}])`);
+        for (const c of looked) gateCitation(it.criteriaId, `criterion ${it.criteriaId}`, it.evidence, c);
+        // It rests on an absence, and an absence is never read off a page nobody collected.
+        const unseen = verdictRefusals(collected(), adj.standard, { criterion: it.criteriaId, verdict: "NA", engine: true });
+        if (unseen.length)
+          blame(it.criteriaId, `criterion ${it.criteriaId}: a siteWide NC needs every page in scope collected — ${refusalsText(unseen, "en")}`);
+      } else if (!it.findings || it.findings.length === 0)
         blame(
           it.criteriaId,
-          `criterion ${it.criteriaId}: an NC verdict requires at least one groundable finding — { file, line, message, snippet, normativeRef } pointing at a real anchor from this criterion's own evidence`,
+          `criterion ${it.criteriaId}: an NC verdict requires at least one groundable finding — { file, line, message, snippet, normativeRef } pointing at a real anchor from this criterion's own evidence (or siteWide, when what is missing is missing from the whole site)`,
         );
       for (const f of it.findings ?? []) gateFinding(it.criteriaId, `criterion ${it.criteriaId}`, it.evidence, f);
     } else if (v === "manual") {
@@ -2205,6 +2248,7 @@ export function applyAdjudication(
           justification: rejectedWhy(it.criteriaId),
           findings: [],
           ...refusedFor(it.criteriaId),
+          ...refusedProposal(it),
         });
         continue;
       }
@@ -2214,8 +2258,7 @@ export function applyAdjudication(
           id: it.criteriaId,
           status: "manual",
           reason: it.reason === "needs-rendered-dom" ? "needs-rendered-dom" : "undecidable",
-          justification:
-            opts.withdrawn?.[it.criteriaId]?.justification ?? (it.reason === "needs-rendered-dom" ? residualScanReason() : residualUndecidableReason()),
+          justification: opts.withdrawn?.[it.criteriaId]?.justification ?? abstention(it),
           findings: [],
           ...ruledBy(it),
           // #231: the pages it could settle, each re-gated above; the run-wide row stays open.
@@ -2232,6 +2275,7 @@ export function applyAdjudication(
         id: it.criteriaId,
         status: it.verdict as Status,
         ...(it.verdict === "C" || it.verdict === "NA" ? { justification: it.justification.trim(), ...citationsOf(it), ...recordedSupport(it) } : {}),
+        ...(isSiteWide(it) ? { justification: it.justification.trim(), ...citationsOf(it), siteWide: it.siteWide } : {}),
         findings: [...fs, ...recs],
         ...ruledBy(it),
         ...recordedPages(it),
@@ -2271,7 +2315,7 @@ export function applyAdjudication(
     if (audit.packAdjudication?.standard === adj.standard) {
       for (const c of audit.packAdjudication.criteria) carried.set(c.id, c);
     }
-    for (const c of decided) carried.set(c.id, c);
+    for (const c of decided) carried.set(c.id, withEarlier(c, carried.get(c.id)));
     next.packAdjudication = { standard: adj.standard, criteria: [...carried.values()] };
     // The agent's findings still join the flat list so grounding, `check` and the reports can
     // resolve them — but they never touch a WCAG criterion's status.
@@ -2294,17 +2338,22 @@ export function applyAdjudication(
 
   for (const it of adj.items) {
     const c = critById.get(it.criteriaId);
+    const draft = c && isAdjudicated(c.decidedBy) ? earlierOf(c, "superseded") : undefined;
     if (!c) continue; // an item for a non-residual criterion — ignore (coverage already gated)
     if (!rejectedSet.has(it.criteriaId) || refusals.has(it.criteriaId)) delete c.refusals;
     if (!rejectedSet.has(it.criteriaId)) delete c.withheld;
     if (rejectedSet.has(it.criteriaId)) {
-      Object.assign(c, refusedFor(it.criteriaId)); // refused: the criterion keeps its `manual` status
+      // Refused: the criterion keeps its `manual` status, and what was proposed stays on record.
+      const proposal = refusedProposal(it).earlier;
+      Object.assign(c, refusedFor(it.criteriaId), proposal ? { earlier: [...(c.earlier ?? []), ...proposal] } : {});
       continue;
     }
+    if (draft) c.earlier = [...(c.earlier ?? []), draft];
+    delete c.siteWide;
     if (it.verdict === "manual") {
       c.status = "manual";
       stampRuledBy(c, it);
-      c.justification = it.reason === "needs-rendered-dom" ? residualScanReason() : residualUndecidableReason();
+      c.justification = abstention(it);
       stillManual++;
       continue;
     }
@@ -2330,6 +2379,7 @@ export function applyAdjudication(
       c.findings = fs;
       newFindings.push(...fs);
       delete c.justification;
+      if (isSiteWide(it)) Object.assign(c, { justification: it.justification.trim(), siteWide: it.siteWide });
       // An NC is anchored by its findings, each carrying its own `normativeRef`. Leaving a
       // previous run's citations behind would offer `verify --report` a conformity to attack
       // on a criterion that is no longer claimed conforming.
@@ -2457,6 +2507,46 @@ const anchorKey = (file: string, line: number, selector: string): string => `${f
 
 /** Shared empty set, so the memoised lookup never allocates on the common miss. */
 const EMPTY_IDS: ReadonlySet<string> = new Set<string>();
+
+/** An NC of the whole site, with no element to point at (#278). */
+const isSiteWide = (it: Pick<AdjudicationItem, "siteWide">): boolean => it.siteWide !== undefined && it.siteWide !== null;
+
+/** Whoever abstained said why, better than a standard sentence can. */
+const abstention = (it: AdjudicationItem): string =>
+  it.justification?.trim() || (it.reason === "needs-rendered-dom" ? residualScanReason() : residualUndecidableReason());
+
+/** A recorded verdict, as the history keeps it. */
+export function earlierOf(rec: Omit<EarlierVerdict, "outcome">, outcome: EarlierVerdict["outcome"]): EarlierVerdict {
+  const { status, decidedBy, auditor, reason, justification, citations, findings, pages } = rec;
+  return {
+    status,
+    outcome,
+    ...(decidedBy ? { decidedBy } : {}),
+    ...(auditor ? { auditor } : {}),
+    ...(reason ? { reason } : {}),
+    ...(justification ? { justification } : {}),
+    ...(citations?.length ? { citations } : {}),
+    ...(findings?.length ? { findings } : {}),
+    ...(pages ? { pages } : {}),
+  };
+}
+
+/** The verdict a pass replaces stays on the record beside the one that replaces it. A row nobody
+ *  ruled (a refusal, a gap) holds nothing but what it already kept. */
+function withEarlier(c: PackCriterionAdjudication, before: PackCriterionAdjudication | undefined): PackCriterionAdjudication {
+  const same =
+    before && before.status === c.status && before.justification === c.justification && JSON.stringify(before.findings) === JSON.stringify(c.findings);
+  const earlier = [...(before?.earlier ?? []), ...(before?.decidedBy && !same ? [earlierOf(before, "superseded")] : []), ...(c.earlier ?? [])];
+  return earlier.length ? { ...c, earlier } : c;
+}
+
+/** What the gate refused, in the words of whoever proposed it. */
+function refusedProposal(it: AdjudicationItem): { earlier?: EarlierVerdict[] } {
+  const status = normalizeVerdict(it.verdict);
+  if (!status) return {};
+  const justification = typeof it.justification === "string" ? it.justification.trim() : "";
+  return { earlier: [earlierOf({ status, ...ruledBy(it), ...(justification ? { justification } : {}) }, "refused")] };
+}
 
 /** The anchors a `C`/`NA` was settled on, narrowed to what the audit document persists.
  *
@@ -2746,11 +2836,11 @@ const T = {
       `**AUCUN RENDU DANS CETTE PORTÉE.** ${ids.length} critère(s) exigent une page rendue, et aucune page n'a été instantanée ici : personne ne peut les trancher depuis la source, et \`needs-rendered-dom\` est pour eux la seule réponse honnête. Rendez AVANT d'adjuger — \`ultra11y scan <url> --merge <audit.json>\` (ou \`scan --sample\`) — puis reconstruisez cette liste : la mesure en ferme la plupart sans modèle, donc sans facture. Concernés : ${ids.map((id) => `\`${id}\``).join(" · ")}`,
     briefContract:
       "> **CONTRAT DE VERDICT** — le pli est FERMÉ : un verdict auquel il manque son champ obligatoire est refusé, et son critère retourne « à évaluer » en portant le refus. Renseignez le verdict de CE critère, ici :",
-    contractTitle: "# Contrat de verdict (ultra11y) — commun à chaque brief `adjudicate/<critère>.md`",
+    contractTitle: "# Contrat de verdict (ultra11y) — commun à chaque brief de critère",
     contractLead:
       "Ce fichier est écrit UNE fois par liste de travail : chaque brief y renvoie au lieu de le répéter. Lisez-le avant le premier brief ; ses règles valent pour chaque critère.",
     sharedContract: (file: string) =>
-      `> **CONTRAT DE VERDICT** — dans \`${file}\` (à côté du dossier \`adjudicate/\`), commun à tous les critères : lisez-le UNE fois avant le premier brief. Le pli est FERMÉ : un verdict qui ne le respecte pas est refusé, et son critère retourne « à évaluer ». Un \`normativeRef\` cite un test de CE critère (liste en fin de brief), jamais un id WCAG.`,
+      `> **CONTRAT DE VERDICT** — dans \`${file}\` (dossier parent de ce brief), commun à tous les critères : lisez-le UNE fois avant le premier brief. Le pli est FERMÉ : un verdict qui ne le respecte pas est refusé, et son critère retourne « à évaluer ». Un \`normativeRef\` cite un test de CE critère (liste en fin de brief), jamais un id WCAG.`,
     renderedHere:
       "> **RENDU DISPONIBLE pour ce critère** — ses évidences sont ancrées dans des captures (`.ultra11y/pages/<id>/`, fichiers listés dans le contrat) : tranchez depuis ces fichiers, `needs-rendered-dom` serait refusé ici.",
     perPage:
@@ -2834,11 +2924,11 @@ const T = {
       `**NOTHING WAS RENDERED IN THIS SCOPE.** ${ids.length} criteria need a rendered page, and no page was snapshotted here: nobody can settle them from source, and \`needs-rendered-dom\` is the only honest answer for them. Render BEFORE adjudicating — \`ultra11y scan <url> --merge <audit.json>\` (or \`scan --sample\`) — then rebuild this worklist: the measurement closes most of them with no model in the loop, and so with no bill. Affected: ${ids.map((id) => `\`${id}\``).join(" · ")}`,
     briefContract:
       "> **VERDICT CONTRACT** — the fold is FAIL-CLOSED: a verdict missing its required field is refused, and its criterion goes back to « to assess » carrying the refusal. Record THIS criterion's verdict, here:",
-    contractTitle: "# Verdict contract (ultra11y) — shared by every `adjudicate/<criterion>.md` brief",
+    contractTitle: "# Verdict contract (ultra11y) — shared by every criterion brief",
     contractLead:
       "This file is written ONCE per worklist: every brief points here instead of repeating it. Read it before the first brief; its rules apply to every criterion.",
     sharedContract: (file: string) =>
-      `> **VERDICT CONTRACT** — in \`${file}\` (next to the \`adjudicate/\` directory), shared by every criterion: read it ONCE before the first brief. The fold is FAIL-CLOSED: a verdict that breaks it is refused, and its criterion goes back to « to assess ». A \`normativeRef\` cites a test of THIS criterion (listed at the end of the brief), never a WCAG id.`,
+      `> **VERDICT CONTRACT** — in \`${file}\` (this brief's parent directory), shared by every criterion: read it ONCE before the first brief. The fold is FAIL-CLOSED: a verdict that breaks it is refused, and its criterion goes back to « to assess ». A \`normativeRef\` cites a test of THIS criterion (listed at the end of the brief), never a WCAG id.`,
     renderedHere:
       "> **THE RENDERED PAGE IS AVAILABLE for this criterion** — its evidence is anchored in captures (`.ultra11y/pages/<id>/`, files listed in the contract): decide from those files, `needs-rendered-dom` would be refused here.",
     perPage:
@@ -3813,7 +3903,7 @@ export function slimAdjudicationItems(items: AdjudicationItem[]): AdjudicationIt
  *
  *  An item the re-derivation does not know is left alone: it is a surplus verdict, and the
  *  coverage check in `applyAdjudication` is what must reject it. */
-export function hydrateAdjudication(adj: AdjudicationFile, audit: AuditResult, opts: { cwd?: string } = {}): void {
+export function hydrateAdjudication(adj: AdjudicationFile, audit: AuditResult, opts: { cwd?: string; reopen?: readonly string[] } = {}): void {
   const needs = adj.items.filter((it) => !it.evidence || it.evidence.length === 0);
   if (!needs.length) return;
   // Under the scope the worklist was written with — a scoped worklist's anchors are a scoped

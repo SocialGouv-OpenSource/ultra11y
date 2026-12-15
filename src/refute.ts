@@ -37,7 +37,7 @@
 // a rule that produces a false positive is a bug in the rule, fixed in the rule. Only recorded
 // JUDGEMENTS are pruned, which is the same line `conformityClaimsFromAudit` draws.
 import type { AuditResult, CriterionResult, Finding, Lang, PackCriterionAdjudication, VerdictRefusal, Withdrawal } from "./types.js";
-import { type Evidence, adjudicationLimits, evidenceForCriteria, occurrenceFiles, recomputeTallies } from "./adjudicate.js";
+import { type Evidence, adjudicationLimits, earlierOf, evidenceForCriteria, occurrenceFiles, recomputeTallies } from "./adjudicate.js";
 import { fileOnPage, pagesOf } from "./pages.js";
 import { snapshotPageId } from "./snapshot.js";
 import { type StandardId, isCore } from "./standards/index.js";
@@ -296,11 +296,12 @@ export function pruneRefuted(
   /** Shared between the pack layer and the core layer: they carry different record types but
    *  the decision is identical, and writing it twice is how the two drift. */
   const prune = (
-    rec: Pick<PackCriterionAdjudication, "id" | "findings" | "refusals" | "pages"> & { status?: string; decidedBy?: string },
+    rec: Pick<PackCriterionAdjudication, "id" | "status" | "findings" | "refusals" | "pages" | "earlier"> & Pick<CriterionResult, "decidedBy">,
     setOpen: (why: string) => void,
   ) => {
     if (rec.decidedBy === "human") human.add(rec.id);
     if (rec.decidedBy !== "agent") return;
+    const before = earlierOf(rec, "withdrawn");
     const drop = removedNc.get(rec.id);
     // An advisory rides alongside the verdict and is not the claim under trial, so a
     // refuted non-conformity never takes a recommendation down with it.
@@ -365,6 +366,8 @@ export function pruneRefuted(
       untriedConformities.push(rec.id);
       why = reason.untried;
     }
+    // What the trial takes back stays on the record as it was first written (#278).
+    if (why !== undefined || lost.length || left.refusals.length) rec.earlier = [...(rec.earlier ?? []), before];
     if (why !== undefined) setOpen(why);
     const refusals = unique([...(rec.refusals ?? []), ...(tried && rec.status !== "NC" ? (gated.get(rec.id) ?? []) : []), ...left.refusals]);
     if (refusals.length) rec.refusals = refusals;

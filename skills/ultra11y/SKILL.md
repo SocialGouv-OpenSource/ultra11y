@@ -238,6 +238,11 @@ Le savoir du domaine d’abord, puis l’outillage. Lisez celle qui correspond �
   une `justification`), `NC` (avec un constat fondé), ou `manual` (avec une `reason`) — puis
   `verify --apply … --in audit.json` les réintègre en FAIL-CLOSED (en cas de doute, refuser) ;
   lisez **`references/judgment.md`**.
+- **"Faire relire tout l’audit par un autre juge (seconde lecture)"** → `verify --judge --in
+  audit.json --out <dir>` fige le premier jet et écrit `JUDGE.todo.json`, une entrée par critère,
+  conformes, « non applicable » et « à évaluer » compris. **Une autre session** que celle qui a
+  arbitré y répond ; `verify --apply … --in <dir>/audit-first-draft.json` replie ses décisions et
+  garde les deux lectures. Lisez **`references/judgment.md`**.
 - **"Beaucoup d’éléments à arbitrer/vérifier (répartir le jugement sur des sous-agents)"** →
   `orchestrate --run <dir>` émet, à partir des listes de travail ACTUELLES du run, pour chaque
   phase prête un `<phase>.batches.json` + un prompt autonome par lot (pour les sous-agents de
@@ -352,7 +357,7 @@ Le savoir du domaine d’abord, puis l’outillage. Lisez celle qui correspond �
 ## Orchestration — router selon le harness
 
 Les phases de jugement se répartissent : `ADJUDICATE.todo.json` (un élément par critère
-résiduel) et `VERIFY.todo.json` (une entrée par affirmation mise à l’épreuve — chaque
+résiduel), `JUDGE.todo.json` (un élément par critère du premier jet) et `VERIFY.todo.json` (une entrée par affirmation mise à l’épreuve — chaque
 non-conformité, et chaque `C`/`NA` de l’agent) sont des listes de travail indépendantes élément
 par élément, et
 `orchestrate --run <dir>` émet des lots neutres vis-à-vis du harness (un fichier de prompt par
@@ -380,6 +385,8 @@ node scripts/ultra11y.mjs check --in audits/audit-latest.json --require-rendered
 node scripts/ultra11y.mjs pages --in audits/audit-latest.json --json --out audits  # the per-page grid, for a machine (audits/pages.json)
 node scripts/ultra11y.mjs verify --report audits/rgaa-YYYY-MM-DD.md --in audits/audit-latest.json --manual --out audits
 node scripts/ultra11y.mjs verify --apply audits/ADJUDICATE.todo.json --in audits/audit-latest.json --out audits
+node scripts/ultra11y.mjs verify --judge --in audits/audit-latest.json --out audits           # second reading of the whole draft, by another session
+node scripts/ultra11y.mjs verify --apply audits/JUDGE.todo.json --in audits/audit-first-draft.json --out audits
 node scripts/ultra11y.mjs orchestrate --run audits                           # fan the judgment phases out (--eco for the sequential path)
 node scripts/ultra11y.mjs orchestrate --run audits --manifest --json         # the same loop as data, for any other orchestrator
 node scripts/ultra11y.mjs report --in audits/audit-latest.json --out audits  # → audits/rgaa-YYYY-MM-DD.md
@@ -430,7 +437,9 @@ laissant l’agent piloter les étapes de jugement et de contenu :
    avec une `reason` quand il relève vraiment de `needs-rendered-dom`), chaque verdict portant une
    `justification` ou un constat fondé ; `verify --apply … --in audit.json` les réintègre en
    FAIL-CLOSED (les NC de l’agent deviennent de vrais constats `agent:<sc>` qui réapparaissent au
-   §2). (b) `verify --report … [--semantic]`
+   §2). Entre les deux, dans un audit complet, la **seconde lecture** (`verify --judge`) : une
+   autre session juge tout ce premier jet, sans collecte nouvelle ; ce qu’elle a tranché arrive
+   déjà rempli dans la seconde liste. (b) `verify --report … [--semantic]`
    construit `VERIFY.todo.json`, qui attaque **dans les deux sens**. Il réfute toute
    **non-conformité** `preliminary`/SFC/source de bibliothèque que le DOM rendu dément, et — par
    défaut — il met aussi à l’épreuve les
@@ -457,7 +466,7 @@ laissant l’agent piloter les étapes de jugement et de contenu :
    opérabilité au clavier, ordre/visibilité du focus, pièges, changements au focus / à la saisie ;
    voir `references/focus-and-logic.md`) et les pièges propres à chaque règle dans
    `references/false-positives.md`.
-   Les deux listes de travail se répartissent (`orchestrate --run <dir> --phase adjudicate|verify-report` —
+   Les deux listes de travail se répartissent (`orchestrate --run <dir> --phase adjudicate|judge|verify-report` —
    voir **Orchestration — router selon le harness**) ; le repli `--apply` reste toujours de votre
    ressort.
    **Statuez sur chaque critère d’après SON PROPRE texte, pas d’après votre souvenir.**

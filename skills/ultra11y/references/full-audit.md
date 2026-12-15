@@ -233,6 +233,29 @@ de l’étape 6.
 Le premier rapport est un brouillon, pas le livrable final. Suivez `references/judgment.md`
 pour le schéma des verdicts (y compris la forme de `citations[]`) et le repli fail-closed.
 
+### Faire juger le premier jet
+
+Ce que l’étape 3 a produit est un **premier jet**. `verify --judge` le fige et le soumet en entier
+à une seconde lecture : les 106 critères, ceux du moteur comme ceux de l’IA, conformes, non
+conformes, « non applicable » ou « à évaluer ». Les captures de l’étape 2 servent telles quelles.
+
+```sh
+node scripts/ultra11y.mjs verify --judge --in audits/audit-latest.json --standard <standard> \
+  --lang <lang> --out audits
+#   … another session answers every entry of audits/JUDGE.todo.json …
+node scripts/ultra11y.mjs verify --apply audits/JUDGE.todo.json \
+  --in audits/audit-first-draft.json --out audits --ledger
+```
+
+**Le juge n’est pas l’arbitre.** Lancez une autre session, ou un sous-agent par lot (`orchestrate
+--run audits --phase judge`), sans lui transmettre votre raisonnement. Le format des réponses et les
+effets de chaque décision sont dans `references/judgment.md`.
+
+Le repli sort en 0 quand chaque entrée attendue a une réponse exploitable. Sinon il sort en 1, nomme
+les entrées non jugées, et le rapport dit la lecture partielle : relancez `verify --judge` sur le
+même `--out`, seules ces entrées restent à remplir. Une lecture complète veut dire « tout a été relu »,
+jamais « conforme » ni « validé ».
+
 ## 4. Mettre les affirmations à l’épreuve
 
 Rendez le rapport, générez le `VERIFY.todo.json` contradictoire, arbitrez chaque affirmation,
@@ -252,6 +275,9 @@ node scripts/ultra11y.mjs verify --apply audits/VERIFY.todo.json \
   --report audits/<standard>-<date>.md --in audits/audit-latest.json \
   --standard <standard> --out audits --prune --ledger
 ```
+
+Les affirmations que la seconde lecture a tranchées arrivent déjà remplies : ne restent à arbitrer que
+celles qu’elle n’a pas jugées ou a laissées sans conclusion.
 
 `--max-verify 0` met toutes les affirmations dans une seule liste de travail. Sans lui, les
 non-conformités sont plafonnées à 40 (la moitié « conformités » n’est jamais plafonnée sauf si

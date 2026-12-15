@@ -139,6 +139,8 @@ export interface LedgerEntry extends VerdictSupport {
   pages?: Record<string, LedgerPageEntry>;
   /** The page outcomes a counter-review withdrew from this verdict (#287). Set by `pruneLedger`. */
   refusals?: VerdictRefusal[];
+  /** The test a non-conformity of the whole site fails, when no element carries it. */
+  siteWide?: string;
 }
 
 export interface VerdictLedger {
@@ -519,6 +521,7 @@ export function entriesFrom(adj: AdjudicationFile, accepted: ReadonlySet<string>
       verdict: it.verdict,
       ...(it.justification?.trim() ? { justification: it.justification.trim() } : {}),
       ...(it.reason ? { reason: it.reason } : {}),
+      ...(it.siteWide ? { siteWide: it.siteWide } : {}),
       // Normalised here too: a citation may have arrived as a bare "file:line" string, and a
       // ledger entry has to hold the object form so a replay can re-anchor and re-ground it.
       ...(citations.length ? { citations: portable(citations) } : {}),
@@ -733,6 +736,7 @@ export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { 
       verdict: e.verdict,
       justification: e.justification ?? "",
       reason: e.reason ?? null,
+      ...(e.siteWide ? { siteWide: e.siteWide } : {}),
       findings: reanchor(e.findings, it.evidence, currentFiles, root) ?? [],
       ...(e.citations ? { citations: reanchor(e.citations, it.evidence, currentFiles, root) ?? [] } : {}),
       ...recordedSupport(e),
