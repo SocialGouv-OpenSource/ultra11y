@@ -136,10 +136,10 @@ const RULE_SC = {
   "decorative-alt-misuse": ["1.1.1"], "duplicate-id": ["4.1.2"], "empty-heading": ["1.3.1"], "error-not-associated": ["3.3.1"],
   "field-purpose-incomplete": ["1.3.5", "4.1.2"], "fieldset-legend-missing": ["1.3.1"], "form-field-multiple-labels": ["4.1.2"],
   "h1-missing": ["1.3.1"], "h1-multiple": ["1.3.1"], "heading-order-skip": ["1.3.1"], "html-lang-missing": ["3.1.1"],
-  "icon-only-control-unnamed": ["2.4.4", "4.1.2"], "iframe-title-missing": ["4.1.2"], "img-alt-missing": ["1.1.1"], "img-alt-missing-decorative": ["1.1.1"], "img-alt-missing-link": ["1.1.1"], "img-alt-missing-button": ["1.1.1"],
+  "icon-only-control-unnamed": ["2.4.4", "4.1.2"], "iframe-title-missing": ["4.1.2"], "img-alt-missing": ["1.1.1"], "img-alt-missing-decorative": ["1.1.1"], "img-alt-missing-link": ["1.1.1"], "img-alt-missing-button": ["1.1.1"], "area-alt-missing": ["1.1.1"],
   "inline-lang-change-missing": ["3.1.2"], "input-image-alt-missing": ["1.1.1"], "invalid-aria-role": ["4.1.2"],
   "label-for-dangling": ["1.3.1"], "label-for-invalid": ["4.1.2"], "lang-invalid": ["3.1.1", "3.1.2"], "layout-table-data-markup": ["1.3.1"],
-  "link-empty-name": ["2.4.4"], "list-structure": ["1.3.1"], "live-region-conflict": ["4.1.3"], "media-no-track": ["1.2.2"],
+  "link-empty-name": ["2.4.4"], "area-link-empty-name": ["2.4.4"], "list-structure": ["1.3.1"], "live-region-conflict": ["4.1.3"], "media-no-track": ["1.2.2"],
   "meta-refresh-redirect": ["2.2.1"], "meta-viewport-zoom-block": ["1.4.4"], "missing-main-landmark": ["1.3.1"],
   "multiple-main-landmark": ["1.3.1"], "rendered-multiple-main": ["1.3.1"], "landmark-redundant": ["1.3.1"], "nav-landmark-missing": ["1.3.1"], "nav-landmark-unnamed": ["1.3.1"],
   "nested-interactive": ["4.1.2"], "object-embed-no-name": ["1.1.1"], "radio-checkbox-group-ungrouped": ["1.3.1", "3.3.2"],
@@ -258,7 +258,10 @@ const RULE_TO_CRITERIA = {
   // button's own finding (11.9 or 7.1) is the charge. `image-button-empty-name`: the WCAG 4.1.2 half
   // of an <input type="image"> with no alternative, which test 1.1.3 asks about by name and
   // `input-image-alt-missing` already charges; 11.9.1 only reads that alt « s'il est présent ».
-  "img-alt-missing-decorative": ["1.2"],
+  // `area-link-empty-name` is the last of them (#266): the WCAG 2.4.4 half of an image-map zone with
+  // no alternative. 1.1.2 asks about « chaque zone (balise <area>) » by name; 6.2.1 asks for an
+  // intitulé « entre <a> et </a> », and its method adds role=link only.
+  "img-alt-missing-decorative": ["1.2"], "area-alt-missing": ["1.1"],
   // Theme 2 — frames (2.1 frame title)
   "iframe-title-missing": ["2.1"], "axe:frame-title": ["2.1"], "axe:frame-title-unique": ["2.1"],
   // Theme 3 — colour contrast. RGAA 10.5 asks about paired CSS declarations, not the
@@ -423,6 +426,7 @@ const DECISIVE_RULE_TESTS = {
   "1.2|img-alt-missing-decorative": ["1"],
   "1.9|figure-caption-unassociated": ["1"],
   "1.1|axe:area-alt": ["2"],
+  "1.1|area-alt-missing": ["2"],
   "1.1|axe:input-image-alt": ["3"],
   "1.1|input-image-alt-missing": ["3"],
   "2.1|axe:frame-title": ["1"],
@@ -504,6 +508,8 @@ const DECISIVE_RATIONALE = {
     "No drawn part of the component (fill, border, outline, frame) reaches 3:1 against its surroundings, and it is neither disabled, nor identified by its text, nor left to the browser's default rendering. A finding that carries a possible special case (an icon, a frame drawn by another element, a page contrast mechanism) is candidate evidence.",
   "1.1|img-alt-missing":
     "An <img> with no alt attribute and no other text alternative fails either way: 1.1.1 if it carries information, 1.2.1 if it is decorative (alt=\"\" was required). Informative by default; 1.2 if decorative — a decorative context the engine can see is routed to 1.2 by img-alt-missing-decorative. The image of a link with no name is never charged here: its alternative is the link's name, which fails 6.2.1 (glossary, « Image porteuse d’information », note 1).",
+  "1.1|area-alt-missing":
+    "An <area> with an href is a clickable zone (glossary, « Zone cliquable »), so it informs of a destination; with no aria-label and no alt, the two sources the method of 1.1.2 lists, it fails 1.1.2. Never charged again under 6.2.1, which asks for a name « entre <a> et </a> » or on role=link. A neutral zone (no href) is left to the judge.",
   "1.2|img-alt-missing-decorative":
     "An <img> with no alt attribute inside a link or button that already has a name of its own (text, aria-label, aria-labelledby or title) adds nothing to it: it is decorative and fails 1.2.1 (neither alt=\"\" nor aria-hidden/role=presentation). Had it carried information, it would fail 1.1.1 instead — never a conformity.",
   "11.9|form-button-empty-name":
@@ -601,6 +607,7 @@ const CANDIDATE_RULE_TESTS = {
   // into a parent component's <dl> that this file cannot see.
   "9.3|dl-structure": ["3"],
   "10.6|axe:link-in-text-block": ["1"],
+  "10.6|rendered-link-colour-only": ["1"],
   "13.1|meta-refresh-redirect": ["2"],
   "13.8|axe:blink": ["2"],
   "13.8|axe:marquee": ["1"],

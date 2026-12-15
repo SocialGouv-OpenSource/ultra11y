@@ -12,8 +12,9 @@
 // leave the criterion undecided rather than guessed. That is the whole reason this tier is
 // trustworthy: it can say "non-conforming" because it can also say "I don't know".
 import { readFileSync } from "node:fs";
-import { contrastRatio, over, parseColor, type RGBA } from "../color.js";
+import { contrastRatio, formatRatio, over, parseColor, type RGBA } from "../color.js";
 import { exposureOf, ordinalsOf } from "../exposure.js";
+import { textLink } from "../links.js";
 import { contrastParams } from "../messages.js";
 import { ancestors, attr, descendants, visibleText, type Doc, type El } from "../parse/html.js";
 import { matchesSelector, parseSelectors, type Selector } from "../parse/selector.js";
@@ -29,10 +30,6 @@ function styleAt(doc: Doc, i: number): StyleEntry | undefined {
 }
 
 const WORD = /[\p{L}\p{N}]/u;
-
-function hasDirectText(el: El): boolean {
-  return el.children.some((c) => c.type === "text" && c.data.trim() !== "");
-}
 
 // WCAG 1.4.3 and 1.4.11 exempt « inactive user interface components » (#104): a disabled
 // control, or anything inside a disabled fieldset, or marked aria-disabled, by itself or an
@@ -777,43 +774,14 @@ const renderedNonTextContrast: Rule = {
 
 // ---- 1.4.1 a link identified by colour alone ----------------------------------------------
 
-/** Does this element carry a non-colour visual affordance? Underline, a border, a background
- *  of its own, or a distinctly heavier weight than its surroundings. */
-function hasNonColourAffordance(css: Record<string, string>, parentCss: Record<string, string> | undefined): boolean {
-  const deco = css.textDecorationLine ?? "";
-  if (deco && deco !== "none") return true;
-  if ((css.borderBottomStyle ?? "none") !== "none" && Number.parseFloat(css.borderBottomWidth ?? "0") > 0) return true;
-  const bg = parseColor(css.backgroundColor ?? "");
-  if (bg && bg.a > 0) return true;
-  // The DSFR paints its link underline with a `background-image` gradient (and
-  // `text-decoration: none`), and outlines its tertiary buttons with an inset `box-shadow`:
-  // both are visible, non-colour affordances (#103).
-  if ((css.backgroundImage ?? "none") !== "none") return true;
-  if ((css.boxShadow ?? "none") !== "none") return true;
-  const w = Number.parseInt(css.fontWeight ?? "400", 10);
-  const pw = Number.parseInt(parentCss?.fontWeight ?? "400", 10);
-  if (Number.isFinite(w) && Number.isFinite(pw) && w >= pw + 200) return true;
-  return false;
-}
-
 // WCAG 1.4.1 / RGAA 10.6: a link inside running text must be identifiable without relying on
-// colour. The classic failure — a coloured link with `text-decoration: none` in a paragraph —
-// is invisible to source analysis (the rule lives in a stylesheet) and to axe-core, but the
-// computed styles state it plainly. Restricted to links WITH text INSIDE a text block, which
-// is where the criterion applies; a nav or button-styled link is out of scope by construction.
-const TEXT_BLOCK = new Set(["p", "li", "dd", "dt", "td", "th", "blockquote", "figcaption", "caption"]);
-
-/** Does `block` carry visible words OUTSIDE `link`? */
-function hasSurroundingText(block: El, link: El): boolean {
-  for (const c of block.children) {
-    if (c === link) continue;
-    if (c.type === "text") {
-      if (WORD.test(c.data)) return true;
-    } else if (WORD.test(visibleText(c))) return true;
-  }
-  return false;
-}
-
+// colour. The classic failure, a coloured link with `text-decoration: none` in a paragraph, is
+// invisible to source analysis (the rule lives in a stylesheet), but the computed styles state it
+// plainly. `textLink` (src/links.ts) says which links are in a text and what marks them.
+//
+// 10.6.1 accepts a link told apart by colour alone on three conditions: 3:1 against the surrounding
+// text, and an indication other than colour on hover and on focus. So at 3:1 or more there is a
+// failure only when a state is known to bring nothing; a stylesheet that was not read proves neither.
 const renderedLinkColourOnly: Rule = {
   id: "rendered-link-colour-only",
   criteria: ["1.4.1"],
@@ -821,33 +789,22 @@ const renderedLinkColourOnly: Rule = {
   exposure: "visual",
   run(doc: Doc): RuleFinding[] {
     if (!doc.signals?.styles) return [];
-    const index = ordinalsOf(doc);
     const out: RuleFinding[] = [];
-    for (const [el, i] of index) {
-      if (el.tag !== "a" || !hasDirectText(el)) continue;
-      const parent = el.parent;
-      if (!parent || !TEXT_BLOCK.has(parent.tag)) continue; // only links in running text
-      // …and only AMONG text. A link that is its block's whole content — a menu entry, a skip
-      // link, a button-styled call to action in a <li> — is not distinguished from any
-      // surrounding text, because there is none (#103).
-      if (!hasSurroundingText(parent, el)) continue;
-      const css = styleAt(doc, i)?.css;
-      const pi = index.get(parent);
-      const parentCss = pi === undefined ? undefined : styleAt(doc, pi)?.css;
-      if (!css || !parentCss) continue;
-      if (hasNonColourAffordance(css, parentCss)) continue;
-      const linkColor = parseColor(css.color ?? "");
-      const textColor = parseColor(parentCss.color ?? "");
-      if (!linkColor || !textColor) continue;
-      // Same colour as the surrounding text: not a colour-only affordance — it is no
-      // affordance at all, which other rules cover. Only report a COLOUR-ONLY distinction.
-      const distinct = contrastRatio(linkColor, textColor);
-      if (distinct <= 1.02) continue;
+    for (const el of doc.elements) {
+      const link = textLink(el, doc);
+      // Elsewhere than in prose, whether the words beside a link are a text is for the judge.
+      if (!link?.prose || !link.marks || link.marks.length || link.ratio === undefined) continue;
+      // Same colour as the surrounding text: nothing is conveyed by colour, so WCAG 1.4.1 has
+      // nothing to say. RGAA 10.6 does (glossary, « Lien dont la nature n'est pas évidente »): the
+      // judge receives the link with that fact.
+      if (link.ratio <= 1.02) continue;
+      const missing = (["hover", "focus"] as const).filter((s) => link[s].cue === "no");
+      if (link.ratio >= 3 && !missing.length) continue;
       out.push({
         criteriaId: "1.4.1",
         el,
         msgId: "rendered-link-colour-only",
-        params: { ratio: distinct.toFixed(2) },
+        params: { ratio: formatRatio(link.ratio), ...(link.ratio >= 3 ? { missing: missing.join("+") } : {}) },
       });
     }
     return out;

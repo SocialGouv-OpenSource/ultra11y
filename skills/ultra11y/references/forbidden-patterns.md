@@ -16,7 +16,9 @@
 
 ### 4. Lien ou bouton vide
 ❌ `<a href="/"></a>`, `<button></button>` → pas de nom accessible.
-✅ texte visible, ou `aria-label`. WCAG 2.4.4 / 4.1.2 (`link-empty-name`, `button-empty-name`).
+✅ texte visible, ou `aria-label`. WCAG 2.4.4 / 4.1.2 (`link-empty-name`, `button-empty-name`). Un élément `role="link"` sans nom est
+un lien vide au même titre (6.2.1). Une zone d’image réactive `<area href>` sans `alt` est un seul
+défaut, 1.1.2 (`area-alt-missing`), jamais 6.2 en plus.
 
 ### 5. Contrôle icône seule sans nom
 ❌ `<button><svg/></button>` sans nom. ✅ `aria-label` ou texte masqué visuellement.

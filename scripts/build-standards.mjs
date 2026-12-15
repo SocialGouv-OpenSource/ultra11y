@@ -635,7 +635,7 @@ const NEEDS_RENDERING = new Set([
 // icon-only-control-unnamed) appear under BOTH their SCs so registry's bidirectional
 // rule↔dataset cross-check holds.
 const RULE_SC_COVERAGE = {
-  "1.1.1": ["img-alt-missing", "img-alt-missing-decorative", "img-alt-missing-link", "img-alt-missing-button", "canvas-fallback-missing", "decorative-alt-misuse", "decorative-marked-exposed", "input-image-alt-missing", "object-embed-no-name", "chart-no-accessible-name", "figure-caption-unassociated", "pdf-no-text"],
+  "1.1.1": ["img-alt-missing", "img-alt-missing-decorative", "img-alt-missing-link", "img-alt-missing-button", "area-alt-missing", "canvas-fallback-missing", "decorative-alt-misuse", "decorative-marked-exposed", "input-image-alt-missing", "object-embed-no-name", "chart-no-accessible-name", "figure-caption-unassociated", "pdf-no-text"],
   "1.2.2": ["media-no-track"],
   "1.3.1": [
     "fieldset-legend-missing", "data-table-no-headers", "table-caption-missing",
@@ -664,7 +664,7 @@ const RULE_SC_COVERAGE = {
   "2.4.2": ["title-missing-empty", "pdf-title-missing"],
   "2.4.3": ["positive-tabindex"],
   "2.4.7": ["rendered-focus-not-visible"],
-  "2.4.4": ["link-empty-name", "icon-only-control-unnamed"],
+  "2.4.4": ["link-empty-name", "area-link-empty-name", "icon-only-control-unnamed"],
   "2.5.3": ["label-in-name-mismatch", "form-label-in-name-mismatch", "link-label-in-name-mismatch", "field-label-in-name-mismatch"],
   "3.2.2": ["on-input-context-change"],
   "3.3.8": ["credential-entry-blocked"],

@@ -23,7 +23,7 @@ describe("RGAA test-level automation contract", () => {
       static: tiers.filter((tier) => tier === "static").length,
       rendered: tiers.filter((tier) => tier === "rendered").length,
       judgment: tiers.filter((tier) => tier === "judgment").length,
-    }).toEqual({ static: 32, rendered: 10, judgment: 216 });
+    }).toEqual({ static: 33, rendered: 9, judgment: 216 });
     expect(pack.criteria.filter((criterion) => Object.values(criterion.automation!.tests).includes("judgment"))).toHaveLength(91);
   });
 
@@ -38,8 +38,8 @@ describe("RGAA test-level automation contract", () => {
   it("keeps the public README aligned with the generated automation contract", () => {
     const readme = readFileSync(join(process.cwd(), "README.md"), "utf8");
     // The README is in French; these are the automation figures it quotes.
-    expect(readme).toContain("32 tests `static` sur 23 critères");
-    expect(readme).toContain("10 tests `rendered` sur 7 critères");
+    expect(readme).toContain("33 tests `static` sur 23 critères");
+    expect(readme).toContain("9 tests `rendered` sur 6 critères");
     expect(readme).toContain("216 tests `judgment` sur 91 critères");
     expect(readme).toContain("104 critères sur 106 demandent un arbitrage pour obtenir `C`");
   });
@@ -91,7 +91,7 @@ describe("RGAA test-level automation contract", () => {
     );
     expect(automated).toEqual([
       { test: "1.1.1", tier: "static", rules: ["img-alt-missing"] },
-      { test: "1.1.2", tier: "rendered", rules: ["axe:area-alt"] },
+      { test: "1.1.2", tier: "static", rules: ["area-alt-missing", "axe:area-alt"] },
       { test: "1.1.3", tier: "static", rules: ["axe:input-image-alt", "input-image-alt-missing"] },
       { test: "1.2.1", tier: "static", rules: ["img-alt-missing-decorative"] },
       { test: "1.9.1", tier: "static", rules: ["figure-caption-unassociated"] },

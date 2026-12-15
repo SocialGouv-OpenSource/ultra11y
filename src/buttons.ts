@@ -14,11 +14,12 @@
 // wherever it sits, and neither does a submit that no form owns.
 //
 // This is the ONE place that answers it, for every rule, the harvest and axe's findings.
+import { isAxeLinkNode } from "./axe-map.js";
 import type { Doc, El } from "./parse/html.js";
 import { ancestors, attr, hasAttr, hasBoundAttr } from "./parse/html.js";
 import { parseSource } from "./parse/source.js";
 
-const roleOf = (el: El): string => (attr(el, "role") ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
+export const roleOf = (el: El): string => (attr(el, "role") ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
 const typeOf = (el: El): string => (attr(el, "type") ?? "").trim().toLowerCase();
 const BUTTON_INPUT_TYPES = new Set(["submit", "reset", "button", "image"]);
 
@@ -95,7 +96,7 @@ const AXE_BUTTON_RULES = new Set(["button-name", "input-button-name"]);
  *  button gets its own id. The element is found again in `doc`, the DOM or the page axe read. When
  *  it cannot be (a served URL, a changed page), the node's own markup and selector answer. */
 export function axeFindingRuleId(axeRule: string, html: string | undefined, selector: string, doc?: Doc): string {
-  const id = `axe:${axeRule}`;
+  const id = `axe:${isAxeLinkNode(axeRule, html) ? "link-name" : axeRule}`;
   const markup = (html ?? "").trim();
   const openTag = /^<[^>]*>/.exec(markup)?.[0];
   if (!AXE_BUTTON_RULES.has(axeRule) || !openTag) return id;

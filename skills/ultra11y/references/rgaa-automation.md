@@ -10,7 +10,7 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 
 | Critère | Tests (`static` / `rendered` / `judgment`) | Règles (décisives / candidates / consultatives) | C par silence | Aiguillage revu |
 |---|---:|---:|:---:|---|
-| 1.1 | 2 / 1 / 5 | 4 / 7 / 0 | non | NC déterministe + résidu IA |
+| 1.1 | 3 / 0 / 5 | 5 / 7 / 0 | non | NC déterministe + résidu IA |
 | 1.2 | 1 / 0 / 5 | 1 / 3 / 0 | non | NC déterministe + résidu IA |
 | 1.3 | 0 / 0 / 9 | 0 / 0 / 0 | non | IA |
 | 1.4 | 0 / 0 / 7 | 0 / 0 / 0 | non | IA |
@@ -122,7 +122,7 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | Test | Responsable | Règles décisives | Signaux candidats |
 |---|---|---|---|
 | 1.1.1 | static | `img-alt-missing` | `axe:image-alt`, `axe:role-img-alt`, `chart-no-accessible-name` |
-| 1.1.2 | rendered | `axe:area-alt` | — |
+| 1.1.2 | static | `area-alt-missing`, `axe:area-alt` | — |
 | 1.1.3 | static | `axe:input-image-alt`, `input-image-alt-missing` | — |
 | 1.1.4 | judgment | — | — |
 | 1.1.5 | judgment | — | `axe:svg-img-alt`, `chart-no-accessible-name` |

@@ -20,6 +20,8 @@
 //     informative image without alternative, on top of the link's own 6.2 (#247);
 //   • 1.2 / 1.3 — a decorative image whose alt copies its neighbour was not seen, and a present
 //     alt was taken for a relevant one (#248);
+//   • 6.1 / 6.2 / 10.6 — a link explained by its own paragraph was charged for its words, and a
+//     menu for lacking an underline (#266);
 //   • 7.1 / 11.9 — the name of a carousel or menu button was charged under 11.9, a criterion about
 //     the buttons of a form, and a name in another language was charged under 7.1 for that alone
 //     (#249);
@@ -124,12 +126,30 @@ export const PACK_RULINGS: Record<string, Record<string, PackRuling>> = {
           "L'attribut `title` n'est PAS un contexte du lien : le glossaire en énumère six (la phrase, le paragraphe, l'item de liste, le titre précédent, l'en-tête et la cellule de tableau), et `title` n'en fait pas partie. Il n'entre dans l'intitulé que comme dernier recours du nom accessible, quand le lien n'a aucun contenu — un `title` ne rend donc pas explicite un lien dont le contenu est ambigu.",
           "The `title` attribute is NOT a link context: the glossary lists six (the sentence, the paragraph, the list item, the preceding heading, the table header and the table cell), and `title` is not among them. It enters the label only as the last fallback of the accessible name, when the link has no content — so a `title` does not make explicit a link whose content is ambiguous.",
         ),
+        q(
+          "Lisez l'intitulé AVEC son contexte avant de conclure : chaque preuve donne ceux que le glossaire admet et que la page contient (`sentence`, `paragraph`, `list-item`, `under` pour le titre précédent, `cell`, `header-cell`). Un seul suffit : « Lire la suite » dans un paragraphe qui dit de quoi il s'agit est conforme. Aucun mot n'est une NC par lui-même ; une NC cite l'intitulé, les contextes lus et ce qu'ils ne permettent pas de comprendre. Un texte voisin hors de ces six contextes (la carte d'à côté, un titre placé après le lien) ne compte pas. Un lien SANS nom (`NO NAME`) ne relève pas de 6.1 : 6.2, ou 1.1.2 pour une zone d'image réactive.",
+          "Read the label WITH its context before concluding: each piece of evidence gives those the glossary admits and the page holds (`sentence`, `paragraph`, `list-item`, `under` for the preceding heading, `cell`, `header-cell`). One is enough: « Lire la suite » in a paragraph that says what it is about passes. No word is an NC by itself; an NC quotes the label, the contexts read and what they fail to explain. A nearby text outside those six contexts (the card next to it, a heading placed after the link) does not count. A link with NO name (`NO NAME`) is not a matter for 6.1: 6.2, or 1.1.2 for an image-map zone.",
+        ),
       ],
       grounds: [
         "Il existe une gestion de cas particuliers pour les tests 6.1.1, 6.1.2, 6.1.3 et 6.1.4 lorsque le lien est [ambigu pour tout le monde](#ambigu-pour-tout-le-monde). Dans cette situation, où il n’est pas possible de rendre le lien explicite dans son contexte, le critère est non applicable.",
         "un lecteur sans limitation fonctionnelle ne connaîtrait pas la fonction d’un lien avant de l’activer",
         "Note 1 : l’un des 6 contextes de lien combiné à l’ intitulé du lien doit permettre de comprendre la fonction et la destination du lien.",
         "sinon, contenu de l’attribut title",
+        "L’[intitulé de lien](#intitule-ou-nom-accessible-de-lien) additionné au [contexte du lien](#contexte-du-lien) permet d’en comprendre la fonction et la destination.",
+      ],
+    },
+    "6.2": {
+      notes: [
+        q(
+          "6.2 demande si un nom EXISTE, jamais s'il est clair : un intitulé vague est l'affaire de 6.1. Sont concernés `<a href>` et tout élément `role=\"link\"`. Une zone d'image réactive (`<area>`) sans alternative est une NC 1.1.2 et rien d'autre : ne la facturez pas une seconde fois ici. Dans une carte ou un carrousel où un lien image vide double un lien texte, chaque lien est jugé pour lui-même : le lien image échoue, le lien texte non. La correction est un seul lien contenant le texte et l'image avec `alt=\"\"`, pas un `alt` qui répète le titre.",
+          '6.2 asks whether a name EXISTS, never whether it is clear: a vague label is a matter for 6.1. It covers `<a href>` and any element with `role="link"`. An image-map zone (`<area>`) with no alternative is a 1.1.2 NC and nothing else: do not charge it again here. In a card or a carousel where an empty image link doubles a text link, each link is judged for itself: the image link fails, the text link does not. The fix is one link holding the text and the image with `alt=""`, not an `alt` repeating the title.',
+        ),
+      ],
+      grounds: [
+        "Pour chaque lien, vérifier que le contenu de l’élément `<a>` (ou d’un élément pourvu d’un attribut WAI-ARIA `role=link`) contient un intitulé (texte ou alternative)",
+        "Chaque [zone](#zone-d-une-image-reactive) d’une [image réactive](#image-reactive) (balise `<area>`) [porteuse d’information](#image-porteuse-d-information) a-t-elle une [alternative textuelle](#alternative-textuelle-image) ?",
+        "Une manière de traiter ce type de liens est d’inclure l’image dans le lien texte de façon à constituer un lien composite, ce qui évitera la redondance.",
       ],
     },
     "7.1": {
@@ -280,6 +300,25 @@ export const PACK_RULINGS: Record<string, Record<string, PackRuling>> = {
         "Retrouver dans le document les citations courtes (ou en ligne) ;",
         "Dans chaque page web, chaque citation courte utilise-t-elle une balise `<q>` ?",
         "Dans chaque page web, chaque bloc de citation utilise-t-il une balise `<blockquote>` ?",
+      ],
+    },
+    "10.6": {
+      notes: [
+        q(
+          "10.6 ne concerne que les liens qu'on peut confondre avec le texte qui les entoure. Un menu, un lien d'évitement, un lien seul sur sa ligne ou traité en bouton n'a pas de texte environnant : jamais une NC 10.6. Aucune règle de soulignement universel : une bordure, un soulignement dessiné par une image de fond, un fond ou une icône est un marqueur, et un lien marqué au repos passe. Pour un lien signalé par la couleur seule, les trois conditions se cumulent : 3:1 avec le texte environnant, ET une indication autre que la couleur au survol, ET une au focus. Un lien de la MÊME couleur que le texte, sans marqueur, est concerné et échoue.",
+          "10.6 is only about links that can be mistaken for the text around them. A menu, a skip link, a link alone on its line or styled as a button has no surrounding text: never a 10.6 NC. There is no universal underline rule: a border, an underline painted with a background image, a background or an icon is a mark, and a link marked at rest passes. For a link told apart by colour alone the three conditions add up: 3:1 against the surrounding text, AND an indication other than colour on hover, AND one on focus. A link of the SAME colour as the text, with no mark, is covered and fails.",
+        ),
+        q(
+          "La preuve donne la ligne de texte, les marqueurs au repos, le rapport mesuré et les règles `:hover` / `:focus` qui concernent le lien. « Not known » n'est ni une réussite ni un échec : ouvrez la feuille de style, sinon `manual`. Le rapport vaut pour l'état capturé : la méthode le demande aussi pour les états visité, activé, survolé et au focus quand leur couleur diffère.",
+          "The evidence gives the line of text, the marks at rest, the measured ratio and the `:hover` / `:focus` rules that concern the link. « Not known » is neither a pass nor a failure: open the stylesheet, otherwise `manual`. The ratio holds for the captured state: the method also asks for it in the visited, active, hover and focus states when their colour differs.",
+        ),
+      ],
+      grounds: [
+        "Lien qui peut être confondu avec un texte normal lorsqu’il est signalé uniquement par la couleur",
+        "“signalés uniquement par la couleur” signifie que le lien n’est accompagné d’aucun marqueur visuel (icône, soulignement, bordure…). En conséquence, un lien de la même couleur que le texte environnant est concerné par ce critère.",
+        "La couleur du lien a un rapport de [contraste](#contraste) supérieur ou égal à 3:1 par rapport au texte environnant ;",
+        "Le lien dispose d’une indication visuelle au survol autre qu’un changement de couleur ;",
+        "Le lien dispose d’une indication visuelle au focus autre qu’un changement de couleur.",
       ],
     },
     "10.10": {

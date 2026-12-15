@@ -187,9 +187,11 @@ nombre unique, et prétendre le contraire serait un constat fabriqué.
 auparavant. Un lien coloré avec `text-decoration: none` dans un paragraphe est invisible pour
 l’analyse de source (la règle vit dans une feuille de style) et pour axe-core. Elle est limitée
 aux liens *avec du texte* *à l’intérieur d’un bloc de texte*, là où le critère s’applique ; un
-lien de navigation ou stylé en bouton est hors périmètre par construction, et un soulignement,
-une bordure inférieure, un arrière-plan ou une graisse nettement plus forte suffisent tous à le
-lever.
+lien de navigation, seul sur sa ligne ou stylé en bouton est hors périmètre par construction. Un
+soulignement (même dessiné par une image de fond), une bordure, un arrière-plan, une icône ou une
+graisse nettement plus forte suffisent tous à le lever. À partir de 3:1 avec le texte environnant,
+elle ne signale le lien que si la feuille de style montre qu’au survol ou au focus rien d’autre
+que la couleur ne change (test 10.6.1) ; sinon le lien est montré au juge avec ces faits.
 
 **`rendered-nontext-contrast` donne à RGAA 3.3 sa première règle.** Un contrôle est
 distinguable quand son remplissage contraste avec son environnement, **ou** quand une bordure

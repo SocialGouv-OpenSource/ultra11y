@@ -172,6 +172,19 @@ export function contrastLine(m: ContrastMeasure, lang: Lang): string {
   return `${subject} ${values(p, lang).replace(/^(text|texte) /, "")} — ${p.ratio}:1 (${threshold}, ${verdict})${doubt}${tail}`;
 }
 
+/** Why a link told apart by colour alone fails 10.6.1: its contrast with the text, or, when that
+ *  reaches 3:1, the state (« hover », « focus » or both) that brings nothing but a colour. */
+function missingCue(missing: string | number | undefined, lang: Lang): string {
+  if (!missing)
+    return lang === "fr"
+      ? " — invisible pour qui ne perçoit pas cette différence de couleur"
+      : " — invisible to anyone who does not perceive that colour difference";
+  const states = String(missing).split("+");
+  return lang === "fr"
+    ? ` — et rien d'autre qu'une couleur ne le signale ${states.map((s) => (s === "hover" ? "au survol" : "au focus")).join(" ni ")}`
+    : ` — and nothing but a colour signals it on ${states.join(" or ")}`;
+}
+
 export const MSG_CATALOG: Record<string, MsgEntry> = {
   // ---- Document rules (src/rules/pdf.ts) ----
   "pdf-untagged": {
@@ -338,6 +351,16 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
     remediation: {
       fr: () => `Ajoutez alt="…" (description si l'image porte de l'information, alt="" si elle est décorative).`,
       en: () => `Add alt="…" (a description if the image conveys information, alt="" if it is decorative).`,
+    },
+  },
+  "area-alt-missing": {
+    message: {
+      fr: () => `Zone cliquable d'une image réactive (<area href>) sans alternative textuelle : rien n'indique où elle mène.`,
+      en: () => `Clickable zone of an image map (<area href>) with no text alternative: nothing says where it leads.`,
+    },
+    remediation: {
+      fr: () => `Donnez à la zone un alt qui indique sa destination ; c'est aussi le nom que le lien aura pour les technologies d'assistance.`,
+      en: () => `Give the zone an alt that states its destination; it is also the name the link will have for assistive technologies.`,
     },
   },
   "img-alt-missing-link": {
@@ -711,9 +734,9 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
   "rendered-link-colour-only": {
     message: {
       fr: (p) =>
-        `Lien dans un bloc de texte distingué par la COULEUR SEULE (écart de ${p.ratio}:1 avec le texte environnant, sans soulignement, bordure ni fond) — invisible pour qui ne perçoit pas cette différence de couleur.`,
+        `Lien dans un bloc de texte distingué par la COULEUR SEULE (écart de ${p.ratio}:1 avec le texte environnant, sans soulignement, bordure, fond ni icône)${missingCue(p.missing, "fr")}.`,
       en: (p) =>
-        `Link inside a text block distinguished by COLOUR ALONE (${p.ratio}:1 apart from the surrounding text, with no underline, border or background) — invisible to anyone who does not perceive that colour difference.`,
+        `Link inside a text block distinguished by COLOUR ALONE (${p.ratio}:1 apart from the surrounding text, with no underline, border, background or icon)${missingCue(p.missing, "en")}.`,
     },
     remediation: {
       fr: () =>

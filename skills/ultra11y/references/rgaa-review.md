@@ -80,8 +80,8 @@ portée, avec la raison. Un critère peut en porter plusieurs.
 | 5.1–5.6 | fixed | `tables` inclut `role=table/grid/treegrid` (un tableau de données uniquement ARIA fermait le thème 5 en NA) ; les notes donnent les décomptes de scope/id/headers et le nom du tableau. limit : `table-caption-missing` reste un candidat sur 5.4 (ne décide jamais). |
 | 5.7 | fixed | comme ci-dessus. limit : `table-scope-invalid`/`headers-attr-dangling` n’ignorent pas les tableaux de mise en forme. |
 | 5.8 | fixed | comme ci-dessus. limit : `layout-table-data-markup` ne vérifie pas `summary`, `<thead>`, `<tfoot>`, `role=rowheader/columnheader`. |
-| 6.1 | fixed | l’étiquette dans le nom sur un lien relève du test 6.1.5 (`link-label-in-name-mismatch`, décisif) ; `role=link` récolté. limit : pas de candidat pour les intitulés de lien génériques. |
-| 6.2 | fixed | fausse NC : un `<svg role="img" aria-label>` dans un lien était « sans nom » (décisif) — les noms viennent désormais d’un descendant qui se nomme lui-même, selon accname. Les liens composés d’une seule icône sans nom sont décisifs. `role=link` ne se ferme plus en NA. |
+| 6.1 | fixed | l’étiquette dans le nom sur un lien relève du test 6.1.5 (`link-label-in-name-mismatch`, décisif) ; `role=link` récolté. Chaque lien est montré avec les contextes que le glossaire admet (phrase, paragraphe, item de liste, titre, cellule, en-tête) et son type, qui donne le test (#266). Aucun mot n’est une NC en soi : un intitulé générique n’a pas de candidat, par choix. |
+| 6.2 | fixed | fausse NC : un `<svg role="img" aria-label>` dans un lien était « sans nom » (décisif) — les noms viennent désormais d’un descendant qui se nomme lui-même, selon accname. Les liens composés d’une seule icône sans nom sont décisifs. `role=link` ne se ferme plus en NA, et sans nom il est une NC (#266) ; une zone `<area href>` sans alternative n’est plus comptée ici, mais en 1.1.2 seul. |
 | 7.1 | fixed | l’étiquette dans le nom d’un lien ne rend plus 7.1 NC ; `invalid-aria-attr`, `invalid-aria-value`, `aria-required-attr`, `aria-prohibited-attr` et les vérifications axe `aria-*-name` l’atteignent désormais comme preuves. Le nom d’un bouton qu’un script actionne est jugé ici, un bouton à icône seule compris (#249). limit : `aria-required-parent` remonte sous 1.3.1, auquel 7.1 n’est pas rattaché. |
 | 7.2 | OK | |
 | 7.3 | fixed | les preuves incluent les actions de pointeur sur les contrôles natifs et les écouteurs. limit : pas de règle pour `onfocus="this.blur()"` (7.3.2). |
@@ -106,7 +106,7 @@ portée, avec la raison. Un critère peut en porter plusieurs.
 | 10.3 | OK | NA refusé. |
 | 10.4 | fixed | preuves : viewport, hauteurs fixes/overflow, tailles de police en px, la sonde de zoom. NA refusé. |
 | 10.5 | fixed | preuves : déclarations de couleur (c’était seulement les styles inline). |
-| 10.6 | fixed | `axe:link-in-text-block` routé comme candidat. |
+| 10.6 | fixed | `axe:link-in-text-block` routé comme candidat. Fausse piste : l’entrée d’un menu dont le sous-menu passait pour un texte environnant. Les liens dans un texte sont montrés avec leurs marqueurs, le rapport mesuré et les règles de survol et de focus (#266). limit : les couleurs des états visité et activé ne sont pas mesurées. |
 | 10.7 | fixed | fausse NC : `main:focus{outline:none}` sur une cible de lien d’évitement que Tab n’atteint jamais ; la sonde live manquait les indicateurs sur le conteneur (`:focus-within`) et sur l’élément frère suivant (`input:focus + label`). Preuves : les règles de focus. |
 | 10.8 | OK | |
 | 10.9, 10.10 | fixed | preuves : les consignes de la page, pas seulement celles qui utilisent déjà un mot sensoriel. |

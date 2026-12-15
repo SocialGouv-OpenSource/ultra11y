@@ -13,7 +13,7 @@ référentiel qui y renvoient. Identifiants et niveaux viennent de la source W3C
 
 | Critère | Intitulé | Niveau | Automatisabilité | Règles | RGAA |
 |---|---|---|---|---|---|
-| 1.1.1 | Contenu non textuel | A | judgment | img-alt-missing, img-alt-missing-decorative, img-alt-missing-link, img-alt-missing-button, canvas-fallback-missing, decorative-alt-misuse, decorative-marked-exposed, input-image-alt-missing, object-embed-no-name, chart-no-accessible-name, figure-caption-unassociated, pdf-no-text | 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.9, 4.7, 4.8, 4.9, 6.1, 6.2, 7.2, 10.2, 13.3, 13.4, 13.5, 13.6 |
+| 1.1.1 | Contenu non textuel | A | judgment | img-alt-missing, img-alt-missing-decorative, img-alt-missing-link, img-alt-missing-button, area-alt-missing, canvas-fallback-missing, decorative-alt-misuse, decorative-marked-exposed, input-image-alt-missing, object-embed-no-name, chart-no-accessible-name, figure-caption-unassociated, pdf-no-text | 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.9, 4.7, 4.8, 4.9, 6.1, 6.2, 7.2, 10.2, 13.3, 13.4, 13.5, 13.6 |
 
 ## 1.2 Média temporel
 
@@ -77,7 +77,7 @@ référentiel qui y renvoient. Identifiants et niveaux viennent de la source W3C
 | 2.4.1 | Contourner des blocs | A | judgment | skip-link-target-missing, bypass-blocks-missing | 9.1, 12.6, 12.7, 13.3, 13.4 |
 | 2.4.2 | Titre de page | A | static | title-missing-empty, pdf-title-missing | 8.5, 8.6 |
 | 2.4.3 | Parcours du focus | A | judgment | positive-tabindex | 10.3, 12.7, 12.8, 13.3, 13.4 |
-| 2.4.4 | Fonction du lien (selon le contexte) | A | judgment | link-empty-name, icon-only-control-unnamed | 6.1, 6.2 |
+| 2.4.4 | Fonction du lien (selon le contexte) | A | judgment | link-empty-name, area-link-empty-name, icon-only-control-unnamed | 6.1, 6.2 |
 | 2.4.5 | Accès multiples | AA | judgment | — | 12.1, 12.3, 12.4 |
 | 2.4.6 | En-têtes et étiquettes | AA | judgment | — | 9.1, 11.1, 11.2 |
 | 2.4.7 | Visibilité du focus | AA | needs-rendering | rendered-focus-not-visible | 7.3, 10.7 |

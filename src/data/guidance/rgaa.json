@@ -87,8 +87,8 @@
         "en": "Explicit link text"
       },
       "summary": {
-        "fr": "L'intitulé du lien (texte visible, ou nom accessible via aria-label/aria-labelledby) doit être explicite hors contexte.",
-        "en": "The link text (visible, or accessible name via aria-label/aria-labelledby) must be explicit out of context."
+        "fr": "L'intitulé du lien (texte visible, ou nom accessible via aria-label/aria-labelledby) doit être explicite, seul ou avec son contexte (phrase, paragraphe, item de liste, titre précédent, cellule et en-tête de tableau).",
+        "en": "The link text (visible, or accessible name via aria-label/aria-labelledby) must be explicit, alone or with its context (sentence, paragraph, list item, preceding heading, table cell and header cell)."
       },
       "impact": "high",
       "examples": [

@@ -64,7 +64,7 @@ export const ACT_RULES: Record<string, ActMapping> = {
   "8fc3b6": { engineRules: ["object-embed-no-name"], scope: "static" },
   "7d6734": { engineRules: ["img-alt-missing"], scope: "static", note: "role=img on <svg> is handled by the same rule" },
   "97a4e1": { engineRules: ["button-empty-name", "form-button-empty-name", "icon-only-control-unnamed"], scope: "static" },
-  c487ae: { engineRules: ["link-empty-name", "icon-only-control-unnamed"], scope: "static" },
+  c487ae: { engineRules: ["link-empty-name", "area-link-empty-name", "icon-only-control-unnamed"], scope: "static" },
   cae760: {
     engineRules: ["iframe-title-missing"],
     scope: "static",
