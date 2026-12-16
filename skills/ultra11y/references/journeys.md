@@ -57,10 +57,19 @@ Ce qui part sans rien déclarer :
 - **ce qu’une page envoie d’elle-même en se chargeant**, avant toute action sur elle, y compris la page
   ouverte par un lien : beaucoup de pages lisent leurs données par POST. La retenue reprend à la première
   action sur cette page ;
-- **une requête qui lit** : GET, HEAD, et une requête GraphQL dont le corps dit `query` ;
-- **une recherche** : formulaire dans une zone `search`, ou dont le seul texte à saisir est de type
-  `search` ;
-- **la réponse au gestionnaire de consentement**, quand l’étape déclare `consent`.
+- **une requête qui lit** : GET, HEAD, et un POST GraphQL dont le corps ne contient que des opérations
+  `query`, vers une adresse qui a un segment `graphql` ou `gql`, ou avec un type `application/graphql…` ;
+- **une recherche** (formulaire dans une zone `search`, ou dont le seul texte à saisir est de type
+  `search`) : le POST vers l’adresse du formulaire, ou vers une adresse qui finit par `search`, `suggest`,
+  `autocomplete`, `recherche` ou l’équivalent d’un moteur connu ;
+- **la réponse au gestionnaire de consentement**, quand l’étape déclare `consent` : le POST du formulaire
+  du bandeau, ou vers une adresse qui parle de consentement (`consent`, `cookie`, `privacy`, `gdpr`,
+  `rgpd`, `tcf`, ou le nom d’un gestionnaire connu).
+
+Une recherche ou un consentement ne laisse partir que cela : jamais un PUT, un PATCH ni un DELETE, ni un
+brouillon enregistré au même moment, ni le traceur que l’acceptation déclenche. Un brouillon envoyé à
+l’adresse même du formulaire de recherche ne peut pas en être distingué. Une recherche envoyée à une autre
+adresse est retenue et nommée dans l’annexe : déclarez alors `server`.
 
 Une lecture par POST déclenchée par une action (une liste filtrée, par exemple) est donc retenue : déclarez
 `"server": "real"` sur l’étape si l’environnement le permet. Limites : ce que la page envoie pendant qu’on

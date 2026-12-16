@@ -8,7 +8,7 @@
 //         indication on hover and one on focus. Never a menu.
 //
 // And an image-map zone with no alternative is 1.1.2, once.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -394,7 +394,7 @@ describe("10.6: a link in a text, told from it by colour alone", () => {
     const dir = join(root, PAGES_DIR);
     const audit = runAudit({ inputs: [dir] });
     const file = join(dir, "p", "dom.html");
-    const doc = parseHtml(`<!-- ultra11y:capture v=1 page=p url=https://site.example/ -->\n${dom}`, file);
+    const doc = parseHtml(readFileSync(file, "utf8"), file);
     attachSignals(doc);
     return { audit, doc };
   }

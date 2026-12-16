@@ -38,7 +38,7 @@ import { isPersonName, readText, realFile, repoRelative } from "./util.js";
 import { parseSource } from "./parse/source.js";
 import { isPdfPath, loadPdfDoc } from "./documents.js";
 import { runVeraPdf } from "./verapdf.js";
-import { attachSignals, PAGES_DIR, snapshotPageId } from "./snapshot.js";
+import { PAGES_DIR, snapshotPageId, withSignals } from "./snapshot.js";
 import { loadConfig } from "./config.js";
 import {
   ALWAYS_APPLICABLE,
@@ -544,15 +544,16 @@ function docsForAudit(audit: AuditResult, cwd?: string, scope?: AdjudicationScop
         docs.push(loadPdfDoc(path, f));
         continue;
       }
-      const doc = parseSource(readText(path), f);
+      const read = (): Doc => parseSource(readText(path), f);
       // A page snapshot is a DIRECTORY of signals (computed styles, boxes, stylesheets, the
       // screenshot), not a lone .html — and `parseSource` only reads the DOM. Without this
       // call the harvest sees every captured page as inert markup, so a criterion decided on
       // what the browser MEASURED (an image of text, a target's size, a sticky header over a
       // focused element) arrived with nothing to rule on. `runAudit` has always attached them
       // (src/audit.ts); the two must agree, since one harvests the anchors the other checks.
-      attachSignals(doc);
-      docs.push(doc);
+      // One collected again meanwhile is read again whole, or shown without any measure.
+      const doc = read();
+      docs.push(withSignals(doc, read) ?? doc);
     } catch {
       /* unreadable — skip, mirrors runAudit */
     }

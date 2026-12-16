@@ -29,6 +29,8 @@ export interface FindingLike {
 }
 
 export interface AuditLike {
+  /** Playwright, with the probes: the page could not be given back as your test had it, and why. */
+  unrestored?: string;
   findings?: FindingLike[];
   scope?: { langs?: string[] };
 }

@@ -1166,6 +1166,8 @@ export interface RenderSignals {
   css?: CssDigest;
   /** Absolute path to the page screenshot, when one was captured. */
   screenshot?: string;
+  /** Its hash when it was collected: a page collected again has another picture at the same path. */
+  screenshotSha256?: string;
   /** What the live probes measured on this page, when the producer ran them (zoom, reflow,
    *  text spacing, focus visibility, hover). Carries `probed` — the criteria actually looked
    *  at — because an empty hit list is only evidence for those. */

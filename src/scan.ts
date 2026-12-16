@@ -85,6 +85,8 @@ export interface RunnerOutput {
   reflow: ReflowMeasure;
   reflowLost?: ProbeHit[];
   unsure?: UnsureMeasure[];
+  /** The probes could not give the page back as it was, and why (LiveProbeResult). Never persisted. */
+  unrestored?: string;
   // Residual-criteria probes — populated by the local runtime (scan-local.ts). Optional so
   // every caller/test that omits them stays valid.
   focusVisible?: ProbeHit[];
@@ -212,7 +214,8 @@ export function writeRunnerSnapshot(
   // Cite what a reader can open: the host path for a file scan, the served URL otherwise —
   // the same mapping the findings get, so a page and its findings never disagree on where
   // they are.
-  const url = page?.url ?? hostPageOf(out.url ?? collected.url, target);
+  // The address read with the DOM: the page may have gone elsewhere since.
+  const url = page?.url ?? hostPageOf(collected.url ?? out.url, target);
   const id = page?.id ?? pageIdFor(url);
   // A BLANK <title> IS NOT A NAME, and reading it as one dropped the page entirely.
   //

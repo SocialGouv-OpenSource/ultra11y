@@ -17,7 +17,7 @@
 // Completeness is relative to what the repository DECLARES (its sample, its journeys) and to what
 // a test needs. It never claims that every possible state was explored.
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { PROBE_KEYS, graphicsOf, isNamed, selectorFor, subjectsForPackCriterion, subjectsForSc } from "./adjudicate-subjects.js";
 import { STRESS_RULES } from "./axe-map.js";
@@ -45,8 +45,10 @@ import {
   asScriptsDigest,
   attachSignals,
   evidenceId,
-  readMedia,
-  readSr,
+  asMedia,
+  asSr,
+  type Generation,
+  readGeneration,
   sha256,
   validateSnapshotMeta,
 } from "./snapshot.js";
@@ -138,10 +140,11 @@ function rendersNothing(dom: string): boolean {
   return !/<(img|svg|video|audio|canvas|iframe|object|embed|input|button|select|textarea)\b/i.test(body) && !body.replace(/<[^>]*>/g, "").trim();
 }
 
-function readManifest(dir: string): SnapshotManifest | "corrupt" | undefined {
-  if (!existsSync(join(dir, MANIFEST_FILE))) return undefined;
+function manifestIn(held: Generation | undefined): SnapshotManifest | "corrupt" | undefined {
+  const text = held?.text(MANIFEST_FILE);
+  if (text === undefined) return undefined;
   try {
-    const m = JSON.parse(readFileSync(join(dir, MANIFEST_FILE), "utf8")) as SnapshotManifest;
+    const m = JSON.parse(text) as SnapshotManifest;
     if (m.v > MANIFEST_VERSION || typeof m.artefacts !== "object" || m.artefacts === null || evidenceId(m) !== m.evidence) return "corrupt";
     return m;
   } catch {
@@ -160,17 +163,15 @@ function inspect(root: string, id: string, owners: Map<string, string>): Inspect
     why("absent");
     return out;
   }
-  const files = new Map<string, Buffer>();
-  for (const f of SNAPSHOT_FILES) {
-    try {
-      files.set(f, readFileSync(join(dir, f)));
-    } catch {
-      /* absent, said below */
-    }
+  const held = readGeneration(dir, [MANIFEST_FILE, ...SNAPSHOT_FILES]);
+  if (!held) {
+    why("absent", undefined, "collected again each time it was read");
+    return out;
   }
+  const files = new Map(SNAPSHOT_FILES.flatMap((f) => (held.bytes(f) ? [[f as string, held.bytes(f)!] as const] : [])));
 
   // WHAT THIS COLLECTION WROTE, held against what is there now.
-  const manifest = readManifest(dir);
+  const manifest = manifestIn(held);
   if (manifest === undefined) why("no-manifest");
   else if (manifest === "corrupt") why("corrupt", undefined, MANIFEST_FILE);
   else {
@@ -307,10 +308,10 @@ function inspect(root: string, id: string, owners: Map<string, string>): Inspect
       .map((g) => ({ doc, g }));
   }
   credit("axtree.json", !!json("axtree.json"));
-  const sr = readSr(dir);
+  const sr = asSr(json("sr.json"));
   if (sr?.truncated) why("truncated", "sr.json");
   credit("sr.json", !!sr);
-  const media = readMedia(dir);
+  const media = asMedia(json("media.json"));
   if (credit("media.json", !!media) && !out.journey) {
     if (media!.flash && media!.flash.outcome !== "undersampled") out.present.push(FLASH);
     else if (media!.flash || media!.flashSkipped)
@@ -407,7 +408,7 @@ export function captureStanding(root: string, id: string): { sound: boolean; ran
 function ownersOf(root: string, ids: string[]): Map<string, string> {
   const owners = new Map<string, string>();
   for (const id of ids) {
-    const m = readManifest(join(root, PAGES_DIR, id));
+    const m = manifestIn(readGeneration(join(root, PAGES_DIR, id), [MANIFEST_FILE]));
     if (m && m !== "corrupt") for (const a of Object.values(m.artefacts)) if (!owners.has(a.sha256)) owners.set(a.sha256, m.page);
   }
   return owners;
@@ -510,8 +511,9 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
   const measured = (page: string): Doc => {
     let doc = docs.get(page);
     if (!doc) {
-      const file = join(root, PAGES_DIR, page, "dom.html");
-      doc = parseHtml(readFileSync(file, "utf8"), file);
+      const dir = join(root, PAGES_DIR, page);
+      // Gone, or collected again meanwhile: a capture without its styles shows nothing.
+      doc = parseHtml(readGeneration(dir, ["dom.html"])?.text("dom.html") ?? "", join(dir, "dom.html"));
       attachSignals(doc);
       docs.set(page, doc);
     }

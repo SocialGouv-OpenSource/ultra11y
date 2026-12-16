@@ -32,7 +32,8 @@ const out = (over: Partial<RunnerOutput> = {}): RunnerOutput =>
     url: "https://exemple.fr/",
     violations: [],
     reflow: { horizontalScroll: false },
-    snapshot: collected,
+    // Both are read from the same page: they say the same address unless a test says otherwise.
+    snapshot: { ...collected, url: over.url ?? collected.url },
     ...over,
   }) as RunnerOutput;
 
@@ -61,7 +62,7 @@ describe("writeRunnerSnapshot", () => {
   it("names a local HTML target after its FILE, never after the absolute path", () => {
     const root = tmp();
     const abs = "/Users/someone/very/deep/project/site/contact.html";
-    const id = writeRunnerSnapshot(root, out({ url: `file://${abs}`, snapshot: collected }), abs);
+    const id = writeRunnerSnapshot(root, out({ url: `file://${abs}` }), abs);
     // Slugifying the URL path would name the directory after whoever's machine ran the scan.
     expect(id).toBe("contact");
     // …and the recorded url is the HOST path a reader can open, not the file:// form.

@@ -1512,6 +1512,16 @@ var MSG_CATALOG = {
       en: () => `Take this element out of the tab order while it is not shown, or show it when it takes the focus.`
     }
   },
+  "dyn-focus-far": {
+    message: {
+      fr: (p) => `Arr\xEAt de Tab n\xB0 ${p.stop} : ni le contr\xF4le ni ce qui l'entoure de pr\xE8s ne change au focus, mais ${p.by}, bien plus large, est dessin\xE9 autrement : est-ce l'indicateur de focus, et le voit-on ?`,
+      en: (p) => `Tab stop ${p.stop}: neither the control nor what is close around it changes on focus, but ${p.by}, much further out, is drawn differently: is it the focus indicator, and can it be seen?`
+    },
+    remediation: {
+      fr: () => `V\xE9rifiez sur la page affich\xE9e que l'on voit quel contr\xF4le a le focus ; sinon, dessinez l'indicateur sur le contr\xF4le lui-m\xEAme.`,
+      en: () => `Check on the displayed page that one can see which control has the focus; if not, draw the indicator on the control itself.`
+    }
+  },
   // Where Tab stopped while nothing showed it (src/probes.ts FOCUS_STOP_PROBE).
   "dyn-focus-hidden": {
     message: {

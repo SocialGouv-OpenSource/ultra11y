@@ -9,13 +9,16 @@
 //
 // It needs Chromium, so it lives in the browser tier (vitest.browser.config.ts); it skips where
 // none can launch — unless ULTRA11Y_REQUIRE_BROWSER=1, where a skip would be a green lie.
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { SUBJECTS } from "../src/adjudicate-subjects.js";
 import { COLLECT_SNAPSHOT, ELEMENT_WALK } from "../src/collector.js";
 import { probeMedia } from "../src/media.js";
 import { parseSource } from "../src/parse/source.js";
-import { probeKeyboardTrapRing, runLiveProbes } from "../src/probes.js";
+import { focusSetupExpr, probeKeyboardTrapRing, runLiveProbes } from "../src/probes.js";
 import { announce, captureAxTree } from "../src/screen-reader.js";
 import type { BoxEntry, RenderSignals, StyleEntry } from "../src/types.js";
 
@@ -356,6 +359,42 @@ describe("the focus of what moves, and of what a component holds", () => {
     expect([at(r.focusVisible), r.probed]).toEqual([[], ["2.4.7"]]);
   });
 
+  // RGAA 10.7.1 takes any visible style of the author, wherever it is drawn.
+  it("finds the indicator the component itself draws, however deep the control is in it or in its slot", async () => {
+    if (!browser) return;
+    const deep = (n: number, html: string) => "<div>".repeat(n) + html + "</div>".repeat(n);
+    const ringed = `<style>:host { display: inline-block } :host(:focus-within) { outline: 3px solid #036 } button { outline: none }</style>`;
+    const inside = await ring(`<x-action></x-action>${open("x-action", ringed + deep(20, "<button>Ok</button>"))}`);
+    expect([at(inside.focusVisible), inside.unsure ?? [], inside.probed]).toEqual([[], [], ["2.4.7"]]);
+    const nested = await ring(
+      `<x-dehors></x-dehors>${open("x-dehors", `${ringed}${deep(5, "<x-dedans></x-dedans>")}`)}<script>document.querySelector('x-dehors').shadowRoot.querySelector('x-dedans').attachShadow({ mode: 'open' }).innerHTML = ${JSON.stringify(`<style>button{outline:none}</style>${deep(5, "<button>Ok</button>")}`)}</script>`,
+    );
+    expect([at(nested.focusVisible), nested.unsure ?? []]).toEqual([[], []]);
+    const slotted = await ring(`<x-fente>${deep(6, "<button>Ok</button>")}</x-fente>${open("x-fente", `${ringed}<slot></slot>`)}`);
+    expect([at(slotted.focusVisible), slotted.unsure ?? []]).toEqual([[], []]);
+  });
+
+  it("leaves to judge what only a box far around draws, and still accuses the control nothing is drawn for", async () => {
+    if (!browser) return;
+    const deep = (attrs: string) => `<div ${attrs}>${"<div>".repeat(7)}<button>Un</button>${"</div>".repeat(7)}</div>`;
+    const far = await ring(`<style>#zone:focus-within { background: #eef }</style>${deep('id="zone"')}`);
+    expect(at(far.focusVisible)).toEqual([]);
+    expect(far.unsure).toMatchObject([{ sc: "2.4.7", detail: expect.stringMatching(/div#zone, much further out/) }]);
+    const none = await ring(deep(""));
+    expect([none.focusVisible.length, none.unsure ?? [], none.probed]).toEqual([1, [], ["2.4.7"]]);
+  });
+
+  it("does not cost more than a few milliseconds a control on a page with many of them, deep down", async () => {
+    if (!browser) return;
+    const cell = `${"<div>".repeat(40)}<button class="anneau">Un</button>${"</div>".repeat(40)}`;
+    const ms = await onPage(page(`<main>${cell.repeat(120)}</main>`, MOVES), async (p: any) => {
+      const started = Date.now();
+      await p.evaluate(focusSetupExpr());
+      return Date.now() - started;
+    });
+    expect(ms).toBeLessThan(4_000);
+  });
+
   it("finds a trap and a covered control in an open root", async () => {
     if (!browser) return;
     const trap = await ring(
@@ -445,4 +484,26 @@ describe("a probe whose time is over, in a real page", () => {
     );
     expect(after).toEqual({ probed: [], values: ["Avant", "Aussi"], later: 0, last: "a=Avant" });
   });
+
+  it("is not handed back in silence when the browser does not give the window back", async () => {
+    if (!browser) return;
+    const { checkA11y } = await import("../src/integrations/playwright.js");
+    const said = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const cwd = process.cwd();
+    process.chdir(mkdtempSync(join(tmpdir(), "u11y-unrestored-")));
+    try {
+      const check = (stuck: boolean) =>
+        onPage(page(`<main><h1>Essai</h1><img src="data:,"></main>`), async (p: any) => {
+          const resize = p.setViewportSize.bind(p);
+          if (stuck) p.setViewportSize = (s: { width: number }) => (s.width === 320 ? new Promise(() => {}) : resize(s));
+          return checkA11y(p, { as: "essai", failOn: false, pdf: false, probes: { budgetMs: 3_000 } });
+        });
+      expect((await check(false)).unrestored).toBeUndefined();
+      expect((await check(true)).unrestored).toMatch(/not put back.*1\.4\.10/);
+      expect(said.mock.calls.flat().join("\n")).toMatch(/not put back.*axe did not run/);
+    } finally {
+      process.chdir(cwd);
+      said.mockRestore();
+    }
+  }, 60_000);
 });

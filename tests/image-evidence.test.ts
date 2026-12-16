@@ -4,7 +4,7 @@
 // Whether an image informs or decorates is a judgment, except where the markup proves it. So the
 // engine charges nothing new: each occurrence reaches the judge with its alt state, its context
 // and the reason it deserves a look, and an undetermined role stays to assess.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -114,7 +114,7 @@ describe("the context the judgment needs", () => {
       boxes: { v: 1, entries },
       screenshotBase64: "iVBORw0KGgo=",
     });
-    const captured = parseHtml(dom, join(dir, "dom.html"));
+    const captured = parseHtml(readFileSync(join(dir, "dom.html"), "utf8"), join(dir, "dom.html"));
     attachSignals(captured);
     const [a, b] = harvestSubjects(["images"], [captured]).map((x) => x.ev.note);
     expect(a).toContain("320x180 px at 10,20 of screen.png");

@@ -2591,6 +2591,16 @@ var MSG_CATALOG = {
       en: () => `Take this element out of the tab order while it is not shown, or show it when it takes the focus.`
     }
   },
+  "dyn-focus-far": {
+    message: {
+      fr: (p) => `Arr\xEAt de Tab n\xB0 ${p.stop} : ni le contr\xF4le ni ce qui l'entoure de pr\xE8s ne change au focus, mais ${p.by}, bien plus large, est dessin\xE9 autrement : est-ce l'indicateur de focus, et le voit-on ?`,
+      en: (p) => `Tab stop ${p.stop}: neither the control nor what is close around it changes on focus, but ${p.by}, much further out, is drawn differently: is it the focus indicator, and can it be seen?`
+    },
+    remediation: {
+      fr: () => `V\xE9rifiez sur la page affich\xE9e que l'on voit quel contr\xF4le a le focus ; sinon, dessinez l'indicateur sur le contr\xF4le lui-m\xEAme.`,
+      en: () => `Check on the displayed page that one can see which control has the focus; if not, draw the indicator on the control itself.`
+    }
+  },
   // Where Tab stopped while nothing showed it (src/probes.ts FOCUS_STOP_PROBE).
   "dyn-focus-hidden": {
     message: {
@@ -3411,8 +3421,13 @@ const __paint = (e, pseudo) => {
     'font: ' + s.fontWeight + ' ' + s.fontSize, 'text-shadow: ' + s.textShadow, 'transform: ' + s.transform, 'opacity: ' + s.opacity, 'filter: ' + s.filter, 'fill: ' + s.fill + ' ' + s.stroke,
     'animation: ' + (/infinite/.test(s.animationIterationCount) ? s.animationName : 'none')].join('; ');
 };
-const __drawn = (e) => {
-  const all = (x) => (x ? [__paint(x, null), __paint(x, '::before'), __paint(x, '::after')].join(' # ') : '');
+// \xAB read \xBB: what was already read at this same instant. Most controls of a page are held by the same boxes.
+const __drawn = (e, read = new Map()) => {
+  const all = (x) => {
+    if (!x) return '';
+    if (!read.has(x)) read.set(x, [__paint(x, null), __paint(x, '::before'), __paint(x, '::after')].join(' # '));
+    return read.get(x);
+  };
   // The ring of a checkbox hidden behind its label is drawn where nobody sees it.
   const near = (x) => (x && __vis(x) ? all(x) : '');
   // Its own size as well, and that of its generated boxes: a field that widens, a line that grows
@@ -3422,15 +3437,19 @@ const __drawn = (e) => {
   const grown = ['::before', '::after'].map((p) => { const s = getComputedStyle(e, p); return s.content === 'none' || __stuck.has(e) ? '' : s.width + ' ' + s.height; });
   const size = !__stuck.has(e) && !e.querySelector('img,video,iframe') ? Math.round(box.width) + ' ' + Math.round(box.height) : '';
   const out = { self: [all(e), size].concat(grown).join(' # '), next: near(e.nextElementSibling), previous: near(e.previousElementSibling), inside: e.localName !== 'label' && e.querySelector('a[href],button,input,select,textarea,[tabindex]') ? '' : Array.from(e.querySelectorAll('*')).concat(e.shadowRoot ? Array.from(e.shadowRoot.querySelectorAll('*')) : []).slice(0, 12).map(near).join(' @ ') };
-  // Four boxes around it, and those of the components it is shown in.
-  let up = __up(e);
-  for (let i = 1, left = 4; i <= 16 && left > 0 && up && up !== document.body && up !== document.documentElement; i++, up = __up(up)) {
-    if (up.localName !== 'slot') out['up' + i] = all(up);
+  // Four boxes around it, and at any depth the components that hold it and the boxes it is shown in
+  // there. The other boxes, further out, are read as well but told apart (far): what changes there may be
+  // the indicator or not, and only when nothing changed anywhere is there none.
+  let left = 4;
+  __around(e).forEach((up, i) => {
     const tree = up.getRootNode();
-    if (tree === document || tree === e.getRootNode()) left--;
-  }
+    const own = tree === document || tree === e.getRootNode();
+    if (up.localName !== 'slot') out[(left > 0 || !own || up.shadowRoot ? 'up' : 'far') + i] = all(up);
+    if (own) left--;
+  });
   return out;
 };
+const __around = (e) => { const out = []; for (let n = __up(e); n && n !== document.body && n !== document.documentElement; n = __up(n)) out.push(n); return out; };
 const __look = (e) => __paint(e, null).split('; ').slice(0, 4).map((p) => p.slice(0, 90)).join('; ');
 // The box that hides the whole of a ring drawn outside its control, or null.
 const __ringClipped = (e, rest, now) => {
@@ -3526,6 +3545,7 @@ function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFocusables
   let n = 0;
   // Seen as it is now, or at the instant everything is read at: what is fading in is there too.
   const shown = new Map(focusables.map((e) => [e, proxyFor(e)]));
+  const read = new Map();
   __still(() => { for (const e of focusables) {
     const proxy = shown.get(e) || proxyFor(e);
     if (!proxy) continue;
@@ -3535,7 +3555,7 @@ function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFocusables
     e.setAttribute('data-u11y-f', key);
     proxy.setAttribute('data-u11y-fp', key);
     const focusedAtRest = !!stillHeld && (stillHeld === e || stillHeld === proxy || __within(stillHeld, e));
-    window.__u11yF[key] = { at: proxy, rest: __drawn(proxy), sel: __sel(proxy), html: __html(proxy), ...(focusedAtRest ? { focusedAtRest: true } : {}) };
+    window.__u11yF[key] = { at: proxy, rest: __drawn(proxy, read), sel: __sel(proxy), html: __html(proxy), ...(focusedAtRest ? { focusedAtRest: true } : {}) };
     n++;
   } });
   if (giveBack) giveBack();
@@ -3565,17 +3585,22 @@ var FOCUS_CHECK_PROBE = `(() => { ${PRELUDE} ${FOCUS_PAINT}
   // not be drawn yet: neither is the state to compare, and __still settles both.
   return __still(() => {
     const now = __drawn(proxy);
-    const changed = Object.keys(now).filter((k) => now[k] !== rec.rest[k]);
+    const moved = Object.keys(now).filter((k) => now[k] !== rec.rest[k]);
+    const far = moved.filter((k) => /^far/.test(k));
+    const changed = moved.filter((k) => !/^far/.test(k));
     // FOCUSED AT LOAD AND NEVER LET GO: the setup could not photograph this element unfocused
     // (the page pulled focus back, or the pass ran inside an opened dialog), so its \xAB rest \xBB is
     // its focused look and an unchanged read proves nothing. Unmeasured, never accused (#184).
     // Nor is one drawn by something only a scroll moves, when nothing else changed.
     // (No backticks in this comment: it lives inside a template literal.)
-    const moving = Object.values(now).some((v) => /(^|[#@] )moving/.test(v));
+    const moving = Object.keys(now).some((k) => !/^far/.test(k) && /(^|[#@] )moving/.test(now[k]));
     if (!changed.length && (rec.focusedAtRest || moving)) return { key: key, changed: true, unmeasured: rec.focusedAtRest ? 'held' : 'moving', selector: rec.sel, html: rec.html };
     const out = { key: key, changed: changed.length > 0, selector: rec.sel, html: rec.html };
     if (__blank(e)) out.blank = true;
-    if (!out.changed) out.look = __look(proxy);
+    if (!out.changed) {
+      out.look = __look(proxy);
+      if (far.length) out.far = __sel(__around(proxy)[Number(far[0].slice(3))]);
+    }
     // A ring drawn outside a box that fills what clips it is in the styles and nowhere on the screen.
     else if (changed.every((k) => k === 'self') && __ringClipped(proxy, rec.rest.self, now.self)) out.clippedBy = __sel(__ringClipped(proxy, rec.rest.self, now.self));
     return out;
@@ -3791,6 +3816,7 @@ async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadlin
       return { selector, html, detail: resolveMessage({ message: "", msg }, lang), msg };
     };
     if (hidden) unsure.push({ sc: "2.4.7", ...say("dyn-focus-unseen", {}) });
+    else if (!r.changed && r.far) unsure.push({ sc: "2.4.7", ...say("dyn-focus-far", { by: r.far }) });
     else if (!r.changed) hits.push(say("dyn-focus-no-indicator", { look: r.look ?? "" }));
     else if (r.clippedBy) unsure.push({ sc: "2.4.7", ...say("dyn-focus-clipped", { by: r.clippedBy }) });
     if (obscured.length < 20 && !deadline?.out()) {
@@ -4076,16 +4102,39 @@ async function probeTextSpacing(page, opts = {}) {
 }
 var VERTICAL_HEIGHT = 256;
 var PUT_BACK_MS = 1e3;
-function lend(page, live) {
+var UNDO_MS = 500;
+function lend(page, live, asked) {
   return new Proxy(page, {
     get(target, name) {
       const value = Reflect.get(target, name, target);
       if (typeof value === "function") {
-        return (...args) => live() ? value.apply(target, args) : Promise.reject(new Error("this measure had run out of time"));
+        return (...args) => {
+          if (!live()) return Promise.reject(new Error("this measure had run out of time"));
+          const result = value.apply(target, args);
+          if (asked && CHANGES.has(String(name)) && typeof result?.then === "function") {
+            const over = () => void asked.delete(result);
+            asked.set(result, String(name));
+            result.then(over, over);
+          }
+          return result;
+        };
       }
-      return (name === "keyboard" || name === "mouse") && value ? lend(value, live) : value;
+      return (name === "keyboard" || name === "mouse") && value ? lend(value, live, asked) : value;
     }
   });
+}
+var CHANGES = /* @__PURE__ */ new Set(["setViewportSize", "addStyleTag", "hover", "press", "move"]);
+async function ends(work, ms) {
+  let timer;
+  const over = await Promise.race([
+    work.then(
+      () => true,
+      () => true
+    ),
+    new Promise((resolve) => timer = setTimeout(() => resolve(false), Math.max(1, ms)))
+  ]);
+  clearTimeout(timer);
+  return over;
 }
 async function runLiveProbes(page, opts = {}) {
   const limits = { ...PROBE_DEFAULTS, ...opts.limits };
@@ -4112,7 +4161,10 @@ async function runLiveProbes(page, opts = {}) {
   const skip = (sc, why) => {
     out.skipped?.push({ sc, why });
   };
+  const asked = /* @__PURE__ */ new Map();
   const putBack = async (sc) => {
+    const landed = !asked.size || await ends(Promise.allSettled([...asked.keys()]), PUT_BACK_MS);
+    const late = [...new Set(asked.values())].join(", ");
     let live = true;
     const lent = lend(page, () => live);
     const steps = [END_PROBE_STEP];
@@ -4126,12 +4178,17 @@ async function runLiveProbes(page, opts = {}) {
       });
     })().catch(() => {
     });
-    let timer;
-    await Promise.race([work, new Promise((resolve) => timer = setTimeout(resolve, PUT_BACK_MS))]);
-    clearTimeout(timer);
+    const undone = await ends(work, UNDO_MS);
     live = false;
+    const at = canResize && size ? page.viewportSize() : null;
+    const why = !landed ? `${late} had not ended ${PUT_BACK_MS}ms after the probes stopped, and may still change the page` : !undone ? `the page did not answer within ${UNDO_MS}ms when it was put back` : at && (at.width !== size.width || at.height !== size.height) ? `its window stayed at ${at.width}x${at.height} instead of ${size.width}x${size.height}` : void 0;
+    if (why) out.unrestored ??= `the page was not put back as it was after the measure of ${sc}: ${why}`;
   };
   const bounded = async (sc, run) => {
+    if (out.unrestored) {
+      skip(sc, out.unrestored);
+      return null;
+    }
     if (deadline.out()) {
       skip(sc, `the probe budget of ${limits.budgetMs}ms was already spent when this criterion came up`);
       return null;
@@ -4140,7 +4197,7 @@ async function runLiveProbes(page, opts = {}) {
     const CUT = /* @__PURE__ */ Symbol("cut");
     const started = Date.now();
     let live = true;
-    const lent = lend(page, () => live);
+    const lent = lend(page, () => live, asked);
     const shot = opts.shot;
     const work = run(lent, { lang: opts.lang, deadline, reopen: opts.reopen, ...shot ? { shot: async (file) => live ? shot(file) : void 0 } : {} });
     work.catch(() => {
@@ -4383,6 +4440,7 @@ async function probeLiveRegion(page, lang, allowClicks) {
     return {
       hits,
       complete: false,
+      navigated: true,
       why: "an interaction navigated away mid-pass \u2014 everything after it happened on another page, and this one was not finished"
     };
   }
@@ -4746,13 +4804,15 @@ async function checkA11y(page, opts = {}) {
   const behaviour = opts.behaviour === false ? void 0 : await startBehaviour(page);
   await behaviour?.idle(typeof opts.behaviour === "object" && opts.behaviour.windowMs !== void 0 ? opts.behaviour.windowMs : BEHAVIOUR_WINDOW_MS);
   let probes;
+  let unrestored;
   if (opts.probes || opts.liveRegion) {
     try {
-      probes = await runLiveProbes(page, {
+      ({ unrestored, ...probes } = await runLiveProbes(page, {
         ...probeOptions(opts.probes),
         ...opts.probes ? {} : { only: ["4.1.3"] },
         ...opts.liveRegion ? { liveRegion: opts.liveRegion } : {}
-      });
+      }));
+      if (unrestored) console.warn(`ultra11y: ${unrestored}. Open it again before your next assertion. axe did not run on it.`);
     } catch (e) {
       console.warn(
         `ultra11y: the live probes failed on this page \u2014 ${e instanceof Error ? e.message : String(e)}. The snapshot was still recorded; the criteria they decide stay to assess.`
@@ -4762,7 +4822,7 @@ async function checkA11y(page, opts = {}) {
   const scripts = behaviour ? await behaviour.finish() : void 0;
   if (scripts) collected.scripts = scripts;
   const axeLang = opts.lang ?? (/^en\b/i.test(String(collected.lang ?? "")) ? "en" : "fr");
-  const axe = await runAxePass(page, opts.axe ?? "auto", axeLang);
+  const axe = unrestored ? void 0 : await runAxePass(page, opts.axe ?? "auto", axeLang);
   const payload = buildPayload(collected, url, "playwright", opts, shot, probes, axe, fullShot);
   const result = auditSnapshot(payload);
   if (opts.pdf !== false) {
@@ -4774,7 +4834,7 @@ async function checkA11y(page, opts = {}) {
   }
   if (opts.report) writePagesReport(reportOpts(opts.report, opts.lang));
   gate(result, String(payload.meta.name), opts.failOn, opts.lang, localizedMessage);
-  return result;
+  return unrestored ? { ...result, unrestored } : result;
 }
 var test = (() => {
   const load = (from) => createRequire3(from)("@playwright/test");

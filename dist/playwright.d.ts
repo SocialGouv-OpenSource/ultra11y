@@ -1,4 +1,4 @@
-import { a as CheckOptions, A as AuditLike, C as CheckLang } from './payload-92OwFKBr.js';
+import { a as CheckOptions, A as AuditLike, C as CheckLang } from './payload-Dl1ZM6ts.js';
 
 type Lang = "fr" | "en";
 /** The axe-core build a result was measured with (src/axe-engine.ts). */

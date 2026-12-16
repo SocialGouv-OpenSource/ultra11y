@@ -341,6 +341,7 @@ export async function checkA11y(page: PlaywrightPage, opts: PlaywrightCheckOptio
   // Guarded as a whole: a probe run that throws costs the measurements, never the snapshot and
   // never the caller's test.
   let probes: unknown;
+  let unrestored: string | undefined;
   // `opts.liveRegion` OPENS THIS DOOR TOO. It rode inside a guard that only asked about
   // `probes`, so `{ liveRegion: true }` on its own — the exact call the option's own
   // documentation describes — did nothing at all, silently. An option that has to be paired
@@ -351,11 +352,12 @@ export async function checkA11y(page: PlaywrightPage, opts: PlaywrightCheckOptio
   // without pressing Tab or narrowing the viewport.
   if (opts.probes || opts.liveRegion) {
     try {
-      probes = await runLiveProbes(page, {
+      ({ unrestored, ...probes } = await runLiveProbes(page, {
         ...probeOptions(opts.probes),
         ...(opts.probes ? {} : { only: ["4.1.3"] }),
         ...(opts.liveRegion ? { liveRegion: opts.liveRegion } : {}),
-      });
+      }));
+      if (unrestored) console.warn(`ultra11y: ${unrestored}. Open it again before your next assertion. axe did not run on it.`);
     } catch (e) {
       // LOUD, not silent. A swallowed probe failure is indistinguishable from a page with
       // nothing wrong: the criteria it would have decided simply stay « to assess », run after
@@ -376,7 +378,8 @@ export async function checkA11y(page: PlaywrightPage, opts: PlaywrightCheckOptio
   // axe's text in the language the check reports in: the `lang` option, else the one
   // `checkLang` falls back to — the page's declared language when it is English, else French.
   const axeLang: CheckLang = opts.lang ?? (/^en\b/i.test(String((collected as { lang?: unknown }).lang ?? "")) ? "en" : "fr");
-  const axe = await runAxePass(page, opts.axe ?? "auto", axeLang);
+  // Never on a page the probes could not give back: axe would measure what they left.
+  const axe = unrestored ? undefined : await runAxePass(page, opts.axe ?? "auto", axeLang);
 
   const payload = buildPayload(collected, url, "playwright", opts, shot, probes, axe, fullShot);
   const result = auditSnapshot(payload);
@@ -391,7 +394,7 @@ export async function checkA11y(page: PlaywrightPage, opts: PlaywrightCheckOptio
   }
   if (opts.report) writePagesReport(reportOpts(opts.report, opts.lang));
   gate(result, String(payload.meta.name), opts.failOn, opts.lang, localizedMessage);
-  return result;
+  return unrestored ? { ...result, unrestored } : result;
 }
 
 /** Optional fixture form. Import `test` from here instead of `@playwright/test`.

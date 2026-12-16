@@ -42,7 +42,7 @@
 // entry repeats its `tag` so the join can be VERIFIED (`alignedStyles`); on any mismatch the
 // whole digest is refused rather than silently mis-attributing a style to the wrong element.
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { SCRIPTS_VERSION } from "./behaviour.js";
 import { formatCaptureComment } from "./capture.js";
@@ -441,6 +441,8 @@ export const SNAPSHOT_FILES = [
   "screen-spacing.png",
   "screen-zoom.png",
 ] as const;
+/** What an audit reads beside the DOM. */
+const SIGNAL_FILES = ["styles.json", "boxes.json", "axtree.json", "sr.json", "media.json", "css.json", "probes.json", "axe.json", "scripts.json"] as const;
 const OWN_FILES: ReadonlySet<string> = new Set([MANIFEST_FILE, ...SNAPSHOT_FILES]);
 
 /** What one collection wrote: the identity its evidence is cited and checked by. */
@@ -530,6 +532,9 @@ function serialize(snap: Snapshot): Map<string, string | Buffer> {
   return files;
 }
 
+/** Where a snapshot is prepared, beside the pages. */
+const STAGING = ".snapshot-";
+
 /** Put `fresh` where `dir` is. The previous directory is moved aside first; if the new one cannot take
  *  its place, it comes back. Another writer may take the place meanwhile: try again. */
 function swapIn(fresh: string, dir: string, aside: string): void {
@@ -559,7 +564,7 @@ export function writeSnapshot(root: string, snap: Snapshot): string {
   const files = serialize(snap);
   const dir = snapshotDir(root, snap.meta.id);
   mkdirSync(dirname(dir), { recursive: true });
-  const tmp = mkdtempSync(join(dirname(dirname(dir)), ".snapshot-"));
+  const tmp = mkdtempSync(join(dirname(dirname(dir)), STAGING));
   const old = join(tmp, "old");
   try {
     const fresh = join(tmp, "new");
@@ -575,43 +580,103 @@ export function writeSnapshot(root: string, snap: Snapshot): string {
   return dir;
 }
 
-function readJson<T>(file: string): T | undefined {
+/** A reader starts again this many times, this far apart, when the page is being collected again. */
+const READ_TRIES = 6;
+const READ_PAUSE_MS = 20;
+const pause = (): void => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, READ_PAUSE_MS);
+
+const bytesOf = (file: string): Buffer | undefined => {
   try {
-    return JSON.parse(readFileSync(file, "utf8")) as T;
+    return readFileSync(file);
   } catch {
     return undefined;
   }
+};
+
+/** The files of ONE collection, held in memory. */
+export interface Generation {
+  bytes(name: string): Buffer | undefined;
+  text(name: string): string | undefined;
+  /** The content of a JSON file; undefined when it is absent or cannot be read. */
+  json<T>(name: string): T | undefined;
+  /** Is this file part of it? It may be one that was not asked for. */
+  has(name: string): boolean;
+}
+
+/** Read `names` from a snapshot directory, all from one and the same collection.
+ *
+ *  `writeSnapshot` replaces the whole directory: a reader that opens its files one after the other would
+ *  hold the DOM of one collection and the measures of the next. The directory and its manifest are looked
+ *  at before and after; when either changed, or when nothing was there (the moment between the two
+ *  renames of `swapIn`), everything is read again. Undefined when it never held still, or is gone.
+ *
+ *  A file edited by hand in place is none of this: the manifest did not move, what is there is read, and
+ *  src/collection.ts says that it is not what was collected. Nor does a snapshot need a manifest. */
+export function readGeneration(dir: string, names: readonly string[]): Generation | undefined {
+  const state = (): string | undefined => {
+    const at = statSync(dir, { throwIfNoEntry: false });
+    // The time of its last change too: a directory moved aside and back is the same one.
+    return at && `${at.ino} ${at.ctimeMs} ${bytesOf(join(dir, MANIFEST_FILE))?.toString("latin1") ?? ""}`;
+  };
+  const list = (of: string): string[] => {
+    try {
+      return readdirSync(of);
+    } catch {
+      return [];
+    }
+  };
+  // Somebody is writing a snapshot when the directory it is prepared in is there (`writeSnapshot`).
+  const writing = (): boolean => list(dirname(dirname(dir))).some((f) => f.startsWith(STAGING));
+  for (let left = READ_TRIES; left > 0; left--) {
+    const before = state();
+    if (before !== undefined) {
+      const files = new Map(names.map((f) => [f, bytesOf(join(dir, f))] as const));
+      const there = new Set(list(dir));
+      if (state() === before) {
+        const text = (f: string): string | undefined => files.get(f)?.toString("utf8");
+        return {
+          bytes: (f) => files.get(f),
+          text,
+          json: <T>(f: string) => {
+            try {
+              return JSON.parse(text(f)!) as T;
+            } catch {
+              return undefined;
+            }
+          },
+          has: (f) => there.has(f),
+        };
+      }
+    } else if (!writing() && !existsSync(dir)) return undefined;
+    if (left > 1) pause();
+  }
+  return undefined;
 }
 
 /** Read one snapshot directory. Returns null when it is not a valid snapshot — a malformed
  *  producer output must degrade to "no snapshot", never to a half-read one. */
 export function readSnapshot(dir: string): Snapshot | null {
-  const rawMeta = readJson<unknown>(join(dir, "meta.json"));
+  const held = readGeneration(dir, ["meta.json", "dom.html", ...SIGNAL_FILES]);
+  if (!held) return null;
+  const rawMeta = held.json<unknown>("meta.json");
   if (rawMeta === undefined) return null;
   const v = validateSnapshotMeta(rawMeta);
   if (!v.ok || !v.meta) return null;
-  let dom: string;
-  try {
-    dom = readFileSync(join(dir, "dom.html"), "utf8");
-  } catch {
-    return null;
-  }
-  const styles = readJson<StyleDigest>(join(dir, "styles.json"));
-  const boxes = readJson<BoxDigest>(join(dir, "boxes.json"));
-  const axtree = readJson<AxNode>(join(dir, "axtree.json"));
-  const sr = readSr(dir);
-  const media = readMedia(dir);
-  const css = readJson<CssDigest>(join(dir, "css.json"));
+  const dom = held.text("dom.html");
+  if (dom === undefined) return null;
+  const styles = held.json<StyleDigest>("styles.json");
+  const boxes = held.json<BoxDigest>("boxes.json");
+  const axtree = held.json<AxNode>("axtree.json");
+  const sr = asSr(held.json("sr.json"));
+  const media = asMedia(held.json("media.json"));
+  const css = held.json<CssDigest>("css.json");
   // `writeSnapshot` writes these two and `attachSignals` reads them off disk, but this reader
   // used to drop them — so a round-trip through `readSnapshot` silently lost the measurement
   // half of the artefact, and any consumer holding a `Snapshot` (rather than a `Doc`) saw a
   // page that had never been probed. Read what we write.
-  const probes = readJson<SnapshotProbes>(join(dir, "probes.json"));
-  const axe = readJson<NonNullable<RenderSignals["axe"]>>(join(dir, "axe.json"));
-  const scripts = readScripts(dir);
-  const shot = join(dir, "screen.png");
-  const full = join(dir, "screen-full.png");
-  const narrow = join(dir, "screen-320.png");
+  const probes = held.json<SnapshotProbes>("probes.json");
+  const axe = held.json<NonNullable<RenderSignals["axe"]>>("axe.json");
+  const scripts = asScriptsDigest(held.json("scripts.json"));
   return {
     meta: v.meta,
     dom,
@@ -624,15 +689,14 @@ export function readSnapshot(dir: string): Snapshot | null {
     ...(probes ? { probes } : {}),
     ...(axe ? { axe } : {}),
     ...(scripts ? { scripts } : {}),
-    ...(existsSync(shot) ? { screenshot: "screen.png" } : {}),
-    ...(existsSync(full) ? { screenshotFull: "screen-full.png" } : {}),
-    ...(existsSync(narrow) ? { screenshot320: "screen-320.png" } : {}),
+    ...(held.has("screen.png") ? { screenshot: "screen.png" } : {}),
+    ...(held.has("screen-full.png") ? { screenshotFull: "screen-full.png" } : {}),
+    ...(held.has("screen-320.png") ? { screenshot320: "screen-320.png" } : {}),
   };
 }
 
-/** Read `sr.json`, or undefined when it is absent or not a digest this engine understands. */
-export function readSr(dir: string): SrDigest | undefined {
-  const raw = readJson<unknown>(join(dir, "sr.json"));
+/** The content of `sr.json`, or undefined when it is not a digest this engine understands. */
+export function asSr(raw: unknown): SrDigest | undefined {
   if (!isObj(raw) || raw.v !== 1 || !Array.isArray(raw.entries)) return undefined;
   const entries = raw.entries.filter(
     (e): e is SrDigest["entries"][number] => isObj(e) && isStr(e.role) && isStr(e.name) && isStr(e.text) && Array.isArray(e.states),
@@ -640,24 +704,14 @@ export function readSr(dir: string): SrDigest | undefined {
   return { v: 1, entries, ...(raw.truncated === true ? { truncated: true } : {}) };
 }
 
-/** Read `media.json`, or undefined when it is absent or not a digest this engine understands. */
-export function readMedia(dir: string): MediaDigest | undefined {
-  const raw = readJson<unknown>(join(dir, "media.json"));
+/** The content of `media.json`, or undefined when it is not a digest this engine understands. */
+export function asMedia(raw: unknown): MediaDigest | undefined {
   if (!isObj(raw) || raw.v !== 1 || !Array.isArray(raw.items)) return undefined;
   const items = raw.items.filter(
     (e): e is MediaDigest["items"][number] => isObj(e) && isStr(e.tag) && isStr(e.selector) && Array.isArray(e.tracks) && Array.isArray(e.companions),
   );
   const flash = isObj(raw.flash) && isStr(raw.flash.outcome) && isNum(raw.flash.frames) ? (raw.flash as unknown as MediaDigest["flash"]) : undefined;
   return { v: 1, items, ...(flash ? { flash } : {}), ...(isStr(raw.flashSkipped) ? { flashSkipped: raw.flashSkipped } : {}) };
-}
-
-/** Read `scripts.json`, or undefined when it is absent or not a behaviour digest this engine
- *  understands. A digest from a future format is refused rather than half-read, and a digest
- *  whose `collected` is not one of the three known values is not trusted to say what it saw.
- *  A digest whose declared fields are of the wrong type is not a crash either: it is read with
- *  the bad entries and fields dropped (see `asScriptsDigest`), and degrades to less evidence. */
-export function readScripts(dir: string): ScriptsDigest | undefined {
-  return asScriptsDigest(readJson<unknown>(join(dir, "scripts.json")));
 }
 
 // Field-by-field validators for the shapes `ScriptsDigest` declares. The digest arrives from a
@@ -757,8 +811,8 @@ const countsOf = (raw: unknown, field: string, dropped: Dropped): Record<string,
   return Object.fromEntries(kept) as Record<string, number>;
 };
 
-/** The same check for a digest arriving from a producer (`snapshot write` reads it off stdin):
- *  the shape is verified FIELD BY FIELD against `ScriptsDigest`, and an unknown `v` or
+/** A behaviour digest read from `scripts.json` or handed over by a producer (`snapshot write` reads it
+ *  off stdin), or undefined when this engine does not understand it: the shape is verified FIELD BY FIELD against `ScriptsDigest`, and an unknown `v` or
  *  `collected` still refuses the whole digest — but within a known version, a wrong-typed list,
  *  entry or timers field is dropped, never propagated to a consumer that would crash on it.
  *  What was dropped is recorded in `invalid` (merged with the `invalid` an earlier read wrote),
@@ -949,22 +1003,28 @@ export function align<T extends { i: number; tag: string }>(doc: Doc, entries: T
 /** Load and verify the signals sitting beside a snapshot's `dom.html`, and attach them to the
  *  Doc. A no-op for any other file, and for a snapshot whose signals do not verify — in which
  *  case the rendered rules simply do not fire and their criteria stay `manual`, which is the
- *  honest outcome (never a guess, never a silent conformity). */
-export function attachSignals(doc: Doc): void {
-  if (!isSnapshotDom(doc.file)) return;
+ *  honest outcome (never a guess, never a silent conformity).
+ *
+ *  False when the DOM on disk is no longer the one this Doc was parsed from: what was measured beside it
+ *  is about another collection, and nothing is attached. `withSignals` reads the page again. */
+export function attachSignals(doc: Doc): boolean {
+  if (!isSnapshotDom(doc.file)) return true;
   const dir = dirname(doc.file);
-  const styles = readJson<StyleDigest>(join(dir, "styles.json"));
-  const boxes = readJson<BoxDigest>(join(dir, "boxes.json"));
-  const axtree = readJson<AxNode>(join(dir, "axtree.json"));
-  const sr = readSr(dir);
-  const media = readMedia(dir);
-  const css = readJson<CssDigest>(join(dir, "css.json"));
-  const meta = readJson<{ doctype?: string; url?: unknown; loading?: unknown; modals?: unknown; consent?: unknown }>(join(dir, "meta.json"));
+  const held = readGeneration(dir, ["meta.json", "dom.html", MANIFEST_FILE, ...SIGNAL_FILES]);
+  if (!held || held.text("dom.html") !== doc.source) return false;
+  const styles = held.json<StyleDigest>("styles.json");
+  const boxes = held.json<BoxDigest>("boxes.json");
+  const axtree = held.json<AxNode>("axtree.json");
+  const sr = asSr(held.json("sr.json"));
+  const media = asMedia(held.json("media.json"));
+  const css = held.json<CssDigest>("css.json");
+  const meta = held.json<{ doctype?: string; url?: unknown; loading?: unknown; modals?: unknown; consent?: unknown }>("meta.json");
   const loading = Array.isArray(meta?.loading) ? meta.loading.filter((m): m is string => typeof m === "string") : [];
-  const probes = readJson<SnapshotProbes>(join(dir, "probes.json"));
-  const axe = readJson<NonNullable<RenderSignals["axe"]>>(join(dir, "axe.json"));
-  const scripts = readScripts(dir);
-  const shot = join(dir, "screen.png");
+  const probes = held.json<SnapshotProbes>("probes.json");
+  const axe = held.json<NonNullable<RenderSignals["axe"]>>("axe.json");
+  const scripts = asScriptsDigest(held.json("scripts.json"));
+  // Opened later, and only when a rule needs its pixels: its hash says whether it is still this one.
+  const shotHash = held.json<Partial<SnapshotManifest>>(MANIFEST_FILE)?.artefacts?.["screen.png"]?.sha256;
 
   const alignedStyleMap = styles ? align(doc, styles.entries) : null;
   const alignedBoxMap = boxes ? align(doc, boxes.entries) : null;
@@ -976,7 +1036,7 @@ export function attachSignals(doc: Doc): void {
     ...(axtree ? { axtree } : {}),
     // Not element-indexed, so it needs no alignment — it is a property of the stylesheet.
     ...(css ? { css } : {}),
-    ...(existsSync(shot) ? { screenshot: shot } : {}),
+    ...(held.has("screen.png") ? { screenshot: join(dir, "screen.png"), ...(shotHash ? { screenshotSha256: shotHash } : {}) } : {}),
     ...(meta?.doctype !== undefined ? { doctype: meta.doctype } : {}),
     ...(typeof meta?.url === "string" ? { url: meta.url } : {}),
     ...(Array.isArray(meta?.modals) ? { modals: meta.modals as number[] } : {}),
@@ -994,4 +1054,20 @@ export function attachSignals(doc: Doc): void {
     ...(loading.length ? { capturedLoading: loading } : {}),
   };
   if (Object.keys(signals).length) doc.signals = signals;
+  return true;
+}
+
+/** A page with the signals of its own DOM. Collected again since that DOM was read, it is read again
+ *  (`reread`), DOM included. Undefined when it would not hold still: to be reported as unread. */
+export function withSignals(doc: Doc, reread: () => Doc): Doc | undefined {
+  let held = doc;
+  for (let left = READ_TRIES; ; left--) {
+    if (attachSignals(held)) return held;
+    if (left <= 0) return undefined;
+    try {
+      held = reread();
+    } catch {
+      pause(); // between the two renames, or gone
+    }
+  }
 }

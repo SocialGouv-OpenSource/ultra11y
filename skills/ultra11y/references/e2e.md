@@ -76,7 +76,9 @@ d’expiration, la passe porte un budget de temps réel, et tout ce que le budge
 enregistré comme `skipped` avec le critère et les millisecondes consommées — jamais abandonné,
 car une mesure qui n’a pas eu lieu ne doit pas se lire comme une mesure qui n’a rien trouvé.
 Une sonde interrompue ne touche plus à la page : la fenêtre, la taille du texte, les styles et le champ
-en cours sont remis en place avant que la passe ne rende la main à votre test.
+en cours sont remis en place avant que la passe ne rende la main à votre test. Si le navigateur n’y répond
+pas en une seconde et demie environ, le résultat porte `unrestored` avec la raison, un avertissement
+s’affiche et axe n’est pas lancé : rouvrez la page avant votre prochaine assertion.
 Les valeurs se trouvent dans `.ultra11yrc.json` sous `probes` (`budgetMs`, `actionTimeoutMs`,
 `maxTriggers`, `maxFocusables`, `maxHits`, `reflowWidth`), là où doit se trouver un jugement
 sur VOS pages.

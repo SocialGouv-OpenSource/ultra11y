@@ -145,7 +145,9 @@ quelque chose : `screen.png` et `screen-full.png` montrent la même page avant. 
 diapositive n’est pas rejoué sous l’espacement : chaque état du parcours est mesuré, commandes comprises.
 
 **L’indicateur de focus** est cherché sur l’élément (taille comprise), ses pseudo-éléments, son contenu (`a:focus img`), ses
-voisins directs et quatre ancêtres (`:focus-within`). Sont laissés à juger (`unsure`) : un contour qu’un cadre
+voisins directs, quatre ancêtres (`:focus-within`) et tous les composants (shadow DOM) qui le contiennent, à
+toute profondeur. Sont laissés à juger (`unsure`) : un changement que seule une boîte plus éloignée montre,
+un contour qu’un cadre
 de même taille coupe des quatre côtés, et un élément que rien n’affiche pendant qu’il a le focus (l’ordre
 de tabulation est en cause, pas le style). Le contraste de l’indicateur n’est pas mesuré. Un parcours
 arrêté avant la fin dit combien de contrôles la page montre, et 2.4.7 reste ouvert ; de même tant qu’une
@@ -206,6 +208,13 @@ restauré. Une page peut tout de même envoyer son formulaire dès qu’un champ
 première action des sondes jusqu’à la fin, ce qu’elle écrit (POST, PUT, PATCH, DELETE, `sendBeacon`) est
 retenu, et elle ne peut plus changer d’adresse dès qu’un champ a été rempli. Ce qui a été retenu est
 nommé sur la sortie d’erreur. Ce que la page envoie en se chargeant part comme chez un visiteur.
+
+**Une application peut afficher une autre page dans le même document** (`pushState`, `replaceState`, route
+dans le hash) pendant les sondes. La capture garde alors l’adresse, le DOM et les mesures de la page
+collectée ; les critères qui restaient à mesurer sont `skipped`, avec la raison. C’est une autre page si le
+chemin change, ou la route du hash (`#/…`), ou si la requête ou l’ancre change et que le premier `h1` (à
+défaut, le titre) a disparu. Un filtre qui écrit `?q=…` ne perd donc rien. Limite : une page remplacée sans
+changement d’adresse, ou sous le même `h1` avec une autre requête, n’est pas reconnue.
 
 | Sonde avec état | CS | Ce qu’elle ajoute |
 |---|---|---|
