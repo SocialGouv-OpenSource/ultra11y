@@ -17,7 +17,7 @@ import type { JourneyRecord, JourneyScope, JourneyStepRecord } from "./types.js"
 export const JOURNEYS_DIR = ".ultra11y/journeys";
 export const JOURNEY_RUNS_FILE = ".ultra11y/journey-runs.json";
 
-export const JOURNEY_ACTIONS = ["goto", "click", "fill", "select", "check", "press", "waitFor", "expect"] as const;
+export const JOURNEY_ACTIONS = ["goto", "click", "fill", "select", "check", "press", "waitFor", "expect", "hover"] as const;
 export type JourneyAction = (typeof JOURNEY_ACTIONS)[number];
 
 /** What a step acts on. Accessible locators first — the ones a user perceives — and `css` as
@@ -84,7 +84,7 @@ const STEP_KEYS = new Set(["action", "target", "value", "url", "key", "state", "
 const STATES = new Set(["visible", "hidden", "attached", "detached"]);
 const CONSENTS = new Set(["accepted", "refused", "partial"]);
 const ACTS = new Set<JourneyAction>(["click", "check", "press"]);
-const NEEDS_TARGET = new Set<JourneyAction>(["click", "fill", "select", "check", "waitFor", "expect"]);
+const NEEDS_TARGET = new Set<JourneyAction>(["click", "hover", "fill", "select", "check", "waitFor", "expect"]);
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const nonEmpty = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;

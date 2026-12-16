@@ -27,6 +27,7 @@ const VALUE_KEYS = /^(?:.|Space|Backspace|Delete|Home|End|PageUp|PageDown|Arrow\
 /** What a step asks of the control it acts on. `command`: a button or a link by its element. */
 export function actionOf(def: Pick<JourneyStep, "action" | "key">, control: { role: string; command: boolean }): ContextAction {
   const { role, command } = control;
+  if (def.action === "hover") return "hover";
   if (def.action === "fill") return "input";
   if (def.action === "select" || def.action === "check") return "selection";
   if (def.key === "Tab" || def.key === "Shift+Tab") return "focus";
@@ -53,9 +54,12 @@ export const isAnotherPage = (o: Pick<ContextObservation, "loaded" | "before" | 
 /** The change of context nobody asked for and no text near the control announces; undefined when
  *  there is none. Pressing a button, following a link and Enter are asking for it. */
 export function imposedChange(o: ContextObservation): "page" | "window" | "focus" | undefined {
-  if (o.action === "activation" || o.warning) return undefined;
+  if (o.action === "activation" || o.action === "hover" || o.warning) return undefined;
   return isAnotherPage(o) ? "page" : o.opened !== undefined ? "window" : o.moved ? "focus" : undefined;
 }
+
+/** Was the control used? Taking its focus, or passing over it, is looking at it. */
+export const isOperated = (o: Pick<ContextObservation, "action">): boolean => o.action !== "focus" && o.action !== "hover";
 
 /** Did anything at all change? */
 export const changedSomething = (o: ContextObservation): boolean =>

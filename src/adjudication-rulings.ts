@@ -33,6 +33,8 @@
 //     context (#256);
 //   • 7.5 — an empty live region was taken for a message announced, and the three tests for one
 //     (#257);
+//   • 4.8 / 4.12 / 4.13 — interactive charts were declared conforming although nobody had explored them
+//     (#254);
 //   • 11.10 / 11.11 — forms were declared conforming although no error had ever been provoked in them
 //     (#262);
 //   • 8.7 / 8.8 — « add lang » was the advice on a command nobody had translated, which makes it
@@ -120,6 +122,41 @@ export const PACK_RULINGS: Record<string, Record<string, PackRuling>> = {
         "S’il est présent, le contenu de l’attribut `alt` est pertinent ;",
         "Pour une image porteuse d’information, l’alternative textuelle apporte l’information nécessaire à la compréhension du contenu qu’elle véhicule ;",
         "l’alternative de l’image est l’intitulé du bouton.",
+      ],
+    },
+    "4.8": {
+      notes: [
+        q(
+          "Graphique INTERACTIF seulement : un SVG décoratif ou une image informative sans fonction relève du thème 1. Examinez l'alternative, pas sa présence : 4.8.1, un lien ou un bouton juste avant ou juste après, dans le code et à l'écran ; 4.8.2, l'alternative elle-même est accessible (en-têtes, légende, affichée, atteinte au clavier). Les chiffres partagés ne sont qu'un indice : si elle dit la même chose relève de 4.9. Une alternative jamais ouverte, ou sur une page non vue : `manual`.",
+          "An INTERACTIVE graphic only: a decorative SVG, or an image that informs and does nothing, belongs to theme 1. Examine the alternative, not its presence: 4.8.1, a link or a button right before or right after, in the code and on screen; 4.8.2, the alternative itself is accessible (headers, caption, displayed, reached with the keyboard). The figures they share are only a hint: whether it says the same is 4.9. An alternative nobody opened, or on a page nobody saw: `manual`.",
+        ),
+      ],
+      grounds: [
+        "Contenu qui ne se déroule pas dans le temps, consultable via un plugin",
+        "Dans le code HTML, le lien ou bouton doit se situer juste avant ou juste après l’élément auquel il est adjacent.",
+      ],
+    },
+    "4.12": {
+      notes: [
+        q(
+          "Une fonction à la fois : atteindre au clavier et au pointeur (4.12.1), puis activer (4.12.2). Un point qui ne répond qu'à la souris échoue, sauf si une autre commande de la PAGE réalise la même action : un tableau donne les valeurs, pas un zoom ni un filtre. Une fonction que personne n'a essayée reste ouverte.",
+          "One function at a time: reached with the keyboard and the pointer (4.12.1), then activated (4.12.2). A point that answers the mouse alone fails, unless another command of the PAGE does the same thing: a table gives the values, not a zoom nor a filter. A function nobody tried stays open.",
+        ),
+      ],
+      grounds: [
+        "Soit une fonctionnalité activable par le clavier et tout dispositif de pointage permettant de réaliser la même action est présente dans la page.",
+      ],
+    },
+    "4.13": {
+      notes: [
+        q(
+          "4.13.1 : nom, rôle, valeur et changement d'état de chaque partie, ou une alternative compatible qui offre les MÊMES fonctions. 4.13.2 ne porte que sur la place de cette alternative. L'arbre d'accessibilité montre ce qui est exposé, pas ce qu'un lecteur d'écran restitue : si la conclusion en dépend et que personne ne l'a testé, `manual`.",
+          "4.13.1: the name, role, value and change of state of each part, or a compatible alternative that offers the SAME functions. 4.13.2 is only about where that alternative stands. The accessibility tree shows what is exposed, not what a screen reader says: when the conclusion rests on it and nobody tested it, `manual`.",
+        ),
+      ],
+      grounds: [
+        "Vérifier que la restitution d’un composant d’interface est correcte pour la ou les technologies d’assistance utilisées.",
+        "Le nom, le rôle, la valeur, le paramétrage et les changements d’états des composants d’interfaces sont accessibles aux technologies d’assistance via une API d’accessibilité ;",
       ],
     },
     "6.1": {

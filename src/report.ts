@@ -434,7 +434,9 @@ const L = {
           ? `${o.name} toujours ouverte`
           : `${o.name} fermée${o.kept === undefined ? "" : o.kept ? ", focus rendu au déclencheur" : `, focus non rendu au déclencheur (sur ${o.focus})`}`,
     journeyContext: (o: ContextObservation, page: boolean) => {
-      const on = { focus: "prise de focus sur", input: "saisie dans", selection: "choix d'une valeur dans", activation: "activation de" }[o.action];
+      const on = { focus: "prise de focus sur", hover: "survol de", input: "saisie dans", selection: "choix d'une valeur dans", activation: "activation de" }[
+        o.action
+      ];
       const what = [
         page ? `autre page (${o.before.url} → ${o.after.url})` : "",
         o.opened !== undefined ? `fenêtre ouverte (${o.opened})` : "",
@@ -444,6 +446,7 @@ const L = {
           (m) =>
             `message « ${m.text} » ${isSilent(m) ? "hors de toute région live" : `dans une région live (${regionName(m)})`}${m.focused ? ", focus déplacé dessus" : ""}`,
         ),
+        ...(o.reveals ? [`texte affiché : ${o.reveals.map((t) => `« ${t} »`).join(", ")}`] : []),
         ...(o.form && provoked(o.form).length ? [`champs refusés : ${refusedFields(o.form).join(", ") || "aucun (erreur du serveur)"}`] : []),
       ].filter(Boolean);
       return what.length ? `${on} ${o.name} : ${what.join(", ")}${o.warning ? ` ; texte proche : « ${o.warning} »` : ""}` : "";
@@ -773,7 +776,13 @@ const L = {
           ? `${o.name} still open`
           : `${o.name} closed${o.kept === undefined ? "" : o.kept ? ", focus back on its trigger" : `, focus not back on its trigger (on ${o.focus})`}`,
     journeyContext: (o: ContextObservation, page: boolean) => {
-      const on = { focus: "taking the focus on", input: "typing in", selection: "choosing a value in", activation: "activating" }[o.action];
+      const on = {
+        focus: "taking the focus on",
+        hover: "passing the pointer over",
+        input: "typing in",
+        selection: "choosing a value in",
+        activation: "activating",
+      }[o.action];
       const what = [
         page ? `another page (${o.before.url} → ${o.after.url})` : "",
         o.opened !== undefined ? `window opened (${o.opened})` : "",
@@ -783,6 +792,7 @@ const L = {
           (m) =>
             `message "${m.text}" ${isSilent(m) ? "outside any live region" : `in a live region (${regionName(m)})`}${m.focused ? ", focus moved onto it" : ""}`,
         ),
+        ...(o.reveals ? [`text displayed: ${o.reveals.map((t) => `"${t}"`).join(", ")}`] : []),
         ...(o.form && provoked(o.form).length ? [`fields refused: ${refusedFields(o.form).join(", ") || "none (error of the server)"}`] : []),
       ].filter(Boolean);
       return what.length ? `${on} ${o.name}: ${what.join(", ")}${o.warning ? `; text near it: "${o.warning}"` : ""}` : "";

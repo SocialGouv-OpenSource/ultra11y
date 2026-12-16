@@ -266,7 +266,7 @@ export function evidenceGaps(
   const searched = opts.harvested ? undefined : harvestEvidence(standard, criterion);
   // A field its journey never used, here or later, is judged nowhere else.
   const unused = unexercised(standard, criterion, e).length > 0;
-  const atRest = isInert(audit, e) || (!unused && isJudgedElsewhere(audit, e));
+  const atRest = !unused && (isInert(audit, e) || isJudgedElsewhere(audit, e));
   const needed = (need: string): boolean => (!searched || searched.includes(need)) && !(atRest && needsInteraction(need));
   const required = answer.required.filter(needed);
   const missing = answer.missing.filter(needed);

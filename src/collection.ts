@@ -19,12 +19,13 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { PROBE_KEYS, isNamed, selectorFor, subjectsForPackCriterion, subjectsForSc } from "./adjudicate-subjects.js";
+import { PROBE_KEYS, graphicsOf, isNamed, selectorFor, subjectsForPackCriterion, subjectsForSc } from "./adjudicate-subjects.js";
 import { parseCaptureProvenance } from "./capture.js";
 import { loadConfig } from "./config.js";
-import { reactiveFields } from "./context-change.js";
+import { isOperated, reactiveFields } from "./context-change.js";
 import { journeyScopeFor, listJourneyFiles } from "./journey.js";
-import { type El, attr, parseHtml } from "./parse/html.js";
+import { type Doc, type El, attr, parseHtml } from "./parse/html.js";
+import { type Graphic, triedOn, unexplored } from "./graphics.js";
 import { errorEvents, formsOf, formsToFail } from "./form-errors.js";
 import { KIND_TEST, messageTests } from "./status-messages.js";
 import {
@@ -53,6 +54,7 @@ import type {
   CollectionReason,
   CollectionReasonCode,
   CollectionStatus,
+  ContextObservation,
   JourneyRecord,
   Lang,
 } from "./types.js";
@@ -119,6 +121,9 @@ type Inspected = Omit<CollectionEntry, "status" | "state" | "expected"> & {
   /** The forms that can refuse an entry, and the selectors of those a journey made refuse one. */
   forms?: El[];
   failed?: string[];
+  /** The drawings that can be operated, and every action a journey did on this state. */
+  graphics?: { doc: Doc; g: Graphic }[];
+  contexts?: ContextObservation[];
 };
 
 const PNG_HEAD = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -256,8 +261,9 @@ function inspect(root: string, id: string, owners: Map<string, string>): Inspect
     }
     if (probes!.reflow?.width && probes!.reflow.width > 320) why("mismatch", "probe:1.4.10", `measured at ${probes!.reflow.width}px, not 320px`);
     // Taking the focus of a field is not exercising it.
-    const acted = (Array.isArray(probes!.contexts) ? probes!.contexts : []).filter((o) => o.action !== "focus");
+    const acted = (Array.isArray(probes!.contexts) ? probes!.contexts : []).filter(isOperated);
     if (acted.length) out.present.push(ACTED);
+    out.contexts = acted;
     out.tried = acted.map((o) => o.selector);
     out.present.push(
       ...new Set(
@@ -281,6 +287,11 @@ function inspect(root: string, id: string, owners: Map<string, string>): Inspect
   if (doc) {
     out.fields = reactiveFields(doc.elements, faulty("scripts.json") ? undefined : scripts);
     out.forms = formsToFail(doc.elements);
+    // What a drawing answers is in the digest, read beside the document it describes.
+    if (scripts && !faulty("scripts.json")) doc.signals = { ...doc.signals, scripts };
+    out.graphics = graphicsOf(doc)
+      .filter((g) => g.use === "interactive")
+      .map((g) => ({ doc, g }));
   }
   credit("axtree.json", !!json("axtree.json"));
   const sr = readSr(dir);
@@ -323,7 +334,7 @@ function settle(e: Omit<CollectionEntry, "status">): CollectionEntry {
       : reasons.length
         ? "partial"
         : "complete";
-  const { page, state, parent, interacted, untried, untriedForms, url, viewport, capturedAt, evidence, expected } = e;
+  const { page, state, parent, interacted, untried, untriedForms, untriedGraphics, url, viewport, capturedAt, evidence, expected } = e;
   return {
     page,
     state,
@@ -331,6 +342,7 @@ function settle(e: Omit<CollectionEntry, "status">): CollectionEntry {
     ...(interacted ? { interacted } : {}),
     ...(untried ? { untried } : {}),
     ...(untriedForms ? { untriedForms } : {}),
+    ...(untriedGraphics ? { untriedGraphics } : {}),
     ...(url ? { url } : {}),
     ...(viewport ? { viewport } : {}),
     ...(capturedAt ? { capturedAt } : {}),
@@ -417,10 +429,10 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
   };
 
   const entries: Omit<CollectionEntry, "status">[] = [];
-  const forms = new Map<string, Required<Pick<Inspected, "fields" | "tried" | "forms" | "failed">>>();
+  const forms = new Map<string, Required<Pick<Inspected, "fields" | "tried" | "forms" | "failed" | "graphics" | "contexts">>>();
   for (const id of ids) {
-    const { journey, fields = [], tried = [], forms: own = [], failed = [], ...found } = inspect(root, id, owners);
-    forms.set(id, { fields, tried, forms: own, failed });
+    const { journey, fields = [], tried = [], forms: own = [], failed = [], graphics = [], contexts = [], ...found } = inspect(root, id, owners);
+    forms.set(id, { fields, tried, forms: own, failed, graphics, contexts });
     const declared = journeys.flatMap((j) => j.steps.filter((s) => s.page === id).map((s) => ({ j, s })))[0];
     const at = journey ?? (declared ? { name: declared.j.name, step: declared.s.n } : undefined);
     if (declared && (journey?.name !== declared.j.name || journey.step !== declared.s.n))
@@ -489,6 +501,22 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
     // One button of a radio group answers for the group.
     const groups = new Set(done.map((f) => attr(f, "type") === "radio" && attr(f, "name")).filter(Boolean));
     const left = own.fields.filter((f) => !done.includes(f) && !(attr(f, "type") === "radio" && groups.has(attr(f, "name") ?? "")));
+    const gaps = own.graphics.map(({ doc, g }) => ({
+      g,
+      ...unexplored(
+        g,
+        triedOn(
+          doc,
+          g,
+          near.flatMap((x) => forms.get(x.page)?.contexts ?? []),
+          isNamed,
+        ),
+      ),
+    }));
+    const open = (of: "alternative" | "functions"): string[] => [...new Set(gaps.filter((x) => x[of]).map((x) => selectorFor(x.g.el)))];
+    const [alternative, functions] = [open("alternative"), open("functions")];
+    if (alternative.length || functions.length)
+      e.untriedGraphics = { ...(alternative.length ? { alternative } : {}), ...(functions.length ? { functions } : {}) };
     if (left.length) e.untried = [...new Set(left.map(selectorFor))];
     const failed = near.flatMap((x) => forms.get(x.page)?.failed ?? []);
     const silent = own.forms.filter((f) => !failed.some((s) => isNamed(f, s)));
@@ -611,9 +639,18 @@ export const asksEachField = (standard: StandardId, criterion: string): boolean 
 /** The criteria about what a form says once it refuses an entry: each form that can has to have been
  *  made to (#262). Another form of the page that did says nothing of this one. */
 const EACH_FORM: Record<string, ReadonlySet<string>> = { wcag: new Set(["3.3.1", "3.3.3"]), rgaa: new Set(["11.10", "11.11"]) };
+const GRAPHIC: Record<string, "alternative" | "functions"> = { "4.8": "alternative", "4.12": "functions", "4.13": "functions" };
 /** The controls of a page this criterion is about, and that nothing exercised. */
 export const unexercised = (standard: StandardId, criterion: string, e: CollectionEntry): string[] =>
-  (asksEachField(standard, criterion) ? e.untried : EACH_FORM[standard]?.has(criterion) ? e.untriedForms : undefined) ?? [];
+  (asksEachField(standard, criterion)
+    ? e.untried
+    : EACH_FORM[standard]?.has(criterion)
+      ? e.untriedForms
+      : // An interactive graphic nobody operated, or whose alternative nobody saw, is not conforming
+        // for want of a finding (#254).
+        standard === "rgaa" && GRAPHIC[criterion]
+        ? e.untriedGraphics?.[GRAPHIC[criterion]]
+        : undefined) ?? [];
 
 /** The evidence a harvest subject reads. `a|b`: either will do. */
 function evidenceOfSubject(id: string): string[] {
@@ -710,7 +747,12 @@ export function collectionFor(audit: AuditResult, q: CollectionQuery): Collectio
   const criterion = isCore(q.standard) ? q.test : q.test.split(".").slice(0, 2).join(".");
   const cut = WHERE_CUT[q.standard]?.[criterion];
   const known = requiredEvidence(q.standard, q.test) ?? [];
-  const required = cut && known.length && entry?.reasons.some((r) => r.artefact === cut) ? [...known, cut] : known;
+  const untried = entry ? unexercised(q.standard, criterion, entry) : [];
+  const required = [
+    ...known,
+    ...(cut && known.length && entry?.reasons.some((r) => r.artefact === cut) ? [cut] : []),
+    ...(untried.length && !known.some((x) => x.split("|").includes(INTERACTION)) ? [INTERACTION] : []),
+  ];
   if (!entry || !required.length)
     return {
       sufficient: false,
@@ -748,7 +790,6 @@ export function collectionFor(audit: AuditResult, q: CollectionQuery): Collectio
   };
 
   explain(entry, whole(entry));
-  const untried = unexercised(q.standard, criterion, entry);
   if (untried.length)
     explain(entry, [
       { code: "not-collected", artefact: INTERACTION, detail: `never exercised: ${untried.slice(0, 3).join(", ")}${untried.length > 3 ? "…" : ""}` },

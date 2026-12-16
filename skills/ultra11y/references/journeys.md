@@ -28,7 +28,7 @@ a échoué.
 | `keyboardOnly` | facultatif, équivaut à `--keyboard` |
 | `steps` | `{ action, target?, value?, url?, key?, state?, timeoutMs?, note?, consent?, server? }` |
 
-Actions : `goto` (`url`), `click`, `fill` (`value`), `select` (`value`), `check`, `press` (`key` :
+Actions : `goto` (`url`), `click`, `hover`, `fill` (`value`), `select` (`value`), `check`, `press` (`key` :
 `Tab`, `Enter`, `Escape`, `ArrowDown`, avec une cible facultative), `waitFor` et `expect` (`state` :
 `visible` par défaut, ou `hidden`, `attached`, `detached`). Une cible est exactement l’une de
 `{ "role", "name"?, "exact"? }`, `{ "label" }`, `{ "text" }` ou `{ "css" }`. Préférez le rôle et
@@ -174,6 +174,22 @@ Chaque formulaire de la page qui peut refuser une saisie doit l’avoir fait une
 critères restent ouverts, et le refus nomme le formulaire. Le juge et l’annexe H listent les scénarios
 joués et non joués. Un service en panne, une requête retenue ou sans réponse ne sont jamais des
 non-conformités.
+
+### Les graphiques interactifs
+
+Trois usages, à ne pas confondre : un dessin décoratif (`aria-hidden`) est ignoré, une image informative
+sans fonction relève du thème 1, un graphique qu’on consulte (points, infobulles, zoom, carte, cadre
+d’un service de graphiques) relève de 4.8, 4.12 et 4.13. Sur un graphique interactif, écrivez :
+
+1. `hover` sur un point : l’infobulle que montre le pointeur est consignée (`contexts[].reveals`) ;
+2. `click` sur le même point, en mode clavier : Tab l’atteint-il, et que se passe-t-il ensuite ;
+3. `click` sur le lien ou le bouton voisin qui ouvre l’alternative.
+
+Tant qu’aucune partie n’a été actionnée, 4.12 et 4.13 ne peuvent pas être déclarés conformes. 4.8 demande
+que l’alternative ait été ouverte, ou qu’elle soit affichée à côté. Le refus nomme le graphique. Le
+survol ne compte pas comme une action. Le contenu d’un cadre (`<iframe>`) n’est pas dans la capture :
+ouvrez son adresse, ou laissez ces tests à un humain. Ce qu’un vrai lecteur d’écran restitue n’est pas
+testé ici.
 
 **Honnêteté.** Une étape dont le localisateur ne correspond à rien, dont la navigation échoue ou
 aboutit ailleurs, ou qui dépasse son délai arrête son parcours, avec le motif. Les étapes suivantes

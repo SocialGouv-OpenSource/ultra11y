@@ -8176,6 +8176,9 @@ function elementsByTag(doc, ...tags) {
   const want = new Set(tags.map((t3) => t3.toLowerCase()));
   return doc.elements.filter((e) => want.has(e.tag));
 }
+function getById(doc, id) {
+  return doc.byId.get(id);
+}
 function allIds(doc) {
   const out = [];
   for (const el of doc.elements) {
@@ -24065,10 +24068,11 @@ var BEHAVIOUR_CAPS = {
 };
 var ACTIVATION_EVENTS = ["click", "dblclick", "auxclick", "mousedown", "mouseup", "pointerdown", "pointerup", "touchstart", "touchend"];
 var HOVER_EVENTS = ["mouseover", "mouseenter", "mouseout", "mouseleave", "pointerover", "pointerenter", "pointerout", "pointerleave"];
+var MOVE_EVENTS = ["mousemove", "pointermove"];
 var KEY_EVENTS = ["keydown", "keyup", "keypress"];
 var FOCUS_EVENTS = ["focus", "blur", "focusin", "focusout"];
 var VALUE_EVENTS = ["change", "input", "beforeinput", "search"];
-var WATCHED = /* @__PURE__ */ new Set([...ACTIVATION_EVENTS, ...HOVER_EVENTS, ...KEY_EVENTS, ...FOCUS_EVENTS, ...VALUE_EVENTS]);
+var WATCHED = /* @__PURE__ */ new Set([...ACTIVATION_EVENTS, ...HOVER_EVENTS, ...MOVE_EVENTS, ...KEY_EVENTS, ...FOCUS_EVENTS, ...VALUE_EVENTS]);
 var TIMER_HOOK_BODY = (since) => `
   if (!window.__ultra11yTimers) {
     const t = { since: '${since}', intervals: new Map(), timeouts: 0, long: [], paused: false, orig: { si: window.setInterval, ci: window.clearInterval, st: window.setTimeout } };
@@ -26603,8 +26607,8 @@ function contrastParams(m3, control = "") {
 }
 var values = (p2, lang) => {
   const size2 = p2.size === void 0 ? "" : lang === "fr" ? `, ${p2.size}px, graisse ${p2.weight}` : `, ${p2.size}px, weight ${p2.weight}`;
-  const how = RESOLVED[String(p2.resolved)]?.[lang];
-  return `${PART[String(p2.part)]?.[lang] ?? p2.part} ${p2.fg} ${lang === "fr" ? "sur" : "on"} ${p2.bg}${size2}${how ? `, ${how}` : ""}`;
+  const how2 = RESOLVED[String(p2.resolved)]?.[lang];
+  return `${PART[String(p2.part)]?.[lang] ?? p2.part} ${p2.fg} ${lang === "fr" ? "sur" : "on"} ${p2.bg}${size2}${how2 ? `, ${how2}` : ""}`;
 };
 var confronted = (p2, lang) => {
   if (p2.axeUndecided !== void 0) return lang === "fr" ? `axe-core n'a pas pu trancher (${p2.axeUndecided})` : `axe-core could not decide (${p2.axeUndecided})`;
@@ -28884,8 +28888,8 @@ function nativeAction(el) {
   return type === "button" ? void 0 : "submit";
 }
 function buttonFunction(el, doc) {
-  const within2 = inForm(el, doc);
-  return within2 && nativeAction(el) || (within2 ? "form-script" : "script");
+  const within3 = inForm(el, doc);
+  return within3 && nativeAction(el) || (within3 ? "form-script" : "script");
 }
 function isFormButton(el, doc) {
   if (!isButton(el)) return false;
@@ -29162,11 +29166,11 @@ var isSettled = (el, doc) => doc.kind === "html" && !inTemplate(el);
 function labelsOf(el, doc) {
   const id = attr(el, "id");
   const byId2 = id ? labelsForId(doc, id) : [];
-  const around = ancestors(el).filter((a2) => a2.tag === "label" && !byId2.includes(a2));
-  if (!isSettled(el, doc)) return [...byId2, ...around];
+  const around2 = ancestors(el).filter((a2) => a2.tag === "label" && !byId2.includes(a2));
+  if (!isSettled(el, doc)) return [...byId2, ...around2];
   return [
     ...id && idOwner(doc, id) === el ? byId2.filter((l) => !inTemplate(l)) : [],
-    ...around.filter((l) => !hasAttr(l, "for") && (firstIn(l, doc) === el || isTemplated(l, doc)))
+    ...around2.filter((l) => !hasAttr(l, "for") && (firstIn(l, doc) === el || isTemplated(l, doc)))
   ];
 }
 var isSilenced = (label, el, doc) => !isHiddenFromAT(el, doc) && (isDisplayHidden(label, doc) || [label, ...ancestors(label)].some((a2) => attr(a2, "aria-hidden") === "true"));
@@ -29197,20 +29201,20 @@ function besides(el, doc) {
 function labelFailure(el, doc) {
   if (!isSettled(el, doc) || controlLabel(el, doc).via) return void 0;
   const id = attr(el, "id");
-  const said2 = (l) => nameFromContent(l, doc, false, el).slice(0, 80);
+  const said3 = (l) => nameFromContent(l, doc, false, el).slice(0, 80);
   const owner = id ? idOwner(doc, id) : void 0;
   const meant = id && owner !== el ? labelsForId(doc, id).find((l) => !inTemplate(l)) : void 0;
-  if (id && owner && meant) return { kind: "duplicate-id", id, label: said2(meant), owner: owner.tag };
+  if (id && owner && meant) return { kind: "duplicate-id", id, label: said3(meant), owner: owner.tag };
   const [silent] = labelsOf(el, doc);
-  if (silent) return { kind: "silent-label", label: said2(silent) };
-  const around = ancestors(el).find((a2) => a2.tag === "label");
-  if (around) {
-    const target = attr(around, "for");
-    const holder = target === void 0 ? firstIn(around, doc) : idOwner(doc, target);
-    return { kind: "label-elsewhere", id: target ?? "", label: said2(around), owner: holder?.tag ?? "" };
+  if (silent) return { kind: "silent-label", label: said3(silent) };
+  const around2 = ancestors(el).find((a2) => a2.tag === "label");
+  if (around2) {
+    const target = attr(around2, "for");
+    const holder = target === void 0 ? firstIn(around2, doc) : idOwner(doc, target);
+    return { kind: "label-elsewhere", id: target ?? "", label: said3(around2), owner: holder?.tag ?? "" };
   }
   const stray = besides(el, doc).find((l) => l.tag === "label" && (attr(l, "for") ?? "") !== "" && !doc.byId.has(attr(l, "for")));
-  return stray ? { kind: "dangling-for", id: attr(stray, "for"), label: said2(stray) } : void 0;
+  return stray ? { kind: "dangling-for", id: attr(stray, "for"), label: said3(stray) } : void 0;
 }
 var axByTree = /* @__PURE__ */ new WeakMap();
 function browserNameOf(el, doc) {
@@ -29360,21 +29364,21 @@ function headerCells(cell3, doc) {
 }
 function linkContext(el, doc) {
   const own = collapse2(visuallyRenderedText(el, doc)) || accessibleName(el, doc).trim();
-  const said2 = /* @__PURE__ */ new Set(["", own]);
+  const said3 = /* @__PURE__ */ new Set(["", own]);
   const fresh = (text2) => {
-    if (said2.has(text2)) return void 0;
-    said2.add(text2);
+    if (said3.has(text2)) return void 0;
+    said3.add(text2);
     return text2;
   };
-  const around = ancestors(el);
-  const block = around.find((a2) => !isInline(a2, doc));
-  const paragraph = around.find((a2) => a2.tag === "p");
-  const cell3 = around.find((a2) => a2.tag === "td" || a2.tag === "th");
+  const around2 = ancestors(el);
+  const block = around2.find((a2) => !isInline(a2, doc));
+  const paragraph = around2.find((a2) => a2.tag === "p");
+  const cell3 = around2.find((a2) => a2.tag === "td" || a2.tag === "th");
   const sentence2 = block && fresh(sentenceOf(block, el, doc));
   return {
     ...sentence2 ? { sentence: sentence2 } : {},
     ...pick("paragraph", paragraph && fresh(textOf(paragraph, el, doc))),
-    items: around.filter((a2) => a2.tag === "li").slice(0, 2).map((li) => fresh(textOf(li, el, doc))).filter((s2) => !!s2),
+    items: around2.filter((a2) => a2.tag === "li").slice(0, 2).map((li) => fresh(textOf(li, el, doc))).filter((s2) => !!s2),
     headers: cell3?.tag === "td" ? headerCells(cell3, doc).map((h3) => textOf(h3, el, doc)).filter(Boolean) : [],
     ...pick("cell", cell3?.tag === "td" ? fresh(textOf(cell3, el, doc)) : void 0)
   };
@@ -29531,8 +29535,8 @@ function textLink(el, doc) {
   const line2 = words3 && lineOf(el, doc);
   if (!line2) return void 0;
   const { text: text2, at, end } = textAround(line2.block, el, doc);
-  const around = collapse2(`${text2.slice(Math.max(0, at - 60), at)}[${text2.slice(at, end)}]${text2.slice(end, end + 60)}`);
-  const base = { el, prose: PROSE.has(line2.block.tag), line: around, hover: stateCue(el, doc, "hover"), focus: stateCue(el, doc, "focus") };
+  const around2 = collapse2(`${text2.slice(Math.max(0, at - 60), at)}[${text2.slice(at, end)}]${text2.slice(end, end + 60)}`);
+  const base = { el, prose: PROSE.has(line2.block.tag), line: around2, hover: stateCue(el, doc, "hover"), focus: stateCue(el, doc, "focus") };
   const css = cssOf2(words3, doc);
   const beside = line2.before ?? line2.after;
   const nearby = cssOf2(beside, doc);
@@ -29939,8 +29943,8 @@ function pseudoDeclarations(sheet, el) {
   return sheet.pseudo?.filter((r2) => r2.selectors.some((s2) => matchesSelector(el, s2) !== false)).map((r2) => r2.decls);
 }
 function pseudoBehind(sheet, el) {
-  const said2 = sheet.axe.get(el);
-  if (sheet.axeValues || said2) return said2?.reason === "pseudoContent";
+  const said3 = sheet.axe.get(el);
+  if (sheet.axeValues || said3) return said3?.reason === "pseudoContent";
   if (!sheet.pseudo?.length) return false;
   return [el, ...ancestors(el)].some((n) => {
     const decls = Object.assign({}, ...pseudoDeclarations(sheet, n) ?? []);
@@ -30007,8 +30011,8 @@ function sheetOf(doc) {
 }
 var STATE_ATTRIBUTES = ["aria-selected", "aria-current", "aria-pressed", "aria-checked", "aria-expanded", "checked"];
 function elementStateOf(el) {
-  const said2 = STATE_ATTRIBUTES.filter((a2) => attr(el, a2) !== void 0).map((a2) => a2 === "checked" ? a2 : `${a2}="${attr(el, a2)}"`);
-  return said2.length ? said2.join(" ") : void 0;
+  const said3 = STATE_ATTRIBUTES.filter((a2) => attr(el, a2) !== void 0).map((a2) => a2 === "checked" ? a2 : `${a2}="${attr(el, a2)}"`);
+  return said3.length ? said3.join(" ") : void 0;
 }
 function blank(sheet, el, subject, threshold) {
   const state = sheet.doc.capture?.page;
@@ -30122,7 +30126,7 @@ function showsText(doc, el) {
   );
 }
 var best = (parts) => parts.reduce((a2, b) => a2 && a2.ratio >= b.ratio ? a2 : b, void 0);
-function partsOf(sheet, el, around) {
+function partsOf(sheet, el, around2) {
   const css = sheet.css(el) ?? {};
   const parts = [];
   let cause;
@@ -30134,7 +30138,7 @@ function partsOf(sheet, el, around) {
     draws2 = true;
   } else if ((parseColor(css.backgroundColor ?? "")?.a ?? 0) > 0) {
     draws2 = true;
-    parts.push({ part: "fill", fg: inside.color, bg: around.color, ratio: contrastRatio(inside.color, around.color), composited: inside.composited });
+    parts.push({ part: "fill", fg: inside.color, bg: around2.color, ratio: contrastRatio(inside.color, around2.color), composited: inside.composited });
   }
   const line2 = (part, declared2, under) => {
     draws2 = true;
@@ -30144,7 +30148,7 @@ function partsOf(sheet, el, around) {
       cause ??= seen && "cause" in seen ? seen.cause : "colour-syntax";
       return;
     }
-    for (const bg of fill && part !== "outline" ? [around.color, fill] : [around.color])
+    for (const bg of fill && part !== "outline" ? [around2.color, fill] : [around2.color])
       parts.push({ part, fg: seen.color, bg, ratio: contrastRatio(seen.color, bg), composited: seen.composited });
   };
   const width = (v2) => Number.parseFloat(v2 ?? "0");
@@ -30164,18 +30168,18 @@ function partsOf(sheet, el, around) {
 function frameOf(sheet, el) {
   const box = sheet.box(el);
   if (!box) return "unknown";
-  const within2 = new Set(descendants(el));
+  const within3 = new Set(descendants(el));
   let doubt = false;
   for (const [other] of sheet.index) {
     const b = sheet.box(other);
-    if (!b || other === el || within2.has(other) || other.tag === "body" || other.tag === "html") continue;
+    if (!b || other === el || within3.has(other) || other.tag === "body" || other.tag === "html") continue;
     if (b.x > box.x + 2 || b.y > box.y + 2 || b.x + b.w < box.x + box.w - 2 || b.y + b.h < box.y + box.h - 2 || b.h > box.h + 40) continue;
-    const around = compose(sheet, other.parent);
-    if (!("color" in around)) {
+    const around2 = compose(sheet, other.parent);
+    if (!("color" in around2)) {
       doubt = true;
       continue;
     }
-    const { parts, cause } = partsOf(sheet, other, around);
+    const { parts, cause } = partsOf(sheet, other, around2);
     const drawn = best(parts);
     if (drawn && drawn.ratio >= NON_TEXT_MIN) {
       if (b.w <= box.w + 160) return { ...drawn, part: "frame" };
@@ -30209,9 +30213,9 @@ function measureComponent(sheet, el) {
     return css.appearance !== void 0 && (css.accentColor ?? "auto") === "auto" ? { ...base, outcome: "exempt", exception: "browser-default" } : unmeasured("native-rendering");
   }
   if (paintedBehind(sheet, el) !== "no") return unmeasured("overlap");
-  const around = compose(sheet, el.parent);
-  if (!("color" in around)) return unmeasured(around.cause);
-  const { parts, fill, draws: draws2, cause } = partsOf(sheet, el, around);
+  const around2 = compose(sheet, el.parent);
+  if (!("color" in around2)) return unmeasured(around2.cause);
+  const { parts, fill, draws: draws2, cause } = partsOf(sheet, el, around2);
   if (!native && !draws2) return void 0;
   const own = best(parts);
   if (!native && !cause && (own?.ratio ?? 1) < 1.01) return void 0;
@@ -30222,7 +30226,7 @@ function measureComponent(sheet, el) {
     foreground: rgb(p2.fg),
     background: rgb(p2.bg),
     ratio: p2.ratio,
-    resolved: p2.composited || around.composited ? "composited" : "opaque",
+    resolved: p2.composited || around2.composited ? "composited" : "opaque",
     ...exception ? { exception } : {}
   });
   if (own && own.ratio >= NON_TEXT_MIN) return result(own, "pass");
@@ -30233,16 +30237,16 @@ function measureComponent(sheet, el) {
   if (frame !== void 0 && frame !== "unknown") return result(frame, "pass");
   const least = own ?? {
     part: "fill",
-    fg: fill ?? around.color,
-    bg: around.color,
-    ratio: contrastRatio(fill ?? around.color, around.color),
+    fg: fill ?? around2.color,
+    bg: around2.color,
+    ratio: contrastRatio(fill ?? around2.color, around2.color),
     composited: false
   };
   if (button && mayHoldGlyph(sheet, el)) {
     const ink2 = parseColor(css.color ?? "");
     const glyph = ink2 && ink2.a > 0 ? compose(sheet, el, ink2) : void 0;
     if (glyph && "color" in glyph) {
-      const on3 = fill ?? around.color;
+      const on3 = fill ?? around2.color;
       const ratio = contrastRatio(glyph.color, on3);
       if (ratio >= NON_TEXT_MIN) return unmeasured("glyph");
       if (ratio > least.ratio) return result({ part: "glyph", fg: glyph.color, bg: on3, ratio, composited: glyph.composited }, "fail", "glyph");
@@ -30255,10 +30259,10 @@ function measureComponent(sheet, el) {
 function confront(sheet, el, m3) {
   const axe = sheet.doc.signals?.axe;
   if (!axe?.ran || m3.subject !== "text") return void 0;
-  const said2 = sheet.axe.get(el);
-  const ratio = said2?.ratio !== void 0 ? { ratio: said2.ratio } : {};
-  if (said2?.result === "undecided") return { verdict: "undecided", ...ratio, ...said2.reason ? { reason: said2.reason } : {} };
-  if (said2) {
+  const said3 = sheet.axe.get(el);
+  const ratio = said3?.ratio !== void 0 ? { ratio: said3.ratio } : {};
+  if (said3?.result === "undecided") return { verdict: "undecided", ...ratio, ...said3.reason ? { reason: said3.reason } : {} };
+  if (said3) {
     if (m3.outcome === "fail") return { verdict: "fail", ...ratio };
     const why = m3.outcome === "pass" ? "other-colours" : m3.outcome === "exempt" ? "special-case" : "background-settled";
     return { verdict: "fail", ...ratio, why };
@@ -37948,9 +37952,9 @@ function unionCoverage(audit) {
 }
 var openOf = (entries) => {
   const union = (pick3) => [...new Set(entries.flatMap((c) => pick3(c) ?? []))].sort();
-  const unexplored = union((c) => c.unexplored);
+  const unexplored2 = union((c) => c.unexplored);
   const unmeasured = union((c) => c.unmeasured);
-  return { ...unexplored.length ? { unexplored } : {}, ...unmeasured.length ? { unmeasured } : {} };
+  return { ...unexplored2.length ? { unexplored: unexplored2 } : {}, ...unmeasured.length ? { unmeasured } : {} };
 };
 function intersectCoverage(audit) {
   const entries = Object.values(audit.scope.pageCoverage ?? {});
@@ -38199,15 +38203,15 @@ function outside(doc, el) {
 }
 var near = (a2, b) => Math.abs(a2.r - b.r) + Math.abs(a2.g - b.g) + Math.abs(a2.b - b.b) < 12;
 function bordersOf(doc, el, css) {
-  let around;
+  let around2;
   const own = ink(css.backgroundColor);
   return SIDES3.flatMap((s2) => {
     const style = css[`border${s2}Style`] ?? "none";
     if (style === "none" || style === "hidden" || px(css[`border${s2}Width`]) <= 0) return [];
     const colour = ink(css[`border${s2}Color`]);
     if (colour?.a === 0) return [];
-    around ??= outside(doc, el);
-    if (colour && (near(colour, around) || own && own.a > 0 && near(colour, own))) return [];
+    around2 ??= outside(doc, el);
+    if (colour && (near(colour, around2) || own && own.a > 0 && near(colour, own))) return [];
     return [`${s2.toLowerCase()} ${px(css[`border${s2}Width`])}px ${style}`];
   }).join(", ");
 }
@@ -38445,7 +38449,7 @@ function stateMeasure(docs, doc, el, marks) {
   const { peers, levels } = peersOf(doc, el);
   const others = peers.filter((p2) => marks(p2) !== mine);
   const gap = unrecorded(doc, el);
-  const said2 = [];
+  const said3 = [];
   const outcomes = [];
   let worst;
   for (const peer of others.slice(0, MAX_PEERS)) {
@@ -38457,7 +38461,7 @@ function stateMeasure(docs, doc, el, marks) {
     const same2 = others.filter((p2) => marks(p2) === marks(others[0]));
     if (outOfLine(doc, el, same2)) worst.cues.push("a position out of the line of the others");
     outcomes.push(outcomeOf(worst));
-    said2.push(sentence(worst, "it", `its ${others.length > 1 ? `${others.length} peers` : "peer"} in another state`, gap));
+    said3.push(sentence(worst, "it", `its ${others.length > 1 ? `${others.length} peers` : "peer"} in another state`, gap));
   }
   const address2 = pageAddressOf(doc);
   const place2 = placeOf(el);
@@ -38467,13 +38471,13 @@ function stateMeasure(docs, doc, el, marks) {
     if (!twin || twin.tag !== el.tag || marks(twin) === mine || !shown(other, twin)) continue;
     const d2 = compare({ doc, el }, { doc: other, el: twin }, 0);
     outcomes.push(outcomeOf(d2));
-    said2.push(sentence(d2, "this same element", `itself in the state "${other.capture?.page ?? other.file}"`, gap));
+    said3.push(sentence(d2, "this same element", `itself in the state "${other.capture?.page ?? other.file}"`, gap));
     break;
   }
-  if (!said2.length)
+  if (!said3.length)
     return "MEASURED: no other element, and no other capture of this page, shows it in another state: nothing to compare it with. Open the page before ruling";
   const open = outcomes.some((o) => o !== "cue" && o !== "same");
-  return `MEASURED: ${said2.join(" \u2014 ")}.${open ? ` ${ELSEWHERE}` : ""}`;
+  return `MEASURED: ${said3.join(" \u2014 ")}.${open ? ` ${ELSEWHERE}` : ""}`;
 }
 var MARK_MAX = 64;
 var MARK_MIN = 4;
@@ -39702,6 +39706,7 @@ var ENTRY_ROLES = /* @__PURE__ */ new Set(["textbox", "searchbox", "combobox", "
 var VALUE_KEYS = /^(?:.|Space|Backspace|Delete|Home|End|PageUp|PageDown|Arrow\w+)$/;
 function actionOf(def, control) {
   const { role, command } = control;
+  if (def.action === "hover") return "hover";
   if (def.action === "fill") return "input";
   if (def.action === "select" || def.action === "check") return "selection";
   if (def.key === "Tab" || def.key === "Shift+Tab") return "focus";
@@ -39720,9 +39725,10 @@ var place = (url) => {
 };
 var isAnotherPage = (o) => !!o.loaded || place(o.before.url) !== place(o.after.url) && o.before.title !== o.after.title;
 function imposedChange(o) {
-  if (o.action === "activation" || o.warning) return void 0;
+  if (o.action === "activation" || o.action === "hover" || o.warning) return void 0;
   return isAnotherPage(o) ? "page" : o.opened !== void 0 ? "window" : o.moved ? "focus" : void 0;
 }
+var isOperated = (o) => o.action !== "focus" && o.action !== "hover";
 var changedSomething = (o) => isAnotherPage(o) || o.opened !== void 0 || !!o.moved || o.dialog !== void 0 || o.content !== void 0 || o.before.url !== o.after.url;
 var NO_VALUE = /* @__PURE__ */ new Set(["hidden", "submit", "button", "reset", "image"]);
 function valueFields(elements) {
@@ -39739,16 +39745,230 @@ var FIELD_EVENT = /^(?:change|input|beforeinput|search|focus(?:in|out)?|blur|key
 function isUnheard(field, elements, scripts) {
   if (scripts?.collected !== "cdp" || scripts.v < VALUE_EVENTS_SINCE || scripts.truncated || scripts.invalid) return false;
   const reacts = (events) => events.some((e) => FIELD_EVENT.test(e));
-  const heard = [...scripts.listeners ?? [], ...(scripts.inline ?? []).map((l) => ({ ...l, events: l.attrs.map((a2) => a2.slice(2)) }))].filter(
+  const heard2 = [...scripts.listeners ?? [], ...(scripts.inline ?? []).map((l) => ({ ...l, events: l.attrs.map((a2) => a2.slice(2)) }))].filter(
     (l) => reacts(l.events)
   );
   if (scripts.delegated?.some((d2) => reacts(d2.events))) return false;
-  const around = /* @__PURE__ */ new Set([field, ...ancestors(field)]);
-  return heard.every((l) => elements[l.i]?.tag === l.tag && !around.has(elements[l.i]));
+  const around2 = /* @__PURE__ */ new Set([field, ...ancestors(field)]);
+  return heard2.every((l) => elements[l.i]?.tag === l.tag && !around2.has(elements[l.i]));
 }
 function reactiveFields(elements, scripts) {
   const runs3 = elements.some((e) => e.tag === "script" || Object.keys(e.attribs).some((a2) => /^on/i.test(a2)));
   return runs3 ? valueFields(elements).filter((e) => !isUnheard(e, elements, scripts)) : [];
+}
+
+// src/graphics.ts
+var GRAPHIC_HOSTS = [
+  "datawrapper.dwcdn.net",
+  "flo.uri.sh",
+  "public.flourish.studio",
+  "infogram.com",
+  "public.tableau.com",
+  "app.powerbi.com",
+  "lookerstudio.google.com",
+  "datastudio.google.com",
+  "chart-studio.plotly.com",
+  "cloud.highcharts.com",
+  "observablehq.com",
+  "google.com/maps",
+  "maps.google.",
+  "openstreetmap.org",
+  "umap.openstreetmap.fr",
+  "mapbox.com",
+  "arcgis.com",
+  "carto.com",
+  "macarte.ign.fr",
+  "/pubchart"
+];
+var GRAPHIC_NAME = /(?<!charte )\bgraphi(?:que|c)s?\b|\bdiagramme|\bhistogramme|\bcamembert|\bcourbes?\b|\bdata ?vi[sz]|\bvisualisation|\btableau de bord|\bcharts?\b|\bgraphs?\b|\bdashboard|(?<!site )\bmaps?\b|\bcartographie|\bplan d['’]accès|\bcarte (?!bancaire|bleue|de (?:crédit|débit|paiement|fidélité|visite|vœux|identité))/i;
+function isEmbeddedGraphic(e) {
+  if (e.tag !== "iframe") return false;
+  const src = (attr(e, "src") ?? attr(e, "data-src") ?? "").toLowerCase();
+  const named4 = [attr(e, "title"), attr(e, "aria-label"), attr(e, "name")].join(" ");
+  return GRAPHIC_HOSTS.some((h3) => src.replace(/^(?:https?:)?\/\//, "").includes(h3)) || GRAPHIC_NAME.test(`${named4} `);
+}
+var LIBRARY = /recharts|highcharts|echarts|apexcharts|plotly|leaflet|mapboxgl|maplibre|ol-viewport|amcharts|chartjs|nvd3|bb-chart|c3-chart/i;
+var POINTER = /^(?:click|dblclick|contextmenu|mouse\w*|pointer\w*|touch\w*|wheel)$/;
+var KEY = /^key\w+$/;
+var OPERABLE = /* @__PURE__ */ new Set(["button", "link", "option", "menuitem", "checkbox", "radio", "switch", "slider", "tab", "treeitem", "gridcell"]);
+var roleOf3 = (e) => (attr(e, "role") ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
+function heardBy(d2) {
+  const out = /* @__PURE__ */ new Map();
+  const add2 = (e, events) => {
+    const own = events.filter((x2) => POINTER.test(x2) || KEY.test(x2));
+    if (e && own.length) out.set(e, [.../* @__PURE__ */ new Set([...out.get(e) ?? [], ...own])]);
+  };
+  for (const l of d2.signals?.scripts?.listeners ?? []) if (d2.elements[l.i]?.tag === l.tag) add2(d2.elements[l.i], l.events);
+  for (const e of d2.elements)
+    add2(
+      e,
+      Object.keys(e.attribs).filter((a2) => /^on[a-z]+$/i.test(a2)).map((a2) => a2.slice(2).toLowerCase())
+    );
+  return out;
+}
+var heardOf = /* @__PURE__ */ new WeakMap();
+var heard = (d2) => {
+  if (!heardOf.has(d2)) heardOf.set(d2, heardBy(d2));
+  return heardOf.get(d2);
+};
+var canFocus = (e) => {
+  const t3 = attr(e, "tabindex");
+  if (t3 !== void 0) return Number(t3) >= 0;
+  return e.tag === "a" && (attr(e, "href") !== void 0 || attr(e, "xlink:href") !== void 0) || /^(?:button|input|select|textarea|summary)$/.test(e.tag);
+};
+var elementsIn = (e) => (e?.children ?? []).filter((c) => c.type === "element");
+var said = (e, n = 80) => textContent(e).replace(/\s+/g, " ").trim().slice(0, n);
+var isCommand = (e) => e.tag === "a" && attr(e, "href") !== void 0 || e.tag === "button" || e.tag === "summary" || ["button", "link"].includes(roleOf3(e));
+function figuresOf(points, el) {
+  const numbers = (s2) => (s2.replace(/(\d)[\s  ](?=\d{3}\b)/g, "$1").match(/(?<![\p{L}\d])\d+(?:[.,]\d+)?/gu) ?? []).map((n) => n.replace(",", "."));
+  const data2 = points.flatMap((p2) => {
+    const values2 = Object.entries(p2.attribs).flatMap(([k, v2]) => /^data-(?!u11y|index|id|key|testid)/.test(k) ? numbers(String(v2)) : []);
+    return values2.length ? values2 : numbers(`${attr(p2, "aria-label") ?? ""} ${said(p2, 200)}`);
+  });
+  return [...new Set(data2.length ? data2 : descendants(el).flatMap((e) => ["text", "title", "desc"].includes(e.tag) ? numbers(said(e, 200)) : []))].slice(
+    0,
+    60
+  );
+}
+var holds = (target, figures) => {
+  if (!figures.length) return void 0;
+  const there = new Set(figuresOf([target], target));
+  for (const e of descendants(target)) if (["td", "th", "li", "dd", "p"].includes(e.tag)) for (const n of figuresOf([e], e)) there.add(n);
+  return { held: figures.filter((f2) => there.has(f2)).length, of: figures.length };
+};
+function around(d2, root, figures) {
+  let top = root;
+  for (let i = 0; i < 3 && top.parent && !/^(?:body|main|section|article|form)$/.test(top.parent.tag) && elementsIn(top.parent).length === 1; i++)
+    top = top.parent;
+  const siblings2 = elementsIn(top.parent).filter((e) => e === top || attr(e, "aria-live") === void 0 && !["status", "alert"].includes(roleOf3(e)));
+  const at = siblings2.indexOf(top);
+  const close = [at + 1, at - 1, at + 2, at - 2].flatMap(
+    (i) => siblings2[i] ? [{ e: siblings2[i], where: Math.abs(i - at) === 1 ? "beside" : "near" }] : []
+  );
+  if (root.tag === "figure")
+    close.unshift(
+      ...elementsIn(root).filter((e) => e.tag === "figcaption" || isCommand(e) || e.tag === "table" || e.tag === "details").map((e) => ({ e, where: "beside" }))
+    );
+  const commands = [];
+  const alternatives = [];
+  const given = (target, more) => {
+    if (target && alternatives.some((a2) => a2.target === target)) return;
+    const share = target ? holds(target, figures) : void 0;
+    alternatives.push({ ...more, ...target ? { target } : {}, ...share ? { figures: share } : {} });
+  };
+  for (const { e, where } of close) {
+    const inner = [e, ...descendants(e)];
+    for (const c of inner.filter(isCommand).slice(0, 8)) {
+      const href = attr(c, "href") ?? "";
+      const id = href.startsWith("#") ? href.slice(1) : (attr(c, "aria-controls") ?? "").trim().split(/\s+/)[0];
+      const target = c.tag === "summary" ? c.parent ?? void 0 : id ? getById(d2, id) : void 0;
+      if (target) given(target, { via: c, where });
+      else if (href && !href.startsWith("#") && !/^(?:javascript|mailto|tel):/i.test(href)) given(void 0, { via: c, where, page: href.slice(0, 120) });
+      else commands.push(c);
+    }
+    for (const f2 of inner.filter((x2) => /^(?:input|select|textarea)$/.test(x2.tag)).slice(0, 8)) commands.push(f2);
+    for (const t3 of inner.filter((x2) => x2.tag === "table").slice(0, 2)) given(t3, { where });
+  }
+  const ids2 = `${attr(root, "aria-describedby") ?? ""} ${attr(root, "aria-details") ?? ""}`.split(/\s+/).filter(Boolean);
+  for (const id of ids2) {
+    const target = getById(d2, id);
+    if (target) given(target, { where: "described" });
+  }
+  for (const t3 of d2.elements.filter((e) => e.tag === "table")) {
+    const share = holds(t3, figures);
+    if (share && share.held * 2 >= share.of && share.held > 1) given(t3, { where: "elsewhere" });
+  }
+  return { commands: [...new Set(commands)].slice(0, 12), alternatives: alternatives.filter((a2) => a2.target !== root).slice(0, 5) };
+}
+function examine(d2, m3) {
+  const root = m3.container ?? m3.el;
+  const ears = heard(d2);
+  const inner = descendants(m3.el);
+  const acts = (e) => canFocus(e) || OPERABLE.has(roleOf3(e)) || ears.has(e);
+  const operable = inner.filter(acts);
+  const points = operable.filter((e) => !ancestors(e).some((a2) => a2 !== m3.el && operable.includes(a2)));
+  const tips = inner.filter((e) => e.tag === "title" && e.parent !== m3.el).length;
+  const holders = [m3.el, ...m3.container ? [m3.container] : [], ...ancestors(root).slice(0, 2)].filter(
+    (e) => !/^(?:body|html|main|form|section|article)$/.test(e.tag)
+  );
+  const listening = holders.filter((e) => ears.has(e));
+  const marks = [m3.el, ...m3.container ? [m3.container] : [], ...ancestors(m3.el).slice(0, 4)].map((e) => `${attr(e, "class") ?? ""} ${Object.keys(e.attribs).join(" ")}`).join(" ");
+  const signs = [
+    ...points.length ? [`${points.length} part(s) that can be acted on`] : [],
+    ...listening.map((e) => `<${e.tag}> answers ${ears.get(e).join(", ")}`),
+    ...tips ? [`${tips} tooltip(s) (<title>)`] : [],
+    ...LIBRARY.test(marks) ? [`drawn by a charting or mapping library (${LIBRARY.exec(marks)[0]})`] : [],
+    ...m3.el.tag === "iframe" ? ["a chart or a map drawn by another page, whose content is NOT in this capture"] : []
+  ];
+  const scripts = d2.signals?.scripts;
+  const read2 = scripts?.collected === "cdp" && !scripts.truncated && !scripts.invalid && !scripts.delegated?.some((x2) => x2.events.some((e) => POINTER.test(e))) && !ancestors(root).some((e) => ears.get(e)?.some((x2) => POINTER.test(x2)));
+  const plugin = m3.el.tag === "object" || m3.el.tag === "embed";
+  const use = signs.length || /^[A-Z]/.test(m3.el.tag) ? "interactive" : read2 && !plugin ? "static" : "unknown";
+  const figures = figuresOf(points, m3.el);
+  return { ...m3, use, signs, points, ...around(d2, root, figures), figures };
+}
+var within2 = (root, e) => e === root || ancestors(e).includes(root);
+function triedOn(d2, g, contexts, isNamed2) {
+  const root = g.container ?? g.el;
+  const beside = /* @__PURE__ */ new Set([...g.commands, ...g.alternatives.flatMap((a2) => a2.via ? [a2.via] : [])]);
+  const out = { in: [], beside: [] };
+  for (const o of contexts) {
+    const el = d2.elements.find((e) => isNamed2(e, o.selector));
+    if (!el) continue;
+    if (within2(root, el) && !beside.has(el)) out.in.push(o);
+    else if (beside.has(el)) out.beside.push(o);
+  }
+  return out;
+}
+function unexplored(g, tried) {
+  if (g.use !== "interactive") return { alternative: false, functions: false };
+  const acted = tried.in.some(isOperated);
+  const next = tried.beside.some(isOperated);
+  const shown3 = g.alternatives.some((a2) => !a2.via && a2.target && a2.where !== "elsewhere");
+  return { alternative: !(acted || next || shown3), functions: !(acted || !g.points.length && next) };
+}
+var shownBy = (o) => {
+  const texts2 = [...(o.messages ?? []).map((m3) => m3.text), ...o.reveals ?? []].slice(0, 3);
+  return texts2.length ? texts2.map((t3) => `"${t3.slice(0, 80)}"`).join(", ") : o.dialog ? `${o.dialog} opens` : o.content ? `text changed in ${o.content}` : "nothing seen to change";
+};
+var how = (o) => o.action === "hover" ? "pointer over it" : o.action === "focus" ? "focus taken" : `${o.with ?? "action"}`;
+var observed = (list2) => [...new Set(list2.map((o) => `${how(o)} (journey "${o.journey}", ${o.step}) \u2192 ${shownBy(o)}`))].slice(0, 4).join("; ");
+function describePoint(d2, e, tried, isNamed2) {
+  const events = heard(d2).get(e) ?? [];
+  const native = e.tag === "button" || e.tag === "a" && attr(e, "href") !== void 0;
+  const keys = events.filter((x2) => KEY.test(x2));
+  const points = events.filter((x2) => POINTER.test(x2));
+  const own = tried.filter((o) => [e, ...descendants(e)].some((x2) => isNamed2(x2, o.selector)));
+  return [
+    `keyboard reaches it (4.12.1)? ${canFocus(e) ? "yes" : "NO, nothing puts it in the Tab order"}`,
+    `keyboard activates it (4.12.2)? ${native ? "yes, natively" : keys.length ? `listens to ${keys.join(", ")}` : "NO key listener"}`,
+    `pointer: ${points.length ? points.join(", ") : native ? "native" : "no listener"}`,
+    own.length ? `OBSERVED ${observed(own)}` : "NEVER tried"
+  ].join("; ");
+}
+function describeExposure(d2, e, name) {
+  const states = Object.entries(e.attribs).filter(([k]) => /^aria-(?:pressed|selected|checked|expanded|current|value\w+|disabled)$/.test(k));
+  const changed = (d2.signals?.scripts?.ariaMutations ?? []).filter((m3) => d2.elements[m3.i] === e).map((m3) => m3.attr);
+  return `name="${name.slice(0, 80)}"${name ? "" : " (NONE)"}, role="${roleOf3(e) || (/^(?:a|button|input|select)$/.test(e.tag) ? `native ${e.tag}` : "")}"${roleOf3(e) || /^(?:a|button|input|select)$/.test(e.tag) ? "" : " (NONE)"}, state ${states.length ? states.map(([k, v2]) => `${k}="${v2}"`).join(" ") : "none exposed"}${changed.length ? `, changed by a script: ${[...new Set(changed)].join(", ")}` : ""}`;
+}
+function describeAlternatives(g, exposed) {
+  if (!g.alternatives.length) return "NO link, button or table beside it, nothing that shares its figures: no alternative found";
+  return g.alternatives.map((a2) => {
+    const lead = a2.via ? `${a2.via.tag === "a" ? "link" : "button"} "${said(a2.via, 60) || (attr(a2.via, "aria-label") ?? "")}"` : "";
+    const place2 = {
+      beside: "right beside it",
+      near: "near it, NOT right beside",
+      described: "tied by aria-describedby or aria-details",
+      elsewhere: "elsewhere on the page, with NOTHING beside the graphic that leads to it"
+    }[a2.where];
+    const t3 = a2.target;
+    if (!t3) return `${lead} ${place2} \u2192 another page (${a2.page}): open it to judge whether it is accessible and says the same`;
+    const is = exposed(t3);
+    const cells = t3.tag === "table" ? `, ${descendants(t3).filter((x2) => x2.tag === "tr").length} row(s), ${descendants(t3).filter((x2) => x2.tag === "th").length} header cell(s)` : "";
+    const state = is && (is.visual === "no" || is.at === "no") ? `, ${is.visual === "no" ? "NOT DISPLAYED" : "hidden from assistive technology"} in this state` : "";
+    const share = a2.figures ? `, holds ${a2.figures.held} of the ${a2.figures.of} figures the graphic's markup gives` : "";
+    return `${lead ? `${lead} ${place2} \u2192 ` : `${place2}: `}<${t3.tag}> "${said(descendants(t3).find((x2) => x2.tag === "caption") ?? t3, 60)}"${cells}${state}${share}`;
+  }).join("; ");
 }
 
 // src/media.ts
@@ -40019,8 +40239,8 @@ function describeMessage(m3) {
 var SCENARIOS = ["empty", "format", "server"];
 var isServiceFailure = (o) => o.sent === "held" || !!o.unanswered || (o.status ?? 0) >= 500;
 var errorsOf = (f2) => {
-  const said2 = f2.said ?? [];
-  return f2.invalid || f2.breaks || f2.marked || f2.empty && f2.required ? said2 : said2.filter((t3) => messageKind(t3) === "error");
+  const said3 = f2.said ?? [];
+  return f2.invalid || f2.breaks || f2.marked || f2.empty && f2.required ? said3 : said3.filter((t3) => messageKind(t3) === "error");
 };
 var isRefused = (f2) => !!f2.invalid || !!f2.native || !!f2.marked || errorsOf(f2).length > 0;
 var told = (o) => (o.errors ?? []).filter((e) => !["result", "progress"].includes(messageKind(e) ?? ""));
@@ -40056,9 +40276,9 @@ var formsToFail = (elements) => elements.filter((e) => e.tag === "form" || attr(
   ) || inner.some((e) => /^(?:label|legend|p)$/.test(e.tag) && fields.length > 0 && MANDATORY.test(textContent(e)));
 });
 var unique = (xs) => [...new Set(xs)];
-function scenariosOf(observed) {
-  return unique(observed.map((o) => o.selector)).map((selector) => {
-    const own = observed.filter((o) => o.selector === selector);
+function scenariosOf(observed2) {
+  return unique(observed2.map((o) => o.selector)).map((selector) => {
+    const own = observed2.filter((o) => o.selector === selector);
     const all2 = own.flatMap((o) => o.fields);
     const bad = own.flatMap((o) => o.fields.filter((f2) => refused(o, f2)));
     const names = (fs) => unique(fs.map((f2) => f2.name));
@@ -40504,15 +40724,15 @@ var inCode = (e) => [e, ...ancestors(e)].some((a2) => a2.tag === "code" || a2.ta
 var CONTROL_TAGS = ["input", "select", "textarea"];
 var FIELD_TAGS2 = /* @__PURE__ */ new Set(["datalist", "output", "progress", "meter"]);
 var FIELD_ROLES = /* @__PURE__ */ new Set(["textbox", "searchbox", "combobox", "listbox", "checkbox", "radio", "switch", "slider", "spinbutton", "progressbar", "option"]);
-var roleOf3 = (e) => (attr(e, "role") ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
+var roleOf4 = (e) => (attr(e, "role") ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
 function isFormField2(e) {
-  if (CONTROL_TAGS.includes(e.tag) || FIELD_TAGS2.has(e.tag) || FIELD_ROLES.has(roleOf3(e))) return true;
+  if (CONTROL_TAGS.includes(e.tag) || FIELD_TAGS2.has(e.tag) || FIELD_ROLES.has(roleOf4(e))) return true;
   const editable = attr(e, "contenteditable");
   return editable !== void 0 && editable.trim().toLowerCase() !== "false";
 }
 var COMMAND_ROLES = /* @__PURE__ */ new Set(["menuitem", "menuitemcheckbox", "menuitemradio", "tab"]);
-var isCommand = (e) => isButton(e) || e.tag === "summary" || COMMAND_ROLES.has(roleOf3(e));
-var inCommand = (e) => [e, ...ancestors(e)].some(isCommand);
+var isCommand2 = (e) => isButton(e) || e.tag === "summary" || COMMAND_ROLES.has(roleOf4(e));
+var inCommand = (e) => [e, ...ancestors(e)].some(isCommand2);
 var BULLET_LINE = /^\s*(?:[•·▪◦‣●○■□➢➤►–—*-]|\d{1,2}[.)])\s+\S/;
 function looksLikeList(e) {
   if (["ul", "ol", "dl", "li", "script", "style", "pre", "code"].includes(e.tag)) return false;
@@ -40569,7 +40789,7 @@ function labelFor(doc, el) {
 function labelEvidence(doc, el) {
   const name = browserNameOf(el, doc);
   const failure = isFormField(el) ? labelFailure(el, doc) : void 0;
-  const said2 = {
+  const said3 = {
     "duplicate-id": (f2) => `the <label for="${f2.id}"> "${f2.label}" goes to the first holder of that id (<${f2.owner}>), not to this field`,
     "silent-label": (f2) => `the associated <label> is ${f2.label ? `hidden from assistive technology ("${f2.label}")` : "empty"}`,
     "label-elsewhere": (f2) => `the <label> around this field ("${f2.label}") is not its label: ${f2.id ? `it has for="${f2.id}"` : `it goes to ${f2.owner ? `the first field it contains (<${f2.owner}>)` : "no field"}`}`,
@@ -40577,7 +40797,7 @@ function labelEvidence(doc, el) {
   };
   const contradiction = isFormField(el) ? labelDisagreement(el, doc) : void 0;
   const finding = [
-    failure ? said2[failure.kind](failure) : "",
+    failure ? said3[failure.kind](failure) : "",
     contradiction === "absent" ? "MARKUP AND TREE DISAGREE: the markup labels this field and the browser exposes no name" : "",
     contradiction === "unexpected" ? "MARKUP AND TREE DISAGREE: the browser exposes a name that no label explains" : ""
   ].filter(Boolean).join("; ");
@@ -40809,7 +41029,7 @@ function replayedContexts(docs) {
       (runs3.get(k) ?? runs3.set(k, { doc: d2, seen: [] }).get(k)).seen.push(o);
     }
   return [...runs3.values()].flatMap(({ doc, seen }) => {
-    if (!seen.some((o) => o.action !== "focus" || changedSomething(o))) return [];
+    if (!seen.some((o) => isOperated(o) || changedSomething(o))) return [];
     const steps = [...seen].sort((a2, b) => a2.step - b.step);
     const last = steps.at(-1);
     const told2 = steps.map((o) => `${o.step}. ${o.action === "activation" || o.action === "focus" ? o.action : `${o.action}, "${o.by}"`}: ${outcome(o)}`);
@@ -40841,8 +41061,8 @@ function replayedErrors(docs, describe, scenarios) {
   };
   const out = seen.flatMap(
     ({ d: d2, o, form }) => troubled(form).map((f2) => {
-      const said2 = describe(form, f2);
-      return on3(d2, f2.selector, `page="${pageOfDoc(d2.file) ?? ""}" journey "${o.journey}", ${o.step}. "${o.by}" \u2192 ${said2}`, `formerror|${f2.selector}|${said2}`);
+      const said3 = describe(form, f2);
+      return on3(d2, f2.selector, `page="${pageOfDoc(d2.file) ?? ""}" journey "${o.journey}", ${o.step}. "${o.by}" \u2192 ${said3}`, `formerror|${f2.selector}|${said3}`);
     })
   );
   if (!scenarios) return out;
@@ -40876,7 +41096,7 @@ function outcome(o) {
   return parts.join(", ") || "nothing changes";
 }
 function untriedFields(docs) {
-  const tried = docs.flatMap((d2) => (d2.signals?.probes?.contexts ?? []).filter((o) => o.action !== "focus").map((o) => o.selector));
+  const tried = docs.flatMap((d2) => (d2.signals?.probes?.contexts ?? []).filter(isOperated).map((o) => o.selector));
   return docs.flatMap((d2) => {
     const page = pageOfDoc(d2.file);
     if (page === void 0) return [];
@@ -40913,7 +41133,7 @@ function displacedStops(docs) {
     });
   });
 }
-var insideRoleImg = (e) => ancestors(e).some((a2) => roleOf3(a2) === "img");
+var insideRoleImg = (e) => ancestors(e).some((a2) => roleOf4(a2) === "img");
 var collapsed = (s2) => s2.replace(/\s+/g, " ").trim();
 var quoted3 = (s2, n) => `"${s2.length > n ? `${s2.slice(0, n)}\u2026` : s2}"`;
 var words = (s2) => s2.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -40968,7 +41188,7 @@ function imageSource(d2, e, index) {
   return url ? ` background="${short(url)}"` : "";
 }
 function imagesOf(d2) {
-  const elements = elementsByTag(d2, "img", "svg", "area", "object", "embed", "canvas").concat(elementsByTag(d2, "input").filter((e) => (attr(e, "type") ?? "").trim().toLowerCase() === "image")).concat(d2.elements.filter((e) => roleOf3(e) === "img")).filter((e, i, a2) => a2.indexOf(e) === i && !insideRoleImg(e));
+  const elements = elementsByTag(d2, "img", "svg", "area", "object", "embed", "canvas").concat(elementsByTag(d2, "input").filter((e) => (attr(e, "type") ?? "").trim().toLowerCase() === "image")).concat(d2.elements.filter((e) => roleOf4(e) === "img")).filter((e, i, a2) => a2.indexOf(e) === i && !insideRoleImg(e));
   if (!elements.length) return [];
   const index = new Map(d2.elements.map((e, i) => [e, i]));
   const headings2 = d2.elements.filter((e) => isHeading(e) && !isDisplayHidden(e, d2));
@@ -41014,7 +41234,7 @@ function imagesOf(d2) {
     const width = box?.w ?? Number(attr(e, "width"));
     const height = box?.h ?? Number(attr(e, "height"));
     const functional = e.tag === "area" && attr(e, "href") !== void 0 || e.tag === "input" || !!control && !ownName;
-    const role = functional ? control ? `functional: only its images can name the <${control.tag}>, which has ${accessibleName(control, d2).trim() ? `the name ${quoted3(collapsed(accessibleName(control, d2)), 60)}` : "NO name"} \u2014 judge that name with the ${control.tag === "button" || roleOf3(control) === "button" ? "button" : "link"}` : "functional: it is the control" : ignored || emptyAlt ? "declared decorative" : "to judge";
+    const role = functional ? control ? `functional: only its images can name the <${control.tag}>, which has ${accessibleName(control, d2).trim() ? `the name ${quoted3(collapsed(accessibleName(control, d2)), 60)}` : "NO name"} \u2014 judge that name with the ${control.tag === "button" || roleOf4(control) === "button" ? "button" : "link"}` : "functional: it is the control" : ignored || emptyAlt ? "declared decorative" : "to judge";
     const inside = control && ownName ? `; inside a <${control.tag}> already named ${quoted3(collapsed(accessibleName(control, d2)), 60)}` : "";
     const leads2 = [];
     if (alternative && !dynamic && !ignored) {
@@ -41070,24 +41290,28 @@ function imagesOf(d2) {
     );
   });
 }
-var hiddenDecoration = (e) => [e, ...ancestors(e)].some((a2) => (attr(a2, "aria-hidden") ?? "").trim().toLowerCase() === "true" || attr(a2, "hidden") !== void 0) || ["presentation", "none"].includes(roleOf3(e));
+var hiddenDecoration = (e) => [e, ...ancestors(e)].some((a2) => (attr(a2, "aria-hidden") ?? "").trim().toLowerCase() === "true" || attr(a2, "hidden") !== void 0) || ["presentation", "none"].includes(roleOf4(e));
+var MAX_POINTS = 12;
 var CHART_COMPONENT = /^(?:ReactECharts|EChartsReact|ECharts|ReactApexChart|ApexChart|Chart|ChartJs|Line|Bar|Doughnut|Pie|Radar|Scatter|Bubble|PolarArea|Plot|(?:Bar|Line|Area|Pie|Radar|RadialBar|Scatter|Composed|Funnel|Treemap|Sankey)Chart|Map|MapContainer|Stage)$/;
 function nonTemporalMediaOf(d2) {
   const out = [];
   const seen = /* @__PURE__ */ new Set();
   for (const e of d2.elements) {
-    const isMedia = e.tag === "canvas" || e.tag === "svg" && !ancestors(e).some((a2) => a2.tag === "svg") || ["object", "embed"].includes(e.tag) && embeddedMediaKind(e) !== "temporal" || CHART_COMPONENT.test(e.tag);
+    const isMedia = e.tag === "canvas" || e.tag === "svg" && !ancestors(e).some((a2) => a2.tag === "svg") || ["object", "embed"].includes(e.tag) && embeddedMediaKind(e) !== "temporal" || // A chart or a map another page draws; a player is theme 4's other half.
+    isEmbeddedGraphic(e) && !TEMPORAL_MEDIA_HOST.test(`${attr(e, "src") ?? ""} ${attr(e, "title") ?? ""}`) || CHART_COMPONENT.test(e.tag);
     if (!isMedia || hiddenDecoration(e) || inNonRendered(e)) continue;
-    const container = ancestors(e).find((a2) => roleOf3(a2) === "img" || a2.tag === "figure");
+    const container = ancestors(e).find((a2) => roleOf4(a2) === "img" || a2.tag === "figure");
     const key2 = container ?? e;
     if (seen.has(key2) || ancestors(e).some((a2) => seen.has(a2))) continue;
     seen.add(key2);
     const figure = [e, ...ancestors(e)].find((a2) => a2.tag === "figure");
     const caption = figure?.children.find((c) => c.type === "element" && c.tag === "figcaption");
     const candidates2 = [
-      container && roleOf3(container) === "img" ? attr(container, "aria-label") : void 0,
+      container && roleOf4(container) === "img" ? attr(container, "aria-label") : void 0,
       attr(e, "aria-label"),
       attr(e, "title"),
+      labelledByText(d2, e),
+      e.tag === "svg" ? ((x2) => x2 ? t(x2, 100) : void 0)(e.children.find((c) => c.type === "element" && c.tag === "title")) : void 0,
       caption ? rt(d2, caption, 80) : void 0
     ].filter((x2) => x2 !== void 0 && x2.trim() !== "");
     const name = candidates2.find((x2) => !x2.trim().startsWith("{")) ?? candidates2[0];
@@ -41095,9 +41319,24 @@ function nonTemporalMediaOf(d2) {
   }
   return out;
 }
+var graphicsIn = /* @__PURE__ */ new WeakMap();
+function graphicsOf(d2) {
+  if (!graphicsIn.has(d2))
+    graphicsIn.set(
+      d2,
+      nonTemporalMediaOf(d2).map((m3) => examine(d2, m3))
+    );
+  return graphicsIn.get(d2);
+}
+var explored = (docs, d2) => {
+  const contexts = docs.flatMap((x2) => x2.signals?.probes?.contexts ?? []);
+  return graphicsOf(d2).map((g) => ({ g, tried: triedOn(d2, g, contexts, isNamed) }));
+};
+var usage = (g) => g.use === "static" ? "STATIC IMAGE as far as was read (no listener, no link, no tooltip): theme 1 judges it; not applicable here unless you find a function" : g.use === "unknown" ? "no sign of a function on it, but unread scripts or a listener higher up may serve it: image or interactive graphic, establish it first" : `INTERACTIVE: ${g.signs.join("; ")}`;
+var mediumClass = (m3) => `${m3.el.tag}|${m3.name}|${attr(m3.el, "src") ?? attr(m3.el, "data") ?? ""}`;
 var describeMedium = (d2, m3) => {
   const kind = /^[A-Z]/.test(m3.el.tag) ? `chart component <${m3.el.tag}>` : `<${m3.el.tag}>`;
-  const where = m3.container ? ` in <${m3.container.tag}${roleOf3(m3.container) ? ` role="${roleOf3(m3.container)}"` : ""}>` : "";
+  const where = m3.container ? ` in <${m3.container.tag}${roleOf4(m3.container) ? ` role="${roleOf4(m3.container)}"` : ""}>` : "";
   const fallback = ["canvas", "object", "embed"].includes(m3.el.tag) ? rt(d2, m3.el, 60) : "";
   return `${kind}${where} name="${m3.name}"${fallback ? ` fallback="${fallback}"` : ""}`;
 };
@@ -41363,7 +41602,7 @@ function pageState(d2) {
   const h1 = elementsByTag(d2, "h1").find((e) => shown3(e) && rt(d2, e));
   const query = [
     ...[...new URLSearchParams(/\?([^#]*)/.exec(d2.signals?.url ?? "")?.[1] ?? "")].map(([k, v2]) => `${k}=${v2}`),
-    ...elementsByTag(d2, "input").filter((e) => (attr(e, "type") === "search" || ancestors(e).some((a2) => roleOf3(a2) === "search" || a2.tag === "search")) && attr(e, "value")?.trim()).map((e) => `${attr(e, "name") ?? "search"}=${attr(e, "value")}`)
+    ...elementsByTag(d2, "input").filter((e) => (attr(e, "type") === "search" || ancestors(e).some((a2) => roleOf4(a2) === "search" || a2.tag === "search")) && attr(e, "value")?.trim()).map((e) => `${attr(e, "name") ?? "search"}=${attr(e, "value")}`)
   ];
   const step = d2.elements.find((e) => attr(e, "aria-current") === "step" && shown3(e));
   const counts = textRuns(d2).filter((r2) => r2.text.length <= 120 && COUNT_OR_STEP.test(r2.text) && shown3(r2.el)).map((r2) => r2.text);
@@ -41380,16 +41619,16 @@ function emptyParagraphs(d2) {
   const awaited = new Set(d2.elements.flatMap((e) => REFERS_TO_ID.flatMap((a2) => (attr(e, a2) ?? "").split(/\s+/))));
   const written = new Set([...d2.signals?.scripts?.updates ?? [], ...d2.signals?.scripts?.liveRegions ?? []].map((u2) => u2.i));
   return elementsByTag(d2, "p").filter(
-    (e) => e.children.every((c) => c.type === "text" ? c.data.replace(/&nbsp;|&#160;|&#xa0;|[\s\u200b\ufeff]/gi, "") === "" : c.tag === "br") && !inNonRendered(e) && !notDisplayed(d2, e) && ![e, ...ancestors(e)].some((a2) => attr(a2, "aria-live") !== void 0 || ["status", "alert", "log", "timer"].includes(roleOf3(a2))) && !hasDynamicSpread(e) && !Object.keys(e.attribs).some((a2) => CONTENT_BINDING.test(a2)) && !awaited.has(attr(e, "id") ?? "\0") && !written.has(d2.elements.indexOf(e))
+    (e) => e.children.every((c) => c.type === "text" ? c.data.replace(/&nbsp;|&#160;|&#xa0;|[\s\u200b\ufeff]/gi, "") === "" : c.tag === "br") && !inNonRendered(e) && !notDisplayed(d2, e) && ![e, ...ancestors(e)].some((a2) => attr(a2, "aria-live") !== void 0 || ["status", "alert", "log", "timer"].includes(roleOf4(a2))) && !hasDynamicSpread(e) && !Object.keys(e.attribs).some((a2) => CONTENT_BINDING.test(a2)) && !awaited.has(attr(e, "id") ?? "\0") && !written.has(d2.elements.indexOf(e))
   );
 }
 function headingAnchors(docs, tags) {
   return docs.flatMap(
-    (d2) => elementsByTag(d2, ...tags).concat(d2.elements.filter((e) => roleOf3(e) === "heading")).map(
+    (d2) => elementsByTag(d2, ...tags).concat(d2.elements.filter((e) => roleOf4(e) === "heading")).map(
       (e) => h(
         d2,
         e,
-        `<${e.tag}${roleOf3(e) === "heading" ? ` role="heading" aria-level="${attr(e, "aria-level") ?? ""}"` : ""}> text="${t(e)}"`,
+        `<${e.tag}${roleOf4(e) === "heading" ? ` role="heading" aria-level="${attr(e, "aria-level") ?? ""}"` : ""}> text="${t(e)}"`,
         `heading|${e.tag}|${attr(e, "aria-level") ?? ""}|${t(e)}`
       )
     )
@@ -41411,16 +41650,16 @@ function headingOutlineOf(d2) {
   const line2 = [];
   let mismatches = 0;
   for (const x2 of headings2) {
-    const role = roleOf3(x2.el);
+    const role = roleOf4(x2.el);
     const level = x2.level === void 0 ? "no aria-level (9.1.3 asks for one)" : `level ${x2.level}`;
-    const said2 = x2.text ? "" : x2.name ? ` name="${x2.name.slice(0, 60)}"` : " EMPTY: no text and no accessible name";
+    const said3 = x2.text ? "" : x2.name ? ` name="${x2.name.slice(0, 60)}"` : " EMPTY: no text and no accessible name";
     const is = isCapture(d2) ? exposureOf(x2.el, d2) : void 0;
     const inTree = exposed?.get(ordinals.get(x2.el));
     const differs = exposed !== void 0 && is?.at === "yes" && inTree !== String(x2.level ?? "none");
     if (differs) mismatches++;
     const tree = differs ? ` \u2014 accessibility tree of this state: ${inTree ? `heading level ${inTree}` : "NOT a heading"}` : "";
     const opens = x2.opens ? ` opens="${x2.opens}"` : " opens nothing";
-    const note = `<${x2.el.tag}${role ? ` role="${role}"` : ""}> ${level} text="${x2.text.slice(0, 60)}"${said2}${opens}${tree}`;
+    const note = `<${x2.el.tag}${role ? ` role="${role}"` : ""}> ${level} text="${x2.text.slice(0, 60)}"${said3}${opens}${tree}`;
     out.push(h(d2, x2.el, note, `heading|${note}`));
     const away = is?.visual === "no" && is.at === "no" ? " (hidden in this state)" : is?.visual === "no" ? " (visually hidden)" : is?.at === "no" ? " (hidden from assistive technology)" : "";
     line2.push({ at: x2.el.start, text: `h${x2.level ?? "?"} "${(x2.text || x2.name || "EMPTY").slice(0, OUTLINE_TEXT)}"${away}` });
@@ -41456,8 +41695,8 @@ function contextNote(c) {
 function neighbourTo(d2, el, href) {
   if (!href || href === "#") return void 0;
   const named4 = linksTo(d2, href).filter((o) => o !== el && accessibleName(o, d2).trim());
-  for (const around of ancestors(el).slice(0, 3)) {
-    const twin = named4.find((o) => ancestors(o).includes(around));
+  for (const around2 of ancestors(el).slice(0, 3)) {
+    const twin = named4.find((o) => ancestors(o).includes(around2));
     if (twin) return collapsed(accessibleName(twin, d2));
   }
   return void 0;
@@ -41546,13 +41785,13 @@ var SUBJECTS = {
       return h(
         d2,
         e,
-        `<${e.tag}${attr(e, "type") ? ` type="${attr(e, "type")}"` : ""}${native ? "" : ` role="${roleOf3(e)}"`}> label="${labelFor(d2, e)}" placeholder="${attr(e, "placeholder") ?? ""}" aria-label="${attr(e, "aria-label") ?? ""}" aria-labelledby="${attr(e, "aria-labelledby") ?? ""}"${labelledBy !== void 0 ? ` labelledby-text="${labelledBy}"` : ""} title="${attr(e, "title") ?? ""}" required=${attr(e, "required") !== void 0 || attr(e, "aria-required") === "true"} describedby="${attr(e, "aria-describedby") ?? ""}"${note}`,
+        `<${e.tag}${attr(e, "type") ? ` type="${attr(e, "type")}"` : ""}${native ? "" : ` role="${roleOf4(e)}"`}> label="${labelFor(d2, e)}" placeholder="${attr(e, "placeholder") ?? ""}" aria-label="${attr(e, "aria-label") ?? ""}" aria-labelledby="${attr(e, "aria-labelledby") ?? ""}"${labelledBy !== void 0 ? ` labelledby-text="${labelledBy}"` : ""} title="${attr(e, "title") ?? ""}" required=${attr(e, "required") !== void 0 || attr(e, "aria-required") === "true"} describedby="${attr(e, "aria-describedby") ?? ""}"${note}`,
         // EVERY naming mechanism is part of the identity (#130). The class used to be the
         // `<label>` text and the `name` only, so on a step whose fields are named by
         // `aria-labelledby` — no <label>, no name — every field collapsed into one class with
         // a step-1 `aria-label` field and travelled as its `alsoAt`: the labels 11.2/11.4/11.5
         // are ruled on were never shown.
-        `control|${e.tag}|${attr(e, "type") ?? roleOf3(e)}|${labelFor(d2, e)}|${attr(e, "name") ?? ""}|${attr(e, "aria-label") ?? ""}|${labelledBy ?? attr(e, "aria-labelledby") ?? ""}|${attr(e, "title") ?? ""}|${attr(e, "placeholder") ?? ""}${finding ? `|${finding}` : ""}`,
+        `control|${e.tag}|${attr(e, "type") ?? roleOf4(e)}|${labelFor(d2, e)}|${attr(e, "name") ?? ""}|${attr(e, "aria-label") ?? ""}|${labelledBy ?? attr(e, "aria-labelledby") ?? ""}|${attr(e, "title") ?? ""}|${attr(e, "placeholder") ?? ""}${finding ? `|${finding}` : ""}`,
         labelElementTokens(d2, e)
       );
     })
@@ -41608,9 +41847,9 @@ var SUBJECTS = {
   // margin. What it is FOR is not in the markup, so it is shown, never charged.
   emptyBlocks: (docs) => docs.flatMap(
     (d2) => emptyParagraphs(d2).map((e) => {
-      const around = (e.parent?.children ?? []).filter((c) => c.type === "element");
-      const at = around.indexOf(e);
-      const [before, after] = [around[at - 1], around[at + 1]].map((x2) => x2 ? `<${selectorFor(x2)}>` : "nothing");
+      const around2 = (e.parent?.children ?? []).filter((c) => c.type === "element");
+      const at = around2.indexOf(e);
+      const [before, after] = [around2[at - 1], around2[at + 1]].map((x2) => x2 ? `<${selectorFor(x2)}>` : "nothing");
       const hooks = Object.keys(e.attribs).filter((a2) => a2 === "id" || a2.startsWith("data-"));
       return h(
         d2,
@@ -41624,10 +41863,10 @@ var SUBJECTS = {
   tables: (docs) => docs.flatMap(
     (d2) => (
       // <table>, and the ARIA tables 5.6/5.7 name outright (role="columnheader"/"rowheader").
-      d2.elements.filter((e) => e.tag === "table" || ["table", "grid", "treegrid"].includes(roleOf3(e))).map((e) => {
+      d2.elements.filter((e) => e.tag === "table" || ["table", "grid", "treegrid"].includes(roleOf4(e))).map((e) => {
         const caption = elementsByTag(d2, "caption").find((c) => ancestors(c)[0] === e);
         const inside = (x2) => ancestors(x2).includes(e);
-        const ths = d2.elements.filter((x2) => inside(x2) && (x2.tag === "th" || ["columnheader", "rowheader"].includes(roleOf3(x2))));
+        const ths = d2.elements.filter((x2) => inside(x2) && (x2.tag === "th" || ["columnheader", "rowheader"].includes(roleOf4(x2))));
         const scoped = ths.filter((x2) => attr(x2, "scope") !== void 0).length;
         const ids2 = ths.filter((x2) => attr(x2, "id") !== void 0).length;
         const headers = d2.elements.filter((x2) => inside(x2) && attr(x2, "headers") !== void 0).length;
@@ -41635,7 +41874,7 @@ var SUBJECTS = {
         return h(
           d2,
           e,
-          `<${e.tag}${e.tag === "table" ? "" : ` role="${roleOf3(e)}"`}> caption="${caption ? t(caption, 40) : ""}" name="${named4.slice(0, 40)}" role="${attr(e, "role") ?? ""}" th=${ths.length} (scope=${scoped}, id=${ids2}) cells-with-headers=${headers} summary="${attr(e, "summary") ?? ""}" describedby="${attr(e, "aria-describedby") ?? ""}" \u2014 data table or layout?`,
+          `<${e.tag}${e.tag === "table" ? "" : ` role="${roleOf4(e)}"`}> caption="${caption ? t(caption, 40) : ""}" name="${named4.slice(0, 40)}" role="${attr(e, "role") ?? ""}" th=${ths.length} (scope=${scoped}, id=${ids2}) cells-with-headers=${headers} summary="${attr(e, "summary") ?? ""}" describedby="${attr(e, "aria-describedby") ?? ""}" \u2014 data table or layout?`,
           `table|${caption ? t(caption, 40) : ""}|${ths.length}|${attr(e, "role") ?? ""}`
         );
       })
@@ -41643,7 +41882,7 @@ var SUBJECTS = {
   ),
   // Lists and definition lists, for the technique-consistency question.
   lists: (docs) => docs.flatMap((d2) => [
-    ...d2.elements.filter((e) => ["ul", "ol", "dl"].includes(e.tag) || roleOf3(e) === "list").map((e) => {
+    ...d2.elements.filter((e) => ["ul", "ol", "dl"].includes(e.tag) || roleOf4(e) === "list").map((e) => {
       const items = e.children.filter((c) => c.type === "element").length;
       const kind = ["ul", "ol", "dl"].includes(e.tag) ? `<${e.tag}>` : `<${e.tag} role="list">`;
       return h(d2, e, `${kind} items=${items} first="${t(e, 40)}"`, `list|${e.tag}|${items}|${t(e, 40)}`);
@@ -41878,7 +42117,7 @@ var SUBJECTS = {
     // a phrase already inside a `lang` override is marked. The text of a command is left to
     // `commandNames`: what it needs, when it was never translated, is not a `lang`.
     ...textRuns(d2).filter(
-      ({ el: e, text: text2 }) => FOREIGN_LEXICON.test(text2) && englishUnmarked(e) && !inCode(e) && !inCommand(e) && roleOf3(e) !== "img" && !insideRoleImg(e)
+      ({ el: e, text: text2 }) => FOREIGN_LEXICON.test(text2) && englishUnmarked(e) && !inCode(e) && !inCommand(e) && roleOf4(e) !== "img" && !insideRoleImg(e)
     ).map(
       ({ el: e, text: text2 }) => h(
         d2,
@@ -41894,7 +42133,7 @@ var SUBJECTS = {
   // that declares English is skipped whole, since there English is the default language.
   foreignTerms: (docs) => docs.flatMap(
     (d2) => textRuns(d2).filter(
-      ({ el: e, text: text2 }) => !FOREIGN_LEXICON.test(text2) && englishUnmarked(e) && !inCode(e) && !inCommand(e) && roleOf3(e) !== "img" && !insideRoleImg(e)
+      ({ el: e, text: text2 }) => !FOREIGN_LEXICON.test(text2) && englishUnmarked(e) && !inCode(e) && !inCommand(e) && roleOf4(e) !== "img" && !insideRoleImg(e)
     ).flatMap(({ el: e, text: text2 }) => {
       const terms = englishTermsIn(text2);
       if (!terms.length) return [];
@@ -41918,7 +42157,7 @@ var SUBJECTS = {
   // one, and a name with no word in it (« › », « 1 ») say nothing about language.
   commandNames: (docs) => docs.flatMap(
     (d2) => d2.elements.flatMap((e) => {
-      const command = isCommand(e);
+      const command = isCommand2(e);
       if (!command && !(e.tag === "a" && attr(e, "href") !== void 0) || inNonRendered(e) || insideRoleImg(e)) return [];
       const written = (s2) => (d2.kind === "html" ? s2 : stripExpressions(s2)).replace(/\s+/g, " ").trim();
       const input = e.tag === "input";
@@ -41931,7 +42170,7 @@ var SUBJECTS = {
       const english = englishUnmarked(e) && !descendants(e).some((c) => primaryLang(ownLang(c)) === "en") && (FOREIGN_LEXICON.test(text2) || englishTermsIn(text2).length > 0);
       if (!command && (!english || name === shown3)) return [];
       const marked = [...new Set(descendants(e).flatMap((c) => ownLang(c) ?? []))].map((l) => `, contains lang="${l}"`).join("");
-      const role = roleOf3(e);
+      const role = roleOf4(e);
       return [
         h(
           d2,
@@ -42150,14 +42389,12 @@ var SUBJECTS = {
   // that carries its alternative — which is what 4.8 (« a-t-il une alternative ? ») and 4.9
   // (« est-elle pertinente ? ») are ruled on.
   nonTemporalMedia: (docs) => docs.flatMap(
-    (d2) => nonTemporalMediaOf(d2).map(
-      (m3) => h(
-        d2,
-        m3.el,
-        `${describeMedium(d2, m3)} \u2014 non-temporal media: is an alternative given (adjacent text, a data table, a text description), and does it convey the same information?`,
-        `ntmedia|${m3.el.tag}|${m3.name}|${attr(m3.el, "src") ?? attr(m3.el, "data") ?? ""}`
-      )
-    )
+    (d2) => explored(docs, d2).map(({ g, tried }) => {
+      const found = `${usage(g)}${g.use === "static" ? "" : `. ALTERNATIVE: ${describeAlternatives(g, (e) => isCapture(d2) ? exposureOf(e, d2) : void 0)}`}`;
+      const opened = tried.beside.filter(isOperated);
+      const seen = g.use !== "interactive" || !isCapture(d2) ? "" : opened.length ? `. OBSERVED beside it: ${observed(opened)}` : ". Nothing beside it was activated";
+      return h(d2, g.el, `${describeMedium(d2, g)} \u2014 non-temporal media, ${found}${seen}`, `ntmedia|${mediumClass(g)}|${found}${seen}`);
+    })
   ),
   // RGAA 3.1 — elements whose STATE the page draws, and so may draw in colour alone (#130). On a
   // capture the drawing is measured against its peers and its other states (#265).
@@ -42181,7 +42418,7 @@ var SUBJECTS = {
   // RGAA 3.1.6 — a chart is asked whether it tells its series apart by colour alone. Its text
   // alternative is 4.8's question, and answers nothing here (#265).
   colourMedia: (docs) => docs.flatMap(
-    (d2) => nonTemporalMediaOf(d2).map((m3) => {
+    (d2) => nonTemporalMediaOf(d2).filter((m3) => m3.el.tag !== "iframe").map((m3) => {
       const drawn = chartMeasure(d2, m3.el);
       return h(
         d2,
@@ -42200,7 +42437,7 @@ var SUBJECTS = {
     const isSiteMap = titled || SITEMAP_ADDRESS.test(page ?? d2.file.replace(/\\/g, "/").split("/").slice(-3).join("/"));
     if (!isSiteMap) return [];
     const main2 = elementsByTag(d2, "main")[0];
-    const chrome = (e) => ancestors(e).some((a2) => ["header", "footer"].includes(a2.tag) || ["banner", "contentinfo"].includes(roleOf3(a2)));
+    const chrome = (e) => ancestors(e).some((a2) => ["header", "footer"].includes(a2.tag) || ["banner", "contentinfo"].includes(roleOf4(a2)));
     const entries = d2.elements.filter(
       (e) => attr(e, "href") !== void 0 && (main2 ? ancestors(e).includes(main2) : !chrome(e)) && !ancestors(e).some((a2) => a2.tag === "nav" && /fil d|breadcrumb/i.test(`${attr(a2, "aria-label") ?? ""} ${attr(a2, "class") ?? ""}`))
     );
@@ -42248,18 +42485,36 @@ var SUBJECTS = {
   // can legitimately answer NA. Temporal players and generic event handlers stay out.
   // Hidden decoration (`<svg aria-hidden="true">`) is not media anyone consults (#130).
   nonTemporalMediaControls: (docs) => docs.flatMap((d2) => [
-    ...nonTemporalMediaOf(d2).map(
-      (m3) => h(
-        d2,
-        m3.el,
-        `${describeMedium(d2, m3)} non-temporal media \u2014 inspect any pan/zoom/navigation/control function for keyboard and pointer operation`,
-        `non-temporal-media|${m3.el.tag}|${m3.name}|${attr(m3.el, "src") ?? attr(m3.el, "data") ?? ""}`
-      )
-    ),
+    ...explored(docs, d2).flatMap(({ g, tried }) => {
+      const about = g.use === "interactive" ? `${usage(g)}. ${unexplored(g, tried).functions && isCapture(d2) ? "NO function of it was ever tried" : `Tried: ${observed([...tried.in, ...tried.beside].filter(isOperated)) || "nothing"}`}` : usage(g);
+      const beside = g.commands.length ? `. Commands beside it: ${g.commands.map((c) => `"${accessibleName(c, d2).slice(0, 40)}"`).join(", ")}` : "";
+      const pixels = g.el.tag === "canvas" && !g.points.length ? ". Its points are drawn in pixels: no part of it can take the focus or a name" : "";
+      return [
+        h(d2, g.el, `${describeMedium(d2, g)} non-temporal media, ${about}${beside}${pixels}`, `non-temporal-media|${mediumClass(g)}|${about}${beside}`),
+        ...g.points.slice(0, MAX_POINTS).map((p2) => {
+          const said3 = describePoint(d2, p2, tried.in, isNamed);
+          return h(d2, p2, `part of ${describeMedium(d2, g)}: ${said3}`, `non-temporal-point|${g.name}|${said3}`);
+        })
+      ];
+    }),
     ...linesOf(d2, /\b(?:svgPanZoom|panzoom|zoomIn|zoomOut|getContext)\b/i).map(
       (l) => hAt(d2, l.line, "media-control", `non-temporal media/control code: ${l.text}`, `non-temporal-control|${l.text}`)
     )
   ]),
+  // RGAA 4.13 — what the same media expose: the parts with their name, role and state, the
+  // alternative that may stand in for them, and what nobody tested.
+  nonTemporalMediaExposure: (docs) => docs.flatMap(
+    (d2) => graphicsOf(d2).flatMap((g) => {
+      const about = g.use === "interactive" ? `${usage(g)}. 4.13.2, the alternative: ${describeAlternatives(g, (e) => isCapture(d2) ? exposureOf(e, d2) : void 0)}. NOT tested here: what a real screen reader says of it` : usage(g);
+      return [
+        h(d2, g.el, `${describeMedium(d2, g)} non-temporal media, ${about}`, `non-temporal-exposed|${mediumClass(g)}|${about}`),
+        ...g.points.slice(0, MAX_POINTS).map((p2) => {
+          const said3 = describeExposure(d2, p2, browserNameOf(p2, d2) ?? accessibleName(p2, d2));
+          return h(d2, p2, `part of ${describeMedium(d2, g)}, exposed (4.13.1): ${said3}`, `non-temporal-exposure|${g.name}|${said3}`);
+        })
+      ];
+    })
+  ),
   // WCAG 2.3.1 / RGAA 13.7 — only things capable of a luminance flash. The old `motion`
   // subject mixed autoplay audio and <marquee> into this criterion while omitting ordinary
   // images, canvas, scripts and stylesheet animation rules. That gave the adjudicator lots of
@@ -42842,7 +43097,7 @@ function behaviourAnchor(d2, e, note, cls2) {
   return hAt(d2, 1, e.selector, `${note} [${e.selector}${e.html ? ` ${e.html.slice(0, 100)}` : ""} \u2014 not in the serialized DOM]`, cls2);
 }
 function behaviourCoverage(d2, page, s2, subject, found, listeners, lists) {
-  const how = s2.collected === "none" ? `could NOT be collected (${s2.why ?? "no reason recorded"}) \u2014 nothing here was looked at, and the absence of ${found} proves nothing` : `collected via ${s2.collected === "cdp" ? "CDP (every listener, however attached)" : "the DOM only"} over ${s2.windowMs ?? "?"} ms (${s2.idleMs ?? "?"} ms with nothing touching the page)`;
+  const how2 = s2.collected === "none" ? `could NOT be collected (${s2.why ?? "no reason recorded"}) \u2014 nothing here was looked at, and the absence of ${found} proves nothing` : `collected via ${s2.collected === "cdp" ? "CDP (every listener, however attached)" : "the DOM only"} over ${s2.windowMs ?? "?"} ms (${s2.idleMs ?? "?"} ms with nothing touching the page)`;
   const caveats = [];
   if (s2.collected === "dom" && listeners)
     caveats.push(
@@ -42865,7 +43120,7 @@ function behaviourCoverage(d2, page, s2, subject, found, listeners, lists) {
     d2,
     1,
     `scripts:${subject}`,
-    `page="${page}" behaviour digest (scripts.json) ${how}${s2.collected === "none" ? "" : `: ${found}`}${caveats.length ? ` \u2014 ${caveats.join("; ")}` : ""}`,
+    `page="${page}" behaviour digest (scripts.json) ${how2}${s2.collected === "none" ? "" : `: ${found}`}${caveats.length ? ` \u2014 ${caveats.join("; ")}` : ""}`,
     `behaviourcov|${subject}|${s2.collected}|${s2.collected === "none" ? "" : found}`
   );
 }
@@ -43117,12 +43372,12 @@ function flashAnchor(d2, page) {
       `page="${page}" flash measure did NOT run: ${media.flashSkipped ?? "no reason recorded"} \u2014 ${plural(animated, "media or animated element", "media or animated elements")} inventoried`,
       `flashskip|${media.flashSkipped ?? ""}|${animated}`
     );
-  const said2 = f2.outcome === "undersampled" ? `UNDERSAMPLED (${f2.fps} frames/s, under the ${FLASH_MIN_FPS} frames/s a negative result needs: a faster flash would alias to a slower one or to a still page) \u2014 measured nothing` : f2.outcome === "none" ? "no luminance flash in any cell" : f2.outcome === "below-threshold" ? `luminance changes seen, at most ${f2.maxFlashesPerSecond} flash(es)/s, flashing area ${f2.flashingArea} px\xB2 (threshold ${f2.areaThreshold} px\xB2) \u2014 under the general flash threshold` : `OVER the general flash threshold: ${f2.maxFlashesPerSecond} flashes/s over ${f2.flashingArea} px\xB2 (threshold ${f2.areaThreshold} px\xB2)`;
+  const said3 = f2.outcome === "undersampled" ? `UNDERSAMPLED (${f2.fps} frames/s, under the ${FLASH_MIN_FPS} frames/s a negative result needs: a faster flash would alias to a slower one or to a still page) \u2014 measured nothing` : f2.outcome === "none" ? "no luminance flash in any cell" : f2.outcome === "below-threshold" ? `luminance changes seen, at most ${f2.maxFlashesPerSecond} flash(es)/s, flashing area ${f2.flashingArea} px\xB2 (threshold ${f2.areaThreshold} px\xB2) \u2014 under the general flash threshold` : `OVER the general flash threshold: ${f2.maxFlashesPerSecond} flashes/s over ${f2.flashingArea} px\xB2 (threshold ${f2.areaThreshold} px\xB2)`;
   return hAt(
     d2,
     1,
     "probe:flash",
-    `page="${page}" flash measure RAN on a ${f2.durationMs} ms viewport recording (${f2.frames} frames, ${f2.fps} frames/s \u2014 flashing observable up to ${Math.floor(f2.fps / 2)} Hz): ${said2}; ${plural(animated, "media or animated element", "media or animated elements")} on the page \u2014 ${limits}`,
+    `page="${page}" flash measure RAN on a ${f2.durationMs} ms viewport recording (${f2.frames} frames, ${f2.fps} frames/s \u2014 flashing observable up to ${Math.floor(f2.fps / 2)} Hz): ${said3}; ${plural(animated, "media or animated element", "media or animated elements")} on the page \u2014 ${limits}`,
     `flash|${f2.outcome}|${f2.maxFlashesPerSecond}|${animated}`
   );
 }
@@ -43276,7 +43531,7 @@ var PACK_SUBJECTS = {
     "4.5": ["temporalMedia", "motion"],
     "4.6": ["temporalMedia", "motion"],
     "4.7": ["temporalMedia"],
-    "4.13": ["temporalMedia", "nonTemporalMediaControls"],
+    "4.13": ["temporalMedia", "nonTemporalMediaExposure"],
     // 4.8/4.9 inherited `images` from WCAG 1.1.1 and were handed a copy of 1.6's image list,
     // without the canvas charts that are the site's non-temporal media (#130).
     "4.8": ["nonTemporalMedia"],
@@ -45662,9 +45917,9 @@ var landmarkRedundant = {
   scope: "page",
   advisory: true,
   run(doc) {
-    return redundantLandmarks(doc).map(({ role, el, twin, how }) => {
+    return redundantLandmarks(doc).map(({ role, el, twin, how: how2 }) => {
       const params = { role, zone: selectorOf(el), twin: selectorOf(twin), line: twin.line };
-      return how === "nested" ? { criteriaId: "1.3.1", el, msgId: "landmark-redundant.nested", params } : { criteriaId: "1.3.1", el, msgId: "landmark-redundant.repeated", params };
+      return how2 === "nested" ? { criteriaId: "1.3.1", el, msgId: "landmark-redundant.nested", params } : { criteriaId: "1.3.1", el, msgId: "landmark-redundant.repeated", params };
     });
   }
 };
@@ -45710,11 +45965,11 @@ var CONTENT_LANDMARK_ROLES = /* @__PURE__ */ new Set(["main", "complementary", "
 var CONTENT_LANDMARK_TAGS = /* @__PURE__ */ new Set(["main", "aside", "section", "form", "search"]);
 var NON_CONTENT_TEXT = /* @__PURE__ */ new Set(["script", "style", "template", "noscript", "title", "head"]);
 var BYPASS_MIN_TEXT = 20;
-function roleOf4(el) {
+function roleOf5(el) {
   return (attr(el, "role") ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
 }
 function isRepeatedBlock(el) {
-  const role = roleOf4(el);
+  const role = roleOf5(el);
   if (role) return role === "navigation" || role === "banner" || role === "contentinfo";
   return el.tag === "nav" || el.tag === "header" || el.tag === "footer";
 }
@@ -45722,7 +45977,7 @@ function couldBypass(el) {
   if (el.tag === "a" && (attr(el, "href") ?? "").trim().startsWith("#") && (attr(el, "href") ?? "").trim() !== "#") return true;
   if (el.tag === "button" || el.tag === "details" || el.tag === "summary" || el.tag === "dialog") return true;
   if (el.tag === "input" && ["button", "submit", "reset", "image", "checkbox"].includes((attr(el, "type") ?? "").trim().toLowerCase())) return true;
-  if (["button", "link", "switch", "checkbox", "tab"].includes(roleOf4(el))) return true;
+  if (["button", "link", "switch", "checkbox", "tab"].includes(roleOf5(el))) return true;
   if (hasAttr(el, "aria-controls") || hasAttr(el, "aria-expanded") || hasAttr(el, "accesskey")) return true;
   return Object.keys(el.attribs).some((k) => k.startsWith("on"));
 }
@@ -45733,16 +45988,16 @@ var bypassBlocksMissing = {
   scope: "page",
   run(doc) {
     if (doc.kind !== "html" || shellBodyInjected(doc)) return [];
-    const nav = doc.elements.find((e) => (e.tag === "nav" || roleOf4(e) === "navigation") && !isHiddenFromAT(e, doc));
+    const nav = doc.elements.find((e) => (e.tag === "nav" || roleOf5(e) === "navigation") && !isHiddenFromAT(e, doc));
     if (!nav) return [];
     const insideRepeated = (el) => [el, ...ancestors(el)].some(isRepeatedBlock);
     for (const el of doc.elements) {
       if (couldBypass(el)) return [];
       if (isHiddenFromAT(el, doc)) continue;
-      const role = roleOf4(el);
+      const role = roleOf5(el);
       if (CONTENT_LANDMARK_ROLES.has(role) || !role && CONTENT_LANDMARK_TAGS.has(el.tag)) return [];
       const heading = role === "heading" || !role && /^h[1-6]$/.test(el.tag);
-      if (heading && ![el, ...ancestors(el)].some((a2) => a2.tag === "nav" || roleOf4(a2) === "navigation")) return [];
+      if (heading && ![el, ...ancestors(el)].some((a2) => a2.tag === "nav" || roleOf5(a2) === "navigation")) return [];
     }
     let text2 = "";
     for (const el of doc.elements) {
@@ -46001,9 +46256,9 @@ var presentationalSpacing = {
       if (!intrinsic(el) || SPACING_EXEMPT.has(el.tag) || inSvg(el)) continue;
       const direct = el.children.filter((c) => c.type === "text").map((c) => c.data).join("");
       if (!direct.trim()) continue;
-      const how = SPELLED_OUT.test(direct) ? "spelled-out" : NBSP_RUN.test(direct) ? "nbsp-run" : void 0;
-      if (!how) continue;
-      out.push({ criteriaId: "1.3.1", el, msgId: "presentational-spacing", params: { how, tag: el.tag } });
+      const how2 = SPELLED_OUT.test(direct) ? "spelled-out" : NBSP_RUN.test(direct) ? "nbsp-run" : void 0;
+      if (!how2) continue;
+      out.push({ criteriaId: "1.3.1", el, msgId: "presentational-spacing", params: { how: how2, tag: el.tag } });
     }
     return out;
   }
@@ -46268,7 +46523,7 @@ var ALL_RULES = [
   ...pdfRules
 ];
 var SEVERITY_ORDER = { bloquant: 0, majeur: 1, mineur: 2 };
-function runRules(doc, only, unexplored) {
+function runRules(doc, only, unexplored2) {
   const out = [];
   const fullDoc = isFullDocument(doc);
   const pdf = doc.kind === "pdf";
@@ -46279,7 +46534,7 @@ function runRules(doc, only, unexplored) {
     for (const rf of rule.run(doc)) {
       const finding = toFinding(doc, rule.id, rule.severity, rf, rule.advisory);
       if (!rule.exposure || !isCapture(doc) || exposureOf(rf.el, doc)[rule.exposure] !== "no") out.push(finding);
-      else if (awaitsAnotherState(rf.el, doc)) unexplored?.push({ finding, el: rf.el, lacks: rule.exposure });
+      else if (awaitsAnotherState(rf.el, doc)) unexplored2?.push({ finding, el: rf.el, lacks: rule.exposure });
     }
   }
   out.sort((a2, b) => a2.line - b.line || a2.col - b.col || SEVERITY_ORDER[a2.severity] - SEVERITY_ORDER[b.severity]);
@@ -48466,7 +48721,7 @@ function discover(inputs, opts = {}) {
 
 // src/components.ts
 var childrenOf = (el) => el.children.filter((c) => c.type === "element");
-var roleOf5 = (el) => (attr(el, "role") ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
+var roleOf6 = (el) => (attr(el, "role") ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
 var squash2 = (s2) => s2.replace(/\s+/g, " ").trim();
 var STATE_CLASS = /^(?:is|has|js)-|^(?:active|current|selected|open(?:ed)?|closed|shown?|hide|hidden|visible|expanded|collapsed|focused|hover|loading|loaded|disabled|error|invalid|valid)$|(?:--?|_)(?:active|open(?:ed)?|selected|current|expanded|visible|hidden|initialized|enabled)$/i;
 var GENERATED_ID = /^(?::|radix-|headlessui-|react-)|\d{4,}/;
@@ -48478,7 +48733,7 @@ var idOf = (el) => {
 var shapeOf2 = (el) => `${el.tag}.${classesOf(el)}`;
 var CAROUSEL = /carr?ousel|slide\s?show|diaporama/i;
 var CAROUSEL_CLASS = /^(?:swiper|swiper-container|slick-slider|splide|glide|flickity)$|(?:^|[-_])(?:carr?ousel|slideshow|diaporama)$/i;
-var isButtonLike = (el) => el.tag === "button" || roleOf5(el) === "button" || roleOf5(el) === "tab";
+var isButtonLike = (el) => el.tag === "button" || roleOf6(el) === "button" || roleOf6(el) === "tab";
 var isPositionControl = (el) => (isButtonLike(el) || el.tag === "a" && /^#/.test(attr(el, "href") ?? "")) && squash2(visibleText(el)).length <= 3;
 function alike(siblings2, keep) {
   const by = /* @__PURE__ */ new Map();
@@ -48528,8 +48783,8 @@ function find(doc) {
     found.push(f2);
   };
   for (const el of doc.elements) {
-    if (el.tag === "dialog" || ["dialog", "alertdialog"].includes(roleOf5(el))) found.push({ el, kind: "dialog", basis: "declared" });
-    else if (el.tag === "form" || roleOf5(el) === "form") found.push({ el, kind: "form", basis: "declared" });
+    if (el.tag === "dialog" || ["dialog", "alertdialog"].includes(roleOf6(el))) found.push({ el, kind: "dialog", basis: "declared" });
+    else if (el.tag === "form" || roleOf6(el) === "form") found.push({ el, kind: "form", basis: "declared" });
     else if (CAROUSEL.test(attr(el, "aria-roledescription") ?? "")) carousel({ el, kind: "carousel", basis: "declared" });
     else if ((attr(el, "class") ?? "").split(/\s+/).some((c) => CAROUSEL_CLASS.test(c)) && childrenOf(el).length)
       carousel({ el, kind: "carousel", basis: "class" });
@@ -52804,7 +53059,7 @@ import { existsSync as existsSync8, mkdirSync as mkdirSync2, readFileSync as rea
 import { dirname as dirname8, join as join9 } from "path";
 var JOURNEYS_DIR = ".ultra11y/journeys";
 var JOURNEY_RUNS_FILE = ".ultra11y/journey-runs.json";
-var JOURNEY_ACTIONS = ["goto", "click", "fill", "select", "check", "press", "waitFor", "expect"];
+var JOURNEY_ACTIONS = ["goto", "click", "fill", "select", "check", "press", "waitFor", "expect", "hover"];
 var NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 var MAX_STEPS = 200;
 var MAX_TIMEOUT = 6e4;
@@ -52813,7 +53068,7 @@ var STEP_KEYS = /* @__PURE__ */ new Set(["action", "target", "value", "url", "ke
 var STATES = /* @__PURE__ */ new Set(["visible", "hidden", "attached", "detached"]);
 var CONSENTS = /* @__PURE__ */ new Set(["accepted", "refused", "partial"]);
 var ACTS = /* @__PURE__ */ new Set(["click", "check", "press"]);
-var NEEDS_TARGET = /* @__PURE__ */ new Set(["click", "fill", "select", "check", "waitFor", "expect"]);
+var NEEDS_TARGET = /* @__PURE__ */ new Set(["click", "hover", "fill", "select", "check", "waitFor", "expect"]);
 var isObj2 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
 var nonEmpty = (v2) => typeof v2 === "string" && v2.trim().length > 0;
 function validateTarget(raw, path, err) {
@@ -53105,9 +53360,9 @@ function routeCoverage(input) {
   }
   for (const p2 of input.pages ?? []) {
     const row3 = ensure(p2.url);
-    const observed = p2.runner === "scan" || p2.runner === "journey" ? "scanned" : "captured";
-    if (ORDER[observed] < ORDER[row3.observed] || observed === row3.observed && !row3.page) {
-      row3.observed = observed;
+    const observed2 = p2.runner === "scan" || p2.runner === "journey" ? "scanned" : "captured";
+    if (ORDER[observed2] < ORDER[row3.observed] || observed2 === row3.observed && !row3.page) {
+      row3.observed = observed2;
       if (p2.id) row3.page = p2.id;
     }
   }
@@ -55596,6 +55851,41 @@ var PACK_RULINGS = {
         "l\u2019alternative de l\u2019image est l\u2019intitul\xE9 du bouton."
       ]
     },
+    "4.8": {
+      notes: [
+        q2(
+          "Graphique INTERACTIF seulement : un SVG d\xE9coratif ou une image informative sans fonction rel\xE8ve du th\xE8me 1. Examinez l'alternative, pas sa pr\xE9sence : 4.8.1, un lien ou un bouton juste avant ou juste apr\xE8s, dans le code et \xE0 l'\xE9cran ; 4.8.2, l'alternative elle-m\xEAme est accessible (en-t\xEAtes, l\xE9gende, affich\xE9e, atteinte au clavier). Les chiffres partag\xE9s ne sont qu'un indice : si elle dit la m\xEAme chose rel\xE8ve de 4.9. Une alternative jamais ouverte, ou sur une page non vue : `manual`.",
+          "An INTERACTIVE graphic only: a decorative SVG, or an image that informs and does nothing, belongs to theme 1. Examine the alternative, not its presence: 4.8.1, a link or a button right before or right after, in the code and on screen; 4.8.2, the alternative itself is accessible (headers, caption, displayed, reached with the keyboard). The figures they share are only a hint: whether it says the same is 4.9. An alternative nobody opened, or on a page nobody saw: `manual`."
+        )
+      ],
+      grounds: [
+        "Contenu qui ne se d\xE9roule pas dans le temps, consultable via un plugin",
+        "Dans le code HTML, le lien ou bouton doit se situer juste avant ou juste apr\xE8s l\u2019\xE9l\xE9ment auquel il est adjacent."
+      ]
+    },
+    "4.12": {
+      notes: [
+        q2(
+          "Une fonction \xE0 la fois : atteindre au clavier et au pointeur (4.12.1), puis activer (4.12.2). Un point qui ne r\xE9pond qu'\xE0 la souris \xE9choue, sauf si une autre commande de la PAGE r\xE9alise la m\xEAme action : un tableau donne les valeurs, pas un zoom ni un filtre. Une fonction que personne n'a essay\xE9e reste ouverte.",
+          "One function at a time: reached with the keyboard and the pointer (4.12.1), then activated (4.12.2). A point that answers the mouse alone fails, unless another command of the PAGE does the same thing: a table gives the values, not a zoom nor a filter. A function nobody tried stays open."
+        )
+      ],
+      grounds: [
+        "Soit une fonctionnalit\xE9 activable par le clavier et tout dispositif de pointage permettant de r\xE9aliser la m\xEAme action est pr\xE9sente dans la page."
+      ]
+    },
+    "4.13": {
+      notes: [
+        q2(
+          "4.13.1 : nom, r\xF4le, valeur et changement d'\xE9tat de chaque partie, ou une alternative compatible qui offre les M\xCAMES fonctions. 4.13.2 ne porte que sur la place de cette alternative. L'arbre d'accessibilit\xE9 montre ce qui est expos\xE9, pas ce qu'un lecteur d'\xE9cran restitue : si la conclusion en d\xE9pend et que personne ne l'a test\xE9, `manual`.",
+          "4.13.1: the name, role, value and change of state of each part, or a compatible alternative that offers the SAME functions. 4.13.2 is only about where that alternative stands. The accessibility tree shows what is exposed, not what a screen reader says: when the conclusion rests on it and nobody tested it, `manual`."
+        )
+      ],
+      grounds: [
+        "V\xE9rifier que la restitution d\u2019un composant d\u2019interface est correcte pour la ou les technologies d\u2019assistance utilis\xE9es.",
+        "Le nom, le r\xF4le, la valeur, le param\xE9trage et les changements d\u2019\xE9tats des composants d\u2019interfaces sont accessibles aux technologies d\u2019assistance via une API d\u2019accessibilit\xE9 ;"
+      ]
+    },
     "6.1": {
       notes: [
         q2(
@@ -55990,7 +56280,7 @@ var NAMED2 = /`[^`]+`|<\/?[a-z][^<>]*>|\b(?:aria|data)-[a-z]+\b|\b[a-z-]+="[^"]*
 var plain = (s2) => s2.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 var words2 = (s2) => (plain(s2).match(/[a-z][a-z0-9]{2,}/g) ?? []).filter((w2) => !GRAMMAR.test(w2) && !AUDIT.test(w2));
 var stem = (w2) => w2.slice(0, 5).replace(/s$/, "");
-function said(text2) {
+function said2(text2) {
   const bare = text2.replace(/https?:\/\/\S+/gi, " ");
   const named4 = (bare.match(NAMED2) ?? []).filter(
     (n) => /^[`<]/.test(n) ? !/^`\s*(?:wcag|rgaa|\d)/i.test(n) : /\d/.test(n) || /[=-]/.test(n) || words2(n).length > 0
@@ -55998,11 +56288,11 @@ function said(text2) {
   return { named: named4, words: new Set(words2(bare.replace(NAMED2, " ")).map(stem)) };
 }
 var wouldFitAnyDefect = (text2) => {
-  const s2 = said(text2);
+  const s2 = said2(text2);
   return new Set(s2.named.map(plain)).size + s2.words.size < 2;
 };
 function pointsAt(action, f2) {
-  const s2 = said(action);
+  const s2 = said2(action);
   if (s2.named.length) return true;
   const evidence = new Set(words2(`${f2.message} ${f2.selector ?? ""} ${f2.snippet}`).map(stem));
   return [...s2.words].some((w2) => evidence.has(w2));
@@ -56099,11 +56389,11 @@ function ruleText(ruleId, lang) {
 var unworded = (f2) => f2.msg?.id === "dyn-remediation";
 function fixOf(f2, lang) {
   if (f2.correction) return correctionFix(f2.correction, lang);
-  const said2 = f2.ruleId.startsWith("agent:") ? (
+  const said3 = f2.ruleId.startsWith("agent:") ? (
     // The engine or axe-core found the same defect on the same element: its correction holds.
     f2.proofs?.map((p2) => ruleText(p2.ruleId, lang)).find((t3) => t3 !== void 0)
   ) : unworded(f2) ? ruleText(f2.ruleId, lang) : resolveRemediation(f2, lang);
-  return said2 ? { kind: "rule", text: said2, short: said2 } : void 0;
+  return said3 ? { kind: "rule", text: said3, short: said3 } : void 0;
 }
 function fixesOf(findings, lang) {
   const known = /* @__PURE__ */ new Map();
@@ -58417,9 +58707,9 @@ function reasonText(r2, lang, artefacts = r2.artefact ? [r2.artefact] : []) {
   return `${t3.reason[r2.code] ?? causeLabel(r2.code, lang)}${what.some(Boolean) ? t3.sep + what.filter(Boolean).join(" ") : ""}`;
 }
 function reasonsText(reasons, lang) {
-  const said2 = reasons.length > 1 ? reasons.filter((r2) => r2.code !== "not-judged") : reasons;
+  const said3 = reasons.length > 1 ? reasons.filter((r2) => r2.code !== "not-judged") : reasons;
   const by = /* @__PURE__ */ new Map();
-  for (const r2 of said2) {
+  for (const r2 of said3) {
     const key2 = JSON.stringify([r2.code, r2.detail, r2.page, r2.state, r2.artefact === void 0]);
     by.set(key2, [...by.get(key2) ?? [], r2]);
   }
@@ -58492,9 +58782,9 @@ function leads(record, pick3, lang) {
   const all2 = [...by.values()].sort((a2, b) => b.cells.length - a2.cells.length);
   const shown3 = all2.slice(0, MAX_LEADS).map(({ reason, cells }) => {
     const places2 = new Set(cells.map((c) => placeOf3(c, t3)));
-    const { page: _page, state: _state, ...said2 } = reason;
+    const { page: _page, state: _state, ...said3 } = reason;
     const file = places2.size === 1 && reason.file ? ` \u2014 \`${reason.file}\`` : "";
-    return { text: `${reasonText(said2, lang)} \u2014 ${places2.size === 1 ? [...places2][0] : t3.onPlaces(places2.size)}, ${t3.nTests(cells.length)}${file}`, at: cells };
+    return { text: `${reasonText(said3, lang)} \u2014 ${places2.size === 1 ? [...places2][0] : t3.onPlaces(places2.size)}, ${t3.nTests(cells.length)}${file}`, at: cells };
   });
   return { shown: shown3, more: all2.length - shown3.length };
 }
@@ -61697,7 +61987,7 @@ function evidenceGaps(audit, standard, test, e, opts) {
   const criterion = isCore(standard) ? test : test.slice(0, test.lastIndexOf("."));
   const searched = opts.harvested ? void 0 : harvestEvidence(standard, criterion);
   const unused = unexercised(standard, criterion, e).length > 0;
-  const atRest = isInert(audit, e) || !unused && isJudgedElsewhere(audit, e);
+  const atRest = !unused && (isInert(audit, e) || isJudgedElsewhere(audit, e));
   const needed = (need) => (!searched || searched.includes(need)) && !(atRest && needsInteraction(need));
   const required = answer.required.filter(needed);
   const missing = answer.missing.filter(needed);
@@ -62550,7 +62840,7 @@ function decided(row3, places2, here, placeOf6, pageId) {
     const g = places2.get(placeOf6(f2));
     if (g && !g.record.seen.includes(id)) lapse(placeOf6(f2), "findings");
   }
-  const holds = (g) => !stale.has(g.place);
+  const holds2 = (g) => !stale.has(g.place);
   const whole = !stale.size && !missing.length;
   const mark = (state) => {
     const { record, session } = latest;
@@ -62587,7 +62877,7 @@ function decided(row3, places2, here, placeOf6, pageId) {
   if (row3.status === "NC") {
     const isContested = (f2) => {
       const place2 = placeOf6(f2);
-      return holds({ place: place2 }) && !!places2.get(place2)?.record.contested?.some((c) => c.id === ids2.get(f2));
+      return holds2({ place: place2 }) && !!places2.get(place2)?.record.contested?.some((c) => c.id === ids2.get(f2));
     };
     const left = row3.occurrences.filter((f2) => !isContested(f2));
     const global = !row3.occurrences.length && whole && (latest.record.decision === "contested" || latest.record.decision === "revised");
@@ -62631,10 +62921,10 @@ function contestedFindings(audit, standard, before, after) {
   return before.flatMap(
     (v2) => v2.occurrences.filter((f2) => ![...now.get(v2.id) ?? []].some((x2) => reviewFindingId(x2) === reviewFindingId(f2))).map((f2) => {
       const id = reviewFindingId(f2);
-      const said2 = review.records.flatMap(
+      const said3 = review.records.flatMap(
         (r2) => r2.criterion === v2.id ? (r2.contested ?? []).filter((c) => c.id === id).map((c) => ({ c, s: sessions.get(r2.session) })) : []
       );
-      const last = said2.at(-1);
+      const last = said3.at(-1);
       return { finding: { ...f2, criteriaId: v2.id }, note: last ? `${last.s?.auditor.name ?? ""}, ${last.s?.date ?? ""} \u2014 ${last.c.reason}` : "" };
     })
   );
@@ -63137,8 +63427,9 @@ function inspect(root, id, owners) {
       else if (probed || hits) out.present.push(`probe:${sc}`);
     }
     if (probes.reflow?.width && probes.reflow.width > 320) why("mismatch", "probe:1.4.10", `measured at ${probes.reflow.width}px, not 320px`);
-    const acted = (Array.isArray(probes.contexts) ? probes.contexts : []).filter((o) => o.action !== "focus");
+    const acted = (Array.isArray(probes.contexts) ? probes.contexts : []).filter(isOperated);
     if (acted.length) out.present.push(ACTED);
+    out.contexts = acted;
     out.tried = acted.map((o) => o.selector);
     out.present.push(
       ...new Set(
@@ -63158,6 +63449,8 @@ function inspect(root, id, owners) {
   if (doc) {
     out.fields = reactiveFields(doc.elements, faulty("scripts.json") ? void 0 : scripts);
     out.forms = formsToFail(doc.elements);
+    if (scripts && !faulty("scripts.json")) doc.signals = { ...doc.signals, scripts };
+    out.graphics = graphicsOf(doc).filter((g) => g.use === "interactive").map((g) => ({ doc, g }));
   }
   credit("axtree.json", !!json("axtree.json"));
   const sr = readSr(dir);
@@ -63188,7 +63481,7 @@ function settle(e) {
   }
   const whole = reasons.filter((r2) => !r2.artefact).map((r2) => r2.code);
   const status = whole.some((c) => c === "absent" || c === "not-reached" || c === "timeout" || c === "not-collected") ? "missing" : whole.some((c) => c === "corrupt" || c === "mismatch") || reasons.some((r2) => r2.artefact === "dom.html" && r2.code !== "truncated" && r2.code !== "empty") ? "error" : reasons.length ? "partial" : "complete";
-  const { page, state, parent, interacted, untried: untried2, untriedForms, url, viewport, capturedAt, evidence, expected } = e;
+  const { page, state, parent, interacted, untried: untried2, untriedForms, untriedGraphics, url, viewport, capturedAt, evidence, expected } = e;
   return {
     page,
     state,
@@ -63196,6 +63489,7 @@ function settle(e) {
     ...interacted ? { interacted } : {},
     ...untried2 ? { untried: untried2 } : {},
     ...untriedForms ? { untriedForms } : {},
+    ...untriedGraphics ? { untriedGraphics } : {},
     ...url ? { url } : {},
     ...viewport ? { viewport } : {},
     ...capturedAt ? { capturedAt } : {},
@@ -63265,8 +63559,8 @@ function buildCollection(audit, root) {
   const entries = [];
   const forms = /* @__PURE__ */ new Map();
   for (const id of ids2) {
-    const { journey, fields = [], tried = [], forms: own = [], failed = [], ...found } = inspect(root, id, owners);
-    forms.set(id, { fields, tried, forms: own, failed });
+    const { journey, fields = [], tried = [], forms: own = [], failed = [], graphics = [], contexts = [], ...found } = inspect(root, id, owners);
+    forms.set(id, { fields, tried, forms: own, failed, graphics, contexts });
     const declared2 = journeys.flatMap((j) => j.steps.filter((s2) => s2.page === id).map((s2) => ({ j, s: s2 })))[0];
     const at = journey ?? (declared2 ? { name: declared2.j.name, step: declared2.s.n } : void 0);
     if (declared2 && (journey?.name !== declared2.j.name || journey.step !== declared2.s.n))
@@ -63322,6 +63616,22 @@ function buildCollection(audit, root) {
     const done = own.fields.filter((f2) => tried.some((s2) => isNamed(f2, s2)));
     const groups = new Set(done.map((f2) => attr(f2, "type") === "radio" && attr(f2, "name")).filter(Boolean));
     const left = own.fields.filter((f2) => !done.includes(f2) && !(attr(f2, "type") === "radio" && groups.has(attr(f2, "name") ?? "")));
+    const gaps = own.graphics.map(({ doc, g }) => ({
+      g,
+      ...unexplored(
+        g,
+        triedOn(
+          doc,
+          g,
+          near2.flatMap((x2) => forms.get(x2.page)?.contexts ?? []),
+          isNamed
+        )
+      )
+    }));
+    const open = (of) => [...new Set(gaps.filter((x2) => x2[of]).map((x2) => selectorFor(x2.g.el)))];
+    const [alternative, functions] = [open("alternative"), open("functions")];
+    if (alternative.length || functions.length)
+      e.untriedGraphics = { ...alternative.length ? { alternative } : {}, ...functions.length ? { functions } : {} };
     if (left.length) e.untried = [...new Set(left.map(selectorFor))];
     const failed = near2.flatMap((x2) => forms.get(x2.page)?.failed ?? []);
     const silent = own.forms.filter((f2) => !failed.some((s2) => isNamed(f2, s2)));
@@ -63409,7 +63719,12 @@ var WHERE_CUT = { wcag: { "2.4.3": "probe:2.4.3" }, rgaa: { "12.8": "probe:2.4.3
 var EACH_FIELD = { wcag: /* @__PURE__ */ new Set(["3.2.1", "3.2.2"]), rgaa: /* @__PURE__ */ new Set(["7.4"]) };
 var asksEachField = (standard, criterion) => EACH_FIELD[standard]?.has(criterion) === true;
 var EACH_FORM = { wcag: /* @__PURE__ */ new Set(["3.3.1", "3.3.3"]), rgaa: /* @__PURE__ */ new Set(["11.10", "11.11"]) };
-var unexercised = (standard, criterion, e) => (asksEachField(standard, criterion) ? e.untried : EACH_FORM[standard]?.has(criterion) ? e.untriedForms : void 0) ?? [];
+var GRAPHIC = { "4.8": "alternative", "4.12": "functions", "4.13": "functions" };
+var unexercised = (standard, criterion, e) => (asksEachField(standard, criterion) ? e.untried : EACH_FORM[standard]?.has(criterion) ? e.untriedForms : (
+  // An interactive graphic nobody operated, or whose alternative nobody saw, is not conforming
+  // for want of a finding (#254).
+  standard === "rgaa" && GRAPHIC[criterion] ? e.untriedGraphics?.[GRAPHIC[criterion]] : void 0
+)) ?? [];
 function evidenceOfSubject(id) {
   const [kind, what] = id.split(":");
   if (kind === "rendered") {
@@ -63463,7 +63778,12 @@ function collectionFor(audit, q3) {
   const criterion = isCore(q3.standard) ? q3.test : q3.test.split(".").slice(0, 2).join(".");
   const cut = WHERE_CUT[q3.standard]?.[criterion];
   const known = requiredEvidence(q3.standard, q3.test) ?? [];
-  const required = cut && known.length && entry2?.reasons.some((r2) => r2.artefact === cut) ? [...known, cut] : known;
+  const untried2 = entry2 ? unexercised(q3.standard, criterion, entry2) : [];
+  const required = [
+    ...known,
+    ...cut && known.length && entry2?.reasons.some((r2) => r2.artefact === cut) ? [cut] : [],
+    ...untried2.length && !known.some((x2) => x2.split("|").includes(INTERACTION)) ? [INTERACTION] : []
+  ];
   if (!entry2 || !required.length)
     return {
       sufficient: false,
@@ -63496,7 +63816,6 @@ function collectionFor(audit, q3) {
     return done.length > 0 && !open.length;
   };
   explain(entry2, whole(entry2));
-  const untried2 = unexercised(q3.standard, criterion, entry2);
   if (untried2.length)
     explain(entry2, [
       { code: "not-collected", artefact: INTERACTION, detail: `never exercised: ${untried2.slice(0, 3).join(", ")}${untried2.length > 3 ? "\u2026" : ""}` }
@@ -64180,10 +64499,10 @@ function holdBackFrameworkTitle(acc, doc, findings) {
   );
   return findings.filter((f2) => f2.ruleId !== "title-missing-empty");
 }
-function recordExposure(acc, doc, page, unexplored) {
+function recordExposure(acc, doc, page, unexplored2) {
   const address2 = pageAddressOf(doc);
   const identities = identitiesOf(doc);
-  for (const u2 of unexplored) {
+  for (const u2 of unexplored2) {
     if (!u2.finding.advisory) acc.unexplored.push({ finding: u2.finding, page, address: address2, identity: identities.get(u2.el), lacks: u2.lacks });
   }
   if (!doc.signals?.styles || doc.signals.capturedLoading?.length) return;
@@ -64244,9 +64563,9 @@ function foldDoc(acc, doc, graph) {
     const id = snapshotPageId(doc.file);
     if (id) doc.capture = { v: 1, ...doc.capture ?? {}, page: id };
   }
-  const unexplored = [];
-  let findings = runRules(doc, void 0, unexplored);
-  if (doc.capture?.page) recordExposure(acc, doc, doc.capture.page, unexplored);
+  const unexplored2 = [];
+  let findings = runRules(doc, void 0, unexplored2);
+  if (doc.capture?.page) recordExposure(acc, doc, doc.capture.page, unexplored2);
   if (!graph) findings = holdBackFrameworkTitle(acc, doc, findings);
   if (graph) {
     const cross = runCrossRules(doc, graph);
@@ -64458,7 +64777,7 @@ function pageCoverageOf(acc) {
   for (const id of [...acc.pageIds].sort()) {
     const rules = on3(acc.renderedRan, id);
     const scs = on3(acc.probedScs, id);
-    const unexplored = [...new Set(acc.unexplored.filter((u2) => u2.page === id).map((u2) => u2.finding.ruleId))].sort();
+    const unexplored2 = [...new Set(acc.unexplored.filter((u2) => u2.page === id).map((u2) => u2.finding.ruleId))].sort();
     const captures = [...acc.pageCaptures.get(id) ?? []].sort();
     out[id] = {
       // Its DOM was parsed and folded, so the whole static rule set ran against it.
@@ -64466,7 +64785,7 @@ function pageCoverageOf(acc) {
       ...acc.axeRan.has(id) ? { axe: true } : {},
       ...rules.length ? { rules } : {},
       ...scs.length ? { scs } : {},
-      ...unexplored.length ? { unexplored } : {},
+      ...unexplored2.length ? { unexplored: unexplored2 } : {},
       ...acc.unmeasured.has(id) ? { unmeasured: [...acc.unmeasured.get(id)].sort() } : {},
       ...captures.length ? { captures } : {}
     };
@@ -66213,8 +66532,8 @@ function pruneLedger(ledger, items, reopenedCriteria, clearedConformities, root,
     const id = entry2.criteriaId;
     const anchors = withdrawn.get(id);
     const back = reopened2.has(id);
-    const said2 = taken[id];
-    const about = said2?.refusals.length ? said2.refusals : cleared.has(id) ? [{ criterion: id, verdict: "C", tests: [], cause: "refuted" }] : [];
+    const said3 = taken[id];
+    const about = said3?.refusals.length ? said3.refusals : cleared.has(id) ? [{ criterion: id, verdict: "C", tests: [], cause: "refuted" }] : [];
     if (entry2.decidedBy === "human" || !back && !about.length && !anchors?.size) {
       entries.push(entry2);
       continue;
@@ -66236,7 +66555,7 @@ function pruneLedger(ledger, items, reopenedCriteria, clearedConformities, root,
     if (entry2.verdict !== "manual" || !left.pages) removedEntries++;
     if (!left.pages) continue;
     const { evidenceFingerprint: evidenceFingerprint2, evidenceAnchors, evidenceFiles, evidenceCount, date, decidedBy } = entry2;
-    const justification = said2?.justification ?? entry2.justification;
+    const justification = said3?.justification ?? entry2.justification;
     entries.push({
       criteriaId: id,
       verdict: "manual",
@@ -66548,15 +66867,15 @@ function formatReadingEntry(e, item, standard, lang, cwd, as = {}) {
   const t3 = T2[lang];
   const sep9 = SEP[lang];
   const p2 = e.proposal;
-  const said2 = (v2) => `\`${v2.status}\`${v2.by ? ` (${t3.by} ${v2.by})` : ""}`;
-  const places2 = (m3) => Object.entries(m3 ?? {}).map(([at, v2]) => `\`@${at}\` ${said2(v2)}`).join(", ");
+  const said3 = (v2) => `\`${v2.status}\`${v2.by ? ` (${t3.by} ${v2.by})` : ""}`;
+  const places2 = (m3) => Object.entries(m3 ?? {}).map(([at, v2]) => `\`@${at}\` ${said3(v2)}`).join(", ");
   const out = [
     as.title ?? t3.title(e.id),
     "",
     t3.draft,
     "",
-    `- ${t3.status}${sep9}${p2.by ? said2(p2) : `\`${p2.status}\` (${t3.by} ${t3.nobody})`}`,
-    ...p2.proposed ? [`- ${t3.proposed}${sep9}${said2(p2.proposed)}`] : [],
+    `- ${t3.status}${sep9}${p2.by ? said3(p2) : `\`${p2.status}\` (${t3.by} ${t3.nobody})`}`,
+    ...p2.proposed ? [`- ${t3.proposed}${sep9}${said3(p2.proposed)}`] : [],
     ...p2.places ? [`- ${t3.elsewhere}${sep9}${places2(p2.places)}`] : [],
     ...p2.justification ? [`- ${t3.why}${sep9}${p2.justification.replace(/\s+/g, " ")}`] : [],
     ...p2.citations?.length ? [`- ${t3.cites}${sep9}${p2.citations.map((c) => `\`${c.file}:${c.line}\`${c.tests?.length ? ` (${c.tests.join(", ")})` : ""}`).join(", ")}`] : [],
@@ -67132,8 +67451,8 @@ var COPIED = 20;
 function modelWords(audit, standard) {
   const out = /* @__PURE__ */ new Map();
   const add2 = (id, text2) => {
-    const said2 = plain4(text2 ?? "");
-    if (said2.length >= COPIED) out.set(id, (out.get(id) ?? /* @__PURE__ */ new Set()).add(said2));
+    const said3 = plain4(text2 ?? "");
+    if (said3.length >= COPIED) out.set(id, (out.get(id) ?? /* @__PURE__ */ new Set()).add(said3));
   };
   if (audit.packAdjudication?.standard === standard)
     for (const c of audit.packAdjudication.criteria) {
@@ -67344,8 +67663,8 @@ function readDecision(e, given, ctx) {
   if (!DECISIONS.includes(decision)) return { issues: [`unknown decision ${JSON.stringify(given.decision)} (confirmed, contested, revised or open)`] };
   const reason = text(given.reason);
   if (!reason) say2("a reason is required");
-  const own = (said2) => {
-    if (ctx.words.get(e.criterion)?.has(plain4(said2))) say2("the reason is a model's, word for word: say in your own words what you checked");
+  const own = (said3) => {
+    if (ctx.words.get(e.criterion)?.has(plain4(said3))) say2("the reason is a model's, word for word: say in your own words what you checked");
   };
   own(reason);
   const row3 = ctx.rows.get(e.criterion);
@@ -67988,12 +68307,12 @@ function reviewModel(audit, standard, lang) {
     records: review.records.flatMap((r2, i) => {
       const s2 = sessions.get(r2.session);
       if (!s2) return [];
-      const said2 = r2.decision === "revised" && r2.verdict ? `${t3.decision.revised}${t3.sep}${t3.status[r2.verdict]}` : t3.decision[r2.decision];
+      const said3 = r2.decision === "revised" && r2.verdict ? `${t3.decision.revised}${t3.sep}${t3.status[r2.verdict]}` : t3.decision[r2.decision];
       return [
         [
           `${name} ${r2.criterion}`,
           `${t3.status[r2.proposal.status]} (${r2.proposal.by ? t3.by[r2.proposal.by] : t3.nobody})`,
-          `${said2}${r2.contested?.length ? ` ; ${t3.contestedFindings(r2.contested.length)}` : ""}${s2.mode === "sampling" ? ` (${t3.mode.sampling})` : ""}`,
+          `${said3}${r2.contested?.length ? ` ; ${t3.contestedFindings(r2.contested.length)}` : ""}${s2.mode === "sampling" ? ` (${t3.mode.sampling})` : ""}`,
           auditorName(s2.auditor),
           s2.date,
           [r2.reason, ...(r2.contested ?? []).filter((c) => c.reason !== r2.reason).map((c) => `${c.file}:${c.line}${t3.sep}${c.reason}`)].join(" ; "),
@@ -68096,8 +68415,8 @@ function humanReviewIndex(review, audit, outDir, lang, cwd = ".") {
     const link = (path, text2) => `[\`${text2}\`](<${relative9(outDir, join23(cwd, path)).split("\\").join("/")}>)`;
     const places2 = new Map(file.places.map((p2) => [p2.id, p2]));
     const all2 = file.places.length;
-    const said2 = (s2) => `${t3.status[s2.status]} (${s2.by ? t3.by[s2.by] : t3.nobody})`;
-    const proposal = (e) => said2(e.proposal.provisional ? { status: "NA", by: "engine" } : e.proposal);
+    const said3 = (s2) => `${t3.status[s2.status]} (${s2.by ? t3.by[s2.by] : t3.nobody})`;
+    const proposal = (e) => said3(e.proposal.provisional ? { status: "NA", by: "engine" } : e.proposal);
     const why = (e) => {
       const cells = record.cells.filter(
         (c) => c.criterion === e.criterion && c.execution !== "executed" && e.places.includes(c.id.slice(c.id.indexOf("@") + 1))
@@ -68822,7 +69141,7 @@ var L15 = {
     journeyMode: (keyboard) => keyboard ? "clavier seul" : "pointeur",
     journeyDialog: (o) => o.event === "opened" ? `${o.name} ouverte${o.modal === "no" ? " (non modale)" : ""}, focus ${o.kept ? "dedans" : "dehors"}${o.tab?.why ? `, parcours au clavier non termin\xE9 : ${o.tab.why}` : o.tab?.left ? `, ${o.tab.left.key} en sort vers ${o.tab.left.to}` : ""}` : o.event === "open" ? `${o.name} toujours ouverte` : `${o.name} ferm\xE9e${o.kept === void 0 ? "" : o.kept ? ", focus rendu au d\xE9clencheur" : `, focus non rendu au d\xE9clencheur (sur ${o.focus})`}`,
     journeyContext: (o, page) => {
-      const on3 = { focus: "prise de focus sur", input: "saisie dans", selection: "choix d'une valeur dans", activation: "activation de" }[o.action];
+      const on3 = { focus: "prise de focus sur", hover: "survol de", input: "saisie dans", selection: "choix d'une valeur dans", activation: "activation de" }[o.action];
       const what = [
         page ? `autre page (${o.before.url} \u2192 ${o.after.url})` : "",
         o.opened !== void 0 ? `fen\xEAtre ouverte (${o.opened})` : "",
@@ -68831,6 +69150,7 @@ var L15 = {
         ...(o.messages ?? []).map(
           (m3) => `message \xAB ${m3.text} \xBB ${isSilent(m3) ? "hors de toute r\xE9gion live" : `dans une r\xE9gion live (${regionName(m3)})`}${m3.focused ? ", focus d\xE9plac\xE9 dessus" : ""}`
         ),
+        ...o.reveals ? [`texte affich\xE9 : ${o.reveals.map((t3) => `\xAB ${t3} \xBB`).join(", ")}`] : [],
         ...o.form && provoked(o.form).length ? [`champs refus\xE9s : ${refusedFields(o.form).join(", ") || "aucun (erreur du serveur)"}`] : []
       ].filter(Boolean);
       return what.length ? `${on3} ${o.name} : ${what.join(", ")}${o.warning ? ` ; texte proche : \xAB ${o.warning} \xBB` : ""}` : "";
@@ -69098,7 +69418,13 @@ var L15 = {
     journeyMode: (keyboard) => keyboard ? "keyboard only" : "pointer",
     journeyDialog: (o) => o.event === "opened" ? `${o.name} opened${o.modal === "no" ? " (not modal)" : ""}, focus ${o.kept ? "inside" : "outside"}${o.tab?.why ? `, keyboard walk not finished: ${o.tab.why}` : o.tab?.left ? `, ${o.tab.left.key} leaves it for ${o.tab.left.to}` : ""}` : o.event === "open" ? `${o.name} still open` : `${o.name} closed${o.kept === void 0 ? "" : o.kept ? ", focus back on its trigger" : `, focus not back on its trigger (on ${o.focus})`}`,
     journeyContext: (o, page) => {
-      const on3 = { focus: "taking the focus on", input: "typing in", selection: "choosing a value in", activation: "activating" }[o.action];
+      const on3 = {
+        focus: "taking the focus on",
+        hover: "passing the pointer over",
+        input: "typing in",
+        selection: "choosing a value in",
+        activation: "activating"
+      }[o.action];
       const what = [
         page ? `another page (${o.before.url} \u2192 ${o.after.url})` : "",
         o.opened !== void 0 ? `window opened (${o.opened})` : "",
@@ -69107,6 +69433,7 @@ var L15 = {
         ...(o.messages ?? []).map(
           (m3) => `message "${m3.text}" ${isSilent(m3) ? "outside any live region" : `in a live region (${regionName(m3)})`}${m3.focused ? ", focus moved onto it" : ""}`
         ),
+        ...o.reveals ? [`text displayed: ${o.reveals.map((t3) => `"${t3}"`).join(", ")}`] : [],
         ...o.form && provoked(o.form).length ? [`fields refused: ${refusedFields(o.form).join(", ") || "none (error of the server)"}`] : []
       ].filter(Boolean);
       return what.length ? `${on3} ${o.name}: ${what.join(", ")}${o.warning ? `; text near it: "${o.warning}"` : ""}` : "";
@@ -74316,17 +74643,17 @@ function writeWorklist(items, outDir, semantic, standard = "wcag", lang = "en") 
 var M = {
   fr: {
     noGrid: "Aucune grille de crit\xE8res reconnue dans ce document : rien ne permet de v\xE9rifier ses statuts.",
-    status: (id, said2, grid) => `Statut contradictoire : le d\xE9tail pr\xE9sente ${id} comme ${said2}, la grille dit ${grid}.`,
+    status: (id, said3, grid) => `Statut contradictoire : le d\xE9tail pr\xE9sente ${id} comme ${said3}, la grille dit ${grid}.`,
     missing: (id) => `Non-conformit\xE9 sans d\xE9tail : la grille dit ${id} NC, aucune section ne le pr\xE9sente.`,
     hollow: (id) => `Non-conformit\xE9 sans fondement : ${id} n'a ni occurrence ni justification.`,
     counts: (id, a2, b) => `Occurrences contradictoires pour ${id} : ${a2} \xE0 un endroit, ${b} \xE0 un autre.`,
-    listed: (id, said2, listed2) => `Occurrences contradictoires pour ${id} : ${said2} annonc\xE9e(s), ${listed2} d\xE9taill\xE9e(s).`,
+    listed: (id, said3, listed2) => `Occurrences contradictoires pour ${id} : ${said3} annonc\xE9e(s), ${listed2} d\xE9taill\xE9e(s).`,
     group: (title, listed2) => `Compteur contradictoire : \xAB ${title} \xBB ouvre ${listed2} crit\xE8re(s).`,
-    sum: (what, said2, grid) => `Synth\xE8se qui ne s'additionne pas (${what}) : ${said2}, alors que la grille donne ${grid}.`,
+    sum: (what, said3, grid) => `Synth\xE8se qui ne s'additionne pas (${what}) : ${said3}, alors que la grille donne ${grid}.`,
     column: (total, rows) => `Synth\xE8se qui ne s'additionne pas : total ${total}, somme des lignes ${rows}.`,
-    audit: (id, said2, audit) => `Document contraire \xE0 l'audit : ${id} y est ${said2}, l'audit donne ${audit}.`,
+    audit: (id, said3, audit) => `Document contraire \xE0 l'audit : ${id} y est ${said3}, l'audit donne ${audit}.`,
     counted: (c, nc, na, m3) => `${c} C hors NA \xB7 ${nc} NC \xB7 ${na} NA \xB7 ${m3} \xE0 \xE9valuer`,
-    record: (what, said2, other) => `Relev\xE9 des tests contradictoire (${what}) : ${said2} \xE0 un endroit, ${other} \xE0 un autre.`,
+    record: (what, said3, other) => `Relev\xE9 des tests contradictoire (${what}) : ${said3} \xE0 un endroit, ${other} \xE0 un autre.`,
     recordOf: { total: "total", states: "pages et \xE9tats", criteria: "crit\xE8res", detail: "d\xE9tail", line: "synth\xE8se", audit: "audit" },
     toAssess: "\xE0 \xE9valuer",
     occurrences: (n) => `${n} occurrence(s)`,
@@ -74334,17 +74661,17 @@ var M = {
   },
   en: {
     noGrid: "No criteria grid recognised in this document: nothing lets its statuses be checked.",
-    status: (id, said2, grid) => `Contradictory status: the details present ${id} as ${said2}, the grid says ${grid}.`,
+    status: (id, said3, grid) => `Contradictory status: the details present ${id} as ${said3}, the grid says ${grid}.`,
     missing: (id) => `Non-conformity with no details: the grid says ${id} is NC, no section presents it.`,
     hollow: (id) => `Unfounded non-conformity: ${id} has neither an occurrence nor a justification.`,
     counts: (id, a2, b) => `Contradictory occurrences for ${id}: ${a2} in one place, ${b} in another.`,
-    listed: (id, said2, listed2) => `Contradictory occurrences for ${id}: ${said2} announced, ${listed2} detailed.`,
+    listed: (id, said3, listed2) => `Contradictory occurrences for ${id}: ${said3} announced, ${listed2} detailed.`,
     group: (title, listed2) => `Contradictory counter: \u201C${title}\u201D opens ${listed2} criterion(ia).`,
-    sum: (what, said2, grid) => `Synthesis that does not add up (${what}): ${said2}, while the grid gives ${grid}.`,
+    sum: (what, said3, grid) => `Synthesis that does not add up (${what}): ${said3}, while the grid gives ${grid}.`,
     column: (total, rows) => `Synthesis that does not add up: total ${total}, sum of the rows ${rows}.`,
-    audit: (id, said2, audit) => `Document at odds with the audit: ${id} is ${said2} there, the audit gives ${audit}.`,
+    audit: (id, said3, audit) => `Document at odds with the audit: ${id} is ${said3} there, the audit gives ${audit}.`,
     counted: (c, nc, na, m3) => `${c} C besides NA \xB7 ${nc} NC \xB7 ${na} NA \xB7 ${m3} to assess`,
-    record: (what, said2, other) => `Contradictory test record (${what}): ${said2} in one place, ${other} in another.`,
+    record: (what, said3, other) => `Contradictory test record (${what}): ${said3} in one place, ${other} in another.`,
     recordOf: { total: "total", states: "pages and states", criteria: "criteria", detail: "detail", line: "summary", audit: "audit" },
     toAssess: "to assess",
     occurrences: (n) => `${n} occurrence(s)`,
@@ -74480,9 +74807,9 @@ function readSheets(md, idGrammar) {
         else sheet.rows.push(tallyOf(numbers));
       } else {
         const id = label.exec(cells[table3.kind === "grid" ? 0 : 1] ?? "")?.[1];
-        const said2 = cells[table3.at] ?? "";
-        const status = statusOf2(said2);
-        if (id && table3.kind === "summary") sheet.summary.push({ id, said: /^\d+$/.test(said2) ? said2 : "global" });
+        const said3 = cells[table3.at] ?? "";
+        const status = statusOf2(said3);
+        if (id && table3.kind === "summary") sheet.summary.push({ id, said: /^\d+$/.test(said3) ? said3 : "global" });
         else if (id && status) sheet.grid.set(id, status);
       }
       continue;
@@ -74544,7 +74871,7 @@ function consistencyIssues(text2, standard = CORE, lang = "en", audit) {
   const issues = [];
   if (html && !sheets.some((x2) => x2.grid.size)) issues.push(s2.noGrid);
   const name = (st) => st === "manual" ? s2.toAssess : st;
-  const say2 = (said2) => said2 === "global" ? "global" : s2.occurrences(Number(said2));
+  const say2 = (said3) => said3 === "global" ? "global" : s2.occurrences(Number(said3));
   const show = (t3) => s2.counted(t3.c, t3.nc, t3.na, t3.manual);
   for (const sheet of sheets) {
     const at = sheet.page ? s2.on(sheet.page) : "";
@@ -74576,29 +74903,29 @@ function consistencyIssues(text2, standard = CORE, lang = "en", audit) {
     for (const id of new Set(sections.map((x2) => x2.id))) {
       const mine = sections.filter((x2) => x2.id === id);
       if (mine.some((x2) => x2.hollow) || grid.size && mine.every((x2) => x2.said === void 0)) add2(s2.hollow(id));
-      const said2 = [...mine.flatMap((x2) => x2.said ?? []), ...sheet.summary.filter((x2) => x2.id === id).map((x2) => x2.said)];
-      const other = said2.find((x2) => x2 !== said2[0]);
-      if (other !== void 0) add2(s2.counts(id, say2(said2[0]), say2(other)));
+      const said3 = [...mine.flatMap((x2) => x2.said ?? []), ...sheet.summary.filter((x2) => x2.id === id).map((x2) => x2.said)];
+      const other = said3.find((x2) => x2 !== said3[0]);
+      if (other !== void 0) add2(s2.counts(id, say2(said3[0]), say2(other)));
       const listed2 = Math.max(...mine.map((x2) => x2.listed));
-      const expected = said2[0] === "global" ? 0 : Number(said2[0]);
-      if (said2[0] !== void 0 && listed2 !== expected && (listed2 > 0 || grid.size)) add2(s2.listed(id, say2(said2[0]), listed2));
+      const expected = said3[0] === "global" ? 0 : Number(said3[0]);
+      if (said3[0] !== void 0 && listed2 !== expected && (listed2 > 0 || grid.size)) add2(s2.listed(id, say2(said3[0]), listed2));
     }
   }
   const told2 = sheets[0].tests.lines[0];
   if (audit && told2 && sheets[0].runWide) {
     const { cells, withoutSubject } = testRecord(audit, standard).summary;
     const now = [cells.executed, cells.partial, cells.notExecuted, cells.error, cells.total, withoutSubject].join(" / ");
-    const said2 = [...told2.counts, told2.withoutSubject].join(" / ");
-    if (said2 !== now) issues.push(s2.record(s2.recordOf.audit, said2, now));
+    const said3 = [...told2.counts, told2.withoutSubject].join(" / ");
+    if (said3 !== now) issues.push(s2.record(s2.recordOf.audit, said3, now));
   }
   if (audit && sheets[0].runWide) {
     for (const v2 of finalVerdicts(audit, standard)) {
       const truth = shownStatus(v2);
       const cell3 = sheets[0].grid.get(v2.id);
       if (cell3 && cell3 !== truth) issues.push(s2.audit(v2.id, name(cell3), name(truth)));
-      const said2 = sheets[0].sections.find((x2) => x2.id === v2.id)?.said;
+      const said3 = sheets[0].sections.find((x2) => x2.id === v2.id)?.said;
       const count = v2.occurrences.length ? String(v2.occurrences.length) : "global";
-      if (truth === "NC" && said2 !== void 0 && said2 !== count) issues.push(s2.audit(v2.id, say2(said2), say2(count)));
+      if (truth === "NC" && said3 !== void 0 && said3 !== count) issues.push(s2.audit(v2.id, say2(said3), say2(count)));
     }
   }
   return [...new Set(issues)];
@@ -77136,11 +77463,11 @@ function criterionBlocks(unit, standard, lang, level, crops, pages, causes = [])
 }
 function recommendationBlocks(unit, lang, level, crops, pages) {
   const m3 = advisoryUnitModel(unit, lang);
-  const said2 = [m3.observation, ...m3.suggestion ? [m3.suggestion] : []];
+  const said3 = [m3.observation, ...m3.suggestion ? [m3.suggestion] : []];
   return [
     { kind: "heading", level, text: `${m3.icon} ${unit.label}`, id: `c-${unit.criteriaId}` },
     { kind: "note", tone: "info", runs: ticks(m3.note) },
-    ...said2.map((f2) => ({ kind: "para", runs: [{ text: `${f2.label} : `, strong: true }, ...ticks(f2.value)] })),
+    ...said3.map((f2) => ({ kind: "para", runs: [{ text: `${f2.label} : `, strong: true }, ...ticks(f2.value)] })),
     ...occurrenceBlocks(unit.findings, T5[lang].occCaption(unit.criteriaId), lang, crops, pages)
   ];
 }
@@ -80229,6 +80556,9 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
   };
   const here = () => ({ url: location.href, title: document.title, focus: label(deep()) });
   const shown = () => squash(document.body.innerText);
+  const lines = () => (document.body.innerText || '').split(/[\\n\\t]+/).map(squash).filter(Boolean);
+  // The lines that were not there before: what a tooltip says.
+  const revealed = () => { const had = new Set(S.lines); return Array.from(new Set(lines().filter((l) => !had.has(l)))).slice(0, 3).map((l) => l.slice(0, 120)); };
   // One component, whatever holds the focus inside it: a list and its options, a field and what it controls.
   const oneWidget = (a, b) => {
     if (within(a, b) || within(b, a)) return true;
@@ -80248,7 +80578,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
     while (top && !all.every((n) => top.contains(n))) top = top.parentElement;
     return __sel(top || document.body);
   };
-  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set(), form: null, formAt: '', entries: new Map(), native: null };
+  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set(), form: null, lines: [], formAt: '', entries: new Map(), native: null };
   // The state before each focus handler runs, and the control that took the focus.
   const onFocus = (ev) => {
     const e = ev.composedPath()[0];
@@ -80447,12 +80777,12 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
       return true;
     },
     here: here,
-    watch() { S.entered = null; S.last = label(deep()); follow(true); return true; },
+    watch() { S.entered = null; S.lines = lines(); S.last = label(deep()); follow(true); return true; },
     // What taking the focus did; null when the control of the step did not take it just now.
     entered(any) {
       const t = S.entered; follow(false); S.entered = null;
       if (!t || !(any || t.on.hasAttribute('data-u11y-jt'))) return null;
-      return { control: about(t.on), before: t.before, after: here(), moved: !any && movedOff(t.on) };
+      return { control: about(t.on), before: t.before, after: here(), moved: !any && movedOff(t.on), reveals: revealed() };
     },
     // Leaving a field is what makes a browser say that its value changed.
     leave() { const a = deep(); const was = { control: about(a), before: here() }; if (!isBody(a)) a.blur(); return was; },
@@ -80465,6 +80795,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
       S.errors = new Set(errorCandidates());
       S.records = [];
       S.text = shown();
+      S.lines = lines();
       S.was = a;
       S.said = new Map();
       S.reads = 0;
@@ -80527,6 +80858,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
         out.errors.push({ selector: __sel(e), html: __html(e), text: squash(e.innerText || e.textContent).slice(0, 80), field: f ? label(f) : '' });
       }
       out.messages = messages(opened, ids, errsNow);
+      out.reveals = revealed();
       window.removeEventListener('invalid', onInvalid, true);
       // A framework may have drawn the form again: it is the one at the same place.
       if (S.form && !S.form.isConnected) { const n = S.formAt ? document.querySelector(S.formAt) : null; if (n && n.querySelector(ENTRY)) rests.set(n, rests.get(S.form)); S.form = n && rests.has(n) ? n : null; }
@@ -80972,7 +81304,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
       let dialogs = [];
       const contexts = [];
       let returned;
-      const observe = async (action, control, before, since, now, dialog, messages = [], form) => {
+      const observe = async (action, control, before, since, now, by, dialog, messages = [], form) => {
         const win = leaving.opened[since.opened];
         const o = {
           journey: journey.name,
@@ -80989,6 +81321,8 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
           ...now?.moved ? { moved: true } : {},
           ...dialog ? { dialog } : {},
           ...now?.content ? { content: now.content } : {},
+          ...(action === "focus" || action === "hover") && now?.reveals?.length ? { reveals: now.reveals } : {},
+          ...by ? { with: by } : {},
           ...messages.length ? { messages } : {},
           ...form ? { form } : {}
         };
@@ -81053,7 +81387,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
         } else {
           let pointer = !keyboard;
           const tabbing = def.action === "press" && /^(?:Shift\+)?Tab$/.test(def.key);
-          if (keyboard && loc) {
+          if (keyboard && loc && def.action !== "hover") {
             const since = await startFocus();
             const k = await reachByKeyboard(page).catch(async (e) => {
               await react(page, leaving, since);
@@ -81157,16 +81491,18 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
                     was.control,
                     was.before,
                     since,
-                    { ...obs.context, moved },
+                    { ...obs.context, moved, reveals: obs.reveals },
+                    pointer || action === "hover" ? "pointer" : "keyboard",
                     obs.dialogs.find((d2) => d2.event === "opened")?.name,
-                    obs.messages.filter(isMessage).slice(0, MAX_MESSAGES).map(({ html: _html, ...m3 }) => m3),
+                    // A tooltip is no message of status.
+                    (action === "hover" ? [] : obs.messages).filter(isMessage).slice(0, MAX_MESSAGES).map(({ html: _html, ...m3 }) => m3),
                     // Typing in a form says nothing of it until something is refused.
                     form && (action === "activation" || form.fields.some(isRefused)) ? form : void 0
                   );
                 }
                 dialogs = obs.dialogs.filter((d2) => d2.event !== "open" || def.key === "Escape" || def.action === "click" && d2.own);
                 played = pointer && def.action !== "press";
-                for (const e of form && isServiceFailure(form) ? [] : obs.errors)
+                for (const e of action === "hover" || form && isServiceFailure(form) ? [] : obs.errors)
                   hits.errorUnassociated.push({
                     selector: e.selector,
                     html: e.html,
@@ -81176,7 +81512,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
                       opts.lang
                     )
                   });
-                for (const s2 of obs.messages.filter((m3) => isUnannounced(m3, obs.messages)).slice(0, 5))
+                for (const s2 of (action === "hover" ? [] : obs.messages).filter((m3) => isUnannounced(m3, obs.messages)).slice(0, 5))
                   hits.liveRegion.push({
                     selector: s2.selector,
                     html: s2.html,
@@ -81184,7 +81520,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
                   });
               }
             } else {
-              if (was && action) await observe(action, was.control, was.before, since, void 0);
+              if (was && action) await observe(action, was.control, was.before, since, void 0, pointer ? "pointer" : "keyboard");
               await ensureLib(page);
               if (was?.form && action === "activation" && contexts.at(-1)) {
                 const { o, html } = contexts.at(-1);
@@ -81290,9 +81626,9 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
       last = { out, write, sample };
       if (!result.scanned.includes(out.url)) result.scanned.push(out.url);
       const done = [...left, ...contexts].map(({ o }) => o);
-      const changes = done.filter((o) => changedSomething(o) || o.messages || o.form);
+      const changes = done.filter((o) => changedSomething(o) || o.messages || o.form || o.reveals);
       if (changes.length) rec.contexts = changes;
-      const observed = [
+      const observed2 = [
         ...hits.keyboardTrap.length ? ["keyboard-trap"] : [],
         ...hits.keyboardUnreachable.length ? ["keyboard-unreachable"] : [],
         ...hits.dialogFocus.length ? ["dialog-focus"] : [],
@@ -81301,7 +81637,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
         ...hits.errorUnassociated.length ? ["error-unassociated"] : [],
         ...hits.liveRegion.length ? ["live-region"] : []
       ];
-      if (observed.length) rec.observed = observed;
+      if (observed2.length) rec.observed = observed2;
       if (stopped) return fail(rec, stopped);
       rec.status = "done";
       opts.onStep?.(journey.name, rec);
@@ -81373,11 +81709,15 @@ async function perform(page, loc, def, pointer, timeout) {
     else await page.keyboard.press(def.key);
     return;
   }
-  if (pointer) {
+  if (pointer && def.action !== "hover") {
     if (def.action === "click") await loc.click({ timeout });
     else if (def.action === "check") await loc.check({ timeout });
     else if (def.action === "fill") await loc.fill(def.value, { timeout });
     else if (def.action === "select") await loc.selectOption(def.value, { timeout });
+    return;
+  }
+  if (def.action === "hover") {
+    await loc.hover({ timeout });
     return;
   }
   const role = (await active(page).catch(() => void 0))?.role ?? "";
@@ -81606,7 +81946,8 @@ Commands:
              keyboard does with a dialog (focus in, Tab and Shift+Tab inside, what
              closes it, focus back: 2.4.3; Escape is recorded, never required),
              errors tied to no field (3.3.1), what a form says of each field it
-             refuses (left empty, wrong format, error of the server), what the page
+             refuses (left empty, wrong format, error of the server), what a part of a
+             graphic shows under the pointer ("hover") or with the focus, what the page
              says after each action and the live region that holds it (outside any: 4.1.3), a page, a window or a focus that changes on focus (3.2.1), on
              typing or on choosing (3.2.2) with no text announcing it. Nothing
              is submitted by default: the requests by which a form writes are held
@@ -82203,7 +82544,8 @@ Commandes :
              l'ouverture, Tab et Maj+Tab dedans, ce qui la ferme, focus rendu : 2.4.3 ;
              \xC9chap est consign\xE9, jamais exig\xE9), les erreurs li\xE9es \xE0 aucun champ (3.3.1),
              ce qu'un formulaire dit de chaque champ qu'il refuse (laiss\xE9 vide, format
-             invalide, erreur du serveur),
+             invalide, erreur du serveur), ce qu'une partie de graphique montre au survol
+             ("hover") ou au focus,
              ce que la page dit apr\xE8s chaque action et la r\xE9gion live qui le porte (hors
              de toute r\xE9gion : 4.1.3), une page, une fen\xEAtre
              ou un focus qui change au focus (3.2.1), \xE0 la saisie ou au choix (3.2.2)
@@ -82643,7 +82985,7 @@ var COMMANDS = [
   "affected",
   "serve"
 ];
-function isCommand2(s2) {
+function isCommand3(s2) {
   return !!s2 && COMMANDS.includes(s2);
 }
 var VALUE_FLAGS = /* @__PURE__ */ new Set([
@@ -86679,7 +87021,7 @@ async function main(argv) {
     console.error(`ultra11y: "${first}" is no longer a command \u2014 ${removedCommand}`);
     return 2;
   }
-  if (!isCommand2(first)) {
+  if (!isCommand3(first)) {
     console.error(
       lang0 === "fr" ? `ultra11y : commande inconnue \xAB ${first} \xBB. Lancez \`ultra11y --help\`.` : `ultra11y: unknown command "${first}". Run \`ultra11y --help\`.`
     );

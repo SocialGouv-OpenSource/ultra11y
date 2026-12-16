@@ -292,6 +292,12 @@ travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaq
 
 **Tests citables.** `4.8.1`, `4.8.2`
 
+**Notes de décision.**
+
+- Graphique INTERACTIF seulement : un SVG décoratif ou une image informative sans fonction relève du thème 1. Examinez l'alternative, pas sa présence : 4.8.1, un lien ou un bouton juste avant ou juste après, dans le code et à l'écran ; 4.8.2, l'alternative elle-même est accessible (en-têtes, légende, affichée, atteinte au clavier). Les chiffres partagés ne sont qu'un indice : si elle dit la même chose relève de 4.9. Une alternative jamais ouverte, ou sur une page non vue : `manual`.
+
+**Fondements.** « Contenu qui ne se déroule pas dans le temps, consultable via un plugin » · « Dans le code HTML, le lien ou bouton doit se situer juste avant ou juste après l’élément auquel il est adjacent. »
+
 **Protocole hérité — critère de succès WCAG 1.1.1 (Contenu non textuel) :** voir RGAA 1.1.
 
 ### RGAA 4.9 — Pour chaque média non temporel ayant une alternative, cette alternative est-elle pertinente ?
@@ -329,6 +335,12 @@ travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaq
 
 **Tests citables.** `4.12.1`, `4.12.2`
 
+**Notes de décision.**
+
+- Une fonction à la fois : atteindre au clavier et au pointeur (4.12.1), puis activer (4.12.2). Un point qui ne répond qu'à la souris échoue, sauf si une autre commande de la PAGE réalise la même action : un tableau donne les valeurs, pas un zoom ni un filtre. Une fonction que personne n'a essayée reste ouverte.
+
+**Fondements.** « Soit une fonctionnalité activable par le clavier et tout dispositif de pointage permettant de réaliser la même action est présente dans la page. »
+
 **Protocole hérité — critère de succès WCAG 2.1.1 (Clavier) :** voir RGAA 4.11.
 
 **Protocole hérité — critère de succès WCAG 2.1.2 (Pas de piège au clavier) :** voir RGAA 4.11.
@@ -336,6 +348,12 @@ travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaq
 ### RGAA 4.13 — Chaque média temporel et non temporel est-il compatible avec les technologies d’assistance (hors cas particuliers) ?
 
 **Tests citables.** `4.13.1`, `4.13.2`
+
+**Notes de décision.**
+
+- 4.13.1 : nom, rôle, valeur et changement d'état de chaque partie, ou une alternative compatible qui offre les MÊMES fonctions. 4.13.2 ne porte que sur la place de cette alternative. L'arbre d'accessibilité montre ce qui est exposé, pas ce qu'un lecteur d'écran restitue : si la conclusion en dépend et que personne ne l'a testé, `manual`.
+
+**Fondements.** « Vérifier que la restitution d’un composant d’interface est correcte pour la ou les technologies d’assistance utilisées. » · « Le nom, le rôle, la valeur, le paramétrage et les changements d’états des composants d’interfaces sont accessibles aux technologies d’assistance via une API d’accessibilité ; »
 
 **Protocole hérité — critère de succès WCAG 4.1.2 (Nom, rôle et valeur) :** voir RGAA 1.2.
 

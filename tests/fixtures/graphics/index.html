@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Prêts par trimestre</title>
+<style>
+  body { font-family: system-ui, sans-serif; color: #1e1e1e; background: #fff; padding: 1rem; }
+  button, select { font: inherit; color: #000091; padding: .4rem .8rem; border: 1px solid #000091; background: #fff; }
+  .point { cursor: pointer; fill: #000091; }
+  #bulle { min-height: 1.5rem; }
+  iframe { width: 320px; height: 160px; border: 1px solid #555; }
+</style>
+</head>
+<body>
+<main><h1>Prêts par trimestre</h1><div id="contenu"></div></main>
+<script>
+// One use of a drawing per path: what differs is what it answers, and what stands beside it.
+const $ = (id) => document.getElementById(id);
+const DATA = [["T1", 120], ["T2", 180], ["T3", 150], ["T4", 240]];
+const points = (attrs) => DATA.map(([t, v], i) => `<g class="point" data-valeur="${v}" ${attrs(t, v)}><circle cx="${60 + 80 * i}" cy="${200 - v / 2}" r="12"></circle></g>`).join("");
+const say = (p) => { $("bulle").textContent = `${p.dataset.valeur} prêts`; };
+const TABLE = `<table id="donnees" hidden><caption>Prêts par trimestre</caption><tr><th scope="col">Trimestre</th><th scope="col">Prêts</th></tr>${DATA.map(([t, v]) => `<tr><td>${t}</td><td>${v}</td></tr>`).join("")}</table>`;
+
+const CASES = {
+  // Drawn in pixels, values on hover, nothing beside it.
+  pixels: {
+    main: '<canvas id="courbe" width="360" height="200" aria-label="Prêts par trimestre"></canvas><p id="bulle"></p>',
+    wire: () => { const c = $("courbe").getContext("2d"); DATA.forEach(([, v], i) => c.fillRect(40 + 80 * i, 200 - v / 2, 30, v / 2)); $("courbe").addEventListener("mousemove", () => { $("bulle").textContent = "180 prêts"; }); },
+  },
+  // Points that answer the mouse and nothing else.
+  souris: {
+    main: `<svg id="nuage" width="360" height="200" role="img" aria-label="Prêts par trimestre">${points(() => "")}</svg><p id="bulle"></p>`,
+    wire: () => document.querySelectorAll(".point").forEach((p) => { p.addEventListener("mouseenter", () => say(p)); p.addEventListener("click", () => say(p)); }),
+  },
+  // Points reached with Tab, named, with a state, and the same figures in a table a button opens.
+  tableau: {
+    main: `<svg id="nuage" width="360" height="200" role="group" aria-label="Prêts par trimestre">${points((t, v) => `role="button" tabindex="0" aria-pressed="false" aria-label="${t} : ${v} prêts"`)}</svg><p id="bulle" role="status"></p><p><button type="button" id="ouvrir" aria-controls="donnees" aria-expanded="false">Afficher les données du graphique</button></p>${TABLE}`,
+    wire: () => {
+      const choose = (p) => { document.querySelectorAll(".point").forEach((x) => x.setAttribute("aria-pressed", String(x === p))); say(p); };
+      document.querySelectorAll(".point").forEach((p) => { p.addEventListener("click", () => choose(p)); p.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(p); } }); });
+      $("ouvrir").addEventListener("click", () => { $("donnees").hidden = false; $("ouvrir").setAttribute("aria-expanded", "true"); });
+    },
+  },
+  // No graphic to consult: an ornament, and an image that informs.
+  images: {
+    main: `<svg id="ornement" aria-hidden="true" width="40" height="40"><circle cx="20" cy="20" r="15"></circle></svg><svg id="schema" role="img" aria-label="Le service est ouvert du mardi au samedi" width="80" height="40"><rect width="60" height="30"></rect></svg><button type="button" id="aide">Aide</button>`,
+    wire: () => $("aide").addEventListener("click", () => {}),
+  },
+  // Other pages in frames: a chart, a video, and neither.
+  cadres: {
+    main: '<iframe id="graphe" title="Graphique : prêts par trimestre" src="/cadre"></iframe><iframe id="film" title="Vidéo de présentation" src="/cadre?video=1"></iframe><iframe id="libre" title="Formulaire de contact" src="/cadre"></iframe>',
+    wire: () => {},
+  },
+};
+const scene = CASES[location.pathname.slice(1)];
+$("contenu").innerHTML = scene.main;
+scene.wire();
+</script>
+</body>
+</html>
