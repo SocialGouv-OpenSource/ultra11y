@@ -71,12 +71,33 @@ export interface ProbeHit {
 // exactly the surface the probes use.
 type Any = any;
 
+/** The custom elements frameworks inject in DEVELOPMENT only — their focusable controls live
+ *  in a shadow root and are no part of the audited product (#127). */
+export const DEV_TOOL_HOSTS: readonly string[] = ["nextjs-portal", "vite-error-overlay", "astro-dev-toolbar", "nuxt-devtools-container", "nuxt-devtools"];
+
+/** The document, or what it is given, and every open shadow root in it, development tools aside. */
+const OPEN_ROOTS = `
+const __roots = (from) => {
+  const roots = [from || document];
+  if (from && from.shadowRoot) roots.push(from.shadowRoot);
+  for (let i = 0; i < roots.length; i++) for (const e of Array.from(roots[i].querySelectorAll('*'))) if (e.shadowRoot && ${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf(e.localName) < 0) roots.push(e.shadowRoot);
+  return roots;
+};
+`;
+
 // Shared helpers injected at the top of every probe expression.
-export const PRELUDE = `
+export const PRELUDE = `${OPEN_ROOTS}
+// Unique in the tree the element is in. Inside a component, that of its host comes first:
+// x-card#a >>> button.
 const __sel = (e) => {
   if (!e || !e.tagName) return '—';
+  const tree = e.getRootNode ? e.getRootNode() : document;
+  const host = tree !== document && tree.host;
+  return host ? __sel(host) + ' >>> ' + __path(e, tree) : __path(e, document);
+};
+const __path = (e, tree) => {
   const esc = (v) => (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(v) : String(v).replace(/[^a-zA-Z0-9_-]/g, '\\\\$&');
-  const unique = (s) => { try { return document.querySelectorAll(s).length === 1; } catch { return false; } };
+  const unique = (s) => { try { return tree.querySelectorAll(s).length === 1; } catch { return false; } };
   const short = (n) => {
     const t = n.tagName.toLowerCase();
     if (n.id) return t + '#' + esc(n.id);
@@ -111,6 +132,22 @@ const __vis = (e) => {
   if (s.clipPath && (s.clipPath.indexOf('inset(100%') >= 0 || s.clipPath.indexOf('inset(50%') >= 0)) return false;
   return true;
 };
+// What holds an element on the screen: the slot it is shown in, its parent, the host of its root.
+const __up = (n) => n.assignedSlot || n.parentElement || (n.getRootNode && typeof ShadowRoot !== 'undefined' && n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
+const __within = (n, e) => { for (; n; n = __up(n)) if (n === e) return true; return false; };
+// What has the focus, through the open roots. A closed one answers with its host, and so does a
+// frame with itself: what is focused in there is out of sight, and __shut says so of a host.
+const __active = () => { let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement; return e; };
+const __shut = (e) => { try { return !e.shadowRoot && document.hasFocus() && !e.matches(':focus'); } catch { return false; } };
+// Nothing to read in it, and it may hold a closed root: if Tab is pressed and it keeps the focus, the
+// focus may well be moving inside.
+const __blank = (e) => !e.shadowRoot && /-|^(article|aside|blockquote|div|footer|h[1-6]|header|main|nav|p|section|span)$/.test(e.localName) && !e.firstElementChild && !(e.textContent || '').trim();
+// A framework's development overlay, or something in it: not the product (#127).
+const __devTool = (e) => { for (let n = e; n; n = __up(n)) if (${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf(n.localName) >= 0) return true; return false; };
+// The animations of the page and of its open roots: a document only tells its own.
+const __anims = () => __roots().flatMap((root) => { try { return root.getAnimations(); } catch { return []; } });
+// A transition leads to a state: be there at once.
+const __settle = () => { for (const a of __anims()) if (typeof CSSTransition !== 'undefined' && a instanceof CSSTransition) { try { a.finish(); } catch {} } };
 const __html = (e) => (e.outerHTML || '').replace(/ data-u11y-[\\w-]+="[^"]*"/g, '').slice(0, 160);
 // The open dialog around an element that says it is modal, shadow roots crossed. Focus held in
 // there is the dialog doing its job.
@@ -192,34 +229,62 @@ function actionTimeout(limits: ProbeLimits, deadline?: ProbeDeadline): number {
   return Math.max(1, Math.min(limits.actionTimeoutMs, left || limits.actionTimeoutMs));
 }
 
-/** The custom elements frameworks inject in DEVELOPMENT only — their focusable controls live
- *  in a shadow root and are no part of the audited product (#127). */
-export const DEV_TOOL_HOSTS: readonly string[] = ["nextjs-portal", "vite-error-overlay", "astro-dev-toolbar", "nuxt-devtools-container", "nuxt-devtools"];
-
 /** Two animation frames — the layout a script reacting to the stress (a resize observer, a
  *  design system's own render loop) has had the chance to produce. Bounded by a timer, because
  *  a page in a background tab may never paint and a probe must not wait on a frame that never
  *  comes. */
 const FRAMES = `
+// A measure the budget cut is still at a pause in the page. It goes no further: the step that ended
+// it (END_PROBE_STEP) has put everything back, and the page is somebody else's again.
+const __run = window.__u11yRun || 0;
+const __mine = () => { if ((window.__u11yRun || 0) !== __run) throw new Error('ultra11y: this measure had run out of time'); return true; };
+// How to undo what a measure is about to do, once: at its end, or by the step that ends it.
+const __putBack = (undo) => {
+  const once = () => { if (window.__u11yBack !== once) return; delete window.__u11yBack; undo(); };
+  return (window.__u11yBack = once);
+};
 const __frames = () => new Promise((res) => {
   let done = false;
   const end = () => { if (!done) { done = true; res(true); } };
   setTimeout(end, 200);
   try { requestAnimationFrame(() => requestAnimationFrame(end)); } catch { end(); }
-});
+}).then(__mine);
+`;
+
+/** Ends the measure in progress: it does nothing more, and what it had not put back yet is. */
+export const END_PROBE_STEP = `(() => {
+  window.__u11yRun = (window.__u11yRun || 0) + 1;
+  if (window.__u11yBack) window.__u11yBack();
+  return true;
+})()`;
+
+/** THE TEXT TWICE AS BIG, read off the page and not asked of it. 200 % is twice the size a browser
+ *  starts from, which is not the size of a page that sets its own on the root; an author's
+ *  !important won over it, and a transition was still on its way when the page was measured.
+ *
+ *  Answers how to undo it, to the attribute: none where there was none. */
+export const DOUBLE_TEXT = `
+const __double = () => {
+  const root = document.documentElement;
+  __settle();
+  const had = root.getAttribute('style');
+  // Written before it is removed: Chromium leaves an empty attribute behind when what was set through
+  // the style object had never been read back.
+  // And there at once: a root with a transition of its own takes it on the way back as well.
+  const undo = () => { root.setAttribute('style', had || ''); if (had === null) root.removeAttribute('style'); __settle(); };
+  const size = () => parseFloat(getComputedStyle(root).fontSize);
+  const before = size();
+  root.style.setProperty('transition', 'none', 'important');
+  root.style.setProperty('font-size', before * 2 + 'px', 'important');
+  const now = size();
+  if (!(Math.abs(now / before - 2) < 0.01)) { undo(); throw new Error('the text of the page could not be doubled: ' + before + 'px became ' + now + 'px'); }
+  __settle();
+  return undo;
+};
 `;
 
 /** How many non-empty text nodes the reflow probe measures before it stops, and says so. */
 export const REFLOW_TEXT_CAP = 5000;
-
-/** The document and every open shadow root in it, development tools aside. */
-const OPEN_ROOTS = `
-const __roots = () => {
-  const roots = [document];
-  for (let i = 0; i < roots.length; i++) for (const e of Array.from(roots[i].querySelectorAll('*'))) if (e.shadowRoot && ${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf(e.localName) < 0) roots.push(e.shadowRoot);
-  return roots;
-};
-`;
 
 /** WHAT A READER CAN STILL GET AT (#258). Asked of every text and every control before a stress and
  *  under it: what was whole and no longer is has been lost, wherever it is — in the page, or in
@@ -235,9 +300,9 @@ const __roots = () => {
  *
  *  Only content counts. A button whose label is whole has lost nothing when its padding is cut, and
  *  a drawing that sticks out is not looked at. */
-const REACH_LIB = `${OPEN_ROOTS}
+const REACH_LIB = `
 const __shown = (e) => __vis(e) && (!e.checkVisibility || e.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
-const __wait = (ms) => new Promise((res) => setTimeout(res, ms));
+const __wait = (ms) => new Promise((res) => setTimeout(res, ms)).then(__mine);
 const __dialogs = () => Array.from(document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog]')).filter(__shown);
 const __label = (e) => (e.getAttribute('aria-label') || e.innerText || e.getAttribute('title') || e.getAttribute('placeholder') || (e.labels && e.labels[0] && e.labels[0].textContent) || '').replace(/\\s+/g, ' ').trim().slice(0, 40);
 // The special cases the markup shows of itself: a data table, and what is not text.
@@ -572,7 +637,7 @@ export const REFLOW_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
  *  An element the baseline did not see (not visible, or unreachable by hit-testing) is never
  *  compared: an unknown baseline proves nothing either way. */
 const STRESS_LIB = `${FRAMES}
-const __pause = (ms) => new Promise((res) => setTimeout(res, ms));
+const __pause = (ms) => new Promise((res) => setTimeout(res, ms)).then(__mine);
 const __CONTROLS = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=switch],[tabindex]:not([tabindex="-1"])';
 // How far the element's CONTENT — its text and its child boxes, as laid out — reaches past the
 // padding box its overflow clips at. Not \`scrollWidth\`: that counts a child's margin too, and
@@ -653,8 +718,6 @@ const __clipLost = (e, b, tol) => {
   };
   return lost(__clipsX(s), b.x, b.sw, now.x, now.sw) || lost(__clipsY(s), b.y, b.sh, now.y, now.sh);
 };
-const __up = (n) => n.parentElement || (n.getRootNode && n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
-const __within = (n, e) => { for (; n; n = __up(n)) if (n === e) return true; return false; };
 const __fixedish = (n) => {
   for (; n && n !== document.documentElement; n = __up(n)) {
     if (${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf((n.localName || '').toLowerCase()) >= 0) return true;
@@ -740,33 +803,29 @@ const __compare = async (base, tol, clipDetail, coverDetail, max) => {
 // (A mere horizontal scrollbar at 200% text is NOT a 1.4.4 failure — 2D reflow is 1.4.10 — so
 // we do not flag page-level horizontal scroll here; only content the user can no longer read.)
 // Self-contained: the baseline, the stress and its undoing all happen inside the one evaluate.
-export const REFLOW_ZOOM_PROBE = `(async () => { ${PRELUDE} ${STRESS_LIB}
-  const root = document.documentElement;
-  // As written; an empty attribute where there was none, which the recorded captures hold as well.
-  const prev = root.getAttribute('style') || '';
+export const REFLOW_ZOOM_PROBE = `(async () => { ${PRELUDE} ${STRESS_LIB} ${DOUBLE_TEXT}
   const sx = window.scrollX, sy = window.scrollY;
   const base = { clip: __clipBase('p,li,h1,h2,h3,h4,h5,h6,td,th,button,a,label,span,div'), hit: __hitBase() };
   window.scrollTo({ left: sx, top: sy, behavior: 'instant' });
-  root.style.fontSize = '200%';
+  const undoText = __double();
+  const back = __putBack(() => { undoText(); window.scrollTo({ left: sx, top: sy, behavior: 'instant' }); });
   try {
     return await __compare(base, 6,
       'Texte tronqué/masqué à 200 % alors qu\\'il était entièrement visible au rendu normal — perte de contenu au zoom.',
       'Contrôle recouvert par {by} à 200 % alors qu\\'il ne l\\'était pas au rendu normal — chevauchement, le contrôle n\\'est plus atteignable à cet endroit.',
       12);
   } finally {
-    root.setAttribute('style', prev);
-    window.scrollTo({ left: sx, top: sy, behavior: 'instant' });
+    back();
   }
 })()`;
 
 /** The text alone at 200 %: the size every relative unit starts from, doubled, until it is undone.
  *  Answers how many texts kept their size, being written in pixels. */
-export const ZOOM_TEXT_STEP = `(async () => { ${PRELUDE} ${FRAMES} ${REACH_LIB}
-  const root = document.documentElement, base = window.__u11yLossBase;
+export const ZOOM_TEXT_STEP = `(async () => { ${PRELUDE} ${FRAMES} ${REACH_LIB} ${DOUBLE_TEXT}
+  const base = window.__u11yLossBase;
   const before = new Map();
   for (const m of base.found.values()) if (!m.control && !m.away) before.set(m.e, parseFloat(getComputedStyle(m.e).fontSize));
-  base.rootSize = root.getAttribute('style') || '';
-  root.style.setProperty('font-size', '200%', 'important');
+  base.undoText = __double();
   await __frames();
   let fixed = 0;
   for (const [e, size] of before) if (parseFloat(getComputedStyle(e).fontSize) < size * 1.5) fixed++;
@@ -775,8 +834,8 @@ export const ZOOM_TEXT_STEP = `(async () => { ${PRELUDE} ${FRAMES} ${REACH_LIB}
 
 /** The root element as it was, to the attribute. */
 export const ZOOM_TEXT_UNDO_STEP = `(() => {
-  const root = document.documentElement, base = window.__u11yLossBase;
-  if (base && base.rootSize !== undefined) root.setAttribute('style', base.rootSize);
+  const base = window.__u11yLossBase;
+  if (base && base.undoText) base.undoText();
   return true;
 })()`;
 
@@ -803,6 +862,7 @@ export const TEXT_SPACING_PROBE = `(async () => { ${PRELUDE} ${STRESS_LIB}
   delete window.__u11ySpacingBase;
   if (!base) throw new Error('ultra11y: the text-spacing baseline was not recorded before the override, so nothing can be compared');
   const sx = window.scrollX, sy = window.scrollY;
+  const back = __putBack(() => window.scrollTo({ left: sx, top: sy, behavior: 'instant' }));
   try {
     // No criterion id in the text: every rendering already names the criterion this finding
     // belongs to, and a hard-coded « 1.4.12 » is a WCAG number appearing inside a deliverable
@@ -812,7 +872,7 @@ export const TEXT_SPACING_PROBE = `(async () => { ${PRELUDE} ${STRESS_LIB}
       'Contrôle recouvert par {by} sous l\\'espacement de texte imposé alors qu\\'il ne l\\'était pas au rendu normal — chevauchement, le contrôle n\\'est plus atteignable à cet endroit.',
       20);
   } finally {
-    window.scrollTo({ left: sx, top: sy, behavior: 'instant' });
+    back();
   }
 })()`;
 
@@ -825,21 +885,45 @@ export const TEXT_SPACING_PROBE = `(async () => { ${PRELUDE} ${STRESS_LIB}
  *  THE INDICATOR MAY NOT BE ON THE ELEMENT. RGAA 10.7.1 accepts « un style du focus défini par
  *  l'auteur [qui] est visible », and authors put it on a wrapper (:focus-within outlining a card), on
  *  the element beside it (input:focus + .label), on what it holds (a:focus img, unless that holds
- *  controls of its own), or on the generated boxes of any of them: each is looked at apart. A box that is animating says nothing
- *  across time, and contributes a constant. */
+ *  controls of its own), or on the generated boxes of any of them: each is looked at apart.
+ *
+ *  WHAT MOVES BY ITSELF IS READ AT ONE SAME INSTANT. Two readings of a button that pulses differ
+ *  whether it has the focus or not, and a button left out of the comparison because it pulses was
+ *  accused with its indicator in plain sight. So every animation is put for the length of a reading,
+ *  which the page does not see, where it ends, or where it starts when it never does. Focus starting
+ *  an endless animation is a change; one that only a scroll moves cannot be put anywhere, and what
+ *  it draws is not compared. */
 const FOCUS_PAINT = `
+const __stuck = new Set();
+const __still = (read) => {
+  const held = [];
+  __settle();
+  for (const a of __anims()) {
+    if ((typeof CSSTransition !== 'undefined' && a instanceof CSSTransition) || a.playState === 'finished') continue;
+    const at = a.currentTime;
+    try {
+      if (typeof at !== 'number') throw new Error('not on the clock');
+      const end = a.effect.getComputedTiming().endTime;
+      a.currentTime = Number.isFinite(end) ? end : 0;
+      held.push([a, at]);
+    } catch { if (a.effect && a.effect.target) __stuck.add(a.effect.target); }
+  }
+  __settle();
+  try { return read(); } finally { for (const [a, at] of held) a.currentTime = at; __settle(); }
+};
 const __unseen = (c) => !c || c === 'transparent' || /^rgba\\(.*, 0\\)$/.test(c);
 const __paint = (e, pseudo) => {
   const s = getComputedStyle(e, pseudo);
   if (pseudo && (!s.content || s.content === 'none' || s.content === 'normal')) return '';
-  if (s.animationName && s.animationName !== 'none') return 'animated';
+  if (__stuck.has(e)) return 'moving';
   const ring = s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0 && (s.outlineStyle === 'auto' || !__unseen(s.outlineColor));
   const shadow = s.boxShadow !== 'none' && !/^rgba\\([^)]*, 0\\)[^,]*$/.test(s.boxShadow);
   const border = (side) => (parseFloat(s['border' + side + 'Width']) > 0 && !/^(none|hidden)$/.test(s['border' + side + 'Style']) && !__unseen(s['border' + side + 'Color']) ? s['border' + side + 'Width'] + ' ' + s['border' + side + 'Style'] + ' ' + s['border' + side + 'Color'] : 'none');
   return ['outline: ' + (ring ? s.outlineWidth + ' ' + s.outlineStyle + ' ' + s.outlineColor + ' ' + s.outlineOffset : 'none'), 'box-shadow: ' + (shadow ? s.boxShadow : 'none'),
     'border: ' + ['Top', 'Right', 'Bottom', 'Left'].map(border).filter((b, i, all) => all.indexOf(b) === i).join(' / '), 'background: ' + (__unseen(s.backgroundColor) ? 'none' : s.backgroundColor) + (s.backgroundImage === 'none' ? '' : ' ' + [s.backgroundImage, s.backgroundSize, s.backgroundPosition].join(' ')),
     'color: ' + s.color, 'text-decoration: ' + (s.textDecorationLine === 'none' ? 'none' : s.textDecorationLine + ' ' + s.textDecorationStyle + ' ' + s.textDecorationThickness + ' ' + s.textDecorationColor),
-    'font: ' + s.fontWeight + ' ' + s.fontSize, 'text-shadow: ' + s.textShadow, 'transform: ' + s.transform, 'opacity: ' + s.opacity, 'filter: ' + s.filter, 'fill: ' + s.fill + ' ' + s.stroke].join('; ');
+    'font: ' + s.fontWeight + ' ' + s.fontSize, 'text-shadow: ' + s.textShadow, 'transform: ' + s.transform, 'opacity: ' + s.opacity, 'filter: ' + s.filter, 'fill: ' + s.fill + ' ' + s.stroke,
+    'animation: ' + (/infinite/.test(s.animationIterationCount) ? s.animationName : 'none')].join('; ');
 };
 const __drawn = (e) => {
   const all = (x) => (x ? [__paint(x, null), __paint(x, '::before'), __paint(x, '::after')].join(' # ') : '');
@@ -849,11 +933,16 @@ const __drawn = (e) => {
   // under a link. Nobody else's: theirs follows whatever the page does. Nor the size of what holds a
   // picture, which may load while Tab goes by.
   const box = e.getBoundingClientRect();
-  const grown = ['::before', '::after'].map((p) => { const s = getComputedStyle(e, p); return s.content === 'none' || s.animationName !== 'none' ? '' : s.width + ' ' + s.height; });
-  const size = getComputedStyle(e).animationName === 'none' && !e.querySelector('img,video,iframe') ? Math.round(box.width) + ' ' + Math.round(box.height) : '';
-  const out = { self: [all(e), size].concat(grown).join(' # '), next: near(e.nextElementSibling), previous: near(e.previousElementSibling), inside: e.localName !== 'label' && e.querySelector('a[href],button,input,select,textarea,[tabindex]') ? '' : Array.from(e.querySelectorAll('*')).slice(0, 12).map(near).join(' @ ') };
-  let up = e.parentElement;
-  for (let i = 1; i <= 4 && up && up !== document.body && up !== document.documentElement; i++, up = up.parentElement) out['up' + i] = all(up);
+  const grown = ['::before', '::after'].map((p) => { const s = getComputedStyle(e, p); return s.content === 'none' || __stuck.has(e) ? '' : s.width + ' ' + s.height; });
+  const size = !__stuck.has(e) && !e.querySelector('img,video,iframe') ? Math.round(box.width) + ' ' + Math.round(box.height) : '';
+  const out = { self: [all(e), size].concat(grown).join(' # '), next: near(e.nextElementSibling), previous: near(e.previousElementSibling), inside: e.localName !== 'label' && e.querySelector('a[href],button,input,select,textarea,[tabindex]') ? '' : Array.from(e.querySelectorAll('*')).concat(e.shadowRoot ? Array.from(e.shadowRoot.querySelectorAll('*')) : []).slice(0, 12).map(near).join(' @ ') };
+  // Four boxes around it, and those of the components it is shown in.
+  let up = __up(e);
+  for (let i = 1, left = 4; i <= 16 && left > 0 && up && up !== document.body && up !== document.documentElement; i++, up = __up(up)) {
+    if (up.localName !== 'slot') out['up' + i] = all(up);
+    const tree = up.getRootNode();
+    if (tree === document || tree === e.getRootNode()) left--;
+  }
   return out;
 };
 const __look = (e) => __paint(e, null).split('; ').slice(0, 4).map((p) => p.slice(0, 90)).join('; ');
@@ -869,7 +958,7 @@ const __ringClipped = (e, rest, now) => {
   if (shadow && (/inset/.test(s.boxShadow) || !/^rgba?\\([^)]*\\) 0px 0px /.test(s.boxShadow))) return null;
   if (ring && parseFloat(s.outlineOffset) < 0) return null;
   const r = e.getBoundingClientRect();
-  for (let n = e.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+  for (let n = __up(e); n && n !== document.body && n !== document.documentElement; n = __up(n)) {
     const c = getComputedStyle(n);
     if (c.display === 'inline' || c.display === 'contents' || c.overflowX === 'visible' || c.overflowY === 'visible') continue;
     const b = n.getBoundingClientRect();
@@ -926,41 +1015,31 @@ export function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFoc
   // measured, and the page is not cleared either.
   // (No backticks in this comment: it lives inside a template literal.)
   const sel = 'a[href],area[href],button:not([disabled]),input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[contenteditable]:not([contenteditable="false"]),[tabindex]:not([tabindex="-1"]),[role=button]:not([disabled])';
-  // A BOX THAT IS ANIMATING CANNOT BE COMPARED ACROSS TIME, so it contributes a constant.
-  //
-  // The snapshot is taken before Tab and re-read after it, and the properties compared include
-  // background-color and colour — so a pseudo-element pulsing on a keyframe animation differs
-  // between the two reads for a reason that has nothing to do with focus. That reads as « the
-  // focus is visible » on a control that has no indicator at all: a MISSED non-conformity,
-  // strictly worse than the false positive the pseudo-element read was added to remove.
-  //
-  // A transition is not affected and must not be excluded: it only moves on a state change,
-  // so its at-rest value is stable and a focus transition is exactly what we want to see.
-  //
-  // When every part of an element is animated, both sides collapse to the same constant and
-  // the probe reports « no visible change » — a finding rather than a silent pass. That is the
-  // safe direction: this tool would rather name something a human can dismiss than clear
-  // something nobody will look at again.
-  // What counts as drawn, and where it is looked for: FOCUS_PAINT.
+  // What counts as drawn, where it is looked for, and what is done of animations: FOCUS_PAINT.
   // Visually-hidden radio/checkbox → measure its visible label/proxy, not the input.
   const proxyFor = (e) => {
     const type = (e.getAttribute('type') || '').toLowerCase();
     const custom = e.tagName === 'INPUT' && (type === 'radio' || type === 'checkbox') && !__vis(e);
     if (!custom) return __vis(e) ? e : null;
+    const tree = e.getRootNode();
     let p = null;
-    if (e.id) { try { p = document.querySelector('label[for="' + (window.CSS && CSS.escape ? CSS.escape(e.id) : e.id) + '"]'); } catch (_) {} }
+    if (e.id) { try { p = tree.querySelector('label[for="' + (window.CSS && CSS.escape ? CSS.escape(e.id) : e.id) + '"]'); } catch (_) {} }
     if (!p) p = e.closest('label');
-    if (!p) { const lb = (e.getAttribute('aria-labelledby') || '').split(/\\s+/)[0]; if (lb) p = document.getElementById(lb); }
+    if (!p) { const lb = (e.getAttribute('aria-labelledby') || '').split(/\\s+/)[0]; if (lb) p = tree.getElementById ? tree.getElementById(lb) : null; }
     return (p && __vis(p)) ? p : null;
   };
   // Fresh authoritative pass: drop any tags a previous (whole-document or dialog) pass left.
-  for (const el of Array.from(document.querySelectorAll('[data-u11y-f],[data-u11y-fp]'))) { el.removeAttribute('data-u11y-f'); el.removeAttribute('data-u11y-fp'); }
+  for (const tree of __roots()) for (const el of Array.from(tree.querySelectorAll('[data-u11y-f],[data-u11y-fp]'))) { el.removeAttribute('data-u11y-f'); el.removeAttribute('data-u11y-fp'); }
   const roots = ${rootExpr};
   const focusables = [];
   let total = 0;
   for (const root of Array.from(roots)) {
     if (root.matches && root.matches(sel)) focusables.push(root);
-    for (const e of Array.from(root.querySelectorAll(sel))) focusables.push(e);
+    // The controls of a component are controls of the page: its open root is read as well.
+    for (const tree of __roots(root)) for (const e of Array.from(tree.querySelectorAll(sel))) {
+      // A frame stays out whatever attribute it carries: what moves in it cannot be seen from here.
+      if (!/^(iframe|frame|object|embed)$/.test(e.localName)) focusables.push(e);
+    }
   }
   // THE REST STATE IS THE UNFOCUSED STATE, and an element focused at load is not at rest. An
   // autofocus field (a login form's username, #184) was photographed with its ring already on,
@@ -972,33 +1051,35 @@ export function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFoc
   // its focused control is exactly what closes a menu or a popover listening on focusout. There
   // the focused element is simply recorded as not at rest, and never accused.
   // (No backticks in this comment: it lives inside a template literal.)
-  const held = document.activeElement;
+  const held = __active();
   const focusedHeld = !!(held && held !== document.body && held !== document.documentElement);
   const blurred = ${scope ? "false" : "true"} && focusedHeld && typeof held.blur === 'function';
+  const giveBack = blurred && __putBack(() => { if (__active() !== held) { try { held.focus({ preventScroll: true }); } catch (_) {} } });
   if (blurred) {
     try { held.blur(); } catch (_) {}
     await __frames();
-    try { for (const a of document.getAnimations ? document.getAnimations() : []) { if (typeof CSSTransition !== 'undefined' && a instanceof CSSTransition) a.finish(); } } catch (_) {}
   }
   // A page that pulls focus straight back (a focus handler, a trap) leaves nothing at rest to
   // compare with: that element is recorded as such, and the check refuses to accuse it.
-  const stillHeld = focusedHeld && document.activeElement === held ? held : null;
+  const stillHeld = focusedHeld && __active() === held ? held : null;
   window.__u11yF = {};
   window.__u11yStops = null; // a walk measures its own state: a journey replays several in one page
   let n = 0;
-  for (const e of focusables) {
-    const proxy = proxyFor(e);
+  // Seen as it is now, or at the instant everything is read at: what is fading in is there too.
+  const shown = new Map(focusables.map((e) => [e, proxyFor(e)]));
+  __still(() => { for (const e of focusables) {
+    const proxy = shown.get(e) || proxyFor(e);
     if (!proxy) continue;
     const key = 'k' + n;
     total++;
     if (n >= ${maxFocusables}) continue; // tagged the cap; keep COUNTING so the caller knows it was cut
     e.setAttribute('data-u11y-f', key);
     proxy.setAttribute('data-u11y-fp', key);
-    const focusedAtRest = !!stillHeld && (stillHeld === e || stillHeld === proxy || e.contains(stillHeld));
-    window.__u11yF[key] = { rest: __drawn(proxy), sel: __sel(proxy), html: __html(proxy), ...(focusedAtRest ? { focusedAtRest: true } : {}) };
+    const focusedAtRest = !!stillHeld && (stillHeld === e || stillHeld === proxy || __within(stillHeld, e));
+    window.__u11yF[key] = { at: proxy, rest: __drawn(proxy), sel: __sel(proxy), html: __html(proxy), ...(focusedAtRest ? { focusedAtRest: true } : {}) };
     n++;
-  }
-  if (blurred && document.activeElement !== held) { try { held.focus({ preventScroll: true }); } catch (_) {} }
+  } });
+  if (giveBack) giveBack();
   return { n: n, total: total };
 })()`;
 }
@@ -1008,37 +1089,43 @@ export function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFoc
 // If so, focus produced no visible indicator.
 
 export const FOCUS_CHECK_PROBE = `(() => { ${PRELUDE} ${FOCUS_PAINT}
-  const e = document.activeElement;
+  const e = __active();
   // FOCUS LEFT THE DOCUMENT — the normal end of a tab ring, and nothing to measure.
   if (!e || e === document.body || e === document.documentElement) return null;
   // A FRAMEWORK'S DEV-TOOLS OVERLAY is not the product (#127): Next's <nextjs-portal> holds a
   // focusable button in its shadow root, and counting it as an untagged stop refused every page
   // captured under a dev server. Not compared, not counted; the walk goes on.
-  if (${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf((e.localName || '').toLowerCase()) >= 0) return { devTools: true, key: '', changed: true, selector: '', html: '' };
+  if (__devTool(e)) return { devTools: true, key: '', changed: true, selector: '', html: '' };
   const key = e.getAttribute && e.getAttribute('data-u11y-f');
   // FOCUS IS ON SOMETHING THE SETUP NEVER TAGGED, which is a different fact entirely and used
   // to be reported as the same one. A skip link revealed only on focus, a widget that moves
   // focus into a node the selector does not match -- Tab crossed it, nothing measured it, and
   // the walk went on to call itself whole. The caller needs to know the ring contained an
-  // element it cannot speak for. (No backticks here: this lives inside a template literal.)
-  if (!key || !window.__u11yF || !window.__u11yF[key]) return { untagged: true, key: '', changed: true, selector: '', html: '' };
+  // element it cannot speak for. A frame and a component whose root is closed are such elements:
+  // Tab moves inside, and all that shows is the box around.
+  // (No backticks here: this lives inside a template literal.)
+  if (!key || !window.__u11yF || !window.__u11yF[key] || __shut(e)) return { untagged: true, key: '', changed: true, selector: __sel(e), html: '' };
   const rec = window.__u11yF[key];
-  const proxy = document.querySelector('[data-u11y-fp="' + key + '"]') || e;
+  const proxy = rec.at && rec.at.isConnected ? rec.at : e;
   // The ring of the control Tab just left may still be fading out beside this one, and its own may
-  // not be drawn yet: neither is the state to compare.
-  try { for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish(); } catch (_) {}
-  const now = __drawn(proxy);
-  const changed = Object.keys(now).filter((k) => now[k] !== rec.rest[k]);
-  // FOCUSED AT LOAD AND NEVER LET GO: the setup could not photograph this element unfocused
-  // (the page pulled focus back, or the pass ran inside an opened dialog), so its « rest » is
-  // its focused look and an unchanged read proves nothing. Unmeasured, never accused (#184).
-  // (No backticks in this comment: it lives inside a template literal.)
-  if (rec.focusedAtRest && !changed.length) return { key: key, changed: true, unmeasured: true, selector: rec.sel, html: rec.html };
-  const out = { key: key, changed: changed.length > 0, selector: rec.sel, html: rec.html };
-  if (!out.changed) out.look = __look(proxy);
-  // A ring drawn outside a box that fills what clips it is in the styles and nowhere on the screen.
-  else if (changed.every((k) => k === 'self') && __ringClipped(proxy, rec.rest.self, now.self)) out.clippedBy = __sel(__ringClipped(proxy, rec.rest.self, now.self));
-  return out;
+  // not be drawn yet: neither is the state to compare, and __still settles both.
+  return __still(() => {
+    const now = __drawn(proxy);
+    const changed = Object.keys(now).filter((k) => now[k] !== rec.rest[k]);
+    // FOCUSED AT LOAD AND NEVER LET GO: the setup could not photograph this element unfocused
+    // (the page pulled focus back, or the pass ran inside an opened dialog), so its « rest » is
+    // its focused look and an unchanged read proves nothing. Unmeasured, never accused (#184).
+    // Nor is one drawn by something only a scroll moves, when nothing else changed.
+    // (No backticks in this comment: it lives inside a template literal.)
+    const moving = Object.values(now).some((v) => /(^|[#@] )moving/.test(v));
+    if (!changed.length && (rec.focusedAtRest || moving)) return { key: key, changed: true, unmeasured: rec.focusedAtRest ? 'held' : 'moving', selector: rec.sel, html: rec.html };
+    const out = { key: key, changed: changed.length > 0, selector: rec.sel, html: rec.html };
+    if (__blank(e)) out.blank = true;
+    if (!out.changed) out.look = __look(proxy);
+    // A ring drawn outside a box that fills what clips it is in the styles and nowhere on the screen.
+    else if (changed.every((k) => k === 'self') && __ringClipped(proxy, rec.rest.self, now.self)) out.clippedBy = __sel(__ringClipped(proxy, rec.rest.self, now.self));
+    return out;
+  });
 })()`;
 
 // 2.4.11 Focus Not Obscured (Minimum) — pass 2', run after the same Tab press as the
@@ -1065,7 +1152,7 @@ export const FOCUS_CHECK_PROBE = `(() => { ${PRELUDE} ${FOCUS_PAINT}
 // point, so "is any part of me on top anywhere?" is answered without guessing at z-index,
 // transforms or stacking contexts — the three things that make a computed-style approach wrong.
 export const FOCUS_OBSCURED_PROBE = `(() => { ${PRELUDE}
-  const e = document.activeElement;
+  const e = __active();
   if (!e || e === document.body || e === document.documentElement) return null;
   const key = e.getAttribute && e.getAttribute('data-u11y-f');
   if (!key) return null;
@@ -1086,21 +1173,27 @@ export const FOCUS_OBSCURED_PROBE = `(() => { ${PRELUDE}
   // being visible, and reading that as occlusion would fail every well-built page.
   let occluder = null;
   for (const [x, y] of pts) {
-    const top = document.elementsFromPoint(x, y)[0];
+    let top = document.elementsFromPoint(x, y)[0];
+    // A component is not what lies on top: what it shows there is.
+    for (let i = 0; top && top.shadowRoot && i < 8; i++) {
+      const deeper = top.shadowRoot.elementsFromPoint(x, y)[0];
+      if (!deeper || deeper === top || deeper.getRootNode() !== top.shadowRoot) break;
+      top = deeper;
+    }
     if (!top) continue;
-    if (top === e || e.contains(top)) return null;      // some part of it is on top → pass
+    if (__within(top, e)) return null;      // some part of it is on top → pass
     if (!occluder) occluder = top;
   }
   if (!occluder) return null;
   // AUTHOR-CREATED OVERLAY, or nothing. Walk up from the occluder looking for the fixed/sticky
   // ancestor that puts it over the page; without one this is ordinary layout, not obscuring.
   let overlay = null;
-  for (let n = occluder; n && n !== document.documentElement; n = n.parentElement) {
+  for (let n = occluder; n && n !== document.documentElement; n = __up(n)) {
     const pos = getComputedStyle(n).position;
     if (pos === 'fixed' || pos === 'sticky') { overlay = n; break; }
   }
-  if (!overlay) return null;
-  if (overlay.contains(e)) return null;                 // it is the component's own container
+  if (!overlay || __devTool(overlay)) return null;
+  if (__within(e, overlay)) return null;                 // it is the component's own container
   return { key: key, selector: __sel(e), html: __html(e), overlay: __sel(overlay) };
 })()`;
 
@@ -1118,7 +1211,7 @@ export const FOCUS_OBSCURED_PROBE = `(() => { ${PRELUDE}
 //   - a link into the page itself, with no shown sibling: a skip link that never appears is 12.7.
 // Each element is measured once: a second visit only returns its id.
 export const FOCUS_STOP_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
-  const e = document.activeElement;
+  const e = __active();
   if (!e || e === document.body || e === document.documentElement) return null;
   const W = window.__u11yStops || (window.__u11yStops = { ids: new WeakMap(), n: 0 });
   if (W.ids.has(e)) return { id: W.ids.get(e) };
@@ -1128,7 +1221,9 @@ export const FOCUS_STOP_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
   const inStack = () => Array.from(e.getClientRects()).slice(0, 3).some((r) => {
     const x = (Math.max(r.left, 0) + Math.min(r.right, window.innerWidth)) / 2;
     const y = (Math.max(r.top, 0) + Math.min(r.bottom, window.innerHeight)) / 2;
-    return document.elementsFromPoint(x, y).some((n) => n === e || e.contains(n));
+    // Asked of the tree it is in: from outside, all of a component answers with its host.
+    const tree = e.getRootNode();
+    return (tree.elementsFromPoint ? tree : document).elementsFromPoint(x, y).some((n) => __within(n, e));
   });
   const drawn = (els) => new Promise((res) => {
     const obs = new IntersectionObserver((list) => {
@@ -1139,18 +1234,19 @@ export const FOCUS_STOP_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
     setTimeout(() => { obs.disconnect(); res(null); }, 500);
   });
   const up = [];
-  for (let n = e; n && n !== document.body && n !== document.documentElement; n = n.parentElement) up.push(n);
+  for (let n = e; n && n !== document.body && n !== document.documentElement; n = __up(n)) if (n.localName !== 'slot') up.push(n);
   const out = { id: id, selector: __sel(e), shown: 'yes', name: (e.getAttribute('aria-label') || e.textContent || e.getAttribute('title') || e.getAttribute('name') || '').replace(/\\s+/g, ' ').trim().slice(0, 60) };
   if (!opaque(e) || !inStack()) {
     // Let whatever the focus set off finish: a skip link sliding in, a carousel following.
-    const running = (document.getAnimations ? document.getAnimations() : []).filter((a) => a.playState === 'running' && a.effect && up.includes(a.effect.target));
+    const running = __anims().filter((a) => a.playState === 'running' && a.effect && up.includes(a.effect.target));
     await Promise.race([Promise.all(running.map((a) => a.finished.catch(() => 0))), new Promise((r) => setTimeout(r, 1000))]);
+    __mine();
     // A smooth scroll may still be on its way: take the same step at once.
     e.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
     await __frames();
-    if (document.activeElement !== e) out.shown = 'unknown';
+    if (__active() !== e) out.shown = 'unknown';
     else if (!opaque(e) || !inStack()) {
-      const twins = up.map((n) => Array.from(n.parentElement.children).filter((s) => s !== n && s.tagName === n.tagName).slice(0, 20));
+      const twins = up.map((n) => Array.from(n.parentNode ? n.parentNode.children : []).filter((s) => s !== n && s.tagName === n.tagName).slice(0, 20));
       const seen = await drawn([e].concat(twins.flat()));
       const point = up.some((n) => { const r = n.getBoundingClientRect(); return r.width <= 1 && r.height <= 1; });
       const s = getComputedStyle(e);
@@ -1170,7 +1266,8 @@ export const FOCUS_STOP_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
   }
   const shut = up.slice(1).find((n) => { const s = getComputedStyle(n); return (n.scrollLeft && s.overflowX === 'hidden') || (n.scrollTop && s.overflowY === 'hidden'); });
   if (shut) out.scrolled = __sel(shut);
-  const mute = e.closest('[aria-hidden="true"]');
+  let mute = e;
+  while (mute && mute.getAttribute('aria-hidden') !== 'true') mute = __up(mute);
   if (mute) out.ariaHidden = __sel(mute);
   return out;
 })()`;
@@ -1304,9 +1401,8 @@ export async function probeFocusRing(
   lang: Lang = "fr",
 ): Promise<FocusRingHits> {
   const { count, capped, total } = readSetup(await page.evaluate(focusSetupExpr(scope, limits.maxFocusables)), limits);
-  // A page with nothing focusable has no ring to cross — the walk is vacuously whole, and
-  // saying otherwise would withhold a conformity the page has earned.
-  if (!count) return { visible: [], obscured: [], unsure: [], tabStops: [], complete: true };
+  // Nothing tagged in an opened dialog: there is no ring in there to cross.
+  if (!count && scope) return { visible: [], obscured: [], unsure: [], tabStops: [], complete: true };
   const hits: ProbeHit[] = [];
   const unsure: UnsureMeasure[] = [];
   const obscured: ProbeHit[] = [];
@@ -1319,7 +1415,8 @@ export async function probeFocusRing(
   // else sets one.
   let cutShort: string | undefined = `the walk spent its ${limit} Tab presses without the ring ever closing, so the tail of it was never reached`;
   let untagged = 0;
-  let unmeasured = 0;
+  let outside = "";
+  const unmeasured = { held: 0, moving: 0 };
   for (let i = 0; i < limit; i++) {
     // A tab ring of 130 elements is two round-trips each on a loaded CI runner. Stopping at
     // the deadline costs the tail of the ring, which `runLiveProbes` then records.
@@ -1335,11 +1432,21 @@ export async function probeFocusRing(
       html: string;
       untagged?: boolean;
       devTools?: boolean;
-      unmeasured?: boolean;
+      unmeasured?: "held" | "moving";
       look?: string;
       clippedBy?: string;
+      blank?: boolean;
     } | null;
-    if (!r || r.devTools) continue;
+    if (typeof r?.key !== "string") {
+      // Nothing was tagged and Tab stops nowhere: the page has no ring, and that is a whole measure.
+      // Pressed all the same, because a page whose only control is in a frame tags nothing either.
+      if (!count) {
+        cutShort = undefined;
+        break;
+      }
+      continue;
+    }
+    if (r.devTools) continue;
     // Third question on the same element, asked of the untagged ones too: the tagging pass leaves
     // out what is transparent, which is how some sliders hide the slides that are not shown.
     let hidden = false;
@@ -1353,6 +1460,11 @@ export async function probeFocusRing(
     // focus is exactly the control this criterion is about.
     if (r.untagged) {
       untagged++;
+      outside ||= r.selector;
+      if (!count) {
+        cutShort = undefined; // said below, and there is nothing else to walk to
+        break;
+      }
       continue;
     }
     // STAYING PUT IS NOT WRAPPING ROUND, and reading it as such ended this walk early.
@@ -1367,15 +1479,22 @@ export async function probeFocusRing(
     //
     // A wrap is returning to a key seen EARLIER in the walk. Being on the key we were already
     // on is the control eating a keystroke, and the loop's own `limit` still bounds it.
-    if (r.key === prevKey) continue;
+    if (r.key === prevKey) {
+      // Unless nothing can be read in it: Tab may be going through what a closed root holds.
+      if (r.blank) {
+        untagged++;
+        outside ||= r.selector;
+      }
+      continue;
+    }
     if (seen.has(r.key)) {
       cutShort = undefined; // wrapped around the tab ring — the ring is closed, the walk is whole
       break;
     }
     seen.add(r.key);
     prevKey = r.key;
-    // Focused at load and never let go (FOCUS_CHECK_PROBE): crossed, but not compared.
-    if (r.unmeasured) unmeasured++;
+    // Crossed, but nothing sound to compare it with (FOCUS_CHECK_PROBE).
+    if (r.unmeasured) unmeasured[r.unmeasured]++;
     // Nothing shows the element itself: that is the order of focus to repair (tabStops, 12.8), and
     // saying its ring is missing would send somebody to draw one out of sight. It clears nothing.
     const { selector, html } = r;
@@ -1412,10 +1531,12 @@ export async function probeFocusRing(
     cappedRing(capped, limits, total) ??
     cutShort ??
     (untagged > 0
-      ? `Tab crossed ${untagged} element(s) the tagging pass never matched — a control focusable in the browser but not by this selector (a skip link revealed on focus, a widget moving focus into an untagged node). They were never compared, so this page is not cleared`
-      : unmeasured > 0
-        ? `${unmeasured} element(s) held focus from page load and could not be photographed unfocused (the page pulled focus straight back), so their focus indicator was never compared and this page is not cleared`
-        : undefined);
+      ? `Tab crossed ${untagged} element(s) the tagging pass never matched${outside ? ` (first: ${outside})` : ""} — what a frame or a closed shadow root holds, or a control focusable in the browser but not by this selector (a skip link revealed on focus, a widget moving focus into an untagged node). They were never compared, so this page is not cleared`
+      : unmeasured.held > 0
+        ? `${unmeasured.held} element(s) held focus from page load and could not be photographed unfocused (the page pulled focus straight back), so their focus indicator was never compared and this page is not cleared`
+        : unmeasured.moving > 0
+          ? `${unmeasured.moving} element(s) are drawn by an animation that follows the scroll, which cannot be held still, and nothing else in them changed with the focus: whether they show it was not measured`
+          : undefined);
   return { visible: hits, obscured, unsure, tabStops: [...tabStops.values()], complete: !why, ...(why ? { why } : {}) };
 }
 
@@ -1477,10 +1598,11 @@ function tabPressBudget(count: number, limits: ProbeLimits): number {
 // in the same list share one, so a walk that compared them would report a trap on a page whose
 // focus was moving perfectly well. Untagged means « cannot accuse ».
 export const FOCUS_WHERE_PROBE = `(() => { ${PRELUDE}
-  const e = document.activeElement;
+  const e = __active();
   if (!e || e === document.body || e === document.documentElement) return null;
-  if (${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf((e.localName || '').toLowerCase()) >= 0) return null; // dev tooling, not the product (#127)
-  const key = e.getAttribute && e.getAttribute('data-u11y-f');
+  if (__devTool(e)) return null; // dev tooling, not the product (#127)
+  // Behind a closed root Tab moves and its host does not: nothing to hold against it.
+  const key = !__shut(e) && !__blank(e) && e.getAttribute && e.getAttribute('data-u11y-f');
   const stops = ${JSON.stringify(NATIVE_SEGMENT_STOPS)};
   const type = e.tagName === 'INPUT' ? (e.getAttribute('type') || 'text').toLowerCase() : '';
   // The only stop of an open modal dialog: Tab has nowhere else to go, as on a page with one control.
@@ -1516,10 +1638,6 @@ export interface KeyboardTrapWalk extends RingCoverage {
 
 export async function probeKeyboardTrapRing(page: Any, limits: ProbeLimits = PROBE_DEFAULTS, deadline?: ProbeDeadline): Promise<KeyboardTrapWalk> {
   const { count, capped } = readSetup(await page.evaluate(focusSetupExpr("", limits.maxFocusables)), limits);
-  // One focusable cannot be a trap: Tab has nowhere else to go, and that is the page's shape
-  // rather than a cage. Zero cannot either. Either way the question is settled for this page,
-  // so the walk is complete rather than skipped.
-  if (!count || count < 2) return { hits: [], complete: true };
   const hits: ProbeHit[] = [];
   const seen = new Set<string>();
   const confirmPresses = 2;
@@ -1533,7 +1651,8 @@ export async function probeKeyboardTrapRing(page: Any, limits: ProbeLimits = PRO
       break;
     }
     await page.keyboard.press("Tab");
-    const now = (await page.evaluate(FOCUS_WHERE_PROBE)) as Where | null;
+    const at = (await page.evaluate(FOCUS_WHERE_PROBE)) as Where | null;
+    const now = typeof at?.key === "string" ? at : null;
     // Focus left the page. The ring ended the way it should; nothing to report and nothing
     // left to walk.
     if (!now) {
@@ -1541,7 +1660,9 @@ export async function probeKeyboardTrapRing(page: Any, limits: ProbeLimits = PRO
       break;
     }
     if (prev?.tagged && now.tagged && now.key === prev.key) {
-      if (now.alone) {
+      // One control cannot be a trap: Tab has nowhere else to go, and that is the page's shape
+      // rather than a cage.
+      if (now.alone || (count < 2 && seen.size < 2)) {
         cutShort = undefined; // a whole ring of one
         break;
       }
@@ -1602,7 +1723,10 @@ export async function probeKeyboardTrapRing(page: Any, limits: ProbeLimits = PRO
     }
     prev = now;
   }
-  if (cutShort && seen.size >= count) cutShort = undefined;
+  // Not when it stopped in something that cannot be looked into: whether Tab comes out of a frame
+  // or of a closed shadow root is then what nobody saw.
+  if (cutShort && prev && !prev.tagged) cutShort = `${cutShort} — the focus was last seen in ${prev.selector}, which cannot be looked into`;
+  else if (cutShort && seen.size >= count) cutShort = undefined;
   const why = cappedRing(capped, limits) ?? cutShort;
   return { hits, complete: !why, ...(why ? { why } : {}) };
 }
@@ -1728,8 +1852,9 @@ export interface StressOptions {
   /** The language the losses are worded in (French by default, as every `detail` here). */
   lang?: Lang;
   deadline?: ProbeDeadline;
-  /** Open again the dialog a stress has closed; false when nobody can. */
-  reopen?: () => Promise<boolean>;
+  /** Open again the dialog a stress has closed; false when nobody can. Given the page to do it on,
+   *  which answers for as long as the measure has time left. */
+  reopen?: (page: Any) => Promise<boolean>;
   /** Called under the stress, once it is measured: the moment to take the picture. */
   shot?: (file: StressShot) => Promise<void>;
 }
@@ -1771,7 +1896,7 @@ async function keepState(page: Any, stress: string, opts: StressOptions): Promis
     return Array.isArray(gone) ? gone : [];
   };
   const gone = await closed();
-  if (!gone.length || (!opts.deadline?.out() && (await opts.reopen?.()))) return undefined;
+  if (!gone.length || (!opts.deadline?.out() && (await opts.reopen?.(page)))) return undefined;
   return `${gone.join(", ")} closed under the stress (${stress}) and could not be opened again: what it holds was not measured`;
 }
 
@@ -1785,7 +1910,7 @@ export async function probeReflow(
 ): Promise<Losses & { reflow: ReflowMeasure }> {
   const { width, restore } = size;
   // A window that closes whenever the size changes was closed by the zoom measured before this.
-  await opts.reopen?.().catch(() => undefined);
+  await opts.reopen?.(page).catch(() => undefined);
   const base = (await page.evaluate(LOSS_BASELINE_STEP)) as { vertical?: number } | undefined;
   try {
     await page.setViewportSize({ width, height: restore.height });
@@ -1832,10 +1957,10 @@ export async function probeZoom(
 ): Promise<Losses & { zoom: ZoomMeasure }> {
   // The text alone. The first probe sees what is covered and what a box clips; the second, all the rest.
   await page.evaluate(LOSS_BASELINE_STEP);
-  const hits = ((await page.evaluate(REFLOW_ZOOM_PROBE)) as ProbeHit[] | undefined) ?? [];
   let text: Losses;
   let fixed = 0;
   try {
+    const hits = ((await page.evaluate(REFLOW_ZOOM_PROBE)) as ProbeHit[] | undefined) ?? [];
     fixed = Number(await page.evaluate(ZOOM_TEXT_STEP)) || 0;
     const found = await readLosses(page, "1.4.4", "zoom-text", lossExpr({ values: true }), opts);
     text = { ...found, lost: mergeLosses(hits, found.lost) };
@@ -1907,6 +2032,24 @@ export async function probeTextSpacing(page: Any, opts: StressOptions = {}): Pro
 /** RGAA 10.11.2: the height at which text read from top to bottom is asked about. */
 const VERTICAL_HEIGHT = 256;
 
+/** How long the page is given to be put back once a measure is over. */
+const PUT_BACK_MS = 1_000;
+
+/** THE PAGE, LENT TO ONE MEASURE. A measure that ran out of time cannot be stopped: it wakes up later
+ *  and goes on with what it had to do, resizing the window under the test that came next. The page it
+ *  holds no longer answers then, and nothing it asks for is done. */
+function lend(page: Any, live: () => boolean): Any {
+  return new Proxy(page, {
+    get(target, name) {
+      const value = Reflect.get(target, name, target);
+      if (typeof value === "function") {
+        return (...args: unknown[]) => (live() ? value.apply(target, args) : Promise.reject(new Error("this measure had run out of time")));
+      }
+      return (name === "keyboard" || name === "mouse") && value ? lend(value, live) : value;
+    },
+  });
+}
+
 export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Promise<LiveProbeResult> {
   const limits: ProbeLimits = { ...PROBE_DEFAULTS, ...opts.limits };
   const only = opts.only?.length ? new Set(opts.only) : null;
@@ -1935,14 +2078,35 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
   const skip = (sc: string, why: string): void => {
     out.skipped?.push({ sc, why });
   };
+  /** The page as it was before the measure of this criterion: its window first, then what the page
+   *  itself holds. */
+  const putBack = async (sc: string): Promise<void> => {
+    let live = true;
+    const lent = lend(page, () => live);
+    const steps = [END_PROBE_STEP];
+    if (sc === "1.4.4") steps.push(ZOOM_TEXT_UNDO_STEP);
+    if (sc === "1.4.12") steps.push(REMOVE_TEXT_SPACING_STEP);
+    if (["1.4.4", "1.4.10", "1.4.12"].includes(sc)) steps.push(LOSS_UNDO_STEP);
+    const work = (async () => {
+      if (canResize && (sc === "1.4.4" || sc === "1.4.10")) await lent.setViewportSize(restore).catch(() => {});
+      for (const step of steps) await lent.evaluate(step).catch(() => {});
+    })().catch(() => {});
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([work, new Promise((resolve) => (timer = setTimeout(resolve, PUT_BACK_MS)))]);
+    clearTimeout(timer);
+    live = false;
+  };
   /** Run one probe, and NEVER wait longer than the budget allows.
    *
    *  The timeout handed to `page.hover` is the polite ask; this is the guarantee. A page
    *  object is whatever the caller's runtime hands us — a Playwright `Page`, a Cypress shim,
    *  a home-made harness — and one that ignores the option would otherwise hang this pass and
    *  the test around it. The cut promise keeps running in the background where we cannot
-   *  cancel it; its rejection is absorbed so it can never surface as an unhandled one. */
-  const bounded = async <T>(sc: string, run: () => Promise<T>): Promise<T | null> => {
+   *  cancel it: the page it was lent stops answering, and its rejection is absorbed.
+   *
+   *  Cut or failed, the page is put back here, by a step that has a time of its own: the measure
+   *  can no longer do it, and the next one would be measuring what it left. */
+  const bounded = async <T>(sc: string, run: (page: Any, stress: StressOptions) => Promise<T>): Promise<T | null> => {
     if (deadline.out()) {
       skip(sc, `the probe budget of ${limits.budgetMs}ms was already spent when this criterion came up`);
       return null;
@@ -1950,24 +2114,32 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
     let timer: ReturnType<typeof setTimeout> | undefined;
     const CUT = Symbol("cut");
     const started = Date.now();
+    let live = true;
+    const lent = lend(page, () => live);
+    const shot = opts.shot;
+    const work = run(lent, { lang: opts.lang, deadline, reopen: opts.reopen, ...(shot ? { shot: async (file) => (live ? shot(file) : undefined) } : {}) });
+    work.catch(() => {});
     try {
       const raced = await Promise.race([
-        run().catch((e: unknown) => {
-          throw e;
-        }),
+        work,
         new Promise<typeof CUT>((resolve) => {
           timer = setTimeout(() => resolve(CUT), Math.max(1, deadline.left()));
         }),
       ]);
       if (raced === CUT) {
+        live = false;
+        await putBack(sc);
         skip(sc, `the probe budget of ${limits.budgetMs}ms ran out after ${Date.now() - started}ms — this measurement did not complete`);
         return null;
       }
       return raced as T;
     } catch (e: unknown) {
+      live = false;
+      await putBack(sc);
       skip(sc, String((e as Error)?.message ?? e).slice(0, 160));
       return null;
     } finally {
+      live = false;
       if (timer) clearTimeout(timer);
     }
   };
@@ -1987,11 +2159,8 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
   // Each probe is guarded on its own: one that throws — or outlives the budget — costs its
   // criterion, never the others and never the caller's test.
   if (want("1.4.4")) {
-    const r = await bounded("1.4.4", () => probeZoom(page, canResize ? restore : null, { lang: opts.lang, deadline, reopen: opts.reopen, shot: opts.shot }));
-    if (!r) {
-      await page.evaluate(ZOOM_TEXT_UNDO_STEP).catch(() => {});
-      if (canResize) await page.setViewportSize(restore).catch(() => {});
-    } else {
+    const r = await bounded("1.4.4", (lent, stress) => probeZoom(lent, canResize ? restore : null, stress));
+    if (r) {
       out.reflowZoom = r.lost;
       out.zoom = r.zoom;
       if (r.unsure.length) out.unsure = [...(out.unsure ?? []), ...r.unsure];
@@ -2000,13 +2169,8 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
     }
   }
   if (want("1.4.10") && canResize) {
-    const r = await bounded("1.4.10", () =>
-      probeReflow(page, { width: limits.reflowWidth, restore }, { lang: opts.lang, deadline, reopen: opts.reopen, shot: opts.shot }),
-    );
-    // Cut short, the probe has not put the window back yet, and the caller's next assertion must
-    // not be measuring a 320px page.
-    if (!r) await page.setViewportSize(restore).catch(() => {});
-    else {
+    const r = await bounded("1.4.10", (lent, stress) => probeReflow(lent, { width: limits.reflowWidth, restore }, stress));
+    if (r) {
       // A repository may tune the width; the criterion asks about 320px, so say when it was not.
       out.reflow = limits.reflowWidth === PROBE_DEFAULTS.reflowWidth ? r.reflow : { ...r.reflow, width: limits.reflowWidth };
       if (r.lost.length) out.reflowLost = r.lost;
@@ -2016,11 +2180,8 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
     }
   }
   if (want("1.4.12") && canStyle) {
-    const r = await bounded("1.4.12", () => probeTextSpacing(page, { lang: opts.lang, deadline, reopen: opts.reopen, shot: opts.shot }));
-    // Cut short, the probe has not taken its stylesheet away yet: left behind, it would change every
-    // measurement made after this one.
-    if (!r) await page.evaluate(REMOVE_TEXT_SPACING_STEP).catch(() => {});
-    else {
+    const r = await bounded("1.4.12", (lent, stress) => probeTextSpacing(lent, stress));
+    if (r) {
       out.textSpacing = r.lost;
       if (r.unsure.length) out.unsure = [...(out.unsure ?? []), ...r.unsure];
       if (r.why) skip("1.4.12", r.why);
@@ -2033,7 +2194,7 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
   // `probed` records them separately: a run that reached the deadline mid-ring must not claim
   // to have measured either one for the whole page.
   if ((want("2.4.7") || want("2.4.11")) && canType) {
-    const r = await bounded("2.4.7", () => probeFocusRing(page, "", limits, deadline, opts.lang));
+    const r = await bounded("2.4.7", (lent) => probeFocusRing(lent, "", limits, deadline, opts.lang));
     if (r) {
       out.focusVisible = r.visible;
       out.focusObscured = r.obscured;
@@ -2056,7 +2217,7 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
   // `probeFocusVisible` has just laid down, so on the common path it costs the walk and not the
   // setup.
   if (want("2.1.2") && canType) {
-    const r = await bounded("2.1.2", () => probeKeyboardTrapRing(page, limits, deadline));
+    const r = await bounded("2.1.2", (lent) => probeKeyboardTrapRing(lent, limits, deadline));
     if (r) {
       out.keyboardTrap = r.hits;
       if (r.complete) out.probed.push("2.1.2");
@@ -2064,7 +2225,7 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
     }
   }
   if (want("1.4.13") && canHover && canType) {
-    const r = await bounded("1.4.13", () => probeHoverWalk(page, limits, deadline));
+    const r = await bounded("1.4.13", (lent) => probeHoverWalk(lent, limits, deadline));
     if (r) {
       out.hover = r.hits;
       if (r.complete) out.probed.push("1.4.13");
@@ -2078,7 +2239,7 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
   // budget and nothing else.
   if (want("4.1.3") && opts.liveRegion) {
     const clicks = typeof opts.liveRegion === "object" && opts.liveRegion.clicks === true;
-    const r = await bounded("4.1.3", () => probeLiveRegion(page, opts.lang ?? "fr", clicks));
+    const r = await bounded("4.1.3", (lent) => probeLiveRegion(lent, opts.lang ?? "fr", clicks));
     if (r) {
       out.liveRegion = r.hits;
       if (r.complete) out.probed.push("4.1.3");
@@ -2161,7 +2322,7 @@ export function liveRegionExpr(detail: string, allowClicks: boolean): string {
   for (const b of Array.from(document.querySelectorAll('button[type="button"]'))) {
     if (!b.disabled && __vis(b)) untried += 1;
   }`;
-  return `(async () => { ${PRELUDE}
+  return `(async () => { ${PRELUDE} ${FRAMES}
   const isLive = (node) => {
     let el = node && node.nodeType === 1 ? node : (node ? node.parentElement : null);
     while (el && el !== document.documentElement) {
@@ -2178,7 +2339,7 @@ export function liveRegionExpr(detail: string, allowClicks: boolean): string {
   const records = [];
   const obs = new MutationObserver((muts) => { for (const m of muts) records.push(m); });
   obs.observe(document.body, { subtree: true, childList: true, characterData: true });
-  const settle = () => new Promise((r) => setTimeout(r, 40));
+  const settle = () => new Promise((r) => setTimeout(r, 40)).then(() => { try { __mine(); } catch (e) { obs.disconnect(); throw e; } });
   const drain = () => {
     for (const m of records.splice(0)) {
       const targets = m.type === 'characterData' ? [m.target] : Array.from(m.addedNodes);
@@ -2215,14 +2376,15 @@ export function liveRegionExpr(detail: string, allowClicks: boolean): string {
         for (const r of Array.from(form.querySelectorAll('input[type="radio"]'))) { if (r.name === t.name && r.checked) { group = r; break; } }
       } catch (_) {}
     }
+    const back = __putBack(() => { try {
+      if (group) { if (!group.checked) { group.checked = true; group.dispatchEvent(new Event('change', { bubbles: true })); } }
+      else if (t.checked !== prev) { t.checked = prev; t.dispatchEvent(new Event('change', { bubbles: true })); }
+    } catch (_) {} });
     try { t.click(); } catch (_) {}
     await settle();
     if (location.href !== before) { obs.disconnect(); return { hits: hits, untried: untried, navigated: true }; }
     drain();
-    try {
-      if (group) { if (!group.checked) { group.checked = true; group.dispatchEvent(new Event('change', { bubbles: true })); } }
-      else if (t.checked !== prev) { t.checked = prev; t.dispatchEvent(new Event('change', { bubbles: true })); }
-    } catch (_) {}
+    back();
     count++;
   }
   // fill text inputs, then restore
@@ -2231,11 +2393,12 @@ export function liveRegionExpr(detail: string, allowClicks: boolean): string {
     if (inp.disabled || inp.readOnly || !__vis(inp)) continue;
     const before = location.href;
     const prev = inp.value == null ? '' : String(inp.value);
+    const back = __putBack(() => { try { inp.value = prev; inp.dispatchEvent(new Event('input', { bubbles: true })); } catch (_) {} });
     try { inp.value = 'test 123'; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); } catch (_) {}
     await settle();
     if (location.href !== before) { obs.disconnect(); return { hits: hits, untried: untried, navigated: true }; }
     drain();
-    try { inp.value = prev; inp.dispatchEvent(new Event('input', { bubbles: true })); } catch (_) {}
+    back();
     count++;
   }
   obs.disconnect();

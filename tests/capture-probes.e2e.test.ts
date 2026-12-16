@@ -278,3 +278,171 @@ describe("the focus the keyboard gives (#260)", () => {
     expect(r.skipped).toMatchObject([{ sc: "2.4.7", why: expect.stringMatching(/at 2 focusable elements.*of the 3 this page shows/) }]);
   });
 });
+
+// What moves by itself, what a component keeps in its root, and what a probe leaves behind: the
+// measure has to say what the browser drew, and to say so when it could not look.
+describe("the focus of what moves, and of what a component holds", () => {
+  const MOVES = `<style>
+    @keyframes tourne { from { transform: rotate(0deg) } to { transform: rotate(360deg) } }
+    @keyframes bat { from { background-color: #fff } to { background-color: #036 } }
+    @keyframes arrive { from { opacity: 0; transform: translateY(20px) } to { opacity: 1; transform: none } }
+    @keyframes couvre { from { outline: 3px solid #fff } to { outline: 3px solid #eee } }
+    @keyframes suit { from { opacity: .9 } to { opacity: 1 } }
+    button { outline: none }
+    .bat { animation: bat .3s linear infinite } .tourne::before { content: '*'; display: inline-block; animation: tourne .4s linear infinite }
+    .anneau:focus { outline: 3px solid #036 } .arrive { animation: arrive 3s both } .eveil:focus { animation: bat .3s linear infinite }
+    .couvre { animation: couvre .3s linear infinite } .couvre:focus { outline: 3px solid #036 }
+    .defile { animation: suit linear both; animation-timeline: scroll() }
+  </style>`;
+  const ring = (body: string, opts: { only?: string[]; before?: string; maxFocusables?: number } = {}) =>
+    onPage(page(body, MOVES), async (p: any) => {
+      if (opts.before) await p.evaluate(opts.before);
+      return runLiveProbes(p, { only: opts.only ?? ["2.4.7"], lang: "en" });
+    });
+  const at = (hits: { selector: string }[] | undefined) => (hits ?? []).map((h) => h.selector);
+  const open = (host: string, html: string, mode = "open") =>
+    `<script>document.querySelector('${host}').attachShadow({ mode: '${mode}' }).innerHTML = ${JSON.stringify(html)};</script>`;
+
+  it("sees the ring of a control that is animated for another reason", async () => {
+    if (!browser) return;
+    const r = await ring(
+      `<button class="bat anneau">Un</button><button class="tourne anneau">Deux</button><button class="arrive anneau">Trois</button><button class="eveil">Quatre</button>`,
+    );
+    expect([at(r.focusVisible), r.unsure ?? [], r.probed]).toEqual([[], [], ["2.4.7"]]);
+  });
+
+  it("still finds an animated control that shows nothing, or whose animation draws over its ring", async () => {
+    if (!browser) return;
+    const r = await ring(
+      `<button id="a" class="bat">Un</button><button id="b" class="tourne">Deux</button><button id="c" class="arrive">Trois</button><button id="d" class="couvre">Quatre</button>`,
+    );
+    expect([at(r.focusVisible), r.probed]).toEqual([["button#a", "button#b", "button#c", "button#d"], ["2.4.7"]]);
+  });
+
+  it("accuses nothing of what only a scroll moves, unless its ring is seen", async () => {
+    if (!browser) return;
+    const long = `<div style="height:3000px"></div>`;
+    const r = await ring(`<button class="defile">Un</button>${long}`);
+    expect([at(r.focusVisible), r.probed]).toEqual([[], []]);
+    expect(r.skipped).toMatchObject([{ sc: "2.4.7", why: expect.stringMatching(/follows the scroll.*not measured/) }]);
+  });
+
+  it("leaves every animation where it was", async () => {
+    if (!browser) return;
+    const left = await onPage(page(`<button class="bat">Un</button><button class="arrive">Deux</button>`, MOVES), async (p: any) => {
+      await p.evaluate(
+        "window.ended = []; document.addEventListener('animationend', (e) => ended.push(e.animationName)); document.getAnimations().forEach((a) => a.finished.then(() => ended.push('finished')))",
+      );
+      await runLiveProbes(p, { only: ["2.4.7"] });
+      return p.evaluate("[ended, document.getAnimations().map((a) => a.animationName + ' ' + a.playState)]");
+    });
+    expect(left).toEqual([[], ["bat running", "arrive running"]]);
+  });
+
+  it("measures the controls a component keeps in its open root, and names where they are", async () => {
+    if (!browser) return;
+    const r = await ring(
+      `<a href="/a" class="anneau">Lien</a><x-carte></x-carte>${open("x-carte", `<style>button{outline:none}.vu:focus{outline:3px solid #036}</style><button id="nu">Un</button><button class="vu">Deux</button>`)}`,
+    );
+    expect([at(r.focusVisible), r.probed]).toEqual([["x-carte >>> button#nu"], ["2.4.7"]]);
+    expect(at(r.tabStops)).toEqual(["a.anneau", "x-carte >>> button#nu", "x-carte >>> button.vu"]);
+  });
+
+  it("finds the indicator a component draws around what is put in its slot", async () => {
+    if (!browser) return;
+    const r = await ring(
+      `<x-champ><button>Un</button></x-champ>${open("x-champ", `<style>.cadre:focus-within{outline:3px solid #036}</style><div class="cadre"><span><slot></slot></span></div>`)}`,
+    );
+    expect([at(r.focusVisible), r.probed]).toEqual([[], ["2.4.7"]]);
+  });
+
+  it("finds a trap and a covered control in an open root", async () => {
+    if (!browser) return;
+    const trap = await ring(
+      `<a href="/a">Lien</a><x-piege></x-piege><a href="/b">Suite</a>${open("x-piege", `<input id="t" aria-label="Code"><button>Ok</button>`)}`,
+      {
+        only: ["2.1.2"],
+        before: "document.querySelector('x-piege').shadowRoot.getElementById('t').addEventListener('keydown', (e) => e.key === 'Tab' && e.preventDefault())",
+      },
+    );
+    expect(at(trap.keyboardTrap)).toEqual(["x-piege >>> input#t"]);
+    const under = await ring(
+      `<x-menu style="position:absolute;top:10px;left:10px"></x-menu><div id="bar" style="position:fixed;inset:0 0 auto 0;height:200px;background:#fff"></div>${open("x-menu", `<button id="b">Ouvrir</button>`)}`,
+      { only: ["2.4.11"] },
+    );
+    expect(under.focusObscured).toMatchObject([{ selector: "x-menu >>> button#b", detail: expect.stringContaining("div#bar") }]);
+  });
+
+  it("clears no ring that goes through a closed root or a frame, whatever else the page holds", async () => {
+    if (!browser) return;
+    const frame = `<iframe title="Plan" srcdoc="<button>Dedans</button>"></iframe>`;
+    const shut = `<x-clos></x-clos>${open("x-clos", "<button>Un</button><button>Deux</button>", "closed")}`;
+    for (const [name, body] of Object.entries({
+      frame,
+      shut,
+      tabbed: shut.replace("<x-clos>", `<x-clos tabindex="0" class="anneau">`),
+      both: `<button class="anneau">Un</button>${frame}`,
+    })) {
+      const r = await ring(body, { only: ["2.4.7", "2.1.2"] });
+      expect([name, r.probed.includes("2.4.7")]).toEqual([name, false]);
+      expect(r.skipped!.find((s) => s.sc === "2.4.7")!.why, name).toMatch(/never matched \(first: (iframe|x-clos)/);
+      expect(r.keyboardTrap, `${name}: what cannot be seen is accused of nothing`).toEqual([]);
+    }
+  });
+
+  it("calls whole the ring of a page where Tab stops nowhere", async () => {
+    if (!browser) return;
+    const r = await ring(`<h1>Mentions</h1><p>Du texte, et rien d'autre.</p>`, { only: ["2.4.7", "2.4.11", "2.1.2"] });
+    expect([r.probed, r.skipped]).toEqual([["2.4.7", "2.4.11", "2.1.2"], []]);
+  });
+});
+
+describe("the text at 200 %, whatever the size the page gives its root", () => {
+  const LIRE = `<p id="cadre" style="margin:0;width:15em;height:1.3em;line-height:1.2;overflow:hidden;font-size:1em">Un texte tout juste entier</p>`;
+  const size = "(() => { const s = window.sizes; return [Math.max(...s), document.documentElement.getAttribute('style')]; })()";
+  const zoom = (head: string, attr = "") =>
+    onPage(`<!doctype html><html lang="fr"${attr}><head><title>Essai</title><style>${head}</style></head><body>${LIRE}</body></html>`, async (p: any) => {
+      await p.evaluate(
+        "window.sizes = []; new ResizeObserver(() => sizes.push(parseFloat(getComputedStyle(document.documentElement).fontSize))).observe(document.getElementById('cadre'))",
+      );
+      const before = await p.evaluate("parseFloat(getComputedStyle(document.documentElement).fontSize)");
+      const r = await runLiveProbes(p, { only: ["1.4.4"] });
+      const [max, style] = await p.evaluate(size);
+      return { factor: max / before, style, fixed: r.zoom!.text.fixed, probed: r.probed };
+    });
+
+  it("doubles it, and gives the root back its attribute", async () => {
+    if (!browser) return;
+    const twice = { factor: 2, style: null, fixed: 0, probed: ["1.4.4"] };
+    expect(await zoom("")).toEqual(twice);
+    expect(await zoom("html{font-size:62.5%}")).toEqual(twice);
+    expect(await zoom("html{font-size:20px !important}")).toEqual(twice);
+    expect(await zoom("html{transition:font-size 5s}")).toEqual(twice);
+    expect(await zoom("", ` style="color: rgb(0, 0, 0);  font-size:18px"`)).toEqual({ ...twice, style: "color: rgb(0, 0, 0);  font-size:18px" });
+    expect(await zoom("", ` style=""`)).toEqual({ ...twice, style: "" });
+  });
+});
+
+describe("a probe whose time is over, in a real page", () => {
+  it("puts back the field it was filling, and goes no further", async () => {
+    if (!browser) return;
+    const after = await onPage(
+      page(`<label>Nom <input type="text" id="a" value="Avant"></label><label>Ville <input type="text" id="b" value="Aussi"></label>`),
+      async (p: any) => {
+        await p.evaluate(
+          "window.writes = []; for (const e of document.querySelectorAll('input')) e.addEventListener('input', () => writes.push(e.id + '=' + e.value))",
+        );
+        const r = await runLiveProbes(p, { only: ["4.1.3"], liveRegion: true, limits: { budgetMs: 20 } });
+        const then = await p.evaluate("writes.length");
+        await p.waitForTimeout(300);
+        return {
+          probed: r.probed,
+          values: await p.evaluate("[a.value, b.value]"),
+          later: (await p.evaluate("writes.length")) - then,
+          last: await p.evaluate("writes.at(-1)"),
+        };
+      },
+    );
+    expect(after).toEqual({ probed: [], values: ["Avant", "Aussi"], later: 0, last: "a=Avant" });
+  });
+});

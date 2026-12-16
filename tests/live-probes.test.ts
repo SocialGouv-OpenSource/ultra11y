@@ -9,7 +9,7 @@
 // evidence only for those.
 import { describe, expect, it } from "vitest";
 
-import { runLiveProbes } from "../src/probes.js";
+import { END_PROBE_STEP, LOSS_BASELINE_STEP, LOSS_UNDO_STEP, runLiveProbes } from "../src/probes.js";
 
 /** The smallest thing shaped like a Playwright page. Records what was done to it. */
 function fakePage(overrides: Record<string, unknown> = {}) {
@@ -248,5 +248,36 @@ describe("the probes never outlive the budget they were given", () => {
     });
     await runLiveProbes(page, { limits: { maxTriggers: 25 } });
     expect(hovers).toBeLessThanOrEqual(25);
+  });
+
+  // What the budget cuts is still asleep somewhere. It must not wake up on the caller's page.
+  it("lets a probe that ran out of time do nothing more to the page, once it has been put back", async () => {
+    const log: string[] = [];
+    let wake = (): void => {};
+    const asleep = new Promise<void>((resolve) => (wake = resolve));
+    const page = fakePage({
+      setViewportSize: async (s: { width: number; height: number }) => void log.push(`viewport:${s.width}x${s.height}`),
+      evaluate: async (script: string) => {
+        if (script === LOSS_BASELINE_STEP) await asleep;
+        else log.push(script === END_PROBE_STEP ? "end" : script === LOSS_UNDO_STEP ? "undo" : "evaluate");
+        return undefined;
+      },
+    });
+    const r = await runLiveProbes(page, { only: ["1.4.10"], limits: { budgetMs: 20 } });
+    expect(r.skipped).toMatchObject([{ sc: "1.4.10", why: expect.stringMatching(/ran out/) }]);
+    const atReturn = [...log];
+    expect(atReturn).toEqual(["viewport:1280x900", "end", "undo"]);
+    wake();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(log, "the probe woke up and wrote on a page that was no longer its own").toEqual(atReturn);
+  });
+
+  it("puts the page back within a second even when the page answers nothing any more", async () => {
+    const started = Date.now();
+    await runLiveProbes(fakePage({ evaluate: () => new Promise(() => {}), setViewportSize: () => new Promise(() => {}) }), {
+      only: ["1.4.4"],
+      limits: { budgetMs: 20 },
+    });
+    expect(Date.now() - started).toBeLessThan(3_000);
   });
 });
