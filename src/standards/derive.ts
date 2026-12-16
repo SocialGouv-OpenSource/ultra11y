@@ -515,7 +515,8 @@ export function derivePackResults(audit: AuditResult, packKey: string, pageId?: 
         status: measured.status === "NC" ? "NC" : "manual",
         ...(decided.justification ? { justification: decided.justification } : {}),
         ...refused,
-        ...ruler(decided),
+        // An auditor who abstained did not rule the non-conformity that stands: nobody signs it for them.
+        ...(measured.status === "NC" && decided.decidedBy === "human" ? {} : ruler(decided)),
       };
     }
     // …and a CLEARING verdict may not erase it either. The worklist hands an NC the engine

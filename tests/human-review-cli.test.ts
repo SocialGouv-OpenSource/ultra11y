@@ -155,6 +155,40 @@ describe("verify --apply REVIEW.todo.json", () => {
     expect(audit().humanReview!.sessions).toHaveLength(2);
   });
 
+  it("never takes the answers of a sample for those of a validation", async () => {
+    await offer("proposed.json", "--sampling", "10000", "--seed", "spring");
+    answer(answered);
+    const r = await offer("proposed.json");
+    expect(r.out).toContain("Validation: 106 criterion(ia) to read out of 106 offered");
+    expect(todo()).toMatchObject({ mode: "validation", auditor: { name: "", organisation: "" } });
+    expect(todo().entries.some((e) => e.decision || e.reason)).toBe(false);
+    // Nothing a person wrote is lost: their file is put aside, and said to be.
+    expect(r.out).toContain("REVIEW.previous.json");
+    expect(read<HumanReviewFile>("run/REVIEW.previous.json")).toMatchObject({ mode: "sampling", auditor: AUDITOR_ONE });
+    expect((await apply("proposed.json")).code).toBe(1);
+  });
+
+  it("asks again what was answered on a capture that has been replaced, and nothing else", async () => {
+    await offer("proposed.json", "--pages", "contact");
+    answer(answered);
+    const before = todo();
+    // Taken up on the same audit: every answer is still there.
+    expect((await offer("proposed.json", "--pages", "contact")).out).toContain("Validation: 0 criterion(ia) to read");
+    expect(todo().entries).toEqual(before.entries);
+    // A page outside of what is reviewed was captured again: no answer was about it.
+    recapture(root, "accueil");
+    await offer("proposed.json", "--pages", "contact");
+    const offered = new Map(before.entries.map((e) => [e.id, JSON.stringify([e.proposal, e.evidence])]));
+    const same = todo().entries.filter((e) => offered.get(e.id) === JSON.stringify([e.proposal, e.evidence]));
+    expect(same.length).toBeGreaterThan(50);
+    expect(same.filter((e) => !e.decision)).toEqual([]);
+    // One they were about, with the same content: nobody has read that capture.
+    recapture(root, "contact", readFileSync(".ultra11y/pages/contact/dom.html", "utf8").split("\n").slice(1).join("\n"));
+    await offer("proposed.json", "--pages", "contact");
+    expect(todo().entries.filter((e) => e.decision)).toEqual([]);
+    expect(read<HumanReviewFile>("run/REVIEW.previous.json").entries.filter((e) => e.decision)).toHaveLength(same.length);
+  });
+
   it("says which draw to ask for when a sample shows a discrepancy", async () => {
     await offer("proposed.json", "--sampling", "5", "--seed", "spring");
     answer((e, item) => (e.proposal.status === "NC" ? { decision: "contested", reason: "The image carries its alternative in the page." } : answered(e, item)));
@@ -238,6 +272,34 @@ describe("the ledger", () => {
     const changed = unwrapAudit(read("again/audit-latest.json")) as AuditResult;
     expect(conformityStatus(changed, "rgaa")).toMatchObject({ status: "unavailable" });
     expect(rowOf(changed, "1.2").human).toMatchObject({ state: "outdated", places: ["contact"] });
+  });
+});
+
+describe("two reviews of one day, by one person, of the same audit", () => {
+  const says = async (decision: string, reason: string): Promise<void> => {
+    await offer("proposed.json", "--criteria", "8.6");
+    answer(only({ "8.6": { decision, reason } }));
+    const r = await apply("proposed.json", "--ledger", "verdicts.json");
+    expect(r.code, r.err).toBe(0);
+  };
+  const replayed = async (): Promise<AuditResult> => {
+    await run("verify", "--apply", "verdicts.json", "--in", "proposed.json", "--out", "again", "--lang", "en");
+    return unwrapAudit(read("again/audit-latest.json")) as AuditResult;
+  };
+  const sessions = () => read<{ reviews: { sessions: unknown[]; records: unknown[] } }>("verdicts.json").reviews;
+
+  it("keeps the correction, whichever was applied last, and counts the same answers once", async () => {
+    await says("confirmed", "Read the title of each page.");
+    await says("contested", "The title of the contact page says nothing of its form.");
+    expect(sessions().sessions).toHaveLength(2);
+    expect(rowOf(await replayed(), "8.6")).toMatchObject({ status: "manual", human: { state: "contested" } });
+    await says("contested", "The title of the contact page says nothing of its form.");
+    expect(sessions().sessions).toHaveLength(2);
+    expect(sessions().records).toHaveLength(2);
+    // Back to the first answer: it is the last one given.
+    await says("confirmed", "Read the title of each page.");
+    expect(sessions().sessions).toHaveLength(2);
+    expect(rowOf(await replayed(), "8.6")).toMatchObject({ status: "C", human: { state: "confirmed" } });
   });
 });
 

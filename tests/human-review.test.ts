@@ -3,18 +3,20 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type AdjudicationFile, applyAdjudication, buildAdjudicationWorklist } from "../src/adjudicate.js";
+import { type AdjudicationFile, applyAdjudication, buildAdjudicationWorklist, hydrateAdjudication } from "../src/adjudicate.js";
 import { runAudit } from "../src/audit.js";
 import { conformityNotice, conformityStatus } from "../src/conformity.js";
 import { agentSession } from "../src/agent-session.js";
-import { buildHumanReview } from "../src/human-review.js";
-import { derivePages, pageView, pagesOf } from "../src/pages.js";
+import { humanAnswers } from "../src/human-overlay.js";
+import { buildHumanReview, recordHumanVerdicts } from "../src/human-review.js";
+import { derivePages, pageGridModel, pageView, pagesOf } from "../src/pages.js";
 import { pruneRefuted } from "../src/refute.js";
 import { applySecondReading, buildSecondReading } from "../src/second-reading.js";
 import { finalVerdicts, nonConformingFindings, retiredFindings } from "../src/standards/index.js";
 import type { AuditResult } from "../src/types.js";
 import { buildConformityWorklist, conformityClaimsFromAudit } from "../src/verify.js";
 import { AUDITOR_ONE, BY_HAND, answered, firstLine, only, proposedAudit, recapture, reread, review, rowOf } from "./reviewed-audit.js";
+import { CLOSED } from "./mixed-audit.js";
 
 let root: string;
 let audit: AuditResult;
@@ -426,5 +428,226 @@ describe("an audit of sources, with no capture", () => {
     expect(rowOf(later, "1.1")).toMatchObject({ status: "NC", human: { state: "outdated", why: ["evidence"] } });
     expect(rowOf(later, "5.1").human).toMatchObject({ state: "confirmed" });
     expect(rowOf(later, "8.3").human).toMatchObject({ state: "confirmed" });
+  });
+
+  it("asks again for a title read beside a heading that has changed since", () => {
+    const page = (h1: string): string =>
+      `<!doctype html>\n<html lang="en"><head>\n<title>Home</title>\n</head>\n<body><main><h1>${h1}</h1>\n<p>Open every day.</p>\n</main></body></html>\n`;
+    const file = join(root, "page.html");
+    writeFileSync(file, page("Home"));
+    const r = review(
+      runAudit({ inputs: [file] }),
+      root,
+      only({ "8.6": { decision: "open", reason: "To be read with the client." }, "8.3": { decision: "confirmed", reason: "Seen in the source." } }),
+    );
+    expect(rowOf(reread(r.audit, root), "8.6").human).toMatchObject({ state: "open" });
+    writeFileSync(file, page("Invoices"));
+    expect(rowOf(reread(r.audit, root), "8.6").human).toMatchObject({ state: "outdated", why: ["evidence"] });
+    expect(rowOf(reread(r.audit, root), "8.3").human).toMatchObject({ state: "confirmed" });
+  });
+});
+
+// A MODEL'S NON-CONFORMITY ON ONE PAGE, reviewed page by page.
+describe("a review limited to some pages", () => {
+  const at = (page: string) => ({ file: `.ultra11y/pages/${page}/dom.html`, line: 1, selector: "title", snippet: firstLine(root, page).slice(0, 60) });
+  const failure = (page: string) => ({ ...at(page), message: `The title of ${page} does not name it.`, severity: "majeur" as const, normativeRef: "8.6.1" });
+  /** 8.6 non-conforming on the home page, conforming on the last state of the menu. */
+  const drafted = (...failing: string[]): AuditResult => {
+    const { packAdjudication: _first, ...open } = audit;
+    const [item] = buildAdjudicationWorklist(open, { standard: "rgaa", cwd: root }).filter((i) => i.criteriaId === "8.6");
+    const r = applyAdjudication(
+      open,
+      {
+        tool: "ultra11y",
+        kind: "adjudication",
+        schemaVersion: 2,
+        standard: "rgaa",
+        auditDate: audit.date,
+        scope: { criteria: ["8.6"] },
+        items: [
+          {
+            ...item!,
+            verdict: "NC",
+            justification: "One title is wrong.",
+            findings: (failing.length ? failing : ["accueil"]).map(failure),
+            pages: { [CLOSED]: { verdict: "C", justification: "The title names the page.", citations: [{ ...at(CLOSED), tests: ["8.6.1"] }] } },
+          },
+        ],
+      },
+      { cwd: root },
+    );
+    expect(r.issues).toEqual([]);
+    return r.audit;
+  };
+  const revised = { decision: "revised", reason: BY_HAND, revision: { verdict: "NC", justification: BY_HAND } };
+
+  it("adds to what stands on the other pages, and takes nothing from them", () => {
+    const draft = drafted();
+    const r = review(draft, root, () => ({ ...revised, revision: { ...revised.revision, findings: [failure("contact")] } }), {
+      scope: { criteria: ["8.6"], pages: ["contact"] },
+    });
+    expect(r.issues).toEqual([]);
+    expect(rowOf(r.audit, "8.6")).toMatchObject({ status: "NC", human: { state: "partial" } });
+    expect(
+      rowOf(r.audit, "8.6")
+        .occurrences.map((f) => f.message)
+        .sort(),
+    ).toEqual(["The title of accueil does not name it.", "The title of contact does not name it."]);
+    expect(onPage(r.audit, "contact", "8.6")).toMatchObject({ status: "NC", human: { state: "confirmed" } });
+    // What another page held is still there, and still the model's: nobody has read it.
+    for (const [page, status] of [
+      ["accueil", "NC"],
+      [CLOSED, "C"],
+    ] as const) {
+      expect(onPage(r.audit, page, "8.6"), page).toMatchObject({ status, decidedBy: "agent" });
+      expect(onPage(r.audit, page, "8.6").auditor, page).toBeUndefined();
+      expect(pageGridModel(r.audit, derivePages(r.audit, pagesOf(r.audit)), "rgaa", "en").human.has(`8.6|${page}`), page).toBe(false);
+    }
+  });
+
+  it("settles a page without reopening the others", () => {
+    const seen = { justification: BY_HAND, complementaryEvidence: BY_HAND, citations: [at("contact")] };
+    const r = review(drafted(), root, () => ({ decision: "confirmed", reason: "Nothing to add.", pages: { contact: { verdict: "C", ...seen } } }), {
+      scope: { criteria: ["8.6"], pages: ["contact"] },
+    });
+    expect(r.issues).toEqual([]);
+    expect(onPage(r.audit, "contact", "8.6")).toMatchObject({ status: "C", decidedBy: "human" });
+    expect(onPage(r.audit, "accueil", "8.6")).toMatchObject({ status: "NC", decidedBy: "agent" });
+    expect(rowOf(r.audit, "8.6").status).toBe("NC");
+  });
+
+  it("keeps what is missing from the whole site, which no page settles", () => {
+    const citations = [{ file: ".ultra11y/pages/accueil/dom.html", line: 1, selector: "html", snippet: firstLine(root, "accueil").slice(0, 50) }];
+    const missing = review(
+      audit,
+      root,
+      only({ "12.1": { decision: "revised", reason: BY_HAND, revision: { verdict: "NC", justification: BY_HAND, siteWide: "12.1.1", citations } } }),
+    );
+    expect(missing.issues).toEqual([]);
+    expect(rowOf(missing.audit, "12.1")).toMatchObject({ status: "NC", human: { state: "confirmed" } });
+    const { humanReview: _reviewed, ...proposal } = missing.audit;
+    const r = review(proposal, root, () => ({ ...revised, revision: { ...revised.revision, findings: [{ ...failure("contact"), normativeRef: "12.1.1" }] } }), {
+      scope: { criteria: ["12.1"], pages: ["contact"] },
+    });
+    expect(r.issues[0]!.why.join()).toContain("the whole site's");
+  });
+
+  it("refuses a verdict on a page it is not about", () => {
+    const beyond = { [CLOSED]: { verdict: "NA", justification: BY_HAND, complementaryEvidence: BY_HAND } };
+    const r = review(drafted(), root, () => ({ ...revised, revision: { ...revised.revision, findings: [failure("contact")], pages: beyond } }), {
+      scope: { criteria: ["8.6"], pages: ["contact"] },
+    });
+    expect(r.issues[0]!.why.join()).toContain(`this review is not about ${CLOSED}`);
+  });
+
+  it("contests what it was shown, and nothing that stands elsewhere", () => {
+    const here = review(drafted(), root, () => ({ decision: "contested", reason: "The title does name the page." }), {
+      scope: { criteria: ["8.6"], pages: ["accueil"] },
+    });
+    expect(onPage(here.audit, "accueil", "8.6").status).toBe("manual");
+    const there = review(drafted(), root, () => ({ decision: "contested", reason: "Nothing wrong on this page." }), {
+      scope: { criteria: ["8.6"], pages: ["contact"] },
+    });
+    expect(rowOf(there.audit, "8.6")).toMatchObject({ status: "NC", human: { state: "partial" } });
+    expect(onPage(there.audit, "accueil", "8.6")).toMatchObject({ status: "NC" });
+    // Both pages have a finding, and one of them is contested.
+    const one = review(drafted("accueil", "contact"), root, () => ({ decision: "contested", reason: "The title of the contact page is right." }), {
+      scope: { criteria: ["8.6"], pages: ["contact"] },
+    });
+    expect(one.refused ?? one.issues).toEqual([]);
+    expect(rowOf(one.audit, "8.6").occurrences.map((f) => f.message)).toEqual(["The title of accueil does not name it."]);
+  });
+});
+
+describe("a revision that says more than a verdict", () => {
+  const nested = (extra: Record<string, unknown>) =>
+    review(
+      audit,
+      root,
+      () => ({
+        decision: "revised",
+        reason: BY_HAND,
+        revision: { verdict: "C", justification: BY_HAND, complementaryEvidence: "Manual testing.", citations: [], ...extra },
+      }),
+      { scope: { criteria: ["8.6"] } },
+    );
+
+  it("rules the criterion it was asked about, whatever it names", () => {
+    const r = nested({ criteriaId: "9.1", evidence: [], evidenceComplete: true, decidedBy: "agent", auditor: { name: "Somebody Else" } });
+    expect(rowOf(r.audit, "9.1").decidedBy).not.toBe("human");
+    expect(r.audit.humanReview?.records.map((x) => x.criterion) ?? []).not.toContain("9.1");
+    expect(r.audit.packAdjudication!.criteria.find((c) => c.id === "9.1")).toBeUndefined();
+  });
+
+  it("ends when the verdict is refused", () => {
+    const r = nested({ criteriaId: "9.1", verdict: "NC", findings: [{ file: "nowhere.html", line: 1, message: "No.", normativeRef: "9.1.1" }] });
+    expect(r.refused).toMatchObject({ code: "empty" });
+    expect(r.issues.map((i) => i.criterion)).toEqual(["8.6"]);
+  });
+});
+
+describe("an abstention, beside a failure the engine proved", () => {
+  /** 1.1 fails on the home page and its states. The contact page has no image: that is all it rules. */
+  const abstained = (verdict: "manual" | "C", record = true): AuditResult => {
+    const item = {
+      criteriaId: "1.1",
+      automatability: "judgment",
+      evidence: [],
+      findings: [],
+      verdict,
+      reason: verdict === "manual" ? "undecidable" : null,
+      justification: BY_HAND,
+      complementaryEvidence: BY_HAND,
+      decidedBy: "human",
+      auditor: AUDITOR_ONE,
+      ...(verdict === "manual"
+        ? {
+            pages: {
+              contact: {
+                verdict: "NA",
+                justification: BY_HAND,
+                complementaryEvidence: BY_HAND,
+                citations: [{ file: ".ultra11y/pages/contact/dom.html", line: 1 }],
+              },
+            },
+          }
+        : { citations: [] }),
+    };
+    const adj = {
+      tool: "ultra11y",
+      kind: "adjudication",
+      schemaVersion: 2,
+      standard: "rgaa",
+      auditDate: audit.date,
+      scope: { criteria: ["1.1"] },
+      items: [item],
+    } as unknown as AdjudicationFile;
+    hydrateAdjudication(adj, audit, { cwd: root });
+    if (verdict === "C") adj.items[0]!.citations = adj.items[0]!.evidence.slice(0, 1);
+    const r = applyAdjudication(audit, adj, { cwd: root });
+    expect(r.issues).toEqual([]);
+    if (record) recordHumanVerdicts(audit, r.audit, adj, new Set(["1.1"]), { cwd: root });
+    return r.audit;
+  };
+
+  it.each(["manual", "C"] as const)("keeps the failure, and says of nobody that they confirmed it (%s)", (verdict) => {
+    const r = abstained(verdict);
+    expect(rowOf(r, "1.1")).toMatchObject({ status: "NC", human: { state: "open" } });
+    expect(onPage(r, "accueil", "1.1")).toMatchObject({ status: "NC", human: { state: "open" } });
+    // The page they did rule is theirs.
+    expect(onPage(r, "contact", "1.1")).toMatchObject({ status: "C", human: { state: "confirmed" } });
+    const rest = review(r, root, answered);
+    expect(conformityStatus(r, "rgaa").status).toBe("unavailable");
+    // It is still offered, and only confirming it makes it theirs.
+    expect(rest.session!.counts.offered).toBe(106);
+    expect(rowOf(rest.audit, "1.1")).toMatchObject({ status: "NC", human: { state: "confirmed" } });
+    expect(conformityStatus(rest.audit, "rgaa").status).toBe("available");
+  });
+
+  it("is not a person's either when no review recorded it", () => {
+    const r = abstained("manual", false);
+    expect(rowOf(r, "1.1")).toMatchObject({ status: "NC" });
+    expect(humanAnswers(rowOf(r, "1.1"))).toBe(false);
+    expect(humanAnswers(onPage(r, "contact", "1.1"))).toBe(true);
   });
 });

@@ -18,7 +18,8 @@
 //    say that a proof is wrong is not to say that the page is right.
 //  - `revised`: the auditor's own verdict, which went through the evidence gate like any other. It is
 //    the only way from a contested non-conformity to a conformity.
-//  - `open` on a non-conformity: it stays, proposed and confirmed by nobody.
+//  - `open` on a non-conformity: it stays, proposed and confirmed by nobody. So does one the engine
+//    proved under an auditor's abstention, or under a conformity they gave for the other pages.
 //
 // WHEN THE EVIDENCE MOVES, A DECISION LOSES WHAT IT GRANTED AND KEEPS WHAT IT WITHHELD. The proof it
 // had contested is back, and the conformity it had questioned stays to assess. Page by page: a new
@@ -162,8 +163,17 @@ export function withHumanDecisions(audit: AuditResult, standard: string, rows: F
   const here = pageId === undefined ? layer.pages : [pageId, ...(alone ? [] : (layer.states.get(pageId) ?? []))];
   return rows.map((row) => {
     const places = layer.by.get(row.id);
-    return places ? decided(row, places, here, placeOf, pageId) : row;
+    return places ? unread(decided(row, places, here, placeOf, pageId), review) : row;
   });
+}
+
+/** A verdict recorded by a review limited to other pages holds here as it was proposed, by whoever had
+ *  proposed it: the auditor did not read this page, and nothing is signed for them. */
+function unread(row: FinalVerdict, review: HumanReview): FinalVerdict {
+  if (row.human || row.decidedBy !== "human") return row;
+  const { auditor: _who, decidedBy: _by, ...rest } = row;
+  const by = review.records.find((r) => r.criterion === row.id)!.proposal.by;
+  return by === "human" ? row : { ...rest, ...(by ? { decidedBy: by } : {}) };
 }
 
 function decided(
@@ -213,13 +223,15 @@ function decided(
       ...(concerned.length ? { places: concerned } : {}),
     };
   };
-  /** The mark of a row whose status stands. */
-  const standing = (): HumanMark["state"] =>
+  /** The mark of a row whose status stands. `proof`: it is a non-conformity, and one that stands under a
+   *  verdict that was none (an abstention, a conformity given for the other pages) is the engine's:
+   *  nobody confirmed it. */
+  const standing = (proof = false): HumanMark["state"] =>
     stale.size
       ? "outdated"
       : missing.length
         ? "partial"
-        : governing.some((g) => g.record.decision === "open")
+        : governing.some((g) => g.record.decision === "open" || (proof && g.record.decision === "revised" && g.record.verdict !== "NC"))
           ? "open"
           : governing.some((g) => g.session.mode === "sampling")
             ? "sampled"
@@ -247,10 +259,11 @@ function decided(
     };
     const left = row.occurrences.filter((f) => !isContested(f));
     // A non-conformity of the whole site has no occurrence to contest: its status is.
-    const global = !row.occurrences.length && whole && (latest.record.decision === "contested" || latest.record.decision === "revised");
+    const disputes = latest.record.decision === "contested" || (latest.record.decision === "revised" && latest.record.verdict !== "NC");
+    const global = !row.occurrences.length && whole && disputes;
     if (left.length || (!row.occurrences.length && !global)) {
       const gone = new Set(row.occurrences.filter((f) => !left.includes(f)));
-      return { ...row, occurrences: left, findings: row.findings.filter((f) => !gone.has(f)), human: mark(standing()) };
+      return { ...row, occurrences: left, findings: row.findings.filter((f) => !gone.has(f)), human: mark(standing(true)) };
     }
     const { verdict } = latest.record;
     if (latest.record.decision === "revised" && (verdict === "C" || verdict === "NA") && whole)

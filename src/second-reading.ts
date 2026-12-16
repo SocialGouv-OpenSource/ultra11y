@@ -42,6 +42,7 @@ import {
   normalizeVerdict,
   readAdjudicationScope,
   readCitation,
+  verdictOf,
   recomputeTallies,
   scopedAdjudicationWorklist,
   scopedPageFilter,
@@ -673,7 +674,7 @@ function reviseDraft(
       kept.set(e.criterion, "engine");
       continue;
     }
-    const { decidedBy: _by, auditor: _who, complementaryEvidence: _beyond, ...verdict } = to.revision as Partial<AdjudicationItem>;
+    const { complementaryEvidence: _beyond, ...verdict } = verdictOf(to.revision);
     const findings = Array.isArray(verdict.findings) ? [...verdict.findings] : [];
     folds.set(e.criterion, itemOf(e.criterion, { ...verdict, findings, verdict: to.proposed!, justification: verdict.justification?.trim() || to.reason }));
   }
@@ -893,7 +894,13 @@ export function applySecondReading(audit: AuditResult, file: SecondReadingFile, 
           : accepted.has(e.criterion) || decisions.some((d) => d.decision === "revised")
             ? "revised"
             : "confirmed",
-      decisions: wrong.length ? [] : decisions.map(({ revision: _revision, severity: _severity, message: _message, correction: _correction, ...d }) => d),
+      decisions: wrong.length
+        ? []
+        : decisions.map(({ revision: _revision, severity, message, correction, ...d }) => {
+            const sameTest = !d.normativeRef || d.findings.every((id) => built.findings.get(id)!.finding.normativeRef === d.normativeRef);
+            const corrected = sameTest && (severity !== undefined || message !== undefined || correction !== undefined);
+            return { ...d, ...(corrected ? { corrected: true as const } : {}) };
+          }),
       result: now.get(e.criterion) ?? "manual",
       ...(added.length ? { added } : {}),
       ...(why ? { kept: why } : {}),
@@ -1061,8 +1068,9 @@ export function prefillTrial(audit: AuditResult, standard: StandardId, items: Ve
     const id = v.ids.get(at(it, it.selector));
     const d = id === undefined ? undefined : on.get(id);
     if (!d || d.decision === "undecided") return it;
-    // Contested, and it stands: the engine proved it. The gate stays red until the rule or a human settles it.
-    const contested = d.decision === "revised" && d.findings.length > 0;
+    // Contested, and it stands: the engine proved it. The gate stays red until the rule or a human settles
+    // it. One whose severity, words or correction were put right was read, and upheld.
+    const contested = d.decision === "revised" && d.findings.length > 0 && !d.corrected;
     return { ...it, verdict: contested ? ("refuted" as const) : ("supported" as const), note: d.reason };
   });
 }

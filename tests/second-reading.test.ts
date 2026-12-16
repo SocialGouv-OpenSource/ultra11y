@@ -629,6 +629,78 @@ describe("what comes after", () => {
     ]);
   });
 
+  it("leaves a finding whose severity was put right to stand trial as upheld", () => {
+    const base = linkPages();
+    const audit = draftOf(base, ruling(base, "6.1", { verdict: "NC", findings: [link("accueil", "one", "6.1.1"), link("contact", "three", "6.1.1")] }));
+    const r = apply(
+      audit,
+      judged(audit, {
+        "6.1": (e) => [
+          { cells: ["rgaa:6.1.*@*"], findings: [e.proposal.findings[1]!.id], decision: "confirmed", reason: "Yes.", evidence: [seen("accueil")] },
+          { findings: [e.proposal.findings[0]!.id], decision: "revised", reason: "Minor only.", severity: "mineur", evidence: [seen("accueil")] },
+        ],
+      }),
+    );
+    const standing = status(r.audit, "6.1").occurrences;
+    expect(standing.map((f) => f.severity).sort()).toEqual(["majeur", "mineur"]);
+    const blank = standing.map((f, i) => ({
+      n: i + 1,
+      criteriaId: "6.1",
+      file: f.file,
+      line: f.line,
+      selector: f.selectorHint,
+      claim: f.message,
+      verdict: null,
+      note: "",
+    }));
+    const trial = prefillTrial(r.audit, "rgaa", blank, root);
+    expect(trial.map((t) => t.verdict)).toEqual(["supported", "supported"]);
+    const after = pruneRefuted(r.audit, "rgaa", trial, "en", [], root).audit;
+    expect(status(after, "6.1")).toMatchObject({ status: "NC" });
+    expect(status(after, "6.1").occurrences).toHaveLength(2);
+  });
+
+  it("still contests a finding of the engine's that was disputed, and not one it only graded again", () => {
+    const base = mixedAudit(root, { closed: true, measured: true });
+    const said = (over: Partial<RawDecision>) => {
+      const r = apply(
+        base,
+        judged(base, {
+          "1.1": (e) => [
+            { cells: ["rgaa:1.1.*@*"], decision: "confirmed", reason: "Yes.", evidence: [seen("accueil")] },
+            { findings: e.proposal.findings.map((f) => f.id), decision: "revised", reason: "No.", evidence: [seen("accueil")], ...over },
+          ],
+        }),
+      );
+      expect(entry(r, "1.1")).toMatchObject({ kept: "engine" });
+      const f = status(r.audit, "1.1").occurrences[0]!;
+      const item = { n: 1, criteriaId: "1.1", file: f.file, line: f.line, selector: f.selectorHint, claim: f.message, verdict: null, note: "" };
+      return prefillTrial(r.audit, "rgaa", [item], root)[0]!.verdict;
+    };
+    expect(said({})).toBe("refuted");
+    expect(said({ severity: "mineur" })).toBe("supported");
+  });
+
+  it("rules the criterion it was asked about, whatever a revision names", () => {
+    const base = linkPages();
+    const r = apply(
+      base,
+      judged(base, {
+        "6.1": [
+          {
+            cells: ["rgaa:6.1.*@*"],
+            decision: "revised",
+            reason: "One is wrong.",
+            evidence: [seen("contact")],
+            revision: { criteriaId: "9.1", verdict: "NC", findings: [link("contact", "three", "6.1.1")] } as RawDecision["revision"],
+          },
+        ],
+      }),
+    );
+    expect(entry(r, "6.1")).toMatchObject({ outcome: "revised", result: "NC" });
+    expect(status(r.audit, "9.1").status).not.toBe("NC");
+  });
+
   it("leaves the ledger without what it withdrew, and with what it added", () => {
     const base = linkPages();
     const items = [

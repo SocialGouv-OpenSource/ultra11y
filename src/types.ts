@@ -1872,6 +1872,9 @@ export interface JudgeDecision {
   proposed?: Status;
   /** The test a finding was filed again under. */
   normativeRef?: string;
+  /** The findings named stand under their test, with another severity, wording or correction: they were
+   *  not contested. */
+  corrected?: true;
 }
 
 export interface SecondReadingEntry {

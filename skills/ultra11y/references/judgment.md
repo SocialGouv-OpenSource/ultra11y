@@ -380,6 +380,9 @@ Le manifeste porte une empreinte du premier jet, des captures et de la portée. 
 `--out` reprend où la lecture s’était arrêtée. `--since`, `--criteria` et `--pages` la limitent : le
 rapport dit alors ce qu’elle couvre, et qu’elle ne dit rien du reste du site.
 
+Un constat corrigé (`severity`, `message`) est un constat confirmé : au procès, il est prérempli comme
+étayé. Retiré ou reclassé, il ne l’est pas.
+
 Ses limites : le juge est déclaré, pas vérifié ; les recommandations ne sont pas relues ; une
 contestation d’un `C` du moteur ne se rejoue pas depuis le registre.
 

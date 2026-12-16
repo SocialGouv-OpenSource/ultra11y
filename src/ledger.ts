@@ -24,7 +24,8 @@
 // drift (a citation that moved is still the same citation), so hashing line numbers would
 // invalidate every verdict in a file the moment someone added a comment at the top — punishing
 // a formatting change like a semantic one. It hashes what the agent actually read: the file, the
-// selector and the normalised snippet.
+// selector, the normalised snippet, and what the harvester said beside them, its figures aside
+// (`contextOf`). An entry recorded before that last part was counted is read by `verdictStillHolds`.
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -156,9 +157,18 @@ export interface VerdictLedger {
   reviews?: HumanReview;
 }
 
-/** The ledger with a review recorded in it: the decisions of both, each once. */
-export function withReviews(ledger: VerdictLedger, review: HumanReview | undefined): VerdictLedger {
-  const merged = mergeHumanReviews(ledger.reviews, review);
+/** The ledger with a review recorded in it: the decisions of both, each once. `before` is the review the
+ *  answers were applied over: what they added is the last thing said, even when the ledger had already
+ *  heard it before something else. */
+export function withReviews(ledger: VerdictLedger, review: HumanReview | undefined, before?: HumanReview): VerdictLedger {
+  const had = new Set(before?.sessions.map((s) => s.id));
+  const said = new Set(review?.sessions.map((s) => s.id).filter((id) => !had.has(id)));
+  const earlier = ledger.reviews && {
+    ...ledger.reviews,
+    sessions: ledger.reviews.sessions.filter((s) => !said.has(s.id)),
+    records: ledger.reviews.records.filter((r) => !said.has(r.session)),
+  };
+  const merged = mergeHumanReviews(earlier, review);
   if (!merged) return ledger;
   // What has changed since is read off the disk at each replay, never off the file.
   const { changed: _changed, ...reviews } = merged;
@@ -218,14 +228,44 @@ const anchorKey = (e: { file: string; selector?: string; snippet?: string }, roo
   return `${file}|${e.selector ?? ""}|${snippet}`;
 };
 
+/** WHAT THE HARVESTER SAID OF AN ANCHOR, and the anchor alone does not show: the heading a page opens
+ *  on beside its title, the sentence around a link, the order Tab took. A verdict rests on it as much as
+ *  on the markup, so it is part of what must not have changed.
+ *
+ *  Its figures are left out. Dates, times, counters, positions and sizes move from one capture to the
+ *  next without anything to judge again; what they decide is said in words beside them (« sufficient »,
+ *  « NOT visible »). Three things stay: a colour, a property of the markup (`th=2`), and zero, since
+ *  « nothing » and « something » are two answers. The file's own path goes too: it is the checkout's. */
+const FIGURE = /#[0-9a-f]{3,8}\b|\brgba?\([^)]*\)|(?:\b|(?<=\dT))\d{1,2}(?::| ?h ?)\d{2}\b(?::\d{2})?(?:[.,]\d+)?|(?<![\w#=])\d+(?:[.,]\d+)*/gi;
+const contextOf = (e: { file: string; note?: string }): string =>
+  norm((e.note ?? "").split(e.file).join("")).replace(FIGURE, (f) => (/^(?:#|rgb|0+$)/i.test(f) ? f : "<n>"));
+
+/** One piece of evidence as a verdict read it. An entry recorded before the context was counted is held
+ *  to the anchor alone, the rule it was written under. */
+const evidenceKey = (e: Evidence, root?: string, anchorOnly = false): string => {
+  const context = anchorOnly ? "" : contextOf(e);
+  return `${anchorKey(e, root)}${context ? `|${context}` : ""}`;
+};
+
+const WITH_CONTEXT = "v2:";
+/** Was this fingerprint taken over the anchors alone? Over no evidence at all, both rules say the same. */
+const isAnchorOnly = (fingerprint: string): boolean => !fingerprint.startsWith(WITH_CONTEXT);
+
 /** Fingerprint the evidence a criterion was ruled against. Order-independent (the harvester's
  *  traversal order is not a property of the code) and line-independent (see module header). */
-export function evidenceFingerprint(evidence: Evidence[], root?: string): string {
-  const keys = evidence.map((e) => anchorKey(e, root)).sort();
-  return `sha256:${createHash("sha256")
+export function evidenceFingerprint(evidence: Evidence[], root?: string, anchorOnly = !evidence.length): string {
+  const keys = evidence.map((e) => evidenceKey(e, root, anchorOnly)).sort();
+  return `${anchorOnly ? "" : WITH_CONTEXT}sha256:${createHash("sha256")
     .update(`${keys.length}\n${keys.join("\n")}`)
     .digest("hex")
     .slice(0, 32)}`;
+}
+
+/** Is today's evidence the one this fingerprint was taken over, by the rule of its day? In both
+ *  spellings: one recorded before paths were relative to the root hashed them as harvested. */
+export function sameEvidence(recorded: string, today: Evidence[], root?: string): boolean {
+  const anchorOnly = isAnchorOnly(recorded);
+  return evidenceFingerprint(today, undefined, anchorOnly) === recorded || (root !== undefined && evidenceFingerprint(today, root, anchorOnly) === recorded);
 }
 
 /** One short hash per anchor — the same identity `evidenceFingerprint` digests, kept as a SET
@@ -242,8 +282,11 @@ export function evidenceAnchorsOf(evidence: Evidence[], root?: string): string {
   return [...out].sort().join(",");
 }
 
-const anchorHash = (e: { file: string; selector?: string; snippet?: string }, root?: string): string =>
-  createHash("sha256").update(anchorKey(e, root)).digest("hex").slice(0, 16);
+const anchorHash = (e: Evidence, root?: string, anchorOnly = false): string =>
+  createHash("sha256")
+    .update(evidenceKey(e, root, anchorOnly))
+    .digest("hex")
+    .slice(0, 16);
 
 /** Does a stored verdict still cover today's harvest?
  *
@@ -294,10 +337,18 @@ export function verdictStillHolds(
   // over the root-relative one. Either is the same evidence, and a ledger committed under the
   // first must not expire wholesale the day its readers learn the second.
   const root = opts.root;
-  // The fast path, and the only path a legacy entry has: byte-identical evidence.
-  if (evidenceFingerprint(today) === entry.evidenceFingerprint || (root !== undefined && evidenceFingerprint(today, root) === entry.evidenceFingerprint)) {
-    return { holds: true };
+  // A CONFORMITY RECORDED BEFORE ITS CONTEXT WAS. Nothing says whether the heading beside the title, or
+  // the sentence around the link, is still the one it was granted on, so it is put back to review, once.
+  // An NC is not undone by what was not recorded. A named auditor opened the page itself, and their
+  // review is held to the capture: their verdict keeps the rule it was written under.
+  const anchorOnly = isAnchorOnly(entry.evidenceFingerprint);
+  if (anchorOnly && today.length && entry.verdict !== "NC" && entry.decidedBy !== "human") {
+    return stale(
+      `Ledger verdict is STALE — it was recorded on ${entry.date}, before the context of the evidence was recorded with it, so whether that context changed cannot be established. Re-adjudicate this criterion once.`,
+    );
   }
+  // The fast path, and the only path an entry without an anchor set has: the same evidence.
+  if (sameEvidence(entry.evidenceFingerprint, today, root)) return { holds: true };
   if (typeof entry.evidenceAnchors !== "string" || !entry.evidenceAnchors) {
     return stale(
       `Ledger verdict is STALE — the evidence changed since it was recorded on ${entry.date} (${was} item(s) then, ${today.length} now), and the entry records no anchor set, so what changed cannot be established. Re-adjudicate this criterion.`,
@@ -314,8 +365,8 @@ export function verdictStillHolds(
   const recorded = new Set(entry.evidenceAnchors.split(","));
   const added = new Set<string>();
   for (const e of today) {
-    const rooted = anchorHash(e, root);
-    if (!recorded.has(rooted) && !recorded.has(anchorHash(e))) added.add(rooted);
+    const rooted = anchorHash(e, root, anchorOnly);
+    if (!recorded.has(rooted) && !recorded.has(anchorHash(e, undefined, anchorOnly))) added.add(rooted);
   }
   if (added.size > 0) {
     return stale(

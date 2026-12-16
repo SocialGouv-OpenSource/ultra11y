@@ -994,6 +994,27 @@ export function readCitation(c: Evidence | string): Evidence | null {
   return { file: c.slice(0, at), line, selector: "", snippet: "" };
 }
 
+const VERDICT_FIELDS = [
+  "verdict",
+  "justification",
+  "reason",
+  "citations",
+  "findings",
+  "recommendations",
+  "siteWide",
+  "pages",
+  "testsNotApplicable",
+  "complementaryEvidence",
+] as const satisfies readonly (keyof AdjudicationItem)[];
+
+/** What a revision says of its verdict, and nothing else it carries. Which criterion is ruled, on which
+ *  evidence and by whom is known from the entry it was written on (`src/human-review.ts`,
+ *  `src/second-reading.ts`), never read from what was written there. */
+export function verdictOf(revision: unknown): Partial<AdjudicationItem> {
+  const said = (revision && typeof revision === "object" ? revision : {}) as Partial<AdjudicationItem>;
+  return Object.fromEntries(VERDICT_FIELDS.flatMap((k) => (Object.hasOwn(said, k) ? [[k, said[k]]] : [])));
+}
+
 /** The files this audit actually read. Computed from the audit's own scope inputs, so it is
  *  the same set the harvest walked — `discover` only globs, it does not parse, so this costs
  *  little and is memoised per fold. */
