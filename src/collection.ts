@@ -25,10 +25,10 @@ import { parseCaptureProvenance } from "./capture.js";
 import { loadConfig } from "./config.js";
 import { isOperated, reactiveFields } from "./context-change.js";
 import { journeyScopeFor, listJourneyFiles } from "./journey.js";
-import { isShownIn, wordsOf } from "./exposure.js";
+import { isShownIn } from "./exposure.js";
 import { type Doc, type El, attr, parseHtml, textContent } from "./parse/html.js";
-import { pageAt, sessionsAgree } from "./page-ids.js";
-import { pageAddress } from "./same-page.js";
+import { differByFragment, pageAt, sessionsAgree } from "./page-ids.js";
+import { type PageFace, pageAddress, sameFace } from "./same-page.js";
 import { matchSample, pagesOf } from "./pages.js";
 import { renderedRulesFor } from "./rules/rendered.js";
 import { type Graphic, triedOn, unexplored } from "./graphics.js";
@@ -126,14 +126,13 @@ const INTERACTIONS = new Set(["click", "fill", "press", "select", "check"]);
 type Inspected = Omit<CollectionEntry, "status" | "state" | "expected"> & {
   auth?: boolean;
   journey?: SnapshotMeta["journey"];
-  /** The fields a script may listen to, and the selectors of those a journey gave a value to. */
+  /** The fields a script may listen to. */
   fields?: El[];
-  tried?: string[];
-  /** The forms that can refuse an entry, and the selectors of those a journey made refuse one. */
+  /** The forms that can refuse an entry. */
   forms?: El[];
-  failed?: string[];
-  /** The drawings that can be operated, and every action a journey did on this state. */
+  /** The drawings that can be operated. */
   graphics?: { doc: Doc; g: Graphic }[];
+  /** Everything a journey did on this state, or that led to it. */
   contexts?: ContextObservation[];
 };
 
@@ -275,8 +274,7 @@ function inspect(root: string, id: string, owners: Map<string, string>): Inspect
     const contexts = Array.isArray(probes!.contexts) ? probes!.contexts : [];
     const acted = contexts.filter(isOperated);
     if (acted.length) out.present.push(ACTED);
-    out.contexts = acted;
-    out.tried = acted.map((o) => o.selector);
+    out.contexts = contexts;
     out.present.push(
       ...new Set(
         contexts
@@ -294,7 +292,6 @@ function inspect(root: string, id: string, owners: Map<string, string>): Inspect
       ),
     );
     if (far.length) out.farErrors = far;
-    out.failed = seen.filter((f) => errorEvents(f).length).map((f) => f.selector);
     for (const s of Array.isArray(probes!.skipped) ? probes!.skipped : []) why(CUT_SHORT.test(s.why) ? "timeout" : "probe-skipped", `probe:${s.sc}`, s.why);
   }
   const scripts = asScriptsDigest(json("scripts.json"));
@@ -302,14 +299,10 @@ function inspect(root: string, id: string, owners: Map<string, string>): Inspect
   if (scripts?.truncated || scripts?.invalid) why("truncated", "scripts.json", Object.keys({ ...scripts.truncated, ...scripts.invalid }).join(", "));
   credit("scripts.json", !!scripts);
   if (doc) {
-    // The content of a live region changed while the page was captured: what it holds says which kind
-    // of message that was, by the same words as one an action brought.
-    for (const r of scripts?.liveRegions ?? []) {
-      const el = r.changed ? doc.elements[r.i] : undefined;
-      if (el?.tag !== r.tag) continue;
-      const progress = el.tag === "progress" || attr(el, "role") === "progressbar";
-      out.present.push(...messageTests({ text: wordsOf(el, doc), ...(progress ? { progress: true as const } : {}) }).map((t) => MESSAGE + t));
-    }
+    // What a live region came to say while the page was captured says which kind of message that was, by
+    // the same words as one an action brought. Never what the recorded DOM holds: that was read before.
+    for (const r of scripts?.liveRegions ?? [])
+      if (doc.elements[r.i]?.tag === r.tag) out.present.push(...(r.said ?? []).flatMap((m) => messageTests(m).map((t) => MESSAGE + t)));
     out.present = [...new Set(out.present)];
     out.fields = reactiveFields(doc.elements, faulty("scripts.json") ? undefined : scripts);
     out.forms = formsToFail(doc.elements);
@@ -465,16 +458,16 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
   };
 
   const entries: Omit<CollectionEntry, "status">[] = [];
-  const forms = new Map<string, Required<Pick<Inspected, "fields" | "tried" | "forms" | "failed" | "graphics" | "contexts">>>();
+  const forms = new Map<string, Required<Pick<Inspected, "fields" | "forms" | "graphics" | "contexts">> & { at?: { name: string; step: number } }>();
   const sessions = new Map<string, boolean>();
   for (const id of ids) {
-    const { journey, auth, fields = [], tried = [], forms: own = [], failed = [], graphics = [], contexts = [], ...found } = inspect(root, id, owners);
+    const { journey, auth, fields = [], forms: own = [], graphics = [], contexts = [], ...found } = inspect(root, id, owners);
     if (auth !== undefined) sessions.set(id, auth);
-    forms.set(id, { fields, tried, forms: own, failed, graphics, contexts });
     const declared = journeys.flatMap((j) => j.steps.filter((s) => s.page === id).map((s) => ({ j, s })))[0];
     const at = journey ?? (declared ? { name: declared.j.name, step: declared.s.n } : undefined);
     if (declared && (journey?.name !== declared.j.name || journey.step !== declared.s.n))
       found.reasons.push({ code: "mismatch", detail: "meta.json: journey" });
+    forms.set(id, { fields, forms: own, graphics, contexts, ...(at ? { at } : {}) });
     const replayed = journey ? journeys.find((j) => j.name === journey.name) : undefined;
     // A state the last replay did not reach: what is on disk is an earlier replay's.
     if (replayed && replayed.status !== "not-run" && !declared) found.reasons.push({ code: "stale", detail: "not recorded by the last replay of the journey" });
@@ -542,51 +535,86 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
     }
     return doc;
   };
-  // THE FIELDS NOBODY EXERCISED. One tried on this page counts in all its states, and so does one a
-  // journey tried before it got here: the same control, followed from page to page.
+  // WHERE EACH ACTION WAS DONE: the page it was seen on (src/same-page.ts), which is not always the one
+  // its capture holds. Two pages may well carry the same component under the same id: what one was asked
+  // says nothing of the other.
+  const acts = [...forms.values()].flatMap((x) => x.contexts);
+  const arrivals = new Map(acts.filter((o) => o.loaded).map((o) => [`${o.journey}#${o.step}`, o]));
+  const loading = new Set([...arrivals.keys(), ...journeys.flatMap((j) => j.steps.filter((s) => s.action === "goto").map((s) => `${j.name}#${s.n}`))]);
+  /** Which document of the journey was there once a step was done: another one is another page. */
+  const documentAt = (name: string, step: number): number => {
+    let n = 0;
+    for (let s = 0; s <= step; s++) if (loading.has(`${name}#${s}`)) n++;
+    return n;
+  };
+  const faceOf = (x: Pick<CollectionEntry, "page" | "url">): PageFace => {
+    const { elements } = measured(x.page);
+    const said = (tag: string): string[] => elements.filter((el) => el.tag === tag).map((el) => textContent(el));
+    return { url: x.url ?? "", title: said("title")[0] ?? "", headings: said("h1") };
+  };
+  interface Place {
+    url: string;
+    journey: string;
+    /** See `documentAt`. */
+    document: number;
+  }
+  const placesOf = (o: ContextObservation): Place[] => {
+    const came = arrivals.get(`${o.journey}#${o.step}`);
+    const document = documentAt(o.journey, o.step);
+    const after = !came || o.before.url === came.after.url;
+    const here = { url: o.before.url, journey: o.journey, document: after ? document : document - 1 };
+    // What a server answers to a form is about the form that was sent as well.
+    return came && after && o !== came && o.form && o.selector === came.selector
+      ? [here, { url: came.before.url, journey: o.journey, document: document - 1 }]
+      : [here];
+  };
+  const places = new Map(acts.map((o) => [o, placesOf(o)]));
+  /** Signed in or not when it was done: the same address in another session is another page. */
+  const sessionOf = new Map([...forms].flatMap(([id, x]) => x.contexts.map((o) => [o, sessions.get(id)] as const)));
+  /** The route one of two addresses leaves unsaid, where a single one is known under it. */
+  const oneRoute = (a: string, b: string): boolean =>
+    differByFragment(a, b) &&
+    new Set([a, b, ...entries.map((x) => x.url ?? "")].filter((u) => differByFragment(u, a.split("#")[0])).map(pageAddress)).size <= 2;
+  /** Is this capture one of that page? Its address says so, or the only page it can be one of; else, in
+   *  one same document, what the page calls itself. */
+  const isAt = (e: Omit<CollectionEntry, "status">, p: Place): boolean => {
+    if (!e.url) return false;
+    if (pageAddress(p.url) === pageAddress(e.url) || oneRoute(pageAddress(p.url), pageAddress(e.url))) return true;
+    const at = forms.get(e.page)?.at;
+    const sameDocument = (x: { name: string; step: number } | undefined): boolean => x?.name === p.journey && documentAt(x.name, x.step) === p.document;
+    if (!sameDocument(at)) return false;
+    const was = entries.find((x) => x.url === p.url && sameDocument(forms.get(x.page)?.at));
+    return !!was && sameFace(faceOf(was), faceOf(e));
+  };
+  // THE FIELDS NOBODY EXERCISED. One tried on this page counts in all its states, whatever the journey.
   for (const e of entries) {
     const own = forms.get(e.page);
     if (!own) continue;
-    const near = entries.filter(
-      (x) =>
-        x === e ||
-        (x.parent ?? x.page) === (e.parent ?? e.page) ||
-        (!!x.url && !!e.url && pageAddress(x.url) === pageAddress(e.url) && sessionsAgree(sessions.get(x.page), sessions.get(e.page))) ||
-        (e.state !== INITIAL_STATE && x.state.split("#")[0] === e.state.split("#")[0]),
-    );
-    const tried = near.flatMap((x) => forms.get(x.page)?.tried ?? []);
-    const done = own.fields.filter((f) => tried.some((s) => isNamed(f, s)));
+    const done = [...places].filter(([o, at]) => sessionsAgree(sessionOf.get(o), sessions.get(e.page)) && at.some((p) => isAt(e, p))).map(([o]) => o);
+    const operated = done.filter(isOperated);
+    const tried = own.fields.filter((f) => operated.some((o) => isNamed(f, o.selector)));
     // One button of a radio group answers for the group.
-    const groups = new Set(done.map((f) => attr(f, "type") === "radio" && attr(f, "name")).filter(Boolean));
-    const left = own.fields.filter((f) => !done.includes(f) && !(attr(f, "type") === "radio" && groups.has(attr(f, "name") ?? "")));
+    const groups = new Set(tried.map((f) => attr(f, "type") === "radio" && attr(f, "name")).filter(Boolean));
+    const left = own.fields.filter((f) => !tried.includes(f) && !(attr(f, "type") === "radio" && groups.has(attr(f, "name") ?? "")));
     const addressed = e.url && pageAddress(e.url);
     const isCaptured = (to: string | undefined): boolean =>
       !!to && to !== addressed && entries.some((x) => x.url && pageAddress(x.url) === to && x.present.includes("dom.html"));
     // A state of another page may hold an element of the same id: it shows nothing of this one.
-    const states = near.filter((x) => x === e || (x.parent ?? x.page) === (e.parent ?? e.page) || (!!x.url && pageAddress(x.url) === addressed));
+    const states = entries.filter((x) => x === e || (x.parent ?? x.page) === (e.parent ?? e.page) || (!!x.url && pageAddress(x.url) === addressed));
     const gaps = own.graphics.map(({ doc, g }) => ({
       g,
-      ...unexplored(
-        g,
-        triedOn(
-          doc,
-          g,
-          near.flatMap((x) => forms.get(x.page)?.contexts ?? []),
-          isNamed,
-        ),
-        {
-          shown: (target) => states.some((x) => x.present.includes("dom.html") && isShownIn(target, doc, measured(x.page), x === e)),
-          captured: (via, followed) => isCaptured(resolved(attr(via, "href"), e.url)) || followed.some((o) => isCaptured(pageAddress(o.opened ?? o.after.url))),
-        },
-      ),
+      ...unexplored(g, triedOn(doc, g, operated, isNamed), {
+        shown: (target) => states.some((x) => x.present.includes("dom.html") && isShownIn(target, doc, measured(x.page), x === e)),
+        captured: (via, followed) => isCaptured(resolved(attr(via, "href"), e.url)) || followed.some((o) => isCaptured(pageAddress(o.opened ?? o.after.url))),
+      }),
     }));
     const open = (of: "alternative" | "functions"): string[] => [...new Set(gaps.filter((x) => x[of]).map((x) => selectorFor(x.g.el)))];
     const [alternative, functions] = [open("alternative"), open("functions")];
     if (alternative.length || functions.length)
       e.untriedGraphics = { ...(alternative.length ? { alternative } : {}), ...(functions.length ? { functions } : {}) };
     if (left.length) e.untried = [...new Set(left.map(selectorFor))];
-    const failed = near.flatMap((x) => forms.get(x.page)?.failed ?? []);
-    const silent = own.forms.filter((f) => !failed.some((s) => isNamed(f, s)));
+    const failed = formsOf(done).filter((f) => errorEvents(f).length);
+    const silent = own.forms.filter((f) => !failed.some((x) => isNamed(f, x.selector)));
     if (silent.length) e.untriedForms = [...new Set(silent.map(selectorFor))];
   }
   for (const j of journeys) {

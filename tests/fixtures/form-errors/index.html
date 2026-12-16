@@ -47,6 +47,27 @@ const CASES = {
     main: form("novalidate", { star: " (obligatoire)", hint: HINT }),
     wire: () => onSubmit((ids) => { clear(); for (const id of ids) explain(id, id === "nom" ? "Le nom est obligatoire." : $("courriel").value ? "Saisissez une adresse électronique. Exemple : nom@exemple.fr" : "Le courriel est obligatoire. Exemple : nom@exemple.fr"); }),
   },
+  // A framework draws its fields again when it refuses them: new, empty, and marked as before. The two
+  // « fax » share their name, and nothing tells one from the other.
+  redessinee: {
+    main: form("novalidate").replace('id="courriel"', 'id="courriel" type="email" required').replace('<p id="bilan">', '<div class="champ"><label>Fax 1 <input name="fax" required></label></div><div class="champ"><label>Fax 2 <input name="fax" required></label></div><p id="bilan">'),
+    wire: () => onSubmit(() => {
+      for (const old of [...$("inscription").querySelectorAll("input")]) {
+        const fresh = document.createElement("input");
+        for (const a of old.attributes) fresh.setAttribute(a.name, a.value);
+        old.replaceWith(fresh);
+        if (/mail|fax/.test(old.type + old.name)) { fresh.setAttribute("aria-invalid", "true"); fresh.insertAdjacentHTML("afterend", "<p class='msg'>Saisie refusée</p>"); }
+      }
+    }),
+  },
+  // The same for the whole form, and while a field is being filled in.
+  refaite: {
+    main: form("novalidate").replace('id="courriel"', 'id="courriel" type="email" required'),
+    wire: () => {
+      const draw = (bad) => { $("contenu").innerHTML = form("novalidate").replace('id="courriel"', `id="courriel" type="email" required ${bad ? 'aria-invalid="true" aria-describedby="msg"' : ""}`).replace('<p id="bilan">', `<p id="msg" class="msg">${bad ? "Adresse invalide" : ""}</p><p id="bilan">`); onSubmit(() => draw(true)); };
+      onSubmit(() => draw(true));
+    },
+  },
   // The browser's own control.
   natif: { main: form("").replace('id="nom"', 'id="nom" required').replace('id="courriel"', 'id="courriel" type="email" required'), wire: () => {} },
   // What the server says: a refusal field by field, or a failure.

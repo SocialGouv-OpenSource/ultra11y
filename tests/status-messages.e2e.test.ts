@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { buildAdjudicationWorklist } from "../src/adjudicate.js";
+import { startBehaviour } from "../src/behaviour.js";
 import type { JourneyStep } from "../src/journey.js";
 import { type JourneyRunResult, runJourneys } from "../src/journey-run.js";
 import { renderJourneys } from "../src/report.js";
@@ -185,5 +186,66 @@ describe("what the page says after an action", () => {
     expect(renderJourneys(scope, "fr").join("\n")).toMatch(/activation de button "Rechercher" : .*message « 3 résultats » hors de toute région live/);
     expect(renderJourneys(scope, "en").join("\n")).toMatch(/message "3 résultats" in a live region \(role="status"\)/);
     expect(brief("muette", "7.4")).not.toMatch(/live region/);
+  });
+});
+
+describe("what the live regions of a capture came to say", () => {
+  const REGIONS = `<style>.compact{font-weight:bold}.ferme{display:none}@media (max-width:400px){.long{display:none}}</style>
+    <p id="classe" role="status">3 résultats</p>
+    <p id="devient" role="status">3 résultats</p>
+    <p id="efface" role="status">3 résultats</p>
+    <p id="coupe" role="status">3 résultats<span class="long"> sur 12 fiches</span></p>
+    <p id="montre" role="alert" hidden>Erreur : champ manquant</p>
+    <p id="tait" role="status"></p>
+    <div id="barre" role="status"><progress value="0.2" aria-label="Import"></progress></div>
+    <div id="rang" role="status"><b>3</b> résultats</div><div id="zone"></div>`;
+  const ACT = `(async () => {
+    const $ = (id) => document.getElementById(id);
+    for (const id of ['classe', 'coupe', 'rang']) $(id).classList.toggle('compact');
+    $('classe').setAttribute('style', 'letter-spacing: 1px');
+    $('devient').textContent = 'Erreur : le service ne répond pas';
+    $('efface').textContent = '';
+    $('montre').hidden = false;
+    $('tait').innerHTML = '<span aria-hidden="true">Erreur muette</span>';
+    $('barre').firstElementChild.value = 0.6;
+    $('rang').innerHTML = $('rang').innerHTML;
+    $('zone').innerHTML = '<p id="venu" role="status">5 résultats</p>';
+    await new Promise((r) => setTimeout(r, 50));
+    $('montre').hidden = true;
+    await new Promise((r) => setTimeout(r, 50));
+    $('montre').hidden = false;
+  })()`;
+
+  bit("is what appeared in them, never an attribute that moved nor a text that was there", async () => {
+    const { chromium } = await import("@playwright/test");
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      await page.setContent(`<!doctype html><html lang="fr"><head><title>Régions</title></head><body>${REGIONS}</body></html>`);
+      const behaviour = await startBehaviour(page as never);
+      await behaviour.idle();
+      await page.evaluate(ACT);
+      // A narrower window cuts a text, and the page answers with a class: nothing new is said.
+      await page.setViewportSize({ width: 320, height: 800 });
+      await page.evaluate("document.getElementById('coupe').classList.toggle('compact')");
+      const digest = await behaviour.finish();
+      const by = Object.fromEntries(
+        (digest.liveRegions ?? []).map((r) => [r.selector.split("#")[1], [r.changed, (r.said ?? []).map((m) => m.text + (m.progress ? " (progress)" : ""))]]),
+      );
+      expect(by).toEqual({
+        classe: [false, []],
+        devient: [true, ["Erreur : le service ne répond pas"]],
+        efface: [true, []],
+        coupe: [false, []],
+        montre: [true, ["Erreur : champ manquant"]],
+        tait: [false, []],
+        barre: [true, ["60 % (progress)"]],
+        rang: [false, []],
+        venu: [true, ["5 résultats"]],
+      });
+      expect(digest.liveRegions?.flatMap((r) => r.said ?? []).every((m) => m.phase === "interaction")).toBe(true);
+    } finally {
+      await browser.close();
+    }
   });
 });

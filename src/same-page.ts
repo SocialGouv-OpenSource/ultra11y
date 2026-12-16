@@ -11,9 +11,10 @@
 //     site that serves its pages with `?page=b` does not. Digits are left out: « 12 résultats » counts.
 // So a page changed without a word in its address, or by a query under one same heading, is not seen.
 //
-// `pageAddress` is the same rule for an address alone, when there is no browser left to ask.
+// `pageAddress` is the same rule for an address alone, when there is no browser left to ask, and
+// `sameFace` for two captures of one document.
 //
-// A leaf: strings evaluated in the page, and two lines about addresses, with no import.
+// A leaf: strings evaluated in the page, and a few lines about addresses, with no import.
 
 /** A fragment is a place in the page, unless the application routes with it. */
 const ROUTED = /^#!?\//;
@@ -24,6 +25,31 @@ export const pageAddress = (url: string): string => {
   const at = url.indexOf("#");
   return at < 0 ? url : url.slice(0, at) + routeOf(url.slice(at));
 };
+
+/** What a page calls itself, on record: its address, its title and its first-level headings. */
+export interface PageFace {
+  url: string;
+  title: string;
+  headings: string[];
+}
+/** The same rule, the one of `still` below, for two captures of one document. */
+export function sameFace(was: PageFace, now: PageFace): boolean {
+  const said = (t: string): string => t.replace(/\d+/g, "").replace(/\s+/g, " ").trim();
+  const at = ({ url }: PageFace): string[] => {
+    const u = new URL(url);
+    const path = (p: string): string => p.replace(/\/+$/, "");
+    return [u.origin + path(u.pathname), path(routeOf(u.hash).replace(/^#!?/, "").split("?")[0]!), u.search + u.hash];
+  };
+  try {
+    const [a, b] = [at(was), at(now)];
+    if (a[0] !== b[0] || a[1] !== b[1]) return false;
+    if (a[2] === b[2]) return true;
+  } catch {
+    return was.url === now.url;
+  }
+  const first = was.headings.map(said).find(Boolean);
+  return first ? now.headings.map(said).includes(first) : said(was.title) === said(now.title);
+}
 
 /** Set on the document: it is gone with it. */
 const MARK = "window.__u11yRecorded";

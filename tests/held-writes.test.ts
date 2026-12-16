@@ -123,3 +123,71 @@ describe("what an action that asks for something of its own lets through", () =>
     expect(await sent("DELETE", "/consent", { purpose: consent })).toBe(false);
   });
 });
+
+describe("a page that another one replaces while an instrument uses it", () => {
+  /** The gate, with the events of a navigation to `url` and what became of one write sent after it. */
+  async function replaced(before: (gate: Awaited<ReturnType<typeof gateWrites>>) => unknown, aborted = false) {
+    const on: Record<string, ((x: unknown) => void)[]> = {};
+    const said: string[] = [];
+    let handler: (route: unknown, request: unknown) => Promise<void> = async () => {};
+    const main = { page: (): unknown => page, url: () => "https://site.example/b", evaluate: async (expr: string) => void said.push(expr) };
+    const page = {
+      url: () => "https://site.example/a",
+      mainFrame: () => main,
+      frames: () => [main],
+      on: (name: string, f: (x: unknown) => void) => void (on[name] ??= []).push(f),
+    };
+    const gate = await gateWrites({ addInitScript: async () => {}, route: async (_: string, h: typeof handler) => void (handler = h) }, page);
+    await gate.act("hold");
+    await before(gate);
+    const request = (method: string, url: string, document: boolean) => ({
+      method: () => method,
+      url: () => url,
+      headers: () => ({}),
+      postData: () => null,
+      frame: () => main,
+      isNavigationRequest: () => document,
+      resourceType: () => (document ? "document" : "fetch"),
+    });
+    const ask = async (r: ReturnType<typeof request>) => {
+      let left = false;
+      await handler({ fallback: async () => void (left = true), abort: async () => {} }, r);
+      return left;
+    };
+    const next = request("GET", main.url(), true);
+    for (const f of on.request ?? []) f(next);
+    const went = await ask(next);
+    if (!aborted) for (const f of on.framenavigated ?? []) f(main);
+    return { went, wrote: await ask(request("POST", "https://site.example/autosave", false)), said };
+  }
+
+  it("keeps on holding what the other one writes, and tells it so", async () => {
+    const r = await replaced((gate) => gate.arm());
+    expect(r).toMatchObject({ went: true, wrote: false });
+    expect(r.said.at(-1)).toMatch(/__u11yHold = true/);
+  });
+
+  it("lets the other one load as it wants once the instrument is done, or when the user left", async () => {
+    expect((await replaced(() => {})).wrote).toBe(true);
+    expect(
+      (
+        await replaced(async (gate) => {
+          await gate.arm();
+          gate.disarm();
+        })
+      ).wrote,
+    ).toBe(true);
+    expect(
+      (
+        await replaced(async (gate) => {
+          await gate.arm();
+          await gate.leave();
+        })
+      ).wrote,
+    ).toBe(true);
+  });
+
+  it("does not go anywhere when the page is to stay", async () => {
+    expect(await replaced((gate) => gate.stay(), true)).toMatchObject({ went: false, wrote: false });
+  });
+});

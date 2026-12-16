@@ -104,12 +104,16 @@ export const describeFar = (o: FormObservation, e: NonNullable<FormObservation["
   ].join("; ");
 };
 
+/** A value was sent, and it is that one. A field drawn again that cannot be told from the others answers
+ *  neither scenario. */
+const wrongValue = (f: FormField): boolean => !f.empty && !f.unmatched;
+
 /** What an action provoked: `empty`, a mandatory field left empty and refused; `format`, a value refused. */
 export function provoked(o: FormObservation): Scenario[] {
   const bad = o.fields.filter((f) => refused(o, f));
   const out: Scenario[] = [];
   if (bad.some((f) => f.empty)) out.push("empty");
-  if (bad.some((f) => !f.empty) || (!bad.length && refusedWhole(o))) out.push("format");
+  if (bad.some(wrongValue) || (!bad.length && refusedWhole(o) && !o.fields.some((f) => f.unmatched))) out.push("format");
   if (o.sent !== "held" && (o.status ?? 0) >= 400) out.push("server");
   return out;
 }
@@ -190,7 +194,7 @@ export function scenariosOf(observed: readonly FormObservation[]): FormScenarios
     const bad = own.flatMap((o) => o.fields.filter((f) => refused(o, f)));
     const names = (fs: FormField[]): string[] => unique(fs.map((f) => f.name));
     const empty = names([...bad.filter((f) => f.empty), ...own.flatMap((o) => o.fields.filter((f) => leftEmpty(o, f)))]);
-    const format = names(bad.filter((f) => !f.empty));
+    const format = names(bad.filter(wrongValue));
     const wrong = own.some((o) => provoked(o).includes("format"));
     const server = own.some((o) => provoked(o).includes("server"));
     const lacks = (scenario: string[], fs: FormField[]): string[] => names(fs).filter((n) => !scenario.includes(n));
@@ -263,6 +267,7 @@ const GIVES_EXAMPLE = /exemple|\bex\. ?:?|par ex|\be\.g\.|example|such as|\S+@\S
 export const tellsFormat = (text: string): boolean => TELLS_FORMAT.test(text);
 export const givesExample = (text: string): boolean => GIVES_EXAMPLE.test(text);
 
+const UNMATCHED = "the page drew the form again: whether it was sent empty or with a wrong value is NOT KNOWN";
 const kindOf = (f: FormField): string => `${f.name} (${f.format ?? f.kind})`;
 const asked = (f: FormField): string =>
   f.required === "attribute" ? "required by attribute" : f.required === "text" ? "mandatory by its words only, no required attribute" : "not said mandatory";
@@ -285,7 +290,7 @@ export function describeField(o: FormObservation, f: FormField): string {
     ...(f.focused ? ["it has the focus"] : []),
   ];
   return [
-    `field ${kindOf(f)}, ${f.empty ? "LEFT EMPTY (11.10.3, .4)" : "VALUE REFUSED (11.10.6, .7)"}`,
+    `field ${kindOf(f)}, ${f.unmatched ? `refused, ${UNMATCHED}` : f.empty ? "LEFT EMPTY (11.10.3, .4)" : "VALUE REFUSED (11.10.6, .7)"}`,
     `BEFORE (11.10.1, .2, .5): ${[asked(f), ...(f.told ?? []).map((t) => `told ${quoted(t)}`)].join(", ")}`,
     `AFTER: ${after.join(", ")}`,
   ].join("; ");
@@ -296,7 +301,7 @@ export function describeHelp(o: FormObservation, f: FormField): string {
   const texts = unique([...errorsOf(f).map((t) => t.text), ...named(o, f), ...(f.native ? [f.native] : [])]);
   const yes = (v: boolean): string => (v ? "yes" : "no");
   return [
-    `error on ${kindOf(f)}, ${f.empty ? "left empty" : "value refused"}`,
+    `error on ${kindOf(f)}, ${f.unmatched ? UNMATCHED : f.empty ? "left empty" : "value refused"}`,
     texts.length
       ? texts.map((t) => `"${t}"`).join(" + ") + (f.native ? " (the browser's own message counts: technical note)" : "")
       : "NO error text, so no suggestion",

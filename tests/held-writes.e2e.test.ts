@@ -45,6 +45,9 @@ const PAGES: Record<string, string> = {
   bandeau: `<div class="cookie-consent-banner"><button onclick="${post("/cookies/accord")}.then(()=>this.parentElement.remove());setTimeout(()=>${post("/brouillon-2")},50)">Tout accepter</button></div>`,
   scanpost: `<form method="post" action="/scan-save"><label>Nom <input name="n" oninput="this.form.submit()"></label></form>`,
   scanget: `<form action="/scanget2"><label>Nom <input name="n" oninput="setTimeout(()=>this.form.submit(),300)"></label></form>`,
+  // Its first control leaves as soon as Tab gives it the focus, for a page whose field saves at that.
+  scanquitte: `<button onfocus="location.href='/enregistre'">Aller</button><button>Rester</button><a href="#a">Lien</a>`,
+  enregistre: `<label>Nom <input onfocus="${post("/focus-autosave")}"></label><button onfocus="${post("/focus-autosave")}">Suite</button>`,
   scanfetch: `<label>Nom <input oninput="${post("/scan-autosave")}"></label>`,
 };
 const click = (name: string, more: Partial<JourneyStep> = {}): JourneyStep => ({ action: "click", target: { role: "button", name }, ...more });
@@ -65,6 +68,10 @@ const JOURNEYS: Record<string, JourneyStep[]> = {
   focalise: [{ action: "expect", target: { text: "Page a" } }],
   restless: [{ action: "expect", target: { text: "Sans repos" } }],
   login: [{ action: "fill", target: { css: "#pin" }, value: "4587" }, click("Entrer"), { action: "expect", target: { text: "Code 4587 incorrect" } }],
+};
+/** Tab leads to another page, under the probes of a state or on the way to a control. */
+const LED: Record<string, JourneyStep[]> = {
+  scanquitte: [click("Rester")],
 };
 const REAL: Record<string, JourneyStep[]> = {
   change: [{ action: "select", target: { label: "Tri" }, value: "deux", server: "real" }],
@@ -187,6 +194,38 @@ describe("what an action makes a page send", () => {
       expect(received.splice(0)).toEqual([]);
     },
     180_000,
+  );
+});
+
+describe("a control that opens another page as soon as Tab reaches it", () => {
+  const url = () => `${baseUrl}scanquitte`;
+  bit(
+    "goes nowhere in a scan, which measures the page it was asked",
+    async () => {
+      const said = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const r = await runScanLocal({ target: url(), cwd: process.cwd() });
+        expect(said.mock.calls.flat().join("\n")).toContain("GET /enregistre");
+        expect(r.testedScs).toEqual(expect.arrayContaining(["2.4.7", "2.1.2", "1.4.10"]));
+      } finally {
+        said.mockRestore();
+      }
+      expect(received.splice(0)).toEqual([]);
+    },
+    60_000,
+  );
+
+  bit(
+    "leads a journey to a page where nothing is written by the keys that follow",
+    async () => {
+      const r = await runJourneys(
+        Object.entries(LED).map(([name, steps]) => ({ journey: { name, startUrl: `/${name}`, steps }, file: name })),
+        { root: mkdtempSync(join(tmpdir(), "u11y-led-")), cwd: process.cwd(), lang: "fr", keyboard: true, baseUrl },
+      );
+      expect(r.records[0]!.status).not.toBe("not-run");
+      expect(received.splice(0)).toEqual([]);
+    },
+    60_000,
   );
 });
 

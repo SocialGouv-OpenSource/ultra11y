@@ -140,8 +140,80 @@ export const BEHAVIOUR_START = `(() => {
     else r.interaction++;
     r.kinds.add(kind);
   };
+  // WHAT A LIVE REGION EXPOSES, read as the window opens and again when something moves in it or around
+  // it. A class, a style or an attribute that changes there says nothing; a text that was not exposed
+  // before does, and so does the value of a progress.
+  const REGION = '[aria-live],[role~="status"],[role~="alert"],[role~="log"],[role~="marquee"],[role~="timer"],output';
+  const BAR = 'progress,[role~="progressbar"]';
+  const seen = (e) => (e.checkVisibility ? e.checkVisibility({ visibilityProperty: true }) : e.getClientRects().length > 0);
+  const told = (r) => {
+    const value = (b) => b.getAttribute('aria-valuetext') || b.getAttribute('aria-valuenow') || (b.localName === 'progress' && b.hasAttribute('value') ? Math.round(b.position * 100) + ' %' : '');
+    const bars = (r.matches(BAR) ? [r] : []).concat(Array.from(r.querySelectorAll(BAR)).slice(0, 5));
+    const heard = (e) => !e.closest('[aria-hidden="true"],[inert]') && seen(e);
+    let text = '';
+    const walker = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
+    let n = 0;
+    for (let t = walker.nextNode(); t && n < 200; t = walker.nextNode()) {
+      const p = t.parentElement;
+      if (!t.data.trim() || !p || /^(script|style|template|noscript|textarea|select|option)$/.test(p.localName)) { if (text && t.data) text += ' '; continue; }
+      n++;
+      if (heard(p)) text += (/^inline/.test(getComputedStyle(p).display) || p === r ? '' : ' ') + t.data;
+    }
+    return { raw: (r.textContent || '').slice(0, 4000) + '|' + bars.map(value).join('|'), text: text.replace(/\\s+/g, ' ').trim().slice(0, 160), value: bars.filter(heard).map(value).filter(Boolean).join(' ') };
+  };
+  const whole = (now) => (now.text + ' ' + now.value).trim();
+  B.regions = new Map();
+  B.width = window.innerWidth;
+  const hear = (r, now) => {
+    const all = whole(now);
+    B.regions.set(r, { raw: now.raw, value: now.value, last: all, seen: all ? [all] : [], said: [], changed: false });
+  };
+  for (const r of Array.from(document.querySelectorAll(REGION)).slice(0, 50)) hear(r, told(r));
+  const listen = (r) => {
+    // One that came with its content: it held nothing before. One that was no region yet: what it holds
+    // already was there.
+    if (!B.regions.has(r)) {
+      if (B.regions.size >= 100) return;
+      hear(r, B.idx.has(r) ? told(r) : { raw: '|', text: '', value: '' });
+    }
+    const rec = B.regions.get(r);
+    const now = told(r), all = whole(now);
+    const same = now.raw === rec.raw, moved = now.value !== rec.value;
+    rec.raw = now.raw;
+    rec.value = now.value;
+    if (all === rec.last) return;
+    rec.last = all;
+    // The same content, shown again or cut by a narrower window, is no message.
+    const again = same && (window.innerWidth !== B.width || rec.seen.some((t) => t.indexOf(all) >= 0));
+    if (all && rec.seen.length < 20) rec.seen.push(all);
+    if (again) return;
+    rec.changed = true;
+    if (!all) return;
+    const one = { text: all.slice(0, 160), ...(moved && now.value ? { progress: true } : {}), phase: B.phase };
+    if (rec.said.length < 6) rec.said.push(one);
+    else rec.said[5] = one; // the last word counts more than the ones before it
+  };
+  const around = (records) => {
+    const targets = new Set();
+    for (const m of records) {
+      const t = m.target.nodeType === 1 ? m.target : m.target.parentElement;
+      if (t && targets.size < 500 && !(m.attributeName || '').startsWith('data-u11y')) targets.add(t);
+    }
+    const touched = new Set();
+    for (const t of targets) {
+      const own = t.closest(REGION);
+      if (own) touched.add(own);
+      for (const r of B.regions.keys()) if (r.contains(t) || t.contains(r)) touched.add(r);
+    }
+    for (const m of records) for (const a of Array.from(m.addedNodes || []).slice(0, 50)) {
+      if (a.nodeType !== 1 || !a.isConnected) continue;
+      for (const r of (a.matches(REGION) ? [a] : []).concat(Array.from(a.querySelectorAll(REGION)).slice(0, 20))) touched.add(r);
+    }
+    for (const r of touched) if (r.isConnected) listen(r);
+  };
   B.mo = new MutationObserver((records) => {
     B.batch++;
+    try { around(records); } catch (e) {}
     for (const m of records) {
       if (m.type === 'attributes') {
         const n = m.attributeName || '';
@@ -304,14 +376,13 @@ export const behaviourFinishExpr = (domListeners: boolean): string => `(() => {
   ariaMutations.sort((a, b) => byI(a, b) || (a.attr < b.attr ? -1 : 1));
   // Live regions, and whether what they hold changed.
   const REGION = '[aria-live],[role~="status"],[role~="alert"],[role~="log"],[role~="marquee"],[role~="timer"],output';
-  const changedEls = Array.from(B.changed.keys());
   const liveRegions = [];
   for (const r of Array.from(document.querySelectorAll(REGION))) {
-    const changed = changedEls.some((c) => r === c || r.contains(c));
+    const rec = B.regions.get(r) || { changed: false, said: [] };
     const lv = r.getAttribute('aria-live');
     const role = r.getAttribute('role');
     const atomic = r.getAttribute('aria-atomic');
-    liveRegions.push({ ...el$(r), ...(lv !== null ? { live: lv } : {}), ...(role !== null ? { role: role } : {}), ...(atomic !== null ? { atomic: atomic } : {}), changed: changed });
+    liveRegions.push({ ...el$(r), ...(lv !== null ? { live: lv } : {}), ...(role !== null ? { role: role } : {}), ...(atomic !== null ? { atomic: atomic } : {}), changed: rec.changed, ...(rec.said.length ? { said: rec.said } : {}) });
   }
   liveRegions.sort(byI);
   // Content updated on interaction outside any live region, and what moved on its own.
@@ -522,7 +593,10 @@ export function ofRecordedPage(digest: ScriptsDigest, why: string): ScriptsDiges
     ...digest,
     why: digest.why ?? why,
     ariaMutations: own(digest.ariaMutations).filter((m) => m.phase !== "interaction"),
-    liveRegions: own(digest.liveRegions),
+    liveRegions: own(digest.liveRegions).map(({ said, ...r }) => {
+      const before = (said ?? []).filter((m) => m.phase === "idle");
+      return { ...r, changed: r.changed && (!said || before.length > 0), ...(before.length ? { said: before } : {}) };
+    }),
     updates: [],
     motion: own(digest.motion),
     animations: own(digest.animations),

@@ -126,7 +126,7 @@ Les constats fusionnés reçoivent un ruleId `dyn-<engine>`.
 | focus sur un contenu non affiché | 2.4.3 (RGAA 12.8.1) | Toujours sur ce parcours : l’élément qui a le focus est-il dessiné quelque part ? Signalé (`dyn-focus-hidden`) seulement si rien ne l’affiche **pendant** qu’il a le focus, avec la séquence de Tab et, quand elle se lit, la diapositive affichée à côté |
 | zoom à 200 % | 1.4.4 (RGAA 10.4) | Agrandir des deux façons du navigateur, chacune comparée à la page d’origine : le texte seul (taille calculée de la racine, doublée), puis la page entière (fenêtre deux fois plus petite, en pixels CSS). `dyn-reflow-zoom` : un texte, un contrôle ou la valeur d’un champ que le texte agrandi retire, avec ce que fait la page zoomée |
 | redistribution | 1.4.10 (RGAA 10.11) | Mesurer chaque texte et chaque contrôle, rétrécir la fenêtre à 320px, mesurer de nouveau. `dyn-reflow-lost` : un contenu entier avant, désormais coupé par une boîte ou par le bord d’un calque fixe, et qu’aucun défilement n’atteint. `dyn-reflow` : la page défile horizontalement pour du texte ou des contrôles |
-| espacement du texte | 1.4.12 (RGAA 10.12) | Mesurer la page, injecter les quatre valeurs ensemble (racines d’ombre ouvertes comprises), mesurer de nouveau ; signaler le texte ou le contrôle que l’espacement coupe, recouvre ou sort de portée. Un cadre qui grandit avec son texte n’est pas un défaut |
+| espacement du texte | 1.4.12 (RGAA 10.12) | Mesurer la page, injecter les quatre valeurs ensemble (racines d’ombre ouvertes comprises), mesurer de nouveau ; signaler le texte ou le contrôle que l’espacement coupe, recouvre ou sort de portée. Un cadre qui grandit avec son texte n’est pas un défaut. Une déclaration `!important` de la page n’y échappe pas : la valeur est alors posée sur l’élément lui-même, puis retirée, comme le ferait la feuille de style de l’utilisateur. Si un texte affiché garde malgré tout son espacement, 1.4.12 est `skipped` et la raison le nomme |
 | contenu au survol | 1.4.13 | Pour les déclencheurs `aria-describedby` dont la cible est masquée, survoler pour révéler puis vérifier que le contenu peut être masqué (Échap) |
 
 **Ce que la redistribution ne prend pas pour une perte** : un tableau de données ou une image qui
@@ -207,8 +207,12 @@ d’envoi ni une soumission de formulaire ; chaque interaction consigne d’abor
 abandonne + restaure s’il a changé ; chaque boucle est bornée ; l’état d’origine est toujours
 restauré. Une page peut tout de même envoyer son formulaire dès qu’un champ est rempli : depuis la
 première action des sondes jusqu’à la fin, ce qu’elle écrit (POST, PUT, PATCH, DELETE, `sendBeacon`) est
-retenu, et elle ne peut plus changer d’adresse dès qu’un champ a été rempli. Ce qui a été retenu est
-nommé sur la sortie d’erreur. Ce que la page envoie en se chargeant part comme chez un visiteur.
+retenu, et elle ne peut plus charger une autre page. Ce qui a été retenu est nommé sur la sortie
+d’erreur. Ce que la page envoie en se chargeant part comme chez un visiteur.
+
+Une adresse qui répond une erreur HTTP (400 et plus) n’est pas mesurée : c’est la page d’erreur du serveur,
+pas la page demandée. Donnée seule, elle fait sortir `scan` avec le code 1, et le message dit l’adresse et
+le statut ; parmi d’autres, elle est écartée et nommée.
 
 **Une application peut afficher une autre page dans le même document** (`pushState`, `replaceState`, route
 dans le hash) pendant les sondes. La capture garde alors l’adresse, le DOM et les mesures de la page

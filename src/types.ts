@@ -936,6 +936,9 @@ export interface FormField {
   /** The visible texts about it before any error, its label left out. */
   told?: FormText[];
   empty?: true;
+  /** The page drew its form again, and nothing says which of the fields sent this one was: neither
+   *  `empty` nor its absence tells what was sent. */
+  unmatched?: true;
   invalid?: true;
   /** The HTML constraint its value breaks: `valueMissing`, `typeMismatch`. */
   breaks?: string;
@@ -1128,8 +1131,16 @@ export interface ScriptsDigest {
     count: number;
     phase: "idle" | "interaction" | "both";
   })[];
-  /** Live regions on the page, and whether their content changed during the window. */
-  liveRegions?: (BehaviourElement & { live?: string; role?: string; atomic?: string; changed: boolean })[];
+  /** Live regions on the page, and whether their content changed during the window. `said`: what they
+   *  came to expose then, in order, the last one always kept; `progress` when the value of a progress
+   *  moved. Absent from the digests that did not read it, whose `changed` may be an attribute's. */
+  liveRegions?: (BehaviourElement & {
+    live?: string;
+    role?: string;
+    atomic?: string;
+    changed: boolean;
+    said?: { text: string; progress?: true; phase: "idle" | "interaction" }[];
+  })[];
   /** Content the page updated on interaction OUTSIDE any live region — candidate status messages. */
   updates?: (BehaviourElement & { kinds: string[] })[];
   /** Elements that changed at least twice while nobody interacted: auto-updating or rotating content. */

@@ -24155,8 +24155,80 @@ var BEHAVIOUR_START = `(() => {
     else r.interaction++;
     r.kinds.add(kind);
   };
+  // WHAT A LIVE REGION EXPOSES, read as the window opens and again when something moves in it or around
+  // it. A class, a style or an attribute that changes there says nothing; a text that was not exposed
+  // before does, and so does the value of a progress.
+  const REGION = '[aria-live],[role~="status"],[role~="alert"],[role~="log"],[role~="marquee"],[role~="timer"],output';
+  const BAR = 'progress,[role~="progressbar"]';
+  const seen = (e) => (e.checkVisibility ? e.checkVisibility({ visibilityProperty: true }) : e.getClientRects().length > 0);
+  const told = (r) => {
+    const value = (b) => b.getAttribute('aria-valuetext') || b.getAttribute('aria-valuenow') || (b.localName === 'progress' && b.hasAttribute('value') ? Math.round(b.position * 100) + ' %' : '');
+    const bars = (r.matches(BAR) ? [r] : []).concat(Array.from(r.querySelectorAll(BAR)).slice(0, 5));
+    const heard = (e) => !e.closest('[aria-hidden="true"],[inert]') && seen(e);
+    let text = '';
+    const walker = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
+    let n = 0;
+    for (let t = walker.nextNode(); t && n < 200; t = walker.nextNode()) {
+      const p = t.parentElement;
+      if (!t.data.trim() || !p || /^(script|style|template|noscript|textarea|select|option)$/.test(p.localName)) { if (text && t.data) text += ' '; continue; }
+      n++;
+      if (heard(p)) text += (/^inline/.test(getComputedStyle(p).display) || p === r ? '' : ' ') + t.data;
+    }
+    return { raw: (r.textContent || '').slice(0, 4000) + '|' + bars.map(value).join('|'), text: text.replace(/\\s+/g, ' ').trim().slice(0, 160), value: bars.filter(heard).map(value).filter(Boolean).join(' ') };
+  };
+  const whole = (now) => (now.text + ' ' + now.value).trim();
+  B.regions = new Map();
+  B.width = window.innerWidth;
+  const hear = (r, now) => {
+    const all = whole(now);
+    B.regions.set(r, { raw: now.raw, value: now.value, last: all, seen: all ? [all] : [], said: [], changed: false });
+  };
+  for (const r of Array.from(document.querySelectorAll(REGION)).slice(0, 50)) hear(r, told(r));
+  const listen = (r) => {
+    // One that came with its content: it held nothing before. One that was no region yet: what it holds
+    // already was there.
+    if (!B.regions.has(r)) {
+      if (B.regions.size >= 100) return;
+      hear(r, B.idx.has(r) ? told(r) : { raw: '|', text: '', value: '' });
+    }
+    const rec = B.regions.get(r);
+    const now = told(r), all = whole(now);
+    const same = now.raw === rec.raw, moved = now.value !== rec.value;
+    rec.raw = now.raw;
+    rec.value = now.value;
+    if (all === rec.last) return;
+    rec.last = all;
+    // The same content, shown again or cut by a narrower window, is no message.
+    const again = same && (window.innerWidth !== B.width || rec.seen.some((t) => t.indexOf(all) >= 0));
+    if (all && rec.seen.length < 20) rec.seen.push(all);
+    if (again) return;
+    rec.changed = true;
+    if (!all) return;
+    const one = { text: all.slice(0, 160), ...(moved && now.value ? { progress: true } : {}), phase: B.phase };
+    if (rec.said.length < 6) rec.said.push(one);
+    else rec.said[5] = one; // the last word counts more than the ones before it
+  };
+  const around = (records) => {
+    const targets = new Set();
+    for (const m of records) {
+      const t = m.target.nodeType === 1 ? m.target : m.target.parentElement;
+      if (t && targets.size < 500 && !(m.attributeName || '').startsWith('data-u11y')) targets.add(t);
+    }
+    const touched = new Set();
+    for (const t of targets) {
+      const own = t.closest(REGION);
+      if (own) touched.add(own);
+      for (const r of B.regions.keys()) if (r.contains(t) || t.contains(r)) touched.add(r);
+    }
+    for (const m of records) for (const a of Array.from(m.addedNodes || []).slice(0, 50)) {
+      if (a.nodeType !== 1 || !a.isConnected) continue;
+      for (const r of (a.matches(REGION) ? [a] : []).concat(Array.from(a.querySelectorAll(REGION)).slice(0, 20))) touched.add(r);
+    }
+    for (const r of touched) if (r.isConnected) listen(r);
+  };
   B.mo = new MutationObserver((records) => {
     B.batch++;
+    try { around(records); } catch (e) {}
     for (const m of records) {
       if (m.type === 'attributes') {
         const n = m.attributeName || '';
@@ -24313,14 +24385,13 @@ var behaviourFinishExpr = (domListeners) => `(() => {
   ariaMutations.sort((a, b) => byI(a, b) || (a.attr < b.attr ? -1 : 1));
   // Live regions, and whether what they hold changed.
   const REGION = '[aria-live],[role~="status"],[role~="alert"],[role~="log"],[role~="marquee"],[role~="timer"],output';
-  const changedEls = Array.from(B.changed.keys());
   const liveRegions = [];
   for (const r of Array.from(document.querySelectorAll(REGION))) {
-    const changed = changedEls.some((c) => r === c || r.contains(c));
+    const rec = B.regions.get(r) || { changed: false, said: [] };
     const lv = r.getAttribute('aria-live');
     const role = r.getAttribute('role');
     const atomic = r.getAttribute('aria-atomic');
-    liveRegions.push({ ...el$(r), ...(lv !== null ? { live: lv } : {}), ...(role !== null ? { role: role } : {}), ...(atomic !== null ? { atomic: atomic } : {}), changed: changed });
+    liveRegions.push({ ...el$(r), ...(lv !== null ? { live: lv } : {}), ...(role !== null ? { role: role } : {}), ...(atomic !== null ? { atomic: atomic } : {}), changed: rec.changed, ...(rec.said.length ? { said: rec.said } : {}) });
   }
   liveRegions.sort(byI);
   // Content updated on interaction outside any live region, and what moved on its own.
@@ -24487,7 +24558,10 @@ function ofRecordedPage(digest2, why) {
     ...digest2,
     why: digest2.why ?? why,
     ariaMutations: own(digest2.ariaMutations).filter((m3) => m3.phase !== "interaction"),
-    liveRegions: own(digest2.liveRegions),
+    liveRegions: own(digest2.liveRegions).map(({ said: said4, ...r2 }) => {
+      const before = (said4 ?? []).filter((m3) => m3.phase === "idle");
+      return { ...r2, changed: r2.changed && (!said4 || before.length > 0), ...before.length ? { said: before } : {} };
+    }),
     updates: [],
     motion: own(digest2.motion),
     animations: own(digest2.animations)
@@ -27575,6 +27649,8 @@ function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFocusables
 })()`;
 }
 var FOCUS_CHECK_PROBE = `(() => { ${PRELUDE} ${FOCUS_PAINT}
+  // What the setup laid down went with its document.
+  if (!window.__u11yF) return { gone: true };
   const e = __active();
   // FOCUS LEFT THE DOCUMENT \u2014 the normal end of a tab ring, and nothing to measure.
   if (!e || e === document.body || e === document.documentElement) return null;
@@ -27590,7 +27666,7 @@ var FOCUS_CHECK_PROBE = `(() => { ${PRELUDE} ${FOCUS_PAINT}
   // element it cannot speak for. A frame and a component whose root is closed are such elements:
   // Tab moves inside, and all that shows is the box around.
   // (No backticks here: this lives inside a template literal.)
-  if (!key || !window.__u11yF || !window.__u11yF[key] || __shut(e)) return { untagged: true, key: '', changed: true, selector: __sel(e), html: '' };
+  if (!key || !window.__u11yF[key] || __shut(e)) return { untagged: true, key: '', changed: true, selector: __sel(e), html: '' };
   const rec = window.__u11yF[key];
   const proxy = rec.at && rec.at.isConnected ? rec.at : e;
   // The ring of the control Tab just left may still be fading out beside this one, and its own may
@@ -27795,6 +27871,7 @@ async function unreached(page, seen) {
   if (!Array.isArray(left) || !left.length) return void 0;
   return `Tab came back to where it had been while ${left.length} control(s) it should stop on were never reached (first: ${left[0]}), so nothing was measured of them`;
 }
+var REPLACED_UNDER_TAB = "another page took the place of this one while Tab went through it, so the rest of it was never reached";
 var againLimit = (seen) => seen.size * 2 + 2;
 async function probeFocusVisible(page, scope = "", limits = PROBE_DEFAULTS, deadline, lang = "fr") {
   return (await probeFocusRing(page, scope, limits, deadline, lang)).visible;
@@ -27821,6 +27898,7 @@ async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadlin
     }
     await page.keyboard.press("Tab");
     const r2 = await page.evaluate(FOCUS_CHECK_PROBE);
+    if (r2?.gone) return { visible: hits, obscured, unsure, tabStops: [...tabStops.values()], complete: false, why: REPLACED_UNDER_TAB };
     if (typeof r2?.key !== "string") {
       if (!count) {
         cutShort = void 0;
@@ -27900,6 +27978,7 @@ function tabPressBudget(count, limits) {
   return Math.min(count * 2 + 20, limits.maxFocusables * 2 + 20);
 }
 var FOCUS_WHERE_PROBE = `(() => { ${PRELUDE}
+  if (!window.__u11yF) return { gone: true };
   const e = __active();
   if (!e || e === document.body || e === document.documentElement) return null;
   if (__devTool(e)) return null; // dev tooling, not the product (#127)
@@ -27915,6 +27994,7 @@ async function probeKeyboardTrapRing(page, limits = PROBE_DEFAULTS, deadline) {
   const { count, capped } = readSetup(await page.evaluate(focusSetupExpr("", limits.maxFocusables)), limits);
   const hits = [];
   const seen = /* @__PURE__ */ new Set();
+  const reached = /* @__PURE__ */ new Set();
   const confirmPresses = 2;
   const limit = tabPressBudget(count, limits);
   let prev = null;
@@ -27922,14 +28002,15 @@ async function probeKeyboardTrapRing(page, limits = PROBE_DEFAULTS, deadline) {
   let cutShort = `the walk spent its ${limit} Tab presses without the ring ever closing, so the tail of it was never reached`;
   for (let i = 0; i < limit; i++) {
     if (deadline?.out()) {
-      cutShort = `the probe budget of ${limits.budgetMs}ms ran out after ${seen.size} of the ${count} focusable elements \u2014 the rest of the ring was never walked`;
+      cutShort = `the probe budget of ${limits.budgetMs}ms ran out after ${reached.size} of the ${count} focusable elements \u2014 the rest of the ring was never walked`;
       break;
     }
     await page.keyboard.press("Tab");
     const at = await page.evaluate(FOCUS_WHERE_PROBE);
+    if (at?.gone) return { hits, complete: false, why: REPLACED_UNDER_TAB };
     const now = typeof at?.key === "string" ? at : null;
     if (!now) {
-      cutShort = seen.size < count ? await unreached(page, seen) : void 0;
+      cutShort = reached.size < count ? await unreached(page, reached) : void 0;
       if (!cutShort || ++again > againLimit(seen)) break;
       prev = null;
       continue;
@@ -27949,6 +28030,7 @@ async function probeKeyboardTrapRing(page, limits = PROBE_DEFAULTS, deadline) {
         }
         await page.keyboard.press("Tab");
         const again2 = await page.evaluate(FOCUS_WHERE_PROBE);
+        if (again2?.gone) return { hits, complete: false, why: REPLACED_UNDER_TAB };
         stuck = again2 !== null && again2.tagged === true && again2.key === now.key;
       }
       if (!confirmed) {
@@ -27967,17 +28049,17 @@ async function probeKeyboardTrapRing(page, limits = PROBE_DEFAULTS, deadline) {
     }
     if (now.key !== prev?.key) {
       if (seen.has(now.key)) {
-        cutShort = seen.size < count ? await unreached(page, seen) : void 0;
+        cutShort = reached.size < count ? await unreached(page, reached) : void 0;
         if (!cutShort || ++again > againLimit(seen)) break;
       } else {
         again = 0;
         seen.add(now.key);
+        if (now.tagged) reached.add(now.key);
       }
     }
     prev = now;
   }
   if (cutShort && prev && !prev.tagged) cutShort = `${cutShort} \u2014 the focus was last seen in ${prev.selector}, which cannot be looked into`;
-  else if (cutShort && seen.size >= count) cutShort = void 0;
   const why = cappedRing(capped, limits) ?? cutShort;
   return { hits, complete: !why, ...why ? { why } : {} };
 }
@@ -28033,7 +28115,7 @@ async function readLosses(page, sc, stress, expr, opts) {
     const msg = { id, params };
     return { selector, html, detail: resolveMessage({ message: "", msg }, lang), msg };
   };
-  const why = await keepState(page, stress, opts);
+  const why = await keepState(page, stress, opts) ?? (sc === "1.4.12" ? await holdTextSpacing(page) : void 0);
   const raw = await page.evaluate(expr);
   return {
     lost: (raw?.lost ?? []).map((r2) => word(r2, "dyn-content-lost")),
@@ -28144,6 +28226,7 @@ async function probeTextSpacing(page, opts = {}) {
   try {
     await page.addStyleTag({ content: TEXT_SPACING_CSS });
     await page.evaluate(SPACE_SHADOWS_STEP);
+    await holdTextSpacing(page);
     const hits = await page.evaluate(TEXT_SPACING_PROBE) ?? [];
     const found = await readLosses(page, "1.4.12", "spacing", lossExpr(), opts);
     const lost = mergeLosses(hits, found.lost);
@@ -28247,9 +28330,26 @@ async function runLiveProbes(page, opts = {}) {
     const why = !landed ? `${late} had not ended ${PUT_BACK_MS}ms after the probes stopped, and may still change the page` : !undone ? `the page did not answer within ${UNDO_MS}ms when it was put back` : at && (at.width !== size2.width || at.height !== size2.height) ? `its window stayed at ${at.width}x${at.height} instead of ${size2.width}x${size2.height}` : kept;
     if (why) notBack(sc, why);
   };
+  const gone = async () => {
+    let is;
+    await ends(
+      page.evaluate("(() => { const gone = !window.__u11yLent; delete window.__u11yLent; return gone; })()").then((r2) => is = r2 === true),
+      UNDO_MS
+    );
+    return is;
+  };
+  let replaced;
+  const staying = async (sc, run) => {
+    await page.evaluate("window.__u11yLent = true").catch(() => {
+    });
+    const r2 = await bounded(sc, run);
+    if (!replaced && await gone() === true) replaced = `another page took the place of this one during the measure of ${sc}`;
+    return r2;
+  };
   const bounded = async (sc, run) => {
-    if (out.unrestored) {
-      skip(sc, out.unrestored);
+    const over2 = out.unrestored ?? replaced;
+    if (over2) {
+      skip(sc, over2);
       return null;
     }
     if (deadline.out()) {
@@ -28323,7 +28423,7 @@ async function runLiveProbes(page, opts = {}) {
     }
   }
   if ((want("2.4.7") || want("2.4.11")) && canType) {
-    const r2 = await bounded("2.4.7", (lent) => probeFocusRing(lent, "", limits, deadline, opts.lang));
+    const r2 = await staying("2.4.7", (lent) => probeFocusRing(lent, "", limits, deadline, opts.lang));
     if (r2) {
       out.focusVisible = r2.visible;
       out.focusObscured = r2.obscured;
@@ -28337,7 +28437,7 @@ async function runLiveProbes(page, opts = {}) {
     }
   }
   if (want("2.1.2") && canType) {
-    const r2 = await bounded("2.1.2", (lent) => probeKeyboardTrapRing(lent, limits, deadline));
+    const r2 = await staying("2.1.2", (lent) => probeKeyboardTrapRing(lent, limits, deadline));
     if (r2) {
       out.keyboardTrap = r2.hits;
       if (r2.complete) out.probed.push("2.1.2");
@@ -28345,7 +28445,7 @@ async function runLiveProbes(page, opts = {}) {
     }
   }
   if (want("1.4.13") && canHover && canType) {
-    const r2 = await bounded("1.4.13", (lent) => probeHoverWalk(lent, limits, deadline));
+    const r2 = await staying("1.4.13", (lent) => probeHoverWalk(lent, limits, deadline));
     if (r2) {
       out.hover = r2.hits;
       if (r2.complete) out.probed.push("1.4.13");
@@ -28358,12 +28458,7 @@ async function runLiveProbes(page, opts = {}) {
     });
     const r2 = await bounded("4.1.3", (lent) => probeLiveRegion(lent, opts.lang ?? "fr", clicks));
     if (r2?.unrestored) notBack("4.1.3", r2.unrestored);
-    let gone = true;
-    await ends(
-      page.evaluate("(() => { const gone = !window.__u11yLent; delete window.__u11yLent; return gone; })()").then((is) => gone = is === true),
-      UNDO_MS
-    );
-    if (gone) notBack("4.1.3", "another page took its place");
+    if (await gone() !== false) notBack("4.1.3", "another page took its place");
     if (r2) {
       out.liveRegion = r2.hits;
       if (r2.complete) out.probed.push("4.1.3");
@@ -28478,13 +28573,19 @@ function liveRegionExpr(detail, allowClicks) {
     // that was checked, and look at all of them afterwards.
     const group = t.type === 'radio' ? __group(t) : [t];
     const prev = group.map((r) => r.checked);
+    // A click also ends the third state of a checkbox, which its checkedness says nothing of. Given back
+    // after the event, whose listeners may change it too.
+    const mixed = t.indeterminate;
     const back = __putBack(() => { try {
       const was = group[prev.indexOf(true)] || t;
-      if (was.checked === prev[group.indexOf(was)]) return;
-      was.checked = !was.checked;
-      was.dispatchEvent(new Event('change', { bubbles: true }));
+      if (was.checked !== prev[group.indexOf(was)]) {
+        was.checked = !was.checked;
+        was.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      if (t.indeterminate !== mixed) t.indeterminate = mixed;
     } catch (_) {} });
     group.forEach((r, i) => written.push({ e: r, key: 'checked', was: prev[i], at: __sel(r) }));
+    written.push({ e: t, key: 'indeterminate', was: mixed, at: __sel(t) });
     let moved = false;
     try {
       try { t.click(); } catch (_) {}
@@ -28553,9 +28654,69 @@ var SPACE_SHADOWS_STEP = `(() => { ${OPEN_ROOTS}
   }
   return true;
 })()`;
+var HOLD_TEXT_SPACING_STEP = `(() => { ${PRELUDE}
+  const shown = (e) => __vis(e) && (!e.checkVisibility || e.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+  const read = (e) => {
+    const s = getComputedStyle(e), size = parseFloat(s.fontSize) || 0;
+    const short = [['letter-spacing', s.letterSpacing, 0.12], ['word-spacing', s.wordSpacing, 0.16]];
+    // A list the browser draws has one line, whose height no style sheet sets.
+    if (e.localName !== 'select') short.push(['line-height', s.lineHeight, 1.5]);
+    if (e.localName === 'p') short.push(['margin-bottom', s.marginBottom, 2]);
+    // A rounded length is the one asked for.
+    return short.filter(([, is, times]) => !(parseFloat(is) >= times * size * 0.99 - 0.02)).map(([name, , times]) => [name, name === 'line-height' ? '1.5' : times + 'em']);
+  };
+  const texts = new Set();
+  let n = 0;
+  for (const root of __roots()) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let t = walker.nextNode(); t && n < ${REFLOW_TEXT_CAP}; t = walker.nextNode()) {
+      const e = t.parentElement;
+      if (!e || !t.nodeValue.trim() || e.closest('svg,script,style,noscript,template,select,datalist')) continue;
+      n++;
+      texts.add(e);
+      const p = e.closest('p');
+      if (p) texts.add(p);
+    }
+    for (const e of Array.from(root.querySelectorAll('input:not([type=hidden]),textarea,select'))) texts.add(e);
+  }
+  __settle();
+  const held = window.__u11ySpaced = window.__u11ySpaced || [];
+  const short = Array.from(texts).filter(shown).map((e) => [e, read(e)]).filter(([, left]) => left.length);
+  for (const [e, left] of short) {
+    const was = held.find((h) => h.e === e) || { e: e, was: e.getAttribute('style'), set: {} };
+    if (held.indexOf(was) < 0) held.push(was);
+    for (const [name, value] of left) {
+      if (!was.set[name]) was.set[name] = [e.style.getPropertyValue(name), e.style.getPropertyPriority(name)];
+      e.style.setProperty(name, value, 'important');
+      was.set[name][2] = e.style.getPropertyValue(name);
+    }
+    was.now = e.getAttribute('style');
+  }
+  __settle();
+  const kept = short.map(([e]) => e).filter((e) => read(e).length);
+  return { kept: kept.length, first: kept.length ? __sel(kept[0]) : '' };
+})()`;
+async function holdTextSpacing(page) {
+  const { kept = 0, first = "" } = await page.evaluate(HOLD_TEXT_SPACING_STEP) ?? {};
+  return kept ? `the spacing asked for did not take effect on ${kept} text(s) (first: ${first}), so what it takes away there was not measured` : void 0;
+}
 var REMOVE_TEXT_SPACING_STEP = `(() => { ${OPEN_ROOTS}
   const css = ${JSON.stringify(TEXT_SPACING_CSS)};
   for (const root of __roots()) for (const s of Array.from(root.querySelectorAll('style'))) if ((s.textContent || '').trim() === css) s.remove();
+  const held = window.__u11ySpaced || [];
+  delete window.__u11ySpaced;
+  for (const { e, was, now, set } of held) {
+    // As it was, unless the page wrote there meanwhile: then only what is still ours goes.
+    if (e.getAttribute('style') === now) {
+      if (was === null) e.removeAttribute('style');
+      else e.style.cssText = was;
+    } else for (const name of Object.keys(set)) {
+      const [value, priority, ours] = set[name];
+      if (e.style.getPropertyValue(name) !== ours) continue;
+      if (value) e.style.setProperty(name, value, priority);
+      else e.style.removeProperty(name);
+    }
+  }
   return true;
 })()`;
 var UNREADABLE_BY_OLDER = [
@@ -28907,7 +29068,8 @@ var LISTENER_OK = (l) => isObj(l) && isBehaviourEl(l) && isStrArr(l.events) && i
 var DELEGATED_OK = (g) => isObj(g) && isStr(g.target) && isStrArr(g.events);
 var INLINE_OK = (e) => isObj(e) && isBehaviourEl(e) && isStrArr(e.attrs);
 var ARIA_MUTATION_OK = (m3) => isObj(m3) && isBehaviourEl(m3) && isStr(m3.attr) && (m3.from === null || isStr(m3.from)) && Array.isArray(m3.values) && m3.values.every((v2) => v2 === null || isStr(v2)) && isNum(m3.count) && (m3.phase === "idle" || m3.phase === "interaction" || m3.phase === "both");
-var LIVE_REGION_OK = (r2) => isObj(r2) && isBehaviourEl(r2) && isBool(r2.changed) && (r2.live === void 0 || isStr(r2.live)) && (r2.role === void 0 || isStr(r2.role)) && (r2.atomic === void 0 || isStr(r2.atomic));
+var SAID_OK = (m3) => isObj(m3) && isStr(m3.text) && (m3.progress === void 0 || m3.progress === true) && (m3.phase === "idle" || m3.phase === "interaction");
+var LIVE_REGION_OK = (r2) => isObj(r2) && (r2.said === void 0 || Array.isArray(r2.said) && r2.said.every(SAID_OK)) && isBehaviourEl(r2) && isBool(r2.changed) && (r2.live === void 0 || isStr(r2.live)) && (r2.role === void 0 || isStr(r2.role)) && (r2.atomic === void 0 || isStr(r2.atomic));
 var UPDATE_OK = (u2) => isObj(u2) && isBehaviourEl(u2) && isStrArr(u2.kinds);
 var MOTION_OK = (m3) => isObj(m3) && isBehaviourEl(m3) && isNum(m3.changes) && isStrArr(m3.kinds);
 var ANIMATION_OK = (a2) => isObj(a2) && isBehaviourEl(a2) && isStr(a2.name) && (a2.iterations === "infinite" || isNum(a2.iterations)) && isNum(a2.durationMs);
@@ -29102,6 +29264,23 @@ var pageAddress = (url) => {
   const at = url.indexOf("#");
   return at < 0 ? url : url.slice(0, at) + routeOf(url.slice(at));
 };
+function sameFace(was, now) {
+  const said4 = (t3) => t3.replace(/\d+/g, "").replace(/\s+/g, " ").trim();
+  const at = ({ url }) => {
+    const u2 = new URL(url);
+    const path = (p2) => p2.replace(/\/+$/, "");
+    return [u2.origin + path(u2.pathname), path(routeOf(u2.hash).replace(/^#!?/, "").split("?")[0]), u2.search + u2.hash];
+  };
+  try {
+    const [a2, b] = [at(was), at(now)];
+    if (a2[0] !== b[0] || a2[1] !== b[1]) return false;
+    if (a2[2] === b[2]) return true;
+  } catch {
+    return was.url === now.url;
+  }
+  const first = was.headings.map(said4).find(Boolean);
+  return first ? now.headings.map(said4).includes(first) : said4(was.title) === said4(now.title);
+}
 var MARK = "window.__u11yRecorded";
 var IDENTITY = `(() => {
   const said = (t) => String(t || '').replace(/\\d+/g, '').replace(/\\s+/g, ' ').trim();
@@ -41790,11 +41969,12 @@ var describeFar = (o, e) => {
     "whether it is an error of that field, and lets one tell which field is wrong (11.10.3, .6), is for you to tell"
   ].join("; ");
 };
+var wrongValue = (f2) => !f2.empty && !f2.unmatched;
 function provoked(o) {
   const bad = o.fields.filter((f2) => refused(o, f2));
   const out = [];
   if (bad.some((f2) => f2.empty)) out.push("empty");
-  if (bad.some((f2) => !f2.empty) || !bad.length && refusedWhole(o)) out.push("format");
+  if (bad.some(wrongValue) || !bad.length && refusedWhole(o) && !o.fields.some((f2) => f2.unmatched)) out.push("format");
   if (o.sent !== "held" && (o.status ?? 0) >= 400) out.push("server");
   return out;
 }
@@ -41841,7 +42021,7 @@ function scenariosOf(observed2) {
     const bad = own.flatMap((o) => o.fields.filter((f2) => refused(o, f2)));
     const names = (fs) => unique(fs.map((f2) => f2.name));
     const empty2 = names([...bad.filter((f2) => f2.empty), ...own.flatMap((o) => o.fields.filter((f2) => leftEmpty(o, f2)))]);
-    const format = names(bad.filter((f2) => !f2.empty));
+    const format = names(bad.filter(wrongValue));
     const wrong = own.some((o) => provoked(o).includes("format"));
     const server = own.some((o) => provoked(o).includes("server"));
     const lacks = (scenario, fs) => names(fs).filter((n) => !scenario.includes(n));
@@ -41902,6 +42082,7 @@ var TELLS_FORMAT = /format|au moins|au plus|entre \d|caractères|chiffres|lettre
 var GIVES_EXAMPLE = /exemple|\bex\. ?:?|par ex|\be\.g\.|example|such as|\S+@\S+\.\S+|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|https?:\/\/\S/i;
 var tellsFormat = (text2) => TELLS_FORMAT.test(text2);
 var givesExample = (text2) => GIVES_EXAMPLE.test(text2);
+var UNMATCHED = "the page drew the form again: whether it was sent empty or with a wrong value is NOT KNOWN";
 var kindOf2 = (f2) => `${f2.name} (${f2.format ?? f2.kind})`;
 var asked = (f2) => f2.required === "attribute" ? "required by attribute" : f2.required === "text" ? "mandatory by its words only, no required attribute" : "not said mandatory";
 function describeField(o, f2) {
@@ -41918,7 +42099,7 @@ function describeField(o, f2) {
     ...f2.focused ? ["it has the focus"] : []
   ];
   return [
-    `field ${kindOf2(f2)}, ${f2.empty ? "LEFT EMPTY (11.10.3, .4)" : "VALUE REFUSED (11.10.6, .7)"}`,
+    `field ${kindOf2(f2)}, ${f2.unmatched ? `refused, ${UNMATCHED}` : f2.empty ? "LEFT EMPTY (11.10.3, .4)" : "VALUE REFUSED (11.10.6, .7)"}`,
     `BEFORE (11.10.1, .2, .5): ${[asked(f2), ...(f2.told ?? []).map((t3) => `told ${quoted2(t3)}`)].join(", ")}`,
     `AFTER: ${after.join(", ")}`
   ].join("; ");
@@ -41927,7 +42108,7 @@ function describeHelp(o, f2) {
   const texts2 = unique([...errorsOf(f2).map((t3) => t3.text), ...named2(o, f2), ...f2.native ? [f2.native] : []]);
   const yes = (v2) => v2 ? "yes" : "no";
   return [
-    `error on ${kindOf2(f2)}, ${f2.empty ? "left empty" : "value refused"}`,
+    `error on ${kindOf2(f2)}, ${f2.unmatched ? UNMATCHED : f2.empty ? "left empty" : "value refused"}`,
     texts2.length ? texts2.map((t3) => `"${t3}"`).join(" + ") + (f2.native ? " (the browser's own message counts: technical note)" : "") : "NO error text, so no suggestion",
     ...texts2.length ? [`seems to suggest a type or format (11.11.1)? ${yes(texts2.some(tellsFormat))}`, `to give an example (11.11.2)? ${yes(texts2.some(givesExample))}`] : [],
     ...f2.told?.length ? [`told before: ${f2.told.map((t3) => `"${t3.text}"`).join(", ")}`] : []
@@ -44984,7 +45165,7 @@ var BEHAVIOUR_SUBJECTS = {
         (r2) => behaviourAnchor(
           d2,
           r2,
-          `live region <${r2.tag}>${r2.role ? ` role="${r2.role}"` : ""}${r2.live !== void 0 ? ` aria-live="${r2.live}"` : ""}${r2.atomic !== void 0 ? ` aria-atomic="${r2.atomic}"` : ""} \u2014 its content ${r2.changed ? "CHANGED during the capture" : "did not change during the capture: an unused region proves nothing"}`,
+          `live region <${r2.tag}>${r2.role ? ` role="${r2.role}"` : ""}${r2.live !== void 0 ? ` aria-live="${r2.live}"` : ""}${r2.atomic !== void 0 ? ` aria-atomic="${r2.atomic}"` : ""} \u2014 its content ${r2.changed ? `CHANGED during the capture${r2.said?.length ? `: ${r2.said.map((m3) => `"${m3.text}"`).join(", then ")}` : ""}` : "did not change during the capture: an unused region proves nothing"}`,
           `blive|${r2.tag}|${r2.selector}|${r2.changed}`
         )
       ),
@@ -65281,8 +65462,7 @@ function inspect(root, id, owners) {
     const contexts = Array.isArray(probes.contexts) ? probes.contexts : [];
     const acted = contexts.filter(isOperated);
     if (acted.length) out.present.push(ACTED);
-    out.contexts = acted;
-    out.tried = acted.map((o) => o.selector);
+    out.contexts = contexts;
     out.present.push(
       ...new Set(
         contexts.flatMap((o) => (o.messages ?? []).filter((m3) => isOperated(o) || m3.left)).filter((m3) => !m3.focused).flatMap((m3) => messageTests(m3).map((t3) => MESSAGE + t3))
@@ -65296,7 +65476,6 @@ function inspect(root, id, owners) {
       )
     );
     if (far.length) out.farErrors = far;
-    out.failed = seen.filter((f2) => errorEvents(f2).length).map((f2) => f2.selector);
     for (const s2 of Array.isArray(probes.skipped) ? probes.skipped : []) why(CUT_SHORT.test(s2.why) ? "timeout" : "probe-skipped", `probe:${s2.sc}`, s2.why);
   }
   const scripts = asScriptsDigest(json("scripts.json"));
@@ -65304,12 +65483,8 @@ function inspect(root, id, owners) {
   if (scripts?.truncated || scripts?.invalid) why("truncated", "scripts.json", Object.keys({ ...scripts.truncated, ...scripts.invalid }).join(", "));
   credit("scripts.json", !!scripts);
   if (doc) {
-    for (const r2 of scripts?.liveRegions ?? []) {
-      const el = r2.changed ? doc.elements[r2.i] : void 0;
-      if (el?.tag !== r2.tag) continue;
-      const progress = el.tag === "progress" || attr(el, "role") === "progressbar";
-      out.present.push(...messageTests({ text: wordsOf(el, doc), ...progress ? { progress: true } : {} }).map((t3) => MESSAGE + t3));
-    }
+    for (const r2 of scripts?.liveRegions ?? [])
+      if (doc.elements[r2.i]?.tag === r2.tag) out.present.push(...(r2.said ?? []).flatMap((m3) => messageTests(m3).map((t3) => MESSAGE + t3)));
     out.present = [...new Set(out.present)];
     out.fields = reactiveFields(doc.elements, faulty("scripts.json") ? void 0 : scripts);
     out.forms = formsToFail(doc.elements);
@@ -65432,13 +65607,13 @@ function buildCollection(audit, root) {
   const forms = /* @__PURE__ */ new Map();
   const sessions = /* @__PURE__ */ new Map();
   for (const id of ids2) {
-    const { journey, auth, fields = [], tried = [], forms: own = [], failed = [], graphics = [], contexts = [], ...found } = inspect(root, id, owners);
+    const { journey, auth, fields = [], forms: own = [], graphics = [], contexts = [], ...found } = inspect(root, id, owners);
     if (auth !== void 0) sessions.set(id, auth);
-    forms.set(id, { fields, tried, forms: own, failed, graphics, contexts });
     const declared2 = journeys.flatMap((j) => j.steps.filter((s2) => s2.page === id).map((s2) => ({ j, s: s2 })))[0];
     const at = journey ?? (declared2 ? { name: declared2.j.name, step: declared2.s.n } : void 0);
     if (declared2 && (journey?.name !== declared2.j.name || journey.step !== declared2.s.n))
       found.reasons.push({ code: "mismatch", detail: "meta.json: journey" });
+    forms.set(id, { fields, forms: own, graphics, contexts, ...at ? { at } : {} });
     const replayed = journey ? journeys.find((j) => j.name === journey.name) : void 0;
     if (replayed && replayed.status !== "not-run" && !declared2) found.reasons.push({ code: "stale", detail: "not recorded by the last replay of the journey" });
     const why = refusal(id);
@@ -65497,42 +65672,63 @@ function buildCollection(audit, root) {
     }
     return doc;
   };
+  const acts = [...forms.values()].flatMap((x2) => x2.contexts);
+  const arrivals = new Map(acts.filter((o) => o.loaded).map((o) => [`${o.journey}#${o.step}`, o]));
+  const loading = /* @__PURE__ */ new Set([...arrivals.keys(), ...journeys.flatMap((j) => j.steps.filter((s2) => s2.action === "goto").map((s2) => `${j.name}#${s2.n}`))]);
+  const documentAt = (name, step) => {
+    let n = 0;
+    for (let s2 = 0; s2 <= step; s2++) if (loading.has(`${name}#${s2}`)) n++;
+    return n;
+  };
+  const faceOf = (x2) => {
+    const { elements } = measured3(x2.page);
+    const said4 = (tag) => elements.filter((el) => el.tag === tag).map((el) => textContent(el));
+    return { url: x2.url ?? "", title: said4("title")[0] ?? "", headings: said4("h1") };
+  };
+  const placesOf2 = (o) => {
+    const came = arrivals.get(`${o.journey}#${o.step}`);
+    const document = documentAt(o.journey, o.step);
+    const after = !came || o.before.url === came.after.url;
+    const here = { url: o.before.url, journey: o.journey, document: after ? document : document - 1 };
+    return came && after && o !== came && o.form && o.selector === came.selector ? [here, { url: came.before.url, journey: o.journey, document: document - 1 }] : [here];
+  };
+  const places = new Map(acts.map((o) => [o, placesOf2(o)]));
+  const sessionOf = new Map([...forms].flatMap(([id, x2]) => x2.contexts.map((o) => [o, sessions.get(id)])));
+  const oneRoute = (a2, b) => differByFragment(a2, b) && new Set([a2, b, ...entries.map((x2) => x2.url ?? "")].filter((u2) => differByFragment(u2, a2.split("#")[0])).map(pageAddress)).size <= 2;
+  const isAt = (e, p2) => {
+    if (!e.url) return false;
+    if (pageAddress(p2.url) === pageAddress(e.url) || oneRoute(pageAddress(p2.url), pageAddress(e.url))) return true;
+    const at = forms.get(e.page)?.at;
+    const sameDocument2 = (x2) => x2?.name === p2.journey && documentAt(x2.name, x2.step) === p2.document;
+    if (!sameDocument2(at)) return false;
+    const was = entries.find((x2) => x2.url === p2.url && sameDocument2(forms.get(x2.page)?.at));
+    return !!was && sameFace(faceOf(was), faceOf(e));
+  };
   for (const e of entries) {
     const own = forms.get(e.page);
     if (!own) continue;
-    const near2 = entries.filter(
-      (x2) => x2 === e || (x2.parent ?? x2.page) === (e.parent ?? e.page) || !!x2.url && !!e.url && pageAddress(x2.url) === pageAddress(e.url) && sessionsAgree(sessions.get(x2.page), sessions.get(e.page)) || e.state !== INITIAL_STATE && x2.state.split("#")[0] === e.state.split("#")[0]
-    );
-    const tried = near2.flatMap((x2) => forms.get(x2.page)?.tried ?? []);
-    const done = own.fields.filter((f2) => tried.some((s2) => isNamed(f2, s2)));
-    const groups = new Set(done.map((f2) => attr(f2, "type") === "radio" && attr(f2, "name")).filter(Boolean));
-    const left = own.fields.filter((f2) => !done.includes(f2) && !(attr(f2, "type") === "radio" && groups.has(attr(f2, "name") ?? "")));
+    const done = [...places].filter(([o, at]) => sessionsAgree(sessionOf.get(o), sessions.get(e.page)) && at.some((p2) => isAt(e, p2))).map(([o]) => o);
+    const operated = done.filter(isOperated);
+    const tried = own.fields.filter((f2) => operated.some((o) => isNamed(f2, o.selector)));
+    const groups = new Set(tried.map((f2) => attr(f2, "type") === "radio" && attr(f2, "name")).filter(Boolean));
+    const left = own.fields.filter((f2) => !tried.includes(f2) && !(attr(f2, "type") === "radio" && groups.has(attr(f2, "name") ?? "")));
     const addressed = e.url && pageAddress(e.url);
     const isCaptured = (to) => !!to && to !== addressed && entries.some((x2) => x2.url && pageAddress(x2.url) === to && x2.present.includes("dom.html"));
-    const states2 = near2.filter((x2) => x2 === e || (x2.parent ?? x2.page) === (e.parent ?? e.page) || !!x2.url && pageAddress(x2.url) === addressed);
+    const states2 = entries.filter((x2) => x2 === e || (x2.parent ?? x2.page) === (e.parent ?? e.page) || !!x2.url && pageAddress(x2.url) === addressed);
     const gaps = own.graphics.map(({ doc, g }) => ({
       g,
-      ...unexplored(
-        g,
-        triedOn(
-          doc,
-          g,
-          near2.flatMap((x2) => forms.get(x2.page)?.contexts ?? []),
-          isNamed
-        ),
-        {
-          shown: (target) => states2.some((x2) => x2.present.includes("dom.html") && isShownIn(target, doc, measured3(x2.page), x2 === e)),
-          captured: (via, followed) => isCaptured(resolved2(attr(via, "href"), e.url)) || followed.some((o) => isCaptured(pageAddress(o.opened ?? o.after.url)))
-        }
-      )
+      ...unexplored(g, triedOn(doc, g, operated, isNamed), {
+        shown: (target) => states2.some((x2) => x2.present.includes("dom.html") && isShownIn(target, doc, measured3(x2.page), x2 === e)),
+        captured: (via, followed) => isCaptured(resolved2(attr(via, "href"), e.url)) || followed.some((o) => isCaptured(pageAddress(o.opened ?? o.after.url)))
+      })
     }));
     const open = (of) => [...new Set(gaps.filter((x2) => x2[of]).map((x2) => selectorFor(x2.g.el)))];
     const [alternative, functions] = [open("alternative"), open("functions")];
     if (alternative.length || functions.length)
       e.untriedGraphics = { ...alternative.length ? { alternative } : {}, ...functions.length ? { functions } : {} };
     if (left.length) e.untried = [...new Set(left.map(selectorFor))];
-    const failed = near2.flatMap((x2) => forms.get(x2.page)?.failed ?? []);
-    const silent = own.forms.filter((f2) => !failed.some((s2) => isNamed(f2, s2)));
+    const failed = formsOf(done).filter((f2) => errorEvents(f2).length);
+    const silent = own.forms.filter((f2) => !failed.some((x2) => isNamed(f2, x2.selector)));
     if (silent.length) e.untriedForms = [...new Set(silent.map(selectorFor))];
   }
   for (const j of journeys) {
@@ -76639,6 +76835,7 @@ async function gateWrites(context, page, events = {}) {
   let acted = false;
   let pages = false;
   let staying = false;
+  let armed = false;
   let routed = false;
   let coming;
   let purpose;
@@ -76712,7 +76909,10 @@ async function gateWrites(context, page, events = {}) {
   page.on("framenavigated", (f2) => {
     if (f2 !== page.mainFrame() || !coming || address(coming.url()) !== address(f2.url())) return;
     coming = void 0;
-    if (policy === "hold") policy = "open";
+    if (policy !== "hold") return;
+    if (staying || armed) void f2.evaluate(`(${HOLD_FLAG} = true)`).catch(() => {
+    });
+    else policy = "open";
   });
   const set = async (next) => {
     policy = next;
@@ -76728,12 +76928,22 @@ async function gateWrites(context, page, events = {}) {
     await told3[0];
   };
   return {
-    act: (p2) => set(p2),
+    act: (p2) => {
+      armed = false;
+      return set(p2);
+    },
     admit: (p2) => {
       purpose = p2;
     },
-    arm: () => set(policy === "open" ? "hold" : policy),
+    arm: () => {
+      armed = true;
+      return set(policy === "open" ? "hold" : policy);
+    },
+    disarm: () => {
+      armed = false;
+    },
     leave: async () => {
+      armed = false;
       if (acted) await set("hold");
     },
     answerPages: (on3) => {
@@ -77234,6 +77444,7 @@ async function runOnPage(browser, axe, target, isFile, opts) {
       }
     };
     await gate.act("hold");
+    gate.stay();
     const noRing = (why) => ({ visible: empty2, obscured: empty2, unsure: [], tabStops: [], complete: false, why });
     const focusRing = await onPage(noRing, () => probeFocusRing(page, "", void 0, void 0, opts.lang).catch((e) => noRing(saidBy(e))));
     const focusVisible = focusRing.visible;
@@ -77251,7 +77462,6 @@ async function runOnPage(browser, axe, target, isFile, opts) {
     if (hoverWalk.complete) probed.push("1.4.13");
     else skipped.push({ sc: "1.4.13", why: hoverWalk.why ?? "the hover pass did not open every trigger on the page" });
     const l = opts.lang;
-    gate.stay();
     const stressed = async (sc, run) => {
       if (!opts.interact || left) return empty2;
       try {
@@ -77320,6 +77530,7 @@ async function runOnPage(browser, axe, target, isFile, opts) {
     else probed.push("1.4.12");
     const inputOverflowSpacing = filled ? await stressed("1.4.12", async () => {
       await page.addStyleTag({ content: TEXT_SPACING_CSS });
+      await holdTextSpacing(page);
       return await page.evaluate(inputOverflowExpr(INPUT_OVERFLOW_DETAIL.spacing[l], CELL_SUFFIX[l]));
     }) : empty2;
     await page.evaluate(REMOVE_TEXT_SPACING_STEP).catch(() => {
@@ -77391,6 +77602,10 @@ async function runOnPage(browser, axe, target, isFile, opts) {
     await context.close();
   }
 }
+function httpRefusal(out, page) {
+  if (out.httpStatus === void 0 || out.httpStatus < 400) return void 0;
+  return { id: page.id, name: page.name, requested: page.url, landed: out.landedUrl ?? out.url, reason: "http-status", status: out.httpStatus };
+}
 async function runScanLocal(opts) {
   const isUrl = /^https?:\/\//i.test(opts.target);
   if (!isUrl && !existsSync31(opts.target)) {
@@ -77409,6 +77624,11 @@ async function runScanLocal(opts) {
       lang,
       snapshot: Boolean(opts.snapshotRoot)
     });
+    const refused2 = httpRefusal(out, { id: "", name: opts.target, url: opts.target });
+    if (refused2)
+      throw new Error(
+        lang === "fr" ? `${refused2.requested} a r\xE9pondu HTTP ${refused2.status} : c'est la page d'erreur du serveur, pas la page demand\xE9e. Rien n'a \xE9t\xE9 enregistr\xE9.` : `${refused2.requested} answered HTTP ${refused2.status}: that is the server's error page, not the page asked for. Nothing was recorded.`
+      );
     const id = opts.snapshotRoot ? writeRunnerSnapshot(opts.snapshotRoot, out, opts.target) : void 0;
     const result = toDynamicResult(out, opts.target, lang, LOCAL_ENGINE);
     return {
@@ -77455,15 +77675,9 @@ async function runScanManyLocal(urls, opts) {
         });
         continue;
       }
-      if (out.httpStatus !== void 0 && out.httpStatus >= 400) {
-        redirected.push({
-          id: pageIdFor(url),
-          name: url,
-          requested: url,
-          landed: out.landedUrl ?? out.url,
-          reason: "http-status",
-          status: out.httpStatus
-        });
+      const refused2 = httpRefusal(out, { id: pageIdFor(url), name: url, url });
+      if (refused2) {
+        redirected.push(refused2);
         continue;
       }
       const id = opts.snapshotRoot ? writeRunnerSnapshot(opts.snapshotRoot, out, url, void 0, { ids: ids2 }) : void 0;
@@ -77542,8 +77756,9 @@ async function runSampleScanLocal(pages, opts) {
         redirected.push({ id: page.id, name: page.name, requested: page.url, landed: landedUrl, reason: "redirect" });
         continue;
       }
-      if (out.httpStatus !== void 0 && out.httpStatus >= 400) {
-        redirected.push({ id: page.id, name: page.name, requested: page.url, landed: landedUrl, reason: "http-status", status: out.httpStatus });
+      const refused2 = httpRefusal(out, page);
+      if (refused2) {
+        redirected.push(refused2);
         continue;
       }
       findings.push(...tagSampleFindings(toDynamicResult(out, page.url, lang, LOCAL_ENGINE).findings, page));
@@ -84585,7 +84800,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
     if (top) top = Array.from(__climb(top, __parent)).find((box) => all.every((n) => box.contains(n)));
     return __sel(top || document.body);
   };
-  const S = { target: null, trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set(), form: null, lines: [], formAt: '', entries: new Map(), native: null, submits: false, left: new Set(), told: new Map(), focusing: false, page: null, far: new Set(), asking: false };
+  const S = { target: null, trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set(), form: null, lines: [], formAt: '', entries: [], there: new Set(), native: null, submits: false, left: new Set(), told: new Map(), focusing: false, page: null, far: new Set(), asking: false };
   // The state before each focus handler runs, and the control that took the focus.
   const onFocus = (ev) => {
     const e = ev.composedPath()[0];
@@ -84701,6 +84916,25 @@ var JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
     return out.join(' ');
   };
   const brokenBy = (e) => (e.validity && !e.validity.valid && CONSTRAINTS.find((k) => e.validity[k])) || '';
+  // WHAT WAS SENT, of a field the page may have drawn again since: by its node, or by the one of its form
+  // that had the same name, or the same id, when there was only one and there still is. A field that
+  // cannot be told so holds what the page put there, which says nothing of what was sent: null.
+  const keyOf = (e) => {
+    const tag = e.localName + '|' + (/^(?:radio|checkbox)$/.test(e.type) ? e.type + '=' + e.value : '') + '|';
+    return e.getAttribute('name') ? tag + 'name=' + e.getAttribute('name') : e.id ? tag + 'id=' + e.id : tag + 'at=' + __sel(e);
+  };
+  const stateOf = (e) => ({ empty: isEmpty(e), breaks: brokenBy(e) });
+  const entriesNow = (f) => fieldsOf(f).slice(0, 30).map((e) => Object.assign({ e: e, key: keyOf(e) }, stateOf(e)));
+  const sentOf = (e, all) => {
+    const own = S.entries.find((x) => x.e === e);
+    // The field being filled in is judged on what it holds now.
+    if (own) return e === S.trigger ? stateOf(e) : own;
+    // There already, and not shown: the action opened what holds it, and sent nothing of it.
+    if (S.there.has(e)) return stateOf(e);
+    const same = S.entries.filter((x) => x.key === keyOf(e));
+    if (same.length !== 1 || all.filter((x) => keyOf(x) === same[0].key).length !== 1 || (same[0].e && same[0].e.isConnected)) return null;
+    return same[0].e && same[0].e === S.trigger ? stateOf(S.trigger) : same[0];
+  };
   const refusal = (x) => JSON.stringify([x.invalid, x.said && x.said.map((t) => t.text)]);
   // A message that repeats a value says so without it: a capture keeps no entry.
   const veiled = (e, t) => { const v = e.matches('input:not([type=checkbox]):not([type=radio]),textarea') ? squash(e.value) : ''; return v.length > 2 ? t.split(v).join('\u2026') : t; };
@@ -84732,7 +84966,8 @@ var JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
       const format = formatOf(e); if (format) out.format = format;
       const told = was.texts.filter((t) => t.in !== 'label' && !t.hidden && t.text !== was.name).slice(0, 3); if (told.length) out.told = told;
       // As it was sent: a page that accepts a form may empty it.
-      const sent = (e !== S.trigger && S.entries.get(e)) || { empty: isEmpty(e), breaks: brokenBy(e) };
+      const sent = sentOf(e, all) || { unmatched: true };
+      if (sent.unmatched) out.unmatched = true;
       if (sent.empty) out.empty = true;
       if (e.getAttribute('aria-invalid') === 'true') out.invalid = true;
       const breaks = sent.breaks || (e.validity && e.validity.customError ? 'customError' : '');
@@ -84899,14 +85134,15 @@ var JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
       S.submits = /^(?:submit|image)$/.test((S.trigger && S.trigger.type) || '');
       S.formAt = S.form ? __sel(S.form) : '';
       if (S.form) atRest(S.form);
-      S.entries = new Map(S.form ? fieldsOf(S.form).slice(0, 30).map((e) => [e, { empty: isEmpty(e), breaks: brokenBy(e) }]) : []);
+      S.entries = S.form ? entriesNow(S.form) : [];
+      S.there = new Set(S.form ? entriesOf(S.form) : []);
       // Typing in a field does not validate it: the error already there is the one of the last attempt.
       S.refused = null; S.focusing = false;
       if (S.form) S.refused = formNow(S.form, errorCandidates());
       window.addEventListener('focusout', onLeave, true);
       window.addEventListener('invalid', onInvalid, true);
       window.addEventListener('submit', onSubmit, true);
-      const was = { control: about(S.trigger), before: here(), posts: postsTo(S.trigger), form: S.form ? { at: S.formAt, page: rests.get(S.form).page, rest: Array.from(rests.get(S.form).again), entries: Array.from(S.entries).map((x) => [__sel(x[0]), x[1]]), shape: __formShape(S.form) } : null };
+      const was = { control: about(S.trigger), before: here(), posts: postsTo(S.trigger), form: S.form ? { at: S.formAt, page: rests.get(S.form).page, rest: Array.from(rests.get(S.form).again), entries: S.entries.map((x) => ({ key: x.key, empty: x.empty, breaks: x.breaks })), shape: __formShape(S.form) } : null };
       if (S.obs) S.obs.disconnect();
       S.seen = (m) => { for (const r of m) S.records.push(r); sample(m); };
       S.obs = new MutationObserver((m) => S.seen(m));
@@ -84918,7 +85154,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
       const f = document.querySelector(sent.at); if (!f || !entriesOf(f).length) return null;
       rests.set(f, { page: sent.page, fields: new Map(), again: new Map(sent.rest) });
       S.trigger = null; S.native = null; S.refused = null; S.submits = S.asking = true;
-      S.entries = new Map(sent.entries.map((x) => [document.querySelector(x[0]), x[1]]).filter((x) => x[0]));
+      S.entries = sent.entries; S.there = new Set();
       return tell(formNow(f, errorCandidates()));
     },
     // 'focusing': the step asked for nothing but to move the focus. 'asking': it activated a control, whose
@@ -85564,11 +85800,13 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
           const tabbing = def.action === "press" && /^(?:Shift\+)?Tab$/.test(def.key);
           if (keyboard && loc && def.action !== "hover") {
             const since = await startFocus();
+            await gate.arm();
             const k = await reachByKeyboard(page).catch(async (e) => {
               await react(page, leaving, since);
               if (await hasLib(page)) throw e;
               return { kind: "bound", focus: [] };
             });
+            gate.disarm();
             const thrownOff = await focused(since);
             rec.focus = k.focus.map(clean);
             if (k.kind === "focus") rec.keyboard = "focus";
@@ -85798,6 +86036,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
         const typed2 = contexts.at(-1)?.o;
         if (def.action !== "fill" || stopped || !typed2 || changedSomething(typed2)) return;
         const since = { asked: leaving.asked, opened: leaving.opened.length };
+        guard.disarm();
         await page.evaluate("window.__u11yJ.save()").catch(() => {
         });
         const was = await page.evaluate("window.__u11yJ.leave()").catch(() => null);
@@ -85805,9 +86044,12 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
         const here = await hasLib(page);
         if (was && (!here || leaving.opened.length > since.opened))
           await observe("input", was.control, was.before, since, here ? { after: was.before } : void 0);
-        if (here) await page.evaluate("window.__u11yJ.restore()").catch(() => {
+        if (!here) return;
+        await page.evaluate("window.__u11yJ.restore()").catch(() => {
         });
+        await guard.arm();
       });
+      gate.disarm();
       const tree = exposedText(out.snapshot?.axtree);
       if (tree)
         for (const m3 of contexts.flatMap(({ o }) => o.messages ?? [])) {
@@ -85821,6 +86063,8 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
           h3.html = cleanMarkup(h3.html, clean);
         }
       if (out.tabStops) out.tabStops = withoutEntries(out.tabStops, clean);
+      const digest2 = out.snapshot?.scripts;
+      if (digest2?.liveRegions) digest2.liveRegions = withoutEntries(digest2.liveRegions, clean);
       if (out.axeSkipped) rec.note = [rec.note, `${out.axeSkipped}, twice: this state is incomplete`].filter(Boolean).join(" \u2014 ");
       if (out.skipped?.some((x2) => x2.why === REPLACED3) && !contexts.some(({ o }) => o.loaded)) {
         if (def.action === "goto") {
