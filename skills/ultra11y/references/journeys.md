@@ -215,8 +215,9 @@ d’un service de graphiques) relève de 4.8, 4.12 et 4.13. Sur un graphique int
 3. `click` sur le lien ou le bouton voisin qui ouvre l’alternative.
 
 Tant qu’aucune partie n’a été actionnée, 4.12 et 4.13 ne peuvent pas être déclarés conformes. 4.8 demande
-que l’alternative ait été ouverte, qu’elle soit affichée à côté, ou que la page où mène son lien soit
-parmi les captures : actionner le graphique n’en dit rien. Le refus nomme le graphique. Le
+que l’alternative ait été vue : affichée à côté dans un état capturé, ouverte par son lien ou son bouton et
+affichée dans un état capturé, ou sur une page présente parmi les captures. Un bouton actionné qui n’affiche
+rien ne prouve rien, un tableau voisin resté masqué non plus, et actionner le graphique n’en dit rien. Le refus nomme le graphique. Le
 survol ne compte pas comme une action. Le contenu d’un cadre (`<iframe>`) n’est pas dans la capture :
 ouvrez son adresse, ou laissez ces tests à un humain. Ce qu’un vrai lecteur d’écran restitue n’est pas
 testé ici.

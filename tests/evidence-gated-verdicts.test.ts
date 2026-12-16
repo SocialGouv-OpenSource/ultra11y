@@ -23,7 +23,7 @@ import {
 } from "../src/adjudicate.js";
 import { runAudit } from "../src/audit.js";
 import { main } from "../src/cli.js";
-import { buildCollection, requiredEvidence } from "../src/collection.js";
+import { buildCollection, outdatedPages, recheckCollection, requiredEvidence } from "../src/collection.js";
 import { JOURNEYS_DIR } from "../src/journey.js";
 import { recordHumanVerdicts } from "../src/human-review.js";
 import { entriesFrom, mergeLedger, replayLedger } from "../src/ledger.js";
@@ -33,7 +33,7 @@ import { PAGES_DIR, type Snapshot } from "../src/snapshot.js";
 import type { packAuditDocument } from "../src/standards/document.js";
 import { derivePackResults, finalVerdicts, loadPack } from "../src/standards/index.js";
 import type { AuditResult, JourneyRecord, VerdictRefusal, VerdictRefusalCause, ContextObservation } from "../src/types.js";
-import { refusalText, unsupportedVerdicts } from "../src/verdict-support.js";
+import { evidenceBase, evidenceGaps, refusalText, unsupportedVerdicts } from "../src/verdict-support.js";
 import { auditCaptures, wholeCapture, wholeProbes, writeSnapshot } from "./complete-capture.js";
 
 // One document with the subject of each of the ten criteria: a chart, a live region, a control that
@@ -394,6 +394,59 @@ describe("the place a verdict speaks of", () => {
     expect(r.refusals).toMatchObject([{ criterion: "10.12", page: CLICKED, state: "filtres#1", cause: "not-collected", artefact: "probe:1.4.12" }]);
     expect(r.audit.packAdjudication!.criteria.find((c) => c.id === "10.12")!.pages?.[REST]).toBeUndefined();
     expect(audit.scope.collection!.entries.find((e) => e.page === CLICKED)!.parent).toBe(REST);
+  });
+
+  // Another width of a page is recorded under an id of its own, at the same address: `pagesOf` calls it
+  // a state of that page, and so does the evidence. The diagnostic itself names no parent for it.
+  const NARROW = "ventes-600";
+  const twoWidths = (narrow: Partial<Snapshot>, dom = DOM) => {
+    writeSnapshot(root, wholeCapture(REST, dom));
+    writeSnapshot(root, wholeCapture(NARROW, dom, narrow, { url: `https://example.test/${REST}`, viewport: { width: 1280, height: 600 } }));
+    writeSnapshot(root, wholeCapture("aide", DOM));
+    return auditCaptures(root);
+  };
+  const pageOutcome = (audit: AuditResult, id: string, page: string): AdjudicationItem => {
+    const it = itemOf(audit, id);
+    const at = anchorIn(it, "aide");
+    return {
+      ...it,
+      verdict: "NC",
+      justification: "It fails on the help page.",
+      findings: [{ file: at.file, line: at.line, selector: at.selector, snippet: at.snippet, message: "It fails.", normativeRef: `${id}.1` }],
+      pages: { [page]: { verdict: "C", justification: "Nothing is wrong here.", citations: [anchorIn(it, page)] } },
+    };
+  };
+
+  it("a page ruled on its own answers for its other viewports, as the run does", () => {
+    const audit = twoWidths({ probes: timedOut("1.4.12") });
+    expect(pagesOf(audit).find((p) => p.id === NARROW)).toMatchObject({ kind: "page-state", parent: REST });
+    expect(audit.scope.collection!.entries.find((e) => e.page === NARROW)!.parent).toBeUndefined();
+    const gap = { criterion: "10.12", page: NARROW, state: "initial", cause: "timeout", artefact: "probe:1.4.12" };
+    const r = fold(audit, pageOutcome(audit, "10.12", REST));
+    expect(r.refusals).toMatchObject([gap]);
+    expect(r.audit.packAdjudication!.criteria.find((c) => c.id === "10.12")!.pages?.[REST]).toBeUndefined();
+    expect(fold(audit, clears(itemOf(audit, "10.12"), REST)).refusals).toMatchObject([gap]);
+  });
+
+  it("and keeps its C where each of them was measured", () => {
+    const audit = twoWidths({});
+    const r = fold(audit, pageOutcome(audit, "10.12", REST));
+    expect(r.refusals).toEqual([]);
+    expect(r.audit.packAdjudication!.criteria.find((c) => c.id === "10.12")!.pages?.[REST]).toMatchObject({ status: "C" });
+  });
+
+  it("the evidence of another viewport edited since is the evidence of its page", () => {
+    const audit = twoWidths({});
+    writeSnapshot(root, wholeCapture(NARROW, DOM.replace("Les ventes", "Des ventes"), {}, { url: `https://example.test/${REST}` }));
+    expect([...outdatedPages({ ...audit, scope: { ...audit.scope, collection: recheckCollection(audit, root) } })]).toEqual([REST]);
+  });
+
+  it("another viewport is no journey: a page where nothing can be acted on stays exempt", () => {
+    const still = '<html lang="fr"><head><title>Ventes</title></head><body><main><h1>Ventes</h1>\n<div role="status">Version 12</div></main></body></html>';
+    const audit = twoWidths({}, still);
+    const { pages, audit: now } = evidenceBase(audit, root);
+    const gaps = evidenceGaps(now, "rgaa", "7.5.1", pages.find((e) => e.page === REST)!, { harvested: true });
+    expect(gaps.missing).toEqual([]);
   });
 });
 

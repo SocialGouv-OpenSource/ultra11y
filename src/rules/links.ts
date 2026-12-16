@@ -1,6 +1,6 @@
 // Theme 6 / 7 — Links & buttons: accessible-name presence (empty-name + icon-only).
 import type { Doc, El } from "../parse/html.js";
-import { attr, boundAttr, hasAttr, hasBoundAttr, hasDynamicSpread, ancestors, descendants, visibleText } from "../parse/html.js";
+import { attr, boundAttr, hasAttr, hasBoundAttr, hasDynamicSpread, ancestors, descendants, textContent, visibleText } from "../parse/html.js";
 import { isIntrinsic } from "../parse/jsx-bridge.js";
 import { buttonFunction, isButton, roleOf } from "../buttons.js";
 import { controlOwner, equivalentControl, isLink } from "../links.js";
@@ -278,25 +278,48 @@ const normalizeName = (s: string): string =>
 // name is 6.1.5 (« le nom accessible du lien contient-il au moins l'intitulé visible ? »), a
 // form button's 11.9.2, and a scripted component's 7.1.3. One id for links and widgets alike
 // made a plain link's mismatch a decisive NC of 7.1, a criterion about scripts.
-/** May the name hold the whole label? Yes when some reading the page leaves open is in the name: on a
- *  source file, a stylesheet may keep from sight what a class or an id lets it select. */
-function nameHoldsLabel(runs: LabelRun[], name: string): boolean {
-  const label = (some: LabelRun[]): string => normalizeName(some.map((r) => r.text).join(""));
-  if (name.includes(label(runs))) return true;
-  const sure = label(runs.filter((r) => !r.unsure));
-  if (sure) return name.includes(sure);
-  const parts = new Set(runs.map((r) => r.unsure));
-  return [...parts].some((part) => {
-    const alone = label(runs.filter((r) => r.unsure === part));
-    return alone !== "" && name.includes(alone);
-  });
-}
-const shownText = (runs: LabelRun[]): string =>
+/** More parts than this, and the readings of a label are too many to say that none is in the name. */
+const MAX_UNSURE = 8;
+const joined = (runs: LabelRun[]): string =>
   runs
     .map((r) => r.text)
     .join("")
     .replace(/\s+/g, " ")
     .trim();
+
+/** May the name hold the whole label? Yes when some reading the page leaves open is in the name: on a
+ *  source file, a stylesheet may keep from sight what a class or an id lets it select, and what is
+ *  `aria-hidden` is a word of the label or the glyph of an icon. Each such part is read or left out. */
+function nameHoldsLabel(runs: LabelRun[], name: string): boolean {
+  // What surely shows is in every reading.
+  if (runs.some((r) => !r.unsure && !name.includes(normalizeName(r.text)))) return false;
+  const parts = [...new Set(runs.flatMap((r) => r.unsure ?? []))];
+  if (parts.length > MAX_UNSURE) return true;
+  for (let kept = 0; kept < 2 ** parts.length; kept++) {
+    const reading = normalizeName(joined(runs.filter((r) => !r.unsure || kept & (1 << parts.indexOf(r.unsure)))));
+    if (reading && name.includes(reading)) return true;
+  }
+  return false;
+}
+
+/** The label to report as missing from the name, undefined where none can be proven to be. */
+function labelOutOfName(runs: LabelRun[], ariaLabel: string, alone: boolean): string | undefined {
+  if (runs.some((r) => r.text.includes("{"))) return undefined;
+  const exposed = runs.filter((r) => !r.muted);
+  const silent = !joined(exposed);
+  // A LABEL THAT IS `aria-hidden` AS A WHOLE: several words the capture shows, with nothing beside them,
+  // are what the user reads. One word may be the ligature of an icon font, and a picture the label.
+  if (silent && !(alone && runs.some((r) => r.muted === "shown" && /\p{L}{2,}\s+\p{L}{2,}/u.test(r.text)))) return undefined;
+  const visible = joined(silent ? runs : exposed);
+  // A one- or two-character run ("X", "OK", "→") is a glyph, not a label a voice-control
+  // user would speak — 2.5.3 is about VISIBLE LABEL TEXT, and comparing glyphs to names
+  // manufactures noise.
+  if (visible.length < 3) return undefined;
+  const name = normalizeName(ariaLabel);
+  return normalizeName(visible) && name && !nameHoldsLabel(runs, name) ? visible : undefined;
+}
+/** Does the control hold text and nothing else: no picture, no element a stylesheet could draw on? */
+const isTextAlone = (el: El): boolean => descendants(el).every((d) => d.tag !== "svg" && textContent(d).trim() !== "");
 
 function labelInNameMismatchFindings(doc: Doc, scope: "script" | "form" | "link"): RuleFinding[] {
   const out: RuleFinding[] = [];
@@ -309,17 +332,9 @@ function labelInNameMismatchFindings(doc: Doc, scope: "script" | "form" | "link"
     const ariaLabel = (attr(el, "aria-label") ?? "").trim();
     if (!ariaLabel || ariaLabel.includes("{")) continue;
     if (hasAttr(el, "aria-labelledby")) continue; // labelledby wins over aria-label; different question
-    const runs = visibleLabelRuns(el, doc);
-    const visible = shownText(runs);
-    if (!visible || visible.includes("{")) continue;
-    // A one- or two-character run ("X", "OK", "→") is a glyph, not a label a voice-control
-    // user would speak — 2.5.3 is about VISIBLE LABEL TEXT, and comparing glyphs to names
-    // manufactures noise.
-    if (visible.length < 3) continue;
     if (mayInjectContent(el)) continue; // the visible text may come from a slot/component
-    const name = normalizeName(ariaLabel);
-    const label = normalizeName(visible);
-    if (!label || !name || nameHoldsLabel(runs, name)) continue;
+    const visible = labelOutOfName(visibleLabelRuns(el, doc), ariaLabel, isTextAlone(el));
+    if (visible === undefined) continue;
     out.push({
       criteriaId: "2.5.3",
       el,
@@ -371,12 +386,8 @@ const fieldLabelInNameMismatch: Rule = {
       if (!label || isHiddenFromAT(label, doc)) continue;
       // A child component or slot may render more label text than the parse can see.
       if (descendants(label).some((d) => d.tag === "slot" || (d.tag !== "#fragment" && !isIntrinsic(d.tag)))) continue;
-      const runs = primaryLabelRuns(label, doc);
-      const visible = shownText(runs);
-      if (!visible || visible.includes("{") || visible.length < 3) continue;
-      const name = normalizeName(ariaLabel);
-      const intitule = normalizeName(visible);
-      if (!intitule || !name || nameHoldsLabel(runs, name)) continue;
+      const visible = labelOutOfName(primaryLabelRuns(label, doc), ariaLabel, isTextAlone(label));
+      if (visible === undefined) continue;
       out.push({ criteriaId: "2.5.3", el, msgId: "field-label-in-name-mismatch", params: { visible, name: ariaLabel } });
     }
     return out;

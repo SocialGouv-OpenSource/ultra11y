@@ -55,6 +55,7 @@ import {
   recheckCollection,
   requiredEvidence,
   unexercised,
+  withCapturesOfPages,
 } from "./collection.js";
 import { snapshotPageId } from "./snapshot.js";
 import { CORE, type StandardId, getCriterion, isCore, loadPack } from "./standards/index.js";
@@ -200,7 +201,7 @@ export function evidenceBase(
 ): EvidenceBase {
   const recorded = recheckCollection(audit, root);
   if (recorded) {
-    const now = { ...audit, scope: { ...audit.scope, collection: recorded } };
+    const now = withCapturesOfPages({ ...audit, scope: { ...audit.scope, collection: recorded } });
     return { audit: now, pages: recordedPages(now).filter((e) => pageInScope(e.page) || (e.parent !== undefined && pageInScope(e.parent))) };
   }
   const ids = new Set([...(audit.scope.pagesAudited ?? []), ...touched].filter(pageInScope));
@@ -212,7 +213,8 @@ export function evidenceBase(
     .filter((page) => !known.has(page))
     .map((page): CollectionEntry => ({ page, state: INITIAL_STATE, status: "missing", expected: [], present: [], reasons: [{ code: "absent" }] }));
   const pages = [...found, ...gone];
-  return { audit: { ...audit, scope: { ...audit.scope, collection: { v: 1, status: built?.status ?? "missing", entries: pages } } }, pages };
+  const now = withCapturesOfPages({ ...audit, scope: { ...audit.scope, collection: { v: 1, status: built?.status ?? "missing", entries: pages } } });
+  return { audit: now, pages: now.scope.collection!.entries };
 }
 
 /** The captures the recorded diagnostic holds for this audit. A directory it did not read and
@@ -235,7 +237,7 @@ function isInert(audit: AuditResult, e: CollectionEntry): boolean {
   return (
     !!seen &&
     !["contextChange", "controls", "buttons", "temporalMedia", "frames"].some((s) => seen.includes(s)) &&
-    !audit.scope.collection?.entries.some((x) => x.parent === e.page)
+    !audit.scope.collection?.entries.some((x) => x.parent === e.page && x.state !== INITIAL_STATE)
   );
 }
 
@@ -305,7 +307,7 @@ export function verdictRefusals(base: EvidenceBase, standard: StandardId, claim:
     if (!base.pages.some((e) => e.status !== "missing")) return out;
     const read = verdict === "NA" ? harvestEvidence(standard, criterion) : (requiredEvidence(standard, criterion) ?? ["dom.html"]);
     const files = new Set(read.flatMap((need) => need.split("|")).filter((x) => x !== INTERACTION));
-    // A page answers for its journey states too: their findings are on its row (src/pages.ts).
+    // A page answers for its states and its other captures too: their findings are on its row (src/pages.ts).
     const scope =
       claim.page === undefined
         ? base.pages
@@ -417,7 +419,8 @@ export const blank = (page: string): CollectionEntry => ({ page, state: INITIAL_
  *  None without one: an audit that never qualified its captures is read as it always was. */
 export function engineRefusals(audit: AuditResult, standard: StandardId): (criterion: string, inapplicable: boolean, page?: string) => VerdictRefusal[] {
   if (!audit.scope.collection) return () => [];
-  const base: EvidenceBase = { audit, pages: recordedPages(audit) };
+  const now = withCapturesOfPages(audit);
+  const base: EvidenceBase = { audit: now, pages: recordedPages(now) };
   return (criterion, inapplicable, page) => verdictRefusals(base, standard, { criterion, verdict: inapplicable ? "NA" : "C", page, engine: true });
 }
 

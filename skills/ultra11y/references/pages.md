@@ -406,7 +406,8 @@ nomme l’autre dans l’annexe technique, le rapport HTML, la sortie du termina
 
 Pour qu’une page soit reconnue, donnez le même `id` et la même `url` à tous les producteurs. Les autres
 captures d’une même URL comptent pour une seule page (`kind: "page-state"`, avec son `parent`) : leurs
-non-conformités sont reportées sur la fiche de cette page. `--dedup off` lit tout, et un audit limité
+non-conformités sont reportées sur la fiche de cette page, et un C ou un NA rendu sur cette page demande
+aussi leurs preuves, au même titre qu’un verdict sur tout l’audit. `--dedup off` lit tout, et un audit limité
 à un diff ne met rien de côté. Si un fichier local a changé depuis que `scan` l’a ouvert, recapturez-le :
 c’est l’instantané qui est lu.
 

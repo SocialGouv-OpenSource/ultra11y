@@ -160,8 +160,8 @@ const shownValue = (el: El): string => {
 };
 
 /** The literal text a control holds of its own, hidden subtrees and aria-hidden decoration (icon fonts,
- *  SVG text) left out. A stylesheet may still hide part of it from sight: what a sighted user reads is
- *  `visibleLabelRuns`. */
+ *  SVG text) left out: whether a picture is all a control says. What a sighted user reads of it, where
+ *  `aria-hidden` hides nothing, is `visibleLabelRuns`. */
 export function visibleLabelText(el: El, doc: Doc): string {
   let out = "";
   const walk = (n: HNode): void => {
@@ -185,11 +185,15 @@ const HINT_CLASS = /(^|\s)(fr-hint-text|hint-text|help-text)(\s|$)/;
 const VISUALLY_HIDDEN_CLASS = /(^|\s)(fr-sr-only|sr-only|visually-hidden|visuallyhidden)(\s|$)/;
 const FIELD_DESCENDANT = new Set(["input", "select", "textarea", "button", "datalist", "output", "svg"]);
 
-/** Part of a visible label. `unsure` holds the element that a stylesheet may hide from sight, by its
- *  class or its id, when nothing at hand says whether one does. */
+/** Part of a visible label. `unsure` holds the element that may be no part of it: a stylesheet may hide
+ *  it from sight, by its class or its id, when nothing at hand says whether one does; or its author
+ *  withheld it from assistive technology. */
 export interface LabelRun {
   text: string;
   unsure?: El;
+  /** `aria-hidden`, which takes nothing off the screen: a word of the label as well as the ligature of
+   *  an icon font. `shown`: a capture proves it is drawn. */
+  muted?: "shown" | "unproven";
 }
 
 /** The text a SIGHTED user reads as the label of a control, for tests 6.1.5, 7.1.3, 11.2.5 and 11.9.2
@@ -201,18 +205,20 @@ export function visibleLabelRuns(el: El, doc: Doc, skip: (n: El) => boolean = ()
   // A skip link, or a closed dialog, is out of sight as a whole: the capture then says nothing of what
   // its label will look like once shown.
   const drawn = exposureOf(el, doc).visual !== "no";
-  const walk = (n: HNode, unsure: El | undefined): void => {
+  const walk = (n: HNode, unsure: El | undefined, muted: LabelRun["muted"]): void => {
     if (n.type === "text") {
-      out.push({ text: n.data, ...(unsure ? { unsure } : {}) });
+      out.push({ text: n.data, ...(unsure ? { unsure } : {}), ...(muted ? { muted } : {}) });
       return;
     }
-    if (hidesSubtree(n, doc) || attr(n, "aria-hidden") === "true" || NOT_LABEL_TEXT.has(n.tag) || skip(n)) return;
+    if (hidesSubtree(n, doc) || NOT_LABEL_TEXT.has(n.tag) || skip(n)) return;
     const seen = drawn ? exposureOf(n, doc).visual : "unknown";
     if (seen === "no" || (seen === "unknown" && VISUALLY_HIDDEN_CLASS.test(attr(n, "class") ?? ""))) return;
-    const mayHide = seen === "unknown" && (hasBoundAttr(n, "class") || hasBoundAttr(n, "id"));
-    for (const child of n.children) walk(child, mayHide ? n : unsure);
+    // Each element of such a subtree stands for itself: an icon and the words beside it are apart.
+    const silent = muted !== undefined || attr(n, "aria-hidden") === "true";
+    const mayHide = silent || (seen === "unknown" && (hasBoundAttr(n, "class") || hasBoundAttr(n, "id")));
+    for (const child of n.children) walk(child, mayHide ? n : unsure, silent ? (seen === "yes" ? "shown" : "unproven") : undefined);
   };
-  for (const child of el.children) walk(child, undefined);
+  for (const child of el.children) walk(child, undefined, undefined);
   const value = shownValue(el);
   if (value) out.push({ text: ` ${value}` });
   return out;

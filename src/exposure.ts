@@ -309,3 +309,20 @@ export function identitiesOf(doc: Doc): Map<El, string> {
   }
   return new Map([...byIdentity].flatMap(([identity, el]) => (el ? [[el, identity] as const] : [])));
 }
+
+/** Was this element of one capture PROVEN to be displayed, or given to assistive technology, in another
+ *  capture of the same page? `own`: that capture is the one the element was read in, parsed again with
+ *  its signals. The computed styles say it: with none, nothing does. A <details> keeps a box while
+ *  closed, so its content is what counts. */
+export function isShownIn(el: El, doc: Doc, state: Doc, own: boolean): boolean {
+  const id = attr(el, "id");
+  const identity = id ? undefined : identitiesOf(doc).get(el);
+  const twin = own
+    ? state.elements[doc.elements.indexOf(el)]
+    : id
+      ? state.byId.get(id)
+      : identity && [...identitiesOf(state)].find(([, other]) => other === identity)?.[0];
+  if (!twin || twin.tag !== el.tag || (twin.tag === "details" && !hasAttr(twin, "open"))) return false;
+  const is = exposureOf(twin, state);
+  return (is.visual === "yes" || is.at === "yes") && !awaitsAnotherState(twin, state);
+}

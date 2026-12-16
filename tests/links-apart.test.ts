@@ -298,6 +298,41 @@ describe("6.1.5 compares the name with what a sighted user reads", () => {
     expect(captured(field, false)).toEqual(["field-label-in-name-mismatch"]);
   });
 
+  const ICON = '<span class="material-icons" aria-hidden="true">download</span>';
+  const MUTED = (text: string) => `<span aria-hidden="true">${text}</span>`;
+  it.each([
+    ["a word of the label withheld from assistive technology", LINK("Télécharger le rapport", `Télécharger ${MUTED("le")} rapport`)],
+    ["the ligature of an icon", LINK("Télécharger le rapport", `${ICON} Télécharger le rapport`)],
+    ["an icon and a word at once", LINK("Télécharger le rapport", `${ICON} Télécharger ${MUTED("le")} rapport`)],
+    ["an icon beside words withheld together", LINK("Télécharger le rapport", `<span aria-hidden="true"><i>download</i> Télécharger le rapport</span>`)],
+    ["an icon alone", `<button type="button" aria-label="Fermer">${MUTED("close")}</button>`],
+    ["an icon whose name is in two words, beside the label", LINK("Agenda", `${MUTED("calendar today")} Agenda`)],
+    ["a text drawn twice for an effect", LINK("Voir plus", `${MUTED("Voir plus")}${MUTED("Voir plus")}`)],
+    ["a badge on a picture", LINK("Chaise en bois", `<img src="c.png" alt="">${MUTED("Nouveau produit")}`)],
+    ["a star on a field", `<label for="q">Nom ${MUTED("*")}</label><input id="q" aria-label="Nom">`],
+    ["a word of the label of a field", `<label for="q">Nom ${MUTED("de")} famille</label><input id="q" aria-label="Nom de famille">`],
+    ["more parts than can be told apart", LINK("Agenda", `Agenda ${Array.from({ length: 9 }, (_, i) => MUTED(`mot${i}`)).join(" ")}`)],
+  ])("aria-hidden takes nothing off the screen, and an icon is no word: no mismatch with %s", (_name, body) => {
+    expect(ruled(body)).toEqual([]);
+    expect(captured(body, false)).toEqual([]);
+  });
+
+  it("a label the name does not hold, with or without what is aria-hidden, is still a mismatch", () => {
+    const letters = Array.from({ length: 9 }, () => MUTED("x")).join("");
+    for (const body of [LINK("Envoyer", `Télécharger ${MUTED("le")} rapport`), LINK("Envoyer", `${ICON} Télécharger`), LINK("Agenda", `Annuaire ${letters}`)]) {
+      expect(ruled(body)).toEqual([RULE]);
+      expect(captured(body, false)).toEqual([RULE]);
+    }
+  });
+
+  it("words a capture shows, withheld as a whole and with nothing beside them, are the label", () => {
+    const body = LINK("Budget 2026", MUTED("Lire la suite"));
+    expect(captured(body, false)).toEqual([RULE]);
+    expect(captured(body, true)).toEqual([]);
+    expect(ruled(body)).toEqual([]);
+    expect(captured(LINK("Lire la suite : budget 2026", MUTED("Lire la suite")), false)).toEqual([]);
+  });
+
   it.each([
     ["a well-known class name", LINK("Agenda", 'Agenda<span class="sr-only"> privé</span>')],
     ["a class the source says nothing of", LINK("Agenda", 'Agenda<span class="k3x"> privé</span>')],

@@ -9,7 +9,7 @@ import { SUBJECTS, graphicsOf } from "../src/adjudicate-subjects.js";
 import { actionOf, imposedChange } from "../src/context-change.js";
 import { GRAPHIC_HOSTS, isEmbeddedGraphic } from "../src/graphics.js";
 import { type Doc, parseHtml } from "../src/parse/html.js";
-import { PAGES_DIR } from "../src/snapshot.js";
+import { PAGES_DIR, type Snapshot } from "../src/snapshot.js";
 import type { ContextObservation, JourneyRecord, ScriptsDigest } from "../src/types.js";
 import { evidenceBase, verdictRefusals } from "../src/verdict-support.js";
 import { auditCaptures, wholeCapture, wholeProbes, writeSnapshot } from "./complete-capture.js";
@@ -122,14 +122,31 @@ describe("4.8, 4.12 and 4.13 on a graphic", () => {
   const HERE = { url: "https://example.test/prets", title: "Prêts", focus: "<body>" };
   const BODY =
     '<svg id="g" role="group" aria-label="Prêts"><g id="p" role="button" tabindex="0" aria-label="T1 : 120 prêts"></g></svg><button id="b" aria-controls="t">Données</button><table id="t"><tr><th>T1</th><td>120</td></tr></table>';
-  const refusals = (criterion: string, tried: Pick<ContextObservation, "action" | "selector">[], body = BODY) => {
+  const page = (body: string) => `<html lang="fr"><head><title>Prêts</title></head><body><main><h1>Prêts</h1>${body}</main></body></html>`;
+  /** The computed styles `scan` records: without them, nothing says that an element is displayed. */
+  const drawn = (body: string) => ({
+    styles: {
+      v: 1 as const,
+      entries: parseHtml(page(body), "p.html").elements.map((e, i) => ({
+        i,
+        tag: e.tag,
+        css: { display: e.attribs.hidden === undefined ? "block" : "none", visibility: "visible", opacity: "1" },
+      })),
+    },
+  });
+  const refusals = (
+    criterion: string,
+    tried: (Pick<ContextObservation, "action" | "selector"> & Partial<ContextObservation>)[],
+    body = BODY,
+    measured: Partial<Snapshot> = drawn(body),
+  ) => {
     const contexts = tried.map((o): ContextObservation => ({ journey: "prets", step: 1, by: "", name: "", before: HERE, after: HERE, ...o }));
     writeSnapshot(
       root,
       wholeCapture(
         "prets-01",
-        `<html lang="fr"><head><title>Prêts</title></head><body><main><h1>Prêts</h1>${body}</main></body></html>`,
-        { probes: wholeProbes({ contexts }) },
+        page(body),
+        { probes: wholeProbes({ contexts }), ...measured },
         { runner: "journey", url: HERE.url, journey: { name: "prets", step: 1, action: "click", keyboard: true } },
       ),
     );
@@ -188,5 +205,43 @@ describe("4.8, 4.12 and 4.13 on a graphic", () => {
       ),
     );
     expect(refusals("4.8", POINT, away)).toEqual([]);
+  });
+  const CLOSED = BODY.replace('<table id="t"', '<table id="t" hidden');
+  const OPENED = [{ action: "activation" as const, selector: "button#b" }];
+  it("a button that opened nothing has not shown the alternative behind it", () => {
+    expect(refusals("4.8", OPENED, CLOSED)).toEqual(["never exercised: svg#g"]);
+    expect(refusals("4.8", [...OPENED, ...POINT], CLOSED)).toEqual(["never exercised: svg#g"]);
+    // Another state of the page shows it, and that one is captured.
+    const other = { url: HERE.url, runner: "journey" as const, journey: { name: "prets", step: 2, action: "click" as const, keyboard: true } };
+    writeSnapshot(root, wholeCapture("prets-02", page(BODY), drawn(BODY), other));
+    expect(refusals("4.8", OPENED, CLOSED)).not.toContain("never exercised: svg#g");
+    // The same id on another page shows nothing of this one.
+    writeSnapshot(root, wholeCapture("prets-02", page(BODY), drawn(BODY), { ...other, url: "https://example.test/autre" }));
+    expect(refusals("4.8", OPENED, CLOSED)).toContain("never exercised: svg#g");
+  });
+  it("nor has a table that stands beside it hidden, a closed <details>, or a capture with no computed style", () => {
+    const beside = (hidden: string) => BODY.replace(/<button.*/, `<table ${hidden}><tr><th>T1</th><td>120</td></tr></table>`);
+    expect(refusals("4.8", POINT, beside("hidden"))).toEqual(["never exercised: svg#g"]);
+    expect(refusals("4.8", [], beside(""))).toEqual([]);
+    expect(refusals("4.8", OPENED, BODY, {})).toEqual(["never exercised: svg#g"]);
+    const folded = (open: string) => BODY.replace(/<button.*/, `<details ${open}><summary id="s">Données</summary><p>T1 : 120</p></details>`);
+    const unfold = [{ action: "activation" as const, selector: "summary#s" }];
+    expect(refusals("4.8", unfold, folded(""))).toEqual(["never exercised: svg#g"]);
+    expect(refusals("4.8", unfold, folded("open"))).toEqual([]);
+  });
+  it("a description given with the drawing is its own evidence, displayed or not", () => {
+    const told = BODY.replace('<svg id="g"', '<svg id="g" aria-describedby="d"').replace(
+      /<button.*/,
+      '<p>Un.</p><p>Deux.</p><p id="d" hidden>T1 : 120 prêts</p>',
+    );
+    expect(refusals("4.8", POINT, told)).toEqual([]);
+    expect(refusals("4.8", POINT, told.replace("aria-describedby", "aria-details"))).toEqual(["never exercised: svg#g"]);
+  });
+  it("a link followed to a page nobody captured shows nothing, and one that led to a captured page does", () => {
+    const away = BODY.replace(/<button.*/, '<p><a id="d" href="/donnees">Données</a></p>');
+    const followed = [{ action: "activation" as const, selector: "a#d", after: { ...HERE, url: "https://example.test/donnees/2026" } }];
+    expect(refusals("4.8", followed, away)).toEqual(["never exercised: svg#g"]);
+    writeSnapshot(root, wholeCapture("donnees", page("<p>T1 : 120</p>"), {}, { url: "https://example.test/donnees/2026" }));
+    expect(refusals("4.8", followed, away)).toEqual([]);
   });
 });
