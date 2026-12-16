@@ -33,6 +33,7 @@ import {
   hydrateAdjudication,
   limitedPages,
   normalizeVerdict,
+  pageVerdictsOf,
   readAdjudicationScope,
   readCitation,
   scopedPageFilter,
@@ -42,7 +43,7 @@ import { findingId } from "./baseline.js";
 import { agentSession } from "./agent-session.js";
 import { collectionIdentity } from "./collection.js";
 import { groundFinding } from "./grounding.js";
-import { SOURCES_PLACE, capturePage, isReadWhole, reviewFindingId, reviewedPlaces } from "./human-overlay.js";
+import { SOURCES_PLACE, capturePage, isReadWhole, recordedPlaces, reviewFindingId, reviewedPlaces } from "./human-overlay.js";
 import { evidenceFingerprint, portableFile, sameEvidence } from "./ledger.js";
 import { attributePages, derivePages, fileOnPage, pageView, pagesOf, samplePages, shownStatus } from "./pages.js";
 import { type BuiltReading, type ReadingEntry, type ReadingPlace, buildSecondReading, readingFindingId } from "./second-reading.js";
@@ -499,7 +500,7 @@ function readDecision(e: HumanReviewEntry, given: Record<string, unknown>, ctx: 
     return [{ file, line, selector, snippet, ...(tests?.length ? { tests } : {}) }];
   });
   const beyond = text(given.complementaryEvidence);
-  const pages = given.pages && typeof given.pages === "object" && !Array.isArray(given.pages) ? (given.pages as Record<string, PageVerdict>) : {};
+  const pages = given.pages && typeof given.pages === "object" && !Array.isArray(given.pages) ? pageVerdictsOf(given.pages as Record<string, PageVerdict>) : {};
   const revision = given.revision && typeof given.revision === "object" ? (given.revision as NonNullable<HumanReviewEntry["revision"]>) : undefined;
   if (revision && decision !== "revised") say("a `revision` comes with the decision `revised`");
   if (Object.keys(pages).length && !(decision === "confirmed" && status === "NC"))
@@ -656,7 +657,8 @@ function placesOf(
     pages.map((page): [string, HumanReviewPlace] => {
       const evidence = page === SOURCES_PLACE ? undefined : collectionIdentity(audit, page);
       const statuses = page === SOURCES_PLACE ? [now.run.get(criterion)!.status] : (now.at.get(page)?.get(criterion) ?? []);
-      return [page, { ...(evidence ? { evidence } : { harvest: evidenceFingerprint(harvest.get(criterion)?.get(page) ?? [], cwd ?? ".") }), statuses }];
+      const held = { harvest: evidenceFingerprint(harvest.get(criterion)?.get(page) ?? [], cwd ?? ".") };
+      return [page, { ...(evidence ? { evidence } : { ...held, ...(page === SOURCES_PLACE ? {} : { page: true as const }) }), statuses }];
     }),
   );
 }
@@ -666,11 +668,12 @@ function placesOf(
 export function refreshHumanReview(audit: AuditResult, cwd?: string): void {
   const review = audit.humanReview;
   if (!review?.records.length) return;
+  const pages = new Set(pagesOf(audit).map((p) => p.id));
   const latest = new Map<string, { criterion: string; place: string; harvest: string }>();
   for (const r of review.records)
-    for (const [place, at] of Object.entries(r.on)) {
+    for (const { place, then: at, unsure } of recordedPlaces(r, pages)) {
       const key = `${r.criterion}\0${place}`;
-      if (at.harvest) latest.set(key, { criterion: r.criterion, place, harvest: at.harvest });
+      if (at.harvest && !unsure) latest.set(key, { criterion: r.criterion, place, harvest: at.harvest });
       else latest.delete(key);
     }
   // Nothing to compare with: what the audit read is not on this machine.

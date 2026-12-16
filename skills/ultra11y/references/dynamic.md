@@ -293,6 +293,11 @@ pages requis qui manquent à l’échantillon (un bloc `sample` malformé est un
 code de sortie 2 ; un bloc simplement incomplet est une indication, code de sortie 0). Voir
 `references/audit.md` (notion d’échantillon) et `references/standards.md`.
 
+**Une capture vaut pour une seule entrée.** Deux entrées peuvent partager une URL, par exemple une page
+vue connecté (`auth: true`) puis déconnecté : il faut une capture de chacune. Celle qui manque est nommée
+comme non collectée, et aucun taux n’est publié sans elle. Une capture est rattachée à l’entrée de même
+`id`, sinon à celle de même URL dont l’`auth` s’accorde.
+
 **Il vérifie LES DEUX inventaires.** Un projet qui fait tourner le producteur E2E en tient
 deux : `.ultra11yrc.json`, et les routes que ses tests capturent réellement en instantané. Ils
 divergent — et un linter qui ne lisait que la liste déclarée a un jour déclaré un échantillon

@@ -51,7 +51,7 @@ const norm = (s: string) =>
  *  finding whose page has no `.ultra11y/pages` capture keeps the page URL as its `file`, and
  *  resolving that against the cwd can only report it missing. The `://` keeps a Windows drive
  *  letter (`C:\…`) out — only a scheme + authority is a URL. */
-const isUnresolvable = (file: string) => !file || file === "-" || file === "<stdin>" || file === "stdin" || /^[a-z][a-z0-9+.-]*:\/\//.test(file);
+export const isUnresolvable = (file: string) => !file || file === "-" || file === "<stdin>" || file === "stdin" || /^[a-z][a-z0-9+.-]*:\/\//.test(file);
 
 /** A markup token a selector implies. `ci` = case-INSENSITIVE (HTML tag & attribute
  *  names, which the HTML spec treats case-insensitively — `<IMG>` ≡ `<img>`); `cs` =

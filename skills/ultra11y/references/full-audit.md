@@ -283,7 +283,8 @@ node scripts/ultra11y.mjs verify --apply audits/VERIFY.todo.json \
 ```
 
 Les affirmations que la seconde lecture a tranchées arrivent déjà remplies : ne restent à arbitrer que
-celles qu’elle n’a pas jugées ou a laissées sans conclusion.
+celles qu’elle n’a pas jugées ou a laissées sans conclusion. Si elle ne portait que sur certaines pages,
+les conformités de tout l’audit restent elles aussi à éprouver.
 
 `--max-verify 0` met toutes les affirmations dans une seule liste de travail. Sans lui, les
 non-conformités sont plafonnées à 40 (la moitié « conformités » n’est jamais plafonnée sauf si

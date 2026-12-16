@@ -57,7 +57,7 @@ import { pagesOf, shownStatus } from "./pages.js";
 import { type PruneResult, pruneRefuted, withholdUnsupported } from "./refute.js";
 import { PAGES_DIR } from "./snapshot.js";
 import { type StandardId, finalVerdicts, isCore } from "./standards/index.js";
-import { type TestCell, type TestRecord, namingCell, placeIdOf, refsOf, testRecord } from "./test-record.js";
+import { SOURCES_STATE, type TestCell, type TestRecord, namingCell, placeIdOf, refsOf, testRecord } from "./test-record.js";
 import type { AuditResult, Correction, Finding, JudgeDecision, Lang, SecondReading, SecondReadingEntry, Severity, Status } from "./types.js";
 import { VERSION } from "./types.js";
 import { testsOf } from "./verdict-support.js";
@@ -151,6 +151,13 @@ function reopened(audit: AuditResult, standard: StandardId, ids: readonly string
       ...ids.filter((id) => !known.has(id)).map((id) => ({ criteriaId: id, reason: "", automatability: automatability(id) ?? ("judgment" as const) })),
     ],
   };
+}
+
+function withoutFindings(audit: AuditResult, standard: StandardId, gone: (f: Finding) => boolean): AuditResult {
+  const left = <T extends { findings: Finding[] }>(c: T): T => (c.findings.some(gone) ? { ...c, findings: c.findings.filter((f) => !gone(f)) } : c);
+  if (isCore(standard)) return { ...audit, criteria: audit.criteria.map(left) };
+  const pa = audit.packAdjudication;
+  return pa?.standard === standard ? { ...audit, packAdjudication: { ...pa, criteria: pa.criteria.map(left) } } : audit;
 }
 
 /** What the draft states on one criterion. */
@@ -674,7 +681,7 @@ function reviseDraft(
       kept.set(e.criterion, "engine");
       continue;
     }
-    const { complementaryEvidence: _beyond, ...verdict } = verdictOf(to.revision);
+    const verdict = verdictOf(to.revision, "agent");
     const findings = Array.isArray(verdict.findings) ? [...verdict.findings] : [];
     folds.set(e.criterion, itemOf(e.criterion, { ...verdict, findings, verdict: to.proposed!, justification: verdict.justification?.trim() || to.reason }));
   }
@@ -743,7 +750,8 @@ function reviseDraft(
   const refusals: Revised["refusals"] = new Map();
   const wrong: Revised["wrong"] = new Map();
   if (!ids.length) return { wrong, kept, withdrawn, adj, accepted: new Set(), refusals };
-  const base = reopened(audit, standard, ids);
+  // What the judge took back is not of the draft any more, wherever it is located: nothing carries it over.
+  const base = withoutFindings(reopened(audit, standard, ids), standard, (f) => withdrawn.has(readingFindingId(f, cwd ?? ".")));
   hydrateAdjudication(adj, base, { ...(cwd ? { cwd } : {}), reopen: ids });
   const fold = applyAdjudication(base, adj, { cwd, reopen: ids });
   for (const r of fold.refusals) refusals.set(r.criterion, [...(refusals.get(r.criterion) ?? []), r]);
@@ -1042,6 +1050,11 @@ export function prefillTrial(audit: AuditResult, standard: StandardId, items: Ve
       { status: shownStatus(v), ids: new Map(v.occurrences.map((f) => [at(f, f.selectorHint), readingFindingId(f, root)])) },
     ]),
   );
+  // A conformity of the whole run speaks for every page and state. Read again on some of them, or on what a
+  // change touched of the sources, it was not read again: it stands trial whole.
+  const placesRead = new Set(reading.places);
+  const everywhere = new Set(testRecord(audit, standard).cells.map((c) => placeIdOf(c.id)));
+  const wasReadWhole = [...everywhere].every((p) => placesRead.has(p) && !(p === SOURCES_STATE && reading.scope?.changed !== undefined));
   const read = new Map(
     reading.entries.map((e) => [
       e.criterion,
@@ -1062,7 +1075,7 @@ export function prefillTrial(audit: AuditResult, standard: StandardId, items: Ve
     // Ruled again since, or never answered for.
     if (e.outcome === "not-judged" || e.result !== v.status) return it;
     if (it.kind === "c") {
-      if (e.outcome === "undecided" || e.result === "NC" || e.result === "manual") return it;
+      if (!wasReadWhole || e.outcome === "undecided" || e.result === "NC" || e.result === "manual") return it;
       return { ...it, verdict: "supported" as const, note: e.decisions.map((d) => d.reason).join(" ") };
     }
     const id = v.ids.get(at(it, it.selector));

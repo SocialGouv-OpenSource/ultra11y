@@ -41,13 +41,26 @@ import type {
   HumanMark,
   HumanOutdatedCause,
   HumanReview,
+  HumanReviewPlace,
   HumanReviewRecord,
   HumanReviewSession,
 } from "./types.js";
 import { INAPPLICABLE_STATUS } from "./types.js";
 
-/** The place of what belongs to no capture. */
-export const SOURCES_PLACE = "sources";
+/** The place of what belongs to no capture. No page can take it: an id holds no slash. */
+export const SOURCES_PLACE = "/sources";
+/** What it was called before, which a page could be called too. */
+const SHARED_PLACE = "sources";
+
+/** The places a record answers for, under the names used now. One written when the sources and a page
+ *  called `sources` had a single place said nothing of which of the two it was about: where there is such
+ *  a page, it holds for neither (`unsure`). */
+export function recordedPlaces(record: HumanReviewRecord, pages: ReadonlySet<string>): { place: string; then: HumanReviewPlace; unsure?: true }[] {
+  return Object.entries(record.on).flatMap(([place, then]) => {
+    if (place !== SHARED_PLACE || then.evidence || then.page) return [{ place, then }];
+    return pages.has(place) ? [place, SOURCES_PLACE].map((p) => ({ place: p, then, unsure: true as const })) : [{ place: SOURCES_PLACE, then }];
+  });
+}
 
 const posix = (file: string): string => file.replace(/\\/g, "/");
 
@@ -72,6 +85,8 @@ export function reviewFindingId(f: Finding): string {
 /** One record that governs one place, and whether what it rests on is still there. */
 interface Governing {
   record: HumanReviewRecord;
+  /** What the place held then. */
+  then: HumanReviewPlace;
   session: HumanReviewSession;
   /** Its rank: records are only ever appended. */
   order: number;
@@ -94,10 +109,11 @@ const layers = new WeakMap<HumanReview, { collection: CollectionDiagnostic | und
  *  all the pages of a report. */
 function layerOf(audit: AuditResult, review: HumanReview): Layer {
   const { collection, pages: declared } = audit.scope;
-  const known = layers.get(review);
-  if (known && known.collection === collection && known.pages === declared) return known.layer;
+  const built = layers.get(review);
+  if (built && built.collection === collection && built.pages === declared) return built.layer;
   const scopes = pagesOf(audit);
   const pages = scopes.map((p) => p.id);
+  const known = new Set(pages);
   const states = new Map(scopes.map((p) => [p.id, scopes.filter((x) => x.parent === p.id).map((x) => x.id)]));
   const sessions = new Map(review.sessions.map((s) => [s.id, s]));
   const version = loadPack(review.standard).baseVersion;
@@ -109,11 +125,11 @@ function layerOf(audit: AuditResult, review: HumanReview): Layer {
     if (!session || !isPersonName(session.auditor?.name)) continue;
     const places = by.get(record.criterion) ?? new Map<string, Governing>();
     by.set(record.criterion, places);
-    for (const [place, then] of Object.entries(record.on)) {
+    for (const { place, then, unsure } of recordedPlaces(record, known)) {
       const stale: HumanOutdatedCause[] = [];
       if (session.standardVersion !== version) stale.push("standard");
-      if ((place !== SOURCES_PLACE && collectionIdentity(audit, place) !== then.evidence) || changed.has(`${record.criterion}\0${place}`))
-        stale.push("evidence");
+      const moved = place !== SOURCES_PLACE && collectionIdentity(audit, place) !== then.evidence;
+      if (unsure || moved || changed.has(`${record.criterion}\0${place}`)) stale.push("evidence");
       const before = places.get(place);
       // A sample that agrees adds nothing to a validation that still holds, and takes nothing from it.
       const redundant =
@@ -121,8 +137,8 @@ function layerOf(audit: AuditResult, review: HumanReview): Layer {
         record.decision === "confirmed" &&
         before?.session.mode === "validation" &&
         !before.stale.length &&
-        String(before.record.on[place]!.statuses) === String(then.statuses);
-      if (!redundant) places.set(place, { record, session, order, stale });
+        String(before.then.statuses) === String(then.statuses);
+      if (!redundant) places.set(place, { record, then, session, order, stale });
     }
   }
   const layer = { pages, absent: uncollectedPages(audit).filter((p) => !pages.includes(p)), states, by };
@@ -204,7 +220,7 @@ function decided(
   const lapse = (place: string, why: HumanOutdatedCause): void => void stale.set(place, (stale.get(place) ?? new Set()).add(why));
   for (const g of governing) for (const why of g.stale) lapse(g.place, why);
   // The grid under the decision is no longer the one it was about.
-  const was = pageId === undefined ? [latest.record.status] : latest.record.on[latest.place]!.statuses;
+  const was = pageId === undefined ? [latest.record.status] : latest.then.statuses;
   // Other evidence explains another status: the cause is said once.
   if (!was.includes(row.status) && !stale.size) lapse(latest.place, "status");
   const ids = new Map(row.occurrences.map((f) => [f, reviewFindingId(f)]));
