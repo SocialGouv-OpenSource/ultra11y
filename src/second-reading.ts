@@ -54,14 +54,14 @@ import { groundFinding } from "./grounding.js";
 import { type VerdictLedger, entriesFrom, evidenceFingerprint, identityFile, mergeLedger, pruneLedger } from "./ledger.js";
 import { humanlyDecided, reviewFindingId } from "./human-overlay.js";
 import { pagesOf, shownStatus } from "./pages.js";
-import { type PruneResult, pruneRefuted, withholdUnsupported } from "./refute.js";
+import { type PruneResult, pruneRefuted, reconciled, withholdUnsupported } from "./refute.js";
 import { PAGES_DIR } from "./snapshot.js";
 import { type StandardId, finalVerdicts, isCore } from "./standards/index.js";
 import { SOURCES_STATE, type TestCell, type TestRecord, namingCell, placeIdOf, refsOf, testRecord } from "./test-record.js";
 import type { AuditResult, Correction, Finding, JudgeDecision, Lang, SecondReading, SecondReadingEntry, Severity, Status } from "./types.js";
 import { VERSION } from "./types.js";
 import { testsOf } from "./verdict-support.js";
-import type { VerifyItem } from "./verify.js";
+import { type VerifyItem, clearingClaims } from "./verify.js";
 import { automatability } from "./wcag.js";
 
 export const SECOND_READING_FILE = "JUDGE.todo.json";
@@ -829,10 +829,25 @@ export function applySecondReading(audit: AuditResult, file: SecondReadingFile, 
     ...(pages.length ? { citations: pages.map((p) => ({ file: `${PAGES_DIR}/${p}/dom.html`, line: 1, selector: "", snippet: "" })) } : { uncited: true }),
   });
   const pageAt = new Map(built.file.places.map((p) => [p.id, p.page]));
+  const ruled = new Map((audit.packAdjudication?.standard === standard ? audit.packAdjudication.criteria : []).map((c) => [c.id, c]));
   for (const e of built.file.entries) {
     const { decisions, issues: wrong } = answers.get(e.criterion)!;
     const agents = e.proposal.by === "agent";
     const clears = e.proposal.status === "C" || e.proposal.status === "NA";
+    // UNDER A CRITERION THAT IS NOT CLEARED AS A WHOLE, each page that is stands on its own, and so does
+    // what was said of it: its cells, and those of its states.
+    const rec = clears && !accepted.has(e.criterion) ? undefined : ruled.get(e.criterion);
+    const cleared = rec && !human.has(e.criterion) ? clearingClaims({ criteriaId: e.criterion, pages: rec.pages }) : [];
+    for (const { page, justification } of cleared) {
+      const cells = built.file.places.filter((p) => p.page === page || p.parent === page).flatMap((p) => e.tests.map((t) => `${standard}:${t}@${p.id}`));
+      if (!cells.length) continue;
+      const on = { page: page!, claim: justification ?? "" };
+      const doubts = namingCell(decisions.filter((d) => d.decision === "undecided" || (d.proposed && !accepted.has(e.criterion))));
+      const open = [...new Set(cells.flatMap(doubts))];
+      if (wrong.length) untried.push({ ...claim(e, null, "", [page!]), ...on });
+      else if (open.length) trial.push({ ...claim(e, "unsupported", open.map((d) => d.reason).join(" "), [page!]), ...on });
+      else if (!accepted.has(e.criterion)) trial.push({ ...claim(e, "supported", decisions.map((d) => d.reason).join(" "), [page!]), ...on });
+    }
     if (wrong.length) {
       if (clears && agents) untried.push(claim(e, null, ""));
       continue;
@@ -1000,9 +1015,13 @@ function graft(next: AuditResult, folded: AuditResult, draft: AuditResult, stand
   } else {
     const rec = folded.packAdjudication!.criteria.find((c) => c.id === id)!;
     const stands = next.packAdjudication?.standard === standard ? next.packAdjudication.criteria.find((c) => c.id === id) : undefined;
-    findings = merge(rec, stands);
-    const pages = rec.status === "NC" ? { ...stands?.pages, ...rec.pages } : rec.pages;
-    const merged = { ...rec, findings, ...(pages && Object.keys(pages).length ? { pages } : {}) };
+    const { pages: _ruled, ...ruling } = rec;
+    const both =
+      rec.status === "NC"
+        ? reconciled({ findings: merge(rec, stands), pages: { ...stands?.pages, ...rec.pages } }, pagesOf(next), findingId)
+        : { findings: rec.findings, ...(rec.pages ? { pages: rec.pages } : {}) };
+    findings = both.findings;
+    const merged = { ...ruling, ...both };
     const others = next.packAdjudication?.standard === standard ? next.packAdjudication.criteria.filter((c) => c.id !== id) : [];
     next.packAdjudication = { standard, criteria: [...others, merged] };
   }
@@ -1111,14 +1130,17 @@ export function readingLedger(ledger: VerdictLedger, r: ApplyReadingResult, root
   const repaired = pruned ? pruneLedger(ledger, trial, pruned.reopenedCriteria, pruned.clearedConformities, root, pruned.withdrawn).ledger : ledger;
   if (!folded) return repaired;
   const left = new Map(repaired.entries.map((e) => [e.criteriaId, e]));
-  const fresh = entriesFrom(folded.adj, folded.accepted, audit.date, root, pagesOf(audit)).map((e) => {
-    // A non-conformity keeps the findings the judge left standing.
+  const scopes = pagesOf(audit);
+  const key = (f: AgentFinding): string => `${identityFile(f.file, root)}|${f.line}|${f.normativeRef}|${(f.selector ?? "").trim()}`;
+  const fresh = entriesFrom(folded.adj, folded.accepted, audit.date, root, scopes).map((e) => {
+    // A non-conformity keeps the findings the judge left standing, and the pages they cleared (`graft`).
     const stands = left.get(e.criteriaId);
-    if (e.verdict !== "NC" || stands?.verdict !== "NC" || !stands.findings?.length) return e;
-    const key = (f: AgentFinding): string => `${identityFile(f.file, root)}|${f.line}|${f.normativeRef}|${(f.selector ?? "").trim()}`;
-    const had = new Set(stands.findings.map(key));
-    const pages = { ...stands.pages, ...e.pages };
-    return { ...e, findings: [...stands.findings, ...(e.findings ?? []).filter((f) => !had.has(key(f)))], ...(Object.keys(pages).length ? { pages } : {}) };
+    if (e.verdict !== "NC" || e.siteWide || !stands) return e;
+    const { pages: _ruled, ...entry } = e;
+    const found = stands.verdict === "NC" ? (stands.findings ?? []) : [];
+    const had = new Set(found.map(key));
+    const findings = [...found, ...(e.findings ?? []).filter((f) => !had.has(key(f)))];
+    return { ...entry, ...reconciled({ findings, pages: { ...stands.pages, ...e.pages } }, scopes, key) };
   });
-  return mergeLedger(repaired, ledger.standard, fresh);
+  return mergeLedger(repaired, ledger.standard, fresh, scopes);
 }

@@ -83,6 +83,8 @@ export interface ClearingClaim extends VerdictSupport {
   failing?: ReadonlyMap<string, readonly Anchored[]>;
   /** Derived by the engine, not ruled by anyone. */
   engine?: boolean;
+  /** The absence a non-conformity of the whole site rests on. */
+  siteWide?: boolean;
 }
 
 /** Anything that points at a line. */
@@ -310,8 +312,9 @@ export function verdictRefusals(base: EvidenceBase, standard: StandardId, claim:
       refuse(tests, "far-error", { page: e.page, state: e.state, detail: `${left} : « ${text} »` });
 
   if (claim.engine) {
-    // No capture at all: the engine read the sources, and answers for them as it always did.
-    if (!base.pages.some((e) => e.status !== "missing")) return out;
+    // No capture at all: the engine read the sources, and answers for them as it always did. What is said
+    // to be missing from the whole site was not looked for on a page it declares and nobody captured.
+    if (!claim.siteWide && !base.pages.some((e) => e.status !== "missing")) return out;
     const read = verdict === "NA" ? harvestEvidence(standard, criterion) : (requiredEvidence(standard, criterion) ?? ["dom.html"]);
     const files = new Set(read.flatMap((need) => need.split("|")).filter((x) => x !== INTERACTION));
     // A page answers for its states and its other captures too: their findings are on its row (src/pages.ts).

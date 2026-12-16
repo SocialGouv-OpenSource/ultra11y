@@ -3804,7 +3804,7 @@ function applyHumanReviewFile(p: ParsedArgs, file: HumanReviewFile, lang: Lang):
   writeFileSync(auditPath, JSON.stringify(auditDocumentFor(r.audit, file.standard, lang), null, 2) + "\n");
   if (ledgerFile) {
     const fresh = r.folded ? entriesFrom(r.folded.adj, r.folded.accepted, r.audit.date, cwd ?? ".", pagesOf(r.audit)) : [];
-    writeLedger(ledgerFile, withReviews(mergeLedger(ledger, file.standard, fresh), r.audit.humanReview, audit.humanReview));
+    writeLedger(ledgerFile, withReviews(mergeLedger(ledger, file.standard, fresh, pagesOf(r.audit)), r.audit.humanReview, audit.humanReview));
   }
   const { session } = r;
   const ok = r.issues.length === 0;
@@ -4537,7 +4537,7 @@ function applyAdjudicationFile(p: ParsedArgs, adj: AdjudicationFile, lang: Lang)
     // Paths written relative to the audited root, so the committed ledger names files a
     // reviewer can open and another checkout can replay.
     const fresh = entriesFrom(adj, accepted, r.audit.date, cwd ?? ".", pagesOf(r.audit));
-    writeLedger(ledgerOut, withReviews(mergeLedger(ledger, adj.standard, fresh), r.audit.humanReview, audit.humanReview));
+    writeLedger(ledgerOut, withReviews(mergeLedger(ledger, adj.standard, fresh, pagesOf(r.audit)), r.audit.humanReview, audit.humanReview));
     if (!p.flags.json)
       console.log(
         lang === "fr"

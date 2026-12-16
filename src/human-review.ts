@@ -45,7 +45,7 @@ import { collectionIdentity } from "./collection.js";
 import { groundFinding } from "./grounding.js";
 import { SOURCES_PLACE, capturePage, isReadWhole, recordedPlaces, reviewFindingId, reviewedPlaces } from "./human-overlay.js";
 import { evidenceFingerprint, portableFile, sameEvidence } from "./ledger.js";
-import { attributePages, derivePages, fileOnPage, pageView, pagesOf, samplePages, shownStatus } from "./pages.js";
+import { attributePages, derivePages, fileOnPage, pageView, pagesOf, shownStatus, validatedGrids } from "./pages.js";
 import { type BuiltReading, type ReadingEntry, type ReadingPlace, buildSecondReading, readingFindingId } from "./second-reading.js";
 import { type FinalVerdict, type StandardId, finalVerdicts, loadPack } from "./standards/index.js";
 import { INITIAL_STATE } from "./collection.js";
@@ -280,15 +280,10 @@ export function buildHumanReview(audit: AuditResult, opts: HumanReviewOptions): 
     }
     selection = { method: "all-nc-then-seeded-strata", seed, size: sampling.size, population, drawn, unread: left };
   } else {
-    // Nothing to ask again where a validation stands, on the run and on every page of what is asked.
+    // Nothing to ask again where a validation stands, on the run and on every page and state of what is asked.
     const validated = (v: { human?: HumanMark } | undefined): boolean =>
       v?.human?.mode === "validation" && (v.human.state === "confirmed" || isReadWhole(audit, v.human));
-    const asked = samplePages(pagesOf(audit)).filter((p) => !inScope || inScope(p.id));
-    const grids = audit.humanReview
-      ? derivePages(audit, pagesOf(audit))
-          .filter((p) => asked.some((a) => a.id === p.id))
-          .map((p) => new Map(finalVerdicts(pageView(audit, p), standard, p.id).map((v) => [v.id, v])))
-      : [];
+    const grids = audit.humanReview ? validatedGrids(audit, standard, inScope).map(({ rows }) => new Map(rows.map((v) => [v.id, v]))) : [];
     const settled = (id: string): boolean => !!audit.humanReview && (inScope || validated(now.get(id))) === true && grids.every((g) => validated(g.get(id)));
     const left = [...offered.keys()].filter((id) => !(inScope ? grids.length > 0 && grids.every((g) => validated(g.get(id))) : settled(id)));
     standing = offered.size - left.length;

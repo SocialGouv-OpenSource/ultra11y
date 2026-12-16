@@ -18,8 +18,7 @@
 import { auditorOf } from "./adjudicate.js";
 import { outdatedPages, uncollectedPages } from "./collection.js";
 import { humanAnswers } from "./human-overlay.js";
-import { derivePages, pagesOf, samplePages } from "./pages.js";
-import { pageCriterionRows } from "./pages-report.js";
+import { pagesOf, samplePages, validatedGrids } from "./pages.js";
 import { conformanceRate, type Tally, tallyRows } from "./rates.js";
 import { finalVerdicts, isCore, type StandardId } from "./standards/index.js";
 import type { AuditResult, Auditor, DecidedBy, HumanMark, Lang, Status } from "./types.js";
@@ -137,7 +136,7 @@ export function conformityStatus(result: AuditResult, standard: StandardId): Con
   const stale = pages.filter((page) => outdated.has(page.id)).map((page) => page.id);
   if (stale.length) return unavailable("stale-evidence", stale);
 
-  // EACH PAGE'S OWN GRID. A criterion non-conforming on one page is settled for the run while
+  // EACH PAGE'S OWN GRID, its states included. A criterion non-conforming on one page is settled for the run while
   // nobody has ruled on it on the others, and the per-page rates would rest on that silence.
   const auditors = new Map<string, Auditor>();
   const note = (list: DecidedRow[]) => {
@@ -147,10 +146,7 @@ export function conformityStatus(result: AuditResult, standard: StandardId): Con
     }
   };
   note(rows);
-  const sampleIds = new Set(pages.map((page) => page.id));
-  const grids = derivePages(result, pagesOf(result))
-    .filter((page) => sampleIds.has(page.id))
-    .map((page) => ({ id: page.id, rows: pageCriterionRows(result, page, standard, "en") }));
+  const grids = validatedGrids(result, standard);
   const openPages = grids.filter((grid) => grid.rows.some((row) => !isDecided(row))).map((grid) => grid.id);
   if (openPages.length) return unavailable("open-criteria", openPages);
   const unvalidated = grids.filter((grid) => !isHumanGrid(grid.rows)).map((grid) => grid.id);

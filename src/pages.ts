@@ -24,7 +24,7 @@
 import { isAbsolute } from "node:path";
 import { findingId } from "./baseline.js";
 import { humanAnswers, isValidated } from "./human-overlay.js";
-import { differByFragment, pageAt } from "./page-ids.js";
+import { differByFragment, pageAt, sessionsAgree } from "./page-ids.js";
 import { namesPage, snapshotPageId } from "./snapshot.js";
 import { subjectsAbsent, subjectsForPackCriterion } from "./adjudicate-subjects.js";
 import { CORE, type StandardId, finalVerdicts, getCriterion, isCore, loadPack, themeName } from "./standards/index.js";
@@ -93,7 +93,7 @@ export function matchSample(entries: readonly Addressed[], captures: readonly Ad
   // Two fragments that differ may be two views.
   const near = (e: Addressed, c: Addressed): boolean => differByFragment(e.url, c.url);
   const exact = (e: Addressed, c: Addressed): boolean => !!e.url && e.url === c.url;
-  const agree = (e: Addressed, c: Addressed): boolean => e.auth === undefined || c.auth === undefined || e.auth === c.auth;
+  const agree = (e: Addressed, c: Addressed): boolean => sessionsAgree(e.auth, c.auth);
   pass((e, c) => e.id === c.id);
   for (const same of [exact, near]) {
     pass((e, c) => same(e, c) && e.auth === c.auth);
@@ -188,19 +188,25 @@ function classifyPages(
   });
   // ANOTHER CAPTURE OF A PAGE IS NOT ANOTHER PAGE (#286): a state or a viewport recorded under an id
   // of its own, at the URL of a page already counted. Its evidence is kept; the page counts once.
-  // The sample's word stands: an entry it declares is a page, whatever address it shares.
-  const main = new Map<string, PageScope>();
+  // The sample's word stands: an entry it declares is a page, whatever address it shares. And the
+  // address read in another session is another page.
+  const byUrl = new Map<string, number[]>();
   const inSample = (p: PageScope): boolean => p.declared === true || sampleIds.has(p.id);
   const pageRank = (p: PageScope): number => (inSample(p) ? 2 : namesPage(p.id, p.url) ? 1 : 0);
-  for (const p of classified) {
-    const held = main.get(p.url);
-    if (p.kind === undefined && (!held || pageRank(p) > pageRank(held))) main.set(p.url, p);
+  for (const [i, p] of classified.entries()) if (p.kind === undefined) byUrl.set(p.url, [...(byUrl.get(p.url) ?? []), i]);
+  for (const there of byUrl.values()) {
+    const counted: PageScope[] = [];
+    for (const i of there.sort((a, b) => pageRank(classified[b]!) - pageRank(classified[a]!))) {
+      const p = classified[i]!;
+      const parent = pageAt(counted, p.url, p.auth)?.id;
+      if (inSample(p)) counted.push(p);
+      else if (counted.some((x) => inSample(x) || sessionsAgree(x.auth, p.auth))) classified[i] = { ...p, kind: "page-state", ...(parent ? { parent } : {}) };
+      else counted.push(p);
+    }
   }
-  for (const [i, p] of classified.entries())
-    if (p.kind === undefined && !inSample(p) && main.get(p.url) !== p) classified[i] = { ...p, kind: "page-state", parent: main.get(p.url)!.id };
   const own = classified.filter((p) => p.kind === undefined);
   for (const [i, p] of classified.entries()) {
-    const parent = p.kind === "journey-state" ? pageAt(own, p.url) : undefined;
+    const parent = p.kind === "journey-state" ? pageAt(own, p.url, p.auth) : undefined;
     if (parent) classified[i] = { ...p, parent: parent.id };
   }
   // Sample pages first, then the routes outside it, then the journey states: a stable sort, so
@@ -228,20 +234,22 @@ export function offPageLabel(kind: OffPageKind, lang: Lang): string {
 
 /** A page's name with what it is to the sample, as every list prints it: « Contact (état de
  *  parcours — contact, étape 4) ». A page of the sample is just its name. */
-export function pageLabel(p: Pick<PageScope, "name" | "kind" | "journey">, lang: Lang): string {
+export function pageLabel(p: Pick<PageScope, "name" | "kind" | "journey" | "parent">, lang: Lang): string {
   // `journey run` names a state « <journey> — <n>. <step> »: the journey and the step are said
   // already, only what the entry is remains to be.
   const named = p.journey !== undefined && p.name.startsWith(`${p.journey.name} — ${p.journey.step}.`);
-  const note = named ? L[lang].journeyState : pageKindNote(p, lang);
+  const note = named ? pageKindNote({ ...p, journey: undefined }, lang) : pageKindNote(p, lang);
   return note ? `${p.name} (${note})` : p.name;
 }
 
 /** The label an entry that is not a sample page carries after its name, in every list: the
- *  journey and its step for a state, « hors échantillon » for a stray route. Empty for a page. */
-export function pageKindNote(p: Pick<PageScope, "kind" | "journey">, lang: Lang): string {
+ *  journey and its step for a state, « hors échantillon » for a stray route. A state no page can be
+ *  named for says so: what fails in it is charged to none. Empty for a page. */
+export function pageKindNote(p: Pick<PageScope, "kind" | "journey" | "parent">, lang: Lang): string {
   const s = L[lang];
-  if (p.kind === "journey-state") return p.journey ? s.journeyStateOf(p.journey.name, p.journey.step) : s.journeyState;
-  if (p.kind === "page-state") return s.pageState;
+  if (p.kind === "journey-state")
+    return (p.journey ? s.journeyStateOf(p.journey.name, p.journey.step) : s.journeyState) + (p.parent === undefined ? s.ofNoPage : "");
+  if (p.kind === "page-state") return p.parent === undefined ? s.looseCapture : s.pageState;
   if (p.kind === "out-of-sample") return s.outOfSample;
   return "";
 }
@@ -617,8 +625,10 @@ const L = {
       "`C†` : conformité tranchée par un auditeur humain nommé, ou validée par lui, à partir des évidences citées (même gate que l'agent), et non prouvée par le moteur déterministe.",
     originNote: (o: string) => `Les colonnes sont les URL des pages, relatives à \`${o}\`.`,
     journeyState: "état de parcours",
+    ofNoPage: ", rattaché à aucune page",
     journeyStateOf: (name: string, step: number) => `état de parcours — ${name}, étape ${step}`,
     pageState: "autre capture de la page",
+    looseCapture: "capture rattachée à aucune page",
     outOfSample: "hors échantillon",
     offPage: { component: "composant non servi", document: "document téléchargeable", unknown: "sans page" },
     kindNote:
@@ -650,8 +660,10 @@ const L = {
       "`C†`: conformity ruled by a named human auditor, or validated by them, from the evidence they cited (the agent's gate), not proven by the deterministic engine.",
     originNote: (o: string) => `Columns are the pages' URLs, relative to \`${o}\`.`,
     journeyState: "journey state",
+    ofNoPage: ", attached to no page",
     journeyStateOf: (name: string, step: number) => `journey state — ${name}, step ${step}`,
     pageState: "another capture of the page",
+    looseCapture: "capture attached to no page",
     outOfSample: "outside the sample",
     offPage: { component: "component no page serves", document: "downloadable document", unknown: "on no page" },
     kindNote:
@@ -741,7 +753,7 @@ export function unattributedNote(n: number, lang: Lang): string {
  *  Exported for the same reason `formatRate` and `basisLabel` are: the Markdown grid, the HTML
  *  grid and the pull-request grid all draw this header, and a surface that composes its own is
  *  a surface that will drift from the other two. */
-export function pageColumnLabel(page: Pick<PageScope, "url" | "auth" | "kind" | "journey">, origin?: string, lang?: Lang): string {
+export function pageColumnLabel(page: Pick<PageScope, "url" | "auth" | "kind" | "journey" | "parent">, origin?: string, lang?: Lang): string {
   let label = page.url;
   if (origin && page.url.startsWith(origin)) {
     const rest = page.url.slice(origin.length);
@@ -904,9 +916,9 @@ function adjudicationOnPage(
     }
     if (c.status === "C" && absentHere(c.id)) return [{ ...c, status: "NA" as const, justification: NOTHING_ON_THIS_PAGE }];
     if (c.status !== "NC") return [c];
-    // What is missing from the whole site is missing here too.
-    if (c.siteWide) return [c];
     const findings = c.findings.filter(onPage);
+    // What is missing from the whole site is missing here too; what fails beside it, only where it is.
+    if (c.siteWide) return [{ ...c, findings }];
     if (findings.some((f) => !f.advisory)) return [{ ...c, findings }];
     // The same exception for an NC ruled elsewhere: the adjudicator ruled the criterion over
     // its whole harvest, and on a page with none of its subject there is nothing left to rule.
@@ -954,6 +966,28 @@ export function pageView(result: AuditResult, page: PageResult): AuditResult {
     // A document's findings are attributed to each page linking it (src/audit.ts foldDocument).
     ...(result.documentFindings ? { documentFindings: result.documentFindings.filter((f) => f.page !== undefined && here.has(f.page)) } : {}),
   };
+}
+
+/** THE GRIDS A HUMAN VALIDATION ANSWERS FOR: one per page of the sample. A page was confirmed with its
+ *  states, and where one of them is no longer what was confirmed, neither is the page. What gates the
+ *  rate (src/conformity.ts) and what is asked again (src/human-review.ts) both read it here. */
+export function validatedGrids(
+  audit: AuditResult,
+  standard: StandardId,
+  asked: (page: string) => boolean = () => true,
+): { id: string; rows: ReturnType<typeof finalVerdicts> }[] {
+  const derived = derivePages(audit, pagesOf(audit));
+  const rowsOf = (p: PageResult) => finalVerdicts(pageView(audit, p), standard, p.id);
+  return samplePages(derived)
+    .filter((p) => asked(p.id))
+    .map((page) => {
+      const states = audit.humanReview ? derived.filter((p) => page.states?.includes(p.id)).map((p) => new Map(rowsOf(p).map((r) => [r.id, r.human]))) : [];
+      const rows = rowsOf(page).map((row) => {
+        const moved = states.map((s) => s.get(row.id)).find((human) => human?.state === "outdated");
+        return moved ? { ...row, human: moved } : row;
+      });
+      return { id: page.id, rows };
+    });
 }
 
 /** The criterion rows to render, and each page's status for them.

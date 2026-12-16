@@ -7,10 +7,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildCollection, uncollectedPages } from "../src/collection.js";
 import { conformityStatus } from "../src/conformity.js";
-import { derivePages, matchSample, pageView, pagesOf, samplePages } from "../src/pages.js";
+import { derivePages, matchSample, pageLabel, pageView, pagesOf, samplePages } from "../src/pages.js";
 import { finalVerdicts } from "../src/standards/index.js";
 import type { AuditResult, JourneyRecord } from "../src/types.js";
-import { auditCaptures, wholeCapture, writeSnapshot } from "./complete-capture.js";
+import { auditCaptures, wholeCapture, wholeProbes, writeSnapshot } from "./complete-capture.js";
 import { answered, review } from "./reviewed-audit.js";
 
 const ACCOUNT = "https://example.test/compte";
@@ -191,5 +191,89 @@ describe("the page a journey state is a state of", () => {
       derivePages(audit, pagesOf(audit)).map((p) => [p.id, finalVerdicts(pageView(audit, p), "rgaa", p.id).find((v) => v.id === "6.1")!.status]),
     );
     expect([on.checkout, on.basket]).toEqual(["NC", "manual"]);
+  });
+});
+
+// ONE ADDRESS READ SIGNED IN AND SIGNED OUT is two pages, and what is found in one session says nothing
+// of the other.
+describe("the session of a capture says which page of an address it is of", () => {
+  const FIELD = '<form><label for="amount">Montant</label><input id="amount" type="text" onchange="total()"></form>';
+  const write = (id: string, meta: Record<string, unknown> = {}, over: Parameters<typeof wholeCapture>[2] = {}): void => {
+    const dom = `<html lang="fr"><head><title>${id}</title></head><body><main><h1>${id}</h1>${FIELD}</main></body></html>`;
+    writeSnapshot(root, wholeCapture(id, dom, over, { url: ACCOUNT, ...meta }));
+  };
+  const STATE = "pay-01-click";
+  const PAY = {
+    name: "pay",
+    file: "pay.json",
+    keyboard: true,
+    status: "done",
+    steps: [{ n: 1, action: "click", label: "click", status: "done", page: STATE }],
+  } as JourneyRecord;
+  const replay = (auth?: boolean, over?: Parameters<typeof wholeCapture>[2]): void =>
+    write(STATE, { runner: "journey", journey: { name: "pay", step: 1, action: "click", keyboard: true }, ...(auth === undefined ? {} : { auth }) }, over);
+  const OUT = { ...GUEST, auth: false };
+  /** The page the scope and the collection give the state to. */
+  const parents = (a: AuditResult) => [pagesOf(a).find((p) => p.id === STATE)!.parent, a.scope.collection!.entries.find((e) => e.page === STATE)!.parent];
+
+  it.each([
+    ["signed in, whoever is declared first", true, [OUT, MEMBER], "member"],
+    ["signed in, beside a page that says nothing of its session", true, [GUEST, MEMBER], "member"],
+    ["signed out", false, [MEMBER, OUT], "guest"],
+    ["said of neither, beside one page", undefined, [MEMBER], "member"],
+    ["signed in, where only the page signed out is declared", true, [OUT], undefined],
+    ["said of neither, beside both", undefined, [OUT, MEMBER], undefined],
+  ] as const)("a state of a journey %s", (_, auth, sample, expected) => {
+    for (const p of sample) write(p.id, "auth" in p ? { auth: p.auth } : {});
+    replay(auth);
+    const audit = audited([...sample], "both", [PAY]);
+    expect(parents(audit)).toEqual([expected, expected]);
+    const label = pageLabel(pagesOf(audit).find((p) => p.id === STATE)!, "fr");
+    expect(label.includes("rattaché à aucune page")).toBe(expected === undefined);
+  });
+
+  it("its failures are charged to that page, and to none where none can be named", () => {
+    const charged = (audit: AuditResult): Record<string, number> => {
+      const finding = {
+        ...audit.findings[0]!,
+        ruleId: "agent:6.1",
+        criteriaId: "6.1",
+        file: `.ultra11y/pages/${STATE}/dom.html`,
+        page: STATE,
+        message: "Unclear.",
+      };
+      audit.findings.push(finding);
+      return Object.fromEntries(derivePages(audit, pagesOf(audit)).map((p) => [p.id, p.findings.filter((f) => f.ruleId === "agent:6.1").length]));
+    };
+    write("guest", { auth: false });
+    write("member", { auth: true });
+    replay(true);
+    expect(charged(audited([OUT, MEMBER], "both", [PAY]))).toEqual({ guest: 0, member: 1, [STATE]: 1 });
+    replay();
+    expect(charged(audited([OUT, MEMBER], "both", [PAY]))).toEqual({ guest: 0, member: 0, [STATE]: 1 });
+  });
+
+  it("another capture of the address is of the page of its session, and of no page when it is of neither", () => {
+    write("guest", { auth: false });
+    write("member", { auth: true });
+    write("account-320", { auth: true });
+    const audit = audited([OUT, MEMBER]);
+    expect(pagesOf(audit).find((p) => p.id === "account-320")).toMatchObject({ kind: "page-state", parent: "member" });
+    const alone = audited([OUT]);
+    alone.scope.pages = alone.scope.pages!.filter((p) => p.id !== "member");
+    const loose = pagesOf(alone).find((p) => p.id === "account-320")!;
+    expect([loose.kind, loose.parent, pageLabel(loose, "en")]).toEqual(["page-state", undefined, "account-320 (capture attached to no page)"]);
+  });
+
+  it("a field tried signed in is not tried on the page signed out", () => {
+    const here = { url: ACCOUNT, title: "Compte", focus: "input#amount" };
+    const tried = wholeProbes({
+      contexts: [{ journey: "pay", step: 1, action: "input", selector: "input#amount", by: "keyboard", name: "Montant", before: here, after: here }],
+    });
+    write("guest", { auth: false });
+    write("member", { auth: true });
+    replay(true, { probes: tried });
+    const left = (id: string): unknown => audited([OUT, MEMBER], "both", [PAY]).scope.collection!.entries.find((e) => e.page === id)!.untried;
+    expect([left("guest"), left("member")]).toEqual([["input#amount"], undefined]);
   });
 });

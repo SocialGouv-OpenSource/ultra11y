@@ -345,7 +345,8 @@ lu. Un critère sans décision n’est la décision de personne.
 **Une preuve qui change annule les décisions concernées, et elles seules.** Chaque décision garde
 l’identité des captures et des sources sur lesquelles elle repose, page par page. À chaque lecture de
 l’audit, ce qui a changé passe « à valider de nouveau », avec la cause (preuve, constat nouveau, statut,
-version du référentiel) ; le taux disparaît. « Non applicable » est un statut à part : une C confirmée
+version du référentiel) ; le taux disparaît. Une page est validée avec ses états : il suffit que l’un
+d’eux n’ait plus le statut confirmé pour que le critère soit redemandé. « Non applicable » est un statut à part : une C confirmée
 qui devient NA, ou l’inverse, est à valider de nouveau, même sur des captures inchangées. Relancez `verify --review` : seuls les cas concernés sont
 redemandés, et une revue interrompue reprend de la même façon. `--ledger` garde les décisions et les
 rejoue sur un nouvel audit, sous la même règle. Une réponse corrigée le même jour s’y ajoute, et c’est la

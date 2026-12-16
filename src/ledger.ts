@@ -37,6 +37,7 @@ import {
   type AgentFinding,
   auditorOf,
   buildAdjudicationWorklist,
+  failuresOf,
   foundElsewhere,
   gatedPageFindings,
   type Evidence,
@@ -50,7 +51,7 @@ import {
 import { fileOnPage, pagesOf } from "./pages.js";
 import { PAGES_DIR, snapshotPageId } from "./snapshot.js";
 import { CORE, type StandardId } from "./standards/index.js";
-import { pageFailures, releasedRefs, withdrawFromPages } from "./refute.js";
+import { pageFailures, reconciled, releasedRefs, withdrawFromPages } from "./refute.js";
 import { reviewFindingId } from "./human-overlay.js";
 import { mergeHumanReviews } from "./human-review.js";
 import type { AuditResult, Auditor, Finding, HumanReview, PageScope, VerdictRefusal, VerdictSupport, Withdrawal } from "./types.js";
@@ -701,6 +702,8 @@ export function entriesFrom(
     if (!accepted.has(it.criteriaId) || it.verdict === null) continue;
     const citations = (it.citations ?? []).map(readCitation).filter((c): c is Evidence => c !== null);
     const pages = recordedPages(it);
+    // What is missing from the whole site is located nowhere: its pages keep what fails on them.
+    const findings = it.verdict === "NC" && !it.siteWide ? failuresOf(it) : (it.findings ?? []);
     out.push({
       criteriaId: it.criteriaId,
       verdict: it.verdict,
@@ -711,7 +714,7 @@ export function entriesFrom(
       // ledger entry has to hold the object form so a replay can re-anchor and re-ground it.
       ...(citations.length ? { citations: portable(citations) } : {}),
       ...recordedSupport(it),
-      ...(it.findings?.length ? { findings: portable(it.findings) } : {}),
+      ...(findings.length ? { findings: portable(findings) } : {}),
       ...(it.recommendations?.length ? { recommendations: portable(it.recommendations) } : {}),
       ...(pages ? { pages } : {}),
       ...(it.scope?.length ? { scope: it.scope } : {}),
@@ -749,9 +752,10 @@ function jointEvidence(a: LedgerEntry, b: LedgerEntry): Partial<LedgerEntry> {
 /** A ruling limited to some pages, beside what the ledger already holds of the criterion: the same rule as
  *  the live fold (`besideOthers`, src/adjudicate.ts). It answers for its pages, the latest word on each,
  *  and takes nothing from the others; each page keeps who ruled it, when, and on what evidence. */
-function besideLedgered(fresh: LedgerEntry, was: LedgerEntry | undefined): LedgerEntry {
+function besideLedgered(fresh: LedgerEntry, was: LedgerEntry | undefined, scopes: readonly PageScope[]): LedgerEntry {
   if (!fresh.scope || !was) return fresh;
   const here = new Set(fresh.scope);
+  const key = (f: AgentFinding): string => `${f.file}|${f.line}|${(f.selector ?? "").trim()}|${f.normativeRef ?? ""}`;
   const ownedBy = (pages: [string, LedgerPageEntry][], from: LedgerEntry, to: LedgerEntry): [string, LedgerPageEntry][] =>
     pages.map(([id, { decidedBy, auditor, date, ...said }]) => {
       const who: Ruler = decidedBy ? { decidedBy, auditor } : { decidedBy: from.decidedBy, auditor: from.auditor };
@@ -766,14 +770,15 @@ function besideLedgered(fresh: LedgerEntry, was: LedgerEntry | undefined): Ledge
     const elsewhere = Object.entries(was.pages ?? {}).filter(([id]) => !here.has(id));
     const pages = Object.fromEntries([...ownedBy(elsewhere, was, entry), ...ownedBy(Object.entries(fresh.pages ?? {}), fresh, entry)]);
     const refusals = [...(was.refusals ?? []).filter((r) => r.page && !here.has(r.page)), ...(fresh.refusals ?? [])];
-    const { pages: _pages, refusals: _refusals, ...own } = entry;
-    return { ...own, ...over, ...(Object.keys(pages).length ? { pages } : {}), ...(refusals.length ? { refusals } : {}), scope };
+    const { pages: _pages, refusals: _refusals, ...own } = { ...entry, ...over };
+    const both =
+      own.verdict === "NC" && !own.siteWide ? reconciled({ findings: own.findings, pages }, scopes, key) : Object.keys(pages).length ? { pages } : {};
+    return { ...own, ...both, ...(refusals.length ? { refusals } : {}), scope };
   };
   if (was.verdict === "NC") {
-    const key = (f: AgentFinding): string => `${f.file}|${f.line}|${(f.selector ?? "").trim()}|${f.normativeRef ?? ""}`;
-    const located = foundElsewhere(was.findings, here);
     const elsewhere = Object.fromEntries(Object.entries(was.pages ?? {}).filter(([id]) => !here.has(id)));
-    const found = located.length ? located : pageFailures(elsewhere, key);
+    const located = foundElsewhere(was.findings, here);
+    const found = was.siteWide ? located : reconciled({ findings: located, pages: elsewhere }, scopes, key).findings;
     // What is missing from the whole site is missing from these pages too, whatever else fails there.
     if (was.siteWide || (found.length && fresh.verdict !== "NC")) return under(was, { findings: found });
     if (found.length) {
@@ -788,11 +793,11 @@ function besideLedgered(fresh: LedgerEntry, was: LedgerEntry | undefined): Ledge
 
 /** Merge fresh entries over an existing ledger — same criterion, newest wins, page by page when it was
  *  limited to some of them. A refresh pass that only re-adjudicated part of the grid must not delete the
- *  rest. */
-export function mergeLedger(existing: VerdictLedger | undefined, standard: StandardId, fresh: LedgerEntry[]): VerdictLedger {
+ *  rest. `scopes`: the audit's pages, which say where a failure sits. */
+export function mergeLedger(existing: VerdictLedger | undefined, standard: StandardId, fresh: LedgerEntry[], scopes: readonly PageScope[] = []): VerdictLedger {
   const base = existing && existing.standard === standard ? existing : emptyLedger(standard);
   const byId = new Map(base.entries.map((e) => [e.criteriaId, e]));
-  for (const e of fresh) byId.set(e.criteriaId, besideLedgered(e, byId.get(e.criteriaId)));
+  for (const e of fresh) byId.set(e.criteriaId, besideLedgered(e, byId.get(e.criteriaId), scopes));
   return { ...base, schemaVersion: SCHEMA_VERSION, standard, entries: [...byId.values()] };
 }
 
@@ -879,11 +884,11 @@ export function pruneLedger(
     let findings = entry.findings?.filter((f) => !refuted(f));
     // The PER-PAGE outcomes (#197), by the very rule the audit's own are repaired with.
     const left = withdrawFromPages(entry.pages, about, refuted, releasedRefs(lost, findings ?? []));
-    removedFindings += lost.length + left.removedFindings;
+    removedFindings += new Set(recorded.filter(refuted).map(nameOf)).size;
     // An NC with no finding left must not replay, unless a page's own failure still stands: the
     // run-wide verdict then rests on it, as the audit's does. What is missing from the whole site still is.
     const emptied = (lost.length > 0 || siteGone) && (!entry.siteWide || siteGone);
-    if (entry.verdict === "NC" && emptied && !findings?.length) findings = pageFailures(left.pages, nameOf);
+    if (entry.verdict === "NC" && (!entry.siteWide || siteGone)) findings = reconciled({ findings, pages: left.pages }, [], nameOf).findings;
     const open = entry.verdict === "NC" ? back || (emptied && !findings?.length) : back || about.length > 0;
     const refusals = [...(entry.refusals ?? []), ...left.refusals];
     const kept = { ...(left.pages ? { pages: left.pages } : {}), ...(refusals.length ? { refusals } : {}) };
@@ -1021,12 +1026,23 @@ export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { 
       residualReasons[it.criteriaId] = held.why;
       continue;
     }
-    fresh.push(it.criteriaId);
     const verdict = apart ? "manual" : e.verdict;
     const said = held.holds || e.verdict === "manual" ? (e.justification ?? "") : held.why;
-    // Under a conformity of the whole run the page goes with it. Under anything else it answers for itself.
-    const own = verdict === "C" || verdict === "NA" ? [] : Object.keys(e.pages ?? {});
+    // A page ruled apart answers for itself. Under a conformity of the whole run, that the run still holds
+    // does not settle it: what reached the page may be a content the run had read elsewhere. Recorded
+    // without its own evidence, nothing says it moved, and it goes with the run.
+    const whole = verdict === "C" || verdict === "NA";
+    const own = Object.keys(e.pages ?? {}).filter((page) => !whole || typeof e.pages![page]!.evidenceAnchors === "string");
     const outdated = new Set(own.filter((page) => !standing(page)));
+    // The conformity of the run then answers for the other pages, one by one, and the criterion is open.
+    const others = scopes.filter((p) => p.basis !== "not-audited" && !outdated.has(p.id) && !outdated.has(p.parent ?? "")).map((p) => p.id);
+    if (whole && outdated.size && !others.length) {
+      stale.push(it.criteriaId);
+      residualReasons[it.criteriaId] =
+        `Ledger verdict is STALE — every page it was recorded for shows something new since ${e.date}. Re-adjudicate this criterion.`;
+      continue;
+    }
+    fresh.push(it.criteriaId);
     stalePages.push(...[...outdated].map((page) => ({ criterion: it.criteriaId, page })));
     const pages = Object.fromEntries(Object.entries(e.pages ?? {}).filter(([page]) => !outdated.has(page)));
     const refusals: VerdictRefusal[] = [
@@ -1040,6 +1056,7 @@ export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { 
       })),
     ];
     if (refusals.length) withdrawn[it.criteriaId] = { ...(e.verdict === "manual" && e.justification ? { justification: e.justification } : {}), refusals };
+    const scope = whole && outdated.size ? others : verdict === "manual" ? e.scope : undefined;
     // Rebuild the item on TODAY's harvested evidence, carrying only the decision from the
     // ledger. The stored citations still have to be found among that evidence, which is what
     // makes the replay a re-verification rather than a restore.
@@ -1048,7 +1065,7 @@ export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { 
       verdict,
       justification: said,
       reason: e.reason ?? (apart ? "undecidable" : null),
-      ...(e.scope && verdict === "manual" ? { scope: e.scope } : {}),
+      ...(scope ? { scope } : {}),
       ...(e.siteWide ? { siteWide: e.siteWide } : {}),
       findings: reanchor(e.findings, it.evidence, currentFiles, root) ?? [],
       ...(e.citations && verdict === e.verdict ? { citations: reanchor(e.citations, it.evidence, currentFiles, root) ?? [] } : {}),

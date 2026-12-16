@@ -395,7 +395,11 @@ deux fois »). Ces entrées gardent leur fiche et leurs constats, qui comptent p
 critère, mais elles ne sont pas comptées comme pages auditées et n’entrent pas dans le taux moyen.
 Un état de parcours est sa page dans un autre état : quand la page de même adresse est dans
 l’échantillon (`parent`), ses non-conformités sont reportées sur la fiche et le taux de cette page
-(listée avec ses `states`), chaque constat gardant le nom de l’état où il a été vu.
+(listée avec ses `states`), chaque constat gardant le nom de l’état où il a été vu. Une adresse lue
+connecté et déconnecté fait deux pages : un état va à celle de sa session (`auth`). Quand plusieurs
+conviennent, ou aucune, il n’a pas de `parent` : il est dit « rattaché à aucune page », et ses
+non-conformités comptent pour le critère sans être reportées sur une page. Déclarez `auth` sur les
+entrées qui partagent une adresse.
 
 ### Une page donnée deux fois
 
