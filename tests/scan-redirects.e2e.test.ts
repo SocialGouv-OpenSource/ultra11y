@@ -154,6 +154,29 @@ describe("scan --sample follows a canonicalising redirect and records where it l
   }, 180_000);
 });
 
+describe("scan of one address that answers an error", () => {
+  it("records nothing, says what it answered and which address, and exits 1, as several addresses do", async () => {
+    if (!browserAvailable) return;
+    const work = mkdtempSync(join(tmpdir(), "u11y-scan-404-"));
+    const scan = (lang: string, ...urls: string[]) =>
+      run(["scan", ...urls, "--runtime", "local", "--cwd", REPO, "--root", work, "--no-interact", "--json", "--lang", lang]);
+    try {
+      const fr = await scan("fr", `${O}/introuvable`);
+      expect([fr.code, fr.out]).toEqual([1, ""]);
+      expect(fr.err).toContain(`${O}/introuvable a répondu HTTP 404`);
+      expect((await scan("en", `${O}/introuvable`)).err).toContain(`${O}/introuvable answered HTTP 404`);
+      expect(existsSync(join(work, PAGES_DIR))).toBe(false);
+      // The page that answers is recorded, alone or beside the other.
+      expect((await scan("fr", `${O}/`)).code).toBe(0);
+      const both = await scan("fr", `${O}/`, `${O}/introuvable`);
+      expect(both.err).toContain("a répondu HTTP 404");
+      expect(readdirSync(join(work, PAGES_DIR))).toHaveLength(1);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  }, 180_000);
+});
+
 describe("scan --sample exits non-zero on a partial sample", () => {
   it("refuses the 404 and the redirect elsewhere, names them in French, and exits 1", async () => {
     if (!browserAvailable) return;

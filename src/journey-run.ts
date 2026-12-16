@@ -304,7 +304,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
     if (top) top = Array.from(__climb(top, __parent)).find((box) => all.every((n) => box.contains(n)));
     return __sel(top || document.body);
   };
-  const S = { target: null, trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set(), form: null, lines: [], formAt: '', entries: new Map(), native: null, submits: false, left: new Set(), told: new Map(), focusing: false, page: null, far: new Set(), asking: false };
+  const S = { target: null, trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set(), form: null, lines: [], formAt: '', entries: [], there: new Set(), native: null, submits: false, left: new Set(), told: new Map(), focusing: false, page: null, far: new Set(), asking: false };
   // The state before each focus handler runs, and the control that took the focus.
   const onFocus = (ev) => {
     const e = ev.composedPath()[0];
@@ -420,6 +420,25 @@ const JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
     return out.join(' ');
   };
   const brokenBy = (e) => (e.validity && !e.validity.valid && CONSTRAINTS.find((k) => e.validity[k])) || '';
+  // WHAT WAS SENT, of a field the page may have drawn again since: by its node, or by the one of its form
+  // that had the same name, or the same id, when there was only one and there still is. A field that
+  // cannot be told so holds what the page put there, which says nothing of what was sent: null.
+  const keyOf = (e) => {
+    const tag = e.localName + '|' + (/^(?:radio|checkbox)$/.test(e.type) ? e.type + '=' + e.value : '') + '|';
+    return e.getAttribute('name') ? tag + 'name=' + e.getAttribute('name') : e.id ? tag + 'id=' + e.id : tag + 'at=' + __sel(e);
+  };
+  const stateOf = (e) => ({ empty: isEmpty(e), breaks: brokenBy(e) });
+  const entriesNow = (f) => fieldsOf(f).slice(0, 30).map((e) => Object.assign({ e: e, key: keyOf(e) }, stateOf(e)));
+  const sentOf = (e, all) => {
+    const own = S.entries.find((x) => x.e === e);
+    // The field being filled in is judged on what it holds now.
+    if (own) return e === S.trigger ? stateOf(e) : own;
+    // There already, and not shown: the action opened what holds it, and sent nothing of it.
+    if (S.there.has(e)) return stateOf(e);
+    const same = S.entries.filter((x) => x.key === keyOf(e));
+    if (same.length !== 1 || all.filter((x) => keyOf(x) === same[0].key).length !== 1 || (same[0].e && same[0].e.isConnected)) return null;
+    return same[0].e && same[0].e === S.trigger ? stateOf(S.trigger) : same[0];
+  };
   const refusal = (x) => JSON.stringify([x.invalid, x.said && x.said.map((t) => t.text)]);
   // A message that repeats a value says so without it: a capture keeps no entry.
   const veiled = (e, t) => { const v = e.matches('input:not([type=checkbox]):not([type=radio]),textarea') ? squash(e.value) : ''; return v.length > 2 ? t.split(v).join('…') : t; };
@@ -451,7 +470,8 @@ const JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
       const format = formatOf(e); if (format) out.format = format;
       const told = was.texts.filter((t) => t.in !== 'label' && !t.hidden && t.text !== was.name).slice(0, 3); if (told.length) out.told = told;
       // As it was sent: a page that accepts a form may empty it.
-      const sent = (e !== S.trigger && S.entries.get(e)) || { empty: isEmpty(e), breaks: brokenBy(e) };
+      const sent = sentOf(e, all) || { unmatched: true };
+      if (sent.unmatched) out.unmatched = true;
       if (sent.empty) out.empty = true;
       if (e.getAttribute('aria-invalid') === 'true') out.invalid = true;
       const breaks = sent.breaks || (e.validity && e.validity.customError ? 'customError' : '');
@@ -618,14 +638,15 @@ const JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
       S.submits = /^(?:submit|image)$/.test((S.trigger && S.trigger.type) || '');
       S.formAt = S.form ? __sel(S.form) : '';
       if (S.form) atRest(S.form);
-      S.entries = new Map(S.form ? fieldsOf(S.form).slice(0, 30).map((e) => [e, { empty: isEmpty(e), breaks: brokenBy(e) }]) : []);
+      S.entries = S.form ? entriesNow(S.form) : [];
+      S.there = new Set(S.form ? entriesOf(S.form) : []);
       // Typing in a field does not validate it: the error already there is the one of the last attempt.
       S.refused = null; S.focusing = false;
       if (S.form) S.refused = formNow(S.form, errorCandidates());
       window.addEventListener('focusout', onLeave, true);
       window.addEventListener('invalid', onInvalid, true);
       window.addEventListener('submit', onSubmit, true);
-      const was = { control: about(S.trigger), before: here(), posts: postsTo(S.trigger), form: S.form ? { at: S.formAt, page: rests.get(S.form).page, rest: Array.from(rests.get(S.form).again), entries: Array.from(S.entries).map((x) => [__sel(x[0]), x[1]]), shape: __formShape(S.form) } : null };
+      const was = { control: about(S.trigger), before: here(), posts: postsTo(S.trigger), form: S.form ? { at: S.formAt, page: rests.get(S.form).page, rest: Array.from(rests.get(S.form).again), entries: S.entries.map((x) => ({ key: x.key, empty: x.empty, breaks: x.breaks })), shape: __formShape(S.form) } : null };
       if (S.obs) S.obs.disconnect();
       S.seen = (m) => { for (const r of m) S.records.push(r); sample(m); };
       S.obs = new MutationObserver((m) => S.seen(m));
@@ -637,7 +658,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
       const f = document.querySelector(sent.at); if (!f || !entriesOf(f).length) return null;
       rests.set(f, { page: sent.page, fields: new Map(), again: new Map(sent.rest) });
       S.trigger = null; S.native = null; S.refused = null; S.submits = S.asking = true;
-      S.entries = new Map(sent.entries.map((x) => [document.querySelector(x[0]), x[1]]).filter((x) => x[0]));
+      S.entries = sent.entries; S.there = new Set();
       return tell(formNow(f, errorCandidates()));
     },
     // 'focusing': the step asked for nothing but to move the focus. 'asking': it activated a control, whose
@@ -1548,12 +1569,14 @@ async function runOne(
           const tabbing = def.action === "press" && /^(?:Shift\+)?Tab$/.test(def.key!);
           if (keyboard && loc && def.action !== "hover") {
             const since = await startFocus();
+            await gate.arm();
             // A page replaced on the way throws under the walk: `focused` says which control did it.
             const k = await reachByKeyboard(page).catch(async (e: unknown): Promise<KeyboardOutcome> => {
               await react(page, leaving, since);
               if (await hasLib(page)) throw e;
               return { kind: "bound", focus: [] };
             });
+            gate.disarm();
             const thrownOff = await focused(since);
             rec.focus = k.focus.map(clean);
             if (k.kind === "focus") rec.keyboard = "focus";
@@ -1832,14 +1855,18 @@ async function runOne(
         const typed = contexts.at(-1)?.o;
         if (def.action !== "fill" || stopped || !typed || changedSomething(typed)) return;
         const since = { asked: leaving.asked, opened: leaving.opened.length };
+        guard.disarm();
         await page.evaluate("window.__u11yJ.save()").catch(() => {});
         const was = (await page.evaluate("window.__u11yJ.leave()").catch(() => null)) as { control: Control; before: ContextState } | null;
         await react(page, leaving, since);
         const here = await hasLib(page);
         if (was && (!here || leaving.opened.length > since.opened))
           await observe("input", was.control, was.before, since, here ? { after: was.before } : undefined);
-        if (here) await page.evaluate("window.__u11yJ.restore()").catch(() => {});
+        if (!here) return;
+        await page.evaluate("window.__u11yJ.restore()").catch(() => {});
+        await guard.arm();
       });
+      gate.disarm();
       const tree = exposedText(out.snapshot?.axtree);
       if (tree)
         for (const m of contexts.flatMap(({ o }) => o.messages ?? [])) {
@@ -1853,6 +1880,8 @@ async function runOne(
           h.html = cleanMarkup(h.html, clean);
         }
       if (out.tabStops) out.tabStops = withoutEntries(out.tabStops, clean);
+      const digest = out.snapshot?.scripts;
+      if (digest?.liveRegions) digest.liveRegions = withoutEntries(digest.liveRegions, clean);
       if (out.axeSkipped) rec.note = [rec.note, `${out.axeSkipped}, twice: this state is incomplete`].filter(Boolean).join(" — ");
       // The probes themselves take the focus: a page that leaves at that is opened again, and a state
       // built by the steps before cannot be.

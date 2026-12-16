@@ -32,7 +32,8 @@ Cette différence n’est pas cosmétique. C’est ce qui rend toute une classe 
                 `contrast` lists what `color-contrast` failed or could not decide, and why
   scripts.json  what the page's SCRIPTS did during a short capture window: listeners (flagged
                 when nothing makes the element keyboard-reachable), inline handlers, ARIA
-                mutations, live regions, timers, moving content, scripts and stylesheets loaded.
+                mutations, live regions and what they came to say (`said`), timers, moving content,
+                scripts and stylesheets loaded.
                 From `v: 2`, the listeners for what a field receives too (`change`, `input`…)
   screen.png    viewport screenshot (pixel tier)
   screen-320.png the page at 320px wide, as the reflow probe measured it

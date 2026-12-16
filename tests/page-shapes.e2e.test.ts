@@ -61,6 +61,11 @@ const PAGES: Record<string, string> = {
   adresse: `<label>Mot <input id="q" type="text" value="original" oninput="history.replaceState(null,'','?q='+this.value)"></label>`,
   memeadresse: `<label>Mot <input id="q" type="text" value="original" oninput="history.replaceState(null,'',this.value==='original'?location.pathname:'?q='+this.value)"></label>`,
   case: `<label><input id="q" type="checkbox" onchange="history.replaceState(null,'','?q='+this.checked)"> Oui</label>`,
+  // A checkbox the page holds neither checked nor not, its change heard or not; and one no measure comes back from.
+  mixte: `<label><input id="q" type="checkbox"> Tous</label><script>q.indeterminate=true</script>`,
+  mixteecoute: `<label><input id="q" type="checkbox" onchange="this.indeterminate=false"> Tous</label><script>q.indeterminate=true</script>`,
+  mixtetetu: `<label><input id="q" type="checkbox" onclick="setTimeout(()=>{this.indeterminate=false},60)"> Tous</label><script>q.indeterminate=true</script>`,
+  mixtecoupe: `<label><input id="q" type="checkbox" onclick="setTimeout(()=>{const t=Date.now();while(Date.now()-t<700);},0)"> Tous</label><script>q.indeterminate=true</script>`,
   tetu: `<label>Mot <input id="q" type="text" value="original" oninput="this.value='test 123'"></label>`,
   sage: `<label>Mot <input id="q" type="text" value="original"></label><label><input type="checkbox"> Oui</label>`,
   // Tab turns back once on the second one, and goes on at the next lap: at the load, then each time the
@@ -73,6 +78,8 @@ const PAGES: Record<string, string> = {
   tourne: `<button id="un">Un</button><button id="deux">Deux</button><script>for (const b of document.querySelectorAll('button')) { const tree = { activeElement: b, elementFromPoint: () => b, elementsFromPoint: () => [b] }; Object.defineProperty(b, 'shadowRoot', { get() { return tree; } }); }</script>`,
   radios: `<form id="f"><label><input type="radio" name="g"> Un</label><label><input type="radio" name="g"> Deux</label></form><input id="q" hidden type="radio" name="g" form="f" checked><form><label><input type="radio" name="g" checked> Autre</label></form>`,
   radiostetus: `<form id="f"><label><input id="vu" type="radio" name="g" onclick="setTimeout(()=>{this.checked=true},60)"> Un</label></form><input id="q" hidden type="radio" name="g" form="f" checked>`,
+  // The walk starts after the cage: Tab only meets two frames on its way out.
+  cadres: `<button id="cage" onkeydown="if(event.key==='Tab')event.preventDefault()">Action</button><button id="depart" autofocus>Départ</button>${"<iframe srcdoc='<button>Un</button>'></iframe>".repeat(2)}`,
   // A control Tab never reaches, and that opens another page: by the browser, or drawn by a script.
   depart: `<button>Un</button><button>Deux</button><div id="suite" onclick="location.href='/arrivee'">Suite</div>`,
   route: `<button>Un</button><button>Deux</button><div id="suite" onclick="history.pushState(null,'','/arrivee');document.querySelector('main').innerHTML='<h1>Arrivée</h1>'">Suite</div>`,
@@ -312,6 +319,17 @@ describe("a tab order that comes back before its end", () => {
     for (const sc of ["2.4.7", "2.1.2"]) expect(result!.skipped?.find((s) => s.sc === sc)?.why, sc).toMatch(/never reached.*button#trois/);
   });
 
+  bit("does not take the frames it went through for the controls it never reached", async () => {
+    const { result } = await probe("cadres", ["2.1.2"]);
+    expect(
+      result!.keyboardTrap
+        .map((h) => h.selector)
+        .concat(result!.skipped?.map((s) => s.why) ?? [])
+        .join(),
+    ).toContain("button#cage");
+    expect(result!.probed).toEqual([]);
+  });
+
   bit("is whole when all that is left is what Tab does not stop on", async () => {
     for (const path of ["ordinaire", "modale"]) {
       const { result } = await walk(path);
@@ -352,6 +370,26 @@ describe("the page as it was before the probes typed in it", () => {
     expect(value).toBe(true);
     expect(result!.unrestored).toBeUndefined();
     expect((await live("radiostetus")).result!.unrestored).toMatch(/4\.1\.3.*input#(?:q|vu)/);
+  });
+
+  bit("has a checkbox neither checked nor not as it was, also when the measure is cut short", async () => {
+    const mixed = async (path: string, more: Record<string, unknown> = {}) => {
+      const page = await browser.newPage();
+      await page.goto(`${O}/${path}`);
+      const result = await runLiveProbes(page, { only: ["4.1.3"], liveRegion: true, limits: { budgetMs: 8000 }, ...more });
+      const state = await page.evaluate("[document.querySelector('#q').checked, document.querySelector('#q').indeterminate]");
+      await page.close();
+      return { result, state };
+    };
+    for (const path of ["mixte", "mixteecoute"]) {
+      const { result, state } = await mixed(path);
+      expect(state, path).toEqual([false, true]);
+      expect([result.unrestored, result.probed], path).toEqual([undefined, ["4.1.3"]]);
+    }
+    expect((await mixed("mixtetetu")).result.unrestored).toMatch(/4\.1\.3.*input#q/);
+    const cut = await mixed("mixtecoupe", { limits: { budgetMs: 300 } });
+    expect(cut.result.skipped?.[0]?.why).toMatch(/ran out/);
+    expect(cut.state).toEqual([false, true]);
   });
 
   bit("needs no word when nothing moved", async () => {

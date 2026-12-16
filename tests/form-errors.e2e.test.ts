@@ -33,6 +33,9 @@ const JOURNEYS: Record<string, { path?: string; steps: JourneyStep[] }> = {
   couleur: { steps: [send()] },
   global: { steps: [send()] },
   associee: { steps: [send(), NAME, BAD, send()] },
+  redessinee: { steps: [NAME, BAD, send()] },
+  refaite: { steps: [NAME, BAD, send()] },
+  refaitevide: { path: "refaite", steps: [send()] },
   natif: { steps: [NAME, BAD, send()] },
   refus: {
     path: "serveur",
@@ -113,6 +116,33 @@ const refused = (name: string, test: string, page = last(name).page!, scope: { p
         .map((t) => [t, "Not asked here."]),
     ),
   }).map((r) => `${r.tests} ${r.cause}`);
+
+describe("a form the page draws again as it refuses it", () => {
+  bit("is judged on what was sent, not on the new fields, which are empty", () => {
+    for (const name of ["redessinee", "refaite"]) {
+      expect(field(name, "courriel"), name).toMatchObject({ required: "attribute", breaks: "typeMismatch", invalid: true });
+      expect(field(name, "courriel"), name).not.toHaveProperty("empty");
+      expect(field(name, "nom"), name).not.toHaveProperty("empty");
+    }
+    expect(errorEvents(form("refaite"))).toEqual(["error:format", "error:help"]);
+    expect(refused("refaite", "11.10.6")).toEqual([]);
+    expect(refused("refaite", "11.10.3")).toEqual(["11.10.3 unobserved"]);
+  });
+
+  bit("answers for the empty ones when they were sent empty", () => {
+    expect(field("refaitevide", "courriel")).toMatchObject({ empty: true, invalid: true });
+    expect(errorEvents(form("refaitevide"))).toEqual(["error:empty"]);
+  });
+
+  bit("says nothing of those that nothing tells from one another", () => {
+    const fax = form("redessinee").fields.filter((f) => f.name.startsWith("Fax"));
+    expect(fax.map((f) => [f.unmatched, f.empty, f.invalid])).toEqual([
+      [true, undefined, true],
+      [true, undefined, true],
+    ]);
+    expect(errorEvents(form("redessinee"))).not.toContain("error:empty");
+  });
+});
 
 describe("what a form says once it refuses an entry", () => {
   bit("A. a red border alone: refused, and no text for any field", () => {

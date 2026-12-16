@@ -42,6 +42,8 @@ import {
   probeZoom,
   ZOOM_TEXT_STEP,
   ZOOM_TEXT_UNDO_STEP,
+  HOLD_TEXT_SPACING_STEP,
+  holdTextSpacing,
   LOSS_BASELINE_STEP,
   LOSS_STATE_STEP,
   LOSS_UNDO_STEP,
@@ -640,6 +642,7 @@ export function probeSources(): Record<string, string> {
     LOSS_UNDO_STEP,
     "lossExpr(reflow)": lossExpr({ reflow: true }),
     SPACE_SHADOWS_STEP,
+    HOLD_TEXT_SPACING_STEP,
     "lossExpr()": lossExpr(),
     "lossExpr(values)": lossExpr({ values: true }),
     ZOOM_TEXT_STEP,
@@ -858,7 +861,10 @@ async function runOnPage(
     // `probeFocusRing` now says which. Crediting 2.4.7 / 2.4.11 regardless published « measured,
     // nothing found » over the part of the ring nobody reached — and 2.4.11 was credited even
     // when the walk had THROWN, because its `push` sat outside the guard entirely.
+    // The page is neither written to nor left from the first key on: a control may do either as soon as
+    // it takes the focus.
     await gate.act("hold");
+    gate.stay();
     const noRing = (why: string): FocusRingHits => ({ visible: empty, obscured: empty, unsure: [], tabStops: [], complete: false, why });
     const focusRing = await onPage(noRing, () => probeFocusRing(page, "", undefined, undefined, opts.lang).catch((e: unknown) => noRing(saidBy(e))));
     const focusVisible = focusRing.visible;
@@ -880,7 +886,6 @@ async function runOnPage(
     if (hoverWalk.complete) probed.push("1.4.13");
     else skipped.push({ sc: "1.4.13", why: hoverWalk.why ?? "the hover pass did not open every trigger on the page" });
     const l = opts.lang;
-    gate.stay();
     // A STRESS THAT FAILED WITHDRAWS THE CRITERION IT WAS MEASURING.
     //
     // The three input-overflow passes measure the SAME criteria as the pristine stresses beside
@@ -980,6 +985,7 @@ async function runOnPage(
     const inputOverflowSpacing = filled
       ? await stressed("1.4.12", async () => {
           await page.addStyleTag({ content: TEXT_SPACING_CSS });
+          await holdTextSpacing(page);
           return (await page.evaluate(inputOverflowExpr(INPUT_OVERFLOW_DETAIL.spacing[l], CELL_SUFFIX[l]))) as ProbeHit[];
         })
       : empty;
@@ -1090,6 +1096,14 @@ export interface LocalScanOpts {
   browserPath?: string;
 }
 
+/** AN ADDRESS THAT ANSWERED AN ERROR IS NOT THE PAGE ASKED FOR: what the browser shows there is the
+ *  server's own error page, and measuring it under the requested name is a false conformance claim. One
+ *  rule for the three runners below. A file answers no status. */
+function httpRefusal(out: RunnerOutput, page: { id: string; name: string; url: string }): ScanRedirect | undefined {
+  if (out.httpStatus === undefined || out.httpStatus < 400) return undefined;
+  return { id: page.id, name: page.name, requested: page.url, landed: out.landedUrl ?? out.url, reason: "http-status", status: out.httpStatus };
+}
+
 /** Run the dynamic tier locally over a single URL/file. */
 export async function runScanLocal(opts: LocalScanOpts): Promise<DynamicResult> {
   const isUrl = /^https?:\/\//i.test(opts.target);
@@ -1109,6 +1123,13 @@ export async function runScanLocal(opts: LocalScanOpts): Promise<DynamicResult> 
       lang,
       snapshot: Boolean(opts.snapshotRoot),
     });
+    const refused = httpRefusal(out, { id: "", name: opts.target, url: opts.target });
+    if (refused)
+      throw new Error(
+        lang === "fr"
+          ? `${refused.requested} a répondu HTTP ${refused.status} : c'est la page d'erreur du serveur, pas la page demandée. Rien n'a été enregistré.`
+          : `${refused.requested} answered HTTP ${refused.status}: that is the server's error page, not the page asked for. Nothing was recorded.`,
+      );
     const id = opts.snapshotRoot ? writeRunnerSnapshot(opts.snapshotRoot, out, opts.target) : undefined;
     const result = toDynamicResult(out, opts.target, lang, LOCAL_ENGINE);
     return {
@@ -1185,27 +1206,12 @@ export async function runScanManyLocal(urls: string[], opts: LocalManyOpts): Pro
         });
         continue;
       }
-      // A CRAWLED URL THAT ANSWERED AN ERROR IS NOT A PAGE OF THE SITE.
-      //
-      // The sample scan has refused these since it existed, for the reason its own comment
-      // gives: a page filed under a name nobody looked at is a false conformance claim. The
-      // URL path never applied the same rule, so a crawl that followed a broken link audited
-      // the SERVER'S ERROR PAGE and scored it. Measured on a three-page test site with one
-      // dead link: the deliverable carried a fourth page called « Error response » at 97 %
-      // RGAA, and its criteria counted towards the run.
-      //
-      // Refused rather than merely skipped: `renderRedirected` states the drop — which URL,
-      // what it answered — because a report that is simply SHORTER reads exactly like a
+      // A dead link a crawl followed. Refused rather than merely skipped: `renderRedirected` states the
+      // drop — which URL, what it answered — because a report that is simply SHORTER reads exactly like a
       // complete one, and a dead link is a fixable bug in the site rather than in the audit.
-      if (out.httpStatus !== undefined && out.httpStatus >= 400) {
-        redirected.push({
-          id: pageIdFor(url),
-          name: url,
-          requested: url,
-          landed: out.landedUrl ?? out.url,
-          reason: "http-status",
-          status: out.httpStatus,
-        });
+      const refused = httpRefusal(out, { id: pageIdFor(url), name: url, url });
+      if (refused) {
+        redirected.push(refused);
         continue;
       }
       const id = opts.snapshotRoot ? writeRunnerSnapshot(opts.snapshotRoot, out, url, undefined, { ids }) : undefined;
@@ -1312,8 +1318,9 @@ export async function runSampleScanLocal(pages: SamplePage[], opts: LocalManyOpt
         redirected.push({ id: page.id, name: page.name, requested: page.url, landed: landedUrl, reason: "redirect" });
         continue;
       }
-      if (out.httpStatus !== undefined && out.httpStatus >= 400) {
-        redirected.push({ id: page.id, name: page.name, requested: page.url, landed: landedUrl, reason: "http-status", status: out.httpStatus });
+      const refused = httpRefusal(out, page);
+      if (refused) {
+        redirected.push(refused);
         continue;
       }
       findings.push(...tagSampleFindings(toDynamicResult(out, page.url, lang, LOCAL_ENGINE).findings, page));

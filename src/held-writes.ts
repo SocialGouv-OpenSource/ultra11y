@@ -5,7 +5,8 @@
 // THE BOUNDARY is the document that was acted upon. What a page sends by itself while it loads leaves:
 // most pages read with POST (search, GraphQL, analytics), and opening an address is all it takes to
 // trigger it. From the first action on a document, every request that writes is held, however late,
-// until another document takes its place. A read stays one: GET, HEAD, OPTIONS, and the query a GraphQL
+// until another document takes its place; on that one too when an instrument led there (`arm`), since its
+// next keystroke may already be on its way. A read stays one: GET, HEAD, OPTIONS, and the query a GraphQL
 // body spells out, sent with POST to what is known to be a GraphQL endpoint. A header that calls a POST a
 // GET makes no read of it: the server may not know that header. In doubt, held.
 //
@@ -134,8 +135,11 @@ export interface WriteGate {
   /** The action about to be done is a request of the user's own: what serves it leaves, until the next
    *  call. Everything else it makes the page write is held as before. */
   admit(purpose: Purpose): void;
-  /** An instrument is about to act: hold, unless the step in progress said otherwise. */
+  /** An instrument is about to act: hold, unless the step in progress said otherwise, and go on holding
+   *  on the page its keystrokes may lead to, until `disarm` or the next action. */
   arm(): Promise<void>;
+  /** The instrument is done: another page loads as it wants again. */
+  disarm(): void;
   /** The document is being left for another one: whatever was said for it is over. */
   leave(): Promise<void>;
   /** Answer the pages asked for in the server's place too, while the action lasts. */
@@ -156,6 +160,7 @@ export async function gateWrites(context: Any, page: Any, events: GateEvents = {
   let acted = false;
   let pages = false;
   let staying = false;
+  let armed = false;
   let routed = false;
   let coming: Any;
   let purpose: Purpose | undefined;
@@ -237,7 +242,10 @@ export async function gateWrites(context: Any, page: Any, events: GateEvents = {
     // The page may rewrite its own address meanwhile: that is no other document.
     if (f !== page.mainFrame() || !coming || address(coming.url()) !== address(f.url())) return;
     coming = undefined;
-    if (policy === "hold") policy = "open";
+    if (policy !== "hold") return;
+    // Unless an instrument brought it here: its next keystroke may already be on its way.
+    if (staying || armed) void f.evaluate(`(${HOLD_FLAG} = true)`).catch(() => {});
+    else policy = "open";
   });
 
   const set = async (next: WritePolicy): Promise<void> => {
@@ -254,12 +262,22 @@ export async function gateWrites(context: Any, page: Any, events: GateEvents = {
     await told[0]; // a frame that never loads does not answer
   };
   return {
-    act: (p) => set(p),
+    act: (p) => {
+      armed = false;
+      return set(p);
+    },
     admit: (p) => {
       purpose = p;
     },
-    arm: () => set(policy === "open" ? "hold" : policy),
+    arm: () => {
+      armed = true;
+      return set(policy === "open" ? "hold" : policy);
+    },
+    disarm: () => {
+      armed = false;
+    },
     leave: async () => {
+      armed = false;
       if (acted) await set("hold");
     },
     answerPages: (on) => {

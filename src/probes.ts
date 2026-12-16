@@ -1151,6 +1151,8 @@ export function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFoc
 // If so, focus produced no visible indicator.
 
 export const FOCUS_CHECK_PROBE = `(() => { ${PRELUDE} ${FOCUS_PAINT}
+  // What the setup laid down went with its document.
+  if (!window.__u11yF) return { gone: true };
   const e = __active();
   // FOCUS LEFT THE DOCUMENT — the normal end of a tab ring, and nothing to measure.
   if (!e || e === document.body || e === document.documentElement) return null;
@@ -1166,7 +1168,7 @@ export const FOCUS_CHECK_PROBE = `(() => { ${PRELUDE} ${FOCUS_PAINT}
   // element it cannot speak for. A frame and a component whose root is closed are such elements:
   // Tab moves inside, and all that shows is the box around.
   // (No backticks here: this lives inside a template literal.)
-  if (!key || !window.__u11yF || !window.__u11yF[key] || __shut(e)) return { untagged: true, key: '', changed: true, selector: __sel(e), html: '' };
+  if (!key || !window.__u11yF[key] || __shut(e)) return { untagged: true, key: '', changed: true, selector: __sel(e), html: '' };
   const rec = window.__u11yF[key];
   const proxy = rec.at && rec.at.isConnected ? rec.at : e;
   // The ring of the control Tab just left may still be fading out beside this one, and its own may
@@ -1470,6 +1472,8 @@ async function unreached(page: Any, seen: ReadonlySet<string>): Promise<string |
   if (!Array.isArray(left) || !left.length) return undefined;
   return `Tab came back to where it had been while ${left.length} control(s) it should stop on were never reached (first: ${left[0]}), so nothing was measured of them`;
 }
+/** Why a walk stops at once: the rest of the ring went with its page, and what Tab reaches now is another's. */
+const REPLACED_UNDER_TAB = "another page took the place of this one while Tab went through it, so the rest of it was never reached";
 /** The stops a walk may go through again without meeting a new one, once it has come round: two laps. A page
  *  that sends Tab back once is crossed by then; one that always does would spend the budget of the others. */
 const againLimit = (seen: ReadonlySet<string>): number => seen.size * 2 + 2;
@@ -1518,6 +1522,7 @@ export async function probeFocusRing(
     }
     await page.keyboard.press("Tab");
     const r = (await page.evaluate(FOCUS_CHECK_PROBE)) as {
+      gone?: boolean;
       key: string;
       changed: boolean;
       selector: string;
@@ -1530,6 +1535,7 @@ export async function probeFocusRing(
       clippedBy?: string;
       blank?: boolean;
     } | null;
+    if (r?.gone) return { visible: hits, obscured, unsure, tabStops: [...tabStops.values()], complete: false, why: REPLACED_UNDER_TAB };
     if (typeof r?.key !== "string") {
       // Nothing was tagged and Tab stops nowhere: the page has no ring, and that is a whole measure.
       // Pressed all the same, because a page whose only control is in a frame tags nothing either.
@@ -1700,6 +1706,7 @@ function tabPressBudget(count: number, limits: ProbeLimits): number {
 // in the same list share one, so a walk that compared them would report a trap on a page whose
 // focus was moving perfectly well. Untagged means « cannot accuse ».
 export const FOCUS_WHERE_PROBE = `(() => { ${PRELUDE}
+  if (!window.__u11yF) return { gone: true };
   const e = __active();
   if (!e || e === document.body || e === document.documentElement) return null;
   if (__devTool(e)) return null; // dev tooling, not the product (#127)
@@ -1741,25 +1748,28 @@ export interface KeyboardTrapWalk extends RingCoverage {
 export async function probeKeyboardTrapRing(page: Any, limits: ProbeLimits = PROBE_DEFAULTS, deadline?: ProbeDeadline): Promise<KeyboardTrapWalk> {
   const { count, capped } = readSetup(await page.evaluate(focusSetupExpr("", limits.maxFocusables)), limits);
   const hits: ProbeHit[] = [];
+  /** Every stop, to see the ring close; and those the setup tagged, which alone say what was covered. */
   const seen = new Set<string>();
+  const reached = new Set<string>();
   const confirmPresses = 2;
   const limit = tabPressBudget(count, limits);
-  type Where = { key: string; tagged?: boolean; selector: string; html: string; segments?: number; alone?: boolean };
+  type Where = { gone?: boolean; key: string; tagged?: boolean; selector: string; html: string; segments?: number; alone?: boolean };
   let prev: Where | null = null;
   let again = 0;
   let cutShort: string | undefined = `the walk spent its ${limit} Tab presses without the ring ever closing, so the tail of it was never reached`;
   for (let i = 0; i < limit; i++) {
     if (deadline?.out()) {
-      cutShort = `the probe budget of ${limits.budgetMs}ms ran out after ${seen.size} of the ${count} focusable elements — the rest of the ring was never walked`;
+      cutShort = `the probe budget of ${limits.budgetMs}ms ran out after ${reached.size} of the ${count} focusable elements — the rest of the ring was never walked`;
       break;
     }
     await page.keyboard.press("Tab");
     const at = (await page.evaluate(FOCUS_WHERE_PROBE)) as Where | null;
+    if (at?.gone) return { hits, complete: false, why: REPLACED_UNDER_TAB };
     const now = typeof at?.key === "string" ? at : null;
     // Focus left the page. The ring ended the way it should; nothing to report and nothing left to
     // walk, unless the walk began in the middle: Tab then comes in again by the beginning.
     if (!now) {
-      cutShort = seen.size < count ? await unreached(page, seen) : undefined;
+      cutShort = reached.size < count ? await unreached(page, reached) : undefined;
       if (!cutShort || ++again > againLimit(seen)) break;
       prev = null;
       continue;
@@ -1792,6 +1802,7 @@ export async function probeKeyboardTrapRing(page: Any, limits: ProbeLimits = PRO
         }
         await page.keyboard.press("Tab");
         const again = (await page.evaluate(FOCUS_WHERE_PROBE)) as Where | null;
+        if (again?.gone) return { hits, complete: false, why: REPLACED_UNDER_TAB };
         stuck = again !== null && again.tagged === true && again.key === now.key;
       }
       if (!confirmed) {
@@ -1822,11 +1833,12 @@ export async function probeKeyboardTrapRing(page: Any, limits: ProbeLimits = PRO
     if (now.key !== prev?.key) {
       if (seen.has(now.key)) {
         // The ring came full circle: a complete, escapable cycle, unless a control is still to be reached.
-        cutShort = seen.size < count ? await unreached(page, seen) : undefined;
+        cutShort = reached.size < count ? await unreached(page, reached) : undefined;
         if (!cutShort || ++again > againLimit(seen)) break;
       } else {
         again = 0;
         seen.add(now.key);
+        if (now.tagged) reached.add(now.key);
       }
     }
     prev = now;
@@ -1834,7 +1846,6 @@ export async function probeKeyboardTrapRing(page: Any, limits: ProbeLimits = PRO
   // Not when it stopped in something that cannot be looked into: whether Tab comes out of a frame
   // or of a closed shadow root is then what nobody saw.
   if (cutShort && prev && !prev.tagged) cutShort = `${cutShort} — the focus was last seen in ${prev.selector}, which cannot be looked into`;
-  else if (cutShort && seen.size >= count) cutShort = undefined;
   const why = cappedRing(capped, limits) ?? cutShort;
   return { hits, complete: !why, ...(why ? { why } : {}) };
 }
@@ -1988,7 +1999,8 @@ async function readLosses(page: Any, sc: string, stress: string, expr: string, o
     const msg = { id, params };
     return { selector, html, detail: resolveMessage({ message: "", msg }, lang), msg };
   };
-  const why = await keepState(page, stress, opts);
+  // What was opened again has texts of its own.
+  const why = (await keepState(page, stress, opts)) ?? (sc === "1.4.12" ? await holdTextSpacing(page) : undefined);
   const raw = (await page.evaluate(expr)) as { lost?: RawLoss[]; unsure?: RawLoss[]; capped?: boolean } | undefined;
   return {
     lost: (raw?.lost ?? []).map((r) => word(r, "dyn-content-lost")),
@@ -2126,6 +2138,7 @@ export async function probeTextSpacing(page: Any, opts: StressOptions = {}): Pro
   try {
     await page.addStyleTag({ content: TEXT_SPACING_CSS });
     await page.evaluate(SPACE_SHADOWS_STEP);
+    await holdTextSpacing(page);
     const hits = ((await page.evaluate(TEXT_SPACING_PROBE)) as ProbeHit[] | undefined) ?? [];
     const found = await readLosses(page, "1.4.12", "spacing", lossExpr(), opts);
     const lost = mergeLosses(hits, found.lost);
@@ -2252,6 +2265,23 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
           : kept;
     if (why) notBack(sc, why);
   };
+  /** Did another document take the place of this one since it was marked? Undefined when nothing answers. */
+  const gone = async (): Promise<boolean | undefined> => {
+    let is: boolean | undefined;
+    await ends(
+      page.evaluate("(() => { const gone = !window.__u11yLent; delete window.__u11yLent; return gone; })()").then((r: unknown) => (is = r === true)),
+      UNDO_MS,
+    );
+    return is;
+  };
+  /** The same for a probe that gives the focus: what comes after it would be measured on the other page. */
+  let replaced: string | undefined;
+  const staying = async <T>(sc: string, run: (page: Any, stress: StressOptions) => Promise<T>): Promise<T | null> => {
+    await page.evaluate("window.__u11yLent = true").catch(() => {});
+    const r = await bounded(sc, run);
+    if (!replaced && (await gone()) === true) replaced = `another page took the place of this one during the measure of ${sc}`;
+    return r;
+  };
   /** Run one probe, and NEVER wait longer than the budget allows.
    *
    *  The timeout handed to `page.hover` is the polite ask; this is the guarantee. A page
@@ -2263,8 +2293,9 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
    *  Cut or failed, the page is put back here, by a step that has a time of its own: the measure
    *  can no longer do it, and the next one would be measuring what it left. */
   const bounded = async <T>(sc: string, run: (page: Any, stress: StressOptions) => Promise<T>): Promise<T | null> => {
-    if (out.unrestored) {
-      skip(sc, out.unrestored);
+    const over = out.unrestored ?? replaced;
+    if (over) {
+      skip(sc, over);
       return null;
     }
     if (deadline.out()) {
@@ -2354,7 +2385,7 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
   // `probed` records them separately: a run that reached the deadline mid-ring must not claim
   // to have measured either one for the whole page.
   if ((want("2.4.7") || want("2.4.11")) && canType) {
-    const r = await bounded("2.4.7", (lent) => probeFocusRing(lent, "", limits, deadline, opts.lang));
+    const r = await staying("2.4.7", (lent) => probeFocusRing(lent, "", limits, deadline, opts.lang));
     if (r) {
       out.focusVisible = r.visible;
       out.focusObscured = r.obscured;
@@ -2377,7 +2408,7 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
   // `probeFocusVisible` has just laid down, so on the common path it costs the walk and not the
   // setup.
   if (want("2.1.2") && canType) {
-    const r = await bounded("2.1.2", (lent) => probeKeyboardTrapRing(lent, limits, deadline));
+    const r = await staying("2.1.2", (lent) => probeKeyboardTrapRing(lent, limits, deadline));
     if (r) {
       out.keyboardTrap = r.hits;
       if (r.complete) out.probed.push("2.1.2");
@@ -2385,7 +2416,7 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
     }
   }
   if (want("1.4.13") && canHover && canType) {
-    const r = await bounded("1.4.13", (lent) => probeHoverWalk(lent, limits, deadline));
+    const r = await staying("1.4.13", (lent) => probeHoverWalk(lent, limits, deadline));
     if (r) {
       out.hover = r.hits;
       if (r.complete) out.probed.push("1.4.13");
@@ -2403,12 +2434,7 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
     const r = await bounded("4.1.3", (lent) => probeLiveRegion(lent, opts.lang ?? "fr", clicks));
     if (r?.unrestored) notBack("4.1.3", r.unrestored);
     // What was typed may as well have led to another document: there is nothing left to put back.
-    let gone = true;
-    await ends(
-      page.evaluate("(() => { const gone = !window.__u11yLent; delete window.__u11yLent; return gone; })()").then((is: unknown) => (gone = is === true)),
-      UNDO_MS,
-    );
-    if (gone) notBack("4.1.3", "another page took its place");
+    if ((await gone()) !== false) notBack("4.1.3", "another page took its place");
     if (r) {
       out.liveRegion = r.hits;
       if (r.complete) out.probed.push("4.1.3");
@@ -2552,13 +2578,19 @@ export function liveRegionExpr(detail: string, allowClicks: boolean): string {
     // that was checked, and look at all of them afterwards.
     const group = t.type === 'radio' ? __group(t) : [t];
     const prev = group.map((r) => r.checked);
+    // A click also ends the third state of a checkbox, which its checkedness says nothing of. Given back
+    // after the event, whose listeners may change it too.
+    const mixed = t.indeterminate;
     const back = __putBack(() => { try {
       const was = group[prev.indexOf(true)] || t;
-      if (was.checked === prev[group.indexOf(was)]) return;
-      was.checked = !was.checked;
-      was.dispatchEvent(new Event('change', { bubbles: true }));
+      if (was.checked !== prev[group.indexOf(was)]) {
+        was.checked = !was.checked;
+        was.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      if (t.indeterminate !== mixed) t.indeterminate = mixed;
     } catch (_) {} });
     group.forEach((r, i) => written.push({ e: r, key: 'checked', was: prev[i], at: __sel(r) }));
+    written.push({ e: t, key: 'indeterminate', was: mixed, at: __sel(t) });
     let moved = false;
     try {
       try { t.click(); } catch (_) {}
@@ -2647,12 +2679,80 @@ export const SPACE_SHADOWS_STEP = `(() => { ${OPEN_ROOTS}
   return true;
 })()`;
 
+/** THE FOUR VALUES, ON EVERY TEXT SHOWN. The sheet above is the author's as far as the cascade knows, and
+ *  loses to a declaration of the page that is more precise and `!important`; the reader's own, which
+ *  RGAA 10.12 is about, wins over it. So the value goes on the element itself where the sheet did not
+ *  get through (undone by REMOVE_TEXT_SPACING_STEP), and the answer is what resists even that: a text
+ *  measured at its former spacing says nothing of the one asked for. What nobody sees does not count. */
+export const HOLD_TEXT_SPACING_STEP = `(() => { ${PRELUDE}
+  const shown = (e) => __vis(e) && (!e.checkVisibility || e.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+  const read = (e) => {
+    const s = getComputedStyle(e), size = parseFloat(s.fontSize) || 0;
+    const short = [['letter-spacing', s.letterSpacing, 0.12], ['word-spacing', s.wordSpacing, 0.16]];
+    // A list the browser draws has one line, whose height no style sheet sets.
+    if (e.localName !== 'select') short.push(['line-height', s.lineHeight, 1.5]);
+    if (e.localName === 'p') short.push(['margin-bottom', s.marginBottom, 2]);
+    // A rounded length is the one asked for.
+    return short.filter(([, is, times]) => !(parseFloat(is) >= times * size * 0.99 - 0.02)).map(([name, , times]) => [name, name === 'line-height' ? '1.5' : times + 'em']);
+  };
+  const texts = new Set();
+  let n = 0;
+  for (const root of __roots()) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let t = walker.nextNode(); t && n < ${REFLOW_TEXT_CAP}; t = walker.nextNode()) {
+      const e = t.parentElement;
+      if (!e || !t.nodeValue.trim() || e.closest('svg,script,style,noscript,template,select,datalist')) continue;
+      n++;
+      texts.add(e);
+      const p = e.closest('p');
+      if (p) texts.add(p);
+    }
+    for (const e of Array.from(root.querySelectorAll('input:not([type=hidden]),textarea,select'))) texts.add(e);
+  }
+  __settle();
+  const held = window.__u11ySpaced = window.__u11ySpaced || [];
+  const short = Array.from(texts).filter(shown).map((e) => [e, read(e)]).filter(([, left]) => left.length);
+  for (const [e, left] of short) {
+    const was = held.find((h) => h.e === e) || { e: e, was: e.getAttribute('style'), set: {} };
+    if (held.indexOf(was) < 0) held.push(was);
+    for (const [name, value] of left) {
+      if (!was.set[name]) was.set[name] = [e.style.getPropertyValue(name), e.style.getPropertyPriority(name)];
+      e.style.setProperty(name, value, 'important');
+      was.set[name][2] = e.style.getPropertyValue(name);
+    }
+    was.now = e.getAttribute('style');
+  }
+  __settle();
+  const kept = short.map(([e]) => e).filter((e) => read(e).length);
+  return { kept: kept.length, first: kept.length ? __sel(kept[0]) : '' };
+})()`;
+
+/** What the spacing did not reach, in words; undefined when it reached every text shown. */
+export async function holdTextSpacing(page: Any): Promise<string | undefined> {
+  const { kept = 0, first = "" } = ((await page.evaluate(HOLD_TEXT_SPACING_STEP)) ?? {}) as { kept?: number; first?: string };
+  return kept ? `the spacing asked for did not take effect on ${kept} text(s) (first: ${first}), so what it takes away there was not measured` : undefined;
+}
+
 /** Undo the text-spacing override. Identified by its whole text rather than by a handle, because
  *  `addStyleTag` returns an ElementHandle the caller's runtime may not expose. Not by one of its
  *  declarations: a page may well space its own capitals by 0.12em, and that sheet is its own. */
 export const REMOVE_TEXT_SPACING_STEP = `(() => { ${OPEN_ROOTS}
   const css = ${JSON.stringify(TEXT_SPACING_CSS)};
   for (const root of __roots()) for (const s of Array.from(root.querySelectorAll('style'))) if ((s.textContent || '').trim() === css) s.remove();
+  const held = window.__u11ySpaced || [];
+  delete window.__u11ySpaced;
+  for (const { e, was, now, set } of held) {
+    // As it was, unless the page wrote there meanwhile: then only what is still ours goes.
+    if (e.getAttribute('style') === now) {
+      if (was === null) e.removeAttribute('style');
+      else e.style.cssText = was;
+    } else for (const name of Object.keys(set)) {
+      const [value, priority, ours] = set[name];
+      if (e.style.getPropertyValue(name) !== ours) continue;
+      if (value) e.style.setProperty(name, value, priority);
+      else e.style.removeProperty(name);
+    }
+  }
   return true;
 })()`;
 

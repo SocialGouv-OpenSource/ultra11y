@@ -56,7 +56,7 @@ Ce qui part sans rien déclarer :
 
 - **ce qu’une page envoie d’elle-même en se chargeant**, avant toute action sur elle, y compris la page
   ouverte par un lien : beaucoup de pages lisent leurs données par POST. La retenue reprend à la première
-  action sur cette page ;
+  action sur cette page. Si c’est la marche au clavier du rejeu ou une sonde qui y a mené, elle ne cesse pas ;
 - **une requête qui lit** : GET, HEAD, et un POST GraphQL dont le corps ne contient que des opérations
   `query`, vers une adresse qui a un segment `graphql` ou `gql`, ou avec un type `application/graphql…`.
   Une requête qui en annonce une autre (`X-HTTP-Method-Override`, `_method`) n’est une lecture que si
@@ -99,6 +99,12 @@ piège clavier sur l’anneau, survol), et ces observations de parcours :
 Un constat est rangé sur la page où il a été fait. Quand l’action amène une autre page (chargée, ou
 dessinée par un script sous une autre adresse), ce qui a été observé avant elle (contrôle hors
 d’atteinte, piège, message, erreur) est sur l’état précédent, pas sur la page d’arrivée.
+
+Une action ne vaut que pour la page où elle a été faite : un champ, un formulaire ou un graphique actionné
+sur une page ne dit rien de son semblable sur une autre, même dans le même parcours et sous le même `id`.
+Elle compte dans tous les états de cette page. Dans une application qui change la requête de son adresse
+sans recharger, c’est la même page tant que le premier `h1` (à défaut, le titre) reste, chiffres mis à
+part. Un formulaire envoyé à un serveur qui répond sur une autre page compte sur les deux.
 
 Rejouer un parcours retire d’abord les états de son rejeu précédent, et seulement les fichiers que le
 moteur écrit : une note posée à côté reste. Si le rejeu ne peut pas démarrer (pas de `--base-url`,
@@ -194,8 +200,8 @@ réponse des requêtes que l’action a lancées ; au-delà, l’annexe dit que 
 | 7.5.3 | progression | `role="log"`, `"progressbar"` ou `"status"`, ou `aria-live="polite"` |
 
 La nature du message est devinée d’après ses mots : elle oriente, elle ne tranche pas. Un message hors
-de toute région live est un candidat. Ce qui ne prouve **rien** : une région live vide, ou jamais mise à
-jour. Un test de 7.5 n’est déclaré conforme que si un message de sa nature a été observé dans une
+de toute région live est un candidat. Ce qui ne prouve **rien** : une région live vide, jamais mise à jour,
+ou dont seul un attribut a changé. Un test de 7.5 n’est déclaré conforme que si un message de sa nature a été observé dans une
 capture citée ; sinon, déclenchez-le ou déclarez le test non applicable avec son motif. Un texte dont
 les mots ne disent pas la nature (« Paris ») est consigné et montré au juge, mais ne prouve aucun des
 trois tests et n’est jamais reproché au site. Si vous savez ce qu’il annonce, un auditeur nommé peut
@@ -216,7 +222,10 @@ n’envoie rien (focus, sortie du champ, bouton d’aide) est consigné comme un
 vaut un refus que si le champ est marqué en erreur ou si ses mots le disent. Une erreur qui apparaît
 quand on quitte le champ est consignée à l’étape qui le quitte (`press` Tab, clic ou saisie dans un autre
 champ du même formulaire), pour le champ quitté : ne terminez pas un scénario sur la saisie. Une erreur
-qui reste affichée pendant qu’on corrige les champs n’est pas comptée une seconde fois.
+qui reste affichée pendant qu’on corrige les champs n’est pas comptée une seconde fois. Un champ que la
+page redessine en le refusant est jugé sur ce qui a été envoyé, pas sur le nouveau champ vide : il est
+retrouvé par son `name`, à défaut son `id`, s’il est le seul du formulaire à le porter. Sinon il est
+consigné sans scénario (`unmatched`), et ne prouve ni le champ vide ni la valeur refusée.
 
 Cette erreur peut s’afficher loin du champ : un résumé en haut du formulaire, un encart, une notification.
 Si elle ne nomme aucun champ et que le champ quitté n’en a pas d’autre, le rejeu consigne le message, le

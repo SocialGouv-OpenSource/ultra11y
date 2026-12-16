@@ -53,6 +53,15 @@ const PAGES: Record<string, string> = {
   // One line that cannot wrap, in a box as wide as the words, beside a purely decorative one.
   label: `<label for="f" style="display:block;width:17em;white-space:nowrap;overflow:hidden">Numéro de dossier de la demande</label><input id="f">
     <div aria-hidden="true" style="width:20px;height:10px;overflow:hidden"><span style="display:block;width:40px;height:20px;background:#ccc"></span></div>`,
+  // The author's own spacing, held against the one the reader asks for: on a text that fits to the letter,
+  // and on those of an ordinary page that lose nothing to it.
+  held: `<style>#label{font:20px monospace;width:10.5ch;white-space:nowrap;overflow:hidden;letter-spacing:0 !important}</style><p id="label">ABCDEFGHIJ</p>`,
+  heldlayer: `<style>@layer a{#label{font:20px monospace;width:10.5ch;white-space:nowrap;overflow:hidden;letter-spacing:0 !important}}</style><p id="label">ABCDEFGHIJ</p>`,
+  heldinside: `<x-titre></x-titre><script>document.querySelector('x-titre').attachShadow({mode:'open'}).innerHTML='<style>p{font:20px monospace;width:10.5ch;white-space:nowrap;overflow:hidden;letter-spacing:0 !important}</style><p>ABCDEFGHIJ</p>'</script>`,
+  heldharmless: `<style>h1{letter-spacing:0 !important;transition:all 1s}.mb-0{margin-bottom:0 !important}.cache{display:none;line-height:1 !important}</style><h1 style="color: rgb(1, 2, 3);">Un titre</h1><p class="mb-0" style="margin: 0px !important;">Un texte</p><p class="cache">Rien</p><label>Type <select><option>Livre</option><option>Film</option></select></label><select multiple aria-label="Genres"><option>Un</option></select><input aria-label="Nom" value="Zoé"><input type="date" aria-label="Jour"><input type="file" aria-label="Pièce"><textarea aria-label="Note">Un mot</textarea><button>Envoyer</button><details><summary>Aide</summary>Texte</details><meter value="1">1</meter>`,
+  // What nothing written from outside can undo: a component that spaces its own host.
+  heldhost: `<x-texte>Un texte</x-texte><script>document.querySelector('x-texte').attachShadow({mode:'open'}).innerHTML='<style>:host{display:block;letter-spacing:0 !important}</style><slot></slot>'</script>`,
+  heldhidden: `<p>Un texte</p><x-texte style="visibility:hidden">Un texte</x-texte><script>document.querySelector('x-texte').attachShadow({mode:'open'}).innerHTML='<style>:host{display:block;letter-spacing:0 !important}</style><slot></slot>'</script>`,
   fiche: `<button id="open" onclick="m.hidden=false;x.focus()">Ouvrir la fiche</button>
     <div id="m" role="dialog" aria-modal="true" aria-label="Fiche" hidden style="${LAYER};width:300px;height:5.6em;overflow:hidden">
       <p style="margin:0">Un texte qui tient sur deux lignes à peine dans la fenêtre ouverte.</p><button id="x" onclick="m.hidden=true">Fermer</button></div>`,
@@ -250,6 +259,38 @@ describe("the four spacing values at once (#259)", () => {
   bit("reaches the text of a component behind its shadow root", async () => {
     const { r } = await probe("shadow", spacing);
     expect(r.textSpacing.length).toBeGreaterThan(0);
+  });
+
+  bit("takes effect where the author's own declaration says otherwise, as the reader's does", async () => {
+    for (const page of ["held", "heldlayer", "heldinside"]) {
+      const { r } = await probe(page, spacing);
+      expect(r.textSpacing.map((h) => h.selector).join(), page).toMatch(/label|p$/);
+    }
+  });
+
+  bit("measures an ordinary page whose own declarations cost it nothing, and gives them back", async () => {
+    const tab = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    try {
+      await tab.goto(`${origin}/heldharmless`);
+      const page = () =>
+        tab.evaluate(
+          "document.body.innerHTML + ['h1','p'].map((s) => { const c = getComputedStyle(document.querySelector(s)); return c.letterSpacing + c.lineHeight + c.marginBottom; })",
+        );
+      const before = await page();
+      const r = await runLiveProbes(tab, { ...spacing, lang: "en" });
+      expect([r.probed, r.textSpacing, r.skipped]).toEqual([["1.4.12"], [], []]);
+      await tab.waitForTimeout(1100);
+      expect(await page()).toBe(before);
+    } finally {
+      await tab.close();
+    }
+  });
+
+  bit("clears nothing where a text shown never took it, and says which; one nobody sees costs nothing", async () => {
+    const { r } = await probe("heldhost", spacing);
+    expect(r.probed).toEqual([]);
+    expect(r.skipped?.[0]?.why).toMatch(/did not take effect on 1 text.*x-texte/);
+    expect((await probe("heldhidden", spacing)).r.probed).toEqual(["1.4.12"]);
   });
 
   bit("gives the page back as it was, its own stylesheet included, even when the measure fails", async () => {

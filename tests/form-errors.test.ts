@@ -59,6 +59,18 @@ describe("what was provoked", () => {
     expect(provoked(form([field()], { errors: [{ selector: "p", text: "Courriel envoyé.", names: ["input#courriel"] }] }))).toEqual([]);
     expect(errorEvents(whole([filled], "Échec : erreur du service", { sent: "simulated", status: 503 }))).toEqual(["error:server"]);
   });
+  it("answers no scenario with a field drawn again that cannot be told from the others", () => {
+    const lost = field({ unmatched: true, required: "attribute", invalid: true, said: [tied("Adresse invalide")] });
+    expect(errorEvents(form([lost]))).toEqual([]);
+    expect(errorEvents(form([field({ unmatched: true })], { errors: [{ selector: "p", text: "Erreur : la saisie est incorrecte." }] }))).toEqual([]);
+    expect(scenariosOf([form([lost])])[0]).toMatchObject({ run: {}, left: { empty: ["Courriel"], format: ["Courriel"] } });
+    // It is shown to whoever judges all the same, for what it is.
+    expect(troubled(form([lost]))).toEqual([lost]);
+    expect(describeField(form([lost]), lost)).toMatch(/NOT KNOWN.*error "Adresse invalide"/);
+    expect(describeHelp(form([lost]), lost)).not.toMatch(/left empty|value refused/);
+    // The fields that can be told keep their own.
+    expect(errorEvents(form([lost, field({ selector: "input#nom", empty: true, required: "attribute", invalid: true })]))).toEqual(["error:empty"]);
+  });
   it("never reads an error of entry in a service that fails, or that was not allowed to answer", () => {
     const fields = [field({ said: [tied("Échec : le service ne répond pas")] })];
     for (const over of [{ sent: "held" as const }, { sent: "simulated" as const, status: 500 }, { unanswered: true as const }])

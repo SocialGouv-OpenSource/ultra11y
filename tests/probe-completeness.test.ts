@@ -133,6 +133,36 @@ describe("the keyboard-trap walk says the same thing", () => {
     expect((await probeKeyboardTrapRing(trapPage(3, ["a", "b", "c", "a"]))).complete).toBe(true);
   });
 
+  /** Two frames stand between the start of the walk and the end of the page: Tab stops on them, and the
+   *  setup tags neither. */
+  const framed = (count: number, ring: (string | null)[], left: string[]) => {
+    const page = trapPage(count, ring);
+    return {
+      ...page,
+      evaluate: async (expr: string) => {
+        if (expr.includes("const been")) return left;
+        const at = (await page.evaluate(expr)) as { key: string } | null;
+        return at && typeof at === "object" && at.key.startsWith("iframe") ? { ...at, tagged: false } : at;
+      },
+    };
+  };
+
+  it("does not count the frames Tab went through as the controls it never reached", async () => {
+    const r = await probeKeyboardTrapRing(framed(2, ["iframe1", "iframe2", null], ["button#trap"]));
+    expect(r.complete).toBe(false);
+    expect(r.why).toMatch(/never reached \(first: button#trap\)/);
+    // Nor as a reason to clear a walk that something else ended.
+    let t = 0;
+    const late = { out: () => t++ > 2, left: () => 0 } as unknown as ReturnType<typeof probeDeadline>;
+    const cut = await probeKeyboardTrapRing(framed(2, ["iframe1", "iframe2", "a"], []), PROBE_DEFAULTS, late);
+    expect(cut.complete).toBe(false);
+  });
+
+  it("is complete when every control was reached beside them, or when frames are all there is", async () => {
+    expect((await probeKeyboardTrapRing(framed(2, ["a", "iframe1", "b", null], []))).complete).toBe(true);
+    expect((await probeKeyboardTrapRing(framed(0, ["iframe1", "iframe2", null], []))).complete).toBe(true);
+  });
+
   it("is INCOMPLETE when the setup pass stopped tagging at the cap", async () => {
     const r = await probeKeyboardTrapRing(trapPage(PROBE_DEFAULTS.maxFocusables, ["a", "b", null]));
     expect(r.complete).toBe(false);
@@ -141,6 +171,75 @@ describe("the keyboard-trap walk says the same thing", () => {
   it("is INCOMPLETE when the budget ran out mid-ring", async () => {
     const r = await probeKeyboardTrapRing(trapPage(10, ["a", "b", null]), PROBE_DEFAULTS, spent());
     expect(r.complete).toBe(false);
+  });
+});
+
+describe("a page that another one replaces under the walk", () => {
+  /** Tab goes to `a`, which opens another page: from then on every question is asked of that one. */
+  function leaving(count: number, stay: number) {
+    let presses = 0;
+    return {
+      pressed: () => presses,
+      keyboard: { press: async () => void presses++ },
+      evaluate: async (expr: string): Promise<unknown> => {
+        if (expr.includes("const focusables")) return count;
+        if (!/__active\(\)/.test(expr)) return null;
+        if (presses > stay) return { gone: true };
+        return { key: `k${presses}`, tagged: true, changed: true, selector: `#k${presses}`, html: "", segments: 1 };
+      },
+    };
+  }
+
+  it("ends both walks at once, with the reason and no credit", async () => {
+    for (const walk of [probeFocusRing, probeKeyboardTrapRing]) {
+      const page = leaving(5, 1);
+      const r = await walk(page);
+      expect(page.pressed(), "not one key more than it takes to see it").toBe(2);
+      expect(r.complete).toBe(false);
+      expect(r.why).toMatch(/another page took the place/);
+    }
+  });
+
+  it("is no keyboard trap when it comes while one is being confirmed", async () => {
+    const page = leaving(5, 2);
+    const evaluate = page.evaluate;
+    page.evaluate = async (expr) => {
+      const r = await evaluate(expr);
+      return r && typeof r === "object" && "key" in r ? { ...r, key: "same" } : r;
+    };
+    const r = await probeKeyboardTrapRing(page);
+    expect([r.hits, r.complete, page.pressed()]).toEqual([[], false, 3]);
+  });
+
+  it("leaves the probes that follow unmeasured, rather than measured on the other page", async () => {
+    let here = true;
+    let tabs = 0;
+    let marked = false;
+    const page = {
+      viewportSize: () => ({ width: 1280, height: 900 }),
+      setViewportSize: async () => {},
+      addStyleTag: async () => ({}),
+      hover: async () => {},
+      waitForTimeout: async () => {},
+      mouse: { move: async () => {} },
+      keyboard: {
+        press: async () => {
+          tabs++;
+          here = marked = false;
+        },
+      },
+      evaluate: async (expr: string) => {
+        if (expr === "window.__u11yLent = true") return void (marked = true);
+        if (expr.includes("const gone = !window.__u11yLent")) return !marked;
+        if (expr.includes("const focusables")) return 4;
+        if (/__active\(\)/.test(expr) && !here) return { gone: true };
+        return null;
+      },
+    };
+    const r = await runLiveProbes(page, { only: ["2.4.7", "2.1.2", "1.4.13"] });
+    expect(tabs).toBe(1);
+    expect(r.probed).toEqual([]);
+    for (const sc of ["2.4.7", "2.1.2", "1.4.13"]) expect(r.skipped?.find((s) => s.sc === sc)?.why, sc).toMatch(/another page took/);
   });
 });
 

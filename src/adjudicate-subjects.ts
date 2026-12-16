@@ -4275,7 +4275,7 @@ const BEHAVIOUR_SUBJECTS: Record<string, Subject> = {
         behaviourAnchor(
           d,
           r,
-          `live region <${r.tag}>${r.role ? ` role="${r.role}"` : ""}${r.live !== undefined ? ` aria-live="${r.live}"` : ""}${r.atomic !== undefined ? ` aria-atomic="${r.atomic}"` : ""} — its content ${r.changed ? "CHANGED during the capture" : "did not change during the capture: an unused region proves nothing"}`,
+          `live region <${r.tag}>${r.role ? ` role="${r.role}"` : ""}${r.live !== undefined ? ` aria-live="${r.live}"` : ""}${r.atomic !== undefined ? ` aria-atomic="${r.atomic}"` : ""} — its content ${r.changed ? `CHANGED during the capture${r.said?.length ? `: ${r.said.map((m) => `"${m.text}"`).join(", then ")}` : ""}` : "did not change during the capture: an unused region proves nothing"}`,
           `blive|${r.tag}|${r.selector}|${r.changed}`,
         ),
       ),

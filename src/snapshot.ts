@@ -778,8 +778,11 @@ const ARIA_MUTATION_OK = (m: unknown): boolean =>
   m.values.every((v) => v === null || isStr(v)) &&
   isNum(m.count) &&
   (m.phase === "idle" || m.phase === "interaction" || m.phase === "both");
+const SAID_OK = (m: unknown): boolean =>
+  isObj(m) && isStr(m.text) && (m.progress === undefined || m.progress === true) && (m.phase === "idle" || m.phase === "interaction");
 const LIVE_REGION_OK = (r: unknown): boolean =>
   isObj(r) &&
+  (r.said === undefined || (Array.isArray(r.said) && r.said.every(SAID_OK))) &&
   isBehaviourEl(r) &&
   isBool(r.changed) &&
   (r.live === undefined || isStr(r.live)) &&

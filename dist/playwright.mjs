@@ -361,8 +361,80 @@ var BEHAVIOUR_START = `(() => {
     else r.interaction++;
     r.kinds.add(kind);
   };
+  // WHAT A LIVE REGION EXPOSES, read as the window opens and again when something moves in it or around
+  // it. A class, a style or an attribute that changes there says nothing; a text that was not exposed
+  // before does, and so does the value of a progress.
+  const REGION = '[aria-live],[role~="status"],[role~="alert"],[role~="log"],[role~="marquee"],[role~="timer"],output';
+  const BAR = 'progress,[role~="progressbar"]';
+  const seen = (e) => (e.checkVisibility ? e.checkVisibility({ visibilityProperty: true }) : e.getClientRects().length > 0);
+  const told = (r) => {
+    const value = (b) => b.getAttribute('aria-valuetext') || b.getAttribute('aria-valuenow') || (b.localName === 'progress' && b.hasAttribute('value') ? Math.round(b.position * 100) + ' %' : '');
+    const bars = (r.matches(BAR) ? [r] : []).concat(Array.from(r.querySelectorAll(BAR)).slice(0, 5));
+    const heard = (e) => !e.closest('[aria-hidden="true"],[inert]') && seen(e);
+    let text = '';
+    const walker = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
+    let n = 0;
+    for (let t = walker.nextNode(); t && n < 200; t = walker.nextNode()) {
+      const p = t.parentElement;
+      if (!t.data.trim() || !p || /^(script|style|template|noscript|textarea|select|option)$/.test(p.localName)) { if (text && t.data) text += ' '; continue; }
+      n++;
+      if (heard(p)) text += (/^inline/.test(getComputedStyle(p).display) || p === r ? '' : ' ') + t.data;
+    }
+    return { raw: (r.textContent || '').slice(0, 4000) + '|' + bars.map(value).join('|'), text: text.replace(/\\s+/g, ' ').trim().slice(0, 160), value: bars.filter(heard).map(value).filter(Boolean).join(' ') };
+  };
+  const whole = (now) => (now.text + ' ' + now.value).trim();
+  B.regions = new Map();
+  B.width = window.innerWidth;
+  const hear = (r, now) => {
+    const all = whole(now);
+    B.regions.set(r, { raw: now.raw, value: now.value, last: all, seen: all ? [all] : [], said: [], changed: false });
+  };
+  for (const r of Array.from(document.querySelectorAll(REGION)).slice(0, 50)) hear(r, told(r));
+  const listen = (r) => {
+    // One that came with its content: it held nothing before. One that was no region yet: what it holds
+    // already was there.
+    if (!B.regions.has(r)) {
+      if (B.regions.size >= 100) return;
+      hear(r, B.idx.has(r) ? told(r) : { raw: '|', text: '', value: '' });
+    }
+    const rec = B.regions.get(r);
+    const now = told(r), all = whole(now);
+    const same = now.raw === rec.raw, moved = now.value !== rec.value;
+    rec.raw = now.raw;
+    rec.value = now.value;
+    if (all === rec.last) return;
+    rec.last = all;
+    // The same content, shown again or cut by a narrower window, is no message.
+    const again = same && (window.innerWidth !== B.width || rec.seen.some((t) => t.indexOf(all) >= 0));
+    if (all && rec.seen.length < 20) rec.seen.push(all);
+    if (again) return;
+    rec.changed = true;
+    if (!all) return;
+    const one = { text: all.slice(0, 160), ...(moved && now.value ? { progress: true } : {}), phase: B.phase };
+    if (rec.said.length < 6) rec.said.push(one);
+    else rec.said[5] = one; // the last word counts more than the ones before it
+  };
+  const around = (records) => {
+    const targets = new Set();
+    for (const m of records) {
+      const t = m.target.nodeType === 1 ? m.target : m.target.parentElement;
+      if (t && targets.size < 500 && !(m.attributeName || '').startsWith('data-u11y')) targets.add(t);
+    }
+    const touched = new Set();
+    for (const t of targets) {
+      const own = t.closest(REGION);
+      if (own) touched.add(own);
+      for (const r of B.regions.keys()) if (r.contains(t) || t.contains(r)) touched.add(r);
+    }
+    for (const m of records) for (const a of Array.from(m.addedNodes || []).slice(0, 50)) {
+      if (a.nodeType !== 1 || !a.isConnected) continue;
+      for (const r of (a.matches(REGION) ? [a] : []).concat(Array.from(a.querySelectorAll(REGION)).slice(0, 20))) touched.add(r);
+    }
+    for (const r of touched) if (r.isConnected) listen(r);
+  };
   B.mo = new MutationObserver((records) => {
     B.batch++;
+    try { around(records); } catch (e) {}
     for (const m of records) {
       if (m.type === 'attributes') {
         const n = m.attributeName || '';
@@ -519,14 +591,13 @@ var behaviourFinishExpr = (domListeners) => `(() => {
   ariaMutations.sort((a, b) => byI(a, b) || (a.attr < b.attr ? -1 : 1));
   // Live regions, and whether what they hold changed.
   const REGION = '[aria-live],[role~="status"],[role~="alert"],[role~="log"],[role~="marquee"],[role~="timer"],output';
-  const changedEls = Array.from(B.changed.keys());
   const liveRegions = [];
   for (const r of Array.from(document.querySelectorAll(REGION))) {
-    const changed = changedEls.some((c) => r === c || r.contains(c));
+    const rec = B.regions.get(r) || { changed: false, said: [] };
     const lv = r.getAttribute('aria-live');
     const role = r.getAttribute('role');
     const atomic = r.getAttribute('aria-atomic');
-    liveRegions.push({ ...el$(r), ...(lv !== null ? { live: lv } : {}), ...(role !== null ? { role: role } : {}), ...(atomic !== null ? { atomic: atomic } : {}), changed: changed });
+    liveRegions.push({ ...el$(r), ...(lv !== null ? { live: lv } : {}), ...(role !== null ? { role: role } : {}), ...(atomic !== null ? { atomic: atomic } : {}), changed: rec.changed, ...(rec.said.length ? { said: rec.said } : {}) });
   }
   liveRegions.sort(byI);
   // Content updated on interaction outside any live region, and what moved on its own.
@@ -3637,6 +3708,8 @@ function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFocusables
 })()`;
 }
 var FOCUS_CHECK_PROBE = `(() => { ${PRELUDE} ${FOCUS_PAINT}
+  // What the setup laid down went with its document.
+  if (!window.__u11yF) return { gone: true };
   const e = __active();
   // FOCUS LEFT THE DOCUMENT \u2014 the normal end of a tab ring, and nothing to measure.
   if (!e || e === document.body || e === document.documentElement) return null;
@@ -3652,7 +3725,7 @@ var FOCUS_CHECK_PROBE = `(() => { ${PRELUDE} ${FOCUS_PAINT}
   // element it cannot speak for. A frame and a component whose root is closed are such elements:
   // Tab moves inside, and all that shows is the box around.
   // (No backticks here: this lives inside a template literal.)
-  if (!key || !window.__u11yF || !window.__u11yF[key] || __shut(e)) return { untagged: true, key: '', changed: true, selector: __sel(e), html: '' };
+  if (!key || !window.__u11yF[key] || __shut(e)) return { untagged: true, key: '', changed: true, selector: __sel(e), html: '' };
   const rec = window.__u11yF[key];
   const proxy = rec.at && rec.at.isConnected ? rec.at : e;
   // The ring of the control Tab just left may still be fading out beside this one, and its own may
@@ -3840,6 +3913,7 @@ async function unreached(page, seen) {
   if (!Array.isArray(left) || !left.length) return void 0;
   return `Tab came back to where it had been while ${left.length} control(s) it should stop on were never reached (first: ${left[0]}), so nothing was measured of them`;
 }
+var REPLACED_UNDER_TAB = "another page took the place of this one while Tab went through it, so the rest of it was never reached";
 var againLimit = (seen) => seen.size * 2 + 2;
 async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadline, lang = "fr") {
   const { count, capped, total } = readSetup(await page.evaluate(focusSetupExpr(scope, limits.maxFocusables)), limits);
@@ -3863,6 +3937,7 @@ async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadlin
     }
     await page.keyboard.press("Tab");
     const r = await page.evaluate(FOCUS_CHECK_PROBE);
+    if (r?.gone) return { visible: hits, obscured, unsure, tabStops: [...tabStops.values()], complete: false, why: REPLACED_UNDER_TAB };
     if (typeof r?.key !== "string") {
       if (!count) {
         cutShort = void 0;
@@ -3942,6 +4017,7 @@ function tabPressBudget(count, limits) {
   return Math.min(count * 2 + 20, limits.maxFocusables * 2 + 20);
 }
 var FOCUS_WHERE_PROBE = `(() => { ${PRELUDE}
+  if (!window.__u11yF) return { gone: true };
   const e = __active();
   if (!e || e === document.body || e === document.documentElement) return null;
   if (__devTool(e)) return null; // dev tooling, not the product (#127)
@@ -3957,6 +4033,7 @@ async function probeKeyboardTrapRing(page, limits = PROBE_DEFAULTS, deadline) {
   const { count, capped } = readSetup(await page.evaluate(focusSetupExpr("", limits.maxFocusables)), limits);
   const hits = [];
   const seen = /* @__PURE__ */ new Set();
+  const reached = /* @__PURE__ */ new Set();
   const confirmPresses = 2;
   const limit = tabPressBudget(count, limits);
   let prev = null;
@@ -3964,14 +4041,15 @@ async function probeKeyboardTrapRing(page, limits = PROBE_DEFAULTS, deadline) {
   let cutShort = `the walk spent its ${limit} Tab presses without the ring ever closing, so the tail of it was never reached`;
   for (let i = 0; i < limit; i++) {
     if (deadline?.out()) {
-      cutShort = `the probe budget of ${limits.budgetMs}ms ran out after ${seen.size} of the ${count} focusable elements \u2014 the rest of the ring was never walked`;
+      cutShort = `the probe budget of ${limits.budgetMs}ms ran out after ${reached.size} of the ${count} focusable elements \u2014 the rest of the ring was never walked`;
       break;
     }
     await page.keyboard.press("Tab");
     const at = await page.evaluate(FOCUS_WHERE_PROBE);
+    if (at?.gone) return { hits, complete: false, why: REPLACED_UNDER_TAB };
     const now = typeof at?.key === "string" ? at : null;
     if (!now) {
-      cutShort = seen.size < count ? await unreached(page, seen) : void 0;
+      cutShort = reached.size < count ? await unreached(page, reached) : void 0;
       if (!cutShort || ++again > againLimit(seen)) break;
       prev = null;
       continue;
@@ -3991,6 +4069,7 @@ async function probeKeyboardTrapRing(page, limits = PROBE_DEFAULTS, deadline) {
         }
         await page.keyboard.press("Tab");
         const again2 = await page.evaluate(FOCUS_WHERE_PROBE);
+        if (again2?.gone) return { hits, complete: false, why: REPLACED_UNDER_TAB };
         stuck = again2 !== null && again2.tagged === true && again2.key === now.key;
       }
       if (!confirmed) {
@@ -4009,17 +4088,17 @@ async function probeKeyboardTrapRing(page, limits = PROBE_DEFAULTS, deadline) {
     }
     if (now.key !== prev?.key) {
       if (seen.has(now.key)) {
-        cutShort = seen.size < count ? await unreached(page, seen) : void 0;
+        cutShort = reached.size < count ? await unreached(page, reached) : void 0;
         if (!cutShort || ++again > againLimit(seen)) break;
       } else {
         again = 0;
         seen.add(now.key);
+        if (now.tagged) reached.add(now.key);
       }
     }
     prev = now;
   }
   if (cutShort && prev && !prev.tagged) cutShort = `${cutShort} \u2014 the focus was last seen in ${prev.selector}, which cannot be looked into`;
-  else if (cutShort && seen.size >= count) cutShort = void 0;
   const why = cappedRing(capped, limits) ?? cutShort;
   return { hits, complete: !why, ...why ? { why } : {} };
 }
@@ -4075,7 +4154,7 @@ async function readLosses(page, sc, stress, expr, opts) {
     const msg = { id, params };
     return { selector, html, detail: resolveMessage({ message: "", msg }, lang), msg };
   };
-  const why = await keepState(page, stress, opts);
+  const why = await keepState(page, stress, opts) ?? (sc === "1.4.12" ? await holdTextSpacing(page) : void 0);
   const raw = await page.evaluate(expr);
   return {
     lost: (raw?.lost ?? []).map((r) => word(r, "dyn-content-lost")),
@@ -4186,6 +4265,7 @@ async function probeTextSpacing(page, opts = {}) {
   try {
     await page.addStyleTag({ content: TEXT_SPACING_CSS });
     await page.evaluate(SPACE_SHADOWS_STEP);
+    await holdTextSpacing(page);
     const hits = await page.evaluate(TEXT_SPACING_PROBE) ?? [];
     const found = await readLosses(page, "1.4.12", "spacing", lossExpr(), opts);
     const lost = mergeLosses(hits, found.lost);
@@ -4289,9 +4369,26 @@ async function runLiveProbes(page, opts = {}) {
     const why = !landed ? `${late} had not ended ${PUT_BACK_MS}ms after the probes stopped, and may still change the page` : !undone ? `the page did not answer within ${UNDO_MS}ms when it was put back` : at && (at.width !== size.width || at.height !== size.height) ? `its window stayed at ${at.width}x${at.height} instead of ${size.width}x${size.height}` : kept;
     if (why) notBack(sc, why);
   };
+  const gone = async () => {
+    let is;
+    await ends(
+      page.evaluate("(() => { const gone = !window.__u11yLent; delete window.__u11yLent; return gone; })()").then((r) => is = r === true),
+      UNDO_MS
+    );
+    return is;
+  };
+  let replaced;
+  const staying = async (sc, run) => {
+    await page.evaluate("window.__u11yLent = true").catch(() => {
+    });
+    const r = await bounded(sc, run);
+    if (!replaced && await gone() === true) replaced = `another page took the place of this one during the measure of ${sc}`;
+    return r;
+  };
   const bounded = async (sc, run) => {
-    if (out.unrestored) {
-      skip(sc, out.unrestored);
+    const over = out.unrestored ?? replaced;
+    if (over) {
+      skip(sc, over);
       return null;
     }
     if (deadline.out()) {
@@ -4365,7 +4462,7 @@ async function runLiveProbes(page, opts = {}) {
     }
   }
   if ((want("2.4.7") || want("2.4.11")) && canType) {
-    const r = await bounded("2.4.7", (lent) => probeFocusRing(lent, "", limits, deadline, opts.lang));
+    const r = await staying("2.4.7", (lent) => probeFocusRing(lent, "", limits, deadline, opts.lang));
     if (r) {
       out.focusVisible = r.visible;
       out.focusObscured = r.obscured;
@@ -4379,7 +4476,7 @@ async function runLiveProbes(page, opts = {}) {
     }
   }
   if (want("2.1.2") && canType) {
-    const r = await bounded("2.1.2", (lent) => probeKeyboardTrapRing(lent, limits, deadline));
+    const r = await staying("2.1.2", (lent) => probeKeyboardTrapRing(lent, limits, deadline));
     if (r) {
       out.keyboardTrap = r.hits;
       if (r.complete) out.probed.push("2.1.2");
@@ -4387,7 +4484,7 @@ async function runLiveProbes(page, opts = {}) {
     }
   }
   if (want("1.4.13") && canHover && canType) {
-    const r = await bounded("1.4.13", (lent) => probeHoverWalk(lent, limits, deadline));
+    const r = await staying("1.4.13", (lent) => probeHoverWalk(lent, limits, deadline));
     if (r) {
       out.hover = r.hits;
       if (r.complete) out.probed.push("1.4.13");
@@ -4400,12 +4497,7 @@ async function runLiveProbes(page, opts = {}) {
     });
     const r = await bounded("4.1.3", (lent) => probeLiveRegion(lent, opts.lang ?? "fr", clicks));
     if (r?.unrestored) notBack("4.1.3", r.unrestored);
-    let gone = true;
-    await ends(
-      page.evaluate("(() => { const gone = !window.__u11yLent; delete window.__u11yLent; return gone; })()").then((is) => gone = is === true),
-      UNDO_MS
-    );
-    if (gone) notBack("4.1.3", "another page took its place");
+    if (await gone() !== false) notBack("4.1.3", "another page took its place");
     if (r) {
       out.liveRegion = r.hits;
       if (r.complete) out.probed.push("4.1.3");
@@ -4520,13 +4612,19 @@ function liveRegionExpr(detail, allowClicks) {
     // that was checked, and look at all of them afterwards.
     const group = t.type === 'radio' ? __group(t) : [t];
     const prev = group.map((r) => r.checked);
+    // A click also ends the third state of a checkbox, which its checkedness says nothing of. Given back
+    // after the event, whose listeners may change it too.
+    const mixed = t.indeterminate;
     const back = __putBack(() => { try {
       const was = group[prev.indexOf(true)] || t;
-      if (was.checked === prev[group.indexOf(was)]) return;
-      was.checked = !was.checked;
-      was.dispatchEvent(new Event('change', { bubbles: true }));
+      if (was.checked !== prev[group.indexOf(was)]) {
+        was.checked = !was.checked;
+        was.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      if (t.indeterminate !== mixed) t.indeterminate = mixed;
     } catch (_) {} });
     group.forEach((r, i) => written.push({ e: r, key: 'checked', was: prev[i], at: __sel(r) }));
+    written.push({ e: t, key: 'indeterminate', was: mixed, at: __sel(t) });
     let moved = false;
     try {
       try { t.click(); } catch (_) {}
@@ -4595,9 +4693,69 @@ var SPACE_SHADOWS_STEP = `(() => { ${OPEN_ROOTS}
   }
   return true;
 })()`;
+var HOLD_TEXT_SPACING_STEP = `(() => { ${PRELUDE}
+  const shown = (e) => __vis(e) && (!e.checkVisibility || e.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+  const read = (e) => {
+    const s = getComputedStyle(e), size = parseFloat(s.fontSize) || 0;
+    const short = [['letter-spacing', s.letterSpacing, 0.12], ['word-spacing', s.wordSpacing, 0.16]];
+    // A list the browser draws has one line, whose height no style sheet sets.
+    if (e.localName !== 'select') short.push(['line-height', s.lineHeight, 1.5]);
+    if (e.localName === 'p') short.push(['margin-bottom', s.marginBottom, 2]);
+    // A rounded length is the one asked for.
+    return short.filter(([, is, times]) => !(parseFloat(is) >= times * size * 0.99 - 0.02)).map(([name, , times]) => [name, name === 'line-height' ? '1.5' : times + 'em']);
+  };
+  const texts = new Set();
+  let n = 0;
+  for (const root of __roots()) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let t = walker.nextNode(); t && n < ${REFLOW_TEXT_CAP}; t = walker.nextNode()) {
+      const e = t.parentElement;
+      if (!e || !t.nodeValue.trim() || e.closest('svg,script,style,noscript,template,select,datalist')) continue;
+      n++;
+      texts.add(e);
+      const p = e.closest('p');
+      if (p) texts.add(p);
+    }
+    for (const e of Array.from(root.querySelectorAll('input:not([type=hidden]),textarea,select'))) texts.add(e);
+  }
+  __settle();
+  const held = window.__u11ySpaced = window.__u11ySpaced || [];
+  const short = Array.from(texts).filter(shown).map((e) => [e, read(e)]).filter(([, left]) => left.length);
+  for (const [e, left] of short) {
+    const was = held.find((h) => h.e === e) || { e: e, was: e.getAttribute('style'), set: {} };
+    if (held.indexOf(was) < 0) held.push(was);
+    for (const [name, value] of left) {
+      if (!was.set[name]) was.set[name] = [e.style.getPropertyValue(name), e.style.getPropertyPriority(name)];
+      e.style.setProperty(name, value, 'important');
+      was.set[name][2] = e.style.getPropertyValue(name);
+    }
+    was.now = e.getAttribute('style');
+  }
+  __settle();
+  const kept = short.map(([e]) => e).filter((e) => read(e).length);
+  return { kept: kept.length, first: kept.length ? __sel(kept[0]) : '' };
+})()`;
+async function holdTextSpacing(page) {
+  const { kept = 0, first = "" } = await page.evaluate(HOLD_TEXT_SPACING_STEP) ?? {};
+  return kept ? `the spacing asked for did not take effect on ${kept} text(s) (first: ${first}), so what it takes away there was not measured` : void 0;
+}
 var REMOVE_TEXT_SPACING_STEP = `(() => { ${OPEN_ROOTS}
   const css = ${JSON.stringify(TEXT_SPACING_CSS)};
   for (const root of __roots()) for (const s of Array.from(root.querySelectorAll('style'))) if ((s.textContent || '').trim() === css) s.remove();
+  const held = window.__u11ySpaced || [];
+  delete window.__u11ySpaced;
+  for (const { e, was, now, set } of held) {
+    // As it was, unless the page wrote there meanwhile: then only what is still ours goes.
+    if (e.getAttribute('style') === now) {
+      if (was === null) e.removeAttribute('style');
+      else e.style.cssText = was;
+    } else for (const name of Object.keys(set)) {
+      const [value, priority, ours] = set[name];
+      if (e.style.getPropertyValue(name) !== ours) continue;
+      if (value) e.style.setProperty(name, value, priority);
+      else e.style.removeProperty(name);
+    }
+  }
   return true;
 })()`;
 var UNREADABLE_BY_OLDER = [

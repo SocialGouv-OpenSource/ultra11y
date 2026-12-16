@@ -152,16 +152,26 @@ describe("7.5 on what was observed", () => {
   });
   it("a region whose content changed during the capture said something too", () => {
     const region = { i: 7, tag: "p", selector: "p#etat", role: "status", changed: true };
-    expect(refusals("7.5.1", [], { liveRegions: [region] }, "3 résultats")).toEqual([]);
-    expect(refusals("7.5.3", [], { liveRegions: [region] }, "3 résultats")).toEqual(["7.5.3 unobserved"]);
-    expect(refusals("7.5.1", [], { liveRegions: [{ ...region, changed: false }] }, "3 résultats")).toEqual(["7.5.1 unobserved"]);
+    const said = (text: string, more: { progress?: true } = {}) => ({ liveRegions: [{ ...region, said: [{ text, phase: "interaction" as const, ...more }] }] });
+    expect(refusals("7.5.1", [], said("3 résultats"))).toEqual([]);
+    expect(refusals("7.5.3", [], said("3 résultats"))).toEqual(["7.5.3 unobserved"]);
+    expect(refusals("7.5.3", [], said("Import 60", { progress: true }))).toEqual([]);
+  });
+  it("what it said is what was observed, never what the recorded page holds", () => {
+    const region = { i: 7, tag: "p", selector: "p#etat", role: "status" };
+    // It went from a result to an error: no result was observed.
+    const now = { liveRegions: [{ ...region, changed: true, said: [{ text: "Erreur : le service ne répond pas", phase: "idle" as const }] }] };
+    expect(refusals("7.5.1", [], now, "3 résultats")).toEqual(["7.5.1 unobserved"]);
+    expect(refusals("7.5.2", [], now, "3 résultats")).toEqual([]);
+    // Nothing says what changed, or nothing did.
+    for (const changed of [true, false]) expect(refusals("7.5.1", [], { liveRegions: [{ ...region, changed }] }, "3 résultats")).toEqual(["7.5.1 unobserved"]);
   });
   it("a text whose kind is unknown stays to be judged: it proves none of the three tests, and is charged with nothing", () => {
     const place = held({ role: "status" });
-    const region = { i: 7, tag: "p", selector: "p#etat", role: "status", changed: true };
+    const region = { i: 7, tag: "p", selector: "p#etat", role: "status", changed: true, said: [{ text: "Paris", phase: "interaction" as const }] };
     for (const test of ["7.5.1", "7.5.2", "7.5.3"]) {
       expect(refusals(test, [{ ...place, text: "Paris" }])).toEqual([`${test} unobserved`]);
-      expect(refusals(test, [], { liveRegions: [region] }, "Paris")).toEqual([`${test} unobserved`]);
+      expect(refusals(test, [], { liveRegions: [region] })).toEqual([`${test} unobserved`]);
     }
     expect(isUnannounced(message({ text: "Paris" }))).toBe(false);
   });
