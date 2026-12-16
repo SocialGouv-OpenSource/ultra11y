@@ -124,7 +124,7 @@ Les constats fusionnés reçoivent un ruleId `dyn-<engine>`.
 | visibilité du focus | 2.4.7 (RGAA 10.7) | Tabuler à travers les éléments focalisables ; signaler tout élément dessiné de la même façon avant et pendant le focus, avec le numéro de l’arrêt de Tab et le style mesuré. Un contour sans épaisseur ou transparent ne compte pas |
 | focus non masqué | 2.4.11 | Sur le MÊME parcours de l’anneau de tabulation : échantillonner une grille sur le composant qui a le focus et le signaler quand AUCUN de ses points n’est au premier plan, sous un élément ayant un ancêtre `fixed`/`sticky`. Uniquement **entièrement** masqué — un composant partiellement recouvert satisfait 2.4.11 (cela relève de 2.4.12, AAA) — et un composant sorti du viewport par défilement ne relève pas du tout de ce critère |
 | focus sur un contenu non affiché | 2.4.3 (RGAA 12.8.1) | Toujours sur ce parcours : l’élément qui a le focus est-il dessiné quelque part ? Signalé (`dyn-focus-hidden`) seulement si rien ne l’affiche **pendant** qu’il a le focus, avec la séquence de Tab et, quand elle se lit, la diapositive affichée à côté |
-| zoom à 200 % | 1.4.4 (RGAA 10.4) | Agrandir des deux façons du navigateur, chacune comparée à la page d’origine : le texte seul (taille de la racine à 200 %), puis la page entière (fenêtre deux fois plus petite, en pixels CSS). `dyn-reflow-zoom` : un texte, un contrôle ou la valeur d’un champ que le texte agrandi retire, avec ce que fait la page zoomée |
+| zoom à 200 % | 1.4.4 (RGAA 10.4) | Agrandir des deux façons du navigateur, chacune comparée à la page d’origine : le texte seul (taille calculée de la racine, doublée), puis la page entière (fenêtre deux fois plus petite, en pixels CSS). `dyn-reflow-zoom` : un texte, un contrôle ou la valeur d’un champ que le texte agrandi retire, avec ce que fait la page zoomée |
 | redistribution | 1.4.10 (RGAA 10.11) | Mesurer chaque texte et chaque contrôle, rétrécir la fenêtre à 320px, mesurer de nouveau. `dyn-reflow-lost` : un contenu entier avant, désormais coupé par une boîte ou par le bord d’un calque fixe, et qu’aucun défilement n’atteint. `dyn-reflow` : la page défile horizontalement pour du texte ou des contrôles |
 | espacement du texte | 1.4.12 (RGAA 10.12) | Mesurer la page, injecter les quatre valeurs ensemble (racines d’ombre ouvertes comprises), mesurer de nouveau ; signaler le texte ou le contrôle que l’espacement coupe, recouvre ou sort de portée. Un cadre qui grandit avec son texte n’est pas un défaut |
 | contenu au survol | 1.4.13 | Pour les déclencheurs `aria-describedby` dont la cible est masquée, survoler pour révéler puis vérifier que le contenu peut être masqué (Échap) |
@@ -151,11 +151,24 @@ de tabulation est en cause, pas le style). Le contraste de l’indicateur n’es
 arrêté avant la fin dit combien de contrôles la page montre, et 2.4.7 reste ouvert ; de même tant qu’une
 boîte, un panneau ou une diapositive du DOM n’est montré par aucun état.
 
+**Un élément animé** est comparé comme les autres : le temps d’une lecture, chaque animation est placée à
+sa fin, ou à son début quand elle ne finit jamais, puis rendue à l’instant où elle était. Une animation
+pilotée par le défilement ne peut pas être placée : ce qu’elle dessine n’est pas comparé, et sans autre
+changement l’élément est dit non mesuré, jamais en échec.
+
+**Les composants** : les racines d’ombre ouvertes sont parcourues comme le reste de la page, et le
+sélecteur nomme d’abord l’hôte (`x-carte >>> button.ok`). Ce que Tab atteint dans une racine fermée ou
+dans un `iframe` ne peut pas être lu : 2.4.7 et 2.4.11 restent alors ouverts, en nommant l’élément. Une
+page où Tab ne s’arrête nulle part est entièrement mesurée. Les déclencheurs de survol (1.4.13) ne sont
+cherchés que hors des racines d’ombre.
+
 **Le zoom à 200 %** n’est jamais déduit de la fenêtre de 320px. Le test 10.4.1 est respecté dès qu’**une**
 façon d’agrandir ne perd rien. La règle n’y est donc qu’un candidat : le constat dit si la page zoomée,
 elle, ne perd rien, et ce que seule la page zoomée retire est laissé à juger (`unsure`).
 `probes.json` (`zoom`) garde pour chacune le facteur, les dimensions et le nombre de pertes, et les textes
-en pixels que l’agrandissement du texte seul laisse à leur taille. `screen-zoom.png` montre la page
+en pixels que l’agrandissement du texte seul laisse à leur taille. Le doublement est vérifié sur la
+taille obtenue : s’il n’a pas lieu, 1.4.4 est dit non mesuré. L’attribut `style` de la racine est ensuite
+rendu tel quel, absent s’il l’était. `screen-zoom.png` montre la page
 agrandie quand elle perd quelque chose. Un outil d’agrandissement propre au site n’est pas essayé, et un
 menu qui change de présentation n’est pas une perte : ses commandes ne sont pas ouvertes à cette taille.
 Une boîte que le script n’ajoute au DOM qu’à l’ouverture ne peut pas être signalée.

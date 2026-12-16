@@ -869,7 +869,10 @@ describe("the frozen reference, replayed (tests/fixtures/rgaa-golden/site)", () 
         expect(runs.journeys.map((j) => j.status)).toEqual(runs.journeys.map(() => "done"));
         for (const [state, { capture }] of Object.entries(manifest.states)) {
           const live = readFileSync(join(root, ".ultra11y", "pages", capture, "dom.html"), "utf8").replaceAll(site.origin, manifest.environment.origin);
-          expect(live, state).toBe(readFileSync(join(dir, "rendered", variant, ".ultra11y", "pages", capture, "dom.html"), "utf8"));
+          const frozen = readFileSync(join(dir, "rendered", variant, ".ultra11y", "pages", capture, "dom.html"), "utf8");
+          // The empty attribute is not the page's: the probes of the previous state left it on the root
+          // when the reference was recorded, and give the root back as it was now.
+          expect(live, state).toBe(frozen.replace('<html lang="fr" style="">', '<html lang="fr">'));
         }
       },
       STEP_TIMEOUT_MS + 5_000,

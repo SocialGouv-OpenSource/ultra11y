@@ -16,8 +16,12 @@ import { type DiscoverOpts, discoverUrls, type ProbeHit, type RunnerOutput, tagS
 // already owns — see src/probes.ts. Imported, never copied: a probe that means two things
 // in two runtimes is worse than no probe.
 import {
+  DOUBLE_TEXT,
+  END_PROBE_STEP,
   FOCUS_CHECK_PROBE,
+  FOCUS_OBSCURED_PROBE,
   FOCUS_STOP_PROBE,
+  FOCUS_WHERE_PROBE,
   focusSetupExpr,
   HOVER_SETUP_PROBE,
   hoverVisibleExpr,
@@ -506,12 +510,11 @@ function inputOverflowExpr(detail: string, cellSuffix: string): string {
 }
 // Zoom stress: self-contained — enlarge text to 200%, measure, restore.
 function inputOverflowZoomExpr(detail: string, cellSuffix: string): string {
-  return `(() => { ${PRELUDE}
-  const root = document.documentElement;
-  const prev = root.style.fontSize;
-  root.style.fontSize = '200%';
-  const hits = [];${inputOverflowScan(detail, cellSuffix)}
-  root.style.fontSize = prev;
+  return `(() => { ${PRELUDE} ${DOUBLE_TEXT}
+  const undoText = __double();
+  const hits = [];
+  try {${inputOverflowScan(detail, cellSuffix)}
+  } finally { undoText(); }
   return hits;
 })()`;
 }
@@ -636,6 +639,7 @@ export function probeSources(): Record<string, string> {
     "lossExpr(values)": lossExpr({ values: true }),
     ZOOM_TEXT_STEP,
     ZOOM_TEXT_UNDO_STEP,
+    END_PROBE_STEP,
     "lossExpr(upright)": lossExpr({ upright: true }),
     REFLOW_ZOOM_PROBE,
     TEXT_SPACING_PROBE,
@@ -644,6 +648,8 @@ export function probeSources(): Record<string, string> {
     "focusSetupExpr(scoped)": focusSetupExpr('[data-u11y-dialog="dl0"]'),
     FOCUS_CHECK_PROBE,
     FOCUS_STOP_PROBE,
+    FOCUS_OBSCURED_PROBE,
+    FOCUS_WHERE_PROBE,
     HOVER_SETUP_PROBE,
     REMOVE_TEXT_SPACING_STEP,
     "hoverVisibleExpr(shown)": hoverVisibleExpr("tip-1"),

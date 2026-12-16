@@ -429,14 +429,14 @@ describe("the focus-obscured probe reads 2.4.11 as the criterion is written", ()
 
   it("refuses to clear a ring that contains a focusable it could not tag", async () => {
     if (!browserAvailable) return;
-    // A control inside a SHADOW ROOT. Tab walks into it like any other; the tagging pass
-    // queries `document` and never sees it. Before, the walk crossed it, `FOCUS_CHECK_PROBE`
+    // A control inside a CLOSED shadow root. Tab walks into it like any other; the tagging pass
+    // reads the document and its open roots, and never sees it. Before, the walk crossed it, `FOCUS_CHECK_PROBE`
     // answered « nothing here » — the same answer it gives when focus has left the document
     // entirely — and the pass went on to report the page as measured end to end. A design
     // system shipped as web components would have had its every control cleared unseen.
     const page = await withBody('<button id="b">B</button><div id="host"></div><a href="/c">C</a>');
     await page.evaluate(`(() => {
-      const h = document.getElementById('host').attachShadow({ mode: 'open' });
+      const h = document.getElementById('host').attachShadow({ mode: 'closed' });
       h.innerHTML = '<button id="inner">Inside</button>';
       return true;
     })()`);
@@ -1055,10 +1055,10 @@ describe("the focus walk ignores a framework's dev-tools overlay", () => {
     const { probeFocusRing } = await import("../src/probes.js");
     const page = await browser!.newPage();
     try {
-      // a custom element of the product, focusable inside its own shadow root
+      // a custom element of the product, focusable inside its own shadow root, which is closed
       await page.setContent(
         PAGE(
-          `<acme-widget></acme-widget><script>document.querySelector('acme-widget').attachShadow({ mode: 'open' }).innerHTML = '<button>Widget</button>';</script>`,
+          `<acme-widget></acme-widget><script>document.querySelector('acme-widget').attachShadow({ mode: 'closed' }).innerHTML = '<button>Widget</button>';</script>`,
         ),
         { waitUntil: "load" },
       );

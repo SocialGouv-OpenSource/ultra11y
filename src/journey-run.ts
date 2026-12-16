@@ -1068,7 +1068,7 @@ async function capture(page: Any, axe: AxeEngine, lang: Lang, observe: () => Pro
   /** The document this state was read from is gone: nothing measured since is about it. */
   const replaced = async (): Promise<boolean> => !read.whole || (await page.evaluate(`!!${DOC_MARK}`).catch(() => false)) !== true;
   const stress: StressOptions = {
-    reopen: async () => (await page.evaluate("window.__u11yJ ? window.__u11yJ.reopen() : false")) === true,
+    reopen: async (lent) => (await lent.evaluate("window.__u11yJ ? window.__u11yJ.reopen() : false")) === true,
     shot: async (file) => {
       // The pixels of the measure, in the state it measured: what a stress cuts is seen there.
       const png = snapshot ? ((await page.screenshot({ fullPage: false }).catch(() => undefined)) as Buffer | undefined) : undefined;

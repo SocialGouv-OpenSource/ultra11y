@@ -75,6 +75,8 @@ Les sondes sont bornées par construction : chaque interaction porte son propre 
 d’expiration, la passe porte un budget de temps réel, et tout ce que le budget interrompt est
 enregistré comme `skipped` avec le critère et les millisecondes consommées — jamais abandonné,
 car une mesure qui n’a pas eu lieu ne doit pas se lire comme une mesure qui n’a rien trouvé.
+Une sonde interrompue ne touche plus à la page : la fenêtre, la taille du texte, les styles et le champ
+en cours sont remis en place avant que la passe ne rende la main à votre test.
 Les valeurs se trouvent dans `.ultra11yrc.json` sous `probes` (`budgetMs`, `actionTimeoutMs`,
 `maxTriggers`, `maxFocusables`, `maxHits`, `reflowWidth`), là où doit se trouver un jugement
 sur VOS pages.
