@@ -213,5 +213,8 @@ export function mistakes(m: Measure): Map<string, Mistake>;
 export function effect(before: Measure, after: Measure): Effect;
 export function evaluateRun(truth: Truth, run: Run): Promise<MeasuredPass | UnmeasuredPass>;
 export function evaluateRuns(truth: Truth, runs: Run[], opts?: { reference?: Run }): Promise<Evaluation>;
+export function sessionOf(pass: { name: string; startedAt: string }): string;
+export function repeatedSessions(passes: { name: string; startedAt: string }[]): string[];
+export const REPEATED_SESSION: string;
 export function differences(a: unknown, b: unknown): Difference[];
 export function render(report: Evaluation): string;

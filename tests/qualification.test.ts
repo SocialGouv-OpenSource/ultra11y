@@ -139,9 +139,21 @@ describe("a campaign held to the thresholds", () => {
     expect(judgeCampaign(cut).blocking).toEqual([{ rule: "passes", list: ["2 complete and distinct of 3"] }]);
   });
 
-  it("fails on one run given three times, and on what a pass cut short already got wrong", async () => {
-    const [run] = passes();
-    expect(rules(judgeCampaign(await campaignFacts(truth, [run!, run!, run!])))).toEqual(["passes"]);
+  it("refuses a session given twice, beside three distinct ones or not, before it counts as a mistake repeated", async () => {
+    const [p1, p2, p3] = passes((run, n) => void (n === 1 && lose("manual")(run)));
+    for (const runs of [
+      [p1!, p1!, p1!],
+      [p1!, p2!, p3!, structuredClone(p1!)],
+    ])
+      await expect(campaignFacts(truth, runs)).rejects.toThrow(/given more than once: pass-1/);
+    const once = await campaignFacts(truth, [p1!, p2!, p3!]);
+    expect(judgeCampaign(once, await campaign()).blocking).toEqual([]);
+    // A record that holds one all the same says so.
+    const twice = { ...once, passes: [...once.passes, once.passes[0]!] };
+    expect(stateAfter(hashes(), entry.campaign(twice)).issues).toEqual([expect.stringContaining("given more than once: pass-1")]);
+  });
+
+  it("fails on what a pass cut short already got wrong", async () => {
     const extra = structuredClone(clean);
     Object.assign(extra.manifest, { name: "pass-4", complete: false });
     lose("C")(extra);
@@ -318,10 +330,10 @@ describe("against a reference", () => {
     const state = stateAfter(groups, entry.campaign(before), entry.campaign({ ...now, reference: mixed }, groups));
     expect(state.ships).toBe(false);
     expect(state.issues).toEqual(["entry 2: its reference runs are not of the last qualified engine"]);
-    const [run] = passes();
-    const thrice = await campaignFacts(truth, [run!, run!, run!]);
+    const thrice = { ...before, passes: [1, 2, 3].map(() => before.passes[0]!) };
     expect(stateAfter(groups, entry.campaign(before), entry.campaign({ ...now, reference: thrice }, groups))).toMatchObject({
       outcome: "not-comparable",
+      issues: [`entry 2: a session counts once, and is given more than once: pass-1 (${before.passes[0]!.startedAt})`],
       verdict: { notComparable: ["the reference has fewer than 3 complete and distinct passes"] },
     });
   });
@@ -453,6 +465,39 @@ describe("nothing found is lost between two campaigns", () => {
       const state = stateAfter(last, start[0]!, second, entry.waive(next), entry.campaign(now, last));
       expect(state.verdict!.blocking).toEqual(scope);
       expect(state.verdict!.comparison!.known).toContain("missed b/accueil 6.2 logo");
+    }
+  });
+
+  it("leaves no unit out that nobody ran under the configuration of the campaign", async () => {
+    const asked = {
+      harness: (c: CampaignFacts["config"]) => void Object.assign(c.harness, { model: "B", reportedModels: ["B"] }),
+      effort: (c: CampaignFacts["config"]) => void (c.parameters.effort = "high"),
+      corpus: (c: CampaignFacts["config"]) => void (c.evidence.corpus = other),
+    };
+    for (const [name, change] of Object.entries(asked)) {
+      const facts = await campaign();
+      const before = withB(facts, { "missed b/accueil 6.2 logo": 3 });
+      const mine = structuredClone(facts);
+      change(mine.config);
+      const now = { ...mine, omitted: unread };
+      const scope = { rule: "scope", list: ["b: left out, and no campaign ran it under this configuration"] };
+      // The reference run again without it, then the next campaign once a person waived that one.
+      const again = stateAfter(hashes({ engine: other }), entry.campaign(before), entry.campaign({ ...now, reference: mine }, hashes({ engine: other })));
+      expect(again, name).toMatchObject({ outcome: "failed", ships: false });
+      expect(again.verdict!.blocking, name).toEqual([scope]);
+      const waived = hashes({ engine: other });
+      const next = stateAfter(
+        hashes({ skill: other }),
+        entry.campaign(before),
+        entry.campaign(now, waived),
+        entry.waive(waived),
+        entry.campaign(now, hashes({ skill: other })),
+      );
+      expect(next.verdict!.blocking, name).toEqual([scope]);
+      // What was known of it is not forgotten, and running it under that configuration settles it.
+      expect(next.verdict!.comparison!.known, name).toContain("missed b/accueil 6.2 logo");
+      const whole = withB(mine);
+      expect(judgeCampaign({ ...now }, whole).blocking, name).toEqual([]);
     }
   });
 

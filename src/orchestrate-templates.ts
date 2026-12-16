@@ -421,6 +421,7 @@ For EACH entry:
    - \`refuted\` — the source contradicts the claim.
    When unsure, choose the HARSHER verdict — a false pass is worse than a false fail.
    An entry may carry \`normativeTreatment\`: the standard has settled how that criterion is ruled. Apply it; never refute a claim because WCAG treats the requirement differently.
+   An entry with \`siteWide\` speaks of the whole site: what it reports is missing, and the value is the test that fails. Open EVERY place of its \`citations\` and look for it there; one page that has it refutes the claim.
 3. \`note\` is REQUIRED — one line grounded in what you read (quote or paraphrase the decisive code).
 
 Then fold with the engine the RUNBOOK names (its \`Engine:\` line): \`<engine> verify --apply ${join(runAbs, "VERIFY.todo.json")} --report ${verify.report} ${verify.flags}\` — the same audit, standard and conformity source the list was generated with, or the claims it covers and the claims the fold expects differ. Without a shell, leave the fold to whoever gave you the file.
@@ -503,6 +504,7 @@ For EACH of your entries:
    - \`refuted\` — the source contradicts the claim.
    When unsure, choose the HARSHER verdict — a false pass is worse than a false fail.
    An entry may carry \`normativeTreatment\`: the standard has settled how that criterion is ruled. Apply it; never refute a claim because WCAG treats the requirement differently.
+   An entry with \`siteWide\` speaks of the whole site: what it reports is missing, and the value is the test that fails. Open EVERY place of its \`citations\` and look for it there; one page that has it refutes the claim.
 3. \`note\` is REQUIRED — one line grounded in what you read (quote or paraphrase the decisive code).
 
 Return (structured output): \`{ "verdicts": [{ "n", "verdict", "note" }] }\` — your ITEMS only.

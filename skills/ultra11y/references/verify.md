@@ -9,7 +9,10 @@ node scripts/ultra11y.mjs check --report audits/rgaa-YYYY-MM-DD.md
 ```
 Passez le rapport lui-même ; l’annexe technique vers laquelle il pointe (`annexe-technique-…md` /
 `technical-annex-…md`, même répertoire) est lue avec lui, et une annexe manquante, vide ou
-d’un autre rapport est refusée (exit 2). Échoue (code non nul) si : l’une des 5 sections manque, un id de critère cité n’existe pas dans le
+d’un autre rapport est refusée (exit 2). Le rapport porte l’empreinte de l’annexe écrite avec lui : une
+annexe échangée ou modifiée est refusée, sur les deux fichiers comme sur le document qui les réunit (les
+fins de ligne ne comptent pas). Un rapport écrit avant cette empreinte ne peut pas être rattaché à son
+annexe : régénérez-le. Échoue (code non nul) si : l’une des 5 sections manque, un id de critère cité n’existe pas dans le
 référentiel actif, un critère `NA` n’a pas de justification, ou si un taux ou un niveau de conformité est publié, où que ce soit
 dans le document, sans que chaque critère ait été décidé par un auditeur nommé (voir
 `references/methodology.md`). L’absence de taux est la forme normale d’un diagnostic. Passez
@@ -73,7 +76,8 @@ par rapport au cœur WCAG.
 node scripts/ultra11y.mjs verify --report audits/rgaa-YYYY-MM-DD.md --semantic
 ```
 Génère une **liste de travail** `VERIFY.md` + `VERIFY.todo.json` : une entrée par non-conformité
-(critère ↔ `file:line` ↔ affirmation citée), et — par défaut — une par conformité ou
+(critère ↔ `file:line` ↔ affirmation citée, ou, pour une NC de tout le site, son test `siteWide` et les
+pages où l’élément manquant a été cherché, dans `citations[]`), et — par défaut — une par conformité ou
 « non applicable » revendiqué par l’agent (`kind: "c"`, avec ses `citations[]`). Quand le critère
 reste NC ou « à évaluer » alors que des pages y sont déclarées C ou NA (`pages`), chacune est une
 entrée, qui porte sa page (`page`). `--max-verify`
@@ -108,6 +112,12 @@ contre-vérification partielle. Pour chaque entrée, ouvrez le code cité et att
 - `partial` — réelle mais le critère / la formulation est imprécis ;
 - `refuted` — fausse (l’élément cité est en réalité conforme) ;
 - `unsupported` — l’élément cité ne suffit pas pour décider.
+
+Une entrée `siteWide` ne désigne aucun élément : ouvrez chacune de ses `citations`. Une page qui porte
+l’élément déclaré absent la réfute ; `--prune` renvoie alors le critère à « à évaluer ».
+
+Le fichier de verdicts ne porte que des réponses. Ce qu’une entrée cite, et si elle peut ne rien citer, est
+relu dans le rapport et l’audit, jamais dans ce fichier.
 
 Une entrée peut porter `normativeTreatment` : la décision du référentiel sur ce critère, déjà
 tranchée et datée (8.1 et 8.2, que WCAG traite autrement). Appliquez-la telle quelle ; un écart avec

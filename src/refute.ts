@@ -73,6 +73,7 @@ const REASON = {
     evidence: (why: string) =>
       `Conformité revendiquée que les preuves collectées n'étayent pas : ${why}. Le critère retourne « à évaluer » — il ne devient PAS une non-conformité.`,
     nc: "Non-conformité réfutée à la contre-expertise : le constat ne tient pas sur l'élément cité. Le critère retourne « à évaluer » — réfuter une non-conformité n'établit pas la conformité.",
+    site: "Non-conformité de tout le site réfutée à la contre-expertise : les pages citées ne l'établissent pas. Le critère retourne « à évaluer » — réfuter une non-conformité n'établit pas la conformité.",
     c: "Conformité revendiquée non étayée à la contre-expertise : l'évidence citée constate une présence, pas une conformité. Le critère retourne « à évaluer » — il ne devient PAS une non-conformité.",
     na: "« Non applicable » non étayé à la contre-expertise : rien n'avait été collecté, et l'absence de collecte ne prouve pas que le périmètre ne contient rien de concerné. Le critère retourne « à évaluer » — il ne devient PAS une non-conformité.",
     untried:
@@ -82,6 +83,7 @@ const REASON = {
     evidence: (why: string) =>
       `Claimed conformity the collected evidence does not support: ${why}. The criterion goes back to “to assess” — it does NOT become a non-conformity.`,
     nc: "Non-conformity refuted on review: the observation does not hold on the cited element. The criterion goes back to “to assess” — refuting a non-conformity does not establish conformity.",
+    site: "Non-conformity of the whole site refuted on review: the cited pages do not establish it. The criterion goes back to “to assess” — refuting a non-conformity does not establish conformity.",
     c: "Claimed conformity unsupported on review: the cited evidence observes a presence, not a conformity. The criterion goes back to “to assess” — it does NOT become a non-conformity.",
     na: "“Not applicable” unsupported on review: nothing had been harvested, and an empty harvest does not prove the scope holds nothing concerned. The criterion goes back to “to assess” — it does NOT become a non-conformity.",
     untried:
@@ -131,6 +133,13 @@ const clearing = (rec: { status?: string }): boolean => rec.status === "C" || re
 const key = (file: string, line: number, selector: string): string => `${file.trim()}|${line}|${(selector ?? "").trim()}`;
 
 const unique = <T>(xs: readonly T[]): T[] => [...new Map(xs.map((x) => [JSON.stringify(x), x])).values()];
+
+/** The test a record fails over the whole site, when it is non-conforming with no element to point at:
+ *  what the report names its claim by (`siteClaimLines`, src/auditor.ts). */
+export function siteWideTest(rec: { id: string; status?: string; siteWide?: string; findings?: Finding[] } | undefined): string | undefined {
+  if (rec?.status !== "NC") return undefined;
+  return rec.siteWide ?? (rec.findings?.some((f) => !f.advisory) ? undefined : rec.id);
+}
 
 /** Is this page one of those the refusals are about? */
 export const isWithdrawnOn = (about: readonly VerdictRefusal[], page: string): boolean => about.some((r) => r.page === undefined || r.page === page);
@@ -255,6 +264,7 @@ export function pruneRefuted(
   // Withdrawn for the run, or only on pages of a criterion that was not cleared as a whole.
   const runWideC = new Set(withdrawn.filter((it) => it.kind === "c" && it.page === undefined).map((it) => it.criteriaId));
   const removedNc = new Map<string, VerifyItem[]>(); // criterion → the failures withdrawn from it
+  const removedSite = new Map<string, VerifyItem>(); // criterion → its failure of the whole site
   const withdrawnC = new Set<string>();
   // Criteria whose withdrawn clearing claim cited NOTHING — an NA — so the recorded reason
   // speaks of an empty harvest, not of « cited evidence » that never existed.
@@ -266,7 +276,8 @@ export function pruneRefuted(
       withdrawnC.add(it.criteriaId);
       if (it.uncited) withdrawnUncited.add(it.criteriaId);
       if (it.refusals?.length) gated.set(it.criteriaId, it.refusals);
-    } else (removedNc.get(it.criteriaId) ?? removedNc.set(it.criteriaId, []).get(it.criteriaId)!).push(it);
+    } else if (it.siteWide) removedSite.set(it.criteriaId, it);
+    else (removedNc.get(it.criteriaId) ?? removedNc.set(it.criteriaId, []).get(it.criteriaId)!).push(it);
     if (it.note?.trim()) {
       const criterionNotes = notes.get(it.criteriaId) ?? [];
       if (!criterionNotes.includes(it.note.trim())) criterionNotes.push(it.note.trim());
@@ -315,13 +326,16 @@ export function pruneRefuted(
   /** Shared between the pack layer and the core layer: they carry different record types but
    *  the decision is identical, and writing it twice is how the two drift. */
   const prune = (
-    rec: Pick<PackCriterionAdjudication, "id" | "status" | "findings" | "refusals" | "pages" | "earlier"> & Pick<CriterionResult, "decidedBy">,
+    rec: Pick<PackCriterionAdjudication, "id" | "status" | "findings" | "refusals" | "pages" | "earlier" | "siteWide" | "justification" | "citations"> &
+      Pick<CriterionResult, "decidedBy">,
     setOpen: (why: string) => void,
   ) => {
     if (rec.decidedBy === "human" || settled.has(rec.id)) human.add(rec.id);
     if (rec.decidedBy !== "agent" || human.has(rec.id)) return;
     const before = earlierOf(rec, "withdrawn");
     const drop = new Map<string, VerifyItem>(); // finding → the claim that withdraws it
+    const site = removedSite.get(rec.id);
+    const siteGone = site !== undefined && siteWideTest(rec) === site.siteWide ? site : undefined;
     // An advisory rides alongside the verdict and is not the claim under trial, so a
     // refuted non-conformity never takes a recommendation down with it.
     const failures = [...(rec.findings ?? []), ...pageFailures(rec.pages, reviewFindingId)].filter((f) => !f.advisory);
@@ -365,12 +379,39 @@ export function pruneRefuted(
       });
     }
 
-    if (removedNc.has(rec.id) && rec.status === "NC") {
+    if (siteGone) {
+      const { file, line, selector, claim, siteWide } = siteGone;
+      const finding: Finding = {
+        ruleId: `agent:${rec.id}`,
+        criteriaId: rec.id,
+        file,
+        line,
+        col: 1,
+        selectorHint: selector,
+        severity: "majeur",
+        message: rec.justification ?? claim,
+        remediation: "",
+        snippet: "",
+      };
+      const note = siteGone.note?.trim();
+      (next.withdrawn ??= []).push({
+        finding,
+        outcome: siteGone.verdict!.trim().toLowerCase() as "refuted" | "unsupported",
+        ...(note ? { note } : {}),
+        siteWide: siteWide!,
+      });
+      removedFindings++;
+      delete rec.siteWide;
+      delete rec.justification;
+      delete rec.citations;
+    }
+    if ((removedNc.has(rec.id) || siteGone) && rec.status === "NC") {
       acted.add(rec.id);
       for (const f of lost) deleted.add(reviewFindingId(f));
       removedFindings += lost.length;
       rec.findings = keep;
-      if (!keep.some((f) => !f.advisory)) {
+      // What is missing from the whole site still is, whatever became of an occurrence beside it.
+      if (!keep.some((f) => !f.advisory) && !rec.siteWide) {
         // A failure established on a page was not refuted with the run's own finding, and a
         // criterion that fails on one page is non-conforming: the run-wide verdict now rests on it.
         const own = pageFailures(left.pages, reviewFindingId);
@@ -379,7 +420,7 @@ export function pruneRefuted(
           promoted.push(...own);
         } else {
           reopenedCriteria.push(rec.id);
-          why = withReview(rec.id, reason.nc);
+          why = withReview(rec.id, siteGone ? reason.site : reason.nc);
         }
       }
     }
@@ -397,7 +438,7 @@ export function pruneRefuted(
       why = reason.untried;
     }
     // What the trial takes back stays on the record as it was first written (#278).
-    if (why !== undefined || lost.length || left.refusals.length) rec.earlier = [...(rec.earlier ?? []), before];
+    if (why !== undefined || lost.length || siteGone || left.refusals.length) rec.earlier = [...(rec.earlier ?? []), before];
     if (why !== undefined) setOpen(why);
     const refusals = unique([...(rec.refusals ?? []), ...(why !== undefined && tried ? (gated.get(rec.id) ?? []) : []), ...left.refusals]);
     if (refusals.length) rec.refusals = refusals;

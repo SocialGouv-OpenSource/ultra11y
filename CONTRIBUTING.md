@@ -286,7 +286,10 @@ node scripts/qualify.mjs
 - **Part of the reference** (`--units`) can be enough for a change that reaches nothing else: the
   other units must receive the same prompts. The first campaign covers it all. When the truth changed,
   give the runs of the reference with `--reference`: a unit nobody read against the new truth cannot
-  be left out.
+  be left out. Nor can a unit nobody ran under the harness, the model, the parameters and the evidence
+  of the campaign: after any of them changed, run it again.
+- **A session counts once.** A run given twice, as a pass or as its own reference, is refused before
+  any figure, by `judgment-eval.mjs` as by `qualify.mjs`.
 - The figures qualify ultra11y with one configuration. They rank no model and no provider.
 
 ### When a verdict is wrong

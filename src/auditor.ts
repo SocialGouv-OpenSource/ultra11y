@@ -300,6 +300,18 @@ export function occurrenceLine(f: Finding, lang: Lang, opts: { marker: "checkbox
   return `- ${marker} \`${f.file}:${f.line}\` (${mdCode(f.selectorHint)}) — ${mdText(resolveMessage(f, lang))}${opts.id ? ` <!-- ${reviewFindingId(f)} -->` : ""}`;
 }
 
+/** A NON-CONFORMITY OF THE WHOLE SITE AS A CLAIM OF THE REPORT, where the occurrences of the others are:
+ *  its test and its reason, then every place what is missing was looked for. `verify` reads these lines
+ *  back (src/verify.ts `SITE_CLAIM`), or it would be the one defect nobody is asked to refute. */
+function siteClaimLines(unit: PrdUnit): string[] {
+  const { justification, test, citations } = unit.global ?? {};
+  if (!justification) return [];
+  return [
+    `- [ ] \`site\` (${mdCode(test ?? unit.criteriaId)}) — ${mdText(justification.replace(/\s+/g, " "))}`,
+    ...(citations ?? []).map((c) => `  - ${mdCode(`${c.file}:${c.line}`)} (${mdCode(c.selector)})`),
+  ];
+}
+
 /** The `↳` related-occurrence sub-bullet, shared by auditor.ts and prd.ts. `selector: false`
  *  omits the `` (`selectorHint`) `` segment (prd.ts's `renderPrdDoc` task list does this). */
 export function relatedLine(related: NonNullable<Finding["related"]>, lang: Lang, opts: { selector: boolean }): string {
@@ -315,7 +327,7 @@ export function renderAuditorUnit(unit: PrdUnit, standard: StandardId, lang: Lan
   const s = L[lang];
   if (unit.advisory) return opts.compact ? renderCompactAdvisory(unit, lang) : renderAdvisoryUnit(unit, lang, opts);
   const m = auditorUnitModel(unit, standard, lang, opts);
-  if (opts.compact) return renderCompactUnit(m, lang, opts);
+  if (opts.compact) return renderCompactUnit(m, siteClaimLines(unit), lang, opts);
   const out: string[] = [];
   if (opts.heading) out.push(`${opts.heading} ${m.icon} ${m.label}`, "");
   out.push(`> ${m.normativeNote}`, "");
@@ -334,7 +346,7 @@ export function renderAuditorUnit(unit: PrdUnit, standard: StandardId, lang: Lan
   const fixes = fixLines(`${s.expected} (${m.conformanceTerms.conformant})`, m.fixes);
   out.push(...fixes, ...(fixes.length > 1 ? [""] : []));
   if (m.reach === undefined) out.push(`**${s.verification}** : ${s.verify}`);
-  out.push("");
+  out.push("", ...siteClaimLines(unit));
   for (const group of m.groups) {
     // A GROUP HEADER, when several occurrences share a rule and a selector. It is deliberately
     // NOT checkbox-shaped: `verify` must see one item per claimed non-conformity, not one per
@@ -474,11 +486,7 @@ export function auditorUnitModel(unit: PrdUnit, standard: StandardId, lang: Lang
     // letting one into the citation set would widen the line back out to everything.
     // `packTestIdsCited` falls back to the full list when nothing cites a test, which is what
     // an engine finding and a pre-`normativeRef` ledger both need.
-    const testNums = packTestIdsCited(
-      pack,
-      unit.criteriaId,
-      unit.findings.filter((f) => !f.advisory).map((f) => f.normativeRef),
-    );
+    const testNums = packTestIdsCited(pack, unit.criteriaId, [...unit.findings.filter((f) => !f.advisory).map((f) => f.normativeRef), unit.global?.test]);
     if (testNums.length) fields.push({ label: `${v.test}(s)`, value: testNums.join(" · ") });
     tests = testNums;
     // NO WCAG CROSS-REFERENCE UNDER A PACK. A deliverable produced with `--standard rgaa` is
@@ -600,7 +608,7 @@ function renderReproductionContext(normative: Finding[], lang: Lang): string[] {
  *  grammar verbatim — `check` projects the NC set from it and `verify` attributes every
  *  checklist occurrence to it — and each field stands in its own paragraph, because a run of
  *  `**label** : value` lines is ONE paragraph to a Markdown renderer and reads as a wall. */
-function renderCompactUnit(m: AuditorUnitModel, lang: Lang, opts: AuditorUnitOpts): string[] {
+function renderCompactUnit(m: AuditorUnitModel, claim: string[], lang: Lang, opts: AuditorUnitOpts): string[] {
   const s = L[lang];
   const out: string[] = [];
   if (opts.heading) out.push(`${opts.heading} ${m.icon} ${m.label}`, "");
@@ -613,6 +621,7 @@ function renderCompactUnit(m: AuditorUnitModel, lang: Lang, opts: AuditorUnitOpt
   const where = opts.pages?.pages.length ? pagesLine(m.normative, opts.pages, lang) : undefined;
   if (where) out.push(`**${s.pagesLabel}** : ${where}`, "");
   if (m.fixes.length) out.push(...fixLines(s.fix, m.fixes), "");
+  out.push(...claim);
   const fold = m.occurrences > COMPACT_OPEN_MAX;
   if (fold) out.push("<details>", `<summary>${s.showOccurrences(m.occurrences)}</summary>`, "");
   for (const group of m.groups) {

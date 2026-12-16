@@ -351,6 +351,24 @@ describe("checkSemantic", () => {
     said.mockRestore();
   });
 
+  // What a verdict answers, and how that is checked, is the report's to say: the file only answers.
+  it("takes no verdict's word that its claim cites nothing, or that another snippet stands for it", () => {
+    const { dir, reportPath, md } = tmpReport();
+    const file = buildWorklist(md, "wcag", Number.POSITIVE_INFINITY)[0]!.file;
+    const gone = md.replaceAll(`\`${file}:`, "`gone.html:");
+    const semantic = (report: string, over: object) => {
+      const items = buildWorklist(report, "wcag", Number.POSITIVE_INFINITY).map((it) => ({ ...it, verdict: "supported", ...over }));
+      wf(join(dir, "VERIFY.todo.json"), JSON.stringify(items));
+      return checkSemantic(report, { reportPath });
+    };
+    expect(semantic(gone, {}).failed).toBeGreaterThan(0);
+    expect(semantic(gone, { uncited: true })).toEqual(semantic(gone, {}));
+    // The elements of the report are no longer those of the file, and the entries bring a line that is there.
+    const other = md.replace(/^(- \[ \] `[^`]+` \(`)[^`]*(`\))/gm, "$1x-gone#does-not-exist$2");
+    expect(semantic(other, {}).failed).toBeGreaterThan(0);
+    expect(semantic(other, { snippet: "<html" })).toEqual(semantic(other, {}));
+  });
+
   it("honours an explicit --verdicts path over auto-discovery", () => {
     const { dir, reportPath, md } = tmpReport();
     const items = buildWorklist(md, "wcag", Number.POSITIVE_INFINITY).map((it) => ({ ...it, verdict: "supported" }));

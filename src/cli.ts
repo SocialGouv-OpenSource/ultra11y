@@ -69,6 +69,7 @@ import {
   buildConformityWorklist,
   clearingClaims,
   conformityClaimsFromAudit,
+  heldToClaims,
   writeWorklist,
   applyVerdicts,
   VERIFY_MAX,
@@ -547,7 +548,7 @@ function readReportInput(path: string, cmd: string, lang: Lang): string | null {
     return null;
   }
   try {
-    return withReportAnnexes(md, path, readText);
+    return withReportAnnexes(md, path, readText, lang);
   } catch (e) {
     console.error(`ultra11y ${cmd}: ${e instanceof Error ? e.message : String(e)}`);
     return null;
@@ -2931,6 +2932,7 @@ function cmdCheck(p: ParsedArgs): number {
           verdictsPath: typeof p.flags.verdicts === "string" && p.flags.verdicts ? p.flags.verdicts : undefined,
           standard,
           lang,
+          ...(audit ? { audit } : {}),
         })
       : null;
   const ok =
@@ -3122,7 +3124,7 @@ function cmdVerify(p: ParsedArgs): number {
     const trial = conformityTrial(p, standard, lang);
     const expected = [...expectedNc, ...buildConformityWorklist(trial.claims, expectedNc.length, Number.POSITIVE_INFINITY)];
     // What was collected has the last word over both readers (src/refute.ts).
-    const items = withheldItems(p, standard, filled);
+    const items = withheldItems(p, standard, heldToClaims(filled, expected));
     const r = applyVerdicts(items, expected);
     // WHY IS SOMETHING MISSING? (#59) Two causes, two different remedies: a CAP left the claim
     // out — `--max-verify 0` fixes it — or the list was generated from ANOTHER claim source
@@ -3345,8 +3347,10 @@ function cmdVerifySummary(p: ParsedArgs): number {
   const reportMd = readReportInput(reportPath, "verify", resolveLang(p.flags));
   if (reportMd === null) return 2;
   const root = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : ".";
-  const items = withholdUnsupported(audit, standard, verdicts as VerifyItem[], root);
-  const semantic = checkSemantic(reportMd, { reportPath, verdictsPath, standard, lang });
+  const expectedNc = buildWorklist(reportMd, standard, Number.POSITIVE_INFINITY);
+  const claims = [...expectedNc, ...buildConformityWorklist(conformityClaimsFromAudit(audit, standard), expectedNc.length, Number.POSITIVE_INFINITY)];
+  const items = withholdUnsupported(audit, standard, heldToClaims(verdicts as VerifyItem[], claims), root);
+  const semantic = checkSemantic(reportMd, { reportPath, verdictsPath, standard, lang, audit });
   const withheld = items.flatMap((it) => (it.refusals ? [unsupportedIssue(it.criteriaId, refusalsText(it.refusals, lang), lang)] : []));
   const gate = { ...semantic, ok: semantic.ok && !withheld.length, issues: [...semantic.issues, ...withheld] };
   const summary = buildTrialSummary({
@@ -4093,7 +4097,7 @@ function trialAnchorFallbacks(
       cite: { file: string; line: number; selector?: string; snippet?: string },
     ) => { file: string; line: number; selector?: string; snippet?: string } | undefined)
   | undefined {
-  const ids = [...new Set(passing.filter((it) => it.kind === "c").map((it) => it.criteriaId))];
+  const ids = [...new Set(passing.filter((it) => it.kind === "c" || it.siteWide).map((it) => it.criteriaId))];
   const inFlag = p.flags.in;
   if (!ids.length || typeof inFlag !== "string" || !inFlag || inFlag === "-") return undefined;
   let audit: AuditResult;

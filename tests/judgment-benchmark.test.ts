@@ -447,6 +447,16 @@ describe("several passes", () => {
     expect(JSON.stringify(report)).not.toMatch(/"(mean|average)/);
   });
 
+  it("refuses one session given twice, before any figure, and names it", async () => {
+    const p1 = made("p1", TRUTHFUL);
+    await expect(evaluateRuns(truth, [p1, structuredClone(p1), made("p2", lost)])).rejects.toThrow(/given more than once: p1 \(2026-01-01T00:00:00Z\)/);
+    await expect(evaluateRuns(truth, [p1], { reference: structuredClone(p1) })).rejects.toThrow(/given more than once/);
+    // The same name, at another time, is another session.
+    const later = made("p1", TRUTHFUL);
+    later.manifest.startedAt = "2026-01-02T00:00:00Z";
+    expect((await evaluateRuns(truth, [p1, later])).groups[0]).toMatchObject({ enoughToCompare: true });
+  });
+
   it("need two complete ones to be compared, three to qualify", async () => {
     const groupOf = async (...runs: Run[]) => (await evaluateRuns(truth, runs)).groups[0]!;
     expect(await groupOf(made("p1", TRUTHFUL))).toMatchObject({ agreement: null, enoughToCompare: false, enoughToQualify: false });

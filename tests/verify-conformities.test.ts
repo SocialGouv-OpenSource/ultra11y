@@ -23,6 +23,7 @@ import {
   applyVerdicts,
   conformityClaimsFromAudit,
   formatWorklist,
+  heldToClaims,
   verifyGroundingInputs,
   type ConformityClaim,
   type VerifyItem,
@@ -139,6 +140,31 @@ describe("the gate", () => {
     const r = applyVerdicts(onlyTheConformity, expected);
     expect(r.ok).toBe(false);
     expect(r.missing).toBe(1);
+  });
+
+  it("reads what is checked on the claim, whatever the verdicts file says of it", () => {
+    const [cited] = buildConformityWorklist([claim()]);
+    const [absent] = buildConformityWorklist([claim({ criteriaId: "12.8", verdict: "NA", citations: [] })]);
+    const refusals = [{ criterion: "1.3", verdict: "C" as const, tests: [], page: "elsewhere", cause: "refuted" as const }];
+    const said = { verdict: "supported" as const, note: "checked" };
+    expect(
+      heldToClaims(
+        [
+          { ...cited!, ...said, uncited: true, refusals },
+          { ...absent!, ...said },
+        ],
+        [cited!, absent!],
+      ),
+    ).toEqual([
+      { ...cited!, ...said },
+      { ...absent!, ...said },
+    ]);
+    // An entry that dropped its citations is not the claim, which stays without a verdict.
+    const stripped = heldToClaims([{ ...cited!, ...said, file: "", citations: [], uncited: true }], [cited!]);
+    expect(applyVerdicts(stripped, [cited!])).toMatchObject({ ok: false, missing: 1 });
+    expect(verifyGroundingInputs([{ ...cited!, uncited: true }])).toHaveLength(1);
+    // The one claim that cites nothing has nothing to open.
+    expect(verifyGroundingInputs(heldToClaims([{ ...absent!, ...said }], [cited!, absent!]))).toEqual([]);
   });
 
   it("treats a worklist written before conformities existed exactly as before", () => {

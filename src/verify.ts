@@ -56,6 +56,9 @@ export interface VerifyItem {
    *  scope-level question instead (is there really nothing here the criterion is about?) and
    *  the grounding gate has nothing to check. `file` is empty and `line` 0 on such an item. */
   uncited?: boolean;
+  /** A NON-CONFORMITY OF THE WHOLE SITE: the test it fails, no element carrying it. Its `citations`
+   *  are where what is missing was looked for, and each one is opened like a located claim's. */
+  siteWide?: string;
   /** The one page this claimed conformity is about: the outcome of a page under a criterion that is
    *  not cleared as a whole. Absent, the claim is the run's. */
   page?: string;
@@ -96,6 +99,10 @@ function auditorCriterionLine(standard: StandardId): RegExp {
 // holds exactly as many items grouped as ungrouped, and no claimed non-conformity escapes
 // adjudication by being tucked under a heading.
 export const AUDITOR_OCCURRENCE = /^\s*-\s\[ \]\s+`([^`]+):(\d+)`\s+\(`([^`]*)`\)\s+—\s+(.*?)(?:\s+<!-- (f-[0-9a-f]{12}) -->)?$/;
+// A non-conformity of the whole site (src/auditor.ts `siteClaimLines`), and under it the places it was
+// looked for. It has no `file:line` of its own, so it is never counted as an occurrence.
+const SITE_CLAIM = /^\s*-\s\[ \]\s+`site`\s+\(`([^`]+)`\)\s+—\s+(.*)$/;
+const SITE_EVIDENCE = /^\s+-\s+`([^`]+):(\d+)`\s+\(`([^`]*)`\)\s*$/;
 // Any markdown heading (##/###/####) — leaving one resets the "current criterion" so
 // an occurrence-shaped line elsewhere in the document can never be mis-attributed.
 const HEADING_LINE = /^#{2,4}\s/;
@@ -117,6 +124,20 @@ function buildWorklistFromAuditorBlocks(reportMd: string, standard: StandardId, 
       continue;
     }
     if (!currentId) continue;
+    const site = SITE_CLAIM.exec(line);
+    if (site) {
+      const citations: CriterionCitation[] = [];
+      for (let m = SITE_EVIDENCE.exec(lines[i + 1] ?? ""); m; m = SITE_EVIDENCE.exec(lines[i + 1] ?? "")) {
+        citations.push({ file: m[1]!, line: Number(m[2]), selector: m[3]!, snippet: "" });
+        i++;
+      }
+      const { file, line: at, selector } = citations[0] ?? { file: "", line: 0, selector: "" };
+      const item: VerifyItem = { n: items.length + 1, criteriaId: currentId, file, line: at, selector, claim: site[2]!, verdict: null, note: "" };
+      const claim = { ...item, siteWide: site[1]!, ...(citations.length ? { citations } : {}) };
+      // Every page sheet states it: it is one claim of the report.
+      if (!items.some((it) => it.siteWide && itemKey(it) === itemKey(claim))) items.push(claim);
+      continue;
+    }
     const occ = AUDITOR_OCCURRENCE.exec(line);
     if (!occ) continue;
     items.push({
@@ -321,6 +342,9 @@ const T = {
     uncitedScope: "_périmètre audité (aucune évidence citée)_",
     uncitedQuestion:
       "Rien n'a été collecté pour ce critère et l'agent l'a déclaré non applicable. Ouvrez les pages auditées : n'y a-t-il VRAIMENT rien de ce dont parle le critère ? L'absence de collecte n'est pas une preuve — une page avec du contenu a toujours un ordre de lecture, un ordre de tabulation, du texte à espacer, une mise en page à redistribuer ou à pivoter. `supported` seulement si l'absence est vérifiable sur les pages.",
+    siteScope: (test: string) => `_ensemble du site_ (test ${mdCode(test)})`,
+    siteQuestion:
+      "Ce constat porte sur tout le périmètre : rien à pointer, mais des pages citées où l'élément attendu a été cherché. Ouvrez chacune d'elles : y manque-t-il vraiment, et le test exige-t-il sa présence ? `refuted` si une page le porte ou si le test ne l'exige pas ; `unsupported` si les pages citées ne suffisent pas à parler de tout le site.",
     conformityCheck:
       "- [ ] Aucune conformité inventée : un `C` réfuté ou non étayé retourne « à évaluer » — il ne devient PAS une non-conformité, car réfuter une conformité ne prouve rien contre le critère.",
     then: "Puis : `ultra11y verify --apply VERIFY.todo.json` (échoue si un verdict est refuted/unsupported).",
@@ -356,6 +380,9 @@ const T = {
     uncitedScope: "_audited scope (no evidence cited)_",
     uncitedQuestion:
       "Nothing was harvested for this criterion and the agent declared it not applicable. Open the audited pages: is there REALLY nothing here the criterion is about? An empty harvest is not proof — a page with content always has a reading order, a focus order, text to space and a layout to reflow or rotate. `supported` only if the absence can be checked on the pages.",
+    siteScope: (test: string) => `_the whole site_ (test ${mdCode(test)})`,
+    siteQuestion:
+      "This finding speaks of the whole scope: nothing to point at, but cited pages where the expected element was looked for. Open each of them: is it really missing there, and does the test require it? `refuted` if a page has it or the test does not require it; `unsupported` if the cited pages are not enough to speak of the whole site.",
     conformityCheck:
       "- [ ] No invented conformity: a refuted or unsupported `C` goes back to “to assess” — it does NOT become a non-conformity, because refuting a conformity proves nothing against the criterion.",
     then: "Then: `ultra11y verify --apply VERIFY.todo.json` (fails if any verdict is refuted/unsupported).",
@@ -397,9 +424,10 @@ export function formatWorklist(items: VerifyItem[], semantic: boolean, standard:
   const renderItem = (it: VerifyItem) => {
     // A claim made for one page is tried on that page: the criterion stays open or failing elsewhere.
     const id = `**${it.criteriaId}**${it.page === undefined ? "" : ` (page ${mdCode(it.page)})`}`;
-    if (it.uncited) out.push(`- [ ] #${it.n} ${id} @ ${s.uncitedScope} — ${it.claim}`, `      ${s.uncitedQuestion}`);
+    if (it.siteWide) out.push(`- [ ] #${it.n} ${id} @ ${s.siteScope(it.siteWide)} — ${it.claim}`, `      ${s.siteQuestion}`);
+    else if (it.uncited) out.push(`- [ ] #${it.n} ${id} @ ${s.uncitedScope} — ${it.claim}`, `      ${s.uncitedQuestion}`);
     else out.push(`- [ ] #${it.n} ${id} @ \`${it.file}:${it.line}\` (\`${it.selector}\`) — ${it.claim}`);
-    if (it.kind === "c" && (it.citations?.length ?? 0) > 1) {
+    if (it.siteWide ? it.citations?.length : it.kind === "c" && (it.citations?.length ?? 0) > 1) {
       out.push(lang === "fr" ? "  - Faisceau complet à vérifier ensemble :" : "  - Complete evidence set to verify together:");
       for (const cite of it.citations ?? []) {
         out.push(`    - \`${cite.file}:${cite.line}\` (\`${cite.selector}\`)${cite.snippet ? ` — \`${cite.snippet.slice(0, 160)}\`` : ""}${claimedFor(cite)}`);
@@ -479,27 +507,39 @@ const citationKey = (cite: CriterionCitation): string => {
   if (file.startsWith(".ultra11y/pages/") && snippet.startsWith("<!-- ultra11y:capture ")) snippet = snippet.replace(/\surl="[^"]*"/, "");
   return `${file}:${cite.line}:${cite.selector}:${snippet}`;
 };
-const citationSetKey = (it: VerifyItem): string => (it.kind === "c" ? (it.citations ?? []).map(citationKey).sort().join("||") : "");
+const citationSetKey = (it: VerifyItem): string =>
+  `${it.siteWide ? `site:${it.siteWide}` : ""}${it.kind === "c" || it.siteWide ? (it.citations ?? []).map(citationKey).sort().join("||") : ""}`;
 // Two pages may be cleared on one shared source, or for want of a subject: no anchor tells them apart.
 const pageKey = (it: VerifyItem): string => (it.page === undefined ? "" : `|${it.page}`);
 const itemKey = (it: VerifyItem): string => `${it.kind ?? "nc"}|${it.criteriaId}|${it.file}|${it.line}|${it.selector}|${citationSetKey(it)}${pageKey(it)}`;
 
-/** WHICH EXPECTED CLAIMS THE ANSWERS COVER, and which answers are about none of them. Two findings on one
- *  element share a key: their ids tell them apart, or their words when neither side has an id. An answer
- *  that says nothing of which one it is about covers the claim of an element that has one, and none of
- *  an element that has several. */
+const byItem = (list: readonly VerifyItem[]): Map<string, VerifyItem[]> => {
+  const out = new Map<string, VerifyItem[]>();
+  for (const it of list) (out.get(itemKey(it)) ?? out.set(itemKey(it), []).get(itemKey(it))!).push(it);
+  return out;
+};
+
+/** THE CLAIM AN ANSWER IS ABOUT, among those made of its element. Two findings on one element share a
+ *  key: their ids tell them apart, or their words when neither side has an id. An answer that says
+ *  nothing of which one it is about is the claim of an element that has one, and none of an element
+ *  that has several. */
+function claimOf(it: VerifyItem, here: readonly VerifyItem[]): VerifyItem | undefined {
+  const named = it.id ? here.find((e) => e.id === it.id) : undefined;
+  if (named) return named;
+  const alone = new Set(here.map((e) => (e.kind === "c" ? "" : (e.id ?? e.claim)))).size === 1;
+  return here.find((e) => !(it.id && e.id) && (alone || (!it.id && !e.id && it.claim === e.claim)));
+}
+
+/** WHICH EXPECTED CLAIMS THE ANSWERS COVER, and which answers are about none of them. */
 export function matchClaims(items: readonly VerifyItem[], expected: readonly VerifyItem[]): { missing: VerifyItem[]; foreign: VerifyItem[] } {
-  const by = (list: readonly VerifyItem[]): Map<string, VerifyItem[]> => {
-    const out = new Map<string, VerifyItem[]>();
-    for (const it of list) (out.get(itemKey(it)) ?? out.set(itemKey(it), []).get(itemKey(it))!).push(it);
-    return out;
-  };
-  const answers = by(items);
-  const claims = by(expected);
+  const answers = byItem(items);
+  const claims = byItem(expected);
   const missing = expected.filter((e) => {
     const here = claims.get(itemKey(e))!;
-    const alone = e.kind === "c" || new Set(here.map((x) => x.id ?? x.claim)).size === 1;
-    return !answers.get(itemKey(e))?.some((it) => (it.id && e.id ? it.id === e.id : alone || (!it.id && !e.id && it.claim === e.claim)));
+    return !answers.get(itemKey(e))?.some((it) => {
+      const about = claimOf(it, here);
+      return about !== undefined && (about === e || (about.id ?? about.claim) === (e.id ?? e.claim) || e.kind === "c");
+    });
   });
   const foreign = items.filter((it) => !claims.get(itemKey(it))?.some((e) => !it.id || !e.id || it.id === e.id));
   return { missing, foreign };
@@ -512,6 +552,25 @@ export function matchClaims(items: readonly VerifyItem[], expected: readonly Ver
 const resumableItemKey = (it: VerifyItem): string => {
   return `${it.kind ?? "nc"}|${it.criteriaId}|${canonicalFile(it.file)}|${it.line}|${it.selector}|${it.claim}|${citationSetKey(it)}${pageKey(it)}`;
 };
+/** The claim cites nothing at all: the only case with no anchor to re-open. */
+const citesNothing = (it: VerifyItem): boolean => it.kind === "c" && !it.file && !it.citations?.length;
+
+/** THE VERDICTS OF A FILE, EACH ON THE CLAIM AS IT IS MADE. The file holds an answer; what it answers,
+ *  and how that is checked, is read on the claim the report and the audit carry. An entry used to say of
+ *  itself that it cites nothing, that another snippet stands for its element, or which pages it is about,
+ *  and the gate took its word. An entry no claim matches covers none (`applyVerdicts`), and has its own
+ *  anchors opened. */
+export function heldToClaims(items: VerifyItem[], claims: VerifyItem[]): VerifyItem[] {
+  const made = byItem(claims);
+  return items.map((it) => {
+    const note = typeof it.note === "string" ? it.note : "";
+    const claim = claimOf(it, made.get(itemKey(it)) ?? []);
+    if (claim) return { ...claim, n: it.n, verdict: it.verdict, note };
+    const { uncited: _said, refusals: _why, ...own } = it;
+    return { ...own, note, ...(citesNothing(it) ? { uncited: true } : {}) };
+  });
+}
+
 /** Every source anchor a passing claim asks the grounding gate to re-open. `fallbackFor`
  *  optionally attaches, per cited conformity, the harvested anchor that may stand in when the
  *  literal check fails — the fold's evidence-anchor fallback (src/adjudicate.ts), so a claim
@@ -530,9 +589,9 @@ export function verifyGroundingInputs(
   return items.flatMap((it) => {
     // Named on every grounding refusal, like the other refusal lines (#223).
     const subject = `criterion ${it.criteriaId}`;
-    return it.uncited
+    return it.uncited && citesNothing(it)
       ? [] // nothing was cited, so there is no anchor to re-open
-      : it.kind === "c" && it.citations?.length
+      : (it.kind === "c" || it.siteWide) && it.citations?.length
         ? it.citations.map((cite) => {
             const fallback = fallbackFor?.(it, cite);
             return { file: cite.file, line: cite.line, selector: cite.selector, snippet: cite.snippet, subject, ...(fallback ? { fallback } : {}) };

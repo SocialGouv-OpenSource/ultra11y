@@ -184,6 +184,58 @@ describe("the gates read the report and its annex together", () => {
       expect(read(foreign)).toThrow(/is another document/);
   });
 
+  it("refuses the annex of another report that bears the same name and the same counts", async () => {
+    const of = (home: string, selectorHint: string): AuditResult => {
+      const r = runAudit({ inputs: [`${FIX}non-conforming/bad.html`] });
+      for (const f of [...r.findings, ...r.criteria.flatMap((c) => c.findings)]) Object.assign(f, { file: `src/${home}.html`, selectorHint });
+      return r;
+    };
+    const [a, b] = [of("home", "head"), of("shop", "title")].map((r) => ({ audit: r, ...renderPackReportDocuments(r, loadPack("rgaa"), "en") }));
+    expect(b!.annexFile).toBe(a!.annexFile);
+    const other = /annex.* is not the one this report was written with/;
+    // Apart, joined by the gates, and joined beforehand.
+    expect(() => withReportAnnexes(a!.report, "/r/rgaa.md", () => b!.annex)).toThrow(other);
+    const joined = joinReportDocuments(a!.report, b!.annex);
+    expect(() => withReportAnnexes(joined, "/r/rgaa.md", () => "")).toThrow(other);
+    for (const opts of [{ audit: a!.audit }, {}]) expect(checkReport(joined, "rgaa", "en", opts).issues).toEqual([expect.stringMatching(other)]);
+    expect(checkReport(joined, "rgaa", "fr").issues).toContainEqual(expect.stringMatching(/annexe.* n'est pas celle avec laquelle ce rapport a été écrit/));
+    const out = mkdtempSync(join(tmpdir(), "ultra11y-swap-"));
+    const { path, annexPath } = writeReportFiles(a!.audit, { out, lang: "en", standard: "rgaa" });
+    writeFileSync(annexPath, b!.annex);
+    for (const cmd of ["check", "verify"]) expect(await main([cmd, "--report", path, "--standard", "rgaa", "--out", out])).not.toBe(0);
+  });
+
+  it("reads the same annex whatever the end of its lines", () => {
+    const { report, annex } = renderPackReportDocuments(audit, loadPack("rgaa"), "fr");
+    const crlf = (text: string) => text.replaceAll("\n", "\r\n");
+    for (const [r, x] of [
+      [report, crlf(annex)],
+      [crlf(report), crlf(annex)],
+      [report, `\uFEFF${annex}\n\n`],
+      [report, annex.trimEnd()],
+    ] as const) {
+      const joined = withReportAnnexes(r, "/r/rgaa.md", () => x);
+      expect(withReportAnnexes(joined, "/r/rgaa.md", () => "")).toBe(joined);
+      expect(withReportAnnexes(crlf(joined.replaceAll("\r\n", "\n")), "/r/rgaa.md", () => "")).toBeTruthy();
+    }
+    const changed = annex.replace("bad.html", "good.html");
+    expect(changed).not.toBe(annex);
+    expect(() => withReportAnnexes(report, "/r/rgaa.md", () => changed)).toThrow(/changed since|is not the one/);
+  });
+
+  it("says what it cannot verify of a report written without the digest of its annex", () => {
+    const { report, annex, annexFile } = renderPackReportDocuments(audit, loadPack("rgaa"), "fr");
+    const before = report.replace(/^<!-- ultra11y:sealed-annex .*\n\n?/m, "");
+    expect(before).not.toBe(report);
+    const joined = joinReportDocuments(before, annex);
+    expect(checkReport(joined, "rgaa", "fr", { audit }).issues).toEqual([expect.stringContaining("rien ne prouve")]);
+    expect(checkReport(joined, "rgaa", "en").issues).toContainEqual(expect.stringContaining("nothing proves"));
+    expect(() => withReportAnnexes(before, "/r/rgaa.md", () => annex)).toThrow(new RegExp(`no digest.*nothing proves that ${annexFile}`));
+    // The digest of the report is the one that counts, never one the annex would bring.
+    const own = annex.replace("\n", `\n${/^<!-- ultra11y:sealed-annex .*$/m.exec(report)![0]}\n`);
+    expect(() => withReportAnnexes(before, "/r/rgaa.md", () => own)).toThrow(/nothing proves/);
+  });
+
   it("reconciles what the report announces with an annex cut short, whatever is left of it", () => {
     const { report, annex } = renderPackReportDocuments(audit, loadPack("rgaa"), "fr");
     const marker = annex.slice(0, annex.indexOf("\n"));
