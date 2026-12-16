@@ -30,6 +30,7 @@ import {
 } from "../scripts/judgment-eval.mjs";
 import {
   type FrozenAnswers,
+  harnessJudge,
   type JudgeDecisions,
   type Judge,
   judgeEnv,
@@ -1145,6 +1146,13 @@ describe("a paid run, on a harness that calls no model (tests/fixtures/judgment-
       : [];
     return { code, text: lines.join("\n"), out, calls };
   };
+
+  it("hands a prompt larger than any pipe whole, to a program that only starts to read it later", () => {
+    const prompt = "é".repeat(1_500_000);
+    const script = 'setTimeout(() => console.log(require("fs").fstatSync(0).isFile(), require("fs").readFileSync(0).length), 300)';
+    const answer = harnessJudge({ command: [process.execPath, "-e", script], timeoutMs: 30_000 })({ prompt, root: tmpdir(), env: process.env });
+    expect(answer).toEqual({ stdout: `true ${Buffer.byteLength(prompt)}\n` });
+  });
 
   it("starts it for every batch of three passes, records what it says of itself, and no secret", async () => {
     const { code, text, out, calls } = paid("--model m --cost 0 --api-key value-of-the-key", ["--provider", "nobody"]);

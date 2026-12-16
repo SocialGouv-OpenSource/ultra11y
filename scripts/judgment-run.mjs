@@ -16,7 +16,7 @@
 // jail the harness: give it one that only reads its working directory (CONTRIBUTING.md).
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -281,17 +281,27 @@ export function readAnswer(stdout) {
 
 /** A judge that runs a real harness: the prompt on its standard input, its answer on its output.
  *  Out of time, it is killed, whatever it does of a polite signal, and so is what it started: a
- *  wrapper gone alone would leave its model call running, and paid for. */
+ *  wrapper gone alone would leave its model call running, and paid for.
+ *  Its standard input is a file, not a pipe: on macOS, Node has been seen never to close that pipe,
+ *  and the harness then waits for the end of its prompt until the time limit. */
 export function harnessJudge({ command, timeoutMs }) {
   return ({ prompt, root, env }) => {
-    const r = spawnSync(command[0], command.slice(1), { cwd: root, env: { ...env, PWD: root }, input: prompt, encoding: "utf8", timeout: timeoutMs, maxBuffer: 1 << 28, killSignal: "SIGKILL", detached: true });
+    const dir = mkdtempSync(join(tmpdir(), "ultra11y-prompt-"));
+    writeFileSync(join(dir, "prompt.md"), prompt, { mode: 0o600 });
+    const input = openSync(join(dir, "prompt.md"), "r");
+    let r;
+    try {
+      r = spawnSync(command[0], command.slice(1), { cwd: root, env: { ...env, PWD: root }, stdio: [input, "pipe", "pipe"], encoding: "utf8", timeout: timeoutMs, maxBuffer: 1 << 28, killSignal: "SIGKILL", detached: true });
+    } finally {
+      closeSync(input);
+      rmSync(dir, { recursive: true, force: true });
+    }
     if (r.error?.code === "ETIMEDOUT")
       try {
         process.kill(-r.pid, "SIGKILL");
       } catch {
         /* it left nothing behind */
       }
-    // One that ends without reading its prompt breaks the pipe: how it ended says more.
     const failure = typeof r.status === "number" ? r.status && `exit ${r.status}` : (r.error?.code ?? `killed by ${r.signal}`);
     return { stdout: r.stdout ?? "", ...(failure ? { failure, stderr: r.stderr ?? "" } : {}) };
   };
