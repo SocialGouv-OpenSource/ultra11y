@@ -1,5 +1,5 @@
 {
-  "evidence": "sha256:2f20a66cc28d7eb6e74c90b453542c24f573bbb6b678f63f6043fd1c8042bd71",
+  "evidence": "sha256:52437a2e3383dfda9d2b1e07d9f2c59dd8fc0aa81ff670ddd02e5424b1a4506b",
   "v": 1,
   "page": "donnees-01-click-css-point-data-valeur-180",
   "url": "http://tilleuls.test/a/donnees.html",
@@ -13,11 +13,11 @@
     "width": 1280,
     "height": 720
   },
-  "capturedAt": "2026-12-15T19:09:57.242Z",
+  "capturedAt": "2026-12-16T02:58:43.617Z",
   "runner": "journey",
   "artefacts": {
     "meta.json": {
-      "sha256": "9e461a18c6382c4a52b00e8840b95b8d365443e597e194ff9240dd5f059ff629",
+      "sha256": "d65c420b84776be16d5da752b60c1054b1e3be77c060517ab1cd75f8594d7874",
       "bytes": 441
     },
     "dom.html": {
@@ -25,8 +25,8 @@
       "bytes": 4048
     },
     "styles.json": {
-      "sha256": "a48dd0995c0a1438e7f9e30c72e04fc26e06ecae8e52afbd855394d4b0ecedf2",
-      "bytes": 64188
+      "sha256": "6796121da3c801ff37e4b614217f635d7d7e78a3f5151b71c7a8e4067ec9266c",
+      "bytes": 87741
     },
     "boxes.json": {
       "sha256": "0ff3f839eb94fb9bddd3e0552835ce185e048da756417a09e1b65a5afaf35f7f",
@@ -49,15 +49,15 @@
       "bytes": 8756
     },
     "probes.json": {
-      "sha256": "4f7d8b6384181a2b6ce47db758fe3c58f382c9a193beaddbc0183c7333bae8ff",
-      "bytes": 214
+      "sha256": "32d51af3495ac945510309dd581f848e02f7d89d46c82c88c3a2fde90a62e29e",
+      "bytes": 1985
     },
     "axe.json": {
-      "sha256": "b4ff5c765e6da519053133391cf182ce3d91daa8fd9e2f190b58af9b821b6ab2",
-      "bytes": 98
+      "sha256": "65ad487d3f5d6779315010a90a73da49cb9ec30915a3eea9b4d2dd2bb6288ef0",
+      "bytes": 613
     },
     "scripts.json": {
-      "sha256": "ed9c580ee69c3821dc8321df73448cc11b3d5e53a23ee755e42bbf55ccea8be2",
+      "sha256": "282c022da3c9b1ec31829f486db4d25464a4260485b74236a6d1f842ca0fee6a",
       "bytes": 2046
     }
   }

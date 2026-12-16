@@ -1,5 +1,5 @@
 {
-  "evidence": "sha256:bf22edd3d15d471b1182c5b2ce232cfe9eb735a095e2456d3aad1becbb0ee759",
+  "evidence": "sha256:0abd8d2dd15e0ac62089836bd06f421090be0abb3cad9719f655aa8d8f73a357",
   "v": 1,
   "page": "recherche-02-click-css-nouveaute",
   "url": "http://tilleuls.test/b/resultats.html",
@@ -13,11 +13,11 @@
     "width": 1280,
     "height": 720
   },
-  "capturedAt": "2026-12-15T19:11:22.901Z",
+  "capturedAt": "2026-12-16T03:00:43.093Z",
   "runner": "journey",
   "artefacts": {
     "meta.json": {
-      "sha256": "3c43fcc499cdec7e31eb4d1bba6d2e8b060bbc832496fd9139dd42c265585a5f",
+      "sha256": "14d8701b1e389ab6a4a42d5f1cbe812dbf18a1429e8c2b0b3618f1547d0251e8",
       "bytes": 420
     },
     "dom.html": {
@@ -25,8 +25,8 @@
       "bytes": 3469
     },
     "styles.json": {
-      "sha256": "6bfbe03f3fea28d0a97e9f0e81e09dcb8804c1e51e2a32f24885c51ef06f327a",
-      "bytes": 62436
+      "sha256": "ad325d0517ff2e44e6b818684a719de86ddd07bade40f6638cd06bd1a7d92392",
+      "bytes": 85226
     },
     "boxes.json": {
       "sha256": "353bdd2ab317ad290deee6babfe5f34c5c492605bf056d94b04cb852f31b0b15",
@@ -49,16 +49,16 @@
       "bytes": 8680
     },
     "probes.json": {
-      "sha256": "09b132b9fdf269c17def29af705a1cb199de557aa4229af6566acbc1bba47edc",
-      "bytes": 646
+      "sha256": "6ed73f066a8f733d3fad1ee12b2f0041de71d24e4cff6065051ed0c382494250",
+      "bytes": 4132
     },
     "axe.json": {
       "sha256": "16b576e6eb6fe2c47937019d423b3a883350cf3282392e8f7e2ed48351db6063",
       "bytes": 741
     },
     "scripts.json": {
-      "sha256": "e8254312f4c305c69a245a71011c5fb23be8c1292dfaf4eb7cdbd47f31055825",
-      "bytes": 985
+      "sha256": "96a9ade362cee38ea96d97792b1fea36bc668684f552bd72a0fd334a8020af41",
+      "bytes": 1146
     }
   }
 }

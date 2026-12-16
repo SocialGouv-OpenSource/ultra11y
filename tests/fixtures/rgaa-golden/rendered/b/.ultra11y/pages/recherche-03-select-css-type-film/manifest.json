@@ -1,5 +1,5 @@
 {
-  "evidence": "sha256:a878bd451f235008d7e3ab6b7af3b8a145a122a7c1cd613b3a58d85c694efc71",
+  "evidence": "sha256:37a640141baa4b9fa7dbc230b0f5b2a80f8f798e5c833814ec0a183f95b86088",
   "v": 1,
   "page": "recherche-03-select-css-type-film",
   "url": "http://tilleuls.test/b/resultats.html?type=Film",
@@ -13,11 +13,11 @@
     "width": 1280,
     "height": 720
   },
-  "capturedAt": "2026-12-15T19:11:25.393Z",
+  "capturedAt": "2026-12-16T03:00:46.997Z",
   "runner": "journey",
   "artefacts": {
     "meta.json": {
-      "sha256": "c3a16fbff40f05d8f1bd51e54e5c2f4b6e897a347226cd5fe4c2a15e3976baa7",
+      "sha256": "defb83cda6f935eba48c73bf5e42c26b4e5f23592fc721e30b4c71a4d7c7e04e",
       "bytes": 439
     },
     "dom.html": {
@@ -25,8 +25,8 @@
       "bytes": 3231
     },
     "styles.json": {
-      "sha256": "363749a11c8effc978ba36847ce19b22d56be610bb903bafbe143f82d7805558",
-      "bytes": 57960
+      "sha256": "a4c8bc2768c5ea8a0255618f7eccb02b2a7a2b78bc65e6d2e979f066ddfec2c0",
+      "bytes": 79120
     },
     "boxes.json": {
       "sha256": "84026a6e52971c0f7b734317b1e2a43836a78b00faea1a491cc81602dad0d6be",
@@ -49,16 +49,16 @@
       "bytes": 8680
     },
     "probes.json": {
-      "sha256": "4f7d8b6384181a2b6ce47db758fe3c58f382c9a193beaddbc0183c7333bae8ff",
-      "bytes": 214
+      "sha256": "978db0431575e40e78a7f0cffdda04a3661224b4ac63f8f16fd8a90f1728c550",
+      "bytes": 1761
     },
     "axe.json": {
       "sha256": "16b576e6eb6fe2c47937019d423b3a883350cf3282392e8f7e2ed48351db6063",
       "bytes": 741
     },
     "scripts.json": {
-      "sha256": "696facfb4d925fa1965ef147b6889573afde8803e43c7fd4bba26970c3634dc2",
-      "bytes": 976
+      "sha256": "16bd6b3945c7656c808aec4af723bb592e53f143f80558722f3071716eff1ae3",
+      "bytes": 1137
     }
   }
 }

@@ -132,10 +132,6 @@ const UNPLANNED_11_13 =
  *  `trap <case> <outcome>` and `chain <case>` for the trap catalogue.
  *  An entry that stops happening fails the last test below, so this list can only shrink. */
 const KNOWN_GAPS = new Map<string, string>([
-  ...["accueil", "accueil-consentement", "accueil-suivante"].map((s): [string, string] => [
-    `b ${s} 12.8 open`,
-    "#253: reported once the capture records where Tab stopped, which these frozen captures predate (tests/inactive-focus.e2e.test.ts replays them)",
-  ]),
   [
     "b resultats-ajout 12.8 open",
     "#255: the insertion drawn first and reached last is handed to the judge: 12.8.1 accepts an order other than the reading one, so no rule decides",
@@ -152,15 +148,10 @@ const KNOWN_GAPS = new Map<string, string>([
   ["trap 11.13-purpose-unknown-token left-open", `${UNPLANNED_11_13} (the unknown token)`],
   ["trap 11.13-purpose-wrong-token left-open", `${UNPLANNED_11_13} (a token that is valid for another field)`],
   ["trap 12.8-positive-tabindex left-open", "#255: only a candidate for the judge, for the same reason"],
-  ["trap 12.8-links-out-of-frame left-open", "#253: same captures: without a measured focus, the links are only handed to the judge"],
   ["trap 12.8-insertion-out-of-order left-open", "#255: the inserted result reaches the judge, whose question it is: no rule decides"],
   [
     "trap 11.9-submit-with-vague-name defect-missed",
     "#249: the mismatch with the visible text closes the criterion, and the vague name itself is never raised",
-  ],
-  [
-    "trap 3.2-text-under-threshold defect-missed",
-    "#264: the truth (#273, to review) counts the text of the three slides in every state; the engine charges the one this state draws and sets aside the two out of the frame (#252)",
   ],
 ]);
 

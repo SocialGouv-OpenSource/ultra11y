@@ -42,6 +42,36 @@
           ],
           "keyboard": "focus",
           "page": "accueil-01-click-css-accepter",
+          "contexts": [
+            {
+              "journey": "accueil",
+              "step": 1,
+              "action": "activation",
+              "by": "click css #accepter",
+              "selector": "button#accepter",
+              "name": "button \"Accepter les cookies\"",
+              "before": {
+                "url": "http://tilleuls.test/b/index.html",
+                "title": "Accueil — Médiathèque des Tilleuls",
+                "focus": "button \"Accepter les cookies\""
+              },
+              "after": {
+                "url": "http://tilleuls.test/b/index.html",
+                "title": "Accueil — Médiathèque des Tilleuls",
+                "focus": "<body>"
+              },
+              "content": "p#message",
+              "with": "keyboard",
+              "messages": [
+                {
+                  "selector": "p#message",
+                  "text": "Vos choix ont été enregistrés.",
+                  "at": 1,
+                  "exposed": true
+                }
+              ]
+            }
+          ],
           "observed": [
             "live-region"
           ]
@@ -92,7 +122,76 @@
             "button \"Ouvrir la recherche\""
           ],
           "keyboard": "focus",
-          "page": "accueil-03-click-css-ouvrir-recherche"
+          "dialogs": [
+            {
+              "journey": "accueil",
+              "step": 3,
+              "selector": "dialog#fenetre",
+              "name": "dialog \"Recherche dans le catalogue\"",
+              "modal": "native",
+              "event": "opened",
+              "from": "button \"Ouvrir la recherche\"",
+              "focus": "textbox",
+              "kept": true,
+              "by": "click css #ouvrir-recherche",
+              "tab": {
+                "forward": [
+                  "button \"Rechercher\"",
+                  "button \"Fermer\"",
+                  "<body>",
+                  "textbox"
+                ],
+                "backward": [
+                  "<body>",
+                  "button \"Fermer\"",
+                  "button \"Rechercher\"",
+                  "textbox"
+                ]
+              }
+            }
+          ],
+          "page": "accueil-03-click-css-ouvrir-recherche",
+          "contexts": [
+            {
+              "journey": "accueil",
+              "step": 3,
+              "action": "activation",
+              "by": "click css #ouvrir-recherche",
+              "selector": "button#ouvrir-recherche",
+              "name": "button \"Ouvrir la recherche\"",
+              "before": {
+                "url": "http://tilleuls.test/b/index.html",
+                "title": "Accueil — Médiathèque des Tilleuls",
+                "focus": "button \"Ouvrir la recherche\""
+              },
+              "after": {
+                "url": "http://tilleuls.test/b/index.html",
+                "title": "Accueil — Médiathèque des Tilleuls",
+                "focus": "textbox"
+              },
+              "dialog": "dialog \"Recherche dans le catalogue\"",
+              "content": "dialog#fenetre",
+              "with": "keyboard",
+              "form": {
+                "selector": "header#entete",
+                "fields": [
+                  {
+                    "selector": "input#q",
+                    "name": "Rechercher un document",
+                    "kind": "search",
+                    "empty": true
+                  },
+                  {
+                    "selector": "input#q-fenetre",
+                    "name": "input#q-fenetre",
+                    "kind": "search",
+                    "empty": true,
+                    "focused": true
+                  }
+                ]
+              }
+            }
+          ]
         },
         {
           "n": 4,
@@ -104,7 +203,47 @@
             "button \"Fermer\""
           ],
           "keyboard": "focus",
-          "page": "accueil-04-click-css-fermer-recherche"
+          "dialogs": [
+            {
+              "journey": "accueil",
+              "step": 4,
+              "selector": "dialog#fenetre",
+              "name": "dialog \"Recherche dans le catalogue\"",
+              "modal": "native",
+              "event": "closed",
+              "from": "button \"Fermer\"",
+              "focus": "button \"Ouvrir la recherche\"",
+              "kept": true,
+              "by": "click css #fermer-recherche"
+            }
+          ],
+          "page": "accueil-04-click-css-fermer-recherche",
+          "contexts": [
+            {
+              "journey": "accueil",
+              "step": 4,
+              "action": "activation",
+              "by": "click css #fermer-recherche",
+              "selector": "button#fermer-recherche",
+              "name": "button \"Fermer\"",
+              "before": {
+                "url": "http://tilleuls.test/b/index.html",
+                "title": "Accueil — Médiathèque des Tilleuls",
+                "focus": "button \"Fermer\""
+              },
+              "after": {
+                "url": "http://tilleuls.test/b/index.html",
+                "title": "Accueil — Médiathèque des Tilleuls",
+                "focus": "button \"Ouvrir la recherche\""
+              },
+              "content": "dialog#fenetre",
+              "with": "keyboard",
+              "form": {
+                "selector": "dialog#fenetre",
+                "fields": []
+              }
+            }
+          ]
         }
       ]
     },
@@ -127,6 +266,36 @@
           "label": "click css .point[data-valeur=\"180\"]",
           "status": "done",
           "page": "donnees-01-click-css-point-data-valeur-180",
+          "contexts": [
+            {
+              "journey": "donnees",
+              "step": 1,
+              "action": "activation",
+              "by": "click css .point[data-valeur=\"180\"]",
+              "selector": "g:nth-of-type(2)",
+              "name": "g",
+              "before": {
+                "url": "http://tilleuls.test/b/donnees.html",
+                "title": "Statistiques de prêts — Médiathèque des Tilleuls",
+                "focus": "<body>"
+              },
+              "after": {
+                "url": "http://tilleuls.test/b/donnees.html",
+                "title": "Statistiques de prêts — Médiathèque des Tilleuls",
+                "focus": "main \"Prêts de documents par trimestre Ce graphique présente le no\""
+              },
+              "content": "p#valeur",
+              "with": "pointer",
+              "messages": [
+                {
+                  "selector": "p#valeur",
+                  "text": "180 prêts",
+                  "at": 27,
+                  "exposed": true
+                }
+              ]
+            }
+          ],
           "observed": [
             "live-region"
           ]
@@ -166,6 +335,73 @@
           "label": "click css #envoyer",
           "status": "done",
           "page": "inscription-03-click-css-envoyer",
+          "contexts": [
+            {
+              "journey": "inscription",
+              "step": 3,
+              "action": "activation",
+              "by": "click css #envoyer",
+              "selector": "button#envoyer",
+              "name": "button \"Bouton\"",
+              "before": {
+                "url": "http://tilleuls.test/b/inscription.html",
+                "title": "Inscription aux ateliers — Médiathèque des Tilleuls",
+                "focus": "textbox \"Date de naissance\""
+              },
+              "after": {
+                "url": "http://tilleuls.test/b/inscription.html",
+                "title": "Inscription aux ateliers — Médiathèque des Tilleuls",
+                "focus": "button \"Bouton\""
+              },
+              "content": "p#bilan",
+              "with": "pointer",
+              "messages": [
+                {
+                  "selector": "p#bilan",
+                  "text": "Échec de l’envoi",
+                  "at": 21,
+                  "exposed": true
+                }
+              ],
+              "form": {
+                "selector": "form#inscription",
+                "fields": [
+                  {
+                    "selector": "input#nom",
+                    "name": "Nom",
+                    "kind": "text",
+                    "required": "attribute",
+                    "empty": true,
+                    "breaks": "valueMissing"
+                  },
+                  {
+                    "selector": "input#courriel",
+                    "name": "Adresse électronique",
+                    "kind": "email",
+                    "required": "attribute",
+                    "format": "type=\"email\"",
+                    "breaks": "typeMismatch"
+                  },
+                  {
+                    "selector": "input#naissance",
+                    "name": "Date de naissance",
+                    "kind": "text"
+                  },
+                  {
+                    "selector": "select#atelier",
+                    "name": "Atelier souhaité",
+                    "kind": "select"
+                  }
+                ],
+                "errors": [
+                  {
+                    "selector": "p#bilan",
+                    "text": "Échec de l’envoi"
+                  }
+                ]
+              }
+            }
+          ],
           "observed": [
             "live-region"
           ]
@@ -197,6 +433,70 @@
           "label": "click css #envoyer",
           "status": "done",
           "page": "inscription-07-click-css-envoyer",
+          "contexts": [
+            {
+              "journey": "inscription",
+              "step": 7,
+              "action": "activation",
+              "by": "click css #envoyer",
+              "selector": "button#envoyer",
+              "name": "button \"Bouton\"",
+              "before": {
+                "url": "http://tilleuls.test/b/inscription.html",
+                "title": "Inscription aux ateliers — Médiathèque des Tilleuls",
+                "focus": "textbox \"Date de naissance\""
+              },
+              "after": {
+                "url": "http://tilleuls.test/b/inscription.html",
+                "title": "Inscription aux ateliers — Médiathèque des Tilleuls",
+                "focus": "button \"Bouton\""
+              },
+              "content": "main#contenu",
+              "with": "pointer",
+              "messages": [
+                {
+                  "selector": "p#confirmation",
+                  "text": "Votre inscription a bien été enregistrée, un courriel de confirmation vous parviendra d’ici quelques minutes.",
+                  "at": 24,
+                  "exposed": true
+                }
+              ],
+              "form": {
+                "selector": "form#inscription",
+                "fields": [
+                  {
+                    "selector": "input#nom",
+                    "name": "Nom",
+                    "kind": "text",
+                    "required": "attribute"
+                  },
+                  {
+                    "selector": "input#courriel",
+                    "name": "Adresse électronique",
+                    "kind": "email",
+                    "required": "attribute",
+                    "format": "type=\"email\""
+                  },
+                  {
+                    "selector": "input#naissance",
+                    "name": "Date de naissance",
+                    "kind": "text"
+                  },
+                  {
+                    "selector": "select#atelier",
+                    "name": "Atelier souhaité",
+                    "kind": "select"
+                  }
+                ],
+                "errors": [
+                  {
+                    "selector": "p#confirmation",
+                    "text": "Votre inscription a bien été enregistrée, un courriel de confirmation vous parviendra d’ici quelques minutes."
+                  }
+                ]
+              }
+            }
+          ],
           "observed": [
             "live-region"
           ]
@@ -222,6 +522,60 @@
           "label": "click css #trier",
           "status": "done",
           "page": "recherche-01-click-css-trier",
+          "contexts": [
+            {
+              "journey": "recherche",
+              "step": 1,
+              "action": "activation",
+              "by": "click css #trier",
+              "selector": "button#trier",
+              "name": "button \"Trier par titre\"",
+              "before": {
+                "url": "http://tilleuls.test/b/resultats.html",
+                "title": "Catalogue — Médiathèque des Tilleuls",
+                "focus": "<body>"
+              },
+              "after": {
+                "url": "http://tilleuls.test/b/resultats.html",
+                "title": "Catalogue — Médiathèque des Tilleuls",
+                "focus": "button \"Trier par titre\""
+              },
+              "content": "main#contenu",
+              "with": "pointer",
+              "messages": [
+                {
+                  "selector": "ul#liste > li:nth-of-type(1)",
+                  "text": "Histoires du soir pour les petits Livre",
+                  "at": 29,
+                  "exposed": true
+                },
+                {
+                  "selector": "ul#liste > li:nth-of-type(2)",
+                  "text": "Initiation à l’enluminure Atelier",
+                  "at": 29,
+                  "exposed": true
+                },
+                {
+                  "selector": "ul#liste > li:nth-of-type(3)",
+                  "text": "Les Rives de Valombre Livre",
+                  "at": 29,
+                  "exposed": true
+                },
+                {
+                  "selector": "ul#liste > li:nth-of-type(4)",
+                  "text": "Lumière sur nos campagnes Film",
+                  "at": 29,
+                  "exposed": true
+                },
+                {
+                  "selector": "p#message",
+                  "text": "Résultats triés par titre.",
+                  "at": 29,
+                  "exposed": true
+                }
+              ]
+            }
+          ],
           "observed": [
             "live-region"
           ]
@@ -232,6 +586,36 @@
           "label": "click css #nouveaute",
           "status": "done",
           "page": "recherche-02-click-css-nouveaute",
+          "contexts": [
+            {
+              "journey": "recherche",
+              "step": 2,
+              "action": "activation",
+              "by": "click css #nouveaute",
+              "selector": "button#nouveaute",
+              "name": "button \"Afficher la dernière nouveauté\"",
+              "before": {
+                "url": "http://tilleuls.test/b/resultats.html",
+                "title": "Catalogue — Médiathèque des Tilleuls",
+                "focus": "button \"Trier par titre\""
+              },
+              "after": {
+                "url": "http://tilleuls.test/b/resultats.html",
+                "title": "Catalogue — Médiathèque des Tilleuls",
+                "focus": "<body>"
+              },
+              "content": "ul#liste",
+              "with": "pointer",
+              "messages": [
+                {
+                  "selector": "li#ajout",
+                  "text": "Les Horloges de Valombre Livre",
+                  "at": 21,
+                  "exposed": true
+                }
+              ]
+            }
+          ],
           "observed": [
             "live-region"
           ]
@@ -241,14 +625,90 @@
           "action": "select",
           "label": "select css #type = \"Film\"",
           "status": "done",
-          "page": "recherche-03-select-css-type-film"
+          "page": "recherche-03-select-css-type-film",
+          "contexts": [
+            {
+              "journey": "recherche",
+              "step": 3,
+              "action": "selection",
+              "by": "select css #type = \"Film\"",
+              "selector": "select#type",
+              "name": "combobox \"Filtrer par type\"",
+              "before": {
+                "url": "http://tilleuls.test/b/resultats.html",
+                "title": "Catalogue — Médiathèque des Tilleuls",
+                "focus": "combobox \"Filtrer par type\""
+              },
+              "after": {
+                "url": "http://tilleuls.test/b/resultats.html?type=Film",
+                "title": "Catalogue — Médiathèque des Tilleuls",
+                "focus": "<body>"
+              },
+              "loaded": true,
+              "with": "pointer"
+            }
+          ],
+          "observed": [
+            "context-on-input"
+          ]
         },
         {
           "n": 4,
           "action": "click",
           "label": "click css #appliquer",
           "status": "done",
-          "page": "recherche-04-click-css-appliquer"
+          "page": "recherche-04-click-css-appliquer",
+          "contexts": [
+            {
+              "journey": "recherche",
+              "step": 4,
+              "action": "activation",
+              "by": "click css #appliquer",
+              "selector": "button#appliquer",
+              "name": "button \"Appliquer\"",
+              "before": {
+                "url": "http://tilleuls.test/b/resultats.html?type=Film",
+                "title": "Catalogue — Médiathèque des Tilleuls",
+                "focus": "<body>"
+              },
+              "after": {
+                "url": "http://tilleuls.test/b/resultats.html?type=Film",
+                "title": "Catalogue — Médiathèque des Tilleuls",
+                "focus": "<body>"
+              },
+              "loaded": true,
+              "with": "pointer"
+            },
+            {
+              "journey": "recherche",
+              "step": 4,
+              "action": "activation",
+              "by": "click css #appliquer",
+              "selector": "button#appliquer",
+              "name": "button \"Appliquer\"",
+              "before": {
+                "url": "http://tilleuls.test/b/resultats.html?type=Film",
+                "title": "Catalogue — Médiathèque des Tilleuls",
+                "focus": "<body>"
+              },
+              "after": {
+                "url": "http://tilleuls.test/b/resultats.html?type=Film",
+                "title": "Catalogue — Médiathèque des Tilleuls",
+                "focus": "<body>"
+              },
+              "with": "pointer",
+              "form": {
+                "selector": "form#filtre",
+                "fields": [
+                  {
+                    "selector": "select#type",
+                    "name": "Filtrer par type",
+                    "kind": "select"
+                  }
+                ]
+              }
+            }
+          ]
         }
       ]
     }
