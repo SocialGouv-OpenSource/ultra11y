@@ -63,7 +63,8 @@ Ce qui part sans rien déclarer :
   les deux méthodes en sont une : un POST, un PATCH ou un DELETE qui se dit GET est retenu ;
 - **une recherche** (formulaire dans une zone `search`, ou dont le seul texte à saisir est de type
   `search` : tous ses champs comptent, masqués, désactivés, rattachés par `form=` ou placés dans un
-  composant) : le POST vers l’adresse du formulaire, ou vers une adresse qui finit par `search`, `suggest`,
+  composant ; mais le champ de recherche doit être le sien : celui d’un autre formulaire, placé dans
+  celui-ci, n’en fait pas une recherche) : le POST vers l’adresse du formulaire, ou vers une adresse qui finit par `search`, `suggest`,
   `autocomplete`, `recherche` ou l’équivalent d’un moteur connu ;
 - **la réponse au gestionnaire de consentement**, quand l’étape déclare `consent` : le POST du formulaire
   du bandeau, ou vers une adresse qui parle de consentement (`consent`, `cookie`, `privacy`, `gdpr`,
@@ -94,6 +95,14 @@ piège clavier sur l’anneau, survol), et ces observations de parcours :
 | Du texte qui apparaît hors de toute région live après une action | 4.1.3 (mineur) | 7.5 |
 | Prendre le focus change de page, ouvre une fenêtre ou envoie le focus ailleurs, sans avertissement à proximité | 3.2.1 | 7.4 |
 | Saisir ou choisir une valeur a le même effet, sans avertissement à proximité | 3.2.2 | 7.4 |
+
+Un constat est rangé sur la page où il a été fait. Quand l’action amène une autre page (chargée, ou
+dessinée par un script sous une autre adresse), ce qui a été observé avant elle (contrôle hors
+d’atteinte, piège, message, erreur) est sur l’état précédent, pas sur la page d’arrivée.
+
+Rejouer un parcours retire d’abord les états de son rejeu précédent, et seulement les fichiers que le
+moteur écrit : une note posée à côté reste. Si le rejeu ne peut pas démarrer (pas de `--base-url`,
+session absente), ces états sont retirés quand même, et l’annexe le dit.
 
 Les arrêts de Tab sont enregistrés dans l’ordre, à chaque étape, dans `probes.json` (`tabStops`) : on
 compare ainsi l’ordre de tabulation avant et après un changement de diapositive. `dynamic.md` dit ce
@@ -217,7 +226,9 @@ qui reste affichée pendant qu’on corrige les champs n’est pas comptée une 
 | 11.11.1, 11.11.2 | une valeur refusée ; un champ vide suffit si aucun champ n’attend de format |
 
 Chaque formulaire de la page qui peut refuser une saisie doit l’avoir fait une fois : sinon les deux
-critères restent ouverts, et le refus nomme le formulaire. Le juge et l’annexe H listent les scénarios
+critères restent ouverts, et le refus nomme le formulaire. Un formulaire répond des champs qui lui
+appartiennent, y compris ceux que `form=` lui rattache. Seule une recherche, au sens ci-dessus, est
+dispensée : un formulaire qui a un champ de recherche et d’autres champs à remplir ne l’est pas. Le juge et l’annexe H listent les scénarios
 joués et non joués. Un service en panne, une requête retenue ou sans réponse ne sont jamais des
 non-conformités.
 

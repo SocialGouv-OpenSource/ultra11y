@@ -41,6 +41,7 @@
 // WHAT IT DOES NOT SAY. `clip-path`, a mask, a text-indent or another element painted on top are
 // not recorded: `visual: "yes"` means laid out and not hidden by anything the capture holds.
 import { type Doc, type El, ancestors, attr, hasAttr } from "./parse/html.js";
+import { pageAddress } from "./same-page.js";
 import type { BoxEntry } from "./types.js";
 
 export type Exposed = "yes" | "no" | "unknown";
@@ -306,8 +307,8 @@ export function awaitsAnotherState(el: El, doc: Doc): boolean {
 
 // ---- one element across the states of a page -----------------------------------------------
 
-/** The page a capture is a state of: its address, without the fragment. */
-export const pageAddressOf = (doc: Doc): string => doc.capture?.url?.split("#")[0] || doc.file;
+/** The page a capture is a state of: its address, without the place in it. `#/a` and `#/b` are two pages. */
+export const pageAddressOf = (doc: Doc): string => pageAddress(doc.capture?.url ?? "") || doc.file;
 
 /** What identifies an element from one capture of a page to another, where its ordinal moves: its
  *  id, else the attributes a state does not change and its own text. */

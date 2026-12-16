@@ -27,7 +27,8 @@ import { isOperated, reactiveFields } from "./context-change.js";
 import { journeyScopeFor, listJourneyFiles } from "./journey.js";
 import { isShownIn, wordsOf } from "./exposure.js";
 import { type Doc, type El, attr, parseHtml, textContent } from "./parse/html.js";
-import { pageAddress, pageAt } from "./page-ids.js";
+import { pageAt } from "./page-ids.js";
+import { pageAddress } from "./same-page.js";
 import { matchSample, pagesOf } from "./pages.js";
 import { renderedRulesFor } from "./rules/rendered.js";
 import { type Graphic, triedOn, unexplored } from "./graphics.js";
@@ -47,6 +48,7 @@ import {
   asScriptsDigest,
   attachSignals,
   evidenceId,
+  holdsSnapshot,
   asMedia,
   asSr,
   type Generation,
@@ -386,7 +388,7 @@ const overall = (entries: CollectionEntry[]): CollectionStatus => {
 function snapshotIds(root: string): string[] {
   try {
     return readdirSync(join(root, PAGES_DIR), { withFileTypes: true })
-      .filter((d) => d.isDirectory())
+      .filter((d) => d.isDirectory() && holdsSnapshot(join(root, PAGES_DIR, d.name)))
       .map((d) => d.name)
       .sort();
   } catch {

@@ -2755,10 +2755,12 @@ const __host = (n) => {
   const tree = Node.prototype.getRootNode.call(n);
   return tree instanceof ShadowRoot ? tree.host : null;
 };
+// No tree is that deep: what goes on past it answers something new each time it is asked.
+const __DEEPEST = 10000;
 function* __climb(n, up) {
   const seen = new Set();
   for (; n; n = up(n)) {
-    if (seen.has(n)) throw new Error('ultra11y: what holds <' + n.localName + '> goes round in a circle, so nothing can be measured there');
+    if (seen.has(n) || seen.size > __DEEPEST) throw new Error('ultra11y: what holds <' + n.localName + '> goes round in a circle, so nothing can be measured there');
     seen.add(n);
     yield n;
   }
@@ -2767,6 +2769,15 @@ function* __climb(n, up) {
 // parent, the host of its root.
 const __held = (n) => __parent(n) || __host(n);
 const __up = (n) => __slot(n) || __held(n);
+// And the way down: from an element into its open root, then the next one, as long as 'pick' finds in the
+// root something of its own.
+const __descend = (n, pick) => {
+  const down = (host) => { const tree = __shadow(host); const inner = tree && pick(tree); return inner && Node.prototype.getRootNode.call(inner) === tree ? inner : null; };
+  let deepest = n;
+  for (const inner of __climb(n, down)) deepest = inner;
+  return deepest;
+};
+const __focusedIn = { page: __native('Document', 'activeElement'), tree: __native('ShadowRoot', 'activeElement') };
 `;
 var OPEN_ROOTS = `${TREE}
 const __roots = (from) => {
@@ -2824,11 +2835,14 @@ const __vis = (e) => {
 const __within = (n, e) => { for (const x of __climb(n, __up)) if (x === e) return true; return false; };
 // What has the focus, through the open roots. A closed one answers with its host, and so does a
 // frame with itself: what is focused in there is out of sight, and __shut says so of a host.
-const __active = () => { let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement; return e; };
-const __shut = (e) => { try { return !e.shadowRoot && document.hasFocus() && !e.matches(':focus'); } catch { return false; } };
+const __active = () => __descend(__focusedIn.page(document), __focusedIn.tree);
+// The topmost of the elements a point is over, through the open roots: a component is not what lies on
+// top, what it shows there is.
+const __over = (x, y) => __descend(document.elementsFromPoint(x, y)[0], (tree) => tree.elementsFromPoint(x, y)[0]);
+const __shut = (e) => { try { return !__shadow(e) && document.hasFocus() && !e.matches(':focus'); } catch { return false; } };
 // Nothing to read in it, and it may hold a closed root: if Tab is pressed and it keeps the focus, the
 // focus may well be moving inside.
-const __blank = (e) => !e.shadowRoot && /-|^(article|aside|blockquote|div|footer|h[1-6]|header|main|nav|p|section|span)$/.test(e.localName) && !e.firstElementChild && !(e.textContent || '').trim();
+const __blank = (e) => !__shadow(e) && /-|^(article|aside|blockquote|div|footer|h[1-6]|header|main|nav|p|section|span)$/.test(e.localName) && !e.firstElementChild && !(e.textContent || '').trim();
 // A framework's development overlay, or something in it: not the product (#127).
 const __devTool = (e) => { for (const n of __climb(e, __up)) if (${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf(n.localName) >= 0) return true; return false; };
 // The animations of the page and of its open roots: a document only tells its own.
@@ -2854,15 +2868,17 @@ const __modal = (e) => {
   }
   return null;
 };
+// The group of a radio button: one name, in one tree, for one form owner. A button without a name is alone.
+const __grouped = (a, b) => a === b || (a.type === 'radio' && b.type === 'radio' && !!a.name && a.name === b.name && a.form === b.form && Node.prototype.getRootNode.call(a) === Node.prototype.getRootNode.call(b));
+const __group = (e) => Array.from(Node.prototype.getRootNode.call(e).querySelectorAll('input[type="radio"]')).filter((r) => __grouped(r, e));
 // What Tab can stop on inside an element. A group of radio buttons is one stop.
 const __stops = (root) => {
   const stops = 'a[href],area[href],button,input:not([type=hidden]),select,textarea,summary,iframe,audio[controls],video[controls],[contenteditable=""],[contenteditable="true"],[tabindex]';
-  const groups = new Set();
+  const groups = [];
   return __roots(root).flatMap((tree) => Array.from(tree.querySelectorAll(stops))).filter((e) => {
     if (e.disabled || e.closest('[inert]') || e.tabIndex < 0 || !__vis(e)) return false;
-    if (e.type !== 'radio' || !e.name) return true;
-    if (groups.has(e.name)) return false;
-    return !!groups.add(e.name);
+    if (e.type !== 'radio') return true;
+    return !groups.some((r) => __grouped(r, e)) && !!groups.push(e);
   });
 };
 `;
@@ -3314,14 +3330,8 @@ const __topAt = (e) => {
     if (!inView(r)) return undefined;
   }
   const x = r.left + r.width / 2, y = r.top + r.height / 2;
-  let t = document.elementFromPoint(x, y);
-  // Into open shadow roots: the host is not what sits on top, its rendered content is \u2014 and a
-  // dev-tools overlay's fixed layer lives in there.
-  for (let i = 0; t && t.shadowRoot && i < 8; i++) {
-    const d = t.shadowRoot.elementFromPoint(x, y);
-    if (!d || d === t) break;
-    t = d;
-  }
+  // Through the open roots: a dev-tools overlay's fixed layer lives in there.
+  const t = __over(x, y);
   if (!t) return undefined;
   if (__within(t, e)) return null;
   if (t.tagName === 'LABEL' && t.control === e) return null;
@@ -3474,7 +3484,7 @@ const __drawn = (e, read = new Map()) => {
   const box = e.getBoundingClientRect();
   const grown = ['::before', '::after'].map((p) => { const s = getComputedStyle(e, p); return s.content === 'none' || __stuck.has(e) ? '' : s.width + ' ' + s.height; });
   const size = !__stuck.has(e) && !e.querySelector('img,video,iframe') ? Math.round(box.width) + ' ' + Math.round(box.height) : '';
-  const out = { self: [all(e), size].concat(grown).join(' # '), next: near(e.nextElementSibling), previous: near(e.previousElementSibling), inside: e.localName !== 'label' && e.querySelector('a[href],button,input,select,textarea,[tabindex]') ? '' : Array.from(e.querySelectorAll('*')).concat(e.shadowRoot ? Array.from(e.shadowRoot.querySelectorAll('*')) : []).slice(0, 12).map(near).join(' @ ') };
+  const out = { self: [all(e), size].concat(grown).join(' # '), next: near(e.nextElementSibling), previous: near(e.previousElementSibling), inside: e.localName !== 'label' && e.querySelector('a[href],button,input,select,textarea,[tabindex]') ? '' : Array.from(e.querySelectorAll('*')).concat(__shadow(e) ? Array.from(__shadow(e).querySelectorAll('*')) : []).slice(0, 12).map(near).join(' @ ') };
   // Four boxes around it, and at any depth the components that hold it and the boxes it is shown in
   // there. The other boxes, further out, are read as well but told apart (far): what changes there may be
   // the indicator or not, and only when nothing changed anywhere is there none.
@@ -3482,7 +3492,7 @@ const __drawn = (e, read = new Map()) => {
   __around(e).forEach((up, i) => {
     const tree = up.getRootNode();
     const own = tree === document || tree === e.getRootNode();
-    if (up.localName !== 'slot') out[(left > 0 || !own || up.shadowRoot ? 'up' : 'far') + i] = all(up);
+    if (up.localName !== 'slot') out[(left > 0 || !own || __shadow(up) ? 'up' : 'far') + i] = all(up);
     if (own) left--;
   });
   return out;
@@ -3667,13 +3677,7 @@ var FOCUS_OBSCURED_PROBE = `(() => { ${PRELUDE}
   // being visible, and reading that as occlusion would fail every well-built page.
   let occluder = null;
   for (const [x, y] of pts) {
-    let top = document.elementsFromPoint(x, y)[0];
-    // A component is not what lies on top: what it shows there is.
-    for (let i = 0; top && top.shadowRoot && i < 8; i++) {
-      const deeper = top.shadowRoot.elementsFromPoint(x, y)[0];
-      if (!deeper || deeper === top || deeper.getRootNode() !== top.shadowRoot) break;
-      top = deeper;
-    }
+    const top = __over(x, y);
     if (!top) continue;
     if (__within(top, e)) return null;      // some part of it is on top \u2192 pass
     if (!occluder) occluder = top;
@@ -3791,6 +3795,27 @@ function readSetup(raw, limits) {
 function cappedRing(capped, limits, total) {
   return capped ? `the setup pass stopped tagging at ${limits.maxFocusables} focusable elements (probes.maxFocusables)${total ? ` of the ${total} this page shows` : ""}, so everything past that was never focused and never measured` : void 0;
 }
+var unvisitedExpr = (seen) => `(() => { ${PRELUDE}
+  const seen = new Set(${JSON.stringify([...seen])});
+  const roots = __roots();
+  const tagged = roots.flatMap((tree) => Array.from(tree.querySelectorAll('[data-u11y-f]')));
+  const been = tagged.filter((e) => seen.has(e.getAttribute('data-u11y-f')));
+  const open = roots.flatMap((tree) => Array.from(tree.querySelectorAll('dialog[open]'))).filter((d) => { try { return d.matches(':modal'); } catch { return false; } });
+  const modal = __modal(__active()) || open[open.length - 1];
+  return tagged.filter((e) => {
+    if (been.includes(e) || e.matches(':disabled') || been.some((r) => __grouped(r, e)) || (modal && !__within(e, modal))) return false;
+    if (!(e.checkVisibility ? e.checkVisibility({ visibilityProperty: true }) : e.getClientRects().length)) return false;
+    if (e.isContentEditable ? (e.matches('a,area') || /^\\s*-/.test(e.getAttribute('tabindex') || '')) : e.tabIndex < 0) return false;
+    for (const n of __climb(e, __up)) if (n.hasAttribute('inert') || (n !== e && __shadow(n) && /^\\s*-/.test(n.getAttribute('tabindex') || ''))) return false;
+    return true;
+  }).map(__sel);
+})()`;
+async function unreached(page, seen) {
+  const left = await page.evaluate(unvisitedExpr(seen));
+  if (!Array.isArray(left) || !left.length) return void 0;
+  return `Tab came back to where it had been while ${left.length} control(s) it should stop on were never reached (first: ${left[0]}), so nothing was measured of them`;
+}
+var againLimit = (seen) => seen.size * 2 + 2;
 async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadline, lang = "fr") {
   const { count, capped, total } = readSetup(await page.evaluate(focusSetupExpr(scope, limits.maxFocusables)), limits);
   if (!count && scope) return { visible: [], obscured: [], unsure: [], tabStops: [], complete: true };
@@ -3803,6 +3828,7 @@ async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadlin
   let prevKey = null;
   let cutShort = `the walk spent its ${limit} Tab presses without the ring ever closing, so the tail of it was never reached`;
   let untagged = 0;
+  let again = 0;
   let outside = "";
   const unmeasured = { held: 0, moving: 0 };
   for (let i = 0; i < limit; i++) {
@@ -3843,9 +3869,12 @@ async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadlin
       continue;
     }
     if (seen.has(r.key)) {
-      cutShort = void 0;
-      break;
+      cutShort = seen.size < count ? await unreached(page, seen) : void 0;
+      if (!cutShort || ++again > againLimit(seen)) break;
+      prevKey = r.key;
+      continue;
     }
+    again = 0;
     seen.add(r.key);
     prevKey = r.key;
     if (r.unmeasured) unmeasured[r.unmeasured]++;
@@ -3906,6 +3935,7 @@ async function probeKeyboardTrapRing(page, limits = PROBE_DEFAULTS, deadline) {
   const confirmPresses = 2;
   const limit = tabPressBudget(count, limits);
   let prev = null;
+  let again = 0;
   let cutShort = `the walk spent its ${limit} Tab presses without the ring ever closing, so the tail of it was never reached`;
   for (let i = 0; i < limit; i++) {
     if (deadline?.out()) {
@@ -3916,8 +3946,10 @@ async function probeKeyboardTrapRing(page, limits = PROBE_DEFAULTS, deadline) {
     const at = await page.evaluate(FOCUS_WHERE_PROBE);
     const now = typeof at?.key === "string" ? at : null;
     if (!now) {
-      cutShort = void 0;
-      break;
+      cutShort = seen.size < count ? await unreached(page, seen) : void 0;
+      if (!cutShort || ++again > againLimit(seen)) break;
+      prev = null;
+      continue;
     }
     if (prev?.tagged && now.tagged && now.key === prev.key) {
       if (now.alone || count < 2 && seen.size < 2) {
@@ -3933,8 +3965,8 @@ async function probeKeyboardTrapRing(page, limits = PROBE_DEFAULTS, deadline) {
           break;
         }
         await page.keyboard.press("Tab");
-        const again = await page.evaluate(FOCUS_WHERE_PROBE);
-        stuck = again !== null && again.tagged === true && again.key === now.key;
+        const again2 = await page.evaluate(FOCUS_WHERE_PROBE);
+        stuck = again2 !== null && again2.tagged === true && again2.key === now.key;
       }
       if (!confirmed) {
         cutShort = `the probe budget of ${limits.budgetMs}ms ran out while confirming whether focus could leave ${now.selector} \u2014 an unconfirmed suspicion is not a non-conformity`;
@@ -3952,10 +3984,12 @@ async function probeKeyboardTrapRing(page, limits = PROBE_DEFAULTS, deadline) {
     }
     if (now.key !== prev?.key) {
       if (seen.has(now.key)) {
-        cutShort = void 0;
-        break;
+        cutShort = seen.size < count ? await unreached(page, seen) : void 0;
+        if (!cutShort || ++again > againLimit(seen)) break;
+      } else {
+        again = 0;
+        seen.add(now.key);
       }
-      seen.add(now.key);
     }
     prev = now;
   }
@@ -4455,22 +4489,19 @@ function liveRegionExpr(detail, allowClicks) {
   for (const t of Array.from(document.querySelectorAll('input[type="checkbox"], input[type="radio"]'))) {
     if (count >= 40 || hits.length >= 10) { untried += 1; continue; }
     if (t.disabled || !__vis(t)) continue;
-    const prev = t.checked;
     // A RADIO IS NOT A CHECKBOX: clicking one UNCHECKS its pair, and restoring only the one we
     // clicked left the group with nothing selected -- a form the caller's next assertion, or
-    // the user, finds broken. Remember which member of the group was checked and put THAT back.
-    let group = null;
-    if (t.type === 'radio' && t.name) {
-      try {
-        const form = t.form || document;
-        for (const r of Array.from(form.querySelectorAll('input[type="radio"]'))) { if (r.name === t.name && r.checked) { group = r; break; } }
-      } catch (_) {}
-    }
+    // the user, finds broken. Remember the whole group, wherever its members stand, put back the one
+    // that was checked, and look at all of them afterwards.
+    const group = t.type === 'radio' ? __group(t) : [t];
+    const prev = group.map((r) => r.checked);
     const back = __putBack(() => { try {
-      if (group) { if (!group.checked) { group.checked = true; group.dispatchEvent(new Event('change', { bubbles: true })); } }
-      else if (t.checked !== prev) { t.checked = prev; t.dispatchEvent(new Event('change', { bubbles: true })); }
+      const was = group[prev.indexOf(true)] || t;
+      if (was.checked === prev[group.indexOf(was)]) return;
+      was.checked = !was.checked;
+      was.dispatchEvent(new Event('change', { bubbles: true }));
     } catch (_) {} });
-    written.push({ e: group || t, key: 'checked', was: group ? true : prev, at: __sel(group || t) });
+    group.forEach((r, i) => written.push({ e: r, key: 'checked', was: prev[i], at: __sel(r) }));
     let moved = false;
     try {
       try { t.click(); } catch (_) {}

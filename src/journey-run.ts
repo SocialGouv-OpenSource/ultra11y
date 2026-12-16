@@ -40,7 +40,7 @@
 //
 // Browser-context code is passed to page.evaluate as STRINGS, as in src/scan-local.ts: the
 // engine's tsconfig ships no DOM lib.
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type AxeEngine, runAxe } from "./axe-engine.js";
 import { gateWrites, LEAVING_HOOK, type Purpose, type WriteGate } from "./held-writes.js";
@@ -49,16 +49,17 @@ import { TOGGLE_ROLES, actionOf, changedSomething, imposedChange } from "./conte
 import { CONSENT_MATCH, type ConsentState } from "./consent.js";
 import { resolveMessage } from "./messages.js";
 import { isMessage, isUnannounced } from "./status-messages.js";
+import { FORM_SHAPE, type FormShape, isSearchForm } from "./forms.js";
 import { isRefused, isServiceFailure } from "./form-errors.js";
 import { type BehaviourCapture, TIMER_HOOK, noDigest, ofRecordedPage, startBehaviour } from "./behaviour.js";
-import { MARK_PAGE, sameDocument, samePage } from "./same-page.js";
+import { MARK_PAGE, moment, sameDocument, samePage } from "./same-page.js";
 import { type LiveProbeResult, NATIVE_SEGMENT_STOPS, PRELUDE, type StressOptions, runLiveProbes } from "./probes.js";
 import { pageIds } from "./page-ids.js";
 import { type ProbeHit, type RunnerOutput, toDynamicResult, writeRunnerSnapshot } from "./scan.js";
 import { landedOnRequestedPage, launchChromium, resolveLocalDeps } from "./scan-local.js";
 import { AX_MAX_NODES, captureAxTree } from "./screen-reader.js";
 import { probeMedia } from "./media.js";
-import { COLLECT_SNAPSHOT, type CollectedPage, FULL_SCREENSHOT_MAX_HEIGHT, PAGES_DIR, waitForLoaded } from "./snapshot.js";
+import { COLLECT_SNAPSHOT, type CollectedPage, FULL_SCREENSHOT_MAX_HEIGHT, PAGES_DIR, removeSnapshot, waitForLoaded } from "./snapshot.js";
 import type {
   ActionMessage,
   AxNode,
@@ -104,12 +105,12 @@ const FOCUS_BINDING = "__u11yFocused";
 /** The in-page half: identity of elements across calls, labels, and the before/after
  *  observation of an action. Installed once per document; a full navigation drops it, which
  *  is how the Node side knows a step navigated. */
-const JOURNEY_LIB = `(() => { ${PRELUDE}
+const JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
   if (window.__u11yJ) return true;
   const inConsent = (() => { ${CONSENT_MATCH} return (e) => { for (const n of __climb(e, __parent)) if (match(n.id || '', classesOf(n))) return true; return false; }; })();
   const ids = new WeakMap(); const byKey = new Map(); let next = 1;
   const key = (e) => { if (!e || e.nodeType !== 1) return 0; let k = ids.get(e); if (!k) { k = next++; ids.set(e, k); byKey.set(k, e); } return k; };
-  const deep = () => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; };
+  const deep = __active;
   const isBody = (a) => !a || a === document.body || a === document.documentElement;
   const squash = (t) => String(t || '').replace(/\\s+/g, ' ').trim();
   const nameOf = (e) => {
@@ -322,7 +323,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
   // shows as a field is left is then on the page before the journey leaves it. 'told' holds what a step
   // recorded of each field, so that the first step to leave it still answers for its error.
   const onLeave = (ev) => { const e = ev.composedPath()[0]; if (e && e.nodeType === 1) S.left.add(e); };
-  const hasLeft = (e) => !within(e, deep()) && Array.from(S.left).some((x) => within(e, x) || (x.type === 'radio' && e.type === 'radio' && x.name === e.name && x.form === e.form));
+  const hasLeft = (e) => !within(e, deep()) && Array.from(S.left).some((x) => within(e, x) || (e.type === 'radio' && __grouped(x, e)));
   const tell = (form) => { for (const x of form.fields) if (!x.kept) S.told.set(x.selector, refusal(x)); return form; };
   // On the page only while the focus is being followed: the behaviour digest reads every listener.
   const follow = (on) => { for (const [type, fn] of [['focusin', onFocus], ['change', onChange]]) window[on ? 'addEventListener' : 'removeEventListener'](type, fn, true); };
@@ -333,28 +334,19 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
   const formOf = (e) => {
     if (!e || isBody(e) || inConsent(e)) return null;
     const f = e.form || e.closest(FORM);
-    if (f) return f.querySelector(ENTRY) ? f : null;
+    if (f) return entriesOf(f).length ? f : null;
     if (e.matches('a[href]:not([role=button])')) return null;
     // A form that no <form> holds: the nearest block with a field.
     for (let n = e.parentElement, i = 0; n && i < 6 && n !== document.body && n.tagName !== 'MAIN'; n = n.parentElement, i++) if (n.querySelector(ENTRY)) return n;
     return null;
   };
-  // A search says so, or asks for nothing else to be written. Asked of every control the form has, seen or
-  // not, wherever it stands: the fields a report speaks of (fieldsOf) leave some out, and what is left out
-  // is sent all the same. A component that is a field of the form holds nobody knows what: it is no search.
-  const elements = __native('HTMLFormElement', 'elements');
-  const PLAIN = 'button,select,fieldset,output,object,input[type=search],input[type=checkbox],input[type=radio],input[type=hidden],input[type=submit],input[type=button],input[type=reset],input[type=image]';
-  const WRITTEN = 'input,textarea,select,[role=textbox],[contenteditable]:not([contenteditable=false])';
-  const searches = (f) => {
-    if (f.closest('[role=search],search')) return true;
-    if (!f.matches(FORM)) return false;
-    const all = (f.tagName === 'FORM' ? Array.from(elements(f)) : []).concat(__roots(f).flatMap((tree) => Array.from(tree.querySelectorAll(WRITTEN))));
-    return (!!f.querySelector('[role=search]') || all.some((e) => e.matches('[type=search]'))) && all.every((e) => e.matches(PLAIN));
-  };
+  // The fields a form answers for: those it owns, then the components in it. A field that stands in it
+  // and names another form is not one of them (src/forms.ts).
+  const entriesOf = (f) => Array.from(new Set(__controls(f).concat(Array.from(f.querySelectorAll(ENTRY))))).filter((e) => e.matches(ENTRY) && (f.tagName !== 'FORM' || !e.form || e.form === f));
   const fieldsOf = (f) => {
     const groups = new Set();
-    return Array.from(new Set(Array.from(f.elements || []).concat(Array.from(f.querySelectorAll(ENTRY))))).filter((e) => {
-      if (!e.matches(ENTRY) || e.disabled || !(__vis(e) || (e.labels && Array.from(e.labels).some(__vis)))) return false;
+    return entriesOf(f).filter((e) => {
+      if (e.disabled || !(__vis(e) || (e.labels && Array.from(e.labels).some(__vis)))) return false;
       if (e.parentElement && e.parentElement.closest('[role=radiogroup],[role=combobox]')) return false;
       if (e.type !== 'radio' || !e.name) return true;
       if (groups.has(e.name)) return false;
@@ -409,7 +401,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
   };
   const CONSTRAINTS = ['valueMissing', 'typeMismatch', 'patternMismatch', 'tooShort', 'tooLong', 'rangeUnderflow', 'rangeOverflow', 'stepMismatch', 'badInput', 'customError'];
   const isEmpty = (e) => {
-    if (e.type === 'radio') return !(e.name ? Array.from(document.getElementsByName(e.name)).some((x) => x.checked && x.form === e.form) : e.checked);
+    if (e.type === 'radio') return !__group(e).some((x) => x.checked);
     if (e.type === 'checkbox') return !e.checked;
     if (e.matches('[role=checkbox],[role=switch]')) return e.getAttribute('aria-checked') !== 'true';
     if (e.matches('[role=radiogroup],[role=listbox]')) return !e.querySelector('[aria-checked=true],[aria-selected=true],:checked');
@@ -516,8 +508,8 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       const t = S.target; const a = deep();
       if (!t || !t.matches(COMPOSITE)) return null;
       const native = t.matches('input[type=radio]');
-      const of = native ? t.form || document : t.closest('[role=radiogroup],[role=tablist],[role=listbox],[role=menu],[role=menubar]');
-      const member = !!(a && a !== t && of && of.contains(a) && (native ? a.matches('input[type=radio]') && t.name && a.name === t.name : a.matches(COMPOSITE)));
+      const of = native ? null : t.closest('[role=radiogroup],[role=tablist],[role=listbox],[role=menu],[role=menubar]');
+      const member = !!a && a !== t && (native ? __grouped(a, t) : !!of && of.contains(a) && a.matches(COMPOSITE));
       return { member: member, sure: native || t.matches('[role=radio],[role=tab]') };
     },
     // The dialogs open now; and where the focus is with regard to one of them.
@@ -604,7 +596,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       window.addEventListener('focusout', onLeave, true);
       window.addEventListener('invalid', onInvalid, true);
       window.addEventListener('submit', onSubmit, true);
-      const was = { control: about(S.trigger), before: here(), posts: postsTo(S.trigger), form: S.form ? { at: S.formAt, page: rests.get(S.form).page, rest: Array.from(rests.get(S.form).again), entries: Array.from(S.entries).map((x) => [__sel(x[0]), x[1]]), search: searches(S.form) } : null };
+      const was = { control: about(S.trigger), before: here(), posts: postsTo(S.trigger), form: S.form ? { at: S.formAt, page: rests.get(S.form).page, rest: Array.from(rests.get(S.form).again), entries: Array.from(S.entries).map((x) => [__sel(x[0]), x[1]]), shape: __formShape(S.form) } : null };
       if (S.obs) S.obs.disconnect();
       S.seen = (m) => { for (const r of m) S.records.push(r); sample(m); };
       S.obs = new MutationObserver((m) => S.seen(m));
@@ -613,7 +605,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     },
     // The form in the page a server sent back, with what it was when it was sent.
     landed(sent) {
-      const f = document.querySelector(sent.at); if (!f || !f.querySelector(ENTRY)) return null;
+      const f = document.querySelector(sent.at); if (!f || !entriesOf(f).length) return null;
       rests.set(f, { page: sent.page, fields: new Map(), again: new Map(sent.rest) });
       S.trigger = null; S.native = null; S.refused = null; S.submits = true;
       S.entries = new Map(sent.entries.map((x) => [document.querySelector(x[0]), x[1]]).filter((x) => x[0]));
@@ -661,7 +653,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       window.removeEventListener('invalid', onInvalid, true);
       window.removeEventListener('submit', onSubmit, true);
       // A framework may have drawn the form again: it is the one at the same place.
-      if (S.form && !S.form.isConnected) { const n = S.formAt ? document.querySelector(S.formAt) : null; if (n && n.querySelector(ENTRY)) rests.set(n, rests.get(S.form)); S.form = n && rests.has(n) ? n : null; }
+      if (S.form && !S.form.isConnected) { const n = S.formAt ? document.querySelector(S.formAt) : null; if (n && entriesOf(n).length) rests.set(n, rests.get(S.form)); S.form = n && rests.has(n) ? n : null; }
       if (S.form) out.form = tell(formNow(S.form, errsNow.concat(Array.from(S.said.keys()).filter((e) => e.isConnected && rendered(e) && !e.querySelector(CONTROLS)))));
       S.left = new Set();
       S.dialogs = new Set(now);
@@ -675,6 +667,11 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
 const HAS_LIB = "!!window.__u11yJ";
 /** The DOM, and the identity of its page in the same evaluation (src/same-page.ts). */
 const COLLECT_MARKED = `(() => { const page = ${COLLECT_SNAPSHOT}; ${MARK_PAGE}; return page; })()`;
+/** The page a step begins on, and the one it has left once its action was read (src/same-page.ts): what was
+ *  observed then is about that page, and the one recorded may be another. */
+const LEFT = moment("left");
+const ACTED = moment("acted");
+const STAYED = `[${LEFT.same}, ${ACTED.same}]`;
 /** What a user does next may lead there as well: the steps go on from it. */
 const MOVED_ON = "the page went on to another one once the control was left: what is on screen since is not the state recorded";
 const REPLACED = "another page replaced the one recorded while it was being measured";
@@ -693,7 +690,7 @@ const STRIP_TAGS = `(() => {
 
 /** Every browser-side string this module evaluates, for the syntax gate (tests/journey.test.ts). */
 export function journeySources(): Record<string, string> {
-  return { JOURNEY_LIB, HAS_LIB, STRIP_TAGS, COLLECT_MARKED, LEAVING_HOOK };
+  return { JOURNEY_LIB, HAS_LIB, STRIP_TAGS, COLLECT_MARKED, LEAVING_HOOK, LEFT: LEFT.mark, ACTED: ACTED.mark, STAYED };
 }
 
 interface Active {
@@ -751,14 +748,25 @@ interface Walk {
 const active = async (page: Any): Promise<Active> => (await page.evaluate("window.__u11yJ.active()")) as Active;
 
 /** Press `key` until focus lands on the target, comes back where it has already been,
- *  stays put, or the bound runs out. `leave`: stop as soon as focus is outside these keys. */
-async function walk(page: Any, key: "Tab" | "Shift+Tab", max: number, leave?: Set<number>): Promise<Walk & { left: boolean }> {
+ *  stays put, or the bound runs out. `leave`: stop as soon as focus is outside these keys.
+ *  `total`: how many controls there are to stop on. Come back before it has been to all of them, the walk
+ *  goes on for a whole lap: a page may send Tab back once. What that lap adds nothing to is left out. */
+async function walk(page: Any, key: "Tab" | "Shift+Tab", max: number, leave?: Set<number>, total = 0): Promise<Walk & { left: boolean }> {
   const start = await active(page);
   const seq: Active[] = [];
   const seen = new Map<number, number>();
   if (!start.body) seen.set(start.key, -1);
   let prev = start.key;
   let same = 0;
+  let back: { at: number; from: number; laps: number } | undefined;
+  const round = (whole = false) => ({
+    reached: false,
+    seq: whole ? seq : seq.slice(0, back!.at),
+    stuck: false,
+    cycleFrom: back!.from,
+    exhausted: false,
+    left: false,
+  });
   for (let i = 0; i < max; i++) {
     await page.keyboard.press(key);
     const a = await active(page);
@@ -775,10 +783,18 @@ async function walk(page: Any, key: "Tab" | "Shift+Tab", max: number, leave?: Se
     prev = a.key;
     if (!a.body && !a.frame) {
       const at = seen.get(a.key);
-      if (at !== undefined) return { reached: false, seq, stuck: false, cycleFrom: at + 1, exhausted: false, left: false };
-      seen.set(a.key, i);
+      if (at === undefined) {
+        back = undefined;
+        seen.set(a.key, i);
+      } else {
+        back ??= { at: i + 1, from: at + 1, laps: 0 };
+        // Out of the page and in again: that is the whole tab order.
+        if (seq.slice(back.from).some((x) => x.body)) return round(true);
+        if (seen.size >= total || ++back.laps > seen.size) return round();
+      }
     }
   }
+  if (back) return round();
   return { reached: false, seq, stuck: false, cycleFrom: -1, exhausted: true, left: false };
 }
 
@@ -832,7 +848,7 @@ async function tabToTarget(page: Any): Promise<KeyboardOutcome> {
   if (start.onTarget) return { kind: "focus", focus: [] };
   const { count: total, more } = (await page.evaluate("window.__u11yJ.tabbables()")) as { count: number; more: number };
   const max = Math.min(MAX_TABS, total * 2 + 10 + more);
-  const fwd = await walk(page, "Tab", max);
+  const fwd = await walk(page, "Tab", max, undefined, total);
   if (fwd.reached) return { kind: "focus", focus: labels(fwd.seq) };
   if (fwd.exhausted) return { kind: "bound", focus: labels(fwd.seq) };
   const arrows = await reachInGroup(page, fwd.seq.length);
@@ -1208,19 +1224,28 @@ export interface JourneyRunResult {
   axe?: AxeEngineInfo;
 }
 
-/** Remove the snapshots a previous replay of this journey wrote, so a journey that now has
- *  fewer steps leaves no stale state behind in the grid. */
-function clearJourneySnapshots(root: string, name: string): void {
+/** Remove the snapshots a previous replay of this journey wrote, so a journey that now has fewer steps
+ *  leaves no stale state behind in the grid: those files alone (`removeSnapshot`). Answers how many there
+ *  were, and the one that could not be removed. */
+function clearJourneySnapshots(root: string, name: string): { cleared: number; stuck?: string } {
   const dir = join(root, PAGES_DIR);
-  if (!existsSync(dir)) return;
+  let cleared = 0;
+  if (!existsSync(dir)) return { cleared };
   for (const id of readdirSync(dir)) {
     try {
       const meta = JSON.parse(readFileSync(join(dir, id, "meta.json"), "utf8")) as { runner?: string; journey?: { name?: string } };
-      if (meta.runner === "journey" && meta.journey?.name === name) rmSync(join(dir, id), { recursive: true, force: true });
+      if (meta.runner !== "journey" || meta.journey?.name !== name) continue;
     } catch {
-      /* not a snapshot, or not ours */
+      continue; // not a snapshot, or not ours
+    }
+    try {
+      removeSnapshot(join(dir, id));
+      cleared++;
+    } catch (e) {
+      return { cleared, stuck: `${id}: ${firstLine(e)}` };
     }
   }
+  return { cleared };
 }
 
 /** Playwright's error when the page, context or browser went away under a call — on a cold
@@ -1334,17 +1359,23 @@ async function runOne(
     return record;
   };
   // First, before anything can fail: a journey that stops before its first step must not leave
-  // the previous replay's page states in the grid, contradicting its own annex row.
-  clearJourneySnapshots(opts.root, journey.name);
+  // the previous replay's page states in the grid, contradicting its own annex row. The record of a
+  // replay that could not start says where they went.
+  const { cleared, stuck } = clearJourneySnapshots(opts.root, journey.name);
+  if (stuck) return fail(start, `a state of the previous replay could not be removed, and would stand for this one: ${stuck}`);
+  const unstarted = (why: string): JourneyRecord => {
+    if (cleared) start.note = `the ${cleared} state(s) of the previous replay were removed: they are no longer those of this journey`;
+    return fail(start, why);
+  };
   const ids = pageIds(opts.root);
   // The journey's own session wins over the run-wide one, as a sample page's does in `scan`.
   const storageState = journey.storageState ? resolve(opts.root, journey.storageState) : opts.storageState;
-  if (storageState && !existsSync(storageState)) return fail(start, `storageState not found: ${storageState}`);
+  if (storageState && !existsSync(storageState)) return unstarted(`storageState not found: ${storageState}`);
   let startUrl: string;
   try {
     startUrl = new URL(journey.startUrl, opts.baseUrl).href;
   } catch {
-    return fail(start, `startUrl "${journey.startUrl}" is not an absolute URL — pass --base-url <url> to resolve it`);
+    return unstarted(`startUrl "${journey.startUrl}" is not an absolute URL — pass --base-url <url> to resolve it`);
   }
   const context = await browser.newContext(storageState ? { storageState } : {});
   const page = await context.newPage();
@@ -1369,13 +1400,7 @@ async function runOne(
     ];
     for (const { def, rec } of steps) {
       const timeout = def.timeoutMs ?? DEFAULT_TIMEOUT;
-      const hits = {
-        keyboardTrap: [] as ProbeHit[],
-        keyboardUnreachable: [] as ProbeHit[],
-        dialogFocus: [] as ProbeHit[],
-        errorUnassociated: [] as ProbeHit[],
-        liveRegion: [] as ProbeHit[],
-      };
+      const hits = noHits();
       if (def.note) rec.note = def.note;
       if (def.action === "fill") typed.push(def.value!);
       let dialogs: SeenDialog[] = [];
@@ -1440,6 +1465,7 @@ async function runOne(
         await ensureLib(page);
       } else {
         await ensureLib(page);
+        await page.evaluate(LEFT.mark).catch(() => {});
         const mark = () => ({ asked: leaving.asked, opened: leaving.opened.length });
         /** Read what taking the focus did, before anything else is done to the control. */
         const focused = async (since: ReturnType<typeof mark>, any = false): Promise<boolean> => {
@@ -1560,12 +1586,18 @@ async function runOne(
               control: Control;
               before: ContextState;
               posts: Purpose["form"] | null;
-              form: ({ search: boolean } & Record<string, unknown>) | null;
+              form: ({ shape: FormShape } & Record<string, unknown>) | null;
             } | null;
             const sends = was && !was.control.consent && actionOf(def, was.control) === "activation";
             // A search only reads, and an answer to the consent manager is given by the step itself: what
             // they send leaves, and the rest of what they set off does not.
-            const purpose = def.server ? undefined : was?.form?.search ? "search" : was?.control.consent && def.consent ? "consent" : undefined;
+            const purpose = def.server
+              ? undefined
+              : was?.form && isSearchForm(was.form.shape)
+                ? "search"
+                : was?.control.consent && def.consent
+                  ? "consent"
+                  : undefined;
             if (purpose) gate.admit({ for: purpose, ...(was?.posts ? { form: was.posts } : {}) });
             leaving.sent = undefined;
             gate.answerPages(true);
@@ -1601,7 +1633,8 @@ async function runOne(
                 .catch(() => {});
             // A full navigation dropped the in-page half: there is no « after » to compare.
             if (await hasLib(page)) {
-              const obs = (await page.evaluate(`window.__u11yJ.after(${tabbing || action === "focus"})`).catch(() => null)) as {
+              const read = `(() => { const out = window.__u11yJ.after(${tabbing || action === "focus"}); ${ACTED.mark}; return out; })()`;
+              const obs = (await page.evaluate(read).catch(() => null)) as {
                 dialogs: SeenDialog[];
                 errors: { selector: string; html: string; text: string; field: string }[];
                 messages: (ActionMessage & { html: string })[];
@@ -1676,21 +1709,62 @@ async function runOne(
                   returned = { o: { ...rest, before: o.after, form }, html };
                 }
               }
+              await page.evaluate(ACTED.mark).catch(() => {});
             }
           }
           await page.evaluate("window.__u11yJ && window.__u11yJ.aim(null)").catch(() => {});
         }
       }
-      // An action that replaced the page is recorded on the state it left: its control is there.
-      const loaded = contexts.some(({ o }) => o.loaded) ? contexts.splice(0) : [];
-      if (returned) contexts.push(returned);
-      // The state this step left the page in: snapshot, axe, probes.
       const cut: { sc: string; why: string }[] = [];
+      // WHAT WAS OBSERVED BEFORE ANOTHER PAGE CAME is about the page it was observed on, and that one is the
+      // state before: its control is there, and so is what it said. An action that replaced the page:
+      const gone = {
+        contexts: contexts.some(({ o }) => o.loaded) ? contexts.splice(0) : [],
+        hits: noHits(),
+        dialogs: [] as DialogObservation[],
+        cut: [] as typeof cut,
+      };
+      if (returned) contexts.push(returned);
+      /** One that came without a new document, or after the action was read, is only known of here: the page
+       *  about to be recorded is neither the one the step began on, nor the one it had left. */
+      const setApart = async (): Promise<void> => {
+        const [began, acted] = ((await page.evaluate(STAYED).catch(() => undefined)) as [boolean, boolean] | undefined) ?? [false, false];
+        if (!began || !acted) for (const k of KEYBOARD_HITS) gone.hits[k].push(...hits[k].splice(0));
+        if (!acted) {
+          for (const k of ["errorUnassociated", "liveRegion"] as const) gone.hits[k].push(...hits[k].splice(0));
+          gone.contexts.push(...contexts.splice(0));
+        } else if (!began)
+          for (const { o, html } of contexts.splice(0)) {
+            if (!imposedChange(o)) contexts.push({ o, html });
+            else {
+              const { messages, form, ...left } = o;
+              gone.contexts.push({ o: left, html });
+              const { moved: _moved, opened: _opened, ...here } = o;
+              if (messages || form) contexts.push({ o: { ...here, before: o.after }, html });
+            }
+          }
+        for (const { key: _key, html, trigger, own: _own, ...d } of acted ? [] : dialogs.splice(0)) {
+          const why = "another page came before Tab could go through it";
+          const o: DialogObservation = {
+            journey: journey.name,
+            step: rec.n,
+            ...d,
+            by: rec.label,
+            ...(d.event === "opened" ? { tab: { forward: [], backward: [], why } } : {}),
+          };
+          if (o.tab) gone.cut.push({ sc: DIALOG_SC, why: `${d.name}: ${why}` });
+          gone.dialogs.push(o);
+          // Tab may lead into one that is not modal: nobody saw whether it does.
+          if (!o.tab || o.modal !== "no") gone.hits.dialogFocus.push(...dialogHits(o, html, trigger, opts.lang));
+        }
+      };
+      // The state this step left the page in: snapshot, axe, probes.
       const seen: DialogObservation[] = [];
       const guard = gate;
       const out = await capture(page, axe, opts.lang, async () => {
         // Tab, the pointer and the probes use the page as well.
         await guard.arm();
+        if (def.action !== "goto") await setApart();
         for (const { key, html, trigger, own: _own, ...d } of dialogs) {
           const o: DialogObservation = { journey: journey.name, step: rec.n, ...d, by: rec.label, ...(played && keyboard ? { pointer: true } : {}) };
           if (d.event === "opened") {
@@ -1720,7 +1794,7 @@ async function runOne(
           if (there || (there === false && tree.whole)) m.exposed = there;
         }
       contexts.splice(0, contexts.length, ...contexts.map(({ o, html }) => ({ o: withoutEntries(o, clean), html: cleanMarkup(html, clean) })));
-      for (const list of Object.values(hits))
+      for (const list of [hits, gone.hits].flatMap((x) => Object.values(x)))
         for (const h of list) {
           h.detail = clean(h.detail);
           h.html = cleanMarkup(h.html, clean);
@@ -1737,7 +1811,9 @@ async function runOne(
         } else if (rec !== record.steps.at(-1)) stopped ??= `${REPLACED}: the next steps have nothing to start from`;
       }
       if (out.unrestored && rec !== record.steps.at(-1)) stopped ??= out.unrestored;
-      if (seen.length) out.dialogs = rec.dialogs = withoutEntries(seen, clean);
+      if (seen.length) out.dialogs = withoutEntries(seen, clean);
+      const before = withoutEntries(gone.dialogs, clean);
+      if (seen.length || before.length) rec.dialogs = [...before, ...(out.dialogs ?? [])];
       if (cut.length) out.skipped = [...(out.skipped ?? []), ...cut];
       if (out.skipped) out.skipped = withoutEntries(out.skipped, clean);
       // The ring probe and the replay can both walk into the same trap: one finding per region,
@@ -1782,25 +1858,36 @@ async function runOne(
         rec.page = written;
         result.snapshots.push(written);
       }
-      const left = loaded.map(({ o, html }) => ({ o: withoutEntries(o, clean), html: cleanMarkup(html, clean) }));
-      if (left.length && last) {
-        addContexts(last.out, left, opts.lang);
-        const alone = addContexts({ url: last.out.url, violations: [], reflow: { horizontalScroll: false } }, left, opts.lang);
-        report(alone, last.sample, last.write(last.out));
+      const left = gone.contexts.map(({ o, html }) => ({ o: withoutEntries(o, clean), html: cleanMarkup(html, clean) }));
+      if (last && (left.length || before.length || Object.values(gone.hits).some((list) => list.length))) {
+        const was = last.out;
+        const alone = addContexts({ url: was.url, violations: [], reflow: { horizontalScroll: false } }, left, opts.lang);
+        addContexts(was, left, opts.lang);
+        for (const k of Object.keys(gone.hits) as (keyof JourneyHits)[]) {
+          // Reported once on that state, by an earlier step or by its own probes.
+          const known = (h: ProbeHit): boolean => !!was[k]?.some((x) => x.selector === h.selector && (KEYBOARD_HITS.includes(k) || x.detail === h.detail));
+          const fresh = gone.hits[k].filter((h) => !known(h));
+          if (fresh.length) was[k] = [...(was[k] ?? []), ...(alone[k] = fresh)];
+        }
+        if (before.length) was.dialogs = [...(was.dialogs ?? []), ...before];
+        if (gone.cut.length) was.skipped = [...(was.skipped ?? []), ...withoutEntries(gone.cut, clean)];
+        if (was.keyboardTrap?.length) was.probed = was.probed?.filter((sc) => sc !== "2.1.2");
+        report(alone, last.sample, last.write(was));
       }
       last = { out, write, sample };
       if (!result.scanned.includes(out.url)) result.scanned.push(out.url);
       const done = [...left, ...contexts].map(({ o }) => o);
       const changes = done.filter((o) => changedSomething(o) || o.messages || o.form || o.reveals);
       if (changes.length) rec.contexts = changes;
+      const any = (k: keyof JourneyHits): boolean => hits[k].length + gone.hits[k].length > 0;
       const observed = [
-        ...(hits.keyboardTrap.length ? ["keyboard-trap"] : []),
-        ...(hits.keyboardUnreachable.length ? ["keyboard-unreachable"] : []),
-        ...(hits.dialogFocus.length ? ["dialog-focus"] : []),
+        ...(any("keyboardTrap") ? ["keyboard-trap"] : []),
+        ...(any("keyboardUnreachable") ? ["keyboard-unreachable"] : []),
+        ...(any("dialogFocus") ? ["dialog-focus"] : []),
         ...(done.some((o) => o.action === "focus" && imposedChange(o)) ? ["context-on-focus"] : []),
         ...(done.some((o) => o.action !== "focus" && imposedChange(o)) ? ["context-on-input"] : []),
-        ...(hits.errorUnassociated.length ? ["error-unassociated"] : []),
-        ...(hits.liveRegion.length ? ["live-region"] : []),
+        ...(any("errorUnassociated") ? ["error-unassociated"] : []),
+        ...(any("liveRegion") ? ["live-region"] : []),
       ];
       if (observed.length) rec.observed = observed;
       if (stopped) return fail(rec, stopped);
@@ -1848,6 +1935,12 @@ function exposedText(tree: AxNode | undefined): { text: string; whole: boolean }
   visit(tree);
   return { text: squeezed(names.join("")), whole: nodes < AX_MAX_NODES };
 }
+
+/** What only the replay finds, by the field it is recorded under. */
+type JourneyHits = Record<"keyboardTrap" | "keyboardUnreachable" | "dialogFocus" | "errorUnassociated" | "liveRegion", ProbeHit[]>;
+const noHits = (): JourneyHits => ({ keyboardTrap: [], keyboardUnreachable: [], dialogFocus: [], errorUnassociated: [], liveRegion: [] });
+/** Found on the way to the control, before the action. */
+const KEYBOARD_HITS: readonly (keyof JourneyHits)[] = ["keyboardTrap", "keyboardUnreachable"];
 
 interface SeenContext {
   o: ContextObservation;

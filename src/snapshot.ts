@@ -42,7 +42,7 @@
 // entry repeats its `tag` so the join can be VERIFIED (`alignedStyles`); on any mismatch the
 // whole digest is refused rather than silently mis-attributing a style to the wrong element.
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { SCRIPTS_VERSION } from "./behaviour.js";
 import { formatCaptureComment } from "./capture.js";
@@ -590,6 +590,22 @@ export function writeSnapshot(root: string, snap: Snapshot): string {
     if (existsSync(dir) || !existsSync(old)) rmSync(tmp, { recursive: true, force: true });
   }
   return dir;
+}
+
+/** Does this directory hold anything of a snapshot? What somebody put there alone makes none. */
+export function holdsSnapshot(dir: string): boolean {
+  try {
+    return readdirSync(dir).some((f) => OWN_FILES.has(f));
+  } catch {
+    return false;
+  }
+}
+
+/** Remove a snapshot: the files a collection writes, then the directory when nothing else is in it. What
+ *  somebody put beside the evidence stays. `meta.json` goes last: cut short, it is still known for what it is. */
+export function removeSnapshot(dir: string): void {
+  for (const f of [...OWN_FILES].filter((f) => f !== "meta.json").concat("meta.json")) rmSync(join(dir, f), { force: true });
+  if (!readdirSync(dir).length) rmdirSync(dir);
 }
 
 /** A reader starts again this many times, this far apart, when the page is being collected again. */

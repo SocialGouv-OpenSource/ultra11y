@@ -11,21 +11,12 @@ import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { loadConfig } from "./config.js";
+import { pageAddress, routeOf } from "./same-page.js";
 import { pageIdFor, snapshotDir, type SnapshotMeta, validateSnapshotMeta } from "./snapshot.js";
 
 const HTTP = /^https?:\/\//i;
 const LOOPBACK = /^(?:localhost|127(?:\.\d+){3}|\[::1\])$/i;
 const short = (s: string): string => createHash("sha256").update(s).digest("hex").slice(0, 8);
-
-/** A fragment is a place in the page, unless the application routes with it (`#/checkout`, `#!/checkout`). */
-const ROUTE = /^#!?\//;
-
-/** THE ADDRESS OF A PAGE: all of its URL but the place in the page a fragment names. Two routes of one
- *  application are two pages, whatever their URLs share before the `#`. */
-export function pageAddress(url: string): string {
-  const at = url.indexOf("#");
-  return at < 0 || ROUTE.test(url.slice(at)) ? url : url.slice(0, at);
-}
 
 /** Two URLs that differ by a fragment only one of them has. It may be a place in the page, or a view the
  *  other does not say it shows: they are one page only where no other page could be meant. */
@@ -57,8 +48,7 @@ function addressOf(url: string, root: string): Address {
   if (HTTP.test(url)) {
     try {
       const u = new URL(url);
-      const hash = ROUTE.test(u.hash) ? u.hash : "";
-      return { route: u.pathname.replace(/\/+$/, "") + u.search + hash, site: u.host.replace(/^www\./, ""), local: LOOPBACK.test(u.hostname) };
+      return { route: u.pathname.replace(/\/+$/, "") + u.search + routeOf(u.hash), site: u.host.replace(/^www\./, ""), local: LOOPBACK.test(u.hostname) };
     } catch {
       return { route: url, site: "", local: false };
     }

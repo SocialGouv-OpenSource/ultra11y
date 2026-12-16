@@ -36,7 +36,7 @@ export const isImageButton = (el: El): boolean => el.tag === "input" && typeOf(e
 /** The HTML form owner of a control: the `form` attribute first (a dangling id means NO owner, even
  *  inside another form), then the closest `<form>`. `undefined` is deliberately undecidable: a
  *  dynamic `form={...}` / `:form="..."` binding names a form the parse cannot resolve. */
-export function formOwner(el: El, doc: Doc): El | null | undefined {
+export function formOwner(el: El, doc: Pick<Doc, "byId">): El | null | undefined {
   const literal = attr(el, "form");
   if (literal === undefined && hasBoundAttr(el, "form")) return undefined;
   if (literal !== undefined) {
