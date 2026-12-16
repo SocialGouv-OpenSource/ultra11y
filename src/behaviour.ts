@@ -66,11 +66,14 @@ export const BEHAVIOUR_CAPS = {
 export const ACTIVATION_EVENTS = ["click", "dblclick", "auxclick", "mousedown", "mouseup", "pointerdown", "pointerup", "touchstart", "touchend"];
 /** Event types that react to a pointer merely passing over. */
 export const HOVER_EVENTS = ["mouseover", "mouseenter", "mouseout", "mouseleave", "pointerover", "pointerenter", "pointerout", "pointerleave"];
+/** The ones a drawing follows the pointer with: a chart in a canvas has no other (#254). Recorded, and
+ *  never a pointer-only behaviour by themselves: pages listen to them to animate. */
+export const MOVE_EVENTS = ["mousemove", "pointermove"];
 export const KEY_EVENTS = ["keydown", "keyup", "keypress"];
 export const FOCUS_EVENTS = ["focus", "blur", "focusin", "focusout"];
 /** What a field says when its value changes: a list that navigates, a search as you type (7.4). */
 export const VALUE_EVENTS = ["change", "input", "beforeinput", "search"];
-const WATCHED = new Set([...ACTIVATION_EVENTS, ...HOVER_EVENTS, ...KEY_EVENTS, ...FOCUS_EVENTS, ...VALUE_EVENTS]);
+const WATCHED = new Set([...ACTIVATION_EVENTS, ...HOVER_EVENTS, ...MOVE_EVENTS, ...KEY_EVENTS, ...FOCUS_EVENTS, ...VALUE_EVENTS]);
 
 /** The timer hook. Installed with `addInitScript` BEFORE the page's own scripts when the producer
  *  navigates (`scan`, the journey runner), so an interval started at load is counted; installed

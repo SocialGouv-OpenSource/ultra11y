@@ -94,7 +94,7 @@ describe("validateJourney — a strict validator with paths", () => {
     expect(issues).toEqual([
       expect.stringMatching(/^name: name "Mauvais Nom" must match/),
       expect.stringMatching(/^startUrl: startUrl must be a non-empty string/),
-      'steps[0].action: action must be one of goto, click, fill, select, check, press, waitFor, expect (got "tap")',
+      'steps[0].action: action must be one of goto, click, fill, select, check, press, waitFor, expect, hover (got "tap")',
       "steps[1].value: a fill step needs a string value",
       "steps[2].url: a goto step needs a url",
       'steps[3].key: a press step needs a key (e.g. "Escape", "Enter", "ArrowDown")',

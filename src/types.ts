@@ -876,6 +876,10 @@ export interface ContextObservation {
   content?: string;
   /** What the page said after it, in order (#257). */
   messages?: ActionMessage[];
+  /** The lines of text that showed when it took the focus or the pointer went over it (#254). */
+  reveals?: string[];
+  /** What the action was performed with. */
+  with?: "keyboard" | "pointer";
   /** The form the control belongs to, and what it says of its fields (#262). */
   form?: FormObservation;
 }
@@ -969,8 +973,8 @@ export interface ActionMessage {
   exposed?: boolean;
 }
 
-/** Taking the focus, changing a value, choosing one, or asking for something (a button, a link, Enter). */
-export type ContextAction = "focus" | "input" | "selection" | "activation";
+/** Taking the focus, having the pointer over it, changing a value, choosing one, or asking for something (a button, a link, Enter). */
+export type ContextAction = "focus" | "hover" | "input" | "selection" | "activation";
 
 export interface ContextState {
   url: string;
@@ -1277,6 +1281,9 @@ export interface CollectionEntry {
   /** The fields nobody exercised, in this state or elsewhere on its page, that a script may react to:
    *  what happens when their value changes is unknown (RGAA 7.4). */
   untried?: string[];
+  /** The interactive graphics whose alternative (4.8), and whose functions (4.12, 4.13), no journey
+   *  tried (#254). */
+  untriedGraphics?: { alternative?: string[]; functions?: string[] };
   /** The forms that can refuse an entry, and that no journey made fail (#262). */
   untriedForms?: string[];
   url?: string;

@@ -270,6 +270,9 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
   };
   const here = () => ({ url: location.href, title: document.title, focus: label(deep()) });
   const shown = () => squash(document.body.innerText);
+  const lines = () => (document.body.innerText || '').split(/[\\n\\t]+/).map(squash).filter(Boolean);
+  // The lines that were not there before: what a tooltip says.
+  const revealed = () => { const had = new Set(S.lines); return Array.from(new Set(lines().filter((l) => !had.has(l)))).slice(0, 3).map((l) => l.slice(0, 120)); };
   // One component, whatever holds the focus inside it: a list and its options, a field and what it controls.
   const oneWidget = (a, b) => {
     if (within(a, b) || within(b, a)) return true;
@@ -289,7 +292,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     while (top && !all.every((n) => top.contains(n))) top = top.parentElement;
     return __sel(top || document.body);
   };
-  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set(), form: null, formAt: '', entries: new Map(), native: null };
+  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set(), form: null, lines: [], formAt: '', entries: new Map(), native: null };
   // The state before each focus handler runs, and the control that took the focus.
   const onFocus = (ev) => {
     const e = ev.composedPath()[0];
@@ -488,12 +491,12 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       return true;
     },
     here: here,
-    watch() { S.entered = null; S.last = label(deep()); follow(true); return true; },
+    watch() { S.entered = null; S.lines = lines(); S.last = label(deep()); follow(true); return true; },
     // What taking the focus did; null when the control of the step did not take it just now.
     entered(any) {
       const t = S.entered; follow(false); S.entered = null;
       if (!t || !(any || t.on.hasAttribute('data-u11y-jt'))) return null;
-      return { control: about(t.on), before: t.before, after: here(), moved: !any && movedOff(t.on) };
+      return { control: about(t.on), before: t.before, after: here(), moved: !any && movedOff(t.on), reveals: revealed() };
     },
     // Leaving a field is what makes a browser say that its value changed.
     leave() { const a = deep(); const was = { control: about(a), before: here() }; if (!isBody(a)) a.blur(); return was; },
@@ -506,6 +509,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       S.errors = new Set(errorCandidates());
       S.records = [];
       S.text = shown();
+      S.lines = lines();
       S.was = a;
       S.said = new Map();
       S.reads = 0;
@@ -568,6 +572,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
         out.errors.push({ selector: __sel(e), html: __html(e), text: squash(e.innerText || e.textContent).slice(0, 80), field: f ? label(f) : '' });
       }
       out.messages = messages(opened, ids, errsNow);
+      out.reveals = revealed();
       window.removeEventListener('invalid', onInvalid, true);
       // A framework may have drawn the form again: it is the one at the same place.
       if (S.form && !S.form.isConnected) { const n = S.formAt ? document.querySelector(S.formAt) : null; if (n && n.querySelector(ENTRY)) rests.set(n, rests.get(S.form)); S.form = n && rests.has(n) ? n : null; }
@@ -1236,7 +1241,8 @@ async function runOne(
         control: Control,
         before: ContextState,
         since: { asked: number; opened: number },
-        now: { after: ContextState; moved?: boolean; content?: string } | undefined,
+        now: { after: ContextState; moved?: boolean; content?: string; reveals?: string[] } | undefined,
+        by?: ContextObservation["with"],
         dialog?: string,
         messages: ActionMessage[] = [],
         form?: FormObservation,
@@ -1257,6 +1263,8 @@ async function runOne(
           ...(now?.moved ? { moved: true as const } : {}),
           ...(dialog ? { dialog } : {}),
           ...(now?.content ? { content: now.content } : {}),
+          ...((action === "focus" || action === "hover") && now?.reveals?.length ? { reveals: now.reveals } : {}),
+          ...(by ? { with: by } : {}),
           ...(messages.length ? { messages } : {}),
           ...(form ? { form } : {}),
         };
@@ -1295,6 +1303,7 @@ async function runOne(
               before: ContextState;
               after: ContextState;
               moved: boolean;
+              reveals: string[];
             } | null;
             if (seen) await observe("focus", seen.control, seen.before, since, seen);
             return seen?.moved === true;
@@ -1331,7 +1340,7 @@ async function runOne(
           // Keyboard mode: reach the control with Tab, as a keyboard user has to.
           let pointer = !keyboard;
           const tabbing = def.action === "press" && /^(?:Shift\+)?Tab$/.test(def.key!);
-          if (keyboard && loc) {
+          if (keyboard && loc && def.action !== "hover") {
             const since = await startFocus();
             // A page replaced on the way throws under the walk: `focused` says which control did it.
             const k = await reachByKeyboard(page).catch(async (e: unknown): Promise<KeyboardOutcome> => {
@@ -1438,6 +1447,7 @@ async function runOne(
                 dialogs: SeenDialog[];
                 errors: { selector: string; html: string; text: string; field: string }[];
                 messages: (ActionMessage & { html: string })[];
+                reveals: string[];
                 form: FormObservation | null;
                 context: { after: ContextState; moved: boolean; content: string };
               } | null;
@@ -1459,9 +1469,11 @@ async function runOne(
                     was.control,
                     was.before,
                     since,
-                    { ...obs.context, moved },
+                    { ...obs.context, moved, reveals: obs.reveals },
+                    pointer || action === "hover" ? "pointer" : "keyboard",
                     obs.dialogs.find((d) => d.event === "opened")?.name,
-                    obs.messages
+                    // A tooltip is no message of status.
+                    (action === "hover" ? [] : obs.messages)
                       .filter(isMessage)
                       .slice(0, MAX_MESSAGES)
                       .map(({ html: _html, ...m }) => m),
@@ -1473,7 +1485,7 @@ async function runOne(
                 dialogs = obs.dialogs.filter((d) => d.event !== "open" || def.key === "Escape" || (def.action === "click" && d.own));
                 played = pointer && def.action !== "press";
                 // What a server that fails, or that was kept from answering, makes the page say is no error of entry.
-                for (const e of form && isServiceFailure(form) ? [] : obs.errors)
+                for (const e of action === "hover" || (form && isServiceFailure(form)) ? [] : obs.errors)
                   hits.errorUnassociated.push({
                     selector: e.selector,
                     html: e.html,
@@ -1483,7 +1495,7 @@ async function runOne(
                       opts.lang,
                     ),
                   });
-                for (const s of obs.messages.filter((m) => isUnannounced(m, obs.messages)).slice(0, 5))
+                for (const s of (action === "hover" ? [] : obs.messages).filter((m) => isUnannounced(m, obs.messages)).slice(0, 5))
                   hits.liveRegion.push({
                     selector: s.selector,
                     html: s.html,
@@ -1491,7 +1503,7 @@ async function runOne(
                   });
               }
             } else {
-              if (was && action) await observe(action, was.control, was.before, since, undefined);
+              if (was && action) await observe(action, was.control, was.before, since, undefined, pointer ? "pointer" : "keyboard");
               await ensureLib(page);
               // A server that checks the entry sends the form again: what it says is on the page that came.
               if (was?.form && action === "activation" && contexts.at(-1)) {
@@ -1606,7 +1618,7 @@ async function runOne(
       last = { out, write, sample };
       if (!result.scanned.includes(out.url)) result.scanned.push(out.url);
       const done = [...left, ...contexts].map(({ o }) => o);
-      const changes = done.filter((o) => changedSomething(o) || o.messages || o.form);
+      const changes = done.filter((o) => changedSomething(o) || o.messages || o.form || o.reveals);
       if (changes.length) rec.contexts = changes;
       const observed = [
         ...(hits.keyboardTrap.length ? ["keyboard-trap"] : []),
@@ -1706,11 +1718,15 @@ async function perform(page: Any, loc: Any, def: JourneyStep, pointer: boolean, 
     else await page.keyboard.press(def.key!);
     return;
   }
-  if (pointer) {
+  if (pointer && def.action !== "hover") {
     if (def.action === "click") await loc.click({ timeout });
     else if (def.action === "check") await loc.check({ timeout });
     else if (def.action === "fill") await loc.fill(def.value!, { timeout });
     else if (def.action === "select") await loc.selectOption(def.value!, { timeout });
+    return;
+  }
+  if (def.action === "hover") {
+    await loc.hover({ timeout });
     return;
   }
   const role = ((await active(page).catch(() => undefined))?.role ?? "") as string;

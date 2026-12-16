@@ -73,10 +73,11 @@ portée, avec la raison. Un critère peut en porter plusieurs.
 | 3.3 | fixed | preuves : déclarations de couleur, contrôles et boutons, `rendered:1.4.11`. |
 | 4.1–4.6 | fixed | sujet `temporalMedia` (video/audio/object/embed et iframes de lecteur, avec leurs pistes) — une iframe YouTube n’était jamais montrée. limit : pas de règle pour 4.3.2 (`<track>` sans `kind="captions"`). |
 | 4.7 | fixed | NA erroné : héritait `images` de 1.1.1 et se fermait sur une page avec une vidéo et sans image. Sujet propre `temporalMedia`. |
-| 4.8, 4.9 | OK | héritent de `images`, qui contient object/embed/svg/canvas. |
+| 4.8, 4.9 | fixed | montrent les graphiques interactifs, cadres de services de graphiques et de cartes compris, avec l’alternative voisine : ce qui y mène, si elle est affichée, les chiffres qu’elle partage (#254). limit : une alternative sur une autre page n’est pas lue. |
 | 4.10 | limit | l’applicabilité du WCAG 1.4.2 se limite à `<audio>`/`<video>` : `<bgsound>`, `<embed src=*.mp3>` et `new Audio()` ne sont pas vus. Provisoire (jugement), donc l’agent confirme quand même. |
-| 4.11, 4.12 | OK | |
-| 4.13 | fixed | montre les médias au lieu de l’ARIA de la page. |
+| 4.11 | OK | |
+| 4.12 | fixed | montre chaque partie du graphique, ce qui l’atteint et l’active, et ce qu’un parcours a observé ; un graphique jamais exploré n’est pas conforme (#254). limit : les points d’un `<canvas>` ou d’un cadre ne sont pas lisibles. |
+| 4.13 | fixed | montre les médias au lieu de l’ARIA de la page, et le nom, le rôle et l’état de chaque partie d’un graphique (#254). limit : la restitution par un vrai lecteur d’écran n’est pas testée. |
 | 5.1–5.6 | fixed | `tables` inclut `role=table/grid/treegrid` (un tableau de données uniquement ARIA fermait le thème 5 en NA) ; les notes donnent les décomptes de scope/id/headers et le nom du tableau. limit : `table-caption-missing` reste un candidat sur 5.4 (ne décide jamais). |
 | 5.7 | fixed | comme ci-dessus. limit : `table-scope-invalid`/`headers-attr-dangling` n’ignorent pas les tableaux de mise en forme. |
 | 5.8 | fixed | comme ci-dessus. limit : `layout-table-data-markup` ne vérifie pas `summary`, `<thead>`, `<tfoot>`, `role=rowheader/columnheader`. |

@@ -62,7 +62,8 @@ import { renderedRulesFor, renderedRulesRan, shownContrastMeasures } from "./rul
 import { rendersNativeLink } from "./rules/rule.js";
 import { LINK_KIND_TEST, type LinkContext, type StateCue, isLink, linkContext, linkKind, linkTarget, textLink } from "./links.js";
 import { type ButtonFunction, buttonFunction, isButton, isFormButton } from "./buttons.js";
-import { changedSomething, imposedChange, isAnotherPage, reactiveFields } from "./context-change.js";
+import { type Graphic, describeAlternatives, describeExposure, describePoint, examine, isEmbeddedGraphic, observed, triedOn, unexplored } from "./graphics.js";
+import { changedSomething, imposedChange, isAnotherPage, isOperated, reactiveFields } from "./context-change.js";
 import { consentContainerOf, consentNote } from "./consent.js";
 import { FLASH_MIN_FPS } from "./media.js";
 import { describeField, describeHelp, describeScenarios, errorEvents, formsToFail, isServiceFailure, scenariosOf, troubled, unnamed } from "./form-errors.js";
@@ -1066,7 +1067,7 @@ function replayedContexts(docs: Doc[]): Harvested[] {
       (runs.get(k) ?? runs.set(k, { doc: d, seen: [] }).get(k)!).seen.push(o);
     }
   return [...runs.values()].flatMap(({ doc, seen }) => {
-    if (!seen.some((o) => o.action !== "focus" || changedSomething(o))) return [];
+    if (!seen.some((o) => isOperated(o) || changedSomething(o))) return [];
     const steps = [...seen].sort((a, b) => a.step - b.step);
     const last = steps.at(-1)!;
     const told = steps.map((o) => `${o.step}. ${o.action === "activation" || o.action === "focus" ? o.action : `${o.action}, "${o.by}"`}: ${outcome(o)}`);
@@ -1144,7 +1145,7 @@ function outcome(o: ContextObservation): string {
 /** The fields no journey of these captures exercised, where a script may listen to them: what a
  *  change of their value does is unknown, and silence about it is not a conformity. */
 function untriedFields(docs: Doc[]): Harvested[] {
-  const tried = docs.flatMap((d) => (d.signals?.probes?.contexts ?? []).filter((o) => o.action !== "focus").map((o) => o.selector));
+  const tried = docs.flatMap((d) => (d.signals?.probes?.contexts ?? []).filter(isOperated).map((o) => o.selector));
   return docs.flatMap((d) => {
     const page = pageOfDoc(d.file);
     if (page === undefined) return [];
@@ -1449,6 +1450,9 @@ const hiddenDecoration = (e: El): boolean =>
   [e, ...ancestors(e)].some((a) => (attr(a, "aria-hidden") ?? "").trim().toLowerCase() === "true" || attr(a, "hidden") !== undefined) ||
   ["presentation", "none"].includes(roleOf(e));
 
+/** Parts of one graphic shown to whoever judges, beside the graphic itself. */
+const MAX_POINTS = 12;
+
 /** A JSX component that renders a chart — a canvas or SVG the source never shows. */
 const CHART_COMPONENT =
   /^(?:ReactECharts|EChartsReact|ECharts|ReactApexChart|ApexChart|Chart|ChartJs|Line|Bar|Doughnut|Pie|Radar|Scatter|Bubble|PolarArea|Plot|(?:Bar|Line|Area|Pie|Radar|RadialBar|Scatter|Composed|Funnel|Treemap|Sankey)Chart|Map|MapContainer|Stage)$/;
@@ -1465,6 +1469,8 @@ function nonTemporalMediaOf(d: Doc): { el: El; container?: El; name: string }[] 
       e.tag === "canvas" ||
       (e.tag === "svg" && !ancestors(e).some((a) => a.tag === "svg")) ||
       (["object", "embed"].includes(e.tag) && embeddedMediaKind(e) !== "temporal") ||
+      // A chart or a map another page draws; a player is theme 4's other half.
+      (isEmbeddedGraphic(e) && !TEMPORAL_MEDIA_HOST.test(`${attr(e, "src") ?? ""} ${attr(e, "title") ?? ""}`)) ||
       CHART_COMPONENT.test(e.tag);
     if (!isMedia || hiddenDecoration(e) || inNonRendered(e)) continue;
     const container = ancestors(e).find((a) => roleOf(a) === "img" || a.tag === "figure");
@@ -1477,6 +1483,8 @@ function nonTemporalMediaOf(d: Doc): { el: El; container?: El; name: string }[] 
       container && roleOf(container) === "img" ? attr(container, "aria-label") : undefined,
       attr(e, "aria-label"),
       attr(e, "title"),
+      labelledByText(d, e),
+      e.tag === "svg" ? ((x) => (x ? t(x, 100) : undefined))(e.children.find((c): c is El => c.type === "element" && c.tag === "title")) : undefined,
       caption ? rt(d, caption, 80) : undefined,
     ].filter((x): x is string => x !== undefined && x.trim() !== "");
     // A literal name first; a dynamic one (`aria-label={caption}`) is shown as the expression it
@@ -1486,6 +1494,32 @@ function nonTemporalMediaOf(d: Doc): { el: El; container?: El; name: string }[] 
   }
   return out;
 }
+
+const graphicsIn = new WeakMap<Doc, Graphic[]>();
+/** Those media, each with its use, its parts, and what stands beside it (src/graphics.ts, #254). */
+export function graphicsOf(d: Doc): Graphic[] {
+  if (!graphicsIn.has(d))
+    graphicsIn.set(
+      d,
+      nonTemporalMediaOf(d).map((m) => examine(d, m)),
+    );
+  return graphicsIn.get(d)!;
+}
+
+/** The graphics of a document, with what the journeys of these captures did to each. */
+const explored = (docs: Doc[], d: Doc): { g: Graphic; tried: ReturnType<typeof triedOn> }[] => {
+  const contexts = docs.flatMap((x) => x.signals?.probes?.contexts ?? []);
+  return graphicsOf(d).map((g) => ({ g, tried: triedOn(d, g, contexts, isNamed) }));
+};
+
+/** What it is used for, said first: an image that does nothing is another theme's. */
+const usage = (g: Graphic): string =>
+  g.use === "static"
+    ? "STATIC IMAGE as far as was read (no listener, no link, no tooltip): theme 1 judges it; not applicable here unless you find a function"
+    : g.use === "unknown"
+      ? "no sign of a function on it, but unread scripts or a listener higher up may serve it: image or interactive graphic, establish it first"
+      : `INTERACTIVE: ${g.signs.join("; ")}`;
+const mediumClass = (m: { el: El; name: string }): string => `${m.el.tag}|${m.name}|${attr(m.el, "src") ?? attr(m.el, "data") ?? ""}`;
 
 const describeMedium = (d: Doc, m: { el: El; container?: El; name: string }): string => {
   const kind = /^[A-Z]/.test(m.el.tag) ? `chart component <${m.el.tag}>` : `<${m.el.tag}>`;
@@ -2913,14 +2947,13 @@ export const SUBJECTS: Record<string, Subject> = {
   // (« est-elle pertinente ? ») are ruled on.
   nonTemporalMedia: (docs) =>
     docs.flatMap((d) =>
-      nonTemporalMediaOf(d).map((m) =>
-        h(
-          d,
-          m.el,
-          `${describeMedium(d, m)} — non-temporal media: is an alternative given (adjacent text, a data table, a text description), and does it convey the same information?`,
-          `ntmedia|${m.el.tag}|${m.name}|${attr(m.el, "src") ?? attr(m.el, "data") ?? ""}`,
-        ),
-      ),
+      explored(docs, d).map(({ g, tried }) => {
+        const found = `${usage(g)}${g.use === "static" ? "" : `. ALTERNATIVE: ${describeAlternatives(g, (e) => (isCapture(d) ? exposureOf(e, d) : undefined))}`}`;
+        const opened = tried.beside.filter(isOperated);
+        const seen =
+          g.use !== "interactive" || !isCapture(d) ? "" : opened.length ? `. OBSERVED beside it: ${observed(opened)}` : ". Nothing beside it was activated";
+        return h(d, g.el, `${describeMedium(d, g)} — non-temporal media, ${found}${seen}`, `ntmedia|${mediumClass(g)}|${found}${seen}`);
+      }),
     ),
 
   // RGAA 3.1 — elements whose STATE the page draws, and so may draw in colour alone (#130). On a
@@ -2950,15 +2983,17 @@ export const SUBJECTS: Record<string, Subject> = {
   // alternative is 4.8's question, and answers nothing here (#265).
   colourMedia: (docs) =>
     docs.flatMap((d) =>
-      nonTemporalMediaOf(d).map((m) => {
-        const drawn = chartMeasure(d, m.el);
-        return h(
-          d,
-          m.el,
-          `${describeMedium(d, m)}${drawn ? ` — ${drawn}` : ""} — if colours tell its data apart, is each ALSO told by a visible label, a pattern, a shape or a position? A legend that names the colours, or a text alternative, is not enough by itself`,
-          `colourmedia|${m.el.tag}|${m.name}|${attr(m.el, "src") ?? attr(m.el, "data") ?? ""}|${drawn ?? ""}`,
-        );
-      }),
+      nonTemporalMediaOf(d)
+        .filter((m) => m.el.tag !== "iframe")
+        .map((m) => {
+          const drawn = chartMeasure(d, m.el);
+          return h(
+            d,
+            m.el,
+            `${describeMedium(d, m)}${drawn ? ` — ${drawn}` : ""} — if colours tell its data apart, is each ALSO told by a visible label, a pattern, a shape or a position? A legend that names the colours, or a text alternative, is not enough by itself`,
+            `colourmedia|${m.el.tag}|${m.name}|${attr(m.el, "src") ?? attr(m.el, "data") ?? ""}|${drawn ?? ""}`,
+          );
+        }),
     ),
 
   // RGAA 12.3 — the site map page ITSELF (#130). `navMechanisms` finds the link that leads to
@@ -3035,18 +3070,44 @@ export const SUBJECTS: Record<string, Subject> = {
   // Hidden decoration (`<svg aria-hidden="true">`) is not media anyone consults (#130).
   nonTemporalMediaControls: (docs) =>
     docs.flatMap((d) => [
-      ...nonTemporalMediaOf(d).map((m) =>
-        h(
-          d,
-          m.el,
-          `${describeMedium(d, m)} non-temporal media — inspect any pan/zoom/navigation/control function for keyboard and pointer operation`,
-          `non-temporal-media|${m.el.tag}|${m.name}|${attr(m.el, "src") ?? attr(m.el, "data") ?? ""}`,
-        ),
-      ),
+      ...explored(docs, d).flatMap(({ g, tried }) => {
+        const about =
+          g.use === "interactive"
+            ? `${usage(g)}. ${unexplored(g, tried).functions && isCapture(d) ? "NO function of it was ever tried" : `Tried: ${observed([...tried.in, ...tried.beside].filter(isOperated)) || "nothing"}`}`
+            : usage(g);
+        const beside = g.commands.length ? `. Commands beside it: ${g.commands.map((c) => `"${accessibleName(c, d).slice(0, 40)}"`).join(", ")}` : "";
+        const pixels = g.el.tag === "canvas" && !g.points.length ? ". Its points are drawn in pixels: no part of it can take the focus or a name" : "";
+        return [
+          h(d, g.el, `${describeMedium(d, g)} non-temporal media, ${about}${beside}${pixels}`, `non-temporal-media|${mediumClass(g)}|${about}${beside}`),
+          ...g.points.slice(0, MAX_POINTS).map((p) => {
+            const said = describePoint(d, p, tried.in, isNamed);
+            return h(d, p, `part of ${describeMedium(d, g)}: ${said}`, `non-temporal-point|${g.name}|${said}`);
+          }),
+        ];
+      }),
       ...linesOf(d, /\b(?:svgPanZoom|panzoom|zoomIn|zoomOut|getContext)\b/i).map((l) =>
         hAt(d, l.line, "media-control", `non-temporal media/control code: ${l.text}`, `non-temporal-control|${l.text}`),
       ),
     ]),
+
+  // RGAA 4.13 — what the same media expose: the parts with their name, role and state, the
+  // alternative that may stand in for them, and what nobody tested.
+  nonTemporalMediaExposure: (docs) =>
+    docs.flatMap((d) =>
+      graphicsOf(d).flatMap((g) => {
+        const about =
+          g.use === "interactive"
+            ? `${usage(g)}. 4.13.2, the alternative: ${describeAlternatives(g, (e) => (isCapture(d) ? exposureOf(e, d) : undefined))}. NOT tested here: what a real screen reader says of it`
+            : usage(g);
+        return [
+          h(d, g.el, `${describeMedium(d, g)} non-temporal media, ${about}`, `non-temporal-exposed|${mediumClass(g)}|${about}`),
+          ...g.points.slice(0, MAX_POINTS).map((p) => {
+            const said = describeExposure(d, p, browserNameOf(p, d) ?? accessibleName(p, d));
+            return h(d, p, `part of ${describeMedium(d, g)}, exposed (4.13.1): ${said}`, `non-temporal-exposure|${g.name}|${said}`);
+          }),
+        ];
+      }),
+    ),
 
   // WCAG 2.3.1 / RGAA 13.7 — only things capable of a luminance flash. The old `motion`
   // subject mixed autoplay audio and <marquee> into this criterion while omitting ordinary
@@ -4324,7 +4385,7 @@ export const PACK_SUBJECTS: Record<string, Record<string, string[]>> = {
     "4.5": ["temporalMedia", "motion"],
     "4.6": ["temporalMedia", "motion"],
     "4.7": ["temporalMedia"],
-    "4.13": ["temporalMedia", "nonTemporalMediaControls"],
+    "4.13": ["temporalMedia", "nonTemporalMediaExposure"],
     // 4.8/4.9 inherited `images` from WCAG 1.1.1 and were handed a copy of 1.6's image list,
     // without the canvas charts that are the site's non-temporal media (#130).
     "4.8": ["nonTemporalMedia"],
