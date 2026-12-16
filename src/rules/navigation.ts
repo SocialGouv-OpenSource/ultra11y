@@ -4,7 +4,7 @@ import { ancestors, attr, descendants, elementsByTag, hasAttr } from "../parse/h
 import { isIntrinsic } from "../parse/jsx-bridge.js";
 import { landmarkName, landmarkZones, redundantLandmarks, shownMainTags } from "../landmarks.js";
 import { isHiddenFromAT } from "../name.js";
-import { doctypeOf } from "./mandatory.js";
+import { doctypeOf } from "../document-identity.js";
 import { type Rule, type RuleFinding, selectorOf, shellBodyInjected } from "./rule.js";
 
 // JSX/SFC: a child component or a `{children}`/`{expr}` child may inject the <main> at

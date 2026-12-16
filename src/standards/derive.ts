@@ -120,10 +120,10 @@ function ruleMatches(ruleId: string, patterns: string[]): boolean {
 
 /** What one finding can prove under the contract of its rule. A contrast measured as a failure
  *  under a special case the engine cannot exclude (#264: a logo, a decorative text, an icon), or a
- *  control with no name beside a named one that does the same thing, proves nothing yet, whatever its
- *  rule may prove elsewhere. */
+ *  control with no name beside a named one that does the same thing, or what the finding itself says may
+ *  excuse it, proves nothing yet, whatever its rule may prove elsewhere. */
 const effectOf = <E extends string>(finding: Finding, rule: { effect: E } | undefined): E | "candidate" | undefined =>
-  rule?.effect === "decisive-nc" && (finding.contrast?.exception || finding.equivalent) ? "candidate" : rule?.effect;
+  rule?.effect === "decisive-nc" && (finding.contrast?.exception || finding.equivalent || finding.doubt) ? "candidate" : rule?.effect;
 
 /** A measured text fails the ONE test written for its size and weight (RGAA 3.2.1 to 3.2.4), which the
  *  projection names on its copy of the finding. A measure with no size names none. */

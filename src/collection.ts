@@ -28,6 +28,7 @@ import { journeyScopeFor, listJourneyFiles } from "./journey.js";
 import { isShownIn } from "./exposure.js";
 import { type Doc, type El, attr, parseHtml, textContent } from "./parse/html.js";
 import { pagesOf } from "./pages.js";
+import { renderedRulesFor } from "./rules/rendered.js";
 import { type Graphic, triedOn, unexplored } from "./graphics.js";
 import { errorEvents, formsOf, formsToFail } from "./form-errors.js";
 import { KIND_TEST, messageTests } from "./status-messages.js";
@@ -725,6 +726,14 @@ export const unexercised = (standard: StandardId, criterion: string, e: Collecti
         ? e.untriedGraphics?.[GRAPHIC[criterion]]
         : undefined) ?? [];
 
+/** Is this test of a pack about the contrast of the texts as they are drawn (RGAA 3.2)? */
+function asksTextContrast({ standard, test }: CollectionQuery): boolean {
+  if (isCore(standard)) return false;
+  const pack = loadPack(standard);
+  const criterion = getCriterion(pack, test) ?? getCriterion(pack, test.slice(0, test.lastIndexOf(".")));
+  return criterion?.appliesTo?.ruleIds.includes("rendered-contrast") ?? false;
+}
+
 /** The evidence a harvest subject reads. `a|b`: either will do. */
 function evidenceOfSubject(id: string): string[] {
   const [kind, what] = id.split(":") as [string, string | undefined];
@@ -882,6 +891,18 @@ export function collectionFor(audit: AuditResult, q: CollectionQuery): Collectio
     if (missing.includes(need) || !need.startsWith("probe:") || !unopened.includes(STRESS_RULES[need.slice(6)] ?? "")) continue;
     missing.push(need);
     explain(entry, [{ code: "not-collected", artefact: need, detail: "the page holds a dialog, a panel or a slide that no captured state shows" }]);
+  }
+  // …and a capture says nothing of the contrast of a text it does not show (#264). Only of one that
+  // would fail, or has no measure: a hidden text whose colours are known and sufficient is not there.
+  if (
+    required.includes("styles.json") &&
+    !missing.includes("styles.json") &&
+    asksTextContrast(q) &&
+    unopened.some((id) => renderedRulesFor("1.4.3").includes(id))
+  ) {
+    missing.push("styles.json");
+    const detail = "the page holds a text that no captured state shows, and whose contrast is insufficient or could not be measured";
+    explain(entry, [{ code: "not-collected", artefact: "styles.json", detail }]);
   }
   const blocked = whole(entry).length > 0;
 

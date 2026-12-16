@@ -121,6 +121,17 @@ function cssOf(el: El, doc: Doc): Record<string, string> | undefined {
   const css = i === undefined ? undefined : doc.signals?.styles?.get(i)?.css;
   return css?.display === undefined ? undefined : css;
 }
+const BLOCKS = new Set(
+  "address article aside blockquote dd div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr legend li main nav ol p pre section table td th tr ul".split(
+    " ",
+  ),
+);
+/** Is what the element holds set apart from the words beside it: a line break, a box on its own line?
+ *  The computed display says it, else the tag. */
+export function isSetApart(el: El, doc: Doc): boolean {
+  const display = cssOf(el, doc)?.display;
+  return el.tag === "br" || (display === undefined ? BLOCKS.has(el.tag) : !/^(inline|contents|none|ruby)/.test(display));
+}
 function boxOf(el: El, doc: Doc): BoxEntry | undefined {
   const i = reading(doc).ordinals.get(el);
   return i === undefined ? undefined : doc.signals?.boxes?.get(i);

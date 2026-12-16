@@ -138,7 +138,8 @@ l’affichage étroit montre, un texte vertical plus haut que 256px (RGAA 10.11.
 la page a du texte vertical). **Ce qu’elle ne mesure pas** : un contrôle que l’affichage étroit retire
 de la page, et une boîte de dialogue que personne n’a ouverte. Tant qu’aucun état capturé ne montre une
 boîte présente dans le DOM, 1.4.4, 1.4.10 et 1.4.12 restent ouverts, pour le moteur comme pour le juge :
-ouvrez-la dans un parcours. Il en va de même d’un panneau d’onglet (`role="tabpanel"`) et d’une
+ouvrez-la dans un parcours. Un texte que seule cette boîte contient, de contraste insuffisant ou non
+mesurable, laisse de même RGAA 3.2 ouvert. Il en va de même d’un panneau d’onglet (`role="tabpanel"`) et d’une
 diapositive (`aria-roledescription="slide"`) jamais affichés ; une diapositive sans ce marquage ne peut
 pas être reconnue, ni le contenu d’un `iframe` mesuré. L’espacement laisse une image, `screen-spacing.png`, quand il retire
 quelque chose : `screen.png` et `screen-full.png` montrent la même page avant. Le changement de

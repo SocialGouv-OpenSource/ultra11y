@@ -37,6 +37,11 @@ aveuglément confiance. Lancez la boucle de contre-vérification :
   (`<div id="app"></div>`) ou un espace réservé de build (`%sveltekit.body%`/`%sveltekit.head%`,
   `{{ }}`, `<%= %>`) signifie que le vrai contenu/titre est injecté plus tard —
   `h1-missing`/`title-missing-empty` ne se déclenchent pas.
+- **Une expression n’est ni une langue ni un titre.** `lang={locale}` ou `<title>{title}</title>` ne
+  prouve ni la présence d’une valeur ni son absence : 8.3 et 8.5 restent à évaluer sur la source, et
+  la page rendue tranche. `lang={undefined}` ou un titre vide échouent.
+- **`lang="fra"` n’est pas une NC de 8.4.** Le test 8.4.1 admet les codes ISO 639-2 ; HTML attend
+  `fr`. Le constat reste, comme un indice : la pertinence du code se juge.
 - **Le contenu requis projeté par un slot n’est pas « manquant ».** Un passe-plat
   `<slot>`/`{@render children()}` supprime `fieldset-legend-missing` et `aria-required-children` ;
   un `<th>` dans un `<thead>` porte une portée de colonne implicite.

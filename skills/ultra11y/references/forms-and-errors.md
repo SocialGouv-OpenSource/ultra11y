@@ -24,7 +24,11 @@ mener à bien. Cette page couvre 1.3.5, 3.2.2, 3.3.1–3.3.4 et les 3.3.7/3.3.8 
   obligatoires sont marqués d’un * », ou un vrai mot).
 - Regroupez les contrôles liés : boutons radio et cases à cocher dans `<fieldset><legend>`, de
   même pour une date répartie sur trois champs. Règles du moteur : `fieldset-legend-missing`,
-  `radio-checkbox-group-ungrouped`, `date-fields-ungrouped`.
+  `radio-checkbox-group-ungrouped`, `date-fields-ungrouped`. Les deux premières ne concluent plus
+  seules quand chaque champ porte son propre `title`, `aria-label`, `aria-labelledby` ou
+  `aria-describedby` (la méthode du test 11.6.1 les admet à défaut de légende), ni, pour le
+  regroupement, quand les étiquettes partagent un mot (« lorsque les intitulés de label ne sont pas
+  suffisants ») : le constat devient un indice, à juger.
 
 ## 1.3.5 Identifier la finalité des champs — la liste des jetons
 

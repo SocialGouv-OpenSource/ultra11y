@@ -187,7 +187,8 @@ const JUDGMENT_CRITERIA = {
   // Its tests are « static » because list-structure can PROVE a malformed list — but what they
   // ask about is « les informations regroupées VISUELLEMENT sous forme de liste », and the list
   // that fails them is the one drawn with no list markup at all. An absence of <ul> is not an
-  // absence of lists, so a clean or empty pass must never close 9.3 on its own.
+  // absence of lists, so a clean or empty pass must never close 9.3 on its own,
+  // nor may an empty harvest say the criterion does not apply (src/adjudicate-subjects.ts PRESENCE_SUBJECTS).
   "9.3": "« les informations regroupées visuellement sous forme de liste » — un regroupement visuel se constate à la lecture ; l’absence de <ul>/<ol>/<dl> ne prouve pas l’absence de liste.",
   "13.3": "« version accessible du document en téléchargement » — les règles pdf-* lisent un PDF téléchargé (balisage, langue, titre, texte extractible, structure) et n'en relèvent que les défauts grossiers ; elles ne voient ni la conformité PDF/UA ni l'existence d'une version alternative accessible, que la condition « si nécessaire » admet.",
   "13.4": "« cette version offre-t-elle la même information ? » — comparaison de deux documents, hors de portée d’un audit de la page.",
@@ -522,6 +523,14 @@ const DECISIVE_RATIONALE = {
     "A button no form acts on does nothing without a script, so it is an interface component of 7.1 (glossary, « Le nom, le rôle, la valeur… »: buttons « contrôlés via JavaScript sont à évaluer avec le critère 7.1 »); with no accessible name it fails 7.1.1, whose method asks for « un nom explicite ». When another control of the page, named, exposed and reachable with Tab, declares the very same action (same handler code, or same resolved target), the finding is candidate evidence: 7.1.1 accepts « un composant d’interface accessible permettant d’accéder aux mêmes fonctionnalités ». An alternative the markup does not show is not seen.",
   "1.1|input-image-alt-missing":
     "Test 1.1.3 asks of each <input type=\"image\">, in a form or not, whether it HAS a text alternative. 11.9.1 asks whether the alt is relevant « s’il est présent »: an absent one is charged here, once.",
+  "8.4|lang-invalid":
+    "An invalid language code fails 8.4.1. A finding that names the ISO 639-2 code of a language which also has a two-letter code is candidate evidence: 8.4.1 and its methodology accept « ISO 639-1 ou ISO 639-2 et suivantes », so `fra` is a valid code even though HTML expects `fr`. Whether it is relevant is the judge's question.",
+  "8.4|axe:html-lang-valid":
+    "An invalid language code fails 8.4.1. A finding that names the ISO 639-2 code of a language which also has a two-letter code is candidate evidence: 8.4.1 and its methodology accept « ISO 639-1 ou ISO 639-2 et suivantes », so `fra` is a valid code even though HTML expects `fr`. Whether it is relevant is the judge's question.",
+  "11.5|radio-checkbox-group-ungrouped":
+    "Several radio buttons or checkboxes share a name and no grouping holds them. A finding whose fields all carry a title, aria-label, aria-labelledby or aria-describedby of their own, or whose labels share a word, is candidate evidence: the glossary asks for a grouping « lorsque les intitulés de label ne sont pas suffisants » (« Champs de même nature »).",
+  "11.6|fieldset-legend-missing":
+    "A <fieldset> of several fields with no legend. A finding whose fields all carry a title, aria-label, aria-labelledby or aria-describedby of their own is candidate evidence: the methodology of 11.6.1 accepts them in place of the legend when they tell the group the field belongs to. A <label> is not in its list.",
   // 8.2.1 asks that tags, attributes and attribute VALUES be valid, and its methodology runs the
   // W3C Nu checker, which reports both. The accessibility consequence is a separate question,
   // left to 7.1 as candidate evidence.

@@ -8,13 +8,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildAdjudicationWorklist } from "../src/adjudicate.js";
 import { runAudit } from "../src/audit.js";
+import { checkDecided } from "../src/check.js";
 import { contrastRatio, parseColor } from "../src/color.js";
 import { contrastLine } from "../src/messages.js";
 import { parseSource } from "../src/parse/source.js";
 import { contrastMeasures } from "../src/rules/rendered.js";
 import { renderReport } from "../src/report.js";
 import { attachSignals, PAGES_DIR, SNAPSHOT_VERSION, writeSnapshot } from "../src/snapshot.js";
-import { derivePackResults } from "../src/standards/derive.js";
+import { derivePackResults, finalVerdicts } from "../src/standards/derive.js";
 import { testRecord } from "../src/test-record.js";
 import type { AuditResult, ContrastMeasure } from "../src/types.js";
 import { mergeSnapshotAudit } from "../src/scan.js";
@@ -572,6 +573,27 @@ describe("axe-core's color-contrast is reconciled, not counted twice", () => {
       ["rendered-contrast", "snapshot"],
     ]);
     expect(merged.scope.contrast!.states.p).toBeDefined();
+  });
+
+  it("keeps the criterion open where axe could not decide a text nobody else measured, the styles being cut short", () => {
+    const undecided = { ran: true, violations: [], contrast: [{ result: "undecided", ...node, reason: "bgImage" }] };
+    const cut = (page: Page): AuditResult => {
+      const file = capture(page);
+      const at = file.replace("dom.html", "styles.json");
+      const styles = JSON.parse(readFileSync(at, "utf8"));
+      writeFileSync(at, JSON.stringify({ ...styles, truncated: true, entries: styles.entries.slice(0, -1) }));
+      return runAudit({ inputs: [file] });
+    };
+    const text = (audit: AuditResult) => finalVerdicts(audit, "wcag").find((v) => v.id === "1.4.3")!;
+    const audit = cut({ ...p({}), axe: undecided });
+    expect(text(audit).status).toBe("manual");
+    expect(text(audit).justification).toContain("p#t");
+    expect(checkDecided(audit, "wcag", "en").undecided).toContain("1.4.3");
+    expect(audit.scope.contrast!.states.p!.text.unmeasured).toBe(1);
+    // Measured here, or out of sight for good: axe's doubt leaves nothing open.
+    expect(text(run({ ...p({}), axe: undecided })).status).toBe("C");
+    expect(text(run({ ...p({ display: "none" }), axe: undecided })).status).toBe("C");
+    expect(text(cut({ ...p({}), axe: { ran: true, violations: [], contrast: [] } })).status).toBe("C");
   });
 
   it("keeps the criterion open where axe could not decide and no style was captured", () => {

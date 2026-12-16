@@ -810,6 +810,20 @@ export function contrastMeasures(doc: Doc): MeasuredElement[] {
     add(el, measureText(sheet, el));
     add(el, measureComponent(sheet, el));
   }
+  // A TEXT AXE SAW, COULD NOT DECIDE, AND NOBODY MEASURED HERE: past the cut of a truncated capture, or
+  // drawn by a control this engine reads no text of. Said, or axe's own pass would answer for it.
+  const texts = new Set(list.flatMap(({ el, m }) => (m.subject === "text" ? [el] : [])));
+  for (const c of doc.signals?.axe?.contrast ?? []) {
+    const el = axeTarget(doc, c);
+    // A target no single element answers to is among those measured, when all of them were.
+    if (c.result !== "undecided" || (el ? texts.has(el) : styles.size >= doc.elements.length)) continue;
+    const at = el ?? doc.elements[0]!;
+    const base = { ...blank(sheet, at, "text", 4.5), ...(el ? {} : { selector: c.target.join(" ") }) };
+    list.push({
+      el: at,
+      m: { ...base, outcome: "unmeasured", unresolved: "colour-syntax", axe: { verdict: "undecided", ...(c.reason ? { reason: c.reason } : {}) } },
+    });
+  }
   measures.set(doc, { styles, list });
   return list;
 }

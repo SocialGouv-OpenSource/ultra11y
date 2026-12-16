@@ -205,6 +205,12 @@ function missingCue(missing: string | number | undefined, lang: Lang): string {
     : ` — and nothing but a colour signals it on ${states.join(" or ")}`;
 }
 
+/** Said of a set of fields that is not grouped, or has no legend, when its fields may name it themselves. */
+const OWN_NAMES = {
+  fr: " Chaque champ porte toutefois un intitulé ou un attribut (title, aria-label, aria-labelledby, aria-describedby) qui peut suffire à dire à quel groupe il appartient : à juger.",
+  en: " Each field does carry a label or an attribute (title, aria-label, aria-labelledby, aria-describedby) that may be enough to tell which group it belongs to: to be judged.",
+};
+
 export const MSG_CATALOG: Record<string, MsgEntry> = {
   // ---- Document rules (src/rules/pdf.ts) ----
   "pdf-untagged": {
@@ -1100,8 +1106,10 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
   },
   "lang-invalid": {
     message: {
-      fr: (p) => `Code de langue invalide lang="${p.lang}" sur <${p.tag}> — n'est pas un code BCP 47 valide.`,
-      en: (p) => `Invalid language code lang="${p.lang}" on <${p.tag}> — not a valid BCP 47 code.`,
+      fr: (p) =>
+        `Code de langue invalide lang="${p.lang}" sur <${p.tag}> — n'est pas un code BCP 47 valide.${p.doubt ? " C'est un code ISO 639-2 d'une langue qui en a un de deux lettres : HTML attend ce dernier, le test 8.4.1 du RGAA accepte les deux. Reste à dire s'il est pertinent." : ""}`,
+      en: (p) =>
+        `Invalid language code lang="${p.lang}" on <${p.tag}> — not a valid BCP 47 code.${p.doubt ? " It is the ISO 639-2 code of a language that has a two-letter one: HTML expects the latter, RGAA test 8.4.1 accepts both. Whether it is relevant is still to be told." : ""}`,
     },
     remediation: {
       fr: () => `Utilisez un code de langue valide (ex. "fr", "en", "fr-CA").`,
@@ -1333,8 +1341,8 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
   },
   "fieldset-legend-missing": {
     message: {
-      fr: () => `<fieldset> sans <legend> (ou légende vide) — regroupement de champs sans légende.`,
-      en: () => `<fieldset> has no <legend> (or an empty one) — a field group with no legend.`,
+      fr: (p) => `<fieldset> sans <legend> (ou légende vide) — regroupement de champs sans légende.${p.doubt ? OWN_NAMES.fr : ""}`,
+      en: (p) => `<fieldset> has no <legend> (or an empty one) — a field group with no legend.${p.doubt ? OWN_NAMES.en : ""}`,
     },
     remediation: {
       fr: () => `Ajoutez un <legend> non vide en premier enfant du <fieldset>.`,
@@ -1450,8 +1458,10 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
   },
   "radio-checkbox-group-ungrouped": {
     message: {
-      fr: (p) => `${p.count} champs ${p.type} partageant name="${p.name}" hors de tout <fieldset>/role="radiogroup"/role="group" — regroupement absent.`,
-      en: (p) => `${p.count} ${p.type} fields sharing name="${p.name}" outside any <fieldset>/role="radiogroup"/role="group" — grouping is missing.`,
+      fr: (p) =>
+        `${p.count} champs ${p.type} partageant name="${p.name}" hors de tout <fieldset>/role="radiogroup"/role="group" — regroupement absent.${p.doubt ? OWN_NAMES.fr : ""}`,
+      en: (p) =>
+        `${p.count} ${p.type} fields sharing name="${p.name}" outside any <fieldset>/role="radiogroup"/role="group" — grouping is missing.${p.doubt ? OWN_NAMES.en : ""}`,
     },
     remediation: {
       fr: () => `Regroupez ces champs de même nature dans un <fieldset> avec <legend> (ou un role="radiogroup"/role="group" nommé).`,

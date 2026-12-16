@@ -5,7 +5,17 @@ import type { Doc, El, HNode } from "./parse/html.js";
 import type { AxNode } from "./types.js";
 import { attr, hasAttr, boundAttr, hasBoundAttr, descendants, ancestors, allIds, textContent } from "./parse/html.js";
 import { isIntrinsic } from "./parse/jsx-bridge.js";
-import { awaitsAnotherState, exposureOf, hiddenInSource, hidesSubtree, isCapture, isDisplayHidden, isHiddenFromAT, ordinalsOf } from "./exposure.js";
+import {
+  awaitsAnotherState,
+  exposureOf,
+  hiddenInSource,
+  hidesSubtree,
+  isCapture,
+  isDisplayHidden,
+  isHiddenFromAT,
+  isSetApart,
+  ordinalsOf,
+} from "./exposure.js";
 
 // What is hidden, and from whom, is answered by src/exposure.ts alone.
 export { isDisplayHidden, isHiddenFromAT } from "./exposure.js";
@@ -147,7 +157,10 @@ function nameFromContent(el: El, doc?: Doc, includeHiddenSubtree = false, except
       }
       return;
     }
+    const apart = doc && isSetApart(n, doc) ? " " : "";
+    out += apart;
     for (const c of n.children) walk(c);
+    out += apart;
   };
   for (const c of el.children) walk(c);
   return collapse(out);
@@ -216,7 +229,10 @@ export function visibleLabelRuns(el: El, doc: Doc, skip: (n: El) => boolean = ()
     // Each element of such a subtree stands for itself: an icon and the words beside it are apart.
     const silent = muted !== undefined || attr(n, "aria-hidden") === "true";
     const mayHide = silent || (seen === "unknown" && (hasBoundAttr(n, "class") || hasBoundAttr(n, "id")));
+    const apart = isSetApart(n, doc);
+    if (apart) out.push({ text: " " });
     for (const child of n.children) walk(child, mayHide ? n : unsure, silent ? (seen === "yes" ? "shown" : "unproven") : undefined);
+    if (apart) out.push({ text: " " });
   };
   for (const child of el.children) walk(child, undefined, undefined);
   const value = shownValue(el);

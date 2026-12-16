@@ -1,44 +1,9 @@
 // Theme 8 — Mandatory elements (the statically-checkable slice).
 import type { Doc, El, HNode } from "../parse/html.js";
-import { attr, hasAttr, dynamicSpreadMayProvide, visibleText, allIds, elementsByTag, ancestors } from "../parse/html.js";
+import { attr, hasAttr, allIds, elementsByTag, ancestors } from "../parse/html.js";
+import { defaultLanguage, titleState as documentTitleState, written } from "../document-identity.js";
 import { isDisplayHidden } from "../name.js";
-import { type Rule, type RuleFinding, shellHeadInjected } from "./rule.js";
-import { exportsMetadataTitle } from "./next-metadata.js";
-
-// Next.js App Router sets the document <title> via `export const metadata = { title }`
-// or `generateMetadata`, not a literal <title> in JSX — invisible to source analysis.
-// When that API is present in a JSX/TSX file, the title is managed by the framework, so
-// title-missing-empty must not assert a (false) non-conformity. The same export in a
-// layout that IMPORTS the file holding the <head> is the graph's to prove
-// (cross-next-metadata-title), or the audit's to downgrade without one.
-function titleSetByFramework(doc: Doc): boolean {
-  if (doc.kind === "html") return false;
-  return exportsMetadataTitle(doc.source);
-}
-
-/** The doctype this document declares: the capture records it beside the DOM, a source file
- *  carries it in its first lines. Empty when neither says. */
-export function doctypeOf(doc: Doc): string {
-  if (doc.signals?.doctype !== undefined) return doc.signals.doctype;
-  return /<!doctype[^>]*>/i.exec(doc.source.slice(0, 2000))?.[0] ?? "";
-}
-
-/** The language a DEFAULT-language test may credit, per the RGAA 8.3.1 methodology: « l'attribut
- *  lang sur la balise html si le code est du HTML5 ou du HTML4 », `xml:lang` alone only « si le
- *  code est du XHTML 1.1 ». An `xml:lang` on an HTML5 page sets no language the browser exposes
- *  (it is inert in text/html); accepting it published 8.3 conforming by silence over a page with
- *  no usable default language. The ACT rule b5c3f8 fails it too. */
-function declaredLanguage(doc: Doc, el: El): string {
-  const lang = (attr(el, "lang") ?? "").trim();
-  if (lang) return lang;
-  return /XHTML\s+1\.1/i.test(doctypeOf(doc)) ? (attr(el, "xml:lang") ?? "").trim() : "";
-}
-
-/** A JSX spread can provide either language spelling unless later explicit attributes
- * override both. HTML/SFC parsing carries no source-order metadata, so it stays conservative. */
-function spreadMayDeclareLanguage(el: El): boolean {
-  return dynamicSpreadMayProvide(el, ["lang", "xml:lang"]);
-}
+import type { Rule, RuleFinding } from "./rule.js";
 
 const htmlLangMissing: Rule = {
   id: "html-lang-missing",
@@ -47,10 +12,7 @@ const htmlLangMissing: Rule = {
   scope: "page",
   run(doc: Doc): RuleFinding[] {
     const html = elementsByTag(doc, "html")[0];
-    if (!html) return [];
-    const lang = declaredLanguage(doc, html);
-    if (lang) return [];
-    if (spreadMayDeclareLanguage(html)) return [];
+    if (!html || defaultLanguage(doc)?.carriers.some(({ el }) => el === html)) return [];
     return [
       {
         criteriaId: "3.1.1",
@@ -71,17 +33,7 @@ const documentLanguageMissing: Rule = {
   severity: "bloquant",
   scope: "page",
   run(doc: Doc): RuleFinding[] {
-    const html = elementsByTag(doc, "html")[0];
-    if (!html) return [];
-    if (declaredLanguage(doc, html)) return [];
-    if (spreadMayDeclareLanguage(html)) return [];
-    const ignored = new Set(["script", "style", "title", "noscript", "template", "svg"]);
-    const uncovered = doc.elements.find((el) => {
-      if (ignored.has(el.tag) || isDisplayHidden(el, doc)) return false;
-      const hasDirectText = el.children.some((child) => child.type === "text" && child.data.trim() !== "");
-      if (!hasDirectText) return false;
-      return ![el, ...ancestors(el)].some((node) => declaredLanguage(doc, node) !== "");
-    });
+    const uncovered = defaultLanguage(doc)?.uncovered;
     if (!uncovered) return [];
     return [{ criteriaId: "3.1.1", el: uncovered, msgId: "document-language-missing" }];
   },
@@ -101,6 +53,7 @@ const htmlLangXmlLangMismatch: Rule = {
     const xmlLang = (attr(html, "xml:lang") ?? "").trim();
     const primary = (value: string) => value.toLowerCase().split("-")[0];
     if (!lang || !xmlLang || primary(lang) === primary(xmlLang)) return [];
+    if (boundToExpression(doc, lang) || boundToExpression(doc, xmlLang)) return [];
     return [{ criteriaId: "3.1.1", el: html, msgId: "html-lang-xml-lang-mismatch", params: { lang, xmlLang } }];
   },
 };
@@ -147,16 +100,8 @@ const titleMissingEmpty: Rule = {
   severity: "bloquant",
   scope: "page",
   run(doc: Doc): RuleFinding[] {
-    // An <svg>/<math> <title> names a graphic, never the document.
-    const titles = elementsByTag(doc, "title").filter((t) => !ancestors(t).some((a) => a.tag === "svg" || a.tag === "math"));
-    // In a plain HTML page the document's title is the FIRST <title> in tree order — a
-    // stray non-empty one further down (say, in <body>) does not rescue an empty one in
-    // <head>. JSX/SFC may render alternatives in exclusive branches, so any one counts there.
-    const hasNonEmpty = doc.kind === "html" ? !!titles[0] && visibleText(titles[0]).length > 0 : titles.some((t) => visibleText(t).length > 0);
-    if (hasNonEmpty) return [];
-    // <title> injected by the Next.js metadata API, or by a framework shell placeholder
-    // in <head> (e.g. SvelteKit `%sveltekit.head%`, `<%= title %>`).
-    if (titleSetByFramework(doc) || shellHeadInjected(doc)) return [];
+    const titleState = documentTitleState(doc);
+    if (titleState === "written" || titleState === "unresolved") return [];
     const anchor: El | undefined = elementsByTag(doc, "head")[0] ?? elementsByTag(doc, "html")[0] ?? doc.elements[0];
     if (!anchor) return [];
     return [
@@ -164,7 +109,7 @@ const titleMissingEmpty: Rule = {
         criteriaId: "2.4.2",
         el: anchor,
         msgId: "title-missing-empty",
-        params: { titleState: titles.length ? "empty" : "absent" },
+        params: { titleState },
       },
     ];
   },
@@ -299,13 +244,22 @@ const THREE_LETTER_SHADOWED = new Set(
   ).split(" "),
 );
 
+const primarySubtagOf = (lang: string): string => (lang.split("-")[0] ?? "").toLowerCase();
+/** A code of ISO 639-2 for a language that has a shorter one. BCP 47 refuses it, and RGAA 8.4.1 takes
+ *  « ISO 639-1 ou ISO 639-2 et suivantes »: a pack leaves it to the judge. */
+const isIso6392 = (lang: string): boolean => BCP47.test(lang) && THREE_LETTER_SHADOWED.has(primarySubtagOf(lang));
+
+/** The same, for what axe-core says of the same attribute. */
+export const doubtForAxe = (ruleId: string, html: string | undefined): Pick<RuleFinding, "doubt"> => {
+  const lang = /^axe:(html-lang-valid|valid-lang)$/.test(ruleId) ? /\slang\s*=\s*["']?([^"'\s>]+)/i.exec(html ?? "")?.[1] : undefined;
+  return lang && isIso6392(lang) ? { doubt: "iso-639-2" } : {};
+};
+
 /** Is the tag's primary language subtag provably absent from the IANA registry? Only the
  *  two closed cases above are decided; anything else is left to the syntax check. */
 function primarySubtagUnregistered(lang: string): boolean {
-  const primary = (lang.split("-")[0] ?? "").toLowerCase();
-  if (primary.length === 2) return !TWO_LETTER_SUBTAGS.has(primary);
-  if (primary.length === 3) return THREE_LETTER_SHADOWED.has(primary);
-  return false;
+  const primary = primarySubtagOf(lang);
+  return primary.length === 2 ? !TWO_LETTER_SUBTAGS.has(primary) : THREE_LETTER_SHADOWED.has(primary);
 }
 
 /** Does this element govern any rendered text of its own — text that is neither hidden nor
@@ -327,10 +281,11 @@ function governsText(el: El, doc: Doc): boolean {
  *  it is never judged an invalid language tag. Not resolved to a same-file constant on
  *  purpose: a rule sees no scopes, and a component prop or parameter of the same name
  *  shadows the module constant in exactly the provider/shell components this occurs in.
- *  Plain HTML has no expression syntax: `lang="{x}"` there is a literal, and invalid. */
+ *  Plain HTML has no expression syntax: `lang="{x}"` there is a literal, and invalid; a template
+ *  file has placeholders (`lang="{{ locale }}"`), filled in before anyone reads the page. */
 function boundToExpression(doc: Doc, value: string): boolean {
   const expressive = doc.kind === "jsx-ast" || doc.kind === "jsx-lossy" || doc.kind === "sfc";
-  return expressive && value.startsWith("{") && value.endsWith("}");
+  return (expressive && value.startsWith("{") && value.endsWith("}")) || written(doc, value) === "unknown";
 }
 
 const langInvalid: Rule = {
@@ -349,11 +304,13 @@ const langInvalid: Rule = {
       // its own `lang`, or inside a hidden subtree, is not governed by this attribute — and
       // an element governing no text at all declares a language for nobody.
       if (el.tag !== "html" && !governsText(el, doc)) continue;
+      const doubt = isIso6392(lang) ? ("iso-639-2" as const) : undefined;
       out.push({
         criteriaId: el.tag === "html" ? "3.1.1" : "3.1.2",
         el,
         msgId: "lang-invalid",
-        params: { lang, tag: el.tag },
+        params: { lang, tag: el.tag, ...(doubt ? { doubt } : {}) },
+        ...(doubt ? { doubt } : {}),
       });
     }
     return out;

@@ -9,7 +9,7 @@ import { MSG_CATALOG, type MsgParams } from "../messages.js";
 // A build-time / runtime content-injection placeholder left in a framework SHELL
 // template (SvelteKit `%sveltekit.body%`, Mustache/Vue `{{ }}`, EJS/ERB `<% %>`,
 // Jinja/Liquid `{% %}`, Razor `@RenderBody()`). Their real markup is injected later.
-const INJECT_MARKER = /%[a-zA-Z][\w.]*%|\{\{[\s\S]*?\}\}|<%[-=]?[\s\S]*?%>|\{%[\s\S]*?%\}|@RenderBody\b/;
+export const INJECT_MARKER = /%[a-zA-Z][\w.]*%|\{\{[\s\S]*?\}\}|<%[-=]?[\s\S]*?%>|\{%[\s\S]*?%\}|@RenderBody\b/;
 // SPA mount-point ids: an EMPTY element with one of these ids is a shell, not content.
 const MOUNT_IDS = new Set(["app", "root", "__next", "__nuxt", "svelte", "q-app", "app-root", "___gatsby"]);
 
@@ -53,6 +53,8 @@ export interface RuleFinding {
   contrast?: ContrastMeasure;
   /** Another control of the page that does the same thing (src/links.ts `equivalentControl`). */
   equivalent?: Finding["equivalent"];
+  /** What may excuse the defect, and the markup does not settle. */
+  doubt?: Finding["doubt"];
 }
 
 export interface Rule {
@@ -124,6 +126,7 @@ export function toFinding(doc: Doc, ruleId: string, def: Severity, rf: RuleFindi
     snippet: snippet(doc, rf.el),
     ...(rf.contrast ? { contrast: rf.contrast } : {}),
     ...(rf.equivalent ? { equivalent: rf.equivalent } : {}),
+    ...(rf.doubt ? { doubt: rf.doubt } : {}),
     // Only carry source offsets when they index into the *real* file. For lossy
     // JSX/TSX the offsets are into the transformed HTML string, so `fix` must not
     // edit by range and finding identity falls back to line/selector.
