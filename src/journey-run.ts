@@ -15,6 +15,10 @@
 //     All of it is recorded (`dialogs`); three things are findings (2.4.3): focus left behind when
 //     it opens, focus that walks out of a modal one, focus not given back when it closes. Escape
 //     doing nothing is not one: no RGAA test asks for that key;
+//   - where each action leaves the user (#256): the page, its title, the focus, the windows and the
+//     text before and after taking the focus, typing, choosing, pressing a button (`contexts`). A
+//     page, a window or a focus nobody asked for and no text announces is a finding (3.2.1, 3.2.2);
+//     what RGAA 7.4.1 accepts and what stays to judge are in src/context-change.ts;
 //   - an error shown after an action and tied to no field (3.3.1);
 //   - text that appears outside any live region after an action (4.1.3).
 //
@@ -23,7 +27,7 @@
 // `not-run`. A control the keyboard cannot reach is a FINDING, not a failure: the step is then
 // performed with the pointer so the rest of the journey is still measured, and the record says so.
 // A dialog that closes while the probes run leaves them measuring another state: nothing they
-// covered is then claimed.
+// covered is then claimed. The same goes for a page that is replaced under them.
 //
 // Browser-context code is passed to page.evaluate as STRINGS, as in src/scan-local.ts: the
 // engine's tsconfig ships no DOM lib.
@@ -31,6 +35,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type AxeEngine, runAxe } from "./axe-engine.js";
 import { type Journey, type JourneyStep, type JourneyTarget, notRunRecord, stepPageId, targetLabel } from "./journey.js";
+import { TOGGLE_ROLES, actionOf, changedSomething, imposedChange } from "./context-change.js";
 import { resolveMessage } from "./messages.js";
 import { TIMER_HOOK, startBehaviour } from "./behaviour.js";
 import { PRELUDE, runLiveProbes } from "./probes.js";
@@ -39,7 +44,18 @@ import { landedOnRequestedPage, launchChromium, resolveLocalDeps } from "./scan-
 import { captureAxTree } from "./screen-reader.js";
 import { probeMedia } from "./media.js";
 import { COLLECT_SNAPSHOT, type CollectedPage, FULL_SCREENSHOT_MAX_HEIGHT, PAGES_DIR, waitForLoaded } from "./snapshot.js";
-import type { AxeEngineInfo, DialogObservation, DialogWalk, DynamicFinding, JourneyRecord, JourneyStepRecord, Lang } from "./types.js";
+import type {
+  AxeEngineInfo,
+  ContextAction,
+  ContextObservation,
+  ContextState,
+  DialogObservation,
+  DialogWalk,
+  DynamicFinding,
+  JourneyRecord,
+  JourneyStepRecord,
+  Lang,
+} from "./types.js";
 
 export const JOURNEY_ENGINE = "axe-core@playwright (journey)";
 
@@ -55,6 +71,11 @@ const STUCK_AFTER = 3;
 const MAX_FOCUS_LABELS = 40;
 /** How long a dialog may take to close after the key or the button meant to close it. */
 const CLOSING_MS = 1000;
+/** How long a script has to react to a focus taken or lost before what it did is read. */
+const REACTION_MS = 100;
+/** How the page tells the runner which control just took the focus: a page replaced at once has no
+ *  other way to say what it was. */
+const FOCUS_BINDING = "__u11yFocused";
 
 /** The in-page half: identity of elements across calls, labels, and the before/after
  *  observation of an action. Installed once per document; a full navigation drops it, which
@@ -127,7 +148,63 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
   };
   // Reached with the arrow keys once Tab is on the component: not a control Tab has to stop on.
   const COMPOSITE = 'input[type=radio],[role=radio],[role=tab],[role=option],[role^=menuitem]';
-  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>' };
+  const FIELD = 'input,select,textarea,[contenteditable]:not([contenteditable=false]),[role=textbox],[role=searchbox],[role=combobox],[role=listbox],[role=spinbutton],[role=slider],[role=checkbox],[role=radio],[role=switch],[role=option]';
+  const COMMAND = 'a[href],area[href],button,summary,input[type=submit],input[type=button],input[type=image],input[type=reset]';
+  // A sentence that says the page is about to change, in French or in English.
+  const WARNS = /automati|recharg|rafra[iî]ch|redirig|nouvelle (?:page|fen[êe]tre)|nouvel onglet|autre page|s['’]ouvr|passe(?:ra)? (?:au|à)|met(?:tra)? à jour|(?:sera|seront|est|sont) mise?s? à jour|d[èe]s (?:que|votre|le |la )|reload|refresh|redirect|(?:new|another) (?:page|window|tab)|will (?:open|load|submit|move|take|update)|as soon as|moves? to the next/i;
+  // What warns the user about a control, read while it is still there: its label, its description,
+  // its title, its legend, then the texts of the form or group it belongs to.
+  const warning = (e) => {
+    if (!e.matches(FIELD) || e.matches(COMMAND)) return '';
+    const own = (e.getAttribute('aria-describedby') || '').split(/\\s+/).map((id) => id && document.getElementById(id)).concat(Array.from(e.labels || []));
+    const box = e.closest('form,fieldset,[role=search],[role=form],[role=group],dialog,[role=dialog]') || (e.parentElement && e.parentElement.parentElement);
+    const near = box && box !== document.documentElement ? Array.from(box.querySelectorAll('p,span,small,strong,em,li,legend,label,div')).slice(0, 200).filter(__vis) : [];
+    const texts = [e.getAttribute('aria-label'), e.getAttribute('title')].concat(own.concat(near).map((n) => n && n.textContent)).map(squash);
+    return (texts.filter((t) => t.length <= 300 && WARNS.test(t)).sort((a, b) => a.length - b.length)[0] || '').slice(0, 160);
+  };
+  const about = (e) => {
+    const on = isBody(e) ? document.body : e;
+    return { selector: __sel(on), html: __html(on), name: label(e), role: isBody(e) ? '' : roleOf(on), command: on.matches(COMMAND), warning: warning(on) };
+  };
+  const here = () => ({ url: location.href, title: document.title, focus: label(deep()) });
+  const shown = () => squash(document.body.innerText);
+  // One component, whatever holds the focus inside it: a list and its options, a field and what it controls.
+  const oneWidget = (a, b) => {
+    if (within(a, b) || within(b, a)) return true;
+    const ids = ((a.getAttribute('aria-controls') || '') + ' ' + (a.getAttribute('aria-owns') || '')).split(/\\s+/).filter(Boolean);
+    if (ids.some((id) => { const n = document.getElementById(id); return n && within(n, b); })) return true;
+    const w = a.closest('[role=combobox],[role=listbox],[role=grid],[role=radiogroup],[role=menu],[role=menubar],[role=tablist],[role=tree],[role=toolbar]');
+    return !!w && within(w, b);
+  };
+  // Did a script take the focus from this control to another component?
+  const movedOff = (e) => { const a = deep(); return !!e && e.isConnected && __vis(e) && !isBody(a) && a !== e && !oneWidget(e, a); };
+  // Where the text of the page changed: what holds every element that was touched.
+  const changedIn = (recs) => {
+    const hosts = (list) => list.map((r) => (r.target.nodeType === 1 ? r.target : r.target.parentElement)).filter((n) => n && n.isConnected && !(S.trigger && within(S.trigger, n)));
+    const written = hosts(recs.filter((r) => r.type !== 'attributes'));
+    const all = written.length ? written : hosts(recs);
+    let top = all[0];
+    while (top && !all.every((n) => top.contains(n))) top = top.parentElement;
+    return __sel(top || document.body);
+  };
+  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '' };
+  // The state before each focus handler runs, and the control that took the focus.
+  const onFocus = (ev) => {
+    const e = ev.composedPath()[0];
+    if (!e || e.nodeType !== 1) return;
+    const t = S.entered;
+    if (t && t.on !== e && t.on.hasAttribute('data-u11y-jt')) return;
+    S.entered = { on: e, before: Object.assign(here(), { focus: S.last }) };
+    S.last = label(e);
+    if (window.${FOCUS_BINDING}) window.${FOCUS_BINDING}({ control: about(e), before: S.entered.before });
+  };
+  // A field says its value changed when the focus leaves it: what follows is its doing.
+  const onChange = (ev) => {
+    const e = ev.composedPath()[0];
+    if (e && e.nodeType === 1 && window.${FOCUS_BINDING}) window.${FOCUS_BINDING}({ control: about(e), before: here(), changed: true });
+  };
+  // On the page only while the focus is being followed: the behaviour digest reads every listener.
+  const follow = (on) => { for (const [type, fn] of [['focusin', onFocus], ['change', onChange]]) window[on ? 'addEventListener' : 'removeEventListener'](type, fn, true); };
   window.__u11yJ = {
     active() {
       const a = deep(); const body = isBody(a);
@@ -172,6 +249,16 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       } catch (_) {}
       return true;
     },
+    here: here,
+    watch() { S.entered = null; S.last = label(deep()); follow(true); return true; },
+    // What taking the focus did; null when the control of the step did not take it just now.
+    entered(any) {
+      const t = S.entered; follow(false); S.entered = null;
+      if (!t || !(any || t.on.hasAttribute('data-u11y-jt'))) return null;
+      return { control: about(t.on), before: t.before, after: here(), moved: !any && movedOff(t.on) };
+    },
+    // Leaving a field is what makes a browser say that its value changed.
+    leave() { const a = deep(); const was = { control: about(a), before: here() }; if (!isBody(a)) a.blur(); return was; },
     before() {
       const t = document.querySelector('[data-u11y-jt]'); const a = deep();
       S.trigger = t || (isBody(a) ? null : a);
@@ -180,17 +267,21 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       S.from = label(a);
       S.errors = new Set(errorCandidates());
       S.records = [];
+      S.text = shown();
+      S.was = a;
+      const was = { control: about(S.trigger), before: here() };
       if (S.obs) S.obs.disconnect();
       S.obs = new MutationObserver((m) => { for (const r of m) S.records.push(r); });
-      S.obs.observe(document.body, { subtree: true, childList: true, characterData: true });
-      return true;
+      S.obs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'open', 'class', 'style'] });
+      return was;
     },
     after() {
-      const out = { dialogs: [], errors: [], status: [] };
+      const out = { dialogs: [], errors: [], status: [], context: null };
       if (S.obs) { S.obs.disconnect(); S.obs = null; }
       const recs = S.records.splice(0);
       const a = deep();
       const now = openDialogs();
+      out.context = { after: here(), moved: a !== S.was && movedOff(S.trigger) && S.trigger.matches(FIELD), content: shown() === S.text ? '' : changedIn(recs) };
       const saw = (d, event, more) => out.dialogs.push(Object.assign({}, event === 'closed' ? known.get(d) : describe(d), { event: event, from: S.from, focus: label(a) }, more));
       const opened = now.filter((x) => !S.dialogs.has(x)).slice(0, 3);
       for (const d of opened) {
@@ -251,6 +342,9 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
 })()`;
 
 const HAS_LIB = "!!window.__u11yJ";
+/** Set on the document a state is read from: the page half is installed anew on whatever follows. */
+const DOC_MARK = "window.__u11yRecorded";
+const REPLACED = "another page replaced the one recorded while it was being measured";
 /** What a target resolves to: its nearest focusable or interactive ancestor (itself included). */
 export const CONTROL_SELECTOR =
   'a[href],area[href],button,input,select,textarea,summary,[tabindex]:not([tabindex^="-"]),[contenteditable=""],[contenteditable="true"],' +
@@ -459,6 +553,57 @@ async function walkDialog(page: Any, dialog: number): Promise<DialogWalk> {
   return out;
 }
 
+/** A control as the page half describes it (`about()` in JOURNEY_LIB). */
+interface Control {
+  selector: string;
+  html: string;
+  name: string;
+  role: string;
+  command: boolean;
+  warning: string;
+}
+
+/** What leaves the document under the replay: the pages it asks for and the windows it opens, with
+ *  the control that had just taken the focus, or changed its value as it lost it, when one was. */
+interface Leaving {
+  asked: number;
+  opened: Any[];
+  focused?: { control: Control; before: ContextState; changed?: true };
+  cause?: Leaving["focused"];
+}
+
+async function watchLeaving(context: Any, page: Any): Promise<Leaving> {
+  const leaving: Leaving = { asked: 0, opened: [] };
+  await page.exposeBinding(FOCUS_BINDING, (_source: unknown, focused: Leaving["focused"]) => {
+    if (!leaving.focused?.changed) leaving.focused = focused;
+  });
+  page.on("request", (r: Any) => {
+    try {
+      if (!r.isNavigationRequest() || r.frame() !== page.mainFrame()) return;
+    } catch {
+      return; // a request no frame made
+    }
+    leaving.asked++;
+    leaving.cause ??= leaving.focused;
+  });
+  context.on("page", (p: Any) => p !== page && leaving.opened.push(p));
+  return leaving;
+}
+
+/** Let the scripts react. Waits for the page only when another one was asked for, or a window opened. */
+async function react(page: Any, leaving: Leaving, since: { asked: number; opened: number }): Promise<void> {
+  await page.waitForTimeout(REACTION_MS).catch(() => {});
+  if (leaving.asked > since.asked || leaving.opened.length > since.opened) await settle(page);
+}
+
+const hasLib = async (page: Any): Promise<boolean> => (await page.evaluate(HAS_LIB).catch(() => false)) === true;
+
+/** The page that replaced the one the replay was on. */
+async function arrival(page: Any): Promise<ContextState> {
+  await ensureLib(page);
+  return ((await page.evaluate("window.__u11yJ.here()").catch(() => null)) as ContextState | null) ?? { url: page.url() as string, title: "", focus: "<body>" };
+}
+
 async function settle(page: Any): Promise<void> {
   await page.waitForLoadState("load", { timeout: 10_000 }).catch(() => {});
   await page.waitForLoadState("networkidle", { timeout: 3000 }).catch(() => {});
@@ -510,6 +655,7 @@ async function capture(page: Any, axe: AxeEngine, lang: Lang, observe: () => Pro
   // THE BEHAVIOUR WINDOW (#190), as `scan` opens it: on the DOM just serialized, idle first (what
   // changes then changed on its own), the probes below as its interaction half, closed after
   // them. Each step's snapshot then carries its own scripts.json — the state the journey built.
+  const url = page.url() as string;
   const behaviour = snapshot ? await startBehaviour(page) : undefined;
   await behaviour?.idle();
   // Not caught: a state whose axe pass failed would be persisted as « axe ran, found nothing ».
@@ -522,12 +668,13 @@ async function capture(page: Any, axe: AxeEngine, lang: Lang, observe: () => Pro
     tags: v.tags as string[],
     nodes: (v.nodes as Any[]).slice(0, 10).map((n: Any) => ({ target: (n.target as unknown[]).map(String), html: ((n.html as string) || "").slice(0, 200) })),
   }));
+  const marked = await page.evaluate(`(${DOC_MARK} = true)`).catch(() => false);
   await observe();
   const opened = await openDialogs(page);
   // The probes press Tab and hover: the journey's own focus is put back afterwards, so the next
   // keyboard step starts where the user left it, not where the probe walk ended.
   await page.evaluate("window.__u11yJ && window.__u11yJ.save()").catch(() => {});
-  const probes = await runLiveProbes(page, { lang }).catch((e: unknown) => ({
+  const noProbes = (why: string) => ({
     focusVisible: [] as ProbeHit[],
     hover: [] as ProbeHit[],
     keyboardTrap: [] as ProbeHit[],
@@ -535,14 +682,20 @@ async function capture(page: Any, axe: AxeEngine, lang: Lang, observe: () => Pro
     textSpacing: [] as ProbeHit[],
     reflow: { horizontalScroll: false },
     probed: [] as string[],
-    skipped: ["1.4.4", "1.4.10", "1.4.12", "1.4.13", "2.1.2", "2.4.7", "2.4.11"].map((sc) => ({ sc, why: `the live probes failed: ${firstLine(e)}` })),
+    skipped: ["1.4.4", "1.4.10", "1.4.12", "1.4.13", "2.1.2", "2.4.7", "2.4.11"].map((sc) => ({ sc, why })),
     focusObscured: undefined as ProbeHit[] | undefined,
     tabStops: undefined,
-  }));
+  });
+  /** The document this state was read from is gone: nothing measured since is about it. */
+  const replaced = async (): Promise<boolean> => marked && (await page.evaluate(`!!${DOC_MARK}`).catch(() => false)) !== true;
+  let probes = (await replaced())
+    ? noProbes(REPLACED)
+    : await runLiveProbes(page, { lang }).catch((e: unknown) => noProbes(`the live probes failed: ${firstLine(e)}`));
   await page.evaluate("window.__u11yJ && window.__u11yJ.restore()").catch(() => {});
   const still = new Set((await openDialogs(page)).map((d) => d.key));
   const gone = opened.find((d) => !still.has(d.key));
-  if (gone) {
+  if (await replaced()) probes = noProbes(REPLACED);
+  else if (gone) {
     const why = `${gone.name} closed while the probes ran: they measured another state than the one recorded`;
     probes.skipped = [...(probes.skipped ?? []), ...probes.probed.map((sc) => ({ sc, why }))];
     probes.probed = [];
@@ -551,7 +704,7 @@ async function capture(page: Any, axe: AxeEngine, lang: Lang, observe: () => Pro
   if (behaviour && snapshot) snapshot.scripts = await behaviour.finish();
   await page.evaluate(STRIP_TAGS).catch(() => {});
   return {
-    url: page.url() as string,
+    url,
     violations,
     axe: axeRun.engine,
     ...(axeRun.contrast ? { axeContrast: axeRun.contrast } : {}),
@@ -728,7 +881,11 @@ async function runOne(
   // window: each window pauses it while axe and the probes hold the page (#198), so a later step
   // never counts an earlier step's tool timeouts as the application's.
   await page.addInitScript(TIMER_HOOK).catch(() => {});
+  const leaving = await watchLeaving(context, page);
   const traps = new Set<string>();
+  /** The state before the one a step leaves: an action that replaces the page is recorded there,
+   *  where its control is. */
+  let last: { out: RunnerOutput; write: (o: RunnerOutput) => string | undefined; sample: { id: string; name: string } } | undefined;
   try {
     const steps: { def: JourneyStep; rec: JourneyStepRecord }[] = [
       { def: { action: "goto", url: startUrl }, rec: start },
@@ -745,6 +902,37 @@ async function runOne(
       };
       if (def.note) rec.note = def.note;
       let dialogs: SeenDialog[] = [];
+      const contexts: SeenContext[] = [];
+      /** What an action left behind, from what the page half read before and after it. */
+      const observe = async (
+        action: ContextAction,
+        control: Control,
+        before: ContextState,
+        since: { asked: number; opened: number },
+        now: { after: ContextState; moved?: boolean; content?: string } | undefined,
+        dialog?: string,
+      ): Promise<void> => {
+        const win = leaving.opened[since.opened];
+        const o: ContextObservation = {
+          journey: journey.name,
+          step: rec.n,
+          action,
+          by: rec.label,
+          selector: control.selector,
+          name: control.name,
+          ...(control.warning ? { warning: control.warning } : {}),
+          before,
+          after: now?.after ?? (await arrival(page)),
+          ...(now ? {} : { loaded: true as const }),
+          ...(win ? { opened: String(win.url()) } : {}),
+          ...(now?.moved ? { moved: true as const } : {}),
+          ...(dialog ? { dialog } : {}),
+          ...(now?.content ? { content: now.content } : {}),
+        };
+        contexts.push({ o, html: control.html });
+      };
+      /** Why the step could not be performed although there is a state to record. */
+      let stopped: string | undefined;
       let played = false;
       if (def.action === "goto") {
         let target: string;
@@ -766,6 +954,30 @@ async function runOne(
         await ensureLib(page);
       } else {
         await ensureLib(page);
+        const mark = () => ({ asked: leaving.asked, opened: leaving.opened.length });
+        /** Read what taking the focus did, before anything else is done to the control. */
+        const focused = async (since: ReturnType<typeof mark>, any = false): Promise<boolean> => {
+          await react(page, leaving, since);
+          if (await hasLib(page)) {
+            const seen = (await page.evaluate(`window.__u11yJ.entered(${any})`).catch(() => null)) as {
+              control: Control;
+              before: ContextState;
+              after: ContextState;
+              moved: boolean;
+            } | null;
+            if (seen) await observe("focus", seen.control, seen.before, since, seen);
+            return seen?.moved === true;
+          }
+          const cause = leaving.cause ?? leaving.focused;
+          if (cause) await observe(cause.changed ? "input" : "focus", cause.control, cause.before, since, undefined);
+          stopped = `the page was replaced when ${cause?.control.name ?? "a control"} took the focus, before the action`;
+          return false;
+        };
+        const startFocus = async (): Promise<ReturnType<typeof mark>> => {
+          leaving.focused = leaving.cause = undefined;
+          await page.evaluate("window.__u11yJ.watch()").catch(() => {});
+          return mark();
+        };
         let loc: Any;
         if (def.target && def.action !== "waitFor" && def.action !== "expect") {
           const r = await resolveTarget(page, def, timeout);
@@ -787,8 +999,16 @@ async function runOne(
         } else {
           // Keyboard mode: reach the control with Tab, as a keyboard user has to.
           let pointer = !keyboard;
+          const tabbing = def.action === "press" && /^(?:Shift\+)?Tab$/.test(def.key!);
           if (keyboard && loc) {
-            const k = await reachByKeyboard(page);
+            const since = await startFocus();
+            // A page replaced on the way throws under the walk: `focused` says which control did it.
+            const k = await reachByKeyboard(page).catch(async (e: unknown): Promise<KeyboardOutcome> => {
+              await react(page, leaving, since);
+              if (await hasLib(page)) throw e;
+              return { kind: "bound", focus: [] };
+            });
+            const thrownOff = await focused(since);
             rec.focus = k.focus;
             if (k.kind === "focus") rec.keyboard = "focus";
             else {
@@ -803,6 +1023,10 @@ async function runOne(
                     detail: say("journey-keyboard-trap", { region: k.region.label, count: k.count, total: k.total }, opts.lang),
                   });
                 }
+              } else if (stopped) {
+                // Nothing to say of a control whose page is gone.
+              } else if (k.kind === "unreachable" && thrownOff) {
+                rec.note = [rec.note, "a script moved the focus on as soon as the control had it; performed with the pointer"].filter(Boolean).join(" — ");
               } else if (k.kind === "unreachable") {
                 rec.keyboard = "unreachable";
                 const el = ((await page.evaluate(TARGET_INFO).catch(() => null)) as { selector: string; html: string } | null) ?? {
@@ -820,52 +1044,74 @@ async function runOne(
                 rec.note = [rec.note, `Tab bound of ${MAX_TABS} reached before the control; performed with the pointer`].filter(Boolean).join(" — ");
               }
             }
+          } else if (loc && (def.action === "fill" || def.action === "select" || def.action === "check")) {
+            const since = await startFocus();
+            await loc.focus({ timeout }).catch(() => {});
+            await focused(since);
           }
-          const wasOpen = def.action === "click" || def.key === "Escape" ? await openDialogs(page) : [];
-          await page.evaluate("window.__u11yJ.before()").catch(() => {});
-          try {
-            await perform(page, loc, def, pointer, timeout);
-          } catch (e) {
-            return fail(rec, `${def.action} failed: ${firstLine(e)}`);
-          }
-          await settle(page);
-          // A closing animation is not a dialog that stays open.
-          if (wasOpen.length)
-            await page
-              .waitForFunction(`!window.__u11yJ || window.__u11yJ.dialogs().length < ${wasOpen.length}`, undefined, { timeout: CLOSING_MS })
-              .catch(() => {});
-          // A full navigation dropped the in-page half: there is no « after » to compare.
-          if ((await page.evaluate(HAS_LIB).catch(() => false)) === true) {
-            const obs = (await page.evaluate("window.__u11yJ.after()").catch(() => null)) as {
-              dialogs: SeenDialog[];
-              errors: { selector: string; html: string; text: string; field: string }[];
-              status: { selector: string; html: string; text: string }[];
-            } | null;
-            if (obs) {
-              // Still open says something after Escape, or after a button of the dialog itself.
-              dialogs = obs.dialogs.filter((d) => d.event !== "open" || def.key === "Escape" || (def.action === "click" && d.own));
-              played = pointer && def.action !== "press";
-              for (const e of obs.errors)
-                hits.errorUnassociated.push({
-                  selector: e.selector,
-                  html: e.html,
-                  detail: say(
-                    "journey-error-unassociated",
-                    { step: rec.label, text: e.text, field: e.field || (opts.lang === "fr" ? "aucun champ" : "any field") },
-                    opts.lang,
-                  ),
-                });
-              for (const s of obs.status)
-                hits.liveRegion.push({
-                  selector: s.selector,
-                  html: s.html,
-                  detail: say("journey-status-message", { step: rec.label, text: s.text }, opts.lang),
-                });
+          // Otherwise the state it landed on is recorded below, and the journey stops there.
+          if (!stopped) {
+            const wasOpen = def.action === "click" || def.key === "Escape" ? await openDialogs(page) : [];
+            const since = tabbing ? await startFocus() : mark();
+            const was = (await page.evaluate("window.__u11yJ.before()").catch(() => null)) as { control: Control; before: ContextState } | null;
+            try {
+              await perform(page, loc, def, pointer, timeout);
+            } catch (e) {
+              return fail(rec, `${def.action} failed: ${firstLine(e)}`);
             }
-          } else await ensureLib(page);
+            await settle(page);
+            if (tabbing) await focused(since, true);
+            stopped = undefined; // the key was pressed: the step is done, wherever it led
+            const action = was && !tabbing ? actionOf(def, was.control) : undefined;
+            // A closing animation is not a dialog that stays open.
+            if (wasOpen.length)
+              await page
+                .waitForFunction(`!window.__u11yJ || window.__u11yJ.dialogs().length < ${wasOpen.length}`, undefined, { timeout: CLOSING_MS })
+                .catch(() => {});
+            // A full navigation dropped the in-page half: there is no « after » to compare.
+            if (await hasLib(page)) {
+              const obs = (await page.evaluate("window.__u11yJ.after()").catch(() => null)) as {
+                dialogs: SeenDialog[];
+                errors: { selector: string; html: string; text: string; field: string }[];
+                status: { selector: string; html: string; text: string }[];
+                context: { after: ContextState; moved: boolean; content: string };
+              } | null;
+              if (obs) {
+                if (was && action) {
+                  // The arrow keys of a component move the focus inside the page, and so they should.
+                  const moved = obs.context.moved && def.action !== "press";
+                  await observe(action, was.control, was.before, since, { ...obs.context, moved }, obs.dialogs.find((d) => d.event === "opened")?.name);
+                }
+                // Still open says something after Escape, or after a button of the dialog itself.
+                dialogs = obs.dialogs.filter((d) => d.event !== "open" || def.key === "Escape" || (def.action === "click" && d.own));
+                played = pointer && def.action !== "press";
+                for (const e of obs.errors)
+                  hits.errorUnassociated.push({
+                    selector: e.selector,
+                    html: e.html,
+                    detail: say(
+                      "journey-error-unassociated",
+                      { step: rec.label, text: e.text, field: e.field || (opts.lang === "fr" ? "aucun champ" : "any field") },
+                      opts.lang,
+                    ),
+                  });
+                for (const s of obs.status)
+                  hits.liveRegion.push({
+                    selector: s.selector,
+                    html: s.html,
+                    detail: say("journey-status-message", { step: rec.label, text: s.text }, opts.lang),
+                  });
+              }
+            } else {
+              if (was && action) await observe(action, was.control, was.before, since, undefined);
+              await ensureLib(page);
+            }
+          }
           await page.evaluate(UNTAG_TARGET).catch(() => {});
         }
       }
+      // An action that replaced the page is recorded on the state it left: its control is there.
+      const left = contexts.some(({ o }) => o.loaded) ? contexts.splice(0) : [];
       // The state this step left the page in: snapshot, axe, probes.
       const cut: { sc: string; why: string }[] = [];
       const seen: DialogObservation[] = [];
@@ -879,7 +1125,27 @@ async function runOne(
           seen.push(o);
           hits.dialogFocus.push(...dialogHits(o, html, trigger, opts.lang));
         }
+        // Some fields only act once they are left. Not tried where typing already changed the page:
+        // the list of suggestions it opened would close under the probes.
+        const typed = contexts.at(-1)?.o;
+        if (def.action !== "fill" || stopped || !typed || changedSomething(typed)) return;
+        const since = { asked: leaving.asked, opened: leaving.opened.length };
+        await page.evaluate("window.__u11yJ.save()").catch(() => {});
+        const was = (await page.evaluate("window.__u11yJ.leave()").catch(() => null)) as { control: Control; before: ContextState } | null;
+        await react(page, leaving, since);
+        const here = await hasLib(page);
+        if (was && (!here || leaving.opened.length > since.opened))
+          await observe("input", was.control, was.before, since, here ? { after: was.before } : undefined);
+        if (here) await page.evaluate("window.__u11yJ.restore()").catch(() => {});
       });
+      // The probes themselves take the focus: a page that leaves at that is opened again, and a state
+      // built by the steps before cannot be.
+      if (out.skipped?.some((x) => x.why === REPLACED) && !contexts.some(({ o }) => o.loaded)) {
+        if (def.action === "goto") {
+          await page.goto(out.url, { waitUntil: "load" }).catch(() => {});
+          await settle(page);
+        } else if (rec !== record.steps.at(-1)) stopped ??= `${REPLACED}: the next steps have nothing to start from`;
+      }
       if (seen.length) {
         out.dialogs = seen;
         rec.dialogs = seen;
@@ -899,33 +1165,53 @@ async function runOne(
       for (const sc of out.probed ?? []) tested.add(sc);
       if (out.axe && !result.axe) result.axe = out.axe;
       const id = stepPageId(journey.name, rec.n, def);
-      const name = `${journey.name} — ${rec.n}. ${rec.label}`;
-      const written = writeRunnerSnapshot(
-        opts.root,
-        out,
-        out.url,
-        { id, name, url: out.url, ...(storageState ? { auth: true } : {}) },
-        {
-          runner: "journey",
-          journey: { name: journey.name, step: rec.n, action: def.action, keyboard },
-        },
-      );
-      const findings = toDynamicResult(out, out.url, opts.lang, JOURNEY_ENGINE).findings;
-      for (const f of findings) f.sample = { id, name };
-      result.findings.push(...findings);
+      const sample = { id, name: `${journey.name} — ${rec.n}. ${rec.label}` };
+      const write = (o: RunnerOutput): string | undefined =>
+        writeRunnerSnapshot(
+          opts.root,
+          o,
+          o.url,
+          { ...sample, url: o.url, ...(storageState ? { auth: true } : {}) },
+          {
+            runner: "journey",
+            journey: { name: journey.name, step: rec.n, action: def.action, keyboard },
+          },
+        );
+      /** Report what was measured on a state, under its own name. */
+      const report = (o: RunnerOutput, of: typeof sample, written: string | undefined): void => {
+        const findings = toDynamicResult(o, o.url, opts.lang, JOURNEY_ENGINE).findings;
+        for (const f of findings) f.sample = of;
+        result.findings.push(...findings);
+        if (!written) result.unsnapshotted.push(...findings);
+      };
+      addContexts(out, contexts, opts.lang);
+      const written = write(out);
+      report(out, sample, written);
       if (written) {
         rec.page = written;
         result.snapshots.push(written);
-      } else result.unsnapshotted.push(...findings);
+      }
+      if (left.length && last) {
+        addContexts(last.out, left, opts.lang);
+        const alone = addContexts({ url: last.out.url, violations: [], reflow: { horizontalScroll: false } }, left, opts.lang);
+        report(alone, last.sample, last.write(last.out));
+      }
+      last = { out, write, sample };
       if (!result.scanned.includes(out.url)) result.scanned.push(out.url);
+      const done = [...left, ...contexts].map(({ o }) => o);
+      const changes = done.filter(changedSomething);
+      if (changes.length) rec.contexts = changes;
       const observed = [
         ...(hits.keyboardTrap.length ? ["keyboard-trap"] : []),
         ...(hits.keyboardUnreachable.length ? ["keyboard-unreachable"] : []),
         ...(hits.dialogFocus.length ? ["dialog-focus"] : []),
+        ...(done.some((o) => o.action === "focus" && imposedChange(o)) ? ["context-on-focus"] : []),
+        ...(done.some((o) => o.action !== "focus" && imposedChange(o)) ? ["context-on-input"] : []),
         ...(hits.errorUnassociated.length ? ["error-unassociated"] : []),
         ...(hits.liveRegion.length ? ["live-region"] : []),
       ];
       if (observed.length) rec.observed = observed;
+      if (stopped) return fail(rec, stopped);
       rec.status = "done";
       opts.onStep?.(journey.name, rec);
     }
@@ -937,6 +1223,38 @@ async function runOne(
   } finally {
     await context.close().catch(() => {});
   }
+}
+
+interface SeenContext {
+  o: ContextObservation;
+  html: string;
+}
+
+/** Record what a step did to a page on the state that holds its control, with what fails in it. */
+function addContexts(out: RunnerOutput, seen: SeenContext[], lang: Lang): RunnerOutput {
+  for (const { o, html } of seen) {
+    out.contexts = [...(out.contexts ?? []), o];
+    const change = imposedChange(o);
+    if (!change) continue;
+    const key = o.action === "focus" ? "contextOnFocus" : "contextOnInput";
+    const detail = say(
+      "journey-context-change",
+      {
+        control: o.name,
+        on: o.action,
+        change,
+        action: o.by,
+        from: o.before.url,
+        title: o.before.title,
+        to: o.opened ?? o.after.url,
+        now: o.after.title,
+        focus: o.after.focus,
+      },
+      lang,
+    );
+    out[key] = [...(out[key] ?? []), { selector: o.selector, html, detail }];
+  }
+  return out;
 }
 
 /** The success criterion the dialog observations are about; RGAA 12.8 is judged on it. */
@@ -957,8 +1275,6 @@ function dialogHits(o: DialogObservation, html: string, trigger: SeenDialog["tri
     out.push({ selector: trigger.selector, html: trigger.html, detail: say("journey-dialog-focus-return", { ...params, trigger: trigger.label }, lang) });
   return out;
 }
-
-const TOGGLE_ROLES = new Set(["checkbox", "radio", "switch", "menuitemcheckbox", "menuitemradio", "option"]);
 
 /** Perform the step's action: with the keyboard on a focused target, else with the pointer. */
 async function perform(page: Any, loc: Any, def: JourneyStep, pointer: boolean, timeout: number): Promise<void> {

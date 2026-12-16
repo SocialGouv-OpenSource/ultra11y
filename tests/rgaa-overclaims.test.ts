@@ -69,6 +69,22 @@ describe("decisive RGAA rules fail only what their test fails", () => {
     expect(rgaa(group, "11.6").status).toBe("NC");
   });
 
+  it("7.4.1 — a submit button, a list updated while typing and a field that reloads the page are never NC from the source", () => {
+    const field = '<label for="q">Mot</label><input id="q" type="search" oninput="filter(this.value)">';
+    for (const body of [
+      `<form role="search" action="/r">${field}<button type="submit">Rechercher</button></form>`,
+      `<form>${field}</form><ul><li>Atlas</li></ul>`,
+    ]) {
+      const a = audit(page(body));
+      expect(rules(a)).not.toContain("on-input-context-change");
+      expect(rgaa(a, "7.4").status).toBe("manual");
+    }
+    // The warning 7.4.1 accepts may be anywhere on the page: to judge, with the fact in hand.
+    const reloads = audit(page('<form><label for="t">Type</label><select id="t" onchange="this.form.submit()"><option>Films</option></select></form>'));
+    expect(rules(reloads)).toContain("on-input-context-change");
+    expect(rgaa(reloads, "7.4").status).toBe("manual");
+  });
+
   it("label-in-name on a LINK is test 6.1.5, never a script criterion (7.1)", () => {
     const link = audit(page('<p><a href="/" aria-label="Aller vers la page principale">Accueil</a></p>'));
     expect(rules(link)).toContain("link-label-in-name-mismatch");

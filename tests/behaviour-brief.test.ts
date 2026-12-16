@@ -126,6 +126,15 @@ describe("assembleDigest keeps the file bounded and says where it cut", () => {
   });
 });
 
+describe("what a field receives is recorded with the rest (#256)", () => {
+  it("a change listener is kept, and is no reason to flag the field nor to call it mouse-only", () => {
+    const type = { i: 4, tag: "select", selector: "select#type", native: true };
+    const d = assembleDigest({ inline: [], truncated: {} }, [{ facts: type, events: ["input", "change", "animationend"] }], "cdp");
+    expect(d.v).toBe(2);
+    expect(d.listeners).toEqual([expect.objectContaining({ selector: "select#type", events: ["change", "input"], flagged: false, mouseOnly: false })]);
+  });
+});
+
 describe("scripts.json round-trips with the snapshot", () => {
   it("is written beside dom.html, read back, and named among the capture files", () => {
     const root = capture(digest());

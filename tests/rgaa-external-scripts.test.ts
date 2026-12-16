@@ -47,6 +47,18 @@ describe("code-construct criteria read the scripts a page loads", () => {
     expect(Object.entries(r).filter(([, closed]) => closed)).toEqual([]);
   });
 
+  it("a form whose script is in another file leaves 7.4 open: what a change of value does is not in the markup", () => {
+    const dir = join(root, `s${n++}`);
+    mkdirSync(dir);
+    writeFileSync(join(dir, "app.js"), 'document.querySelector("select").addEventListener("change", (e) => { location.href = e.target.value; });\n');
+    writeFileSync(
+      join(dir, "index.html"),
+      '<!doctype html><html lang="fr"><head><title>T</title><script src="app.js"></script></head><body><main><h1>T</h1><label for="t">Type</label><select id="t"><option value="/a">A</option></select></main></body></html>',
+    );
+    const row = derivePackResults(runAudit({ inputs: [join(dir, "index.html")] }), "rgaa").find((r) => r.id === "7.4")!;
+    expect([row.status, row.inapplicable === true]).toEqual(["manual", false]);
+  });
+
   it("a page with no script at all still closes them", () => {
     const r = na("", ["12.10", "13.10", "13.12"]);
     expect(r).toEqual({ "12.10": true, "13.10": true, "13.12": true });

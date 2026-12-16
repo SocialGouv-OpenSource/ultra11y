@@ -62,10 +62,11 @@ import { renderedRulesFor, renderedRulesRan, shownContrastMeasures } from "./rul
 import { rendersNativeLink } from "./rules/rule.js";
 import { LINK_KIND_TEST, type LinkContext, type StateCue, isLink, linkContext, linkKind, linkTarget, textLink } from "./links.js";
 import { type ButtonFunction, buttonFunction, isButton, isFormButton } from "./buttons.js";
+import { changedSomething, imposedChange, isAnotherPage, reactiveFields } from "./context-change.js";
 import { consentContainerOf, consentNote } from "./consent.js";
 import { FLASH_MIN_FPS } from "./media.js";
 import { SR_FIELD_ROLES, SR_LIVE_ROLES, SR_SCRIPTED_STATES, SR_WIDGET_ROLES } from "./screen-reader.js";
-import type { BoxEntry, DialogObservation, MediaItem, SrEntry } from "./types.js";
+import type { BoxEntry, ContextObservation, DialogObservation, MediaItem, SrEntry } from "./types.js";
 
 /** Mask the parts of a text that change between runs without the code changing.
  *
@@ -133,7 +134,7 @@ function contrastEvidence(docs: Doc[], subject: "text" | "component"): Harvested
   });
 }
 
-const selectorFor = (el: El): string => {
+export const selectorFor = (el: El): string => {
   const id = el.attribs.id ? `#${el.attribs.id}` : "";
   const cls = el.attribs.class ? `.${el.attribs.class.trim().split(/\s+/)[0]}` : "";
   return `${el.tag}${id}${cls}`;
@@ -142,7 +143,7 @@ const selectorFor = (el: El): string => {
 /** Whether this element is the one a selector recorded in the browser names. Reads what `__sel`
  *  (src/probes.ts) writes and nothing more: `tag#id` or `tag.class`, its place among the siblings of
  *  its tag, and the parents before it. */
-const isNamed = (el: El, selector: string): boolean => {
+export const isNamed = (el: El, selector: string): boolean => {
   let n: El | null | undefined = el;
   for (const part of selector.split(" > ").reverse()) {
     const plain = part.replace(/\\([0-9a-f]{1,6}) /gi, (_, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16))).replace(/\\(.)/g, "$1");
@@ -1048,6 +1049,58 @@ function replayedDialogs(docs: Doc[]): Harvested[] {
     const el = doc.elements.find((e) => isNamed(e, last.selector));
     const cls = `dialogrun|${last.journey}|${last.selector}|${steps.map((o) => `${o.event}${o.kept ?? ""}${o.tab?.left?.to ?? ""}`).join(",")}`;
     return el ? h(doc, el, note, cls) : hAt(doc, 1, last.selector, note, cls);
+  });
+}
+
+/** What each action of a journey did to the page (#256), one line per control: a focus, a value and a
+ *  button are the three things 7.4.1 tells apart, and no single state shows them together. */
+function replayedContexts(docs: Doc[]): Harvested[] {
+  const runs = new Map<string, { doc: Doc; seen: ContextObservation[] }>();
+  for (const d of docs)
+    for (const o of d.signals?.probes?.contexts ?? []) {
+      // A control that only took the focus, and nothing came of it, is not worth a line of its own.
+      const k = `${o.journey}|${o.selector}`;
+      (runs.get(k) ?? runs.set(k, { doc: d, seen: [] }).get(k)!).seen.push(o);
+    }
+  return [...runs.values()].flatMap(({ doc, seen }) => {
+    if (!seen.some((o) => o.action !== "focus" || changedSomething(o))) return [];
+    const steps = [...seen].sort((a, b) => a.step - b.step);
+    const last = steps.at(-1)!;
+    const told = steps.map((o) => `${o.step}. ${o.action === "activation" || o.action === "focus" ? o.action : `${o.action}, "${o.by}"`}: ${outcome(o)}`);
+    const warning = steps.find((o) => o.warning)?.warning;
+    const asked = steps.every((o) => o.action === "activation") ? "" : warning ? ` | text near it: "${warning}"` : " | no text near it announces a change";
+    const note = `page="${pageOfDoc(doc.file) ?? ""}" ${last.name}, journey "${last.journey}" | ${told.join(" | ")}${asked}`;
+    const cls = `contextrun|${last.journey}|${last.selector}|${steps.map((o) => `${o.action}${imposedChange(o) ?? changedSomething(o)}`).join(",")}`;
+    const el = doc.elements.find((e) => isNamed(e, last.selector));
+    return [el ? h(doc, el, note, cls) : hAt(doc, 1, last.selector, note, cls)];
+  });
+}
+
+/** Where an action left the user. */
+function outcome(o: ContextObservation): string {
+  const path = (url: string): string => (/^[a-z]+:\/\/[^/]+(\/.*)?$/i.exec(url)?.[1] ?? url).slice(0, 80);
+  const another = isAnotherPage(o);
+  const parts = [
+    ...(another ? [`ANOTHER PAGE, "${o.before.title}" (${path(o.before.url)}) → "${o.after.title}" (${path(o.after.url)})`] : []),
+    ...(o.opened !== undefined ? [`a WINDOW opens (${path(o.opened)})`] : []),
+    ...(o.moved ? [`a script moves the FOCUS to ${o.after.focus}`] : []),
+    ...(o.dialog ? [`${o.dialog} opens`] : []),
+    ...(o.content && !another ? [`text updated in place in ${o.content}`] : []),
+    ...(!another && o.before.url !== o.after.url ? [`same page, address now ${path(o.after.url)}`] : []),
+  ];
+  return parts.join(", ") || "nothing changes";
+}
+
+/** The fields no journey of these captures exercised, where a script may listen to them: what a
+ *  change of their value does is unknown, and silence about it is not a conformity. */
+function untriedFields(docs: Doc[]): Harvested[] {
+  const tried = docs.flatMap((d) => (d.signals?.probes?.contexts ?? []).filter((o) => o.action !== "focus").map((o) => o.selector));
+  return docs.flatMap((d) => {
+    const page = pageOfDoc(d.file);
+    if (page === undefined) return [];
+    return reactiveFields(d.elements, d.signals?.scripts)
+      .filter((e) => !tried.some((s) => isNamed(e, s)))
+      .map((e) => h(d, e, "NOT exercised: does changing its value alone change the context?", `untried|${selectorFor(e)}`));
   });
 }
 
@@ -3037,8 +3090,10 @@ export const SUBJECTS: Record<string, Subject> = {
   // the verdict is made on the code rather than on its absence. And a page with no script at all
   // harvests nothing — which is now a FACT about the code, not a gap in a pattern list, so 7.4
   // and 3.2.1/3.2.2 close as « not applicable » with no model in the loop (EXISTENCE_SUBJECTS).
-  contextChange: (docs) =>
-    docs.flatMap((d) => [
+  contextChange: (docs) => [
+    ...replayedContexts(docs),
+    ...untriedFields(docs),
+    ...docs.flatMap((d) => [
       // The script itself — the subject, before anything it goes on to do.
       ...elementsByTag(d, "script").map((e) =>
         h(
@@ -3069,6 +3124,7 @@ export const SUBJECTS: Record<string, Subject> = {
         hAt(d, l.line, "open", `script opens a window — is it the user's action? ${l.text}`, `open|${l.text}`),
       ),
     ]),
+  ],
 
   // RGAA 10.1 — the markup the standard forbids outright. The ENGINE decides this criterion
   // (src/rules/presentation.ts), so the adjudicator normally never sees it; this exists so the

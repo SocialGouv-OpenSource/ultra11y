@@ -831,6 +831,43 @@ export interface DialogWalk {
   why?: string;
 }
 
+/** One action of a replayed journey on one control, and where it left the page (#256). A record, never
+ *  a verdict: what RGAA 7.4.1 accepts (a text that warns, an explicit button, an explicit link) is
+ *  for `imposedChange` (src/context-change.ts) and then for whoever judges. */
+export interface ContextObservation {
+  journey: string;
+  step: number;
+  action: ContextAction;
+  /** The step, in words: `select label "Type" = "Film"`. */
+  by: string;
+  /** The control acted on. */
+  selector: string;
+  name: string;
+  /** What is written about it around it, when that says the page will change. */
+  warning?: string;
+  before: ContextState;
+  after: ContextState;
+  /** Another document replaced the page. */
+  loaded?: true;
+  /** The address of the window that opened. */
+  opened?: string;
+  /** A script put the focus on another component. */
+  moved?: true;
+  /** The dialog that opened. */
+  dialog?: string;
+  /** Where the text of the page changed in place. */
+  content?: string;
+}
+
+/** Taking the focus, changing a value, choosing one, or asking for something (a button, a link, Enter). */
+export type ContextAction = "focus" | "input" | "selection" | "activation";
+
+export interface ContextState {
+  url: string;
+  title: string;
+  focus: string;
+}
+
 /** What the 320px reflow probe found laid out BEYOND the viewport, per element (#184): text
  *  (the text node's own line boxes) and controls or replaced elements. A page whose boxes
  *  overflow while both lists are empty scrolls sideways without putting any content out of
@@ -991,6 +1028,10 @@ export interface RenderSignals {
     dialogFocus?: { selector: string; html: string; detail: string }[];
     /** What happened to a dialog at this step of a journey, defect or not. */
     dialogs?: DialogObservation[];
+    /** What each action of a journey did to the page it was performed on. */
+    contexts?: ContextObservation[];
+    contextOnFocus?: { selector: string; html: string; detail: string }[];
+    contextOnInput?: { selector: string; html: string; detail: string }[];
     errorUnassociated?: { selector: string; html: string; detail: string }[];
     /** A FILLED input clipped under each stress — 320px (1.4.10), 200% zoom (1.4.4), the
      *  text-spacing override (1.4.12). */
@@ -1121,6 +1162,9 @@ export interface CollectionEntry {
   parent?: string;
   /** A journey state reached by acting on the page (click, fill, press, select, check). */
   interacted?: true;
+  /** The fields nobody exercised, in this state or elsewhere on its page, that a script may react to:
+   *  what happens when their value changes is unknown (RGAA 7.4). */
+  untried?: string[];
   url?: string;
   viewport?: { width: number; height: number };
   capturedAt?: string;
@@ -1648,6 +1692,8 @@ export type DynamicEngine =
   // agent wrote is replayed, on the state each step leaves the page in.
   | "keyboard-unreachable"
   | "dialog-focus"
+  | "context-on-focus"
+  | "context-on-input"
   | "error-unassociated";
 
 /** The axe-core build a result was measured with (src/axe-engine.ts). */
@@ -1841,6 +1887,8 @@ export interface JourneyStepRecord {
   observed?: string[];
   /** What happened to a dialog at this step. */
   dialogs?: DialogObservation[];
+  /** What this step changed: the page, a window, the focus, a dialog, the text in place. */
+  contexts?: ContextObservation[];
   /** What else the replay has to say about the step: the Tab bound reached, focus confined to
    *  an open modal dialog, the journey file's own note. */
   note?: string;

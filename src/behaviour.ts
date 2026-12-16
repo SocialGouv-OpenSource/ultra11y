@@ -41,7 +41,8 @@
 import { ELEMENT_WALK } from "./collector.js";
 import type { BehaviourListener, ScriptsDigest } from "./types.js";
 
-export const SCRIPTS_VERSION = 1;
+/** 2: the listeners of a field's value (`change`, `input`) are recorded too. */
+export const SCRIPTS_VERSION = 2;
 
 /** The capture window, in ms — long enough for a carousel to turn twice. */
 export const BEHAVIOUR_WINDOW_MS = 2000;
@@ -67,7 +68,9 @@ export const ACTIVATION_EVENTS = ["click", "dblclick", "auxclick", "mousedown", 
 export const HOVER_EVENTS = ["mouseover", "mouseenter", "mouseout", "mouseleave", "pointerover", "pointerenter", "pointerout", "pointerleave"];
 export const KEY_EVENTS = ["keydown", "keyup", "keypress"];
 export const FOCUS_EVENTS = ["focus", "blur", "focusin", "focusout"];
-const WATCHED = new Set([...ACTIVATION_EVENTS, ...HOVER_EVENTS, ...KEY_EVENTS, ...FOCUS_EVENTS]);
+/** What a field says when its value changes: a list that navigates, a search as you type (7.4). */
+export const VALUE_EVENTS = ["change", "input", "beforeinput", "search"];
+const WATCHED = new Set([...ACTIVATION_EVENTS, ...HOVER_EVENTS, ...KEY_EVENTS, ...FOCUS_EVENTS, ...VALUE_EVENTS]);
 
 /** The timer hook. Installed with `addInitScript` BEFORE the page's own scripts when the producer
  *  navigates (`scan`, the journey runner), so an interval started at load is counted; installed

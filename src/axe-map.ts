@@ -35,6 +35,8 @@ export const PROBE_WCAG: Record<Exclude<DynamicEngine, "axe" | "reflow">, string
   // Journey observations (`journey run`). Each is measured on a state a replayed journey built.
   "keyboard-unreachable": "2.1.1", // Keyboard — Tab walked the whole ring and never reached the control
   "dialog-focus": "2.4.3", // Focus Order — focus not moved into an opened dialog, or not returned to its trigger
+  "context-on-focus": "3.2.1", // On Focus — taking the focus alone loaded a page, opened a window or moved the focus on
+  "context-on-input": "3.2.2", // On Input — changing a value alone did
   "error-unassociated": "3.3.1", // Error Identification — an error shown after a submit, tied to no field
 };
 
@@ -65,6 +67,9 @@ export const PROBE_SEVERITY: Record<Exclude<DynamicEngine, "axe" | "reflow">, Se
   // the journey only went on because the replay fell back on the pointer.
   "keyboard-unreachable": "bloquant",
   "dialog-focus": "majeur",
+  // Same severity as the static twin (`on-input-context-change`), which reads the handler.
+  "context-on-focus": "majeur",
+  "context-on-input": "majeur",
   // Same severity as the static twin (`error-not-associated`), which reads the same defect in source.
   "error-unassociated": "majeur",
 };

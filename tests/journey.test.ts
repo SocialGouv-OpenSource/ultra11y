@@ -199,6 +199,8 @@ describe("what a journey observes maps onto the criteria", () => {
     expect([PROBE_WCAG["keyboard-unreachable"], PROBE_SEVERITY["keyboard-unreachable"]]).toEqual(["2.1.1", "bloquant"]);
     expect([PROBE_WCAG["dialog-focus"], PROBE_SEVERITY["dialog-focus"]]).toEqual(["2.4.3", "majeur"]);
     expect([PROBE_WCAG["error-unassociated"], PROBE_SEVERITY["error-unassociated"]]).toEqual(["3.3.1", "majeur"]);
+    expect([PROBE_WCAG["context-on-focus"], PROBE_SEVERITY["context-on-focus"]]).toEqual(["3.2.1", "majeur"]);
+    expect([PROBE_WCAG["context-on-input"], PROBE_SEVERITY["context-on-input"]]).toEqual(["3.2.2", "majeur"]);
   });
 
   it("RGAA: 7.3 (scripts operable by keyboard), 12.8 (tab order), 11.10 (input errors), 12.9 (trap)", () => {
@@ -208,6 +210,13 @@ describe("what a journey observes maps onto the criteria", () => {
     expect(routed("12.8")).toContain("dyn-dialog-focus");
     expect(routed("11.10")).toContain("dyn-error-unassociated");
     expect(routed("12.9")).toContain("dyn-keyboard-trap");
+  });
+
+  it("RGAA: an unannounced change of context goes to 7.4, as a candidate, and never to 7.5", () => {
+    const of = (c: string) => loadPack("rgaa").criteria.find((x) => x.id === c)!;
+    const rules = ["dyn-context-on-focus", "dyn-context-on-input"];
+    expect(of("7.4").appliesTo!.ruleIds).toEqual(expect.arrayContaining(rules));
+    for (const c of loadPack("rgaa").criteria.filter((x) => x.id !== "7.4")) for (const id of rules) expect(c.appliesTo?.ruleIds ?? [], c.id).not.toContain(id);
   });
 
   it("a runner output carrying them folds into findings, one per hit", () => {
@@ -220,12 +229,16 @@ describe("what a journey observes maps onto the criteria", () => {
         keyboardUnreachable: [hit],
         dialogFocus: [hit],
         errorUnassociated: [hit],
+        contextOnFocus: [hit],
+        contextOnInput: [hit],
       },
       "https://example.test/",
     );
     expect(r.findings.map((f) => [f.engine, f.criteriaId])).toEqual([
       ["keyboard-unreachable", "2.1.1"],
       ["dialog-focus", "2.4.3"],
+      ["context-on-focus", "3.2.1"],
+      ["context-on-input", "3.2.2"],
       ["error-unassociated", "3.3.1"],
     ]);
   });

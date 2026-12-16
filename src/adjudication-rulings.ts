@@ -29,6 +29,8 @@
 //     never looked at, a hover-only field cleared on its `tabindex` while 7.3 failed it (#285);
 //   • 9.1 — a plausible list of levels cleared the criterion, and a title that no heading marks up
 //     was never looked at (#263);
+//   • 7.4 — a list updated in place, or a search the user submitted, was charged as a change of
+//     context (#256);
 //   • 8.7 / 8.8 — « add lang » was the advice on a command nobody had translated, which makes it
 //     better pronounced and no better understood (#251).
 //
@@ -177,6 +179,19 @@ export const PACK_RULINGS: Record<string, Record<string, PackRuling>> = {
         ),
       ],
       grounds: ["Retrouver dans le document, tous les éléments sur lesquels est implémenté un gestionnaire d’événements JavaScript"],
+    },
+    "7.4": {
+      notes: [
+        q(
+          "NC si la focalisation, la saisie ou le choix d'une valeur suffit à charger une page, ouvrir une fenêtre ou déplacer le focus, sans texte qui l'annonce avant. Ce n'est pas une NC quand l'utilisateur l'a demandé : bouton ou lien explicite, recherche validée par Entrée. Une liste mise à jour sur place n'est un changement de contexte que si le contenu de la page est réorganisé de façon significative. Qu'elle soit annoncée ou non relève de 7.5, jamais de 7.4.",
+          "NC when taking the focus, typing or choosing a value is enough to load a page, open a window or move the focus, with no text announcing it beforehand. It is no NC when the user asked for it: an explicit button or link, a search validated with Enter. A list updated in place is a change of context only when the content of the page is significantly rearranged. Whether it is announced belongs to 7.5, never to 7.4.",
+        ),
+      ],
+      grounds: [
+        "L’utilisateur est averti par un texte de l’action du script et du type de changement avant son déclenchement ;",
+        "Un changement de contenu n’est pas toujours un changement de contexte.",
+        "la réorganisation significative du contenu d’une page",
+      ],
     },
     "8.6": {
       notes: [

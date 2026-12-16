@@ -104,7 +104,7 @@
     "renderedRules": 6,
     "packRules": 4,
     "axeRules": 70,
-    "probes": 14
+    "probes": 16
   },
   "sources": [
     {
@@ -121,9 +121,9 @@
     },
     {
       "key": "probe",
-      "touched": 10,
+      "touched": 11,
       "decisive": 2,
-      "signalOnly": 8
+      "signalOnly": 9
     },
     {
       "key": "rendered",
@@ -165,7 +165,7 @@
     "overallPct": 47
   },
   "tests": {
-    "fixtures": 258
+    "fixtures": 259
   },
   "criteria": [
     {
@@ -835,11 +835,14 @@
       "title": "Pour chaque script qui initie un changement de contexte, l’utilisateur est-il averti ou en a-t-il le contrôle ?",
       "level": "hint",
       "sources": [
-        "static"
+        "static",
+        "probe"
       ],
       "decisiveSources": [],
       "decisive": [],
       "signals": [
+        "dyn-context-on-focus",
+        "dyn-context-on-input",
         "on-input-context-change"
       ],
       "advisory": [],
