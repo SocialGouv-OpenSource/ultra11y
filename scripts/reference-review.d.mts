@@ -36,7 +36,7 @@ export interface FileStatus {
   cannotTell?: number;
 }
 export interface ReviewData {
-  entries: Record<string, { sha: string; criterion: string; expected: string; reviewed?: Review; trap?: { of?: string } } & Record<string, unknown>>;
+  entries: Record<string, { sha: string; criterion: string; expected: string; reviewed?: Review; trap?: { of?: string }; subjects?: { selector: string; test: string; reason: string; alsoTests?: string[]; atLeast?: number }[] } & Record<string, unknown>>;
   screens: { phase: "cases" | "lines" | "traps"; criterion: string; title: string; keys: string[]; beside?: string }[];
 }
 export const STRINGS: Record<"en" | "fr", Record<string, string>>;

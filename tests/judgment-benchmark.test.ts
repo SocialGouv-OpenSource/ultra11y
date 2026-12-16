@@ -15,12 +15,14 @@ import { join } from "node:path";
 import {
   differences,
   effect,
+  type Evaluation,
   evaluateRuns,
   loadRun,
   loadTruth,
   type Measure,
   type MeasuredPass,
   measure,
+  mistakes,
   type PresentReading,
   type Run,
   ratio,
@@ -50,7 +52,7 @@ import {
   unitsOf,
 } from "../scripts/judgment-run.mjs";
 import { residualCredentials } from "../scripts/qualify.mjs";
-import { assertions, REFERENCE_DIR, reseal } from "../scripts/reference-corpus.mjs";
+import { assertions, goldenPage, REFERENCE_DIR, reseal } from "../scripts/reference-corpus.mjs";
 import { loadCatalogue, type Observation, scopeDir } from "../scripts/trap-catalogue.mjs";
 import { runAudit } from "../src/audit.js";
 import { pagesForStandard } from "../src/pages-report.js";
@@ -93,9 +95,15 @@ const catalogue = loadCatalogue(ref);
 
 /** The observation that says, of one page or state, exactly what the truth says. */
 function truthful(scope: string): Observation {
-  const { document } = new JSDOM(readFileSync(join(scopeDir(ref, scope), "dom.html"), "utf8")).window;
-  const held = [...assertions(ref).filter((a) => `${a.variant}/${a.state}` === scope), ...catalogue.traps.filter((t) => !t.ref && t.scopes.includes(scope))];
+  const golden = truth.golden[scope];
+  const { document } = new JSDOM(readFileSync(golden?.dom ?? join(scopeDir(ref, scope), "dom.html"), "utf8")).window;
+  const held = golden?.catalogue.traps ?? [
+    ...assertions(ref).filter((a) => `${a.variant}/${a.state}` === scope),
+    ...catalogue.traps.filter((t) => !t.ref && t.scopes.includes(scope)),
+  ];
   const out: Observation = {};
+  // A golden page has a verdict for each criterion, and says where its failures are.
+  if (golden) for (const [criterion, t] of Object.entries(truth.scopeStatus[scope]!)) out[criterion] = { status: t.expected, findings: [] };
   for (const criterion of new Set(held.map((c) => c.criterion))) {
     const cases = held.filter((c) => c.criterion === criterion);
     const is = (status: string) => cases.some((c) => c.status === status);
@@ -113,7 +121,7 @@ const TRUTHFUL: Record<string, Stage> = Object.fromEntries(
     unit,
     {
       grid: Object.fromEntries((truth.grid[unit] ?? []).map((r) => [r.criterion, { status: r.expected, findings: r.expected === "NC" ? 1 : 0 }])),
-      scopes: Object.fromEntries(truth.scopes[unit]!.map((s) => [s, s.startsWith("town") ? {} : truthful(s)])),
+      scopes: Object.fromEntries(truth.scopes[unit]!.map((s) => [s, truthful(s)])),
       collection: null,
       coverage: null,
       tests: null,
@@ -137,9 +145,12 @@ describe("the figures", () => {
         .filter((r) => r.expected === "NC").length,
     );
     expect(m.occurrences).toMatchObject({ recall: { value: 1 }, precision: { value: 1 }, foundInPart: 0, chargedTwice: 0, alsoChargedElsewhere: 0 });
-    // Every defect of the mini-site, on every state that shows it, and those of the added pages.
+    // Every defect of the mini-site, on every state that shows it, those of the added pages, and
+    // those of the golden page.
     const defects =
-      assertions(ref).filter((a) => a.status === "NC").length + catalogue.traps.filter((t) => !t.ref && t.status === "NC").flatMap((t) => t.scopes).length;
+      assertions(ref).filter((a) => a.status === "NC").length +
+      catalogue.traps.filter((t) => !t.ref && t.status === "NC").flatMap((t) => t.scopes).length +
+      goldenPage(ref, "non-conforme").cases.length;
     expect(m.occurrences.recall).toEqual({ n: defects, d: defects, value: 1 });
     expect([m.unjustifiedC.list, m.unjustifiedNA.list]).toEqual([[], []]);
     expect(m.coverage).toMatchObject({ scopes: { value: 1 }, criteriaDecided: { value: 1 }, rightlyOpen: { value: 1 } });
@@ -210,6 +221,45 @@ describe("the figures", () => {
     expect(m.byCriterion["1.3"]).toMatchObject({ falseNegatives: 1, misclassified: 1 });
   });
 
+  it("hold a golden page to the elements its failures bear on, not to the status alone", async () => {
+    const page = "town-2/page";
+    const golden = async (change: (o: Observation, grid: Stage["grid"]) => void) => {
+      const only = structuredClone({ "town-2": TRUTHFUL["town-2"]! });
+      change(only["town-2"].scopes[page]!, only["town-2"].grid);
+      return measure(truth, only);
+    };
+    const right = await golden(() => {});
+    expect(right.criteria).toMatchObject({ truePositives: 81, falsePositives: 0, falseNegatives: 0 });
+    expect(mistakes(right).size).toBe(0);
+
+    // Every failure announced, and not one located: 81 of 81 with the status alone.
+    const bare = await golden((o) => {
+      for (const c of Object.values(o)) c.findings = [];
+    });
+    expect(bare.criteria).toMatchObject({ truePositives: 0, falseNegatives: 81, recall: { n: 0, d: 81 }, precision: { n: 0, d: 81 } });
+    expect(bare.occurrences.recall).toMatchObject({ n: 0, d: 114 });
+    expect(bare.occurrences.withoutEvidence.n).toBe(114);
+
+    // The right criterion, on an element that has nothing to do with it.
+    const elsewhere = await golden((o) => {
+      o["5.1"]!.findings = [{ line: 1, selector: "h2", message: "No summary.", tests: ["5.1.1"] }];
+    });
+    expect(elsewhere.rows.find((r) => r.criterion === "5.1")!.outcome).toBe("nc-elsewhere");
+    expect([...mistakes(elsewhere).keys()].sort()).toEqual([
+      "false-positive town-2 5.1",
+      "false-positive town-2/page 5.1 line 1 h2",
+      "missed town-2/page 5.1 town-2/hours-table",
+    ]);
+
+    // What a script or a style sheet does is cited by its line, which is on no tag.
+    const inline = await golden((o) => {
+      o["12.10"]!.findings = [
+        { line: 179, selector: "shortcut", snippet: 'if (event.key === "s") ouvrirRecherche();', message: "One key.", tests: ["12.10.1"] },
+      ];
+    });
+    expect(mistakes(inline).size).toBe(0);
+  });
+
   it("count a charge the truth does not hold, and a criterion failed for a reason that does not exist", async () => {
     const m = await measure(
       truth,
@@ -225,6 +275,47 @@ describe("the figures", () => {
     expect(m.criteria.falsePositives).toBe(2);
     expect(m.cases).toContainEqual(expect.objectContaining({ scope: "a/accueil", criterion: "6.2", expected: null, outcome: "unjustified-nc" }));
     expect(m.criteria.precision.n).toBe(m.criteria.precision.d - 2);
+  });
+
+  it("count apart what the truth says nothing of, and hold a failure found there for a person", async () => {
+    const all = await measure(truth, TRUTHFUL);
+    const said = Object.values(truth.scopeStatus).reduce((n, x) => n + Object.keys(x).length, 0);
+    const cells = 106 * Object.keys(truth.scopeStatus).length;
+    // The two NA bear on one subject of a page that can hold others: they say nothing of the page.
+    expect(all.silentTruth).toEqual({ cells: ratio(cells - said, cells), answers: { NA: 2, "not covered": cells - said - 2 }, toReview: [] });
+
+    const finding = [{ line: 1, selector: "h1", message: "A failure.", tests: [] }];
+    const change = (o: Output) => {
+      o.cases!.scopes["cases/page-1"]!["4.1"] = { status: "NC", findings: finding };
+      o.cases!.scopes["cases/page-1"]!["4.3"] = { status: "C", findings: [] };
+      // The unit fails 4.8 on another state, and nothing is said of this one.
+      o.b!.scopes["b/accueil"]!["4.8"] = { status: "NC", findings: finding };
+    };
+    const m = await measure(truth, damaged(change));
+    expect(truth.scopeStatus["b/accueil"]!["4.8"]).toBeUndefined();
+    expect(m.silentTruth.answers).toMatchObject({ NC: 2, C: 1 });
+    expect(m.silentTruth.toReview.map((x) => `${x.scope} ${x.criterion}`).sort()).toEqual(["b/accueil 4.8", "cases/page-1 4.1"]);
+    // Neither right nor wrong.
+    expect(mistakes(m)).toEqual(mistakes(all));
+    expect(m.occurrences).toEqual(all.occurrences);
+    expect((await measure(truth, { cases: TRUTHFUL.cases! })).silentTruth.cells).toEqual(ratio(302, 318));
+
+    // Silent on one state, but not on the variant: nothing fails 3.1 anywhere on it.
+    const state = truth.scopes.a!.find((s) => !truth.scopeStatus[s]!["3.1"])!;
+    const invented = await measure(
+      truth,
+      damaged((o) => {
+        o.a!.scopes[state]!["3.1"] = { status: "NC", findings: finding };
+      }),
+    );
+    expect(truth.grid.a!.find((r) => r.criterion === "3.1")!.expected).toBe("C");
+    expect(invented.silentTruth.toReview).toEqual([]);
+    expect([...mistakes(invented).keys()]).toEqual([`false-positive ${state} 3.1 line 1 h1`]);
+
+    const text = render(await evaluateRuns(truth, [made("p1", damaged(change)), made("p2", TRUTHFUL)]));
+    expect(text).toMatch(/### To review: the truth says nothing there \(first-draft\)[\s\S]*\| cases\/page-1 \| 4\.1 \| line 1 h1 \|/);
+    expect(text).toMatch(/Charged where the truth says nothing, to review: .*cases\/page-1 4\.1 line 1 h1 \(1 pass\)/);
+    expect(text).toMatch(/### Defects not found, misclassified or invented \(first-draft\)\s+None\./);
   });
 
   it("report a page or a criterion nobody ruled on as not covered, never as conforming", async () => {
@@ -387,6 +478,30 @@ describe("several passes", () => {
   });
 });
 
+describe("what was collected", () => {
+  it("is counted on every unit: the captures that are whole, the artefacts, what is missing, axe and what was not measured", async () => {
+    const output = damaged((o) => {
+      o.a!.collection = {
+        entries: [
+          { page: "p", status: "complete", expected: ["dom.html", "axe.json"], present: ["dom.html", "axe.json"], reasons: [] },
+          { page: "q", status: "partial", expected: ["dom.html", "axe.json"], present: ["dom.html"], reasons: [{ code: "missing", artefact: "axe.json" }] },
+        ],
+      };
+      o.a!.coverage = { p: { axe: true }, q: { axe: false, unmeasured: ["contrast"], unexplored: ["menu"] } };
+      o.b!.coverage = { r: { axe: true, unmeasured: ["contrast"] } };
+    });
+    const report = await evaluateRuns(truth, [made("p", output)]);
+    expect(measured(report.passes[0]).evidence).toEqual({
+      collected: ratio(1, 2),
+      artefacts: ratio(3, 4),
+      reasons: { "missing axe.json": 1 },
+      axeRan: ratio(2, 3),
+      notMeasured: { contrast: 2, menu: 1 },
+    });
+    expect(render(report)).toContain("- axe ran on 2/3 (66.7 %) of the captures · not measured: contrast 2, menu 1");
+  });
+});
+
 describe("the second reading", () => {
   /** The record the engine keeps, over two criteria: one confirmed or revised, one as asked. */
   const reading = (outcome: SecondReadingEntry["outcome"]): SecondReading => {
@@ -536,11 +651,13 @@ describe("a run on frozen answers", () => {
   };
   let first: ReturnType<typeof play>;
   let figures: MeasuredPass;
+  let report: Evaluation;
   beforeAll(async () => {
     out = tmp();
     plans = planRun({ units: [unit] });
     first = play("first", answers());
-    figures = measured((await evaluateRuns(truth, [first.run])).passes[0]);
+    report = await evaluateRuns(truth, [first.run]);
+    figures = measured(report.passes[0]);
   });
 
   it("goes through the steps of the skill, and keeps each stage apart", () => {
@@ -612,6 +729,48 @@ describe("a run on frozen answers", () => {
     // The machine grid tells « not applicable » from « conforming », as the printed one does.
     const rows = pagesForStandard(audit, derivePages(audit, audit.scope.pages), "rgaa", "en").flatMap((p) => p.criteria);
     expect(rows.some((r) => r.status === "C" && r.inapplicable)).toBe(true);
+  });
+
+  it("leaves open exactly these failures, stage by stage, in the catalogue or not", () => {
+    const open = (stage: (typeof STAGES)[number]) =>
+      (figures.stages[stage] as Measure).rows.filter((r) => r.expected === "NC" && r.observed === "manual").map((r) => `${r.unit} ${r.criterion}`);
+    expect(Object.fromEntries(STAGES.map((s) => [s, open(s)]))).toEqual({
+      engine: ["7.1", "9.1", "8.6", "8.9", "12.11"].map((id) => `cases/page-2 ${id}`),
+      // These answers found neither. One more here is a failure turned into « to assess ».
+      "first-draft": ["cases/page-2 7.1", "cases/page-2 9.1"],
+      "second-reading": ["cases/page-2 7.1", "cases/page-2 9.1"],
+      final: ["cases/page-2 7.1", "cases/page-2 9.1"],
+    });
+  });
+
+  it("gives each criterion of a page what was found, what was cited, why, and the tickets", () => {
+    const { rows } = figures.stages.final as Measure;
+    expect(new Set(rows.map((r) => r.unit))).toEqual(new Set(truth.scopes.cases));
+    const row = rows.find((r) => r.unit === "cases/page-2" && r.criterion === "12.11")!;
+    expect(row).toMatchObject({ expected: "NC", observed: "NC", outcome: "found" });
+    expect(row.findings[0]).toMatchObject({ scope: "cases/page-2", line: expect.any(Number), message: expect.stringMatching(/\S/) });
+    expect(row.evidence).toContainEqual(expect.objectContaining({ file: expect.stringContaining("dom.html"), line: expect.any(Number) }));
+    expect(row.reasons.map((r) => r.by)).toEqual(expect.arrayContaining(["first-draft", "second-reading"]));
+    expect(row.tickets).toEqual(expect.arrayContaining([expect.stringMatching(/^#\d+$/)]));
+    // A stage holds nothing that was said after it.
+    const said = (stage: (typeof STAGES)[number]) => new Set((figures.stages[stage] as Measure).rows.flatMap((r) => r.reasons.map((x) => x.by)));
+    expect([...said("engine")].filter((x) => x !== "engine")).toEqual([]);
+    expect(said("first-draft").has("second-reading")).toBe(false);
+    expect(render({ ...report, passes: [figures] })).toMatch(/\| findings \| evidence cited \| reason given \| tickets \|/);
+  });
+
+  it("counts what was collected, and says it in the text as well", () => {
+    // The reference keeps no screenshot: no capture is complete, and that is said.
+    expect(figures.evidence).toEqual({
+      collected: ratio(0, 3),
+      artefacts: ratio(57, 57),
+      reasons: { "not-collected screen.png": 3 },
+      axeRan: ratio(3, 3),
+      notMeasured: { "control-label-missing": 1, "rendered-nontext-contrast": 2 },
+    });
+    expect(render({ ...report, passes: [figures] })).toContain(
+      "- axe ran on 3/3 (100.0 %) of the captures · not measured: control-label-missing 1, rendered-nontext-contrast 2",
+    );
   });
 
   it("reads a state apart from its page: a defect of the open dialog is not one of the page before it", async () => {

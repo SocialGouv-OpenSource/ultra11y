@@ -13,7 +13,10 @@ conforme, et pour chacune le verdict attendu des 106 critères. `tests/rgaa-gold
 audite les deux comme fichier source, comme capture et comme capture navigateur enregistrée, et
 échoue si le moteur décide quoi que ce soit d’autre, efface une NC attendue, dit NA (même
 provisoirement) là où la vérité n’est pas NA, ou transmet à l’arbitre un critère qui n’est pas
-NA sans rien à citer. Sa liste de lacunes connues est **vide** pour ces deux pages.
+NA sans rien à citer. Aucun verdict du moteur n’y contredit la vérité. Chaque NC attendue nomme
+aussi les éléments sur lesquels elle porte (`subjects` : sélecteur, test officiel, raison) : une NC
+sans occurrence, ou relevée ailleurs, n’a rien trouvé. Le même test tient la liste exacte des NC que
+le moteur laisse « à évaluer », et `KNOWN_GAPS` les occurrences qu’il ne relève ni ne montre à l’arbitre.
 `tests/rgaa-exhaustive.test.ts` vérifie que chaque critère a un niveau par test, des sujets de
 récolte, une ligne de référence dans les deux grilles, et une graine de rappel pour chaque règle
 décisive.

@@ -16,14 +16,13 @@ import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { agentSession } from "../src/agent-session.ts";
-import { integrityIssues, loadReference, PENDING, REFERENCE_DIR, sealRevision, truthFiles } from "./reference-corpus.mjs";
+import { GOLDEN_PAGES, integrityIssues, loadReference, PENDING, REFERENCE_DIR, sealRevision, truthFiles } from "./reference-corpus.mjs";
 import { scopeDir } from "./trap-catalogue.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const json = (file) => JSON.parse(readFileSync(file, "utf8"));
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const FORMAT = "ultra11y-reference-review";
-const GOLDEN = ["conforme", "non-conforme"];
 
 // ---- the answers ---------------------------------------------------------------------------
 
@@ -105,12 +104,12 @@ async function readScopes(ref) {
   const { JSDOM } = await import("jsdom");
   const names = [
     ...ref.manifest.variants.flatMap((v) => Object.entries(ref.manifest.states).map(([state, s]) => [`${v}/${state}`, { group: v, page: s.page, state, journey: s.journey, step: s.step }])),
-    ...GOLDEN.map((g) => [g, { group: g, page: `${g}.html` }]),
+    ...GOLDEN_PAGES.map((g) => [g, { group: g, page: `${g}.html` }]),
     ...[...new Set(json(join(ref.dir, "truth", "traps.json")).traps.flatMap((t) => (t.ref ? [] : t.scopes)))].filter((s) => s.startsWith("cases/")).map((s) => [s, { group: "cases", page: `${s}.html` }]),
   ];
   return new Map(
     names.map(([name, info]) => {
-      const dir = GOLDEN.includes(name) ? join(ref.dir, "rendered", ".ultra11y", "pages", `${name}-html`) : scopeDir(ref, name);
+      const dir = GOLDEN_PAGES.includes(name) ? join(ref.dir, "rendered", ".ultra11y", "pages", `${name}-html`) : scopeDir(ref, name);
       const html = readFileSync(join(dir, "dom.html"), "utf8").replace(/^<!-- ultra11y:capture [\s\S]*?-->\s*/, "");
       const meta = json(join(dir, "meta.json"));
       const document = new JSDOM(`${meta.doctype ?? ""}${html}`).window.document;
@@ -245,13 +244,16 @@ export async function reviewData(ref, { draw = true, warn = () => {} } = {}) {
     const shown = { ...known, ...row };
     const variant = row.ref ? row.ref.split("/")[0] : group;
     const states = (known?.states ?? shown.states ?? []).filter((s) => !row.states || row.states.includes(s));
-    const where = kind === "criterion" ? (row.subject ? [`${group}/${row.subject.state}`] : GOLDEN.includes(group) ? [group] : Object.keys(ref.manifest.states).map((s) => `${group}/${s}`)) : (row.scopes ?? states.map((s) => `${variant}/${s}`));
+    const where = kind === "criterion" ? (row.subject ? [`${group}/${row.subject.state}`] : GOLDEN_PAGES.includes(group) ? [group] : Object.keys(ref.manifest.states).map((s) => `${group}/${s}`)) : (row.scopes ?? states.map((s) => `${variant}/${s}`));
 
     const excerpts = [];
     const views = where.map((name) => {
       const scope = scopes.get(name);
-      const elements = shown.subject ? [...scope.document.querySelectorAll(shown.subject.selector)] : [];
-      const text = [...elements.slice(0, 4).map(excerptOf), ...(elements.length > 4 ? [`[… +${elements.length - 4}]`] : [])].join("\n\n");
+      const find = ({ selector }) => [...scope.document.querySelectorAll(selector)];
+      // An expected failure of a golden page can bear on several subjects: the markup of each is read.
+      const elements = shown.subject ? find(shown.subject) : [...new Set((shown.subjects ?? []).flatMap(find))];
+      const read = shown.subject ? elements.slice(0, 4) : [...new Set((shown.subjects ?? []).flatMap((s) => find(s).slice(0, 4)))];
+      const text = [...read.map(excerptOf), ...(elements.length > read.length ? [`[… +${elements.length - read.length}]`] : [])].join("\n\n");
       if (text && !excerpts.includes(text)) excerpts.push(text);
       return { scope: name, ...(text ? { excerpt: excerpts.indexOf(text), ...framesOf(scope, elements) } : {}), elements };
     });
@@ -263,11 +265,12 @@ export async function reviewData(ref, { draw = true, warn = () => {} } = {}) {
       id,
       group: kind === "trap" ? (row.ref ? variant : row.scopes[0].split("/")[0]) : group,
       criterion: shown.criterion ?? id,
-      tests: [shown.test, ...(row.alsoTests ?? [])],
+      tests: [...new Set([shown, ...(shown.subjects ?? [])].flatMap((x) => [x.test, ...(x.alsoTests ?? [])]))],
       expected: statusOf(shown),
       reason: shown.reason,
       ...(shown.missing ? { missing: shown.missing } : {}),
       ...(shown.subject ? { subject: shown.subject.selector } : {}),
+      ...(shown.subjects ? { subjects: shown.subjects.map(({ selector, test, alsoTests, atLeast, reason }) => ({ selector, test, reason, ...(alsoTests ? { alsoTests } : {}), ...(atLeast ? { atLeast } : {}) })) } : {}),
       ...(shown.absence ? { absence: shown.absence } : {}),
       ...(shown.evidence ? { evidence: shown.evidence.map((f) => ({ file: `${first.path}/${f}`, ...(f === "dom.html" ? {} : { text: evidenceOf(first, f, views[0].elements) }) })) } : {}),
       excerpts,
@@ -316,7 +319,7 @@ export async function reviewData(ref, { draw = true, warn = () => {} } = {}) {
   for (const keys of ordered(twins.flatMap((t) => (new Set(t.map((k) => entries[k].criterion)).size > 1 ? t.map((k) => [k]) : [t])))) screen("cases", keys);
   for (const keys of ordered(pairs(traps.filter((t) => !t.row.ref)))) screen("cases", keys);
   for (const { id } of pack.criteria) {
-    const lines = [...ref.manifest.variants, ...GOLDEN].map((g) => `${g}/criterion/${id}`).filter((k) => entries[k] && !byKey.get(k).follows);
+    const lines = [...ref.manifest.variants, ...GOLDEN_PAGES].map((g) => `${g}/criterion/${id}`).filter((k) => entries[k] && !byKey.get(k).follows);
     if (lines.length) screen("lines", lines);
   }
   for (const keys of ordered(pairs(traps.filter((t) => t.row.ref)))) screen("traps", keys);
@@ -332,7 +335,7 @@ export async function reviewData(ref, { draw = true, warn = () => {} } = {}) {
     criteria[c.id] = { title: c.title.fr, tests: keep(c.tests), methodology: keep(c.methodology), particularCases: c.particularCases ?? [] };
     for (const t of slugs(JSON.stringify(criteria[c.id]))) terms.add(t);
   }
-  const prose = (e) => [e.reason, e.missing, e.trap?.why, ...(e.trap?.forbids ?? []).map((f) => f.why)].filter(Boolean).join(" ");
+  const prose = (e) => [e.reason, e.missing, ...(e.subjects ?? []).map((x) => x.reason), e.trap?.why, ...(e.trap?.forbids ?? []).map((f) => f.why)].filter(Boolean).join(" ");
   for (const e of Object.values(entries)) {
     e.cites = Object.keys(glossary).filter((slug) => slug.includes("-") && prose(e).includes(slug));
     for (const t of e.cites) terms.add(t);
@@ -347,7 +350,7 @@ export async function reviewData(ref, { draw = true, warn = () => {} } = {}) {
     screens,
     texts: { criteria, glossary: Object.fromEntries([...terms].filter((t) => glossary[t]).map((t) => [t, glossary[t]])) },
     scopes: Object.fromEntries([...scopes].map(([name, { page, state, journey, step, picture, group: g }]) => [name, { group: g, page, ...(state ? { state, journey, step } : {}), ...(picture ? { picture } : {}) }])),
-    pages: Object.fromEntries([...ref.manifest.variants, ...GOLDEN].map((g) => [g, group(g)])),
+    pages: Object.fromEntries([...ref.manifest.variants, ...GOLDEN_PAGES].map((g) => [g, group(g)])),
   };
 }
 

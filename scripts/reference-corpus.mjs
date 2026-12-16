@@ -51,6 +51,23 @@ export function loadReference(dir = REFERENCE_DIR) {
   };
 }
 
+/** The golden pages: one page, one capture and one verdict per criterion each. */
+export const GOLDEN_PAGES = ["conforme", "non-conforme"];
+
+/** The truth of a golden page, and the occurrences it names: one per subject of an expected NC, in
+ *  the form of the cases of the mini-site. `capture` is the directory of its recording. */
+export function goldenPage({ dir }, name) {
+  const { criteria } = json(join(dir, `${name}.expected.json`));
+  return {
+    name,
+    criteria,
+    capture: join(dir, "rendered", ".ultra11y", "pages", `${name}-html`),
+    cases: Object.entries(criteria).flatMap(([criterion, r]) =>
+      (r.subjects ?? []).map(({ selector, count, ...s }) => ({ ...s, criterion, status: r.verdict, subject: { selector, count } })),
+    ),
+  };
+}
+
 /** The truth, one assertion per occurrence and state. */
 export function assertions({ manifest, truths }) {
   return truths.flatMap((t) =>
@@ -118,7 +135,7 @@ export function truthFiles({ dir, manifest }) {
     ...manifest.variants.map((v) =>
       read(`truth/${v}.json`, (t) => [...t.cases.map((c) => [`${v}/case/${c.id}`, c]), ...Object.entries(t.inventory).map(([id, row]) => [`${v}/criterion/${id}`, row])]),
     ),
-    ...["conforme", "non-conforme"].map((n) => read(`${n}.expected.json`, (t) => Object.entries(t.criteria).map(([id, row]) => [`${n}/criterion/${id}`, row]))),
+    ...GOLDEN_PAGES.map((n) => read(`${n}.expected.json`, (t) => Object.entries(t.criteria).map(([id, row]) => [`${n}/criterion/${id}`, row]))),
     read("truth/traps.json", (t) => t.traps.map((x) => [`trap/${x.id}`, x])),
   ];
   const all = new Map(files.flatMap((f) => f.entries.map((e) => [e.key, e])));
@@ -304,6 +321,29 @@ export async function truthIssues(ref, tests) {
       if (row.absence) checkAbsence(id, row.absence, Object.keys(manifest.states));
       if (row.status === "C" && !statuses.has("C") && !row.subject) at(id, "C needs a case or a subject");
       if (row.status === "NA" && !row.absence && !statuses.has("NA")) at(id, "NA needs a proof of absence");
+    }
+  }
+
+  for (const name of GOLDEN_PAGES) {
+    const { criteria, cases, capture } = goldenPage(ref, name);
+    const at = (where, message) => issues.push(`${name} ${where}: ${message}`);
+    const copies = { source: join(dir, `${name}.html`), capture: join(capture, "dom.html") };
+    const ids = new Set();
+    for (const c of cases) {
+      if (ids.has(c.id)) at(c.id, "duplicate id");
+      ids.add(c.id);
+      for (const t of [c.test, ...(c.alsoTests ?? [])]) if (!tests[c.criterion]?.includes(t)) at(c.id, `${t} is not a test of ${c.criterion} in ${key} ${version}`);
+      if (!c.reason?.trim()) at(c.id, "no reason");
+      if (c.atLeast !== undefined && !(c.atLeast >= 1 && c.atLeast < c.subject.count)) at(c.id, "atLeast is a part of its elements");
+      for (const [copy, file] of Object.entries(copies)) {
+        const found = documentOf(JSDOM, readFileSync(file, "utf8")).querySelectorAll(c.subject.selector).length;
+        if (found !== c.subject.count) at(c.id, `${c.subject.selector} matches ${found} element(s) in the ${copy}, expected ${c.subject.count}`);
+      }
+    }
+    for (const [id, row] of Object.entries(criteria)) {
+      const own = cases.filter((c) => c.criterion === id);
+      if ((row.verdict === "NC") !== own.length > 0) at(id, "an NC names the subjects it bears on, and only an NC does");
+      if (own.length && !own.some((c) => c.test === row.test)) at(id, `no subject answers the test ${row.test}`);
     }
   }
 

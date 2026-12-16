@@ -41,6 +41,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
+import { loadTruth, measure } from "../scripts/judgment-eval.mjs";
 import { assertions, loadReference } from "../scripts/reference-corpus.mjs";
 import { evaluate, loadCatalogue, type Observation, observe, RIGHT, scopeDir, type TrapResult } from "../scripts/trap-catalogue.mjs";
 import { runAudit } from "../src/audit.js";
@@ -126,10 +127,14 @@ function renderedRun(name: string): Run {
 const UNPLANNED_11_13 =
   "judge: the engine reports no non-conformity of 11.13 itself and no ticket plans a rule that would; it hands the field over as a subject or a candidate";
 
+const UNSEEN = "judge: the evidence handed over does not show this subject, so only a reading of the capture can find it";
+const UNREPORTED = "judge: the criterion fails already for another occurrence, and the engine does not report this one with it";
+
 /** Where the engine still disagrees with the ground truth: each entry names its owner, the ticket
  *  that will fix it or « judge » when none is planned, then the reason.
  *  Keys are `<page> <shape> <criterion> <verdict|evidence>` for the two golden pages and `<variant> <state> <criterion> <unproven-nc|cleared|open>` for the mini-site,
- *  `trap <case> <outcome>` and `chain <case>` for the trap catalogue.
+ *  `trap <case> <outcome>` and `chain <case>` for the trap catalogue, `golden <subject> <outcome>` for the failures of the
+ *  golden page, one by one.
  *  An entry that stops happening fails the last test below, so this list can only shrink. */
 const KNOWN_GAPS = new Map<string, string>([
   [
@@ -157,7 +162,44 @@ const KNOWN_GAPS = new Map<string, string>([
     "chain conformity-of-dialog-never-opened",
     "#264: the coverage knows that the text of the closed dialog waits for its state, and the gate of a judged C does not ask it",
   ],
+  ...[
+    "hours-caption",
+    "indented-text",
+    "stacked-breaks",
+    "bold-paragraph-heading",
+    "new-mention",
+    "help-dismissal",
+    "help-on-hover",
+    "numbered-legend",
+    "account-deletion",
+  ].map((id): [string, string] => [`golden ${id} evidence-missing`, UNSEEN]),
+  ...[
+    "white-text",
+    "headers-without-scope",
+    "hours-header",
+    "detail-block",
+    "missing-alt",
+    "wrong-nesting",
+    "obsolete-markup",
+    "wrong-values",
+    "workshop-list",
+    "menu-entries",
+    "steps",
+    "placeholder-field",
+    "search-button-name",
+  ].map((id): [string, string] => [`golden ${id} defect-missed`, UNREPORTED]),
 ]);
+
+/** The criteria that fail on the golden page and that the engine leaves « to assess », in each shape
+ *  it reads the page: 61 of 81 once it is rendered. Exactly these. One more is a detection lost, one
+ *  less a detection won: the list says so either way. */
+const GOLDEN_OPEN = [
+  ..."1.2 1.3 1.9 2.2 3.1 3.3 4.1 4.3 4.7 4.10 4.11 5.1 5.4 5.5 5.6 6.1 7.3 7.4 7.5 8.6 8.7 8.8 8.9 9.1 9.2 9.4".split(" "),
+  ..."10.2 10.3 10.4 10.5 10.6 10.8 10.9 10.10 10.11 10.13 10.14 11.2 11.3 11.4 11.7 11.10 11.11 11.12 11.13".split(" "),
+  ..."12.6 12.7 12.8 12.9 12.10 12.11 13.1 13.2 13.3 13.5 13.7 13.8 13.9 13.10 13.11 13.12".split(" "),
+];
+/** What only a browser measures, and the doctype a source file does not settle. */
+const GOLDEN_OPEN_WITHOUT_BROWSER: Record<string, string[]> = { source: ["3.2", "8.1", "10.7"], capture: ["3.2", "10.7"], rendered: [] };
 
 /** The defects of the trap catalogue that the engine does not decide and hands over with their
  *  subject. It is a division of work, not a detection: a case that leaves this list was either
@@ -268,6 +310,32 @@ describe("RGAA golden grids", () => {
       });
     });
   }
+
+  it("the failures of the golden page that the engine leaves to assess are exactly these, in the catalogue or not", () => {
+    const { criteria } = readGolden("non-conforme");
+    const open = (run: Run) => derivePackResults(run.audit, "rgaa").flatMap((r) => (criteria[r.id]!.verdict === "NC" && !engineVerdict(r) ? [r.id] : []));
+    for (const run of [sourceRun("non-conforme"), captureRun("non-conforme"), renderedRun("non-conforme")])
+      expect(open(run).sort(), run.shape).toEqual([...GOLDEN_OPEN, ...GOLDEN_OPEN_WITHOUT_BROWSER[run.shape]!].sort());
+  });
+
+  it("each failure of the golden page is reported where it is, or reaches the judge with its subject", async () => {
+    const { audit } = renderedRun("non-conforme");
+    const observed = observe(derivePackResults(audit, "rgaa"), {
+      worklist: buildAdjudicationWorklist(audit, { standard: "rgaa" }),
+      criteria: loadPack("rgaa").criteria,
+    });
+    const grid = Object.fromEntries(Object.entries(observed).map(([id, o]) => [id, { status: o.status, findings: o.findings.length }]));
+    const stage = { grid, scopes: { "town-2/page": observed }, collection: null, coverage: null, tests: null };
+    const { cases } = await measure(loadTruth(), { "town-2": stage });
+    expect(
+      unexplained(
+        cases
+          .filter((c) => !["defect-found", "left-open"].includes(c.outcome))
+          .map((c) => `golden ${(c.case ?? `${c.criterion}/${c.detail}`).split("/").pop()} ${c.outcome}`),
+      ),
+    ).toEqual([]);
+    expect(cases.filter((c) => c.outcome === "left-open" && !GOLDEN_OPEN.includes(c.criterion))).toEqual([]);
+  });
 
   describe("mini-site", () => {
     const reference = loadReference();
