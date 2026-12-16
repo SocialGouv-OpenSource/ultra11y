@@ -1973,6 +1973,10 @@ export const NOTE_CATALOG: Record<string, Record<Lang, string>> = {
     fr: "contrôle qui ne reçoit pas le nom passé",
     en: "control that does not receive the passed name",
   },
+  "related.untitled-page": {
+    fr: "page à laquelle rien ne donne de titre",
+    en: "page that nothing gives a title",
+  },
 };
 
 function entryFor(id: string | undefined): MsgEntry | undefined {

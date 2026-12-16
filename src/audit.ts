@@ -33,7 +33,7 @@ import { parseSource } from "./parse/source.js";
 import { attachSignals, isSnapshotDom, PROBES_VERSION, readGeneration, snapshotPageId, WALK_DEPENDENT_SCS, withSignals } from "./snapshot.js";
 import { attr, elementsByTag, hasAttr, textContent, type Doc, type CaptureProvenance, type El } from "./parse/html.js";
 import { CAPTURES_DIR, computeCaptureCoverage, enrichCaptureOrigins, isUnderDir, readCaptureDir, capturesForSources } from "./capture.js";
-import { defaultLanguage, titleState } from "./document-identity.js";
+import { defaultLanguage, titleOfRoute, titleState } from "./document-identity.js";
 import { isFullDocument } from "./rules/rule.js";
 import {
   contrastMeasures,
@@ -54,8 +54,9 @@ import { equivalentForAxe } from "./rules/links.js";
 import { doubtForAxe } from "./rules/mandatory.js";
 import { runRules, type Unexplored } from "./rules/registry.js";
 import { awaitsAnotherState, type ExposureProperty, exposureOf, identitiesOf, pageAddressOf } from "./exposure.js";
-import { runCrossRules } from "./rules/cross-registry.js";
-import { exportsMetadataTitle, isAppLayoutFile, isUnderAppDir } from "./rules/next-metadata.js";
+import { runCrossRules, settleFrameworkTitle } from "./rules/cross-registry.js";
+import { type Suppression, suppresses } from "./rules/cross-rule.js";
+import { type AppRoutes, appRoutes, isAppRouteFile, routeTitle } from "./rules/next-metadata.js";
 import { listPacks } from "./standards/registry.js";
 import { docRuleRan, runPackRules } from "./standards/pack-rules.js";
 import { buildGraphAndDocs } from "./graph/build.js";
@@ -426,10 +427,9 @@ interface Accum {
   openedParts: Set<string>;
   /** What a stress did that only a person can call a loss or rule out, by page. */
   unsure: { sc: string; page: string; selector: string }[];
-  // Without a graph: an App Router layout in scope that sets the document <title> through the
-  // Next.js metadata API, and the shell components outside `app/` whose title-less <head> it
-  // may fill, held back from a decisive 2.4.2 failure (see holdBackFrameworkTitle).
-  metadataTitleLayout?: string;
+  // Without a graph: the App Router route files in scope, listed when a title-less <head> first asks
+  // for them, and the shell components held back from a decisive 2.4.2 failure (see frameworkTitle).
+  routes?: () => AppRoutes;
   metadataTitleShells: Set<string>;
   allFindings: Finding[];
   packFindings: Finding[]; // declarative pack-rule findings (namespaced pack:<key>:<id>)
@@ -585,38 +585,53 @@ function primarySubtag(lang: string): string | undefined {
   return m ? m[0].toLowerCase() : undefined;
 }
 
-/** The first App Router `layout` among `files` that sets the document <title> through the
- *  Next.js metadata API. `source` reads a candidate's text; an unreadable one is skipped. */
-function findMetadataTitleLayout(files: string[], source: (file: string) => string | undefined): string | undefined {
-  for (const file of files) {
-    if (!isAppLayoutFile(file)) continue;
-    const text = source(file);
-    if (text !== undefined && exportsMetadataTitle(text)) return file;
-  }
-  return undefined;
+/** The App Router route files of `files`, read on first use. An unreadable one says nothing. */
+function lazyRoutes(files: () => Iterable<string>, read: (file: string) => string | undefined): () => AppRoutes {
+  let routes: AppRoutes | undefined;
+  return () => {
+    if (routes) return routes;
+    const at = new Map([...files()].map((f) => [toPosix(f), f]));
+    routes = appRoutes(at.keys(), (file) => {
+      const source = at.has(file) ? read(at.get(file)!) : undefined;
+      return source === undefined ? undefined : titleOfRoute(source, file);
+    });
+    return routes;
+  };
 }
 
-/** WITHOUT A GRAPH, A TITLE-LESS <head> IN A SHELL COMPONENT IS NOT A PROVEN FAILURE.
+/** WITHOUT A GRAPH, A TITLE-LESS <head> IN A COMPONENT IS NOT A PROVEN FAILURE.
  *
  *  Next.js App Router pages get their <title> from `export const metadata = { title }` (or
- *  `generateMetadata`) in a layout, and a root layout commonly renders `<html><head>` through
- *  a component it imports from outside `app/` (a DSFR provider shell, say). The single-file
- *  rule sees that component's head without a title and nothing else. When the scope holds a
- *  layout setting a metadata title, such a component outside `app/` is held back from a
- *  decisive 2.4.2 failure: the criterion stays open (manual, with a residual risk naming the
- *  files) rather than conforming, because only the import graph (`--graph`) or the rendered
- *  page can tell whether that layout renders it. */
-function holdBackFrameworkTitle(acc: Accum, doc: Doc, findings: Finding[]): Finding[] {
-  const layout = acc.metadataTitleLayout;
-  if (!layout || (doc.kind !== "jsx-ast" && doc.kind !== "jsx-lossy") || !/\.[jt]sx$/i.test(doc.file) || isUnderAppDir(doc.file)) return findings;
-  if (!findings.some((f) => f.ruleId === "title-missing-empty")) return findings;
+ *  `generateMetadata`) in the page or a layout above it. The list of route files is enough to answer
+ *  for a <head> a `layout` or a `page` renders. A root layout also commonly renders `<html><head>`
+ *  through a component it imports (a DSFR provider shell, say): as long as one layout in scope may
+ *  have titled pages, such a component is held back from a decisive 2.4.2 failure. The criterion
+ *  stays open (manual, with a residual risk naming the files) rather than conforming, because only the
+ *  import graph (`--graph`) or the rendered page can tell whether that layout renders it. The global
+ *  error page is rendered by no layout, and no metadata reaches it. */
+function frameworkTitle(acc: Accum, doc: Doc, findings: Finding[]): Suppression[] {
+  if (!acc.routes || (doc.kind !== "jsx-ast" && doc.kind !== "jsx-lossy") || !findings.some((f) => f.ruleId === "title-missing-empty")) return [];
+  const file = toPosix(doc.file);
+  const routes = acc.routes();
+  if (isAppRouteFile(file)) return [settleFrameworkTitle(doc, routeTitle(file, routes))].filter((s) => s !== undefined);
+  if (!/\.[jt]sx$/i.test(file) || /(?:^|\/)app\/global-[^/]+$/.test(file)) return [];
+  const layout = routes.layouts.find((l) => /^(written|unresolved)$/.test(routeTitle(l, routes).title));
+  const settled = layout && settleFrameworkTitle(doc, { title: "unresolved" });
+  if (!settled) return [];
   acc.metadataTitleShells.add(doc.file);
   const shells = [...acc.metadataTitleShells].sort().join(", ");
-  acc.uncertainStatic.set(
-    "2.4.2",
-    `The <head> rendered by ${shells} has no <title>, but the App Router layout ${layout} sets one through the Next.js metadata API and may render it. Re-run the audit with --graph to prove which routes render it, or check the rendered page title.`,
-  );
-  return findings.filter((f) => f.ruleId !== "title-missing-empty");
+  const open = `The <head> rendered by ${shells} has no <title>, but the App Router layout ${layout} may render it, and the Next.js metadata of that layout or of its pages may give one. Re-run the audit with --graph to prove which routes render it, or check the rendered page title.`;
+  return [{ ...settled, open }];
+}
+
+/** Drop, complete or leave open the findings that other files answer for. */
+function applySuppressions(acc: Accum, suppress: Suppression[], findings: Finding[]): Finding[] {
+  if (!suppress.length) return findings;
+  return findings.flatMap((f) => {
+    const hit = suppress.find((s) => suppresses(s, f));
+    if (hit?.open) acc.uncertainStatic.set(f.criteriaId, hit.open);
+    return !hit ? [f] : hit.related ? [{ ...f, related: hit.related }] : [];
+  });
 }
 
 /** THE EVIDENCE OF ONE STATE IS NEVER CREDITED TO ANOTHER (#252). What a state does not expose is
@@ -729,7 +744,7 @@ function unexploredReason(sc: string, acc: Accum): string | undefined {
 
 /** Fold one parsed document into the accumulator, then let it be GC'd. When a
  *  graph is supplied, cross-file findings are added and graph-proven false
- *  positives are suppressed (matched by ruleId + line on this same doc). */
+ *  positives are suppressed (matched by rule and element on this same doc). */
 export function foldDoc(acc: Accum, doc: Doc, graph?: DepGraph): void {
   if (doc.kind === "pdf") {
     foldDocument(acc, doc);
@@ -759,12 +774,10 @@ export function foldDoc(acc: Accum, doc: Doc, graph?: DepGraph): void {
     recordExposure(acc, doc, doc.capture.page, unexplored);
     if (!doc.signals?.capturedLoading?.length) recordClosedParts(acc, doc, doc.capture.page);
   }
-  if (!graph) findings = holdBackFrameworkTitle(acc, doc, findings);
+  if (!graph) findings = applySuppressions(acc, frameworkTitle(acc, doc, findings), findings);
   if (graph) {
     const cross = runCrossRules(doc, graph);
-    if (cross.suppress.length) {
-      findings = findings.filter((f) => !cross.suppress.some((s) => s.ruleId === f.ruleId && s.line === f.line));
-    }
+    findings = applySuppressions(acc, cross.suppress, findings);
     findings = findings.concat(cross.findings);
     // A cross finding is evidence its criterion is applicable here (the per-doc
     // static predicates only know native elements, not resolved components).
@@ -789,10 +802,13 @@ export function foldDoc(acc: Accum, doc: Doc, graph?: DepGraph): void {
     if (!acc.applicable.get(id) && pred(doc)) acc.applicable.set(id, true);
   }
   // What the source leaves to the rendered page is neither a failure nor a conformity.
-  if (defaultLanguage(doc)?.unresolved) {
+  const language = defaultLanguage(doc)?.open;
+  if (language) {
     acc.uncertainStatic.set(
       "3.1.1",
-      "The page language may be supplied or overridden by an expression or a dynamic spread; inspect the rendered element or the value before deciding conformity.",
+      language === "half"
+        ? `The <html> of ${doc.file}, an XHTML 1.0 page, declares its language through one of lang and xml:lang only, where both are asked for: check how the page is served before deciding conformity.`
+        : "The page language may be supplied or overridden by an expression or a dynamic spread; inspect the rendered element or the value before deciding conformity.",
     );
   }
   if (isFullDocument(doc) && titleState(doc) === "unresolved") {
@@ -1471,7 +1487,10 @@ function finalize(acc: Accum, inputs: string[], extra: FinalizeExtra = {}): Audi
 export function buildAudit(docs: Doc[], inputs: string[]): AuditResult {
   const acc = newAccum();
   const sources = new Map(docs.map((d) => [d.file, d.source]));
-  acc.metadataTitleLayout = findMetadataTitleLayout([...sources.keys()], (file) => sources.get(file));
+  acc.routes = lazyRoutes(
+    () => sources.keys(),
+    (file) => sources.get(file),
+  );
   for (const d of docs) foldDoc(acc, d);
   return finalize(acc, inputs);
 }
@@ -1546,23 +1565,23 @@ export function runAudit(opts: AuditInput): AuditResult {
   // tree, so the two can legitimately differ. Nor under --jsx, which forces a parser
   // the graph pass does not apply.
   let carried: Map<string, Doc> | undefined;
-  if (opts.graph || opts.captureCoverage) {
-    const graphExt = [...GRAPH_ONLY_EXT, ...(opts.ext ?? [])];
-    const graphFiles = discover(opts.inputs, {
+  const graphFiles = () =>
+    discover(opts.inputs, {
       include: opts.include,
       exclude: opts.exclude,
-      ext: graphExt,
+      ext: [...GRAPH_ONLY_EXT, ...(opts.ext ?? [])],
       noDefaultExcludes: opts.noDefaultExcludes,
       walkCache,
     }).files;
-    const built = buildGraphAndDocs(graphFiles, { carryDocs: !useStaged && !opts.forceJsx });
+  if (opts.graph || opts.captureCoverage) {
+    const built = buildGraphAndDocs(graphFiles(), { carryDocs: !useStaged && !opts.forceJsx });
     graph = built.graph;
     if (built.docs.size) carried = built.docs;
   } else {
-    // No graph to prove which routes render a title-less <head>: find the App Router layout
-    // that may (see holdBackFrameworkTitle). Only `layout` files are read here, a handful.
-    acc.metadataTitleLayout = findMetadataTitleLayout(files, (file) => {
-      if (useStaged) return stagedContent?.get(file);
+    // No graph to prove which routes render a title-less <head>: the list of them may be enough
+    // (see frameworkTitle). Over the full scope too: the page that gives the title is rarely in a diff.
+    acc.routes = lazyRoutes(graphFiles, (file) => {
+      if (useStaged && stagedContent?.has(file)) return stagedContent.get(file);
       try {
         return readText(file);
       } catch {

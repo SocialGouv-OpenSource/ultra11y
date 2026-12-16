@@ -92,7 +92,8 @@ describe("the worklist says when NOTHING was rendered", () => {
     const { audit, items } = worklistFor(sourceOnly());
     const open = unrenderedResidual(audit, items);
     expect(open.length).toBeGreaterThan(0);
-    expect(open).toEqual(["3.2", "3.3", "8.1", "9.2", "10.7", "12.8"]);
+    // 9.3 for its test 9.3.3: what proves a malformed description list alone is axe-core's reading of it.
+    expect(open).toEqual(["3.2", "3.3", "8.1", "9.2", "9.3", "10.7", "12.8"]);
   });
 
   it("says nothing once a page's real DOM has been read", () => {

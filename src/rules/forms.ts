@@ -169,18 +169,43 @@ function hasOwnWords(el: El, doc: Doc): boolean {
   });
 }
 
+/** The words that carry no subject, French and English: articles, prepositions, pronouns, conjunctions,
+ *  forms of « être » and « be », and what an elision leaves (« l'offre », « it's »). */
+const FUNCTION_WORDS = new Set(
+  (
+    "le la les l un une des du de d à au aux en et ou où par pour sur sous dans avec sans chez vers entre ce cet cette ces c mon ma mes ton ta tes son sa ses " +
+    "notre nos votre vos leur leurs je j tu t il ils elle elles on nous vous me m te se s y ne n pas que qu qui quoi dont si ni or mais donc car est sont être " +
+    "a an the of to in on at by for from with without and nor but as is are be this that these those my your his her its our their i you he she it we they them us not if than"
+  ).split(" "),
+);
+
+/** How an expression the source does not resolve begins, in a component. */
+const UNKNOWN = "{";
+
+/** Every text that may label the field, whatever gives it: its <label>s, its ARIA names, its title.
+ *  Undefined when the source does not write one of them. */
+function labelWords(el: El, doc: Doc): Set<string> | undefined {
+  const value = (name: string): string => attr(el, name) ?? (hasBoundAttr(el, name) ? UNKNOWN : "");
+  const named = (id: string): string => (doc.byId.has(id) ? textContent(doc.byId.get(id)!) : doc.kind === "html" ? "" : UNKNOWN);
+  const refs = value("aria-labelledby").trim();
+  const said = [
+    ...labelsOf(el, doc).map((l) => textContent(l)),
+    value("title"),
+    value("aria-label"),
+    ...(refs.includes(UNKNOWN) ? [refs] : refs.split(/\s+/).filter(Boolean).map(named)),
+  ].join(" ");
+  if (doc.kind !== "html" && said.includes(UNKNOWN)) return undefined;
+  return new Set((said.toLowerCase().match(/\p{L}+/gu) ?? []).filter((w) => !FUNCTION_WORDS.has(w)));
+}
+
 /** May the labels alone tell that these fields go together? The glossary asks for a grouping « lorsque
  *  les intitulés de label ne sont pas suffisants », and labels that share no word of the question say
  *  nothing of it: « Madame », « Monsieur ». One that is not written here is not known to be short of it. */
 function labelsShareWords(fields: El[], doc: Doc): boolean {
-  const said = fields.map((el) =>
-    labelsOf(el, doc)
-      .map((l) => textContent(l))
-      .join(" "),
-  );
-  if (doc.kind !== "html" && said.some((s) => s.includes("{"))) return true;
-  const [first, ...others] = said.map((s) => new Set(s.toLowerCase().match(/\p{L}{4,}/gu) ?? []));
-  return [...(first ?? [])].some((word) => others.every((o) => o.has(word)));
+  const said = fields.map((el) => labelWords(el, doc));
+  if (said.includes(undefined)) return true;
+  const [first, ...others] = said;
+  return [...(first ?? [])].some((word) => others.every((o) => o!.has(word)));
 }
 
 const fieldsetLegendMissing: Rule = {

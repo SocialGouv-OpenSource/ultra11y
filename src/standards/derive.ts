@@ -133,9 +133,13 @@ function ruleMatches(ruleId: string, patterns: string[]): boolean {
 const effectOf = <E extends string>(finding: Finding, rule: { effect: E } | undefined): E | "candidate" | undefined =>
   rule?.effect === "decisive-nc" && (finding.contrast?.exception || finding.equivalent || finding.doubt) ? "candidate" : rule?.effect;
 
-/** A measured text fails the ONE test written for its size and weight (RGAA 3.2.1 to 3.2.4), which the
- *  projection names on its copy of the finding. A measure with no size names none. */
-function citeSizedTest(pc: PackCriterion, f: Finding): Finding {
+/** The ONE numbered test a finding fails, where its rule serves several: the projection names it on its
+ *  copy of the finding. By a parameter of the finding, as the contract of the rule says, or for a
+ *  measured text by its size and weight (RGAA 3.2.1 to 3.2.4). A measure with no size names none. */
+function citeTest(pc: PackCriterion, f: Finding): Finding {
+  const charges = pc.automation?.rules.find((r) => r.id === f.ruleId)?.charges;
+  const charged = charges?.tests[String(f.msg?.params?.[charges.param])];
+  if (charged && !f.normativeRef) return { ...f, normativeRef: `${pc.id}.${charged}` };
   const { fontSize, fontWeight = 400, subject } = f.contrast ?? {};
   if (f.normativeRef || subject !== "text" || fontSize === undefined || !pc.automation?.textSizes) return f;
   const found = Object.entries(pc.automation.textSizes).find(
@@ -376,7 +380,7 @@ export function derivePackResults(audit: AuditResult, packKey: string, pageId?: 
     // core SC findings, then run through the pack's overrides (advisory/severity flips that
     // apply ONLY in this projection; the core copies are never mutated).
     const packFs = myPackFindings.filter((f) => pc.wcag.includes(f.criteriaId));
-    const allFindings = [...scResults.flatMap((r) => r.findings), ...packFs].map((f) => citeSizedTest(pc, overrideFinding(f, overrides)));
+    const allFindings = [...scResults.flatMap((r) => r.findings), ...packFs].map((f) => citeTest(pc, overrideFinding(f, overrides)));
 
     // No applicability data (third-party pack) → legacy fan-out: every mapped SC's
     // findings attach (advisory ones project too, so a pack view can render the

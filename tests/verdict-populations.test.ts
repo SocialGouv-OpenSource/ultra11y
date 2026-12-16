@@ -2,12 +2,13 @@
 // fields each have one population in this engine, and a rule and the harvest of the judge read the
 // same. Each case here is a verdict that was stated over the wrong one: a conformity nothing on the
 // page supports, or a defect the official test accepts. Beside it, the twin that must not move.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { buildAdjudicationWorklist } from "../src/adjudicate.js";
 import { harvestSubjects } from "../src/adjudicate-subjects.js";
-import { buildAudit } from "../src/audit.js";
+import { buildAudit, runAudit } from "../src/audit.js";
 import { checkDecided } from "../src/check.js";
 import { collectionFor } from "../src/collection.js";
 import { parseSource } from "../src/parse/source.js";
@@ -111,6 +112,71 @@ describe("8.4: the default language is also the one each text declares", () => {
   });
 });
 
+describe("8.4: one code over two languages is two questions", () => {
+  const long = "Bonjour tout le monde, et bienvenue sur le site de la ville, ses services et ses démarches. ";
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "u11y-lang-"));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  /** What the judge of 8.4 receives for two pages, one body each. */
+  const reduced = (bodies: [string, string], html = "") => {
+    const files = bodies.map((body, i) => {
+      const file = join(dir, `${i}.html`);
+      writeFileSync(file, `<!doctype html><html${html}><head></head><body>${body}</body></html>`);
+      return file;
+    });
+    const item = buildAdjudicationWorklist(runAudit({ inputs: files }), { standard: "rgaa", cwd: dir }).find((i) => i.criteriaId === "8.4")!;
+    return { classes: item.population!.classes, notes: item.evidence.map((e) => e.note).join("\n") };
+  };
+
+  it("keeps apart two texts, or two pages, that declare the same language", () => {
+    for (const [text, html] of [
+      [' lang="fr"', ""],
+      ["", ' lang="fr"'],
+    ] as const) {
+      const { classes, notes } = reduced([`<p${text}>Bonjour tout le monde</p>`, `<p${text}>Hello everyone</p>`], html);
+      expect(classes, html).toBe(2);
+      expect(notes).toContain("Bonjour tout le monde");
+      expect(notes).toContain("Hello everyone");
+    }
+  });
+
+  it("reads the whole text, past the excerpt it shows", () => {
+    expect(reduced([`<p lang="fr">${long}La mairie est ouverte.</p>`, `<p lang="fr">${long}The town hall is open.</p>`]).classes).toBe(2);
+  });
+
+  it("is one question where the text is the same, whatever its spacing", () => {
+    expect(reduced(['<p lang="fr">Bonjour tout le monde</p>', '<p lang="fr">Bonjour\n  tout le <b>monde</b></p>']).classes).toBe(1);
+  });
+});
+
+describe("one class holds one question: what its answer is read on is never cut, nor left out", () => {
+  const start = "Le conseil municipal se réunit chaque premier lundi du mois à la mairie, en séance publique, et ";
+  const table = (attrs: string, head: string) => `<table${attrs}><tr><th>${head}</th></tr><tr><td>1</td></tr></table>`;
+  it.each([
+    ["headings", `<h2>${start}délibère</h2>`, `<h2>${start}vote</h2>`],
+    ["headingOutline", `<h1>${start}délibère</h1>`, `<h1>${start}vote</h1>`],
+    ["langParts", `<p lang="en">${start}délibère</p>`, `<p lang="en">${start}vote</p>`],
+    ["errors", `<form><p class="error">${start}délibère</p></form>`, `<form><p class="error">${start}vote</p></form>`],
+    ["quotes", `<q>${start}délibère</q>`, `<q>${start}vote</q>`],
+    ["nameVsAccName", `<button aria-label="Lire">${start}délibère</button>`, `<button aria-label="Lire">${start}vote</button>`],
+    ["tables", table("", "Nom"), table("", "Prix")],
+    ["tables", table(' summary="Les noms"', "Nom"), table("", "Nom")],
+    ["motion", '<video src="a.mp4" controls></video>', '<video src="a.mp4"></video>'],
+  ])("%s: %s", (subject, one, other) => {
+    const classes = (...bodies: string[]) => new Set(harvestSubjects([subject], [parseSource(page(bodies.join("")), "page.html")]).map((h) => h.cls)).size;
+    expect(classes(one, other)).toBe(classes(one) + 1);
+    expect(classes(one, one)).toBe(classes(one));
+  });
+
+  it("compares two titles whole, where it shows their beginning", () => {
+    const titled = (title: string) => page("", { head: `<title>${title}</title>` });
+    const docs = [`${start}délibère`, `${start}vote`].map((x, i) => parseSource(titled(x), `${i}.html`));
+    expect(new Set(harvestSubjects(["docTitle"], docs).map((h) => h.cls)).size).toBe(2);
+  });
+});
+
 describe("8.4: the codes RGAA accepts", () => {
   it.each(["fra", "eng", "deu-AT"])("never charges %s, a code of ISO 639-2, and hands it to the judge", (code) => {
     const audit = auditOf(page("<p>Bonjour</p>", { attrs: ` lang="${code}"` }));
@@ -187,6 +253,32 @@ describe("11.5 and 11.6: fields that name their own group", () => {
       expect(verdict(audit, "11.5"), fields).toBe("manual");
       expect(candidates(audit, "11.5")).toEqual(["radio-checkbox-group-ungrouped"]);
     }
+  });
+
+  it.each([
+    ["a short word", ["<label>Bus direct #</label>", "<label>Bus express #</label>"]],
+    ["two mechanisms", ["<label>Paiement par carte #</label>", '# aria-label="Paiement par chèque"']],
+    ["a title", ["<label>Pain complet #</label>", '# title="Pain blanc"']],
+    ["a referenced text", ["<label>Pain complet #</label>", '<span id="r">Pain blanc</span># aria-labelledby="r"']],
+    ["an elision apart", ["<label>L'offre de base #</label>", "<label>Une offre d’essai #</label>"]],
+    ["English", ["<label>Pay by card #</label>", "<label>Pay by check #</label>"]],
+  ])("hands over labels that share a word of the question: %s", (_name, fields) => {
+    const markup = fields.map((f) => f.replace(/#( [a-z-]+="[^"]*")?/, (_, name = "") => `<input type="radio" name="t"${name}>`)).join("");
+    const audit = auditOf(page(`<form>${markup}</form>`));
+    expect(verdict(audit, "11.5")).toBe("manual");
+    expect(candidates(audit, "11.5")).toEqual(["radio-checkbox-group-ungrouped"]);
+  });
+
+  it("does not take a word of grammar for one of the question", () => {
+    for (const [one, two] of [
+      ["Pour le père", "Pour le fils"],
+      ["L’été", "L'hiver"],
+      ["In the morning", "In the evening"],
+    ])
+      expect(
+        verdict(auditOf(page(`<form><label>${one} <input type="radio" name="t"></label><label>${two} <input type="radio" name="t"></label></form>`)), "11.5"),
+        one,
+      ).toBe("NC");
   });
 
   it("still fails labels that say nothing of the question they answer", () => {

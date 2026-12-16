@@ -1,6 +1,6 @@
 // The cross-file rule set + runner. Two raise findings the graph makes visible,
 // the others suppress single-file findings the graph proves are false positives. Findings
-// fold into the same AuditResult; suppressions are applied (by ruleId + line) to
+// fold into the same AuditResult; suppressions are applied (by rule and element) to
 // the same Doc's single-file findings in audit.ts.
 import type { Doc, El } from "../parse/html.js";
 import type { Finding } from "../types.js";
@@ -8,8 +8,11 @@ import { attr, hasAttr, visibleText, elementsByTag } from "../parse/html.js";
 import { isIntrinsic } from "../parse/jsx-bridge.js";
 import { isFullDocument } from "./rule.js";
 import { type CrossRule, type Suppression, crossToFinding } from "./cross-rule.js";
-import { type DepGraph, resolveUsage, idDefinedAnywhere, htmlLangProvidedFor, titleSetByImportingRoute } from "../graph/graph.js";
+import { type DepGraph, resolveUsage, idDefinedAnywhere, htmlLangProvidedFor, documentTitleOf } from "../graph/graph.js";
 import { NOTE_CATALOG } from "../messages.js";
+import { documentTitles } from "../document-identity.js";
+import { toPosix } from "../glob.js";
+import { openTitleReason, type TitleAnswer } from "./next-metadata.js";
 
 const SEVERITY_ORDER: Record<string, number> = { bloquant: 0, majeur: 1, mineur: 2 };
 const NAME_PROPS = ["aria-label", "aria-labelledby", "title", "label", "alt"];
@@ -75,35 +78,39 @@ const crossPageLang: CrossRule = {
     const suppress: Suppression[] = [];
     const html = doc.elements.find((e) => e.tag === "html");
     if (html && (attr(html, "lang") ?? "") === "" && htmlLangProvidedFor(graph, doc.file)) {
-      suppress.push({ ruleId: "html-lang-missing", line: html.line, reason: "lang fourni par un layout/wrapper importé" });
+      suppress.push({ ruleId: "html-lang-missing", el: html, reason: "lang fourni par un layout/wrapper importé" });
     }
     return { findings: [], suppress };
   },
 };
 
-// 2b) A document shell component whose <head> carries no <title>, rendered by Next.js App
-//     Router routes that all get a title from the metadata API (`export const metadata =
-//     { title }` / `generateMetadata` in the route or a layout above it) → suppress the
-//     title-missing-empty false positive. The framework injects that <title> into the very
-//     <head> the shell renders. A shell no route renders, or rendered by one route with no
-//     metadata title, keeps its finding.
+// 2b) A document whose <head> carries no <title>, rendered by Next.js App Router routes: the
+//     framework injects the title of each page into it (`export const metadata = { title }` /
+//     `generateMetadata` in the page or a layout above it, or a <title> the page renders). Every
+//     page gets one → suppress the title-missing-empty false positive. A page gets none → the finding
+//     stays and names it, and so does the one of a shell no route renders. Where one of those titles
+//     is only known once the page is rendered, or no page is in scope, the criterion is left open.
+export function settleFrameworkTitle(doc: Doc, answer: TitleAnswer): Suppression | undefined {
+  // The same anchor title-missing-empty reports on.
+  const el = elementsByTag(doc, "head")[0] ?? elementsByTag(doc, "html")[0] ?? doc.elements[0];
+  if (!el) return undefined;
+  const to = { ruleId: "title-missing-empty", el, reason: "title injected by the Next.js metadata of every App Router page rendered in this document" };
+  const { title, file } = answer;
+  if (title === "unresolved" || (title === "written" && documentTitles(doc).length)) return { ...to, open: openTitleReason(doc.file, answer) };
+  if (title === "written") return to;
+  if (!file || file === toPosix(doc.file)) return undefined;
+  const noteId = "related.untitled-page";
+  return { ...to, related: { file, line: 1, col: 1, selectorHint: "title", note: NOTE_CATALOG[noteId]!.en, noteId } };
+}
+
 const crossNextMetadataTitle: CrossRule = {
   id: "cross-next-metadata-title",
   criteria: ["2.4.2"],
   severity: "bloquant",
   run(doc, graph) {
-    const suppress: Suppression[] = [];
-    if ((doc.kind !== "jsx-ast" && doc.kind !== "jsx-lossy") || !isFullDocument(doc)) return { findings: [], suppress };
-    // The same anchor title-missing-empty reports on.
-    const anchor = elementsByTag(doc, "head")[0] ?? elementsByTag(doc, "html")[0] ?? doc.elements[0];
-    if (anchor && titleSetByImportingRoute(graph, doc.file)) {
-      suppress.push({
-        ruleId: "title-missing-empty",
-        line: anchor.line,
-        reason: "title injected by the Next.js metadata of every App Router route rendering this shell",
-      });
-    }
-    return { findings: [], suppress };
+    if ((doc.kind !== "jsx-ast" && doc.kind !== "jsx-lossy") || !isFullDocument(doc)) return { findings: [], suppress: [] };
+    const settled = settleFrameworkTitle(doc, documentTitleOf(graph, doc.file));
+    return { findings: [], suppress: settled ? [settled] : [] };
   },
 };
 
@@ -131,7 +138,7 @@ const crossAriaForwarding: CrossRule = {
     const suppress: Suppression[] = [];
     for (const el of doc.elements) {
       if (!el.spread || !isNameableControl(el)) continue;
-      for (const ruleId of SUPPRESSIBLE_BY_SPREAD) suppress.push({ ruleId, line: el.line, reason: "nommable via {...props} au point d'utilisation" });
+      for (const ruleId of SUPPRESSIBLE_BY_SPREAD) suppress.push({ ruleId, el, reason: "nommable via {...props} au point d'utilisation" });
     }
     return { findings: [], suppress };
   },
@@ -161,7 +168,7 @@ const crossSkipLinkTarget: CrossRule = {
       }
       if (sameDocHas(id)) continue; // single-file rule won't fire anyway
       if (idDefinedAnywhere(graph, id))
-        suppress.push({ ruleId: "skip-link-target-missing", line: el.line, reason: `cible #${id} définie dans un autre fichier du graphe` });
+        suppress.push({ ruleId: "skip-link-target-missing", el, reason: `cible #${id} définie dans un autre fichier du graphe` });
     }
     return { findings: [], suppress };
   },
@@ -241,7 +248,7 @@ const crossAriaRefCrossFile: CrossRule = {
       }
       if (!missing.length) continue; // the single-file rule won't fire on this element
       if (missing.every((id) => idDefinedAnywhere(graph, id)))
-        suppress.push({ ruleId: "aria-ref-missing-id", line: el.line, reason: "cible(s) définie(s) dans un autre fichier du graphe" });
+        suppress.push({ ruleId: "aria-ref-missing-id", el, reason: "cible(s) définie(s) dans un autre fichier du graphe" });
     }
     return { findings: [], suppress };
   },
@@ -262,14 +269,14 @@ const crossNameRefCrossFile: CrossRule = {
       if (el.tag === "label") {
         const f = (attr(el, "for") ?? "").trim();
         if (f && !f.includes("{") && !doc.byId.has(f) && idDefinedAnywhere(graph, f))
-          suppress.push({ ruleId: "label-for-dangling", line: el.line, reason: `cible #${f} définie dans un autre fichier du graphe` });
+          suppress.push({ ruleId: "label-for-dangling", el, reason: `cible #${f} définie dans un autre fichier du graphe` });
       }
       const isHeading = HEADING_TAG.test(el.tag) || (attr(el, "role") ?? "") === "heading";
       if (isHeading) {
         const lb = (attr(el, "aria-labelledby") ?? "").trim();
         const ids = lb.includes("{") ? [] : lb.split(/\s+/).filter(Boolean);
         if (ids.length && ids.every((id) => !doc.byId.has(id) && idDefinedAnywhere(graph, id)))
-          suppress.push({ ruleId: "empty-heading", line: el.line, reason: "intitulé fourni par un aria-labelledby défini dans un autre fichier" });
+          suppress.push({ ruleId: "empty-heading", el, reason: "intitulé fourni par un aria-labelledby défini dans un autre fichier" });
       }
     }
     return { findings: [], suppress };

@@ -643,6 +643,60 @@ describe("axe-core's color-contrast is reconciled, not counted twice", () => {
     expect(text(cut({ ...p({}), axe: { ran: true, violations: [], contrast: [] } })).status).toBe("C");
   });
 
+  // axe-core writes one selector per document: `["#w", "#t"]` is #t in the frame #w. Inside a shadow
+  // root the selectors are one level down, `[["x-carte", "#t"]]`, and a record that made strings of
+  // them joins them with a comma, as no selector of axe's is.
+  describe("a text of another document, or of a shadow root", () => {
+    const undecided = (target: unknown[], html = '<p id="t">Tarif</p>') => ({
+      ran: true,
+      violations: [],
+      contrast: [{ result: "undecided", target, html, reason: "bgImage" }],
+    });
+    const frame = '<iframe id="w" src="/embed" title="Billets"></iframe>';
+    const sc = (audit: AuditResult) => audit.criteria.find((c) => c.id === "1.4.3")!;
+
+    it.each([
+      ["a frame", `${frame}<p id="u">Autre</p>`, ["#w", "#t"]],
+      ["a frame whose text the page also writes", `${frame}<p id="t">Tarif</p>`, ["#w", "#t"]],
+      ["a shadow root", '<x-carte></x-carte><p id="u">Autre</p>', [["x-carte", "#t"]]],
+      ["a shadow root whose text the page also writes", '<x-carte></x-carte><p id="t">Tarif</p>', [["x-carte", "#t"]]],
+      ["a shadow root, as a record of strings", '<x-carte>Autre</x-carte><p id="t">Tarif</p>', ["x-carte,#t"]],
+      ["a shadow root of a frame", `${frame}<x-carte></x-carte><p id="t">Tarif</p>`, ["#w", ["x-carte", "#t"]]],
+    ])("keeps the criterion open on the text of %s", (_, body, target) => {
+      const audit = run({ ...p({}, body, { u: TEXT }), axe: undecided(target) });
+      expect(sc(audit).status).toBe("manual");
+      expect(sc(audit).justification).toContain("#t");
+      expect(audit.scope.contrast!.states.p!.text.unmeasured).toBe(1);
+      expect(["C", "NC"]).not.toContain(rgaa(audit, "3.2").status);
+    });
+
+    it("concludes on the one the capture really holds, since it is measured there", () => {
+      const held = '<x-carte id="c"><template shadowrootmode="open"><p id="t">Tarif</p></template></x-carte>';
+      for (const target of [[["x-carte", "#t"]], ["x-carte,#t"], [["#c", "p"]]])
+        expect(sc(run({ ...p({}, held), axe: undecided(target) })).status, JSON.stringify(target)).toBe("C");
+    });
+
+    it("keeps the criterion open on a text the capture does not hold at all, and not on one of two that answer", () => {
+      expect(sc(run({ ...p({}), axe: undecided(["#gone"], "") })).status).toBe("manual");
+      const twins = { ...p({}, '<div id="t">Un</div><div id="t">Un</div>'), axe: undecided(["div"], "<div>") };
+      expect(sc(run(twins)).status).toBe("C");
+    });
+
+    it("places a failure of a frame or of a shadow root on no element of the page", () => {
+      for (const target of [["#w", "#t"], [["x-carte", "#t"]]]) {
+        const nodes = [{ target, html: '<p id="t">Tarif</p>' }];
+        const audit = run({
+          ...p({}, `${frame}<x-carte></x-carte><p id="t">Tarif</p>`),
+          axe: { ran: true, violations: [{ id: "color-contrast", help: "Contrast", tags: ["wcag143"], impact: "serious", nodes }] },
+        });
+        const [f] = audit.findings.filter((x) => x.ruleId === "axe:color-contrast");
+        expect(f!.element).toBeUndefined();
+        expect(f!.contrast).toBeUndefined();
+        expect(sc(audit).status).toBe("NC");
+      }
+    });
+  });
+
   it("keeps the criterion open where axe could not decide and no style was captured", () => {
     const file = capture({ ...p({}), axe: { ran: true, violations: [], contrast: [{ result: "undecided", ...node, reason: "bgImage" }] } });
     rmSync(file.replace("dom.html", "styles.json"));

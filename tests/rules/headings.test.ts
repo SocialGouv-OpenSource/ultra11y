@@ -137,6 +137,26 @@ describe("list-structure (9.3)", () => {
   it("does not flag a component child of <ul> (may render <li>)", () => {
     expect(findOf(`<ul>{items.map((i) => <Row key={i} />)}</ul>`, "list-structure", "t.tsx")).toHaveLength(0);
   });
+  // 9.3.1 and 9.3.2: « La liste utilise les attributs WAI-ARIA role="list" et role="listitem" ».
+  it("accepts the ARIA alternative, whole, on any list element", () => {
+    for (const list of [
+      `<ul role="list"><div role="listitem">a</div><div role="listitem">b</div></ul>`,
+      `<ol><div role="listitem">a</div></ol>`,
+      `<ul role="list"><li>a</li><div><span role="listitem">b</span></div></ul>`,
+      `<div role="list"><li role="listitem">a</li></div>`,
+    ])
+      expect(findOf(list, "list-structure"), list).toHaveLength(0);
+  });
+  it("still flags the alternative left half-way", () => {
+    for (const list of [
+      `<ul role="list"><div role="listitem">a</div><div>b</div></ul>`,
+      `<ul role="list"><div><span role="listitem">a</span><p>b</p></div></ul>`,
+      `<ul role="menu"><div role="listitem">a</div></ul>`,
+      `<div role="list"><li>a</li></div>`,
+      `<div><li role="listitem">a</li></div>`,
+    ])
+      expect(findOf(list, "list-structure"), list).toHaveLength(1);
+  });
   it("still flags an intrinsic non-li child in JSX", () => {
     expect(findOf(`<ul><div>x</div></ul>`, "list-structure", "t.tsx")).toHaveLength(1);
   });

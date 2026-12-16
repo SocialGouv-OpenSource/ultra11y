@@ -64,7 +64,7 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 8.10 | 1 / 0 / 1 | 1 / 0 / 0 | non | NC déterministe + résidu IA |
 | 9.1 | 0 / 0 / 3 | 0 / 7 / 0 | non | IA + signaux |
 | 9.2 | 0 / 1 / 0 | 1 / 3 / 0 | non | NC déterministe + résidu IA |
-| 9.3 | 3 / 0 / 0 | 5 / 1 / 0 | non | NC déterministe + résidu IA |
+| 9.3 | 2 / 1 / 0 | 5 / 1 / 0 | non | NC déterministe + résidu IA |
 | 9.4 | 0 / 0 / 2 | 0 / 0 / 0 | non | IA |
 | 10.1 | 3 / 0 / 0 | 3 / 0 / 0 | non | NC déterministe + résidu IA |
 | 10.2 | 0 / 0 / 1 | 0 / 1 / 0 | non | IA + signaux |
@@ -273,7 +273,7 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 9.2.1 | rendered | `rendered-multiple-main` | `missing-main-landmark`, `multiple-main-landmark`, `nav-landmark-missing` |
 | 9.3.1 | static | `axe:list`, `axe:listitem`, `list-structure` | — |
 | 9.3.2 | static | `axe:list`, `axe:listitem`, `list-structure` | — |
-| 9.3.3 | static | `axe:definition-list`, `axe:dlitem`, `list-structure` | `dl-structure` |
+| 9.3.3 | rendered | `axe:definition-list`, `axe:dlitem` | `dl-structure` |
 | 9.4.1 | judgment | — | — |
 | 9.4.2 | judgment | — | — |
 | 10.1.1 | static | `presentational-element` | — |

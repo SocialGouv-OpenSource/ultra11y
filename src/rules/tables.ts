@@ -194,22 +194,27 @@ const headersAttrDangling: Rule = {
   severity: "majeur",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
-    for (const el of doc.elements) {
-      if (el.tag !== "td" && el.tag !== "th") continue;
+    const cells = doc.elements.filter((el) => el.tag === "td" || el.tag === "th");
+    // The cells of each table by id, read once: those of a nested table are its own.
+    const byTable = new Map<El, Map<string, El>>();
+    for (const el of cells) {
+      const id = attr(el, "id");
+      const table = id ? ownerTable(el) : undefined;
+      if (!id || !table) continue;
+      const ids = byTable.get(table) ?? new Map<string, El>();
+      byTable.set(table, ids);
+      if (!ids.has(id)) ids.set(id, el);
+    }
+    for (const el of cells) {
       const raw = (attr(el, "headers") ?? "").trim();
       if (!raw || raw.includes("{")) continue;
       const table = ownerTable(el);
       if (!table) continue;
-      const inTable = new Map(
-        descendants(table)
-          .filter((d) => d.tag === "th" || d.tag === "td")
-          .map((d) => [attr(d, "id") ?? "", d]),
-      );
       const bad = raw
         .split(/\s+/)
         .filter(Boolean)
         .filter((id) => {
-          const target = inTable.get(id);
+          const target = byTable.get(table)?.get(id);
           return !target || target === el; // absent from this table, or the cell itself
         });
       if (!bad.length) continue;
