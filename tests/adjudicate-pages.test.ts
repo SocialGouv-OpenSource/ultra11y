@@ -30,14 +30,14 @@ import {
 } from "../src/adjudicate.js";
 import { runAudit } from "../src/audit.js";
 import { entriesFrom, mergeLedger, pruneLedger, replayLedger } from "../src/ledger.js";
-import { attributePages, derivePages, pageGridModel } from "../src/pages.js";
+import { attributePages, derivePages, pageGridModel, pagesOf } from "../src/pages.js";
 import { pageCriterionRows } from "../src/pages-report.js";
 import { derivePackResults } from "../src/standards/index.js";
 import { PAGES_DIR } from "../src/snapshot.js";
 import type { AuditResult, PageScope, Status } from "../src/types.js";
 import type { VerifyItem } from "../src/verify.js";
 import { citing, markupDecides } from "./clearing.js";
-import { wholeCapture, writeSnapshot } from "./complete-capture.js";
+import { auditCaptures, wholeCapture, writeSnapshot } from "./complete-capture.js";
 
 const dir = mkdtempSync(join(tmpdir(), "u11y-adj-pages-"));
 const CAPTURE_LINE = 3;
@@ -497,6 +497,56 @@ describe("a page NA on a page without the subject is grounded in an absence proo
       audit.scope.pageSubjects = { bad: [...(audit.scope.subjectsSeen ?? [])], good: [] };
     });
     expect(r.rejectedCriteria, r.issues.join("\n")).toEqual([]);
+  });
+});
+
+describe("a page NA is an absence in every state of the page", () => {
+  const PLAIN = '<html lang="fr"><head><title>Accueil</title></head><body><main><h1>Accueil</h1><p>Bonjour.</p></main></body></html>';
+  const CHART = PLAIN.replace("<p>Bonjour.</p>", '<img src="/r.png" alt="Revenue by quarter">');
+  /** The home page, and the same page as another viewport showed it. */
+  const captured = (mobile: string, more: (root: string) => void = () => {}): { audit: AuditResult; root: string } => {
+    const root = mkdtempSync(join(tmpdir(), "u11y-state-"));
+    writeSnapshot(root, wholeCapture("home", PLAIN));
+    writeSnapshot(root, wholeCapture("home-mobile", mobile));
+    more(root);
+    const audit = auditCaptures(root);
+    audit.scope.pages = audit.scope.pages!.map((p) => (p.id === "home-mobile" ? { ...p, parent: "home", kind: "page-state" as const } : p));
+    return { audit, root };
+  };
+  const foldHome = ({ audit, root }: ReturnType<typeof captured>, home: RawPageVerdict): ApplyAdjudicationResult => {
+    const item = buildAdjudicationWorklist(audit, { standard: "rgaa", cwd: root, reopen: ["1.3"] }).find((i) => i.criteriaId === "1.3")!;
+    return applyAdjudication(audit, file([{ ...item, verdict: "manual", reason: "undecidable", pages: { home } } as unknown as AdjudicationItem]), {
+      cwd: root,
+      reopen: ["1.3"],
+    });
+  };
+  /** The state was captured before its content was there: nobody took the census of it. */
+  const unread = (audit: AuditResult): AuditResult => {
+    const { "home-mobile": _unread, ...pageSubjects } = audit.scope.pageSubjects!;
+    return { ...audit, scope: { ...audit.scope, pageSubjects } };
+  };
+  const uncited: RawPageVerdict = { verdict: "NA", justification: "No image here." };
+
+  it("is refused without a citation when another state shows the subject", () => {
+    const r = foldHome(captured(CHART), uncited);
+    expect(r.rejectedCriteria).toContain("1.3");
+    expect(r.issues.join("\n")).toMatch(/page home: a NA verdict on a page with evidence must cite it/);
+  });
+
+  it("is accepted when every state was read and shows nothing, and refused when one was not", () => {
+    const absent = captured(PLAIN);
+    expect(foldHome(absent, uncited).rejectedCriteria).toEqual([]);
+    const r = foldHome({ ...absent, audit: unread(absent.audit) }, uncited);
+    expect(r.rejectedCriteria).toContain("1.3");
+    expect(r.issues.join("\n")).toMatch(/must still ground the absence/);
+  });
+
+  it("is not derived for the page either while a state was not read", () => {
+    const { audit } = captured(PLAIN, (root) =>
+      writeSnapshot(root, wholeCapture("figures", PLAIN.replace("<p>Bonjour.</p>", "<table><tr><th>A</th></tr><tr><td>1</td></tr></table>"))),
+    );
+    const closed = (a: AuditResult) => pageGridModel(a, derivePages(a, pagesOf(a)), "rgaa", "en").inapplicable.has("5.8|home");
+    expect([closed(audit), closed(unread(audit))]).toEqual([true, false]);
   });
 });
 

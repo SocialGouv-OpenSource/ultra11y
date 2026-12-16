@@ -40,6 +40,7 @@ verdict défendable et enregistré, jamais inventé, jamais « conforme » en si
      nulle part) : le numéro du test en échec, une `justification`, des `citations[]` là où vous
      l’avez cherché, et aucun constat. Refusée si une page ou un état déclaré n’a pas été capturé,
      ou si la liste de travail est limitée à certaines pages : une absence se constate sur toutes.
+     Le registre ne la rejoue que sur des preuves inchangées : ce qui manquait a pu être ajouté.
    - `recommendations[]` — une **bonne pratique sans test normatif en échec** (par ex.
      « indiquer le format/le poids d’un lien de téléchargement », « un seul `<h1>` par page »)
      n’est PAS une NC : enregistrez-la comme recommandation non normative (ancrable exactement
@@ -195,8 +196,9 @@ vérifié :
   de CETTE page à l’endroit où vous avez cherché le sujet (`file` = `.ultra11y/pages/<id>/dom.html`,
   avec `line` et `snippet` de l’élément inspecté, son `<main>` par exemple) ; la citation est
   relue dans le fichier comme n’importe quelle autre. La citation est inutile quand le recensement
-  par page du moteur (`scope.pageSubjects`) prouve déjà que le sujet en est absent. Un `NA` de
-  page sans l’un ni l’autre est refusé.
+  par page du moteur (`scope.pageSubjects`) prouve déjà que le sujet en est absent, de la page et
+  de chacun de ses états (étape de parcours, autre largeur) : un état qui le montre, ou que
+  personne n’a lu, rend la citation nécessaire. Un `NA` de page sans l’un ni l’autre est refusé.
 - **Un constat global ancré sur la page, mais pas affiché sur cette page.** Un `NC` global dont
   le constat est ancré dans le DOM d’une page interdit en principe un `C`/`NA` sur cette page.
   Quand le défaut n’y est PAS montré (11.11 sur l’état de départ d’un parcours, où le message
@@ -362,7 +364,7 @@ décision, et une seule.
 | Décision du juge | Effet |
 | --- | --- |
 | `confirmed` | le statut tient, si les preuves collectées l’étayent toujours |
-| `revised` sur des cellules | `revision` passe par le même repli qu’un arbitrage, refus compris |
+| `revised` sur des cellules | `revision` passe par le même repli qu’un arbitrage, refus compris ; `manual` est refusé tant qu’un constat est `confirmed` |
 | `revised` sur des constats | le constat est retiré, ou reclassé sous `normativeRef`, ou corrigé (`severity`, `message`) |
 | `undecided` | un `C` ou un `NA` redevient « à évaluer » ; une `NC` tient |
 | réponse absente ou inexploitable | « non jugé » : le `C` ou le `NA` d’une IA redevient « à évaluer », le reste tient |

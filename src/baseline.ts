@@ -10,6 +10,13 @@ const RANK: Record<Severity, number> = { bloquant: 0, majeur: 1, mineur: 2 };
 /** Stable identity surviving line drift: prefer source byte range, else fall back
  *  to line/col + selector (JSX/stdin findings, which carry no offsets). */
 export function findingId(f: Finding): string {
+  // One rule stands for every judgement of a criterion: the test it fails tells two of them on one element apart.
+  return f.normativeRef && f.ruleId.startsWith("agent:") ? `${placeId(f)}|${f.normativeRef}` : placeId(f);
+}
+
+/** The rule, the criterion and the place, without the test a judgement names. The short ids already
+ *  written down (src/human-overlay.ts, src/second-reading.ts) are made of it and of that test. */
+export function placeId(f: Finding): string {
   const pos = f.sourceStart !== undefined ? `b${f.sourceStart}-${f.sourceEnd}` : `l${f.line}:${f.col}:${f.selectorHint}`;
   return `${f.ruleId}|${f.criteriaId}|${f.file}|${pos}`;
 }

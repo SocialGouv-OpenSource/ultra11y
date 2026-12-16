@@ -23,11 +23,12 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { SemanticResult } from "./check.js";
+import { reviewFindingId } from "./human-overlay.js";
 import { mdCode } from "./md.js";
 import { isWithdrawnOn, pruneRefuted } from "./refute.js";
 import { type StandardId, derivePackResults, isCore } from "./standards/index.js";
 import type { AuditResult, Finding, Lang, VerdictRefusal } from "./types.js";
-import { applyVerdicts, buildConformityWorklist, buildWorklist, claimKey, conformityClaimsFromAudit, type VerifyItem } from "./verify.js";
+import { applyVerdicts, buildConformityWorklist, buildWorklist, conformityClaimsFromAudit, matchClaims, type VerifyItem } from "./verify.js";
 
 export interface TrialEntry {
   n: number;
@@ -140,8 +141,10 @@ function shownOf(audit: AuditResult, standard: StandardId, id: string): { status
 
 const anchorOf = (it: VerifyItem): string => `${it.file.trim()}|${it.line}|${(it.selector ?? "").trim()}`;
 const findingAnchor = (f: Finding): string => `${f.file.trim()}|${f.line}|${(f.selectorHint ?? "").trim()}`;
+/** Is this the finding the claim is about? By its id; by its element in a list written before it had one. */
+const isClaimed = (it: VerifyItem, f: Finding): boolean => (it.id ? reviewFindingId(f) === it.id : findingAnchor(f) === anchorOf(it));
 
-/** Does the pruned audit SHOW this withdrawal? A non-conformity: its anchor is gone from what the
+/** Does the pruned audit SHOW this withdrawal? A non-conformity: it is gone from what the
  *  criterion publishes. A conformity: the criterion no longer clears (back to « to assess »). */
 function withdrawalLanded(pruned: AuditResult, standard: StandardId, it: VerifyItem, about: readonly VerdictRefusal[]): boolean {
   const rec = shownOf(pruned, standard, it.criteriaId);
@@ -153,8 +156,7 @@ function withdrawalLanded(pruned: AuditResult, standard: StandardId, it: VerifyI
     );
     return !standing && (!rec || (rec.status !== "C" && rec.status !== "NA"));
   }
-  const k = anchorOf(it);
-  return !rec?.findings.some((f) => !f.advisory && findingAnchor(f) === k);
+  return !rec?.findings.some((f) => !f.advisory && isClaimed(it, f));
 }
 
 /** A withdrawn NC the prune acts on (the criterion was agent-ruled) whose anchor the ENGINE still
@@ -175,8 +177,7 @@ export function buildTrialSummary(input: TrialSummaryInput): TrialSummary {
   const expectedNc = buildWorklist(input.reportMd, standard, Number.POSITIVE_INFINITY);
   const expected = [...expectedNc, ...buildConformityWorklist(conformityClaimsFromAudit(audit, standard), expectedNc.length, Number.POSITIVE_INFINITY)];
   const r = applyVerdicts(verdicts, expected);
-  const expectedKeys = new Set(expected.map(claimKey));
-  const foreignItems = verdicts.filter((it) => !expectedKeys.has(claimKey(it)));
+  const foreignItems = matchClaims(verdicts, expected).foreign;
   const missingItems = r.failures.filter((f) => !verdicts.includes(f));
 
   const claims = { total: verdicts.length + missingItems.length, nc: emptyCounts(), c: emptyCounts() };

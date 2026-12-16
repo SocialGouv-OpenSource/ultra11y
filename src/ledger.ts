@@ -51,8 +51,9 @@ import { fileOnPage, pagesOf } from "./pages.js";
 import { PAGES_DIR, snapshotPageId } from "./snapshot.js";
 import { CORE, type StandardId } from "./standards/index.js";
 import { pageFailures, releasedRefs, withdrawFromPages } from "./refute.js";
+import { reviewFindingId } from "./human-overlay.js";
 import { mergeHumanReviews } from "./human-review.js";
-import type { AuditResult, Auditor, HumanReview, PageScope, VerdictRefusal, VerdictSupport, Withdrawal } from "./types.js";
+import type { AuditResult, Auditor, Finding, HumanReview, PageScope, VerdictRefusal, VerdictSupport, Withdrawal } from "./types.js";
 import { SCHEMA_VERSION } from "./types.js";
 import { repoRelative } from "./util.js";
 import { recordedSupport } from "./verdict-support.js";
@@ -378,6 +379,9 @@ const anchorHash = (e: Evidence, root?: string, anchorOnly = false): string =>
  *  a criterion, and whether its cited constat survives is decided downstream by the citation
  *  gate and the re-grounding, which are unchanged.
  *
+ *  Except for an NC of the whole site (`siteWide`), which rests on an ABSENCE and has no constat to
+ *  re-read: new code is exactly what can end it. It holds on the same evidence only.
+ *
  *  Before this, `evidenceFingerprint` had to match exactly. On a living application that meant
  *  the ledger amortised nothing: measured on egapro, replaying the committed 48-entry ledger
  *  against the run of 31/08 expired 27 entries — every one carrying twenty anchors or more.
@@ -430,12 +434,18 @@ export function verdictStillHolds(
   }
   // The fast path, and the only path an entry without an anchor set has: the same evidence.
   if (sameEvidence(entry.evidenceFingerprint, today, root)) return { holds: true };
+  // Nothing was pointed at, so nothing can be read again: the element cited is only where it was looked for.
+  if (entry.siteWide) {
+    return stale(
+      `Ledger verdict is STALE — it says something is missing from the whole site, and the evidence changed since it was recorded on ${entry.date} (${was} item(s) then, ${today.length} now): what was missing may be there. Re-adjudicate this criterion.`,
+    );
+  }
   if (typeof entry.evidenceAnchors !== "string" || !entry.evidenceAnchors) {
     return stale(
       `Ledger verdict is STALE — the evidence changed since it was recorded on ${entry.date} (${was} item(s) then, ${today.length} now), and the entry records no anchor set, so what changed cannot be established. Re-adjudicate this criterion.`,
     );
   }
-  // An NC survives new code by construction. Whether its constat is still there is the
+  // A located NC survives new code by construction. Whether its constat is still there is the
   // citation gate's question, and it is asked on every replay whatever this returns.
   if (entry.verdict === "NC") return { holds: true };
   if (today.length === 0) {
@@ -792,12 +802,25 @@ export interface PrunedLedgerResult {
   removedFindings: number;
 }
 
+/** A finding of a ledger entry by the id the audit and its report give it, the file spelled their way. */
+const ledgeredFindingId = (criteriaId: string, f: AgentFinding, file: string): string =>
+  reviewFindingId({
+    ruleId: `agent:${criteriaId}`,
+    criteriaId,
+    file,
+    line: f.line,
+    col: 1,
+    selectorHint: f.selector ?? "",
+    ...(f.normativeRef ? { normativeRef: f.normativeRef.trim() } : {}),
+  } as Finding);
+
 /** Remove claims withdrawn by `verify --prune` from the reusable verdict ledger too.
  * Otherwise the repaired audit is honest for one run, then the next replay resurrects the
  * exact claim the independent reviewer rejected. A reopened criterion is deleted, unless pages the
  * trial did not concern keep their outcome (#287): the entry then replays as « to assess » with
  * those pages and the reason. A criterion that remains NC keeps only its still-supported findings.
- * A named human's entry is never touched: the trial does not overturn it.
+ * A named human's entry is never touched: the trial does not overturn it. A claim takes the finding it
+ * names, as in the audit; one that names none takes what sits on its element, when that is one finding.
  *
  * Both sides are keyed on `identityFile` against the audited `root`: the todo comes from a fresh
  * harvest, the ledger from whatever machine recorded it. `taken` is what `pruneRefuted` withdrew. */
@@ -811,14 +834,12 @@ export function pruneLedger(
 ): PrunedLedgerResult {
   const reopened = new Set(reopenedCriteria);
   const cleared = new Set(clearedConformities);
-  const withdrawn = new Map<string, Set<string>>();
-  const findingKey = (f: { file: string; line: number; selector?: string }) => `${identityFile(f.file, root)}|${f.line}|${(f.selector ?? "").trim()}`;
+  const withdrawn = new Map<string, VerifyItem[]>();
+  const placeOf = (f: { file: string; line: number; selector?: string }) => `${identityFile(f.file, root)}|${f.line}|${(f.selector ?? "").trim()}`;
   for (const item of items) {
     if ((item.verdict ?? "").trim().toLowerCase() !== "refuted" && (item.verdict ?? "").trim().toLowerCase() !== "unsupported") continue;
     if (item.kind === "c") continue;
-    const set = withdrawn.get(item.criteriaId) ?? new Set<string>();
-    set.add(findingKey(item));
-    withdrawn.set(item.criteriaId, set);
+    withdrawn.set(item.criteriaId, [...(withdrawn.get(item.criteriaId) ?? []), item]);
   }
 
   let removedEntries = 0;
@@ -826,7 +847,7 @@ export function pruneLedger(
   const entries: LedgerEntry[] = [];
   for (const entry of ledger.entries) {
     const id = entry.criteriaId;
-    const anchors = withdrawn.get(id);
+    const claims = withdrawn.get(id) ?? [];
     const back = reopened.has(id);
     const said = taken[id];
     const about: VerdictRefusal[] = said?.refusals.length
@@ -834,11 +855,20 @@ export function pruneLedger(
       : cleared.has(id)
         ? [{ criterion: id, verdict: "C", tests: [], cause: "refuted" }]
         : [];
-    if (entry.decidedBy === "human" || (!back && !about.length && !anchors?.size)) {
+    if (entry.decidedBy === "human" || (!back && !about.length && !claims.length)) {
       entries.push(entry);
       continue;
     }
-    const refuted = (f: AgentFinding): boolean => back || !!anchors?.has(findingKey(f));
+    const recorded = [...(entry.findings ?? []), ...pageFailures(entry.pages, (f) => `${placeOf(f)}|${f.normativeRef ?? ""}`)];
+    const gone = new Set<string>();
+    const nameOf = (f: AgentFinding): string => ledgeredFindingId(id, f, identityFile(f.file, root));
+    for (const item of claims) {
+      const here = recorded.filter((f) => placeOf(f) === placeOf(item));
+      const named = item.id ? here.filter((f) => ledgeredFindingId(id, f, item.file) === item.id) : here;
+      const about = new Set(named.map(nameOf));
+      if (about.size === 1) gone.add([...about][0]!);
+    }
+    const refuted = (f: AgentFinding): boolean => back || gone.has(nameOf(f));
     const lost = (entry.findings ?? []).filter(refuted);
     let findings = entry.findings?.filter((f) => !refuted(f));
     // The PER-PAGE outcomes (#197), by the very rule the audit's own are repaired with.
@@ -846,7 +876,7 @@ export function pruneLedger(
     removedFindings += lost.length + left.removedFindings;
     // An NC with no finding left must not replay, unless a page's own failure still stands: the
     // run-wide verdict then rests on it, as the audit's does.
-    if (entry.verdict === "NC" && lost.length && !findings?.length) findings = pageFailures(left.pages, findingKey);
+    if (entry.verdict === "NC" && lost.length && !findings?.length) findings = pageFailures(left.pages, nameOf);
     const open = entry.verdict === "NC" ? back || (lost.length > 0 && !findings?.length) : back || about.length > 0;
     const refusals = [...(entry.refusals ?? []), ...left.refusals];
     const kept = { ...(left.pages ? { pages: left.pages } : {}), ...(refusals.length ? { refusals } : {}) };

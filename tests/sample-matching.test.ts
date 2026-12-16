@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildCollection, uncollectedPages } from "../src/collection.js";
 import { conformityStatus } from "../src/conformity.js";
-import { matchSample, pagesOf, samplePages } from "../src/pages.js";
+import { derivePages, matchSample, pageView, pagesOf, samplePages } from "../src/pages.js";
+import { finalVerdicts } from "../src/standards/index.js";
 import type { AuditResult, JourneyRecord } from "../src/types.js";
 import { auditCaptures, wholeCapture, writeSnapshot } from "./complete-capture.js";
 import { answered, review } from "./reviewed-audit.js";
@@ -125,5 +126,70 @@ describe("what stands for no entry", () => {
     expect(matchSample([at("b", `${HOME}#/b`)], [at("a", `${HOME}#/a`)]).size).toBe(0);
     // A fragment only one of them has is a place in the page.
     expect([...matchSample([at("b", `${HOME}#b`)], [at("a", HOME)])]).toEqual([["b", "a"]]);
+  });
+});
+
+// AN APPLICATION THAT ROUTES IN THE FRAGMENT has one page per route, all at one address to whoever
+// drops what follows the `#`.
+describe("the page a journey state is a state of", () => {
+  const ROUTES = ["basket", "checkout"] as const;
+  const at = (route: string): string => `${HOME}#/${route}`;
+  const journey = (...steps: string[]): JourneyRecord =>
+    ({
+      name: "pay",
+      file: "pay.json",
+      keyboard: true,
+      status: "done",
+      steps: steps.map((page, i) => ({ n: i + 1, action: "click", label: "click", status: "done", page })),
+    }) as JourneyRecord;
+  const step = (n: number, url: string): string => {
+    const id = `pay-0${n}-click`;
+    capture(id, url, { runner: "journey", journey: { name: "pay", step: n, action: "click", keyboard: true } });
+    return id;
+  };
+  const parents = (a: AuditResult) => [
+    Object.fromEntries(pagesOf(a).flatMap((p) => (p.kind === "journey-state" ? [[p.id, p.parent]] : []))),
+    Object.fromEntries(a.scope.collection!.entries.flatMap((e) => (e.state === "initial" ? [] : [[e.page, e.parent]]))),
+  ];
+
+  it("is the one at its own route, whichever was captured first", () => {
+    for (const route of ROUTES) capture(route, at(route));
+    const state = step(1, at("checkout"));
+    const audit = audited([], "scan", [journey(state)]);
+    for (const found of parents(audit)) expect(found).toEqual({ [state]: "checkout" });
+  });
+
+  it("is nobody's when its address does not say which route it is", () => {
+    for (const route of ROUTES) capture(route, at(route));
+    const state = step(1, HOME);
+    const audit = audited([], "scan", [journey(state)]);
+    for (const found of parents(audit)) expect(found).toEqual({ [state]: undefined });
+  });
+
+  it("is the only page there when one of the two says no route, and one at another place of it", () => {
+    capture("home", HOME);
+    const states = [step(1, at("home")), step(2, `${HOME}#main`)];
+    const audit = audited([], "scan", [journey(...states)]);
+    for (const found of parents(audit)) expect(found).toEqual(Object.fromEntries(states.map((s) => [s, "home"])));
+  });
+
+  it("gives its failure to that page, and to no other", () => {
+    for (const route of ROUTES) capture(route, at(route));
+    const state = step(1, at("checkout"));
+    const audit = audited([], "scan", [journey(state)]);
+    const finding = {
+      ...audit.findings[0]!,
+      ruleId: "agent:6.1",
+      criteriaId: "6.1",
+      file: `.ultra11y/pages/${state}/dom.html`,
+      page: state,
+      message: "Unclear.",
+    };
+    audit.findings.push(finding);
+    audit.packAdjudication = { standard: "rgaa", criteria: [{ id: "6.1", status: "NC", justification: "Unclear.", findings: [finding], decidedBy: "agent" }] };
+    const on = Object.fromEntries(
+      derivePages(audit, pagesOf(audit)).map((p) => [p.id, finalVerdicts(pageView(audit, p), "rgaa", p.id).find((v) => v.id === "6.1")!.status]),
+    );
+    expect([on.checkout, on.basket]).toEqual(["NC", "manual"]);
   });
 });

@@ -16,6 +16,7 @@ import { findingId } from "./baseline.js";
 import { GENERATED_ID } from "./components.js";
 import { fixesOf } from "./correction.js";
 import { mdCode, mdName } from "./md.js";
+import { pageAddress } from "./page-ids.js";
 import { pageResolver } from "./pages.js";
 import { snapshotPageId } from "./snapshot.js";
 import { finalVerdicts } from "./standards/derive.js";
@@ -584,7 +585,7 @@ export function provenanceText(cause: RootCause, lang: Lang): string {
 export function causeText(cause: RootCause, lang: Lang): string {
   const n = cause.defects.length;
   const c = cause.criteria.length;
-  const addresses = new Set([...cause.pages, ...cause.states].map((p) => p.url.split("#")[0]));
+  const addresses = new Set([...cause.pages, ...cause.states].map((p) => pageAddress(p.url)));
   const counted: [n: number, fr: string, en: string][] =
     cause.pages.length + cause.states.length
       ? [

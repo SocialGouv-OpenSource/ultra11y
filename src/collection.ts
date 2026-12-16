@@ -27,6 +27,7 @@ import { isOperated, reactiveFields } from "./context-change.js";
 import { journeyScopeFor, listJourneyFiles } from "./journey.js";
 import { isShownIn, wordsOf } from "./exposure.js";
 import { type Doc, type El, attr, parseHtml, textContent } from "./parse/html.js";
+import { pageAddress, pageAt } from "./page-ids.js";
 import { matchSample, pagesOf } from "./pages.js";
 import { renderedRulesFor } from "./rules/rendered.js";
 import { type Graphic, triedOn, unexplored } from "./graphics.js";
@@ -417,10 +418,11 @@ function ownersOf(root: string, ids: string[]): Map<string, string> {
   return owners;
 }
 
-const address = (url: string): string => url.split("#")[0]!;
+/** Where a page is on its site: a journey may start from a path alone. */
 const pathOf = (url: string): string | undefined => {
   try {
-    return new URL(url, "http://x.invalid").pathname.replace(/\/+$/, "");
+    const u = new URL(url, "http://x.invalid");
+    return `${u.pathname.replace(/\/+$/, "") || "/"}${u.hash}`;
   } catch {
     return undefined;
   }
@@ -428,7 +430,7 @@ const pathOf = (url: string): string | undefined => {
 
 const resolved = (href: string | undefined, from: string | undefined): string | undefined => {
   try {
-    return href && from ? address(new URL(href, from).href) : undefined;
+    return href && from ? pageAddress(new URL(href, from).href) : undefined;
   } catch {
     return undefined;
   }
@@ -511,7 +513,7 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
   );
   const states = new Map(entries.filter((e) => e.state !== INITIAL_STATE).map((e) => [e.state, e]));
   for (const e of states.values()) {
-    const parent = initial.find((p) => e.url && address(p.url!) === address(e.url));
+    const parent = pageAt(initial, e.url);
     if (parent) e.parent = parent.page;
     const [name, n] = e.state.split("#");
     const j = journeys.find((x) => x.name === name);
@@ -539,7 +541,7 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
       (x) =>
         x === e ||
         (x.parent ?? x.page) === (e.parent ?? e.page) ||
-        (!!x.url && !!e.url && address(x.url) === address(e.url)) ||
+        (!!x.url && !!e.url && pageAddress(x.url) === pageAddress(e.url)) ||
         (e.state !== INITIAL_STATE && x.state.split("#")[0] === e.state.split("#")[0]),
     );
     const tried = near.flatMap((x) => forms.get(x.page)?.tried ?? []);
@@ -547,11 +549,11 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
     // One button of a radio group answers for the group.
     const groups = new Set(done.map((f) => attr(f, "type") === "radio" && attr(f, "name")).filter(Boolean));
     const left = own.fields.filter((f) => !done.includes(f) && !(attr(f, "type") === "radio" && groups.has(attr(f, "name") ?? "")));
-    const addressed = e.url && address(e.url);
+    const addressed = e.url && pageAddress(e.url);
     const isCaptured = (to: string | undefined): boolean =>
-      !!to && to !== addressed && entries.some((x) => x.url && address(x.url) === to && x.present.includes("dom.html"));
+      !!to && to !== addressed && entries.some((x) => x.url && pageAddress(x.url) === to && x.present.includes("dom.html"));
     // A state of another page may hold an element of the same id: it shows nothing of this one.
-    const states = near.filter((x) => x === e || (x.parent ?? x.page) === (e.parent ?? e.page) || (!!x.url && address(x.url) === addressed));
+    const states = near.filter((x) => x === e || (x.parent ?? x.page) === (e.parent ?? e.page) || (!!x.url && pageAddress(x.url) === addressed));
     const gaps = own.graphics.map(({ doc, g }) => ({
       g,
       ...unexplored(
@@ -564,7 +566,7 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
         ),
         {
           shown: (target) => states.some((x) => x.present.includes("dom.html") && isShownIn(target, doc, measured(x.page), x === e)),
-          captured: (via, followed) => isCaptured(resolved(attr(via, "href"), e.url)) || followed.some((o) => isCaptured(address(o.opened ?? o.after.url))),
+          captured: (via, followed) => isCaptured(resolved(attr(via, "href"), e.url)) || followed.some((o) => isCaptured(pageAddress(o.opened ?? o.after.url))),
         },
       ),
     }));
@@ -579,7 +581,13 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
   }
   for (const j of journeys) {
     const start = starts.get(j.name);
-    let parent = start === undefined ? undefined : initial.find((p) => pathOf(p.url!) === pathOf(start))?.page;
+    let parent =
+      start === undefined
+        ? undefined
+        : pageAt(
+            initial.map((p) => ({ page: p.page, url: pathOf(p.url!) })),
+            pathOf(start),
+          )?.page;
     const steps = j.steps.length ? j.steps : [{ n: 0, action: "goto", label: "", status: j.status }];
     for (const s of steps) {
       const state = journeyState(j.name, s.n);
@@ -626,6 +634,20 @@ export function recheckCollection(audit: AuditResult, root = "."): CollectionDia
     return added.length ? settle({ ...e, present: e.present.filter((x) => now.present.includes(x)), reasons: [...e.reasons, ...added] }) : e;
   });
   return { v: 1, status: overall(entries), entries };
+}
+
+/** A new diagnostic of captures some of which were read earlier, by the audit this one was merged into:
+ *  one that has changed since, or is gone, is not the evidence of what that audit found. `read`: those
+ *  read now. */
+export function heldToRead(now: CollectionDiagnostic, before: CollectionDiagnostic | undefined, read: readonly string[]): CollectionDiagnostic {
+  const then = new Map((before?.entries ?? []).map((e) => [e.page, e.evidence]));
+  const entries = now.entries.map((e) => {
+    const evidence = read.includes(e.page) ? undefined : then.get(e.page);
+    return evidence && e.evidence && evidence !== e.evidence ? settle({ ...e, evidence, reasons: [{ code: "changed" as const }, ...e.reasons] }) : e;
+  });
+  const gone = (before?.entries ?? []).filter((e) => e.reasons.some((r) => r.code === "absent") && !now.entries.some((x) => x.page === e.page));
+  const all = [...entries, ...gone];
+  return { v: 1, status: overall(all), entries: all };
 }
 
 /** The audit, every capture of its diagnostic tied to the page it is a capture of. `pagesOf` owns that

@@ -29,6 +29,7 @@ import { readJourneyRuns } from "./journey.js";
 import { annexFileName } from "./report.js";
 import { RENDER_SNAPSHOT_INDEX, RENDER_SNAPSHOTS_DIR } from "./render-snapshot.js";
 import { renderSnapshotBlocks } from "./render-snapshot-report.js";
+import { savedAudit } from "./saved-audit.js";
 import {
   type PageRate,
   type AuditEntry,
@@ -561,7 +562,10 @@ export function buildSite(opts: SiteOptions): Site {
   };
   const routes = new Map<string, () => string>();
   const render = (doc: Doc): string => renderHtmlDocument({ ...doc, navLabel: t.navLabel }, theme);
+  // The last audit is the one whose captures are on disk: it says what `report` says of it today. An
+  // earlier one is shown as it was saved, its captures having been collected again since.
   const latest = history.at(-1);
+  if (latest) latest.result = savedAudit(latest.result, root);
 
   routes.set(P.home, () => render(homeDoc(ctx, history, summaryOf)));
 

@@ -15,6 +15,7 @@ import { type Fix, fixesOf, fixLines } from "./correction.js";
 import { resolveMessage, resolveNote } from "./messages.js";
 import { type StandardId, isCore, loadPack, packTestIdsCited, packTests, standardLabel, themeName, vocabularyFor } from "./standards/index.js";
 import { mdCode, mdLink, mdText } from "./md.js";
+import { reviewFindingId } from "./human-overlay.js";
 import { occurrencesByPage, type PageResolver, pageLabel, samplePages } from "./pages.js";
 import { humanNotes } from "./sample-propose.js";
 
@@ -191,6 +192,10 @@ export interface AuditorUnitOpts {
   // verification sentence the report states once for all blocks). OFF by default, so `prd`,
   // tracker issue bodies and their snapshots do not move a byte.
   compact?: boolean;
+  // Name each occurrence by its id, in a comment at the end of its line: two findings on one element
+  // are two claims, and the trial of the report (src/verify.ts) must tell them apart. The report and
+  // its page sheets only: a backlog or an issue body is nobody's trial.
+  ids?: boolean;
   // Which page each occurrence was found on. Given ⇒ the compact block says WHERE, page by page,
   // with links; absent (a source-only audit, a tracker issue) ⇒ no page line at all.
   pages?: PageResolver;
@@ -290,9 +295,9 @@ const ADVISORY_ICON = "💡";
  *  (src/verify.ts:48) keys on; `advisory` renders the deliberately NON-parseable `💡` shape
  *  (an advisory/recommendation must never enter the verify worklist as a claimed NC). Byte
  *  shape is otherwise identical — only the leading marker differs. */
-export function occurrenceLine(f: Finding, lang: Lang, opts: { marker: "checkbox" | "advisory" }): string {
+export function occurrenceLine(f: Finding, lang: Lang, opts: { marker: "checkbox" | "advisory"; id?: boolean | undefined }): string {
   const marker = opts.marker === "checkbox" ? "[ ]" : ADVISORY_ICON;
-  return `- ${marker} \`${f.file}:${f.line}\` (${mdCode(f.selectorHint)}) — ${mdText(resolveMessage(f, lang))}`;
+  return `- ${marker} \`${f.file}:${f.line}\` (${mdCode(f.selectorHint)}) — ${mdText(resolveMessage(f, lang))}${opts.id ? ` <!-- ${reviewFindingId(f)} -->` : ""}`;
 }
 
 /** The `↳` related-occurrence sub-bullet, shared by auditor.ts and prd.ts. `selector: false`
@@ -339,7 +344,7 @@ export function renderAuditorUnit(unit: PrdUnit, standard: StandardId, lang: Lan
       // Members of a real group are indented under it; a lone occurrence stays flush, so an
       // ungrouped block is byte-identical to what it was before collapsing existed.
       const indent = group.count > 1 ? "  " : "";
-      out.push(indent + occurrenceLine(f, lang, { marker: "checkbox" }));
+      out.push(indent + occurrenceLine(f, lang, { marker: "checkbox", id: opts.ids }));
       renderOccurrenceDetails(out, f, lang, s, indent, opts.cropFor);
     }
   }
@@ -614,7 +619,7 @@ function renderCompactUnit(m: AuditorUnitModel, lang: Lang, opts: AuditorUnitOpt
     if (group.count > 1) out.push(`- **${mdCode(group.lead.selectorHint)}** — ${mdText(resolveMessage(group.lead, lang))} · ×${group.count}`);
     for (const f of group.findings) {
       const indent = group.count > 1 ? "  " : "";
-      out.push(indent + occurrenceLine(f, lang, { marker: "checkbox" }));
+      out.push(indent + occurrenceLine(f, lang, { marker: "checkbox", id: opts.ids }));
       renderOccurrenceDetails(out, f, lang, s, indent, opts.cropFor);
     }
   }

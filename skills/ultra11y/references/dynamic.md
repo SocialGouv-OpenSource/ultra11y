@@ -298,6 +298,10 @@ vue connecté (`auth: true`) puis déconnecté : il faut une capture de chacune.
 comme non collectée, et aucun taux n’est publié sans elle. Une capture est rattachée à l’entrée de même
 `id`, sinon à celle de même URL dont l’`auth` s’accorde.
 
+**Une route après le dièse est une page à part.** `/#/accueil` et `/#/panier` ne se confondent pas : un
+état de parcours est rattaché à la page de même adresse. Quand l’une des deux adresses ne dit pas sa
+route, il ne l’est que si une seule page peut être la sienne. Une ancre (`#contenu`) ne compte pas.
+
 **Il vérifie LES DEUX inventaires.** Un projet qui fait tourner le producteur E2E en tient
 deux : `.ultra11yrc.json`, et les routes que ses tests capturent réellement en instantané. Ils
 divergent — et un linter qui ne lisait que la liste déclarée a un jour déclaré un échantillon

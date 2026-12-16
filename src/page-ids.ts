@@ -17,6 +17,34 @@ const HTTP = /^https?:\/\//i;
 const LOOPBACK = /^(?:localhost|127(?:\.\d+){3}|\[::1\])$/i;
 const short = (s: string): string => createHash("sha256").update(s).digest("hex").slice(0, 8);
 
+/** A fragment is a place in the page, unless the application routes with it (`#/checkout`, `#!/checkout`). */
+const ROUTE = /^#!?\//;
+
+/** THE ADDRESS OF A PAGE: all of its URL but the place in the page a fragment names. Two routes of one
+ *  application are two pages, whatever their URLs share before the `#`. */
+export function pageAddress(url: string): string {
+  const at = url.indexOf("#");
+  return at < 0 || ROUTE.test(url.slice(at)) ? url : url.slice(0, at);
+}
+
+/** Two URLs that differ by a fragment only one of them has. It may be a place in the page, or a view the
+ *  other does not say it shows: they are one page only where no other page could be meant. */
+export function differByFragment(a: string | undefined, b: string | undefined): boolean {
+  if (!a || !b) return false;
+  const [[there, one], [here, other]] = [a.split(/#(.*)/s), b.split(/#(.*)/s)];
+  return there === here && !(one && other);
+}
+
+/** THE PAGE AN URL IS OF, among these: the one at that very URL, else at that address, else the one an
+ *  unsaid fragment leaves possible. Where several could be meant, none is. */
+export function pageAt<T extends { url?: string }>(pages: readonly T[], url: string | undefined): T | undefined {
+  if (!url) return undefined;
+  const single = (found: T[]): T | undefined => (new Set(found.map((p) => p.url)).size === 1 ? found[0] : undefined);
+  const address = pageAddress(url);
+  const there = pages.filter((p) => p.url !== undefined && pageAddress(p.url) === address);
+  return pages.find((p) => p.url === url) ?? (there.length ? single(there) : single(pages.filter((p) => differByFragment(p.url, url))));
+}
+
 /** What makes a page another one: its route, and the site it is on. */
 interface Address {
   route: string;
@@ -29,8 +57,7 @@ function addressOf(url: string, root: string): Address {
   if (HTTP.test(url)) {
     try {
       const u = new URL(url);
-      // A fragment is a place in the page, unless the application routes with it.
-      const hash = /^#!?\//.test(u.hash) ? u.hash : "";
+      const hash = ROUTE.test(u.hash) ? u.hash : "";
       return { route: u.pathname.replace(/\/+$/, "") + u.search + hash, site: u.host.replace(/^www\./, ""), local: LOOPBACK.test(u.hostname) };
     } catch {
       return { route: url, site: "", local: false };

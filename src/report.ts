@@ -2201,6 +2201,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
             heading: "####",
             technical: false,
             compact: true,
+            ids: true,
             ...(pageScope.length ? { pages: resolver } : {}),
             ...(opts.cropFor ? { cropFor: opts.cropFor } : {}),
           }),

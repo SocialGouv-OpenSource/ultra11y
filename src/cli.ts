@@ -50,7 +50,7 @@ import { discover } from "./discover.js";
 import { toPosix, GRAPH_ONLY_EXT } from "./glob.js";
 import { runCriteria, renderCriteriaReference } from "./criteria.js";
 import { pagesKept, reportMergedCaptures } from "./duplicates.js";
-import { buildCollection, collectionLines, recheckCollection } from "./collection.js";
+import { buildCollection, collectionLines, heldToRead } from "./collection.js";
 import { testRecord } from "./test-record.js";
 import { secondReadingLine, testRecordLine } from "./test-record-report.js";
 import {
@@ -160,6 +160,7 @@ import { evidenceNotice, writeEvidence } from "./evidence.js";
 import { writeHtml } from "./html-emit.js";
 import { DsfrUnavailableError, isThemeName, NEUTRAL_THEME, resolveTheme, THEME_NAMES, type Theme } from "./theme.js";
 import { DEFAULT_PORT, exportStatic, isLoopback, startServer } from "./serve.js";
+import { savedAudit } from "./saved-audit.js";
 import { HISTORY_MAX_DEPTH, discoverAudits } from "./serve-history.js";
 import {
   PAGES_DIR,
@@ -193,7 +194,7 @@ import {
 } from "./second-reading.js";
 import { CORE_KEY, finalVerdicts, resolveStandard, getPack, hasId, isCore, loadPack, nonConformingFindings, type StandardId } from "./standards/index.js";
 import { hasSC } from "./wcag.js";
-import { auditDocumentFor, isCurrentAudit, packAuditDocument, unwrapAudit } from "./standards/document.js";
+import { auditDocumentFor, isCurrentAudit, packAuditDocument } from "./standards/document.js";
 import { groupingDecisions, loadRuntimeStandards, loadConfig, type Ultra11yConfig } from "./config.js";
 import { buildManifest, listPhases, orchestrateRun, PHASES } from "./orchestrate.js";
 import { buildTrialSummary, formatTrialSummary } from "./trial-summary.js";
@@ -579,15 +580,19 @@ function stdOf(p: ParsedArgs, cmd: string): StandardId | null {
   }
 }
 
+/** Where `--cwd` says the audited files are. */
+const cwdOf = (p: ParsedArgs): string | undefined => (typeof p.flags.cwd === "string" ? p.flags.cwd : undefined);
+
 /** Best-effort load of a `scan --merge <file>` AuditResult, used ONLY to inform
  *  `resolveLang` before the dynamic scan runs (so a French repo's `scope.langs`
  *  picks the output language same as `report`/`prd` do). Never throws/reports —
  *  the actual merge step re-reads and validates the file for real, with the
  *  original error messages, so an invalid/missing file still fails there. */
-function peekMergeAudit(mergeIn: string | boolean | undefined): AuditResult | undefined {
+function peekMergeAudit(flags: ParsedArgs["flags"]): AuditResult | undefined {
+  const mergeIn = flags.merge;
   if (typeof mergeIn !== "string" || !mergeIn) return undefined;
   try {
-    const parsed: unknown = unwrapAudit(JSON.parse(readText(mergeIn)));
+    const parsed: unknown = savedAudit(JSON.parse(readText(mergeIn)), rootOf(flags));
     return isCurrentAudit(parsed) ? parsed : undefined;
   } catch {
     return undefined;
@@ -636,7 +641,7 @@ async function cmdAuditFromFile(p: ParsedArgs, inPath: string): Promise<number> 
 
   let result: AuditResult;
   try {
-    const parsed = unwrapAudit(JSON.parse(inPath === "-" ? await readStdin() : readText(inPath))) as unknown;
+    const parsed = savedAudit(JSON.parse(inPath === "-" ? await readStdin() : readText(inPath))) as unknown;
     if (!isCurrentAudit(parsed)) {
       console.error(M.notCurrentAudit("audit", resolveLang(p.flags), "--in"));
       return 2;
@@ -1355,7 +1360,7 @@ async function cmdPages(p: ParsedArgs): Promise<number> {
   if (raw === null) return 2;
   let result: unknown;
   try {
-    result = unwrapAudit(JSON.parse(raw));
+    result = savedAudit(JSON.parse(raw));
   } catch {
     console.error(M.notJsonAudit("pages", "--in", resolveLang(p.flags)));
     return 2;
@@ -1364,7 +1369,6 @@ async function cmdPages(p: ParsedArgs): Promise<number> {
     console.error(M.notCurrentAudit("pages", resolveLang(p.flags)));
     return 2;
   }
-  refreshCollection(result);
   const lang = resolveLang(p.flags, { audit: result, standard });
   const scope = pagesOf(result);
   if (!scope.length) {
@@ -2072,7 +2076,7 @@ async function cmdReport(p: ParsedArgs): Promise<number> {
   if (raw === null) return 2;
   let result: unknown;
   try {
-    result = unwrapAudit(JSON.parse(raw));
+    result = savedAudit(JSON.parse(raw));
   } catch {
     console.error(M.notJsonAudit("report", "--in", resolveLang(p.flags)));
     return 2;
@@ -2081,7 +2085,6 @@ async function cmdReport(p: ParsedArgs): Promise<number> {
     console.error(M.notCurrentAudit("report", resolveLang(p.flags)));
     return 2;
   }
-  refreshCollection(result);
   const out = typeof p.flags.out === "string" ? (p.flags.out as string) : "audits";
   const lang = resolveLang(p.flags, { audit: result, standard });
 
@@ -2188,7 +2191,7 @@ async function cmdPrd(p: ParsedArgs): Promise<number> {
   if (raw === null) return 2;
   let result: unknown;
   try {
-    result = unwrapAudit(JSON.parse(raw));
+    result = savedAudit(JSON.parse(raw));
   } catch {
     console.error(M.notJsonAudit("prd", "--in", resolveLang(p.flags)));
     return 2;
@@ -2197,7 +2200,6 @@ async function cmdPrd(p: ParsedArgs): Promise<number> {
     console.error(M.notCurrentAudit("prd", resolveLang(p.flags)));
     return 2;
   }
-  refreshCollection(result);
   const out = typeof p.flags.out === "string" ? (p.flags.out as string) : "audits";
   const lang = resolveLang(p.flags, { audit: result, standard });
   if (p.flags.split !== undefined && p.flags.split !== "criterion") {
@@ -2317,7 +2319,7 @@ async function cmdTickets(p: ParsedArgs): Promise<number> {
   if (raw === null) return 2;
   let result: unknown;
   try {
-    result = unwrapAudit(JSON.parse(raw));
+    result = savedAudit(JSON.parse(raw));
   } catch {
     console.error(M.notJsonAudit("tickets", "--in", resolveLang(p.flags)));
     return 2;
@@ -2331,7 +2333,6 @@ async function cmdTickets(p: ParsedArgs): Promise<number> {
   const json = p.flags.json === true;
   const dryRun = p.flags["dry-run"] === true;
 
-  refreshCollection(result);
   if (!stampGrouping(result, standard, "tickets", lang)) return 2;
 
   let config: Ultra11yConfig["tickets"];
@@ -2857,7 +2858,7 @@ function cmdCheck(p: ParsedArgs): number {
       return 2;
     }
     try {
-      audit = unwrapAudit(JSON.parse(rawAudit)) as AuditResult;
+      audit = savedAudit(JSON.parse(rawAudit), cwdOf(p));
     } catch {
       console.error(M.fileNotJson("check", "--in", lang));
       return 2;
@@ -2865,7 +2866,6 @@ function cmdCheck(p: ParsedArgs): number {
   }
   // Everything below reads the audit against the captures as they are now.
   const root = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : ".";
-  if (audit) refreshCollection(audit, root);
   if (requireDecided && !audit) {
     console.error(
       lang === "fr"
@@ -3152,7 +3152,8 @@ function cmdVerify(p: ParsedArgs): number {
     // no longer fails the gate. An unadjudicated, missing or invalid one still does — nothing
     // was tried there, and pruning cannot stand in for a trial that never ran.
     const pruned = p.flags.prune === true ? applyPrune(p, standard, items, lang, r.conformitiesUntried) : undefined;
-    const ok = (pruned ? r.unadjudicated + r.invalid + r.missing === 0 : r.ok) && grounding.failed === 0;
+    // A withdrawal that fits several findings was applied to none: it is not handled either.
+    const ok = (pruned ? r.unadjudicated + r.invalid + r.missing + pruned.ambiguousClaims.length === 0 : r.ok) && grounding.failed === 0;
     // A PARTIAL TRIAL IS NOT A WHOLE ONE. With no conformity source (or one explicitly turned
     // off) only the report's non-conformities were tried; a green exit must not read as covering
     // the audit's conformities too.
@@ -3263,7 +3264,7 @@ function prefilledTrial(p: ParsedArgs, standard: StandardId, items: VerifyItem[]
   const inFlag = p.flags.in;
   if (typeof inFlag !== "string" || !inFlag || inFlag === "-") return items;
   try {
-    const audit = unwrapAudit(JSON.parse(readText(inFlag))) as AuditResult;
+    const audit = savedAudit(JSON.parse(readText(inFlag)), cwdOf(p));
     return prefillTrial(audit, standard, items, typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : ".");
   } catch {
     return items; // the trial's own reading of --in falls back the same way
@@ -3275,7 +3276,7 @@ function withheldItems(p: ParsedArgs, standard: StandardId, items: VerifyItem[])
   const inFlag = p.flags.in;
   if (typeof inFlag !== "string" || !inFlag || inFlag === "-") return items;
   try {
-    const audit = unwrapAudit(JSON.parse(readText(inFlag))) as AuditResult;
+    const audit = savedAudit(JSON.parse(readText(inFlag)), cwdOf(p));
     return withholdUnsupported(audit, standard, items, typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : ".");
   } catch {
     return items; // the command that owns --in reports malformed input
@@ -3333,13 +3334,13 @@ function cmdVerifySummary(p: ParsedArgs): number {
   }
   const rawAudit = readJson(auditPath, "in");
   if (rawAudit === undefined) return 2;
-  const audit = unwrapAudit(rawAudit) as AuditResult;
+  const audit = savedAudit(rawAudit, cwdOf(p));
   let pruned: { audit: AuditResult; path: string } | undefined;
   const prunedFlag = p.flags.pruned;
   if (typeof prunedFlag === "string" && prunedFlag) {
     const raw = readJson(prunedFlag, "pruned");
     if (raw === undefined) return 2;
-    pruned = { audit: unwrapAudit(raw) as AuditResult, path: resolve(prunedFlag) };
+    pruned = { audit: savedAudit(raw, cwdOf(p)), path: resolve(prunedFlag) };
   }
   const reportMd = readReportInput(reportPath, "verify", resolveLang(p.flags));
   if (reportMd === null) return 2;
@@ -3397,7 +3398,7 @@ function applyPrune(p: ParsedArgs, standard: StandardId, items: VerifyItem[], la
   }
   let audit: AuditResult;
   try {
-    audit = unwrapAudit(JSON.parse(readText(inFlag))) as AuditResult;
+    audit = savedAudit(JSON.parse(readText(inFlag)), cwdOf(p));
   } catch {
     console.error(M.fileNotFoundOrInvalid("verify", "--in", inFlag, resolveLang(p.flags)));
     return undefined;
@@ -3455,6 +3456,12 @@ function applyPrune(p: ParsedArgs, standard: StandardId, items: VerifyItem[], la
         lang === "fr"
           ? `⚠ ${pruned.skippedEngine} verdict(s) réfuté(s) visent une décision du moteur — non modifiés : un critère que le moteur tranche est recalculé à chaque run, et un faux positif se corrige dans la règle.`
           : `⚠ ${pruned.skippedEngine} refuted verdict(s) name an ENGINE decision — left untouched: a criterion the engine decides is recomputed every run, and a false positive is fixed in the rule.`,
+      );
+    if (pruned.ambiguousClaims.length)
+      console.error(
+        lang === "fr"
+          ? `✗ ${pruned.ambiguousClaims.length} verdict(s) de retrait visent plusieurs constats du même élément sans dire lequel (pas d'\`id\`) — aucun n'est retiré. Régénérez le rapport, puis la liste avec \`verify --report\`, et répondez à chaque constat.`
+          : `✗ ${pruned.ambiguousClaims.length} withdrawn verdict(s) fit several findings of one element without saying which (no \`id\`) — none is withdrawn. Generate the report again, then the list with \`verify --report\`, and answer each finding.`,
       );
     // A named human auditor's verdict is not overturned by the automatic trial: the auditor is
     // the second reader. Said, so the refutation is visibly handled rather than dropped.
@@ -3561,7 +3568,7 @@ function auditToJudge(p: ParsedArgs, lang: Lang, human = false): AuditResult | u
     return undefined;
   }
   try {
-    const audit = unwrapAudit(JSON.parse(readText(inFlag))) as AuditResult;
+    const audit = savedAudit(JSON.parse(readText(inFlag)), cwdOf(p));
     if (Array.isArray(audit.criteria)) return audit;
   } catch {
     // Said below, with the shape.
@@ -3575,11 +3582,11 @@ function auditToJudge(p: ParsedArgs, lang: Lang, human = false): AuditResult | u
 function cmdJudge(p: ParsedArgs, standard: StandardId, lang: Lang, out: string): number {
   let audit = auditToJudge(p, lang);
   if (!audit) return 2;
-  const cwd = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : undefined;
+  const cwd = cwdOf(p);
   // A partial reading was applied to this very audit: go on from the draft it is about, unless
   // another scope is asked for.
   const going = readingInProgress(audit, out, standard);
-  const draft = going ? (unwrapAudit(going.draft) as AuditResult) : audit;
+  const draft = going ? savedAudit(going.draft, cwd) : audit;
   const scoping = adjudicationScopeOf(p, draft, standard, lang);
   if (scoping === null) return 2;
   const asked = scoping ? resolveAdjudicationScope(draft, scoping, cwd) : undefined;
@@ -3587,7 +3594,6 @@ function cmdJudge(p: ParsedArgs, standard: StandardId, lang: Lang, out: string):
     going !== undefined && (["since", "criteria", "pages"].every((f) => p.flags[f] === undefined) || JSON.stringify(asked) === JSON.stringify(going.scope));
   const scope = resumed ? going.scope : asked;
   if (resumed) audit = draft;
-  refreshCollection(audit, cwd);
   const built = buildSecondReading(audit, { standard, ...(cwd ? { cwd } : {}), ...(scope ? { scope } : {}) });
   const w = writeSecondReading(built, audit, out, lang, cwd);
   if (!resumed) writeFileSync(join(out, FIRST_DRAFT_FILE), JSON.stringify(auditDocumentFor(audit, standard, lang), null, 2) + "\n");
@@ -3633,11 +3639,10 @@ function applySecondReadingFile(p: ParsedArgs, file: SecondReadingFile, lang: La
     console.error(lang === "fr" ? `ultra11y verify : référentiel inconnu : ${file.standard}.` : `ultra11y verify: unknown standard: ${file.standard}.`);
     return 2;
   }
-  const cwd = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : undefined;
+  const cwd = cwdOf(p);
   const ledgerFile = ledgerTarget(p, file.standard);
   const ledger = ledgerToExtend(ledgerFile, file.standard, lang);
   if (!ledger) return 2;
-  refreshCollection(audit, cwd);
   const r = applySecondReading(audit, file, { ...(cwd ? { cwd } : {}), lang });
   if (!r.reading) {
     if (p.flags.json) console.log(JSON.stringify({ ok: false, refused: r.refused }, null, 2));
@@ -3713,8 +3718,7 @@ function cmdReview(p: ParsedArgs, standard: StandardId, lang: Lang, out: string)
     scoping && (scoping.criteria || scoping.pages)
       ? { ...(scoping.criteria ? { criteria: scoping.criteria } : {}), ...(scoping.pages ? { pages: scoping.pages } : {}) }
       : undefined;
-  const cwd = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : undefined;
-  refreshCollection(audit, cwd);
+  const cwd = cwdOf(p);
   const review = buildHumanReview(audit, {
     standard,
     ...(cwd ? { cwd } : {}),
@@ -3774,11 +3778,10 @@ function applyHumanReviewFile(p: ParsedArgs, file: HumanReviewFile, lang: Lang):
     console.error(fr ? `ultra11y verify : référentiel inconnu : ${file.standard}.` : `ultra11y verify: unknown standard: ${file.standard}.`);
     return 2;
   }
-  const cwd = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : undefined;
+  const cwd = cwdOf(p);
   const ledgerFile = ledgerTarget(p, file.standard);
   const ledger = ledgerToExtend(ledgerFile, file.standard, lang);
   if (!ledger) return 2;
-  refreshCollection(audit, cwd);
   const r = applyHumanReview(audit, file, cwd ? { cwd } : {});
   if (!p.flags.json) for (const i of r.issues) console.error(`✗ ${i.criterion}${fr ? " : non retenu — " : ": not taken — "}${i.why.join(" ; ")}`);
   if (!r.session) {
@@ -3862,7 +3865,7 @@ function cmdVerifyWorklist(p: ParsedArgs, langIn: Lang): number {
     }
     let audit: AuditResult;
     try {
-      audit = unwrapAudit(JSON.parse(readText(inFlag))) as AuditResult;
+      audit = savedAudit(JSON.parse(readText(inFlag)), cwdOf(p));
     } catch {
       console.error(M.fileNotFoundOrInvalid("verify", "--in", inFlag, resolveLang(p.flags)));
       return 2;
@@ -3872,7 +3875,7 @@ function cmdVerifyWorklist(p: ParsedArgs, langIn: Lang): number {
     // (`--pages`). No flag and no recorded diff: the full worklist, exactly as before.
     const scoping = adjudicationScopeOf(p, audit, standard, lang);
     if (scoping === null) return 2;
-    const cwd = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : undefined;
+    const cwd = cwdOf(p);
     const scope = scoping ? resolveAdjudicationScope(audit, scoping, cwd) : undefined;
     const scoped = scope ? scopedAdjudicationWorklist(audit, { ...scope, standard, ...(cwd ? { cwd } : {}) }) : undefined;
     const adjItems = withEvidenceGaps(scoped ? scoped.items : buildAdjudicationWorklist(audit, { standard }), audit, {
@@ -4095,12 +4098,12 @@ function trialAnchorFallbacks(
   if (!ids.length || typeof inFlag !== "string" || !inFlag || inFlag === "-") return undefined;
   let audit: AuditResult;
   try {
-    audit = unwrapAudit(JSON.parse(readText(inFlag))) as AuditResult;
+    audit = savedAudit(JSON.parse(readText(inFlag)), cwdOf(p));
   } catch {
     // The command that owns --in reports malformed input; the trial stays strict.
     return undefined;
   }
-  const cwd = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : undefined;
+  const cwd = cwdOf(p);
   // Scoped like `verify --manual` scopes a worklist over this audit: by the diff it recorded.
   const evidence = evidenceForCriteria(audit, ids, { cwd, standard, ...(audit.scope.diff ? { scope: { diff: audit.scope.diff } } : {}) });
   const { citationDrift } = adjudicationLimits(cwd);
@@ -4135,7 +4138,7 @@ function conformityTrial(p: ParsedArgs, standard: StandardId, lang: Lang): { cla
     const inFlag = p.flags.in;
     if (typeof inFlag === "string" && inFlag && inFlag !== "-") {
       try {
-        const audit = unwrapAudit(JSON.parse(readText(inFlag))) as AuditResult;
+        const audit = savedAudit(JSON.parse(readText(inFlag)), cwdOf(p));
         if (Array.isArray(audit.criteria)) return { claims: conformityClaimsFromAudit(audit, standard), source: { source: "in", path: resolve(inFlag) } };
       } catch {
         // The command that owns --in reports malformed input; the ledger remains a fallback.
@@ -4160,7 +4163,7 @@ function conformityTrial(p: ParsedArgs, standard: StandardId, lang: Lang): { cla
     const parsed = JSON.parse(readText(path)) as { entries?: ConformityClaim[]; items?: ConformityClaim[]; criteria?: unknown[] };
     if (parsed.entries) return { claims: parsed.entries.flatMap(clearingClaims), source };
     if (parsed.items) return { claims: parsed.items.flatMap(clearingClaims), source };
-    const audit = unwrapAudit(parsed) as AuditResult;
+    const audit = savedAudit(parsed, cwdOf(p));
     return { claims: Array.isArray(audit.criteria) ? conformityClaimsFromAudit(audit, standard) : [], source };
   } catch {
     if (named)
@@ -4204,10 +4207,11 @@ function trialContextFlags(p: ParsedArgs, standard: StandardId, source: Conformi
 }
 
 /** Record the collection diagnostic (src/collection.ts) on an audit, once everything it reads —
- *  the pages audited, the journeys, what the scan refused — is on it. */
-function stampCollection(audit: AuditResult, root: string): void {
+ *  the pages audited, the journeys, what the scan refused — is on it. `read`, for an audit merged into a
+ *  saved one: the captures this run read. The others answer for what the saved audit had read. */
+function stampCollection(audit: AuditResult, root: string, read?: readonly string[]): void {
   const collection = buildCollection(audit, root);
-  if (collection) audit.scope.collection = collection;
+  if (collection) audit.scope.collection = read ? heldToRead(collection, audit.scope.collection, read) : collection;
   else delete audit.scope.collection;
   withholdClosures(audit);
 }
@@ -4221,16 +4225,6 @@ function capturesRoot(audit: AuditResult): string {
     if (existsSync(join(root, PAGES_DIR))) return root;
   }
   return ".";
-}
-
-/** The diagnostic a fold, a check or a published document works from: the audit's own, held against
- *  the captures on disk now, and put back on the audit so what is rendered from it says the same. */
-function refreshCollection(audit: AuditResult, root?: string): void {
-  const collection = recheckCollection(audit, root);
-  if (collection) audit.scope.collection = collection;
-  withholdClosures(audit);
-  // …and what a person decided, against the evidence it rested on (#271).
-  refreshHumanReview(audit, root);
 }
 
 /** What a fold says of the evidence it folded on. Nothing is refused for it here. */
@@ -4273,17 +4267,19 @@ function replayLedgerFile(p: ParsedArgs, ledger: VerdictLedger, lang: Lang): num
   }
   let audit: AuditResult;
   try {
-    audit = unwrapAudit(JSON.parse(readText(inFlag))) as AuditResult;
+    audit = savedAudit(JSON.parse(readText(inFlag)), cwdOf(p));
   } catch {
     console.error(M.fileNotFoundOrInvalid("verify", "--in", inFlag, resolveLang(p.flags)));
     return 2;
   }
-  const cwd = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : undefined;
+  const cwd = cwdOf(p);
   const standard = resolveStandard(p.flags.standard) ?? ledger.standard;
   // What people had decided comes back over the new audit first, held against its evidence (#271):
   // what they settled is not a verdict this ledger lacks.
-  if (ledger.reviews?.standard === standard) audit.humanReview = mergeHumanReviews(ledger.reviews, audit.humanReview);
-  refreshCollection(audit, cwd);
+  if (ledger.reviews?.standard === standard) {
+    audit.humanReview = mergeHumanReviews(ledger.reviews, audit.humanReview);
+    refreshHumanReview(audit, cwd);
+  }
   const rp = replayLedger(audit, ledger, { cwd, standard });
   const r = applyAdjudication(audit, rp.adj, {
     cwd,
@@ -4458,7 +4454,7 @@ function applyAdjudicationFile(p: ParsedArgs, adj: AdjudicationFile, lang: Lang)
   }
   let audit: AuditResult;
   try {
-    audit = unwrapAudit(JSON.parse(readText(inFlag))) as AuditResult;
+    audit = savedAudit(JSON.parse(readText(inFlag)), cwdOf(p));
   } catch {
     console.error(M.fileNotFoundOrInvalid("verify", "--in", inFlag, resolveLang(p.flags)));
     return 2;
@@ -4467,8 +4463,7 @@ function applyAdjudicationFile(p: ParsedArgs, adj: AdjudicationFile, lang: Lang)
   // they were made against. Put it back from the audit before folding: the worklist is a pure
   // function of the audit, so this reconstructs the very anchors the citation gate checks
   // against — the fold below is the same fold, with the same refusals.
-  const cwd = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : undefined;
-  refreshCollection(audit, cwd);
+  const cwd = cwdOf(p);
   if (refuseAgentAsHuman(adj, lang, p.flags.json === true)) return 1;
   // Before anything is written: a ledger that cannot take these verdicts is somebody's record.
   const ledgerOut = ledgerTarget(p, adj.standard);
@@ -4671,13 +4666,14 @@ async function cmdFix(p: ParsedArgs): Promise<number> {
  *  no part here: it keeps its own meaning, where Playwright resolves from. */
 export function scanSnapshotRoot(flags: ParsedArgs["flags"]): string | undefined {
   if (flags["no-snapshot"] === true) return undefined;
-  return typeof flags.root === "string" && flags.root ? resolve(flags.root) : process.cwd();
+  return rootOf(flags);
 }
+const rootOf = (flags: ParsedArgs["flags"]): string => (typeof flags.root === "string" && flags.root ? resolve(flags.root) : process.cwd());
 
 /** `journey list` / `journey run` — the journeys the agent wrote, replayed in the browser. */
 async function cmdJourney(p: ParsedArgs): Promise<number> {
   const sub = p.positionals[0];
-  const root = typeof p.flags.root === "string" && p.flags.root ? resolve(p.flags.root) : process.cwd();
+  const root = rootOf(p.flags);
   const files = listJourneyFiles(root);
   if (sub === "list") {
     const lang = resolveLang(p.flags);
@@ -4740,7 +4736,7 @@ async function cmdJourney(p: ParsedArgs): Promise<number> {
   }
   const standard = stdOf(p, "journey");
   if (standard === null) return 2;
-  const mergeAudit = peekMergeAudit(p.flags.merge);
+  const mergeAudit = peekMergeAudit(p.flags);
   const lang = resolveLang(p.flags, mergeAudit ? { audit: mergeAudit, standard } : { standard });
   const names = p.positionals.slice(1);
   if (!names.length && p.flags.all !== true) {
@@ -4827,7 +4823,7 @@ async function cmdJourney(p: ParsedArgs): Promise<number> {
     else {
       let parsed: unknown;
       try {
-        parsed = unwrapAudit(JSON.parse(readText(mergeIn)));
+        parsed = savedAudit(JSON.parse(readText(mergeIn)), rootOf(p.flags));
       } catch {
         console.error(M.notJsonAudit("journey run", "--merge", lang));
         return 2;
@@ -4869,7 +4865,7 @@ async function cmdJourney(p: ParsedArgs): Promise<number> {
     stampRoutes(merged, root, lang, { scanned: result.scanned });
     const journeys = journeyScopeFor(root);
     if (journeys) merged.scope.journeys = journeys;
-    stampCollection(merged, root);
+    stampCollection(merged, root, result.snapshots);
     const out = typeof p.flags.out === "string" ? (p.flags.out as string) : "audits";
     mkdirSync(out, { recursive: true });
     const doc = auditDocumentFor(merged, standard, lang);
@@ -4996,7 +4992,7 @@ async function cmdScan(p: ParsedArgs): Promise<number> {
   // With --merge, peek the target audit's scope.langs BEFORE resolving lang (a French repo
   // audited without --lang must not get English dyn-* text permanently baked with no way back
   // — see peekMergeAudit). --lang stays explicit-wins.
-  const mergeAudit = peekMergeAudit(p.flags.merge);
+  const mergeAudit = peekMergeAudit(p.flags);
   const lang = resolveLang(p.flags, mergeAudit ? { audit: mergeAudit, standard } : { standard });
   // A local target that does not exist is a user error, independent of the runtime — say
   // so BEFORE probing for Playwright, otherwise a machine without it reports "no runtime
@@ -5434,7 +5430,7 @@ async function cmdScan(p: ParsedArgs): Promise<number> {
     } else {
       let parsed: unknown;
       try {
-        parsed = unwrapAudit(JSON.parse(readText(mergeIn)));
+        parsed = savedAudit(JSON.parse(readText(mergeIn)), rootOf(p.flags));
       } catch {
         console.error(M.notJsonAudit("scan", "--merge", lang));
         return 2;
@@ -5475,7 +5471,7 @@ async function cmdScan(p: ParsedArgs): Promise<number> {
       // disk: under --no-snapshot there are none, and the routes it visited are still scanned.
       ...(dynamic.scanned?.length ? { scanned: dynamic.scanned } : {}),
     });
-    if (snapshotRoot !== undefined) stampCollection(merged, snapshotRoot);
+    if (snapshotRoot !== undefined) stampCollection(merged, snapshotRoot, dynamic.snapshots ?? []);
     else withholdClosures(merged);
     mkdirSync(out, { recursive: true });
     const mergedDocument = auditDocumentFor(merged, standard, lang);
