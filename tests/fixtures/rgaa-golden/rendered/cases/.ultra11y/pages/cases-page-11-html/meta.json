@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "id": "cases-page-11-html",
+  "name": "Réserver un livre — Bibliothèque des Ormes",
+  "url": "http://villeneuve.test/cases/page-11.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T11:20:50.110Z",
+  "runner": "scan",
+  "doctype": "<!DOCTYPE html>",
+  "notes": "source sha256 2a47718662535701e6f0ba767e71bacf4071948b20f0509c5dc5b2513761b168"
+}

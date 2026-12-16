@@ -153,6 +153,10 @@ const KNOWN_GAPS = new Map<string, string>([
     "trap 7.1-menu-open-and-said-closed left-open",
     "judge: the button of an open menu still says « collapsed »: the engine hands it over with its name and state, and no ticket plans a rule that would compare them",
   ],
+  [
+    "trap 3.3-radios-drawn-by-the-browser unjustified-nc",
+    "#264: a background declared on a native radio button counts as what it draws, though the browser paints its own ring instead",
+  ],
   ["trap 11.13-purpose-missing left-open", `${UNPLANNED_11_13} (the missing token)`],
   ["trap 11.13-purpose-unknown-token left-open", `${UNPLANNED_11_13} (the unknown token)`],
   ["trap 11.13-purpose-wrong-token left-open", `${UNPLANNED_11_13} (a token that is valid for another field)`],
@@ -217,11 +221,13 @@ const HANDED_OVER = [
   "7.4-page-changes-on-choice",
   "7.5-consent-message-silent",
   "7.5-results-message-silent",
+  "8.4-language-of-each-text-wrong",
   "8.6-same-title-after-the-query",
   "8.7-foreign-sentence-unmarked",
   "8.9-empty-paragraph-as-spacer",
   "9.1-heading-that-names-nothing",
   "9.1-title-not-marked-up",
+  "9.3-menu-without-list",
   "10.4-text-cut-at-200-percent",
   "10.4-text-cut-under-a-small-root",
   "10.6-link-by-colour-only",
@@ -624,6 +630,10 @@ describe("RGAA golden grids", () => {
       "conformity-of-dialog-never-opened": {
         right: () => !called("cases/page-5", "3.2", "css:#delai", ["3.2.1"]).accepted,
         control: () => called("cases/page-1", "3.2", "css:body", ["3.2.1"]).accepted,
+      },
+      "conformity-of-dialog-with-sufficient-text": {
+        right: () => called("cases/page-11", "3.2", "css:body", ["3.2.1"]).accepted,
+        control: () => !called("cases/page-5", "3.2", "css:#delai", ["3.2.1"]).accepted,
       },
       // The captures of the reference hold no screenshot, and the probe of 7.5 is opt-in: a C is refused
       // for that too. What is asked here is that the interaction be among what is missing.

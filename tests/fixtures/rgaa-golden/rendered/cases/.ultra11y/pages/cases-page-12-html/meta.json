@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "id": "cases-page-12-html",
+  "name": "Prolonger un prêt — Bibliothèque des Ormes",
+  "url": "http://villeneuve.test/cases/page-12.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T11:20:55.260Z",
+  "runner": "scan",
+  "doctype": "<!DOCTYPE html>",
+  "notes": "source sha256 55c4281b4cf92fdd5e82ff3cc97095e9e4791f06dbdb907f5cc86b6e99f58466"
+}

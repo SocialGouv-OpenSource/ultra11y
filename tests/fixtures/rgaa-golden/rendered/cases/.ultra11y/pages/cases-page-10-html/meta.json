@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "id": "cases-page-10-html",
+  "name": "Page 10",
+  "url": "http://villeneuve.test/cases/page-10.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T11:20:44.154Z",
+  "runner": "scan",
+  "doctype": "<!DOCTYPE html>",
+  "notes": "source sha256 c35cc849fd98c5a7995707dbefd7e67d5f309ad28226b091c95954f3c4396015"
+}

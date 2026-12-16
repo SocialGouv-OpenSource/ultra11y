@@ -1,0 +1,64 @@
+<!-- ultra11y:capture v="1" name="Réserver un livre — Bibliothèque des Ormes" page="cases-page-11-html" url="http://villeneuve.test/cases/page-11.html" -->
+<html lang="fra"><head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <template><title></title></template>
+    <title>Réserver un livre — Bibliothèque des Ormes</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="reserver.css">
+  </head>
+  <body>
+    <header>
+      <p>Bibliothèque des Ormes</p>
+      <nav id="menu" aria-label="Menu principal">
+        <ul>
+          <li><a href="page-1.html">Accueil</a></li>
+          <li><a href="page-4.html">Agenda</a></li>
+        </ul>
+      </nav>
+    </header>
+    <main>
+      <h1>Réserver un livre</h1>
+      <nav id="rubriques" aria-label="Rubriques"><a href="page-6.html">Horaires</a><a href="page-8.html">Le fonds en chiffres</a><a href="page-9.html">Se repérer dans les rayons</a></nav>
+      <p id="voir">Voir aussi <a href="page-10.html">rendre un livre</a>, <a href="page-12.html">prolonger un prêt</a> et <a href="page-5.html">le potager en carrés</a>.</p>
+      <form action="page-11.html">
+        <p><label for="ouvrage">Titre du livre</label> <input type="text" id="ouvrage" name="ouvrage"></p>
+        <div id="remise">
+          <p><label><input type="radio" name="remise" value="guichet"> Mode de remise au guichet</label></p>
+          <p><label><input type="radio" name="remise" value="domicile"> Mode de remise à domicile</label></p>
+        </div>
+        <div id="format">
+          <p>Format</p>
+          <p><label><input type="radio" name="format" value="poche"> Poche</label></p>
+          <p><label><input type="radio" name="format" value="grand"> Grand</label></p>
+        </div>
+        <fieldset id="duree">
+          <p><input type="radio" id="courte" name="duree" aria-label="Durée du prêt : deux semaines"> <label for="courte">Deux semaines</label></p>
+          <p><input type="radio" id="longue" name="duree" aria-label="Durée du prêt : un mois"> <label for="longue">Un mois</label></p>
+        </fieldset>
+        <fieldset id="avis">
+          <p><input type="radio" id="courriel" name="avis" aria-label="Avis de disponibilité par courriel"> <label for="courriel">Par courriel</label></p>
+          <p><input type="radio" id="courrier" name="avis"> <label for="courrier">Par courrier</label></p>
+        </fieldset>
+        <p><button type="submit" id="reserver" aria-label="Réserver le livre">Réserver<br>le livre</button></p>
+      </form>
+      <h2>Autres demandes</h2>
+      <ul>
+        <li><a id="salle" href="page-4.html?type=salle" aria-label="Réserver une salle">Réserver<br>une salle</a></li>
+        <li><a id="visite" href="page-4.html?type=visite" aria-label="Demander une visite"><div>Demander</div><div>une visite</div></a></li>
+        <li><a id="achat" href="page-4.html?type=achat" aria-label="Proposer un nouvel achat">Proposer<br>un achat</a></li>
+      </ul>
+      <p><button type="button" id="lire">Lire les conditions</button></p>
+      <dialog id="reglement" aria-labelledby="conditions">
+        <h2 id="conditions">Conditions</h2>
+        <p id="attente">Un livre réservé attend dix jours au guichet.</p>
+        <p><button type="button" id="fermer">Fermer</button></p>
+      </dialog>
+    </main>
+    <footer>
+      <p>12, allée des Ormes, 45210 Valombre</p>
+    </footer>
+    <script src="ormes.js"></script>
+  
+
+</body></html>
