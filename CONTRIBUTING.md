@@ -42,6 +42,16 @@ frozen with it.
   only seals a change of the truth, as a new revision. Do it in a pull request of its own, never in
   the one that fixes the engine: an expected verdict does not move to make a test pass.
   `cases --only page-4,page-7` records new pages without touching the captures already frozen.
+- **What the truth says of an existing entry does not change in silence.** A verdict, a test, a
+  subject, a state or a forbidden outcome that is no longer stated needs its own line in `--change`,
+  `<id>: <why>`: `b/logo-link` for a case, `b/6.2` for an inventory, `conforme/6.2` for a golden page,
+  the bare id for a trap. CI fails without it. What is added to an entry needs none. A change of the
+  truth that comes with one of `src/` is pointed out, and not blocked.
+- **The captures are replayed.** CI records the mini-site again and compares its DOM and its probes,
+  but for what a text loses when it is enlarged, spaced or narrowed: the fonts of the machine decide.
+  A fix of a collector changes what it records: add the fields to `DRIFT` (`scripts/qualify.mjs`),
+  with the date and the ticket. The next recording, in its own pull request, empties the entry, and
+  the check fails until it does. Every check lists the drift that remains.
 - A truth rests on the official test it cites, never on what the engine said. When the engine
   disagrees, the truth stays and `KNOWN_GAPS` (`tests/rgaa-golden.test.ts`) names its owner; an
   entry that no longer happens fails until it is removed.
@@ -124,9 +134,17 @@ node scripts/judgment-eval.mjs <dir>/pass-1 <dir>/pass-2 … [--reference <run d
   jail the harness: use one that reads nothing outside its working directory (flags such as
   `-p --output-format json --restricted --strict-mcp-config --setting-sources project
   --no-session-persistence`).
+- **The harness** is killed at `--timeout`, with what it started. Three calls in a row that fail end
+  the pass, and a pass where nothing was answered ends the run. `--max-cost` counts what the harness
+  reports, else its tokens at the prices given, else the estimate. Nothing is resumed: an unfinished
+  pass stays as it is, and another one takes another `--name`. The exit code is 1 when a pass is
+  incomplete. `tests/fixtures/judgment-harness/` is a harness that calls no model, to try all this.
+- `--provider` records who serves the model. The format of the answers and the model are read off
+  them. What nobody says is « not exposed ».
 - Outputs stay out of the repository. They are scrubbed of secrets, session ids and local paths;
   read them before you share them all the same. The command is recorded without its credentials
-  (`--auth <v>`, `--auth=<v>`, `API_KEY=<v>`, a header, a URL with a user), and with everything else.
+  (`--auth <v>`, `--auth=<v>`, `API_KEY=<v>`, the whole value of a header, a URL with a user), and
+  with everything else. The release check looks for what is left, with a rule of its own.
   Prefer an environment variable: a secret nobody names as one cannot be told from a setting.
 - `tests/fixtures/judgment-benchmark/answers.json` holds the answers an open-weights model gave
   once, as it gave them, with the model, the date and the hash of each prompt. They are test data,
@@ -145,7 +163,7 @@ release is blocked until a campaign passes, or a named person records a waiver.
 
 `qualification.json` is the record: what was qualified, when, by whom, why. Entries are added, never
 edited nor removed, failed campaigns included; CI and the release compare it with the main line. It
-keeps the hashes of seven groups, and one that moved makes the qualification stale:
+keeps the hashes of eight groups, and one that moved makes the qualification stale:
 
 | Group | What is hashed |
 |---|---|
@@ -153,6 +171,7 @@ keeps the hashes of seven groups, and one that moved makes the qualification sta
 | pack | `src/data/` |
 | skill | `skills/`, the prompt templates |
 | harness | the hooks and plugins, the runner, the evaluator, the frozen answers |
+| collectors | what `scan` and `journey run` reach in `src/` by their imports, the versions of the browser and of axe, the recording script |
 | model | `configuration` in the record: the harness and the model ultra11y is qualified with |
 | corpus | the pages and captures of the frozen reference |
 | truth | its grids and traps |
@@ -168,9 +187,18 @@ The answer is one of five:
   never reads, such as the prose of the skill, requires none: say in the reason why it is without
   effect. The phases are read on the whole reference before any answer, and on the frozen answers
   after it. What the judge would ask of the engine by itself is not covered.
+  That trace reads the frozen captures. So when the collectors changed, `--no-campaign` also records
+  the whole reference again, in a browser, and is refused unless every capture is the same. Run it on
+  the kind of machine that recorded the reference: sizes depend on its fonts. A drift already known
+  refuses it too: record the reference again first. The corpus then moves, and a campaign is required.
+  Left out of the comparison, because they change from one run to the next: the date of a capture, the
+  time the page was watched and its frame rate, the delay before a message, the sizes in pixels a
+  probe quotes, and the colours of the blinking text of a golden page.
 - `required-passed`, `failed`: the thresholds below.
 - `not-comparable`: the campaign holds, but another model, harness, parameter, evidence or truth than
-  the reference forbids to conclude on a regression. It is no failure, and it does not ship either.
+  the reference forbids to conclude on a regression. So does a model that answered under another name
+  than the one asked, the first campaign included, and a reference whose second reading is not whole.
+  It is no failure, and it does not ship either.
 
 The thresholds apply pass by pass, never to a mean:
 
@@ -188,7 +216,8 @@ The thresholds apply pass by pass, never to a mean:
 - A unit left out of the campaign receives what it received in the reference.
 
 False positives, missed, misclassified and open defects are counted apart, against the reference, and
-what remains is listed as a known limit. What a single pass lost, and a known mistake seen in more
+what remains is listed as a known limit. Each needs a reason of its own: the check names those that
+have none, and does not block for it. What a single pass lost, and a known mistake seen in more
 passes than before, are named, to be looked into: say in the reason what you made of them. A
 failure stays: running the campaign again on the same state does not erase an unjustified verdict
 or a regression, even when the new campaign fails on something else. The first campaign has no reference: it is held to the truth alone.
@@ -196,7 +225,8 @@ or a regression, even when the new campaign fails on something else. The first c
 ```sh
 # 1. the paid runs, by hand, never in CI: see above for the price and the precautions.
 node scripts/judgment-run.mjs … --out <dir> --execute
-# 2. declare "configuration": { "harness": …, "model": … } in qualification.json, as the runs name them
+# 2. declare "configuration": { "harness": …, "model": … } in qualification.json, as the runs name them;
+#    "reportedAs": […] if the harness reports that model under other names, "provider" if it matters
 # 3. read the report, then record the runs: they must be of this very checkout
 node scripts/judgment-eval.mjs <dir>/pass-1 <dir>/pass-2 <dir>/pass-3
 node scripts/qualify.mjs --campaign <dir>/pass-1 <dir>/pass-2 <dir>/pass-3 \
@@ -205,6 +235,8 @@ node scripts/qualify.mjs --campaign <dir>/pass-1 <dir>/pass-2 <dir>/pass-3 \
 node scripts/qualify.mjs --no-campaign --by "<who>" --reason "<why>"
 # or the decision of a person
 node scripts/qualify.mjs --waive --by "<who>" --reason "<why>"
+# then say why each known limit is accepted: [{ "ids": ["missed b/accueil 6.2 logo", …], "reason": "…" }]
+node scripts/qualify.mjs --limits <file> --by "<who>" --reason "<what was looked at>"
 # 4. commit qualification.json, alone or with the change, then ask again
 node scripts/qualify.mjs
 ```
@@ -215,6 +247,9 @@ node scripts/qualify.mjs
   again: with `--reference <run dir>`, once per run, the passes of the last qualified campaign are
   read against the new truth too. It only works if nothing else moved. The reference is held to what a
   campaign is: three distinct complete passes of one configuration, all of the qualified engine.
+- **A reason for a limit** covers the mistakes it names, as `--json` lists them under `limits`: one
+  reason may name fifty, none covers « the rest ». It holds in the next campaigns as long as the
+  mistake does.
 - **Another model, harness or corpus** has no comparable reference. Either run the last qualified
   engine again under the new conditions and give those runs with `--reference`, or let a person
   accept the campaign as the new reference with `--waive`.

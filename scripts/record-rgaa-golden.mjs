@@ -19,10 +19,10 @@
 // of the pull requests that fix the engine.
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { REFERENCE_DIR as dir, reseal, sealRevision, serveReference } from "./reference-corpus.mjs";
 import { CASE_PAGES, CASE_STATES } from "./trap-catalogue.mjs";
 
@@ -32,17 +32,8 @@ const PAGES = ["non-conforme", "conforme"];
 const PAGES_ORIGIN = "http://villeneuve.test";
 const SNAPSHOTS = join(".ultra11y", "pages");
 
-const [mode] = process.argv.slice(2);
-const change = process.argv[process.argv.indexOf("--change") + 1];
-if (!["pages", "cases", "site", "seal"].includes(mode) || !process.argv.includes("--change") || !change?.trim()) {
-  console.error('usage: node scripts/record-rgaa-golden.mjs pages|cases|site|seal [--only page-4,page-7] --change "<what changed, and why>"');
-  process.exit(2);
-}
-
-const flag = process.argv.indexOf("--only");
-const only = flag < 0 ? undefined : process.argv[flag + 1]?.split(",");
 /** Is this page asked for, or the page this state belongs to? */
-const asked = (name) => !only || only.some((p) => name === p || name.startsWith(`${p}-`));
+const isAsked = (only, name) => !only || only.some((p) => name === p || name.startsWith(`${p}-`));
 
 const manifest = JSON.parse(readFileSync(join(dir, "reference.json"), "utf8"));
 
@@ -67,7 +58,7 @@ function keep(from, to, origin, frozenOrigin) {
 }
 
 /** `pages` by path from the reference, kept under `rendered`. */
-async function recordPages(root, pages, rendered) {
+async function recordPages(root, pages, rendered, log) {
   const { origin, close } = await serveReference(0, dir);
   try {
     await ultra11y(["scan", ...pages.map((p) => `${origin}/${p}.html`), "--runtime", "local", "--root", root, "--out", join(root, "out")]);
@@ -82,13 +73,13 @@ async function recordPages(root, pages, rendered) {
     meta.notes = `source sha256 ${createHash("sha256").update(readFileSync(join(dir, `${page}.html`))).digest("hex")}`;
     writeFileSync(join(to, "meta.json"), `${JSON.stringify(meta, null, 2)}\n`);
     reseal(to);
-    console.log(`recorded ${id}`);
+    log(`recorded ${id}`);
   }
 }
 
 /** The states the journeys of `cases/` reach, kept as they are: a state is only itself. */
-async function recordCaseStates(root) {
-  const states = Object.entries(CASE_STATES).filter(([name]) => asked(name));
+async function recordCaseStates(root, rendered, log, only) {
+  const states = Object.entries(CASE_STATES).filter(([name]) => isAsked(only, name));
   if (!states.length) return;
   cpSync(join(dir, "cases", ".ultra11y"), join(root, ".ultra11y"), { recursive: true });
   const { origin, close } = await serveReference(0, dir);
@@ -98,16 +89,16 @@ async function recordCaseStates(root) {
     await close();
   }
   for (const [name, capture] of states) {
-    const to = join(dir, "rendered", "cases", SNAPSHOTS, capture);
+    const to = join(rendered, "cases", SNAPSHOTS, capture);
     keep(join(root, SNAPSHOTS, capture), to, origin, PAGES_ORIGIN);
     reseal(to);
-    console.log(`recorded ${name} as ${capture}`);
+    log(`recorded ${name} as ${capture}`);
   }
   const runs = join(".ultra11y", "journey-runs.json");
-  writeFileSync(join(dir, "rendered", "cases", runs), readFileSync(join(root, runs), "utf8").replaceAll(origin, PAGES_ORIGIN));
+  writeFileSync(join(rendered, "cases", runs), readFileSync(join(root, runs), "utf8").replaceAll(origin, PAGES_ORIGIN));
 }
 
-async function recordSite(root) {
+async function recordSite(root, rendered, log) {
   const frozen = manifest.environment.origin;
   for (const variant of manifest.variants) {
     const project = join(root, variant);
@@ -119,7 +110,7 @@ async function recordSite(root) {
     } finally {
       await close();
     }
-    const to = join(dir, "rendered", variant, ".ultra11y");
+    const to = join(rendered, variant, ".ultra11y");
     rmSync(to, { recursive: true, force: true });
     mkdirSync(to, { recursive: true });
     for (const [state, s] of Object.entries(manifest.states)) {
@@ -129,27 +120,54 @@ async function recordSite(root) {
       reseal(join(to, "pages", s.capture));
     }
     writeFileSync(join(to, "journey-runs.json"), readFileSync(join(project, ".ultra11y", "journey-runs.json"), "utf8").replaceAll(origin, frozen));
-    console.log(`recorded ${Object.keys(manifest.states).length} states of ${variant}`);
+    log(`recorded ${Object.keys(manifest.states).length} states of ${variant}`);
   }
+}
+
+async function browserVersion() {
   const { chromium } = await import("@playwright/test");
   const browser = await chromium.launch();
-  manifest.environment.browser = `chromium ${browser.version()}`;
-  manifest.environment.engine = JSON.parse(readFileSync(join(repo, "package.json"), "utf8")).version;
+  const version = browser.version();
   await browser.close();
+  return `chromium ${version}`;
 }
 
-const root = mkdtempSync(join(tmpdir(), "u11y-golden-rec-"));
-try {
-  if (mode === "pages") await recordPages(root, PAGES, join(dir, "rendered"));
-  if (mode === "cases") {
-    const pages = CASE_PAGES.filter(asked).map((p) => `cases/${p}`);
-    if (pages.length) await recordPages(root, pages, join(dir, "rendered", "cases"));
-    await recordCaseStates(root);
+/** What the engine records of the reference today, kept under `rendered` as the reference keeps it.
+ *  scripts/qualify.mjs holds it to the frozen captures. */
+const RECORDINGS = {
+  pages: (root, rendered, log) => recordPages(root, PAGES, rendered, log),
+  cases: async (root, rendered, log, only) => {
+    const pages = CASE_PAGES.filter((name) => isAsked(only, name)).map((p) => `cases/${p}`);
+    if (pages.length) await recordPages(root, pages, join(rendered, "cases"), log);
+    await recordCaseStates(root, rendered, log, only);
+  },
+  site: recordSite,
+};
+export async function record(rendered, modes = Object.keys(RECORDINGS), log = () => {}, only = undefined) {
+  const root = mkdtempSync(join(tmpdir(), "u11y-golden-rec-"));
+  try {
+    for (const mode of modes) await RECORDINGS[mode](root, rendered, log, only);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
-  if (mode === "site") await recordSite(root);
-} finally {
-  rmSync(root, { recursive: true, force: true });
+  return { browser: await browserVersion() };
 }
 
-const revision = sealRevision({ dir, manifest }, change);
-console.log(revision ? `sealed revision ${revision}` : `unchanged: still revision ${manifest.revisions.at(-1).revision}`);
+async function main() {
+  const [mode] = process.argv.slice(2);
+  const change = process.argv[process.argv.indexOf("--change") + 1];
+  if (!["pages", "cases", "site", "seal"].includes(mode) || !process.argv.includes("--change") || !change?.trim()) {
+    console.error('usage: node scripts/record-rgaa-golden.mjs pages|cases|site|seal [--only page-4,page-7] --change "<what changed, and why>"');
+    process.exit(2);
+  }
+  const flag = process.argv.indexOf("--only");
+  const only = flag < 0 ? undefined : process.argv[flag + 1]?.split(",");
+  if (mode !== "seal") {
+    const { browser } = await record(join(dir, "rendered"), [mode], console.log, only);
+    if (mode === "site") Object.assign(manifest.environment, { browser, engine: JSON.parse(readFileSync(join(repo, "package.json"), "utf8")).version });
+  }
+  const revision = sealRevision({ dir, manifest }, change);
+  console.log(revision ? `sealed revision ${revision}` : `unchanged: still revision ${manifest.revisions.at(-1).revision}`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) await main();

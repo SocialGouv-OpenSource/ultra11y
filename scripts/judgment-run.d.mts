@@ -89,6 +89,10 @@ export interface Harness {
   version: string;
   command: string[];
   model: string;
+  /** Who serves the model, as declared with --provider. « not exposed » once a run is over otherwise. */
+  provider?: string;
+  /** How the answers came: in the envelope of `--output-format json`, or bare. */
+  format?: string;
   reportedModels?: string[];
 }
 export interface BatchRecord {
@@ -103,6 +107,7 @@ export interface BatchRecord {
   reason?: string;
   durationMs?: number;
   models?: string[];
+  format?: string;
   costUsd?: number | "not exposed";
   costBasis?: string;
   usage?: { input: number; output: number } | "not exposed";
@@ -126,7 +131,7 @@ export interface Batch {
   ids: string[];
   items: { criteriaId: string; id?: string; n?: number }[];
 }
-export type Judge = (call: { batch: Batch; prompt: string; root: string; env: Record<string, string> }) => { stdout: string; failure?: string };
+export type Judge = (call: { batch: Batch; prompt: string; root: string; env: Record<string, string> }) => { stdout: string; failure?: string; stderr?: string };
 /** Answers a model gave once, kept as they were: tests/fixtures/judgment-benchmark/answers.json. */
 export interface FrozenAnswers {
   metadata: {
@@ -161,6 +166,7 @@ export function scrub(text: string, root?: string, env?: Record<string, string |
 export function recordedCommand(command: string[], env?: Record<string, string | undefined>): string[];
 export function readAnswer(stdout: string): {
   models: string[];
+  format: "json envelope" | "bare answer";
   costUsd: number | "not exposed";
   costBasis?: string;
   usage: { input: number; output: number } | "not exposed";
@@ -186,6 +192,7 @@ export function runPass(opts: {
   parameters?: Record<string, string>;
   secondReading?: boolean;
   maxCost?: number;
+  assumedCost?: (usage: { input: number; output: number } | "not exposed") => number;
   env?: Record<string, string | undefined>;
   command?: string[];
   now?: () => Date;
