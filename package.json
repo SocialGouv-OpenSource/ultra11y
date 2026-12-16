@@ -32,6 +32,7 @@
   "files": [
     "scripts",
     "!scripts/judgment-*",
+    "!scripts/qualify.*",
     "src",
     "dist",
     "skills",

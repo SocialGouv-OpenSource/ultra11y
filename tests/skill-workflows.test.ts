@@ -247,3 +247,36 @@ describe("no doc still points at the removed action", () => {
     });
   }
 });
+
+// Issue #277: the cycle is the same in the skill, in CONTRIBUTING and in the workflows.
+describe("ci.md teaches how a version of ultra11y is qualified", () => {
+  const t = read("ci.md");
+  const root = join(REFS, "..", "..", "..");
+  const guide = readFileSync(join(root, "CONTRIBUTING.md"), "utf8");
+  it("goes through the same nine steps as CONTRIBUTING, in the same order", () => {
+    const steps = (text: string, from: string) => (text.slice(text.indexOf(from)).match(/^\d\. .+/gm) ?? []).slice(0, 9);
+    const [skill, contributing] = [steps(t, "### Qualifier une version"), steps(guide, "### When a verdict is wrong")];
+    const same: [RegExp, RegExp][] = [
+      [/reproduire/, /Reproduce/],
+      [/ajouter le cas/, /Add the case/],
+      [/échouer/, /red/],
+      [/corriger/, /Fix/],
+      [/tests déterministes/, /deterministic tests/],
+      [/impact/, /impact/],
+      [/campagne/, /campaign/],
+      [/comparer/, /Compare/],
+      [/release/, /release/],
+    ];
+    for (const [i, [fr, en]] of same.entries()) {
+      expect(skill[i], `step ${i + 1}`).toMatch(fr);
+      expect(contributing[i], `step ${i + 1}`).toMatch(en);
+    }
+  });
+  it("keeps repeated passes, paid runs and waivers out of an audit", () => {
+    expect(t).toMatch(/audit n’est jamais répété/);
+    expect(t).toMatch(/ne la lancez jamais sans l’accord explicite/);
+    expect(t).toMatch(/ne les écrivez jamais à sa\s+place/);
+    expect(t).toContain("scripts/qualify.mjs");
+    for (const f of ["SKILL.md", "references/full-audit.md"]) expect(readFileSync(join(REFS, "..", f), "utf8"), f).not.toMatch(/judgment-run|qualify\.mjs/);
+  });
+});

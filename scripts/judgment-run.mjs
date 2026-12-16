@@ -47,7 +47,7 @@ const walk = (dir) =>
     .map((e) => join(e.parentPath, e.name))
     .sort();
 /** One digest for a set of files, by relative path. */
-const digest = (dir) => sha256(walk(dir).map((f) => `${relative(dir, f).split(sep).join("/")} ${sha256(readFileSync(f))}\n`).join(""));
+export const digest = (dir) => sha256(walk(dir).map((f) => `${relative(dir, f).split(sep).join("/")} ${sha256(readFileSync(f))}\n`).join(""));
 
 // ---- the evidence --------------------------------------------------------------------------
 
@@ -378,7 +378,7 @@ function trialOf(items) {
 // ---- the run -------------------------------------------------------------------------------
 
 /** What identifies a run. Two runs are comparable when this is the same, bit for bit. */
-function configOf({ ref, units, plans, harness, parameters, secondReading }) {
+export function configOf({ ref, units, plans, harness, parameters, secondReading }) {
   const engine = readFileSync(join(REPO, "scripts", "ultra11y.mjs"));
   const standard = join(REPO, "src", "data", "standards");
   const skill = join(REPO, "skills", "ultra11y");
@@ -504,7 +504,7 @@ Without --execute, prints the plan and its estimated cost, and calls nothing.
   --max-cost <usd>                  stop calling once the harness reported this much, per pass
   --timeout <minutes>               per batch (default 30)
   --execute                         run it, and pay for it. Refused in CI`;
-const FROZEN = join(REPO, "tests", "fixtures", "judgment-benchmark", "answers.json");
+export const FROZEN = join(REPO, "tests", "fixtures", "judgment-benchmark", "answers.json");
 
 export function main(argv, { env = process.env, log = console.log, error = console.error } = {}) {
   const usage = (message) => (error(`${message}\n\n${USAGE}`), 2);

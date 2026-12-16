@@ -205,6 +205,7 @@ Un merge sur `main` ne publie rien. Une version se publie à la main : **Actions
 workflow → main**, ou `gh workflow run release.yml --ref main`. Le workflow rejoue tous les
 contrôles sur ce commit, puis semantic-release calcule la version selon les Conventional
 Commits : sans commit `feat:`, `fix:` ou cassant depuis la dernière version, il ne publie rien.
+Il refuse un commit qui n’est pas qualifié : voir « Qualifying a release » dans `CONTRIBUTING.md`.
 
 ## Données et licences
 

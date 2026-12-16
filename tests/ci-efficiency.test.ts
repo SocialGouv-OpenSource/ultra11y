@@ -85,7 +85,7 @@ describe("GitHub workflow economy", () => {
   it("runs every gate, unconditionally, before semantic-release", () => {
     const publish = stepIndex((s) => s.run?.includes("semantic-release") === true);
     expect(publish).toBe((release().steps ?? []).length - 1);
-    for (const gate of ["pnpm run typecheck", "pnpm run lint", "pnpm test", "pnpm run check:build"]) {
+    for (const gate of ['node scripts/qualify.mjs --commit "$GITHUB_SHA"', "pnpm run typecheck", "pnpm run lint", "pnpm test", "pnpm run check:build"]) {
       const at = stepIndex((s) => s.run?.includes(gate) === true);
       expect(at, gate).toBeGreaterThan(-1);
       expect(at, gate).toBeLessThan(publish);
@@ -94,6 +94,23 @@ describe("GitHub workflow economy", () => {
       expect(step.if, step.name ?? step.uses).toBeUndefined();
       expect((step as { "continue-on-error"?: boolean })["continue-on-error"], step.name ?? step.uses).toBeUndefined();
     }
+  });
+
+  // Issue #277: the release is blocked on the qualification of its own SHA; CI only reports it.
+  it("qualifies the released SHA, and lets CI report without blocking on a missing campaign", () => {
+    const runs = WORKFLOWS.flatMap((f) =>
+      Object.values(workflow(f).jobs).flatMap((j) => (j.steps ?? []).flatMap((s) => (s.run?.includes("qualify.mjs") ? [[f, s.run]] : []))),
+    );
+    expect(runs).toEqual([
+      ["ci.yml", "node scripts/qualify.mjs --advisory"],
+      ["release.yml", 'node scripts/qualify.mjs --commit "$GITHUB_SHA"'],
+    ]);
+    const steps = job("ci.yml", "build-test").steps ?? [];
+    const offline = steps.find((s) => s.run?.includes("qualify.mjs"));
+    expect([offline?.if, offline?.env]).toEqual([undefined, undefined]);
+    expect(steps.some((s) => s.run?.includes("test:coverage"))).toBe(true);
+    // The commit before, without which an erased result would not show.
+    expect(steps.find((s) => s.uses?.startsWith("actions/checkout@"))?.with?.["fetch-depth"]).toBe(2);
   });
 
   it("refuses to publish when main moved while the gates ran", () => {

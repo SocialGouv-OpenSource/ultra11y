@@ -49,7 +49,8 @@ import { buildCollection } from "../src/collection.js";
 import { pageDoc } from "../src/html-report.js";
 import { attributePages, derivePages, pageScopesFrom } from "../src/pages.js";
 import { pruneRefuted } from "../src/refute.js";
-import { packReportGroups, renderPackReport } from "../src/report.js";
+import { packReportGroups } from "../src/report.js";
+import { buildSecondReading } from "../src/second-reading.js";
 import { derivePackResults, type PackCriterionResult } from "../src/standards/derive.js";
 import { PAGES_DIR, readSnapshot, SNAPSHOT_VERSION, writeSnapshot } from "../src/snapshot.js";
 import { loadPack } from "../src/standards/index.js";
@@ -57,7 +58,6 @@ import { buildTickets } from "../src/tickets/grain.js";
 import { ALL_GRAINS } from "../src/tickets/types.js";
 import type { AuditResult } from "../src/types.js";
 import { withholdClosures } from "../src/verdict-support.js";
-import { buildConformityWorklist, buildWorklist, conformityClaimsFromAudit } from "../src/verify.js";
 
 const DIR = join(import.meta.dirname, "fixtures", "rgaa-golden");
 type Verdict = "C" | "NC" | "NA" | "manual";
@@ -121,9 +121,14 @@ function renderedRun(name: string): Run {
   return { shape: "rendered", audit: runAudit({ inputs: [join(RENDERED, `${name}-html`)] }), cwd: DIR };
 }
 
-/** Where the engine still disagrees with the ground truth: each entry names the ticket that will
- *  fix it, then the reason. Keys are `<page> <shape> <criterion> <verdict|evidence>` for the two
- *  golden pages and `<variant> <state> <criterion> <unproven-nc|cleared|open>` for the mini-site,
+/** A gap no ticket is to close: only the judge covers it, and only a campaign measures that
+ *  (« Qualifying a release » in CONTRIBUTING.md). */
+const UNPLANNED_11_13 =
+  "judge: the engine reports no non-conformity of 11.13 itself and no ticket plans a rule that would; it hands the field over as a subject or a candidate";
+
+/** Where the engine still disagrees with the ground truth: each entry names its owner, the ticket
+ *  that will fix it or « judge » when none is planned, then the reason.
+ *  Keys are `<page> <shape> <criterion> <verdict|evidence>` for the two golden pages and `<variant> <state> <criterion> <unproven-nc|cleared|open>` for the mini-site,
  *  `trap <case> <outcome>` and `chain <case>` for the trap catalogue.
  *  An entry that stops happening fails the last test below, so this list can only shrink. */
 const KNOWN_GAPS = new Map<string, string>([
@@ -140,12 +145,12 @@ const KNOWN_GAPS = new Map<string, string>([
       `b ${s} 12.8 open`,
       "#255: a positive tabindex is only a candidate: 12.8.1 asks for a coherent order, and its counter-example (the skip link) carries one too",
     ],
-    [`b ${s} 11.13 open`, "#270: the missing, invalid or wrong tokens are only candidates, left to the adjudicator"],
+    [`b ${s} 11.13 open`, UNPLANNED_11_13],
   ]),
   ["trap 7.1-command-with-vague-name left-open", "#249: only a subject for the judge: no rule questions the relevance of a name"],
-  ["trap 11.13-purpose-missing left-open", "#270: only a subject for the judge: no rule reports the missing token"],
-  ["trap 11.13-purpose-unknown-token left-open", "#270: only a candidate for the judge"],
-  ["trap 11.13-purpose-wrong-token left-open", "#270: only a subject for the judge: the value is valid for another field"],
+  ["trap 11.13-purpose-missing left-open", `${UNPLANNED_11_13} (the missing token)`],
+  ["trap 11.13-purpose-unknown-token left-open", `${UNPLANNED_11_13} (the unknown token)`],
+  ["trap 11.13-purpose-wrong-token left-open", `${UNPLANNED_11_13} (a token that is valid for another field)`],
   ["trap 12.8-positive-tabindex left-open", "#255: only a candidate for the judge, for the same reason"],
   ["trap 12.8-links-out-of-frame left-open", "#253: same captures: without a measured focus, the links are only handed to the judge"],
   ["trap 12.8-insertion-out-of-order left-open", "#255: the inserted result reaches the judge, whose question it is: no rule decides"],
@@ -157,7 +162,6 @@ const KNOWN_GAPS = new Map<string, string>([
     "trap 3.2-text-under-threshold defect-missed",
     "#264: the truth (#273, to review) counts the text of the three slides in every state; the engine charges the one this state draws and sets aside the two out of the frame (#252)",
   ],
-  ["chain second-reading-complete", "#278: only the non-conformities, and the conformities ruled by an agent, are submitted"],
 ]);
 
 /** The defects of the trap catalogue that the engine does not decide and hands over with their
@@ -333,13 +337,13 @@ describe("RGAA golden grids", () => {
       );
     };
     let results: TrapResult[];
+    const observedByScope: Record<string, Observation> = {};
     beforeAll(async () => {
-      const observed: Record<string, Observation> = {};
       for (const scope of new Set(catalogue.traps.flatMap((t) => t.scopes))) {
         const audit = auditOf(scope);
-        observed[scope] = observe(rgaa(audit), { worklist: buildAdjudicationWorklist(audit, { standard: "rgaa" }), criteria: pack.criteria });
+        observedByScope[scope] = observe(rgaa(audit), { worklist: buildAdjudicationWorklist(audit, { standard: "rgaa" }), criteria: pack.criteria });
       }
-      results = await evaluate(reference, catalogue, observed);
+      results = await evaluate(reference, catalogue, observedByScope);
     }, 60_000);
 
     const mandatory = (r: TrapResult) => catalogue.mandatory.includes(r.criterion);
@@ -348,6 +352,27 @@ describe("RGAA golden grids", () => {
     it("the engine makes none of the mistakes the catalogue forbids, and reports the five stable criteria itself", () => {
       const wrong = results.filter((r) => !RIGHT.has(r.outcome) && !(leftOpen(r) && !(r.expected === "NC" && mandatory(r))));
       expect(unexplained([...new Set(wrong.map((r) => `trap ${r.trap ?? `${r.scope} ${r.criterion}`} ${r.outcome}`))])).toEqual([]);
+    });
+
+    it("turns red on a false verdict, a wrong classification, a lost piece of evidence and a finding that is gone", async () => {
+      const unexpected = (list: TrapResult[]) =>
+        list
+          .filter((r) => !RIGHT.has(r.outcome))
+          .flatMap((r) => (KNOWN_GAPS.has(`trap ${r.trap ?? `${r.scope} ${r.criterion}`} ${r.outcome}`) ? [] : [`${r.criterion} ${r.outcome}`]));
+      const [scope, criterion] = ["b/accueil", "6.2"];
+      const here = observedByScope[scope]!;
+      const right = here[criterion]!;
+      expect(right.status).toBe("NC");
+      const told = async (change: Partial<typeof right>) =>
+        unexpected(await evaluate(reference, catalogue, { [scope]: { ...here, [criterion]: { ...right, ...change } } })).filter((x) =>
+          x.startsWith(`${criterion} `),
+        );
+      expect(await told({})).toEqual([]);
+      expect(await told({ status: "C", findings: [] })).toContain("6.2 defect-missed");
+      expect(await told({ findings: right.findings.map((f) => ({ ...f, tests: ["6.2.9"] })) })).toContain("6.2 wrong-attribution");
+      expect(await told({ findings: [] })).toContain("6.2 evidence-missing");
+      // The finding disappears and the criterion opens again: the judge may be handed a case, not this one.
+      expect(await told({ status: "manual", findings: [] })).toContain("6.2 left-open");
     });
 
     it("what it hands to the judge is exactly this: the subject is in the evidence, the verdict is not given", () => {
@@ -508,11 +533,8 @@ describe("RGAA golden grids", () => {
     };
     function secondReading() {
       const audit = auditOf("b/accueil");
-      const items = [
-        ...buildWorklist(renderPackReport(audit, pack), "rgaa", 9999),
-        ...buildConformityWorklist(conformityClaimsFromAudit(audit, "rgaa"), 0, 9999),
-      ];
-      return { audit, submitted: new Set(items.map((i) => i.criteriaId)) };
+      const { entries } = buildSecondReading(audit, { standard: "rgaa" }).file;
+      return { audit, submitted: new Set(entries.map((e) => e.criterion)) };
     }
 
     it("has a check for every case of the chain", () => {
@@ -526,11 +548,12 @@ describe("RGAA golden grids", () => {
       });
   });
 
-  it("every known gap names the ticket that will fix it", () => {
-    for (const [gap, why] of KNOWN_GAPS) expect(why, gap).toMatch(/^#\d+: ./);
+  it("every known gap names its owner: the ticket that will fix it, or the judge when none is planned", () => {
+    for (const [gap, why] of KNOWN_GAPS) expect(why, gap).toMatch(/^(#\d+|judge): .{20,}/);
     const { traps, chain } = loadCatalogue(loadReference());
     for (const { id, tickets } of [...traps, ...chain])
-      for (const [gap, why] of KNOWN_GAPS) if (gap.split(" ")[1] === id) expect(tickets, gap).toContain(why.slice(0, why.indexOf(":")));
+      for (const [gap, why] of KNOWN_GAPS)
+        if (gap.split(" ")[1] === id && !why.startsWith("judge")) expect(tickets, gap).toContain(why.slice(0, why.indexOf(":")));
   });
 
   it("no known gap is listed that no longer happens (the ratchet only tightens)", () => {

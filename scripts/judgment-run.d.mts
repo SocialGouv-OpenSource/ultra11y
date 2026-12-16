@@ -186,4 +186,15 @@ export function runPass(opts: {
   command?: string[];
   now?: () => Date;
 }): RunManifest;
+export function digest(dir: string): string;
+/** The answers of an open-weights model, frozen: no model is called to replay them. */
+export const FROZEN: string;
+export function configOf(opts: {
+  ref: Reference;
+  units: string[];
+  plans: Record<string, Plan>;
+  harness: Harness;
+  parameters: Record<string, string>;
+  secondReading: boolean;
+}): RunConfig;
 export function main(argv: string[], io?: { env?: Record<string, string | undefined>; log?: (s: string) => void; error?: (s: string) => void }): number;

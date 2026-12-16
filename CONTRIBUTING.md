@@ -42,7 +42,7 @@ frozen with it.
   only seals a change of the truth, as a new revision. Do it in a pull request of its own, never in
   the one that fixes the engine: an expected verdict does not move to make a test pass.
 - A truth rests on the official test it cites, never on what the engine said. When the engine
-  disagrees, the truth stays and `KNOWN_GAPS` (`tests/rgaa-golden.test.ts`) names the ticket; an
+  disagrees, the truth stays and `KNOWN_GAPS` (`tests/rgaa-golden.test.ts`) names its owner; an
   entry that no longer happens fails until it is removed.
 - Entries are `pending-human-review` until a person has checked them. A review is recorded as
   `{ "reviewedBy", "date", "revision" }` on the entry or on the whole truth file.
@@ -104,12 +104,118 @@ node scripts/judgment-eval.mjs <dir>/pass-1 <dir>/pass-2 … [--reference <run d
   not a measure of that model. Never write or correct one by hand: the wrong answers of the tests
   are derived from them by code (`tests/judgment-benchmark.test.ts`).
 
+### Qualifying a release
+
+`scripts/qualify.mjs` answers for one commit: may it be released? It calls no model. The Release
+workflow runs it on the very SHA it publishes, before anything else, and stops when it says no. CI
+runs it with `--advisory`: a pull request never fails for lack of a campaign, it is told that the
+next release needs one. Nothing starts a release, or a campaign, by itself.
+
+**As of its first entry, the repository is not qualified**: no real campaign has run. The next
+release is blocked until a campaign passes, or a named person records a waiver.
+
+`qualification.json` is the record: what was qualified, when, by whom, why. Entries are added, never
+edited nor removed, failed campaigns included; CI and the release compare it with the main line. It
+keeps the hashes of seven groups, and one that moved makes the qualification stale:
+
+| Group | What is hashed |
+|---|---|
+| engine | the published bundle and `dist/` (the version number apart); the prompts it writes are in it |
+| pack | `src/data/` |
+| skill | `skills/`, the prompt templates |
+| harness | the hooks and plugins, the runner, the evaluator, the frozen answers |
+| model | `configuration` in the record: the harness and the model ultra11y is qualified with |
+| corpus | the pages and captures of the frozen reference |
+| truth | its grids and traps |
+
+The answer is one of five:
+
+- `required-missing`: something moved, and nobody ran the campaign nor explained why none is needed.
+- `not-required`: the change is **shown** to reach nothing the judge reads. `--no-campaign` checks it:
+  every prompt of the reference and the replay of the frozen answers, down to the figures, must be
+  what they were when the last state was qualified. Otherwise it is refused, and it always is for the
+  model, the corpus and the truth. The replay reads the engine, not the prose of the skill, which the
+  runner does not hand to the judge: say in the reason why a change of it is without effect.
+- `required-passed`, `failed`: the thresholds below.
+- `not-comparable`: the campaign holds, but another model, harness, parameter, evidence or truth than
+  the reference forbids to conclude on a regression. It is no failure, and it does not ship either.
+
+The thresholds apply pass by pass, never to a mean:
+
+- At least 3 complete passes of one configuration.
+- The second reading answers for every status and every finding of the first draft: one left out,
+  read in another state or not judged is a failure.
+- No unjustified conformity, in any pass.
+- No unjustified « not applicable » the reference did not have, in any pass.
+- No mistake repeated over two passes or more that no pass of the reference made. A defect that goes
+  back to « to assess » is such a mistake. Each one is said to come from the judgement, or from the
+  evidence or instructions it was handed.
+- No wrong answer the second reading or the trial brought, repeated over two passes or more, whatever
+  else they corrected.
+- A unit left out of the campaign receives what it received in the reference.
+
+False positives, missed, misclassified and open defects are counted apart, against the reference, and
+what remains is listed as a known limit. What a single pass lost, and a known mistake seen in more
+passes than before, are named, to be looked into: say in the reason what you made of them. A
+failure stays: running the campaign again on the same state does not erase an unjustified conformity
+or a regression. The first campaign has no reference: it is held to the truth alone.
+
+```sh
+# 1. the paid runs, by hand, never in CI: see above for the price and the precautions.
+node scripts/judgment-run.mjs … --out <dir> --execute
+# 2. declare "configuration": { "harness": …, "model": … } in qualification.json, as the runs name them
+# 3. read the report, then record the runs: they must be of this very checkout
+node scripts/judgment-eval.mjs <dir>/pass-1 <dir>/pass-2 <dir>/pass-3
+node scripts/qualify.mjs --campaign <dir>/pass-1 <dir>/pass-2 <dir>/pass-3 \
+  --by "<who>" --reason "<what the report shows>" --raw "<where the outputs are kept>"
+# or, when nothing the judge reads moved
+node scripts/qualify.mjs --no-campaign --by "<who>" --reason "<why>"
+# or the decision of a person
+node scripts/qualify.mjs --waive --by "<who>" --reason "<why>"
+# 4. commit qualification.json, alone or with the change, then ask again
+node scripts/qualify.mjs
+```
+
+- **The raw outputs stay out of the repository.** Keep the run directories whole, `raw/` included,
+  where the maintainers can read them later; the entry says where, with the sha256 of each.
+- **A change of the truth costs no model.** Commit it as a new revision, then record the same runs
+  again: with `--reference <run dir>`, once per run, the passes of the last qualified campaign are
+  read against the new truth too. It only works if nothing else moved.
+- **Another model, harness or corpus** has no comparable reference. Either run the last qualified
+  engine again under the new conditions and give those runs with `--reference`, or let a person
+  accept the campaign as the new reference with `--waive`.
+- **A waiver** names a person and a reason, covers the state it was given for and what was known
+  then. It never covers an unjustified conformity or a confirmed regression, and one given without a
+  campaign is no base for the next release.
+- **Part of the reference** (`--units`) can be enough for a change that reaches nothing else: the
+  other units must receive the same prompts. The first campaign covers it all.
+- The figures qualify ultra11y with one configuration. They rank no model and no provider.
+
+### When a verdict is wrong
+
+1. **Reproduce** it on the current engine, on a synthetic page.
+2. **Add the case**: the fixture, its capture, the expected verdict and its counter-example in the
+   trap catalogue, under the ticket, in a new revision. It is permanent: a case that leaves the truth
+   turns CI red unless a revision names it and says why.
+3. **See the test red**, and list the gap in `KNOWN_GAPS` with its owner if the fix comes later.
+4. **Fix.** The line of `KNOWN_GAPS` goes; the finding must be charged, not gone.
+5. **Run the deterministic tests.**
+6. **Analyse the impact**: `node scripts/qualify.mjs` says what moved. Does it reach the judgement, or
+   the evidence it receives?
+7. **Run a campaign** if it does, over the scope it reaches, and write down why if it does not.
+8. **Compare** with the reference, pass by pass, each stage apart.
+9. **Check the release**: the Release workflow asks again, on its own commit.
+
+A ticket on a wrong verdict closes with the case and the test that failed without the fix.
+
 ## PR checklist
 
 - [ ] Tests added; `pnpm test`, `pnpm typecheck`, `pnpm lint` green.
 - [ ] `pnpm run check:build` green (bundle reproducible).
 - [ ] Every user-visible output speaks RGAA first; WCAG only as the mapping.
-- [ ] A confirmed verdict error fixed here has its case in the trap catalogue.
+- [ ] A confirmed verdict error fixed here has its case in the trap catalogue, and a test seen red.
+- [ ] A change of the engine, the pack, the prompts, the skill, the harness or the model says what it
+      does to the judgement (« Qualifying a release »).
 - [ ] One conventional commit; no unrelated changes.
 
 

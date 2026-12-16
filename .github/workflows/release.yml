@@ -70,6 +70,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # May this very commit ship (#277)? A campaign passed on this engine, pack, skill, harness,
+      # model, corpus and truth, or the record says who decided otherwise. It calls no model.
+      - name: Refuse a commit that is not qualified
+        run: node scripts/qualify.mjs --commit "$GITHUB_SHA"
+
       # The dispatched SHA carries no proof that CI passed on it, so the gates run here, always.
       - name: Gate the release — typecheck / lint / test / reproducible bundles
         run: |
