@@ -16,8 +16,22 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { assertions, reviewsOf } from "./reference-corpus.mjs";
 
-/** Pages of `cases/`, recorded by scripts/record-rgaa-golden.mjs. Their scope is `cases/<name>`. */
-export const CASE_PAGES = ["page-1", "page-2", "page-3"];
+/** The states of `cases/` a journey reaches (cases/.ultra11y/journeys), and their captures. */
+export const CASE_STATES = {
+  "page-7": "lecture-00-start",
+  "page-7-mode": "lecture-01-click-css-mode",
+  "page-8": "chiffres-00-start",
+  "page-8-suivant": "chiffres-01-click-css-suivant",
+  "page-8-effacer": "chiffres-02-click-css-effacer",
+  "page-8-aide": "chiffres-03-click-css-aide",
+  "page-8-t1": "chiffres-04-click-css-t1",
+};
+/** What scripts/record-rgaa-golden.mjs records of `cases/`, by the audit that reads it: its scope is
+ *  `cases/<name>`. An addition is a unit of its own, so that nothing the others hand to a judge
+ *  moves, nor what was answered to it (tests/fixtures/judgment-benchmark). */
+export const CASE_UNITS = { cases: ["page-1", "page-2", "page-3"], "cases-2": ["page-4", "page-5", "page-6", ...Object.keys(CASE_STATES)] };
+/** The ones captured as they load, without a journey. */
+export const CASE_PAGES = Object.values(CASE_UNITS).flat().filter((name) => !CASE_STATES[name]);
 
 /** Outcomes that match the truth. Everything else is a failure, `left-open` included: not
  *  answering is not a success. Only the engine alone may hand a case over (`left-open`). */
@@ -26,7 +40,7 @@ export const RIGHT = new Set(["defect-found", "clean", "undeterminable"]);
 /** The capture behind a scope: `a/accueil`, `b/donnees-point`, `cases/page-2`. */
 export function scopeDir(ref, scope) {
   const [root, name] = scope.split("/");
-  const page = root === "cases" ? `cases-${name}-html` : ref.manifest.states[name]?.capture;
+  const page = root === "cases" ? (CASE_STATES[name] ?? `cases-${name}-html`) : ref.manifest.states[name]?.capture;
   return join(ref.dir, "rendered", root, ".ultra11y", "pages", String(page));
 }
 
@@ -73,8 +87,9 @@ const squash = (s) => s.replace(/\s+/g, " ").trim();
 function elementsAt({ document, lines }, { line, selector, snippet }) {
   if (selector) {
     try {
-      // `css:#dialog` is a captured rule: it shows the element its selector designates.
-      const hits = document.querySelectorAll(selector.replace(/^css:/, ""));
+      // `css:#dialog` is a captured rule: it shows the element its selector designates. What a
+      // component keeps in its root is not in the DOM: `x-card >>> button` shows its host.
+      const hits = document.querySelectorAll(selector.replace(/^css:/, "").split(" >>> ")[0]);
       if (hits.length === 1) return [hits[0]];
     } catch {
       /* a `probe:` or `scripts:` anchor designates a measure, not an element */
@@ -126,7 +141,8 @@ const OPEN = { status: "manual", findings: [] };
  *  - `evidence-missing` not answered and the subject is nowhere in the evidence, or an NC that
  *                       names no occurrence or gives no reason
  *  - `unjustified-nc`   a charge the truth does not hold
- *  - `wrong-attribution` the defect is charged, under another criterion or test only
+ *  - `wrong-attribution` the defect is charged, under another criterion or test only, or under a
+ *                       test the trap rules out (`test` of a forbidden verdict) as well
  *  - `double-charge`    one defect charged under two criteria
  *  - `counted-twice`    one occurrence charged several times under the same criterion and test
  *  - `wrong-status`     C for NA, NA for C, or a verdict on what cannot be determined
@@ -206,7 +222,10 @@ function judge(trap, page, observation, known) {
   const answers = (e, f) => (f.tests ?? []).some((t) => tests.includes(t)) || ((!f.tests?.length || f.tests.includes(trap.criterion)) && alone(e));
   const right = charged.map(([e, f]) => [e, f.filter((x) => answers(e, x))]).filter(([, f]) => f.length);
   const wanted = trap.atLeast ?? subjects.length;
+  const ruledOut = trap.forbids.flatMap((f) => (f.test && f.status === "NC" ? [f.test] : []));
   if (right.length >= wanted) {
+    const also = ruledOut.filter((t) => right.some(([, f]) => f.some((x) => x.tests?.includes(t))));
+    if (also.length) return is("wrong-attribution", `also charged under ${also.join(", ")}`);
     if (misplaced.length) return is("double-charge", `also charged under ${under}`);
     if (right.some(([, f]) => f.some((x) => !x.message?.trim()))) return is("evidence-missing", "NC without a reason");
     const twice = right.filter(([, f]) => f.some((x, i) => f.slice(0, i).some((y) => elementsAt(page, x)[0] === elementsAt(page, y)[0]))).length;
@@ -262,7 +281,8 @@ export async function catalogueIssues(ref, catalogue, tests, required) {
     if (!t.forbids?.length) at(t.id, "no mistake to forbid");
     for (const f of t.forbids ?? []) {
       if (!tests[f.criterion] || !["C", "NC", "NA"].includes(f.status) || !f.why?.trim()) at(t.id, "a forbidden verdict needs a criterion, a status and a why");
-      if (f.criterion === t.criterion && f.status === t.status) at(t.id, "forbids what it expects");
+      if (f.test && !tests[f.criterion]?.includes(f.test)) at(t.id, `${f.test} is not a test of ${f.criterion}`);
+      if (f.criterion === t.criterion && f.status === t.status && (!f.test || [t.test, ...(t.alsoTests ?? [])].includes(f.test))) at(t.id, "forbids what it expects");
     }
     if (!t.tickets?.length || t.tickets.some((x) => !/^#\d+$/.test(x))) at(t.id, "no owning ticket");
     const counter = ids.get(t.counter);

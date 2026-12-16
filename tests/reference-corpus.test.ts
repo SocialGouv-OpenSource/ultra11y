@@ -19,7 +19,7 @@ import {
   truthFiles,
   truthIssues,
 } from "../scripts/reference-corpus.mjs";
-import { CASE_PAGES } from "../scripts/trap-catalogue.mjs";
+import { CASE_PAGES, CASE_STATES, CASE_UNITS, scopeDir } from "../scripts/trap-catalogue.mjs";
 import { validateJourney } from "../src/journey.js";
 import { evidenceId, type SnapshotManifest, sha256 } from "../src/snapshot.js";
 import { loadPack } from "../src/standards/index.js";
@@ -59,7 +59,7 @@ describe("the reference corpus", () => {
     const dirs = ["", "cases", "a", "b"]
       .map((v) => join(REFERENCE_DIR, "rendered", v, ".ultra11y", "pages"))
       .flatMap((d) => readdirSync(d).map((id) => join(d, id)));
-    expect(dirs).toHaveLength(2 + CASE_PAGES.length + 2 * Object.keys(reference.manifest.states).length);
+    expect(dirs).toHaveLength(2 + CASE_PAGES.length + Object.keys(CASE_STATES).length + 2 * Object.keys(reference.manifest.states).length);
     for (const dir of dirs) {
       const m = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as SnapshotManifest;
       expect(m.evidence, dir).toBe(evidenceId(m));
@@ -144,6 +144,23 @@ describe("the reference corpus", () => {
       expect(ok, s.journey).toBe(true);
       expect(journey!.steps.length, state).toBeGreaterThanOrEqual(s.step);
     }
+  });
+
+  it("holds the states of the added pages to the journeys that reach them, and reads each page in one unit", () => {
+    const journeys = join(REFERENCE_DIR, "cases", ".ultra11y", "journeys");
+    const reached = readdirSync(journeys).flatMap((f) => {
+      const { ok, journey } = validateJourney(JSON.parse(readFileSync(join(journeys, f), "utf8")));
+      expect(ok, f).toBe(true);
+      return [0, ...journey!.steps.map((_, i) => i + 1)].map((step) => `${journey!.name}#${step}`);
+    });
+    const captured = Object.keys(CASE_STATES).map((name) => {
+      const meta = JSON.parse(readFileSync(join(scopeDir(reference, `cases/${name}`), "meta.json"), "utf8"));
+      return `${meta.journey.name}#${meta.journey.step}`;
+    });
+    expect(captured.sort()).toEqual(reached.sort());
+    const names = Object.values(CASE_UNITS).flat();
+    expect(new Set(names).size).toBe(names.length);
+    expect(names.sort()).toEqual([...CASE_PAGES, ...Object.keys(CASE_STATES)].sort());
   });
 });
 

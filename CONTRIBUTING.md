@@ -32,8 +32,8 @@ DINUM publishes a change, and update `checkedOn` with the source.
 ## The frozen RGAA reference
 
 `tests/fixtures/rgaa-golden/` is what the engine is measured against: two golden pages, an offline
-mini-site in two variants (`site/`), its journeys, the few pages the trap catalogue adds (`cases/`),
-the browser captures of each state (`rendered/`) and the expected verdicts (`truth/`, `*.expected.json`). `reference.json` holds the sha256 of every
+mini-site in two variants (`site/`), its journeys, the few pages the trap catalogue adds (`cases/`,
+with the journeys that reach their states), the browser captures of each state (`rendered/`) and the expected verdicts (`truth/`, `*.expected.json`). `reference.json` holds the sha256 of every
 file, the recording parameters and the numbered revisions; the application of the full-audit run is
 frozen with it.
 
@@ -41,6 +41,7 @@ frozen with it.
 - `node scripts/record-rgaa-golden.mjs pages|cases|site|seal --change "…"` records captures again, or
   only seals a change of the truth, as a new revision. Do it in a pull request of its own, never in
   the one that fixes the engine: an expected verdict does not move to make a test pass.
+  `cases --only page-4,page-7` records new pages without touching the captures already frozen.
 - A truth rests on the official test it cites, never on what the engine said. When the engine
   disagrees, the truth stays and `KNOWN_GAPS` (`tests/rgaa-golden.test.ts`) names its owner; an
   entry that no longer happens fails until it is removed.
@@ -83,6 +84,8 @@ charged elsewhere, charged or counted twice, or invented, from evidence that is 
 
 - **A confirmed error adds a case.** Point at a case of the mini-site (`ref`) when it has one, add a
   page to `cases/` otherwise, name a counter-example of the opposite verdict, and seal a revision.
+  A new page goes to a unit of its own in `CASE_UNITS` (`scripts/trap-catalogue.mjs`), or to the last
+  one that has no frozen answer: added to `cases`, it would change the prompts those answers are about.
 - See it fail on the current engine first. The gap goes to `KNOWN_GAPS` as `trap <case> <outcome>`,
   with its ticket; the pull request that fixes it removes the line.
 - A defect that the engine only hands to the judge, with its subject, is listed in `HANDED_OVER`. The

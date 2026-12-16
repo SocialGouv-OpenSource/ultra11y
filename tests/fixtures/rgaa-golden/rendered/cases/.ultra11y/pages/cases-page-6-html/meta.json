@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "id": "cases-page-6-html",
+  "name": "Horaires — Bibliothèque des Ormes",
+  "url": "http://villeneuve.test/cases/page-6.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T08:08:16.403Z",
+  "runner": "scan",
+  "doctype": "<!DOCTYPE html>",
+  "notes": "source sha256 d106e38117e4e434a0b18e8ba4e1aaa4b5b89dc41f792a4616fa50b069df9565"
+}

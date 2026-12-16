@@ -1,0 +1,64 @@
+{
+  "evidence": "sha256:881cd24adbbb2ff655627486d7ff2eb0babadf2b31bc61671674b9721679e9d2",
+  "v": 1,
+  "page": "lecture-01-click-css-mode",
+  "url": "http://villeneuve.test/cases/page-7.html",
+  "journey": {
+    "name": "lecture",
+    "step": 1,
+    "action": "click",
+    "keyboard": false
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T08:07:19.536Z",
+  "runner": "journey",
+  "artefacts": {
+    "meta.json": {
+      "sha256": "5b70f70d37993d48612cd90bbe55f318bc0533ab526316681a9ff23853177d87",
+      "bytes": 407
+    },
+    "dom.html": {
+      "sha256": "98823d4665dd21cdcb8cca642170e2a312f979482f2aca50cd124731b1f1d061",
+      "bytes": 1129
+    },
+    "styles.json": {
+      "sha256": "6e5dfd4b888b38de1ce9d632636ca4a532f9f344e4e0b8d19b889dd299fd598a",
+      "bytes": 29091
+    },
+    "boxes.json": {
+      "sha256": "08135728ab464bd1fb37af87283623dceafaa51e7c17dd78ac616be2be4e3ce7",
+      "bytes": 1221
+    },
+    "axtree.json": {
+      "sha256": "3e63557fdffcd39f44ef07ce393777df19c9e2c382ca4f29e1fef99329c81ad5",
+      "bytes": 1588
+    },
+    "sr.json": {
+      "sha256": "42103cd0e68dea5e4bd4d28ef6344bc818dca5175e1431fad01e75f7ad3ecc26",
+      "bytes": 1631
+    },
+    "media.json": {
+      "sha256": "b8f390e6e52a3aebfd35e2f64415c3b5b385c5011ecd08b6fd94969d4f21ce58",
+      "bytes": 116
+    },
+    "css.json": {
+      "sha256": "dac932402c1a4c4cefe4e7c20eebfe315d519fa4e25edea1c4da6e4a48353e2f",
+      "bytes": 5191
+    },
+    "probes.json": {
+      "sha256": "1eb88aadea606422f3c4a71e92fa95e379a53e4101e636a2b2d7d6feafa825a6",
+      "bytes": 1010
+    },
+    "axe.json": {
+      "sha256": "b4ff5c765e6da519053133391cf182ce3d91daa8fd9e2f190b58af9b821b6ab2",
+      "bytes": 98
+    },
+    "scripts.json": {
+      "sha256": "00f8216164b0c72787e9b6b3e3a64d621875cd6280a1b0e4781866baf222c6c2",
+      "bytes": 940
+    }
+  }
+}

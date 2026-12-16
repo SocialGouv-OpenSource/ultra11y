@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "id": "cases-page-5-html",
+  "name": "Le potager en carrés — Bibliothèque des Ormes",
+  "url": "http://villeneuve.test/cases/page-5.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T07:49:13.699Z",
+  "runner": "scan",
+  "doctype": "<!DOCTYPE html>",
+  "notes": "source sha256 9f9474b90fa0c8f612606f554e0dd7e1f0487828ef59d3f5899eeddf1572557c"
+}

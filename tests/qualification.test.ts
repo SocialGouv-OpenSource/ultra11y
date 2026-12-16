@@ -641,7 +641,7 @@ describe("the repository", () => {
     expect(text).toMatch(/^Qualification: failed\./);
     const [, made] = readRecord(root).entries as [Entry, Extract<Entry, { kind: "campaign" }>];
     expect(made.campaign).toMatchObject({ raw: "Nowhere: a test.", passes: [{ name: "pass-1", sha256: expect.stringMatching(/^[0-9a-f]{64}$/) }] });
-    expect(Object.keys(made.campaign.omitted!)).toEqual(["a", "b", "town-1", "town-2"]);
+    expect(Object.keys(made.campaign.omitted!)).toEqual(["a", "b", "cases-2", "town-1", "town-2"]);
     expect(made.trace).toEqual(await traceOf());
     expect(offlineIssues(root)).toEqual([]);
   }, 240_000);

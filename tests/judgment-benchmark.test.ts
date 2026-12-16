@@ -453,7 +453,7 @@ describe("the second reading", () => {
     const skipped = await judgeOf(run);
     expect((await evaluateRuns(truth, [run])).groups[0]).toMatchObject({ incomplete: [], partialReadings: ["p"] });
     expect(skipped.judge).toMatchObject({ status: "partial", notJudged: [{ unit: "b", criterion: "8.7", issues: ["no decision"] }] });
-    expect(render(await evaluateRuns(truth, [run]))).toMatch(/Second reading, PARTIAL: 9\/10 [\s\S]*\n- Not judged: b 8\.7\n/);
+    expect(render(await evaluateRuns(truth, [run]))).toMatch(/Second reading, PARTIAL: 11\/12 [\s\S]*\n- Not judged: b 8\.7\n/);
     delete run.units.a!.judge;
     run.units.b!.judge = decided(reading("undecided"));
     expect((await judgeOf(run)).judge).toMatchObject({ status: "partial", absent: [{ unit: "a", reason: "no judge.json" }], notJudged: [] });

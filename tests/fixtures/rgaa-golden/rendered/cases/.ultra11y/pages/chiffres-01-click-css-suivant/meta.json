@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "chiffres-01-click-css-suivant",
+  "name": "chiffres — 1. click css #suivant",
+  "url": "http://villeneuve.test/cases/page-8.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T08:06:59.756Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "chiffres",
+    "step": 1,
+    "action": "click",
+    "keyboard": false
+  }
+}

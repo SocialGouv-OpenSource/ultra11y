@@ -91,6 +91,7 @@ const TOPICS = [
   "generic correction",
   "one component, several occurrences and criteria",
   "second reading of the first verdicts",
+  "state never opened",
 ];
 const issuesOf = (c: Catalogue) => catalogueIssues(reference, c, TESTS, REQUIRED);
 
@@ -135,6 +136,9 @@ describe("the trap catalogue", () => {
     expect(await changed(id, { test: "8.9.7" })).toEqual([`${id}: 8.9.7 is not a test of 8.9`]);
     expect(await changed(id, { tickets: [] })).toEqual([`${id}: no owning ticket`]);
     expect(await changed(id, { forbids: [] })).toEqual([`${id}: no mistake to forbid`]);
+    const forbid = (test: string) => changed(id, { forbids: [{ criterion: "8.9", status: "NC", test, why: "Another test." }] });
+    expect(await forbid("8.9.7")).toEqual([`${id}: 8.9.7 is not a test of 8.9`]);
+    expect(await forbid("8.9.1")).toEqual([`${id}: forbids what it expects`]);
     expect(await changed(id, { counter: "8.6-title-states-the-query" })).toEqual([`${id}: 8.6-title-states-the-query is not a counter-example`]);
   }, 30_000);
 });
@@ -230,6 +234,27 @@ describe("the comparator", () => {
       out["b/accueil"]!["1.3"]!.findings[0]!.tests = ["1.3.9"];
     });
     expect(failures(results).map((r) => [r.trap, r.scope, r.outcome])).toEqual([["1.3-alt-is-a-file-name", "b/accueil", "wrong-attribution"]]);
+  });
+
+  it("fails one defect charged under several tests that exclude each other", async () => {
+    const charged = (tests: string[]) =>
+      outcomes((out) => {
+        const under = out["cases/page-4"]!["3.2"]!.findings.filter((f) => f.tests!.includes("3.2.1") || f.tests!.includes("3.2.4"));
+        for (const f of under) f.tests = tests;
+      }).then((all) => failures(all).map((r) => [r.trap, r.outcome, r.detail]));
+    expect(await charged(["3.2.1", "3.2.2", "3.2.3", "3.2.4"])).toEqual([
+      ["3.2-regular-text-fails-one-test", "wrong-attribution", "also charged under 3.2.2, 3.2.4, 3.2.3"],
+      ["3.2-large-bold-text-fails-one-test", "wrong-attribution", "also charged under 3.2.1, 3.2.3, 3.2.2"],
+    ]);
+  });
+
+  it("reads what a component keeps in its root as its host, the only part the document shows", async () => {
+    const results = await outcomes((out) => {
+      const { findings } = out["cases/page-6"]!["10.7"]!;
+      const host = findings.find((f) => f.message.includes("component"))!;
+      Object.assign(host, { selector: "avis-page >>> button", snippet: '<button type="button">' });
+    });
+    expect(failures(results)).toEqual([]);
   });
 
   it("needs the test where one element has two defects of the criterion, and the criterion is enough where it has one", async () => {

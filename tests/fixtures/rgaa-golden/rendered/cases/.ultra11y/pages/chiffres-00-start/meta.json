@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "chiffres-00-start",
+  "name": "chiffres — 0. goto page-8.html",
+  "url": "http://villeneuve.test/cases/page-8.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T08:06:55.446Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "chiffres",
+    "step": 0,
+    "action": "goto",
+    "keyboard": false
+  }
+}

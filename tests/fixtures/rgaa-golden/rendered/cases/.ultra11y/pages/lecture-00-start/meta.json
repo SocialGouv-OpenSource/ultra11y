@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "lecture-00-start",
+  "name": "lecture — 0. goto page-7.html",
+  "url": "http://villeneuve.test/cases/page-7.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T08:07:15.837Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "lecture",
+    "step": 0,
+    "action": "goto",
+    "keyboard": false
+  }
+}

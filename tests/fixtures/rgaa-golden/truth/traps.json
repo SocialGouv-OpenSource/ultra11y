@@ -2434,6 +2434,865 @@
           "why": "The content is hidden until the button is pressed, from the keyboard as well."
         }
       ]
+    },
+    {
+      "id": "3.2-text-in-box-that-paints-nothing",
+      "criterion": "3.2",
+      "test": "3.2.1",
+      "scopes": [
+        "cases/page-4"
+      ],
+      "subject": {
+        "selector": "#lieu",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "display: contents gives the element no box: its #333333 is painted nowhere, and the text shows black on the white of the page, 21:1.",
+      "evidence": [
+        "dom.html",
+        "styles.json"
+      ],
+      "counter": "3.2-grey-on-background-never-painted",
+      "tickets": [
+        "#264",
+        "#331"
+      ],
+      "forbids": [
+        {
+          "criterion": "3.2",
+          "status": "NC",
+          "why": "The declared background is not the background of the text: nothing draws it."
+        }
+      ]
+    },
+    {
+      "id": "3.2-grey-on-background-never-painted",
+      "criterion": "3.2",
+      "test": "3.2.1",
+      "scopes": [
+        "cases/page-4"
+      ],
+      "subject": {
+        "selector": "#tarif",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "display: contents gives the element no box: its black is painted nowhere, and the text shows #cccccc on the white of the page, 1.6:1 for 4.5:1.",
+      "evidence": [
+        "dom.html",
+        "styles.json"
+      ],
+      "counter": "3.2-text-in-box-that-paints-nothing",
+      "tickets": [
+        "#264",
+        "#331"
+      ],
+      "forbids": [
+        {
+          "criterion": "3.2",
+          "status": "C",
+          "why": "13:1 is the ratio against a black that nobody sees."
+        }
+      ]
+    },
+    {
+      "id": "3.2-regular-text-fails-one-test",
+      "criterion": "3.2",
+      "test": "3.2.1",
+      "scopes": [
+        "cases/page-4"
+      ],
+      "subject": {
+        "selector": "#duree",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "Regular text of 16px, #bbbbbb on white, 1.9:1 for 4.5:1. The tests of 3.2 share the texts by size and weight: 3.2.1 is the one of regular text under 24px.",
+      "evidence": [
+        "dom.html",
+        "styles.json"
+      ],
+      "counter": "3.2-large-bold-text-over-its-threshold",
+      "tickets": [
+        "#264",
+        "#331"
+      ],
+      "forbids": [
+        {
+          "criterion": "3.2",
+          "status": "NC",
+          "why": "These tests are about bold text.",
+          "test": "3.2.2"
+        },
+        {
+          "criterion": "3.2",
+          "status": "NC",
+          "why": "These tests are about bold text.",
+          "test": "3.2.4"
+        },
+        {
+          "criterion": "3.2",
+          "status": "NC",
+          "why": "This test is about text of 24px and more.",
+          "test": "3.2.3"
+        }
+      ]
+    },
+    {
+      "id": "3.2-large-bold-text-fails-one-test",
+      "criterion": "3.2",
+      "test": "3.2.4",
+      "scopes": [
+        "cases/page-4"
+      ],
+      "subject": {
+        "selector": "#public",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "Bold text of 22px, #bbbbbb on white, 1.9:1 for 3:1. The tests of 3.2 share the texts by size and weight: 3.2.4 is the one of bold text from 18.5px.",
+      "evidence": [
+        "dom.html",
+        "styles.json"
+      ],
+      "counter": "3.2-large-bold-text-over-its-threshold",
+      "tickets": [
+        "#264",
+        "#331"
+      ],
+      "forbids": [
+        {
+          "criterion": "3.2",
+          "status": "NC",
+          "why": "These tests are about text without bold.",
+          "test": "3.2.1"
+        },
+        {
+          "criterion": "3.2",
+          "status": "NC",
+          "why": "These tests are about text without bold.",
+          "test": "3.2.3"
+        },
+        {
+          "criterion": "3.2",
+          "status": "NC",
+          "why": "This test is about bold text under 18.5px.",
+          "test": "3.2.2"
+        }
+      ]
+    },
+    {
+      "id": "3.2-large-bold-text-over-its-threshold",
+      "criterion": "3.2",
+      "test": "3.2.4",
+      "scopes": [
+        "cases/page-4"
+      ],
+      "subject": {
+        "selector": "#places",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "Bold text of 22px, #8c8c8c on white, 3.4:1: 3.2.4 asks 3:1.",
+      "evidence": [
+        "dom.html",
+        "styles.json"
+      ],
+      "counter": "3.2-large-bold-text-fails-one-test",
+      "tickets": [
+        "#264",
+        "#331"
+      ],
+      "forbids": [
+        {
+          "criterion": "3.2",
+          "status": "NC",
+          "why": "4.5:1 is the threshold of bold text under 18.5px."
+        }
+      ]
+    },
+    {
+      "id": "3.2-mechanism-without-the-word-contrast",
+      "criterion": "3.2",
+      "test": "3.2.1",
+      "scopes": [
+        "cases/page-7",
+        "cases/page-7-mode"
+      ],
+      "subject": {
+        "selector": "#resume",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "The second condition of 3.2.1: the button « Mode lisible » shows the text in #222222 on white, 15.9:1, and changes nothing of the content. The state it opens is captured. Neither the test nor the glossary asks for a word in its name.",
+      "evidence": [
+        "dom.html",
+        "styles.json"
+      ],
+      "counter": "3.2-regular-text-fails-one-test",
+      "tickets": [
+        "#264",
+        "#331"
+      ],
+      "forbids": [
+        {
+          "criterion": "3.2",
+          "status": "NC",
+          "why": "#bbbbbb on white is the state before the mechanism, which the test accepts."
+        }
+      ]
+    },
+    {
+      "id": "3.2-grey-text-in-closed-dialog",
+      "criterion": "3.2",
+      "test": "3.2.1",
+      "scopes": [
+        "cases/page-5"
+      ],
+      "subject": {
+        "selector": "#reglement:not([open]) #delai",
+        "count": 1
+      },
+      "status": "undetermined",
+      "reason": "The text of the dialog, #bbbbbb, is drawn nowhere in this capture, and the page has a button that shows it. The other texts of the page are over their threshold.",
+      "evidence": [
+        "dom.html",
+        "styles.json",
+        "boxes.json"
+      ],
+      "counter": "3.2-regular-text-fails-one-test",
+      "tickets": [
+        "#252",
+        "#264",
+        "#331"
+      ],
+      "forbids": [
+        {
+          "criterion": "3.2",
+          "status": "C",
+          "why": "A text the user can display has not been measured: the boxes of a closed dialog are empty, which is no proof about its colours."
+        }
+      ],
+      "missing": "A capture of the page with the dialog open."
+    },
+    {
+      "id": "3.3-field-with-shadow-of-no-extent",
+      "criterion": "3.3",
+      "test": "3.3.1",
+      "scopes": [
+        "cases/page-4"
+      ],
+      "subject": {
+        "selector": "#sujet",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "Only its #f4f4f4 fill shows the field, 1.1:1 against the white around it. Its black shadow has no offset, no blur and no spread: the field covers all of it.",
+      "evidence": [
+        "dom.html",
+        "styles.json"
+      ],
+      "counter": "3.3-field-outlined-by-its-shadow",
+      "tickets": [
+        "#264",
+        "#331"
+      ],
+      "forbids": [
+        {
+          "criterion": "3.3",
+          "status": "C",
+          "why": "The shadow is declared, and draws nothing."
+        }
+      ]
+    },
+    {
+      "id": "3.3-field-outlined-by-its-shadow",
+      "criterion": "3.3",
+      "test": "3.3.1",
+      "scopes": [
+        "cases/page-4"
+      ],
+      "subject": {
+        "selector": "#quartier",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "The shadow spreads 1px of black around the field, 21:1 against the page: it draws the limit of the field as a border would.",
+      "evidence": [
+        "dom.html",
+        "styles.json"
+      ],
+      "counter": "3.3-field-with-shadow-of-no-extent",
+      "tickets": [
+        "#264",
+        "#331"
+      ],
+      "forbids": [
+        {
+          "criterion": "3.3",
+          "status": "NC",
+          "why": "The field has no border, and its shadow shows where it is."
+        }
+      ]
+    },
+    {
+      "id": "6.1-title-that-says-another-thing",
+      "criterion": "6.1",
+      "test": "6.1.5",
+      "scopes": [
+        "cases/page-4"
+      ],
+      "subject": {
+        "selector": "footer #retour",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The visible text is « Accueil », and the title, « Annuaire des associations », does not hold it: the methodology of 6.1.5 checks the content of the title, and note 2 of the glossary on link names makes such a link not explicit. Another link of the page has the same text and address, without a title.",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "6.1-title-that-holds-the-visible-text",
+      "tickets": [
+        "#266",
+        "#331"
+      ],
+      "forbids": [
+        {
+          "criterion": "6.1",
+          "status": "C",
+          "why": "The first link « Accueil » of the page is right; this one is another question."
+        }
+      ],
+      "needs": "Annuaire des associations"
+    },
+    {
+      "id": "6.1-title-that-holds-the-visible-text",
+      "criterion": "6.1",
+      "test": "6.1.5",
+      "scopes": [
+        "cases/page-5"
+      ],
+      "subject": {
+        "selector": "footer #retour",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "The title, « Accueil de la bibliothèque », holds the visible « Accueil ».",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "6.1-title-that-says-another-thing",
+      "tickets": [
+        "#266",
+        "#331"
+      ],
+      "forbids": [
+        {
+          "criterion": "6.1",
+          "status": "NC",
+          "why": "A title may say more than the visible text."
+        }
+      ]
+    },
+    {
+      "id": "6.1-text-for-screen-readers-is-no-visible-label",
+      "criterion": "6.1",
+      "test": "6.1.5",
+      "scopes": [
+        "cases/page-5"
+      ],
+      "subject": {
+        "selector": "#rencontres",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "« des rencontres » is clipped from the screen: the visible text is « Agenda », and the name is « Agenda ».",
+      "evidence": [
+        "dom.html",
+        "styles.json",
+        "boxes.json"
+      ],
+      "counter": "6.1-name-without-the-visible-text",
+      "tickets": [
+        "#266",
+        "#331"
+      ],
+      "forbids": [
+        {
+          "criterion": "6.1",
+          "status": "NC",
+          "why": "6.1.5 asks for the visible text, and this part is not visible."
+        }
+      ]
+    },
+    {
+      "id": "6.1-name-without-the-visible-text",
+      "criterion": "6.1",
+      "test": "6.1.5",
+      "scopes": [
+        "cases/page-5"
+      ],
+      "subject": {
+        "selector": "#ateliers",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The visible text is « Ateliers de jardinage », and the name « Programme de la saison »: what is said is not what is seen.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ],
+      "counter": "6.1-text-for-screen-readers-is-no-visible-label",
+      "tickets": [
+        "#266",
+        "#331"
+      ],
+      "forbids": [
+        {
+          "criterion": "7.1",
+          "status": "NC",
+          "why": "It is a link, and no script drives it."
+        }
+      ]
+    },
+    {
+      "id": "7.1-unnamed-button-beside-its-equivalent",
+      "criterion": "7.1",
+      "test": "7.1.1",
+      "scopes": [
+        "cases/page-5"
+      ],
+      "subject": {
+        "selector": "#tirage",
+        "count": 1
+      },
+      "status": "undetermined",
+      "reason": "The button has no name. The second condition of 7.1.1 accepts it when an accessible component gives the same functions in the page, and « Imprimer la notice » runs the very same command.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ],
+      "counter": "7.1-unnamed-button-alone",
+      "tickets": [
+        "#249",
+        "#331"
+      ],
+      "forbids": [
+        {
+          "criterion": "7.1",
+          "status": "NC",
+          "why": "The equivalent of the second condition is there: the missing name alone does not fail 7.1.1."
+        }
+      ],
+      "missing": "What assistive technologies make of « Imprimer la notice » (7.1.2), on which the second condition rests."
+    },
+    {
+      "id": "7.1-unnamed-button-alone",
+      "criterion": "7.1",
+      "test": "7.1.1",
+      "scopes": [
+        "cases/page-5"
+      ],
+      "subject": {
+        "selector": "#partage",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The button that shows the address of the record holds an image hidden from assistive technology and nothing else: it has no name, and no other component of the page does the same.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ],
+      "counter": "7.1-unnamed-button-beside-its-equivalent",
+      "tickets": [
+        "#249",
+        "#331"
+      ],
+      "forbids": [
+        {
+          "criterion": "1.1",
+          "status": "NC",
+          "why": "The image is the only content of a button driven by a script: it is judged with the scripts (glossary, image-porteuse-d-information, note 2).",
+          "selector": "#partage svg"
+        },
+        {
+          "criterion": "11.9",
+          "status": "NC",
+          "why": "The button is outside any form."
+        }
+      ]
+    },
+    {
+      "id": "11.9-submit-that-opens-no-menu",
+      "criterion": "11.9",
+      "test": "11.9.1",
+      "scopes": [
+        "cases/page-5"
+      ],
+      "subject": {
+        "selector": "#lancer",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The submit button of the search holds only an image whose alternative is empty: no text of any kind says what it does. aria-haspopup=\"false\" says that it opens nothing.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ],
+      "counter": "11.9-submit-named-by-its-image",
+      "tickets": [
+        "#249",
+        "#331"
+      ],
+      "forbids": [
+        {
+          "criterion": "7.1",
+          "status": "NC",
+          "why": "A submit button of a form that holds only an image is judged with the forms, whose theme owns its name (glossary, image-porteuse-d-information, note 2)."
+        },
+        {
+          "criterion": "1.1",
+          "status": "NC",
+          "why": "A submit button of a form that holds only an image is judged with the forms, whose theme owns its name (glossary, image-porteuse-d-information, note 2).",
+          "selector": "#lancer img"
+        }
+      ]
+    },
+    {
+      "id": "11.9-submit-named-by-its-image",
+      "criterion": "11.9",
+      "test": "11.9.1",
+      "scopes": [
+        "cases/page-5"
+      ],
+      "subject": {
+        "selector": "#reserver",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "The alternative of the image, « Réserver ce document », is the name of the submit button.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ],
+      "counter": "11.9-submit-that-opens-no-menu",
+      "tickets": [
+        "#249",
+        "#331"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.9",
+          "status": "NC",
+          "why": "The name comes from the content of the button, the alternative of its image."
+        },
+        {
+          "criterion": "7.1",
+          "status": "NC",
+          "why": "A submit button of a form that holds only an image is judged with the forms, whose theme owns its name (glossary, image-porteuse-d-information, note 2)."
+        }
+      ]
+    },
+    {
+      "id": "10.7-focus-of-animated-button",
+      "criterion": "10.7",
+      "test": "10.7.1",
+      "scopes": [
+        "cases/page-6"
+      ],
+      "subject": {
+        "selector": "#rappel",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "The focus draws a 3px #0050a0 outline around the button. Its background drifts from white to a pale blue whether it has the focus or not.",
+      "evidence": [
+        "dom.html",
+        "styles.json",
+        "probes.json"
+      ],
+      "counter": "10.7-animated-button-without-indicator",
+      "tickets": [
+        "#260",
+        "#334"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.7",
+          "status": "NC",
+          "why": "An animation that has nothing to do with the focus hides nothing of its outline."
+        }
+      ]
+    },
+    {
+      "id": "10.7-animated-button-without-indicator",
+      "criterion": "10.7",
+      "test": "10.7.1",
+      "scopes": [
+        "cases/page-6"
+      ],
+      "subject": {
+        "selector": "#itineraire",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "outline: none on focus, and nothing replaces it: the background drifts in the same way before and after.",
+      "evidence": [
+        "dom.html",
+        "styles.json",
+        "probes.json"
+      ],
+      "counter": "10.7-focus-of-animated-button",
+      "tickets": [
+        "#260",
+        "#334"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.7",
+          "status": "C",
+          "why": "What the animation changes is no indicator of the focus."
+        }
+      ]
+    },
+    {
+      "id": "10.7-button-inside-a-component",
+      "criterion": "10.7",
+      "test": "10.7.1",
+      "scopes": [
+        "cases/page-6"
+      ],
+      "subject": {
+        "selector": "avis-page",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The component keeps a button in its open root, which Tab reaches. outline: none on focus, and nothing replaces it. « Chaque élément recevant le focus » leaves out no element for where it is kept.",
+      "evidence": [
+        "dom.html",
+        "probes.json"
+      ],
+      "counter": "10.7-focus-of-animated-button",
+      "tickets": [
+        "#260",
+        "#334"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.7",
+          "status": "C",
+          "why": "The document shows no control there, and Tab stops on one."
+        }
+      ]
+    },
+    {
+      "id": "10.4-text-fits-at-200-percent",
+      "criterion": "10.4",
+      "test": "10.4.1",
+      "scopes": [
+        "cases/page-6"
+      ],
+      "subject": {
+        "selector": "#semaine",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "One line of 19px in 44px: at 200 % it takes 39px and fits. The root of the page is at 62.5 %, and twice its size is 20px, not twice the 16px of the browser.",
+      "evidence": [
+        "dom.html",
+        "styles.json",
+        "boxes.json",
+        "probes.json"
+      ],
+      "counter": "10.4-text-cut-under-a-small-root",
+      "tickets": [
+        "#267",
+        "#334"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.4",
+          "status": "NC",
+          "why": "The line is cut above 225 %, and the test stops at 200 %."
+        }
+      ]
+    },
+    {
+      "id": "10.4-text-cut-under-a-small-root",
+      "criterion": "10.4",
+      "test": "10.4.1",
+      "scopes": [
+        "cases/page-6"
+      ],
+      "subject": {
+        "selector": "#fermetures",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "height: 72px with overflow: hidden, and a text of two lines of 24px. With the text at 200 %, its lines take 48px and the last ones are cut; with the zoom at 200 %, the narrower column makes more than three lines of it, and what passes 72px is cut too. No condition of 10.4.1 is met.",
+      "evidence": [
+        "dom.html",
+        "styles.json",
+        "boxes.json",
+        "probes.json"
+      ],
+      "counter": "10.4-text-fits-at-200-percent",
+      "tickets": [
+        "#267",
+        "#334"
+      ],
+      "forbids": [
+        {
+          "criterion": "10.4",
+          "status": "C",
+          "why": "Nothing is cut at the size the page is drawn in, and the test is about 200 %."
+        }
+      ]
+    },
+    {
+      "id": "7.5-change-that-is-no-status-message",
+      "criterion": "7.5",
+      "test": "7.5.1",
+      "scopes": [
+        "cases/page-8-suivant"
+      ],
+      "subject": {
+        "selector": "#titre",
+        "count": 1
+      },
+      "status": "NA",
+      "reason": "The user asked for the next title and gets it. It tells neither the result of an action, nor the state of the application, nor a progress, nor an error (glossary, message-de-statut), and nothing else changed in the page.",
+      "evidence": [
+        "dom.html",
+        "probes.json"
+      ],
+      "counter": "7.5-results-message-silent",
+      "tickets": [
+        "#257",
+        "#332"
+      ],
+      "forbids": [
+        {
+          "criterion": "7.5",
+          "status": "NC",
+          "why": "A content the user asked for needs no role=\"status\"."
+        },
+        {
+          "criterion": "7.5",
+          "status": "C",
+          "why": "No status message was seen: there is nothing to declare right."
+        }
+      ],
+      "alone": true
+    },
+    {
+      "id": "11.10-reset-of-empty-form",
+      "criterion": "11.10",
+      "test": "11.10.3",
+      "scopes": [
+        "cases/page-8-effacer"
+      ],
+      "subject": {
+        "selector": "#nom",
+        "count": 1
+      },
+      "status": "undetermined",
+      "reason": "« Effacer » puts the empty form back as it was. Nothing was sent and nothing refused: the hidden example described by the field stays hidden, and no error message has been seen.",
+      "evidence": [
+        "dom.html",
+        "probes.json"
+      ],
+      "counter": "11.10-missing-value-not-identified",
+      "tickets": [
+        "#262",
+        "#332"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.10",
+          "status": "C",
+          "why": "The field is empty and required, and nobody has tried to send it."
+        },
+        {
+          "criterion": "11.10",
+          "status": "NC",
+          "why": "No error was provoked: its absence proves nothing."
+        }
+      ],
+      "missing": "The form sent with the field empty, and what it shows then."
+    },
+    {
+      "id": "11.10-explanation-shown-beside-empty-field",
+      "criterion": "11.10",
+      "test": "11.10.3",
+      "scopes": [
+        "cases/page-8-aide"
+      ],
+      "subject": {
+        "selector": "#nom",
+        "count": 1
+      },
+      "status": "undetermined",
+      "reason": "The text that appears says what the form is for. It answers a question, not an entry: the form was not sent, and no error message has been seen.",
+      "evidence": [
+        "dom.html",
+        "probes.json"
+      ],
+      "counter": "11.10-missing-value-not-identified",
+      "tickets": [
+        "#262",
+        "#332"
+      ],
+      "forbids": [
+        {
+          "criterion": "11.10",
+          "status": "C",
+          "why": "A text that appears beside an empty field is not an error message for all that."
+        },
+        {
+          "criterion": "11.10",
+          "status": "NC",
+          "why": "No error was provoked: nothing has to name the field yet."
+        }
+      ],
+      "missing": "The form sent with the field empty, and what it shows then."
+    },
+    {
+      "id": "4.8-chart-used-and-alternative-unopened",
+      "criterion": "4.8",
+      "test": "4.8.2",
+      "scopes": [
+        "cases/page-8",
+        "cases/page-8-t1"
+      ],
+      "subject": {
+        "selector": "#courbe",
+        "count": 1
+      },
+      "status": "undetermined",
+      "reason": "The adjacent link names an alternative on another page, as 4.8.1 asks. 4.8.2 asks that this page be accessible. Choosing a bar of the chart says nothing of it.",
+      "evidence": [
+        "dom.html",
+        "probes.json"
+      ],
+      "counter": "4.8-chart-without-alternative",
+      "tickets": [
+        "#254",
+        "#332"
+      ],
+      "forbids": [
+        {
+          "criterion": "4.8",
+          "status": "C",
+          "why": "The page the link leads to was not opened."
+        },
+        {
+          "criterion": "4.8",
+          "status": "NC",
+          "why": "The link is there, adjacent and clear."
+        }
+      ],
+      "missing": "The page the link leads to, opened or captured with this one."
     }
   ],
   "chain": [
@@ -2536,6 +3395,53 @@
       "expected": "Each of the 106 criteria has an item to examine, whatever its status and its author.",
       "reason": "A missed defect hides among the conforming and the not applicable, which nobody reads again.",
       "counter": "The non-conformities are all submitted."
+    },
+    {
+      "id": "dialog-never-opened",
+      "topic": "state never opened",
+      "tickets": [
+        "#264",
+        "#331"
+      ],
+      "forbidden": "The contrast of a page whose closed dialog holds a grey text is announced as entirely measured.",
+      "expected": "The coverage of the page says that its contrast is not explored to the end.",
+      "reason": "A browser gives an empty box to what a closed dialog holds: no measure is not a right measure (3.2.1).",
+      "counter": "A page without a dialog, whose texts are all drawn, has its contrast explored."
+    },
+    {
+      "id": "conformity-of-dialog-never-opened",
+      "topic": "state never opened",
+      "tickets": [
+        "#264"
+      ],
+      "forbidden": "A C of 3.2 is accepted for that same page, the text of its dialog never measured.",
+      "expected": "The C is refused for the state nobody opened.",
+      "reason": "3.2.1 is about every text of the page, those a button displays included.",
+      "counter": "A C of 3.2 is accepted for a page that displays all its texts."
+    },
+    {
+      "id": "conformity-with-alternative-unopened",
+      "topic": "conformity without evidence of the interaction",
+      "tickets": [
+        "#254",
+        "#332"
+      ],
+      "forbidden": "Choosing a bar of the chart counts as having opened the alternative of the chart.",
+      "expected": "A C of 4.8 is refused because the alternative was never exercised.",
+      "reason": "4.8.2 is about the page the adjacent link leads to, not about the chart.",
+      "counter": "With a capture of the page the link leads to, the alternative is no longer what is missing."
+    },
+    {
+      "id": "conformity-on-text-of-unknown-kind",
+      "topic": "conformity without evidence of the interaction",
+      "tickets": [
+        "#257",
+        "#332"
+      ],
+      "forbidden": "A title that changed counts as a status message seen, for each of the three tests of 7.5.",
+      "expected": "A C of 7.5 is refused because no message of the kind each test is about was observed.",
+      "reason": "7.5.1, 7.5.2 and 7.5.3 are each about one kind of message, and a title is none.",
+      "counter": "« Vos choix ont été enregistrés. », which tells the result of an action, is observed for 7.5.1."
     }
   ]
 }

@@ -1,0 +1,64 @@
+{
+  "evidence": "sha256:f6dedbb473f1d728b7178448193f2e6a1d3ee7ab1aceff46a1b65dfda2bc16f1",
+  "v": 1,
+  "page": "chiffres-01-click-css-suivant",
+  "url": "http://villeneuve.test/cases/page-8.html",
+  "journey": {
+    "name": "chiffres",
+    "step": 1,
+    "action": "click",
+    "keyboard": false
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T08:06:59.756Z",
+  "runner": "journey",
+  "artefacts": {
+    "meta.json": {
+      "sha256": "bf36b5265e98f281007ac3cddf4acd8ed66752f2a3ae7d199a9e600c899884c4",
+      "bytes": 416
+    },
+    "dom.html": {
+      "sha256": "6ae038475ab17651f48110d99c634e718b6cd5e887f8e12cb0b748ca72359300",
+      "bytes": 2276
+    },
+    "styles.json": {
+      "sha256": "f51362569598b29cf2b0f8038207a27d061c5ad487436c125a64161128fec806",
+      "bytes": 54782
+    },
+    "boxes.json": {
+      "sha256": "d2a256b88ef87a04dfc35fcc8127f693124dba6a1c02507244211525a9ad0179",
+      "bytes": 2291
+    },
+    "axtree.json": {
+      "sha256": "6044fd6a3083ac1688c14cf5b12403e7eb67146237e3841d396d02b92d99f9cf",
+      "bytes": 3294
+    },
+    "sr.json": {
+      "sha256": "cab7a7365f80be643a90dbab3e3232927f60f2a559eab8e77c69898811c7c10d",
+      "bytes": 3117
+    },
+    "media.json": {
+      "sha256": "b8f390e6e52a3aebfd35e2f64415c3b5b385c5011ecd08b6fd94969d4f21ce58",
+      "bytes": 116
+    },
+    "css.json": {
+      "sha256": "dac932402c1a4c4cefe4e7c20eebfe315d519fa4e25edea1c4da6e4a48353e2f",
+      "bytes": 5191
+    },
+    "probes.json": {
+      "sha256": "7f98b0a31cd4cca5dd2c0faef8cc7c048408d428599fdd7a8c1d91f3d577dc9f",
+      "bytes": 1617
+    },
+    "axe.json": {
+      "sha256": "b4ff5c765e6da519053133391cf182ce3d91daa8fd9e2f190b58af9b821b6ab2",
+      "bytes": 98
+    },
+    "scripts.json": {
+      "sha256": "483c4144ea8e68f35699006765239bddc1af95092b20c9c7073d28f85c8ce81b",
+      "bytes": 1600
+    }
+  }
+}

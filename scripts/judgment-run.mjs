@@ -22,7 +22,7 @@ import { basename, delimiter, dirname, join, relative, resolve, sep } from "node
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { hashCorpus, loadReference, reseal } from "./reference-corpus.mjs";
-import { CASE_PAGES, observe } from "./trap-catalogue.mjs";
+import { CASE_UNITS, observe, scopeDir } from "./trap-catalogue.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PAGES = join(".ultra11y", "pages");
@@ -62,7 +62,11 @@ export function unitsOf(ref) {
       page: s.capture,
       scope: `${variant}/${state}`,
     }));
-  units.cases = CASE_PAGES.map((p) => ({ from: join(rendered, "cases", PAGES, `cases-${p}-html`), page: `cases-${p}-html`, scope: `cases/${p}` }));
+  for (const [unit, names] of Object.entries(CASE_UNITS))
+    units[unit] = names.map((name) => {
+      const from = scopeDir(ref, `cases/${name}`);
+      return { from, page: basename(from), scope: `cases/${name}` };
+    });
   for (const [unit, name] of Object.entries(GOLDEN)) units[unit] = [{ from: join(rendered, PAGES, `${name}-html`), page: `${unit}-html`, scope: `${unit}/page`, rename: [name, unit] }];
   return units;
 }
@@ -542,7 +546,7 @@ const USAGE = `usage: node scripts/judgment-run.mjs --command "<harness command,
        node scripts/judgment-run.mjs --answers <file> --out <dir>
 
 Without --execute, prints the plan and its estimated cost, and calls nothing.
-  --units a,b,cases,town-1,town-2   part of the reference (default: all)
+  --units a,b,cases,cases-2,town-1,town-2   part of the reference (default: all)
   --passes <n>                      independent passes (default 3, the minimum for a qualification)
   --name <name>                     name of the passes: <name>-1, <name>-2…
   --out <dir>                       where the runs are written

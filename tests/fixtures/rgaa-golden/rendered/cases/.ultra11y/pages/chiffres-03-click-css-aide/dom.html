@@ -1,0 +1,45 @@
+<!-- ultra11y:capture v="1" name="chiffres — 3. click css #aide" page="chiffres-03-click-css-aide" url="http://villeneuve.test/cases/page-8.html" -->
+<html lang="fr"><head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Le fonds en chiffres — Bibliothèque des Ormes</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="ormes.css">
+  </head>
+  <body>
+    <header>
+      <p>Bibliothèque des Ormes</p>
+      <nav id="menu" aria-label="Menu principal">
+        <ul>
+          <li><a href="page-1.html">Accueil</a></li>
+          <li><a href="page-4.html">Agenda</a></li>
+        </ul>
+      </nav>
+    </header>
+    <main>
+      <h1>Le fonds en chiffres</h1>
+      <h2>Coup de cœur</h2>
+      <p id="titre">Histoire des jardins ouvriers</p>
+      <p><button type="button" id="suivant">Titre suivant</button></p>
+      <h2>Être prévenu</h2>
+      <form id="suivi" action="page-8.html">
+        <p><label for="nom">Nom (obligatoire)</label> <input type="text" id="nom" name="nom" autocomplete="name" required="" aria-describedby="exemple" style=""></p>
+        <p id="exemple" hidden="">Exemple : Dominique Martin</p>
+        <p><button type="button" id="aide">À quoi sert ce formulaire ?</button></p>
+        <p id="usage">La bibliothèque vous écrit quand un document revient en rayon.</p>
+        <p><button type="submit">S’inscrire</button> <button type="reset" id="effacer">Effacer</button></p>
+      </form>
+      <h2>Prêts de l’année</h2>
+      <svg id="courbe" role="group" aria-label="Prêts par trimestre" width="240" height="110" viewBox="0 0 360 160">
+        <g id="t1" role="button" tabindex="0" aria-pressed="false" aria-label="Premier trimestre"><rect x="20" y="60" width="60" height="90" fill="#0050a0"></rect></g>
+        <g id="t2" role="button" tabindex="0" aria-pressed="false" aria-label="Deuxième trimestre"><rect x="120" y="30" width="60" height="120" fill="#0050a0"></rect></g>
+      </svg>
+      <p><a id="tableau" href="page-3.html">Prêts mensuels sous forme de tableau</a></p>
+    </main>
+    <footer>
+      <p>12, allée des Ormes, 45210 Valombre</p>
+    </footer>
+    <script src="ormes.js"></script>
+  
+
+</body></html>
