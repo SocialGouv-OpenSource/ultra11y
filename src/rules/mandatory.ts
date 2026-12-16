@@ -73,6 +73,8 @@ const duplicateAttribute: Rule = {
     let match: RegExpExecArray | null;
     while ((match = tag.exec(doc.source))) {
       const body = match[2] ?? "";
+      // `{% if b %}align="left"{% endif %}`: what writes the tag decides which attributes it gets.
+      if (/\{[{%#]/.test(body.replace(/"[^"]*"|'[^']*'/g, ""))) continue;
       const seen = new Set<string>();
       let duplicate = "";
       attribute.lastIndex = 0;

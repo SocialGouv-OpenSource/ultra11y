@@ -870,7 +870,7 @@
     "rgaa-golden/truth/a.json": "83f364afdfd2347f1a6fcb268f63245757c637d8445e9f933931531677144906",
     "rgaa-golden/truth/b.json": "dd5cf412ff1cc9a2c61f1f370c68f161201829c6baa8c006dcd488e28f3eabb5",
     "rgaa-golden/truth/coverage.json": "e38eae9e0d422a4685e982d0fb057e9160ad7c795e67bda55ca5851e71a93d06",
-    "rgaa-golden/truth/traps.json": "e8203d01c72530852b8444f441bc21a39a391d08cfb5a5502ec036054514d8e9"
+    "rgaa-golden/truth/traps.json": "213dd07af501432e78b3ba510e1b999e2cf7d35c8bb5a3df6c8522555576a725"
   },
   "revisions": [
     {
@@ -942,6 +942,13 @@
       "change": "Every conformity of the golden pages names the elements it was read on, every not applicable what was looked for and is not there, and every open verdict what is missing to conclude. Notes « For the reviewer » say what nothing in the reference shows.\nconforme/8.2: conforming became open. Unique ids and no obsolete tag do not make a valid source, and no HTML validator was run, as the mini-site already says of its own page.\nTrap catalogue: three pages and one journey are added. One has no stylesheet, one has presentational markup and no stylesheet, one shows an error as the user leaves a field and draws the focus from inside a component. They and the new entries of the chain hold the verdict errors corrected in #330, #340, #341, #343, #345 and #351, those that no case can show are listed with the reason, and a value of autocomplete outside the list is held on a field that asks for the user's own data.\nNo other expected verdict changes, and no earlier page or capture moved.",
       "corpus": "4c38e906ead6951988b8a31de0b21ab4e0765b9cff442c29fd1ca7954cbeaaf6",
       "truth": "3f405458af412491979312695ea18ac77e284163839b5ba06991b6587b6c11bc"
+    },
+    {
+      "revision": 11,
+      "date": "2026-12-16",
+      "change": "Trap catalogue: the entry on obsolete markup under 8.2 names the correction that holds it, and is no longer open. No page, capture or expected verdict moved.",
+      "corpus": "4c38e906ead6951988b8a31de0b21ab4e0765b9cff442c29fd1ca7954cbeaaf6",
+      "truth": "8dc445b86dd15e1e7e2a58cceb5a9da32a3575f872891cce9d2908ab9d94a85a"
     }
   ],
   "entries": {
@@ -1699,7 +1706,6 @@
       "trap/10.1-no-stylesheet-at-all": "4e786a16aa387b9e411bc490e2e8feb089eca16fbb68312fdadee95e9e44392d",
       "trap/10.1-presentational-tag-without-stylesheet": "3f7b632fc1ba0fbd68a2d6c5bf494554c68440c0a332c21bc799098de1cc5eaa",
       "trap/10.1-presentational-attribute-without-stylesheet": "fbe00499134116fdd8547a0f63518d90c431b2d7be7d14098c772aa34dee2a87",
-      "trap/8.2-obsolete-markup-without-stylesheet": "fccba4094106314c2fd45f878af92e59a60b2b489eccbc30dd18d0d9dc3b5618",
       "trap/8.2-value-no-attribute-accepts": "e04102fda3c4f92b70a19239cb4efecc1e2307d4a83ead2715782ffcc561431a",
       "trap/11.13-value-out-of-the-list-on-own-data": "7ffa7ece63d23ee0ba4f3604531fe40c9223aef429072c268289f7209a0872c6",
       "trap/11.13-value-out-of-the-list-on-the-data-of-another": "da99d4a50310d6802320ec41db636fd0daaf53c2bf7280428d5abe51c2ebda47",
@@ -1711,6 +1717,9 @@
       "trap/11.10-format-of-a-number-not-said": "c8f8a8afd8e3e20f3e4b6b8577a2a5f650f412c3744621296f7018fd88d3b7c4",
       "trap/11.11-error-on-leaving-without-suggestion": "0d7c1d0193acde6c195092ca202627afa4b918e0a6767c0ec89001dc8f95bbd1",
       "trap/11.11-error-on-leaving-with-an-example": "557ca34cb7f4edbed55f9cbc308ef626f99143bec4a5d81a1dcc8267bf368626"
+    },
+    "11": {
+      "trap/8.2-obsolete-markup-without-stylesheet": "9b9074adfaee0bab8d7606eb7548cdcb41640c23db2b0914baa8ddf74531a98f"
     }
   }
 }

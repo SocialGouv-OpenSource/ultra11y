@@ -53,7 +53,7 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 7.4 | 0 / 0 / 1 | 0 / 3 / 0 | non | IA + signaux |
 | 7.5 | 0 / 0 / 3 | 0 / 3 / 0 | non | IA + signaux |
 | 8.1 | 0 / 1 / 2 | 1 / 0 / 0 | non | NC déterministe + résidu IA |
-| 8.2 | 1 / 0 / 0 | 8 / 0 / 0 | non | NC déterministe + résidu IA |
+| 8.2 | 1 / 0 / 0 | 9 / 0 / 0 | non | NC déterministe + résidu IA |
 | 8.3 | 1 / 0 / 0 | 1 / 2 / 0 | oui | déterministe |
 | 8.4 | 1 / 0 / 0 | 3 / 1 / 0 | non | NC déterministe + résidu IA |
 | 8.5 | 1 / 0 / 0 | 2 / 0 / 0 | oui | déterministe |
@@ -257,7 +257,7 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 8.1.1 | rendered | `pack:rgaa:doctype-missing` | — |
 | 8.1.2 | judgment | — | — |
 | 8.1.3 | judgment | — | — |
-| 8.2.1 | static | `axe:duplicate-id`, `axe:duplicate-id-active`, `axe:duplicate-id-aria`, `duplicate-attribute`, `duplicate-id`, `invalid-aria-attr`, `invalid-aria-value`, `label-for-invalid` | — |
+| 8.2.1 | static | `axe:duplicate-id`, `axe:duplicate-id-active`, `axe:duplicate-id-aria`, `duplicate-attribute`, `duplicate-id`, `invalid-aria-attr`, `invalid-aria-value`, `label-for-invalid`, `obsolete-markup` | — |
 | 8.3.1 | static | `document-language-missing` | `axe:html-has-lang`, `html-lang-missing` |
 | 8.4.1 | static | `axe:html-lang-valid`, `html-lang-xml-lang-mismatch`, `lang-invalid` | `axe:html-xml-lang-mismatch` |
 | 8.5.1 | static | `axe:document-title`, `title-missing-empty` | — |

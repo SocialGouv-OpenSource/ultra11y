@@ -1330,6 +1330,7 @@
         "placeholder-as-label",
         "form-field-multiple-labels",
         "label-for-invalid",
+        "obsolete-markup",
         "select-has-option",
         "button-empty-name",
         "form-button-empty-name",

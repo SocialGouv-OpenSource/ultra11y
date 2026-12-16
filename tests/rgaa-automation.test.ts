@@ -126,6 +126,7 @@ describe("RGAA test-level automation contract", () => {
           "invalid-aria-attr",
           "invalid-aria-value",
           "label-for-invalid",
+          "obsolete-markup",
         ],
       },
       { test: "8.3.1", tier: "static", rules: ["document-language-missing"] },

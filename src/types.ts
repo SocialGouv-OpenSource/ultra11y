@@ -402,7 +402,9 @@ export interface Finding {
   // `iso-639-2`: a three-letter code BCP 47 refuses and RGAA 8.4.1 accepts.
   // `whose-data`: an autocomplete value outside the list, on a field nothing proves to ask for data of the
   // user, or a value that holds a word of the list (RGAA 11.13.1 applies to the user's own data only).
-  doubt?: "own-names" | "iso-639-2" | "whose-data";
+  // `document-type`: a tag or an attribute HTML no longer has, in a source that does not say whether its
+  // page is HTML: HTML 4 and XHTML Transitional accept it (RGAA 8.2.1 goes by the declared type).
+  doubt?: "own-names" | "iso-639-2" | "whose-data" | "document-type";
   // NON-NORMATIVE recommendation: a good-practice signal NOT backed by a testable
   // criterion of the active standard (e.g. "one h1 per page", a best-practice-only axe
   // violation, an agent-noted UX improvement). An advisory finding can NEVER flip a

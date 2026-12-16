@@ -4055,6 +4055,7 @@ Note: For this success criterion, "the same order relative to other page content
         "placeholder-as-label",
         "form-field-multiple-labels",
         "label-for-invalid",
+        "obsolete-markup",
         "select-has-option",
         "button-empty-name",
         "form-button-empty-name",
@@ -25061,6 +25062,10 @@ function missingCue(missing, lang) {
   const states = String(missing).split("+");
   return lang === "fr" ? ` \u2014 et rien d'autre qu'une couleur ne le signale ${states.map((s2) => s2 === "hover" ? "au survol" : "au focus").join(" ni ")}` : ` \u2014 and nothing but a colour signals it on ${states.join(" or ")}`;
 }
+var UNKNOWN_DOCTYPE = {
+  fr: " \xC0 v\xE9rifier : rien n'\xE9tablit ici que le type de document de la page est HTML, et HTML 4 ou XHTML peuvent l'accepter.",
+  en: " To check: nothing here establishes that the document type of the page is HTML, and HTML 4 or XHTML may accept it."
+};
 var OWN_NAMES = {
   fr: " Chaque champ porte toutefois un intitul\xE9 ou un attribut (title, aria-label, aria-labelledby, aria-describedby) qui peut suffire \xE0 dire \xE0 quel groupe il appartient : \xE0 juger.",
   en: " Each field does carry a label or an attribute (title, aria-label, aria-labelledby, aria-describedby) that may be enough to tell which group it belongs to: to be judged."
@@ -25978,6 +25983,27 @@ var MSG_CATALOG = {
     remediation: {
       fr: (p2) => `Retirez ${p2.attr} de <${p2.tag}> et exprimez la m\xEAme mise en forme dans la feuille de styles.`,
       en: (p2) => `Remove ${p2.attr} from <${p2.tag}> and express the same styling in the stylesheet.`
+    }
+  },
+  // src/rules/obsolete-markup.ts — the document type of the page decides (RGAA 8.2.1).
+  "obsolete-markup.element": {
+    message: {
+      fr: (p2) => `<${p2.tag}> n'est plus une balise de HTML (test RGAA 8.2.1).${p2.doubt ? UNKNOWN_DOCTYPE.fr : ""}`,
+      en: (p2) => `<${p2.tag}> is no longer an element of HTML (RGAA test 8.2.1).${p2.doubt ? UNKNOWN_DOCTYPE.en : ""}`
+    },
+    remediation: {
+      fr: (p2) => `Remplacez <${p2.tag}> par un \xE9l\xE9ment que HTML pr\xE9voit pour ce contenu ; la mise en forme rel\xE8ve de CSS.`,
+      en: (p2) => `Replace <${p2.tag}> with an element HTML has for this content; styling belongs in CSS.`
+    }
+  },
+  "obsolete-markup.attribute": {
+    message: {
+      fr: (p2) => `Attribut que HTML n'accepte plus sur <${p2.tag}> : ${p2.attrs} (test RGAA 8.2.1).${p2.doubt ? UNKNOWN_DOCTYPE.fr : ""}`,
+      en: (p2) => `Attribute HTML no longer accepts on <${p2.tag}>: ${p2.attrs} (RGAA test 8.2.1).${p2.doubt ? UNKNOWN_DOCTYPE.en : ""}`
+    },
+    remediation: {
+      fr: (p2) => `Retirez de <${p2.tag}> : ${p2.attrs}. S'il s'agit de mise en forme, exprimez-la dans la feuille de styles.`,
+      en: (p2) => `Remove from <${p2.tag}>: ${p2.attrs}. If it is styling, express it in the stylesheet.`
     }
   },
   "presentational-spacing": {
@@ -29592,8 +29618,10 @@ function written(doc, raw) {
 var inTemplate = (doc, el) => doc.kind !== "sfc" && ancestors(el).some((a2) => a2.tag === "template");
 function doctypeOf(doc) {
   if (doc.signals?.doctype !== void 0) return doc.signals.doctype;
-  return /<!doctype[^>]*>/i.exec(doc.source.slice(0, 2e3))?.[0] ?? "";
+  const ahead = doc.source.slice(0, Math.min(2e3, (doc.lossy ? void 0 : doc.elements[0]?.start) ?? 2e3)).replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+  return /<!doctype[^>]*>/i.exec(ahead)?.[0] ?? "";
 }
+var declaresHtml = (doctype) => /^\s*<!doctype\s+html\s*(?:(?:system\s+)?["']about:legacy-compat["']\s*)?>/i.test(doctype);
 function languageAttributes(doc) {
   const version = /XHTML\s+1\.([01])/i.exec(doctypeOf(doc))?.[1];
   return version === "1" ? ["xml:lang"] : version === "0" ? ["lang", "xml:lang"] : ["lang"];
@@ -32221,6 +32249,10 @@ var rgaa_default = {
     "figure-caption-unassociated": {
       advisory: false,
       severity: "majeur"
+    },
+    "obsolete-markup": {
+      advisory: false,
+      severity: "mineur"
     }
   },
   themes: [
@@ -35097,7 +35129,8 @@ var rgaa_default = {
           "duplicate-id",
           "invalid-aria-attr",
           "invalid-aria-value",
-          "label-for-invalid"
+          "label-for-invalid",
+          "obsolete-markup"
         ]
       },
       normativeTreatment: {
@@ -35170,6 +35203,12 @@ var rgaa_default = {
             tests: ["1"],
             effect: "decisive-nc",
             rationale: "8.2.1 is verified with the W3C Nu checker, which reports as an error a <label for> whose value is not the id of a form control that is not hidden. Whether a field is left without a label is a separate question: 11.1."
+          },
+          {
+            id: "obsolete-markup",
+            tests: ["1"],
+            effect: "decisive-nc",
+            rationale: "The HTML standard lists the tag, or the attribute on this tag, among its non-conforming features, and the W3C Nu checker that the methodology of 8.2.1 runs reports it as an error. Proven only where the page declares the HTML doctype: under HTML 4 or XHTML nothing is reported, and a page that declares no document type, or a source that does not say the one of its page, gives candidate evidence. Whether CSS does the presentation is a separate question: 10.1."
           }
         ]
       }
@@ -45225,6 +45264,7 @@ var duplicateAttribute = {
     let match;
     while (match = tag.exec(doc.source)) {
       const body = match[2] ?? "";
+      if (/\{[{%#]/.test(body.replace(/"[^"]*"|'[^']*'/g, ""))) continue;
       const seen = /* @__PURE__ */ new Set();
       let duplicate = "";
       attribute.lastIndex = 0;
@@ -47694,7 +47734,7 @@ var missingMainLandmark = {
 function extraMains(doc) {
   const mains = shownMainTags(doc);
   const seen = mains.filter((m3) => m3.shown === "yes");
-  const proven = seen.length > 1 && /^\s*<!doctype\s+html\s*(?:(?:system\s+)?["']about:legacy-compat["']\s*)?>/i.test(doctypeOf(doc));
+  const proven = seen.length > 1 && declaresHtml(doctypeOf(doc));
   return { mains: (proven ? seen : mains).map((m3) => m3.el), proven };
 }
 var multipleMainLandmark = {
@@ -48083,6 +48123,137 @@ var presentationRules = [
   presentationalSpacing
 ];
 
+// src/rules/obsolete-markup.ts
+var TAGS = new Set(
+  "acronym applet basefont bgsound big blink center dir font frame frameset isindex keygen listing marquee menuitem multicol nextid nobr noembed noframes plaintext spacer strike tt xmp".split(" ")
+);
+var CELLS = "td th";
+var ROWS = "thead tbody tfoot tr";
+var ATTRS = {
+  abbr: "td",
+  accept: "form",
+  align: `caption col div embed h1 h2 h3 h4 h5 h6 hr iframe img input legend object p table ${ROWS} ${CELLS}`,
+  alink: "body",
+  allowtransparency: "iframe",
+  archive: "object",
+  axis: CELLS,
+  background: `body table ${ROWS} ${CELLS}`,
+  bgcolor: `body table tr ${CELLS}`,
+  border: "img input object table",
+  bordercolor: "table",
+  bottommargin: "body",
+  cellpadding: "table",
+  cellspacing: "table",
+  char: `col ${ROWS} ${CELLS}`,
+  charoff: `col ${ROWS} ${CELLS}`,
+  charset: "a link",
+  classid: "object",
+  clear: "br",
+  code: "object",
+  codebase: "object",
+  codetype: "object",
+  color: "hr",
+  compact: "dl menu ol ul",
+  coords: "a",
+  datapagesize: "table",
+  declare: "object",
+  event: "script",
+  for: "script",
+  frame: "table",
+  frameborder: "iframe",
+  framespacing: "iframe",
+  height: `table ${ROWS} ${CELLS}`,
+  hreflang: "area",
+  hspace: "embed iframe img input object",
+  ismap: "input",
+  label: "menu",
+  leftmargin: "body",
+  link: "body",
+  longdesc: "iframe img",
+  lowsrc: "img",
+  manifest: "html",
+  marginheight: "body iframe",
+  marginwidth: "body iframe",
+  methods: "a link",
+  name: "embed img option",
+  nohref: "area",
+  noshade: "hr",
+  nowrap: CELLS,
+  profile: "head",
+  rev: "a link",
+  rightmargin: "body",
+  rules: "table",
+  scheme: "meta",
+  scope: "td",
+  scrolling: "iframe",
+  shape: "a",
+  size: "hr",
+  standby: "object",
+  summary: "table",
+  target: "link",
+  text: "body",
+  topmargin: "body",
+  type: "area li menu ul",
+  typemustmatch: "object",
+  urn: "a link",
+  usemap: "input",
+  valign: `col ${ROWS} ${CELLS}`,
+  version: "html",
+  vlink: "body",
+  vspace: "embed iframe img input object",
+  width: `col hr pre table ${CELLS}`
+};
+var OBSOLETE_ON = new Map(Object.entries(ATTRS).map(([name, tags]) => [name, new Set(tags.split(" "))]));
+var BORDER_LEFT = /* @__PURE__ */ new Map([
+  ["table", /* @__PURE__ */ new Set(["", "1"])],
+  ["img", /* @__PURE__ */ new Set(["0"])]
+]);
+var COMPUTED = /^\{(?!\s*["'`\d])/;
+var obsoleteAttributes = (doc, el) => Object.keys(el.attribs).filter((name) => {
+  if (!OBSOLETE_ON.get(name)?.has(el.tag) || doc.kind !== "html" && COMPUTED.test(el.attribs[name] ?? "")) return false;
+  const value = (el.attribs[name] ?? "").replace(/^\{\s*["']?|["']?\s*\}$/g, "").trim();
+  return name !== "border" || !BORDER_LEFT.get(el.tag)?.has(value);
+});
+var inForeignContent = (el) => {
+  for (let p2 = el; p2; p2 = p2.parent) if (p2.tag === "svg" || p2.tag === "math") return true;
+  return false;
+};
+var TEMPLATE_CODE = /\{\{[\s\S]*?\}\}|\{%|<%|<\?(?:php|=)|@RenderBody\b/;
+var WRITTEN_BY_CODE = /\{\{|\{%|%\}|<%|<\?/;
+var SCRIPTS = /<(script|style)\b[\s\S]*?<\/\1\s*>/gi;
+function pageIsHtml(doc) {
+  if (doc.lossy || doc.kind === "jsx-ast") return "unknown";
+  const doctype = doctypeOf(doc);
+  if (!doctype) return "unknown";
+  if (!declaresHtml(doctype)) return "no";
+  return !isRendered(doc) && TEMPLATE_CODE.test(doc.source.replace(SCRIPTS, "")) ? "unknown" : "yes";
+}
+var obsoleteMarkup = {
+  id: "obsolete-markup",
+  criteria: ["4.1.2"],
+  severity: "mineur",
+  advisory: true,
+  run(doc) {
+    const out = [];
+    for (const el of doc.elements) {
+      if (!intrinsic(el)) continue;
+      const tag = TAGS.has(el.tag);
+      const attrs = tag || Object.keys(el.attribs).some((name) => WRITTEN_BY_CODE.test(name)) ? [] : obsoleteAttributes(doc, el);
+      if (!tag && !attrs.length || inForeignContent(el) || inTemplate(doc, el)) continue;
+      out.push({
+        criteriaId: "4.1.2",
+        el,
+        ...tag ? { msgId: "obsolete-markup.element", params: { tag: el.tag } } : { msgId: "obsolete-markup.attribute", params: { tag: el.tag, attrs: attrs.join(", ") } }
+      });
+    }
+    if (!out.length) return out;
+    const html = pageIsHtml(doc);
+    if (html === "no") return [];
+    return html === "yes" ? out : out.map((f2) => ({ ...f2, doubt: "document-type", params: { ...f2.params, doubt: "document-type" } }));
+  }
+};
+var obsoleteMarkupRules = [obsoleteMarkup];
+
 // src/rules/colors.ts
 var SKIP_TAGS2 = /* @__PURE__ */ new Set(["script", "style", "head", "title", "meta", "noscript", "link"]);
 function styleOf(el) {
@@ -48328,6 +48499,7 @@ var ALL_RULES = [
   ...navigationRules,
   ...multimediaRules,
   ...presentationRules,
+  ...obsoleteMarkupRules,
   ...timingRules,
   ...pdfRules
 ];

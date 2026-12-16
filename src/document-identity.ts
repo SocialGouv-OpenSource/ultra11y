@@ -26,7 +26,7 @@ function expressionValue(code: string): Written {
 }
 
 /** What a browser or a server render recorded holds no placeholder: `{{ x }}` is then a text. */
-const isRendered = (doc: Doc): boolean => doc.capture !== undefined || doc.signals !== undefined;
+export const isRendered = (doc: Doc): boolean => doc.capture !== undefined || doc.signals !== undefined;
 
 /** A text or an attribute value as the source writes it. A component keeps its `{…}` raw
  *  (src/parse/jsx-bridge.ts); an HTML file has no expression, only a template's placeholders. */
@@ -50,7 +50,7 @@ export function written(doc: Doc, raw: string): Written {
 
 /** Inert: the content of an HTML <template> belongs to no document. The one of a Vue component is
  *  what the component renders. */
-const inTemplate = (doc: Doc, el: El): boolean => doc.kind !== "sfc" && ancestors(el).some((a) => a.tag === "template");
+export const inTemplate = (doc: Doc, el: El): boolean => doc.kind !== "sfc" && ancestors(el).some((a) => a.tag === "template");
 
 // ---- the default language ------------------------------------------------------------------
 
@@ -58,8 +58,14 @@ const inTemplate = (doc: Doc, el: El): boolean => doc.kind !== "sfc" && ancestor
  *  carries it in its first lines. Empty when neither says. */
 export function doctypeOf(doc: Doc): string {
   if (doc.signals?.doctype !== undefined) return doc.signals.doctype;
-  return /<!doctype[^>]*>/i.exec(doc.source.slice(0, 2000))?.[0] ?? "";
+  // Before the first tag and outside a comment: anywhere else a browser ignores it.
+  const ahead = doc.source.slice(0, Math.min(2000, (doc.lossy ? undefined : doc.elements[0]?.start) ?? 2000)).replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+  return /<!doctype[^>]*>/i.exec(ahead)?.[0] ?? "";
 }
+
+/** HTML, and not HTML 4 or XHTML, whose doctypes name a public identifier. The capture writes
+ *  about:legacy-compat without SYSTEM. */
+export const declaresHtml = (doctype: string): boolean => /^\s*<!doctype\s+html\s*(?:(?:system\s+)?["']about:legacy-compat["']\s*)?>/i.test(doctype);
 
 /** The attributes that give a text its language, per the RGAA 8.3.1 methodology: « l'attribut lang sur
  *  la balise html si le code est du HTML5 ou du HTML4 », « [les] attributs lang et xml:lang […] si le code

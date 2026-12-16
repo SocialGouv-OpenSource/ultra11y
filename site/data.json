@@ -99,7 +99,7 @@
     "judgment": 38
   },
   "engine": {
-    "staticRules": 111,
+    "staticRules": 112,
     "crossRules": 8,
     "renderedRules": 6,
     "packRules": 4,
@@ -906,7 +906,8 @@
         "duplicate-id",
         "invalid-aria-attr",
         "invalid-aria-value",
-        "label-for-invalid"
+        "label-for-invalid",
+        "obsolete-markup"
       ],
       "signals": [],
       "advisory": [],

@@ -4,7 +4,7 @@ import { ancestors, attr, descendants, elementsByTag, hasAttr } from "../parse/h
 import { isIntrinsic } from "../parse/jsx-bridge.js";
 import { landmarkName, landmarkZones, redundantLandmarks, shownMainTags } from "../landmarks.js";
 import { isHiddenFromAT } from "../name.js";
-import { doctypeOf } from "../document-identity.js";
+import { declaresHtml, doctypeOf } from "../document-identity.js";
 import { type Rule, type RuleFinding, selectorOf, shellBodyInjected } from "./rule.js";
 
 // JSX/SFC: a child component or a `{children}`/`{expr}` child may inject the <main> at
@@ -124,7 +124,7 @@ const missingMainLandmark: Rule = {
 function extraMains(doc: Doc): { mains: El[]; proven: boolean } {
   const mains = shownMainTags(doc);
   const seen = mains.filter((m) => m.shown === "yes");
-  const proven = seen.length > 1 && /^\s*<!doctype\s+html\s*(?:(?:system\s+)?["']about:legacy-compat["']\s*)?>/i.test(doctypeOf(doc));
+  const proven = seen.length > 1 && declaresHtml(doctypeOf(doc));
   return { mains: (proven ? seen : mains).map((m) => m.el), proven };
 }
 

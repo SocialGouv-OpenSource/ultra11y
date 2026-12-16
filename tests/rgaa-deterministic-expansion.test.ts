@@ -38,6 +38,12 @@ describe("RGAA deterministic expansion — fail-closed boundaries", () => {
     expect(ids(page('<p CLASS="a" class="b">x</p>', 'lang="fr"'))).toContain("duplicate-attribute");
   });
 
+  it("reads no duplicate attribute in what a template writes into a tag", () => {
+    for (const tag of ['<p {% if b %}align="left"{% endif %}>', '<p {% if b %}class="a"{% else %}class="b"{% endif %}>', "<p {{ a }} {{ b }}>"])
+      expect(ids(page(`${tag}x</p>`, 'lang="fr"')), tag).not.toContain("duplicate-attribute");
+    expect(ids(page('<p class="{{ a }}" class="{{ b }}">x</p>', 'lang="fr"'))).toContain("duplicate-attribute");
+  });
+
   it("keeps conforming and non-rendered text-spacing declarations out", () => {
     expect(ids(page('<p style="letter-spacing:.12em !important;word-spacing:.16em !important;line-height:1.5 !important">x</p>', 'lang="fr"'))).not.toContain(
       "letter-spacing-important",
