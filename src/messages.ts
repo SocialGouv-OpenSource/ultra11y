@@ -1740,6 +1740,42 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
       en: () => `Check on the displayed page that this content can still be read.`,
     },
   },
+  // The control with the focus, compared with itself at rest (src/probes.ts FOCUS_PAINT).
+  "dyn-focus-no-indicator": {
+    message: {
+      fr: (p) =>
+        `Le focus clavier ne produit aucun changement visible (outline/box-shadow/bordure/fond) — focus non visible. Arrêt de Tab n° ${p.stop}, dessiné de la même façon avant et pendant le focus${p.look ? ` : ${p.look}` : ""}, sans rien de plus sur ses voisins ni sur ce qui le contient.`,
+      en: (p) =>
+        `Keyboard focus produces no visible change (outline/box-shadow/border/background): the focus cannot be seen. Tab stop ${p.stop}, drawn the same way before and under focus${p.look ? `: ${p.look}` : ""}, with nothing more on its neighbours or on what holds it.`,
+    },
+    remediation: {
+      fr: () => `Laissez l'outline du navigateur, ou dessinez un indicateur au focus (:focus-visible) d'un contraste d'au moins 3:1.`,
+      en: () => `Keep the outline of the browser, or draw an indicator on focus (:focus-visible) with a contrast of at least 3:1.`,
+    },
+  },
+  "dyn-focus-clipped": {
+    message: {
+      fr: (p) =>
+        `Arrêt de Tab n° ${p.stop} : l'indicateur de focus est dessiné autour du contrôle, et ${p.by}, qui a la même taille, semble le couper des quatre côtés.`,
+      en: (p) => `Tab stop ${p.stop}: the focus indicator is drawn around the control, and ${p.by}, of the same size, seems to cut it on all four sides.`,
+    },
+    remediation: {
+      fr: () => `Vérifiez sur la page affichée que l'indicateur de focus se voit ; sinon, dessinez-le à l'intérieur (outline-offset négatif).`,
+      en: () => `Check on the displayed page that the focus indicator can be seen; if not, draw it inside (a negative outline-offset).`,
+    },
+  },
+  "dyn-focus-unseen": {
+    message: {
+      fr: (p) =>
+        `Arrêt de Tab n° ${p.stop} : rien n'affiche cet élément pendant qu'il a le focus, son indicateur n'a donc pas pu être jugé (l'ordre de tabulation est en cause, pas le style du focus).`,
+      en: (p) =>
+        `Tab stop ${p.stop}: nothing shows this element while it has the focus, so its indicator could not be judged (the focus order is at fault, not the focus style).`,
+    },
+    remediation: {
+      fr: () => `Retirez cet élément de la tabulation tant qu'il n'est pas affiché, ou affichez-le quand il prend le focus.`,
+      en: () => `Take this element out of the tab order while it is not shown, or show it when it takes the focus.`,
+    },
+  },
   // Where Tab stopped while nothing showed it (src/probes.ts FOCUS_STOP_PROBE).
   "dyn-focus-hidden": {
     message: {

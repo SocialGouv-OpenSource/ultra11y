@@ -836,3 +836,40 @@ describe("a change of context, around each action", () => {
     expect(renderJourneys(scope, "en").join("\n")).toMatch(/typing in textbox "Mot recherché": text changed in place \(ul#resultats\)/);
   });
 });
+
+// #260 — Tab stops once on a group; the arrow keys go through the rest of it.
+describe("a control of a group, reached with the keyboard", () => {
+  const PAGES: Record<string, string> = {
+    radios: `<form><label><input type="radio" name="t" checked> Tout</label><label><input type="radio" name="t"> Livres</label><label><input type="radio" name="t" id="cible"> Films</label></form><button>Suite</button>`,
+    onglets: `<div role="tablist"><button role="tab" aria-selected="true">Un</button><button role="tab" aria-selected="false" tabindex="-1" id="cible">Deux</button></div><button>Suite</button>`,
+  };
+  bit("reaches the radio button, and reports the tab no arrow key goes to", async () => {
+    const site = createServer((req, res) => {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(`<!doctype html><html lang="fr"><head><title>Essai</title></head><body>${PAGES[(req.url ?? "/").slice(1)] ?? ""}</body></html>`);
+    });
+    await new Promise<void>((resolve) => site.listen(0, "127.0.0.1", resolve));
+    try {
+      const addr = site.address();
+      const baseUrl = typeof addr === "object" && addr ? `http://127.0.0.1:${addr.port}/` : "";
+      const entries = Object.keys(PAGES).map((name) => ({
+        journey: { name, startUrl: `/${name}`, steps: [{ action: "click" as const, target: { css: "#cible" } }] },
+        file: name,
+      }));
+      const { records, findings } = await runJourneys(entries, {
+        root: mkdtempSync(join(tmpdir(), "u11y-groups-")),
+        cwd: process.cwd(),
+        lang: "en",
+        keyboard: true,
+        baseUrl,
+      });
+      expect(records.map((r) => [r.name, r.steps[1]!.status, r.steps[1]!.keyboard])).toEqual([
+        ["radios", "done", "focus"],
+        ["onglets", "done", "unreachable"],
+      ]);
+      expect(findings.filter((f) => f.engine === "keyboard-unreachable").map((f) => f.selector)).toEqual(["button#cible"]);
+    } finally {
+      site.close();
+    }
+  });
+});

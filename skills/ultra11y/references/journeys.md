@@ -77,7 +77,7 @@ par le contrôle qui l’avait ouverte (jamais par un bouton d’envoi ni par un
 les défauts trouvés restent et l’état est incomplet.
 
 En mode clavier, `click`, `check`, `fill` et `select` atteignent d’abord leur cible avec Tab (et
-Shift+Tab), puis appuient sur Entrée ou Espace, ou saisissent le texte. Chaque étape enregistre l’ordre
+Shift+Tab, et les flèches dans un groupe de boutons radio, d’onglets ou un menu), puis appuient sur Entrée ou Espace, ou saisissent le texte. Chaque étape enregistre l’ordre
 de focus qu’elle a parcouru. Un contrôle qui ne peut pas être atteint est un constat. L’étape est alors
 jouée avec le pointeur, pour que le reste du parcours soit quand même mesuré, et l’annexe le signale.
 

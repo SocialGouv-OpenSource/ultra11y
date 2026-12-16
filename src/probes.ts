@@ -111,7 +111,7 @@ const __vis = (e) => {
   if (s.clipPath && (s.clipPath.indexOf('inset(100%') >= 0 || s.clipPath.indexOf('inset(50%') >= 0)) return false;
   return true;
 };
-const __html = (e) => (e.outerHTML || '').slice(0, 160);
+const __html = (e) => (e.outerHTML || '').replace(/ data-u11y-[\\w-]+="[^"]*"/g, '').slice(0, 160);
 // The open dialog around an element that says it is modal, shadow roots crossed. Focus held in
 // there is the dialog doing its job.
 const __modal = (e) => {
@@ -816,6 +816,70 @@ export const TEXT_SPACING_PROBE = `(async () => { ${PRELUDE} ${STRESS_LIB}
   }
 })()`;
 
+/** WHAT IS DRAWN OF A CONTROL, read before focus and under it: the difference is the indicator.
+ *
+ *  DRAWN, not declared (#260). `outline: none` keeps an outline colour, which the browser changes on
+ *  focus; a border of no width has one as well. Compared raw, a button without any indicator was
+ *  « changed ». Each property therefore counts only when it paints something.
+ *
+ *  THE INDICATOR MAY NOT BE ON THE ELEMENT. RGAA 10.7.1 accepts « un style du focus défini par
+ *  l'auteur [qui] est visible », and authors put it on a wrapper (:focus-within outlining a card), on
+ *  the element beside it (input:focus + .label), on what it holds (a:focus img, unless that holds
+ *  controls of its own), or on the generated boxes of any of them: each is looked at apart. A box that is animating says nothing
+ *  across time, and contributes a constant. */
+const FOCUS_PAINT = `
+const __unseen = (c) => !c || c === 'transparent' || /^rgba\\(.*, 0\\)$/.test(c);
+const __paint = (e, pseudo) => {
+  const s = getComputedStyle(e, pseudo);
+  if (pseudo && (!s.content || s.content === 'none' || s.content === 'normal')) return '';
+  if (s.animationName && s.animationName !== 'none') return 'animated';
+  const ring = s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0 && (s.outlineStyle === 'auto' || !__unseen(s.outlineColor));
+  const shadow = s.boxShadow !== 'none' && !/^rgba\\([^)]*, 0\\)[^,]*$/.test(s.boxShadow);
+  const border = (side) => (parseFloat(s['border' + side + 'Width']) > 0 && !/^(none|hidden)$/.test(s['border' + side + 'Style']) && !__unseen(s['border' + side + 'Color']) ? s['border' + side + 'Width'] + ' ' + s['border' + side + 'Style'] + ' ' + s['border' + side + 'Color'] : 'none');
+  return ['outline: ' + (ring ? s.outlineWidth + ' ' + s.outlineStyle + ' ' + s.outlineColor + ' ' + s.outlineOffset : 'none'), 'box-shadow: ' + (shadow ? s.boxShadow : 'none'),
+    'border: ' + ['Top', 'Right', 'Bottom', 'Left'].map(border).filter((b, i, all) => all.indexOf(b) === i).join(' / '), 'background: ' + (__unseen(s.backgroundColor) ? 'none' : s.backgroundColor) + (s.backgroundImage === 'none' ? '' : ' ' + [s.backgroundImage, s.backgroundSize, s.backgroundPosition].join(' ')),
+    'color: ' + s.color, 'text-decoration: ' + (s.textDecorationLine === 'none' ? 'none' : s.textDecorationLine + ' ' + s.textDecorationStyle + ' ' + s.textDecorationThickness + ' ' + s.textDecorationColor),
+    'font: ' + s.fontWeight + ' ' + s.fontSize, 'text-shadow: ' + s.textShadow, 'transform: ' + s.transform, 'opacity: ' + s.opacity, 'filter: ' + s.filter, 'fill: ' + s.fill + ' ' + s.stroke].join('; ');
+};
+const __drawn = (e) => {
+  const all = (x) => (x ? [__paint(x, null), __paint(x, '::before'), __paint(x, '::after')].join(' # ') : '');
+  // The ring of a checkbox hidden behind its label is drawn where nobody sees it.
+  const near = (x) => (x && __vis(x) ? all(x) : '');
+  // Its own size as well, and that of its generated boxes: a field that widens, a line that grows
+  // under a link. Nobody else's: theirs follows whatever the page does. Nor the size of what holds a
+  // picture, which may load while Tab goes by.
+  const box = e.getBoundingClientRect();
+  const grown = ['::before', '::after'].map((p) => { const s = getComputedStyle(e, p); return s.content === 'none' || s.animationName !== 'none' ? '' : s.width + ' ' + s.height; });
+  const size = getComputedStyle(e).animationName === 'none' && !e.querySelector('img,video,iframe') ? Math.round(box.width) + ' ' + Math.round(box.height) : '';
+  const out = { self: [all(e), size].concat(grown).join(' # '), next: near(e.nextElementSibling), previous: near(e.previousElementSibling), inside: e.localName !== 'label' && e.querySelector('a[href],button,input,select,textarea,[tabindex]') ? '' : Array.from(e.querySelectorAll('*')).slice(0, 12).map(near).join(' @ ') };
+  let up = e.parentElement;
+  for (let i = 1; i <= 4 && up && up !== document.body && up !== document.documentElement; i++, up = up.parentElement) out['up' + i] = all(up);
+  return out;
+};
+const __look = (e) => __paint(e, null).split('; ').slice(0, 4).map((p) => p.slice(0, 90)).join('; ');
+// The box that hides the whole of a ring drawn outside its control, or null.
+const __ringClipped = (e, rest, now) => {
+  const part = (v, i) => v.split(' # ')[0].split('; ')[i];
+  const rows = now.split(' # ')[0].split('; ').length;
+  for (let i = 1; i < rows; i++) if (i !== 1 && part(rest, i) !== part(now, i)) return null;
+  if (rest.split(' # ').slice(1).join() !== now.split(' # ').slice(1).join()) return null;
+  const s = getComputedStyle(e);
+  const ring = part(rest, 0) !== part(now, 0);
+  const shadow = part(rest, 1) !== part(now, 1);
+  if (shadow && (/inset/.test(s.boxShadow) || !/^rgba?\\([^)]*\\) 0px 0px /.test(s.boxShadow))) return null;
+  if (ring && parseFloat(s.outlineOffset) < 0) return null;
+  const r = e.getBoundingClientRect();
+  for (let n = e.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+    const c = getComputedStyle(n);
+    if (c.display === 'inline' || c.display === 'contents' || c.overflowX === 'visible' || c.overflowY === 'visible') continue;
+    const b = n.getBoundingClientRect();
+    const l = b.left + n.clientLeft, t = b.top + n.clientTop;
+    if (r.left - l < 0.5 && r.top - t < 0.5 && l + n.clientWidth - r.right < 0.5 && t + n.clientHeight - r.bottom < 0.5) return n;
+  }
+  return null;
+};
+`;
+
 // 2.4.7 Focus Visible — pass 1: tag each focusable + snapshot its unfocused style.
 // `scope` (a CSS selector or "" for the whole document) restricts the pass — used to
 // re-run it INSIDE an opened dialog whose focusables the pristine pass could not see.
@@ -844,7 +908,7 @@ export const TEXT_SPACING_PROBE = `(async () => { ${PRELUDE} ${STRESS_LIB}
 // one-part one would report a change on every element that has a `::before` at all.
 export function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFocusables): string {
   const rootExpr = scope ? `document.querySelectorAll(${JSON.stringify(scope)})` : `[document.documentElement]`;
-  return `(async () => { ${PRELUDE} ${FRAMES}
+  return `(async () => { ${PRELUDE} ${FRAMES} ${FOCUS_PAINT}
   // FOCUSABLE MEANS FOCUSABLE, NOT "the six tags we thought of". This list decides which
   // elements get tagged, and since the walk may now license a conformity, an element missing
   // from it is not merely unmeasured -- it is silently cleared. A page whose only control is a
@@ -877,16 +941,7 @@ export function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFoc
   // the probe reports « no visible change » — a finding rather than a silent pass. That is the
   // safe direction: this tool would rather name something a human can dismiss than clear
   // something nobody will look at again.
-  // THE INDICATOR MAY NOT BE ON THE ELEMENT. RGAA 10.7.1 accepts « un style du focus défini par
-  // l'auteur [qui] est visible », and authors put it on the wrapper (:focus-within outlining a
-  // card), on the next sibling (input:focus + .label — the visually-hidden checkbox pattern), or
-  // in a property the first version did not read (transform, text-shadow, a side border). Each
-  // was a decisive « focus not visible » on a visible indicator. So the parent, the grandparent
-  // and the next sibling are compared too, and the property list is wider.
-  // (No backticks in this comment: it lives inside a template literal.)
-  const __style = (e, pseudo) => { const s = getComputedStyle(e, pseudo); if (s.animationName && s.animationName !== 'none') return 'animated'; return [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.borderTopWidth, s.borderBottomWidth, s.borderLeftWidth, s.borderRightWidth, s.backgroundColor, s.backgroundImage, s.color, s.textDecorationLine, s.textShadow, s.transform, s.opacity, s.filter].join('|'); };
-  const __ctx = (e) => [e.parentElement, e.parentElement && e.parentElement.parentElement, e.nextElementSibling].map((x) => (x ? __style(x, null) : '-')).join('~');
-  const snap = (e) => [__style(e, null), __style(e, '::before'), __style(e, '::after')].join('#') + '@' + __ctx(e);
+  // What counts as drawn, and where it is looked for: FOCUS_PAINT.
   // Visually-hidden radio/checkbox → measure its visible label/proxy, not the input.
   const proxyFor = (e) => {
     const type = (e.getAttribute('type') || '').toLowerCase();
@@ -940,7 +995,7 @@ export function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFoc
     e.setAttribute('data-u11y-f', key);
     proxy.setAttribute('data-u11y-fp', key);
     const focusedAtRest = !!stillHeld && (stillHeld === e || stillHeld === proxy || e.contains(stillHeld));
-    window.__u11yF[key] = { rest: snap(proxy), sel: __sel(proxy), html: __html(proxy), ...(focusedAtRest ? { focusedAtRest: true } : {}) };
+    window.__u11yF[key] = { rest: __drawn(proxy), sel: __sel(proxy), html: __html(proxy), ...(focusedAtRest ? { focusedAtRest: true } : {}) };
     n++;
   }
   if (blurred && document.activeElement !== held) { try { held.focus({ preventScroll: true }); } catch (_) {} }
@@ -952,7 +1007,7 @@ export function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFoc
 // (itself, or its label for a custom control) is UNCHANGED vs the unfocused snapshot?
 // If so, focus produced no visible indicator.
 
-export const FOCUS_CHECK_PROBE = `(() => {
+export const FOCUS_CHECK_PROBE = `(() => { ${PRELUDE} ${FOCUS_PAINT}
   const e = document.activeElement;
   // FOCUS LEFT THE DOCUMENT — the normal end of a tab ring, and nothing to measure.
   if (!e || e === document.body || e === document.documentElement) return null;
@@ -969,22 +1024,21 @@ export const FOCUS_CHECK_PROBE = `(() => {
   if (!key || !window.__u11yF || !window.__u11yF[key]) return { untagged: true, key: '', changed: true, selector: '', html: '' };
   const rec = window.__u11yF[key];
   const proxy = document.querySelector('[data-u11y-fp="' + key + '"]') || e;
-  // THE SAME THREE BOXES pass 1 snapshotted, in the same order. A design system that paints
-  // its control in label::before -- DSFR, GOV.UK, USWDS, Bootstrap -- puts the focus ring
-  // there too, and reading only the element would report every one of them as unfocusable.
-  // (No backticks in this comment: it lives inside a template literal.)
-  // Same three boxes, same animation exclusion as pass 1 -- an animating box contributes a
-  // constant on both sides, so it can never fabricate a difference (nor hide a real one).
-  const sty = (el, pseudo) => { const s = getComputedStyle(el, pseudo); if (s.animationName && s.animationName !== 'none') return 'animated'; return [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.borderTopWidth, s.borderBottomWidth, s.borderLeftWidth, s.borderRightWidth, s.backgroundColor, s.backgroundImage, s.color, s.textDecorationLine, s.textShadow, s.transform, s.opacity, s.filter].join('|'); };
-  const st = (pseudo) => sty(proxy, pseudo);
-  const ctx = [proxy.parentElement, proxy.parentElement && proxy.parentElement.parentElement, proxy.nextElementSibling].map((x) => (x ? sty(x, null) : '-')).join('~');
-  const now = [st(null), st('::before'), st('::after')].join('#') + '@' + ctx;
+  // The ring of the control Tab just left may still be fading out beside this one, and its own may
+  // not be drawn yet: neither is the state to compare.
+  try { for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish(); } catch (_) {}
+  const now = __drawn(proxy);
+  const changed = Object.keys(now).filter((k) => now[k] !== rec.rest[k]);
   // FOCUSED AT LOAD AND NEVER LET GO: the setup could not photograph this element unfocused
   // (the page pulled focus back, or the pass ran inside an opened dialog), so its « rest » is
   // its focused look and an unchanged read proves nothing. Unmeasured, never accused (#184).
   // (No backticks in this comment: it lives inside a template literal.)
-  if (rec.focusedAtRest && now === rec.rest) return { key: key, changed: true, unmeasured: true, selector: rec.sel, html: rec.html };
-  return { key: key, changed: now !== rec.rest, selector: rec.sel, html: rec.html };
+  if (rec.focusedAtRest && !changed.length) return { key: key, changed: true, unmeasured: true, selector: rec.sel, html: rec.html };
+  const out = { key: key, changed: changed.length > 0, selector: rec.sel, html: rec.html };
+  if (!out.changed) out.look = __look(proxy);
+  // A ring drawn outside a box that fills what clips it is in the styles and nowhere on the screen.
+  else if (changed.every((k) => k === 'self') && __ringClipped(proxy, rec.rest.self, now.self)) out.clippedBy = __sel(__ringClipped(proxy, rec.rest.self, now.self));
+  return out;
 })()`;
 
 // 2.4.11 Focus Not Obscured (Minimum) — pass 2', run after the same Tab press as the
@@ -1187,6 +1241,8 @@ export interface FocusRingHits extends RingCoverage {
   visible: ProbeHit[];
   /** 2.4.11 — the focused component was entirely hidden behind author-created content. */
   obscured: ProbeHit[];
+  /** 2.4.7 — an indicator the styles draw and that seems to be nowhere on the screen. */
+  unsure: UnsureMeasure[];
   /** 12.8 — every element focus stopped on, in order, whatever the walk managed to finish. */
   tabStops: TabStop[];
 }
@@ -1215,31 +1271,44 @@ export interface RingCoverage {
  *  121st exists, and withholds a conformity the page earned. Counting past the cap answers the
  *  question directly. A producer that predates the shape returns a bare number and keeps the
  *  old conservative inference, which is the safe direction to be wrong in. */
-function readSetup(raw: unknown, limits: ProbeLimits): { count: number; capped: boolean } {
+function readSetup(raw: unknown, limits: ProbeLimits): { count: number; capped: boolean; total?: number } {
   if (typeof raw === "number") return { count: raw, capped: raw >= limits.maxFocusables };
   const o = (raw ?? {}) as { n?: number; total?: number };
   const count = o.n ?? 0;
-  return { count, capped: (o.total ?? count) > count };
+  return { count, capped: (o.total ?? count) > count, ...(o.total !== undefined ? { total: o.total } : {}) };
 }
 
 /** The tagging pass stopped at the cap, so the ring itself is shorter than the page's. No
  *  amount of walking can reach an element the setup never tagged. */
-function cappedRing(capped: boolean, limits: ProbeLimits): string | undefined {
+function cappedRing(capped: boolean, limits: ProbeLimits, total?: number): string | undefined {
   return capped
-    ? `the setup pass stopped tagging at ${limits.maxFocusables} focusable elements (probes.maxFocusables), so everything past that was never focused and never measured`
+    ? `the setup pass stopped tagging at ${limits.maxFocusables} focusable elements (probes.maxFocusables)${total ? ` of the ${total} this page shows` : ""}, so everything past that was never focused and never measured`
     : undefined;
 }
 
-export async function probeFocusVisible(page: Any, scope = "", limits: ProbeLimits = PROBE_DEFAULTS, deadline?: ProbeDeadline): Promise<ProbeHit[]> {
-  return (await probeFocusRing(page, scope, limits, deadline)).visible;
+export async function probeFocusVisible(
+  page: Any,
+  scope = "",
+  limits: ProbeLimits = PROBE_DEFAULTS,
+  deadline?: ProbeDeadline,
+  lang: Lang = "fr",
+): Promise<ProbeHit[]> {
+  return (await probeFocusRing(page, scope, limits, deadline, lang)).visible;
 }
 
-export async function probeFocusRing(page: Any, scope = "", limits: ProbeLimits = PROBE_DEFAULTS, deadline?: ProbeDeadline): Promise<FocusRingHits> {
-  const { count, capped } = readSetup(await page.evaluate(focusSetupExpr(scope, limits.maxFocusables)), limits);
+export async function probeFocusRing(
+  page: Any,
+  scope = "",
+  limits: ProbeLimits = PROBE_DEFAULTS,
+  deadline?: ProbeDeadline,
+  lang: Lang = "fr",
+): Promise<FocusRingHits> {
+  const { count, capped, total } = readSetup(await page.evaluate(focusSetupExpr(scope, limits.maxFocusables)), limits);
   // A page with nothing focusable has no ring to cross — the walk is vacuously whole, and
   // saying otherwise would withhold a conformity the page has earned.
-  if (!count) return { visible: [], obscured: [], tabStops: [], complete: true };
+  if (!count) return { visible: [], obscured: [], unsure: [], tabStops: [], complete: true };
   const hits: ProbeHit[] = [];
+  const unsure: UnsureMeasure[] = [];
   const obscured: ProbeHit[] = [];
   const tabStops = new Map<number, TabStop>();
   const seen = new Set<string>();
@@ -1267,13 +1336,17 @@ export async function probeFocusRing(page: Any, scope = "", limits: ProbeLimits 
       untagged?: boolean;
       devTools?: boolean;
       unmeasured?: boolean;
+      look?: string;
+      clippedBy?: string;
     } | null;
     if (!r || r.devTools) continue;
     // Third question on the same element, asked of the untagged ones too: the tagging pass leaves
     // out what is transparent, which is how some sliders hide the slides that are not shown.
+    let hidden = false;
     if (!deadline?.out()) {
       const { id, ...stop } = ((await page.evaluate(FOCUS_STOP_PROBE).catch(() => null)) ?? {}) as Partial<TabStop> & { id?: number };
       if (typeof id === "number" && stop.selector) tabStops.set(id, stop as TabStop);
+      hidden = stop.shown === "no";
     }
     // Tab landed on a focusable the setup never tagged. Nothing here can be measured, and the
     // walk must not later claim it crossed the whole ring: a skip link that only appears on
@@ -1303,13 +1376,16 @@ export async function probeFocusRing(page: Any, scope = "", limits: ProbeLimits 
     prevKey = r.key;
     // Focused at load and never let go (FOCUS_CHECK_PROBE): crossed, but not compared.
     if (r.unmeasured) unmeasured++;
-    if (!r.changed) {
-      hits.push({
-        selector: r.selector,
-        html: r.html,
-        detail: "Le focus clavier ne produit aucun changement visible (outline/box-shadow/bordure/fond) — focus non visible.",
-      });
-    }
+    // Nothing shows the element itself: that is the order of focus to repair (tabStops, 12.8), and
+    // saying its ring is missing would send somebody to draw one out of sight. It clears nothing.
+    const { selector, html } = r;
+    const say = (id: "dyn-focus-no-indicator" | "dyn-focus-clipped" | "dyn-focus-unseen", params: Record<string, string | number>): ProbeHit => {
+      const msg = { id, params: { ...params, stop: seen.size } };
+      return { selector, html, detail: resolveMessage({ message: "", msg }, lang), msg };
+    };
+    if (hidden) unsure.push({ sc: "2.4.7", ...say("dyn-focus-unseen", {}) });
+    else if (!r.changed) hits.push(say("dyn-focus-no-indicator", { look: r.look ?? "" }));
+    else if (r.clippedBy) unsure.push({ sc: "2.4.7", ...say("dyn-focus-clipped", { by: r.clippedBy }) });
     // Same focused element, same moment, second question. Evaluated after the visibility
     // check so a page with neither defect costs one extra round-trip per tab stop and no
     // second walk.
@@ -1333,14 +1409,14 @@ export async function probeFocusRing(page: Any, scope = "", limits: ProbeLimits 
   // shape of its ending would withhold a measurement that really happened.
   if (cutShort && seen.size >= count) cutShort = undefined;
   const why =
-    cappedRing(capped, limits) ??
+    cappedRing(capped, limits, total) ??
     cutShort ??
     (untagged > 0
       ? `Tab crossed ${untagged} element(s) the tagging pass never matched — a control focusable in the browser but not by this selector (a skip link revealed on focus, a widget moving focus into an untagged node). They were never compared, so this page is not cleared`
       : unmeasured > 0
         ? `${unmeasured} element(s) held focus from page load and could not be photographed unfocused (the page pulled focus straight back), so their focus indicator was never compared and this page is not cleared`
         : undefined);
-  return { visible: hits, obscured, tabStops: [...tabStops.values()], complete: !why, ...(why ? { why } : {}) };
+  return { visible: hits, obscured, unsure, tabStops: [...tabStops.values()], complete: !why, ...(why ? { why } : {}) };
 }
 
 // HOW MANY TAB STOPS ONE NATIVE CONTROL LEGITIMATELY HOLDS.
@@ -1957,10 +2033,11 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
   // `probed` records them separately: a run that reached the deadline mid-ring must not claim
   // to have measured either one for the whole page.
   if ((want("2.4.7") || want("2.4.11")) && canType) {
-    const r = await bounded("2.4.7", () => probeFocusRing(page, "", limits, deadline));
+    const r = await bounded("2.4.7", () => probeFocusRing(page, "", limits, deadline, opts.lang));
     if (r) {
       out.focusVisible = r.visible;
       out.focusObscured = r.obscured;
+      if (r.unsure.length) out.unsure = [...(out.unsure ?? []), ...r.unsure];
       if (r.tabStops.length) out.tabStops = r.tabStops;
       // WHAT IT FOUND IS KEPT EITHER WAY; WHAT IT MAY CONCLUDE IS NOT.
       //
