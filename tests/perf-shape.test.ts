@@ -204,6 +204,18 @@ describe("perf shape — rule execution must not be quadratic in element count",
       expect(grows(find)).toBeLessThan(10);
     });
 
+    it("a cell finds the headers it names in a table of thousands", () => {
+      const rule = new Set(["headers-attr-dangling"]);
+      const table = (n: number) =>
+        `<!doctype html><html lang="en"><head><title>t</title></head><body><table><tr><th id="a">A</th></tr>${'<tr><td headers="a">1</td></tr>'.repeat(n)}</table></body></html>`;
+      const read = (n: number) =>
+        (
+          (doc) => () =>
+            void expect(runRules(doc, rule)).toEqual([])
+        )(parseSource(table(n), "perf.html"));
+      expect(grows(read)).toBeLessThan(10);
+    });
+
     it("a defect finds its form among thousands", () => {
       const audit = (n: number) => {
         const regions = Array.from({ length: n }, (_, i) => ({

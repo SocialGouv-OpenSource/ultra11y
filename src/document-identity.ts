@@ -5,7 +5,9 @@
 // one population published a conformity over what the other had found.
 import { type Doc, type El, type HNode, ancestors, attr, dynamicSpreadMayProvide, elementsByTag, hasBoundAttr } from "./parse/html.js";
 import { isDisplayHidden } from "./exposure.js";
-import { exportsMetadataTitle } from "./rules/next-metadata.js";
+import { type AstNode, asNode, parseJsxAst, walkAst } from "./parse/jsx-ast.js";
+import { jsxAstToDoc } from "./parse/jsx-bridge.js";
+import { metadataTitle, type RouteTitle } from "./rules/next-metadata.js";
 import { INJECT_MARKER, isFullDocument, shellHeadInjected } from "./rules/rule.js";
 
 /** What the source writes of a value: something, nothing (`{undefined}`, a comment), or an
@@ -59,25 +61,25 @@ export function doctypeOf(doc: Doc): string {
   return /<!doctype[^>]*>/i.exec(doc.source.slice(0, 2000))?.[0] ?? "";
 }
 
-/** The language a DEFAULT-language test may credit, per the RGAA 8.3.1 methodology: « l'attribut
- *  lang sur la balise html si le code est du HTML5 ou du HTML4 », `xml:lang` alone only « si le
- *  code est du XHTML 1.1 ». An `xml:lang` on an HTML5 page sets no language the browser exposes
- *  (it is inert in text/html); accepting it published 8.3 conforming by silence over a page with
- *  no usable default language. The ACT rule b5c3f8 fails it too. */
-function declaredLanguage(doc: Doc, el: El): string {
-  const value = (name: string): string => {
-    const code = (attr(el, name) ?? "").trim();
-    return written(doc, code) === "nothing" ? "" : code;
-  };
-  return value("lang") || (/XHTML\s+1\.1/i.test(doctypeOf(doc)) ? value("xml:lang") : "");
+/** The attributes that give a text its language, per the RGAA 8.3.1 methodology: « l'attribut lang sur
+ *  la balise html si le code est du HTML5 ou du HTML4 », « [les] attributs lang et xml:lang […] si le code
+ *  est du XHTML 1.0 », « l'attribut xml:lang […] si le code est du XHTML 1.1 ». The glossary (« Langue par
+ *  défaut ») says the other one is not supported: accepting it published 8.3 conforming by silence over a
+ *  page with no usable default language. The ACT rule b5c3f8 fails an xml:lang alone in HTML too. */
+function languageAttributes(doc: Doc): string[] {
+  const version = /XHTML\s+1\.([01])/i.exec(doctypeOf(doc))?.[1];
+  return version === "1" ? ["xml:lang"] : version === "0" ? ["lang", "xml:lang"] : ["lang"];
+}
+
+function declaredLanguage(doc: Doc, el: El, names: string[]): string {
+  return names.map((name) => (attr(el, name) ?? "").trim()).find((code) => written(doc, code) !== "nothing") ?? "";
 }
 
 /** May the root get its language, or another one, from what the source does not resolve? A JSX
- *  spread can provide either spelling unless later explicit attributes override it; HTML/SFC parsing
+ *  spread can provide it unless later explicit attributes override it; HTML/SFC parsing
  *  carries no source order, so it stays conservative. */
-function rootLanguageUnknown(doc: Doc, root: El): boolean {
-  const names = ["lang", "xml:lang"];
-  if (declaredLanguage(doc, root) === "" && names.some((n) => attr(root, n) === undefined && hasBoundAttr(root, n))) return true;
+function rootLanguageUnknown(doc: Doc, root: El, names: string[]): boolean {
+  if (declaredLanguage(doc, root, names) === "" && names.some((n) => attr(root, n) === undefined && hasBoundAttr(root, n))) return true;
   return dynamicSpreadMayProvide(root, names) && !names.some((n) => (attr(root, n) ?? "").trim() !== "" && !dynamicSpreadMayProvide(root, [n]));
 }
 
@@ -87,8 +89,10 @@ export interface DefaultLanguage {
   carriers: { el: El; code: string }[];
   /** A text in no declared language. */
   uncovered?: El;
-  /** Only the rendered page says what the language is. */
-  unresolved: boolean;
+  /** What keeps it from being settled: only the rendered page says what the language is (`value`), or
+   *  the root of an XHTML 1.0 page has one attribute of the two its methodology asks for, where the
+   *  test itself says « lang et/ou xml:lang » (`half`). */
+  open?: "value" | "half";
 }
 
 const NOT_PAGE_TEXT = new Set(["script", "style", "title", "noscript", "template", "svg"]);
@@ -98,18 +102,21 @@ const NOT_PAGE_TEXT = new Set(["script", "style", "title", "noscript", "template
 export function defaultLanguage(doc: Doc): DefaultLanguage | undefined {
   const root = elementsByTag(doc, "html")[0];
   if (!root) return undefined;
-  const code = declaredLanguage(doc, root);
-  const open = rootLanguageUnknown(doc, root);
-  if (code || open) return { carriers: [{ el: root, code }], unresolved: open || written(doc, code) === "unknown" };
+  const names = languageAttributes(doc);
+  const openIf = (value: boolean, half = false): Pick<DefaultLanguage, "open"> => (value ? { open: "value" } : half ? { open: "half" } : {});
+  const code = declaredLanguage(doc, root, names);
+  const unknown = rootLanguageUnknown(doc, root, names);
+  if (code || unknown)
+    return { carriers: [{ el: root, code }], ...openIf(unknown || written(doc, code) === "unknown", !names.every((n) => declaredLanguage(doc, root, [n]))) };
   const carriers = new Map<El, string>();
   for (const el of doc.elements) {
     if (NOT_PAGE_TEXT.has(el.tag) || !el.children.some((c) => c.type === "text" && written(doc, c.data) !== "nothing")) continue;
     if (isDisplayHidden(el, doc) || inTemplate(doc, el)) continue;
-    const from = [el, ...ancestors(el)].find((n) => declaredLanguage(doc, n) !== "");
-    if (!from) return { carriers: [], uncovered: el, unresolved: false };
-    carriers.set(from, declaredLanguage(doc, from));
+    const from = [el, ...ancestors(el)].find((n) => declaredLanguage(doc, n, names) !== "");
+    if (!from) return { carriers: [], uncovered: el };
+    carriers.set(from, declaredLanguage(doc, from, names));
   }
-  return { carriers: [...carriers].map(([el, c]) => ({ el, code: c })), unresolved: [...carriers.values()].some((c) => written(doc, c) === "unknown") };
+  return { carriers: [...carriers].map(([el, c]) => ({ el, code: c })), ...openIf([...carriers.values()].some((c) => written(doc, c) === "unknown")) };
 }
 
 // ---- the title -----------------------------------------------------------------------------
@@ -139,7 +146,45 @@ function titleText(doc: Doc, title: El): Written {
 export function titleState(doc: Doc): "written" | "unresolved" | "empty" | "absent" {
   const titles = documentTitles(doc);
   const texts = titles.map((t) => titleText(doc, t));
-  if (texts.includes("something") || (doc.kind !== "html" && exportsMetadataTitle(doc.source))) return "written";
-  if (texts.includes("unknown") || (!isRendered(doc) && isFullDocument(doc) && shellHeadInjected(doc))) return "unresolved";
+  const exported = doc.kind === "html" ? "none" : metadataTitle(doc.source);
+  if (texts.includes("something") || exported === "written") return "written";
+  if (texts.includes("unknown") || exported === "unresolved" || (!isRendered(doc) && isFullDocument(doc) && shellHeadInjected(doc))) return "unresolved";
   return titles.length ? "empty" : "absent";
+}
+
+const SENDS_ELSEWHERE = /\b(?:redirect|permanentRedirect|notFound)\s*\(/;
+
+/** Does this page draw nothing, because all it does is send elsewhere? */
+function onlySendsElsewhere(program: AstNode): boolean {
+  let draws = false;
+  walkAst(program, (n) => {
+    const given = n.type === "ReturnStatement" ? asNode(n.argument) : undefined;
+    const callee = given?.type === "CallExpression" ? asNode(given.callee)?.name : undefined;
+    if (n.type === "JSXElement" || n.type === "JSXFragment" || (given && !SENDS_ELSEWHERE.test(`${callee}(`))) draws = true;
+  });
+  return !draws;
+}
+
+/** A component called for what goes in the <head>: `<Seo title={…} />`. React 19 hoists the <title> it
+ *  renders, and the route file does not say whether it renders one. */
+const HEAD_COMPONENT = /<(?:[A-Z]\w*)?(?:S(?:eo|EO)|Head|HeadTags|Meta(?:data|Tags)?|(?:Document|Page)Title)[\s/>]/;
+
+/** What a Next.js route file says of the <title>, whether the audit reads its markup or not (`.js`). */
+export function titleOfRoute(source: string, file: string): RouteTitle {
+  let exported = metadataTitle(source);
+  if (exported === "none" && /^\s*export\s*\*\s*from\b/m.test(source)) exported = "unresolved";
+  const elsewhere = /\bdocument\.title\s*=(?!=)/.test(source) || HEAD_COMPONENT.test(source);
+  const sends = SENDS_ELSEWHERE.test(source);
+  const none: RouteTitle = { exported, rendered: elsewhere ? "unresolved" : "none", leaves: false };
+  if (!sends && !/<title\b/.test(source)) return none;
+  const ast = parseJsxAst(source);
+  if (!ast) return { ...none, rendered: "unresolved" };
+  const doc = jsxAstToDoc(ast, source, file);
+  const texts = documentTitles(doc).map((t) => {
+    const text = titleText(doc, t);
+    // next/head does nothing in the App Router, and another component of that name may.
+    return text === "something" && ancestors(t).some((a) => a.tag === "Head") ? "unknown" : text;
+  });
+  const rendered = texts.includes("something") ? "written" : texts.includes("unknown") ? "unresolved" : none.rendered;
+  return { exported, rendered, leaves: sends && onlySendsElsewhere(ast.program) };
 }

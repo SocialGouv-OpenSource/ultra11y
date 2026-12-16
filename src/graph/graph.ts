@@ -5,7 +5,7 @@ import type { FileGraphNode, ComponentDef } from "./imports.js";
 import { makeSpecResolver, type SpecResolver } from "./spec-resolve.js";
 import type { AliasMap } from "./tsconfig.js";
 import { toPosix } from "../glob.js";
-import { isAppRouteFile } from "../rules/next-metadata.js";
+import { appRoutes, type AppRoutes, isAppRouteFile, routeTitle, type TitleAnswer } from "../rules/next-metadata.js";
 
 export interface DepGraph {
   nodes: Map<string, FileGraphNode>; // posix file -> node
@@ -20,6 +20,8 @@ export interface DepGraph {
   // Reverse import edges (`file` -> the files importing or re-exporting it), built on first
   // use by `importersOf`. Most audits never ask, so the graph does not pay for it up front.
   importedBy?: Map<string, string[]>;
+  // Its App Router route files, listed on first use like the importers.
+  routes?: AppRoutes;
 }
 
 export function buildGraph(nodes: FileGraphNode[], aliases: AliasMap = [], tsconfigStartDir?: string): DepGraph {
@@ -155,35 +157,19 @@ export function importersOf(graph: DepGraph, file: string): string[] {
   return graph.importedBy.get(file) ?? [];
 }
 
-const ROUTE_SCRIPT_EXTS = [".tsx", ".jsx", ".ts", ".js"];
-
-/** Does Next.js give the pages of App Router route file `route` a <title> from metadata?
- *  Metadata merges from the root layout down, so the route's own export or that of any
- *  `layout` above it, up to its `app/` directory, sets one. */
-function routeHasMetadataTitle(graph: DepGraph, route: string): boolean {
-  if (graph.nodes.get(route)?.exportsMetadataTitle) return true;
-  const segs = route.split("/");
-  const appAt = segs.lastIndexOf("app");
-  for (let end = segs.length - 1; end > appAt; end--) {
-    const dir = segs.slice(0, end).join("/");
-    for (const e of ROUTE_SCRIPT_EXTS) if (graph.nodes.get(`${dir}/layout${e}`)?.exportsMetadataTitle) return true;
-  }
-  return false;
-}
-
-/** Is the document <title> of `file` set by the Next.js metadata API of the App Router
- *  routes that render it? `file` holds a <head> with no title of its own (a root shell
- *  component); the routes are the App Router `layout`/`page` files importing it, directly
- *  or through any chain of components and barrels. True only when at least one such route
- *  exists and EVERY one of them gets a metadata title: one route rendering the shell with
- *  no title anywhere above it is a page without a title. */
-export function titleSetByImportingRoute(graph: DepGraph, file: string): boolean {
+/** What the Next.js App Router routes that render `file` say of its <title>. `file` holds a <head>
+ *  with no title of its own (a root shell component); the routes are the `layout`/`page` files
+ *  importing it, directly or through any chain of components and barrels. Written only when at least
+ *  one such route exists and EVERY one of them gets a title (see `routeTitle`): one route rendering the
+ *  shell with none is a page without a title, and the answer names it. */
+export function documentTitleOf(graph: DepGraph, file: string): TitleAnswer {
   const start = toPosix(file);
-  // The <head> sits in a route file itself (a nested layout rendering the document shell).
-  if (isAppRouteFile(start)) return routeHasMetadataTitle(graph, start);
+  graph.routes ??= appRoutes(graph.nodes.keys(), (f) => graph.nodes.get(f)?.routeTitle);
+  // The <head> sits in a route file itself (a layout rendering the document).
+  if (isAppRouteFile(start)) return routeTitle(start, graph.routes);
   const seen = new Set<string>([start]);
   const queue: string[] = [start];
-  let routes = 0;
+  let answer: TitleAnswer | undefined;
   while (queue.length) {
     const cur = queue.shift() as string;
     for (const importer of importersOf(graph, cur)) {
@@ -191,12 +177,13 @@ export function titleSetByImportingRoute(graph: DepGraph, file: string): boolean
       seen.add(importer);
       if (isAppRouteFile(importer)) {
         // Rendering starts at a route: whatever imports a route file does not wrap its pages.
-        if (!routeHasMetadataTitle(graph, importer)) return false;
-        routes++;
+        const given = routeTitle(importer, graph.routes);
+        if (given.title === "none" || given.title === "empty") return given;
+        if (answer?.title !== "unresolved") answer = given;
         continue;
       }
       queue.push(importer);
     }
   }
-  return routes > 0;
+  return answer ?? { title: "none" };
 }

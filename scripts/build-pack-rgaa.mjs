@@ -459,7 +459,7 @@ const DECISIVE_RULE_TESTS = {
   // Two <main> shown at once, on computed styles and an HTML5 doctype: 9.2.1 asks for one single
   // visible <main>, with no other way to meet it. The source-only twin stays a candidate.
   "9.2|rendered-multiple-main": ["1"],
-  "9.3|list-structure": ["1", "2", "3"],
+  "9.3|list-structure": ["1", "2"],
   "9.3|axe:list": ["1", "2"],
   "9.3|axe:listitem": ["1", "2"],
   "9.3|axe:definition-list": ["3"],
@@ -500,6 +500,12 @@ const DECISIVE_RULE_TESTS = {
   "7.1|axe:input-button-name": ["1"],
   "7.1|label-in-name-mismatch": ["3"],
   "12.8|dyn-focus-hidden": ["1"],
+};
+
+/** The one test a finding fails, where a rule serves several: by a parameter of its message. An <li>
+ *  outside any list says nothing of the order its list had, and stays on both. */
+const CHARGED_TESTS = {
+  "9.3|list-structure": { param: "parentTag", tests: { ul: "1", ol: "2" } },
 };
 
 // A decisive contract whose reason is narrower than the generic sentence says so here.
@@ -932,6 +938,7 @@ const DOWNLOAD_EXT = "pdf|docx?|pptx?|xlsx?|odt|ods|odp|rtf|csv|zip|rar|7z|gz|ep
             : effect === "candidate"
               ? "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
               : "Non-normative recommendation; it cannot affect the criterion verdict."),
+        ...(CHARGED_TESTS[`${c.id}|${id}`] ? { charges: CHARGED_TESTS[`${c.id}|${id}`] } : {}),
       };
     });
     // Tests that ask ONE question of texts of different sizes (3.2.1 to 3.2.4) name their own bounds:

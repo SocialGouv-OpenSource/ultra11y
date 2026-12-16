@@ -19,7 +19,7 @@ import { isButton, roleOf } from "../buttons.js";
 import { textLink } from "../links.js";
 import { contrastParams } from "../messages.js";
 import { accessibleName, labelElementText } from "../name.js";
-import { ancestors, attr, descendants, visibleText, type Doc, type El } from "../parse/html.js";
+import { ancestors, attr, descendants, hasAttr, visibleText, type Doc, type El } from "../parse/html.js";
 import { matchesSelector, parseSelectors, type Selector } from "../parse/selector.js";
 import { decodePng, dominantBackground, type Image } from "../pixel.js";
 import type { AxeContrast, BoxEntry, ContrastException, ContrastMeasure, ContrastUnresolved, RenderSignals, StyleEntry } from "../types.js";
@@ -380,14 +380,35 @@ const offersContrast = (doc: Doc): boolean =>
     return CONTRAST_CONTROL.test(said.join(" ")) || (here && said.some((s) => APPEARANCE_CONTROL.test(plain(s))));
   });
 
-/** The element axe or a probe named: its selector, else its markup, when exactly one element answers. */
-export function axeTarget(doc: Doc, node: { target?: string[]; html?: string }): El | undefined {
-  const selectors = node.target?.length === 1 ? parseSelectors(node.target[0]!) : undefined;
-  const bySelector = selectors ? doc.elements.filter((e) => selectors.some((s) => matchesSelector(e, s) === true)) : [];
-  if (bySelector.length === 1) return bySelector[0];
+/** Every element that answers to what axe or a probe named: its selector, else its markup.
+ *
+ *  axe writes one entry per document, so that `["#w", "#t"]` is #t in the frame #w, whose document no
+ *  capture holds: an element of the page with the same markup is another one. Inside a shadow root the
+ *  entry is itself a path, `[["x-card", "#t"]]`, or `"x-card,#t"` in a record that made strings of the
+ *  entries: no selector axe writes holds a comma of its own. It is followed into the shadow root the
+ *  markup declares, the only one a capture can hold. */
+function axeCandidates(doc: Doc, node: { target?: string[]; html?: string }): El[] {
+  if ((node.target?.length ?? 0) > 1) return [];
+  const path = node.target?.length ? parseSelectors(String(node.target[0])) : undefined;
+  let bySelector = doc.elements;
+  for (const [i, selector] of (path ?? []).entries()) {
+    if (i) {
+      const shadow = bySelector.length === 1 && bySelector[0]!.children.find((c): c is El => c.type === "element" && hasAttr(c, "shadowrootmode"));
+      if (!shadow) return [];
+      bySelector = descendants(shadow);
+    }
+    bySelector = bySelector.filter((e) => matchesSelector(e, selector) === true);
+  }
+  if (path && (bySelector.length === 1 || path.length > 1)) return bySelector;
   const html = node.html ?? "";
   const byMarkup = html ? doc.elements.filter((e) => doc.source.startsWith(html, e.start)) : [];
-  return byMarkup.length === 1 ? byMarkup[0] : undefined;
+  return byMarkup.length || !path ? byMarkup : bySelector;
+}
+
+/** The element axe or a probe named, when exactly one answers. */
+export function axeTarget(doc: Doc, node: { target?: string[]; html?: string }): El | undefined {
+  const found = axeCandidates(doc, node);
+  return found.length === 1 ? found[0] : undefined;
 }
 
 /** Past these counts the producer cut the list: src/axe-engine.ts, and the older violation digest. */
@@ -855,9 +876,10 @@ export function contrastMeasures(doc: Doc): MeasuredElement[] {
   // drawn by a control this engine reads no text of. Said, or axe's own pass would answer for it.
   const texts = new Set(list.flatMap(({ el, m }) => (m.subject === "text" ? [el] : [])));
   for (const c of doc.signals?.axe?.contrast ?? []) {
-    const el = axeTarget(doc, c);
-    // A target no single element answers to is among those measured, when all of them were.
-    if (c.result !== "undecided" || (el ? texts.has(el) : styles.size >= doc.elements.length)) continue;
+    const found = axeCandidates(doc, c);
+    // One of several look-alikes is among those measured, when all of them were.
+    if (c.result !== "undecided" || (found.some((e) => texts.has(e)) && (found.length === 1 || styles.size >= doc.elements.length))) continue;
+    const el = found.length === 1 ? found[0] : undefined;
     const at = el ?? doc.elements[0]!;
     const base = { ...blank(sheet, at, "text", 4.5), ...(el ? {} : { selector: c.target.join(" ") }) };
     list.push({

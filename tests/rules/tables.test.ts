@@ -77,3 +77,19 @@ describe("data-table-no-headers — H51 implicit scope (1.3.1)", () => {
     expect(findOf(t, "data-table-no-headers")).toHaveLength(1);
   });
 });
+
+describe("headers-attr-dangling (5.7.4)", () => {
+  const dangling = (html: string) => findOf(html, "headers-attr-dangling").map((f) => f.msg?.params?.ids);
+  const inner = '<table><tr><th id="in">B</th></tr><tr><td headers="in">2</td></tr></table>';
+
+  it("looks for the header in the table of the cell, not in a table it holds nor in the one that holds it", () => {
+    expect(dangling(`<table><tr><th id="a">A</th></tr><tr><td headers="a">1</td><td>${inner}</td></tr></table>`)).toEqual([]);
+    expect(dangling(`<table><tr><th id="a">A</th></tr><tr><td headers="in">1</td><td>${inner}</td></tr></table>`)).toEqual(["in"]);
+    expect(dangling(`<table><tr><th id="a">A</th></tr><tr><td>${inner.replace('headers="in"', 'headers="a"')}</td></tr></table>`)).toEqual(["a"]);
+  });
+
+  it("flags an id no cell has, and a cell that names itself", () => {
+    expect(dangling('<table><tr><th id="a">A</th></tr><tr><td headers="a ghost">1</td></tr></table>')).toEqual(["ghost"]);
+    expect(dangling('<table><tr><th id="a">A</th></tr><tr><td id="b" headers="b">1</td></tr></table>')).toEqual(["b"]);
+  });
+});

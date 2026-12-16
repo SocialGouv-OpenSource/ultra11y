@@ -302,6 +302,15 @@ export function validatePack(raw: unknown, opts: ValidateOpts = {}): PackValidat
               err(`criteria[${i}].automation.rules[${k}].tests`, `criterion "${String(id)}" rule "${rid}" cites unknown test "${String(ref)}"`);
             else if (effect === "decisive-nc") decisiveByTest.add(ref);
           }
+          const charges = rule.charges as { param?: unknown; tests?: unknown } | undefined;
+          if (
+            charges !== undefined &&
+            (typeof charges?.param !== "string" ||
+              !charges.tests ||
+              typeof charges.tests !== "object" ||
+              !Object.values(charges.tests).every((t) => refs.includes(t)))
+          )
+            err(`criteria[${i}].automation.rules[${k}].charges`, `criterion "${String(id)}" rule "${rid}" must charge, by one parameter, tests it cites`);
         });
         for (const rid of applicable)
           if (!described.has(rid)) err(`criteria[${i}].automation.rules`, `criterion "${String(id)}" does not classify applicable rule "${rid}"`);

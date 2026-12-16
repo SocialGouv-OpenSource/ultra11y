@@ -23,7 +23,7 @@ describe("RGAA test-level automation contract", () => {
       static: tiers.filter((tier) => tier === "static").length,
       rendered: tiers.filter((tier) => tier === "rendered").length,
       judgment: tiers.filter((tier) => tier === "judgment").length,
-    }).toEqual({ static: 34, rendered: 9, judgment: 215 });
+    }).toEqual({ static: 33, rendered: 10, judgment: 215 });
     expect(pack.criteria.filter((criterion) => Object.values(criterion.automation!.tests).includes("judgment"))).toHaveLength(90);
   });
 
@@ -38,8 +38,8 @@ describe("RGAA test-level automation contract", () => {
   it("keeps the public README aligned with the generated automation contract", () => {
     const readme = readFileSync(join(process.cwd(), "README.md"), "utf8");
     // The README is in French; these are the automation figures it quotes.
-    expect(readme).toContain("34 tests `static` sur 24 critères");
-    expect(readme).toContain("9 tests `rendered` sur 6 critères");
+    expect(readme).toContain("33 tests `static` sur 24 critères");
+    expect(readme).toContain("10 tests `rendered` sur 7 critères");
     expect(readme).toContain("215 tests `judgment` sur 90 critères");
     expect(readme).toContain("104 critères sur 106 demandent un arbitrage pour obtenir `C`");
   });
@@ -135,7 +135,7 @@ describe("RGAA test-level automation contract", () => {
       { test: "9.2.1", tier: "rendered", rules: ["rendered-multiple-main"] },
       { test: "9.3.1", tier: "static", rules: ["axe:list", "axe:listitem", "list-structure"] },
       { test: "9.3.2", tier: "static", rules: ["axe:list", "axe:listitem", "list-structure"] },
-      { test: "9.3.3", tier: "static", rules: ["axe:definition-list", "axe:dlitem", "list-structure"] },
+      { test: "9.3.3", tier: "rendered", rules: ["axe:definition-list", "axe:dlitem"] },
       { test: "10.1.1", tier: "static", rules: ["presentational-element"] },
       { test: "10.1.2", tier: "static", rules: ["presentational-attribute"] },
       { test: "10.1.3", tier: "static", rules: ["presentational-spacing"] },

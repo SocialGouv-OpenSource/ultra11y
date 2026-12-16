@@ -1,6 +1,7 @@
 // Theme 9 — Information structure (headings).
 import type { Doc, El, HNode } from "../parse/html.js";
 import { attr, elementsByTag } from "../parse/html.js";
+import { roleOf } from "../buttons.js";
 import { isIntrinsic } from "../parse/jsx-bridge.js";
 import { accessibleName, mayInjectContent } from "../name.js";
 import { type Rule, type RuleFinding, shellBodyInjected } from "./rule.js";
@@ -149,6 +150,13 @@ function listChildren(el: El): El[] {
   return el.children.flatMap((c) => (c.type !== "element" ? [] : c.tag === "#fragment" ? listChildren(c) : [c]));
 }
 
+/** Does this element hold the items of an ARIA list: one, or a group of nothing else? */
+function holdsItems(el: El): boolean {
+  const role = roleOf(el);
+  const inside = listChildren(el);
+  return role === "listitem" || (!role && (el.tag === "div" || el.tag === "span") && inside.length > 0 && inside.every(holdsItems));
+}
+
 const listStructure: Rule = {
   id: "list-structure",
   criteria: ["1.3.1"],
@@ -162,7 +170,10 @@ const listStructure: Rule = {
         // graph / human, never asserted here.
         // A fragment (`{open && (<><li/></>)}`) renders its children in its place: it is
         // transparent, so the list's real children are those it carries (#115).
-        const bad = listChildren(el).find((c) => !rendersElsewhere(c.tag) && !ALLOWED_IN_LIST.has(c.tag));
+        // RGAA 9.3.1 and 9.3.2 accept `role="list"` and `role="listitem"` in place of the tags, and a
+        // <ul> or an <ol> has the first of itself.
+        const aria = ["", "list"].includes(roleOf(el));
+        const bad = listChildren(el).find((c) => !rendersElsewhere(c.tag) && !ALLOWED_IN_LIST.has(c.tag) && !(aria && holdsItems(c)));
         if (bad) {
           out.push({
             criteriaId: "1.3.1",
@@ -174,6 +185,7 @@ const listStructure: Rule = {
       } else if (el.tag === "li") {
         const parent = el.parent;
         if (!parent || ["ul", "ol", "menu"].includes(parent.tag)) continue;
+        if (roleOf(el) === "listitem" && ancestors(el).some((a) => roleOf(a) === "list")) continue;
         // A <li> inside a <template> (named-slot definition) or a component subtree is
         // projected into a parent component's <ul> at render — its real parent is unknown
         // to static analysis, so this is not a definite violation.

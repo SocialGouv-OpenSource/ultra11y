@@ -73,14 +73,16 @@ node scripts/ultra11y.mjs audit --changed --graph     # git diff, graph over the
   « ancre cassée ». Une cible absente partout reste un vrai positif.
 - **`cross-page-lang`** (WCAG 3.1.1, *suppression*) : un `<html>` sans `lang` dont le
   layout/wrapper importé déclare la langue → supprime le faux positif.
-- **`cross-next-metadata-title`** (WCAG 2.4.2, *suppression*) : un composant d’enveloppe dont le
-  `<head>` n’a pas de `<title>`, rendu par des routes Next.js App Router (`app/**/layout|page`,
-  directement ou à travers des composants et des barrels) qui reçoivent **toutes** un titre de
-  l’API metadata (`metadata.title` / `generateMetadata`, dans la route ou dans un layout
-  au-dessus) → supprime le faux `title-missing-empty`. Une enveloppe qu’aucune route ne rend, ou
-  rendue par une route sans titre de métadonnées, garde son constat. Sans `--graph`, un layout à
-  métadonnées dans le périmètre laisse le 2.4.2 ouvert (manuel, risque résiduel) pour une
-  enveloppe sans titre hors de `app/` au lieu de le mettre en échec.
+- **`cross-next-metadata-title`** (WCAG 2.4.2, *suppression*) : un document dont le `<head>` n’a
+  pas de `<title>`, rendu par un `layout` Next.js App Router, directement ou à travers des
+  composants et des barrels. Si le layout n’a pas de titre, la réponse est celle des `page.*`
+  placées sous son dossier, chacune avec ses propres layouts : `metadata.title`,
+  `generateMetadata`, ou un `<title>` que la page rend. **Toutes** en ont un → supprime le faux
+  `title-missing-empty`. Une page n’en a pas → le constat reste et la nomme. Un titre importé,
+  calculé ou venu d’un `...spread`, ou aucune page dans le périmètre → le 2.4.2 reste ouvert. Une
+  enveloppe qu’aucune route ne rend garde son constat. Sans `--graph`, la réponse est la même
+  quand le layout rend lui-même le `<html>` ; pour une enveloppe importée, le 2.4.2 reste ouvert
+  (manuel, risque résiduel) tant qu’un layout du périmètre peut lui donner un titre.
 - **`cross-name-ref-cross-file`** (WCAG 1.3.1, *suppression*) : un `<label for="id">` ou un
   titre/`aria-labelledby` dont l’id cible est **défini dans un autre** fichier → supprime le
   faux `label-for-dangling` / titre vide. Supprimé seulement quand l’id se résout ailleurs.

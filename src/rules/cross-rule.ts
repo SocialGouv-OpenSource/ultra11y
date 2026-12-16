@@ -34,13 +34,22 @@ export interface CrossFinding {
   related?: RelatedSite; // the OTHER site (definition) that explains the finding
 }
 
-// Drop a single-file finding the graph proves is a false positive. Matched on the
-// same Doc by ruleId + anchor line.
+// Drop a single-file finding the graph proves is a false positive: the one of this rule on this
+// element of the same Doc, see `suppresses`.
 export interface Suppression {
   ruleId: string;
-  line: number;
+  el: El;
   reason: string;
+  /** Set when the graph proves neither the finding nor its absence: what is left to look at. */
+  open?: string;
+  /** Set when it proves the finding instead: it is kept, with the other site that explains it. */
+  related?: RelatedSite;
 }
+
+/** Is this the finding the graph speaks of? By the offset of its element: a line of JSX holds several.
+ *  The lossy transform gives none, and the line and the column then name it. */
+export const suppresses = (s: Suppression, f: Finding): boolean =>
+  s.ruleId === f.ruleId && (f.sourceStart === undefined ? s.el.line === f.line && s.el.col === f.col : s.el.start === f.sourceStart);
 
 export interface CrossRuleResult {
   findings: CrossFinding[];

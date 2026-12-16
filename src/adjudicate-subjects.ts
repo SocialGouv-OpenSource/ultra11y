@@ -23,6 +23,7 @@
 //    an anchor belongs to, the harvest collapses to one representative per class, and the
 //    occurrence count travels with it. What the agent reads is then the whole population,
 //    expressed once per distinct thing.
+import { createHash } from "node:crypto";
 import {
   type Doc,
   type El,
@@ -93,6 +94,14 @@ const VOLATILE: [RegExp, string][] = [
   [/\b\d{6,}\b/g, "<num>"],
 ];
 const stable = (s: string): string => VOLATILE.reduce((acc, [re, to]) => acc.replace(re, to), s);
+
+/** A text as a class holds it when it may be a page long: whole, where a note shows an excerpt. Two
+ *  texts that begin alike are two questions. The letter keeps the digits out of `stable`'s reach. */
+const digest = (text: string): string =>
+  `t${createHash("sha256")
+    .update(stable(text.replace(/\s+/g, " ").trim()))
+    .digest("hex")
+    .slice(0, 16)}`;
 
 /** One harvested anchor, plus the content class it belongs to. Two anchors sharing a class
  *  are the same thing rendered twice — a header link on 38 pages, not 38 link problems. */
@@ -2021,7 +2030,7 @@ function headingAnchors(docs: Doc[], tags: string[]): Harvested[] {
           d,
           e,
           `<${e.tag}${roleOf(e) === "heading" ? ` role="heading" aria-level="${attr(e, "aria-level") ?? ""}"` : ""}> text="${t(d, e)}"`,
-          `heading|${e.tag}|${attr(e, "aria-level") ?? ""}|${t(d, e)}`,
+          `heading|${e.tag}|${attr(e, "aria-level") ?? ""}|${t(d, e, Infinity)}`,
         ),
       ),
   );
@@ -2061,7 +2070,7 @@ function headingOutlineOf(d: Doc): Harvested[] {
     const tree = differs ? ` — accessibility tree of this state: ${inTree ? `heading level ${inTree}` : "NOT a heading"}` : "";
     const opens = x.opens ? ` opens="${x.opens}"` : " opens nothing";
     const note = `<${x.el.tag}${role ? ` role="${role}"` : ""}> ${level} text="${x.text.slice(0, 60)}"${said}${opens}${tree}`;
-    out.push(h(d, x.el, note, `heading|${note}`));
+    out.push(h(d, x.el, note, `heading|${note}|${x.text}`));
     const away =
       is?.visual === "no" && is.at === "no"
         ? " (hidden in this state)"
@@ -2099,7 +2108,14 @@ function headingOutlineOf(d: Doc): Harvested[] {
       : `; visual titles: ${visualTitles.length}${d.signals?.truncated ? " (styles CAPPED: the end of the page was not measured)" : ""}`;
     const note = `outline, ${plural(headings.length, "heading")}${order}${tree}${looked}`;
     // The same outline on the source and on its capture is one: the capture says more of it.
-    out.push(h(d, body, note, `outline|${order}|${mismatches}|${d.signals?.truncated || (isCapture(d) && !visualTitles) ? "partly measured" : ""}`));
+    out.push(
+      h(
+        d,
+        body,
+        note,
+        `outline|${line.map((x) => x.text).join(" > ")}|${mismatches}|${d.signals?.truncated || (isCapture(d) && !visualTitles) ? "partly measured" : ""}`,
+      ),
+    );
   }
   return out;
 }
@@ -2304,12 +2320,12 @@ export const SUBJECTS: Record<string, Subject> = {
             d,
             e,
             `aria-invalid="${attr(e, "aria-invalid") ?? ""}" aria-errormessage="${attr(e, "aria-errormessage") ?? ""}" aria-describedby="${attr(e, "aria-describedby") ?? ""}"`,
-            `errorstate|${attr(e, "aria-invalid") ?? ""}|${attr(e, "aria-errormessage") ?? ""}`,
+            `errorstate|${attr(e, "aria-invalid") ?? ""}|${attr(e, "aria-errormessage") ?? ""}|${attr(e, "aria-describedby") ?? ""}`,
           ),
         ),
       ...d.elements
         .filter((e) => STATUS_CLASS.test(attr(e, "class") ?? "") && ancestors(e).some((a) => a.tag === "form"))
-        .map((e) => h(d, e, `error/status text in a form: "${t(d, e, 60)}"`, `errortext|${t(d, e, 60)}`)),
+        .map((e) => h(d, e, `error/status text in a form: "${t(d, e, 60)}"`, `errortext|${t(d, e, Infinity)}`)),
     ]),
 
   // Structure conveyed by markup: the outline, tables, lists, and div-presented pairs.
@@ -2364,7 +2380,7 @@ export const SUBJECTS: Record<string, Subject> = {
             d,
             e,
             `<${e.tag}${e.tag === "table" ? "" : ` role="${roleOf(e)}"`}> caption="${caption ? t(d, caption, 40) : ""}" name="${named.slice(0, 40)}" role="${attr(e, "role") ?? ""}" th=${ths.length} (scope=${scoped}, id=${ids}) cells-with-headers=${headers} summary="${attr(e, "summary") ?? ""}" describedby="${attr(e, "aria-describedby") ?? ""}" — data table or layout?`,
-            `table|${caption ? t(d, caption, 40) : ""}|${ths.length}|${attr(e, "role") ?? ""}`,
+            `table|${caption ? t(d, caption, Infinity) : ""}|${named}|${attr(e, "summary") ?? ""}|${attr(e, "role") ?? ""}|${scoped}|${ids}|${headers}|${ths.map((x) => t(d, x, Infinity)).join("|")}`,
           );
         }),
     ),
@@ -2604,7 +2620,7 @@ export const SUBJECTS: Record<string, Subject> = {
               d,
               e,
               `<${e.tag} role="${attr(e, "role") ?? ""}"> — verify focus moves in on open and is restored to the trigger on close${isCapture(d) && !replayed.some((s) => isNamed(e, s)) ? " (NOT measured: no journey in these captures opens it)" : ""}`,
-              `dialog|${e.tag}`,
+              `dialog|${e.tag}|${accessibleName(e, d)}`,
             ),
           ),
       ];
@@ -2636,7 +2652,7 @@ export const SUBJECTS: Record<string, Subject> = {
             d,
             e,
             `modal container <${e.tag}> aria-modal="${attr(e, "aria-modal") ?? ""}" — can the keyboard leave it, by a close control Tab reaches or a key the user is told of?`,
-            `modal|${e.tag}`,
+            `modal|${e.tag}|${attr(e, "aria-modal") ?? ""}|${accessibleName(e, d)}`,
           ),
         ),
       ...linesOf(d, /preventDefault\(\)/).map((l) => hAt(d, l.line, "handler", `preventDefault in a handler: ${l.text}`, `preventDefault|${l.text}`)),
@@ -2666,7 +2682,7 @@ export const SUBJECTS: Record<string, Subject> = {
       ),
       ...d.elements
         .filter((e) => e.tag !== "html" && ownLang(e) !== undefined)
-        .map((e) => h(d, e, `lang="${ownLang(e)}" text="${rt(d, e, 40)}"`, `lang|${ownLang(e)}|${rt(d, e, 40)}`)),
+        .map((e) => h(d, e, `lang="${ownLang(e)}" text="${rt(d, e, 40)}"`, `lang|${ownLang(e)}|${digest(renderedText(d, e))}`)),
       // RENDERED text only (#129): a JSX comment, a code fragment or a framework's `<script>`
       // payload is not a passage of the page. The run is the element's OWN text, so the
       // candidate is the element that holds the phrase rather than each of its ancestors, and
@@ -2681,7 +2697,7 @@ export const SUBJECTS: Record<string, Subject> = {
             d,
             e,
             `candidate foreign passage, NOT marked with lang: "${text.slice(0, 80)}" — a proper noun, a technical term or a word in common use is exempt; ${effectiveLang(e)}`,
-            `foreign|${text.slice(0, 60)}`,
+            `foreign|${text}`,
           ),
         ),
     ]),
@@ -2777,13 +2793,15 @@ export const SUBJECTS: Record<string, Subject> = {
   declaredLang: (docs) =>
     docs.flatMap((d) => {
       const own = defaultLanguage(d)?.carriers ?? [];
-      // An xml:lang alone gives an HTML5 page no default language, which is 8.3's to say. It is a code.
+      // An attribute its doctype does not support (xml:lang in HTML5, lang in XHTML 1.1) gives the page
+      // no default language, which is 8.3's to say. It is a code.
       const root = elementsByTag(d, "html")[0];
-      const xml = root && !own.length ? (attr(root, "xml:lang") ?? "").trim() : "";
-      return [...own, ...(root && xml ? [{ el: root, code: xml }] : [])].map(({ el, code }) => {
+      const other = root && !own.length ? ["lang", "xml:lang"].map((n) => (attr(root, n) ?? "").trim()).find(Boolean) : undefined;
+      return [...own, ...(root && other ? [{ el: root, code: other }] : [])].map(({ el, code }) => {
         const shown = code || "(set when the page is rendered)";
-        const text = el.tag === "html" ? "" : ` "${t(d, el, 60)}"`;
-        return h(d, el, `<${el.tag} lang="${shown}">${text} — is this code the language the content is actually written in?`, `declaredlang|${code}`);
+        const body = el.tag === "html" ? (elementsByTag(d, "body")[0] ?? el) : el;
+        const note = `<${el.tag} lang="${shown}"> "${rt(d, body, 60)}" — is this code the language the content is actually written in?`;
+        return h(d, el, note, `declaredlang|${code}|${digest(renderedText(d, body))}`);
       });
     }),
 
@@ -2816,7 +2834,9 @@ export const SUBJECTS: Record<string, Subject> = {
   // alone (#285). The state is part of the class, or the results page would collapse into the empty
   // search page that shares its title; its figures are not, they move without the title being wrong.
   docTitle: (docs) => {
-    const all = docs.flatMap((d) => documentTitles(d).map((e) => ({ d, e, page: pageOfDoc(d.file) ?? "source", title: t(d, e, 80), state: pageState(d) })));
+    const all = docs.flatMap((d) =>
+      documentTitles(d).map((e) => ({ d, e, page: pageOfDoc(d.file) ?? "source", title: t(d, e, Infinity), state: pageState(d) })),
+    );
     const byTitle = new Map<string, typeof all>();
     for (const x of all) byTitle.set(x.title, [...(byTitle.get(x.title) ?? []), x]);
     return all.map(({ d, e, page, title, state }) => {
@@ -2827,7 +2847,12 @@ export const SUBJECTS: Record<string, Subject> = {
             .map((o) => `${o.page} (${o.state})`)
             .join(", ")}`
         : "";
-      return h(d, e, `page="${page}" <title>${title}</title> — state of the page: ${state}${shared}`, `doctitle|${title}|${state.replace(/\d+/g, "<n>")}`);
+      return h(
+        d,
+        e,
+        `page="${page}" <title>${title.slice(0, 80)}</title> — state of the page: ${state}${shared}`,
+        `doctitle|${title}|${state.replace(/\d+/g, "<n>")}`,
+      );
     });
   },
 
@@ -2878,7 +2903,7 @@ export const SUBJECTS: Record<string, Subject> = {
             d,
             e,
             `visible="${t(d, e, 40)}" aria-label="${attr(e, "aria-label")}" — is the visible text CONTAINED in the accessible name?`,
-            `namevs|${t(d, e, 40)}|${attr(e, "aria-label")}`,
+            `namevs|${t(d, e, Infinity)}|${attr(e, "aria-label")}`,
           ),
         ),
     ),
@@ -2982,7 +3007,7 @@ export const SUBJECTS: Record<string, Subject> = {
     docs.flatMap((d) =>
       textRuns(d)
         .filter(({ text }) => SENSORY.test(text))
-        .map(({ el, text }) => h(d, el, `sensory-sounding instruction: "${text.slice(0, 120)}"`, `sensory|${text.slice(0, 100)}`)),
+        .map(({ el, text }) => h(d, el, `sensory-sounding instruction: "${text.slice(0, 120)}"`, `sensory|${text}`)),
     ),
 
   // Time limits: session expiry, meta refresh, timed redirects.
@@ -3014,7 +3039,12 @@ export const SUBJECTS: Record<string, Subject> = {
           h(d, e, `<img src="${attr(e, "src")}"> — a GIF may be animated: does it move for more than 5 s, and can it be stopped?`, `gif|${attr(e, "src")}`),
         ),
       ...elementsByTag(d, "video", "audio").map((e) =>
-        h(d, e, `<${e.tag} autoplay=${attr(e, "autoplay") !== undefined} controls=${attr(e, "controls") !== undefined}>`, `media|${e.tag}`),
+        h(
+          d,
+          e,
+          `<${e.tag} autoplay=${attr(e, "autoplay") !== undefined} controls=${attr(e, "controls") !== undefined}>`,
+          `media|${e.tag}|${attr(e, "src") ?? ""}|${attr(e, "autoplay") !== undefined}|${attr(e, "controls") !== undefined}`,
+        ),
       ),
     ]),
 
@@ -3583,12 +3613,14 @@ export const SUBJECTS: Record<string, Subject> = {
   // headings, tables and lists — which never held a quotation.
   quotes: (docs) =>
     docs.flatMap((d) => [
-      ...elementsByTag(d, "q", "blockquote").map((e) => h(d, e, `<${e.tag}> "${rt(d, e, 80)}" — is it a quotation?`, `quote|${e.tag}|${rt(d, e, 60)}`)),
+      ...elementsByTag(d, "q", "blockquote").map((e) =>
+        h(d, e, `<${e.tag}> "${rt(d, e, 80)}" — is it a quotation?`, `quote|${e.tag}|${digest(renderedText(d, e))}`),
+      ),
       // Rendered text only (#129): a string in a JSX expression is code, not a quotation.
       ...d.elements
         .filter((e) => !["q", "blockquote", "code", "pre"].includes(e.tag) && /«[^»]{12,}»|“[^”]{12,}”|"[^"<>]{12,}"/.test(ownRenderedText(d, e)))
         .slice(0, 40)
-        .map((e) => h(d, e, `quoted text without <q>/<blockquote>: "${rt(d, e, 80)}" — a citation?`, `quotetext|${rt(d, e, 60)}`)),
+        .map((e) => h(d, e, `quoted text without <q>/<blockquote>: "${rt(d, e, 80)}" — a citation?`, `quotetext|${digest(renderedText(d, e))}`)),
     ]),
 
   // RGAA 13.5/13.6 — « contenu cryptique (art ASCII, émoticône, syntaxe cryptique) ». It used
@@ -3609,7 +3641,7 @@ export const SUBJECTS: Record<string, Subject> = {
             d,
             e,
             `cryptic content: "${rt(d, e, 60)}" title="${attr(e, "title") ?? ""}" aria-label="${attr(e, "aria-label") ?? ""}" — is an alternative given (title or adjacent definition)?`,
-            `cryptic|${rt(d, e, 40)}`,
+            `cryptic|${digest(renderedText(d, e))}|${attr(e, "title") ?? ""}|${attr(e, "aria-label") ?? ""}`,
           ),
         ),
     ),
@@ -3880,7 +3912,7 @@ export const SUBJECTS: Record<string, Subject> = {
             d,
             el,
             `instruction: "${text === ownRenderedText(d, el) ? rt(d, el, 100) : text.slice(0, 100)}" — does it rely on shape, size or position alone?`,
-            `instruction|${text.slice(0, 80)}`,
+            `instruction|${text}`,
           ),
         ),
     ),

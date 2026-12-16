@@ -73,8 +73,8 @@
     ],
     "tests": {
       "total": 258,
-      "static": 34,
-      "rendered": 9,
+      "static": 33,
+      "rendered": 10,
       "judgment": 215,
       "decidable": 43
     },
@@ -165,7 +165,7 @@
     "overallPct": 47
   },
   "tests": {
-    "fixtures": 288
+    "fixtures": 289
   },
   "criteria": [
     {

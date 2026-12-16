@@ -282,11 +282,11 @@ var require_utils = __commonJS({
     };
     exports.basename = (path, { windows } = {}) => {
       const segs = path.split(windows ? /[\\/]/ : "/");
-      const last = segs[segs.length - 1];
-      if (last === "") {
+      const last2 = segs[segs.length - 1];
+      if (last2 === "") {
         return segs[segs.length - 2];
       }
-      return last;
+      return last2;
     };
   }
 });
@@ -2148,11 +2148,11 @@ var require_ignore = __commonJS({
         // 'js/' will not match 'a.js'
         // 'js' will match 'a.js' and 'a.js/'
         (source) => {
-          const last = source[source.length - 1];
-          if (!last || last === TRAILING_WILDCARD || last === TRAILING_DOUBLESTAR) {
+          const last2 = source[source.length - 1];
+          if (!last2 || last2 === TRAILING_WILDCARD || last2 === TRAILING_DOUBLESTAR) {
             return source;
           }
-          return last === SLASH ? `${source}$` : `${source}(?=$|\\/$)`;
+          return last2 === SLASH ? `${source}$` : `${source}(?=$|\\/$)`;
         }
       ]
     ];
@@ -2288,8 +2288,8 @@ var require_ignore = __commonJS({
         prefix2 = makeRegexPrefix(body.slice(0, -1));
       }
       const head = prefix2.slice(0, -1);
-      const last = prefix2[prefix2.length - 1];
-      return last === TRAILING_WILDCARD ? `${head}$` : last === TRAILING_DOUBLESTAR ? head : NEVER_MATCH;
+      const last2 = prefix2[prefix2.length - 1];
+      return last2 === TRAILING_WILDCARD ? `${head}$` : last2 === TRAILING_DOUBLESTAR ? head : NEVER_MATCH;
     };
     var matchesBasename = (body) => {
       const index = body.indexOf(SLASH);
@@ -2400,8 +2400,8 @@ var require_ignore = __commonJS({
         negative = true;
         body = body.slice(1);
       }
-      const last = body[body.length - 1];
-      if (last === SPACE || stripLineEnd && (last === "\r" || last === "\n")) {
+      const last2 = body[body.length - 1];
+      if (last2 === SPACE || stripLineEnd && (last2 === "\r" || last2 === "\n")) {
         body = trimEnd(body, stripLineEnd);
       }
       if (!body || hasTrailingBackslash(body)) {
@@ -2671,7 +2671,7 @@ function isAdjudicated(by) {
 var INAPPLICABLE_STATUS = "C";
 
 // src/audit.ts
-import { createHash as createHash9 } from "crypto";
+import { createHash as createHash10 } from "crypto";
 import { existsSync as existsSync20, readFileSync as readFileSync15, statSync as statSync8 } from "fs";
 import { dirname as dirname12, resolve as resolvePath } from "path";
 
@@ -15306,9 +15306,9 @@ var LValParser = class extends NodeUtils {
         break;
       case "ObjectExpression":
         this.castNodeTo(node, "ObjectPattern");
-        for (let i = 0, length = node.properties.length, last = length - 1; i < length; i++) {
+        for (let i = 0, length = node.properties.length, last2 = length - 1; i < length; i++) {
           const prop = node.properties[i];
-          const isLast = i === last;
+          const isLast = i === last2;
           this.toAssignableObjectExpressionProp(prop, isLast, isLHS);
           if (isLast && prop.type === "RestElement" && node.extra?.trailingCommaLoc) {
             this.raise(Errors.RestTrailingComma, node.extra.trailingCommaLoc);
@@ -15400,9 +15400,9 @@ var LValParser = class extends NodeUtils {
       case "VoidPattern":
         return true;
       case "ObjectExpression": {
-        const last = node.properties.length - 1;
+        const last2 = node.properties.length - 1;
         return node.properties.every((prop, i) => {
-          return prop.type !== "ObjectMethod" && (i === last || prop.type !== "SpreadElement") && this.isAssignable(prop);
+          return prop.type !== "ObjectMethod" && (i === last2 || prop.type !== "SpreadElement") && this.isAssignable(prop);
         });
       }
       case "ObjectProperty":
@@ -22838,21 +22838,21 @@ function build$2(options, isSynchronous) {
   if (!options.resolveSymlinks || options.excludeSymlinks) return null;
   return isSynchronous ? resolveSymlinks : resolveSymlinksAsync;
 }
-function isRecursive(path, resolved2, state) {
-  if (state.options.useRealPaths) return isRecursiveUsingRealPaths(resolved2, state);
+function isRecursive(path, resolved3, state) {
+  if (state.options.useRealPaths) return isRecursiveUsingRealPaths(resolved3, state);
   let parent = dirname2(path);
   let depth = 1;
   while (parent !== state.root && depth < 2) {
     const resolvedPath = state.symlinks.get(parent);
-    const isSameRoot = !!resolvedPath && (resolvedPath === resolved2 || resolvedPath.startsWith(resolved2) || resolved2.startsWith(resolvedPath));
+    const isSameRoot = !!resolvedPath && (resolvedPath === resolved3 || resolvedPath.startsWith(resolved3) || resolved3.startsWith(resolvedPath));
     if (isSameRoot) depth++;
     else parent = dirname2(parent);
   }
-  state.symlinks.set(path, resolved2);
+  state.symlinks.set(path, resolved3);
   return depth > 1;
 }
-function isRecursiveUsingRealPaths(resolved2, state) {
-  return state.visited.includes(resolved2 + state.options.pathSeparator);
+function isRecursiveUsingRealPaths(resolved3, state) {
+  return state.visited.includes(resolved3 + state.options.pathSeparator);
 }
 var onlyCountsSync = (state) => {
   return state.counts;
@@ -24464,17 +24464,17 @@ function assembleDigest(raw, targets, collected, why) {
 function noDigest(why) {
   return { v: SCRIPTS_VERSION, collected: "none", why, caps: { ...BEHAVIOUR_CAPS } };
 }
-function ofRecordedPage(digest, why) {
-  if (digest.collected === "none") return digest;
+function ofRecordedPage(digest2, why) {
+  if (digest2.collected === "none") return digest2;
   const own = (list2) => (list2 ?? []).filter((e) => e.i >= 0);
   return {
-    ...digest,
-    why: digest.why ?? why,
-    ariaMutations: own(digest.ariaMutations).filter((m3) => m3.phase !== "interaction"),
-    liveRegions: own(digest.liveRegions),
+    ...digest2,
+    why: digest2.why ?? why,
+    ariaMutations: own(digest2.ariaMutations).filter((m3) => m3.phase !== "interaction"),
+    liveRegions: own(digest2.liveRegions),
     updates: [],
-    motion: own(digest.motion),
-    animations: own(digest.animations)
+    motion: own(digest2.motion),
+    animations: own(digest2.animations)
   };
 }
 var DESCRIBE_THIS = `function () { const B = window.__ultra11yBehaviour; return B ? B.describe(this) : null; }`;
@@ -24505,8 +24505,8 @@ async function cdpListeners(s2) {
     const nodes = [...byNode.entries()].slice(0, BEHAVIOUR_CAPS.listeners * 3);
     for (const [backendNodeId, events] of nodes) {
       try {
-        const resolved2 = await s2.send("DOM.resolveNode", { backendNodeId, objectGroup: group });
-        const objectId = resolved2.object?.objectId;
+        const resolved3 = await s2.send("DOM.resolveNode", { backendNodeId, objectGroup: group });
+        const objectId = resolved3.object?.objectId;
         if (!objectId) continue;
         const r2 = await s2.send("Runtime.callFunctionOn", { objectId, functionDeclaration: DESCRIBE_THIS, returnByValue: true });
         const facts = r2.result?.value;
@@ -26614,6 +26614,10 @@ var NOTE_CATALOG = {
   "related.name-drop-def": {
     fr: "contr\xF4le qui ne re\xE7oit pas le nom pass\xE9",
     en: "control that does not receive the passed name"
+  },
+  "related.untitled-page": {
+    fr: "page \xE0 laquelle rien ne donne de titre",
+    en: "page that nothing gives a title"
   }
 };
 function entryFor(id) {
@@ -28190,9 +28194,9 @@ async function runLiveProbes(page, opts = {}) {
       if (canResize && (sc === "1.4.4" || sc === "1.4.10")) await lent.setViewportSize(restore).catch(() => {
       });
       for (const step of steps) {
-        const said3 = await lent.evaluate(step).catch(() => {
+        const said4 = await lent.evaluate(step).catch(() => {
         });
-        if (step === END_PROBE_STEP && typeof said3 === "string") kept = said3;
+        if (step === END_PROBE_STEP && typeof said4 === "string") kept = said4;
       }
     })().catch(() => {
     });
@@ -29279,14 +29283,122 @@ function isShownIn(el, doc, state, own) {
 }
 
 // src/rules/next-metadata.ts
-var NEXT_METADATA = /export\s+(?:const\s+(?:metadata|generateMetadata)\b|(?:async\s+)?function\s+generateMetadata\b)/;
-var TITLE_KEY = /\btitle\s*:/;
-function exportsMetadataTitle(source) {
-  return NEXT_METADATA.test(source) && TITLE_KEY.test(source);
+function namesOf(program) {
+  const out = /* @__PURE__ */ new Map();
+  const declare = (id, value) => {
+    if (id?.type === "Identifier") out.set(id.name, out.has(id.name) ? void 0 : value);
+    else forget(id, out);
+  };
+  walkAst(program, (n) => {
+    if (n.type === "VariableDeclaration") for (const d2 of asNodes(n.declarations)) declare(asNode(d2.id), n.kind === "const" ? asNode(d2.init) : void 0);
+    else if (n.type === "FunctionDeclaration") declare(asNode(n.id), n);
+    else if (n.type === "ImportDeclaration") for (const i of asNodes(n.specifiers)) declare(asNode(i.local), void 0);
+    else if (n.type === "AssignmentExpression") {
+      let left = asNode(n.left);
+      while (left?.type === "MemberExpression") left = asNode(left.object);
+      forget(left, out);
+    }
+  });
+  return out;
+}
+function forget(pattern, names) {
+  walkAst(pattern, (n) => {
+    if (n.type === "Identifier") names.set(n.name, void 0);
+  });
+}
+var WRAPPERS = /* @__PURE__ */ new Set(["TSAsExpression", "TSSatisfiesExpression", "TSNonNullExpression", "ParenthesizedExpression"]);
+var FUNCTIONS = /* @__PURE__ */ new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression", "ObjectMethod", "ClassMethod"]);
+function resolved(node, names) {
+  let at = node;
+  for (let hops = 0; at && hops < 10; hops++) {
+    if (WRAPPERS.has(at.type)) at = asNode(at.expression);
+    else if (at.type === "Identifier" && at.name !== "undefined") at = names.get(at.name);
+    else return at;
+  }
+  return void 0;
+}
+var oneOf = (states) => states.length && states.every((s2) => s2 === states[0]) ? states[0] : "unresolved";
+var said = (text2) => typeof text2 === "string" && text2.trim() !== "";
+function keyState(object, key2, names) {
+  let state = "none";
+  for (const p2 of asNodes(object.properties)) {
+    if (p2.type === "SpreadElement") {
+      const from = resolved(asNode(p2.argument), names);
+      const given = from?.type === "ObjectExpression" ? keyState(from, key2, names) : "unresolved";
+      if (given !== "none") state = given;
+      continue;
+    }
+    const k = asNode(p2.key);
+    if (k?.type !== "StringLiteral" && p2.computed) state = "unresolved";
+    else if ((k?.type === "StringLiteral" ? k.value : k?.name) === key2) state = p2.type === "ObjectProperty" ? titleState(asNode(p2.value), names) : "unresolved";
+  }
+  return state;
+}
+function titleState(node, names) {
+  const n = resolved(node, names);
+  switch (n?.type) {
+    case "StringLiteral":
+      return said(n.value) ? "written" : "empty";
+    case "TemplateLiteral":
+      if (asNodes(n.quasis).some((q3) => said(q3.value?.cooked))) return "written";
+      return asNodes(n.expressions).length ? "unresolved" : "empty";
+    case "NullLiteral":
+    case "Identifier":
+      return "empty";
+    case "ConditionalExpression":
+      return oneOf([titleState(asNode(n.consequent), names), titleState(asNode(n.alternate), names)]);
+    case "ObjectExpression": {
+      const own = [keyState(n, "absolute", names), keyState(n, "default", names)];
+      return ["written", "unresolved", "empty"].find((s2) => own.includes(s2)) ?? "unresolved";
+    }
+    default:
+      return "unresolved";
+  }
+}
+var objectState = (node, names) => {
+  const n = resolved(node, names);
+  return n?.type === "ObjectExpression" ? keyState(n, "title", names) : "unresolved";
+};
+function exportedState(node, names) {
+  const n = resolved(node, names);
+  if (!n || !FUNCTIONS.has(n.type)) return objectState(n, names);
+  const inside = new Map(names);
+  forget(n.params, inside);
+  const body = asNode(n.body);
+  if (body?.type !== "BlockStatement") return objectState(body, inside);
+  const returns = [];
+  const nested = [];
+  walkAst(body, (x2) => {
+    if (x2.type === "ReturnStatement") returns.push(x2);
+    else if (FUNCTIONS.has(x2.type)) nested.push(x2);
+  });
+  return oneOf(returns.filter((r2) => !nested.some((f2) => f2.start < r2.start && r2.end <= f2.end)).map((r2) => objectState(asNode(r2.argument), inside)));
+}
+var EXPORTED = /* @__PURE__ */ new Set(["metadata", "generateMetadata"]);
+var nameOf = (n) => n?.type === "StringLiteral" ? n.value : n?.name;
+function readTitle(source) {
+  if (!/\bexport\b/.test(source) || !/\b(?:metadata|generateMetadata)\b/.test(source)) return "none";
+  const ast = parseJsxAst(source);
+  if (!ast) return "unresolved";
+  const names = namesOf(ast.program);
+  const states = [];
+  for (const stmt of asNodes(ast.program.body)) {
+    if (stmt.type !== "ExportNamedDeclaration" || stmt.exportKind === "type") continue;
+    const declared2 = asNode(stmt.declaration);
+    const own = declared2?.type === "VariableDeclaration" ? asNodes(declared2.declarations).map((d2) => asNode(d2.id)) : [asNode(declared2?.id)];
+    for (const id of own) if (EXPORTED.has(nameOf(id))) states.push(exportedState(id, names));
+    for (const s2 of asNodes(stmt.specifiers))
+      if (EXPORTED.has(nameOf(asNode(s2.exported)))) states.push(stmt.source ? "unresolved" : exportedState(asNode(s2.local), names));
+  }
+  return states.length ? oneOf(states) : "none";
+}
+var last;
+function metadataTitle(source) {
+  if (last?.source !== source) last = { source, state: readTitle(source) };
+  return last.state;
 }
 var APP_ROUTE_FILE = /(?:^|\/)app\/(?:.+\/)?(?:layout|page)\.(?:tsx|jsx|ts|js)$/;
 var APP_LAYOUT_FILE = /(?:^|\/)app\/(?:.+\/)?layout\.(?:tsx|jsx|ts|js)$/;
-var UNDER_APP_DIR = /(?:^|\/)app\//;
 var posix = (file) => file.replace(/\\/g, "/");
 function isAppRouteFile(file) {
   return APP_ROUTE_FILE.test(posix(file));
@@ -29294,8 +29406,54 @@ function isAppRouteFile(file) {
 function isAppLayoutFile(file) {
   return APP_LAYOUT_FILE.test(posix(file));
 }
-function isUnderAppDir(file) {
-  return UNDER_APP_DIR.test(posix(file));
+function appRoutes(files, titleOf2) {
+  const routes = [...files].filter((f2) => isAppRouteFile(f2) && !/\/_[^/]*\//.test(posix(f2).replace(/^.*?(?:^|\/)app\//, "/"))).sort();
+  const memo = /* @__PURE__ */ new Map();
+  return {
+    layouts: routes.filter(isAppLayoutFile),
+    pages: routes.filter((f2) => !isAppLayoutFile(f2)),
+    titleOf(file) {
+      if (!memo.has(file)) memo.set(file, titleOf2(file));
+      return memo.get(file);
+    }
+  };
+}
+var ROUTE_SCRIPT_EXTS = ["tsx", "jsx", "ts", "js"];
+function ownTitle(route, routes) {
+  const segs = route.split("/");
+  const files = [route];
+  for (let end = segs.length - 1; end > segs.indexOf("app"); end--) files.push(...ROUTE_SCRIPT_EXTS.map((e) => `${segs.slice(0, end).join("/")}/layout.${e}`));
+  const said4 = files.map((f2) => routes.titleOf(f2)).filter((t3) => t3 !== void 0);
+  const exported = said4.map((t3) => t3.exported).find((t3) => t3 !== "none") ?? "none";
+  if (said4.some((t3) => t3.rendered === "written")) return "written";
+  return exported !== "written" && said4.some((t3) => t3.rendered === "unresolved") ? "unresolved" : exported;
+}
+var untitled = (title) => title === "none" || title === "empty";
+var isBeside = (page) => page.split("/").some((s2) => s2.startsWith("@") || /^\(\.{1,3}\)/.test(s2));
+var addressOf = (page) => page.split("/").slice(0, -1).filter((s2) => !s2.startsWith("@") && !/^\([^.)][^)]*\)$/.test(s2)).join("/");
+function routeTitle(route, routes) {
+  const own = ownTitle(route, routes);
+  if (own === "written" || !isAppLayoutFile(route)) return { title: own, file: route };
+  const dir = route.slice(0, route.lastIndexOf("/") + 1);
+  const pages = routes.pages.filter((p2) => p2.startsWith(dir) && !routes.titleOf(p2)?.leaves);
+  if (!pages.length) return { title: "unresolved" };
+  const beside = /* @__PURE__ */ new Map();
+  for (const p2 of pages) if (isBeside(p2)) beside.set(addressOf(p2), [...beside.get(addressOf(p2)) ?? [], p2]);
+  let open;
+  for (const page of pages.filter((p2) => !isBeside(p2))) {
+    const given = ownTitle(page, routes);
+    const slots = untitled(given) ? (beside.get(addressOf(page)) ?? []).map((p2) => ownTitle(p2, routes)) : [];
+    beside.delete(addressOf(page));
+    if (given === "written" || given === "none" && slots.includes("written")) continue;
+    if (untitled(given) && slots.every(untitled)) return { title: given, file: page };
+    open ??= { title: "unresolved", file: page };
+  }
+  for (const page of [...beside.values()].flat()) if (ownTitle(page, routes) !== "written") open ??= { title: "unresolved", file: page };
+  return open ?? { title: "written" };
+}
+function openTitleReason(file, answer) {
+  const why = answer.title === "written" ? "writes an empty <title> beside the one of the Next.js metadata, and only the page shows which one is kept" : answer.file ? `has no <title>, and the one ${answer.file} gives through Next.js is not a text the source resolves` : "has no <title>, and no page.* file that could give one is in the audited scope";
+  return `The <head> rendered by ${file} ${why}. Check the rendered title before deciding conformity.`;
 }
 
 // src/rules/rule.ts
@@ -29436,34 +29594,36 @@ function doctypeOf(doc) {
   if (doc.signals?.doctype !== void 0) return doc.signals.doctype;
   return /<!doctype[^>]*>/i.exec(doc.source.slice(0, 2e3))?.[0] ?? "";
 }
-function declaredLanguage(doc, el) {
-  const value = (name) => {
-    const code2 = (attr(el, name) ?? "").trim();
-    return written(doc, code2) === "nothing" ? "" : code2;
-  };
-  return value("lang") || (/XHTML\s+1\.1/i.test(doctypeOf(doc)) ? value("xml:lang") : "");
+function languageAttributes(doc) {
+  const version = /XHTML\s+1\.([01])/i.exec(doctypeOf(doc))?.[1];
+  return version === "1" ? ["xml:lang"] : version === "0" ? ["lang", "xml:lang"] : ["lang"];
 }
-function rootLanguageUnknown(doc, root) {
-  const names = ["lang", "xml:lang"];
-  if (declaredLanguage(doc, root) === "" && names.some((n) => attr(root, n) === void 0 && hasBoundAttr(root, n))) return true;
+function declaredLanguage(doc, el, names) {
+  return names.map((name) => (attr(el, name) ?? "").trim()).find((code2) => written(doc, code2) !== "nothing") ?? "";
+}
+function rootLanguageUnknown(doc, root, names) {
+  if (declaredLanguage(doc, root, names) === "" && names.some((n) => attr(root, n) === void 0 && hasBoundAttr(root, n))) return true;
   return dynamicSpreadMayProvide(root, names) && !names.some((n) => (attr(root, n) ?? "").trim() !== "" && !dynamicSpreadMayProvide(root, [n]));
 }
 var NOT_PAGE_TEXT = /* @__PURE__ */ new Set(["script", "style", "title", "noscript", "template", "svg"]);
 function defaultLanguage(doc) {
   const root = elementsByTag(doc, "html")[0];
   if (!root) return void 0;
-  const code2 = declaredLanguage(doc, root);
-  const open = rootLanguageUnknown(doc, root);
-  if (code2 || open) return { carriers: [{ el: root, code: code2 }], unresolved: open || written(doc, code2) === "unknown" };
+  const names = languageAttributes(doc);
+  const openIf = (value, half = false) => value ? { open: "value" } : half ? { open: "half" } : {};
+  const code2 = declaredLanguage(doc, root, names);
+  const unknown = rootLanguageUnknown(doc, root, names);
+  if (code2 || unknown)
+    return { carriers: [{ el: root, code: code2 }], ...openIf(unknown || written(doc, code2) === "unknown", !names.every((n) => declaredLanguage(doc, root, [n]))) };
   const carriers = /* @__PURE__ */ new Map();
   for (const el of doc.elements) {
     if (NOT_PAGE_TEXT.has(el.tag) || !el.children.some((c) => c.type === "text" && written(doc, c.data) !== "nothing")) continue;
     if (isDisplayHidden(el, doc) || inTemplate(doc, el)) continue;
-    const from = [el, ...ancestors(el)].find((n) => declaredLanguage(doc, n) !== "");
-    if (!from) return { carriers: [], uncovered: el, unresolved: false };
-    carriers.set(from, declaredLanguage(doc, from));
+    const from = [el, ...ancestors(el)].find((n) => declaredLanguage(doc, n, names) !== "");
+    if (!from) return { carriers: [], uncovered: el };
+    carriers.set(from, declaredLanguage(doc, from, names));
   }
-  return { carriers: [...carriers].map(([el, c]) => ({ el, code: c })), unresolved: [...carriers.values()].some((c) => written(doc, c) === "unknown") };
+  return { carriers: [...carriers].map(([el, c]) => ({ el, code: c })), ...openIf([...carriers.values()].some((c) => written(doc, c) === "unknown")) };
 }
 function documentTitles(doc) {
   const own = elementsByTag(doc, "title").filter((t3) => !inTemplate(doc, t3) && !ancestors(t3).some((a2) => a2.tag === "svg" || a2.tag === "math"));
@@ -29479,12 +29639,41 @@ function titleText(doc, title) {
   title.children.forEach(walk4);
   return values2.includes("something") ? "something" : values2.includes("unknown") ? "unknown" : "nothing";
 }
-function titleState(doc) {
+function titleState2(doc) {
   const titles = documentTitles(doc);
   const texts2 = titles.map((t3) => titleText(doc, t3));
-  if (texts2.includes("something") || doc.kind !== "html" && exportsMetadataTitle(doc.source)) return "written";
-  if (texts2.includes("unknown") || !isRendered(doc) && isFullDocument(doc) && shellHeadInjected(doc)) return "unresolved";
+  const exported = doc.kind === "html" ? "none" : metadataTitle(doc.source);
+  if (texts2.includes("something") || exported === "written") return "written";
+  if (texts2.includes("unknown") || exported === "unresolved" || !isRendered(doc) && isFullDocument(doc) && shellHeadInjected(doc)) return "unresolved";
   return titles.length ? "empty" : "absent";
+}
+var SENDS_ELSEWHERE = /\b(?:redirect|permanentRedirect|notFound)\s*\(/;
+function onlySendsElsewhere(program) {
+  let draws2 = false;
+  walkAst(program, (n) => {
+    const given = n.type === "ReturnStatement" ? asNode(n.argument) : void 0;
+    const callee = given?.type === "CallExpression" ? asNode(given.callee)?.name : void 0;
+    if (n.type === "JSXElement" || n.type === "JSXFragment" || given && !SENDS_ELSEWHERE.test(`${callee}(`)) draws2 = true;
+  });
+  return !draws2;
+}
+var HEAD_COMPONENT = /<(?:[A-Z]\w*)?(?:S(?:eo|EO)|Head|HeadTags|Meta(?:data|Tags)?|(?:Document|Page)Title)[\s/>]/;
+function titleOfRoute(source, file) {
+  let exported = metadataTitle(source);
+  if (exported === "none" && /^\s*export\s*\*\s*from\b/m.test(source)) exported = "unresolved";
+  const elsewhere = /\bdocument\.title\s*=(?!=)/.test(source) || HEAD_COMPONENT.test(source);
+  const sends2 = SENDS_ELSEWHERE.test(source);
+  const none = { exported, rendered: elsewhere ? "unresolved" : "none", leaves: false };
+  if (!sends2 && !/<title\b/.test(source)) return none;
+  const ast = parseJsxAst(source);
+  if (!ast) return { ...none, rendered: "unresolved" };
+  const doc = jsxAstToDoc(ast, source, file);
+  const texts2 = documentTitles(doc).map((t3) => {
+    const text2 = titleText(doc, t3);
+    return text2 === "something" && ancestors(t3).some((a2) => a2.tag === "Head") ? "unknown" : text2;
+  });
+  const rendered = texts2.includes("something") ? "written" : texts2.includes("unknown") ? "unresolved" : none.rendered;
+  return { exported, rendered, leaves: sends2 && onlySendsElsewhere(ast.program) };
 }
 
 // src/rules/rendered.ts
@@ -29940,7 +30129,7 @@ function rankOf(el) {
 function parseSelectors(text2) {
   const out = [];
   let current = { steps: [{ tests: [] }] };
-  const last = () => current.steps[current.steps.length - 1];
+  const last2 = () => current.steps[current.steps.length - 1];
   const source = text2.trim();
   TOKEN.lastIndex = 0;
   while (TOKEN.lastIndex < source.length) {
@@ -29953,25 +30142,25 @@ function parseSelectors(text2) {
       current.steps.push({ tests: [], combinator: g.comb ?? " " });
     } else if (g.id !== void 0) {
       const id = unescapeIdent(g.id);
-      last().tests.push((el) => attr(el, "id") === id);
+      last2().tests.push((el) => attr(el, "id") === id);
     } else if (g.cls !== void 0) {
       const cls2 = unescapeIdent(g.cls);
-      last().tests.push((el) => (attr(el, "class") ?? "").split(/\s+/).includes(cls2));
+      last2().tests.push((el) => (attr(el, "class") ?? "").split(/\s+/).includes(cls2));
     } else if (g.name !== void 0) {
-      last().tests.push(attributeTest(unescapeIdent(g.name), g.op, g.dq ?? g.sq ?? unescapeIdent(g.bare ?? ""), g.flag?.toLowerCase() === "i"));
+      last2().tests.push(attributeTest(unescapeIdent(g.name), g.op, g.dq ?? g.sq ?? unescapeIdent(g.bare ?? ""), g.flag?.toLowerCase() === "i"));
     } else if (g.pseudo !== void 0) {
       const name = g.pseudo.toLowerCase();
       const nth = name === "nth-child" ? /^\s*(\d+)\s*$/.exec(g.arg ?? "")?.[1] : name === "first-child" ? "1" : void 0;
       if (PSEUDO_ELEMENT.has(name)) current.pseudoElement = name;
       else if (g.colons === "::") current.pseudoElement = name;
-      else if (nth !== void 0) last().tests.push((el) => rankOf(el).child === Number(nth));
-      else if (name === "nth-of-type" && /^\s*\d+\s*$/.test(g.arg ?? "")) last().tests.push((el) => rankOf(el).type === Number(g.arg));
-      else if (name === "last-child") last().tests.push((el) => siblings(el).at(-1) === el);
-      else if (name === "root") last().tests.push((el) => el.tag === "html");
-      else last().tests.push(() => void 0);
+      else if (nth !== void 0) last2().tests.push((el) => rankOf(el).child === Number(nth));
+      else if (name === "nth-of-type" && /^\s*\d+\s*$/.test(g.arg ?? "")) last2().tests.push((el) => rankOf(el).type === Number(g.arg));
+      else if (name === "last-child") last2().tests.push((el) => siblings(el).at(-1) === el);
+      else if (name === "root") last2().tests.push((el) => el.tag === "html");
+      else last2().tests.push(() => void 0);
     } else if (g.tag !== void 0) {
       const tag = unescapeIdent(g.tag).toLowerCase();
-      last().tests.push((el) => el.tag.toLowerCase() === tag);
+      last2().tests.push((el) => el.tag.toLowerCase() === tag);
     }
   }
   return [...out, current];
@@ -30318,20 +30507,20 @@ function besides(el, doc) {
 function labelFailure(el, doc) {
   if (!isSettled(el, doc) || controlLabel(el, doc).via) return void 0;
   const id = attr(el, "id");
-  const said3 = (l) => nameFromContent(l, doc, false, el).slice(0, 80);
+  const said4 = (l) => nameFromContent(l, doc, false, el).slice(0, 80);
   const owner = id ? idOwner(doc, id) : void 0;
   const meant = id && owner !== el ? labelsForId(doc, id).find((l) => !inTemplate2(l)) : void 0;
-  if (id && owner && meant) return { kind: "duplicate-id", id, label: said3(meant), owner: owner.tag };
+  if (id && owner && meant) return { kind: "duplicate-id", id, label: said4(meant), owner: owner.tag };
   const [silent] = labelsOf(el, doc);
-  if (silent) return { kind: "silent-label", label: said3(silent) };
+  if (silent) return { kind: "silent-label", label: said4(silent) };
   const around2 = ancestors(el).find((a2) => a2.tag === "label");
   if (around2) {
     const target = attr(around2, "for");
     const holder = target === void 0 ? firstIn(around2, doc) : idOwner(doc, target);
-    return { kind: "label-elsewhere", id: target ?? "", label: said3(around2), owner: holder?.tag ?? "" };
+    return { kind: "label-elsewhere", id: target ?? "", label: said4(around2), owner: holder?.tag ?? "" };
   }
   const stray = besides(el, doc).find((l) => l.tag === "label" && (attr(l, "for") ?? "") !== "" && !doc.byId.has(attr(l, "for")));
-  return stray ? { kind: "dangling-for", id: attr(stray, "for"), label: said3(stray) } : void 0;
+  return stray ? { kind: "dangling-for", id: attr(stray, "for"), label: said4(stray) } : void 0;
 }
 var axByTree = /* @__PURE__ */ new WeakMap();
 function browserNameOf(el, doc) {
@@ -30375,8 +30564,8 @@ function declaredAction(el, doc) {
     const raw = (el.attribs[name] ?? "").trim();
     const expression = /^\{([\s\S]*)\}$/.exec(raw)?.[1]?.trim();
     if (expression !== void 0 && !/^[\w$]+(\.[\w$]+)*$/.test(expression)) return void 0;
-    const code2 = (expression ?? raw).replace(/\bevent\.(preventDefault|stopPropagation)\(\)|\breturn false\b/g, (said3) => {
-      stays ||= !said3.includes("stop");
+    const code2 = (expression ?? raw).replace(/\bevent\.(preventDefault|stopPropagation)\(\)|\breturn false\b/g, (said4) => {
+      stays ||= !said4.includes("stop");
       return "";
     }).replace(/\s+/g, " ").replace(/^[;\s]+|[;\s]+$/g, "");
     if (/\b(this|event)\b/.test(code2)) return void 0;
@@ -30543,10 +30732,10 @@ function headerCells(cell2, doc) {
 }
 function linkContext(el, doc) {
   const own = collapse2(visuallyRenderedText(el, doc)) || accessibleName(el, doc).trim();
-  const said3 = /* @__PURE__ */ new Set(["", own]);
+  const said4 = /* @__PURE__ */ new Set(["", own]);
   const fresh = (text2) => {
-    if (said3.has(text2)) return void 0;
-    said3.add(text2);
+    if (said4.has(text2)) return void 0;
+    said4.add(text2);
     return text2;
   };
   const around2 = ancestors(el);
@@ -30651,12 +30840,12 @@ var LONE_STATE = /(^|[\s>+~])(?::(?:hover|focus-visible|focus-within|focus|activ
 var MOUSE_FOCUS = /:not\([^)]*:focus-visible/;
 var rulesByCss = /* @__PURE__ */ new WeakMap();
 function styleRules(doc) {
-  const digest = doc.signals?.css;
-  if (!digest) return void 0;
-  const known = rulesByCss.get(digest);
+  const digest2 = doc.signals?.css;
+  if (!digest2) return void 0;
+  const known = rulesByCss.get(digest2);
   if (known) return known;
   const out = [];
-  for (const r2 of digest.rules) {
+  for (const r2 of digest2.rules) {
     if (/\bprint\b/.test(r2.media ?? "")) continue;
     for (const selector of r2.selector.split(/,(?![^()[\]]*[)\]])/).map((s2) => s2.trim())) {
       if (MOUSE_FOCUS.test(selector)) continue;
@@ -30675,7 +30864,7 @@ function styleRules(doc) {
       });
     }
   }
-  rulesByCss.set(digest, out);
+  rulesByCss.set(digest2, out);
   return out;
 }
 var NOTHING = /^(none|normal|transparent|auto|initial|inherit|unset|rgba\(0, 0, 0, 0\)|0(px)?)?$/;
@@ -30689,9 +30878,9 @@ function drawnByPseudo(el, doc) {
 var COLOUR_ONLY = /^(color|cursor|fill|stroke|caretColor|textDecorationColor|transition.*|webkit(Transition|TextFillColor).*|--.*)$/;
 var REMOVED_OUTLINE = (d2) => d2.outlineStyle === "none" || /^(none|0(px)?)\b/.test(d2.outline ?? "");
 function stateCue(el, doc, state) {
-  const digest = doc.signals?.css;
+  const digest2 = doc.signals?.css;
   const all2 = styleRules(doc);
-  if (!digest || !all2) return { cue: "unknown", rules: [] };
+  if (!digest2 || !all2) return { cue: "unknown", rules: [] };
   const asks = (r2) => state === "hover" ? r2.states.has("hover") : r2.states.has("focus") || r2.states.has("focus-visible");
   const mine = all2.filter((r2) => asks(r2) && r2.matches(el) !== false);
   const changes = (r2) => Object.entries(r2.decls).filter(([k]) => !COLOUR_ONLY.test(k));
@@ -30703,10 +30892,10 @@ function stateCue(el, doc, state) {
   if (state === "focus") {
     const removed = all2.find((r2) => (!r2.states.size || asks(r2)) && !r2.pseudo && REMOVED_OUTLINE(r2.decls) && r2.matches(el) !== false);
     if (!removed)
-      return digest.unreadable > 0 ? { cue: "unknown", rules } : { cue: "yes", rules: [...rules, "the browser's own focus ring, which no rule removes"] };
+      return digest2.unreadable > 0 ? { cue: "unknown", rules } : { cue: "yes", rules: [...rules, "the browser's own focus ring, which no rule removes"] };
     if (removed.matches(el) === void 0) return { cue: "unknown", rules };
   }
-  return { cue: digest.unreadable > 0 || state === "hover" && digest.truncated ? "unknown" : "no", rules };
+  return { cue: digest2.unreadable > 0 || state === "hover" && digest2.truncated ? "unknown" : "no", rules };
 }
 function textLink(el, doc) {
   if (!isLink(el)) return void 0;
@@ -31121,11 +31310,11 @@ function paintedBehind(sheet, el) {
 var drawnContent = (v2) => v2 !== void 0 && !/^(none|normal)?$/.test(v2.trim());
 var pseudoRules = /* @__PURE__ */ new WeakMap();
 function pseudoRulesOf(doc) {
-  const digest = doc.signals?.css;
-  if (!digest || digest.unreadable > 0 || digest.truncated) return void 0;
-  let rules = pseudoRules.get(digest);
+  const digest2 = doc.signals?.css;
+  if (!digest2 || digest2.unreadable > 0 || digest2.truncated) return void 0;
+  let rules = pseudoRules.get(digest2);
   if (!rules) {
-    rules = digest.rules.filter((r2) => /:(before|after)\b/i.test(r2.selector)).map((r2) => ({
+    rules = digest2.rules.filter((r2) => /:(before|after)\b/i.test(r2.selector)).map((r2) => ({
       // A selector this engine cannot read may match anything.
       selectors: (parseSelectors(r2.selector) ?? [{ steps: [{ tests: [() => void 0] }], pseudoElement: "before" }]).filter(
         (s2) => /^(before|after)$/.test(s2.pseudoElement ?? "")
@@ -31133,7 +31322,7 @@ function pseudoRulesOf(doc) {
       decls: r2.decls,
       ...r2.media ? { media: r2.media } : {}
     }));
-    pseudoRules.set(digest, rules);
+    pseudoRules.set(digest2, rules);
   }
   return rules;
 }
@@ -31141,8 +31330,8 @@ function pseudoDeclarations(sheet, el) {
   return sheet.pseudo?.filter((r2) => r2.selectors.some((s2) => matchesSelector(el, s2) !== false)).map((r2) => r2.decls);
 }
 function pseudoBehind(sheet, el) {
-  const said3 = sheet.axe.get(el);
-  if (sheet.axeValues || said3) return said3?.reason === "pseudoContent";
+  const said4 = sheet.axe.get(el);
+  if (sheet.axeValues || said4) return said4?.reason === "pseudoContent";
   if (!sheet.pseudo?.length) return false;
   return [el, ...ancestors(el)].some((n) => {
     const decls = Object.assign({}, ...pseudoDeclarations(sheet, n) ?? []);
@@ -31174,16 +31363,29 @@ var offersContrast = (doc) => doc.elements.some((e) => {
   const here = actsHere(e);
   if (!here && !MECHANISMS.has(e.tag) && attr(e, "role") === void 0) return false;
   const label = e.tag === "input" || e.tag === "select" ? labelElementText(e, doc) : accessibleName(e, doc);
-  const said3 = [label, attr(e, "aria-label"), attr(e, "title"), attr(e, "value"), wordsOf(e, doc).slice(0, 80)].filter((s2) => !!s2);
-  return CONTRAST_CONTROL.test(said3.join(" ")) || here && said3.some((s2) => APPEARANCE_CONTROL.test(plain(s2)));
+  const said4 = [label, attr(e, "aria-label"), attr(e, "title"), attr(e, "value"), wordsOf(e, doc).slice(0, 80)].filter((s2) => !!s2);
+  return CONTRAST_CONTROL.test(said4.join(" ")) || here && said4.some((s2) => APPEARANCE_CONTROL.test(plain(s2)));
 });
-function axeTarget(doc, node) {
-  const selectors = node.target?.length === 1 ? parseSelectors(node.target[0]) : void 0;
-  const bySelector = selectors ? doc.elements.filter((e) => selectors.some((s2) => matchesSelector(e, s2) === true)) : [];
-  if (bySelector.length === 1) return bySelector[0];
+function axeCandidates(doc, node) {
+  if ((node.target?.length ?? 0) > 1) return [];
+  const path = node.target?.length ? parseSelectors(String(node.target[0])) : void 0;
+  let bySelector = doc.elements;
+  for (const [i, selector] of (path ?? []).entries()) {
+    if (i) {
+      const shadow = bySelector.length === 1 && bySelector[0].children.find((c) => c.type === "element" && hasAttr(c, "shadowrootmode"));
+      if (!shadow) return [];
+      bySelector = descendants(shadow);
+    }
+    bySelector = bySelector.filter((e) => matchesSelector(e, selector) === true);
+  }
+  if (path && (bySelector.length === 1 || path.length > 1)) return bySelector;
   const html = node.html ?? "";
   const byMarkup = html ? doc.elements.filter((e) => doc.source.startsWith(html, e.start)) : [];
-  return byMarkup.length === 1 ? byMarkup[0] : void 0;
+  return byMarkup.length || !path ? byMarkup : bySelector;
+}
+function axeTarget(doc, node) {
+  const found = axeCandidates(doc, node);
+  return found.length === 1 ? found[0] : void 0;
 }
 var AXE_LISTED = { contrast: 200, violations: 10 };
 function axeContrasts(doc) {
@@ -31231,8 +31433,8 @@ function sheetOf(doc) {
 }
 var STATE_ATTRIBUTES = ["aria-selected", "aria-current", "aria-pressed", "aria-checked", "aria-expanded", "checked"];
 function elementStateOf(el) {
-  const said3 = STATE_ATTRIBUTES.filter((a2) => attr(el, a2) !== void 0).map((a2) => a2 === "checked" ? a2 : `${a2}="${attr(el, a2)}"`);
-  return said3.length ? said3.join(" ") : void 0;
+  const said4 = STATE_ATTRIBUTES.filter((a2) => attr(el, a2) !== void 0).map((a2) => a2 === "checked" ? a2 : `${a2}="${attr(el, a2)}"`);
+  return said4.length ? said4.join(" ") : void 0;
 }
 function blank(sheet, el, subject, threshold) {
   const state = sheet.doc.capture?.page;
@@ -31312,9 +31514,9 @@ function measureText(sheet, el) {
   const ink2 = parseColor(declared2);
   if (!ink2) return unmeasured("colour-syntax");
   if (ink2.a === 0) return unmeasured("transparent-text");
-  const measured3 = (fg, bg2, resolved2) => {
+  const measured3 = (fg, bg2, resolved3) => {
     const ratio = contrastRatio(fg, bg2);
-    const values2 = { ...base, foreground: rgb(fg), background: rgb(bg2), ratio, resolved: resolved2 };
+    const values2 = { ...base, foreground: rgb(fg), background: rgb(bg2), ratio, resolved: resolved3 };
     if (ratio >= base.threshold) return { ...values2, outcome: "pass" };
     const exception = textDoubt(sheet, el, text2, css, ratio, size2);
     return { ...values2, outcome: "fail", ...exception ? { exception } : {} };
@@ -31496,10 +31698,10 @@ function measureComponent(sheet, el) {
 function confront(sheet, el, m3) {
   const axe = sheet.doc.signals?.axe;
   if (!axe?.ran || m3.subject !== "text") return void 0;
-  const said3 = sheet.axe.get(el);
-  const ratio = said3?.ratio !== void 0 ? { ratio: said3.ratio } : {};
-  if (said3?.result === "undecided") return { verdict: "undecided", ...ratio, ...said3.reason ? { reason: said3.reason } : {} };
-  if (said3) {
+  const said4 = sheet.axe.get(el);
+  const ratio = said4?.ratio !== void 0 ? { ratio: said4.ratio } : {};
+  if (said4?.result === "undecided") return { verdict: "undecided", ...ratio, ...said4.reason ? { reason: said4.reason } : {} };
+  if (said4) {
     if (m3.outcome === "fail") return { verdict: "fail", ...ratio };
     const why = m3.outcome === "pass" ? "other-colours" : m3.outcome === "exempt" ? "special-case" : "background-settled";
     return { verdict: "fail", ...ratio, why };
@@ -31526,8 +31728,9 @@ function contrastMeasures(doc) {
   }
   const texts2 = new Set(list2.flatMap(({ el, m: m3 }) => m3.subject === "text" ? [el] : []));
   for (const c of doc.signals?.axe?.contrast ?? []) {
-    const el = axeTarget(doc, c);
-    if (c.result !== "undecided" || (el ? texts2.has(el) : styles.size >= doc.elements.length)) continue;
+    const found = axeCandidates(doc, c);
+    if (c.result !== "undecided" || found.some((e) => texts2.has(e)) && (found.length === 1 || styles.size >= doc.elements.length)) continue;
+    const el = found.length === 1 ? found[0] : void 0;
     const at = el ?? doc.elements[0];
     const base = { ...blank(sheet, at, "text", 4.5), ...el ? {} : { selector: c.target.join(" ") } };
     list2.push({
@@ -35504,7 +35707,7 @@ var rgaa_default = {
         tests: {
           "1": "static",
           "2": "static",
-          "3": "static"
+          "3": "rendered"
         },
         rules: [
           {
@@ -35539,9 +35742,16 @@ var rgaa_default = {
           },
           {
             id: "list-structure",
-            tests: ["1", "2", "3"],
+            tests: ["1", "2"],
             effect: "decisive-nc",
-            rationale: "The observed failure exhausts the cited RGAA test."
+            rationale: "The observed failure exhausts the cited RGAA test.",
+            charges: {
+              param: "parentTag",
+              tests: {
+                ul: "1",
+                ol: "2"
+              }
+            }
           }
         ]
       }
@@ -38736,6 +38946,9 @@ function validatePack(raw, opts = {}) {
               err(`criteria[${i}].automation.rules[${k}].tests`, `criterion "${String(id)}" rule "${rid}" cites unknown test "${String(ref)}"`);
             else if (effect === "decisive-nc") decisiveByTest.add(ref);
           }
+          const charges = rule.charges;
+          if (charges !== void 0 && (typeof charges?.param !== "string" || !charges.tests || typeof charges.tests !== "object" || !Object.values(charges.tests).every((t3) => refs.includes(t3))))
+            err(`criteria[${i}].automation.rules[${k}].charges`, `criterion "${String(id)}" rule "${rid}" must charge, by one parameter, tests it cites`);
         });
         for (const rid of applicable)
           if (!described.has(rid)) err(`criteria[${i}].automation.rules`, `criterion "${String(id)}" does not classify applicable rule "${rid}"`);
@@ -39427,6 +39640,9 @@ ${e.origin}`;
   return [...by.values()].sort((a2, b) => a2.version.localeCompare(b.version) || a2.origin.localeCompare(b.origin)).map((e) => ({ version: e.version, origin: e.origin, ...e.runners.size ? { runner: [...e.runners].sort().join(",") } : {} }));
 }
 
+// src/adjudicate-subjects.ts
+import { createHash as createHash3 } from "crypto";
+
 // src/colour-alone.ts
 var outcomeOf = (d2) => d2.cues.length ? "cue" : d2.unsettled.length ? "unsettled" : !d2.colour.length ? "same" : d2.texts ? "text" : "colour-only";
 var SIDES3 = ["Top", "Right", "Bottom", "Left"];
@@ -39750,7 +39966,7 @@ function stateMeasure(docs, doc, el, marks) {
   const { peers, levels } = peersOf(doc, el);
   const others = peers.filter((p2) => marks(p2) !== mine);
   const gap = unrecorded(doc, el);
-  const said3 = [];
+  const said4 = [];
   const outcomes = [];
   let worst;
   for (const peer of others.slice(0, MAX_PEERS)) {
@@ -39762,7 +39978,7 @@ function stateMeasure(docs, doc, el, marks) {
     const same3 = others.filter((p2) => marks(p2) === marks(others[0]));
     if (outOfLine(doc, el, same3)) worst.cues.push("a position out of the line of the others");
     outcomes.push(outcomeOf(worst));
-    said3.push(sentence(worst, "it", `its ${others.length > 1 ? `${others.length} peers` : "peer"} in another state`, gap));
+    said4.push(sentence(worst, "it", `its ${others.length > 1 ? `${others.length} peers` : "peer"} in another state`, gap));
   }
   const address2 = pageAddressOf(doc);
   const place2 = placeOf(el);
@@ -39772,13 +39988,13 @@ function stateMeasure(docs, doc, el, marks) {
     if (!twin || twin.tag !== el.tag || marks(twin) === mine || !shown(other, twin)) continue;
     const d2 = compare({ doc, el }, { doc: other, el: twin }, 0);
     outcomes.push(outcomeOf(d2));
-    said3.push(sentence(d2, "this same element", `itself in the state "${other.capture?.page ?? other.file}"`, gap));
+    said4.push(sentence(d2, "this same element", `itself in the state "${other.capture?.page ?? other.file}"`, gap));
     break;
   }
-  if (!said3.length)
+  if (!said4.length)
     return "MEASURED: no other element, and no other capture of this page, shows it in another state: nothing to compare it with. Open the page before ruling";
   const open = outcomes.some((o) => o !== "cue" && o !== "same");
-  return `MEASURED: ${said3.join(" \u2014 ")}.${open ? ` ${ELSEWHERE}` : ""}`;
+  return `MEASURED: ${said4.join(" \u2014 ")}.${open ? ` ${ELSEWHERE}` : ""}`;
 }
 var MARK_MAX = 64;
 var MARK_MIN = 4;
@@ -39933,9 +40149,9 @@ function outlineOf2(doc, rendered) {
   const open = /* @__PURE__ */ new Map();
   const addText = (parent, data2, at) => {
     const text2 = rendered(data2);
-    const last = items.at(-1);
+    const last2 = items.at(-1);
     if (!text2.trim()) {
-      if (text2 && last?.type && last.block === at.block) last.text += " ";
+      if (text2 && last2?.type && last2.block === at.block) last2.text += " ";
       return;
     }
     const heading = open.get(at.part);
@@ -39944,11 +40160,11 @@ function outlineOf2(doc, rendered) {
     const size2 = css && typeOf2(css);
     if (!css || !size2?.fontSize || exposureOf(parent, doc).visual === "no") return;
     const type = { size: size2.fontSize, weight: size2.fontWeight };
-    if (last?.type && last.block === at.block && (!brokenLine || last.type.size === type.size && last.type.weight === type.weight)) {
-      if (last.el !== parent) last.el = at.block;
-      if (last.text.length <= TITLE_MAX) last.text += `${brokenLine ? " " : ""}${text2}`;
-      last.type = { size: Math.min(last.type.size, type.size), weight: Math.min(last.type.weight, type.weight) };
-      last.canBeTitle &&= !at.structured && !at.buttonLike;
+    if (last2?.type && last2.block === at.block && (!brokenLine || last2.type.size === type.size && last2.type.weight === type.weight)) {
+      if (last2.el !== parent) last2.el = at.block;
+      if (last2.text.length <= TITLE_MAX) last2.text += `${brokenLine ? " " : ""}${text2}`;
+      last2.type = { size: Math.min(last2.type.size, type.size), weight: Math.min(last2.type.weight, type.weight) };
+      last2.canBeTitle &&= !at.structured && !at.buttonLike;
     } else {
       items.push({
         el: parent,
@@ -40700,9 +40916,9 @@ function redundantLandmarks(doc) {
     if (role === "main" && shownMainTags(doc, shown3).length > 1) continue;
     const zones = landmarkZones(doc, role, shown3);
     for (const z of zones) for (const el of z.wrappers) out.push({ role, el, twin: z.el, how: "nested" });
-    const nameOf2 = (z) => [z.el, ...z.wrappers].map((e) => landmarkName(doc, e)).find((n) => n !== void 0) ?? "";
+    const nameOf3 = (z) => [z.el, ...z.wrappers].map((e) => landmarkName(doc, e)).find((n) => n !== void 0) ?? "";
     zones.forEach((z, i) => {
-      const twin = zones.slice(0, i).find((o) => role === "main" || nameOf2(o).toLowerCase() === nameOf2(z).toLowerCase());
+      const twin = zones.slice(0, i).find((o) => role === "main" || nameOf3(o).toLowerCase() === nameOf3(z).toLowerCase());
       if (twin) out.push({ role, el: z.el, twin: twin.el, how: "repeated" });
     });
   }
@@ -40903,15 +41119,15 @@ var canFocus = (e) => {
   return e.tag === "a" && (attr(e, "href") !== void 0 || attr(e, "xlink:href") !== void 0) || /^(?:button|input|select|textarea|summary)$/.test(e.tag);
 };
 var elementsIn = (e) => (e?.children ?? []).filter((c) => c.type === "element");
-var said = (d2, e, n = 80) => wordsOf(e, d2).slice(0, n);
+var said2 = (d2, e, n = 80) => wordsOf(e, d2).slice(0, n);
 var isCommand = (e) => e.tag === "a" && attr(e, "href") !== void 0 || e.tag === "button" || e.tag === "summary" || ["button", "link"].includes(roleOf3(e));
 function figuresOf(d2, points, el) {
   const numbers = (s2) => (s2.replace(/(\d)[\s  ](?=\d{3}\b)/g, "$1").match(/(?<![\p{L}\d])\d+(?:[.,]\d+)?/gu) ?? []).map((n) => n.replace(",", "."));
   const data2 = points.flatMap((p2) => {
     const values2 = Object.entries(p2.attribs).flatMap(([k, v2]) => /^data-(?!u11y|index|id|key|testid)/.test(k) ? numbers(String(v2)) : []);
-    return values2.length ? values2 : numbers(`${attr(p2, "aria-label") ?? ""} ${said(d2, p2, 200)}`);
+    return values2.length ? values2 : numbers(`${attr(p2, "aria-label") ?? ""} ${said2(d2, p2, 200)}`);
   });
-  return [...new Set(data2.length ? data2 : descendants(el).flatMap((e) => ["text", "title", "desc"].includes(e.tag) ? numbers(said(d2, e, 200)) : []))].slice(
+  return [...new Set(data2.length ? data2 : descendants(el).flatMap((e) => ["text", "title", "desc"].includes(e.tag) ? numbers(said2(d2, e, 200)) : []))].slice(
     0,
     60
   );
@@ -41068,7 +41284,7 @@ function describeExposure(d2, e, name) {
 function describeAlternatives(d2, g) {
   if (!g.alternatives.length) return "NO link, button or table beside it, nothing that shares its figures: no alternative found";
   return g.alternatives.map((a2) => {
-    const lead = a2.via ? `${a2.via.tag === "a" ? "link" : "button"} "${said(d2, a2.via, 60) || (attr(a2.via, "aria-label") ?? "")}"` : "";
+    const lead = a2.via ? `${a2.via.tag === "a" ? "link" : "button"} "${said2(d2, a2.via, 60) || (attr(a2.via, "aria-label") ?? "")}"` : "";
     const place2 = {
       beside: "right beside it",
       near: "near it, NOT right beside",
@@ -41081,7 +41297,7 @@ function describeAlternatives(d2, g) {
     const cells = t3.tag === "table" ? `, ${descendants(t3).filter((x2) => x2.tag === "tr").length} row(s), ${descendants(t3).filter((x2) => x2.tag === "th").length} header cell(s)` : "";
     const state = is && (is.visual === "no" || is.at === "no") ? `, ${is.visual === "no" ? "NOT DISPLAYED" : "hidden from assistive technology"} in this state` : "";
     const share = a2.figures ? `, holds ${a2.figures.held} of the ${a2.figures.of} figures the graphic's markup gives` : "";
-    return `${lead ? `${lead} ${place2} \u2192 ` : `${place2}: `}<${t3.tag}> "${said(d2, descendants(t3).find((x2) => x2.tag === "caption") ?? t3, 60)}"${cells}${state}${share}`;
+    return `${lead ? `${lead} ${place2} \u2192 ` : `${place2}: `}<${t3.tag}> "${said2(d2, descendants(t3).find((x2) => x2.tag === "caption") ?? t3, 60)}"${cells}${state}${share}`;
   }).join("; ");
 }
 
@@ -41414,8 +41630,8 @@ function describeMessage(m3) {
 var SCENARIOS = ["empty", "format", "server"];
 var isServiceFailure = (o) => o.sent === "held" || !!o.unanswered || (o.status ?? 0) >= 500;
 var errorsOf = (f2) => {
-  const said3 = (f2.said ?? []).filter((t3) => !t3.revealed || f2.invalid || f2.native || f2.marked || messageKind(t3) === "error");
-  return f2.invalid || f2.breaks || f2.marked || f2.empty && f2.required ? said3 : said3.filter((t3) => messageKind(t3) === "error");
+  const said4 = (f2.said ?? []).filter((t3) => !t3.revealed || f2.invalid || f2.native || f2.marked || messageKind(t3) === "error");
+  return f2.invalid || f2.breaks || f2.marked || f2.empty && f2.required ? said4 : said4.filter((t3) => messageKind(t3) === "error");
 };
 var isRefused = (f2) => !!f2.invalid || !!f2.native || !!f2.marked || errorsOf(f2).length > 0;
 var told = (o) => (o.errors ?? []).filter((e) => !["result", "progress"].includes(messageKind(e) ?? ""));
@@ -41586,6 +41802,7 @@ var VOLATILE = [
   [/\b\d{6,}\b/g, "<num>"]
 ];
 var stable = (s2) => VOLATILE.reduce((acc, [re2, to]) => acc.replace(re2, to), s2);
+var digest = (text2) => `t${createHash3("sha256").update(stable(text2.replace(/\s+/g, " ").trim())).digest("hex").slice(0, 16)}`;
 function contrastEvidence(docs, subject) {
   return docs.flatMap((d2) => {
     const seen = /* @__PURE__ */ new Set();
@@ -41788,8 +42005,8 @@ function textRuns(doc) {
 function nearestHeading(doc, el) {
   const shown3 = isCapture(doc) && !isDisplayHidden(el, doc);
   const headings2 = elementsByTag(doc, "h1", "h2", "h3", "h4", "h5", "h6").filter((x2) => x2.start < el.start && !(shown3 && isDisplayHidden(x2, doc)));
-  const last = headings2[headings2.length - 1];
-  return last ? t(doc, last, 80) : void 0;
+  const last2 = headings2[headings2.length - 1];
+  return last2 ? t(doc, last2, 80) : void 0;
 }
 function lineOf2(doc, re2) {
   const m3 = re2.exec(doc.source);
@@ -42010,7 +42227,7 @@ function labelFor(doc, el) {
 function labelEvidence(doc, el) {
   const name = browserNameOf(el, doc);
   const failure = isFormField(el) ? labelFailure(el, doc) : void 0;
-  const said3 = {
+  const said4 = {
     "duplicate-id": (f2) => `the <label for="${f2.id}"> "${f2.label}" goes to the first holder of that id (<${f2.owner}>), not to this field`,
     "silent-label": (f2) => `the associated <label> is ${f2.label ? `hidden from assistive technology ("${f2.label}")` : "empty"}`,
     "label-elsewhere": (f2) => `the <label> around this field ("${f2.label}") is not its label: ${f2.id ? `it has for="${f2.id}"` : `it goes to ${f2.owner ? `the first field it contains (<${f2.owner}>)` : "no field"}`}`,
@@ -42018,7 +42235,7 @@ function labelEvidence(doc, el) {
   };
   const contradiction = isFormField(el) ? labelDisagreement(el, doc) : void 0;
   const finding = [
-    failure ? said3[failure.kind](failure) : "",
+    failure ? said4[failure.kind](failure) : "",
     contradiction === "absent" ? "MARKUP AND TREE DISAGREE: the markup labels this field and the browser exposes no name" : "",
     contradiction === "unexpected" ? "MARKUP AND TREE DISAGREE: the browser exposes a name that no label explains" : ""
   ].filter(Boolean).join("; ");
@@ -42252,13 +42469,13 @@ function replayedDialogs(docs) {
       const walk4 = o.tab ? `; Tab: ${o.tab.forward.join(" \u2192 ")}; Shift+Tab: ${o.tab.backward.join(" \u2192 ")}; ${o.tab.why ? `walk NOT finished: ${o.tab.why}` : o.tab.left ? `${o.tab.left.key} leaves it for ${o.tab.left.to}` : "Tab goes round inside it"}` : "";
       return `${by}: opened, focus on ${o.focus} (${o.kept ? "inside" : "outside"})${walk4}`;
     });
-    const last = steps.at(-1);
-    const kind = { native: "modal, showModal()", aria: 'modal, aria-modal="true"', no: "not declared modal" }[last.modal];
+    const last2 = steps.at(-1);
+    const kind = { native: "modal, showModal()", aria: 'modal, aria-modal="true"', no: "not declared modal" }[last2.modal];
     const missing = steps.some((o) => o.event === "closed") ? "" : " | no captured step closes it: closing with the keyboard and the return of the focus are NOT measured";
-    const note = `page="${pageOfDoc(doc.file) ?? ""}" ${last.name} (${kind}), journey "${last.journey}" | ${told2.join(" | ")}${missing} | no RGAA test asks for Escape: another close control the keyboard reaches is enough, and focus held in an open modal dialog is not a trap`;
-    const el = doc.elements.find((e) => isNamed(e, last.selector));
-    const cls2 = `dialogrun|${last.journey}|${last.selector}|${steps.map((o) => `${o.event}${o.kept ?? ""}${o.tab?.left?.to ?? ""}`).join(",")}`;
-    return el ? h(doc, el, note, cls2) : hAt(doc, 1, last.selector, note, cls2);
+    const note = `page="${pageOfDoc(doc.file) ?? ""}" ${last2.name} (${kind}), journey "${last2.journey}" | ${told2.join(" | ")}${missing} | no RGAA test asks for Escape: another close control the keyboard reaches is enough, and focus held in an open modal dialog is not a trap`;
+    const el = doc.elements.find((e) => isNamed(e, last2.selector));
+    const cls2 = `dialogrun|${last2.journey}|${last2.selector}|${steps.map((o) => `${o.event}${o.kept ?? ""}${o.tab?.left?.to ?? ""}`).join(",")}`;
+    return el ? h(doc, el, note, cls2) : hAt(doc, 1, last2.selector, note, cls2);
   });
 }
 function replayedContexts(docs) {
@@ -42271,14 +42488,14 @@ function replayedContexts(docs) {
   return [...runs3.values()].flatMap(({ doc, seen }) => {
     if (!seen.some((o) => isOperated(o) || changedSomething(o))) return [];
     const steps = [...seen].sort((a2, b) => a2.step - b.step);
-    const last = steps.at(-1);
+    const last2 = steps.at(-1);
     const told2 = steps.map((o) => `${o.step}. ${o.action === "activation" || o.action === "focus" ? o.action : `${o.action}, "${o.by}"`}: ${outcome(o)}`);
     const warning = steps.find((o) => o.warning)?.warning;
     const asked2 = steps.every((o) => o.action === "activation") ? "" : warning ? ` | text near it: "${warning}"` : " | no text near it announces a change";
-    const note = `page="${pageOfDoc(doc.file) ?? ""}" ${last.name}, journey "${last.journey}" | ${told2.join(" | ")}${asked2}`;
-    const cls2 = `contextrun|${last.journey}|${last.selector}|${steps.map((o) => `${o.action}${imposedChange(o) ?? changedSomething(o)}`).join(",")}`;
-    const el = doc.elements.find((e) => isNamed(e, last.selector));
-    return [el ? h(doc, el, note, cls2) : hAt(doc, 1, last.selector, note, cls2)];
+    const note = `page="${pageOfDoc(doc.file) ?? ""}" ${last2.name}, journey "${last2.journey}" | ${told2.join(" | ")}${asked2}`;
+    const cls2 = `contextrun|${last2.journey}|${last2.selector}|${steps.map((o) => `${o.action}${imposedChange(o) ?? changedSomething(o)}`).join(",")}`;
+    const el = doc.elements.find((e) => isNamed(e, last2.selector));
+    return [el ? h(doc, el, note, cls2) : hAt(doc, 1, last2.selector, note, cls2)];
   });
 }
 function replayedMessages(docs) {
@@ -42301,8 +42518,8 @@ function replayedErrors(docs, describe, scenarios) {
   };
   const out = seen.flatMap(
     ({ d: d2, o, form }) => troubled(form).map((f2) => {
-      const said3 = describe(form, f2);
-      return on3(d2, f2.selector, `page="${pageOfDoc(d2.file) ?? ""}" journey "${o.journey}", ${o.step}. "${o.by}" \u2192 ${said3}`, `formerror|${f2.selector}|${said3}`);
+      const said4 = describe(form, f2);
+      return on3(d2, f2.selector, `page="${pageOfDoc(d2.file) ?? ""}" journey "${o.journey}", ${o.step}. "${o.by}" \u2192 ${said4}`, `formerror|${f2.selector}|${said4}`);
     })
   );
   if (!scenarios) return out;
@@ -42637,28 +42854,28 @@ function subjectCompounds(selector) {
   parts.push(cur);
   const out = [];
   for (const part of parts) {
-    let last = "";
+    let last2 = "";
     depth = 0;
     for (let i = 0; i < part.length; i++) {
       const c = part[i];
       if (c === "\\") {
-        last += c + (part[i + 1] ?? "");
+        last2 += c + (part[i + 1] ?? "");
         i++;
         continue;
       }
       if (c === "(" || c === "[") depth++;
       if (c === ")" || c === "]") depth--;
-      if (depth === 0 && /[\s>+~]/.test(c)) last = "";
-      else last += c;
+      if (depth === 0 && /[\s>+~]/.test(c)) last2 = "";
+      else last2 += c;
     }
     let bare = "";
     depth = 0;
     let inPseudo = false;
     let inBracket = false;
-    for (let i = 0; i < last.length; i++) {
-      const c = last[i];
+    for (let i = 0; i < last2.length; i++) {
+      const c = last2[i];
       if (c === "\\") {
-        if (!inPseudo) bare += c + (last[i + 1] ?? "");
+        if (!inPseudo) bare += c + (last2[i + 1] ?? "");
         i++;
         continue;
       }
@@ -42869,7 +43086,7 @@ function headingAnchors(docs, tags) {
         d2,
         e,
         `<${e.tag}${roleOf4(e) === "heading" ? ` role="heading" aria-level="${attr(e, "aria-level") ?? ""}"` : ""}> text="${t(d2, e)}"`,
-        `heading|${e.tag}|${attr(e, "aria-level") ?? ""}|${t(d2, e)}`
+        `heading|${e.tag}|${attr(e, "aria-level") ?? ""}|${t(d2, e, Infinity)}`
       )
     )
   );
@@ -42892,15 +43109,15 @@ function headingOutlineOf(d2) {
   for (const x2 of headings2) {
     const role = roleOf4(x2.el);
     const level = x2.level === void 0 ? "no aria-level (9.1.3 asks for one)" : `level ${x2.level}`;
-    const said3 = x2.text ? "" : x2.name ? ` name="${x2.name.slice(0, 60)}"` : " EMPTY: no text and no accessible name";
+    const said4 = x2.text ? "" : x2.name ? ` name="${x2.name.slice(0, 60)}"` : " EMPTY: no text and no accessible name";
     const is = isCapture(d2) ? exposureOf(x2.el, d2) : void 0;
     const inTree = exposed?.get(ordinals.get(x2.el));
     const differs = exposed !== void 0 && is?.at === "yes" && inTree !== String(x2.level ?? "none");
     if (differs) mismatches++;
     const tree = differs ? ` \u2014 accessibility tree of this state: ${inTree ? `heading level ${inTree}` : "NOT a heading"}` : "";
     const opens = x2.opens ? ` opens="${x2.opens}"` : " opens nothing";
-    const note = `<${x2.el.tag}${role ? ` role="${role}"` : ""}> ${level} text="${x2.text.slice(0, 60)}"${said3}${opens}${tree}`;
-    out.push(h(d2, x2.el, note, `heading|${note}`));
+    const note = `<${x2.el.tag}${role ? ` role="${role}"` : ""}> ${level} text="${x2.text.slice(0, 60)}"${said4}${opens}${tree}`;
+    out.push(h(d2, x2.el, note, `heading|${note}|${x2.text}`));
     const away = is?.visual === "no" && is.at === "no" ? " (hidden in this state)" : is?.visual === "no" ? " (visually hidden)" : is?.at === "no" ? " (hidden from assistive technology)" : "";
     line2.push({ at: x2.el.start, text: `h${x2.level ?? "?"} "${(x2.text || x2.name || "EMPTY").slice(0, OUTLINE_TEXT)}"${away}` });
   }
@@ -42918,7 +43135,14 @@ function headingOutlineOf(d2) {
     const tree = exposed ? mismatches ? `; accessibility tree: differs on ${plural(mismatches, "exposed heading")}` : "; accessibility tree: same levels" : "";
     const looked = !visualTitles2 ? "; visual titles: NOT looked for (no computed styles)" : `; visual titles: ${visualTitles2.length}${d2.signals?.truncated ? " (styles CAPPED: the end of the page was not measured)" : ""}`;
     const note = `outline, ${plural(headings2.length, "heading")}${order2}${tree}${looked}`;
-    out.push(h(d2, body, note, `outline|${order2}|${mismatches}|${d2.signals?.truncated || isCapture(d2) && !visualTitles2 ? "partly measured" : ""}`));
+    out.push(
+      h(
+        d2,
+        body,
+        note,
+        `outline|${line2.map((x2) => x2.text).join(" > ")}|${mismatches}|${d2.signals?.truncated || isCapture(d2) && !visualTitles2 ? "partly measured" : ""}`
+      )
+    );
   }
   return out;
 }
@@ -43068,10 +43292,10 @@ var SUBJECTS = {
         d2,
         e,
         `aria-invalid="${attr(e, "aria-invalid") ?? ""}" aria-errormessage="${attr(e, "aria-errormessage") ?? ""}" aria-describedby="${attr(e, "aria-describedby") ?? ""}"`,
-        `errorstate|${attr(e, "aria-invalid") ?? ""}|${attr(e, "aria-errormessage") ?? ""}`
+        `errorstate|${attr(e, "aria-invalid") ?? ""}|${attr(e, "aria-errormessage") ?? ""}|${attr(e, "aria-describedby") ?? ""}`
       )
     ),
-    ...d2.elements.filter((e) => STATUS_CLASS.test(attr(e, "class") ?? "") && ancestors(e).some((a2) => a2.tag === "form")).map((e) => h(d2, e, `error/status text in a form: "${t(d2, e, 60)}"`, `errortext|${t(d2, e, 60)}`))
+    ...d2.elements.filter((e) => STATUS_CLASS.test(attr(e, "class") ?? "") && ancestors(e).some((a2) => a2.tag === "form")).map((e) => h(d2, e, `error/status text in a form: "${t(d2, e, 60)}"`, `errortext|${t(d2, e, Infinity)}`))
   ]),
   // Structure conveyed by markup: the outline, tables, lists, and div-presented pairs.
   structure: (docs) => docs.flatMap((d2) => [
@@ -43119,7 +43343,7 @@ var SUBJECTS = {
           d2,
           e,
           `<${e.tag}${e.tag === "table" ? "" : ` role="${roleOf4(e)}"`}> caption="${caption ? t(d2, caption, 40) : ""}" name="${named4.slice(0, 40)}" role="${attr(e, "role") ?? ""}" th=${ths.length} (scope=${scoped}, id=${ids2}) cells-with-headers=${headers} summary="${attr(e, "summary") ?? ""}" describedby="${attr(e, "aria-describedby") ?? ""}" \u2014 data table or layout?`,
-          `table|${caption ? t(d2, caption, 40) : ""}|${ths.length}|${attr(e, "role") ?? ""}`
+          `table|${caption ? t(d2, caption, Infinity) : ""}|${named4}|${attr(e, "summary") ?? ""}|${attr(e, "role") ?? ""}|${scoped}|${ids2}|${headers}|${ths.map((x2) => t(d2, x2, Infinity)).join("|")}`
         );
       })
     )
@@ -43309,7 +43533,7 @@ var SUBJECTS = {
             d2,
             e,
             `<${e.tag} role="${attr(e, "role") ?? ""}"> \u2014 verify focus moves in on open and is restored to the trigger on close${isCapture(d2) && !replayed.some((s2) => isNamed(e, s2)) ? " (NOT measured: no journey in these captures opens it)" : ""}`,
-            `dialog|${e.tag}`
+            `dialog|${e.tag}|${accessibleName(e, d2)}`
           )
         )
       ];
@@ -43336,7 +43560,7 @@ var SUBJECTS = {
         d2,
         e,
         `modal container <${e.tag}> aria-modal="${attr(e, "aria-modal") ?? ""}" \u2014 can the keyboard leave it, by a close control Tab reaches or a key the user is told of?`,
-        `modal|${e.tag}`
+        `modal|${e.tag}|${attr(e, "aria-modal") ?? ""}|${accessibleName(e, d2)}`
       )
     ),
     ...linesOf(d2, /preventDefault\(\)/).map((l) => hAt(d2, l.line, "handler", `preventDefault in a handler: ${l.text}`, `preventDefault|${l.text}`))
@@ -43362,7 +43586,7 @@ var SUBJECTS = {
         `declaredlang|${attr(e, "lang") ?? ""}`
       )
     ),
-    ...d2.elements.filter((e) => e.tag !== "html" && ownLang(e) !== void 0).map((e) => h(d2, e, `lang="${ownLang(e)}" text="${rt(d2, e, 40)}"`, `lang|${ownLang(e)}|${rt(d2, e, 40)}`)),
+    ...d2.elements.filter((e) => e.tag !== "html" && ownLang(e) !== void 0).map((e) => h(d2, e, `lang="${ownLang(e)}" text="${rt(d2, e, 40)}"`, `lang|${ownLang(e)}|${digest(renderedText(d2, e))}`)),
     // RENDERED text only (#129): a JSX comment, a code fragment or a framework's `<script>`
     // payload is not a passage of the page. The run is the element's OWN text, so the
     // candidate is the element that holds the phrase rather than each of its ancestors, and
@@ -43375,7 +43599,7 @@ var SUBJECTS = {
         d2,
         e,
         `candidate foreign passage, NOT marked with lang: "${text2.slice(0, 80)}" \u2014 a proper noun, a technical term or a word in common use is exempt; ${effectiveLang(e)}`,
-        `foreign|${text2.slice(0, 60)}`
+        `foreign|${text2}`
       )
     )
   ]),
@@ -43457,11 +43681,12 @@ var SUBJECTS = {
   declaredLang: (docs) => docs.flatMap((d2) => {
     const own = defaultLanguage(d2)?.carriers ?? [];
     const root = elementsByTag(d2, "html")[0];
-    const xml = root && !own.length ? (attr(root, "xml:lang") ?? "").trim() : "";
-    return [...own, ...root && xml ? [{ el: root, code: xml }] : []].map(({ el, code: code2 }) => {
+    const other = root && !own.length ? ["lang", "xml:lang"].map((n) => (attr(root, n) ?? "").trim()).find(Boolean) : void 0;
+    return [...own, ...root && other ? [{ el: root, code: other }] : []].map(({ el, code: code2 }) => {
       const shown3 = code2 || "(set when the page is rendered)";
-      const text2 = el.tag === "html" ? "" : ` "${t(d2, el, 60)}"`;
-      return h(d2, el, `<${el.tag} lang="${shown3}">${text2} \u2014 is this code the language the content is actually written in?`, `declaredlang|${code2}`);
+      const body = el.tag === "html" ? elementsByTag(d2, "body")[0] ?? el : el;
+      const note = `<${el.tag} lang="${shown3}"> "${rt(d2, body, 60)}" \u2014 is this code the language the content is actually written in?`;
+      return h(d2, el, note, `declaredlang|${code2}|${digest(renderedText(d2, body))}`);
     });
   }),
   docLang: (docs) => docs.flatMap(
@@ -43489,13 +43714,20 @@ var SUBJECTS = {
   // alone (#285). The state is part of the class, or the results page would collapse into the empty
   // search page that shares its title; its figures are not, they move without the title being wrong.
   docTitle: (docs) => {
-    const all2 = docs.flatMap((d2) => documentTitles(d2).map((e) => ({ d: d2, e, page: pageOfDoc(d2.file) ?? "source", title: t(d2, e, 80), state: pageState(d2) })));
+    const all2 = docs.flatMap(
+      (d2) => documentTitles(d2).map((e) => ({ d: d2, e, page: pageOfDoc(d2.file) ?? "source", title: t(d2, e, Infinity), state: pageState(d2) }))
+    );
     const byTitle = /* @__PURE__ */ new Map();
     for (const x2 of all2) byTitle.set(x2.title, [...byTitle.get(x2.title) ?? [], x2]);
     return all2.map(({ d: d2, e, page, title, state }) => {
       const others = byTitle.get(title).filter((o) => o.state !== state);
       const shared = others.length ? ` \u2014 SAME title on ${others.length} other page(s) in another state: ${others.slice(0, 2).map((o) => `${o.page} (${o.state})`).join(", ")}` : "";
-      return h(d2, e, `page="${page}" <title>${title}</title> \u2014 state of the page: ${state}${shared}`, `doctitle|${title}|${state.replace(/\d+/g, "<n>")}`);
+      return h(
+        d2,
+        e,
+        `page="${page}" <title>${title.slice(0, 80)}</title> \u2014 state of the page: ${state}${shared}`,
+        `doctitle|${title}|${state.replace(/\d+/g, "<n>")}`
+      );
     });
   },
   // The doctype — the subject of RGAA 8.1, which maps onto no WCAG 2.2 criterion, so the pack
@@ -43538,7 +43770,7 @@ var SUBJECTS = {
         d2,
         e,
         `visible="${t(d2, e, 40)}" aria-label="${attr(e, "aria-label")}" \u2014 is the visible text CONTAINED in the accessible name?`,
-        `namevs|${t(d2, e, 40)}|${attr(e, "aria-label")}`
+        `namevs|${t(d2, e, Infinity)}|${attr(e, "aria-label")}`
       )
     )
   ),
@@ -43615,7 +43847,7 @@ var SUBJECTS = {
   // 10.9/10.10 as instructions the page gives. A component's literal text props are rendered
   // text and stay in.
   sensoryText: (docs) => docs.flatMap(
-    (d2) => textRuns(d2).filter(({ text: text2 }) => SENSORY.test(text2)).map(({ el, text: text2 }) => h(d2, el, `sensory-sounding instruction: "${text2.slice(0, 120)}"`, `sensory|${text2.slice(0, 100)}`))
+    (d2) => textRuns(d2).filter(({ text: text2 }) => SENSORY.test(text2)).map(({ el, text: text2 }) => h(d2, el, `sensory-sounding instruction: "${text2.slice(0, 120)}"`, `sensory|${text2}`))
   ),
   // Time limits: session expiry, meta refresh, timed redirects.
   timers: (docs) => docs.flatMap((d2) => [
@@ -43637,7 +43869,12 @@ var SUBJECTS = {
       (e) => h(d2, e, `<img src="${attr(e, "src")}"> \u2014 a GIF may be animated: does it move for more than 5 s, and can it be stopped?`, `gif|${attr(e, "src")}`)
     ),
     ...elementsByTag(d2, "video", "audio").map(
-      (e) => h(d2, e, `<${e.tag} autoplay=${attr(e, "autoplay") !== void 0} controls=${attr(e, "controls") !== void 0}>`, `media|${e.tag}`)
+      (e) => h(
+        d2,
+        e,
+        `<${e.tag} autoplay=${attr(e, "autoplay") !== void 0} controls=${attr(e, "controls") !== void 0}>`,
+        `media|${e.tag}|${attr(e, "src") ?? ""}|${attr(e, "autoplay") !== void 0}|${attr(e, "controls") !== void 0}`
+      )
     )
   ]),
   // RGAA 4.8/4.9 — the non-temporal media themselves (#130): a chart drawn in a `<canvas>` or
@@ -43748,8 +43985,8 @@ var SUBJECTS = {
       return [
         h(d2, g.el, `${describeMedium(d2, g)} non-temporal media, ${about}${beside}${pixels}`, `non-temporal-media|${mediumClass(g)}|${about}${beside}`),
         ...g.points.slice(0, MAX_POINTS).map((p2) => {
-          const said3 = describePoint(d2, p2, tried.in, isNamed);
-          return h(d2, p2, `part of ${describeMedium(d2, g)}: ${said3}`, `non-temporal-point|${g.name}|${said3}`);
+          const said4 = describePoint(d2, p2, tried.in, isNamed);
+          return h(d2, p2, `part of ${describeMedium(d2, g)}: ${said4}`, `non-temporal-point|${g.name}|${said4}`);
         })
       ];
     }),
@@ -43765,8 +44002,8 @@ var SUBJECTS = {
       return [
         h(d2, g.el, `${describeMedium(d2, g)} non-temporal media, ${about}`, `non-temporal-exposed|${mediumClass(g)}|${about}`),
         ...g.points.slice(0, MAX_POINTS).map((p2) => {
-          const said3 = describeExposure(d2, p2, browserNameOf(p2, d2) ?? accessibleName(p2, d2));
-          return h(d2, p2, `part of ${describeMedium(d2, g)}, exposed (4.13.1): ${said3}`, `non-temporal-exposure|${g.name}|${said3}`);
+          const said4 = describeExposure(d2, p2, browserNameOf(p2, d2) ?? accessibleName(p2, d2));
+          return h(d2, p2, `part of ${describeMedium(d2, g)}, exposed (4.13.1): ${said4}`, `non-temporal-exposure|${g.name}|${said4}`);
         })
       ];
     })
@@ -44098,9 +44335,11 @@ var SUBJECTS = {
   // without them (« … », “…”, "…" of a dozen characters or more). It inherited `structure` —
   // headings, tables and lists — which never held a quotation.
   quotes: (docs) => docs.flatMap((d2) => [
-    ...elementsByTag(d2, "q", "blockquote").map((e) => h(d2, e, `<${e.tag}> "${rt(d2, e, 80)}" \u2014 is it a quotation?`, `quote|${e.tag}|${rt(d2, e, 60)}`)),
+    ...elementsByTag(d2, "q", "blockquote").map(
+      (e) => h(d2, e, `<${e.tag}> "${rt(d2, e, 80)}" \u2014 is it a quotation?`, `quote|${e.tag}|${digest(renderedText(d2, e))}`)
+    ),
     // Rendered text only (#129): a string in a JSX expression is code, not a quotation.
-    ...d2.elements.filter((e) => !["q", "blockquote", "code", "pre"].includes(e.tag) && /«[^»]{12,}»|“[^”]{12,}”|"[^"<>]{12,}"/.test(ownRenderedText(d2, e))).slice(0, 40).map((e) => h(d2, e, `quoted text without <q>/<blockquote>: "${rt(d2, e, 80)}" \u2014 a citation?`, `quotetext|${rt(d2, e, 60)}`))
+    ...d2.elements.filter((e) => !["q", "blockquote", "code", "pre"].includes(e.tag) && /«[^»]{12,}»|“[^”]{12,}”|"[^"<>]{12,}"/.test(ownRenderedText(d2, e))).slice(0, 40).map((e) => h(d2, e, `quoted text without <q>/<blockquote>: "${rt(d2, e, 80)}" \u2014 a citation?`, `quotetext|${digest(renderedText(d2, e))}`))
   ]),
   // RGAA 13.5/13.6 — « contenu cryptique (art ASCII, émoticône, syntaxe cryptique) ». It used
   // to inherit `images` through WCAG 1.1.1, so a page with an emoticon and no image closed both
@@ -44114,7 +44353,7 @@ var SUBJECTS = {
         d2,
         e,
         `cryptic content: "${rt(d2, e, 60)}" title="${attr(e, "title") ?? ""}" aria-label="${attr(e, "aria-label") ?? ""}" \u2014 is an alternative given (title or adjacent definition)?`,
-        `cryptic|${rt(d2, e, 40)}`
+        `cryptic|${digest(renderedText(d2, e))}|${attr(e, "title") ?? ""}|${attr(e, "aria-label") ?? ""}`
       )
     )
   ),
@@ -44331,7 +44570,7 @@ var SUBJECTS = {
           d2,
           el,
           `instruction: "${text2 === ownRenderedText(d2, el) ? rt(d2, el, 100) : text2.slice(0, 100)}" \u2014 does it rely on shape, size or position alone?`,
-          `instruction|${text2.slice(0, 80)}`
+          `instruction|${text2}`
         )
       )
     )
@@ -44632,12 +44871,12 @@ function flashAnchor(d2, page) {
       `page="${page}" flash measure did NOT run: ${media.flashSkipped ?? "no reason recorded"} \u2014 ${plural(animated, "media or animated element", "media or animated elements")} inventoried`,
       `flashskip|${media.flashSkipped ?? ""}|${animated}`
     );
-  const said3 = f2.outcome === "undersampled" ? `UNDERSAMPLED (${f2.fps} frames/s, under the ${FLASH_MIN_FPS} frames/s a negative result needs: a faster flash would alias to a slower one or to a still page) \u2014 measured nothing` : f2.outcome === "none" ? "no luminance flash in any cell" : f2.outcome === "below-threshold" ? `luminance changes seen, at most ${f2.maxFlashesPerSecond} flash(es)/s, flashing area ${f2.flashingArea} px\xB2 (threshold ${f2.areaThreshold} px\xB2) \u2014 under the general flash threshold` : `OVER the general flash threshold: ${f2.maxFlashesPerSecond} flashes/s over ${f2.flashingArea} px\xB2 (threshold ${f2.areaThreshold} px\xB2)`;
+  const said4 = f2.outcome === "undersampled" ? `UNDERSAMPLED (${f2.fps} frames/s, under the ${FLASH_MIN_FPS} frames/s a negative result needs: a faster flash would alias to a slower one or to a still page) \u2014 measured nothing` : f2.outcome === "none" ? "no luminance flash in any cell" : f2.outcome === "below-threshold" ? `luminance changes seen, at most ${f2.maxFlashesPerSecond} flash(es)/s, flashing area ${f2.flashingArea} px\xB2 (threshold ${f2.areaThreshold} px\xB2) \u2014 under the general flash threshold` : `OVER the general flash threshold: ${f2.maxFlashesPerSecond} flashes/s over ${f2.flashingArea} px\xB2 (threshold ${f2.areaThreshold} px\xB2)`;
   return hAt(
     d2,
     1,
     "probe:flash",
-    `page="${page}" flash measure RAN on a ${f2.durationMs} ms viewport recording (${f2.frames} frames, ${f2.fps} frames/s \u2014 flashing observable up to ${Math.floor(f2.fps / 2)} Hz): ${said3}; ${plural(animated, "media or animated element", "media or animated elements")} on the page \u2014 ${limits}`,
+    `page="${page}" flash measure RAN on a ${f2.durationMs} ms viewport recording (${f2.frames} frames, ${f2.fps} frames/s \u2014 flashing observable up to ${Math.floor(f2.fps / 2)} Hz): ${said4}; ${plural(animated, "media or animated element", "media or animated elements")} on the page \u2014 ${limits}`,
     `flash|${f2.outcome}|${f2.maxFlashesPerSecond}|${animated}`
   );
 }
@@ -45012,8 +45251,8 @@ var titleMissingEmpty = {
   severity: "bloquant",
   scope: "page",
   run(doc) {
-    const titleState2 = titleState(doc);
-    if (titleState2 === "written" || titleState2 === "unresolved") return [];
+    const titleState3 = titleState2(doc);
+    if (titleState3 === "written" || titleState3 === "unresolved") return [];
     const anchor = elementsByTag(doc, "head")[0] ?? elementsByTag(doc, "html")[0] ?? doc.elements[0];
     if (!anchor) return [];
     return [
@@ -45021,7 +45260,7 @@ var titleMissingEmpty = {
         criteriaId: "2.4.2",
         el: anchor,
         msgId: "title-missing-empty",
-        params: { titleState: titleState2 }
+        params: { titleState: titleState3 }
       }
     ];
   }
@@ -46253,6 +46492,11 @@ function rendersElsewhere(tag) {
 function listChildren(el) {
   return el.children.flatMap((c) => c.type !== "element" ? [] : c.tag === "#fragment" ? listChildren(c) : [c]);
 }
+function holdsItems(el) {
+  const role = roleOf(el);
+  const inside = listChildren(el);
+  return role === "listitem" || !role && (el.tag === "div" || el.tag === "span") && inside.length > 0 && inside.every(holdsItems);
+}
 var listStructure = {
   id: "list-structure",
   criteria: ["1.3.1"],
@@ -46261,7 +46505,8 @@ var listStructure = {
     const out = [];
     for (const el of doc.elements) {
       if (el.tag === "ul" || el.tag === "ol") {
-        const bad = listChildren(el).find((c) => !rendersElsewhere(c.tag) && !ALLOWED_IN_LIST.has(c.tag));
+        const aria = ["", "list"].includes(roleOf(el));
+        const bad = listChildren(el).find((c) => !rendersElsewhere(c.tag) && !ALLOWED_IN_LIST.has(c.tag) && !(aria && holdsItems(c)));
         if (bad) {
           out.push({
             criteriaId: "1.3.1",
@@ -46273,6 +46518,7 @@ var listStructure = {
       } else if (el.tag === "li") {
         const parent = el.parent;
         if (!parent || ["ul", "ol", "menu"].includes(parent.tag)) continue;
+        if (roleOf(el) === "listitem" && ancestors(el).some((a2) => roleOf(a2) === "list")) continue;
         if (parent.tag === "template" || ancestors(el).some((a2) => a2.tag === "template" || a2.tag !== "#fragment" && rendersElsewhere(a2.tag))) continue;
         let host = parent;
         while (host && host.tag === "#fragment") host = host.parent;
@@ -46495,17 +46741,23 @@ var headersAttrDangling = {
   severity: "majeur",
   run(doc) {
     const out = [];
-    for (const el of doc.elements) {
-      if (el.tag !== "td" && el.tag !== "th") continue;
+    const cells = doc.elements.filter((el) => el.tag === "td" || el.tag === "th");
+    const byTable = /* @__PURE__ */ new Map();
+    for (const el of cells) {
+      const id = attr(el, "id");
+      const table3 = id ? ownerTable(el) : void 0;
+      if (!id || !table3) continue;
+      const ids2 = byTable.get(table3) ?? /* @__PURE__ */ new Map();
+      byTable.set(table3, ids2);
+      if (!ids2.has(id)) ids2.set(id, el);
+    }
+    for (const el of cells) {
       const raw = (attr(el, "headers") ?? "").trim();
       if (!raw || raw.includes("{")) continue;
       const table3 = ownerTable(el);
       if (!table3) continue;
-      const inTable = new Map(
-        descendants(table3).filter((d2) => d2.tag === "th" || d2.tag === "td").map((d2) => [attr(d2, "id") ?? "", d2])
-      );
       const bad = raw.split(/\s+/).filter(Boolean).filter((id) => {
-        const target = inTable.get(id);
+        const target = byTable.get(table3)?.get(id);
         return !target || target === el;
       });
       if (!bad.length) continue;
@@ -46852,12 +47104,27 @@ function hasOwnWords(el, doc) {
     });
   });
 }
+var FUNCTION_WORDS = new Set(
+  "le la les l un une des du de d \xE0 au aux en et ou o\xF9 par pour sur sous dans avec sans chez vers entre ce cet cette ces c mon ma mes ton ta tes son sa ses notre nos votre vos leur leurs je j tu t il ils elle elles on nous vous me m te se s y ne n pas que qu qui quoi dont si ni or mais donc car est sont \xEAtre a an the of to in on at by for from with without and nor but as is are be this that these those my your his her its our their i you he she it we they them us not if than".split(" ")
+);
+var UNKNOWN = "{";
+function labelWords(el, doc) {
+  const value = (name) => attr(el, name) ?? (hasBoundAttr(el, name) ? UNKNOWN : "");
+  const named4 = (id) => doc.byId.has(id) ? textContent(doc.byId.get(id)) : doc.kind === "html" ? "" : UNKNOWN;
+  const refs = value("aria-labelledby").trim();
+  const said4 = [
+    ...labelsOf(el, doc).map((l) => textContent(l)),
+    value("title"),
+    value("aria-label"),
+    ...refs.includes(UNKNOWN) ? [refs] : refs.split(/\s+/).filter(Boolean).map(named4)
+  ].join(" ");
+  if (doc.kind !== "html" && said4.includes(UNKNOWN)) return void 0;
+  return new Set((said4.toLowerCase().match(new RegExp("\\p{L}+", "gu")) ?? []).filter((w2) => !FUNCTION_WORDS.has(w2)));
+}
 function labelsShareWords(fields, doc) {
-  const said3 = fields.map(
-    (el) => labelsOf(el, doc).map((l) => textContent(l)).join(" ")
-  );
-  if (doc.kind !== "html" && said3.some((s2) => s2.includes("{"))) return true;
-  const [first, ...others] = said3.map((s2) => new Set(s2.toLowerCase().match(new RegExp("\\p{L}{4,}", "gu")) ?? []));
+  const said4 = fields.map((el) => labelWords(el, doc));
+  if (said4.includes(void 0)) return true;
+  const [first, ...others] = said4;
   return [...first ?? []].some((word) => others.every((o) => o.has(word)));
 }
 var fieldsetLegendMissing = {
@@ -48084,6 +48351,7 @@ function runRules(doc, only2, unexplored2) {
 }
 
 // src/rules/cross-rule.ts
+var suppresses = (s2, f2) => s2.ruleId === f2.ruleId && (f2.sourceStart === void 0 ? s2.el.line === f2.line && s2.el.col === f2.col : s2.el.start === f2.sourceStart);
 function crossToFinding(doc, ruleId, def, cf) {
   const entry2 = MSG_CATALOG[cf.msgId];
   if (!entry2) {
@@ -49363,37 +49631,28 @@ function importersOf(graph, file) {
   }
   return graph.importedBy.get(file) ?? [];
 }
-var ROUTE_SCRIPT_EXTS = [".tsx", ".jsx", ".ts", ".js"];
-function routeHasMetadataTitle(graph, route) {
-  if (graph.nodes.get(route)?.exportsMetadataTitle) return true;
-  const segs = route.split("/");
-  const appAt = segs.lastIndexOf("app");
-  for (let end = segs.length - 1; end > appAt; end--) {
-    const dir = segs.slice(0, end).join("/");
-    for (const e of ROUTE_SCRIPT_EXTS) if (graph.nodes.get(`${dir}/layout${e}`)?.exportsMetadataTitle) return true;
-  }
-  return false;
-}
-function titleSetByImportingRoute(graph, file) {
+function documentTitleOf(graph, file) {
   const start = toPosix2(file);
-  if (isAppRouteFile(start)) return routeHasMetadataTitle(graph, start);
+  graph.routes ??= appRoutes(graph.nodes.keys(), (f2) => graph.nodes.get(f2)?.routeTitle);
+  if (isAppRouteFile(start)) return routeTitle(start, graph.routes);
   const seen = /* @__PURE__ */ new Set([start]);
   const queue = [start];
-  let routes = 0;
+  let answer;
   while (queue.length) {
     const cur = queue.shift();
     for (const importer of importersOf(graph, cur)) {
       if (seen.has(importer)) continue;
       seen.add(importer);
       if (isAppRouteFile(importer)) {
-        if (!routeHasMetadataTitle(graph, importer)) return false;
-        routes++;
+        const given = routeTitle(importer, graph.routes);
+        if (given.title === "none" || given.title === "empty") return given;
+        if (answer?.title !== "unresolved") answer = given;
         continue;
       }
       queue.push(importer);
     }
   }
-  return routes > 0;
+  return answer ?? { title: "none" };
 }
 
 // src/rules/cross-registry.ts
@@ -49450,27 +49709,30 @@ var crossPageLang = {
     const suppress = [];
     const html = doc.elements.find((e) => e.tag === "html");
     if (html && (attr(html, "lang") ?? "") === "" && htmlLangProvidedFor(graph, doc.file)) {
-      suppress.push({ ruleId: "html-lang-missing", line: html.line, reason: "lang fourni par un layout/wrapper import\xE9" });
+      suppress.push({ ruleId: "html-lang-missing", el: html, reason: "lang fourni par un layout/wrapper import\xE9" });
     }
     return { findings: [], suppress };
   }
 };
+function settleFrameworkTitle(doc, answer) {
+  const el = elementsByTag(doc, "head")[0] ?? elementsByTag(doc, "html")[0] ?? doc.elements[0];
+  if (!el) return void 0;
+  const to = { ruleId: "title-missing-empty", el, reason: "title injected by the Next.js metadata of every App Router page rendered in this document" };
+  const { title, file } = answer;
+  if (title === "unresolved" || title === "written" && documentTitles(doc).length) return { ...to, open: openTitleReason(doc.file, answer) };
+  if (title === "written") return to;
+  if (!file || file === toPosix2(doc.file)) return void 0;
+  const noteId = "related.untitled-page";
+  return { ...to, related: { file, line: 1, col: 1, selectorHint: "title", note: NOTE_CATALOG[noteId].en, noteId } };
+}
 var crossNextMetadataTitle = {
   id: "cross-next-metadata-title",
   criteria: ["2.4.2"],
   severity: "bloquant",
   run(doc, graph) {
-    const suppress = [];
-    if (doc.kind !== "jsx-ast" && doc.kind !== "jsx-lossy" || !isFullDocument(doc)) return { findings: [], suppress };
-    const anchor = elementsByTag(doc, "head")[0] ?? elementsByTag(doc, "html")[0] ?? doc.elements[0];
-    if (anchor && titleSetByImportingRoute(graph, doc.file)) {
-      suppress.push({
-        ruleId: "title-missing-empty",
-        line: anchor.line,
-        reason: "title injected by the Next.js metadata of every App Router route rendering this shell"
-      });
-    }
-    return { findings: [], suppress };
+    if (doc.kind !== "jsx-ast" && doc.kind !== "jsx-lossy" || !isFullDocument(doc)) return { findings: [], suppress: [] };
+    const settled = settleFrameworkTitle(doc, documentTitleOf(graph, doc.file));
+    return { findings: [], suppress: settled ? [settled] : [] };
   }
 };
 var SUPPRESSIBLE_BY_SPREAD = [
@@ -49495,7 +49757,7 @@ var crossAriaForwarding = {
     const suppress = [];
     for (const el of doc.elements) {
       if (!el.spread || !isNameableControl(el)) continue;
-      for (const ruleId of SUPPRESSIBLE_BY_SPREAD) suppress.push({ ruleId, line: el.line, reason: "nommable via {...props} au point d'utilisation" });
+      for (const ruleId of SUPPRESSIBLE_BY_SPREAD) suppress.push({ ruleId, el, reason: "nommable via {...props} au point d'utilisation" });
     }
     return { findings: [], suppress };
   }
@@ -49519,7 +49781,7 @@ var crossSkipLinkTarget = {
       }
       if (sameDocHas(id)) continue;
       if (idDefinedAnywhere(graph, id))
-        suppress.push({ ruleId: "skip-link-target-missing", line: el.line, reason: `cible #${id} d\xE9finie dans un autre fichier du graphe` });
+        suppress.push({ ruleId: "skip-link-target-missing", el, reason: `cible #${id} d\xE9finie dans un autre fichier du graphe` });
     }
     return { findings: [], suppress };
   }
@@ -49584,7 +49846,7 @@ var crossAriaRefCrossFile = {
       }
       if (!missing.length) continue;
       if (missing.every((id) => idDefinedAnywhere(graph, id)))
-        suppress.push({ ruleId: "aria-ref-missing-id", line: el.line, reason: "cible(s) d\xE9finie(s) dans un autre fichier du graphe" });
+        suppress.push({ ruleId: "aria-ref-missing-id", el, reason: "cible(s) d\xE9finie(s) dans un autre fichier du graphe" });
     }
     return { findings: [], suppress };
   }
@@ -49600,14 +49862,14 @@ var crossNameRefCrossFile = {
       if (el.tag === "label") {
         const f2 = (attr(el, "for") ?? "").trim();
         if (f2 && !f2.includes("{") && !doc.byId.has(f2) && idDefinedAnywhere(graph, f2))
-          suppress.push({ ruleId: "label-for-dangling", line: el.line, reason: `cible #${f2} d\xE9finie dans un autre fichier du graphe` });
+          suppress.push({ ruleId: "label-for-dangling", el, reason: `cible #${f2} d\xE9finie dans un autre fichier du graphe` });
       }
       const isHeading3 = HEADING_TAG.test(el.tag) || (attr(el, "role") ?? "") === "heading";
       if (isHeading3) {
         const lb = (attr(el, "aria-labelledby") ?? "").trim();
         const ids2 = lb.includes("{") ? [] : lb.split(/\s+/).filter(Boolean);
         if (ids2.length && ids2.every((id) => !doc.byId.has(id) && idDefinedAnywhere(graph, id)))
-          suppress.push({ ruleId: "empty-heading", line: el.line, reason: "intitul\xE9 fourni par un aria-labelledby d\xE9fini dans un autre fichier" });
+          suppress.push({ ruleId: "empty-heading", el, reason: "intitul\xE9 fourni par un aria-labelledby d\xE9fini dans un autre fichier" });
       }
     }
     return { findings: [], suppress };
@@ -49975,13 +50237,12 @@ function extractGraphNode(ast, doc, file, opts = {}) {
     if (id && !id.startsWith("{")) definesIds.push(id);
     else if (id) {
       const m3 = /^\{\s*([A-Za-z_$][\w$]*)\s*\}$/.exec(id);
-      const resolved2 = m3 ? constStrings.get(m3[1]) : void 0;
-      if (resolved2) definesIds.push(resolved2);
+      const resolved3 = m3 ? constStrings.get(m3[1]) : void 0;
+      if (resolved3) definesIds.push(resolved3);
     }
     if (el.tag === "html" && hasAttr(el, "lang") && (attr(el, "lang") ?? "") !== "") providesHtmlLang = true;
   }
   const opaqueComponents = doc.opaqueComponents ?? [];
-  const metadataTitle = exportsMetadataTitle(doc.source);
   const finish = () => {
     if (opts.sfc) {
       const name = pascalCaseBasename(posix6);
@@ -50002,7 +50263,16 @@ function extractGraphNode(ast, doc, file, opts = {}) {
         if (!components.has("default")) components.set("default", def);
       }
     }
-    return { file: posix6, imports, components, definesIds, providesHtmlLang, exportsMetadataTitle: metadataTitle, starReexports, opaqueComponents };
+    return {
+      file: posix6,
+      imports,
+      components,
+      definesIds,
+      providesHtmlLang,
+      ...isAppRouteFile(posix6) ? { routeTitle: titleOfRoute(doc.source, posix6) } : {},
+      starReexports,
+      opaqueComponents
+    };
   };
   if (!ast) return finish();
   const body = asNodes((asNode(ast.program) ?? ast).body);
@@ -50384,13 +50654,13 @@ function componentRegions(doc, address2) {
 }
 
 // src/duplicates.ts
-import { createHash as createHash8 } from "crypto";
+import { createHash as createHash9 } from "crypto";
 import { existsSync as existsSync19, readFileSync as readFileSync14 } from "fs";
 import { join as join20, resolve as resolve11 } from "path";
 import { fileURLToPath as fileURLToPath4 } from "url";
 
 // src/collection.ts
-import { createHash as createHash7 } from "crypto";
+import { createHash as createHash8 } from "crypto";
 import { existsSync as existsSync18, readdirSync as readdirSync4 } from "fs";
 import { join as join19, resolve as resolve10 } from "path";
 
@@ -54830,13 +55100,13 @@ function journeyScopeFor(root) {
 }
 
 // src/page-ids.ts
-import { createHash as createHash3 } from "crypto";
+import { createHash as createHash4 } from "crypto";
 import { existsSync as existsSync9, readFileSync as readFileSync8 } from "fs";
 import { join as join11, relative as relative5, resolve as resolve5 } from "path";
 import { fileURLToPath as fileURLToPath2 } from "url";
 var HTTP = /^https?:\/\//i;
 var LOOPBACK = /^(?:localhost|127(?:\.\d+){3}|\[::1\])$/i;
-var short = (s2) => createHash3("sha256").update(s2).digest("hex").slice(0, 8);
+var short = (s2) => createHash4("sha256").update(s2).digest("hex").slice(0, 8);
 function differByFragment(a2, b) {
   if (!a2 || !b) return false;
   const [[there, one2], [here, other]] = [a2.split(/#(.*)/s), b.split(/#(.*)/s)];
@@ -54849,7 +55119,7 @@ function pageAt(pages, url) {
   const there = pages.filter((p2) => p2.url !== void 0 && pageAddress(p2.url) === address2);
   return pages.find((p2) => p2.url === url) ?? (there.length ? single(there) : single(pages.filter((p2) => differByFragment(p2.url, url))));
 }
-function addressOf(url, root) {
+function addressOf2(url, root) {
   if (HTTP.test(url)) {
     try {
       const u2 = new URL(url);
@@ -54880,7 +55150,7 @@ function identity(url, requested) {
 }
 function requestedPage(url, requested) {
   const asked2 = identity(url, requested);
-  return asked2 !== url && !same(addressOf(asked2, "."), addressOf(url, ".")) ? asked2 : void 0;
+  return asked2 !== url && !same(addressOf2(asked2, "."), addressOf2(url, ".")) ? asked2 : void 0;
 }
 function pageIds(root) {
   const base = root ?? ".";
@@ -54890,7 +55160,7 @@ function pageIds(root) {
   if (root !== void 0)
     try {
       for (const p2 of loadConfig(base)?.sample?.pages ?? [])
-        if (typeof p2?.id === "string" && typeof p2.url === "string") sample.set(p2.id, addressOf(p2.url, here));
+        if (typeof p2?.id === "string" && typeof p2.url === "string") sample.set(p2.id, addressOf2(p2.url, here));
     } catch {
     }
   const stored = (id) => {
@@ -54906,7 +55176,7 @@ function pageIds(root) {
   };
   const ids2 = {
     of(url, requested) {
-      const mine = addressOf(identity(url, requested), here);
+      const mine = addressOf2(identity(url, requested), here);
       const plain7 = pageIdFor(url);
       const site = mine.local ? "" : mine.site;
       const names = [.../* @__PURE__ */ new Set([plain7, `${plain7}-${short(site + mine.route)}`, `${plain7}-${short(`${mine.site} ${mine.route}`)}`])];
@@ -54918,7 +55188,7 @@ function pageIds(root) {
         const meta2 = stored(id2);
         if (!meta2) return 1;
         if (meta2.journey) return 0;
-        const theirs = addressOf(meta2.requested ?? meta2.url, here);
+        const theirs = addressOf2(meta2.requested ?? meta2.url, here);
         return same(theirs, mine) ? 3 : alike2(mine, theirs, here) ? 2 : 0;
       };
       const ranked = names.map((id2) => ({ id: id2, at: standing(id2) }));
@@ -54929,16 +55199,16 @@ function pageIds(root) {
     record(url, requested) {
       const id = ids2.of(url, requested);
       const was = stored(id);
-      const mine = addressOf(identity(url, requested), here);
-      if (was && mine.local && addressOf(was.requested ?? was.url, here).site !== mine.site)
+      const mine = addressOf2(identity(url, requested), here);
+      if (was && mine.local && addressOf2(was.requested ?? was.url, here).site !== mine.site)
         console.error(`ultra11y: the capture "${id}" of ${was.url} is replaced by the one of ${url}: same route, another local address.`);
       say2(id, pageIdFor(url), url);
       return id;
     },
     named(id, url) {
-      const mine = addressOf(url, here);
+      const mine = addressOf2(url, here);
       const was = stored(id);
-      const theirs = was && !was.journey && addressOf(was.requested ?? was.url, here);
+      const theirs = was && !was.journey && addressOf2(was.requested ?? was.url, here);
       if (was && (!theirs || !same(theirs, mine) && !alike2(mine, theirs, here)))
         console.error(`ultra11y: the capture "${id}" of ${was.url} is replaced by the one of ${url}, declared under that name.`);
       claims.set(id, mine);
@@ -55134,7 +55404,7 @@ function newUnrendered(current, baseline) {
 }
 
 // src/human-overlay.ts
-import { createHash as createHash6 } from "crypto";
+import { createHash as createHash7 } from "crypto";
 
 // src/proofs.ts
 var RANK3 = { bloquant: 0, majeur: 1, mineur: 2 };
@@ -55222,7 +55492,7 @@ import { dirname as dirname11, isAbsolute as isAbsolute3, join as join14, relati
 import { fileURLToPath as fileURLToPath3 } from "url";
 
 // src/document-store.ts
-import { createHash as createHash4 } from "crypto";
+import { createHash as createHash5 } from "crypto";
 import { existsSync as existsSync11, mkdirSync as mkdirSync4, readFileSync as readFileSync10, writeFileSync as writeFileSync4 } from "fs";
 import { join as join13 } from "path";
 var DOCUMENTS_DIR = ".ultra11y/documents";
@@ -55345,7 +55615,7 @@ function recordDocumentPages(file, url, pageIds2) {
 `);
 }
 function documentDigest(bytes) {
-  return createHash4("sha256").update(bytes).digest("hex");
+  return createHash5("sha256").update(bytes).digest("hex");
 }
 function storeDocument(root, url, bytes, pageIds2) {
   const dir = join13(root, DOCUMENTS_DIR);
@@ -55740,7 +56010,7 @@ var IMAGE_FILTERS = /* @__PURE__ */ new Set(["DCTDecode", "DCT", "JPXDecode", "C
 function num(v2) {
   return typeof v2 === "number" && Number.isFinite(v2) ? v2 : void 0;
 }
-function nameOf(v2) {
+function nameOf2(v2) {
   return v2 instanceof PdfName ? v2.v : void 0;
 }
 var PdfDocument = class {
@@ -55773,10 +56043,10 @@ var PdfDocument = class {
   readXrefChain() {
     const tail = this.text.slice(Math.max(0, this.text.length - 4096));
     const m3 = /startxref\s+(\d+)/g;
-    let last = null;
-    for (let r2 = m3.exec(tail); r2; r2 = m3.exec(tail)) last = r2;
-    if (!last) throw new PdfUnreadable("truncated", "no startxref");
-    let offset = Number(last[1]);
+    let last2 = null;
+    for (let r2 = m3.exec(tail); r2; r2 = m3.exec(tail)) last2 = r2;
+    if (!last2) throw new PdfUnreadable("truncated", "no startxref");
+    let offset = Number(last2[1]);
     const seen = /* @__PURE__ */ new Set();
     let first = true;
     while (offset !== void 0 && !seen.has(offset)) {
@@ -55824,7 +56094,7 @@ var PdfDocument = class {
       }
     }
     const obj2 = this.parseIndirectAt(offset);
-    if (!(obj2 instanceof PdfStream) || nameOf(obj2.dict.get("Type")) !== "XRef")
+    if (!(obj2 instanceof PdfStream) || nameOf2(obj2.dict.get("Type")) !== "XRef")
       throw new PdfUnreadable("malformed", "startxref points at neither a table nor an xref stream");
     this.xrefStream = true;
     const data2 = this.decode(obj2);
@@ -55891,7 +56161,7 @@ var PdfDocument = class {
         continue;
       }
       if (!(o instanceof PdfStream)) continue;
-      const type = nameOf(o.dict.get("Type"));
+      const type = nameOf2(o.dict.get("Type"));
       if (type === "XRef") {
         for (const k of ["Root", "Info", "Encrypt", "ID"]) if (!trailer.has(k) && o.dict.has(k)) trailer.set(k, o.dict.get(k));
       } else if (type === "ObjStm") {
@@ -55912,7 +56182,7 @@ var PdfDocument = class {
       for (const [n, e] of this.xref) {
         try {
           const o = this.get(new PdfRef(n, e.type === 1 ? e.b : 0));
-          if (isDict(o) && nameOf(o.get("Type")) === "Catalog") {
+          if (isDict(o) && nameOf2(o.get("Type")) === "Catalog") {
             trailer.set("Root", new PdfRef(n, e.type === 1 ? e.b : 0));
             break;
           }
@@ -56039,7 +56309,7 @@ var PdfDocument = class {
   decodeUncached(s2) {
     let data2 = this.buf.subarray(s2.start, s2.end);
     const fv = this.get(s2.dict.get("Filter"));
-    const filters = (Array.isArray(fv) ? fv : fv ? [fv] : []).map((f2) => nameOf(this.get(f2)) ?? "");
+    const filters = (Array.isArray(fv) ? fv : fv ? [fv] : []).map((f2) => nameOf2(this.get(f2)) ?? "");
     const pv = this.get(s2.dict.get("DecodeParms"));
     const parmsList = Array.isArray(pv) ? pv.map((p2) => this.dict(p2)) : [this.dict(pv)];
     filters.forEach((f2, i) => {
@@ -56108,7 +56378,7 @@ function readPdf(bytes) {
     }
     const catalog = doc.dict(doc.trailer.get("Root"));
     if (!catalog) return unreadable("malformed", "no document catalog", version);
-    const cv = nameOf(doc.get(catalog.get("Version")));
+    const cv = nameOf2(doc.get(catalog.get("Version")));
     if (cv && /^\d\.\d$/.test(cv) && cv > version) version = cv;
     const markInfo = doc.dict(catalog.get("MarkInfo"));
     const marked2 = doc.get(markInfo?.get("Marked")) === true;
@@ -56182,7 +56452,7 @@ function collectPages(doc, catalog) {
     seen.add(node);
     const resources = doc.dict(node.get("Resources")) ?? inherited;
     const kids = doc.array(node.get("Kids"));
-    const type = nameOf(doc.get(node.get("Type")));
+    const type = nameOf2(doc.get(node.get("Type")));
     if (type === "Page" || !kids && type !== "Pages") {
       out.push({ dict: node, resources });
       return;
@@ -56239,7 +56509,7 @@ function scanContent(doc, pages, treeComplete) {
         complete = false;
         continue;
       }
-      const sub = nameOf(doc.get(xo.dict.get("Subtype")));
+      const sub = nameOf2(doc.get(xo.dict.get("Subtype")));
       if (sub === "Image") drawn += count;
       else if (sub === "Form") {
         if (exhausted || formSeen.has(xo)) continue;
@@ -56380,7 +56650,7 @@ function walkStructure(doc, root) {
   const mapRole = (s2) => {
     let cur = s2;
     for (let i = 0; i < 8; i++) {
-      const next = nameOf(doc.get(roleMap?.get(cur)));
+      const next = nameOf2(doc.get(roleMap?.get(cur)));
       if (!next || next === cur) break;
       cur = next;
     }
@@ -56407,7 +56677,7 @@ function walkStructure(doc, root) {
     }
     if (!isDict(r2) || seen.has(r2)) continue;
     seen.add(r2);
-    const s2 = nameOf(doc.get(r2.get("S")));
+    const s2 = nameOf2(doc.get(r2.get("S")));
     if (!s2) continue;
     if (++st.elements > MAX_STRUCT_NODES) {
       st.truncated = true;
@@ -58024,13 +58294,13 @@ var TAG = /(?<!\\)(?:<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]*)?\/?>|<!DOCTYPE(?:\s[^
 var LIVE = /\](?=\()|(?<!\\)<(?=!--|[a-z][\w+.-]*:)/gi;
 function mdText(s2) {
   let out = "";
-  let last = 0;
+  let last2 = 0;
   CODE_SPAN.lastIndex = 0;
   for (let m3 = CODE_SPAN.exec(s2); m3; m3 = CODE_SPAN.exec(s2)) {
-    out += escapeTags(s2.slice(last, m3.index)) + m3[0];
-    last = m3.index + m3[0].length;
+    out += escapeTags(s2.slice(last2, m3.index)) + m3[0];
+    last2 = m3.index + m3[0].length;
   }
-  return out + escapeTags(s2.slice(last));
+  return out + escapeTags(s2.slice(last2));
 }
 function escapeTags(s2) {
   return s2.replace(TAG, (tag) => `\`${tag}\``).replace(LIVE, (c) => c === "<" ? "\\<" : "]\\");
@@ -58069,7 +58339,7 @@ var NAMED2 = /`[^`]+`|<\/?[a-z][^<>]*>|\b(?:aria|data)-[a-z]+\b|\b[a-z-]+="[^"]*
 var plain2 = (s2) => s2.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 var words3 = (s2) => (plain2(s2).match(/[a-z][a-z0-9]{2,}/g) ?? []).filter((w2) => !GRAMMAR.test(w2) && !AUDIT.test(w2));
 var stem = (w2) => w2.slice(0, 5).replace(/s$/, "");
-function said2(text2) {
+function said3(text2) {
   const bare = text2.replace(/https?:\/\/\S+/gi, " ");
   const named4 = (bare.match(NAMED2) ?? []).filter(
     (n) => /^[`<]/.test(n) ? !/^`\s*(?:wcag|rgaa|\d)/i.test(n) : /\d/.test(n) || /[=-]/.test(n) || words3(n).length > 0
@@ -58077,11 +58347,11 @@ function said2(text2) {
   return { named: named4, words: new Set(words3(bare.replace(NAMED2, " ")).map(stem)) };
 }
 var wouldFitAnyDefect = (text2) => {
-  const s2 = said2(text2);
+  const s2 = said3(text2);
   return new Set(s2.named.map(plain2)).size + s2.words.size < 2;
 };
 function pointsAt(action, f2) {
-  const s2 = said2(action);
+  const s2 = said3(action);
   if (s2.named.length) return true;
   const evidence = new Set(words3(`${f2.message} ${f2.selector ?? ""} ${f2.snippet}`).map(stem));
   return [...s2.words].some((w2) => evidence.has(w2));
@@ -58178,11 +58448,11 @@ function ruleText(ruleId, lang) {
 var unworded = (f2) => f2.msg?.id === "dyn-remediation";
 function fixOf(f2, lang) {
   if (f2.correction) return correctionFix(f2.correction, lang);
-  const said3 = f2.ruleId.startsWith("agent:") ? (
+  const said4 = f2.ruleId.startsWith("agent:") ? (
     // The engine or axe-core found the same defect on the same element: its correction holds.
     f2.proofs?.map((p2) => ruleText(p2.ruleId, lang)).find((t3) => t3 !== void 0)
   ) : unworded(f2) ? ruleText(f2.ruleId, lang) : resolveRemediation(f2, lang);
-  return said3 ? { kind: "rule", text: said3, short: said3 } : void 0;
+  return said4 ? { kind: "rule", text: said4, short: said4 } : void 0;
 }
 function fixesOf(findings, lang) {
   const known = /* @__PURE__ */ new Map();
@@ -58833,7 +59103,7 @@ import { mkdirSync as mkdirSync5, writeFileSync as writeFileSync5 } from "fs";
 import { join as join16 } from "path";
 
 // src/sample-propose.ts
-import { createHash as createHash5 } from "crypto";
+import { createHash as createHash6 } from "crypto";
 
 // src/crawl.ts
 function parseSitemapUrls(xml) {
@@ -58890,9 +59160,9 @@ function nameFromUrl(url) {
     path = new URL(url).pathname;
   } catch {
   }
-  const last = path.split("/").filter(Boolean).pop();
-  if (!last) return "Accueil";
-  const words4 = last.replace(/\.x?html?$/i, "").replace(/[-_]+/g, " ").trim();
+  const last2 = path.split("/").filter(Boolean).pop();
+  if (!last2) return "Accueil";
+  const words4 = last2.replace(/\.x?html?$/i, "").replace(/[-_]+/g, " ").trim();
   if (!words4) return "Accueil";
   return words4.charAt(0).toUpperCase() + words4.slice(1);
 }
@@ -59327,7 +59597,7 @@ function skeletonOf(html) {
   const doc = parseHtml(html, "skeleton.html");
   const body = doc.elements.find((e) => e.tag === "body");
   const shape = skeletonOfNodes(body ? body.children : doc.roots, 0).join(",");
-  return createHash5("sha256").update(shape).digest("hex").slice(0, 12);
+  return createHash6("sha256").update(shape).digest("hex").slice(0, 12);
 }
 var SEARCH_PARAMS = /* @__PURE__ */ new Set([
   "q",
@@ -60784,9 +61054,9 @@ function reasonText(r2, lang, artefacts = r2.artefact ? [r2.artefact] : []) {
   return `${t3.reason[r2.code] ?? causeLabel(r2.code, lang)}${what.some(Boolean) ? t3.sep + what.filter(Boolean).join(" ") : ""}`;
 }
 function reasonsText(reasons, lang) {
-  const said3 = reasons.length > 1 ? reasons.filter((r2) => r2.code !== "not-judged") : reasons;
+  const said4 = reasons.length > 1 ? reasons.filter((r2) => r2.code !== "not-judged") : reasons;
   const by = /* @__PURE__ */ new Map();
-  for (const r2 of said3) {
+  for (const r2 of said4) {
     const key2 = JSON.stringify([r2.code, r2.detail, r2.page, r2.state, r2.artefact === void 0]);
     by.set(key2, [...by.get(key2) ?? [], r2]);
   }
@@ -60860,9 +61130,9 @@ function leads(record, pick3, lang) {
   const all2 = [...by.values()].sort((a2, b) => b.cells.length - a2.cells.length);
   const shown3 = all2.slice(0, MAX_LEADS).map(({ reason, cells }) => {
     const places2 = new Set(cells.map((c) => placeOf3(c, t3)));
-    const { page: _page, state: _state, ...said3 } = reason;
+    const { page: _page, state: _state, ...said4 } = reason;
     const file = places2.size === 1 && reason.file ? ` \u2014 \`${reason.file}\`` : "";
-    return { text: `${reasonText(said3, lang)} \u2014 ${places2.size === 1 ? [...places2][0] : t3.onPlaces(places2.size)}, ${t3.nTests(cells.length)}${file}`, at: cells };
+    return { text: `${reasonText(said4, lang)} \u2014 ${places2.size === 1 ? [...places2][0] : t3.onPlaces(places2.size)}, ${t3.nTests(cells.length)}${file}`, at: cells };
   });
   return { shown: shown3, more: all2.length - shown3.length };
 }
@@ -62441,7 +62711,7 @@ var PAGE_VERDICT_FIELDS = [
   "testsNotApplicable",
   "complementaryEvidence"
 ];
-var only = (said3, fields) => Object.fromEntries(fields.flatMap((k) => Object.hasOwn(said3, k) ? [[k, said3[k]]] : []));
+var only = (said4, fields) => Object.fromEntries(fields.flatMap((k) => Object.hasOwn(said4, k) ? [[k, said4[k]]] : []));
 function pageVerdictsOf(pages, by) {
   if (!pages || typeof pages !== "object" || Array.isArray(pages)) return pages;
   const fields = by ? PAGE_VERDICT_FIELDS.filter((k) => k !== "complementaryEvidence") : PAGE_VERDICT_FIELDS;
@@ -62453,10 +62723,10 @@ function pageVerdictsOf(pages, by) {
   );
 }
 function verdictOf(revision, by) {
-  const said3 = only(revision && typeof revision === "object" ? revision : {}, VERDICT_FIELDS);
-  if (by) delete said3.complementaryEvidence;
-  if (said3.pages !== void 0) said3.pages = pageVerdictsOf(said3.pages, by);
-  return said3;
+  const said4 = only(revision && typeof revision === "object" ? revision : {}, VERDICT_FIELDS);
+  if (by) delete said4.complementaryEvidence;
+  if (said4.pages !== void 0) said4.pages = pageVerdictsOf(said4.pages, by);
+  return said4;
 }
 function auditFiles(audit, cwd) {
   const inputs = audit.scope.inputs.filter((i) => i !== "-" && i !== "<stdin>");
@@ -63495,9 +63765,9 @@ var isSameRuler = (a2, b) => a2.decidedBy === b.decidedBy && a2.auditor?.name ==
 function ownedBy(pages, from, to) {
   return Object.fromEntries(
     Object.entries(pages ?? {}).map(([id, outcome2]) => {
-      const { decidedBy, auditor, ...said3 } = outcome2;
+      const { decidedBy, auditor, ...said4 } = outcome2;
       const who = decidedBy ? { decidedBy, auditor } : from;
-      return [id, who.decidedBy && !isSameRuler(who, to) ? { ...said3, decidedBy: who.decidedBy, ...who.auditor ? { auditor: who.auditor } : {} } : said3];
+      return [id, who.decidedBy && !isSameRuler(who, to) ? { ...said4, decidedBy: who.decidedBy, ...who.auditor ? { auditor: who.auditor } : {} } : said4];
     })
   );
 }
@@ -64574,7 +64844,10 @@ function ruleMatches(ruleId, patterns) {
   return false;
 }
 var effectOf = (finding, rule) => rule?.effect === "decisive-nc" && (finding.contrast?.exception || finding.equivalent || finding.doubt) ? "candidate" : rule?.effect;
-function citeSizedTest(pc, f2) {
+function citeTest(pc, f2) {
+  const charges = pc.automation?.rules.find((r2) => r2.id === f2.ruleId)?.charges;
+  const charged = charges?.tests[String(f2.msg?.params?.[charges.param])];
+  if (charged && !f2.normativeRef) return { ...f2, normativeRef: `${pc.id}.${charged}` };
   const { fontSize, fontWeight = 400, subject } = f2.contrast ?? {};
   if (f2.normativeRef || subject !== "text" || fontSize === void 0 || !pc.automation?.textSizes) return f2;
   const found = Object.entries(pc.automation.textSizes).find(
@@ -64666,7 +64939,7 @@ function derivePackResults(audit, packKey, pageId) {
     }
     const scResults = pc.wcag.map((sc) => byScId.get(sc)).filter((x2) => !!x2);
     const packFs = myPackFindings.filter((f2) => pc.wcag.includes(f2.criteriaId));
-    const allFindings = [...scResults.flatMap((r2) => r2.findings), ...packFs].map((f2) => citeSizedTest(pc, overrideFinding(f2, overrides)));
+    const allFindings = [...scResults.flatMap((r2) => r2.findings), ...packFs].map((f2) => citeTest(pc, overrideFinding(f2, overrides)));
     if (!pc.appliesTo) {
       const status2 = scResults.length ? aggregate(scResults) : INAPPLICABLE_STATUS;
       if (status2 === "manual" && subjectAbsent(pc)) {
@@ -64864,11 +65137,11 @@ function capturePage(file) {
 function reviewFindingId(f2) {
   const file = posix4(f2.file);
   const at = file.lastIndexOf(`${PAGES_DIR}/`);
-  return `f-${createHash6("sha256").update(`${placeId({ ...f2, file: at >= 0 ? file.slice(at) : file })}|${f2.normativeRef ?? ""}`).digest("hex").slice(0, 12)}`;
+  return `f-${createHash7("sha256").update(`${placeId({ ...f2, file: at >= 0 ? file.slice(at) : file })}|${f2.normativeRef ?? ""}`).digest("hex").slice(0, 12)}`;
 }
 function shownThen(record, recorded2) {
-  const said3 = record.decision === "confirmed" ? record.proposal.status : record.decision === "revised" ? record.verdict : void 0;
-  return said3 === "NA" ? recorded2.map((s2) => s2 === "C" ? "NA" : s2) : recorded2;
+  const said4 = record.decision === "confirmed" ? record.proposal.status : record.decision === "revised" ? record.verdict : void 0;
+  return said4 === "NA" ? recorded2.map((s2) => s2 === "C" ? "NA" : s2) : recorded2;
 }
 var layers = /* @__PURE__ */ new WeakMap();
 function layerOf2(audit, review) {
@@ -65043,11 +65316,11 @@ function contestedFindings(audit, standard, before, after) {
   return before.flatMap(
     (v2) => v2.occurrences.filter((f2) => ![...now.get(v2.id) ?? []].some((x2) => reviewFindingId(x2) === reviewFindingId(f2))).map((f2) => {
       const id = reviewFindingId(f2);
-      const said3 = review.records.flatMap(
+      const said4 = review.records.flatMap(
         (r2) => r2.criterion === v2.id ? (r2.contested ?? []).filter((c) => c.id === id).map((c) => ({ c, s: sessions.get(r2.session) })) : []
       );
-      const last = said3.at(-1);
-      return { finding: { ...f2, criteriaId: v2.id }, note: last ? `${last.s?.auditor.name ?? ""}, ${last.s?.date ?? ""} \u2014 ${last.c.reason}` : "" };
+      const last2 = said4.at(-1);
+      return { finding: { ...f2, criteriaId: v2.id }, note: last2 ? `${last2.s?.auditor.name ?? ""}, ${last2.s?.date ?? ""} \u2014 ${last2.c.reason}` : "" };
     })
   );
 }
@@ -65851,8 +66124,8 @@ function settle(e) {
   const reasons = [...e.reasons];
   if (existing(reasons)) {
     const silent = e.expected.filter((x2) => !present.includes(x2) && !reasons.some((r2) => r2.artefact === x2 || r2.artefact === fileOf(x2)));
-    const nameOf2 = (x2) => present.some((p2) => fileOf(p2) === fileOf(x2)) || x2 === "doctype" ? x2 : fileOf(x2);
-    for (const artefact of new Set(silent.map(nameOf2))) reasons.push({ code: "not-collected", artefact });
+    const nameOf3 = (x2) => present.some((p2) => fileOf(p2) === fileOf(x2)) || x2 === "doctype" ? x2 : fileOf(x2);
+    for (const artefact of new Set(silent.map(nameOf3))) reasons.push({ code: "not-collected", artefact });
   }
   const whole = reasons.filter((r2) => !r2.artefact).map((r2) => r2.code);
   const status = whole.some((c) => c === "absent" || c === "not-reached" || c === "timeout" || c === "not-collected") ? "missing" : whole.some((c) => c === "corrupt" || c === "mismatch") || reasons.some((r2) => r2.artefact === "dom.html" && r2.code !== "truncated" && r2.code !== "empty") ? "error" : reasons.length ? "partial" : "complete";
@@ -65917,7 +66190,7 @@ var pathOf2 = (url) => {
     return void 0;
   }
 };
-var resolved = (href, from) => {
+var resolved2 = (href, from) => {
   try {
     return href && from ? pageAddress(new URL(href, from).href) : void 0;
   } catch {
@@ -66031,7 +66304,7 @@ function buildCollection(audit, root) {
         ),
         {
           shown: (target) => states2.some((x2) => x2.present.includes("dom.html") && isShownIn(target, doc, measured3(x2.page), x2 === e)),
-          captured: (via, followed) => isCaptured(resolved(attr(via, "href"), e.url)) || followed.some((o) => isCaptured(pageAddress(o.opened ?? o.after.url)))
+          captured: (via, followed) => isCaptured(resolved2(attr(via, "href"), e.url)) || followed.some((o) => isCaptured(pageAddress(o.opened ?? o.after.url)))
         }
       )
     }));
@@ -66136,7 +66409,7 @@ function collectionIdentity(audit, page) {
       ...e.reasons.filter(isOutdated).map((r2) => `${r2.code}:${r2.artefact ?? ""}`).sort()
     ].join(" ")
   );
-  return `sha256:${createHash7("sha256").update(all2.sort().join("\n")).digest("hex")}`;
+  return `sha256:${createHash8("sha256").update(all2.sort().join("\n")).digest("hex")}`;
 }
 var INTERACTION = "interaction";
 var ALSO_NEEDS = {
@@ -66412,7 +66685,7 @@ function collectionModel(audit, standard, lang) {
 
 // src/duplicates.ts
 var HTTP2 = /^https?:\/\//i;
-function addressOf2(url, root) {
+function addressOf3(url, root) {
   try {
     if (HTTP2.test(url)) return new URL(url).href.replace(/#$/, "");
     if (url.startsWith("file:")) return fileURLToPath4(url);
@@ -66433,7 +66706,7 @@ function titleOf(source) {
 function canonicalOf(source) {
   const tag = (source.match(/<link\b[^>]*>/gi) ?? []).find((t3) => /\brel\s*=\s*["']?canonical\b/i.test(t3));
   const href = tag && /\bhref\s*=\s*["']?([^"'\s>]+)/i.exec(tag)?.[1];
-  return href && HTTP2.test(href) ? addressOf2(plain4(href), ".") : void 0;
+  return href && HTTP2.test(href) ? addressOf3(plain4(href), ".") : void 0;
 }
 function samplePagesOf(root) {
   try {
@@ -66462,7 +66735,7 @@ var groupBy = (list2, key2) => {
   }
   return [...by.values()];
 };
-function pairCaptures(files, hash = (s2) => createHash8("sha1").update(s2).digest("hex")) {
+function pairCaptures(files, hash = (s2) => createHash9("sha1").update(s2).digest("hex")) {
   const spelled = /* @__PURE__ */ new Map();
   for (const f2 of files) if ((snapshotPageId(f2) !== void 0 || /\.x?html?$/i.test(f2)) && !spelled.has(resolve11(f2))) spelled.set(resolve11(f2), f2);
   const pages = [...spelled.values()];
@@ -66493,7 +66766,7 @@ function pairCaptures(files, hash = (s2) => createHash8("sha1").update(s2).diges
       if (bytes.has(input.hash)) continue;
       bytes.add(input.hash);
       const url2 = prov?.url ?? savedFrom(source);
-      saved.push({ ...input, ...url2 ? { address: addressOf2(url2, ".") } : {}, ...prov?.page ? { page: prov.page } : {} });
+      saved.push({ ...input, ...url2 ? { address: addressOf3(url2, ".") } : {}, ...prov?.page ? { page: prov.page } : {} });
       continue;
     }
     const dir = resolve11(file, "..");
@@ -66504,8 +66777,8 @@ function pairCaptures(files, hash = (s2) => createHash8("sha1").update(s2).diges
     } catch {
     }
     const url = meta2?.url ?? prov?.url;
-    const address2 = url && addressOf2(url, root);
-    const declared2 = !!address2 && sampleOf(root).some((p2) => p2?.id === id && typeof p2.url === "string" && addressOf2(p2.url, root) === address2);
+    const address2 = url && addressOf3(url, root);
+    const declared2 = !!address2 && sampleOf(root).some((p2) => p2?.id === id && typeof p2.url === "string" && addressOf3(p2.url, root) === address2);
     snaps.push({ ...input, root, id, meta: meta2, declared: declared2, main: declared2 || !!address2 && namesPage(id, url), ...address2 ? { address: address2 } : {} });
   }
   const out = { setAside: [], unproven: [] };
@@ -66575,7 +66848,7 @@ function pairCaptures(files, hash = (s2) => createHash8("sha1").update(s2).diges
       asideFor(named4[0], "page");
       continue;
     }
-    const entry2 = [.../* @__PURE__ */ new Set([resolve11("."), ...snaps.map((k) => k.root)])].flatMap((r2) => sampleOf(r2).filter((p2) => typeof p2?.url === "string" && !HTTP2.test(p2.url) && addressOf2(p2.url, r2) === own)).at(0);
+    const entry2 = [.../* @__PURE__ */ new Set([resolve11("."), ...snaps.map((k) => k.root)])].flatMap((r2) => sampleOf(r2).filter((p2) => typeof p2?.url === "string" && !HTTP2.test(p2.url) && addressOf3(p2.url, r2) === own)).at(0);
     const entered = entry2 ? atRest.filter((k) => k.id === entry2.id) : [];
     if (entered.length === 1) {
       asideFor(entered[0], "sample");
@@ -66936,25 +67209,39 @@ function primarySubtag(lang) {
   const m3 = lang.trim().match(/^[a-z]{1,8}/i);
   return m3 ? m3[0].toLowerCase() : void 0;
 }
-function findMetadataTitleLayout(files, source) {
-  for (const file of files) {
-    if (!isAppLayoutFile(file)) continue;
-    const text2 = source(file);
-    if (text2 !== void 0 && exportsMetadataTitle(text2)) return file;
-  }
-  return void 0;
+function lazyRoutes(files, read2) {
+  let routes;
+  return () => {
+    if (routes) return routes;
+    const at = new Map([...files()].map((f2) => [toPosix2(f2), f2]));
+    routes = appRoutes(at.keys(), (file) => {
+      const source = at.has(file) ? read2(at.get(file)) : void 0;
+      return source === void 0 ? void 0 : titleOfRoute(source, file);
+    });
+    return routes;
+  };
 }
-function holdBackFrameworkTitle(acc, doc, findings) {
-  const layout = acc.metadataTitleLayout;
-  if (!layout || doc.kind !== "jsx-ast" && doc.kind !== "jsx-lossy" || !/\.[jt]sx$/i.test(doc.file) || isUnderAppDir(doc.file)) return findings;
-  if (!findings.some((f2) => f2.ruleId === "title-missing-empty")) return findings;
+function frameworkTitle(acc, doc, findings) {
+  if (!acc.routes || doc.kind !== "jsx-ast" && doc.kind !== "jsx-lossy" || !findings.some((f2) => f2.ruleId === "title-missing-empty")) return [];
+  const file = toPosix2(doc.file);
+  const routes = acc.routes();
+  if (isAppRouteFile(file)) return [settleFrameworkTitle(doc, routeTitle(file, routes))].filter((s2) => s2 !== void 0);
+  if (!/\.[jt]sx$/i.test(file) || /(?:^|\/)app\/global-[^/]+$/.test(file)) return [];
+  const layout = routes.layouts.find((l) => /^(written|unresolved)$/.test(routeTitle(l, routes).title));
+  const settled = layout && settleFrameworkTitle(doc, { title: "unresolved" });
+  if (!settled) return [];
   acc.metadataTitleShells.add(doc.file);
   const shells = [...acc.metadataTitleShells].sort().join(", ");
-  acc.uncertainStatic.set(
-    "2.4.2",
-    `The <head> rendered by ${shells} has no <title>, but the App Router layout ${layout} sets one through the Next.js metadata API and may render it. Re-run the audit with --graph to prove which routes render it, or check the rendered page title.`
-  );
-  return findings.filter((f2) => f2.ruleId !== "title-missing-empty");
+  const open = `The <head> rendered by ${shells} has no <title>, but the App Router layout ${layout} may render it, and the Next.js metadata of that layout or of its pages may give one. Re-run the audit with --graph to prove which routes render it, or check the rendered page title.`;
+  return [{ ...settled, open }];
+}
+function applySuppressions(acc, suppress, findings) {
+  if (!suppress.length) return findings;
+  return findings.flatMap((f2) => {
+    const hit = suppress.find((s2) => suppresses(s2, f2));
+    if (hit?.open) acc.uncertainStatic.set(f2.criteriaId, hit.open);
+    return !hit ? [f2] : hit.related ? [{ ...f2, related: hit.related }] : [];
+  });
 }
 function recordExposure(acc, doc, page, unexplored2) {
   const address2 = pageAddressOf(doc);
@@ -67048,12 +67335,10 @@ function foldDoc(acc, doc, graph) {
     recordExposure(acc, doc, doc.capture.page, unexplored2);
     if (!doc.signals?.capturedLoading?.length) recordClosedParts(acc, doc, doc.capture.page);
   }
-  if (!graph) findings = holdBackFrameworkTitle(acc, doc, findings);
+  if (!graph) findings = applySuppressions(acc, frameworkTitle(acc, doc, findings), findings);
   if (graph) {
     const cross = runCrossRules(doc, graph);
-    if (cross.suppress.length) {
-      findings = findings.filter((f2) => !cross.suppress.some((s2) => s2.ruleId === f2.ruleId && s2.line === f2.line));
-    }
+    findings = applySuppressions(acc, cross.suppress, findings);
     findings = findings.concat(cross.findings);
     for (const f2 of cross.findings) acc.applicable.set(f2.criteriaId, true);
   }
@@ -67071,13 +67356,14 @@ function foldDoc(acc, doc, graph) {
   for (const [id, pred] of STATIC_PREDS) {
     if (!acc.applicable.get(id) && pred(doc)) acc.applicable.set(id, true);
   }
-  if (defaultLanguage(doc)?.unresolved) {
+  const language = defaultLanguage(doc)?.open;
+  if (language) {
     acc.uncertainStatic.set(
       "3.1.1",
-      "The page language may be supplied or overridden by an expression or a dynamic spread; inspect the rendered element or the value before deciding conformity."
+      language === "half" ? `The <html> of ${doc.file}, an XHTML 1.0 page, declares its language through one of lang and xml:lang only, where both are asked for: check how the page is served before deciding conformity.` : "The page language may be supplied or overridden by an expression or a dynamic spread; inspect the rendered element or the value before deciding conformity."
     );
   }
-  if (isFullDocument(doc) && titleState(doc) === "unresolved") {
+  if (isFullDocument(doc) && titleState2(doc) === "unresolved") {
     acc.uncertainStatic.set(
       "2.4.2",
       `The <title> of ${doc.file} is only known once the page is rendered: the source holds an expression or a framework placeholder. Check the rendered title before deciding conformity.`
@@ -67555,7 +67841,7 @@ function finalize(acc, inputs, extra = {}) {
 }
 function hashContent(content, mode) {
   const norm6 = mode === "normalized" ? content.replace(/>\s+</g, "><").trim() : content;
-  return createHash9("sha1").update(norm6).digest("hex");
+  return createHash10("sha1").update(norm6).digest("hex");
 }
 function runAudit(opts) {
   const acc = newAccum();
@@ -67590,21 +67876,20 @@ function runAudit(opts) {
   duplicateFiles += setAside.filter((d2) => d2.by === "content").length;
   let graph;
   let carried;
+  const graphFiles = () => discover(opts.inputs, {
+    include: opts.include,
+    exclude: opts.exclude,
+    ext: [...GRAPH_ONLY_EXT, ...opts.ext ?? []],
+    noDefaultExcludes: opts.noDefaultExcludes,
+    walkCache
+  }).files;
   if (opts.graph || opts.captureCoverage) {
-    const graphExt = [...GRAPH_ONLY_EXT, ...opts.ext ?? []];
-    const graphFiles = discover(opts.inputs, {
-      include: opts.include,
-      exclude: opts.exclude,
-      ext: graphExt,
-      noDefaultExcludes: opts.noDefaultExcludes,
-      walkCache
-    }).files;
-    const built = buildGraphAndDocs(graphFiles, { carryDocs: !useStaged && !opts.forceJsx });
+    const built = buildGraphAndDocs(graphFiles(), { carryDocs: !useStaged && !opts.forceJsx });
     graph = built.graph;
     if (built.docs.size) carried = built.docs;
   } else {
-    acc.metadataTitleLayout = findMetadataTitleLayout(files, (file) => {
-      if (useStaged) return stagedContent2?.get(file);
+    acc.routes = lazyRoutes(graphFiles, (file) => {
+      if (useStaged && stagedContent2?.has(file)) return stagedContent2.get(file);
       try {
         return readText(file);
       } catch {
@@ -67691,7 +67976,7 @@ function runAudit(opts) {
 
 // src/hook.ts
 import { execFileSync as execFileSync3 } from "child_process";
-import { createHash as createHash10 } from "crypto";
+import { createHash as createHash11 } from "crypto";
 import { existsSync as existsSync21, mkdirSync as mkdirSync7, writeFileSync as writeFileSync7 } from "fs";
 import { tmpdir } from "os";
 import { join as join21 } from "path";
@@ -67858,7 +68143,7 @@ function resolveThreshold(cwd, env) {
   return "bloquant";
 }
 function loopKey(sessionId2, intent, findings) {
-  const h3 = createHash10("sha256");
+  const h3 = createHash11("sha256");
   h3.update(`${sessionId2}\0${intent}\0`);
   for (const id of findings.map(findingId).sort()) h3.update(`${id}\0`);
   return h3.digest("hex").slice(0, 32);
@@ -67954,12 +68239,12 @@ function decide(payload, deps = {}) {
 }
 
 // src/report.ts
-import { createHash as createHash15 } from "crypto";
+import { createHash as createHash16 } from "crypto";
 import { copyFileSync as copyFileSync2, existsSync as existsSync27, mkdirSync as mkdirSync12, writeFileSync as writeFileSync11 } from "fs";
 import { dirname as dirname14, join as join27, relative as relative12 } from "path";
 
 // src/causes.ts
-import { createHash as createHash11 } from "crypto";
+import { createHash as createHash12 } from "crypto";
 var SEV_RANK2 = { bloquant: 0, majeur: 1, mineur: 2 };
 var KIND_RANK = { carousel: 0, dialog: 1, form: 2, source: 3, element: 4 };
 var COMPONENT_FILE = /\.(?:[jt]sx|vue|svelte|astro)$/i;
@@ -68037,7 +68322,7 @@ function placeOf5(f2, audit, baseDir) {
 var slug = (s2) => s2.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase().slice(-32).replace(/^-+/, "");
 function idFor(p2) {
   const name = p2.kind === "source" ? p2.locator.replace(/^.*\//, "").replace(/\.\w+$/, "") : p2.locator.replace(/^[\w-]+(?=[#.[])/, "");
-  return [p2.kind, slug(name), createHash11("sha256").update(p2.key).digest("hex").slice(0, 6)].filter(Boolean).join("-");
+  return [p2.kind, slug(name), createHash12("sha256").update(p2.key).digest("hex").slice(0, 6)].filter(Boolean).join("-");
 }
 var CONFIDENCE_RANK = { low: 0, medium: 1, high: 2, confirmed: 3 };
 function rootCauses(audit, standard, opts = {}) {
@@ -68531,7 +68816,7 @@ import { existsSync as existsSync25 } from "fs";
 import { join as join25, relative as relative10 } from "path";
 
 // src/human-review.ts
-import { createHash as createHash14 } from "crypto";
+import { createHash as createHash15 } from "crypto";
 import { existsSync as existsSync24, mkdirSync as mkdirSync10, readFileSync as readFileSync18, writeFileSync as writeFileSync10 } from "fs";
 import { join as join24 } from "path";
 import { normalize as normalize3 } from "path/posix";
@@ -68554,7 +68839,7 @@ var agentSession = (env = process.env) => AGENT_VARIABLES.find((name) => {
 });
 
 // src/ledger.ts
-import { createHash as createHash12 } from "crypto";
+import { createHash as createHash13 } from "crypto";
 import { existsSync as existsSync22, mkdirSync as mkdirSync8, readFileSync as readFileSync16, writeFileSync as writeFileSync8 } from "fs";
 import { dirname as dirname13, isAbsolute as isAbsolute6, join as join22, resolve as resolve12 } from "path";
 var LEDGER_DIR = ".ultra11y/verdicts";
@@ -68568,11 +68853,11 @@ function splitRef(ref) {
 }
 function withReviews(ledger, review, before) {
   const had = new Set(before?.sessions.map((s2) => s2.id));
-  const said3 = new Set(review?.sessions.map((s2) => s2.id).filter((id) => !had.has(id)));
+  const said4 = new Set(review?.sessions.map((s2) => s2.id).filter((id) => !had.has(id)));
   const earlier = ledger.reviews && {
     ...ledger.reviews,
-    sessions: ledger.reviews.sessions.filter((s2) => !said3.has(s2.id)),
-    records: ledger.reviews.records.filter((r2) => !said3.has(r2.session))
+    sessions: ledger.reviews.sessions.filter((s2) => !said4.has(s2.id)),
+    records: ledger.reviews.records.filter((r2) => !said4.has(r2.session))
   };
   const merged = mergeHumanReviews(earlier, review);
   if (!merged) return ledger;
@@ -68647,7 +68932,7 @@ var WITH_CONTEXT = "v2:";
 var isAnchorOnly = (fingerprint) => !fingerprint.startsWith(WITH_CONTEXT);
 function evidenceFingerprint(evidence, root, anchorOnly = !evidence.length) {
   const keys = evidence.map((e) => evidenceKey(e, root, anchorOnly)).sort();
-  return `${anchorOnly ? "" : WITH_CONTEXT}sha256:${createHash12("sha256").update(`${keys.length}
+  return `${anchorOnly ? "" : WITH_CONTEXT}sha256:${createHash13("sha256").update(`${keys.length}
 ${keys.join("\n")}`).digest("hex").slice(0, 32)}`;
 }
 function sameEvidence(recorded2, today2, root) {
@@ -68668,7 +68953,7 @@ function pageAnchorsOf(evidence, page, scopes) {
   const here = evidence.filter((e) => [e.file, ...(e.alsoAt ?? []).map((ref) => splitRef(ref).file)].some(isHere));
   return evidenceAnchorsOf(here.map((e) => ({ ...e, file: snapshotPageId(e.file) ? `${PAGES_DIR}/` : "", note: contextOf(e) })));
 }
-var anchorHash = (e, root, anchorOnly = false) => createHash12("sha256").update(evidenceKey(e, root, anchorOnly)).digest("hex").slice(0, 16);
+var anchorHash = (e, root, anchorOnly = false) => createHash13("sha256").update(evidenceKey(e, root, anchorOnly)).digest("hex").slice(0, 16);
 function verdictStillHolds(entry2, today2, opts) {
   const stale = (why) => ({ holds: false, why });
   const was = entry2.evidenceCount;
@@ -68876,12 +69161,12 @@ function jointEvidence(a2, b) {
 function besideLedgered(fresh, was) {
   if (!fresh.scope || !was) return fresh;
   const here = new Set(fresh.scope);
-  const ownedBy2 = (pages, from, to) => pages.map(([id, { decidedBy, auditor, date, ...said3 }]) => {
+  const ownedBy2 = (pages, from, to) => pages.map(([id, { decidedBy, auditor, date, ...said4 }]) => {
     const who = decidedBy ? { decidedBy, auditor } : { decidedBy: from.decidedBy, auditor: from.auditor };
     const when = date ?? from.date;
     return [
       id,
-      { ...said3, ...isSameRuler2(who, to) ? {} : who, ...when === to.date ? {} : { date: when } }
+      { ...said4, ...isSameRuler2(who, to) ? {} : who, ...when === to.date ? {} : { date: when } }
     ];
   });
   const scope = [.../* @__PURE__ */ new Set([...was.scope ?? [], ...fresh.scope])].sort();
@@ -68944,8 +69229,8 @@ function pruneLedger(ledger, items, reopenedCriteria, clearedConformities, root,
     const id = entry2.criteriaId;
     const claims = withdrawn.get(id) ?? [];
     const back = reopened2.has(id);
-    const said3 = taken[id];
-    const about = said3?.refusals.length ? said3.refusals : cleared.has(id) ? [{ criterion: id, verdict: "C", tests: [], cause: "refuted" }] : [];
+    const said4 = taken[id];
+    const about = said4?.refusals.length ? said4.refusals : cleared.has(id) ? [{ criterion: id, verdict: "C", tests: [], cause: "refuted" }] : [];
     const siteGone = !!entry2.siteWide && siteWide.has(id);
     if (entry2.decidedBy === "human" || !back && !about.length && !claims.length && !siteGone) {
       entries.push(entry2);
@@ -68953,33 +69238,33 @@ function pruneLedger(ledger, items, reopenedCriteria, clearedConformities, root,
     }
     const recorded2 = [...entry2.findings ?? [], ...pageFailures(entry2.pages, (f2) => `${placeOf6(f2)}|${f2.normativeRef ?? ""}`)];
     const gone = /* @__PURE__ */ new Set();
-    const nameOf2 = (f2) => ledgeredFindingId(id, f2, identityFile(f2.file, root));
+    const nameOf3 = (f2) => ledgeredFindingId(id, f2, identityFile(f2.file, root));
     for (const item of claims) {
       const here = recorded2.filter((f2) => placeOf6(f2) === placeOf6(item));
       const named4 = item.id ? here.filter((f2) => ledgeredFindingId(id, f2, item.file) === item.id) : here;
-      const about2 = new Set(named4.map(nameOf2));
+      const about2 = new Set(named4.map(nameOf3));
       if (about2.size === 1) gone.add([...about2][0]);
     }
-    const refuted = (f2) => back || gone.has(nameOf2(f2));
+    const refuted = (f2) => back || gone.has(nameOf3(f2));
     const lost = (entry2.findings ?? []).filter(refuted);
     let findings = entry2.findings?.filter((f2) => !refuted(f2));
     const left = withdrawFromPages(entry2.pages, about, refuted, releasedRefs(lost, findings ?? []));
     removedFindings += lost.length + left.removedFindings;
     const emptied = (lost.length > 0 || siteGone) && (!entry2.siteWide || siteGone);
-    if (entry2.verdict === "NC" && emptied && !findings?.length) findings = pageFailures(left.pages, nameOf2);
+    if (entry2.verdict === "NC" && emptied && !findings?.length) findings = pageFailures(left.pages, nameOf3);
     const open = entry2.verdict === "NC" ? back || emptied && !findings?.length : back || about.length > 0;
     const refusals = [...entry2.refusals ?? [], ...left.refusals];
     const kept = { ...left.pages ? { pages: left.pages } : {}, ...refusals.length ? { refusals } : {} };
     const { pages: _pages, refusals: _refusals, ...own } = entry2;
     if (!open) {
-      if (siteGone) for (const said4 of ["siteWide", "justification", "citations"]) delete own[said4];
+      if (siteGone) for (const said5 of ["siteWide", "justification", "citations"]) delete own[said5];
       entries.push({ ...own, ...findings ? { findings } : {}, ...kept });
       continue;
     }
     if (entry2.verdict !== "manual" || !left.pages) removedEntries++;
     if (!left.pages) continue;
     const { evidenceFingerprint: evidenceFingerprint2, evidenceAnchors, evidenceFiles, evidenceCount, date, decidedBy } = entry2;
-    const justification = said3?.justification ?? entry2.justification;
+    const justification = said4?.justification ?? entry2.justification;
     entries.push({
       criteriaId: id,
       verdict: "manual",
@@ -69054,7 +69339,7 @@ function replayLedger(audit, ledger, opts = {}) {
     }
     fresh.push(it.criteriaId);
     const verdict = apart ? "manual" : e.verdict;
-    const said3 = held.holds || e.verdict === "manual" ? e.justification ?? "" : held.why;
+    const said4 = held.holds || e.verdict === "manual" ? e.justification ?? "" : held.why;
     const own = verdict === "C" || verdict === "NA" ? [] : Object.keys(e.pages ?? {});
     const outdated = new Set(own.filter((page) => !standing(page)));
     stalePages.push(...[...outdated].map((page) => ({ criterion: it.criteriaId, page })));
@@ -69073,7 +69358,7 @@ function replayLedger(audit, ledger, opts = {}) {
     items.push({
       ...it,
       verdict,
-      justification: said3,
+      justification: said4,
       reason: e.reason ?? (apart ? "undecidable" : null),
       ...e.scope && verdict === "manual" ? { scope: e.scope } : {},
       ...e.siteWide ? { siteWide: e.siteWide } : {},
@@ -69103,7 +69388,7 @@ function replayLedger(audit, ledger, opts = {}) {
 }
 
 // src/second-reading.ts
-import { createHash as createHash13 } from "crypto";
+import { createHash as createHash14 } from "crypto";
 import { existsSync as existsSync23, mkdirSync as mkdirSync9, readFileSync as readFileSync17, writeFileSync as writeFileSync9 } from "fs";
 import { join as join23 } from "path";
 var SECOND_READING_FILE = "JUDGE.todo.json";
@@ -69111,7 +69396,7 @@ var SECOND_READING_CONTRACT = "JUDGE.contract.md";
 var FIRST_DRAFT_FILE = "audit-first-draft.json";
 var SECOND_READING_BRIEFS = "judge";
 var isSecondReadingFile = (v2) => !!v2 && typeof v2 === "object" && v2.kind === "second-reading" && Array.isArray(v2.entries);
-var readingFindingId = (f2, root = ".") => `f-${createHash13("sha256").update(`${placeId({ ...f2, file: identityFile(f2.file, root) })}|${f2.normativeRef ?? ""}`).digest("hex").slice(0, 12)}`;
+var readingFindingId = (f2, root = ".") => `f-${createHash14("sha256").update(`${placeId({ ...f2, file: identityFile(f2.file, root) })}|${f2.normativeRef ?? ""}`).digest("hex").slice(0, 12)}`;
 var isEngines = (ruleId) => !ruleId.startsWith("agent:");
 function reopened(audit, standard, ids2) {
   if (!isCore(standard)) return audit;
@@ -69224,7 +69509,7 @@ function buildSecondReading(audit, opts) {
     ];
   });
   const limited = scope && Object.keys(scope).length ? { scope } : {};
-  const manifest = `sha256:${createHash13("sha256").update(JSON.stringify({ v: 1, version: VERSION, standard, ...limited, places: places2, entries })).digest("hex")}`;
+  const manifest = `sha256:${createHash14("sha256").update(JSON.stringify({ v: 1, version: VERSION, standard, ...limited, places: places2, entries })).digest("hex")}`;
   const file = {
     tool: "ultra11y",
     kind: "second-reading",
@@ -69330,15 +69615,15 @@ function formatReadingEntry(e, item, standard, lang, cwd, as = {}) {
   const t3 = T2[lang];
   const sep9 = SEP[lang];
   const p2 = e.proposal;
-  const said3 = (v2) => `\`${v2.status}\`${v2.by ? ` (${t3.by} ${v2.by})` : ""}`;
-  const places2 = (m3) => Object.entries(m3 ?? {}).map(([at, v2]) => `\`@${at}\` ${said3(v2)}`).join(", ");
+  const said4 = (v2) => `\`${v2.status}\`${v2.by ? ` (${t3.by} ${v2.by})` : ""}`;
+  const places2 = (m3) => Object.entries(m3 ?? {}).map(([at, v2]) => `\`@${at}\` ${said4(v2)}`).join(", ");
   const out = [
     as.title ?? t3.title(e.id),
     "",
     t3.draft,
     "",
-    `- ${t3.status}${sep9}${p2.by ? said3(p2) : `\`${p2.status}\` (${t3.by} ${t3.nobody})`}`,
-    ...p2.proposed ? [`- ${t3.proposed}${sep9}${said3(p2.proposed)}`] : [],
+    `- ${t3.status}${sep9}${p2.by ? said4(p2) : `\`${p2.status}\` (${t3.by} ${t3.nobody})`}`,
+    ...p2.proposed ? [`- ${t3.proposed}${sep9}${said4(p2.proposed)}`] : [],
     ...p2.places ? [`- ${t3.elsewhere}${sep9}${places2(p2.places)}`] : [],
     ...p2.justification ? [`- ${t3.why}${sep9}${p2.justification.replace(/\s+/g, " ")}`] : [],
     ...p2.citations?.length ? [`- ${t3.cites}${sep9}${p2.citations.map((c) => `\`${c.file}:${c.line}\`${c.tests?.length ? ` (${c.tests.join(", ")})` : ""}`).join(", ")}`] : [],
@@ -69921,8 +70206,8 @@ var COPIED = 20;
 function modelWords(audit, standard) {
   const out = /* @__PURE__ */ new Map();
   const add2 = (id, text2) => {
-    const said3 = plain5(text2 ?? "");
-    if (said3.length >= COPIED) out.set(id, (out.get(id) ?? /* @__PURE__ */ new Set()).add(said3));
+    const said4 = plain5(text2 ?? "");
+    if (said4.length >= COPIED) out.set(id, (out.get(id) ?? /* @__PURE__ */ new Set()).add(said4));
   };
   if (audit.packAdjudication?.standard === standard)
     for (const c of audit.packAdjudication.criteria) {
@@ -69965,7 +70250,7 @@ function draw(record, nc, inScope, seed, size2) {
       stratum: state ? "interactive" : sensitive || known === "sensitive" ? "sensitive" : "ordinary"
     });
   }
-  const rank = (id) => createHash14("sha256").update(`${seed}|${id}`).digest("hex");
+  const rank = (id) => createHash15("sha256").update(`${seed}|${id}`).digest("hex");
   const ordered3 = STRATA.map(
     (s2) => [...units].filter(([, u2]) => u2.stratum === s2).map(([id]) => ({ id, rank: rank(id) })).sort((a2, b) => a2.rank < b.rank ? -1 : 1).map((x2) => x2.id)
   );
@@ -70060,7 +70345,7 @@ function buildHumanReview(audit, opts) {
   const mode = sampling ? "sampling" : "validation";
   const limited = scope ? { scope: { ...scope.criteria ? { criteria: scope.criteria } : {}, ...scope.pages ? { pages: scope.pages } : {} } } : {};
   const shown3 = entries.map(({ id, places: at, proposal, evidence }) => ({ id, at, proposal, evidence }));
-  const manifest = `sha256:${createHash14("sha256").update(JSON.stringify({ v: 1, version: VERSION, standard, standardVersion, mode, ...limited, selection, places: places2, shown: shown3 })).digest("hex")}`;
+  const manifest = `sha256:${createHash15("sha256").update(JSON.stringify({ v: 1, version: VERSION, standard, standardVersion, mode, ...limited, selection, places: places2, shown: shown3 })).digest("hex")}`;
   return {
     built,
     standing,
@@ -70151,8 +70436,8 @@ function readDecision(e, given, ctx) {
   if (!DECISIONS.includes(decision)) return { issues: [`unknown decision ${JSON.stringify(given.decision)} (confirmed, contested, revised or open)`] };
   const reason = text(given.reason);
   if (!reason) say2("a reason is required");
-  const own = (said3) => {
-    if (ctx.words.get(e.criterion)?.has(plain5(said3))) say2("the reason is a model's, word for word: say in your own words what you checked");
+  const own = (said4) => {
+    if (ctx.words.get(e.criterion)?.has(plain5(said4))) say2("the reason is a model's, word for word: say in your own words what you checked");
   };
   own(reason);
   const row3 = ctx.rows.get(e.criterion);
@@ -70335,7 +70620,7 @@ function refreshHumanReview(audit, cwd) {
 function localDay(d2 = /* @__PURE__ */ new Date()) {
   return `${d2.getFullYear()}-${String(d2.getMonth() + 1).padStart(2, "0")}-${String(d2.getDate()).padStart(2, "0")}`;
 }
-var sessionId = (manifest, date, auditor, rank, answers = "") => `r-${createHash14("sha256").update([manifest, date, auditor.name, auditor.organisation ?? "", rank, answers].join("\0")).digest("hex").slice(0, 10)}`;
+var sessionId = (manifest, date, auditor, rank, answers = "") => `r-${createHash15("sha256").update([manifest, date, auditor.name, auditor.organisation ?? "", rank, answers].join("\0")).digest("hex").slice(0, 10)}`;
 function append(audit, standard, session, records) {
   const before = audit.humanReview?.standard === standard ? audit.humanReview : { v: 1, standard, sessions: [], records: [] };
   audit.humanReview = { ...before, sessions: [...before.sessions, session], records: [...before.records, ...records] };
@@ -70534,12 +70819,12 @@ function recordHumanVerdicts(before, after, adj, accepted, opts = {}) {
     return [...pages.filter((p2) => limited.has(p2)), ...inSources ? [SOURCES_PLACE] : []];
   };
   const ownWords = (it) => {
-    const said3 = text(it.justification);
+    const said4 = text(it.justification);
     const page = limited ? Object.values(it.pages ?? {}).map((p2) => text(p2.justification)) : [];
-    return page.find((p2) => p2 && said3.endsWith(p2)) ?? said3;
+    return page.find((p2) => p2 && said4.endsWith(p2)) ?? said4;
   };
   const date = opts.date ?? localDay();
-  const manifest = `sha256:${createHash14("sha256").update(JSON.stringify(items)).digest("hex")}`;
+  const manifest = `sha256:${createHash15("sha256").update(JSON.stringify(items)).digest("hex")}`;
   if (before.humanReview) after.humanReview ??= before.humanReview;
   const byAuditor = /* @__PURE__ */ new Map();
   for (const it of items) {
@@ -70834,12 +71119,12 @@ function reviewModel(audit, standard, lang) {
     records: review.records.flatMap((r2, i) => {
       const s2 = sessions.get(r2.session);
       if (!s2) return [];
-      const said3 = r2.decision === "revised" && r2.verdict ? `${t3.decision.revised}${t3.sep}${t3.status[r2.verdict]}` : t3.decision[r2.decision];
+      const said4 = r2.decision === "revised" && r2.verdict ? `${t3.decision.revised}${t3.sep}${t3.status[r2.verdict]}` : t3.decision[r2.decision];
       return [
         [
           `${name} ${r2.criterion}`,
           `${t3.status[r2.proposal.status]} (${r2.proposal.by ? t3.by[r2.proposal.by] : t3.nobody})`,
-          `${said3}${r2.contested?.length ? ` ; ${t3.contestedFindings(r2.contested.length)}` : ""}${s2.mode === "sampling" ? ` (${t3.mode.sampling})` : ""}`,
+          `${said4}${r2.contested?.length ? ` ; ${t3.contestedFindings(r2.contested.length)}` : ""}${s2.mode === "sampling" ? ` (${t3.mode.sampling})` : ""}`,
           auditorName(s2.auditor),
           s2.date,
           [r2.reason, ...(r2.contested ?? []).filter((c) => c.reason !== r2.reason).map((c) => `${c.file}:${c.line}${t3.sep}${c.reason}`)].join(" ; "),
@@ -70940,8 +71225,8 @@ function humanReviewIndex(review, audit, outDir, lang, cwd = ".") {
     const link = (path, text2) => `[\`${text2}\`](<${relative10(outDir, join25(cwd, path)).split("\\").join("/")}>)`;
     const places2 = new Map(file.places.map((p2) => [p2.id, p2]));
     const all2 = file.places.length;
-    const said3 = (s2) => `${t3.status[s2.status]} (${s2.by ? t3.by[s2.by] : t3.nobody})`;
-    const proposal = (e) => said3(e.proposal.provisional ? { status: "NA", by: "engine" } : e.proposal);
+    const said4 = (s2) => `${t3.status[s2.status]} (${s2.by ? t3.by[s2.by] : t3.nobody})`;
+    const proposal = (e) => said4(e.proposal.provisional ? { status: "NA", by: "engine" } : e.proposal);
     const why = (e) => {
       const cells = record.cells.filter(
         (c) => c.criterion === e.criterion && c.execution !== "executed" && e.places.includes(c.id.slice(c.id.indexOf("@") + 1))
@@ -72324,7 +72609,7 @@ function annexMarker(file) {
   return `<!-- ultra11y:annex ${file} -->`;
 }
 var annexSeal = (file, annex) => `<!-- ultra11y:sealed-annex ${file} ${annexDigest(annex)} -->`;
-var annexDigest = (annex) => createHash15("sha256").update(
+var annexDigest = (annex) => createHash16("sha256").update(
   annex.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim()
 ).digest("hex");
 var SEALED = {
@@ -72343,9 +72628,9 @@ function annexIssues(md, lang) {
   const report2 = md.slice(0, marks[0]?.index);
   return marks.flatMap((mark, i) => {
     const file = mark[1];
-    const said3 = [...report2.matchAll(/^<!-- ultra11y:sealed-annex (\S+) ([0-9a-f]{64}) -->/gm)].find((s2) => s2[1] === file)?.[2];
-    if (!said3) return [SEALED[lang].none(file)];
-    return said3 === annexDigest(md.slice(mark.index, marks[i + 1]?.index)) ? [] : [SEALED[lang].other(file)];
+    const said4 = [...report2.matchAll(/^<!-- ultra11y:sealed-annex (\S+) ([0-9a-f]{64}) -->/gm)].find((s2) => s2[1] === file)?.[2];
+    if (!said4) return [SEALED[lang].none(file)];
+    return said4 === annexDigest(md.slice(mark.index, marks[i + 1]?.index)) ? [] : [SEALED[lang].other(file)];
   });
 }
 var ANNEX_LINK = /\]\(<?((?:annexe-technique|technical-annex)-[A-Za-z0-9._-]+\.md)>?\)/g;
@@ -73870,17 +74155,17 @@ function createJiraProvider(opts = {}) {
       { priority: false, labels: true },
       { priority: false, labels: false }
     ];
-    let last = "";
+    let last2 = "";
     for (const opt of attempts) {
       try {
         const { data: data2 } = await post(t3, opt);
         return { ok: true, ...data2.key ? { id: data2.key, url: `${r2.url}/browse/${data2.key}` } : {} };
       } catch (e) {
-        last = e instanceof HttpError ? reasonFrom(e.detail) : e instanceof Error ? e.message : String(e);
-        if (!(e instanceof HttpError) || e.status !== 400) return { ok: false, reason: last };
+        last2 = e instanceof HttpError ? reasonFrom(e.detail) : e instanceof Error ? e.message : String(e);
+        if (!(e instanceof HttpError) || e.status !== 400) return { ok: false, reason: last2 };
       }
     }
-    return { ok: false, reason: last };
+    return { ok: false, reason: last2 };
   }
   return {
     id: "jira",
@@ -75540,15 +75825,15 @@ function resolveAnchors(cwd) {
   return [resolve17(cwd, "package.json"), import.meta.url];
 }
 function requireRuntime(cwd, spec) {
-  let last;
+  let last2;
   for (const from of resolveAnchors(cwd)) {
     try {
       return createRequire4(from)(spec);
     } catch (e) {
-      last = e;
+      last2 = e;
     }
   }
-  throw last instanceof Error ? last : new Error(String(last));
+  throw last2 instanceof Error ? last2 : new Error(String(last2));
 }
 function resolvesRuntime(cwd, spec) {
   return resolveAnchors(cwd).some((from) => {
@@ -76054,8 +76339,8 @@ async function runOnPage(browser, axe, target, isFile, opts) {
       }
     ) : noWalk("stateful probes are off (`scan --no-interact`)");
     const liveRegion = liveWalk.hits;
-    const digest = behaviour ? await behaviour.finish() : void 0;
-    const scripts = digest && left ? ofRecordedPage(digest, left) : digest;
+    const digest2 = behaviour ? await behaviour.finish() : void 0;
+    const scripts = digest2 && left ? ofRecordedPage(digest2, left) : digest2;
     if (liveWalk.complete) probed.push("4.1.3");
     else skipped.push({ sc: "4.1.3", why: liveWalk.why ?? "the live-region pass did not exercise the whole page" });
     return {
@@ -76205,7 +76490,7 @@ async function runScanManyLocal(urls, opts) {
 function underPage(findings, id, url) {
   return id === void 0 || id === pageIdFor(url) ? findings : findings.map((f2) => ({ ...f2, pageId: id }));
 }
-function addressOf3(url) {
+function addressOf4(url) {
   try {
     const u2 = new URL(url);
     return u2.origin + u2.pathname;
@@ -76260,7 +76545,7 @@ async function runSampleScanLocal(pages, opts) {
       }
       findings.push(...tagSampleFindings(toDynamicResult(out, page.url, lang, LOCAL_ENGINE).findings, page));
       outs.push(out);
-      const followed = !isFile && /^https?:\/\//i.test(landedUrl) && addressOf3(landedUrl) !== addressOf3(page.url);
+      const followed = !isFile && /^https?:\/\//i.test(landedUrl) && addressOf4(landedUrl) !== addressOf4(page.url);
       const recordedPage = followed ? { ...page, url: landedUrl } : page;
       if (followed) redirectsFollowed.push({ id: page.id, requested: page.url, landed: landedUrl });
       scannedUrls.push(recordedPage.url);
@@ -77546,17 +77831,17 @@ var M = {
   fr: {
     noPage: "Fiche de page qui ne dit pas de quelle page de l'audit elle est : rien ne permet de la comparer \xE0 l'audit. R\xE9g\xE9n\xE9rez-la avec `pages`.",
     noGrid: "Aucune grille de crit\xE8res reconnue dans ce document : rien ne permet de v\xE9rifier ses statuts.",
-    status: (id, said3, grid) => `Statut contradictoire : le d\xE9tail pr\xE9sente ${id} comme ${said3}, la grille dit ${grid}.`,
+    status: (id, said4, grid) => `Statut contradictoire : le d\xE9tail pr\xE9sente ${id} comme ${said4}, la grille dit ${grid}.`,
     missing: (id) => `Non-conformit\xE9 sans d\xE9tail : la grille dit ${id} NC, aucune section ne le pr\xE9sente.`,
     hollow: (id) => `Non-conformit\xE9 sans fondement : ${id} n'a ni occurrence ni justification.`,
     counts: (id, a2, b) => `Occurrences contradictoires pour ${id} : ${a2} \xE0 un endroit, ${b} \xE0 un autre.`,
-    listed: (id, said3, listed2) => `Occurrences contradictoires pour ${id} : ${said3} annonc\xE9e(s), ${listed2} d\xE9taill\xE9e(s).`,
+    listed: (id, said4, listed2) => `Occurrences contradictoires pour ${id} : ${said4} annonc\xE9e(s), ${listed2} d\xE9taill\xE9e(s).`,
     group: (title, listed2) => `Compteur contradictoire : \xAB ${title} \xBB ouvre ${listed2} crit\xE8re(s).`,
-    sum: (what, said3, grid) => `Synth\xE8se qui ne s'additionne pas (${what}) : ${said3}, alors que la grille donne ${grid}.`,
+    sum: (what, said4, grid) => `Synth\xE8se qui ne s'additionne pas (${what}) : ${said4}, alors que la grille donne ${grid}.`,
     column: (total, rows) => `Synth\xE8se qui ne s'additionne pas : total ${total}, somme des lignes ${rows}.`,
-    audit: (id, said3, audit) => `Document contraire \xE0 l'audit : ${id} y est ${said3}, l'audit donne ${audit}.`,
+    audit: (id, said4, audit) => `Document contraire \xE0 l'audit : ${id} y est ${said4}, l'audit donne ${audit}.`,
     counted: (c, nc, na, m3) => `${c} C hors NA \xB7 ${nc} NC \xB7 ${na} NA \xB7 ${m3} \xE0 \xE9valuer`,
-    record: (what, said3, other) => `Relev\xE9 des tests contradictoire (${what}) : ${said3} \xE0 un endroit, ${other} \xE0 un autre.`,
+    record: (what, said4, other) => `Relev\xE9 des tests contradictoire (${what}) : ${said4} \xE0 un endroit, ${other} \xE0 un autre.`,
     recordOf: { total: "total", states: "pages et \xE9tats", criteria: "crit\xE8res", detail: "d\xE9tail", line: "synth\xE8se", audit: "audit" },
     toAssess: "\xE0 \xE9valuer",
     occurrences: (n) => `${n} occurrence(s)`,
@@ -77565,17 +77850,17 @@ var M = {
   en: {
     noPage: "Page sheet that does not say which page of the audit it is about: nothing lets it be compared with the audit. Generate it again with `pages`.",
     noGrid: "No criteria grid recognised in this document: nothing lets its statuses be checked.",
-    status: (id, said3, grid) => `Contradictory status: the details present ${id} as ${said3}, the grid says ${grid}.`,
+    status: (id, said4, grid) => `Contradictory status: the details present ${id} as ${said4}, the grid says ${grid}.`,
     missing: (id) => `Non-conformity with no details: the grid says ${id} is NC, no section presents it.`,
     hollow: (id) => `Unfounded non-conformity: ${id} has neither an occurrence nor a justification.`,
     counts: (id, a2, b) => `Contradictory occurrences for ${id}: ${a2} in one place, ${b} in another.`,
-    listed: (id, said3, listed2) => `Contradictory occurrences for ${id}: ${said3} announced, ${listed2} detailed.`,
+    listed: (id, said4, listed2) => `Contradictory occurrences for ${id}: ${said4} announced, ${listed2} detailed.`,
     group: (title, listed2) => `Contradictory counter: \u201C${title}\u201D opens ${listed2} criterion(ia).`,
-    sum: (what, said3, grid) => `Synthesis that does not add up (${what}): ${said3}, while the grid gives ${grid}.`,
+    sum: (what, said4, grid) => `Synthesis that does not add up (${what}): ${said4}, while the grid gives ${grid}.`,
     column: (total, rows) => `Synthesis that does not add up: total ${total}, sum of the rows ${rows}.`,
-    audit: (id, said3, audit) => `Document at odds with the audit: ${id} is ${said3} there, the audit gives ${audit}.`,
+    audit: (id, said4, audit) => `Document at odds with the audit: ${id} is ${said4} there, the audit gives ${audit}.`,
     counted: (c, nc, na, m3) => `${c} C besides NA \xB7 ${nc} NC \xB7 ${na} NA \xB7 ${m3} to assess`,
-    record: (what, said3, other) => `Contradictory test record (${what}): ${said3} in one place, ${other} in another.`,
+    record: (what, said4, other) => `Contradictory test record (${what}): ${said4} in one place, ${other} in another.`,
     recordOf: { total: "total", states: "pages and states", criteria: "criteria", detail: "detail", line: "summary", audit: "audit" },
     toAssess: "to assess",
     occurrences: (n) => `${n} occurrence(s)`,
@@ -77714,9 +77999,9 @@ function readSheets(md, idGrammar) {
         else sheet.rows.push(tallyOf(numbers));
       } else {
         const id = label.exec(cells[table3.kind === "grid" ? 0 : 1] ?? "")?.[1];
-        const said3 = cells[table3.at] ?? "";
-        const status = statusOf2(said3);
-        if (id && table3.kind === "summary") sheet.summary.push({ id, said: /^\d+$/.test(said3) ? said3 : "global" });
+        const said4 = cells[table3.at] ?? "";
+        const status = statusOf2(said4);
+        if (id && table3.kind === "summary") sheet.summary.push({ id, said: /^\d+$/.test(said4) ? said4 : "global" });
         else if (id && status) sheet.grid.set(id, status);
       }
       continue;
@@ -77778,7 +78063,7 @@ function consistencyIssues(text2, standard = CORE2, lang = "en", audit) {
   const issues = [];
   if ((html || linkedAnnexes(md).length) && !sheets.some((x2) => x2.grid.size)) issues.push(s2.noGrid);
   const name = (st) => st === "manual" ? s2.toAssess : st;
-  const say2 = (said3) => said3 === "global" ? "global" : s2.occurrences(Number(said3));
+  const say2 = (said4) => said4 === "global" ? "global" : s2.occurrences(Number(said4));
   const show = (t3) => s2.counted(t3.c, t3.nc, t3.na, t3.manual);
   for (const sheet of sheets) {
     const at = sheet.page ? s2.on(sheet.page) : "";
@@ -77810,12 +78095,12 @@ function consistencyIssues(text2, standard = CORE2, lang = "en", audit) {
     for (const id of new Set(sections.map((x2) => x2.id))) {
       const mine = sections.filter((x2) => x2.id === id);
       if (mine.some((x2) => x2.hollow) || grid.size && mine.every((x2) => x2.said === void 0)) add2(s2.hollow(id));
-      const said3 = [...mine.flatMap((x2) => x2.said ?? []), ...sheet.summary.filter((x2) => x2.id === id).map((x2) => x2.said)];
-      const other = said3.find((x2) => x2 !== said3[0]);
-      if (other !== void 0) add2(s2.counts(id, say2(said3[0]), say2(other)));
+      const said4 = [...mine.flatMap((x2) => x2.said ?? []), ...sheet.summary.filter((x2) => x2.id === id).map((x2) => x2.said)];
+      const other = said4.find((x2) => x2 !== said4[0]);
+      if (other !== void 0) add2(s2.counts(id, say2(said4[0]), say2(other)));
       const listed2 = Math.max(...mine.map((x2) => x2.listed));
-      const expected = said3[0] === "global" ? 0 : Number(said3[0]);
-      if (said3[0] !== void 0 && listed2 !== expected) add2(s2.listed(id, say2(said3[0]), listed2));
+      const expected = said4[0] === "global" ? 0 : Number(said4[0]);
+      if (said4[0] !== void 0 && listed2 !== expected) add2(s2.listed(id, say2(said4[0]), listed2));
     }
   }
   if (!audit) return [...new Set(issues)];
@@ -77825,16 +78110,16 @@ function consistencyIssues(text2, standard = CORE2, lang = "en", audit) {
     if (told2) {
       const { cells, withoutSubject } = testRecord(audit, standard, page).summary;
       const now = [cells.executed, cells.partial, cells.notExecuted, cells.error, cells.total, withoutSubject].join(" / ");
-      const said3 = [...told2.counts, told2.withoutSubject].join(" / ");
-      if (said3 !== now) issues.push(`${s2.record(s2.recordOf.audit, said3, now)}${at}`);
+      const said4 = [...told2.counts, told2.withoutSubject].join(" / ");
+      if (said4 !== now) issues.push(`${s2.record(s2.recordOf.audit, said4, now)}${at}`);
     }
     for (const v2 of verdicts) {
       const truth = shownStatus(v2);
       const cell2 = sheet.grid.get(v2.id);
       if (cell2 && cell2 !== truth) issues.push(`${s2.audit(v2.id, name(cell2), name(truth))}${at}`);
-      const said3 = sheet.sections.find((x2) => x2.id === v2.id)?.said;
+      const said4 = sheet.sections.find((x2) => x2.id === v2.id)?.said;
       const count = v2.occurrences.length ? String(v2.occurrences.length) : "global";
-      if (truth === "NC" && said3 !== void 0 && said3 !== count) issues.push(`${s2.audit(v2.id, say2(said3), say2(count))}${at}`);
+      if (truth === "NC" && said4 !== void 0 && said4 !== count) issues.push(`${s2.audit(v2.id, say2(said4), say2(count))}${at}`);
     }
   };
   if (sheets[0].runWide) against(sheets[0], finalVerdicts(audit, standard));
@@ -78081,22 +78366,22 @@ var LOCATING_COLUMN = /^(?:Emplacement|Location|Preuves|Evidence)$/;
 var FOUND_COLUMN = /^(?:Constat|Finding|Constat retiré|Withdrawn finding|Motif|Reason)$/;
 var CRITERION_CELL = new RegExp("^(?:\\p{L}+ )?\\d+(?:\\.\\d+)+(?= )", "u");
 function pageHeadings(lines2) {
-  const said3 = lines2.flatMap((line2, n) => line2.trim() ? [{ line: line2, n }] : []);
-  const named4 = said3.filter(({ line: line2 }, i) => /^#{1,6} /.test(line2) && PAGE_MARK.test(said3[i + 1]?.line ?? ""));
+  const said4 = lines2.flatMap((line2, n) => line2.trim() ? [{ line: line2, n }] : []);
+  const named4 = said4.filter(({ line: line2 }, i) => /^#{1,6} /.test(line2) && PAGE_MARK.test(said4[i + 1]?.line ?? ""));
   const names = named4.map(({ line: line2 }) => line2.replace(/^#+ /, ""));
-  const titles = said3.filter(
-    ({ line: line2 }, i) => /^# /.test(line2) && (i === 1 && PAGE_MARK.test(said3[0].line) || names.some((name) => line2.endsWith(` \u2014 ${name}`)))
+  const titles = said4.filter(
+    ({ line: line2 }, i) => /^# /.test(line2) && (i === 1 && PAGE_MARK.test(said4[0].line) || names.some((name) => line2.endsWith(` \u2014 ${name}`)))
   );
   return new Set([...named4, ...titles].map(({ n }) => n));
 }
 function conformityClaims(md, pack) {
   const scale = pack?.conformityLevels ?? [];
-  const oneOf = (levels) => {
+  const oneOf2 = (levels) => {
     const labels = levels.flatMap((l) => Object.values(l.label)).filter((l) => !!l);
     return labels.length ? new RegExp(`(?<!\\p{L})(?:${labels.map((l) => l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?!\\p{L})`, "iu") : void 0;
   };
-  const anyLevel = oneOf(scale);
-  const reachedLevel = oneOf(scale.filter((l) => (l.min ?? 0) > 0));
+  const anyLevel = oneOf2(scale);
+  const reachedLevel = oneOf2(scale.filter((l) => (l.min ?? 0) > 0));
   const opensWith = (text2, level) => level !== void 0 && text2.replace(/^[*_\s]+/, "").search(level) === 0;
   const out = [];
   const lines2 = md.split("\n");
@@ -78114,10 +78399,10 @@ function conformityClaims(md, pack) {
     }
     if (fence !== null || /^(?: {4}| {0,3}\t)/.test(raw)) return;
     const marker = ITEMS.exec(raw)?.[0] ?? "";
-    const said3 = raw.slice(marker.length).trimStart();
-    if (!said3 || /^(?:<|!\[)/.test(said3) || marker && QUOTING_ITEM.test(said3)) return;
-    if (names.has(i) || QUOTING_LINE.test(said3) || PAGE_NOTE.test(raw) && PAGE_COUNT.test(lines2[i - 1] ?? "")) return;
-    const text2 = said3.replace(/`[^`]*`/g, "").replace(/«[^»]*»|“[^”]*”|"[^"]*"/g, "").replace(/ — _.*_(?= — |$)/, "");
+    const said4 = raw.slice(marker.length).trimStart();
+    if (!said4 || /^(?:<|!\[)/.test(said4) || marker && QUOTING_ITEM.test(said4)) return;
+    if (names.has(i) || QUOTING_LINE.test(said4) || PAGE_NOTE.test(raw) && PAGE_COUNT.test(lines2[i - 1] ?? "")) return;
+    const text2 = said4.replace(/`[^`]*`/g, "").replace(/«[^»]*»|“[^”]*”|"[^"]*"/g, "").replace(/ — _.*_(?= — |$)/, "");
     let claimed;
     const cells = tableCells(text2);
     if (cells) {
@@ -79531,7 +79816,7 @@ function captureCoverageSummary(cov, lang) {
 }
 
 // src/evidence.ts
-import { createHash as createHash16 } from "crypto";
+import { createHash as createHash17 } from "crypto";
 import { existsSync as existsSync40, mkdirSync as mkdirSync19, readFileSync as readFileSync29, writeFileSync as writeFileSync18 } from "fs";
 import { join as join39 } from "path";
 var DEFAULT_GEOMETRY = { pad: 24, minWidth: 320, minHeight: 120, maxWidth: 960, maxHeight: 540 };
@@ -79580,10 +79865,10 @@ function loadPageEvidence(root, pageId) {
   }
   const img = decodePng(shot);
   if (!img) return { skip: "unreadable-image" };
-  const digest = readJson(join39(dir, "boxes.json"));
-  if (!digest) return { skip: "no-boxes" };
+  const digest2 = readJson(join39(dir, "boxes.json"));
+  if (!digest2) return { skip: "no-boxes" };
   const doc = parseHtml(dom, domFile);
-  const boxes = alignedBoxes(dom, digest, doc);
+  const boxes = alignedBoxes(dom, digest2, doc);
   if (!boxes) return { skip: "no-boxes" };
   const scale = resolveScale(img, metaOf(dir)?.viewport, boxes);
   if (scale === null) return { skip: "unknown-scale" };
@@ -79593,7 +79878,7 @@ function loadPageEvidence(root, pageId) {
     if (start !== void 0 && !ordinalOf.has(start)) ordinalOf.set(start, i);
   }
   const viewport = metaOf(dir)?.viewport ?? { width: Math.round(img.width / scale), height: Math.round(img.height / scale) };
-  return { pageId, img, scale, viewport, ordinalOf, boxes, truncated: Boolean(digest.truncated) };
+  return { pageId, img, scale, viewport, ordinalOf, boxes, truncated: Boolean(digest2.truncated) };
 }
 function metaOf(dir) {
   const raw = readJson(join39(dir, "meta.json"));
@@ -79728,7 +80013,7 @@ function bump(t3, reason) {
   t3.skipped[reason] = (t3.skipped[reason] ?? 0) + 1;
 }
 function cropName(f2) {
-  return `${createHash16("sha1").update(findingId(f2)).digest("hex").slice(0, 12)}.png`;
+  return `${createHash17("sha1").update(findingId(f2)).digest("hex").slice(0, 12)}.png`;
 }
 function writeEvidence(result, opts) {
   const root = opts.root ?? process.cwd();
@@ -80433,11 +80718,11 @@ function criterionBlocks(unit, standard, lang, level, crops, pages, causes = [])
 }
 function recommendationBlocks(unit, lang, level, crops, pages) {
   const m3 = advisoryUnitModel(unit, lang);
-  const said3 = [m3.observation, ...m3.suggestion ? [m3.suggestion] : []];
+  const said4 = [m3.observation, ...m3.suggestion ? [m3.suggestion] : []];
   return [
     { kind: "heading", level, text: `${m3.icon} ${unit.label}`, id: `c-${unit.criteriaId}` },
     { kind: "note", tone: "info", runs: ticks(m3.note) },
-    ...said3.map((f2) => ({ kind: "para", runs: [{ text: `${f2.label} : `, strong: true }, ...ticks(f2.value)] })),
+    ...said4.map((f2) => ({ kind: "para", runs: [{ text: `${f2.label} : `, strong: true }, ...ticks(f2.value)] })),
     ...occurrenceBlocks(unit.findings, T5[lang].occCaption(unit.criteriaId), lang, crops, pages)
   ];
 }
@@ -81077,7 +81362,7 @@ function savedAudit(document, root) {
 }
 
 // src/serve-history.ts
-import { createHash as createHash17 } from "crypto";
+import { createHash as createHash18 } from "crypto";
 import { readdirSync as readdirSync8, readFileSync as readFileSync32, statSync as statSync13 } from "fs";
 import { join as join42, relative as relative17, sep as sep7 } from "path";
 var HISTORY_MAX_DEPTH = 3;
@@ -81123,7 +81408,7 @@ function discoverAudits(dir) {
       continue;
     }
     if (!raw.includes('"ultra11y"')) continue;
-    const hash = createHash17("sha256").update(raw).digest("hex");
+    const hash = createHash18("sha256").update(raw).digest("hex");
     if (seen.has(hash)) continue;
     let parsed;
     try {
@@ -83084,9 +83369,9 @@ function orchestrateRun(runDir, engineAbs, opts = {}) {
 }
 
 // src/trial-summary.ts
-import { createHash as createHash18 } from "crypto";
+import { createHash as createHash19 } from "crypto";
 import { readFileSync as readFileSync35 } from "fs";
-var sha2562 = (path) => createHash18("sha256").update(readFileSync35(path)).digest("hex");
+var sha2562 = (path) => createHash19("sha256").update(readFileSync35(path)).digest("hex");
 var entry = (it) => ({
   n: it.n,
   kind: it.kind ?? "nc",
@@ -84268,8 +84553,8 @@ async function capture(page, axe, lang, observe) {
     probes.probed = [];
   }
   if (snapshot) {
-    const digest = behaviour ? await behaviour.finish() : noDigest(REPLACED3);
-    snapshot.scripts = left ? ofRecordedPage(digest, movedOn ? MOVED_ON : REPLACED3) : digest;
+    const digest2 = behaviour ? await behaviour.finish() : noDigest(REPLACED3);
+    snapshot.scripts = left ? ofRecordedPage(digest2, movedOn ? MOVED_ON : REPLACED3) : digest2;
   }
   await page.evaluate(STRIP_TAGS).catch(() => {
   });
@@ -84422,7 +84707,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
   gate = await gateWrites(context, page, { on: (r2, as, status) => noteSent(leaving, r2, as, status) });
   const traps = /* @__PURE__ */ new Set();
   let consent;
-  let last;
+  let last2;
   try {
     const steps = [
       { def: { action: "goto", url: startUrl }, rec: start },
@@ -84814,8 +85099,8 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
         result.snapshots.push(written2);
       }
       const left = gone.contexts.map(({ o, html }) => ({ o: withoutEntries(o, clean), html: cleanMarkup(html, clean) }));
-      if (last && (left.length || before.length || Object.values(gone.hits).some((list2) => list2.length))) {
-        const was = last.out;
+      if (last2 && (left.length || before.length || Object.values(gone.hits).some((list2) => list2.length))) {
+        const was = last2.out;
         const alone = addContexts({ url: was.url, violations: [], reflow: { horizontalScroll: false } }, left, opts.lang);
         addContexts(was, left, opts.lang);
         for (const k of Object.keys(gone.hits)) {
@@ -84826,9 +85111,9 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
         if (before.length) was.dialogs = [...was.dialogs ?? [], ...before];
         if (gone.cut.length) was.skipped = [...was.skipped ?? [], ...withoutEntries(gone.cut, clean)];
         if (was.keyboardTrap?.length) was.probed = was.probed?.filter((sc) => sc !== "2.1.2");
-        report2(alone, last.sample, last.write(was));
+        report2(alone, last2.sample, last2.write(was));
       }
-      last = { out, write, sample };
+      last2 = { out, write, sample };
       if (!result.scanned.includes(out.url)) result.scanned.push(out.url);
       const done = [...left, ...contexts].map(({ o }) => o);
       const changes = done.filter((o) => changedSomething(o) || o.messages || o.form || o.reveals);
@@ -89315,11 +89600,11 @@ async function cmdFix(p2) {
   let totalWritten = result.totals.filesWritten;
   if (write && p2.flags.iterate === true) {
     const MAX_ROUNDS = 5;
-    let last = result;
-    while (last.totals.filesWritten > 0 && rounds < MAX_ROUNDS) {
-      last = runFix(opts);
+    let last2 = result;
+    while (last2.totals.filesWritten > 0 && rounds < MAX_ROUNDS) {
+      last2 = runFix(opts);
       rounds++;
-      totalWritten += last.totals.filesWritten;
+      totalWritten += last2.totals.filesWritten;
     }
   }
   const fixLang = resolveLang(p2.flags, { standard: fixStandard });
@@ -89350,7 +89635,7 @@ async function cmdJourney(p2) {
     const dupes2 = duplicateJourneyNames(files);
     const rows = files.map((f2) => {
       const j = f2.validation.journey;
-      const last = j ? runs3.get(j.name) : void 0;
+      const last2 = j ? runs3.get(j.name) : void 0;
       const twins = j ? dupes2.get(j.name)?.filter((x2) => x2 !== f2.file) : void 0;
       const issues = [
         ...f2.validation.issues,
@@ -89368,8 +89653,8 @@ async function cmdJourney(p2) {
         ...issues.length ? { issues } : {},
         steps: j?.steps.length ?? 0,
         keyboardOnly: j?.keyboardOnly === true,
-        lastRun: last ? last.status : "not-run",
-        ...last?.reason ? { reason: last.reason } : {}
+        lastRun: last2 ? last2.status : "not-run",
+        ...last2?.reason ? { reason: last2.reason } : {}
       };
     });
     if (p2.flags.json) {

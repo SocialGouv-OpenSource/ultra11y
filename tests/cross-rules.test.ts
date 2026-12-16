@@ -1,7 +1,13 @@
 import { describe, it, expect } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { runAudit } from "../src/audit.js";
 import type { AuditResult, Finding } from "../src/types.js";
 import { renderAuditorBacklog as renderBacklog } from "../src/auditor.js";
+import type { El } from "../src/parse/html.js";
+import { parseSource } from "../src/parse/source.js";
+import { suppresses } from "../src/rules/cross-rule.js";
 import { NOTE_CATALOG } from "../src/messages.js";
 
 const SCOPE = ["tests/fixtures/cross-file"];
@@ -65,6 +71,38 @@ describe("cross-file rules (audit --graph)", () => {
     expect(find(plain, "icon-only-control-unnamed", "IconButton.tsx")).toBeDefined();
     // …with the graph, cross-aria-forwarding suppresses it.
     expect(find(graph, "icon-only-control-unnamed", "IconButton.tsx")).toBeUndefined();
+  });
+
+  it("suppresses the finding of the element the graph speaks of, never the one of its neighbour on the line", () => {
+    const dir = mkdtempSync(join(tmpdir(), "u11y-suppress-"));
+    try {
+      const of = (source: string, graph: boolean, file = "A.tsx") => {
+        writeFileSync(join(dir, file), source);
+        const found = runAudit({ inputs: [join(dir, file)], dedup: "off", graph }).findings;
+        rmSync(join(dir, file));
+        return found.map((f) => `${f.ruleId}@${f.line}:${f.col}`);
+      };
+      const spread = 'export const A = p => <div><button {...p}/><a href="/"/></div>;\n';
+      expect(of(spread, false)).toEqual(["button-empty-name@1:28", "link-empty-name@1:44"]);
+      expect(of(spread, true)).toEqual(["link-empty-name@1:44"]);
+      const twins = "export const A = p => <div><button {...p}/><button/></div>;\n";
+      expect(of(twins, true)).toEqual(["button-empty-name@1:44"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("falls back on the line and the column for a finding that carries no offset", () => {
+    const doc = parseSource("<div><button></button><button></button></div>", "a.html");
+    const [first, second] = doc.elements.filter((e) => e.tag === "button");
+    const finding = (el: El, offsets = true) =>
+      ({ ruleId: "button-empty-name", line: el.line, col: el.col, ...(offsets ? { sourceStart: el.start } : {}) }) as Finding;
+    const s = { ruleId: "button-empty-name", el: first!, reason: "" };
+    for (const offsets of [true, false]) {
+      expect(suppresses(s, finding(first!, offsets))).toBe(true);
+      expect(suppresses(s, finding(second!, offsets))).toBe(false);
+    }
+    expect(suppresses({ ...s, ruleId: "link-empty-name" }, finding(first!))).toBe(false);
   });
 
   it("suppresses a skip-link-target false positive whose target lives in another file", () => {

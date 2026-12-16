@@ -75,6 +75,9 @@ export interface PackCriterion {
       tests: string[];
       effect: "decisive-nc" | "candidate" | "advisory";
       rationale?: string;
+      /** Where its findings do not all fail the same tests: the one test each charges, by the value of
+       *  one of their parameters. A finding with another value charges every test of `tests`. */
+      charges?: { param: string; tests: Record<string, string> };
     }>;
     completeBySilence?: boolean;
     /** The displayed text each test is about, for tests that ask one question at several sizes

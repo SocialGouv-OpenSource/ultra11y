@@ -11,6 +11,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { runAudit } from "../src/audit.js";
 import { derivePackResults } from "../src/standards/index.js";
+import { testRecord } from "../src/test-record.js";
 
 const root = mkdtempSync(join(tmpdir(), "u11y-overclaim-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -126,11 +127,57 @@ describe("decisive RGAA rules fail only what their test fails", () => {
     expect(rgaa(xhtml11, "8.3").status).not.toBe("NC");
   });
 
+  // Glossary, « Langue par défaut »: « XHTML 1.1 : attribut xml:lang obligatoire, attribut lang non supporté ».
+  it("8.3.1 — on XHTML 1.1, lang alone is no default language, on <html> nor on the texts", () => {
+    const doc = (root: string, body: string, name = "XHTML 1.1", file = "xhtml11") =>
+      audit(
+        `<!DOCTYPE html PUBLIC "-//W3C//DTD ${name}//EN" "http://www.w3.org/TR/${file}/DTD/${file}.dtd"><html xmlns="http://www.w3.org/1999/xhtml" ${root}><head><title>T</title></head><body>${body}</body></html>`,
+      );
+    const of = (...a: Parameters<typeof doc>) => rgaa(doc(...a), "8.3").status;
+    expect(of('lang="fr"', "<p>Bonjour</p>")).toBe("NC");
+    expect(of('xml:lang="fr"', "<p>Bonjour</p>")).toBe("C");
+    expect(of('lang="fr" xml:lang="fr"', "<p>Bonjour</p>")).toBe("C");
+    expect(of("", '<p lang="fr">Bonjour</p>')).toBe("NC");
+    expect(of("", '<p xml:lang="fr">Bonjour</p>')).toBe("manual"); // as `lang` on the texts of an HTML page
+    // The code is still there to be read, as an xml:lang is on an HTML page.
+    expect(rgaa(doc('lang="fr"', "<p>Bonjour</p>"), "8.4").status).toBe("manual");
+  });
+
+  // Methodology of 8.3.1: « Soit au moyen des attributs lang et xml:lang sur la balise html si le code est
+  // du XHTML 1.0 », where the test itself says « attribut lang et/ou xml:lang ».
+  it("8.3.1 — on XHTML 1.0, both attributes are a default language, one alone is to assess, none is a failure", () => {
+    const of = (root: string, body = "<p>Bonjour</p>") =>
+      rgaa(
+        audit(
+          `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html ${root}><head><title>T</title></head><body>${body}</body></html>`,
+        ),
+        "8.3",
+      ).status;
+    expect(of('lang="fr" xml:lang="fr"')).toBe("C");
+    expect(of('lang="fr"')).toBe("manual");
+    expect(of('xml:lang="fr"')).toBe("manual");
+    expect(of("")).toBe("NC");
+    expect(of("", '<p xml:lang="fr">Bonjour</p><p lang="fr">Bonjour</p>')).toBe("manual");
+  });
+
   it("8.2.1 — an id reused across the arms of one v-if/v-else renders once", () => {
     const vue = audit('<template><main><p v-if="ok" id="msg">Oui</p><p v-else id="msg">Non</p></main></template>', "vue");
     expect(rules(vue)).not.toContain("duplicate-id");
     const both = audit('<template><main><p id="msg">Oui</p><p id="msg">Non</p></main></template>', "vue");
     expect(rules(both)).toContain("duplicate-id");
+  });
+
+  it("9.3 — a malformed list fails the test of its own kind, and never the one of description lists", () => {
+    const charged = (body: string) =>
+      testRecord(audit(page(body)), "rgaa")
+        .cells.filter((c) => c.criterion === "9.3" && c.occurrences.length)
+        .map((c) => c.test);
+    expect(charged("<ul><div>Pas un item</div></ul>")).toEqual(["9.3.1"]);
+    expect(charged("<ol><div>Pas un item</div></ol>")).toEqual(["9.3.2"]);
+    expect(charged("<ul><div>Non</div></ul><ol><div>Non</div></ol>")).toEqual(["9.3.1", "9.3.2"]);
+    expect(charged("<section><li>Orphelin</li></section>")).toEqual(["9.3.1", "9.3.2"]); // of an order nobody knows
+    const aria = audit(page('<ul role="list"><div role="listitem">Un</div><div role="listitem">Deux</div></ul>'));
+    expect(rgaa(aria, "9.3").status).toBe("manual");
   });
 
   it("9.3 — a kebab-case wrapper in a list renders its <li>s into it", () => {
