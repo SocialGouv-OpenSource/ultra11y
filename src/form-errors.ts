@@ -62,6 +62,48 @@ const leftEmpty = (o: FormObservation, f: FormField): boolean => !o.typed && !!f
 const refusedWhole = (o: FormObservation): boolean => !o.typed && !isServiceFailure(o) && unnamed(o).some((text) => messageKind({ text }) === "error");
 const refused = (o: FormObservation, f: FormField): boolean => inTrouble(o, f) || (refusedWhole(o) && (leftEmpty(o, f) || (!f.empty && !!f.breaks)));
 
+/** Words about the entry, and words about the service, the session or the consent: what comes at the same
+ *  moment as an error of the field may be about something else. */
+const OF_ENTRY = /\bchamps?\b|saisi|renseign|rempli|compl[ée]t|format|\bfields?\b|\bentr(?:y|ies)\b|\bfill|\benter\b/i;
+const OF_SERVICE =
+  /cookie|consent|r[ée]seau|connexion|connect[ée]|hors ligne|serveur|\bservice|\bsession|brouillon|sauvegard|enregistrement|charg(?:er|ement|é)|notification|network|connection|offline|\bserver|\bdraft|autosav|\bsav(?:e|ing)\b|\bload/i;
+
+/** Does a text away from the fields say that an entry is refused? Read off its words: a counter, a saved
+ *  draft, a notice or a service that fails do not. */
+export function refusesEntry(e: { text: string; error?: true }): boolean {
+  const kind = messageKind({ text: e.text });
+  if (kind === "error") return OF_ENTRY.test(e.text) || !OF_SERVICE.test(e.text);
+  return kind === undefined && !!e.error && OF_ENTRY.test(e.text);
+}
+
+/** The errors shown as a field was left that name no field, when that field has none of its own. The moment
+ *  alone relates them to it: an observation, for whoever judges. One that was there before may be about any
+ *  other field, and is told only when none has its own. */
+export function farErrors(o: FormObservation): NonNullable<FormObservation["errors"]> {
+  const own = (f: FormField): boolean => errorsOf(f).length > 0 || !!f.native || named(o, f).length > 0;
+  const left = o.fields.filter((f) => f.left);
+  if (!o.typed || !left.length || left.some(own)) return [];
+  return (o.errors ?? []).filter((e) => !e.names?.length && refusesEntry(e) && !(e.before && o.fields.some(own)));
+}
+/** The field just left, by its name. */
+export const leftNames = (o: FormObservation): string =>
+  o.fields
+    .filter((f) => f.left)
+    .map((f) => f.name)
+    .join(", ");
+
+/** One such error, as whoever judges reads it. */
+export const describeFar = (o: FormObservation, e: NonNullable<FormObservation["errors"]>[number]): string => {
+  const invalid = o.fields.some((f) => f.left && f.invalid);
+  return [
+    `"${e.text}" ${e.before ? "was already there" : "appeared"} as the focus left ${leftNames(o)}`,
+    "it stands away from the fields, holds the label of none (names no field), and NOTHING ties it to the one just left",
+    invalid ? 'that field has aria-invalid="true"' : 'that field has no aria-invalid="true"',
+    ...(e.before ? ["the probes had gone through every field before: another one may have shown it"] : []),
+    "whether it is an error of that field, and lets one tell which field is wrong (11.10.3, .6), is for you to tell",
+  ].join("; ");
+};
+
 /** What an action provoked: `empty`, a mandatory field left empty and refused; `format`, a value refused. */
 export function provoked(o: FormObservation): Scenario[] {
   const bad = o.fields.filter((f) => refused(o, f));

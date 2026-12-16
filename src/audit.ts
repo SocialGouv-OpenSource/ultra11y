@@ -47,7 +47,7 @@ import {
 } from "./rules/rendered.js";
 import { renderedProvesOn } from "./coverage.js";
 import { axeFindingRuleId } from "./buttons.js";
-import { AXE_DECIDES, PROBE_SEVERITY, PROBE_WCAG, STRESS_RULES, axeNodeTreatment, scForAxe } from "./axe-map.js";
+import { AXE_DECIDES, INTO, PROBE_SEVERITY, PROBE_WCAG, STRESS_RULES, axeNodeTreatment, axeSelector, scForAxe } from "./axe-map.js";
 import { unionAxeEngines } from "./axe-engine.js";
 import { selectorFor, subjectsAbsent, subjectsForSc, subjectsPresentIn } from "./adjudicate-subjects.js";
 import { equivalentForAxe } from "./rules/links.js";
@@ -1284,12 +1284,12 @@ function axeFindings(violations: NonNullable<NonNullable<RenderSignals["axe"]>["
     for (const n of nodes) {
       const criteriaId = scForAxe(v.id, v.tags, n.html);
       const { severity, advisory } = axeNodeTreatment(v.id, v.tags, v.impact, n.html);
-      const selectorHint = n.target?.join(" ") || "document";
+      const selectorHint = axeSelector(n.target) || "document";
       const measure = v.id === "color-contrast" ? measureForAxe(doc, n) : undefined;
       if (measure && own.some((f) => f.contrast === measure)) continue;
       const help = v.help ?? v.id;
       const why = measure?.axe?.why;
-      const ruleId = axeFindingRuleId(v.id, n.html, selectorHint, doc);
+      const ruleId = axeFindingRuleId(v.id, n.html, selectorHint.split(INTO).at(-1)!, (n.target?.length ?? 0) > 1 ? undefined : doc);
       const msg = why ? { id: "axe-contrast-disagreement", params: { help, why } } : undefined;
       out.push({
         ruleId,

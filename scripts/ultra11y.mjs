@@ -30022,6 +30022,8 @@ var STRESS_RULES = {
   "1.4.12": "dyn-text-spacing",
   "2.4.7": "dyn-focus-visible"
 };
+var INTO = " >>> ";
+var axeSelector = (target = []) => target.flatMap((entry2) => Array.isArray(entry2) ? entry2.map(String) : String(entry2).match(/(?:\\.|"(?:\\.|[^"\\])*"|[^,"\\])+/g) ?? []).join(INTO);
 
 // src/buttons.ts
 var roleOf = (el) => (attr(el, "role") ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
@@ -41615,7 +41617,7 @@ var SAYS = [
   ["result", /\b(?:aucun|no|zero|0) (?:[\p{L}]+ )?(?:résultat|result|match|réponse)/iu],
   [
     "error",
-    /erreur|échec|échou|invalide|incorrect|obligatoire|manquant|impossible|n['’]a(?: pas|ient pas)? (?:pas )?pu|veuillez|vouliez-vous|essayez|\berrors?\b|fail(?:ed|ure)|invalid|\brequired\b|\bmissing\b|unable to|could ?n['o]t|please (?:enter|check|select|choose|correct|fill|try)|did you mean|try (?:another|again)/i
+    /erreur|échec|échou|invalide|incorrect|obligatoire|manquant|impossible|n['’]a(?: pas|ient pas)? (?:pas )?pu|veuillez|merci de (?:renseigner|saisir|compléter|remplir|corriger|vérifier|indiquer|choisir|sélectionner)|\brequise?s?\b|vouliez-vous|essayez|\berrors?\b|fail(?:ed|ure)|invalid|\brequired\b|\bmissing\b|unable to|could ?n['o]t|please (?:enter|check|select|choose|correct|fill|try)|did you mean|try (?:another|again)/i
   ],
   [
     "result",
@@ -41660,6 +41662,7 @@ function describeMessage(m3) {
     kind ? `reads like ${NAMES[kind]} (${KIND_TEST[kind]}): form asked for? ${fits}` : "its kind is for you to tell: 7.5.1, 7.5.2 or 7.5.3",
     ...m3.focused ? ["the script moved the FOCUS onto it: a change of context, not a status message"] : [],
     ...m3.field ? [`tied to ${m3.field}`] : [],
+    ...m3.left ? [`shown as the focus left ${m3.left}; names no field, tied to none`] : [],
     ...m3.gone ? ["gone when the state was captured"] : m3.exposed === false ? ["NOT in the accessibility tree of this state"] : []
   ];
   return parts.join("; ");
@@ -41679,6 +41682,30 @@ var inTrouble = (o, f2) => f2.kept ? false : isServiceFailure(o) ? !!(f2.invalid
 var leftEmpty = (o, f2) => !o.typed && !!f2.empty && !!f2.required;
 var refusedWhole = (o) => !o.typed && !isServiceFailure(o) && unnamed(o).some((text2) => messageKind({ text: text2 }) === "error");
 var refused = (o, f2) => inTrouble(o, f2) || refusedWhole(o) && (leftEmpty(o, f2) || !f2.empty && !!f2.breaks);
+var OF_ENTRY = /\bchamps?\b|saisi|renseign|rempli|compl[ée]t|format|\bfields?\b|\bentr(?:y|ies)\b|\bfill|\benter\b/i;
+var OF_SERVICE = /cookie|consent|r[ée]seau|connexion|connect[ée]|hors ligne|serveur|\bservice|\bsession|brouillon|sauvegard|enregistrement|charg(?:er|ement|é)|notification|network|connection|offline|\bserver|\bdraft|autosav|\bsav(?:e|ing)\b|\bload/i;
+function refusesEntry(e) {
+  const kind = messageKind({ text: e.text });
+  if (kind === "error") return OF_ENTRY.test(e.text) || !OF_SERVICE.test(e.text);
+  return kind === void 0 && !!e.error && OF_ENTRY.test(e.text);
+}
+function farErrors(o) {
+  const own = (f2) => errorsOf(f2).length > 0 || !!f2.native || named2(o, f2).length > 0;
+  const left = o.fields.filter((f2) => f2.left);
+  if (!o.typed || !left.length || left.some(own)) return [];
+  return (o.errors ?? []).filter((e) => !e.names?.length && refusesEntry(e) && !(e.before && o.fields.some(own)));
+}
+var leftNames = (o) => o.fields.filter((f2) => f2.left).map((f2) => f2.name).join(", ");
+var describeFar = (o, e) => {
+  const invalid = o.fields.some((f2) => f2.left && f2.invalid);
+  return [
+    `"${e.text}" ${e.before ? "was already there" : "appeared"} as the focus left ${leftNames(o)}`,
+    "it stands away from the fields, holds the label of none (names no field), and NOTHING ties it to the one just left",
+    invalid ? 'that field has aria-invalid="true"' : 'that field has no aria-invalid="true"',
+    ...e.before ? ["the probes had gone through every field before: another one may have shown it"] : [],
+    "whether it is an error of that field, and lets one tell which field is wrong (11.10.3, .6), is for you to tell"
+  ].join("; ");
+};
 function provoked(o) {
   const bad = o.fields.filter((f2) => refused(o, f2));
   const out = [];
@@ -42561,6 +42588,12 @@ function replayedErrors(docs, describe, scenarios) {
       return on3(d2, f2.selector, `page="${pageOfDoc(d2.file) ?? ""}" journey "${o.journey}", ${o.step}. "${o.by}" \u2192 ${said4}`, `formerror|${f2.selector}|${said4}`);
     })
   );
+  if (describe === describeField)
+    for (const { d: d2, o, form } of seen)
+      for (const e of farErrors(form)) {
+        const said4 = describeFar(form, e);
+        out.push(on3(d2, e.selector, `page="${pageOfDoc(d2.file) ?? ""}" journey "${o.journey}", ${o.step}. "${o.by}" \u2192 ${said4}`, `farerror|${said4}`));
+      }
   if (!scenarios) return out;
   for (const s2 of scenariosOf(seen.map((x2) => x2.form))) {
     const own = seen.filter((x2) => x2.form.selector === s2.selector);
@@ -42574,7 +42607,14 @@ function replayedErrors(docs, describe, scenarios) {
     if (pageOfDoc(d2.file) !== void 0) {
       for (const form of formsToFail(d2.elements))
         if (!failed.some((s2) => isNamed(form, s2)))
-          out.push(h(d2, form, "NO error was ever provoked in this form: what it says after the validation is unknown", `formuntried|${selectorFor(form)}`));
+          out.push(
+            h(
+              d2,
+              form,
+              seen.some((x2) => farErrors(x2.form).length && isNamed(form, x2.form.selector)) ? "NO error was provoked in this form but those shown as a field was left, which name none: what it says after the validation is unknown" : "NO error was ever provoked in this form: what it says after the validation is unknown",
+              `formuntried|${selectorFor(form)}`
+            )
+          );
     }
   return out;
 }
@@ -64784,6 +64824,9 @@ function verdictRefusals(base, standard, claim) {
   const exempt = testsNotApplicable(claim);
   const entries = audit.scope.collection?.entries ?? [];
   const at = (page) => page === void 0 ? void 0 : entries.find((e) => e.page === page);
+  for (const e of claim.page === void 0 ? base.pages : base.pages.filter((x2) => x2.page === claim.page || x2.parent === claim.page))
+    for (const { left, text: text2 } of unattributed(standard, criterion, verdict, e))
+      refuse(tests, "far-error", { page: e.page, state: e.state, detail: `${left} : \xAB ${text2} \xBB` });
   if (claim.engine) {
     if (!base.pages.some((e) => e.status !== "missing")) return out;
     const read2 = verdict === "NA" ? harvestEvidence(standard, criterion) : requiredEvidence(standard, criterion) ?? ["dom.html"];
@@ -64945,6 +64988,7 @@ var L8 = {
       "test-unaccounted": "non couvert : aucune citation ne le nomme et aucun motif de non-applicabilit\xE9 n'est donn\xE9",
       "unknown-test": "n'est pas un test de ce crit\xE8re",
       "state-at-rest": "seule la page au repos est cit\xE9e, or ce test porte sur une interaction",
+      "far-error": "une erreur affich\xE9e quand on quitte un champ n'en nomme aucun et n'est li\xE9e \xE0 aucun : seul un auditeur qui dit ce qu'il a constat\xE9 peut lever ce doute",
       unobserved: "ce que ce test juge n'a jamais \xE9t\xE9 observ\xE9 dans les captures cit\xE9es",
       contradicted: "un autre crit\xE8re est non conforme sur ce m\xEAme \xE9l\xE9ment",
       "source-only": "exige une page rendue, et cet audit n'en a lu aucune",
@@ -64963,6 +65007,7 @@ var L8 = {
       "test-unaccounted": "not accounted for: no citation names it, and no reason says it does not apply",
       "unknown-test": "not a test of this criterion",
       "state-at-rest": "only the page at rest is cited, and this test is about an interaction",
+      "far-error": "an error shown as a field was left names no field and is tied to none: only an auditor who says what they observed can clear it",
       unobserved: "what this test judges was never observed in the captures cited",
       contradicted: "another criterion is non-conforming on this very element",
       "source-only": "needs a rendered page, and this audit read none",
@@ -66247,11 +66292,17 @@ function inspect(root, id, owners) {
     out.tried = acted.map((o) => o.selector);
     out.present.push(
       ...new Set(
-        acted.flatMap((o) => o.messages ?? []).filter((m3) => !m3.focused).flatMap((m3) => messageTests(m3).map((t3) => MESSAGE + t3))
+        contexts.flatMap((o) => (o.messages ?? []).filter((m3) => isOperated(o) || m3.left)).filter((m3) => !m3.focused).flatMap((m3) => messageTests(m3).map((t3) => MESSAGE + t3))
       )
     );
     const seen = formsOf(contexts);
     out.present.push(...new Set(seen.flatMap(errorEvents)));
+    const far = contexts.flatMap(
+      (o) => (o.messages ?? []).flatMap(
+        (m3) => m3.left ? [{ left: m3.left, text: m3.text, ...["role", "equivalent"].includes(exposes(m3, "error")) ? { exposed: true } : {} }] : []
+      )
+    );
+    if (far.length) out.farErrors = far;
     out.failed = seen.filter((f2) => errorEvents(f2).length).map((f2) => f2.selector);
     for (const s2 of Array.isArray(probes.skipped) ? probes.skipped : []) why(CUT_SHORT.test(s2.why) ? "timeout" : "probe-skipped", `probe:${s2.sc}`, s2.why);
   }
@@ -66301,7 +66352,7 @@ function settle(e) {
   }
   const whole = reasons.filter((r2) => !r2.artefact).map((r2) => r2.code);
   const status = whole.some((c) => c === "absent" || c === "not-reached" || c === "timeout" || c === "not-collected") ? "missing" : whole.some((c) => c === "corrupt" || c === "mismatch") || reasons.some((r2) => r2.artefact === "dom.html" && r2.code !== "truncated" && r2.code !== "empty") ? "error" : reasons.length ? "partial" : "complete";
-  const { page, state, parent, interacted, untried: untried2, untriedForms, untriedGraphics, url, viewport, capturedAt, evidence, expected } = e;
+  const { page, state, parent, interacted, untried: untried2, untriedForms, untriedGraphics, farErrors: farErrors2, url, viewport, capturedAt, evidence, expected } = e;
   return {
     page,
     state,
@@ -66310,6 +66361,7 @@ function settle(e) {
     ...untried2 ? { untried: untried2 } : {},
     ...untriedForms ? { untriedForms } : {},
     ...untriedGraphics ? { untriedGraphics } : {},
+    ...farErrors2 ? { farErrors: farErrors2 } : {},
     ...url ? { url } : {},
     ...viewport ? { viewport } : {},
     ...capturedAt ? { capturedAt } : {},
@@ -66603,6 +66655,14 @@ var EACH_FIELD = { wcag: /* @__PURE__ */ new Set(["3.2.1", "3.2.2"]), rgaa: /* @
 var asksEachField = (standard, criterion) => EACH_FIELD[standard]?.has(criterion) === true;
 var EACH_FORM = { wcag: /* @__PURE__ */ new Set(["3.3.1", "3.3.3"]), rgaa: /* @__PURE__ */ new Set(["11.10", "11.11"]) };
 var GRAPHIC = { "4.8": "alternative", "4.12": "functions", "4.13": "functions" };
+var FAR_ERRORS = {
+  wcag: { "3.3.1": "field", "4.1.3": "message" },
+  rgaa: { "11.10": "field", "7.5": "message" }
+};
+var unattributed = (standard, criterion, verdict, e) => {
+  const about = FAR_ERRORS[standard]?.[criterion];
+  return about ? (e.farErrors ?? []).filter((x2) => about === "field" || verdict === "NA" || !x2.exposed) : [];
+};
 var unexercised = (standard, criterion, e) => (asksEachField(standard, criterion) ? e.untried : EACH_FORM[standard]?.has(criterion) ? e.untriedForms : (
   // An interactive graphic nobody operated, or whose alternative nobody saw, is not conforming
   // for want of a finding (#254).
@@ -67852,12 +67912,12 @@ function axeFindings(violations, doc, page, own) {
     for (const n of nodes) {
       const criteriaId = scForAxe(v2.id, v2.tags, n.html);
       const { severity, advisory } = axeNodeTreatment(v2.id, v2.tags, v2.impact, n.html);
-      const selectorHint = n.target?.join(" ") || "document";
+      const selectorHint = axeSelector(n.target) || "document";
       const measure = v2.id === "color-contrast" ? measureForAxe(doc, n) : void 0;
       if (measure && own.some((f2) => f2.contrast === measure)) continue;
       const help = v2.help ?? v2.id;
       const why = measure?.axe?.why;
-      const ruleId = axeFindingRuleId(v2.id, n.html, selectorHint, doc);
+      const ruleId = axeFindingRuleId(v2.id, n.html, selectorHint.split(INTO).at(-1), (n.target?.length ?? 0) > 1 ? void 0 : doc);
       const msg = why ? { id: "axe-contrast-disagreement", params: { help, why } } : void 0;
       out.push({
         ruleId,
@@ -72129,7 +72189,7 @@ var L15 = {
         o.moved ? `focus d\xE9plac\xE9 sur ${o.after.focus}` : "",
         o.content && !page && !o.dialog ? `texte modifi\xE9 sur place (${o.content})` : "",
         ...(o.messages ?? []).map(
-          (m3) => `message \xAB ${m3.text} \xBB ${isSilent(m3) ? "hors de toute r\xE9gion live" : `dans une r\xE9gion live (${regionName(m3)})`}${m3.focused ? ", focus d\xE9plac\xE9 dessus" : ""}`
+          (m3) => `message \xAB ${m3.text} \xBB ${isSilent(m3) ? "hors de toute r\xE9gion live" : `dans une r\xE9gion live (${regionName(m3)})`}${m3.focused ? ", focus d\xE9plac\xE9 dessus" : ""}${m3.left ? `, erreur affich\xE9e en quittant ${m3.left}, sans lien avec ce champ` : ""}`
         ),
         ...o.reveals ? [`texte affich\xE9 : ${o.reveals.map((t3) => `\xAB ${t3} \xBB`).join(", ")}`] : [],
         ...o.form && provoked(o.form).length ? [`champs refus\xE9s : ${refusedFields(o.form).join(", ") || "aucun (erreur du serveur)"}`] : []
@@ -72412,7 +72472,7 @@ var L15 = {
         o.moved ? `focus moved to ${o.after.focus}` : "",
         o.content && !page && !o.dialog ? `text changed in place (${o.content})` : "",
         ...(o.messages ?? []).map(
-          (m3) => `message "${m3.text}" ${isSilent(m3) ? "outside any live region" : `in a live region (${regionName(m3)})`}${m3.focused ? ", focus moved onto it" : ""}`
+          (m3) => `message "${m3.text}" ${isSilent(m3) ? "outside any live region" : `in a live region (${regionName(m3)})`}${m3.focused ? ", focus moved onto it" : ""}${m3.left ? `, error shown as ${m3.left} was left, tied to no field` : ""}`
         ),
         ...o.reveals ? [`text displayed: ${o.reveals.map((t3) => `"${t3}"`).join(", ")}`] : [],
         ...o.form && provoked(o.form).length ? [`fields refused: ${refusedFields(o.form).join(", ") || "none (error of the server)"}`] : []
@@ -73698,7 +73758,7 @@ function buildTickets(result, opts) {
   if (grain === "component") {
     const all3 = prdUnits(result, standard, lang);
     const { causes } = rootCauses(result, standard, { baseDir });
-    const holderOf = causeIndex(causes);
+    const holderOf2 = causeIndex(causes);
     const held = new Map(causes.map((c) => [c.id, []]));
     const independent = [];
     for (const u2 of all3) {
@@ -73708,7 +73768,7 @@ function buildTickets(result, opts) {
       }
       const by = /* @__PURE__ */ new Map();
       for (const f2 of u2.findings) {
-        const holder = holderOf(f2, u2.criteriaId)?.id;
+        const holder = holderOf2(f2, u2.criteriaId)?.id;
         const list2 = by.get(holder);
         if (list2) list2.push(f2);
         else by.set(holder, [f2]);
@@ -75344,7 +75404,7 @@ function toDynamicResult(out, target, lang = "en", engine = "axe-core@playwright
         impact: v2.impact ?? "minor",
         severity,
         message: `${v2.help} (axe: ${v2.id})`,
-        selector: n.target.join(" ") || "\u2014",
+        selector: axeSelector(n.target) || "\u2014",
         snippet: n.html,
         engine: "axe",
         page,
@@ -75468,6 +75528,20 @@ function resolveHostAnchor(file, snippet2) {
   }
   return null;
 }
+function holderOf(doc, steps) {
+  const shadowOf2 = (e) => e.children.find((c) => c.type === "element" && attr(c, "shadowrootmode") !== void 0);
+  let within3 = doc.elements.filter((e) => !ancestors(e).some((a2) => attr(a2, "shadowrootmode") !== void 0));
+  let holder;
+  for (const step of steps) {
+    const selectors = parseSelectors(step);
+    const found = selectors ? within3.filter((e) => selectors.some((s2) => matchesSelector(e, s2) === true)) : [];
+    if (found.length !== 1) return holder;
+    holder = found[0];
+    const shadow = shadowOf2(holder);
+    within3 = shadow ? descendants(shadow) : [];
+  }
+  return holder;
+}
 function scanPageSummary(dynamic, sampleSize) {
   return {
     ...sampleSize === void 0 ? {} : { sample: sampleSize },
@@ -75531,9 +75605,13 @@ function mergeDynamic(audit, dynamic, lang = "en") {
     })() : df.msg ?? { id: "dyn-remediation", params: { message: df.message } };
     const file = df.page ?? dynamic.target;
     const host = hostDoc(file);
-    const el = host && axeTarget(host, { target: [df.selector], html: df.snippet });
-    const anchor = el ? { line: el.line, col: el.col, start: el.start, end: el.end } : resolveHostAnchor(file, df.snippet);
-    const ruleId = df.engine === "axe" ? axeFindingRuleId(df.axeRule, df.snippet, df.selector, host) : `dyn-${df.engine}`;
+    const steps = df.selector.split(INTO);
+    const held = steps.length > 1;
+    const el = held ? void 0 : host && axeTarget(host, { target: [df.selector], html: df.snippet });
+    const holder = held && host ? holderOf(host, steps) : void 0;
+    const at = el ?? holder;
+    const anchor = at ? { line: at.line, col: at.col, start: at.start, end: at.end } : held ? null : resolveHostAnchor(file, df.snippet);
+    const ruleId = df.engine === "axe" ? axeFindingRuleId(df.axeRule, df.snippet, steps.at(-1), held ? void 0 : host) : `dyn-${df.engine}`;
     const finding = {
       ruleId,
       criteriaId: df.criteriaId,
@@ -75547,7 +75625,8 @@ function mergeDynamic(audit, dynamic, lang = "en") {
       remediation: resolveRemediation({ remediation: "", msg }, lang),
       msg,
       snippet: df.snippet,
-      ...anchor ? { sourceStart: anchor.start, sourceEnd: anchor.end } : {},
+      // The extent is the one of the element at fault: two faults of one frame are two.
+      ...anchor && !held ? { sourceStart: anchor.start, sourceEnd: anchor.end } : {},
       ...equivalentForAxe(ruleId, el, host),
       ...doubtForAxe(ruleId, df.snippet),
       ...df.advisory ? { advisory: true } : {},
@@ -76804,7 +76883,7 @@ function snapshotViolations(raw, styles) {
     if (!r2?.id) continue;
     const aside = setAsideReason(r2.id, styles);
     const first = r2.nodes?.[0];
-    const target = Array.isArray(first?.target) ? first.target.map(String).join(" ") : void 0;
+    const target = Array.isArray(first?.target) ? axeSelector(first.target) : void 0;
     out.push({
       rule: r2.id,
       criteriaId: scForAxe(r2.id, r2.tags),
@@ -83886,6 +83965,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
     if (unheard(r)) of.hidden = true;
     return of;
   };
+  const REST = new Set(Array.from(document.querySelectorAll(LIVE)).slice(0, 300).filter((e) => !unheard(e)));
   const isLive = (n) => { const r = regionOf(n); return !!r && !r.hidden && r.live !== 'off'; };
   // A region may speak a text nobody sees; without one, only what is seen can be a message.
   const rendered = (e) => (e.closest(LIVE) ? drawn(e) : __vis(e));
@@ -84033,7 +84113,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
     if (top) top = Array.from(__climb(top, __parent)).find((box) => all.every((n) => box.contains(n)));
     return __sel(top || document.body);
   };
-  const S = { target: null, trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set(), form: null, lines: [], formAt: '', entries: new Map(), native: null, submits: false, left: new Set(), told: new Map(), focusing: false };
+  const S = { target: null, trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set(), form: null, lines: [], formAt: '', entries: new Map(), native: null, submits: false, left: new Set(), told: new Map(), focusing: false, page: null, far: new Set(), asking: false };
   // The state before each focus handler runs, and the control that took the focus.
   const onFocus = (ev) => {
     const e = ev.composedPath()[0];
@@ -84054,7 +84134,11 @@ var JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
   // recorded of each field, so that the first step to leave it still answers for its error.
   const onLeave = (ev) => { const e = ev.composedPath()[0]; if (e && e.nodeType === 1) S.left.add(e); };
   const hasLeft = (e) => !within(e, deep()) && Array.from(S.left).some((x) => within(e, x) || (e.type === 'radio' && __grouped(x, e)));
-  const tell = (form) => { for (const x of form.fields) if (!x.kept) S.told.set(x.selector, refusal(x)); return form; };
+  const tell = (form) => {
+    for (const x of form.fields) if (!x.kept) S.told.set(x.selector, refusal(x));
+    if (S.asking || form.fields.some((x) => x.left)) for (const x of form.errors || []) S.far.add(x.text);
+    return form;
+  };
   // On the page only while the focus is being followed: the behaviour digest reads every listener.
   const follow = (on) => { for (const [type, fn] of [['focusin', onFocus], ['change', onChange]]) window[on ? 'addEventListener' : 'removeEventListener'](type, fn, true); };
   // THE FORM AROUND A CONTROL (#262). At most 30 fields, 5 forms read at rest, 3 texts per field and moment.
@@ -84148,6 +84232,21 @@ var JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
   const refusal = (x) => JSON.stringify([x.invalid, x.said && x.said.map((t) => t.text)]);
   // A message that repeats a value says so without it: a capture keeps no entry.
   const veiled = (e, t) => { const v = e.matches('input:not([type=checkbox]):not([type=radio]),textarea') ? squash(e.value) : ''; return v.length > 2 ? t.split(v).join('\u2026') : t; };
+  // The blocks of text that were not there at rest, wherever they stand: the probes may have brought them
+  // before the step, and a toast with a button to close it is no single text. At most 20 lines.
+  const blocks = (rest) => {
+    const fresh = (e) => { const t = String(e.innerText || ''); return t.length <= 400 && t.split(/[\\n\\t]+/).map(squash).filter(Boolean).every((l) => !rest.page.includes(l)); };
+    const out = [];
+    for (const line of lines().filter((l) => l.length <= 300 && !rest.page.includes(l)).slice(0, 20)) {
+      if (out.some((e) => squash(e.innerText).includes(line))) continue;
+      let at = document.body;
+      for (let next = at; next; ) { at = next; next = Array.from(at.children).find((c) => (c.textContent || '').length && drawn(c) && squash(c.innerText).includes(line)); }
+      if (at === document.body || at.closest(CONTROLS) || !__vis(at)) continue;
+      for (let p = at.parentElement; p && p !== document.body && !p.matches(FORM + ',main') && !p.querySelector(ENTRY) && fresh(p); p = p.parentElement) at = p;
+      out.push(at);
+    }
+    return out;
+  };
   const formNow = (f, fresh) => {
     const rest = rests.get(f) || atRest(f);
     const all = fieldsOf(f);
@@ -84168,6 +84267,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
       if (breaks) out.breaks = breaks;
       if (S.native && S.native.e === e) out.native = veiled(e, S.native.text);
       if (deep() === e) out.focused = true;
+      if (!S.asking && hasLeft(e)) out.left = true; // the answer to a button is about no field just left
       const said = [];
       for (const t of textsOf(e, all)) {
         held.push(t.text);
@@ -84195,11 +84295,18 @@ var JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
     // What was written away from the fields, and the fields whose label it holds.
     const bare = (n) => squash(n.replace(/\\*|\\((?:[^)]*)\\)|:/g, ' ')).toLowerCase();
     const errors = [];
+    const left = fields.some((x) => x.left);
     for (const e of fresh) {
       const t = words(e);
-      if (!t || errors.length >= 5 || rest.page.includes(t) || held.some((h) => h.includes(t) || t === h) || errors.some((x) => x.text.includes(t)) || (S.refused && (S.refused.errors || []).some((x) => x.text === t)) || all.some((x) => e.contains(x))) continue;
+      if (!t || errors.length >= 5 || rest.page.includes(t) || held.some((h) => h.includes(t) || t === h) || errors.some((x) => x.text.includes(t)) || all.some((x) => e.contains(x)) || inConsent(e)) continue;
+      // Already there before the action: the error of an earlier one, unless nobody has answered for it.
+      const before = S.page !== null && S.page.includes(t);
+      const old = !!S.refused && (S.refused.errors || []).some((x) => x.text === t);
+      if ((old || (left && before)) && (!left || S.far.has(t))) continue;
       const names = fields.filter((x) => { const n = bare(x.name); return n.length > 2 && t.toLowerCase().includes(n); }).map((x) => x.selector);
-      errors.push(Object.assign({ selector: __sel(e), text: t }, names.length ? { names: names } : {}));
+      const region = left && regionOf(e);
+      if (region) region.before = region.before || REST.has(e.closest(LIVE));
+      errors.push(Object.assign({ selector: __sel(e), text: t }, names.length ? { names: names } : {}, left && (e.matches(ERR) || e.closest(ERR) || e.querySelector(ERR)) ? { error: true } : {}, left && before ? { before: true } : {}, region ? { region: region } : {}));
     }
     return Object.assign({ selector: __sel(f), fields: fields }, all.length > 30 ? { more: all.length - 30 } : {}, errors.length ? { errors: errors } : {});
   };
@@ -84290,7 +84397,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
       return true;
     },
     here: here,
-    watch() { S.entered = null; S.lines = lines(); S.last = label(deep()); follow(true); window.addEventListener('focusout', onLeave, true); return true; },
+    watch() { S.entered = null; S.page = shown(); S.lines = lines(); S.last = label(deep()); follow(true); window.addEventListener('focusout', onLeave, true); return true; },
     // What taking the focus did; null when the control of the step did not take it just now.
     entered(any) {
       const t = S.entered; follow(false); S.entered = null;
@@ -84308,6 +84415,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
       S.errors = new Set(errorCandidates());
       S.records = [];
       S.text = shown();
+      if (S.page === null) S.page = S.text;
       S.lines = lines();
       S.was = a;
       S.said = new Map();
@@ -84337,12 +84445,13 @@ var JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
     landed(sent) {
       const f = document.querySelector(sent.at); if (!f || !entriesOf(f).length) return null;
       rests.set(f, { page: sent.page, fields: new Map(), again: new Map(sent.rest) });
-      S.trigger = null; S.native = null; S.refused = null; S.submits = true;
+      S.trigger = null; S.native = null; S.refused = null; S.submits = S.asking = true;
       S.entries = new Map(sent.entries.map((x) => [document.querySelector(x[0]), x[1]]).filter((x) => x[0]));
       return tell(formNow(f, errorCandidates()));
     },
-    // 'focusing': the step asked for nothing but to move the focus.
-    after(focusing) {
+    // 'focusing': the step asked for nothing but to move the focus. 'asking': it activated a control, whose
+    // answer is no error of a field just left.
+    after(focusing, asking) {
       const out = { dialogs: [], errors: [], messages: [], context: null, form: null };
       if (S.obs) { S.seen(S.obs.takeRecords()); S.obs.disconnect(); S.obs = null; }
       const recs = S.records.splice(0);
@@ -84378,14 +84487,14 @@ var JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
       out.messages = messages(opened, ids, errsNow);
       out.reveals = revealed();
       window.removeEventListener('focusout', onLeave, true);
-      S.focusing = focusing;
+      S.focusing = focusing; S.asking = asking;
       if (!focusing && S.trigger && !S.trigger.matches(ENTRY)) S.refused = null;
       window.removeEventListener('invalid', onInvalid, true);
       window.removeEventListener('submit', onSubmit, true);
       // A framework may have drawn the form again: it is the one at the same place.
       if (S.form && !S.form.isConnected) { const n = S.formAt ? document.querySelector(S.formAt) : null; if (n && entriesOf(n).length) rests.set(n, rests.get(S.form)); S.form = n && rests.has(n) ? n : null; }
-      if (S.form) out.form = tell(formNow(S.form, errsNow.concat(Array.from(S.said.keys()).filter((e) => e.isConnected && rendered(e) && !e.querySelector(CONTROLS)))));
-      S.left = new Set();
+      if (S.form) out.form = tell(formNow(S.form, (!asking && Array.from(S.left).some((e) => e.matches(ENTRY) && hasLeft(e)) ? blocks(rests.get(S.form)) : []).concat(errsNow, Array.from(S.said.keys()).filter((e) => e.isConnected && rendered(e) && !e.querySelector(CONTROLS)))));
+      S.left = new Set(); S.page = null;
       S.dialogs = new Set(now);
       return out;
     },
@@ -85074,7 +85183,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
               await page.waitForFunction(`!window.__u11yJ || window.__u11yJ.dialogs().length < ${wasOpen.length}`, void 0, { timeout: CLOSING_MS }).catch(() => {
               });
             if (await hasLib(page)) {
-              const read2 = `(() => { const out = window.__u11yJ.after(${tabbing || action === "focus"}); ${ACTED2.mark}; return out; })()`;
+              const read2 = `(() => { const out = window.__u11yJ.after(${tabbing || action === "focus"}, ${action === "activation"}); ${ACTED2.mark}; return out; })()`;
               const obs = await page.evaluate(read2).catch(() => null);
               if (obs) {
                 const form = obs.form ? {
@@ -85084,6 +85193,18 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
                   ...sent?.status !== void 0 ? { status: sent.status } : {},
                   ...sent?.unanswered || sends2 && late ? { unanswered: true } : {}
                 } : void 0;
+                const far = form?.typed && action !== "hover" ? farErrors(form) : [];
+                if (form?.typed && form.errors) {
+                  form.errors = form.errors.filter(refusesEntry);
+                  if (!form.errors.length) delete form.errors;
+                }
+                const names = !!form?.typed && !!form.errors?.some((e) => e.names?.length);
+                const said4 = withFar(
+                  // A tooltip is no message of status.
+                  (action === "hover" ? [] : obs.messages).filter(isMessage).slice(0, MAX_MESSAGES).map(({ html: _html, ...m3 }) => m3),
+                  far,
+                  form ? leftNames(form) : ""
+                );
                 if (was && action) {
                   const moved = obs.context.moved && def.action !== "press";
                   await observe(
@@ -85094,14 +85215,23 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
                     { ...obs.context, moved, reveals: obs.reveals },
                     pointer || action === "hover" ? "pointer" : "keyboard",
                     obs.dialogs.find((d2) => d2.event === "opened")?.name,
-                    // A tooltip is no message of status.
-                    (action === "hover" ? [] : obs.messages).filter(isMessage).slice(0, MAX_MESSAGES).map(({ html: _html, ...m3 }) => m3),
+                    said4,
                     // Typing in a form says nothing of it until something is refused.
-                    form && (action === "activation" || form.fields.some(isRefused)) ? form : void 0
+                    form && (action === "activation" || form.fields.some(isRefused) || names || far.length) ? form : void 0
                   );
                 }
-                if (was && tabbing && form?.fields.some((f2) => isRefused(f2) && !f2.kept))
-                  await observe("focus", was.control, was.before, mark(), { after: obs.context.after }, "keyboard", void 0, [], form);
+                if (was && tabbing && form && (form.fields.some((f2) => isRefused(f2) && !f2.kept) || names || far.length))
+                  await observe(
+                    "focus",
+                    was.control,
+                    was.before,
+                    mark(),
+                    { after: obs.context.after },
+                    "keyboard",
+                    void 0,
+                    said4.filter((m3) => m3.left),
+                    form
+                  );
                 dialogs = obs.dialogs.filter((d2) => d2.event !== "open" || def.key === "Escape" || def.action === "click" && d2.own);
                 played = pointer && def.action !== "press";
                 for (const e of action === "hover" || sent?.as === "held" || form && isServiceFailure(form) ? [] : obs.errors)
@@ -85316,7 +85446,32 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
     });
   }
 }
-var WORDS2 = /* @__PURE__ */ new Set(["name", "title", "focus", "from", "to", "why", "warning", "dialog", "text", "native", "reveals", "field", "forward", "backward"]);
+function withFar(messages, far, left) {
+  const out = [...messages];
+  for (const e of far) {
+    const same3 = out.filter((m3) => e.text.includes(m3.text.replace(/…$/, "")) || m3.text.includes(e.text));
+    if (same3.length) for (const m3 of same3) m3.left = left;
+    else out.push({ selector: e.selector, text: e.text, at: 0, ...e.region ? { region: e.region } : {}, ...e.error ? { error: true } : {}, left });
+  }
+  return out;
+}
+var WORDS2 = /* @__PURE__ */ new Set([
+  "name",
+  "title",
+  "focus",
+  "from",
+  "to",
+  "why",
+  "warning",
+  "dialog",
+  "text",
+  "native",
+  "reveals",
+  "field",
+  "left",
+  "forward",
+  "backward"
+]);
 function withoutEntries(record, clean, words4 = false) {
   if (typeof record === "string") return words4 ? clean(record) : record;
   if (Array.isArray(record)) return record.map((x2) => withoutEntries(x2, clean, words4));

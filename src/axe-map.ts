@@ -450,3 +450,12 @@ export const STRESS_RULES: Record<string, string> = {
   "1.4.12": "dyn-text-spacing",
   "2.4.7": "dyn-focus-visible",
 };
+
+/** A step inside what an element holds: a frame, or a shadow root. */
+export const INTO = " >>> ";
+
+/** An axe target as one selector. axe writes one entry per document, `["#frame", "#t"]`, and the entry is
+ *  itself a path inside a shadow root: `["#host", "#t"]`, or `"#host,#t"` in a record that made a string
+ *  of it. No selector axe writes has a comma of its own outside a quoted value. */
+export const axeSelector = (target: readonly unknown[] = []): string =>
+  target.flatMap((entry) => (Array.isArray(entry) ? entry.map(String) : (String(entry).match(/(?:\\.|"(?:\\.|[^"\\])*"|[^,"\\])+/g) ?? []))).join(INTO);

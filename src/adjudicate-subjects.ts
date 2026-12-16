@@ -67,7 +67,19 @@ import { type Graphic, describeAlternatives, describeExposure, describePoint, ex
 import { changedSomething, imposedChange, isAnotherPage, isOperated, reactiveFields } from "./context-change.js";
 import { consentContainerOf, consentNote } from "./consent.js";
 import { FLASH_MIN_FPS } from "./media.js";
-import { describeField, describeHelp, describeScenarios, errorEvents, formsToFail, isServiceFailure, scenariosOf, troubled, unnamed } from "./form-errors.js";
+import {
+  describeFar,
+  describeField,
+  describeHelp,
+  describeScenarios,
+  errorEvents,
+  farErrors,
+  formsToFail,
+  isServiceFailure,
+  scenariosOf,
+  troubled,
+  unnamed,
+} from "./form-errors.js";
 import { describeMessage } from "./status-messages.js";
 import { SR_FIELD_ROLES, SR_LIVE_ROLES, SR_SCRIPTED_STATES, SR_WIDGET_ROLES } from "./screen-reader.js";
 import type { BoxEntry, ContextObservation, DialogObservation, MediaItem, ReflowMeasure, SrEntry, ZoomMeasure } from "./types.js";
@@ -1173,6 +1185,12 @@ function replayedErrors(docs: Doc[], describe: typeof describeField, scenarios: 
       return on(d, f.selector, `page="${pageOfDoc(d.file) ?? ""}" journey "${o.journey}", ${o.step}. "${o.by}" → ${said}`, `formerror|${f.selector}|${said}`);
     }),
   );
+  if (describe === describeField)
+    for (const { d, o, form } of seen)
+      for (const e of farErrors(form)) {
+        const said = describeFar(form, e);
+        out.push(on(d, e.selector, `page="${pageOfDoc(d.file) ?? ""}" journey "${o.journey}", ${o.step}. "${o.by}" → ${said}`, `farerror|${said}`));
+      }
   if (!scenarios) return out;
   for (const s of scenariosOf(seen.map((x) => x.form))) {
     const own = seen.filter((x) => x.form.selector === s.selector);
@@ -1186,7 +1204,16 @@ function replayedErrors(docs: Doc[], describe: typeof describeField, scenarios: 
     if (pageOfDoc(d.file) !== undefined)
       for (const form of formsToFail(d.elements))
         if (!failed.some((s) => isNamed(form, s)))
-          out.push(h(d, form, "NO error was ever provoked in this form: what it says after the validation is unknown", `formuntried|${selectorFor(form)}`));
+          out.push(
+            h(
+              d,
+              form,
+              seen.some((x) => farErrors(x.form).length && isNamed(form, x.form.selector))
+                ? "NO error was provoked in this form but those shown as a field was left, which name none: what it says after the validation is unknown"
+                : "NO error was ever provoked in this form: what it says after the validation is unknown",
+              `formuntried|${selectorFor(form)}`,
+            ),
+          );
   return out;
 }
 

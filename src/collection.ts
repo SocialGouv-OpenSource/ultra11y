@@ -33,7 +33,7 @@ import { matchSample, pagesOf } from "./pages.js";
 import { renderedRulesFor } from "./rules/rendered.js";
 import { type Graphic, triedOn, unexplored } from "./graphics.js";
 import { errorEvents, formsOf, formsToFail } from "./form-errors.js";
-import { KIND_TEST, messageTests } from "./status-messages.js";
+import { KIND_TEST, exposes, messageTests } from "./status-messages.js";
 import {
   MANIFEST_FILE,
   MANIFEST_VERSION,
@@ -279,8 +279,8 @@ function inspect(root: string, id: string, owners: Map<string, string>): Inspect
     out.tried = acted.map((o) => o.selector);
     out.present.push(
       ...new Set(
-        acted
-          .flatMap((o) => o.messages ?? [])
+        contexts
+          .flatMap((o) => (o.messages ?? []).filter((m) => isOperated(o) || m.left))
           .filter((m) => !m.focused)
           .flatMap((m) => messageTests(m).map((t) => MESSAGE + t)),
       ),
@@ -288,6 +288,12 @@ function inspect(root: string, id: string, owners: Map<string, string>): Inspect
     // Leaving a field operates nothing, and a form may refuse that field then.
     const seen = formsOf(contexts);
     out.present.push(...new Set(seen.flatMap(errorEvents)));
+    const far = contexts.flatMap((o) =>
+      (o.messages ?? []).flatMap((m) =>
+        m.left ? [{ left: m.left, text: m.text, ...(["role", "equivalent"].includes(exposes(m, "error")) ? { exposed: true as const } : {}) }] : [],
+      ),
+    );
+    if (far.length) out.farErrors = far;
     out.failed = seen.filter((f) => errorEvents(f).length).map((f) => f.selector);
     for (const s of Array.isArray(probes!.skipped) ? probes!.skipped : []) why(CUT_SHORT.test(s.why) ? "timeout" : "probe-skipped", `probe:${s.sc}`, s.why);
   }
@@ -354,7 +360,7 @@ function settle(e: Omit<CollectionEntry, "status">): CollectionEntry {
       : reasons.length
         ? "partial"
         : "complete";
-  const { page, state, parent, interacted, untried, untriedForms, untriedGraphics, url, viewport, capturedAt, evidence, expected } = e;
+  const { page, state, parent, interacted, untried, untriedForms, untriedGraphics, farErrors, url, viewport, capturedAt, evidence, expected } = e;
   return {
     page,
     state,
@@ -363,6 +369,7 @@ function settle(e: Omit<CollectionEntry, "status">): CollectionEntry {
     ...(untried ? { untried } : {}),
     ...(untriedForms ? { untriedForms } : {}),
     ...(untriedGraphics ? { untriedGraphics } : {}),
+    ...(farErrors ? { farErrors } : {}),
     ...(url ? { url } : {}),
     ...(viewport ? { viewport } : {}),
     ...(capturedAt ? { capturedAt } : {}),
@@ -748,6 +755,17 @@ export const asksEachField = (standard: StandardId, criterion: string): boolean 
  *  made to (#262). Another form of the page that did says nothing of this one. */
 const EACH_FORM: Record<string, ReadonlySet<string>> = { wcag: new Set(["3.3.1", "3.3.3"]), rgaa: new Set(["11.10", "11.11"]) };
 const GRAPHIC: Record<string, "alternative" | "functions"> = { "4.8": "alternative", "4.12": "functions", "4.13": "functions" };
+/** The errors of this state shown as a field was left, that nothing ties to it: as long as nobody has ruled on
+ *  them, what is about the errors of a form has a subject, and one nobody can pass. A message exposed the
+ *  way 7.5.2 asks holds back no C of the criteria about status messages. */
+const FAR_ERRORS: Record<string, Record<string, "field" | "message">> = {
+  wcag: { "3.3.1": "field", "4.1.3": "message" },
+  rgaa: { "11.10": "field", "7.5": "message" },
+};
+export const unattributed = (standard: StandardId, criterion: string, verdict: "C" | "NA", e: CollectionEntry): NonNullable<CollectionEntry["farErrors"]> => {
+  const about = FAR_ERRORS[standard]?.[criterion];
+  return about ? (e.farErrors ?? []).filter((x) => about === "field" || verdict === "NA" || !x.exposed) : [];
+};
 /** The controls of a page this criterion is about, and that nothing exercised. */
 export const unexercised = (standard: StandardId, criterion: string, e: CollectionEntry): string[] =>
   (asksEachField(standard, criterion)

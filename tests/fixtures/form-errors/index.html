@@ -105,6 +105,38 @@ const CASES = {
       };
     },
   },
+  // Each field is checked as the user leaves it, and the answer stands far from it: at the top of the form,
+  // in a box outside the form, in a toast put at the end of the page, or as a toast for the pointer alone.
+  ...Object.fromEntries(["sommet", "dehors", "bulle", "bullepointeur", "bullealerte", "sommaire", "nommee"].map((where) => [where, {
+    main: `${where === "dehors" ? '<div id="encart" hidden></div>' : ""}${form("novalidate").replace('<div class="champ">', '<div id="resume"></div>$&')}`,
+    wire: () => {
+      const FAR = "Une information attendue est invalide";
+      const say = {
+        sommet: (bad) => { $("resume").textContent = bad ? FAR : ""; },
+        dehors: (bad) => { $("encart").textContent = FAR; $("encart").hidden = !bad; },
+        bulle: (bad) => { $("bulle")?.remove(); if (bad) document.body.insertAdjacentHTML("beforeend", `<div id="bulle"><p>${FAR}</p></div>`); },
+        bullealerte: (bad) => { $("bulle")?.remove(); if (bad) document.body.insertAdjacentHTML("beforeend", `<div id="bulle" role="alert">${FAR}</div>`); },
+        // A summary beside an error of the field itself, and one that names the field.
+        sommaire: (bad, id) => { clear(); $("resume").textContent = bad ? "Le formulaire contient une erreur" : ""; if (bad) explain(id, "À compléter"); },
+        nommee: (bad, id) => { $("resume").textContent = bad ? `Nom invalide` : ""; },
+      };
+      say.bullepointeur = say.bulle;
+      const listen = () => { for (const id of where === "nommee" ? ["nom"] : ["nom", "courriel"]) $(id).onblur = () => say[where](wrong().includes(id), id); };
+      if (where === "bullepointeur") $("courriel").onmousedown = listen; else listen();
+      onSubmit((ids) => { clear(); $("bulle")?.remove(); $("resume").textContent = ""; for (const id of ids) explain(id, id === "nom" ? "Le nom est obligatoire" : "Attendu : nom@exemple.fr"); });
+    },
+  }])),
+  // What comes at the same moment and is no error of the field.
+  ...Object.fromEntries(Object.entries({
+    bandeau: "Veuillez accepter les cookies pour continuer",
+    compteur: "1 champ rempli sur 3",
+    brouillon: "Brouillon enregistré",
+    annonce: "Une nouvelle version du site est disponible",
+    meteo: "Impossible de charger la météo",
+  }).map(([name, text]) => [name, {
+    main: form("novalidate"),
+    wire: () => { for (const id of ["nom", "courriel"]) $(id).onblur = () => { $("avis")?.remove(); document.body.insertAdjacentHTML("beforeend", `<div id="avis" ${name === "annonce" ? 'role="alert"' : ""}>${text}</div>`); }; },
+  }])),
   // A key heard by the page itself, with no control in focus.
   touche: {
     main: form("novalidate") + '<p id="etat" role="status"></p>',
