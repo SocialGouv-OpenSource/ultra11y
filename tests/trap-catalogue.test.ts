@@ -269,6 +269,19 @@ describe("the comparator", () => {
     ]);
   });
 
+  it("finds a ruled-out test wherever it is charged, whatever the cutting and the order of the findings", async () => {
+    const trap = "3.2-regular-text-fails-one-test";
+    const charged = (refs: string[][]) =>
+      outcomes((out) => {
+        const o = out["cases/page-4"]!["3.2"]!;
+        const own = o.findings.find((f) => f.message === catalogue.traps.find((t) => t.id === trap)!.reason);
+        o.findings = [...o.findings.filter((f) => f !== own), ...refs.map((tests) => ({ ...own!, tests }))];
+      }).then((all) => all.filter((r) => r.trap === trap).map((r) => [r.outcome, r.detail]));
+    for (const refs of [[["3.2.1", "3.2.2"]], [["3.2.1"], ["3.2.2"]], [["3.2.2"], ["3.2.1"]]])
+      expect(await charged(refs), JSON.stringify(refs)).toEqual([["wrong-attribution", "also charged under 3.2.2"]]);
+    expect(await charged([["3.2.1"]])).toEqual([["defect-found", undefined]]);
+  });
+
   it("reads what a component keeps in its root as its host, the only part the document shows", async () => {
     const results = await outcomes((out) => {
       const { findings } = out["cases/page-6"]!["10.7"]!;

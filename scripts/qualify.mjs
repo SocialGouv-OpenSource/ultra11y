@@ -22,7 +22,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { differences, evaluateRuns, loadRun, loadTruth, measure, mistakes, QUALIFICATION_PASSES } from "./judgment-eval.mjs";
+import { differences, evaluateRuns, loadRun, loadTruth, measure, mistakes, QUALIFICATION_PASSES, repeatedSessions, REPEATED_SESSION, sessionOf } from "./judgment-eval.mjs";
 import { configOf, digest, FROZEN, NOT_EXPOSED, ownersOf, planRun, promptsOf, replayJudge, runPass, scrub, STAGES } from "./judgment-run.mjs";
 import { record as recordReference } from "./record-rgaa-golden.mjs";
 import { hashCorpus, integrityIssues, loadReference, REFERENCE_DIR } from "./reference-corpus.mjs";
@@ -329,6 +329,12 @@ const REPEATED = 2;
 /** What has to be the same for two campaigns to be compared. The engine, the pack, the skill and the
  *  prompts are what is under test; everything else that differs forbids a conclusion. */
 const SAME = /^(evidence\.(?!revision)|harness\.|parameters\.|phases\.)/;
+/** Which of these conditions moved between two campaigns, over the units of the second. */
+function conditions({ config }, now) {
+  const { evidence } = config;
+  const units = own(evidence.units, Object.keys(now.config.evidence.units));
+  return differences({ ...config, evidence: { ...evidence, units } }, now.config).map((d) => d.field).filter((f) => SAME.test(f));
+}
 const kinds = (names) => countOf([names.map((n) => split(n)[0])]);
 
 /** The models that answered without being the one asked, nor one of the names `configuration` declares
@@ -336,7 +342,7 @@ const kinds = (names) => countOf([names.map((n) => split(n)[0])]);
 const otherModels = ({ config: { harness }, declared }) => (harness.reportedModels ?? []).filter((m) => m !== NOT_EXPOSED && ![harness.model, ...(declared?.reportedAs ?? [])].includes(m));
 
 /** One run given twice is no second session. */
-const sessionsOf = ({ passes }) => new Set(passes.filter((p) => p.complete).map((p) => `${p.name} ${p.startedAt}`)).size;
+const sessionsOf = ({ passes }) => new Set(passes.filter((p) => p.complete).map(sessionOf)).size;
 
 /** The complete passes whose second reading is not whole: every batch answered, and answers the engine
  *  did not take. What such a pass leaves open is no mistake of the judgement. */
@@ -357,20 +363,19 @@ export function judgeCampaign(campaign, before) {
   const sessions = sessionsOf(now);
   if (sessions < QUALIFICATION_PASSES) block("passes", [`${sessions} complete and distinct of ${campaign.passes.length}`]);
   block("second-reading", unread(now));
-  // Its prompts, if it was read against the truth of this campaign.
-  const read = (u) => (before?.heldTo === now.heldTo ? before.config.prompts[u] : undefined);
-  const unheld = (u) => (!before ? "there is no reference" : read(u) ? "what it receives changed" : "no campaign read it against the current truth");
+  // Its prompts, if it was run under the conditions of this campaign and read against its truth.
+  const ran = before && !conditions(before, now).length;
+  const read = (u) => (ran && before.heldTo === now.heldTo ? before.config.prompts[u] : undefined);
+  const unheld = (u) => (!before ? "there is no reference" : read(u) ? "what it receives changed" : !ran || before.notRun?.includes(u) ? "no campaign ran it under this configuration" : "no campaign read it against the current truth");
   block("scope", Object.entries(now.omitted ?? {}).filter(([u, prompts]) => read(u) !== prompts).map(([u]) => `${u}: left out, and ${unheld(u)}`));
 
   const units = Object.keys(now.config.evidence.units);
-  const mine = (record) => Object.fromEntries(Object.entries(record).filter(([u]) => units.includes(u)));
   const notComparable = [
     ...now.differences.map((f) => `between the passes: ${f}`),
     ...otherModels(now).map((m) => `${now.config.harness.model} was asked, ${m} answered: declare it in \`configuration.reportedAs\` if it is the same model`),
   ];
   if (before) {
-    const evidence = { ...before.config.evidence, units: mine(before.config.evidence.units) };
-    notComparable.push(...differences({ ...before.config, evidence }, now.config).map((d) => d.field).filter((f) => SAME.test(f)));
+    notComparable.push(...conditions(before, now));
     if (before.heldTo !== now.heldTo) notComparable.push("the truth or the evaluator changed: read the outputs of the reference again (--reference)");
     notComparable.push(...before.differences.map((f) => `between the passes of the reference: ${f}`));
     if (sessionsOf(before) < QUALIFICATION_PASSES) notComparable.push(`the reference has fewer than ${QUALIFICATION_PASSES} complete and distinct passes`);
@@ -405,11 +410,14 @@ export function judgeCampaign(campaign, before) {
 }
 
 /** A campaign, and the units it left out as the previous one knew them: what is judged, and the next
- *  reference. Read against another truth, a unit keeps its mistakes and loses its prompts: the next
- *  campaign cannot leave it out again before it was read. */
+ *  reference. Read against another truth, or run under other conditions (the harness, the model, its
+ *  parameters, the evidence), a unit keeps its mistakes and loses its prompts: the next campaign
+ *  cannot leave it out again before it was read, or run. */
 function inherit(now, before, left = Object.keys(now.omitted ?? {})) {
   if (!left.length || !before) return now;
   const { prompts, evidence } = now.config;
+  const ran = !conditions(before, now).length;
+  const notRun = left.filter((u) => !ran || before.notRun?.includes(u));
   const pick = (record) => Object.fromEntries(Object.entries(record).filter(([u]) => left.includes(u)));
   const theirs = (record) => Object.fromEntries(Object.entries(record).filter(([n]) => left.includes(unitOf(n))));
   // An unjustified conformity counts in a pass cut short too.
@@ -419,7 +427,8 @@ function inherit(now, before, left = Object.keys(now.omitted ?? {})) {
   });
   return {
     ...now,
-    config: { ...now.config, prompts: { ...(before.heldTo === now.heldTo ? pick(before.config.prompts) : {}), ...prompts }, evidence: { ...evidence, units: { ...pick(before.config.evidence.units), ...evidence.units } } },
+    config: { ...now.config, prompts: { ...(ran && before.heldTo === now.heldTo ? pick(before.config.prompts) : {}), ...prompts }, evidence: { ...evidence, units: { ...pick(before.config.evidence.units), ...evidence.units } } },
+    ...(notRun.length ? { notRun } : {}),
     passes: [...now.passes, ...cut],
     mistakes: { ...theirs(before.mistakes), ...now.mistakes },
     introducedByJudge: { ...theirs(before.introducedByJudge), ...now.introducedByJudge },
@@ -502,6 +511,8 @@ export function assess(record, groups) {
     if (e.kind === "campaign") {
       const before = base()?.campaign;
       const again = e.campaign.reference;
+      const repeated = [e.campaign, again].flatMap((c) => (c ? repeatedSessions(c.passes) : []));
+      if (repeated.length) wrong(`${REPEATED_SESSION}: ${repeated.join(", ")}`);
       const moved = again && before && [...differences(before.config, again.config).map((d) => d.field), ...again.differences];
       if (again && (!before || ["engine.sha256", "standard.sha256", "skill.sha256"].some((f) => moved.includes(f)))) wrong("its reference runs are not of the last qualified engine");
       const reference = again && before ? readAgain(again, before) : before;
@@ -688,6 +699,9 @@ export async function campaignEntry({ root = REPO, record, runs, referenceRuns, 
     const stale = differences(here, config).map((d) => d.field).filter((f) => f !== "evidence.revision");
     if (stale.length) throw new Error(`${name} is not a run of this checkout: ${stale.join(", ")}`);
   }
+  // One pass cannot be held against itself either.
+  const repeated = repeatedSessions([...runs, ...(referenceRuns ?? [])].map((r) => r.manifest));
+  if (repeated.length) throw new Error(`${REPEATED_SESSION}: ${repeated.join(", ")}`);
   const facts = async (list) => campaignFacts(truth, list, list.map((r) => r.digest));
   const campaign = { raw, declared: record.configuration, ...(await facts(runs)) };
   const omitted = Object.keys(plans).filter((u) => !campaign.config.evidence.units[u]);

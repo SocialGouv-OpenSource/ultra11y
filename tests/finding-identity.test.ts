@@ -11,7 +11,7 @@ import { pruneRefuted } from "../src/refute.js";
 import { renderPackReportDocuments } from "../src/report.js";
 import { finalVerdicts, loadPack } from "../src/standards/index.js";
 import type { AuditResult, Finding } from "../src/types.js";
-import { type VerifyItem, applyVerdicts, buildWorklist, writeWorklist } from "../src/verify.js";
+import { type VerifyItem, applyVerdicts, buildWorklist, heldToClaims, writeWorklist } from "../src/verify.js";
 import { auditCaptures, wholeCapture, writeSnapshot } from "./complete-capture.js";
 import { fold } from "./mixed-audit.js";
 
@@ -84,6 +84,17 @@ describe("two findings on one element", () => {
     expect(r).toMatchObject({ ok: false, missing: 1 });
     expect(r.failures.map((f) => f.claim)).toEqual([VAGUE]);
     expect(applyVerdicts(said(expected, { [PICTURE]: "supported", [VAGUE]: "supported" }), expected).ok).toBe(true);
+  });
+
+  it("keep their own verdicts when a file is read against the claims, in whatever order", () => {
+    const expected = worklist();
+    const answers = said(expected, { [VAGUE]: "refuted", [PICTURE]: "supported" });
+    for (const file of [answers, [...answers].reverse()]) {
+      const held = heldToClaims(file, expected).filter((i) => i.criteriaId === "6.1");
+      for (const claim of [VAGUE, PICTURE]) expect(about(held, claim)).toMatchObject({ id: about(expected, claim).id, verdict: about(answers, claim).verdict });
+    }
+    // One that could be about either is put on neither.
+    expect(applyVerdicts(heldToClaims(legacy(answers), expected), expected).missing).toBe(2);
   });
 
   it("lose the refuted one, and the other stands with the criterion", () => {

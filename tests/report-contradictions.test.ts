@@ -14,7 +14,7 @@ import { renderHtmlDocument } from "../src/html.js";
 import { compositeDoc, indexDoc, pageDoc } from "../src/html-report.js";
 import { NEUTRAL_THEME } from "../src/theme.js";
 import { pageFindings, pagesForStandard, renderPageDocument, renderPagesDocument } from "../src/pages-report.js";
-import { derivePages, pagesOf } from "../src/pages.js";
+import { derivePages, pagesOf, pageView } from "../src/pages.js";
 import { prdUnits, renderPrdDoc } from "../src/prd.js";
 import { pruneRefuted } from "../src/refute.js";
 import { renderPackReport, renderReport } from "../src/report.js";
@@ -159,9 +159,21 @@ describe("a non-conformity of global scope", () => {
     }
   });
 
-  it.each(ALL_GRAINS)("reaches a ticket at the %s grain, once", (grain) => {
-    const { tickets } = buildTickets(withGlobal(), { grain, standard: "rgaa", lang: "en" });
-    expect(tickets.filter((t) => t.body.includes("Only one navigation system")).length).toBe(1);
+  it.each(ALL_GRAINS)("reaches a ticket at the %s grain, once, whether or not it names its test", (grain) => {
+    const ruledWhole = withGlobal();
+    ruling(ruledWhole, "12.1").siteWide = "12.1.1";
+    for (const r of [withGlobal(), ruledWhole]) {
+      const { tickets } = buildTickets(r, { grain, standard: "rgaa", lang: "en" });
+      expect(tickets.filter((t) => t.body.includes("Only one navigation system")).length).toBe(1);
+      // …and the page that fails for a reason of its own keeps its ticket.
+      expect(tickets.some((t) => "pageId" in t.scope && t.scope.pageId === "accueil")).toBe(grain.startsWith("page"));
+    }
+  });
+
+  it("leaves each page its verdict, which fails there too", () => {
+    const r = withGlobal();
+    ruling(r, "12.1").siteWide = "12.1.1";
+    for (const p of derivePages(r, pagesOf(r))) expect(finalVerdicts(pageView(r, p), "rgaa", p.id).find((v) => v.id === "12.1")!.status).toBe("NC");
   });
 
   it("reaches the PRD", () => {
@@ -446,6 +458,7 @@ describe("check refuses a document that contradicts itself", () => {
           }
         }
     }
+    // Some two hundred whole reports, each read again: a second here, several on a loaded runner.
   }, 30_000);
 
   it("tells two captures of one page apart, and refuses a sheet of no page of the audit", () => {

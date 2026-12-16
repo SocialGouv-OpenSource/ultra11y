@@ -12,7 +12,16 @@ import { answeredBy } from "./human-overlay.js";
 import type { AuditResult, DecidedBy, Lang } from "./types.js";
 import { automatability, hasSC } from "./wcag.js";
 import { type StandardId, type StandardPack, CORE, criterionCoverage, isCore, loadPack, hasId, idCaptureSource, finalVerdicts } from "./standards/index.js";
-import { buildWorklist, applyVerdicts, type VerifyItem, verifyGroundingInputs } from "./verify.js";
+import {
+  applyVerdicts,
+  buildConformityWorklist,
+  buildWorklist,
+  conformityClaimsFromAudit,
+  heldToClaims,
+  type VerifyItem,
+  verifyGroundingInputs,
+} from "./verify.js";
+import { annexIssues } from "./report.js";
 import { groundItems } from "./grounding.js";
 import { isPagesReport, pageCriterionRows } from "./pages-report.js";
 import { conformityStatus } from "./conformity.js";
@@ -260,6 +269,8 @@ export function checkReport(text: string, standard: StandardId = "wcag", lang: L
   // 7. consistency: what the document says twice, it says once. A grid status, a section title, a
   // counter and the details under it are four readings of one verdict (src/consistency.ts).
   issues.push(...consistencyIssues(text, standard, lang, opts.audit));
+  // …and its annex is its own: another report's may say the same counts of other elements.
+  if (!html) issues.push(...annexIssues(md, lang));
 
   return { ok: issues.length === 0, issues };
 }
@@ -303,6 +314,8 @@ export interface SemanticOptions {
   lang?: Lang;
   /** Base dir for resolving the citations' relative file paths (default: cwd). */
   cwd?: string;
+  /** The audit the report comes from: what its claimed conformities cite is read there. */
+  audit?: AuditResult;
 }
 
 export interface SemanticResult {
@@ -340,6 +353,8 @@ export function checkSemantic(md: string, opts: SemanticOptions): SemanticResult
 
   const issues: string[] = [];
   const expected = buildWorklist(md, standard, Number.POSITIVE_INFINITY);
+  const conformities = opts.audit ? conformityClaimsFromAudit(opts.audit, standard) : [];
+  items = heldToClaims(items, [...expected, ...buildConformityWorklist(conformities, 0, Number.POSITIVE_INFINITY)]);
   const gate = applyVerdicts(items, expected);
   if (!gate.ok) issues.push(s.semanticGate(gate.failures.length, gate.total));
 
@@ -435,6 +450,9 @@ const NAMING_COLUMN = /^(?:Pages?|Parcours|Journey|Étape|Step|Action|Remarque|N
 const LOCATING_COLUMN = /^(?:Emplacement|Location|Preuves|Evidence)$/;
 const FOUND_COLUMN = /^(?:Constat|Finding|Constat retiré|Withdrawn finding|Motif|Reason)$/;
 
+/** A row that opens on a criterion is about it: « niveau » is then its title's word. */
+const CRITERION_CELL = /^(?:\p{L}+ )?\d+(?:\.\d+)+(?= )/u;
+
 /** The headings that are a page's name, by line: the one its marker follows, and the title of a
  *  document about that page alone. An HTML sheet has no other heading for the name: there the marker
  *  opens the document, and the title is the page's. */
@@ -502,7 +520,7 @@ function conformityClaims(md: string, pack: StandardPack | null): { text: string
         rateColumns = new Set(cells.flatMap((c, n) => (RATE_WORD.test(c) ? [n] : [])));
         quotedColumns = new Set(cells.flatMap((c, n) => (NAMING_COLUMN.test(c) || (located && FOUND_COLUMN.test(c)) ? [n] : [])));
       }
-      const rateRow = /^\*\*/.test(cells[0]!) && RATE_WORD.test(cells[0]!);
+      const rateRow = RATE_WORD.test(cells[0]!) && !quotedColumns.has(0) && !CRITERION_CELL.test(cells[0]!);
       claimed = cells.some((c, n) => {
         if (quotedColumns.has(n)) return false;
         if (RATIO.test(c)) return true;
@@ -513,7 +531,8 @@ function conformityClaims(md: string, pack: StandardPack | null): { text: string
       // « - **Label** : value », « **Label : value** », « ## Label : value », « > Label : value ».
       const labelled = /^(?:>|#{1,6})?\s*(\*{0,2}[^*:]{1,120}\*{0,2})\s*:(.*)$/.exec(text);
       const bold = [...text.matchAll(/\*\*([^*]+)\*\*/g)].some((b) => opensWith(b[1]!, reachedLevel));
-      const prose = /^[\p{L}\d]/u.test(text);
+      // A heading of its own is read as a sentence is.
+      const prose = /^(?:#{1,6}\s|[\p{L}\d])/u.test(text);
       claimed =
         RATIO.test(text) ||
         bold ||

@@ -835,10 +835,15 @@ export function pruneLedger(
   const reopened = new Set(reopenedCriteria);
   const cleared = new Set(clearedConformities);
   const withdrawn = new Map<string, VerifyItem[]>();
+  const siteWide = new Set<string>();
   const placeOf = (f: { file: string; line: number; selector?: string }) => `${identityFile(f.file, root)}|${f.line}|${(f.selector ?? "").trim()}`;
   for (const item of items) {
     if ((item.verdict ?? "").trim().toLowerCase() !== "refuted" && (item.verdict ?? "").trim().toLowerCase() !== "unsupported") continue;
     if (item.kind === "c") continue;
+    if (item.siteWide) {
+      siteWide.add(item.criteriaId);
+      continue;
+    }
     withdrawn.set(item.criteriaId, [...(withdrawn.get(item.criteriaId) ?? []), item]);
   }
 
@@ -855,7 +860,8 @@ export function pruneLedger(
       : cleared.has(id)
         ? [{ criterion: id, verdict: "C", tests: [], cause: "refuted" }]
         : [];
-    if (entry.decidedBy === "human" || (!back && !about.length && !claims.length)) {
+    const siteGone = !!entry.siteWide && siteWide.has(id);
+    if (entry.decidedBy === "human" || (!back && !about.length && !claims.length && !siteGone)) {
       entries.push(entry);
       continue;
     }
@@ -875,13 +881,15 @@ export function pruneLedger(
     const left = withdrawFromPages(entry.pages, about, refuted, releasedRefs(lost, findings ?? []));
     removedFindings += lost.length + left.removedFindings;
     // An NC with no finding left must not replay, unless a page's own failure still stands: the
-    // run-wide verdict then rests on it, as the audit's does.
-    if (entry.verdict === "NC" && lost.length && !findings?.length) findings = pageFailures(left.pages, nameOf);
-    const open = entry.verdict === "NC" ? back || (lost.length > 0 && !findings?.length) : back || about.length > 0;
+    // run-wide verdict then rests on it, as the audit's does. What is missing from the whole site still is.
+    const emptied = (lost.length > 0 || siteGone) && (!entry.siteWide || siteGone);
+    if (entry.verdict === "NC" && emptied && !findings?.length) findings = pageFailures(left.pages, nameOf);
+    const open = entry.verdict === "NC" ? back || (emptied && !findings?.length) : back || about.length > 0;
     const refusals = [...(entry.refusals ?? []), ...left.refusals];
     const kept = { ...(left.pages ? { pages: left.pages } : {}), ...(refusals.length ? { refusals } : {}) };
     const { pages: _pages, refusals: _refusals, ...own } = entry;
     if (!open) {
+      if (siteGone) for (const said of ["siteWide", "justification", "citations"] as const) delete own[said];
       entries.push({ ...own, ...(findings ? { findings } : {}), ...kept });
       continue;
     }

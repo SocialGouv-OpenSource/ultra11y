@@ -230,10 +230,14 @@ export function buildTickets(result: AuditResult, opts: GrainOptions): TicketPla
   const derived = derivePages(result, scope);
   const orphans = unattributedFindings(result);
   const tickets: Ticket[] = [];
+  const all = prdUnits(result, standard, lang);
+  // One defect of the whole site is one ticket, the unattributed one below: every page fails for it,
+  // and none of them is where it is fixed.
+  const siteWide = new Set(all.filter((u) => u.global).map((u) => u.criteriaId));
 
   for (const page of derived) {
     const view = pageView(result, page);
-    const units = prdUnits(view, standard, lang, page.id);
+    const units = prdUnits(view, standard, lang, page.id).filter((u) => !(u.global && siteWide.has(u.criteriaId)));
     if (!units.length) continue;
     const warning = pageBasisWarning(page.basis, lang);
     const preamble = pagePreamble(page, lang, warning);
@@ -270,7 +274,6 @@ export function buildTickets(result: AuditResult, opts: GrainOptions): TicketPla
   // hide non-conformities; spreading them across pages would invent them. Both grains emit
   // it, so the orphan backlog is never a casualty of the chosen granularity.
   const resolver = pageResolver(result);
-  const all = prdUnits(result, standard, lang);
   const unclaimed = [...narrowUnits(all, (f) => !resolver.pageOf(f)), ...all.filter((u) => u.global)];
   if (unclaimed.length) tickets.push(unattributedTicket(unclaimed));
 

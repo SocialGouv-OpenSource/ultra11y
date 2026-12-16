@@ -10,6 +10,7 @@ import { coverageFor, criterionMeasuredOn, unionCoverage } from "../coverage.js"
 import type {
   AuditResult,
   Auditor,
+  CriterionCitation,
   CriterionResult,
   DecidedBy,
   DefectProof,
@@ -70,7 +71,14 @@ export interface PackCriterionResult {
   /** Conforming because nothing of its kind is in scope, not because anything was verified.
    *  Mirrors CriterionResult.inapplicable — see INAPPLICABLE_STATUS. */
   inapplicable?: boolean;
+  /** The test a non-conformity of the whole site fails, and where what is missing was looked for. */
+  siteWide?: string;
+  citations?: CriterionCitation[];
 }
+
+/** A non-conformity of the whole site, as it was ruled: no finding carries it. */
+const ruledSiteWide = (c: { status: string; siteWide?: string; citations?: CriterionCitation[] }): Pick<PackCriterionResult, "siteWide" | "citations"> =>
+  c.status === "NC" && c.siteWide ? { siteWide: c.siteWide, ...(c.citations?.length ? { citations: c.citations } : {}) } : {};
 
 /** Whether subject harvesting only PROVISIONALLY closed a judgment criterion.
  *
@@ -561,6 +569,7 @@ export function derivePackResults(audit: AuditResult, packKey: string, pageId?: 
         findings: decided.status === "NC" && measured.status === "NC" ? withProof(decided.findings, measured.findings) : decided.findings,
         scs: pc.wcag,
         ...(decided.justification ? { justification: decided.justification } : {}),
+        ...ruledSiteWide(decided),
         ...refused,
         ...ruler(decided),
       };
@@ -660,6 +669,7 @@ function coreRows(audit: AuditResult): PackCriterionResult[] {
       ...(c.decidedBy ? { decidedBy: c.decidedBy } : {}),
       ...(c.auditor ? { auditor: c.auditor } : {}),
       ...(c.inapplicable ? { inapplicable: true } : {}),
+      ...ruledSiteWide(c),
     };
   });
   // A finding whose criterion the grid does not hold still says what it says: never dropped.

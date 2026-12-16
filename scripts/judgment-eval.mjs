@@ -460,6 +460,18 @@ export async function evaluateRun(truth, { manifest, units }) {
 
 // ---- several runs --------------------------------------------------------------------------
 
+/** One session of a judge: what a run is counted as, here and in scripts/qualify.mjs, wherever its
+ *  directory was copied. Takes the manifest of a run, or what a record keeps of a pass. */
+export const sessionOf = ({ name, startedAt }) => `${name} (${startedAt})`;
+
+/** The sessions a list holds more than once: they would agree with themselves, and repeat their own
+ *  mistakes. */
+export const repeatedSessions = (passes) => {
+  const all = passes.map(sessionOf);
+  return [...new Set(all.filter((s, i) => all.indexOf(s) < i))];
+};
+export const REPEATED_SESSION = "a session counts once, and is given more than once";
+
 const flat = (value, path = "") => (value !== null && typeof value === "object" && Object.keys(value).length ? Object.entries(value).flatMap(([k, v]) => flat(v, path ? `${path}.${k}` : k)) : [[path, JSON.stringify(value)]]);
 
 /** Why two runs cannot be compared: what differs in the evidence, or in the configuration. */
@@ -532,6 +544,8 @@ function repeats(runs) {
 }
 
 export async function evaluateRuns(truth, runs, { reference } = {}) {
+  const repeated = repeatedSessions([...runs, ...(reference ? [reference] : [])].map((r) => r.manifest));
+  if (repeated.length) throw new Error(`${REPEATED_SESSION}: ${repeated.join(", ")}`);
   const passes = [];
   for (const r of runs) passes.push(await evaluateRun(truth, r));
   const measured = passes.filter((p) => p.status === "measured");

@@ -25,7 +25,7 @@ import { readFileSync } from "node:fs";
 import type { SemanticResult } from "./check.js";
 import { reviewFindingId } from "./human-overlay.js";
 import { mdCode } from "./md.js";
-import { isWithdrawnOn, pruneRefuted } from "./refute.js";
+import { isWithdrawnOn, pruneRefuted, siteWideTest } from "./refute.js";
 import { type StandardId, derivePackResults, isCore } from "./standards/index.js";
 import type { AuditResult, Finding, Lang, VerdictRefusal } from "./types.js";
 import { applyVerdicts, buildConformityWorklist, buildWorklist, conformityClaimsFromAudit, matchClaims, type VerifyItem } from "./verify.js";
@@ -38,6 +38,8 @@ export interface TrialEntry {
   line: number;
   selector: string;
   claim: string;
+  /** The test of a non-conformity of the whole site: `file` is then the first place it was looked for. */
+  siteWide?: string;
   /** The page a conformity is claimed for, when it is not claimed for the run. */
   page?: string;
   verdict: string | null;
@@ -113,6 +115,7 @@ const entry = (it: VerifyItem): TrialEntry => ({
   line: it.line,
   selector: it.selector,
   claim: it.claim,
+  ...(it.siteWide === undefined ? {} : { siteWide: it.siteWide }),
   ...(it.page === undefined ? {} : { page: it.page }),
   verdict: typeof it.verdict === "string" ? it.verdict : null,
   note: typeof it.note === "string" ? it.note : "",
@@ -128,7 +131,7 @@ const emptyCounts = (): VerdictCounts => ({ supported: 0, partial: 0, refuted: 0
  *  tier proved (`derivePackResults`: an abstention never erases a measured NC). Reading the
  *  record alone is how a withdrawn claim on 10.7 was listed under « Retraits appliqués » while
  *  the engine's `dyn-focus-visible` NC still stood on the same element (#184). */
-function shownOf(audit: AuditResult, standard: StandardId, id: string): { status?: string; findings: Finding[] } | undefined {
+function shownOf(audit: AuditResult, standard: StandardId, id: string): { status?: string; siteWide?: string; findings: Finding[] } | undefined {
   if (!isCore(standard)) {
     try {
       return derivePackResults(audit, standard).find((c) => c.id === id);
@@ -156,6 +159,7 @@ function withdrawalLanded(pruned: AuditResult, standard: StandardId, it: VerifyI
     );
     return !standing && (!rec || (rec.status !== "C" && rec.status !== "NA"));
   }
+  if (it.siteWide) return siteWideTest(rec && { ...rec, id: it.criteriaId }) !== it.siteWide;
   return !rec?.findings.some((f) => !f.advisory && isClaimed(it, f));
 }
 
@@ -164,7 +168,7 @@ function withdrawalLanded(pruned: AuditResult, standard: StandardId, it: VerifyI
  *  contested engine decision, exactly like a refuted NC on an engine-ruled criterion, and never a
  *  withdrawal applied. */
 function engineStillCarries(afterPrune: AuditResult, standard: StandardId, it: VerifyItem): boolean {
-  if (it.kind === "c") return false;
+  if (it.kind === "c" || it.siteWide) return false;
   const rec = shownOf(afterPrune, standard, it.criteriaId);
   const k = anchorOf(it);
   return !!rec?.findings.some((f) => !f.advisory && !f.ruleId.startsWith("agent:") && findingAnchor(f) === k);
@@ -300,6 +304,7 @@ const T = {
       `Application des verdicts (\`verify --apply … --prune\`) : ${a.ok ? "acceptée" : "refusée (verdicts non statués, invalides ou absents)"}${a.pruned ? "" : " — non constatée : aucun audit élagué fourni"}.`,
     gateLine: (g: TrialSummary["gate"]) =>
       `Gate sémantique (\`check --semantic\` sur ce rapport et ces verdicts) : ${g.ok ? "**vert**" : `**en échec** (${g.failed} problème(s))`}.`,
+    siteWide: "ensemble du site",
     none: "Aucun.",
     verdict: "verdict :",
     note: "note :",
@@ -346,6 +351,7 @@ const T = {
       `Verdict application (\`verify --apply … --prune\`): ${a.ok ? "accepted" : "refused (blank, invalid or missing verdicts)"}${a.pruned ? "" : " — not shown: no pruned audit given"}.`,
     gateLine: (g: TrialSummary["gate"]) =>
       `Semantic gate (\`check --semantic\` on this report and these verdicts): ${g.ok ? "**green**" : `**failing** (${g.failed} issue(s))`}.`,
+    siteWide: "the whole site",
     none: "None.",
     verdict: "verdict:",
     note: "note:",
@@ -361,7 +367,7 @@ export function formatTrialSummary(s: TrialSummary, lang: Lang = "en"): string {
   if (s.untried.length) why.push(t.whyUntried(s.untried.length));
   if (s.foreign.length) why.push(t.whyForeign(s.foreign.length));
   const line = (e: TrialEntry): string =>
-    `- **${e.criteriaId}** (${e.kind === "c" ? "C" : "NC"}${e.page === undefined ? "" : `, page ${mdCode(e.page)}`}) ${e.file ? `\`${e.file}:${e.line}\`${e.selector ? ` (\`${e.selector}\`)` : ""} ` : ""}— ${e.claim.replace(/\s+/g, " ").trim()} — ${t.verdict} ${e.verdict ?? "∅"}${e.note.trim() ? ` — ${t.note} ${e.note.trim()}` : ""}`;
+    `- **${e.criteriaId}** (${e.kind === "c" ? "C" : "NC"}${e.page === undefined ? "" : `, page ${mdCode(e.page)}`}) ${e.siteWide ? `${t.siteWide} (${mdCode(e.siteWide)}) ` : e.file ? `\`${e.file}:${e.line}\`${e.selector ? ` (\`${e.selector}\`)` : ""} ` : ""}— ${e.claim.replace(/\s+/g, " ").trim()} — ${t.verdict} ${e.verdict ?? "∅"}${e.note.trim() ? ` — ${t.note} ${e.note.trim()}` : ""}`;
   const list = (xs: TrialEntry[]): string => (xs.length ? `${t.distinct(ids(xs).length)}.\n\n${xs.map(line).join("\n")}` : t.none);
   const row = (label: string, c: VerdictCounts): string =>
     `| ${label} | ${c.supported} | ${c.partial} | ${c.refuted} | ${c.unsupported} | ${c.unadjudicated} | ${c.invalid} | ${c.missing} |`;

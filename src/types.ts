@@ -1975,6 +1975,8 @@ export interface WithdrawnFinding {
   finding: Finding;
   outcome: "refuted" | "unsupported";
   note?: string;
+  /** It spoke of the whole site, and `finding` only says where it was looked for first: its test. */
+  siteWide?: string;
 }
 
 // ---- optional dynamic tier (axe-core in a headless browser): a host/target

@@ -5,7 +5,7 @@
 // units feed optional GitHub issue creation (see gh.ts).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AuditResult, Finding, Lang, Severity } from "./types.js";
+import type { AuditResult, CriterionCitation, Finding, Lang, Severity } from "./types.js";
 import { conformityStatus, conformityText, runTally } from "./conformity.js";
 import { pageCounts, pagesOf, samplePages } from "./pages.js";
 import { mdCode, mdText } from "./md.js";
@@ -118,8 +118,9 @@ export interface PrdUnit {
   // (absent ⇒ normative) — `prdUnits` always sets it; hand-built units may omit it.
   advisory?: boolean;
   /** A non-conformity with no located occurrence: why it was ruled, and over how many pages. A
-   *  renderer states both, where a count would say « 0 occurrence » (#244). */
-  global?: { justification?: string; pages: number; onePage?: true };
+   *  renderer states both, where a count would say « 0 occurrence » (#244). `test` and `citations`:
+   *  the test it fails, and where what is missing was looked for, when they were recorded. */
+  global?: { justification?: string; pages: number; onePage?: true; test?: string; citations?: CriterionCitation[] };
 }
 
 const mostSevere = (fs: Finding[]): Severity => [...fs].sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity])[0]?.severity ?? "mineur";
@@ -154,6 +155,8 @@ export function prdUnits(r: AuditResult, standard: StandardId = "wcag", lang: La
                 ...(v.justification?.trim() ? { justification: v.justification.trim() } : {}),
                 pages: samplePages(pagesOf(r)).length,
                 ...(pageId ? { onePage: true as const } : {}),
+                ...(v.siteWide ? { test: v.siteWide } : {}),
+                ...(v.citations?.length ? { citations: v.citations } : {}),
               },
             }
           : {}),

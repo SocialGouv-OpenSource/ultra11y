@@ -458,7 +458,8 @@ function lociOf(audit: AuditResult, standard: StandardId, only?: Pick<PageResult
 /** What was proposed before a refusal, a withdrawal or a missing confirmation left it open. */
 function firstVerdict(audit: AuditResult, standard: StandardId, v: FinalVerdict | undefined, id: string, page?: string): CellVerdict {
   const withdrawn = (audit.withdrawn ?? []).some(
-    ({ finding: f }) => f.criteriaId === id && !f.advisory && (page === undefined || (f.page ?? snapshotPageId(f.file)) === page),
+    ({ finding: f, siteWide }) =>
+      f.criteriaId === id && !f.advisory && (page === undefined || siteWide !== undefined || (f.page ?? snapshotPageId(f.file)) === page),
   );
   if (withdrawn) return { status: "NC", by: "agent" };
   if (!v) return { status: "manual" };

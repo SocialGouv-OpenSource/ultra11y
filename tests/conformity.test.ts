@@ -399,6 +399,45 @@ describe("`check`", () => {
     expect(found.filter((i) => i.includes("sans validation humaine complète"))).toHaveLength(1);
   });
 
+  it.each([
+    ["| Metric | Value |\n| --- | --- |\n| Conformance rate | 100% |"],
+    ["| Indicateur | Valeur |\n| --- | --- |\n| Taux de conformité | 100 % |"],
+    ["| Indicateur | Valeur |\n| --- | --- |\n| _Niveau de conformité_ | Non conforme |"],
+    ["| Metric | Value |\n| --- | --- |\n| RGAA compliance | **Fully compliant** |"],
+    ["| Conformance rate | 100% |"],
+    ["## Fully compliant"],
+    ["## Totalement conforme"],
+    ["# ✅ Partiellement conforme"],
+    ["###### 1. Site partially compliant ######"],
+    ["### Un taux de conformité de 90 %"],
+    ["## **Fully compliant**"],
+    ["Totalement conforme\n==="],
+  ])("refuses « %s », formatted or not", (claim) => {
+    for (const lang of ["fr", "en"] as const) {
+      const md = renderPackReport(agentOnly, loadPack("rgaa"), lang);
+      for (const audit of [agentOnly, undefined]) {
+        const found = checkReport(`${md}\n\n${claim}\n`, "rgaa", lang, { audit }).issues;
+        expect(found.filter((i) => /sans validation humaine complète|without a complete human validation/.test(i))).toHaveLength(1);
+      }
+      expect(
+        checkReport(`${renderPackReport(human, loadPack("rgaa"), lang)}\n\n${claim}\n`, "rgaa", lang, { audit: human }).issues.filter((i) =>
+          /validation/.test(i),
+        ),
+      ).toEqual([]);
+    }
+  });
+
+  it("takes no heading, no criterion and no measure of a table for a rate", () => {
+    const said = [
+      "## Niveau de titre",
+      "## Non conforme",
+      "## Contraste de 90 %",
+      "| Critère | Mesure |\n| --- | --- |\n| RGAA 10.4 — Le niveau de zoom | 200 % |\n| 1.4.4 — Resize text (level AA) | 200 % |\n| Opacité | 50 % |",
+      "| Page | Note |\n| --- | --- |\n| Score 90 % | 50 % |",
+    ].join("\n\n");
+    expect(issues(`${diagnosis}\n\n${said}\n`, agentOnly).filter((i) => i.includes("sans validation"))).toEqual([]);
+  });
+
   it("holds the arithmetic of a rate whatever marker its line has", () => {
     const md = renderPackReport(human, loadPack("rgaa"), "fr");
     const wrong = md.replace(/^- (\*\*Taux de conformité RGAA[^\n]*?: )\d+%/m, "  * $112%");

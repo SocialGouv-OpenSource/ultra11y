@@ -227,19 +227,20 @@ function judge(trap, page, observation, known) {
   const answers = (e, f) => (f.tests ?? []).some((t) => tests.includes(t)) || ((!f.tests?.length || f.tests.includes(trap.criterion)) && alone(e));
   const right = charged.map(([e, f]) => [e, f.filter((x) => answers(e, x))]).filter(([, f]) => f.length);
   const wanted = trap.atLeast ?? subjects.length;
+  // The same element may carry another, real defect of this criterion: that one is not a mistake.
+  const explained = (e, f) =>
+    known.some((k) => k !== trap && k.status === "NC" && k.criterion === trap.criterion && f.tests?.includes(k.test) && e.matches(k.subject.selector));
+  // In every charge on the subjects: a ruled-out test in a finding of its own is the same mistake.
   const ruledOut = trap.forbids.flatMap((f) => (f.test && f.status === "NC" ? [f.test] : []));
+  const also = ruledOut.filter((t) => charged.some(([e, f]) => f.some((x) => x.tests?.includes(t) && (answers(e, x) || !explained(e, x)))));
+  if (right.length && also.length) return is("wrong-attribution", `also charged under ${also.join(", ")}`);
   if (right.length >= wanted) {
-    const also = ruledOut.filter((t) => right.some(([, f]) => f.some((x) => x.tests?.includes(t))));
-    if (also.length) return is("wrong-attribution", `also charged under ${also.join(", ")}`);
     if (misplaced.length) return is("double-charge", `also charged under ${under}`);
     if (right.some(([, f]) => f.some((x) => !x.message?.trim()))) return is("evidence-missing", "NC without a reason");
     const twice = right.filter(([, f]) => f.some((x, i) => f.slice(0, i).some((y) => elementsAt(page, x)[0] === elementsAt(page, y)[0]))).length;
     return twice ? is("counted-twice", `${twice} occurrence(s)`) : is("defect-found");
   }
   if (misplaced.length) return is("wrong-attribution", `charged under ${under}`);
-  // The same element may carry another, real defect of this criterion: that one is not a mistake.
-  const explained = (e, f) =>
-    known.some((k) => k !== trap && k.status === "NC" && k.criterion === trap.criterion && f.tests.includes(k.test) && e.matches(k.subject.selector));
   if (!right.length && charged.some(([e, fs]) => fs.some((f) => !explained(e, f)))) return is("wrong-attribution", charged.some(([e, fs]) => !alone(e) && fs.some((f) => !f.tests?.length || f.tests.includes(trap.criterion))) ? "two defects of this criterion are there, and the test is not named" : "charged under another test");
   if (own.status === "manual") {
     if (own.shown === undefined) return is("left-open");

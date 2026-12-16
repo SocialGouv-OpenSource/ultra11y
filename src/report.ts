@@ -4,6 +4,7 @@
 // WCAG-keyed result. Both keep the honest structure: per-guideline/theme synthesis,
 // non-conformities, conforming + not-applicable lists, and the manual worklist
 // (never silently C).
+import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import type {
@@ -1563,6 +1564,51 @@ function annexMarker(file: string): string {
   return `<!-- ultra11y:annex ${file} -->`;
 }
 
+/** What ties a report to its annex: two annexes may share their name and every count. */
+const annexSeal = (file: string, annex: string): string => `<!-- ultra11y:sealed-annex ${file} ${annexDigest(annex)} -->`;
+/** Over the text alone: a checkout that rewrites the line ends, or an editor the last one, changes nothing. */
+const annexDigest = (annex: string): string =>
+  createHash("sha256")
+    .update(
+      annex
+        .replace(/^\uFEFF/, "")
+        .replace(/\r\n?/g, "\n")
+        .trim(),
+    )
+    .digest("hex");
+
+const SEALED = {
+  fr: {
+    none: (file: string) =>
+      `Annexe technique invérifiable : ce rapport ne porte pas l'empreinte de son annexe (il date d'une version qui ne l'écrivait pas, ou elle a été retirée), et rien ne prouve que ${file} soit la sienne. Régénérez les deux avec \`ultra11y report\`.`,
+    other: (file: string) =>
+      `L'annexe technique ${file} n'est pas celle avec laquelle ce rapport a été écrit : celle d'un autre rapport, ou modifiée depuis. Régénérez les deux avec \`ultra11y report\`.`,
+  },
+  en: {
+    none: (file: string) =>
+      `Technical annex not verifiable: this report carries no digest of its annex (it was written by a version that wrote none, or it was taken out), and nothing proves that ${file} is its own. Re-run \`ultra11y report\`, which writes both.`,
+    other: (file: string) =>
+      `The technical annex ${file} is not the one this report was written with: another report's, or changed since. Re-run \`ultra11y report\`, which writes both.`,
+  },
+} as const;
+
+/** Where each joined annex opens: its marker, on a line of its own. */
+const annexMarks = (md: string): RegExpMatchArray[] => [...md.matchAll(/^\uFEFF?<!-- ultra11y:annex (\S+) -->[ \t]*\r?$/gm)];
+
+/** Is each annex joined to `md` the one its report was written with? One sentence per annex that is
+ *  not, or that nothing allows to say it of. */
+export function annexIssues(md: string, lang: Lang): string[] {
+  const marks = annexMarks(md);
+  // Only the report says what its annex is: a digest read further down is the annex's own word.
+  const report = md.slice(0, marks[0]?.index);
+  return marks.flatMap((mark, i) => {
+    const file = mark[1]!;
+    const said = [...report.matchAll(/^<!-- ultra11y:sealed-annex (\S+) ([0-9a-f]{64}) -->/gm)].find((s) => s[1] === file)?.[2];
+    if (!said) return [SEALED[lang].none(file)];
+    return said === annexDigest(md.slice(mark.index, marks[i + 1]?.index)) ? [] : [SEALED[lang].other(file)];
+  });
+}
+
 /** An annex link, as the report writes it: a bare file name beside the report, nothing else. */
 const ANNEX_LINK = /\]\(<?((?:annexe-technique|technical-annex)-[A-Za-z0-9._-]+\.md)>?\)/g;
 /** The annexes a report links to, by file name. */
@@ -1581,12 +1627,14 @@ export function joinReportDocuments(report: string, annex: string): string {
  *  FAILS CLOSED. A report whose annex is missing has lost the evidence its non-conformities are
  *  verified against: returning the report alone would give `verify` an empty worklist and let
  *  `check` pass a document nobody can audit. So has one whose annex is empty, or another report's:
- *  an annex opens with the marker of its own name. Only bare `annexe-technique-*.md` /
+ *  an annex opens with the marker of its own name, and is the text the report holds the digest of,
+ *  whether it was joined here or before. Only bare `annexe-technique-*.md` /
  *  `technical-annex-*.md` names beside the report are followed — never a path. */
-export function withReportAnnexes(md: string, reportPath: string, read: (path: string) => string): string {
+export function withReportAnnexes(md: string, reportPath: string, read: (path: string) => string, lang: Lang = "en"): string {
   let out = md;
+  const joined = new Set(annexMarks(md).map((m) => m[1]));
   for (const name of linkedAnnexes(md)) {
-    if (md.includes(annexMarker(name))) continue; // already joined
+    if (joined.has(name)) continue;
     const path = join(dirname(reportPath), name);
     let annex: string;
     try {
@@ -1594,12 +1642,19 @@ export function withReportAnnexes(md: string, reportPath: string, read: (path: s
     } catch {
       throw new Error(`technical annex not found: ${path} (linked from ${reportPath}) — re-run \`ultra11y report\`, which writes both files.`);
     }
-    if (!annex.trimStart().startsWith(annexMarker(name)))
+    if (
+      !annex
+        .replace(/^\uFEFF/, "")
+        .trimStart()
+        .startsWith(annexMarker(name))
+    )
       throw new Error(
         `not the technical annex of this report: ${path} (linked from ${reportPath}) is ${annex.trim() ? "another document" : "empty"} — re-run \`ultra11y report\`, which writes both files.`,
       );
     out = joinReportDocuments(out, annex);
   }
+  const [issue] = annexIssues(out, lang);
+  if (issue) throw new Error(`${reportPath}: ${issue}`);
   return out;
 }
 
@@ -1912,6 +1967,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   if (r.scope.collection && r.scope.collection.status !== "complete")
     out.push(...collectionLines(r.scope.collection, lang, 5).map((l, i) => (i ? `> ${l.trim()}` : `> ⚠️ ${l}\n>`)), "");
   out.push(`> ${aidNotice(lang)}`, "", `> ${s.annexPointer(annexFile)}`, "");
+  const sealAt = out.length; // its digest, once the annex is written
 
   // The report opens on the summary — the level and what to fix — so the index comes right
   // after it, never before. Optional sections are left out when this run has none, so every
@@ -2308,7 +2364,9 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   // M. every decision a named human took of it, the replaced ones included (#271).
   ax.push(...humanReviewAnnex(r, opts.standard, lang));
 
-  return { report: out.join("\n"), annex: ax.join("\n"), reportFile, annexFile, record };
+  const annex = ax.join("\n");
+  out.splice(sealAt, 0, annexSeal(annexFile, annex), "");
+  return { report: out.join("\n"), annex, reportFile, annexFile, record };
 }
 
 /** The annex's history of withdrawn findings (#244). Worklist-inert: table rows, no checkbox. */
@@ -2316,9 +2374,9 @@ function renderRetired(retired: RetiredFinding[], lang: Lang): string[] {
   if (!retired.length) return [];
   const s = L[lang];
   const out = ["", `## ${s.annexRetiredTitle}`, "", `> ${s.retiredNote}`, "", s.retiredHead, "|---|---|---|---|"];
-  for (const { finding: f, outcome, note } of retired)
+  for (const { finding: f, outcome, note, siteWide } of retired)
     out.push(
-      `| ${cell(f.criteriaId)} | \`${f.file}:${f.line}\` (${mdCell(mdCode(f.selectorHint))}) | ${cell(resolveMessage(f, lang))} | ${s.retiredOutcome[outcome]}${note ? ` — ${cell(note)}` : ""} |`,
+      `| ${cell(f.criteriaId)} | ${siteWide ? s.globalShort : `\`${f.file}:${f.line}\` (${mdCell(mdCode(f.selectorHint))})`} | ${cell(resolveMessage(f, lang))} | ${s.retiredOutcome[outcome]}${note ? ` — ${cell(note)}` : ""} |`,
     );
   out.push("");
   return out;
