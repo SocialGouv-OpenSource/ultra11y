@@ -552,7 +552,7 @@ const past = (root, file) => versions(root, file).map((v) => v.data);
 /** What the truth says, entry by entry: `b/logo-link` a case, `b/6.2` a line of an inventory or of a
  *  golden page (`conforme/6.2`), its own id a trap. Each is the list of what it states, without
  *  the prose that explains it. */
-const PROSE = ["id", "reason", "why", "review", "tickets", "counter", "evidence", "missing"];
+const PROSE = ["id", "reason", "why", "review", "tickets", "fix", "noFix", "counter", "evidence", "missing"];
 function statedBy(file, data) {
   const name = basename(file, ".json").replace(".expected", "");
   const bare = (v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([k]) => !PROSE.includes(k)).sort()) : v);

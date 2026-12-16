@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "rayons-01-click-css-collections",
+  "name": "rayons — 1. click css #collections",
+  "url": "http://villeneuve.test/cases/page-9.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T09:43:16.024Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "rayons",
+    "step": 1,
+    "action": "click",
+    "keyboard": false
+  }
+}

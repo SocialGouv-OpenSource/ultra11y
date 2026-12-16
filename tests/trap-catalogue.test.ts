@@ -141,6 +141,27 @@ describe("the trap catalogue", () => {
     expect(await forbid("8.9.1")).toEqual([`${id}: forbids what it expects`]);
     expect(await changed(id, { counter: "8.6-title-states-the-query" })).toEqual([`${id}: 8.6-title-states-the-query is not a counter-example`]);
   }, 30_000);
+
+  it("names the correction of each error and the test that holds it, or says why there is none", async () => {
+    const entries = [...catalogue.traps, ...catalogue.chain];
+    expect(entries.filter((t) => t.fix).length).toBeGreaterThan(50);
+    const id = "8.9-empty-paragraph-as-spacer";
+    const { fix } = catalogue.traps.find((t) => t.id === id)!;
+    const faults = (change: object) => issuesOf({ ...catalogue, traps: catalogue.traps.map((t) => (t.id === id ? { ...t, ...change } : t)) });
+    const either = `${id}: says either which correction it holds (\`fix\`), or why there is none (\`noFix\`)`;
+    expect(await faults({ fix: undefined })).toEqual([either]);
+    expect(await faults({ noFix: "held: never an error on record, whatever the version." })).toEqual([either]);
+    for (const noFix of ["never an error on record, whatever the version.", "open: later"])
+      expect(await faults({ fix: undefined, noFix })).toEqual([`${id}: \`noFix\` starts with control, held or open, and says why`]);
+    expect(await faults({ fix: { ...fix, by: "soon" } })).toEqual([`${id}: the correction is a pull request or a ticket`]);
+    const held = (test: object) => faults({ fix: { ...fix, test: { ...fix!.test, ...test } } });
+    expect(await held({ file: "tests/absent.test.ts" })).toEqual([`${id}: tests/absent.test.ts: not a test file`]);
+    expect(await held({ file: "src/audit.ts" })).toEqual([`${id}: src/audit.ts: not a test file`]);
+    for (const name of ["", fix!.test.name.slice(0, -1)])
+      expect(await held({ name })).toEqual([`${id}: tests/missing-evidence.test.ts has no test « ${name} »`]);
+    const chain = catalogue.chain.map((c, i) => (i ? c : { ...c, fix: undefined }));
+    expect((await issuesOf({ ...catalogue, chain })).map((i) => i.split(":")[0])).toEqual([catalogue.chain[0]!.id]);
+  }, 30_000);
 });
 
 // ---- the comparator ------------------------------------------------------------------------

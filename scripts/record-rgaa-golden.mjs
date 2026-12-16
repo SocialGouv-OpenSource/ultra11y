@@ -77,14 +77,16 @@ async function recordPages(root, pages, rendered, log) {
   }
 }
 
-/** The states the journeys of `cases/` reach, kept as they are: a state is only itself. */
+/** The states the journeys of `cases/` reach, kept as they are: a state is only itself. Only the
+ *  journeys asked for are run, and the account of the others stays the one their captures go with. */
 async function recordCaseStates(root, rendered, log, only) {
   const states = Object.entries(CASE_STATES).filter(([name]) => isAsked(only, name));
   if (!states.length) return;
+  const journeys = [...new Set(states.map(([, capture]) => capture.replace(/-\d\d-.*$/, "")))];
   cpSync(join(dir, "cases", ".ultra11y"), join(root, ".ultra11y"), { recursive: true });
   const { origin, close } = await serveReference(0, dir);
   try {
-    await ultra11y(["journey", "run", "--all", "--root", root, "--base-url", `${origin}/cases/`, "--lang", "en"]);
+    await ultra11y(["journey", "run", ...journeys, "--root", root, "--base-url", `${origin}/cases/`, "--lang", "en"]);
   } finally {
     await close();
   }
@@ -95,7 +97,11 @@ async function recordCaseStates(root, rendered, log, only) {
     log(`recorded ${name} as ${capture}`);
   }
   const runs = join(".ultra11y", "journey-runs.json");
-  writeFileSync(join(rendered, "cases", runs), readFileSync(join(root, runs), "utf8").replaceAll(origin, PAGES_ORIGIN));
+  const to = join(rendered, "cases", runs);
+  const ran = JSON.parse(readFileSync(join(root, runs), "utf8").replaceAll(origin, PAGES_ORIGIN));
+  const kept = existsSync(to) ? JSON.parse(readFileSync(to, "utf8")).journeys.filter((j) => !journeys.includes(j.name)) : [];
+  const all = [...kept, ...ran.journeys].sort((a, b) => (a.name < b.name ? -1 : 1));
+  writeFileSync(to, `${JSON.stringify({ ...ran, journeys: all }, null, 2)}\n`);
 }
 
 async function recordSite(root, rendered, log) {

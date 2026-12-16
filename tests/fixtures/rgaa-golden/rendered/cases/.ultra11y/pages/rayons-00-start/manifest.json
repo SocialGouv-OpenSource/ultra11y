@@ -1,0 +1,64 @@
+{
+  "evidence": "sha256:c39f31894ee27496bef8275a569c3a724c287ad22aade64b409a76720565ed92",
+  "v": 1,
+  "page": "rayons-00-start",
+  "url": "http://villeneuve.test/cases/page-9.html",
+  "journey": {
+    "name": "rayons",
+    "step": 0,
+    "action": "goto",
+    "keyboard": false
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T09:43:12.586Z",
+  "runner": "journey",
+  "artefacts": {
+    "meta.json": {
+      "sha256": "edfc74006d588bbd8151160b59c9c16d7aa1ff65b37dbebc7825029928b65504",
+      "bytes": 395
+    },
+    "dom.html": {
+      "sha256": "3e39d5ada541a738d8d1ac6e6d53fd23bbf500575adccf642bc916e07bba1779",
+      "bytes": 2800
+    },
+    "styles.json": {
+      "sha256": "9d0c1d52ae470828b43943ee15d6897e38d1bff10af4f7b24f9a8ed1243de96b",
+      "bytes": 63269
+    },
+    "boxes.json": {
+      "sha256": "6a1fa2f7df68fa496dd6fcb1edfcdc3725f2c6455ad7749b47fa842dca1289bf",
+      "bytes": 2602
+    },
+    "axtree.json": {
+      "sha256": "b5a800e3f45a55a0e002c4735a9d5081cbfd3fee93f3067e62b839abe772754d",
+      "bytes": 2599
+    },
+    "sr.json": {
+      "sha256": "02b150ff688f1231c2176a2675ef18b625b4506ab6477e38e1031365ac68a31a",
+      "bytes": 2771
+    },
+    "media.json": {
+      "sha256": "b8f390e6e52a3aebfd35e2f64415c3b5b385c5011ecd08b6fd94969d4f21ce58",
+      "bytes": 116
+    },
+    "css.json": {
+      "sha256": "8616f77242ddccc98db655480417151f7dde1aeac26e6994782c31ed819041e4",
+      "bytes": 3907
+    },
+    "probes.json": {
+      "sha256": "1fe03a7186bc530bcdb309c7d4c50d4d4286a328239ad23613aeadf7c1991c92",
+      "bytes": 902
+    },
+    "axe.json": {
+      "sha256": "f05c8740e144afea8519df848f60d6e6ac60f8fe7f57b65082055d88dd295eb8",
+      "bytes": 565
+    },
+    "scripts.json": {
+      "sha256": "3599a00aa97f6e29f4b9c6cb4f41ec4276020b38fc5caecc13b115a3689340d6",
+      "bytes": 1429
+    }
+  }
+}

@@ -149,6 +149,10 @@ const KNOWN_GAPS = new Map<string, string>([
     [`b ${s} 11.13 open`, UNPLANNED_11_13],
   ]),
   ["trap 7.1-command-with-vague-name left-open", "#249: only a subject for the judge: no rule questions the relevance of a name"],
+  [
+    "trap 7.1-menu-open-and-said-closed left-open",
+    "judge: the button of an open menu still says « collapsed »: the engine hands it over with its name and state, and no ticket plans a rule that would compare them",
+  ],
   ["trap 11.13-purpose-missing left-open", `${UNPLANNED_11_13} (the missing token)`],
   ["trap 11.13-purpose-unknown-token left-open", `${UNPLANNED_11_13} (the unknown token)`],
   ["trap 11.13-purpose-wrong-token left-open", `${UNPLANNED_11_13} (a token that is valid for another field)`],
@@ -522,6 +526,11 @@ describe("RGAA golden grids", () => {
     /** A C of 4.8 for the chart somebody used: is the alternative it names among what nobody opened? */
     const unopened = (cwd?: string) =>
       called("cases/page-8-t1", "4.8", "svg#courbe", ["4.8.1", "4.8.2"], cwd).refusals.some((x) => x.artefact === "interaction");
+    /** A C of 4.13.1 for a drawing: is the command it holds among what nobody used? */
+    const unoperated = (scope: string, selector: string) => {
+      const { accepted, refusals } = called(scope, "4.13", selector, ["4.13.1"]);
+      return !accepted && refusals.some((x) => x.artefact === "interaction");
+    };
     /** What of the contrast of a page waits for a state nobody opened. */
     const unmeasured = (scope: string) => Object.values(auditOf(scope).scope.pageCoverage ?? {}).some((c) => c.unexplored?.includes("rendered-contrast"));
 
@@ -638,6 +647,10 @@ describe("RGAA golden grids", () => {
         right: () => called("cases/page-8-suivant", "7.5", "p#titre", ["7.5.1"]).refusals.some((x) => x.cause === "unobserved"),
         control: () => called("a/accueil-consentement", "7.5", "p#message", ["7.5.1"]).accepted,
       },
+      "conformity-of-medium-never-operated": {
+        right: () => ["cases/page-9", "cases/page-9-ouvert"].every((scope) => unoperated(scope, "svg#plan")),
+        control: () => !unoperated("cases/page-8-t1", "svg#courbe"),
+      },
       "second-reading-complete": {
         right: () => {
           const { submitted } = secondReading();
@@ -672,6 +685,9 @@ describe("RGAA golden grids", () => {
     for (const { id, tickets } of [...traps, ...chain])
       for (const [gap, why] of KNOWN_GAPS)
         if (gap.split(" ")[1] === id && !why.startsWith("judge")) expect(tickets, gap).toContain(why.slice(0, why.indexOf(":")));
+    // What the catalogue says nothing has closed is a gap here, and what it says never went wrong is none.
+    const gaps = new Set([...KNOWN_GAPS.keys()].map((gap) => gap.split(" ")[1]));
+    for (const { id, noFix } of [...traps, ...chain]) if (noFix) expect(gaps.has(id), id).toBe(noFix.startsWith("open:"));
   });
 
   it("no known gap is listed that no longer happens (the ratchet only tightens)", () => {

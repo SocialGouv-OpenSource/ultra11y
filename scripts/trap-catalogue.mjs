@@ -13,8 +13,11 @@
 // findings per criterion. The engine alone, a first draft and a judged output are therefore all
 // held to the same truth (#270, #278). `observe` turns an audit into that shape.
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { assertions, reviewsOf } from "./reference-corpus.mjs";
+
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** The states of `cases/` a journey reaches (cases/.ultra11y/journeys), and their captures. */
 export const CASE_STATES = {
@@ -25,6 +28,8 @@ export const CASE_STATES = {
   "page-8-effacer": "chiffres-02-click-css-effacer",
   "page-8-aide": "chiffres-03-click-css-aide",
   "page-8-t1": "chiffres-04-click-css-t1",
+  "page-9": "rayons-00-start",
+  "page-9-ouvert": "rayons-01-click-css-collections",
 };
 /** What scripts/record-rgaa-golden.mjs records of `cases/`, by the audit that reads it: its scope is
  *  `cases/<name>`. An addition is a unit of its own, so that nothing the others hand to a judge
@@ -258,6 +263,20 @@ export function compareReadings(first, final) {
     });
 }
 
+/** What is wrong with what an entry says of its correction: `fix` names the pull request and the test
+ *  that holds it, `noFix` says why there is none. Exactly one of them. */
+function fixFaults({ fix, noFix }) {
+  if (Boolean(fix) === Boolean(noFix)) return ["says either which correction it holds (`fix`), or why there is none (`noFix`)"];
+  if (noFix) return /^(control|held|open): .{20,}/.test(noFix) ? [] : ["`noFix` starts with control, held or open, and says why"];
+  const faults = /^#\d+$/.test(fix.by ?? "") ? [] : ["the correction is a pull request or a ticket"];
+  const { file = "", name = "" } = fix.test ?? {};
+  if (!/^tests\/[\w./-]+\.test\.ts$/.test(file) || !existsSync(join(REPO, file))) return [...faults, `${file || "no test"}: not a test file`];
+  // `it("…"` or the title after the rows of `it.each`. A test that is skipped has neither form.
+  const text = readFileSync(join(REPO, file), "utf8");
+  const isThere = name.trim() && ["it(", "])("].some((call) => ['"', "'", "`"].some((q) => text.includes(`${call}${q}${name}${q}`)));
+  return isThere ? faults : [...faults, `${file} has no test « ${name} »`];
+}
+
 /** What is wrong with the catalogue itself. `tests`: criterion to its test ids. `required`: the
  *  criteria it has to cover, each with its tickets. */
 export async function catalogueIssues(ref, catalogue, tests, required) {
@@ -268,6 +287,7 @@ export async function catalogueIssues(ref, catalogue, tests, required) {
     if (ids.has(t.id)) at(t.id, "duplicate id");
     ids.set(t.id, t);
   }
+  for (const t of [...catalogue.traps, ...catalogue.chain]) for (const fault of fixFaults(t)) at(t.id, fault);
   for (const t of catalogue.traps) {
     if (t.broken) {
       at(t.id, t.broken);
