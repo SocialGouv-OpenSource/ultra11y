@@ -1,0 +1,9 @@
+{
+  "name": "marche",
+  "startUrl": "page-23.html",
+  "steps": [
+    { "action": "fill", "target": { "css": "#courriel" }, "value": "jean" },
+    { "action": "fill", "target": { "css": "#code" }, "value": "452" },
+    { "action": "click", "target": { "css": "#envoyer" } }
+  ]
+}

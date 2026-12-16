@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "marche-00-start",
+  "name": "marche — 0. goto page-23.html",
+  "url": "http://villeneuve.test/cases/page-23.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T14:43:37.555Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "marche",
+    "step": 0,
+    "action": "goto",
+    "keyboard": false
+  }
+}

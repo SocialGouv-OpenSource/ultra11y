@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "creneau-01-fill-css-heure",
+  "name": "creneau — 1. fill css #heure",
+  "url": "http://villeneuve.test/cases/page-21.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T14:43:24.342Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "creneau",
+    "step": 1,
+    "action": "fill",
+    "keyboard": false
+  }
+}

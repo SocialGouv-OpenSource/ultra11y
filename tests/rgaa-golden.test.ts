@@ -167,6 +167,14 @@ const KNOWN_GAPS = new Map<string, string>([
     "b menu-position evidence-missing",
     "judge: one page alone has no order to compare its menu with. Over the whole variant the menu is handed over with both orders, as a whole and not on the entry that moved",
   ],
+  [
+    "trap 8.3-one-attribute-on-xhtml-1.0 wrong-status",
+    "#274: the source of a page that gives one language attribute of the two is to assess, and its capture is found conforming: the rule ran there without a finding",
+  ],
+  [
+    "trap 9.3-list-without-items wrong-attribution",
+    "#274: axe-core reports the same list under a rule that covers both kinds, so that 9.3.2, the test of ordered lists, fails beside 9.3.1",
+  ],
   ["trap 12.8-positive-tabindex left-open", "#255: only a candidate for the judge, for the same reason"],
   ["trap 12.8-insertion-out-of-order left-open", "#255: the inserted result reaches the judge, whose question it is: no rule decides"],
   [
@@ -235,6 +243,7 @@ const HANDED_OVER = [
   "1.2-ornament-with-alt",
   "1.3-alt-is-a-file-name",
   "3.1-state-by-colour-only",
+  "3.2-grey-price-in-a-frame-and-a-component",
   "4.12-points-mouse-only",
   "4.13-points-without-name-or-state",
   "4.8-chart-without-alternative",
@@ -243,7 +252,9 @@ const HANDED_OVER = [
   "7.4-page-changes-on-choice",
   "7.5-consent-message-silent",
   "7.5-results-message-silent",
+  "8.2-text-blocks-directly-in-a-list",
   "8.4-language-of-each-text-wrong",
+  "8.4-text-in-another-language-than-declared",
   "8.6-same-title-after-the-query",
   "8.7-foreign-sentence-unmarked",
   "8.9-empty-paragraph-as-spacer",
@@ -256,11 +267,14 @@ const HANDED_OVER = [
   "10.8-visible-text-hidden-from-at",
   "10.11-dialog-cut-at-320px",
   "10.12-slide-cut-by-spacing",
+  "10.12-spacing-the-page-keeps-from-applying",
   "11.10-error-on-leaving-that-names-no-field",
+  "11.10-error-shown-far-that-names-no-field",
   "11.10-format-errors-not-identified",
   "11.10-format-not-said",
   "11.10-format-of-a-number-not-said",
   "11.10-missing-value-not-identified",
+  "11.10-refused-format-of-a-field-drawn-again",
   "11.10-required-not-said",
   "11.11-date-without-suggestion",
   "11.11-email-without-suggestion",
@@ -502,7 +516,9 @@ describe("RGAA golden grids", () => {
         "6.2-link-with-silent-image",
         "6.2-silent-link-in-open-menu",
         "7.1-dots-without-name",
+        "7.1-name-only-a-template-holds",
         "7.1-unnamed-button-alone",
+        "7.1-visible-label-not-in-the-name",
       ]);
     });
 
@@ -627,6 +643,12 @@ describe("RGAA golden grids", () => {
       const { accepted, refusals } = called(scope, "4.13", selector, ["4.13.1"]);
       return !accepted && refusals.some((x) => x.artefact === "interaction");
     };
+    const contrastOf = (scope: string) => auditOf(scope).criteria.find((c) => c.id === "1.4.3")!.status;
+    /** What the judge of 3.2 is shown of a price written in the page, in a frame and in a component. */
+    const pricesShown = () =>
+      buildAdjudicationWorklist(auditOf("cases/page-20"), { standard: "rgaa" })
+        .find((i) => i.criteriaId === "3.2")!
+        .evidence.filter((e) => e.snippet?.includes('id="tarif"'));
     /** What of the contrast of a page waits for a state nobody opened. */
     const unmeasured = (scope: string) => Object.values(auditOf(scope).scope.pageCoverage ?? {}).some((c) => c.unexplored?.includes("rendered-contrast"));
 
@@ -747,6 +769,15 @@ describe("RGAA golden grids", () => {
       "conformity-on-text-of-unknown-kind": {
         right: () => called("cases/page-8-suivant", "7.5", "p#titre", ["7.5.1"]).refusals.some((x) => x.cause === "unobserved"),
         control: () => called("a/accueil-consentement", "7.5", "p#message", ["7.5.1"]).accepted,
+      },
+      // A text nobody measured, in a frame, beside one of the page that looks like it.
+      "wcag-conformity-over-a-frame": {
+        right: () => contrastOf("cases/page-19") === "manual",
+        control: () => contrastOf("cases/page-1") === "C",
+      },
+      "failure-of-a-frame-beside-a-look-alike": {
+        right: () => pricesShown().every((e) => !/reach the threshold/.test(e.note ?? "")),
+        control: () => ["#cadre", "prix-ecoles"].every((holder) => pricesShown().some((e) => e.selector === `${holder} >>> #tarif`)),
       },
       "conformity-of-medium-never-operated": {
         right: () => ["cases/page-9", "cases/page-9-ouvert"].every((scope) => unoperated(scope, "svg#plan")),

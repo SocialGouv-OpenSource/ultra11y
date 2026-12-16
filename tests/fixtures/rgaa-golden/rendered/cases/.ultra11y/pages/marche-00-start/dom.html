@@ -1,0 +1,26 @@
+<!-- ultra11y:capture v="1" name="marche — 0. goto page-23.html" page="marche-00-start" url="http://villeneuve.test/cases/page-23.html" -->
+<html lang="fr"><head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>S’inscrire au marché — Bibliothèque des Ormes</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <main>
+      <h1>S’inscrire au marché</h1>
+      <form id="marche" novalidate="">
+        <p id="bilan" role="alert"></p>
+        <div id="champs">
+          <p><label for="courriel">Votre courriel (obligatoire, comme nom@exemple.fr)</label> <input type="email" id="courriel" name="courriel" autocomplete="email" required=""></p>
+          <p><label for="code">Votre code postal (obligatoire, cinq chiffres)</label> <input type="text" id="code" name="code" autocomplete="postal-code" pattern="[0-9]{5}" required=""></p>
+        </div>
+        <p><button type="submit" id="envoyer">S’inscrire au marché</button></p>
+      </form>
+    </main>
+    <footer>
+      <p>12, allée des Ormes, 45210 Valombre</p>
+    </footer>
+    <script src="marche.js"></script>
+  
+
+</body></html>

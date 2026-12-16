@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "marche-03-click-css-envoyer",
+  "name": "marche — 3. click css #envoyer",
+  "url": "http://villeneuve.test/cases/page-23.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T14:43:47.903Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "marche",
+    "step": 3,
+    "action": "click",
+    "keyboard": false
+  }
+}

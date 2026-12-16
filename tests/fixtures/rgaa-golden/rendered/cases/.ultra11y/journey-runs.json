@@ -158,6 +158,174 @@
       ]
     },
     {
+      "name": "creneau",
+      "file": ".ultra11y/journeys/creneau.json",
+      "keyboard": false,
+      "status": "done",
+      "steps": [
+        {
+          "n": 0,
+          "action": "goto",
+          "label": "goto page-21.html",
+          "status": "done",
+          "page": "creneau-00-start"
+        },
+        {
+          "n": 1,
+          "action": "fill",
+          "label": "fill css #heure",
+          "status": "done",
+          "page": "creneau-01-fill-css-heure"
+        },
+        {
+          "n": 2,
+          "action": "press",
+          "label": "press Tab",
+          "status": "done",
+          "page": "creneau-02-press-tab",
+          "contexts": [
+            {
+              "journey": "creneau",
+              "step": 2,
+              "action": "focus",
+              "by": "press Tab",
+              "selector": "input#heure",
+              "name": "textbox \"Heure d’arrivée (hh:mm)\"",
+              "before": {
+                "url": "http://villeneuve.test/cases/page-21.html",
+                "title": "Réserver un créneau — Bibliothèque des Ormes",
+                "focus": "textbox \"Heure d’arrivée (hh:mm)\""
+              },
+              "after": {
+                "url": "http://villeneuve.test/cases/page-21.html",
+                "title": "Réserver un créneau — Bibliothèque des Ormes",
+                "focus": "textbox \"Nombre de personnes (en chiffres)\""
+              },
+              "with": "keyboard",
+              "messages": [
+                {
+                  "selector": "div#bilan",
+                  "text": "Une information est invalide.",
+                  "at": 1,
+                  "region": {
+                    "selector": "div#bilan",
+                    "tag": "div",
+                    "before": true,
+                    "role": "alert"
+                  },
+                  "error": true,
+                  "left": "Heure d’arrivée (hh:mm)",
+                  "exposed": true
+                }
+              ],
+              "form": {
+                "selector": "form#creneau",
+                "fields": [
+                  {
+                    "selector": "input#heure",
+                    "name": "Heure d’arrivée (hh:mm)",
+                    "kind": "text",
+                    "left": true
+                  },
+                  {
+                    "selector": "input#personnes",
+                    "name": "Nombre de personnes (en chiffres)",
+                    "kind": "text",
+                    "empty": true,
+                    "focused": true
+                  }
+                ],
+                "errors": [
+                  {
+                    "selector": "div#bilan",
+                    "text": "Une information est invalide.",
+                    "error": true,
+                    "before": true,
+                    "region": {
+                      "selector": "div#bilan",
+                      "tag": "div",
+                      "before": true,
+                      "role": "alert"
+                    }
+                  }
+                ],
+                "typed": true
+              }
+            }
+          ]
+        },
+        {
+          "n": 3,
+          "action": "fill",
+          "label": "fill css #personnes",
+          "status": "done",
+          "page": "creneau-03-fill-css-personnes"
+        },
+        {
+          "n": 4,
+          "action": "press",
+          "label": "press Tab",
+          "status": "done",
+          "page": "creneau-04-press-tab",
+          "contexts": [
+            {
+              "journey": "creneau",
+              "step": 4,
+              "action": "focus",
+              "by": "press Tab",
+              "selector": "input#personnes",
+              "name": "textbox \"Nombre de personnes (en chiffres)\"",
+              "before": {
+                "url": "http://villeneuve.test/cases/page-21.html",
+                "title": "Réserver un créneau — Bibliothèque des Ormes",
+                "focus": "textbox \"Nombre de personnes (en chiffres)\""
+              },
+              "after": {
+                "url": "http://villeneuve.test/cases/page-21.html",
+                "title": "Réserver un créneau — Bibliothèque des Ormes",
+                "focus": "button \"Réserver le créneau\""
+              },
+              "with": "keyboard",
+              "form": {
+                "selector": "form#creneau",
+                "fields": [
+                  {
+                    "selector": "input#heure",
+                    "name": "Heure d’arrivée (hh:mm)",
+                    "kind": "text"
+                  },
+                  {
+                    "selector": "input#personnes",
+                    "name": "Nombre de personnes (en chiffres)",
+                    "kind": "text",
+                    "left": true
+                  }
+                ],
+                "errors": [
+                  {
+                    "selector": "div#bilan",
+                    "text": "Nombre de personnes invalide : écrivez-le en chiffres, par exemple 4.",
+                    "names": [
+                      "input#personnes"
+                    ],
+                    "error": true,
+                    "before": true,
+                    "region": {
+                      "selector": "div#bilan",
+                      "tag": "div",
+                      "before": true,
+                      "role": "alert"
+                    }
+                  }
+                ],
+                "typed": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "lecture",
       "file": ".ultra11y/journeys/lecture.json",
       "keyboard": false,
@@ -176,6 +344,113 @@
           "label": "click css #mode",
           "status": "done",
           "page": "lecture-01-click-css-mode"
+        }
+      ]
+    },
+    {
+      "name": "marche",
+      "file": ".ultra11y/journeys/marche.json",
+      "keyboard": false,
+      "status": "done",
+      "steps": [
+        {
+          "n": 0,
+          "action": "goto",
+          "label": "goto page-23.html",
+          "status": "done",
+          "page": "marche-00-start"
+        },
+        {
+          "n": 1,
+          "action": "fill",
+          "label": "fill css #courriel",
+          "status": "done",
+          "page": "marche-01-fill-css-courriel"
+        },
+        {
+          "n": 2,
+          "action": "fill",
+          "label": "fill css #code",
+          "status": "done",
+          "page": "marche-02-fill-css-code"
+        },
+        {
+          "n": 3,
+          "action": "click",
+          "label": "click css #envoyer",
+          "status": "done",
+          "page": "marche-03-click-css-envoyer",
+          "contexts": [
+            {
+              "journey": "marche",
+              "step": 3,
+              "action": "activation",
+              "by": "click css #envoyer",
+              "selector": "button#envoyer",
+              "name": "button \"S’inscrire au marché\"",
+              "before": {
+                "url": "http://villeneuve.test/cases/page-23.html",
+                "title": "S’inscrire au marché — Bibliothèque des Ormes",
+                "focus": "textbox \"Votre code postal (obligatoire, cinq chiffres)\""
+              },
+              "after": {
+                "url": "http://villeneuve.test/cases/page-23.html",
+                "title": "S’inscrire au marché — Bibliothèque des Ormes",
+                "focus": "button \"S’inscrire au marché\""
+              },
+              "content": "form#marche",
+              "with": "pointer",
+              "messages": [
+                {
+                  "selector": "p#bilan",
+                  "text": "Une saisie est incorrecte.",
+                  "at": 37,
+                  "region": {
+                    "selector": "p#bilan",
+                    "tag": "p",
+                    "before": true,
+                    "role": "alert"
+                  },
+                  "error": true,
+                  "exposed": true
+                }
+              ],
+              "form": {
+                "selector": "form#marche",
+                "fields": [
+                  {
+                    "selector": "input#courriel",
+                    "name": "Votre courriel (obligatoire, comme nom@exemple.fr)",
+                    "kind": "email",
+                    "required": "attribute",
+                    "format": "type=\"email\"",
+                    "breaks": "typeMismatch"
+                  },
+                  {
+                    "selector": "input#code",
+                    "name": "Votre code postal (obligatoire, cinq chiffres)",
+                    "kind": "text",
+                    "required": "attribute",
+                    "format": "pattern=\"[0-9]{5}\"",
+                    "invalid": true,
+                    "breaks": "patternMismatch",
+                    "said": [
+                      {
+                        "text": "Code postal : écrivez cinq chiffres, par exemple 45210.",
+                        "in": "description"
+                      }
+                    ]
+                  }
+                ],
+                "errors": [
+                  {
+                    "selector": "p#bilan",
+                    "text": "Une saisie est incorrecte."
+                  }
+                ]
+              }
+            }
+          ]
         }
       ]
     },

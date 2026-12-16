@@ -35,11 +35,20 @@ export const CASE_STATES = {
   "page-15-carte": "suspendre-02-press-tab",
   "page-15-date": "suspendre-03-fill-css-debut",
   "page-15-debut": "suspendre-04-press-tab",
+  "page-21": "creneau-00-start",
+  "page-21-saisie": "creneau-01-fill-css-heure",
+  "page-21-heure": "creneau-02-press-tab",
+  "page-21-nombre": "creneau-03-fill-css-personnes",
+  "page-21-personnes": "creneau-04-press-tab",
+  "page-23": "marche-00-start",
+  "page-23-courriel": "marche-01-fill-css-courriel",
+  "page-23-code": "marche-02-fill-css-code",
+  "page-23-refus": "marche-03-click-css-envoyer",
 };
 /** What scripts/record-rgaa-golden.mjs records of `cases/`, by the audit that reads it: its scope is
  *  `cases/<name>`. An addition is a unit of its own, so that nothing the others hand to a judge
  *  moves, nor what was answered to it (tests/fixtures/judgment-benchmark). */
-export const CASE_UNITS = { cases: ["page-1", "page-2", "page-3"], "cases-2": ["page-4", "page-5", "page-6", "page-10", "page-11", "page-12", "page-13", "page-14", ...Object.keys(CASE_STATES)] };
+export const CASE_UNITS = { cases: ["page-1", "page-2", "page-3"], "cases-2": ["page-4", "page-5", "page-6", "page-10", "page-11", "page-12", "page-13", "page-14", "page-16", "page-17", "page-18", "page-19", "page-20", "page-22", ...Object.keys(CASE_STATES)] };
 /** The ones captured as they load, without a journey. */
 export const CASE_PAGES = Object.values(CASE_UNITS).flat().filter((name) => !CASE_STATES[name]);
 

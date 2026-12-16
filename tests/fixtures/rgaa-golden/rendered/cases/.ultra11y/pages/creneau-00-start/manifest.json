@@ -1,0 +1,64 @@
+{
+  "evidence": "sha256:9489bbeecf32b74899b549606db421bda2deaeca2c4e829f9f35284b14e4d930",
+  "v": 1,
+  "page": "creneau-00-start",
+  "url": "http://villeneuve.test/cases/page-21.html",
+  "journey": {
+    "name": "creneau",
+    "step": 0,
+    "action": "goto",
+    "keyboard": false
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T14:43:20.810Z",
+  "runner": "journey",
+  "artefacts": {
+    "meta.json": {
+      "sha256": "7cefeafaaa6d24a60664cba67a4668791366b59d609b86f8a3b31457c4cf4ad2",
+      "bytes": 400
+    },
+    "dom.html": {
+      "sha256": "6d973f239e09a1db9b06f327a9367cd4ba3a2e98d0db39ab5cb30e205a14ca37",
+      "bytes": 1271
+    },
+    "styles.json": {
+      "sha256": "612ac92e6acc2d322f37d7bd85492072c7ca50ee6498dbc2189d44b313960a91",
+      "bytes": 36430
+    },
+    "boxes.json": {
+      "sha256": "1579295a39dce859a7dec59708561b8e4be8153c51217f84972ad7946e36e9df",
+      "bytes": 1547
+    },
+    "axtree.json": {
+      "sha256": "99dcbbe404dba97fa927cf8b8f5f4e47bb9a6897c969a6ce56ffea93e4aa9026",
+      "bytes": 2046
+    },
+    "sr.json": {
+      "sha256": "77d45e945cd59e112acb65b07c06bab99515ee31b619aa8f7e676c6e98514c98",
+      "bytes": 2102
+    },
+    "media.json": {
+      "sha256": "b8f390e6e52a3aebfd35e2f64415c3b5b385c5011ecd08b6fd94969d4f21ce58",
+      "bytes": 116
+    },
+    "css.json": {
+      "sha256": "e88fff3ffc406242e42eb033400b5677775a0b5f003f9403c1d383e3847dfd2b",
+      "bytes": 3519
+    },
+    "probes.json": {
+      "sha256": "b571dac4b3d2a5d3ea37a8281b4410e15b522948d485b0547363b1e737b6d4d0",
+      "bytes": 664
+    },
+    "axe.json": {
+      "sha256": "b4ff5c765e6da519053133391cf182ce3d91daa8fd9e2f190b58af9b821b6ab2",
+      "bytes": 98
+    },
+    "scripts.json": {
+      "sha256": "5e75a002ddac634b94b1776834b75a37d8ed5e8c350b0dc24c191e0c8693de57",
+      "bytes": 1141
+    }
+  }
+}

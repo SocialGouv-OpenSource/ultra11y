@@ -1,0 +1,64 @@
+{
+  "evidence": "sha256:feb193dad1982e37092b5a21ebd9e5ef98735bd2844651f27ded3e4bf0d14e82",
+  "v": 1,
+  "page": "creneau-01-fill-css-heure",
+  "url": "http://villeneuve.test/cases/page-21.html",
+  "journey": {
+    "name": "creneau",
+    "step": 1,
+    "action": "fill",
+    "keyboard": false
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T14:43:24.342Z",
+  "runner": "journey",
+  "artefacts": {
+    "meta.json": {
+      "sha256": "c81d1f1d699727964eb2929874cc44202478155df84217f12a1029972748420a",
+      "bytes": 407
+    },
+    "dom.html": {
+      "sha256": "63cd0195acd789314f2330d2b33aa9f5ff5d85b3a44afed29c289dcbf12fac8f",
+      "bytes": 1296
+    },
+    "styles.json": {
+      "sha256": "6776bea9487ad35035d20bf04a4f573ae19e0b5958fb0443b3bf6c52ae19bcdd",
+      "bytes": 36431
+    },
+    "boxes.json": {
+      "sha256": "1579295a39dce859a7dec59708561b8e4be8153c51217f84972ad7946e36e9df",
+      "bytes": 1547
+    },
+    "axtree.json": {
+      "sha256": "10f0191f1b93b0e9c8d684ffaa309746e9faa5460c8d0b1b1c7069065748ab0f",
+      "bytes": 2110
+    },
+    "sr.json": {
+      "sha256": "9e2703e7a6d157d86a8f47ce5617b40a2cac810cf936df897efb82df058a985e",
+      "bytes": 2128
+    },
+    "media.json": {
+      "sha256": "b8f390e6e52a3aebfd35e2f64415c3b5b385c5011ecd08b6fd94969d4f21ce58",
+      "bytes": 116
+    },
+    "css.json": {
+      "sha256": "e88fff3ffc406242e42eb033400b5677775a0b5f003f9403c1d383e3847dfd2b",
+      "bytes": 3519
+    },
+    "probes.json": {
+      "sha256": "a370ca37e0a13c2695b62545cfa8673462c215ee1e786b7915fb573ceabbe854",
+      "bytes": 1628
+    },
+    "axe.json": {
+      "sha256": "b4ff5c765e6da519053133391cf182ce3d91daa8fd9e2f190b58af9b821b6ab2",
+      "bytes": 98
+    },
+    "scripts.json": {
+      "sha256": "d51046d0454ef696444f26e91aee1891e6446b49b46d469e32aabe2acd1ea448",
+      "bytes": 1212
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "creneau",
+  "startUrl": "page-21.html",
+  "steps": [
+    { "action": "fill", "target": { "css": "#heure" }, "value": "midi" },
+    { "action": "press", "key": "Tab" },
+    { "action": "fill", "target": { "css": "#personnes" }, "value": "quatre" },
+    { "action": "press", "key": "Tab" }
+  ]
+}
