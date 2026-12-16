@@ -65,6 +65,45 @@ charged elsewhere, charged or counted twice, or invented, from evidence that is 
   five stable criteria (6.2, 7.1, 10.1, 11.13, 12.8) may not be: there it is a gap.
 - A fix does not pass by turning a non-conformity into « to assess », NA or another criterion.
 
+### Measuring the AI judgement
+
+`scripts/judgment-run.mjs` runs the audit path of the skill over the captures of the reference, and
+`scripts/judgment-eval.mjs` holds what it wrote to the truth. Neither is published.
+
+```sh
+# the plan, and its estimated cost: calls nothing
+node scripts/judgment-run.mjs --command "<harness, prompt on its stdin>" --model <id> \
+  --price-input <usd per million> --price-output <usd per million>
+# the same with --out <dir> --execute: the PAID run. Never in CI, which the runner refuses
+node scripts/judgment-run.mjs … --out <dir> --execute
+# the frozen answers, replayed: no model
+node scripts/judgment-run.mjs --answers tests/fixtures/judgment-benchmark/answers.json --out <dir>
+# the figures, in Markdown or with --json; --reference tells what moved since an earlier run
+node scripts/judgment-eval.mjs <dir>/pass-1 <dir>/pass-2 … [--reference <run dir>] [--json]
+```
+
+- **Four stages stay apart**: the engine alone, the first draft, the grid after the second reading,
+  the final grid after the trial. `judge.json` holds the decisions of the second reading as the
+  engine records them. `--first-draft-only` stops before it, and it is then reported absent.
+- **A pass is identified**: hashes of the captures, the engine, the standard, the skill and the
+  prompts; harness, model asked and model reported; parameters, « not exposed » when nobody declares
+  them with `--param`. Two passes that differ by any of these are not comparable, and the evaluator
+  says whether the evidence or the configuration changed.
+- **Two complete passes to investigate, three to qualify.** The spread is given pass by pass, never
+  averaged. Nothing here is a conformance rate, nor a ranking of models.
+- **The judge must not reach the truth.** Each unit is judged in its own temporary directory, which
+  holds its captures and the engine, under neutral names; the runner stops if that directory, the
+  prompts, the command or the environment holds an expected answer or names a checkout. It does not
+  jail the harness: use one that reads nothing outside its working directory (flags such as
+  `-p --output-format json --restricted --strict-mcp-config --setting-sources project
+  --no-session-persistence`).
+- Outputs stay out of the repository. They are scrubbed of secrets, session ids and local paths;
+  read them before you share them all the same.
+- `tests/fixtures/judgment-benchmark/answers.json` holds the answers an open-weights model gave
+  once, as it gave them, with the model, the date and the hash of each prompt. They are test data,
+  not a measure of that model. Never write or correct one by hand: the wrong answers of the tests
+  are derived from them by code (`tests/judgment-benchmark.test.ts`).
+
 ## PR checklist
 
 - [ ] Tests added; `pnpm test`, `pnpm typecheck`, `pnpm lint` green.

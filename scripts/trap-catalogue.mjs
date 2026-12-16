@@ -219,7 +219,7 @@ function judge(trap, page, observation, known) {
     if (trap.needs && !own.shown.some((a) => `${a.note ?? ""} ${a.snippet ?? ""}`.includes(trap.needs))) return is("evidence-missing", `the evidence does not say « ${trap.needs} »`);
     return is("left-open");
   }
-  return is("defect-missed", wanted > 1 ? `${right.length} occurrence(s) of ${wanted}` : undefined);
+  return { ...is("defect-missed", wanted > 1 ? `${right.length} occurrence(s) of ${wanted}` : undefined), ...(right.length ? { inPart: true } : {}) };
 }
 
 /** What a second reading changed, case by case: `fixed`, `introduced`, `right` or `wrong` both times. */

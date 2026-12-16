@@ -14,7 +14,7 @@
 //
 // scripts/record-rgaa-golden.mjs records the captures and seals a revision.
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, extname, join, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -93,6 +93,25 @@ export function integrityIssues({ dir, manifest }) {
   if (last?.truth !== now.truth) issues.push(`truth digest differs from revision ${last?.revision}`);
   if (manifest.revisions.some((r, i) => r.revision !== i + 1 || !r.change?.trim())) issues.push("revisions must be numbered from 1 and say what changed");
   return issues;
+}
+
+/** Seal the snapshot's own manifest again over the bytes it now holds: the reference keeps
+ *  no screenshot and a frozen origin, and the judgement runner renames pages (#270). Same identity
+ *  and id as src/snapshot.ts (`evidenceId`); tests/reference-corpus.test.ts holds the two together. */
+export function reseal(to) {
+  const file = join(to, "manifest.json");
+  const { evidence: _recorded, ...body } = JSON.parse(readFileSync(file, "utf8"));
+  const artefacts = {};
+  for (const [f, a] of Object.entries(body.artefacts)) {
+    if (!existsSync(join(to, f))) continue;
+    const bytes = readFileSync(join(to, f));
+    artefacts[f] = { ...a, sha256: sha256(bytes), bytes: bytes.length };
+  }
+  const { v, page, url, journey, viewport, capturedAt, runner } = body;
+  const sorted = Object.entries(artefacts).sort(([a], [b]) => (a < b ? -1 : 1));
+  const id = JSON.stringify([v, page, url, journey ?? null, viewport ?? null, capturedAt ?? null, runner ?? null, sorted]);
+  const evidence = `sha256:${sha256(id)}`;
+  writeFileSync(file, `${JSON.stringify({ evidence, ...body, artefacts }, null, 2)}\n`);
 }
 
 /** Parsed captures, by content: they are only queried, and parsing 26 of them is the whole cost. */

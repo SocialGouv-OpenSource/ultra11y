@@ -58584,7 +58584,9 @@ function pagesForStandard(result, pages, standard, lang) {
         guideline: r2.group,
         status: r2.status,
         findings: [],
-        ...r2.decidedBy ? { decidedBy: r2.decidedBy } : {}
+        ...r2.decidedBy ? { decidedBy: r2.decidedBy } : {},
+        // As in the audit: without it, a machine reads a conformity where the grid says « — ».
+        ...r2.inapplicable ? { inapplicable: true } : {}
       })),
       automaticPassRatePct: automaticPassRate(rows),
       conformanceRatePct: pageRate(rows, conformity)?.pct ?? null,
