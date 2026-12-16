@@ -242,7 +242,8 @@ Un auditeur humain nommé arbitre via la **même liste de travail** : sur chaque
 statue, il définit `"decidedBy": "human"` et `"auditor": { "name": "Jeanne Dupont", "organisation": "Access42" }`
 (`organisation` facultatif) à côté du verdict. Le fold applique le **même garde-fou** — un `C` humain
 cite les preuves collectées, un `NC` humain porte des constats ancrables ; un nom n’est pas une
-preuve, mais il peut dire dans `complementaryEvidence` ce qu’il a constaté au-delà de la collecte — et refuse un verdict humain sans `auditor.name`, ou tout `decidedBy` autre que `agent` /
+preuve, mais il peut dire dans `complementaryEvidence` ce qu’il a constaté au-delà de la collecte — et refuse un verdict humain sans `auditor.name` (un nom contient au moins une lettre, dans
+n’importe quelle écriture : « - » ou « ? » ne nomment personne), ou tout `decidedBy` autre que `agent` /
 `human`. Un verdict qui atterrit est enregistré comme `decidedBy: "human"` avec son `auditor` dans
 l’audit, le document du pack et le registre des verdicts (`--ledger` ; un rejeu restaure les deux), et :
 
@@ -330,13 +331,13 @@ plus grand, qui contient le premier.
 
 `--criteria` et `--pages` limitent les deux revues. Une revue limitée à des pages ne valide que
 celles-là, et n’enlève rien aux autres : une NC qui y tient y reste, avec son auteur. Un verdict sur une
-page hors de la revue est refusé, comme celui qui réglerait page par page une NC de tout le site. Une
+page hors de la revue, ou un constat nouveau qui s’y trouve, est refusé, comme celui qui réglerait page par page une NC de tout le site. Une
 page de l’échantillon déclaré (`.ultra11yrc.json`) que personne n’a capturée n’est validée par aucune :
 la confirmation du critère est dite partielle, la nomme, et aucun taux n’est publié.
 
 **Ce que l’outil refuse, et ce qu’il ne peut pas savoir.** Il refuse une session qui s’annonce comme
 celle d’un agent (variables `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT`, `GEMINI_CLI`, `OPENCODE`,
-`AI_AGENT`…), un nom absent et un motif recopié d’un modèle. Le nom n’est jamais deviné, ni dans la
+`AI_AGENT`…), un nom absent ou sans aucune lettre et un motif recopié d’un modèle. Le nom n’est jamais deviné, ni dans la
 configuration de git, ni dans l’environnement. Mais il n’authentifie personne : un agent qui ne
 s’annonce pas, une variable retirée, un nom d’emprunt ou un fichier modifié à la main ne se voient pas.
 Agent : ne remplissez jamais `REVIEW.todo.json`, ne retirez pas ces variables, et rendez la main à

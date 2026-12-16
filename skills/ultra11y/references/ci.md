@@ -51,7 +51,7 @@ bot s’appuie sur :
 | `audit --standard rgaa --json` (+ `--graph`, `--jsx`, `--exclude`, `--max-files`, `--staged` / `--changed` / `--since <ref>`) | L’ensemble des constats, écrit dans `audits/audit-latest.json` |
 | `sample check` | vérifier l’échantillon de pages de `.ultra11yrc.json` au regard des types de pages requis par le référentiel |
 | `scan --sample --merge <audit.json>` | rendre, capturer en instantané et replier l’échantillon de pages (`--storage-state` pour les pages derrière une connexion) |
-| `verify --apply <ledger>` | rejouer le registre des verdicts commité (`.ultra11y/verdicts/<standard>.json`) — une re-vérification sur des preuves fraîches, jamais un simple hit de cache. Une page déclarée C ou NA sous un critère NC est redemandée quand ses propres preuves ont changé (`stalePages`) |
+| `verify --apply <ledger>` | rejouer le registre des verdicts commité (`.ultra11y/verdicts/<standard>.json`) — une re-vérification sur des preuves fraîches, jamais un simple hit de cache. Une page déclarée C ou NA sous un critère NC, ou jugée à part des autres, est redemandée quand ses propres preuves ont changé (`stalePages`) |
 | `verify --manual` | la liste de travail d’arbitrage pour les critères encore « à évaluer » (`--since <ref>` / `--criteria` / `--pages` pour une revue de PR, voir plus bas) |
 | `verify --apply <adjudication.json> --ledger <file>` | le repli fail-closed, qui enregistre les verdicts acceptés ; sort en 1 dès qu’un critère est refusé (repli incomplet, audit partiel écrit), comme le rejeu d’un registre |
 | `verify --report …` · `verify --apply <VERIFY.todo.json> --prune` | la contre-vérification : chaque affirmation écrite mise à l’épreuve, les réfutées retirées |
@@ -88,7 +88,7 @@ sauf sous `.ultra11y/`, que la portée ignore.
 
 | Flag | Effet |
 |---|---|
-| `--since <ref>` | ne moissonne que les fichiers modifiés depuis la merge-base (`<ref>...HEAD`, plus les fichiers non commités et non suivis), les captures qu’ils ont rendues et les instantanés des pages qu’ils atteignent ; un critère sans rien là-dedans est écarté. Sans `--since`, le diff qu’un `audit --since` a enregistré (`scope.diff`) est repris. Les artefacts d’ultra11y (`.ultra11y/`) ne comptent pas comme changement |
+| `--since <ref>` | ne moissonne que les fichiers modifiés depuis la merge-base (`<ref>...HEAD`, plus les fichiers non commités et non suivis), les captures qu’ils ont rendues et les instantanés des pages qu’ils atteignent ; un critère sans rien là-dedans est écarté. Sans `--since`, le diff qu’un `audit --since` a enregistré (`scope.diff`) est repris. Les artefacts d’ultra11y (`.ultra11y/`) ne comptent pas comme changement. Si l’audit compte des pages que le diff n’atteint pas, une `C` ou une `NA` ne vaut que pour celles qu’il atteint, comme avec `--pages` ; avec les deux flags, pour les pages communes aux deux |
 | `--criteria <ids>` | seulement ces critères (`1.1,11.2`) ; un identifiant inconnu du référentiel sort en 2 |
 | `--pages <ids>` | seulement ces pages auditées ; les instantanés des autres ne sont pas moissonnés et la table `pages` d’un verdict ne peut pas les nommer ; une page inconnue sort en 2. Les états de parcours d’une page la suivent. Une `C` ou une `NA` ainsi rendue ne vaut que pour ces pages : elle est enregistrée page par page, le critère reste « à évaluer » tant que les autres ne sont pas jugées, puis se ferme de lui-même. Une `NC` reste celle du critère |
 

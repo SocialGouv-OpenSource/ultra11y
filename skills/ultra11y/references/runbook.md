@@ -198,9 +198,12 @@ couverture complète.
   dans cette collecte, et les chemins des instantanés ne dépendent pas du checkout. Une
   classe de contenu réellement modifiée fait toujours expirer son critère ; ne réarbitrez que
   le résidu nommé. L’empreinte comprend aussi ce que la collecte dit autour de l’extrait : le
-  `h1` à côté du titre de page, la phrase autour d’un lien, l’ordre de tabulation. Les chiffres
-  de ce texte (dates, heures, compteurs, positions, tailles) n’y entrent pas : seuls, ils ne
-  périment rien.
+  `h1` à côté du titre de page, la phrase autour d’un lien, l’ordre de tabulation. Ce qui bouge
+  d’une capture à l’autre n’y entre pas : les mesures (positions, tailles, durées) et, dans les mots
+  de la page, l’heure, les chiffres d’une date, un compteur (« 12 documents », « (3) »), un poids de
+  fichier, un identifiant généré. Les autres chiffres comptent : « Facture 123 » devenue
+  « Facture 456 » périme le verdict rendu sur le titre. Dans le doute, le chiffre compte et le
+  critère est redemandé.
 - **« Before the context of the evidence was recorded ».** L’entrée date d’avant cette
   empreinte : rien ne dit si ce qui entoure l’extrait a changé. Un `C`, un `NA` ou une
   abstention d’IA est à arbitrer de nouveau, une seule fois. Une `NC` et le verdict d’un

@@ -20,6 +20,7 @@ import { consistencyIssues, isHtmlDocument, linearizeHtml } from "./consistency.
 import { conformanceRate, ratePct } from "./rates.js";
 import { attributePages, derivePages, pagesOf } from "./pages.js";
 import { PAGES_DIR } from "./snapshot.js";
+import { isPersonName } from "./util.js";
 
 export interface CheckResult {
   ok: boolean;
@@ -387,8 +388,9 @@ function gridIsHuman(md: string, pack: StandardPack | null): boolean {
   const left = new Set(pack.criteria.map((c) => c.id));
   return (
     rows.every((c) => {
-      const name = /^audit(?:eur|or) \((.+)\)(?: — \S.*)?$/.exec(c[3] ?? "")?.[1];
-      return /^(?:C|NC|NA)$/.test(c[1]!) && /\p{L}/u.test(name ?? "") && left.delete(criterion.exec(c[0]!)?.[1] ?? "");
+      // « name, organisation »: an organisation signs nothing in the place of a name.
+      const name = /^audit(?:eur|or) \((.+)\)(?: — \S.*)?$/.exec(c[3] ?? "")?.[1]?.split(",")[0];
+      return /^(?:C|NC|NA)$/.test(c[1]!) && isPersonName(name) && left.delete(criterion.exec(c[0]!)?.[1] ?? "");
     }) && !left.size
   );
 }

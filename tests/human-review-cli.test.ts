@@ -275,6 +275,18 @@ describe("the ledger", () => {
   });
 });
 
+describe("an adjudication an agent folds", () => {
+  it("signs no page for a person, any more than the criterion", async () => {
+    const page = { verdict: "C", justification: BY_HAND, decidedBy: "human", auditor: AUDITOR_ONE };
+    const items = [{ criteriaId: "8.6", verdict: "manual", reason: "undecidable", justification: "x", findings: [], evidence: [], pages: { contact: page } }];
+    writeFileSync("verdicts.json", JSON.stringify({ tool: "ultra11y", kind: "adjudication", schemaVersion: 2, standard: "rgaa", auditDate: base.date, items }));
+    vi.stubEnv("AI_AGENT", "1");
+    const r = await run("verify", "--apply", "verdicts.json", "--in", "proposed.json", "--out", "run", "--lang", "en");
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("1 verdict(s) given as a person's (8.6)");
+  });
+});
+
 describe("two reviews of one day, by one person, of the same audit", () => {
   const says = async (decision: string, reason: string): Promise<void> => {
     await offer("proposed.json", "--criteria", "8.6");

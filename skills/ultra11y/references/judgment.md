@@ -485,7 +485,9 @@ Les `manual` avec raison et les critères hors de la liste (`notInWorklist[]`) n
 validé en une seule passe) ; dans ce cas, un arbitrage rejeté laisse `audit-latest.json` intact.
 
 Tout ce qui est appliqué peut être ENREGISTRÉ avec `--ledger <path>` et rejoué lors d’une
-exécution ultérieure sans modèle dans la boucle — voir `references/ci.md`.
+exécution ultérieure sans modèle dans la boucle — voir `references/ci.md`. Des listes limitées à
+des pages (`--pages`) s’y ajoutent l’une à l’autre : chaque page garde son dernier verdict, son
+auteur et ses preuves, et le critère se ferme quand toutes sont jugées.
 
 Le référentiel est un choix de pipeline, pas une passe de comparaison supplémentaire. Avec
 `--standard rgaa`, la liste de travail, les schémas, les identifiants de verdict et le repli

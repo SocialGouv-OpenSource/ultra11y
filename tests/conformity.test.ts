@@ -348,6 +348,20 @@ describe("`check`", () => {
     expect(checkReport(bare, "rgaa", "en").issues).toContainEqual(expect.stringContaining("without a complete human validation"));
   });
 
+  it("opens no rate on a name that holds no letter, whichever way it is read", () => {
+    const signed = (name: string) => ruled(engineOnly, () => ({ decidedBy: "human" as const, auditor: { name } }));
+    for (const nobody of ["-", "?", "...", "42", "\u00a0"]) {
+      expect(conformityStatus(signed(nobody), "rgaa"), nobody).toMatchObject({ status: "unavailable", reason: "not-human-validated", humanDecided: 0 });
+      // The same text, with and without its audit: the audit never makes a name out of nothing.
+      const md = renderPackReport(human, loadPack("rgaa"), "fr").replaceAll(AUDITOR.name, nobody);
+      expect(issues(md).length, nobody).toBeGreaterThan(0);
+      expect(issues(md, signed(nobody)).length, nobody).toBeGreaterThan(0);
+    }
+    for (const name of ["Zoë", "李", "Анна Петрова", "نور", "Ngũgĩ wa Thiong’o", "O"]) {
+      expect(conformityStatus(signed(name), "rgaa").status, name).toBe("available");
+    }
+  });
+
   // Each line as 9.7 printed it, put back where it stood.
   it.each([
     ["the header", "## Résumé", "- **Taux de conformité RGAA 4.1.2 (provisoire)** : 63% — critères validés ÷ critères applicables (36 ÷ 57)\n\n## Résumé"],

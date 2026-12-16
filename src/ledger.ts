@@ -24,8 +24,8 @@
 // drift (a citation that moved is still the same citation), so hashing line numbers would
 // invalidate every verdict in a file the moment someone added a comment at the top — punishing
 // a formatting change like a semantic one. It hashes what the agent actually read: the file, the
-// selector, the normalised snippet, and what the harvester said beside them, its figures aside
-// (`contextOf`). An entry recorded before that last part was counted is read by `verdictStillHolds`.
+// selector, the normalised snippet, and what the harvester said beside them, its measurements
+// and what is volatile aside (`contextOf`). An entry recorded before that last part was counted is read by `verdictStillHolds`.
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -78,6 +78,14 @@ export interface LedgerPageEntry extends VerdictSupport {
    *  one page. The entry's cannot say it, since a content met on several pages is listed once, at one
    *  of them. Absent on an entry recorded before this field existed. */
   evidenceAnchors?: string;
+  /** The pages the worklist that settled this one was limited to: its evidence is compared with what the
+   *  same worklist shows today. Absent: it was settled from the whole audit's. */
+  scope?: string[];
+  /** Who ruled this page and when, where it is not what the entry says: an entry gathers the rulings
+   *  given one page after another (`besideLedgered`). */
+  decidedBy?: "agent" | "human";
+  auditor?: Auditor;
+  date?: string;
 }
 
 /** A `file:line` reference split at its LAST colon (a Windows drive letter keeps its own). */
@@ -144,6 +152,9 @@ export interface LedgerEntry extends VerdictSupport {
    *  including against the CURRENT audit's page ids, so a page that vanished from the sample
    *  refuses there, fail-closed. */
   pages?: Record<string, LedgerPageEntry>;
+  /** The pages the rulings gathered here were limited to. Each page then answers for itself, on its own
+   *  evidence, and once all of them are settled the criterion closes as it did live. */
+  scope?: string[];
   /** The page outcomes a counter-review withdrew from this verdict (#287). Set by `pruneLedger`. */
   refusals?: VerdictRefusal[];
   /** The test a non-conformity of the whole site fails, when no element carries it. */
@@ -237,13 +248,67 @@ const anchorKey = (e: { file: string; selector?: string; snippet?: string }, roo
  *  on beside its title, the sentence around a link, the order Tab took. A verdict rests on it as much as
  *  on the markup, so it is part of what must not have changed.
  *
- *  Its figures are left out. Dates, times, counters, positions and sizes move from one capture to the
- *  next without anything to judge again; what they decide is said in words beside them (« sufficient »,
- *  « NOT visible »). Three things stay: a colour, a property of the markup (`th=2`), and zero, since
- *  « nothing » and « something » are two answers. The file's own path goes too: it is the checkout's. */
+ *  What the harvester measured is left out: sizes, positions and durations move from one capture to the
+ *  next without anything to judge again, and what they decide is said in words beside them
+ *  (« sufficient », « NOT visible »). Three things stay: a colour, a property of the markup (`th=2`), and
+ *  zero, since « nothing » and « something » are two answers. The file's own path goes too: it is the
+ *  checkout's.
+ *
+ *  THE PAGE'S OWN WORDS KEEP THEIR NUMBERS. « Invoice 123 » and « Invoice 456 » are two pages, and a title
+ *  ruled relevant beside one says nothing of the other. Only what is recognisably volatile goes: a time,
+ *  the figures of a date, a count, a weight, a duration, the position of a carousel, a generated
+ *  identifier. A number nobody can place stays: the verdict is then asked again, never kept by mistake. */
 const FIGURE = /#[0-9a-f]{3,8}\b|\brgba?\([^)]*\)|(?:\b|(?<=\dT))\d{1,2}(?::| ?h ?)\d{2}\b(?::\d{2})?(?:[.,]\d+)?|(?<![\w#=])\d+(?:[.,]\d+)*/gi;
-const contextOf = (e: { file: string; note?: string }): string =>
-  norm((e.note ?? "").split(e.file).join("")).replace(FIGURE, (f) => (/^(?:#|rgb|0+$)/i.test(f) ? f : "<n>"));
+const measured = (s: string): string => s.replace(FIGURE, (f) => (/^(?:#|rgb|0+$)/i.test(f) ? f : "<n>"));
+
+/** Where a note quotes the page: between quotes, in its title, a field by its name, the order of a menu. */
+const QUOTED = /"[^"]*"|«[^»]*»|<title>.*?<\/title>|\b(?:field|error on) .+? \(| order: [^[]*/gis;
+/** A reference between elements, which a framework numbers as it likes. */
+const REFERENCE = /(?:aria-(?:labelledby|describedby|controls|errormessage)|describedby|\bid)=$/;
+const MONTH =
+  "(?:janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[ûu]t|septembre|octobre|novembre|d[ée]cembre|january|february|march|april|may|june|july|august|september|october|december|(?:janv|f[ée]vr|avr|juil|sept|oct|nov|d[ée]c|jan|feb|mar|apr|jun|jul|aug|sep)\\b\\.?)(?!\\p{L})";
+const NUMBER = "\\d{1,3}(?:[\\s.,\u2019]\\d{3})+(?!\\d)|\\d+(?:[.,]\\d+)?";
+/** What is listed, and counted as it comes. */
+const LISTED =
+  "(?:r[ée]sultat|result|document|article|annonce|offre|offer|produit|product|item|message|notification|commentaire|comment|avis|view|vue|like|visite(?:ur)?|visit(?:or)?|lecture|abonn[ée]|follower)(?:s|\\(s\\))?(?!\\p{L})";
+const VOLATILE_TEXT = new RegExp(
+  [
+    "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}",
+    ":r[0-9a-z]+:|«r[0-9a-z]+»",
+    "\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2})?(?:[.,]\\d+)?Z?)?(?!\\d)",
+    "(?<!\\d)\\d{1,2}([/.-])\\d{1,2}\\1\\d{4}(?!\\d)|(?<![\\d/])\\d{1,2}/\\d{1,2}/\\d{2}(?![\\d/])",
+    "(?<![\\p{L}\\d:])\\d{1,2}(?::| ?h ?)\\d{2}(?::\\d{2})?(?![\\p{L}\\d:])",
+    `(?<![\\p{L}\\d])\\d{1,2}(?:er|st|nd|rd|th)?\\s+${MONTH}(?:,?\\s+\\d{4}(?!\\d))?`,
+    `(?<!\\p{L})${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?(?![\\p{L}\\d])(?:,?\\s+\\d{4}(?!\\d))?`,
+    `(?<![\\p{L}\\d.,-])(?:${NUMBER})\\s+(?=${LISTED})`,
+    `(?<!\\p{Lu}[\\p{L}’'-]*\\s)(?<![\\p{L}\\d.,°-]|n°\\s|#)(?:${NUMBER})\\s+(?=[\\p{Ll}’']{2,}[sx](?!\\p{L}))`,
+    "(?<![\\p{L}\\d.,-])\\d+(?:[.,]\\d+)?(?:\\s?(?=(?:ms|sec|min|mn|ko|mo|go|kb|mb|gb)(?![\\p{L}\\d]))|\\s(?=[sho](?![\\p{L}\\d])))",
+    '\\((?!0)\\d{1,3}\\+?\\)(?=\\s*(?:$|"|»|<))',
+    "(?<!\\p{L})(?:slide|diapositive|diapo)\\s+\\d+",
+  ].join("|"),
+  "giu",
+);
+/** The figures of what is volatile in the page's words, taken out; the words themselves stay. */
+const quoted = (s: string): string =>
+  s.replace(VOLATILE_TEXT, (f) =>
+    /^0+\s*$/.test(f)
+      ? f
+      : /^[0-9a-f]{8}-/i.test(f) || /^[:«]r/.test(f) || /^\d{4}-/.test(f) || /^\d{1,2}(?::| ?h ?)\d{2}/i.test(f)
+        ? "<n>"
+        : f.replace(/\d+(?:[\s.,\u2019]\d{3})*(?:[.,]\d+)?/g, "<n>"),
+  );
+
+const contextOf = (e: { file: string; note?: string }): string => {
+  const note = norm((e.note ?? "").split(e.file).join(""));
+  let out = "";
+  let at = 0;
+  for (const m of note.matchAll(QUOTED)) {
+    const before = note.slice(at, m.index);
+    out += measured(before) + (REFERENCE.test(before) ? measured(m[0]) : quoted(m[0]));
+    at = m.index + m[0].length;
+  }
+  return out + measured(note.slice(at));
+};
 
 /** One piece of evidence as a verdict read it. An entry recorded before the context was counted is held
  *  to the anchor alone, the rule it was written under. */
@@ -500,6 +565,7 @@ function reanchorPages(
       justification: p.justification ?? "",
       ...(p.citations ? { citations: reanchor(p.citations, today, currentFiles, root) ?? [] } : {}),
       ...recordedSupport(p),
+      ...(p.decidedBy ? { decidedBy: p.decidedBy, ...(p.auditor ? { auditor: p.auditor } : {}) } : {}),
       // The stored page findings are the raw agent findings (see `entriesFrom`), so they are
       // re-anchored as such and land back on the verdict item as what it carries.
       ...(p.findings ? { findings: reanchor(p.findings, today, currentFiles, root) ?? [] } : {}),
@@ -592,7 +658,7 @@ export function entriesFrom(
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined;
     const out: Record<string, LedgerPageEntry> = {};
     for (const [pageId, rawPv] of Object.entries(raw as Record<string, unknown>)) {
-      const pv = rawPv as { verdict?: unknown; justification?: unknown; citations?: unknown; findings?: unknown };
+      const pv = rawPv as { verdict?: unknown; justification?: unknown; citations?: unknown; findings?: unknown; decidedBy?: string; auditor?: unknown };
       const v = normalizeVerdict(pv?.verdict);
       if (v !== "C" && v !== "NC" && v !== "NA") continue;
       const cites = (Array.isArray(pv.citations) ? pv.citations : []).map(readCitation).filter((c): c is Evidence => c !== null);
@@ -613,6 +679,8 @@ export function entriesFrom(
           : {}),
         ...(notShownHere.length ? { notShownHere: portable(notShownHere).map((r) => `${r.file}:${r.line}`) } : {}),
         ...(v === "NC" || !scopes ? {} : { evidenceAnchors: pageAnchorsOf(it.evidence, pageId, scopes) }),
+        ...(it.scope?.length ? { scope: it.scope } : {}),
+        ...(pv.decidedBy && !isSameRuler(whoRuled(pv), whoRuled(it)) ? whoRuled(pv) : {}),
       };
     }
     return Object.keys(out).length ? out : undefined;
@@ -634,6 +702,7 @@ export function entriesFrom(
       ...(it.findings?.length ? { findings: portable(it.findings) } : {}),
       ...(it.recommendations?.length ? { recommendations: portable(it.recommendations) } : {}),
       ...(pages ? { pages } : {}),
+      ...(it.scope?.length ? { scope: it.scope } : {}),
       evidenceFingerprint: evidenceFingerprint(it.evidence, root),
       evidenceAnchors: evidenceAnchorsOf(it.evidence, root),
       evidenceFiles: evidenceFilesOf(it.evidence, root),
@@ -651,12 +720,50 @@ function whoRuled(x: { decidedBy?: string; auditor?: unknown }): { decidedBy: "a
   return auditor ? { decidedBy: "human", auditor } : { decidedBy: "agent" };
 }
 
-/** Merge fresh entries over an existing ledger — same criterion, newest wins. A refresh pass
- *  that only re-adjudicated part of the grid must not delete the rest. */
+type Ruler = { decidedBy?: string; auditor?: Auditor };
+const isSameRuler = (a: Ruler, b: Ruler): boolean =>
+  a.decidedBy === b.decidedBy && a.auditor?.name === b.auditor?.name && a.auditor?.organisation === b.auditor?.organisation;
+
+/** A ruling limited to some pages, beside what the ledger already holds of the criterion: the same rule as
+ *  the live fold (`besideOthers`, src/adjudicate.ts). It answers for its pages, the latest word on each,
+ *  and takes nothing from the others; each page keeps who ruled it, when, and on what evidence. */
+function besideLedgered(fresh: LedgerEntry, was: LedgerEntry | undefined): LedgerEntry {
+  if (!fresh.scope || !was) return fresh;
+  const here = new Set(fresh.scope);
+  const ownedBy = (pages: [string, LedgerPageEntry][], from: LedgerEntry, to: LedgerEntry): [string, LedgerPageEntry][] =>
+    pages.map(([id, { decidedBy, auditor, date, ...said }]) => {
+      const who: Ruler = decidedBy ? { decidedBy, auditor } : { decidedBy: from.decidedBy, auditor: from.auditor };
+      const when = date ?? from.date;
+      return [
+        id,
+        { ...said, ...(isSameRuler(who, to) ? {} : (who as Pick<LedgerPageEntry, "decidedBy" | "auditor">)), ...(when === to.date ? {} : { date: when }) },
+      ];
+    });
+  const scope = [...new Set([...(was.scope ?? []), ...fresh.scope])].sort();
+  const under = (entry: LedgerEntry, over: Partial<LedgerEntry> = {}): LedgerEntry => {
+    const elsewhere = Object.entries(was.pages ?? {}).filter(([id]) => !here.has(id));
+    const pages = Object.fromEntries([...ownedBy(elsewhere, was, entry), ...ownedBy(Object.entries(fresh.pages ?? {}), fresh, entry)]);
+    const refusals = [...(was.refusals ?? []).filter((r) => r.page && !here.has(r.page)), ...(fresh.refusals ?? [])];
+    const { pages: _pages, refusals: _refusals, ...own } = entry;
+    return { ...own, ...over, ...(Object.keys(pages).length ? { pages } : {}), ...(refusals.length ? { refusals } : {}), scope };
+  };
+  if (fresh.verdict === "manual" && fresh.pages) {
+    if (was.verdict === "NC") {
+      const findings = (was.findings ?? []).filter((f) => !here.has(snapshotPageId(f.file) ?? ""));
+      if (was.siteWide || findings.length) return under(was, { findings });
+    }
+    if (was.verdict === "C" || was.verdict === "NA") return under(was);
+  }
+  return under(fresh);
+}
+
+/** Merge fresh entries over an existing ledger — same criterion, newest wins, page by page when it was
+ *  limited to some of them. A refresh pass that only re-adjudicated part of the grid must not delete the
+ *  rest. */
 export function mergeLedger(existing: VerdictLedger | undefined, standard: StandardId, fresh: LedgerEntry[]): VerdictLedger {
   const base = existing && existing.standard === standard ? existing : emptyLedger(standard);
   const byId = new Map(base.entries.map((e) => [e.criteriaId, e]));
-  for (const e of fresh) byId.set(e.criteriaId, e);
+  for (const e of fresh) byId.set(e.criteriaId, besideLedgered(e, byId.get(e.criteriaId)));
   return { ...base, schemaVersion: SCHEMA_VERSION, standard, entries: [...byId.values()] };
 }
 
@@ -739,6 +846,7 @@ export function pruneLedger(
       ...(justification ? { justification } : {}),
       reason: "undecidable",
       ...kept,
+      ...(entry.scope ? { scope: entry.scope } : {}),
       evidenceFingerprint,
       ...(evidenceAnchors !== undefined ? { evidenceAnchors } : {}),
       ...(evidenceFiles ? { evidenceFiles } : {}),
@@ -821,6 +929,18 @@ export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { 
   const harvestComplete = unreadable.length === 0;
   const scopes = pagesOf(audit);
 
+  // What a worklist limited to these pages shows today of one criterion.
+  const limitedHarvest = new Map<string, Evidence[]>();
+  const shownFor = (it: AdjudicationItem, pages: string[] | undefined): Evidence[] => {
+    if (!pages?.length) return it.evidence;
+    const key = `${it.criteriaId}|${pages.join("|")}`;
+    const known = limitedHarvest.get(key);
+    if (known) return known;
+    const shown = buildAdjudicationWorklist(audit, { cwd: opts.cwd, standard, reopen, pages, criteria: [it.criteriaId] })[0]?.evidence ?? [];
+    limitedHarvest.set(key, shown);
+    return shown;
+  };
+
   for (const e of ledger.entries) if (!open.has(e.criteriaId)) obsolete.push(e.criteriaId);
 
   for (const it of worklist) {
@@ -835,15 +955,21 @@ export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { 
       fileExists: (f) => existsSync(join(root, f)),
       root,
     });
-    if (!held.holds) {
+    const standing = (page: string): boolean => pageStillHolds(e, page, shownFor(it, e.pages![page]!.scope), scopes, root);
+    // RULED ONE PAGE AFTER ANOTHER, the criterion was never ruled on the evidence of the whole run: each
+    // page answers for itself, and what no longer holds elsewhere takes nothing from it.
+    const apart = !held.holds && harvestComplete && !!e.scope && e.verdict !== "NC" && Object.keys(e.pages ?? {}).some(standing);
+    if (!held.holds && !apart) {
       stale.push(it.criteriaId);
       residualReasons[it.criteriaId] = held.why;
       continue;
     }
     fresh.push(it.criteriaId);
+    const verdict = apart ? "manual" : e.verdict;
+    const said = held.holds || e.verdict === "manual" ? (e.justification ?? "") : held.why;
     // Under a conformity of the whole run the page goes with it. Under anything else it answers for itself.
-    const own = e.verdict === "C" || e.verdict === "NA" ? [] : Object.keys(e.pages ?? {});
-    const outdated = new Set(own.filter((page) => !pageStillHolds(e, page, it.evidence, scopes, root)));
+    const own = verdict === "C" || verdict === "NA" ? [] : Object.keys(e.pages ?? {});
+    const outdated = new Set(own.filter((page) => !standing(page)));
     stalePages.push(...[...outdated].map((page) => ({ criterion: it.criteriaId, page })));
     const pages = Object.fromEntries(Object.entries(e.pages ?? {}).filter(([page]) => !outdated.has(page)));
     const refusals: VerdictRefusal[] = [
@@ -862,19 +988,21 @@ export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { 
     // makes the replay a re-verification rather than a restore.
     items.push({
       ...it,
-      verdict: e.verdict,
-      justification: e.justification ?? "",
-      reason: e.reason ?? null,
+      verdict,
+      justification: said,
+      reason: e.reason ?? (apart ? "undecidable" : null),
+      ...(e.scope && verdict === "manual" ? { scope: e.scope } : {}),
       ...(e.siteWide ? { siteWide: e.siteWide } : {}),
       findings: reanchor(e.findings, it.evidence, currentFiles, root) ?? [],
-      ...(e.citations ? { citations: reanchor(e.citations, it.evidence, currentFiles, root) ?? [] } : {}),
+      ...(e.citations && verdict === e.verdict ? { citations: reanchor(e.citations, it.evidence, currentFiles, root) ?? [] } : {}),
       ...recordedSupport(e),
       ...(e.recommendations ? { recommendations: reanchor(e.recommendations, it.evidence, currentFiles, root) ?? [] } : {}),
       // The per-page outcomes (#197) travel with the decision, re-anchored against today's
       // evidence exactly like the run-level citations; the fold re-gates each page.
       ...(Object.keys(pages).length ? { pages: reanchorPages(pages, it.evidence, currentFiles, root) } : {}),
-      // Who ruled travels with the decision; the fold re-checks the auditor's name.
-      ...whoRuled(e),
+      // Who ruled travels with the decision; the fold re-checks the auditor's name. A person's verdict
+      // that names nobody is refused there, never handed to the agent.
+      ...(e.decidedBy === "human" && !auditorOf(e) ? { decidedBy: "human" as const } : whoRuled(e)),
     });
   }
 
