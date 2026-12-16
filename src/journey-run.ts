@@ -412,7 +412,9 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       const said = [];
       for (const t of textsOf(e, all)) {
         held.push(t.text);
-        const before = was.texts.filter((x) => x.in === t.in && !x.hidden && t.text.includes(x.text)).sort((a, b) => b.text.length - a.text.length)[0];
+        // A text the page already held and still hides tells nobody anything: it is said once it is
+        // shown, or once the field is marked invalid, when what the mark points at has to be read.
+        const before = was.texts.filter((x) => x.in === t.in && (!x.hidden || (t.hidden && !out.invalid)) && t.text.includes(x.text)).sort((a, b) => b.text.length - a.text.length)[0];
         // An error written into the label is what the label did not say before.
         const text = before ? squash(t.text.replace(before.text, ' ')) : t.text;
         if (text && said.length < 3 && !said.some((x) => x.text === veiled(e, text))) said.push(Object.assign({}, t, { text: veiled(e, text) }));

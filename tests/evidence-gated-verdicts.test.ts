@@ -18,17 +18,20 @@ import {
   applyAdjudication,
   buildAdjudicationWorklist,
   formatAdjudication,
+  resolveAdjudicationScope,
   withEvidenceGaps,
 } from "../src/adjudicate.js";
 import { runAudit } from "../src/audit.js";
 import { main } from "../src/cli.js";
 import { buildCollection, requiredEvidence } from "../src/collection.js";
 import { JOURNEYS_DIR } from "../src/journey.js";
+import { recordHumanVerdicts } from "../src/human-review.js";
 import { entriesFrom, mergeLedger, replayLedger } from "../src/ledger.js";
+import { attributePages, derivePages, pageView, pagesOf } from "../src/pages.js";
 import { renderPackReport } from "../src/report.js";
 import { PAGES_DIR, type Snapshot } from "../src/snapshot.js";
 import type { packAuditDocument } from "../src/standards/document.js";
-import { derivePackResults, loadPack } from "../src/standards/index.js";
+import { derivePackResults, finalVerdicts, loadPack } from "../src/standards/index.js";
 import type { AuditResult, JourneyRecord, VerdictRefusal, VerdictRefusalCause, ContextObservation } from "../src/types.js";
 import { refusalText, unsupportedVerdicts } from "../src/verdict-support.js";
 import { auditCaptures, wholeCapture, wholeProbes, writeSnapshot } from "./complete-capture.js";
@@ -351,6 +354,49 @@ describe("a failure somewhere, and the pages left open beside it", () => {
   });
 });
 
+describe("the place a verdict speaks of", () => {
+  it("a page where nothing can be acted on is exempt for itself, never for the others", () => {
+    const still = '<html lang="fr"><head><title>Mentions</title></head><body><main><h1>Mentions</h1>\n<div role="status">Version 12</div></main></body></html>';
+    writeSnapshot(root, wholeCapture("mentions", still));
+    // The journey clicked, and no message was ever seen.
+    const audit = collect({ clicked: { probes: wholeProbes() } });
+    const it = itemOf(audit, "7.5");
+    const status = it.evidence.map((e) => ({ ...e })).find((e) => /role="status"/.test(e.snippet))!;
+    const quiet = { ...status, file: join(root, PAGES_DIR, "mentions/dom.html"), line: 2, snippet: '<div role="status">', tests: it.testIds };
+    for (const citations of [[quiet], [anchorIn(it, CLICKED), quiet]]) {
+      const { refusals } = fold(audit, { ...clears(it), citations });
+      expect(refusals.map((r) => [r.tests[0], r.cause])).toEqual(it.testIds!.map((t) => [t, "unobserved"]));
+      expect(refusals.some((r) => r.page === "mentions")).toBe(false);
+    }
+    // Seen elsewhere, it stands; and so does the still page where the run has no other place.
+    const said = collect();
+    expect(fold(said, { ...clears(itemOf(said, "7.5")), citations: [quiet] }).refusals).toEqual([]);
+    rmSync(join(root, PAGES_DIR), { recursive: true });
+    writeSnapshot(root, wholeCapture("mentions", still));
+    const only = auditCaptures(root);
+    expect(fold(only, { ...clears(itemOf(only, "7.5")), citations: [quiet] }).refusals).toEqual([]);
+  });
+
+  it("a page ruled on its own answers for its captured states, as the run does", () => {
+    const audit = collect({ clicked: { probes: without("1.4.12") } });
+    writeSnapshot(root, wholeCapture("aide", DOM));
+    const both = auditCaptures(root, [journey()]);
+    const it = itemOf(both, "10.12");
+    const at = anchorIn(it, "aide");
+    const nc: AdjudicationItem = {
+      ...it,
+      verdict: "NC",
+      justification: "The text is cut on the help page.",
+      findings: [{ file: at.file, line: at.line, selector: at.selector, snippet: at.snippet, message: "The text is cut.", normativeRef: "10.12.1" }],
+      pages: { [REST]: { verdict: "C", justification: "Nothing is cut here.", citations: [anchorIn(it, REST)] } },
+    };
+    const r = fold(both, nc);
+    expect(r.refusals).toMatchObject([{ criterion: "10.12", page: CLICKED, state: "filtres#1", cause: "not-collected", artefact: "probe:1.4.12" }]);
+    expect(r.audit.packAdjudication!.criteria.find((c) => c.id === "10.12")!.pages?.[REST]).toBeUndefined();
+    expect(audit.scope.collection!.entries.find((e) => e.page === CLICKED)!.parent).toBe(REST);
+  });
+});
+
 describe("a named human may rule beyond the collection, and says on what", () => {
   const HUMAN = { decidedBy: "human" as const, auditor: { name: "Auditor One" } };
   const atRest = () => {
@@ -566,5 +612,130 @@ describe("no entry point lets one through", () => {
     expect(statusOf(replay().audit, "7.5")).toBe("C");
     rmSync(join(root, PAGES_DIR, CLICKED, "manifest.json"));
     expect(replay().rejectedCriteria).toEqual(["7.5"]);
+  });
+});
+
+describe("an adjudication limited to some pages answers for those pages", () => {
+  /** `aide` and `ventes` hold the same document; the probe of 10.12 ran out of time on `aide`. */
+  const two = (aide: Partial<Snapshot> = { probes: timedOut("1.4.12") }) => {
+    capture(REST);
+    writeSnapshot(root, wholeCapture("aide", DOM, aide));
+    return auditCaptures(root);
+  };
+  const HUMAN = { decidedBy: "human" as const, auditor: { name: "Auditor One" } };
+  const on = (audit: AuditResult, pages: string[], id = "10.12") =>
+    buildAdjudicationWorklist(audit, { standard: "rgaa", cwd: root, pages }).find((i) => i.criteriaId === id)!;
+  const ruleOn = (audit: AuditResult, pages: string[], item: AdjudicationItem) => {
+    const adj = { ...file([item]), scope: { pages } };
+    const r = applyAdjudication(audit, adj, { cwd: root });
+    recordHumanVerdicts(audit, r.audit, adj, new Set([item.criteriaId].filter((id) => !r.rejectedCriteria.includes(id))), { cwd: root });
+    return r;
+  };
+  const cells = (audit: AuditResult, id = "10.12") => {
+    attributePages(audit, pagesOf(audit));
+    return Object.fromEntries(
+      derivePages(audit, pagesOf(audit)).map((p) => [p.id, finalVerdicts(pageView(audit, p), "rgaa", p.id).find((v) => v.id === id)!] as const),
+    );
+  };
+  const statuses = (audit: AuditResult, id?: string) => Object.fromEntries(Object.entries(cells(audit, id)).map(([p, v]) => [p, v.status]));
+  const entryOf = (audit: AuditResult, id = "10.12") => audit.packAdjudication!.criteria.find((c) => c.id === id)!;
+
+  it("a C on one page is that page's: the other stays open, and so does the criterion", () => {
+    const audit = two();
+    const r = ruleOn(audit, [REST], { ...clears(on(audit, [REST]), REST), ...HUMAN });
+    expect(r.rejectedCriteria, r.issues.join("\n")).toEqual([]);
+    expect(r.issues.filter((i) => i.includes("10.12"))).toEqual([]);
+    expect(r.applied).toBe(1);
+    expect(statuses(r.audit)).toEqual({ [REST]: "C", aide: "manual" });
+    expect(statusOf(r.audit, "10.12")).toBe("manual");
+    expect(entryOf(r.audit)).toMatchObject({
+      status: "manual",
+      scope: [REST],
+      pages: { [REST]: { status: "C", justification: expect.stringMatching(/^Every test/) } },
+    });
+    expect(entryOf(r.audit).justification).toMatch(/Ruled C on 1 page\(s\).*\(ventes\).*still to assess/);
+    // The auditor answers for what they were shown, and for nothing else.
+    expect(r.audit.humanReview!.records.at(-1)).toMatchObject({ reason: "Every test was checked on the page and in the state it opens." });
+    expect(Object.keys(r.audit.humanReview!.records.at(-1)!.on)).toEqual([REST]);
+    expect(cells(r.audit)[REST]!.human).toMatchObject({ state: "confirmed" });
+    expect(finalVerdicts(r.audit, "rgaa").find((v) => v.id === "10.12")!.human).toMatchObject({ state: "partial", places: ["aide"] });
+    expect(unsupportedVerdicts(r.audit, "rgaa", root).size).toBe(0);
+    // The other page is still offered, whoever asks.
+    expect(itemOf(r.audit, "10.12")).toBeDefined();
+  });
+
+  it("the pages ruled one after the other close the criterion, each on its own evidence", () => {
+    const audit = two({});
+    const first = ruleOn(audit, [REST], clears(on(audit, [REST]), REST)).audit;
+    expect(statuses(first)).toEqual({ [REST]: "C", aide: "manual" });
+    const r = ruleOn(first, ["aide"], { ...clears(on(first, ["aide"]), "aide"), ...HUMAN });
+    expect(r.rejectedCriteria, r.issues.join("\n")).toEqual([]);
+    expect(statuses(r.audit)).toEqual({ [REST]: "C", aide: "C" });
+    expect(statusOf(r.audit, "10.12")).toBe("C");
+    expect(entryOf(r.audit).scope).toBeUndefined();
+    // A model's page is never put in the auditor's name, nor the criterion.
+    expect(cells(r.audit)).toMatchObject({ [REST]: { decidedBy: "agent" }, aide: { decidedBy: "human", auditor: HUMAN.auditor } });
+    expect(entryOf(r.audit).decidedBy).toBe("agent");
+    expect(unsupportedVerdicts(r.audit, "rgaa", root).size).toBe(0);
+  });
+
+  it("a page cited through an element like it has its own outcome, and one with nothing of it is not applicable", () => {
+    const audit = two({});
+    writeSnapshot(
+      root,
+      wholeCapture("mentions", '<html lang="fr"><head><title>Mentions</title></head><body><main><h1>Mentions</h1><p>Texte.</p></main></body></html>'),
+    );
+    const three = auditCaptures(root);
+    const open = on(three, ["aide", "mentions"], "6.1");
+    const link = open.evidence.find((e) => e.file.includes("/aide/"))!;
+    const r = ruleOn(three, ["aide", "mentions"], { ...clears(open), citations: [{ ...link, tests: open.testIds }] });
+    expect(r.rejectedCriteria, r.issues.join("\n")).toEqual([]);
+    expect(entryOf(r.audit, "6.1").pages).toMatchObject({ aide: { status: "C" } });
+    expect(statuses(r.audit, "6.1")).toMatchObject({ aide: "C", [REST]: "manual" });
+    expect(audit.scope.pages).toHaveLength(2);
+  });
+
+  it("a limited worklist shows the states of its pages, and their evidence is asked for", () => {
+    const audit = collect({ clicked: { probes: timedOut("1.4.12") } });
+    writeSnapshot(root, wholeCapture("aide", DOM));
+    const all = auditCaptures(root, [journey()]);
+    expect(resolveAdjudicationScope(all, { pages: [REST] }, root).pages).toEqual([OPENED, CLICKED, REST]);
+    const r = ruleOn(all, [REST], clears(on(all, [REST]), REST));
+    expect(r.refusals).toMatchObject([{ criterion: "10.12", page: CLICKED, cause: "timeout" }]);
+    expect(statusOf(r.audit, "10.12")).toBe("manual");
+    expect(audit.scope.collection).toBeDefined();
+  });
+
+  it("a page list that leaves nothing out is the whole audit, and its C is the run's", () => {
+    const audit = two({});
+    const r = ruleOn(audit, ["aide", REST], { ...clears(on(audit, ["aide", REST]), REST), ...HUMAN });
+    expect(entryOf(r.audit)).toMatchObject({ status: "C" });
+    expect(entryOf(r.audit).pages).toBeUndefined();
+    expect(Object.keys(r.audit.humanReview!.records.at(-1)!.on).sort()).toEqual(["aide", "sources", REST].sort());
+  });
+
+  it("a non-conformity found on one page is the criterion's, and a C given elsewhere keeps its page", () => {
+    const audit = two({});
+    const first = ruleOn(audit, [REST], clears(on(audit, [REST]), REST)).audit;
+    const it = on(first, ["aide"]);
+    const at = anchorIn(it, "aide");
+    const r = ruleOn(first, ["aide"], {
+      ...it,
+      verdict: "NC",
+      justification: "Cut.",
+      findings: [{ file: at.file, line: at.line, selector: at.selector, snippet: at.snippet, message: "The text is cut.", normativeRef: "10.12.1" }],
+    });
+    expect(r.rejectedCriteria, r.issues.join("\n")).toEqual([]);
+    expect(statusOf(r.audit, "10.12")).toBe("NC");
+    expect(statuses(r.audit)).toEqual({ [REST]: "C", aide: "NC" });
+  });
+
+  it("the WCAG core, which keeps no outcome page by page, takes no C from a limited worklist", () => {
+    const audit = two({});
+    const scope = { pages: [REST] };
+    const it = buildAdjudicationWorklist(audit, { standard: "wcag", cwd: root, ...scope }).find((i) => i.evidence.length > 0)!;
+    const r = applyAdjudication(audit, { ...file([clears(it, REST)], "wcag"), scope }, { cwd: root });
+    expect(r.rejectedCriteria).toContain(it.criteriaId);
+    expect(r.issues.join("\n")).toMatch(/answers for every page of the audit, and this worklist is limited to ventes/);
   });
 });

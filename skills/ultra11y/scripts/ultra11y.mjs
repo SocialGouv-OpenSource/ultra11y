@@ -22821,21 +22821,21 @@ function build$2(options, isSynchronous) {
   if (!options.resolveSymlinks || options.excludeSymlinks) return null;
   return isSynchronous ? resolveSymlinks : resolveSymlinksAsync;
 }
-function isRecursive(path, resolved, state) {
-  if (state.options.useRealPaths) return isRecursiveUsingRealPaths(resolved, state);
+function isRecursive(path, resolved2, state) {
+  if (state.options.useRealPaths) return isRecursiveUsingRealPaths(resolved2, state);
   let parent = dirname(path);
   let depth = 1;
   while (parent !== state.root && depth < 2) {
     const resolvedPath = state.symlinks.get(parent);
-    const isSameRoot = !!resolvedPath && (resolvedPath === resolved || resolvedPath.startsWith(resolved) || resolved.startsWith(resolvedPath));
+    const isSameRoot = !!resolvedPath && (resolvedPath === resolved2 || resolvedPath.startsWith(resolved2) || resolved2.startsWith(resolvedPath));
     if (isSameRoot) depth++;
     else parent = dirname(parent);
   }
-  state.symlinks.set(path, resolved);
+  state.symlinks.set(path, resolved2);
   return depth > 1;
 }
-function isRecursiveUsingRealPaths(resolved, state) {
-  return state.visited.includes(resolved + state.options.pathSeparator);
+function isRecursiveUsingRealPaths(resolved2, state) {
+  return state.visited.includes(resolved2 + state.options.pathSeparator);
 }
 var onlyCountsSync = (state) => {
   return state.counts;
@@ -24475,8 +24475,8 @@ async function cdpListeners(s2) {
     const nodes = [...byNode.entries()].slice(0, BEHAVIOUR_CAPS.listeners * 3);
     for (const [backendNodeId, events] of nodes) {
       try {
-        const resolved = await s2.send("DOM.resolveNode", { backendNodeId, objectGroup: group });
-        const objectId = resolved.object?.objectId;
+        const resolved2 = await s2.send("DOM.resolveNode", { backendNodeId, objectGroup: group });
+        const objectId = resolved2.object?.objectId;
         if (!objectId) continue;
         const r2 = await s2.send("Runtime.callFunctionOn", { objectId, functionDeclaration: DESCRIBE_THIS, returnByValue: true });
         const facts = r2.result?.value;
@@ -30712,9 +30712,9 @@ function measureText(sheet, el) {
   const ink2 = parseColor(declared2);
   if (!ink2) return unmeasured("colour-syntax");
   if (ink2.a === 0) return unmeasured("transparent-text");
-  const measured2 = (fg, bg2, resolved) => {
+  const measured2 = (fg, bg2, resolved2) => {
     const ratio = contrastRatio(fg, bg2);
-    const values2 = { ...base, foreground: rgb(fg), background: rgb(bg2), ratio, resolved };
+    const values2 = { ...base, foreground: rgb(fg), background: rgb(bg2), ratio, resolved: resolved2 };
     if (ratio >= base.threshold) return { ...values2, outcome: "pass" };
     const exception = textDoubt(sheet, el, text2, css, ratio, size2);
     return { ...values2, outcome: "fail", ...exception ? { exception } : {} };
@@ -40579,10 +40579,28 @@ function figuresOf(points, el) {
     60
   );
 }
+var readIn = /* @__PURE__ */ new WeakMap();
+var figuresIn = (target) => {
+  let there = readIn.get(target);
+  if (!there) {
+    there = new Set(figuresOf([target], target));
+    for (const e of descendants(target)) if (["td", "th", "li", "dd", "p"].includes(e.tag)) for (const n of figuresOf([e], e)) there.add(n);
+    readIn.set(target, there);
+  }
+  return there;
+};
+var tablesOf = /* @__PURE__ */ new WeakMap();
+var tables = (d2) => {
+  if (!tablesOf.has(d2))
+    tablesOf.set(
+      d2,
+      d2.elements.filter((e) => e.tag === "table")
+    );
+  return tablesOf.get(d2);
+};
 var holds = (target, figures) => {
   if (!figures.length) return void 0;
-  const there = new Set(figuresOf([target], target));
-  for (const e of descendants(target)) if (["td", "th", "li", "dd", "p"].includes(e.tag)) for (const n of figuresOf([e], e)) there.add(n);
+  const there = figuresIn(target);
   return { held: figures.filter((f2) => there.has(f2)).length, of: figures.length };
 };
 function around(d2, root, figures) {
@@ -40623,7 +40641,7 @@ function around(d2, root, figures) {
     const target = getById(d2, id);
     if (target) given(target, { where: "described" });
   }
-  for (const t3 of d2.elements.filter((e) => e.tag === "table")) {
+  for (const t3 of tables(d2)) {
     const share = holds(t3, figures);
     if (share && share.held * 2 >= share.of && share.held > 1) given(t3, { where: "elsewhere" });
   }
@@ -40659,22 +40677,26 @@ function examine(d2, m3) {
 var within2 = (root, e) => e === root || ancestors(e).includes(root);
 function triedOn(d2, g, contexts, isNamed2) {
   const root = g.container ?? g.el;
-  const beside = /* @__PURE__ */ new Set([...g.commands, ...g.alternatives.flatMap((a2) => a2.via ? [a2.via] : [])]);
-  const out = { in: [], beside: [] };
+  const leads2 = new Set(g.alternatives.flatMap((a2) => a2.via ? [a2.via] : []));
+  const beside = /* @__PURE__ */ new Set([...g.commands, ...leads2]);
+  const out = { in: [], beside: [], opened: [] };
   for (const o of contexts) {
     const el = d2.elements.find((e) => isNamed2(e, o.selector));
     if (!el) continue;
     if (within2(root, el) && !beside.has(el)) out.in.push(o);
     else if (beside.has(el)) out.beside.push(o);
+    if (leads2.has(el) && isOperated(o)) out.opened.push(el);
   }
   return out;
 }
-function unexplored(g, tried) {
+function unexplored(g, tried, captured = () => false) {
   if (g.use !== "interactive") return { alternative: false, functions: false };
   const acted = tried.in.some(isOperated);
   const next = tried.beside.some(isOperated);
+  const leads2 = g.alternatives.flatMap((a2) => a2.via ? [a2.via] : []);
   const shown3 = g.alternatives.some((a2) => !a2.via && a2.target && a2.where !== "elsewhere");
-  return { alternative: !(acted || next || shown3), functions: !(acted || !g.points.length && next) };
+  const seen = shown3 || (leads2.length ? tried.opened.length > 0 || leads2.some(captured) : acted || next);
+  return { alternative: !seen, functions: !(acted || !g.points.length && next) };
 }
 var shownBy = (o) => {
   const texts2 = [...(o.messages ?? []).map((m3) => m3.text), ...o.reveals ?? []].slice(0, 3);
@@ -40956,10 +40978,10 @@ function exposes(m3, kind) {
   return r2.tag === "output" && kind !== "error" || r2.tag === "progress" && kind === "progress" ? "implicit" : "no";
 }
 var isSilent = (m3) => !m3.region || !!m3.region.hidden || m3.region.live === "off";
-var isUnannounced = (m3, all2 = []) => isSilent(m3) && !m3.focused && !m3.error && isMessage(m3) && !all2.some((x2) => !isSilent(x2) && (x2.text.includes(m3.text) || m3.text.includes(x2.text)));
+var isUnannounced = (m3, all2 = []) => isSilent(m3) && !m3.focused && !m3.error && messageKind(m3) !== void 0 && !all2.some((x2) => !isSilent(x2) && (x2.text.includes(m3.text) || m3.text.includes(x2.text)));
 var messageTests = (m3) => {
   const kind = messageKind(m3);
-  return kind ? [KIND_TEST[kind]] : Object.values(KIND_TEST);
+  return kind ? [KIND_TEST[kind]] : [];
 };
 var regionName = ({ region: r2 }) => !r2 ? "" : r2.role ? `role="${r2.role}"` : r2.live ? `aria-live="${r2.live}"` : `<${r2.tag}>`;
 var NAMES = { result: "a result or a state", error: "an error or a suggestion", progress: "a progress" };
@@ -49205,8 +49227,8 @@ function extractGraphNode(ast, doc, file, opts = {}) {
     if (id && !id.startsWith("{")) definesIds.push(id);
     else if (id) {
       const m3 = /^\{\s*([A-Za-z_$][\w$]*)\s*\}$/.exec(id);
-      const resolved = m3 ? constStrings.get(m3[1]) : void 0;
-      if (resolved) definesIds.push(resolved);
+      const resolved2 = m3 ? constStrings.get(m3[1]) : void 0;
+      if (resolved2) definesIds.push(resolved2);
     }
     if (el.tag === "html" && hasAttr(el, "lang") && (attr(el, "lang") ?? "") !== "") providesHtmlLang = true;
   }
@@ -60146,12 +60168,13 @@ function conformityStatus(result, standard) {
   });
   if (isCore(standard)) return unavailable("no-regulatory-rate");
   if (open > 0) return unavailable("open-criteria");
-  if (!isHumanGrid(rows)) return unavailable("not-human-validated");
+  const absent = uncollectedPages(result);
+  if (!absent.length && !isHumanGrid(rows)) return unavailable("not-human-validated");
   const pages = samplePages(pagesOf(result));
   const unread2 = pages.filter((page) => page.basis !== "snapshot").map((page) => page.id);
-  const missed = (result.scope.redirected ?? []).map((page) => page.id);
+  const missed = [...(result.scope.redirected ?? []).map((page) => page.id), ...absent];
   if (!pages.length || unread2.length || missed.length || result.scope.diff || result.scope.truncated)
-    return unavailable("incomplete-scope", [...unread2, ...missed]);
+    return unavailable("incomplete-scope", [.../* @__PURE__ */ new Set([...unread2, ...missed])]);
   const outdated = outdatedPages(result);
   const stale = pages.filter((page) => outdated.has(page.id)).map((page) => page.id);
   if (stale.length) return unavailable("stale-evidence", stale);
@@ -60761,7 +60784,10 @@ function resolveAdjudicationScope(audit, scope, cwd) {
     out.affectedPages = scope.affectedPages ?? affectedPageIds(audit, out.diff.changed, cwd);
   }
   if (scope.criteria?.length) out.criteria = [...new Set(scope.criteria)];
-  if (scope.pages?.length) out.pages = [...new Set(scope.pages)].sort();
+  if (scope.pages?.length) {
+    const states = pagesOf(audit).filter((p2) => p2.parent !== void 0 && scope.pages.includes(p2.parent));
+    out.pages = [.../* @__PURE__ */ new Set([...scope.pages, ...states.map((p2) => p2.id)])].sort();
+  }
   return out;
 }
 function readAdjudicationScope(raw) {
@@ -60785,6 +60811,14 @@ function scopedPageFilter(scope) {
   const listed2 = scope.pages ? new Set(scope.pages) : void 0;
   const reached = scope.diff ? new Set(scope.affectedPages ?? []) : void 0;
   return (id) => (!listed2 || listed2.has(id)) && (!reached || reached.has(id));
+}
+function limitedPages(audit, scope) {
+  if (!scope?.pages || scope.diff) return void 0;
+  const listed2 = scopedPageFilter(scope);
+  const pages = pagesOf(audit).filter((p2) => p2.basis !== "not-audited");
+  const answersFor = (p2) => listed2(p2.id) || p2.parent !== void 0 && listed2(p2.parent);
+  if (!pages.length || pages.every(answersFor) && uncollectedPages(audit).every(listed2)) return void 0;
+  return new Set(pages.filter(answersFor).map((p2) => p2.id));
 }
 function harvestScope(scope, cwd) {
   if (!scope || !scope.diff && !scope.pages) return void 0;
@@ -61458,11 +61492,43 @@ function applyAdjudication(audit, adj, opts = {}) {
   };
   let auditPageCache;
   const auditPageScopes = () => auditPageCache ??= new Map(pagesOf(audit).map((p2) => [p2.id, p2]));
+  const limited = limitedPages(audit, scoped);
+  const shared = /* @__PURE__ */ new Map();
   const subjectAbsentOnPage = (criteriaId, pageId) => {
     const seen = audit.scope.pageSubjects?.[pageId];
     if (!seen || !packMode) return false;
     const wcag = getCriterion(loadPack(adj.standard), criteriaId)?.wcag ?? [];
     return subjectsAbsent(subjectsForPackCriterion(adj.standard, criteriaId, wcag), new Set(seen));
+  };
+  const outcomeOfEach = (it, verdict) => {
+    const cites = (it.citations ?? []).map(readCitation).filter((c) => c !== null);
+    const classOf = (c) => {
+      const near2 = it.evidence.filter((e) => cites0([`${e.file}:${e.line}`, ...e.alsoAt ?? []], c, citationDrift));
+      const same2 = near2.filter((e) => !!c.selector && e.selector === c.selector || !!c.snippet && e.snippet === c.snippet);
+      return same2.length ? same2 : near2.length === 1 ? near2 : [];
+    };
+    const alike2 = cites.flatMap(
+      (c) => classOf(c).flatMap((e) => [
+        e,
+        ...(e.alsoAt ?? []).map((a2) => ({ file: a2.slice(0, a2.lastIndexOf(":")), line: Number(a2.slice(a2.lastIndexOf(":") + 1)), selector: "", snippet: "" }))
+      ]).map(({ file, line: line2, selector, snippet: snippet2 }) => ({ file, line: line2, selector, snippet: snippet2, ...c.tests ? { tests: c.tests } : {} }))
+    );
+    const out = {};
+    for (const page of auditPageScopes().values()) {
+      if (!limited.has(page.id) || page.parent !== void 0 && limited.has(page.parent)) continue;
+      const here = (file) => fileOnPage(canonicalEvidenceFile(file), page) || fileOnPage(file, page) || auditPageScopes().get(snapshotPageId(file) ?? "")?.parent === page.id;
+      const own = cites.filter((c) => here(c.file));
+      const told2 = new Set(own.flatMap((c) => c.tests ?? [""]));
+      const more = new Map(
+        alike2.filter((c) => here(c.file) && (c.tests ?? [""]).some((t3) => !told2.has(t3))).map((c) => [`${c.file}:${c.line}|${c.tests ?? ""}`, c])
+      );
+      const citations = [...own, ...more.values()];
+      const ruling = { justification: it.justification ?? "", ...recordedSupport(it) };
+      if (!citations.length && subjectAbsentOnPage(it.criteriaId, page.id)) out[page.id] = { verdict: "NA", justification: NOTHING_THERE };
+      else if (citations.length || !it.evidence.length || humanlySupported(it))
+        out[page.id] = { verdict, ...ruling, ...citations.length ? { citations } : {} };
+    }
+    return out;
   };
   let evidenceCache;
   const collected = () => evidenceCache ??= evidenceBase(
@@ -61573,6 +61639,18 @@ function applyAdjudication(audit, adj, opts = {}) {
     } else {
       blame(it.criteriaId, `criterion ${it.criteriaId}: unknown verdict "${String(v2)}" \u2014 expected one of ${VERDICTS.join(" | ")}`);
     }
+    if (limited && (v2 === "C" || v2 === "NA") && !itemIssues.has(it.criteriaId)) {
+      const named4 = it.pages ?? {};
+      if (!packMode)
+        blame(
+          it.criteriaId,
+          `criterion ${it.criteriaId}: a ${v2} answers for every page of the audit, and this worklist is limited to ${[...limited].sort().join(", ")} \u2014 rule it on a worklist that covers them all, or record "manual" ("${adj.standard}" keeps no outcome page by page)`
+        );
+      else if (typeof named4 === "object" && !Array.isArray(named4)) {
+        shared.set(it.criteriaId, v2);
+        it.pages = { ...outcomeOfEach(it, v2), ...named4 };
+      }
+    }
     const rawPages = it.pages;
     if (rawPages !== void 0 && rawPages !== null) {
       if (!packMode) {
@@ -61593,7 +61671,7 @@ function applyAdjudication(audit, adj, opts = {}) {
         for (const [pageId, rawPv] of Object.entries(rawPages)) {
           const subject = `criterion ${it.criteriaId}, page ${pageId}`;
           const page = auditPages.get(pageId);
-          if (page && pageInScope && !pageInScope(pageId)) {
+          if (page && pageInScope && !pageInScope(pageId) && !limited?.has(pageId)) {
             blame(
               it.criteriaId,
               `${subject} is outside this adjudication's scope \u2014 its worklist was scoped to the pages the change reaches (or the ones --pages named)`
@@ -61690,7 +61768,7 @@ function applyAdjudication(audit, adj, opts = {}) {
                 it.criteriaId,
                 `${subject}: a C verdict needs the COMPLETE evidence set, and this criterion's harvest was capped at ${it.evidence.length} of ${it.population?.classes ?? "?"} content classes \u2014 leave the page out of the map, or rule "NC" if what you did see fails`
               );
-            if (pageV === "C" && pageEvidence.length === 0)
+            if (pageV === "C" && pageEvidence.length === 0 && !(shared.has(it.criteriaId) && humanlySupported(it)))
               blame(
                 it.criteriaId,
                 `${subject}: a C verdict needs this page's own evidence to cite, and none of this criterion's evidence was harvested from page ${pageId} \u2014 leave the page out of the map; "NA" only if the page provably contains nothing the criterion is about`
@@ -61700,12 +61778,13 @@ function applyAdjudication(audit, adj, opts = {}) {
                 it.criteriaId,
                 `${subject}: applies to every page with content \u2014 \xAB non applicable \xBB is refused. Rule C or NC on the page's own evidence, or leave the page out of the map`
               );
-            if (pageV === "NA" && pageEvidence.length === 0 && pageCites.length === 0 && !subjectAbsentOnPage(it.criteriaId, pageId))
+            const searched = shared.has(it.criteriaId) && (it.evidence.length === 0 || humanlySupported(it));
+            if (pageV === "NA" && pageEvidence.length === 0 && pageCites.length === 0 && !searched && !subjectAbsentOnPage(it.criteriaId, pageId))
               blame(
                 it.criteriaId,
                 `${subject}: a NA verdict on a page that carries none of this criterion's evidence must still ground the absence \u2014 cite this page's own capture where you searched for the subject (file ".ultra11y/pages/${pageId}/dom.html", with the line and snippet of the element you inspected, e.g. its <main>), or leave the page out of the map`
               );
-            if (pageEvidence.length > 0 && pageCites.length === 0)
+            if (pageEvidence.length > 0 && pageCites.length === 0 && !(shared.has(it.criteriaId) && humanlySupported(it)))
               blame(
                 it.criteriaId,
                 pageV === "C" ? `${subject}: a C verdict must cite at least one of the ${pageEvidence.length} evidence item(s) harvested from this page (citations: [{file, line, \u2026}])` : `${subject}: a NA verdict on a page with evidence must cite it`
@@ -61723,7 +61802,7 @@ function applyAdjudication(audit, adj, opts = {}) {
             const gaps = unsupported(it, pageV, rawPv, pageId);
             if (gaps.length) {
               const issue = `${subject}: ${unsupportedText(pageV, gaps)}`;
-              if (v2 === "NC" || v2 === "manual") {
+              if (v2 === "NC" || v2 === "manual" || shared.has(it.criteriaId)) {
                 issues.push(issue);
                 delete rawPages[pageId];
               } else blame(it.criteriaId, issue);
@@ -61811,8 +61890,42 @@ function applyAdjudication(audit, adj, opts = {}) {
   const newFindings = [];
   let applied = 0;
   let stillManual = 0;
+  const wholeOnceCovered = (c) => {
+    if (c.status !== "manual" || !c.decidedBy || !c.pages) return c;
+    const required = [...auditPageScopes().values()].filter((p2) => p2.basis !== "not-audited" && !(p2.parent !== void 0 && auditPageScopes().has(p2.parent)));
+    const on3 = required.map((p2) => c.pages[p2.id]);
+    if (uncollectedPages(audit).length || !on3.every((o) => o && o.status !== "NC")) return c;
+    const outcomes = on3.map((o) => o);
+    const citations = outcomes.flatMap((o) => o.citations ?? []);
+    const told2 = new Set(citations.flatMap((x2) => x2.tests ?? []));
+    const exempt = Object.fromEntries(outcomes.flatMap((o) => Object.entries(o.testsNotApplicable ?? {})).filter(([t3]) => !told2.has(t3)));
+    const beyond = [...new Set(outcomes.flatMap((o) => o.complementaryEvidence ?? []))].join(" ");
+    const own = outcomes.map((o) => o.decidedBy ? { decidedBy: o.decidedBy, auditor: o.auditor } : { decidedBy: c.decidedBy, auditor: c.auditor });
+    const human = own.every((o) => o.decidedBy === "human" && o.auditor) ? c.auditor ?? own[0].auditor : void 0;
+    const ruler2 = human ? { decidedBy: "human", auditor: human } : { decidedBy: "agent" };
+    const status = outcomes.every((o) => o.status === "NA") ? "NA" : "C";
+    const support = {
+      ...Object.keys(exempt).length ? { testsNotApplicable: exempt } : {},
+      ...beyond && human ? { complementaryEvidence: beyond } : {}
+    };
+    const where = citations.flatMap((x2) => snapshotPageId(x2.file) ?? []);
+    const base = evidenceBase(audit, opts.cwd, where);
+    const claim = { ...support, criterion: c.id, verdict: status, citations, decidedBy: ruler2.decidedBy, harvested: new Set(where), failing };
+    if (!humanlySupported(claim) && verdictRefusals(base, adj.standard, claim).length) return c;
+    const { scope: _whole, reason: _open, decidedBy: _by, auditor: _who, refusals: _before, ...rest } = c;
+    return {
+      ...rest,
+      status,
+      justification: [...new Set(outcomes.flatMap((o) => o.justification ?? []))].join(" "),
+      ...citations.length ? { citations } : {},
+      ...support,
+      ...ruler2,
+      pages: ownedBy(ownedBy(c.pages, c, {}), {}, ruler2)
+    };
+  };
   if (packMode) {
     const decided2 = [];
+    const onlyThere = limited ? { scope: [...limited].sort() } : {};
     for (const it of adj.items) {
       if (rejectedSet.has(it.criteriaId)) {
         if (!open.has(it.criteriaId)) continue;
@@ -61823,22 +61936,33 @@ function applyAdjudication(audit, adj, opts = {}) {
           justification: rejectedWhy(it.criteriaId),
           findings: [],
           ...refusedFor(it.criteriaId),
-          ...refusedProposal(it)
+          ...refusedProposal(it),
+          ...onlyThere
         });
         continue;
       }
+      const ruled = shared.get(it.criteriaId);
+      const settled = ruled ? Object.keys(it.pages ?? {}).sort() : [];
+      if (ruled) {
+        Object.assign(it, { verdict: "manual", reason: "undecidable", justification: residualLimitedReason(ruled, settled, it.justification ?? "") });
+        delete it.citations;
+      }
       if (it.verdict === "manual") {
-        stillManual++;
+        if (settled.length) applied++;
+        else stillManual++;
+        const recs2 = ruled ? (it.recommendations ?? []).map((rec) => agentFinding(it.criteriaId, rec, true)) : [];
+        newFindings.push(...recs2);
         decided2.push({
           id: it.criteriaId,
           status: "manual",
           reason: it.reason === "needs-rendered-dom" ? "needs-rendered-dom" : "undecidable",
           justification: opts.withdrawn?.[it.criteriaId]?.justification ?? abstention(it),
-          findings: [],
+          findings: recs2,
           ...ruledBy(it),
           // #231: the pages it could settle, each re-gated above; the run-wide row stays open.
           ...recordedPages2(it),
-          ...refusedFor(it.criteriaId)
+          ...refusedFor(it.criteriaId),
+          ...onlyThere
         });
         continue;
       }
@@ -61863,13 +61987,13 @@ function applyAdjudication(audit, adj, opts = {}) {
     for (const id of notFolded) {
       if (byId2.has(id) || !open.has(id)) continue;
       if (alreadyDecided.has(id)) continue;
-      decided2.push({ id, status: "manual", reason: "undecidable", justification: rejectedWhy(id), findings: [] });
+      decided2.push({ id, status: "manual", reason: "undecidable", justification: rejectedWhy(id), findings: [], ...onlyThere });
     }
     const carried = /* @__PURE__ */ new Map();
     if (audit.packAdjudication?.standard === adj.standard) {
       for (const c of audit.packAdjudication.criteria) carried.set(c.id, c);
     }
-    for (const c of decided2) carried.set(c.id, withEarlier(c, carried.get(c.id)));
+    for (const c of decided2) carried.set(c.id, limited ? wholeOnceCovered(besideOthers(c, carried.get(c.id), limited)) : withEarlier(c, carried.get(c.id)));
     next.packAdjudication = { standard: adj.standard, criteria: [...carried.values()] };
     next.findings = [...next.findings, ...newFindings];
     next.adjudicated = { date: adj.auditDate, applied, stillManual, ...rejectedCriteria.length ? { rejected: rejectedCriteria.length } : {} };
@@ -62015,6 +62139,38 @@ function withEarlier(c, before) {
   const earlier = [...before?.earlier ?? [], ...before?.decidedBy && !same2 ? [earlierOf(before, "superseded")] : [], ...c.earlier ?? []];
   return earlier.length ? { ...c, earlier } : c;
 }
+var isSameRuler = (a2, b) => a2.decidedBy === b.decidedBy && a2.auditor?.name === b.auditor?.name && a2.auditor?.organisation === b.auditor?.organisation;
+function ownedBy(pages, from, to) {
+  return Object.fromEntries(
+    Object.entries(pages ?? {}).map(([id, outcome2]) => {
+      const { decidedBy, auditor, ...said3 } = outcome2;
+      const who = decidedBy ? { decidedBy, auditor } : from;
+      return [id, who.decidedBy && !isSameRuler(who, to) ? { ...said3, decidedBy: who.decidedBy, ...who.auditor ? { auditor: who.auditor } : {} } : said3];
+    })
+  );
+}
+function besideOthers(c, before, limited) {
+  if (!before) return c;
+  const elsewhere = Object.fromEntries(Object.entries(before.pages ?? {}).filter(([id]) => !limited.has(id)));
+  const under = (entry2, over2 = {}) => {
+    const pages = { ...ownedBy(elsewhere, before, entry2), ...ownedBy(c.pages, c, entry2) };
+    const { pages: _own, ...rest2 } = entry2;
+    return { ...rest2, ...over2, ...Object.keys(pages).length ? { pages } : {} };
+  };
+  const clears = c.status === "manual" && !!c.pages;
+  if (clears && before.status === "NC") {
+    const found = before.findings.filter((f2) => f2.advisory || !limited.has(f2.page ?? snapshotPageId(f2.file) ?? ""));
+    if (before.siteWide || found.some((f2) => !f2.advisory)) return under(before, { findings: found });
+  }
+  if (clears && (before.status === "C" || before.status === "NA")) return under(before);
+  if (before.status !== "manual") return withEarlier(under(c), before);
+  const abstained = before.decidedBy && !before.scope;
+  const scope = [.../* @__PURE__ */ new Set([...before.scope ?? [], ...c.scope ?? []])].sort();
+  const { scope: _here, ...rest } = under(c);
+  const merged = abstained || !c.scope ? rest : { ...rest, scope };
+  const replaced = Object.keys(before.pages ?? {}).some((id) => limited.has(id)) || abstained;
+  return replaced ? withEarlier(merged, before) : before.earlier ? { ...merged, earlier: [...before.earlier, ...merged.earlier ?? []] } : merged;
+}
 function refusedProposal(it) {
   const status = normalizeVerdict(it.verdict);
   if (!status) return {};
@@ -62121,6 +62277,8 @@ var residualScanReason = () => "Rendering criterion \u2014 decide on the rendere
 var residualUndecidableReason = () => "Left as an explicit residual risk (not decidable from the available evidence).";
 var residualNotInWorklistReason = () => "Not in the adjudication that was folded (coverage gap) \u2014 no verdict was offered, so none was refused. Adjudicate this criterion.";
 var residualRejectedReason = (why) => `Adjudication refused by the gate \u2014 ${why.replace(/^criterion \S+: /, "")}. Re-adjudicate this criterion.`;
+var residualLimitedReason = (verdict, pages, why) => pages.length ? `Ruled ${verdict} on ${pages.length} page(s), the ones this adjudication was limited to (${pages.join(", ")}): the others are still to assess. ${why.trim()}`.trim() : `Ruled ${verdict} from a worklist limited to some pages, with nothing of those pages to rest it on: still to assess.`;
+var NOTHING_THERE = "Nothing of this criterion's kind is present on this page.";
 var SNIPPET_SHOWN = 200;
 var CAPTURE_FILES = [
   "dom.html",
@@ -62751,7 +62909,7 @@ function evidenceBase(audit, root = ".", touched = [], pageInScope = () => true)
   const recorded2 = recheckCollection(audit, root);
   if (recorded2) {
     const now = { ...audit, scope: { ...audit.scope, collection: recorded2 } };
-    return { audit: now, pages: recordedPages(now).filter((e) => pageInScope(e.page)) };
+    return { audit: now, pages: recordedPages(now).filter((e) => pageInScope(e.page) || e.parent !== void 0 && pageInScope(e.parent)) };
   }
   const ids2 = new Set([...audit.scope.pagesAudited ?? [], ...touched].filter(pageInScope));
   if (!ids2.size) return { audit, pages: [] };
@@ -62861,7 +63019,7 @@ function verdictRefusals(base, standard, claim) {
   const scope = claim.page === void 0 ? base.pages : [at(claim.page) ?? blank2(claim.page)];
   const asked2 = new Set(scope.filter((e) => claim.page !== void 0 || verdict === "NA" || e.status !== "missing" || !at(e.parent)));
   for (const e of base.pages)
-    if (e.status === "missing" && e.parent !== void 0 && at(e.parent) && (claim.page === void 0 || e.parent === claim.page)) asked2.add(e);
+    if (e.parent !== void 0 && at(e.parent) && (claim.page === void 0 ? e.status === "missing" : e.parent === claim.page)) asked2.add(e);
   for (const c of cited) {
     const e = at(c.page);
     if (e && claim.page === void 0) asked2.add(e);
@@ -62877,11 +63035,13 @@ function verdictRefusals(base, standard, claim) {
     if (verdict !== "C" || exempt[test] || !own.length || !need) continue;
     const captures = own.flatMap((c) => at(c.page) ?? []);
     const acted = (e) => !!e.interacted || asksEachField(standard, criterion) && e.present.includes(ACTED) || need.split("|").some((x2) => x2 !== INTERACTION && e.present.includes(x2));
-    if (captures.some(inert) || claim.page !== void 0 && judgedElsewhere([...asked2][0])) continue;
-    const at0 = captures[0] ? { page: captures[0].page, state: captures[0].state } : {};
+    const active2 = captures.filter((e) => !inert(e));
+    const places2 = active2.length || !captures.length ? active2 : [...asked2].filter((e) => harvested.has(e.page) && !inert(e));
+    if (captures.length && !places2.length || claim.page !== void 0 && judgedElsewhere([...asked2][0])) continue;
+    const at0 = places2[0] ? { page: places2[0].page, state: places2[0].state } : {};
     const event = eventOf(standard, test);
-    if (!captures.some(acted)) refuse([test], "state-at-rest", { artefact: INTERACTION, ...at0 });
-    else if (event && !captures.some((e) => e.present.some((x2) => x2.startsWith(event)))) refuse([test], "unobserved", { artefact: event, ...at0 });
+    if (!places2.some(acted)) refuse([test], "state-at-rest", { artefact: INTERACTION, ...at0 });
+    else if (event && !places2.some((e) => e.present.some((x2) => x2.startsWith(event)))) refuse([test], "unobserved", { artefact: event, ...at0 });
   }
   return out;
 }
@@ -62942,7 +63102,14 @@ function unsupportedVerdicts(audit, standard, root = ".", opts = {}) {
     const claim = (r2, page) => {
       if (r2.status !== "C" && r2.status !== "NA") return [];
       const verdict = isCore(standard) && !r2.citations?.length ? "NA" : r2.status;
-      return verdictRefusals(base, standard, { ...recordedSupport(r2), criterion: c.id, verdict, page, citations: r2.citations, decidedBy: c.decidedBy });
+      return verdictRefusals(base, standard, {
+        ...recordedSupport(r2),
+        criterion: c.id,
+        verdict,
+        page,
+        citations: r2.citations,
+        decidedBy: r2.decidedBy ?? c.decidedBy
+      });
     };
     const found = [...claim(c), ...opts.pages === false ? [] : Object.entries(c.pages ?? {}).flatMap(([id, p2]) => claim(p2, id))];
     if (found.length) out.set(c.id, found);
@@ -63398,16 +63565,26 @@ function adjudicationOnPage(result, adjudication, page) {
   };
   const criteria = adjudication.criteria.flatMap((c) => {
     const stateNc = (page.states ?? []).map((id) => c.pages?.[id]).filter((o) => o?.status === "NC");
-    if (stateNc.length) {
+    const onStates = c.status === "NC" && !c.siteWide ? c.findings.filter((f2) => {
+      const at = snapshotPageId(f2.file) ?? f2.page;
+      return !f2.advisory && at !== void 0 && at !== page.id && !!page.states?.includes(at) && !c.pages?.[at]?.notShownHere?.includes(`${f2.file}:${f2.line}`);
+    }) : [];
+    if (stateNc.length || onStates.length && c.pages?.[page.id]) {
       const { pages: _perPage, citations: _runCitations, ...rest } = c;
       const own = c.pages?.[page.id];
-      const findings2 = [...own?.status === "NC" ? own.findings ?? [] : [], ...stateNc.flatMap((o) => o.findings ?? [])];
-      const justification = own?.status === "NC" ? own.justification : stateNc[0].justification;
+      const ruled = [...own?.status === "NC" ? own.findings ?? [] : [], ...stateNc.flatMap((o) => o.findings ?? [])];
+      const known = new Set(ruled.map(findingId));
+      const findings2 = [...ruled, ...onStates.filter((f2) => !known.has(findingId(f2)))];
+      const justification = own?.status === "NC" ? own.justification : (stateNc[0] ?? c).justification;
       return [{ ...rest, status: "NC", ...justification ? { justification } : {}, findings: findings2 }];
     }
-    const outcome2 = c.pages?.[page.id];
+    const parent = c.scope && page.parent !== void 0 ? c.pages?.[page.parent] : void 0;
+    const outcome2 = c.pages?.[page.id] ?? (parent && parent.status !== "NC" ? absentHere(c.id) ? { status: "NA", justification: NOTHING_ON_THIS_PAGE } : parent : void 0);
+    if (!outcome2 && c.scope && !c.scope.includes(page.id) && !(page.parent !== void 0 && c.scope.includes(page.parent))) return [];
     if (outcome2) {
-      const { pages: _perPage, citations: _runCitations, reason: _runReason, refusals: _otherPages, ...rest } = c;
+      const { pages: _perPage, citations: _runCitations, reason: _runReason, refusals: _otherPages, ...all2 } = c;
+      const { auditor: _whoElse, ...unsigned } = all2;
+      const rest = outcome2.decidedBy ? { ...unsigned, decidedBy: outcome2.decidedBy, ...outcome2.auditor ? { auditor: outcome2.auditor } : {} } : all2;
       return [
         {
           ...rest,
@@ -63588,7 +63765,7 @@ function layerOf2(audit, review) {
       if (!redundant) places2.set(place2, { record, session, order: order2, stale });
     }
   }
-  const layer = { pages, states, by };
+  const layer = { pages, absent: uncollectedPages(audit).filter((p2) => !pages.includes(p2)), states, by };
   layers.set(review, { collection, pages: declared2, layer });
   return layer;
 }
@@ -63600,6 +63777,7 @@ function reviewedPlaces(audit, standard) {
 }
 var sameAuditor = (a2, b) => a2.name === b.name && a2.organisation === b.organisation;
 var isValidated = (mark) => mark?.state === "confirmed" && mark.mode === "validation";
+var isReadWhole = (audit, mark) => mark?.state === "partial" && !!mark.places?.length && mark.places.every((p2) => uncollectedPages(audit).includes(p2));
 var humanAnswers = (row3) => row3.human ? isValidated(row3.human) : row3.decidedBy === "human";
 var answeredBy = (row3) => isValidated(row3.human) ? "human" : row3.decidedBy;
 function withHumanDecisions(audit, standard, rows, pageId, alone = false) {
@@ -63614,7 +63792,7 @@ function withHumanDecisions(audit, standard, rows, pageId, alone = false) {
   const here = pageId === void 0 ? layer.pages : [pageId, ...alone ? [] : layer.states.get(pageId) ?? []];
   return rows.map((row3) => {
     const places2 = layer.by.get(row3.id);
-    return places2 ? unread(decided(row3, places2, here, placeOf6, pageId), review) : row3;
+    return places2 ? unread(decided(row3, places2, here, placeOf6, pageId, pageId === void 0 ? layer.absent : []), review) : row3;
   });
 }
 function unread(row3, review) {
@@ -63623,7 +63801,7 @@ function unread(row3, review) {
   const by = review.records.find((r2) => r2.criterion === row3.id).proposal.by;
   return by === "human" ? row3 : { ...rest, ...by ? { decidedBy: by } : {} };
 }
-function decided(row3, places2, here, placeOf6, pageId) {
+function decided(row3, places2, here, placeOf6, pageId, absent) {
   const at = [.../* @__PURE__ */ new Set([...here, ...row3.occurrences.map(placeOf6), ...pageId === void 0 && places2.has(SOURCES_PLACE) ? [SOURCES_PLACE] : []])];
   const governing = at.flatMap((place2) => {
     const g = places2.get(place2);
@@ -63647,7 +63825,7 @@ function decided(row3, places2, here, placeOf6, pageId) {
   const mark = (state) => {
     const { record, session } = latest;
     const auditors = governing.map((g) => g.session.auditor).filter((a2, i, all2) => all2.findIndex((b) => sameAuditor(a2, b)) === i);
-    const concerned = state === "outdated" ? [...stale.keys()] : state === "partial" ? missing : [];
+    const concerned = state === "outdated" ? [...stale.keys()] : state === "partial" ? [...missing, ...absent] : [];
     return {
       state,
       decision: record.decision,
@@ -63661,7 +63839,7 @@ function decided(row3, places2, here, placeOf6, pageId) {
       ...concerned.length ? { places: concerned } : {}
     };
   };
-  const standing = (proof = false) => stale.size ? "outdated" : missing.length ? "partial" : governing.some((g) => g.record.decision === "open" || proof && g.record.decision === "revised" && g.record.verdict !== "NC") ? "open" : governing.some((g) => g.session.mode === "sampling") ? "sampled" : "confirmed";
+  const standing = (proof = false) => stale.size ? "outdated" : missing.length || absent.length ? "partial" : governing.some((g) => g.record.decision === "open" || proof && g.record.decision === "revised" && g.record.verdict !== "NC") ? "open" : governing.some((g) => g.session.mode === "sampling") ? "sampled" : "confirmed";
   const toAssess = (over2 = {}) => {
     const { inapplicable: _absence, decidedBy: _by, auditor: _who, provisional: _proposed, ...open } = row3;
     const withheld = governing.find((g) => g.record.decision === "contested") ?? latest;
@@ -63714,7 +63892,8 @@ function decided(row3, places2, here, placeOf6, pageId) {
     return { ...rest, status: INAPPLICABLE_STATUS, inapplicable: true, human: mark(standing()) };
   }
   if (latest.record.decision === "confirmed" && !stale.size) return row3;
-  return { ...row3, human: mark(stale.size ? "outdated" : latest.record.decision === "contested" ? "contested" : "open") };
+  const partial = latest.record.decision === "revised" && missing.length > 0;
+  return { ...row3, human: mark(stale.size ? "outdated" : partial ? "partial" : latest.record.decision === "contested" ? "contested" : "open") };
 }
 function contestedFindings(audit, standard, before, after) {
   const review = reviewOf(audit, standard);
@@ -63734,7 +63913,11 @@ function contestedFindings(audit, standard, before, after) {
 }
 function humanlyDecided(audit, standard) {
   if (!reviewOf(audit, standard)) return /* @__PURE__ */ new Set();
-  return new Set(finalVerdicts(audit, standard).flatMap((v2) => v2.human && ["confirmed", "contested", "open"].includes(v2.human.state) ? [v2.id] : []));
+  return new Set(
+    finalVerdicts(audit, standard).flatMap(
+      (v2) => v2.human && (["confirmed", "contested", "open"].includes(v2.human.state) || isReadWhole(audit, v2.human)) ? [v2.id] : []
+    )
+  );
 }
 
 // src/standards/derive.ts
@@ -64258,8 +64441,16 @@ function inspect(root, id, owners) {
   if (scripts?.collected === "none") why("probe-skipped", "scripts.json", scripts.why);
   if (scripts?.truncated || scripts?.invalid) why("truncated", "scripts.json", Object.keys({ ...scripts.truncated, ...scripts.invalid }).join(", "));
   credit("scripts.json", !!scripts);
-  if (scripts?.liveRegions?.some((r2) => r2.changed)) out.present = [.../* @__PURE__ */ new Set([...out.present, ...Object.values(KIND_TEST).map((t3) => MESSAGE + t3)])];
   if (doc) {
+    for (const r2 of scripts?.liveRegions ?? []) {
+      const el = r2.changed ? doc.elements[r2.i] : void 0;
+      if (el?.tag !== r2.tag) continue;
+      const progress = el.tag === "progress" || attr(el, "role") === "progressbar";
+      out.present.push(
+        ...messageTests({ text: textContent(el).replace(/\s+/g, " ").trim(), ...progress ? { progress: true } : {} }).map((t3) => MESSAGE + t3)
+      );
+    }
+    out.present = [...new Set(out.present)];
     out.fields = reactiveFields(doc.elements, faulty("scripts.json") ? void 0 : scripts);
     out.forms = formsToFail(doc.elements);
     if (scripts && !faulty("scripts.json")) doc.signals = { ...doc.signals, scripts };
@@ -64355,6 +64546,13 @@ var pathOf2 = (url) => {
     return void 0;
   }
 };
+var resolved = (href, from) => {
+  try {
+    return href && from ? address(new URL(href, from).href) : void 0;
+  } catch {
+    return void 0;
+  }
+};
 function buildCollection(audit, root) {
   const aside = new Set((audit.scope.duplicates?.setAside ?? []).map((d2) => resolve8(d2.file)));
   const onDisk = snapshotIds(root);
@@ -64429,6 +64627,10 @@ function buildCollection(audit, root) {
     const done = own.fields.filter((f2) => tried.some((s2) => isNamed(f2, s2)));
     const groups = new Set(done.map((f2) => attr(f2, "type") === "radio" && attr(f2, "name")).filter(Boolean));
     const left = own.fields.filter((f2) => !done.includes(f2) && !(attr(f2, "type") === "radio" && groups.has(attr(f2, "name") ?? "")));
+    const captured = (via) => {
+      const to = resolved(attr(via, "href"), e.url);
+      return !!to && to !== address(e.url) && entries.some((x2) => x2.url && address(x2.url) === to && x2.present.includes("dom.html"));
+    };
     const gaps = own.graphics.map(({ doc, g }) => ({
       g,
       ...unexplored(
@@ -64438,7 +64640,8 @@ function buildCollection(audit, root) {
           g,
           near2.flatMap((x2) => forms.get(x2.page)?.contexts ?? []),
           isNamed
-        )
+        ),
+        captured
       )
     }));
     const open = (of) => [...new Set(gaps.filter((x2) => x2[of]).map((x2) => selectorFor(x2.g.el)))];
@@ -64499,6 +64702,10 @@ var isOutdated = (r2) => r2.code === "changed" || r2.code === "stale" || r2.code
 function outdatedPages(audit) {
   const entries = audit.scope.collection?.entries ?? [];
   return new Set(entries.filter((e) => e.reasons.some(isOutdated)).map((e) => e.parent ?? e.page));
+}
+var NEVER_READ = /* @__PURE__ */ new Set(["not-collected", "not-reached", "timeout"]);
+function uncollectedPages(audit) {
+  return (audit.scope.collection?.entries ?? []).filter((e) => e.state === INITIAL_STATE && e.status === "missing" && e.reasons.some((r2) => !r2.artefact && NEVER_READ.has(r2.code))).map((e) => e.page);
 }
 function collectionIdentity(audit, page) {
   const entries = (audit.scope.collection?.entries ?? []).filter((e) => e.page === page || e.parent === page);
@@ -66958,6 +67165,10 @@ function withdrawFromPages(pages, about, refuted, released) {
   const refusals = [];
   let removedFindings = 0;
   for (const [page, outcome2] of Object.entries(pages ?? {})) {
+    if (outcome2.decidedBy === "human") {
+      kept[page] = outcome2;
+      continue;
+    }
     if (outcome2.status !== "NC" && isWithdrawnOn(about, page)) {
       const verdict = outcome2.status === "NA" ? "NA" : "C";
       refusals.push(...about.filter((r2) => isWithdrawnOn([r2], page)).map((r2) => ({ ...r2, verdict, page })));
@@ -68447,7 +68658,7 @@ function buildHumanReview(audit, opts) {
     }
     selection = { method: "all-nc-then-seeded-strata", seed, size: sampling.size, population, drawn, unread: left };
   } else {
-    const validated = (v2) => v2?.human?.state === "confirmed" && v2.human.mode === "validation";
+    const validated = (v2) => v2?.human?.mode === "validation" && (v2.human.state === "confirmed" || isReadWhole(audit, v2.human));
     const asked2 = samplePages(pagesOf(audit)).filter((p2) => !inScope || inScope(p2.id));
     const grids = audit.humanReview ? derivePages(audit, pagesOf(audit)).filter((p2) => asked2.some((a2) => a2.id === p2.id)).map((p2) => new Map(finalVerdicts(pageView(audit, p2), standard, p2.id).map((v2) => [v2.id, v2]))) : [];
     const settled = (id) => !!audit.humanReview && (inScope || validated(now.get(id))) === true && grids.every((g) => validated(g.get(id)));
@@ -68933,7 +69144,18 @@ function recordHumanVerdicts(before, after, adj, accepted, opts = {}) {
     items.map((it) => it.criteriaId),
     opts.cwd
   );
-  const everywhere = [...pagesOf(after).map((p2) => p2.id), SOURCES_PLACE];
+  const limited = limitedPages(before, readAdjudicationScope(adj.scope));
+  const placesFor = (it) => {
+    const pages = pagesOf(after).map((p2) => p2.id);
+    if (!limited) return [...pages, SOURCES_PLACE];
+    const inSources = (it.findings ?? []).some((f2) => typeof f2?.file === "string" && !capturePage(f2.file));
+    return [...pages.filter((p2) => limited.has(p2)), ...inSources ? [SOURCES_PLACE] : []];
+  };
+  const ownWords = (it) => {
+    const said3 = text(it.justification);
+    const page = limited ? Object.values(it.pages ?? {}).map((p2) => text(p2.justification)) : [];
+    return page.find((p2) => p2 && said3.endsWith(p2)) ?? said3;
+  };
   const date = opts.date ?? localDay();
   const manifest = `sha256:${createHash12("sha256").update(JSON.stringify(items)).digest("hex")}`;
   if (before.humanReview) after.humanReview ??= before.humanReview;
@@ -68953,12 +69175,12 @@ function recordHumanVerdicts(before, after, adj, accepted, opts = {}) {
         session: id,
         criterion: it.criteriaId,
         decision: abstains(it) ? "open" : "revised",
-        reason: text(it.justification) || it.findings?.[0]?.message || "",
+        reason: ownWords(it) || it.findings?.[0]?.message || "",
         proposal: proposal ? proposalOf2(proposal) : { status: "manual", findings: [] },
         verdict: normalizeVerdict(it.verdict) ?? "manual",
         status: row3.status,
         seen: row3.occurrences.map(reviewFindingId),
-        on: placesOf(after, it.criteriaId, everywhere, now, harvest, opts.cwd),
+        on: placesOf(after, it.criteriaId, placesFor(it), now, harvest, opts.cwd),
         ...text(it.complementaryEvidence) ? { complementaryEvidence: text(it.complementaryEvidence) } : {}
       };
     });
@@ -81645,7 +81867,9 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
       const said = [];
       for (const t of textsOf(e, all)) {
         held.push(t.text);
-        const before = was.texts.filter((x) => x.in === t.in && !x.hidden && t.text.includes(x.text)).sort((a, b) => b.text.length - a.text.length)[0];
+        // A text the page already held and still hides tells nobody anything: it is said once it is
+        // shown, or once the field is marked invalid, when what the mark points at has to be read.
+        const before = was.texts.filter((x) => x.in === t.in && (!x.hidden || (t.hidden && !out.invalid)) && t.text.includes(x.text)).sort((a, b) => b.text.length - a.text.length)[0];
         // An error written into the label is what the label did not say before.
         const text = before ? squash(t.text.replace(before.text, ' ')) : t.text;
         if (text && said.length < 3 && !said.some((x) => x.text === veiled(e, text))) said.push(Object.assign({}, t, { text: veiled(e, text) }));
@@ -83313,7 +83537,9 @@ Options:
                      date). Same seed, same draw; a larger <n> holds the smaller one
   --criteria <ids>   verify --manual, --judge, --review: only these criteria (comma list, ids of --standard)
   --pages <ids>      verify --manual, --judge, --review: only these audited pages (comma list of page ids) \u2014 other
-                     pages' snapshots are not harvested and a verdict's "pages" map may not name them
+                     pages' snapshots are not harvested and a verdict's "pages" map may not name them.
+                     With --manual, a C or an NA is then recorded for those pages only: the criterion
+                     stays to assess until the others are ruled too
   --web / --no-web   verify --manual: whether each brief may INVITE a lookup of the
                      criterion's official page (the URL itself is always printed).
                      Default: on, except under CI \u2014 where the adjudicator holds
@@ -83932,7 +84158,9 @@ Options :
   --criteria <ids>   verify --manual, --judge, --review : seulement ces crit\xE8res (liste s\xE9par\xE9e par des virgules, du --standard)
   --pages <ids>      verify --manual, --judge, --review : seulement ces pages audit\xE9es (identifiants s\xE9par\xE9s par des
                      virgules) \u2014 les instantan\xE9s des autres ne sont pas moissonn\xE9s et la table
-                     "pages" d'un verdict ne peut pas les nommer
+                     "pages" d'un verdict ne peut pas les nommer.
+                     Avec --manual, une C ou une NA n'est alors enregistr\xE9e que pour ces pages : le
+                     crit\xE8re reste \xE0 \xE9valuer tant que les autres ne sont pas jug\xE9es
   --web / --no-web   verify --manual : si chaque brief peut INVITER \xE0 consulter la page
                      officielle du crit\xE8re (l'URL elle-m\xEAme est toujours affich\xE9e).
                      Par d\xE9faut : oui, sauf en CI \u2014 o\xF9 l'arbitre dispose de

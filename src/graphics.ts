@@ -140,10 +140,30 @@ function figuresOf(points: readonly El[], el: El): string[] {
     60,
   );
 }
+/** Every figure a table or a passage gives. Each drawing of a page is held against the same ones: they
+ *  are read once, and so is the list of tables below. */
+const readIn = new WeakMap<El, Set<string>>();
+const figuresIn = (target: El): Set<string> => {
+  let there = readIn.get(target);
+  if (!there) {
+    there = new Set(figuresOf([target], target));
+    for (const e of descendants(target)) if (["td", "th", "li", "dd", "p"].includes(e.tag)) for (const n of figuresOf([e], e)) there.add(n);
+    readIn.set(target, there);
+  }
+  return there;
+};
+const tablesOf = new WeakMap<Doc, El[]>();
+const tables = (d: Doc): El[] => {
+  if (!tablesOf.has(d))
+    tablesOf.set(
+      d,
+      d.elements.filter((e) => e.tag === "table"),
+    );
+  return tablesOf.get(d)!;
+};
 const holds = (target: El, figures: readonly string[]): { held: number; of: number } | undefined => {
   if (!figures.length) return undefined;
-  const there = new Set(figuresOf([target], target));
-  for (const e of descendants(target)) if (["td", "th", "li", "dd", "p"].includes(e.tag)) for (const n of figuresOf([e], e)) there.add(n);
+  const there = figuresIn(target);
   return { held: figures.filter((f) => there.has(f)).length, of: figures.length };
 };
 
@@ -191,7 +211,7 @@ function around(d: Doc, root: El, figures: readonly string[]): { commands: El[];
     if (target) given(target, { where: "described" });
   }
   // A table further on that gives the same figures, which nothing beside the drawing leads to.
-  for (const t of d.elements.filter((e) => e.tag === "table")) {
+  for (const t of tables(d)) {
     const share = holds(t, figures);
     if (share && share.held * 2 >= share.of && share.held > 1) given(t, { where: "elsewhere" });
   }
@@ -241,36 +261,47 @@ export function examine(d: Doc, m: Medium): Graphic {
 type Names = (el: El, selector: string) => boolean;
 const within = (root: El, e: El): boolean => e === root || ancestors(e).includes(root);
 
-/** The actions of a journey on a drawing (`in`), on what stands beside it (`beside`). The selector is
- *  read against this document: another state of the same page has the same elements. */
+/** The actions of a journey on a drawing (`in`), on what stands beside it (`beside`), and the ones that
+ *  followed what leads to an alternative (`opened`). The selector is read against this document:
+ *  another state of the same page has the same elements. */
 export function triedOn(
   d: Doc,
   g: Graphic,
   contexts: readonly ContextObservation[],
   isNamed: Names,
-): { in: ContextObservation[]; beside: ContextObservation[] } {
+): { in: ContextObservation[]; beside: ContextObservation[]; opened: El[] } {
   const root = g.container ?? g.el;
-  const beside = new Set([...g.commands, ...g.alternatives.flatMap((a) => (a.via ? [a.via] : []))]);
-  const out = { in: [] as ContextObservation[], beside: [] as ContextObservation[] };
+  const leads = new Set(g.alternatives.flatMap((a) => (a.via ? [a.via] : [])));
+  const beside = new Set([...g.commands, ...leads]);
+  const out = { in: [] as ContextObservation[], beside: [] as ContextObservation[], opened: [] as El[] };
   for (const o of contexts) {
     const el = d.elements.find((e) => isNamed(e, o.selector));
     if (!el) continue;
     if (within(root, el) && !beside.has(el)) out.in.push(o);
     else if (beside.has(el)) out.beside.push(o);
+    if (leads.has(el) && isOperated(o)) out.opened.push(el);
   }
   return out;
 }
 
 /** Which of the three criteria still have nothing observed to stand on. 4.8 is about the alternative:
- *  opening it counts. 4.12 and 4.13 are about the functions: one of the drawing, or of the commands
- *  beside it when the drawing has no part a user could be followed on. */
-export function unexplored(g: Graphic, tried: ReturnType<typeof triedOn>): { alternative: boolean; functions: boolean } {
+ *  it was displayed beside the drawing, what leads to it was followed, or its page is one of those
+ *  captured. Operating the drawing says nothing of it, and answers only where nothing leads anywhere.
+ *  4.12 and 4.13 are about the functions: one of the drawing, or of the commands beside it when the
+ *  drawing has no part a user could be followed on. */
+export function unexplored(
+  g: Graphic,
+  tried: ReturnType<typeof triedOn>,
+  captured: (via: El) => boolean = () => false,
+): { alternative: boolean; functions: boolean } {
   if (g.use !== "interactive") return { alternative: false, functions: false };
   const acted = tried.in.some(isOperated);
   const next = tried.beside.some(isOperated);
+  const leads = g.alternatives.flatMap((a) => (a.via ? [a.via] : []));
   // An alternative displayed beside it, with no link to follow, has been seen without an action.
   const shown = g.alternatives.some((a) => !a.via && a.target && a.where !== "elsewhere");
-  return { alternative: !(acted || next || shown), functions: !(acted || (!g.points.length && next)) };
+  const seen = shown || (leads.length ? tried.opened.length > 0 || leads.some(captured) : acted || next);
+  return { alternative: !seen, functions: !(acted || (!g.points.length && next)) };
 }
 
 // ---- in words ------------------------------------------------------------------------------------

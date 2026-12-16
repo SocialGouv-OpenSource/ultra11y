@@ -12,14 +12,14 @@ import { checkReport } from "../src/check.js";
 import { conformityStatus } from "../src/conformity.js";
 import { renderHtmlDocument } from "../src/html.js";
 import { indexDoc } from "../src/html-report.js";
-import { derivePages, pagesOf, renderPageGrid } from "../src/pages.js";
+import { derivePages, pageGridModel, pagesOf, renderPageGrid } from "../src/pages.js";
 import { pagesForStandard, renderPagesIndex } from "../src/pages-report.js";
 import { automaticPassRate, conformanceRate } from "../src/rates.js";
 import { averageConformanceRate, jsonRates, renderPackReport } from "../src/report.js";
 import { discoverAudits, evolution, summarize } from "../src/serve-history.js";
 import { auditDocumentFor } from "../src/standards/document.js";
 import { loadPack } from "../src/standards/index.js";
-import type { AuditResult, Status } from "../src/types.js";
+import type { AuditResult, PackCriterionAdjudication, Status } from "../src/types.js";
 import { type GridPage, humanGrid } from "./validated-audit.js";
 
 const ids = loadPack("rgaa").criteria.map((c) => c.id);
@@ -200,6 +200,36 @@ describe("a sample of two pages with journey states", () => {
     expect(md).toContain("82 % (9/11)");
     expect(md).toContain("(7 ÷ 11)");
     expect(checkReport(md, "rgaa", "fr", { audit }).issues).toEqual([]);
+  });
+
+  it("an NC anchored in a state nobody ruled apart still reaches its page", () => {
+    const id = ids[3]!;
+    const bare = (patch: (c: PackCriterionAdjudication) => Partial<PackCriterionAdjudication> = () => ({})): AuditResult => ({
+      ...audit,
+      packAdjudication: {
+        standard: "rgaa",
+        criteria: audit.packAdjudication!.criteria.map((c) => {
+          const { "envoi-02": _a, "erreur-01": _b, ...pages } = c.pages!;
+          return { ...c, pages, ...(c.id === id ? patch(c) : {}) };
+        }),
+      },
+    });
+    const cell = (a: AuditResult) =>
+      pageGridModel(a, derivePages(a, pagesOf(a)), "rgaa", "fr")
+        .status.get(id)!
+        .get("contact");
+    expect(mean(bare()).pages).toMatchObject([
+      { id: "accueil", validated: 4, applicable: 6 },
+      { id: "contact", validated: 9, applicable: 11 },
+    ]);
+    // A recommendation fails nothing, and a state that says the defect is not shown there is taken at its word.
+    expect(cell(bare())).toBe("NC");
+    expect(cell(bare((c) => ({ findings: c.findings.map((f) => ({ ...f, advisory: true })) })))).toBe("C");
+    const released = (c: PackCriterionAdjudication) =>
+      Object.fromEntries(
+        c.findings.map((f) => [f.page!, { status: "C" as const, justification: "Not displayed in this state.", notShownHere: [`${f.file}:${f.line}`] }]),
+      );
+    expect(cell(bare((c) => ({ pages: { contact: c.pages!.contact!, ...released(c) } })))).toBe("C");
   });
 
   it("a page where nothing applies is left out of the mean, not averaged at 100 %", () => {

@@ -11,7 +11,7 @@
 // scan nested inside the label loop cost 2.0 s at 4k labels and 7.9 s at 8k (O(n^1.83)),
 // while ordinary markup stayed linear.
 import { describe, it, expect } from "vitest";
-import { SUBJECTS } from "../src/adjudicate-subjects.js";
+import { SUBJECTS, graphicsOf } from "../src/adjudicate-subjects.js";
 import { isLink, linkContext, textLink } from "../src/links.js";
 import { componentRegions } from "../src/components.js";
 import { parseSource } from "../src/parse/source.js";
@@ -132,6 +132,23 @@ describe("perf shape — rule execution must not be quadratic in element count",
         // Under 50 ms the ratio of two timings is noise; a block read again for each link takes seconds.
         expect(large / Math.max(small, 50), `${name} in <${tag}>: ${small.toFixed(0)} ms, then ${large.toFixed(0)} ms`).toBeLessThan(10);
       }
+  });
+
+  it("a table with a drawing in each of its rows is read once, not once for each of them", () => {
+    const time = (n: number): number => {
+      const rows = Array.from({ length: n }, (_, i) => `<tr><td>${i + 10}</td><td><svg><text>${i + 10}</text><text>${i + 11}</text></svg></td></tr>`).join("");
+      const samples = Array.from({ length: 3 }, () => {
+        const doc = parseSource(`<!doctype html><html lang="en"><head><title>t</title></head><body><table>${rows}</table></body></html>`, "perf.html");
+        const t0 = performance.now();
+        expect(graphicsOf(doc).length).toBe(n);
+        return performance.now() - t0;
+      });
+      return samples.sort((a, b) => a - b)[1]!;
+    };
+    const [few, many] = [500, 2000];
+    time(few); // warm-up, not measured
+    const [small, large] = [time(few), time(many)];
+    expect(large / Math.max(small, 20), `${small.toFixed(0)} ms, then ${large.toFixed(0)} ms`).toBeLessThan(10);
   });
 
   describe("components and groups of defects (#268)", () => {

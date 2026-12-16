@@ -152,7 +152,7 @@ export function pageFailures<F>(pages: Record<string, { status: string; findings
  * were refuted. Everything else stands, and names no finding that is no longer there: the fold
  * refuses a `notShownHere` pointing at nothing, and the whole verdict with it.
  */
-export function withdrawFromPages<F, P extends { status: string; findings?: F[]; notShownHere?: string[] }>(
+export function withdrawFromPages<F, P extends { status: string; findings?: F[]; notShownHere?: string[]; decidedBy?: string }>(
   pages: Record<string, P> | undefined,
   about: readonly VerdictRefusal[],
   refuted: (f: F) => boolean,
@@ -162,6 +162,11 @@ export function withdrawFromPages<F, P extends { status: string; findings?: F[];
   const refusals: VerdictRefusal[] = [];
   let removedFindings = 0;
   for (const [page, outcome] of Object.entries(pages ?? {})) {
+    // A page a named auditor ruled inside a model's entry is theirs: the trial does not overturn it.
+    if (outcome.decidedBy === "human") {
+      kept[page] = outcome;
+      continue;
+    }
     if (outcome.status !== "NC" && isWithdrawnOn(about, page)) {
       const verdict = outcome.status === "NA" ? "NA" : "C";
       refusals.push(...about.filter((r) => isWithdrawnOn([r], page)).map((r) => ({ ...r, verdict: verdict as "C" | "NA", page })));

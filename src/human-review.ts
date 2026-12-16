@@ -30,6 +30,7 @@ import {
   citableFile,
   evidenceForCriteria,
   hydrateAdjudication,
+  limitedPages,
   normalizeVerdict,
   readAdjudicationScope,
   readCitation,
@@ -40,7 +41,7 @@ import { findingId } from "./baseline.js";
 import { agentSession } from "./agent-session.js";
 import { collectionIdentity } from "./collection.js";
 import { groundFinding } from "./grounding.js";
-import { SOURCES_PLACE, capturePage, reviewFindingId, reviewedPlaces } from "./human-overlay.js";
+import { SOURCES_PLACE, capturePage, isReadWhole, reviewFindingId, reviewedPlaces } from "./human-overlay.js";
 import { evidenceFingerprint, portableFile, sameEvidence } from "./ledger.js";
 import { attributePages, derivePages, pageView, pagesOf, samplePages, shownStatus } from "./pages.js";
 import { type BuiltReading, type ReadingEntry, type ReadingPlace, buildSecondReading, readingFindingId } from "./second-reading.js";
@@ -278,7 +279,8 @@ export function buildHumanReview(audit: AuditResult, opts: HumanReviewOptions): 
     selection = { method: "all-nc-then-seeded-strata", seed, size: sampling.size, population, drawn, unread: left };
   } else {
     // Nothing to ask again where a validation stands, on the run and on every page of what is asked.
-    const validated = (v: { human?: HumanMark } | undefined): boolean => v?.human?.state === "confirmed" && v.human.mode === "validation";
+    const validated = (v: { human?: HumanMark } | undefined): boolean =>
+      v?.human?.mode === "validation" && (v.human.state === "confirmed" || isReadWhole(audit, v.human));
     const asked = samplePages(pagesOf(audit)).filter((p) => !inScope || inScope(p.id));
     const grids = audit.humanReview
       ? derivePages(audit, pagesOf(audit))
@@ -915,7 +917,20 @@ export function recordHumanVerdicts(
     items.map((it) => it.criteriaId),
     opts.cwd,
   );
-  const everywhere = [...pagesOf(after).map((p) => p.id), SOURCES_PLACE];
+  // Limited to some pages, a ruling answers for those, and for the sources where it found something.
+  const limited = limitedPages(before, readAdjudicationScope(adj.scope));
+  const placesFor = (it: AdjudicationItem): string[] => {
+    const pages = pagesOf(after).map((p) => p.id);
+    if (!limited) return [...pages, SOURCES_PLACE];
+    const inSources = (it.findings ?? []).some((f) => typeof f?.file === "string" && !capturePage(f.file));
+    return [...pages.filter((p) => limited.has(p)), ...(inSources ? [SOURCES_PLACE] : [])];
+  };
+  // Shared out between its pages, the verdict says so first: the auditor's words are the page's.
+  const ownWords = (it: AdjudicationItem): string => {
+    const said = text(it.justification);
+    const page = limited ? Object.values(it.pages ?? {}).map((p) => text(p.justification)) : [];
+    return page.find((p) => p && said.endsWith(p)) ?? said;
+  };
   const date = opts.date ?? localDay();
   const manifest = `sha256:${createHash("sha256").update(JSON.stringify(items)).digest("hex")}`;
   if (before.humanReview) after.humanReview ??= before.humanReview;
@@ -937,12 +952,12 @@ export function recordHumanVerdicts(
         session: id,
         criterion: it.criteriaId,
         decision: abstains(it) ? "open" : "revised",
-        reason: text(it.justification) || it.findings?.[0]?.message || "",
+        reason: ownWords(it) || it.findings?.[0]?.message || "",
         proposal: proposal ? proposalOf(proposal) : { status: "manual", findings: [] },
         verdict: normalizeVerdict(it.verdict) ?? "manual",
         status: row.status,
         seen: row.occurrences.map(reviewFindingId),
-        on: placesOf(after, it.criteriaId, everywhere, now, harvest, opts.cwd),
+        on: placesOf(after, it.criteriaId, placesFor(it), now, harvest, opts.cwd),
         ...(text(it.complementaryEvidence) ? { complementaryEvidence: text(it.complementaryEvidence) } : {}),
       };
     });

@@ -36,9 +36,9 @@ describe("the kind of a message, read off its words", () => {
   ])("%s", (text, kind) => {
     expect(messageKind({ text })).toBe(kind);
   });
-  it("speaks for its own test, or for any of the three when its words say nothing", () => {
+  it("speaks for its own test, and for none when its words say nothing", () => {
     expect(messageTests(message())).toEqual(["7.5.1"]);
-    expect(messageTests(message({ text: "Bienvenue" }))).toEqual(["7.5.1", "7.5.2", "7.5.3"]);
+    expect(messageTests(message({ text: "Bienvenue" }))).toEqual([]);
   });
 });
 
@@ -108,7 +108,7 @@ describe("7.5 on what was observed", () => {
   const DOM = `<html lang="fr"><head><title>Liste</title></head><body><main><h1>Liste</h1>
 <button id="chercher">Chercher</button><p id="etat" role="status"></p></main></body></html>`;
   const HERE = { url: "https://example.test/liste", title: "Liste", focus: 'button "Chercher"' };
-  const refusals = (test: string, messages: ActionMessage[], scripts: Partial<ScriptsDigest> = {}) => {
+  const refusals = (test: string, messages: ActionMessage[], scripts: Partial<ScriptsDigest> = {}, inRegion = "") => {
     const acted: ContextObservation = {
       journey: "liste",
       step: 1,
@@ -122,7 +122,7 @@ describe("7.5 on what was observed", () => {
     };
     const capture = wholeCapture(
       "liste-01",
-      DOM,
+      DOM.replace('role="status">', `role="status">${inRegion}`),
       { probes: wholeProbes({ contexts: [acted] }), scripts: { v: 2, collected: "cdp", caps: {}, ...scripts } },
       { runner: "journey", url: HERE.url, journey: { name: "liste", step: 1, action: "click", keyboard: true } },
     );
@@ -152,7 +152,17 @@ describe("7.5 on what was observed", () => {
   });
   it("a region whose content changed during the capture said something too", () => {
     const region = { i: 7, tag: "p", selector: "p#etat", role: "status", changed: true };
-    expect(refusals("7.5.1", [], { liveRegions: [region] })).toEqual([]);
-    expect(refusals("7.5.1", [], { liveRegions: [{ ...region, changed: false }] })).toEqual(["7.5.1 unobserved"]);
+    expect(refusals("7.5.1", [], { liveRegions: [region] }, "3 résultats")).toEqual([]);
+    expect(refusals("7.5.3", [], { liveRegions: [region] }, "3 résultats")).toEqual(["7.5.3 unobserved"]);
+    expect(refusals("7.5.1", [], { liveRegions: [{ ...region, changed: false }] }, "3 résultats")).toEqual(["7.5.1 unobserved"]);
+  });
+  it("a text whose kind is unknown stays to be judged: it proves none of the three tests, and is charged with nothing", () => {
+    const place = held({ role: "status" });
+    const region = { i: 7, tag: "p", selector: "p#etat", role: "status", changed: true };
+    for (const test of ["7.5.1", "7.5.2", "7.5.3"]) {
+      expect(refusals(test, [{ ...place, text: "Paris" }])).toEqual([`${test} unobserved`]);
+      expect(refusals(test, [], { liveRegions: [region] }, "Paris")).toEqual([`${test} unobserved`]);
+    }
+    expect(isUnannounced(message({ text: "Paris" }))).toBe(false);
   });
 });

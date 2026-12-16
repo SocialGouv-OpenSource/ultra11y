@@ -325,7 +325,9 @@ plus grand, qui contient le premier.
 
 `--criteria` et `--pages` limitent les deux revues. Une revue limitée à des pages ne valide que
 celles-là, et n’enlève rien aux autres : une NC qui y tient y reste, avec son auteur. Un verdict sur une
-page hors de la revue est refusé, comme celui qui réglerait page par page une NC de tout le site.
+page hors de la revue est refusé, comme celui qui réglerait page par page une NC de tout le site. Une
+page de l’échantillon déclaré (`.ultra11yrc.json`) que personne n’a capturée n’est validée par aucune :
+la confirmation du critère est dite partielle, la nomme, et aucun taux n’est publié.
 
 **Ce que l’outil refuse, et ce qu’il ne peut pas savoir.** Il refuse une session qui s’annonce comme
 celle d’un agent (variables `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT`, `GEMINI_CLI`, `OPENCODE`,

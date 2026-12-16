@@ -46,6 +46,7 @@ const JOURNEYS: Record<string, { path?: string; steps: JourneyStep[] }> = {
 };
 
 let available = false;
+let baseUrl = "";
 let site: Server | undefined;
 let dir = "";
 let run: JourneyRunResult;
@@ -72,7 +73,7 @@ beforeAll(async () => {
   });
   await new Promise<void>((resolve) => site!.listen(0, "127.0.0.1", resolve));
   const at = site.address();
-  const baseUrl = typeof at === "object" && at ? `http://127.0.0.1:${at.port}/` : "";
+  baseUrl = typeof at === "object" && at ? `http://127.0.0.1:${at.port}/` : "";
   dir = mkdtempSync(join(tmpdir(), "u11y-forms-"));
   const entries = Object.entries(JOURNEYS).map(([name, { path, steps }]) => ({ journey: { name, startUrl: `/${path ?? name}`, steps }, file: name }));
   run = await runJourneys(entries, { root: dir, cwd: process.cwd(), lang: "fr", keyboard: false, baseUrl });
@@ -244,5 +245,35 @@ describe("the scenarios run and not run", () => {
       .map((e) => e.note)
       .join("\n");
     expect(notes).toMatch(/error scenarios run: /);
+  });
+});
+
+describe("a help text the page keeps hidden", () => {
+  bit("is no error while it is hidden, and is one once the refusal shows it", async () => {
+    // A run of its own: what the briefs above show depends on how many forms were met.
+    const apart = mkdtempSync(join(tmpdir(), "u11y-forms-hidden-"));
+    const help: JourneyStep = { action: "click", target: { role: "button", name: "Aide" } };
+    const journeys = { aide: [help], refus: [help, send()] };
+    const entries = Object.entries(journeys).map(([name, steps]) => ({ journey: { name, startUrl: "/cachee", steps }, file: name }));
+    const { records } = await runJourneys(entries, { root: apart, cwd: process.cwd(), lang: "fr", keyboard: false, baseUrl });
+    const sent = (name: string) => {
+      const step = records.find((r) => r.name === name)!.steps.at(-1)!;
+      return { page: step.page!, form: step.contexts!.find((o) => o.form)!.form! };
+    };
+    const { page, form: kept } = sent("aide");
+    expect(kept.fields[0]).toMatchObject({ selector: "input#nom", empty: true, required: "attribute" });
+    expect(kept.fields[0]).not.toHaveProperty("said");
+    expect(errorEvents(kept)).toEqual([]);
+    const found = verdictRefusals(evidenceBase(auditCaptures(apart, records), apart), "rgaa", {
+      criterion: "11.10",
+      verdict: "C",
+      page,
+      citations: [{ file: join(apart, PAGES_DIR, page, "dom.html"), line: 1, selector: "input#nom", tests: ["11.10.3"] }],
+      testsNotApplicable: Object.fromEntries(["1", "2", "4", "5", "6", "7"].map((n) => [`11.10.${n}`, "Not asked here."])),
+    });
+    expect(found.map((r) => `${r.tests} ${r.cause}`)).toEqual(["11.10.3 unobserved"]);
+    const shown = sent("refus").form;
+    expect(shown.fields[0]!.said).toEqual([{ text: "Exemple : Dominique", in: "description" }]);
+    expect(errorEvents(shown)).toContain("error:empty");
   });
 });

@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type AdjudicationFile, applyAdjudication, buildAdjudicationWorklist, hydrateAdjudication } from "../src/adjudicate.js";
 import { runAudit } from "../src/audit.js";
+import { buildCollection, uncollectedPages } from "../src/collection.js";
 import { conformityNotice, conformityStatus } from "../src/conformity.js";
 import { agentSession } from "../src/agent-session.js";
-import { humanAnswers } from "../src/human-overlay.js";
+import { humanAnswers, humanlyDecided } from "../src/human-overlay.js";
 import { buildHumanReview, recordHumanVerdicts } from "../src/human-review.js";
 import { derivePages, pageGridModel, pageView, pagesOf } from "../src/pages.js";
 import { pruneRefuted } from "../src/refute.js";
@@ -54,6 +55,23 @@ describe("the whole grid, validated", () => {
     expect(rowOf(r.audit, "8.6")).toMatchObject({ status: "C", decidedBy: "agent", human: { proposedBy: "agent" } });
     expect(rowOf(r.audit, "5.1")).toMatchObject({ status: "C", inapplicable: true, human: { state: "confirmed" } });
     expect(rowOf(r.audit, "1.1")).toMatchObject({ status: "NC", human: { state: "confirmed" } });
+  });
+
+  it("does not allow it while a page the configuration declares was never captured, and names that page", () => {
+    const declared = audit.scope.pages!.filter((p) => !p.kind).map(({ id, name, url }) => ({ id, name, url }));
+    const sample = { pages: [...declared, { id: "compte", name: "Compte", url: "https://example.test/compte" }] };
+    writeFileSync(join(root, ".ultra11yrc.json"), JSON.stringify({ sample }));
+    audit.scope.collection = buildCollection(audit, root);
+    expect(uncollectedPages(audit)).toEqual(["compte"]);
+    // The model's C lost its support with that page: it is ruled on what the auditor saw, not confirmed.
+    const r = review(audit, root, (e, it) => answered(e.criterion === "8.6" ? { ...e, proposal: { ...e.proposal, status: "manual" } } : e, it));
+    expect(r.issues).toEqual([]);
+    expect(conformityStatus(r.audit, "rgaa")).toMatchObject({ status: "unavailable", reason: "incomplete-scope", pendingPages: ["compte"], open: 0 });
+    expect(rowOf(r.audit, "8.6").human).toMatchObject({ state: "partial", places: ["compte"] });
+    expect(onPage(r.audit, "accueil", "8.6").human).toMatchObject({ state: "confirmed" });
+    // Everything there is to read was read: nothing is asked again, and no model rules over it.
+    expect(buildHumanReview(r.audit, { standard: "rgaa", cwd: root }).file.entries).toEqual([]);
+    expect(humanlyDecided(r.audit, "rgaa").has("8.6")).toBe(true);
   });
 
   it("does not allow it with one criterion left blank, and names that criterion", () => {

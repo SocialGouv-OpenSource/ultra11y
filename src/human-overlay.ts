@@ -26,7 +26,7 @@
 // capture of one page says nothing of the others.
 import { createHash } from "node:crypto";
 import { findingId } from "./baseline.js";
-import { collectionIdentity } from "./collection.js";
+import { collectionIdentity, uncollectedPages } from "./collection.js";
 import { pagesOf } from "./pages.js";
 import { PAGES_DIR } from "./snapshot.js";
 import { type FinalVerdict, finalVerdicts } from "./standards/derive.js";
@@ -79,6 +79,8 @@ interface Governing {
 
 interface Layer {
   pages: string[];
+  /** The pages of the required sample nobody captured: no decision answers for them. */
+  absent: string[];
   /** Page id → the states that are its own. */
   states: Map<string, string[]>;
   /** Criterion → place → the record that governs it. */
@@ -122,7 +124,7 @@ function layerOf(audit: AuditResult, review: HumanReview): Layer {
       if (!redundant) places.set(place, { record, session, order, stale });
     }
   }
-  const layer = { pages, states, by };
+  const layer = { pages, absent: uncollectedPages(audit).filter((p) => !pages.includes(p)), states, by };
   layers.set(review, { collection, pages: declared, layer });
   return layer;
 }
@@ -142,6 +144,11 @@ const sameAuditor = (a: Auditor, b: Auditor): boolean => a.name === b.name && a.
 
 /** Confirmed for good: in a complete validation, on evidence that has not moved. */
 export const isValidated = (mark: HumanMark | undefined): boolean => mark?.state === "confirmed" && mark.mode === "validation";
+
+/** Is this decision partial for want of pages nobody captured, and of nothing else? There is then
+ *  nothing more to ask of whoever made it. */
+export const isReadWhole = (audit: AuditResult, mark: HumanMark | undefined): boolean =>
+  mark?.state === "partial" && !!mark.places?.length && mark.places.every((p) => uncollectedPages(audit).includes(p));
 
 /** Does a named human answer for this status, as a rate requires: by a validation that stands, or by a
  *  verdict recorded before reviews were. */
@@ -163,7 +170,7 @@ export function withHumanDecisions(audit: AuditResult, standard: string, rows: F
   const here = pageId === undefined ? layer.pages : [pageId, ...(alone ? [] : (layer.states.get(pageId) ?? []))];
   return rows.map((row) => {
     const places = layer.by.get(row.id);
-    return places ? unread(decided(row, places, here, placeOf, pageId), review) : row;
+    return places ? unread(decided(row, places, here, placeOf, pageId, pageId === undefined ? layer.absent : []), review) : row;
   });
 }
 
@@ -182,6 +189,7 @@ function decided(
   here: readonly string[],
   placeOf: (f: Finding) => string,
   pageId: string | undefined,
+  absent: readonly string[],
 ): FinalVerdict {
   const at = [...new Set([...here, ...row.occurrences.map(placeOf), ...(pageId === undefined && places.has(SOURCES_PLACE) ? [SOURCES_PLACE] : [])])];
   const governing = at.flatMap((place) => {
@@ -209,7 +217,7 @@ function decided(
   const mark = (state: HumanMark["state"]): HumanMark => {
     const { record, session } = latest;
     const auditors = governing.map((g) => g.session.auditor).filter((a, i, all) => all.findIndex((b) => sameAuditor(a, b)) === i);
-    const concerned = state === "outdated" ? [...stale.keys()] : state === "partial" ? missing : [];
+    const concerned = state === "outdated" ? [...stale.keys()] : state === "partial" ? [...missing, ...absent] : [];
     return {
       state,
       decision: record.decision,
@@ -229,7 +237,7 @@ function decided(
   const standing = (proof = false): HumanMark["state"] =>
     stale.size
       ? "outdated"
-      : missing.length
+      : missing.length || absent.length
         ? "partial"
         : governing.some((g) => g.record.decision === "open" || (proof && g.record.decision === "revised" && g.record.verdict !== "NC"))
           ? "open"
@@ -294,7 +302,9 @@ function decided(
   }
   // Still open: the decision says who looked, and settles nothing there.
   if (latest.record.decision === "confirmed" && !stale.size) return row;
-  return { ...row, human: mark(stale.size ? "outdated" : latest.record.decision === "contested" ? "contested" : "open") };
+  // A verdict on some of the pages leaves the others to whoever comes next.
+  const partial = latest.record.decision === "revised" && missing.length > 0;
+  return { ...row, human: mark(stale.size ? "outdated" : partial ? "partial" : latest.record.decision === "contested" ? "contested" : "open") };
 }
 
 /** The occurrences a standing decision took out of the grid, each with the words of whoever contested it. */
@@ -326,5 +336,9 @@ export function contestedFindings(
  *  model's reading may change them. A sample, or a review of some of the pages, settles nothing. */
 export function humanlyDecided(audit: AuditResult, standard: string): Set<string> {
   if (!reviewOf(audit, standard)) return new Set();
-  return new Set(finalVerdicts(audit, standard).flatMap((v) => (v.human && ["confirmed", "contested", "open"].includes(v.human.state) ? [v.id] : [])));
+  return new Set(
+    finalVerdicts(audit, standard).flatMap((v) =>
+      v.human && (["confirmed", "contested", "open"].includes(v.human.state) || isReadWhole(audit, v.human)) ? [v.id] : [],
+    ),
+  );
 }

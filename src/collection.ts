@@ -25,7 +25,7 @@ import { parseCaptureProvenance } from "./capture.js";
 import { loadConfig } from "./config.js";
 import { isOperated, reactiveFields } from "./context-change.js";
 import { journeyScopeFor, listJourneyFiles } from "./journey.js";
-import { type Doc, type El, attr, parseHtml } from "./parse/html.js";
+import { type Doc, type El, attr, parseHtml, textContent } from "./parse/html.js";
 import { type Graphic, triedOn, unexplored } from "./graphics.js";
 import { errorEvents, formsOf, formsToFail } from "./form-errors.js";
 import { KIND_TEST, messageTests } from "./status-messages.js";
@@ -92,8 +92,8 @@ export const fileOf = (artefact: string): string =>
 const CUT_SHORT = /within \d+ ?ms|time[ds]?[ -]?out|\bbudget of\b/i;
 /** A control of this very state was acted on: where that led is on record here, on this state. */
 export const ACTED = "probe:contexts";
-/** A status message was seen there: `message:7.5.1`, by the test its words point to, and all three
- *  where they point to none. A live region alone is not one (#257). */
+/** A status message was seen there: `message:7.5.1`, by the test its words point to. A text they point
+ *  to none for proves no test, and neither does a live region alone (#257). */
 const MESSAGE = "message:";
 /** What has to have HAPPENED in a cited capture before a test about it can be passed: a message seen
  *  (7.5), an entry refused (11.10 after the validation, 11.11; src/form-errors.ts, #262). */
@@ -283,9 +283,18 @@ function inspect(root: string, id: string, owners: Map<string, string>): Inspect
   if (scripts?.collected === "none") why("probe-skipped", "scripts.json", scripts.why);
   if (scripts?.truncated || scripts?.invalid) why("truncated", "scripts.json", Object.keys({ ...scripts.truncated, ...scripts.invalid }).join(", "));
   credit("scripts.json", !!scripts);
-  // The content of a live region changed while the page was captured: it said something, unread.
-  if (scripts?.liveRegions?.some((r) => r.changed)) out.present = [...new Set([...out.present, ...Object.values(KIND_TEST).map((t) => MESSAGE + t)])];
   if (doc) {
+    // The content of a live region changed while the page was captured: what it holds says which kind
+    // of message that was, by the same words as one an action brought.
+    for (const r of scripts?.liveRegions ?? []) {
+      const el = r.changed ? doc.elements[r.i] : undefined;
+      if (el?.tag !== r.tag) continue;
+      const progress = el.tag === "progress" || attr(el, "role") === "progressbar";
+      out.present.push(
+        ...messageTests({ text: textContent(el).replace(/\s+/g, " ").trim(), ...(progress ? { progress: true as const } : {}) }).map((t) => MESSAGE + t),
+      );
+    }
+    out.present = [...new Set(out.present)];
     out.fields = reactiveFields(doc.elements, faulty("scripts.json") ? undefined : scripts);
     out.forms = formsToFail(doc.elements);
     // What a drawing answers is in the digest, read beside the document it describes.
@@ -410,6 +419,14 @@ const pathOf = (url: string): string | undefined => {
   }
 };
 
+const resolved = (href: string | undefined, from: string | undefined): string | undefined => {
+  try {
+    return href && from ? address(new URL(href, from).href) : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 /** The diagnostic for a run: every snapshot on disk, then every declared sample page and journey
  *  step that has none. Undefined when nothing declares a page, so a source-only audit is
  *  unchanged. `audit` says which snapshots were read and what the last scan refused. */
@@ -502,6 +519,11 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
     // One button of a radio group answers for the group.
     const groups = new Set(done.map((f) => attr(f, "type") === "radio" && attr(f, "name")).filter(Boolean));
     const left = own.fields.filter((f) => !done.includes(f) && !(attr(f, "type") === "radio" && groups.has(attr(f, "name") ?? "")));
+    // The page a link leads to, when it was captured too: the alternative was seen there.
+    const captured = (via: El): boolean => {
+      const to = resolved(attr(via, "href"), e.url);
+      return !!to && to !== address(e.url!) && entries.some((x) => x.url && address(x.url) === to && x.present.includes("dom.html"));
+    };
     const gaps = own.graphics.map(({ doc, g }) => ({
       g,
       ...unexplored(
@@ -512,6 +534,7 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
           near.flatMap((x) => forms.get(x.page)?.contexts ?? []),
           isNamed,
         ),
+        captured,
       ),
     }));
     const open = (of: "alternative" | "functions"): string[] => [...new Set(gaps.filter((x) => x[of]).map((x) => selectorFor(x.g.el)))];
@@ -585,6 +608,16 @@ const isOutdated = (r: CollectionReason): boolean =>
 export function outdatedPages(audit: AuditResult): Set<string> {
   const entries = audit.scope.collection?.entries ?? [];
   return new Set(entries.filter((e) => e.reasons.some(isOutdated)).map((e) => e.parent ?? e.page));
+}
+
+const NEVER_READ: ReadonlySet<CollectionReason["code"]> = new Set(["not-collected", "not-reached", "timeout"]);
+
+/** The pages the sample requires, whether a scan or the configuration declared it, that no capture
+ *  stands for. They are in no list of the pages audited, which is how they used to go unnoticed. */
+export function uncollectedPages(audit: AuditResult): string[] {
+  return (audit.scope.collection?.entries ?? [])
+    .filter((e) => e.state === INITIAL_STATE && e.status === "missing" && e.reasons.some((r) => !r.artefact && NEVER_READ.has(r.code)))
+    .map((e) => e.page);
 }
 
 /** The identity of everything captured for one page, its states included, as it stands now; undefined

@@ -83,6 +83,7 @@ import { automaticPassRate } from "./rates.js";
 import { INAPPLICABLE_STATUS } from "./types.js";
 import { derivePages, fileOnPage, pageGridModel, pagesOf } from "./pages.js";
 import { humanlyDecided } from "./human-overlay.js";
+import { uncollectedPages } from "./collection.js";
 import { CAPTURES_DIR, capturesForSources } from "./capture.js";
 import { selectAffected } from "./affected.js";
 import { routePath } from "./routes.js";
@@ -409,7 +410,11 @@ export function resolveAdjudicationScope(audit: AuditResult, scope: Adjudication
     out.affectedPages = scope.affectedPages ?? affectedPageIds(audit, out.diff.changed, cwd);
   }
   if (scope.criteria?.length) out.criteria = [...new Set(scope.criteria)];
-  if (scope.pages?.length) out.pages = [...new Set(scope.pages)].sort();
+  // A page is named with its journey states: what an interaction showed is that page's evidence.
+  if (scope.pages?.length) {
+    const states = pagesOf(audit).filter((p) => p.parent !== undefined && scope.pages!.includes(p.parent));
+    out.pages = [...new Set([...scope.pages, ...states.map((p) => p.id)])].sort();
+  }
   return out;
 }
 
@@ -438,6 +443,21 @@ export function scopedPageFilter(scope: AdjudicationScope | undefined): ((pageId
   const listed = scope.pages ? new Set(scope.pages) : undefined;
   const reached = scope.diff ? new Set(scope.affectedPages ?? []) : undefined;
   return (id) => (!listed || listed.has(id)) && (!reached || reached.has(id));
+}
+
+/** The pages an adjudication is limited to, with their states, when there are others it was not shown.
+ *
+ *  Such a file answers for those pages and for no other (RGAA asks most of its questions of EACH
+ *  page): its C or NA is kept as the outcome of each of them. `undefined` when it answers for the
+ *  whole audit: no page list, a list that leaves nothing out, or the review of a change, which names
+ *  what the change reaches. */
+export function limitedPages(audit: AuditResult, scope: AdjudicationScope | undefined): Set<string> | undefined {
+  if (!scope?.pages || scope.diff) return undefined;
+  const listed = scopedPageFilter(scope)!;
+  const pages = pagesOf(audit).filter((p) => p.basis !== "not-audited");
+  const answersFor = (p: PageScope): boolean => listed(p.id) || (p.parent !== undefined && listed(p.parent));
+  if (!pages.length || (pages.every(answersFor) && uncollectedPages(audit).every(listed))) return undefined;
+  return new Set(pages.filter(answersFor).map((p) => p.id));
 }
 
 /** THE ONE SCOPED-HARVEST RULE, shared by the worklist, the fold's re-derivation
@@ -1771,6 +1791,9 @@ export function applyAdjudication(
   // only an item carrying a `pages` map ever asks for it.
   let auditPageCache: Map<string, PageScope> | undefined;
   const auditPageScopes = (): Map<string, PageScope> => (auditPageCache ??= new Map(pagesOf(audit).map((p) => [p.id, p])));
+  const limited = limitedPages(audit, scoped);
+  /** The criteria whose C or NA was shared out between the pages this file is limited to. */
+  const shared = new Map<string, "C" | "NA">();
   /** Did the engine's own per-page census (`scope.pageSubjects`, read from the page's capture)
    *  find none of this criterion's subjects on that page? The same test the page grid uses to
    *  close a criterion for absence on one page (src/pages.ts adjudicationOnPage): only
@@ -1781,6 +1804,44 @@ export function applyAdjudication(
     if (!seen || !packMode) return false;
     const wcag = getCriterion(loadPack(adj.standard), criteriaId)?.wcag ?? [];
     return subjectsAbsent(subjectsForPackCriterion(adj.standard, criteriaId, wcag), new Set(seen));
+  };
+  /** A C or an NA ruled over some of the pages, as the outcome of each of them: what it cites there,
+   *  or, for a class of elements cited on another page, the place the harvest found it here. A page
+   *  with nothing to rest on is left out, and stays to assess. The gates below ask each again. */
+  const outcomeOfEach = (it: AdjudicationItem, verdict: "C" | "NA"): Record<string, PageVerdict> => {
+    const cites = (it.citations ?? []).map(readCitation).filter((c): c is Evidence => c !== null);
+    // On a capture written on one line every anchor is at the same place: the words tell them apart.
+    const classOf = (c: Evidence): Evidence[] => {
+      const near = it.evidence.filter((e) => cites0([`${e.file}:${e.line}`, ...(e.alsoAt ?? [])], c, citationDrift));
+      const same = near.filter((e) => (!!c.selector && e.selector === c.selector) || (!!c.snippet && e.snippet === c.snippet));
+      return same.length ? same : near.length === 1 ? near : [];
+    };
+    const alike = cites.flatMap((c) =>
+      classOf(c)
+        .flatMap((e) => [
+          e,
+          ...(e.alsoAt ?? []).map((a) => ({ file: a.slice(0, a.lastIndexOf(":")), line: Number(a.slice(a.lastIndexOf(":") + 1)), selector: "", snippet: "" })),
+        ])
+        .map(({ file, line, selector, snippet }): Evidence => ({ file, line, selector, snippet, ...(c.tests ? { tests: c.tests } : {}) })),
+    );
+    const out: Record<string, PageVerdict> = {};
+    for (const page of auditPageScopes().values()) {
+      // A state is judged with its page.
+      if (!limited!.has(page.id) || (page.parent !== undefined && limited!.has(page.parent))) continue;
+      const here = (file: string): boolean =>
+        fileOnPage(canonicalEvidenceFile(file), page) || fileOnPage(file, page) || auditPageScopes().get(snapshotPageId(file) ?? "")?.parent === page.id;
+      const own = cites.filter((c) => here(c.file));
+      const told = new Set(own.flatMap((c) => c.tests ?? [""]));
+      const more = new Map(
+        alike.filter((c) => here(c.file) && (c.tests ?? [""]).some((t) => !told.has(t))).map((c) => [`${c.file}:${c.line}|${c.tests ?? ""}`, c] as const),
+      );
+      const citations = [...own, ...more.values()];
+      const ruling = { justification: it.justification ?? "", ...recordedSupport(it) };
+      if (!citations.length && subjectAbsentOnPage(it.criteriaId, page.id)) out[page.id] = { verdict: "NA", justification: NOTHING_THERE };
+      else if (citations.length || !it.evidence.length || humanlySupported(it))
+        out[page.id] = { verdict, ...ruling, ...(citations.length ? { citations } : {}) };
+    }
+    return out;
   };
   // IS A C OR AN NA SUPPORTED BY WHAT WAS COLLECTED (#242)? Asked of src/verdict-support.ts, of the
   // evidence as it is on disk now; memoised, since a file of `manual` and NC never asks.
@@ -1949,6 +2010,20 @@ export function applyAdjudication(
       // about how to be right on the retry.
       blame(it.criteriaId, `criterion ${it.criteriaId}: unknown verdict "${String(v)}" — expected one of ${VERDICTS.join(" | ")}`);
     }
+    // A VERDICT ANSWERS FOR THE PAGES IT WAS GIVEN. Ruled from a worklist limited to some of them, a C
+    // or an NA used to be recorded for the whole audit, the pages nobody had shown included.
+    if (limited && (v === "C" || v === "NA") && !itemIssues.has(it.criteriaId)) {
+      const named = (it as { pages?: unknown }).pages ?? {};
+      if (!packMode)
+        blame(
+          it.criteriaId,
+          `criterion ${it.criteriaId}: a ${v} answers for every page of the audit, and this worklist is limited to ${[...limited].sort().join(", ")} — rule it on a worklist that covers them all, or record "manual" ("${adj.standard}" keeps no outcome page by page)`,
+        );
+      else if (typeof named === "object" && !Array.isArray(named)) {
+        shared.set(it.criteriaId, v);
+        it.pages = { ...outcomeOfEach(it, v), ...(named as Record<string, PageVerdict>) };
+      }
+    }
     // #197 — PER-PAGE OUTCOMES. A run-wide verdict is scope-wide: one NC whose finding sits on
     // the contact page left RGAA 11.13 « à évaluer » on every other page carrying the same kind
     // of subject, and `check --require-decided=pages` needed an `--allow-undecided` exemption
@@ -1985,7 +2060,7 @@ export function applyAdjudication(
         for (const [pageId, rawPv] of Object.entries(rawPages as Record<string, unknown>)) {
           const subject = `criterion ${it.criteriaId}, page ${pageId}`;
           const page = auditPages.get(pageId);
-          if (page && pageInScope && !pageInScope(pageId)) {
+          if (page && pageInScope && !pageInScope(pageId) && !limited?.has(pageId)) {
             blame(
               it.criteriaId,
               `${subject} is outside this adjudication's scope — its worklist was scoped to the pages the change reaches (or the ones --pages named)`,
@@ -2106,7 +2181,7 @@ export function applyAdjudication(
                 it.criteriaId,
                 `${subject}: a C verdict needs the COMPLETE evidence set, and this criterion's harvest was capped at ${it.evidence.length} of ${it.population?.classes ?? "?"} content classes — leave the page out of the map, or rule "NC" if what you did see fails`,
               );
-            if (pageV === "C" && pageEvidence.length === 0)
+            if (pageV === "C" && pageEvidence.length === 0 && !(shared.has(it.criteriaId) && humanlySupported(it)))
               blame(
                 it.criteriaId,
                 `${subject}: a C verdict needs this page's own evidence to cite, and none of this criterion's evidence was harvested from page ${pageId} — leave the page out of the map; "NA" only if the page provably contains nothing the criterion is about`,
@@ -2123,12 +2198,13 @@ export function applyAdjudication(
             // citation (on-page, then literally re-read from the file). Or the engine proved it
             // already: its per-page subject census (`scope.pageSubjects`, read from that capture)
             // holds none of the criterion's subjects. An NA with neither rests on nothing.
-            if (pageV === "NA" && pageEvidence.length === 0 && pageCites.length === 0 && !subjectAbsentOnPage(it.criteriaId, pageId))
+            const searched = shared.has(it.criteriaId) && (it.evidence.length === 0 || humanlySupported(it));
+            if (pageV === "NA" && pageEvidence.length === 0 && pageCites.length === 0 && !searched && !subjectAbsentOnPage(it.criteriaId, pageId))
               blame(
                 it.criteriaId,
                 `${subject}: a NA verdict on a page that carries none of this criterion's evidence must still ground the absence — cite this page's own capture where you searched for the subject (file ".ultra11y/pages/${pageId}/dom.html", with the line and snippet of the element you inspected, e.g. its <main>), or leave the page out of the map`,
               );
-            if (pageEvidence.length > 0 && pageCites.length === 0)
+            if (pageEvidence.length > 0 && pageCites.length === 0 && !(shared.has(it.criteriaId) && humanlySupported(it)))
               blame(
                 it.criteriaId,
                 pageV === "C"
@@ -2152,7 +2228,7 @@ export function applyAdjudication(
               // defect because another page could not be cleared would lose the one thing the
               // evidence does establish. The same for a still-manual row. The page leaves the
               // verdict itself, so that no ledger replays it.
-              if (v === "NC" || v === "manual") {
+              if (v === "NC" || v === "manual" || shared.has(it.criteriaId)) {
                 issues.push(issue);
                 delete (rawPages as Record<string, unknown>)[pageId];
               } else blame(it.criteriaId, issue);
@@ -2268,6 +2344,43 @@ export function applyAdjudication(
   let applied = 0;
   let stillManual = 0;
 
+  /** Page after page, the whole audit may end up covered: the criterion is then ruled, on what each
+   *  page was ruled on, if that answers for the run as it would have in one go. */
+  const wholeOnceCovered = (c: PackCriterionAdjudication): PackCriterionAdjudication => {
+    if (c.status !== "manual" || !c.decidedBy || !c.pages) return c;
+    const required = [...auditPageScopes().values()].filter((p) => p.basis !== "not-audited" && !(p.parent !== undefined && auditPageScopes().has(p.parent)));
+    const on = required.map((p) => c.pages![p.id]);
+    if (uncollectedPages(audit).length || !on.every((o) => o && o.status !== "NC")) return c;
+    const outcomes = on.map((o) => o!);
+    const citations = outcomes.flatMap((o) => o.citations ?? []);
+    const told = new Set(citations.flatMap((x) => x.tests ?? []));
+    const exempt = Object.fromEntries(outcomes.flatMap((o) => Object.entries(o.testsNotApplicable ?? {})).filter(([t]) => !told.has(t)));
+    const beyond = [...new Set(outcomes.flatMap((o) => o.complementaryEvidence ?? []))].join(" ");
+    const own = outcomes.map((o) => (o.decidedBy ? { decidedBy: o.decidedBy, auditor: o.auditor } : { decidedBy: c.decidedBy, auditor: c.auditor }));
+    const human = own.every((o) => o.decidedBy === "human" && o.auditor) ? (c.auditor ?? own[0]!.auditor) : undefined;
+    const ruler = human ? { decidedBy: "human" as const, auditor: human } : { decidedBy: "agent" as const };
+    const status = outcomes.every((o) => o.status === "NA") ? "NA" : "C";
+    const support = {
+      ...(Object.keys(exempt).length ? { testsNotApplicable: exempt } : {}),
+      ...(beyond && human ? { complementaryEvidence: beyond } : {}),
+    };
+    const where = citations.flatMap((x) => snapshotPageId(x.file) ?? []);
+    const base = evidenceBase(audit, opts.cwd, where);
+    const claim = { ...support, criterion: c.id, verdict: status, citations, decidedBy: ruler.decidedBy, harvested: new Set(where), failing } as const;
+    // A person who observed more than was collected said so page by page, and each page was held to it.
+    if (!humanlySupported(claim) && verdictRefusals(base, adj.standard, claim).length) return c;
+    const { scope: _whole, reason: _open, decidedBy: _by, auditor: _who, refusals: _before, ...rest } = c;
+    return {
+      ...rest,
+      status,
+      justification: [...new Set(outcomes.flatMap((o) => o.justification ?? []))].join(" "),
+      ...(citations.length ? { citations } : {}),
+      ...support,
+      ...ruler,
+      pages: ownedBy(ownedBy(c.pages, c, {}), {}, ruler),
+    };
+  };
+
   // PACK MODE. The items are the pack's own criteria, which have no counterpart in
   // `next.criteria` (a WCAG-keyed list). Recording them there would be wrong twice over: it
   // would let a pack decision rewrite the WCAG core verdict, and — since 1.1.1 alone fans out
@@ -2275,6 +2388,7 @@ export function applyAdjudication(
   // success criterion. They get their own layer, which `derivePackResults` then prefers.
   if (packMode) {
     const decided: PackCriterionAdjudication[] = [];
+    const onlyThere = limited ? { scope: [...limited].sort() } : {};
     for (const it of adj.items) {
       // A refused verdict does not land. It is recorded as still-`manual` carrying the
       // refusal, so the page grid and the report say WHY this criterion is still to assess
@@ -2289,21 +2403,34 @@ export function applyAdjudication(
           findings: [],
           ...refusedFor(it.criteriaId),
           ...refusedProposal(it),
+          ...onlyThere,
         });
         continue;
       }
+      // Shared out between its pages, it leaves the criterion open. The item itself says so, for the
+      // ledger and for whoever records it after this.
+      const ruled = shared.get(it.criteriaId);
+      const settled = ruled ? Object.keys(it.pages ?? {}).sort() : [];
+      if (ruled) {
+        Object.assign(it, { verdict: "manual", reason: "undecidable", justification: residualLimitedReason(ruled, settled, it.justification ?? "") });
+        delete it.citations;
+      }
       if (it.verdict === "manual") {
-        stillManual++;
+        if (settled.length) applied++;
+        else stillManual++;
+        const recs = ruled ? (it.recommendations ?? []).map((rec) => agentFinding(it.criteriaId, rec, true)) : [];
+        newFindings.push(...recs);
         decided.push({
           id: it.criteriaId,
           status: "manual",
           reason: it.reason === "needs-rendered-dom" ? "needs-rendered-dom" : "undecidable",
           justification: opts.withdrawn?.[it.criteriaId]?.justification ?? abstention(it),
-          findings: [],
+          findings: recs,
           ...ruledBy(it),
           // #231: the pages it could settle, each re-gated above; the run-wide row stays open.
           ...recordedPages(it),
           ...refusedFor(it.criteriaId),
+          ...onlyThere,
         });
         continue;
       }
@@ -2337,7 +2464,7 @@ export function applyAdjudication(
       // …and never over a verdict an earlier pass already landed: this loop exists to explain
       // an OPEN criterion, not to reopen a closed one.
       if (alreadyDecided.has(id)) continue;
-      decided.push({ id, status: "manual", reason: "undecidable", justification: rejectedWhy(id), findings: [] });
+      decided.push({ id, status: "manual", reason: "undecidable", justification: rejectedWhy(id), findings: [], ...onlyThere });
     }
     // MERGE, never replace. A fold used to write `packAdjudication` from the file it was
     // given and nothing else, which is fine for one fold and wrong for two: a later pass
@@ -2355,7 +2482,7 @@ export function applyAdjudication(
     if (audit.packAdjudication?.standard === adj.standard) {
       for (const c of audit.packAdjudication.criteria) carried.set(c.id, c);
     }
-    for (const c of decided) carried.set(c.id, withEarlier(c, carried.get(c.id)));
+    for (const c of decided) carried.set(c.id, limited ? wholeOnceCovered(besideOthers(c, carried.get(c.id), limited)) : withEarlier(c, carried.get(c.id)));
     next.packAdjudication = { standard: adj.standard, criteria: [...carried.values()] };
     // The agent's findings still join the flat list so grounding, `check` and the reports can
     // resolve them — but they never touch a WCAG criterion's status.
@@ -2582,6 +2709,49 @@ function withEarlier(c: PackCriterionAdjudication, before: PackCriterionAdjudica
   return earlier.length ? { ...c, earlier } : c;
 }
 
+type Ruler = Pick<PackCriterionAdjudication, "decidedBy" | "auditor">;
+const isSameRuler = (a: Ruler, b: Ruler): boolean =>
+  a.decidedBy === b.decidedBy && a.auditor?.name === b.auditor?.name && a.auditor?.organisation === b.auditor?.organisation;
+
+/** Page outcomes moved from an entry one ruled into an entry another did: each still says who ruled it,
+ *  where that is not whoever the entry names. */
+function ownedBy(pages: Record<string, PackPageAdjudication> | undefined, from: Ruler, to: Ruler): Record<string, PackPageAdjudication> {
+  return Object.fromEntries(
+    Object.entries(pages ?? {}).map(([id, outcome]) => {
+      const { decidedBy, auditor, ...said } = outcome;
+      const who: Ruler = decidedBy ? { decidedBy, auditor } : from;
+      return [id, who.decidedBy && !isSameRuler(who, to) ? { ...said, decidedBy: who.decidedBy, ...(who.auditor ? { auditor: who.auditor } : {}) } : said];
+    }),
+  );
+}
+
+/** What an adjudication limited to some pages says, beside what was recorded of the others: it takes
+ *  nothing from them. A non-conformity found elsewhere stays the criterion's, and a verdict that
+ *  covered the whole audit still covers the pages this one was not shown. */
+function besideOthers(c: PackCriterionAdjudication, before: PackCriterionAdjudication | undefined, limited: ReadonlySet<string>): PackCriterionAdjudication {
+  if (!before) return c;
+  const elsewhere = Object.fromEntries(Object.entries(before.pages ?? {}).filter(([id]) => !limited.has(id)));
+  const under = (entry: PackCriterionAdjudication, over: Partial<PackCriterionAdjudication> = {}): PackCriterionAdjudication => {
+    const pages = { ...ownedBy(elsewhere, before, entry), ...ownedBy(c.pages, c, entry) };
+    const { pages: _own, ...rest } = entry;
+    return { ...rest, ...over, ...(Object.keys(pages).length ? { pages } : {}) };
+  };
+  const clears = c.status === "manual" && !!c.pages;
+  if (clears && before.status === "NC") {
+    const found = before.findings.filter((f) => f.advisory || !limited.has(f.page ?? snapshotPageId(f.file) ?? ""));
+    if (before.siteWide || found.some((f) => !f.advisory)) return under(before, { findings: found });
+  }
+  if (clears && (before.status === "C" || before.status === "NA")) return under(before);
+  if (before.status !== "manual") return withEarlier(under(c), before);
+  // An abstention over the whole audit still holds for the pages this one says nothing of.
+  const abstained = before.decidedBy && !before.scope;
+  const scope = [...new Set([...(before.scope ?? []), ...(c.scope ?? [])])].sort();
+  const { scope: _here, ...rest } = under(c);
+  const merged = abstained || !c.scope ? rest : { ...rest, scope };
+  const replaced = Object.keys(before.pages ?? {}).some((id) => limited.has(id)) || abstained;
+  return replaced ? withEarlier(merged, before) : before.earlier ? { ...merged, earlier: [...before.earlier, ...(merged.earlier ?? [])] } : merged;
+}
+
 /** What the gate refused, in the words of whoever proposed it. */
 function refusedProposal(it: AdjudicationItem): { earlier?: EarlierVerdict[] } {
   const status = normalizeVerdict(it.verdict);
@@ -2746,6 +2916,13 @@ const residualUndecidableReason = () => "Left as an explicit residual risk (not 
 const residualNotInWorklistReason = () =>
   "Not in the adjudication that was folded (coverage gap) — no verdict was offered, so none was refused. Adjudicate this criterion.";
 const residualRejectedReason = (why: string) => `Adjudication refused by the gate — ${why.replace(/^criterion \S+: /, "")}. Re-adjudicate this criterion.`;
+
+/** A C or an NA on some of the pages, and the criterion still open on the others. */
+const residualLimitedReason = (verdict: string, pages: readonly string[], why: string): string =>
+  pages.length
+    ? `Ruled ${verdict} on ${pages.length} page(s), the ones this adjudication was limited to (${pages.join(", ")}): the others are still to assess. ${why.trim()}`.trim()
+    : `Ruled ${verdict} from a worklist limited to some pages, with nothing of those pages to rest it on: still to assess.`;
+const NOTHING_THERE = "Nothing of this criterion's kind is present on this page.";
 
 /** Characters of a harvested snippet the brief prints. Long enough that the element is
  *  unmistakable — its tag and its first distinctive attributes — and short enough that a page
