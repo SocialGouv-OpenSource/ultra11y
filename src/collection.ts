@@ -25,7 +25,9 @@ import { parseCaptureProvenance } from "./capture.js";
 import { loadConfig } from "./config.js";
 import { isOperated, reactiveFields } from "./context-change.js";
 import { journeyScopeFor, listJourneyFiles } from "./journey.js";
+import { isShownIn } from "./exposure.js";
 import { type Doc, type El, attr, parseHtml, textContent } from "./parse/html.js";
+import { pagesOf } from "./pages.js";
 import { type Graphic, triedOn, unexplored } from "./graphics.js";
 import { errorEvents, formsOf, formsToFail } from "./form-errors.js";
 import { KIND_TEST, messageTests } from "./status-messages.js";
@@ -41,6 +43,7 @@ import {
   WALK_DEPENDENT_SCS,
   align,
   asScriptsDigest,
+  attachSignals,
   evidenceId,
   readMedia,
   readSr,
@@ -502,6 +505,18 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
     const j = journeys.find((x) => x.name === name);
     if (j?.steps.some((s) => s.n <= Number(n) && INTERACTIONS.has(s.action))) e.interacted = true;
   }
+  // A capture with its computed styles, which say what it shows. Read only where a graphic asks.
+  const docs = new Map<string, Doc>();
+  const measured = (page: string): Doc => {
+    let doc = docs.get(page);
+    if (!doc) {
+      const file = join(root, PAGES_DIR, page, "dom.html");
+      doc = parseHtml(readFileSync(file, "utf8"), file);
+      attachSignals(doc);
+      docs.set(page, doc);
+    }
+    return doc;
+  };
   // THE FIELDS NOBODY EXERCISED. One tried on this page counts in all its states, and so does one a
   // journey tried before it got here: the same control, followed from page to page.
   for (const e of entries) {
@@ -519,11 +534,11 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
     // One button of a radio group answers for the group.
     const groups = new Set(done.map((f) => attr(f, "type") === "radio" && attr(f, "name")).filter(Boolean));
     const left = own.fields.filter((f) => !done.includes(f) && !(attr(f, "type") === "radio" && groups.has(attr(f, "name") ?? "")));
-    // The page a link leads to, when it was captured too: the alternative was seen there.
-    const captured = (via: El): boolean => {
-      const to = resolved(attr(via, "href"), e.url);
-      return !!to && to !== address(e.url!) && entries.some((x) => x.url && address(x.url) === to && x.present.includes("dom.html"));
-    };
+    const addressed = e.url && address(e.url);
+    const isCaptured = (to: string | undefined): boolean =>
+      !!to && to !== addressed && entries.some((x) => x.url && address(x.url) === to && x.present.includes("dom.html"));
+    // A state of another page may hold an element of the same id: it shows nothing of this one.
+    const states = near.filter((x) => x === e || (x.parent ?? x.page) === (e.parent ?? e.page) || (!!x.url && address(x.url) === addressed));
     const gaps = own.graphics.map(({ doc, g }) => ({
       g,
       ...unexplored(
@@ -534,7 +549,10 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
           near.flatMap((x) => forms.get(x.page)?.contexts ?? []),
           isNamed,
         ),
-        captured,
+        {
+          shown: (target) => states.some((x) => x.present.includes("dom.html") && isShownIn(target, doc, measured(x.page), x === e)),
+          captured: (via, followed) => isCaptured(resolved(attr(via, "href"), e.url)) || followed.some((o) => isCaptured(address(o.opened ?? o.after.url))),
+        },
       ),
     }));
     const open = (of: "alternative" | "functions"): string[] => [...new Set(gaps.filter((x) => x[of]).map((x) => selectorFor(x.g.el)))];
@@ -597,6 +615,25 @@ export function recheckCollection(audit: AuditResult, root = "."): CollectionDia
   return { v: 1, status: overall(entries), entries };
 }
 
+/** The audit, every capture of its diagnostic tied to the page it is a capture of. `pagesOf` owns that
+ *  answer: another viewport or state recorded under an id of its own is its page, seen otherwise (#286).
+ *  Asked when the diagnostic is read rather than written into it, so one recorded earlier says it too. */
+export function withCapturesOfPages(audit: AuditResult): AuditResult {
+  const diag = audit.scope.collection;
+  if (!diag) return audit;
+  const parents = new Map(pagesOf(audit).flatMap((p) => (p.parent !== undefined ? [[p.id, p.parent] as const] : [])));
+  let moved = false;
+  const entries = diag.entries.map((e) => {
+    const up = parents.get(e.page) ?? e.parent;
+    // A state tied to another capture of a page belongs to that page.
+    const parent = up === undefined ? up : (parents.get(up) ?? up);
+    if (parent === e.parent) return e;
+    moved = true;
+    return { ...e, parent };
+  });
+  return moved ? { ...audit, scope: { ...audit.scope, collection: { ...diag, entries } } } : audit;
+}
+
 /** Is this evidence no longer the evidence that was collected: edited, replaced or removed since,
  *  or belonging to another page or collection? A gap of the collection itself (a probe skipped, a
  *  file never recorded, no manifest) is not: what was read is still what is there. A probe measured
@@ -606,7 +643,7 @@ const isOutdated = (r: CollectionReason): boolean =>
 
 /** The pages whose evidence, or that of one of their states, is no longer what the audit read. */
 export function outdatedPages(audit: AuditResult): Set<string> {
-  const entries = audit.scope.collection?.entries ?? [];
+  const entries = withCapturesOfPages(audit).scope.collection?.entries ?? [];
   return new Set(entries.filter((e) => e.reasons.some(isOutdated)).map((e) => e.parent ?? e.page));
 }
 

@@ -259,6 +259,18 @@ export function examine(d: Doc, m: Medium): Graphic {
 // ---- what was tried ------------------------------------------------------------------------------
 
 type Names = (el: El, selector: string) => boolean;
+/** What leads to an alternative, and what operating it did. */
+export interface Followed {
+  via: El;
+  did: ContextObservation;
+}
+/** What the captures of the page and of the others say of an alternative. */
+export interface Witness {
+  /** Some state of the page shows this element. */
+  shown: (target: El) => boolean;
+  /** The page this link names, or the one that following it led to, is among the captures. */
+  captured: (via: El, followed: readonly ContextObservation[]) => boolean;
+}
 const within = (root: El, e: El): boolean => e === root || ancestors(e).includes(root);
 
 /** The actions of a journey on a drawing (`in`), on what stands beside it (`beside`), and the ones that
@@ -269,38 +281,41 @@ export function triedOn(
   g: Graphic,
   contexts: readonly ContextObservation[],
   isNamed: Names,
-): { in: ContextObservation[]; beside: ContextObservation[]; opened: El[] } {
+): { in: ContextObservation[]; beside: ContextObservation[]; opened: Followed[] } {
   const root = g.container ?? g.el;
   const leads = new Set(g.alternatives.flatMap((a) => (a.via ? [a.via] : [])));
   const beside = new Set([...g.commands, ...leads]);
-  const out = { in: [] as ContextObservation[], beside: [] as ContextObservation[], opened: [] as El[] };
+  const out = { in: [] as ContextObservation[], beside: [] as ContextObservation[], opened: [] as Followed[] };
   for (const o of contexts) {
     const el = d.elements.find((e) => isNamed(e, o.selector));
     if (!el) continue;
     if (within(root, el) && !beside.has(el)) out.in.push(o);
     else if (beside.has(el)) out.beside.push(o);
-    if (leads.has(el) && isOperated(o)) out.opened.push(el);
+    if (leads.has(el) && isOperated(o)) out.opened.push({ via: el, did: o });
   }
   return out;
 }
 
 /** Which of the three criteria still have nothing observed to stand on. 4.8 is about the alternative:
- *  it was displayed beside the drawing, what leads to it was followed, or its page is one of those
- *  captured. Operating the drawing says nothing of it, and answers only where nothing leads anywhere.
+ *  a captured state shows it, what leads to it having been followed, or its page is one of those
+ *  captured. OPERATING WHAT LEADS TO IT PROVES NOTHING BY ITSELF: the button may do nothing. Operating
+ *  the drawing says nothing of it either, and answers only where no alternative was found beside it.
  *  4.12 and 4.13 are about the functions: one of the drawing, or of the commands beside it when the
  *  drawing has no part a user could be followed on. */
-export function unexplored(
-  g: Graphic,
-  tried: ReturnType<typeof triedOn>,
-  captured: (via: El) => boolean = () => false,
-): { alternative: boolean; functions: boolean } {
+export function unexplored(g: Graphic, tried: ReturnType<typeof triedOn>, witness: Partial<Witness> = {}): { alternative: boolean; functions: boolean } {
   if (g.use !== "interactive") return { alternative: false, functions: false };
   const acted = tried.in.some(isOperated);
   const next = tried.beside.some(isOperated);
-  const leads = g.alternatives.flatMap((a) => (a.via ? [a.via] : []));
-  // An alternative displayed beside it, with no link to follow, has been seen without an action.
-  const shown = g.alternatives.some((a) => !a.via && a.target && a.where !== "elsewhere");
-  const seen = shown || (leads.length ? tried.opened.length > 0 || leads.some(captured) : acted || next);
+  // A description is given with the drawing, whether or not it is displayed.
+  const describing = new Set((attr(g.container ?? g.el, "aria-describedby") ?? "").split(/\s+/));
+  const isSeen = ({ via, target, where }: Alternative): boolean => {
+    const followed = tried.opened.filter((x) => x.via === via).map((x) => x.did);
+    if (!target) return !!via && witness.captured?.(via, followed) === true;
+    if (where === "described" && describing.has(attr(target, "id") ?? "")) return true;
+    return (!via || followed.length > 0) && witness.shown?.(target) === true;
+  };
+  const beside = g.alternatives.filter((a) => a.where !== "elsewhere");
+  const seen = beside.length ? beside.some(isSeen) : acted || next;
   return { alternative: !seen, functions: !(acted || (!g.points.length && next)) };
 }
 
