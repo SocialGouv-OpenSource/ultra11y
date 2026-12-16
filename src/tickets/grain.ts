@@ -10,6 +10,7 @@
 // discarded by the time it returns.
 import type { AuditResult, Finding, Lang, PageResult, Severity } from "../types.js";
 import { findingId } from "../baseline.js";
+import { mdUnlinked } from "../md.js";
 import { resolveMessage } from "../messages.js";
 import { repoRelative } from "../util.js";
 import { type PrdUnit, narrowUnits, prdUnits } from "../prd.js";
@@ -73,7 +74,7 @@ export function buildTickets(result: AuditResult, opts: GrainOptions): TicketPla
   const bodyOpts = opts.technical !== undefined ? { technical: opts.technical } : {};
   const backlogOpts = bodyOpts;
   const baseDir = opts.baseDir ?? "";
-  const clamp = (body: string): string => clampBody(body, limit, lang);
+  const clamp = (body: string): string => clampBody(mdUnlinked(body), limit, lang);
 
   const ticketFromUnit = (unit: PrdUnit, title: string, scope: Ticket["scope"]): Ticket => ({
     title,

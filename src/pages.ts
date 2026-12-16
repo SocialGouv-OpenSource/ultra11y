@@ -21,6 +21,7 @@
 //      criterion means one definite failure fired somewhere — not that the engine can rule
 //      on that criterion. Reading it as `C` on every other page is how a page with no images
 //      scored 100% on "does each image have a relevant alternative?". See `pageStatus`.
+import { isAbsolute } from "node:path";
 import { findingId } from "./baseline.js";
 import { humanAnswers, isValidated } from "./human-overlay.js";
 import { pageIdFor, snapshotPageId } from "./snapshot.js";
@@ -34,7 +35,7 @@ import { conformityNotice, conformityStatus } from "./conformity.js";
 import { renderedProvesOn } from "./coverage.js";
 import { renderedRulesFor } from "./rules/rendered.js";
 import { mdCell, mdCode, mdName, mdText } from "./md.js";
-import { isUrlPath } from "./util.js";
+import { isUrlPath, realFile } from "./util.js";
 import { automatability, compareSC, scTitle } from "./wcag.js";
 
 /** The page scope recorded on an AuditResult, from the snapshots that were ingested. A
@@ -205,7 +206,7 @@ export function pageKindNote(p: Pick<PageScope, "kind" | "journey">, lang: Lang)
 function pathMatch(a: string, b: string): boolean {
   const x = a.split("\\").join("/");
   const y = b.split("\\").join("/");
-  return x === y || x.endsWith(`/${y}`) || y.endsWith(`/${x}`);
+  return x === y || x.endsWith(`/${y}`) || y.endsWith(`/${x}`) || (isAbsolute(a) && isAbsolute(b) && realFile(a) === realFile(b));
 }
 
 /** Whether a file is THIS page's own evidence (#197): its rendered capture
@@ -575,7 +576,7 @@ const L = {
     outOfSample: "hors échantillon",
     offPage: { component: "composant non servi", document: "document téléchargeable", unknown: "sans page" },
     kindNote:
-      "Les colonnes marquées « état de parcours », « autre capture de la page » ou « hors échantillon » ne sont pas des pages de l'échantillon : leurs constats comptent pour leur critère, mais elles n'entrent ni dans le nombre de pages auditées ni dans le taux moyen.",
+      "Les colonnes marquées « état de parcours », « autre capture de la page » ou « hors échantillon » ne sont pas des pages de l'échantillon : leurs constats comptent pour leur critère — et, pour un état, dans la colonne de la page dont il est un état —, mais elles n'entrent ni dans le nombre de pages auditées ni dans le taux moyen.",
   },
   en: {
     title: "Per-page grid",
@@ -608,7 +609,7 @@ const L = {
     outOfSample: "outside the sample",
     offPage: { component: "component no page serves", document: "downloadable document", unknown: "on no page" },
     kindNote:
-      "Columns marked “journey state”, “another capture of the page” or “outside the sample” are not pages of the sample: their findings count against their criterion, but they enter neither the audited page count nor the mean rate.",
+      "Columns marked “journey state”, “another capture of the page” or “outside the sample” are not pages of the sample: their findings count against their criterion — and, for a state, in the column of the page it is a state of — but they enter neither the audited page count nor the mean rate.",
   },
 } as const;
 

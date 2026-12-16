@@ -42,7 +42,7 @@ import { type Evidence, adjudicationLimits, earlierOf, evidenceForCriteria, occu
 import { fileOnPage, pagesOf } from "./pages.js";
 import { snapshotPageId } from "./snapshot.js";
 import { type StandardId, isCore } from "./standards/index.js";
-import { refusalsText, unsupportedVerdicts } from "./verdict-support.js";
+import { refusalsText, unsupportedClaims } from "./verdict-support.js";
 import type { VerifyItem } from "./verify.js";
 
 /** Verdicts that WITHDRAW a claim. `partial` is deliberately absent: it means the claim holds
@@ -59,10 +59,11 @@ const WITHDRAWN: ReadonlySet<string> = new Set(["refuted", "unsupported"]);
  */
 export function withholdUnsupported(audit: AuditResult, standard: StandardId, items: VerifyItem[], root = "."): VerifyItem[] {
   if (!items.some((it) => it.kind === "c")) return items;
-  // The run-wide claims only: a page outcome does not stand trial on its own.
-  const unsupported = unsupportedVerdicts(audit, standard, root, { pages: false });
+  // Each claim on its own evidence: the run's, or the page's it names.
+  const claimOf = (criterion: string, page?: string): string => JSON.stringify([criterion, page]);
+  const unsupported = new Map(unsupportedClaims(audit, standard, root).map((x) => [claimOf(x.criterion, x.page), x.refusals]));
   return items.map((it) => {
-    const refusals = it.kind === "c" ? unsupported.get(it.criteriaId) : undefined;
+    const refusals = it.kind === "c" ? unsupported.get(claimOf(it.criteriaId, it.page)) : undefined;
     return refusals && ["supported", "partial"].includes((it.verdict ?? "").trim().toLowerCase()) ? { ...it, verdict: "unsupported" as const, refusals } : it;
   });
 }
@@ -218,7 +219,10 @@ function refutedOn(audit: AuditResult, standard: StandardId, withdrawn: readonly
     });
     const cites = it.uncited ? [] : it.citations?.length ? it.citations : [it];
     const pages = cites.map((c) => [c.file, ...occurrenceFiles(evidence.get(it.criteriaId) ?? [], c, citationDrift)].flatMap(pagesWith));
-    const found = it.refusals?.length ? it.refusals : pages.length && pages.every((p) => p.length) ? [...new Set(pages.flat())].map(about) : [about()];
+    // A claim made for one page is withdrawn on it, whatever its evidence says, or does not say, of the rest.
+    if (it.page !== undefined) pages.push([it.page]);
+    const refused = it.page === undefined ? it.refusals : it.refusals?.map((r) => ({ ...r, page: it.page }));
+    const found = refused?.length ? refused : pages.length && pages.every((p) => p.length) ? [...new Set(pages.flat())].map(about) : [about()];
     out.set(it.criteriaId, unique([...(out.get(it.criteriaId) ?? []), ...found]));
   }
   return out;
@@ -243,7 +247,10 @@ export function pruneRefuted(
   const withdrawn = items.filter((it) => WITHDRAWN.has((it.verdict ?? "").trim().toLowerCase()));
   // A criterion withdrawn on one item is withdrawn, whatever another item left blank.
   const withdrawnIds = new Set(withdrawn.filter((it) => it.kind === "c").map((it) => it.criteriaId));
-  const untriedC = new Set(untried.filter((it) => it.kind === "c" && !withdrawnIds.has(it.criteriaId)).map((it) => it.criteriaId));
+  const untriedC = new Set(untried.filter((it) => it.kind === "c" && it.page === undefined && !withdrawnIds.has(it.criteriaId)).map((it) => it.criteriaId));
+  const untriedPages = untried.filter((it) => it.kind === "c" && it.page !== undefined);
+  // Withdrawn for the run, or only on pages of a criterion that was not cleared as a whole.
+  const runWideC = new Set(withdrawn.filter((it) => it.kind === "c" && it.page === undefined).map((it) => it.criteriaId));
   const removedNc = new Map<string, Set<string>>(); // criterion → anchors to delete
   const withdrawnC = new Set<string>();
   // Criteria whose withdrawn clearing claim cited NOTHING — an NA — so the recorded reason
@@ -321,6 +328,9 @@ export function pruneRefuted(
       : untriedHere
         ? [{ criterion: rec.id, verdict: rec.status === "NA" ? "NA" : "C", tests: [], cause: "untried" }]
         : [];
+    for (const it of untriedPages)
+      if (it.criteriaId === rec.id && !isWithdrawnOn(about, it.page!))
+        about.push({ criterion: rec.id, verdict: "C", tests: [], page: it.page!, cause: "untried" });
 
     const keep = (rec.findings ?? []).filter((f) => !refuted(f));
     const lost = (rec.findings ?? []).filter(refuted);
@@ -364,8 +374,9 @@ export function pruneRefuted(
     }
     if (tried) {
       acted.add(rec.id);
-      // A refuted conformity proves nothing against a non-conformity recorded since.
-      if (rec.status !== "NC") {
+      // A refuted conformity proves nothing against a non-conformity recorded since, and a criterion left
+      // open loses the page, not the reason it was left open for.
+      if (rec.status !== "NC" && (rec.status !== "manual" || runWideC.has(rec.id))) {
         clearedConformities.push(rec.id);
         why = whyC(rec.id);
       }
@@ -377,7 +388,7 @@ export function pruneRefuted(
     // What the trial takes back stays on the record as it was first written (#278).
     if (why !== undefined || lost.length || left.refusals.length) rec.earlier = [...(rec.earlier ?? []), before];
     if (why !== undefined) setOpen(why);
-    const refusals = unique([...(rec.refusals ?? []), ...(tried && rec.status !== "NC" ? (gated.get(rec.id) ?? []) : []), ...left.refusals]);
+    const refusals = unique([...(rec.refusals ?? []), ...(why !== undefined && tried ? (gated.get(rec.id) ?? []) : []), ...left.refusals]);
     if (refusals.length) rec.refusals = refusals;
     if (why !== undefined || about.length) taken[rec.id] = { ...(why !== undefined ? { justification: why } : {}), refusals: about };
   };

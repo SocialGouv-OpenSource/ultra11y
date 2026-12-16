@@ -198,6 +198,25 @@ describe("removed commands and flags fail loudly, naming the replacement", () =>
     expect(r.err).toContain("--format");
   });
 
+  it.each([
+    ["report", "html", "--html"],
+    ["report", "doc", "--html"],
+    ["prd", "html", "audit or doc"],
+    ["prd", "grid", "audit or doc"],
+    ["pages", "html", "grid or report"],
+  ])("`%s --format %s` writes nothing, says what to use, and speaks of no default", async (cmd, format, says) => {
+    const out = join(mkdtempSync(join(tmpdir(), "u11y-format-")), "out");
+    const page = { id: "p", name: "P", url: "https://example.test/", basis: "snapshot" };
+    const audit = JSON.parse(readFileSync(join(FIX, "judge-audit.json"), "utf8"));
+    const file = `${out}.json`;
+    writeFileSync(file, JSON.stringify({ ...audit, scope: { ...audit.scope, pages: [page] } }));
+    const r = await run([cmd, "--in", file, "--out", out, "--format", format, "--lang", "en"]);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain(says);
+    expect(r.err).not.toContain("using the default");
+    expect(existsSync(out)).toBe(false);
+  });
+
   // A removed VALUE of a still-valid flag must fail just as loudly: otherwise it only earned
   // the generic "using the default" warning and exit 0, so a CI job kept passing on nothing.
   it.each([

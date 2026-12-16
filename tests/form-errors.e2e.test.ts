@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { buildAdjudicationWorklist } from "../src/adjudicate.js";
-import { errorEvents } from "../src/form-errors.js";
+import { describeField, errorEvents } from "../src/form-errors.js";
 import type { JourneyStep } from "../src/journey.js";
 import { type JourneyRunResult, runJourneys } from "../src/journey-run.js";
 import { renderJourneys } from "../src/report.js";
@@ -275,5 +275,35 @@ describe("a help text the page keeps hidden", () => {
     const shown = sent("refus").form;
     expect(shown.fields[0]!.said).toEqual([{ text: "Exemple : Dominique", in: "description" }]);
     expect(errorEvents(shown)).toContain("error:empty");
+  });
+
+  bit("is no refusal when the focus or a button shows it, tied to the field or not", async () => {
+    const apart = mkdtempSync(join(tmpdir(), "u11y-forms-shown-"));
+    const into = (label: string): JourneyStep => ({ action: "click", target: { label } });
+    const journeys: [string, string, JourneyStep[]][] = [
+      ["bouton", "/devoilee", [{ action: "click", target: { role: "button", name: "Aide" } }]],
+      ["focus", "/devoilee", [into("Nom")]],
+    ];
+    const { records } = await runJourneys(
+      journeys.map(([name, startUrl, steps]) => ({ journey: { name, startUrl, steps }, file: name })),
+      { root: apart, cwd: process.cwd(), lang: "fr", keyboard: false, baseUrl },
+    );
+    const last = (name: string) => {
+      const steps = records.find((r) => r.name === name)!.steps;
+      expect(
+        steps.map((s) => s.status),
+        name,
+      ).not.toContain("failed");
+      return steps.flatMap((s) => s.contexts ?? []).flatMap((o) => o.form ?? []);
+    };
+    const [opened] = last("bouton");
+    expect(opened!.fields[0]!.said).toEqual([
+      { text: "Exemple : Dominique", in: "description", revealed: true },
+      { text: "Tel que sur la carte", in: "beside", revealed: true },
+    ]);
+    expect(opened!.fields[0]!).toMatchObject({ empty: true, required: "attribute" });
+    expect(errorEvents(opened!)).toEqual([]);
+    expect(describeField(opened!, opened!.fields[0]!)).toMatch(/NO error text for this field.*"Exemple : Dominique".*hidden until now/);
+    expect(last("focus").flatMap(errorEvents)).toEqual([]);
   });
 });

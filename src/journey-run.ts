@@ -293,7 +293,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     while (top && !all.every((n) => top.contains(n))) top = top.parentElement;
     return __sel(top || document.body);
   };
-  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set(), form: null, lines: [], formAt: '', entries: new Map(), native: null };
+  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set(), form: null, lines: [], formAt: '', entries: new Map(), native: null, submits: false };
   // The state before each focus handler runs, and the control that took the focus.
   const onFocus = (ev) => {
     const e = ev.composedPath()[0];
@@ -339,7 +339,8 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
   const words = (n) => squash(n.innerText || n.textContent).slice(0, 200);
   const refs = (e, a) => (e.getAttribute(a) || '').split(/\\s+/).map((id) => id && document.getElementById(id)).filter(Boolean);
   // Every text about a field: what is tied to it, then what stands beside it and is tied to nothing.
-  const textsOf = (e, all) => {
+  // 'unseen' asks for what stands beside it hidden as well.
+  const textsOf = (e, all, unseen) => {
     const out = []; const held = [];
     const put = (n, how) => {
       if (!n || n === e || held.includes(n)) return;
@@ -359,7 +360,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     }
     if (box)
       for (const n of Array.from(box.querySelectorAll(LEAF)).slice(0, 40))
-        if (!n.querySelector(LEAF) && !n.closest(CONTROLS) && !held.some((h) => h.contains(n) || n.contains(h)) && __vis(n)) put(n, 'beside');
+        if (!n.querySelector(LEAF) && !n.closest(CONTROLS) && !held.some((h) => h.contains(n) || n.contains(h)) && (unseen || __vis(n))) put(n, 'beside');
     return out;
   };
   const look = (e) => { const s = getComputedStyle(e); const l = e.labels && e.labels[0]; return { 'border-color': s.borderTopColor + ' ' + s.borderBottomColor, 'background-color': s.backgroundColor, color: s.color, 'box-shadow': s.boxShadow, outline: s.outlineStyle === 'none' ? 'none' : s.outlineColor, 'label color': l ? getComputedStyle(l).color : '' }; };
@@ -369,7 +370,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     if (!rests.has(f)) rests.set(f, { page: shown(), fields: new Map(), again: new Map() });
     const rest = rests.get(f);
     const all = fieldsOf(f);
-    for (const e of all.slice(0, 30)) if (!rest.fields.has(e)) rest.fields.set(e, { name: nameOf(e) || __sel(e), texts: textsOf(e, all), look: look(e), cls: e.className, focused: deep() === e });
+    for (const e of all.slice(0, 30)) if (!rest.fields.has(e)) rest.fields.set(e, { name: nameOf(e) || __sel(e), texts: textsOf(e, all), hidden: textsOf(e, all, true).filter((t) => t.hidden).map((t) => t.text), look: look(e), cls: e.className, focused: deep() === e });
     for (const [e, was] of rest.fields) if (e.isConnected && !rest.again.has(__sel(e))) rest.again.set(__sel(e), was);
     return rest;
   };
@@ -397,7 +398,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     const all = fieldsOf(f);
     const held = [];
     const fields = all.slice(0, 30).map((e) => {
-      const was = rest.fields.get(e) || rest.again.get(__sel(e)) || { name: nameOf(e) || __sel(e), texts: [], look: look(e), cls: e.className, focused: false };
+      const was = rest.fields.get(e) || rest.again.get(__sel(e)) || { name: nameOf(e) || __sel(e), texts: [], hidden: [], look: look(e), cls: e.className, focused: false };
       const out = { selector: __sel(e), name: was.name.slice(0, 80), kind: e.tagName === 'INPUT' ? (e.getAttribute('type') || 'text').toLowerCase() : e.tagName === 'SELECT' || e.tagName === 'TEXTAREA' ? e.tagName.toLowerCase() : roleOf(e) };
       const own = was.texts.filter((t) => t.in === 'label' || t.in === 'legend' || t.in === 'labelledby');
       if (e.required || e.getAttribute('aria-required') === 'true') out.required = 'attribute';
@@ -420,7 +421,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
         const before = was.texts.filter((x) => x.in === t.in && (!x.hidden || (t.hidden && !out.invalid)) && t.text.includes(x.text)).sort((a, b) => b.text.length - a.text.length)[0];
         // An error written into the label is what the label did not say before.
         const text = before ? squash(t.text.replace(before.text, ' ')) : t.text;
-        if (text && said.length < 3 && !said.some((x) => x.text === veiled(e, text))) said.push(Object.assign({}, t, { text: veiled(e, text) }));
+        if (text && said.length < 3 && !said.some((x) => x.text === veiled(e, text))) said.push(Object.assign({}, t, { text: veiled(e, text) }, !S.submits && !t.hidden && was.hidden.includes(t.text) ? { revealed: true } : {}));
       }
       if (said.length) out.said = said;
       const tokens = String(e.className).split(/\\s+/).filter((c) => !String(was.cls).split(/\\s+/).includes(c) && /err|invalid|fail/i.test(c));
@@ -444,6 +445,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     return Object.assign({ selector: __sel(f), fields: fields }, all.length > 30 ? { more: all.length - 30 } : {}, errors.length ? { errors: errors } : {});
   };
   // What the browser itself says of the first field it refuses, when the page lets it.
+  const onSubmit = () => { S.submits = true; };
   const onInvalid = (ev) => {
     const e = ev.target; const t = S.trigger;
     if (S.native || !e.form || e.form.noValidate || !t || !(t.type === 'submit' || t.type === 'image' || t.matches(ENTRY))) return;
@@ -549,6 +551,8 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       S.regions = new Set(Array.from(document.querySelectorAll(LIVE)).slice(0, 300).filter((e) => !unheard(e)));
       S.start = performance.now();
       S.form = formOf(S.trigger); S.native = null;
+      // A form that validates by script never sends the event: its button of submission says it as well.
+      S.submits = /^(?:submit|image)$/.test(S.trigger.type || '');
       S.formAt = S.form ? __sel(S.form) : '';
       if (S.form) atRest(S.form);
       S.entries = new Map(S.form ? fieldsOf(S.form).slice(0, 30).map((e) => [e, { empty: isEmpty(e), breaks: brokenBy(e) }]) : []);
@@ -556,6 +560,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       S.refused = null;
       if (S.form && S.trigger.matches(ENTRY)) S.refused = formNow(S.form, errorCandidates());
       window.addEventListener('invalid', onInvalid, true);
+      window.addEventListener('submit', onSubmit, true);
       const was = { control: about(S.trigger), before: here(), form: S.form ? { at: S.formAt, page: rests.get(S.form).page, rest: Array.from(rests.get(S.form).again), entries: Array.from(S.entries).map((x) => [__sel(x[0]), x[1]]), search: searches(S.form) } : null };
       if (S.obs) S.obs.disconnect();
       S.seen = (m) => { for (const r of m) S.records.push(r); sample(m); };
@@ -567,7 +572,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     landed(sent) {
       const f = document.querySelector(sent.at); if (!f || !f.querySelector(ENTRY)) return null;
       rests.set(f, { page: sent.page, fields: new Map(), again: new Map(sent.rest) });
-      S.trigger = null; S.native = null; S.refused = null;
+      S.trigger = null; S.native = null; S.refused = null; S.submits = true;
       S.entries = new Map(sent.entries.map((x) => [document.querySelector(x[0]), x[1]]).filter((x) => x[0]));
       return formNow(f, errorCandidates());
     },
@@ -607,6 +612,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       out.messages = messages(opened, ids, errsNow);
       out.reveals = revealed();
       window.removeEventListener('invalid', onInvalid, true);
+      window.removeEventListener('submit', onSubmit, true);
       // A framework may have drawn the form again: it is the one at the same place.
       if (S.form && !S.form.isConnected) { const n = S.formAt ? document.querySelector(S.formAt) : null; if (n && n.querySelector(ENTRY)) rests.set(n, rests.get(S.form)); S.form = n && rests.has(n) ? n : null; }
       if (S.form) out.form = formNow(S.form, errsNow.concat(Array.from(S.said.keys()).filter((e) => e.isConnected && rendered(e) && !e.querySelector(CONTROLS))));

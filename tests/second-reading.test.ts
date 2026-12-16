@@ -105,7 +105,8 @@ describe("the manifest of a first draft", () => {
     const { file } = buildSecondReading(audit, { standard: "rgaa", cwd: root });
     expect(file.entries).toHaveLength(106);
     expect(new Set(file.entries.map((e) => `${e.proposal.status}/${e.proposal.by}`))).toEqual(
-      new Set(["NC/agent", "manual/agent", "C/engine", "NA/engine", "C/agent"]),
+      // 1.1 fails by the engine, and the draft abstained on it: the proof keeps its owner.
+      new Set(["NC/engine", "manual/agent", "C/engine", "NA/engine", "C/agent"]),
     );
     const ids = file.entries.flatMap((e) => e.tests.flatMap((t) => file.places.map((p) => `rgaa:${t}@${p.id}`)));
     expect(new Set(ids)).toEqual(new Set(testRecord(audit, "rgaa").cells.map((c) => c.id)));

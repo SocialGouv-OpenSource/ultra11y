@@ -72,7 +72,9 @@ node scripts/ultra11y.mjs verify --report audits/rgaa-YYYY-MM-DD.md --semantic
 ```
 Génère une **liste de travail** `VERIFY.md` + `VERIFY.todo.json` : une entrée par non-conformité
 (critère ↔ `file:line` ↔ affirmation citée), et — par défaut — une par conformité ou
-« non applicable » revendiqué par l’agent (`kind: "c"`, avec ses `citations[]`). `--max-verify`
+« non applicable » revendiqué par l’agent (`kind: "c"`, avec ses `citations[]`). Quand le critère
+reste NC ou « à évaluer » alors que des pages y sont déclarées C ou NA (`pages`), chacune est une
+entrée, qui porte sa page (`page`). `--max-verify`
 plafonne les non-conformités (40 par défaut) ; la moitié conformités n’est pas plafonnée sauf si
 `--max-verify` est donné, parce qu’une contre-vérification écourtée laisse chaque affirmation
 au-delà du plafond continuer à compter comme conforme. Tout ce qu’un plafond écarte est nommé sur
@@ -133,7 +135,8 @@ la commande tourne.
 pages où le même contenu est rendu à l’identique, et la page dont un état de parcours la porte. Une
 preuve qu’aucune page ne déclare, une affirmation sans citation ou une conformité jamais mise à
 l’épreuve les concerne toutes. Les autres pages gardent le verdict rendu sur leurs propres preuves,
-et une non-conformité établie sur une page tient : tant qu’il en reste une, le critère reste NC. Le
+et une non-conformité établie sur une page tient : tant qu’il en reste une, le critère reste NC. Sous
+un critère NC ou « à évaluer », seule la page réfutée perd son verdict. Le
 critère repasse sinon « à évaluer » et le motif de chaque retrait est dans `refusals` (cause
 `refuted` ou `untried`, page, note du relecteur), repris en annexe technique. Avec `--ledger`, le
 registre est réparé de la même façon, donc un rejeu ne ramène rien de ce qui a été retiré.

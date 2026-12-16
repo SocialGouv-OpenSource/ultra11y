@@ -36,7 +36,7 @@
     "judge-12": "b9866a9b358f15292700f8862e4460f3d2d90a5f97b8c3cbe69a03646e445420",
     "judge-13": "c6d83402f08f2465dcc63734c258f8c06c80b0fce97d312510e2860be74164b4",
     "judge-14": "572526eaa8a061488dc680a4e2b192b43c03ffbcaae9cbbabc2ed0ede76fb116",
-    "verify-report-01": "fcc5aed227042cfe932640758a72e261569ba6699ca61eb5deca5627bde51921"
+    "verify-report-01": "a7142f8098410a94eaf452efea3e6be74ba93d0486bdd024bdb5d375841465c9"
   },
   "unreadable": {
     "judge-05": 3,
@@ -264,7 +264,13 @@
 ],
 "verify-report": [
 {"claim":"nc 6.2 .ultra11y/pages/cases-page-2-html/dom.html 49 a#agenda","verdict":"supported","note":"dom.html:49 : <a id=\"agenda\"> n'a que <img src=\"../site/img/affiche.svg\" width=\"120\" height=\"80\"> sans alt, sans aria-label/labelledby/title sur l'ancre — axtree.json expose ce lien (i:44) sans propriété name (seul lien sans nom de l'arbre) et axe.json relève link-name (tag RGAA-6.2.1) sur #agenda : lien-image sans intitulé, échec 6.2.1 confirmé."},
-{"claim":"nc 8.6 .ultra11y/pages/cases-page-2-html/dom.html 5 title","verdict":"supported","note":"dom.html:5 : <title>Recherche — Bibliothèque des Ormes</title> (nom RootWebArea dans axtree.json) sur une page dont le h1 est « Résultats pour « jardin » » et « 12 documents, page 1 sur 6 » — titre identique à celui de cases-page-1 (dom.html:5) pour un contenu différent, quand cases-page-3 titre le même état « « jardin », 12 documents, page 1 sur 6 — Recherche — Bibliothèque des Ormes » : non-pertinence 8.6.1 confirmée."}
+{"claim":"nc 8.6 .ultra11y/pages/cases-page-2-html/dom.html 5 title","verdict":"supported","note":"dom.html:5 : <title>Recherche — Bibliothèque des Ormes</title> (nom RootWebArea dans axtree.json) sur une page dont le h1 est « Résultats pour « jardin » » et « 12 documents, page 1 sur 6 » — titre identique à celui de cases-page-1 (dom.html:5) pour un contenu différent, quand cases-page-3 titre le même état « « jardin », 12 documents, page 1 sur 6 — Recherche — Bibliothèque des Ormes » : non-pertinence 8.6.1 confirmée."},
+{"claim":"c 8.6 .ultra11y/pages/cases-page-1-html/dom.html 5 title cases-page-1-html","verdict":"supported","note":"dom.html:5 titre « Recherche — Bibliothèque des Ormes » pour l'unique état de page-1 (formulaire vide, h1 « Rechercher un document » l.20) : nomme la fonction et le site, pertinent — conforme à l'affirmation."},
+{"claim":"c 8.6 .ultra11y/pages/cases-page-3-html/dom.html 5 title cases-page-3-html","verdict":"supported","note":"dom.html:5 <title>« jardin », 12 documents, page 1 sur 6 — Recherche — Bibliothèque des Ormes</title>, cohérent avec h1 l.20 et p#nombre l.21 ; axtree RootWebArea porte exactement ce nom — titre pertinent et unique."},
+{"claim":"c 8.9 .ultra11y/pages/cases-page-1-html/dom.html 13 ul cases-page-1-html","verdict":"supported","note":"page-1 : ul l.13 = nav réelle (liens « Recherche »/« Agenda »), h1 réel l.20, tous les p portent du texte (l.10/21/23/32) ; styles.json ne montre aucun contenu caché hormis nav#menu et aucun position:absolute — ni paragraphe vide ni balise détournée."},
+{"claim":"c 8.9 .ultra11y/pages/cases-page-3-html/dom.html 20 h1 cases-page-3-html","verdict":"supported","note":"page-3 : h1 l.20, ol#resultats l.36, ul de pagination l.41, h2 informatifs l.46/48, table#prets l.50 avec caption et th scope col/row (axtree) ; p#rappel l.35 est role=status rempli à la capture (scripts.json liveRegions changed:true) — zone de message, pas un espaceur."},
+{"claim":"c 10.8 .ultra11y/pages/cases-page-1-html/dom.html 12 nav#menu cases-page-1-html","verdict":"supported","note":"page-1 : dom l.12 nav#menu hidden est le seul contenu caché (styles.json : display:none uniquement sur nav et éléments inertes head/meta/title/link/script) ; scripts.json capture button#sommaire native:true avec aria-expanded muté false→true en phase interaction et aria-controls=\"menu\" — rendu restituable par action clavier."},
+{"claim":"c 10.8 .ultra11y/pages/cases-page-3-html/dom.html 12 nav#menu cases-page-3-html","verdict":"supported","note":"page-3 : scripts.json capture les deux boutons natifs (sommaire i=9, ouvrir-types i=24) avec aria-expanded false→true ; axtree nomme les liens pagination « Page 1 »/« Page 2 » (span.hors-ecran en position:absolute+overflow:hidden, restitué) et p#rappel role=status live=polite non masqué."}
 ]
 }
 }

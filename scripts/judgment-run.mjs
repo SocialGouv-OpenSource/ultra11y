@@ -245,7 +245,7 @@ export function harnessJudge({ command, timeoutMs }) {
 }
 
 /** The identity of a claim on trial: its number changes with the list, not what it says. */
-const claimKey = (it) => [it.kind ?? "nc", it.criteriaId, it.file, it.line, it.selector].join(" ");
+const claimKey = (it) => [it.kind ?? "nc", it.criteriaId, it.file, it.line, it.selector, ...(it.page ? [it.page] : [])].join(" ");
 
 /** A judge that repeats frozen answers, by criterion, entry and claim: no model is called. */
 export function replayJudge({ answers }) {

@@ -66,6 +66,15 @@ const CASES = {
     main: form("novalidate").replace('name="nom"', 'name="nom" required aria-describedby="exemple"').replace("</div>", '<p id="exemple" hidden>Exemple : Dominique</p></div>').replace('<p id="bilan">', '<button type="button">Aide</button><p id="bilan">'),
     wire: () => onSubmit(() => { $("exemple").hidden = false; }),
   },
+  // The same help shown by that button, and by the focus: tied to the field, or standing beside it.
+  devoilee: {
+    main: form("novalidate").replace('name="nom"', 'name="nom" required aria-describedby="exemple"').replace("</div>", '<p id="exemple" hidden>Exemple : Dominique</p><p id="note" hidden>Tel que sur la carte</p></div>').replace('<p id="bilan">', '<button type="button" id="aide">Aide</button><p id="bilan">'),
+    wire: () => {
+      const show = () => { $("exemple").hidden = $("note").hidden = false; };
+      $("aide").onclick = show;
+      $("nom").onfocus = show;
+    },
+  },
   // The form loads another page, as it always did.
   classique: { main: form('method="post" action="/envoi"'), wire: () => {} },
 };

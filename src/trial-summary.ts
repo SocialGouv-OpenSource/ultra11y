@@ -23,6 +23,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { SemanticResult } from "./check.js";
+import { mdCode } from "./md.js";
 import { isWithdrawnOn, pruneRefuted } from "./refute.js";
 import { type StandardId, derivePackResults, isCore } from "./standards/index.js";
 import type { AuditResult, Finding, Lang, VerdictRefusal } from "./types.js";
@@ -36,6 +37,8 @@ export interface TrialEntry {
   line: number;
   selector: string;
   claim: string;
+  /** The page a conformity is claimed for, when it is not claimed for the run. */
+  page?: string;
   verdict: string | null;
   note: string;
 }
@@ -109,6 +112,7 @@ const entry = (it: VerifyItem): TrialEntry => ({
   line: it.line,
   selector: it.selector,
   claim: it.claim,
+  ...(it.page === undefined ? {} : { page: it.page }),
   verdict: typeof it.verdict === "string" ? it.verdict : null,
   note: typeof it.note === "string" ? it.note : "",
 });
@@ -144,7 +148,9 @@ function withdrawalLanded(pruned: AuditResult, standard: StandardId, it: VerifyI
   if (it.kind === "c") {
     // …on the pages it was about too: their outcomes are read before the criterion's (#287).
     const pages = isCore(standard) ? undefined : pruned.packAdjudication?.criteria.find((c) => c.id === it.criteriaId)?.pages;
-    const standing = Object.entries(pages ?? {}).some(([page, o]) => o.status !== "NC" && isWithdrawnOn(about, page));
+    const standing = Object.entries(pages ?? {}).some(
+      ([page, o]) => o.status !== "NC" && (it.page === undefined ? isWithdrawnOn(about, page) : page === it.page),
+    );
     return !standing && (!rec || (rec.status !== "C" && rec.status !== "NA"));
   }
   const k = anchorOf(it);
@@ -354,7 +360,7 @@ export function formatTrialSummary(s: TrialSummary, lang: Lang = "en"): string {
   if (s.untried.length) why.push(t.whyUntried(s.untried.length));
   if (s.foreign.length) why.push(t.whyForeign(s.foreign.length));
   const line = (e: TrialEntry): string =>
-    `- **${e.criteriaId}** (${e.kind === "c" ? "C" : "NC"}) ${e.file ? `\`${e.file}:${e.line}\`${e.selector ? ` (\`${e.selector}\`)` : ""} ` : ""}— ${e.claim.replace(/\s+/g, " ").trim()} — ${t.verdict} ${e.verdict ?? "∅"}${e.note.trim() ? ` — ${t.note} ${e.note.trim()}` : ""}`;
+    `- **${e.criteriaId}** (${e.kind === "c" ? "C" : "NC"}${e.page === undefined ? "" : `, page ${mdCode(e.page)}`}) ${e.file ? `\`${e.file}:${e.line}\`${e.selector ? ` (\`${e.selector}\`)` : ""} ` : ""}— ${e.claim.replace(/\s+/g, " ").trim()} — ${t.verdict} ${e.verdict ?? "∅"}${e.note.trim() ? ` — ${t.note} ${e.note.trim()}` : ""}`;
   const list = (xs: TrialEntry[]): string => (xs.length ? `${t.distinct(ids(xs).length)}.\n\n${xs.map(line).join("\n")}` : t.none);
   const row = (label: string, c: VerdictCounts): string =>
     `| ${label} | ${c.supported} | ${c.partial} | ${c.refuted} | ${c.unsupported} | ${c.unadjudicated} | ${c.invalid} | ${c.missing} |`;

@@ -14,6 +14,7 @@ import {
   type CellReason,
   type CellReasonCode,
   type CellVerdict,
+  type PublishedVerdict,
   type ExecutionCounts,
   type ExecutionStatus,
   type ReadingRecord,
@@ -225,7 +226,11 @@ const placeOf = (s: { page?: string; state: string }, t: Strings): string =>
 
 const anchorOf = (s: { page?: string; state: string }): string => `tests-${s.page === undefined ? SOURCES_STATE : encodeURIComponent(s.page)}`;
 
-const signed = (v: CellVerdict, t: Strings): string => `${t.verdict[v.status]}${v.by ? ` (${t.by[v.by]})` : ""}`;
+/** As the grid's « decided by »: the auditor who validated it, and nobody while it is to assess. */
+const signed = (v: CellVerdict & Pick<PublishedVerdict, "validated">, t: Strings): string => {
+  const by = v.status === "manual" ? undefined : v.validated ? "human" : v.by;
+  return `${t.verdict[v.status]}${by ? ` (${t.by[by]})` : ""}`;
+};
 
 function reasonText(r: CellReason, lang: Lang, artefacts: readonly string[] = r.artefact ? [r.artefact] : []): string {
   const t = L[lang];
@@ -271,6 +276,7 @@ function grouped(cells: readonly TestCell[]): TestCell[][] {
       c.firstVerdict,
       c.verdict.status,
       c.verdict.by,
+      c.verdict.validated,
       c.secondReading.status,
       statusOf(c),
     ]);

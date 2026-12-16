@@ -565,7 +565,7 @@ describe("a run-wide finding anchored on a page but not shown there (#231)", () 
       } as unknown as AdjudicationItem,
     ]);
     expect(applyAdjudication(audit, adj, { cwd: dir }).rejectedCriteria).toEqual([]);
-    const entries = entriesFrom(adj, new Set(["11.2"]), audit.date, dir);
+    const entries = entriesFrom(adj, new Set(["11.2"]), audit.date, dir, SCOPE);
     expect(entries.find((e) => e.criteriaId === "11.2")?.pages?.bad?.notShownHere).toEqual([FINDING_REF]);
     const replay = replayLedger(audit, mergeLedger(undefined, "rgaa", entries), { cwd: dir, standard: "rgaa" });
     const replayed = replay.adj.items.find((i) => i.criteriaId === "11.2");
