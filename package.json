@@ -33,6 +33,7 @@
     "scripts",
     "!scripts/judgment-*",
     "!scripts/qualify.*",
+    "!scripts/reference-review.*",
     "src",
     "dist",
     "skills",

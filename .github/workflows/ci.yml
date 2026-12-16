@@ -303,6 +303,10 @@ jobs:
         env:
           ULTRA11Y_REQUIRE_BROWSER: "1"
         run: pnpm run test:browser tests/render-snapshot.e2e.test.ts
+      - name: The page of the human review of the frozen reference, with the keyboard
+        env:
+          ULTRA11Y_REQUIRE_BROWSER: "1"
+        run: pnpm run test:browser tests/reference-review.e2e.test.ts
 
   # THE OPENCODE PLUGIN, IN A REAL OPENCODE — BOTH MAJORS.
   #

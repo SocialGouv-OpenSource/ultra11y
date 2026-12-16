@@ -22,7 +22,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { hashCorpus, REFERENCE_DIR as dir, reseal, serveReference } from "./reference-corpus.mjs";
+import { REFERENCE_DIR as dir, reseal, sealRevision, serveReference } from "./reference-corpus.mjs";
 import { CASE_PAGES } from "./trap-catalogue.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -38,8 +38,7 @@ if (!["pages", "cases", "site", "seal"].includes(mode) || !process.argv.includes
   process.exit(2);
 }
 
-const manifestFile = join(dir, "reference.json");
-const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
+const manifest = JSON.parse(readFileSync(join(dir, "reference.json"), "utf8"));
 
 async function ultra11y(args) {
   const code = await new Promise((ok) => {
@@ -126,12 +125,5 @@ try {
   rmSync(root, { recursive: true, force: true });
 }
 
-const { files, corpus, truth } = hashCorpus(dir);
-const last = manifest.revisions.at(-1);
-if (last?.corpus === corpus && last?.truth === truth) console.log(`unchanged: still revision ${last.revision}`);
-else {
-  manifest.files = files;
-  manifest.revisions.push({ revision: (last?.revision ?? 0) + 1, date: new Date().toISOString().slice(0, 10), change, corpus, truth });
-  writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
-  console.log(`sealed revision ${manifest.revisions.length}`);
-}
+const revision = sealRevision({ dir, manifest }, change);
+console.log(revision ? `sealed revision ${revision}` : `unchanged: still revision ${manifest.revisions.at(-1).revision}`);

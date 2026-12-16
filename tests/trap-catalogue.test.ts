@@ -123,11 +123,6 @@ describe("the trap catalogue", () => {
     }
   });
 
-  // Delete an expectation here only with the review that replaces it, recorded in the catalogue.
-  it("claims no human review that did not happen", () => {
-    for (const t of catalogue.traps) expect(t.review, t.id).toBe("pending-human-review");
-  });
-
   it("refuses a lost line, a lost control, a broken anchor and an invented test", async () => {
     const without = (keep: (t: Catalogue["traps"][number]) => boolean) => issuesOf({ ...catalogue, traps: catalogue.traps.filter(keep) });
     for (const id of Object.keys(REQUIRED)) expect(await without((t) => t.criterion !== id), id).toContain(`${id}: no case with a defect`);

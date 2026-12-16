@@ -8,7 +8,17 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { appendFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assertions, integrityIssues, loadReference, REFERENCE_DIR, type Reference, serveReference, truthIssues } from "../scripts/reference-corpus.mjs";
+import {
+  assertions,
+  integrityIssues,
+  loadReference,
+  PENDING,
+  REFERENCE_DIR,
+  type Reference,
+  serveReference,
+  truthFiles,
+  truthIssues,
+} from "../scripts/reference-corpus.mjs";
 import { CASE_PAGES } from "../scripts/trap-catalogue.mjs";
 import { validateJourney } from "../src/journey.js";
 import { evidenceId, type SnapshotManifest, sha256 } from "../src/snapshot.js";
@@ -83,12 +93,17 @@ describe("the reference corpus", () => {
     for (const id of Object.keys(reference.coverage.criteria)) expect(TESTS[id], id).toBeDefined();
   });
 
-  // Delete an expectation here only with the review that replaces it, recorded in the truth file.
+  // Only scripts/reference-review.mjs records a review, entry by entry, and it seals it at once.
   it("claims no human review that did not happen", () => {
-    for (const t of reference.truths) expect(t.review).toBe("pending-human-review");
-    for (const a of all) expect(a.review, a.id).toBe("pending-human-review");
-    for (const name of ["conforme", "non-conforme"])
-      expect(JSON.parse(readFileSync(join(REFERENCE_DIR, `${name}.expected.json`), "utf8")).review, name).toBe("pending-human-review");
+    const { revisions } = reference.manifest;
+    for (const { file, data, entries } of truthFiles(reference)) {
+      expect(data.review, file).toBe(PENDING);
+      for (const { key, row } of entries)
+        if (row.review && row.review !== PENDING) {
+          const { revision } = row.review;
+          expect(revisions.find((r) => r.revision === revision + 1)?.change, key).toMatch(/^Human review: /);
+        }
+    }
   });
 
   it("needs no network and gives no answer away in what an auditor reads", () => {

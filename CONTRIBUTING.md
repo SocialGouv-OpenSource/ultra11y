@@ -44,10 +44,34 @@ frozen with it.
 - A truth rests on the official test it cites, never on what the engine said. When the engine
   disagrees, the truth stays and `KNOWN_GAPS` (`tests/rgaa-golden.test.ts`) names its owner; an
   entry that no longer happens fails until it is removed.
-- Entries are `pending-human-review` until a person has checked them. A review is recorded as
-  `{ "reviewedBy", "date", "revision" }` on the entry or on the whole truth file.
+- Entries are `pending-human-review` until a person has checked them (« Reviewing the truth » below).
 - Pages carry no comment, id or name that tells the expected verdict, and the truth is never handed
   to a model under evaluation.
+
+### Reviewing the truth
+
+It takes a person who knows the RGAA. No coding agent may answer, nor record the answers.
+
+```sh
+node scripts/reference-review.mjs                  # writes the page, outside the repository (--lang en)
+node scripts/reference-review.mjs --apply <answers.json> --by "<name>"    # records what was agreed with
+node scripts/reference-review.mjs --status [--answers <answers.json>]     # where the review stands
+```
+
+- The page shows each expected verdict beside the official test and the recorded state. Answer « I
+  agree », « I disagree » or « I cannot tell »; the last two need a comment. Stop and resume at will:
+  the answers stay in the browser, and the exported file is what `--apply` reads. Parts can be
+  recorded as you go.
+- `--apply` writes `{ "reviewedBy", "date", "revision" }` on the entries agreed with and seals a
+  revision. The name becomes public. The rest stays pending and is printed with its comment: a
+  disputed verdict is corrected by hand, in its own pull request, never by the tool.
+- A line of the inventory that cases support is reviewed once those cases are, and a trap that points
+  at a case once both are. Nobody is asked twice.
+- `reference.json` keeps the revision of the last change of each entry. An entry that changes after
+  its review has to be put back to `pending-human-review`: the integrity check refuses it otherwise.
+  It does not follow the pages: when one changes, put back by hand the entries it carries.
+- A recorded review moves the hash of the truth, so a qualification made before it is stale. Review
+  first, then run the campaign.
 
 ### The trap catalogue
 

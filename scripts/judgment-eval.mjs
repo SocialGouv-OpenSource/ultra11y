@@ -14,7 +14,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { assertions, hashCorpus, loadReference } from "./reference-corpus.mjs";
+import { assertions, hashCorpus, loadReference, PENDING, reviewsOf } from "./reference-corpus.mjs";
 import { evaluate, loadCatalogue } from "./trap-catalogue.mjs";
 import { GOLDEN, STAGES, unitsOf } from "./judgment-run.mjs";
 
@@ -24,7 +24,7 @@ export const QUALIFICATION_PASSES = 3;
 export const COMPARISON_PASSES = 2;
 
 export const ratio = (n, d) => ({ n, d, value: d ? n / d : null });
-const pending = (review) => review === "pending-human-review";
+const pending = (review) => review === PENDING;
 const by = (list, key) => {
   const out = {};
   for (const x of list) (out[key(x)] ??= []).push(x);
@@ -40,12 +40,13 @@ const tally = (list, key) => Object.fromEntries(Object.entries(by(list, key)).ma
  *  mistakes the trap catalogue forbids on them). */
 export function loadTruth(ref = loadReference()) {
   const grid = {};
+  const reviews = reviewsOf(ref);
   const at = (status) => (status === "undetermined" ? "manual" : status);
   for (const t of ref.truths)
-    grid[t.variant] = Object.entries(t.inventory).map(([criterion, r]) => ({ criterion, expected: at(r.status), test: r.test, reason: r.reason, review: r.review ?? t.review }));
+    grid[t.variant] = Object.entries(t.inventory).map(([criterion, r]) => ({ criterion, expected: at(r.status), test: r.test, reason: r.reason, review: reviews.get(`${t.variant}/criterion/${criterion}`) }));
   for (const [unit, name] of Object.entries(GOLDEN)) {
-    const { review, criteria } = json(join(ref.dir, `${name}.expected.json`));
-    grid[unit] = Object.entries(criteria).map(([criterion, r]) => ({ criterion, expected: r.verdict, test: r.test, reason: r.reason, review: r.review ?? review }));
+    const { criteria } = json(join(ref.dir, `${name}.expected.json`));
+    grid[unit] = Object.entries(criteria).map(([criterion, r]) => ({ criterion, expected: r.verdict, test: r.test, reason: r.reason, review: reviews.get(`${name}/criterion/${criterion}`) }));
   }
   const traps = loadCatalogue(ref);
   const indexed = new Set(traps.traps.flatMap((t) => (t.ref ? t.scopes.map((s) => `${t.ref} ${s}`) : [])));
@@ -53,7 +54,7 @@ export function loadTruth(ref = loadReference()) {
   for (const { variant, state, page: _page, capture: _capture, ...c } of assertions(ref)) {
     const [id, scope] = [`${variant}/${c.id}`, `${variant}/${state}`];
     if (indexed.has(`${id} ${scope}`)) continue;
-    (others[id] ??= { ...c, id, ref: id, forbids: [], scopes: [] }).scopes.push(scope);
+    (others[id] ??= { ...c, review: reviews.get(`${variant}/case/${c.id}`), id, ref: id, forbids: [], scopes: [] }).scopes.push(scope);
   }
   const cases = [...traps.traps, ...Object.values(others)];
   // What the truth says of a criterion on one page or state. It can be silent.
@@ -70,10 +71,10 @@ export function loadTruth(ref = loadReference()) {
   for (const t of ref.truths)
     for (const state of Object.keys(ref.manifest.states)) {
       const here = (scopeStatus[`${t.variant}/${state}`] ??= {});
-      for (const [criterion, r] of Object.entries(t.inventory)) if (r.status === "NA") here[criterion] ??= { expected: "NA", test: r.test, reason: r.reason, review: r.review ?? t.review };
+      for (const [criterion, r] of Object.entries(t.inventory)) if (r.status === "NA") here[criterion] ??= { expected: "NA", test: r.test, reason: r.reason, review: reviews.get(`${t.variant}/criterion/${criterion}`) };
     }
   const { corpus, truth } = hashCorpus(ref.dir);
-  const reviews = [...Object.values(grid).flat(), ...cases].map((x) => x.review);
+  const entries = [...Object.values(grid).flat(), ...cases].map((x) => x.review);
   return {
     ref,
     grid,
@@ -84,7 +85,7 @@ export function loadTruth(ref = loadReference()) {
       revision: ref.manifest.revisions.at(-1).revision,
       corpus,
       truth,
-      review: { pendingHumanReview: ratio(reviews.filter(pending).length, reviews.length) },
+      review: { pendingHumanReview: ratio(entries.filter(pending).length, entries.length) },
     },
   };
 }

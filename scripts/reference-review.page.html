@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light; --ink: #1c2024; --soft: #4d5560; --line: #d5d9df; --edge: #6b7480; --paper: #fff; --shade: #f4f6f8; --act: #124a9c; --bad: #a4161a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--shade); color: var(--ink); font: 1rem/1.55 system-ui, sans-serif; overflow-wrap: anywhere; }
+  .wrap { max-width: 84rem; margin: 0 auto; padding: 0 1.5rem; }
+  header { background: var(--paper); border-bottom: 1px solid var(--line); padding: 1.25rem 0 1.5rem; }
+  main.wrap { padding-top: 1.75rem; padding-bottom: 4rem; }
+  h1, h2, h3, h4 { line-height: 1.25; margin: 0; text-wrap: balance; }
+  h1 { font-size: 1.5rem; }
+  h2 { font-size: 1.5rem; }
+  h3 { font-size: 1.15rem; }
+  h4 { font-size: 1rem; margin-top: 1.25rem; }
+  p { margin: .5rem 0; max-width: 75ch; }
+  a { color: var(--act); }
+  :focus-visible { outline: 3px solid var(--act); outline-offset: 2px; }
+  h2:focus { outline: none; }
+  h2:focus-visible { outline: 3px solid var(--act); outline-offset: 4px; }
+  .skip { position: absolute; left: -100vw; }
+  .skip:focus { left: 1rem; top: .5rem; background: var(--paper); padding: .5rem 1rem; z-index: 2; }
+  .soft { color: var(--soft); }
+  .tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: 1.5rem 2.5rem; margin-top: 1.25rem; }
+  .tools h2 { font-size: 1rem; margin-bottom: .5rem; }
+  progress { appearance: none; width: 100%; height: .8rem; border: 1px solid var(--edge); border-radius: 4px; overflow: hidden; background: var(--paper); }
+  progress::-webkit-progress-bar { background: var(--paper); }
+  progress::-webkit-progress-value { background: var(--act); }
+  progress::-moz-progress-bar { background: var(--act); }
+  label { display: block; }
+  .tools label, .state label { font-size: .9rem; margin-bottom: .2rem; }
+  select, textarea, input[type=file] { font: inherit; color: inherit; width: 100%; max-width: 100%; }
+  select, textarea, input[type=file] { background: var(--paper); border: 1px solid var(--edge); border-radius: 4px; padding: .4rem .5rem; }
+  button { font: inherit; color: var(--act); background: var(--paper); border: 1px solid var(--act); border-radius: 4px; padding: .45rem .9rem; cursor: pointer; }
+  button:hover { background: #eaf0f9; }
+  button.main { background: var(--act); color: #fff; font-weight: 600; }
+  button.main:hover { background: #0c3a80; }
+  .row { display: flex; flex-wrap: wrap; gap: .6rem .75rem; align-items: end; }
+  .row > div { flex: 1 1 11rem; }
+  #import > div { flex-basis: 16rem; }
+  .stack > * + * { margin-top: .6rem; }
+  .official { background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 1rem 1.25rem 1.1rem; margin: 1.25rem 0; }
+  .official p, .official li { max-width: 85ch; }
+  .official ul { margin: .4rem 0; padding-left: 1.4rem; }
+  .cards { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 64rem) { .cards.many { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .card { background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 1.1rem 1.25rem 1.25rem; min-width: 0; display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 1.25rem; }
+  .card > div { min-width: 0; }
+  .card.beside { background: transparent; border-style: dashed; border-color: var(--edge); }
+  .verdict { margin: .75rem 0 0; font-size: 1.1rem; }
+  .verdict strong { border-bottom: 3px solid currentColor; }
+  .verdict .NC { color: var(--bad); }
+  .verdict .C { color: #14623a; }
+  code, pre { font: .86rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { background: #eceff3; border-radius: 3px; padding: .05rem .25rem; }
+  pre { background: #eceff3; border-radius: 4px; padding: .7rem .8rem; margin: .4rem 0; white-space: pre-wrap; }
+  pre code { background: none; padding: 0; }
+  details { margin-top: .75rem; }
+  summary { cursor: pointer; color: var(--act); width: fit-content; }
+  details > :not(summary) { margin-left: 1rem; }
+  figure { margin: .6rem 0 0; }
+  figcaption { font-size: .85rem; color: var(--soft); margin-top: .3rem; }
+  .shot { margin-top: .6rem; position: relative; overflow: hidden; border: 1px solid var(--edge); background: #fff; }
+  .shot img { position: absolute; max-width: none; }
+  .shot span { position: absolute; outline: 3px solid #c2185b; box-shadow: 0 0 0 5px #fff; outline-offset: 2px; }
+  fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: .9rem 0 0; min-width: 0; }
+  legend { font-weight: 600; padding: 0; float: left; width: 100%; margin-bottom: .4rem; }
+  legend + * { clear: both; }
+  .choice { display: flex; gap: .5rem; align-items: center; padding: .2rem 0; width: fit-content; }
+  .choice input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--act); }
+  .comment { margin-top: .6rem; }
+  .comment label { font-weight: 600; }
+  .error { color: var(--bad); font-weight: 600; }
+  [hidden] { display: none !important; }
+  nav { margin-top: 1.5rem; display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+  .forbids { padding-left: 1.2rem; margin: .4rem 0; }
+  .forbids li + li { margin-top: .6rem; }
+</style>
+</head>
+<body>
+<a class="skip" href="#screen-title">{{skip}}</a>
+<header>
+  <div class="wrap">
+    <h1>{{title}}</h1>
+    <p>{{lead}}</p>
+    <p id="storage" class="soft">{{keep}}</p>
+    <div class="tools">
+      <section aria-labelledby="progress-title">
+        <h2 id="progress-title">{{progress}}</h2>
+        <progress id="bar" aria-labelledby="progress-title" value="0" max="1"></progress>
+        <p id="answered" role="status"></p>
+        <p id="counts" class="soft"></p>
+      </section>
+      <form id="filter" aria-labelledby="filter-title">
+        <h2 id="filter-title">{{filters}}</h2>
+        <div class="row">
+          <div><label for="by-criterion">{{criterion}}</label><select id="by-criterion"></select></div>
+          <div><label for="by-state">{{show}}</label><select id="by-state">
+            <option value="left">{{showLeft}}</option>
+            <option value="all">{{showAll}}</option>
+            <option value="disagree">{{showDisagree}}</option>
+            <option value="cannot-tell">{{showCannot}}</option>
+          </select></div>
+          <button>{{apply}}</button>
+        </div>
+      </form>
+      <section aria-labelledby="file-title" class="stack">
+        <h2 id="file-title">{{file}}</h2>
+        <button type="button" id="export">{{export}}</button>
+        <form id="import" class="row">
+          <div><label for="import-file">{{importFile}}</label><input type="file" id="import-file" accept="application/json,.json"></div>
+          <button>{{import}}</button>
+        </form>
+      </section>
+    </div>
+    <p id="said" role="status"></p>
+  </div>
+</header>
+<main class="wrap" id="screen"></main>
+<script type="application/json" id="data">"__DATA__"</script>
+<script>
+const D = JSON.parse(document.getElementById("data").textContent);
+const { t, entries, screens, texts, scopes } = D;
+const $ = (id) => document.getElementById(id);
+const say = (key, values = {}) => t[key].replace(/\{(\w+)\}/g, (_, k) => values[k]);
+
+/** An element, its attributes and its children. Text is never read as markup. */
+function h(tag, attributes = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attributes)) {
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (v === true) el.setAttribute(k, "");
+    else if (v !== undefined && v !== false && v !== null) el.setAttribute(k, v);
+  }
+  el.append(...children.flat(Infinity).filter((c) => c !== undefined && c !== null && c !== false));
+  return el;
+}
+
+// ---- the answers: in this browser, and in the exported file ----
+const STORE = D.format;
+const shas = Object.fromEntries(Object.values(entries).map((e) => [e.key, e.sha]));
+const asked = new Set(screens.flatMap((s) => s.keys).filter((k) => !entries[k].reviewed));
+let answers = {};
+let stored = true;
+/** Keep what answers the entries as they are today. Returns how many were left out. */
+function take(list) {
+  let out = 0;
+  for (const [key, a] of Object.entries(list ?? {})) {
+    if (asked.has(key) && a?.sha === shas[key] && ["agree", "disagree", "cannot-tell"].includes(a.answer)) answers[key] = { answer: a.answer, comment: String(a.comment ?? ""), sha: a.sha };
+    else out++;
+  }
+  return out;
+}
+try {
+  take(JSON.parse(localStorage.getItem(STORE) ?? "{}").answers);
+  localStorage.setItem(`${STORE}-test`, "1");
+  localStorage.removeItem(`${STORE}-test`);
+} catch {
+  stored = false;
+}
+const file = () => ({ format: D.format, standard: D.standard, revision: D.revision, answers });
+function keep() {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(file()));
+  } catch {
+    stored = false;
+  }
+  if (!stored) {
+    $("storage").textContent = t.noStorage;
+    $("storage").className = "error";
+  }
+}
+/** An answer counts once it says why, unless it agrees. */
+const counts = (key) => answers[key] && (answers[key].answer === "agree" || answers[key].comment.trim());
+/** What a trap adds to its case is asked only once the case itself is agreed with. */
+const open = (key) => {
+  const of = entries[key].trap?.of;
+  return !of || entries[of].reviewed || (answers[of]?.answer ?? "agree") === "agree";
+};
+const toAsk = (key) => asked.has(key) && open(key);
+
+// ---- which screen ----
+const filter = { criterion: "", state: "left" };
+let list = [];
+let at = 0;
+const wanted = (s) => {
+  if (filter.criterion && s.criterion !== filter.criterion) return false;
+  const keys = s.keys.filter(toAsk);
+  if (filter.state === "left") return keys.some((k) => !counts(k));
+  if (filter.state === "all") return keys.length > 0;
+  return keys.some((k) => answers[k]?.answer === filter.state);
+};
+function choose(from = 0) {
+  list = screens.filter(wanted);
+  at = Math.min(from, Math.max(0, list.length - 1));
+}
+function go(to) {
+  at = to;
+  render();
+  $("screen-title").focus();
+  $("screen-title").scrollIntoView({ block: "start" });
+}
+/** The next screen. Among what is left, the answered ones drop out of the list. */
+function forward() {
+  if (filter.state !== "left") return go(Math.min(at + 1, list.length - 1));
+  const here = screens.indexOf(list[at]);
+  list = screens.filter((s) => s === screens[here] || wanted(s));
+  const later = list.findIndex((s) => screens.indexOf(s) > here);
+  const rest = list.filter(wanted);
+  if (later >= 0) return go(later);
+  list = rest;
+  go(0);
+}
+
+// ---- the texts ----
+const statusText = (s) => t[s];
+/** The readable part of an identifier: `3.2-text-on-tint` is « text on tint ». */
+const plain = (id) => id.replace(/^[\d.]+-/, "").replaceAll("-", " ");
+/** `code` and the links of the official text to its glossary. Nothing else is markup. */
+function rich(text) {
+  return String(text)
+    .split(/(`[^`]+`|\[[^\]]+\]\(#[\w-]+\))/)
+    .map((part) => {
+      const link = /^\[([^\]]+)\]\(#([\w-]+)\)$/.exec(part);
+      if (link && texts.glossary[link[2]]) return h("a", { href: `#def-${link[2]}`, onclick: (e) => (e.preventDefault(), define(link[2])) }, rich(link[1]));
+      if (link) return link[1];
+      return /^`[^`]+`$/.test(part) ? h("code", {}, part.slice(1, -1)) : part;
+    });
+}
+function define(slug) {
+  const el = $(`def-${slug}`);
+  el.closest("details.all")?.setAttribute("open", "");
+  el.open = true;
+  el.querySelector("summary").focus();
+}
+/** A question, then its conditions. */
+const lines = ([first, ...rest]) => [
+  h("p", {}, rich(first.replace(/^- /, ""))),
+  rest.length ? h("ul", {}, rest.map((l) => h("li", {}, rich(l.replace(/^- /, ""))))) : null,
+];
+const paragraphs = (text) => String(text).split("\n").filter((l) => l.trim()).map((l) => h("p", {}, rich(l.trim())));
+const details = (title, ...content) => h("details", {}, h("summary", {}, title), ...content);
+
+function official(screen) {
+  const keys = [...screen.keys];
+  const c = texts.criteria[screen.criterion];
+  const tests = [...new Set(keys.flatMap((k) => entries[k].tests))];
+  const cites = new Set(keys.flatMap((k) => entries[k].cites));
+  const text = JSON.stringify([c.title, tests.map((x) => c.tests[x.split(".").pop()]), c.particularCases, tests.map((x) => c.methodology[x.split(".").pop()])]);
+  const terms = [...new Set([...cites, ...[...text.matchAll(/\]\(#([\w-]+)\)/g)].map((m) => m[1])])].filter((s) => texts.glossary[s]);
+  const definition = (slug) =>
+    h("details", { id: `def-${slug}`, open: cites.has(slug) }, h("summary", {}, texts.glossary[slug].title, cites.has(slug) ? h("span", { lang: D.lang }, ` ${t.cited}`) : null), paragraphs(texts.glossary[slug].body));
+  const particular = keys.some((k) => /special case|particular case/i.test(entries[k].reason + JSON.stringify(entries[k].trap ?? "")));
+  return h("section", { class: "official", "aria-labelledby": "official-title" },
+    h("h3", { id: "official-title" }, t.official),
+    h("div", { lang: "fr" },
+      h("p", {}, h("strong", {}, rich(c.title))),
+      tests.map((x) => [h("h4", { lang: D.lang }, say("test", { test: x })), lines(c.tests[x.split(".").pop()] ?? [""])]),
+      [...cites].filter((s) => texts.glossary[s]).map(definition),
+      tests.filter((x) => c.methodology[x.split(".").pop()]).map((x) =>
+        h("details", {}, h("summary", { lang: D.lang }, `${t.methodology} ${x}`), paragraphs(c.methodology[x.split(".").pop()]))),
+      c.particularCases.length ? h("details", { open: particular }, h("summary", { lang: D.lang }, t.particular), lines(c.particularCases)) : null,
+      terms.some((s) => !cites.has(s)) ? h("details", { class: "all" }, h("summary", { lang: D.lang }, t.definitions), terms.filter((s) => !cites.has(s)).map(definition)) : null,
+    ));
+}
+
+// ---- the pictures ----
+const whereOf = (name) => {
+  const s = scopes[name];
+  return s.state ? say("stateOf", s) : say("goldenPage", s);
+};
+/** A part of a picture, or all of it, with its frames. */
+function shot(name, frames, whole) {
+  const { picture } = scopes[name];
+  let [x, y, w, height] = [0, 0, picture.width, picture.height];
+  if (!whole && frames.length) {
+    const left = Math.min(...frames.map((f) => f[0])), top = Math.min(...frames.map((f) => f[1]));
+    const right = Math.max(...frames.map((f) => f[0] + f[2])), bottom = Math.max(...frames.map((f) => f[1] + f[3]));
+    w = Math.min(picture.width, Math.max(560, right - left + 120));
+    height = Math.min(picture.height, Math.max(260, bottom - top + 120));
+    x = Math.max(0, Math.min(picture.width - w, (left + right - w) / 2));
+    y = Math.max(0, Math.min(picture.height - height, (top + bottom - height) / 2));
+  }
+  const percent = (n, of) => `${(100 * n) / of}%`;
+  const limit = whole ? "" : `max-width:min(100%, ${Math.round((26 * w) / height)}rem);`;
+  return h("div", { class: "shot", style: `aspect-ratio:${w}/${height};${limit}` },
+    h("img", { src: picture.src, alt: say(frames.length ? "pictureAlt" : "pageAlt", { where: whereOf(name) }), style: `width:${percent(picture.width, w)};left:${percent(-x, w)};top:${percent(-y, height)}` }),
+    frames.map(([fx, fy, fw, fh]) => h("span", { style: `left:${percent(fx - x, w)};top:${percent(fy - y, height)};width:${percent(fw, w)};height:${percent(fh, height)}` })));
+}
+/** The recorded state on show, its picture and its markup. Another state can be chosen. */
+function recorded(e, uid) {
+  const body = h("div", {});
+  const draw = (i) => {
+    const v = e.views[i];
+    const { picture } = scopes[v.scope];
+    const frames = v.frames ?? [];
+    const excerpt = e.excerpts[v.excerpt];
+    const caption = `${t.drawn}${v.moved ? ` ${t.moved}` : ""}`;
+    body.replaceChildren(...[
+      picture && frames.length ? h("figure", { role: "figure", "aria-label": caption }, shot(v.scope, frames, false), h("figcaption", {}, caption)) : null,
+      picture && e.subject && !frames.length ? h("p", {}, t.noFrame) : null,
+      picture ? null : h("p", {}, t.noPicture),
+      excerpt ? [h("h4", {}, t.code), h("pre", {}, h("code", {}, excerpt)), e.views.length > 1 && e.excerpts.length === 1 ? h("p", { class: "soft" }, say("sameCode", { n: e.views.length })) : null] : null,
+      picture ? details(t.whole, shot(v.scope, frames, true)) : null,
+    ].flat().filter(Boolean));
+  };
+  draw(0);
+  const pick = e.views.length > 1
+    ? h("div", { class: "state" }, h("label", { for: `state-${uid}` }, t.state),
+        h("select", { id: `state-${uid}`, onchange: (ev) => draw(ev.target.selectedIndex) }, e.views.map((v) => h("option", {}, whereOf(v.scope)))))
+    : h("p", { class: "soft" }, `${t.state}${D.lang === "fr" ? " : " : ": "}${whereOf(e.views[0].scope)}`);
+  return e.subject ? [pick, body] : details(t.pages, pick, body);
+}
+
+// ---- one entry ----
+const nameOf = (e) => (e.group === "cases" ? say("goldenPage", { page: scopes[e.views[0].scope].page }) : e.group.length === 1 ? say("variant", { v: e.group.toUpperCase() }) : say("goldenPage", { page: `${e.group}.html` }));
+
+function card(s, key, beside) {
+  const e = entries[key];
+  const uid = key.replace(/[^\w]+/g, "-");
+  const trap = e.trap;
+  const ask = !beside && toAsk(key);
+  return h("section", { class: `card${beside ? " beside" : ""}`, "aria-labelledby": `h-${uid}` }, h("div", {},
+    h("h3", { id: `h-${uid}` }, nameOf(e), e.kind !== "criterion" && e.id !== s.title ? [", ", h("span", { lang: "en" }, plain(e.id))] : null, beside ? h("span", { class: "soft" }, ` (${s.phase === "traps" ? t.counter : t.compare})`) : null),
+    h("p", { class: "verdict" }, `${t.expected}${D.lang === "fr" ? " : " : ": "}`, h("strong", { class: e.expected }, statusText(e.expected))),
+    h("h4", {}, t.reason),
+    h("p", { lang: "en" }, rich(e.reason)),
+    e.missing ? [h("h4", {}, t.missing), h("p", { lang: "en" }, rich(e.missing))] : null,
+    trap && !beside ? forbids(e) : null,
+    e.absence ? [h("h4", {}, t.absence),
+      e.absence.selector ? h("p", {}, `${t.absenceSelector} `, h("code", {}, e.absence.selector)) : null,
+      e.absence.pattern ? h("p", {}, `${t.absencePattern} `, h("code", {}, `/${e.absence.pattern}/`)) : null] : null,
+    e.subject ? [h("h4", {}, t.subject), h("p", {}, h("code", {}, e.subject))] : null,
+    recorded(e, uid),
+    e.evidence ? details(t.evidence, e.evidence.map((f) => [h("p", {}, h("code", {}, f.file)), f.text === undefined ? h("p", { class: "soft" }, t.evidenceDom) : f.text.trim() ? h("pre", {}, h("code", {}, f.text)) : h("p", { class: "soft" }, t.evidenceNone)])) : null,
+    e.settles.length && ask ? h("p", { class: "soft" }, `${t.settles}${D.lang === "fr" ? " : " : ": "}`,
+      e.settles.map((x) => say("settlesLine", { criterion: x.criterion, v: x.group.toUpperCase(), status: statusText(x.expected) }) + (x.of.length > 1 ? ` (${say("settlesWith", { n: x.of.length })})` : "")).join(D.lang === "fr" ? " ; " : "; "), ".") : null,
+    e.reviewed ? h("p", {}, say("reviewedBy", { by: e.reviewed.reviewedBy, date: e.reviewed.date })) : null),
+    ask ? question(key, uid) : null);
+}
+function forbids(e) {
+  const { trap } = e;
+  return [h("h4", {}, t.forbids),
+    h("ul", { class: "forbids" }, trap.forbids.map((f) =>
+      h("li", {}, h("strong", {}, say("forbid", { status: statusText(f.status), criterion: f.criterion })), f.selector ? [` ${t.on} `, h("code", {}, f.selector)] : null,
+        h("p", { lang: "en" }, rich(f.why)),
+        f.criterion !== e.criterion ? h("p", { class: "soft", lang: "fr" }, `${f.criterion} : `, texts.criteria[f.criterion].title.replace(/\[([^\]]+)\]\(#[\w-]+\)/g, "$1")) : null))),
+    trap.alsoTests ? h("p", {}, `${say("also", { tests: trap.alsoTests.join(", ") })} `, h("span", { lang: "en" }, trap.why)) : null,
+    trap.needs ? h("p", {}, `${t.needs} `, h("code", {}, trap.needs)) : null,
+    trap.atLeast ? h("p", {}, say("atLeast", { n: trap.atLeast })) : null,
+    trap.alone ? h("p", {}, t.alone) : null];
+}
+function question(key, uid) {
+  const e = entries[key];
+  const now = () => answers[key];
+  const box = h("div", { class: "comment", hidden: !now() || now().answer === "agree" },
+    h("label", { for: `comment-${uid}` }, t.comment),
+    h("p", { id: `help-${uid}`, class: "soft" }, t.commentHelp),
+    h("textarea", { id: `comment-${uid}`, rows: 3, required: true, "aria-describedby": `help-${uid} error-${uid}`,
+      oninput: (ev) => { now().comment = ev.target.value; check(false); keep(); progress(); },
+      onblur: () => check(true) }),
+    h("p", { id: `error-${uid}`, class: "error", role: "alert", hidden: true }, t.commentError));
+  const area = box.querySelector("textarea");
+  area.value = now()?.comment ?? "";
+  const check = (complain) => {
+    const empty = !area.value.trim();
+    if (complain || !empty) {
+      $(`error-${uid}`).hidden = !empty;
+      area.setAttribute("aria-invalid", String(empty));
+    }
+  };
+  const pick = (answer) => {
+    answers[key] = { answer, comment: answer === "agree" ? "" : area.value, sha: e.sha };
+    box.hidden = answer === "agree";
+    keep();
+    progress();
+  };
+  return h("fieldset", {}, h("legend", {}, e.trap?.of ? t.questionTrap : e.trap ? t.questionBoth : t.question),
+    ["agree", "disagree", "cannot-tell"].map((a) => {
+      const id = `${a}-${uid}`;
+      return h("div", { class: "choice" }, h("input", { type: "radio", name: `answer-${uid}`, id, value: a, checked: now()?.answer === a, onchange: () => pick(a) }), h("label", { for: id }, t[a]));
+    }),
+    box);
+}
+
+// ---- the screen ----
+function render() {
+  const main = $("screen");
+  const s = list[at];
+  if (!s) {
+    const done = ![...asked].some((k) => toAsk(k) && !counts(k));
+    document.title = `${done ? t.done : t.nothing} - ${t.title}`;
+    main.replaceChildren(h("h2", { id: "screen-title", tabindex: -1 }, done ? t.done : t.nothing), h("p", {}, done ? t.doneText : t.nothingLeft),
+      done ? h("pre", {}, h("code", {}, 'node scripts/reference-review.mjs --apply <file.json> --by "<name>"')) : "");
+    return;
+  }
+  const what = s.phase === "lines" ? t.whole_criterion : plain(s.title);
+  const [before, after] = t.heading.replace("{criterion}", s.criterion).split("{what}");
+  const heading = h("h2", { id: "screen-title", tabindex: -1 }, before, h("span", { lang: s.phase === "lines" ? D.lang : "en" }, what), after);
+  document.title = `${heading.textContent} - ${t.title}`;
+  const free = s.keys.filter(toAsk);
+  const shown = s.keys.filter((k) => free.includes(k) || s.phase !== "traps");
+  // The counter-example of a trap stays on the screen, even when nothing is asked about it.
+  const beside = [...(s.beside ? [s.beside] : []), ...s.keys.filter((k) => !shown.includes(k))];
+  const all = free.length === 1 ? t.agreeAll : free.length === 2 ? t.agreeAll2 : say("agreeAllN", { n: free.length });
+  main.replaceChildren(
+    h("p", { class: "soft" }, `${t[`phase_${s.phase}`]}. ${say("screen", { n: at + 1, total: list.length })}.`),
+    heading,
+    h("p", {}, t[`help_${s.phase}`]),
+    official(s),
+    h("div", { class: `cards${shown.length + beside.length > 1 ? " many" : ""}` }, shown.map((k) => card(s, k, false)), beside.map((k) => card(s, k, true))),
+    h("nav", { "aria-label": t.screen.replace(/ \{.*$/, "") },
+      h("button", { type: "button", class: "main", id: "agree-all", onclick: () => {
+        for (const k of free) answers[k] = { answer: "agree", comment: "", sha: entries[k].sha };
+        keep(); progress(); forward();
+      } }, all),
+      h("button", { type: "button", id: "next", onclick: forward }, t.next),
+      at > 0 ? h("button", { type: "button", id: "previous", onclick: () => go(at - 1) }, t.previous) : null));
+  progress();
+}
+function progress() {
+  const keys = [...asked].filter(open);
+  const is = (answer) => keys.filter((k) => answers[k]?.answer === answer && counts(k)).length;
+  const n = keys.filter(counts).length;
+  $("bar").max = keys.length || 1;
+  $("bar").value = n;
+  $("answered").textContent = say("answered", { n, total: keys.length });
+  // « Agree with both » must not write over a disagreement.
+  if ($("agree-all")) $("agree-all").hidden = list[at].keys.some((k) => answers[k] && answers[k].answer !== "agree");
+  const bare = keys.filter((k) => answers[k] && !counts(k)).length;
+  $("counts").textContent = `${say("counts", { agree: is("agree"), disagree: is("disagree"), cannot: is("cannot-tell") })}${bare ? `, ${say("countsComment", { n: bare })}` : ""}.`;
+  for (const o of $("by-criterion").options) {
+    const left = keys.filter((k) => (!o.value || entries[k].criterion === o.value) && !counts(k)).length;
+    o.textContent = `${o.value || t.allCriteria} (${say("left", { n: left })})`;
+  }
+}
+
+$("by-criterion").append(h("option", { value: "" }), ...Object.keys(texts.criteria).filter((c) => screens.some((s) => s.criterion === c)).map((c) => h("option", { value: c })));
+$("filter").addEventListener("submit", (e) => {
+  e.preventDefault();
+  filter.criterion = $("by-criterion").value;
+  filter.state = $("by-state").value;
+  choose();
+  go(0);
+});
+$("export").addEventListener("click", () => {
+  const name = `${D.format}-answers.json`;
+  const url = URL.createObjectURL(new Blob([`${JSON.stringify(file(), null, 2)}\n`], { type: "application/json" }));
+  const a = h("a", { href: url, download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  $("said").textContent = say("exported", { n: Object.keys(answers).length, file: name });
+});
+$("import").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const [chosen] = $("import-file").files;
+  if (!chosen) return void ($("said").textContent = t.importNone);
+  try {
+    const given = JSON.parse(await chosen.text());
+    if (given.format !== D.format || !given.answers) throw new Error(t.importBad);
+    const total = Object.keys(given.answers).length;
+    const out = take(given.answers);
+    keep();
+    choose();
+    render();
+    progress();
+    $("said").textContent = `${say("imported", { n: total - out })}${out ? ` ${say("importStale", { n: out })}` : ""}`;
+  } catch {
+    $("said").textContent = t.importBad;
+  }
+});
+keep();
+choose();
+progress();
+render();
+</script>
+</body>
+</html>
