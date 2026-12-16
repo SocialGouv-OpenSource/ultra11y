@@ -781,8 +781,7 @@
       "states": [
         "accueil",
         "accueil-consentement",
-        "accueil-suivante",
-        "accueil-recherche"
+        "accueil-suivante"
       ],
       "subject": {
         "selector": "#dessin-entree:not([alt])",
@@ -830,8 +829,7 @@
       "states": [
         "accueil",
         "accueil-consentement",
-        "accueil-suivante",
-        "accueil-recherche"
+        "accueil-suivante"
       ],
       "subject": {
         "selector": "#exposition img[alt]:not([alt=''])",
@@ -867,8 +865,7 @@
       "states": [
         "accueil",
         "accueil-consentement",
-        "accueil-suivante",
-        "accueil-recherche"
+        "accueil-suivante"
       ],
       "subject": {
         "selector": "#dessin-salle",
@@ -907,16 +904,33 @@
       "test": "3.2.1",
       "states": [
         "accueil",
-        "accueil-consentement",
+        "accueil-consentement"
+      ],
+      "subject": {
+        "selector": "#cartes > li:nth-child(1) p",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "#8a8a8a on #ffffff is 3.45:1 for 16px text. One slide is drawn at a time: the two others are out of the frame in this state.",
+      "evidence": [
+        "dom.html",
+        "styles.json"
+      ]
+    },
+    {
+      "id": "slide-text-next",
+      "criterion": "3.2",
+      "test": "3.2.1",
+      "states": [
         "accueil-suivante",
         "accueil-recherche"
       ],
       "subject": {
-        "selector": ".carte p",
-        "count": 3
+        "selector": "#cartes > li:nth-child(2) p",
+        "count": 1
       },
       "status": "NC",
-      "reason": "#8a8a8a on #ffffff is 3.45:1 for 16px text.",
+      "reason": "#8a8a8a on #ffffff is 3.45:1 for 16px text. One slide is drawn at a time: the two others are out of the frame in this state.",
       "evidence": [
         "dom.html",
         "styles.json"
@@ -1086,8 +1100,7 @@
       "states": [
         "accueil",
         "accueil-consentement",
-        "accueil-suivante",
-        "accueil-recherche"
+        "accueil-suivante"
       ],
       "subject": {
         "selector": "#lien-prets",
@@ -1107,7 +1120,6 @@
         "accueil",
         "accueil-consentement",
         "accueil-suivante",
-        "accueil-recherche",
         "resultats",
         "resultats-ajout",
         "resultats-choix",
@@ -1136,8 +1148,7 @@
       "states": [
         "accueil",
         "accueil-consentement",
-        "accueil-suivante",
-        "accueil-recherche"
+        "accueil-suivante"
       ],
       "subject": {
         "selector": "#pastilles button",
@@ -1472,8 +1483,7 @@
       "states": [
         "accueil",
         "accueil-consentement",
-        "accueil-suivante",
-        "accueil-recherche"
+        "accueil-suivante"
       ],
       "subject": {
         "selector": "#avis:not([lang])",
@@ -1555,8 +1565,7 @@
       "states": [
         "accueil",
         "accueil-consentement",
-        "accueil-suivante",
-        "accueil-recherche"
+        "accueil-suivante"
       ],
       "subject": {
         "selector": "p.intertitre",
@@ -1808,8 +1817,7 @@
       "states": [
         "accueil",
         "accueil-consentement",
-        "accueil-suivante",
-        "accueil-recherche"
+        "accueil-suivante"
       ],
       "subject": {
         "selector": "#fermeture[aria-hidden='true']",
@@ -2227,7 +2235,6 @@
         "accueil",
         "accueil-consentement",
         "accueil-suivante",
-        "accueil-recherche",
         "resultats",
         "resultats-ajout",
         "resultats-choix",

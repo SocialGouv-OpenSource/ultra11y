@@ -41,7 +41,43 @@
             "button \"Accepter les cookies\""
           ],
           "keyboard": "focus",
-          "page": "accueil-01-click-css-accepter"
+          "page": "accueil-01-click-css-accepter",
+          "contexts": [
+            {
+              "journey": "accueil",
+              "step": 1,
+              "action": "activation",
+              "by": "click css #accepter",
+              "selector": "button#accepter",
+              "name": "button \"Accepter les cookies\"",
+              "before": {
+                "url": "http://tilleuls.test/a/index.html",
+                "title": "Accueil — Médiathèque des Tilleuls",
+                "focus": "button \"Accepter les cookies\""
+              },
+              "after": {
+                "url": "http://tilleuls.test/a/index.html",
+                "title": "Accueil — Médiathèque des Tilleuls",
+                "focus": "<body>"
+              },
+              "content": "p#message",
+              "with": "keyboard",
+              "messages": [
+                {
+                  "selector": "p#message",
+                  "text": "Vos choix ont été enregistrés.",
+                  "at": 1,
+                  "region": {
+                    "selector": "p#message",
+                    "tag": "p",
+                    "before": true,
+                    "role": "status"
+                  },
+                  "exposed": true
+                }
+              ]
+            }
+          ]
         },
         {
           "n": 2,
@@ -63,7 +99,29 @@
             "button \"Actualité suivante\""
           ],
           "keyboard": "focus",
-          "page": "accueil-02-click-css-suivante"
+          "page": "accueil-02-click-css-suivante",
+          "contexts": [
+            {
+              "journey": "accueil",
+              "step": 2,
+              "action": "activation",
+              "by": "click css #suivante",
+              "selector": "button#suivante",
+              "name": "button \"Actualité suivante\"",
+              "before": {
+                "url": "http://tilleuls.test/a/index.html",
+                "title": "Accueil — Médiathèque des Tilleuls",
+                "focus": "button \"Actualité suivante\""
+              },
+              "after": {
+                "url": "http://tilleuls.test/a/index.html",
+                "title": "Accueil — Médiathèque des Tilleuls",
+                "focus": "button \"Actualité suivante\""
+              },
+              "content": "section#une",
+              "with": "keyboard"
+            }
+          ]
         },
         {
           "n": 3,
@@ -89,7 +147,82 @@
             "button \"Ouvrir la recherche\""
           ],
           "keyboard": "focus",
-          "page": "accueil-03-click-css-ouvrir-recherche"
+          "dialogs": [
+            {
+              "journey": "accueil",
+              "step": 3,
+              "selector": "dialog#fenetre",
+              "name": "dialog \"Recherche dans le catalogue\"",
+              "modal": "native",
+              "event": "opened",
+              "from": "button \"Ouvrir la recherche\"",
+              "focus": "textbox \"Rechercher un document\"",
+              "kept": true,
+              "by": "click css #ouvrir-recherche",
+              "tab": {
+                "forward": [
+                  "button \"Rechercher\"",
+                  "button \"Fermer\"",
+                  "<body>",
+                  "textbox \"Rechercher un document\""
+                ],
+                "backward": [
+                  "<body>",
+                  "button \"Fermer\"",
+                  "button \"Rechercher\"",
+                  "textbox \"Rechercher un document\""
+                ]
+              }
+            }
+          ],
+          "page": "accueil-03-click-css-ouvrir-recherche",
+          "contexts": [
+            {
+              "journey": "accueil",
+              "step": 3,
+              "action": "activation",
+              "by": "click css #ouvrir-recherche",
+              "selector": "button#ouvrir-recherche",
+              "name": "button \"Ouvrir la recherche\"",
+              "before": {
+                "url": "http://tilleuls.test/a/index.html",
+                "title": "Accueil — Médiathèque des Tilleuls",
+                "focus": "button \"Ouvrir la recherche\""
+              },
+              "after": {
+                "url": "http://tilleuls.test/a/index.html",
+                "title": "Accueil — Médiathèque des Tilleuls",
+                "focus": "textbox \"Rechercher un document\""
+              },
+              "dialog": "dialog \"Recherche dans le catalogue\"",
+              "content": "dialog#fenetre",
+              "with": "keyboard",
+              "form": {
+                "selector": "header#entete",
+                "fields": [
+                  {
+                    "selector": "input#q",
+                    "name": "Rechercher un document",
+                    "kind": "search",
+                    "empty": true
+                  },
+                  {
+                    "selector": "input#q-fenetre",
+                    "name": "Rechercher un document",
+                    "kind": "search",
+                    "empty": true,
+                    "focused": true,
+                    "said": [
+                      {
+                        "text": "Rechercher un document",
+                        "in": "label"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
         },
         {
           "n": 4,
@@ -101,7 +234,47 @@
             "button \"Fermer\""
           ],
           "keyboard": "focus",
-          "page": "accueil-04-click-css-fermer-recherche"
+          "dialogs": [
+            {
+              "journey": "accueil",
+              "step": 4,
+              "selector": "dialog#fenetre",
+              "name": "dialog \"Recherche dans le catalogue\"",
+              "modal": "native",
+              "event": "closed",
+              "from": "button \"Fermer\"",
+              "focus": "button \"Ouvrir la recherche\"",
+              "kept": true,
+              "by": "click css #fermer-recherche"
+            }
+          ],
+          "page": "accueil-04-click-css-fermer-recherche",
+          "contexts": [
+            {
+              "journey": "accueil",
+              "step": 4,
+              "action": "activation",
+              "by": "click css #fermer-recherche",
+              "selector": "button#fermer-recherche",
+              "name": "button \"Fermer\"",
+              "before": {
+                "url": "http://tilleuls.test/a/index.html",
+                "title": "Accueil — Médiathèque des Tilleuls",
+                "focus": "button \"Fermer\""
+              },
+              "after": {
+                "url": "http://tilleuls.test/a/index.html",
+                "title": "Accueil — Médiathèque des Tilleuls",
+                "focus": "button \"Ouvrir la recherche\""
+              },
+              "content": "dialog#fenetre",
+              "with": "keyboard",
+              "form": {
+                "selector": "dialog#fenetre",
+                "fields": []
+              }
+            }
+          ]
         }
       ]
     },
@@ -123,7 +296,43 @@
           "action": "click",
           "label": "click css .point[data-valeur=\"180\"]",
           "status": "done",
-          "page": "donnees-01-click-css-point-data-valeur-180"
+          "page": "donnees-01-click-css-point-data-valeur-180",
+          "contexts": [
+            {
+              "journey": "donnees",
+              "step": 1,
+              "action": "activation",
+              "by": "click css .point[data-valeur=\"180\"]",
+              "selector": "g:nth-of-type(2)",
+              "name": "button \"Trimestre 2 : 180 prêts\"",
+              "before": {
+                "url": "http://tilleuls.test/a/donnees.html",
+                "title": "Statistiques de prêts — Médiathèque des Tilleuls",
+                "focus": "<body>"
+              },
+              "after": {
+                "url": "http://tilleuls.test/a/donnees.html",
+                "title": "Statistiques de prêts — Médiathèque des Tilleuls",
+                "focus": "button \"Trimestre 2 : 180 prêts\""
+              },
+              "content": "p#valeur",
+              "with": "pointer",
+              "messages": [
+                {
+                  "selector": "p#valeur",
+                  "text": "180 prêts",
+                  "at": 29,
+                  "region": {
+                    "selector": "p#valeur",
+                    "tag": "p",
+                    "before": true,
+                    "role": "status"
+                  },
+                  "exposed": true
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -159,35 +368,510 @@
           "action": "click",
           "label": "click css #envoyer",
           "status": "done",
-          "page": "inscription-03-click-css-envoyer"
+          "page": "inscription-03-click-css-envoyer",
+          "contexts": [
+            {
+              "journey": "inscription",
+              "step": 3,
+              "action": "activation",
+              "by": "click css #envoyer",
+              "selector": "button#envoyer",
+              "name": "button \"Envoyer\"",
+              "before": {
+                "url": "http://tilleuls.test/a/inscription.html",
+                "title": "Inscription aux ateliers — Médiathèque des Tilleuls",
+                "focus": "textbox \"Date de naissance\""
+              },
+              "after": {
+                "url": "http://tilleuls.test/a/inscription.html",
+                "title": "Inscription aux ateliers — Médiathèque des Tilleuls",
+                "focus": "textbox \"Nom *\""
+              },
+              "content": "form#inscription",
+              "with": "pointer",
+              "messages": [
+                {
+                  "selector": "p#bilan",
+                  "text": "Échec de l’envoi",
+                  "at": 22,
+                  "region": {
+                    "selector": "p#bilan",
+                    "tag": "p",
+                    "before": true,
+                    "role": "alert"
+                  },
+                  "error": true,
+                  "exposed": true
+                },
+                {
+                  "selector": "span#erreur-nom",
+                  "text": "Veuillez saisir votre nom.",
+                  "at": 22,
+                  "error": true,
+                  "field": "textbox \"Nom *\"",
+                  "exposed": true
+                },
+                {
+                  "selector": "span#erreur-courriel",
+                  "text": "Veuillez saisir une adresse électronique valide, au format nom@exemple.fr.",
+                  "at": 22,
+                  "error": true,
+                  "field": "textbox \"Adresse électronique *\"",
+                  "exposed": true
+                },
+                {
+                  "selector": "span#erreur-naissance",
+                  "text": "Veuillez saisir une date de naissance valide, au format JJ/MM/AAAA, par exemple 14/07/1990.",
+                  "at": 22,
+                  "error": true,
+                  "field": "textbox \"Date de naissance\"",
+                  "exposed": true
+                }
+              ],
+              "form": {
+                "selector": "form#inscription",
+                "fields": [
+                  {
+                    "selector": "input#nom",
+                    "name": "Nom *",
+                    "kind": "text",
+                    "required": "attribute",
+                    "empty": true,
+                    "invalid": true,
+                    "breaks": "valueMissing",
+                    "focused": true,
+                    "said": [
+                      {
+                        "text": "Veuillez saisir votre nom.",
+                        "in": "description"
+                      }
+                    ]
+                  },
+                  {
+                    "selector": "input#courriel",
+                    "name": "Adresse électronique *",
+                    "kind": "email",
+                    "required": "attribute",
+                    "format": "type=\"email\"",
+                    "told": [
+                      {
+                        "text": "Format attendu : nom@exemple.fr",
+                        "in": "description"
+                      }
+                    ],
+                    "invalid": true,
+                    "breaks": "typeMismatch",
+                    "said": [
+                      {
+                        "text": "Veuillez saisir une adresse électronique valide, au format nom@exemple.fr.",
+                        "in": "description"
+                      }
+                    ]
+                  },
+                  {
+                    "selector": "input#naissance",
+                    "name": "Date de naissance",
+                    "kind": "text",
+                    "told": [
+                      {
+                        "text": "Format attendu : JJ/MM/AAAA",
+                        "in": "description"
+                      }
+                    ],
+                    "invalid": true,
+                    "said": [
+                      {
+                        "text": "Veuillez saisir une date de naissance valide, au format JJ/MM/AAAA, par exemple 14/07/1990.",
+                        "in": "description"
+                      }
+                    ]
+                  },
+                  {
+                    "selector": "select#atelier",
+                    "name": "Atelier souhaité",
+                    "kind": "select"
+                  }
+                ],
+                "errors": [
+                  {
+                    "selector": "p#bilan",
+                    "text": "Échec de l’envoi"
+                  }
+                ]
+              }
+            }
+          ]
         },
         {
           "n": 4,
           "action": "fill",
           "label": "fill css #nom = \"Exemple\"",
           "status": "done",
-          "page": "inscription-04-fill-css-nom-exemple"
+          "page": "inscription-04-fill-css-nom-exemple",
+          "contexts": [
+            {
+              "journey": "inscription",
+              "step": 4,
+              "action": "input",
+              "by": "fill css #nom = \"Exemple\"",
+              "selector": "input#nom",
+              "name": "textbox \"Nom *\"",
+              "before": {
+                "url": "http://tilleuls.test/a/inscription.html",
+                "title": "Inscription aux ateliers — Médiathèque des Tilleuls",
+                "focus": "textbox \"Nom *\""
+              },
+              "after": {
+                "url": "http://tilleuls.test/a/inscription.html",
+                "title": "Inscription aux ateliers — Médiathèque des Tilleuls",
+                "focus": "textbox \"Nom *\""
+              },
+              "with": "pointer",
+              "form": {
+                "selector": "form#inscription",
+                "fields": [
+                  {
+                    "selector": "input#nom",
+                    "name": "Nom *",
+                    "kind": "text",
+                    "required": "attribute",
+                    "invalid": true,
+                    "focused": true,
+                    "said": [
+                      {
+                        "text": "Veuillez saisir votre nom.",
+                        "in": "description"
+                      }
+                    ],
+                    "kept": true
+                  },
+                  {
+                    "selector": "input#courriel",
+                    "name": "Adresse électronique *",
+                    "kind": "email",
+                    "required": "attribute",
+                    "format": "type=\"email\"",
+                    "told": [
+                      {
+                        "text": "Format attendu : nom@exemple.fr",
+                        "in": "description"
+                      }
+                    ],
+                    "invalid": true,
+                    "breaks": "typeMismatch",
+                    "said": [
+                      {
+                        "text": "Veuillez saisir une adresse électronique valide, au format nom@exemple.fr.",
+                        "in": "description"
+                      }
+                    ],
+                    "kept": true
+                  },
+                  {
+                    "selector": "input#naissance",
+                    "name": "Date de naissance",
+                    "kind": "text",
+                    "told": [
+                      {
+                        "text": "Format attendu : JJ/MM/AAAA",
+                        "in": "description"
+                      }
+                    ],
+                    "invalid": true,
+                    "said": [
+                      {
+                        "text": "Veuillez saisir une date de naissance valide, au format JJ/MM/AAAA, par exemple 14/07/1990.",
+                        "in": "description"
+                      }
+                    ],
+                    "kept": true
+                  },
+                  {
+                    "selector": "select#atelier",
+                    "name": "Atelier souhaité",
+                    "kind": "select"
+                  }
+                ],
+                "typed": true
+              }
+            }
+          ]
         },
         {
           "n": 5,
           "action": "fill",
           "label": "fill css #courriel = \"visiteuse@exemple.fr\"",
           "status": "done",
-          "page": "inscription-05-fill-css-courriel-visiteuse-exemple-fr"
+          "page": "inscription-05-fill-css-courriel-visiteuse-exemple-fr",
+          "contexts": [
+            {
+              "journey": "inscription",
+              "step": 5,
+              "action": "input",
+              "by": "fill css #courriel = \"visiteuse@exemple.fr\"",
+              "selector": "input#courriel",
+              "name": "textbox \"Adresse électronique *\"",
+              "before": {
+                "url": "http://tilleuls.test/a/inscription.html",
+                "title": "Inscription aux ateliers — Médiathèque des Tilleuls",
+                "focus": "textbox \"Adresse électronique *\""
+              },
+              "after": {
+                "url": "http://tilleuls.test/a/inscription.html",
+                "title": "Inscription aux ateliers — Médiathèque des Tilleuls",
+                "focus": "textbox \"Adresse électronique *\""
+              },
+              "with": "pointer",
+              "form": {
+                "selector": "form#inscription",
+                "fields": [
+                  {
+                    "selector": "input#nom",
+                    "name": "Nom *",
+                    "kind": "text",
+                    "required": "attribute",
+                    "invalid": true,
+                    "said": [
+                      {
+                        "text": "Veuillez saisir votre nom.",
+                        "in": "description"
+                      }
+                    ],
+                    "kept": true
+                  },
+                  {
+                    "selector": "input#courriel",
+                    "name": "Adresse électronique *",
+                    "kind": "email",
+                    "required": "attribute",
+                    "format": "type=\"email\"",
+                    "told": [
+                      {
+                        "text": "Format attendu : nom@exemple.fr",
+                        "in": "description"
+                      }
+                    ],
+                    "invalid": true,
+                    "focused": true,
+                    "said": [
+                      {
+                        "text": "Veuillez saisir une adresse électronique valide, au format nom@exemple.fr.",
+                        "in": "description"
+                      }
+                    ],
+                    "kept": true
+                  },
+                  {
+                    "selector": "input#naissance",
+                    "name": "Date de naissance",
+                    "kind": "text",
+                    "told": [
+                      {
+                        "text": "Format attendu : JJ/MM/AAAA",
+                        "in": "description"
+                      }
+                    ],
+                    "invalid": true,
+                    "said": [
+                      {
+                        "text": "Veuillez saisir une date de naissance valide, au format JJ/MM/AAAA, par exemple 14/07/1990.",
+                        "in": "description"
+                      }
+                    ],
+                    "kept": true
+                  },
+                  {
+                    "selector": "select#atelier",
+                    "name": "Atelier souhaité",
+                    "kind": "select"
+                  }
+                ],
+                "typed": true
+              }
+            }
+          ]
         },
         {
           "n": 6,
           "action": "fill",
           "label": "fill css #naissance = \"14/07/1990\"",
           "status": "done",
-          "page": "inscription-06-fill-css-naissance-14-07-1990"
+          "page": "inscription-06-fill-css-naissance-14-07-1990",
+          "contexts": [
+            {
+              "journey": "inscription",
+              "step": 6,
+              "action": "input",
+              "by": "fill css #naissance = \"14/07/1990\"",
+              "selector": "input#naissance",
+              "name": "textbox \"Date de naissance\"",
+              "before": {
+                "url": "http://tilleuls.test/a/inscription.html",
+                "title": "Inscription aux ateliers — Médiathèque des Tilleuls",
+                "focus": "textbox \"Date de naissance\""
+              },
+              "after": {
+                "url": "http://tilleuls.test/a/inscription.html",
+                "title": "Inscription aux ateliers — Médiathèque des Tilleuls",
+                "focus": "textbox \"Date de naissance\""
+              },
+              "with": "pointer",
+              "form": {
+                "selector": "form#inscription",
+                "fields": [
+                  {
+                    "selector": "input#nom",
+                    "name": "Nom *",
+                    "kind": "text",
+                    "required": "attribute",
+                    "invalid": true,
+                    "said": [
+                      {
+                        "text": "Veuillez saisir votre nom.",
+                        "in": "description"
+                      }
+                    ],
+                    "kept": true
+                  },
+                  {
+                    "selector": "input#courriel",
+                    "name": "Adresse électronique *",
+                    "kind": "email",
+                    "required": "attribute",
+                    "format": "type=\"email\"",
+                    "told": [
+                      {
+                        "text": "Format attendu : nom@exemple.fr",
+                        "in": "description"
+                      }
+                    ],
+                    "invalid": true,
+                    "said": [
+                      {
+                        "text": "Veuillez saisir une adresse électronique valide, au format nom@exemple.fr.",
+                        "in": "description"
+                      }
+                    ],
+                    "kept": true
+                  },
+                  {
+                    "selector": "input#naissance",
+                    "name": "Date de naissance",
+                    "kind": "text",
+                    "told": [
+                      {
+                        "text": "Format attendu : JJ/MM/AAAA",
+                        "in": "description"
+                      }
+                    ],
+                    "invalid": true,
+                    "focused": true,
+                    "said": [
+                      {
+                        "text": "Veuillez saisir une date de naissance valide, au format JJ/MM/AAAA, par exemple ….",
+                        "in": "description"
+                      }
+                    ]
+                  },
+                  {
+                    "selector": "select#atelier",
+                    "name": "Atelier souhaité",
+                    "kind": "select"
+                  }
+                ],
+                "typed": true
+              }
+            }
+          ]
         },
         {
           "n": 7,
           "action": "click",
           "label": "click css #envoyer",
           "status": "done",
-          "page": "inscription-07-click-css-envoyer"
+          "page": "inscription-07-click-css-envoyer",
+          "contexts": [
+            {
+              "journey": "inscription",
+              "step": 7,
+              "action": "activation",
+              "by": "click css #envoyer",
+              "selector": "button#envoyer",
+              "name": "button \"Envoyer\"",
+              "before": {
+                "url": "http://tilleuls.test/a/inscription.html",
+                "title": "Inscription aux ateliers — Médiathèque des Tilleuls",
+                "focus": "textbox \"Date de naissance\""
+              },
+              "after": {
+                "url": "http://tilleuls.test/a/inscription.html",
+                "title": "Inscription aux ateliers — Médiathèque des Tilleuls",
+                "focus": "button \"Envoyer\""
+              },
+              "content": "main#contenu",
+              "with": "pointer",
+              "messages": [
+                {
+                  "selector": "p#confirmation",
+                  "text": "Votre inscription a bien été enregistrée, un courriel de confirmation vous parviendra d’ici quelques minutes.",
+                  "at": 23,
+                  "region": {
+                    "selector": "p#confirmation",
+                    "tag": "p",
+                    "before": true,
+                    "role": "status"
+                  },
+                  "exposed": true
+                }
+              ],
+              "form": {
+                "selector": "form#inscription",
+                "fields": [
+                  {
+                    "selector": "input#nom",
+                    "name": "Nom *",
+                    "kind": "text",
+                    "required": "attribute"
+                  },
+                  {
+                    "selector": "input#courriel",
+                    "name": "Adresse électronique *",
+                    "kind": "email",
+                    "required": "attribute",
+                    "format": "type=\"email\"",
+                    "told": [
+                      {
+                        "text": "Format attendu : nom@exemple.fr",
+                        "in": "description"
+                      }
+                    ]
+                  },
+                  {
+                    "selector": "input#naissance",
+                    "name": "Date de naissance",
+                    "kind": "text",
+                    "told": [
+                      {
+                        "text": "Format attendu : JJ/MM/AAAA",
+                        "in": "description"
+                      }
+                    ]
+                  },
+                  {
+                    "selector": "select#atelier",
+                    "name": "Atelier souhaité",
+                    "kind": "select"
+                  }
+                ],
+                "errors": [
+                  {
+                    "selector": "p#confirmation",
+                    "text": "Votre inscription a bien été enregistrée, un courriel de confirmation vous parviendra d’ici quelques minutes."
+                  }
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -210,6 +894,66 @@
           "label": "click css #trier",
           "status": "done",
           "page": "recherche-01-click-css-trier",
+          "contexts": [
+            {
+              "journey": "recherche",
+              "step": 1,
+              "action": "activation",
+              "by": "click css #trier",
+              "selector": "button#trier",
+              "name": "button \"Trier par titre\"",
+              "before": {
+                "url": "http://tilleuls.test/a/resultats.html",
+                "title": "Catalogue — Médiathèque des Tilleuls",
+                "focus": "<body>"
+              },
+              "after": {
+                "url": "http://tilleuls.test/a/resultats.html",
+                "title": "Catalogue — Médiathèque des Tilleuls",
+                "focus": "button \"Trier par titre\""
+              },
+              "content": "main#contenu",
+              "with": "pointer",
+              "messages": [
+                {
+                  "selector": "ul#liste > li:nth-of-type(1)",
+                  "text": "Histoires du soir pour les petits Livre",
+                  "at": 32,
+                  "exposed": true
+                },
+                {
+                  "selector": "ul#liste > li:nth-of-type(2)",
+                  "text": "Initiation à l’enluminure Atelier",
+                  "at": 32,
+                  "exposed": true
+                },
+                {
+                  "selector": "ul#liste > li:nth-of-type(3)",
+                  "text": "Les Rives de Valombre Livre",
+                  "at": 32,
+                  "exposed": true
+                },
+                {
+                  "selector": "ul#liste > li:nth-of-type(4)",
+                  "text": "Lumière sur nos campagnes Film",
+                  "at": 32,
+                  "exposed": true
+                },
+                {
+                  "selector": "p#message",
+                  "text": "Résultats triés par titre.",
+                  "at": 32,
+                  "region": {
+                    "selector": "p#message",
+                    "tag": "p",
+                    "before": true,
+                    "role": "status"
+                  },
+                  "exposed": true
+                }
+              ]
+            }
+          ],
           "observed": [
             "live-region"
           ]
@@ -220,6 +964,36 @@
           "label": "click css #nouveaute",
           "status": "done",
           "page": "recherche-02-click-css-nouveaute",
+          "contexts": [
+            {
+              "journey": "recherche",
+              "step": 2,
+              "action": "activation",
+              "by": "click css #nouveaute",
+              "selector": "button#nouveaute",
+              "name": "button \"Afficher la dernière nouveauté\"",
+              "before": {
+                "url": "http://tilleuls.test/a/resultats.html",
+                "title": "Catalogue — Médiathèque des Tilleuls",
+                "focus": "button \"Trier par titre\""
+              },
+              "after": {
+                "url": "http://tilleuls.test/a/resultats.html",
+                "title": "Catalogue — Médiathèque des Tilleuls",
+                "focus": "<body>"
+              },
+              "content": "ul#liste",
+              "with": "pointer",
+              "messages": [
+                {
+                  "selector": "li#ajout",
+                  "text": "Les Horloges de Valombre Livre",
+                  "at": 23,
+                  "exposed": true
+                }
+              ]
+            }
+          ],
           "observed": [
             "live-region"
           ]
@@ -236,7 +1010,58 @@
           "action": "click",
           "label": "click css #appliquer",
           "status": "done",
-          "page": "recherche-04-click-css-appliquer"
+          "page": "recherche-04-click-css-appliquer",
+          "contexts": [
+            {
+              "journey": "recherche",
+              "step": 4,
+              "action": "activation",
+              "by": "click css #appliquer",
+              "selector": "button#appliquer",
+              "name": "button \"Appliquer\"",
+              "before": {
+                "url": "http://tilleuls.test/a/resultats.html",
+                "title": "Catalogue — Médiathèque des Tilleuls",
+                "focus": "combobox \"Filtrer par type\""
+              },
+              "after": {
+                "url": "http://tilleuls.test/a/resultats.html?type=Film",
+                "title": "Catalogue — Médiathèque des Tilleuls",
+                "focus": "<body>"
+              },
+              "loaded": true,
+              "with": "pointer"
+            },
+            {
+              "journey": "recherche",
+              "step": 4,
+              "action": "activation",
+              "by": "click css #appliquer",
+              "selector": "button#appliquer",
+              "name": "button \"Appliquer\"",
+              "before": {
+                "url": "http://tilleuls.test/a/resultats.html?type=Film",
+                "title": "Catalogue — Médiathèque des Tilleuls",
+                "focus": "<body>"
+              },
+              "after": {
+                "url": "http://tilleuls.test/a/resultats.html?type=Film",
+                "title": "Catalogue — Médiathèque des Tilleuls",
+                "focus": "<body>"
+              },
+              "with": "pointer",
+              "form": {
+                "selector": "form#filtre",
+                "fields": [
+                  {
+                    "selector": "select#type",
+                    "name": "Filtrer par type",
+                    "kind": "select"
+                  }
+                ]
+              }
+            }
+          ]
         }
       ]
     }

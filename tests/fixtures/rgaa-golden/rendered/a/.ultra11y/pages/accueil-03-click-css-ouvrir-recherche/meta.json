@@ -7,9 +7,12 @@
     "width": 1280,
     "height": 720
   },
-  "capturedAt": "2026-12-15T19:09:48.953Z",
+  "capturedAt": "2026-12-16T02:58:33.055Z",
   "runner": "journey",
   "doctype": "<!DOCTYPE html>",
+  "modals": [
+    27
+  ],
   "journey": {
     "name": "accueil",
     "step": 3,
