@@ -35,6 +35,28 @@ describe("decisive RGAA rules fail only what their test fails", () => {
     expect(rgaa(empty, "6.2").status).toBe("NC");
   });
 
+  it("11.13.1 — a value out of the list fails a field that says it asks for the user's own data, and only there", () => {
+    const field = (label: string, value: string, more = 'type="email" name="email"') =>
+      rgaa(
+        audit(
+          page(`<form action="/envoi"><p><label for="c">${label}</label> <input id="c" ${more} autocomplete="${value}"></p><button>Envoyer</button></form>`),
+        ),
+        "11.13",
+      );
+    for (const label of ["Votre adresse électronique", "Votre e-mail (obligatoire) :", "Mon courriel *", "Your email address"]) {
+      const { status, findings } = field(label, "courriel");
+      expect([label, status, findings.map((f) => f.ruleId)]).toEqual([label, "NC", ["autocomplete-token-invalid"]]);
+    }
+    expect(field("Votre date de naissance", "naissance", 'type="text" name="d"').status).toBe("NC");
+    // Neither the type nor the name of a field says whose data it asks for: the judge does.
+    for (const label of ["Adresse électronique", "Adresse électronique de votre proche", "Votre message", "Votre recherche"])
+      expect(field(label, "courriel").status, label).toBe("manual");
+    // A value with a word of the list, however badly put, « on », « off » and the valid ones are the judge's.
+    for (const value of ["off", "on", "email", "section-a shipping email", "home email", "work name", "mobile", "email email", "section-"])
+      expect(field("Votre adresse électronique", value).status, value).toBe("manual");
+    expect(field("Votre adresse électronique", "courriel", 'type="email" readonly').status).toBe("manual");
+  });
+
   it("10.1.2 — `color` on <link rel=mask-icon> is document metadata, not presentation", () => {
     const ok = audit(page("<p>Texte</p>", '<link rel="mask-icon" href="/m.svg" color="#000091">'));
     expect(rules(ok)).not.toContain("presentational-attribute");

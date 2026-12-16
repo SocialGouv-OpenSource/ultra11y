@@ -479,6 +479,7 @@ const DECISIVE_RULE_TESTS = {
   "11.2|field-label-in-name-mismatch": ["5"],
   "11.9|form-label-in-name-mismatch": ["2"],
   "11.5|radio-checkbox-group-ungrouped": ["1"],
+  "11.13|autocomplete-token-invalid": ["1"],
   // The four tests of 3.2 ask one question at four sizes: the rule applies the threshold of the size
   // it read, and `textSizes` below charges each finding to the one test of that size. What it cannot
   // exclude (a logo, a decorative text) is carried by the finding itself, which is then a candidate
@@ -529,6 +530,8 @@ const DECISIVE_RATIONALE = {
     "An invalid language code fails 8.4.1. A finding that names the ISO 639-2 code of a language which also has a two-letter code is candidate evidence: 8.4.1 and its methodology accept « ISO 639-1 ou ISO 639-2 et suivantes », so `fra` is a valid code even though HTML expects `fr`. Whether it is relevant is the judge's question.",
   "11.5|radio-checkbox-group-ungrouped":
     "Several radio buttons or checkboxes share a name and no grouping holds them. A finding whose fields all carry a title, aria-label, aria-labelledby or aria-describedby of their own, or whose labels share a word, is candidate evidence: the glossary asks for a grouping « lorsque les intitulés de label ne sont pas suffisants » (« Champs de même nature »).",
+  "11.13|autocomplete-token-invalid":
+    "11.13.1 is about a field « dont l’objet se rapporte à une information concernant l’utilisateur », and asks for a value « présente dans la liste des valeurs possibles ». Proven only where the label of the field says that the data is the user's (« Votre adresse électronique ») and no word of the value belongs to the list. Everywhere else the finding is candidate evidence: neither a type nor a name says whose data a field asks for. A missing attribute, « off » and a value that is valid but not relevant are the judge's.",
   "11.6|fieldset-legend-missing":
     "A <fieldset> of several fields with no legend. A finding whose fields all carry a title, aria-label, aria-labelledby or aria-describedby of their own is candidate evidence: the methodology of 11.6.1 accepts them in place of the legend when they tell the group the field belongs to. A <label> is not in its list.",
   // 8.2.1 asks that tags, attributes and attribute VALUES be valid, and its methodology runs the
@@ -606,7 +609,6 @@ const CANDIDATE_RULE_TESTS = {
   "11.1|placeholder-as-label": ["1", "3"],
   "11.1|field-purpose-incomplete": ["1", "3"],
   "11.1|select-has-option": ["1"],
-  "11.13|autocomplete-token-invalid": ["1"],
   "7.1|cross-icon-only-unnamed": ["1"],
   "11.9|cross-icon-only-unnamed": ["1"],
   "11.10|aria-invalid-no-description": ["3", "4", "6", "7"],

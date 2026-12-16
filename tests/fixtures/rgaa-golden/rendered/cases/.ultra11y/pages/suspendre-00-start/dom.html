@@ -1,0 +1,34 @@
+<!-- ultra11y:capture v="1" name="suspendre — 0. goto page-15.html" page="suspendre-00-start" url="http://villeneuve.test/cases/page-15.html" -->
+<html lang="fr"><head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Suspendre un abonnement — Bibliothèque des Ormes</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <header>
+      <p>Bibliothèque des Ormes</p>
+      <nav id="menu" aria-label="Menu principal">
+        <ul>
+          <li><a href="page-1.html">Accueil</a></li>
+          <li><a href="page-4.html">Agenda</a></li>
+        </ul>
+      </nav>
+    </header>
+    <main>
+      <h1>Suspendre un abonnement</h1>
+      <form id="suspension" action="page-15.html">
+        <p><label for="carte">Numéro de carte</label> <input type="text" id="carte" name="carte"> <span id="carte-message" hidden="">Saisie incorrecte.</span></p>
+        <p><label for="debut">Premier jour (jj/mm/aaaa)</label> <input type="text" id="debut" name="debut" aria-describedby="debut-aide"> <span id="debut-aide" hidden="">Premier jour : écrivez la date comme 15/03/2027.</span></p>
+        <p><button type="submit">Suspendre l’abonnement</button></p>
+      </form>
+      <h2>Une question</h2>
+      <rappel-page></rappel-page>
+    </main>
+    <footer>
+      <p>12, allée des Ormes, 45210 Valombre</p>
+    </footer>
+    <script src="suspendre.js"></script>
+  
+
+</body></html>

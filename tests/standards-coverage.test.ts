@@ -158,9 +158,9 @@ describe("the documented RGAA figures match the pack", () => {
   ).length;
 
   it("distinguishes explicit judgment tests from criteria that need adjudication for C", () => {
-    expect(judgmentTestCriteria).toBe(91);
+    expect(judgmentTestCriteria).toBe(90);
     expect(adjudicationCount).toBe(104);
-    expect(read("skills/ultra11y/references/judgment.md")).toMatch(/91 (?:des 106 critères du RGAA|critères|portent)/);
+    expect(read("skills/ultra11y/references/judgment.md")).toMatch(/90 (?:des 106 critères du RGAA|critères|portent)/);
     for (const doc of ["skills/ultra11y/SKILL.md", "skills/ultra11y/references/ci.md"]) {
       expect(read(doc), doc).toMatch(/104 sur 106/);
     }

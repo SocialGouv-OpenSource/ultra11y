@@ -222,6 +222,194 @@
           ]
         }
       ]
+    },
+    {
+      "name": "suspendre",
+      "file": ".ultra11y/journeys/suspendre.json",
+      "keyboard": false,
+      "status": "done",
+      "steps": [
+        {
+          "n": 0,
+          "action": "goto",
+          "label": "goto page-15.html",
+          "status": "done",
+          "page": "suspendre-00-start"
+        },
+        {
+          "n": 1,
+          "action": "fill",
+          "label": "fill css #carte",
+          "status": "done",
+          "page": "suspendre-01-fill-css-carte"
+        },
+        {
+          "n": 2,
+          "action": "press",
+          "label": "press Tab",
+          "status": "done",
+          "page": "suspendre-02-press-tab",
+          "contexts": [
+            {
+              "journey": "suspendre",
+              "step": 2,
+              "action": "focus",
+              "by": "press Tab",
+              "selector": "input#carte",
+              "name": "textbox \"Numéro de carte\"",
+              "before": {
+                "url": "http://villeneuve.test/cases/page-15.html",
+                "title": "Suspendre un abonnement — Bibliothèque des Ormes",
+                "focus": "textbox \"Numéro de carte\""
+              },
+              "after": {
+                "url": "http://villeneuve.test/cases/page-15.html",
+                "title": "Suspendre un abonnement — Bibliothèque des Ormes",
+                "focus": "textbox \"Premier jour (jj/mm/aaaa)\""
+              },
+              "with": "keyboard",
+              "form": {
+                "selector": "form#suspension",
+                "fields": [
+                  {
+                    "selector": "input#carte",
+                    "name": "Numéro de carte",
+                    "kind": "text",
+                    "said": [
+                      {
+                        "text": "Saisie incorrecte.",
+                        "in": "beside",
+                        "revealed": true
+                      }
+                    ]
+                  },
+                  {
+                    "selector": "input#debut",
+                    "name": "Premier jour (jj/mm/aaaa)",
+                    "kind": "text",
+                    "empty": true,
+                    "focused": true
+                  }
+                ],
+                "typed": true
+              }
+            }
+          ]
+        },
+        {
+          "n": 3,
+          "action": "fill",
+          "label": "fill css #debut",
+          "status": "done",
+          "page": "suspendre-03-fill-css-debut",
+          "contexts": [
+            {
+              "journey": "suspendre",
+              "step": 3,
+              "action": "input",
+              "by": "fill css #debut",
+              "selector": "input#debut",
+              "name": "textbox \"Premier jour (jj/mm/aaaa)\"",
+              "before": {
+                "url": "http://villeneuve.test/cases/page-15.html",
+                "title": "Suspendre un abonnement — Bibliothèque des Ormes",
+                "focus": "textbox \"Premier jour (jj/mm/aaaa)\""
+              },
+              "after": {
+                "url": "http://villeneuve.test/cases/page-15.html",
+                "title": "Suspendre un abonnement — Bibliothèque des Ormes",
+                "focus": "textbox \"Premier jour (jj/mm/aaaa)\""
+              },
+              "with": "pointer",
+              "form": {
+                "selector": "form#suspension",
+                "fields": [
+                  {
+                    "selector": "input#carte",
+                    "name": "Numéro de carte",
+                    "kind": "text",
+                    "said": [
+                      {
+                        "text": "Saisie incorrecte.",
+                        "in": "beside",
+                        "revealed": true
+                      }
+                    ],
+                    "kept": true
+                  },
+                  {
+                    "selector": "input#debut",
+                    "name": "Premier jour (jj/mm/aaaa)",
+                    "kind": "text",
+                    "focused": true
+                  }
+                ],
+                "typed": true
+              }
+            }
+          ]
+        },
+        {
+          "n": 4,
+          "action": "press",
+          "label": "press Tab",
+          "status": "done",
+          "page": "suspendre-04-press-tab",
+          "contexts": [
+            {
+              "journey": "suspendre",
+              "step": 4,
+              "action": "focus",
+              "by": "press Tab",
+              "selector": "input#debut",
+              "name": "textbox \"Premier jour (jj/mm/aaaa)\"",
+              "before": {
+                "url": "http://villeneuve.test/cases/page-15.html",
+                "title": "Suspendre un abonnement — Bibliothèque des Ormes",
+                "focus": "textbox \"Premier jour (jj/mm/aaaa)\""
+              },
+              "after": {
+                "url": "http://villeneuve.test/cases/page-15.html",
+                "title": "Suspendre un abonnement — Bibliothèque des Ormes",
+                "focus": "button \"Suspendre l’abonnement\""
+              },
+              "with": "keyboard",
+              "form": {
+                "selector": "form#suspension",
+                "fields": [
+                  {
+                    "selector": "input#carte",
+                    "name": "Numéro de carte",
+                    "kind": "text",
+                    "said": [
+                      {
+                        "text": "Saisie incorrecte.",
+                        "in": "beside",
+                        "revealed": true
+                      }
+                    ],
+                    "kept": true
+                  },
+                  {
+                    "selector": "input#debut",
+                    "name": "Premier jour (jj/mm/aaaa)",
+                    "kind": "text",
+                    "invalid": true,
+                    "said": [
+                      {
+                        "text": "Premier jour : écrivez la date comme 15/03/2027.",
+                        "in": "description",
+                        "revealed": true
+                      }
+                    ]
+                  }
+                ],
+                "typed": true
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

@@ -58,6 +58,11 @@ frozen with it.
   the reason, and `atLeast` when one defect shows on any of several elements. List every occurrence
   of the criterion on the page: what is charged elsewhere counts as invented. Selectors are checked
   against the page and its capture (`tests/reference-corpus.test.ts`).
+- The other verdicts of the golden pages rest on something too. A C names its `subject`, the elements
+  it was read on. An NA gives its `absence`: a selector, or a pattern for the source, that finds
+  nothing on the page, and finds something on the twin page when the criterion applies there. A
+  `manual` says what is `missing` to conclude. A reason that says « For the reviewer » points at what
+  nothing in the reference shows.
 - A truth rests on the official test it cites, never on what the engine said. When the engine
   disagrees, the truth stays and `KNOWN_GAPS` (`tests/rgaa-golden.test.ts`) names its owner; an
   entry that no longer happens fails until it is removed.
@@ -108,6 +113,11 @@ charged elsewhere, charged or counted twice, or invented, from evidence that is 
   defect the engine never lost, `open:` a gap nothing has closed, which is then in `KNOWN_GAPS`. The
   pull request that fixes a gap turns its `noFix` into a `fix`. Neither is part of the verdict, so they
   need no line in `--change`. They do change the entry: one already reviewed goes back to pending.
+- **An error no case can hold is written down too.** A case is a capture, or a property of the engine
+  or of the judgement chain (`chain`). What neither can show (a page that changes while it is being
+  measured, a name that opens a rate and moves no verdict) goes to `withoutCase` in the same file:
+  the pull request, the error, why no case holds it, and the test that does. The check asks for the
+  four.
 - See it fail on the current engine first. The gap goes to `KNOWN_GAPS` as `trap <case> <outcome>`,
   with its ticket; the pull request that fixes it removes the line.
 - A defect that the engine only hands to the judge, with its subject, is listed in `HANDED_OVER`. The

@@ -23,8 +23,8 @@ describe("RGAA test-level automation contract", () => {
       static: tiers.filter((tier) => tier === "static").length,
       rendered: tiers.filter((tier) => tier === "rendered").length,
       judgment: tiers.filter((tier) => tier === "judgment").length,
-    }).toEqual({ static: 33, rendered: 9, judgment: 216 });
-    expect(pack.criteria.filter((criterion) => Object.values(criterion.automation!.tests).includes("judgment"))).toHaveLength(91);
+    }).toEqual({ static: 34, rendered: 9, judgment: 215 });
+    expect(pack.criteria.filter((criterion) => Object.values(criterion.automation!.tests).includes("judgment"))).toHaveLength(90);
   });
 
   it("publishes the reviewed routing of every criterion and every test in the static artifact", () => {
@@ -38,9 +38,9 @@ describe("RGAA test-level automation contract", () => {
   it("keeps the public README aligned with the generated automation contract", () => {
     const readme = readFileSync(join(process.cwd(), "README.md"), "utf8");
     // The README is in French; these are the automation figures it quotes.
-    expect(readme).toContain("33 tests `static` sur 23 critères");
+    expect(readme).toContain("34 tests `static` sur 24 critères");
     expect(readme).toContain("9 tests `rendered` sur 6 critères");
-    expect(readme).toContain("216 tests `judgment` sur 91 critères");
+    expect(readme).toContain("215 tests `judgment` sur 90 critères");
     expect(readme).toContain("104 critères sur 106 demandent un arbitrage pour obtenir `C`");
   });
 
@@ -152,6 +152,7 @@ describe("RGAA test-level automation contract", () => {
       { test: "11.8.2", tier: "static", rules: ["pack:rgaa:optgroup-without-label"] },
       { test: "11.9.1", tier: "static", rules: ["axe:form-button-name", "form-button-empty-name"] },
       { test: "11.9.2", tier: "static", rules: ["form-label-in-name-mismatch"] },
+      { test: "11.13.1", tier: "static", rules: ["autocomplete-token-invalid"] },
       { test: "12.8.1", tier: "rendered", rules: ["dyn-focus-hidden"] },
     ]);
   });
@@ -169,7 +170,7 @@ describe("RGAA test-level automation contract", () => {
     expect(pack.criteria.find((criterion) => criterion.id === "10.5")?.automation?.rules).toEqual([]);
   });
 
-  it("routes all 91 judgment criteria to the AI, including those provisionally inapplicable", () => {
+  it("routes all 90 judgment criteria to the AI, including those provisionally inapplicable", () => {
     const dir = mkdtempSync(join(tmpdir(), "u11y-rgaa-judgment-"));
     const file = join(dir, "page.html");
     writeFileSync(file, '<!doctype html><html lang="fr"><head><title>T</title></head><body><main><h1>T</h1><p>Texte</p></main></body></html>');
@@ -184,10 +185,10 @@ describe("RGAA test-level automation contract", () => {
     const items = buildAdjudicationWorklist(audit, { standard: "rgaa" });
     const worklist = new Map(items.map((item) => [item.criteriaId, item]));
     const allJudgment = pack.criteria.filter((criterion) => Object.values(criterion.automation!.tests).includes("judgment")).map((criterion) => criterion.id);
-    expect(openJudgment.length).toBeLessThan(91);
-    expect(allJudgment).toHaveLength(91);
+    expect(openJudgment.length).toBeLessThan(90);
+    expect(allJudgment).toHaveLength(90);
     expect(allJudgment.filter((id) => !worklist.has(id))).toEqual([]);
-    expect(items).toHaveLength(99);
+    expect(items).toHaveLength(98);
     for (const id of allJudgment) {
       const criterion = pack.criteria.find((row) => row.id === id)!;
       const expected = Object.entries(criterion.automation!.tests)

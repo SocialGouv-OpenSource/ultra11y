@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "id": "cases-page-13-html",
+  "name": "Emprunter un livre — Bibliothèque des Ormes",
+  "url": "http://villeneuve.test/cases/page-13.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T12:06:47.637Z",
+  "runner": "scan",
+  "doctype": "<!DOCTYPE html>",
+  "notes": "source sha256 1f5d9d1b13a9895f61c0c48191c0c68288e968fd4df162b200c99423127b023e"
+}

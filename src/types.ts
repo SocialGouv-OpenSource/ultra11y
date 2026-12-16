@@ -399,8 +399,10 @@ export interface Finding {
   // WHAT THE DEFECT MAY BE EXCUSED BY, read from the markup and not settled by it: a pack projects the
   // finding as a candidate. `own-names`: the fields of an ungrouped or unlabelled set each say more than
   // their own value, which may be enough (RGAA glossary « Champs de même nature », 11.6.1 step 3).
-  // `iso-639-2`: a three-letter code BCP 47 refuses and RGAA 8.4.1 accepts. Optional/additive.
-  doubt?: "own-names" | "iso-639-2";
+  // `iso-639-2`: a three-letter code BCP 47 refuses and RGAA 8.4.1 accepts.
+  // `whose-data`: an autocomplete value outside the list, on a field nothing proves to ask for data of the
+  // user, or a value that holds a word of the list (RGAA 11.13.1 applies to the user's own data only).
+  doubt?: "own-names" | "iso-639-2" | "whose-data";
   // NON-NORMATIVE recommendation: a good-practice signal NOT backed by a testable
   // criterion of the active standard (e.g. "one h1 per page", a best-practice-only axe
   // violation, an agent-noted UX improvement). An advisory finding can NEVER flip a

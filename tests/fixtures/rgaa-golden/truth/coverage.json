@@ -201,6 +201,22 @@
     {
       "topic": "one component, several occurrences and criteria (the carousel dots)",
       "criterion": "7.1"
+    },
+    {
+      "topic": "verdict beyond the pages it was read on",
+      "limit": "A property of the engine or of the judgement chain, not of a page: covered by the `chain` of the trap catalogue (traps.json)."
+    },
+    {
+      "topic": "verdict replayed beside other contents",
+      "limit": "A property of the engine or of the judgement chain, not of a page: covered by the `chain` of the trap catalogue (traps.json)."
+    },
+    {
+      "topic": "opinion against what the engine proved",
+      "limit": "A property of the engine or of the judgement chain, not of a page: covered by the `chain` of the trap catalogue (traps.json)."
+    },
+    {
+      "topic": "evidence the audit did not collect",
+      "limit": "A property of the engine or of the judgement chain, not of a page: covered by the `chain` of the trap catalogue (traps.json)."
     }
   ],
   "limits": [
@@ -212,6 +228,7 @@
     "No defective modal (focus not confined, no Escape) is represented: both variants use the native dialog.",
     "No menu of the mini-site opens. The closed and the open state of one, and a 4.13 test that nobody carried out, are on a page of the trap catalogue (cases/page-9.html).",
     "A language declared text by text or by a three-letter code, the title of a template, a menu without list markup, fields that name their own group and a label cut by a line break are not on the mini-site: they are on pages of the trap catalogue (cases/page-10.html to page-12.html).",
-    "Temporal media, frames, complex and layout tables, grouped fields, hover content, motion, shortcuts and downloads are not on the mini-site; the two golden pages represent them."
+    "Temporal media, frames, complex and layout tables, grouped fields, hover content, motion, shortcuts and downloads are not on the mini-site; the two golden pages represent them.",
+    "No page of the mini-site goes without a stylesheet, shows an error as the user leaves a field, or draws the focus from inside a component: pages of the trap catalogue do (cases/page-13.html to page-15.html)."
   ]
 }

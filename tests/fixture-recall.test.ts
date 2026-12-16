@@ -131,7 +131,8 @@ describe("the recall fixture poses every RGAA theme", () => {
   // NC comes from the markup half of the theme — `contrast-literal` for 3, the presentational
   // markup RGAA 10.1 re-normativizes for 10.
   const result = audit();
-  const fired = new Set([...result.findings, ...(result.packFindings ?? [])].map((finding) => finding.ruleId));
+  // A finding that carries a doubt of its own is a candidate, whatever its rule proves elsewhere.
+  const fired = new Set([...result.findings, ...(result.packFindings ?? [])].filter((finding) => !finding.doubt).map((finding) => finding.ruleId));
   const nc = new Set(
     derivePackResults(result, "rgaa")
       .filter((c) => c.status === "NC")

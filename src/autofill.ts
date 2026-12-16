@@ -97,6 +97,14 @@ export function isValidAutocomplete(value: string): boolean {
   return i === tokens.length;
 }
 
+/** None of the words of `value` is in the grammar above, whatever their order: no reading makes it valid. */
+export function isForeignAutocomplete(value: string): boolean {
+  const known = (t: string) =>
+    t.startsWith("section-") || [AUTOFILL_FIELD_NAMES, CONTACT_TOKENS, PURPOSE_TOKENS].some((s) => s.has(t)) || /^(on|off|webauthn)$/.test(t);
+  const tokens = value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return tokens.length > 0 && !tokens.some(known);
+}
+
 /** Credential fields whose autofill must NOT be suppressed: blocking the password manager
  *  is what WCAG 2.2's 3.3.8 Accessible Authentication is about. */
 export const CREDENTIAL_FIELDS = new Set(["username", "current-password", "new-password", "one-time-code", "email"]);

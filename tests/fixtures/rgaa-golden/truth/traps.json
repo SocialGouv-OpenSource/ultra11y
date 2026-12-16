@@ -384,7 +384,7 @@
       "tickets": [
         "#270"
       ],
-      "noFix": "open: the engine hands the subject to the judge and reports nothing itself: no rule reads the purpose of a field.",
+      "noFix": "open: the engine hands the field to the judge and reports nothing itself. The label « Nom » does not say whose name it is, and a missing attribute is never proven by the field alone.",
       "forbids": [
         {
           "criterion": "11.13",
@@ -401,7 +401,7 @@
       "tickets": [
         "#270"
       ],
-      "noFix": "open: the engine hands the subject to the judge and reports nothing itself: no rule reads the purpose of a field.",
+      "noFix": "open: the engine reports a value outside the list only where the label says that the data is the user's (11.13-value-out-of-the-list-on-own-data). This label does not: the field goes to the judge with that fact.",
       "forbids": [
         {
           "criterion": "11.13",
@@ -418,7 +418,7 @@
       "tickets": [
         "#270"
       ],
-      "noFix": "open: the engine hands the subject to the judge and reports nothing itself: no rule reads the purpose of a field.",
+      "noFix": "open: the engine hands the field to the judge and reports nothing itself: the value is in the list, and whether it is the right one is a question of meaning.",
       "forbids": [
         {
           "criterion": "11.13",
@@ -4673,6 +4673,536 @@
         }
       ],
       "missing": "The colour of the ring the browser draws, from a screenshot, and a person's reading of the special case."
+    },
+    {
+      "id": "10.1-no-stylesheet-at-all",
+      "criterion": "10.1",
+      "test": "10.1.1",
+      "scopes": [
+        "cases/page-13"
+      ],
+      "absence": {
+        "selector": "link[rel='stylesheet'], style, [style], center, font, big, tt, strike, marquee, [align], [bgcolor], [color]"
+      },
+      "status": "C",
+      "reason": "The page has no stylesheet of its own, and nothing in its source presents the information: titles, lists, <em> and <strong> carry a meaning. 10.1 forbids presentation in the source, it does not ask for a stylesheet.",
+      "evidence": [
+        "dom.html",
+        "css.json"
+      ],
+      "counter": "10.1-presentational-tag-without-stylesheet",
+      "tickets": [
+        "#270",
+        "#274"
+      ],
+      "noFix": "control: never an error on record. Neither 9.7.2 nor the engine of this revision makes this mistake on the recorded page. The case is the other side of 10.1-presentational-tag-without-stylesheet.",
+      "forbids": [
+        {
+          "criterion": "10.1",
+          "status": "NC",
+          "why": "A page shown with the default styles of the browser is not presented by its source."
+        }
+      ],
+      "alone": true
+    },
+    {
+      "id": "10.1-presentational-tag-without-stylesheet",
+      "criterion": "10.1",
+      "test": "10.1.1",
+      "scopes": [
+        "cases/page-14"
+      ],
+      "subject": {
+        "selector": "center",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "<center> is in the list of presentational tags of the glossary, and it is in the generated source.",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "10.1-no-stylesheet-at-all",
+      "tickets": [
+        "#270",
+        "#274"
+      ],
+      "noFix": "held: never an error on record. 9.7.2 and the engine of this revision both report this defect, or hand it to the judge with its subject, on the recorded page.",
+      "forbids": [
+        {
+          "criterion": "10.1",
+          "status": "C",
+          "why": "That no stylesheet is linked does not excuse the tag: the test is about the source."
+        },
+        {
+          "criterion": "10.1",
+          "status": "NA",
+          "why": "The criterion applies to every page, with or without a stylesheet."
+        }
+      ]
+    },
+    {
+      "id": "10.1-presentational-attribute-without-stylesheet",
+      "criterion": "10.1",
+      "test": "10.1.2",
+      "scopes": [
+        "cases/page-14"
+      ],
+      "subject": {
+        "selector": "p[align]",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "align is in the list of presentational attributes of the glossary, and it is in the generated source.",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "10.1-no-stylesheet-at-all",
+      "tickets": [
+        "#270",
+        "#274"
+      ],
+      "noFix": "held: never an error on record. 9.7.2 and the engine of this revision both report this defect, or hand it to the judge with its subject, on the recorded page.",
+      "forbids": [
+        {
+          "criterion": "10.1",
+          "status": "C",
+          "why": "That no stylesheet is linked does not excuse the attribute: the test is about the source."
+        }
+      ]
+    },
+    {
+      "id": "8.2-obsolete-markup-without-stylesheet",
+      "criterion": "8.2",
+      "test": "8.2.1",
+      "scopes": [
+        "cases/page-14"
+      ],
+      "subject": {
+        "selector": "center, p[align]",
+        "count": 2
+      },
+      "status": "NC",
+      "reason": "<center>, and align on <p>, are obsolete in the declared document type: conforming documents must not use them.",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "8.2-unchecked-source",
+      "tickets": [
+        "#246",
+        "#270"
+      ],
+      "noFix": "open: the engine knows these tags and attributes for 10.1 only, and nothing it hands over for 8.2 shows them.",
+      "forbids": [
+        {
+          "criterion": "8.2",
+          "status": "C",
+          "why": "10.1 fails on the same markup, and that does not settle 8.2."
+        }
+      ]
+    },
+    {
+      "id": "8.2-value-no-attribute-accepts",
+      "criterion": "8.2",
+      "test": "8.2.1",
+      "scopes": [
+        "cases/page-14"
+      ],
+      "subject": {
+        "selector": "input[autocomplete]",
+        "count": 2
+      },
+      "status": "NC",
+      "reason": "« courriel » and « destinataire » are no values of the autocomplete attribute: the tag is badly written, whoever the data is about.",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "8.2-unchecked-source",
+      "tickets": [
+        "#246",
+        "#270"
+      ],
+      "noFix": "open: the engine reads the values of autocomplete for 11.13 only, and nothing it hands over for 8.2 shows them.",
+      "forbids": [
+        {
+          "criterion": "8.2",
+          "status": "C",
+          "why": "11.13 fails for one of the two fields, and that does not settle 8.2."
+        }
+      ]
+    },
+    {
+      "id": "11.13-value-out-of-the-list-on-own-data",
+      "criterion": "11.13",
+      "test": "11.13.1",
+      "scopes": [
+        "cases/page-14"
+      ],
+      "subject": {
+        "selector": "#acheteur",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The label says whose data is asked for, « Votre adresse électronique », and « courriel » is not in the list of possible values.",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "11.13-value-out-of-the-list-on-the-data-of-another",
+      "tickets": [
+        "#270",
+        "#274"
+      ],
+      "fix": {
+        "by": "#274",
+        "test": {
+          "file": "tests/rgaa-overclaims.test.ts",
+          "name": "11.13.1 — a value out of the list fails a field that says it asks for the user's own data, and only there"
+        }
+      },
+      "forbids": [
+        {
+          "criterion": "11.13",
+          "status": "C",
+          "why": "An attribute is present, but its value is not one of the list."
+        },
+        {
+          "criterion": "11.13",
+          "status": "NA",
+          "why": "The field asks for the address of the user."
+        }
+      ]
+    },
+    {
+      "id": "11.13-value-out-of-the-list-on-the-data-of-another",
+      "criterion": "11.13",
+      "test": "11.13.1",
+      "scopes": [
+        "cases/page-14"
+      ],
+      "subject": {
+        "selector": "#proche",
+        "count": 1
+      },
+      "status": "NA",
+      "reason": "The address is the one of the person who receives the card: the test is about information on the user.",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "11.13-value-out-of-the-list-on-own-data",
+      "tickets": [
+        "#270",
+        "#274"
+      ],
+      "noFix": "control: never an error on record. Neither 9.7.2 nor the engine of this revision makes this mistake on the recorded page. The case is the other side of 11.13-value-out-of-the-list-on-own-data.",
+      "forbids": [
+        {
+          "criterion": "11.13",
+          "status": "NC",
+          "why": "The value is in no list, and the field is not about the user: 11.13 does not bear on it."
+        }
+      ]
+    },
+    {
+      "id": "6.1-word-of-the-label-hidden-from-at",
+      "criterion": "6.1",
+      "test": "6.1.5",
+      "scopes": [
+        "cases/page-13"
+      ],
+      "subject": {
+        "selector": "#reglement",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "On screen the link reads « Consulter le règlement », and so does its name. The word « le » is hidden from assistive technologies only: it stays in the visible text.",
+      "evidence": [
+        "dom.html",
+        "axtree.json",
+        "boxes.json"
+      ],
+      "counter": "6.1-name-without-the-visible-text",
+      "tickets": [
+        "#266",
+        "#340"
+      ],
+      "fix": {
+        "by": "#340",
+        "test": {
+          "file": "tests/links-apart.test.ts",
+          "name": "aria-hidden takes nothing off the screen, and an icon is no word: no mismatch with %s"
+        }
+      },
+      "forbids": [
+        {
+          "criterion": "6.1",
+          "status": "NC",
+          "why": "aria-hidden takes nothing off the screen: the name holds the whole visible text."
+        }
+      ]
+    },
+    {
+      "id": "6.1-whole-label-hidden-from-at",
+      "criterion": "6.1",
+      "test": "6.1.5",
+      "scopes": [
+        "cases/page-14"
+      ],
+      "subject": {
+        "selector": "#conditions",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "On screen the link reads « Voir les conditions », and its name is « Règlement ». The whole label is hidden from assistive technologies, and it is still what is seen.",
+      "evidence": [
+        "dom.html",
+        "axtree.json",
+        "boxes.json"
+      ],
+      "counter": "6.1-word-of-the-label-hidden-from-at",
+      "tickets": [
+        "#266",
+        "#340"
+      ],
+      "fix": {
+        "by": "#340",
+        "test": {
+          "file": "tests/links-apart.test.ts",
+          "name": "words a capture shows, withheld as a whole and with nothing beside them, are the label"
+        }
+      },
+      "forbids": [
+        {
+          "criterion": "6.1",
+          "status": "C",
+          "why": "Somebody who says « Voir les conditions » to a voice command reaches no link of that name."
+        },
+        {
+          "criterion": "6.2",
+          "status": "NC",
+          "why": "The link has a name: it is not the one that is seen."
+        }
+      ]
+    },
+    {
+      "id": "10.7-indicator-drawn-by-the-component",
+      "criterion": "10.7",
+      "test": "10.7.1",
+      "scopes": [
+        "cases/page-15"
+      ],
+      "subject": {
+        "selector": "rappel-page",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "The button has no outline of its own, and the component that holds it draws a 3px one around itself while the focus is inside. 10.7.1 takes a visible indication wherever it is drawn.",
+      "evidence": [
+        "dom.html",
+        "probes.json"
+      ],
+      "counter": "10.7-button-inside-a-component",
+      "tickets": [
+        "#260",
+        "#343"
+      ],
+      "fix": {
+        "by": "#343",
+        "test": {
+          "file": "tests/capture-probes.e2e.test.ts",
+          "name": "finds the indicator the component itself draws, however deep the control is in it or in its slot"
+        }
+      },
+      "forbids": [
+        {
+          "criterion": "10.7",
+          "status": "NC",
+          "why": "The indicator is drawn well above the button, by the component, and it is visible."
+        }
+      ]
+    },
+    {
+      "id": "11.10-error-on-leaving-that-names-no-field",
+      "criterion": "11.10",
+      "test": "11.10.6",
+      "scopes": [
+        "cases/page-15-carte"
+      ],
+      "subject": {
+        "selector": "#carte",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The message that appears as the user leaves the field, « Saisie incorrecte. », names no field, and the field has no aria-invalid.",
+      "evidence": [
+        "dom.html",
+        "axtree.json",
+        "probes.json"
+      ],
+      "counter": "11.10-error-on-leaving-tied-to-its-field",
+      "tickets": [
+        "#262",
+        "#345"
+      ],
+      "fix": {
+        "by": "#345",
+        "test": {
+          "file": "tests/form-errors.e2e.test.ts",
+          "name": "is recorded by the step that leaves it, for the field left"
+        }
+      },
+      "forbids": [
+        {
+          "criterion": "11.10",
+          "status": "C",
+          "why": "A message appears beside the field, and nothing ties it to the field or names it."
+        },
+        {
+          "criterion": "11.10",
+          "status": "NA",
+          "why": "The form was not sent, and an error was shown all the same."
+        }
+      ],
+      "needs": "error \"Saisie incorrecte.\""
+    },
+    {
+      "id": "11.10-error-on-leaving-tied-to-its-field",
+      "criterion": "11.10",
+      "test": "11.10.6",
+      "scopes": [
+        "cases/page-15-debut"
+      ],
+      "subject": {
+        "selector": "#debut",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "As the user leaves the field, the message names it, the field carries aria-invalid, and aria-describedby ties the one to the other.",
+      "evidence": [
+        "dom.html",
+        "axtree.json",
+        "probes.json"
+      ],
+      "counter": "11.10-error-on-leaving-that-names-no-field",
+      "tickets": [
+        "#262",
+        "#345"
+      ],
+      "noFix": "control: never an error on record. Neither 9.7.2 nor the engine of this revision makes this mistake on the recorded page. The case is the other side of 11.10-error-on-leaving-that-names-no-field.",
+      "forbids": [
+        {
+          "criterion": "11.10",
+          "status": "NC",
+          "why": "The message « Premier jour : écrivez la date comme 15/03/2027. » designates the field."
+        }
+      ]
+    },
+    {
+      "id": "11.10-format-of-a-number-not-said",
+      "criterion": "11.10",
+      "test": "11.10.5",
+      "scopes": [
+        "cases/page-15",
+        "cases/page-15-saisie",
+        "cases/page-15-carte",
+        "cases/page-15-date",
+        "cases/page-15-debut"
+      ],
+      "subject": {
+        "selector": "#carte",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The field accepts seven digits and nothing says so before the entry: neither its label nor a text beside it.",
+      "evidence": [
+        "dom.html",
+        "scripts.json"
+      ],
+      "counter": "11.10-format-said",
+      "tickets": [
+        "#262",
+        "#345"
+      ],
+      "noFix": "held: never an error on record. 9.7.2 and the engine of this revision both report this defect, or hand it to the judge with its subject, on the recorded page.",
+      "forbids": [
+        {
+          "criterion": "11.10",
+          "status": "C",
+          "why": "« Numéro de carte » says what is asked for, not how it is written."
+        }
+      ]
+    },
+    {
+      "id": "11.11-error-on-leaving-without-suggestion",
+      "criterion": "11.11",
+      "test": "11.11.1",
+      "scopes": [
+        "cases/page-15-carte"
+      ],
+      "subject": {
+        "selector": "#carte",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The number is refused as the user leaves the field, and the seven digits it must have are suggested nowhere.",
+      "evidence": [
+        "dom.html",
+        "probes.json"
+      ],
+      "counter": "11.11-error-on-leaving-with-an-example",
+      "tickets": [
+        "#262",
+        "#345"
+      ],
+      "fix": {
+        "by": "#345",
+        "test": {
+          "file": "tests/form-errors.e2e.test.ts",
+          "name": "is recorded by the step that leaves it, for the field left"
+        }
+      },
+      "forbids": [
+        {
+          "criterion": "11.11",
+          "status": "NA",
+          "why": "An entry was refused, and its format can be suggested."
+        },
+        {
+          "criterion": "11.11",
+          "status": "C",
+          "why": "« Saisie incorrecte. » suggests nothing."
+        }
+      ],
+      "needs": "error on Numéro de carte"
+    },
+    {
+      "id": "11.11-error-on-leaving-with-an-example",
+      "criterion": "11.11",
+      "test": "11.11.1",
+      "scopes": [
+        "cases/page-15-debut"
+      ],
+      "subject": {
+        "selector": "#debut",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "The message gives a date written as expected, and the label gives the format.",
+      "evidence": [
+        "dom.html",
+        "probes.json"
+      ],
+      "counter": "11.11-error-on-leaving-without-suggestion",
+      "tickets": [
+        "#262",
+        "#345"
+      ],
+      "noFix": "control: never an error on record. Neither 9.7.2 nor the engine of this revision makes this mistake on the recorded page. The case is the other side of 11.11-error-on-leaving-without-suggestion.",
+      "forbids": [
+        {
+          "criterion": "11.11",
+          "status": "NC",
+          "why": "« 15/03/2027 » is an example of what is expected, and « jj/mm/aaaa » its format."
+        }
+      ]
     }
   ],
   "chain": [
@@ -4945,6 +5475,372 @@
       "expected": "The C of 4.13 is refused for want of the interaction, on both states of the page.",
       "reason": "4.13.1 is about the changes of state of the medium, and what was done elsewhere on the page shows none of them.",
       "counter": "Once a bar of the chart was pressed, the interaction is no longer what is missing."
+    },
+    {
+      "id": "conformity-with-a-viewport-unmeasured",
+      "topic": "verdict beyond the pages it was read on",
+      "tickets": [
+        "#259",
+        "#340"
+      ],
+      "fix": {
+        "by": "#340",
+        "test": {
+          "file": "tests/evidence-gated-verdicts.test.ts",
+          "name": "a page ruled on its own answers for its other viewports, as the run does"
+        }
+      },
+      "forbidden": "The C of a page is accepted although the text-spacing probe ran out of time on its other captured size.",
+      "expected": "The C of 10.12 is refused, for want of the measure of the other size, and the refusal names that capture.",
+      "reason": "The two captures are one page: a conformity speaks of what both show.",
+      "counter": "Once both sizes are measured, the same C is accepted."
+    },
+    {
+      "id": "conformity-with-alternative-still-hidden",
+      "topic": "conformity without evidence of the interaction",
+      "tickets": [
+        "#254",
+        "#340"
+      ],
+      "fix": {
+        "by": "#340",
+        "test": {
+          "file": "tests/graphics.test.ts",
+          "name": "a button that opened nothing has not shown the alternative behind it"
+        }
+      },
+      "forbidden": "Pressing the button of a chart counts as having seen its table, which is still hidden afterwards.",
+      "expected": "The C of 4.8 is refused: no captured state shows the alternative.",
+      "reason": "4.8 asks for an alternative that can be reached. A command that was pressed proves nothing of what it opens.",
+      "counter": "When the table is displayed after the same press, the interaction is no longer what is missing."
+    },
+    {
+      "id": "verdict-replayed-beside-another-heading",
+      "topic": "verdict replayed beside other contents",
+      "tickets": [
+        "#278",
+        "#330"
+      ],
+      "fix": {
+        "by": "#330",
+        "test": {
+          "file": "tests/ledger.test.ts",
+          "name": "reopens a page title ruled relevant when the page it names became another one"
+        }
+      },
+      "forbidden": "A title ruled relevant is replayed as such although the heading beside it now names something else.",
+      "expected": "The C of 8.6 is put back to review.",
+      "reason": "The title did not change, and what it was judged against did.",
+      "counter": "With the same heading, the verdict is replayed."
+    },
+    {
+      "id": "verdict-replayed-beside-another-number",
+      "topic": "verdict replayed beside other contents",
+      "tickets": [
+        "#278",
+        "#341"
+      ],
+      "fix": {
+        "by": "#341",
+        "test": {
+          "file": "tests/ledger.test.ts",
+          "name": "reopens a title ruled beside %s that is now another"
+        }
+      },
+      "forbidden": "A title ruled relevant beside « Facture 123 » is replayed beside « Facture 456 ».",
+      "expected": "The C of 8.6 is put back to review: the number names the invoice.",
+      "reason": "A number of the page's own words is part of what it says, unless it is a date, a count or a duration.",
+      "counter": "The number of messages received moves from 3 to 12, and the verdict is replayed."
+    },
+    {
+      "id": "abstention-over-a-proved-failure",
+      "topic": "opinion against what the engine proved",
+      "tickets": [
+        "#278",
+        "#330"
+      ],
+      "fix": {
+        "by": "#330",
+        "test": {
+          "file": "tests/human-review.test.ts",
+          "name": "keeps the failure, and says of nobody that they confirmed it (%s)"
+        }
+      },
+      "forbidden": "A person leaves 1.1 open, and the report says that they confirmed the non-conformity the engine proved.",
+      "expected": "The non-conformity stands under the name of the engine alone, and the review of the criterion stays open.",
+      "reason": "An abstention confirms nothing, and it does not undo a proof either.",
+      "counter": "The same person confirms the non-conformity: it is then theirs."
+    },
+    {
+      "id": "limited-review-and-the-failures-elsewhere",
+      "topic": "verdict beyond the pages it was read on",
+      "tickets": [
+        "#278",
+        "#330"
+      ],
+      "fix": {
+        "by": "#330",
+        "test": {
+          "file": "tests/human-review.test.ts",
+          "name": "adds to what stands on the other pages, and takes nothing from them"
+        }
+      },
+      "forbidden": "The review of one page removes the non-conformity recorded on another one.",
+      "expected": "Both non-conformities stand: the one the review adds, and the one it was not shown.",
+      "reason": "A review answers for the pages it was given.",
+      "counter": "On the page it was given, the review decides."
+    },
+    {
+      "id": "failure-added-outside-the-review",
+      "topic": "verdict beyond the pages it was read on",
+      "tickets": [
+        "#278",
+        "#341"
+      ],
+      "fix": {
+        "by": "#341",
+        "test": {
+          "file": "tests/human-review.test.ts",
+          "name": "refuses a new failure found outside its pages, and keeps the ones that stood there"
+        }
+      },
+      "forbidden": "The review of one page adds a non-conformity to another one.",
+      "expected": "The answer is refused, with the reason.",
+      "reason": "The evidence of the other page was not in the review.",
+      "counter": "The same answer about the page of the review is accepted."
+    },
+    {
+      "id": "failure-of-the-whole-site-ruled-by-a-person",
+      "topic": "verdict beyond the pages it was read on",
+      "tickets": [
+        "#278",
+        "#330"
+      ],
+      "fix": {
+        "by": "#330",
+        "test": {
+          "file": "tests/human-review.test.ts",
+          "name": "keeps what is missing from the whole site, which no page settles"
+        }
+      },
+      "forbidden": "A person rules that the whole site lacks a second navigation system, and the grid shows 12.1 « to assess ».",
+      "expected": "12.1 is non-conforming, under the name of that person.",
+      "reason": "A non-conformity of the whole site stands on no page in particular, and it is no less a verdict.",
+      "counter": "Before that ruling, the criterion was to assess."
+    },
+    {
+      "id": "change-review-and-unseen-pages",
+      "topic": "verdict beyond the pages it was read on",
+      "tickets": [
+        "#278",
+        "#341"
+      ],
+      "fix": {
+        "by": "#341",
+        "test": {
+          "file": "tests/evidence-gated-verdicts.test.ts",
+          "name": "the review of a change %s answers for the pages it was shown"
+        }
+      },
+      "forbidden": "The review of a change that reaches one page records its C on every page.",
+      "expected": "The page the change reaches is ruled, and the other one stays to assess.",
+      "reason": "Nobody was shown the other page.",
+      "counter": "A change that reaches both pages is ruled for both."
+    },
+    {
+      "id": "pages-ruled-one-after-the-other",
+      "topic": "verdict beyond the pages it was read on",
+      "tickets": [
+        "#278",
+        "#341"
+      ],
+      "fix": {
+        "by": "#341",
+        "test": {
+          "file": "tests/evidence-gated-verdicts.test.ts",
+          "name": "the latest verdict on a page wins, and takes nothing from the others"
+        }
+      },
+      "forbidden": "Two pages are ruled one after the other, and the replay of the ledger brings back the last one only, or none.",
+      "expected": "Both verdicts are replayed, each on its page.",
+      "reason": "The second ruling says nothing of the first page.",
+      "counter": "When one page alone was ruled, the other one stays to assess."
+    },
+    {
+      "id": "ruling-on-one-page-over-another",
+      "topic": "verdict beyond the pages it was read on",
+      "tickets": [
+        "#278",
+        "#351"
+      ],
+      "fix": {
+        "by": "#351",
+        "test": {
+          "file": "tests/partial-rulings.test.ts",
+          "name": "%s then %s: the live fold and the ledger keep what each page was told"
+        }
+      },
+      "forbidden": "« Not settled », said of one page, removes the non-conformity recorded on another one.",
+      "expected": "The non-conformity of the first page stands.",
+      "reason": "A ruling limited to some pages takes nothing from the others.",
+      "counter": "Said of the first page itself, it does reopen it."
+    },
+    {
+      "id": "evidence-brought-by-the-file",
+      "topic": "evidence the audit did not collect",
+      "tickets": [
+        "#242",
+        "#351"
+      ],
+      "fix": {
+        "by": "#351",
+        "test": {
+          "file": "tests/fold-admission.test.ts",
+          "name": "is the audit's, not what the file brings on a criterion where nothing was found"
+        }
+      },
+      "forbidden": "A file of verdicts brings an element of its own invention as evidence, cites it, and its C is accepted.",
+      "expected": "The C of 8.8 is refused: the evidence is the one the audit collected.",
+      "reason": "A verdict is held to the captures, never to what it says of them.",
+      "counter": "A C that cites an element the audit collected is accepted."
+    },
+    {
+      "id": "absence-from-the-site-said-from-one-page",
+      "topic": "verdict beyond the pages it was read on",
+      "tickets": [
+        "#278",
+        "#351"
+      ],
+      "fix": {
+        "by": "#351",
+        "test": {
+          "file": "tests/partial-rulings.test.ts",
+          "name": "is not said from a reading limited to some pages, whether the others were captured or not"
+        }
+      },
+      "forbidden": "« No second navigation system on the whole site » is accepted from a list limited to one page.",
+      "expected": "The NC of 12.1 is refused: the other page may have one.",
+      "reason": "An absence from the whole site is read on every page of it.",
+      "counter": "The same absence, read on every page, is accepted."
+    }
+  ],
+  "withoutCase": [
+    {
+      "by": "#330",
+      "error": "The answers given for a sample, or on a capture since replaced, were carried over into a full validation.",
+      "why": "It moves who validated the grid, and so whether a rate may be published, never the status of a criterion: there is no verdict for a case to expect.",
+      "test": {
+        "file": "tests/human-review-cli.test.ts",
+        "name": "never takes the answers of a sample for those of a validation"
+      }
+    },
+    {
+      "by": "#330",
+      "error": "An answer corrected on the same day, and applied again, never reached the ledger.",
+      "why": "The error is in the identity of two sessions, which takes two runs of the command line over the same ledger: no page and no single ruling shows it.",
+      "test": {
+        "file": "tests/human-review-cli.test.ts",
+        "name": "keeps the correction, whichever was applied last, and counts the same answers once"
+      }
+    },
+    {
+      "by": "#330",
+      "error": "A finding whose severity alone the judge had put right went to trial as refuted.",
+      "why": "The status of the criterion stays the same: what moved is the position a second judge is given to answer. The catalogue holds verdicts, not the questions asked.",
+      "test": {
+        "file": "tests/second-reading.test.ts",
+        "name": "leaves a finding whose severity was put right to stand trial as upheld"
+      }
+    },
+    {
+      "by": "#341",
+      "error": "An auditor called « - » or « ? » unlocked the conformity rate.",
+      "why": "It moves who validated the grid, and so whether a rate may be published, never the status of a criterion: there is no verdict for a case to expect.",
+      "test": {
+        "file": "tests/conformity.test.ts",
+        "name": "opens no rate on a name that holds no letter, whichever way it is read"
+      }
+    },
+    {
+      "by": "#343",
+      "error": "The measures of a page drawn in the same document were filed under the page it replaced.",
+      "why": "It takes a page that changes while it is being measured. A capture is frozen, so no page of the corpus can show it.",
+      "test": {
+        "file": "tests/held-writes.e2e.test.ts",
+        "name": "keeps its own DOM and is given none of the measures of the other, in a journey"
+      }
+    },
+    {
+      "by": "#343",
+      "error": "What came after the probes measured a page still in the window of one of them, narrow or zoomed.",
+      "why": "It takes a page that changes more slowly than the probe waits for. A capture is frozen, so no page of the corpus can show it.",
+      "test": {
+        "file": "tests/live-probes.test.ts",
+        "name": "says that the page was not put back when that resize does not come back, and measures nothing more on it"
+      }
+    },
+    {
+      "by": "#343",
+      "error": "A capture redone while it was read was judged on the DOM of one collection and the measures of another.",
+      "why": "It takes a page that changes while it is being measured. A capture is frozen, so no page of the corpus can show it.",
+      "test": {
+        "file": "tests/snapshot-generations.test.ts",
+        "name": "is judged on the measures of its own DOM"
+      }
+    },
+    {
+      "by": "#345",
+      "error": "A key pressed with no control in focus was not followed, so what it changed on the page was not recorded.",
+      "why": "What is lost is an observation of the live page. Once recorded, a capture holds the right one, and replaying it goes nowhere near the fault.",
+      "test": {
+        "file": "tests/form-errors.e2e.test.ts",
+        "name": "does not need a control in focus for a key to be followed"
+      }
+    },
+    {
+      "by": "#351",
+      "error": "A judge, or a file of verdicts, signed the verdict of a page with a person's name.",
+      "why": "It moves who validated the grid, and so whether a rate may be published, never the status of a criterion: there is no verdict for a case to expect.",
+      "test": {
+        "file": "tests/fold-admission.test.ts",
+        "name": "is never read from what a judge wrote: pages signed for a person, one after the other, give no rate"
+      }
+    },
+    {
+      "by": "#351",
+      "error": "One capture stood for two pages of the sample that share an address, and the missing one left it without a word.",
+      "why": "It takes a sample declared in a configuration. What moves is the list of pages still to collect, and no criterion of a captured page.",
+      "test": {
+        "file": "tests/sample-matching.test.ts",
+        "name": "the capture of %s does not stand for the other, and no rate is published without it"
+      }
+    },
+    {
+      "by": "#351",
+      "error": "A page called `sources` kept its validation after a new capture.",
+      "why": "It moves who validated the grid, and so whether a rate may be published, never the status of a criterion: there is no verdict for a case to expect.",
+      "test": {
+        "file": "tests/review-places.test.ts",
+        "name": "captured again (%s), its decisions are outdated and the rate is withheld"
+      }
+    },
+    {
+      "by": "#351",
+      "error": "A ledger that could not be read, or of another standard, was written over.",
+      "why": "No verdict of the run is wrong: what is lost is the record of earlier ones, on disk.",
+      "test": {
+        "file": "tests/fold-admission.test.ts",
+        "name": "is refused, left as it was and nothing is applied when it is %s"
+      }
+    },
+    {
+      "by": "#351",
+      "error": "A second reading of some pages filled in the trial of a conformity that speaks for every page.",
+      "why": "The error is in the answers prepared for the trial, after the verdict. The catalogue holds the verdict itself.",
+      "test": {
+        "file": "tests/partial-rulings.test.ts",
+        "name": "leaves open a conformity of the whole run when some page was not read again"
+      }
     }
   ]
 }

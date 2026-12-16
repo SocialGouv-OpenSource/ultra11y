@@ -62,27 +62,42 @@
     "1.4": {
       "verdict": "NA",
       "test": "1.4.1",
-      "reason": "no image is used as a CAPTCHA or test image"
+      "reason": "no image is used as a CAPTCHA or test image",
+      "absence": {
+        "selector": "[id*='captcha' i], [class*='captcha' i], [name*='captcha' i], img[src*='captcha' i], iframe[src*='captcha' i]"
+      }
     },
     "1.5": {
       "verdict": "NA",
       "test": "1.5.1",
-      "reason": "no CAPTCHA on the page"
+      "reason": "no CAPTCHA on the page",
+      "absence": {
+        "selector": "[id*='captcha' i], [class*='captcha' i], [name*='captcha' i], img[src*='captcha' i], iframe[src*='captcha' i]"
+      }
     },
     "1.6": {
       "verdict": "NA",
       "test": "1.6.1",
-      "reason": "no informative image needs a detailed description (two photos, both answerable by a short alternative)"
+      "reason": "no informative image needs a detailed description (two photos, both answerable by a short alternative)",
+      "absence": {
+        "selector": "[longdesc], img[aria-describedby], svg[aria-describedby], input[type='image'][aria-describedby]"
+      }
     },
     "1.7": {
       "verdict": "NA",
       "test": "1.7.1",
-      "reason": "no image has a detailed description"
+      "reason": "no image has a detailed description",
+      "absence": {
+        "selector": "[longdesc], img[aria-describedby], svg[aria-describedby], input[type='image'][aria-describedby]"
+      }
     },
     "1.8": {
       "verdict": "NA",
       "test": "1.8.1",
-      "reason": "no image of text: media/equipe.png contains no text"
+      "reason": "no image of text: media/equipe.png contains no text",
+      "absence": {
+        "selector": "svg text, img:not([src='media/equipe.png']), input[type='image']:not([src='media/equipe.png']), object, embed, canvas"
+      }
     },
     "1.9": {
       "verdict": "NC",
@@ -204,7 +219,11 @@
     "4.2": {
       "verdict": "NA",
       "test": "4.2.3",
-      "reason": "no transcript or audio description exists to be pertinent"
+      "reason": "no transcript or audio description exists to be pertinent",
+      "absence": {
+        "selector": "track, video + details, audio + details",
+        "pattern": "[Tt]ranscription|[Aa]udiodescription"
+      }
     },
     "4.3": {
       "verdict": "NC",
@@ -223,17 +242,28 @@
     "4.4": {
       "verdict": "NA",
       "test": "4.4.1",
-      "reason": "no captions exist to be pertinent"
+      "reason": "no captions exist to be pertinent",
+      "absence": {
+        "selector": "track"
+      }
     },
     "4.5": {
       "verdict": "NA",
       "test": "4.5.2",
-      "reason": "audio description is not needed: the only visual information (« Clôture : 30 juin ») is also spoken"
+      "reason": "audio description is not needed: the only visual information (« Clôture : 30 juin ») is also spoken",
+      "absence": {
+        "selector": "track[kind='descriptions']",
+        "pattern": "[Aa]udiodescription|[Aa]udio-description"
+      }
     },
     "4.6": {
       "verdict": "NA",
       "test": "4.6.2",
-      "reason": "no audio description exists"
+      "reason": "no audio description exists",
+      "absence": {
+        "selector": "track[kind='descriptions']",
+        "pattern": "[Aa]udiodescription|[Aa]udio-description"
+      }
     },
     "4.7": {
       "verdict": "NC",
@@ -252,12 +282,18 @@
     "4.8": {
       "verdict": "NA",
       "test": "4.8.1",
-      "reason": "no non-temporal media on the page"
+      "reason": "no non-temporal media on the page. For the reviewer: what the two frames load is not part of the reference, so nothing recorded shows their content.",
+      "absence": {
+        "selector": "object, embed, canvas, applet, svg:not([role='img']):not([aria-hidden='true'])"
+      }
     },
     "4.9": {
       "verdict": "NA",
       "test": "4.9.1",
-      "reason": "no non-temporal media on the page"
+      "reason": "no non-temporal media on the page. For the reviewer: what the two frames load is not part of the reference, so nothing recorded shows their content.",
+      "absence": {
+        "selector": "object, embed, canvas, applet, svg:not([role='img']):not([aria-hidden='true'])"
+      }
     },
     "4.10": {
       "verdict": "NC",
@@ -290,12 +326,16 @@
     "4.12": {
       "verdict": "NA",
       "test": "4.12.1",
-      "reason": "no non-temporal media on the page"
+      "reason": "no non-temporal media on the page. For the reviewer: what the two frames load is not part of the reference, so nothing recorded shows their content.",
+      "absence": {
+        "selector": "object, embed, canvas, applet, svg:not([role='img']):not([aria-hidden='true'])"
+      }
     },
     "4.13": {
       "verdict": "manual",
       "test": "4.13.1",
-      "reason": "with no player control at all there is no component to expose; whether that fails 4.13 or only 4.11 is an auditor's call"
+      "reason": "with no player control at all there is no component to expose; whether that fails 4.13 or only 4.11 is an auditor's call",
+      "missing": "A ruling on whether a medium that shows no control has components to expose: the official text of 4.13.1 does not say."
     },
     "5.1": {
       "verdict": "NC",
@@ -314,12 +354,19 @@
     "5.2": {
       "verdict": "NA",
       "test": "5.2.1",
-      "reason": "no complex table has a summary"
+      "reason": "no complex table has a summary",
+      "absence": {
+        "selector": "table[summary], table[aria-describedby]"
+      }
     },
     "5.3": {
       "verdict": "C",
       "test": "5.3.1",
-      "reason": "the layout table has role=\"presentation\" and reads in a sensible order once linearised"
+      "reason": "the layout table has role=\"presentation\" and reads in a sensible order once linearised",
+      "subject": {
+        "selector": "table[role='presentation']",
+        "count": 1
+      }
     },
     "5.4": {
       "verdict": "NC",
@@ -474,7 +521,10 @@
     "7.2": {
       "verdict": "NA",
       "test": "7.2.1",
-      "reason": "no script has an alternative (no <noscript>, no fallback content)"
+      "reason": "no script has an alternative (no <noscript>, no fallback content)",
+      "absence": {
+        "selector": "noscript"
+      }
     },
     "7.3": {
       "verdict": "NC",
@@ -593,7 +643,11 @@
     "8.3": {
       "verdict": "C",
       "test": "8.3.1",
-      "reason": "<html> carries a lang attribute (whether its value is valid is 8.4's question)"
+      "reason": "<html> carries a lang attribute (whether its value is valid is 8.4's question)",
+      "subject": {
+        "selector": "html[lang]",
+        "count": 1
+      }
     },
     "8.4": {
       "verdict": "NC",
@@ -612,7 +666,11 @@
     "8.5": {
       "verdict": "C",
       "test": "8.5.1",
-      "reason": "the page has a <title>"
+      "reason": "the page has a <title>",
+      "subject": {
+        "selector": "head > title",
+        "count": 1
+      }
     },
     "8.6": {
       "verdict": "NC",
@@ -1262,27 +1320,32 @@
     "12.1": {
       "verdict": "manual",
       "test": "12.1.1",
-      "reason": "a question about the set of pages; one page cannot settle it"
+      "reason": "a question about the set of pages; one page cannot settle it",
+      "missing": "The other pages of the set: a navigation menu with a site map or a search engine on each."
     },
     "12.2": {
       "verdict": "manual",
       "test": "12.2.1",
-      "reason": "a question about the set of pages; one page cannot settle it"
+      "reason": "a question about the set of pages; one page cannot settle it",
+      "missing": "The other pages of the set: the place and the order of the navigation on each."
     },
     "12.3": {
       "verdict": "manual",
       "test": "12.3.1",
-      "reason": "the site map page is not in this scope"
+      "reason": "the site map page is not in this scope",
+      "missing": "The page « Plan », the pages it lists and those it should list."
     },
     "12.4": {
       "verdict": "manual",
       "test": "12.4.1",
-      "reason": "a question about the set of pages; one page cannot settle it"
+      "reason": "a question about the set of pages; one page cannot settle it",
+      "missing": "The other pages of the set: the link to the site map, its place and its order on each."
     },
     "12.5": {
       "verdict": "manual",
       "test": "12.5.1",
-      "reason": "a question about the set of pages; one page cannot settle it"
+      "reason": "a question about the set of pages; one page cannot settle it",
+      "missing": "The other pages of the set: the search engine, its place and its order on each."
     },
     "12.6": {
       "verdict": "NC",
@@ -1413,7 +1476,11 @@
     "13.4": {
       "verdict": "NA",
       "test": "13.4.1",
-      "reason": "no office document has an accessible version"
+      "reason": "no office document has an accessible version",
+      "absence": {
+        "selector": "a[href='/programme'], a[type]",
+        "pattern": "version (HTML|accessible)"
+      }
     },
     "13.5": {
       "verdict": "NC",
@@ -1432,7 +1499,10 @@
     "13.6": {
       "verdict": "NA",
       "test": "13.6.1",
-      "reason": "no cryptic content has an alternative"
+      "reason": "no cryptic content has an alternative",
+      "absence": {
+        "selector": "p[title], p [title], p [aria-label]"
+      }
     },
     "13.7": {
       "verdict": "NC",

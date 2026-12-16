@@ -15,7 +15,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assertions, reviewsOf } from "./reference-corpus.mjs";
+import { absenceFaults, assertions, reviewsOf } from "./reference-corpus.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -30,11 +30,16 @@ export const CASE_STATES = {
   "page-8-t1": "chiffres-04-click-css-t1",
   "page-9": "rayons-00-start",
   "page-9-ouvert": "rayons-01-click-css-collections",
+  "page-15": "suspendre-00-start",
+  "page-15-saisie": "suspendre-01-fill-css-carte",
+  "page-15-carte": "suspendre-02-press-tab",
+  "page-15-date": "suspendre-03-fill-css-debut",
+  "page-15-debut": "suspendre-04-press-tab",
 };
 /** What scripts/record-rgaa-golden.mjs records of `cases/`, by the audit that reads it: its scope is
  *  `cases/<name>`. An addition is a unit of its own, so that nothing the others hand to a judge
  *  moves, nor what was answered to it (tests/fixtures/judgment-benchmark). */
-export const CASE_UNITS = { cases: ["page-1", "page-2", "page-3"], "cases-2": ["page-4", "page-5", "page-6", "page-10", "page-11", "page-12", ...Object.keys(CASE_STATES)] };
+export const CASE_UNITS = { cases: ["page-1", "page-2", "page-3"], "cases-2": ["page-4", "page-5", "page-6", "page-10", "page-11", "page-12", "page-13", "page-14", ...Object.keys(CASE_STATES)] };
 /** The ones captured as they load, without a journey. */
 export const CASE_PAGES = Object.values(CASE_UNITS).flat().filter((name) => !CASE_STATES[name]);
 
@@ -269,12 +274,19 @@ export function compareReadings(first, final) {
 function fixFaults({ fix, noFix }) {
   if (Boolean(fix) === Boolean(noFix)) return ["says either which correction it holds (`fix`), or why there is none (`noFix`)"];
   if (noFix) return /^(control|held|open): .{20,}/.test(noFix) ? [] : ["`noFix` starts with control, held or open, and says why"];
-  const faults = /^#\d+$/.test(fix.by ?? "") ? [] : ["the correction is a pull request or a ticket"];
-  const { file = "", name = "" } = fix.test ?? {};
+  return heldFaults(fix);
+}
+
+/** Is there a pull request or a ticket, and a test of the suite under that very title? */
+function heldFaults({ by, test }) {
+  const faults = /^#\d+$/.test(by ?? "") ? [] : ["the correction is a pull request or a ticket"];
+  const { file = "", name = "" } = test ?? {};
   if (!/^tests\/[\w./-]+\.test\.ts$/.test(file) || !existsSync(join(REPO, file))) return [...faults, `${file || "no test"}: not a test file`];
-  // `it("…"` or the title after the rows of `it.each`. A test that is skipped has neither form.
+  // `it("…"`, or the title after the rows of `it.each`, in line or named. A test that is skipped has none of these forms.
   const text = readFileSync(join(REPO, file), "utf8");
-  const isThere = name.trim() && ["it(", "])("].some((call) => ['"', "'", "`"].some((q) => text.includes(`${call}${q}${name}${q}`)));
+  const named = text.split("\n").filter((line) => line.trim().startsWith("it.each(")).join("\n");
+  const titled = (source, call) => ['"', "'", "`"].some((q) => source.includes(`${call}${q}${name}${q}`));
+  const isThere = name.trim() && (titled(text, "it(") || titled(text, "])(") || titled(named, ")("));
   return isThere ? faults : [...faults, `${file} has no test « ${name} »`];
 }
 
@@ -289,6 +301,11 @@ export async function catalogueIssues(ref, catalogue, tests, required) {
     ids.set(t.id, t);
   }
   for (const t of [...catalogue.traps, ...catalogue.chain]) for (const fault of fixFaults(t)) at(t.id, fault);
+  // An error corrected without a case: which one, why no case can hold it, and the test that does.
+  for (const e of catalogue.withoutCase) {
+    const faults = [...(e.error?.trim().length > 20 && e.why?.trim().length > 20 ? [] : ["says which error it was, and why no case holds it"]), ...heldFaults(e)];
+    for (const fault of faults) at(`without a case, ${e.by}`, fault);
+  }
   for (const t of catalogue.traps) {
     if (t.broken) {
       at(t.id, t.broken);
@@ -321,6 +338,7 @@ export async function catalogueIssues(ref, catalogue, tests, required) {
         const found = document.querySelectorAll(t.subject.selector).length;
         if (found !== t.subject.count) at(t.id, `${t.subject.selector} matches ${found} element(s) in ${s}, expected ${t.subject.count}`);
       } else if (!t.absence) at(t.id, "needs a subject or an absence");
+      else if (!t.ref) for (const fault of absenceFaults(t.absence, [[s, document]], [[s, readFileSync(join(dir, "dom.html"), "utf8")]])) at(t.id, fault);
       for (const f of t.forbids ?? []) if (f.selector && !document.querySelector(f.selector)) at(t.id, `${f.selector} matches nothing in ${s}`);
       for (const e of t.evidence ?? []) if (!existsSync(join(dir, e))) at(t.id, `evidence ${e} is not in the capture of ${s}`);
     }
