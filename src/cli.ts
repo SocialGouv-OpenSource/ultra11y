@@ -3746,8 +3746,8 @@ const humanRefusal = (code: string, detail: string, lang: Lang): string => {
       : `this session announces itself as an agent's (variable ${detail}), and nobody decides in an auditor's place. The auditor runs this command themselves, in their own terminal`;
   if (code === "auditor")
     return fr
-      ? "`auditor.name` est vide. L'auditeur donne son nom : il n'est jamais deviné"
-      : "`auditor.name` is empty. The auditor gives their name: it is never guessed";
+      ? "`auditor.name` est vide ou ne contient aucune lettre. L'auditeur donne son nom : il n'est jamais deviné"
+      : "`auditor.name` is empty or holds no letter. The auditor gives their name: it is never guessed";
   if (code === "manifest")
     return fr
       ? "la liste n'est plus celle de cet audit : l'audit, ses captures ou les sources ont changé depuis qu'elle a été écrite. Reprenez avec `verify --review --in <audit>` : les réponses dont les captures, la proposition et les preuves n'ont pas changé sont reprises"
@@ -3821,7 +3821,8 @@ function applyHumanReviewFile(p: ParsedArgs, file: HumanReviewFile, lang: Lang):
 
 /** Verdicts a file gives as a person's, in a session an agent announces: none of them is taken. */
 function refuseAgentAsHuman(adj: AdjudicationFile, lang: Lang, json: boolean): boolean {
-  const ids = adj.items.filter((it) => it.decidedBy === "human" && it.verdict !== null).map((it) => it.criteriaId);
+  const signed = (x: { decidedBy?: unknown } | null | undefined): boolean => x?.decidedBy === "human";
+  const ids = adj.items.filter((it) => (signed(it) && it.verdict !== null) || Object.values(it.pages ?? {}).some(signed)).map((it) => it.criteriaId);
   const agent = ids.length ? agentSession() : undefined;
   if (!agent) return false;
   if (json) console.log(JSON.stringify({ ok: false, refused: "agent", detail: agent, criteria: ids }, null, 2));

@@ -34,7 +34,7 @@ import type {
 import { SCHEMA_VERSION, isAdjudicated } from "./types.js";
 import { discover } from "./discover.js";
 import { setAsideFiles } from "./duplicates.js";
-import { readText, realFile, repoRelative } from "./util.js";
+import { isPersonName, readText, realFile, repoRelative } from "./util.js";
 import { parseSource } from "./parse/source.js";
 import { isPdfPath, loadPdfDoc } from "./documents.js";
 import { runVeraPdf } from "./verapdf.js";
@@ -195,6 +195,10 @@ export interface PageVerdict extends VerdictSupport {
    *  (a journey state where the error is not displayed). Only on a page C or NA, which is then
    *  gated on this page's own evidence like any other. */
   notShownHere?: string[];
+  /** Who ruled this page, when it is not whoever ruled the item: a replayed ledger entry holds what
+   *  several rulings said, each of its own pages. */
+  decidedBy?: "agent" | "human";
+  auditor?: Auditor;
 }
 
 /** A page outcome's findings as the fold gates them (#197): object entries naming a file. Read
@@ -260,6 +264,9 @@ export interface AdjudicationItem extends VerdictSupport {
    *  the brief to say which of the criterion's numbered tests the evidence TOUCHES — never to
    *  say which it does not. Derived, so `hydrateAdjudication` restores it with the evidence. */
   markup?: string[];
+  /** The pages this ruling, or the ones a ledger entry gathers, were limited to (`limitedPages`). Written
+   *  by the fold and by a replay: once every page is settled, the criterion closes. */
+  scope?: string[];
   verdict: CriterionVerdict; // the agent fills this
   justification: string; // REQUIRED for C and NA
   reason: string | null; // REQUIRED for a still-`manual` verdict ("needs-rendered-dom" | "undecidable")
@@ -448,12 +455,12 @@ export function scopedPageFilter(scope: AdjudicationScope | undefined): ((pageId
 /** The pages an adjudication is limited to, with their states, when there are others it was not shown.
  *
  *  Such a file answers for those pages and for no other (RGAA asks most of its questions of EACH
- *  page): its C or NA is kept as the outcome of each of them. `undefined` when it answers for the
- *  whole audit: no page list, a list that leaves nothing out, or the review of a change, which names
- *  what the change reaches. */
-export function limitedPages(audit: AuditResult, scope: AdjudicationScope | undefined): Set<string> | undefined {
-  if (!scope?.pages || scope.diff) return undefined;
-  const listed = scopedPageFilter(scope)!;
+ *  page): its C or NA is kept as the outcome of each of them. A page list limits it, and so does the
+ *  change under review, which showed the pages it reaches: with both, the pages that are in both.
+ *  `undefined` when it answers for the whole audit: nothing limits it, or nothing is left out. */
+export function limitedPages(audit: AuditResult, scope: AdjudicationScope | undefined, cwd?: string): Set<string> | undefined {
+  const listed = scopedPageFilter(scope?.diff && !scope.affectedPages ? resolveAdjudicationScope(audit, scope, cwd) : scope);
+  if (!listed) return undefined;
   const pages = pagesOf(audit).filter((p) => p.basis !== "not-audited");
   const answersFor = (p: PageScope): boolean => listed(p.id) || (p.parent !== undefined && listed(p.parent));
   if (!pages.length || (pages.every(answersFor) && uncollectedPages(audit).every(listed))) return undefined;
@@ -1792,7 +1799,7 @@ export function applyAdjudication(
   // only an item carrying a `pages` map ever asks for it.
   let auditPageCache: Map<string, PageScope> | undefined;
   const auditPageScopes = (): Map<string, PageScope> => (auditPageCache ??= new Map(pagesOf(audit).map((p) => [p.id, p])));
-  const limited = limitedPages(audit, scoped);
+  const limited = limitedPages(audit, scoped, opts.cwd);
   /** The criteria whose C or NA was shared out between the pages this file is limited to. */
   const shared = new Map<string, "C" | "NA">();
   /** Did the engine's own per-page census (`scope.pageSubjects`, read from the page's capture)
@@ -1870,7 +1877,7 @@ export function applyAdjudication(
       verdict,
       page,
       citations: Array.isArray(from.citations) ? from.citations : [],
-      decidedBy: it.decidedBy,
+      decidedBy: from.decidedBy ?? it.decidedBy,
       harvested: subjectPages(it),
       hoverOnly: it.evidence.filter(isHoverOnlyControl).flatMap((e) => [`${e.file}:${e.line}`, ...(e.alsoAt ?? [])]),
       failing,
@@ -1887,6 +1894,8 @@ export function applyAdjudication(
     // item is surplus — so the gate crashed on `undefined.length` instead of refusing. The blame
     // above IS the refusal; there is nothing left to validate.
     if (!open.has(it.criteriaId)) continue;
+    // Said on the item itself, for the ledger and for whoever records it after this.
+    if (limited) it.scope = [...limited].sort();
     // WHO RULED is part of the claim. Absent reads as the agent (every worklist is written so);
     // "human" must name its auditor — an anonymous human verdict is no more checkable than an
     // AI one, and would be published as an auditor's. Nothing else may be claimed here: the
@@ -1895,7 +1904,10 @@ export function applyAdjudication(
     if (by !== undefined && by !== "agent" && by !== "human") {
       blame(it.criteriaId, `criterion ${it.criteriaId}: decidedBy must be "agent" or "human" (got ${JSON.stringify(by)})`);
     } else if (by === "human" && !auditorOf(it)) {
-      blame(it.criteriaId, `criterion ${it.criteriaId}: a decidedBy "human" verdict must name its auditor — auditor: { name, organisation? }`);
+      blame(
+        it.criteriaId,
+        `criterion ${it.criteriaId}: a decidedBy "human" verdict must name its auditor — auditor: { name, organisation? }, a name with at least one letter`,
+      );
     }
     const v = it.verdict;
     if (v === null) {
@@ -2018,7 +2030,7 @@ export function applyAdjudication(
       if (!packMode)
         blame(
           it.criteriaId,
-          `criterion ${it.criteriaId}: a ${v} answers for every page of the audit, and this worklist is limited to ${[...limited].sort().join(", ")} — rule it on a worklist that covers them all, or record "manual" ("${adj.standard}" keeps no outcome page by page)`,
+          `criterion ${it.criteriaId}: a ${v} answers for every page of the audit, and this worklist is limited to ${[...limited].sort().join(", ") || "what the change touches, and no page"} — rule it on a worklist that covers them all, or record "manual" ("${adj.standard}" keeps no outcome page by page)`,
         );
       else if (typeof named === "object" && !Array.isArray(named)) {
         shared.set(it.criteriaId, v);
@@ -2084,7 +2096,15 @@ export function applyAdjudication(
             blame(it.criteriaId, `${subject}: a page outcome is an object { verdict, justification, citations?, findings? }`);
             continue;
           }
-          const pv = rawPv as { verdict?: unknown; justification?: unknown; citations?: unknown; findings?: unknown };
+          const pv = rawPv as { verdict?: unknown; justification?: unknown; citations?: unknown; findings?: unknown; decidedBy?: unknown; auditor?: unknown };
+          if (pv.decidedBy !== undefined && pv.decidedBy !== "agent" && !(pv.decidedBy === "human" && auditorOf(pv))) {
+            blame(it.criteriaId, `${subject}: decidedBy must be "agent", or "human" with its auditor — auditor: { name, organisation? }`);
+            continue;
+          }
+          /** Ruled over some of the pages, now or when the ledger recorded it, by somebody who says what
+           *  they observed beyond what was collected. */
+          const apart = shared.has(it.criteriaId) || isApart(it);
+          const observed = apart && humanlySupported({ ...it, ...recordedSupport(pv), ...(pv.decidedBy ? { decidedBy: pv.decidedBy } : {}) });
           // NO PER-PAGE "manual": a page the agent cannot decide is left OUT of the map.
           const pageV = normalizeVerdict(pv.verdict);
           if (pageV !== "C" && pageV !== "NC" && pageV !== "NA") {
@@ -2182,7 +2202,7 @@ export function applyAdjudication(
                 it.criteriaId,
                 `${subject}: a C verdict needs the COMPLETE evidence set, and this criterion's harvest was capped at ${it.evidence.length} of ${it.population?.classes ?? "?"} content classes — leave the page out of the map, or rule "NC" if what you did see fails`,
               );
-            if (pageV === "C" && pageEvidence.length === 0 && !(shared.has(it.criteriaId) && humanlySupported(it)))
+            if (pageV === "C" && pageEvidence.length === 0 && !observed)
               blame(
                 it.criteriaId,
                 `${subject}: a C verdict needs this page's own evidence to cite, and none of this criterion's evidence was harvested from page ${pageId} — leave the page out of the map; "NA" only if the page provably contains nothing the criterion is about`,
@@ -2199,13 +2219,13 @@ export function applyAdjudication(
             // citation (on-page, then literally re-read from the file). Or the engine proved it
             // already: its per-page subject census (`scope.pageSubjects`, read from that capture)
             // holds none of the criterion's subjects. An NA with neither rests on nothing.
-            const searched = shared.has(it.criteriaId) && (it.evidence.length === 0 || humanlySupported(it));
+            const searched = observed || (apart && it.evidence.length === 0);
             if (pageV === "NA" && pageEvidence.length === 0 && pageCites.length === 0 && !searched && !subjectAbsentOnPage(it.criteriaId, pageId))
               blame(
                 it.criteriaId,
                 `${subject}: a NA verdict on a page that carries none of this criterion's evidence must still ground the absence — cite this page's own capture where you searched for the subject (file ".ultra11y/pages/${pageId}/dom.html", with the line and snippet of the element you inspected, e.g. its <main>), or leave the page out of the map`,
               );
-            if (pageEvidence.length > 0 && pageCites.length === 0 && !(shared.has(it.criteriaId) && humanlySupported(it)))
+            if (pageEvidence.length > 0 && pageCites.length === 0 && !observed)
               blame(
                 it.criteriaId,
                 pageV === "C"
@@ -2431,7 +2451,7 @@ export function applyAdjudication(
           // #231: the pages it could settle, each re-gated above; the run-wide row stays open.
           ...recordedPages(it),
           ...refusedFor(it.criteriaId),
-          ...onlyThere,
+          ...(isApart(it) ? { scope: it.scope } : {}),
         });
         continue;
       }
@@ -2483,7 +2503,12 @@ export function applyAdjudication(
     if (audit.packAdjudication?.standard === adj.standard) {
       for (const c of audit.packAdjudication.criteria) carried.set(c.id, c);
     }
-    for (const c of decided) carried.set(c.id, limited ? wholeOnceCovered(besideOthers(c, carried.get(c.id), limited)) : withEarlier(c, carried.get(c.id)));
+    for (const c of decided) {
+      const before = carried.get(c.id);
+      if (limited) carried.set(c.id, wholeOnceCovered(besideOthers(c, before, limited)));
+      // Replayed, the rulings of one page after another close the criterion as they did when they were made.
+      else carried.set(c.id, c.scope ? wholeOnceCovered(withEarlier(c, before)) : withEarlier(c, before));
+    }
     next.packAdjudication = { standard: adj.standard, criteria: [...carried.values()] };
     // The agent's findings still join the flat list so grounding, `check` and the reports can
     // resolve them — but they never touch a WCAG criterion's status.
@@ -2710,6 +2735,9 @@ function withEarlier(c: PackCriterionAdjudication, before: PackCriterionAdjudica
   return earlier.length ? { ...c, earlier } : c;
 }
 
+/** Was this item ruled over some of the pages only? */
+const isApart = (it: AdjudicationItem): boolean => Array.isArray(it.scope) && it.scope.length > 0 && it.scope.every((p) => typeof p === "string");
+
 type Ruler = Pick<PackCriterionAdjudication, "decidedBy" | "auditor">;
 const isSameRuler = (a: Ruler, b: Ruler): boolean =>
   a.decidedBy === b.decidedBy && a.auditor?.name === b.auditor?.name && a.auditor?.organisation === b.auditor?.organisation;
@@ -2793,8 +2821,8 @@ function citesRecord(cs: readonly (Evidence | string)[]): { citations?: Criterio
 /** The named auditor of a human verdict, trimmed — undefined when there is no usable name. */
 export function auditorOf(it: { auditor?: unknown }): Auditor | undefined {
   const a = it.auditor as { name?: unknown; organisation?: unknown } | undefined;
-  const name = typeof a?.name === "string" ? a.name.trim() : "";
-  if (!name) return undefined;
+  if (!isPersonName(a?.name)) return undefined;
+  const name = a.name.trim();
   const organisation = typeof a?.organisation === "string" ? a.organisation.trim() : "";
   return { name, ...(organisation ? { organisation } : {}) };
 }
@@ -2830,8 +2858,10 @@ function recordedPages(it: AdjudicationItem): { pages?: Record<string, PackPageA
     const fs = status === "NC" ? gatedPageFindings(pv.findings).map((f) => agentFinding(it.criteriaId, f)) : [];
     const justification = pageJustification(pv.justification);
     const notShownHere = status === "NC" ? [] : pageNotShown(pv);
+    const who = pv.decidedBy ? ruledBy({ ...it, decidedBy: pv.decidedBy, auditor: pv.auditor }) : undefined;
     out[pageId] = {
       status,
+      ...(who && !isSameRuler(who, ruledBy(it)) ? who : {}),
       ...(justification ? { justification } : {}),
       ...(status === "NC" ? (fs.length ? { findings: fs } : {}) : { ...citesRecord(Array.isArray(pv.citations) ? pv.citations : []), ...recordedSupport(pv) }),
       ...(notShownHere.length ? { notShownHere } : {}),

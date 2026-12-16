@@ -763,6 +763,41 @@ describe("evidence whose anchor did not move, under another context", () => {
     expect(replayed(f, ledger).fresh).toContain("8.6");
   });
 
+  // The heading of an invoice names that invoice: its number is what the title is judged against.
+  it.each([
+    ["an invoice number", "Invoice 123", "Invoice 456"],
+    ["a number with a sign", "Dossier n° 2042", "Dossier n° 2043"],
+    ["a year", "Annual report 2024", "Annual report 2025"],
+    ["a chapter", "Chapter 3: refunds", "Chapter 4: refunds"],
+    ["an article of law", "Article L123-4", "Article L123-5"],
+    ["a reference that looks like a generated one", "Order AB-1001", "Order AB-1002"],
+    ["a version", "Release 2.1", "Release 3.0"],
+    ["a model", "Repair an iPhone 5s", "Repair an iPhone 6s"],
+    ["a quantity named before a lower-case word", "Form 12 for residents", "Form 13 for residents"],
+  ])("reopens a title ruled beside %s that is now another", (_label, before, after) => {
+    const f = page("title-number.html", body(before));
+    const ledger = recorded(f);
+    expect(replayed(f, ledger).fresh).toContain("8.6");
+    writeFileSync(f, body(after));
+    expect(replayed(f, ledger).stale).toContain("8.6");
+  });
+
+  it.each([
+    ["a time", "Departures at 10:05", "Departures at 11h20"],
+    ["a date in words", "News of 5 January 2026", "News of 17 January 2027"],
+    ["a date in French", "Menu du 5 août 2026", "Menu du 12 août 2026"],
+    ["a date in figures", "Menu 05/01/2026", "Menu 17/03/2026"],
+    ["a count of what is listed", "Vos messages : 3 nouveaux messages", "Vos messages : 12 nouveaux messages"],
+    ["a counter between brackets", "Inbox (3)", "Inbox (12)"],
+    ["a duration", "Read in 4 min", "Read in 12 min"],
+    ["a generated identifier", "Session 3f2b8c1e-7a4d-4c1b-9e55-0a1b2c3d4e5f", "Session 9a7b8c1e-7a4d-4c1b-9e55-0a1b2c3d4e6a"],
+  ])("holds when only %s moved", (_label, before, after) => {
+    const f = page("title-volatile.html", body(before));
+    const ledger = recorded(f);
+    writeFileSync(f, body(after));
+    expect(replayed(f, ledger).fresh).toContain("8.6");
+  });
+
   it("puts a conformity recorded without its context back to review, and still reads the rest of an old ledger", () => {
     const f = page("title-legacy.html", body("Home"));
     const now = recorded(f);

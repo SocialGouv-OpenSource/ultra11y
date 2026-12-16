@@ -7,6 +7,13 @@ export function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/** Does this name somebody? A person's name holds a letter, in any script: « - », « ? » and « 42 » name
+ *  nobody, and a verdict signed with one is nobody's. The one answer for every place that takes, replays,
+ *  counts or reads back an auditor's name. */
+export function isPersonName(name: unknown): name is string {
+  return typeof name === "string" && /\p{L}/u.test(name);
+}
+
 /** Today as YYYY-MM-DD (local-agnostic, ISO date). */
 export function today(): string {
   return new Date().toISOString().slice(0, 10);

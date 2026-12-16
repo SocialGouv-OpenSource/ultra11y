@@ -26,7 +26,7 @@ import { main } from "../src/cli.js";
 import { buildCollection, outdatedPages, recheckCollection, requiredEvidence } from "../src/collection.js";
 import { JOURNEYS_DIR } from "../src/journey.js";
 import { recordHumanVerdicts } from "../src/human-review.js";
-import { entriesFrom, mergeLedger, replayLedger } from "../src/ledger.js";
+import { type VerdictLedger, entriesFrom, mergeLedger, replayLedger } from "../src/ledger.js";
 import { attributePages, derivePages, pageView, pagesOf } from "../src/pages.js";
 import { renderPackReport } from "../src/report.js";
 import { PAGES_DIR, type Snapshot } from "../src/snapshot.js";
@@ -663,6 +663,11 @@ describe("no entry point lets one through", () => {
       return applyAdjudication(audit, rp.adj, { cwd: root, residualReasons: rp.residualReasons });
     };
     expect(statusOf(replay().audit, "7.5")).toBe("C");
+    // A person's verdict that names nobody is refused, and never handed to the agent.
+    Object.assign(entries[0]!, { decidedBy: "human", auditor: { name: "-" } });
+    expect(replay().rejectedCriteria).toEqual(["7.5"]);
+    Object.assign(entries[0]!, { auditor: { name: "李" } });
+    expect(replay().rejectedCriteria).toEqual([]);
     rmSync(join(root, PAGES_DIR, CLICKED, "manifest.json"));
     expect(replay().rejectedCriteria).toEqual(["7.5"]);
   });
@@ -732,6 +737,40 @@ describe("an adjudication limited to some pages answers for those pages", () => 
     expect(unsupportedVerdicts(r.audit, "rgaa", root).size).toBe(0);
   });
 
+  /** The review of a change to what `ventes` is made of, by itself or limited further. */
+  const changed = (audit: AuditResult, over: { pages?: string[] } = {}) => {
+    const scope = resolveAdjudicationScope(audit, { ...over, criteria: ["10.12"], diff: { since: "main", changed: ["src/ventes.html"] } }, root);
+    const item = buildAdjudicationWorklist(audit, { standard: "rgaa", cwd: root, ...scope }).find((i) => i.criteriaId === "10.12")!;
+    const adj = { ...file([{ ...clears(item, REST), ...HUMAN }]), scope };
+    const r = applyAdjudication(audit, adj, { cwd: root });
+    recordHumanVerdicts(audit, r.audit, adj, new Set(["10.12"].filter((id) => !r.rejectedCriteria.includes(id))), { cwd: root });
+    return { ...r, scope };
+  };
+  it.each([
+    ["limited to a page as well", { pages: [REST] }],
+    ["by itself", {}],
+    ["limited to every page, when it reaches one", { pages: [REST, "aide"] }],
+  ])("the review of a change %s answers for the pages it was shown", (_label, over) => {
+    const audit = two({});
+    audit.scope.pages!.find((p) => p.id === REST)!.sources = ["src/ventes.html"];
+    const r = changed(audit, over);
+    expect(r.scope.affectedPages).toEqual([REST]);
+    expect(r.rejectedCriteria, r.issues.join("\n")).toEqual([]);
+    expect(statuses(r.audit)).toEqual({ [REST]: "C", aide: "manual" });
+    expect(statusOf(r.audit, "10.12")).toBe("manual");
+    expect(Object.keys(r.audit.humanReview!.records.at(-1)!.on)).toEqual([REST]);
+  });
+
+  it("the review of a change that reaches every page answers for the whole audit", () => {
+    const audit = two({});
+    for (const p of audit.scope.pages!) p.sources = ["src/ventes.html"];
+    const r = changed(audit);
+    expect(r.rejectedCriteria, r.issues.join("\n")).toEqual([]);
+    expect(statuses(r.audit)).toEqual({ [REST]: "C", aide: "C" });
+    expect(statusOf(r.audit, "10.12")).toBe("C");
+    expect(Object.keys(r.audit.humanReview!.records.at(-1)!.on).sort()).toEqual(["aide", "sources", REST]);
+  });
+
   it("a page cited through an element like it has its own outcome, and one with nothing of it is not applicable", () => {
     const audit = two({});
     writeSnapshot(
@@ -781,6 +820,149 @@ describe("an adjudication limited to some pages answers for those pages", () => 
     expect(r.rejectedCriteria, r.issues.join("\n")).toEqual([]);
     expect(statusOf(r.audit, "10.12")).toBe("NC");
     expect(statuses(r.audit)).toEqual({ [REST]: "C", aide: "NC" });
+  });
+
+  describe("and the ledger keeps them all", () => {
+    /** Rule, record as the CLI does, and write the ledger down. */
+    const record = (ledger: VerdictLedger | undefined, audit: AuditResult, pages: string[] | undefined, item: AdjudicationItem) => {
+      const adj = { ...file([item]), ...(pages ? { scope: { pages } } : {}) };
+      const r = applyAdjudication(audit, adj, { cwd: root });
+      expect(r.rejectedCriteria, r.issues.join("\n")).toEqual([]);
+      const fresh = entriesFrom(adj, new Set([item.criteriaId]), "2026-01-01", root, pagesOf(audit));
+      return { audit: r.audit, ledger: JSON.parse(JSON.stringify(mergeLedger(ledger, "rgaa", fresh))) as VerdictLedger };
+    };
+    const replay = (ledger: VerdictLedger, audit = auditCaptures(root)) => {
+      const rp = replayLedger(audit, ledger, { cwd: root, standard: "rgaa" });
+      const r = applyAdjudication(audit, rp.adj, { cwd: root, residualReasons: rp.residualReasons, withdrawn: rp.withdrawn, reopen: rp.reopen });
+      expect(r.rejectedCriteria, r.issues.join("\n")).toEqual([]);
+      return { ...rp, audit: r.audit };
+    };
+    const titled = (name: string, text = "Les ventes") => DOM.replace("<title>Ventes", `<title>${name}`).replace("Les ventes", text);
+    const cite = (it: AdjudicationItem, page: string): AdjudicationItem => {
+      const at = it.evidence.find((e) => e.file.includes(`/${page}/`))!;
+      return { ...it, verdict: "C", justification: `The title names ${page}.`, citations: [{ ...at, tests: it.testIds }] };
+    };
+    const titles = () => {
+      writeSnapshot(root, wholeCapture(REST, titled("Ventes")));
+      writeSnapshot(root, wholeCapture("aide", titled("Aide")));
+      return auditCaptures(root);
+    };
+
+    it.each([
+      ["10.12", () => two({}), (it: AdjudicationItem, page: string) => clears(it, page)],
+      ["8.6", titles, cite],
+    ] as const)("%s ruled page after page replays as it was ruled, with who ruled each", (id, made, rule) => {
+      const audit = made();
+      const one = record(undefined, audit, [REST], rule(on(audit, [REST], id), REST));
+      expect(statuses(replay(one.ledger).audit, id)).toEqual({ [REST]: "C", aide: "manual" });
+      expect(statusOf(replay(one.ledger).audit, id)).toBe("manual");
+
+      const both = record(one.ledger, one.audit, ["aide"], { ...rule(on(one.audit, ["aide"], id), "aide"), ...HUMAN });
+      expect(statusOf(both.audit, id)).toBe("C");
+      const r = replay(both.ledger);
+      expect(r.stale).toEqual([]);
+      expect(r.stalePages).toEqual([]);
+      expect(statuses(r.audit, id)).toEqual({ [REST]: "C", aide: "C" });
+      expect(statusOf(r.audit, id)).toBe("C");
+      // As live: a model's page is not the auditor's, nor the other way round.
+      expect(entryOf(r.audit, id).decidedBy).toBe(entryOf(both.audit, id).decidedBy);
+      expect(cells(r.audit, id)).toMatchObject({ [REST]: { decidedBy: "agent" }, aide: { decidedBy: "human", auditor: HUMAN.auditor } });
+    });
+
+    it("the latest verdict on a page wins, and takes nothing from the others", () => {
+      const audit = titles();
+      const one = record(undefined, audit, [REST], cite(on(audit, [REST], "8.6"), REST));
+      const both = record(one.ledger, one.audit, ["aide"], cite(on(one.audit, ["aide"], "8.6"), "aide"));
+      const again = record(both.ledger, audit, [REST], { ...cite(on(audit, [REST], "8.6"), REST), justification: "Read again." });
+      const pages = again.ledger.entries.find((e) => e.criteriaId === "8.6")!.pages!;
+      expect(pages[REST]!.justification).toBe("Read again.");
+      expect(pages.aide!.justification).toBe("The title names aide.");
+      expect(statusOf(replay(again.ledger).audit, "8.6")).toBe("C");
+      // An abstention on a page takes back what was said of it, and of it alone.
+      const open = record(both.ledger, audit, ["aide"], {
+        ...on(audit, ["aide"], "8.6"),
+        verdict: "manual",
+        reason: "undecidable",
+        justification: "Not sure any more.",
+        findings: [],
+      });
+      expect(statuses(replay(open.ledger).audit, "8.6")).toEqual({ [REST]: "C", aide: "manual" });
+    });
+
+    it("who ruled a page is held like who ruled the criterion", () => {
+      const audit = titles();
+      const one = record(undefined, audit, [REST], cite(on(audit, [REST], "8.6"), REST));
+      one.ledger.entries[0]!.pages![REST]!.decidedBy = "human";
+      const rp = replayLedger(audit, one.ledger, { cwd: root, standard: "rgaa" });
+      expect(applyAdjudication(audit, rp.adj, { cwd: root }).issues.join()).toContain('page ventes: decidedBy must be "agent", or "human" with its auditor');
+    });
+
+    it("a page ruled on what its auditor observed beyond the captures replays with it", () => {
+      // The probe of 10.12 ran out of time on `aide`: only a person's own observation settles it there.
+      const audit = two();
+      const one = record(undefined, audit, [REST], clears(on(audit, [REST]), REST));
+      const both = record(one.ledger, one.audit, ["aide"], {
+        ...clears(on(one.audit, ["aide"]), "aide"),
+        ...HUMAN,
+        complementaryEvidence: "Spacing raised by hand in the browser.",
+      });
+      const r = replay(both.ledger);
+      expect(statuses(r.audit)).toEqual({ [REST]: "C", aide: "C" });
+      // What a person observed on one page says nothing for the model's verdict on the criterion, live or replayed.
+      expect([both.audit, r.audit].map((a) => statusOf(a, "10.12"))).toEqual(["manual", "manual"]);
+      // Then the model's page again: the auditor's observation stays theirs.
+      const third = record(both.ledger, one.audit, [REST], clears(on(audit, [REST]), REST));
+      expect(cells(replay(third.ledger).audit)).toMatchObject({ [REST]: { decidedBy: "agent" }, aide: { decidedBy: "human", auditor: HUMAN.auditor } });
+      expect(statuses(replay(third.ledger).audit)).toEqual({ [REST]: "C", aide: "C" });
+    });
+
+    it("a page that changed is asked again, and the other stands", () => {
+      const audit = titles();
+      const one = record(undefined, audit, [REST], cite(on(audit, [REST], "8.6"), REST));
+      const both = record(one.ledger, one.audit, ["aide"], cite(on(one.audit, ["aide"], "8.6"), "aide"));
+      writeSnapshot(root, wholeCapture("aide", titled("Aide et contact")));
+      const r = replay(both.ledger);
+      expect(r.stalePages).toEqual([{ criterion: "8.6", page: "aide" }]);
+      expect(statuses(r.audit, "8.6")).toEqual({ [REST]: "C", aide: "manual" });
+      expect(statusOf(r.audit, "8.6")).toBe("manual");
+      writeSnapshot(root, wholeCapture(REST, titled("Accueil")));
+      expect(replay(both.ledger).stale).toContain("8.6");
+    });
+
+    it("a verdict on the whole audit stands beside a page ruled again, and gives way to a failure found there", () => {
+      const audit = titles();
+      const all = record(undefined, audit, undefined, {
+        ...cite(itemOf(audit, "8.6"), REST),
+        citations: [REST, "aide"].map((p) => cite(itemOf(audit, "8.6"), p).citations![0]!),
+      });
+      const again = record(all.ledger, audit, ["aide"], cite(on(audit, ["aide"], "8.6"), "aide"));
+      expect(statusOf(replay(again.ledger).audit, "8.6")).toBe("C");
+      // The page that was ruled again holds by itself when the rest has changed.
+      writeSnapshot(root, wholeCapture(REST, titled("Accueil")));
+      const later = replay(again.ledger);
+      expect(statuses(later.audit, "8.6")).toEqual({ [REST]: "manual", aide: "C" });
+      writeSnapshot(root, wholeCapture(REST, titled("Ventes")));
+
+      const it = on(audit, ["aide"], "8.6");
+      const { file: f, line, selector, snippet } = cite(it, "aide").citations![0] as Evidence;
+      const failed = record(all.ledger, audit, ["aide"], {
+        ...it,
+        verdict: "NC",
+        justification: "Wrong.",
+        findings: [{ file: f, line, selector, snippet, message: "Names another page.", normativeRef: "8.6.1" }],
+      });
+      expect(statusOf(replay(failed.ledger).audit, "8.6")).toBe("NC");
+      // A C on another page does not take the failure back.
+      const beside = record(failed.ledger, audit, [REST], cite(on(audit, [REST], "8.6"), REST));
+      expect(beside.ledger.entries.find((e) => e.criteriaId === "8.6")).toMatchObject({ verdict: "NC", pages: { [REST]: { status: "C" } } });
+      expect(statuses(replay(beside.ledger).audit, "8.6").aide).toBe("NC");
+      // A C on the page that failed does, as it does live.
+      const mended = record(beside.ledger, audit, ["aide"], cite(on(audit, ["aide"], "8.6"), "aide"));
+      expect(mended.ledger.entries.find((e) => e.criteriaId === "8.6")).toMatchObject({
+        verdict: "manual",
+        pages: { [REST]: { status: "C" }, aide: { status: "C" } },
+      });
+    });
   });
 
   it("the WCAG core, which keeps no outcome page by page, takes no C from a limited worklist", () => {

@@ -28,6 +28,7 @@ import { createHash } from "node:crypto";
 import { findingId } from "./baseline.js";
 import { collectionIdentity, uncollectedPages } from "./collection.js";
 import { pagesOf } from "./pages.js";
+import { isPersonName } from "./util.js";
 import { PAGES_DIR } from "./snapshot.js";
 import { type FinalVerdict, finalVerdicts } from "./standards/derive.js";
 import { CORE_KEY, loadPack } from "./standards/registry.js";
@@ -105,7 +106,7 @@ function layerOf(audit: AuditResult, review: HumanReview): Layer {
   for (const [order, record] of review.records.entries()) {
     const session = sessions.get(record.session);
     // An unnamed decision is nobody's, whatever the file says.
-    if (!session?.auditor?.name?.trim()) continue;
+    if (!session || !isPersonName(session.auditor?.name)) continue;
     const places = by.get(record.criterion) ?? new Map<string, Governing>();
     by.set(record.criterion, places);
     for (const [place, then] of Object.entries(record.on)) {

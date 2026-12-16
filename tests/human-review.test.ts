@@ -296,10 +296,19 @@ describe("what cannot be taken as a person's answer", () => {
     const agent = review(audit, root, answered, { env: { CLAUDECODE: "1" } });
     expect(agent).toMatchObject({ refused: { code: "agent", detail: "CLAUDECODE" } });
     expect(agent.audit.humanReview).toBeUndefined();
-    expect(review(audit, root, answered, { auditor: { name: " ", organisation: "Example Audits" } })).toMatchObject({ refused: { code: "auditor" } });
+    for (const name of [" ", "-", "?", "42"])
+      expect(review(audit, root, answered, { auditor: { name, organisation: "Example Audits" } })).toMatchObject({ refused: { code: "auditor" } });
     expect(agentSession({})).toBeUndefined();
     expect(agentSession({ AGENT: "0", USER: "someone" })).toBeUndefined();
     expect(agentSession({ CODEX_SANDBOX: "seatbelt" })).toBe("CODEX_SANDBOX");
+  });
+
+  it("counts for nobody once the session it was given in names nobody", () => {
+    const { audit: r } = review(audit, root, answered);
+    expect(rowOf(r, "8.6").human).toBeDefined();
+    const unnamed = structuredClone(r);
+    unnamed.humanReview!.sessions[0]!.auditor.name = "-";
+    expect(rowOf(unnamed, "8.6").human).toBeUndefined();
   });
 
   it("is never filled in, nor taken from a model's words", () => {
@@ -595,6 +604,34 @@ describe("a review limited to some pages", () => {
       scope: { criteria: ["8.6"], pages: ["contact"] },
     });
     expect(r.issues[0]!.why.join()).toContain(`this review is not about ${CLOSED}`);
+  });
+
+  it("refuses a new failure found outside its pages, and keeps the ones that stood there", () => {
+    const on = (file: string) =>
+      review(
+        drafted("contact"),
+        root,
+        () => ({ ...revised, revision: { ...revised.revision, findings: [failure("contact"), { ...failure("accueil"), file }] } }),
+        {
+          scope: { criteria: ["8.6"], pages: ["contact"] },
+        },
+      );
+    for (const file of [".ultra11y/pages/accueil/dom.html", "./.ultra11y/pages/contact/../accueil/dom.html", join(root, ".ultra11y/pages/accueil/dom.html")]) {
+      const r = on(file);
+      expect(r.issues[0]?.why.join(), file).toContain("this review is not about accueil");
+      expect(onPage(r.audit, "accueil", "8.6").status, file).toBe("manual");
+    }
+    const everywhere = review(audit, root, () => ({ ...revised, revision: { ...revised.revision, siteWide: "8.6.1", citations: [at("contact")] } }), {
+      scope: { criteria: ["8.6"], pages: ["contact"] },
+    });
+    expect(everywhere.issues[0]?.why.join()).toContain("`siteWide` speaks of the whole site");
+    expect(on("src/nowhere.html").issues[0]?.why.join()).toContain("src/nowhere.html");
+    // Within its pages the failure is taken, and the one of the home page stays (see above).
+    const here = review(drafted(), root, () => ({ ...revised, revision: { ...revised.revision, findings: [failure("contact")] } }), {
+      scope: { criteria: ["8.6"], pages: ["contact"] },
+    });
+    expect(here.issues).toEqual([]);
+    expect(onPage(here.audit, "accueil", "8.6")).toMatchObject({ status: "NC", decidedBy: "agent" });
   });
 
   it("contests what it was shown, and nothing that stands elsewhere", () => {

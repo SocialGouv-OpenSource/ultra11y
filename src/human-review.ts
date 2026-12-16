@@ -18,6 +18,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { normalize } from "node:path/posix";
 import {
   type AdjudicationFile,
   type AdjudicationItem,
@@ -43,7 +44,7 @@ import { collectionIdentity } from "./collection.js";
 import { groundFinding } from "./grounding.js";
 import { SOURCES_PLACE, capturePage, isReadWhole, reviewFindingId, reviewedPlaces } from "./human-overlay.js";
 import { evidenceFingerprint, portableFile, sameEvidence } from "./ledger.js";
-import { attributePages, derivePages, pageView, pagesOf, samplePages, shownStatus } from "./pages.js";
+import { attributePages, derivePages, fileOnPage, pageView, pagesOf, samplePages, shownStatus } from "./pages.js";
 import { type BuiltReading, type ReadingEntry, type ReadingPlace, buildSecondReading, readingFindingId } from "./second-reading.js";
 import { type FinalVerdict, type StandardId, finalVerdicts, loadPack } from "./standards/index.js";
 import { INITIAL_STATE } from "./collection.js";
@@ -454,6 +455,16 @@ interface ReadContext {
   answersFor: (e: HumanReviewEntry) => string[];
 }
 
+/** Where a finding in this file would fail: its page, or every page that declares it as a source. One that
+ *  no page declares is named by itself. */
+function placesShowing(file: string, audit: AuditResult): string[] {
+  const at = normalize(file.replace(/\\/g, "/"));
+  const page = capturePage(at);
+  if (page !== undefined) return [page];
+  const on = pagesOf(audit).filter((p) => fileOnPage(at, p));
+  return on.length ? on.map((p) => p.id) : [at];
+}
+
 /** One entry's answer, or why it cannot be taken. Nothing of a faulty answer is applied. */
 function readDecision(e: HumanReviewEntry, given: Record<string, unknown>, ctx: ReadContext): { answer?: Answer; issues: string[] } {
   const issues: string[] = [];
@@ -560,6 +571,15 @@ function readDecision(e: HumanReviewEntry, given: Record<string, unknown>, ctx: 
       const words = text(own.justification) || reason;
       if (ctx.words.get(e.criterion)?.has(plain(words))) say("the justification is a model's, word for word: give your own");
       const added = Array.isArray(own.findings) ? own.findings : [];
+      // A failure added here is held to the pages of the review, like everything else it says: one seen
+      // elsewhere belongs to a review of that page. What stood there already is in `standing`.
+      if (limited) {
+        if (own.siteWide) say("`siteWide` speaks of the whole site, and this review is limited to some pages: review the criterion whole");
+        const beyond = new Set(
+          added.flatMap((f) => (typeof f?.file === "string" ? placesShowing(f.file, ctx.audit) : [])).filter((p) => !ctx.answersFor(e).includes(p)),
+        );
+        if (beyond.size) say(`this review is not about ${[...beyond].join(", ")}: a new finding is located on the pages it covers, by their own captures`);
+      }
       if (to === "NC") {
         const kept = standing();
         if (!added.length && !kept.length && !own.siteWide)
@@ -918,7 +938,7 @@ export function recordHumanVerdicts(
     opts.cwd,
   );
   // Limited to some pages, a ruling answers for those, and for the sources where it found something.
-  const limited = limitedPages(before, readAdjudicationScope(adj.scope));
+  const limited = limitedPages(before, readAdjudicationScope(adj.scope), opts.cwd);
   const placesFor = (it: AdjudicationItem): string[] => {
     const pages = pagesOf(after).map((p) => p.id);
     if (!limited) return [...pages, SOURCES_PLACE];
