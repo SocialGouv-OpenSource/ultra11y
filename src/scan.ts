@@ -14,6 +14,7 @@ import type {
   ReflowMeasure,
   StressShot,
   UnsureMeasure,
+  ZoomMeasure,
   DialogObservation,
   TabStop,
   SamplePage,
@@ -77,6 +78,7 @@ export interface RunnerOutput {
   /** What its `color-contrast` failed or could not decide, with axe's values. */
   axeContrast?: AxeContrast[];
   /** `widening`: the outermost boxes wider than the viewport, when the producer looked. */
+  zoom?: ZoomMeasure;
   reflow: ReflowMeasure;
   reflowLost?: ProbeHit[];
   unsure?: UnsureMeasure[];
@@ -172,6 +174,7 @@ function probesOf(out: RunnerOutput): SnapshotProbes {
     ...(out.contextOnFocus?.length ? { contextOnFocus: out.contextOnFocus } : {}),
     ...(out.contextOnInput?.length ? { contextOnInput: out.contextOnInput } : {}),
     ...(out.errorUnassociated?.length ? { errorUnassociated: out.errorUnassociated } : {}),
+    ...(out.zoom ? { zoom: out.zoom } : {}),
     reflow: out.reflow,
     ...(out.reflowLost ? { reflowLost: out.reflowLost } : {}),
     ...(out.unsure ? { unsure: out.unsure } : {}),

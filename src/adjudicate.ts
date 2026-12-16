@@ -2749,6 +2749,7 @@ export const CAPTURE_FILES = [
   "screen-full.png",
   "screen-320.png",
   "screen-spacing.png",
+  "screen-zoom.png",
 ] as const;
 export type CaptureFile = (typeof CAPTURE_FILES)[number];
 
@@ -2768,6 +2769,7 @@ const CAPTURE_FILE_LABEL: Record<Lang, Record<CaptureFile, string>> = {
     "screen-full.png": "la page entière en capture d'écran",
     "screen-320.png": "la page à 320px de large, telle que la sonde de redistribution l'a mesurée",
     "screen-spacing.png": "la page sous l'espacement de texte augmenté, là où il coupe ou recouvre quelque chose",
+    "screen-zoom.png": "la page à 200 %, là où l'agrandissement coupe ou recouvre quelque chose",
   },
   en: {
     "dom.html": "the DOM the browser serialized",
@@ -2784,6 +2786,7 @@ const CAPTURE_FILE_LABEL: Record<Lang, Record<CaptureFile, string>> = {
     "screen-full.png": "the whole page as a screenshot",
     "screen-320.png": "the page at 320px width, as the reflow probe measured it",
     "screen-spacing.png": "the page under the raised text spacing, where it cuts or covers something",
+    "screen-zoom.png": "the page at 200 %, where enlarging it cuts or covers something",
   },
 };
 

@@ -42,6 +42,8 @@ const buttonTest = (p: MsgParams, lang: Lang): string => {
 const STRESSED: Record<string, Record<Lang, string>> = {
   reflow: { fr: "Dans une fenêtre de 320 px de large", en: "In a window 320px wide" },
   vertical: { fr: "Dans une fenêtre de 256 px de haut", en: "In a window 256px high" },
+  "zoom-text": { fr: "Avec le texte agrandi à 200 %", en: "With the text enlarged to 200 %" },
+  "zoom-page": { fr: "Avec la page zoomée à 200 %", en: "With the page zoomed to 200 %" },
   spacing: {
     fr: "Avec l'espacement du texte augmenté (lignes 1,5, paragraphes 2, lettres 0,12, mots 0,16)",
     en: "With the text spacing raised (lines 1.5, paragraphs 2, letters 0.12, words 0.16)",
@@ -1692,11 +1694,11 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
       fr: (p) =>
         `${STRESSED[String(p.stress)]?.fr ?? ""}, ${p.items}${Number(p.more) ? ` et ${p.more} autre(s)` : ""} ${Number(p.more) || String(p.items).includes("», «") ? "sont coupés" : "est coupé"} de ${p.px} px ${
           p.axis === "x" ? "en largeur" : "en hauteur"
-        } par ${p.by} (${p.box} px en ${p.at}, fenêtre de ${p.win} px), et aucun défilement n'y mène.${p.before === "true" ? " Tout y était entièrement visible au rendu normal." : ""}`,
+        } par ${p.by} (${p.box} px en ${p.at}, fenêtre de ${p.win} px), et aucun défilement n'y mène.${p.before === "true" ? " Tout y était entièrement visible au rendu normal." : ""}${p.zoomed ? ` La page zoomée à 200 % (fenêtre de ${p.zoomed} px) ne perd rien.` : ""}`,
       en: (p) =>
         `${STRESSED[String(p.stress)]?.en ?? ""}, ${p.items}${Number(p.more) ? ` and ${p.more} more` : ""} ${Number(p.more) || String(p.items).includes("», «") ? "are" : "is"} cut by ${p.px}px ${
           p.axis === "x" ? "in width" : "in height"
-        } by ${p.by} (${p.box}px at ${p.at}, window ${p.win}px), and no scrolling leads to it.${p.before === "true" ? " All of it was visible in the normal rendering." : ""}`,
+        } by ${p.by} (${p.box}px at ${p.at}, window ${p.win}px), and no scrolling leads to it.${p.before === "true" ? " All of it was visible in the normal rendering." : ""}${p.zoomed ? ` The page zoomed to 200 % (window ${p.zoomed}px) loses nothing.` : ""}`,
     },
     remediation: {
       fr: () =>
@@ -1713,6 +1715,8 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
         const what = `${p.items}${Number(p.more) ? ` et ${p.more} autre(s)` : ""}`;
         if (p.kind === "overhang")
           return `La page défile horizontalement à cause de ${p.items}, sans que du texte ou un contrôle hors tableau de données soit perdu.`;
+        if (p.kind === "one-zoom")
+          return `Avec la page zoomée à 200 % (fenêtre de ${p.win} px), ${what} est coupé par ${p.by}, mais le texte agrandi seul ne perd rien${Number(p.fixed) ? ` ; ${p.fixed} texte(s) en pixels n'ont pas grandi` : ", et il suffit d'une façon d'agrandir"}.`;
         const where = `${p.by}, ${STRESSED[String(p.stress)]?.fr.toLowerCase() ?? ""}`;
         if (p.kind === "vertical") return `Texte vertical plus haut que la fenêtre de ${p.win} px (256px de haut) : ${what}.`;
         if (p.kind === "sideways") return `Il faut faire défiler ${where}, horizontalement pour atteindre ${what}.`;
@@ -1722,6 +1726,8 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
       en: (p) => {
         const what = `${p.items}${Number(p.more) ? ` and ${p.more} more` : ""}`;
         if (p.kind === "overhang") return `The page scrolls sideways because of ${p.items}, with no text or control lost outside a data table.`;
+        if (p.kind === "one-zoom")
+          return `With the page zoomed to 200 % (window ${p.win}px), ${what} is cut by ${p.by}, but the text enlarged alone loses nothing${Number(p.fixed) ? `; ${p.fixed} text(s) in pixels did not grow` : ", and one way to enlarge is enough"}.`;
         const where = `${p.by} ${STRESSED[String(p.stress)]?.en.toLowerCase() ?? ""}`;
         if (p.kind === "vertical") return `Vertical text taller than the ${p.win}px window (256px high): ${what}.`;
         if (p.kind === "sideways") return `${where} has to be scrolled sideways to reach ${what}.`;

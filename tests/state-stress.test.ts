@@ -1,4 +1,4 @@
-// #258, #259 — what the audit makes of a page measured under a stress, browser-free: the losses the probe
+// #258, #259, #267 — what the audit makes of a page measured under a stress, browser-free: the losses the probe
 // named, what it could not settle, and the dialog no state has opened.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,6 +11,7 @@ import { resolveMessage } from "../src/messages.js";
 import { scrollsForNothing } from "../src/probes.js";
 import { toDynamicResult } from "../src/scan.js";
 import type { SnapshotProbes } from "../src/snapshot.js";
+import { derivePackResults } from "../src/standards/derive.js";
 import type { AuditResult } from "../src/types.js";
 import { auditCaptures, wholeCapture, wholeProbes, writeSnapshot } from "./complete-capture.js";
 
@@ -70,6 +71,22 @@ describe("a page that scrolls sideways for what may", () => {
     expect(brief(a, "10.11")).toContain("TO BE JUDGED, the probe cannot: div#m in a window 320px wide has to be scrolled sideways to reach « Fermer »");
     // The evidence is there: whoever looks may rule.
     expect(asked(a, "home").sufficient).toBe(true);
+  });
+});
+
+describe("the page at 200 % (#267)", () => {
+  it("tells the judge what each way of enlarging took away, and what the zoomed page does to what the text loses", () => {
+    const hit = { ...lost, msg: { ...lost.msg, params: { ...params, stress: "zoom-text", zoomed: "640×400" } } };
+    page("home", "<p>x</p>", { reflowZoom: [hit], zoom: { text: { factor: 2, lost: 1, fixed: 3 }, page: { factor: 2, lost: 0, width: 640, height: 400 } } });
+    const a = auditCaptures(root);
+    expect(brief(a, "10.4")).toContain(
+      "text zoom 200% (root font size): 1 loss(es), 3 text(s) in px not enlarged; page zoom 200% (640×400px window): 0 loss(es);",
+    );
+    expect(resolveMessage(a.findings.find((f) => f.ruleId === "dyn-reflow-zoom")!, "fr")).toMatch(
+      /Avec le texte agrandi à 200 %.*La page zoomée à 200 % \(fenêtre de 640×400 px\) ne perd rien\./,
+    );
+    // One way may be enough (RGAA 10.4.1): the pack leaves the criterion to whoever judges.
+    expect(derivePackResults(a, "rgaa").find((r) => r.id === "10.4")!.status).not.toBe("NC");
   });
 });
 

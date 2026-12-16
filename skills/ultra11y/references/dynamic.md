@@ -124,7 +124,7 @@ Les constats fusionnés reçoivent un ruleId `dyn-<engine>`.
 | visibilité du focus | 2.4.7 | Tabuler à travers les éléments focalisables ; signaler tout élément dont le style calculé (outline/box-shadow/border/background) ne change pas au focus |
 | focus non masqué | 2.4.11 | Sur le MÊME parcours de l’anneau de tabulation : échantillonner une grille sur le composant qui a le focus et le signaler quand AUCUN de ses points n’est au premier plan, sous un élément ayant un ancêtre `fixed`/`sticky`. Uniquement **entièrement** masqué — un composant partiellement recouvert satisfait 2.4.11 (cela relève de 2.4.12, AAA) — et un composant sorti du viewport par défilement ne relève pas du tout de ce critère |
 | focus sur un contenu non affiché | 2.4.3 (RGAA 12.8.1) | Toujours sur ce parcours : l’élément qui a le focus est-il dessiné quelque part ? Signalé (`dyn-focus-hidden`) seulement si rien ne l’affiche **pendant** qu’il a le focus, avec la séquence de Tab et, quand elle se lit, la diapositive affichée à côté |
-| zoom à 200 % | 1.4.4 | Agrandir le texte à 200 % ; signaler un défilement horizontal au niveau de la page ou un texte rogné dans un conteneur `overflow:hidden` |
+| zoom à 200 % | 1.4.4 (RGAA 10.4) | Agrandir des deux façons du navigateur, chacune comparée à la page d’origine : le texte seul (taille de la racine à 200 %), puis la page entière (fenêtre deux fois plus petite, en pixels CSS). `dyn-reflow-zoom` : un texte, un contrôle ou la valeur d’un champ que le texte agrandi retire, avec ce que fait la page zoomée |
 | redistribution | 1.4.10 (RGAA 10.11) | Mesurer chaque texte et chaque contrôle, rétrécir la fenêtre à 320px, mesurer de nouveau. `dyn-reflow-lost` : un contenu entier avant, désormais coupé par une boîte ou par le bord d’un calque fixe, et qu’aucun défilement n’atteint. `dyn-reflow` : la page défile horizontalement pour du texte ou des contrôles |
 | espacement du texte | 1.4.12 (RGAA 10.12) | Mesurer la page, injecter les quatre valeurs ensemble (racines d’ombre ouvertes comprises), mesurer de nouveau ; signaler le texte ou le contrôle que l’espacement coupe, recouvre ou sort de portée. Un cadre qui grandit avec son texte n’est pas un défaut |
 | contenu au survol | 1.4.13 | Pour les déclencheurs `aria-describedby` dont la cible est masquée, survoler pour révéler puis vérifier que le contenu peut être masqué (Échap) |
@@ -137,12 +137,20 @@ par un défilement horizontal, une diapositive entièrement sortie de son cadre,
 l’affichage étroit montre, un texte vertical plus haut que 256px (RGAA 10.11.2, mesuré seulement quand
 la page a du texte vertical). **Ce qu’elle ne mesure pas** : un contrôle que l’affichage étroit retire
 de la page, et une boîte de dialogue que personne n’a ouverte. Tant qu’aucun état capturé ne montre une
-boîte présente dans le DOM, 1.4.10 et 1.4.12 restent ouverts, pour le moteur comme pour le juge :
+boîte présente dans le DOM, 1.4.4, 1.4.10 et 1.4.12 restent ouverts, pour le moteur comme pour le juge :
 ouvrez-la dans un parcours. Il en va de même d’un panneau d’onglet (`role="tabpanel"`) et d’une
 diapositive (`aria-roledescription="slide"`) jamais affichés ; une diapositive sans ce marquage ne peut
 pas être reconnue, ni le contenu d’un `iframe` mesuré. L’espacement laisse une image, `screen-spacing.png`, quand il retire
 quelque chose : `screen.png` et `screen-full.png` montrent la même page avant. Le changement de
 diapositive n’est pas rejoué sous l’espacement : chaque état du parcours est mesuré, commandes comprises.
+
+**Le zoom à 200 %** n’est jamais déduit de la fenêtre de 320px. Le test 10.4.1 est respecté dès qu’**une**
+façon d’agrandir ne perd rien. La règle n’y est donc qu’un candidat : le constat dit si la page zoomée,
+elle, ne perd rien, et ce que seule la page zoomée retire est laissé à juger (`unsure`).
+`probes.json` (`zoom`) garde pour chacune le facteur, les dimensions et le nombre de pertes, et les textes
+en pixels que l’agrandissement du texte seul laisse à leur taille. `screen-zoom.png` montre la page
+agrandie quand elle perd quelque chose. Un outil d’agrandissement propre au site n’est pas essayé, et un
+menu qui change de présentation n’est pas une perte : ses commandes ne sont pas ouvertes à cette taille.
 Une boîte que le script n’ajoute au DOM qu’à l’ouverture ne peut pas être signalée.
 
 Chaque arrêt de Tab est consigné dans `probes.json` (`tabStops`) : sélecteur, nom, `shown`

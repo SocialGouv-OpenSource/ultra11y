@@ -435,6 +435,7 @@ export function scForAxe(ruleId: string, tags?: string[], html?: string): string
 /** The rule that speaks for a criterion a stress measures, where its own evidence is missing or left
  *  to a person: content no state has shown, a loss no measure can settle (src/audit.ts). */
 export const STRESS_RULES: Record<string, string> = {
+  "1.4.4": "dyn-reflow-zoom",
   "1.4.10": "dyn-reflow",
   "1.4.12": "dyn-text-spacing",
 };

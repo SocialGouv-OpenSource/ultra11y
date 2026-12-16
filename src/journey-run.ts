@@ -1062,6 +1062,7 @@ async function capture(page: Any, axe: AxeEngine, lang: Lang, observe: () => Pro
     violations,
     axe: axeRun.engine,
     ...(axeRun.contrast ? { axeContrast: axeRun.contrast } : {}),
+    ...(probes.zoom ? { zoom: probes.zoom } : {}),
     reflow: probes.reflow,
     ...(probes.reflowLost ? { reflowLost: probes.reflowLost } : {}),
     ...(probes.unsure ? { unsure: probes.unsure } : {}),

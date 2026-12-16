@@ -35,7 +35,7 @@ export const WALK_DEPENDENT_SCS: readonly string[] = ["1.4.13", "2.1.2", "2.4.7"
 
 /** The sentences only: nothing of the engine, so a probe still runs wherever a `page` does. */
 import { resolveMessage } from "./messages.js";
-import type { Lang, ReflowMeasure, ReflowClipped, StressShot, TabStop, UnsureMeasure } from "./types.js";
+import type { Lang, ReflowMeasure, ReflowClipped, StressShot, TabStop, UnsureMeasure, ZoomMeasure } from "./types.js";
 
 /** The reflow measure as a message parameter: how much TEXT and how many CONTROLS lie beyond
  *  the viewport. Absent on a capture older than the measure, so the sentence then says nothing
@@ -335,6 +335,8 @@ const __measure = () => {
     // typed; a button that only has a picture is still one while half of it shows.
     const worse = is.cut && (is.cut.whole || (field ? is.cut.px > 8 : !(e.innerText || '').trim() && is.cut.px > (is.cut.axis === 'x' ? r.width : r.height) / 2));
     if (is.cut && !worse) delete is.cut;
+    // What is typed and does not fit is out of the field, however whole the field is.
+    if (field && e.localName === 'input' && e.value) is.value = e.scrollWidth - e.clientWidth;
     found.set(e, Object.assign({ e: e, control: true, name: __label(e) }, is));
   }
   return { width: vw, height: vh, found: found, capped: texts >= ${REFLOW_TEXT_CAP}, vertical: vertical, dialogs: Array.from(dialogs), x: sx, y: sy };
@@ -371,8 +373,9 @@ export const LOSS_UNDO_STEP = `(async () => { ${FRAMES}
  *  to be scrolled sideways for, a slide out of its frame, and what the normal rendering did not show
  *  and is cut here. `narrow`: the page was this narrow already, so nothing says what is a loss and
  *  what is a design, except a dialog cut by the window or by itself. `upright`: in a window 256
- *  pixels high, only text read from top to bottom is asked about. */
-export function lossExpr(opts: { reflow?: boolean; upright?: boolean } = {}): string {
+ *  pixels high, only text read from top to bottom is asked about. `values`: what a field held whole
+ *  has to stay whole. */
+export function lossExpr(opts: { reflow?: boolean; upright?: boolean; values?: boolean } = {}): string {
   return `(async () => { ${PRELUDE} ${FRAMES} ${REACH_LIB}
   const base = window.__u11yLossBase;
   if (!base) throw new Error('ultra11y: the page was not measured before the stress, so nothing can be compared');
@@ -383,7 +386,7 @@ export function lossExpr(opts: { reflow?: boolean; upright?: boolean } = {}): st
     for (const [n, m] of now.found) {
       const b = narrow ? undefined : base.found.get(n);
       ${opts.upright ? "if (!m.tall) continue;\n      if (m.tall > now.height + 2) { unsure.set(n, Object.assign(m, { kind: 'vertical', by: m.e })); continue; }" : ""}
-      if (m.cut) {
+      ${opts.values ? "if (!m.cut && b && m.value > 4 && !(b.value > 1)) m.cut = { by: m.e, px: m.value, axis: 'x', whole: false };\n      " : ""}if (m.cut) {
         if (b && (b.cut || b.away)) continue;
         const c = m.cut, inDialog = now.dialogs.some((d) => d.contains(m.e));
         const is = b ? c.layer || !c.whole || c.axis === 'y' : c.layer && inDialog;
@@ -739,7 +742,8 @@ const __compare = async (base, tol, clipDetail, coverDetail, max) => {
 // Self-contained: the baseline, the stress and its undoing all happen inside the one evaluate.
 export const REFLOW_ZOOM_PROBE = `(async () => { ${PRELUDE} ${STRESS_LIB}
   const root = document.documentElement;
-  const prev = root.style.fontSize;
+  // As written; an empty attribute where there was none, which the recorded captures hold as well.
+  const prev = root.getAttribute('style') || '';
   const sx = window.scrollX, sy = window.scrollY;
   const base = { clip: __clipBase('p,li,h1,h2,h3,h4,h5,h6,td,th,button,a,label,span,div'), hit: __hitBase() };
   window.scrollTo({ left: sx, top: sy, behavior: 'instant' });
@@ -750,9 +754,30 @@ export const REFLOW_ZOOM_PROBE = `(async () => { ${PRELUDE} ${STRESS_LIB}
       'Contrôle recouvert par {by} à 200 % alors qu\\'il ne l\\'était pas au rendu normal — chevauchement, le contrôle n\\'est plus atteignable à cet endroit.',
       12);
   } finally {
-    root.style.fontSize = prev;
+    root.setAttribute('style', prev);
     window.scrollTo({ left: sx, top: sy, behavior: 'instant' });
   }
+})()`;
+
+/** The text alone at 200 %: the size every relative unit starts from, doubled, until it is undone.
+ *  Answers how many texts kept their size, being written in pixels. */
+export const ZOOM_TEXT_STEP = `(async () => { ${PRELUDE} ${FRAMES} ${REACH_LIB}
+  const root = document.documentElement, base = window.__u11yLossBase;
+  const before = new Map();
+  for (const m of base.found.values()) if (!m.control && !m.away) before.set(m.e, parseFloat(getComputedStyle(m.e).fontSize));
+  base.rootSize = root.getAttribute('style') || '';
+  root.style.setProperty('font-size', '200%', 'important');
+  await __frames();
+  let fixed = 0;
+  for (const [e, size] of before) if (parseFloat(getComputedStyle(e).fontSize) < size * 1.5) fixed++;
+  return fixed;
+})()`;
+
+/** The root element as it was, to the attribute. */
+export const ZOOM_TEXT_UNDO_STEP = `(() => {
+  const root = document.documentElement, base = window.__u11yLossBase;
+  if (base && base.rootSize !== undefined) root.setAttribute('style', base.rootSize);
+  return true;
 })()`;
 
 // 1.4.12 Text Spacing override (line-height 1.5, letter 0.12em, word 0.16em, p 2em).
@@ -1683,6 +1708,8 @@ export async function probeReflow(
   opts: StressOptions = {},
 ): Promise<Losses & { reflow: ReflowMeasure }> {
   const { width, restore } = size;
+  // A window that closes whenever the size changes was closed by the zoom measured before this.
+  await opts.reopen?.().catch(() => undefined);
   const base = (await page.evaluate(LOSS_BASELINE_STEP)) as { vertical?: number } | undefined;
   try {
     await page.setViewportSize({ width, height: restore.height });
@@ -1708,6 +1735,78 @@ export async function probeReflow(
   }
 }
 
+/** The box that cuts is named once, whichever of two measures saw it, by the one that says what it
+ *  cuts and by how much. */
+function mergeLosses(hits: ProbeHit[], lost: ProbeHit[]): ProbeHit[] {
+  const same = (l: ProbeHit, h: ProbeHit): boolean => h.selector === l.selector || h.selector === l.msg?.params.by;
+  return [
+    ...hits.map((h) => (h.msg ? h : { ...(lost.find((l) => same(l, h)) ?? h), selector: h.selector, html: h.html })),
+    ...lost.filter((l) => !hits.some((h) => same(l, h))),
+  ];
+}
+
+/** 1.4.4 AT 200 % (RGAA 10.4), by the two ways a browser enlarges text. One that loses nothing is
+ *  enough, so each is told apart: what the enlarged text takes away is a finding that says what the
+ *  zoomed page does, and what the zoomed page alone takes away is left to be judged. Never read off
+ *  the 320px window: that is another criterion, and another width. */
+export async function probeZoom(
+  page: Any,
+  restore: { width: number; height: number } | null,
+  opts: StressOptions = {},
+): Promise<Losses & { zoom: ZoomMeasure }> {
+  // The text alone. The first probe sees what is covered and what a box clips; the second, all the rest.
+  await page.evaluate(LOSS_BASELINE_STEP);
+  const hits = ((await page.evaluate(REFLOW_ZOOM_PROBE)) as ProbeHit[] | undefined) ?? [];
+  let text: Losses;
+  let fixed = 0;
+  try {
+    fixed = Number(await page.evaluate(ZOOM_TEXT_STEP)) || 0;
+    const found = await readLosses(page, "1.4.4", "zoom-text", lossExpr({ values: true }), opts);
+    text = { ...found, lost: mergeLosses(hits, found.lost) };
+    if (text.lost.length) await opts.shot?.("screen-zoom.png");
+  } finally {
+    await page.evaluate(ZOOM_TEXT_UNDO_STEP).catch(() => {});
+    await page.evaluate(LOSS_UNDO_STEP).catch(() => {});
+  }
+  const zoom: ZoomMeasure = { text: { factor: 2, lost: text.lost.length, fixed } };
+  // Enlarged text may be read by scrolling sideways: RGAA 10.4 asks nothing about that.
+  const doubts = (found: Losses): UnsureMeasure[] => found.unsure.filter((u) => u.msg?.params.kind !== "sideways");
+  if (!restore) return { ...text, unsure: doubts(text), zoom };
+
+  // The whole page: to the stylesheets, a window half the size.
+  const width = Math.round(restore.width / 2);
+  const height = Math.round(restore.height / 2);
+  let whole: Losses;
+  await page.evaluate(LOSS_BASELINE_STEP);
+  if (opts.deadline?.out()) throw new Error("the probe budget ran out before the page was zoomed");
+  try {
+    await page.setViewportSize({ width, height });
+    whole = await readLosses(page, "1.4.4", "zoom-page", lossExpr({ values: true }), opts);
+    if (whole.lost.length && !text.lost.length) await opts.shot?.("screen-zoom.png");
+  } finally {
+    await page.setViewportSize(restore).catch(() => {});
+    await page.evaluate(LOSS_UNDO_STEP).catch(() => {});
+  }
+  // A window that closed and stayed closed was not measured: its silence clears nothing.
+  if (!whole.why) zoom.page = { factor: 2, lost: whole.lost.length, width, height };
+  const why = text.why ?? whole.why;
+  const told = (h: ProbeHit, params: Record<string, string | number>, id = h.msg?.id): ProbeHit => {
+    if (!id) return h;
+    const msg = { id, params: { ...h.msg?.params, ...params } };
+    return { selector: h.selector, html: h.html, detail: resolveMessage({ message: "", msg }, opts.lang ?? "fr"), msg };
+  };
+  let lost = mergeLosses(text.lost, whole.lost);
+  let unsure: UnsureMeasure[] = [];
+  if (!whole.lost.length) {
+    if (!whole.why) lost = text.lost.map((h) => told(h, { zoomed: `${width}×${height}` }));
+    if (!lost.length && doubts(text).length) unsure = doubts(whole);
+  } else if (!text.lost.length) {
+    lost = [];
+    unsure = whole.lost.slice(0, 5).map((h) => ({ sc: "1.4.4", ...told(h, { kind: "one-zoom", fixed }, "dyn-content-unsure") }));
+  }
+  return { lost, unsure, ...(why ? { why } : {}), zoom };
+}
+
 /** 1.4.12 UNDER THE FOUR VALUES AT ONCE (RGAA 10.12): the text or the control the raised spacing cuts
  *  or covers, where the page as it was showed it. The stylesheet goes away whatever happens, and
  *  with it the place the page was scrolled to. */
@@ -1720,13 +1819,7 @@ export async function probeTextSpacing(page: Any, opts: StressOptions = {}): Pro
     await page.evaluate(SPACE_SHADOWS_STEP);
     const hits = ((await page.evaluate(TEXT_SPACING_PROBE)) as ProbeHit[] | undefined) ?? [];
     const found = await readLosses(page, "1.4.12", "spacing", lossExpr(), opts);
-    // The box that cuts is named once, whichever of the two measures saw it, by the one that says what
-    // it cuts and by how much.
-    const same = (l: ProbeHit, h: ProbeHit): boolean => h.selector === l.selector || h.selector === l.msg?.params.by;
-    const lost = [
-      ...hits.map((h) => ({ ...(found.lost.find((l) => same(l, h)) ?? h), selector: h.selector, html: h.html })),
-      ...found.lost.filter((l) => !hits.some((h) => same(l, h))),
-    ];
+    const lost = mergeLosses(hits, found.lost);
     if (lost.length) await opts.shot?.("screen-spacing.png");
     return { ...found, lost };
   } finally {
@@ -1818,10 +1911,16 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
   // Each probe is guarded on its own: one that throws — or outlives the budget — costs its
   // criterion, never the others and never the caller's test.
   if (want("1.4.4")) {
-    const r = await bounded("1.4.4", async () => (await page.evaluate(REFLOW_ZOOM_PROBE)) as ProbeHit[]);
-    if (r) {
-      out.reflowZoom = r ?? [];
-      out.probed.push("1.4.4");
+    const r = await bounded("1.4.4", () => probeZoom(page, canResize ? restore : null, { lang: opts.lang, deadline, reopen: opts.reopen, shot: opts.shot }));
+    if (!r) {
+      await page.evaluate(ZOOM_TEXT_UNDO_STEP).catch(() => {});
+      if (canResize) await page.setViewportSize(restore).catch(() => {});
+    } else {
+      out.reflowZoom = r.lost;
+      out.zoom = r.zoom;
+      if (r.unsure.length) out.unsure = [...(out.unsure ?? []), ...r.unsure];
+      if (r.why) skip("1.4.4", r.why);
+      else out.probed.push("1.4.4");
     }
   }
   if (want("1.4.10") && canResize) {
@@ -2154,6 +2253,8 @@ export interface LiveProbeResult {
   textSpacing: ProbeHit[];
   /** `widening` names the outermost boxes wider than the viewport — what a developer has to
    *  change. Absent when the page does not scroll, or from a producer that predates the naming. */
+  /** How the text was enlarged, and what each way took away (1.4.4). */
+  zoom?: ZoomMeasure;
   reflow: ReflowMeasure;
   /** 1.4.10 — content the narrow window cut, that nothing scrolls to. */
   reflowLost?: ProbeHit[];
