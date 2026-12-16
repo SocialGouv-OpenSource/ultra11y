@@ -71,6 +71,54 @@ export function pageScopesFromSample(sample: { pages: { id: string; name: string
   }));
 }
 
+type Addressed = { id: string; url?: string; auth?: boolean };
+
+/** WHICH CAPTURE STANDS FOR WHICH ENTRY OF THE SAMPLE, entry id → capture id: one for one. Two entries may
+ *  share an address (a page read signed in and signed out), and the capture of one says nothing of the
+ *  other. A capture under the entry's own id is its own wherever it landed; then by address, the one that
+ *  says it is of the same session first. Said on one side only, the session contradicts nothing. */
+export function matchSample(entries: readonly Addressed[], captures: readonly Addressed[]): Map<string, string> {
+  const found = new Map<string, string>();
+  const used = new Set<string>();
+  const pass = (stands: (e: Addressed, c: Addressed) => boolean): void => {
+    for (const e of entries) {
+      if (found.has(e.id)) continue;
+      const c = captures.find((x) => !used.has(x.id) && stands(e, x));
+      if (!c) continue;
+      found.set(e.id, c.id);
+      used.add(c.id);
+    }
+  };
+  const at = (u: string | undefined): string[] => (u ? u.split(/#(.*)/s) : []);
+  // A fragment only one of them has is a place in the page; two that differ may be two views.
+  const near = (e: Addressed, c: Addressed): boolean => {
+    const [[there, one], [here, other]] = [at(e.url), at(c.url)];
+    return there !== undefined && there === here && !(one && other);
+  };
+  const exact = (e: Addressed, c: Addressed): boolean => !!e.url && e.url === c.url;
+  const agree = (e: Addressed, c: Addressed): boolean => e.auth === undefined || c.auth === undefined || e.auth === c.auth;
+  pass((e, c) => e.id === c.id);
+  for (const same of [exact, near]) {
+    pass((e, c) => same(e, c) && e.auth === c.auth);
+    pass((e, c) => same(e, c) && agree(e, c));
+  }
+  return found;
+}
+
+/** The snapshots a replayed journey recorded, by id. A step's snapshot id has the shape `journey run` gives
+ *  it (`<journey>-<nn>[-<slug>]`, src/journey.ts stepPageId) and is never a declared sample page: a journey
+ *  that names a page of the sample as one of its steps does not turn that page into a state. */
+function journeyStates(result: AuditResult): Map<string, { name: string; step: number }> {
+  const states = new Map<string, { name: string; step: number }>();
+  const declared = new Set(result.scope.sample?.pages.map((p) => p.id));
+  for (const j of result.scope.journeys?.journeys ?? [])
+    for (const st of j.steps) {
+      const shaped = st.page?.startsWith(`${j.name}-${String(st.n).padStart(2, "0")}`);
+      if (st.page && shaped && !declared.has(st.page)) states.set(st.page, { name: j.name, step: st.n });
+    }
+  return states;
+}
+
 /** Every page in scope for an AuditResult: the snapshots it recorded, plus any sample pages a
  *  merged dynamic scan added that no snapshot already covers.
  *
@@ -89,9 +137,13 @@ export function pagesOf(result: AuditResult): PageScope[] {
   const audited = result.scope.pagesAudited;
   const checked =
     audited === undefined ? fromScope : fromScope.map((p) => (p.basis === "snapshot" && !audited.includes(p.id) ? { ...p, basis: "not-audited" as const } : p));
-  const ids = new Set(checked.map((p) => p.id));
-  const urls = new Set(checked.map((p) => p.url));
-  const extra = pageScopesFromSample(result.scope.sample).filter((p) => !ids.has(p.id) && !urls.has(p.url));
+  const states = journeyStates(result);
+  const entries = pageScopesFromSample(result.scope.sample);
+  const matched = matchSample(
+    entries,
+    checked.filter((p) => !states.has(p.id)),
+  );
+  const extra = entries.filter((p) => !matched.has(p.id));
   // WHAT EACH PAGE WAS MEASURED BY, stamped here and nowhere else. The coverage is persisted as
   // one map on the scope (so the JSON does not repeat a rule list per page) and every consumer
   // reads it through the page it belongs to — the same single funnel that already downgrades a
@@ -104,7 +156,7 @@ export function pagesOf(result: AuditResult): PageScope[] {
   // disagree — otherwise a source-only re-run would re-publish the verdicts of a sweep it
   // never performed.
   const measured = stamped.map((p) => (p.basis === "snapshot" ? p : p.coverage ? { ...p, coverage: undefined } : p));
-  return classifyPages(result, measured);
+  return classifyPages(result, measured, states, new Set([...entries.map((p) => p.id), ...matched.values()]));
 }
 
 /** WHAT EACH ENTRY IS TO THE SAMPLE (#232), stamped in the same funnel.
@@ -118,19 +170,14 @@ export function pagesOf(result: AuditResult): PageScope[] {
  *  listed after the sample pages, and kept out of the page count and the mean.
  *
  *  Without a declared sample every entry that is not a journey state is a page: a crawl has no
- *  sample to be outside of. */
-function classifyPages(result: AuditResult, pages: PageScope[]): PageScope[] {
-  const states = new Map<string, { name: string; step: number }>();
+ *  sample to be outside of. `sampleIds`: what the sample declares, and the captures that stand for it. */
+function classifyPages(
+  result: AuditResult,
+  pages: PageScope[],
+  states: ReadonlyMap<string, { name: string; step: number }>,
+  sampleIds: ReadonlySet<string>,
+): PageScope[] {
   const sample = result.scope.sample?.pages;
-  const sampleIds = new Set((sample ?? []).map((p) => p.id));
-  // A step's snapshot id has the shape `journey run` gives it (`<journey>-<nn>[-<slug>]`, src/
-  // journey.ts stepPageId) and is never a declared sample page: a journey that names a page of
-  // the sample as one of its steps does not turn that page into a state.
-  for (const j of result.scope.journeys?.journeys ?? [])
-    for (const st of j.steps) {
-      const shaped = st.page?.startsWith(`${j.name}-${String(st.n).padStart(2, "0")}`);
-      if (st.page && shaped && !sampleIds.has(st.page)) states.set(st.page, { name: j.name, step: st.n });
-    }
   const sampleUrls = new Set((sample ?? []).map((p) => p.url));
   const rank = { page: 0, "out-of-sample": 1, "page-state": 2, "journey-state": 3 } as const;
   // A STATE IS ITS PAGE IN ANOTHER STATE: it belongs to the sample page at the same address,

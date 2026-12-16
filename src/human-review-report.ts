@@ -4,7 +4,7 @@
 import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { AdjudicationItem } from "./adjudicate.js";
-import { SOURCES_PLACE, isValidated } from "./human-overlay.js";
+import { SOURCES_PLACE, isValidated, recordedPlaces } from "./human-overlay.js";
 import {
   HUMAN_REVIEW_BRIEFS,
   HUMAN_REVIEW_CONTRACT,
@@ -282,15 +282,16 @@ function reviewModel(audit: AuditResult, standard: StandardId, lang: Lang): Revi
   const sessions = new Map(review.sessions.map((s) => [s.id, s]));
   const marks = new Map(finalVerdicts(audit, standard).map((v) => [v.id, v.human]));
   const latest = new Map(review.records.map((r, i) => [r.criterion, i]));
-  const everywhere = pagesOf(audit).length;
+  const known = new Set(pagesOf(audit).map((p) => p.id));
+  const placesOf = (r: HumanReviewRecord): string[] => recordedPlaces(r, known).map((p) => p.place);
   const covers = (r: HumanReviewRecord): string => {
-    const pages = Object.keys(r.on).filter((p) => p !== SOURCES_PLACE);
-    return pages.length >= everywhere ? t.everywhere : placesText(pages, t);
+    const pages = placesOf(r).filter((p) => p !== SOURCES_PLACE);
+    return pages.length >= known.size ? t.everywhere : placesText(pages, t);
   };
   const left = (r: HumanReviewRecord, i: number): string => {
     // Two decisions on different places both stand: only one that covers the same ones replaces it.
     const later = review.records.slice(i + 1).filter((x) => x.criterion === r.criterion);
-    if (later.some((x) => Object.keys(r.on).every((p) => x.on[p]))) return t.superseded;
+    if (later.map(placesOf).some((over) => placesOf(r).every((p) => over.includes(p)))) return t.superseded;
     const mark = marks.get(r.criterion);
     return mark ? markText(mark, lang) : latest.get(r.criterion) === i ? t.state.open : t.superseded;
   };

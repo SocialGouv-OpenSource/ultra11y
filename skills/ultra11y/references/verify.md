@@ -231,7 +231,8 @@ le repli est **incomplet** et sort en 1 — même si le reste a atterri : l’au
 `✗ Repli incomplet : N critère(s) refusé(s) par la porte…` le dit. Un verdict `manual` (indécidable,
 nommé plus tard sous `check --allow-undecided`) n’est pas un refus. Chaque ligne de refus commence
 par `criterion <id>:` — `criterion <id>, page <id>:` pour un verdict de page —, y compris
-« cited snippet not found in … ». 2 reste l’usage / entrée invalide. Les `NC` de l’agent deviennent de
+« cited snippet not found in … ». 2 reste l’usage / entrée invalide, y compris un `--ledger` illisible ou
+d’un autre référentiel : il est laissé tel quel et rien n’est replié. Les `NC` de l’agent deviennent de
 vrais constats `agent:<sc>` qui se réaffichent dans le §2 du rapport et réintègrent la liste de travail
 de vérification ; `report`/`prd` se réaffichent avec les statuts arbitrés ; le §5 se réduit aux seuls
 items encore `manual`. Un verdict `manual` — ou un trou de couverture — sur un critère que le moteur
@@ -258,6 +259,11 @@ l’audit, le document du pack et le registre des verdicts (`--ledger` ; un reje
   `verify --report` ne met à l’épreuve que les conformités de l’agent (un auditeur nommé est le second
   lecteur), et un réfutateur qui retire quand même un verdict humain voit ce verdict maintenu par
   `--prune`, qui le signale.
+
+Un verdict de page (`pages`) est de qui a rendu celui du critère : un `decidedBy: "human"` ou un
+`auditor` écrit sur une page ne compte pas, et un juge ou un agent ne signe jamais pour une personne.
+De même, les preuves sont toujours celles de l’audit, relues au repli : ce que le fichier rempli porte
+dans `evidence` n’est là que pour son lecteur.
 
 Un verdict humain se tape dans le terminal de l’auditeur : `verify --apply` refuse en bloc un fichier
 qui en contient quand la session s’annonce comme celle d’un agent (voir plus bas). Les critères que

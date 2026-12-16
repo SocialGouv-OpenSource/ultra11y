@@ -27,7 +27,7 @@ import { isOperated, reactiveFields } from "./context-change.js";
 import { journeyScopeFor, listJourneyFiles } from "./journey.js";
 import { isShownIn } from "./exposure.js";
 import { type Doc, type El, attr, parseHtml, textContent } from "./parse/html.js";
-import { pagesOf } from "./pages.js";
+import { matchSample, pagesOf } from "./pages.js";
 import { renderedRulesFor } from "./rules/rendered.js";
 import { type Graphic, triedOn, unexplored } from "./graphics.js";
 import { errorEvents, formsOf, formsToFail } from "./form-errors.js";
@@ -121,6 +121,7 @@ const INTERACTIONS = new Set(["click", "fill", "press", "select", "check"]);
 // ---- one snapshot directory, read -----------------------------------------------------------
 
 type Inspected = Omit<CollectionEntry, "status" | "state" | "expected"> & {
+  auth?: boolean;
   journey?: SnapshotMeta["journey"];
   /** The fields a script may listen to, and the selectors of those a journey gave a value to. */
   fields?: El[];
@@ -217,6 +218,7 @@ function inspect(root: string, id: string, owners: Map<string, string>): Inspect
     if (faulty("meta.json")) why("mismatch", undefined, "meta.json");
     Object.assign(out, {
       url: m.url,
+      ...(m.auth !== undefined ? { auth: m.auth } : {}),
       ...(m.viewport ? { viewport: m.viewport } : {}),
       ...(m.capturedAt ? { capturedAt: m.capturedAt } : {}),
       ...(m.journey ? { journey: m.journey } : {}),
@@ -455,8 +457,10 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
 
   const entries: Omit<CollectionEntry, "status">[] = [];
   const forms = new Map<string, Required<Pick<Inspected, "fields" | "tried" | "forms" | "failed" | "graphics" | "contexts">>>();
+  const sessions = new Map<string, boolean>();
   for (const id of ids) {
-    const { journey, fields = [], tried = [], forms: own = [], failed = [], graphics = [], contexts = [], ...found } = inspect(root, id, owners);
+    const { journey, auth, fields = [], tried = [], forms: own = [], failed = [], graphics = [], contexts = [], ...found } = inspect(root, id, owners);
+    if (auth !== undefined) sessions.set(id, auth);
     forms.set(id, { fields, tried, forms: own, failed, graphics, contexts });
     const declared = journeys.flatMap((j) => j.steps.filter((s) => s.page === id).map((s) => ({ j, s })))[0];
     const at = journey ?? (declared ? { name: declared.j.name, step: declared.s.n } : undefined);
@@ -472,16 +476,22 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
   }
 
   // DECLARED PAGES WITH NO CAPTURE.
-  let sample = audit.scope.sample?.pages.map((p) => ({ id: p.id, url: p.url })) ?? [];
+  // What the scan was given and what is declared now are two lists: an entry renamed since is one page.
+  const samples: { id: string; url: string; auth?: boolean }[][] = [audit.scope.sample?.pages ?? []];
   try {
-    sample = [...sample, ...(loadConfig(root)?.sample?.pages ?? []).map((p) => ({ id: p.id, url: p.url }))];
+    samples.push(loadConfig(root)?.sample?.pages ?? []);
   } catch {
     /* an unreadable config is `sample check`'s to report */
   }
   const known = new Set([...duplicate, ...entries.map((e) => e.page)]);
-  const urls = new Set(entries.filter((e) => e.state === INITIAL_STATE && e.url).map((e) => address(e.url!)));
-  for (const p of sample) {
-    if (known.has(p.id) || (p.url && urls.has(address(p.url)))) continue;
+  const initials = entries.filter((e) => e.state === INITIAL_STATE).map((e) => ({ id: e.page, url: e.url, auth: sessions.get(e.page) }));
+  const uncaptured = samples.flatMap((sample) => {
+    const own = sample.filter((p) => !duplicate.includes(p.id));
+    const matched = matchSample(own, initials);
+    return own.filter((p) => !matched.has(p.id));
+  });
+  for (const p of uncaptured) {
+    if (known.has(p.id)) continue;
     known.add(p.id);
     const detail = refusal(p.id);
     const code = !detail ? "not-collected" : CUT_SHORT.test(detail) ? "timeout" : "not-reached";

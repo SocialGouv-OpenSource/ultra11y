@@ -217,7 +217,7 @@ describe("verify --apply --prune --ledger with no ledger yet", () => {
       "--lang",
       "en",
     ]);
-    expect(a.err).toContain("--ledger file missing, invalid, or for another standard");
+    expect(a.err).toContain("--ledger file invalid, or for another standard");
     expect(readFileSync(bogus, "utf8")).toBe("{}");
   });
 });

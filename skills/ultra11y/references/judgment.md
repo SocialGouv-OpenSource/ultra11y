@@ -38,7 +38,8 @@ verdict défendable et enregistré, jamais inventé, jamais « conforme » en si
      `"needs-rendered-dom"` (décider via `scan`) ou `"undecidable"`.
    - `siteWide` — pour une `NC` **sans élément à désigner** (un mécanisme ou une page qui n’existe
      nulle part) : le numéro du test en échec, une `justification`, des `citations[]` là où vous
-     l’avez cherché, et aucun constat. Refusée si une page ou un état déclaré n’a pas été capturé.
+     l’avez cherché, et aucun constat. Refusée si une page ou un état déclaré n’a pas été capturé,
+     ou si la liste de travail est limitée à certaines pages : une absence se constate sur toutes.
    - `recommendations[]` — une **bonne pratique sans test normatif en échec** (par ex.
      « indiquer le format/le poids d’un lien de téléchargement », « un seul `<h1>` par page »)
      n’est PAS une NC : enregistrez-la comme recommandation non normative (ancrable exactement

@@ -37,8 +37,10 @@ import {
   type AgentFinding,
   auditorOf,
   buildAdjudicationWorklist,
+  foundElsewhere,
   gatedPageFindings,
   type Evidence,
+  jointRuler,
   normalizeVerdict,
   pageJustification,
   pageNotShown,
@@ -724,6 +726,16 @@ type Ruler = { decidedBy?: string; auditor?: Auditor };
 const isSameRuler = (a: Ruler, b: Ruler): boolean =>
   a.decidedBy === b.decidedBy && a.auditor?.name === b.auditor?.name && a.auditor?.organisation === b.auditor?.organisation;
 
+/** What two rulings rest on together, for the one entry that holds the failures of both. */
+function jointEvidence(a: LedgerEntry, b: LedgerEntry): Partial<LedgerEntry> {
+  const anchors = [...new Set([a.evidenceAnchors, b.evidenceAnchors].flatMap((x) => (x ? x.split(",") : [])))].sort();
+  return {
+    evidenceAnchors: anchors.join(","),
+    evidenceFiles: [...new Set([...(a.evidenceFiles ?? []), ...(b.evidenceFiles ?? [])])].sort(),
+    evidenceCount: anchors.length,
+  };
+}
+
 /** A ruling limited to some pages, beside what the ledger already holds of the criterion: the same rule as
  *  the live fold (`besideOthers`, src/adjudicate.ts). It answers for its pages, the latest word on each,
  *  and takes nothing from the others; each page keeps who ruled it, when, and on what evidence. */
@@ -747,13 +759,20 @@ function besideLedgered(fresh: LedgerEntry, was: LedgerEntry | undefined): Ledge
     const { pages: _pages, refusals: _refusals, ...own } = entry;
     return { ...own, ...over, ...(Object.keys(pages).length ? { pages } : {}), ...(refusals.length ? { refusals } : {}), scope };
   };
-  if (fresh.verdict === "manual" && fresh.pages) {
-    if (was.verdict === "NC") {
-      const findings = (was.findings ?? []).filter((f) => !here.has(snapshotPageId(f.file) ?? ""));
-      if (was.siteWide || findings.length) return under(was, { findings });
+  if (was.verdict === "NC") {
+    const key = (f: AgentFinding): string => `${f.file}|${f.line}|${(f.selector ?? "").trim()}|${f.normativeRef ?? ""}`;
+    const located = foundElsewhere(was.findings, here);
+    const elsewhere = Object.fromEntries(Object.entries(was.pages ?? {}).filter(([id]) => !here.has(id)));
+    const found = located.length ? located : pageFailures(elsewhere, key);
+    // What is missing from the whole site is missing from these pages too, whatever else fails there.
+    if (was.siteWide || (found.length && fresh.verdict !== "NC")) return under(was, { findings: found });
+    if (found.length) {
+      const findings = [...new Map([...found, ...(fresh.findings ?? [])].map((f) => [key(f), f])).values()];
+      const { auditor: _who, ...ruled } = fresh;
+      return under({ ...ruled, ...whoRuled(jointRuler(was, fresh)), findings, ...jointEvidence(was, fresh) });
     }
-    if (was.verdict === "C" || was.verdict === "NA") return under(was);
   }
+  if (fresh.verdict === "manual" && fresh.pages && (was.verdict === "C" || was.verdict === "NA")) return under(was);
   return under(fresh);
 }
 

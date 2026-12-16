@@ -1829,6 +1829,8 @@ export interface HumanReviewPlace {
   evidence?: string;
   /** A fingerprint of what was harvested there, when no capture identity covers it. */
   harvest?: string;
+  /** A page with no capture identity, said so that it is never taken for the sources (see `on`). */
+  page?: true;
   /** The status there, the page alone and with its states. */
   statuses: Status[];
 }
@@ -1848,7 +1850,8 @@ export interface HumanReviewRecord {
   status: Status;
   /** The occurrences the auditor had before them. */
   seen: string[];
-  /** The places it answers for, by page id; `sources` for what belongs to no capture. */
+  /** The places it answers for, by page id; `/sources` for what belongs to no capture. A record written
+   *  before it had that name says `sources`, as a page of that id also did (`recordedPlaces`). */
   on: Record<string, HumanReviewPlace>;
   examined?: CriterionCitation[];
   complementaryEvidence?: string;

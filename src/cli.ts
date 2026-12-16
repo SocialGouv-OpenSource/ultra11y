@@ -93,7 +93,7 @@ import {
   withEvidenceGaps,
   writeAdjudication,
   applyAdjudication,
-  hydrateAdjudication,
+  admitAdjudication,
   unrenderedResidual,
   adjudicationLimits,
   evidenceFallback,
@@ -3414,23 +3414,14 @@ function applyPrune(p: ParsedArgs, standard: StandardId, items: VerifyItem[], la
     // trial on the floor — a refuted conformity stayed `C`. Start an empty one and say so; an
     // unreadable file or one for another standard is still refused, since writing over it
     // would destroy someone's record.
-    let ledger = readLedger(ledgerFile);
-    if (!ledger && !existsSync(ledgerFile)) {
-      ledger = emptyLedger(standard);
+    if (!existsSync(ledgerFile))
       console.error(
         lang === "fr"
           ? `⚠ Aucun registre en ${ledgerFile} — un registre vide est créé. Les verdicts déjà repliés n'y figurent pas : repliez-les avec \`verify --apply <ADJUDICATE.todo.json> --ledger\` pour qu'ils soient rejouables.`
           : `⚠ No ledger at ${ledgerFile} — creating an empty one. Verdicts folded earlier are not in it: fold them with \`verify --apply <ADJUDICATE.todo.json> --ledger\` to make them replayable.`,
       );
-    }
-    if (!ledger || ledger.standard !== standard) {
-      console.error(
-        lang === "fr"
-          ? `ultra11y verify : registre --ledger introuvable, invalide ou d'un autre référentiel : ${ledgerFile}.`
-          : `ultra11y verify: --ledger file missing, invalid, or for another standard: ${ledgerFile}.`,
-      );
-      return undefined;
-    }
+    const ledger = ledgerToExtend(ledgerFile, standard, lang);
+    if (!ledger) return undefined;
     ledgerRepair = pruneLedger(ledger, items, pruned.reopenedCriteria, pruned.clearedConformities, root, pruned.withdrawn);
   }
   const out = typeof p.flags.out === "string" ? (p.flags.out as string) : ".";
@@ -3620,6 +3611,20 @@ function cmdJudge(p: ParsedArgs, standard: StandardId, lang: Lang, out: string):
   return 0;
 }
 
+/** The ledger a command is about to write: the one on disk, or a new one where there is none. A file that
+ *  is no ledger, or another standard's, is somebody's record: it is refused, never written over. */
+function ledgerToExtend(file: string | undefined, standard: StandardId, lang: Lang): VerdictLedger | undefined {
+  if (!file || !existsSync(file)) return emptyLedger(standard);
+  const ledger = readLedger(file);
+  if (ledger?.standard === standard) return ledger;
+  console.error(
+    lang === "fr"
+      ? `ultra11y verify : registre --ledger invalide ou d'un autre référentiel : ${file}.`
+      : `ultra11y verify: --ledger file invalid, or for another standard: ${file}.`,
+  );
+  return undefined;
+}
+
 /** `verify --apply <JUDGE.todo.json>`: the judge's decisions, over the draft they are about. */
 function applySecondReadingFile(p: ParsedArgs, file: SecondReadingFile, lang: Lang): number {
   const audit = auditToJudge(p, lang);
@@ -3630,15 +3635,8 @@ function applySecondReadingFile(p: ParsedArgs, file: SecondReadingFile, lang: La
   }
   const cwd = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : undefined;
   const ledgerFile = ledgerTarget(p, file.standard);
-  const ledger = ledgerFile ? readLedger(ledgerFile) : undefined;
-  if (ledgerFile && (existsSync(ledgerFile) ? ledger?.standard !== file.standard : false)) {
-    console.error(
-      lang === "fr"
-        ? `ultra11y verify : registre --ledger invalide ou d'un autre référentiel : ${ledgerFile}.`
-        : `ultra11y verify: --ledger file invalid, or for another standard: ${ledgerFile}.`,
-    );
-    return 2;
-  }
+  const ledger = ledgerToExtend(ledgerFile, file.standard, lang);
+  if (!ledger) return 2;
   refreshCollection(audit, cwd);
   const r = applySecondReading(audit, file, { ...(cwd ? { cwd } : {}), lang });
   if (!r.reading) {
@@ -3655,7 +3653,7 @@ function applySecondReadingFile(p: ParsedArgs, file: SecondReadingFile, lang: La
   mkdirSync(out, { recursive: true });
   const auditPath = join(out, "audit-latest.json");
   writeFileSync(auditPath, JSON.stringify(auditDocumentFor(r.audit, file.standard, lang), null, 2) + "\n");
-  if (ledgerFile) writeLedger(ledgerFile, readingLedger(ledger ?? emptyLedger(file.standard), r, cwd));
+  if (ledgerFile) writeLedger(ledgerFile, readingLedger(ledger, r, cwd));
   const { reading } = r;
   const ok = reading.status === "complete";
   const open = reading.entries.filter((e) => e.outcome === "not-judged");
@@ -3778,15 +3776,8 @@ function applyHumanReviewFile(p: ParsedArgs, file: HumanReviewFile, lang: Lang):
   }
   const cwd = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : undefined;
   const ledgerFile = ledgerTarget(p, file.standard);
-  const ledger = ledgerFile ? readLedger(ledgerFile) : undefined;
-  if (ledgerFile && existsSync(ledgerFile) && ledger?.standard !== file.standard) {
-    console.error(
-      fr
-        ? `ultra11y verify : registre --ledger invalide ou d'un autre référentiel : ${ledgerFile}.`
-        : `ultra11y verify: --ledger file invalid, or for another standard: ${ledgerFile}.`,
-    );
-    return 2;
-  }
+  const ledger = ledgerToExtend(ledgerFile, file.standard, lang);
+  if (!ledger) return 2;
   refreshCollection(audit, cwd);
   const r = applyHumanReview(audit, file, cwd ? { cwd } : {});
   if (!p.flags.json) for (const i of r.issues) console.error(`✗ ${i.criterion}${fr ? " : non retenu — " : ": not taken — "}${i.why.join(" ; ")}`);
@@ -4479,7 +4470,11 @@ function applyAdjudicationFile(p: ParsedArgs, adj: AdjudicationFile, lang: Lang)
   const cwd = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : undefined;
   refreshCollection(audit, cwd);
   if (refuseAgentAsHuman(adj, lang, p.flags.json === true)) return 1;
-  hydrateAdjudication(adj, audit, { cwd });
+  // Before anything is written: a ledger that cannot take these verdicts is somebody's record.
+  const ledgerOut = ledgerTarget(p, adj.standard);
+  const ledger = ledgerToExtend(ledgerOut, adj.standard, lang);
+  if (!ledger) return 2;
+  admitAdjudication(adj, audit, { cwd });
   const strict = p.flags.strict === true;
   const r = applyAdjudication(audit, adj, { cwd, strict });
   // STRICT: one refusal discards the file, nothing is persisted — the historical contract.
@@ -4519,7 +4514,6 @@ function applyAdjudicationFile(p: ParsedArgs, adj: AdjudicationFile, lang: Lang)
   // Record what landed, so the next run does not have to pay a model to learn it again. Only
   // the ACCEPTED verdicts go in: a refused one in the ledger would be laundered back on the
   // next replay, which is the whole thing the gate exists to prevent.
-  const ledgerOut = ledgerTarget(p, adj.standard);
   if (ledgerOut) {
     // A LEDGER WRITTEN WITHOUT THE CAPTURES IS STALE ON ARRIVAL.
     //
@@ -4545,7 +4539,7 @@ function applyAdjudicationFile(p: ParsedArgs, adj: AdjudicationFile, lang: Lang)
     // Paths written relative to the audited root, so the committed ledger names files a
     // reviewer can open and another checkout can replay.
     const fresh = entriesFrom(adj, accepted, r.audit.date, cwd ?? ".", pagesOf(r.audit));
-    writeLedger(ledgerOut, withReviews(mergeLedger(readLedger(ledgerOut), adj.standard, fresh), r.audit.humanReview, audit.humanReview));
+    writeLedger(ledgerOut, withReviews(mergeLedger(ledger, adj.standard, fresh), r.audit.humanReview, audit.humanReview));
     if (!p.flags.json)
       console.log(
         lang === "fr"

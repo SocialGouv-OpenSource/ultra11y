@@ -25,6 +25,7 @@ import { runAudit } from "../src/audit.js";
 import { main } from "../src/cli.js";
 import { buildCollection, outdatedPages, recheckCollection, requiredEvidence } from "../src/collection.js";
 import { JOURNEYS_DIR } from "../src/journey.js";
+import { SOURCES_PLACE } from "../src/human-overlay.js";
 import { recordHumanVerdicts } from "../src/human-review.js";
 import { type VerdictLedger, entriesFrom, mergeLedger, replayLedger } from "../src/ledger.js";
 import { attributePages, derivePages, pageView, pagesOf } from "../src/pages.js";
@@ -768,7 +769,7 @@ describe("an adjudication limited to some pages answers for those pages", () => 
     expect(r.rejectedCriteria, r.issues.join("\n")).toEqual([]);
     expect(statuses(r.audit)).toEqual({ [REST]: "C", aide: "C" });
     expect(statusOf(r.audit, "10.12")).toBe("C");
-    expect(Object.keys(r.audit.humanReview!.records.at(-1)!.on).sort()).toEqual(["aide", "sources", REST]);
+    expect(Object.keys(r.audit.humanReview!.records.at(-1)!.on).sort()).toEqual([SOURCES_PLACE, "aide", REST].sort());
   });
 
   it("a page cited through an element like it has its own outcome, and one with nothing of it is not applicable", () => {
@@ -803,7 +804,7 @@ describe("an adjudication limited to some pages answers for those pages", () => 
     const r = ruleOn(audit, ["aide", REST], { ...clears(on(audit, ["aide", REST]), REST), ...HUMAN });
     expect(entryOf(r.audit)).toMatchObject({ status: "C" });
     expect(entryOf(r.audit).pages).toBeUndefined();
-    expect(Object.keys(r.audit.humanReview!.records.at(-1)!.on).sort()).toEqual(["aide", "sources", REST].sort());
+    expect(Object.keys(r.audit.humanReview!.records.at(-1)!.on).sort()).toEqual([SOURCES_PLACE, "aide", REST].sort());
   });
 
   it("a non-conformity found on one page is the criterion's, and a C given elsewhere keeps its page", () => {
