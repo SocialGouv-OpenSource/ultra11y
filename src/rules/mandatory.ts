@@ -1,7 +1,7 @@
 // Theme 8 — Mandatory elements (the statically-checkable slice).
 import type { Doc, El, HNode } from "../parse/html.js";
 import { attr, hasAttr, allIds, elementsByTag, ancestors } from "../parse/html.js";
-import { defaultLanguage, titleState as documentTitleState, written } from "../document-identity.js";
+import { defaultLanguage, inTemplate, titleState as documentTitleState, written } from "../document-identity.js";
 import { isDisplayHidden } from "../name.js";
 import type { Rule, RuleFinding } from "./rule.js";
 
@@ -178,6 +178,7 @@ const duplicateId: Rule = {
     const byId = new Map<string, El[]>();
     for (const { id, el } of allIds(doc)) {
       if (id.includes("{")) continue; // dynamic id (id={`x-${i}`}/id="x-{id}") — unique per instance at runtime
+      if (inTemplate(doc, el)) continue; // in no document until a script clones it
       const prior = byId.get(id);
       if (!prior) {
         byId.set(id, [el]);

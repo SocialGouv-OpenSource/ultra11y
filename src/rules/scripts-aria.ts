@@ -12,7 +12,7 @@ import {
   isFormField,
   referenceLostToDuplicateId,
 } from "../name.js";
-import { exposureOf, hiddenInSource } from "../exposure.js";
+import { exposureOf, hiddenInSource, isDisabled } from "../exposure.js";
 import { ARIA_ATTRS, ARIA_REQUIRED_ATTRS, ARIA_REQUIRED_PARENT, IMPLICIT_CONTAINER_ROLE, NAME_PROHIBITED_ROLES, isValidAriaValue } from "../aria.js";
 import type { Rule, RuleFinding } from "./rule.js";
 
@@ -39,9 +39,6 @@ function isInteractive(el: El): boolean {
   if (el.tag === "input") return (attr(el, "type") ?? "text").toLowerCase() !== "hidden";
   return INTERACTIVE_ROLES.includes((attr(el, "role") ?? "").trim());
 }
-
-const DISABLEABLE = new Set(["button", "input", "select", "textarea", "fieldset", "optgroup", "option"]);
-const isDisabled = (el: El): boolean => DISABLEABLE.has(el.tag) && hasAttr(el, "disabled");
 
 function isFocusable(el: El): boolean {
   // An explicit tabindex wins: -1 removes an element from the tab order (not keyboard-

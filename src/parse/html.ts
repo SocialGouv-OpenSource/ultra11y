@@ -118,6 +118,17 @@ export function lineColAt(lineStarts: number[], offset: number): { line: number;
   return { line: lo + 1, col: offset - lineStarts[lo]! + 1 };
 }
 
+/** The first element that has an id is the one it refers to. The content of a <template> (`inert`: not
+ *  the one of a component, which renders it) belongs to no document until a script clones it: it holds
+ *  the id for want of another. */
+export function holdId(byId: Map<string, El>, el: El, inert: boolean): void {
+  const id = el.attribs.id;
+  if (!id) return;
+  const holder = byId.get(id);
+  const isInert = (e: El): boolean => inert && ancestors(e).some((a) => a.tag === "template");
+  if (!holder || (isInert(holder) && !isInert(el))) byId.set(id, el);
+}
+
 export function parseHtml(source: string, file: string, lossy = false, sfc = false): Doc {
   const dom: Document = parseDocument(source, {
     withStartIndices: true,
@@ -153,8 +164,7 @@ export function parseHtml(source: string, file: string, lossy = false, sfc = fal
         end: dh.endIndex ?? start,
       };
       elements.push(el);
-      const id = el.attribs.id;
-      if (id && !byId.has(id)) byId.set(id, el);
+      holdId(byId, el, !sfc);
       for (const child of dh.children) {
         const c = convert(child, el);
         if (c) el.children.push(c);
@@ -182,20 +192,33 @@ export function hasAttr(el: El, name: string): boolean {
   return name.toLowerCase() in el.attribs;
 }
 
-// Framework dynamic-binding prefixes: Vue `:x`/`v-bind:x`, Alpine `x-bind:x`,
-// Svelte `bind:x`. The HTML parser keeps these as literal attribute keys.
-const BIND_PREFIXES = ["", ":", "v-bind:", "x-bind:", "bind:"];
+// Framework dynamic-binding spellings: Vue `:x`/`v-bind:x`, Alpine `x-bind:x`, Svelte `bind:x`,
+// Angular `[x]`/`[attr.x]`/`attr.x`. The HTML parser keeps these as literal attribute keys.
+const BINDINGS: ((name: string) => string)[] = [
+  (n) => `:${n}`,
+  (n) => `v-bind:${n}`,
+  (n) => `x-bind:${n}`,
+  (n) => `bind:${n}`,
+  (n) => `[${n}]`,
+  (n) => `[attr.${n}]`,
+  (n) => `attr.${n}`,
+];
 
 /** Like `attr`, but also matches a dynamically-bound spelling (`:name`, `v-bind:name`,
  *  …). Returns the (possibly expression) value; the caller treats it as "present but
  *  value-unknown" so a missing-name/alt finding is suppressed rather than hallucinated. */
 export function boundAttr(el: El, name: string): string | undefined {
   const lower = name.toLowerCase();
-  for (const p of BIND_PREFIXES) {
-    const k = p + lower;
-    if (k in el.attribs) return el.attribs[k];
-  }
-  return undefined;
+  if (lower in el.attribs) return el.attribs[lower];
+  const key = bindingOf(el, lower);
+  return key === undefined ? undefined : el.attribs[key];
+}
+
+/** The key that binds this attribute to an expression, where one does. Beside a literal spelling, it is
+ *  the one that has the last word. */
+export function bindingOf(el: El, name: string): string | undefined {
+  const lower = name.toLowerCase();
+  return BINDINGS.map((spell) => spell(lower)).find((k) => k in el.attribs);
 }
 
 export function hasBoundAttr(el: El, name: string): boolean {

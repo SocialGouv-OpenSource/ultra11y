@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parseHtml } from "../src/parse/html.js";
+import { parseSource } from "../src/parse/source.js";
 import { runPackRules } from "../src/standards/pack-rules.js";
 import type { StandardPack, PackRule } from "../src/standards/types.js";
 
@@ -127,5 +128,84 @@ describe("pack-rules interpreter — scope, finding shape, flags", () => {
   it("a pack with no rules is a no-op", () => {
     expect(runPackRules(doc(`<a href="x">y</a>`), pack([]))).toHaveLength(0);
     expect(runPackRules(doc(`<a href="x">y</a>`), { key: "k" } as unknown as StandardPack)).toHaveLength(0);
+  });
+});
+
+describe("pack-rules interpreter — what the source leaves to the rendered page", () => {
+  const ids = (source: string, file: string, match: PackRule["match"]) => runPackRules(parseSource(source, file), pack([rule(match)])).length;
+  const dir = (tag: string) => ({ tag, attrs: [{ name: "dir", op: "matches" as const, value: "^(?!rtl$|ltr$)" }] });
+  const NO_LABEL = { tag: "optgroup", attrs: [{ name: "label", op: "absent" as const }] };
+  const jsx = (markup: string) => `export const A = ({ d, rest }) => (${markup});`;
+
+  it.each([
+    ["a JSX expression", "a.tsx", jsx("<p dir={d}>t</p>")],
+    ["a JSX spread after the attribute", "a.tsx", jsx('<p dir="auto" {...rest}>t</p>')],
+    ["a Vue binding", "a.vue", '<template><p :dir="d">t</p></template>'],
+    ["a Vue binding beside a literal", "a.vue", '<template><p dir="auto" :dir="d">t</p></template>'],
+    ["a Vue long binding", "a.vue", '<template><p v-bind:dir="d">t</p></template>'],
+    ["a Svelte expression", "a.svelte", "<p dir={d}>t</p>"],
+    ["a Svelte shorthand", "a.svelte", "<p {dir}>t</p>"],
+    ["an Angular binding", "a.component.html", '<p [dir]="d">t</p>'],
+    ["an Angular attribute binding", "a.component.html", '<p [attr.dir]="d">t</p>'],
+    ["an interpolation in HTML", "a.component.html", '<p dir="{{ d }}">t</p>'],
+    ["the code of a template language", "a.html", '<p dir="<?= $d ?>">t</p>'],
+    ["an attribute of a component", "a.tsx", jsx('<P dir="column">t</P>')],
+  ])("a value that is %s is not an invalid value", (_what, file, source) => {
+    expect(ids(source, file, dir("p"))).toBe(0);
+  });
+
+  it.each([
+    ["a JSX spread", "a.tsx", jsx("<optgroup {...rest}><option>a</option></optgroup>")],
+    ["a JSX expression", "a.tsx", jsx("<optgroup label={d}><option>a</option></optgroup>")],
+    ["a Vue binding", "a.vue", '<template><optgroup :label="d"><option>a</option></optgroup></template>'],
+    ["a Vue object binding", "a.vue", '<template><optgroup v-bind="d"><option>a</option></optgroup></template>'],
+    ["a Svelte shorthand", "a.svelte", "<optgroup {label}><option>a</option></optgroup>"],
+    ["a Svelte spread", "a.svelte", "<optgroup {...rest}><option>a</option></optgroup>"],
+    ["an Angular binding", "a.component.html", '<optgroup [label]="d"><option>a</option></optgroup>'],
+    ["an Angular attribute interpolation", "a.component.html", '<optgroup attr.label="{{ d }}"><option>a</option></optgroup>'],
+    ["template code among the attributes", "a.html", "<optgroup {{ attrs }}><option>a</option></optgroup>"],
+  ])("an attribute given by %s is not an absent one", (_what, file, source) => {
+    expect(ids(source, file, NO_LABEL)).toBe(0);
+  });
+
+  it.each([
+    ["a JSX literal", "a.tsx", jsx('<p dir="auto">t</p>')],
+    ["a JSX literal after the spread", "a.tsx", jsx('<p {...rest} dir="auto">t</p>')],
+    ["a Vue literal beside another binding", "a.vue", '<template><p dir="auto" :class="d">t</p></template>'],
+    ["a Svelte literal", "a.svelte", '<p dir="auto" class={d}>t</p>'],
+    ["an Angular literal beside another binding", "a.component.html", '<p dir="auto" [class]="d">t</p>'],
+  ])("still reads %s", (_what, file, source) => {
+    expect(ids(source, file, dir("p"))).toBe(1);
+  });
+
+  it("still finds an attribute that nothing gives", () => {
+    expect(ids(jsx("<optgroup className={d}><option>a</option></optgroup>"), "a.tsx", NO_LABEL)).toBe(1);
+    expect(ids('<template><optgroup :key="d"><option>a</option></optgroup></template>', "a.vue", NO_LABEL)).toBe(1);
+  });
+
+  it("takes a brace for a text in what a browser recorded", () => {
+    const captured = parseSource('<p dir="{{ d }}">t</p>', "a.html");
+    captured.signals = {} as NonNullable<typeof captured.signals>;
+    expect(runPackRules(captured, pack([rule(dir("p"))]))).toHaveLength(1);
+  });
+
+  it("does not say a text lacks what an expression or a component may write", () => {
+    const lacks = { tag: "a", text: { op: "lacks" as const, value: "pdf" } };
+    expect(ids(jsx('<a href="/r.pdf">{d}</a>'), "a.tsx", lacks)).toBe(0);
+    expect(ids(jsx('<a href="/r.pdf">Rapport <Size /></a>'), "a.tsx", lacks)).toBe(0);
+    expect(ids('<a href="/r.pdf">{{ d }}</a>', "a.component.html", lacks)).toBe(0);
+    expect(ids('<template><a href="/r.pdf" v-html="d"></a></template>', "a.vue", lacks)).toBe(0);
+    expect(ids('<a href="/r.pdf"><b [innerHTML]="d"></b></a>', "a.component.html", lacks)).toBe(0);
+    expect(ids(jsx('<a href="/r.pdf">Rapport</a>'), "a.tsx", lacks)).toBe(1);
+    const matches = { tag: "a", text: { op: "matches" as const, value: "cliquez ici" } };
+    expect(ids(jsx("<a><Icon /> Cliquez ici</a>"), "a.tsx", matches)).toBe(1);
+  });
+
+  it("does not say an element lacks what an expression, a component or a spread may give it", () => {
+    const lacks = { tag: "figure", lacks: [{ tag: "img", attrs: [{ name: "alt", op: "absent" as const }] }] };
+    expect(ids(jsx("<figure>{d}</figure>"), "a.tsx", lacks)).toBe(0);
+    expect(ids(jsx("<figure><Picture /></figure>"), "a.tsx", lacks)).toBe(0);
+    expect(ids(jsx("<figure><img {...rest} /></figure>"), "a.tsx", lacks)).toBe(0);
+    expect(ids(jsx('<figure><img alt="a" /></figure>'), "a.tsx", lacks)).toBe(1);
   });
 });

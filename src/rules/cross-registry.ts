@@ -9,10 +9,10 @@ import { isIntrinsic } from "../parse/jsx-bridge.js";
 import { isFullDocument } from "./rule.js";
 import { type CrossRule, type Suppression, crossToFinding } from "./cross-rule.js";
 import { type DepGraph, resolveUsage, idDefinedAnywhere, htmlLangProvidedFor, documentTitleOf } from "../graph/graph.js";
-import { NOTE_CATALOG } from "../messages.js";
+import { MSG_CATALOG, NOTE_CATALOG } from "../messages.js";
 import { documentTitles } from "../document-identity.js";
 import { toPosix } from "../glob.js";
-import { openTitleReason, type TitleAnswer } from "./next-metadata.js";
+import { type MetadataSite, openTitleReason, type TitleAnswer } from "./next-metadata.js";
 
 const SEVERITY_ORDER: Record<string, number> = { bloquant: 0, majeur: 1, mineur: 2 };
 const NAME_PROPS = ["aria-label", "aria-labelledby", "title", "label", "alt"];
@@ -101,6 +101,28 @@ export function settleFrameworkTitle(doc: Doc, answer: TitleAnswer): Suppression
   if (!file || file === toPosix(doc.file)) return undefined;
   const noteId = "related.untitled-page";
   return { ...to, related: { file, line: 1, col: 1, selectorHint: "title", note: NOTE_CATALOG[noteId]!.en, noteId } };
+}
+
+/** The title a route file takes away from pages whose layout gives one, on the metadata that does it. */
+export function emptyMetadataTitle(file: string, { line, col, start, end, snippet }: MetadataSite): Finding {
+  const id = "title-missing-empty";
+  const params = { titleState: "empty" };
+  const { message, remediation } = MSG_CATALOG[id]!;
+  return {
+    ruleId: id,
+    criteriaId: "2.4.2",
+    file,
+    line,
+    col,
+    selectorHint: "title",
+    severity: "bloquant",
+    message: message.en(params),
+    remediation: remediation.en(params),
+    msg: { id, params },
+    snippet,
+    sourceStart: start,
+    sourceEnd: end,
+  };
 }
 
 const crossNextMetadataTitle: CrossRule = {

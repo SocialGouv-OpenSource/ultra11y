@@ -134,6 +134,30 @@ describe("perf shape — rule execution must not be quadratic in element count",
       }
   });
 
+  it("a listing with a heading over each link is read once, not once for each of them", () => {
+    const item = (i: number) => `<li><h2>Title ${i}</h2><a href="/p/${i}">See</a><video src="${i}.mp4"></video></li>`;
+    const time = (n: number, captured: boolean): number => {
+      const html = `<!doctype html><html lang="en"><head><title>t</title></head><body><ul>${Array.from({ length: n }, (_, i) => item(i)).join("")}</ul></body></html>`;
+      const samples = Array.from({ length: 3 }, () => {
+        const doc = parseSource(html, "perf.html");
+        if (captured) doc.signals = { styles: new Map(doc.elements.map((el, i) => [i, { i, tag: el.tag, css: { display: "block", visibility: "visible" } }])) };
+        const t0 = performance.now();
+        for (const subject of ["links", "temporalMedia"]) {
+          const read = SUBJECTS[subject]!([doc]);
+          expect(read.length).toBe(n);
+          expect(read.at(-1)!.ev.note).toContain(`="Title ${n - 1}"`);
+        }
+        return performance.now() - t0;
+      });
+      return samples.sort((a, b) => a - b)[1]!;
+    };
+    for (const captured of [false, true]) {
+      time(SMALL, captured); // warm-up, not measured
+      const [small, large] = [time(SMALL, captured), time(LARGE, captured)];
+      expect(large / Math.max(small, 50), `${small.toFixed(0)} ms, then ${large.toFixed(0)} ms`).toBeLessThan(10);
+    }
+  });
+
   it("a table with a drawing in each of its rows is read once, not once for each of them", () => {
     const time = (n: number): number => {
       const rows = Array.from({ length: n }, (_, i) => `<tr><td>${i + 10}</td><td><svg><text>${i + 10}</text><text>${i + 11}</text></svg></td></tr>`).join("");

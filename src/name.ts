@@ -11,6 +11,7 @@ import {
   hiddenInSource,
   hidesSubtree,
   isCapture,
+  isDisabled,
   isDisplayHidden,
   isHiddenFromAT,
   isSetApart,
@@ -36,7 +37,6 @@ export function mayInjectContent(el: El): boolean {
 }
 
 const NATIVE_FOCUSABLE = new Set(["button", "select", "textarea", "iframe", "summary"]);
-const DISABLEABLE = new Set(["button", "input", "select", "textarea"]);
 
 /** Can the element receive focus at all (by Tab OR programmatically)? This is the test the
  *  WAI-ARIA presentational-role conflict resolution uses: ANY `tabindex` — `-1` included —
@@ -45,7 +45,7 @@ const DISABLEABLE = new Set(["button", "input", "select", "textarea"]);
 export function isFocusableElement(el: El): boolean {
   const ti = attr(el, "tabindex");
   if (ti !== undefined && !ti.includes("{") && ti.trim() !== "" && !Number.isNaN(Number(ti.trim()))) return true;
-  if (DISABLEABLE.has(el.tag) && hasAttr(el, "disabled")) return false;
+  if (isDisabled(el)) return false;
   if (NATIVE_FOCUSABLE.has(el.tag)) return true;
   if (el.tag === "a" || el.tag === "area") return hasAttr(el, "href");
   if (el.tag === "input") return (attr(el, "type") ?? "text").trim().toLowerCase() !== "hidden";
@@ -201,6 +201,13 @@ const HINT_CLASS = /(^|\s)(fr-hint-text|hint-text|help-text)(\s|$)/;
 const VISUALLY_HIDDEN_CLASS = /(^|\s)(fr-sr-only|sr-only|visually-hidden|visuallyhidden)(\s|$)/;
 const FIELD_DESCENDANT = new Set(["input", "select", "textarea", "button", "datalist", "output", "svg"]);
 
+/** Does the element set its text in an icon font, by the class of a known family? */
+export const inIconFont = (el: El): boolean =>
+  /material-(icons|symbols)|(^|\s)(fa|fas|far|fab|fa-(solid|regular|light|thin|duotone|brands)|glyphicon|icon)(\s|$)/i.test(attr(el, "class") ?? "");
+/** What such a font draws as one symbol is written as one name in lower case (`close`, `calendar_today`):
+ *  a word of the label that happens to be in such an element is not. */
+const LIGATURE = /^\s*[a-z][a-z0-9_-]*\s*$/;
+
 /** Part of a visible label. `unsure` holds the element that may be no part of it: a stylesheet may hide
  *  it from sight, by its class or its id, when nothing at hand says whether one does; or its author
  *  withheld it from assistive technology. */
@@ -208,7 +215,8 @@ export interface LabelRun {
   text: string;
   unsure?: El;
   /** `aria-hidden`, which takes nothing off the screen: a word of the label as well as the ligature of
-   *  an icon font. `shown`: a capture proves it is drawn. */
+   *  an icon font. `shown`: a capture proves it is drawn. The ligature of a known icon font is always
+   *  `unproven`: a symbol is drawn, and the word that stands for it is not. */
   muted?: "shown" | "unproven";
 }
 
@@ -221,9 +229,10 @@ export function visibleLabelRuns(el: El, doc: Doc, skip: (n: El) => boolean = ()
   // A skip link, or a closed dialog, is out of sight as a whole: the capture then says nothing of what
   // its label will look like once shown.
   const drawn = exposureOf(el, doc).visual !== "no";
-  const walk = (n: HNode, unsure: El | undefined, muted: LabelRun["muted"]): void => {
+  const walk = (n: HNode, unsure: El | undefined, muted: LabelRun["muted"], icon?: El): void => {
     if (n.type === "text") {
-      out.push({ text: n.data, ...(unsure ? { unsure } : {}), ...(muted ? { muted } : {}) });
+      if (icon && LIGATURE.test(n.data)) out.push({ text: n.data, unsure: icon, muted: "unproven" });
+      else out.push({ text: n.data, ...(unsure ? { unsure } : {}), ...(muted ? { muted } : {}) });
       return;
     }
     if (hidesSubtree(n, doc) || NOT_LABEL_TEXT.has(n.tag) || skip(n)) return;
@@ -234,10 +243,10 @@ export function visibleLabelRuns(el: El, doc: Doc, skip: (n: El) => boolean = ()
     const mayHide = silent || (seen === "unknown" && (hasBoundAttr(n, "class") || hasBoundAttr(n, "id")));
     const apart = isSetApart(n, doc);
     if (apart) out.push({ text: " " });
-    for (const child of n.children) walk(child, mayHide ? n : unsure, silent ? (seen === "yes" ? "shown" : "unproven") : undefined);
+    for (const child of n.children) walk(child, mayHide ? n : unsure, silent ? (seen === "yes" ? "shown" : "unproven") : undefined, inIconFont(n) ? n : icon);
     if (apart) out.push({ text: " " });
   };
-  for (const child of el.children) walk(child, undefined, undefined);
+  for (const child of el.children) walk(child, undefined, undefined, inIconFont(el) ? el : undefined);
   const value = shownValue(el);
   if (value) out.push({ text: ` ${value}` });
   return out;
@@ -377,6 +386,19 @@ export function accessibleName(el: El, doc: Doc): string {
   if (content) return content;
   return (attr(el, "title") ?? attr(el, "xlink:title") ?? "").trim(); // xlink:title: an SVG link
 }
+
+/** The roles that take their name from what they hold (WAI-ARIA 1.2, « Roles Supporting Name from Content »). */
+const NAMED_BY_CONTENT = new Set(
+  "button cell checkbox columnheader gridcell heading link menuitem menuitemcheckbox menuitemradio option radio row rowheader switch tab tooltip treeitem".split(
+    " ",
+  ),
+);
+/** The name of an element that has this role. A landmark, a region or a group has the one it is given, and
+ *  none otherwise: the text of the page is not the name of its <main>. */
+export const nameInRole = (el: El, doc: Doc, role: string): string =>
+  ["img", "svg"].includes(el.tag) || NAMED_BY_CONTENT.has(role)
+    ? accessibleName(el, doc)
+    : ariaLabelledbyText(el, doc) || (boundAttr(el, "aria-label") ?? attr(el, "title") ?? "").trim();
 
 const FIELD_TAGS = new Set(["input", "select", "textarea"]);
 const NON_LABELABLE_INPUT = new Set(["hidden", "submit", "reset", "button", "image"]);

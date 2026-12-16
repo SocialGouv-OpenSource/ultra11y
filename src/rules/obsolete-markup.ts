@@ -15,7 +15,7 @@
 // another document type gets no finding. A page that declares none, and a source that does not say which
 // page it ends in (a component, a fragment, a template of another language), get one that a pack hands
 // to the judge.
-import { declaresHtml, doctypeOf, inTemplate, isRendered } from "../document-identity.js";
+import { declaresHtml, doctypeOf, inTemplate, isRendered, TEMPLATE_CODE, WRITTEN_BY_CODE } from "../document-identity.js";
 import type { Doc, El } from "../parse/html.js";
 import { intrinsic } from "./presentation.js";
 import type { Rule, RuleFinding } from "./rule.js";
@@ -134,10 +134,6 @@ const inForeignContent = (el: El): boolean => {
   return false;
 };
 
-// What another language writes into a page: {{ }}, {% %}, <% %>, <?php ?>, Razor. Not the `%name%` of
-// INJECT_MARKER, which an encoded URL holds too (`%C3%A9`).
-const TEMPLATE_CODE = /\{\{[\s\S]*?\}\}|\{%|<%|<\?(?:php|=)|@RenderBody\b/;
-const WRITTEN_BY_CODE = /\{\{|\{%|%\}|<%|<\?/;
 const SCRIPTS = /<(script|style)\b[\s\S]*?<\/\1\s*>/gi;
 
 /** Is the page this source ends in HTML? A source that does not say is « unknown ». */

@@ -157,6 +157,9 @@ export function importersOf(graph: DepGraph, file: string): string[] {
   return graph.importedBy.get(file) ?? [];
 }
 
+/** The App Router route files of the graph. */
+export const routesOf = (graph: DepGraph): AppRoutes => (graph.routes ??= appRoutes(graph.nodes.keys(), (f) => graph.nodes.get(f)?.routeTitle));
+
 /** What the Next.js App Router routes that render `file` say of its <title>. `file` holds a <head>
  *  with no title of its own (a root shell component); the routes are the `layout`/`page` files
  *  importing it, directly or through any chain of components and barrels. Written only when at least
@@ -164,9 +167,9 @@ export function importersOf(graph: DepGraph, file: string): string[] {
  *  shell with none is a page without a title, and the answer names it. */
 export function documentTitleOf(graph: DepGraph, file: string): TitleAnswer {
   const start = toPosix(file);
-  graph.routes ??= appRoutes(graph.nodes.keys(), (f) => graph.nodes.get(f)?.routeTitle);
+  const routes = routesOf(graph);
   // The <head> sits in a route file itself (a layout rendering the document).
-  if (isAppRouteFile(start)) return routeTitle(start, graph.routes);
+  if (isAppRouteFile(start)) return routeTitle(start, routes);
   const seen = new Set<string>([start]);
   const queue: string[] = [start];
   let answer: TitleAnswer | undefined;
@@ -177,7 +180,7 @@ export function documentTitleOf(graph: DepGraph, file: string): TitleAnswer {
       seen.add(importer);
       if (isAppRouteFile(importer)) {
         // Rendering starts at a route: whatever imports a route file does not wrap its pages.
-        const given = routeTitle(importer, graph.routes);
+        const given = routeTitle(importer, routes);
         if (given.title === "none" || given.title === "empty") return given;
         if (answer?.title !== "unresolved") answer = given;
         continue;

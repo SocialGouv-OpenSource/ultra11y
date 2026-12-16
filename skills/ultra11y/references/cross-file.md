@@ -83,6 +83,9 @@ node scripts/ultra11y.mjs audit --changed --graph     # git diff, graph over the
   enveloppe qu’aucune route ne rend garde son constat. Sans `--graph`, la réponse est la même
   quand le layout rend lui-même le `<html>` ; pour une enveloppe importée, le 2.4.2 reste ouvert
   (manuel, risque résiduel) tant qu’un layout du périmètre peut lui donner un titre.
+  Un layout qui a un titre ne répond pas pour les pages qui l’annulent : un titre littéralement vide
+  (`title: ""`, `title: { absolute: "" }`) est un échec porté par le fichier de la page, et un titre
+  non résolu laisse le 2.4.2 ouvert.
 - **`cross-name-ref-cross-file`** (WCAG 1.3.1, *suppression*) : un `<label for="id">` ou un
   titre/`aria-labelledby` dont l’id cible est **défini dans un autre** fichier → supprime le
   faux `label-for-dangling` / titre vide. Supprimé seulement quand l’id se résout ailleurs.

@@ -15,6 +15,7 @@
 // content rearranged in place is « significative ». A list updated in place is recorded as that and
 // nothing more, and whether it is announced is 7.5's question.
 import type { JourneyStep } from "./journey.js";
+import { isDisabled } from "./exposure.js";
 import { type El, ancestors, attr } from "./parse/html.js";
 import type { ContextAction, ContextObservation, RenderSignals } from "./types.js";
 
@@ -72,7 +73,7 @@ const NO_VALUE = new Set(["hidden", "submit", "button", "reset", "image"]);
 /** The controls that hold a value, in document order. A disabled one cannot be acted on. */
 function valueFields(elements: readonly El[]): El[] {
   return elements.filter((e) => {
-    if (attr(e, "disabled") !== undefined || attr(e, "aria-disabled") === "true") return false;
+    if (attr(e, "disabled") !== undefined || isDisabled(e) || attr(e, "aria-disabled") === "true") return false;
     if (e.tag === "input") return !NO_VALUE.has((attr(e, "type") ?? "").toLowerCase());
     if (e.tag === "select" || e.tag === "textarea") return true;
     const role = attr(e, "role")?.trim().split(/\s+/)[0] ?? "";

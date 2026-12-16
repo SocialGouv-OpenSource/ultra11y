@@ -71,6 +71,12 @@ describe("exposureOf, on a capture: visual, assistive technology, Tab", () => {
     ["the page behind an open <dialog>: modal or not, the capture does not say", "yes unknown unknown", captured(`${BTN}<dialog open>x</dialog>`)],
     ["a disabled control", "yes yes no", captured('<button id="t" disabled>x</button>')],
     ["a control of a disabled <fieldset>", "yes yes no", captured(`<fieldset disabled>${BTN}</fieldset>`)],
+    ["a control of its first <legend>", "yes yes yes", captured(`<fieldset disabled><legend>${BTN}</legend></fieldset>`)],
+    [
+      "a control of the first <legend> of two disabled <fieldset>",
+      "yes yes no",
+      captured(`<fieldset disabled><fieldset disabled><legend>${BTN}</legend></fieldset></fieldset>`),
+    ],
     ["tabindex=-1", "yes yes no", captured('<button id="t" tabindex="-1">x</button>')],
     ["an unchecked radio button: one per group is a stop", "yes yes unknown", captured('<input type="radio" name="r" id="t">')],
   ];

@@ -212,6 +212,23 @@ describe("3.2: the texts", () => {
     expect(rgaa(run(page), "3.2").status).not.toBe("NC");
   });
 
+  it("measures the label of a control that its place in the first legend leaves active", () => {
+    const page = (legend: string): Page => ({
+      body: `<fieldset disabled><legend>${legend}</legend><label id="r" for="i">Rue</label><input id="i"></fieldset>`,
+      css: { l: { ...TEXT, color: "rgb(200, 200, 200)" }, r: { ...TEXT, color: "rgb(200, 200, 200)" } },
+    });
+    const outcomes = (legend: string) => text(page(legend)).map((m) => [m.selector, m.outcome]);
+    expect(outcomes('<label id="l"><input id="c" type="checkbox"> Autre adresse</label>')).toEqual([
+      ["label#l", "fail"],
+      ["label#r", "exempt"],
+    ]);
+    // The legend of a group in which nothing is active.
+    expect(outcomes('<span id="l">Autre adresse</span>')).toEqual([
+      ["span#l", "exempt"],
+      ["label#r", "exempt"],
+    ]);
+  });
+
   it.each([
     ["decorative", '<p id="t" aria-hidden="true">Un texte</p>', {}],
     ["logo", '<p id="t" class="site-logo">Un texte</p>', {}],
@@ -271,6 +288,29 @@ describe("3.3: the components", () => {
       outcome: "exempt",
       exception: "inactive",
     });
+  });
+
+  // HTML disables what a disabled fieldset holds, except what is in its first legend.
+  it.each<[string, string, string]>([
+    ["a checkbox in the first legend of a disabled fieldset is active", "<fieldset disabled><legend>@</legend></fieldset>", "fail"],
+    ["the rest of that fieldset is not", "<fieldset disabled><legend>L</legend>@</fieldset>", "exempt"],
+    ["a second legend gives no exception", "<fieldset disabled><legend>L</legend><legend>@</legend></fieldset>", "exempt"],
+    ["nor does a legend that is not its child", "<fieldset disabled><div><legend>@</legend></div></fieldset>", "exempt"],
+    [
+      "an outer disabled fieldset still disables it",
+      "<fieldset disabled><legend>L</legend><fieldset disabled><legend>@</legend></fieldset></fieldset>",
+      "exempt",
+    ],
+    ["the legend of an outer one spares what it holds", "<fieldset disabled><legend><fieldset>@</fieldset></legend></fieldset>", "fail"],
+    ["aria-disabled holds in a legend too", '<fieldset disabled><legend aria-disabled="true">@</legend></fieldset>', "exempt"],
+  ])("%s", (_what, around, outcome) => {
+    const page: Page = {
+      body: around.replace("@", '<input id="c" type="checkbox" aria-label="Livrer">'),
+      css: { c: { ...WHITE, appearance: "none", ...line("rgb(235, 235, 235)") } },
+      boxes: { c: [0, 0, 20, 20] },
+    };
+    expect(component(page)[0]).toMatchObject({ outcome, ...(outcome === "exempt" ? { exception: "inactive" } : {}) });
+    expect(rgaa(run(page), "3.3").status === "NC").toBe(outcome === "fail");
   });
 
   it("exempts the browser's own rendering only when the capture shows the author changed nothing", () => {

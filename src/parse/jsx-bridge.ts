@@ -7,7 +7,7 @@
 // not lossy and `fix` can edit by range.
 import type { AstNode, AstFile } from "./jsx-ast.js";
 import type { Doc, El, HNode } from "./html.js";
-import { lineStartsOf } from "./html.js";
+import { holdId, lineStartsOf } from "./html.js";
 
 // React → HTML attribute spellings the rules look for (matches parse/jsx.ts).
 // Applied AFTER lowercasing, so e.g. tabIndex→tabindex falls out of lowercasing
@@ -174,8 +174,7 @@ export function jsxAstToDoc(ast: AstFile, source: string, file: string): Doc {
       ...(arm ? { branchArm: arm } : {}),
     };
     elements.push(el);
-    const id = attribs.id;
-    if (id && !byId.has(id)) byId.set(id, el);
+    holdId(byId, el, true);
 
     for (const c of asNodes(node.children)) {
       if (c.type === "JSXText") {
