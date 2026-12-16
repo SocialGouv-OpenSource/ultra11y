@@ -97,8 +97,9 @@ const TOPICS = [
   "opinion against what the engine proved",
   "evidence the audit did not collect",
 ];
-/** The corrections that moved a verdict before the catalogue was extended to them. */
-const CORRECTIONS = ["#330", "#340", "#341", "#343", "#345", "#351"];
+/** The corrections that moved a verdict a case can show. Those of #355 and #361 moved what a report or a
+ *  campaign may say: they are in `withoutCase`. */
+const CORRECTIONS = ["#330", "#340", "#341", "#343", "#345", "#351", "#354", "#356", "#358", "#360", "#362", "#363", "#364"];
 const issuesOf = (c: Catalogue) => catalogueIssues(reference, c, TESTS, REQUIRED);
 
 describe("the trap catalogue", () => {

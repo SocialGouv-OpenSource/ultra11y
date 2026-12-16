@@ -1,0 +1,2 @@
+#salle, #niveau { overflow: hidden; font: 20px/1.5 monospace; white-space: nowrap; }
+#salle { width: 11.5ch; letter-spacing: 0 !important; }

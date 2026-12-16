@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "marche-01-fill-css-courriel",
+  "name": "marche — 1. fill css #courriel",
+  "url": "http://villeneuve.test/cases/page-23.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T14:43:41.071Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "marche",
+    "step": 1,
+    "action": "fill",
+    "keyboard": false
+  }
+}

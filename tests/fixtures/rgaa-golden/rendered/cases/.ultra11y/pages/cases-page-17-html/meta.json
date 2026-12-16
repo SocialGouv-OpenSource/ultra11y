@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "id": "cases-page-17-html",
+  "name": "Donner des livres — Bibliothèque des Ormes",
+  "url": "http://villeneuve.test/cases/page-17.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T14:46:39.591Z",
+  "runner": "scan",
+  "doctype": "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.1//EN\" \"DTD/xhtml11.dtd\">",
+  "notes": "source sha256 311c077a53976449ed6c7e11c0d077fa0d7b1301972d1352028cf8277b04853d"
+}

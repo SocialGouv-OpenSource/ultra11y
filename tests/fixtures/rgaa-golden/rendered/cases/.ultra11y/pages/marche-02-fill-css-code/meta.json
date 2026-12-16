@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "marche-02-fill-css-code",
+  "name": "marche — 2. fill css #code",
+  "url": "http://villeneuve.test/cases/page-23.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T14:43:44.588Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "marche",
+    "step": 2,
+    "action": "fill",
+    "keyboard": false
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "creneau-02-press-tab",
+  "name": "creneau — 2. press Tab",
+  "url": "http://villeneuve.test/cases/page-21.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T14:43:27.424Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "creneau",
+    "step": 2,
+    "action": "press",
+    "keyboard": false
+  }
+}

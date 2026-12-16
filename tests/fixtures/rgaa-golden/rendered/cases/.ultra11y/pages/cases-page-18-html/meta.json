@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "id": "cases-page-18-html",
+  "name": "Faire relier un livre — Bibliothèque des Ormes",
+  "url": "http://villeneuve.test/cases/page-18.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T14:46:44.775Z",
+  "runner": "scan",
+  "doctype": "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"DTD/xhtml1-strict.dtd\">",
+  "notes": "source sha256 9427b48992482127734ef11f68b72f84af2df2c858a052be1e2d9057da529530"
+}

@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "id": "cases-page-22-html",
+  "name": "Exposition de l’été — Bibliothèque des Ormes",
+  "url": "http://villeneuve.test/cases/page-22.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T14:43:16.939Z",
+  "runner": "scan",
+  "doctype": "<!DOCTYPE html>",
+  "notes": "source sha256 bd5f013b07c53f801f1a228e1f0b5af20577351217a521c5393668fcd8c260a0"
+}

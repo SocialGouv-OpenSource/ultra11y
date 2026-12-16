@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "creneau-03-fill-css-personnes",
+  "name": "creneau — 3. fill css #personnes",
+  "url": "http://villeneuve.test/cases/page-21.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T14:43:30.941Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "creneau",
+    "step": 3,
+    "action": "fill",
+    "keyboard": false
+  }
+}

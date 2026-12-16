@@ -1,0 +1,81 @@
+<!-- ultra11y:capture v="1" name="Louer une salle — Bibliothèque des Ormes" page="cases-page-16-html" url="http://villeneuve.test/cases/page-16.html" -->
+<html lang="fr"><head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Louer une salle — Bibliothèque des Ormes</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="louer.css">
+  </head>
+  <body>
+    <header>
+      <p>Bibliothèque des Ormes</p>
+      <nav id="menu" aria-label="Menu principal">
+        <ul>
+          <li><a href="page-1.html">Accueil</a></li>
+          <li><a href="page-4.html">Agenda</a></li>
+        </ul>
+      </nav>
+    </header>
+    <main>
+      <h1>Louer une salle</h1>
+      <div id="annonce">
+        <p>La salle basse est fermée en août.</p>
+        <p><button type="button" id="fermer" aria-label="Fermer"><span class="icon croix">close</span></button></p>
+      </div>
+      <div id="rappel">
+        <p>La clé se rend le soir même.</p>
+        <p><button type="button" id="masquer" aria-label="Fermer">Masquer</button></p>
+      </div>
+      <h2>Les salles</h2>
+      <table id="salles">
+        <caption>Places et horaires de chaque salle</caption>
+        <tbody><tr><th id="salle">Salle</th><th id="places">Places</th><th id="ouverture">Ouverture</th></tr>
+        <tr>
+          <td id="basse" headers="salle">Salle basse</td>
+          <td id="quarante" headers="matin">40</td>
+          <td headers="ouverture">
+            <table>
+              <caption>Ouverture de la salle basse</caption>
+              <tbody><tr><th id="matin">Matin</th></tr>
+              <tr><td headers="matin">8 h à 12 h</td></tr>
+            </tbody></table>
+          </td>
+        </tr>
+      </tbody></table>
+      <h2>Le matériel prêté</h2>
+      <ul role="list" id="materiel"><div role="listitem">Douze tables</div><div role="listitem">Quarante chaises</div></ul>
+      <h2>À rapporter</h2>
+      <ul id="rapporter"><div>La clé</div><div>Le badge</div></ul>
+      <h2>L’accès</h2>
+      <template><p><span id="plan-nom">Modèle de plan</span> <span id="trajet-nom">Modèle de trajet</span></p></template>
+      <p>
+        <button type="button" id="plan" aria-labelledby="plan-nom"><span class="dessin"></span></button> <span id="plan-nom">Imprimer le plan</span>
+        <button type="button" id="trajet" aria-labelledby="trajet-nom"><span class="dessin"></span></button>
+      </p>
+      <h2>Demander une salle</h2>
+      <form action="page-16.html">
+        <p><label for="nom"><span class="icon loupe">search</span> Nom de la salle</label> <input type="text" id="nom" name="nom" aria-label="Nom de la salle"></p>
+        <p><label for="duree"><span class="icon loupe">search</span> Durée</label> <input type="text" id="duree" name="duree" aria-label="Horaire"></p>
+        <div id="paiement">
+          <p><label>Paiement par carte <input type="radio" name="paiement" value="carte"></label></p>
+          <p><input type="radio" name="paiement" value="cheque" aria-label="Paiement par chèque"> Paiement par chèque</p>
+        </div>
+        <div id="prix">
+          <p>Prix</p>
+          <p><label><input type="radio" name="prix" value="public"> Pour le public</label></p>
+          <p><label><input type="radio" name="prix" value="club"> Pour le club</label></p>
+        </div>
+        <fieldset id="facture" disabled="">
+          <legend><label id="adresse-libelle"><input type="checkbox" id="adresse" name="adresse"> Envoyer la facture ailleurs</label></legend>
+          <p><label id="rue-libelle" for="rue">Rue</label> <input type="text" id="rue" name="rue"></p>
+        </fieldset>
+        <p><button type="submit">Demander la salle</button></p>
+      </form>
+    </main>
+    <footer>
+      <p>12, allée des Ormes, 45210 Valombre</p>
+    </footer>
+    <script src="louer.js"></script>
+  
+
+</body></html>

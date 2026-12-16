@@ -13,12 +13,18 @@ import {
   resolveAdjudicationScope,
 } from "../src/adjudicate.js";
 import { runAudit } from "../src/audit.js";
+import { buildCollection } from "../src/collection.js";
 import { recordHumanVerdicts } from "../src/human-review.js";
 import { entriesFrom, mergeLedger, replayLedger } from "../src/ledger.js";
 import { attributePages, derivePages, pageView, pagesOf } from "../src/pages.js";
+import { type El, parseHtml } from "../src/parse/html.js";
+import { pruneRefuted } from "../src/refute.js";
+import { renderPackReportDocuments } from "../src/report.js";
+import { applySecondReading, buildSecondReading, type RawDecision } from "../src/second-reading.js";
 import { PAGES_DIR, type Snapshot } from "../src/snapshot.js";
-import { finalVerdicts } from "../src/standards/index.js";
-import type { AuditResult, JourneyRecord } from "../src/types.js";
+import { finalVerdicts, loadPack } from "../src/standards/index.js";
+import type { AuditResult, Finding, JourneyRecord } from "../src/types.js";
+import { buildWorklist } from "../src/verify.js";
 import { auditCaptures, wholeCapture, wholeProbes, writeSnapshot } from "./complete-capture.js";
 import { AUDITOR_ONE, BY_HAND, answered, firstLine, only, proposedAudit, review, rowOf } from "./reviewed-audit.js";
 
@@ -274,6 +280,303 @@ const missingEverywhere = (pages?: string[]) => {
   ).accepted;
 };
 
+// ---- a verdict beside another one, on another page or in another state ---------------------
+
+const withPages = (it: AdjudicationItem, pages: Record<string, object>): AdjudicationItem => ({ ...it, pages }) as unknown as AdjudicationItem;
+/** A site of one page a letter. */
+const letters = (...ids: string[]) => project(ids.map((id) => wholeCapture(id, html(id))));
+/** A second reader who upholds the whole draft, but for what is said of one criterion. */
+const readAgain = ({ root, audit }: Project, id: string, decide: (found: { id: string; file: string }[]) => RawDecision[]): AuditResult => {
+  const { file } = buildSecondReading(audit, { standard: "rgaa", cwd: root });
+  const evidence = [on(item({ root, audit }, "8.6"), pagesOf(audit)[0]!.id)];
+  for (const e of file.entries)
+    e.decisions =
+      e.criterion === id
+        ? decide(e.proposal.findings)
+        : [
+            {
+              cells: [`rgaa:${e.criterion}.*@*`],
+              findings: e.proposal.findings.map((f) => f.id),
+              decision: "confirmed",
+              reason: "It holds.",
+              evidence,
+            },
+          ];
+  return applySecondReading(audit, file, { cwd: root }).audit;
+};
+const findingOn = (p: Project, page: string) => fails(item(p, "8.6"), page).findings![0]!;
+const leftOpen = (p: Project): RawDecision => ({
+  cells: ["rgaa:8.6.*@*"],
+  decision: "revised",
+  reason: "Nothing settles it.",
+  evidence: [on(item(p, "8.6"), "a")],
+  revision: { verdict: "manual", reason: "undecidable" },
+});
+
+/** One link charged twice, for its words and for its picture; some of it is then refuted. */
+const refutedBeside = (...refuted: string[]) => {
+  const p = project([wholeCapture("accueil", html("Accueil", "Accueil", '\n<p><a id="plan" href="/plan">ici</a></p>\n'))]);
+  const said = fails(item(p, "6.1"), "accueil");
+  const [one] = said.findings!;
+  const both = [
+    { ...one!, message: "The link does not say where it goes.", normativeRef: "6.1.1" },
+    { ...one!, message: "The vector image of the link has no alternative.", normativeRef: "6.1.5" },
+  ];
+  const { audit } = fold(p, { ...said, findings: both });
+  const { report, annex } = renderPackReportDocuments(audit, loadPack("rgaa"), "en");
+  const answers = buildWorklist(`${report}\n${annex}`, "rgaa", Number.POSITIVE_INFINITY).map((i) => ({
+    ...i,
+    verdict: refuted.some((r) => i.claim.includes(r)) ? ("refuted" as const) : ("supported" as const),
+    note: "Read again.",
+  }));
+  const left = finalVerdicts(pruneRefuted(audit, "rgaa", answers, "en", [], p.root).audit, "rgaa").find((v) => v.id === "6.1")!;
+  return { status: left.status, says: left.occurrences.map((f: Finding) => f.message).join() };
+};
+
+/** The title of one page fails. The second reader leaves the criterion open, and says this of the finding. */
+const openOver = (finding: "confirmed" | "revised") => {
+  const p = letters("a", "b");
+  const draft = { root: p.root, audit: fold(p, fails(item(p, "8.6"), "a")).audit };
+  const read = readAgain(draft, "8.6", (found) => [
+    leftOpen(p),
+    { findings: found.map((f) => f.id), decision: finding, reason: "Read again.", evidence: [on(item(p, "8.6"), "a")] },
+  ]);
+  return rowOf(read, "8.6").status;
+};
+
+/** 8.6 fails on the first page, and on the second one in what was said of that page alone. */
+const failedByPage = (): Project => {
+  const p = letters("a", "b");
+  const { justification, findings } = fails(item(p, "8.6"), "b");
+  return { root: p.root, audit: fold(p, withPages(fails(item(p, "8.6"), "a"), { b: { verdict: "NC", justification, findings } })).audit };
+};
+/** The findings of these pages are withdrawn, and the criterion is left open. */
+const withdrawnOn = (...pages: string[]) => {
+  const p = failedByPage();
+  const read = readAgain(p, "8.6", (found) => [
+    {
+      findings: found.filter((f) => pages.some((page) => f.file.includes(`/${page}/`))).map((f) => f.id),
+      decision: "revised",
+      reason: "It is right.",
+      evidence: [on(item(p, "8.6"), "a")],
+    },
+    leftOpen(p),
+  ]);
+  return rowOf(read, "8.6").status;
+};
+
+/** 8.6 fails on the first page and was cleared on the two others. A second reader then says this. */
+const clearedBeside = (then: (p: Project, found: string[]) => RawDecision[]) => {
+  const p = letters("a", "b", "c");
+  const cleared = (page: string) => {
+    const { verdict, justification, citations } = clears(item(p, "8.6"), page);
+    return { verdict, justification, citations };
+  };
+  const draft = { root: p.root, audit: fold(p, withPages(fails(item(p, "8.6"), "a"), { b: cleared("b"), c: cleared("c") })).audit };
+  const read = readAgain(draft, "8.6", (found) =>
+    then(
+      draft,
+      found.map((f) => f.id),
+    ),
+  );
+  return (page: string) => onPage(read, page, "8.6").status;
+};
+const failureAdded = () =>
+  clearedBeside((p, findings) => [
+    { findings, decision: "confirmed", reason: "It is wrong.", evidence: [on(item(p, "8.6"), "a")] },
+    {
+      cells: ["rgaa:8.6.*@*"],
+      decision: "revised",
+      reason: "The second page fails too.",
+      evidence: [on(item(p, "8.6"), "b")],
+      revision: { verdict: "NC", findings: [findingOn(p, "b")] },
+    },
+  ]);
+const pageDoubted = () =>
+  clearedBeside((p, findings) => [
+    { cells: ["rgaa:8.6.*@a:initial", "rgaa:8.6.*@c:initial"], findings, decision: "confirmed", reason: "It holds.", evidence: [on(item(p, "8.6"), "c")] },
+    { cells: ["rgaa:8.6.*@b:initial"], decision: "undecided", reason: "The title may be the one of the section." },
+  ]);
+
+/** « No image here », said of a page without a citation, while its narrow state shows this. */
+const absentBeside = (narrow: string) => {
+  const p = project([wholeCapture("accueil", html("Accueil")), wholeCapture("accueil-320", html("Accueil", "Accueil", narrow))]);
+  p.audit.scope.pages = p.audit.scope.pages!.map((s) => (s.id === "accueil-320" ? { ...s, parent: "accueil", kind: "page-state" as const } : s));
+  const open = { ...item(p, "1.3"), verdict: "manual" as const, reason: "undecidable" as const, justification: "Not settled." };
+  return fold(p, withPages(open, { accueil: { verdict: "NA", justification: "No image here." } })).accepted;
+};
+
+/** Two pages of one address, and the state a step of a journey opened there. Its failure is given to
+ *  which of them? */
+const chargedTo = (pages: Record<string, Partial<Snapshot["meta"]>>, state: Partial<Snapshot["meta"]>): string[] => {
+  const id = "payer-01-click";
+  const journey = { name: "payer", step: 1, action: "click", keyboard: true } as const;
+  const p = project(
+    [
+      ...Object.entries(pages).map(([page, meta]) => wholeCapture(page, html(page), {}, meta)),
+      wholeCapture(id, html("Paiement"), {}, { ...state, runner: "journey", journey }),
+    ],
+    [{ name: "payer", file: "payer.json", keyboard: true, status: "done", steps: [{ n: 1, action: "click", label: "", status: "done", page: id }] }],
+  );
+  const { audit } = fold(p, fails(item(p, "8.6"), id));
+  return Object.keys(pages).filter((page) => onPage(audit, page, "8.6").status === "NC");
+};
+const ROUTES = { panier: { url: "https://example.test/#/panier" }, paiement: { url: "https://example.test/#/paiement" } };
+const SESSIONS = { visiteur: { url: "https://example.test/compte", auth: false }, membre: { url: "https://example.test/compte", auth: true } };
+
+/** A ruling recorded, then read back over the same pages captured again. */
+const replayedOver = (captures: Snapshot[], p: Project, it: AdjudicationItem): AuditResult => {
+  const ledger = mergeLedger(undefined, "rgaa", fold(p, it).entries);
+  if (ledger.entries.length !== 1) throw new Error("the verdict was not recorded");
+  for (const c of captures) writeSnapshot(p.root, c);
+  const now = auditCaptures(p.root);
+  const r = replayLedger(now, ledger, { cwd: p.root, standard: "rgaa" });
+  return applyAdjudication(now, r.adj, { cwd: p.root, residualReasons: r.residualReasons, withdrawn: r.withdrawn, reopen: r.reopen }).audit;
+};
+/** « No second navigation system », recorded, then read back once the pages hold this as well. */
+const missingThen = (more: string) => {
+  const captures = (extra: string) => ["a", "b"].map((id) => wholeCapture(id, html(id, id, `<nav aria-label="Menu"><a href="/a">a</a></nav>${extra}`)));
+  const p = project(captures(""));
+  const it = item(p, "12.1");
+  const said = { ...it, verdict: "NC" as const, siteWide: "12.1.1", justification: "No second navigation system.", findings: [], citations: [it.evidence[0]!] };
+  return rowOf(replayedOver(captures(more), p, said), "12.1").status;
+};
+/** « No link on this page », recorded, then read back once the page holds this. */
+const pageWithoutLinkThen = (more: string) => {
+  const captures = (extra: string) => [wholeCapture("a", html("a", "a", '<a href="/plan">Plan du site</a>')), wholeCapture("b", html("b", "b", extra))];
+  const p = project(captures(""));
+  const it = item(p, "6.1");
+  const { justification, citations } = clears(it, "a");
+  const nowhere = { verdict: "NA", justification: "No link on this page.", citations: [{ ...on(item(p, "8.6"), "b"), tests: it.testIds }] };
+  const said = withPages({ ...it, verdict: "C", justification, citations }, { b: nowhere });
+  const audit = replayedOver(captures(more), p, said);
+  return ["a", "b"].map((page) => onPage(audit, page, "6.1").status).join(" ");
+};
+
+/** « Missing from the whole site », said from a source file while the sample declares these pages. */
+const missingUncaptured = (...sample: string[]) => {
+  const root = folder();
+  writeFileSync(join(root, "menu.html"), `<!doctype html>${html("Menu", "Menu", '<nav aria-label="Menu"><a href="/a">a</a></nav>')}`);
+  const audit = runAudit({ inputs: [join(root, "menu.html")] });
+  if (sample.length) {
+    audit.scope.sample = { pages: sample.map((id) => ({ id, name: id, url: `https://example.test/${id}` })) } as AuditResult["scope"]["sample"];
+    audit.scope.collection = buildCollection(audit, root);
+  }
+  const it = item({ root, audit }, "12.1");
+  return fold(
+    { root, audit },
+    { ...it, verdict: "NC", siteWide: "12.1.1", justification: "No second navigation system.", findings: [], citations: [it.evidence[0]!] },
+  ).accepted;
+};
+
+/** A reading limited to the first page charges a failure to this one. */
+const chargedFromOnePage = (page: "a" | "b") => {
+  const p = letters("a", "b");
+  const { findings } = fails(item(p, "8.6"), page);
+  return fold(p, { ...fails(item(p, "8.6", ["a"]), "a"), findings }, { pages: ["a"] }).accepted;
+};
+
+/** A text too pale in a dialog that is closed, then open with a colour that passes, at these addresses. */
+const dialogAcross = (closed: string, open: string) => {
+  const at = (id: string, fragment: string, opened: boolean) => {
+    const dom = html("Accueil", "Accueil", `<dialog${opened ? " open" : ""}><p id="aide">Aide</p></dialog>`);
+    const inDialog = (el: El | null): boolean => el !== null && (el.tag === "dialog" || inDialog(el.parent));
+    const els = parseHtml(dom, "dom.html").elements;
+    const css = els.map((el, i) => ({
+      i,
+      tag: el.tag,
+      css: {
+        display: inDialog(el) && !opened ? "none" : "block",
+        visibility: "visible",
+        opacity: "1",
+        color: inDialog(el) && !opened ? "rgb(200, 200, 200)" : "rgb(0, 0, 0)",
+        backgroundColor: "rgb(255, 255, 255)",
+      },
+    }));
+    return wholeCapture(id, dom, { styles: { v: 1, entries: css } }, { url: `https://example.test/${fragment}` });
+  };
+  const { audit } = project([at("accueil", closed, false), at("accueil-ouvert", open, true)]);
+  return audit.criteria.find((c) => c.id === "1.4.3")!.status;
+};
+
+/** A C of 11.10 where a button of the page was used, and the form with these fields never made to fail:
+ *  what an error would say is called not applicable. */
+const clearedUnfailed = (fields: string) => {
+  const id = "devis-01-click";
+  const form = `\n<button type="button">Aide</button>\n<form id="devis">\n${fields}\n<button>Envoyer</button></form>`;
+  const journey = { name: "devis", step: 1, action: "click", keyboard: true } as const;
+  const p = project(
+    [wholeCapture(id, html("Devis", "Devis", form), {}, { url: "https://example.test/devis", runner: "journey", journey })],
+    [{ name: "devis", file: "devis.json", keyboard: true, status: "done", steps: [{ n: 1, action: "click", label: "", status: "done", page: id }] }],
+  );
+  const it = clears(item(p, "11.10"), id);
+  const before = ["11.10.1", "11.10.2", "11.10.5"];
+  return fold(p, {
+    ...it,
+    citations: [{ ...on(it, id), tests: before }],
+    testsNotApplicable: Object.fromEntries(it.testIds!.filter((t) => !before.includes(t)).map((t) => [t, "No error was shown."])),
+  }).accepted;
+};
+
+/** A list that a script listens to is chosen from on one page; another one carries the same list, and a
+ *  journey used something else there. Is the C of 7.4 accepted on that second page? */
+const clearedWhereChosen = (chosenOn: "/ventes" | "/depenses") => {
+  const list = '\n<select id="tri" onchange="trie()" aria-label="Tri"><option>Un</option></select>\n<button type="button" id="aide">Aide</button>\n';
+  const steps = [
+    { id: "visite-01", url: "/ventes" },
+    { id: "visite-02", url: "/depenses" },
+  ].map((s, i) => ({ ...s, n: i + 1 }));
+  const p = project(
+    steps.map(({ id, url, n }) => {
+      const here = { url: `https://example.test${url}`, title: "Prêts", focus: "<body>" };
+      const used = chosenOn === url ? ({ action: "selection", selector: "select#tri" } as const) : ({ action: "activation", selector: "button#aide" } as const);
+      return wholeCapture(
+        id,
+        html("Prêts", url, list),
+        { probes: wholeProbes({ contexts: [{ journey: "visite", step: n, by: "", name: "", before: here, after: here, ...used }] }) },
+        { runner: "journey", url: here.url, journey: { name: "visite", step: n, action: "click", keyboard: true } },
+      );
+    }),
+    [
+      {
+        name: "visite",
+        file: "visite.json",
+        keyboard: true,
+        status: "done",
+        steps: steps.map(({ id, n }) => ({ n, action: "click", label: "", status: "done", page: id })),
+      },
+    ],
+  );
+  return !fold(p, clears(item(p, "7.4"), "visite-02")).refusals.some((r) => r.page === "visite-02" && r.artefact === "interaction");
+};
+
+/** A C of 7.5.1 on a region of messages that holds a result, and of which this was observed. */
+const messageCleared = (region: { said?: { text: string; phase: "interaction" }[] }) => {
+  const here = { url: "https://example.test/liste", title: "Liste", focus: "<body>" };
+  const id = "liste-01-click";
+  const capture = wholeCapture(
+    id,
+    html("Liste", "Liste", '\n<button id="aide">Aide</button>\n<p id="etat" role="status">3 résultats</p>\n'),
+    {
+      probes: wholeProbes({
+        contexts: [{ journey: "liste", step: 1, action: "activation", selector: "button#aide", by: "", name: "", before: here, after: here }],
+      }),
+      scripts: { v: 2, collected: "cdp", caps: {}, liveRegions: [{ i: 8, tag: "p", selector: "p#etat", role: "status", changed: true, ...region }] },
+    },
+    { runner: "journey", url: here.url, journey: { name: "liste", step: 1, action: "click", keyboard: true } },
+  );
+  const p = project(
+    [capture],
+    [{ name: "liste", file: "liste.json", keyboard: true, status: "done", steps: [{ n: 1, action: "click", label: "", status: "done", page: id }] }],
+  );
+  const it = clears(item(p, "7.5"), id);
+  return fold(p, {
+    ...it,
+    citations: [{ ...it.evidence.find((e) => e.selector === "p#etat")!, tests: ["7.5.1"] }],
+    testsNotApplicable: { "7.5.2": "None on this page.", "7.5.3": "None on this page." },
+  }).accepted;
+};
+
 export const RULINGS: Record<string, ChainCheck> = {
   "conformity-with-a-viewport-unmeasured": {
     right: () => twoSizes("timed out").missing && !twoSizes("timed out").accepted,
@@ -328,6 +631,47 @@ export const RULINGS: Record<string, ChainCheck> = {
   "ruling-on-one-page-over-another": { right: () => ruledAfterFailure("agenda") === "NC", control: () => ruledAfterFailure("horaires") === "manual" },
   "evidence-brought-by-the-file": { right: broughtEvidence, control: () => fold(...clearedTitle()).accepted },
   "absence-from-the-site-said-from-one-page": { right: () => !missingEverywhere(["horaires"]), control: () => missingEverywhere() },
+  "refuted-finding-beside-another": {
+    right: () => refutedBeside("does not say").says === "The vector image of the link has no alternative.",
+    control: () => refutedBeside("does not say", "no alternative").status === "manual",
+  },
+  "open-ruling-over-a-confirmed-failure": { right: () => openOver("confirmed") === "NC", control: () => openOver("revised") === "manual" },
+  "absence-while-another-state-shows-it": { right: () => !absentBeside('<img src="/r.png" alt="Prêts">'), control: () => absentBeside("") },
+  "failure-of-a-state-at-its-route": {
+    right: () => chargedTo(ROUTES, ROUTES.panier).join() === "panier",
+    control: () => chargedTo(ROUTES, ROUTES.paiement).join() === "paiement",
+  },
+  "failure-of-a-state-signed-in": {
+    right: () => chargedTo(SESSIONS, SESSIONS.visiteur).join() === "visiteur",
+    control: () => chargedTo(SESSIONS, SESSIONS.membre).join() === "membre",
+  },
+  "missing-from-the-site-until-it-was-added": {
+    right: () =>
+      missingThen('<form role="search" action="/q"><input type="search" name="q" aria-label="Recherche"><button>Chercher</button></form>') === "manual",
+    control: () => missingThen("") === "NC",
+  },
+  "absence-on-a-page-until-a-link-was-added": {
+    right: () => pageWithoutLinkThen('<a href="/plan">Plan du site</a>') === "C manual",
+    control: () => pageWithoutLinkThen("") === "C C",
+  },
+  "route-in-the-fragment-is-another-page": {
+    right: () => dialogAcross("#/un", "#/deux") === "manual",
+    control: () => dialogAcross("#/un", "#/un") === "C" && dialogAcross("", "#aide") === "C",
+  },
+  "conformity-of-a-form-with-a-search-field": {
+    right: () => !clearedUnfailed('<input type="search" aria-label="Produit">\n<input type="email" aria-label="Courriel" required>'),
+    control: () => clearedUnfailed('<input type="search" aria-label="Produit" required>'),
+  },
+  "failure-given-for-one-page-alone": { right: () => withdrawnOn("a") === "NC", control: () => withdrawnOn("a", "b") === "manual" },
+  "failure-added-to-a-cleared-page": { right: () => failureAdded()("b") === "NC", control: () => failureAdded()("c") === "C" },
+  "cleared-page-the-second-reader-doubts": { right: () => pageDoubted()("b") === "manual", control: () => pageDoubted()("c") === "C" },
+  "missing-from-pages-nobody-captured": { right: () => !missingUncaptured("a", "b"), control: () => missingUncaptured() },
+  "failure-on-a-page-the-reading-was-not-shown": { right: () => !chargedFromOnePage("b"), control: () => chargedFromOnePage("a") },
+  "list-chosen-from-on-another-page": { right: () => !clearedWhereChosen("/ventes"), control: () => clearedWhereChosen("/depenses") },
+  "region-that-said-nothing": {
+    right: () => !messageCleared({}),
+    control: () => messageCleared({ said: [{ text: "3 résultats", phase: "interaction" }] }),
+  },
 };
 function clearedTitle(): [Project, AdjudicationItem] {
   const p = horaires();

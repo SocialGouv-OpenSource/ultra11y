@@ -1,0 +1,9 @@
+.icon { font-size: 0; }
+.icon::before { font-size: 1.25rem; }
+.croix::before { content: "×"; }
+.loupe::before { content: "⌕"; }
+.dessin { display: inline-block; width: 1.5rem; height: 1rem; border: 2px solid #222222; }
+#adresse { width: 1.25rem; height: 1.25rem; appearance: none; border: 1px solid #ebebeb; }
+#adresse:checked { background-color: #222222; }
+#adresse-libelle, #rue-libelle { color: #c8c8c8; }
+#rue { border-color: #ebebeb; }

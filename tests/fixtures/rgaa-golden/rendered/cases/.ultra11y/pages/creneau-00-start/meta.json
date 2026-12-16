@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "creneau-00-start",
+  "name": "creneau — 0. goto page-21.html",
+  "url": "http://villeneuve.test/cases/page-21.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T14:43:20.810Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "creneau",
+    "step": 0,
+    "action": "goto",
+    "keyboard": false
+  }
+}

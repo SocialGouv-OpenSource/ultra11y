@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "id": "cases-page-19-html",
+  "name": "Écouter un conte — Bibliothèque des Ormes",
+  "url": "http://villeneuve.test/cases/page-19.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T14:43:06.269Z",
+  "runner": "scan",
+  "doctype": "<!DOCTYPE html>",
+  "notes": "source sha256 a8fb3a8f826467cad5374fa9f0a74460bf884cb40acf99dfc7ee89968f870203"
+}

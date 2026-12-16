@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "id": "cases-page-16-html",
+  "name": "Louer une salle — Bibliothèque des Ormes",
+  "url": "http://villeneuve.test/cases/page-16.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T14:42:50.866Z",
+  "runner": "scan",
+  "doctype": "<!DOCTYPE html>",
+  "notes": "source sha256 7a5efb7ef4b566cbf4d6eebc872d5f3476b8edd1524b1de137ea04844e2bd602"
+}
