@@ -194,6 +194,8 @@ export interface Truth {
   ref: Reference;
   grid: Record<string, Expected[]>;
   scopes: Record<string, string[]>;
+  /** The unit a page or state is judged in; a unit is its own. */
+  unitOf: (place: string) => string;
   scopeStatus: Record<string, Record<string, Omit<Expected, "criterion"> & { case?: string }>>;
   catalogue: Catalogue;
   /** The golden pages, by scope, as the comparator reads a site of one state. */

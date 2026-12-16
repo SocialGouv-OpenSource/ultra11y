@@ -133,7 +133,8 @@ Deux conséquences à connaître avant la première exécution :
 
 Si le tracker ne peut pas être listé (permissions, limite de débit), l’exécution se replie
 sur la **création** plutôt que d’abandonner le backlog, et indique que le nombre de tickets
-sautés n’est pas vérifié.
+sautés n’est pas vérifié (`dedupeChecked: false` sous `--json`). Un tracker listé et vide n’est pas
+dans ce cas : `dedupeChecked` y vaut `true`.
 
 ## Fournisseurs et transports
 
@@ -177,10 +178,11 @@ token divulgué.
   d’un paragraphe ADF par ligne : le texte est fidèle, la mise en forme ne l’est pas.
   Définissez `ULTRA11Y_JIRA_API=2` pour l’endpoint v2 (chaîne simple) sur Server/DC. La
   sévérité correspond à la priorité (Highest/High/Low) ; un projet qui n’a pas configuré
-  `priority` ou `labels` obtient une nouvelle tentative sans eux. Chaque ticket porte une
-  étiquette constante `ultra11y` pour que la JQL de dédoublonnage puisse borner sa recherche
-  — la JQL ne fait que restreindre les candidats, c’est toujours la correspondance exacte du
-  titre qui décide.
+  `priority` ou `labels` obtient une nouvelle tentative sans eux. La JQL de dédoublonnage borne
+  sa recherche à l’étiquette constante `ultra11y` ou, pour les tickets créés sans étiquettes, au mot
+  `a11y` qui ouvre chaque titre (1 000 tickets au plus) — la JQL ne fait que restreindre les candidats, c’est toujours la correspondance exacte du
+  titre qui décide. La recherche passe par `/rest/api/{2,3}/search/jql` (Jira Cloud) et, là où cette
+  adresse n’existe pas (Server/DC), par `/rest/api/2/search`, que Jira Cloud a retirée : rien à régler.
 
 ## Garde-fous
 

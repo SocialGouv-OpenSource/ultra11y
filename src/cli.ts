@@ -2500,6 +2500,10 @@ async function cmdTickets(p: ParsedArgs): Promise<number> {
 
   const { plan: planned, result: pushed, dedupeChecked } = await pushTickets(plan.tickets, provider, { dryRun: dryRun || !provider.available() });
 
+  const unlisted = fr
+    ? "ultra11y tickets : l'existant n'a pas pu être listé — le compte « déjà présent » n'est pas vérifié."
+    : 'ultra11y tickets: could not list existing tickets — the "already there" count is unverified.';
+
   if (json) {
     console.log(
       JSON.stringify(
@@ -2538,12 +2542,7 @@ async function cmdTickets(p: ParsedArgs): Promise<number> {
         : `ultra11y tickets: dry run (${providerId}/${provider.transport}, grain ${grainFlag}) — ${create} to create, ${pushed.skipped} already there.`,
     );
     for (const { ticket, action } of planned) console.log(`  ${action === "create" ? "+" : "="} ${ticket.title}`);
-    if (!dedupeChecked)
-      console.error(
-        fr
-          ? "ultra11y tickets : l'existant n'a pas pu être listé — le compte « déjà présent » n'est pas vérifié."
-          : 'ultra11y tickets: could not list existing tickets — the "already there" count is unverified.',
-      );
+    if (!dedupeChecked) console.error(unlisted);
     if (!provider.available()) console.error(`ultra11y tickets: ${providerId} — ${provider.unavailableReason()}.`);
   } else {
     console.log(
@@ -2551,6 +2550,7 @@ async function cmdTickets(p: ParsedArgs): Promise<number> {
         ? `ultra11y tickets : ${providerId} — ${pushed.created} créé(s), ${pushed.skipped} déjà présent(s)${pushed.failed ? `, ${pushed.failed} en échec` : ""}.`
         : `ultra11y tickets: ${providerId} — ${pushed.created} created, ${pushed.skipped} already there${pushed.failed ? `, ${pushed.failed} failed` : ""}.`,
     );
+    if (!dedupeChecked) console.error(unlisted);
     for (const u of pushed.createdUrls) console.log(`  ${u}`);
     for (const e of pushed.errors) console.error(fr ? `ultra11y tickets : échec — ${e}` : `ultra11y tickets: failed — ${e}`);
     if (plan.unattributed) {
@@ -2919,7 +2919,8 @@ function cmdCheck(p: ParsedArgs): number {
   const collection = audit?.scope.collection;
   const unsupported = audit ? unsupportedVerdicts(audit, standard, root) : new Map<string, VerdictRefusal[]>();
   const refusals = [...unsupported.values()].flat();
-  const res = md ? checkReport(md, standard, lang, { audit }) : { ok: true, issues: [] };
+  // An empty report is one that says nothing: it goes through the gate like any other.
+  const res = typeof rep === "string" && rep ? checkReport(md, standard, lang, { audit }) : { ok: true, issues: [] };
   // --semantic: the support-level gate ON TOP of the structural check. Fails closed —
   // a green exit must always mean the gate engaged (family P0: never green-but-inactive).
   // `--semantic` reads the report, so it only applies when there IS one.

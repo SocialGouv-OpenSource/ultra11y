@@ -156,9 +156,9 @@ export interface TicketProvider {
   available(): boolean;
   /** Why not — surfaced verbatim. Names the missing ENV VAR, never its value. */
   unavailableReason(): string | undefined;
-  /** Existing tickets, for de-dupe. MUST return [] on ANY failure rather than throw: a
-   *  listing failure degrades to "create", the same trade-off `pushPrComment` already makes
-   *  (a duplicate ticket is a far smaller harm than dropping the whole backlog). */
+  /** Existing tickets, for de-dupe. MUST throw when they could not be read, so that
+   *  [] only ever means « none »: `pushTickets` then creates everything (a duplicate ticket is a
+   *  far smaller harm than dropping the whole backlog) and says the skipped count is unverified. */
   list(): Promise<ExistingTicket[]>;
   create(t: Ticket): Promise<CreateOutcome>;
 }

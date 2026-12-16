@@ -382,6 +382,30 @@ describe("`check`", () => {
     expect(found.filter((i) => i.includes("sans validation humaine complète"))).toHaveLength(1);
   });
 
+  it.each([
+    [" - **Taux de conformité** : 90%"],
+    ["   * **Taux de conformité** : 90 %"],
+    ["+ **Taux de conformité** : 90 %"],
+    ["2) **Taux de conformité** : 90 %"],
+    ["- Le taux de conformité est de 90 %"],
+    ["* Le site est partiellement conforme au RGAA."],
+    ["  1. Le taux de conformité est de 90 %"],
+    ["   Le taux de conformité est de 90 %"],
+    ["  ## Taux de conformité : 90 %"],
+    [" | Accueil | Partiellement conforme |"],
+    ["- - Le taux de conformité est de 90 %"],
+  ])("refuses « %s », which Markdown shows as plainly as the rest", (line) => {
+    const found = issues(`${diagnosis}\n\n${line}\n`, agentOnly);
+    expect(found.filter((i) => i.includes("sans validation humaine complète"))).toHaveLength(1);
+  });
+
+  it("holds the arithmetic of a rate whatever marker its line has", () => {
+    const md = renderPackReport(human, loadPack("rgaa"), "fr");
+    const wrong = md.replace(/^- (\*\*Taux de conformité RGAA[^\n]*?: )\d+%/m, "  * $112%");
+    expect(wrong).not.toBe(md);
+    expect(issues(wrong, human).join("\n")).toContain("12%");
+  });
+
   it("does not take the audited site's own words, a criterion title or a CSS value for a claim", () => {
     const quoted = [
       "- Le pied de page affiche « Accessibilité : partiellement conforme ».",
@@ -394,6 +418,13 @@ describe("`check`", () => {
       "<a>Accessibilité : partiellement conforme</a>",
       "Taux de conformité : 63 %",
       "```",
+      "    Taux de conformité : 63 %",
+      "\tTaux de conformité : 63 %",
+      "- [ ] `index.html:3` (`p`) — Le site est partiellement conforme",
+      "* [x] Le site est partiellement conforme",
+      "  - [8.5, 11.1] `p.pied` — Accessibilité : partiellement conforme",
+      "- Accessibilité : partiellement conforme : <https://exemple.fr/accessibilite> (2)",
+      "- RGAA 13.1 — Titre du critère — _Le site est partiellement conforme._ — 3 test(s) à trancher",
       "#### 🔴 RGAA 1.1 — Image",
       "**Statut** : Non conforme",
     ].join("\n\n");

@@ -33,6 +33,7 @@ import {
   humanMarkNote,
   pageBasisWarning,
   pageCounts,
+  pageMarker,
   pageLabel,
   pageView,
   samplePages,
@@ -356,7 +357,7 @@ export function renderPageReport(result: AuditResult, page: PageResult, opts: Pa
   const s = L[lang];
   const out: string[] = [];
 
-  out.push(`${h} ${mdName(pageLabel(page, lang))}${page.auth ? " 🔒" : ""}`, "");
+  out.push(`${h} ${mdName(pageLabel(page, lang))}${page.auth ? " 🔒" : ""}`, "", pageMarker(page.id), "");
 
   const meta: string[] = [];
   meta.push(`- **${s.url}** : ${mdCode(page.url)}`);

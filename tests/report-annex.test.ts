@@ -14,6 +14,7 @@ import { describe, expect, it } from "vitest";
 
 import { buildAudit, runAudit } from "../src/audit.js";
 import { checkReport } from "../src/check.js";
+import { main } from "../src/cli.js";
 import { parseSource } from "../src/parse/source.js";
 import { partitionUnits, prdUnits } from "../src/prd.js";
 import { joinReportDocuments, renderPackReport, renderPackReportDocuments, renderReportDocuments, withReportAnnexes, writeReportFiles } from "../src/report.js";
@@ -171,6 +172,51 @@ describe("the gates read the report and its annex together", () => {
     const path = join(dir, "wcag.md");
     writeFileSync(path, report);
     expect(() => withReportAnnexes(report, path, (p) => readFileSync(p, "utf8"))).toThrow(/annex not found/);
+  });
+
+  it("fails closed when the annex is empty, or another document", () => {
+    const { report, annex, annexFile } = renderPackReportDocuments(audit, loadPack("rgaa"), "fr");
+    const read = (text: string) => () => withReportAnnexes(report, "/r/rgaa.md", () => text);
+    expect(read(annex)()).toBe(joinReportDocuments(report, annex));
+    expect(read("")).toThrow(/annexe-technique-rgaa-.*\.md .* is empty/);
+    expect(read("\n \n")).toThrow(/is empty/);
+    for (const foreign of ["# Notes\n", annex.replace(annexFile, `old-${annexFile}`), annex.split("\n").slice(1).join("\n")])
+      expect(read(foreign)).toThrow(/is another document/);
+  });
+
+  it("reconciles what the report announces with an annex cut short, whatever is left of it", () => {
+    const { report, annex } = renderPackReportDocuments(audit, loadPack("rgaa"), "fr");
+    const marker = annex.slice(0, annex.indexOf("\n"));
+    const gridAt = annex.search(/^## E\. /m);
+    expect(gridAt).toBeGreaterThan(0);
+    expect(checkReport(joinReportDocuments(report, annex), "rgaa", "fr").issues).toEqual([]);
+    for (const left of [marker, annex.slice(0, gridAt)]) {
+      const { ok, issues } = checkReport(joinReportDocuments(report, left), "rgaa", "fr");
+      expect(ok).toBe(false);
+      expect(issues).toContainEqual(expect.stringContaining("Aucune grille de critères"));
+    }
+    const lost = checkReport(joinReportDocuments(report, marker), "rgaa", "fr").issues;
+    expect(lost).toContainEqual(expect.stringMatching(/Occurrences contradictoires pour 8\.\d+ : \d+ occurrence\(s\) annoncée\(s\), 0 détaillée/));
+    // The grid alone, its occurrences gone.
+    const gridOnly = checkReport(joinReportDocuments(report, `${marker}\n${annex.slice(gridAt)}`), "rgaa", "fr").issues;
+    expect(gridOnly).toContainEqual(expect.stringContaining("0 détaillée"));
+  });
+
+  it("refuses an empty report or an empty annex, on both gates and with an empty list of verdicts", async () => {
+    const out = mkdtempSync(join(tmpdir(), "ultra11y-empty-"));
+    const { path, annexPath } = writeReportFiles(audit, { out, lang: "fr", standard: "rgaa" });
+    const verdicts = join(out, "none.json");
+    writeFileSync(verdicts, "[]");
+    const check = (...more: string[]) => main(["check", "--report", path, "--standard", "rgaa", "--quiet", ...more]);
+    const whole = readFileSync(annexPath, "utf8");
+    expect(await check()).toBe(0);
+    writeFileSync(annexPath, "");
+    expect(await check()).not.toBe(0);
+    expect(await check("--semantic", "--verdicts", verdicts)).not.toBe(0);
+    writeFileSync(annexPath, whole);
+    writeFileSync(path, "");
+    expect(await check()).not.toBe(0);
+    expect(await check("--semantic", "--verdicts", verdicts)).not.toBe(0);
   });
 
   it("follows only a bare annex file name beside the report — never a path", () => {

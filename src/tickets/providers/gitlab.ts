@@ -101,7 +101,7 @@ export function createGitlabProvider(opts: GitlabOptions = {}): TicketProvider {
     for (let page = 1; page <= 10; page++) {
       const url = `${r.api}/projects/${id}/issues?state=all&per_page=100&page=${page}`;
       const { data, headers } = await requestJson<Array<{ title?: string; iid?: number; web_url?: string }>>(url, { headers: auth, ...http });
-      if (!Array.isArray(data) || data.length === 0) break;
+      if (!Array.isArray(data)) throw new Error("GitLab answered something else than a list of issues");
       for (const i of data)
         if (i.title) out.push({ title: i.title, ...(i.iid !== undefined ? { id: String(i.iid) } : {}), ...(i.web_url ? { url: i.web_url } : {}) });
       if (!headers.get("x-next-page")) break;
@@ -109,11 +109,18 @@ export function createGitlabProvider(opts: GitlabOptions = {}): TicketProvider {
     return out;
   }
 
+  /** glab lists thirty issues unless told otherwise: ten pages of a hundred, like the REST listing. */
   function listCli(): ExistingTicket[] {
-    const raw = glabExec(["issue", "list", "--all", "--output", "json"]);
-    const parsed = JSON.parse(raw) as Array<{ title?: string }> | { issues?: Array<{ title?: string }> };
-    const rows = Array.isArray(parsed) ? parsed : (parsed.issues ?? []);
-    return rows.filter((i) => i.title).map((i) => ({ title: i.title as string }));
+    const out: ExistingTicket[] = [];
+    for (let page = 1; page <= 10; page++) {
+      const raw = glabExec(["issue", "list", "--all", "--output", "json", "--per-page", "100", "--page", String(page)]);
+      const parsed = JSON.parse(raw) as Array<{ title?: string }> | { issues?: Array<{ title?: string }> } | null;
+      const rows = Array.isArray(parsed) ? parsed : parsed?.issues;
+      if (!Array.isArray(rows)) throw new Error("glab answered something else than a list of issues");
+      for (const i of rows) if (i.title) out.push({ title: i.title });
+      if (rows.length < 100) break;
+    }
+    return out;
   }
 
   async function createRest(t: Ticket): Promise<CreateOutcome> {
@@ -146,13 +153,7 @@ export function createGitlabProvider(opts: GitlabOptions = {}): TicketProvider {
     capabilities: CAPABILITIES,
     available: () => r.reason === undefined,
     unavailableReason: () => r.reason,
-    list: async () => {
-      try {
-        return r.transport === "cli" ? listCli() : await listRest();
-      } catch {
-        return [];
-      }
-    },
+    list: async () => (r.transport === "cli" ? listCli() : await listRest()),
     create: async (t) => (r.transport === "cli" ? createCli(t) : createRest(t)),
   };
 }

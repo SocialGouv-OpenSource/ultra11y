@@ -8,8 +8,8 @@ Deux niveaux d’assurance avant de livrer un rapport, plus la liste de travail 
 node scripts/ultra11y.mjs check --report audits/rgaa-YYYY-MM-DD.md
 ```
 Passez le rapport lui-même ; l’annexe technique vers laquelle il pointe (`annexe-technique-…md` /
-`technical-annex-…md`, même répertoire) est lue avec lui, et une annexe manquante est refusée (exit 2).
-Échoue (code non nul) si : l’une des 5 sections manque, un id de critère cité n’existe pas dans le
+`technical-annex-…md`, même répertoire) est lue avec lui, et une annexe manquante, vide ou
+d’un autre rapport est refusée (exit 2). Échoue (code non nul) si : l’une des 5 sections manque, un id de critère cité n’existe pas dans le
 référentiel actif, un critère `NA` n’a pas de justification, ou si un taux ou un niveau de conformité est publié, où que ce soit
 dans le document, sans que chaque critère ait été décidé par un auditeur nommé (voir
 `references/methodology.md`). L’absence de taux est la forme normale d’un diagnostic. Passez
@@ -37,7 +37,9 @@ peuvent pas être vraies ensemble :
 
 Le contrôle porte sur le rapport Markdown et son annexe, sur `pages --format report`, et sur les
 versions HTML (`check --report <rapport>.html`, où l’obligation des 5 sections ne s’applique pas). Avec
-`--in <audit.json>`, les statuts et les occurrences du rapport sont aussi comparés à ceux de l’audit.
+`--in <audit.json>`, les statuts et les occurrences du rapport sont aussi comparés à ceux de l’audit, et
+chaque fiche de page à ceux de sa propre page : `pages --format report` écrit dans chaque fiche de quelle
+page elle est (`<!-- ultra11y:page id="…" -->`). Une fiche écrite avant ce repère est à régénérer.
 
 Un constat retiré par la contre-vérification, ou remplacé par un verdict ultérieur, ne compte plus nulle
 part. L’annexe technique le garde dans sa section « Constats retirés — historique », avec le motif.

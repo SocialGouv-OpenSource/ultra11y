@@ -80,6 +80,8 @@ export interface Doc {
   /** The `<title>` and the single `<h1>`. */
   title: string;
   subtitle?: Run[];
+  /** An HTML comment `check` reads back: which page this is the sheet of (`pageMarker`). */
+  marker?: string;
   /** Sibling documents. Rendered as a NAMED `<nav>` — two unnamed navigation regions on one
    *  page is RGAA 12.6, which this engine reports. */
   nav?: NavLink[];
@@ -272,6 +274,7 @@ function pageHead(doc: Doc, theme: Theme): string[] {
   out.push(`<style>${theme.css}</style>`);
   if (theme.printCss) out.push(`<style media="print">${theme.printCss}</style>`);
   out.push("</head>", "<body>");
+  if (doc.marker) out.push(doc.marker);
   return out;
 }
 

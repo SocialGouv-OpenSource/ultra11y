@@ -1565,6 +1565,8 @@ function annexMarker(file: string): string {
 
 /** An annex link, as the report writes it: a bare file name beside the report, nothing else. */
 const ANNEX_LINK = /\]\(<?((?:annexe-technique|technical-annex)-[A-Za-z0-9._-]+\.md)>?\)/g;
+/** The annexes a report links to, by file name. */
+export const linkedAnnexes = (md: string): string[] => [...new Set([...md.matchAll(ANNEX_LINK)].map((m) => m[1]!))];
 
 /** The gated document: the report, then its annex — exactly what `check` and `verify` read off
  *  disk (`withReportAnnexes`). The gates need both halves: the §1–5 structure and the headline
@@ -1578,12 +1580,12 @@ export function joinReportDocuments(report: string, annex: string): string {
  *
  *  FAILS CLOSED. A report whose annex is missing has lost the evidence its non-conformities are
  *  verified against: returning the report alone would give `verify` an empty worklist and let
- *  `check` pass a document nobody can audit. Only bare `annexe-technique-*.md` /
+ *  `check` pass a document nobody can audit. So has one whose annex is empty, or another report's:
+ *  an annex opens with the marker of its own name. Only bare `annexe-technique-*.md` /
  *  `technical-annex-*.md` names beside the report are followed — never a path. */
 export function withReportAnnexes(md: string, reportPath: string, read: (path: string) => string): string {
-  const names = [...new Set([...md.matchAll(ANNEX_LINK)].map((m) => m[1]!))];
   let out = md;
-  for (const name of names) {
+  for (const name of linkedAnnexes(md)) {
     if (md.includes(annexMarker(name))) continue; // already joined
     const path = join(dirname(reportPath), name);
     let annex: string;
@@ -1592,6 +1594,10 @@ export function withReportAnnexes(md: string, reportPath: string, read: (path: s
     } catch {
       throw new Error(`technical annex not found: ${path} (linked from ${reportPath}) — re-run \`ultra11y report\`, which writes both files.`);
     }
+    if (!annex.trimStart().startsWith(annexMarker(name)))
+      throw new Error(
+        `not the technical annex of this report: ${path} (linked from ${reportPath}) is ${annex.trim() ? "another document" : "empty"} — re-run \`ultra11y report\`, which writes both files.`,
+      );
     out = joinReportDocuments(out, annex);
   }
   return out;

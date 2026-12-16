@@ -16,7 +16,7 @@ import { buildWorklist, applyVerdicts, type VerifyItem, verifyGroundingInputs } 
 import { groundItems } from "./grounding.js";
 import { isPagesReport, pageCriterionRows } from "./pages-report.js";
 import { conformityStatus } from "./conformity.js";
-import { consistencyIssues, isHtmlDocument, linearizeHtml } from "./consistency.js";
+import { consistencyIssues, isHtmlDocument, linearizeHtml, PAGE_MARK } from "./consistency.js";
 import { conformanceRate, ratePct } from "./rates.js";
 import { attributePages, derivePages, pagesOf } from "./pages.js";
 import { PAGES_DIR } from "./snapshot.js";
@@ -174,11 +174,11 @@ export function checkReport(text: string, standard: StandardId = "wcag", lang: L
   //
   // EVERY DOCUMENT'S HEADER: the deliverable is a report followed by its technical annex (see
   // src/report.ts `joinReportDocuments`).
-  const rateLines = documentHeaders(md).flatMap((header) => [...header.matchAll(/^-\s+\*\*[^*\n]*\*\*\s*:\s*\**\s*(\d+(?:[.,]\d+)?)\s*%([^\n]*)$/gm)]);
+  const rateLines = documentHeaders(md).flatMap((header) => [...header.matchAll(RATE_LINE)]);
   // A per-page report carries one rate per page, below its headers: a percentage outside 0–100
   // is wrong whatever grid it came from.
   if (perPage) {
-    for (const m of md.matchAll(/^-\s+\*\*[^*\n]*\*\*\s*:\s*\**\s*(\d+(?:[.,]\d+)?)\s*%/gm)) {
+    for (const m of md.matchAll(RATE_LINE)) {
       const raw = m[1]!;
       const pct = parseFloat(raw.replace(",", "."));
       if (pct < 0 || pct > 100) issues.push(s.rateRange(raw));
@@ -403,14 +403,60 @@ const RATE_PHRASE =
 const PERCENT = /\d+(?:[.,]\d+)?\s*%/;
 /** A percentage published with its operands: `83 % (10/12)`, `63% — validated ÷ applicable (36 ÷ 57)`. */
 const RATIO = /\d\s*%(?:\s*\(\d+\s*\/\s*\d+\)|[^\n]*\(\d+\s*÷\s*\d+\))/;
+/** A list item as Markdown reads one: up to three spaces, then any of its markers. */
+const ITEM = " {0,3}(?:[-*+]|\\d{1,9}[.)])[ \\t]+";
+const ITEMS = new RegExp(`^(?:${ITEM})+`);
+/** « - **Label** : 63 % … »: the rate, then what follows it on the line. */
+const RATE_LINE = new RegExp(`^${ITEM}\\*\\*[^*\\n]*\\*\\*\\s*:\\s*\\**\\s*(\\d+(?:[.,]\\d+)?)\\s*%([^\\n]*)$`, "gm");
+/** What a list quotes: a checklist, a finding of a page (`[8.5] \`selector\` — …`), a recommendation
+ *  (`💡 **criterion** — …`), and the pages a defect is on (`name : <url> (2)`), whose names are the site's words. */
+const QUOTING_ITEM = /^(?:\[[ xX]\]|💡 \*\*(?:[^*]|\*(?!\*))+\*\* — |\[[\w., ]+\] `|.* : (?:<[^>]*>|`[^`]*`) \(\d+\)$)/;
+
+/** The lines a report fills with the audited page's words: a finding, the names of the pages it read
+ *  or the pages a defect is on, the caption of one page's grid. */
+const QUOTING_LINE = new RegExp(
+  [
+    "\\*\\*(?:Problème constaté|Problem found)\\*\\* : ",
+    "\\*\\*(?:Constat|Finding) \\(.+?\\)\\*\\* : ",
+    "\\*\\*(?:Constat|Finding|Observation)\\*\\* : \\d+ occurrence\\(s\\) — ",
+    "\\*\\*(?:Pages auditées|Pages audited|États de parcours|Journey states|Autres captures d'une même page|Other captures of one page|Routes hors échantillon|Routes outside the sample)\\*\\* : \\d+ — ",
+    "\\*\\*Pages\\*\\* : \\[",
+    "(?:Statut de chaque critère pour la page .+|Each criterion's status for the .+ page)\\.$",
+  ]
+    .map((shape) => `^${shape}`)
+    .join("|"),
+);
+/** What a person noted about a page: the italic item under its count of non-conforming criteria. */
+const PAGE_NOTE = /^- _.+_$/;
+const PAGE_COUNT = /^- \d+ (?:critère\(s\) non conforme\(s\) sur cette page|non-conforming criterion\/criteria on this page)/;
+/** The columns that name a page or a step of a journey, and those that repeat what was found there:
+ *  a « Constat » alone is the report's, next to a location or a piece of evidence it is a quotation. */
+const NAMING_COLUMN = /^(?:Pages?|Parcours|Journey|Étape|Step|Action|Remarque|Note)$/;
+const LOCATING_COLUMN = /^(?:Emplacement|Location|Preuves|Evidence)$/;
+const FOUND_COLUMN = /^(?:Constat|Finding|Constat retiré|Withdrawn finding|Motif|Reason)$/;
+
+/** The headings that are a page's name, by line: the one its marker follows, and the title of a
+ *  document about that page alone. An HTML sheet has no other heading for the name: there the marker
+ *  opens the document, and the title is the page's. */
+function pageHeadings(lines: string[]): Set<number> {
+  const said = lines.flatMap((line, n) => (line.trim() ? [{ line, n }] : []));
+  const named = said.filter(({ line }, i) => /^#{1,6} /.test(line) && PAGE_MARK.test(said[i + 1]?.line ?? ""));
+  const names = named.map(({ line }) => line.replace(/^#+ /, ""));
+  const titles = said.filter(
+    ({ line }, i) => /^# /.test(line) && ((i === 1 && PAGE_MARK.test(said[0]!.line)) || names.some((name) => line.endsWith(` — ${name}`))),
+  );
+  return new Set([...named, ...titles].map(({ n }) => n));
+}
 
 /** Every line where a document states a conformity rate or level, whatever the section: header
  *  bullets, the summary's headline, facts and steps, the page table, the grid's rate row.
  *
  *  It reads the SHAPES a report states something in — a labelled line, a bold sentence, a plain
- *  paragraph, a table cell — and not what it quotes: the audited site is evidence, and a French
- *  public site prints « Accessibilité : partiellement conforme » in its footer. So fences, code
- *  spans, quotations, justifications, indented findings and occurrence checklists are skipped. */
+ *  paragraph or list item, a table cell — and not what it quotes: the audited site is evidence, and
+ *  a French public site prints « Accessibilité : partiellement conforme » in its footer. So code,
+ *  quotations, justifications, findings and occurrence checklists are skipped, and so is the name of
+ *  a page wherever the report prints it. Only the place is looked at, never the name: a level the
+ *  report states stays one when a page is called the same. */
 function conformityClaims(md: string, pack: StandardPack | null): { text: string; line: number }[] {
   const scale = pack?.conformityLevels ?? [];
   const oneOf = (levels: typeof scale): RegExp | undefined => {
@@ -427,6 +473,8 @@ function conformityClaims(md: string, pack: StandardPack | null): { text: string
   const lines = md.split("\n");
   let fence: string | null = null;
   let rateColumns = new Set<number>();
+  let quotedColumns = new Set<number>();
+  const names = pageHeadings(lines);
   lines.forEach((raw, i) => {
     const f = /^\s*(```+|~~~+)/.exec(raw);
     if (f) {
@@ -435,25 +483,35 @@ function conformityClaims(md: string, pack: StandardPack | null): { text: string
       else if (mark[0] === fence[0] && mark.length >= fence.length) fence = null;
       return;
     }
-    if (fence !== null || /^(?:\s|<|!\[|[-*] \[[ xX]\])/.test(raw)) return;
-    const text = raw
+    // Four spaces, or a tab, are code.
+    if (fence !== null || /^(?: {4}| {0,3}\t)/.test(raw)) return;
+    const marker = ITEMS.exec(raw)?.[0] ?? "";
+    const said = raw.slice(marker.length).trimStart();
+    if (!said || /^(?:<|!\[)/.test(said) || (marker && QUOTING_ITEM.test(said))) return;
+    if (names.has(i) || QUOTING_LINE.test(said) || (PAGE_NOTE.test(raw) && PAGE_COUNT.test(lines[i - 1] ?? ""))) return;
+    const text = said
       .replace(/`[^`]*`/g, "")
       .replace(/«[^»]*»|“[^”]*”|"[^"]*"/g, "")
-      .replace(/ — _.*_$/, "");
+      .replace(/ — _.*_(?= — |$)/, "");
 
     let claimed: boolean;
     const cells = tableCells(text);
     if (cells) {
-      if (/^\|(?:\s*:?-+:?\s*\|)+\s*$/.test(lines[i + 1] ?? "")) rateColumns = new Set(cells.flatMap((c, n) => (RATE_WORD.test(c) ? [n] : [])));
+      if (/^\|(?:\s*:?-+:?\s*\|)+\s*$/.test(lines[i + 1] ?? "")) {
+        const located = cells.some((c) => LOCATING_COLUMN.test(c));
+        rateColumns = new Set(cells.flatMap((c, n) => (RATE_WORD.test(c) ? [n] : [])));
+        quotedColumns = new Set(cells.flatMap((c, n) => (NAMING_COLUMN.test(c) || (located && FOUND_COLUMN.test(c)) ? [n] : [])));
+      }
       const rateRow = /^\*\*/.test(cells[0]!) && RATE_WORD.test(cells[0]!);
       claimed = cells.some((c, n) => {
+        if (quotedColumns.has(n)) return false;
         if (RATIO.test(c)) return true;
         if (n > 0 && (rateRow || rateColumns.has(n)) && (PERCENT.test(c) || opensWith(c, anyLevel))) return true;
         return n > 0 && opensWith(c, reachedLevel);
       });
     } else {
       // « - **Label** : value », « **Label : value** », « ## Label : value », « > Label : value ».
-      const labelled = /^(?:[-*>]|#{1,6})?\s*(\*{0,2}[^*:]{1,120}\*{0,2})\s*:(.*)$/.exec(text);
+      const labelled = /^(?:>|#{1,6})?\s*(\*{0,2}[^*:]{1,120}\*{0,2})\s*:(.*)$/.exec(text);
       const bold = [...text.matchAll(/\*\*([^*]+)\*\*/g)].some((b) => opensWith(b[1]!, reachedLevel));
       const prose = /^[\p{L}\d]/u.test(text);
       claimed =

@@ -401,6 +401,103 @@ describe("against a reference", () => {
   });
 });
 
+/** One mistake, where its name says it is: what a qualification must never lose sight of. */
+const unread = { b: "prompts of b" };
+const withB = (facts: CampaignFacts, mistakes: Record<string, number> = {}): CampaignFacts => {
+  const copy = structuredClone(facts);
+  copy.config.prompts.b = unread.b;
+  copy.config.evidence.units.b = "captures of b";
+  Object.assign(copy.mistakes, mistakes);
+  return copy;
+};
+
+describe("nothing found is lost between two campaigns", () => {
+  const [old, next, last] = [hashes(), hashes({ truth: other, engine: other }), hashes({ truth: other, pack: other })];
+  const conformity = "unjustified-c b/accueil 6.2 6.2-link-with-silent-image";
+
+  it("holds a unit left out to what the reference, read again, knows of it", async () => {
+    const facts = await campaign();
+    const before = withB(facts);
+    const now = { ...facts, heldTo: other, omitted: unread };
+    const reread = (mistakes: Record<string, number>) => ({ ...withB(facts, mistakes), heldTo: other });
+    const given = (reference: CampaignFacts) => stateAfter(next, entry.campaign(before, old), entry.campaign({ ...now, reference }, next), entry.waive(next));
+
+    // The revised truth turns an answer of the reference into an unjustified conformity.
+    const found = given(reread({ [conformity]: 3 }));
+    expect(found.verdict!.blocking).toEqual([{ rule: "unjustified-c", list: [conformity] }]);
+    expect(found).toMatchObject({ outcome: "failed", ships: false });
+    // So does one only a pass cut short gave, and a wrong answer its judge brought.
+    const cut = reread({});
+    cut.passes.push({ ...cut.passes[0]!, name: "pass-4", complete: false, unjustified: [conformity] });
+    expect(given(cut).verdict!.blocking).toEqual([{ rule: "unjustified-c", list: [`pass-4, cut short: ${conformity}`] }]);
+    const brought = { ...reread({ "missed b/accueil 6.2 logo": 3 }), introducedByJudge: { "missed b/accueil 6.2 logo": 3 } };
+    expect(rules(given(brought).verdict!)).toEqual(["judge-regression"]);
+    // What no threshold forbids is a known limit, of this campaign and for the next one.
+    const held = stateAfter(next, entry.campaign(before, old), entry.campaign({ ...now, reference: reread({ "missed b/accueil 6.2 logo": 3 }) }, next));
+    expect(held).toMatchObject({ outcome: "required-passed", ships: true, issues: [] });
+    expect(held.limits!.unexplained).toContain("missed b/accueil 6.2 logo");
+  });
+
+  it("leaves no unit out that nobody read against the current truth", async () => {
+    const facts = await campaign();
+    const before = withB(facts, { "missed b/accueil 6.2 logo": 3 });
+    const now = { ...facts, heldTo: other, omitted: unread };
+    const scope = [{ rule: "scope", list: ["b: left out, and no campaign read it against the current truth"] }];
+    const start = [entry.campaign(before, old), entry.campaign(now, next)];
+    expect(stateAfter(next, ...start).verdict!.blocking).toEqual(scope);
+    // A reference read again without it says nothing of it either.
+    const partly = entry.campaign({ ...now, reference: { ...facts, heldTo: other } }, next);
+    expect(stateAfter(next, start[0]!, partly).verdict!.blocking).toEqual(scope);
+    // A person may ship it, once: the next campaign is told again, and what was known still is.
+    for (const second of [start[1]!, partly]) {
+      const state = stateAfter(last, start[0]!, second, entry.waive(next), entry.campaign(now, last));
+      expect(state.verdict!.blocking).toEqual(scope);
+      expect(state.verdict!.comparison!.known).toContain("missed b/accueil 6.2 logo");
+    }
+  });
+
+  it("knows the unit of a page whatever its name begins with", async () => {
+    // cases/page-4 is judged in cases-2, cases/page-2 in cases.
+    const facts = await campaign();
+    const missed = "missed cases/page-4 3.2 3.2-regular-text-fails-one-test";
+    const before = structuredClone(facts);
+    before.config.prompts["cases-2"] = "prompts";
+    before.config.evidence.units["cases-2"] = "captures";
+    before.mistakes[missed] = 3;
+    const { blocking, comparison } = judgeCampaign({ ...facts, omitted: { "cases-2": "prompts" } }, before);
+    expect(blocking).toEqual([]);
+    expect(comparison!.corrected).toEqual([]);
+    expect(comparison!.known).toContain(missed);
+  });
+
+  it("sees a defect lost behind one the reference charged twice", async () => {
+    const at = `${FOUND.scope} ${FOUND.criterion} ${FOUND.case}`;
+    const twice = structuredClone(await campaign());
+    twice.mistakes[`charged-twice ${at}`] = 1;
+    for (const [kind, change] of [
+      ["left-open", lose("manual")],
+      [
+        "misclassified",
+        (run: Run) => void run.units[unit]!.final!.scopes[FOUND.scope]![FOUND.criterion]!.findings.forEach((f) => Object.assign(f, { tests: ["8.9.9"] })),
+      ],
+    ] as const) {
+      const { blocking } = judgeCampaign(await campaign(change), twice);
+      expect(blocking.find((b) => b.rule === "regression")?.list, kind).toContainEqual(expect.stringContaining(`${kind} ${at}`));
+    }
+    // Charged twice again, it is the same mistake; found twice where it was missed, none is added.
+    const again = structuredClone(twice);
+    again.mistakes[`charged-twice ${at}`] = 3;
+    expect(judgeCampaign(again, twice).blocking).toEqual([]);
+    const missed = structuredClone(await campaign());
+    missed.mistakes[`missed ${at}`] = 3;
+    expect(judgeCampaign(again, missed).blocking).toEqual([]);
+    // Lost and charged twice by different passes of the reference: both were known.
+    const both = structuredClone(twice);
+    both.mistakes[`left-open ${at}`] = 1;
+    expect(judgeCampaign(await campaign(lose("manual")), both).blocking).toEqual([]);
+  });
+});
+
 describe("the state of a commit", () => {
   it("is not qualified without a campaign: never, or not since something moved", async () => {
     expect(stateAfter(hashes())).toMatchObject({ outcome: "required-missing", ships: false, since: null });

@@ -70,6 +70,9 @@ export function unitsOf(ref) {
   for (const [unit, name] of Object.entries(GOLDEN)) units[unit] = [{ from: join(rendered, PAGES, `${name}-html`), page: `${unit}-html`, scope: `${unit}/page`, rename: [name, unit] }];
   return units;
 }
+/** Which unit judges each page or state. The name of a scope does not say it: « cases/page-4 » is judged
+ *  in `cases-2`. The one map everything that goes from a scope to its unit reads. */
+export const ownersOf = (ref) => new Map(Object.entries(unitsOf(ref)).flatMap(([unit, captures]) => captures.map((c) => [c.scope, unit])));
 /** Unit to golden page. */
 export const GOLDEN = { "town-1": "conforme", "town-2": "non-conforme" };
 

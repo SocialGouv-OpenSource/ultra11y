@@ -196,6 +196,36 @@ describe("--dry-run", () => {
   });
 });
 
+describe("a listing that failed", () => {
+  const refused = { ok: false, status: 403, body: { message: "Resource not accessible" } };
+  const unverified = { en: "count is unverified", fr: "n'est pas vérifié" };
+
+  it.each(["en", "fr"] as const)("files the backlog and says the skipped count is unverified (%s)", async (lang) => {
+    for (const flags of [[], ["--dry-run"]]) {
+      err.length = 0;
+      stubFetch([refused, { body: { number: 1, html_url: "u" } }]);
+      expect(await main(["tickets", "--in", auditFile(dir), "--lang", lang, ...flags])).toBe(0);
+      expect(err.join("\n")).toContain(unverified[lang]);
+    }
+    err.length = 0;
+    stubFetch([{ body: [] }, { body: { number: 1, html_url: "u" } }]);
+    expect(await main(["tickets", "--in", auditFile(dir), "--lang", lang])).toBe(0);
+    expect(err.join("\n")).not.toContain(unverified[lang]);
+  });
+
+  it("is `dedupeChecked: false` under --json, where a tracker with no ticket is `true`", async () => {
+    for (const [first, dedupeChecked] of [
+      [refused, false],
+      [{ body: [] }, true],
+    ] as const) {
+      out.length = 0;
+      stubFetch([first, { body: { number: 1, html_url: "u" } }]);
+      expect(await main(["tickets", "--in", auditFile(dir), "--json"])).toBe(0);
+      expect(JSON.parse(out.join("\n"))).toMatchObject({ dedupeChecked, result: { created: 1, skipped: 0 } });
+    }
+  });
+});
+
 // The contract `prd --issues-json` established, moved onto `tickets`: a workflow engine
 // reads ONE stable path instead of parsing a payload that also carries prose.
 describe("--out writes the tracker-agnostic set", () => {

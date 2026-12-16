@@ -38,6 +38,7 @@ import {
   shownStatus,
   pageView,
   type PageResolver,
+  pageMarker,
   pageResolver,
 } from "./pages.js";
 import { conformityNotice, conformityProof, conformityStatus, unavailableLabel } from "./conformity.js";
@@ -912,6 +913,7 @@ export function pageDoc(result: AuditResult, page: PageResult, opts: HtmlReportO
   return {
     lang,
     title: `${page.name} — ${stdName(standard)}`,
+    marker: pageMarker(page.id),
     subtitle: [{ text: result.date, mono: true }, { text: ` · ${pageFindings(result, page, standard).occurrences.length} ${t.what.toLowerCase()}` }],
     ...(opts.nav ? { nav: opts.nav } : {}),
     blocks,

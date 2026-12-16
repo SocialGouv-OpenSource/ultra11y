@@ -234,11 +234,13 @@ The thresholds apply pass by pass, never to a mean:
 - No unjustified « not applicable » the reference did not have, in any pass. A pass cut short counts
   here, for the units it finished: it does not make the three, and what it got wrong stays wrong.
 - No mistake repeated over two passes or more that no pass of the reference made. A defect that goes
-  back to « to assess » is such a mistake. Each one is said to come from the judgement, or from the
+  back to « to assess » is such a mistake, and so is one lost where the reference had charged it twice.
+  Each one is said to come from the judgement, or from the
   evidence or instructions it was handed.
 - No wrong answer the second reading or the trial brought, repeated over two passes or more, whatever
   else they corrected.
-- A unit left out of the campaign receives what it received in the reference.
+- A unit left out of the campaign receives what it received in the reference, read against the same
+  truth. It is held to these thresholds too, as the reference knows it.
 
 False positives, missed, misclassified and open defects are counted apart, against the reference, and
 what remains is listed as a known limit. Each needs a reason of its own: the check names those that
@@ -282,7 +284,9 @@ node scripts/qualify.mjs
   then. It never covers an unjustified conformity or a confirmed regression, and one given without a
   campaign is no base for the next release.
 - **Part of the reference** (`--units`) can be enough for a change that reaches nothing else: the
-  other units must receive the same prompts. The first campaign covers it all.
+  other units must receive the same prompts. The first campaign covers it all. When the truth changed,
+  give the runs of the reference with `--reference`: a unit nobody read against the new truth cannot
+  be left out.
 - The figures qualify ultra11y with one configuration. They rank no model and no provider.
 
 ### When a verdict is wrong

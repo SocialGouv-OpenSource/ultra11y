@@ -18,7 +18,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { assertions, goldenPage, hashCorpus, loadReference, PENDING, reviewsOf } from "./reference-corpus.mjs";
 import { evaluate, loadCatalogue } from "./trap-catalogue.mjs";
-import { GOLDEN, STAGES, unitsOf } from "./judgment-run.mjs";
+import { GOLDEN, ownersOf, STAGES, unitsOf } from "./judgment-run.mjs";
 
 const json = (file) => JSON.parse(readFileSync(file, "utf8"));
 /** The fewest passes of one configuration #277 may qualify, and the fewest that can be compared. */
@@ -89,7 +89,9 @@ export function loadTruth(ref = loadReference()) {
   const entries = [...Object.values(grid).flat(), ...cases].map((x) => x.review);
   const scopes = Object.fromEntries(Object.entries(unitsOf(ref)).map(([u, c]) => [u, c.map((x) => x.scope)]));
   for (const unit of Object.keys(GOLDEN)) for (const scope of scopes[unit]) scopeStatus[scope] = Object.fromEntries(grid[unit].map(({ criterion, ...t }) => [criterion, t]));
-  for (const scope of scopes.cases) grid[scope] = Object.entries(scopeStatus[scope] ?? {}).map(([criterion, { case: _case, ...t }]) => ({ criterion, ...t }));
+  // A unit without an inventory of its own has the grid of each of its pages.
+  for (const scope of Object.keys(scopes).flatMap((unit) => (grid[unit] ? [] : scopes[unit]))) grid[scope] = Object.entries(scopeStatus[scope] ?? {}).map(([criterion, { case: _case, ...t }]) => ({ criterion, ...t }));
+  const owners = ownersOf(ref);
   // Who owns the known errors of a criterion, and of a case.
   const tickets = {};
   for (const t of traps.traps) tickets[t.criterion] = [...new Set([...(tickets[t.criterion] ?? []), ...t.tickets])].sort();
@@ -101,6 +103,8 @@ export function loadTruth(ref = loadReference()) {
     golden,
     tickets,
     scopes,
+    /** The unit a page or state is judged in; a unit is its own. */
+    unitOf: (place) => owners.get(place) ?? place,
     identity: {
       revision: ref.manifest.revisions.at(-1).revision,
       corpus,
@@ -123,10 +127,9 @@ function verdictOutcome(expected, observed) {
   return observed === "C" ? "unjustified-c" : "unjustified-na";
 }
 
-const unitOf = (scope) => scope.split("/")[0];
 /** The row of a page without an inventory says again what its cells and its cases say: a mistake there
  *  is named by them, once. */
-const ofUnit = (row) => row.unit === unitOf(row.unit);
+const ofUnit = (row) => !row.unit.includes("/");
 
 /** A golden page holds its script and its style sheet. What is cited inside one by its line only is
  *  on no tag the comparator knows: it is on the element that holds that line. */
@@ -184,6 +187,7 @@ function judgementOf({ judge, decisions } = {}) {
 /** `units`: the stage of each unit, as the runner wrote it. `answers`: the judgement of each unit
  *  (`judge` and `decisions` of the run), for the stages it took part in. */
 export async function measure(truth, units, answers = {}) {
+  const { unitOf } = truth;
   const observed = Object.assign({}, ...Object.values(units).map((u) => u.scopes));
   const scopes = Object.keys(units).flatMap((u) => truth.scopes[u]);
   const located = Object.fromEntries(Object.entries(observed).filter(([scope]) => !truth.golden[scope]));

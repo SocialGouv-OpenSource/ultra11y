@@ -315,8 +315,9 @@ function draftVerdict(
     );
   const draft = recordedRuling(audit, standard, criterion)?.earlier?.[0];
   if (!draft) return undefined;
-  const status = (at?.page !== undefined ? draft.pages?.[at.page]?.status : undefined) ?? draft.status;
-  return { status, ...(draft.decidedBy ? { by: draft.decidedBy } : {}) };
+  const here = at?.page !== undefined ? draft.pages?.[at.page] : undefined;
+  const by = here?.decidedBy ?? draft.decidedBy;
+  return { status: here?.status ?? draft.status, ...(by ? { by } : {}) };
 }
 
 /** The evidence is there and cannot be used, or the instrument stopped: to be run again. Every
@@ -539,8 +540,8 @@ function cellsOf(
   const v = at.verdicts.get(criterion);
   const whole = at.ruled.has(criterion) ? recordedRuling(audit, standard, criterion) : undefined;
   const ruling: Ruling | undefined = whole && ((page !== undefined ? whole.pages?.[page] : undefined) ?? whole);
-  // Who signed it: the page outcomes of a ruling carry no name of their own.
-  const by = whole?.decidedBy;
+  // Who signed it: a page outcome names its ruler when it is not whoever ruled the rest.
+  const by = ruling?.decidedBy ?? whole?.decidedBy;
   const method = by && METHOD_OF[by];
   const absent = at.seen !== undefined && subjectsAbsent(subjectsOf(standard, criterion), at.seen);
   const occurrences = v?.occurrences ?? [];
