@@ -21,6 +21,32 @@ export interface TruthCase {
   missing?: string;
   review?: Review;
 }
+/** One subject of an expected NC of a golden page: `test` and `reason` are its own. */
+export interface GoldenSubject {
+  id: string;
+  test: string;
+  /** Other tests of the criterion the same defect fails. */
+  alsoTests?: string[];
+  selector: string;
+  count: number;
+  /** One defect that shows on any of its elements: how many have to be charged. */
+  atLeast?: number;
+  reason: string;
+}
+export interface GoldenRow {
+  verdict: "C" | "NC" | "NA" | "manual";
+  test: string;
+  reason: string;
+  /** Goes with NC, and only with it. */
+  subjects?: GoldenSubject[];
+  review?: Review;
+}
+export interface GoldenPage {
+  name: string;
+  criteria: Record<string, GoldenRow>;
+  capture: string;
+  cases: (Omit<GoldenSubject, "selector" | "count"> & { criterion: string; status: GoldenRow["verdict"]; subject: { selector: string; count: number } })[];
+}
 export interface InventoryRow {
   status: TruthStatus;
   test: string;
@@ -86,6 +112,8 @@ export interface Assertion extends Omit<TruthCase, "states" | "review"> {
 }
 export const REFERENCE_DIR: string;
 export function loadReference(dir?: string): Reference;
+export const GOLDEN_PAGES: string[];
+export function goldenPage(ref: Pick<Reference, "dir">, name: string): GoldenPage;
 export function assertions(ref: Reference): Assertion[];
 export function hashCorpus(dir?: string): { files: Record<string, string>; corpus: string; truth: string };
 export const PENDING: "pending-human-review";

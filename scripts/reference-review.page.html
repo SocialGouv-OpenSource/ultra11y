@@ -291,6 +291,7 @@ function shot(name, frames, whole) {
     h("img", { src: picture.src, alt: say(frames.length ? "pictureAlt" : "pageAlt", { where: whereOf(name) }), style: `width:${percent(picture.width, w)};left:${percent(-x, w)};top:${percent(-y, height)}` }),
     frames.map(([fx, fy, fw, fh]) => h("span", { style: `left:${percent(fx - x, w)};top:${percent(fy - y, height)};width:${percent(fw, w)};height:${percent(fh, height)}` })));
 }
+const located = (e) => Boolean(e.subject ?? e.subjects);
 /** The recorded state on show, its picture and its markup. Another state can be chosen. */
 function recorded(e, uid) {
   const body = h("div", {});
@@ -302,7 +303,7 @@ function recorded(e, uid) {
     const caption = `${t.drawn}${v.moved ? ` ${t.moved}` : ""}`;
     body.replaceChildren(...[
       picture && frames.length ? h("figure", { role: "figure", "aria-label": caption }, shot(v.scope, frames, false), h("figcaption", {}, caption)) : null,
-      picture && e.subject && !frames.length ? h("p", {}, t.noFrame) : null,
+      picture && located(e) && !frames.length ? h("p", {}, t.noFrame) : null,
       picture ? null : h("p", {}, t.noPicture),
       excerpt ? [h("h4", {}, t.code), h("pre", {}, h("code", {}, excerpt)), e.views.length > 1 && e.excerpts.length === 1 ? h("p", { class: "soft" }, say("sameCode", { n: e.views.length })) : null] : null,
       picture ? details(t.whole, shot(v.scope, frames, true)) : null,
@@ -313,7 +314,7 @@ function recorded(e, uid) {
     ? h("div", { class: "state" }, h("label", { for: `state-${uid}` }, t.state),
         h("select", { id: `state-${uid}`, onchange: (ev) => draw(ev.target.selectedIndex) }, e.views.map((v) => h("option", {}, whereOf(v.scope)))))
     : h("p", { class: "soft" }, `${t.state}${D.lang === "fr" ? " : " : ": "}${whereOf(e.views[0].scope)}`);
-  return e.subject ? [pick, body] : details(t.pages, pick, body);
+  return located(e) ? [pick, body] : details(t.pages, pick, body);
 }
 
 // ---- one entry ----
@@ -335,6 +336,11 @@ function card(s, key, beside) {
       e.absence.selector ? h("p", {}, `${t.absenceSelector} `, h("code", {}, e.absence.selector)) : null,
       e.absence.pattern ? h("p", {}, `${t.absencePattern} `, h("code", {}, `/${e.absence.pattern}/`)) : null] : null,
     e.subject ? [h("h4", {}, t.subject), h("p", {}, h("code", {}, e.subject))] : null,
+    e.subjects ? [h("h4", {}, t.subjects), h("ul", { class: "forbids" }, e.subjects.map((x) =>
+      h("li", {}, h("code", {}, x.selector), ` (${say("test", { test: x.test })})`,
+        h("p", { lang: "en" }, rich(x.reason)),
+        x.alsoTests ? h("p", {}, say("also", { tests: x.alsoTests.join(", ") })) : null,
+        x.atLeast ? h("p", {}, say("atLeast", { n: x.atLeast })) : null)))] : null,
     recorded(e, uid),
     e.evidence ? details(t.evidence, e.evidence.map((f) => [h("p", {}, h("code", {}, f.file)), f.text === undefined ? h("p", { class: "soft" }, t.evidenceDom) : f.text.trim() ? h("pre", {}, h("code", {}, f.text)) : h("p", { class: "soft" }, t.evidenceNone)])) : null,
     e.settles.length && ask ? h("p", { class: "soft" }, `${t.settles}${D.lang === "fr" ? " : " : ": "}`,

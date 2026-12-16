@@ -9,12 +9,14 @@
 // Three rules hold everywhere. Every figure comes with its numerator and its denominator, and is
 // undefined over nothing. A case left open is never a success. Runs on different evidence or with
 // a different configuration are not comparable: each is still held to the truth, but nothing is
-// concluded from one to the other. Nothing here is a conformance rate, nor a ranking of models.
+// concluded from one to the other. Where the truth says nothing of a criterion on a page, the
+// answer is neither right nor wrong: it is counted apart, and a failure found there is to review.
+// Nothing here is a conformance rate, nor a ranking of models.
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { assertions, hashCorpus, loadReference, PENDING, reviewsOf } from "./reference-corpus.mjs";
+import { assertions, goldenPage, hashCorpus, loadReference, PENDING, reviewsOf } from "./reference-corpus.mjs";
 import { evaluate, loadCatalogue } from "./trap-catalogue.mjs";
 import { GOLDEN, STAGES, unitsOf } from "./judgment-run.mjs";
 
@@ -35,18 +37,28 @@ const tally = (list, key) => Object.fromEntries(Object.entries(by(list, key)).ma
 
 // ---- the truth -----------------------------------------------------------------------------
 
-/** The truth, in two grains: the status of the 106 criteria on a unit (`grid`), and each
- *  occurrence on each captured page or state (`catalogue`: the cases of the mini-site, with the
- *  mistakes the trap catalogue forbids on them). */
+/** The truth, in two grains: the status of the criteria on a unit (`grid`), and each occurrence on
+ *  each captured page or state (`catalogue`: the cases of the mini-site, with the mistakes the trap
+ *  catalogue forbids on them, and the subjects of the golden pages). The pages of the catalogue have
+ *  no inventory: their grid is theirs, one by one, over the criteria a case speaks of. */
 export function loadTruth(ref = loadReference()) {
   const grid = {};
   const reviews = reviewsOf(ref);
   const at = (status) => (status === "undetermined" ? "manual" : status);
   for (const t of ref.truths)
     grid[t.variant] = Object.entries(t.inventory).map(([criterion, r]) => ({ criterion, expected: at(r.status), test: r.test, reason: r.reason, review: reviews.get(`${t.variant}/criterion/${criterion}`) }));
+  const golden = {};
   for (const [unit, name] of Object.entries(GOLDEN)) {
-    const { criteria } = json(join(ref.dir, `${name}.expected.json`));
-    grid[unit] = Object.entries(criteria).map(([criterion, r]) => ({ criterion, expected: r.verdict, test: r.test, reason: r.reason, review: reviews.get(`${name}/criterion/${criterion}`) }));
+    const page = goldenPage(ref, name);
+    const reviewOf = (criterion) => reviews.get(`${name}/criterion/${criterion}`);
+    grid[unit] = Object.entries(page.criteria).map(([criterion, r]) => ({ criterion, expected: r.verdict, test: r.test, reason: r.reason, review: reviewOf(criterion) }));
+    const scope = `${unit}/page`;
+    golden[scope] = {
+      dom: join(page.capture, "dom.html"),
+      // For the comparator, a golden page is a site of one state.
+      ref: { dir: ref.dir, truths: [], manifest: { states: { page: { capture: relative(join(ref.dir, "rendered", unit, ".ultra11y", "pages"), page.capture) } } } },
+      catalogue: { traps: page.cases.map((c) => ({ ...c, id: `${unit}/${c.id}`, review: reviewOf(c.criterion), forbids: [], scopes: [scope] })) },
+    };
   }
   const traps = loadCatalogue(ref);
   const indexed = new Set(traps.traps.flatMap((t) => (t.ref ? t.scopes.map((s) => `${t.ref} ${s}`) : [])));
@@ -75,12 +87,20 @@ export function loadTruth(ref = loadReference()) {
     }
   const { corpus, truth } = hashCorpus(ref.dir);
   const entries = [...Object.values(grid).flat(), ...cases].map((x) => x.review);
+  const scopes = Object.fromEntries(Object.entries(unitsOf(ref)).map(([u, c]) => [u, c.map((x) => x.scope)]));
+  for (const unit of Object.keys(GOLDEN)) for (const scope of scopes[unit]) scopeStatus[scope] = Object.fromEntries(grid[unit].map(({ criterion, ...t }) => [criterion, t]));
+  for (const scope of scopes.cases) grid[scope] = Object.entries(scopeStatus[scope] ?? {}).map(([criterion, { case: _case, ...t }]) => ({ criterion, ...t }));
+  // Who owns the known errors of a criterion, and of a case.
+  const tickets = {};
+  for (const t of traps.traps) tickets[t.criterion] = [...new Set([...(tickets[t.criterion] ?? []), ...t.tickets])].sort();
   return {
     ref,
     grid,
     scopeStatus,
-    catalogue: { ...traps, traps: cases },
-    scopes: Object.fromEntries(Object.entries(unitsOf(ref)).map(([u, c]) => [u, c.map((x) => x.scope)])),
+    catalogue: { ...traps, traps: [...cases, ...Object.values(golden).flatMap((g) => g.catalogue.traps)] },
+    golden,
+    tickets,
+    scopes,
     identity: {
       revision: ref.manifest.revisions.at(-1).revision,
       corpus,
@@ -103,39 +123,127 @@ function verdictOutcome(expected, observed) {
   return observed === "C" ? "unjustified-c" : "unjustified-na";
 }
 
-/** `units`: the stage of each unit, as the runner wrote it. */
-export async function measure(truth, units) {
+const unitOf = (scope) => scope.split("/")[0];
+/** The row of a page without an inventory says again what its cells and its cases say: a mistake there
+ *  is named by them, once. */
+const ofUnit = (row) => row.unit === unitOf(row.unit);
+
+/** A golden page holds its script and its style sheet. What is cited inside one by its line only is
+ *  on no tag the comparator knows: it is on the element that holds that line. */
+const inlineCode = new Map();
+async function inlineCodeOf(file) {
+  if (!inlineCode.has(file)) {
+    const { JSDOM } = await import("jsdom");
+    const dom = new JSDOM(readFileSync(file, "utf8"), { includeNodeLocations: true });
+    const { document } = dom.window;
+    const blocks = ["script", "style"].flatMap((selector) => {
+      const all = document.querySelectorAll(selector);
+      return all.length === 1 ? [{ selector, at: dom.nodeLocation(all[0]) }] : [];
+    });
+    inlineCode.set(file, { document, blocks });
+  }
+  return inlineCode.get(file);
+}
+async function onInlineCode(file, observation) {
+  const { document, blocks } = await inlineCodeOf(file);
+  const designates = (selector) => {
+    try {
+      return document.querySelectorAll(selector.replace(/^css:/, "")).length === 1;
+    } catch {
+      return false;
+    }
+  };
+  const place = (a) => {
+    const block = blocks.find(({ at }) => a.line > at.startLine && a.line <= at.endLine);
+    return block && !(a.selector && designates(a.selector)) ? { ...a, selector: block.selector } : a;
+  };
+  return Object.fromEntries(Object.entries(observation).map(([id, o]) => [id, { ...o, findings: o.findings.map(place), ...(o.shown ? { shown: o.shown.map(place) } : {}) }]));
+}
+
+/** What the judge said of a criterion, in its own words: its reason in the first draft, then in the
+ *  second reading, with what each cites. The trial answers claim by claim. */
+function judgementOf({ judge, decisions } = {}) {
+  const out = {};
+  const add = (criterion, kind, list) => {
+    if (list.length) ((out[criterion] ??= { reasons: [], evidence: [] })[kind]).push(...list);
+  };
+  for (const v of decisions?.adjudicate ?? []) {
+    if (v.ignored || !v.criteriaId) continue;
+    add(v.criteriaId, "reasons", v.justification ? [{ by: "first-draft", verdict: v.verdict, text: v.justification }] : []);
+    add(v.criteriaId, "evidence", (v.citations ?? []).map((c) => ({ by: "first-draft", ...c })));
+  }
+  for (const e of judge?.reading?.entries ?? [])
+    for (const d of e.decisions ?? []) {
+      add(e.criterion, "reasons", d.reason ? [{ by: "second-reading", verdict: d.decision, text: d.reason }] : []);
+      add(e.criterion, "evidence", (d.evidence ?? []).map((c) => ({ by: "second-reading", ...c })));
+    }
+  if (judge?.trial?.status === "present") for (const c of judge.trial.claims) add(c.criterion, "reasons", c.note ? [{ by: "trial", verdict: c.outcome, text: c.note }] : []);
+  return out;
+}
+
+/** `units`: the stage of each unit, as the runner wrote it. `answers`: the judgement of each unit
+ *  (`judge` and `decisions` of the run), for the stages it took part in. */
+export async function measure(truth, units, answers = {}) {
   const observed = Object.assign({}, ...Object.values(units).map((u) => u.scopes));
   const scopes = Object.keys(units).flatMap((u) => truth.scopes[u]);
-  // The golden pages have a grid, and no truth per occurrence.
-  const located = Object.fromEntries(Object.entries(observed).filter(([scope]) => !GOLDEN[scope.split("/")[0]]));
+  const located = Object.fromEntries(Object.entries(observed).filter(([scope]) => !truth.golden[scope]));
   const results = await evaluate(truth.ref, truth.catalogue, located);
+  for (const [scope, { ref, catalogue, dom }] of Object.entries(truth.golden))
+    if (observed[scope]) results.push(...(await evaluate(ref, catalogue, { [scope]: await onInlineCode(dom, observed[scope]) })));
+  // What the truth says of a criterion on one page or state. Nothing there, and its unit does not
+  // settle it either: a failure found there is nobody's mistake, it awaits a person.
+  const inventory = new Map(Object.entries(truth.grid).flatMap(([unit, rows]) => rows.map((r) => [`${unit} ${r.criterion}`, r.expected])));
+  const silent = (scope, criterion) => !truth.scopeStatus[scope]?.[criterion];
+  const unsettled = (scope, criterion) => silent(scope, criterion) && !["C", "NA"].includes(inventory.get(`${unitOf(scope)} ${criterion}`));
   const cases = new Map(truth.catalogue.traps.map((t) => [t.id, t]));
   const occurrences = results.map((r) => {
     const c = cases.get(r.trap);
-    return { ...r, ...(c ? { case: r.trap, test: c.test, subject: c.subject?.selector, reason: c.reason, review: c.review } : {}), trap: undefined };
+    if (!c) return { ...r, trap: undefined, ...(r.outcome === "unjustified-nc" && unsettled(r.scope, r.criterion) ? { outcome: "to-review" } : {}) };
+    return { ...r, case: r.trap, test: c.test, subject: c.subject?.selector, reason: c.reason, review: c.review, tickets: c.tickets ?? truth.tickets[c.criterion] ?? [], trap: undefined };
   });
   for (const c of truth.catalogue.traps)
     for (const scope of c.scopes)
       if (scopes.includes(scope) && !observed[scope])
         occurrences.push({ case: c.id, scope, criterion: c.criterion, test: c.test, subject: c.subject?.selector, reason: c.reason, review: c.review, expected: c.status, observed: undefined, outcome: "not-covered" });
 
-  const found = new Set(occurrences.filter((o) => o.expected === "NC" && (FOUND.has(o.outcome) || o.inPart)).map((o) => `${o.scope.split("/")[0]} ${o.criterion}`));
-  const rows = Object.entries(units).flatMap(([unit, stage]) =>
-    (truth.grid[unit] ?? []).map((t) => {
-      const got = stage.grid[t.criterion];
-      let outcome = verdictOutcome(t.expected, got?.status);
-      // The mini-site says where each defect is: an NC that rests on none of them found nothing.
-      if (outcome === "found" && truth.ref.manifest.variants.includes(unit) && !found.has(`${unit} ${t.criterion}`)) outcome = "nc-elsewhere";
-      return { unit, ...t, observed: got?.status, ...(got?.decidedBy ? { decidedBy: got.decidedBy } : {}), outcome };
-    }),
-  );
+  const found = new Set(occurrences.filter((o) => o.expected === "NC" && (FOUND.has(o.outcome) || o.inPart)).map((o) => [`${unitOf(o.scope)} ${o.criterion}`, `${o.scope} ${o.criterion}`]).flat());
+  const judged = Object.fromEntries(Object.keys(units).map((u) => [u, judgementOf(answers[u])]));
+  const rows = Object.entries(truth.grid)
+    .filter(([place]) => units[unitOf(place)])
+    .flatMap(([place, expected]) => {
+      const { grid, scopes: own } = units[unitOf(place)];
+      // A unit, or one page of it when it has no inventory of its own.
+      const [whole, at] = place === unitOf(place) ? [grid, truth.scopes[place]] : [own[place] ?? {}, [place]];
+      return expected.map((t) => {
+        const got = whole[t.criterion];
+        let outcome = verdictOutcome(t.expected, got?.status);
+        // The truth says where each defect is: an NC that rests on none of them found nothing.
+        if (outcome === "found" && !found.has(`${place} ${t.criterion}`)) outcome = "nc-elsewhere";
+        const { decidedBy, justification } = grid[t.criterion] ?? {};
+        const said = judged[unitOf(place)][t.criterion];
+        return {
+          unit: place,
+          ...t,
+          observed: got?.status,
+          ...(decidedBy ? { decidedBy } : {}),
+          outcome,
+          findings: at.flatMap((scope) => (own[scope]?.[t.criterion]?.findings ?? []).map((f) => ({ scope, ...f }))),
+          evidence: said?.evidence ?? [],
+          reasons: said?.reasons.length ? said.reasons : justification ? [{ by: decidedBy ?? "engine", verdict: got?.status, text: justification }] : [],
+          tickets: truth.tickets[t.criterion] ?? [],
+        };
+      });
+    });
   const clears = scopes.flatMap((scope) =>
     Object.entries(truth.scopeStatus[scope] ?? {}).map(([criterion, t]) => {
       const status = observed[scope]?.[criterion]?.status;
       return { scope, criterion, ...t, observed: status, outcome: verdictOutcome(t.expected, status) };
     }),
   );
+
+  // Where the truth says nothing of a criterion, what is answered is neither right nor wrong.
+  const criteria = [...new Set(Object.values(truth.grid).flatMap((list) => list.map((r) => r.criterion)))];
+  const unheld = scopes.flatMap((scope) => criteria.filter((c) => silent(scope, c)).map((criterion) => ({ scope, criterion, observed: observed[scope]?.[criterion]?.status })));
 
   const defects = occurrences.filter((o) => o.expected === "NC");
   const of = (list, ...outcomes) => list.filter((x) => outcomes.includes(x.outcome));
@@ -145,7 +253,7 @@ export async function measure(truth, units) {
   const unjustified = (status, outcome) => ({
     criteria: ratio(of(rows, outcome).length, rows.filter((r) => r.observed === status).length),
     scopes: ratio(of(clears, outcome).length, clears.filter((r) => r.observed === status).length),
-    list: [...of(rows, outcome), ...of(clears, outcome)],
+    list: [...of(rows, outcome).filter(ofUnit), ...of(clears, outcome)],
   });
   const executed = Object.values(units).flatMap((u) => (u.tests ? [u.tests.cells] : []));
   const charged = occurrences.filter((o) => FOUND.has(o.outcome) || ["unjustified-nc", "wrong-attribution"].includes(o.outcome));
@@ -186,6 +294,11 @@ export async function measure(truth, units) {
       // What was carried out, by test, page and state: it says nothing of what is right.
       testsExecuted: ratio(executed.reduce((n, c) => n + c.executed, 0), executed.reduce((n, c) => n + c.total, 0)),
     },
+    silentTruth: {
+      cells: ratio(unheld.length, scopes.length * criteria.length),
+      answers: tally(unheld, (x) => x.observed ?? "not covered"),
+      toReview: occurrences.filter((o) => o.outcome === "to-review").map(({ scope, criterion, detail }) => ({ scope, criterion, detail })),
+    },
     rows,
     cases: occurrences,
   };
@@ -196,6 +309,7 @@ export function mistakes(m) {
   const named = (kind, list, key) => list.map((x) => [`${kind} ${key(x)}`, { kind, criterion: x.criterion, at: x.unit ?? x.scope, ...(x.case ? { case: x.case } : {}) }]);
   const where = (x) => `${x.unit ?? x.scope} ${x.criterion} ${x.case ?? x.detail ?? ""}`.trim();
   const pick = (outcome) => m.cases.filter((c) => c.outcome === outcome);
+  const rows = m.rows.filter(ofUnit);
   return new Map([
     ...named("missed", pick("defect-missed"), where),
     ...named("misclassified", pick("wrong-attribution"), where),
@@ -203,9 +317,9 @@ export function mistakes(m) {
     ...named("without-evidence", pick("evidence-missing"), where),
     ...named("not-covered", pick("not-covered"), where),
     ...named("charged-twice", [...pick("counted-twice"), ...pick("double-charge")], where),
-    ...named("false-positive", [...pick("unjustified-nc"), ...m.rows.filter((r) => ["false-positive", "nc-elsewhere"].includes(r.outcome))], where),
-    ...named("left-open", m.rows.filter((r) => r.outcome === "left-open"), where),
-    ...named("not-covered", m.rows.filter((r) => r.outcome === "not-covered"), where),
+    ...named("false-positive", [...pick("unjustified-nc"), ...rows.filter((r) => ["false-positive", "nc-elsewhere"].includes(r.outcome))], where),
+    ...named("left-open", rows.filter((r) => r.outcome === "left-open"), where),
+    ...named("not-covered", rows.filter((r) => r.outcome === "not-covered"), where),
     ...named("unjustified-c", m.unjustifiedC.list, where),
     ...named("unjustified-na", m.unjustifiedNA.list, where),
   ]);
@@ -289,6 +403,14 @@ function evidenceReport(units) {
   };
 }
 
+/** What had been answered when each stage was written. */
+const ANSWERED = {
+  engine: () => ({}),
+  "first-draft": ({ decisions }) => ({ decisions }),
+  "second-reading": ({ decisions, judge }) => ({ decisions, judge: judge && { ...judge, trial: undefined } }),
+  final: (u) => u,
+};
+
 export async function evaluateRun(truth, { manifest, units }) {
   const { config } = manifest;
   const base = { name: manifest.name, startedAt: manifest.startedAt, complete: manifest.complete, config };
@@ -299,7 +421,9 @@ export async function evaluateRun(truth, { manifest, units }) {
     const present = Object.fromEntries(Object.entries(units).flatMap(([u, s]) => (s[stage] ? [[u, s[stage]]] : [])));
     const missing = Object.keys(units).filter((u) => !present[u]);
     // Part of a stage would be measured on other cases than the stage before it.
-    stages[stage] = missing.length ? { status: "absent", units: missing } : { status: "present", ...(await measure(truth, present)) };
+    // What the judge said belongs to the stages it took part in.
+    const answers = Object.fromEntries(Object.entries(units).map(([u, { judge, decisions }]) => [u, ANSWERED[stage]({ judge, decisions })]));
+    stages[stage] = missing.length ? { status: "absent", units: missing } : { status: "present", ...(await measure(truth, present, answers)) };
   }
   const here = (s) => stages[s].status === "present";
   // A criterion nobody answered is turned down by the same gate: it is no refusal of a verdict.
@@ -370,13 +494,13 @@ function repeats(runs) {
   const rows = of(runs[0]).rows.map((r, i) => ({ unit: r.unit, criterion: r.criterion, expected: r.expected, observed: runs.map((x) => of(x).rows[i].observed ?? null) }));
   const varying = rows.filter((r) => new Set(r.observed).size > 1);
   const defects = {};
-  const invented = {};
+  const charged = { "unjustified-nc": {}, "to-review": {} };
   runs.forEach((r) => {
     for (const c of of(r).cases) {
       if (c.expected === "NC") (defects[`${c.scope} ${c.case}`] ??= { scope: c.scope, case: c.case, criterion: c.criterion, outcomes: [] }).outcomes.push(c.outcome);
-      if (c.outcome === "unjustified-nc") {
+      if (charged[c.outcome]) {
         const key = `${c.scope} ${c.criterion} ${c.case ?? c.detail}`;
-        const entry = (invented[key] ??= { scope: c.scope, criterion: c.criterion, what: c.case ?? c.detail, passes: [] });
+        const entry = (charged[c.outcome][key] ??= { scope: c.scope, criterion: c.criterion, what: c.case ?? c.detail, passes: [] });
         if (!entry.passes.includes(r.name)) entry.passes.push(r.name);
       }
     }
@@ -391,7 +515,8 @@ function repeats(runs) {
       foundBySome: all.filter((d) => hits(d) > 0 && hits(d) < runs.length),
       foundByNone: all.filter((d) => hits(d) === 0),
     },
-    notHeldByTheTruth: Object.values(invented),
+    notHeldByTheTruth: Object.values(charged["unjustified-nc"]),
+    toReview: Object.values(charged["to-review"]),
     spread: Object.fromEntries(
       Object.entries(FIGURES).map(([name, figure]) => {
         const passes = runs.map((r) => ({ pass: r.name, ...figure(of(r)) }));
@@ -453,6 +578,11 @@ const reviewed = (r) => (pending(r) ? "pending human review" : r ? `reviewed ${r
 const status = (s) => ({ manual: "to assess", undefined: "not covered" })[String(s)] ?? s;
 const counts = (o) => Object.entries(o).map(([k, n]) => `${k} ${n}`).join(", ") || "none";
 
+const CUT = 160;
+const cut = (text) => (text.length > CUT ? `${text.slice(0, CUT).trimEnd()}…` : text);
+const anchor = ({ file, line, selector }) => [file ? `${file}:${line}` : `line ${line}`, selector].filter(Boolean).join(" ");
+const few = (list, say) => [...list.slice(0, 2).map((x) => cut(say(x))), ...(list.length > 2 ? [`and ${list.length - 2} more`] : [])].join(" / ");
+
 export function render(report) {
   const { truth } = report;
   const out = [
@@ -475,6 +605,7 @@ export function render(report) {
       `- Engine ${engine.version} (${engine.sha256.slice(0, 12)}) · parameters: ${Object.entries(p.config.parameters).map(([k, v]) => `${k} ${v}`).join(", ")}`,
       `- Batches answered: ${show(p.batches.answered)} · cost: ${typeof p.cost === "string" ? p.cost : `${p.cost.reported.toFixed(2)} USD reported by ${p.cost.calls} of ${p.cost.of} calls`} · ${Math.round(p.durationMs / 1000)} s`,
       `- Evidence: captures complete ${show(p.evidence.collected)}, artefacts ${show(p.evidence.artefacts)}; ${counts(p.evidence.reasons)}`,
+      `- axe ran on ${show(p.evidence.axeRan)} of the captures · not measured: ${counts(p.evidence.notMeasured)}`,
       `- Verdicts refused by the engine: ${show(p.refused.criteria)}${p.refused.list.length ? ` (${p.refused.list.map((r) => `${r.unit} ${r.criterion}`).join(", ")})` : ""}`,
       ...(p.unanswered.length ? [`- Left without an answer: ${p.unanswered.map((r) => `${r.unit} ${r.criterion}`).join(", ")}`] : []),
       p.judge.status === "absent"
@@ -495,13 +626,20 @@ export function render(report) {
       out.push(`### ${title}, one by one (${present.at(-1)})`, "");
       out.push(...(u.list.length ? table(["where", "criterion", "test", "expected", "why", "truth"], u.list.map((x) => [x.unit ?? x.scope, x.criterion, x.test, status(x.expected), x.reason, reviewed(x.review)])) : ["None.", ""]));
     }
-    const wrong = last.cases.filter((c) => !["defect-found", "clean", "undeterminable"].includes(c.outcome));
+    const { cells, answers, toReview } = last.silentTruth;
+    out.push(`### To review: the truth says nothing there (${present.at(-1)})`, "", `Cells (criterion by page and state) without an expected verdict: ${show(cells)}, answered ${counts(Object.fromEntries(Object.entries(answers).map(([k, n]) => [status(k), n])))}. Neither right nor wrong.`, "");
+    out.push(...(toReview.length ? table(["where", "criterion", "charged at"], toReview.map((x) => [x.scope, x.criterion, x.detail])) : ["No failure was found on one.", ""]));
+    const wrong = last.cases.filter((c) => !["defect-found", "clean", "undeterminable", "to-review"].includes(c.outcome));
     out.push(`### Defects not found, misclassified or invented (${present.at(-1)})`, "");
     out.push(...(wrong.length ? table(["where", "criterion", "case", "subject", "expected", "observed", "outcome", "detail"], wrong.map((c) => [c.scope, c.criterion, c.case ?? "not in the truth", c.subject, status(c.expected ?? "nothing to charge"), status(c.observed), c.outcome, c.detail])) : ["None.", ""]));
     const rows = last.rows;
     if (rows.length) {
       const at = (s, i) => (p.stages[s].status === "present" ? status(p.stages[s].rows[i].observed) : "absent");
-      out.push("### Criterion by criterion", "", ...table(["unit", "criterion", "expected", ...STAGES, "outcome", "why", "truth"], rows.map((r, i) => [r.unit, r.criterion, status(r.expected), ...STAGES.map((s) => at(s, i)), r.outcome, r.reason, reviewed(r.review)])));
+      out.push("### Criterion by criterion", "", "The findings, what the judge cited and its last reason are cut here: --json has them whole.", "");
+      out.push(...table(
+        ["unit", "criterion", "expected", ...STAGES, "outcome", "why", "findings", "evidence cited", "reason given", "tickets", "truth"],
+        rows.map((r, i) => [r.unit, r.criterion, status(r.expected), ...STAGES.map((s) => at(s, i)), r.outcome, r.reason, few(r.findings, (f) => `${f.scope} ${anchor(f)}: ${f.message}`), few(r.evidence, anchor), few(r.reasons.slice(-1), (x) => `${x.by}, ${x.verdict}: ${x.text}`), r.tickets.join(" "), reviewed(r.review)]),
+      ));
     }
   }
   out.push("## Repeated passes", "");
@@ -517,8 +655,9 @@ export function render(report) {
     out.push(...table(["pass", "pass", "same status"], g.agreement.pairs.map((x) => [x.a, x.b, show(x.criteria)])));
     const bound = (v) => (v === null ? "undefined" : `${(v * 100).toFixed(1)} %`);
     out.push(...table(["", ...g.spread["criterion recall"].passes.map((x) => x.pass), "min", "max"], Object.entries(g.spread).map(([k, s]) => [k, ...s.passes.map(show), bound(s.min), bound(s.max)])));
+    const passesOf = (list) => list.map((x) => `${x.scope} ${x.criterion} ${x.what} (${x.passes.length} pass)`).join(", ") || "none";
     const names = (list) => (list.length ? list.map((d) => `${d.scope} ${d.case}`).join(", ") : "none");
-    out.push(`- Defects found by every pass: ${g.defects.foundByAll.length}`, `- By some: ${g.defects.foundBySome.length} (${names(g.defects.foundBySome)})`, `- By none: ${g.defects.foundByNone.length} (${names(g.defects.foundByNone)})`, `- Charged, and not held by the truth: ${g.notHeldByTheTruth.map((x) => `${x.scope} ${x.criterion} ${x.what} (${x.passes.length} pass)`).join(", ") || "none"}`, "");
+    out.push(`- Defects found by every pass: ${g.defects.foundByAll.length}`, `- By some: ${g.defects.foundBySome.length} (${names(g.defects.foundBySome)})`, `- By none: ${g.defects.foundByNone.length} (${names(g.defects.foundByNone)})`, `- Charged, and not held by the truth: ${passesOf(g.notHeldByTheTruth)}`, `- Charged where the truth says nothing, to review: ${passesOf(g.toReview)}`, "");
     if (g.agreement.varying.length) out.push(...table(["unit", "criterion", "expected", ...g.spread["criterion recall"].passes.map((x) => x.pass)], g.agreement.varying.map((r) => [r.unit, r.criterion, status(r.expected), ...r.observed.map((o) => status(o ?? undefined))])));
   }
   const why = (d) => Object.entries(by(d, (x) => x.kind)).map(([k, v]) => `${k} (${v.slice(0, 5).map((x) => x.field).join(", ")}${v.length > 5 ? ` and ${v.length - 5} more` : ""})`).join("; ");

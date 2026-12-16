@@ -7,7 +7,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadTruth } from "../scripts/judgment-eval.mjs";
-import { integrityIssues, loadReference, PENDING, REFERENCE_DIR, type Reference, sealRevision, truthFiles } from "../scripts/reference-corpus.mjs";
+import { goldenPage, integrityIssues, loadReference, PENDING, REFERENCE_DIR, type Reference, sealRevision, truthFiles } from "../scripts/reference-corpus.mjs";
 import {
   type Answer,
   type AnswerFile,
@@ -301,6 +301,21 @@ describe("what the page asks", () => {
     for (const s of data.screens.filter((x) => x.phase === "traps")) for (const k of s.keys) expect(data.entries[k]!.trap!.of, k).toBeDefined();
     // A lone case is never alone on its screen.
     for (const s of data.screens.filter((x) => x.phase !== "lines" && x.keys.length === 1)) expect(data.entries[s.beside!], s.title).toBeDefined();
+  });
+
+  it("shows where each failure of a golden page is: the elements, the test and the reason of each", () => {
+    for (const { criterion, id } of goldenPage(ref, "non-conforme").cases)
+      expect(data.entries[`non-conforme/criterion/${criterion}`]!.subjects, id).toBeDefined();
+    const e = data.entries["non-conforme/criterion/1.1"]!;
+    expect(e.subjects!.map((x) => [x.selector, x.test])).toEqual([
+      ["input[type='image']", "1.1.3"],
+      ["img:not([alt])", "1.1.1"],
+      ["area:not([alt])", "1.1.2"],
+    ]);
+    // The official text of each of these tests is on the screen, and the markup of each element.
+    expect(e.tests).toEqual(["1.1.3", "1.1.1", "1.1.2"]);
+    for (const tag of ["<input", "<img", "<area"]) expect((e.excerpts as string[])[0]).toContain(tag);
+    expect(data.entries["conforme/criterion/1.1"]!.subjects).toBeUndefined();
   });
 
   it("asks nothing again once it is reviewed", async () => {

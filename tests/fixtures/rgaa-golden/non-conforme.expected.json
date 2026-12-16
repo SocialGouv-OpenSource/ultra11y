@@ -6,17 +6,58 @@
     "1.1": {
       "verdict": "NC",
       "test": "1.1.3",
-      "reason": "the search button <input type=\"image\"> has no alternative, and the « salle de peinture » photo <img> has none either (1.1.1)"
+      "reason": "the search button <input type=\"image\"> has no alternative, and the « salle de peinture » photo <img> has none either (1.1.1)",
+      "subjects": [
+        {
+          "id": "search-button-image",
+          "test": "1.1.3",
+          "selector": "input[type='image']",
+          "count": 1,
+          "reason": "The image button has no alt, title, aria-label or aria-labelledby."
+        },
+        {
+          "id": "room-photo",
+          "test": "1.1.1",
+          "selector": "img:not([alt])",
+          "count": 1,
+          "reason": "The photo announced by « La salle de peinture : » has no alternative."
+        },
+        {
+          "id": "map-area",
+          "test": "1.1.2",
+          "selector": "area:not([alt])",
+          "count": 1,
+          "reason": "The clickable area of the plan leads to a room and has no alternative."
+        }
+      ]
     },
     "1.2": {
       "verdict": "NC",
       "test": "1.2.1",
-      "reason": "the decorative header <img alt=\"\"> also carries title=\"Motif décoratif\", so it is not devoid of every other alternative attribute"
+      "reason": "the decorative header <img alt=\"\"> also carries title=\"Motif décoratif\", so it is not devoid of every other alternative attribute",
+      "subjects": [
+        {
+          "id": "header-ornament",
+          "test": "1.2.1",
+          "selector": ".entete img[alt='']",
+          "count": 1,
+          "reason": "Its empty alt comes with a title, which gives it an alternative."
+        }
+      ]
     },
     "1.3": {
       "verdict": "NC",
       "test": "1.3.1",
-      "reason": "the team photo's alt=\"photo\" does not convey the information the image carries"
+      "reason": "the team photo's alt=\"photo\" does not convey the information the image carries",
+      "subjects": [
+        {
+          "id": "team-photo",
+          "test": "1.3.1",
+          "selector": "img[alt='photo']",
+          "count": 1,
+          "reason": "« photo » says nothing of the team it shows."
+        }
+      ]
     },
     "1.4": {
       "verdict": "NA",
@@ -46,37 +87,119 @@
     "1.9": {
       "verdict": "NC",
       "test": "1.9.1",
-      "reason": "the team photo and its adjacent caption « L'équipe d'animation au complet. » are not in a <figure> with <figcaption>, role and aria-label"
+      "reason": "the team photo and its adjacent caption « L'équipe d'animation au complet. » are not in a <figure> with <figcaption>, role and aria-label",
+      "subjects": [
+        {
+          "id": "team-photo-caption",
+          "test": "1.9.1",
+          "selector": "img[alt='photo'], img[alt='photo'] + p",
+          "count": 2,
+          "atLeast": 1,
+          "reason": "The photo and the caption under it share no <figure>: the defect shows on either."
+        }
+      ]
     },
     "2.1": {
       "verdict": "NC",
       "test": "2.1.1",
-      "reason": "the « carte » <iframe> has no title attribute"
+      "reason": "the « carte » <iframe> has no title attribute",
+      "subjects": [
+        {
+          "id": "map-frame",
+          "test": "2.1.1",
+          "selector": "iframe:not([title])",
+          "count": 1,
+          "reason": "The frame of the map has no title."
+        }
+      ]
     },
     "2.2": {
       "verdict": "NC",
       "test": "2.2.1",
-      "reason": "the « agenda » <iframe> has title=\"iframe\", which does not describe its content"
+      "reason": "the « agenda » <iframe> has title=\"iframe\", which does not describe its content",
+      "subjects": [
+        {
+          "id": "agenda-frame",
+          "test": "2.2.1",
+          "selector": "iframe[title='iframe']",
+          "count": 1,
+          "reason": "« iframe » names the tag, not the agenda."
+        }
+      ]
     },
     "3.1": {
       "verdict": "NC",
       "test": "3.1.2",
-      "reason": "« Les champs obligatoires sont indiqués en rouge » — the required field is distinguished by colour alone"
+      "reason": "« Les champs obligatoires sont indiqués en rouge » — the required field is distinguished by colour alone",
+      "subjects": [
+        {
+          "id": "red-required",
+          "test": "3.1.2",
+          "alsoTests": [
+            "3.1.1"
+          ],
+          "selector": "table[role='presentation'] + p, label[for='nom']",
+          "count": 2,
+          "atLeast": 1,
+          "reason": "The sentence sends the reader to a colour, and the red label of the field has no other sign: the defect shows on either."
+        }
+      ]
     },
     "3.2": {
       "verdict": "NC",
       "test": "3.2.1",
-      "reason": "#b0b0b0 text on #ffffff is 2.1:1, below 4.5:1 for normal-size text"
+      "reason": "#b0b0b0 text on #ffffff is 2.1:1, below 4.5:1 for normal-size text",
+      "subjects": [
+        {
+          "id": "grey-text",
+          "test": "3.2.1",
+          "selector": "p[style*='#b0b0b0']",
+          "count": 1,
+          "reason": "#b0b0b0 on #ffffff, 16px."
+        },
+        {
+          "id": "white-text",
+          "test": "3.2.1",
+          "selector": ".bandeau",
+          "count": 1,
+          "reason": "White text, and the page gives no background: it is drawn on the white of the browser, 1:1."
+        }
+      ]
     },
     "3.3": {
       "verdict": "NC",
       "test": "3.3.1",
-      "reason": "the .champ text fields' only visible boundary is a #e6e6e6 border on #ffffff (1.2:1, below 3:1)"
+      "reason": "the .champ text fields' only visible boundary is a #e6e6e6 border on #ffffff (1.2:1, below 3:1)",
+      "subjects": [
+        {
+          "id": "pale-fields",
+          "test": "3.3.1",
+          "selector": ".champ",
+          "count": 2,
+          "reason": "A 1px #e6e6e6 border on white is all that draws each of the two fields."
+        }
+      ]
     },
     "4.1": {
       "verdict": "NC",
       "test": "4.1.3",
-      "reason": "the synchronised video (speech plus on-screen text) has neither a transcript nor an audio description"
+      "reason": "the synchronised video (speech plus on-screen text) has neither a transcript nor an audio description",
+      "subjects": [
+        {
+          "id": "video-transcript",
+          "test": "4.1.3",
+          "selector": "video",
+          "count": 1,
+          "reason": "Neither a transcript nor an audio description, adjacent or linked."
+        },
+        {
+          "id": "audio-transcript",
+          "test": "4.1.1",
+          "selector": "audio",
+          "count": 1,
+          "reason": "The announcement is audio only, and has no transcript, adjacent or linked."
+        }
+      ]
     },
     "4.2": {
       "verdict": "NA",
@@ -86,7 +209,16 @@
     "4.3": {
       "verdict": "NC",
       "test": "4.3.1",
-      "reason": "the video has spoken content and no synchronised captions, nor an alternative version with captions"
+      "reason": "the video has spoken content and no synchronised captions, nor an alternative version with captions",
+      "subjects": [
+        {
+          "id": "video-captions",
+          "test": "4.3.1",
+          "selector": "video",
+          "count": 1,
+          "reason": "No <track>, and no link to a version with captions."
+        }
+      ]
     },
     "4.4": {
       "verdict": "NA",
@@ -106,7 +238,16 @@
     "4.7": {
       "verdict": "NC",
       "test": "4.7.1",
-      "reason": "no adjacent text identifies the video or the audio announcement"
+      "reason": "no adjacent text identifies the video or the audio announcement",
+      "subjects": [
+        {
+          "id": "unnamed-media",
+          "test": "4.7.1",
+          "selector": "video, audio",
+          "count": 2,
+          "reason": "No text next to either says what it is."
+        }
+      ]
     },
     "4.8": {
       "verdict": "NA",
@@ -121,12 +262,30 @@
     "4.10": {
       "verdict": "NC",
       "test": "4.10.1",
-      "reason": "media/annonce.mp3 (6 s, autoplay loop) and the video (autoplay, with sound) start on their own and cannot be stopped"
+      "reason": "media/annonce.mp3 (6 s, autoplay loop) and the video (autoplay, with sound) start on their own and cannot be stopped",
+      "subjects": [
+        {
+          "id": "sound-at-load",
+          "test": "4.10.1",
+          "selector": "video[autoplay], audio[autoplay]",
+          "count": 2,
+          "reason": "Both start alone, last more than 3 seconds, and nothing stops them."
+        }
+      ]
     },
     "4.11": {
       "verdict": "NC",
       "test": "4.11.1",
-      "reason": "neither the <video> nor the <audio> has any consultation control (no controls attribute, no custom player)"
+      "reason": "neither the <video> nor the <audio> has any consultation control (no controls attribute, no custom player)",
+      "subjects": [
+        {
+          "id": "media-without-controls",
+          "test": "4.11.1",
+          "selector": "video:not([controls]), audio:not([controls])",
+          "count": 2,
+          "reason": "No native controls and no player around them."
+        }
+      ]
     },
     "4.12": {
       "verdict": "NA",
@@ -141,7 +300,16 @@
     "5.1": {
       "verdict": "NC",
       "test": "5.1.1",
-      "reason": "the « Horaires » table is complex (two header rows, rowspan/colspan) and has no summary"
+      "reason": "the « Horaires » table is complex (two header rows, rowspan/colspan) and has no summary",
+      "subjects": [
+        {
+          "id": "hours-table",
+          "test": "5.1.1",
+          "selector": ".contenu > table:nth-of-type(2)",
+          "count": 1,
+          "reason": "Two header rows with merged cells, and no summary: neither an attribute, nor a passage of the caption, nor a text tied to it."
+        }
+      ]
     },
     "5.2": {
       "verdict": "NA",
@@ -156,42 +324,152 @@
     "5.4": {
       "verdict": "NC",
       "test": "5.4.1",
-      "reason": "the « Tarifs » data table's visible title is a preceding <p><b>, not associated with the table"
+      "reason": "the « Tarifs » data table's visible title is a preceding <p><b>, not associated with the table",
+      "subjects": [
+        {
+          "id": "prices-title",
+          "test": "5.4.1",
+          "selector": ".contenu > table:nth-of-type(1), .etapes + p",
+          "count": 2,
+          "atLeast": 1,
+          "reason": "« Tarifs » is a paragraph above the table, tied to it by nothing: the defect shows on either."
+        }
+      ]
     },
     "5.5": {
       "verdict": "NC",
       "test": "5.5.1",
-      "reason": "the complex table's caption « Tableau 1 » does not identify its content"
+      "reason": "the complex table's caption « Tableau 1 » does not identify its content",
+      "subjects": [
+        {
+          "id": "hours-caption",
+          "test": "5.5.1",
+          "selector": "caption",
+          "count": 1,
+          "reason": "« Tableau 1 » is a number, not a title."
+        }
+      ]
     },
     "5.6": {
       "verdict": "NC",
       "test": "5.6.1",
-      "reason": "the « Tarifs » column headers are <td><b>, not <th>"
+      "reason": "the « Tarifs » column headers are <td><b>, not <th>",
+      "subjects": [
+        {
+          "id": "prices-headers",
+          "test": "5.6.1",
+          "selector": ".contenu > table:nth-of-type(1)",
+          "count": 1,
+          "reason": "« Offre » and « Prix » are bold <td>."
+        }
+      ]
     },
     "5.7": {
       "verdict": "NC",
       "test": "5.7.2",
-      "reason": "scope=\"colonne\" is not a valid scope value (row/col)"
+      "reason": "scope=\"colonne\" is not a valid scope value (row/col)",
+      "subjects": [
+        {
+          "id": "day-headers",
+          "test": "5.7.2",
+          "selector": "th[scope='colonne']",
+          "count": 2,
+          "reason": "The scope of a column header is col."
+        },
+        {
+          "id": "headers-without-scope",
+          "test": "5.7.1",
+          "selector": "th[rowspan], .contenu > table:nth-of-type(2) tr:last-child th",
+          "count": 2,
+          "reason": "« Atelier » heads a whole column and « Peinture » a whole row: neither has a scope, an id or a role."
+        },
+        {
+          "id": "hours-header",
+          "test": "5.7.3",
+          "selector": "th[colspan]",
+          "count": 1,
+          "reason": "« Horaires » heads two columns out of three, and has no id."
+        }
+      ]
     },
     "5.8": {
       "verdict": "NC",
       "test": "5.8.1",
-      "reason": "the role=\"presentation\" layout table contains a <th>"
+      "reason": "the role=\"presentation\" layout table contains a <th>",
+      "subjects": [
+        {
+          "id": "address-table",
+          "test": "5.8.1",
+          "selector": "table[role='presentation']",
+          "count": 1,
+          "reason": "A layout table holds a <th>."
+        }
+      ]
     },
     "6.1": {
       "verdict": "NC",
       "test": "6.1.1",
-      "reason": "« cliquez ici » — neither the link text nor its context says where it leads"
+      "reason": "« cliquez ici » — neither the link text nor its context says where it leads",
+      "subjects": [
+        {
+          "id": "click-here",
+          "test": "6.1.1",
+          "selector": "a[href='/infos']",
+          "count": 1,
+          "reason": "« Pour en savoir plus, cliquez ici » does not say on what."
+        }
+      ]
     },
     "6.2": {
       "verdict": "NC",
       "test": "6.2.1",
-      "reason": "<a href=\"/profil\"></a> is empty and <a href=\"/aide\"> contains only an aria-hidden svg"
+      "reason": "<a href=\"/profil\"></a> is empty and <a href=\"/aide\"> contains only an aria-hidden svg",
+      "subjects": [
+        {
+          "id": "nameless-links",
+          "test": "6.2.1",
+          "selector": "a[href='/profil'], a[href='/aide']",
+          "count": 2,
+          "reason": "One link is empty, the other holds a hidden drawing only."
+        }
+      ]
     },
     "7.1": {
       "verdict": "NC",
       "test": "7.1.3",
-      "reason": "the script-driven menu <button onclick=\"basculerMenu()\"> contains only an aria-hidden svg: no accessible name"
+      "reason": "the script-driven menu <button onclick=\"basculerMenu()\"> contains only an aria-hidden svg: no accessible name",
+      "subjects": [
+        {
+          "id": "menu-button",
+          "test": "7.1.3",
+          "alsoTests": [
+            "7.1.1"
+          ],
+          "selector": "button[onclick='basculerMenu()']",
+          "count": 1,
+          "reason": "The button holds a hidden drawing only: it has no name, and exposes none (7.1.1)."
+        },
+        {
+          "id": "print-button",
+          "test": "7.1.3",
+          "alsoTests": [
+            "7.1.1"
+          ],
+          "selector": "input[onclick='imprimer()']",
+          "count": 1,
+          "reason": "A scripted button outside any form, without a value: it has no name, and exposes none (7.1.1)."
+        },
+        {
+          "id": "detail-block",
+          "test": "7.1.3",
+          "alsoTests": [
+            "7.1.1"
+          ],
+          "selector": "div[onclick='ouvrirDetail()']",
+          "count": 1,
+          "reason": "The <div> acts as a button and has no role, and exposes none (7.1.1)."
+        }
+      ]
     },
     "7.2": {
       "verdict": "NA",
@@ -201,27 +479,116 @@
     "7.3": {
       "verdict": "NC",
       "test": "7.3.1",
-      "reason": "<div onclick=\"ouvrirDetail()\"> cannot be reached or activated with the keyboard"
+      "reason": "<div onclick=\"ouvrirDetail()\"> cannot be reached or activated with the keyboard",
+      "subjects": [
+        {
+          "id": "detail-keyboard",
+          "test": "7.3.1",
+          "selector": "div[onclick='ouvrirDetail()']",
+          "count": 1,
+          "reason": "It cannot take the focus."
+        },
+        {
+          "id": "carousel-keyboard",
+          "test": "7.3.1",
+          "selector": "#carrousel, script",
+          "count": 2,
+          "atLeast": 1,
+          "reason": "The next slide comes with a swipe only, on an element that cannot take the focus: the defect shows on it or on the script."
+        },
+        {
+          "id": "basket-keyboard",
+          "test": "7.3.1",
+          "selector": "button[onmousedown='supprimerPanier()']",
+          "count": 1,
+          "reason": "The action is tied to mousedown, which no key fires."
+        }
+      ]
     },
     "7.4": {
       "verdict": "NC",
       "test": "7.4.1",
-      "reason": "the « Salle » <select onchange> navigates on change, with no warning and no button"
+      "reason": "the « Salle » <select onchange> navigates on change, with no warning and no button",
+      "subjects": [
+        {
+          "id": "room-list",
+          "test": "7.4.1",
+          "selector": "#salle",
+          "count": 1,
+          "reason": "Choosing a room changes the page, and no text says so."
+        }
+      ]
     },
     "7.5": {
       "verdict": "NC",
       "test": "7.5.1",
-      "reason": "the success message injected into #message has no role=\"status\""
+      "reason": "the success message injected into #message has no role=\"status\"",
+      "subjects": [
+        {
+          "id": "sent-message",
+          "test": "7.5.1",
+          "selector": "#message",
+          "count": 1,
+          "reason": "The script writes the success there, and the element has no role."
+        }
+      ]
     },
     "8.1": {
       "verdict": "NC",
       "test": "8.1.1",
-      "reason": "the page has no doctype"
+      "reason": "the page has no doctype",
+      "subjects": [
+        {
+          "id": "missing-doctype",
+          "test": "8.1.1",
+          "selector": "html",
+          "count": 1,
+          "reason": "The source starts at <html>, and the capture records no doctype. It bears on the whole page."
+        }
+      ]
     },
     "8.2": {
       "verdict": "NC",
       "test": "8.2.1",
-      "reason": "id=\"doublon\" is used twice; the <input type=\"image\"> lacks its required alt"
+      "reason": "id=\"doublon\" is used twice; the <input type=\"image\"> lacks its required alt",
+      "subjects": [
+        {
+          "id": "duplicate-id",
+          "test": "8.2.1",
+          "selector": "[id='doublon']",
+          "count": 2,
+          "atLeast": 1,
+          "reason": "The same id is on two paragraphs: the defect shows on either."
+        },
+        {
+          "id": "missing-alt",
+          "test": "8.2.1",
+          "selector": "input[type='image'], img:not([alt]), area:not([alt])",
+          "count": 3,
+          "reason": "alt is required on the three."
+        },
+        {
+          "id": "wrong-nesting",
+          "test": "8.2.1",
+          "selector": "ul > div, div > li, div > dt, div > dd, dl > p",
+          "count": 5,
+          "reason": "None of these parents may hold that child, or the child needs a parent that is not there."
+        },
+        {
+          "id": "obsolete-markup",
+          "test": "8.2.1",
+          "selector": "center, p[align]",
+          "count": 2,
+          "reason": "Neither the tag nor the attribute exists in HTML any more."
+        },
+        {
+          "id": "wrong-values",
+          "test": "8.2.1",
+          "selector": "[lang='en_GB'], [dir='right'], [scope='colonne'], optgroup:not([label])",
+          "count": 5,
+          "reason": "A value that the attribute does not accept, or a required attribute that is missing."
+        }
+      ]
     },
     "8.3": {
       "verdict": "C",
@@ -231,7 +598,16 @@
     "8.4": {
       "verdict": "NC",
       "test": "8.4.1",
-      "reason": "lang=\"fr_FR\" is not a valid language code (underscore)"
+      "reason": "lang=\"fr_FR\" is not a valid language code (underscore)",
+      "subjects": [
+        {
+          "id": "page-language",
+          "test": "8.4.1",
+          "selector": "html[lang='fr_FR']",
+          "count": 1,
+          "reason": "The code takes a hyphen: fr-FR, or fr."
+        }
+      ]
     },
     "8.5": {
       "verdict": "C",
@@ -241,182 +617,647 @@
     "8.6": {
       "verdict": "NC",
       "test": "8.6.1",
-      "reason": "« Accueil » identifies neither the page (workshop registration) nor the site"
+      "reason": "« Accueil » identifies neither the page (workshop registration) nor the site",
+      "subjects": [
+        {
+          "id": "page-title",
+          "test": "8.6.1",
+          "selector": "title",
+          "count": 1,
+          "reason": "« Accueil » is not what this page is about."
+        }
+      ]
     },
     "8.7": {
       "verdict": "NC",
       "test": "8.7.1",
-      "reason": "« Terms and conditions apply… » is English with no lang attribute"
+      "reason": "« Terms and conditions apply… » is English with no lang attribute",
+      "subjects": [
+        {
+          "id": "english-sentence",
+          "test": "8.7.1",
+          "selector": ".contenu > p:nth-of-type(4)",
+          "count": 1,
+          "reason": "An English sentence, with no lang on it or around it but the French one."
+        }
+      ]
     },
     "8.8": {
       "verdict": "NC",
       "test": "8.8.1",
-      "reason": "lang=\"en_GB\" is not a valid language code"
+      "reason": "lang=\"en_GB\" is not a valid language code",
+      "subjects": [
+        {
+          "id": "language-change",
+          "test": "8.8.1",
+          "selector": "[lang='en_GB']",
+          "count": 1,
+          "reason": "The code takes a hyphen: en-GB, or en."
+        }
+      ]
     },
     "8.9": {
       "verdict": "NC",
       "test": "8.9.1",
-      "reason": "<blockquote> indents text that is not a quotation, and a run of <br> is used for vertical spacing"
+      "reason": "<blockquote> indents text that is not a quotation, and a run of <br> is used for vertical spacing",
+      "subjects": [
+        {
+          "id": "indented-text",
+          "test": "8.9.1",
+          "selector": "blockquote",
+          "count": 1,
+          "reason": "The text quotes nobody."
+        },
+        {
+          "id": "stacked-breaks",
+          "test": "8.9.1",
+          "selector": "form[action='/inscription'] > br",
+          "count": 3,
+          "atLeast": 1,
+          "reason": "Three <br> in a row make the gap: the defect shows on any of them."
+        }
+      ]
     },
     "8.10": {
       "verdict": "NC",
       "test": "8.10.2",
-      "reason": "dir=\"right\" is not a valid dir value (rtl/ltr)"
+      "reason": "dir=\"right\" is not a valid dir value (rtl/ltr)",
+      "subjects": [
+        {
+          "id": "reading-direction",
+          "test": "8.10.2",
+          "selector": "[dir='right']",
+          "count": 1,
+          "reason": "Only rtl and ltr are valid."
+        }
+      ]
     },
     "9.1": {
       "verdict": "NC",
       "test": "9.1.1",
-      "reason": "no <h1>, the outline jumps from <h2> to <h4>, and « Nos ateliers de la rentrée » is a <p><strong> posing as a heading (9.1.3)"
+      "reason": "no <h1>, the outline jumps from <h2> to <h4>, and « Nos ateliers de la rentrée » is a <p><strong> posing as a heading (9.1.3)",
+      "subjects": [
+        {
+          "id": "heading-levels",
+          "test": "9.1.1",
+          "selector": "h2, h4",
+          "count": 2,
+          "atLeast": 1,
+          "reason": "The first heading is an <h2>, and an <h4> follows it: the defect shows on either."
+        },
+        {
+          "id": "bold-paragraph-heading",
+          "test": "9.1.3",
+          "selector": ".contenu > p.titre",
+          "count": 1,
+          "reason": "The bold line introduces what follows and is a paragraph."
+        }
+      ]
     },
     "9.2": {
       "verdict": "NC",
       "test": "9.2.1",
-      "reason": "no <header>, <nav> or <main>: the navigation and the main content are plain <div>s"
+      "reason": "no <header>, <nav> or <main>: the navigation and the main content are plain <div>s",
+      "subjects": [
+        {
+          "id": "page-zones",
+          "test": "9.2.1",
+          "selector": "html",
+          "count": 1,
+          "reason": "No <header>, <nav> nor <main> anywhere. It bears on the whole page."
+        }
+      ]
     },
     "9.3": {
       "verdict": "NC",
       "test": "9.3.1",
-      "reason": "« • Atelier peinture / • Atelier musique / • Atelier théâtre » is a visual list built with <br>, not <ul>/<li>"
+      "reason": "« • Atelier peinture / • Atelier musique / • Atelier théâtre » is a visual list built with <br>, not <ul>/<li>",
+      "subjects": [
+        {
+          "id": "workshop-list",
+          "test": "9.3.1",
+          "selector": ".contenu > p:nth-of-type(3)",
+          "count": 1,
+          "reason": "Three bullets typed in a paragraph."
+        },
+        {
+          "id": "menu-entries",
+          "test": "9.3.1",
+          "selector": "a[href='/ateliers'], a[href='/plan'], a[href='/contact']",
+          "count": 3,
+          "atLeast": 1,
+          "reason": "The entries of a navigation menu are a list (glossary, listes), and bars separate them here: the defect shows on any of them."
+        },
+        {
+          "id": "list-without-items",
+          "test": "9.3.1",
+          "selector": "ul, div > li",
+          "count": 2,
+          "reason": "A <ul> without <li>, and an <li> without <ul>."
+        },
+        {
+          "id": "steps",
+          "test": "9.3.2",
+          "selector": ".etapes",
+          "count": 1,
+          "reason": "The steps of a procedure are an ordered list (glossary, listes), and are <div>s here."
+        },
+        {
+          "id": "reduced-price",
+          "test": "9.3.3",
+          "selector": "div > dt, div > dd",
+          "count": 2,
+          "atLeast": 1,
+          "reason": "A term and its description outside any <dl>: the defect shows on either."
+        },
+        {
+          "id": "opening-hours",
+          "test": "9.3.3",
+          "selector": "dl",
+          "count": 1,
+          "reason": "A <dl> without term nor description."
+        }
+      ]
     },
     "9.4": {
       "verdict": "NC",
       "test": "9.4.1",
-      "reason": "the mayor's short quotation is in straight quotes, not a <q>"
+      "reason": "the mayor's short quotation is in straight quotes, not a <q>",
+      "subjects": [
+        {
+          "id": "mayor-quote",
+          "test": "9.4.1",
+          "selector": ".contenu > p:nth-of-type(2)",
+          "count": 1,
+          "reason": "The words of the mayor are between plain quotation marks."
+        }
+      ]
     },
     "10.1": {
       "verdict": "NC",
       "test": "10.1.1",
-      "reason": "<center> (10.1.1) and align=\"center\" (10.1.2) are presentational markup"
+      "reason": "<center> (10.1.1) and align=\"center\" (10.1.2) are presentational markup",
+      "subjects": [
+        {
+          "id": "center-tag",
+          "test": "10.1.1",
+          "selector": "center",
+          "count": 1,
+          "reason": "<center> is a presentational tag."
+        },
+        {
+          "id": "align-attribute",
+          "test": "10.1.2",
+          "selector": "p[align='center']",
+          "count": 1,
+          "reason": "align is a presentational attribute."
+        }
+      ]
     },
     "10.2": {
       "verdict": "NC",
       "test": "10.2.1",
-      "reason": "« Nouveau : » exists only as CSS ::before content and disappears without stylesheets"
+      "reason": "« Nouveau : » exists only as CSS ::before content and disappears without stylesheets",
+      "subjects": [
+        {
+          "id": "new-mention",
+          "test": "10.2.1",
+          "selector": ".nouveau",
+          "count": 1,
+          "reason": "« Nouveau : » is written by the style sheet."
+        }
+      ]
     },
     "10.3": {
       "verdict": "NC",
       "test": "10.3.1",
-      "reason": "« Étape 2 » comes before « Étape 1 » in the source and is only put back in order by CSS order"
+      "reason": "« Étape 2 » comes before « Étape 1 » in the source and is only put back in order by CSS order",
+      "subjects": [
+        {
+          "id": "steps-order",
+          "test": "10.3.1",
+          "selector": ".etapes",
+          "count": 1,
+          "reason": "The source gives step 2 before step 1."
+        }
+      ]
     },
     "10.4": {
       "verdict": "NC",
       "test": "10.4.1",
-      "reason": "a 40px-high overflow:hidden block clips its text when the text size is doubled"
+      "reason": "a 40px-high overflow:hidden block clips its text when the text size is doubled",
+      "subjects": [
+        {
+          "id": "cut-block",
+          "test": "10.4.1",
+          "selector": ".contenu > div[style*='height: 40px']",
+          "count": 1,
+          "reason": "The block stays 40px high and hides what overflows."
+        }
+      ]
     },
     "10.5": {
       "verdict": "NC",
       "test": "10.5.1",
-      "reason": ".bandeau and body declare a text colour with no background colour on the element or any ancestor"
+      "reason": ".bandeau and body declare a text colour with no background colour on the element or any ancestor",
+      "subjects": [
+        {
+          "id": "white-on-nothing",
+          "test": "10.5.1",
+          "selector": ".bandeau",
+          "count": 1,
+          "reason": "color: #ffffff, and no background on it or above it."
+        },
+        {
+          "id": "page-text-colour",
+          "test": "10.5.1",
+          "selector": "body",
+          "count": 1,
+          "reason": "color: #222222, and no background. Every text of the page inherits it."
+        }
+      ]
     },
     "10.6": {
       "verdict": "NC",
       "test": "10.6.1",
-      "reason": "links are #333333 with no underline inside #222222 text (1.3:1, below 3:1) and nothing else marks them"
+      "reason": "links are #333333 with no underline inside #222222 text (1.3:1, below 3:1) and nothing else marks them",
+      "subjects": [
+        {
+          "id": "link-in-text",
+          "test": "10.6.1",
+          "selector": "a[href='/infos']",
+          "count": 1,
+          "reason": "In its sentence, the link is a slightly different grey and nothing else."
+        }
+      ]
     },
     "10.7": {
       "verdict": "NC",
       "test": "10.7.1",
-      "reason": "a:focus, button:focus, input:focus { outline: none } removes the focus indicator with no replacement"
+      "reason": "a:focus, button:focus, input:focus { outline: none } removes the focus indicator with no replacement",
+      "subjects": [
+        {
+          "id": "focus-ring",
+          "test": "10.7.1",
+          "selector": "a[href], button, input, style",
+          "count": 30,
+          "atLeast": 1,
+          "reason": "One rule removes the outline of every link, button and field: the defect shows on any of them, or on the style sheet."
+        }
+      ]
     },
     "10.8": {
       "verdict": "NC",
       "test": "10.8.1",
-      "reason": "« Inscription obligatoire avant le 30 juin. » is visible but aria-hidden: it is not meant to be ignored, and is"
+      "reason": "« Inscription obligatoire avant le 30 juin. » is visible but aria-hidden: it is not meant to be ignored, and is",
+      "subjects": [
+        {
+          "id": "deadline",
+          "test": "10.8.1",
+          "selector": "p[aria-hidden='true']",
+          "count": 1,
+          "reason": "The deadline is drawn, useful, and hidden from assistive technologies."
+        }
+      ]
     },
     "10.9": {
       "verdict": "NC",
       "test": "10.9.1",
-      "reason": "« utilisez le bouton à droite » identifies the control by its position only"
+      "reason": "« utilisez le bouton à droite » identifies the control by its position only",
+      "subjects": [
+        {
+          "id": "button-on-the-right",
+          "test": "10.9.1",
+          "selector": ".contenu > p:nth-of-type(13)",
+          "count": 1,
+          "reason": "« le bouton à droite »."
+        }
+      ]
     },
     "10.10": {
       "verdict": "NC",
       "test": "10.10.1",
-      "reason": "the same instruction offers no other way to identify the control"
+      "reason": "the same instruction offers no other way to identify the control",
+      "subjects": [
+        {
+          "id": "button-on-the-right-only",
+          "test": "10.10.1",
+          "selector": ".contenu > p:nth-of-type(13)",
+          "count": 1,
+          "reason": "The position comes with neither the name of the button nor a link to it."
+        }
+      ]
     },
     "10.11": {
       "verdict": "NC",
       "test": "10.11.1",
-      "reason": "a 900px-wide block forces horizontal scrolling in a 320px window"
+      "reason": "a 900px-wide block forces horizontal scrolling in a 320px window",
+      "subjects": [
+        {
+          "id": "wide-programme",
+          "test": "10.11.1",
+          "selector": ".contenu > div[style*='width: 900px']",
+          "count": 1,
+          "reason": "Its width is fixed at 900px."
+        }
+      ]
     },
     "10.12": {
       "verdict": "NC",
       "test": "10.12.1",
-      "reason": "inline line-height: 1.2 !important prevents the user from raising line spacing to 1.5"
+      "reason": "inline line-height: 1.2 !important prevents the user from raising line spacing to 1.5",
+      "subjects": [
+        {
+          "id": "locked-line-height",
+          "test": "10.12.1",
+          "selector": "p[style*='line-height']",
+          "count": 1,
+          "reason": "1.2 with !important in the style attribute wins over the user's own style."
+        }
+      ]
     },
     "10.13": {
       "verdict": "NC",
       "test": "10.13.1",
-      "reason": "the hover-revealed .infobulle cannot be dismissed without moving the pointer"
+      "reason": "the hover-revealed .infobulle cannot be dismissed without moving the pointer",
+      "subjects": [
+        {
+          "id": "help-dismissal",
+          "test": "10.13.1",
+          "selector": ".menu-aide",
+          "count": 1,
+          "reason": "Only moving the pointer away closes the bubble."
+        }
+      ]
     },
     "10.14": {
       "verdict": "NC",
       "test": "10.14.1",
-      "reason": "the .infobulle appears via CSS :hover only, on a non-focusable span: no keyboard way to reveal it"
+      "reason": "the .infobulle appears via CSS :hover only, on a non-focusable span: no keyboard way to reveal it",
+      "subjects": [
+        {
+          "id": "help-on-hover",
+          "test": "10.14.1",
+          "selector": ".menu-aide",
+          "count": 1,
+          "reason": "No rule shows the bubble on focus, and the element cannot take it."
+        }
+      ]
     },
     "11.1": {
       "verdict": "NC",
       "test": "11.1.1",
-      "reason": "the first text field and the « Votre email » field (placeholder only) have no label"
+      "reason": "the first text field and the « Votre email » field (placeholder only) have no label",
+      "subjects": [
+        {
+          "id": "search-field",
+          "test": "11.1.1",
+          "selector": "input[name='q']",
+          "count": 1,
+          "reason": "No label, title or aria attribute, and the button next to it has no name."
+        },
+        {
+          "id": "first-field",
+          "test": "11.1.1",
+          "selector": "form[action='/inscription'] > input.champ",
+          "count": 1,
+          "reason": "Nothing names it."
+        },
+        {
+          "id": "placeholder-field",
+          "test": "11.1.1",
+          "selector": "input[placeholder='Votre email']",
+          "count": 1,
+          "reason": "A placeholder is no label."
+        },
+        {
+          "id": "month-list",
+          "test": "11.1.1",
+          "selector": "select[name='mois']",
+          "count": 1,
+          "reason": "Nothing names the list."
+        },
+        {
+          "id": "custom-fields",
+          "test": "11.1.1",
+          "selector": "div[role='textbox'], div[role='checkbox']",
+          "count": 2,
+          "reason": "Both have the role of a field, and no name."
+        }
+      ]
     },
     "11.2": {
       "verdict": "NC",
       "test": "11.2.1",
-      "reason": "the label « Champ 2 » does not say what the field is for"
+      "reason": "the label « Champ 2 » does not say what the field is for",
+      "subjects": [
+        {
+          "id": "numbered-label",
+          "test": "11.2.1",
+          "selector": "label[for='nom'], #nom",
+          "count": 2,
+          "atLeast": 1,
+          "reason": "« Champ 2 » is a rank: the defect shows on the label or on its field."
+        }
+      ]
     },
     "11.3": {
       "verdict": "NC",
       "test": "11.3.1",
-      "reason": "two e-mail fields with the same function are labelled « Courriel » and « E-mail » on the same page"
+      "reason": "two e-mail fields with the same function are labelled « Courriel » and « E-mail » on the same page",
+      "subjects": [
+        {
+          "id": "two-email-labels",
+          "test": "11.3.1",
+          "selector": "label[for='courriel'], label[for='mail-lettre'], #courriel, #mail-lettre",
+          "count": 4,
+          "atLeast": 1,
+          "reason": "« Courriel » and « E-mail » ask for the same thing: the defect shows on any of them."
+        }
+      ]
     },
     "11.4": {
       "verdict": "NC",
       "test": "11.4.2",
-      "reason": "the « Code postal » label sits three lines below its field"
+      "reason": "the « Code postal » label sits three lines below its field",
+      "subjects": [
+        {
+          "id": "postcode-label",
+          "test": "11.4.2",
+          "selector": "label[for='cp'], #cp",
+          "count": 2,
+          "atLeast": 1,
+          "reason": "Three line breaks put the label under its field: the defect shows on either."
+        }
+      ]
     },
     "11.5": {
       "verdict": "NC",
       "test": "11.5.1",
-      "reason": "the « Civilité » radios are not grouped, and « Madame »/« Monsieur » alone do not carry the question"
+      "reason": "the « Civilité » radios are not grouped, and « Madame »/« Monsieur » alone do not carry the question",
+      "subjects": [
+        {
+          "id": "title-choice",
+          "test": "11.5.1",
+          "selector": "input[name='civilite'], label[for='mme'], label[for='m']",
+          "count": 4,
+          "atLeast": 1,
+          "reason": "Two radio buttons with no group around them: the defect shows on any of them."
+        }
+      ]
     },
     "11.6": {
       "verdict": "NC",
       "test": "11.6.1",
-      "reason": "the workshops checkbox <fieldset> has no <legend>"
+      "reason": "the workshops checkbox <fieldset> has no <legend>",
+      "subjects": [
+        {
+          "id": "workshops-group",
+          "test": "11.6.1",
+          "selector": "fieldset:nth-of-type(1)",
+          "count": 1,
+          "reason": "The group has no <legend> and no name."
+        }
+      ]
     },
     "11.7": {
       "verdict": "NC",
       "test": "11.7.1",
-      "reason": "the legend « Groupe 1 » does not describe the grouped fields"
+      "reason": "the legend « Groupe 1 » does not describe the grouped fields",
+      "subjects": [
+        {
+          "id": "numbered-legend",
+          "test": "11.7.1",
+          "selector": "legend",
+          "count": 1,
+          "reason": "« Groupe 1 » is a rank."
+        }
+      ]
     },
     "11.8": {
       "verdict": "NC",
       "test": "11.8.2",
-      "reason": "the « Salle » <optgroup> has no label attribute"
+      "reason": "the « Salle » <optgroup> has no label attribute",
+      "subjects": [
+        {
+          "id": "unnamed-group",
+          "test": "11.8.2",
+          "selector": "optgroup",
+          "count": 1,
+          "reason": "No label attribute."
+        }
+      ]
     },
     "11.9": {
       "verdict": "NC",
       "test": "11.9.2",
-      "reason": "the submit's aria-label « Valider » does not contain its visible label « Envoyer »; the image button has no name"
+      "reason": "the submit's aria-label « Valider » does not contain its visible label « Envoyer »; the image button has no name",
+      "subjects": [
+        {
+          "id": "submit-name",
+          "test": "11.9.2",
+          "selector": "input[type='submit']",
+          "count": 1,
+          "reason": "« Valider » is its name, « Envoyer » is what it shows."
+        },
+        {
+          "id": "search-button-name",
+          "test": "11.9.1",
+          "selector": "input[type='image']",
+          "count": 1,
+          "reason": "The button of the search form has no name."
+        }
+      ]
     },
     "11.10": {
       "verdict": "NC",
       "test": "11.10.2",
-      "reason": "the required field is signalled by red colour only, and the date field states no format before validation (11.10.5)"
+      "reason": "the required field is signalled by red colour only, and the date field states no format before validation (11.10.5)",
+      "subjects": [
+        {
+          "id": "required-by-colour",
+          "test": "11.10.2",
+          "selector": "label[for='nom'], #nom",
+          "count": 2,
+          "atLeast": 1,
+          "reason": "The field is required, and its label does not say so: the defect shows on either."
+        },
+        {
+          "id": "date-format",
+          "test": "11.10.5",
+          "selector": "label[for='naissance'], #naissance",
+          "count": 2,
+          "atLeast": 1,
+          "reason": "No format is given before the form is sent: the defect shows on either."
+        }
+      ]
     },
     "11.11": {
       "verdict": "NC",
       "test": "11.11.1",
-      "reason": "« Erreur : date invalide. » suggests neither the expected format nor an example"
+      "reason": "« Erreur : date invalide. » suggests neither the expected format nor an example",
+      "subjects": [
+        {
+          "id": "date-error",
+          "test": "11.11.1",
+          "alsoTests": [
+            "11.11.2"
+          ],
+          "selector": ".erreur, #naissance",
+          "count": 2,
+          "atLeast": 1,
+          "reason": "« date invalide » and no more: the defect shows on the message or on its field."
+        }
+      ]
     },
     "11.12": {
       "verdict": "NC",
       "test": "11.12.2",
-      "reason": "the « Supprimer mon compte » form deletes personal data with no confirmation or recovery"
+      "reason": "the « Supprimer mon compte » form deletes personal data with no confirmation or recovery",
+      "subjects": [
+        {
+          "id": "account-deletion",
+          "test": "11.12.2",
+          "selector": "form[action='/compte/supprimer']",
+          "count": 1,
+          "reason": "One button, and the account is gone."
+        }
+      ]
     },
     "11.13": {
       "verdict": "NC",
       "test": "11.13.1",
-      "reason": "the e-mail, name, postal-code and birth-date fields collect data about the user and have no autocomplete"
+      "reason": "the e-mail, name, postal-code and birth-date fields collect data about the user and have no autocomplete",
+      "subjects": [
+        {
+          "id": "email-purpose",
+          "test": "11.13.1",
+          "selector": "input[type='email']",
+          "count": 3,
+          "reason": "The three fields ask for the user's address, without autocomplete."
+        },
+        {
+          "id": "name-purpose",
+          "test": "11.13.1",
+          "selector": "#nom",
+          "count": 1,
+          "reason": "The user's name, without autocomplete."
+        },
+        {
+          "id": "postcode-purpose",
+          "test": "11.13.1",
+          "selector": "#cp",
+          "count": 1,
+          "reason": "The user's postal code, without autocomplete."
+        },
+        {
+          "id": "birth-purpose",
+          "test": "11.13.1",
+          "selector": "#naissance",
+          "count": 1,
+          "reason": "The user's birth date, without autocomplete."
+        }
+      ]
     },
     "12.1": {
       "verdict": "manual",
@@ -446,47 +1287,128 @@
     "12.6": {
       "verdict": "NC",
       "test": "12.6.1",
-      "reason": "the header, navigation and main zones have no landmark, no heading and no skip link"
+      "reason": "the header, navigation and main zones have no landmark, no heading and no skip link",
+      "subjects": [
+        {
+          "id": "zones-to-reach",
+          "test": "12.6.1",
+          "selector": "html",
+          "count": 1,
+          "reason": "None of the zones has a landmark, a heading or a link to it. It bears on the whole page."
+        }
+      ]
     },
     "12.7": {
       "verdict": "NC",
       "test": "12.7.1",
-      "reason": "there is no skip link to the main content"
+      "reason": "there is no skip link to the main content",
+      "subjects": [
+        {
+          "id": "missing-skip-link",
+          "test": "12.7.1",
+          "selector": "html",
+          "count": 1,
+          "reason": "No link of the page leads to its main content. It bears on the whole page."
+        }
+      ]
     },
     "12.8": {
       "verdict": "NC",
       "test": "12.8.1",
-      "reason": "tabindex=\"3\" on the search field puts it first in the tab order, ahead of the header links"
+      "reason": "tabindex=\"3\" on the search field puts it first in the tab order, ahead of the header links",
+      "subjects": [
+        {
+          "id": "search-first",
+          "test": "12.8.1",
+          "selector": "input[tabindex='3']",
+          "count": 1,
+          "reason": "The only positive tabindex of the page."
+        }
+      ]
     },
     "12.9": {
       "verdict": "NC",
       "test": "12.9.1",
-      "reason": "the « cp » field's keydown handler cancels Tab: keyboard focus is trapped there"
+      "reason": "the « cp » field's keydown handler cancels Tab: keyboard focus is trapped there",
+      "subjects": [
+        {
+          "id": "postcode-trap",
+          "test": "12.9.1",
+          "selector": "#cp",
+          "count": 1,
+          "reason": "Tab is cancelled in the field."
+        }
+      ]
     },
     "12.10": {
       "verdict": "NC",
       "test": "12.10.1",
-      "reason": "a single-key « s » shortcut is bound on document with no way to disable or remap it"
+      "reason": "a single-key « s » shortcut is bound on document with no way to disable or remap it",
+      "subjects": [
+        {
+          "id": "single-key",
+          "test": "12.10.1",
+          "selector": "script",
+          "count": 1,
+          "reason": "The script listens to « s » on the whole document."
+        }
+      ]
     },
     "12.11": {
       "verdict": "NC",
       "test": "12.11.1",
-      "reason": "the help .infobulle appears on hover of a non-focusable span and cannot be reached with the keyboard"
+      "reason": "the help .infobulle appears on hover of a non-focusable span and cannot be reached with the keyboard",
+      "subjects": [
+        {
+          "id": "help-keyboard",
+          "test": "12.11.1",
+          "selector": ".menu-aide",
+          "count": 1,
+          "reason": "The phone number shows on hover only, and the element cannot take the focus."
+        }
+      ]
     },
     "13.1": {
       "verdict": "NC",
       "test": "13.1.1",
-      "reason": "<meta http-equiv=\"refresh\" content=\"60\"> reloads the page every minute with no way to stop it"
+      "reason": "<meta http-equiv=\"refresh\" content=\"60\"> reloads the page every minute with no way to stop it",
+      "subjects": [
+        {
+          "id": "reload",
+          "test": "13.1.1",
+          "selector": "meta[http-equiv='refresh']",
+          "count": 1,
+          "reason": "The page is loaded again every 60 seconds."
+        }
+      ]
     },
     "13.2": {
       "verdict": "NC",
       "test": "13.2.1",
-      "reason": "<body onload=\"window.open(…)\"> opens a window with no user action"
+      "reason": "<body onload=\"window.open(…)\"> opens a window with no user action",
+      "subjects": [
+        {
+          "id": "window-at-load",
+          "test": "13.2.1",
+          "selector": "body",
+          "count": 1,
+          "reason": "onload opens /promotion."
+        }
+      ]
     },
     "13.3": {
       "verdict": "NC",
       "test": "13.3.1",
-      "reason": "the ODT programme is offered with no accessible version"
+      "reason": "the ODT programme is offered with no accessible version",
+      "subjects": [
+        {
+          "id": "programme-file",
+          "test": "13.3.1",
+          "selector": "a[href='media/programme.odt']",
+          "count": 1,
+          "reason": "The document comes in no other version."
+        }
+      ]
     },
     "13.4": {
       "verdict": "NA",
@@ -496,7 +1418,16 @@
     "13.5": {
       "verdict": "NC",
       "test": "13.5.1",
-      "reason": "the ASCII-art shrug has neither a title nor an adjacent definition"
+      "reason": "the ASCII-art shrug has neither a title nor an adjacent definition",
+      "subjects": [
+        {
+          "id": "shrug",
+          "test": "13.5.1",
+          "selector": ".contenu > p:nth-of-type(14)",
+          "count": 1,
+          "reason": "¯\\_(ツ)_/¯, with no title and no explanation."
+        }
+      ]
     },
     "13.6": {
       "verdict": "NA",
@@ -506,32 +1437,97 @@
     "13.7": {
       "verdict": "NC",
       "test": "13.7.3",
-      "reason": ".alerte flips black/white every 0.05 s (10 flashes per second) over a full-width padded block"
+      "reason": ".alerte flips black/white every 0.05 s (10 flashes per second) over a full-width padded block",
+      "subjects": [
+        {
+          "id": "flashing-notice",
+          "test": "13.7.3",
+          "selector": ".alerte",
+          "count": 1,
+          "reason": "The whole block goes from black to white and back every 0.1 s."
+        }
+      ]
     },
     "13.8": {
       "verdict": "NC",
       "test": "13.8.2",
-      "reason": "the same blinking .alerte runs forever with no way to stop or hide it"
+      "reason": "the same blinking .alerte runs forever with no way to stop or hide it",
+      "subjects": [
+        {
+          "id": "blinking-notice",
+          "test": "13.8.2",
+          "selector": ".alerte",
+          "count": 1,
+          "reason": "The animation is infinite and nothing stops it."
+        },
+        {
+          "id": "moving-video",
+          "test": "13.8.1",
+          "selector": "video[autoplay]",
+          "count": 1,
+          "reason": "The video starts alone, lasts more than 5 seconds, and nothing stops it."
+        }
+      ]
     },
     "13.9": {
       "verdict": "NC",
       "test": "13.9.1",
-      "reason": "@media (orientation: portrait) hides the whole .contenu block"
+      "reason": "@media (orientation: portrait) hides the whole .contenu block",
+      "subjects": [
+        {
+          "id": "portrait",
+          "test": "13.9.1",
+          "selector": ".contenu",
+          "count": 1,
+          "reason": "display: none when the screen is upright."
+        }
+      ]
     },
     "13.10": {
       "verdict": "NC",
       "test": "13.10.2",
-      "reason": "the carousel advances only on touchmove (a path-based gesture) with no single-pointer alternative"
+      "reason": "the carousel advances only on touchmove (a path-based gesture) with no single-pointer alternative",
+      "subjects": [
+        {
+          "id": "swipe",
+          "test": "13.10.2",
+          "selector": "#carrousel, script",
+          "count": 2,
+          "atLeast": 1,
+          "reason": "No button changes the slide: the defect shows on the element or on the script."
+        }
+      ]
     },
     "13.11": {
       "verdict": "NC",
       "test": "13.11.1",
-      "reason": "« Vider le panier » acts on mousedown, with no abort on release and no undo"
+      "reason": "« Vider le panier » acts on mousedown, with no abort on release and no undo",
+      "subjects": [
+        {
+          "id": "empty-basket",
+          "test": "13.11.1",
+          "selector": "button[onmousedown='supprimerPanier()']",
+          "count": 1,
+          "reason": "The basket is emptied as the button is pressed."
+        }
+      ]
     },
     "13.12": {
       "verdict": "NC",
       "test": "13.12.1",
-      "reason": "shaking the device (devicemotion) undoes the last action, with no interface alternative and no way to disable it (13.12.3)"
+      "reason": "shaking the device (devicemotion) undoes the last action, with no interface alternative and no way to disable it (13.12.3)",
+      "subjects": [
+        {
+          "id": "shake",
+          "test": "13.12.1",
+          "alsoTests": [
+            "13.12.3"
+          ],
+          "selector": "script",
+          "count": 1,
+          "reason": "The script undoes on devicemotion, and no button does."
+        }
+      ]
     }
   }
 }

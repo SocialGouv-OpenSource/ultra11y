@@ -210,7 +210,7 @@ describe("a campaign held to the thresholds", () => {
     // One the judge clears, while it corrects two others.
     const traded = await campaign((run) => {
       say(run, FOUND.scope, FOUND.criterion, "C", ["second-reading", "final"]);
-      for (const c of ["12.7", "10.8"]) say(run, "cases/page-2", c, "manual", ["second-reading", "final"]);
+      for (const c of ["7.1", "9.1"]) say(run, "cases/page-3", c, "C", ["second-reading", "final"]);
     });
     expect(Object.keys(traded.mistakes).length).toBeLessThanOrEqual(Object.keys((await campaign()).mistakes).length);
     expect(rules(judgeCampaign(traded))).toEqual(["unjustified-c", "judge-regression"]);
@@ -221,11 +221,11 @@ describe("a campaign held to the thresholds", () => {
 
 describe("against a reference", () => {
   it("reports an improvement, and passes", async () => {
-    const better = await campaign((run) => say(run, "cases/page-2", "10.8", "manual"));
+    const better = await campaign((run) => say(run, "cases/page-3", "7.1", "C"));
     const { blocking, comparison } = judgeCampaign(better, await campaign());
     expect(blocking).toEqual([]);
-    expect(comparison!.corrected).toEqual([expect.stringMatching(/^false-positive cases\/page-2 10\.8/)]);
-    expect(comparison!.known.length).toBeGreaterThan(10);
+    expect(comparison!.corrected).toEqual(["left-open cases/page-3 7.1 7.1-command-with-relevant-name"]);
+    expect(comparison!.known.length).toBeGreaterThan(9);
   });
 
   it("calls a regression what every pass lost, whatever replaces the defect", async () => {

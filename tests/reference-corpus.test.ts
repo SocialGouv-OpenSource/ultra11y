@@ -174,6 +174,23 @@ describe("a broken reference is refused", () => {
     expect(issues).toContain("b carousel-dots: .pastille:not(.active) matches 2 element(s) in accueil, expected 3");
   });
 
+  it("a defect of a golden page that names nothing, nothing that is there, or a test of another criterion", async () => {
+    const ref = copy();
+    const file = join(ref.dir, "non-conforme.expected.json");
+    const { criteria, ...page } = JSON.parse(readFileSync(file, "utf8"));
+    delete criteria["2.1"].subjects;
+    criteria["1.4"].subjects = criteria["1.3"].subjects;
+    criteria["6.2"].subjects[0].selector = "a[href='/absent']";
+    criteria["5.5"].subjects[0].test = "5.4.1";
+    writeFileSync(file, JSON.stringify({ ...page, criteria }));
+    const issues = await truthIssues(ref, TESTS);
+    expect(issues).toContain("non-conforme 2.1: an NC names the subjects it bears on, and only an NC does");
+    expect(issues).toContain("non-conforme 1.4: an NC names the subjects it bears on, and only an NC does");
+    for (const copy of ["source", "capture"])
+      expect(issues).toContain(`non-conforme nameless-links: a[href='/absent'] matches 0 element(s) in the ${copy}, expected 2`);
+    expect(issues).toContain("non-conforme hours-caption: 5.4.1 is not a test of 5.5 in rgaa 4.1.2");
+  });
+
   it("a proof of absence that does not hold", async () => {
     const ref = copy();
     truthOf(ref, "a").inventory["5.1"]!.absence = { selector: "table" };

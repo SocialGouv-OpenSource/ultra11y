@@ -52,6 +52,11 @@ frozen with it.
   A fix of a collector changes what it records: add the fields to `DRIFT` (`scripts/qualify.mjs`),
   with the date and the ticket. The next recording, in its own pull request, empties the entry, and
   the check fails until it does. Every check lists the drift that remains.
+- An expected non-conformity says where it is. In `non-conforme.expected.json` each one lists its
+  `subjects`: an id, the official test it fails, a selector and the number of elements it matches,
+  the reason, and `atLeast` when one defect shows on any of several elements. List every occurrence
+  of the criterion on the page: what is charged elsewhere counts as invented. Selectors are checked
+  against the page and its capture (`tests/reference-corpus.test.ts`).
 - A truth rests on the official test it cites, never on what the engine said. When the engine
   disagrees, the truth stays and `KNOWN_GAPS` (`tests/rgaa-golden.test.ts`) names its owner; an
   entry that no longer happens fails until it is removed.
@@ -100,7 +105,10 @@ charged elsewhere, charged or counted twice, or invented, from evidence that is 
   with its ticket; the pull request that fixes it removes the line.
 - A defect that the engine only hands to the judge, with its subject, is listed in `HANDED_OVER`. The
   five stable criteria (6.2, 7.1, 10.1, 11.13, 12.8) may not be: there it is a gap.
-- A fix does not pass by turning a non-conformity into « to assess », NA or another criterion.
+- A fix does not pass by turning a non-conformity into « to assess », NA or another criterion. Outside
+  the catalogue as well: `GOLDEN_OPEN` (same test file) is the exact list of the failures of the
+  golden page that the engine leaves open, and `tests/judgment-benchmark.test.ts` holds the same list
+  for the frozen answers, stage by stage.
 
 ### Measuring the AI judgement
 
@@ -128,6 +136,16 @@ node scripts/judgment-eval.mjs <dir>/pass-1 <dir>/pass-2 … [--reference <run d
   says whether the evidence or the configuration changed.
 - **Two complete passes to investigate, three to qualify.** The spread is given pass by pass, never
   averaged. Nothing here is a conformance rate, nor a ranking of models.
+- **A failure is found where it is, or not found.** On the golden pages as on the mini-site, an NC
+  without an occurrence, or on another element, is a mistake. A defect of the whole page (no doctype,
+  no landmark) has `html` or `body` for subject: there, any element of the page is accepted.
+- **Where the truth says nothing, nothing is counted.** A criterion without an expected verdict on a
+  page or state is neither right nor wrong: these cells have their own figure (`silentTruth`), and a
+  failure found on one is listed « to review ». It stays invented when the inventory of the variant
+  says the criterion is met or not applicable.
+- **A row can be argued from.** With `--json`, each criterion carries the findings, what the judge
+  cited, the reasons it gave up to that stage, and the tickets of the catalogue that own its known
+  errors. The pages of the catalogue have no inventory: their rows are one page and one criterion.
 - **The judge must not reach the truth.** Each unit is judged in its own temporary directory, which
   holds its captures and the engine, under neutral names; the runner stops if that directory, the
   prompts, the command or the environment holds an expected answer or names a checkout. It does not

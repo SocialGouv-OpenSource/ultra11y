@@ -1,6 +1,6 @@
 import type { RunConfig, RunManifest, Stage, StageName, UnitRun } from "./judgment-run.mjs";
 import type { Reference, Review } from "./reference-corpus.mjs";
-import type { Outcome, TrapResult } from "./trap-catalogue.mjs";
+import type { Anchor, Catalogue, Outcome, TrapResult } from "./trap-catalogue.mjs";
 
 /** `value` is null over an empty denominator: undefined, neither 0 nor 1. */
 export interface Ratio {
@@ -27,12 +27,21 @@ interface Expected {
   reason: string;
   review: Review;
 }
-/** One criterion of the grid of a unit. */
+type By = "engine" | "first-draft" | "second-reading" | "trial";
+/** One criterion of the grid of a unit. `unit` is `cases/<page>` for the pages of the trap
+ *  catalogue: they have no inventory, so a row is one page and one criterion a case speaks of. */
 export interface Row extends Expected {
   unit: string;
   observed?: Status;
   decidedBy?: string;
   outcome: VerdictOutcome;
+  /** What is charged, and on which page or state. */
+  findings: (Anchor & { scope: string; message: string; tests?: string[] })[];
+  /** What the judge cited, and the reasons it gave, up to this stage. */
+  evidence: { by: By; file?: string; line?: number; selector?: string; snippet?: string }[];
+  reasons: { by: By | string; verdict?: string; text: string }[];
+  /** The tickets that own the known errors of the criterion. */
+  tickets: string[];
 }
 /** One occurrence, on one page or state. No `case`: a charge no known defect explains. */
 export interface CaseResult extends Omit<TrapResult, "trap" | "outcome" | "observed"> {
@@ -42,7 +51,9 @@ export interface CaseResult extends Omit<TrapResult, "trap" | "outcome" | "obser
   reason?: string;
   review?: Review;
   observed?: string;
-  outcome: Outcome | "not-covered";
+  tickets?: string[];
+  /** `to-review`: a failure found where the truth says nothing of the criterion. */
+  outcome: Outcome | "not-covered" | "to-review";
 }
 export interface Unjustified {
   criteria: Ratio;
@@ -67,6 +78,8 @@ export interface Measure {
   unjustifiedC: Unjustified;
   unjustifiedNA: Unjustified;
   coverage: { scopes: Ratio; criteriaDecided: Ratio; rightlyOpen: Ratio; testsExecuted: Ratio };
+  /** The criteria the truth says nothing of, by page and state. Neither right nor wrong. */
+  silentTruth: { cells: Ratio; answers: Record<string, number>; toReview: { scope: string; criterion: string; detail?: string }[] };
   rows: Row[];
   cases: CaseResult[];
 }
@@ -164,6 +177,7 @@ export interface Group {
   } | null;
   defects?: { foundByAll: DefectAcross[]; foundBySome: DefectAcross[]; foundByNone: DefectAcross[] };
   notHeldByTheTruth?: { scope: string; criterion: string; what?: string; passes: string[] }[];
+  toReview?: { scope: string; criterion: string; what?: string; passes: string[] }[];
   spread?: Record<string, { passes: (Ratio & { pass: string })[]; min: number | null; max: number | null }>;
 }
 export interface Evaluation {
@@ -180,6 +194,11 @@ export interface Truth {
   ref: Reference;
   grid: Record<string, Expected[]>;
   scopes: Record<string, string[]>;
+  scopeStatus: Record<string, Record<string, Omit<Expected, "criterion"> & { case?: string }>>;
+  catalogue: Catalogue;
+  /** The golden pages, by scope, as the comparator reads a site of one state. */
+  golden: Record<string, { ref: Reference; catalogue: Catalogue; dom: string }>;
+  tickets: Record<string, string[]>;
   identity: Evaluation["truth"];
 }
 export const QUALIFICATION_PASSES: number;
@@ -187,7 +206,7 @@ export const COMPARISON_PASSES: number;
 export function ratio(n: number, d: number): Ratio;
 export function loadTruth(ref?: Reference): Truth;
 export function loadRun(dir: string): Run;
-export function measure(truth: Truth, units: Record<string, Stage>): Promise<Measure>;
+export function measure(truth: Truth, units: Record<string, Stage>, answers?: Record<string, Pick<UnitRun, "judge" | "decisions">>): Promise<Measure>;
 export function mistakes(m: Measure): Map<string, Mistake>;
 export function effect(before: Measure, after: Measure): Effect;
 export function evaluateRun(truth: Truth, run: Run): Promise<MeasuredPass | UnmeasuredPass>;

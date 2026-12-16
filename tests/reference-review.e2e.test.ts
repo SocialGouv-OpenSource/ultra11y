@@ -120,6 +120,19 @@ describe("the review page", () => {
     expect(await page.locator("#answered").innerText()).toMatch(/: 2 sur/);
   });
 
+  it("frames every element a failure of the golden page bears on, and names its test", async ({ skip }) => {
+    if (!browser) return skip();
+    await page.evaluate(`filter.state = "all"; choose(); go(list.findIndex((s) => s.keys.includes("non-conforme/criterion/6.2")));`);
+    const card = page.locator(".card", { hasText: "non-conforme.html" });
+    expect(await card.innerText()).toContain("a[href='/profil'], a[href='/aide'] (Test 6.2.1)");
+    expect(await card.locator("figure .shot span").count()).toBeGreaterThanOrEqual(1);
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.evaluate(`go(list.findIndex((s) => s.keys.includes("non-conforme/criterion/8.2")));`);
+    expect(await card.locator(".forbids li").count()).toBe(5);
+    expect(await page.evaluate("document.documentElement.scrollWidth")).toBeLessThanOrEqual(320);
+    await page.setViewportSize({ width: 1280, height: 900 });
+  });
+
   it("raises nothing with axe, on each kind of screen, and fits a narrow window", async ({ skip }) => {
     if (!browser) return skip();
     const { AxeBuilder } = await import("@axe-core/playwright");
