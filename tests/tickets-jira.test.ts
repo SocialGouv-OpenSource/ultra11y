@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createJiraProvider, toAdf, JIRA_SCOPE_LABEL } from "../src/tickets/providers/jira.js";
+import { pushTickets } from "../src/tickets/push.js";
 import type { Ticket } from "../src/tickets/types.js";
 
 const T = (over: Partial<Ticket> = {}): Ticket => ({
@@ -146,13 +147,114 @@ describe("de-dupe", () => {
     const got = await createJiraProvider({ env: ENV, fetchImpl: impl }).list();
     expect(got).toEqual([{ title: "one", id: "A11Y-1", url: "https://acme.atlassian.net/browse/A11Y-1" }]);
     const url = decodeURIComponent(calls[0]?.url ?? "");
-    expect(url).toContain(`labels = "${JIRA_SCOPE_LABEL}"`);
+    expect(url).toContain(`(labels = "${JIRA_SCOPE_LABEL}" OR summary ~ "a11y")`);
     expect(url).toContain('project = "A11Y"');
     expect(calls[0]?.url).toContain("fields=summary");
   });
 
-  it("degrades to an empty list when the search fails", async () => {
-    const { impl } = fetchStub([{ ok: false, status: 500, body: {} }]);
-    expect(await createJiraProvider({ env: ENV, fetchImpl: impl }).list()).toEqual([]);
+  /** A project that refuses labels, and a search that answers what the JQL asks, page by page: on
+   *  Jira Cloud by token at `/search/jql`, the old address being gone; on a Server by offset at
+   *  `/search`, the new one and version 3 not being there. */
+  function project(kind: "cloud" | "server", pageSize = 100, env: Record<string, string> = ENV) {
+    const issues: { id: string; key: string; fields: { summary: string; labels: string[] } }[] = [];
+    const asked: string[] = [];
+    const answer = (status: number, body: unknown) =>
+      ({ ok: status < 400, status, headers: new Headers(), text: async () => JSON.stringify(body) }) as unknown as Response;
+    const fetchImpl = (async (url: string | URL, init: RequestInit = {}) => {
+      if (init.method === "POST") {
+        const { summary, labels } = JSON.parse(init.body as string).fields;
+        if (labels) return answer(400, { errors: { labels: "Field 'labels' cannot be set" } });
+        const n = issues.length + 1;
+        issues.unshift({ id: String(n), key: `A11Y-${n}`, fields: { summary, labels: [] } });
+        return answer(201, { key: issues[0]!.key });
+      }
+      const { pathname, searchParams: q } = new URL(String(url));
+      asked.push(pathname);
+      const jql = q.get("jql")!;
+      const found = issues.filter(
+        ({ fields }) =>
+          (jql.includes('labels = "ultra11y"') && fields.labels.includes("ultra11y")) || (/OR summary ~ "a11y"/.test(jql) && /\ba11y\b/.test(fields.summary)),
+      );
+      const size = Math.min(pageSize, Number(q.get("maxResults")));
+      if (kind === "cloud") {
+        if (/\/[23]\/search$/.test(pathname)) return answer(410, { errorMessages: ["The requested API has been removed."] });
+        if (!/\/[23]\/search\/jql$/.test(pathname)) return answer(404, {});
+        const token = q.get("nextPageToken");
+        const at = token === null ? 0 : Number(/^after (\d+)&$/.exec(token)![1]);
+        const more = at + size < found.length;
+        const page = found
+          .slice(at, at + size)
+          .map(({ id, key, fields }) => (q.get("fields") === "summary" ? { id, key, fields: { summary: fields.summary } } : { id }));
+        return answer(200, { issues: page, isLast: !more, ...(more ? { nextPageToken: `after ${at + size}&` } : {}) });
+      }
+      if (!/\/2\/search$/.test(pathname)) return answer(404, { errorMessages: ["not found"] });
+      const at = Number(q.get("startAt"));
+      return answer(200, { startAt: at, total: found.length, issues: found.slice(at, at + size) });
+    }) as unknown as typeof fetch;
+    return { issues, asked, push: (tickets: Ticket[]) => pushTickets(tickets, createJiraProvider({ env, fetchImpl })) };
+  }
+
+  describe.each(["cloud", "server"] as const)("over two pushes, on a Jira %s", (kind) => {
+    // A Server is asked the new address once, then the old one.
+    const extra = kind === "server" ? 1 : 0;
+
+    it("files nothing twice in a project that refuses labels", async () => {
+      const jira = project(kind);
+      const tickets = [T(), T({ title: "[a11y] WCAG 1.1.1 — Another title" })];
+      expect(await jira.push(tickets)).toMatchObject({ dedupeChecked: true, result: { created: 2, skipped: 0 } });
+      expect(await jira.push(tickets)).toMatchObject({ dedupeChecked: true, result: { created: 0, skipped: 2 } });
+      expect(jira.issues).toHaveLength(2);
+      // Near is not the same.
+      expect((await jira.push([T({ title: "[a11y] WCAG 1.1.1 Non-text Content" })])).result.created).toBe(1);
+    });
+
+    it("reads every page of the search, shorter than asked or not, and no more than a bound", async () => {
+      const jira = project(kind, 50);
+      const many = Array.from({ length: 130 }, (_, i) => T({ title: `[a11y] ${i}` }));
+      await jira.push(many);
+      const before = jira.asked.length;
+      expect((await jira.push(many)).result).toMatchObject({ created: 0, skipped: 130 });
+      expect(jira.asked.length - before).toBe(3 + extra);
+      for (let i = 0; i < 1500; i++) jira.issues.push({ id: `${i}`, key: `O-${i}`, fields: { summary: `[a11y] other ${i}`, labels: [] } });
+      const bounded = jira.asked.length;
+      await jira.push([many[0]!]);
+      expect(jira.asked.length - bounded).toBe(20 + extra);
+    });
+  });
+
+  it("asks the new search in the version it is told to use, and never the old one when it answers", async () => {
+    for (const version of ["2", "3"]) {
+      const jira = project("cloud", 100, { ...ENV, ULTRA11Y_JIRA_API: version });
+      await jira.push([T()]);
+      expect(jira.asked).toEqual([`/rest/api/${version}/search/jql`]);
+    }
+  });
+
+  it("goes on past an empty page that is not the last, and does not turn in circles", async () => {
+    const empty = fetchStub([
+      { body: { issues: [], isLast: false, nextPageToken: "a" } },
+      { body: { issues: [{ key: "A11Y-1", fields: { summary: T().title } }], isLast: true } },
+    ]);
+    expect((await pushTickets([T()], createJiraProvider({ env: ENV, fetchImpl: empty.impl }))).result).toMatchObject({ created: 0, skipped: 1 });
+    const same = { body: { issues: [{ key: "A11Y-1", fields: { summary: "one" } }], isLast: false, nextPageToken: "a" } };
+    const circle = fetchStub([same, same, same]);
+    await expect(createJiraProvider({ env: ENV, fetchImpl: circle.impl }).list()).rejects.toThrow("twice");
+    expect(circle.calls).toHaveLength(2);
+  });
+
+  it.each([
+    ["is refused", [{ ok: false, status: 500, body: {} }]],
+    ["answers no list", [{ body: { message: "moved" } }]],
+    [
+      "has no address left",
+      [
+        { ok: false, status: 404, body: {} },
+        { ok: false, status: 410, body: {} },
+      ],
+    ],
+  ])("does not read a search that %s as an empty project, and still files the backlog", async (_, answers) => {
+    const { impl } = fetchStub([...answers, { body: { key: "A11Y-9" } }]);
+    const pushed = await pushTickets([T()], createJiraProvider({ env: ENV, fetchImpl: impl }));
+    expect(pushed).toMatchObject({ dedupeChecked: false, result: { created: 1, skipped: 0 } });
   });
 });

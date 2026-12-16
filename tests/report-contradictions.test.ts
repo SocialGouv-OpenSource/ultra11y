@@ -13,7 +13,7 @@ import { consistencyIssues } from "../src/consistency.js";
 import { renderHtmlDocument } from "../src/html.js";
 import { compositeDoc, indexDoc, pageDoc } from "../src/html-report.js";
 import { NEUTRAL_THEME } from "../src/theme.js";
-import { pageFindings, pagesForStandard, renderPagesDocument } from "../src/pages-report.js";
+import { pageFindings, pagesForStandard, renderPageDocument, renderPagesDocument } from "../src/pages-report.js";
 import { derivePages, pagesOf } from "../src/pages.js";
 import { prdUnits, renderPrdDoc } from "../src/prd.js";
 import { pruneRefuted } from "../src/refute.js";
@@ -355,6 +355,116 @@ describe("check refuses a document that contradicts itself", () => {
     const later = grid();
     ruling(later, "9.1").status = "NA";
     expect(checkReport(fr.composite!, "rgaa", "fr", { audit: later }).issues.join("\n")).toMatch(/9\.1 y est C, l'audit donne NA/);
+  });
+
+  it("holds each sheet of a page to that page, in Markdown and in HTML", () => {
+    const audits = ["accueil", "contact"].map((id) =>
+      humanGrid([
+        { id: "accueil", nc: id === "accueil" ? ["8.5"] : [] },
+        { id: "contact", nc: id === "contact" ? ["8.5"] : [] },
+      ]),
+    );
+    const [here, there] = audits as [AuditResult, AuditResult];
+    const written = documents(here, "fr");
+    for (const name of ["sheets", "sheet accueil", "sheet contact"]) {
+      expect(checkReport(written[name]!, "rgaa", "fr", { audit: here }).issues, name).toEqual([]);
+      expect(checkReport(written[name]!, "rgaa", "fr", { audit: there }).ok, name).toBe(false);
+    }
+    expect(checkReport(written.sheets!, "rgaa", "fr", { audit: there }).issues).toEqual([
+      "Document contraire à l'audit : 8.5 y est NC, l'audit donne C. [page : accueil]",
+      "Document contraire à l'audit : 8.5 y est C, l'audit donne NC. [page : contact]",
+    ]);
+    // The same status, on another number of occurrences.
+    const more = structuredClone(here);
+    const outcome = ruling(more, "8.5").pages!.accueil!;
+    outcome.findings = [...outcome.findings!, { ...outcome.findings![0]!, line: 9 }];
+    expect(checkReport(written["sheet accueil"]!, "rgaa", "fr", { audit: more }).issues.join()).toMatch(/8\.5 y est 1 occurrence\(s\), l'audit donne 2/);
+  });
+
+  // The audited site's words: a page's name, its notes, what was found on it.
+  const SAID_LIKE_A_CLAIM = [
+    "Accessibilité : partiellement conforme",
+    "Partiellement conforme",
+    "Taux de conformité : 90 %",
+    "Score 90 % (9/10)",
+    "Conformity level : partially compliant",
+    "Partially compliant",
+  ];
+  /** An agent's grid, where no rate may be published, over pages that all say `words`. */
+  const saying = (words: string): AuditResult => {
+    const r = humanGrid([
+      { id: "accueil", nc: ["8.5"] },
+      { id: "contact", nc: ["8.5"] },
+      { id: "menu-01", stateOf: "accueil", nc: ["8.5"] },
+    ]);
+    ruling(r, "6.1").findings = [F({ criteriaId: "6.1", advisory: true, message: words })];
+    for (const p of r.scope.pages!) Object.assign(p, { name: words, notes: words });
+    for (const c of r.packAdjudication!.criteria) {
+      Object.assign(c, { decidedBy: "agent", auditor: undefined, justification: words });
+      const found = [...c.findings, ...Object.values(c.pages ?? {}).flatMap((p) => p.findings ?? [])];
+      for (const f of found) Object.assign(f, { message: words, snippet: words });
+    }
+    return r;
+  };
+  const written = (r: AuditResult, lang: Lang): Record<string, string> => ({
+    ...documents(r, lang),
+    "one page": renderPageDocument(r, derivePages(r, pagesOf(r))[2]!, { standard: "rgaa", lang }),
+  });
+
+  it.each(SAID_LIKE_A_CLAIM)("takes no text of the audited site for a claim of the document: %s", (words) => {
+    const r = saying(words);
+    for (const lang of LANGS)
+      for (const [name, text] of Object.entries(written(r, lang))) {
+        expect(text, `${name} (${lang})`).toContain(words);
+        expect(checkReport(text, "rgaa", lang, { audit: r }).issues, `${name} (${lang})`).toEqual([]);
+        expect(checkReport(text, "rgaa", lang).issues, `${name} (${lang}), alone`).toEqual([]);
+      }
+  });
+
+  it("still refuses what the document itself claims, on pages that bear the same words", () => {
+    const CLAIMS: [md: string, html: string][] = [
+      ["**Partiellement conforme**", "<p><strong>Partiellement conforme</strong></p>"],
+      ["Partiellement conforme", "<p>Partiellement conforme</p>"],
+      ["- **Taux de conformité** : 90 %", "<ul><li><strong>Taux de conformité : </strong>90 %</li></ul>"],
+      ["## Conformity level : partially compliant", "<h2>Conformity level : partially compliant</h2>"],
+      ["- _Taux de conformité : 90 %_", "<ul><li>Taux de conformité : 90 %</li></ul>"],
+      [
+        "| Page | Taux de conformité |\n| --- | --- |\n| Partiellement conforme | 90 % |",
+        '<table><tr><th scope="col">Page</th><th scope="col">Taux de conformité</th></tr><tr><td>Partiellement conforme</td><td>90 %</td></tr></table>',
+      ],
+      ["| Constat | Valeur |\n| --- | --- |\n| Global | Partiellement conforme |", "<table><tr><th>Global</th><td>Partiellement conforme</td></tr></table>"],
+    ];
+    for (const words of ["Partiellement conforme", "Taux de conformité : 90 %"]) {
+      const r = saying(words);
+      for (const [name, text] of Object.entries(written(r, "fr")))
+        for (const [md, html] of CLAIMS) {
+          const more = text.startsWith("<!doctype") ? text.replace("</main>", () => `${html}</main>`) : `${text}\n\n${md}\n`;
+          expect(more, name).not.toBe(text);
+          for (const audit of [r, undefined]) {
+            const issues = checkReport(more, "rgaa", "fr", { audit }).issues.filter((i) => i.includes("sans validation"));
+            expect(issues, `${name}: ${md}`).toHaveLength(1);
+          }
+        }
+    }
+  });
+
+  it("tells two captures of one page apart, and refuses a sheet of no page of the audit", () => {
+    const of = (id: string) => {
+      const r = humanGrid([
+        { id: "accueil" },
+        { id: "menu-01", stateOf: "accueil", nc: id === "menu-01" ? ["8.5"] : [] },
+        { id: "menu-02", stateOf: "accueil", nc: id === "menu-02" ? ["8.5"] : [] },
+      ]);
+      for (const p of r.scope.pages!) p.name = "Accueil";
+      return r;
+    };
+    const { sheets } = documents(of("menu-01"), "en");
+    expect(checkReport(sheets!, "rgaa", "en", { audit: of("menu-01") }).issues).toEqual([]);
+    expect(checkReport(sheets!, "rgaa", "en", { audit: of("menu-02") }).issues).toHaveLength(2);
+    const elsewhere = checkReport(sheets!, "rgaa", "en", { audit: humanGrid([{ id: "contact" }]) });
+    expect(elsewhere.issues.join()).toContain("does not say which page of the audit it is about");
+    const unnamed = checkReport(sheets!.replaceAll(/^<!-- ultra11y:page id.*$/gm, ""), "rgaa", "en", { audit: of("menu-01") });
+    expect(unnamed.ok).toBe(false);
   });
 
   it("an HTML file with no criteria grid proves nothing", () => {

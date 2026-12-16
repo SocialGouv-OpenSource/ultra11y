@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("node:child_process", () => ({ execFileSync: vi.fn() }));
 import { execFileSync } from "node:child_process";
 import { createGithubProvider } from "../src/tickets/providers/github.js";
+import { pushTickets } from "../src/tickets/push.js";
 import type { Ticket } from "../src/tickets/types.js";
 
 const exec = execFileSync as unknown as ReturnType<typeof vi.fn>;
@@ -139,15 +140,34 @@ describe("CLI transport", () => {
     expect(r.reason).toContain("403");
   });
 
-  it("degrades to an empty list when gh fails, so a listing error never drops the backlog", async () => {
-    exec.mockImplementationOnce(() => {
+  it("tells a listing that failed from a repository with no issue, and still files the backlog", async () => {
+    const fail = () => {
       throw new Error("boom");
-    });
+    };
+    exec.mockImplementationOnce(fail);
+    await expect(p().list()).rejects.toThrow();
+    exec.mockReturnValueOnce('{"message":"not a list"}');
+    await expect(p().list()).rejects.toThrow("list of issues");
+    exec.mockReturnValueOnce("[]");
     expect(await p().list()).toEqual([]);
+
+    exec.mockImplementationOnce(fail).mockReturnValueOnce("");
+    expect(await pushTickets([T()], p())).toMatchObject({ dedupeChecked: false, result: { created: 1, skipped: 0 } });
+    exec.mockReturnValueOnce("[]").mockReturnValueOnce("");
+    expect(await pushTickets([T()], p())).toMatchObject({ dedupeChecked: true, result: { created: 1, skipped: 0 } });
   });
 });
 
 describe("REST transport", () => {
+  it.each([
+    ["is refused", { ok: false, status: 403, body: { message: "Resource not accessible" } }],
+    ["answers no list", { body: { message: "moved" } }],
+  ])("does not read a listing that %s as an empty repository", async (_, first) => {
+    const { impl } = fetchStub([first, { body: { number: 7 } }]);
+    const pushed = await pushTickets([T()], createGithubProvider({ transport: "rest", env: REST_ENV, fetchImpl: impl }));
+    expect(pushed).toMatchObject({ dedupeChecked: false, result: { created: 1, skipped: 0 } });
+  });
+
   it("sends the headers GitHub requires, including a User-Agent", async () => {
     const { impl, calls } = fetchStub([{ body: [] }]);
     await createGithubProvider({ transport: "rest", env: REST_ENV, fetchImpl: impl }).list();

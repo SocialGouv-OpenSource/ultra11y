@@ -159,6 +159,8 @@ export interface Plan {
   handed: Partial<Record<Phase, string>>;
 }
 export function unitsOf(ref: Reference): Record<string, UnitCapture[]>;
+/** The unit each page or state is judged in. */
+export function ownersOf(ref: Reference): Map<string, string>;
 export function prepare(unit: UnitCapture[], root: string): string;
 export function judgeEnv(env?: Record<string, string | undefined>): Record<string, string>;
 export function leaks(ref: Reference, root: string, given?: { command?: string[]; env?: Record<string, string> }): string[];

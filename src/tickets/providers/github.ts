@@ -82,7 +82,7 @@ export function createGithubProvider(opts: GithubOptions = {}): TicketProvider {
         headers: auth,
         ...http,
       });
-      if (!Array.isArray(data) || data.length === 0) break;
+      if (!Array.isArray(data)) throw new Error("GitHub answered something else than a list of issues");
       // The issues endpoint returns PULL REQUESTS too. A PR whose title happened to match
       // would silently suppress a real ticket, so they are filtered, not merely tolerated.
       for (const i of data) {
@@ -96,7 +96,9 @@ export function createGithubProvider(opts: GithubOptions = {}): TicketProvider {
 
   function listCli(): ExistingTicket[] {
     const raw = ghExec(["issue", "list", "--state", "all", "--limit", "1000", "--json", "title"]);
-    return (JSON.parse(raw) as Array<{ title?: string }>).filter((i) => i.title).map((i) => ({ title: i.title as string }));
+    const rows: unknown = JSON.parse(raw);
+    if (!Array.isArray(rows)) throw new Error("gh answered something else than a list of issues");
+    return (rows as Array<{ title?: string }>).filter((i) => i.title).map((i) => ({ title: i.title as string }));
   }
 
   async function createRest(t: Ticket): Promise<CreateOutcome> {
@@ -148,13 +150,7 @@ export function createGithubProvider(opts: GithubOptions = {}): TicketProvider {
     capabilities: CAPABILITIES,
     available: () => r.reason === undefined,
     unavailableReason: () => r.reason,
-    list: async () => {
-      try {
-        return r.transport === "cli" ? listCli() : await listRest();
-      } catch {
-        return []; // degrade to "create": a duplicate beats dropping the backlog
-      }
-    },
+    list: async () => (r.transport === "cli" ? listCli() : await listRest()),
     create: async (t) => (r.transport === "cli" ? createCli(t) : createRest(t)),
   };
 }

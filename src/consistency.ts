@@ -6,15 +6,17 @@
 // hand edit, shows up as two statements that contradict each other.
 //
 // It never decides who is right. It names the contradiction, and `check` fails on it.
-import type { AuditResult, Lang, Status } from "./types.js";
-import { CORE, type StandardId, finalVerdicts, idCaptureSource, isCore, loadPack } from "./standards/index.js";
+import type { AuditResult, Lang, PageResult, Status } from "./types.js";
+import { CORE, type FinalVerdict, type StandardId, finalVerdicts, idCaptureSource, isCore, loadPack } from "./standards/index.js";
 import { isPagesReport } from "./pages-report.js";
-import { shownStatus } from "./pages.js";
+import { derivePages, pageMarker, pageView, pagesOf, shownStatus } from "./pages.js";
+import { linkedAnnexes } from "./report.js";
 import { testRecord } from "./test-record.js";
 import { AUDITOR_OCCURRENCE } from "./verify.js";
 
 const M = {
   fr: {
+    noPage: "Fiche de page qui ne dit pas de quelle page de l'audit elle est : rien ne permet de la comparer à l'audit. Régénérez-la avec `pages`.",
     noGrid: "Aucune grille de critères reconnue dans ce document : rien ne permet de vérifier ses statuts.",
     status: (id: string, said: string, grid: string) => `Statut contradictoire : le détail présente ${id} comme ${said}, la grille dit ${grid}.`,
     missing: (id: string) => `Non-conformité sans détail : la grille dit ${id} NC, aucune section ne le présente.`,
@@ -33,6 +35,7 @@ const M = {
     on: (page: string) => ` [page : ${page}]`,
   },
   en: {
+    noPage: "Page sheet that does not say which page of the audit it is about: nothing lets it be compared with the audit. Generate it again with `pages`.",
     noGrid: "No criteria grid recognised in this document: nothing lets its statuses be checked.",
     status: (id: string, said: string, grid: string) => `Contradictory status: the details present ${id} as ${said}, the grid says ${grid}.`,
     missing: (id: string) => `Non-conformity with no details: the grid says ${id} is NC, no section presents it.`,
@@ -52,6 +55,9 @@ const M = {
   },
 } as const;
 
+/** The line that says which page a sheet is about (`pageMarker`), the id as it is written there. */
+export const PAGE_MARK = /^<!-- ultra11y:page id="[^"]*" -->$/m;
+
 export const isHtmlDocument = (text: string): boolean => /^\s*<!doctype html/i.test(text);
 
 const ENTITIES: Record<string, string> = { "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&amp;": "&" };
@@ -68,7 +74,8 @@ export function linearizeHtml(html: string): string {
       .replace(/&(?:lt|gt|quot|#39|amp);/g, (e) => ENTITIES[e]!)
       .replace(/\s+/g, " ")
       .trim();
-  const out: string[] = [];
+  const marker = PAGE_MARK.exec(html)?.[0];
+  const out: string[] = marker ? [marker] : [];
   const body = html.replace(/<(head|style|script|nav|footer)\b[\s\S]*?<\/\1>/gi, "");
   for (const [, tag, level, inner] of body.matchAll(/<(h([1-6])|caption|tr|li|p|div class="note[^"]*")\b[^>]*>([\s\S]*?)<\/(?:h[1-6]|caption|tr|li|p|div)>/g)) {
     if (level) out.push("", `${"#".repeat(Number(level))} ${inline(inner!)}`, "");
@@ -101,6 +108,8 @@ interface Tally {
 /** What one grid's worth of document says: the whole report, or one page's sheet. */
 interface Sheet {
   page?: string;
+  /** The line that names the page the sheet is about. */
+  marker?: string;
   /** The grid names who ruled each criterion: it is the run's, not a page's. */
   runWide?: true;
   grid: Map<string, Status>;
@@ -194,6 +203,7 @@ function readSheets(md: string, idGrammar: string): Sheet[] {
   for (const line of md.split("\n")) {
     if (/^\s*```/.test(line)) fence = !fence;
     if (fence) continue;
+    if (PAGE_MARK.test(line)) sheet.marker = line;
 
     const heading = /^(#{1,6})\s+(.*)$/.exec(line);
     if (heading) {
@@ -321,7 +331,8 @@ function testRecordIssues(tests: Sheet["tests"], s: (typeof M)[Lang]): string[] 
 }
 
 /** Every contradiction `md` carries, one sentence each. `audit` adds the comparison with the
- *  projection the document was rendered from (run-wide documents only). */
+ *  projection the document was rendered from: the run's for the grid of the run, its own page's for
+ *  each sheet of a page. */
 export function consistencyIssues(text: string, standard: StandardId = CORE, lang: Lang = "en", audit?: AuditResult): string[] {
   const s = M[lang];
   const html = isHtmlDocument(text);
@@ -329,7 +340,8 @@ export function consistencyIssues(text: string, standard: StandardId = CORE, lan
   const idGrammar = isCore(standard) ? "\\d{1,2}(?:\\.\\d{1,2}){2}" : idCaptureSource(loadPack(standard));
   const sheets = readSheets(md, idGrammar);
   const issues: string[] = [];
-  if (html && !sheets.some((x) => x.grid.size)) issues.push(s.noGrid);
+  // The annex is where a report keeps its grid: one that announces an annex has both.
+  if ((html || linkedAnnexes(md).length) && !sheets.some((x) => x.grid.size)) issues.push(s.noGrid);
   const name = (st: Status): string => (st === "manual" ? s.toAssess : st);
   const say = (said: string): string => (said === "global" ? "global" : s.occurrences(Number(said)));
   const show = (t: Tally): string => s.counted(t.c, t.nc, t.na, t.manual);
@@ -372,30 +384,40 @@ export function consistencyIssues(text: string, standard: StandardId = CORE, lan
       const other = said.find((x) => x !== said[0]);
       if (other !== undefined) add(s.counts(id, say(said[0]!), say(other)));
       // The reader's section counts and sends to the annex; whichever section details, details all.
+      // None at all is the annex that was lost, not a document that has nothing to list.
       const listed = Math.max(...mine.map((x) => x.listed));
       const expected = said[0] === "global" ? 0 : Number(said[0]);
-      if (said[0] !== undefined && listed !== expected && (listed > 0 || grid.size)) add(s.listed(id, say(said[0]), listed));
+      if (said[0] !== undefined && listed !== expected) add(s.listed(id, say(said[0]), listed));
     }
   }
 
-  const told = sheets[0]!.tests.lines[0];
-  if (audit && told && sheets[0]!.runWide) {
-    const { cells, withoutSubject } = testRecord(audit, standard).summary;
-    const now = [cells.executed, cells.partial, cells.notExecuted, cells.error, cells.total, withoutSubject].join(" / ");
-    const said = [...told.counts, told.withoutSubject].join(" / ");
-    if (said !== now) issues.push(s.record(s.recordOf.audit, said, now));
-  }
-
-  // Only a run-wide grid answers for the run; what a page's sheet says is settled above.
-  if (audit && sheets[0]!.runWide) {
-    for (const v of finalVerdicts(audit, standard)) {
+  if (!audit) return [...new Set(issues)];
+  const against = (sheet: Sheet, verdicts: FinalVerdict[], page?: PageResult): void => {
+    const at = page ? s.on(page.id) : "";
+    const told = sheet.tests.lines[0];
+    if (told) {
+      const { cells, withoutSubject } = testRecord(audit, standard, page).summary;
+      const now = [cells.executed, cells.partial, cells.notExecuted, cells.error, cells.total, withoutSubject].join(" / ");
+      const said = [...told.counts, told.withoutSubject].join(" / ");
+      if (said !== now) issues.push(`${s.record(s.recordOf.audit, said, now)}${at}`);
+    }
+    for (const v of verdicts) {
       const truth = shownStatus(v);
-      const cell = sheets[0]!.grid.get(v.id);
-      if (cell && cell !== truth) issues.push(s.audit(v.id, name(cell), name(truth)));
-      const said = sheets[0]!.sections.find((x) => x.id === v.id)?.said;
+      const cell = sheet.grid.get(v.id);
+      if (cell && cell !== truth) issues.push(`${s.audit(v.id, name(cell), name(truth))}${at}`);
+      const said = sheet.sections.find((x) => x.id === v.id)?.said;
       const count = v.occurrences.length ? String(v.occurrences.length) : "global";
-      if (truth === "NC" && said !== undefined && said !== count) issues.push(s.audit(v.id, say(said), say(count)));
+      if (truth === "NC" && said !== undefined && said !== count) issues.push(`${s.audit(v.id, say(said), say(count))}${at}`);
     }
+  };
+  // Only a run-wide grid answers for the run; any other is one page's, and answers for that page.
+  if (sheets[0]!.runWide) against(sheets[0]!, finalVerdicts(audit, standard));
+  const sheetsOfPages = sheets.filter((x) => (x.grid.size || x.marker) && !x.runWide);
+  const pages = new Map(sheetsOfPages.length ? derivePages(audit, pagesOf(audit)).map((p) => [pageMarker(p.id), p]) : []);
+  for (const sheet of sheetsOfPages) {
+    const page = pages.get(sheet.marker ?? "");
+    if (page) against(sheet, finalVerdicts(pageView(audit, page), standard, page.id), page);
+    else issues.push(`${s.noPage}${sheet.page ? s.on(sheet.page) : ""}`);
   }
   return [...new Set(issues)];
 }

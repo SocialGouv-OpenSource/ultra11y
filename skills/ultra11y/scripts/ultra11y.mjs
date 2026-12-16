@@ -59576,8 +59576,9 @@ function draftVerdict(audit, standard, criterion, at, read2) {
     return (at && (first.placesProposed?.[at.place] ?? first.places?.[at.place])) ?? (at ? void 0 : first.proposed) ?? { status: first.status, ...first.by ? { by: first.by } : {} };
   const draft = recordedRuling(audit, standard, criterion)?.earlier?.[0];
   if (!draft) return void 0;
-  const status = (at?.page !== void 0 ? draft.pages?.[at.page]?.status : void 0) ?? draft.status;
-  return { status, ...draft.decidedBy ? { by: draft.decidedBy } : {} };
+  const here = at?.page !== void 0 ? draft.pages?.[at.page] : void 0;
+  const by = here?.decidedBy ?? draft.decidedBy;
+  return { status: here?.status ?? draft.status, ...by ? { by } : {} };
 }
 var FAILURES = /* @__PURE__ */ new Set(["absent", "empty", "corrupt", "mismatch", "stale", "changed", "timeout"]);
 var METHOD_OF = { agent: "ai", human: "human" };
@@ -59701,7 +59702,7 @@ function cellsOf2(audit, standard, criterion, at, ran, docRules, read2) {
   const v2 = at.verdicts.get(criterion);
   const whole = at.ruled.has(criterion) ? recordedRuling(audit, standard, criterion) : void 0;
   const ruling = whole && ((page !== void 0 ? whole.pages?.[page] : void 0) ?? whole);
-  const by = whole?.decidedBy;
+  const by = ruling?.decidedBy ?? whole?.decidedBy;
   const method = by && METHOD_OF[by];
   const absent = at.seen !== void 0 && subjectsAbsent(subjectsOf(standard, criterion), at.seen);
   const occurrences = v2?.occurrences ?? [];
@@ -60653,7 +60654,7 @@ function renderPageReport(result, page, opts = {}) {
   const h3 = opts.heading ?? "##";
   const s2 = L5[lang];
   const out = [];
-  out.push(`${h3} ${mdName(pageLabel(page, lang))}${page.auth ? " \u{1F512}" : ""}`, "");
+  out.push(`${h3} ${mdName(pageLabel(page, lang))}${page.auth ? " \u{1F512}" : ""}`, "", pageMarker(page.id), "");
   const meta2 = [];
   meta2.push(`- **${s2.url}** : ${mdCode(page.url)}`);
   meta2.push(`- **${s2.basis}** : ${basisLabel(page.basis, lang)}`);
@@ -64387,6 +64388,7 @@ function classifyPages(result, pages) {
   }
   return classified.map((p2, i) => ({ p: p2, i })).sort((a2, b) => rank[a2.p.kind ?? "page"] - rank[b.p.kind ?? "page"] || a2.i - b.i).map(({ p: p2 }) => p2);
 }
+var pageMarker = (id) => `<!-- ultra11y:page id="${encodeURIComponent(id)}" -->`;
 function samplePages(pages) {
   return pages.filter((p2) => p2.kind === void 0);
 }
@@ -71729,15 +71731,15 @@ function annexMarker(file) {
   return `<!-- ultra11y:annex ${file} -->`;
 }
 var ANNEX_LINK = /\]\(<?((?:annexe-technique|technical-annex)-[A-Za-z0-9._-]+\.md)>?\)/g;
+var linkedAnnexes = (md) => [...new Set([...md.matchAll(ANNEX_LINK)].map((m3) => m3[1]))];
 function joinReportDocuments(report2, annex) {
   return `${report2.trimEnd()}
 
 ${annex}`;
 }
 function withReportAnnexes(md, reportPath, read2) {
-  const names = [...new Set([...md.matchAll(ANNEX_LINK)].map((m3) => m3[1]))];
   let out = md;
-  for (const name of names) {
+  for (const name of linkedAnnexes(md)) {
     if (md.includes(annexMarker(name))) continue;
     const path = join26(dirname14(reportPath), name);
     let annex;
@@ -71746,6 +71748,10 @@ function withReportAnnexes(md, reportPath, read2) {
     } catch {
       throw new Error(`technical annex not found: ${path} (linked from ${reportPath}) \u2014 re-run \`ultra11y report\`, which writes both files.`);
     }
+    if (!annex.trimStart().startsWith(annexMarker(name)))
+      throw new Error(
+        `not the technical annex of this report: ${path} (linked from ${reportPath}) is ${annex.trim() ? "another document" : "empty"} \u2014 re-run \`ultra11y report\`, which writes both files.`
+      );
     out = joinReportDocuments(out, annex);
   }
   return out;
@@ -72785,11 +72791,12 @@ async function pushTickets(tickets, provider, opts = {}) {
   if (!tickets.length) return { plan: [], result, dedupeChecked: false };
   let existing2 = [];
   let dedupeChecked = false;
-  try {
-    existing2 = await provider.list();
-    dedupeChecked = true;
-  } catch {
-    dedupeChecked = false;
+  if (provider.available()) {
+    try {
+      existing2 = await provider.list();
+      dedupeChecked = true;
+    } catch {
+    }
   }
   const plan = planPush(tickets, existing2);
   if (opts.dryRun) {
@@ -72980,7 +72987,7 @@ function createGithubProvider(opts = {}) {
         headers: auth,
         ...http
       });
-      if (!Array.isArray(data2) || data2.length === 0) break;
+      if (!Array.isArray(data2)) throw new Error("GitHub answered something else than a list of issues");
       for (const i of data2) {
         if (i.pull_request) continue;
         if (i.title) out.push({ title: i.title, ...i.number !== void 0 ? { id: String(i.number) } : {}, ...i.html_url ? { url: i.html_url } : {} });
@@ -72991,7 +72998,9 @@ function createGithubProvider(opts = {}) {
   }
   function listCli() {
     const raw = ghExec(["issue", "list", "--state", "all", "--limit", "1000", "--json", "title"]);
-    return JSON.parse(raw).filter((i) => i.title).map((i) => ({ title: i.title }));
+    const rows = JSON.parse(raw);
+    if (!Array.isArray(rows)) throw new Error("gh answered something else than a list of issues");
+    return rows.filter((i) => i.title).map((i) => ({ title: i.title }));
   }
   async function createRest(t3) {
     const url = `${r2.api}/repos/${r2.repo}/issues`;
@@ -73036,13 +73045,7 @@ function createGithubProvider(opts = {}) {
     capabilities: CAPABILITIES,
     available: () => r2.reason === void 0,
     unavailableReason: () => r2.reason,
-    list: async () => {
-      try {
-        return r2.transport === "cli" ? listCli() : await listRest();
-      } catch {
-        return [];
-      }
-    },
+    list: async () => r2.transport === "cli" ? listCli() : await listRest(),
     create: async (t3) => r2.transport === "cli" ? createCli(t3) : createRest(t3)
   };
 }
@@ -73102,7 +73105,7 @@ function createGitlabProvider(opts = {}) {
     for (let page = 1; page <= 10; page++) {
       const url = `${r2.api}/projects/${id}/issues?state=all&per_page=100&page=${page}`;
       const { data: data2, headers } = await requestJson(url, { headers: auth, ...http });
-      if (!Array.isArray(data2) || data2.length === 0) break;
+      if (!Array.isArray(data2)) throw new Error("GitLab answered something else than a list of issues");
       for (const i of data2)
         if (i.title) out.push({ title: i.title, ...i.iid !== void 0 ? { id: String(i.iid) } : {}, ...i.web_url ? { url: i.web_url } : {} });
       if (!headers.get("x-next-page")) break;
@@ -73110,10 +73113,16 @@ function createGitlabProvider(opts = {}) {
     return out;
   }
   function listCli() {
-    const raw = glabExec(["issue", "list", "--all", "--output", "json"]);
-    const parsed = JSON.parse(raw);
-    const rows = Array.isArray(parsed) ? parsed : parsed.issues ?? [];
-    return rows.filter((i) => i.title).map((i) => ({ title: i.title }));
+    const out = [];
+    for (let page = 1; page <= 10; page++) {
+      const raw = glabExec(["issue", "list", "--all", "--output", "json", "--per-page", "100", "--page", String(page)]);
+      const parsed = JSON.parse(raw);
+      const rows = Array.isArray(parsed) ? parsed : parsed?.issues;
+      if (!Array.isArray(rows)) throw new Error("glab answered something else than a list of issues");
+      for (const i of rows) if (i.title) out.push({ title: i.title });
+      if (rows.length < 100) break;
+    }
+    return out;
   }
   async function createRest(t3) {
     try {
@@ -73143,13 +73152,7 @@ function createGitlabProvider(opts = {}) {
     capabilities: CAPABILITIES2,
     available: () => r2.reason === void 0,
     unavailableReason: () => r2.reason,
-    list: async () => {
-      try {
-        return r2.transport === "cli" ? listCli() : await listRest();
-      } catch {
-        return [];
-      }
-    },
+    list: async () => r2.transport === "cli" ? listCli() : await listRest(),
     create: async (t3) => r2.transport === "cli" ? createCli(t3) : createRest(t3)
   };
 }
@@ -73157,6 +73160,8 @@ function createGitlabProvider(opts = {}) {
 // src/tickets/providers/jira.ts
 var CAPABILITIES3 = { bodyLimit: 32767, labels: true };
 var JIRA_SCOPE_LABEL = "ultra11y";
+var TITLE_WORD = "a11y";
+var MAX_LISTED = 1e3;
 var PRIORITY = { bloquant: "Highest", majeur: "High", mineur: "Low" };
 function resolve14(opts) {
   const env = opts.env ?? process.env;
@@ -73183,18 +73188,42 @@ function createJiraProvider(opts = {}) {
     ...opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {},
     ...opts.sleep ? { sleep: opts.sleep } : {}
   };
-  async function list2() {
+  const jql = `project = "${r2.project}" AND (labels = "${JIRA_SCOPE_LABEL}" OR summary ~ "${TITLE_WORD}") ORDER BY created DESC`;
+  async function search(path, at) {
+    const url = `${r2.url}/rest/api/${path}?jql=${encodeURIComponent(jql)}&fields=summary&maxResults=100${at}`;
+    const { data: data2 } = await requestJson(url, { headers, ...http });
+    if (!Array.isArray(data2.issues)) throw new Error("Jira answered something else than a list of issues");
+    return { ...data2, issues: data2.issues };
+  }
+  async function searchByToken() {
     const out = [];
-    const jql = `project = "${r2.project}" AND labels = "${JIRA_SCOPE_LABEL}" ORDER BY created DESC`;
-    for (let startAt = 0; startAt < 500; startAt += 100) {
-      const url = `${r2.url}/rest/api/2/search?jql=${encodeURIComponent(jql)}&fields=summary&maxResults=100&startAt=${startAt}`;
-      const { data: data2 } = await requestJson(url, { headers, ...http });
-      const issues = data2.issues ?? [];
-      if (!issues.length) break;
-      for (const i of issues) if (i.fields?.summary) out.push({ title: i.fields.summary, ...i.key ? { id: i.key, url: `${r2.url}/browse/${i.key}` } : {} });
-      if (issues.length < 100) break;
+    const seen = /* @__PURE__ */ new Set();
+    for (let read2 = 0, at = ""; read2 < MAX_LISTED; ) {
+      const { issues, isLast, nextPageToken } = await search(`${r2.apiVersion}/search/jql`, at);
+      out.push(...issues);
+      read2 += issues.length || 1;
+      if (isLast || !nextPageToken) break;
+      if (seen.has(nextPageToken)) throw new Error("Jira gave the same page of its search twice");
+      seen.add(nextPageToken);
+      at = `&nextPageToken=${encodeURIComponent(nextPageToken)}`;
     }
     return out;
+  }
+  async function searchByOffset() {
+    const out = [];
+    while (out.length < MAX_LISTED) {
+      const { issues, total } = await search("2/search", `&startAt=${out.length}`);
+      out.push(...issues);
+      if (!issues.length || (total === void 0 ? issues.length < 100 : out.length >= total)) break;
+    }
+    return out;
+  }
+  async function list2() {
+    const issues = await searchByToken().catch((e) => {
+      if (e instanceof HttpError && (e.status === 404 || e.status === 410)) return searchByOffset();
+      throw e;
+    });
+    return issues.flatMap((i) => i.fields?.summary ? [{ title: i.fields.summary, ...i.key ? { id: i.key, url: `${r2.url}/browse/${i.key}` } : {} }] : []);
   }
   function fields(t3, opt) {
     return {
@@ -73233,13 +73262,7 @@ function createJiraProvider(opts = {}) {
     capabilities: CAPABILITIES3,
     available: () => r2.reason === void 0,
     unavailableReason: () => r2.reason,
-    list: async () => {
-      try {
-        return await list2();
-      } catch {
-        return [];
-      }
-    },
+    list: list2,
     create
   };
 }
@@ -76976,6 +76999,7 @@ function writeWorklist(items, outDir, semantic, standard = "wcag", lang = "en") 
 // src/consistency.ts
 var M = {
   fr: {
+    noPage: "Fiche de page qui ne dit pas de quelle page de l'audit elle est : rien ne permet de la comparer \xE0 l'audit. R\xE9g\xE9n\xE9rez-la avec `pages`.",
     noGrid: "Aucune grille de crit\xE8res reconnue dans ce document : rien ne permet de v\xE9rifier ses statuts.",
     status: (id, said3, grid) => `Statut contradictoire : le d\xE9tail pr\xE9sente ${id} comme ${said3}, la grille dit ${grid}.`,
     missing: (id) => `Non-conformit\xE9 sans d\xE9tail : la grille dit ${id} NC, aucune section ne le pr\xE9sente.`,
@@ -76994,6 +77018,7 @@ var M = {
     on: (page) => ` [page : ${page}]`
   },
   en: {
+    noPage: "Page sheet that does not say which page of the audit it is about: nothing lets it be compared with the audit. Generate it again with `pages`.",
     noGrid: "No criteria grid recognised in this document: nothing lets its statuses be checked.",
     status: (id, said3, grid) => `Contradictory status: the details present ${id} as ${said3}, the grid says ${grid}.`,
     missing: (id) => `Non-conformity with no details: the grid says ${id} is NC, no section presents it.`,
@@ -77012,11 +77037,13 @@ var M = {
     on: (page) => ` [page: ${page}]`
   }
 };
+var PAGE_MARK = /^<!-- ultra11y:page id="[^"]*" -->$/m;
 var isHtmlDocument = (text2) => /^\s*<!doctype html/i.test(text2);
 var ENTITIES = { "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&amp;": "&" };
 function linearizeHtml(html) {
   const inline = (s2) => s2.replace(/<(strong|b)>([\s\S]*?)<\/\1>/g, (_2, _tag, text2) => `**${text2.replace(/\s*:\s*$/, "")}**${/:\s*$/.test(text2) ? " : " : ""}`).replace(/<\/?code>/g, "`").replace(/<[^>]*>/g, "").replace(/&(?:lt|gt|quot|#39|amp);/g, (e) => ENTITIES[e]).replace(/\s+/g, " ").trim();
-  const out = [];
+  const marker = PAGE_MARK.exec(html)?.[0];
+  const out = marker ? [marker] : [];
   const body = html.replace(/<(head|style|script|nav|footer)\b[\s\S]*?<\/\1>/gi, "");
   for (const [, tag, level, inner] of body.matchAll(/<(h([1-6])|caption|tr|li|p|div class="note[^"]*")\b[^>]*>([\s\S]*?)<\/(?:h[1-6]|caption|tr|li|p|div)>/g)) {
     if (level) out.push("", `${"#".repeat(Number(level))} ${inline(inner)}`, "");
@@ -77079,6 +77106,7 @@ function readSheets(md, idGrammar) {
   for (const line2 of md.split("\n")) {
     if (/^\s*```/.test(line2)) fence = !fence;
     if (fence) continue;
+    if (PAGE_MARK.test(line2)) sheet.marker = line2;
     const heading = /^(#{1,6})\s+(.*)$/.exec(line2);
     if (heading) {
       const level = heading[1].length;
@@ -77203,7 +77231,7 @@ function consistencyIssues(text2, standard = CORE2, lang = "en", audit) {
   const idGrammar = isCore(standard) ? "\\d{1,2}(?:\\.\\d{1,2}){2}" : idCaptureSource(loadPack(standard));
   const sheets = readSheets(md, idGrammar);
   const issues = [];
-  if (html && !sheets.some((x2) => x2.grid.size)) issues.push(s2.noGrid);
+  if ((html || linkedAnnexes(md).length) && !sheets.some((x2) => x2.grid.size)) issues.push(s2.noGrid);
   const name = (st) => st === "manual" ? s2.toAssess : st;
   const say2 = (said3) => said3 === "global" ? "global" : s2.occurrences(Number(said3));
   const show = (t3) => s2.counted(t3.c, t3.nc, t3.na, t3.manual);
@@ -77242,25 +77270,35 @@ function consistencyIssues(text2, standard = CORE2, lang = "en", audit) {
       if (other !== void 0) add2(s2.counts(id, say2(said3[0]), say2(other)));
       const listed2 = Math.max(...mine.map((x2) => x2.listed));
       const expected = said3[0] === "global" ? 0 : Number(said3[0]);
-      if (said3[0] !== void 0 && listed2 !== expected && (listed2 > 0 || grid.size)) add2(s2.listed(id, say2(said3[0]), listed2));
+      if (said3[0] !== void 0 && listed2 !== expected) add2(s2.listed(id, say2(said3[0]), listed2));
     }
   }
-  const told2 = sheets[0].tests.lines[0];
-  if (audit && told2 && sheets[0].runWide) {
-    const { cells, withoutSubject } = testRecord(audit, standard).summary;
-    const now = [cells.executed, cells.partial, cells.notExecuted, cells.error, cells.total, withoutSubject].join(" / ");
-    const said3 = [...told2.counts, told2.withoutSubject].join(" / ");
-    if (said3 !== now) issues.push(s2.record(s2.recordOf.audit, said3, now));
-  }
-  if (audit && sheets[0].runWide) {
-    for (const v2 of finalVerdicts(audit, standard)) {
+  if (!audit) return [...new Set(issues)];
+  const against = (sheet, verdicts, page) => {
+    const at = page ? s2.on(page.id) : "";
+    const told2 = sheet.tests.lines[0];
+    if (told2) {
+      const { cells, withoutSubject } = testRecord(audit, standard, page).summary;
+      const now = [cells.executed, cells.partial, cells.notExecuted, cells.error, cells.total, withoutSubject].join(" / ");
+      const said3 = [...told2.counts, told2.withoutSubject].join(" / ");
+      if (said3 !== now) issues.push(`${s2.record(s2.recordOf.audit, said3, now)}${at}`);
+    }
+    for (const v2 of verdicts) {
       const truth = shownStatus(v2);
-      const cell2 = sheets[0].grid.get(v2.id);
-      if (cell2 && cell2 !== truth) issues.push(s2.audit(v2.id, name(cell2), name(truth)));
-      const said3 = sheets[0].sections.find((x2) => x2.id === v2.id)?.said;
+      const cell2 = sheet.grid.get(v2.id);
+      if (cell2 && cell2 !== truth) issues.push(`${s2.audit(v2.id, name(cell2), name(truth))}${at}`);
+      const said3 = sheet.sections.find((x2) => x2.id === v2.id)?.said;
       const count = v2.occurrences.length ? String(v2.occurrences.length) : "global";
-      if (truth === "NC" && said3 !== void 0 && said3 !== count) issues.push(s2.audit(v2.id, say2(said3), say2(count)));
+      if (truth === "NC" && said3 !== void 0 && said3 !== count) issues.push(`${s2.audit(v2.id, say2(said3), say2(count))}${at}`);
     }
+  };
+  if (sheets[0].runWide) against(sheets[0], finalVerdicts(audit, standard));
+  const sheetsOfPages = sheets.filter((x2) => (x2.grid.size || x2.marker) && !x2.runWide);
+  const pages = new Map(sheetsOfPages.length ? derivePages(audit, pagesOf(audit)).map((p2) => [pageMarker(p2.id), p2]) : []);
+  for (const sheet of sheetsOfPages) {
+    const page = pages.get(sheet.marker ?? "");
+    if (page) against(sheet, finalVerdicts(pageView(audit, page), standard, page.id), page);
+    else issues.push(`${s2.noPage}${sheet.page ? s2.on(sheet.page) : ""}`);
   }
   return [...new Set(issues)];
 }
@@ -77349,9 +77387,9 @@ function checkReport(text2, standard = "wcag", lang = "en", opts = {}) {
   }
   const validated = opts.audit ? conformityStatus(opts.audit, standard).status === "available" : gridIsHuman(md, pack);
   if (!validated) for (const { text: text3, line: line2 } of conformityClaims(md, pack)) issues.push(s2.rateUnvalidated(text3, line2));
-  const rateLines = documentHeaders(md).flatMap((header3) => [...header3.matchAll(/^-\s+\*\*[^*\n]*\*\*\s*:\s*\**\s*(\d+(?:[.,]\d+)?)\s*%([^\n]*)$/gm)]);
+  const rateLines = documentHeaders(md).flatMap((header3) => [...header3.matchAll(RATE_LINE)]);
   if (perPage) {
-    for (const m3 of md.matchAll(/^-\s+\*\*[^*\n]*\*\*\s*:\s*\**\s*(\d+(?:[.,]\d+)?)\s*%/gm)) {
+    for (const m3 of md.matchAll(RATE_LINE)) {
       const raw = m3[1];
       const pct = parseFloat(raw.replace(",", "."));
       if (pct < 0 || pct > 100) issues.push(s2.rateRange(raw));
@@ -77474,6 +77512,34 @@ var RATE_WORD = new RegExp("(?<![\\p{L}-])(?:taux|rate|score|niveau|level|confor
 var RATE_PHRASE = new RegExp("taux (?:\\p{L}+ )?de (?:conformit\xE9|r\xE9ussite)|niveau de conformit\xE9|(?:conformity|conformance|compliance|pass) (?:rate|level|score)|(?<!\\p{L})score(?!\\p{L})", "iu");
 var PERCENT = /\d+(?:[.,]\d+)?\s*%/;
 var RATIO = /\d\s*%(?:\s*\(\d+\s*\/\s*\d+\)|[^\n]*\(\d+\s*÷\s*\d+\))/;
+var ITEM = " {0,3}(?:[-*+]|\\d{1,9}[.)])[ \\t]+";
+var ITEMS = new RegExp(`^(?:${ITEM})+`);
+var RATE_LINE = new RegExp(`^${ITEM}\\*\\*[^*\\n]*\\*\\*\\s*:\\s*\\**\\s*(\\d+(?:[.,]\\d+)?)\\s*%([^\\n]*)$`, "gm");
+var QUOTING_ITEM = /^(?:\[[ xX]\]|💡 \*\*(?:[^*]|\*(?!\*))+\*\* — |\[[\w., ]+\] `|.* : (?:<[^>]*>|`[^`]*`) \(\d+\)$)/;
+var QUOTING_LINE = new RegExp(
+  [
+    "\\*\\*(?:Probl\xE8me constat\xE9|Problem found)\\*\\* : ",
+    "\\*\\*(?:Constat|Finding) \\(.+?\\)\\*\\* : ",
+    "\\*\\*(?:Constat|Finding|Observation)\\*\\* : \\d+ occurrence\\(s\\) \u2014 ",
+    "\\*\\*(?:Pages audit\xE9es|Pages audited|\xC9tats de parcours|Journey states|Autres captures d'une m\xEAme page|Other captures of one page|Routes hors \xE9chantillon|Routes outside the sample)\\*\\* : \\d+ \u2014 ",
+    "\\*\\*Pages\\*\\* : \\[",
+    "(?:Statut de chaque crit\xE8re pour la page .+|Each criterion's status for the .+ page)\\.$"
+  ].map((shape) => `^${shape}`).join("|")
+);
+var PAGE_NOTE = /^- _.+_$/;
+var PAGE_COUNT = /^- \d+ (?:critère\(s\) non conforme\(s\) sur cette page|non-conforming criterion\/criteria on this page)/;
+var NAMING_COLUMN = /^(?:Pages?|Parcours|Journey|Étape|Step|Action|Remarque|Note)$/;
+var LOCATING_COLUMN = /^(?:Emplacement|Location|Preuves|Evidence)$/;
+var FOUND_COLUMN = /^(?:Constat|Finding|Constat retiré|Withdrawn finding|Motif|Reason)$/;
+function pageHeadings(lines2) {
+  const said3 = lines2.flatMap((line2, n) => line2.trim() ? [{ line: line2, n }] : []);
+  const named4 = said3.filter(({ line: line2 }, i) => /^#{1,6} /.test(line2) && PAGE_MARK.test(said3[i + 1]?.line ?? ""));
+  const names = named4.map(({ line: line2 }) => line2.replace(/^#+ /, ""));
+  const titles = said3.filter(
+    ({ line: line2 }, i) => /^# /.test(line2) && (i === 1 && PAGE_MARK.test(said3[0].line) || names.some((name) => line2.endsWith(` \u2014 ${name}`)))
+  );
+  return new Set([...named4, ...titles].map(({ n }) => n));
+}
 function conformityClaims(md, pack) {
   const scale = pack?.conformityLevels ?? [];
   const oneOf = (levels) => {
@@ -77487,6 +77553,8 @@ function conformityClaims(md, pack) {
   const lines2 = md.split("\n");
   let fence = null;
   let rateColumns = /* @__PURE__ */ new Set();
+  let quotedColumns = /* @__PURE__ */ new Set();
+  const names = pageHeadings(lines2);
   lines2.forEach((raw, i) => {
     const f2 = /^\s*(```+|~~~+)/.exec(raw);
     if (f2) {
@@ -77495,20 +77563,29 @@ function conformityClaims(md, pack) {
       else if (mark[0] === fence[0] && mark.length >= fence.length) fence = null;
       return;
     }
-    if (fence !== null || /^(?:\s|<|!\[|[-*] \[[ xX]\])/.test(raw)) return;
-    const text2 = raw.replace(/`[^`]*`/g, "").replace(/«[^»]*»|“[^”]*”|"[^"]*"/g, "").replace(/ — _.*_$/, "");
+    if (fence !== null || /^(?: {4}| {0,3}\t)/.test(raw)) return;
+    const marker = ITEMS.exec(raw)?.[0] ?? "";
+    const said3 = raw.slice(marker.length).trimStart();
+    if (!said3 || /^(?:<|!\[)/.test(said3) || marker && QUOTING_ITEM.test(said3)) return;
+    if (names.has(i) || QUOTING_LINE.test(said3) || PAGE_NOTE.test(raw) && PAGE_COUNT.test(lines2[i - 1] ?? "")) return;
+    const text2 = said3.replace(/`[^`]*`/g, "").replace(/«[^»]*»|“[^”]*”|"[^"]*"/g, "").replace(/ — _.*_(?= — |$)/, "");
     let claimed;
     const cells = tableCells(text2);
     if (cells) {
-      if (/^\|(?:\s*:?-+:?\s*\|)+\s*$/.test(lines2[i + 1] ?? "")) rateColumns = new Set(cells.flatMap((c, n) => RATE_WORD.test(c) ? [n] : []));
+      if (/^\|(?:\s*:?-+:?\s*\|)+\s*$/.test(lines2[i + 1] ?? "")) {
+        const located = cells.some((c) => LOCATING_COLUMN.test(c));
+        rateColumns = new Set(cells.flatMap((c, n) => RATE_WORD.test(c) ? [n] : []));
+        quotedColumns = new Set(cells.flatMap((c, n) => NAMING_COLUMN.test(c) || located && FOUND_COLUMN.test(c) ? [n] : []));
+      }
       const rateRow = /^\*\*/.test(cells[0]) && RATE_WORD.test(cells[0]);
       claimed = cells.some((c, n) => {
+        if (quotedColumns.has(n)) return false;
         if (RATIO.test(c)) return true;
         if (n > 0 && (rateRow || rateColumns.has(n)) && (PERCENT.test(c) || opensWith(c, anyLevel))) return true;
         return n > 0 && opensWith(c, reachedLevel);
       });
     } else {
-      const labelled = /^(?:[-*>]|#{1,6})?\s*(\*{0,2}[^*:]{1,120}\*{0,2})\s*:(.*)$/.exec(text2);
+      const labelled = /^(?:>|#{1,6})?\s*(\*{0,2}[^*:]{1,120}\*{0,2})\s*:(.*)$/.exec(text2);
       const bold = [...text2.matchAll(/\*\*([^*]+)\*\*/g)].some((b) => opensWith(b[1], reachedLevel));
       const prose = /^[\p{L}\d]/u.test(text2);
       claimed = RATIO.test(text2) || bold || labelled !== null && RATE_WORD.test(labelled[1]) && (/^[\s*]*\d+(?:[.,]\d+)?\s*%/.test(labelled[2]) || opensWith(labelled[2], anyLevel)) || prose && (RATE_PHRASE.test(text2) && PERCENT.test(text2) || (reachedLevel?.test(text2) ?? false));
@@ -79464,6 +79541,7 @@ function pageHead(doc, theme) {
   out.push(`<style>${theme.css}</style>`);
   if (theme.printCss) out.push(`<style media="print">${theme.printCss}</style>`);
   out.push("</head>", "<body>");
+  if (doc.marker) out.push(doc.marker);
   return out;
 }
 function renderDsfr(doc, theme) {
@@ -80212,6 +80290,7 @@ function pageDoc(result, page, opts = {}) {
   return {
     lang,
     title: `${page.name} \u2014 ${stdName(standard)}`,
+    marker: pageMarker(page.id),
     subtitle: [{ text: result.date, mono: true }, { text: ` \xB7 ${pageFindings(result, page, standard).occurrences.length} ${t3.what.toLowerCase()}` }],
     ...opts.nav ? { nav: opts.nav } : {},
     blocks
@@ -87118,6 +87197,7 @@ async function cmdTickets(p2) {
     return 1;
   }
   const { plan: planned, result: pushed, dedupeChecked } = await pushTickets(plan.tickets, provider, { dryRun: dryRun || !provider.available() });
+  const unlisted = fr2 ? "ultra11y tickets : l'existant n'a pas pu \xEAtre list\xE9 \u2014 le compte \xAB d\xE9j\xE0 pr\xE9sent \xBB n'est pas v\xE9rifi\xE9." : 'ultra11y tickets: could not list existing tickets \u2014 the "already there" count is unverified.';
   if (json) {
     console.log(
       JSON.stringify(
@@ -87154,15 +87234,13 @@ async function cmdTickets(p2) {
       fr2 ? `ultra11y tickets : simulation (${providerId}/${provider.transport}, grain ${grainFlag}) \u2014 ${create} \xE0 cr\xE9er, ${pushed.skipped} d\xE9j\xE0 pr\xE9sent(s).` : `ultra11y tickets: dry run (${providerId}/${provider.transport}, grain ${grainFlag}) \u2014 ${create} to create, ${pushed.skipped} already there.`
     );
     for (const { ticket, action } of planned) console.log(`  ${action === "create" ? "+" : "="} ${ticket.title}`);
-    if (!dedupeChecked)
-      console.error(
-        fr2 ? "ultra11y tickets : l'existant n'a pas pu \xEAtre list\xE9 \u2014 le compte \xAB d\xE9j\xE0 pr\xE9sent \xBB n'est pas v\xE9rifi\xE9." : 'ultra11y tickets: could not list existing tickets \u2014 the "already there" count is unverified.'
-      );
+    if (!dedupeChecked) console.error(unlisted);
     if (!provider.available()) console.error(`ultra11y tickets: ${providerId} \u2014 ${provider.unavailableReason()}.`);
   } else {
     console.log(
       fr2 ? `ultra11y tickets : ${providerId} \u2014 ${pushed.created} cr\xE9\xE9(s), ${pushed.skipped} d\xE9j\xE0 pr\xE9sent(s)${pushed.failed ? `, ${pushed.failed} en \xE9chec` : ""}.` : `ultra11y tickets: ${providerId} \u2014 ${pushed.created} created, ${pushed.skipped} already there${pushed.failed ? `, ${pushed.failed} failed` : ""}.`
     );
+    if (!dedupeChecked) console.error(unlisted);
     for (const u2 of pushed.createdUrls) console.log(`  ${u2}`);
     for (const e of pushed.errors) console.error(fr2 ? `ultra11y tickets : \xE9chec \u2014 ${e}` : `ultra11y tickets: failed \u2014 ${e}`);
     if (plan.unattributed) {
@@ -87427,7 +87505,7 @@ function cmdCheck(p2) {
   const collection = audit?.scope.collection;
   const unsupported = audit ? unsupportedVerdicts(audit, standard, root) : /* @__PURE__ */ new Map();
   const refusals = [...unsupported.values()].flat();
-  const res = md ? checkReport(md, standard, lang, { audit }) : { ok: true, issues: [] };
+  const res = typeof rep === "string" && rep ? checkReport(md, standard, lang, { audit }) : { ok: true, issues: [] };
   const sem = p2.flags.semantic === true && typeof rep === "string" && rep ? checkSemantic(md, {
     reportPath: rep,
     verdictsPath: typeof p2.flags.verdicts === "string" && p2.flags.verdicts ? p2.flags.verdicts : void 0,

@@ -30,6 +30,7 @@ import {
 } from "../scripts/judgment-eval.mjs";
 import {
   type FrozenAnswers,
+  GOLDEN,
   harnessJudge,
   type JudgeDecisions,
   type Judge,
@@ -136,15 +137,31 @@ const damaged = (change: (o: Output) => void): Output => {
   return out;
 };
 
+/** The criteria a unit must find failing, read off the files of the truth and not off the grid built
+ *  from them: its inventory, its golden page, or each of its pages one by one. */
+const failing = (unit: string): number => {
+  const inventory = ref.truths.find((t) => t.variant === unit)?.inventory;
+  if (inventory) return Object.values(inventory).filter((r) => r.status === "NC").length;
+  if (GOLDEN[unit]) return Object.values(goldenPage(ref, GOLDEN[unit]).criteria).filter((r) => r.verdict === "NC").length;
+  const on = (scope: string) => new Set(catalogue.traps.filter((t) => !t.ref && t.status === "NC" && t.scopes.includes(scope)).map((t) => t.criterion)).size;
+  return units[unit]!.reduce((n, { scope }) => n + on(scope), 0);
+};
+
 describe("the figures", () => {
+  it("are of every unit, the pages of the second batch of the catalogue included", async () => {
+    for (const unit of Object.keys(units)) {
+      const m = await measure(truth, { [unit]: { grid: {}, scopes: {}, collection: null, coverage: null, tests: null } });
+      const d = failing(unit);
+      expect([unit, m.criteria.falseNegatives, m.criteria.recall]).toEqual([unit, d, ratio(0, d)]);
+    }
+    expect(failing("cases-2")).toBeGreaterThan(0);
+    expect(new Set(Object.values(truth.scopes).flat().map(truth.unitOf))).toEqual(new Set(Object.keys(units)));
+  });
+
   it("are all right for the output that says what the truth says, and leave nothing unread", async () => {
     const m = await measure(truth, TRUTHFUL);
     expect(m.criteria).toMatchObject({ falsePositives: 0, falseNegatives: 0, recall: { value: 1 }, precision: { value: 1 } });
-    expect(m.criteria.recall.d).toBe(
-      Object.values(truth.grid)
-        .flat()
-        .filter((r) => r.expected === "NC").length,
-    );
+    expect(m.criteria.recall.d).toBe(Object.keys(units).reduce((n, unit) => n + failing(unit), 0));
     expect(m.occurrences).toMatchObject({ recall: { value: 1 }, precision: { value: 1 }, foundInPart: 0, chargedTwice: 0, alsoChargedElsewhere: 0 });
     // Every defect of the mini-site, on every state that shows it, those of the added pages, and
     // those of the golden page.

@@ -17,7 +17,7 @@ import { renderHtmlDocument } from "../src/html.js";
 import { compositeDoc, indexDoc, pageDoc } from "../src/html-report.js";
 import { derivePages, pagesOf } from "../src/pages.js";
 import { renderPagesDocument } from "../src/pages-report.js";
-import { jsonRates, renderPackReportDocuments, writeReportFiles } from "../src/report.js";
+import { joinReportDocuments, jsonRates, renderPackReportDocuments, writeReportFiles } from "../src/report.js";
 import { packAuditDocument } from "../src/standards/document.js";
 import { finalVerdicts, loadPack } from "../src/standards/index.js";
 import { type ExecutionCounts, type TestCell, type TestRecord, aggregateExecution, countExecutions, testRecord } from "../src/test-record.js";
@@ -231,6 +231,45 @@ describe("executed, partial, not executed, in error", () => {
   });
 });
 
+describe("who carried out a test on one page", () => {
+  it("is whoever ruled that page, then whoever ruled the rest", () => {
+    const jeanne = { decidedBy: "human" as const, auditor: { name: "Auditor One" } };
+    const seen = { complementaryEvidence: "Zoomed the live page to 320 pixels on a phone." };
+    /** 10.11 left open over the run by one, and ruled C on one page by another. */
+    const record = (run: object, page: object) => {
+      const a = mixedAudit(root);
+      const criteria = [
+        {
+          id: "10.11",
+          status: "manual",
+          findings: [],
+          reason: "undecidable",
+          justification: "Open.",
+          ...run,
+          pages: { contact: { status: "C", justification: "It reflows.", citations: CITED, ...page } },
+        },
+      ];
+      return testRecord({ ...a, packAdjudication: { standard: "rgaa", criteria } } as unknown as AuditResult, "rgaa");
+    };
+    const CITED = cleared(mixedAudit(root), root, "10.11", ["contact"]).citations;
+    const agent = { decidedBy: "agent" };
+    const signed = cell(record(agent, { ...jeanne, ...seen }), "10.11.1@contact:initial");
+    expect(signed).toMatchObject({ execution: "executed", methods: ["human"], verdict: { status: "C", by: "human" } });
+    expect(signed).toEqual(cell(record(jeanne, seen), "10.11.1@contact:initial"));
+    // The page nobody ruled apart keeps the signature of the rest.
+    expect(cell(record(agent, { ...jeanne, ...seen }), "10.11.1@accueil:initial").methods).not.toContain("human");
+    // …and so does what a later verdict replaced.
+    const earlier = [{ status: "manual", outcome: "superseded", ...agent, pages: { contact: { status: "C", ...jeanne } } }];
+    const replaced = record({ ...agent, earlier }, { ...jeanne, ...seen });
+    expect(cell(replaced, "10.11.1@contact:initial").firstVerdict).toEqual({ status: "C", by: "human" });
+    expect(cell(replaced, "10.11.1@accueil:initial").firstVerdict).toEqual({ status: "manual", by: "agent" });
+    // The other way round: an auditor's name over the run says nothing of a page an agent ruled.
+    const agents = cell(record(jeanne, { ...agent, ...seen }), "10.11.1@contact:initial");
+    expect(agents.methods).not.toContain("human");
+    expect(agents.execution).not.toBe("executed");
+  });
+});
+
 describe("a test left undecided says why", () => {
   it("carries the reason of whoever examined it and declined to rule", () => {
     const a = mixedAudit(root, { measured: true, closed: true });
@@ -394,7 +433,8 @@ describe("one record, the same in every document", () => {
   it("is checked against itself and against the audit", () => {
     const a = mixed();
     const { report, annex } = documents(a, "en");
-    expect(checkReport(report, "rgaa", "en", { audit: a }).issues).toEqual([]);
+    // The report announces what its annex lists: it is read with it.
+    expect(checkReport(joinReportDocuments(report, annex), "rgaa", "en", { audit: a }).issues).toEqual([]);
     const record = (md: string) => checkReport(md, "rgaa", "en", { audit: a }).issues.filter((i) => /test record/i.test(i));
     expect(record(annex)).toEqual([]);
 

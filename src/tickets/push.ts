@@ -54,15 +54,17 @@ export async function pushTickets(tickets: Ticket[], provider: TicketProvider, o
   if (!tickets.length) return { plan: [], result, dedupeChecked: false };
 
   // A listing failure degrades to "create everything" rather than dropping the backlog —
-  // the same trade-off pushPrComment makes. `list()` is contractually non-throwing, but a
-  // provider bug must not take the run down, so it is guarded anyway.
+  // the same trade-off pushPrComment makes — and is reported as such. A provider that is not
+  // usable is not asked: some trackers answer a nobody with an empty list.
   let existing: ExistingTicket[] = [];
   let dedupeChecked = false;
-  try {
-    existing = await provider.list();
-    dedupeChecked = true;
-  } catch {
-    dedupeChecked = false;
+  if (provider.available()) {
+    try {
+      existing = await provider.list();
+      dedupeChecked = true;
+    } catch {
+      /* unread, not empty: `dedupeChecked` stays false */
+    }
   }
 
   const plan = planPush(tickets, existing);

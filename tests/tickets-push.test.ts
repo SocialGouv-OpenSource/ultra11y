@@ -89,6 +89,15 @@ describe("pushTickets", () => {
     expect(result.created).toBe(1);
   });
 
+  it("asks nothing of a provider that is not usable, and does not say it checked", async () => {
+    const p = fake({ existing: [] });
+    p.available = () => false;
+    p.list = async () => {
+      throw new Error("must not be called");
+    };
+    expect(await pushTickets([T("a")], p, { dryRun: true })).toMatchObject({ dedupeChecked: false, result: { created: 0, skipped: 0 } });
+  });
+
   it("accounts failures and de-duplicates their reasons", async () => {
     const p = fake({ fail: () => "403 Forbidden" });
     const { result } = await pushTickets([T("a"), T("b")], p);

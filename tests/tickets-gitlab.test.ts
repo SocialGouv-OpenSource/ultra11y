@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("node:child_process", () => ({ execFileSync: vi.fn() }));
 import { execFileSync } from "node:child_process";
 import { createGitlabProvider } from "../src/tickets/providers/gitlab.js";
+import { pushTickets } from "../src/tickets/push.js";
 import type { Ticket } from "../src/tickets/types.js";
 
 const exec = execFileSync as unknown as ReturnType<typeof vi.fn>;
@@ -67,6 +68,15 @@ describe("transport resolution", () => {
 });
 
 describe("REST transport", () => {
+  it.each([
+    ["is refused", { ok: false, status: 403, body: { message: "403 Forbidden" } }],
+    ["answers no list", { body: { message: "moved" } }],
+  ])("does not read a listing that %s as an empty project", async (_, first) => {
+    const { impl } = fetchStub([first, { body: { iid: 7 } }]);
+    const pushed = await pushTickets([T()], createGitlabProvider({ transport: "rest", env: REST_ENV, fetchImpl: impl }));
+    expect(pushed).toMatchObject({ dedupeChecked: false, result: { created: 1, skipped: 0 } });
+  });
+
   it("sends PRIVATE-TOKEN, `description` and labels as a COMMA STRING", async () => {
     const { impl, calls } = fetchStub([{ body: { iid: 12, web_url: "https://gitlab.com/g/a/-/issues/12" } }]);
     const r = await createGitlabProvider({ transport: "rest", env: REST_ENV, fetchImpl: impl }).create(T());
@@ -120,16 +130,22 @@ describe("CLI transport", () => {
     ]);
   });
 
-  it("lists every issue as json", async () => {
-    exec.mockReturnValueOnce(JSON.stringify([{ title: "a" }]));
-    expect(await p().list()).toEqual([{ title: "a" }]);
-    expect(argv(exec.mock.calls[0] as unknown[])).toEqual(["issue", "list", "--all", "--output", "json"]);
+  it("lists every issue as json, past the first page", async () => {
+    const issues = Array.from({ length: 130 }, (_, i) => ({ title: `issue ${i}` }));
+    exec.mockReturnValueOnce(JSON.stringify(issues.slice(0, 100))).mockReturnValueOnce(JSON.stringify(issues.slice(100)));
+    expect(await p().list()).toEqual(issues);
+    const asked = (page: string) => ["issue", "list", "--all", "--output", "json", "--per-page", "100", "--page", page];
+    expect(exec.mock.calls.map((c) => argv(c as unknown[]))).toEqual([asked("1"), asked("2")]);
   });
 
   // glab's flag surface is version-dependent; an unparseable listing must not take the run
-  // down, it must degrade to "create everything".
-  it("degrades to an empty list when glab output cannot be parsed", async () => {
-    exec.mockReturnValueOnce("not json at all");
-    expect(await p().list()).toEqual([]);
+  // down, it must degrade to "create everything" — and say so.
+  it.each(["not json at all", '{"message":"not a list"}', "null"])("tells a listing it cannot read from a project with no issue: %s", async (said) => {
+    exec.mockReturnValueOnce(said);
+    await expect(p().list()).rejects.toThrow();
+    exec.mockReturnValueOnce(said).mockReturnValueOnce("");
+    expect(await pushTickets([T()], p())).toMatchObject({ dedupeChecked: false, result: { created: 1, skipped: 0 } });
+    exec.mockReturnValueOnce('{"issues":[]}').mockReturnValueOnce("");
+    expect(await pushTickets([T()], p())).toMatchObject({ dedupeChecked: true, result: { created: 1, skipped: 0 } });
   });
 });

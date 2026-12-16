@@ -169,6 +169,10 @@ function classifyPages(result: AuditResult, pages: PageScope[]): PageScope[] {
     .map(({ p }) => p);
 }
 
+/** Which page a sheet is about, as the line of it a machine reads. Its title and its URL do not say
+ *  it: two captures of one page can share both. `check --in` holds the sheet to that page. */
+export const pageMarker = (id: string): string => `<!-- ultra11y:page id="${encodeURIComponent(id)}" -->`;
+
 /** The pages of the sample — the entries the page count and the RGAA mean rate are taken over.
  *  Journey states and out-of-sample routes are left out (see `classifyPages`). */
 export function samplePages<T extends { kind?: PageScope["kind"] }>(pages: T[]): T[] {

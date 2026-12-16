@@ -532,10 +532,10 @@ describe.each(AUDITS)("an audit $name", ({ make, langs, holds }) => {
   it("names the same author of each verdict", () => held("owners", () => audit().owners, 3));
   it("carried out the same tests", () => held("tests", () => perPage().tests, 3));
   it("leaves no document at odds with itself nor with the audit", () => {
-    // The annex is read with its report, and an index of sheets has no grid of its own.
+    // The report and its annex are read together, and an index of sheets has no grid of its own.
     for (const lang of langs)
       for (const [name, text] of Object.entries(all[lang].documents))
-        if (!/^tickets-|annexe?-(?:technique-)?rgaa|^pages-\w+\/index/.test(name))
+        if (!/^tickets-|annexe?-(?:technique-)?rgaa|\/rgaa-[\d-]+\.md$|^pages-\w+\/index/.test(name))
           expect(consistencyIssues(text, "rgaa", lang, all[lang].audit), `${lang} ${name}`).toEqual([]);
   });
 });

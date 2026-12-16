@@ -505,7 +505,8 @@ cible `index.html` — serait sinon écrite par-dessus l’index lui-même.
 
 `check` reconnaît ces fichiers (ils portent un marqueur `ultra11y:pages-report`) et lance les
 contrôles qui ont un sens ici — avant tout **aucun critère inventé** — au lieu d’exiger la
-structure §1–5 d’un document de conformité.
+structure §1–5 d’un document de conformité. Avec `--in <audit.json>`, chaque fiche est comparée aux
+statuts et aux occurrences de sa propre page.
 
 ### Quatre règles d’honnêteté
 

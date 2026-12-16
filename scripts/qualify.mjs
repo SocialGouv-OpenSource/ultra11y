@@ -23,7 +23,7 @@ import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { differences, evaluateRuns, loadRun, loadTruth, measure, mistakes, QUALIFICATION_PASSES } from "./judgment-eval.mjs";
-import { configOf, digest, FROZEN, NOT_EXPOSED, planRun, promptsOf, replayJudge, runPass, scrub, STAGES } from "./judgment-run.mjs";
+import { configOf, digest, FROZEN, NOT_EXPOSED, ownersOf, planRun, promptsOf, replayJudge, runPass, scrub, STAGES } from "./judgment-run.mjs";
 import { record as recordReference } from "./record-rgaa-golden.mjs";
 import { hashCorpus, integrityIssues, loadReference, REFERENCE_DIR } from "./reference-corpus.mjs";
 
@@ -229,16 +229,30 @@ export async function replayReference() {
 
 /** `missed b/accueil 6.2 <case>`: what is wrong, then where. */
 const split = (name) => [name.slice(0, name.indexOf(" ")), name.slice(name.indexOf(" ") + 1)];
-const unitOf = (name) => /^[^\s/]+/.exec(split(name)[1])[0];
+let owners;
+/** The unit a mistake was made in. One the reference no longer has keeps the first part of its name. */
+const unitOf = (name) => {
+  const [place] = split(name)[1].split(" ");
+  return (owners ??= ownersOf(loadReference())).get(place) ?? place.split("/")[0];
+};
 /** A question left open is less than a wrong answer. */
 const OPEN = ["left-open", "not-covered", "without-evidence"];
 const weight = (name) => (OPEN.includes(split(name)[0]) ? 1 : 2);
 
-/** The mistakes of `after` where `before` had none, or only a question left open. */
+/** The mistakes of `after` where `before` had none, or only a question left open. A defect charged
+ *  twice was found: that excuses charging it twice again, and never losing it. */
 function worse(before, after) {
   const had = new Map();
-  for (const n of before) had.set(split(n)[1], Math.max(had.get(split(n)[1]) ?? 0, weight(n)));
-  return after.filter((n) => weight(n) > (had.get(split(n)[1]) ?? 0));
+  const twice = new Set();
+  for (const n of before) {
+    const [kind, where] = split(n);
+    if (kind === "charged-twice") twice.add(where);
+    else had.set(where, Math.max(had.get(where) ?? 0, weight(n)));
+  }
+  return after.filter((n) => {
+    const [kind, where] = split(n);
+    return weight(n) > (had.get(where) ?? 0) && !(kind === "charged-twice" && twice.has(where));
+  });
 }
 const countOf = (lists) => {
   const out = {};
@@ -304,7 +318,7 @@ export async function campaignFacts(truth, runs, digests = []) {
  *  the same state can answer it; the others stay, whatever the next campaign says. */
 export const THRESHOLDS = {
   passes: { text: `at least ${QUALIFICATION_PASSES} complete passes of one configuration`, waivable: true, curable: true },
-  scope: { text: "a unit left out of the campaign receives what it received in the reference", waivable: true, curable: true },
+  scope: { text: "a unit left out of the campaign receives what it received in the reference, read against the same truth", waivable: true, curable: true },
   "second-reading": { text: "the second reading answers for every status and every finding of the first draft", waivable: true, curable: true },
   "unjustified-c": { text: "no unjustified conformity, in any pass", waivable: false, curable: false },
   "unjustified-na": { text: "no unjustified « not applicable » the reference did not have, in any pass", waivable: true, curable: false },
@@ -334,14 +348,19 @@ function unread({ passes }) {
   ]);
 }
 
-/** The facts of a campaign held to the thresholds, against the reference campaign when there is one. */
-export function judgeCampaign(now, before) {
+/** The facts of a campaign held to the thresholds, against the reference campaign when there is one.
+ *  A unit left out is held to them as the reference knows it: nothing is forgotten for not being run. */
+export function judgeCampaign(campaign, before) {
+  const now = inherit(campaign, before);
   const blocking = [];
   const block = (rule, list) => list.length && blocking.push({ rule, list });
   const sessions = sessionsOf(now);
-  if (sessions < QUALIFICATION_PASSES) block("passes", [`${sessions} complete and distinct of ${now.passes.length}`]);
+  if (sessions < QUALIFICATION_PASSES) block("passes", [`${sessions} complete and distinct of ${campaign.passes.length}`]);
   block("second-reading", unread(now));
-  block("scope", Object.entries(now.omitted ?? {}).filter(([u, prompts]) => before?.config.prompts[u] !== prompts).map(([u]) => `${u}: left out, and ${before ? "what it receives changed" : "there is no reference"}`));
+  // Its prompts, if it was read against the truth of this campaign.
+  const read = (u) => (before?.heldTo === now.heldTo ? before.config.prompts[u] : undefined);
+  const unheld = (u) => (!before ? "there is no reference" : read(u) ? "what it receives changed" : "no campaign read it against the current truth");
+  block("scope", Object.entries(now.omitted ?? {}).filter(([u, prompts]) => read(u) !== prompts).map(([u]) => `${u}: left out, and ${unheld(u)}`));
 
   const units = Object.keys(now.config.evidence.units);
   const mine = (record) => Object.fromEntries(Object.entries(record).filter(([u]) => units.includes(u)));
@@ -385,18 +404,29 @@ export function judgeCampaign(now, before) {
   return { blocking, notComparable, comparison };
 }
 
-/** The next reference: the campaign, and the units it left out as the previous one knew them. */
-function inherit(now, before) {
-  const left = Object.keys(now.omitted ?? {});
+/** A campaign, and the units it left out as the previous one knew them: what is judged, and the next
+ *  reference. Read against another truth, a unit keeps its mistakes and loses its prompts: the next
+ *  campaign cannot leave it out again before it was read. */
+function inherit(now, before, left = Object.keys(now.omitted ?? {})) {
   if (!left.length || !before) return now;
   const { prompts, evidence } = now.config;
   const pick = (record) => Object.fromEntries(Object.entries(record).filter(([u]) => left.includes(u)));
+  const theirs = (record) => Object.fromEntries(Object.entries(record).filter(([n]) => left.includes(unitOf(n))));
+  // An unjustified conformity counts in a pass cut short too.
+  const cut = before.passes.flatMap((p) => {
+    const unjustified = (p.unjustified ?? []).filter((n) => split(n)[0] === "unjustified-c" && left.includes(unitOf(n)));
+    return unjustified.length ? [{ ...p, unjustified }] : [];
+  });
   return {
     ...now,
-    config: { ...now.config, prompts: { ...pick(before.config.prompts), ...prompts }, evidence: { ...evidence, units: { ...pick(before.config.evidence.units), ...evidence.units } } },
-    mistakes: { ...Object.fromEntries(Object.entries(before.mistakes).filter(([n]) => left.includes(unitOf(n)))), ...now.mistakes },
+    config: { ...now.config, prompts: { ...(before.heldTo === now.heldTo ? pick(before.config.prompts) : {}), ...prompts }, evidence: { ...evidence, units: { ...pick(before.config.evidence.units), ...evidence.units } } },
+    passes: [...now.passes, ...cut],
+    mistakes: { ...theirs(before.mistakes), ...now.mistakes },
+    introducedByJudge: { ...theirs(before.introducedByJudge), ...now.introducedByJudge },
   };
 }
+/** The reference runs read again, and what they do not cover as it was known. */
+const readAgain = (again, before) => inherit(again, before, Object.keys(before.config.evidence.units).filter((u) => !again.config.evidence.units[u]));
 
 // ---- the record ----------------------------------------------------------------------------
 
@@ -474,9 +504,10 @@ export function assess(record, groups) {
       const again = e.campaign.reference;
       const moved = again && before && [...differences(before.config, again.config).map((d) => d.field), ...again.differences];
       if (again && (!before || ["engine.sha256", "standard.sha256", "skill.sha256"].some((f) => moved.includes(f)))) wrong("its reference runs are not of the last qualified engine");
-      const verdict = judgeCampaign(e.campaign, again ?? before);
+      const reference = again && before ? readAgain(again, before) : before;
+      const verdict = judgeCampaign(e.campaign, reference);
       if (standing(verdict) >= standing(state.verdict)) {
-        const campaign = inherit(e.campaign, before);
+        const campaign = inherit(e.campaign, reference);
         // A reason given once holds as long as the mistake does: one corrected takes its reason away.
         const reasons = own({ ...base()?.reasons, ...state.reasons }, Object.keys(campaign.mistakes));
         Object.assign(state, { verdict: withEarlier(verdict, state.verdict), campaign, reasons, trace: e.trace });

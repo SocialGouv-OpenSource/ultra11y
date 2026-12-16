@@ -10,9 +10,13 @@
 //    string, for Jira Server/DC or anyone who prefers wiki markup.
 //
 //  • JQL's `~` is a fuzzy, punctuation-stripping text match, so it can NEVER decide whether a
-//    ticket already exists. It is used only to narrow the candidate set (by a constant
-//    `ultra11y` label); the exact title comparison happens client-side in planPush, the same
-//    way it does for GitHub and GitLab.
+//    ticket already exists. It is used only to narrow the candidate set (the constant `ultra11y`
+//    label, or the word every title opens with: a project that refuses labels has tickets without
+//    them); the exact title comparison happens client-side in planPush, the same way it does for
+//    GitHub and GitLab.
+//
+// And its search has two addresses. Jira Cloud retired `/search` in 2025 (it answers 410) for
+// `/search/jql`, which Server and Data Center do not have (404): see `list`.
 import { HttpError, reasonFrom, requestJson } from "../http.js";
 import type { Severity } from "../../types.js";
 import type { CreateOutcome, ExistingTicket, ProviderCapabilities, Ticket, TicketProvider, TransportMode } from "../types.js";
@@ -21,6 +25,10 @@ const CAPABILITIES: ProviderCapabilities = { bodyLimit: 32767, labels: true };
 
 /** The constant label every ultra11y ticket carries, so JQL can bound the candidate set. */
 export const JIRA_SCOPE_LABEL = "ultra11y";
+/** The word of `[a11y]`, which opens every title (src/tickets/render.ts). */
+const TITLE_WORD = "a11y";
+/** Candidates read at most, the bound GitHub's listing has. */
+const MAX_LISTED = 1000;
 
 const PRIORITY: Record<Severity, string> = { bloquant: "Highest", majeur: "High", mineur: "Low" };
 
@@ -58,6 +66,18 @@ function resolve(opts: JiraOptions): Resolved {
   return { ...base, reason: "no Jira credentials — set JIRA_EMAIL + JIRA_API_TOKEN (Cloud) or JIRA_TOKEN (Server/DC)" };
 }
 
+interface Issue {
+  key?: string;
+  fields?: { summary?: string };
+}
+
+interface SearchPage {
+  issues?: Issue[];
+  total?: number;
+  isLast?: boolean;
+  nextPageToken?: string;
+}
+
 interface AdfNode {
   type: string;
   content?: AdfNode[];
@@ -83,18 +103,52 @@ export function createJiraProvider(opts: JiraOptions = {}): TicketProvider {
     ...(opts.sleep ? { sleep: opts.sleep } : {}),
   };
 
-  async function list(): Promise<ExistingTicket[]> {
-    const out: ExistingTicket[] = [];
-    const jql = `project = "${r.project}" AND labels = "${JIRA_SCOPE_LABEL}" ORDER BY created DESC`;
-    for (let startAt = 0; startAt < 500; startAt += 100) {
-      const url = `${r.url}/rest/api/2/search?jql=${encodeURIComponent(jql)}&fields=summary&maxResults=100&startAt=${startAt}`;
-      const { data } = await requestJson<{ issues?: Array<{ key?: string; fields?: { summary?: string } }> }>(url, { headers, ...http });
-      const issues = data.issues ?? [];
-      if (!issues.length) break;
-      for (const i of issues) if (i.fields?.summary) out.push({ title: i.fields.summary, ...(i.key ? { id: i.key, url: `${r.url}/browse/${i.key}` } : {}) });
-      if (issues.length < 100) break;
+  const jql = `project = "${r.project}" AND (labels = "${JIRA_SCOPE_LABEL}" OR summary ~ "${TITLE_WORD}") ORDER BY created DESC`;
+
+  /** One page of a search, whichever address answers it. Without `fields`, the new one gives ids only. */
+  async function search(path: string, at: string): Promise<SearchPage & { issues: Issue[] }> {
+    const url = `${r.url}/rest/api/${path}?jql=${encodeURIComponent(jql)}&fields=summary&maxResults=100${at}`;
+    const { data } = await requestJson<SearchPage>(url, { headers, ...http });
+    if (!Array.isArray(data.issues)) throw new Error("Jira answered something else than a list of issues");
+    return { ...data, issues: data.issues };
+  }
+
+  /** Jira Cloud: the next page is a token, and there is no total. */
+  async function searchByToken(): Promise<Issue[]> {
+    const out: Issue[] = [];
+    const seen = new Set<string>();
+    // A page may be empty and not the last: it counts for one, so that this always ends.
+    for (let read = 0, at = ""; read < MAX_LISTED; ) {
+      const { issues, isLast, nextPageToken } = await search(`${r.apiVersion}/search/jql`, at);
+      out.push(...issues);
+      read += issues.length || 1;
+      if (isLast || !nextPageToken) break;
+      if (seen.has(nextPageToken)) throw new Error("Jira gave the same page of its search twice");
+      seen.add(nextPageToken);
+      at = `&nextPageToken=${encodeURIComponent(nextPageToken)}`;
     }
     return out;
+  }
+
+  /** Jira Server and Data Center, whose API has no version 3. */
+  async function searchByOffset(): Promise<Issue[]> {
+    const out: Issue[] = [];
+    while (out.length < MAX_LISTED) {
+      const { issues, total } = await search("2/search", `&startAt=${out.length}`);
+      out.push(...issues);
+      // A server may answer shorter pages than it was asked: `total` says whether there are more.
+      if (!issues.length || (total === undefined ? issues.length < 100 : out.length >= total)) break;
+    }
+    return out;
+  }
+
+  /** The new search, or the old one where the new one is not there. Any other failure is one. */
+  async function list(): Promise<ExistingTicket[]> {
+    const issues = await searchByToken().catch((e: unknown) => {
+      if (e instanceof HttpError && (e.status === 404 || e.status === 410)) return searchByOffset();
+      throw e;
+    });
+    return issues.flatMap((i) => (i.fields?.summary ? [{ title: i.fields.summary, ...(i.key ? { id: i.key, url: `${r.url}/browse/${i.key}` } : {}) }] : []));
   }
 
   function fields(t: Ticket, opt: { priority: boolean; labels: boolean }): Record<string, unknown> {
@@ -140,13 +194,7 @@ export function createJiraProvider(opts: JiraOptions = {}): TicketProvider {
     capabilities: CAPABILITIES,
     available: () => r.reason === undefined,
     unavailableReason: () => r.reason,
-    list: async () => {
-      try {
-        return await list();
-      } catch {
-        return [];
-      }
-    },
+    list,
     create,
   };
 }
