@@ -172,7 +172,8 @@ export function readAnswer(stdout: string): {
   usage: { input: number; output: number } | "not exposed";
   answers?: (Verdict | JudgedEntry)[];
 };
-export function harnessJudge(opts: { command: string[]; timeoutMs: number }): Judge;
+export function harnessJudge(o: { command: string[]; timeoutMs: number }): (call: Pick<Parameters<Judge>[0], "prompt" | "root"> & { env: NodeJS.ProcessEnv }) => ReturnType<Judge>;
+export function harnessJudge(o: { command: string[]; timeoutMs: number }): (call: Pick<Parameters<Judge>[0], "prompt" | "root"> & { env: NodeJS.ProcessEnv }) => ReturnType<Judge>;
 export function replayJudge(frozen: Pick<FrozenAnswers, "answers">): Judge;
 export function planRun(opts?: { ref?: Reference; units?: string[] }): Record<string, Plan>;
 export function estimateCost(opts: {
