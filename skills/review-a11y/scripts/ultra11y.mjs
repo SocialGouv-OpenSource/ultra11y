@@ -26407,6 +26407,37 @@ var MSG_CATALOG = {
       en: () => `Check on the displayed page that this content can still be read.`
     }
   },
+  // The control with the focus, compared with itself at rest (src/probes.ts FOCUS_PAINT).
+  "dyn-focus-no-indicator": {
+    message: {
+      fr: (p2) => `Le focus clavier ne produit aucun changement visible (outline/box-shadow/bordure/fond) \u2014 focus non visible. Arr\xEAt de Tab n\xB0 ${p2.stop}, dessin\xE9 de la m\xEAme fa\xE7on avant et pendant le focus${p2.look ? ` : ${p2.look}` : ""}, sans rien de plus sur ses voisins ni sur ce qui le contient.`,
+      en: (p2) => `Keyboard focus produces no visible change (outline/box-shadow/border/background): the focus cannot be seen. Tab stop ${p2.stop}, drawn the same way before and under focus${p2.look ? `: ${p2.look}` : ""}, with nothing more on its neighbours or on what holds it.`
+    },
+    remediation: {
+      fr: () => `Laissez l'outline du navigateur, ou dessinez un indicateur au focus (:focus-visible) d'un contraste d'au moins 3:1.`,
+      en: () => `Keep the outline of the browser, or draw an indicator on focus (:focus-visible) with a contrast of at least 3:1.`
+    }
+  },
+  "dyn-focus-clipped": {
+    message: {
+      fr: (p2) => `Arr\xEAt de Tab n\xB0 ${p2.stop} : l'indicateur de focus est dessin\xE9 autour du contr\xF4le, et ${p2.by}, qui a la m\xEAme taille, semble le couper des quatre c\xF4t\xE9s.`,
+      en: (p2) => `Tab stop ${p2.stop}: the focus indicator is drawn around the control, and ${p2.by}, of the same size, seems to cut it on all four sides.`
+    },
+    remediation: {
+      fr: () => `V\xE9rifiez sur la page affich\xE9e que l'indicateur de focus se voit ; sinon, dessinez-le \xE0 l'int\xE9rieur (outline-offset n\xE9gatif).`,
+      en: () => `Check on the displayed page that the focus indicator can be seen; if not, draw it inside (a negative outline-offset).`
+    }
+  },
+  "dyn-focus-unseen": {
+    message: {
+      fr: (p2) => `Arr\xEAt de Tab n\xB0 ${p2.stop} : rien n'affiche cet \xE9l\xE9ment pendant qu'il a le focus, son indicateur n'a donc pas pu \xEAtre jug\xE9 (l'ordre de tabulation est en cause, pas le style du focus).`,
+      en: (p2) => `Tab stop ${p2.stop}: nothing shows this element while it has the focus, so its indicator could not be judged (the focus order is at fault, not the focus style).`
+    },
+    remediation: {
+      fr: () => `Retirez cet \xE9l\xE9ment de la tabulation tant qu'il n'est pas affich\xE9, ou affichez-le quand il prend le focus.`,
+      en: () => `Take this element out of the tab order while it is not shown, or show it when it takes the focus.`
+    }
+  },
   // Where Tab stopped while nothing showed it (src/probes.ts FOCUS_STOP_PROBE).
   "dyn-focus-hidden": {
     message: {
@@ -26619,7 +26650,7 @@ const __vis = (e) => {
   if (s.clipPath && (s.clipPath.indexOf('inset(100%') >= 0 || s.clipPath.indexOf('inset(50%') >= 0)) return false;
   return true;
 };
-const __html = (e) => (e.outerHTML || '').slice(0, 160);
+const __html = (e) => (e.outerHTML || '').replace(/ data-u11y-[\\w-]+="[^"]*"/g, '').slice(0, 160);
 // The open dialog around an element that says it is modal, shadow roots crossed. Focus held in
 // there is the dialog doing its job.
 const __modal = (e) => {
@@ -27180,9 +27211,61 @@ var TEXT_SPACING_PROBE = `(async () => { ${PRELUDE} ${STRESS_LIB}
     window.scrollTo({ left: sx, top: sy, behavior: 'instant' });
   }
 })()`;
+var FOCUS_PAINT = `
+const __unseen = (c) => !c || c === 'transparent' || /^rgba\\(.*, 0\\)$/.test(c);
+const __paint = (e, pseudo) => {
+  const s = getComputedStyle(e, pseudo);
+  if (pseudo && (!s.content || s.content === 'none' || s.content === 'normal')) return '';
+  if (s.animationName && s.animationName !== 'none') return 'animated';
+  const ring = s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0 && (s.outlineStyle === 'auto' || !__unseen(s.outlineColor));
+  const shadow = s.boxShadow !== 'none' && !/^rgba\\([^)]*, 0\\)[^,]*$/.test(s.boxShadow);
+  const border = (side) => (parseFloat(s['border' + side + 'Width']) > 0 && !/^(none|hidden)$/.test(s['border' + side + 'Style']) && !__unseen(s['border' + side + 'Color']) ? s['border' + side + 'Width'] + ' ' + s['border' + side + 'Style'] + ' ' + s['border' + side + 'Color'] : 'none');
+  return ['outline: ' + (ring ? s.outlineWidth + ' ' + s.outlineStyle + ' ' + s.outlineColor + ' ' + s.outlineOffset : 'none'), 'box-shadow: ' + (shadow ? s.boxShadow : 'none'),
+    'border: ' + ['Top', 'Right', 'Bottom', 'Left'].map(border).filter((b, i, all) => all.indexOf(b) === i).join(' / '), 'background: ' + (__unseen(s.backgroundColor) ? 'none' : s.backgroundColor) + (s.backgroundImage === 'none' ? '' : ' ' + [s.backgroundImage, s.backgroundSize, s.backgroundPosition].join(' ')),
+    'color: ' + s.color, 'text-decoration: ' + (s.textDecorationLine === 'none' ? 'none' : s.textDecorationLine + ' ' + s.textDecorationStyle + ' ' + s.textDecorationThickness + ' ' + s.textDecorationColor),
+    'font: ' + s.fontWeight + ' ' + s.fontSize, 'text-shadow: ' + s.textShadow, 'transform: ' + s.transform, 'opacity: ' + s.opacity, 'filter: ' + s.filter, 'fill: ' + s.fill + ' ' + s.stroke].join('; ');
+};
+const __drawn = (e) => {
+  const all = (x) => (x ? [__paint(x, null), __paint(x, '::before'), __paint(x, '::after')].join(' # ') : '');
+  // The ring of a checkbox hidden behind its label is drawn where nobody sees it.
+  const near = (x) => (x && __vis(x) ? all(x) : '');
+  // Its own size as well, and that of its generated boxes: a field that widens, a line that grows
+  // under a link. Nobody else's: theirs follows whatever the page does. Nor the size of what holds a
+  // picture, which may load while Tab goes by.
+  const box = e.getBoundingClientRect();
+  const grown = ['::before', '::after'].map((p) => { const s = getComputedStyle(e, p); return s.content === 'none' || s.animationName !== 'none' ? '' : s.width + ' ' + s.height; });
+  const size = getComputedStyle(e).animationName === 'none' && !e.querySelector('img,video,iframe') ? Math.round(box.width) + ' ' + Math.round(box.height) : '';
+  const out = { self: [all(e), size].concat(grown).join(' # '), next: near(e.nextElementSibling), previous: near(e.previousElementSibling), inside: e.localName !== 'label' && e.querySelector('a[href],button,input,select,textarea,[tabindex]') ? '' : Array.from(e.querySelectorAll('*')).slice(0, 12).map(near).join(' @ ') };
+  let up = e.parentElement;
+  for (let i = 1; i <= 4 && up && up !== document.body && up !== document.documentElement; i++, up = up.parentElement) out['up' + i] = all(up);
+  return out;
+};
+const __look = (e) => __paint(e, null).split('; ').slice(0, 4).map((p) => p.slice(0, 90)).join('; ');
+// The box that hides the whole of a ring drawn outside its control, or null.
+const __ringClipped = (e, rest, now) => {
+  const part = (v, i) => v.split(' # ')[0].split('; ')[i];
+  const rows = now.split(' # ')[0].split('; ').length;
+  for (let i = 1; i < rows; i++) if (i !== 1 && part(rest, i) !== part(now, i)) return null;
+  if (rest.split(' # ').slice(1).join() !== now.split(' # ').slice(1).join()) return null;
+  const s = getComputedStyle(e);
+  const ring = part(rest, 0) !== part(now, 0);
+  const shadow = part(rest, 1) !== part(now, 1);
+  if (shadow && (/inset/.test(s.boxShadow) || !/^rgba?\\([^)]*\\) 0px 0px /.test(s.boxShadow))) return null;
+  if (ring && parseFloat(s.outlineOffset) < 0) return null;
+  const r = e.getBoundingClientRect();
+  for (let n = e.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+    const c = getComputedStyle(n);
+    if (c.display === 'inline' || c.display === 'contents' || c.overflowX === 'visible' || c.overflowY === 'visible') continue;
+    const b = n.getBoundingClientRect();
+    const l = b.left + n.clientLeft, t = b.top + n.clientTop;
+    if (r.left - l < 0.5 && r.top - t < 0.5 && l + n.clientWidth - r.right < 0.5 && t + n.clientHeight - r.bottom < 0.5) return n;
+  }
+  return null;
+};
+`;
 function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFocusables) {
   const rootExpr = scope ? `document.querySelectorAll(${JSON.stringify(scope)})` : `[document.documentElement]`;
-  return `(async () => { ${PRELUDE} ${FRAMES}
+  return `(async () => { ${PRELUDE} ${FRAMES} ${FOCUS_PAINT}
   // FOCUSABLE MEANS FOCUSABLE, NOT "the six tags we thought of". This list decides which
   // elements get tagged, and since the walk may now license a conformity, an element missing
   // from it is not merely unmeasured -- it is silently cleared. A page whose only control is a
@@ -27215,16 +27298,7 @@ function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFocusables
   // the probe reports \xAB no visible change \xBB \u2014 a finding rather than a silent pass. That is the
   // safe direction: this tool would rather name something a human can dismiss than clear
   // something nobody will look at again.
-  // THE INDICATOR MAY NOT BE ON THE ELEMENT. RGAA 10.7.1 accepts \xAB un style du focus d\xE9fini par
-  // l'auteur [qui] est visible \xBB, and authors put it on the wrapper (:focus-within outlining a
-  // card), on the next sibling (input:focus + .label \u2014 the visually-hidden checkbox pattern), or
-  // in a property the first version did not read (transform, text-shadow, a side border). Each
-  // was a decisive \xAB focus not visible \xBB on a visible indicator. So the parent, the grandparent
-  // and the next sibling are compared too, and the property list is wider.
-  // (No backticks in this comment: it lives inside a template literal.)
-  const __style = (e, pseudo) => { const s = getComputedStyle(e, pseudo); if (s.animationName && s.animationName !== 'none') return 'animated'; return [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.borderTopWidth, s.borderBottomWidth, s.borderLeftWidth, s.borderRightWidth, s.backgroundColor, s.backgroundImage, s.color, s.textDecorationLine, s.textShadow, s.transform, s.opacity, s.filter].join('|'); };
-  const __ctx = (e) => [e.parentElement, e.parentElement && e.parentElement.parentElement, e.nextElementSibling].map((x) => (x ? __style(x, null) : '-')).join('~');
-  const snap = (e) => [__style(e, null), __style(e, '::before'), __style(e, '::after')].join('#') + '@' + __ctx(e);
+  // What counts as drawn, and where it is looked for: FOCUS_PAINT.
   // Visually-hidden radio/checkbox \u2192 measure its visible label/proxy, not the input.
   const proxyFor = (e) => {
     const type = (e.getAttribute('type') || '').toLowerCase();
@@ -27278,14 +27352,14 @@ function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFocusables
     e.setAttribute('data-u11y-f', key);
     proxy.setAttribute('data-u11y-fp', key);
     const focusedAtRest = !!stillHeld && (stillHeld === e || stillHeld === proxy || e.contains(stillHeld));
-    window.__u11yF[key] = { rest: snap(proxy), sel: __sel(proxy), html: __html(proxy), ...(focusedAtRest ? { focusedAtRest: true } : {}) };
+    window.__u11yF[key] = { rest: __drawn(proxy), sel: __sel(proxy), html: __html(proxy), ...(focusedAtRest ? { focusedAtRest: true } : {}) };
     n++;
   }
   if (blurred && document.activeElement !== held) { try { held.focus({ preventScroll: true }); } catch (_) {} }
   return { n: n, total: total };
 })()`;
 }
-var FOCUS_CHECK_PROBE = `(() => {
+var FOCUS_CHECK_PROBE = `(() => { ${PRELUDE} ${FOCUS_PAINT}
   const e = document.activeElement;
   // FOCUS LEFT THE DOCUMENT \u2014 the normal end of a tab ring, and nothing to measure.
   if (!e || e === document.body || e === document.documentElement) return null;
@@ -27302,22 +27376,21 @@ var FOCUS_CHECK_PROBE = `(() => {
   if (!key || !window.__u11yF || !window.__u11yF[key]) return { untagged: true, key: '', changed: true, selector: '', html: '' };
   const rec = window.__u11yF[key];
   const proxy = document.querySelector('[data-u11y-fp="' + key + '"]') || e;
-  // THE SAME THREE BOXES pass 1 snapshotted, in the same order. A design system that paints
-  // its control in label::before -- DSFR, GOV.UK, USWDS, Bootstrap -- puts the focus ring
-  // there too, and reading only the element would report every one of them as unfocusable.
-  // (No backticks in this comment: it lives inside a template literal.)
-  // Same three boxes, same animation exclusion as pass 1 -- an animating box contributes a
-  // constant on both sides, so it can never fabricate a difference (nor hide a real one).
-  const sty = (el, pseudo) => { const s = getComputedStyle(el, pseudo); if (s.animationName && s.animationName !== 'none') return 'animated'; return [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.borderTopWidth, s.borderBottomWidth, s.borderLeftWidth, s.borderRightWidth, s.backgroundColor, s.backgroundImage, s.color, s.textDecorationLine, s.textShadow, s.transform, s.opacity, s.filter].join('|'); };
-  const st = (pseudo) => sty(proxy, pseudo);
-  const ctx = [proxy.parentElement, proxy.parentElement && proxy.parentElement.parentElement, proxy.nextElementSibling].map((x) => (x ? sty(x, null) : '-')).join('~');
-  const now = [st(null), st('::before'), st('::after')].join('#') + '@' + ctx;
+  // The ring of the control Tab just left may still be fading out beside this one, and its own may
+  // not be drawn yet: neither is the state to compare.
+  try { for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish(); } catch (_) {}
+  const now = __drawn(proxy);
+  const changed = Object.keys(now).filter((k) => now[k] !== rec.rest[k]);
   // FOCUSED AT LOAD AND NEVER LET GO: the setup could not photograph this element unfocused
   // (the page pulled focus back, or the pass ran inside an opened dialog), so its \xAB rest \xBB is
   // its focused look and an unchanged read proves nothing. Unmeasured, never accused (#184).
   // (No backticks in this comment: it lives inside a template literal.)
-  if (rec.focusedAtRest && now === rec.rest) return { key: key, changed: true, unmeasured: true, selector: rec.sel, html: rec.html };
-  return { key: key, changed: now !== rec.rest, selector: rec.sel, html: rec.html };
+  if (rec.focusedAtRest && !changed.length) return { key: key, changed: true, unmeasured: true, selector: rec.sel, html: rec.html };
+  const out = { key: key, changed: changed.length > 0, selector: rec.sel, html: rec.html };
+  if (!out.changed) out.look = __look(proxy);
+  // A ring drawn outside a box that fills what clips it is in the styles and nowhere on the screen.
+  else if (changed.every((k) => k === 'self') && __ringClipped(proxy, rec.rest.self, now.self)) out.clippedBy = __sel(__ringClipped(proxy, rec.rest.self, now.self));
+  return out;
 })()`;
 var FOCUS_OBSCURED_PROBE = `(() => { ${PRELUDE}
   const e = document.activeElement;
@@ -27467,18 +27540,19 @@ function readSetup(raw, limits) {
   if (typeof raw === "number") return { count: raw, capped: raw >= limits.maxFocusables };
   const o = raw ?? {};
   const count = o.n ?? 0;
-  return { count, capped: (o.total ?? count) > count };
+  return { count, capped: (o.total ?? count) > count, ...o.total !== void 0 ? { total: o.total } : {} };
 }
-function cappedRing(capped, limits) {
-  return capped ? `the setup pass stopped tagging at ${limits.maxFocusables} focusable elements (probes.maxFocusables), so everything past that was never focused and never measured` : void 0;
+function cappedRing(capped, limits, total) {
+  return capped ? `the setup pass stopped tagging at ${limits.maxFocusables} focusable elements (probes.maxFocusables)${total ? ` of the ${total} this page shows` : ""}, so everything past that was never focused and never measured` : void 0;
 }
-async function probeFocusVisible(page, scope = "", limits = PROBE_DEFAULTS, deadline) {
-  return (await probeFocusRing(page, scope, limits, deadline)).visible;
+async function probeFocusVisible(page, scope = "", limits = PROBE_DEFAULTS, deadline, lang = "fr") {
+  return (await probeFocusRing(page, scope, limits, deadline, lang)).visible;
 }
-async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadline) {
-  const { count, capped } = readSetup(await page.evaluate(focusSetupExpr(scope, limits.maxFocusables)), limits);
-  if (!count) return { visible: [], obscured: [], tabStops: [], complete: true };
+async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadline, lang = "fr") {
+  const { count, capped, total } = readSetup(await page.evaluate(focusSetupExpr(scope, limits.maxFocusables)), limits);
+  if (!count) return { visible: [], obscured: [], unsure: [], tabStops: [], complete: true };
   const hits = [];
+  const unsure = [];
   const obscured = [];
   const tabStops = /* @__PURE__ */ new Map();
   const seen = /* @__PURE__ */ new Set();
@@ -27495,9 +27569,11 @@ async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadlin
     await page.keyboard.press("Tab");
     const r2 = await page.evaluate(FOCUS_CHECK_PROBE);
     if (!r2 || r2.devTools) continue;
+    let hidden = false;
     if (!deadline?.out()) {
       const { id, ...stop } = await page.evaluate(FOCUS_STOP_PROBE).catch(() => null) ?? {};
       if (typeof id === "number" && stop.selector) tabStops.set(id, stop);
+      hidden = stop.shown === "no";
     }
     if (r2.untagged) {
       untagged++;
@@ -27511,13 +27587,14 @@ async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadlin
     seen.add(r2.key);
     prevKey = r2.key;
     if (r2.unmeasured) unmeasured++;
-    if (!r2.changed) {
-      hits.push({
-        selector: r2.selector,
-        html: r2.html,
-        detail: "Le focus clavier ne produit aucun changement visible (outline/box-shadow/bordure/fond) \u2014 focus non visible."
-      });
-    }
+    const { selector, html } = r2;
+    const say2 = (id, params) => {
+      const msg = { id, params: { ...params, stop: seen.size } };
+      return { selector, html, detail: resolveMessage({ message: "", msg }, lang), msg };
+    };
+    if (hidden) unsure.push({ sc: "2.4.7", ...say2("dyn-focus-unseen", {}) });
+    else if (!r2.changed) hits.push(say2("dyn-focus-no-indicator", { look: r2.look ?? "" }));
+    else if (r2.clippedBy) unsure.push({ sc: "2.4.7", ...say2("dyn-focus-clipped", { by: r2.clippedBy }) });
     if (obscured.length < 20 && !deadline?.out()) {
       const o = await page.evaluate(FOCUS_OBSCURED_PROBE);
       if (o) {
@@ -27534,8 +27611,8 @@ async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadlin
     }
   }
   if (cutShort && seen.size >= count) cutShort = void 0;
-  const why = cappedRing(capped, limits) ?? cutShort ?? (untagged > 0 ? `Tab crossed ${untagged} element(s) the tagging pass never matched \u2014 a control focusable in the browser but not by this selector (a skip link revealed on focus, a widget moving focus into an untagged node). They were never compared, so this page is not cleared` : unmeasured > 0 ? `${unmeasured} element(s) held focus from page load and could not be photographed unfocused (the page pulled focus straight back), so their focus indicator was never compared and this page is not cleared` : void 0);
-  return { visible: hits, obscured, tabStops: [...tabStops.values()], complete: !why, ...why ? { why } : {} };
+  const why = cappedRing(capped, limits, total) ?? cutShort ?? (untagged > 0 ? `Tab crossed ${untagged} element(s) the tagging pass never matched \u2014 a control focusable in the browser but not by this selector (a skip link revealed on focus, a widget moving focus into an untagged node). They were never compared, so this page is not cleared` : unmeasured > 0 ? `${unmeasured} element(s) held focus from page load and could not be photographed unfocused (the page pulled focus straight back), so their focus indicator was never compared and this page is not cleared` : void 0);
+  return { visible: hits, obscured, unsure, tabStops: [...tabStops.values()], complete: !why, ...why ? { why } : {} };
 }
 var NATIVE_SEGMENT_STOPS = {
   date: 5,
@@ -27898,10 +27975,11 @@ async function runLiveProbes(page, opts = {}) {
     }
   }
   if ((want("2.4.7") || want("2.4.11")) && canType) {
-    const r2 = await bounded("2.4.7", () => probeFocusRing(page, "", limits, deadline));
+    const r2 = await bounded("2.4.7", () => probeFocusRing(page, "", limits, deadline, opts.lang));
     if (r2) {
       out.focusVisible = r2.visible;
       out.focusObscured = r2.obscured;
+      if (r2.unsure.length) out.unsure = [...out.unsure ?? [], ...r2.unsure];
       if (r2.tabStops.length) out.tabStops = r2.tabStops;
       for (const sc of ["2.4.7", "2.4.11"]) {
         if (!want(sc)) continue;
@@ -29272,7 +29350,8 @@ function scForAxe(ruleId, tags, html) {
 var STRESS_RULES = {
   "1.4.4": "dyn-reflow-zoom",
   "1.4.10": "dyn-reflow",
-  "1.4.12": "dyn-text-spacing"
+  "1.4.12": "dyn-text-spacing",
+  "2.4.7": "dyn-focus-visible"
 };
 
 // src/buttons.ts
@@ -73584,12 +73663,12 @@ var CLOSE_DIALOGS_STEP = `(() => {
   }
   return true;
 })()`;
-async function probeDialogs(page) {
+async function probeDialogs(page, lang) {
   const keys = await page.evaluate(OPEN_DIALOGS_STEP).catch(() => []);
   if (!Array.isArray(keys) || keys.length === 0) return [];
   const hits = [];
   for (const key2 of keys) {
-    const scoped = await probeFocusVisible(page, `[data-u11y-dialog="${key2}"]`).catch(() => []);
+    const scoped = await probeFocusVisible(page, `[data-u11y-dialog="${key2}"]`, void 0, void 0, lang).catch(() => []);
     hits.push(...scoped);
     if (hits.length >= 12) break;
   }
@@ -73665,9 +73744,10 @@ async function runOnPage(browser, axe, target, isFile, opts) {
         return fallback;
       }
     };
-    const focusRing = await probeFocusRing(page).catch((e) => ({
+    const focusRing = await probeFocusRing(page, "", void 0, void 0, opts.lang).catch((e) => ({
       visible: empty2,
       obscured: empty2,
+      unsure: [],
       tabStops: [],
       complete: false,
       why: String(e?.message ?? e).slice(0, 160)
@@ -73754,11 +73834,11 @@ async function runOnPage(browser, axe, target, isFile, opts) {
     }) : empty2;
     await page.evaluate(REMOVE_TEXT_SPACING_STEP).catch(() => {
     });
-    const unsure = [...zoomed.unsure, ...narrowed.unsure, ...spaced.unsure];
+    const unsure = [...focusRing.unsure, ...zoomed.unsure, ...narrowed.unsure, ...spaced.unsure];
     if (opts.interact) await page.evaluate(RESTORE_INPUTS_STEP).catch(() => {
     });
     withdrawUnfilled();
-    const dialogFocus = opts.interact ? await probeDialogs(page).catch(() => empty2) : [];
+    const dialogFocus = opts.interact ? await probeDialogs(page, l).catch(() => empty2) : [];
     const liveWalk = opts.interact ? await probeLiveRegion(page, l, opts.allowClicks).catch((e) => ({
       hits: empty2,
       complete: false,
@@ -81274,6 +81354,16 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
       const m = __modal(deep()); const t = document.querySelector('[data-u11y-jt]');
       return { stops: m ? __stops(m).length : 0, owns: !!(m && t && within(m, t) && !t.matches(COMPOSITE)) };
     },
+    // The group the target belongs to, when Tab stops on one member and the arrows do the rest: is
+    // the focus on a member, and is it a kind every arrow key moves through?
+    group() {
+      const t = document.querySelector('[data-u11y-jt]'); const a = deep();
+      if (!t || !t.matches(COMPOSITE)) return null;
+      const native = t.matches('input[type=radio]');
+      const of = native ? t.form || document : t.closest('[role=radiogroup],[role=tablist],[role=listbox],[role=menu],[role=menubar]');
+      const member = !!(a && a !== t && of && of.contains(a) && (native ? a.matches('input[type=radio]') && t.name && a.name === t.name : a.matches(COMPOSITE)));
+      return { member: member, sure: native || t.matches('[role=radio],[role=tab]') };
+    },
     // The dialogs open now; and where the focus is with regard to one of them.
     dialogs() { return openDialogs().map((d) => describe(d)); },
     inDialog(k) {
@@ -81476,6 +81566,29 @@ async function walk3(page, key2, max, leave) {
   }
   return { reached: false, seq, stuck: false, cycleFrom: -1, exhausted: true, left: false };
 }
+async function reachInGroup(page, round) {
+  const at = async () => await page.evaluate("window.__u11yJ.group()");
+  const seq = [];
+  let here = await at();
+  if (!here) return void 0;
+  for (let i = 0; here && !here.member && i <= round; i++) {
+    await page.keyboard.press("Tab");
+    here = await at();
+  }
+  if (!here?.member) return void 0;
+  for (const key2 of ["ArrowDown", "ArrowRight"]) {
+    const seen = /* @__PURE__ */ new Set([(await active(page)).key]);
+    for (let i = 0; i < MAX_TABS; i++) {
+      await page.keyboard.press(key2);
+      const a2 = await active(page);
+      seq.push(a2);
+      if (a2.onTarget) return { kind: "focus", seq };
+      if (a2.body || seen.has(a2.key)) break;
+      seen.add(a2.key);
+    }
+  }
+  return { kind: here.sure ? "unreachable" : "group", seq };
+}
 async function reachByKeyboard(page) {
   const start = await active(page);
   const labels = (seq) => {
@@ -81489,6 +81602,8 @@ async function reachByKeyboard(page) {
   const fwd = await walk3(page, "Tab", max);
   if (fwd.reached) return { kind: "focus", focus: labels(fwd.seq) };
   if (fwd.exhausted) return { kind: "bound", focus: labels(fwd.seq) };
+  const arrows = await reachInGroup(page, fwd.seq.length);
+  if (arrows) return { kind: arrows.kind, focus: labels([...fwd.seq, ...arrows.seq]), tabs: fwd.seq.length };
   const loop = fwd.seq.slice(fwd.cycleFrom);
   const loopKeys = new Set(loop.filter((a2) => !a2.body).map((a2) => a2.key));
   const confined = !loop.some((a2) => a2.body) && loopKeys.size < total;
@@ -81979,6 +82094,8 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
                   html: el.html,
                   detail: say("journey-keyboard-unreachable", { control: targetLabel(def.target), tabs: k.tabs, step: rec.label }, opts.lang)
                 });
+              } else if (k.kind === "group") {
+                rec.note = [rec.note, "Tab reaches the group of the control, whose arrow keys did not move the focus to it; performed with the pointer"].filter(Boolean).join(" \u2014 ");
               } else if (k.kind === "confined") {
                 rec.note = [rec.note, "focus is confined to the open modal dialog; performed with the pointer"].filter(Boolean).join(" \u2014 ");
               } else {

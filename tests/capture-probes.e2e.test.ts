@@ -15,7 +15,7 @@ import { SUBJECTS } from "../src/adjudicate-subjects.js";
 import { COLLECT_SNAPSHOT, ELEMENT_WALK } from "../src/collector.js";
 import { probeMedia } from "../src/media.js";
 import { parseSource } from "../src/parse/source.js";
-import { probeKeyboardTrapRing } from "../src/probes.js";
+import { probeKeyboardTrapRing, runLiveProbes } from "../src/probes.js";
 import { announce, captureAxTree } from "../src/screen-reader.js";
 import type { BoxEntry, RenderSignals, StyleEntry } from "../src/types.js";
 
@@ -189,5 +189,92 @@ describe("an open dialog", () => {
       );
     expect(await held('<button type="button">Fermer</button>')).toEqual({ hits: [], complete: true });
     expect((await held('<button type="button">Fermer</button><button type="button">Suite</button>')).hits).toHaveLength(1);
+  });
+});
+
+// #260 — the Tab key goes round the page, and each control is compared with itself at rest.
+describe("the focus the keyboard gives (#260)", () => {
+  const CSS = `<style>
+    .rien { outline: none } .nul { outline-width: 0 }
+    .fond { outline: none } .fond:focus-visible { background: #036; color: #fff }
+    .carte { padding: 4px } .carte button { outline: none } .carte:focus-within { outline: 3px solid #036 }
+    .avant { outline: none; position: relative } .avant:focus::before { content: ''; position: absolute; inset: -4px; border: 2px solid #036 }
+    .image { outline: none } .image:focus img { outline: 3px solid #036 }
+    .trait { position: relative; outline: none } .trait::after { content: ''; position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: #036 } .trait:focus::after { width: 100% }
+    .large { outline: none; width: 80px } .large:focus { width: 200px }
+    .lent { outline: 3px solid transparent; transition: outline-color 2s } .lent:focus { outline-color: #036 }
+    .cadre { overflow: hidden; width: 120px; height: 40px } .cadre button { display: block; width: 100%; height: 100%; border: 0; background: #eee }
+  </style>`;
+  const IMG = `<img alt="Accueil" width="20" height="20" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">`;
+  const walk = (body: string, opts: { click?: string; maxFocusables?: number } = {}) =>
+    onPage(page(body, CSS), async (p) => {
+      if (opts.click) await (p as { click: (s: string) => Promise<void> }).click(opts.click);
+      return runLiveProbes(p, { only: ["2.4.7"], lang: "en", ...(opts.maxFocusables ? { limits: { maxFocusables: opts.maxFocusables } } : {}) });
+    });
+  const at = (hits: { selector: string }[] | undefined) => (hits ?? []).map((h) => h.selector);
+
+  it("finds the buttons drawn the same with and without the focus, and says at which stop and how they look", async () => {
+    if (!browser) return;
+    const r = await walk(`<button id="a" class="rien">Un</button><p></p><button id="b" class="nul">Deux</button><p></p><button id="c">Trois</button>`);
+    expect(at(r.focusVisible)).toEqual(["button#a", "button#b"]);
+    expect(r.focusVisible[1]!.detail).toMatch(/no visible change.*Tab stop 2.*outline: none; box-shadow: none; border: 2px outset/);
+    expect(r.focusVisible[1]!.html).not.toContain("data-u11y");
+    expect(r.probed).toEqual(["2.4.7"]);
+  });
+
+  it("accepts an indicator wherever the author draws it, and the browser's own", async () => {
+    if (!browser) return;
+    const r =
+      await walk(`<input autofocus aria-label="Nom"><button>Natif</button><button class="fond">Fond</button><div class="carte"><button>Parent</button></div>
+      <button class="avant">Pseudo</button><a class="image" href="/">${IMG}</a><button class="lent">Lent</button><p><a class="trait" href="/t">Trait</a></p><input class="large" aria-label="Large">`);
+    expect([at(r.focusVisible), r.unsure ?? [], r.probed]).toEqual([[], [], ["2.4.7"]]);
+  });
+
+  it("looks for the ring of a hidden checkbox on what stands for it, never on the checkbox itself", async () => {
+    if (!browser) return;
+    const hidden = `style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"`;
+    const css = `<style>.case:focus + span { outline: 3px solid #036 }</style>`;
+    const r = await walk(`${css}<label id="a"><input type="checkbox" class="case" ${hidden}><span>Dessinée</span></label><p></p>
+      <label id="b"><input type="checkbox" ${hidden}><span>Sans rien</span></label><p></p>
+      <p><input type="checkbox" id="c" ${hidden}><label id="d" for="c">Sans rien</label></p>`);
+    expect(at(r.focusVisible)).toEqual(["label#b", "label#d"]);
+  });
+
+  it("does not take the ring the previous control is losing for the one of this control", async () => {
+    if (!browser) return;
+    const r = await walk(`<div><button class="lent">Un</button><button id="b" class="rien">Deux</button></div>`);
+    expect(at(r.focusVisible)).toEqual(["button#b"]);
+  });
+
+  it("tells a ring that something cuts, and an element nothing shows, from a missing indicator", async () => {
+    if (!browser) return;
+    const r = await walk(
+      `<div class="cadre"><button id="a">Cadre</button></div><div style="overflow:clip;width:200px;height:30px;position:relative"><a id="b" class="rien" href="/b" style="position:absolute;left:400px">Hors de vue</a></div>`,
+    );
+    expect(at(r.focusVisible)).toEqual([]);
+    expect(r.unsure).toMatchObject([
+      { sc: "2.4.7", selector: "button#a", detail: expect.stringMatching(/div\.cadre.*cut it on all four sides/) },
+      { sc: "2.4.7", selector: "a#b", detail: expect.stringMatching(/nothing shows this element/) },
+    ]);
+  });
+
+  it("measures the controls of the opened window and of a carousel, in the order Tab takes", async () => {
+    if (!browser) return;
+    const modal = await walk(
+      `<button id="open" onclick="m.showModal()">Ouvrir</button><dialog id="m"><button id="x" class="rien">Valider</button><button>Fermer</button></dialog>`,
+      { click: "#open" },
+    );
+    expect(at(modal.focusVisible)).toEqual(["button#x"]);
+    const slides = await walk(
+      `<section aria-roledescription="carousel" aria-label="Actualités"><button id="p">Précédente</button><button id="n" class="rien">Suivante</button><a id="l" class="rien" href="/1">${IMG}</a></section>`,
+    );
+    expect(slides.focusVisible.map((h) => `${h.msg!.params.stop} ${h.selector}`)).toEqual(["2 button#n", "3 a#l"]);
+  });
+
+  it("stopped early, speaks for what it crossed and clears nothing", async () => {
+    if (!browser) return;
+    const r = await walk(`<button>Un</button><button>Deux</button><button class="rien">Trois</button>`, { maxFocusables: 2 });
+    expect([at(r.focusVisible), r.probed]).toEqual([[], []]);
+    expect(r.skipped).toMatchObject([{ sc: "2.4.7", why: expect.stringMatching(/at 2 focusable elements.*of the 3 this page shows/) }]);
   });
 });

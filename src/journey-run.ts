@@ -460,6 +460,16 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       const m = __modal(deep()); const t = document.querySelector('[data-u11y-jt]');
       return { stops: m ? __stops(m).length : 0, owns: !!(m && t && within(m, t) && !t.matches(COMPOSITE)) };
     },
+    // The group the target belongs to, when Tab stops on one member and the arrows do the rest: is
+    // the focus on a member, and is it a kind every arrow key moves through?
+    group() {
+      const t = document.querySelector('[data-u11y-jt]'); const a = deep();
+      if (!t || !t.matches(COMPOSITE)) return null;
+      const native = t.matches('input[type=radio]');
+      const of = native ? t.form || document : t.closest('[role=radiogroup],[role=tablist],[role=listbox],[role=menu],[role=menubar]');
+      const member = !!(a && a !== t && of && of.contains(a) && (native ? a.matches('input[type=radio]') && t.name && a.name === t.name : a.matches(COMPOSITE)));
+      return { member: member, sure: native || t.matches('[role=radio],[role=tab]') };
+    },
     // The dialogs open now; and where the focus is with regard to one of them.
     dialogs() { return openDialogs().map((d) => describe(d)); },
     inDialog(k) {
@@ -713,7 +723,35 @@ type KeyboardOutcome =
   | { kind: "focus"; focus: string[] }
   | { kind: "unreachable"; focus: string[]; tabs: number }
   | { kind: "trap"; focus: string[]; region: { selector: string; html: string; label: string }; count: number; total: number }
-  | { kind: "confined" | "bound"; focus: string[] };
+  | { kind: "confined" | "bound" | "group"; focus: string[] };
+
+/** Tab stops once on a group of radio buttons, of tabs, of menu items; the arrow keys go through the
+ *  rest (#260). Undefined when Tab never stops on the target's group: there is nothing to enter. */
+async function reachInGroup(page: Any, round: number): Promise<{ kind: "focus" | "unreachable" | "group"; seq: Active[] } | undefined> {
+  type Group = { member: boolean; sure: boolean } | null;
+  const at = async (): Promise<Group> => (await page.evaluate("window.__u11yJ.group()")) as Group;
+  const seq: Active[] = [];
+  let here = await at();
+  if (!here) return undefined;
+  for (let i = 0; here && !here.member && i <= round; i++) {
+    await page.keyboard.press("Tab");
+    here = await at();
+  }
+  if (!here?.member) return undefined;
+  for (const key of ["ArrowDown", "ArrowRight"]) {
+    const seen = new Set<number>([(await active(page)).key]);
+    for (let i = 0; i < MAX_TABS; i++) {
+      await page.keyboard.press(key);
+      const a = await active(page);
+      seq.push(a);
+      if (a.onTarget) return { kind: "focus", seq };
+      if (a.body || seen.has(a.key)) break;
+      seen.add(a.key);
+    }
+  }
+  // A menu or a list may move its own selection without moving the focus: nothing to accuse there.
+  return { kind: here.sure ? "unreachable" : "group", seq };
+}
 
 /** Move focus onto the tagged target with the keyboard alone, the way a user would. */
 async function reachByKeyboard(page: Any): Promise<KeyboardOutcome> {
@@ -729,6 +767,8 @@ async function reachByKeyboard(page: Any): Promise<KeyboardOutcome> {
   const fwd = await walk(page, "Tab", max);
   if (fwd.reached) return { kind: "focus", focus: labels(fwd.seq) };
   if (fwd.exhausted) return { kind: "bound", focus: labels(fwd.seq) };
+  const arrows = await reachInGroup(page, fwd.seq.length);
+  if (arrows) return { kind: arrows.kind, focus: labels([...fwd.seq, ...arrows.seq]), tabs: fwd.seq.length };
   const loop = fwd.seq.slice(fwd.cycleFrom);
   const loopKeys = new Set(loop.filter((a) => !a.body).map((a) => a.key));
   // A loop that passed through the page itself (focus left the document) or covered every
@@ -1407,6 +1447,10 @@ async function runOne(
                   html: el.html,
                   detail: say("journey-keyboard-unreachable", { control: targetLabel(def.target), tabs: k.tabs, step: rec.label }, opts.lang),
                 });
+              } else if (k.kind === "group") {
+                rec.note = [rec.note, "Tab reaches the group of the control, whose arrow keys did not move the focus to it; performed with the pointer"]
+                  .filter(Boolean)
+                  .join(" — ");
               } else if (k.kind === "confined") {
                 rec.note = [rec.note, "focus is confined to the open modal dialog; performed with the pointer"].filter(Boolean).join(" — ");
               } else {

@@ -121,7 +121,7 @@ Les constats fusionnés reçoivent un ruleId `dyn-<engine>`.
 
 | Sonde | CS | Méthode |
 |---|---|---|
-| visibilité du focus | 2.4.7 | Tabuler à travers les éléments focalisables ; signaler tout élément dont le style calculé (outline/box-shadow/border/background) ne change pas au focus |
+| visibilité du focus | 2.4.7 (RGAA 10.7) | Tabuler à travers les éléments focalisables ; signaler tout élément dessiné de la même façon avant et pendant le focus, avec le numéro de l’arrêt de Tab et le style mesuré. Un contour sans épaisseur ou transparent ne compte pas |
 | focus non masqué | 2.4.11 | Sur le MÊME parcours de l’anneau de tabulation : échantillonner une grille sur le composant qui a le focus et le signaler quand AUCUN de ses points n’est au premier plan, sous un élément ayant un ancêtre `fixed`/`sticky`. Uniquement **entièrement** masqué — un composant partiellement recouvert satisfait 2.4.11 (cela relève de 2.4.12, AAA) — et un composant sorti du viewport par défilement ne relève pas du tout de ce critère |
 | focus sur un contenu non affiché | 2.4.3 (RGAA 12.8.1) | Toujours sur ce parcours : l’élément qui a le focus est-il dessiné quelque part ? Signalé (`dyn-focus-hidden`) seulement si rien ne l’affiche **pendant** qu’il a le focus, avec la séquence de Tab et, quand elle se lit, la diapositive affichée à côté |
 | zoom à 200 % | 1.4.4 (RGAA 10.4) | Agrandir des deux façons du navigateur, chacune comparée à la page d’origine : le texte seul (taille de la racine à 200 %), puis la page entière (fenêtre deux fois plus petite, en pixels CSS). `dyn-reflow-zoom` : un texte, un contrôle ou la valeur d’un champ que le texte agrandi retire, avec ce que fait la page zoomée |
@@ -143,6 +143,13 @@ diapositive (`aria-roledescription="slide"`) jamais affichés ; une diapositive 
 pas être reconnue, ni le contenu d’un `iframe` mesuré. L’espacement laisse une image, `screen-spacing.png`, quand il retire
 quelque chose : `screen.png` et `screen-full.png` montrent la même page avant. Le changement de
 diapositive n’est pas rejoué sous l’espacement : chaque état du parcours est mesuré, commandes comprises.
+
+**L’indicateur de focus** est cherché sur l’élément (taille comprise), ses pseudo-éléments, son contenu (`a:focus img`), ses
+voisins directs et quatre ancêtres (`:focus-within`). Sont laissés à juger (`unsure`) : un contour qu’un cadre
+de même taille coupe des quatre côtés, et un élément que rien n’affiche pendant qu’il a le focus (l’ordre
+de tabulation est en cause, pas le style). Le contraste de l’indicateur n’est pas mesuré. Un parcours
+arrêté avant la fin dit combien de contrôles la page montre, et 2.4.7 reste ouvert ; de même tant qu’une
+boîte, un panneau ou une diapositive du DOM n’est montré par aucun état.
 
 **Le zoom à 200 %** n’est jamais déduit de la fenêtre de 320px. Le test 10.4.1 est respecté dès qu’**une**
 façon d’agrandir ne perd rien. La règle n’y est donc qu’un candidat : le constat dit si la page zoomée,

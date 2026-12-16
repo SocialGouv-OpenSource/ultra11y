@@ -1,4 +1,4 @@
-// #258, #259, #267 — what the audit makes of a page measured under a stress, browser-free: the losses the probe
+// #258, #259, #267, #260 — what the audit makes of a page measured under a stress, browser-free: the losses the probe
 // named, what it could not settle, and the dialog no state has opened.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -132,5 +132,36 @@ describe("a panel or a slide no captured state has shown (#259)", () => {
   it("is not settled by the slide of another carousel that has the same number", () => {
     page("home", slide("Une", true) + slide("Autre", false));
     expect(core(auditCaptures(root), "1.4.12").status).toBe("manual");
+  });
+});
+
+describe("the focus nobody can see (#260)", () => {
+  const msg = (id: string, extra: Record<string, string>) => ({ id, params: { stop: 4, ...extra } });
+
+  it("is one finding per control, with the stop of Tab and the look it keeps", () => {
+    const hit = { selector: "button#b", html: "<button>", detail: "", msg: msg("dyn-focus-no-indicator", { look: "outline: none; box-shadow: none" }) };
+    page("home", "<p>x</p>", { focusVisible: [hit] });
+    const a = auditCaptures(root);
+    const f = a.findings.find((x) => x.ruleId === "dyn-focus-visible")!;
+    expect(f).toMatchObject({ criteriaId: "2.4.7", selectorHint: "button#b" });
+    expect(resolveMessage(f, "fr")).toContain("Arrêt de Tab n° 4, dessiné de la même façon avant et pendant le focus : outline: none; box-shadow: none");
+    expect(derivePackResults(a, "rgaa").find((r) => r.id === "10.7")!.status).toBe("NC");
+  });
+
+  it("stays open over a ring something may cut, a walk stopped early and a dialog nobody opened", () => {
+    const at = { selector: "button#b", html: "<button>", detail: "" };
+    page("cut", "<p>x</p>", { unsure: [{ sc: "2.4.7", ...at, msg: msg("dyn-focus-clipped", { by: "div.cadre" }) }] });
+    page("capped", "<p>x</p>", { probed: ["1.4.4"], skipped: [{ sc: "2.4.7", why: "stopped at 2 of the 3 this page shows" }] });
+    page("closed", dialog(false));
+    page("whole", "<p>x</p>");
+    const a = auditCaptures(root);
+    expect(core(a, "2.4.7").status).toBe("manual");
+    expect(brief(a, "10.7")).toMatch(/TO BE JUDGED.*Tab stop 4: the focus indicator is drawn around the control, and div\.cadre/);
+    expect(["cut", "capped", "closed", "whole"].map((p) => asked(a, p, "10.7.1").sufficient)).toEqual([true, false, false, true]);
+  });
+
+  it("is settled when every control was crossed and drew something", () => {
+    page("whole", "<p>x</p>");
+    expect(core(auditCaptures(root), "2.4.7").status).toBe("C");
   });
 });

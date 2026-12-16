@@ -438,4 +438,5 @@ export const STRESS_RULES: Record<string, string> = {
   "1.4.4": "dyn-reflow-zoom",
   "1.4.10": "dyn-reflow",
   "1.4.12": "dyn-text-spacing",
+  "2.4.7": "dyn-focus-visible",
 };

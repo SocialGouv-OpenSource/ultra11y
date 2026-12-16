@@ -588,12 +588,12 @@ const CLOSE_DIALOGS_STEP = `(() => {
   return true;
 })()`;
 
-async function probeDialogs(page: Any): Promise<ProbeHit[]> {
+async function probeDialogs(page: Any, lang: Lang): Promise<ProbeHit[]> {
   const keys = (await page.evaluate(OPEN_DIALOGS_STEP).catch(() => [])) as string[];
   if (!Array.isArray(keys) || keys.length === 0) return [];
   const hits: ProbeHit[] = [];
   for (const key of keys) {
-    const scoped = await probeFocusVisible(page, `[data-u11y-dialog="${key}"]`).catch(() => [] as ProbeHit[]);
+    const scoped = await probeFocusVisible(page, `[data-u11y-dialog="${key}"]`, undefined, undefined, lang).catch(() => [] as ProbeHit[]);
     hits.push(...scoped);
     if (hits.length >= 12) break;
   }
@@ -816,9 +816,10 @@ async function runOnPage(
     // `probeFocusRing` now says which. Crediting 2.4.7 / 2.4.11 regardless published « measured,
     // nothing found » over the part of the ring nobody reached — and 2.4.11 was credited even
     // when the walk had THROWN, because its `push` sat outside the guard entirely.
-    const focusRing = await probeFocusRing(page).catch((e: unknown) => ({
+    const focusRing = await probeFocusRing(page, "", undefined, undefined, opts.lang).catch((e: unknown) => ({
       visible: empty,
       obscured: empty,
+      unsure: [],
       tabStops: [],
       complete: false,
       why: String((e as Error)?.message ?? e).slice(0, 160),
@@ -943,7 +944,7 @@ async function runOnPage(
     // The stylesheet stayed for every probe that came after (#259): the focus of the dialogs and the
     // live regions were then measured on a page nobody had written.
     await page.evaluate(REMOVE_TEXT_SPACING_STEP).catch(() => {});
-    const unsure = [...zoomed.unsure, ...narrowed.unsure, ...spaced.unsure];
+    const unsure = [...focusRing.unsure, ...zoomed.unsure, ...narrowed.unsure, ...spaced.unsure];
     if (opts.interact) await page.evaluate(RESTORE_INPUTS_STEP).catch(() => {});
     // Stateful interaction probes last, and LIVE-REGION IS THE TERMINAL PROBE: unlike the
     // fill/toggle interactions (restored) its button-click DOM mutations are NOT restored
@@ -951,7 +952,7 @@ async function runOnPage(
     // measurement probe would leak that state into the measurements. Dialog focus issues
     // fold into the same 2.4.7 focus-visible bucket.
     withdrawUnfilled();
-    const dialogFocus = opts.interact ? await probeDialogs(page).catch(() => empty) : [];
+    const dialogFocus = opts.interact ? await probeDialogs(page, l).catch(() => empty) : [];
     // Through the same guard as every other probe, so a page whose live-region pass THREW is
     // recorded as unmeasured rather than as clean.
     // Same rule as the tab-ring walks: a pass that declined half the page's interactions has
