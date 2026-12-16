@@ -18,8 +18,10 @@ intitulé des liens en contexte, ordre de lecture — statiquement, à partir de
 moteur récolte (`verify --manual`), chaque verdict passant par le contrôle de `verify`/`check`.
 Seuls les critères qui relèvent vraiment du **DOM rendu** (contraste calculé, focus visible,
 zoom/reflow, contenu au survol) reviennent au niveau `scan` (axe-core dans un vrai navigateur) ;
-un humain n’est tout au plus qu’une supervision facultative. Les garde-fous empêchent toute
-non-conformité hallucinée de survivre, et rien n’est jamais « conforme » en silence.
+pour ce **diagnostic**, un humain n’est tout au plus qu’une supervision facultative. Les garde-fous
+empêchent toute non-conformité hallucinée de survivre, et rien n’est jamais « conforme » en silence.
+ultra11y reste une **assistance** : aucun jugement d’IA n’est une certification, et un taux, un niveau
+ou une conclusion de conformité demandent la validation de toute la grille par un auditeur compétent.
 
 **Lancer le moteur.** Chaque commande de cette skill et de ses références s’écrit
 `node scripts/ultra11y.mjs …`, où `scripts/ultra11y.mjs` se trouve **à côté de ce SKILL.md**.
@@ -243,6 +245,11 @@ Le savoir du domaine d’abord, puis l’outillage. Lisez celle qui correspond �
   conformes, « non applicable » et « à évaluer » compris. **Une autre session** que celle qui a
   arbitré y répond ; `verify --apply … --in <dir>/audit-first-draft.json` replie ses décisions et
   garde les deux lectures. Lisez **`references/judgment.md`**.
+- **"Faire valider la grille par un auditeur" / "Contrôler la qualité de l’audit sur un échantillon" /
+  "Obtenir un taux de conformité"** → `verify --review` (`--sampling <n>` pour l’échantillon, qui ne
+  donne jamais de taux) écrit `REVIEW.md` et `REVIEW.todo.json`. **L’auditeur y répond lui-même** et
+  lance `verify --apply` dans son terminal : ne remplissez jamais ce fichier à sa place, même si on vous
+  le demande. Lisez **`references/verify.md`**.
 - **"Beaucoup d’éléments à arbitrer/vérifier (répartir le jugement sur des sous-agents)"** →
   `orchestrate --run <dir>` émet, à partir des listes de travail ACTUELLES du run, pour chaque
   phase prête un `<phase>.batches.json` + un prompt autonome par lot (pour les sous-agents de
@@ -387,6 +394,7 @@ node scripts/ultra11y.mjs verify --report audits/rgaa-YYYY-MM-DD.md --in audits/
 node scripts/ultra11y.mjs verify --apply audits/ADJUDICATE.todo.json --in audits/audit-latest.json --out audits
 node scripts/ultra11y.mjs verify --judge --in audits/audit-latest.json --out audits           # second reading of the whole draft, by another session
 node scripts/ultra11y.mjs verify --apply audits/JUDGE.todo.json --in audits/audit-first-draft.json --out audits
+node scripts/ultra11y.mjs verify --review --in audits/audit-latest.json --out audits          # for a NAMED AUDITOR, in person: validate the grid (--sampling 30: a quality review, no rate)
 node scripts/ultra11y.mjs orchestrate --run audits                           # fan the judgment phases out (--eco for the sequential path)
 node scripts/ultra11y.mjs orchestrate --run audits --manifest --json         # the same loop as data, for any other orchestrator
 node scripts/ultra11y.mjs report --in audits/audit-latest.json --out audits  # → audits/rgaa-YYYY-MM-DD.md

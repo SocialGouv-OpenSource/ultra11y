@@ -56,6 +56,11 @@ tous les agents :
    réfuté repart « à évaluer » ;
 5. registre des verdicts, publication des livrables, puis contrôle par `check`.
 
+Ce parcours est un **diagnostic assisté** et ne demande aucune étape humaine. L’outil prépare les
+détections et les preuves, une IA rédige un premier jet, une autre session peut le relire en entier. Ce
+n’est ni une certification ni un audit mené par une personne compétente, et il ne faut pas en déduire que
+le site est conforme.
+
 **2. Capturer les pages depuis vos tests.** Le test audite la page dans l’état où il l’a
 laissée (session connectée, formulaire rempli, modale ouverte). Chaque page est enregistrée
 dans `.ultra11y/pages/<id>/` et sera réauditée hors ligne par l’audit complet.
@@ -104,6 +109,22 @@ travail : pour chaque critère, la source de preuve qui le tranche (code, graphe
 fichiers, page rendue, navigateur, jugement). Le rapport se termine par l’annexe I,
 « Carte de l’application » : chaque route, et comment elle a été observée.
 
+**5. Faire valider la grille par un auditeur.** C’est la seule voie vers un taux ou un niveau.
+L’auditeur ouvre `REVIEW.md`, où les non-conformités et les cas douteux viennent en premier, avec un
+lien vers chaque preuve. Il confirme, conteste ou laisse ouvert chaque statut et chaque constat, ceux du
+moteur compris, et donne son nom et ses motifs :
+
+```sh
+npx ultra11y verify --review --in audits/audit-latest.json --standard rgaa --out audits
+npx ultra11y verify --apply audits/REVIEW.todo.json --in audits/audit-latest.json --out audits --ledger
+```
+
+Avec `--sampling 30`, la première commande prépare une **revue de qualité** : toutes les non-conformités,
+puis 30 cas tirés de façon reproductible. Elle mesure la fiabilité du diagnostic et ne donne jamais de taux.
+Si une page est capturée à nouveau ou si une source change, les décisions concernées, et elles seules, sont
+à refaire. L’outil refuse qu’un agent identifié réponde à la place de l’auditeur, mais il n’authentifie
+personne. Détails : [`references/verify.md`](skills/ultra11y/references/verify.md).
+
 ## Commandes
 
 Le moteur en ligne de commande sert surtout à l’agent et au bot. Ce qu’une personne peut
@@ -120,6 +141,7 @@ lancer elle-même, avec `npx ultra11y <commande>` (tout le reste : `npx ultra11y
 | `report --in audits/audit-latest.json --html` | écrit le rapport daté |
 | `pages --in audits/audit-latest.json --format report --split page` | un dossier par page |
 | `serve` · `serve --static site` | consulte les résultats et leur historique en local, ou les exporte en pages statiques |
+| `verify --review --in audits/audit-latest.json` | prépare la validation de la grille par un auditeur, ou une revue par échantillon (`--sampling <n>`) |
 | `check --report <rapport.md>` | contrôle l’intégrité d’un rapport |
 | `tickets --in audits/audit-latest.json --dry-run` | prépare les tickets GitHub, GitLab ou Jira |
 | `criteria 8.3` | texte officiel d’un critère, ses tests, le glossaire |
@@ -159,7 +181,7 @@ qu'il s'agit d'un audit généré par ultra11y. Détail dans `NOTICE`.
 - **Mesuré sur un corpus qu’il n’a pas écrit** (W3C ACT). Chiffres et limites :
   [Couverture](https://socialgouv-opensource.github.io/ultra11y/couverture.html),
   [Fiabilité](https://socialgouv-opensource.github.io/ultra11y/fiabilite.html). Ce n’est pas une
-  certification : avant une déclaration officielle, une personne compétente relit les verdicts.
+  certification : avant une déclaration officielle, une personne compétente valide toute la grille.
 
 ## Référentiel
 

@@ -256,6 +256,12 @@ les entrées non jugées, et le rapport dit la lecture partielle : relancez `ver
 même `--out`, seules ces entrées restent à remplir. Une lecture complète veut dire « tout a été relu »,
 jamais « conforme » ni « validé ».
 
+Aucune étape humaine n’est requise pour ce diagnostic. Une personne peut en relire un échantillon
+(`verify --review --sampling <n>`) pour savoir s’il est fiable : cela ne remplace pas la seconde lecture
+et ne donne pas de taux. Si l’on vous demande un **taux**, un **niveau** ou une déclaration, dites qu’un
+auditeur compétent doit valider toute la grille lui-même avec `verify --review`
+(`references/verify.md`), et ne répondez pas à sa place.
+
 ## 4. Mettre les affirmations à l’épreuve
 
 Rendez le rapport, générez le `VERIFY.todo.json` contradictoire, arbitrez chaque affirmation,

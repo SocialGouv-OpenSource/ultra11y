@@ -251,6 +251,77 @@ l’audit, le document du pack et le registre des verdicts (`--ledger` ; un reje
   lecteur), et un réfutateur qui retire quand même un verdict humain voit ce verdict maintenu par
   `--prune`, qui le signale.
 
+Un verdict humain se tape dans le terminal de l’auditeur : `verify --apply` refuse en bloc un fichier
+qui en contient quand la session s’annonce comme celle d’un agent (voir plus bas). Les critères que
+le moteur a décidés ne sont pas dans cette liste : ils se valident avec `verify --review`.
+
+## `verify --review` — la revue de la grille par un auditeur nommé
+
+Un diagnostic n’a besoin de personne : les deux phases d’IA (premier jet, puis seconde lecture de
+**tout** le premier jet) suffisent à le produire, sans étape humaine ni seconde collecte. Une
+**conclusion de conformité**, elle, demande la validation de toute la grille par un auditeur
+compétent. Deux revues existent, et l’une ne vaut jamais l’autre :
+
+| | Validation | Revue de qualité par échantillonnage |
+| --- | --- | --- |
+| Commande | `verify --review` | `verify --review --sampling <n> [--seed <texte>]` |
+| Ce qui est lu | tous les critères, ceux du moteur compris | toutes les NC, puis `n` cas tirés parmi les C, les NA et les critères ouverts |
+| Ce qu’elle dit | qui répond de chaque statut | si les propositions sont fiables |
+| Taux et niveau | possibles, si la grille entière est validée | **jamais**, même si tout a été tiré |
+
+```sh
+node scripts/ultra11y.mjs verify --review --in audits/audit-latest.json --standard rgaa --out audits
+#   … the auditor reads audits/REVIEW.md and fills audits/REVIEW.todo.json, in person …
+node scripts/ultra11y.mjs verify --apply audits/REVIEW.todo.json --in audits/audit-latest.json \
+  --out audits --ledger
+```
+
+`REVIEW.md` met en tête les non-conformités, puis les collectes en erreur, les preuves partielles et les
+critères ouverts, avec leur motif et un lien vers chaque preuve ; `review/<critère>.md` est la fiche d’un
+critère. Rien n’est prérempli. L’auditeur donne son nom (`auditor.name`), puis, par critère, une
+`decision` et une `reason` dans ses mots :
+
+| Décision | Effet sur la grille |
+| --- | --- |
+| `confirmed` | le statut proposé tient, et l’auditeur en répond ; `contested` liste les constats d’une NC qui ne tiennent pas, `pages` règle les pages qu’elle laisse ouvertes |
+| `contested` | le statut ne tient pas et rien ne le remplace : « à évaluer » |
+| `revised` | le verdict de l’auditeur (`revision`), soumis au même garde-fou de preuves que les autres |
+| `open` | examiné, sans conclusion : une C ou une NA redevient « à évaluer », une NC tient |
+
+**Une NC du moteur contestée ne devient jamais conforme.** Le constat quitte les non-conformités et
+reste au rapport, sous « constats écartés », avec l’auteur et le motif. S’il reste un autre constat, le
+critère reste NC ; sinon il redevient « à évaluer », et le taux est indisponible. Dire qu’un constat est
+faux ne prouve pas que le critère est respecté : pour une C, l’auditeur rend son propre verdict avec
+`revised`, sur preuve.
+
+**Rien n’est effacé.** La proposition (moteur, scan ou IA) reste dans l’audit avec son auteur ; les
+décisions s’ajoutent dans `humanReview`, les anciennes comprises. L’annexe M du rapport les liste :
+sessions, nature, version du référentiel, date, périmètre, tirage, preuves examinées, ce qui n’a pas été
+lu. Un critère sans décision n’est la décision de personne.
+
+**Une preuve qui change annule les décisions concernées, et elles seules.** Chaque décision garde
+l’identité des captures et des sources sur lesquelles elle repose, page par page. À chaque lecture de
+l’audit, ce qui a changé passe « à valider de nouveau », avec la cause (preuve, constat nouveau, statut,
+version du référentiel) ; le taux disparaît. Relancez `verify --review` : seuls les cas concernés sont
+redemandés, et une revue interrompue reprend de la même façon. `--ledger` garde les décisions et les
+rejoue sur un nouvel audit, sous la même règle.
+
+**L’échantillon se refait et s’élargit.** Le tirage ne dépend que de l’audit et de la graine (la date de
+l’audit par défaut). Il sert tour à tour les états interactifs, les cas sensibles (collecte en erreur ou
+partielle, doute du juge) et le reste. En cas de désaccord, la commande propose un échantillon deux fois
+plus grand, qui contient le premier.
+
+`--criteria` et `--pages` limitent les deux revues. Une revue limitée à des pages ne valide que
+celles-là.
+
+**Ce que l’outil refuse, et ce qu’il ne peut pas savoir.** Il refuse une session qui s’annonce comme
+celle d’un agent (variables `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT`, `GEMINI_CLI`, `OPENCODE`,
+`AI_AGENT`…), un nom absent et un motif recopié d’un modèle. Le nom n’est jamais deviné, ni dans la
+configuration de git, ni dans l’environnement. Mais il n’authentifie personne : un agent qui ne
+s’annonce pas, une variable retirée, un nom d’emprunt ou un fichier modifié à la main ne se voient pas.
+Agent : ne remplissez jamais `REVIEW.todo.json`, ne retirez pas ces variables, et rendez la main à
+l’auditeur.
+
 ## Risque résiduel
 
 Après l’arbitrage, seuls les critères que l’agent a marqués `manual` (`needs-rendered-dom` /

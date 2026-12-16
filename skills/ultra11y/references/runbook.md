@@ -47,6 +47,13 @@ node scripts/ultra11y.mjs orchestrate --run audits --phase verify-report   # one
 node scripts/ultra11y.mjs verify --apply audits/VERIFY.todo.json --report audits/<report>.md \
   --in audits/audit-latest.json --out audits --prune --ledger
 
+# Optional: a person reads every NC and a sample of the rest. It measures the draft, and gives no rate.
+# A rate needs the WHOLE grid validated (no --sampling). Both are answered by the auditor in person:
+# an agent never fills REVIEW.todo.json, and --apply refuses a session that announces itself as one.
+node scripts/ultra11y.mjs verify --review --sampling 30 --in audits/audit-latest.json --standard rgaa --out audits
+node scripts/ultra11y.mjs verify --review --in audits/audit-latest.json --standard rgaa --out audits
+node scripts/ultra11y.mjs verify --apply audits/REVIEW.todo.json --in audits/audit-latest.json --out audits --ledger
+
 # 5. The gates. Neither is optional; one asks completeness, the other asks the instrument.
 node scripts/ultra11y.mjs check --in audits/audit-latest.json --standard rgaa \
   --require-decided=pages --allow-undecided .ultra11y/undecidable-rgaa.json

@@ -41,7 +41,7 @@ import {
   unattributedFindings,
 } from "./pages.js";
 import { CORE, type StandardId, finalVerdicts, isCore, loadPack, packTestIds, themeName, titlePlain } from "./standards/index.js";
-import type { AuditResult, Auditor, DecidedBy, Finding, Lang, PageResult, Status } from "./types.js";
+import type { AuditResult, Auditor, DecidedBy, Finding, HumanMark, Lang, PageResult, Status } from "./types.js";
 import { automaticPassRate, conformanceRate, type ConformanceRate, type Tally, tallyRows } from "./rates.js";
 import { type ConformityStatus, conformityNotice, conformityStatus, isHumanGrid, unavailableLabel } from "./conformity.js";
 import { compareSC, scTitle } from "./wcag.js";
@@ -215,6 +215,8 @@ export interface PageCriterionRow {
   decidedBy?: DecidedBy;
   /** Who ruled, when `decidedBy` is "human": a page's rate needs a named auditor. */
   auditor?: Auditor;
+  /** What a named human decided of it (src/human-overlay.ts). */
+  human?: HumanMark;
   /** Conforming because nothing of its kind is on this page — see INAPPLICABLE_STATUS. */
   inapplicable?: boolean;
 }
@@ -248,6 +250,7 @@ export function pageCriterionRows(result: AuditResult, page: PageResult, standar
       tests: packTestIds(pack, pc.id),
       decidedBy: result?.decidedBy,
       ...(result?.auditor ? { auditor: result.auditor } : {}),
+      ...(result?.human ? { human: result.human } : {}),
       ...(result?.inapplicable ? { inapplicable: true } : {}),
     };
   });
@@ -402,13 +405,13 @@ export function renderPageReport(result: AuditResult, page: PageResult, opts: Pa
       group = row.group;
       out.push(withTests ? `| **${group}** | | |` : `| **${group}** | |`);
     }
-    const mark = `${MARK[shownStatus(row)]}${ruledMark(row.decidedBy, row.status)}`;
+    const mark = `${MARK[shownStatus(row)]}${ruledMark(row.decidedBy, row.status, row.human)}`;
     if (withTests) out.push(`| ${row.label} | ${row.tests.map((t) => `\`${t}\``).join(" ")} | ${mark} |`);
     else out.push(`| ${row.label} | ${mark} |`);
   }
   out.push("", `> ${s.manualWarn}`, "");
-  if (rows.some((r) => r.decidedBy === "agent" && r.status === "C")) out.push(`> ${agentMarkNote(lang)}`, "");
-  if (rows.some((r) => r.decidedBy === "human" && r.status === "C")) out.push(`> ${humanMarkNote(lang)}`, "");
+  if (rows.some((r) => ruledMark(r.decidedBy, r.status, r.human) === "*")) out.push(`> ${agentMarkNote(lang)}`, "");
+  if (rows.some((r) => ruledMark(r.decidedBy, r.status, r.human) === "†")) out.push(`> ${humanMarkNote(lang)}`, "");
 
   // The non-conformities, rendered by the ONE auditor block (invariant 2). Feeding
   // `prdUnits` the page view is what scopes them to this page without a second grouping.

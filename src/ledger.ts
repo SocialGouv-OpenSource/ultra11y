@@ -47,7 +47,8 @@ import {
 import { PAGES_DIR } from "./snapshot.js";
 import { CORE, type StandardId } from "./standards/index.js";
 import { pageFailures, releasedRefs, withdrawFromPages } from "./refute.js";
-import type { AuditResult, Auditor, VerdictRefusal, VerdictSupport, Withdrawal } from "./types.js";
+import { mergeHumanReviews } from "./human-review.js";
+import type { AuditResult, Auditor, HumanReview, VerdictRefusal, VerdictSupport, Withdrawal } from "./types.js";
 import { SCHEMA_VERSION } from "./types.js";
 import { repoRelative } from "./util.js";
 import { recordedSupport } from "./verdict-support.js";
@@ -149,6 +150,19 @@ export interface VerdictLedger {
   schemaVersion: number;
   standard: StandardId;
   entries: LedgerEntry[];
+  /** What named humans decided over the grid, the engine's verdicts included (src/human-review.ts,
+   *  #271). A replay lays it back over the new audit, where each decision is held against the
+   *  evidence of that day: what changed has to be validated again. Absent: nobody reviewed it. */
+  reviews?: HumanReview;
+}
+
+/** The ledger with a review recorded in it: the decisions of both, each once. */
+export function withReviews(ledger: VerdictLedger, review: HumanReview | undefined): VerdictLedger {
+  const merged = mergeHumanReviews(ledger.reviews, review);
+  if (!merged) return ledger;
+  // What has changed since is read off the disk at each replay, never off the file.
+  const { changed: _changed, ...reviews } = merged;
+  return { ...ledger, reviews };
 }
 
 const norm = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -663,6 +677,9 @@ export interface ReplayResult {
   residualReasons: Record<string, string>;
   /** What a counter-review withdrew from the replayed verdicts, for `applyAdjudication` to say. */
   withdrawn: Record<string, Withdrawal>;
+  /** The criteria the engine decides and a named auditor ruled on all the same (#271), for
+   *  `applyAdjudication` to take although they are not open. */
+  reopen: string[];
 }
 
 /** Rebuild a ledger into an adjudication for THIS audit, dropping what no longer holds.
@@ -674,7 +691,10 @@ export interface ReplayResult {
  *  re-grounded downstream. */
 export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { cwd?: string; standard?: StandardId } = {}): ReplayResult {
   const standard = opts.standard ?? ledger.standard ?? CORE;
-  const worklist = buildAdjudicationWorklist(audit, { cwd: opts.cwd, standard });
+  // An auditor may rule what the engine decided, and only an auditor: theirs is not obsolete.
+  const reviewed = new Set(ledger.reviews?.standard === standard ? ledger.reviews.records.map((r) => r.criterion) : []);
+  const reopen = ledger.entries.filter((e) => e.decidedBy === "human" && reviewed.has(e.criteriaId)).map((e) => e.criteriaId);
+  const worklist = buildAdjudicationWorklist(audit, { cwd: opts.cwd, standard, reopen });
   const open = new Map(worklist.map((it) => [it.criteriaId, it]));
   const byId = new Map(ledger.entries.map((e) => [e.criteriaId, e]));
 
@@ -757,5 +777,6 @@ export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { 
     missing,
     residualReasons,
     withdrawn,
+    reopen,
   };
 }

@@ -16,6 +16,7 @@
 //
 // Completeness is relative to what the repository DECLARES (its sample, its journeys) and to what
 // a test needs. It never claims that every possible state was explored.
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { PROBE_KEYS, isNamed, selectorFor, subjectsForPackCriterion, subjectsForSc } from "./adjudicate-subjects.js";
@@ -512,6 +513,25 @@ const isOutdated = (r: CollectionReason): boolean =>
 export function outdatedPages(audit: AuditResult): Set<string> {
   const entries = audit.scope.collection?.entries ?? [];
   return new Set(entries.filter((e) => e.reasons.some(isOutdated)).map((e) => e.parent ?? e.page));
+}
+
+/** The identity of everything captured for one page, its states included, as it stands now; undefined
+ *  when part of it has none. Edited, replaced or removed evidence changes it (#271). */
+export function collectionIdentity(audit: AuditResult, page: string): string | undefined {
+  const entries = (audit.scope.collection?.entries ?? []).filter((e) => e.page === page || e.parent === page);
+  if (!entries.length || entries.some((e) => !e.evidence && e.status !== "missing")) return undefined;
+  const all = entries.map((e) =>
+    [
+      e.page,
+      e.state,
+      e.evidence ?? "missing",
+      ...e.reasons
+        .filter(isOutdated)
+        .map((r) => `${r.code}:${r.artefact ?? ""}`)
+        .sort(),
+    ].join(" "),
+  );
+  return `sha256:${createHash("sha256").update(all.sort().join("\n")).digest("hex")}`;
 }
 
 // ---- what a test needs ------------------------------------------------------------------------

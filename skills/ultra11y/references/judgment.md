@@ -371,7 +371,7 @@ Ce qui ne bouge pas :
 - **Deux modèles d’accord ne font pas une preuve.** Une `C` ou une `NA` que la collecte n’étaye pas est
   refusée, confirmée ou non. Il n’y a pas de vote.
 - **Une non-conformité établie par le moteur et un verdict humain restent en place.** Le désaccord est
-  consigné : la règle se corrige, ou un humain tranche.
+  consigné : la règle se corrige, ou un humain tranche (`verify --review`, `references/verify.md`).
 - **Le premier jet n’est jamais effacé.** `secondReading.entries[]` garde, par critère, ce qu’il
   affirmait, les décisions et le résultat ; les verdicts remplacés restent sous `earlier`.
 
@@ -382,6 +382,10 @@ rapport dit alors ce qu’elle couvre, et qu’elle ne dit rien du reste du site
 
 Ses limites : le juge est déclaré, pas vérifié ; les recommandations ne sont pas relues ; une
 contestation d’un `C` du moteur ne se rejoue pas depuis le registre.
+
+**Une lecture complète n’est pas une validation.** Les deux phases suffisent au diagnostic, sans étape
+humaine. Elles n’ouvrent droit à aucun taux ni niveau : seule la validation de toute la grille par un
+auditeur nommé le fait.
 
 ## Sous un référentiel national, la liste de travail parle ce référentiel
 

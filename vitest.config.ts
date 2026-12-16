@@ -1,4 +1,5 @@
 import { configDefaults, defineConfig } from "vitest/config";
+import { AGENT_VARIABLES } from "./src/agent-session.js";
 
 export default defineConfig({
   test: {
@@ -51,6 +52,9 @@ export default defineConfig({
     // `render` opens its captures in Chromium when one is installed (src/render-snapshot.ts).
     // Off here for the same reason: the suite must behave the same with and without a browser.
     // The snapshot pass has its own tests in the browser tier.
-    env: { ULTRA11Y_VERAPDF: "off", ULTRA11Y_RENDER_SNAPSHOTS: "off" },
+    //
+    // A coding agent may run this suite, and a human decision is refused from its session (#271).
+    // The suite must say the same there as in CI; the tests of that refusal set the variable.
+    env: { ULTRA11Y_VERAPDF: "off", ULTRA11Y_RENDER_SNAPSHOTS: "off", ...Object.fromEntries(AGENT_VARIABLES.map((name) => [name, ""])) },
   },
 });
