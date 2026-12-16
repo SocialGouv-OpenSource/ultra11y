@@ -167,17 +167,71 @@ describe("decisive RGAA rules fail only what their test fails", () => {
     expect(rules(both)).toContain("duplicate-id");
   });
 
+  const cellsOf = (a: ReturnType<typeof runAudit>, id: string) => testRecord(a, "rgaa").cells.filter((c) => c.criterion === id);
+  const failing = (a: ReturnType<typeof runAudit>, id: string) =>
+    cellsOf(a, id)
+      .filter((c) => c.occurrences.length)
+      .map((c) => c.test);
+
   it("9.3 — a malformed list fails the test of its own kind, and never the one of description lists", () => {
-    const charged = (body: string) =>
-      testRecord(audit(page(body)), "rgaa")
-        .cells.filter((c) => c.criterion === "9.3" && c.occurrences.length)
-        .map((c) => c.test);
+    const charged = (body: string) => failing(audit(page(body)), "9.3");
     expect(charged("<ul><div>Pas un item</div></ul>")).toEqual(["9.3.1"]);
     expect(charged("<ol><div>Pas un item</div></ol>")).toEqual(["9.3.2"]);
     expect(charged("<ul><div>Non</div></ul><ol><div>Non</div></ol>")).toEqual(["9.3.1", "9.3.2"]);
-    expect(charged("<section><li>Orphelin</li></section>")).toEqual(["9.3.1", "9.3.2"]); // of an order nobody knows
+    const orphan = audit(page("<section><li>Orphelin</li></section>")); // of an order nobody knows
+    expect(rgaa(orphan, "9.3").status).toBe("NC");
+    expect(failing(orphan, "9.3")).toEqual([]);
+    const said = cellsOf(orphan, "9.3").filter((c) => c.reasons.some((r) => r.code === "nc-unplaced"));
+    expect(said.map((c) => c.test)).toEqual(["9.3.1", "9.3.2"]);
     const aria = audit(page('<ul role="list"><div role="listitem">Un</div><div role="listitem">Deux</div></ul>'));
     expect(rgaa(aria, "9.3").status).toBe("manual");
+  });
+
+  /** What fails once the browser has reported this on a page with nothing wrong. */
+  const reported = (id: string, sc: string, finding: object) => {
+    const a = audit(page("<p>Texte</p>"));
+    const found = { file: "p.html", line: 1, col: 1, selectorHint: "main > *", message: "m", remediation: "", severity: "majeur", criteriaId: sc, ...finding };
+    const result = a.criteria.find((c) => c.id === sc)!;
+    a.findings.push(found as never);
+    result.findings.push(found as never);
+    result.status = "NC";
+    return [rgaa(a, id).status, failing(a, id)];
+  };
+
+  it("3.2 — a measured contrast fails the test of its size, and no test when the size is not known", () => {
+    const measured = (size: object) =>
+      reported("3.2", "1.4.3", { ruleId: "rendered-contrast", snippet: "<p>Texte</p>", contrast: { subject: "text", ...size } });
+    expect(measured({ fontSize: 16, fontWeight: 400 })).toEqual(["NC", ["3.2.1"]]);
+    expect(measured({})).toEqual(["NC", []]);
+  });
+
+  it("9.3 — the list axe-core reports fails the test of its own kind too", () => {
+    const charged = (snippet: string, ruleId: string) => reported("9.3", "1.3.1", { ruleId, snippet });
+    expect(charged("<ul><div>A</div><li>B</li></ul>", "axe:list")).toEqual(["NC", ["9.3.1"]]);
+    expect(charged('<OL class="a"><div>A</div></OL>', "axe:list")).toEqual(["NC", ["9.3.2"]]);
+    expect(charged("<dl><p>A</p></dl>", "axe:definition-list")).toEqual(["NC", ["9.3.3"]]);
+    expect(charged("<li>B</li>", "axe:listitem")).toEqual(["NC", []]);
+  });
+
+  it("5.7 — a header with an invalid scope fails the test of its reach, whole row or column, or part of it", () => {
+    const charged = (rows: string) => {
+      const a = audit(page(`<table><caption>Prix</caption>${rows}</table>`));
+      return [rgaa(a, "5.7").status, failing(a, "5.7")];
+    };
+    const bread = "<tr><td>Pain</td><td>1 €</td></tr>";
+    const whole = ["NC", ["5.7.2"]];
+    const part = ["NC", ["5.7.3"]];
+    const unplaced = ["NC", []];
+    expect(charged(`<tr><th scope="column">Article</th><th scope="col">Prix</th></tr>${bread}`)).toEqual(whole);
+    expect(charged(`<thead><tr><td></td><th scope="colonne">Prix</th></tr></thead><tbody><tr><th scope="row">Pain</th><td>1 €</td></tr></tbody>`)).toEqual(
+      whole,
+    );
+    expect(charged(`<tr><th scope="ligne">Pain</th><td>1 €</td><td>2 €</td></tr>`)).toEqual(whole);
+    const again = `<tr><th scope="column">Boisson</th><th scope="col">Prix</th></tr><tr><td>Eau</td><td>2 €</td></tr>`;
+    expect(charged(`<tr><th scope="col">Article</th><th scope="col">Prix</th></tr>${bread}${again}`)).toEqual(part);
+    expect(charged(`<tr><th scope="ligne">Pain</th><td>1 €</td><th scope="row">Eau</th><td>2 €</td></tr>`)).toEqual(part);
+    expect(charged(`<tr><th scope="column" colspan="2">Article et prix</th></tr>${bread}`)).toEqual(unplaced);
+    expect(charged(`<tr><td>1</td><th scope="ligne">Pain</th><td>1 €</td></tr>`)).toEqual(unplaced);
   });
 
   it("9.3 — a kebab-case wrapper in a list renders its <li>s into it", () => {

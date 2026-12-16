@@ -233,6 +233,44 @@ describe("the focus the keyboard gives (#260)", () => {
     expect([at(r.focusVisible), r.unsure ?? [], r.probed]).toEqual([[], [], ["2.4.7"]]);
   });
 
+  // What draws a ring may be there all along, and be seen only when the focus comes (or never).
+  const BOX = `content: ''; position: absolute; inset: -4px; outline: 3px solid #036`;
+  const STAGED = `<style>
+    button { position: relative; outline: none; margin: 12px } button:focus { outline: none } .cut { overflow: hidden }
+    .visible::after { ${BOX}; visibility: hidden } .visible.on:focus::after { visibility: visible }
+    .clip::after { ${BOX}; clip-path: inset(50%) } .clip.on:focus::after { clip-path: none }
+    .rect::after { ${BOX}; clip: rect(0 0 0 0) } .rect.on:focus::after { clip: auto }
+    .sides::after { ${BOX}; clip-path: inset(0 100% 0 0) } .sides.on:focus::after { clip-path: inset(-4px) }
+    .scale::after { ${BOX}; scale: 0 } .scale.on:focus::after { scale: 1 }
+    .matrix::after { ${BOX}; transform: scaleX(0) } .matrix.on:focus::after { transform: none }
+    .opacity::after { ${BOX}; opacity: 0 } .opacity.on:focus::after { opacity: 1 }
+    .none i::after { ${BOX}; display: none } .none.on:focus i::after { display: block }
+    .width i::after { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: #036 } .width.on:focus i::after { width: 100% }
+    .slide::after { content: ''; position: absolute; left: -100%; bottom: 0; height: 3px; width: 100%; background: #036 } .slide.on:focus::after { left: 0 }
+    .mark::before { content: '○'; font-family: monospace; display: inline-block; width: 1em } .mark.on:focus::before { content: '●' }
+    .bar i { position: absolute; left: 0; right: 0; bottom: 0; height: 3px } .bar.on:focus i { background: #036 }
+    .off:focus::after, .off:focus i::after { outline-color: #c00; background: #c00 } .visible.off:focus::after { left: 4px; width: 20px }
+    .shadow:focus { box-shadow: 0 0 0 0 #fff, 0 0 0 0 #036, 0 0 #0000 } .clear:focus { outline: 3px solid rgb(0 51 102 / 0); border-color: buttonborder }
+    .tint::after { content: '' } .tint:focus::after { color: #c00 } .unboxed { display: contents } .unboxed:focus-within { outline: 3px solid #036 }
+  </style>`;
+  const WAYS = ["visible", "clip", "rect", "sides", "scale", "matrix", "opacity", "none", "width"];
+
+  it("sees what the focus reveals, whatever hid it until then", async () => {
+    if (!browser) return;
+    const ways = [...WAYS, "slide cut", "mark", "bar"];
+    const r = await walk(`${STAGED}${ways.map((w) => `<p><button class="${w} on"><i>${w}</i></button></p>`).join("")}<button id="rien">Rien</button>`);
+    expect([at(r.focusVisible), r.unsure ?? [], r.probed]).toEqual([["button#rien"], [], ["2.4.7"]]);
+  });
+
+  it("still finds the ring that stays hidden, even when the focus changes its style", async () => {
+    if (!browser) return;
+    const ways = [...WAYS, "shadow", "clear", "tint"];
+    const r = await walk(
+      `${STAGED}${ways.map((w) => `<p><button id="${w}" class="${w} off"><i>${w}</i></button></p>`).join("")}<p class="unboxed"><button id="box">Boîte</button></p>`,
+    );
+    expect(at(r.focusVisible)).toEqual([...ways, "box"].map((w) => `button#${w}`));
+  });
+
   it("looks for the ring of a hidden checkbox on what stands for it, never on the checkbox itself", async () => {
     if (!browser) return;
     const hidden = `style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"`;

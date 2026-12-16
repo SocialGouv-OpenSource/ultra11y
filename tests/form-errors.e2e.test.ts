@@ -21,6 +21,7 @@ import { auditCaptures } from "./complete-capture.js";
 const PAGE = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "form-errors", "index.html");
 const send = (more: Partial<JourneyStep> = {}): JourneyStep => ({ action: "click", target: { role: "button", name: "Envoyer" }, ...more });
 const type = (label: string, value: string): JourneyStep => ({ action: "fill", target: { label }, value });
+const enter = (label: string): JourneyStep => ({ action: "press", target: { label }, key: "Enter" });
 const NAME = type("Nom", "Camille Exemple");
 const ADDRESS = type("Courriel", "camille@exemple.fr");
 const BAD = type("Courriel", "pas-une-adresse");
@@ -36,6 +37,10 @@ const JOURNEYS: Record<string, { path?: string; steps: JourneyStep[] }> = {
   redessinee: { steps: [NAME, BAD, send()] },
   refaite: { steps: [NAME, BAD, send()] },
   refaitevide: { path: "refaite", steps: [send()] },
+  refaiteentree: { path: "refaite", steps: [NAME, BAD, enter("Courriel")] },
+  effacee: { steps: [type("Code *", "1234"), send()] },
+  effaceeentree: { path: "effacee", steps: [type("Code *", "1234"), enter("Code *"), type("Code *", "12")] },
+  effaceevide: { path: "effacee", steps: [enter("Code *")] },
   natif: { steps: [NAME, BAD, send()] },
   refus: {
     path: "serveur",
@@ -116,6 +121,27 @@ const refused = (name: string, test: string, page = last(name).page!, scope: { p
         .map((t) => [t, "Not asked here."]),
     ),
   }).map((r) => `${r.tests} ${r.cause}`);
+
+describe("a form sent with Enter from the field it refuses", () => {
+  bit("is judged on what was sent, as with its button, whatever the page then makes of the field", () => {
+    for (const [name, n] of [
+      ["effacee", -1],
+      ["effaceeentree", 2],
+    ] as const) {
+      expect(field(name, "code", n), name).toMatchObject({ breaks: "patternMismatch", invalid: true });
+      expect(field(name, "code", n), name).not.toHaveProperty("empty");
+      expect(errorEvents(form(name, n)), name).toEqual(["error:format", "error:help"]);
+    }
+    // Drawn again, the field that sent the form is another element.
+    expect(errorEvents(form("refaiteentree"))).toEqual(["error:format", "error:help"]);
+    expect(errorEvents(form("effaceevide"))).toEqual(["error:empty"]);
+  });
+
+  bit("while a field being typed in is judged on what it holds now", () => {
+    expect(field("effaceeentree", "code")).toMatchObject({ breaks: "patternMismatch" });
+    expect(field("effaceeentree", "code")).not.toHaveProperty("empty");
+  });
+});
 
 describe("a form the page draws again as it refuses it", () => {
   bit("is judged on what was sent, not on the new fields, which are empty", () => {

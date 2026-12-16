@@ -31,6 +31,7 @@ import { type EvidenceSource, coverageMatrix } from "./coverage-matrix.js";
 import { attributePages, derivePages, pageView, pagesOf, shownStatus } from "./pages.js";
 import { PAGES_DIR, snapshotPageId } from "./snapshot.js";
 import { ruleTier } from "./standards/coverage.js";
+import { testsFailedBy, testsInDoubt } from "./standards/derive.js";
 import { type FinalVerdict, type StandardId, finalVerdicts, getCriterion, isCore, loadPack } from "./standards/index.js";
 import { docSignalRuleIds } from "./standards/registry.js";
 import type {
@@ -71,6 +72,7 @@ export type CellReasonCode =
   | "undiagnosed" // the audit carries no collection diagnostic for this page
   | "not-judged" // nothing settled the test: the evidence is there, or only mechanical checks ran
   | "nc-open" // a non-conformity is established, and the other elements were not judged
+  | "nc-unplaced" // a failure of the criterion is under this test or a sibling: nothing says which
   | "abstained"; // whoever examined the criterion declined to rule; `detail` says why
 
 export interface CellReason {
@@ -490,6 +492,8 @@ interface Contract {
   scs: string[];
   rulesOf: (test: string) => string[];
   testsFailedBy: (f: Finding) => string[];
+  /** One of these fails, and the finding does not say which. */
+  testsInDoubt: (f: Finding) => string[];
   /** The pack says the engine's silence settles it. Under the core, `finalize` already decided. */
   conclusive: boolean;
   /** The engine's « no subject » is a proposal until somebody confirms it
@@ -497,12 +501,13 @@ interface Contract {
   confirmsAbsence: boolean;
 }
 
-function contractOf(standard: StandardId, criterion: string, tests: string[]): Contract {
+function contractOf(standard: StandardId, criterion: string): Contract {
   if (isCore(standard))
     return {
       scs: [criterion],
       rulesOf: () => [...(getSC(criterion)?.ruleIds ?? [])],
       testsFailedBy: () => [criterion],
+      testsInDoubt: () => [],
       conclusive: false,
       confirmsAbsence: false,
     };
@@ -511,12 +516,8 @@ function contractOf(standard: StandardId, criterion: string, tests: string[]): C
   return {
     scs: pc?.wcag ?? [],
     rulesOf: (test) => rules.filter((r) => r.tests.some((n) => `${criterion}.${n}` === test)).map((r) => r.id),
-    testsFailedBy: (f) =>
-      f.normativeRef && tests.includes(f.normativeRef)
-        ? [f.normativeRef]
-        : tests.length === 1
-          ? tests
-          : (rules.find((r) => r.id === f.ruleId)?.tests ?? []).map((n) => `${criterion}.${n}`),
+    testsFailedBy: (f) => (pc ? testsFailedBy(pc, f) : []),
+    testsInDoubt: (f) => (pc ? testsInDoubt(pc, f) : []),
     conclusive: pc?.automation?.completeBySilence === true,
     confirmsAbsence: Object.values(pc?.automation?.tests ?? {}).includes("judgment"),
   };
@@ -537,7 +538,7 @@ function cellsOf(
   const { entry, sources } = at;
   const page = sources ? undefined : entry.page;
   const tests = testsOf(standard, criterion);
-  const contract = contractOf(standard, criterion, tests);
+  const contract = contractOf(standard, criterion);
   const v = at.verdicts.get(criterion);
   const whole = at.ruled.has(criterion) ? recordedRuling(audit, standard, criterion) : undefined;
   const ruling: Ruling | undefined = whole && ((page !== undefined ? whole.pages?.[page] : undefined) ?? whole);
@@ -605,7 +606,7 @@ function cellsOf(
     } else if (v?.status === "NC" && failing.length) {
       // ONE PROVEN FAILURE IS A NON-CONFORMITY, NOT A TEST DONE. Whoever ruled answered for the
       // test; a rule only answers for the elements it can read.
-      const charged = new Set(method && ruling?.status === "NC" ? (ruling.findings ?? []).map(findingId) : []);
+      const charged = new Set(method && ruling?.status === "NC" ? [...(ruling.findings ?? []), ...(whole?.findings ?? [])].map(findingId) : []);
       const ruledHere = failing.some((f) => charged.has(findingId(f)));
       if (ruledHere) methods.add(method!);
       settled = contract.conclusive || ruledHere;
@@ -628,7 +629,7 @@ function cellsOf(
       // A person examined it and did not let it through: their words are the reason.
       if (v?.human && v.human.state !== "outdated") say({ code: "abstained", detail: v.human.reason });
       else if (abstained) say({ code: "abstained", ...(ruling.justification ? { detail: ruling.justification } : {}) });
-      else if (!refusal) say({ code: "not-judged" });
+      else if (!refusal) say({ code: occurrences.some((f) => contract.testsInDoubt(f).includes(test)) ? "nc-unplaced" : "not-judged" });
     }
 
     if (v?.human && v.human.state !== "outdated" && v.human.state !== "partial") methods.add("human");
@@ -757,7 +758,7 @@ export function testRecord(audit: AuditResult, standard: StandardId, page?: Page
   const matrix = coverageMatrix(standard);
   const docRules = docSignalRuleIds();
   const perCriterion = matrix.map(({ id, sources }) => {
-    const contract = contractOf(standard, id, testsOf(standard, id));
+    const contract = contractOf(standard, id);
     const rules = testsOf(standard, id).flatMap(contract.rulesOf);
     // A rule no page ran is an instrument this run does not own: it did not act anywhere.
     const ran = new Set(rules.filter((r) => loci.some((l) => l.coverage && ruleRanOn(r, l.coverage, contract.scs, docRules))));

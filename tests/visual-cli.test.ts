@@ -76,7 +76,7 @@ async function project(): Promise<string> {
   return root;
 }
 
-/** The CROPS an output directory holds, and only them. `assets/<id>.png` is a page
+/** The CROPS an output directory holds, and only them. `assets/<id>.<hash>.png` is a page
  *  screenshot the sheet copier put there; a crop is always `assets/<page-id>/<hash>.png`,
  *  so the nesting is the discriminant. */
 function crops(root: string, dir: string): string[] {
@@ -273,11 +273,54 @@ describe("report --evidence", () => {
     for (const c of written) expect(docs, `nothing references ${c}`).toContain(basename(c));
   });
 
+  // A report keeps the pictures it was published with: the next audit of the same pages goes into the
+  // same directory, and shows them as they are by then.
+  it("leaves the pictures of an earlier report as they were, and writes the same one once", async () => {
+    const root = await tmpProject();
+    const pictures = (): Map<string, string> =>
+      new Map(
+        readdirSync(join(root, "audits"), { recursive: true, encoding: "utf8" })
+          .filter((f) => f.endsWith(".png"))
+          .map((f) => [f, readFileSync(join(root, "audits", f)).toString("base64")]),
+      );
+    /** Audit the captures as they are, on that day, and publish as references/full-audit.md says. */
+    const publish = async (date: string): Promise<Set<string>> => {
+      expect((await run(["audit", `${PAGES_DIR}/**/dom.html`, "--out", "audits", "--json"], root)).code).toBe(0);
+      const latest = join(root, "audits", "audit-latest.json");
+      const saved = readFileSync(latest, "utf8").replaceAll(/"date": ?"[0-9]{4}-[0-9]{2}-[0-9]{2}"/g, `"date": "${date}"`);
+      for (const f of [latest, join(root, "audits", `audit-${date}.json`)]) writeFileSync(f, saved);
+      const args = ["--in", `audits/audit-${date}.json`, "--standard", "rgaa", "--html", "--evidence", "--out", "audits"];
+      expect((await run(["report", ...args], root)).code).toBe(0);
+      expect((await run(["pages", ...args, "--format", "report"], root)).code).toBe(0);
+      const dated = readdirSync(join(root, "audits")).filter((f) => f.endsWith(".md") && f.includes(date));
+      const shown = dated.flatMap((f) => [...readFileSync(join(root, "audits", f), "utf8").matchAll(/\]\(\.\/(assets\/[^)]+)\)/g)].map((m) => m[1]!));
+      expect(shown.some((f) => f.includes("accueil/"))).toBe(true);
+      return new Set(shown);
+    };
+    const first = await publish("2026-12-14");
+    const before = pictures();
+    for (const f of first) expect(before.has(f), f).toBe(true);
+
+    // The contact page has changed, and the other one has not.
+    const png = encodePng({ width: 400, height: 300, data: Buffer.alloc(400 * 300 * 4, 0x64) });
+    writeFileSync(join(root, PAGES_DIR, "contact", "screen.png"), png);
+    const second = await publish("2026-12-15");
+    const after = pictures();
+    for (const [f, bytes] of before) expect(after.get(f) === bytes, f).toBe(true);
+    for (const f of second) expect(after.has(f), f).toBe(true);
+    const of = (page: string, shown: Set<string>) => [...shown].filter((f) => f.startsWith(`assets/${page}`)).sort();
+    expect(of("accueil", second)).toEqual(of("accueil", first));
+    expect(of("contact", second).filter((f) => first.has(f))).toEqual([]);
+    expect([...after.keys()].filter((f) => /^assets\/accueil\.[0-9a-f]{12}\.png$/.test(f))).toHaveLength(1);
+    for (const date of ["2026-12-14", "2026-12-15"])
+      expect((await run(["check", "--report", `audits/rgaa-${date}.md`, "--in", `audits/audit-${date}.json`, "--standard", "rgaa"], root)).code).toBe(0);
+  });
+
   it("illustrates the conformance report itself", async () => {
     const root = await tmpProject();
     await run(["report", "--in", "out/audit-latest.json", "--html", "--evidence", "--out", "out/audits"], root);
     const md = readdirSync(join(root, "out", "audits")).find((f) => /^rgaa-.*\.md$/.test(f))!;
-    // `./assets/<page>/<hash>.png` — the NESTED path is a crop. `./assets/<page>.png` is the
+    // `./assets/<page>/<hash>.png` — the NESTED path is a crop. `./assets/<page>.<hash>.png` is the
     // page screenshot the report already carried, and matching that would prove nothing.
     expect(readFileSync(join(root, "out", "audits", md), "utf8")).toMatch(/!\[.+\]\(\.\/assets\/[^/)]+\/[0-9a-f]+\.png\)/);
   });

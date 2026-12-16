@@ -6,6 +6,7 @@
 import { type Doc, type El, type HNode, ancestors, attr, bindingOf, dynamicSpreadMayProvide, elementsByTag, hasBoundAttr } from "./parse/html.js";
 import { isDisplayHidden } from "./exposure.js";
 import { type AstNode, asNode, parseJsxAst, walkAst } from "./parse/jsx-ast.js";
+import { alwaysRenders } from "./parse/jsx-always.js";
 import { jsxAstToDoc } from "./parse/jsx-bridge.js";
 import { exportedMetadata, metadataTitle, type RouteTitle } from "./rules/next-metadata.js";
 import { INJECT_MARKER, isFullDocument, shellHeadInjected } from "./rules/rule.js";
@@ -171,14 +172,27 @@ function titleText(doc: Doc, title: El): Written {
   return values.includes("something") ? "something" : values.includes("unknown") ? "unknown" : "nothing";
 }
 
+/** What the titles of a component give its page. ONE WRITTEN IN A BRANCH ONLY, `{query && <title>…</title>}`,
+ *  is there or not as the page runs: only each branch having its own makes a title of the page. */
+function titleGiven(program: AstNode | undefined, titles: { el: El; text: Written }[]): Written {
+  const texts = titles.filter((t) => t.text === "something");
+  if (texts.length) return !program || alwaysRenders(program, new Set(texts.map((t) => t.el.start)), SENDS_ELSEWHERE) ? "something" : "unknown";
+  return titles.some((t) => t.text === "unknown") ? "unknown" : "nothing";
+}
+
 /** Does the document have a title? `unresolved`: only the rendered page says. A title set through the
  *  Next.js metadata API is written in this very file, outside any <title>. */
 export function titleState(doc: Doc): "written" | "unresolved" | "empty" | "absent" {
   const titles = documentTitles(doc);
-  const texts = titles.map((t) => titleText(doc, t));
   const exported = doc.kind === "html" ? "none" : metadataTitle(doc.source);
-  if (texts.includes("something") || exported === "written") return "written";
-  if (texts.includes("unknown") || exported === "unresolved" || (!isRendered(doc) && isFullDocument(doc) && shellHeadInjected(doc))) return "unresolved";
+  if (exported === "written") return "written";
+  const program = titles.length && doc.kind === "jsx-ast" ? parseJsxAst(doc.source)?.program : undefined;
+  const given = titleGiven(
+    program,
+    titles.map((el) => ({ el, text: titleText(doc, el) })),
+  );
+  if (given === "something") return "written";
+  if (given === "unknown" || exported === "unresolved" || (!isRendered(doc) && isFullDocument(doc) && shellHeadInjected(doc))) return "unresolved";
   return titles.length ? "empty" : "absent";
 }
 
@@ -211,11 +225,12 @@ export function titleOfRoute(source: string, file: string): RouteTitle {
   const ast = parseJsxAst(source);
   if (!ast) return { ...none, rendered: "unresolved" };
   const doc = jsxAstToDoc(ast, source, file);
-  const texts = documentTitles(doc).map((t) => {
-    const text = titleText(doc, t);
+  const titles = documentTitles(doc).map((el) => {
+    const text = titleText(doc, el);
     // next/head does nothing in the App Router, and another component of that name may.
-    return text === "something" && ancestors(t).some((a) => a.tag === "Head") ? "unknown" : text;
+    return { el, text: text === "something" && ancestors(el).some((a) => a.tag === "Head") ? ("unknown" as const) : text };
   });
-  const rendered = texts.includes("something") ? "written" : texts.includes("unknown") ? "unresolved" : none.rendered;
+  const given = titleGiven(ast.program, titles);
+  const rendered = given === "something" ? "written" : given === "unknown" ? "unresolved" : none.rendered;
   return { ...none, rendered, leaves: sends && onlySendsElsewhere(ast.program) };
 }

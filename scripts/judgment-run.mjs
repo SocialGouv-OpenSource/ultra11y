@@ -411,11 +411,15 @@ function runUnit({ ref, unit, captures, judge, record = () => [], planning = fal
           if (item && !taken) for (const k of fields) if (v[k] !== undefined) item[k] = v[k];
         }
       }
-      if (phase === "judge") list.judge = identity;
+      if (phase === "judge") {
+        list.judge = identity;
+        // Which page each place is on: an answer names the place, the evaluation reads by page.
+        if (step.ready) result.places = Object.fromEntries(list.places.map((p) => [p.id, p.page ?? null]));
+      }
       if (step.ready) write(step.worklist, list);
       if (phase === "verify-report") result.trial = trialOf(items.filter((i) => asked.has(keyOf(i))));
     }
-    result.judge = { kind: "ultra11y-judge-decisions", schemaVersion: 1, ...result.judge, trial: result.trial ?? { status: "absent", reason: STOPPED } };
+    result.judge = { kind: "ultra11y-judge-decisions", schemaVersion: 1, ...result.judge, ...(result.places ? { places: result.places } : {}), trial: result.trial ?? { status: "absent", reason: STOPPED } };
     return result;
   } finally {
     rmSync(root, { recursive: true, force: true });

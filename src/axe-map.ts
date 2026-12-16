@@ -434,6 +434,11 @@ export const COMMAND_ROLES: ReadonlySet<string> = new Set(["button", "menuitem",
 export const isAxeCommandNode = (ruleId: string, html: string | undefined): boolean =>
   ruleId === "link-name" && COMMAND_ROLES.has((/^\s*<[^>]*\srole\s*=\s*["']?\s*([\w-]+)/i.exec(html ?? "")?.[1] ?? "").toLowerCase());
 
+/** The tag of the list axe's `list` rule reports, read off the element it recorded: the rule is the same for
+ *  a <ul> and an <ol>, which two tests of RGAA 9.3 ask about. */
+export const axeListTag = (ruleId: string, html: string | undefined): string | undefined =>
+  ruleId === "axe:list" ? /^\s*<([a-z]+)\b/i.exec(html ?? "")?.[1]?.toLowerCase() : undefined;
+
 /** Resolve an axe rule to a WCAG SC: the curated map first (deliberate, e.g.
  *  color-contrast → 1.4.3), then axe's own wcag tags, then the 4.1.2 fallback. */
 export function scForAxe(ruleId: string, tags?: string[], html?: string): string {

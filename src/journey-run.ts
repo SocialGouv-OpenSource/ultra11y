@@ -221,6 +221,12 @@ const JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
         add(leaf, anchor(leaf), { text: text, at: (seen.texts[0] || { at: 0 }).at }, true);
       }
     }
+    // Or onto the box that holds it and little else: half of its text at least is what the action made the
+    // page say. Never a form, nor the main region: the user is taken to those for what they hold.
+    const box = a !== S.was && !isBody(a) && !a.matches(FORM + ',main,[role=main]') && !a.querySelector(ENTRY) ? squash(a.innerText) : '';
+    const inside = taken.map((x) => !!box && x.e !== a && within(a, x.e) && box.includes(x.text));
+    const said = taken.filter((x, i) => inside[i]).map((x) => x.text).sort((x, y) => y.length - x.length);
+    if (said.length && squash(said.reduce((rest, t) => rest.split(t).join(' '), box)).length * 2 <= box.length) out.forEach((m, i) => { if (inside[i]) m.focused = true; });
     return out;
   };
   const referenced = () => {
@@ -258,6 +264,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
   };
   // Reached with the arrow keys once Tab is on the component: not a control Tab has to stop on.
   const COMPOSITE = 'input[type=radio],[role=radio],[role=tab],[role=option],[role^=menuitem]';
+  const picked = (e) => (e.matches('input') ? e.checked : e.getAttribute('aria-checked') === 'true');
   const FIELD = 'input,select,textarea,[contenteditable]:not([contenteditable=false]),[role=textbox],[role=searchbox],[role=combobox],[role=listbox],[role=spinbutton],[role=slider],[role=checkbox],[role=radio],[role=switch],[role=option]';
   const COMMAND = 'a[href],area[href],button,summary,input[type=submit],input[type=button],input[type=image],input[type=reset]';
   // A sentence that says the page is about to change, in French or in English.
@@ -430,14 +437,16 @@ const JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
   const stateOf = (e) => ({ empty: isEmpty(e), breaks: brokenBy(e) });
   const entriesNow = (f) => fieldsOf(f).slice(0, 30).map((e) => Object.assign({ e: e, key: keyOf(e) }, stateOf(e)));
   const sentOf = (e, all) => {
+    // The field being filled in is judged on what it holds now. The one an activation was made from (Enter
+    // sends the form around it) is judged as the others: on what was sent.
+    const sent = (x) => (x.e && x.e === S.trigger && !S.asking ? stateOf(x.e) : x);
     const own = S.entries.find((x) => x.e === e);
-    // The field being filled in is judged on what it holds now.
-    if (own) return e === S.trigger ? stateOf(e) : own;
+    if (own) return sent(own);
     // There already, and not shown: the action opened what holds it, and sent nothing of it.
     if (S.there.has(e)) return stateOf(e);
     const same = S.entries.filter((x) => x.key === keyOf(e));
     if (same.length !== 1 || all.filter((x) => keyOf(x) === same[0].key).length !== 1 || (same[0].e && same[0].e.isConnected)) return null;
-    return same[0].e && same[0].e === S.trigger ? stateOf(S.trigger) : same[0];
+    return sent(same[0]);
   };
   const refusal = (x) => JSON.stringify([x.invalid, x.said && x.said.map((t) => t.text)]);
   // A message that repeats a value says so without it: a capture keeps no entry.
@@ -551,15 +560,19 @@ const JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
       return { stops: m ? __stops(m).length : 0, owns: !!(m && t && within(m, t) && !t.matches(COMPOSITE)) };
     },
     // The group the target belongs to, when Tab stops on one member and the arrows do the rest: is
-    // the focus on a member, and is it a kind every arrow key moves through?
+    // the focus on a member, and is it a kind every arrow key moves through? Of radio buttons, where an
+    // arrow chooses as it moves: is the target the next one, and not chosen yet?
     group() {
       const t = S.target; const a = deep();
       if (!t || !t.matches(COMPOSITE)) return null;
       const native = t.matches('input[type=radio]');
       const of = native ? null : t.closest('[role=radiogroup],[role=tablist],[role=listbox],[role=menu],[role=menubar]');
       const member = !!a && a !== t && (native ? __grouped(a, t) : !!of && of.contains(a) && a.matches(COMPOSITE));
-      return { member: member, sure: native || t.matches('[role=radio],[role=tab]') };
+      const radios = native ? __group(t) : of && t.matches('[role=radio]') ? Array.from(of.querySelectorAll('[role=radio]')) : [];
+      const row = radios.filter((x) => !x.matches(':disabled') && drawn(x));
+      return { member: member, sure: native || t.matches('[role=radio],[role=tab]'), next: member && !picked(t) && row.includes(a) && row[(row.indexOf(a) + 1) % row.length] === t };
     },
+    picked() { return !!S.target && picked(S.target); },
     // The dialogs open now; and where the focus is with regard to one of them.
     dialogs() { return openDialogs().map((d) => describe(d)); },
     inDialog(k) {
@@ -617,8 +630,9 @@ const JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
     },
     // Leaving a field is what makes a browser say that its value changed.
     leave() { const a = deep(); const was = { control: about(a), before: here() }; if (!isBody(a)) a.blur(); return was; },
-    before() {
-      const t = S.target; const a = deep();
+    // 'arriving': the key about to be pressed chooses the target as it gives it the focus.
+    before(arriving) {
+      const t = S.target; const a = arriving ? t : deep();
       S.trigger = t || (isBody(a) ? null : a);
       S.dialogs = new Set(openDialogs());
       S.dialogs.forEach(describe);
@@ -850,15 +864,23 @@ async function walk(page: Any, key: "Tab" | "Shift+Tab", max: number, leave?: Se
 }
 
 type KeyboardOutcome =
-  | { kind: "focus"; focus: string[] }
+  | { kind: "focus"; focus: string[]; chosen?: true }
   | { kind: "unreachable"; focus: string[]; tabs: number }
   | { kind: "trap"; focus: string[]; region: { selector: string; html: string; label: string }; count: number; total: number }
   | { kind: "confined" | "bound" | "group" | "lost"; focus: string[] };
 
 /** Tab stops once on a group of radio buttons, of tabs, of menu items; the arrow keys go through the
- *  rest (#260). Undefined when Tab never stops on the target's group: there is nothing to enter. */
-async function reachInGroup(page: Any, round: number): Promise<{ kind: "focus" | "unreachable" | "group"; seq: Active[] } | undefined> {
-  type Group = { member: boolean; sure: boolean } | null;
+ *  rest (#260). Undefined when Tab never stops on the target's group: there is nothing to enter.
+ *
+ *  AN ARROW CHOOSES THE RADIO BUTTON IT GOES TO, so the last one may do all that the step asks: `choosing`
+ *  is called right before it, for what comes of it to be observed. The options crossed on the way are
+ *  chosen for a moment as well; what they set off is no answer to the step, and `choosing` lets it end. */
+async function reachInGroup(
+  page: Any,
+  round: number,
+  choosing?: (crossed: boolean) => Promise<void>,
+): Promise<{ kind: "focus" | "unreachable" | "group"; seq: Active[]; chosen?: true } | undefined> {
+  type Group = { member: boolean; sure: boolean; next: boolean } | null;
   const at = async (): Promise<Group> => (await page.evaluate("window.__u11yJ.group()")) as Group;
   const seq: Active[] = [];
   let here = await at();
@@ -871,10 +893,12 @@ async function reachInGroup(page: Any, round: number): Promise<{ kind: "focus" |
   for (const key of ["ArrowDown", "ArrowRight"]) {
     const seen = new Set<number>([(await active(page)).key]);
     for (let i = 0; i < MAX_TABS; i++) {
+      const last = !!choosing && !!(await at())?.next;
+      if (last) await choosing(seq.length > 0);
       await page.keyboard.press(key);
       const a = await active(page);
       seq.push(a);
-      if (a.onTarget) return { kind: "focus", seq };
+      if (a.onTarget) return { kind: "focus", seq, ...(last && (await page.evaluate("window.__u11yJ.picked()")) === true ? { chosen: true as const } : {}) };
       if (a.body || seen.has(a.key)) break;
       seen.add(a.key);
     }
@@ -884,12 +908,12 @@ async function reachInGroup(page: Any, round: number): Promise<{ kind: "focus" |
 }
 
 /** Move focus onto the target with the keyboard alone, the way a user would. */
-async function reachByKeyboard(page: Any): Promise<KeyboardOutcome> {
-  const k = await tabToTarget(page);
+async function reachByKeyboard(page: Any, choosing?: (crossed: boolean) => Promise<void>): Promise<KeyboardOutcome> {
+  const k = await tabToTarget(page, choosing);
   return k.kind === "unreachable" && (await page.evaluate("window.__u11yJ.lost()")) === true ? { kind: "lost", focus: k.focus } : k;
 }
 
-async function tabToTarget(page: Any): Promise<KeyboardOutcome> {
+async function tabToTarget(page: Any, choosing?: (crossed: boolean) => Promise<void>): Promise<KeyboardOutcome> {
   const start = await active(page);
   const labels = (seq: Active[]): string[] => {
     const out: string[] = [];
@@ -902,8 +926,8 @@ async function tabToTarget(page: Any): Promise<KeyboardOutcome> {
   const fwd = await walk(page, "Tab", max, undefined, total);
   if (fwd.reached) return { kind: "focus", focus: labels(fwd.seq) };
   if (fwd.exhausted) return { kind: "bound", focus: labels(fwd.seq) };
-  const arrows = await reachInGroup(page, fwd.seq.length);
-  if (arrows) return { kind: arrows.kind, focus: labels([...fwd.seq, ...arrows.seq]), tabs: fwd.seq.length };
+  const arrows = await reachInGroup(page, fwd.seq.length, choosing);
+  if (arrows) return { ...arrows, focus: labels([...fwd.seq, ...arrows.seq]), tabs: fwd.seq.length };
   const loop = fwd.seq.slice(fwd.cycleFrom);
   const loopKeys = new Set(loop.filter((a) => !a.body).map((a) => a.key));
   // A loop that passed through the page itself (focus left the document) or covered every
@@ -1437,6 +1461,7 @@ async function runOne(
   await page.addInitScript(TIMER_HOOK).catch(() => {});
   const leaving = await watchLeaving(context, page);
   gate = await gateWrites(context, page, { on: (r, as, status) => noteSent(leaving, r, as, status) });
+  const guard = gate;
   const traps = new Set<string>();
   // NOBODY CONSENTS FOR THE USER. The answer is the one a step declares; a control of the banner used
   // by a step that does not say what it answers leaves the state unknown, and the annex says so.
@@ -1567,17 +1592,65 @@ async function runOne(
           // Keyboard mode: reach the control with Tab, as a keyboard user has to.
           let pointer = !keyboard;
           const tabbing = def.action === "press" && /^(?:Shift\+)?Tab$/.test(def.key!);
+          /** From here on, what happens is what the action does. */
+          const begin = async (arriving = false) => {
+            const wasOpen = def.action === "click" || def.key === "Escape" ? await openDialogs(page) : [];
+            const since = tabbing ? await startFocus() : mark();
+            const asking = new Set(leaving.pending);
+            if (loc && (await page.evaluate("window.__u11yJ.lost()").catch(() => false)) === true) await aim();
+            const was = (await page.evaluate(`window.__u11yJ.before(${arriving})`).catch(() => null)) as {
+              control: Control;
+              before: ContextState;
+              posts: Purpose["form"] | null;
+              form: ({ shape: FormShape } & Record<string, unknown>) | null;
+            } | null;
+            // A search only reads, and an answer to the consent manager is given by the step itself: what
+            // they send leaves, and the rest of what they set off does not.
+            const purpose = def.server
+              ? undefined
+              : was?.form && isSearchForm(was.form.shape)
+                ? "search"
+                : was?.control.consent && def.consent
+                  ? "consent"
+                  : undefined;
+            if (purpose) guard.admit({ for: purpose, ...(was?.posts ? { form: was.posts } : {}) });
+            leaving.sent = undefined;
+            guard.answerPages(true);
+            return { wasOpen, since, asking, was };
+          };
+          /** The action, when the arrow key that led to a radio button did it (`reachInGroup`). */
+          let chosen: Awaited<ReturnType<typeof begin>> | undefined;
           if (keyboard && loc && def.action !== "hover") {
             const since = await startFocus();
             await gate.arm();
             // A page replaced on the way throws under the walk: `focused` says which control did it.
-            const k = await reachByKeyboard(page).catch(async (e: unknown): Promise<KeyboardOutcome> => {
+            const pending = new Set(leaving.pending);
+            const choosing = async (crossed: boolean): Promise<void> => {
+              if (crossed) {
+                await settle(page);
+                await answered(page, leaving, pending);
+              } else await react(page, leaving, since);
+              guard.disarm();
+              chosen = await begin(true);
+            };
+            const choice = def.action === "check" || def.action === "click" || def.key === "Space";
+            const k = await reachByKeyboard(page, choice ? choosing : undefined).catch(async (e: unknown): Promise<KeyboardOutcome> => {
               await react(page, leaving, since);
               if (await hasLib(page)) throw e;
-              return { kind: "bound", focus: [] };
+              // Choosing it may be what replaced the page.
+              const by = leaving.focused;
+              return by?.changed && by.control.selector === chosen?.was?.control.selector
+                ? { kind: "focus", focus: [], chosen: true }
+                : { kind: "bound", focus: [] };
             });
             gate.disarm();
-            const thrownOff = await focused(since);
+            if (k.kind !== "focus" || !k.chosen) {
+              if (chosen) gate.answerPages(false);
+              chosen = undefined;
+            }
+            // One key gave it the focus and chose it: what followed is told once, of the choice.
+            if (chosen) await page.evaluate("window.__u11yJ && window.__u11yJ.entered()").catch(() => {});
+            const thrownOff = !chosen && (await focused(since));
             rec.focus = k.focus.map(clean);
             if (k.kind === "focus") rec.keyboard = "focus";
             else {
@@ -1631,32 +1704,11 @@ async function runOne(
           }
           // Otherwise the state it landed on is recorded below, and the journey stops there.
           if (!stopped) {
-            const wasOpen = def.action === "click" || def.key === "Escape" ? await openDialogs(page) : [];
-            const since = tabbing ? await startFocus() : mark();
-            const asking = new Set(leaving.pending);
-            if (loc && (await page.evaluate("window.__u11yJ.lost()").catch(() => false)) === true) await aim();
-            const was = (await page.evaluate("window.__u11yJ.before()").catch(() => null)) as {
-              control: Control;
-              before: ContextState;
-              posts: Purpose["form"] | null;
-              form: ({ shape: FormShape } & Record<string, unknown>) | null;
-            } | null;
+            const { wasOpen, since, asking, was } = chosen ?? (await begin());
             const sends = was && !was.control.consent && actionOf(def, was.control) === "activation";
-            // A search only reads, and an answer to the consent manager is given by the step itself: what
-            // they send leaves, and the rest of what they set off does not.
-            const purpose = def.server
-              ? undefined
-              : was?.form && isSearchForm(was.form.shape)
-                ? "search"
-                : was?.control.consent && def.consent
-                  ? "consent"
-                  : undefined;
-            if (purpose) gate.admit({ for: purpose, ...(was?.posts ? { form: was.posts } : {}) });
-            leaving.sent = undefined;
-            gate.answerPages(true);
             let late: string | undefined;
             try {
-              await perform(page, loc, def, pointer, timeout);
+              if (!chosen || def.action === "press") await perform(page, loc, def, pointer, timeout);
               await settle(page);
               late = tabbing ? undefined : await answered(page, leaving, asking);
             } catch (e) {
@@ -1836,7 +1888,6 @@ async function runOne(
       };
       // The state this step left the page in: snapshot, axe, probes.
       const seen: DialogObservation[] = [];
-      const guard = gate;
       const out = await capture(page, axe, opts.lang, async () => {
         // Tab, the pointer and the probes use the page as well.
         await guard.arm();

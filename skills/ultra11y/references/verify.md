@@ -98,9 +98,10 @@ objet avec `items`).
 **Deux constats du même élément sont deux affirmations.** Chaque non-conformité porte l’`id` de son
 constat, écrit dans l’annexe du rapport et les fiches de page en commentaire au bout de sa ligne :
 gardez-le. Chacun attend sa réponse, et `--prune` ne retire que celui qui est réfuté, de l’audit comme
-du registre. Un verdict sans `id` (liste écrite avant lui) vaut quand l’élément n’a qu’un constat ; s’il
-en a plusieurs, il ne couvre ni ne retire aucun d’eux, et `--apply` échoue : régénérez le rapport, puis
-la liste.
+du registre. L’`id` d’un constat arbitré finit par une empreinte de l’élément cité (`f-…-…`) : deux
+éléments d’une même ligne ont chacun le leur. Un verdict sans `id`, ou avec un `id` écrit avant cette
+empreinte, vaut quand il ne peut désigner qu’un constat ; s’il en désigne plusieurs, il ne couvre ni ne
+retire aucun d’eux, et `--apply` échoue : régénérez le rapport, puis la liste.
 
 **Générez et appliquez avec le même contexte.** Les conformités revendiquées viennent de
 `--in <audit.json>` (l’audit dont provient le rapport), sinon de `--conformities <file>`, sinon du

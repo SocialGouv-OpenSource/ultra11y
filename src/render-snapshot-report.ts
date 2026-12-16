@@ -9,9 +9,10 @@
 // Worklist-inert and criterion-free, like the render table it follows: no checkbox, no
 // criterion number (an RGAA deliverable must not cite WCAG success criteria where it cites none
 // of its own), so `check` reads nothing into it.
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { Block, Run } from "./html.js";
+import { keepPicture } from "./pictures.js";
 import type { AuditResult, Lang, RenderSnapshotIndex, RenderSnapshotUnit } from "./types.js";
 
 /** Observations listed per component before the rest is summarized. */
@@ -140,8 +141,8 @@ function observationLines(u: RenderSnapshotUnit, lang: Lang): { head: string; it
 }
 
 /** The annex subsection, under the render table. `outDir` set ⇒ each PNG is copied to
- *  `<outDir>/assets/components/<id>.png` so the report directory travels intact, exactly as
- *  the page screenshots are copied to `assets/<id>.png`. */
+ *  `<outDir>/assets/components/` so the report directory travels intact, exactly as the page
+ *  screenshots are copied to `assets/`, under a name that says what it shows (src/pictures.ts). */
 export function renderSnapshotAnnex(idx: RenderSnapshotIndex, lang: Lang, outDir?: string): string[] {
   const s = L[lang];
   const cell = (t: string) => t.replace(/\n/g, " ");
@@ -169,9 +170,7 @@ export function renderSnapshotAnnex(idx: RenderSnapshotIndex, lang: Lang, outDir
         .join("/");
       if (outDir) {
         try {
-          mkdirSync(join(outDir, "assets", "components"), { recursive: true });
-          copyFileSync(u.screenshot, join(outDir, "assets", "components", `${u.id}.png`));
-          href = `./assets/components/${u.id}.png`;
+          href = `./assets/components/${keepPicture(readFileSync(u.screenshot), join(outDir, "assets", "components"), u.id)}`;
         } catch {
           // Unwritable output dir: keep the relative reference rather than lose the image.
         }

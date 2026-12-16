@@ -48,11 +48,11 @@ import {
   scopedPageFilter,
   withEvidenceGaps,
 } from "./adjudicate.js";
-import { findingId, placeId } from "./baseline.js";
+import { findingId } from "./baseline.js";
 import { readCorrection } from "./correction.js";
 import { groundFinding } from "./grounding.js";
 import { type VerdictLedger, entriesFrom, evidenceFingerprint, identityFile, mergeLedger, pruneLedger } from "./ledger.js";
-import { humanlyDecided, reviewFindingId } from "./human-overlay.js";
+import { humanlyDecided, judgedFindingId, namedIn, reviewFindingId } from "./human-overlay.js";
 import { pagesOf, shownStatus } from "./pages.js";
 import { type PruneResult, pruneRefuted, reconciled, withholdUnsupported } from "./refute.js";
 import { PAGES_DIR } from "./snapshot.js";
@@ -129,12 +129,8 @@ export interface SecondReadingFile {
 export const isSecondReadingFile = (v: unknown): v is SecondReadingFile =>
   !!v && typeof v === "object" && (v as { kind?: unknown }).kind === "second-reading" && Array.isArray((v as { entries?: unknown }).entries);
 
-/** A finding's id here: the one the engine compares findings by, short and free of this machine's paths. */
-export const readingFindingId = (f: Finding, root = "."): string =>
-  `f-${createHash("sha256")
-    .update(`${placeId({ ...f, file: identityFile(f.file, root) })}|${f.normativeRef ?? ""}`)
-    .digest("hex")
-    .slice(0, 12)}`;
+/** A finding's id here: the one it has everywhere, free of this machine's paths for a source too. */
+export const readingFindingId = (f: Finding, root = "."): string => reviewFindingId({ ...f, file: identityFile(f.file, root) });
 
 const isEngines = (ruleId: string): boolean => !ruleId.startsWith("agent:");
 
@@ -527,13 +523,18 @@ function readAnswer(
     const reason = typeof r.reason === "string" ? r.reason.trim() : "";
     if (!reason) say("a reason is required");
     const refs = texts(r.cells);
-    const ids = texts(r.findings);
-    if (!refs || !ids) return say("`cells` and `findings` are arrays of ids");
+    const asked = texts(r.findings);
+    if (!refs || !asked) return say("`cells` and `findings` are arrays of ids");
+    const ids = asked.flatMap((id) => {
+      const about = namedIn(id, ownFindings);
+      if (about.length > 1) say(`${id} names several findings of one line: ${about.join(", ")}`);
+      return about.length === 1 ? about : [id];
+    });
     if (!refs.length && !ids.length && cells.length) return say("names neither a cell nor a finding");
     const naming = new Set(refs);
     const named = cells.filter((c) => refsOf(c.id).some((ref) => naming.has(ref)));
     for (const ref of refs) if (!ownRefs.has(ref)) say(`unknown cell ${ref}`);
-    for (const id of ids) if (!ownFindings.has(id)) say(`unknown finding ${id}`);
+    for (const id of ids) if (!namedIn(id, ownFindings).length) say(`unknown finding ${id}`);
     for (const x of new Set([...named.map((c) => c.id), ...ids])) taken.set(x, (taken.get(x) ?? 0) + 1);
 
     // THE EVIDENCE: something the audit read, on a page the decision is about, that says what it quotes.
@@ -826,7 +827,7 @@ export function applySecondReading(audit: AuditResult, file: SecondReadingFile, 
     verdict,
     note,
     kind: "c",
-    ...(pages.length ? { citations: pages.map((p) => ({ file: `${PAGES_DIR}/${p}/dom.html`, line: 1, selector: "", snippet: "" })) } : { uncited: true }),
+    ...(pages.length ? { doubted: [...pages] } : { uncited: true }),
   });
   const pageAt = new Map(built.file.places.map((p) => [p.id, p.page]));
   const ruled = new Map((audit.packAdjudication?.standard === standard ? audit.packAdjudication.criteria : []).map((c) => [c.id, c]));
@@ -1098,8 +1099,15 @@ export function prefillTrial(audit: AuditResult, standard: StandardId, items: Ve
       return { ...it, verdict: "supported" as const, note: e.decisions.map((d) => d.reason).join(" ") };
     }
     // A claim that does not say which finding of its element it is about is left to the refuter.
-    const here = new Set(v.findings.filter((f) => (it.id ? f.claim === it.id : f.at === at(it, it.selector))).map((f) => f.id));
-    const d = here.size === 1 ? on.get([...here][0]!) : undefined;
+    const claims = it.id
+      ? namedIn(
+          it.id,
+          v.findings.map((f) => f.claim),
+        )
+      : [];
+    const here = new Set(v.findings.filter((f) => (it.id ? claims.includes(f.claim) : f.at === at(it, it.selector))).map((f) => f.id));
+    const all = v.findings.map((f) => f.id);
+    const d = here.size === 1 ? [...on].find(([id]) => namedIn(id, all).length === 1 && here.has(namedIn(id, all)[0]!))?.[1] : undefined;
     if (!d || d.decision === "undecided") return it;
     // Contested, and it stands: the engine proved it. The gate stays red until the rule or a human settles
     // it. One whose severity, words or correction were put right was read, and upheld.
@@ -1131,12 +1139,12 @@ export function readingLedger(ledger: VerdictLedger, r: ApplyReadingResult, root
   if (!folded) return repaired;
   const left = new Map(repaired.entries.map((e) => [e.criteriaId, e]));
   const scopes = pagesOf(audit);
-  const key = (f: AgentFinding): string => `${identityFile(f.file, root)}|${f.line}|${f.normativeRef}|${(f.selector ?? "").trim()}`;
   const fresh = entriesFrom(folded.adj, folded.accepted, audit.date, root, scopes).map((e) => {
     // A non-conformity keeps the findings the judge left standing, and the pages they cleared (`graft`).
     const stands = left.get(e.criteriaId);
     if (e.verdict !== "NC" || e.siteWide || !stands) return e;
     const { pages: _ruled, ...entry } = e;
+    const key = (f: AgentFinding): string => judgedFindingId(e.criteriaId, f, identityFile(f.file, root));
     const found = stands.verdict === "NC" ? (stands.findings ?? []) : [];
     const had = new Set(found.map(key));
     const findings = [...found, ...(e.findings ?? []).filter((f) => !had.has(key(f)))];

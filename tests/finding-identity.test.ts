@@ -75,7 +75,7 @@ describe("two findings on one element", () => {
     const items = worklist().filter((i) => i.criteriaId === "6.1");
     expect(items.map((i) => i.claim)).toEqual([VAGUE, PICTURE]);
     expect(new Set(items.map((i) => i.id)).size).toBe(2);
-    for (const i of items) expect(i.id).toMatch(/^f-[0-9a-f]{12}$/);
+    for (const i of items) expect(i.id).toMatch(/^f-[0-9a-f]{12}-[0-9a-f]{8}$/);
   });
 
   it("are each to be answered: one says nothing of the other", () => {

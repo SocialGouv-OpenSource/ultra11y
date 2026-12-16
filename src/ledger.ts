@@ -35,8 +35,10 @@ import {
   type AdjudicationFile,
   type AdjudicationItem,
   type AgentFinding,
+  adjudicationLimits,
   auditorOf,
   buildAdjudicationWorklist,
+  evidenceOf,
   failuresOf,
   foundElsewhere,
   gatedPageFindings,
@@ -47,14 +49,16 @@ import {
   pageNotShown,
   type PageVerdict,
   readCitation,
+  resolveAdjudicationScope,
 } from "./adjudicate.js";
 import { fileOnPage, pagesOf } from "./pages.js";
 import { PAGES_DIR, snapshotPageId } from "./snapshot.js";
 import { CORE, type StandardId } from "./standards/index.js";
 import { pageFailures, reconciled, releasedRefs, withdrawFromPages } from "./refute.js";
-import { reviewFindingId } from "./human-overlay.js";
+import { groundFinding } from "./grounding.js";
+import { judgedFindingId, namedIn } from "./human-overlay.js";
 import { mergeHumanReviews } from "./human-review.js";
-import type { AuditResult, Auditor, Finding, HumanReview, PageScope, VerdictRefusal, VerdictSupport, Withdrawal } from "./types.js";
+import type { AuditResult, Auditor, HumanReview, PageScope, VerdictRefusal, VerdictSupport, Withdrawal } from "./types.js";
 import { SCHEMA_VERSION } from "./types.js";
 import { repoRelative } from "./util.js";
 import { recordedSupport } from "./verdict-support.js";
@@ -69,13 +73,21 @@ export function ledgerPath(standard: StandardId, root = "."): string {
   return join(root, LEDGER_DIR, `${standard}.json`);
 }
 
+/** A failure as the ledger holds it: the judge's words, and the piece of evidence they were about. */
+export interface LedgerFinding extends AgentFinding {
+  /** That piece's hash, as in `evidenceAnchors`; empty when the finding cites something else the audit read.
+   *  A judge who copied the element wrong still named this one: while it is unchanged the failure stands, and
+   *  no other element answers for it. Absent on an entry recorded before this field existed. */
+  anchor?: string;
+}
+
 /** One page's recorded outcome inside a ledger entry (#197) — the raw verdict shape, like the
  *  entry's own `citations`/`findings`, so a replay hands the fold exactly what it gates. */
 export interface LedgerPageEntry extends VerdictSupport {
   status: "C" | "NC" | "NA";
   justification?: string;
   citations?: Evidence[];
-  findings?: AgentFinding[];
+  findings?: LedgerFinding[];
   /** #231 — the run-wide findings (`file:line`, portable spelling) ruled not shown on this page. */
   notShownHere?: string[];
   /** On a C or an NA, what the criterion's evidence held on this page: the entry's own anchor set, for
@@ -106,7 +118,7 @@ export interface LedgerEntry extends VerdictSupport {
   justification?: string;
   reason?: string | null;
   citations?: Evidence[];
-  findings?: AgentFinding[];
+  findings?: LedgerFinding[];
   recommendations?: AgentFinding[];
   /** Fingerprint of the evidence this verdict was ruled against (see module header). */
   evidenceFingerprint: string;
@@ -316,9 +328,9 @@ const contextOf = (e: { file: string; note?: string }): string => {
 
 /** One piece of evidence as a verdict read it. An entry recorded before the context was counted is held
  *  to the anchor alone, the rule it was written under. */
-const evidenceKey = (e: Evidence, root?: string, anchorOnly = false): string => {
+const evidenceKey = (e: Evidence, root?: string, anchorOnly = false, file = e.file): string => {
   const context = anchorOnly ? "" : contextOf(e);
-  return `${anchorKey(e, root)}${context ? `|${context}` : ""}`;
+  return `${anchorKey({ ...e, file }, root)}${context ? `|${context}` : ""}`;
 };
 
 const WITH_CONTEXT = "v2:";
@@ -365,11 +377,19 @@ function pageAnchorsOf(evidence: Evidence[], page: string, scopes: readonly Page
   return evidenceAnchorsOf(here.map((e) => ({ ...e, file: snapshotPageId(e.file) ? `${PAGES_DIR}/` : "", note: contextOf(e) })));
 }
 
-const anchorHash = (e: Evidence, root?: string, anchorOnly = false): string =>
+const anchorHash = (e: Evidence, root?: string, anchorOnly = false, file?: string): string =>
   createHash("sha256")
-    .update(evidenceKey(e, root, anchorOnly))
+    .update(evidenceKey(e, root, anchorOnly, file))
     .digest("hex")
     .slice(0, 16);
+
+/** Every hash one piece of evidence may have been recorded under: a content is listed at the first page that
+ *  has it, which another capture changes, and older ledgers spelled files as they were harvested. */
+const anchorHashes = (e: Evidence, root: string, anchorOnly: boolean): string[] =>
+  [e.file, ...(e.alsoAt ?? []).map((ref) => splitRef(ref).file)].flatMap((file) => [
+    anchorHash(e, root, anchorOnly, file),
+    anchorHash(e, undefined, anchorOnly, file),
+  ]);
 
 /** Does a stored verdict still cover today's harvest?
  *
@@ -558,6 +578,72 @@ function reanchor<T extends { file: string; line: number; selector?: string; sni
   });
 }
 
+/** WHAT IS LEFT OF A LOCATED NON-CONFORMITY TODAY: the failures whose element is still there, each at its line
+ *  of today, with the pages and the releases (`notShownHere`) that name them.
+ *
+ *  The fold accepts an element copied wrong when the harvest vouches for it. That is for a judge who retyped
+ *  what they read: on a replay, what the harvest shows at that place may be the correction itself, and it
+ *  vouched for the old title under the new one. So a failure stands here on its own words, found in the file,
+ *  or on the piece of evidence it was about, unchanged wherever it moved (`LedgerFinding.anchor`). An older
+ *  entry says only which pieces it was shown: one of those has to be what it is recognised in. */
+function stillFailing(
+  entry: LedgerEntry,
+  today: Evidence[],
+  currentFiles: ReadonlyMap<string, string>,
+  opts: { cwd?: string; root: string },
+): { entry: LedgerEntry; gone: LedgerFinding[] } {
+  if (entry.verdict !== "NC" || entry.siteWide) return { entry, gone: [] };
+  const { root } = opts;
+  const unchanged = sameEvidence(entry.evidenceFingerprint, today, root);
+  const anchorOnly = isAnchorOnly(entry.evidenceFingerprint);
+  const { citationDrift } = adjudicationLimits(opts.cwd);
+  const shown = new Set(entry.evidenceAnchors?.split(","));
+  let byHash: Map<string, Evidence> | undefined;
+  const pieceOf = (hash: string): Evidence | undefined =>
+    (byHash ??= new Map(today.flatMap((e) => anchorHashes(e, root, anchorOnly).map((h) => [h, e] as const)))).get(hash);
+  /** Beside that piece on its own page: the fold looks for a finding around its line. */
+  const beside = (f: LedgerFinding, e: Evidence): LedgerFinding => {
+    const places = [e, ...(e.alsoAt ?? []).map(splitRef)].filter((p) => identityFile(p.file, root) === identityFile(f.file, root));
+    const near = places.sort((a, b) => Math.abs(a.line - f.line) - Math.abs(b.line - f.line))[0];
+    return near && !evidenceOf(today, f, citationDrift) ? { ...f, line: near.line } : f;
+  };
+  const standing = (f: LedgerFinding): LedgerFinding | undefined => {
+    const isThere = groundFinding({ file: f.file, line: f.line, selector: f.selector, snippet: f.snippet }, { cwd: opts.cwd }).ok;
+    if (isThere && (f.snippet?.trim() || !f.anchor)) return f;
+    if (f.anchor !== undefined) {
+      const piece = pieceOf(f.anchor);
+      return piece && beside(f, piece);
+    }
+    const piece = unchanged || evidenceOf(today, f, citationDrift);
+    return piece === true || (piece && anchorHashes(piece, root, anchorOnly).some((h) => shown.has(h))) ? f : undefined;
+  };
+  const key = (f: LedgerFinding): string => judgedFindingId(entry.criteriaId, f, identityFile(f.file, root));
+  const all = [...(entry.findings ?? []), ...Object.values(entry.pages ?? {}).flatMap((p) => p.findings ?? [])];
+  const now = new Map((reanchor(all, today, currentFiles, root) ?? []).map((f, i) => [key(all[i]!), standing(f)]));
+  const isGone = (f: LedgerFinding): boolean => !now.get(key(f));
+  const here = (fs: readonly LedgerFinding[]): LedgerFinding[] => fs.flatMap((f) => now.get(key(f)) ?? []);
+  const refOf = (f: LedgerFinding): string => `${f.file}:${f.line}`;
+  const places = new Map<string, Set<string>>();
+  for (const f of all) for (const at of here([f])) places.set(refOf(f), (places.get(refOf(f)) ?? new Set()).add(refOf(at)));
+  const gone = [...new Map(all.filter(isGone).map((f) => [key(f), f])).values()];
+  // The very rule a refuted failure leaves its pages by (#287).
+  const released = releasedRefs(
+    gone,
+    all.filter((f) => !isGone(f)),
+  );
+  const pages = Object.entries(withdrawFromPages(entry.pages, [], isGone, released).pages ?? {}).map(([id, p]): [string, LedgerPageEntry] => [
+    id,
+    {
+      ...p,
+      ...(p.findings ? { findings: here(p.findings) } : {}),
+      ...(p.notShownHere ? { notShownHere: p.notShownHere.flatMap((ref) => [...(places.get(ref) ?? [ref])]) } : {}),
+    },
+  ]);
+  const left = pages.filter(([, p]) => p.status !== "NC" || p.findings?.length);
+  const { pages: _pages, ...rest } = entry;
+  return { entry: { ...rest, findings: here(entry.findings ?? []), ...(left.length ? { pages: Object.fromEntries(left) } : {}) }, gone };
+}
+
 /** Put a stored verdict's PER-PAGE outcomes (#197) back on the rebuilt item, re-anchored like
  *  the run-level ones: each page's citations and findings go through the same `reanchor`, against
  *  today's evidence for the criterion. What comes back is an ordinary `PageVerdict` map, so the
@@ -659,6 +745,13 @@ export function entriesFrom(
   // findings an LLM attached to a C/NA/manual item reach here unvalidated, and the ledger
   // recorded them as they came — a write must not crash on what it never checked.
   const portable = <T extends { file?: unknown }>(xs: T[]): T[] => xs.map((x) => (typeof x.file === "string" ? { ...x, file: portableFile(x.file, root) } : x));
+  // Each failure with the piece of evidence it is about, which a replay looks for again.
+  const { citationDrift } = adjudicationLimits(root);
+  const located = (it: AdjudicationItem, findings: AgentFinding[]): LedgerFinding[] =>
+    portable(findings).map((f, i) => {
+      const about = it.verdict === "NC" ? evidenceOf(it.evidence, findings[i]!, citationDrift) : undefined;
+      return it.verdict === "NC" ? { ...f, anchor: about ? anchorHash(about, root) : "" } : f;
+    });
   // A verdict's per-page outcomes (#197), recorded the same way the run-level citations and
   // findings are: each page's citations normalised through `readCitation` (a bare "file:line"
   // string is accepted there too) and respelled with `portableFile`, each page's findings
@@ -688,7 +781,7 @@ export function entriesFrom(
             // `agentFinding` conversion re-runs through the fold on replay, and converting
             // here would lose the selector on the round-trip. Respelled with `portableFile`
             // like every other path in this entry.
-            { findings: portable(findings) }
+            { findings: located(it, findings) }
           : {}),
         ...(notShownHere.length ? { notShownHere: portable(notShownHere).map((r) => `${r.file}:${r.line}`) } : {}),
         ...(v === "NC" || !scopes ? {} : { evidenceAnchors: pageAnchorsOf(it.evidence, pageId, scopes) }),
@@ -714,7 +807,7 @@ export function entriesFrom(
       // ledger entry has to hold the object form so a replay can re-anchor and re-ground it.
       ...(citations.length ? { citations: portable(citations) } : {}),
       ...recordedSupport(it),
-      ...(findings.length ? { findings: portable(findings) } : {}),
+      ...(findings.length ? { findings: located(it, findings) } : {}),
       ...(it.recommendations?.length ? { recommendations: portable(it.recommendations) } : {}),
       ...(pages ? { pages } : {}),
       ...(it.scope?.length ? { scope: it.scope } : {}),
@@ -755,7 +848,7 @@ function jointEvidence(a: LedgerEntry, b: LedgerEntry): Partial<LedgerEntry> {
 function besideLedgered(fresh: LedgerEntry, was: LedgerEntry | undefined, scopes: readonly PageScope[]): LedgerEntry {
   if (!fresh.scope || !was) return fresh;
   const here = new Set(fresh.scope);
-  const key = (f: AgentFinding): string => `${f.file}|${f.line}|${(f.selector ?? "").trim()}|${f.normativeRef ?? ""}`;
+  const key = (f: AgentFinding): string => judgedFindingId(fresh.criteriaId, f);
   const ownedBy = (pages: [string, LedgerPageEntry][], from: LedgerEntry, to: LedgerEntry): [string, LedgerPageEntry][] =>
     pages.map(([id, { decidedBy, auditor, date, ...said }]) => {
       const who: Ruler = decidedBy ? { decidedBy, auditor } : { decidedBy: from.decidedBy, auditor: from.auditor };
@@ -806,18 +899,6 @@ export interface PrunedLedgerResult {
   removedEntries: number;
   removedFindings: number;
 }
-
-/** A finding of a ledger entry by the id the audit and its report give it, the file spelled their way. */
-const ledgeredFindingId = (criteriaId: string, f: AgentFinding, file: string): string =>
-  reviewFindingId({
-    ruleId: `agent:${criteriaId}`,
-    criteriaId,
-    file,
-    line: f.line,
-    col: 1,
-    selectorHint: f.selector ?? "",
-    ...(f.normativeRef ? { normativeRef: f.normativeRef.trim() } : {}),
-  } as Finding);
 
 /** Remove claims withdrawn by `verify --prune` from the reusable verdict ledger too.
  * Otherwise the repaired audit is honest for one run, then the next replay resurrects the
@@ -870,12 +951,15 @@ export function pruneLedger(
       entries.push(entry);
       continue;
     }
-    const recorded = [...(entry.findings ?? []), ...pageFailures(entry.pages, (f) => `${placeOf(f)}|${f.normativeRef ?? ""}`)];
+    const nameOf = (f: AgentFinding): string => judgedFindingId(id, f, identityFile(f.file, root));
+    const recorded = [...(entry.findings ?? []), ...pageFailures(entry.pages, nameOf)];
     const gone = new Set<string>();
-    const nameOf = (f: AgentFinding): string => ledgeredFindingId(id, f, identityFile(f.file, root));
     for (const item of claims) {
       const here = recorded.filter((f) => placeOf(f) === placeOf(item));
-      const named = item.id ? here.filter((f) => ledgeredFindingId(id, f, item.file) === item.id) : here;
+      // The file spelled as the report spelled it.
+      const idOf = (f: AgentFinding): string => judgedFindingId(id, f, item.file);
+      const names = item.id ? namedIn(item.id, here.map(idOf)) : [];
+      const named = item.id ? here.filter((f) => names.includes(idOf(f))) : here;
       const about = new Set(named.map(nameOf));
       if (about.size === 1) gone.add([...about][0]!);
     }
@@ -929,6 +1013,8 @@ export interface ReplayResult {
   stale: string[];
   /** The page outcomes dropped from a verdict that otherwise holds: their page shows something new. */
   stalePages: { criterion: string; page: string }[];
+  /** The failures dropped from a non-conformity that stands on others: their element is no longer there. */
+  staleFindings: { criterion: string; file: string; line: number }[];
   /** Ledger entries for criteria the engine no longer leaves open (it decided them itself, or
    *  they are not part of this standard). Dropped: the engine outranks a stored verdict. */
   obsolete: string[];
@@ -965,6 +1051,7 @@ export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { 
   const fresh: string[] = [];
   const stale: string[] = [];
   const stalePages: ReplayResult["stalePages"] = [];
+  const staleFindings: ReplayResult["staleFindings"] = [];
   const obsolete: string[] = [];
   const missing: string[] = [];
   const residualReasons: Record<string, string> = {};
@@ -991,10 +1078,12 @@ export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { 
   const harvestComplete = unreadable.length === 0;
   const scopes = pagesOf(audit);
 
-  // What a worklist limited to these pages shows today of one criterion.
+  // What a worklist limited to these pages shows today of one criterion: with their states of today, as it
+  // would be limited now. One captured since was seen by nobody.
   const limitedHarvest = new Map<string, Evidence[]>();
-  const shownFor = (it: AdjudicationItem, pages: string[] | undefined): Evidence[] => {
-    if (!pages?.length) return it.evidence;
+  const shownFor = (it: AdjudicationItem, recorded: string[] | undefined): Evidence[] => {
+    const pages = resolveAdjudicationScope(audit, { pages: recorded ?? [] }).pages;
+    if (!pages) return it.evidence;
     const key = `${it.criteriaId}|${pages.join("|")}`;
     const known = limitedHarvest.get(key);
     if (known) return known;
@@ -1006,17 +1095,29 @@ export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { 
   for (const e of ledger.entries) if (!open.has(e.criteriaId)) obsolete.push(e.criteriaId);
 
   for (const it of worklist) {
-    const e = byId.get(it.criteriaId);
-    if (!e) {
+    const recorded = byId.get(it.criteriaId);
+    if (!recorded) {
       missing.push(it.criteriaId);
       residualReasons[it.criteriaId] = "No verdict in the ledger — this criterion has never been adjudicated. Run an adjudication pass to record one.";
       continue;
     }
+    const { entry: e, gone } = harvestComplete
+      ? stillFailing(recorded, it.evidence, currentFiles, { ...(opts.cwd ? { cwd: opts.cwd } : {}), root })
+      : { entry: recorded, gone: [] };
     const held = verdictStillHolds(e, it.evidence, {
       harvestComplete,
       fileExists: (f) => existsSync(join(root, f)),
       root,
     });
+    if (held.holds && gone.length) {
+      if (!reconciled({ findings: e.findings, pages: e.pages }, [], (f) => judgedFindingId(it.criteriaId, f)).findings.length) {
+        stale.push(it.criteriaId);
+        residualReasons[it.criteriaId] =
+          `Ledger verdict is STALE — what it failed is no longer there as it was on ${e.date} (${gone.map((f) => `${f.file}:${f.line}`).join(", ")}). Re-adjudicate this criterion: a correction is not yet a conformity.`;
+        continue;
+      }
+      staleFindings.push(...gone.map((f) => ({ criterion: it.criteriaId, file: f.file, line: f.line })));
+    }
     const standing = (page: string): boolean => pageStillHolds(e, page, shownFor(it, e.pages![page]!.scope), scopes, root);
     // RULED ONE PAGE AFTER ANOTHER, the criterion was never ruled on the evidence of the whole run: each
     // page answers for itself, and what no longer holds elsewhere takes nothing from it.
@@ -1085,6 +1186,7 @@ export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { 
     fresh,
     stale,
     stalePages,
+    staleFindings,
     obsolete,
     missing,
     residualReasons,

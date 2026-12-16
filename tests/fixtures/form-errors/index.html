@@ -68,6 +68,11 @@ const CASES = {
       onSubmit(() => draw(true));
     },
   },
+  // A code is wiped as it is refused, and has to be typed again.
+  effacee: {
+    main: '<form id="acces" novalidate><label for="code">Code *</label> <input id="code" name="code" required pattern="[0-9]{6}"> <button type="submit">Envoyer</button></form>',
+    wire: () => $("acces").addEventListener("submit", (e) => { e.preventDefault(); $("code").value = ""; $("code").setAttribute("aria-invalid", "true"); }),
+  },
   // The browser's own control.
   natif: { main: form("").replace('id="nom"', 'id="nom" required').replace('id="courriel"', 'id="courriel" type="email" required'), wire: () => {} },
   // What the server says: a refusal field by field, or a failure.

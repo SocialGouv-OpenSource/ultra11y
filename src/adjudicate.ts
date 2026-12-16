@@ -84,7 +84,7 @@ import { guidanceExampleBlock } from "./prd.js";
 import { automaticPassRate } from "./rates.js";
 import { INAPPLICABLE_STATUS } from "./types.js";
 import { derivePages, fileOnPage, pageGridModel, pagesOf, subjectsOnPage } from "./pages.js";
-import { humanlyDecided } from "./human-overlay.js";
+import { humanlyDecided, judgedFindingId } from "./human-overlay.js";
 import { uncollectedPages } from "./collection.js";
 import { CAPTURES_DIR, capturesForSources } from "./capture.js";
 import { selectAffected } from "./affected.js";
@@ -226,9 +226,7 @@ export function failuresOf(it: AdjudicationItem): AgentFinding[] {
       return [id, { status: normalizeVerdict(verdict) ?? "", findings: gatedPageFindings(findings) }];
     }),
   );
-  const key = (f: AgentFinding): string =>
-    `${canonicalEvidenceFile(f.file)}|${f.line}|${String(f.selector ?? "").trim()}|${String(f.normativeRef ?? "").trim()}`;
-  return reconciled({ findings: gatedPageFindings(it.findings), pages }, [], key).findings;
+  return reconciled({ findings: gatedPageFindings(it.findings), pages }, [], (f) => judgedFindingId(it.criteriaId, f)).findings;
 }
 
 /** A page outcome's justification, trimmed, or "" when it is not a string. */
@@ -1364,11 +1362,25 @@ export function evidenceFallback(
   };
 }
 
+/** The piece of evidence a citation is about, when it is recognisably one: what its judge was shown. Among
+ *  those its selector names first, the nearest before the others: a citation that quotes nothing would
+ *  otherwise be about whichever element of its tag stands above it. */
+export function evidenceOf(evidence: Evidence[], c: { file: string; line: number; selector?: string; snippet?: string }, drift: number): Evidence | undefined {
+  const file = canonicalEvidenceFile(c.file);
+  const away = (e: Evidence): number => Math.abs(e.line - c.line);
+  const named = c.selector ? evidence.filter((e) => e.selector === c.selector && canonicalEvidenceFile(e.file) === file) : [];
+  for (const among of [named.sort((a, b) => away(a) - away(b)), evidence]) {
+    const at = anchorFor(among, c, drift)?.at;
+    if (at && recognisablySame(c, at)) return at;
+  }
+  return undefined;
+}
+
 /** The files a citation's content was harvested from: the class it resolves to is listed once, at one
  *  anchor, and `alsoAt` says where else the very same content is. Empty when it is off-harvest. */
 export function occurrenceFiles(evidence: Evidence[], c: { file: string; line: number; selector?: string; snippet?: string }, drift: number): string[] {
-  const at = anchorFor(evidence, c, drift)?.at;
-  return at && recognisablySame(c, at) ? [at.file, ...(at.alsoAt ?? []).map((a) => a.slice(0, a.lastIndexOf(":")))] : [];
+  const at = evidenceOf(evidence, c, drift);
+  return at ? [at.file, ...(at.alsoAt ?? []).map((a) => a.slice(0, a.lastIndexOf(":")))] : [];
 }
 
 export interface ApplyAdjudicationResult {

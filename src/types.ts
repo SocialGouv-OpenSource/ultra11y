@@ -1186,6 +1186,10 @@ export interface RenderSignals {
   modals?: number[];
   /** What was answered to the consent manager when the page was captured. */
   consent?: ConsentState;
+  /** The step of a journey that left the page so. */
+  journey?: { name: string; step: number; action?: string };
+  /** Captured signed in, or signed out. Absent when nobody said. */
+  auth?: boolean;
   /** Computed style by document-order index. Absent when the digest failed verification. */
   styles?: Map<number, StyleEntry>;
   boxes?: Map<number, BoxEntry>;

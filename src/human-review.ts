@@ -43,7 +43,7 @@ import { findingId } from "./baseline.js";
 import { agentSession } from "./agent-session.js";
 import { collectionIdentity } from "./collection.js";
 import { groundFinding } from "./grounding.js";
-import { SOURCES_PLACE, capturePage, isReadWhole, recordedPlaces, reviewFindingId, reviewedPlaces } from "./human-overlay.js";
+import { SOURCES_PLACE, capturePage, isReadWhole, namedIn, recordedPlaces, reviewFindingId, reviewedPlaces } from "./human-overlay.js";
 import { evidenceFingerprint, portableFile, sameEvidence } from "./ledger.js";
 import { attributePages, derivePages, fileOnPage, pageView, pagesOf, shownStatus, validatedGrids } from "./pages.js";
 import { type BuiltReading, type ReadingEntry, type ReadingPlace, buildSecondReading, readingFindingId } from "./second-reading.js";
@@ -482,8 +482,9 @@ function readDecision(e: HumanReviewEntry, given: Record<string, unknown>, ctx: 
   const contested = new Map<string, string>();
   for (const c of listed as unknown[]) {
     const id = typeof c === "string" ? c.trim() : text((c as { finding?: unknown } | null)?.finding);
-    if (!findings.has(id)) say(`unknown finding ${JSON.stringify(id)}`);
-    else contested.set(id, text((c as { reason?: unknown } | null)?.reason) || reason);
+    const about = namedIn(id, findings.keys());
+    if (about.length !== 1) say(about.length ? `${id} names several findings of one line: ${about.join(", ")}` : `unknown finding ${JSON.stringify(id)}`);
+    else contested.set(about[0]!, text((c as { reason?: unknown } | null)?.reason) || reason);
   }
   const examined = (Array.isArray(given.examined) ? (given.examined as unknown[]) : []).flatMap((c): CriterionCitation[] => {
     const at = typeof c === "string" || (c && typeof c === "object") ? readCitation(c as Evidence | string) : null;

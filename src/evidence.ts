@@ -35,11 +35,11 @@
 // not in the image, because every producer captures the VIEWPORT on purpose so the screenshot
 // shares boxes.json's coordinate system (src/integrations/playwright.ts). None of these is a
 // bug to work around; each is a fact to state.
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { findingId } from "./baseline.js";
 import { parseHtml } from "./parse/html.js";
+import { keepPicture } from "./pictures.js";
 import { cropImage, decodePng, encodePng, fillRect, strokeRect } from "./pixel.js";
 import { PAGES_DIR, alignedBoxes, isSnapshotDom, snapshotDir, validateSnapshotMeta } from "./snapshot.js";
 import type { Image, Raster, Rect } from "./pixel.js";
@@ -408,13 +408,6 @@ function bump(t: EvidencePageTally, reason: EvidenceSkip): void {
   t.skipped[reason] = (t.skipped[reason] ?? 0) + 1;
 }
 
-/** A filesystem-safe, stable, collision-free name for a finding's crop. Derived from the same
- *  stable finding identity (src/baseline.ts `findingId`), hashed only because that
- *  identity contains path separators and pipes. The identity itself is never altered. */
-function cropName(f: Finding): string {
-  return `${createHash("sha1").update(findingId(f)).digest("hex").slice(0, 12)}.png`;
-}
-
 /** Draw every non-conformity that can be drawn, write the PNGs under
  *  `<outDir>/assets/<page-id>/`, and record what was not drawn and why.
  *
@@ -458,7 +451,6 @@ export function writeEvidence(result: AuditResult, opts: EvidenceOptions): Evide
     }
 
     const dir = join(opts.outDir, "assets", pageId);
-    let wrote = false;
     const perRule = new Map<string, number>();
     const seen = new Set<string>();
     let onPage = 0;
@@ -491,14 +483,9 @@ export function writeEvidence(result: AuditResult, opts: EvidenceOptions): Evide
         continue;
       }
 
-      const name = cropName(f);
-      const path = join(dir, name);
+      let name: string;
       try {
-        if (!wrote) {
-          mkdirSync(dir, { recursive: true });
-          wrote = true;
-        }
-        writeFileSync(path, crop.png);
+        name = keepPicture(crop.png, dir);
       } catch {
         // A failed image write must never fail a report — the same posture the screenshot
         // copier already takes. The finding keeps its file:line and is counted as not imaged.
@@ -519,7 +506,7 @@ export function writeEvidence(result: AuditResult, opts: EvidenceOptions): Evide
         ruleId: f.ruleId,
         criteriaId: f.criteriaId,
         href: `./assets/${pageId}/${name}`,
-        path,
+        path: join(dir, name),
         width: crop.width,
         height: crop.height,
         box: crop.box,

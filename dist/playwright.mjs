@@ -3551,19 +3551,50 @@ const __still = (read) => {
   __settle();
   try { return read(); } finally { for (const [a, at] of held) a.currentTime = at; __settle(); }
 };
-const __unseen = (c) => !c || c === 'transparent' || /^rgba\\(.*, 0\\)$/.test(c);
+const __unseen = (c) => !c || c === 'transparent' || /^rgba\\(.*, 0\\)$|\\/ 0\\)$/.test(c);
+// Is nothing of this box on the screen, whatever its colours?
+const __hiddenBox = (s, pseudo) => {
+  if (s.display === 'none' || (!pseudo && s.display === 'contents') || s.visibility !== 'visible' || parseFloat(s.opacity) === 0 || /\\bopacity\\(0\\)/.test(s.filter)) return true;
+  // An inline box is never transformed.
+  if (s.display !== 'inline') {
+    if (s.scale && s.scale.split(' ').slice(0, 2).some((n) => parseFloat(n) === 0)) return true;
+    const m = s.transform === 'none' ? null : new DOMMatrix(s.transform);
+    if (m && Math.abs(m.a * m.d - m.b * m.c) < 1e-6) return true;
+  }
+  const cut = /^(?:absolute|fixed)$/.test(s.position) && /^rect\\(([^)]*)\\)$/.exec(s.clip);
+  const [top, right, bottom, left] = cut ? cut[1].split(/,? +/).map(parseFloat) : [];
+  if (bottom <= top || right <= left) return true;
+  const inset = /^inset\\(((?:[\\d.]+% ?|0px ?)+)(?:round .*)?\\)$/.exec(s.clipPath);
+  const [t, r = t, b = t, l = r] = inset ? inset[1].trim().split(' ').map(parseFloat) : [];
+  return t + b >= 100 || r + l >= 100 || /^(?:circle|ellipse)\\(0(?:px|%)?[ )]/.test(s.clipPath);
+};
+// The shadows that show: one with a colour, and with an offset, a blur or a spread.
+const __shadows = (s) => (s.boxShadow === 'none' ? [] : s.boxShadow.split(/, (?![^(]*\\))/)).filter((one) => {
+  const colour = (/^[a-z]+\\([^)]*\\)/.exec(one) || [''])[0];
+  return !__unseen(colour) && /[1-9]/.test(one.slice(colour.length));
+});
+// Has a generated box any surface for its background to show on?
+const __surface = (s) => ['width', 'height'].every((side) => {
+  const [a, b] = side === 'width' ? ['Left', 'Right'] : ['Top', 'Bottom'];
+  // An inline box says \xAB auto \xBB, and has the width of its text.
+  const size = side === 'width' && s.display === 'inline' && s.content === '""' ? 0 : parseFloat(s[side]);
+  return isNaN(size) || size + [s['padding' + a], s['padding' + b], s['border' + a + 'Width'], s['border' + b + 'Width']].reduce((sum, n) => sum + (parseFloat(n) || 0), 0) > 0;
+});
 const __paint = (e, pseudo) => {
   const s = getComputedStyle(e, pseudo);
   if (pseudo && (!s.content || s.content === 'none' || s.content === 'normal')) return '';
   if (__stuck.has(e)) return 'moving';
+  if (__hiddenBox(s, pseudo)) return '';
   const ring = s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0 && (s.outlineStyle === 'auto' || !__unseen(s.outlineColor));
-  const shadow = s.boxShadow !== 'none' && !/^rgba\\([^)]*, 0\\)[^,]*$/.test(s.boxShadow);
+  const shadow = __shadows(s).join(', ') || 'none';
+  const ground = !pseudo || __surface(s);
+  const written = !pseudo || s.content !== '""';
   const border = (side) => (parseFloat(s['border' + side + 'Width']) > 0 && !/^(none|hidden)$/.test(s['border' + side + 'Style']) && !__unseen(s['border' + side + 'Color']) ? s['border' + side + 'Width'] + ' ' + s['border' + side + 'Style'] + ' ' + s['border' + side + 'Color'] : 'none');
-  return ['outline: ' + (ring ? s.outlineWidth + ' ' + s.outlineStyle + ' ' + s.outlineColor + ' ' + s.outlineOffset : 'none'), 'box-shadow: ' + (shadow ? s.boxShadow : 'none'),
-    'border: ' + ['Top', 'Right', 'Bottom', 'Left'].map(border).filter((b, i, all) => all.indexOf(b) === i).join(' / '), 'background: ' + (__unseen(s.backgroundColor) ? 'none' : s.backgroundColor) + (s.backgroundImage === 'none' ? '' : ' ' + [s.backgroundImage, s.backgroundSize, s.backgroundPosition].join(' ')),
-    'color: ' + s.color, 'text-decoration: ' + (s.textDecorationLine === 'none' ? 'none' : s.textDecorationLine + ' ' + s.textDecorationStyle + ' ' + s.textDecorationThickness + ' ' + s.textDecorationColor),
-    'font: ' + s.fontWeight + ' ' + s.fontSize, 'text-shadow: ' + s.textShadow, 'transform: ' + s.transform, 'opacity: ' + s.opacity, 'filter: ' + s.filter, 'fill: ' + s.fill + ' ' + s.stroke,
-    'animation: ' + (/infinite/.test(s.animationIterationCount) ? s.animationName : 'none')].join('; ');
+  return ['outline: ' + (ring ? s.outlineWidth + ' ' + s.outlineStyle + ' ' + s.outlineColor + ' ' + s.outlineOffset : 'none'), 'box-shadow: ' + shadow,
+    'border: ' + ['Top', 'Right', 'Bottom', 'Left'].map(border).filter((b, i, all) => all.indexOf(b) === i).join(' / '), 'background: ' + (!ground || __unseen(s.backgroundColor) ? 'none' : s.backgroundColor) + (!ground || s.backgroundImage === 'none' ? '' : ' ' + [s.backgroundImage, s.backgroundSize, s.backgroundPosition].join(' ')),
+    'color: ' + (!written || __unseen(s.color) ? 'none' : s.color), 'text-decoration: ' + (s.textDecorationLine === 'none' ? 'none' : s.textDecorationLine + ' ' + s.textDecorationStyle + ' ' + s.textDecorationThickness + ' ' + s.textDecorationColor),
+    'font: ' + s.fontWeight + ' ' + s.fontSize, 'text-shadow: ' + s.textShadow, 'transform: ' + [s.transform, s.translate, s.rotate, s.scale].join(' '), 'clip: ' + s.clip + ' ' + s.clipPath, 'opacity: ' + s.opacity, 'filter: ' + s.filter, 'fill: ' + s.fill + ' ' + s.stroke,
+    'animation: ' + (/infinite/.test(s.animationIterationCount) ? s.animationName : 'none')].concat(pseudo ? 'content: ' + s.content : []).join('; ');
 };
 // \xAB read \xBB: what was already read at this same instant. Most controls of a page are held by the same boxes.
 const __drawn = (e, read = new Map()) => {
@@ -3572,13 +3603,13 @@ const __drawn = (e, read = new Map()) => {
     if (!read.has(x)) read.set(x, [__paint(x, null), __paint(x, '::before'), __paint(x, '::after')].join(' # '));
     return read.get(x);
   };
-  // The ring of a checkbox hidden behind its label is drawn where nobody sees it.
-  const near = (x) => (x && __vis(x) ? all(x) : '');
+  // The ring of a checkbox hidden behind its label is drawn where nobody sees it. A line is seen, however thin.
+  const near = (x) => { const r = x && x.getBoundingClientRect(); return r && (r.width > 4 || r.height > 4) ? all(x) : ''; };
   // Its own size as well, and that of its generated boxes: a field that widens, a line that grows
-  // under a link. Nobody else's: theirs follows whatever the page does. Nor the size of what holds a
+  // or comes from the side under a link. Nobody else's: theirs follows whatever the page does. Nor the size of what holds a
   // picture, which may load while Tab goes by.
   const box = e.getBoundingClientRect();
-  const grown = ['::before', '::after'].map((p) => { const s = getComputedStyle(e, p); return s.content === 'none' || __stuck.has(e) ? '' : s.width + ' ' + s.height; });
+  const grown = ['::before', '::after'].map((p) => { const s = getComputedStyle(e, p); return !__paint(e, p) || __stuck.has(e) ? '' : s.width + ' ' + s.height + (s.position === 'absolute' && getComputedStyle(e).position !== 'static' ? ' ' + s.left + ' ' + s.top : ''); });
   const size = !__stuck.has(e) && !e.querySelector('img,video,iframe') ? Math.round(box.width) + ' ' + Math.round(box.height) : '';
   const out = { self: [all(e), size].concat(grown).join(' # '), next: near(e.nextElementSibling), previous: near(e.previousElementSibling), inside: e.localName !== 'label' && e.querySelector('a[href],button,input,select,textarea,[tabindex]') ? '' : Array.from(e.querySelectorAll('*')).concat(__shadow(e) ? Array.from(__shadow(e).querySelectorAll('*')) : []).slice(0, 12).map(near).join(' @ ') };
   // Four boxes around it, and at any depth the components that hold it and the boxes it is shown in

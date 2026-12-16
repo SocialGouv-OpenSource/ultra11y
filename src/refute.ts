@@ -36,11 +36,11 @@
 // recomputed from source on every run: pruning it here would be undone by the next audit, and
 // a rule that produces a false positive is a bug in the rule, fixed in the rule. Only recorded
 // JUDGEMENTS are pruned, which is the same line `conformityClaimsFromAudit` draws.
-import { humanlyDecided, reviewFindingId } from "./human-overlay.js";
+import { humanlyDecided, namedIn, reviewFindingId } from "./human-overlay.js";
 import type { AuditResult, CriterionResult, Finding, Lang, PackCriterionAdjudication, PageScope, VerdictRefusal, Withdrawal } from "./types.js";
 import { type Evidence, adjudicationLimits, earlierOf, evidenceForCriteria, occurrenceFiles, recomputeTallies } from "./adjudicate.js";
 import { fileOnPage, pagesOf } from "./pages.js";
-import { snapshotPageId } from "./snapshot.js";
+import { PAGES_DIR, snapshotPageId } from "./snapshot.js";
 import { type StandardId, isCore } from "./standards/index.js";
 import { refusalsText, unsupportedClaims } from "./verdict-support.js";
 import type { VerifyItem } from "./verify.js";
@@ -119,8 +119,9 @@ export interface PruneResult {
   skippedHuman: number;
   /** The claims behind `skippedHuman`. */
   skippedHumanClaims: VerifyItem[];
-  /** Withdrawn claims left untouched because they fit several findings of one element and carry no id to
-   *  say which (a list written before findings had one). Applied to none: the claim is to be tried again. */
+  /** Withdrawn claims left untouched because they fit several findings of one line and carry no id that says
+   *  which (a list written before findings had one, or before it told the elements of a line apart). Applied
+   *  to none: the claim is to be tried again. */
   ambiguousClaims: VerifyItem[];
 }
 
@@ -239,7 +240,8 @@ export function withdrawFromPages<F, P extends { status: string; findings?: F[];
  *
  * The worklist shows a content once, at one anchor, whatever the number of pages rendering it, so
  * the refutation of that anchor is about all of them. A journey state is its page in another state,
- * and takes the page with it. Evidence no page can be named for (an uncited claim, a source no page
+ * and takes the page with it. A doubt on the cells of a page names no element: it is about that page
+ * (`doubted`), whatever the page shares with others. Evidence no page can be named for (an uncited claim, a source no page
  * declares) is about the whole run. What the collection refused (`refusals`) names its own pages.
  */
 function refutedOn(audit: AuditResult, standard: StandardId, withdrawn: readonly VerifyItem[], root: string): Map<string, VerdictRefusal[]> {
@@ -247,7 +249,7 @@ function refutedOn(audit: AuditResult, standard: StandardId, withdrawn: readonly
   const claims = withdrawn.filter((it) => it.kind === "c");
   if (!claims.length) return out;
   const scopes = pagesOf(audit);
-  const cited = claims.filter((it) => !it.refusals?.length && !it.uncited).map((it) => it.criteriaId);
+  const cited = claims.filter((it) => !it.refusals?.length && !it.uncited && !it.doubted).map((it) => it.criteriaId);
   const evidence =
     scopes.length && cited.length
       ? evidenceForCriteria(audit, cited, { cwd: root, standard, ...(audit.scope.diff ? { scope: { diff: audit.scope.diff } } : {}) })
@@ -268,8 +270,9 @@ function refutedOn(audit: AuditResult, standard: StandardId, withdrawn: readonly
       cause: "refuted",
       ...(note ? { detail: note } : {}),
     });
-    const cites = it.uncited ? [] : it.citations?.length ? it.citations : [it];
+    const cites = it.uncited || it.doubted ? [] : it.citations?.length ? it.citations : [it];
     const pages = cites.map((c) => [c.file, ...occurrenceFiles(evidence.get(it.criteriaId) ?? [], c, citationDrift)].flatMap(pagesWith));
+    pages.push(...(it.doubted ?? []).map((p) => pagesWith(`${PAGES_DIR}/${p}/dom.html`)));
     // A claim made for one page is withdrawn on it, whatever its evidence says, or does not say, of the rest.
     if (it.page !== undefined) pages.push([it.page]);
     const refused = it.page === undefined ? it.refusals : it.refusals?.map((r) => ({ ...r, page: it.page }));
@@ -382,7 +385,9 @@ export function pruneRefuted(
     const failures = [...(rec.findings ?? []), ...pageFailures(rec.pages, reviewFindingId)].filter((f) => !f.advisory);
     for (const it of removedNc.get(rec.id) ?? []) {
       const here = key(it.file, it.line, it.selector);
-      const about = new Set(failures.filter((f) => (it.id ? reviewFindingId(f) === it.id : key(f.file, f.line, f.selectorHint) === here)).map(reviewFindingId));
+      const about = new Set(
+        it.id ? namedIn(it.id, failures.map(reviewFindingId)) : failures.filter((f) => key(f.file, f.line, f.selectorHint) === here).map(reviewFindingId),
+      );
       if (about.size > 1) ambiguousClaims.push(it);
       else for (const id of about) drop.set(id, it);
     }

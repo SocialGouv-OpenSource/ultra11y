@@ -907,4 +907,69 @@ describe("a control of a group, reached with the keyboard", () => {
       site.close();
     }
   });
+
+  const SAYS = `<p id="n" role="status"></p><button>Suite</button>`;
+  const radio = (id: string, then: string, more = "") => `<label><input type="radio" name="t" id="${id}" onchange="${then}" ${more}> ${id}</label>`;
+  const write = (text: string, after = 0) => `setTimeout(() => { document.getElementById('n').textContent = '${text}' }, ${after})`;
+  const CHOICES: Record<string, { body: string; action?: "click" | "check" | "press" }> = {
+    // The arrow that gives it the focus chooses it, and the page answers at once.
+    filtre: { body: `${radio("tout", "", "checked")}${radio("films", "document.getElementById('n').textContent = '3 résultats'")}${SAYS}` },
+    // Two others are crossed on the way, and one of them is slow to answer.
+    croisee: {
+      body: `${radio("tout", write("12 résultats"), "checked")}${radio("livres", write("5 résultats", 150))}${radio("revues", write("4 résultats", 150))}${radio("films", write("3 résultats"))}${SAYS}`,
+      action: "click",
+    },
+    touche: { body: `${radio("tout", "", "checked")}${radio("films", "document.getElementById('n').textContent = '3 résultats'")}${SAYS}`, action: "press" },
+    // What was chosen is another page.
+    depart: { body: `${radio("tout", "", "checked")}${radio("films", "location.href = '/filtre'")}` },
+    // A component that only moves the focus with its arrows: the step still has to choose.
+    compose: {
+      body: `<div role="radiogroup" aria-label="Type"><span role="radio" aria-checked="true" tabindex="0" onkeydown="if (event.key === 'ArrowDown') document.getElementById('films').focus()">tout</span>
+        <span id="films" role="radio" aria-checked="false" tabindex="-1" onkeydown="if (event.key === ' ') { this.setAttribute('aria-checked', 'true'); document.getElementById('n').textContent = '3 résultats' }">films</span></div>${SAYS}`,
+    },
+  };
+  bit("observes what the arrow that chooses a radio button sets off, and not what the ones crossed do", async () => {
+    const site = createServer((req, res) => {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(`<!doctype html><html lang="fr"><head><title>${req.url}</title></head><body>${CHOICES[(req.url ?? "/").slice(1)]?.body ?? ""}</body></html>`);
+    });
+    await new Promise<void>((resolve) => site.listen(0, "127.0.0.1", resolve));
+    try {
+      const addr = site.address();
+      const baseUrl = typeof addr === "object" && addr ? `http://127.0.0.1:${addr.port}/` : "";
+      const entries = Object.entries(CHOICES).map(([name, { action = "check" }]) => ({
+        journey: { name, startUrl: `/${name}`, steps: [{ action, target: { css: "#films" }, ...(action === "press" ? { key: "Space" } : {}) }] },
+        file: name,
+      }));
+      const { records } = await runJourneys(entries, {
+        root: mkdtempSync(join(tmpdir(), "u11y-choices-")),
+        cwd: process.cwd(),
+        lang: "en",
+        keyboard: true,
+        baseUrl,
+      });
+      const step = (name: string) => records.find((r) => r.name === name)!.steps[1]!;
+      for (const name of ["filtre", "croisee", "touche", "compose"]) {
+        expect(step(name), name).toMatchObject({ status: "done", keyboard: "focus" });
+        const seen = step(name).contexts ?? [];
+        expect(
+          seen.filter((o) => o.action !== "focus").map((o) => [o.action, o.selector.split("#")[1], o.with]),
+          name,
+        ).toEqual([["selection", "films", "keyboard"]]);
+        expect(
+          seen.flatMap((o) => o.messages ?? []),
+          name,
+        ).toMatchObject([{ text: "3 résultats", region: { role: "status", before: true } }]);
+        expect(seen.flatMap((o) => o.messages ?? [])[0], name).not.toHaveProperty("focused");
+        expect(
+          seen.flatMap((o) => o.reveals ?? []),
+          name,
+        ).toEqual([]);
+      }
+      expect(step("depart")).toMatchObject({ status: "done", contexts: [{ action: "selection", selector: "input#films", loaded: true }] });
+      expect(step("depart").contexts).toHaveLength(1);
+    } finally {
+      site.close();
+    }
+  });
 });

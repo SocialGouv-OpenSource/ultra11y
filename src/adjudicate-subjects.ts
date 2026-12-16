@@ -54,14 +54,16 @@ import { formatRatio, parseInlineStyle } from "./color.js";
 import type { Evidence } from "./adjudicate.js";
 import { AXE_WCAG } from "./axe-map.js";
 import { accessibleName, isPresentational, labelledbyResolvesEmpty, nameInRole, visibleLabelText } from "./name.js";
+import { groupsFields } from "./rules/forms.js";
 import { enclosingControl, namesItself } from "./rules/images.js";
 import { isUnnamedLink } from "./rules/links.js";
 import { type ContentZone, type Shown, contentZones, landmarkRole, landmarkZones, shownIn, shownMainTags } from "./landmarks.js";
-import { defaultLanguage, doctypeOf, documentTitles, inTemplate } from "./document-identity.js";
+import { defaultLanguage, doctypeOf, documentTitles, inTemplate, isOpen } from "./document-identity.js";
 import { contrastLine, resolveMessage } from "./messages.js";
 import { renderedRulesFor, renderedRulesRan, shownContrastMeasures } from "./rules/rendered.js";
 import { rendersNativeLink } from "./rules/rule.js";
-import { LINK_KIND_TEST, type LinkContext, type StateCue, controlOwner, isLink, linkContext, linkKind, linkTarget, textLink } from "./links.js";
+import { type PlacedCell, placedCells } from "./rules/tables.js";
+import { LINK_KIND_TEST, type LinkContext, type StateCue, controlOwner, isLink, leansOnHeading, linkContext, linkKind, linkTarget, textLink } from "./links.js";
 import { type ButtonFunction, buttonFunction, isButton, isFormButton } from "./buttons.js";
 import { type Graphic, describeAlternatives, describeExposure, describePoint, examine, isEmbeddedGraphic, observed, triedOn, unexplored } from "./graphics.js";
 import { changedSomething, imposedChange, isAnotherPage, isOperated, reactiveFields } from "./context-change.js";
@@ -80,6 +82,7 @@ import {
   troubled,
   unnamed,
 } from "./form-errors.js";
+import { actedOn, byPage } from "./acted-pages.js";
 import { describeMessage } from "./status-messages.js";
 import { SR_FIELD_ROLES, SR_LIVE_ROLES, SR_SCRIPTED_STATES, SR_WIDGET_ROLES } from "./screen-reader.js";
 import type { BoxEntry, ContextObservation, DialogObservation, MediaItem, ReflowMeasure, SrEntry, ZoomMeasure } from "./types.js";
@@ -465,6 +468,10 @@ function textRuns(doc: Doc): { el: El; text: string }[] {
 /** Nearest preceding heading text — the context a link/control is read in. On a capture, the
  *  heading of a closed dialog is no context for what the state does expose. */
 function nearestHeading(doc: Doc, el: El): string | undefined {
+  const last = headingAbove(doc, el);
+  return last ? t(doc, last, 80) : undefined;
+}
+function headingAbove(doc: Doc, el: El): El | undefined {
   const { all, shown } = headingsOf(doc);
   const headings = isCapture(doc) && !isDisplayHidden(el, doc) ? shown : all;
   let [lo, hi] = [0, headings.length];
@@ -473,8 +480,17 @@ function nearestHeading(doc: Doc, el: El): string | undefined {
     if (headings[mid]!.start < el.start) lo = mid + 1;
     else hi = mid;
   }
-  const last = headings[lo - 1];
-  return last ? t(doc, last, 80) : undefined;
+  return headings[lo - 1];
+}
+
+/** The heading that tells one link from the same one elsewhere: the one above a link whose own text does
+ *  not say where it leads. A heading outside the menu, the header or the footer that holds the link is
+ *  above it by chance: the same footer stands under the last heading of each page. */
+function headingThatTells(doc: Doc, el: El, name: string, href: string): string | undefined {
+  const above = headingAbove(doc, el);
+  if (!above || !leansOnHeading(name, href, t(doc, above, Infinity))) return undefined;
+  const zone = ancestors(el).find((a) => ["banner", "navigation", "contentinfo", "complementary"].includes(landmarkRole(doc, a) ?? ""));
+  return zone && !ancestors(above).includes(zone) ? undefined : digest(t(doc, above, Infinity));
 }
 
 /** The headings of a page in document order, read once: a page of results has as many as it has links.
@@ -799,6 +815,48 @@ function labelFor(doc: Doc, el: El, max = 40): string {
 
 /** What a field is called, whatever calls it so. */
 const fieldName = (d: Doc, e: El): string => labelFor(d, e, Infinity) || collapsed(accessibleName(e, d)) || (attr(e, "placeholder") ?? "").trim();
+
+function fieldGroupsOf(d: Doc): Harvested[] {
+  // Each field and each group goes to the nearest group around it.
+  const held = new Map<El, El[]>();
+  const put = (e: El): void => {
+    const group = ancestors(e).find(groupsFields);
+    if (!group) return;
+    const known = held.get(group);
+    if (known) known.push(e);
+    else {
+      held.set(group, [e]);
+      put(group);
+    }
+  };
+  const isChoice = (e: El): boolean => e.tag === "datalist" || roleOf(e) === "option"; // of a field, and no field of its own
+  for (const e of d.elements) if (isFormField(e) && !isChoice(e) && (attr(e, "type") ?? "").trim().toLowerCase() !== "hidden") put(e);
+  const legendOf = (g: El): El | undefined => (g.tag === "fieldset" ? g.children.find((c): c is El => c.type === "element" && c.tag === "legend") : undefined);
+  const nameOf = (g: El): string => collapsed(nameInRole(g, d, "group"));
+  const textOf = (legend: El | undefined): string => (legend ? collapsed(accessibleName(legend, d)) : "");
+  return [...held].map(([g, members]) => {
+    const legend = legendOf(g);
+    const [text, name] = [textOf(legend), nameOf(g)];
+    const by = ["aria-labelledby", "aria-label", "title"].find((a) => (attr(g, a) ?? "").trim() !== "");
+    const labels = members
+      .sort((a, b) => a.start - b.start)
+      .map((m) =>
+        groupsFields(m)
+          ? `the group "${textOf(legendOf(m)) || nameOf(m)}"`
+          : `${m.tag === "input" ? (attr(m, "type") ?? "text").toLowerCase() : roleOf(m) || m.tag} "${fieldName(d, m)}"`,
+      );
+    return h(
+      d,
+      g,
+      `<${g.tag}${roleOf(g) ? ` role="${roleOf(g)}"` : ""}>${legend ? ` legend=${quoted(text, 200)}` : g.tag === "fieldset" ? " NO legend" : ""}${by ? ` name=${quoted(name, 200)} (from ${by})` : legend ? "" : " NO name"} groups: ${firstOf(
+        labels.map((l) => (l.length > 80 ? `${l.slice(0, 80)}…` : l)),
+        12,
+      )} — does it say what these fields have in common?`,
+      `group|${g.tag}|${roleOf(g)}|${legend ? "legend" : ""}|${text}|${by ?? ""}|${name}|${digest(labels.join("|"))}`,
+      [...(legend ? ["legend"] : [])],
+    );
+  });
+}
 
 /** What the judge must know of a field's label beyond its attributes: the name the browser gave
  *  it, which association fails, and where the tree contradicts the markup. "" when there is
@@ -1227,8 +1285,9 @@ function replayedMessages(docs: Doc[]): Harvested[] {
 }
 
 /** What each form said once a journey made it refuse an entry (#262): one line per field refused, or
- *  mandatory and left empty; with `scenarios`, one per form for what was run and what was not, and one
- *  per form nobody made fail. */
+ *  mandatory and left empty; with `scenarios`, one per form of a page for what was run and what was not,
+ *  and one per form nobody made fail there. The page is no part of the class: the form of two pages that
+ *  answered the same is one question. */
 function replayedErrors(docs: Doc[], describe: typeof describeField, scenarios: boolean): Harvested[] {
   const seen = docs.flatMap((d) => (d.signals?.probes?.contexts ?? []).flatMap((o) => (o.form ? [{ d, o, form: o.form }] : [])));
   const on = (d: Doc, selector: string, note: string, cls: string): Harvested => {
@@ -1248,28 +1307,37 @@ function replayedErrors(docs: Doc[], describe: typeof describeField, scenarios: 
         out.push(on(d, e.selector, `page="${pageOfDoc(d.file) ?? ""}" journey "${o.journey}", ${o.step}. "${o.by}" → ${said}`, `farerror|${said}`));
       }
   if (!scenarios) return out;
-  for (const s of scenariosOf(seen.map((x) => x.form))) {
-    const own = seen.filter((x) => x.form.selector === s.selector);
+  const { pages, of } = actedOn(docs);
+  const onPage = byPage(
+    pages,
+    seen.map((x) => ({ ...x, auth: x.d.signals?.auth })),
+  );
+  for (const [here, s] of onPage.flatMap((p) => scenariosOf(p.seen.map((x) => x.form)).map((f) => [p, f] as const))) {
+    const own = here.seen.filter((x) => x.form.selector === s.selector);
+    const shown = [...own.map((x) => x.d).reverse(), ...docs].find((d) => pages.isAt(here.at, of(d))) ?? own.at(-1)!.d;
     const loose = [...new Set(own.flatMap((x) => unnamed(x.form)))];
     const failure = own.some((x) => isServiceFailure(x.form)) ? "; a failure of the service is no error of entry" : "";
     const note = `form ${s.selector}, error scenarios ${describeScenarios(s, "en")}${loose.length ? `; text that names NO field: ${loose.map((t) => `"${t}"`).join(", ")}` : ""}${failure}`;
-    out.push(on(own.at(-1)!.d, s.selector, note, `formscenarios|${note}`));
+    out.push(on(shown, s.selector, note, `formscenarios|${note}`));
   }
-  const failed = seen.filter((x) => errorEvents(x.form).length).map((x) => x.form.selector);
-  for (const d of docs)
-    if (pageOfDoc(d.file) !== undefined)
-      for (const form of formsToFail(d.elements))
-        if (!failed.some((s) => isNamed(form, s)))
-          out.push(
-            h(
-              d,
-              form,
-              seen.some((x) => farErrors(x.form).length && isNamed(form, x.form.selector))
-                ? "NO error was provoked in this form but those shown as a field was left, which name none: what it says after the validation is unknown"
-                : "NO error was ever provoked in this form: what it says after the validation is unknown",
-              `formuntried|${selectorFor(form)}`,
-            ),
-          );
+  for (const d of docs) {
+    if (pageOfDoc(d.file) === undefined) continue;
+    const at = of(d);
+    // A capture that does not give its address speaks for itself at least.
+    const here = at.url ? onPage.filter((p) => pages.isAt(p.at, at)).flatMap((p) => p.seen) : seen.filter((x) => x.d === d);
+    for (const form of formsToFail(d.elements))
+      if (!here.some((x) => errorEvents(x.form).length && isNamed(form, x.form.selector)))
+        out.push(
+          h(
+            d,
+            form,
+            here.some((x) => farErrors(x.form).length && isNamed(form, x.form.selector))
+              ? "NO error was provoked in this form but those shown as a field was left, which name none: what it says after the validation is unknown"
+              : "NO error was ever provoked in this form: what it says after the validation is unknown",
+            `formuntried|${selectorFor(form)}`,
+          ),
+        );
+  }
   return out;
 }
 
@@ -2206,6 +2274,77 @@ function headingOutlineOf(d: Doc): Harvested[] {
   return out;
 }
 
+/** The first of these texts, and how many more there are: nothing is left out without a word. */
+const firstOf = (all: string[], n: number, sep = ", "): string => all.slice(0, n).join(sep) + (all.length > n ? `${sep}… ${all.length - n} more` : "");
+
+/** WHAT THE HEADERS OF A TABLE ARE TIED TO (RGAA 5.6, 5.7): where each stands, its scope, its role, its
+ *  spans, and the header cells the `headers` attributes reach. Two tables whose headers read the same and
+ *  announce another axis are two questions; one more row of data is the same. `note` is what the judge is
+ *  shown of it, `cls` what the class holds. */
+function tableHeaders(d: Doc, table: El): { note: string; cls: string } {
+  const cells = placedCells(table);
+  const heads = cells.filter((c) => c.header);
+  const holds = (el: El): boolean => el.children.some((c) => c.type === "element" || c.data.trim() !== "");
+  // The empty corner of a row of headers is no data.
+  const withData = new Set(cells.filter((c) => !c.header && holds(c.el)).map((c) => c.row));
+  const [firstData = Infinity] = withData;
+  // Counted among the rows that hold a header: what is between them is data.
+  const ranks = new Map([...new Set(heads.map((c) => c.row))].map((row, i) => [row, i]));
+  const facts = (c: PlacedCell): string => {
+    const scope = attr(c.el, "scope")?.trim().toLowerCase();
+    return [
+      c.el.tag === "th" && roleOf(c.el) === "" ? "" : `role="${roleOf(c.el) || c.el.tag}"`,
+      scope === undefined ? "" : `scope="${scope}"`,
+      c.colspan > 1 ? `colspan=${c.colspan}` : "",
+      c.rowspan > 1 ? `rowspan=${c.rowspan}` : "",
+      attr(c.el, "id") === undefined ? "" : "id",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  };
+  const groups = new Map<string, string[]>();
+  for (const c of heads) {
+    const at = `${withData.has(c.row) ? `column ${c.col + 1}` : `row ${c.row + 1}`}${facts(c) ? ` [${facts(c)}]` : ""}`;
+    const texts = groups.get(at);
+    const text = quoted(t(d, c.el, Infinity), 40);
+    if (texts) texts.push(text);
+    else groups.set(at, [text]);
+  }
+  const byId = new Map(heads.flatMap((c) => ((id) => (id ? [[id, c] as const] : []))(attr(c.el, "id"))).reverse());
+  const reached = new Map<string, string>();
+  for (const c of cells) {
+    const refs = attr(c.el, "headers");
+    if (refs === undefined) continue;
+    if (isOpen(d, refs)) {
+      reached.set(`${c.col}:{`, `column ${c.col + 1} to what an expression says`);
+      continue;
+    }
+    const to = refs
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((id) => byId.get(id));
+    const key = to.map((x) => (!x ? "?" : x.row === c.row ? `=${x.col}` : `${ranks.get(x.row)}.${x.col}`)).join("+");
+    const reads = to.map((x) =>
+      !x ? "NO header cell of this table" : x.row === c.row && withData.has(x.row) ? "the header of its row" : quoted(t(d, x.el, Infinity), 40),
+    );
+    reached.set(`${c.col}:${key}`, `column ${c.col + 1} to ${reads.join(" + ") || "nothing"}`);
+  }
+  return {
+    note:
+      (groups.size
+        ? ` headers: ${firstOf(
+            [...groups].map(([at, texts]) => `${at} ${firstOf(texts, 8)}`),
+            12,
+            "; ",
+          )}`
+        : "") + (reached.size ? ` — \`headers\` ties the cells of ${firstOf([...reached.values()], 12, "; ")}` : ""),
+    cls: [
+      ...heads.map((c) => `${ranks.get(c.row)}${c.row > firstData ? "+" : ""}.${c.col} ${withData.has(c.row) ? "r" : ""} ${facts(c)} ${t(d, c.el, Infinity)}`),
+      ...[...reached.keys()].sort(),
+    ].join("|"),
+  };
+}
+
 /** The contexts of a link (RGAA glossary, « Contexte du lien »), each named as the glossary names it. */
 function contextNote(c: LinkContext): string {
   const say = (label: string, text: string | undefined): string => (text ? ` ${label}=${quoted(text, 160)}` : "");
@@ -2310,6 +2449,7 @@ export const SUBJECTS: Record<string, Subject> = {
                 // The kind of link is the test that judges it (6.1.1 to 6.1.4), and the role its criterion.
                 kind: kind === "text" ? undefined : kind,
                 role: owner === "link" ? undefined : `${owner} ${roleOf(e)}`,
+                under: owner === "link" ? headingThatTells(d, e, name, href) : undefined,
               },
             )}`,
           );
@@ -2363,6 +2503,11 @@ export const SUBJECTS: Record<string, Subject> = {
   // Each with what 9.1.2 judges it on, and beside them what 9.1.3 asks for: the passages shown as
   // titles that no heading marks up (#263).
   headingOutline: (docs) => docs.flatMap(headingOutlineOf),
+
+  // The groups of fields, each with the legend or the name a browser gives it and the labels of what it
+  // groups: what 11.5, 11.6 and 11.7 are about. Two questions with the same answers, « Oui » and « Non »,
+  // are told apart by their legend alone.
+  fieldGroups: (docs) => docs.flatMap(fieldGroupsOf),
 
   // Form controls and the label/placeholder/instruction attached to them.
   controls: (docs) =>
@@ -2493,13 +2638,14 @@ export const SUBJECTS: Record<string, Subject> = {
           const headers = d.elements.filter((x) => inside(x) && attr(x, "headers") !== undefined).length;
           const named = attr(e, "aria-label") ?? attr(e, "aria-labelledby") ?? attr(e, "title") ?? "";
           const help = referredText(d, e, "aria-describedby");
+          const heads = tableHeaders(d, e);
           // With no header cell, what it holds is all that says what it is.
           const text = ths.length ? "" : rt(d, e, Infinity);
           return h(
             d,
             e,
-            `<${e.tag}${e.tag === "table" ? "" : ` role="${roleOf(e)}"`}> caption="${caption ? t(d, caption, 40) : ""}" name="${named.slice(0, 40)}" role="${attr(e, "role") ?? ""}" th=${ths.length} (scope=${scoped}, id=${ids}) cells-with-headers=${headers} summary="${attr(e, "summary") ?? ""}" describedby="${attr(e, "aria-describedby") ?? ""}"${help ? ` describedby-text="${help.slice(0, 80)}"` : ""}${text ? ` text="${text.slice(0, 80)}"` : ""} — data table or layout?`,
-            `table|${caption ? t(d, caption, Infinity) : ""}|${named}|${attr(e, "summary") ?? ""}|${attr(e, "role") ?? ""}|${scoped}|${ids}|${headers}|${ths.map((x) => t(d, x, Infinity)).join("|")}${told({ tag: e.tag === "table" ? undefined : e.tag, help: help && digest(help), text: text && digest(text) })}`,
+            `<${e.tag}${e.tag === "table" ? "" : ` role="${roleOf(e)}"`}> caption="${caption ? t(d, caption, 40) : ""}" name="${named.slice(0, 40)}" role="${attr(e, "role") ?? ""}" th=${ths.length} (scope=${scoped}, id=${ids}) cells-with-headers=${headers} summary="${attr(e, "summary") ?? ""}" describedby="${attr(e, "aria-describedby") ?? ""}"${help ? ` describedby-text="${help.slice(0, 80)}"` : ""}${text ? ` text="${text.slice(0, 80)}"` : ""}${heads.note} — data table or layout?`,
+            `table|${caption ? t(d, caption, Infinity) : ""}|${named}|${attr(e, "summary") ?? ""}|${attr(e, "role") ?? ""}|${heads.cls}${told({ tag: e.tag === "table" ? undefined : e.tag, help: help && digest(help), text: text && digest(text) })}`,
           );
         }),
     ),
@@ -4621,9 +4767,9 @@ export const PACK_SUBJECTS: Record<string, Record<string, string[]>> = {
     "11.2": ["controls", "sr:fields"],
     "11.3": ["controls", "nameVsAccName", "sr:fields"],
     "11.4": ["controls"],
-    "11.5": ["controls"],
-    "11.6": ["controls", "landmarks"],
-    "11.7": ["controls", "landmarks"],
+    "11.5": ["fieldGroups", "controls"],
+    "11.6": ["fieldGroups", "controls", "landmarks"],
+    "11.7": ["fieldGroups", "controls", "landmarks"],
     "11.8": ["controls"],
     // « Bouton (formulaire) » — the buttons, which `controls` never held.
     // Fields stay listed beside the buttons so an audit recorded before `buttons` existed (whose
@@ -4810,6 +4956,8 @@ export const EXISTENCE_SUBJECTS: ReadonlySet<string> = new Set([
   "tables",
   "links",
   "controls",
+  // Beside `controls`, which a group always holds: a page with no field shows neither.
+  "fieldGroups",
   "autocomplete",
   "errors",
   "frames",

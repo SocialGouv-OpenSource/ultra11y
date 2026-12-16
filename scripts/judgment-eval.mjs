@@ -187,6 +187,12 @@ function judgementOf({ judge, decisions } = {}, capture, captures = []) {
     if (!capture || (pages.length && pages.every((p) => p === capture))) return {};
     return !pages.length || pages.some((p) => p === undefined || p === capture) ? whole : undefined;
   };
+  /** The page a place of the reading is on: `<page>:initial`, `<state>` or `<state>:<page>`. The run keeps
+   *  the engine's own list; one written before it did is read by the name of the place. */
+  const onPage = (place) =>
+    judge?.places && place in judge.places
+      ? (judge.places[place] ?? undefined)
+      : (captures.find((page) => [page, `${page}:initial`].includes(place) || place.endsWith(`:${page}`)) ?? place);
   const say = (by, criterion, verdict, text, scope) => add(criterion, "reasons", text ? [{ by, ...scope, verdict, text }] : []);
   const cite = (by, criterion, cited) => add(criterion, "evidence", here(cited).map((c) => ({ by, ...c })));
   for (const v of decisions?.adjudicate ?? []) {
@@ -203,7 +209,7 @@ function judgementOf({ judge, decisions } = {}, capture, captures = []) {
     const raw = answered.get(`${judge.reading.standard}:${e.criterion}`) ?? [];
     const pageOf = new Map((e.first?.findings ?? []).map((f) => [f.id, captureOf(f.file)]));
     (e.decisions ?? []).forEach((d, i) => {
-      const places = (d.cells ?? []).map((c) => c.slice(c.lastIndexOf("@") + 1)).map((p) => (p === "*" ? undefined : p));
+      const places = (d.cells ?? []).map((c) => c.slice(c.lastIndexOf("@") + 1)).map((p) => (p === "*" ? undefined : onPage(p)));
       const scope = about(places.length ? places : (d.findings ?? []).map((id) => pageOf.get(id)));
       if (!scope) return;
       const own = raw.length === e.decisions.length ? raw[i].revision?.pages?.[capture] : undefined;

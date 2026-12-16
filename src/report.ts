@@ -5,7 +5,7 @@
 // non-conformities, conforming + not-applicable lists, and the manual worklist
 // (never silently C).
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import type {
   ContextObservation,
@@ -29,6 +29,7 @@ import type {
   VerdictRefusal,
 } from "./types.js";
 import { isAnotherPage } from "./context-change.js";
+import { actedPages, byPage } from "./acted-pages.js";
 import { describeScenarios, formsOf, provoked, refusedFields, scenariosOf } from "./form-errors.js";
 import { isSilent, regionName } from "./status-messages.js";
 import { isAdjudicated } from "./types.js";
@@ -53,6 +54,8 @@ import {
   samplePages,
 } from "./pages.js";
 import { humanNotes } from "./sample-propose.js";
+import { keepPicture } from "./pictures.js";
+import { pageAddress } from "./same-page.js";
 import { PAGES_DIR, pageScreenshot } from "./snapshot.js";
 import { pageCriterionRows, pageFindings, pageRate, pageStanding } from "./pages-report.js";
 import { automaticPassRate, automaticRate, conformanceRate, type ConformanceRate, meanRatePct, type Tally, tallyRows } from "./rates.js";
@@ -451,7 +454,7 @@ const L = {
       ].filter(Boolean);
       return what.length ? `${on} ${o.name} : ${what.join(", ")}${o.warning ? ` ; texte proche : « ${o.warning} »` : ""}` : "";
     },
-    journeyForms: "Scénarios d'erreur, par formulaire :",
+    journeyForms: "Scénarios d'erreur, par page et par formulaire :",
     journeysTodo: (n: number) =>
       `${n} parcours non terminé(s). Corrigez l'étape en échec (ou le localisateur), puis \`ultra11y journey run <nom> --keyboard --merge <audit.json>\`.`,
     annexRendersTitle: "G. Composants rendus par le moteur ultra11y",
@@ -797,7 +800,7 @@ const L = {
       ].filter(Boolean);
       return what.length ? `${on} ${o.name}: ${what.join(", ")}${o.warning ? `; text near it: "${o.warning}"` : ""}` : "";
     },
-    journeyForms: "Error scenarios, by form:",
+    journeyForms: "Error scenarios, by page and form:",
     journeysTodo: (n: number) =>
       `${n} journey(s) not completed. Fix the failing step (or its locator), then \`ultra11y journey run <name> --keyboard --merge <audit.json>\`.`,
     annexRendersTitle: "G. Components rendered by ultra11y's engine",
@@ -2081,9 +2084,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
           .join("/");
         if (opts.outDir) {
           try {
-            mkdirSync(join(opts.outDir, "assets"), { recursive: true });
-            copyFileSync(shot, join(opts.outDir, "assets", `${pg.id}.png`));
-            href = `./assets/${pg.id}.png`;
+            href = `./assets/${keepPicture(readFileSync(shot), join(opts.outDir, "assets"), pg.id)}`;
           } catch {
             // Unwritable output dir: keep the relative reference rather than lose the image.
           }
@@ -2421,8 +2422,25 @@ export function renderJourneys(journeys: JourneyScope, lang: Lang): string[] {
     }
   }
   out.push("");
-  const forms = scenariosOf(journeys.journeys.flatMap((j) => j.steps.flatMap((st) => formsOf(st.contexts))));
-  if (forms.length) out.push(s.journeyForms, "", ...forms.map((f) => `- \`${f.selector}\`${lang === "fr" ? " :" : ":"} ${describeScenarios(f, lang)}`), "");
+  const acts = list.flatMap((j) => j.steps.flatMap((st) => st.contexts ?? []));
+  const pages = actedPages(acts, {
+    gotos: list.flatMap((j) => j.steps.filter((st) => st.action === "goto").map((st) => `${j.name}#${st.n}`)),
+    urls: acts.flatMap((o) => [o.before.url, o.after.url]),
+    // No capture is at hand here: a page goes by its title.
+    faceOf: (p) => ({ url: p.url, title: p.title ?? "", headings: [] }),
+  });
+  const tried = byPage(
+    pages,
+    acts.filter((o) => o.form).map((o) => ({ o })),
+  );
+  // The same form, with the same answers on several pages, is told once.
+  const forms = new Map<string, string[]>();
+  for (const { at, seen } of tried)
+    for (const f of scenariosOf(formsOf(seen.map((x) => x.o)))) {
+      const what = `\`${f.selector}\`${lang === "fr" ? " :" : ":"} ${describeScenarios(f, lang)}`;
+      forms.set(what, [...(forms.get(what) ?? []), mdCode(pageAddress(at.url))]);
+    }
+  if (forms.size) out.push(s.journeyForms, "", ...[...forms].map(([what, on]) => `- ${on.join(", ")}, ${what}`), "");
   const open = count("failed") + count("not-run");
   if (open) out.push(`> ${s.journeysTodo(open)}`, "");
   return out;

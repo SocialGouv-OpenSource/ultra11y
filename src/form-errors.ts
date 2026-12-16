@@ -186,7 +186,8 @@ export interface FormScenarios {
 
 const unique = (xs: string[]): string[] => [...new Set(xs)];
 
-/** Every observation of one form, over the steps of one or several journeys, as scenarios. */
+/** Every observation of one form, over the steps of one or several journeys, as scenarios. The forms are
+ *  those of one page (`byPage`, src/acted-pages.ts): another page may hold one of the same id. */
 export function scenariosOf(observed: readonly FormObservation[]): FormScenarios[] {
   return unique(observed.map((o) => o.selector)).map((selector) => {
     const own = observed.filter((o) => o.selector === selector);

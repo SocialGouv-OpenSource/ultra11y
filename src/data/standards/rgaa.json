@@ -2351,7 +2351,14 @@
             "id": "table-scope-invalid",
             "tests": ["2", "3"],
             "effect": "decisive-nc",
-            "rationale": "The observed failure exhausts the cited RGAA test."
+            "rationale": "The observed failure exhausts the cited RGAA test.",
+            "charges": {
+              "param": "applies",
+              "tests": {
+                "whole": "2",
+                "part": "3"
+              }
+            }
           }
         ]
       }
@@ -3782,13 +3789,27 @@
             "id": "axe:list",
             "tests": ["1", "2"],
             "effect": "decisive-nc",
-            "rationale": "The observed failure exhausts the cited RGAA test."
+            "rationale": "The observed failure exhausts the cited RGAA test.",
+            "charges": {
+              "param": "parentTag",
+              "tests": {
+                "ul": "1",
+                "ol": "2"
+              }
+            }
           },
           {
             "id": "axe:listitem",
             "tests": ["1", "2"],
             "effect": "decisive-nc",
-            "rationale": "The observed failure exhausts the cited RGAA test."
+            "rationale": "The observed failure exhausts the cited RGAA test.",
+            "charges": {
+              "param": "parentTag",
+              "tests": {
+                "ul": "1",
+                "ol": "2"
+              }
+            }
           },
           {
             "id": "dl-structure",
