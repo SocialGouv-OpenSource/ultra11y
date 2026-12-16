@@ -84,6 +84,13 @@ stderr et fait échouer `--apply` comme « missing » ; `--max-verify 0` supprim
 `VERIFY.todo.json` est un simple tableau JSON d’entrées (contrairement à `ADJUDICATE.todo.json`, un
 objet avec `items`).
 
+**Deux constats du même élément sont deux affirmations.** Chaque non-conformité porte l’`id` de son
+constat, écrit dans l’annexe du rapport et les fiches de page en commentaire au bout de sa ligne :
+gardez-le. Chacun attend sa réponse, et `--prune` ne retire que celui qui est réfuté, de l’audit comme
+du registre. Un verdict sans `id` (liste écrite avant lui) vaut quand l’élément n’a qu’un constat ; s’il
+en a plusieurs, il ne couvre ni ne retire aucun d’eux, et `--apply` échoue : régénérez le rapport, puis
+la liste.
+
 **Générez et appliquez avec le même contexte.** Les conformités revendiquées viennent de
 `--in <audit.json>` (l’audit dont provient le rapport), sinon de `--conformities <file>`, sinon du
 registre du référentiel dans le répertoire courant. Sans aucun d’eux, seules les non-conformités sont
@@ -321,7 +328,8 @@ lu. Un critère sans décision n’est la décision de personne.
 **Une preuve qui change annule les décisions concernées, et elles seules.** Chaque décision garde
 l’identité des captures et des sources sur lesquelles elle repose, page par page. À chaque lecture de
 l’audit, ce qui a changé passe « à valider de nouveau », avec la cause (preuve, constat nouveau, statut,
-version du référentiel) ; le taux disparaît. Relancez `verify --review` : seuls les cas concernés sont
+version du référentiel) ; le taux disparaît. « Non applicable » est un statut à part : une C confirmée
+qui devient NA, ou l’inverse, est à valider de nouveau, même sur des captures inchangées. Relancez `verify --review` : seuls les cas concernés sont
 redemandés, et une revue interrompue reprend de la même façon. `--ledger` garde les décisions et les
 rejoue sur un nouvel audit, sous la même règle. Une réponse corrigée le même jour s’y ajoute, et c’est la
 dernière appliquée qui compte ; appliquer deux fois les mêmes réponses ne compte qu’une session.

@@ -83,6 +83,22 @@ describe("a non-conformity holds while its cited constat is there", () => {
   });
 });
 
+describe("a non-conformity of the whole site is an absence", () => {
+  const missing = entry("NC", [A, B], { siteWide: "12.1.1" });
+
+  it("holds on the same evidence", () => {
+    expect(verdictStillHolds(missing, [B, A], whole).holds).toBe(true);
+  });
+
+  it("expires when the evidence changed: what was missing may be there now", () => {
+    for (const today of [[A, B, C], [A], []]) {
+      const r = verdictStillHolds(missing, today, whole);
+      expect(r.holds).toBe(false);
+      expect(r.holds === false && r.why).toMatch(/missing from the whole site/);
+    }
+  });
+});
+
 describe("the guards, which are why this is not a laundering machine", () => {
   it("refuses the subset rule when the run's harvest is INCOMPLETE", () => {
     // A checkout with no `.ultra11y/pages` harvests strictly less. Reading that as « the code

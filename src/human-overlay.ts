@@ -25,9 +25,9 @@
 // had contested is back, and the conformity it had questioned stays to assess. Page by page: a new
 // capture of one page says nothing of the others.
 import { createHash } from "node:crypto";
-import { findingId } from "./baseline.js";
+import { placeId } from "./baseline.js";
 import { collectionIdentity, uncollectedPages } from "./collection.js";
-import { pagesOf } from "./pages.js";
+import { pagesOf, shownStatus } from "./pages.js";
 import { isPersonName } from "./util.js";
 import { PAGES_DIR } from "./snapshot.js";
 import { type FinalVerdict, finalVerdicts } from "./standards/derive.js";
@@ -44,6 +44,7 @@ import type {
   HumanReviewPlace,
   HumanReviewRecord,
   HumanReviewSession,
+  Status,
 } from "./types.js";
 import { INAPPLICABLE_STATUS } from "./types.js";
 
@@ -72,14 +73,22 @@ export function capturePage(file: string): string | undefined {
   return rest.length > 1 ? rest[0] : undefined;
 }
 
-/** An occurrence's id in a review: a capture is named by its published path, never by this machine's. */
+/** An occurrence's id in a review, a report and its trial: a capture is named by its published path, never by this machine's. */
 export function reviewFindingId(f: Finding): string {
   const file = posix(f.file);
   const at = file.lastIndexOf(`${PAGES_DIR}/`);
   return `f-${createHash("sha256")
-    .update(`${findingId({ ...f, file: at >= 0 ? file.slice(at) : file })}|${f.normativeRef ?? ""}`)
+    .update(`${placeId({ ...f, file: at >= 0 ? file.slice(at) : file })}|${f.normativeRef ?? ""}`)
     .digest("hex")
     .slice(0, 12)}`;
+}
+
+/** The statuses a decision was about, as the grid showed them. One recorded before « not applicable » had a
+ *  status of its own there says `C` for both: what was confirmed or ruled tells which it was on the run,
+ *  and so does an absence of the whole run on each of its pages. */
+function shownThen(record: HumanReviewRecord, recorded: readonly Status[]): readonly Status[] {
+  const said = record.decision === "confirmed" ? record.proposal.status : record.decision === "revised" ? record.verdict : undefined;
+  return said === "NA" ? recorded.map((s) => (s === "C" ? "NA" : s)) : recorded;
 }
 
 /** One record that governs one place, and whether what it rests on is still there. */
@@ -220,9 +229,19 @@ function decided(
   const lapse = (place: string, why: HumanOutdatedCause): void => void stale.set(place, (stale.get(place) ?? new Set()).add(why));
   for (const g of governing) for (const why of g.stale) lapse(g.place, why);
   // The grid under the decision is no longer the one it was about.
-  const was = pageId === undefined ? [latest.record.status] : latest.then.statuses;
+  const now = shownStatus(row);
+  // A page's status was recorded on the page; its states' records say theirs.
+  const about = governing.find((g) => g.place === pageId) ?? latest;
+  const was = shownThen(about.record, pageId === undefined ? [about.record.status] : about.then.statuses);
   // Other evidence explains another status: the cause is said once.
-  if (!was.includes(row.status) && !stale.size) lapse(latest.place, "status");
+  if (!was.includes(now) && !stale.size) lapse(about.place, "status");
+  // Not applicable to the run, it is on none of its pages: one that was found conforming, or failing,
+  // was another answer, whoever confirmed the other pages since.
+  if (pageId === undefined && now === "NA")
+    for (const g of governing) {
+      const then = shownThen(g.record, g.then.statuses);
+      if (!g.stale.length && !then.includes("NA") && then.some((s) => s === "C" || s === "NC")) lapse(g.place, "status");
+    }
   const ids = new Map(row.occurrences.map((f) => [f, reviewFindingId(f)]));
   for (const [f, id] of ids) {
     const g = places.get(placeOf(f));

@@ -18,10 +18,10 @@ import { jsonRates } from "../src/report.js";
 import { applySecondReading, buildSecondReading } from "../src/second-reading.js";
 import { packAuditDocument } from "../src/standards/document.js";
 import { derivePackResults, finalVerdicts, nonConformingFindings, retiredFindings } from "../src/standards/index.js";
-import type { AuditResult } from "../src/types.js";
+import type { AuditResult, Status } from "../src/types.js";
 import { buildConformityWorklist, conformityClaimsFromAudit } from "../src/verify.js";
 import { AUDITOR_ONE, BY_HAND, answered, firstLine, only, proposedAudit, recapture, reread, review, rowOf } from "./reviewed-audit.js";
-import { CLOSED } from "./mixed-audit.js";
+import { CLICKED, CLOSED, OPENED } from "./mixed-audit.js";
 
 let root: string;
 let audit: AuditResult;
@@ -470,6 +470,58 @@ describe("what a person settled", () => {
     expect(onPage(r.audit, "contact", "8.3").human).toMatchObject({ state: "confirmed" });
     expect(onPage(r.audit, "accueil", "8.3").human).toBeUndefined();
     expect(conformityStatus(r.audit, "rgaa")).toMatchObject({ status: "unavailable", humanDecided: 0 });
+  });
+
+  // What an auditor confirmed is the status they were shown. « Conforming » and « not applicable » are
+  // recorded under one, and are two answers.
+  describe("a conformity that became « not applicable » on the same evidence", () => {
+    const confirm = only({ "8.6": { decision: "confirmed", reason: "Read on that page." } });
+    const became = (a: AuditResult, status: "C" | "NA"): AuditResult => {
+      const next = structuredClone(a);
+      Object.assign(next.packAdjudication!.criteria.find((c) => c.id === "8.6")!, { status });
+      return next;
+    };
+    const HOMES = ["accueil", OPENED, CLICKED, CLOSED];
+    const onlyOn = (...pages: string[]) => ({ scope: { pages }, auditor: { name: `Auditor of ${pages[0]}`, organisation: "Example Audits" } });
+
+    it("is not what the auditor confirmed, on the page nor on the run another one completes", () => {
+      const first = review(audit, root, confirm, onlyOn(...HOMES)).audit;
+      expect(onPage(first, "accueil", "8.6").human).toMatchObject({ state: "confirmed" });
+      const both = review(became(first, "NA"), root, confirm, onlyOn("contact")).audit;
+      expect(onPage(both, "accueil", "8.6")).toMatchObject({ inapplicable: true, human: { state: "outdated", why: ["status"] } });
+      expect(onPage(both, "contact", "8.6").human).toMatchObject({ state: "confirmed" });
+      expect(rowOf(both, "8.6").human).toMatchObject({ state: "outdated", why: ["status"], places: HOMES });
+      // Confirmed again as it is now, it counts again.
+      const again = review(both, root, confirm, onlyOn(...HOMES)).audit;
+      expect(onPage(again, "accueil", "8.6").human).toMatchObject({ state: "confirmed" });
+      expect(rowOf(again, "8.6").human).toMatchObject({ state: "confirmed" });
+    });
+
+    it("is confirmed for good by a validation of that very status, and no longer once it conforms", () => {
+      const whole = review(became(audit, "NA"), root, confirm).audit;
+      expect(rowOf(whole, "8.6")).toMatchObject({ inapplicable: true, human: { state: "confirmed" } });
+      expect(rowOf(became(whole, "C"), "8.6").human).toMatchObject({ state: "outdated", why: ["status"] });
+    });
+
+    it("outdates a record written before the two were told apart only where it could be the other", () => {
+      const legacy = (a: AuditResult): AuditResult => {
+        const next = structuredClone(a);
+        const plain = (s: Status): Status => (s === "NA" ? "C" : s);
+        for (const r of next.humanReview!.records) {
+          r.status = plain(r.status);
+          for (const p of Object.values(r.on)) p.statuses = p.statuses.map(plain);
+        }
+        return next;
+      };
+      const conforming = legacy(review(audit, root, confirm).audit);
+      expect(rowOf(conforming, "8.6").human).toMatchObject({ state: "confirmed" });
+      expect(rowOf(became(conforming, "NA"), "8.6").human).toMatchObject({ state: "outdated", why: ["status"] });
+      // The proposal it confirmed says which of the two it was.
+      const absent = legacy(review(became(audit, "NA"), root, confirm).audit);
+      expect(rowOf(absent, "8.6").human).toMatchObject({ state: "confirmed" });
+      expect(onPage(absent, "contact", "8.6").human).toMatchObject({ state: "confirmed" });
+      expect(rowOf(became(absent, "C"), "8.6").human).toMatchObject({ state: "outdated" });
+    });
   });
 });
 

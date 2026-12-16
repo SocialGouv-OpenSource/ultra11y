@@ -295,7 +295,8 @@ ne laisse jamais passer une affirmation non éprouvée. Si aucun registre n’ex
 `--prune --ledger` en crée un et le signale.
 
 `VERIFY.todo.json` est un simple tableau JSON d’items (`n`, `criteriaId`, `kind`, `file`,
-`line`, `selector`, `claim`, `verdict`, `note`, et `citations[]` sur une conformité), alors que
+`line`, `selector`, `claim`, `verdict`, `note`, l’`id` du constat sur une non-conformité et
+`citations[]` sur une conformité), alors que
 `ADJUDICATE.todo.json` est un objet dont les items sont sous `items` — remplissez `verdict` et
 `note` sur place dans chaque entrée.
 

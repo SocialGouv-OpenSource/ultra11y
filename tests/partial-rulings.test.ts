@@ -191,6 +191,24 @@ describe("what is missing from the whole site", () => {
   });
   const foldOn = (from: AuditResult, pages?: string[]) => applyAdjudication(from, file(missing(offered(from, pages, "12.1")), pages), { cwd: root });
 
+  it("is not replayed once the site gained what it was missing", () => {
+    const menu = '<nav aria-label="Menu"><ul><li><a href="/a">a</a></li><li><a href="/b">b</a></li></ul></nav>';
+    const site = (header: string): AuditResult => {
+      for (const id of ["a", "b"])
+        writeSnapshot(
+          root,
+          wholeCapture(id, `<html lang="fr"><head><title>${id}</title></head><body><header>${header}</header><main><h1>${id}</h1></main></body></html>`),
+        );
+      return auditCaptures(root);
+    };
+    const item = missing(offered(site(menu), undefined, "12.1"));
+    expect(item.citations).toHaveLength(1);
+    const ledger = mergeLedger(undefined, "rgaa", entriesFrom(file(item), new Set(["12.1"]), "2026-01-01", root, pagesOf(audit)));
+    expect(run(replayed(ledger), "rgaa", "12.1").status).toBe("NC");
+    site(`${menu}<form role="search" action="/search"><input type="search" name="q" aria-label="Search"><button>Search</button></form>`);
+    expect(run(replayed(ledger), "rgaa", "12.1").status).toBe("manual");
+  });
+
   it("is not said from a reading limited to some pages, whether the others were captured or not", () => {
     expect(foldOn(audit).rejectedCriteria).toEqual([]);
     const limited = foldOn(audit, ["a"]);

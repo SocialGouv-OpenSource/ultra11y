@@ -421,7 +421,7 @@ export function renderPageReport(result: AuditResult, page: PageResult, opts: Pa
   // `prdUnits` the page view is what scopes them to this page without a second grouping.
   const { nc: ncUnits, advisory: advUnits } = partitionUnits(prdUnits(pageView(result, page), standard, lang, page.id));
 
-  const unit = { heading: `${h}##`, collapse: true, ...(opts.cropFor ? { cropFor: opts.cropFor } : {}) };
+  const unit = { heading: `${h}##`, collapse: true, ids: true, ...(opts.cropFor ? { cropFor: opts.cropFor } : {}) };
   out.push(`${h}# ${s.ncTitle}`, "");
   if (!ncUnits.length) out.push(s.noNc, "");
   else for (const u of ncUnits) out.push(...renderAuditorUnit(u, standard, lang, unit));

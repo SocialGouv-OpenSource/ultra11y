@@ -83,7 +83,7 @@ import { guidanceForCriterion } from "./guidance/index.js";
 import { guidanceExampleBlock } from "./prd.js";
 import { automaticPassRate } from "./rates.js";
 import { INAPPLICABLE_STATUS } from "./types.js";
-import { derivePages, fileOnPage, pageGridModel, pagesOf } from "./pages.js";
+import { derivePages, fileOnPage, pageGridModel, pagesOf, subjectsOnPage } from "./pages.js";
 import { humanlyDecided } from "./human-overlay.js";
 import { uncollectedPages } from "./collection.js";
 import { CAPTURES_DIR, capturesForSources } from "./capture.js";
@@ -1836,6 +1836,7 @@ export function applyAdjudication(
   // only an item carrying a `pages` map ever asks for it.
   let auditPageCache: Map<string, PageScope> | undefined;
   const auditPageScopes = (): Map<string, PageScope> => (auditPageCache ??= new Map(pagesOf(audit).map((p) => [p.id, p])));
+  const statesOf = (pageId: string): string[] => [...auditPageScopes().values()].filter((p) => p.parent === pageId).map((p) => p.id);
   const limited = limitedPages(audit, scoped, opts.cwd);
   const siteWideAlready = new Set(
     (packMode ? (audit.packAdjudication?.standard === adj.standard ? audit.packAdjudication.criteria : []) : audit.criteria).flatMap((c) =>
@@ -1844,16 +1845,16 @@ export function applyAdjudication(
   );
   /** The criteria whose C or NA was shared out between the pages this file is limited to. */
   const shared = new Map<string, "C" | "NA">();
-  /** Did the engine's own per-page census (`scope.pageSubjects`, read from the page's capture)
-   *  find none of this criterion's subjects on that page? The same test the page grid uses to
+  /** Did the engine's own per-page census (`scope.pageSubjects`, read from the captures of the page and
+   *  of its states) find none of this criterion's subjects on that page? The same test the page grid uses to
    *  close a criterion for absence on one page (src/pages.ts adjudicationOnPage): only
    *  existence subjects conclude, and an audit without the census reads « unknown », never
    *  « nothing ». */
   const subjectAbsentOnPage = (criteriaId: string, pageId: string): boolean => {
-    const seen = audit.scope.pageSubjects?.[pageId];
-    if (!seen || !packMode) return false;
+    const seen = packMode ? subjectsOnPage(audit, pageId, statesOf(pageId)) : undefined;
+    if (!seen) return false;
     const wcag = getCriterion(loadPack(adj.standard), criteriaId)?.wcag ?? [];
-    return subjectsAbsent(subjectsForPackCriterion(adj.standard, criteriaId, wcag), new Set(seen));
+    return subjectsAbsent(subjectsForPackCriterion(adj.standard, criteriaId, wcag), seen);
   };
   /** A C or an NA ruled over some of the pages, as the outcome of each of them: what it cites there,
    *  or, for a class of elements cited on another page, the place the harvest found it here. A page
@@ -2249,8 +2250,10 @@ export function applyAdjudication(
           // A state of the page is the page in another state (#232): what an interaction showed
           // there is this page's evidence for the tests that are about it.
           const onItsStates = (file: string): boolean => auditPages.get(snapshotPageId(file) ?? "")?.parent === pageId;
+          // An absence is claimed of every state: what one of them shows answers it as well.
+          const concerned = (file: string): boolean => onPage(file) || (pageV === "NA" && onItsStates(file));
           const pageEvidence = it.evidence.filter(
-            (e) => onPage(e.file) || (e.alsoAt ?? []).some((a) => a.lastIndexOf(":") > 0 && onPage(a.slice(0, a.lastIndexOf(":")))),
+            (e) => concerned(e.file) || (e.alsoAt ?? []).some((a) => a.lastIndexOf(":") > 0 && concerned(a.slice(0, a.lastIndexOf(":")))),
           );
           if (pageV === "C" || pageV === "NA") {
             if (!justification.trim()) blame(it.criteriaId, `${subject}: a ${pageV} verdict requires a justification`);
@@ -2274,8 +2277,8 @@ export function applyAdjudication(
             // it can show is WHERE the absence was observed — the page's own capture, at the
             // element that was searched (its <main>, its <form>), cited and grounded like any
             // citation (on-page, then literally re-read from the file). Or the engine proved it
-            // already: its per-page subject census (`scope.pageSubjects`, read from that capture)
-            // holds none of the criterion's subjects. An NA with neither rests on nothing.
+            // already: its per-page subject census (`scope.pageSubjects`, read from that capture
+            // and from those of the page's states) holds none of the criterion's subjects. An NA with neither rests on nothing.
             const searched = observed || (apart && it.evidence.length === 0);
             if (pageV === "NA" && pageEvidence.length === 0 && pageCites.length === 0 && !searched && !subjectAbsentOnPage(it.criteriaId, pageId))
               blame(

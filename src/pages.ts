@@ -24,6 +24,7 @@
 import { isAbsolute } from "node:path";
 import { findingId } from "./baseline.js";
 import { humanAnswers, isValidated } from "./human-overlay.js";
+import { differByFragment, pageAt } from "./page-ids.js";
 import { namesPage, snapshotPageId } from "./snapshot.js";
 import { subjectsAbsent, subjectsForPackCriterion } from "./adjudicate-subjects.js";
 import { CORE, type StandardId, finalVerdicts, getCriterion, isCore, loadPack, themeName } from "./standards/index.js";
@@ -89,12 +90,8 @@ export function matchSample(entries: readonly Addressed[], captures: readonly Ad
       used.add(c.id);
     }
   };
-  const at = (u: string | undefined): string[] => (u ? u.split(/#(.*)/s) : []);
-  // A fragment only one of them has is a place in the page; two that differ may be two views.
-  const near = (e: Addressed, c: Addressed): boolean => {
-    const [[there, one], [here, other]] = [at(e.url), at(c.url)];
-    return there !== undefined && there === here && !(one && other);
-  };
+  // Two fragments that differ may be two views.
+  const near = (e: Addressed, c: Addressed): boolean => differByFragment(e.url, c.url);
   const exact = (e: Addressed, c: Addressed): boolean => !!e.url && e.url === c.url;
   const agree = (e: Addressed, c: Addressed): boolean => e.auth === undefined || c.auth === undefined || e.auth === c.auth;
   pass((e, c) => e.id === c.id);
@@ -183,7 +180,6 @@ function classifyPages(
   // A STATE IS ITS PAGE IN ANOTHER STATE: it belongs to the sample page at the same address,
   // and what fails in it fails on that page. A state whose page is not in the sample belongs to
   // no page of it, and counts against its criterion only.
-  const address = (u: string) => u.split("#")[0]!;
   const classified: PageScope[] = pages.map((p) => {
     const journey = states.get(p.id);
     if (journey) return { ...p, kind: "journey-state" as const, journey };
@@ -202,11 +198,10 @@ function classifyPages(
   }
   for (const [i, p] of classified.entries())
     if (p.kind === undefined && !inSample(p) && main.get(p.url) !== p) classified[i] = { ...p, kind: "page-state", parent: main.get(p.url)!.id };
-  const byUrl = new Map<string, string>();
-  for (const p of classified) if (p.kind === undefined && !byUrl.has(address(p.url))) byUrl.set(address(p.url), p.id);
+  const own = classified.filter((p) => p.kind === undefined);
   for (const [i, p] of classified.entries()) {
-    const parent = p.kind === "journey-state" ? byUrl.get(address(p.url)) : undefined;
-    if (parent) classified[i] = { ...p, parent };
+    const parent = p.kind === "journey-state" ? pageAt(own, p.url) : undefined;
+    if (parent) classified[i] = { ...p, parent: parent.id };
   }
   // Sample pages first, then the routes outside it, then the journey states: a stable sort, so
   // each group keeps the order the audit recorded.
@@ -808,6 +803,14 @@ export interface PageGridModel {
 
 const NOTHING_ON_THIS_PAGE = "Nothing of this criterion's kind is present on this page.";
 
+/** What the engine's census saw on a page in any of its states: the error message a submit reveals is on
+ *  the form, the picture a narrow window shows is on the page (#232). Undefined when one of them was never
+ *  read, or was captured before its content was there: nothing is absent from what nobody looked at. */
+export function subjectsOnPage(audit: AuditResult, pageId: string, states: readonly string[] | undefined): Set<string> | undefined {
+  const seen = [pageId, ...(states ?? [])].map((id) => audit.scope.pageSubjects?.[id]);
+  return seen.every((s) => s !== undefined) ? new Set(seen.flat() as string[]) : undefined;
+}
+
 /** The run's recorded verdicts as they apply to ONE page.
  *
  *  `derivePackResults` prefers a recorded verdict over its own derivation, and a verdict is
@@ -835,14 +838,11 @@ function adjudicationOnPage(
   const stamped = new Set(page.findings.map(findingId));
   const sources = result.scope.pages?.find((p) => p.id === page.id)?.sources ?? [];
   const onPage = (f: Finding): boolean => stamped.has(findingId(f)) || sources.some((s) => pathMatch(f.origin?.sourceFile ?? f.file, s));
-  const subjectMap = result.scope.pageSubjects;
-  const seenHere = subjectMap?.[page.id];
-  // Its states' subjects are this page's too (#232).
-  const seen = seenHere && page.states?.length ? [...seenHere, ...page.states.flatMap((id) => subjectMap?.[id] ?? [])] : seenHere;
+  const seen = subjectsOnPage(result, page.id, page.states);
   const absentHere = (id: string): boolean => {
     if (!seen) return false;
     const wcag = getCriterion(loadPack(adjudication.standard), id)?.wcag ?? [];
-    return subjectsAbsent(subjectsForPackCriterion(adjudication.standard, id, wcag), new Set(seen));
+    return subjectsAbsent(subjectsForPackCriterion(adjudication.standard, id, wcag), seen);
   };
   const criteria = adjudication.criteria.flatMap((c) => {
     // A PER-PAGE OUTCOME WINS FOR ITS PAGE (#197). The run-wide verdict above is scope-wide, and
@@ -941,15 +941,12 @@ export function pageView(result: AuditResult, page: PageResult): AuditResult {
   // « the ensemble has two navigation systems » on a page that happens to carry one.
   //
   // Absent map ⇒ unchanged behaviour, so an audit written before the fold reads as it always did.
-  // A state's subjects exist on its page: the error message a submit reveals is on the form.
-  const subjects = result.scope.pageSubjects;
-  const mine = subjects?.[page.id];
-  const own = mine && page.states?.length ? [...new Set([...mine, ...page.states.flatMap((id) => subjects?.[id] ?? [])])] : mine;
+  const own = subjectsOnPage(result, page.id, page.states);
   const here = new Set([page.id, ...(page.states ?? [])]);
   const packAdjudication = result.packAdjudication ? adjudicationOnPage(result, result.packAdjudication, page) : undefined;
   return {
     ...result,
-    ...(own ? { scope: { ...result.scope, subjectsSeen: own } } : {}),
+    ...(own ? { scope: { ...result.scope, subjectsSeen: [...own] } } : {}),
     ...(packAdjudication ? { packAdjudication } : {}),
     criteria: page.criteria,
     findings: page.findings,

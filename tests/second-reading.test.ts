@@ -24,7 +24,7 @@ import { finalVerdicts, loadPack } from "../src/standards/index.js";
 import { buildTickets } from "../src/tickets/grain.js";
 import { namingCell, refsOf, testRecord } from "../src/test-record.js";
 import type { AuditResult, SecondReadingEntry } from "../src/types.js";
-import { buildConformityWorklist, conformityClaimsFromAudit } from "../src/verify.js";
+import { buildConformityWorklist, buildWorklist, conformityClaimsFromAudit } from "../src/verify.js";
 import { auditCaptures, wholeCapture, writeSnapshot } from "./complete-capture.js";
 import { CAPTURES, CLICKED, CLOSED, OPENED, cleared, fold, mixedAudit } from "./mixed-audit.js";
 
@@ -337,6 +337,30 @@ describe("what the judge decides", () => {
     ],
   });
 
+  it("cannot leave open a criterion and uphold its failure: the non-conformity stands until each finding is settled", () => {
+    const base = linkPages();
+    const audit = draftOf(base, ruling(base, "6.1", { verdict: "NC", findings: [link("accueil", "one", "6.1.1")] }));
+    const open = (e: { proposal: { findings: { id: string }[] } }, finding: "confirmed" | "revised" | "undecided"): RawDecision[] => [
+      {
+        cells: ["rgaa:6.1.*@*"],
+        decision: "revised",
+        reason: "Not settled.",
+        evidence: [seen("accueil")],
+        revision: { verdict: "manual", reason: "undecidable" },
+      },
+      { findings: e.proposal.findings.map((f) => f.id), decision: finding, reason: "Read again.", evidence: [seen("accueil", 'id="one"', "a#one")] },
+    ];
+    const upheld = apply(audit, judged(audit, { "6.1": (e) => open(e, "confirmed") }));
+    expect(entry(upheld, "6.1")).toMatchObject({ outcome: "not-judged", result: "NC" });
+    expect(entry(upheld, "6.1").issues!.join()).toMatch(/a manual leaves confirmed findings standing: f-/);
+    expect(status(upheld.audit, "6.1").occurrences.map((f) => f.selectorHint)).toEqual(["a#one"]);
+    for (const finding of ["revised", "undecided"] as const) {
+      const r = apply(audit, judged(audit, { "6.1": (e) => open(e, finding) }));
+      expect(entry(r, "6.1").issues).toBeUndefined();
+      expect(status(r.audit, "6.1")).toMatchObject({ status: "manual", occurrences: [] });
+    }
+  });
+
   it("concludes on an open criterion when the evidence is whole", () => {
     const audit = mixedAudit(root, { closed: true, measured: true });
     const r = apply(audit, judged(audit, concludes(audit, CAPTURES)));
@@ -574,6 +598,30 @@ describe("a limited reading", () => {
     const r = apply(audit, judged(audit, { "6.1": clear }, { criteria: ["6.1"], pages: ["contact"] }));
     expect(entry(r, "6.1").issues!.join()).toMatch(/outside this reading/);
     expect(status(r.audit, "6.1").status).toBe("NC");
+  });
+
+  it("adds what it found, and not what already stood where it did not look", () => {
+    const base = linkPages();
+    const audit = draftOf(base, ruling(base, "6.1", { verdict: "NC", findings: [link("accueil", "one", "6.1.1")] }));
+    const more: RawDecision[] = [
+      {
+        cells: ["rgaa:6.1.*@*"],
+        decision: "revised",
+        reason: "Fails on contact.",
+        evidence: [seen("contact")],
+        revision: { verdict: "NC", findings: [link("contact", "three", "6.1.1")] },
+      },
+    ];
+    const r = apply(audit, judged(audit, { "6.1": more }, { criteria: ["6.1"], pages: ["contact"] }));
+    expect(status(r.audit, "6.1").occurrences.map((f) => f.selectorHint)).toEqual(["a#one", "a#three"]);
+    expect(entry(r, "6.1").added).toHaveLength(1);
+    expect(r.reading!.findings.added).toBe(1);
+    const trial = prefillTrial(r.audit, "rgaa", buildWorklist(renderPackReport(r.audit, loadPack("rgaa"), "en"), "rgaa"), root);
+    // The first was shown to nobody again: it is the refuter's to try.
+    expect(trial.filter((x) => x.criteriaId === "6.1").map((x) => [x.selector, x.verdict])).toEqual([
+      ["a#one", null],
+      ["a#three", "supported"],
+    ]);
   });
 
   it("follows a diff, and leaves out the criteria it says nothing of", () => {

@@ -35,6 +35,9 @@ export type VerifyKind = "nc" | "c";
 
 export interface VerifyItem {
   n: number;
+  /** The finding on trial, by the id the report gives it (`reviewFindingId`). Two findings on one element
+   *  share every other field but the words. Absent on a conformity, and on a list written before it. */
+  id?: string;
   criteriaId: string;
   file: string;
   line: number;
@@ -92,7 +95,7 @@ function auditorCriterionLine(standard: StandardId): RegExp {
 // The fold is visual only: every occurrence keeps a parseable line, so the worklist this builds
 // holds exactly as many items grouped as ungrouped, and no claimed non-conformity escapes
 // adjudication by being tucked under a heading.
-export const AUDITOR_OCCURRENCE = /^\s*-\s\[ \]\s+`([^`]+):(\d+)`\s+\(`([^`]*)`\)\s+—\s+(.*)$/;
+export const AUDITOR_OCCURRENCE = /^\s*-\s\[ \]\s+`([^`]+):(\d+)`\s+\(`([^`]*)`\)\s+—\s+(.*?)(?:\s+<!-- (f-[0-9a-f]{12}) -->)?$/;
 // Any markdown heading (##/###/####) — leaving one resets the "current criterion" so
 // an occurrence-shaped line elsewhere in the document can never be mis-attributed.
 const HEADING_LINE = /^#{2,4}\s/;
@@ -116,7 +119,17 @@ function buildWorklistFromAuditorBlocks(reportMd: string, standard: StandardId, 
     if (!currentId) continue;
     const occ = AUDITOR_OCCURRENCE.exec(line);
     if (!occ) continue;
-    items.push({ n: items.length + 1, criteriaId: currentId, file: occ[1]!, line: Number(occ[2]), selector: occ[3]!, claim: occ[4]!, verdict: null, note: "" });
+    items.push({
+      n: items.length + 1,
+      ...(occ[5] ? { id: occ[5] } : {}),
+      criteriaId: currentId,
+      file: occ[1]!,
+      line: Number(occ[2]),
+      selector: occ[3]!,
+      claim: occ[4]!,
+      verdict: null,
+      note: "",
+    });
   }
   return items;
 }
@@ -470,9 +483,27 @@ const citationSetKey = (it: VerifyItem): string => (it.kind === "c" ? (it.citati
 // Two pages may be cleared on one shared source, or for want of a subject: no anchor tells them apart.
 const pageKey = (it: VerifyItem): string => (it.page === undefined ? "" : `|${it.page}`);
 const itemKey = (it: VerifyItem): string => `${it.kind ?? "nc"}|${it.criteriaId}|${it.file}|${it.line}|${it.selector}|${citationSetKey(it)}${pageKey(it)}`;
-/** The coverage identity of a claim — what `applyVerdicts` matches a verdict to its expected
- *  claim by. Exported for the trial summary (src/trial-summary.ts), which must match the same way. */
-export const claimKey = itemKey;
+
+/** WHICH EXPECTED CLAIMS THE ANSWERS COVER, and which answers are about none of them. Two findings on one
+ *  element share a key: their ids tell them apart, or their words when neither side has an id. An answer
+ *  that says nothing of which one it is about covers the claim of an element that has one, and none of
+ *  an element that has several. */
+export function matchClaims(items: readonly VerifyItem[], expected: readonly VerifyItem[]): { missing: VerifyItem[]; foreign: VerifyItem[] } {
+  const by = (list: readonly VerifyItem[]): Map<string, VerifyItem[]> => {
+    const out = new Map<string, VerifyItem[]>();
+    for (const it of list) (out.get(itemKey(it)) ?? out.set(itemKey(it), []).get(itemKey(it))!).push(it);
+    return out;
+  };
+  const answers = by(items);
+  const claims = by(expected);
+  const missing = expected.filter((e) => {
+    const here = claims.get(itemKey(e))!;
+    const alone = e.kind === "c" || new Set(here.map((x) => x.id ?? x.claim)).size === 1;
+    return !answers.get(itemKey(e))?.some((it) => (it.id && e.id ? it.id === e.id : alone || (!it.id && !e.id && it.claim === e.claim)));
+  });
+  const foreign = items.filter((it) => !claims.get(itemKey(it))?.some((e) => !it.id || !e.id || it.id === e.id));
+  return { missing, foreign };
+}
 
 /** Exact claim identity used only to resume an interrupted/re-generated trial. Unlike the
  * coverage key above, this includes the claim text: a changed assertion must be reviewed
@@ -547,13 +578,10 @@ export function applyVerdicts(items: VerifyItem[], expected?: VerifyItem[]): App
     else invalid++; // unknown/typo token — counted as a failure, not silently passed
   }
   if (expected) {
-    const covered = new Set(items.map(itemKey));
-    for (const e of expected) {
-      if (!covered.has(itemKey(e))) {
-        failures.push(e);
-        untried.push(e);
-        missing++;
-      }
+    for (const e of matchClaims(items, expected).missing) {
+      failures.push(e);
+      untried.push(e);
+      missing++;
     }
   }
   const total = expected ? expected.length : items.length;
@@ -630,9 +658,14 @@ export function writeWorklist(items: VerifyItem[], outDir: string, semantic: boo
   if (existsSync(todoPath)) {
     try {
       const previous = JSON.parse(readFileSync(todoPath, "utf8")) as VerifyItem[];
-      const byClaim = new Map(previous.map((it) => [resumableItemKey(it), it]));
+      const byClaim = new Map<string, VerifyItem[]>();
+      for (const it of previous) (byClaim.get(resumableItemKey(it)) ?? byClaim.set(resumableItemKey(it), []).get(resumableItemKey(it))!).push(it);
+      const asked = items.map(resumableItemKey);
       carried = items.map((it) => {
-        const old = byClaim.get(resumableItemKey(it));
+        const key = resumableItemKey(it);
+        const same = byClaim.get(key) ?? [];
+        const alone = same.length === 1 && !(same[0]!.id && it.id) && asked.filter((k) => k === key).length === 1;
+        const old = same.find((x) => x.id === it.id) ?? (alone ? same[0] : undefined);
         const verdict = normalizeVerdict(old?.verdict);
         if (old && verdict && ["supported", "partial", "refuted", "unsupported"].includes(verdict)) {
           return { ...it, verdict: verdict as Exclude<Verdict, null>, note: typeof old.note === "string" ? old.note : "" };

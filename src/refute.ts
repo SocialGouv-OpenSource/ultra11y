@@ -36,7 +36,7 @@
 // recomputed from source on every run: pruning it here would be undone by the next audit, and
 // a rule that produces a false positive is a bug in the rule, fixed in the rule. Only recorded
 // JUDGEMENTS are pruned, which is the same line `conformityClaimsFromAudit` draws.
-import { humanlyDecided } from "./human-overlay.js";
+import { humanlyDecided, reviewFindingId } from "./human-overlay.js";
 import type { AuditResult, CriterionResult, Finding, Lang, PackCriterionAdjudication, VerdictRefusal, Withdrawal } from "./types.js";
 import { type Evidence, adjudicationLimits, earlierOf, evidenceForCriteria, occurrenceFiles, recomputeTallies } from "./adjudicate.js";
 import { fileOnPage, pagesOf } from "./pages.js";
@@ -117,15 +117,18 @@ export interface PruneResult {
   skippedHuman: number;
   /** The claims behind `skippedHuman`. */
   skippedHumanClaims: VerifyItem[];
+  /** Withdrawn claims left untouched because they fit several findings of one element and carry no id to
+   *  say which (a list written before findings had one). Applied to none: the claim is to be tried again. */
+  ambiguousClaims: VerifyItem[];
 }
 
 /** Is this record still a clearing claim (C, or an NA folded to C)? An untried conformity on a
  *  criterion that is no longer clearing — re-ruled since the worklist was cut — is left alone. */
 const clearing = (rec: { status?: string }): boolean => rec.status === "C" || rec.status === "NA";
 
-/** One element, keyed as the worklist keys it: file, line and selector. */
+/** One element, keyed as the worklist keys it: file, line and selector. It says where a finding is, never
+ *  which one it is: several may sit on it (`reviewFindingId` names each). */
 const key = (file: string, line: number, selector: string): string => `${file.trim()}|${line}|${(selector ?? "").trim()}`;
-const findingKey = (f: Finding): string => key(f.file, f.line, f.selectorHint);
 
 const unique = <T>(xs: readonly T[]): T[] => [...new Map(xs.map((x) => [JSON.stringify(x), x])).values()];
 
@@ -139,7 +142,7 @@ export function releasedRefs(lost: readonly { file: string; line: number }[], ke
   return new Set(lost.map(ref).filter((x) => !still.has(x)));
 }
 
-/** The failures established page by page, each element once. */
+/** The failures established page by page, each finding once. */
 export function pageFailures<F>(pages: Record<string, { status: string; findings?: F[] }> | undefined, keyOf: (f: F) => string): F[] {
   const found = Object.values(pages ?? {}).flatMap((p) => (p.status === "NC" ? (p.findings ?? []) : []));
   return [...new Map(found.map((f) => [keyOf(f), f])).values()];
@@ -251,7 +254,7 @@ export function pruneRefuted(
   const untriedPages = untried.filter((it) => it.kind === "c" && it.page !== undefined);
   // Withdrawn for the run, or only on pages of a criterion that was not cleared as a whole.
   const runWideC = new Set(withdrawn.filter((it) => it.kind === "c" && it.page === undefined).map((it) => it.criteriaId));
-  const removedNc = new Map<string, Set<string>>(); // criterion → anchors to delete
+  const removedNc = new Map<string, VerifyItem[]>(); // criterion → the failures withdrawn from it
   const withdrawnC = new Set<string>();
   // Criteria whose withdrawn clearing claim cited NOTHING — an NA — so the recorded reason
   // speaks of an empty harvest, not of « cited evidence » that never existed.
@@ -263,7 +266,7 @@ export function pruneRefuted(
       withdrawnC.add(it.criteriaId);
       if (it.uncited) withdrawnUncited.add(it.criteriaId);
       if (it.refusals?.length) gated.set(it.criteriaId, it.refusals);
-    } else (removedNc.get(it.criteriaId) ?? removedNc.set(it.criteriaId, new Set()).get(it.criteriaId)!).add(key(it.file, it.line, it.selector));
+    } else (removedNc.get(it.criteriaId) ?? removedNc.set(it.criteriaId, []).get(it.criteriaId)!).push(it);
     if (it.note?.trim()) {
       const criterionNotes = notes.get(it.criteriaId) ?? [];
       if (!criterionNotes.includes(it.note.trim())) criterionNotes.push(it.note.trim());
@@ -280,8 +283,9 @@ export function pruneRefuted(
   const clearedConformities: string[] = [];
   const untriedConformities: string[] = [];
   let removedFindings = 0;
-  // Every anchor actually deleted from a criterion, so the flat findings list is filtered by
-  // what the criteria agreed to lose — never by the worklist, which may name an engine anchor
+  const ambiguousClaims: VerifyItem[] = [];
+  // Every finding actually deleted from a criterion, so the flat findings list is filtered by
+  // what the criteria agreed to lose — never by the worklist, which may name an engine finding
   // this pass refuses to touch.
   const deleted = new Set<string>();
   const promoted: Finding[] = [];
@@ -317,10 +321,17 @@ export function pruneRefuted(
     if (rec.decidedBy === "human" || settled.has(rec.id)) human.add(rec.id);
     if (rec.decidedBy !== "agent" || human.has(rec.id)) return;
     const before = earlierOf(rec, "withdrawn");
-    const drop = removedNc.get(rec.id);
+    const drop = new Map<string, VerifyItem>(); // finding → the claim that withdraws it
     // An advisory rides alongside the verdict and is not the claim under trial, so a
     // refuted non-conformity never takes a recommendation down with it.
-    const refuted = (f: Finding): boolean => !f.advisory && !!drop?.has(findingKey(f));
+    const failures = [...(rec.findings ?? []), ...pageFailures(rec.pages, reviewFindingId)].filter((f) => !f.advisory);
+    for (const it of removedNc.get(rec.id) ?? []) {
+      const here = key(it.file, it.line, it.selector);
+      const about = new Set(failures.filter((f) => (it.id ? reviewFindingId(f) === it.id : key(f.file, f.line, f.selectorHint) === here)).map(reviewFindingId));
+      if (about.size > 1) ambiguousClaims.push(it);
+      else for (const id of about) drop.set(id, it);
+    }
+    const refuted = (f: Finding): boolean => !f.advisory && drop.has(reviewFindingId(f));
     const tried = withdrawnC.has(rec.id);
     const untriedHere = !tried && untriedC.has(rec.id) && clearing(rec);
     const about: VerdictRefusal[] = tried
@@ -343,10 +354,10 @@ export function pruneRefuted(
     withdrawnPages.push(...left.refusals);
 
     let why: string | undefined;
-    // They leave every list, not the record: each element once, with what the trial said of it (#244).
-    const gone = new Map([...lost, ...pageFailures(rulings, findingKey).filter(refuted)].map((f) => [findingKey(f), f]));
-    for (const [k, finding] of gone) {
-      const { verdict, note } = withdrawn.find((it) => it.criteriaId === rec.id && it.kind !== "c" && key(it.file, it.line, it.selector) === k)!;
+    // They leave every list, not the record: each finding once, with what the trial said of it (#244).
+    const gone = new Map([...lost, ...pageFailures(rulings, reviewFindingId).filter(refuted)].map((f) => [reviewFindingId(f), f]));
+    for (const [id, finding] of gone) {
+      const { verdict, note } = drop.get(id)!;
       (next.withdrawn ??= []).push({
         finding,
         outcome: verdict!.trim().toLowerCase() as "refuted" | "unsupported",
@@ -354,15 +365,15 @@ export function pruneRefuted(
       });
     }
 
-    if (drop?.size && rec.status === "NC") {
+    if (removedNc.has(rec.id) && rec.status === "NC") {
       acted.add(rec.id);
-      for (const f of lost) deleted.add(`${rec.id}|${findingKey(f)}`);
+      for (const f of lost) deleted.add(reviewFindingId(f));
       removedFindings += lost.length;
       rec.findings = keep;
       if (!keep.some((f) => !f.advisory)) {
         // A failure established on a page was not refuted with the run's own finding, and a
         // criterion that fails on one page is non-conforming: the run-wide verdict now rests on it.
-        const own = pageFailures(left.pages, findingKey);
+        const own = pageFailures(left.pages, reviewFindingId);
         if (own.length) {
           rec.findings = [...keep, ...own];
           promoted.push(...own);
@@ -428,18 +439,22 @@ export function pruneRefuted(
   // inside the loops, so the case where there is no record to iterate at all is counted too.
   const skippedHumanClaims = withdrawn.filter((it) => human.has(it.criteriaId));
   const skippedHuman = skippedHumanClaims.length;
-  const skippedEngineClaims = withdrawn.filter((it) => !acted.has(it.criteriaId) && !human.has(it.criteriaId));
+  // …and a claim that names an engine's own finding beside what an agent reported of the criterion.
+  const engines = new Set([...next.findings, ...(next.packFindings ?? [])].filter((f) => !f.ruleId.startsWith("agent:")).map(reviewFindingId));
+  const skippedEngineClaims = withdrawn.filter(
+    (it) => !human.has(it.criteriaId) && !ambiguousClaims.includes(it) && (!acted.has(it.criteriaId) || (!!it.id && engines.has(it.id) && !deleted.has(it.id))),
+  );
   const skippedEngine = skippedEngineClaims.length;
 
-  // The flat list mirrors the criteria, and only them: an anchor the criteria refused to drop
+  // The flat list mirrors the criteria, and only them: a finding the criteria refused to drop
   // stays here too, or `check`'s grounding would resolve a finding no criterion carries.
-  if (deleted.size) next.findings = next.findings.filter((f) => !deleted.has(`${f.criteriaId}|${findingKey(f)}`));
+  if (deleted.size) next.findings = next.findings.filter((f) => f.advisory || !deleted.has(reviewFindingId(f)));
   // A pack prune leaves the WCAG-keyed core untouched, so the core tallies are still right;
   // recomputing is only needed — and only correct — when the core itself changed.
   if (isCore(standard)) recomputeTallies(next);
   // …and it carries the page failures a criterion now rests on, like any other finding.
-  const flat = new Set(next.findings.map((f) => `${f.criteriaId}|${findingKey(f)}`));
-  next.findings.push(...promoted.filter((f) => !flat.has(`${f.criteriaId}|${findingKey(f)}`)));
+  const flat = new Set(next.findings.map(reviewFindingId));
+  next.findings.push(...promoted.filter((f) => !flat.has(reviewFindingId(f))));
 
   // A refuted conformity no agent record carries here may still sit in a ledger, which would bring
   // it back on the next replay: what was withdrawn is said for it too. Never for a human's verdict.
@@ -457,5 +472,6 @@ export function pruneRefuted(
     skippedEngineClaims,
     skippedHuman,
     skippedHumanClaims,
+    ambiguousClaims,
   };
 }

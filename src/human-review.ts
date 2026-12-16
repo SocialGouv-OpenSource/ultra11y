@@ -238,7 +238,7 @@ function underlying(audit: AuditResult, standard: StandardId): Underlying {
     const scope = scopes.find((s) => s.id === page.id)!;
     const { parent: _parent, kind: _kind, ...alone } = scope;
     const views = [page, derivePages(bare, [alone])[0]!].map((p) => finalVerdicts(pageView(bare, p), standard, page.id));
-    at.set(page.id, new Map(views[0]!.map((v, i) => [v.id, [...new Set([v.status, views[1]![i]!.status])]])));
+    at.set(page.id, new Map(views[0]!.map((v, i) => [v.id, [...new Set([v, views[1]![i]!].map(shownStatus))]])));
   }
   return { run: new Map(finalVerdicts(bare, standard).map((v) => [v.id, v])), at };
 }
@@ -656,7 +656,7 @@ function placesOf(
   return Object.fromEntries(
     pages.map((page): [string, HumanReviewPlace] => {
       const evidence = page === SOURCES_PLACE ? undefined : collectionIdentity(audit, page);
-      const statuses = page === SOURCES_PLACE ? [now.run.get(criterion)!.status] : (now.at.get(page)?.get(criterion) ?? []);
+      const statuses = page === SOURCES_PLACE ? [shownStatus(now.run.get(criterion)!)] : (now.at.get(page)?.get(criterion) ?? []);
       const held = { harvest: evidenceFingerprint(harvest.get(criterion)?.get(page) ?? [], cwd ?? ".") };
       return [page, { ...(evidence ? { evidence } : { ...held, ...(page === SOURCES_PLACE ? {} : { page: true as const }) }), statuses }];
     }),
@@ -862,7 +862,7 @@ export function applyHumanReview(audit: AuditResult, file: HumanReviewFile, opts
       proposal: proposalOf(was),
       ...(a.verdict ? { verdict: a.verdict } : {}),
       ...(a.contested.length ? { contested: a.contested.map((c) => contestOf(c.finding, c.reason, cwd)) } : {}),
-      status: row.status,
+      status: shownStatus(row),
       seen: row.occurrences.map(reviewFindingId),
       on: placesOf(next, criterion, answersFor(e), now, harvest, cwd),
       ...(a.examined.length ? { examined: a.examined.map((c) => ({ ...c, file: portableFile(c.file, cwd ?? ".") })) } : {}),
@@ -978,7 +978,7 @@ export function recordHumanVerdicts(
         reason: ownWords(it) || it.findings?.[0]?.message || "",
         proposal: proposal ? proposalOf(proposal) : { status: "manual", findings: [] },
         verdict: normalizeVerdict(it.verdict) ?? "manual",
-        status: row.status,
+        status: shownStatus(row),
         seen: row.occurrences.map(reviewFindingId),
         on: placesOf(after, it.criteriaId, placesFor(it), now, harvest, opts.cwd),
         ...(text(it.complementaryEvidence) ? { complementaryEvidence: text(it.complementaryEvidence) } : {}),

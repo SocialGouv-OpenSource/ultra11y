@@ -48,11 +48,11 @@ import {
   scopedPageFilter,
   withEvidenceGaps,
 } from "./adjudicate.js";
-import { findingId } from "./baseline.js";
+import { findingId, placeId } from "./baseline.js";
 import { readCorrection } from "./correction.js";
 import { groundFinding } from "./grounding.js";
 import { type VerdictLedger, entriesFrom, evidenceFingerprint, identityFile, mergeLedger, pruneLedger } from "./ledger.js";
-import { humanlyDecided } from "./human-overlay.js";
+import { humanlyDecided, reviewFindingId } from "./human-overlay.js";
 import { pagesOf, shownStatus } from "./pages.js";
 import { type PruneResult, pruneRefuted, withholdUnsupported } from "./refute.js";
 import { PAGES_DIR } from "./snapshot.js";
@@ -132,7 +132,7 @@ export const isSecondReadingFile = (v: unknown): v is SecondReadingFile =>
 /** A finding's id here: the one the engine compares findings by, short and free of this machine's paths. */
 export const readingFindingId = (f: Finding, root = "."): string =>
   `f-${createHash("sha256")
-    .update(`${findingId({ ...f, file: identityFile(f.file, root) })}|${f.normativeRef ?? ""}`)
+    .update(`${placeId({ ...f, file: identityFile(f.file, root) })}|${f.normativeRef ?? ""}`)
     .digest("hex")
     .slice(0, 12)}`;
 
@@ -337,7 +337,7 @@ const T = {
       "- `cells` : les cellules qu'elle couvre, `<référentiel>:<test>@<lieu>`. `*` vaut pour tous les lieux, et `rgaa:11.1.*@*` pour tous les tests du critère. `findings` : des identifiants, en toutes lettres. Chaque cellule et chaque constat reçoit une décision et une seule ; une même décision peut en couvrir plusieurs.",
       "- `decision` : `confirmed`, `revised` ou `undecided`. `reason` est toujours requis.",
       "- `evidence` : `[{ file, line, selector, snippet }]`, ouvertes par vous, sur les pages des cellules nommées. Requise, sauf pour `undecided` et pour confirmer « à évaluer ».",
-      "- `revised` sur des cellules : `revision` est le nouveau verdict du critère, au format décrit plus bas. Ses `findings` s'ajoutent aux constats conservés. Une C ou une NA couvre toutes les cellules, et suppose que tous les constats du premier jet soient retirés.",
+      "- `revised` sur des cellules : `revision` est le nouveau verdict du critère, au format décrit plus bas. Ses `findings` s'ajoutent aux constats conservés. Une C ou une NA couvre toutes les cellules, et suppose que tous les constats du premier jet soient retirés ; `manual` suppose qu'aucun ne soit `confirmed`.",
       "- `revised` sur des constats : `normativeRef` les reclasse sous le test réellement en échec, d'un autre critère au besoin ; `severity`, `message` ou `correction` les corrigent (`correction: null` quand celle du premier jet est fausse et qu'aucune n'est sûre) ; sans aucun des quatre, ils sont retirés.",
       "",
       "Un accord n'est pas une preuve. La porte refuse toute C ou NA que la collecte n'étaye pas, même confirmée. Une non-conformité établie par le moteur et un verdict humain restent en place : contestez-les, le désaccord est consigné. Dans le doute, `undecided`.",
@@ -378,7 +378,7 @@ const T = {
       "- `cells`: the cells it covers, `<standard>:<test>@<place>`. `*` stands for every place, and `rgaa:11.1.*@*` for every test of the criterion. `findings`: ids, spelled out. Each cell and each finding gets one decision and one only; one decision may cover several.",
       "- `decision`: `confirmed`, `revised` or `undecided`. `reason` is always required.",
       "- `evidence`: `[{ file, line, selector, snippet }]`, opened by you, on the pages of the cells named. Required, except for `undecided` and to confirm “to assess”.",
-      "- `revised` on cells: `revision` is the criterion's new verdict, in the shape described below. Its `findings` are added to those kept. A C or an NA covers every cell, and needs every finding of the draft withdrawn.",
+      "- `revised` on cells: `revision` is the criterion's new verdict, in the shape described below. Its `findings` are added to those kept. A C or an NA covers every cell, and needs every finding of the draft withdrawn; `manual` needs none of them `confirmed`.",
       "- `revised` on findings: `normativeRef` files them again under the test that really fails, another criterion's if need be; `severity`, `message` or `correction` correct them (`correction: null` when the draft's is wrong and none is sure); with none of the four, they are withdrawn.",
       "",
       "An agreement is not evidence. The gate refuses any C or NA the collection does not support, confirmed or not. A non-conformity the engine proved and a human's verdict stay in place: contest them, the disagreement is recorded. When in doubt, `undecided`.",
@@ -611,6 +611,12 @@ function readAnswer(
     const standing = entry.proposal.findings.filter((f) => !isEngines(f.ruleId) && !gone.has(f.id));
     if (standing.length) issues.push(`a ${to.proposed} leaves findings standing: ${shown(standing.map((f) => f.id))}`);
   }
+  // One failure upheld is a non-conformity: the criterion cannot be left open over it.
+  if (to?.proposed === "manual") {
+    const upheld = new Set(out.flatMap((d) => (d.decision === "confirmed" ? d.findings : [])));
+    const standing = entry.proposal.findings.filter((f) => !isEngines(f.ruleId) && upheld.has(f.id));
+    if (standing.length) issues.push(`a manual leaves confirmed findings standing: ${shown(standing.map((f) => f.id))}`);
+  }
   return { decisions: out, issues };
 }
 
@@ -691,7 +697,6 @@ function reviseDraft(
     // A failure shown there outweighs the conformity its own reader proposed.
     else folds.set(target, itemOf(target, { verdict: "NC", findings: [f] }));
   };
-  const placeKey = (f: Finding): string => `${f.file}|${f.line}|${f.selectorHint.trim()}`;
   for (const e of usable) {
     if (human.has(e.criterion)) continue;
     const again = (f: Finding, over: Partial<AgentFinding> = {}): AgentFinding => ({
@@ -705,7 +710,6 @@ function reviseDraft(
       ...(f.correction ? { correction: f.correction } : {}),
       ...over,
     });
-    const taken = new Set<string>();
     for (const d of answers.get(e.criterion)!.decisions) {
       if (d.decision !== "revised") continue;
       for (const id of d.findings) {
@@ -715,7 +719,6 @@ function reviseDraft(
           continue;
         }
         withdrawn.set(id, { criterion: e.criterion, reason: d.reason });
-        taken.add(placeKey(f));
         if (!d.normativeRef && !d.severity && !d.message && d.correction === undefined) continue;
         const target = d.normativeRef ? byTest.get(d.normativeRef)!.criterion : e.criterion;
         file(
@@ -730,12 +733,6 @@ function reviseDraft(
         if (target !== e.criterion) movedFrom.set(target, (movedFrom.get(target) ?? new Set()).add(e.criterion));
       }
     }
-    // The trial withdraws by element: another finding the judge left on the same one is put back.
-    if (taken.size)
-      for (const { id } of e.proposal.findings) {
-        const f = built.findings.get(id)!.finding;
-        if (!withdrawn.has(id) && !isEngines(f.ruleId) && taken.has(placeKey(f))) file(e.criterion, again(f));
-      }
   }
   const ids = [...folds.keys()];
   const adj: AdjudicationFile = {
@@ -866,6 +863,7 @@ export function applySecondReading(audit: AuditResult, file: SecondReadingFile, 
       claim: f.message,
       verdict: "refuted",
       note: reason,
+      id: reviewFindingId(f),
     });
   }
   const held = withholdUnsupported(audit, standard, trial, root);
@@ -883,12 +881,14 @@ export function applySecondReading(audit: AuditResult, file: SecondReadingFile, 
   // THE RECORD. The statuses are read off the audit that was just written, never assumed.
   const after = testRecord(next, standard);
   const now = new Map(after.criteria.map((c) => [c.id, c.verdict.status]));
-  const current = new Map(finalVerdicts(next, standard).map((v) => [v.id, v.occurrences.map((f) => readingFindingId(f, root))]));
+  const idsIn = (a: AuditResult) => new Map(finalVerdicts(a, standard).map((v) => [v.id, v.occurrences.map((f) => readingFindingId(f, root))]));
+  // Against the whole draft: a limited reading was shown only some of its findings, and added none of the others.
+  const [drafted, current] = [idsIn(audit), idsIn(next)];
   const entries = built.file.entries.map((e): SecondReadingEntry => {
     const { decisions, issues: wrong } = answers.get(e.criterion)!;
     const refused = refusals.get(e.criterion);
     const why = kept.get(e.criterion);
-    const had = new Set(e.proposal.findings.map((f) => f.id));
+    const had = new Set(drafted.get(e.criterion));
     const added = accepted.has(e.criterion) ? (current.get(e.criterion) ?? []).filter((id) => !had.has(id)) : [];
     // Contested and upheld, or proposed and refused by the evidence: nobody settled it.
     const dropped = why !== undefined || (!accepted.has(e.criterion) && (refused !== undefined || decisions.some((d) => d.proposed)));
@@ -1047,7 +1047,7 @@ export function prefillTrial(audit: AuditResult, standard: StandardId, items: Ve
   const now = new Map(
     finalVerdicts(audit, standard).map((v) => [
       v.id,
-      { status: shownStatus(v), ids: new Map(v.occurrences.map((f) => [at(f, f.selectorHint), readingFindingId(f, root)])) },
+      { status: shownStatus(v), findings: v.occurrences.map((f) => ({ at: at(f, f.selectorHint), claim: reviewFindingId(f), id: readingFindingId(f, root) })) },
     ]),
   );
   // A conformity of the whole run speaks for every page and state. Read again on some of them, or on what a
@@ -1078,8 +1078,9 @@ export function prefillTrial(audit: AuditResult, standard: StandardId, items: Ve
       if (!wasReadWhole || e.outcome === "undecided" || e.result === "NC" || e.result === "manual") return it;
       return { ...it, verdict: "supported" as const, note: e.decisions.map((d) => d.reason).join(" ") };
     }
-    const id = v.ids.get(at(it, it.selector));
-    const d = id === undefined ? undefined : on.get(id);
+    // A claim that does not say which finding of its element it is about is left to the refuter.
+    const here = new Set(v.findings.filter((f) => (it.id ? f.claim === it.id : f.at === at(it, it.selector))).map((f) => f.id));
+    const d = here.size === 1 ? on.get([...here][0]!) : undefined;
     if (!d || d.decision === "undecided") return it;
     // Contested, and it stands: the engine proved it. The gate stays red until the rule or a human settles
     // it. One whose severity, words or correction were put right was read, and upheld.
