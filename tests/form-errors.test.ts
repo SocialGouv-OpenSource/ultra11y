@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { subjectsAbsent, subjectsForPackCriterion, subjectsPresentIn } from "../src/adjudicate-subjects.js";
 import { describeField, describeHelp, describeScenarios, errorEvents, formsToFail, provoked, scenariosOf, troubled } from "../src/form-errors.js";
 import { validateJourney } from "../src/journey.js";
-import { parseHtml } from "../src/parse/html.js";
+import { attr, parseHtml } from "../src/parse/html.js";
 import { PAGES_DIR } from "../src/snapshot.js";
 import type { ContextObservation, FormField, FormObservation, JourneyRecord } from "../src/types.js";
 import { evidenceBase, verdictRefusals } from "../src/verdict-support.js";
@@ -115,6 +115,19 @@ describe("the forms an audit has to make fail", () => {
     expect(listed('<form role="search"><input required></form><form><input type="search" required></form>')).toBe(0);
     expect(listed("<form><label>Nom<input></label></form>")).toBe(0);
   });
+  const named = (html: string) => formsToFail(parseHtml(html, "p.html").elements).map((f) => attr(f, "id"));
+  it("a search is one whose own controls ask for nothing else to be written", () => {
+    // A field to search with, and an entry the form can refuse: it has to be made to.
+    expect(named('<form id="devis"><input type="search"><input type="email" required></form>')).toEqual(["devis"]);
+    // The search field in it is the one of another form.
+    expect(named('<form id="s"></form><form id="devis"><input type="search" form="s"><select required></select></form>')).toEqual(["devis"]);
+    expect(named('<form id="filtres"><input type="search" required><select required></select><input type="checkbox" required></form>')).toEqual([]);
+  });
+  it("a form answers for the fields it owns, wherever they stand, and for no other", () => {
+    expect(named('<form id="contact"></form><div><input form="contact" required></div>')).toEqual(["contact"]);
+    expect(named('<form id="contact"></form><label for="n">Nom *</label><input id="n" form="contact">')).toEqual(["contact"]);
+    expect(named('<form id="a"><input form="b" required><label>Nom * <input form="b"></label><input></form><form id="b"></form>')).toEqual(["b"]);
+  });
 });
 
 describe("what a step does with what the form sends", () => {
@@ -215,5 +228,7 @@ describe("11.10 and 11.11 on what was observed", () => {
   });
   it("another form that failed says nothing of this one", () => {
     expect(refusals("11.10.3", empty, FORM("contact") + FORM("devis"))).toEqual(["true not-collected never exercised: form#devis"]);
+    const mixed = FORM("devis").replace("<button>", '<input type="search" name="q"><button>');
+    expect(refusals("11.10.3", empty, FORM("contact") + mixed)).toEqual(["true not-collected never exercised: form#devis"]);
   });
 });

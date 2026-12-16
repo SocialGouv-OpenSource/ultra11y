@@ -11,7 +11,19 @@
 //     site that serves its pages with `?page=b` does not. Digits are left out: « 12 résultats » counts.
 // So a page changed without a word in its address, or by a query under one same heading, is not seen.
 //
-// A leaf: two strings evaluated in the page, with no import.
+// `pageAddress` is the same rule for an address alone, when there is no browser left to ask.
+//
+// A leaf: strings evaluated in the page, and two lines about addresses, with no import.
+
+/** A fragment is a place in the page, unless the application routes with it. */
+const ROUTED = /^#!?\//;
+/** The fragment of an address when it is a route, and nothing otherwise. */
+export const routeOf = (fragment: string): string => (ROUTED.test(fragment) ? fragment : "");
+/** The address of a page, without the place in it. */
+export const pageAddress = (url: string): string => {
+  const at = url.indexOf("#");
+  return at < 0 ? url : url.slice(0, at) + routeOf(url.slice(at));
+};
 
 /** Set on the document: it is gone with it. */
 const MARK = "window.__u11yRecorded";
@@ -19,7 +31,7 @@ const MARK = "window.__u11yRecorded";
 const IDENTITY = `(() => {
   const said = (t) => String(t || '').replace(/\\d+/g, '').replace(/\\s+/g, ' ').trim();
   const path = (p) => p.replace(/\\/+$/, '');
-  const routed = /^#!?\\//.test(location.hash);
+  const routed = ${ROUTED}.test(location.hash);
   return {
     path: path(location.pathname),
     route: routed ? path(location.hash.replace(/^#!?/, '').split('?')[0]) : '',
@@ -30,17 +42,26 @@ const IDENTITY = `(() => {
 })()`;
 
 /** Remember the page as it is. To be evaluated with the reading of its DOM, in one go. */
-export const MARK_PAGE = `(() => { ${MARK} = ${IDENTITY}; return true; })()`;
+const marked = (mark: string): string => `(() => { ${mark} = ${IDENTITY}; return true; })()`;
+export const MARK_PAGE = marked(MARK);
 
 /** Is the marked page still the one on screen? */
-export const SAME_PAGE = `(() => {
-  const was = ${MARK};
+const still = (mark: string): string => `(() => {
+  const was = ${mark};
   if (!was) return false;
   const now = ${IDENTITY};
   if (was.path !== now.path || was.route !== now.route) return false;
   if (was.rest === now.rest) return true;
   return was.headings.length ? now.headings.includes(was.headings[0]) : was.title === now.title;
 })()`;
+export const SAME_PAGE = still(MARK);
+
+/** A MOMENT OF A STEP: the page something was observed on, to be found again, or not, in the page that is
+ *  recorded at the end of the step. `mark` is an expression, to be evaluated with the observation. */
+export const moment = (name: "left" | "acted"): { mark: string; same: string } => {
+  const at = `window.__u11y_${name}`;
+  return { mark: marked(at), same: still(at) };
+};
 
 /** Is the page still in the document that was marked, whatever it shows now? */
 export const SAME_DOCUMENT = `!!${MARK}`;

@@ -136,6 +136,22 @@ describe("a dialog, closed then open", () => {
     record("open", dialog(true, "<label for='q-fenetre'>Mot</label>"), { url: "https://site.example/autre" });
     expect(sc(audit(), "1.4.3").status).toBe("manual");
   });
+
+  it("takes a route written in the fragment for another page, and an anchor for a place in this one", () => {
+    const grey = (el: El): Css | undefined => (attr(el, "id") === "aide" ? { color: "rgb(200, 200, 200)" } : undefined);
+    const at = (fragment: string) => `https://site.example/app${fragment}`;
+    const label = "<label for='q-fenetre'>Mot</label>";
+    for (const [first, second, status] of [
+      ["#/un", "#/deux", "manual"],
+      ["#!/un", "#!/deux", "manual"],
+      ["#/un", "#/un", "C"],
+      ["", "#aide", "C"],
+    ] as const) {
+      record("closed", dialog(false, label), { css: grey, url: at(first) });
+      record("open", dialog(true, label), { url: at(second) });
+      expect(sc(audit(), "1.4.3").status, `${first} then ${second}`).toBe(status);
+    }
+  });
 });
 
 // A browser lays out nothing under `display: none`: the boxes of what a closed dialog holds are 0×0.

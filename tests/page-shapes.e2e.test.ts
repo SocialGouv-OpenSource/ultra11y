@@ -1,8 +1,9 @@
 // Pages whose shape misled the instruments, over a real browser: a write that calls itself a read, an
 // order that looks like a search, native fields with several stops, controls in a component or drawn
-// again under the walk, a tree that loops, an address that moves while a field holds a test value, and
-// two pages that differ by their query alone, native controls that do not paint their own declarations,
-// and names whose words only a line break parts.
+// again under the walk, a tree that loops, an address that moves while a field holds a test value, a tab
+// order that turns back once, a control that leads to another page, two pages that differ by their query
+// alone, native controls that do not paint their own declarations, and names whose words only a line
+// break parts.
 import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -17,7 +18,7 @@ import { runLiveProbes } from "../src/probes.js";
 import { runScanManyLocal } from "../src/scan-local.js";
 import { mergeDynamic, mergeSnapshotAudit } from "../src/scan.js";
 import { contrastMeasures } from "../src/rules/rendered.js";
-import { attachSignals, PAGES_DIR } from "../src/snapshot.js";
+import { attachSignals, PAGES_DIR, type SnapshotProbes } from "../src/snapshot.js";
 
 type Any = any;
 
@@ -28,6 +29,8 @@ const CONTROLS = ["radio", "checkbox", "range", "color", "file", "date", "text"]
   .map((type) => `<input type="${type}" id="${type}">`)
   .concat('<select id="select"><option>Un</option></select>', '<textarea id="textarea"></textarea>');
 const PALE = "background:#fff;border:1px solid #eee";
+/** A button that sends Tab back to the first one, under a condition left open. */
+const BACK = (when: string) => `<button id="deux" onkeydown="if(event.key==='Tab'&&!event.shiftKey)${when}event.preventDefault();un.focus()}">Deux</button>`;
 const PAGES: Record<string, string> = {
   natifs: `<style>input,select,textarea{${PALE}}</style>${CONTROLS.join(" ")}`,
   dessines: `<style>input,select,textarea{${PALE};appearance:none;width:80px;height:20px}</style>${CONTROLS.join(" ")}`,
@@ -39,6 +42,11 @@ const PAGES: Record<string, string> = {
   composant: `<form method="post" action="/commande-composant"><label>Produit <input type="search" name="product" value="Livre"></label><div></div>${SHADOW("<label>Adresse <input></label>")}<button>Commander</button></form>`,
   // A search like any other: what is not an entry, and what is chosen rather than written, change nothing.
   recherche: `<form method="post" action="/recherche-resultats"><input type="hidden" name="jeton" value="1"><label>Mot <input type="search" name="q"></label><label><input type="checkbox" name="stock"> En stock</label><select aria-label="Tri" name="tri"><option>Prix</option></select><button>Chercher</button></form>`,
+  // The search field standing in each of these two is the one of another form.
+  abonnement: `<form id="r1"></form><form method="post" action="/abonnement"><input type="search" form="r1" aria-label="Mot"><button name="plan" value="pro">Enregistrer</button></form>`,
+  zone: `<form id="r2"></form><form method="post" action="/zone"><div role="search"><input type="search" form="r2" aria-label="Mot"><button name="plan" value="pro">Enregistrer</button></div></form>`,
+  // And this one is a search, whose field stands outside.
+  rattachee: `<form id="r3" method="post" action="/recherche-rattachee"><button>Chercher</button></form><input type="search" name="q" form="r3" aria-label="Mot">`,
   dates: `<a href="#a">Un</a><label>Du <input type="date"></label><label>Au <input type="datetime-local"></label><label>Le <input type="week"></label><button onclick="this.textContent='Vu'">Suivant</button><a href="#b">Deux</a>`,
   piege: `<a href="#a">Un</a><label>Du <input type="date" onkeydown="if(event.key==='Tab')event.preventDefault()"></label><button>Suivant</button><a href="#b">Deux</a>`,
   ombre: `<a href="#a">Un</a><div></div>${SHADOW(`<button onclick="this.textContent='Fait'">Valider</button>`)}<a href="#b">Deux</a>`,
@@ -55,6 +63,24 @@ const PAGES: Record<string, string> = {
   case: `<label><input id="q" type="checkbox" onchange="history.replaceState(null,'','?q='+this.checked)"> Oui</label>`,
   tetu: `<label>Mot <input id="q" type="text" value="original" oninput="this.value='test 123'"></label>`,
   sage: `<label>Mot <input id="q" type="text" value="original"></label><label><input type="checkbox"> Oui</label>`,
+  // Tab turns back once on the second one, and goes on at the next lap: at the load, then each time the
+  // page itself has the focus. The first keeps Shift+Tab.
+  demitour: `<button id="un" onkeydown="if(event.key==='Tab'&&event.shiftKey)event.preventDefault()">Un</button>${BACK("if(!window.t){window.t=1;")}<button id="trois" style="outline:none;border:0;background:none;color:#000">Trois</button><script>addEventListener('focusin',(e)=>{if(e.target===document.body)window.t=0})</script>`,
+  butoir: `<button id="un">Un</button>${BACK("{")}<button id="trois">Trois</button>`,
+  ordinaire: `<a href="#a">Un</a><form><label><input type="radio" name="g" checked> A</label><label><input type="radio" name="g"> B</label></form><form><label><input type="radio" name="g"> C</label><label><input type="radio" name="g"> D</label></form><div role="tablist"><button role="tab" aria-selected="true">X</button><button role="tab" tabindex="-1">Y</button></div><fieldset disabled><button>Non</button></fieldset><div inert><a href="#i">Inerte</a></div><div role="button">Sans</div><details><summary>Plus</summary><a href="#c">Caché</a></details><p contenteditable="true">Texte <a href="#e">lien</a></p><button>Fin</button>`,
+  modale: `<a href="#a">Un</a><button>Deux</button><dialog id="d" aria-label="Choix"><button>Oui</button><button>Non</button></dialog><script>document.getElementById('d').showModal()</script>`,
+  // What the page answers of its own buttons has no end.
+  tourne: `<button id="un">Un</button><button id="deux">Deux</button><script>for (const b of document.querySelectorAll('button')) { const tree = { activeElement: b, elementFromPoint: () => b, elementsFromPoint: () => [b] }; Object.defineProperty(b, 'shadowRoot', { get() { return tree; } }); }</script>`,
+  radios: `<form id="f"><label><input type="radio" name="g"> Un</label><label><input type="radio" name="g"> Deux</label></form><input id="q" hidden type="radio" name="g" form="f" checked><form><label><input type="radio" name="g" checked> Autre</label></form>`,
+  radiostetus: `<form id="f"><label><input id="vu" type="radio" name="g" onclick="setTimeout(()=>{this.checked=true},60)"> Un</label></form><input id="q" hidden type="radio" name="g" form="f" checked>`,
+  // A control Tab never reaches, and that opens another page: by the browser, or drawn by a script.
+  depart: `<button>Un</button><button>Deux</button><div id="suite" onclick="location.href='/arrivee'">Suite</div>`,
+  route: `<button>Un</button><button>Deux</button><div id="suite" onclick="history.pushState(null,'','/arrivee');document.querySelector('main').innerHTML='<h1>Arrivée</h1>'">Suite</div>`,
+  cage: `<button>Un</button><div id="cage"><button id="c1" onkeydown="if(event.key==='Tab'){event.preventDefault();c2.focus()}">C1</button><button id="c2" onkeydown="if(event.key==='Tab'){event.preventDefault();c1.focus()}">C2</button></div><button id="suite" onclick="location.href='/arrivee'">Suite</button>`,
+  // What it says before it leaves is said on this page.
+  annonce: `<button onclick="m.textContent='Brouillon enregistré';setTimeout(()=>{location.href='/arrivee'},1500)">Enregistrer</button><p id="m"></p>`,
+  choix: `<label>Page <select onchange="document.title='Autre';history.pushState(null,'','/arrivee');document.querySelector('main').innerHTML='<h1>Arrivée</h1>'"><option>Une</option><option>Autre</option></select></label>`,
+  arrivee: `<p>Arrivée</p>`,
   ailleurs: `<label>Mot <input id="q" type="text" value="original" oninput="location.href='/sage'"></label>`,
 };
 const click = (name: string): JourneyStep => ({ action: "click", target: { role: "button", name } });
@@ -64,6 +90,11 @@ const MOUSE: Record<string, JourneyStep[]> = {
   dehors: [click("Commander")],
   composant: [click("Commander")],
   recherche: [click("Chercher")],
+  abonnement: [click("Enregistrer")],
+  zone: [click("Enregistrer")],
+  rattachee: [click("Chercher")],
+  annonce: [click("Enregistrer")],
+  choix: [{ action: "select", target: { label: "Page" }, value: "Autre" }],
 };
 const KEYS: Record<string, JourneyStep[]> = {
   dates: [click("Suivant"), { action: "expect", target: { text: "Vu" } }],
@@ -73,6 +104,11 @@ const KEYS: Record<string, JourneyStep[]> = {
   redessine: [click("Valider")],
   muet: [click("Valider")],
   nom: [click("Quatre")],
+  demitour: [click("Trois")],
+  tourne: [click("Deux")],
+  depart: [{ action: "click", target: { css: "#suite" } }],
+  route: [{ action: "click", target: { css: "#suite" } }],
+  cage: [click("Suite")],
 };
 
 let browser: Any;
@@ -80,6 +116,8 @@ let site: Server | undefined;
 let O = "";
 let mouse: JourneyRunResult;
 let keys: JourneyRunResult;
+let mouseRoot = "";
+let keysRoot = "";
 const received: string[] = [];
 
 beforeAll(async () => {
@@ -105,13 +143,15 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => site!.listen(0, "127.0.0.1", resolve));
   const at = site.address();
   O = typeof at === "object" && at ? `http://127.0.0.1:${at.port}` : "";
-  const play = (journeys: Record<string, JourneyStep[]>, keyboard: boolean) =>
+  const play = (journeys: Record<string, JourneyStep[]>, keyboard: boolean, root: string) =>
     runJourneys(
       Object.entries(journeys).map(([name, steps]) => ({ journey: { name, startUrl: `/${name}`, steps }, file: name })),
-      { root: mkdtempSync(join(tmpdir(), "u11y-shapes-")), cwd: process.cwd(), lang: "fr", keyboard, baseUrl: O },
+      { root, cwd: process.cwd(), lang: "fr", keyboard, baseUrl: O },
     );
-  mouse = await play(MOUSE, false);
-  keys = await play(KEYS, true);
+  mouseRoot = mkdtempSync(join(tmpdir(), "u11y-shapes-"));
+  keysRoot = mkdtempSync(join(tmpdir(), "u11y-shapes-"));
+  mouse = await play(MOUSE, false, mouseRoot);
+  keys = await play(KEYS, true, keysRoot);
 }, 600_000);
 afterAll(async () => {
   await browser?.close();
@@ -135,6 +175,13 @@ describe("a write is held, whatever it calls itself", () => {
     for (const name of ["commande", "dehors", "composant"]) expect(step(mouse, name).note, name).toMatch(/HELD BACK/);
     expect(received.filter((r) => r.includes("commande"))).toEqual([]);
     expect(received).toContain("POST /recherche-resultats");
+  });
+
+  bit("takes no form for a search because of the field of another one that stands in it", () => {
+    for (const name of ["abonnement", "zone"]) expect(step(mouse, name).note, name).toMatch(/HELD BACK/);
+    expect(received.filter((r) => /abonnement|zone/.test(r))).toEqual([]);
+    // Its own field counts, wherever it stands.
+    expect(received).toContain("POST /recherche-rattachee");
   });
 });
 
@@ -169,6 +216,42 @@ describe("what Tab goes through in a journey", () => {
     expect(step(keys, "redessine").keyboard).toBeUndefined();
     expect(found("redessine")).toEqual([]);
   });
+
+  bit("goes on when Tab turns back once, before it accuses the page", () => {
+    expect(step(keys, "demitour").keyboard).toBe("focus");
+    expect(found("demitour")).toEqual([]);
+  });
+});
+
+describe("what was observed before another page came", () => {
+  /** The ids the findings of an engine are filed under, and the engines each state on disk holds. */
+  const filed = (run: JourneyRunResult, name: string, engine: string) =>
+    run.findings.filter((f) => f.engine === engine && f.sample?.id.startsWith(`${name}-`)).map((f) => f.sample!.id);
+  const state = (run: JourneyRunResult, root: string, name: string, n: number) =>
+    JSON.parse(readFileSync(join(root, PAGES_DIR, step(run, name, n).page!, "probes.json"), "utf8")) as SnapshotProbes;
+
+  bit("is held against the page it was observed on, whatever replaced it", () => {
+    for (const name of ["depart", "route"]) {
+      expect(step(keys, name), name).toMatchObject({ status: "done", keyboard: "unreachable" });
+      expect(filed(keys, name, "keyboard-unreachable"), name).toEqual([step(keys, name, 0).page]);
+      expect(state(keys, keysRoot, name, 0).keyboardUnreachable, name).toHaveLength(1);
+      expect(state(keys, keysRoot, name, 1).keyboardUnreachable, name).toBeUndefined();
+      expect(keys.findings.filter((f) => f.engine === "keyboard-unreachable" && f.sample?.id.startsWith(name))[0]!.page, name).toMatch(new RegExp(`/${name}$`));
+    }
+  });
+
+  bit("trap included, once, and the page that came is not accused", () => {
+    expect(step(keys, "cage").keyboard).toBe("trap");
+    expect(filed(keys, "cage", "keyboard-trap")).toEqual([step(keys, "cage", 0).page]);
+    expect(state(keys, keysRoot, "cage", 1).keyboardTrap ?? []).toEqual([]);
+  });
+
+  bit("message and change of context included", () => {
+    expect(filed(mouse, "annonce", "live-region")).toEqual([step(mouse, "annonce", 0).page]);
+    expect(state(mouse, mouseRoot, "annonce", 0).contexts?.[0]?.messages?.[0]?.text).toBe("Brouillon enregistré");
+    expect(state(mouse, mouseRoot, "annonce", 1).contexts).toBeUndefined();
+    expect(filed(mouse, "choix", "context-on-input")).toEqual([step(mouse, "choix", 0).page]);
+  });
 });
 
 /** The probes on a page, or « stuck » when they never come back. */
@@ -181,7 +264,7 @@ async function probe(path: string, only: string[], more: Record<string, unknown>
   const value =
     result === "stuck"
       ? undefined
-      : await page.evaluate("(() => { const q = document.querySelector('#q'); return q && (q.type === 'checkbox' ? q.checked : q.value); })()");
+      : await page.evaluate("(() => { const q = document.querySelector('#q'); return q && (/^(checkbox|radio)$/.test(q.type) ? q.checked : q.value); })()");
   const parked = result === "stuck" ? undefined : await page.evaluate("!!window.__u11yBack");
   await context.close();
   return { result: result === "stuck" ? undefined : result, value, parked };
@@ -201,6 +284,40 @@ describe("a tree that loops", () => {
     expect(result!.probed).toEqual([]);
     expect(result!.skipped?.find((s) => s.sc === "2.4.7")?.why).toMatch(/goes round/);
     expect(result!.unrestored).toBeUndefined();
+  });
+});
+
+describe("a focus the page says goes down for ever", () => {
+  bit("is read from the browser, by the probes as by the journey", async () => {
+    const { result } = await probe("tourne", ["2.4.7", "2.1.2"]);
+    expect(result, "the probes never came back").toBeDefined();
+    expect(result!.probed).toEqual(expect.arrayContaining(["2.4.7", "2.1.2"]));
+    expect(step(keys, "tourne").keyboard).toBe("focus");
+  });
+});
+
+describe("a tab order that comes back before its end", () => {
+  const walk = (path: string) => probe(path, ["2.4.7", "2.1.2"]);
+
+  bit("is followed for another lap, and what the first one missed is measured", async () => {
+    const { result } = await walk("demitour");
+    expect(result!.focusVisible.map((h) => h.selector)).toEqual(["button#trois"]);
+    expect(result!.tabStops?.map((s) => s.selector)).toEqual(["button#un", "button#deux", "button#trois"]);
+    expect(result!.skipped ?? []).toEqual([]);
+  });
+
+  bit("clears nothing when a control is never reached, and says which", async () => {
+    const { result } = await walk("butoir");
+    expect(result!.probed).toEqual([]);
+    for (const sc of ["2.4.7", "2.1.2"]) expect(result!.skipped?.find((s) => s.sc === sc)?.why, sc).toMatch(/never reached.*button#trois/);
+  });
+
+  bit("is whole when all that is left is what Tab does not stop on", async () => {
+    for (const path of ["ordinaire", "modale"]) {
+      const { result } = await walk(path);
+      expect(result!.skipped ?? [], path).toEqual([]);
+      expect(result!.probed, path).toEqual(expect.arrayContaining(["2.4.7", "2.1.2"]));
+    }
   });
 });
 
@@ -228,6 +345,13 @@ describe("the page as it was before the probes typed in it", () => {
   bit("is said not to be given back when a field keeps what was typed, or when it left", async () => {
     expect((await live("tetu")).result!.unrestored).toMatch(/4\.1\.3.*input#q/);
     expect((await live("ailleurs")).result!.unrestored).toMatch(/4\.1\.3/);
+  });
+
+  bit("has its choice back in a group of radio buttons, whichever member held it", async () => {
+    const { result, value } = await live("radios");
+    expect(value).toBe(true);
+    expect(result!.unrestored).toBeUndefined();
+    expect((await live("radiostetus")).result!.unrestored).toMatch(/4\.1\.3.*input#(?:q|vu)/);
   });
 
   bit("needs no word when nothing moved", async () => {

@@ -4,7 +4,7 @@
 // Runs in the browser tier (`pnpm test:browser`, vitest.browser.config.ts) and SKIPS where no
 // Chromium can launch — unless ULTRA11Y_REQUIRE_BROWSER=1, where a skip would be a green lie.
 import { createServer, type Server } from "node:http";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -247,6 +247,41 @@ describe("journey run — keyboard replay over the fixture SPA", () => {
     expect(r.records[0]!.status).toBe("failed");
     expect(r.records[0]!.steps[0]!.reason).toMatch(/--base-url/);
     expect(existsSync(stale)).toBe(false);
+  });
+
+  bit("clears the states of a previous replay and nothing somebody else put beside them", async () => {
+    const own = mkdtempSync(join(tmpdir(), "u11y-journey-clean-"));
+    const play = (startUrl: string) =>
+      runJourneys([{ journey: { name: "vieux", startUrl, steps: [{ action: "press", key: "Tab" }] }, file: "vieux.json" }], {
+        root: own,
+        cwd: process.cwd(),
+        lang: "en",
+        keyboard: true,
+      });
+    const first = await play(origin);
+    expect(first.snapshots).toHaveLength(2);
+    const [one, two] = first.snapshots.map((id) => join(own, PAGES_DIR, id));
+    writeFileSync(join(one!, "notes.md"), "Seen with the team.");
+    mkdirSync(join(one!, "photos"));
+    writeFileSync(join(one!, "photos", "meta.json"), "{}");
+
+    const failed = await play("/relatif");
+    expect(failed.records[0]!.status).toBe("failed");
+    // The record says where the states of the previous replay went.
+    expect(failed.records[0]!.steps[0]!.reason).toMatch(/--base-url/);
+    expect(failed.records[0]!.steps[0]!.note).toMatch(/2 state\(s\).*previous replay.*removed/);
+    expect(readdirSync(one!).sort()).toEqual(["notes.md", "photos"]);
+    expect(readFileSync(join(one!, "notes.md"), "utf8")).toBe("Seen with the team.");
+    expect(readdirSync(join(one!, "photos"))).toEqual(["meta.json"]);
+    expect(existsSync(two!)).toBe(false);
+    // What is left is no state of the journey, for any reader.
+    expect(readSnapshots(own)).toEqual([]);
+    const audit = { scope: { inputs: [], files: 0, journeys: journeyScopeFor(own) } } as unknown as AuditResult;
+    expect(buildCollection(audit, own)?.entries ?? []).toEqual([]);
+
+    const again = await play(origin);
+    expect(again.snapshots).toEqual(first.snapshots);
+    expect(existsSync(join(one!, "notes.md"))).toBe(true);
   });
 
   bit("a locator that matches nothing stops its journey, with the reason, and the rest is not run", () => {

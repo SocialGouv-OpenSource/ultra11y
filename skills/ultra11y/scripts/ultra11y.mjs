@@ -2658,7 +2658,7 @@ var require_ignore = __commonJS({
 });
 
 // src/cli.ts
-import { realpathSync as realpathSync10, writeFileSync as writeFileSync22, mkdirSync as mkdirSync23, existsSync as existsSync45, copyFileSync as copyFileSync7, rmSync as rmSync9 } from "fs";
+import { realpathSync as realpathSync10, writeFileSync as writeFileSync22, mkdirSync as mkdirSync23, existsSync as existsSync45, copyFileSync as copyFileSync7, rmSync as rmSync8 } from "fs";
 import { join as join47, relative as relative19, resolve as resolve24, dirname as dirname23 } from "path";
 import { fileURLToPath as fileURLToPath6, pathToFileURL } from "url";
 
@@ -23718,7 +23718,7 @@ function parseSourceWithAst(source, file, opts = {}) {
 
 // src/snapshot.ts
 import { createHash } from "crypto";
-import { cpSync, existsSync as existsSync2, mkdirSync, mkdtempSync, readFileSync as readFileSync3, readdirSync as readdirSync2, renameSync, rmSync, statSync as statSync3, writeFileSync } from "fs";
+import { cpSync, existsSync as existsSync2, mkdirSync, mkdtempSync, readFileSync as readFileSync3, readdirSync as readdirSync2, renameSync, rmdirSync, rmSync, statSync as statSync3, writeFileSync } from "fs";
 import { basename as basename3, dirname as dirname3, join as join4 } from "path";
 
 // src/consent.ts
@@ -24535,7 +24535,7 @@ async function startBehaviour(page, opts = {}) {
   } catch (e) {
     why = `the capture script failed: ${firstLine(e)}`;
   }
-  let marked = false;
+  let marked2 = false;
   let targets;
   let fallback = "";
   const readListeners = async () => {
@@ -24560,17 +24560,17 @@ async function startBehaviour(page, opts = {}) {
   };
   return {
     async idle(ms = BEHAVIOUR_WINDOW_MS) {
-      if (!opened || marked) return;
+      if (!opened || marked2) return;
       await sleep(page, ms);
-      marked = true;
+      marked2 = true;
       await page.evaluate(BEHAVIOUR_MARK).catch(() => {
       });
       await readListeners();
     },
     async finish() {
       if (!opened) return noDigest(why);
-      if (!marked) {
-        marked = true;
+      if (!marked2) {
+        marked2 = true;
         await page.evaluate(BEHAVIOUR_MARK).catch(() => {
         });
       }
@@ -26673,10 +26673,12 @@ const __host = (n) => {
   const tree = Node.prototype.getRootNode.call(n);
   return tree instanceof ShadowRoot ? tree.host : null;
 };
+// No tree is that deep: what goes on past it answers something new each time it is asked.
+const __DEEPEST = 10000;
 function* __climb(n, up) {
   const seen = new Set();
   for (; n; n = up(n)) {
-    if (seen.has(n)) throw new Error('ultra11y: what holds <' + n.localName + '> goes round in a circle, so nothing can be measured there');
+    if (seen.has(n) || seen.size > __DEEPEST) throw new Error('ultra11y: what holds <' + n.localName + '> goes round in a circle, so nothing can be measured there');
     seen.add(n);
     yield n;
   }
@@ -26685,6 +26687,15 @@ function* __climb(n, up) {
 // parent, the host of its root.
 const __held = (n) => __parent(n) || __host(n);
 const __up = (n) => __slot(n) || __held(n);
+// And the way down: from an element into its open root, then the next one, as long as 'pick' finds in the
+// root something of its own.
+const __descend = (n, pick) => {
+  const down = (host) => { const tree = __shadow(host); const inner = tree && pick(tree); return inner && Node.prototype.getRootNode.call(inner) === tree ? inner : null; };
+  let deepest = n;
+  for (const inner of __climb(n, down)) deepest = inner;
+  return deepest;
+};
+const __focusedIn = { page: __native('Document', 'activeElement'), tree: __native('ShadowRoot', 'activeElement') };
 `;
 var OPEN_ROOTS = `${TREE}
 const __roots = (from) => {
@@ -26742,11 +26753,14 @@ const __vis = (e) => {
 const __within = (n, e) => { for (const x of __climb(n, __up)) if (x === e) return true; return false; };
 // What has the focus, through the open roots. A closed one answers with its host, and so does a
 // frame with itself: what is focused in there is out of sight, and __shut says so of a host.
-const __active = () => { let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement; return e; };
-const __shut = (e) => { try { return !e.shadowRoot && document.hasFocus() && !e.matches(':focus'); } catch { return false; } };
+const __active = () => __descend(__focusedIn.page(document), __focusedIn.tree);
+// The topmost of the elements a point is over, through the open roots: a component is not what lies on
+// top, what it shows there is.
+const __over = (x, y) => __descend(document.elementsFromPoint(x, y)[0], (tree) => tree.elementsFromPoint(x, y)[0]);
+const __shut = (e) => { try { return !__shadow(e) && document.hasFocus() && !e.matches(':focus'); } catch { return false; } };
 // Nothing to read in it, and it may hold a closed root: if Tab is pressed and it keeps the focus, the
 // focus may well be moving inside.
-const __blank = (e) => !e.shadowRoot && /-|^(article|aside|blockquote|div|footer|h[1-6]|header|main|nav|p|section|span)$/.test(e.localName) && !e.firstElementChild && !(e.textContent || '').trim();
+const __blank = (e) => !__shadow(e) && /-|^(article|aside|blockquote|div|footer|h[1-6]|header|main|nav|p|section|span)$/.test(e.localName) && !e.firstElementChild && !(e.textContent || '').trim();
 // A framework's development overlay, or something in it: not the product (#127).
 const __devTool = (e) => { for (const n of __climb(e, __up)) if (${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf(n.localName) >= 0) return true; return false; };
 // The animations of the page and of its open roots: a document only tells its own.
@@ -26772,15 +26786,17 @@ const __modal = (e) => {
   }
   return null;
 };
+// The group of a radio button: one name, in one tree, for one form owner. A button without a name is alone.
+const __grouped = (a, b) => a === b || (a.type === 'radio' && b.type === 'radio' && !!a.name && a.name === b.name && a.form === b.form && Node.prototype.getRootNode.call(a) === Node.prototype.getRootNode.call(b));
+const __group = (e) => Array.from(Node.prototype.getRootNode.call(e).querySelectorAll('input[type="radio"]')).filter((r) => __grouped(r, e));
 // What Tab can stop on inside an element. A group of radio buttons is one stop.
 const __stops = (root) => {
   const stops = 'a[href],area[href],button,input:not([type=hidden]),select,textarea,summary,iframe,audio[controls],video[controls],[contenteditable=""],[contenteditable="true"],[tabindex]';
-  const groups = new Set();
+  const groups = [];
   return __roots(root).flatMap((tree) => Array.from(tree.querySelectorAll(stops))).filter((e) => {
     if (e.disabled || e.closest('[inert]') || e.tabIndex < 0 || !__vis(e)) return false;
-    if (e.type !== 'radio' || !e.name) return true;
-    if (groups.has(e.name)) return false;
-    return !!groups.add(e.name);
+    if (e.type !== 'radio') return true;
+    return !groups.some((r) => __grouped(r, e)) && !!groups.push(e);
   });
 };
 `;
@@ -27232,14 +27248,8 @@ const __topAt = (e) => {
     if (!inView(r)) return undefined;
   }
   const x = r.left + r.width / 2, y = r.top + r.height / 2;
-  let t = document.elementFromPoint(x, y);
-  // Into open shadow roots: the host is not what sits on top, its rendered content is \u2014 and a
-  // dev-tools overlay's fixed layer lives in there.
-  for (let i = 0; t && t.shadowRoot && i < 8; i++) {
-    const d = t.shadowRoot.elementFromPoint(x, y);
-    if (!d || d === t) break;
-    t = d;
-  }
+  // Through the open roots: a dev-tools overlay's fixed layer lives in there.
+  const t = __over(x, y);
   if (!t) return undefined;
   if (__within(t, e)) return null;
   if (t.tagName === 'LABEL' && t.control === e) return null;
@@ -27392,7 +27402,7 @@ const __drawn = (e, read = new Map()) => {
   const box = e.getBoundingClientRect();
   const grown = ['::before', '::after'].map((p) => { const s = getComputedStyle(e, p); return s.content === 'none' || __stuck.has(e) ? '' : s.width + ' ' + s.height; });
   const size = !__stuck.has(e) && !e.querySelector('img,video,iframe') ? Math.round(box.width) + ' ' + Math.round(box.height) : '';
-  const out = { self: [all(e), size].concat(grown).join(' # '), next: near(e.nextElementSibling), previous: near(e.previousElementSibling), inside: e.localName !== 'label' && e.querySelector('a[href],button,input,select,textarea,[tabindex]') ? '' : Array.from(e.querySelectorAll('*')).concat(e.shadowRoot ? Array.from(e.shadowRoot.querySelectorAll('*')) : []).slice(0, 12).map(near).join(' @ ') };
+  const out = { self: [all(e), size].concat(grown).join(' # '), next: near(e.nextElementSibling), previous: near(e.previousElementSibling), inside: e.localName !== 'label' && e.querySelector('a[href],button,input,select,textarea,[tabindex]') ? '' : Array.from(e.querySelectorAll('*')).concat(__shadow(e) ? Array.from(__shadow(e).querySelectorAll('*')) : []).slice(0, 12).map(near).join(' @ ') };
   // Four boxes around it, and at any depth the components that hold it and the boxes it is shown in
   // there. The other boxes, further out, are read as well but told apart (far): what changes there may be
   // the indicator or not, and only when nothing changed anywhere is there none.
@@ -27400,7 +27410,7 @@ const __drawn = (e, read = new Map()) => {
   __around(e).forEach((up, i) => {
     const tree = up.getRootNode();
     const own = tree === document || tree === e.getRootNode();
-    if (up.localName !== 'slot') out[(left > 0 || !own || up.shadowRoot ? 'up' : 'far') + i] = all(up);
+    if (up.localName !== 'slot') out[(left > 0 || !own || __shadow(up) ? 'up' : 'far') + i] = all(up);
     if (own) left--;
   });
   return out;
@@ -27585,13 +27595,7 @@ var FOCUS_OBSCURED_PROBE = `(() => { ${PRELUDE}
   // being visible, and reading that as occlusion would fail every well-built page.
   let occluder = null;
   for (const [x, y] of pts) {
-    let top = document.elementsFromPoint(x, y)[0];
-    // A component is not what lies on top: what it shows there is.
-    for (let i = 0; top && top.shadowRoot && i < 8; i++) {
-      const deeper = top.shadowRoot.elementsFromPoint(x, y)[0];
-      if (!deeper || deeper === top || deeper.getRootNode() !== top.shadowRoot) break;
-      top = deeper;
-    }
+    const top = __over(x, y);
     if (!top) continue;
     if (__within(top, e)) return null;      // some part of it is on top \u2192 pass
     if (!occluder) occluder = top;
@@ -27726,6 +27730,27 @@ function readSetup(raw, limits) {
 function cappedRing(capped, limits, total) {
   return capped ? `the setup pass stopped tagging at ${limits.maxFocusables} focusable elements (probes.maxFocusables)${total ? ` of the ${total} this page shows` : ""}, so everything past that was never focused and never measured` : void 0;
 }
+var unvisitedExpr = (seen) => `(() => { ${PRELUDE}
+  const seen = new Set(${JSON.stringify([...seen])});
+  const roots = __roots();
+  const tagged = roots.flatMap((tree) => Array.from(tree.querySelectorAll('[data-u11y-f]')));
+  const been = tagged.filter((e) => seen.has(e.getAttribute('data-u11y-f')));
+  const open = roots.flatMap((tree) => Array.from(tree.querySelectorAll('dialog[open]'))).filter((d) => { try { return d.matches(':modal'); } catch { return false; } });
+  const modal = __modal(__active()) || open[open.length - 1];
+  return tagged.filter((e) => {
+    if (been.includes(e) || e.matches(':disabled') || been.some((r) => __grouped(r, e)) || (modal && !__within(e, modal))) return false;
+    if (!(e.checkVisibility ? e.checkVisibility({ visibilityProperty: true }) : e.getClientRects().length)) return false;
+    if (e.isContentEditable ? (e.matches('a,area') || /^\\s*-/.test(e.getAttribute('tabindex') || '')) : e.tabIndex < 0) return false;
+    for (const n of __climb(e, __up)) if (n.hasAttribute('inert') || (n !== e && __shadow(n) && /^\\s*-/.test(n.getAttribute('tabindex') || ''))) return false;
+    return true;
+  }).map(__sel);
+})()`;
+async function unreached(page, seen) {
+  const left = await page.evaluate(unvisitedExpr(seen));
+  if (!Array.isArray(left) || !left.length) return void 0;
+  return `Tab came back to where it had been while ${left.length} control(s) it should stop on were never reached (first: ${left[0]}), so nothing was measured of them`;
+}
+var againLimit = (seen) => seen.size * 2 + 2;
 async function probeFocusVisible(page, scope = "", limits = PROBE_DEFAULTS, deadline, lang = "fr") {
   return (await probeFocusRing(page, scope, limits, deadline, lang)).visible;
 }
@@ -27741,6 +27766,7 @@ async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadlin
   let prevKey = null;
   let cutShort = `the walk spent its ${limit} Tab presses without the ring ever closing, so the tail of it was never reached`;
   let untagged = 0;
+  let again = 0;
   let outside2 = "";
   const unmeasured = { held: 0, moving: 0 };
   for (let i = 0; i < limit; i++) {
@@ -27781,9 +27807,12 @@ async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadlin
       continue;
     }
     if (seen.has(r2.key)) {
-      cutShort = void 0;
-      break;
+      cutShort = seen.size < count ? await unreached(page, seen) : void 0;
+      if (!cutShort || ++again > againLimit(seen)) break;
+      prevKey = r2.key;
+      continue;
     }
+    again = 0;
     seen.add(r2.key);
     prevKey = r2.key;
     if (r2.unmeasured) unmeasured[r2.unmeasured]++;
@@ -27844,6 +27873,7 @@ async function probeKeyboardTrapRing(page, limits = PROBE_DEFAULTS, deadline) {
   const confirmPresses = 2;
   const limit = tabPressBudget(count, limits);
   let prev = null;
+  let again = 0;
   let cutShort = `the walk spent its ${limit} Tab presses without the ring ever closing, so the tail of it was never reached`;
   for (let i = 0; i < limit; i++) {
     if (deadline?.out()) {
@@ -27854,8 +27884,10 @@ async function probeKeyboardTrapRing(page, limits = PROBE_DEFAULTS, deadline) {
     const at = await page.evaluate(FOCUS_WHERE_PROBE);
     const now = typeof at?.key === "string" ? at : null;
     if (!now) {
-      cutShort = void 0;
-      break;
+      cutShort = seen.size < count ? await unreached(page, seen) : void 0;
+      if (!cutShort || ++again > againLimit(seen)) break;
+      prev = null;
+      continue;
     }
     if (prev?.tagged && now.tagged && now.key === prev.key) {
       if (now.alone || count < 2 && seen.size < 2) {
@@ -27871,8 +27903,8 @@ async function probeKeyboardTrapRing(page, limits = PROBE_DEFAULTS, deadline) {
           break;
         }
         await page.keyboard.press("Tab");
-        const again = await page.evaluate(FOCUS_WHERE_PROBE);
-        stuck = again !== null && again.tagged === true && again.key === now.key;
+        const again2 = await page.evaluate(FOCUS_WHERE_PROBE);
+        stuck = again2 !== null && again2.tagged === true && again2.key === now.key;
       }
       if (!confirmed) {
         cutShort = `the probe budget of ${limits.budgetMs}ms ran out while confirming whether focus could leave ${now.selector} \u2014 an unconfirmed suspicion is not a non-conformity`;
@@ -27890,10 +27922,12 @@ async function probeKeyboardTrapRing(page, limits = PROBE_DEFAULTS, deadline) {
     }
     if (now.key !== prev?.key) {
       if (seen.has(now.key)) {
-        cutShort = void 0;
-        break;
+        cutShort = seen.size < count ? await unreached(page, seen) : void 0;
+        if (!cutShort || ++again > againLimit(seen)) break;
+      } else {
+        again = 0;
+        seen.add(now.key);
       }
-      seen.add(now.key);
     }
     prev = now;
   }
@@ -28393,22 +28427,19 @@ function liveRegionExpr(detail, allowClicks) {
   for (const t of Array.from(document.querySelectorAll('input[type="checkbox"], input[type="radio"]'))) {
     if (count >= 40 || hits.length >= 10) { untried += 1; continue; }
     if (t.disabled || !__vis(t)) continue;
-    const prev = t.checked;
     // A RADIO IS NOT A CHECKBOX: clicking one UNCHECKS its pair, and restoring only the one we
     // clicked left the group with nothing selected -- a form the caller's next assertion, or
-    // the user, finds broken. Remember which member of the group was checked and put THAT back.
-    let group = null;
-    if (t.type === 'radio' && t.name) {
-      try {
-        const form = t.form || document;
-        for (const r of Array.from(form.querySelectorAll('input[type="radio"]'))) { if (r.name === t.name && r.checked) { group = r; break; } }
-      } catch (_) {}
-    }
+    // the user, finds broken. Remember the whole group, wherever its members stand, put back the one
+    // that was checked, and look at all of them afterwards.
+    const group = t.type === 'radio' ? __group(t) : [t];
+    const prev = group.map((r) => r.checked);
     const back = __putBack(() => { try {
-      if (group) { if (!group.checked) { group.checked = true; group.dispatchEvent(new Event('change', { bubbles: true })); } }
-      else if (t.checked !== prev) { t.checked = prev; t.dispatchEvent(new Event('change', { bubbles: true })); }
+      const was = group[prev.indexOf(true)] || t;
+      if (was.checked === prev[group.indexOf(was)]) return;
+      was.checked = !was.checked;
+      was.dispatchEvent(new Event('change', { bubbles: true }));
     } catch (_) {} });
-    written.push({ e: group || t, key: 'checked', was: group ? true : prev, at: __sel(group || t) });
+    group.forEach((r, i) => written.push({ e: r, key: 'checked', was: prev[i], at: __sel(r) }));
     let moved = false;
     try {
       try { t.click(); } catch (_) {}
@@ -28710,6 +28741,17 @@ function writeSnapshot(root, snap) {
   }
   return dir;
 }
+function holdsSnapshot(dir) {
+  try {
+    return readdirSync2(dir).some((f2) => OWN_FILES.has(f2));
+  } catch {
+    return false;
+  }
+}
+function removeSnapshot(dir) {
+  for (const f2 of [...OWN_FILES].filter((f3) => f3 !== "meta.json").concat("meta.json")) rmSync(join4(dir, f2), { force: true });
+  if (!readdirSync2(dir).length) rmdirSync(dir);
+}
 var READ_TRIES = 6;
 var READ_PAUSE_MS = 20;
 var pause = () => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, READ_PAUSE_MS);
@@ -29008,6 +29050,46 @@ function withSignals(doc, reread) {
   }
 }
 
+// src/same-page.ts
+var ROUTED = /^#!?\//;
+var routeOf = (fragment) => ROUTED.test(fragment) ? fragment : "";
+var pageAddress = (url) => {
+  const at = url.indexOf("#");
+  return at < 0 ? url : url.slice(0, at) + routeOf(url.slice(at));
+};
+var MARK = "window.__u11yRecorded";
+var IDENTITY = `(() => {
+  const said = (t) => String(t || '').replace(/\\d+/g, '').replace(/\\s+/g, ' ').trim();
+  const path = (p) => p.replace(/\\/+$/, '');
+  const routed = ${ROUTED}.test(location.hash);
+  return {
+    path: path(location.pathname),
+    route: routed ? path(location.hash.replace(/^#!?/, '').split('?')[0]) : '',
+    rest: location.search + location.hash,
+    title: said(document.title),
+    headings: Array.from(document.querySelectorAll('h1')).map((h) => said(h.textContent)).filter(Boolean),
+  };
+})()`;
+var marked = (mark) => `(() => { ${mark} = ${IDENTITY}; return true; })()`;
+var MARK_PAGE = marked(MARK);
+var still = (mark) => `(() => {
+  const was = ${mark};
+  if (!was) return false;
+  const now = ${IDENTITY};
+  if (was.path !== now.path || was.route !== now.route) return false;
+  if (was.rest === now.rest) return true;
+  return was.headings.length ? now.headings.includes(was.headings[0]) : was.title === now.title;
+})()`;
+var SAME_PAGE = still(MARK);
+var moment = (name) => {
+  const at = `window.__u11y_${name}`;
+  return { mark: marked(at), same: still(at) };
+};
+var SAME_DOCUMENT = `!!${MARK}`;
+var says = async (page, script) => await page.evaluate(script).catch(() => false) === true;
+var samePage = (page) => says(page, SAME_PAGE);
+var sameDocument = (page) => says(page, SAME_DOCUMENT);
+
 // src/exposure.ts
 var HIDDEN_STYLE = /(^|;)\s*(display\s*:\s*none|visibility\s*:\s*(hidden|collapse))\s*(;|$)/i;
 var DRAWN_ELSEWHERE = /* @__PURE__ */ new Set(["area", "title", "desc"]);
@@ -29171,7 +29253,7 @@ function awaitsAnotherState(el, doc) {
     return box !== void 0 && box.w <= 1 && box.h <= 1 && clips(cssOf(a2, doc)?.overflowX);
   });
 }
-var pageAddressOf = (doc) => doc.capture?.url?.split("#")[0] || doc.file;
+var pageAddressOf = (doc) => pageAddress(doc.capture?.url ?? "") || doc.file;
 function identityOf(el) {
   const id = attr(el, "id");
   if (id) return `${el.tag}#${id}`;
@@ -39732,11 +39814,11 @@ function kindsIn(doc, row3, isCandidate) {
   }
   return row3.kinds = kinds;
 }
-function colourGroups(doc, marked) {
+function colourGroups(doc, marked2) {
   if (!doc.signals?.styles || !doc.signals.boxes) return [];
   const done = /* @__PURE__ */ new Set();
   const out = [];
-  const candidates2 = new Set(doc.elements.filter((el) => !marked(el) && isMark(doc, el)));
+  const candidates2 = new Set(doc.elements.filter((el) => !marked2(el) && isMark(doc, el)));
   for (const el of candidates2) {
     if (done.has(el)) continue;
     const found = rowOf(doc, el);
@@ -39962,7 +40044,7 @@ function standsOut(a2, next, page) {
 function visualTitles(doc, items, headings2, boxOf3) {
   const page = pageType(items);
   if (!page) return [];
-  const marked = new Set(headings2.filter((h3) => exposureOf(h3.el, doc).at !== "no").map((h3) => h3.text.toLowerCase()));
+  const marked2 = new Set(headings2.filter((h3) => exposureOf(h3.el, doc).at !== "no").map((h3) => h3.text.toLowerCase()));
   return items.flatMap((item, i) => {
     const next = items[i + 1];
     const text2 = collapse3(item.text);
@@ -39982,7 +40064,7 @@ function visualTitles(doc, items, headings2, boxOf3) {
         before: { text: collapse3(next.text).slice(0, OPENS_MAX), ...next.type ? { type: next.type } : {} },
         page,
         ...box ? { box: { w: Math.round(box.w), h: Math.round(box.h) } } : {},
-        sameAsHeading: marked.has(text2.toLowerCase())
+        sameAsHeading: marked2.has(text2.toLowerCase())
       }
     ];
   });
@@ -41207,6 +41289,67 @@ async function measureFlashInto(page, media) {
   return media;
 }
 
+// src/forms.ts
+var NATIVE = ["button", "fieldset", "input", "object", "output", "select", "textarea"];
+var COMMANDS = /* @__PURE__ */ new Set(["submit", "button", "reset", "image"]);
+var isEntry = ({ tag, type }) => tag === "input" ? type !== "hidden" && !COMMANDS.has(type) : !["button", "fieldset", "object", "output"].includes(tag);
+var CHOSEN = /* @__PURE__ */ new Set(["search", "checkbox", "radio", "hidden", ...COMMANDS]);
+var isPlain = ({ tag, type }) => tag === "input" ? CHOSEN.has(type) : NATIVE.includes(tag) && tag !== "textarea";
+function isSearchForm({ zone, owned, others, zoned }) {
+  if (!owned.some(isEntry)) return false;
+  if (zone) return true;
+  return (zoned.some(isEntry) || owned.some((c) => c.tag === "input" && c.type === "search")) && [...owned, ...others].every(isPlain);
+}
+var ZONE = "[role=search],search";
+var WRITTEN = "input,textarea,select,[role=textbox],[contenteditable]:not([contenteditable=false])";
+var FORM_SHAPE = `
+const __elements = __native('HTMLFormElement', 'elements');
+const __controls = (f) => {
+  const own = f.tagName === 'FORM' ? Array.from(__elements(f)) : [];
+  const written = Array.from(f.querySelectorAll(${JSON.stringify(WRITTEN)})).filter((e) => !own.includes(e));
+  return own.concat(written.filter((e) => !f.matches('form,[role=form]') || (${JSON.stringify(NATIVE)}.includes(e.localName) ? f.tagName !== 'FORM' && !e.form : e.parentElement.closest('form,[role=form]') === f)));
+};
+const __formShape = (f) => {
+  const own = __controls(f);
+  const as = (list) => list.map((e) => ({ tag: e.localName, type: (e.getAttribute('type') || '').trim().toLowerCase() }));
+  return {
+    zone: !!f.closest(${JSON.stringify(ZONE)}),
+    owned: as(own),
+    others: as(__roots(f).flatMap((tree) => Array.from(tree.querySelectorAll(${JSON.stringify(WRITTEN)}))).filter((e) => !own.includes(e))),
+    zoned: as(own.filter((e) => { const z = e.closest(${JSON.stringify(ZONE)}); return !!z && f.contains(z); })),
+  };
+};
+`;
+var isZone = (e) => e.tag === "search" || attr(e, "role") === "search";
+var isForm = (e) => e.tag === "form" || attr(e, "role") === "form";
+var isWidget = (e) => !NATIVE.includes(e.tag) && (attr(e, "role") === "textbox" || attr(e, "contenteditable") !== void 0 && attr(e, "contenteditable") !== "false");
+var asControl = (e) => ({ tag: e.tag, type: (attr(e, "type") ?? "").trim().toLowerCase() });
+function formOf(e, doc) {
+  if (!NATIVE.includes(e.tag)) return ancestors(e).find(isForm);
+  return formOwner(e, doc) ?? (attr(e, "form") === void 0 ? ancestors(e).find((a2) => attr(a2, "role") === "form") : void 0);
+}
+function controlsByForm(elements, doc) {
+  const out = /* @__PURE__ */ new Map();
+  for (const e of elements) {
+    if (!NATIVE.includes(e.tag) && !isWidget(e)) continue;
+    const form = formOf(e, doc);
+    if (form) out.set(form, [...out.get(form) ?? [], e]);
+  }
+  return out;
+}
+function shapeIn(form, own) {
+  const written2 = descendants(form).filter((e) => ["input", "textarea", "select"].includes(e.tag) || isWidget(e));
+  return {
+    zone: [form, ...ancestors(form)].some(isZone),
+    owned: own.map(asControl),
+    others: written2.filter((e) => !own.includes(e)).map(asControl),
+    zoned: own.filter((e) => {
+      const up = ancestors(e);
+      return up.includes(form) && up.slice(0, up.indexOf(form)).some(isZone);
+    }).map(asControl)
+  };
+}
+
 // src/status-messages.ts
 var KIND_TEST = { result: "7.5.1", error: "7.5.2", progress: "7.5.3" };
 var SAYS = [
@@ -41298,15 +41441,32 @@ function errorEvents(o) {
 var TYPED = /^(?:email|url|number|date|month|week|time|datetime-local)$/i;
 var LIMITS = ["pattern", "minlength", "min", "max"];
 var MANDATORY = /\*|obligatoire|\brequis|\brequired\b|mandatory/i;
-var isSearch = (form) => attr(form, "role") === "search" || [form, ...ancestors(form), ...descendants(form)].some((e) => e.tag === "search" || attr(e, "type") === "search");
-var formsToFail = (elements) => elements.filter((e) => e.tag === "form" || attr(e, "role") === "form").filter((form) => {
-  if (isSearch(form)) return false;
-  const inner = descendants(form);
-  const fields = inner.filter((e) => /^(?:input|select|textarea)$/.test(e.tag) && !/^(?:hidden|submit|button|reset|image)$/i.test(attr(e, "type") ?? ""));
-  return fields.some(
-    (e) => attr(e, "required") !== void 0 || attr(e, "aria-required") === "true" || TYPED.test(attr(e, "type") ?? "") || LIMITS.some((a2) => attr(e, a2) !== void 0)
-  ) || inner.some((e) => /^(?:label|legend|p)$/.test(e.tag) && fields.length > 0 && MANDATORY.test(textContent(e)));
-});
+function formsToFail(elements) {
+  const byId2 = /* @__PURE__ */ new Map();
+  for (const e of elements) {
+    const id = attr(e, "id");
+    if (id && !byId2.has(id)) byId2.set(id, e);
+  }
+  const owned = controlsByForm(elements, { byId: byId2 });
+  const labelled = (label) => {
+    const id = attr(label, "for");
+    return id === void 0 ? descendants(label).find((e) => /^(?:input|select|textarea)$/.test(e.tag)) : byId2.get(id);
+  };
+  const texts2 = elements.filter((e) => /^(?:label|legend|p)$/.test(e.tag) && MANDATORY.test(textContent(e)));
+  return elements.filter(isForm).filter((form) => {
+    const own = owned.get(form) ?? [];
+    if (isSearchForm(shapeIn(form, own))) return false;
+    const fields = own.filter((e) => /^(?:input|select|textarea)$/.test(e.tag) && isEntry({ tag: e.tag, type: (attr(e, "type") ?? "").toLowerCase() }));
+    return fields.some(
+      (e) => attr(e, "required") !== void 0 || attr(e, "aria-required") === "true" || TYPED.test(attr(e, "type") ?? "") || LIMITS.some((a2) => attr(e, a2) !== void 0)
+    ) || // The words about a field go with it, whatever form they stand in.
+    fields.length > 0 && texts2.some((t3) => {
+      const field = t3.tag === "label" ? labelled(t3) : void 0;
+      const owner = field && formOf(field, { byId: byId2 });
+      return owner ? owner === form : ancestors(t3).includes(form);
+    });
+  });
+}
 var unique = (xs) => [...new Set(xs)];
 function scenariosOf(observed2) {
   return unique(observed2.map((o) => o.selector)).map((selector) => {
@@ -41474,8 +41634,8 @@ function stateNote(doc, el) {
   const is = exposureOf(el, doc);
   if (is.visual !== "no" && is.at !== "no") return void 0;
   const lost = [is.visual === "no" ? "not visible" : "", is.at === "no" ? "not exposed to assistive technology" : ""].filter(Boolean);
-  const still = [is.visual === "yes" ? "visible" : "", is.at === "yes" ? "exposed to assistive technology" : "", is.tab === "yes" ? "reachable by Tab" : ""];
-  const kept = still.filter(Boolean);
+  const still2 = [is.visual === "yes" ? "visible" : "", is.at === "yes" ? "exposed to assistive technology" : "", is.tab === "yes" ? "reachable by Tab" : ""];
+  const kept = still2.filter(Boolean);
   const away = is.visual === "no" && is.at === "no";
   return `in this state: ${lost.join(", ")}${isTabStop(el) && is.tab === "no" ? ", not reachable by Tab" : ""}${kept.length ? `; still ${kept.join(", ")}` : ""}${away ? " \u2014 outside this state's visible content: judge it in a state that shows it" : ""}`;
 }
@@ -43261,14 +43421,14 @@ var SUBJECTS = {
       const text2 = `${name} ${shown3}`;
       const english = englishUnmarked(e) && !descendants(e).some((c) => primaryLang(ownLang(c)) === "en") && (FOREIGN_LEXICON.test(text2) || englishTermsIn(text2).length > 0);
       if (!command && (!english || name === shown3)) return [];
-      const marked = [...new Set(descendants(e).flatMap((c) => ownLang(c) ?? []))].map((l) => `, contains lang="${l}"`).join("");
+      const marked2 = [...new Set(descendants(e).flatMap((c) => ownLang(c) ?? []))].map((l) => `, contains lang="${l}"`).join("");
       const role = roleOf4(e);
       return [
         h(
           d2,
           e,
-          `${command ? "command" : "link"} <${e.tag}>${role ? ` role="${role}"` : ""} accessible-name="${name.slice(0, 80)}" visible-text="${shown3.slice(0, 80)}"; ${effectiveLang(e)}${marked}${english ? " \u2014 reads as English, a lead, not an NC: an interface label meant to be in the page's language has to be TRANSLATED, a lang would not fix it" : ""}`,
-          `command|${e.tag}|${role}|${name}|${shown3}|${primaryLang(ownLang(langSource(e) ?? e))}${marked}`
+          `${command ? "command" : "link"} <${e.tag}>${role ? ` role="${role}"` : ""} accessible-name="${name.slice(0, 80)}" visible-text="${shown3.slice(0, 80)}"; ${effectiveLang(e)}${marked2}${english ? " \u2014 reads as English, a lead, not an NC: an interface label meant to be in the page's language has to be TRANSLATED, a lang would not fix it" : ""}`,
+          `command|${e.tag}|${role}|${name}|${shown3}|${primaryLang(ownLang(langSource(e) ?? e))}${marked2}`
         )
       ];
     })
@@ -54659,11 +54819,6 @@ import { fileURLToPath as fileURLToPath2 } from "url";
 var HTTP = /^https?:\/\//i;
 var LOOPBACK = /^(?:localhost|127(?:\.\d+){3}|\[::1\])$/i;
 var short = (s2) => createHash3("sha256").update(s2).digest("hex").slice(0, 8);
-var ROUTE = /^#!?\//;
-function pageAddress(url) {
-  const at = url.indexOf("#");
-  return at < 0 || ROUTE.test(url.slice(at)) ? url : url.slice(0, at);
-}
 function differByFragment(a2, b) {
   if (!a2 || !b) return false;
   const [[there, one2], [here, other]] = [a2.split(/#(.*)/s), b.split(/#(.*)/s)];
@@ -54680,8 +54835,7 @@ function addressOf(url, root) {
   if (HTTP.test(url)) {
     try {
       const u2 = new URL(url);
-      const hash = ROUTE.test(u2.hash) ? u2.hash : "";
-      return { route: u2.pathname.replace(/\/+$/, "") + u2.search + hash, site: u2.host.replace(/^www\./, ""), local: LOOPBACK.test(u2.hostname) };
+      return { route: u2.pathname.replace(/\/+$/, "") + u2.search + routeOf(u2.hash), site: u2.host.replace(/^www\./, ""), local: LOOPBACK.test(u2.hostname) };
     } catch {
       return { route: url, site: "", local: false };
     }
@@ -55939,7 +56093,7 @@ function readPdf(bytes) {
     const cv = nameOf(doc.get(catalog.get("Version")));
     if (cv && /^\d\.\d$/.test(cv) && cv > version) version = cv;
     const markInfo = doc.dict(catalog.get("MarkInfo"));
-    const marked = doc.get(markInfo?.get("Marked")) === true;
+    const marked2 = doc.get(markInfo?.get("Marked")) === true;
     const structRoot = doc.dict(catalog.get("StructTreeRoot"));
     const lang = pdfText(doc.get(catalog.get("Lang")))?.trim() || void 0;
     const prefs = doc.dict(catalog.get("ViewerPreferences"));
@@ -55957,9 +56111,9 @@ function readPdf(bytes) {
       readable: true,
       version,
       pages: Math.max(pages.length, num(doc.dict(catalog.get("Pages"))?.get("Count")) ?? 0),
-      marked,
+      marked: marked2,
       structTree: !!structRoot,
-      tagged: marked && !!structRoot,
+      tagged: marked2 && !!structRoot,
       ...lang ? { lang } : {},
       ...title ? { title, titleSource } : {},
       displayDocTitle,
@@ -58398,8 +58552,8 @@ function siteWideTest(rec) {
 var isWithdrawnOn = (about, page) => about.some((r2) => r2.page === void 0 || r2.page === page);
 function releasedRefs(lost, kept) {
   const ref = (f2) => `${f2.file}:${f2.line}`;
-  const still = new Set(kept.map(ref));
-  return new Set(lost.map(ref).filter((x2) => !still.has(x2)));
+  const still2 = new Set(kept.map(ref));
+  return new Set(lost.map(ref).filter((x2) => !still2.has(x2)));
 }
 function pageFailures(pages, keyOf) {
   const found = Object.values(pages ?? {}).flatMap((p2) => p2.status === "NC" ? p2.findings ?? [] : []);
@@ -60948,7 +61102,7 @@ function pagesReportMarker(standard) {
 function isPagesReport(md) {
   return md.slice(0, 400).includes(`<!-- ${PAGES_REPORT_MARKER}`);
 }
-var MARK = { C: "C", NC: "NC", NA: "\u2014", manual: "?" };
+var MARK2 = { C: "C", NC: "NC", NA: "\u2014", manual: "?" };
 var L5 = {
   fr: {
     docTitle: "Rapport d'accessibilit\xE9 page par page",
@@ -61166,7 +61320,7 @@ function renderPageReport(result, page, opts = {}) {
       group = row3.group;
       out.push(withTests ? `| **${group}** | | |` : `| **${group}** | |`);
     }
-    const mark = `${MARK[shownStatus(row3)]}${ruledMark(row3.decidedBy, row3.status, row3.human)}`;
+    const mark = `${MARK2[shownStatus(row3)]}${ruledMark(row3.decidedBy, row3.status, row3.human)}`;
     if (withTests) out.push(`| ${row3.label} | ${row3.tests.map((t4) => `\`${t4}\``).join(" ")} | ${mark} |`);
     else out.push(`| ${row3.label} | ${mark} |`);
   }
@@ -61743,7 +61897,7 @@ function selectAffected(input) {
   const graph = input.graph ?? buildAffectedGraph(root);
   const keyOf = new Map([...graph.known].map((k) => [toRel(k), k]));
   const next = input.next ?? isNextProject(root);
-  const routeOf = (rel) => next ? routeOfFile(rel) : null;
+  const routeOf2 = (rel) => next ? routeOfFile(rel) : null;
   const known = /* @__PURE__ */ new Map();
   for (const s2 of input.sample ?? []) known.set(routePath(s2.url), { url: s2.url, sampleId: s2.id });
   for (const r2 of input.inventory?.routes ?? []) if (!known.has(routePath(r2.url))) known.set(routePath(r2.url), { url: r2.url });
@@ -61753,7 +61907,7 @@ function selectAffected(input) {
       const k = posix3.normalize(toPosix2(src)).replace(/^\.\//, "");
       sourceOf4.set(k, [...sourceOf4.get(k) ?? [], s2]);
     }
-  const pageFiles = [...graph.known].map(toRel).filter((f2) => routeOf(f2)?.kind === "page");
+  const pageFiles = [...graph.known].map(toRel).filter((f2) => routeOf2(f2)?.kind === "page");
   const routes = /* @__PURE__ */ new Map();
   const unresolved = /* @__PURE__ */ new Map();
   const add2 = (path, entry2, kind, file, sampleId) => {
@@ -61782,18 +61936,18 @@ function selectAffected(input) {
   const unmapped = [];
   for (const file of changed) {
     const key2 = keyOf.get(file);
-    const reached = key2 ? [...reverseClosure(graph, key2, (k) => routeOf(toRel(k)) !== null)].map(toRel) : existsSync16(join17(root, file)) ? [file] : [];
+    const reached = key2 ? [...reverseClosure(graph, key2, (k) => routeOf2(toRel(k)) !== null)].map(toRel) : existsSync16(join17(root, file)) ? [file] : [];
     let hit = false;
     for (const f2 of reached) {
       for (const s2 of sourceOf4.get(f2) ?? []) {
         add2(routePath(s2.url), f2, "sample", file, s2.id);
         hit = true;
       }
-      const route = routeOf(f2);
+      const route = routeOf2(f2);
       if (!route) continue;
       hit = true;
       if (route.kind === "page") addPattern(route.pattern, f2, f2, "page", file);
-      else for (const pf of pageFiles.filter((p2) => p2.startsWith(`${route.dir}/`))) addPattern(routeOf(pf).pattern, pf, f2, "layout", file);
+      else for (const pf of pageFiles.filter((p2) => p2.startsWith(`${route.dir}/`))) addPattern(routeOf2(pf).pattern, pf, f2, "layout", file);
     }
     if (!hit && MARKUP_EXT.test(file) && !isTestArtifact(file) && existsSync16(join17(root, file))) unmapped.push(file);
   }
@@ -65180,7 +65334,7 @@ function derivePages(result, pages) {
   }
   return out;
 }
-var MARK2 = { C: "C", NC: "NC", NA: "\u2014", manual: "?" };
+var MARK3 = { C: "C", NC: "NC", NA: "\u2014", manual: "?" };
 var L9 = {
   fr: {
     title: "Grille par page",
@@ -65370,7 +65524,7 @@ function pageView(result, page) {
 function pageGridModel(result, derived, standard, lang) {
   const status = /* @__PURE__ */ new Map();
   const human = /* @__PURE__ */ new Set();
-  const marked = /* @__PURE__ */ new Set();
+  const marked2 = /* @__PURE__ */ new Set();
   const inapplicable = /* @__PURE__ */ new Set();
   const put = (rowId, pageId, s2) => {
     const m3 = status.get(rowId) ?? /* @__PURE__ */ new Map();
@@ -65383,22 +65537,22 @@ function pageGridModel(result, derived, standard, lang) {
       for (const c of p2.criteria) {
         put(c.id, p2.id, c.status);
         if (c.decidedBy === "human") human.add(`${c.id}|${p2.id}`);
-        if (ruledMark(c.decidedBy, c.status) === "\u2020") marked.add(`${c.id}|${p2.id}`);
+        if (ruledMark(c.decidedBy, c.status) === "\u2020") marked2.add(`${c.id}|${p2.id}`);
         if (c.inapplicable) inapplicable.add(`${c.id}|${p2.id}`);
       }
-    return { rows: rows2, status, human, marked, inapplicable };
+    return { rows: rows2, status, human, marked: marked2, inapplicable };
   }
   const pack = loadPack(standard);
   const rows = pack.criteria.map((pc) => ({ id: pc.id, label: pc.id, group: `${pc.theme}. ${themeName(pack, pc.theme, lang) ?? ""}`.trim() }));
   for (const p2 of derived) {
     for (const pc of finalVerdicts(pageView(result, p2), standard, p2.id)) {
       put(pc.id, p2.id, pc.status);
-      if (ruledMark(pc.decidedBy, pc.status, pc.human) === "\u2020") marked.add(`${pc.id}|${p2.id}`);
+      if (ruledMark(pc.decidedBy, pc.status, pc.human) === "\u2020") marked2.add(`${pc.id}|${p2.id}`);
       if (humanAnswers(pc)) human.add(`${pc.id}|${p2.id}`);
       if (pc.inapplicable) inapplicable.add(`${pc.id}|${p2.id}`);
     }
   }
-  return { rows, status, human, marked, inapplicable };
+  return { rows, status, human, marked: marked2, inapplicable };
 }
 function renderRedirected(redirected, lang = "en") {
   const fr2 = lang === "fr";
@@ -65438,7 +65592,7 @@ function renderPageGrid(result, pages, standard = CORE2, lang = "en") {
   out.push(`> ${conformityNotice(conformity, lang)}`, "");
   const head = [s2.criterion, ...derived.map((p2) => mdName(pageColumnLabel(p2, origin, lang)))];
   out.push(`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`);
-  const { rows, status, human, marked, inapplicable } = pageGridModel(result, derived, standard, lang);
+  const { rows, status, human, marked: marked2, inapplicable } = pageGridModel(result, derived, standard, lang);
   const standing = (p2) => {
     const t3 = gridTally(rows, status, p2.id, inapplicable);
     if (!rated || !rows.every((row3) => human.has(`${row3.id}|${p2.id}`)) || t3.manual) return pageCounts(t3, lang);
@@ -65456,9 +65610,9 @@ function renderPageGrid(result, pages, standard = CORE2, lang = "en") {
     }
     const cells = derived.map((p2) => {
       const st = status.get(row3.id)?.get(p2.id) ?? "manual";
-      const mark = marked.has(`${row3.id}|${p2.id}`) ? "\u2020" : "";
+      const mark = marked2.has(`${row3.id}|${p2.id}`) ? "\u2020" : "";
       if (mark) humanRuled = true;
-      return `${MARK2[shownStatus({ status: st, inapplicable: inapplicable.has(`${row3.id}|${p2.id}`) })]}${mark}`;
+      return `${MARK3[shownStatus({ status: st, inapplicable: inapplicable.has(`${row3.id}|${p2.id}`) })]}${mark}`;
     });
     out.push(`| ${row3.label} | ${cells.join(" | ")} |`);
   }
@@ -65712,7 +65866,7 @@ var overall = (entries) => {
 };
 function snapshotIds(root) {
   try {
-    return readdirSync4(join19(root, PAGES_DIR), { withFileTypes: true }).filter((d2) => d2.isDirectory()).map((d2) => d2.name).sort();
+    return readdirSync4(join19(root, PAGES_DIR), { withFileTypes: true }).filter((d2) => d2.isDirectory() && holdsSnapshot(join19(root, PAGES_DIR, d2.name))).map((d2) => d2.name).sort();
   } catch {
     return [];
   }
@@ -71009,12 +71163,12 @@ function renderAppMap(r2, standard, rows, lang) {
   const rendered = units.filter((u2) => u2.status === "rendered");
   const stateOf = /* @__PURE__ */ new Map();
   for (const j of journeys) for (const st of j.steps) if (st.page) stateOf.set(st.page, s2.state(mdName(j.name), st.n, mdName(st.label)));
-  const routeOf = new Map(routes.filter((x2) => x2.page).map((x2) => [x2.page, x2]));
+  const routeOf2 = new Map(routes.filter((x2) => x2.page).map((x2) => [x2.page, x2]));
   const coverage = r2.scope.pageCoverage ?? {};
   const out = [`## ${s2.title}`, "", s2.intro(routes.length, pages.length, journeys.length, stateOf.size, rendered.length), ""];
   out.push(`### ${s2.pagesTitle}`, "", s2.pagesHead, "|---|---|---|---|---|");
   for (const p2 of pages) {
-    const route = routeOf.get(p2.id);
+    const route = routeOf2.get(p2.id);
     const origin = stateOf.get(p2.id) ?? (route ? route.sample ? s2.sample : s2.outOfSample : s2.declared);
     const cov = coverage[p2.id];
     const by = p2.basis === "attributed" ? s2.sourceOnly : p2.basis === "not-audited" ? s2.notAudited : `${stateOf.has(p2.id) ? s2.browserJourney : route?.observed === "captured" ? s2.browserE2E : s2.browserScan}${p2.basis === "loading" ? ` (${s2.loading})` : ""}`;
@@ -74874,8 +75028,8 @@ function mergeDynamic(audit, dynamic, lang = "en") {
     const byId3 = new Map((merged.scope.redirected ?? []).map((r2) => [r2.id, r2]));
     for (const r2 of dynamic.redirected) byId3.set(r2.id, r2);
     const scannedIds = new Set((merged.scope.sample?.pages ?? []).map((p2) => p2.id));
-    const still = [...byId3.values()].filter((r2) => !scannedIds.has(r2.id));
-    if (still.length) merged.scope.redirected = still;
+    const still2 = [...byId3.values()].filter((r2) => !scannedIds.has(r2.id));
+    if (still2.length) merged.scope.redirected = still2;
     else delete merged.scope.redirected;
   }
   if (dynamic.testedScs?.length) {
@@ -75100,34 +75254,6 @@ function mergeSnapshotAudit(base, snap) {
   recomputeTallies2(merged);
   return merged;
 }
-
-// src/same-page.ts
-var MARK3 = "window.__u11yRecorded";
-var IDENTITY = `(() => {
-  const said = (t) => String(t || '').replace(/\\d+/g, '').replace(/\\s+/g, ' ').trim();
-  const path = (p) => p.replace(/\\/+$/, '');
-  const routed = /^#!?\\//.test(location.hash);
-  return {
-    path: path(location.pathname),
-    route: routed ? path(location.hash.replace(/^#!?/, '').split('?')[0]) : '',
-    rest: location.search + location.hash,
-    title: said(document.title),
-    headings: Array.from(document.querySelectorAll('h1')).map((h) => said(h.textContent)).filter(Boolean),
-  };
-})()`;
-var MARK_PAGE = `(() => { ${MARK3} = ${IDENTITY}; return true; })()`;
-var SAME_PAGE = `(() => {
-  const was = ${MARK3};
-  if (!was) return false;
-  const now = ${IDENTITY};
-  if (was.path !== now.path || was.route !== now.route) return false;
-  if (was.rest === now.rest) return true;
-  return was.headings.length ? now.headings.includes(was.headings[0]) : was.title === now.title;
-})()`;
-var SAME_DOCUMENT = `!!${MARK3}`;
-var says = async (page, script) => await page.evaluate(script).catch(() => false) === true;
-var samePage = (page) => says(page, SAME_PAGE);
-var sameDocument = (page) => says(page, SAME_DOCUMENT);
 
 // src/held-writes.ts
 var HOLD_FLAG = "window.__u11yHold";
@@ -83221,7 +83347,7 @@ ${xs.map(line2).join("\n")}` : t3.none;
 }
 
 // src/journey-run.ts
-import { existsSync as existsSync44, readdirSync as readdirSync10, readFileSync as readFileSync36, rmSync as rmSync8 } from "fs";
+import { existsSync as existsSync44, readdirSync as readdirSync10, readFileSync as readFileSync36 } from "fs";
 import { join as join46, resolve as resolve23 } from "path";
 var JOURNEY_ENGINE = "axe-core@playwright (journey)";
 var DEFAULT_TIMEOUT = 5e3;
@@ -83234,12 +83360,12 @@ var ANSWER_MS = 3e3;
 var QUIET_MS = 300;
 var MAX_MESSAGES = 12;
 var FOCUS_BINDING = "__u11yFocused";
-var JOURNEY_LIB = `(() => { ${PRELUDE}
+var JOURNEY_LIB = `(() => { ${PRELUDE} ${FORM_SHAPE}
   if (window.__u11yJ) return true;
   const inConsent = (() => { ${CONSENT_MATCH} return (e) => { for (const n of __climb(e, __parent)) if (match(n.id || '', classesOf(n))) return true; return false; }; })();
   const ids = new WeakMap(); const byKey = new Map(); let next = 1;
   const key = (e) => { if (!e || e.nodeType !== 1) return 0; let k = ids.get(e); if (!k) { k = next++; ids.set(e, k); byKey.set(k, e); } return k; };
-  const deep = () => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; };
+  const deep = __active;
   const isBody = (a) => !a || a === document.body || a === document.documentElement;
   const squash = (t) => String(t || '').replace(/\\s+/g, ' ').trim();
   const nameOf = (e) => {
@@ -83452,7 +83578,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
   // shows as a field is left is then on the page before the journey leaves it. 'told' holds what a step
   // recorded of each field, so that the first step to leave it still answers for its error.
   const onLeave = (ev) => { const e = ev.composedPath()[0]; if (e && e.nodeType === 1) S.left.add(e); };
-  const hasLeft = (e) => !within(e, deep()) && Array.from(S.left).some((x) => within(e, x) || (x.type === 'radio' && e.type === 'radio' && x.name === e.name && x.form === e.form));
+  const hasLeft = (e) => !within(e, deep()) && Array.from(S.left).some((x) => within(e, x) || (e.type === 'radio' && __grouped(x, e)));
   const tell = (form) => { for (const x of form.fields) if (!x.kept) S.told.set(x.selector, refusal(x)); return form; };
   // On the page only while the focus is being followed: the behaviour digest reads every listener.
   const follow = (on) => { for (const [type, fn] of [['focusin', onFocus], ['change', onChange]]) window[on ? 'addEventListener' : 'removeEventListener'](type, fn, true); };
@@ -83463,28 +83589,19 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
   const formOf = (e) => {
     if (!e || isBody(e) || inConsent(e)) return null;
     const f = e.form || e.closest(FORM);
-    if (f) return f.querySelector(ENTRY) ? f : null;
+    if (f) return entriesOf(f).length ? f : null;
     if (e.matches('a[href]:not([role=button])')) return null;
     // A form that no <form> holds: the nearest block with a field.
     for (let n = e.parentElement, i = 0; n && i < 6 && n !== document.body && n.tagName !== 'MAIN'; n = n.parentElement, i++) if (n.querySelector(ENTRY)) return n;
     return null;
   };
-  // A search says so, or asks for nothing else to be written. Asked of every control the form has, seen or
-  // not, wherever it stands: the fields a report speaks of (fieldsOf) leave some out, and what is left out
-  // is sent all the same. A component that is a field of the form holds nobody knows what: it is no search.
-  const elements = __native('HTMLFormElement', 'elements');
-  const PLAIN = 'button,select,fieldset,output,object,input[type=search],input[type=checkbox],input[type=radio],input[type=hidden],input[type=submit],input[type=button],input[type=reset],input[type=image]';
-  const WRITTEN = 'input,textarea,select,[role=textbox],[contenteditable]:not([contenteditable=false])';
-  const searches = (f) => {
-    if (f.closest('[role=search],search')) return true;
-    if (!f.matches(FORM)) return false;
-    const all = (f.tagName === 'FORM' ? Array.from(elements(f)) : []).concat(__roots(f).flatMap((tree) => Array.from(tree.querySelectorAll(WRITTEN))));
-    return (!!f.querySelector('[role=search]') || all.some((e) => e.matches('[type=search]'))) && all.every((e) => e.matches(PLAIN));
-  };
+  // The fields a form answers for: those it owns, then the components in it. A field that stands in it
+  // and names another form is not one of them (src/forms.ts).
+  const entriesOf = (f) => Array.from(new Set(__controls(f).concat(Array.from(f.querySelectorAll(ENTRY))))).filter((e) => e.matches(ENTRY) && (f.tagName !== 'FORM' || !e.form || e.form === f));
   const fieldsOf = (f) => {
     const groups = new Set();
-    return Array.from(new Set(Array.from(f.elements || []).concat(Array.from(f.querySelectorAll(ENTRY))))).filter((e) => {
-      if (!e.matches(ENTRY) || e.disabled || !(__vis(e) || (e.labels && Array.from(e.labels).some(__vis)))) return false;
+    return entriesOf(f).filter((e) => {
+      if (e.disabled || !(__vis(e) || (e.labels && Array.from(e.labels).some(__vis)))) return false;
       if (e.parentElement && e.parentElement.closest('[role=radiogroup],[role=combobox]')) return false;
       if (e.type !== 'radio' || !e.name) return true;
       if (groups.has(e.name)) return false;
@@ -83539,7 +83656,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
   };
   const CONSTRAINTS = ['valueMissing', 'typeMismatch', 'patternMismatch', 'tooShort', 'tooLong', 'rangeUnderflow', 'rangeOverflow', 'stepMismatch', 'badInput', 'customError'];
   const isEmpty = (e) => {
-    if (e.type === 'radio') return !(e.name ? Array.from(document.getElementsByName(e.name)).some((x) => x.checked && x.form === e.form) : e.checked);
+    if (e.type === 'radio') return !__group(e).some((x) => x.checked);
     if (e.type === 'checkbox') return !e.checked;
     if (e.matches('[role=checkbox],[role=switch]')) return e.getAttribute('aria-checked') !== 'true';
     if (e.matches('[role=radiogroup],[role=listbox]')) return !e.querySelector('[aria-checked=true],[aria-selected=true],:checked');
@@ -83646,8 +83763,8 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
       const t = S.target; const a = deep();
       if (!t || !t.matches(COMPOSITE)) return null;
       const native = t.matches('input[type=radio]');
-      const of = native ? t.form || document : t.closest('[role=radiogroup],[role=tablist],[role=listbox],[role=menu],[role=menubar]');
-      const member = !!(a && a !== t && of && of.contains(a) && (native ? a.matches('input[type=radio]') && t.name && a.name === t.name : a.matches(COMPOSITE)));
+      const of = native ? null : t.closest('[role=radiogroup],[role=tablist],[role=listbox],[role=menu],[role=menubar]');
+      const member = !!a && a !== t && (native ? __grouped(a, t) : !!of && of.contains(a) && a.matches(COMPOSITE));
       return { member: member, sure: native || t.matches('[role=radio],[role=tab]') };
     },
     // The dialogs open now; and where the focus is with regard to one of them.
@@ -83734,7 +83851,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
       window.addEventListener('focusout', onLeave, true);
       window.addEventListener('invalid', onInvalid, true);
       window.addEventListener('submit', onSubmit, true);
-      const was = { control: about(S.trigger), before: here(), posts: postsTo(S.trigger), form: S.form ? { at: S.formAt, page: rests.get(S.form).page, rest: Array.from(rests.get(S.form).again), entries: Array.from(S.entries).map((x) => [__sel(x[0]), x[1]]), search: searches(S.form) } : null };
+      const was = { control: about(S.trigger), before: here(), posts: postsTo(S.trigger), form: S.form ? { at: S.formAt, page: rests.get(S.form).page, rest: Array.from(rests.get(S.form).again), entries: Array.from(S.entries).map((x) => [__sel(x[0]), x[1]]), shape: __formShape(S.form) } : null };
       if (S.obs) S.obs.disconnect();
       S.seen = (m) => { for (const r of m) S.records.push(r); sample(m); };
       S.obs = new MutationObserver((m) => S.seen(m));
@@ -83743,7 +83860,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
     },
     // The form in the page a server sent back, with what it was when it was sent.
     landed(sent) {
-      const f = document.querySelector(sent.at); if (!f || !f.querySelector(ENTRY)) return null;
+      const f = document.querySelector(sent.at); if (!f || !entriesOf(f).length) return null;
       rests.set(f, { page: sent.page, fields: new Map(), again: new Map(sent.rest) });
       S.trigger = null; S.native = null; S.refused = null; S.submits = true;
       S.entries = new Map(sent.entries.map((x) => [document.querySelector(x[0]), x[1]]).filter((x) => x[0]));
@@ -83791,7 +83908,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
       window.removeEventListener('invalid', onInvalid, true);
       window.removeEventListener('submit', onSubmit, true);
       // A framework may have drawn the form again: it is the one at the same place.
-      if (S.form && !S.form.isConnected) { const n = S.formAt ? document.querySelector(S.formAt) : null; if (n && n.querySelector(ENTRY)) rests.set(n, rests.get(S.form)); S.form = n && rests.has(n) ? n : null; }
+      if (S.form && !S.form.isConnected) { const n = S.formAt ? document.querySelector(S.formAt) : null; if (n && entriesOf(n).length) rests.set(n, rests.get(S.form)); S.form = n && rests.has(n) ? n : null; }
       if (S.form) out.form = tell(formNow(S.form, errsNow.concat(Array.from(S.said.keys()).filter((e) => e.isConnected && rendered(e) && !e.querySelector(CONTROLS)))));
       S.left = new Set();
       S.dialogs = new Set(now);
@@ -83803,6 +83920,9 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
 })()`;
 var HAS_LIB = "!!window.__u11yJ";
 var COLLECT_MARKED2 = `(() => { const page = ${COLLECT_SNAPSHOT}; ${MARK_PAGE}; return page; })()`;
+var LEFT = moment("left");
+var ACTED2 = moment("acted");
+var STAYED = `[${LEFT.same}, ${ACTED2.same}]`;
 var MOVED_ON = "the page went on to another one once the control was left: what is on screen since is not the state recorded";
 var REPLACED3 = "another page replaced the one recorded while it was being measured";
 var CONTROL_SELECTOR = 'a[href],area[href],button,input,select,textarea,summary,[tabindex]:not([tabindex^="-"]),[contenteditable=""],[contenteditable="true"],[role=button],[role=link],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=tab],[role=checkbox],[role=radio],[role=switch],[role=option],[role=combobox]';
@@ -83834,13 +83954,22 @@ async function resolveTarget(page, step, timeout) {
   return { loc: loc.first() };
 }
 var active = async (page) => await page.evaluate("window.__u11yJ.active()");
-async function walk3(page, key2, max, leave) {
+async function walk3(page, key2, max, leave, total = 0) {
   const start = await active(page);
   const seq = [];
   const seen = /* @__PURE__ */ new Map();
   if (!start.body) seen.set(start.key, -1);
   let prev = start.key;
   let same3 = 0;
+  let back;
+  const round = (whole = false) => ({
+    reached: false,
+    seq: whole ? seq : seq.slice(0, back.at),
+    stuck: false,
+    cycleFrom: back.from,
+    exhausted: false,
+    left: false
+  });
   for (let i = 0; i < max; i++) {
     await page.keyboard.press(key2);
     const a2 = await active(page);
@@ -83855,10 +83984,17 @@ async function walk3(page, key2, max, leave) {
     prev = a2.key;
     if (!a2.body && !a2.frame) {
       const at = seen.get(a2.key);
-      if (at !== void 0) return { reached: false, seq, stuck: false, cycleFrom: at + 1, exhausted: false, left: false };
-      seen.set(a2.key, i);
+      if (at === void 0) {
+        back = void 0;
+        seen.set(a2.key, i);
+      } else {
+        back ??= { at: i + 1, from: at + 1, laps: 0 };
+        if (seq.slice(back.from).some((x2) => x2.body)) return round(true);
+        if (seen.size >= total || ++back.laps > seen.size) return round();
+      }
     }
   }
+  if (back) return round();
   return { reached: false, seq, stuck: false, cycleFrom: -1, exhausted: true, left: false };
 }
 async function reachInGroup(page, round) {
@@ -83898,7 +84034,7 @@ async function tabToTarget(page) {
   if (start.onTarget) return { kind: "focus", focus: [] };
   const { count: total, more } = await page.evaluate("window.__u11yJ.tabbables()");
   const max = Math.min(MAX_TABS, total * 2 + 10 + more);
-  const fwd = await walk3(page, "Tab", max);
+  const fwd = await walk3(page, "Tab", max, void 0, total);
   if (fwd.reached) return { kind: "focus", focus: labels(fwd.seq) };
   if (fwd.exhausted) return { kind: "bound", focus: labels(fwd.seq) };
   const arrows = await reachInGroup(page, fwd.seq.length);
@@ -84102,8 +84238,8 @@ async function capture(page, axe, lang, observe) {
   let probes = gone || movedOn ? noProbes(gone ? REPLACED3 : MOVED_ON) : await runLiveProbes(page, { lang, ...stress }).catch((e) => noProbes(`the live probes failed: ${firstLine3(e)}`));
   await page.evaluate("window.__u11yJ && window.__u11yJ.restore()").catch(() => {
   });
-  const still = new Set((await openDialogs(page)).map((d2) => d2.key));
-  const closed = opened.find((d2) => !still.has(d2.key));
+  const still2 = new Set((await openDialogs(page)).map((d2) => d2.key));
+  const closed = opened.find((d2) => !still2.has(d2.key));
   const left = gone || movedOn || !await samePage(page);
   if (left) {
     if (!movedOn) probes = { ...noProbes(REPLACED3), ...probes.unrestored ? { unrestored: probes.unrestored } : {} };
@@ -84143,14 +84279,23 @@ async function capture(page, axe, lang, observe) {
 var say = (id, params, lang) => resolveMessage({ message: "", msg: { id, params } }, lang);
 function clearJourneySnapshots(root, name) {
   const dir = join46(root, PAGES_DIR);
-  if (!existsSync44(dir)) return;
+  let cleared = 0;
+  if (!existsSync44(dir)) return { cleared };
   for (const id of readdirSync10(dir)) {
     try {
       const meta2 = JSON.parse(readFileSync36(join46(dir, id, "meta.json"), "utf8"));
-      if (meta2.runner === "journey" && meta2.journey?.name === name) rmSync8(join46(dir, id), { recursive: true, force: true });
+      if (meta2.runner !== "journey" || meta2.journey?.name !== name) continue;
     } catch {
+      continue;
+    }
+    try {
+      removeSnapshot(join46(dir, id));
+      cleared++;
+    } catch (e) {
+      return { cleared, stuck: `${id}: ${firstLine3(e)}` };
     }
   }
+  return { cleared };
 }
 var BROWSER_CLOSED = /Target (?:page, context or browser |page |context |browser )?(?:has been |is )?closed|Browser has been closed/i;
 function isBrowserClosedError(message) {
@@ -84236,15 +84381,20 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
     opts.onStep?.(journey.name, step);
     return record;
   };
-  clearJourneySnapshots(opts.root, journey.name);
+  const { cleared, stuck } = clearJourneySnapshots(opts.root, journey.name);
+  if (stuck) return fail(start, `a state of the previous replay could not be removed, and would stand for this one: ${stuck}`);
+  const unstarted = (why) => {
+    if (cleared) start.note = `the ${cleared} state(s) of the previous replay were removed: they are no longer those of this journey`;
+    return fail(start, why);
+  };
   const ids2 = pageIds(opts.root);
   const storageState = journey.storageState ? resolve23(opts.root, journey.storageState) : opts.storageState;
-  if (storageState && !existsSync44(storageState)) return fail(start, `storageState not found: ${storageState}`);
+  if (storageState && !existsSync44(storageState)) return unstarted(`storageState not found: ${storageState}`);
   let startUrl;
   try {
     startUrl = new URL(journey.startUrl, opts.baseUrl).href;
   } catch {
-    return fail(start, `startUrl "${journey.startUrl}" is not an absolute URL \u2014 pass --base-url <url> to resolve it`);
+    return unstarted(`startUrl "${journey.startUrl}" is not an absolute URL \u2014 pass --base-url <url> to resolve it`);
   }
   const context = await browser.newContext(storageState ? { storageState } : {});
   const page = await context.newPage();
@@ -84262,19 +84412,13 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
     ];
     for (const { def, rec } of steps) {
       const timeout = def.timeoutMs ?? DEFAULT_TIMEOUT;
-      const hits = {
-        keyboardTrap: [],
-        keyboardUnreachable: [],
-        dialogFocus: [],
-        errorUnassociated: [],
-        liveRegion: []
-      };
+      const hits = noHits();
       if (def.note) rec.note = def.note;
       if (def.action === "fill") typed.push(def.value);
       let dialogs = [];
       const contexts = [];
       let returned;
-      const observe = async (action, control, before, since, now, by, dialog, messages = [], form) => {
+      const observe = async (action, control, before2, since, now, by, dialog, messages = [], form) => {
         const win = leaving.opened[since.opened];
         const o = {
           journey: journey.name,
@@ -84284,7 +84428,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
           selector: control.selector,
           name: control.name,
           ...control.warning ? { warning: control.warning } : {},
-          before,
+          before: before2,
           after: now?.after ?? await arrival(page),
           ...now ? {} : { loaded: true },
           ...win ? { opened: String(win.url()) } : {},
@@ -84321,11 +84465,13 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
         await ensureLib(page);
       } else {
         await ensureLib(page);
+        await page.evaluate(LEFT.mark).catch(() => {
+        });
         const mark = () => ({ asked: leaving.asked, opened: leaving.opened.length });
-        const focused = async (since, any = false) => {
+        const focused = async (since, any2 = false) => {
           await react(page, leaving, since);
           if (await hasLib(page)) {
-            const seen2 = await page.evaluate(`window.__u11yJ.entered(${any})`).catch(() => null);
+            const seen2 = await page.evaluate(`window.__u11yJ.entered(${any2})`).catch(() => null);
             if (seen2) await observe("focus", seen2.control, seen2.before, since, seen2);
             return seen2?.moved === true;
           }
@@ -84422,7 +84568,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
             if (loc && await page.evaluate("window.__u11yJ.lost()").catch(() => false) === true) await aim();
             const was = await page.evaluate("window.__u11yJ.before()").catch(() => null);
             const sends2 = was && !was.control.consent && actionOf(def, was.control) === "activation";
-            const purpose = def.server ? void 0 : was?.form?.search ? "search" : was?.control.consent && def.consent ? "consent" : void 0;
+            const purpose = def.server ? void 0 : was?.form && isSearchForm(was.form.shape) ? "search" : was?.control.consent && def.consent ? "consent" : void 0;
             if (purpose) gate.admit({ for: purpose, ...was?.posts ? { form: was.posts } : {} });
             leaving.sent = void 0;
             gate.answerPages(true);
@@ -84453,7 +84599,8 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
               await page.waitForFunction(`!window.__u11yJ || window.__u11yJ.dialogs().length < ${wasOpen.length}`, void 0, { timeout: CLOSING_MS }).catch(() => {
               });
             if (await hasLib(page)) {
-              const obs = await page.evaluate(`window.__u11yJ.after(${tabbing || action === "focus"})`).catch(() => null);
+              const read2 = `(() => { const out = window.__u11yJ.after(${tabbing || action === "focus"}); ${ACTED2.mark}; return out; })()`;
+              const obs = await page.evaluate(read2).catch(() => null);
               if (obs) {
                 const form = obs.form ? {
                   ...obs.form,
@@ -84511,19 +84658,57 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
                   returned = { o: { ...rest, before: o.after, form }, html };
                 }
               }
+              await page.evaluate(ACTED2.mark).catch(() => {
+              });
             }
           }
           await page.evaluate("window.__u11yJ && window.__u11yJ.aim(null)").catch(() => {
           });
         }
       }
-      const loaded = contexts.some(({ o }) => o.loaded) ? contexts.splice(0) : [];
-      if (returned) contexts.push(returned);
       const cut = [];
+      const gone = {
+        contexts: contexts.some(({ o }) => o.loaded) ? contexts.splice(0) : [],
+        hits: noHits(),
+        dialogs: [],
+        cut: []
+      };
+      if (returned) contexts.push(returned);
+      const setApart2 = async () => {
+        const [began, acted] = await page.evaluate(STAYED).catch(() => void 0) ?? [false, false];
+        if (!began || !acted) for (const k of KEYBOARD_HITS) gone.hits[k].push(...hits[k].splice(0));
+        if (!acted) {
+          for (const k of ["errorUnassociated", "liveRegion"]) gone.hits[k].push(...hits[k].splice(0));
+          gone.contexts.push(...contexts.splice(0));
+        } else if (!began)
+          for (const { o, html } of contexts.splice(0)) {
+            if (!imposedChange(o)) contexts.push({ o, html });
+            else {
+              const { messages, form, ...left2 } = o;
+              gone.contexts.push({ o: left2, html });
+              const { moved: _moved, opened: _opened, ...here } = o;
+              if (messages || form) contexts.push({ o: { ...here, before: o.after }, html });
+            }
+          }
+        for (const { key: _key, html, trigger, own: _own, ...d2 } of acted ? [] : dialogs.splice(0)) {
+          const why = "another page came before Tab could go through it";
+          const o = {
+            journey: journey.name,
+            step: rec.n,
+            ...d2,
+            by: rec.label,
+            ...d2.event === "opened" ? { tab: { forward: [], backward: [], why } } : {}
+          };
+          if (o.tab) gone.cut.push({ sc: DIALOG_SC, why: `${d2.name}: ${why}` });
+          gone.dialogs.push(o);
+          if (!o.tab || o.modal !== "no") gone.hits.dialogFocus.push(...dialogHits(o, html, trigger, opts.lang));
+        }
+      };
       const seen = [];
       const guard = gate;
       const out = await capture(page, axe, opts.lang, async () => {
         await guard.arm();
+        if (def.action !== "goto") await setApart2();
         for (const { key: key2, html, trigger, own: _own, ...d2 } of dialogs) {
           const o = { journey: journey.name, step: rec.n, ...d2, by: rec.label, ...played && keyboard ? { pointer: true } : {} };
           if (d2.event === "opened") {
@@ -84553,7 +84738,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
           if (there || there === false && tree.whole) m3.exposed = there;
         }
       contexts.splice(0, contexts.length, ...contexts.map(({ o, html }) => ({ o: withoutEntries(o, clean), html: cleanMarkup(html, clean) })));
-      for (const list2 of Object.values(hits))
+      for (const list2 of [hits, gone.hits].flatMap((x2) => Object.values(x2)))
         for (const h3 of list2) {
           h3.detail = clean(h3.detail);
           h3.html = cleanMarkup(h3.html, clean);
@@ -84569,7 +84754,9 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
         } else if (rec !== record.steps.at(-1)) stopped ??= `${REPLACED3}: the next steps have nothing to start from`;
       }
       if (out.unrestored && rec !== record.steps.at(-1)) stopped ??= out.unrestored;
-      if (seen.length) out.dialogs = rec.dialogs = withoutEntries(seen, clean);
+      if (seen.length) out.dialogs = withoutEntries(seen, clean);
+      const before = withoutEntries(gone.dialogs, clean);
+      if (seen.length || before.length) rec.dialogs = [...before, ...out.dialogs ?? []];
       if (cut.length) out.skipped = [...out.skipped ?? [], ...cut];
       if (out.skipped) out.skipped = withoutEntries(out.skipped, clean);
       const trapped = new Set(hits.keyboardTrap.map((h3) => h3.selector));
@@ -84608,25 +84795,35 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
         rec.page = written2;
         result.snapshots.push(written2);
       }
-      const left = loaded.map(({ o, html }) => ({ o: withoutEntries(o, clean), html: cleanMarkup(html, clean) }));
-      if (left.length && last) {
-        addContexts(last.out, left, opts.lang);
-        const alone = addContexts({ url: last.out.url, violations: [], reflow: { horizontalScroll: false } }, left, opts.lang);
-        report2(alone, last.sample, last.write(last.out));
+      const left = gone.contexts.map(({ o, html }) => ({ o: withoutEntries(o, clean), html: cleanMarkup(html, clean) }));
+      if (last && (left.length || before.length || Object.values(gone.hits).some((list2) => list2.length))) {
+        const was = last.out;
+        const alone = addContexts({ url: was.url, violations: [], reflow: { horizontalScroll: false } }, left, opts.lang);
+        addContexts(was, left, opts.lang);
+        for (const k of Object.keys(gone.hits)) {
+          const known = (h3) => !!was[k]?.some((x2) => x2.selector === h3.selector && (KEYBOARD_HITS.includes(k) || x2.detail === h3.detail));
+          const fresh = gone.hits[k].filter((h3) => !known(h3));
+          if (fresh.length) was[k] = [...was[k] ?? [], ...alone[k] = fresh];
+        }
+        if (before.length) was.dialogs = [...was.dialogs ?? [], ...before];
+        if (gone.cut.length) was.skipped = [...was.skipped ?? [], ...withoutEntries(gone.cut, clean)];
+        if (was.keyboardTrap?.length) was.probed = was.probed?.filter((sc) => sc !== "2.1.2");
+        report2(alone, last.sample, last.write(was));
       }
       last = { out, write, sample };
       if (!result.scanned.includes(out.url)) result.scanned.push(out.url);
       const done = [...left, ...contexts].map(({ o }) => o);
       const changes = done.filter((o) => changedSomething(o) || o.messages || o.form || o.reveals);
       if (changes.length) rec.contexts = changes;
+      const any = (k) => hits[k].length + gone.hits[k].length > 0;
       const observed2 = [
-        ...hits.keyboardTrap.length ? ["keyboard-trap"] : [],
-        ...hits.keyboardUnreachable.length ? ["keyboard-unreachable"] : [],
-        ...hits.dialogFocus.length ? ["dialog-focus"] : [],
+        ...any("keyboardTrap") ? ["keyboard-trap"] : [],
+        ...any("keyboardUnreachable") ? ["keyboard-unreachable"] : [],
+        ...any("dialogFocus") ? ["dialog-focus"] : [],
         ...done.some((o) => o.action === "focus" && imposedChange(o)) ? ["context-on-focus"] : [],
         ...done.some((o) => o.action !== "focus" && imposedChange(o)) ? ["context-on-input"] : [],
-        ...hits.errorUnassociated.length ? ["error-unassociated"] : [],
-        ...hits.liveRegion.length ? ["live-region"] : []
+        ...any("errorUnassociated") ? ["error-unassociated"] : [],
+        ...any("liveRegion") ? ["live-region"] : []
       ];
       if (observed2.length) rec.observed = observed2;
       if (stopped) return fail(rec, stopped);
@@ -84665,6 +84862,8 @@ function exposedText(tree) {
   visit(tree);
   return { text: squeezed(names.join("")), whole: nodes < AX_MAX_NODES };
 }
+var noHits = () => ({ keyboardTrap: [], keyboardUnreachable: [], dialogFocus: [], errorUnassociated: [], liveRegion: [] });
+var KEYBOARD_HITS = ["keyboardTrap", "keyboardUnreachable"];
 function addContexts(out, seen, lang) {
   for (const { o, html } of seen) {
     out.contexts = [...out.contexts ?? [], o];
@@ -85971,7 +86170,7 @@ var M3 = {
 };
 
 // src/cli.ts
-var COMMANDS = [
+var COMMANDS2 = [
   "audit",
   "report",
   "prd",
@@ -85996,7 +86195,7 @@ var COMMANDS = [
   "serve"
 ];
 function isCommand3(s2) {
-  return !!s2 && COMMANDS.includes(s2);
+  return !!s2 && COMMANDS2.includes(s2);
 }
 var VALUE_FLAGS = /* @__PURE__ */ new Set([
   // `install --opencode --opencode-version 1|2`: the OpenCode major to wire for, instead of
@@ -87798,7 +87997,7 @@ async function cmdRenderEngine(p2, root, lang) {
     warn: (m3) => console.error(m3),
     onProgress: p2.flags.json ? void 0 : (done, total, id) => console.error(`ultra11y render: snapshot [${done}/${total}] ${id}`)
   }) : void 0;
-  if (!snapshots) rmSync9(join47(root, RENDER_SNAPSHOTS_DIR), { recursive: true, force: true });
+  if (!snapshots) rmSync8(join47(root, RENDER_SNAPSHOTS_DIR), { recursive: true, force: true });
   const snapshotLine = snapshotSummaryLine(snapshots, snapshotsOff, n.rendered, lang);
   if (snapshotLine && p2.flags.json) console.error(snapshotLine);
   const code2 = manifest.units.length > 0 && n.rendered === 0 ? 1 : 0;
@@ -90208,7 +90407,7 @@ if (isInvokedDirectly()) {
   );
 }
 export {
-  COMMANDS,
+  COMMANDS2 as COMMANDS,
   REMOVED_COMMANDS,
   REMOVED_FLAGS,
   REMOVED_FLAG_VALUES,

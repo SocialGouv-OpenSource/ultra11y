@@ -89,6 +89,39 @@ describe("the focus walk says whether it crossed the whole ring", () => {
   });
 });
 
+describe("a ring that comes back before its end", () => {
+  /** Tab goes round `ring` for ever, and `left` is what the page says Tab should still stop on. */
+  const round = (page: { keyboard: { press(k: string): Promise<void> }; evaluate(expr: string): Promise<unknown> }, left: (seen: string) => string[]) => ({
+    ...page,
+    evaluate: async (expr: string) => (expr.includes("const been") ? left(/new Set\((\[[^\]]*\])\)/.exec(expr)![1]!) : page.evaluate(expr)),
+  });
+  const LAPS = ["a", "b", "a", "b", "c", "a"];
+  const owed = (seen: string) => (seen.includes('"c"') ? [] : ["button#c"]);
+
+  it("is followed until the control it had missed, by both walks", async () => {
+    const focus = await probeFocusRing(round(focusPage(3, LAPS, false), owed));
+    expect(focus.visible.map((h) => h.selector)).toEqual(["#a", "#b", "#c"]);
+    expect(focus.complete).toBe(true);
+    expect((await probeKeyboardTrapRing(round(trapPage(3, LAPS), owed))).complete).toBe(true);
+  });
+
+  it("is INCOMPLETE when it never gets there, names the control, and does not spend the whole budget", async () => {
+    const ring = Array.from({ length: 400 }, (_, i) => "ab"[i % 2]!);
+    let presses = 0;
+    const page = round(focusPage(100, ring), owed);
+    const press = page.keyboard.press;
+    page.keyboard.press = async (k) => {
+      presses++;
+      await press(k);
+    };
+    for (const r of [await probeFocusRing(page), await probeKeyboardTrapRing(round(trapPage(100, ring), owed))]) {
+      expect(r.complete).toBe(false);
+      expect(r.why).toMatch(/never reached \(first: button#c\)/);
+    }
+    expect(presses).toBeLessThan(20);
+  });
+});
+
 describe("the keyboard-trap walk says the same thing", () => {
   it("is complete when focus leaves the page at the end of the ring", async () => {
     const r = await probeKeyboardTrapRing(trapPage(3, ["a", "b", "c", null]));

@@ -240,7 +240,8 @@ describe.skipIf(!bin)(`Codex (${bin ?? "not installed"}) — the real binary`, (
   });
   afterAll(async () => {
     await new Promise((r) => mock?.server.close(r));
-    for (const r of roots) rmSync(r, { recursive: true, force: true });
+    // The harness may still be writing there as it ends: try again for a few seconds.
+    for (const r of roots) rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
   it("installs the plugin from the checkout, blocks a commit once, lets the retry and `ls` through", async () => {

@@ -18,6 +18,7 @@
 // SUPPOSED, off words: that a text is an error, that it tells a format, that it gives an example.
 // NEVER CHARGED: a server that fails, a request that was held back, a scenario nobody ran. Each is said
 // to be missing, and the tests it would have answered stay open.
+import { controlsByForm, formOf, isEntry, isForm, isSearchForm, shapeIn } from "./forms.js";
 import { type El, ancestors, attr, descendants, textContent } from "./parse/html.js";
 import { messageKind } from "./status-messages.js";
 import type { ContextObservation, FormField, FormObservation, FormText } from "./types.js";
@@ -86,28 +87,45 @@ export function errorEvents(o: FormObservation): string[] {
 const TYPED = /^(?:email|url|number|date|month|week|time|datetime-local)$/i;
 const LIMITS = ["pattern", "minlength", "min", "max"];
 const MANDATORY = /\*|obligatoire|\brequis|\brequired\b|mandatory/i;
-const isSearch = (form: El): boolean =>
-  attr(form, "role") === "search" || [form, ...ancestors(form), ...descendants(form)].some((e) => e.tag === "search" || attr(e, "type") === "search");
 
 /** The forms that can refuse an entry, by what their markup and their words say: those an audit has to
- *  make fail once. A form that shows no sign of it is not listed, which proves nothing about it. */
-export const formsToFail = (elements: readonly El[]): El[] =>
-  elements
-    .filter((e) => e.tag === "form" || attr(e, "role") === "form")
-    .filter((form) => {
-      if (isSearch(form)) return false;
-      const inner = descendants(form);
-      const fields = inner.filter((e) => /^(?:input|select|textarea)$/.test(e.tag) && !/^(?:hidden|submit|button|reset|image)$/i.test(attr(e, "type") ?? ""));
-      return (
-        fields.some(
-          (e) =>
-            attr(e, "required") !== undefined ||
-            attr(e, "aria-required") === "true" ||
-            TYPED.test(attr(e, "type") ?? "") ||
-            LIMITS.some((a) => attr(e, a) !== undefined),
-        ) || inner.some((e) => /^(?:label|legend|p)$/.test(e.tag) && fields.length > 0 && MANDATORY.test(textContent(e)))
-      );
-    });
+ *  make fail once. A form that shows no sign of it is not listed, which proves nothing about it. A search
+ *  is not either (src/forms.ts). */
+export function formsToFail(elements: readonly El[]): El[] {
+  const byId = new Map<string, El>();
+  for (const e of elements) {
+    const id = attr(e, "id");
+    if (id && !byId.has(id)) byId.set(id, e);
+  }
+  const owned = controlsByForm(elements, { byId });
+  /** What a text is the label of. */
+  const labelled = (label: El): El | undefined => {
+    const id = attr(label, "for");
+    return id === undefined ? descendants(label).find((e) => /^(?:input|select|textarea)$/.test(e.tag)) : byId.get(id);
+  };
+  const texts = elements.filter((e) => /^(?:label|legend|p)$/.test(e.tag) && MANDATORY.test(textContent(e)));
+  return elements.filter(isForm).filter((form) => {
+    const own = owned.get(form) ?? [];
+    if (isSearchForm(shapeIn(form, own))) return false;
+    const fields = own.filter((e) => /^(?:input|select|textarea)$/.test(e.tag) && isEntry({ tag: e.tag, type: (attr(e, "type") ?? "").toLowerCase() }));
+    return (
+      fields.some(
+        (e) =>
+          attr(e, "required") !== undefined ||
+          attr(e, "aria-required") === "true" ||
+          TYPED.test(attr(e, "type") ?? "") ||
+          LIMITS.some((a) => attr(e, a) !== undefined),
+      ) ||
+      // The words about a field go with it, whatever form they stand in.
+      (fields.length > 0 &&
+        texts.some((t) => {
+          const field = t.tag === "label" ? labelled(t) : undefined;
+          const owner = field && formOf(field, { byId });
+          return owner ? owner === form : ancestors(t).includes(form);
+        }))
+    );
+  });
+}
 
 // ---- what was run, and what was not --------------------------------------------------------------
 
