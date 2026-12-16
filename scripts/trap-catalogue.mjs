@@ -34,7 +34,7 @@ export const CASE_STATES = {
 /** What scripts/record-rgaa-golden.mjs records of `cases/`, by the audit that reads it: its scope is
  *  `cases/<name>`. An addition is a unit of its own, so that nothing the others hand to a judge
  *  moves, nor what was answered to it (tests/fixtures/judgment-benchmark). */
-export const CASE_UNITS = { cases: ["page-1", "page-2", "page-3"], "cases-2": ["page-4", "page-5", "page-6", ...Object.keys(CASE_STATES)] };
+export const CASE_UNITS = { cases: ["page-1", "page-2", "page-3"], "cases-2": ["page-4", "page-5", "page-6", "page-10", "page-11", "page-12", ...Object.keys(CASE_STATES)] };
 /** The ones captured as they load, without a journey. */
 export const CASE_PAGES = Object.values(CASE_UNITS).flat().filter((name) => !CASE_STATES[name]);
 

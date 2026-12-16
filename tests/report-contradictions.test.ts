@@ -446,7 +446,7 @@ describe("check refuses a document that contradicts itself", () => {
           }
         }
     }
-  });
+  }, 30_000);
 
   it("tells two captures of one page apart, and refuses a sheet of no page of the audit", () => {
     const of = (id: string) => {

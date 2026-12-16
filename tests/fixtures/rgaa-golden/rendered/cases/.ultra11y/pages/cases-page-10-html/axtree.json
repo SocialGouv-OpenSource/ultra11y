@@ -1,0 +1,1 @@
+{"role":"RootWebArea","focusable":true,"children":[{"role":"main","i":7,"tag":"main","children":[{"role":"heading","name":"Rendre un livre","level":1,"i":8,"tag":"h1","children":[{"role":"StaticText","name":"Rendre un livre"}]},{"role":"paragraph","i":9,"tag":"p","children":[{"role":"StaticText","name":"La boîte de retour est ouverte jour et nuit."}]}]}]}

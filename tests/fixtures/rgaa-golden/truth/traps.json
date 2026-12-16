@@ -4014,6 +4014,659 @@
         }
       ],
       "missing": "A state in which « Étage » was pressed, and what the accessibility tree holds of the new drawing."
+    },
+    {
+      "id": "8.3-language-on-each-text",
+      "criterion": "8.3",
+      "test": "8.3.1",
+      "scopes": [
+        "cases/page-10"
+      ],
+      "subject": {
+        "selector": "h1[lang='de'], p[lang='de']",
+        "count": 2
+      },
+      "status": "C",
+      "reason": "<html> has no lang, and each of the two texts has its own: « donnée sur chaque élément de texte ou sur l’un des éléments parents » (8.3.1). Whether the code is the right one is 8.4's question.",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "8.3-text-left-without-language",
+      "tickets": [
+        "#274",
+        "#348"
+      ],
+      "noFix": "control: never an error on record. Neither 9.7.2 nor the engine before #348 makes this mistake on the recorded page. The case is the other side of 8.3-text-left-without-language.",
+      "forbids": [
+        {
+          "criterion": "8.3",
+          "status": "NC",
+          "why": "The second condition of the test is met: no text is left without a language."
+        }
+      ]
+    },
+    {
+      "id": "8.3-text-left-without-language",
+      "criterion": "8.3",
+      "test": "8.3.1",
+      "scopes": [
+        "cases/page-12"
+      ],
+      "subject": {
+        "selector": "#prolongation",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "<html> has no lang. The title and the heading have one, this paragraph and its parents have none: neither condition of 8.3.1 is met.",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "8.3-language-on-each-text",
+      "tickets": [
+        "#274",
+        "#348"
+      ],
+      "noFix": "held: never an error on record. 9.7.2 and the engine before #348 both report this defect on the recorded page.",
+      "forbids": [
+        {
+          "criterion": "8.3",
+          "status": "C",
+          "why": "A language on some texts is not « sur chaque élément de texte »."
+        },
+        {
+          "criterion": "8.7",
+          "status": "NC",
+          "why": "The paragraph is in the language of the rest of the page: no passage changes language."
+        }
+      ]
+    },
+    {
+      "id": "8.4-language-of-each-text-wrong",
+      "criterion": "8.4",
+      "test": "8.4.1",
+      "scopes": [
+        "cases/page-10"
+      ],
+      "subject": {
+        "selector": "h1[lang='de'], p[lang='de']",
+        "count": 2
+      },
+      "status": "NC",
+      "atLeast": 1,
+      "reason": "The default language may be « présente sur l’élément racine html ou sur chaque élément de la page concerné » (glossary, langue-par-defaut): here each text declares it. « de » is a valid code, and the texts are in French: « Le code de langue est pertinent » (8.4.1) is not met.",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "8.4-three-letter-code",
+      "tickets": [
+        "#274",
+        "#348"
+      ],
+      "fix": {
+        "by": "#348",
+        "test": {
+          "file": "tests/verdict-populations.test.ts",
+          "name": "hands the codes of the texts to the judge when the root has none"
+        }
+      },
+      "forbids": [
+        {
+          "criterion": "8.4",
+          "status": "NA",
+          "why": "The page has a default language, declared text by text: 8.3 holds on it."
+        },
+        {
+          "criterion": "8.4",
+          "status": "C",
+          "why": "The code exists, and it is not the language of the texts."
+        }
+      ]
+    },
+    {
+      "id": "8.4-no-default-language",
+      "criterion": "8.4",
+      "test": "8.4.1",
+      "scopes": [
+        "cases/page-12"
+      ],
+      "subject": {
+        "selector": "html:not([lang])",
+        "count": 1
+      },
+      "status": "NA",
+      "reason": "8.4.1 is about « chaque page web ayant une langue par défaut ». A text is left without any: the page has none, and the defect is 8.3's.",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "8.4-language-of-each-text-wrong",
+      "tickets": [
+        "#274",
+        "#348"
+      ],
+      "noFix": "control: never an error on record. Neither 9.7.2 nor the engine before #348 makes this mistake on the recorded page. The case is the other side of 8.4-language-of-each-text-wrong.",
+      "forbids": [
+        {
+          "criterion": "8.4",
+          "status": "NC",
+          "why": "The missing language would be charged a second time."
+        }
+      ],
+      "alone": true
+    },
+    {
+      "id": "8.4-three-letter-code",
+      "criterion": "8.4",
+      "test": "8.4.1",
+      "scopes": [
+        "cases/page-11"
+      ],
+      "subject": {
+        "selector": "html[lang='fra']",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "« fra » is the code of French in ISO 639-2, and the page is in French. The method of 8.4.1 takes a code « conforme à la norme ISO 639-1 ou ISO 639-2 et suivantes », and the glossary (code-de-langue) a « code de 2 caractères (ISO 639-1) ou 3 caractères (ISO 639-2 et suivants) ».",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "8.4-language-of-each-text-wrong",
+      "tickets": [
+        "#274",
+        "#348"
+      ],
+      "fix": {
+        "by": "#348",
+        "test": {
+          "file": "tests/verdict-populations.test.ts",
+          "name": "never charges %s, a code of ISO 639-2, and hands it to the judge"
+        }
+      },
+      "forbids": [
+        {
+          "criterion": "8.4",
+          "status": "NC",
+          "why": "That BCP 47 prefers « fr » is a question for WCAG 3.1.1, not for this test."
+        }
+      ]
+    },
+    {
+      "id": "8.5-title-of-a-template",
+      "criterion": "8.5",
+      "test": "8.5.1",
+      "scopes": [
+        "cases/page-10"
+      ],
+      "subject": {
+        "selector": "head",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The only <title> is in a <template>, whose content is inert and belongs to another document: the page shows none. « Chaque page web a-t-elle un titre de page (balise <title>) ? » (8.5.1): it has none.",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "8.5-title-beside-an-empty-template",
+      "tickets": [
+        "#274",
+        "#348"
+      ],
+      "fix": {
+        "by": "#348",
+        "test": {
+          "file": "tests/verdict-populations.test.ts",
+          "name": "is not the one of an inert template"
+        }
+      },
+      "forbids": [
+        {
+          "criterion": "8.5",
+          "status": "C",
+          "why": "« Prototype » is the title of nothing the browser displays."
+        },
+        {
+          "criterion": "8.6",
+          "status": "NC",
+          "why": "8.6.1 is about a page that has a title."
+        }
+      ]
+    },
+    {
+      "id": "8.5-title-beside-an-empty-template",
+      "criterion": "8.5",
+      "test": "8.5.1",
+      "scopes": [
+        "cases/page-11"
+      ],
+      "subject": {
+        "selector": "head > title",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "The document has its own <title>, « Réserver un livre — Bibliothèque des Ormes ». The empty one that comes first is inside a <template>: it is not the title of the page.",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "8.5-title-of-a-template",
+      "tickets": [
+        "#274",
+        "#348"
+      ],
+      "fix": {
+        "by": "#348",
+        "test": {
+          "file": "tests/verdict-populations.test.ts",
+          "name": "is not hidden by an empty one in a template, and the judge reads that one alone"
+        }
+      },
+      "forbids": [
+        {
+          "criterion": "8.5",
+          "status": "NC",
+          "why": "The title that is empty is not the one of the page."
+        }
+      ]
+    },
+    {
+      "id": "9.3-menu-without-list",
+      "criterion": "9.3",
+      "test": "9.3.1",
+      "scopes": [
+        "cases/page-11"
+      ],
+      "subject": {
+        "selector": "#rubriques",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "Three links follow one another, one per line, with the same form and the same purpose: the glossary (listes, note 3) calls it a list « sans avoir directement de marqueur visuel de liste […], par exemple un menu de navigation ». 9.3.1 asks for <ul> and <li>, or for role=\"list\" and role=\"listitem\": there is neither.",
+      "evidence": [
+        "dom.html",
+        "boxes.json"
+      ],
+      "counter": "9.3-menu-in-a-list",
+      "tickets": [
+        "#274",
+        "#348"
+      ],
+      "fix": {
+        "by": "#348",
+        "test": {
+          "file": "tests/verdict-populations.test.ts",
+          "name": "leaves a menu without list markup to the judge, with the menu in hand"
+        }
+      },
+      "forbids": [
+        {
+          "criterion": "9.3",
+          "status": "C",
+          "why": "The lists that are marked up say nothing of this one."
+        },
+        {
+          "criterion": "9.3",
+          "status": "NA",
+          "why": "No list markup is the defect, not the absence of a list."
+        }
+      ]
+    },
+    {
+      "id": "9.3-menu-in-a-list",
+      "criterion": "9.3",
+      "test": "9.3.1",
+      "scopes": [
+        "cases/page-11"
+      ],
+      "subject": {
+        "selector": "#menu ul",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "The links of the main menu are the <li> of a <ul>: « La liste utilise les balises HTML <ul> et <li> » (9.3.1).",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "9.3-menu-without-list",
+      "tickets": [
+        "#274",
+        "#348"
+      ],
+      "noFix": "control: never an error on record. Neither 9.7.2 nor the engine before #348 makes this mistake on the recorded page. The case is the other side of 9.3-menu-without-list.",
+      "forbids": [
+        {
+          "criterion": "9.3",
+          "status": "NC",
+          "why": "The defect is on the other menu."
+        }
+      ]
+    },
+    {
+      "id": "9.3-links-of-a-sentence",
+      "criterion": "9.3",
+      "test": "9.3.1",
+      "scopes": [
+        "cases/page-11"
+      ],
+      "subject": {
+        "selector": "#voir",
+        "count": 1
+      },
+      "status": "NA",
+      "reason": "Three links in one sentence. The glossary (listes) sets them aside: « toutes les listes ne nécessitent pas obligatoirement une structure de liste, par exemple une série de termes séparés par une virgule ».",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "9.3-menu-without-list",
+      "tickets": [
+        "#274",
+        "#348"
+      ],
+      "noFix": "control: never an error on record. Neither 9.7.2 nor the engine before #348 makes this mistake on the recorded page. The case is the other side of 9.3-menu-without-list.",
+      "forbids": [
+        {
+          "criterion": "9.3",
+          "status": "NC",
+          "why": "Nothing groups these links visually as a list: they are read in their sentence."
+        }
+      ]
+    },
+    {
+      "id": "11.5-labels-that-carry-the-question",
+      "criterion": "11.5",
+      "test": "11.5.1",
+      "scopes": [
+        "cases/page-11"
+      ],
+      "subject": {
+        "selector": "#remise input",
+        "count": 2
+      },
+      "status": "C",
+      "reason": "« Mode de remise au guichet » and « Mode de remise à domicile » each say what is being chosen. 11.5.1 asks for a group « si nécessaire », and the glossary (champs-de-meme-nature) says when: « lorsque les intitulés de label ne sont pas suffisants pour informer l’utilisateur que les champs font partie d’un regroupement ». They are sufficient.",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "11.5-labels-that-say-nothing-of-the-question",
+      "tickets": [
+        "#274",
+        "#348"
+      ],
+      "fix": {
+        "by": "#348",
+        "test": {
+          "file": "tests/verdict-populations.test.ts",
+          "name": "hands the question of the sufficient labels to the judge"
+        }
+      },
+      "forbids": [
+        {
+          "criterion": "11.5",
+          "status": "NC",
+          "why": "The group is not necessary: the labels say it."
+        }
+      ]
+    },
+    {
+      "id": "11.5-labels-that-say-nothing-of-the-question",
+      "criterion": "11.5",
+      "test": "11.5.1",
+      "scopes": [
+        "cases/page-11"
+      ],
+      "subject": {
+        "selector": "#format input",
+        "count": 2
+      },
+      "status": "NC",
+      "atLeast": 1,
+      "reason": "« Poche » and « Grand » do not say of what. The word that does, « Format », is in a paragraph that nothing ties to the fields, and there is no <fieldset>, role=\"group\" nor role=\"radiogroup\" around them.",
+      "evidence": [
+        "dom.html"
+      ],
+      "counter": "11.5-labels-that-carry-the-question",
+      "tickets": [
+        "#274",
+        "#348"
+      ],
+      "noFix": "held: never an error on record. 9.7.2 and the engine before #348 both report this defect on the recorded page.",
+      "forbids": [
+        {
+          "criterion": "11.5",
+          "status": "C",
+          "why": "Labels that are not sufficient make the group necessary."
+        },
+        {
+          "criterion": "11.6",
+          "status": "NC",
+          "why": "There is no group to give a legend to."
+        }
+      ]
+    },
+    {
+      "id": "11.6-fields-that-name-their-group",
+      "criterion": "11.6",
+      "test": "11.6.1",
+      "scopes": [
+        "cases/page-11"
+      ],
+      "subject": {
+        "selector": "#duree",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "The <fieldset> has no <legend>, and the method of 11.6.1 goes on (step 3): « Sinon, pour chacun des champs de même nature, vérifier la présence : […] Soit d’un attribut aria-label permettant de déterminer l’appartenance du champ au groupement de champ ». Both fields have one that starts with « Durée du prêt ».",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ],
+      "counter": "11.6-one-field-that-names-its-group",
+      "tickets": [
+        "#274",
+        "#348"
+      ],
+      "fix": {
+        "by": "#348",
+        "test": {
+          "file": "tests/verdict-populations.test.ts",
+          "name": "hands a fieldset without legend to the judge when every field has one of the four attributes of the method"
+        }
+      },
+      "forbids": [
+        {
+          "criterion": "11.6",
+          "status": "NC",
+          "why": "The method accepts the attribute on each field in place of the legend."
+        },
+        {
+          "criterion": "11.5",
+          "status": "NC",
+          "why": "The fields are in a <fieldset>."
+        }
+      ]
+    },
+    {
+      "id": "11.6-one-field-that-names-its-group",
+      "criterion": "11.6",
+      "test": "11.6.1",
+      "scopes": [
+        "cases/page-11"
+      ],
+      "subject": {
+        "selector": "#avis",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "No <legend>, and only the first field says the group in its aria-label. The second has « Par courrier » and none of the four attributes: the method of 11.6.1 asks for one on « chacun des champs de même nature ».",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ],
+      "counter": "11.6-fields-that-name-their-group",
+      "tickets": [
+        "#274",
+        "#348"
+      ],
+      "noFix": "held: never an error on record. 9.7.2 and the engine before #348 both report this defect on the recorded page.",
+      "forbids": [
+        {
+          "criterion": "11.6",
+          "status": "C",
+          "why": "One field out of two does not give the group its legend."
+        },
+        {
+          "criterion": "11.5",
+          "status": "NC",
+          "why": "The fields are in a <fieldset>."
+        }
+      ]
+    },
+    {
+      "id": "6.1-label-cut-by-a-line-break",
+      "criterion": "6.1",
+      "test": "6.1.5",
+      "scopes": [
+        "cases/page-11"
+      ],
+      "subject": {
+        "selector": "#salle, #visite",
+        "count": 2
+      },
+      "status": "C",
+      "reason": "« Réserver une salle » and « Demander une visite » are on two lines, cut by a <br> or by two blocks, and the aria-label of each link holds the same words: « le nom accessible du lien contient-il au moins l’intitulé visible » (6.1.5). It does.",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ],
+      "counter": "6.1-words-added-inside-the-label",
+      "tickets": [
+        "#266",
+        "#274",
+        "#348"
+      ],
+      "fix": {
+        "by": "#348",
+        "test": {
+          "file": "tests/verdict-populations.test.ts",
+          "name": "no mismatch over %s"
+        }
+      },
+      "forbids": [
+        {
+          "criterion": "6.1",
+          "status": "NC",
+          "why": "A line break separates two words: the text read is not « Réserverune salle »."
+        }
+      ]
+    },
+    {
+      "id": "6.1-words-added-inside-the-label",
+      "criterion": "6.1",
+      "test": "6.1.5",
+      "scopes": [
+        "cases/page-11"
+      ],
+      "subject": {
+        "selector": "#achat",
+        "count": 1
+      },
+      "status": "NC",
+      "reason": "The visible text is « Proposer un achat », and the name « Proposer un nouvel achat ». The technical note of 6.1 gives the same case: for « Commander maintenant », « Commander produit X maintenant » est « non valide ».",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ],
+      "counter": "6.1-label-cut-by-a-line-break",
+      "tickets": [
+        "#266",
+        "#274",
+        "#348"
+      ],
+      "noFix": "held: never an error on record. 9.7.2 and the engine before #348 both report this defect on the recorded page.",
+      "forbids": [
+        {
+          "criterion": "6.1",
+          "status": "C",
+          "why": "Every visible word is in the name, and they no longer follow one another."
+        }
+      ]
+    },
+    {
+      "id": "11.9-submit-cut-by-a-line-break",
+      "criterion": "11.9",
+      "test": "11.9.2",
+      "scopes": [
+        "cases/page-11"
+      ],
+      "subject": {
+        "selector": "#reserver",
+        "count": 1
+      },
+      "status": "C",
+      "reason": "The button shows « Réserver » and « le livre » on two lines, and its aria-label is « Réserver le livre »: it « contient au moins l’intitulé visible » (11.9.2).",
+      "evidence": [
+        "dom.html",
+        "axtree.json"
+      ],
+      "counter": "11.9-submit-name-without-visible-text",
+      "tickets": [
+        "#249",
+        "#274",
+        "#348"
+      ],
+      "fix": {
+        "by": "#348",
+        "test": {
+          "file": "tests/verdict-populations.test.ts",
+          "name": "holds for a button and for the label of a field"
+        }
+      },
+      "forbids": [
+        {
+          "criterion": "11.9",
+          "status": "NC",
+          "why": "A line break separates two words: the text read is not « Réserverle livre »."
+        },
+        {
+          "criterion": "7.1",
+          "status": "NC",
+          "why": "The submit button belongs to a form: it is judged with the forms."
+        }
+      ]
+    },
+    {
+      "id": "3.3-radios-drawn-by-the-browser",
+      "criterion": "3.3",
+      "test": "3.3.1",
+      "scopes": [
+        "cases/page-11"
+      ],
+      "subject": {
+        "selector": "input[type='radio']",
+        "count": 8
+      },
+      "status": "undetermined",
+      "reason": "The style sheet gives every <input> a white background and a grey border. A radio button that keeps its native appearance shows neither: the browser draws the ring, and it is visible. The capture holds the declared colours, not those of the ring. 3.3 sets aside a component « pour lequel l’apparence est gérée par les styles natifs du navigateur sans aucune modification par l’auteur », and does not say what a declaration without effect is.",
+      "evidence": [
+        "dom.html",
+        "styles.json"
+      ],
+      "counter": "3.3-field-with-shadow-of-no-extent",
+      "tickets": [
+        "#264",
+        "#274"
+      ],
+      "noFix": "open: the engine measures the white background the browser does not paint against the white page, finds 1:1, and fails the eight radio buttons. 9.7.2 did not.",
+      "forbids": [
+        {
+          "criterion": "3.3",
+          "status": "NC",
+          "why": "The measured background is painted nowhere, and the ring that shows the field was not measured."
+        },
+        {
+          "criterion": "3.3",
+          "status": "C",
+          "why": "No measure of the ring is in the capture."
+        }
+      ],
+      "missing": "The colour of the ring the browser draws, from a screenshot, and a person's reading of the special case."
     }
   ],
   "chain": [
@@ -4216,6 +4869,19 @@
       "expected": "The C is refused for the state nobody opened.",
       "reason": "3.2.1 is about every text of the page, those a button displays included.",
       "counter": "A C of 3.2 is accepted for a page that displays all its texts."
+    },
+    {
+      "id": "conformity-of-dialog-with-sufficient-text",
+      "topic": "state never opened",
+      "tickets": [
+        "#264",
+        "#348"
+      ],
+      "noFix": "control: never an error on record. A C of 3.2 was accepted on any closed dialog before #348, which refuses it only where the hidden text fails or has no measure.",
+      "forbidden": "A C of 3.2 is refused for a page whose closed dialog holds a dark text on white, because nobody opened it.",
+      "expected": "The C is accepted: the colours of the hidden text are known, and sufficient.",
+      "reason": "3.2.1 asks for a ratio of 4.5:1. The computed styles of the closed dialog give 15.9:1: opening it would teach nothing more.",
+      "counter": "On the page whose closed dialog holds a grey text, the C is refused."
     },
     {
       "id": "conformity-with-alternative-unopened",
