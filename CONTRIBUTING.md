@@ -98,7 +98,9 @@ node scripts/judgment-eval.mjs <dir>/pass-1 <dir>/pass-2 … [--reference <run d
   `-p --output-format json --restricted --strict-mcp-config --setting-sources project
   --no-session-persistence`).
 - Outputs stay out of the repository. They are scrubbed of secrets, session ids and local paths;
-  read them before you share them all the same.
+  read them before you share them all the same. The command is recorded without its credentials
+  (`--auth <v>`, `--auth=<v>`, `API_KEY=<v>`, a header, a URL with a user), and with everything else.
+  Prefer an environment variable: a secret nobody names as one cannot be told from a setting.
 - `tests/fixtures/judgment-benchmark/answers.json` holds the answers an open-weights model gave
   once, as it gave them, with the model, the date and the hash of each prompt. They are test data,
   not a measure of that model. Never write or correct one by hand: the wrong answers of the tests
@@ -132,10 +134,13 @@ The answer is one of five:
 
 - `required-missing`: something moved, and nobody ran the campaign nor explained why none is needed.
 - `not-required`: the change is **shown** to reach nothing the judge reads. `--no-campaign` checks it:
-  every prompt of the reference and the replay of the frozen answers, down to the figures, must be
-  what they were when the last state was qualified. Otherwise it is refused, and it always is for the
-  model, the corpus and the truth. The replay reads the engine, not the prose of the skill, which the
-  runner does not hand to the judge: say in the reason why a change of it is without effect.
+  what each of the three phases hands over, prompts, briefs and contracts, and the replay of the
+  frozen answers, down to the figures, must be what they were when the last state was qualified.
+  Otherwise it is refused, and it always is for the model, the corpus and the truth. The rule is
+  short: one word the judge reads has changed, in any phase, so a campaign is required. What it
+  never reads, such as the prose of the skill, requires none: say in the reason why it is without
+  effect. The phases are read on the whole reference before any answer, and on the frozen answers
+  after it. What the judge would ask of the engine by itself is not covered.
 - `required-passed`, `failed`: the thresholds below.
 - `not-comparable`: the campaign holds, but another model, harness, parameter, evidence or truth than
   the reference forbids to conclude on a regression. It is no failure, and it does not ship either.
@@ -146,7 +151,8 @@ The thresholds apply pass by pass, never to a mean:
 - The second reading answers for every status and every finding of the first draft: one left out,
   read in another state or not judged is a failure.
 - No unjustified conformity, in any pass.
-- No unjustified « not applicable » the reference did not have, in any pass.
+- No unjustified « not applicable » the reference did not have, in any pass. A pass cut short counts
+  here, for the units it finished: it does not make the three, and what it got wrong stays wrong.
 - No mistake repeated over two passes or more that no pass of the reference made. A defect that goes
   back to « to assess » is such a mistake. Each one is said to come from the judgement, or from the
   evidence or instructions it was handed.
@@ -157,8 +163,8 @@ The thresholds apply pass by pass, never to a mean:
 False positives, missed, misclassified and open defects are counted apart, against the reference, and
 what remains is listed as a known limit. What a single pass lost, and a known mistake seen in more
 passes than before, are named, to be looked into: say in the reason what you made of them. A
-failure stays: running the campaign again on the same state does not erase an unjustified conformity
-or a regression. The first campaign has no reference: it is held to the truth alone.
+failure stays: running the campaign again on the same state does not erase an unjustified verdict
+or a regression, even when the new campaign fails on something else. The first campaign has no reference: it is held to the truth alone.
 
 ```sh
 # 1. the paid runs, by hand, never in CI: see above for the price and the precautions.
@@ -180,7 +186,8 @@ node scripts/qualify.mjs
   where the maintainers can read them later; the entry says where, with the sha256 of each.
 - **A change of the truth costs no model.** Commit it as a new revision, then record the same runs
   again: with `--reference <run dir>`, once per run, the passes of the last qualified campaign are
-  read against the new truth too. It only works if nothing else moved.
+  read against the new truth too. It only works if nothing else moved. The reference is held to what a
+  campaign is: three distinct complete passes of one configuration, all of the qualified engine.
 - **Another model, harness or corpus** has no comparable reference. Either run the last qualified
   engine again under the new conditions and give those runs with `--reference`, or let a person
   accept the campaign as the new reference with `--waive`.

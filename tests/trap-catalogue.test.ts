@@ -237,6 +237,23 @@ describe("the comparator", () => {
     expect(failures(results).map((r) => [r.trap, r.scope, r.outcome])).toEqual([["1.3-alt-is-a-file-name", "b/accueil", "wrong-attribution"]]);
   });
 
+  it("needs the test where one element has two defects of the criterion, and the criterion is enough where it has one", async () => {
+    const scope = "b/inscription";
+    const cite = (...refs: string[]) => {
+      const charge = (out: Output) => {
+        out[scope]!["11.9"]!.findings = refs.map((t) => ({ line: 1, selector: "#envoyer", message: "The name is vague.", tests: t ? [t] : [] }));
+      };
+      return outcomes(charge).then((all) => ["11.9-submit-with-vague-name", "11.9-submit-name-without-visible-text"].map((t) => outcomeOf(all, t, scope)));
+    };
+    expect(await cite("11.9.1", "11.9.2")).toEqual(["defect-found", "defect-found"]);
+    expect(await cite("11.9.1")).toEqual(["defect-found", "defect-missed"]);
+    for (const vague of ["11.9", ""]) expect(await cite(vague), vague).toEqual(["wrong-attribution", "wrong-attribution"]);
+    const single = await outcomes((out) => {
+      for (const f of out["b/accueil"]!["1.3"]!.findings) f.tests = ["1.3"];
+    });
+    expect(failures(single)).toEqual([]);
+  });
+
   it("fails one occurrence lost among several, the criterion staying non-conforming", async () => {
     const results = await outcomes((out) => {
       out["b/accueil"]!["7.1"]!.findings.pop();

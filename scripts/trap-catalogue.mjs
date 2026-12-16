@@ -198,8 +198,11 @@ function judge(trap, page, observation, known) {
   }
 
   const tests = [trap.test, ...(trap.alsoTests ?? [])];
-  const answers = (f) => !f.tests?.length || f.tests.some((t) => tests.includes(t) || t === trap.criterion);
-  const right = charged.map(([e, f]) => [e, f.filter(answers)]).filter(([, f]) => f.length);
+  // A finding that names no test answers for the one defect of its criterion on that element. Where
+  // there are two, it does not say which.
+  const alone = (e) => !known.some((k) => k.status === "NC" && k.criterion === trap.criterion && !tests.includes(k.test) && k.subject && e.matches(k.subject.selector));
+  const answers = (e, f) => (f.tests ?? []).some((t) => tests.includes(t)) || ((!f.tests?.length || f.tests.includes(trap.criterion)) && alone(e));
+  const right = charged.map(([e, f]) => [e, f.filter((x) => answers(e, x))]).filter(([, f]) => f.length);
   const wanted = trap.atLeast ?? subjects.length;
   if (right.length >= wanted) {
     if (misplaced.length) return is("double-charge", `also charged under ${under}`);
@@ -211,7 +214,7 @@ function judge(trap, page, observation, known) {
   // The same element may carry another, real defect of this criterion: that one is not a mistake.
   const explained = (e, f) =>
     known.some((k) => k !== trap && k.status === "NC" && k.criterion === trap.criterion && f.tests.includes(k.test) && e.matches(k.subject.selector));
-  if (!right.length && charged.some(([e, fs]) => fs.some((f) => !explained(e, f)))) return is("wrong-attribution", "charged under another test");
+  if (!right.length && charged.some(([e, fs]) => fs.some((f) => !explained(e, f)))) return is("wrong-attribution", charged.some(([e, fs]) => !alone(e) && fs.some((f) => !f.tests?.length || f.tests.includes(trap.criterion))) ? "two defects of this criterion are there, and the test is not named" : "charged under another test");
   if (own.status === "manual") {
     if (own.shown === undefined) return is("left-open");
     if (!own.shown.some((a) => elementsAt(page, a).some((x) => subjects.some((s) => s.contains(x))))) return is("evidence-missing", "the subject is not in the evidence handed over");

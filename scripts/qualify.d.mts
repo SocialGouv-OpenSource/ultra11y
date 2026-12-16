@@ -25,6 +25,8 @@ export interface CampaignFacts {
     startedAt: string;
     sha256?: string;
     complete: boolean;
+    /** Of a pass cut short: the C and NA without support its units already held. */
+    unjustified?: string[];
     reading: { status: string; criteria: string; cells: string; findings: string; trial: string; gaps: string[] };
     stages: Record<StageName, Record<string, number>>;
   }[];

@@ -18,7 +18,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { delimiter, dirname, join, relative, resolve, sep } from "node:path";
+import { basename, delimiter, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { hashCorpus, loadReference, reseal } from "./reference-corpus.mjs";
@@ -151,7 +151,7 @@ export function leaks(ref, root, { command = [], env = {} } = {}) {
 
 // ---- what may be recorded ------------------------------------------------------------------
 
-const SECRET_NAME = /key|token|secret|passw|credential|auth|cookie|session/i;
+const SECRET_NAME = /key|token|secret|passw|passphrase|credential|auth|cookie|session/i;
 /** A text without the value of any secret variable, without a credential, a session id or a path
  *  of this machine. */
 export function scrub(text, root, env = process.env) {
@@ -161,12 +161,46 @@ export function scrub(text, root, env = process.env) {
   return out
     .replaceAll(homedir(), "~")
     .replace(/"(session_id|uuid)"\s*:\s*"[^"]*"/g, '"$1":"<removed>"')
-    .replace(/\b(sk|pk|ghp|gho|glpat|xox[abp])[-_][\w-]{12,}/g, "<secret>")
+    .replace(/\b(sk|pk|ghp|gho|github_pat|glpat|xox[abp])[-_][\w-]{12,}/g, "<secret>")
+    .replace(/(\b[a-z][\w+.-]*:\/\/)[^/?#\s"'<>\\]+@/gi, "$1<secret>@")
     .replace(/\b(Bearer)\s+[\w.~+/-]{12,}=*/gi, "$1 <secret>");
 }
-/** The command as recorded: a value that follows a secret-looking flag is dropped too. */
-export const recordedCommand = (command, env) =>
-  command.map((a, i) => (/^--?[\w-]+$/.test(command[i - 1] ?? "") && SECRET_NAME.test(command[i - 1]) ? "<secret>" : scrub(a.replace(/^([\w-]*(?:key|token|secret|passw)[\w-]*=).+/i, "$1<secret>"), undefined, env)));
+/** Does this name hold a secret? `--max-tokens 4096` is a setting, `--no-session-persistence` a switch. */
+const isSecret = (name, value) => SECRET_NAME.test(name) && !/^--?no-/i.test(name) && !(/tokens$/i.test(name) && /^\d+$/.test(value));
+/** `--flag=value`, `KEY=value`, `?name=value`, however many of them follow each other. */
+function withoutAssigned(arg) {
+  const at = arg.indexOf("=");
+  if (at < 0) return arg;
+  const [left, value] = [arg.slice(0, at), arg.slice(at + 1)];
+  return `${left}=${isSecret(/[\w.-]*$/.exec(left)[0], value) ? "<secret>" : withoutAssigned(value)}`;
+}
+/** The command as recorded: every option stays, the value of a secret one goes, whichever way it is
+ *  passed. The command was split on spaces, so a quoted value and a header run over several words. */
+export function recordedCommand(command, env) {
+  let before = ""; // the option or the header whose value comes next
+  let quote = ""; // the one a secret value has not closed yet
+  return command.map((arg) => {
+    const flag = /^(--[a-z][\w-]*(=.*)?|-[a-z])$/is.test(arg);
+    if (quote || (before && !flag && isSecret(before, arg))) {
+      if (!quote && /^["']?(bearer|basic|token)$/i.test(arg)) return arg; // the scheme of a header: the secret follows
+      quote = unclosed(arg, quote);
+      before = "";
+      return "<secret>";
+    }
+    const named = /^(--?[\w-]+)$|([\w-]+)["']?:$/.exec(arg);
+    before = named?.[1] ?? named?.[2] ?? "";
+    const kept = withoutAssigned(arg);
+    if (kept !== arg) quote = unclosed(arg.slice(kept.lastIndexOf("=") + 1));
+    return scrub(kept, undefined, env)
+      .replace(new RegExp(`("[^"]*(?:${SECRET_NAME.source})[^"]*"\\s*:\\s*")[^"]+`, "gi"), "$1<secret>")
+      .replace(/([\w-]+):(?!\/\/)(.+)$/s, (all, name, value) => (isSecret(name, value) ? `${name}:<secret>` : all));
+  });
+}
+/** The quote `value` opens, or goes on with, and does not close. */
+function unclosed(value, open = "") {
+  const quote = open || (/^["']/.exec(value)?.[0] ?? "");
+  return quote && !value.slice(open ? 0 : 1).includes(quote) ? quote : "";
+}
 
 // ---- the judge -----------------------------------------------------------------------------
 
@@ -231,10 +265,10 @@ const phaseOf = (step) => (step.id === "verify" ? "verify-report" : step.id);
 /** Why a unit has no second reading when it stopped there. */
 const STOPPED = "the run stopped after the first draft";
 
-/** Drive one unit. `until: "adjudicate"` stops at the prompts: it is the plan. */
-function runUnit({ ref, unit, captures, judge, record, until, secondReading = true, identity = {}, env = process.env, command = [] }) {
+/** Drive one unit. `planning`: nobody answers, and only what each phase is handed is kept. */
+function runUnit({ ref, unit, captures, judge, record = () => [], planning = false, secondReading = true, identity = {}, env = process.env, command = [] }) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "audit-")));
-  const result = { stages: {}, decisions: Object.fromEntries(PHASES.map((p) => [p, []])), prompts: {}, judge: { status: "absent", reason: STOPPED } };
+  const result = { stages: {}, decisions: Object.fromEntries(PHASES.map((p) => [p, []])), prompts: {}, handed: {}, judge: { status: "absent", reason: STOPPED } };
   try {
     const engine = prepare(captures, root);
     result.evidence = digest(join(root, PAGES));
@@ -247,7 +281,7 @@ function runUnit({ ref, unit, captures, judge, record, until, secondReading = tr
       return r.stdout;
     };
     const manifest = () => JSON.parse(ultra11y(["orchestrate", "--run", run, "--manifest", "--json"]));
-    const readStage = () => stageOf(ultra11y, run, captures);
+    const readStage = () => (planning ? undefined : stageOf(ultra11y, run, captures));
     const todo = (step) => json(step.worklist);
     let report = "";
 
@@ -287,14 +321,18 @@ function runUnit({ ref, unit, captures, judge, record, until, secondReading = tr
       if (phase === "adjudicate") {
         result.shown = todo(step).items;
         for (const b of batches) result.prompts[b.id] = { sha256: sha256(readFileSync(b.prompt, "utf8").replaceAll(root, "<work>")), bytes: readFileSync(b.prompt).length };
-        if (until === "adjudicate") return result;
       }
+      // All that the phase gives to read: its prompts, then the contract and the briefs they name.
+      // The worklist is in the prompts. The report is named after the day.
+      const neutral = (text) => [root, ...(report ? [basename(report)] : [])].reduce((s, name) => s.replaceAll(name, "<name>"), text);
+      const read = [...batches.map((b) => b.prompt), ...step.inputs.filter((f) => f !== step.worklist).flatMap((f) => (f.endsWith(".md") ? [f] : walk(f)))];
+      if (batches.length) result.handed[phase] = sha256(read.map((f) => `${relative(run, f)} ${sha256(neutral(readFileSync(f, "utf8")))}\n`).join(""));
       const list = step.ready ? todo(step) : [];
       const items = Array.isArray(list) ? list : (list.items ?? list.entries);
       // What the second reading settled comes to the trial with its verdict: it is not asked again.
       const asked = new Set(batches.flatMap((b) => b.ids));
       const keyOf = (x) => String(x[key]);
-      const found = batches.length ? leaks(ref, root, { command, env: cleanEnv }) : [];
+      const found = batches.length && !planning ? leaks(ref, root, { command, env: cleanEnv }) : [];
       if (found.length) throw new Error(`${unit}: the judge could reach the truth\n${found.join("\n")}`);
       for (const batch of batches) {
         const prompt = readFileSync(batch.prompt, "utf8");
@@ -377,6 +415,10 @@ function trialOf(items) {
 
 // ---- the run -------------------------------------------------------------------------------
 
+/** The identity of what a unit hands to the judge: each prompt of the first phase, then each phase
+ *  whole, briefs and contracts included. */
+export const promptsOf = ({ prompts, handed }) => ({ ...Object.fromEntries(Object.entries(prompts).map(([id, p]) => [id, p.sha256])), ...handed });
+
 /** What identifies a run. Two runs are comparable when this is the same, bit for bit. */
 export function configOf({ ref, units, plans, harness, parameters, secondReading }) {
   const engine = readFileSync(join(REPO, "scripts", "ultra11y.mjs"));
@@ -393,7 +435,7 @@ export function configOf({ ref, units, plans, harness, parameters, secondReading
     standard: { ...ref.manifest.standard, sha256: sha256(Buffer.concat(["rgaa.json", "rgaa.glossary.json"].map((f) => readFileSync(join(standard, f))))) },
     skill: { sha256: sha256([join(skill, "SKILL.md"), ...walk(join(skill, "references"))].map((f) => sha256(readFileSync(f))).join("")) },
     runner: { sha256: sha256(readFileSync(fileURLToPath(import.meta.url))) },
-    prompts: Object.fromEntries(units.map((u) => [u, Object.fromEntries(Object.entries(plans[u].prompts).map(([id, p]) => [id, p.sha256]))])),
+    prompts: Object.fromEntries(units.map((u) => [u, promptsOf(plans[u])])),
     phases: secondReading ? PHASES : PHASES.slice(0, 1),
     order: "units then batches, one at a time, as listed",
     harness,
@@ -401,10 +443,16 @@ export function configOf({ ref, units, plans, harness, parameters, secondReading
   };
 }
 
-/** The prompts of the first phase, unit by unit: free, and what the estimate rests on. */
+/** What each phase hands to the judge, unit by unit, as long as nobody answers: free. The prompts of
+ *  the first phase are also what the estimate rests on. */
 export function planRun({ ref = loadReference(), units = Object.keys(unitsOf(ref)) } = {}) {
   const all = unitsOf(ref);
-  return Object.fromEntries(units.map((unit) => [unit, runUnit({ ref, unit, captures: all[unit], until: "adjudicate" })]));
+  return Object.fromEntries(
+    units.map((unit) => {
+      const { evidence, prompts, handed } = runUnit({ ref, unit, captures: all[unit], planning: true });
+      return [unit, { evidence, prompts, handed }];
+    }),
+  );
 }
 
 /** The cost of `passes` runs of a plan. `basis`: tokens measured on earlier calls. */
@@ -476,6 +524,7 @@ export function runPass({ ref = loadReference(), out, name, plans, judge, harnes
     }
     write(join(dir, "decisions.json"), { ...r.decisions, fold: r.fold });
     write(join(dir, "judge.json"), r.judge);
+    (manifest.handed ??= {})[unit] = r.handed;
   }
   const reported = [...new Set(batches.flatMap((b) => b.models ?? []))].sort();
   config.harness = { ...harness, reportedModels: reported.length ? reported : (harness.reportedModels ?? [NOT_EXPOSED]) };
@@ -549,7 +598,7 @@ export function main(argv, { env = process.env, log = console.log, error = conso
   const unknown = units.filter((u) => !known.includes(u));
   if (unknown.length) return usage(`unknown unit ${unknown.join(", ")}: expected ${known.join(", ")}`);
   if (!o.command?.trim() || !o.model) return usage("--command and --model are required");
-  const parameters = Object.fromEntries(o.param.map((p) => [p.slice(0, p.indexOf("=")), p.slice(p.indexOf("=") + 1)]));
+  const parameters = Object.fromEntries(o.param.map((p) => [p.slice(0, p.indexOf("=")), scrub(withoutAssigned(p.slice(p.indexOf("=") + 1)), undefined, env)]));
   if (o.param.some((p) => !/^[\w-]+=./.test(p) || SECRET_NAME.test(p.slice(0, p.indexOf("="))))) return usage("--param takes <name>=<value>, and never a secret");
 
   const plans = planRun({ ref, units });
@@ -566,7 +615,7 @@ export function main(argv, { env = process.env, log = console.log, error = conso
   if (!o.out) return usage("--out is required");
   const command = o.command.trim().split(/\s+/);
   const version = o["harness-version"] ?? (spawnSync(command[0], ["--version"], { encoding: "utf8", env: judgeEnv(env), cwd: tmpdir(), timeout: 30_000 }).stdout ?? "").trim().split("\n")[0];
-  const harness = { name: command[0].split("/").at(-1), version: version || NOT_EXPOSED, command: recordedCommand(command, env), model: o.model };
+  const harness = { name: command[0].split("/").at(-1), version: scrub(version, undefined, env) || NOT_EXPOSED, command: recordedCommand(command, env), model: o.model };
   for (let i = 1; i <= passes; i++) {
     const out = join(resolve(o.out), `${o.name}-${i}`);
     const run = runPass({ ref, out, name: `${o.name}-${i}`, plans, judge: harnessJudge({ command, timeoutMs: numbers.timeout * 60_000 }), harness, parameters, secondReading, maxCost: numbers["max-cost"], env, command });

@@ -20,8 +20,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { differences, evaluateRuns, loadRun, loadTruth, mistakes, QUALIFICATION_PASSES } from "./judgment-eval.mjs";
-import { configOf, digest, FROZEN, planRun, replayJudge, runPass, scrub, STAGES } from "./judgment-run.mjs";
+import { differences, evaluateRuns, loadRun, loadTruth, measure, mistakes, QUALIFICATION_PASSES } from "./judgment-eval.mjs";
+import { configOf, digest, FROZEN, planRun, promptsOf, recordedCommand, replayJudge, runPass, scrub, STAGES } from "./judgment-run.mjs";
 import { hashCorpus, integrityIssues, loadReference } from "./reference-corpus.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -66,8 +66,9 @@ export function groupHashes(root = REPO, { configuration } = readRecord(root)) {
 
 const changedGroups = (a, b) => GROUPS.filter((g) => a?.[g] !== b[g]);
 
-/** Everything the engine shows a judge and does with its answers, without a model: the prompts of
- *  the whole reference, and the frozen answers through the whole chain, down to the figures. */
+/** Everything the engine shows a judge and does with its answers, without a model: what the three
+ *  phases hand over, on the whole reference before any answer and on the frozen answers after it,
+ *  then those answers through the whole chain, down to the figures. */
 export async function traceOf() {
   const plans = planRun();
   const frozen = json(FROZEN);
@@ -79,7 +80,7 @@ export async function traceOf() {
     const run = loadRun(out);
     const { passes } = await evaluateRuns(loadTruth(), [run]);
     const stages = STAGES.map((s) => [run.units[unit][s].grid, run.units[unit][s].scopes, [...mistakes(passes[0].stages[s]).keys()]]);
-    return { prompts: sha256(plans), chain: sha256([stages, run.units[unit].judge.reading.entries, run.units[unit].judge.trial]) };
+    return { prompts: sha256([plans, run.manifest.handed]), chain: sha256([stages, run.units[unit].judge.reading.entries, run.units[unit].judge.trial]) };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -123,6 +124,12 @@ function readingGaps(run) {
 
 const fraction = (r) => (r ? `${r.n}/${r.d}` : "absent");
 
+/** The C and NA without support of a pass that did not go to its end, in the units that did. */
+async function unjustifiedIn(truth, { units }) {
+  const finals = Object.fromEntries(Object.entries(units).flatMap(([u, s]) => (s.final ? [[u, s.final]] : [])));
+  return [...mistakes(await measure(truth, finals)).keys()].filter((n) => /^unjustified-/.test(n));
+}
+
 /** What the record keeps of the passes of one configuration. `digests`: one per run. */
 export async function campaignFacts(truth, runs, digests = []) {
   const report = await evaluateRuns(truth, runs);
@@ -131,6 +138,7 @@ export async function campaignFacts(truth, runs, digests = []) {
   const keys = (p, stage) => (p.stages[stage].status === "present" ? [...mistakes(p.stages[stage]).keys()] : []);
   const whole = report.passes.filter((p) => p.complete && p.stages.final.status === "present");
   const [{ config }] = report.passes;
+  const cutShort = await Promise.all(report.passes.map((p, i) => (whole.includes(p) ? undefined : unjustifiedIn(truth, runs[i]))));
   return {
     config: { ...config, prompts: Object.fromEntries(Object.entries(config.prompts).map(([u, p]) => [u, sha256(p)])) },
     heldTo: sha256([truth.identity.truth, ...["judgment-eval.mjs", "trap-catalogue.mjs"].map((f) => sha256(readFileSync(join(REPO, "scripts", f))))]),
@@ -141,6 +149,7 @@ export async function campaignFacts(truth, runs, digests = []) {
       startedAt: p.startedAt,
       ...(digests[i] ? { sha256: digests[i] } : {}),
       complete: whole.includes(p),
+      ...(cutShort[i] ? { unjustified: cutShort[i] } : {}),
       reading: { status: p.judge.status, criteria: fraction(p.judge.criteria), cells: fraction(p.judge.cells), findings: fraction(p.judge.findings), trial: fraction(p.judge.trial.judged), gaps: readingGaps(runs[i]) },
       stages: Object.fromEntries(STAGES.map((s) => [s, countOf([keys(p, s).map((n) => split(n)[0])])])),
     })),
@@ -169,13 +178,15 @@ const REPEATED = 2;
 const SAME = /^(evidence\.(?!revision)|harness\.|parameters\.|phases\.)/;
 const kinds = (names) => countOf([names.map((n) => split(n)[0])]);
 
+/** One run given twice is no second session. */
+const sessionsOf = ({ passes }) => new Set(passes.filter((p) => p.complete).map((p) => `${p.name} ${p.startedAt}`)).size;
+
 /** The facts of a campaign held to the thresholds, against the reference campaign when there is one. */
 export function judgeCampaign(now, before) {
   const blocking = [];
   const block = (rule, list) => list.length && blocking.push({ rule, list });
   const complete = now.passes.filter((p) => p.complete);
-  // One run given twice is no second session.
-  const sessions = new Set(complete.map((p) => `${p.name} ${p.startedAt}`)).size;
+  const sessions = sessionsOf(now);
   if (sessions < QUALIFICATION_PASSES) block("passes", [`${sessions} complete and distinct of ${now.passes.length}`]);
   const full = (f) => f.split("/")[0] === f.split("/")[1];
   block("second-reading", complete.flatMap(({ name, reading: r }) => [
@@ -191,15 +202,18 @@ export function judgeCampaign(now, before) {
     const evidence = { ...before.config.evidence, units: mine(before.config.evidence.units) };
     notComparable.push(...differences({ ...before.config, evidence }, now.config).map((d) => d.field).filter((f) => SAME.test(f)));
     if (before.heldTo !== now.heldTo) notComparable.push("the truth or the evaluator changed: read the outputs of the reference again (--reference)");
-    if (before.passes.filter((p) => p.complete).length < QUALIFICATION_PASSES) notComparable.push(`the reference has fewer than ${QUALIFICATION_PASSES} complete passes`);
+    notComparable.push(...before.differences.map((f) => `between the passes of the reference: ${f}`));
+    if (sessionsOf(before) < QUALIFICATION_PASSES) notComparable.push(`the reference has fewer than ${QUALIFICATION_PASSES} complete and distinct passes`);
   }
   const reference = before && !notComparable.length ? Object.keys(before.mistakes).filter((n) => units.includes(unitOf(n))) : undefined;
   const all = Object.keys(now.mistakes);
   const of = (kind) => all.filter((n) => split(n)[0] === kind);
   const repeated = (counts) => (n) => counts[n] >= REPEATED;
-  const cutShort = now.passes.filter((p) => !p.complete && p.stages.final["unjustified-c"]).map((p) => `${p.name}, cut short: ${p.stages.final["unjustified-c"]}`);
-  block("unjustified-c", [...of("unjustified-c"), ...cutShort]);
-  block("unjustified-na", of("unjustified-na").filter((n) => !reference?.includes(n)));
+  // What a pass cut short already got wrong is no known limit, but it is wrong all the same.
+  const cutShort = (kind, kept = () => true) => now.passes.flatMap((p) => (p.unjustified ?? []).filter((n) => split(n)[0] === kind && kept(n)).map((n) => `${p.name}, cut short: ${n}`));
+  const unknown = (n) => !reference?.includes(n);
+  block("unjustified-c", [...of("unjustified-c"), ...cutShort("unjustified-c")]);
+  block("unjustified-na", [...of("unjustified-na").filter(unknown), ...cutShort("unjustified-na", unknown)]);
   block("judge-regression", Object.keys(now.introducedByJudge).filter((n) => weight(n) === 2).filter(repeated(now.introducedByJudge)));
   let comparison = null;
   if (reference) {
@@ -256,6 +270,13 @@ function outcomeOf({ verdict, dispensed, waiver }) {
  *  stays, and a campaign cut short takes nothing back from one that passed. */
 const standing = (verdict) => (!verdict ? -1 : blocks(verdict, "curable") ? 2 : verdict.blocking.length ? 0 : 1);
 
+/** A verdict, with the failures an earlier campaign on the same state left for good. */
+function withEarlier(verdict, earlier) {
+  const lists = new Map(verdict.blocking.map((b) => [b.rule, b.list]));
+  for (const { rule, list } of earlier?.blocking ?? []) if (!THRESHOLDS[rule].curable) lists.set(rule, [...new Set([...(lists.get(rule) ?? []), ...list])]);
+  return { ...verdict, blocking: [...lists].map(([rule, list]) => ({ rule, list })) };
+}
+
 /** Go through the record, oldest first, then answer for the state `groups` describe. */
 export function assess(record, groups) {
   const states = new Map();
@@ -283,10 +304,11 @@ export function assess(record, groups) {
     if (e.kind === "campaign") {
       const before = reference();
       const again = e.campaign.reference;
-      if (again && ["engine.sha256", "standard.sha256", "skill.sha256"].some((f) => !before || differences(before.config, again.config).some((d) => d.field === f))) wrong("its reference runs are not of the last qualified engine");
+      const moved = again && before && [...differences(before.config, again.config).map((d) => d.field), ...again.differences];
+      if (again && (!before || ["engine.sha256", "standard.sha256", "skill.sha256"].some((f) => moved.includes(f)))) wrong("its reference runs are not of the last qualified engine");
       const verdict = judgeCampaign(e.campaign, again ?? before);
       if (standing(verdict) >= standing(state.verdict)) {
-        Object.assign(state, { verdict, campaign: inherit(e.campaign, before), trace: e.trace });
+        Object.assign(state, { verdict: withEarlier(verdict, state.verdict), campaign: inherit(e.campaign, before), trace: e.trace });
         delete state.waiver; // it was given on other facts
       }
     } else if (e.kind === "no-campaign") {
@@ -351,7 +373,8 @@ export function offlineIssues(root = REPO) {
     const now = new Set(caseIds(json(join(root, file))));
     for (const id of new Set(past(root, file).flatMap(caseIds))) if (!now.has(id) && !changes.includes(id)) issues.push(`${file}: the case ${id} is gone, and no revision says why`);
   }
-  if (/\/Users\/|\/home\/|\/private\/|[A-Z]:\\\\|\b(sk|ghp|gho|glpat)[-_]\w{12}/.test(JSON.stringify(record))) issues.push(`${RECORD}: holds a local path or a secret`);
+  const commands = record.entries.flatMap((e) => [e.campaign, e.campaign?.reference]).flatMap((c) => (c ? [c.config.harness.command] : []));
+  if (commands.some((c) => recordedCommand(c, {}).join(" ") !== c.join(" ")) || /\/Users\/|\/home\/|\/private\/|[A-Z]:\\\\|\b(sk|ghp|gho|glpat)[-_]\w{12}/.test(JSON.stringify(record))) issues.push(`${RECORD}: holds a local path or a secret`);
   return issues;
 }
 
@@ -377,7 +400,7 @@ export async function campaignEntry({ root = REPO, record, runs, referenceRuns, 
   const facts = async (list) => campaignFacts(truth, list, list.map((r) => r.digest));
   const campaign = { raw, ...(await facts(runs)) };
   const omitted = Object.keys(plans).filter((u) => !campaign.config.evidence.units[u]);
-  if (omitted.length) campaign.omitted = Object.fromEntries(omitted.map((u) => [u, sha256(Object.fromEntries(Object.entries(plans[u].prompts).map(([id, p]) => [id, p.sha256])))]));
+  if (omitted.length) campaign.omitted = Object.fromEntries(omitted.map((u) => [u, sha256(promptsOf(plans[u]))]));
   // The engine of the reference, read against today's truth, or run again on today's evidence or harness.
   if (referenceRuns?.length) campaign.reference = await facts(referenceRuns);
   return { kind: "campaign", groups: groupHashes(root, record), trace: await traceOf(), campaign };

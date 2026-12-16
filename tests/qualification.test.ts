@@ -7,9 +7,10 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadRun, loadTruth, type MeasuredPass, evaluateRuns, type Measure, type Run } from "../scripts/judgment-eval.mjs";
-import { type FrozenAnswers, FROZEN, planRun, replayJudge, runPass, type StageName, STAGES } from "../scripts/judgment-run.mjs";
+import { type FrozenAnswers, FROZEN, PHASES, planRun, replayJudge, runPass, type StageName, STAGES } from "../scripts/judgment-run.mjs";
 import {
   assess,
   type CampaignFacts,
@@ -137,7 +138,24 @@ describe("a campaign held to the thresholds", () => {
     const extra = structuredClone(clean);
     Object.assign(extra.manifest, { name: "pass-4", complete: false });
     lose("C")(extra);
-    expect(judgeCampaign(await campaignFacts(truth, [...passes(), extra])).blocking).toEqual([{ rule: "unjustified-c", list: ["pass-4, cut short: 1"] }]);
+    const named = `pass-4, cut short: unjustified-c ${FOUND.scope} ${FOUND.criterion} ${FOUND.case}`;
+    expect(judgeCampaign(await campaignFacts(truth, [...passes(), extra])).blocking).toEqual([{ rule: "unjustified-c", list: [named] }]);
+  });
+
+  it("fails on an unjustified « not applicable » of a pass cut short, unless the reference had it", async () => {
+    const lost = (run: Run) => say(run, "cases/page-2", "12.11", "NA");
+    const extra = structuredClone(clean);
+    Object.assign(extra.manifest, { name: "pass-4", complete: false });
+    lost(extra);
+    const reference = await campaign();
+    const facts = await campaignFacts(truth, [...passes(), extra]);
+    const list = [expect.stringMatching(/^pass-4, cut short: unjustified-na cases\/page-2 12\.11 /)];
+    expect(judgeCampaign(facts, reference).blocking).toEqual([{ rule: "unjustified-na", list }]);
+    expect(rules(judgeCampaign(facts, await campaign(lost)))).not.toContain("unjustified-na");
+    // It stopped in another unit: that one has no final grid, what the others say still counts.
+    extra.manifest.config.evidence.units.b = other;
+    extra.units.b = {};
+    expect(rules(judgeCampaign(await campaignFacts(truth, [...passes(), extra])))).toEqual(["unjustified-na"]);
   });
 
   it("fails on an unjustified conformity in a single pass, and nobody can waive it", async () => {
@@ -268,6 +286,32 @@ describe("against a reference", () => {
     // Passes that differ between themselves repeat nothing.
     const mixed = await campaign((run, n) => void (run.manifest.config.parameters.effort = String(n)));
     expect(judgeCampaign(mixed).notComparable).toEqual(["between the passes: parameters.effort"]);
+    expect(judgeCampaign(before, mixed)).toMatchObject({
+      notComparable: ["parameters.effort", "between the passes of the reference: parameters.effort"],
+      comparison: null,
+    });
+  });
+
+  it("refuses reference runs that are not all of the qualified engine, or that are one run given again", async () => {
+    const before = await campaign();
+    const groups = hashes({ engine: other });
+    const replacement = (run: Run) => {
+      lose("manual")(run);
+      run.manifest.config.engine.sha256 = other;
+    };
+    const now = await campaign(replacement);
+    expect(stateAfter(groups, entry.campaign(before), entry.campaign(now, groups)).outcome).toBe("failed");
+    // One pass of the qualified engine, two of its replacement: the regression would be a known limit.
+    const mixed = await campaign((run, n) => void (n > 1 && replacement(run)));
+    const state = stateAfter(groups, entry.campaign(before), entry.campaign({ ...now, reference: mixed }, groups));
+    expect(state.ships).toBe(false);
+    expect(state.issues).toEqual(["entry 2: its reference runs are not of the last qualified engine"]);
+    const [run] = passes();
+    const thrice = await campaignFacts(truth, [run!, run!, run!]);
+    expect(stateAfter(groups, entry.campaign(before), entry.campaign({ ...now, reference: thrice }, groups))).toMatchObject({
+      outcome: "not-comparable",
+      verdict: { notComparable: ["the reference has fewer than 3 complete and distinct passes"] },
+    });
   });
 
   it("compares again once the reference is read against the new truth, or a person accepts a new one", async () => {
@@ -355,6 +399,21 @@ describe("the state of a commit", () => {
     expect(stateAfter(next, ...rested, entry.campaign(bad)).ships).toBe(false);
     const na = await campaign((run) => say(run, "cases/page-2", "12.11", "NA"));
     expect(stateAfter(hashes(), entry.waive(hashes()), entry.campaign(na))).toMatchObject({ outcome: "failed", ships: false });
+  });
+
+  it("keeps what no waiver covers when a later campaign fails on something a waiver does cover", async () => {
+    const bad = await campaign(lose("C"));
+    const na = await campaign((run) => say(run, "cases/page-2", "12.11", "NA"));
+    for (const order of [
+      [bad, na],
+      [na, bad],
+      [bad, na, na],
+    ]) {
+      const state = stateAfter(hashes(), ...order.map((facts) => entry.campaign(facts)), entry.waive(hashes()));
+      expect(state).toMatchObject({ outcome: "failed", waived: false, ships: false });
+      expect(rules(state.verdict!).sort()).toEqual(["unjustified-c", "unjustified-na"]);
+      expect(state.issues).toEqual([expect.stringContaining("cannot be waived")]);
+    }
   });
 
   it("refuses an entry without a name, a reason, a date or its hashes", () => {
@@ -492,6 +551,45 @@ describe("the repository", () => {
     }
     editJson<QualificationRecord>(record, (r) => void r.entries.push({ ...entry.waive(hashes()), reason: "see /home/someone/runs" } as Entry));
     expect(offlineIssues(root)).toContain("qualification.json: holds a local path or a secret");
+    // A credential in the command of the harness, in a record somebody wrote by hand.
+    const withCommand = async (command: string[]) => {
+      const facts = await campaign();
+      facts.config.harness.command = command;
+      editJson<QualificationRecord>(record, (r) => void r.entries.splice(-1, 1, entry.campaign(facts)));
+      return offlineIssues(root).filter((i) => i.endsWith("a secret"));
+    };
+    expect(await withCommand(["judge", "--auth=<secret>", "--max-tokens=4096"])).toEqual([]);
+    expect(await withCommand(["judge", "--auth=EXAMPLE_ONLY_12345"])).toHaveLength(1);
+  });
+
+  it("sees what each phase gives the judge to read, and nothing in a document it never reads", async () => {
+    const { root } = checkout();
+    const url = pathToFileURL(join(root, "scripts/judgment-run.mjs")).href;
+    const { planRun: plan } = (await import(/* @vite-ignore */ url)) as { planRun: typeof planRun };
+    const handed = () => plan({ units: ["town-2"] })["town-2"]!;
+    const before = handed();
+    expect(Object.keys(before.handed)).toEqual(["adjudicate", "judge", "verify-report"]);
+    edit(join(root, "skills/ultra11y/references/judgment.md"), (t) => `${t}\nAnother wording.\n`);
+    expect(handed()).toEqual(before);
+
+    const engine = join(root, "scripts/ultra11y.mjs");
+    const kept = readFileSync(engine, "utf8");
+    const instructions: [string, string[]][] = [
+      ["You read again the first draft of an ultra11y audit", ["judge"]], // the instruction of the second reading
+      ["Open the files it names; collect nothing new", ["judge"]],
+      ["You are an adversarial skeptic verifying the non-conformities", ["verify-report"]],
+      ["cherchez activement un contre-exemple", ["judge"]], // its contract, a file of its own
+    ];
+    for (const [sentence, phases] of instructions) {
+      expect(kept, sentence).toContain(sentence);
+      writeFileSync(engine, kept.replaceAll(sentence, `${sentence} Or not`));
+      const now = handed();
+      expect(now.prompts, sentence).toEqual(before.prompts); // the first phase alone shows nothing
+      expect(
+        PHASES.filter((p) => now.handed[p] !== before.handed[p]),
+        sentence,
+      ).toEqual(phases);
+    }
   });
 
   it("is checked for the very commit to release, and a waiver needs a name and a reason", async () => {
