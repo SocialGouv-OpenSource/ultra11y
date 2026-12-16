@@ -6,6 +6,22 @@
       "date": "2026-12-16",
       "kind": "statement",
       "reason": "Not qualified. No real campaign has run on this repository yet, and the supported configuration (harness and model) is not declared: nothing is known of the judgement but what the frozen answers and the deterministic tests show. The next release is blocked until a campaign passes or a named person records a waiver."
+    },
+    {
+      "date": "2026-12-16",
+      "by": "Maxime Golfier",
+      "reason": "Released without a real judgement campaign and before an RGAA auditor has reviewed the expected verdicts. The engine is covered by the unit, browser and frozen-reference tests, all green on main. The accuracy of AI judgements has not been measured, and no conformity rate is published without a complete human validation.",
+      "kind": "waiver",
+      "groups": {
+        "engine": "a8f6d3bf6b1f4cb284c1ceb963fbac8f0c922b167851d278b9be917de4609eb9",
+        "pack": "5f6d38070b7de1bc433616528e88f5451c58a540ba6bfe5b7603e3bccfb2a15b",
+        "skill": "4b25d1e224d4c06b978215504cefb36b0c73c5c3c72bd5ac0152c9744bdf25cb",
+        "harness": "4384802ac84ce6cce5f2305c13041b66bf68b0bc8583851a6347698ab51337e5",
+        "collectors": "f8d1ff07e72bf6b682a2777c3d4362795f6a1d7421c2c5fc7719e298c5b461b7",
+        "model": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "corpus": "7faff6d5219c16aa8b921f44735b1367d257bc69d5626b5704b041b058778a52",
+        "truth": "696cec9add5ffc5ff220b9a07b704630627ec70453edd626ec39d0b1cc560e58"
+      }
     }
   ]
 }
