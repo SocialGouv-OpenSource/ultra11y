@@ -10,7 +10,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
 
 type Step = { id?: string; name?: string; uses?: string; run?: string; if?: string; with?: Record<string, unknown>; env?: Record<string, string> };
-type Job = { if?: string; "timeout-minutes"?: number; env?: Record<string, string>; steps?: Step[] };
+type Job = { if?: string; "timeout-minutes"?: number; strategy?: { matrix?: Record<string, string[]> }; env?: Record<string, string>; steps?: Step[] };
 type Workflow = {
   on?: Record<string, unknown>;
   permissions?: Record<string, string>;
@@ -177,6 +177,9 @@ describe("the browser tier", () => {
     for (const step of runs) expect(step.env?.ULTRA11Y_REQUIRE_BROWSER, step.name).toBe("1");
     const executed = runs.flatMap((s) => s.run?.match(/tests\/[\w.-]+\.test\.ts/g) ?? []);
     expect(executed.sort()).toEqual(suites.sort());
+    // A step whose part the matrix does not have never runs, and the job is green all the same.
+    const parts = job("ci.yml", "browser-tier").strategy?.matrix?.part ?? [];
+    expect([...new Set(runs.map((s) => s.if))].sort()).toEqual(parts.map((p) => `matrix.part == '${p}'`).sort());
   });
 });
 

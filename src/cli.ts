@@ -2197,7 +2197,15 @@ async function cmdPrd(p: ParsedArgs): Promise<number> {
   refreshCollection(result);
   const out = typeof p.flags.out === "string" ? (p.flags.out as string) : "audits";
   const lang = resolveLang(p.flags, { audit: result, standard });
-  const split = p.flags.split === "criterion" ? "criterion" : undefined;
+  if (p.flags.split !== undefined && p.flags.split !== "criterion") {
+    console.error(
+      lang === "fr"
+        ? `ultra11y prd : --split doit valoir criterion (reçu "${p.flags.split}").`
+        : `ultra11y prd: --split must be criterion (got "${p.flags.split}").`,
+    );
+    return 2;
+  }
+  const split = p.flags.split;
   const format = (p.flags.format ?? "audit") as PrdFormat;
   if (!["audit", "doc"].includes(format)) {
     console.error(
@@ -5983,8 +5991,9 @@ export async function main(argv: string[]): Promise<number> {
   };
   for (const [flag, allowed] of Object.entries(ENUM_FLAGS)) {
     const v = p.flags[flag];
-    // These three refuse the value themselves: no default is used.
+    // These refuse the value themselves: no default is used.
     if (flag === "format" && ["report", "prd", "pages"].includes(p.command)) continue;
+    if (flag === "split" && p.command === "prd") continue;
     if (typeof v === "string" && v && !allowed.includes(v))
       console.error(
         lang0 === "fr"

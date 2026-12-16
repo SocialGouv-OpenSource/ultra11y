@@ -899,7 +899,7 @@ export interface FormObservation {
   fields: FormField[];
   /** Visible fields left out of the record, for its size. */
   more?: number;
-  /** The action gave a field its value: nothing was sent, so a field still empty was not refused. */
+  /** The action gave a field its value, or moved the focus: nothing was sent, so a field still empty was not refused. */
   typed?: true;
   /** Texts that appeared away from the fields, with the fields whose label they hold. */
   errors?: { selector: string; text: string; names?: string[] }[];
@@ -942,8 +942,9 @@ export interface FormText {
   text: string;
   in: "label" | "legend" | "labelledby" | "description" | "errormessage" | "beside";
   hidden?: true;
-  /** It was there before, hidden, and an action that submitted nothing showed it: a hint as well as an
-   *  error, which only its words or the state of the field tell. */
+  /** An action that submitted nothing showed it: it was there before, hidden, or it came with the focus, or
+   *  it was shown before the field was left. A hint as well as an error, which only its words or the state
+   *  of the field tell. */
   revealed?: true;
 }
 

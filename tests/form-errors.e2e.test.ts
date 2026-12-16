@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { buildAdjudicationWorklist } from "../src/adjudicate.js";
-import { describeField, errorEvents } from "../src/form-errors.js";
+import { describeField, errorEvents, refusedFields, troubled } from "../src/form-errors.js";
 import type { JourneyStep } from "../src/journey.js";
 import { type JourneyRunResult, runJourneys } from "../src/journey-run.js";
 import { renderJourneys } from "../src/report.js";
@@ -305,5 +305,96 @@ describe("a help text the page keeps hidden", () => {
     expect(errorEvents(opened!)).toEqual([]);
     expect(describeField(opened!, opened!.fields[0]!)).toMatch(/NO error text for this field.*"Exemple : Dominique".*hidden until now/);
     expect(last("focus").flatMap(errorEvents)).toEqual([]);
+  });
+});
+
+describe("an error that appears as the user leaves the field", () => {
+  const into = (label: string): JourneyStep => ({ action: "click", target: { label } });
+  const tab: JourneyStep = { action: "press", key: "Tab" };
+  const play = async (journeys: Record<string, JourneyStep[]>, startUrl: string, keyboard = false) => {
+    const apart = mkdtempSync(join(tmpdir(), "u11y-forms-left-"));
+    const entries = Object.entries(journeys).map(([name, steps]) => ({ journey: { name, startUrl, steps }, file: name }));
+    const { records } = await runJourneys(entries, { root: apart, cwd: process.cwd(), lang: "fr", keyboard, baseUrl });
+    /** What each step of a journey recorded of the form. */
+    return (name: string) => {
+      const { steps } = records.find((r) => r.name === name)!;
+      expect(
+        steps.map((s) => s.status),
+        name,
+      ).not.toContain("failed");
+      return steps.map((s) => (s.contexts ?? []).flatMap((o) => (o.form ? [{ ...o, form: o.form }] : [])));
+    };
+  };
+  const of = (o: { form: FormObservation }, id: string) => o.form.fields.find((f) => f.selector === `input#${id}`)!;
+  const events = (seen: { form: FormObservation }[][]) => seen.map((s) => s.flatMap((o) => errorEvents(o.form)));
+  const EMPTY = ["error:empty", "error:help"];
+  const FORMAT = ["error:format", "error:help"];
+
+  bit("is recorded by the step that leaves it, for the field left", async () => {
+    const seen = await play(
+      {
+        tab: [into("Nom"), tab],
+        clic: [into("Nom"), into("Courriel")],
+        saisie: [into("Nom"), BAD],
+        mauvais: [BAD, tab],
+        mauvaisclic: [BAD, into("Téléphone")],
+        mauvaissaisie: [BAD, type("Téléphone", "0100000000")],
+        correct: [NAME, ADDRESS, tab],
+      },
+      "/quittee",
+    );
+    for (const name of ["tab", "clic", "saisie"]) {
+      expect(events(seen(name)), name).toEqual([[], [], EMPTY]);
+      const o = seen(name)[2]![0]!;
+      expect(of(o, "nom"), name).toMatchObject({ empty: true, invalid: true, said: [{ text: "Écrivez-le comme sur la carte", in: "description" }] });
+      expect(refusedFields(o.form), name).toEqual(["Nom * (« Écrivez-le comme sur la carte »)"]);
+      // Nothing was sent: the fields nobody has come to yet are not blamed for being empty.
+      expect(
+        troubled(o.form).map((f) => f.selector),
+        name,
+      ).toEqual(["input#nom"]);
+    }
+    expect(seen("tab")[2]![0]).toMatchObject({ selector: "input#nom", with: "keyboard" });
+    for (const name of ["mauvais", "mauvaisclic", "mauvaissaisie"]) {
+      expect(events(seen(name)), name).toEqual([[], [], FORMAT]);
+      const o = seen(name)[2]![0]!;
+      expect(of(o, "courriel"), name).toMatchObject({ invalid: true });
+      expect(of(o, "courriel"), name).not.toHaveProperty("empty");
+      // The help of the focus stays on this page: on a field in error, whoever judges reads both.
+      expect(of(o, "courriel").said, name).toEqual([
+        { text: "Nous y enverrons la réponse", in: "description", revealed: true },
+        { text: "Attendu : nom@exemple.fr", in: "description", revealed: true },
+      ]);
+      expect(refusedFields(o.form), name).toHaveLength(1);
+    }
+    expect(events(seen("correct")).flat()).toEqual([]);
+  });
+
+  bit("is recorded with the keyboard alone, once for each refusal", async () => {
+    const seen = await play({ clavier: [into("Nom"), BAD, tab, { action: "press", key: "Shift+Tab" }, tab] }, "/quittee", true);
+    expect(events(seen("clavier"))).toEqual([[], [], EMPTY, FORMAT, [], []]);
+  });
+
+  bit("is told from the help of the field that takes the focus, written on the spot or not", async () => {
+    const seen = await play({ clic: [into("Nom"), into("Courriel"), tab], tab: [into("Nom"), tab, tab] }, "/quitteeecrite");
+    for (const name of ["clic", "tab"]) {
+      expect(events(seen(name)), name).toEqual([[], [], EMPTY, []]);
+      expect(refusedFields(seen(name)[2]![0]!.form), name).toEqual(["Nom * (« Le nom est obligatoire »)"]);
+    }
+  });
+
+  bit("is kept apart from that help when both appear at once", async () => {
+    const seen = await play({ clic: [into("Nom"), into("Courriel")] }, "/quitteepointeur");
+    const o = seen("clic")[2]![0]!;
+    expect(refusedFields(o.form)).toEqual(["Nom * (« Le nom est obligatoire »)"]);
+    expect(of(o, "courriel").said).toEqual([{ text: "Nous y enverrons la réponse", in: "beside", revealed: true }]);
+    expect(o).toMatchObject({ selector: "input#courriel", action: "focus", reveals: ["Nous y enverrons la réponse"] });
+  });
+
+  bit("does not need a control in focus for a key to be followed", async () => {
+    const apart = mkdtempSync(join(tmpdir(), "u11y-forms-key-"));
+    const journey = { name: "touche", startUrl: "/touche", steps: [{ action: "press" as const, key: "Escape" }] };
+    const { records } = await runJourneys([{ journey, file: "touche" }], { root: apart, cwd: process.cwd(), lang: "fr", keyboard: false, baseUrl });
+    expect(records[0]!.steps[1]!.contexts?.flatMap((o) => o.messages ?? []).map((m) => m.text)).toEqual(["Recherche annulée"]);
   });
 });

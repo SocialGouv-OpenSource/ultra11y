@@ -319,6 +319,22 @@ describe("main — command wiring", () => {
     expect(r.code).toBe(0);
     expect(r.out).toContain("prd-");
   });
+  it("prd refuses a --split it does not know, and writes nothing", async () => {
+    const dir = join(tmpdir(), "u11y-prd-split");
+    rmSync(dir, { recursive: true, force: true });
+    await run(["audit", `${FIX}non-conforming/bad.html`, "--out", dir, "--json"]);
+    const prd = (...more: string[]) => run(["prd", "--in", join(dir, "audit-latest.json"), "--out", join(dir, "prd"), ...more]);
+    for (const [value, lang, said] of [
+      ["page", "en", 'ultra11y prd: --split must be criterion (got "page").'],
+      ["criteria", "fr", 'ultra11y prd : --split doit valoir criterion (reçu "criteria").'],
+    ]) {
+      const r = await prd("--split", value!, "--lang", lang!);
+      expect(r.code, value).toBe(2);
+      expect(r.err.trim(), value).toBe(said);
+    }
+    expect(existsSync(join(dir, "prd"))).toBe(false);
+    expect((await prd("--split", "criterion")).code).toBe(0);
+  });
   it("parses audit --graph/--cross-file and prd --split", () => {
     expect(parseArgs(["audit", "src", "--graph"]).flags.graph).toBe(true);
     expect(parseArgs(["audit", "src", "--cross-file"]).flags["cross-file"]).toBe(true);
