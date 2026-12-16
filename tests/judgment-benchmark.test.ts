@@ -789,6 +789,31 @@ describe("a run on frozen answers", () => {
     expect(render({ ...report, passes: [figures] })).toMatch(/\| findings \| evidence cited \| reason given \| tickets \|/);
   });
 
+  it("gives each page the decision, the reason and the evidence that are its own", () => {
+    type Ruled = { verdict: string; justification: string; citations?: { file: string; line: number }[] };
+    const { verdict, justification, pages } = frozen.answers.adjudicate.find((v) => v.criteriaId === "8.6")! as unknown as Ruled & {
+      pages: Record<string, Ruled>;
+    };
+    const row = (stage: (typeof STAGES)[number], page: string) =>
+      (figures.stages[stage] as Measure).rows.find((r) => r.unit === `cases/page-${page}` && r.criterion === "8.6")!;
+    for (const page of ["1", "2", "3"]) {
+      const own = pages[`cases-page-${page}-html`]!;
+      const draft = row("first-draft", page);
+      expect(draft.reasons, page).toEqual([
+        { by: "first-draft", verdict: own.verdict, text: own.justification },
+        { by: "first-draft", of: "unit", verdict, text: justification },
+      ]);
+      expect(draft.evidence, page).toEqual((own.citations ?? []).map((c) => ({ by: "first-draft", ...c })));
+    }
+    expect(row("first-draft", "1")).toMatchObject({ observed: "C", evidence: [{ file: ".ultra11y/pages/cases-page-1-html/dom.html", line: 5 }] });
+    // No row is given what was cited on another page, whoever cited it.
+    for (const stage of ["first-draft", "second-reading", "final"] as const)
+      for (const r of (figures.stages[stage] as Measure).rows) {
+        const page = units[unit]!.find((c) => c.scope === r.unit)!.page;
+        for (const e of r.evidence) if (e.file?.includes(".ultra11y/pages/")) expect(e.file, `${stage} ${r.unit} ${r.criterion}`).toContain(`/${page}/`);
+      }
+  });
+
   it("counts what was collected, and says it in the text as well", () => {
     // The reference keeps no screenshot: no capture is complete, and that is said.
     expect(figures.evidence).toEqual({

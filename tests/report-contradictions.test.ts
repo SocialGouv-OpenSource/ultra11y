@@ -393,6 +393,73 @@ describe("check refuses a document that contradicts itself", () => {
     expect(checkReport(written["sheet accueil"]!, "rgaa", "fr", { audit: more }).issues.join()).toMatch(/8\.5 y est 1 occurrence\(s\), l'audit donne 2/);
   });
 
+  it("holds the report of the whole run to the pages and the states its defects were found on", () => {
+    const failing = (...where: [id: string, criterion: string][]): AuditResult =>
+      humanGrid(
+        [...["accueil", "contact"].map((id) => ({ id })), ...["menu-01", "menu-02"].map((id) => ({ id, stateOf: "accueil" }))].map((p) => ({
+          ...p,
+          nc: where.filter(([id]) => id === p.id).map(([, criterion]) => criterion),
+        })),
+      );
+    const here = failing(["accueil", "6.2"]);
+    const swapped: [string, AuditResult][] = [
+      ["another page", failing(["contact", "6.2"])],
+      ["a state of the page", failing(["menu-01", "6.2"])],
+    ];
+    const states: [AuditResult, AuditResult] = [failing(["menu-01", "6.2"]), failing(["menu-02", "6.2"])];
+    for (const lang of LANGS) {
+      for (const surface of ["report", "composite"]) {
+        const text = documents(here, lang)[surface]!;
+        expect(checkReport(text, "rgaa", lang, { audit: here }).issues, surface).toEqual([]);
+        for (const [name, audit] of swapped) {
+          const { ok, issues } = checkReport(text, "rgaa", lang, { audit });
+          expect(ok, `${surface}: ${name}`).toBe(false);
+          expect(issues.join("\n")).toMatch(/6\.2 .*pages\/accueil\/dom\.html/);
+          expect(issues.join("\n"), surface).toMatch(/(?:accueil.*105\/106.*106|menu-01.*106\/106.*105)\/106/);
+        }
+        expect(checkReport(documents(states[0], lang)[surface]!, "rgaa", lang, { audit: states[1] }).ok, `${surface}: two states`).toBe(false);
+      }
+    }
+  });
+
+  it("tells an occurrence from another of the same criterion, page and count", () => {
+    const here = grid();
+    const { report, composite } = documents(here, "fr");
+    const moved = structuredClone(here);
+    for (const c of [ruling(moved, "8.5"), ruling(moved, "8.5").pages!.accueil!]) c.findings = c.findings!.map((f) => ({ ...f, line: 9, selectorHint: "nav" }));
+    for (const text of [report!, composite!]) {
+      const { issues } = checkReport(text, "rgaa", "fr", { audit: moved });
+      expect(issues).toHaveLength(1);
+      expect(issues[0]).toMatch(/8\.5 .*accueil\/dom\.html:1/);
+    }
+  });
+
+  it("holds the pages a section and the grid by page name to the audit", () => {
+    const { report } = documents(grid(), "fr");
+    const told = (text: string) => checkReport(text, "rgaa", "fr", { audit: grid() }).issues.join("\n");
+    // The defect of one page charged to its neighbour, in the section, in a page's row and in its grid.
+    expect(told(swap(report!, /^- accueil : <https:\/\/exemple\.fr\/accueil> \(1\)$/m, "- contact : <https://exemple.fr/contact> (1)"))).toMatch(
+      /8\.5.*contact/,
+    );
+    expect(told(swap(report!, /^(\| contact \| .* \| )100 % \(105\/105\)/m, "$199 % (104/105)"))).toMatch(/contact.*104\/105.*105\/105/);
+    expect(told(swap(report!, /^(\| 9\.1 \| C† \| )C†/m, "$1—"))).toMatch(/9\.1 .*NA.*C.*\[page : contact\]/);
+    expect(told(swap(report!, /^\| contact \| <.*\n/m, ""))).toMatch(/contact/);
+  });
+
+  it("does not refuse a person who worded the report otherwise", () => {
+    const r = grid();
+    const { report } = documents(r, "fr");
+    const reworded = report!
+      .replaceAll("Confirmed failure.", "Le lien n'a pas d'intitulé, ce qui empêche de comprendre sa destination.")
+      .replace(/^- accueil : </gm, "- la page d'accueil : <")
+      .replace(/^\| accueil \| </gm, "| Page d'accueil du site | <");
+    expect(reworded).not.toBe(report);
+    expect(consistencyIssues(reworded, "rgaa", "fr", r)).toEqual([]);
+    // A report that carries no id is held to its locations.
+    const without = report!.replace(/ <!-- f-[0-9a-f]{12} -->/g, "");
+    expect(consistencyIssues(without, "rgaa", "fr", r)).toEqual([]);
+  });
+
   // The audited site's words: a page's name, its notes, what was found on it.
   const SAID_LIKE_A_CLAIM = [
     "Accessibilité : partiellement conforme",
@@ -401,6 +468,9 @@ describe("check refuses a document that contradicts itself", () => {
     "Score 90 % (9/10)",
     "Conformity level : partially compliant",
     "Partially compliant",
+    // …and what looks like a criterion the standard does not have.
+    "Android 14.0 — Notes de version",
+    "14.0 — Notes de version",
   ];
   /** An agent's grid, where no rate may be published, over pages that all say `words`. */
   const saying = (words: string): AuditResult => {
@@ -444,6 +514,13 @@ describe("check refuses a document that contradicts itself", () => {
         "| Page | Taux de conformité |\n| --- | --- |\n| Partiellement conforme | 90 % |",
         '<table><tr><th scope="col">Page</th><th scope="col">Taux de conformité</th></tr><tr><td>Partiellement conforme</td><td>90 %</td></tr></table>',
       ],
+      // A whole sentence in emphasis is a sentence.
+      ["**Le taux de conformité est de 90 %.**", "<p><strong>Le taux de conformité est de 90 %.</strong></p>"],
+      ["- **Le site est partiellement conforme au RGAA.**", "<ul><li><strong>Le site est partiellement conforme au RGAA.</strong></li></ul>"],
+      ["_Le site est **partiellement conforme** au RGAA._", "<p>Le site est <strong>partiellement conforme</strong> au RGAA.</p>"],
+      ["***Le site est partiellement conforme au RGAA***", "<p><b>Le site est partiellement conforme au RGAA</b></p>"],
+      ["__The **conformity** rate is 90 %.__", "<p>The <strong>conformity</strong> rate is 90 %.</p>"],
+      ["**Le site** est partiellement conforme au RGAA.", "<p><strong>Le site</strong> est partiellement conforme au RGAA.</p>"],
       ["| Constat | Valeur |\n| --- | --- |\n| Global | Partiellement conforme |", "<table><tr><th>Global</th><td>Partiellement conforme</td></tr></table>"],
     ];
     for (const words of ["Partiellement conforme", "Taux de conformité : 90 %"]) {
@@ -473,7 +550,10 @@ describe("check refuses a document that contradicts itself", () => {
     };
     const { sheets } = documents(of("menu-01"), "en");
     expect(checkReport(sheets!, "rgaa", "en", { audit: of("menu-01") }).issues).toEqual([]);
-    expect(checkReport(sheets!, "rgaa", "en", { audit: of("menu-02") }).issues).toHaveLength(2);
+    // Each state's own status, and the state the page's sheet says the defect was found on.
+    const { issues } = checkReport(sheets!, "rgaa", "en", { audit: of("menu-02") });
+    expect(issues).toHaveLength(3);
+    expect(issues[0]).toMatch(/8\.5 .*menu-01.*menu-02.*\[page: accueil\]/);
     const elsewhere = checkReport(sheets!, "rgaa", "en", { audit: humanGrid([{ id: "contact" }]) });
     expect(elsewhere.issues.join()).toContain("does not say which page of the audit it is about");
     const unnamed = checkReport(sheets!.replaceAll(/^<!-- ultra11y:page id.*$/gm, ""), "rgaa", "en", { audit: of("menu-01") });

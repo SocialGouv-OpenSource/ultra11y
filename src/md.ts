@@ -1,5 +1,10 @@
 import { isLinkableUrl } from "./util.js";
 
+/** THE TEXT OF A REPORT, whatever wrote its line ends: a checkout, an editor, or both in turn. Every
+ *  reader of a report goes through it first. Anchored on the end of a line, they read nothing at all in
+ *  one that ends on a carriage return: no claim, so nothing left to verify. */
+export const reportText = (text: string): string => text.replace(/\r\n?/g, "\n").replace(/^\uFEFF/gm, "");
+
 // MARKDOWN-SAFE TEXT — because a report about HTML has to be able to SAY "h1".
 //
 // The message catalogue names elements the way a developer reads them: `<h1>`, `<button>`,

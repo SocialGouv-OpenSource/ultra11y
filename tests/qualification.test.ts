@@ -468,6 +468,31 @@ describe("nothing found is lost between two campaigns", () => {
     }
   });
 
+  it("compares no unit with a reference that did not run it, or read it, under the same conditions", async () => {
+    const found = "missed b/accueil 6.2 6.2-link-with-silent-image";
+    const facts = await campaign();
+    const moved = (c: CampaignFacts) => {
+      const copy = structuredClone(c);
+      copy.config.harness.version = "2";
+      return copy;
+    };
+    const start = entry.campaign(withB(facts, { [found]: 3 }), old);
+    // The candidate covers both units; the reference was run again on the first one only.
+    const given = (now: CampaignFacts, reference: CampaignFacts) => stateAfter(next, start, entry.campaign({ ...now, reference }, next));
+    const partly = given(moved(withB(facts, { [found]: 3 })), moved(facts));
+    expect(partly).toMatchObject({ outcome: "not-comparable", ships: false });
+    expect(partly.verdict).toMatchObject({ blocking: [], comparison: null });
+    expect(partly.verdict!.notComparable).toEqual(["b: no campaign ran it under this configuration, so the reference says nothing of it"]);
+    const reread = (c: CampaignFacts) => ({ ...structuredClone(c), heldTo: other });
+    expect(given(reread(withB(facts, { [found]: 3 })), reread(facts)).verdict!.notComparable).toEqual([
+      "b: no campaign read it against the current truth, so the reference says nothing of it",
+    ]);
+    // Run again on both, the defect is a known one.
+    const whole = given(moved(withB(facts, { [found]: 3 })), moved(withB(facts, { [found]: 3 })));
+    expect(whole).toMatchObject({ outcome: "required-passed", ships: true });
+    expect(whole.verdict!.comparison!.known).toContain(found);
+  });
+
   it("leaves no unit out that nobody ran under the configuration of the campaign", async () => {
     const asked = {
       harness: (c: CampaignFacts["config"]) => void Object.assign(c.harness, { model: "B", reportedModels: ["B"] }),

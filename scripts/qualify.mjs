@@ -376,6 +376,11 @@ export function judgeCampaign(campaign, before) {
   ];
   if (before) {
     notComparable.push(...conditions(before, now));
+    // It may keep the mistakes of a unit as an earlier campaign knew them, and nothing more.
+    if (ran && before.heldTo === now.heldTo) {
+      const known = Object.keys(campaign.config.evidence.units).filter((u) => before.config.evidence.units[u]);
+      notComparable.push(...known.filter((u) => !read(u)).map((u) => `${u}: ${unheld(u)}, so the reference says nothing of it`));
+    }
     if (before.heldTo !== now.heldTo) notComparable.push("the truth or the evaluator changed: read the outputs of the reference again (--reference)");
     notComparable.push(...before.differences.map((f) => `between the passes of the reference: ${f}`));
     if (sessionsOf(before) < QUALIFICATION_PASSES) notComparable.push(`the reference has fewer than ${QUALIFICATION_PASSES} complete and distinct passes`);

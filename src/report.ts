@@ -59,7 +59,7 @@ import { automaticPassRate, automaticRate, conformanceRate, type ConformanceRate
 import { type ConformityStatus, conformityNotice, conformityProof, conformityStatus, runTally, unavailableReason } from "./conformity.js";
 
 export { conformanceRate, type ConformanceRate, tallyRows };
-import { mdCell, mdCode, mdHtml, mdLink, mdName, mdText } from "./md.js";
+import { mdCell, mdCode, mdHtml, mdLink, mdName, mdText, reportText } from "./md.js";
 import { duplicatesModel } from "./duplicates.js";
 import { collectionLines, collectionModel } from "./collection.js";
 import { type TestRecord, type TestRecordSummary, testRecord } from "./test-record.js";
@@ -1567,15 +1567,7 @@ function annexMarker(file: string): string {
 /** What ties a report to its annex: two annexes may share their name and every count. */
 const annexSeal = (file: string, annex: string): string => `<!-- ultra11y:sealed-annex ${file} ${annexDigest(annex)} -->`;
 /** Over the text alone: a checkout that rewrites the line ends, or an editor the last one, changes nothing. */
-const annexDigest = (annex: string): string =>
-  createHash("sha256")
-    .update(
-      annex
-        .replace(/^\uFEFF/, "")
-        .replace(/\r\n?/g, "\n")
-        .trim(),
-    )
-    .digest("hex");
+const annexDigest = (annex: string): string => createHash("sha256").update(reportText(annex).trim()).digest("hex");
 
 const SEALED = {
   fr: {
@@ -1593,11 +1585,12 @@ const SEALED = {
 } as const;
 
 /** Where each joined annex opens: its marker, on a line of its own. */
-const annexMarks = (md: string): RegExpMatchArray[] => [...md.matchAll(/^\uFEFF?<!-- ultra11y:annex (\S+) -->[ \t]*\r?$/gm)];
+const annexMarks = (md: string): RegExpMatchArray[] => [...md.matchAll(/^<!-- ultra11y:annex (\S+) -->[ \t]*$/gm)];
 
 /** Is each annex joined to `md` the one its report was written with? One sentence per annex that is
  *  not, or that nothing allows to say it of. */
-export function annexIssues(md: string, lang: Lang): string[] {
+export function annexIssues(text: string, lang: Lang): string[] {
+  const md = reportText(text);
   const marks = annexMarks(md);
   // Only the report says what its annex is: a digest read further down is the annex's own word.
   const report = md.slice(0, marks[0]?.index);
@@ -1630,7 +1623,8 @@ export function joinReportDocuments(report: string, annex: string): string {
  *  an annex opens with the marker of its own name, and is the text the report holds the digest of,
  *  whether it was joined here or before. Only bare `annexe-technique-*.md` /
  *  `technical-annex-*.md` names beside the report are followed — never a path. */
-export function withReportAnnexes(md: string, reportPath: string, read: (path: string) => string, lang: Lang = "en"): string {
+export function withReportAnnexes(text: string, reportPath: string, read: (path: string) => string, lang: Lang = "en"): string {
+  const md = reportText(text);
   let out = md;
   const joined = new Set(annexMarks(md).map((m) => m[1]));
   for (const name of linkedAnnexes(md)) {
@@ -1638,16 +1632,11 @@ export function withReportAnnexes(md: string, reportPath: string, read: (path: s
     const path = join(dirname(reportPath), name);
     let annex: string;
     try {
-      annex = read(path);
+      annex = reportText(read(path));
     } catch {
       throw new Error(`technical annex not found: ${path} (linked from ${reportPath}) — re-run \`ultra11y report\`, which writes both files.`);
     }
-    if (
-      !annex
-        .replace(/^\uFEFF/, "")
-        .trimStart()
-        .startsWith(annexMarker(name))
-    )
+    if (!annex.trimStart().startsWith(annexMarker(name)))
       throw new Error(
         `not the technical annex of this report: ${path} (linked from ${reportPath}) is ${annex.trim() ? "another document" : "empty"} — re-run \`ultra11y report\`, which writes both files.`,
       );

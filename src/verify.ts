@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { humanlyDecided } from "./human-overlay.js";
-import { mdCode } from "./md.js";
+import { mdCode, reportText } from "./md.js";
 import type { AuditResult, CriterionCitation, Lang, VerdictRefusal } from "./types.js";
 import { getSC, scTitle } from "./wcag.js";
 import { type StandardId, isCore, loadPack, getCriterion as getPackCriterion, idCaptureSource, normativeTreatmentText } from "./standards/index.js";
@@ -84,10 +84,15 @@ const plain = (s: string) => s.replace(/\[([^\]]+)\]\(#[^)]*\)/g, "$1");
  *  standard's vocabulary (src/standards/vocabulary.ts) and varies per pack/lang.
  *  Matches ANY bold label, keying only on the id + the em-dash grammar, end-of-line
  *  anchored so a pack's (possibly shorter) id pattern can never partial-match inside
- *  a longer line, e.g. "**WCAG** : 2.4.7 (A)" (no trailing em-dash there). */
+ *  a longer line, e.g. "**WCAG** : 2.4.7 (A)" (no trailing em-dash there).
+ *
+ *  Any label but a finding's: its value is the words of whoever described the defect, and of the
+ *  page. */
+export const CRITERION_LABEL = "(?!\\*\\*(?:Constat|Finding|Observation|Problème constaté|Problem found)[ *])\\*\\*[^*:\\n]+\\*\\*\\s*:";
+
 function auditorCriterionLine(standard: StandardId): RegExp {
   const id = isCore(standard) ? "\\d{1,2}(?:\\.\\d{1,2}){2}" : idCaptureSource(loadPack(standard));
-  return new RegExp(`^\\*\\*[^*:]+\\*\\*\\s*:\\s*(${id})(?:\\s*—.*)?\\s*$`);
+  return new RegExp(`^${CRITERION_LABEL}\\s*(${id})(?:\\s*—.*)?\\s*$`);
 }
 
 // One checklist occurrence line under a criterion block. Exported so tests can pin the
@@ -110,7 +115,7 @@ const HEADING_LINE = /^#{2,4}\s/;
 function buildWorklistFromAuditorBlocks(reportMd: string, standard: StandardId, max: number): VerifyItem[] {
   const items: VerifyItem[] = [];
   const critLine = auditorCriterionLine(standard);
-  const lines = reportMd.split("\n");
+  const lines = reportText(reportMd).split("\n");
   let currentId: string | null = null;
   for (let i = 0; i < lines.length && items.length < max; i++) {
     const line = lines[i]!;
@@ -322,6 +327,14 @@ export function buildConformityWorklist(claims: ConformityClaim[], startAt = 0, 
   return items;
 }
 
+/** EVERY CLAIM THE VERDICTS HAVE TO COVER, uncapped: the non-conformities of the report, then the
+ *  conformities claimed beside it. The one list `verify --apply`, `check --semantic` and the trial
+ *  summary hold a file of verdicts to: built in three places, one of them had dropped the conformities. */
+export function expectedWorklist(reportMd: string, standard: StandardId, claims: ConformityClaim[]): VerifyItem[] {
+  const nc = buildWorklist(reportMd, standard, Number.POSITIVE_INFINITY);
+  return [...nc, ...buildConformityWorklist(claims, nc.length, Number.POSITIVE_INFINITY)];
+}
+
 const T = {
   fr: {
     title: "# Vérification des non-conformités (ultra11y)",
@@ -495,7 +508,7 @@ export interface ApplyResult {
 // with the same anchor the two claims would collide — the coverage gate would then read a
 // conformity verdict as covering the non-conformity, and let it through unadjudicated.
 // Absent `kind` means `nc`, so every verdicts file written before this still keys identically.
-const canonicalFile = (file: string): string => {
+export const canonicalFile = (file: string): string => {
   const posix = file.replace(/\\/g, "/");
   const marker = ".ultra11y/pages/";
   const at = posix.lastIndexOf(marker);

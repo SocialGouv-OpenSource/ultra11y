@@ -37,9 +37,16 @@ export interface Row extends Expected {
   outcome: VerdictOutcome;
   /** What is charged, and on which page or state. */
   findings: (Anchor & { scope: string; message: string; tests?: string[] })[];
-  /** What the judge cited, and the reasons it gave, up to this stage. */
+  /** What the judge cited, and the reasons it gave, up to this stage: on the row of one page, what
+   *  it cited there, and what it decided there before what it said of the unit. */
   evidence: { by: By; file?: string; line?: number; selector?: string; snippet?: string }[];
-  reasons: { by: By | string; verdict?: string; text: string }[];
+  reasons: {
+    by: By | string;
+    /** On the row of one page: said of the whole unit, where the judge may have decided otherwise. */
+    of?: "unit";
+    verdict?: string;
+    text: string;
+  }[];
   /** The tickets that own the known errors of the criterion. */
   tickets: string[];
 }

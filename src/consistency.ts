@@ -7,12 +7,15 @@
 //
 // It never decides who is right. It names the contradiction, and `check` fails on it.
 import type { AuditResult, Lang, PageResult, Status } from "./types.js";
+import { reviewFindingId } from "./human-overlay.js";
+import { reportText } from "./md.js";
+import { conformanceRate, tallyRows } from "./rates.js";
 import { CORE, type FinalVerdict, type StandardId, finalVerdicts, idCaptureSource, isCore, loadPack } from "./standards/index.js";
-import { isPagesReport } from "./pages-report.js";
-import { derivePages, pageMarker, pageView, pagesOf, shownStatus } from "./pages.js";
+import { isPagesReport, pageCriterionRows } from "./pages-report.js";
+import { derivePages, formatRate, occurrencesByPage, pageCounts, pageLabel, pageMarker, pageResolver, pageView, pagesOf, shownStatus } from "./pages.js";
 import { linkedAnnexes } from "./report.js";
 import { testRecord } from "./test-record.js";
-import { AUDITOR_OCCURRENCE } from "./verify.js";
+import { AUDITOR_OCCURRENCE, canonicalFile, CRITERION_LABEL } from "./verify.js";
 
 const M = {
   fr: {
@@ -27,6 +30,13 @@ const M = {
     sum: (what: string, said: string, grid: string) => `Synthèse qui ne s'additionne pas (${what}) : ${said}, alors que la grille donne ${grid}.`,
     column: (total: string, rows: string) => `Synthèse qui ne s'additionne pas : total ${total}, somme des lignes ${rows}.`,
     audit: (id: string, said: string, audit: string) => `Document contraire à l'audit : ${id} y est ${said}, l'audit donne ${audit}.`,
+    found: (id: string, said: string, audit: string) => `Document contraire à l'audit : ${id} y est relevé sur ${said}, l'audit le relève sur ${audit}.`,
+    place: (id: string, page: string, said: string) =>
+      `Document contraire à l'audit : ${id} y a ${said} occurrence(s) sur la page « ${page} », ce que l'audit ne dit pas.`,
+    standing: (page: string, said: string, audit: string) => `Document contraire à l'audit : la page « ${page} » y affiche ${said}, l'audit donne ${audit}.`,
+    stranger: (page: string) => `Document contraire à l'audit : l'audit n'a pas de page « ${page} ».`,
+    unlisted: (page: string) => `Document contraire à l'audit : la page « ${page} » de l'audit manque à un tableau des pages.`,
+    nowhere: "aucun autre emplacement",
     counted: (c: number, nc: number, na: number, m: number) => `${c} C hors NA · ${nc} NC · ${na} NA · ${m} à évaluer`,
     record: (what: string, said: string, other: string) => `Relevé des tests contradictoire (${what}) : ${said} à un endroit, ${other} à un autre.`,
     recordOf: { total: "total", states: "pages et états", criteria: "critères", detail: "détail", line: "synthèse", audit: "audit" },
@@ -46,6 +56,14 @@ const M = {
     sum: (what: string, said: string, grid: string) => `Synthesis that does not add up (${what}): ${said}, while the grid gives ${grid}.`,
     column: (total: string, rows: string) => `Synthesis that does not add up: total ${total}, sum of the rows ${rows}.`,
     audit: (id: string, said: string, audit: string) => `Document at odds with the audit: ${id} is ${said} there, the audit gives ${audit}.`,
+    found: (id: string, said: string, audit: string) => `Document at odds with the audit: ${id} is found there on ${said}, the audit finds it on ${audit}.`,
+    place: (id: string, page: string, said: string) =>
+      `Document at odds with the audit: ${id} has ${said} occurrence(s) there on the page “${page}”, which the audit does not say.`,
+    standing: (page: string, said: string, audit: string) =>
+      `Document at odds with the audit: the page “${page}” shows ${said} there, the audit gives ${audit}.`,
+    stranger: (page: string) => `Document at odds with the audit: the audit has no page “${page}”.`,
+    unlisted: (page: string) => `Document at odds with the audit: the page “${page}” of the audit is missing from a table of the pages.`,
+    nowhere: "no other location",
     counted: (c: number, nc: number, na: number, m: number) => `${c} C besides NA · ${nc} NC · ${na} NA · ${m} to assess`,
     record: (what: string, said: string, other: string) => `Contradictory test record (${what}): ${said} in one place, ${other} in another.`,
     recordOf: { total: "total", states: "pages and states", criteria: "criteria", detail: "detail", line: "summary", audit: "audit" },
@@ -96,6 +114,23 @@ interface Section {
   said?: string;
   hollow?: true;
   listed: number;
+  /** The occurrences listed, and how many of them the section says each page has. */
+  found: Found[];
+  pages: Place[];
+}
+
+/** An occurrence: the id the document gives it, if it does, and where it says it is. */
+interface Found {
+  id?: string;
+  file: string;
+  selector: string;
+}
+
+/** What the document says of a page or a state, under the name and the address it prints. */
+interface Place {
+  name: string;
+  url: string;
+  said: string;
 }
 
 interface Tally {
@@ -126,6 +161,9 @@ interface Sheet {
   /** « X conforme(s) · Y non conforme(s) · Z non applicable(s) · W à évaluer »: disjoint. */
   tallies: Tally[];
   groups: { title: string; said: number; from: number; to: number }[];
+  /** The standing of each page, table by table, and the grid of the pages: a status per column. */
+  standings: Place[][];
+  columns: { id: string; cells: (Status | undefined)[] }[];
   /** The test record (#276), as [executed, partial, not executed, in error, total]. */
   tests: {
     /** The sentence, wherever it is said of the whole sheet, with its « no subject » count. */
@@ -144,6 +182,24 @@ const cellsOf = (line: string): string[] =>
     .replace(/\|\s*$/, "")
     .split(/(?<!\\)\|/)
     .map((c) => c.trim());
+
+/** In a code span or as it is: one text. */
+const printed = (text: string): string => text.replace(/`/g, "'").replace(/\s+/g, " ").trim();
+/** The text of a cell, out of its code span or its brackets. */
+const bare = (cell: string): string => cell.replace(/^[`<]|[`>]$/g, "").replace(/\\\|/g, "|");
+const foundAt = (file: string, line: string | number, selector: string): Found => ({
+  file: printed(`${canonicalFile(file)}:${line}`),
+  selector: printed(selector),
+});
+const nameOf = (text: string): string => printed(text.replace(/\\(.)/g, "$1").replace(/ 🔒$/, ""));
+const urlOf = (text: string): string => printed(text.replace(/%3C/g, "<").replace(/%3E/g, ">"));
+
+/** « 99 % (105/106) » or « 7 C (dont 6 NA) · 1 NC · 98 à évaluer »: a page's standing, in either language. */
+const STANDING = /(?:\d+ %|—) \(\d+\/\d+\)|\d+ C \((?:dont )?\d+ NA(?: included)?\) · \d+ NC · \d+ (?:à évaluer|to assess)/;
+const numbersOf = (standing: string): string => (standing.match(/\d+|—/g) ?? []).join("/");
+/** « - Accueil : <url> (2) » in the section for the reader, « [Accueil](<url>) (2) » in the annex. */
+const PAGE_ITEM = /^- (.+) : (?:<([^>]*)>|`([^`]*)`) \((\d+)\)$/;
+const PAGE_LINK = /\[((?:\\.|[^\]\\])+)\]\(<([^>]*)>\) \((\d+)\)/g;
 
 const STATUS: Record<string, Status> = { C: "C", NC: "NC", NA: "NA", "—": "NA", "?": "manual" };
 const statusOf = (cell: string): Status | undefined => STATUS[/^(?:NC|NA|C|—|\?)(?![\p{L}])/u.exec(cell)?.[0] ?? ""];
@@ -172,7 +228,7 @@ function readSheets(md: string, idGrammar: string): Sheet[] {
   const perPage = isPagesReport(md);
   const bound = "(?=\\s|—|$)";
   const label = new RegExp(`^(?:\\*\\*)?(?:[A-Za-z][^\\s\\d]*\\s+)?(${idGrammar})${bound}`);
-  const criterion = new RegExp(`^(?:-\\s+)?\\*\\*([^*]+)\\*\\*\\s*:\\s*(${idGrammar})${bound}`);
+  const criterion = new RegExp(`^(?:-\\s+)?${CRITERION_LABEL}\\s*(${idGrammar})${bound}`);
   const item = new RegExp(`^-\\s+(?:[A-Za-z]+\\s+)?(${idGrammar})\\s*—`);
   const blank = (page?: string): Sheet => ({
     ...(page ? { page } : {}),
@@ -183,6 +239,8 @@ function readSheets(md: string, idGrammar: string): Sheet[] {
     rows: [],
     tallies: [],
     groups: [],
+    standings: [],
+    columns: [],
     tests: { lines: [], details: [], levels: [], criteria: [], states: [] },
   });
   const sheets = [blank()];
@@ -192,7 +250,9 @@ function readSheets(md: string, idGrammar: string): Sheet[] {
   let group: Sheet["groups"][number] | undefined;
   let groupLevel = 0;
   let section: Section | undefined;
-  let table: { kind: "grid" | "synthesis" | "summary" | "occurrences" | "levels" | "criteria" | "states"; at: number } | undefined;
+  let table:
+    | { kind: "grid" | "synthesis" | "summary" | "occurrences" | "levels" | "criteria" | "states" | "pages" | "columns"; at: number; by?: number }
+    | undefined;
   let caption = "";
   let fence = false;
   const closeGroup = (): void => {
@@ -250,7 +310,16 @@ function readSheets(md: string, idGrammar: string): Sheet[] {
           if (cells.some((c) => /^(?:Décidé par|Decided by)$/.test(c))) sheet.runWide = true;
         } else if (cells.length === 5 && cells[1] === "C" && cells[2] === "NC" && cells[3] === "NA") table = { kind: "synthesis", at: 1 };
         else if (/^(?:Critère|Criterion)$/.test(cells[1] ?? "") && cells[2] === "Occurrences") table = { kind: "summary", at: 2 };
-        else if (section && /^Occurrences (?:du critère|of criterion)\s/.test(caption)) table = { kind: "occurrences", at: 0 };
+        else if (section && /^Occurrences (?:du critère|of criterion)\s/.test(caption))
+          table = {
+            kind: "occurrences",
+            at: cells.findIndex((c) => /^(?:Emplacement|Location)$/.test(c)),
+            by: cells.findIndex((c) => /^(?:Sélecteur|Selector)$/.test(c)),
+          };
+        else if (cells[0] === "Page" && cells[1] === "URL") {
+          table = { kind: "pages", at: 2 };
+          sheet.standings.push([]);
+        } else if (/^(?:Critère|Criterion)$/.test(cells[0]!) && cells.length > 1) table = { kind: "columns", at: 0 };
         else table = undefined;
         // Any other table: skipped to its end, so one of its rows is never read as a header.
         if (!table) table = { kind: "summary", at: -1 };
@@ -261,8 +330,23 @@ function readSheets(md: string, idGrammar: string): Sheet[] {
         sheet.tests[table.kind].push(cells.slice(table.at, table.at + 5).map(Number));
         continue;
       }
-      if (table.kind === "occurrences") section!.listed++;
-      else if (table.kind === "synthesis") {
+      if (table.kind === "pages") {
+        const said = cells.slice(table.at).flatMap((c) => STANDING.exec(c)?.[0] ?? [])[0];
+        if (said) sheet.standings.at(-1)!.push({ name: nameOf(cells[0]!), url: urlOf(bare(cells[1]!)), said });
+        continue;
+      }
+      if (table.kind === "columns") {
+        // The grid of the pages opens on the standing of each; no other table of criteria does.
+        if (!table.by) table = STANDING.test(cells[1]!) ? { ...table, by: cells.length } : { ...table, at: -1 };
+        else if (new RegExp(`^${idGrammar}(?= |$)`).test(cells[0]!))
+          sheet.columns.push({ id: label.exec(cells[0]!)![1]!, cells: cells.slice(1).map(statusOf) });
+        continue;
+      }
+      if (table.kind === "occurrences") {
+        section!.listed++;
+        const place = /^(.*):(\d+)$/.exec(bare(cells[table.at] ?? ""));
+        if (place) section!.found.push(foundAt(place[1]!, place[2]!, bare(cells[table.by!] ?? "")));
+      } else if (table.kind === "synthesis") {
         const numbers = cells.slice(1).map((c) => c.replace(/\*/g, ""));
         if (numbers.some((n) => !/^\d+$/.test(n))) continue;
         if (cells[0]!.startsWith("**")) sheet.total = tallyOf(numbers);
@@ -292,13 +376,23 @@ function readSheets(md: string, idGrammar: string): Sheet[] {
     if (!nc) continue;
     const opened = criterion.exec(line);
     // « **WCAG** : 1.4.3 » and the like repeat the id of the block they are in.
-    if (opened && section?.id !== opened[2]) {
-      section = { id: opened[2]!, listed: 0 };
+    if (opened && section?.id !== opened[1]) {
+      section = { id: opened[1]!, listed: 0, found: [], pages: [] };
       sheet.sections.push(section);
       continue;
     }
     if (!section) continue;
-    if (AUDITOR_OCCURRENCE.test(line)) section.listed++;
+    const occurrence = AUDITOR_OCCURRENCE.exec(line);
+    if (occurrence) {
+      const [, file, at, selector, , id] = occurrence;
+      section.listed++;
+      section.found.push({ ...(id ? { id } : {}), ...foundAt(file!, at!, selector!) });
+      continue;
+    }
+    const listedPage = PAGE_ITEM.exec(line);
+    if (listedPage) section.pages.push({ name: nameOf(listedPage[1]!), url: urlOf(listedPage[2] ?? listedPage[3]!), said: listedPage[4]! });
+    else if (line.startsWith("**Pages** : "))
+      for (const [, name, url, said] of line.matchAll(PAGE_LINK)) section.pages.push({ name: nameOf(name!), url: urlOf(url!), said: said! });
     const finding = FINDING.exec(line)?.[1];
     if (finding === undefined || section.said !== undefined) continue;
     const count = /^(\d+) occurrence\(s\)/.exec(finding) ?? /\((\d+) occurrence\(s\)\)\s*$/.exec(finding);
@@ -330,13 +424,79 @@ function testRecordIssues(tests: Sheet["tests"], s: (typeof M)[Lang]): string[] 
   return out;
 }
 
+/** What the report of a run says of each page and state, held to the audit: how each one stands, the
+ *  status of each criterion on it, and how many occurrences of a defect it has. Equal totals say
+ *  nothing of it: the defect of one page is not its neighbour's.
+ *
+ *  A page is known by its address and its name. A name the audit does not have is a person's wording:
+ *  the address alone then answers. */
+function pageIssues(sheet: Sheet, audit: AuditResult, standard: StandardId, lang: Lang, verdicts: FinalVerdict[]): string[] {
+  const placed = sheet.sections.some((x) => x.pages.length);
+  if (!placed && !sheet.standings.length && !sheet.columns.length) return [];
+  const s = M[lang];
+  const issues: string[] = [];
+  const resolver = pageResolver(audit);
+  const names = (p: Parameters<typeof pageLabel>[0]): string[] => [p.name, pageLabel(p, "fr"), pageLabel(p, "en")].map(printed);
+  const known = resolver.pages.map((p) => ({ names: names(p), url: printed(p.url) }));
+  /** The pages of the audit this can be, among `list`. */
+  const meant = <T extends { names: string[]; url: string }>(x: Place, list: T[]): T[] => {
+    const here = (p: { names: string[]; url: string }): boolean => p.url === x.url && p.names.includes(x.name);
+    return known.some(here) ? list.filter(here) : list.filter((p) => p.url === x.url);
+  };
+
+  if (placed)
+    for (const v of verdicts) {
+      const counts = occurrencesByPage(v.occurrences, resolver).pages.map(({ page, count }) => ({
+        names: names(page),
+        url: printed(page.url),
+        count: String(count),
+      }));
+      for (const x of sheet.sections.filter((y) => y.id === v.id).flatMap((y) => y.pages))
+        if (!meant(x, counts).some((p) => p.count === x.said)) issues.push(s.place(v.id, x.name, x.said));
+    }
+  if (!sheet.standings.length && !sheet.columns.length) return issues;
+
+  const pages = derivePages(audit, pagesOf(audit)).map((p) => {
+    const rows = pageCriterionRows(audit, p, standard, lang);
+    const tally = tallyRows(rows);
+    const { pct, validated, applicable } = conformanceRate(tally);
+    const counted = pageCounts(tally, lang);
+    return {
+      id: p.id,
+      names: names(p),
+      url: printed(p.url),
+      rows: new Map(rows.map((r) => [r.id, shownStatus(r)])),
+      rated: formatRate(pct, validated, applicable),
+      counted,
+    };
+  });
+  const standing = (p: (typeof pages)[number], said: string): string => (/ C \(/.test(said) ? p.counted : p.rated);
+  for (const table of sheet.standings) {
+    for (const x of table) {
+      const here = meant(x, pages);
+      if (!here.length) issues.push(s.stranger(x.name));
+      else if (!here.some((p) => numbersOf(standing(p, x.said)) === numbersOf(x.said))) issues.push(s.standing(x.name, x.said, standing(here[0]!, x.said)));
+    }
+    for (const p of pages) if (table.filter((x) => x.url === p.url).length < pages.filter((o) => o.url === p.url).length) issues.push(s.unlisted(p.names[0]!));
+  }
+  // Its columns are in the order of the pages of the audit.
+  for (const { id, cells } of sheet.columns)
+    if (cells.length === pages.length)
+      cells.forEach((said, i) => {
+        const truth = pages[i]!.rows.get(id);
+        if (said && truth && said !== truth)
+          issues.push(`${s.audit(id, said === "manual" ? s.toAssess : said, truth === "manual" ? s.toAssess : truth)}${s.on(pages[i]!.id)}`);
+      });
+  return issues;
+}
+
 /** Every contradiction `md` carries, one sentence each. `audit` adds the comparison with the
  *  projection the document was rendered from: the run's for the grid of the run, its own page's for
  *  each sheet of a page. */
 export function consistencyIssues(text: string, standard: StandardId = CORE, lang: Lang = "en", audit?: AuditResult): string[] {
   const s = M[lang];
   const html = isHtmlDocument(text);
-  const md = html ? linearizeHtml(text) : text;
+  const md = html ? linearizeHtml(reportText(text)) : reportText(text);
   const idGrammar = isCore(standard) ? "\\d{1,2}(?:\\.\\d{1,2}){2}" : idCaptureSource(loadPack(standard));
   const sheets = readSheets(md, idGrammar);
   const issues: string[] = [];
@@ -405,13 +565,31 @@ export function consistencyIssues(text: string, standard: StandardId = CORE, lan
       const truth = shownStatus(v);
       const cell = sheet.grid.get(v.id);
       if (cell && cell !== truth) issues.push(`${s.audit(v.id, name(cell), name(truth))}${at}`);
-      const said = sheet.sections.find((x) => x.id === v.id)?.said;
+      const mine = sheet.sections.filter((x) => x.id === v.id);
+      const said = mine[0]?.said;
       const count = v.occurrences.length ? String(v.occurrences.length) : "global";
-      if (truth === "NC" && said !== undefined && said !== count) issues.push(`${s.audit(v.id, say(said), say(count))}${at}`);
+      if (truth !== "NC") continue;
+      if (said !== undefined && said !== count) issues.push(`${s.audit(v.id, say(said), say(count))}${at}`);
+      // As many, and others: the words around an occurrence are anybody's, which one it is is not.
+      const found = mine.flatMap((x) => x.found);
+      if (!found.length || found.length !== v.occurrences.length) continue;
+      const real = v.occurrences.map((f): Found => ({ id: reviewFindingId(f), ...foundAt(f.file, f.line, f.selectorHint) }));
+      const same = (a: Found, b: Found): boolean => a.file === b.file && (a.id ? a.id === b.id : a.selector === b.selector);
+      const some = (list: Found[]): string => {
+        const places = list.slice(0, 3).map((x) => `${x.file} (${x.selector})`);
+        return places.length ? `${places.join(", ")}${list.length > 3 ? "…" : ""}` : s.nowhere;
+      };
+      const foreign = found.filter((x) => !real.some((y) => same(x, y)));
+      const lost = real.filter((y) => !found.some((x) => same(x, y)));
+      if (foreign.length || lost.length) issues.push(`${s.found(v.id, some(foreign), some(lost))}${at}`);
     }
   };
   // Only a run-wide grid answers for the run; any other is one page's, and answers for that page.
-  if (sheets[0]!.runWide) against(sheets[0]!, finalVerdicts(audit, standard));
+  if (sheets[0]!.runWide) {
+    const verdicts = finalVerdicts(audit, standard);
+    against(sheets[0]!, verdicts);
+    issues.push(...pageIssues(sheets[0]!, audit, standard, lang, verdicts));
+  }
   const sheetsOfPages = sheets.filter((x) => (x.grid.size || x.marker) && !x.runWide);
   const pages = new Map(sheetsOfPages.length ? derivePages(audit, pagesOf(audit)).map((p) => [pageMarker(p.id), p]) : []);
   for (const sheet of sheetsOfPages) {

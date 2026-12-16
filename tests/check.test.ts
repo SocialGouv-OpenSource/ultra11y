@@ -153,6 +153,35 @@ x
     expect(r.issues.some((i) => i.includes("1.4.3"))).toBe(false);
   });
 
+  describe("recognises a criterion where a report cites one, and nowhere else", () => {
+    const saying = (text: string) => renderPackReport(bad, loadPack("rgaa"), "fr").replace("\n## Sommaire", () => `\n${text}\n\n## Sommaire`);
+    it.each([
+      "- RGAA 99.9 — Faux critère",
+      "- 99.9 — Faux critère",
+      "- **99.9 — Faux critère** — `x.html:1`",
+      "- 💡 **RGAA 99.9 — Faux critère** — conseil",
+      "#### 🔴 RGAA 99.9 — Faux critère",
+      "#### 🔴 99.9",
+      "**Critère** : 99.9 — Faux critère",
+      "**Critère** : 99.9",
+      "99.9 — Faux critère",
+      "Le critère 99.9 — un faux — est respecté.",
+      "Voir RGAA 99.9 — Faux critère.",
+      "| Critère | Remarque |\n| --- | --- |\n| RGAA 99.9 — Faux critère | à voir |",
+      "| Priorité | Critère | Occurrences | Pages |\n| --- | --- | --- | --- |\n| Majeur | 99.9 — Faux critère | 1 | Accueil |",
+    ])("refuses an invented one: %s", (cited) => {
+      expect(checkReport(saying(cited), "rgaa", "fr").issues).toEqual(["Critère inexistant cité dans le rapport : 99.9."]);
+    });
+    it.each([
+      "Testé sous Android 14.0 — version stable.",
+      "La bibliothèque passe de 13.9 à 14.0 — sans effet ici.",
+      "Le titre « RGAA 14.0 — Notes de version » est celui de la page.",
+      "- `14.0 — Notes` : le texte du lien",
+    ])("takes no other number for one: %s", (said) => {
+      expect(checkReport(saying(said), "rgaa", "fr").issues).toEqual([]);
+    });
+  });
+
   it("flags a pass rate outside 0–100", () => {
     const tampered = validReport.replace("\n## ", "\n- **Taux** : 999%\n\n## ");
     const r = checkReport(tampered);
@@ -282,7 +311,8 @@ import { mkdtempSync, writeFileSync as wf } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkSemantic } from "../src/check.js";
-import { buildWorklist } from "../src/verify.js";
+import { buildTrialSummary } from "../src/trial-summary.js";
+import { buildWorklist, conformityClaimsFromAudit, expectedWorklist } from "../src/verify.js";
 
 function tmpReport(): { dir: string; reportPath: string; md: string } {
   const dir = mkdtempSync(join(tmpdir(), "u11y-sem-"));
@@ -367,6 +397,52 @@ describe("checkSemantic", () => {
     const other = md.replace(/^(- \[ \] `[^`]+` \(`)[^`]*(`\))/gm, "$1x-gone#does-not-exist$2");
     expect(semantic(other, {}).failed).toBeGreaterThan(0);
     expect(semantic(other, { snippet: "<html" })).toEqual(semantic(other, {}));
+  });
+
+  // A cleared criterion nobody tried is no more established than a defect nobody tried: the gate holds
+  // the file to every claim of the report AND of the audit, as `verify --apply` does.
+  it("fails on a claimed conformity the verdicts leave out, as the trial and its summary do", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "u11y-sem-c-"));
+    const file = `${FIX}form-errors/index.html`;
+    const audit = runAudit({ inputs: [file] });
+    const cited = { file, line: 5, selector: "title", snippet: "<title>Inscription</title>", tests: ["8.6.1"] };
+    audit.findings = [];
+    audit.criteria = audit.criteria.map((c) => ({ ...c, status: "C" as const, findings: [] }));
+    audit.packFindings = [];
+    audit.packAdjudication = {
+      standard: "rgaa",
+      criteria: [{ id: "8.6", status: "C", decidedBy: "agent", justification: "The title names the page.", findings: [], citations: [cited] }],
+    };
+    const md = renderPackReport(audit, loadPack("rgaa"), "en");
+    const reportPath = join(dir, "rgaa.md");
+    const inPath = join(dir, "audit.json");
+    const verdictsPath = join(dir, "VERIFY.todo.json");
+    wf(reportPath, md);
+    wf(inPath, JSON.stringify(audit));
+    const opts = { reportPath, standard: "rgaa", audit } as const;
+    const summary = (verdicts: object[]) => {
+      wf(verdictsPath, JSON.stringify(verdicts));
+      const gate = checkSemantic(md, opts);
+      const paths = { auditPath: inPath, verdictsPath, reportPath };
+      const { coverage } = buildTrialSummary({ standard: "rgaa", lang: "en", audit, verdicts: verdicts as never, reportMd: md, gate, ...paths });
+      return { gate, coverage };
+    };
+    const none = summary([]);
+    expect(buildWorklist(md, "rgaa", Number.POSITIVE_INFINITY)).toEqual([]);
+    expect(none.coverage).toMatchObject({ expected: 1, missing: 1 });
+    expect(none.gate).toMatchObject({ ok: false, total: 1, issues: [expect.stringMatching(/1\/1 verdict/)] });
+    const said = [vi.spyOn(console, "error"), vi.spyOn(console, "log")].map((s) => s.mockImplementation(() => {}));
+    const gates = [
+      ["check", "--report", reportPath, "--semantic", "--in", inPath],
+      ["verify", "--apply", verdictsPath, "--report", reportPath, "--in", inPath],
+    ].map((argv) => [...argv, "--standard", "rgaa"]);
+    for (const argv of gates) expect(await main(argv), argv[0]).toBe(1);
+
+    const claims = expectedWorklist(md, "rgaa", conformityClaimsFromAudit(audit, "rgaa"));
+    expect(summary(claims.map((c) => ({ ...c, verdict: "supported" })))).toMatchObject({ gate: { ok: true, issues: [], total: 1 }, coverage: { missing: 0 } });
+    for (const argv of gates) expect(await main(argv), argv[0]).toBe(0);
+    expect(summary(claims.map((c) => ({ ...c, verdict: "refuted" }))).gate.ok).toBe(false);
+    for (const s of said) s.mockRestore();
   });
 
   it("honours an explicit --verdicts path over auto-discovery", () => {

@@ -162,7 +162,9 @@ node scripts/judgment-eval.mjs <dir>/pass-1 <dir>/pass-2 … [--reference <run d
   says the criterion is met or not applicable.
 - **A row can be argued from.** With `--json`, each criterion carries the findings, what the judge
   cited, the reasons it gave up to that stage, and the tickets of the catalogue that own its known
-  errors. The pages of the catalogue have no inventory: their rows are one page and one criterion.
+  errors. The pages of the catalogue have no inventory: their rows are one page and one criterion, with
+  what the judge decided and cited there. What it said of the whole unit comes after, marked
+  `of: "unit"`.
 - **The judge must not reach the truth.** Each unit is judged in its own temporary directory, which
   holds its captures and the engine, under neutral names; the runner stops if that directory, the
   prompts, the command or the environment holds an expected answer or names a checkout. It does not
@@ -233,6 +235,8 @@ The answer is one of five:
 - `not-comparable`: the campaign holds, but another model, harness, parameter, evidence or truth than
   the reference forbids to conclude on a regression. So does a model that answered under another name
   than the one asked, the first campaign included, and a reference whose second reading is not whole.
+  And so does a unit of the campaign that the reference only keeps as an earlier one knew it, because
+  nobody ran it under these conditions or read it against this truth: the units are named.
   It is no failure, and it does not ship either.
 
 The thresholds apply pass by pass, never to a mean:
