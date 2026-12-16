@@ -138,7 +138,7 @@ const RULE_SC = {
   "h1-missing": ["1.3.1"], "h1-multiple": ["1.3.1"], "heading-order-skip": ["1.3.1"], "html-lang-missing": ["3.1.1"],
   "icon-only-control-unnamed": ["2.4.4", "4.1.2"], "iframe-title-missing": ["4.1.2"], "img-alt-missing": ["1.1.1"], "img-alt-missing-decorative": ["1.1.1"], "img-alt-missing-link": ["1.1.1"], "img-alt-missing-button": ["1.1.1"], "area-alt-missing": ["1.1.1"],
   "inline-lang-change-missing": ["3.1.2"], "input-image-alt-missing": ["1.1.1"], "invalid-aria-role": ["4.1.2"],
-  "label-for-dangling": ["1.3.1"], "label-for-invalid": ["4.1.2"], "lang-invalid": ["3.1.1", "3.1.2"], "layout-table-data-markup": ["1.3.1"],
+  "label-for-dangling": ["1.3.1"], "label-for-invalid": ["4.1.2"], "obsolete-markup": ["4.1.2"], "lang-invalid": ["3.1.1", "3.1.2"], "layout-table-data-markup": ["1.3.1"],
   "link-empty-name": ["2.4.4"], "area-link-empty-name": ["2.4.4"], "list-structure": ["1.3.1"], "live-region-conflict": ["4.1.3"], "media-no-track": ["1.2.2"],
   "meta-refresh-redirect": ["2.2.1"], "meta-viewport-zoom-block": ["1.4.4"], "missing-main-landmark": ["1.3.1"],
   "multiple-main-landmark": ["1.3.1"], "rendered-multiple-main": ["1.3.1"], "landmark-redundant": ["1.3.1"], "nav-landmark-missing": ["1.3.1"], "nav-landmark-unnamed": ["1.3.1"],
@@ -340,6 +340,9 @@ const RULE_TO_CRITERIA = {
   // A `for` that is the id of no field of the page is an invalid attribute value (8.2.1). The field
   // left without a label is a separate question: 11.1.
   "label-for-invalid": ["8.2"],
+  // The same <font> is charged under 10.1 as well, which asks whether CSS does the presentation. Two
+  // independent tests, each with its own list: src/rules/obsolete-markup.ts.
+  "obsolete-markup": ["8.2"],
   "duplicate-id": ["8.2"], "axe:duplicate-id": ["8.2"], "axe:duplicate-id-aria": ["8.2"], "axe:duplicate-id-active": ["8.2"],
   "html-lang-missing": ["8.3"], "axe:html-has-lang": ["8.3"],
   "document-language-missing": ["8.3"],
@@ -448,6 +451,7 @@ const DECISIVE_RULE_TESTS = {
   "8.2|axe:duplicate-id-active": ["1"],
   "8.2|duplicate-attribute": ["1"],
   "8.2|label-for-invalid": ["1"],
+  "8.2|obsolete-markup": ["1"],
   "8.2|invalid-aria-attr": ["1"],
   "8.2|invalid-aria-value": ["1"],
   "8.3|document-language-missing": ["1"],
@@ -545,6 +549,8 @@ const DECISIVE_RATIONALE = {
   // left to 7.1 as candidate evidence.
   "8.2|label-for-invalid":
     "8.2.1 is verified with the W3C Nu checker, which reports as an error a <label for> whose value is not the id of a form control that is not hidden. Whether a field is left without a label is a separate question: 11.1.",
+  "8.2|obsolete-markup":
+    "The HTML standard lists the tag, or the attribute on this tag, among its non-conforming features, and the W3C Nu checker that the methodology of 8.2.1 runs reports it as an error. Proven only where the page declares the HTML doctype: under HTML 4 or XHTML nothing is reported, and a page that declares no document type, or a source that does not say the one of its page, gives candidate evidence. Whether CSS does the presentation is a separate question: 10.1.",
   "8.2|invalid-aria-attr":
     "8.2.1 is verified with the W3C Nu checker, which reports an attribute WAI-ARIA does not define as an error. What it costs assistive technology is a separate question: candidate evidence on 7.1.",
   "8.2|invalid-aria-value":
@@ -886,6 +892,8 @@ const DOWNLOAD_EXT = "pdf|docx?|pptx?|xlsx?|odt|ods|odp|rtf|csv|zip|rar|7z|gz|ep
   const overrides = Object.fromEntries(PRESENTATIONAL_RULE_IDS.map((id) => [id, { advisory: false, severity: "majeur" }]));
   // Same reason, second use: WCAG never asks a <figure> for role + aria-label, RGAA 1.9.1 does.
   overrides["figure-caption-unassociated"] = { advisory: false, severity: "majeur" };
+  // Third use: WCAG dropped its parsing criterion, RGAA 8.2.1 is published with its own (see PARSING_TREATMENT).
+  overrides["obsolete-markup"] = { advisory: false, severity: "mineur" };
 
   // ---- Test-level automation matrix -------------------------------------------------
   // Start fail-closed: every one of DINUM's 258 tests is a judgment until a rule is

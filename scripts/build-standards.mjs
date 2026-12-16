@@ -675,7 +675,7 @@ const RULE_SC_COVERAGE = {
   "4.1.2": [
     "iframe-title-missing", "invalid-aria-role", "aria-ref-missing-id", "redundant-aria",
     "clickable-noninteractive", "aria-required-children", "aria-hidden-focusable", "nested-interactive", "invalid-aria-attr", "invalid-aria-value", "aria-required-attr", "aria-prohibited-attr",
-    "duplicate-id", "duplicate-attribute", "control-label-missing", "placeholder-as-label", "form-field-multiple-labels", "label-for-invalid",
+    "duplicate-id", "duplicate-attribute", "control-label-missing", "placeholder-as-label", "form-field-multiple-labels", "label-for-invalid", "obsolete-markup",
     "select-has-option", "button-empty-name", "form-button-empty-name", "image-button-empty-name", "icon-only-control-unnamed", "control-name-title-only",
     "field-purpose-incomplete", "disabled-context-content", "presentational-children-focusable",
     "decorative-marked-exposed", "menuitem-empty-name",

@@ -205,7 +205,7 @@ const SIZE_OK = new Set(["select"]);
 
 /** An intrinsic HTML element: lowercase and unhyphenated. A component (PascalCase in JSX and
  *  in SFC templates) or a custom element (`<my-widget>`) owns its own attribute contract. */
-function intrinsic(el: El): boolean {
+export function intrinsic(el: El): boolean {
   return el.tag === el.tag.toLowerCase() && !el.tag.includes("-");
 }
 

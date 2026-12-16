@@ -266,6 +266,10 @@
     "figure-caption-unassociated": {
       "advisory": false,
       "severity": "majeur"
+    },
+    "obsolete-markup": {
+      "advisory": false,
+      "severity": "mineur"
     }
   },
   "themes": [
@@ -3142,7 +3146,8 @@
           "duplicate-id",
           "invalid-aria-attr",
           "invalid-aria-value",
-          "label-for-invalid"
+          "label-for-invalid",
+          "obsolete-markup"
         ]
       },
       "normativeTreatment": {
@@ -3215,6 +3220,12 @@
             "tests": ["1"],
             "effect": "decisive-nc",
             "rationale": "8.2.1 is verified with the W3C Nu checker, which reports as an error a <label for> whose value is not the id of a form control that is not hidden. Whether a field is left without a label is a separate question: 11.1."
+          },
+          {
+            "id": "obsolete-markup",
+            "tests": ["1"],
+            "effect": "decisive-nc",
+            "rationale": "The HTML standard lists the tag, or the attribute on this tag, among its non-conforming features, and the W3C Nu checker that the methodology of 8.2.1 runs reports it as an error. Proven only where the page declares the HTML doctype: under HTML 4 or XHTML nothing is reported, and a page that declares no document type, or a source that does not say the one of its page, gives candidate evidence. Whether CSS does the presentation is a separate question: 10.1."
           }
         ]
       }

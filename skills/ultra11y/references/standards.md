@@ -42,6 +42,12 @@ référentiel publié : les deux critères restent à évaluer et peuvent être 
   élément portant l’id échoue en 11.1.1 (`control-label-missing`) ; une référence ARIA qui restitue
   le texte d’un autre élément est une preuve candidate de 7.1 (`aria-ref-missing-id`). Le constat
   cite l’id et les textes en jeu.
+- **Une balise ou un attribut que HTML n’a plus échoue en 8.2.1** (`obsolete-markup`) : `<font>`,
+  `<center>`, `align`, `<img name>`… La liste est celle des « Non-conforming features » du standard
+  HTML, et seulement sous `<!DOCTYPE html>` : HTML 4 et XHTML Transitional les acceptent. Sans type de
+  document, ou dans un composant dont la page n’est pas connue, c’est une preuve candidate. 10.1 pose
+  une autre question, avec sa propre liste : `<font>` échoue aux deux, `<s>` à 10.1 seul. Aucun
+  constat ne rend pas 8.2 conforme : il y faut un validateur.
 
 ## Consultation du référentiel
 

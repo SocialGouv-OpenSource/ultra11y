@@ -129,8 +129,6 @@ function renderedRun(name: string): Run {
  *  value outside the list, on a field whose label says that the data is the user's (cases/page-14). */
 const JUDGED_11_13 = "judge: the engine hands the field over with its label and its value, and reports nothing itself:";
 
-const OBSOLETE = "judge: the engine reports obsolete tags and attributes under 10.1 alone: no rule charges them to 8.2.1";
-
 const UNSEEN = "judge: the evidence handed over does not show this subject, so only a reading of the capture can find it";
 const UNREPORTED = "judge: the criterion fails already for another occurrence, and the engine does not report this one with it";
 
@@ -161,13 +159,10 @@ const KNOWN_GAPS = new Map<string, string>([
   ["trap 11.13-purpose-missing left-open", `${JUDGED_11_13} an attribute that is missing is proven by no label`],
   ["trap 11.13-purpose-unknown-token left-open", `${JUDGED_11_13} the value is in no list, and the label does not say whose address it is`],
   ["trap 11.13-purpose-wrong-token left-open", `${JUDGED_11_13} the value is in the list, and is the one of another field`],
-  ["trap 8.2-obsolete-markup-without-stylesheet evidence-missing", `${OBSOLETE}, and what it hands over for 8.2 does not show them`],
   [
-    "trap 8.2-value-no-attribute-accepts evidence-missing",
-    "judge: the engine reads the values of autocomplete for 11.13 only, and what it hands over for 8.2 does not show them",
+    "trap 8.2-value-no-attribute-accepts defect-missed",
+    "judge: the engine reads the values of autocomplete for 11.13 only. 8.2 fails there already, for the obsolete markup of the page",
   ],
-  ["b obsolete-font defect-missed", `${OBSOLETE}. 8.2 fails there already, for another defect`],
-  ["b obsolete-align defect-missed", `${OBSOLETE}. 8.2 fails there already, for another defect`],
   [
     "b menu-position evidence-missing",
     "judge: one page alone has no order to compare its menu with. Over the whole variant the menu is handed over with both orders, as a whole and not on the entry that moved",
@@ -189,6 +184,10 @@ const KNOWN_GAPS = new Map<string, string>([
     "numbered-legend",
     "account-deletion",
   ].map((id): [string, string] => [`golden ${id} evidence-missing`, UNSEEN]),
+  [
+    "golden obsolete-markup defect-missed",
+    "judge: the golden page declares no document type, and only the HTML one settles that a tag is no longer valid: a candidate, beside another defect that fails 8.2",
+  ],
   ...[
     "white-text",
     "headers-without-scope",
@@ -196,7 +195,6 @@ const KNOWN_GAPS = new Map<string, string>([
     "detail-block",
     "missing-alt",
     "wrong-nesting",
-    "obsolete-markup",
     "wrong-values",
     "workshop-list",
     "menu-entries",

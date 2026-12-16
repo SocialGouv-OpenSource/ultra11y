@@ -101,6 +101,10 @@ function missingCue(missing, lang) {
   const states = String(missing).split("+");
   return lang === "fr" ? ` \u2014 et rien d'autre qu'une couleur ne le signale ${states.map((s) => s === "hover" ? "au survol" : "au focus").join(" ni ")}` : ` \u2014 and nothing but a colour signals it on ${states.join(" or ")}`;
 }
+var UNKNOWN_DOCTYPE = {
+  fr: " \xC0 v\xE9rifier : rien n'\xE9tablit ici que le type de document de la page est HTML, et HTML 4 ou XHTML peuvent l'accepter.",
+  en: " To check: nothing here establishes that the document type of the page is HTML, and HTML 4 or XHTML may accept it."
+};
 var OWN_NAMES = {
   fr: " Chaque champ porte toutefois un intitul\xE9 ou un attribut (title, aria-label, aria-labelledby, aria-describedby) qui peut suffire \xE0 dire \xE0 quel groupe il appartient : \xE0 juger.",
   en: " Each field does carry a label or an attribute (title, aria-label, aria-labelledby, aria-describedby) that may be enough to tell which group it belongs to: to be judged."
@@ -1018,6 +1022,27 @@ var MSG_CATALOG = {
     remediation: {
       fr: (p) => `Retirez ${p.attr} de <${p.tag}> et exprimez la m\xEAme mise en forme dans la feuille de styles.`,
       en: (p) => `Remove ${p.attr} from <${p.tag}> and express the same styling in the stylesheet.`
+    }
+  },
+  // src/rules/obsolete-markup.ts — the document type of the page decides (RGAA 8.2.1).
+  "obsolete-markup.element": {
+    message: {
+      fr: (p) => `<${p.tag}> n'est plus une balise de HTML (test RGAA 8.2.1).${p.doubt ? UNKNOWN_DOCTYPE.fr : ""}`,
+      en: (p) => `<${p.tag}> is no longer an element of HTML (RGAA test 8.2.1).${p.doubt ? UNKNOWN_DOCTYPE.en : ""}`
+    },
+    remediation: {
+      fr: (p) => `Remplacez <${p.tag}> par un \xE9l\xE9ment que HTML pr\xE9voit pour ce contenu ; la mise en forme rel\xE8ve de CSS.`,
+      en: (p) => `Replace <${p.tag}> with an element HTML has for this content; styling belongs in CSS.`
+    }
+  },
+  "obsolete-markup.attribute": {
+    message: {
+      fr: (p) => `Attribut que HTML n'accepte plus sur <${p.tag}> : ${p.attrs} (test RGAA 8.2.1).${p.doubt ? UNKNOWN_DOCTYPE.fr : ""}`,
+      en: (p) => `Attribute HTML no longer accepts on <${p.tag}>: ${p.attrs} (RGAA test 8.2.1).${p.doubt ? UNKNOWN_DOCTYPE.en : ""}`
+    },
+    remediation: {
+      fr: (p) => `Retirez de <${p.tag}> : ${p.attrs}. S'il s'agit de mise en forme, exprimez-la dans la feuille de styles.`,
+      en: (p) => `Remove from <${p.tag}>: ${p.attrs}. If it is styling, express it in the stylesheet.`
     }
   },
   "presentational-spacing": {

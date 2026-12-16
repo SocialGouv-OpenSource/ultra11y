@@ -4791,7 +4791,13 @@
         "#246",
         "#270"
       ],
-      "noFix": "open: the engine knows these tags and attributes for 10.1 only, and nothing it hands over for 8.2 shows them.",
+      "fix": {
+        "by": "#359",
+        "test": {
+          "file": "tests/obsolete-markup.test.ts",
+          "name": "the same tag fails both, once each"
+        }
+      },
       "forbids": [
         {
           "criterion": "8.2",
