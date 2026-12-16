@@ -24903,6 +24903,10 @@ var buttonTest = (p2, lang) => {
   const test = p2.fn === "submit" || p2.fn === "reset" ? "11.9.1" : "7.1.1";
   return lang === "fr" ? ` (test RGAA ${test})` : ` (RGAA test ${test})`;
 };
+var twinNote = (p2, lang) => {
+  if (p2.twin === void 0) return "";
+  return lang === "fr" ? ` Un autre composant de la page, \xAB ${p2.twin} \xBB (${p2.twinSelector}, ligne ${p2.twinLine}), d\xE9clare la m\xEAme action : s'il est accessible, il satisfait le test 7.1.1 pour ce composant, ce qui reste \xE0 v\xE9rifier.` : ` Another control of the page, "${p2.twin}" (${p2.twinSelector}, line ${p2.twinLine}), declares the same action: if it is accessible, it meets test 7.1.1 for this one, which remains to be checked.`;
+};
 var STRESSED = {
   reflow: { fr: "Dans une fen\xEAtre de 320 px de large", en: "In a window 320px wide" },
   vertical: { fr: "Dans une fen\xEAtre de 256 px de haut", en: "In a window 256px high" },
@@ -25645,8 +25649,8 @@ var MSG_CATALOG = {
   },
   "button-empty-name": {
     message: {
-      fr: (p2) => `${buttonKind(p2, "fr")} sans intitul\xE9 \u2014 aucun nom accessible${buttonTest(p2, "fr")}.`,
-      en: (p2) => `${buttonKind(p2, "en")} with no label \u2014 no accessible name${buttonTest(p2, "en")}.`
+      fr: (p2) => `${buttonKind(p2, "fr")} sans intitul\xE9 \u2014 aucun nom accessible${buttonTest(p2, "fr")}.${twinNote(p2, "fr")}`,
+      en: (p2) => `${buttonKind(p2, "en")} with no label \u2014 no accessible name${buttonTest(p2, "en")}.${twinNote(p2, "en")}`
     },
     remediation: {
       fr: () => `Donnez un intitul\xE9 au bouton (texte, value, ou aria-label).`,
@@ -25655,8 +25659,8 @@ var MSG_CATALOG = {
   },
   "icon-only-control-unnamed": {
     message: {
-      fr: (p2) => `${p2.kind === "link" ? "Lien" : buttonKind(p2, "fr")} avec une ic\xF4ne seule (img/svg/i) sans nom accessible${buttonTest(p2, "fr")}.`,
-      en: (p2) => `${p2.kind === "link" ? "Link" : buttonKind(p2, "en")} with an icon only (img/svg/i) and no accessible name${buttonTest(p2, "en")}.`
+      fr: (p2) => `${p2.kind === "link" ? "Lien" : buttonKind(p2, "fr")} avec une ic\xF4ne seule (img/svg/i) sans nom accessible${buttonTest(p2, "fr")}.${twinNote(p2, "fr")}`,
+      en: (p2) => `${p2.kind === "link" ? "Link" : buttonKind(p2, "en")} with an icon only (img/svg/i) and no accessible name${buttonTest(p2, "en")}.${twinNote(p2, "en")}`
     },
     remediation: {
       fr: (p2) => p2.kind === "link" ? `Donnez un intitul\xE9 au lien : un texte (visible ou masqu\xE9 visuellement), ou une alternative de l'ic\xF4ne qui indique la destination. Si un lien voisin m\xE8ne au m\xEAme endroit, r\xE9unissez les deux en un seul lien et gardez alt="" sur l'image : ne r\xE9p\xE9tez pas le texte voisin dans alt.` : `Ajoutez un alt/aria-label sur l'ic\xF4ne ou un texte masqu\xE9 visuellement (classe visually-hidden).`,
@@ -28689,6 +28693,7 @@ function toFinding(doc, ruleId, def, rf, ruleAdvisory) {
     msg: rf.params ? { id: rf.msgId, params: rf.params } : { id: rf.msgId },
     snippet: snippet(doc, rf.el),
     ...rf.contrast ? { contrast: rf.contrast } : {},
+    ...rf.equivalent ? { equivalent: rf.equivalent } : {},
     // Only carry source offsets when they index into the *real* file. For lossy
     // JSX/TSX the offsets are into the transformed HTML string, so `fix` must not
     // edit by range and finding identity falls back to line/selector.
@@ -28905,142 +28910,6 @@ function identitiesOf(doc) {
   }
   return new Map([...byIdentity].flatMap(([identity, el]) => el ? [[el, identity]] : []));
 }
-
-// src/parse/selector.ts
-var IDENT = "(?:\\\\.|[\\w-]|[^\\x00-\\x7f])+";
-var TOKEN = new RegExp(
-  [
-    "(?<comma>\\s*,\\s*)",
-    "\\s*(?<comb>[>+~])\\s*",
-    "(?<space>\\s+)",
-    "(?<any>\\*)",
-    `#(?<id>${IDENT})`,
-    `\\.(?<cls>${IDENT})`,
-    `\\[\\s*(?<name>${IDENT})\\s*(?:(?<op>[~^$*|]?=)\\s*(?:"(?<dq>[^"]*)"|'(?<sq>[^']*)'|(?<bare>[^\\]\\s]+))\\s*(?<flag>[iIsS])?\\s*)?\\]`,
-    `(?<colons>::?)(?<pseudo>${IDENT})(?:\\((?<arg>(?:[^()]|\\([^()]*\\))*)\\))?`,
-    `(?<tag>${IDENT})`
-  ].join("|"),
-  "y"
-);
-var unescapeIdent = (s2) => s2.replace(/\\(.)/g, "$1");
-var PSEUDO_ELEMENT = /* @__PURE__ */ new Set(["before", "after"]);
-function attributeTest(name, op, value, insensitive) {
-  const fold = (s2) => insensitive ? s2.toLowerCase() : s2;
-  const want = fold(value);
-  return (el) => {
-    const raw = attr(el, name.toLowerCase()) ?? attr(el, name);
-    if (raw === void 0) return false;
-    const have = fold(raw);
-    switch (op) {
-      case void 0:
-        return true;
-      case "=":
-        return have === want;
-      case "~=":
-        return want !== "" && have.split(/\s+/).includes(want);
-      case "|=":
-        return have === want || have.startsWith(`${want}-`);
-      case "^=":
-        return want !== "" && have.startsWith(want);
-      case "$=":
-        return want !== "" && have.endsWith(want);
-      default:
-        return want !== "" && have.includes(want);
-    }
-  };
-}
-var siblings = (el) => el.parent ? el.parent.children.filter((c) => c.type === "element") : [el];
-var ranks = /* @__PURE__ */ new WeakMap();
-function rankOf(el) {
-  if (!el.parent) return { child: 1, type: 1 };
-  let row3 = ranks.get(el.parent);
-  if (!row3) {
-    const perTag = /* @__PURE__ */ new Map();
-    row3 = new Map(
-      siblings(el).map((s2, i) => {
-        const type = (perTag.get(s2.tag) ?? 0) + 1;
-        perTag.set(s2.tag, type);
-        return [s2, { child: i + 1, type }];
-      })
-    );
-    ranks.set(el.parent, row3);
-  }
-  return row3.get(el) ?? { child: 0, type: 0 };
-}
-function parseSelectors(text2) {
-  const out = [];
-  let current = { steps: [{ tests: [] }] };
-  const last = () => current.steps[current.steps.length - 1];
-  const source = text2.trim();
-  TOKEN.lastIndex = 0;
-  while (TOKEN.lastIndex < source.length) {
-    const g = TOKEN.exec(source)?.groups;
-    if (!g) return void 0;
-    if (g.comma !== void 0) {
-      out.push(current);
-      current = { steps: [{ tests: [] }] };
-    } else if (g.comb !== void 0 || g.space !== void 0) {
-      current.steps.push({ tests: [], combinator: g.comb ?? " " });
-    } else if (g.id !== void 0) {
-      const id = unescapeIdent(g.id);
-      last().tests.push((el) => attr(el, "id") === id);
-    } else if (g.cls !== void 0) {
-      const cls2 = unescapeIdent(g.cls);
-      last().tests.push((el) => (attr(el, "class") ?? "").split(/\s+/).includes(cls2));
-    } else if (g.name !== void 0) {
-      last().tests.push(attributeTest(unescapeIdent(g.name), g.op, g.dq ?? g.sq ?? unescapeIdent(g.bare ?? ""), g.flag?.toLowerCase() === "i"));
-    } else if (g.pseudo !== void 0) {
-      const name = g.pseudo.toLowerCase();
-      const nth = name === "nth-child" ? /^\s*(\d+)\s*$/.exec(g.arg ?? "")?.[1] : name === "first-child" ? "1" : void 0;
-      if (PSEUDO_ELEMENT.has(name)) current.pseudoElement = name;
-      else if (g.colons === "::") current.pseudoElement = name;
-      else if (nth !== void 0) last().tests.push((el) => rankOf(el).child === Number(nth));
-      else if (name === "nth-of-type" && /^\s*\d+\s*$/.test(g.arg ?? "")) last().tests.push((el) => rankOf(el).type === Number(g.arg));
-      else if (name === "last-child") last().tests.push((el) => siblings(el).at(-1) === el);
-      else if (name === "root") last().tests.push((el) => el.tag === "html");
-      else last().tests.push(() => void 0);
-    } else if (g.tag !== void 0) {
-      const tag = unescapeIdent(g.tag).toLowerCase();
-      last().tests.push((el) => el.tag.toLowerCase() === tag);
-    }
-  }
-  return [...out, current];
-}
-function all(values2) {
-  let doubt = false;
-  for (const v2 of values2) {
-    if (v2 === false) return false;
-    if (v2 === void 0) doubt = true;
-  }
-  return doubt ? void 0 : true;
-}
-function matchesFrom(el, steps, at) {
-  const step = steps[at];
-  const here = all(step.tests.map((t3) => t3(el)));
-  if (here === false || at === 0) return here;
-  const before = [];
-  if (step.combinator === " " || step.combinator === ">") {
-    for (let p2 = el.parent; p2; p2 = p2.parent) {
-      before.push(p2);
-      if (step.combinator === ">") break;
-    }
-  } else {
-    const row3 = siblings(el);
-    const i = row3.indexOf(el);
-    before.push(...step.combinator === "+" ? row3.slice(Math.max(0, i - 1), i) : row3.slice(0, i));
-  }
-  let left = false;
-  for (const candidate of before) {
-    const v2 = matchesFrom(candidate, steps, at - 1);
-    if (v2 === true) {
-      left = true;
-      break;
-    }
-    if (v2 === void 0) left = void 0;
-  }
-  return all([here, left]);
-}
-var matchesSelector = (el, selector) => matchesFrom(el, selector.steps, selector.steps.length - 1);
 
 // src/axe-map.ts
 var PROBE_WCAG = {
@@ -29343,8 +29212,11 @@ function axeNodeTreatment(ruleId, tags, impact, nodeHtml) {
   return { severity: severityFromImpact(impact), advisory: isAxeAdvisory(ruleId, tags) };
 }
 var isAxeLinkNode = (ruleId, html) => ruleId === "aria-command-name" && /^\s*<[^>]*\srole\s*=\s*(["']?)link\b/i.test(html ?? "");
+var COMMAND_ROLES = /* @__PURE__ */ new Set(["button", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "checkbox", "radio", "switch"]);
+var isAxeCommandNode = (ruleId, html) => ruleId === "link-name" && COMMAND_ROLES.has((/^\s*<[^>]*\srole\s*=\s*["']?\s*([\w-]+)/i.exec(html ?? "")?.[1] ?? "").toLowerCase());
 function scForAxe(ruleId, tags, html) {
   if (isAxeLinkNode(ruleId, html)) return AXE_WCAG["link-name"];
+  if (isAxeCommandNode(ruleId, html)) return AXE_WCAG["button-name"];
   return AXE_WCAG[ruleId] ?? scFromWcagTags(tags) ?? FALLBACK_SC;
 }
 var STRESS_RULES = {
@@ -29381,11 +29253,15 @@ function inForm(el, doc) {
   return ancestors(el).some((a2) => roleOf(a2) === "form") || doc.kind !== "html" && ["submit", "reset"].includes(typeOf(el));
 }
 var SCRIPTED_STATES = ["aria-expanded", "aria-haspopup", "aria-pressed"];
+var declaresScript = (el) => SCRIPTED_STATES.some((name) => {
+  const value = boundAttr(el, name);
+  return value !== void 0 && !(name === "aria-haspopup" && /^\{?\s*["']?false["']?\s*\}?$/i.test(value.trim()));
+});
 function nativeAction(el) {
   if (el.tag !== "button" && el.tag !== "input") return void 0;
   const role = roleOf(el);
   if (role && role !== "button") return void 0;
-  if (SCRIPTED_STATES.some((name) => hasAttr(el, name) || hasBoundAttr(el, name))) return void 0;
+  if (declaresScript(el)) return void 0;
   const type = typeOf(el);
   if (type === "reset") return "reset";
   if (el.tag === "input") return type === "submit" || type === "image" ? "submit" : void 0;
@@ -29402,7 +29278,7 @@ function isFormButton(el, doc) {
 }
 var AXE_BUTTON_RULES = /* @__PURE__ */ new Set(["button-name", "input-button-name"]);
 function axeFindingRuleId(axeRule, html, selector, doc) {
-  const id = `axe:${isAxeLinkNode(axeRule, html) ? "link-name" : axeRule}`;
+  const id = `axe:${isAxeLinkNode(axeRule, html) ? "link-name" : isAxeCommandNode(axeRule, html) ? "button-name" : axeRule}`;
   const markup = (html ?? "").trim();
   const openTag2 = /^<[^>]*>/.exec(markup)?.[0];
   if (!AXE_BUTTON_RULES.has(axeRule) || !openTag2) return id;
@@ -29419,6 +29295,142 @@ function axeFindingRuleId(axeRule, html, selector, doc) {
   const tied = ["submit", "reset"].includes(typeOf(el)) || hasAttr(el, "form") || /(^|[\s>])form(?![\w-])/.test(selector);
   return tied ? formId : id;
 }
+
+// src/parse/selector.ts
+var IDENT = "(?:\\\\.|[\\w-]|[^\\x00-\\x7f])+";
+var TOKEN = new RegExp(
+  [
+    "(?<comma>\\s*,\\s*)",
+    "\\s*(?<comb>[>+~])\\s*",
+    "(?<space>\\s+)",
+    "(?<any>\\*)",
+    `#(?<id>${IDENT})`,
+    `\\.(?<cls>${IDENT})`,
+    `\\[\\s*(?<name>${IDENT})\\s*(?:(?<op>[~^$*|]?=)\\s*(?:"(?<dq>[^"]*)"|'(?<sq>[^']*)'|(?<bare>[^\\]\\s]+))\\s*(?<flag>[iIsS])?\\s*)?\\]`,
+    `(?<colons>::?)(?<pseudo>${IDENT})(?:\\((?<arg>(?:[^()]|\\([^()]*\\))*)\\))?`,
+    `(?<tag>${IDENT})`
+  ].join("|"),
+  "y"
+);
+var unescapeIdent = (s2) => s2.replace(/\\(.)/g, "$1");
+var PSEUDO_ELEMENT = /* @__PURE__ */ new Set(["before", "after"]);
+function attributeTest(name, op, value, insensitive) {
+  const fold = (s2) => insensitive ? s2.toLowerCase() : s2;
+  const want = fold(value);
+  return (el) => {
+    const raw = attr(el, name.toLowerCase()) ?? attr(el, name);
+    if (raw === void 0) return false;
+    const have = fold(raw);
+    switch (op) {
+      case void 0:
+        return true;
+      case "=":
+        return have === want;
+      case "~=":
+        return want !== "" && have.split(/\s+/).includes(want);
+      case "|=":
+        return have === want || have.startsWith(`${want}-`);
+      case "^=":
+        return want !== "" && have.startsWith(want);
+      case "$=":
+        return want !== "" && have.endsWith(want);
+      default:
+        return want !== "" && have.includes(want);
+    }
+  };
+}
+var siblings = (el) => el.parent ? el.parent.children.filter((c) => c.type === "element") : [el];
+var ranks = /* @__PURE__ */ new WeakMap();
+function rankOf(el) {
+  if (!el.parent) return { child: 1, type: 1 };
+  let row3 = ranks.get(el.parent);
+  if (!row3) {
+    const perTag = /* @__PURE__ */ new Map();
+    row3 = new Map(
+      siblings(el).map((s2, i) => {
+        const type = (perTag.get(s2.tag) ?? 0) + 1;
+        perTag.set(s2.tag, type);
+        return [s2, { child: i + 1, type }];
+      })
+    );
+    ranks.set(el.parent, row3);
+  }
+  return row3.get(el) ?? { child: 0, type: 0 };
+}
+function parseSelectors(text2) {
+  const out = [];
+  let current = { steps: [{ tests: [] }] };
+  const last = () => current.steps[current.steps.length - 1];
+  const source = text2.trim();
+  TOKEN.lastIndex = 0;
+  while (TOKEN.lastIndex < source.length) {
+    const g = TOKEN.exec(source)?.groups;
+    if (!g) return void 0;
+    if (g.comma !== void 0) {
+      out.push(current);
+      current = { steps: [{ tests: [] }] };
+    } else if (g.comb !== void 0 || g.space !== void 0) {
+      current.steps.push({ tests: [], combinator: g.comb ?? " " });
+    } else if (g.id !== void 0) {
+      const id = unescapeIdent(g.id);
+      last().tests.push((el) => attr(el, "id") === id);
+    } else if (g.cls !== void 0) {
+      const cls2 = unescapeIdent(g.cls);
+      last().tests.push((el) => (attr(el, "class") ?? "").split(/\s+/).includes(cls2));
+    } else if (g.name !== void 0) {
+      last().tests.push(attributeTest(unescapeIdent(g.name), g.op, g.dq ?? g.sq ?? unescapeIdent(g.bare ?? ""), g.flag?.toLowerCase() === "i"));
+    } else if (g.pseudo !== void 0) {
+      const name = g.pseudo.toLowerCase();
+      const nth = name === "nth-child" ? /^\s*(\d+)\s*$/.exec(g.arg ?? "")?.[1] : name === "first-child" ? "1" : void 0;
+      if (PSEUDO_ELEMENT.has(name)) current.pseudoElement = name;
+      else if (g.colons === "::") current.pseudoElement = name;
+      else if (nth !== void 0) last().tests.push((el) => rankOf(el).child === Number(nth));
+      else if (name === "nth-of-type" && /^\s*\d+\s*$/.test(g.arg ?? "")) last().tests.push((el) => rankOf(el).type === Number(g.arg));
+      else if (name === "last-child") last().tests.push((el) => siblings(el).at(-1) === el);
+      else if (name === "root") last().tests.push((el) => el.tag === "html");
+      else last().tests.push(() => void 0);
+    } else if (g.tag !== void 0) {
+      const tag = unescapeIdent(g.tag).toLowerCase();
+      last().tests.push((el) => el.tag.toLowerCase() === tag);
+    }
+  }
+  return [...out, current];
+}
+function all(values2) {
+  let doubt = false;
+  for (const v2 of values2) {
+    if (v2 === false) return false;
+    if (v2 === void 0) doubt = true;
+  }
+  return doubt ? void 0 : true;
+}
+function matchesFrom(el, steps, at) {
+  const step = steps[at];
+  const here = all(step.tests.map((t3) => t3(el)));
+  if (here === false || at === 0) return here;
+  const before = [];
+  if (step.combinator === " " || step.combinator === ">") {
+    for (let p2 = el.parent; p2; p2 = p2.parent) {
+      before.push(p2);
+      if (step.combinator === ">") break;
+    }
+  } else {
+    const row3 = siblings(el);
+    const i = row3.indexOf(el);
+    before.push(...step.combinator === "+" ? row3.slice(Math.max(0, i - 1), i) : row3.slice(0, i));
+  }
+  let left = false;
+  for (const candidate of before) {
+    const v2 = matchesFrom(candidate, steps, at - 1);
+    if (v2 === true) {
+      left = true;
+      break;
+    }
+    if (v2 === void 0) left = void 0;
+  }
+  return all([here, left]);
+}
+var matchesSelector = (el, selector) => matchesFrom(el, selector.steps, selector.steps.length - 1);
 
 // src/name.ts
 var collapse = (s2) => s2.replace(/\s+/g, " ").trim();
@@ -29447,9 +29459,9 @@ function isPresentational(el) {
 function isNameExempt(el, doc) {
   return hiddenInSource(el, doc) || isPresentational(el);
 }
-function embeddedImageName(n, doc) {
+function embeddedImageName(n, doc, followRefs) {
   if (isPresentational(n)) return "";
-  const labelled = (attr(n, "aria-labelledby") ?? "").trim();
+  const labelled = followRefs ? (attr(n, "aria-labelledby") ?? "").trim() : "";
   if (labelled && !(doc && labelledbyResolvesEmpty(n, doc))) return doc ? ariaLabelledbyText(n, doc) || labelled : labelled;
   return (boundAttr(n, "aria-label") ?? attr(n, "alt") ?? attr(n, "title") ?? "").trim();
 }
@@ -29491,7 +29503,7 @@ function nameFromContent(el, doc, includeHiddenSubtree = false, except, followRe
       }
     }
     if (n.tag === "img") {
-      const a2 = embeddedImageName(n, doc);
+      const a2 = embeddedImageName(n, doc, followRefs);
       if (a2) out += " " + a2;
       return;
     }
@@ -29508,42 +29520,50 @@ function nameFromContent(el, doc, includeHiddenSubtree = false, except, followRe
   for (const c of el.children) walk4(c);
   return collapse(out);
 }
+var NOT_LABEL_TEXT = /* @__PURE__ */ new Set(["script", "style", "title", "desc", "noscript", "template", "canvas", "video", "img"]);
+var shownValue = (el) => {
+  const value = isButtonInput(el) ? (attr(el, "value") ?? "").trim() : "";
+  return value.includes("{") ? "" : value;
+};
 function visibleLabelText(el, doc) {
   let out = "";
-  const nonText = /* @__PURE__ */ new Set(["script", "style", "title", "desc", "noscript", "template", "canvas", "video", "img"]);
   const walk4 = (n) => {
     if (n.type === "text") {
       out += n.data;
       return;
     }
-    if (hidesSubtree(n, doc) || attr(n, "aria-hidden") === "true" || nonText.has(n.tag)) return;
+    if (hidesSubtree(n, doc) || attr(n, "aria-hidden") === "true" || NOT_LABEL_TEXT.has(n.tag)) return;
     for (const child of n.children) walk4(child);
   };
   for (const child of el.children) walk4(child);
-  if (isButtonInput(el)) {
-    const value = (attr(el, "value") ?? "").trim();
-    if (value && !value.includes("{")) out += ` ${value}`;
-  }
-  return collapse(out);
+  return collapse(`${out} ${shownValue(el)}`);
 }
-var NOT_INTITULE_CLASS = /(^|\s)(fr-hint-text|fr-sr-only|sr-only|visually-hidden|visuallyhidden|hint-text|help-text)(\s|$)/;
+var HINT_CLASS = /(^|\s)(fr-hint-text|hint-text|help-text)(\s|$)/;
 var VISUALLY_HIDDEN_CLASS = /(^|\s)(fr-sr-only|sr-only|visually-hidden|visuallyhidden)(\s|$)/;
-var FIELD_DESCENDANT = /* @__PURE__ */ new Set(["input", "select", "textarea", "button", "datalist", "output"]);
-function primaryLabelText(label, doc) {
-  if ([label, ...ancestors(label)].some((e) => VISUALLY_HIDDEN_CLASS.test(attr(e, "class") ?? ""))) return "";
-  let out = "";
-  const nonText = /* @__PURE__ */ new Set(["script", "style", "title", "desc", "noscript", "template", "canvas", "video", "img", "svg"]);
-  const walk4 = (n) => {
+var FIELD_DESCENDANT = /* @__PURE__ */ new Set(["input", "select", "textarea", "button", "datalist", "output", "svg"]);
+function visibleLabelRuns(el, doc, skip = () => false) {
+  const out = [];
+  const drawn = exposureOf(el, doc).visual !== "no";
+  const walk4 = (n, unsure) => {
     if (n.type === "text") {
-      out += n.data;
+      out.push({ text: n.data, ...unsure ? { unsure } : {} });
       return;
     }
-    if (hidesSubtree(n, doc) || attr(n, "aria-hidden") === "true" || nonText.has(n.tag) || FIELD_DESCENDANT.has(n.tag)) return;
-    if (NOT_INTITULE_CLASS.test(attr(n, "class") ?? "")) return;
-    for (const child of n.children) walk4(child);
+    if (hidesSubtree(n, doc) || attr(n, "aria-hidden") === "true" || NOT_LABEL_TEXT.has(n.tag) || skip(n)) return;
+    const seen = drawn ? exposureOf(n, doc).visual : "unknown";
+    if (seen === "no" || seen === "unknown" && VISUALLY_HIDDEN_CLASS.test(attr(n, "class") ?? "")) return;
+    const mayHide = seen === "unknown" && (hasBoundAttr(n, "class") || hasBoundAttr(n, "id"));
+    for (const child of n.children) walk4(child, mayHide ? n : unsure);
   };
-  for (const child of label.children) walk4(child);
-  return collapse(out);
+  for (const child of el.children) walk4(child, void 0);
+  const value = shownValue(el);
+  if (value) out.push({ text: ` ${value}` });
+  return out;
+}
+function primaryLabelRuns(label, doc) {
+  if ([label, ...ancestors(label)].some((e) => VISUALLY_HIDDEN_CLASS.test(attr(e, "class") ?? ""))) return [];
+  if (exposureOf(label, doc).visual === "no" && !awaitsAnotherState(label, doc)) return [];
+  return visibleLabelRuns(label, doc, (n) => FIELD_DESCENDANT.has(n.tag) || HINT_CLASS.test(attr(n, "class") ?? ""));
 }
 function visuallyRenderedText(el, doc) {
   let out = "";
@@ -29748,6 +29768,67 @@ function labelDisagreement(el, doc) {
 
 // src/links.ts
 var isLink = (el) => el.tag === "a" && (hasAttr(el, "href") || hasAttr(el, "xlink:href")) || roleOf(el) === "link" && isIntrinsic(el.tag) && el.tag !== "area";
+function controlOwner(el, doc) {
+  const command = COMMAND_ROLES.has(roleOf(el));
+  if (isLink(el) && !command) return "link";
+  if (isImageButton(el)) return "image";
+  if (isFormButton(el, doc)) return "form";
+  return isButton(el) || command ? "script" : void 0;
+}
+function declaredAction(el, doc) {
+  const parts = [];
+  let stays = false;
+  for (const name of Object.keys(el.attribs).filter((k) => /^on[a-z]+$/i.test(k)).sort()) {
+    const raw = (el.attribs[name] ?? "").trim();
+    const expression = /^\{([\s\S]*)\}$/.exec(raw)?.[1]?.trim();
+    if (expression !== void 0 && !/^[\w$]+(\.[\w$]+)*$/.test(expression)) return void 0;
+    const code2 = (expression ?? raw).replace(/\bevent\.(preventDefault|stopPropagation)\(\)|\breturn false\b/g, (said3) => {
+      stays ||= !said3.includes("stop");
+      return "";
+    }).replace(/\s+/g, " ").replace(/^[;\s]+|[;\s]+$/g, "");
+    if (/\b(this|event)\b/.test(code2)) return void 0;
+    if (code2) parts.push(`${name}=${code2}`);
+  }
+  const href = isLink(el) ? linkTarget(el).trim() : "";
+  if (href && !stays && !/^(#$|#!|javascript:\s*(void\b|;|$))/i.test(href)) parts.push(`href=${resolvedAddress(href, doc)}`);
+  for (const [target, verb] of [
+    ["popovertarget", "popovertargetaction"],
+    ["commandfor", "command"]
+  ]) {
+    const id = attr(el, target)?.trim();
+    if (id && doc.byId.has(id)) parts.push(`${target}=${id} ${(attr(el, verb) ?? "").trim().toLowerCase()}`);
+  }
+  return parts.join("\n") || void 0;
+}
+function resolvedAddress(href, doc) {
+  try {
+    return new URL(href, doc.capture?.url ?? "https://page.invalid/").href;
+  } catch {
+    return href;
+  }
+}
+var actionsByDoc = /* @__PURE__ */ new WeakMap();
+function equivalentControl(el, doc) {
+  const action = declaredAction(el, doc);
+  if (!action) return void 0;
+  let known = actionsByDoc.get(doc);
+  if (!known) {
+    known = /* @__PURE__ */ new Map();
+    for (const o of doc.elements) {
+      const does = controlOwner(o, doc) ? declaredAction(o, doc) : void 0;
+      if (!does) continue;
+      const same2 = known.get(does);
+      if (same2) same2.push(o);
+      else known.set(does, [o]);
+    }
+    actionsByDoc.set(doc, known);
+  }
+  return known.get(action)?.find((o) => {
+    if (o === el || attr(o, "aria-disabled") === "true" || !accessibleName(o, doc).trim()) return false;
+    const { at, tab, visual } = exposureOf(o, doc);
+    return at !== "no" && tab !== "no" && visual !== "no";
+  });
+}
 var linkTarget = (el) => attr(el, "href") ?? attr(el, "xlink:href") ?? "";
 var IMAGE_TAGS = /* @__PURE__ */ new Set(["img", "svg", "object", "canvas"]);
 var isImage = (el) => IMAGE_TAGS.has(el.tag) || roleOf(el) === "img";
@@ -30322,6 +30403,21 @@ function inactive(el) {
 }
 var CLEAR = { r: 0, g: 0, b: 0, a: 0 };
 var OPAQUE = 0.999;
+var NO_BOX = {
+  backgroundColor: "rgba(0, 0, 0, 0)",
+  backgroundImage: "none",
+  borderTopStyle: "none",
+  borderRightStyle: "none",
+  borderBottomStyle: "none",
+  borderLeftStyle: "none",
+  outlineStyle: "none",
+  boxShadow: "none",
+  opacity: "1",
+  filter: "none",
+  mixBlendMode: "normal",
+  position: "static"
+};
+var painted = (css) => css?.display === "contents" ? { ...css, ...NO_BOX } : css;
 function compose(sheet, el, top = CLEAR) {
   let acc = top;
   let composited = false;
@@ -30458,11 +30554,31 @@ function pseudoBehind(sheet, el) {
     return stretched && paints2;
   });
 }
-var CONTRAST_CONTROL = /contrast/i;
 var MECHANISMS = /* @__PURE__ */ new Set(["button", "a", "input", "select", "label", "summary"]);
-var offersContrast = (doc) => doc.elements.some(
-  (e) => (MECHANISMS.has(e.tag) || attr(e, "role") !== void 0) && CONTRAST_CONTROL.test(`${attr(e, "aria-label") ?? ""} ${attr(e, "title") ?? ""} ${attr(e, "value") ?? ""} ${visibleText(e).slice(0, 80)}`)
+var CONTRAST_CONTROL = /contrast/i;
+var LIGHT = "dark|light|night|day|sombre|clair|foncee?|nuit|jour|lisible";
+var SETTINGS = "settings?|options?|preferences?|tools?|menu|panel|parametres?|reglages?|outils?|panneau|personnaliser|adapter|modifier|customi[sz]e|adjust|configurer";
+var APPEARANCE_CONTROL = new RegExp(
+  [
+    "\\b(lisibilite|legibility|readability|confort de lecture|confort visuel|malvoyante?s?|basse vision|low vision)\\b",
+    `\\b(mode|theme|version|affichage)\\s+(${LIGHT})\\b`,
+    `\\b(${LIGHT})\\s+(mode|theme|version)\\b`,
+    "\\b(changer|basculer|inverser|changer de|changer le|basculer le|switch|toggle|change|invert)\\s+(de |le |les |the )?(themes?|couleurs?|colou?rs?|apparence|appearance)\\b",
+    "\\btheme\\s+(switch(er)?|toggle|selector|du site|d'affichage|de couleurs?)\\b",
+    `\\b(${SETTINGS})\\b.{0,12}\\b(affichage|apparence|accessibilite|display|appearance|accessibility|theme)\\b`,
+    "\\b(display|appearance|accessibility|theme)\\s+(settings?|options?|preferences?|tools?|menu|panel)\\b",
+    "^(affichage|display|apparence|appearance|theme)$"
+  ].join("|")
 );
+var plain = (s2) => s2.normalize("NFD").replace(new RegExp("\\p{M}", "gu"), "").replace(/\u2019/g, "'").replace(/\s+/g, " ").trim().toLowerCase();
+var actsHere = (e) => (e.tag === "a" ? /^([#?]|javascript:|$)/i.test((attr(e, "href") ?? "").trim()) : e.tag !== "label" && MECHANISMS.has(e.tag)) || isButton(e) || roleOf(e) === "switch";
+var offersContrast = (doc) => doc.elements.some((e) => {
+  const here = actsHere(e);
+  if (!here && !MECHANISMS.has(e.tag) && attr(e, "role") === void 0) return false;
+  const label = e.tag === "input" || e.tag === "select" ? labelElementText(e, doc) : accessibleName(e, doc);
+  const said3 = [label, attr(e, "aria-label"), attr(e, "title"), attr(e, "value"), visibleText(e).slice(0, 80)].filter((s2) => !!s2);
+  return CONTRAST_CONTROL.test(said3.join(" ")) || here && said3.some((s2) => APPEARANCE_CONTROL.test(plain(s2)));
+});
 function axeTarget(doc, node) {
   const selectors = node.target?.length === 1 ? parseSelectors(node.target[0]) : void 0;
   const bySelector = selectors ? doc.elements.filter((e) => selectors.some((s2) => matchesSelector(e, s2) === true)) : [];
@@ -30493,7 +30609,7 @@ function sheetOf(doc) {
   return {
     doc,
     index,
-    css: (el) => at(el, doc.signals?.styles)?.css,
+    css: (el) => painted(at(el, doc.signals?.styles)?.css),
     box: (el) => at(el, doc.signals?.boxes),
     painters: doc.signals?.boxes ? paintersOf(doc, index) : [],
     pseudo: pseudoRulesOf(doc),
@@ -30568,7 +30684,14 @@ function ownText(el) {
 }
 function hasBox(sheet, el) {
   const box = sheet.box(el);
-  return !box || box.w > 1 || box.h > 1 || sheet.css(el)?.display === "contents";
+  if (!box || box.w > 1 || box.h > 1 || sheet.css(el)?.display === "contents") return true;
+  return box.w === 0 && box.h === 0 && !neverDrawn(sheet, el) && awaitsAnotherState(el, sheet.doc);
+}
+var CONTENT_NEVER_DRAWN = /* @__PURE__ */ new Set(["datalist", "template", "noscript", "rp"]);
+function neverDrawn(sheet, el) {
+  const css = sheet.css(el);
+  const clipped = /^(absolute|fixed)$/.test(css?.position ?? "") && /^(hidden|clip)$/.test(css?.overflowX ?? "") && /^(hidden|clip)$/.test(css?.overflowY ?? "");
+  return clipped || [el, ...ancestors(el)].some((n) => CONTENT_NEVER_DRAWN.has(n.tag) || VISUALLY_HIDDEN_CLASS2.test(attr(n, "class") ?? ""));
 }
 var PIXEL_CAUSES = /* @__PURE__ */ new Set(["background-image", "gradient", "overlap", "no-opaque-background", "pseudo-element"]);
 function measureText(sheet, el) {
@@ -30660,8 +30783,9 @@ function partsOf(sheet, el, around2) {
   if (isDrawn(css.outlineStyle) && width(css.outlineWidth) > 0) line2("outline", css.outlineColor, el.parent);
   for (const layer of isDrawn(css.boxShadow) ? css.boxShadow.split(/,(?![^(]*\))/) : []) {
     const colour = /[a-z]+\([^)]*\)|#[0-9a-f]+/i.exec(layer)?.[0];
-    const [, , blur = 0] = layer.replace(colour ?? "", "").match(/-?[\d.]+(?=px|\s|$)/g)?.map(Number) ?? [];
+    const [x2 = 0, y = 0, blur = 0, spread = 0] = layer.replace(colour ?? "", "").match(/-?[\d.]+(?=px|\s|$)/g)?.map(Number) ?? [];
     if (colour && parseColor(colour)?.a === 0) continue;
+    if (Math.max(Math.abs(x2), Math.abs(y)) + spread + blur <= 0) continue;
     if (blur > 0) {
       draws2 = true;
       cause ??= "shadow";
@@ -30671,7 +30795,7 @@ function partsOf(sheet, el, around2) {
 }
 function frameOf(sheet, el) {
   const box = sheet.box(el);
-  if (!box) return "unknown";
+  if (!box || box.w === 0 && box.h === 0) return "unknown";
   const within3 = new Set(descendants(el));
   let doubt = false;
   for (const [other] of sheet.index) {
@@ -30702,7 +30826,8 @@ function measureComponent(sheet, el) {
   const native = BOUNDED_CONTROLS.has(el.tag);
   const type = typeAttr(el);
   const css = sheet.css(el);
-  if (!css || !native && !(el.tag === "a" && attr(el, "href") !== void 0) && !DRAWN_ROLES.has((attr(el, "role") ?? "").toLowerCase())) return void 0;
+  if (!css || css.display === "contents" || !native && !(el.tag === "a" && attr(el, "href") !== void 0) && !DRAWN_ROLES.has((attr(el, "role") ?? "").toLowerCase()))
+    return void 0;
   if (el.tag === "input" && (type === "hidden" || type === "image")) return void 0;
   if (VISUALLY_HIDDEN_CLASS2.test(attr(el, "class") ?? "") || !hasBox(sheet, el)) return void 0;
   const base = blank(sheet, el, "component", NON_TEXT_MIN);
@@ -32373,6 +32498,24 @@ var rgaa_default = {
           "4": "rendered",
           "5": "judgment"
         },
+        textSizes: {
+          "1": {
+            bold: false,
+            below: 24
+          },
+          "2": {
+            bold: true,
+            below: 18.5
+          },
+          "3": {
+            bold: false,
+            from: 24
+          },
+          "4": {
+            bold: true,
+            from: 18.5
+          }
+        },
         rules: [
           {
             id: "axe:color-contrast",
@@ -32396,7 +32539,7 @@ var rgaa_default = {
             id: "rendered-contrast",
             tests: ["1", "2", "3", "4"],
             effect: "decisive-nc",
-            rationale: "The displayed text and background colours are both known from the rendered page, composited, and their unrounded ratio is below the threshold of the text's size. A finding that carries a possible special case (logo, decorative text, page contrast mechanism, bold text of 18.5 to 18.66px, text of the colour of its background, text shadow) is candidate evidence."
+            rationale: "The displayed text and background colours are both known from the rendered page, composited, and their unrounded ratio is below the threshold of the text's size. A finding that carries a possible special case (logo, decorative text, page contrast mechanism, bold text of 18.5 to 18.66px, text of the colour of its background, text shadow) is candidate evidence. A page mechanism is recognised by its name alone (contrast, legibility, display, theme, dark mode or accessibility settings): one whose name says nothing of it is not seen, and the failure beside it is then reported as proven."
           },
           {
             id: "rendered-contrast-pixel",
@@ -32469,7 +32612,7 @@ var rgaa_default = {
             id: "rendered-nontext-contrast",
             tests: ["1"],
             effect: "decisive-nc",
-            rationale: "No drawn part of the component (fill, border, outline, frame) reaches 3:1 against its surroundings, and it is neither disabled, nor identified by its text, nor left to the browser's default rendering. A finding that carries a possible special case (an icon, a frame drawn by another element, a page contrast mechanism) is candidate evidence."
+            rationale: "No drawn part of the component (fill, border, outline, frame) reaches 3:1 against its surroundings, and it is neither disabled, nor identified by its text, nor left to the browser's default rendering. A finding that carries a possible special case (an icon, a frame drawn by another element, a page contrast mechanism) is candidate evidence. That mechanism is recognised by its name alone, as for 3.2."
           }
         ]
       }
@@ -33755,7 +33898,7 @@ var rgaa_default = {
             id: "button-empty-name",
             tests: ["1"],
             effect: "decisive-nc",
-            rationale: "A button no form acts on does nothing without a script, so it is an interface component of 7.1 (glossary, \xAB Le nom, le r\xF4le, la valeur\u2026 \xBB: buttons \xAB contr\xF4l\xE9s via JavaScript sont \xE0 \xE9valuer avec le crit\xE8re 7.1 \xBB); with no accessible name it fails 7.1.1, whose method asks for \xAB un nom explicite \xBB."
+            rationale: "A button no form acts on does nothing without a script, so it is an interface component of 7.1 (glossary, \xAB Le nom, le r\xF4le, la valeur\u2026 \xBB: buttons \xAB contr\xF4l\xE9s via JavaScript sont \xE0 \xE9valuer avec le crit\xE8re 7.1 \xBB); with no accessible name it fails 7.1.1, whose method asks for \xAB un nom explicite \xBB. When another control of the page, named, exposed and reachable with Tab, declares the very same action (same handler code, or same resolved target), the finding is candidate evidence: 7.1.1 accepts \xAB un composant d\u2019interface accessible permettant d\u2019acc\xE9der aux m\xEAmes fonctionnalit\xE9s \xBB. An alternative the markup does not show is not seen."
           },
           {
             id: "cross-icon-only-unnamed",
@@ -38890,21 +39033,49 @@ function compare(a2, b, levels) {
   for (const k of ["colour", "cues", "unsettled"]) out[k] = [...new Set(out[k])];
   return out;
 }
-var siblingsLike = (el) => (el.parent?.children ?? []).filter((c) => c.type === "element" && c.tag === el.tag && c !== el);
-function peersOf(doc, el) {
+var rowsByDoc = /* @__PURE__ */ new WeakMap();
+function rowsOf(doc) {
+  let rows = rowsByDoc.get(doc);
+  if (!rows || rows.signals !== doc.signals) rowsByDoc.set(doc, rows = { signals: doc.signals, byPlace: /* @__PURE__ */ new Map(), ranks: /* @__PURE__ */ new Map() });
+  return rows;
+}
+function rankOf2(rows, el) {
+  if (!rows.ranks.has(el)) {
+    const seen = /* @__PURE__ */ new Map();
+    for (const c of el.parent?.children ?? []) {
+      if (c.type !== "element") continue;
+      const n = seen.get(c.tag) ?? 0;
+      rows.ranks.set(c, n);
+      seen.set(c.tag, n + 1);
+    }
+  }
+  return rows.ranks.get(el) ?? 0;
+}
+function rowOf(doc, el) {
+  const rows = rowsOf(doc);
   const path = [];
   let levels = 0;
   for (let n = el; n.parent && n.tag !== "body" && n.tag !== "main" && levels <= 4; n = n.parent, levels++) {
-    const peers = siblingsLike(n).flatMap((s2) => {
-      let at = s2;
-      for (const [tag, nth] of path) at = at?.children.filter((c) => c.type === "element" && c.tag === tag)[nth];
-      return at && shown(doc, at) ? [at] : [];
-    });
-    if (peers.length) return { peers, levels };
-    const row3 = (n.parent.children ?? []).filter((c) => c.type === "element" && c.tag === n.tag);
-    path.unshift([n.tag, row3.indexOf(n)]);
+    const place2 = [n.tag, ...path.map(([tag, nth]) => `${tag}:${nth}`)].join(">");
+    let here = rows.byPlace.get(n.parent);
+    if (!here) rows.byPlace.set(n.parent, here = /* @__PURE__ */ new Map());
+    let row3 = here.get(place2);
+    if (!row3) {
+      const members = n.parent.children.flatMap((s2) => {
+        let at = s2.type === "element" && s2.tag === n.tag ? s2 : void 0;
+        for (const [tag, nth] of path) at = at?.children.filter((c) => c.type === "element" && c.tag === tag)[nth];
+        return at && shown(doc, at) ? [at] : [];
+      });
+      here.set(place2, row3 = { members });
+    }
+    if (row3.members.some((m3) => m3 !== el)) return { row: row3, levels };
+    path.unshift([n.tag, rankOf2(rows, n)]);
   }
-  return { peers: [], levels: 0 };
+  return void 0;
+}
+function peersOf(doc, el) {
+  const found = rowOf(doc, el);
+  return found ? { peers: found.row.members.filter((p2) => p2 !== el), levels: found.levels } : { peers: [], levels: 0 };
 }
 var ALIGNED = [(b) => b.x, (b) => b.x + b.w / 2, (b) => b.x + b.w, (b) => b.y, (b) => b.y + b.h / 2, (b) => b.y + b.h];
 function outOfLine(doc, el, peers) {
@@ -39001,16 +39172,53 @@ function isMark(doc, el) {
   if (!css || !shown(doc, el) || descendants(el).some((d2) => shown(doc, d2) && draws(doc, d2))) return false;
   return paints(css.backgroundColor) || bordersOf(doc, el, css) !== "" || drawnText(doc, el).length === 1;
 }
+function kindOf(doc, root) {
+  const parts = [root, ...descendants(root)].map((el) => {
+    const css = cssOf3(doc, el);
+    const box = boxOf2(doc, el);
+    const { drawn, content, shape, colour, certain } = pseudo(doc, el);
+    const read2 = ["title", "src", "href", "xlink:href", "type", "checked", ...GEOMETRY].map((a2) => attr(el, a2) ?? null);
+    const words3 = el.children.some((c) => c.type === "text" && c.data.trim());
+    return [el.tag, shown(doc, el), css, css && bordersOf(doc, el, css), box && [box.w, box.h], drawn, content, shape, colour, certain, read2, words3];
+  });
+  return JSON.stringify([drawnText(doc, root), parts]);
+}
+function kindsIn(doc, row3, isCandidate) {
+  if (row3.kinds) return row3.kinds;
+  const kinds = { of: /* @__PURE__ */ new Map(), outcomes: /* @__PURE__ */ new Map(), settled: /* @__PURE__ */ new Set() };
+  const ranks2 = /* @__PURE__ */ new Map();
+  for (const el of row3.members.filter(isCandidate)) {
+    const drawing = kindOf(doc, el);
+    const kind = ranks2.get(drawing) ?? ranks2.size;
+    ranks2.set(drawing, kind);
+    kinds.of.set(el, kind);
+  }
+  return row3.kinds = kinds;
+}
 function colourGroups(doc, marked) {
   if (!doc.signals?.styles || !doc.signals.boxes) return [];
   const done = /* @__PURE__ */ new Set();
   const out = [];
-  for (const el of doc.elements) {
-    if (done.has(el) || marked(el) || !isMark(doc, el)) continue;
-    const { peers, levels } = peersOf(doc, el);
-    const alike2 = peers.filter((p2) => !done.has(p2) && !marked(p2) && isMark(doc, p2)).map((p2) => ({ p: p2, outcome: outcomeOf(compare({ doc, el }, { doc, el: p2 }, 0)) }));
-    const alone = alike2.filter((x2) => x2.outcome === "colour-only").map((x2) => x2.p);
-    if (!alone.length) continue;
+  const candidates2 = new Set(doc.elements.filter((el) => !marked(el) && isMark(doc, el)));
+  for (const el of candidates2) {
+    if (done.has(el)) continue;
+    const found = rowOf(doc, el);
+    if (!found) continue;
+    const { row: row3, levels } = found;
+    const kinds = kindsIn(doc, row3, (p2) => candidates2.has(p2));
+    const mine = kinds.of.get(el);
+    if (kinds.settled.has(mine)) continue;
+    const outcomeWith = (p2, kind) => {
+      const pair = `${mine} ${kind}`;
+      const known = kinds.outcomes.get(pair) ?? outcomeOf(compare({ doc, el }, { doc, el: p2 }, 0));
+      kinds.outcomes.set(pair, known);
+      return known;
+    };
+    const alike2 = [...kinds.of].filter(([p2]) => p2 !== el && !done.has(p2)).map(([p2, kind]) => ({ p: p2, outcome: outcomeWith(p2, kind) }));
+    if (!alike2.some((x2) => x2.outcome === "colour-only")) {
+      kinds.settled.add(mine);
+      continue;
+    }
     const group = [el, ...alike2.filter((x2) => x2.outcome === "colour-only" || x2.outcome === "same").map((x2) => x2.p)];
     for (const p2 of group) done.add(p2);
     const colours = new Set(group.map((e) => ["backgroundColor", "color", "borderTopColor"].map((k) => cssOf3(doc, e)?.[k]).join(" / ")));
@@ -39268,10 +39476,33 @@ function unnamedAreas(doc) {
   return doc.elements.filter((el) => el.tag === "area" && hasAttr(el, "href") && accessibleName(el, doc) === "" && !hasDynamicSpread(el) && !isSecondPart(el)).map((el) => ({ el, live: isLiveArea(el, doc), titleOnly: (attr(el, "title") ?? "").trim() !== "" }));
 }
 function isUnnamedLink(el, doc) {
-  return isLink(el) && !el.tag.includes("-") && isUnnamed(el, doc);
+  return controlOwner(el, doc) === "link" && !el.tag.includes("-") && isUnnamed(el, doc);
 }
 function isUnnamedButton(el, doc) {
-  return isButton(el) && !isImageButton(el) && roleOf(el) !== "link" && isUnnamed(el, doc);
+  const owner = controlOwner(el, doc);
+  return (owner === "form" || owner === "script" && (isButton(el) || isLink(el))) && isUnnamed(el, doc);
+}
+var isUnnamedScriptButton = (el, doc) => controlOwner(el, doc) === "script" && !roleOf(el).startsWith("menuitem") && isUnnamedButton(el, doc);
+function equivalentOf(el, doc) {
+  const twin = equivalentControl(el, doc);
+  return twin && { selector: selectorOf(twin), line: twin.line, name: accessibleName(twin, doc).trim().slice(0, 80) };
+}
+var equivalentForAxe = (ruleId, el, doc) => {
+  const equivalent = el && doc && /^axe:(input-)?button-name$/.test(ruleId) ? equivalentOf(el, doc) : void 0;
+  return equivalent ? { equivalent } : {};
+};
+function scriptButton(el, doc) {
+  const equivalent = equivalentOf(el, doc);
+  return {
+    criteriaId: "4.1.2",
+    el,
+    params: {
+      kind: "button",
+      fn: buttonFunction(el, doc),
+      ...equivalent ? { twin: equivalent.name, twinSelector: equivalent.selector, twinLine: equivalent.line } : {}
+    },
+    ...equivalent ? { equivalent } : {}
+  };
 }
 function isUnnamed(el, doc) {
   if (isNameExempt(el, doc)) return false;
@@ -39309,14 +39540,14 @@ var buttonEmptyName = {
   criteria: ["4.1.2"],
   severity: "bloquant",
   exposure: "at",
-  run: (doc) => doc.elements.filter((el) => isUnnamedButton(el, doc) && !isFormButton(el, doc) && !hasIconChild(el)).map((el) => ({ criteriaId: "4.1.2", el, msgId: "button-empty-name", params: { fn: buttonFunction(el, doc) } }))
+  run: (doc) => doc.elements.filter((el) => isUnnamedScriptButton(el, doc) && !hasIconChild(el)).map((el) => ({ msgId: "button-empty-name", ...scriptButton(el, doc) }))
 };
 var formButtonEmptyName = {
   id: "form-button-empty-name",
   criteria: ["4.1.2"],
   severity: "bloquant",
   exposure: "at",
-  run: (doc) => doc.elements.filter((el) => isUnnamedButton(el, doc) && isFormButton(el, doc)).map((el) => ({
+  run: (doc) => doc.elements.filter((el) => controlOwner(el, doc) === "form" && isUnnamed(el, doc)).map((el) => ({
     criteriaId: "4.1.2",
     el,
     msgId: hasIconChild(el) ? "icon-only-control-unnamed" : "button-empty-name",
@@ -39328,7 +39559,7 @@ var imageButtonEmptyName = {
   criteria: ["4.1.2"],
   severity: "bloquant",
   exposure: "at",
-  run: (doc) => doc.elements.filter((el) => isImageButton(el) && isUnnamed(el, doc)).map((el) => ({ criteriaId: "4.1.2", el, msgId: "input-image-alt-missing" }))
+  run: (doc) => doc.elements.filter((el) => controlOwner(el, doc) === "image" && isUnnamed(el, doc)).map((el) => ({ criteriaId: "4.1.2", el, msgId: "input-image-alt-missing" }))
 };
 var iconOnlyControlUnnamed = {
   id: "icon-only-control-unnamed",
@@ -39339,14 +39570,11 @@ var iconOnlyControlUnnamed = {
     const out = [];
     for (const el of doc.elements) {
       const link = isUnnamedLink(el, doc);
-      if (!link && !(isUnnamedButton(el, doc) && !isFormButton(el, doc))) continue;
+      if (!link && !isUnnamedScriptButton(el, doc)) continue;
       if (!hasIconChild(el)) continue;
-      out.push({
-        criteriaId: link ? "2.4.4" : "4.1.2",
-        el,
-        msgId: "icon-only-control-unnamed",
-        params: link ? { kind: "link" } : { kind: "button", fn: buttonFunction(el, doc) }
-      });
+      out.push(
+        link ? { criteriaId: "2.4.4", el, msgId: "icon-only-control-unnamed", params: { kind: "link" } } : { msgId: "icon-only-control-unnamed", ...scriptButton(el, doc) }
+      );
     }
     return out;
   }
@@ -39379,33 +39607,42 @@ var controlNameTitleOnly = {
         criteriaId: "4.1.2",
         el,
         msgId: "control-name-title-only",
-        params: { kind: link ? "link" : field ? "field" : "button" }
+        params: { kind: field ? "field" : controlOwner(el, doc) === "link" ? "link" : "button" }
       });
     }
     return out;
   }
 };
 var normalizeName = (s2) => s2.toLowerCase().replace(/[\u2018\u2019\u201c\u201d]/g, "'").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+function nameHoldsLabel(runs3, name) {
+  const label = (some) => normalizeName(some.map((r2) => r2.text).join(""));
+  if (name.includes(label(runs3))) return true;
+  const sure = label(runs3.filter((r2) => !r2.unsure));
+  if (sure) return name.includes(sure);
+  const parts = new Set(runs3.map((r2) => r2.unsure));
+  return [...parts].some((part) => {
+    const alone = label(runs3.filter((r2) => r2.unsure === part));
+    return alone !== "" && name.includes(alone);
+  });
+}
+var shownText = (runs3) => runs3.map((r2) => r2.text).join("").replace(/\s+/g, " ").trim();
 function labelInNameMismatchFindings(doc, scope) {
   const out = [];
   for (const el of doc.elements) {
     if (!isIntrinsic(el.tag)) continue;
-    const role = (attr(el, "role") ?? "").trim().toLowerCase();
-    const link = el.tag === "a" && hasAttr(el, "href") && (!role || role === "link") || role === "link";
-    if (!link && !isButton(el) && !["button", "menuitem", "tab", "checkbox", "radio", "switch"].includes(role)) continue;
-    if (link !== (scope === "link")) continue;
-    if (!link && isFormButton(el, doc) !== (scope === "form")) continue;
+    if (controlOwner(el, doc) !== scope) continue;
     if (isNameExempt(el, doc)) continue;
     const ariaLabel = (attr(el, "aria-label") ?? "").trim();
     if (!ariaLabel || ariaLabel.includes("{")) continue;
     if (hasAttr(el, "aria-labelledby")) continue;
-    const visible2 = visibleLabelText(el, doc);
+    const runs3 = visibleLabelRuns(el, doc);
+    const visible2 = shownText(runs3);
     if (!visible2 || visible2.includes("{")) continue;
     if (visible2.length < 3) continue;
     if (mayInjectContent(el)) continue;
     const name = normalizeName(ariaLabel);
     const label = normalizeName(visible2);
-    if (!label || !name || name.includes(label)) continue;
+    if (!label || !name || nameHoldsLabel(runs3, name)) continue;
     out.push({
       criteriaId: "2.5.3",
       el,
@@ -39420,7 +39657,7 @@ var labelInNameMismatch = {
   criteria: ["2.5.3"],
   severity: "majeur",
   exposure: "at",
-  run: (doc) => labelInNameMismatchFindings(doc, "control")
+  run: (doc) => labelInNameMismatchFindings(doc, "script")
 };
 var formLabelInNameMismatch = {
   id: "form-label-in-name-mismatch",
@@ -39443,11 +39680,12 @@ var fieldLabelInNameMismatch = {
       const label = labelsOf(el, doc).find((l) => !(attr(l, "for") ?? "").includes("{"));
       if (!label || isHiddenFromAT(label, doc)) continue;
       if (descendants(label).some((d2) => d2.tag === "slot" || d2.tag !== "#fragment" && !isIntrinsic(d2.tag))) continue;
-      const visible2 = primaryLabelText(label, doc);
+      const runs3 = primaryLabelRuns(label, doc);
+      const visible2 = shownText(runs3);
       if (!visible2 || visible2.includes("{") || visible2.length < 3) continue;
       const name = normalizeName(ariaLabel);
       const intitule = normalizeName(visible2);
-      if (!intitule || !name || name.includes(intitule)) continue;
+      if (!intitule || !name || nameHoldsLabel(runs3, name)) continue;
       out.push({ criteriaId: "2.5.3", el, msgId: "field-label-in-name-mismatch", params: { visible: visible2, name: ariaLabel } });
     }
     return out;
@@ -40855,7 +41093,7 @@ var TELLS_FORMAT = /format|au moins|au plus|entre \d|caractères|chiffres|lettre
 var GIVES_EXAMPLE = /exemple|\bex\. ?:?|par ex|\be\.g\.|example|such as|\S+@\S+\.\S+|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|https?:\/\/\S/i;
 var tellsFormat = (text2) => TELLS_FORMAT.test(text2);
 var givesExample = (text2) => GIVES_EXAMPLE.test(text2);
-var kindOf = (f2) => `${f2.name} (${f2.format ?? f2.kind})`;
+var kindOf2 = (f2) => `${f2.name} (${f2.format ?? f2.kind})`;
 var asked = (f2) => f2.required === "attribute" ? "required by attribute" : f2.required === "text" ? "mandatory by its words only, no required attribute" : "not said mandatory";
 function describeField(o, f2) {
   const errors = errorsOf(f2);
@@ -40870,7 +41108,7 @@ function describeField(o, f2) {
     ...f2.focused ? ["it has the focus"] : []
   ];
   return [
-    `field ${kindOf(f2)}, ${f2.empty ? "LEFT EMPTY (11.10.3, .4)" : "VALUE REFUSED (11.10.6, .7)"}`,
+    `field ${kindOf2(f2)}, ${f2.empty ? "LEFT EMPTY (11.10.3, .4)" : "VALUE REFUSED (11.10.6, .7)"}`,
     `BEFORE (11.10.1, .2, .5): ${[asked(f2), ...(f2.told ?? []).map((t3) => `told ${quoted2(t3)}`)].join(", ")}`,
     `AFTER: ${after.join(", ")}`
   ].join("; ");
@@ -40879,7 +41117,7 @@ function describeHelp(o, f2) {
   const texts2 = unique([...errorsOf(f2).map((t3) => t3.text), ...named2(o, f2), ...f2.native ? [f2.native] : []]);
   const yes = (v2) => v2 ? "yes" : "no";
   return [
-    `error on ${kindOf(f2)}, ${f2.empty ? "left empty" : "value refused"}`,
+    `error on ${kindOf2(f2)}, ${f2.empty ? "left empty" : "value refused"}`,
     texts2.length ? texts2.map((t3) => `"${t3}"`).join(" + ") + (f2.native ? " (the browser's own message counts: technical note)" : "") : "NO error text, so no suggestion",
     ...texts2.length ? [`seems to suggest a type or format (11.11.1)? ${yes(texts2.some(tellsFormat))}`, `to give an example (11.11.2)? ${yes(texts2.some(givesExample))}`] : [],
     ...f2.told?.length ? [`told before: ${f2.told.map((t3) => `"${t3.text}"`).join(", ")}`] : []
@@ -40924,8 +41162,8 @@ var selectorFor = (el) => {
 var isNamed = (el, selector) => {
   let n = el;
   for (const part of selector.split(" > ").reverse()) {
-    const plain6 = part.replace(/\\([0-9a-f]{1,6}) /gi, (_2, hex2) => String.fromCodePoint(Number.parseInt(hex2, 16))).replace(/\\(.)/g, "$1");
-    const m3 = /^([\w-]+)(?:([#.])(.+?))?(?::nth-of-type\((\d+)\))?$/.exec(plain6);
+    const plain7 = part.replace(/\\([0-9a-f]{1,6}) /gi, (_2, hex2) => String.fromCodePoint(Number.parseInt(hex2, 16))).replace(/\\(.)/g, "$1");
+    const m3 = /^([\w-]+)(?:([#.])(.+?))?(?::nth-of-type\((\d+)\))?$/.exec(plain7);
     if (!m3 || !n || n.tag !== m3[1]) return false;
     if (m3[3] && (m3[2] === "#" ? n.attribs.id : n.attribs.class?.trim().split(/\s+/)[0]) !== m3[3]) return false;
     const { tag } = n;
@@ -41074,7 +41312,7 @@ function renderedText(doc, el) {
   return inNonRendered(el) ? "" : walk4(el);
 }
 var rt = (doc, el, n = 60) => renderedText(doc, el).replace(/\s+/g, " ").trim().slice(0, n);
-function shownText(doc, el) {
+function shownText2(doc, el) {
   const walk4 = (e) => {
     const drawn = exposureOf(e, doc).visual !== "no";
     let out = "";
@@ -41241,8 +41479,8 @@ function isFormField2(e) {
   const editable = attr(e, "contenteditable");
   return editable !== void 0 && editable.trim().toLowerCase() !== "false";
 }
-var COMMAND_ROLES = /* @__PURE__ */ new Set(["menuitem", "menuitemcheckbox", "menuitemradio", "tab"]);
-var isCommand2 = (e) => isButton(e) || e.tag === "summary" || COMMAND_ROLES.has(roleOf4(e));
+var COMMAND_ROLES2 = /* @__PURE__ */ new Set(["menuitem", "menuitemcheckbox", "menuitemradio", "tab"]);
+var isCommand2 = (e) => isButton(e) || e.tag === "summary" || COMMAND_ROLES2.has(roleOf4(e));
 var inCommand = (e) => [e, ...ancestors(e)].some(isCommand2);
 var BULLET_LINE = /^\s*(?:[•·▪◦‣●○■□➢➤►–—*-]|\d{1,2}[.)])\s+\S/;
 function looksLikeList(e) {
@@ -41331,7 +41569,8 @@ function buttonAnchor(d2, e) {
     `<${e.tag}${attr(e, "type") ? ` type="${attr(e, "type")}"` : ""}${e.tag === "button" || e.tag === "input" ? "" : ' role="button"'}> label="${label}" aria-label="${attr(e, "aria-label") ?? ""}" aria-labelledby="${attr(e, "aria-labelledby") ?? ""}" title="${attr(e, "title") ?? ""}" accessible-name="${name}"${states.join("")} (${BUTTON_OWNER[fn2]})`,
     // The owner and the computed name are part of the identity: « OK » in a form and « OK » on a
     // menu are two questions, and so are two buttons named by two different aria-labelledby.
-    `button|${e.tag}|${fn2}|${label}|${attr(e, "aria-label") ?? ""}|${name}${states.join("")}`
+    // Whole, not as the note shows them, and the title with them: 11.9.1 and 11.9.2 read it too.
+    `button|${e.tag}|${fn2}|${e.tag === "input" ? label : t(e, Infinity)}|${attr(e, "aria-label") ?? ""}|${attr(e, "title") ?? ""}|${accessibleName(e, d2)}${states.join("")}`
   );
 }
 function labelledByText(doc, el) {
@@ -41712,8 +41951,8 @@ function imageSource(d2, e, index) {
   const sprite = use && (attr(use, "href") ?? attr(use, "xlink:href"));
   if (sprite) return ` use="${short(sprite)}"`;
   const inline = parseInlineStyle(attr(e, "style") ?? "");
-  const painted = `${inline.get("background-image") ?? ""} ${inline.get("background") ?? ""} ${d2.signals?.styles?.get(index.get(e) ?? -1)?.css.backgroundImage ?? ""}`;
-  const url = /url\(\s*["']?([^"')]+)/i.exec(painted)?.[1];
+  const painted2 = `${inline.get("background-image") ?? ""} ${inline.get("background") ?? ""} ${d2.signals?.styles?.get(index.get(e) ?? -1)?.css.backgroundImage ?? ""}`;
+  const url = /url\(\s*["']?([^"')]+)/i.exec(painted2)?.[1];
   return url ? ` background="${short(url)}"` : "";
 }
 function imagesOf(d2) {
@@ -42263,13 +42502,17 @@ var SUBJECTS = {
       const dl = DOWNLOAD_HREF.exec(href);
       const note = dl ? ` download-format=${dl[1].toLowerCase()} (naming the format, e.g. "(PDF)", is a recommendation \u2014 not an NC)` : "";
       const named4 = ["aria-label", "aria-labelledby", "title"].filter((a2) => attr(e, a2) !== void 0).map((a2) => ` ${a2}="${(attr(e, a2) ?? "").slice(0, 60)}"`).join("");
-      const role = e.tag === "a" ? "" : e.tag === "area" ? " image-map zone" : ` role="link" on <${e.tag}>`;
+      const owner = e.tag === "area" ? "link" : controlOwner(e, d2);
+      const role = owner !== "link" ? ` role="${roleOf4(e)}": exposed as a component, its name is RGAA 7.1's rather than 6.1's or 6.2's` : e.tag === "a" ? "" : e.tag === "area" ? " image-map zone" : ` role="link" on <${e.tag}>`;
       const test = kind === "text" ? "" : ` ${kind} link (${LINK_KIND_TEST[kind]})`;
       return h(
         d2,
         e,
         `text="${t(e)}"${calls}${named4}${role}${test} href="${href}" under="${nearestHeading(d2, e) ?? ""}"${context}${note}`,
-        `link|${t(e)}|${name === t(e, Infinity) ? "" : name}|${href}|${context}`
+        // Every attribute test 6.1.5 compares with the visible text is in it, whole: two links that
+        // differ by their title alone are two questions. An aria-labelledby is there by its text
+        // (the name), since its ids change from a page to the next.
+        `link|${t(e, Infinity)}|${name === t(e, Infinity) ? "" : name}|${["aria-label", "title", "xlink:title"].map((a2) => attr(e, a2) ?? "").join("|")}|${href}|${context}`
       );
     })
   ),
@@ -42691,7 +42934,7 @@ var SUBJECTS = {
       const written = (s2) => (d2.kind === "html" ? s2 : stripExpressions(s2)).replace(/\s+/g, " ").trim();
       const input = e.tag === "input";
       const value = input && attr(e, "type")?.trim().toLowerCase() !== "image" ? written(attr(e, "value") ?? "") : "";
-      const shown3 = input ? value : shownText(d2, e);
+      const shown3 = input ? value : shownText2(d2, e);
       const named4 = ["value", "alt", "title", "aria-label", "aria-labelledby"].some((a2) => (attr(e, a2) ?? "").trim() !== "");
       const name = input && !named4 ? "" : written(accessibleName(e, d2));
       if (!new RegExp("\\p{L}{2}", "u").test(`${name} ${shown3}`)) return [];
@@ -56806,8 +57049,8 @@ var PARTS2 = ["expected", "action", "check"];
 var GRAMMAR = /^(?:the|this|that|these|those|and|but|for|with|without|from|into|onto|over|under|its?|their|them|they|you|your|our|are|was|were|been|being|have|has|had|will|can|could|may|might|must|should|shall|not|each|every|all|any|some|one|when|where|which|who|what|how|than|then|there|here|also|only|such|same|other|after|before|once|now|anyone|everyone|les|des|une|aux|dans|pour|avec|sans|sur|sous|par|cette|cet|ces|ses|son|leurs?|votre|vos|notre|nos|est|sont|etre|soit|soient|ete|ont|avoir|peut|peuvent|pouvoir|doit|doivent|devoir|faut|que|qui|quoi|dont|elles?|ils?|lui|tout|tous|toutes?|chaque|plus|moins|tres|bien|comme|ainsi|alors|donc|car|puis|apres|avant|lors|quand|ici|meme|autres?|aucune?|encore|chacune?|afin|selon)$/;
 var AUDIT = /^(?:non$|fix|correct|corrig|adress|address|resol|resou|solv|remed|repair|repar|handl|trait|improv|amelior|ensur|assur|veill|mak(?:e|es|ing)$|rend(?:re|ez|s|u|er|ered)?$|faire$|fait(?:es)?$|appl(?:y|ied|iqu)|need|besoin|necess|issue|problem|defect|defaut|anomal|nonconform|conform|complian|comply|compl(?:ies|ied)$|respect|violat|fail|echou|echec|pass(?:e|es|ed|ent)?$|meet|satisf|valid|accessib|a11y|standard|referenti|rgaa|wcag|eaa$|criteri|criter|critere|test|rule|regle|requir|exig|guideline|recommend|recommand|norm(?:e|es|ati\w+)?$|audit|report|rapport|signal|relev|find|found|constat|cit(?:e|ed|ee|es|ees)$|concern|element|page|site|user|utilisat|person|appropri|proper|adequat|adapt|suitabl|good$|best$|bonne|practic|pratiqu|see$|voir$|voyez$|refer|check|verif|controle|again$|longer$|run$|rerun|relanc|rejou|axe$|core$|ultra11y|tool|outil|follow|suiv|possible|work|fonctionn)/;
 var NAMED2 = /`[^`]+`|<\/?[a-z][^<>]*>|\b(?:aria|data)-[a-z]+\b|\b[a-z-]+="[^"]*"|«[^»]+»|“[^”]+”|"[^"]+"|\b\d+(?:[.,]\d+)?\s?(?::\s?1\b|(?:px|r?em|ms|s)\b|%)/gi;
-var plain = (s2) => s2.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-var words2 = (s2) => (plain(s2).match(/[a-z][a-z0-9]{2,}/g) ?? []).filter((w2) => !GRAMMAR.test(w2) && !AUDIT.test(w2));
+var plain2 = (s2) => s2.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+var words2 = (s2) => (plain2(s2).match(/[a-z][a-z0-9]{2,}/g) ?? []).filter((w2) => !GRAMMAR.test(w2) && !AUDIT.test(w2));
 var stem = (w2) => w2.slice(0, 5).replace(/s$/, "");
 function said2(text2) {
   const bare = text2.replace(/https?:\/\/\S+/gi, " ");
@@ -56818,7 +57061,7 @@ function said2(text2) {
 }
 var wouldFitAnyDefect = (text2) => {
   const s2 = said2(text2);
-  return new Set(s2.named.map(plain)).size + s2.words.size < 2;
+  return new Set(s2.named.map(plain2)).size + s2.words.size < 2;
 };
 function pointsAt(action, f2) {
   const s2 = said2(action);
@@ -56836,7 +57079,7 @@ function readCorrection(raw, f2) {
   const evidence = { message: String(f2.message ?? ""), snippet: String(f2.snippet ?? ""), ...f2.selector ? { selector: String(f2.selector) } : {} };
   const generic = PARTS2.filter(
     (p2, i) => wouldFitAnyDefect(correction[p2]) || p2 === "action" && !pointsAt(correction.action, evidence) || // One sentence written twice says one thing.
-    PARTS2.slice(0, i).some((q3) => plain(correction[q3]) === plain(correction[p2]))
+    PARTS2.slice(0, i).some((q3) => plain2(correction[q3]) === plain2(correction[p2]))
   );
   return generic.length ? { refused: "generic", parts: generic } : { correction };
 }
@@ -58163,9 +58406,10 @@ function outcomeOf2(fixes, normative, standard, unit, lang) {
   const rules = uniq2(measured2.map((f2) => f2.ruleId));
   const pack = isCore(standard) ? void 0 : loadPack(standard);
   const tied = pack?.criteria.find((c) => c.id === unit.criteriaId)?.automation?.rules ?? [];
+  const unsaid = new Set(measured2.filter((f2) => !f2.normativeRef).map((f2) => f2.ruleId));
   const ids2 = /* @__PURE__ */ new Set([
-    ...normative.flatMap((f2) => f2.ruleId.startsWith("agent:") && f2.normativeRef ? [f2.normativeRef] : []),
-    ...tied.filter((r2) => rules.includes(r2.id)).flatMap((r2) => r2.tests.map((n) => `${unit.criteriaId}.${n}`))
+    ...normative.flatMap((f2) => f2.normativeRef ? [f2.normativeRef] : []),
+    ...tied.filter((r2) => unsaid.has(r2.id)).flatMap((r2) => r2.tests.map((n) => `${unit.criteriaId}.${n}`))
   ]);
   const tests = pack ? packTests(pack, unit.criteriaId).filter((t3) => ids2.has(t3.id)) : [];
   const quoted4 = tests.length === 1 && /^[^?]*\?$/.test(tests[0].wording);
@@ -59272,7 +59516,7 @@ function grouped(cells) {
   return [...groups.values()];
 }
 var statusOf = (c) => c.verdict.status === "NC" ? c.occurrences.length : 0;
-function rowOf(group, lang) {
+function rowOf2(group, lang) {
   const t3 = L4[lang];
   const c = group[0];
   const ticked = (xs) => xs.map((x2) => `\`${x2}\``).join(", ");
@@ -59437,7 +59681,7 @@ function stateRows(record, s2, lang, outDir, anchor = false) {
     ...s2.dir ? [`${t3.evidenceIn}${t3.sep}${named4.join(" \xB7 ") || t3.none}`, ""] : [],
     ...table(
       t3.rows,
-      grouped(cells).map((g) => rowOf(g, lang))
+      grouped(cells).map((g) => rowOf2(g, lang))
     ),
     "</details>",
     ""
@@ -59477,9 +59721,9 @@ function testRecordSheet(record, lang, h3) {
     ...record.states.flatMap((s2) => stateRows(record, s2, lang))
   ];
 }
-var plain2 = (text2) => text2.replaceAll("`", "");
+var plain3 = (text2) => text2.replaceAll("`", "");
 var runs = (text2) => text2.split(/`([^`]+)`/).flatMap((part, i) => part === "" ? [] : [i % 2 === 1 ? { text: part, mono: true } : { text: part }]);
-var htmlRow = (cells) => cells.map((c, i) => ({ text: plain2(String(c)), ...i === 0 ? { header: true } : {}, ...typeof c === "number" ? { align: "end" } : {} }));
+var htmlRow = (cells) => cells.map((c, i) => ({ text: plain3(String(c)), ...i === 0 ? { header: true } : {}, ...typeof c === "number" ? { align: "end" } : {} }));
 var htmlTable = (caption, head, rows) => ({
   kind: "table",
   caption,
@@ -59497,7 +59741,7 @@ var stateBlocks = (record, lang) => {
         htmlTable(
           `${t3.title} \u2014 ${placeOf3(s2, t3)}`,
           t3.rows,
-          grouped(cellsIn(record, s2)).map((g) => rowOf(g, lang))
+          grouped(cellsIn(record, s2)).map((g) => rowOf2(g, lang))
         )
       ]
     }
@@ -60769,7 +61013,8 @@ function worklistItems(audit, cwd, standard, scope, hs, offer, reopen = EMPTY_ID
         limits,
         candidateFindings.map((finding) => ({
           ruleId: finding.ruleId,
-          tests: crit?.automation?.rules.find((rule) => rule.id === finding.ruleId)?.tests ?? [],
+          // The test the finding names, when it names one, rather than every test its rule covers.
+          tests: finding.normativeRef?.startsWith(`${pc.id}.`) ? [finding.normativeRef.slice(pc.id.length + 1)] : crit?.automation?.rules.find((rule) => rule.id === finding.ruleId)?.tests ?? [],
           file: finding.file,
           line: finding.line,
           message: finding.message,
@@ -63515,7 +63760,16 @@ function ruleMatches(ruleId, patterns) {
   }
   return false;
 }
-var effectOf = (finding, rule) => rule?.effect === "decisive-nc" && finding.contrast?.exception ? "candidate" : rule?.effect;
+var effectOf = (finding, rule) => rule?.effect === "decisive-nc" && (finding.contrast?.exception || finding.equivalent) ? "candidate" : rule?.effect;
+function citeSizedTest(pc, f2) {
+  const { fontSize, fontWeight = 400, subject } = f2.contrast ?? {};
+  if (f2.normativeRef || subject !== "text" || fontSize === void 0 || !pc.automation?.textSizes) return f2;
+  const found = Object.entries(pc.automation.textSizes).find(
+    ([, s2]) => s2.bold === fontWeight >= BOLD2 && fontSize >= (s2.from ?? 0) && fontSize < (s2.below ?? Number.POSITIVE_INFINITY)
+  );
+  return found ? { ...f2, normativeRef: `${pc.id}.${found[0]}` } : f2;
+}
+var BOLD2 = 700;
 function packCriteriaForFinding(pack, finding) {
   return pack.criteria.filter((pc) => {
     if (!pc.wcag.includes(finding.criteriaId) || pc.appliesTo && !ruleMatches(finding.ruleId, pc.appliesTo.ruleIds)) return false;
@@ -63599,7 +63853,7 @@ function derivePackResults(audit, packKey, pageId) {
     }
     const scResults = pc.wcag.map((sc) => byScId.get(sc)).filter((x2) => !!x2);
     const packFs = myPackFindings.filter((f2) => pc.wcag.includes(f2.criteriaId));
-    const allFindings = [...scResults.flatMap((r2) => r2.findings), ...packFs].map((f2) => overrideFinding(f2, overrides));
+    const allFindings = [...scResults.flatMap((r2) => r2.findings), ...packFs].map((f2) => citeSizedTest(pc, overrideFinding(f2, overrides)));
     if (!pc.appliesTo) {
       const status2 = scResults.length ? aggregate(scResults) : INAPPLICABLE_STATUS;
       if (status2 === "manual" && subjectAbsent(pc)) {
@@ -64536,14 +64790,14 @@ function savedFrom(source) {
   const m3 = /<!--\s*saved from url=\(\d+\)(\S+)\s*-->/i.exec(head) ?? /<!--\s*Page saved with SingleFile\s+url:\s*(\S+)/i.exec(head);
   return m3 && HTTP.test(m3[1]) ? m3[1] : void 0;
 }
-var plain3 = (s2) => s2.replace(/&amp;/gi, "&").replace(/\s+/g, " ").trim();
+var plain4 = (s2) => s2.replace(/&amp;/gi, "&").replace(/\s+/g, " ").trim();
 function titleOf(source) {
-  return plain3(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(source)?.[1] ?? "") || void 0;
+  return plain4(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(source)?.[1] ?? "") || void 0;
 }
 function canonicalOf(source) {
   const tag = (source.match(/<link\b[^>]*>/gi) ?? []).find((t3) => /\brel\s*=\s*["']?canonical\b/i.test(t3));
   const href = tag && /\bhref\s*=\s*["']?([^"'\s>]+)/i.exec(tag)?.[1];
-  return href && HTTP.test(href) ? addressOf(plain3(href), ".") : void 0;
+  return href && HTTP.test(href) ? addressOf(plain4(href), ".") : void 0;
 }
 function samplePagesOf(root) {
   try {
@@ -65509,9 +65763,10 @@ function axeFindings(violations, doc, page, own) {
       if (measure && own.some((f2) => f2.contrast === measure)) continue;
       const help = v2.help ?? v2.id;
       const why = measure?.axe?.why;
+      const ruleId = axeFindingRuleId(v2.id, n.html, selectorHint, doc);
       const msg = why ? { id: "axe-contrast-disagreement", params: { help, why } } : void 0;
       out.push({
-        ruleId: axeFindingRuleId(v2.id, n.html, selectorHint, doc),
+        ruleId,
         criteriaId,
         file: doc.file,
         line: 1,
@@ -65524,6 +65779,7 @@ function axeFindings(violations, doc, page, own) {
         snippet: (n.html ?? "").slice(0, 200),
         page,
         ...measuredElement(doc, n),
+        ...equivalentForAxe(ruleId, axeTarget(doc, n), doc),
         ...advisory ? { advisory: true } : {}
       });
     }
@@ -68083,12 +68339,12 @@ var HUMAN_REVIEW_INDEX = "REVIEW.md";
 var HUMAN_REVIEW_CONTRACT = "REVIEW.contract.md";
 var HUMAN_REVIEW_BRIEFS = "review";
 var HUMAN_REVIEW_PREVIOUS = "REVIEW.previous.json";
-var plain4 = (s2) => s2.replace(/\s+/g, " ").trim().toLowerCase();
+var plain5 = (s2) => s2.replace(/\s+/g, " ").trim().toLowerCase();
 var COPIED = 20;
 function modelWords(audit, standard) {
   const out = /* @__PURE__ */ new Map();
   const add2 = (id, text2) => {
-    const said3 = plain4(text2 ?? "");
+    const said3 = plain5(text2 ?? "");
     if (said3.length >= COPIED) out.set(id, (out.get(id) ?? /* @__PURE__ */ new Set()).add(said3));
   };
   if (audit.packAdjudication?.standard === standard)
@@ -68312,7 +68568,7 @@ function readDecision(e, given, ctx) {
   const reason = text(given.reason);
   if (!reason) say2("a reason is required");
   const own = (said3) => {
-    if (ctx.words.get(e.criterion)?.has(plain4(said3))) say2("the reason is a model's, word for word: say in your own words what you checked");
+    if (ctx.words.get(e.criterion)?.has(plain5(said3))) say2("the reason is a model's, word for word: say in your own words what you checked");
   };
   own(reason);
   const row3 = ctx.rows.get(e.criterion);
@@ -68397,7 +68653,7 @@ function readDecision(e, given, ctx) {
       verdict = to;
       const own2 = verdictOf(revision);
       const words3 = text(own2.justification) || reason;
-      if (ctx.words.get(e.criterion)?.has(plain4(words3))) say2("the justification is a model's, word for word: give your own");
+      if (ctx.words.get(e.criterion)?.has(plain5(words3))) say2("the justification is a model's, word for word: give your own");
       const added = Array.isArray(own2.findings) ? own2.findings : [];
       if (to === "NC") {
         const kept = standing();
@@ -72619,13 +72875,13 @@ async function runRenderEngine(opts) {
     usedIds.add(id);
     return id;
   };
-  const kindOf2 = (t3) => t3.kind === "stories" ? "story" : t3.route !== void 0 ? "page" : "component";
+  const kindOf3 = (t3) => t3.kind === "stories" ? "story" : t3.route !== void 0 ? "page" : "component";
   const fileLevel = (t3, status, reason, detail) => ({
     id: idFor2(t3.file, "*"),
     file: t3.file,
     export: "*",
     component: componentFallback(t3.file),
-    kind: kindOf2(t3),
+    kind: kindOf3(t3),
     ...t3.route !== void 0 ? { route: t3.route } : {},
     status,
     reason,
@@ -72696,7 +72952,7 @@ async function runRenderEngine(opts) {
           file: t3.file,
           export: u2.export,
           component: u2.component,
-          kind: kindOf2(t3),
+          kind: kindOf3(t3),
           ...t3.route !== void 0 && u2.export === "default" ? { route: t3.route } : {},
           status: "skipped"
         };
@@ -73162,8 +73418,9 @@ function mergeDynamic(audit, dynamic, lang = "en") {
     const host = hostDoc(file);
     const el = host && axeTarget(host, { target: [df.selector], html: df.snippet });
     const anchor = el ? { line: el.line, col: el.col, start: el.start, end: el.end } : resolveHostAnchor(file, df.snippet);
+    const ruleId = df.engine === "axe" ? axeFindingRuleId(df.axeRule, df.snippet, df.selector, host) : `dyn-${df.engine}`;
     const finding = {
-      ruleId: df.engine === "axe" ? axeFindingRuleId(df.axeRule, df.snippet, df.selector, host) : `dyn-${df.engine}`,
+      ruleId,
       criteriaId: df.criteriaId,
       file,
       line: anchor?.line ?? 0,
@@ -73175,6 +73432,7 @@ function mergeDynamic(audit, dynamic, lang = "en") {
       msg,
       snippet: df.snippet,
       ...anchor ? { sourceStart: anchor.start, sourceEnd: anchor.end } : {},
+      ...equivalentForAxe(ruleId, el, host),
       ...df.advisory ? { advisory: true } : {},
       // Task 5: carry the sample-page provenance onto the merged Finding so the auditor
       // ticket renders the page name + auth flag + reproduction notes.
@@ -74982,7 +75240,7 @@ import { dirname as dirname17, join as join30 } from "path";
 import { existsSync as existsSync31, mkdirSync as mkdirSync15, readFileSync as readFileSync22, writeFileSync as writeFileSync14 } from "fs";
 import { join as join29 } from "path";
 var VERIFY_MAX = 40;
-var plain5 = (s2) => s2.replace(/\[([^\]]+)\]\(#[^)]*\)/g, "$1");
+var plain6 = (s2) => s2.replace(/\[([^\]]+)\]\(#[^)]*\)/g, "$1");
 function auditorCriterionLine(standard) {
   const id = isCore(standard) ? "\\d{1,2}(?:\\.\\d{1,2}){2}" : idCaptureSource(loadPack(standard));
   return new RegExp(`^\\*\\*[^*:]+\\*\\*\\s*:\\s*(${id})(?:\\s*\u2014.*)?\\s*$`);
@@ -75183,7 +75441,7 @@ function formatWorklist(items, semantic, standard = "wcag", lang = "en") {
       const tests = Object.values(c?.tests ?? {}).flat();
       if (tests.length) {
         out.push(`      ${pack.name} ${it.criteriaId} :`);
-        for (const test of tests.slice(0, 6)) out.push(`      - ${plain5(test)}`);
+        for (const test of tests.slice(0, 6)) out.push(`      - ${plain6(test)}`);
         if (tests.length > 6) out.push(`      - ${s2.moreTests(tests.length - 6, it.criteriaId)}`);
       }
       const treatment = normativeTreatmentText(pack, it.criteriaId, lang);

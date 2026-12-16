@@ -425,10 +425,20 @@ export function axeNodeTreatment(
 export const isAxeLinkNode = (ruleId: string, html: string | undefined): boolean =>
   ruleId === "aria-command-name" && /^\s*<[^>]*\srole\s*=\s*(["']?)link\b/i.test(html ?? "");
 
+/** The roles that make a command of the element carrying them, whatever its tag says: a link or a
+ *  submit with `role="menuitem"` is exposed as a menu item and driven by a script. */
+export const COMMAND_ROLES: ReadonlySet<string> = new Set(["button", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "checkbox", "radio", "switch"]);
+
+/** The reverse: axe asks `link-name` of every `<a href>`, its explicit role aside. With a command role
+ *  it is a component of RGAA 7.1, where `button-name` is charged. */
+export const isAxeCommandNode = (ruleId: string, html: string | undefined): boolean =>
+  ruleId === "link-name" && COMMAND_ROLES.has((/^\s*<[^>]*\srole\s*=\s*["']?\s*([\w-]+)/i.exec(html ?? "")?.[1] ?? "").toLowerCase());
+
 /** Resolve an axe rule to a WCAG SC: the curated map first (deliberate, e.g.
  *  color-contrast → 1.4.3), then axe's own wcag tags, then the 4.1.2 fallback. */
 export function scForAxe(ruleId: string, tags?: string[], html?: string): string {
   if (isAxeLinkNode(ruleId, html)) return AXE_WCAG["link-name"]!;
+  if (isAxeCommandNode(ruleId, html)) return AXE_WCAG["button-name"]!;
   return AXE_WCAG[ruleId] ?? scFromWcagTags(tags) ?? FALLBACK_SC;
 }
 

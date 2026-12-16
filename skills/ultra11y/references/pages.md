@@ -301,10 +301,12 @@ transparences et des opacités, la taille et la graisse du texte, le rapport **n
 seuil auquel il est comparé, le cas particulier éventuel et la façon dont le fond a été établi. Le
 constat, le brief d’arbitrage et le rapport lisent ce même enregistrement (`Finding.contrast`).
 
-- **Insuffisant** : la non-conformité est prouvée (3.2, tests 1 à 4 ; 3.3, test 1) et aucun verdict
-  d’agent ne l’efface. Si un cas particulier est possible sans que la capture permette de le dire
+- **Insuffisant** : la non-conformité est prouvée (3.2, le seul des tests 1 à 4 qui vise la taille et
+  la graisse mesurées ; 3.3, test 1) et aucun verdict d’agent ne l’efface. Si un cas particulier est possible sans que la capture permette de le dire
   (logo, texte décoratif, icône, mécanisme de contraste, cadre dessiné par un autre élément), le
-  constat porte `exception` et reste une preuve candidate, à juger.
+  constat porte `exception` et reste une preuve candidate, à juger. Un mécanisme de contraste n’est
+  reconnu qu’à son nom (contraste, lisibilité, affichage, thème, mode sombre, réglages
+  d’accessibilité).
 - **Hors du critère** : composant désactivé, bouton identifié par son texte, rendu du navigateur non
   modifié.
 - **Non mesuré** : image ou dégradé de fond, élément ou pseudo-élément peint derrière, ombre floue,

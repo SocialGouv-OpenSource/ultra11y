@@ -119,10 +119,23 @@ function ruleMatches(ruleId: string, patterns: string[]): boolean {
 }
 
 /** What one finding can prove under the contract of its rule. A contrast measured as a failure
- *  under a special case the engine cannot exclude (#264: a logo, a decorative text, an icon)
- *  proves nothing yet, whatever its rule may prove elsewhere. */
+ *  under a special case the engine cannot exclude (#264: a logo, a decorative text, an icon), or a
+ *  control with no name beside a named one that does the same thing, proves nothing yet, whatever its
+ *  rule may prove elsewhere. */
 const effectOf = <E extends string>(finding: Finding, rule: { effect: E } | undefined): E | "candidate" | undefined =>
-  rule?.effect === "decisive-nc" && finding.contrast?.exception ? "candidate" : rule?.effect;
+  rule?.effect === "decisive-nc" && (finding.contrast?.exception || finding.equivalent) ? "candidate" : rule?.effect;
+
+/** A measured text fails the ONE test written for its size and weight (RGAA 3.2.1 to 3.2.4), which the
+ *  projection names on its copy of the finding. A measure with no size names none. */
+function citeSizedTest(pc: PackCriterion, f: Finding): Finding {
+  const { fontSize, fontWeight = 400, subject } = f.contrast ?? {};
+  if (f.normativeRef || subject !== "text" || fontSize === undefined || !pc.automation?.textSizes) return f;
+  const found = Object.entries(pc.automation.textSizes).find(
+    ([, s]) => s.bold === fontWeight >= BOLD && fontSize >= (s.from ?? 0) && fontSize < (s.below ?? Number.POSITIVE_INFINITY),
+  );
+  return found ? { ...f, normativeRef: `${pc.id}.${found[0]}` } : f;
+}
+const BOLD = 700;
 
 /** Which of a pack's criterion ids a single finding maps onto — the same wcag/appliesTo
  *  projection `derivePackResults` runs per-criterion, exposed per-finding for callers that
@@ -355,7 +368,7 @@ export function derivePackResults(audit: AuditResult, packKey: string, pageId?: 
     // core SC findings, then run through the pack's overrides (advisory/severity flips that
     // apply ONLY in this projection; the core copies are never mutated).
     const packFs = myPackFindings.filter((f) => pc.wcag.includes(f.criteriaId));
-    const allFindings = [...scResults.flatMap((r) => r.findings), ...packFs].map((f) => overrideFinding(f, overrides));
+    const allFindings = [...scResults.flatMap((r) => r.findings), ...packFs].map((f) => citeSizedTest(pc, overrideFinding(f, overrides)));
 
     // No applicability data (third-party pack) → legacy fan-out: every mapped SC's
     // findings attach (advisory ones project too, so a pack view can render the

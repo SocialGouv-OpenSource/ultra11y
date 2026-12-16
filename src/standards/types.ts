@@ -77,6 +77,9 @@ export interface PackCriterion {
       rationale?: string;
     }>;
     completeBySilence?: boolean;
+    /** The displayed text each test is about, for tests that ask one question at several sizes
+     *  (RGAA 3.2.1 to 3.2.4). A measured text is charged to the one test of its size and weight. */
+    textSizes?: Record<string, { bold: boolean; from?: number; below?: number }>;
   };
   // The criterion's own wording asks MORE than the WCAG SCs it maps to, so a `C` on those
   // SCs is not an answer to it. RGAA 8.6 asks whether the page title is *pertinent*; WCAG

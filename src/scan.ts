@@ -28,6 +28,7 @@ import { mergeDocumentAudit } from "./documents.js";
 import { type Doc, lineStartsOf, lineColAt } from "./parse/html.js";
 import { parseSource } from "./parse/source.js";
 import { axeFindingRuleId } from "./buttons.js";
+import { equivalentForAxe } from "./rules/links.js";
 import { axeTarget } from "./rules/rendered.js";
 import { allGuidelines } from "./wcag.js";
 import { PROBE_SEVERITY, PROBE_WCAG, axeNodeTreatment, scForAxe } from "./axe-map.js";
@@ -638,8 +639,9 @@ export function mergeDynamic(audit: AuditResult, dynamic: DynamicResult, lang: L
     const host = hostDoc(file);
     const el = host && axeTarget(host, { target: [df.selector], html: df.snippet });
     const anchor = el ? { line: el.line, col: el.col, start: el.start, end: el.end } : resolveHostAnchor(file, df.snippet);
+    const ruleId = df.engine === "axe" ? axeFindingRuleId(df.axeRule, df.snippet, df.selector, host) : `dyn-${df.engine}`;
     const finding: Finding = {
-      ruleId: df.engine === "axe" ? axeFindingRuleId(df.axeRule, df.snippet, df.selector, host) : `dyn-${df.engine}`,
+      ruleId,
       criteriaId: df.criteriaId,
       file,
       line: anchor?.line ?? 0,
@@ -651,6 +653,7 @@ export function mergeDynamic(audit: AuditResult, dynamic: DynamicResult, lang: L
       msg,
       snippet: df.snippet,
       ...(anchor ? { sourceStart: anchor.start, sourceEnd: anchor.end } : {}),
+      ...equivalentForAxe(ruleId, el, host),
       ...(df.advisory ? { advisory: true } : {}),
       // Task 5: carry the sample-page provenance onto the merged Finding so the auditor
       // ticket renders the page name + auth flag + reproduction notes.

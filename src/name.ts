@@ -5,7 +5,7 @@ import type { Doc, El, HNode } from "./parse/html.js";
 import type { AxNode } from "./types.js";
 import { attr, hasAttr, boundAttr, hasBoundAttr, descendants, ancestors, allIds, textContent } from "./parse/html.js";
 import { isIntrinsic } from "./parse/jsx-bridge.js";
-import { hiddenInSource, hidesSubtree, isCapture, isDisplayHidden, isHiddenFromAT, ordinalsOf } from "./exposure.js";
+import { awaitsAnotherState, exposureOf, hiddenInSource, hidesSubtree, isCapture, isDisplayHidden, isHiddenFromAT, ordinalsOf } from "./exposure.js";
 
 // What is hidden, and from whom, is answered by src/exposure.ts alone.
 export { isDisplayHidden, isHiddenFromAT } from "./exposure.js";
@@ -66,12 +66,14 @@ export function isNameExempt(el: El, doc: Doc): boolean {
  *  so a link wrapping `<img aria-label="…">` or `<img title="…">` is NOT unnamed.
  *  `doc` resolves an aria-labelledby to the text it points at; without one, the mere
  *  presence of the attribute still counts as "named" (the reference may resolve at
- *  runtime, and aria-ref-missing-id owns the dangling-idref case). */
-function embeddedImageName(n: El, doc?: Doc): string {
+ *  runtime, and aria-ref-missing-id owns the dangling-idref case). `followRefs` is the one of
+ *  `nameFromContent`: an image inside the target of a reference does not follow its own, which may
+ *  well be that very target. */
+function embeddedImageName(n: El, doc: Doc | undefined, followRefs: boolean): string {
   // A presentational image (role=none/presentation, not focusable) is out of the tree: its
   // alt names nothing — the very reason `decorative-alt-misuse` flags that pairing.
   if (isPresentational(n)) return "";
-  const labelled = (attr(n, "aria-labelledby") ?? "").trim();
+  const labelled = followRefs ? (attr(n, "aria-labelledby") ?? "").trim() : "";
   if (labelled && !(doc && labelledbyResolvesEmpty(n, doc))) return doc ? ariaLabelledbyText(n, doc) || labelled : labelled;
   return (boundAttr(n, "aria-label") ?? attr(n, "alt") ?? attr(n, "title") ?? "").trim();
 }
@@ -133,7 +135,7 @@ function nameFromContent(el: El, doc?: Doc, includeHiddenSubtree = false, except
       }
     }
     if (n.tag === "img") {
-      const a = embeddedImageName(n, doc);
+      const a = embeddedImageName(n, doc, followRefs);
       if (a) out += " " + a;
       return;
     }
@@ -151,59 +153,79 @@ function nameFromContent(el: El, doc?: Doc, includeHiddenSubtree = false, except
   return collapse(out);
 }
 
-/** Literal text that can safely be treated as a control's visible label in source.
- *
- * Hidden subtrees and aria-hidden decoration (including icon-font/SVG text) are excluded:
- * neither can prove a spoken visible label in a static parse. The rendered tier remains the
- * authority when CSS turns source text into a glyph or otherwise changes what is visible. */
+const NOT_LABEL_TEXT = new Set(["script", "style", "title", "desc", "noscript", "template", "canvas", "video", "img"]);
+const shownValue = (el: El): string => {
+  const value = isButtonInput(el) ? (attr(el, "value") ?? "").trim() : "";
+  return value.includes("{") ? "" : value;
+};
+
+/** The literal text a control holds of its own, hidden subtrees and aria-hidden decoration (icon fonts,
+ *  SVG text) left out. A stylesheet may still hide part of it from sight: what a sighted user reads is
+ *  `visibleLabelRuns`. */
 export function visibleLabelText(el: El, doc: Doc): string {
   let out = "";
-  const nonText = new Set(["script", "style", "title", "desc", "noscript", "template", "canvas", "video", "img"]);
   const walk = (n: HNode): void => {
     if (n.type === "text") {
       out += n.data;
       return;
     }
-    if (hidesSubtree(n, doc) || attr(n, "aria-hidden") === "true" || nonText.has(n.tag)) return;
+    if (hidesSubtree(n, doc) || attr(n, "aria-hidden") === "true" || NOT_LABEL_TEXT.has(n.tag)) return;
     for (const child of n.children) walk(child);
   };
   for (const child of el.children) walk(child);
-  if (isButtonInput(el)) {
-    const value = (attr(el, "value") ?? "").trim();
-    if (value && !value.includes("{")) out += ` ${value}`;
-  }
-  return collapse(out);
+  return collapse(`${out} ${shownValue(el)}`);
 }
 
-// A hint or a visually hidden span inside a <label> is not what the user reads as the field's
-// intitulé: the DSFR renders `.fr-hint-text` as a second, smaller line under it, and an sr-only
-// span is not visible at all. Comparing an aria-label against them would demand that the name
-// repeat help text, which neither RGAA 11.2.5 nor WCAG 2.5.3 asks.
-const NOT_INTITULE_CLASS = /(^|\s)(fr-hint-text|fr-sr-only|sr-only|visually-hidden|visuallyhidden|hint-text|help-text)(\s|$)/;
-// The visually hidden classes alone: a <label> (or a wrapper of it) that carries one is no
-// visible label at all, so there is no intitulé for the name to contain (#115).
+// A hint inside a <label> is not what the user reads as the field's intitulé: the DSFR renders
+// `.fr-hint-text` as a second, smaller line under it. Comparing an aria-label against it would demand
+// that the name repeat help text, which neither RGAA 11.2.5 nor WCAG 2.5.3 asks.
+const HINT_CLASS = /(^|\s)(fr-hint-text|hint-text|help-text)(\s|$)/;
+// The visually hidden classes: a <label> (or a wrapper of it) that carries one is no visible label
+// at all, so there is no intitulé for the name to contain (#115).
 const VISUALLY_HIDDEN_CLASS = /(^|\s)(fr-sr-only|sr-only|visually-hidden|visuallyhidden)(\s|$)/;
-const FIELD_DESCENDANT = new Set(["input", "select", "textarea", "button", "datalist", "output"]);
+const FIELD_DESCENDANT = new Set(["input", "select", "textarea", "button", "datalist", "output", "svg"]);
 
-/** The PRIMARY visible text of a `<label>` — its intitulé — for the label-in-name comparison of
- *  a form field: hidden subtrees, aria-hidden decoration, hint/sr-only spans and the nested
- *  field itself (a wrapping label contains the <select> whose options are not label text) are
- *  left out, and a visually hidden label (sr-only on itself or a wrapper) has none. Literal text only; a caller must still refuse an interpolated result. */
-export function primaryLabelText(label: El, doc: Doc): string {
-  if ([label, ...ancestors(label)].some((e) => VISUALLY_HIDDEN_CLASS.test(attr(e, "class") ?? ""))) return "";
-  let out = "";
-  const nonText = new Set(["script", "style", "title", "desc", "noscript", "template", "canvas", "video", "img", "svg"]);
-  const walk = (n: HNode): void => {
+/** Part of a visible label. `unsure` holds the element that a stylesheet may hide from sight, by its
+ *  class or its id, when nothing at hand says whether one does. */
+export interface LabelRun {
+  text: string;
+  unsure?: El;
+}
+
+/** The text a SIGHTED user reads as the label of a control, for tests 6.1.5, 7.1.3, 11.2.5 and 11.9.2
+ *  (« intitulé visible: texte affiché… »). A capture says what is drawn (src/exposure.ts), and a text
+ *  clipped for screen readers alone is left out. A source file does not: there, only the well-known
+ *  class names settle it. `skip` leaves out what is no part of the label. */
+export function visibleLabelRuns(el: El, doc: Doc, skip: (n: El) => boolean = () => false): LabelRun[] {
+  const out: LabelRun[] = [];
+  // A skip link, or a closed dialog, is out of sight as a whole: the capture then says nothing of what
+  // its label will look like once shown.
+  const drawn = exposureOf(el, doc).visual !== "no";
+  const walk = (n: HNode, unsure: El | undefined): void => {
     if (n.type === "text") {
-      out += n.data;
+      out.push({ text: n.data, ...(unsure ? { unsure } : {}) });
       return;
     }
-    if (hidesSubtree(n, doc) || attr(n, "aria-hidden") === "true" || nonText.has(n.tag) || FIELD_DESCENDANT.has(n.tag)) return;
-    if (NOT_INTITULE_CLASS.test(attr(n, "class") ?? "")) return;
-    for (const child of n.children) walk(child);
+    if (hidesSubtree(n, doc) || attr(n, "aria-hidden") === "true" || NOT_LABEL_TEXT.has(n.tag) || skip(n)) return;
+    const seen = drawn ? exposureOf(n, doc).visual : "unknown";
+    if (seen === "no" || (seen === "unknown" && VISUALLY_HIDDEN_CLASS.test(attr(n, "class") ?? ""))) return;
+    const mayHide = seen === "unknown" && (hasBoundAttr(n, "class") || hasBoundAttr(n, "id"));
+    for (const child of n.children) walk(child, mayHide ? n : unsure);
   };
-  for (const child of label.children) walk(child);
-  return collapse(out);
+  for (const child of el.children) walk(child, undefined);
+  const value = shownValue(el);
+  if (value) out.push({ text: ` ${value}` });
+  return out;
+}
+
+/** The PRIMARY visible text of a `<label>`, its intitulé, for the label-in-name comparison of a form
+ *  field: hints and the nested field itself (a wrapping label contains the <select> whose options are
+ *  not label text) are left out, and a visually hidden label has none. Literal text only; a caller
+ *  must still refuse an interpolated result. */
+export function primaryLabelRuns(label: El, doc: Doc): LabelRun[] {
+  if ([label, ...ancestors(label)].some((e) => VISUALLY_HIDDEN_CLASS.test(attr(e, "class") ?? ""))) return [];
+  if (exposureOf(label, doc).visual === "no" && !awaitsAnotherState(label, doc)) return [];
+  return visibleLabelRuns(label, doc, (n) => FIELD_DESCENDANT.has(n.tag) || HINT_CLASS.test(attr(n, "class") ?? ""));
 }
 
 /** Literal text that can visibly paint, regardless of accessibility-tree exposure.

@@ -392,6 +392,10 @@ export interface Finding {
   // failure and cannot exclude a special case: a pack projects the finding as a candidate, not as
   // a proven non-conformity. Optional/additive (no SCHEMA_VERSION bump).
   contrast?: ContrastMeasure;
+  // ANOTHER CONTROL OF THE PAGE, named and exposed, declares the very action of this one, which has no
+  // name (src/links.ts `equivalentControl`). The defect is proven; RGAA 7.1.1 accepts such a control
+  // when it is accessible, so a pack projects the finding as a candidate. Optional/additive.
+  equivalent?: { selector: string; line: number; name: string };
   // NON-NORMATIVE recommendation: a good-practice signal NOT backed by a testable
   // criterion of the active standard (e.g. "one h1 per page", a best-practice-only axe
   // violation, an agent-noted UX improvement). An advisory finding can NEVER flip a
@@ -421,7 +425,9 @@ export interface Finding {
   // of the adjudicated criterion (`normativeRefResolves`). Deliverables print this test
   // instead of enumerating every test of the criterion: an RGAA non-conformity is a claim
   // about one numbered test, and « 11.1.1 · 11.1.2 · 11.1.3 » under a finding that failed
-  // only 11.1.2 overstates what was observed. Optional/additive (no SCHEMA_VERSION bump) —
+  // only 11.1.2 overstates what was observed. The projection also sets it on its copy of a measured
+  // contrast, whose size says which of the four tests of 3.2 it fails (src/standards/derive.ts).
+  // Optional/additive (no SCHEMA_VERSION bump) —
   // absent ⇒ renderers fall back to the criterion's full test list, so a ledger recorded
   // before this field existed still renders exactly as it did.
   normativeRef?: string;

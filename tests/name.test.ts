@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { buildAudit } from "../src/audit.js";
 import { parseHtml, elementsByTag } from "../src/parse/html.js";
 import { accessibleName, controlLabel, isFormField } from "../src/name.js";
 
@@ -23,6 +24,17 @@ describe("accessibleName", () => {
     expect(accessibleName(a.el, a.doc)).toBe("Chat");
     const b = el(`<img src="x" alt="">`, "img");
     expect(accessibleName(b.el, b.doc)).toBe("");
+  });
+
+  it("ends on an image labelled by an element that contains it, or by itself", () => {
+    // Accname follows one reference, never one inside it: the target is read with the image's alt.
+    const around = el(`<div id="x"><img src="a.png" alt="Plan" aria-labelledby="x"></div>`, "img");
+    expect(accessibleName(around.el, around.doc)).toBe("Plan");
+    const link = el(`<a href="/" id="y"><img src="a.png" alt="Plan" aria-labelledby="y"> du site</a>`, "a");
+    expect(accessibleName(link.el, link.doc)).toMatch(/^Plan du site/);
+    const silent = el(`<div id="z"><img src="a.png" aria-labelledby="z"></div>`, "img");
+    expect(accessibleName(silent.el, silent.doc)).toBe("");
+    expect(() => buildAudit([around.doc, link.doc, silent.doc], ["t.html"])).not.toThrow();
   });
 
   it("folds descendant img alt into a link's name", () => {

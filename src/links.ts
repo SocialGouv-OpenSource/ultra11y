@@ -10,18 +10,104 @@
 //         out from the surrounding text?                       that really sits in a text
 //
 // This is the ONE place that answers them, for the rules and for the judge's evidence.
+import { COMMAND_ROLES } from "./axe-map.js";
 import { contrastRatio, parseColor } from "./color.js";
 import { exposureOf, isCapture, isDisplayHidden, ordinalsOf } from "./exposure.js";
 import { type Doc, type El, type HNode, ancestors, attr, descendants, hasAttr } from "./parse/html.js";
 import { isIntrinsic } from "./parse/jsx-bridge.js";
 import { matchesSelector, parseSelectors } from "./parse/selector.js";
-import { roleOf } from "./buttons.js";
+import { isButton, isFormButton, isImageButton, roleOf } from "./buttons.js";
 import { accessibleName, visuallyRenderedText } from "./name.js";
 
 /** The glossary's « lien »: `<a href>`, role="link", and in SVG `<a xlink:href>`. An `<area href>`
  *  is not one: it is a « zone cliquable », whose missing alternative test 1.1.2 asks about. */
 export const isLink = (el: El): boolean =>
   (el.tag === "a" && (hasAttr(el, "href") || hasAttr(el, "xlink:href"))) || (roleOf(el) === "link" && isIntrinsic(el.tag) && el.tag !== "area");
+
+/** WHAT THE NAME OF A CONTROL IS CHARGED TO, each control once: `link` (6.1, 6.2), `form`, a button
+ *  its form acts on (11.9), `image`, an `<input type="image">` (1.1.3), `script`, a component driven by
+ *  a script (7.1). An explicit role says what the control is, over the tag that carries it (glossary,
+ *  « Le nom, le rôle… »: a component « peut s'appuyer sur un élément interactif HTML […] surchargé par
+ *  WAI-ARIA via un rôle ad hoc »): `<a href role="button">` is 7.1's and not 6.2's, `<button
+ *  role="link">` the reverse. Undefined for what is none of these. */
+export type ControlOwner = "link" | "form" | "image" | "script";
+export function controlOwner(el: El, doc: Doc): ControlOwner | undefined {
+  const command = COMMAND_ROLES.has(roleOf(el));
+  if (isLink(el) && !command) return "link";
+  if (isImageButton(el)) return "image";
+  if (isFormButton(el, doc)) return "form";
+  return isButton(el) || command ? "script" : undefined;
+}
+
+/** The action a control declares in the page itself, or undefined when none can be read: the code of
+ *  its handlers, the address or the element it targets. A code that reads the element it sits on
+ *  (`this`, the event) may act differently elsewhere, and says nothing. */
+function declaredAction(el: El, doc: Doc): string | undefined {
+  const parts: string[] = [];
+  let stays = false;
+  for (const name of Object.keys(el.attribs)
+    .filter((k) => /^on[a-z]+$/i.test(k))
+    .sort()) {
+    const raw = (el.attribs[name] ?? "").trim();
+    const expression = /^\{([\s\S]*)\}$/.exec(raw)?.[1]?.trim();
+    // In a component, only a handler passed by its name is the same one on two elements.
+    if (expression !== undefined && !/^[\w$]+(\.[\w$]+)*$/.test(expression)) return undefined;
+    const code = (expression ?? raw)
+      .replace(/\bevent\.(preventDefault|stopPropagation)\(\)|\breturn false\b/g, (said) => {
+        stays ||= !said.includes("stop");
+        return "";
+      })
+      .replace(/\s+/g, " ")
+      .replace(/^[;\s]+|[;\s]+$/g, "");
+    if (/\b(this|event)\b/.test(code)) return undefined;
+    if (code) parts.push(`${name}=${code}`);
+  }
+  const href = isLink(el) ? linkTarget(el).trim() : "";
+  if (href && !stays && !/^(#$|#!|javascript:\s*(void\b|;|$))/i.test(href)) parts.push(`href=${resolvedAddress(href, doc)}`);
+  for (const [target, verb] of [
+    ["popovertarget", "popovertargetaction"],
+    ["commandfor", "command"],
+  ] as const) {
+    const id = attr(el, target)?.trim();
+    if (id && doc.byId.has(id)) parts.push(`${target}=${id} ${(attr(el, verb) ?? "").trim().toLowerCase()}`);
+  }
+  return parts.join("\n") || undefined;
+}
+function resolvedAddress(href: string, doc: Doc): string {
+  try {
+    return new URL(href, doc.capture?.url ?? "https://page.invalid/").href;
+  } catch {
+    return href;
+  }
+}
+
+const actionsByDoc = new WeakMap<Doc, Map<string, El[]>>();
+
+/** RGAA 7.1.1 accepts a component with no name when « un composant d'interface accessible permettant
+ *  d'accéder aux mêmes fonctionnalités est présent dans la page ». THE ONE CASE THE MARKUP SHOWS:
+ *  another control, named, exposed and reachable with Tab, that declares the very same action. Whether
+ *  it is accessible all the same is for somebody to judge, so the failure is then a candidate. */
+export function equivalentControl(el: El, doc: Doc): El | undefined {
+  const action = declaredAction(el, doc);
+  if (!action) return undefined;
+  let known = actionsByDoc.get(doc);
+  if (!known) {
+    known = new Map();
+    for (const o of doc.elements) {
+      const does = controlOwner(o, doc) ? declaredAction(o, doc) : undefined;
+      if (!does) continue;
+      const same = known.get(does);
+      if (same) same.push(o);
+      else known.set(does, [o]);
+    }
+    actionsByDoc.set(doc, known);
+  }
+  return known.get(action)?.find((o) => {
+    if (o === el || attr(o, "aria-disabled") === "true" || !accessibleName(o, doc).trim()) return false;
+    const { at, tab, visual } = exposureOf(o, doc);
+    return at !== "no" && tab !== "no" && visual !== "no";
+  });
+}
 
 /** The address a link states, "" for a role="link" whose navigation a script handles. */
 export const linkTarget = (el: El): string => attr(el, "href") ?? attr(el, "xlink:href") ?? "";

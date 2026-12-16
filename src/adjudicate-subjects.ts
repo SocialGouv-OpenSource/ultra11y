@@ -60,7 +60,7 @@ import { doctypeOf } from "./rules/mandatory.js";
 import { contrastLine, resolveMessage } from "./messages.js";
 import { renderedRulesFor, renderedRulesRan, shownContrastMeasures } from "./rules/rendered.js";
 import { rendersNativeLink } from "./rules/rule.js";
-import { LINK_KIND_TEST, type LinkContext, type StateCue, isLink, linkContext, linkKind, linkTarget, textLink } from "./links.js";
+import { LINK_KIND_TEST, type LinkContext, type StateCue, controlOwner, isLink, linkContext, linkKind, linkTarget, textLink } from "./links.js";
 import { type ButtonFunction, buttonFunction, isButton, isFormButton } from "./buttons.js";
 import { type Graphic, describeAlternatives, describeExposure, describePoint, examine, isEmbeddedGraphic, observed, triedOn, unexplored } from "./graphics.js";
 import { changedSomething, imposedChange, isAnotherPage, isOperated, reactiveFields } from "./context-change.js";
@@ -761,7 +761,8 @@ function buttonAnchor(d: Doc, e: El): Harvested {
     `<${e.tag}${attr(e, "type") ? ` type="${attr(e, "type")}"` : ""}${e.tag === "button" || e.tag === "input" ? "" : ' role="button"'}> label="${label}" aria-label="${attr(e, "aria-label") ?? ""}" aria-labelledby="${attr(e, "aria-labelledby") ?? ""}" title="${attr(e, "title") ?? ""}" accessible-name="${name}"${states.join("")} (${BUTTON_OWNER[fn]})`,
     // The owner and the computed name are part of the identity: « OK » in a form and « OK » on a
     // menu are two questions, and so are two buttons named by two different aria-labelledby.
-    `button|${e.tag}|${fn}|${label}|${attr(e, "aria-label") ?? ""}|${name}${states.join("")}`,
+    // Whole, not as the note shows them, and the title with them: 11.9.1 and 11.9.2 read it too.
+    `button|${e.tag}|${fn}|${e.tag === "input" ? label : t(e, Infinity)}|${attr(e, "aria-label") ?? ""}|${attr(e, "title") ?? ""}|${accessibleName(e, d)}${states.join("")}`,
   );
 }
 
@@ -2145,13 +2146,24 @@ export const SUBJECTS: Record<string, Subject> = {
             .filter((a) => attr(e, a) !== undefined)
             .map((a) => ` ${a}="${(attr(e, a) ?? "").slice(0, 60)}"`)
             .join("");
-          const role = e.tag === "a" ? "" : e.tag === "area" ? " image-map zone" : ` role="link" on <${e.tag}>`;
+          const owner = e.tag === "area" ? "link" : controlOwner(e, d);
+          const role =
+            owner !== "link"
+              ? ` role="${roleOf(e)}": exposed as a component, its name is RGAA 7.1's rather than 6.1's or 6.2's`
+              : e.tag === "a"
+                ? ""
+                : e.tag === "area"
+                  ? " image-map zone"
+                  : ` role="link" on <${e.tag}>`;
           const test = kind === "text" ? "" : ` ${kind} link (${LINK_KIND_TEST[kind]})`;
           return h(
             d,
             e,
             `text="${t(e)}"${calls}${named}${role}${test} href="${href}" under="${nearestHeading(d, e) ?? ""}"${context}${note}`,
-            `link|${t(e)}|${name === t(e, Infinity) ? "" : name}|${href}|${context}`,
+            // Every attribute test 6.1.5 compares with the visible text is in it, whole: two links that
+            // differ by their title alone are two questions. An aria-labelledby is there by its text
+            // (the name), since its ids change from a page to the next.
+            `link|${t(e, Infinity)}|${name === t(e, Infinity) ? "" : name}|${["aria-label", "title", "xlink:title"].map((a) => attr(e, a) ?? "").join("|")}|${href}|${context}`,
           );
         }),
     ),
