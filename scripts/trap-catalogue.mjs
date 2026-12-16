@@ -14,7 +14,7 @@
 // held to the same truth (#270, #278). `observe` turns an audit into that shape.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { assertions } from "./reference-corpus.mjs";
+import { assertions, reviewsOf } from "./reference-corpus.mjs";
 
 /** Pages of `cases/`, recorded by scripts/record-rgaa-golden.mjs. Their scope is `cases/<name>`. */
 export const CASE_PAGES = ["page-1", "page-2", "page-3"];
@@ -32,15 +32,17 @@ export function scopeDir(ref, scope) {
 
 export function loadCatalogue(ref) {
   const file = JSON.parse(readFileSync(join(ref.dir, "truth", "traps.json"), "utf8"));
+  const reviews = reviewsOf(ref);
   const traps = file.traps.map((trap) => {
-    if (!trap.ref) return { ...trap, review: trap.review ?? file.review };
+    const review = reviews.get(`trap/${trap.id}`);
+    if (!trap.ref) return { ...trap, review };
     const [variant, id] = trap.ref.split("/");
     const truth = ref.truths.find((t) => t.variant === variant);
     const known = truth?.cases.find((c) => c.id === id);
-    if (!known) return { ...trap, scopes: [], broken: `${trap.ref} is not a case of the reference` };
-    const { states, id: _id, review = truth.review, ...c } = known;
+    if (!known) return { ...trap, review, scopes: [], broken: `${trap.ref} is not a case of the reference` };
+    const { states, id: _id, review: _ofCase, ...c } = known;
     const kept = states.filter((s) => !trap.states || trap.states.includes(s));
-    return { review, ...c, ...trap, scopes: kept.map((s) => `${variant}/${s}`) };
+    return { ...c, ...trap, review, scopes: kept.map((s) => `${variant}/${s}`) };
   });
   return { ...file, traps };
 }

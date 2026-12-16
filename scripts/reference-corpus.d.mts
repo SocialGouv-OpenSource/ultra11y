@@ -61,6 +61,8 @@ export interface ReferenceManifest {
   environment: { engine: string; browser: string; viewport: { width: number; height: number }; origin: string };
   /** sha256 of every frozen file, by path relative to tests/fixtures. */
   files: Record<string, string>;
+  /** Every entry of the truth (`truthFiles`) and its hash, under the revision of its last change. */
+  entries?: Record<string, Record<string, string>>;
   revisions: Revision[];
 }
 export interface Coverage {
@@ -86,6 +88,29 @@ export const REFERENCE_DIR: string;
 export function loadReference(dir?: string): Reference;
 export function assertions(ref: Reference): Assertion[];
 export function hashCorpus(dir?: string): { files: Record<string, string>; corpus: string; truth: string };
+export const PENDING: "pending-human-review";
+/** One expected verdict to review: `a/case/<id>`, `a/criterion/<id>`, `conforme/criterion/<id>`, `trap/<id>`. */
+export interface TruthEntry {
+  key: string;
+  file: string;
+  /** As the file holds it. */
+  row: Record<string, unknown> & { review?: Review };
+  /** Hash of the entry without its review. */
+  sha: string;
+  /** The review the file holds for it, its own or that of the whole file. */
+  recordedReview: Review;
+  /** The entry changed after that review. */
+  late: boolean;
+  /** The review that holds. */
+  review: Review;
+  /** The cases an inventory line follows from. */
+  follows?: string[];
+}
+export function truthFiles(ref: Pick<Reference, "dir" | "manifest">): { file: string; data: { review: Review }; entries: TruthEntry[] }[];
+export function reviewsOf(ref: Pick<Reference, "dir" | "manifest">): Map<string, Review>;
+export function entryRevisions(ref: Pick<Reference, "dir" | "manifest">, revision: number): Record<string, Record<string, string>>;
+/** Seal what the reference now holds as a new revision: its number, or nothing when nothing moved. */
+export function sealRevision(ref: Pick<Reference, "dir" | "manifest">, change: string): number | undefined;
 export function integrityIssues(ref: Reference): string[];
 /** Seal the manifest of a capture again, over the files its directory now holds. */
 export function reseal(dir: string): void;

@@ -79,7 +79,115 @@ export function hashCorpus(dir = REFERENCE_DIR) {
   return { files, corpus: digest((f) => !isTruth(f)), truth: digest(isTruth) };
 }
 
-/** What moved since the last sealed revision. Empty = the reference is the one it says it is. */
+// ---- the human reviews -----------------------------------------------------------------------
+
+export const PENDING = "pending-human-review";
+const isPending = (review) => !review || review === PENDING;
+
+/** Why `review` is neither pending nor complete: a person, a day, and the revision they reviewed. */
+function reviewFault(review, { revisions }) {
+  if (review === PENDING) return undefined;
+  if (review?.reviewedBy?.trim?.() && /^\d{4}-\d{2}-\d{2}$/.test(review.date) && revisions.some((r) => r.revision === review.revision)) return undefined;
+  return "a review names its reviewer, its date and the revision reviewed; anything else is pending-human-review";
+}
+
+/** Entry key to the revision of its last change and the hash it has had since (`manifest.entries`). */
+const recordedEntries = (manifest) =>
+  new Map(Object.entries(manifest.entries ?? {}).flatMap(([revision, of]) => Object.entries(of).map(([key, sha]) => [key, { revision: Number(revision), sha }])));
+
+/** Every truth file and its entries: what a person agrees with, one by one.
+ *
+ *  `sha` is the hash of the entry without its review. `review` is the one that holds today: its own,
+ *  or that of the whole file, unless the entry changed after it. Two entries depend on others:
+ *   - a line of the inventory that a case of the same verdict supports follows from the cases of its
+ *     criterion (`follows`): it is reviewed once they all are, and nobody is asked twice;
+ *   - a trap that points at a case is reviewed once both are. */
+export function truthFiles({ dir, manifest }) {
+  const recorded = recordedEntries(manifest);
+  const read = (file, rowsOf) => {
+    const data = json(join(dir, file));
+    const entries = rowsOf(data).map(([key, row]) => {
+      const { review: own, ...content } = row;
+      const review = own ?? data.review;
+      const late = !isPending(review) && !(recorded.get(key)?.revision <= review.revision);
+      return { key, file, row, sha: sha256(JSON.stringify(content)), recordedReview: review, late, review: isPending(review) || late ? PENDING : review };
+    });
+    return { file, data, entries };
+  };
+  const files = [
+    ...manifest.variants.map((v) =>
+      read(`truth/${v}.json`, (t) => [...t.cases.map((c) => [`${v}/case/${c.id}`, c]), ...Object.entries(t.inventory).map(([id, row]) => [`${v}/criterion/${id}`, row])]),
+    ),
+    ...["conforme", "non-conforme"].map((n) => read(`${n}.expected.json`, (t) => Object.entries(t.criteria).map(([id, row]) => [`${n}/criterion/${id}`, row]))),
+    read("truth/traps.json", (t) => t.traps.map((x) => [`trap/${x.id}`, x])),
+  ];
+  const all = new Map(files.flatMap((f) => f.entries.map((e) => [e.key, e])));
+  for (const v of manifest.variants) {
+    const { data, entries } = files.find((f) => f.file === `truth/${v}.json`);
+    for (const e of entries.filter((x) => x.key.startsWith(`${v}/criterion/`))) {
+      const cases = data.cases.filter((c) => e.key === `${v}/criterion/${c.criterion}`);
+      if (!cases.some((c) => c.status === e.row.status)) continue;
+      e.follows = cases.map((c) => `${v}/case/${c.id}`);
+      const reviews = e.follows.map((k) => all.get(k).review);
+      if (isPending(e.recordedReview) && !reviews.some(isPending)) e.review = reviews.reduce((a, b) => (b.date > a.date ? b : a));
+    }
+  }
+  for (const e of files.at(-1).entries) if (e.row.ref && isPending(all.get(e.row.ref.replace("/", "/case/"))?.review)) e.review = PENDING;
+  return files;
+}
+
+/** Entry key to the review that holds, or PENDING. */
+export const reviewsOf = (ref) => new Map(truthFiles(ref).flatMap((f) => f.entries.map((e) => [e.key, e.review])));
+
+/** The entries by the revision of their last change. One that is new, or no longer the one recorded,
+ *  changed in `revision`. */
+export function entryRevisions(ref, revision) {
+  const recorded = recordedEntries(ref.manifest);
+  const out = {};
+  for (const { key, sha } of truthFiles(ref).flatMap((f) => f.entries)) {
+    const was = recorded.get(key);
+    (out[was?.sha === sha ? was.revision : revision] ??= {})[key] = sha;
+  }
+  return out;
+}
+
+/** Seal what the reference now holds as a new revision. Returns it, or nothing when nothing moved. */
+export function sealRevision(ref, change) {
+  const { dir, manifest } = ref;
+  const { files, corpus, truth } = hashCorpus(dir);
+  const last = manifest.revisions.at(-1);
+  if (last?.corpus === corpus && last?.truth === truth) return undefined;
+  const revision = (last?.revision ?? 0) + 1;
+  manifest.files = files;
+  manifest.entries = entryRevisions(ref, revision);
+  manifest.revisions.push({ revision, date: new Date().toISOString().slice(0, 10), change, corpus, truth });
+  writeFileSync(join(dir, "reference.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+  return revision;
+}
+
+/** A review holds for what its reviewer read: complete, and on no entry that changed since. */
+function reviewIssues(ref) {
+  const recorded = recordedEntries(ref.manifest);
+  return truthFiles(ref).flatMap(({ file, data, entries }) => {
+    const issues = reviewFault(data.review, ref.manifest) ? [`${file}: ${reviewFault(data.review, ref.manifest)}`] : [];
+    for (const { key, sha, row, recordedReview, late } of entries) {
+      const was = recorded.get(key);
+      const fault = row.review && reviewFault(row.review, ref.manifest);
+      if (fault) issues.push(`${key}: ${fault}`);
+      else if (ref.manifest.entries && was?.sha !== sha) issues.push(`${key}: modified since the last sealed revision`);
+      else if (late && !reviewFault(recordedReview, ref.manifest))
+        issues.push(
+          was
+            ? `${key}: changed in revision ${was.revision}, after its review on revision ${recordedReview.revision}: put ${PENDING} back`
+            : `${key}: reviewed, but no revision sealed since says when it last changed`,
+        );
+    }
+    return issues;
+  });
+}
+
+/** What moved since the last sealed revision, and the reviews it leaves behind. Empty = the reference
+ *  is the one it says it is. */
 export function integrityIssues({ dir, manifest }) {
   const now = hashCorpus(dir);
   const issues = [];
@@ -92,6 +200,7 @@ export function integrityIssues({ dir, manifest }) {
   if (last?.corpus !== now.corpus) issues.push(`corpus digest differs from revision ${last?.revision}`);
   if (last?.truth !== now.truth) issues.push(`truth digest differs from revision ${last?.revision}`);
   if (manifest.revisions.some((r, i) => r.revision !== i + 1 || !r.change?.trim())) issues.push("revisions must be numbered from 1 and say what changed");
+  if (!issues.some((i) => i.endsWith(": missing"))) issues.push(...reviewIssues({ dir, manifest }));
   return issues;
 }
 
@@ -159,9 +268,8 @@ export async function truthIssues(ref, tests) {
       if ((row.status === "undetermined") !== Boolean(row.missing?.trim())) at(where, "`missing` goes with undetermined, and only with it");
     };
     const checkReview = (where, review) => {
-      if (review === "pending-human-review") return;
-      if (!review?.reviewedBy || !/^\d{4}-\d{2}-\d{2}$/.test(review.date) || !manifest.revisions.some((r) => r.revision === review.revision))
-        at(where, "a review names its reviewer, its date and the revision reviewed; anything else is pending-human-review");
+      const fault = reviewFault(review, manifest);
+      if (fault) at(where, fault);
     };
     checkReview("review", t.review);
 
