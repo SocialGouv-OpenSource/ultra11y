@@ -163,24 +163,61 @@ async function onInlineCode(file, observation) {
   return Object.fromEntries(Object.entries(observation).map(([id, o]) => [id, { ...o, findings: o.findings.map(place), ...(o.shown ? { shown: o.shown.map(place) } : {}) }]));
 }
 
+/** The capture a file belongs to. Undefined for a source, which is no page's. */
+const captureOf = (file = "") => /(?:^|\/)\.ultra11y\/pages\/([^/]+)\//.exec(file)?.[1];
+
 /** What the judge said of a criterion, in its own words: its reason in the first draft, then in the
- *  second reading, with what each cites. The trial answers claim by claim. */
-function judgementOf({ judge, decisions } = {}) {
+ *  second reading, with what each cites. The trial answers claim by claim.
+ *
+ *  `capture`: on that page of the unit alone, out of `captures`. What it decided there comes first;
+ *  what it said of the whole unit is marked `of: "unit"`, and what it cited or judged on another
+ *  page is left out. */
+function judgementOf({ judge, decisions } = {}, capture, captures = []) {
   const out = {};
   const add = (criterion, kind, list) => {
-    if (list.length) ((out[criterion] ??= { reasons: [], evidence: [] })[kind]).push(...list);
+    if (!list.length) return;
+    const kept = ((out[criterion] ??= { reasons: [], evidence: [] })[kind]);
+    const seen = new Set(kept.map((x) => JSON.stringify(x)));
+    kept.push(...list.filter((x) => !seen.has(JSON.stringify(x))));
   };
+  const whole = capture ? { of: "unit" } : {};
+  const here = (cited) => (cited ?? []).filter((c) => !capture || [undefined, capture].includes(captureOf(c.file)));
+  /** Whose an answer is, from the pages it names: this one's, the unit's, or another's (undefined). */
+  const about = (pages) => {
+    if (!capture || (pages.length && pages.every((p) => p === capture))) return {};
+    return !pages.length || pages.some((p) => p === undefined || p === capture) ? whole : undefined;
+  };
+  const say = (by, criterion, verdict, text, scope) => add(criterion, "reasons", text ? [{ by, ...scope, verdict, text }] : []);
+  const cite = (by, criterion, cited) => add(criterion, "evidence", here(cited).map((c) => ({ by, ...c })));
   for (const v of decisions?.adjudicate ?? []) {
     if (v.ignored || !v.criteriaId) continue;
-    add(v.criteriaId, "reasons", v.justification ? [{ by: "first-draft", verdict: v.verdict, text: v.justification }] : []);
-    add(v.criteriaId, "evidence", (v.citations ?? []).map((c) => ({ by: "first-draft", ...c })));
+    const own = v.pages?.[capture];
+    if (own) say("first-draft", v.criteriaId, own.verdict, own.justification, {});
+    say("first-draft", v.criteriaId, v.verdict, v.justification, whole);
+    cite("first-draft", v.criteriaId, own?.citations);
+    cite("first-draft", v.criteriaId, v.citations);
   }
-  for (const e of judge?.reading?.entries ?? [])
-    for (const d of e.decisions ?? []) {
-      add(e.criterion, "reasons", d.reason ? [{ by: "second-reading", verdict: d.decision, text: d.reason }] : []);
-      add(e.criterion, "evidence", (d.evidence ?? []).map((c) => ({ by: "second-reading", ...c })));
-    }
-  if (judge?.trial?.status === "present") for (const c of judge.trial.claims) add(c.criterion, "reasons", c.note ? [{ by: "trial", verdict: c.outcome, text: c.note }] : []);
+  // A revision says what differs by page: the applied reading keeps its reason, the answer has it whole.
+  const answered = new Map((decisions?.judge ?? []).map((e) => [e.id, e.decisions ?? []]));
+  for (const e of judge?.reading?.entries ?? []) {
+    const raw = answered.get(`${judge.reading.standard}:${e.criterion}`) ?? [];
+    const pageOf = new Map((e.first?.findings ?? []).map((f) => [f.id, captureOf(f.file)]));
+    (e.decisions ?? []).forEach((d, i) => {
+      const places = (d.cells ?? []).map((c) => c.slice(c.lastIndexOf("@") + 1)).map((p) => (p === "*" ? undefined : p));
+      const scope = about(places.length ? places : (d.findings ?? []).map((id) => pageOf.get(id)));
+      if (!scope) return;
+      const own = raw.length === e.decisions.length ? raw[i].revision?.pages?.[capture] : undefined;
+      if (own) say("second-reading", e.criterion, own.verdict, own.justification, {});
+      say("second-reading", e.criterion, d.decision, d.reason, scope);
+      cite("second-reading", e.criterion, own?.citations);
+      cite("second-reading", e.criterion, d.evidence);
+    });
+  }
+  for (const c of judge?.trial?.status === "present" ? judge.trial.claims : []) {
+    // « c » is a claimed conformity, of the unit unless it ends on a page; a defect is where it is.
+    const scope = about([c.id.startsWith("c ") ? captures.find((p) => c.id.endsWith(` ${p}`)) : captureOf(c.id.split(" ")[2])]);
+    if (scope) say("trial", c.criterion, c.outcome, c.note, scope);
+  }
   return out;
 }
 
@@ -211,7 +248,14 @@ export async function measure(truth, units, answers = {}) {
         occurrences.push({ case: c.id, scope, criterion: c.criterion, test: c.test, subject: c.subject?.selector, reason: c.reason, review: c.review, expected: c.status, observed: undefined, outcome: "not-covered" });
 
   const found = new Set(occurrences.filter((o) => o.expected === "NC" && (FOUND.has(o.outcome) || o.inPart)).map((o) => [`${unitOf(o.scope)} ${o.criterion}`, `${o.scope} ${o.criterion}`]).flat());
-  const judged = Object.fromEntries(Object.keys(units).map((u) => [u, judgementOf(answers[u])]));
+  const captured = Object.fromEntries(Object.entries(unitsOf(truth.ref)).flatMap(([unit, list]) => list.map((c) => [c.scope, { capture: c.page, captures: list.map((x) => x.page) }])));
+  const judged = Object.fromEntries(
+    Object.keys(truth.grid).flatMap((place) => {
+      const unit = unitOf(place);
+      const { capture, captures } = place === unit ? {} : captured[place];
+      return units[unit] ? [[place, judgementOf(answers[unit], capture, captures)]] : [];
+    }),
+  );
   const rows = Object.entries(truth.grid)
     .filter(([place]) => units[unitOf(place)])
     .flatMap(([place, expected]) => {
@@ -224,7 +268,7 @@ export async function measure(truth, units, answers = {}) {
         // The truth says where each defect is: an NC that rests on none of them found nothing.
         if (outcome === "found" && !found.has(`${place} ${t.criterion}`)) outcome = "nc-elsewhere";
         const { decidedBy, justification } = grid[t.criterion] ?? {};
-        const said = judged[unitOf(place)][t.criterion];
+        const said = judged[place][t.criterion];
         return {
           unit: place,
           ...t,
@@ -233,7 +277,7 @@ export async function measure(truth, units, answers = {}) {
           outcome,
           findings: at.flatMap((scope) => (own[scope]?.[t.criterion]?.findings ?? []).map((f) => ({ scope, ...f }))),
           evidence: said?.evidence ?? [],
-          reasons: said?.reasons.length ? said.reasons : justification ? [{ by: decidedBy ?? "engine", verdict: got?.status, text: justification }] : [],
+          reasons: said?.reasons.length ? said.reasons : justification ? [{ by: decidedBy ?? "engine", ...(place === unitOf(place) ? {} : { of: "unit" }), verdict: grid[t.criterion].status, text: justification }] : [],
           tickets: truth.tickets[t.criterion] ?? [],
         };
       });
@@ -599,6 +643,11 @@ const counts = (o) => Object.entries(o).map(([k, n]) => `${k} ${n}`).join(", ") 
 const CUT = 160;
 const cut = (text) => (text.length > CUT ? `${text.slice(0, CUT).trimEnd()}…` : text);
 const anchor = ({ file, line, selector }) => [file ? `${file}:${line}` : `line ${line}`, selector].filter(Boolean).join(" ");
+/** The last word on a row: of the last stage that spoke, what it said of that page if it did. */
+const lastReason = ({ reasons }) => {
+  const last = reasons.filter((x) => x.by === reasons.at(-1).by);
+  return (last.some((x) => !x.of) ? last.filter((x) => !x.of) : last).slice(-1);
+};
 const few = (list, say) => [...list.slice(0, 2).map((x) => cut(say(x))), ...(list.length > 2 ? [`and ${list.length - 2} more`] : [])].join(" / ");
 
 export function render(report) {
@@ -656,7 +705,7 @@ export function render(report) {
       out.push("### Criterion by criterion", "", "The findings, what the judge cited and its last reason are cut here: --json has them whole.", "");
       out.push(...table(
         ["unit", "criterion", "expected", ...STAGES, "outcome", "why", "findings", "evidence cited", "reason given", "tickets", "truth"],
-        rows.map((r, i) => [r.unit, r.criterion, status(r.expected), ...STAGES.map((s) => at(s, i)), r.outcome, r.reason, few(r.findings, (f) => `${f.scope} ${anchor(f)}: ${f.message}`), few(r.evidence, anchor), few(r.reasons.slice(-1), (x) => `${x.by}, ${x.verdict}: ${x.text}`), r.tickets.join(" "), reviewed(r.review)]),
+        rows.map((r, i) => [r.unit, r.criterion, status(r.expected), ...STAGES.map((s) => at(s, i)), r.outcome, r.reason, few(r.findings, (f) => `${f.scope} ${anchor(f)}: ${f.message}`), few(r.evidence, anchor), few(lastReason(r), (x) => `${x.by}${x.of ? ", of the whole unit" : ""}, ${x.verdict}: ${x.text}`), r.tickets.join(" "), reviewed(r.review)]),
       ));
     }
   }

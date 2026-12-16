@@ -69,6 +69,7 @@ import {
   buildConformityWorklist,
   clearingClaims,
   conformityClaimsFromAudit,
+  expectedWorklist,
   heldToClaims,
   writeWorklist,
   applyVerdicts,
@@ -3120,9 +3121,8 @@ function cmdVerify(p: ParsedArgs): number {
     // Coverage covers BOTH claim kinds. Rebuilt uncapped from the same two sources the
     // worklist was written from, so a verdicts file that quietly dropped every conformity item
     // fails as `missing` rather than passing green over the half it did adjudicate.
-    const expectedNc = buildWorklist(repMd, standard, Number.POSITIVE_INFINITY);
     const trial = conformityTrial(p, standard, lang);
-    const expected = [...expectedNc, ...buildConformityWorklist(trial.claims, expectedNc.length, Number.POSITIVE_INFINITY)];
+    const expected = expectedWorklist(repMd, standard, trial.claims);
     // What was collected has the last word over both readers (src/refute.ts).
     const items = withheldItems(p, standard, heldToClaims(filled, expected));
     const r = applyVerdicts(items, expected);
@@ -3347,8 +3347,7 @@ function cmdVerifySummary(p: ParsedArgs): number {
   const reportMd = readReportInput(reportPath, "verify", resolveLang(p.flags));
   if (reportMd === null) return 2;
   const root = typeof p.flags.cwd === "string" ? (p.flags.cwd as string) : ".";
-  const expectedNc = buildWorklist(reportMd, standard, Number.POSITIVE_INFINITY);
-  const claims = [...expectedNc, ...buildConformityWorklist(conformityClaimsFromAudit(audit, standard), expectedNc.length, Number.POSITIVE_INFINITY)];
+  const claims = expectedWorklist(reportMd, standard, conformityClaimsFromAudit(audit, standard));
   const items = withholdUnsupported(audit, standard, heldToClaims(verdicts as VerifyItem[], claims), root);
   const semantic = checkSemantic(reportMd, { reportPath, verdictsPath, standard, lang, audit });
   const withheld = items.flatMap((it) => (it.refusals ? [unsupportedIssue(it.criteriaId, refusalsText(it.refusals, lang), lang)] : []));

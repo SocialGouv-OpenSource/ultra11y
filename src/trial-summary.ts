@@ -28,7 +28,7 @@ import { mdCode } from "./md.js";
 import { isWithdrawnOn, pruneRefuted, siteWideTest } from "./refute.js";
 import { type StandardId, derivePackResults, isCore } from "./standards/index.js";
 import type { AuditResult, Finding, Lang, VerdictRefusal } from "./types.js";
-import { applyVerdicts, buildConformityWorklist, buildWorklist, conformityClaimsFromAudit, matchClaims, type VerifyItem } from "./verify.js";
+import { applyVerdicts, conformityClaimsFromAudit, expectedWorklist, matchClaims, type VerifyItem } from "./verify.js";
 
 export interface TrialEntry {
   n: number;
@@ -178,8 +178,7 @@ const ids = (xs: TrialEntry[]): string[] => [...new Set(xs.map((x) => x.criteria
 
 export function buildTrialSummary(input: TrialSummaryInput): TrialSummary {
   const { standard, audit, verdicts } = input;
-  const expectedNc = buildWorklist(input.reportMd, standard, Number.POSITIVE_INFINITY);
-  const expected = [...expectedNc, ...buildConformityWorklist(conformityClaimsFromAudit(audit, standard), expectedNc.length, Number.POSITIVE_INFINITY)];
+  const expected = expectedWorklist(input.reportMd, standard, conformityClaimsFromAudit(audit, standard));
   const r = applyVerdicts(verdicts, expected);
   const foreignItems = matchClaims(verdicts, expected).foreign;
   const missingItems = r.failures.filter((f) => !verdicts.includes(f));

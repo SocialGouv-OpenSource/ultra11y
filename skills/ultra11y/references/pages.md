@@ -416,7 +416,9 @@ nomme l’autre dans l’annexe technique, le rapport HTML, la sortie du termina
 - **Celui qui est lu** : la collecte la plus complète (DOM entier et chargé, puis statut, puis nombre
   d’éléments collectés), puis la plus récente, puis celle que l’échantillon déclare, puis le premier
   chemin. Un fichier enregistré ne porte aucune mesure : l’instantané passe avant lui, sauf si son DOM
-  est tronqué, en chargement ou modifié depuis la collecte ; les deux sont alors lus.
+  est tronqué, en chargement ou modifié depuis la collecte ; les deux sont alors lus. Seul l’instantané
+  de la page elle-même remplace un fichier enregistré à son adresse : s’il n’y a là que celui d’un état,
+  les deux sont lus.
 - **Sans preuve, tout est lu et le rapport le dit** (`scope.duplicates.unproven`) : même adresse mais
   état non établi (`state`), même titre ou adresse canonique sans adresse déclarée (`address`), ou
   même page lue par deux exécutions fusionnées avec `--merge` (`merged` : relancez `audit`).

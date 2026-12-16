@@ -13,11 +13,20 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { buildAudit, runAudit } from "../src/audit.js";
-import { checkReport } from "../src/check.js";
+import { checkReport, checkSemantic } from "../src/check.js";
 import { main } from "../src/cli.js";
+import { consistencyIssues } from "../src/consistency.js";
 import { parseSource } from "../src/parse/source.js";
 import { partitionUnits, prdUnits } from "../src/prd.js";
-import { joinReportDocuments, renderPackReport, renderPackReportDocuments, renderReportDocuments, withReportAnnexes, writeReportFiles } from "../src/report.js";
+import {
+  annexIssues,
+  joinReportDocuments,
+  renderPackReport,
+  renderPackReportDocuments,
+  renderReportDocuments,
+  withReportAnnexes,
+  writeReportFiles,
+} from "../src/report.js";
 import { mergeDynamic } from "../src/scan.js";
 import { loadPack } from "../src/standards/index.js";
 import type { AuditResult, DynamicResult } from "../src/types.js";
@@ -197,7 +206,11 @@ describe("the gates read the report and its annex together", () => {
     expect(() => withReportAnnexes(a!.report, "/r/rgaa.md", () => b!.annex)).toThrow(other);
     const joined = joinReportDocuments(a!.report, b!.annex);
     expect(() => withReportAnnexes(joined, "/r/rgaa.md", () => "")).toThrow(other);
-    for (const opts of [{ audit: a!.audit }, {}]) expect(checkReport(joined, "rgaa", "en", opts).issues).toEqual([expect.stringMatching(other)]);
+    expect(checkReport(joined, "rgaa", "en").issues).toEqual([expect.stringMatching(other)]);
+    // With the audit in hand, the elements it lists are seen to be another's too.
+    const held = checkReport(joined, "rgaa", "en", { audit: a!.audit }).issues;
+    expect(held).toContainEqual(expect.stringMatching(other));
+    for (const issue of held) expect(issue).toMatch(/annex.* is not the one this report was written with|found there on src\/shop\.html/);
     expect(checkReport(joined, "rgaa", "fr").issues).toContainEqual(expect.stringMatching(/annexe.* n'est pas celle avec laquelle ce rapport a été écrit/));
     const out = mkdtempSync(join(tmpdir(), "ultra11y-swap-"));
     const { path, annexPath } = writeReportFiles(a!.audit, { out, lang: "en", standard: "rgaa" });
@@ -221,6 +234,36 @@ describe("the gates read the report and its annex together", () => {
     const changed = annex.replace("bad.html", "good.html");
     expect(changed).not.toBe(annex);
     expect(() => withReportAnnexes(report, "/r/rgaa.md", () => changed)).toThrow(/changed since|is not the one/);
+  });
+
+  it("makes the same claims, the same contradictions and the same seal of a report whatever the end of its lines", () => {
+    const { report, annex } = renderPackReportDocuments(audit, loadPack("rgaa"), "fr");
+    const md = joinReportDocuments(report, annex);
+    const claims = buildWorklist(md, "rgaa", Number.POSITIVE_INFINITY);
+    const crlf = (text: string) => text.replaceAll("\n", "\r\n");
+    const mixed = (text: string) => text.split("\n").reduce((out, line, i) => out + (i % 2 ? "\r\n" : "\n") + line);
+    const dir = mkdtempSync(join(tmpdir(), "ultra11y-ends-"));
+    const reportPath = join(dir, "rgaa.md");
+    writeFileSync(join(dir, "VERIFY.todo.json"), "[]");
+    const gate = checkSemantic(md, { reportPath, standard: "rgaa", audit });
+    expect(claims.length).toBeGreaterThan(0);
+    expect(gate).toMatchObject({ ok: false, total: claims.length });
+    // A count that contradicts the grid, to be seen in each.
+    const wrong = md.replace(/ · (\d+) non conforme\(s\)/, (_, n) => ` · ${Number(n) + 1} non conforme(s)`);
+    const contradictions = consistencyIssues(wrong, "rgaa", "fr", audit);
+    expect(contradictions).not.toEqual([]);
+    for (const [name, ends] of Object.entries({ crlf, mixed, cr: (t: string) => t.replaceAll("\n", "\r"), bom: (t: string) => `\uFEFF${crlf(t)}` })) {
+      const joined = withReportAnnexes(ends(report), reportPath, () => ends(annex));
+      expect(joined, name).toBe(md);
+      for (const text of [joined, ends(md)]) {
+        expect(buildWorklist(text, "rgaa", Number.POSITIVE_INFINITY), name).toEqual(claims);
+        expect(checkSemantic(text, { reportPath, standard: "rgaa", audit }), name).toEqual(gate);
+        expect(checkReport(text, "rgaa", "fr", { audit }).issues, name).toEqual([]);
+        expect(annexIssues(text, "fr"), name).toEqual([]);
+      }
+      expect(consistencyIssues(ends(wrong), "rgaa", "fr", audit), name).toEqual(contradictions);
+      expect(() => withReportAnnexes(ends(report), reportPath, () => ends(annex.replace("\n", "\n\nMore.\n"))), name).toThrow(/is not the one/);
+    }
   });
 
   it("says what it cannot verify of a report written without the digest of its annex", () => {

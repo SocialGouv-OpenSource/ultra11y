@@ -247,12 +247,12 @@ export function pairCaptures(files: string[], hash = (s: string): string => crea
       continue;
     }
     const at = snaps.filter((k) => k.address !== undefined && (k.address === s.address || k.address === own));
-    const rest = at.filter((k) => !k.meta?.journey && !gone.has(k.file));
-    const mains = rest.filter((k) => k.main);
+    // A state of the page is at its address too: alone there, it still is not what was saved.
+    const mains = at.filter((k) => k.main && !k.meta?.journey && !gone.has(k.file));
     // Several files saved from one address, or one a producer named otherwise: which state is which?
     const single = !s.address || origins.get(s.address) === 1;
     const apart = mains.filter((k) => k.declared).length > 1;
-    const target = !single || apart || (s.page && !namesPage(s.page, s.address ?? "")) ? undefined : (mains[0] ?? (rest.length === 1 ? rest[0] : undefined));
+    const target = !single || apart || (s.page && !namesPage(s.page, s.address ?? "")) ? undefined : mains[0];
     if (target) asideFor(target, "url");
     else {
       const others = saved.filter((k) => s.address && k.address === s.address);

@@ -11,16 +11,20 @@ import { dirname, join } from "node:path";
 import { answeredBy } from "./human-overlay.js";
 import type { AuditResult, DecidedBy, Lang } from "./types.js";
 import { automatability, hasSC } from "./wcag.js";
-import { type StandardId, type StandardPack, CORE, criterionCoverage, isCore, loadPack, hasId, idCaptureSource, finalVerdicts } from "./standards/index.js";
 import {
-  applyVerdicts,
-  buildConformityWorklist,
-  buildWorklist,
-  conformityClaimsFromAudit,
-  heldToClaims,
-  type VerifyItem,
-  verifyGroundingInputs,
-} from "./verify.js";
+  type StandardId,
+  type StandardPack,
+  CORE,
+  criterionCoverage,
+  isCore,
+  loadPack,
+  hasId,
+  idCaptureSource,
+  finalVerdicts,
+  vocabularyFor,
+} from "./standards/index.js";
+import { applyVerdicts, conformityClaimsFromAudit, CRITERION_LABEL, expectedWorklist, heldToClaims, type VerifyItem, verifyGroundingInputs } from "./verify.js";
+import { reportText } from "./md.js";
 import { annexIssues } from "./report.js";
 import { groundItems } from "./grounding.js";
 import { isPagesReport, pageCriterionRows } from "./pages-report.js";
@@ -107,7 +111,7 @@ export function checkReport(text: string, standard: StandardId = "wcag", lang: L
   const issues: string[] = [];
   // The HTML deliverable is read through the same gates, minus the §1–5 structure it never had.
   const html = isHtmlDocument(text);
-  const md = html ? linearizeHtml(text) : text;
+  const md = html ? linearizeHtml(reportText(text)) : reportText(text);
   const s = M[lang];
   const core = isCore(standard);
   const pack = core ? null : loadPack(standard);
@@ -117,20 +121,6 @@ export function checkReport(text: string, standard: StandardId = "wcag", lang: L
   // built from the pack itself so the version token "WCAG 2.2 —" can never be mistaken
   // for a criterion, without the engine hardcoding a single fixed pack shape.
   const idGrammar = core ? "\\d{1,2}(?:\\.\\d{1,2}){2}" : idCaptureSource(pack!);
-  // A REAL criterion always renders "<id> — <title>", so "<id> —" (below) recognizes it
-  // wherever it sits. But a FABRICATED id has no title (the lookup fails), so the auditor
-  // block renders it BARE — on its "### 🔴 <id>" heading and its "**<criterion>** :" /
-  // "**WCAG** :" lines with no em-dash. Anchoring ONLY on "<id> —" is therefore blind to
-  // fabrications by construction (the exact P0 the gate exists to stop), so we ALSO scan
-  // those bare structural positions. The trailing `(?=\s|—|$)` lookahead keeps a pack's
-  // 2-segment grammar from mis-matching a 3-segment WCAG mapping ref (e.g. "1.3.1" on a
-  // pack's **WCAG** line stops at "1.3" then a ".", never a boundary).
-  const bound = "(?=\\s|—|$)";
-  const critRefs = [
-    new RegExp(`(${idGrammar})\\s*—`, "g"), // "<id> — <title>" (real criteria, anywhere)
-    new RegExp(`^#{2,4}\\s+\\S+\\s+(?:.*?\\s)?(${idGrammar})${bound}`, "gm"), // auditor-block heading "### 🔴 <id>" (pack: "### 🔴 RGAA <id>")
-    new RegExp(`^\\*\\*[^*\\n]+\\*\\*\\s*:\\s*(${idGrammar})${bound}`, "gm"), // "**Success criterion** : <id>" / "**WCAG** : <id>"
-  ];
   const naItem = core ? /^-\s+(?:[A-Za-z]+\s+)?(\d{1,2}(?:\.\d{1,2}){2})\s*—/ : new RegExp(`^-\\s+(?:[A-Za-z]+\\s+)?(${idCaptureSource(pack!)})\\s*—`);
 
   // A PER-PAGE report (`pages --format report`) is a different deliverable: one dossier per
@@ -149,17 +139,7 @@ export function checkReport(text: string, standard: StandardId = "wcag", lang: L
   }
 
   // 2. every cited criterion id must resolve to a real criterion in the active standard
-  const seen = new Set<string>();
-  for (const critRef of critRefs) {
-    let m: RegExpExecArray | null;
-    critRef.lastIndex = 0;
-    while ((m = critRef.exec(md))) {
-      const id = m[1]!;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      if (!exists(id)) issues.push(s.crit(id));
-    }
-  }
+  for (const id of citedCriteria(md, standard, idGrammar)) if (!exists(id)) issues.push(s.crit(id));
 
   // 3. every NA entry must carry a justification (section 4 list items)
   const naSection = sectionBody(md, 4);
@@ -295,7 +275,7 @@ function hasRenderedEvidence(r: AuditResult): boolean | undefined {
  *  match the 2-segment id grammar, so it's never mistaken for a criterion). */
 function packReportNcIds(md: string, idGrammar: string): Set<string> {
   const body = sectionBody(md, 2);
-  const re = new RegExp(`^\\*\\*[^*\\n]+\\*\\*\\s*:\\s*(${idGrammar})\\s*—`, "gm");
+  const re = new RegExp(`^${CRITERION_LABEL}\\s*(${idGrammar})\\s*—`, "gm");
   const ids = new Set<string>();
   let m: RegExpExecArray | null;
   while ((m = re.exec(body))) ids.add(m[1]!);
@@ -330,7 +310,8 @@ export interface SemanticResult {
 /** `check --semantic` — the support-level gate above the structural `checkReport`.
  *  Fails CLOSED: no adjudicated verdicts artifact → fail (a green semantic exit must
  *  always mean the gate actually engaged). Coverage is re-derived from the report
- *  UNCAPPED, so a truncated worklist can't hide non-conformities; every passing
+ *  UNCAPPED, with the conformities the audit claims, so a truncated worklist can hide
+ *  neither (`expectedWorklist`); every passing
  *  verdict is then re-grounded content-level against the cited source (grounding.ts). */
 export function checkSemantic(md: string, opts: SemanticOptions): SemanticResult {
   const lang = opts.lang ?? "en";
@@ -352,9 +333,8 @@ export function checkSemantic(md: string, opts: SemanticOptions): SemanticResult
   }
 
   const issues: string[] = [];
-  const expected = buildWorklist(md, standard, Number.POSITIVE_INFINITY);
-  const conformities = opts.audit ? conformityClaimsFromAudit(opts.audit, standard) : [];
-  items = heldToClaims(items, [...expected, ...buildConformityWorklist(conformities, 0, Number.POSITIVE_INFINITY)]);
+  const expected = expectedWorklist(md, standard, opts.audit ? conformityClaimsFromAudit(opts.audit, standard) : []);
+  items = heldToClaims(items, expected);
   const gate = applyVerdicts(items, expected);
   if (!gate.ok) issues.push(s.semanticGate(gate.failures.length, gate.total));
 
@@ -423,9 +403,11 @@ const ITEM = " {0,3}(?:[-*+]|\\d{1,9}[.)])[ \\t]+";
 const ITEMS = new RegExp(`^(?:${ITEM})+`);
 /** « - **Label** : 63 % … »: the rate, then what follows it on the line. */
 const RATE_LINE = new RegExp(`^${ITEM}\\*\\*[^*\\n]*\\*\\*\\s*:\\s*\\**\\s*(\\d+(?:[.,]\\d+)?)\\s*%([^\\n]*)$`, "gm");
-/** What a list quotes: a checklist, a finding of a page (`[8.5] \`selector\` — …`), a recommendation
- *  (`💡 **criterion** — …`), and the pages a defect is on (`name : <url> (2)`), whose names are the site's words. */
-const QUOTING_ITEM = /^(?:\[[ xX]\]|💡 \*\*(?:[^*]|\*(?!\*))+\*\* — |\[[\w., ]+\] `|.* : (?:<[^>]*>|`[^`]*`) \(\d+\)$)/;
+/** « 💡 **criterion** — … »: a recommendation, up to what it quotes. */
+const ADVICE = /^💡 \*\*(?:[^*]|\*(?!\*))+\*\*(?= — )/;
+/** What a list quotes: a checklist, a finding of a page (`[8.5] \`selector\` — …`), and the pages a
+ *  defect is on (`name : <url> (2)`), whose names are the site's words. */
+const QUOTING_ITEM = /^(?:\[[ xX]\]|\[[\w., ]+\] `|.* : (?:<[^>]*>|`[^`]*`) \(\d+\)$)/;
 
 /** The lines a report fills with the audited page's words: a finding, the names of the pages it read
  *  or the pages a defect is on, the caption of one page's grid. */
@@ -466,15 +448,92 @@ function pageHeadings(lines: string[]): Set<number> {
   return new Set([...named, ...titles].map(({ n }) => n));
 }
 
+/** A line of what the document itself says: what it quotes is taken out. */
+interface Statement {
+  line: number;
+  raw: string;
+  text: string;
+  /** The cells of a table's row, the ones that name a page or repeat a finding apart; `header` on
+   *  the row that names the columns. */
+  cells?: string[];
+  quoted: Set<number>;
+  header?: true;
+}
+
+/** The document line by line, in the SHAPES a report states something in — a labelled line, a bold
+ *  sentence, a plain paragraph or list item, a table cell — and not what it quotes: the audited site
+ *  is evidence, and a French public site prints « Accessibilité : partiellement conforme » in its
+ *  footer. So code, quotations, justifications, findings and occurrence checklists are skipped, and
+ *  so is the name of a page wherever the report prints it. Only the place is looked at, never the
+ *  name: what the report states stays stated when a page is called the same. */
+function statements(md: string): Statement[] {
+  const out: Statement[] = [];
+  const lines = md.split("\n");
+  const names = pageHeadings(lines);
+  let fence: string | null = null;
+  let quoted = new Set<number>();
+  lines.forEach((raw, i) => {
+    const f = /^\s*(```+|~~~+)/.exec(raw);
+    if (f) {
+      const mark = f[1]!;
+      if (fence === null) fence = mark;
+      else if (mark[0] === fence[0] && mark.length >= fence.length) fence = null;
+      return;
+    }
+    // Four spaces, or a tab, are code.
+    if (fence !== null || /^(?: {4}| {0,3}\t)/.test(raw)) return;
+    const marker = ITEMS.exec(raw)?.[0] ?? "";
+    let said = raw.slice(marker.length).trimStart();
+    if (!said || /^(?:<|!\[)/.test(said)) return;
+    // A recommendation quotes what was found: the criterion it opens on is the report's.
+    const advised = marker && ADVICE.exec(said);
+    if (advised) said = advised[0];
+    else if (marker && QUOTING_ITEM.test(said)) return;
+    if (names.has(i) || QUOTING_LINE.test(said) || (PAGE_NOTE.test(raw) && PAGE_COUNT.test(lines[i - 1] ?? ""))) return;
+    const text = said
+      .replace(/`[^`]*`/g, "")
+      .replace(/«[^»]*»|“[^”]*”|"[^"]*"/g, "")
+      .replace(/ — _.*_(?= — |$)/, "");
+    const cells = tableCells(text);
+    const header = cells !== undefined && /^\|(?:\s*:?-+:?\s*\|)+\s*$/.test(lines[i + 1] ?? "");
+    if (header) {
+      const located = cells.some((c) => LOCATING_COLUMN.test(c));
+      quoted = new Set(cells.flatMap((c, n) => (NAMING_COLUMN.test(c) || (located && FOUND_COLUMN.test(c)) ? [n] : [])));
+    }
+    out.push({ line: i + 1, raw, text, quoted, ...(cells ? { cells } : {}), ...(header ? { header } : {}) });
+  });
+  return out;
+}
+
+/** The criteria a report cites, each once: what opens a heading, an item, a cell or the value of a
+ *  « Critère » line, and what is called a criterion of the standard in so many words (« RGAA 8.3 — »).
+ *  Anywhere else, a number before a dash is a version, a price, the name of a page. An invented
+ *  criterion has no title: where only a criterion can stand, its id is enough. */
+function citedCriteria(md: string, standard: StandardId, idGrammar: string): Set<string> {
+  const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const terms = ["fr", "en"].map((l) => vocabularyFor(standard, l).criterion);
+  const word = `(?:${[...terms, "critère", "criterion", "WCAG", "SC", ...(isCore(standard) ? [] : [loadPack(standard).name])].map(escaped).join("|")})`;
+  const bound = "(?=\\s|—|$)";
+  const opening = `^(?:💡 )?[*_]*(?:${word}\\s+)?(${idGrammar})[*_]*\\s*—`;
+  const inText = [
+    opening,
+    `^#{1,6}\\s+(?:[^\\p{L}\\p{N}\\s]+\\s+(?:${word}\\s+)?|${word}\\s+)(${idGrammar})${bound}`,
+    `^#{1,6}\\s+(${idGrammar})\\s*(?:—|$)`,
+    `^\\*\\*${word}[^*]*\\*\\*\\s*:\\s*(?:${word}\\s+)?(${idGrammar})${bound}`,
+  ];
+  const named = `(?<![\\p{L}\\p{N}])${word}\\s+(${idGrammar})\\s*—`;
+  const [text, cell, anywhere] = [inText.join("|"), opening, named].map((re) => new RegExp(re, "giu")) as [RegExp, RegExp, RegExp];
+  return new Set(
+    statements(md).flatMap((x) => {
+      const parts = x.cells?.filter((_, n) => !x.quoted.has(n)) ?? [x.text];
+      return parts.flatMap((part) => [x.cells ? cell : text, anywhere].flatMap((re) => [...part.matchAll(re)].map((m) => m.slice(1).find(Boolean)!)));
+    }),
+  );
+}
+
 /** Every line where a document states a conformity rate or level, whatever the section: header
- *  bullets, the summary's headline, facts and steps, the page table, the grid's rate row.
- *
- *  It reads the SHAPES a report states something in — a labelled line, a bold sentence, a plain
- *  paragraph or list item, a table cell — and not what it quotes: the audited site is evidence, and
- *  a French public site prints « Accessibilité : partiellement conforme » in its footer. So code,
- *  quotations, justifications, findings and occurrence checklists are skipped, and so is the name of
- *  a page wherever the report prints it. Only the place is looked at, never the name: a level the
- *  report states stays one when a page is called the same. */
+ *  bullets, the summary's headline, facts and steps, the page table, the grid's rate row. Of what
+ *  the document says itself, never of what it quotes (`statements`). */
 function conformityClaims(md: string, pack: StandardPack | null): { text: string; line: number }[] {
   const scale = pack?.conformityLevels ?? [];
   const oneOf = (levels: typeof scale): RegExp | undefined => {
@@ -488,41 +547,14 @@ function conformityClaims(md: string, pack: StandardPack | null): { text: string
   const opensWith = (text: string, level: RegExp | undefined): boolean => level !== undefined && text.replace(/^[*_\s]+/, "").search(level) === 0;
 
   const out: { text: string; line: number }[] = [];
-  const lines = md.split("\n");
-  let fence: string | null = null;
   let rateColumns = new Set<number>();
-  let quotedColumns = new Set<number>();
-  const names = pageHeadings(lines);
-  lines.forEach((raw, i) => {
-    const f = /^\s*(```+|~~~+)/.exec(raw);
-    if (f) {
-      const mark = f[1]!;
-      if (fence === null) fence = mark;
-      else if (mark[0] === fence[0] && mark.length >= fence.length) fence = null;
-      return;
-    }
-    // Four spaces, or a tab, are code.
-    if (fence !== null || /^(?: {4}| {0,3}\t)/.test(raw)) return;
-    const marker = ITEMS.exec(raw)?.[0] ?? "";
-    const said = raw.slice(marker.length).trimStart();
-    if (!said || /^(?:<|!\[)/.test(said) || (marker && QUOTING_ITEM.test(said))) return;
-    if (names.has(i) || QUOTING_LINE.test(said) || (PAGE_NOTE.test(raw) && PAGE_COUNT.test(lines[i - 1] ?? ""))) return;
-    const text = said
-      .replace(/`[^`]*`/g, "")
-      .replace(/«[^»]*»|“[^”]*”|"[^"]*"/g, "")
-      .replace(/ — _.*_(?= — |$)/, "");
-
+  for (const { line, raw, text, cells, quoted, header } of statements(md)) {
     let claimed: boolean;
-    const cells = tableCells(text);
     if (cells) {
-      if (/^\|(?:\s*:?-+:?\s*\|)+\s*$/.test(lines[i + 1] ?? "")) {
-        const located = cells.some((c) => LOCATING_COLUMN.test(c));
-        rateColumns = new Set(cells.flatMap((c, n) => (RATE_WORD.test(c) ? [n] : [])));
-        quotedColumns = new Set(cells.flatMap((c, n) => (NAMING_COLUMN.test(c) || (located && FOUND_COLUMN.test(c)) ? [n] : [])));
-      }
-      const rateRow = RATE_WORD.test(cells[0]!) && !quotedColumns.has(0) && !CRITERION_CELL.test(cells[0]!);
+      if (header) rateColumns = new Set(cells.flatMap((c, n) => (RATE_WORD.test(c) ? [n] : [])));
+      const rateRow = RATE_WORD.test(cells[0]!) && !quoted.has(0) && !CRITERION_CELL.test(cells[0]!);
       claimed = cells.some((c, n) => {
-        if (quotedColumns.has(n)) return false;
+        if (quoted.has(n)) return false;
         if (RATIO.test(c)) return true;
         if (n > 0 && (rateRow || rateColumns.has(n)) && (PERCENT.test(c) || opensWith(c, anyLevel))) return true;
         return n > 0 && opensWith(c, reachedLevel);
@@ -531,16 +563,18 @@ function conformityClaims(md: string, pack: StandardPack | null): { text: string
       // « - **Label** : value », « **Label : value** », « ## Label : value », « > Label : value ».
       const labelled = /^(?:>|#{1,6})?\s*(\*{0,2}[^*:]{1,120}\*{0,2})\s*:(.*)$/.exec(text);
       const bold = [...text.matchAll(/\*\*([^*]+)\*\*/g)].some((b) => opensWith(b[1]!, reachedLevel));
-      // A heading of its own is read as a sentence is.
-      const prose = /^(?:#{1,6}\s|[\p{L}\d])/u.test(text);
+      // A heading of its own is read as a sentence is, and so is a sentence in emphasis: only the
+      // value of a label is read by its label.
+      const plain = text.replace(/\*+|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, "");
+      const prose = /^(?:#{1,6}\s|[\p{L}\d])/u.test(plain) && !/^\*\*[^*]+(?:\*\*\s*:|:\s*\*\*)/.test(text);
       claimed =
         RATIO.test(text) ||
         bold ||
         (labelled !== null && RATE_WORD.test(labelled[1]!) && (/^[\s*]*\d+(?:[.,]\d+)?\s*%/.test(labelled[2]!) || opensWith(labelled[2]!, anyLevel))) ||
-        (prose && ((RATE_PHRASE.test(text) && PERCENT.test(text)) || (reachedLevel?.test(text) ?? false)));
+        (prose && ((RATE_PHRASE.test(plain) && PERCENT.test(plain)) || (reachedLevel?.test(plain) ?? false)));
     }
-    if (claimed) out.push({ text: raw.trim().slice(0, 120), line: i + 1 });
-  });
+    if (claimed) out.push({ text: raw.trim().slice(0, 120), line });
+  }
   return out;
 }
 

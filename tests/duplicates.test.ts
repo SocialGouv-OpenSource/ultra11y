@@ -145,6 +145,24 @@ describe("what is not proven to be one state is kept, and said (#286)", () => {
     expect(pagesOf(a).find((p) => p.id === "contact-menu")).toMatchObject({ kind: "page-state", parent: "contact" });
   });
 
+  it("keeps the saved file of a page whose only capture is a state of it, until something says they are one", async () => {
+    put("saved.html", savedAs(CONTACT, page("saved")));
+    snapshot("contact-menu", CONTACT, {}, { dom: page("menu", { body: '<img src="menu.png" alt="Plan">' }) });
+    const a = await audit("saved.html");
+    expect(images(a).map((f) => f.file)).toEqual(["saved.html", "saved.html"]);
+    expect(asideOf(a)).toEqual([]);
+    expect(unprovenOf(a)).toEqual([["state", dom("contact-menu"), "saved.html"]]);
+    // The sample declares that very capture as the page: the two are one.
+    sample({ id: "contact-menu", url: CONTACT });
+    expect(asideOf(await audit("saved.html"))).toEqual([["saved.html", dom("contact-menu"), "url", "saved-file"]]);
+    // So does the main capture of the address, beside the state or alone.
+    rmSync(join(dir, ".ultra11yrc.json"));
+    snapshot("contact", CONTACT);
+    const both = await audit("saved.html");
+    expect(asideOf(both)).toEqual([["saved.html", dom("contact"), "url", "saved-file"]]);
+    expect(images(both).map((f) => f.page)).toEqual(["contact", "contact"]);
+  });
+
   it("two viewports of one page are distinct evidence, without a doubt to report", async () => {
     sample({ id: "home", url: HOME });
     snapshot("home", HOME, { viewport: { width: 1280, height: 900 } });

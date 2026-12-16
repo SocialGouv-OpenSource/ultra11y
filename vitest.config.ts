@@ -3,6 +3,9 @@ import { AGENT_VARIABLES } from "./src/agent-session.js";
 
 export default defineConfig({
   test: {
+    // Many tests audit a whole site, and a CI runner is several times slower than a workstation: the 5 s
+    // of vitest failed sound tests there, one after the other. What has to stay fast is held by `test:perf`.
+    testTimeout: 30_000,
     // Fixtures are sample HTML/JSX audited by the engine, and audits/ holds
     // generated reports — never collect tests from those trees.
     //

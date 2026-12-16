@@ -30882,8 +30882,8 @@ function styleRules(doc) {
       const states = new Set([...selector.matchAll(STATE)].map((m3) => m3[1]));
       const outline = r2.decls.outlineStyle ?? r2.decls.outline;
       if (!states.size && !/:(before|after)\b/.test(selector) && outline === void 0) continue;
-      const bare = selector.replace(LONE_STATE, "$1*").replace(STATE, "");
-      const parsed = parseSelectors(bare);
+      const bare2 = selector.replace(LONE_STATE, "$1*").replace(STATE, "");
+      const parsed = parseSelectors(bare2);
       const [one2] = parsed ?? [];
       out.push({
         selector,
@@ -40957,9 +40957,9 @@ function redundantLandmarks(doc) {
     if (role === "main" && shownMainTags(doc, shown3).length > 1) continue;
     const zones = landmarkZones(doc, role, shown3);
     for (const z of zones) for (const el of z.wrappers) out.push({ role, el, twin: z.el, how: "nested" });
-    const nameOf3 = (z) => [z.el, ...z.wrappers].map((e) => landmarkName(doc, e)).find((n) => n !== void 0) ?? "";
+    const nameOf4 = (z) => [z.el, ...z.wrappers].map((e) => landmarkName(doc, e)).find((n) => n !== void 0) ?? "";
     zones.forEach((z, i) => {
-      const twin = zones.slice(0, i).find((o) => role === "main" || nameOf3(o).toLowerCase() === nameOf3(z).toLowerCase());
+      const twin = zones.slice(0, i).find((o) => role === "main" || nameOf4(o).toLowerCase() === nameOf4(z).toLowerCase());
       if (twin) out.push({ role, el: z.el, twin: twin.el, how: "repeated" });
     });
   }
@@ -42787,9 +42787,9 @@ function imagesOf(d2) {
         const twin = near2.find(([, text2]) => repeats(alternative, text2));
         if (twin) leads2.push(`its alternative repeats ${twin[0]} ${quoted3(twin[1], 80)} (${forks})`);
       }
-      const bare = words2(alternative);
+      const bare2 = words2(alternative);
       if (FILE_NAME_ALT.test(alternative)) leads2.push(`its alternative is a file name (${forks})`);
-      else if (GENERIC_ALT.has(bare)) leads2.push(`its alternative is a generic word (${forks})`);
+      else if (GENERIC_ALT.has(bare2)) leads2.push(`its alternative is a generic word (${forks})`);
       const consentBox = !control && (consentContainerOf(e) || ancestors(e).some((a2) => !["body", "html"].includes(a2.tag) && CONSENT_BOX.test(`${attr(a2, "id") ?? ""} ${attr(a2, "class") ?? ""}`)));
       if (consentBox && !(width > ICON_MAX || height > ICON_MAX)) leads2.push(`an icon with an alternative in a consent box (${forks})`);
     }
@@ -42947,14 +42947,14 @@ function subjectCompounds(selector) {
       if (depth === 0 && /[\s>+~]/.test(c)) last2 = "";
       else last2 += c;
     }
-    let bare = "";
+    let bare2 = "";
     depth = 0;
     let inPseudo = false;
     let inBracket = false;
     for (let i = 0; i < last2.length; i++) {
       const c = last2[i];
       if (c === "\\") {
-        if (!inPseudo) bare += c + (last2[i + 1] ?? "");
+        if (!inPseudo) bare2 += c + (last2[i + 1] ?? "");
         i++;
         continue;
       }
@@ -42964,7 +42964,7 @@ function subjectCompounds(selector) {
         else if (depth === 0 && /[.#[]/.test(c)) {
           inPseudo = false;
           inBracket = c === "[";
-          bare += c;
+          bare2 += c;
         }
         continue;
       }
@@ -42973,13 +42973,13 @@ function subjectCompounds(selector) {
       if (c === ":" && !inBracket) {
         inPseudo = true;
         depth = 0;
-      } else bare += c;
+      } else bare2 += c;
     }
     const unesc = (x2) => x2.replace(/\\(.)/g, "$1");
-    const tag = /^[a-zA-Z][\w-]*/.exec(bare)?.[0]?.toLowerCase();
-    const ids2 = [...bare.matchAll(/#((?:\\.|[\w-])+)/g)].map((m3) => unesc(m3[1]));
-    const classes = [...bare.matchAll(/\.((?:\\.|[\w-])+)/g)].map((m3) => unesc(m3[1]));
-    const attrs = [...bare.matchAll(/\[\s*([\w:-]+)/g)].map((m3) => m3[1].toLowerCase());
+    const tag = /^[a-zA-Z][\w-]*/.exec(bare2)?.[0]?.toLowerCase();
+    const ids2 = [...bare2.matchAll(/#((?:\\.|[\w-])+)/g)].map((m3) => unesc(m3[1]));
+    const classes = [...bare2.matchAll(/\.((?:\\.|[\w-])+)/g)].map((m3) => unesc(m3[1]));
+    const attrs = [...bare2.matchAll(/\[\s*([\w:-]+)/g)].map((m3) => m3[1].toLowerCase());
     if (!tag && !ids2.length && !classes.length && !attrs.length) {
       compoundCache.set(selector, null);
       return null;
@@ -47589,8 +47589,8 @@ var OWN_DATA = new RegExp(
   ].join("|")})$`
 );
 function asksForOwnData(el, doc) {
-  const bare = (name) => name.normalize("NFD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase().replace(/\([^)]*\)|[*:]/g, " ").replace(/\s+/g, " ").trim();
-  const names = [attr(el, "aria-label") ?? "", labelElementText(el, doc)].map(bare).filter(Boolean);
+  const bare2 = (name) => name.normalize("NFD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase().replace(/\([^)]*\)|[*:]/g, " ").replace(/\s+/g, " ").trim();
+  const names = [attr(el, "aria-label") ?? "", labelElementText(el, doc)].map(bare2).filter(Boolean);
   return names.length > 0 && names.every((n) => OWN_DATA.test(n));
 }
 var autocompleteTokenInvalid = {
@@ -58501,6 +58501,7 @@ function severityRubricLine(lang) {
 }
 
 // src/md.ts
+var reportText = (text2) => text2.replace(/\r\n?/g, "\n").replace(/^\uFEFF/gm, "");
 var CODE_SPAN = /`[^`]*`/g;
 var TAG = /(?<!\\)(?:<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]*)?\/?>|<!DOCTYPE(?:\s[^<>]*)?>)/gi;
 var LIVE = /\](?=\()|(?<!\\)<(?=!--|[a-z][\w+.-]*:)/gi;
@@ -58552,11 +58553,11 @@ var plain2 = (s2) => s2.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLower
 var words3 = (s2) => (plain2(s2).match(/[a-z][a-z0-9]{2,}/g) ?? []).filter((w2) => !GRAMMAR.test(w2) && !AUDIT.test(w2));
 var stem = (w2) => w2.slice(0, 5).replace(/s$/, "");
 function said3(text2) {
-  const bare = text2.replace(/https?:\/\/\S+/gi, " ");
-  const named4 = (bare.match(NAMED2) ?? []).filter(
+  const bare2 = text2.replace(/https?:\/\/\S+/gi, " ");
+  const named4 = (bare2.match(NAMED2) ?? []).filter(
     (n) => /^[`<]/.test(n) ? !/^`\s*(?:wcag|rgaa|\d)/i.test(n) : /\d/.test(n) || /[=-]/.test(n) || words3(n).length > 0
   );
-  return { named: named4, words: new Set(words3(bare.replace(NAMED2, " ")).map(stem)) };
+  return { named: named4, words: new Set(words3(bare2.replace(NAMED2, " ")).map(stem)) };
 }
 var wouldFitAnyDefect = (text2) => {
   const s2 = said3(text2);
@@ -59916,7 +59917,7 @@ function proposeSample(inputs, opts) {
   const pageInputs = unique3.filter((i) => !isDownloadUrl(i.url));
   const titles = /* @__PURE__ */ new Map();
   for (const i of pageInputs) if (i.title?.trim()) titles.set(keyOf(i), i.title.trim());
-  const bare = strippedTitles(titles);
+  const bare2 = strippedTitles(titles);
   const pages = pageInputs.map((i) => {
     const parsed = parseUrl(i.url);
     const words4 = parsed.segments.map((s2) => s2.replace(/\.x?html?$/i, "")).join(" ");
@@ -59933,7 +59934,7 @@ function proposeSample(inputs, opts) {
       depth: root ? 0 : parsed.segments.length,
       hasQuery: parsed.query.length ? 1 : 0,
       urlHay: norm3(`${words4.replace(/[-_.+~]+/g, " ")}${root ? " home index" : ""}`),
-      titleHay: norm3(bare.get(keyOf(i)) ?? ""),
+      titleHay: norm3(bare2.get(keyOf(i)) ?? ""),
       ...i.html ? { facts: readFacts(i.html, i.url) } : {}
     };
   });
@@ -60635,8 +60636,8 @@ function ruleSources(ruleId, standard) {
   if (tier === "browser") return ["journey"];
   if (tier === "rendered-page") return ["snapshot"];
   if (tier === "cross-file") return ["static"];
-  const bare = ruleId.replace(/\*$/, "");
-  return PAGE_SCOPE_RULES.has(bare) ? ["static", "snapshot"] : ["static", "render", "snapshot"];
+  const bare2 = ruleId.replace(/\*$/, "");
+  return PAGE_SCOPE_RULES.has(bare2) ? ["static", "snapshot"] : ["static", "render", "snapshot"];
 }
 var order = (s2) => EVIDENCE_SOURCES.filter((x2) => s2.includes(x2));
 function coverageMatrix(standard) {
@@ -61331,8 +61332,8 @@ function leads(record, pick3, lang) {
     if (!pick3(c)) continue;
     for (const r2 of c.reasons) {
       if (r2.code === "not-judged" || r2.code === "nc-open" || r2.code === "abstained" || r2.code === "test-unaccounted") continue;
-      const { artefact: _artefact, ...bare } = r2;
-      const reason = r2.code === "source-only" ? bare : r2;
+      const { artefact: _artefact, ...bare2 } = r2;
+      const reason = r2.code === "source-only" ? bare2 : r2;
       const key2 = `${r2.code}|${reason.artefact ?? ""}|${r2.detail ?? ""}`;
       const found = by.get(key2);
       if (!found) by.set(key2, { reason, cells: [c] });
@@ -66347,8 +66348,8 @@ function settle(e) {
   const reasons = [...e.reasons];
   if (existing(reasons)) {
     const silent = e.expected.filter((x2) => !present.includes(x2) && !reasons.some((r2) => r2.artefact === x2 || r2.artefact === fileOf(x2)));
-    const nameOf3 = (x2) => present.some((p2) => fileOf(p2) === fileOf(x2)) || x2 === "doctype" ? x2 : fileOf(x2);
-    for (const artefact of new Set(silent.map(nameOf3))) reasons.push({ code: "not-collected", artefact });
+    const nameOf4 = (x2) => present.some((p2) => fileOf(p2) === fileOf(x2)) || x2 === "doctype" ? x2 : fileOf(x2);
+    for (const artefact of new Set(silent.map(nameOf4))) reasons.push({ code: "not-collected", artefact });
   }
   const whole = reasons.filter((r2) => !r2.artefact).map((r2) => r2.code);
   const status = whole.some((c) => c === "absent" || c === "not-reached" || c === "timeout" || c === "not-collected") ? "missing" : whole.some((c) => c === "corrupt" || c === "mismatch") || reasons.some((r2) => r2.artefact === "dom.html" && r2.code !== "truncated" && r2.code !== "empty") ? "error" : reasons.length ? "partial" : "complete";
@@ -67087,11 +67088,10 @@ function pairCaptures(files, hash = (s2) => createHash9("sha1").update(s2).diges
       continue;
     }
     const at = snaps.filter((k) => k.address !== void 0 && (k.address === s2.address || k.address === own));
-    const rest = at.filter((k) => !k.meta?.journey && !gone.has(k.file));
-    const mains = rest.filter((k) => k.main);
+    const mains = at.filter((k) => k.main && !k.meta?.journey && !gone.has(k.file));
     const single = !s2.address || origins.get(s2.address) === 1;
     const apart = mains.filter((k) => k.declared).length > 1;
-    const target = !single || apart || s2.page && !namesPage(s2.page, s2.address ?? "") ? void 0 : mains[0] ?? (rest.length === 1 ? rest[0] : void 0);
+    const target = !single || apart || s2.page && !namesPage(s2.page, s2.address ?? "") ? void 0 : mains[0];
     if (target) asideFor(target, "url");
     else {
       const others = saved.filter((k) => s2.address && k.address === s2.address);
@@ -69470,20 +69470,20 @@ function pruneLedger(ledger, items, reopenedCriteria, clearedConformities, root,
     }
     const recorded2 = [...entry2.findings ?? [], ...pageFailures(entry2.pages, (f2) => `${placeOf6(f2)}|${f2.normativeRef ?? ""}`)];
     const gone = /* @__PURE__ */ new Set();
-    const nameOf3 = (f2) => ledgeredFindingId(id, f2, identityFile(f2.file, root));
+    const nameOf4 = (f2) => ledgeredFindingId(id, f2, identityFile(f2.file, root));
     for (const item of claims) {
       const here = recorded2.filter((f2) => placeOf6(f2) === placeOf6(item));
       const named4 = item.id ? here.filter((f2) => ledgeredFindingId(id, f2, item.file) === item.id) : here;
-      const about2 = new Set(named4.map(nameOf3));
+      const about2 = new Set(named4.map(nameOf4));
       if (about2.size === 1) gone.add([...about2][0]);
     }
-    const refuted = (f2) => back || gone.has(nameOf3(f2));
+    const refuted = (f2) => back || gone.has(nameOf4(f2));
     const lost = (entry2.findings ?? []).filter(refuted);
     let findings = entry2.findings?.filter((f2) => !refuted(f2));
     const left = withdrawFromPages(entry2.pages, about, refuted, releasedRefs(lost, findings ?? []));
     removedFindings += lost.length + left.removedFindings;
     const emptied = (lost.length > 0 || siteGone) && (!entry2.siteWide || siteGone);
-    if (entry2.verdict === "NC" && emptied && !findings?.length) findings = pageFailures(left.pages, nameOf3);
+    if (entry2.verdict === "NC" && emptied && !findings?.length) findings = pageFailures(left.pages, nameOf4);
     const open = entry2.verdict === "NC" ? back || emptied && !findings?.length : back || about.length > 0;
     const refusals = [...entry2.refusals ?? [], ...left.refusals];
     const kept = { ...left.pages ? { pages: left.pages } : {}, ...refusals.length ? { refusals } : {} };
@@ -70493,26 +70493,26 @@ function draw(record, nc, inScope, seed, size2) {
   return { units, drawn, population };
 }
 function underlying(audit, standard) {
-  const bare = proposed(audit);
-  const scopes = pagesOf(bare);
-  attributePages(bare, scopes);
+  const bare2 = proposed(audit);
+  const scopes = pagesOf(bare2);
+  attributePages(bare2, scopes);
   const at = /* @__PURE__ */ new Map();
-  const folded2 = derivePages(bare, scopes);
+  const folded2 = derivePages(bare2, scopes);
   for (const page of folded2) {
     const scope = scopes.find((s2) => s2.id === page.id);
     const { parent: _parent, kind: _kind, ...alone } = scope;
-    const views = [page, derivePages(bare, [alone])[0]].map((p2) => finalVerdicts(pageView(bare, p2), standard, page.id));
+    const views = [page, derivePages(bare2, [alone])[0]].map((p2) => finalVerdicts(pageView(bare2, p2), standard, page.id));
     at.set(page.id, new Map(views[0].map((v2, i) => [v2.id, [...new Set([v2, views[1][i]].map(shownStatus))]])));
   }
-  return { run: new Map(finalVerdicts(bare, standard).map((v2) => [v2.id, v2])), at };
+  return { run: new Map(finalVerdicts(bare2, standard).map((v2) => [v2.id, v2])), at };
 }
 function buildHumanReview(audit, opts) {
   const { standard, cwd, sampling } = opts;
   const scope = opts.scope && (opts.scope.criteria?.length || opts.scope.pages?.length) ? opts.scope : void 0;
-  const bare = proposed(audit);
-  const built = buildSecondReading(bare, { standard, ...cwd ? { cwd } : {}, ...scope ? { scope } : {} });
+  const bare2 = proposed(audit);
+  const built = buildSecondReading(bare2, { standard, ...cwd ? { cwd } : {}, ...scope ? { scope } : {} });
   const offered = new Map(built.file.entries.map((e) => [e.criterion, e]));
-  const rows = new Map(finalVerdicts(bare, standard).map((v2) => [v2.id, v2]));
+  const rows = new Map(finalVerdicts(bare2, standard).map((v2) => [v2.id, v2]));
   const now = new Map(finalVerdicts(audit, standard).map((v2) => [v2.id, v2]));
   const places2 = built.file.places;
   const inScope = scopedPageFilter(scope);
@@ -70525,7 +70525,7 @@ function buildHumanReview(audit, opts) {
     const nc = new Set([...offered.keys()].filter((id) => rows.get(id).status === "NC"));
     const seed = sampling.seed?.trim() || audit.date;
     const { units, drawn, population } = draw(
-      testRecord(bare, standard),
+      testRecord(bare2, standard),
       nc,
       (c) => offered.has(c.criterion) && (!inScope || c.page !== void 0 && inScope(c.page)),
       seed,
@@ -70879,23 +70879,23 @@ function applyHumanReview(audit, file, opts = {}) {
     ...sampling ? { sampling } : {}
   });
   if (expected.manifest !== file.manifest || expected.mode !== file.mode) return no("manifest", expected.manifest.slice(0, 19));
-  const bare = proposed(audit);
-  const everywhere = [...pagesOf(bare).map((p2) => p2.id), SOURCES_PLACE];
+  const bare2 = proposed(audit);
+  const everywhere = [...pagesOf(bare2).map((p2) => p2.id), SOURCES_PLACE];
   const inScope = scopedPageFilter(scope);
   const pageAt2 = new Map(expected.places.map((p2) => [p2.id, p2.page ?? SOURCES_PLACE]));
-  const rows = new Map(finalVerdicts(bare, standard).map((v2) => [v2.id, v2]));
+  const rows = new Map(finalVerdicts(bare2, standard).map((v2) => [v2.id, v2]));
   const drawn = (e) => !!sampling && rows.get(e.criterion).status !== "NC";
   const answersFor = (e) => drawn(e) ? [...new Set(e.places.map((p2) => pageAt2.get(p2)))] : inScope ? everywhere.filter((p2) => p2 !== SOURCES_PLACE && inScope(p2)) : everywhere;
   const ctx = {
-    audit: bare,
+    audit: bare2,
     standard,
     ...cwd ? { cwd } : {},
     auditor,
     built,
     rows,
-    citable: citableFile(bare, cwd),
-    words: modelWords(bare, standard),
-    unsupported: new Set(unsupportedVerdicts(bare, standard, cwd).keys()),
+    citable: citableFile(bare2, cwd),
+    words: modelWords(bare2, standard),
+    unsupported: new Set(unsupportedVerdicts(bare2, standard, cwd).keys()),
     answersFor
   };
   const given = /* @__PURE__ */ new Map();
@@ -70918,7 +70918,7 @@ function applyHumanReview(audit, file, opts = {}) {
     if (answer) answers.set(e.criterion, answer);
     else issues.push({ criterion: e.criterion, why: wrong });
   }
-  let next = structuredClone(bare);
+  let next = structuredClone(bare2);
   let folded2;
   for (; ; ) {
     const items = [...answers.values()].flatMap((a2) => a2.item ? [structuredClone(a2.item)] : []);
@@ -70933,8 +70933,8 @@ function applyHumanReview(audit, file, opts = {}) {
       scope: { criteria: ids2 },
       items
     };
-    hydrateAdjudication(adj, bare, { ...cwd ? { cwd } : {}, reopen: ids2 });
-    const fold = applyAdjudication(bare, adj, { cwd, reopen: ids2 });
+    hydrateAdjudication(adj, bare2, { ...cwd ? { cwd } : {}, reopen: ids2 });
+    const fold = applyAdjudication(bare2, adj, { cwd, reopen: ids2 });
     const wrong = /* @__PURE__ */ new Set([...fold.rejectedCriteria, ...fold.refusals.map((r2) => r2.criterion)]);
     if (wrong.size) {
       const refused2 = [...wrong].filter((id) => answers.get(id)?.item);
@@ -70949,9 +70949,9 @@ function applyHumanReview(audit, file, opts = {}) {
       continue;
     }
     next = fold.audit;
-    const had = new Set(bare.findings.map(findingId));
-    next.findings = [...next.findings.slice(0, bare.findings.length), ...next.findings.slice(bare.findings.length).filter((f2) => !had.has(findingId(f2)))];
-    if (bare.adjudicated) next.adjudicated = bare.adjudicated;
+    const had = new Set(bare2.findings.map(findingId));
+    next.findings = [...next.findings.slice(0, bare2.findings.length), ...next.findings.slice(bare2.findings.length).filter((f2) => !had.has(findingId(f2)))];
+    if (bare2.adjudicated) next.adjudicated = bare2.adjudicated;
     else delete next.adjudicated;
     folded2 = { adj, accepted: new Set(ids2) };
     break;
@@ -71452,8 +71452,8 @@ function humanReviewIndex(review, audit, outDir, lang, cwd = ".") {
     const t3 = L13[lang];
     const { standard } = file;
     const name = loadPack(standard).name;
-    const { humanReview: _human, ...bare } = audit;
-    const record = testRecord(bare, standard);
+    const { humanReview: _human, ...bare2 } = audit;
+    const record = testRecord(bare2, standard);
     const link = (path, text2) => `[\`${text2}\`](<${relative10(outDir, join25(cwd, path)).split("\\").join("/")}>)`;
     const places2 = new Map(file.places.map((p2) => [p2.id, p2]));
     const all2 = file.places.length;
@@ -72841,9 +72841,7 @@ function annexMarker(file) {
   return `<!-- ultra11y:annex ${file} -->`;
 }
 var annexSeal = (file, annex) => `<!-- ultra11y:sealed-annex ${file} ${annexDigest(annex)} -->`;
-var annexDigest = (annex) => createHash16("sha256").update(
-  annex.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim()
-).digest("hex");
+var annexDigest = (annex) => createHash16("sha256").update(reportText(annex).trim()).digest("hex");
 var SEALED = {
   fr: {
     none: (file) => `Annexe technique inv\xE9rifiable : ce rapport ne porte pas l'empreinte de son annexe (il date d'une version qui ne l'\xE9crivait pas, ou elle a \xE9t\xE9 retir\xE9e), et rien ne prouve que ${file} soit la sienne. R\xE9g\xE9n\xE9rez les deux avec \`ultra11y report\`.`,
@@ -72854,8 +72852,9 @@ var SEALED = {
     other: (file) => `The technical annex ${file} is not the one this report was written with: another report's, or changed since. Re-run \`ultra11y report\`, which writes both.`
   }
 };
-var annexMarks = (md) => [...md.matchAll(/^\uFEFF?<!-- ultra11y:annex (\S+) -->[ \t]*\r?$/gm)];
-function annexIssues(md, lang) {
+var annexMarks = (md) => [...md.matchAll(/^<!-- ultra11y:annex (\S+) -->[ \t]*$/gm)];
+function annexIssues(text2, lang) {
+  const md = reportText(text2);
   const marks = annexMarks(md);
   const report2 = md.slice(0, marks[0]?.index);
   return marks.flatMap((mark, i) => {
@@ -72872,7 +72871,8 @@ function joinReportDocuments(report2, annex) {
 
 ${annex}`;
 }
-function withReportAnnexes(md, reportPath, read2, lang = "en") {
+function withReportAnnexes(text2, reportPath, read2, lang = "en") {
+  const md = reportText(text2);
   let out = md;
   const joined2 = new Set(annexMarks(md).map((m3) => m3[1]));
   for (const name of linkedAnnexes(md)) {
@@ -72880,11 +72880,11 @@ function withReportAnnexes(md, reportPath, read2, lang = "en") {
     const path = join27(dirname14(reportPath), name);
     let annex;
     try {
-      annex = read2(path);
+      annex = reportText(read2(path));
     } catch {
       throw new Error(`technical annex not found: ${path} (linked from ${reportPath}) \u2014 re-run \`ultra11y report\`, which writes both files.`);
     }
-    if (!annex.replace(/^\uFEFF/, "").trimStart().startsWith(annexMarker(name)))
+    if (!annex.trimStart().startsWith(annexMarker(name)))
       throw new Error(
         `not the technical annex of this report: ${path} (linked from ${reportPath}) is ${annex.trim() ? "another document" : "empty"} \u2014 re-run \`ultra11y report\`, which writes both files.`
       );
@@ -77658,9 +77658,10 @@ import { existsSync as existsSync32, mkdirSync as mkdirSync15, readFileSync as r
 import { join as join31 } from "path";
 var VERIFY_MAX = 40;
 var plain6 = (s2) => s2.replace(/\[([^\]]+)\]\(#[^)]*\)/g, "$1");
+var CRITERION_LABEL = "(?!\\*\\*(?:Constat|Finding|Observation|Probl\xE8me constat\xE9|Problem found)[ *])\\*\\*[^*:\\n]+\\*\\*\\s*:";
 function auditorCriterionLine(standard) {
   const id = isCore(standard) ? "\\d{1,2}(?:\\.\\d{1,2}){2}" : idCaptureSource(loadPack(standard));
-  return new RegExp(`^\\*\\*[^*:]+\\*\\*\\s*:\\s*(${id})(?:\\s*\u2014.*)?\\s*$`);
+  return new RegExp(`^${CRITERION_LABEL}\\s*(${id})(?:\\s*\u2014.*)?\\s*$`);
 }
 var AUDITOR_OCCURRENCE = /^\s*-\s\[ \]\s+`([^`]+):(\d+)`\s+\(`([^`]*)`\)\s+—\s+(.*?)(?:\s+<!-- (f-[0-9a-f]{12}) -->)?$/;
 var SITE_CLAIM = /^\s*-\s\[ \]\s+`site`\s+\(`([^`]+)`\)\s+—\s+(.*)$/;
@@ -77669,7 +77670,7 @@ var HEADING_LINE = /^#{2,4}\s/;
 function buildWorklistFromAuditorBlocks(reportMd, standard, max) {
   const items = [];
   const critLine = auditorCriterionLine(standard);
-  const lines2 = reportMd.split("\n");
+  const lines2 = reportText(reportMd).split("\n");
   let currentId = null;
   for (let i = 0; i < lines2.length && items.length < max; i++) {
     const line2 = lines2[i];
@@ -77786,6 +77787,10 @@ function buildConformityWorklist(claims, startAt = 0, max = VERIFY_MAX) {
     });
   }
   return items;
+}
+function expectedWorklist(reportMd, standard, claims) {
+  const nc = buildWorklist(reportMd, standard, Number.POSITIVE_INFINITY);
+  return [...nc, ...buildConformityWorklist(claims, nc.length, Number.POSITIVE_INFINITY)];
 }
 var T3 = {
   fr: {
@@ -78091,6 +78096,12 @@ var M = {
     sum: (what, said4, grid) => `Synth\xE8se qui ne s'additionne pas (${what}) : ${said4}, alors que la grille donne ${grid}.`,
     column: (total, rows) => `Synth\xE8se qui ne s'additionne pas : total ${total}, somme des lignes ${rows}.`,
     audit: (id, said4, audit) => `Document contraire \xE0 l'audit : ${id} y est ${said4}, l'audit donne ${audit}.`,
+    found: (id, said4, audit) => `Document contraire \xE0 l'audit : ${id} y est relev\xE9 sur ${said4}, l'audit le rel\xE8ve sur ${audit}.`,
+    place: (id, page, said4) => `Document contraire \xE0 l'audit : ${id} y a ${said4} occurrence(s) sur la page \xAB ${page} \xBB, ce que l'audit ne dit pas.`,
+    standing: (page, said4, audit) => `Document contraire \xE0 l'audit : la page \xAB ${page} \xBB y affiche ${said4}, l'audit donne ${audit}.`,
+    stranger: (page) => `Document contraire \xE0 l'audit : l'audit n'a pas de page \xAB ${page} \xBB.`,
+    unlisted: (page) => `Document contraire \xE0 l'audit : la page \xAB ${page} \xBB de l'audit manque \xE0 un tableau des pages.`,
+    nowhere: "aucun autre emplacement",
     counted: (c, nc, na, m3) => `${c} C hors NA \xB7 ${nc} NC \xB7 ${na} NA \xB7 ${m3} \xE0 \xE9valuer`,
     record: (what, said4, other) => `Relev\xE9 des tests contradictoire (${what}) : ${said4} \xE0 un endroit, ${other} \xE0 un autre.`,
     recordOf: { total: "total", states: "pages et \xE9tats", criteria: "crit\xE8res", detail: "d\xE9tail", line: "synth\xE8se", audit: "audit" },
@@ -78110,6 +78121,12 @@ var M = {
     sum: (what, said4, grid) => `Synthesis that does not add up (${what}): ${said4}, while the grid gives ${grid}.`,
     column: (total, rows) => `Synthesis that does not add up: total ${total}, sum of the rows ${rows}.`,
     audit: (id, said4, audit) => `Document at odds with the audit: ${id} is ${said4} there, the audit gives ${audit}.`,
+    found: (id, said4, audit) => `Document at odds with the audit: ${id} is found there on ${said4}, the audit finds it on ${audit}.`,
+    place: (id, page, said4) => `Document at odds with the audit: ${id} has ${said4} occurrence(s) there on the page \u201C${page}\u201D, which the audit does not say.`,
+    standing: (page, said4, audit) => `Document at odds with the audit: the page \u201C${page}\u201D shows ${said4} there, the audit gives ${audit}.`,
+    stranger: (page) => `Document at odds with the audit: the audit has no page \u201C${page}\u201D.`,
+    unlisted: (page) => `Document at odds with the audit: the page \u201C${page}\u201D of the audit is missing from a table of the pages.`,
+    nowhere: "no other location",
     counted: (c, nc, na, m3) => `${c} C besides NA \xB7 ${nc} NC \xB7 ${na} NA \xB7 ${m3} to assess`,
     record: (what, said4, other) => `Contradictory test record (${what}): ${said4} in one place, ${other} in another.`,
     recordOf: { total: "total", states: "pages and states", criteria: "criteria", detail: "detail", line: "summary", audit: "audit" },
@@ -78138,6 +78155,18 @@ function linearizeHtml(html) {
   return out.join("\n");
 }
 var cellsOf3 = (line2) => line2.replace(/^\|/, "").replace(/\|\s*$/, "").split(/(?<!\\)\|/).map((c) => c.trim());
+var printed = (text2) => text2.replace(/`/g, "'").replace(/\s+/g, " ").trim();
+var bare = (cell2) => cell2.replace(/^[`<]|[`>]$/g, "").replace(/\\\|/g, "|");
+var foundAt = (file, line2, selector) => ({
+  file: printed(`${canonicalFile2(file)}:${line2}`),
+  selector: printed(selector)
+});
+var nameOf3 = (text2) => printed(text2.replace(/\\(.)/g, "$1").replace(/ 🔒$/, ""));
+var urlOf = (text2) => printed(text2.replace(/%3C/g, "<").replace(/%3E/g, ">"));
+var STANDING = /(?:\d+ %|—) \(\d+\/\d+\)|\d+ C \((?:dont )?\d+ NA(?: included)?\) · \d+ NC · \d+ (?:à évaluer|to assess)/;
+var numbersOf = (standing) => (standing.match(/\d+|—/g) ?? []).join("/");
+var PAGE_ITEM = /^- (.+) : (?:<([^>]*)>|`([^`]*)`) \((\d+)\)$/;
+var PAGE_LINK = /\[((?:\\.|[^\]\\])+)\]\(<([^>]*)>\) \((\d+)\)/g;
 var STATUS = { C: "C", NC: "NC", NA: "NA", "\u2014": "NA", "?": "manual" };
 var statusOf2 = (cell2) => STATUS[/^(?:NC|NA|C|—|\?)(?![\p{L}])/u.exec(cell2)?.[0] ?? ""];
 var FINDING = /^(?:-\s+)?\*\*(?:Constat|Finding|Problème constaté|Problem found)\b[^*]*\*\*\s*:\s*(.*)$/;
@@ -78157,7 +78186,7 @@ function readSheets(md, idGrammar) {
   const perPage = isPagesReport(md);
   const bound = "(?=\\s|\u2014|$)";
   const label = new RegExp(`^(?:\\*\\*)?(?:[A-Za-z][^\\s\\d]*\\s+)?(${idGrammar})${bound}`);
-  const criterion = new RegExp(`^(?:-\\s+)?\\*\\*([^*]+)\\*\\*\\s*:\\s*(${idGrammar})${bound}`);
+  const criterion = new RegExp(`^(?:-\\s+)?${CRITERION_LABEL}\\s*(${idGrammar})${bound}`);
   const item = new RegExp(`^-\\s+(?:[A-Za-z]+\\s+)?(${idGrammar})\\s*\u2014`);
   const blank3 = (page) => ({
     ...page ? { page } : {},
@@ -78168,6 +78197,8 @@ function readSheets(md, idGrammar) {
     rows: [],
     tallies: [],
     groups: [],
+    standings: [],
+    columns: [],
     tests: { lines: [], details: [], levels: [], criteria: [], states: [] }
   });
   const sheets = [blank3()];
@@ -78232,7 +78263,16 @@ function readSheets(md, idGrammar) {
           if (cells.some((c) => /^(?:Décidé par|Decided by)$/.test(c))) sheet.runWide = true;
         } else if (cells.length === 5 && cells[1] === "C" && cells[2] === "NC" && cells[3] === "NA") table3 = { kind: "synthesis", at: 1 };
         else if (/^(?:Critère|Criterion)$/.test(cells[1] ?? "") && cells[2] === "Occurrences") table3 = { kind: "summary", at: 2 };
-        else if (section && /^Occurrences (?:du critère|of criterion)\s/.test(caption)) table3 = { kind: "occurrences", at: 0 };
+        else if (section && /^Occurrences (?:du critère|of criterion)\s/.test(caption))
+          table3 = {
+            kind: "occurrences",
+            at: cells.findIndex((c) => /^(?:Emplacement|Location)$/.test(c)),
+            by: cells.findIndex((c) => /^(?:Sélecteur|Selector)$/.test(c))
+          };
+        else if (cells[0] === "Page" && cells[1] === "URL") {
+          table3 = { kind: "pages", at: 2 };
+          sheet.standings.push([]);
+        } else if (/^(?:Critère|Criterion)$/.test(cells[0]) && cells.length > 1) table3 = { kind: "columns", at: 0 };
         else table3 = void 0;
         if (!table3) table3 = { kind: "summary", at: -1 };
         continue;
@@ -78242,8 +78282,22 @@ function readSheets(md, idGrammar) {
         sheet.tests[table3.kind].push(cells.slice(table3.at, table3.at + 5).map(Number));
         continue;
       }
-      if (table3.kind === "occurrences") section.listed++;
-      else if (table3.kind === "synthesis") {
+      if (table3.kind === "pages") {
+        const said4 = cells.slice(table3.at).flatMap((c) => STANDING.exec(c)?.[0] ?? [])[0];
+        if (said4) sheet.standings.at(-1).push({ name: nameOf3(cells[0]), url: urlOf(bare(cells[1])), said: said4 });
+        continue;
+      }
+      if (table3.kind === "columns") {
+        if (!table3.by) table3 = STANDING.test(cells[1]) ? { ...table3, by: cells.length } : { ...table3, at: -1 };
+        else if (new RegExp(`^${idGrammar}(?= |$)`).test(cells[0]))
+          sheet.columns.push({ id: label.exec(cells[0])[1], cells: cells.slice(1).map(statusOf2) });
+        continue;
+      }
+      if (table3.kind === "occurrences") {
+        section.listed++;
+        const place2 = /^(.*):(\d+)$/.exec(bare(cells[table3.at] ?? ""));
+        if (place2) section.found.push(foundAt(place2[1], place2[2], bare(cells[table3.by] ?? "")));
+      } else if (table3.kind === "synthesis") {
         const numbers = cells.slice(1).map((c) => c.replace(/\*/g, ""));
         if (numbers.some((n) => !/^\d+$/.test(n))) continue;
         if (cells[0].startsWith("**")) sheet.total = tallyOf(numbers);
@@ -78271,13 +78325,23 @@ function readSheets(md, idGrammar) {
     if (listed2) sheet.stated.push({ id: listed2[1], status: stated });
     if (!nc) continue;
     const opened = criterion.exec(line2);
-    if (opened && section?.id !== opened[2]) {
-      section = { id: opened[2], listed: 0 };
+    if (opened && section?.id !== opened[1]) {
+      section = { id: opened[1], listed: 0, found: [], pages: [] };
       sheet.sections.push(section);
       continue;
     }
     if (!section) continue;
-    if (AUDITOR_OCCURRENCE.test(line2)) section.listed++;
+    const occurrence = AUDITOR_OCCURRENCE.exec(line2);
+    if (occurrence) {
+      const [, file, at, selector, , id] = occurrence;
+      section.listed++;
+      section.found.push({ ...id ? { id } : {}, ...foundAt(file, at, selector) });
+      continue;
+    }
+    const listedPage = PAGE_ITEM.exec(line2);
+    if (listedPage) section.pages.push({ name: nameOf3(listedPage[1]), url: urlOf(listedPage[2] ?? listedPage[3]), said: listedPage[4] });
+    else if (line2.startsWith("**Pages** : "))
+      for (const [, name, url, said4] of line2.matchAll(PAGE_LINK)) section.pages.push({ name: nameOf3(name), url: urlOf(url), said: said4 });
     const finding = FINDING.exec(line2)?.[1];
     if (finding === void 0 || section.said !== void 0) continue;
     const count = /^(\d+) occurrence\(s\)/.exec(finding) ?? /\((\d+) occurrence\(s\)\)\s*$/.exec(finding);
@@ -78305,10 +78369,65 @@ function testRecordIssues(tests, s2) {
   if (tests.details.length) same3(s2.recordOf.detail, line2, sumOf(tests.details));
   return out;
 }
+function pageIssues(sheet, audit, standard, lang, verdicts) {
+  const placed = sheet.sections.some((x2) => x2.pages.length);
+  if (!placed && !sheet.standings.length && !sheet.columns.length) return [];
+  const s2 = M[lang];
+  const issues = [];
+  const resolver = pageResolver(audit);
+  const names = (p2) => [p2.name, pageLabel(p2, "fr"), pageLabel(p2, "en")].map(printed);
+  const known = resolver.pages.map((p2) => ({ names: names(p2), url: printed(p2.url) }));
+  const meant = (x2, list2) => {
+    const here = (p2) => p2.url === x2.url && p2.names.includes(x2.name);
+    return known.some(here) ? list2.filter(here) : list2.filter((p2) => p2.url === x2.url);
+  };
+  if (placed)
+    for (const v2 of verdicts) {
+      const counts = occurrencesByPage(v2.occurrences, resolver).pages.map(({ page, count }) => ({
+        names: names(page),
+        url: printed(page.url),
+        count: String(count)
+      }));
+      for (const x2 of sheet.sections.filter((y) => y.id === v2.id).flatMap((y) => y.pages))
+        if (!meant(x2, counts).some((p2) => p2.count === x2.said)) issues.push(s2.place(v2.id, x2.name, x2.said));
+    }
+  if (!sheet.standings.length && !sheet.columns.length) return issues;
+  const pages = derivePages(audit, pagesOf(audit)).map((p2) => {
+    const rows = pageCriterionRows(audit, p2, standard, lang);
+    const tally2 = tallyRows(rows);
+    const { pct, validated, applicable } = conformanceRate(tally2);
+    const counted = pageCounts(tally2, lang);
+    return {
+      id: p2.id,
+      names: names(p2),
+      url: printed(p2.url),
+      rows: new Map(rows.map((r2) => [r2.id, shownStatus(r2)])),
+      rated: formatRate(pct, validated, applicable),
+      counted
+    };
+  });
+  const standing = (p2, said4) => / C \(/.test(said4) ? p2.counted : p2.rated;
+  for (const table3 of sheet.standings) {
+    for (const x2 of table3) {
+      const here = meant(x2, pages);
+      if (!here.length) issues.push(s2.stranger(x2.name));
+      else if (!here.some((p2) => numbersOf(standing(p2, x2.said)) === numbersOf(x2.said))) issues.push(s2.standing(x2.name, x2.said, standing(here[0], x2.said)));
+    }
+    for (const p2 of pages) if (table3.filter((x2) => x2.url === p2.url).length < pages.filter((o) => o.url === p2.url).length) issues.push(s2.unlisted(p2.names[0]));
+  }
+  for (const { id, cells } of sheet.columns)
+    if (cells.length === pages.length)
+      cells.forEach((said4, i) => {
+        const truth = pages[i].rows.get(id);
+        if (said4 && truth && said4 !== truth)
+          issues.push(`${s2.audit(id, said4 === "manual" ? s2.toAssess : said4, truth === "manual" ? s2.toAssess : truth)}${s2.on(pages[i].id)}`);
+      });
+  return issues;
+}
 function consistencyIssues(text2, standard = CORE2, lang = "en", audit) {
   const s2 = M[lang];
   const html = isHtmlDocument(text2);
-  const md = html ? linearizeHtml(text2) : text2;
+  const md = html ? linearizeHtml(reportText(text2)) : reportText(text2);
   const idGrammar = isCore(standard) ? "\\d{1,2}(?:\\.\\d{1,2}){2}" : idCaptureSource(loadPack(standard));
   const sheets = readSheets(md, idGrammar);
   const issues = [];
@@ -78368,12 +78487,29 @@ function consistencyIssues(text2, standard = CORE2, lang = "en", audit) {
       const truth = shownStatus(v2);
       const cell2 = sheet.grid.get(v2.id);
       if (cell2 && cell2 !== truth) issues.push(`${s2.audit(v2.id, name(cell2), name(truth))}${at}`);
-      const said4 = sheet.sections.find((x2) => x2.id === v2.id)?.said;
+      const mine = sheet.sections.filter((x2) => x2.id === v2.id);
+      const said4 = mine[0]?.said;
       const count = v2.occurrences.length ? String(v2.occurrences.length) : "global";
-      if (truth === "NC" && said4 !== void 0 && said4 !== count) issues.push(`${s2.audit(v2.id, say2(said4), say2(count))}${at}`);
+      if (truth !== "NC") continue;
+      if (said4 !== void 0 && said4 !== count) issues.push(`${s2.audit(v2.id, say2(said4), say2(count))}${at}`);
+      const found = mine.flatMap((x2) => x2.found);
+      if (!found.length || found.length !== v2.occurrences.length) continue;
+      const real2 = v2.occurrences.map((f2) => ({ id: reviewFindingId(f2), ...foundAt(f2.file, f2.line, f2.selectorHint) }));
+      const same3 = (a2, b) => a2.file === b.file && (a2.id ? a2.id === b.id : a2.selector === b.selector);
+      const some = (list2) => {
+        const places2 = list2.slice(0, 3).map((x2) => `${x2.file} (${x2.selector})`);
+        return places2.length ? `${places2.join(", ")}${list2.length > 3 ? "\u2026" : ""}` : s2.nowhere;
+      };
+      const foreign = found.filter((x2) => !real2.some((y) => same3(x2, y)));
+      const lost = real2.filter((y) => !found.some((x2) => same3(x2, y)));
+      if (foreign.length || lost.length) issues.push(`${s2.found(v2.id, some(foreign), some(lost))}${at}`);
     }
   };
-  if (sheets[0].runWide) against(sheets[0], finalVerdicts(audit, standard));
+  if (sheets[0].runWide) {
+    const verdicts = finalVerdicts(audit, standard);
+    against(sheets[0], verdicts);
+    issues.push(...pageIssues(sheets[0], audit, standard, lang, verdicts));
+  }
   const sheetsOfPages = sheets.filter((x2) => (x2.grid.size || x2.marker) && !x2.runWide);
   const pages = new Map(sheetsOfPages.length ? derivePages(audit, pagesOf(audit)).map((p2) => [pageMarker(p2.id), p2]) : []);
   for (const sheet of sheetsOfPages) {
@@ -78428,21 +78564,12 @@ var M2 = {
 function checkReport(text2, standard = "wcag", lang = "en", opts = {}) {
   const issues = [];
   const html = isHtmlDocument(text2);
-  const md = html ? linearizeHtml(text2) : text2;
+  const md = html ? linearizeHtml(reportText(text2)) : reportText(text2);
   const s2 = M2[lang];
   const core = isCore(standard);
   const pack = core ? null : loadPack(standard);
   const exists = (id) => core ? hasSC(id) : hasId(pack, id);
   const idGrammar = core ? "\\d{1,2}(?:\\.\\d{1,2}){2}" : idCaptureSource(pack);
-  const bound = "(?=\\s|\u2014|$)";
-  const critRefs = [
-    new RegExp(`(${idGrammar})\\s*\u2014`, "g"),
-    // "<id> — <title>" (real criteria, anywhere)
-    new RegExp(`^#{2,4}\\s+\\S+\\s+(?:.*?\\s)?(${idGrammar})${bound}`, "gm"),
-    // auditor-block heading "### 🔴 <id>" (pack: "### 🔴 RGAA <id>")
-    new RegExp(`^\\*\\*[^*\\n]+\\*\\*\\s*:\\s*(${idGrammar})${bound}`, "gm")
-    // "**Success criterion** : <id>" / "**WCAG** : <id>"
-  ];
   const naItem = core ? /^-\s+(?:[A-Za-z]+\s+)?(\d{1,2}(?:\.\d{1,2}){2})\s*—/ : new RegExp(`^-\\s+(?:[A-Za-z]+\\s+)?(${idCaptureSource(pack)})\\s*\u2014`);
   const perPage = isPagesReport(md);
   if (!perPage && !html) {
@@ -78450,17 +78577,7 @@ function checkReport(text2, standard = "wcag", lang = "en", opts = {}) {
       if (!new RegExp(`^##\\s+${n}\\.`, "m").test(md)) issues.push(s2.section(n));
     }
   }
-  const seen = /* @__PURE__ */ new Set();
-  for (const critRef of critRefs) {
-    let m3;
-    critRef.lastIndex = 0;
-    while (m3 = critRef.exec(md)) {
-      const id = m3[1];
-      if (seen.has(id)) continue;
-      seen.add(id);
-      if (!exists(id)) issues.push(s2.crit(id));
-    }
-  }
+  for (const id of citedCriteria(md, standard, idGrammar)) if (!exists(id)) issues.push(s2.crit(id));
   const naSection = sectionBody(md, 4);
   for (const line2 of naSection.split("\n")) {
     const item = naItem.exec(line2);
@@ -78534,7 +78651,7 @@ function hasRenderedEvidence(r2) {
 }
 function packReportNcIds(md, idGrammar) {
   const body = sectionBody(md, 2);
-  const re2 = new RegExp(`^\\*\\*[^*\\n]+\\*\\*\\s*:\\s*(${idGrammar})\\s*\u2014`, "gm");
+  const re2 = new RegExp(`^${CRITERION_LABEL}\\s*(${idGrammar})\\s*\u2014`, "gm");
   const ids2 = /* @__PURE__ */ new Set();
   let m3;
   while (m3 = re2.exec(body)) ids2.add(m3[1]);
@@ -78558,9 +78675,8 @@ function checkSemantic(md, opts) {
     return { ok: false, issues: [s2.semanticUnreadable(artifact)], ...empty2 };
   }
   const issues = [];
-  const expected = buildWorklist(md, standard, Number.POSITIVE_INFINITY);
-  const conformities = opts.audit ? conformityClaimsFromAudit(opts.audit, standard) : [];
-  items = heldToClaims(items, [...expected, ...buildConformityWorklist(conformities, 0, Number.POSITIVE_INFINITY)]);
+  const expected = expectedWorklist(md, standard, opts.audit ? conformityClaimsFromAudit(opts.audit, standard) : []);
+  items = heldToClaims(items, expected);
   const gate = applyVerdicts(items, expected);
   if (!gate.ok) issues.push(s2.semanticGate(gate.failures.length, gate.total));
   const passing = items.filter((it) => typeof it.verdict === "string" && ["supported", "partial"].includes(it.verdict.trim().toLowerCase()));
@@ -78599,7 +78715,8 @@ var RATIO = /\d\s*%(?:\s*\(\d+\s*\/\s*\d+\)|[^\n]*\(\d+\s*÷\s*\d+\))/;
 var ITEM = " {0,3}(?:[-*+]|\\d{1,9}[.)])[ \\t]+";
 var ITEMS = new RegExp(`^(?:${ITEM})+`);
 var RATE_LINE = new RegExp(`^${ITEM}\\*\\*[^*\\n]*\\*\\*\\s*:\\s*\\**\\s*(\\d+(?:[.,]\\d+)?)\\s*%([^\\n]*)$`, "gm");
-var QUOTING_ITEM = /^(?:\[[ xX]\]|💡 \*\*(?:[^*]|\*(?!\*))+\*\* — |\[[\w., ]+\] `|.* : (?:<[^>]*>|`[^`]*`) \(\d+\)$)/;
+var ADVICE = /^💡 \*\*(?:[^*]|\*(?!\*))+\*\*(?= — )/;
+var QUOTING_ITEM = /^(?:\[[ xX]\]|\[[\w., ]+\] `|.* : (?:<[^>]*>|`[^`]*`) \(\d+\)$)/;
 var QUOTING_LINE = new RegExp(
   [
     "\\*\\*(?:Probl\xE8me constat\xE9|Problem found)\\*\\* : ",
@@ -78625,21 +78742,12 @@ function pageHeadings(lines2) {
   );
   return new Set([...named4, ...titles].map(({ n }) => n));
 }
-function conformityClaims(md, pack) {
-  const scale = pack?.conformityLevels ?? [];
-  const oneOf2 = (levels) => {
-    const labels = levels.flatMap((l) => Object.values(l.label)).filter((l) => !!l);
-    return labels.length ? new RegExp(`(?<!\\p{L})(?:${labels.map((l) => l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?!\\p{L})`, "iu") : void 0;
-  };
-  const anyLevel = oneOf2(scale);
-  const reachedLevel = oneOf2(scale.filter((l) => (l.min ?? 0) > 0));
-  const opensWith = (text2, level) => level !== void 0 && text2.replace(/^[*_\s]+/, "").search(level) === 0;
+function statements(md) {
   const out = [];
   const lines2 = md.split("\n");
-  let fence = null;
-  let rateColumns = /* @__PURE__ */ new Set();
-  let quotedColumns = /* @__PURE__ */ new Set();
   const names = pageHeadings(lines2);
+  let fence = null;
+  let quoted5 = /* @__PURE__ */ new Set();
   lines2.forEach((raw, i) => {
     const f2 = /^\s*(```+|~~~+)/.exec(raw);
     if (f2) {
@@ -78650,21 +78758,62 @@ function conformityClaims(md, pack) {
     }
     if (fence !== null || /^(?: {4}| {0,3}\t)/.test(raw)) return;
     const marker = ITEMS.exec(raw)?.[0] ?? "";
-    const said4 = raw.slice(marker.length).trimStart();
-    if (!said4 || /^(?:<|!\[)/.test(said4) || marker && QUOTING_ITEM.test(said4)) return;
+    let said4 = raw.slice(marker.length).trimStart();
+    if (!said4 || /^(?:<|!\[)/.test(said4)) return;
+    const advised = marker && ADVICE.exec(said4);
+    if (advised) said4 = advised[0];
+    else if (marker && QUOTING_ITEM.test(said4)) return;
     if (names.has(i) || QUOTING_LINE.test(said4) || PAGE_NOTE.test(raw) && PAGE_COUNT.test(lines2[i - 1] ?? "")) return;
     const text2 = said4.replace(/`[^`]*`/g, "").replace(/«[^»]*»|“[^”]*”|"[^"]*"/g, "").replace(/ — _.*_(?= — |$)/, "");
-    let claimed;
     const cells = tableCells(text2);
+    const header3 = cells !== void 0 && /^\|(?:\s*:?-+:?\s*\|)+\s*$/.test(lines2[i + 1] ?? "");
+    if (header3) {
+      const located = cells.some((c) => LOCATING_COLUMN.test(c));
+      quoted5 = new Set(cells.flatMap((c, n) => NAMING_COLUMN.test(c) || located && FOUND_COLUMN.test(c) ? [n] : []));
+    }
+    out.push({ line: i + 1, raw, text: text2, quoted: quoted5, ...cells ? { cells } : {}, ...header3 ? { header: header3 } : {} });
+  });
+  return out;
+}
+function citedCriteria(md, standard, idGrammar) {
+  const escaped = (text3) => text3.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const terms = ["fr", "en"].map((l) => vocabularyFor(standard, l).criterion);
+  const word = `(?:${[...terms, "crit\xE8re", "criterion", "WCAG", "SC", ...isCore(standard) ? [] : [loadPack(standard).name]].map(escaped).join("|")})`;
+  const bound = "(?=\\s|\u2014|$)";
+  const opening2 = `^(?:\u{1F4A1} )?[*_]*(?:${word}\\s+)?(${idGrammar})[*_]*\\s*\u2014`;
+  const inText = [
+    opening2,
+    `^#{1,6}\\s+(?:[^\\p{L}\\p{N}\\s]+\\s+(?:${word}\\s+)?|${word}\\s+)(${idGrammar})${bound}`,
+    `^#{1,6}\\s+(${idGrammar})\\s*(?:\u2014|$)`,
+    `^\\*\\*${word}[^*]*\\*\\*\\s*:\\s*(?:${word}\\s+)?(${idGrammar})${bound}`
+  ];
+  const named4 = `(?<![\\p{L}\\p{N}])${word}\\s+(${idGrammar})\\s*\u2014`;
+  const [text2, cell2, anywhere] = [inText.join("|"), opening2, named4].map((re2) => new RegExp(re2, "giu"));
+  return new Set(
+    statements(md).flatMap((x2) => {
+      const parts = x2.cells?.filter((_2, n) => !x2.quoted.has(n)) ?? [x2.text];
+      return parts.flatMap((part) => [x2.cells ? cell2 : text2, anywhere].flatMap((re2) => [...part.matchAll(re2)].map((m3) => m3.slice(1).find(Boolean))));
+    })
+  );
+}
+function conformityClaims(md, pack) {
+  const scale = pack?.conformityLevels ?? [];
+  const oneOf2 = (levels) => {
+    const labels = levels.flatMap((l) => Object.values(l.label)).filter((l) => !!l);
+    return labels.length ? new RegExp(`(?<!\\p{L})(?:${labels.map((l) => l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?!\\p{L})`, "iu") : void 0;
+  };
+  const anyLevel = oneOf2(scale);
+  const reachedLevel = oneOf2(scale.filter((l) => (l.min ?? 0) > 0));
+  const opensWith = (text2, level) => level !== void 0 && text2.replace(/^[*_\s]+/, "").search(level) === 0;
+  const out = [];
+  let rateColumns = /* @__PURE__ */ new Set();
+  for (const { line: line2, raw, text: text2, cells, quoted: quoted5, header: header3 } of statements(md)) {
+    let claimed;
     if (cells) {
-      if (/^\|(?:\s*:?-+:?\s*\|)+\s*$/.test(lines2[i + 1] ?? "")) {
-        const located = cells.some((c) => LOCATING_COLUMN.test(c));
-        rateColumns = new Set(cells.flatMap((c, n) => RATE_WORD.test(c) ? [n] : []));
-        quotedColumns = new Set(cells.flatMap((c, n) => NAMING_COLUMN.test(c) || located && FOUND_COLUMN.test(c) ? [n] : []));
-      }
-      const rateRow = RATE_WORD.test(cells[0]) && !quotedColumns.has(0) && !CRITERION_CELL.test(cells[0]);
+      if (header3) rateColumns = new Set(cells.flatMap((c, n) => RATE_WORD.test(c) ? [n] : []));
+      const rateRow = RATE_WORD.test(cells[0]) && !quoted5.has(0) && !CRITERION_CELL.test(cells[0]);
       claimed = cells.some((c, n) => {
-        if (quotedColumns.has(n)) return false;
+        if (quoted5.has(n)) return false;
         if (RATIO.test(c)) return true;
         if (n > 0 && (rateRow || rateColumns.has(n)) && (PERCENT.test(c) || opensWith(c, anyLevel))) return true;
         return n > 0 && opensWith(c, reachedLevel);
@@ -78672,11 +78821,12 @@ function conformityClaims(md, pack) {
     } else {
       const labelled = /^(?:>|#{1,6})?\s*(\*{0,2}[^*:]{1,120}\*{0,2})\s*:(.*)$/.exec(text2);
       const bold = [...text2.matchAll(/\*\*([^*]+)\*\*/g)].some((b) => opensWith(b[1], reachedLevel));
-      const prose = /^(?:#{1,6}\s|[\p{L}\d])/u.test(text2);
-      claimed = RATIO.test(text2) || bold || labelled !== null && RATE_WORD.test(labelled[1]) && (/^[\s*]*\d+(?:[.,]\d+)?\s*%/.test(labelled[2]) || opensWith(labelled[2], anyLevel)) || prose && (RATE_PHRASE.test(text2) && PERCENT.test(text2) || (reachedLevel?.test(text2) ?? false));
+      const plain7 = text2.replace(/\*+|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, "");
+      const prose = /^(?:#{1,6}\s|[\p{L}\d])/u.test(plain7) && !/^\*\*[^*]+(?:\*\*\s*:|:\s*\*\*)/.test(text2);
+      claimed = RATIO.test(text2) || bold || labelled !== null && RATE_WORD.test(labelled[1]) && (/^[\s*]*\d+(?:[.,]\d+)?\s*%/.test(labelled[2]) || opensWith(labelled[2], anyLevel)) || prose && (RATE_PHRASE.test(plain7) && PERCENT.test(plain7) || (reachedLevel?.test(plain7) ?? false));
     }
-    if (claimed) out.push({ text: raw.trim().slice(0, 120), line: i + 1 });
-  });
+    if (claimed) out.push({ text: raw.trim().slice(0, 120), line: line2 });
+  }
   return out;
 }
 function documentHeaders(md) {
@@ -83672,8 +83822,7 @@ function engineStillCarries(afterPrune, standard, it) {
 var ids = (xs) => [...new Set(xs.map((x2) => x2.criteriaId))].sort((a2, b) => a2.localeCompare(b, "en", { numeric: true }));
 function buildTrialSummary(input) {
   const { standard, audit, verdicts } = input;
-  const expectedNc = buildWorklist(input.reportMd, standard, Number.POSITIVE_INFINITY);
-  const expected = [...expectedNc, ...buildConformityWorklist(conformityClaimsFromAudit(audit, standard), expectedNc.length, Number.POSITIVE_INFINITY)];
+  const expected = expectedWorklist(input.reportMd, standard, conformityClaimsFromAudit(audit, standard));
   const r2 = applyVerdicts(verdicts, expected);
   const foreignItems = matchClaims(verdicts, expected).foreign;
   const missingItems = r2.failures.filter((f2) => !verdicts.includes(f2));
@@ -88883,9 +89032,8 @@ function cmdVerify(p2) {
     if (standard === null) return 2;
     const repMd = readReportInput(applyReport, "verify", resolveLang(p2.flags));
     if (repMd === null) return 2;
-    const expectedNc = buildWorklist(repMd, standard, Number.POSITIVE_INFINITY);
     const trial = conformityTrial(p2, standard, lang);
-    const expected = [...expectedNc, ...buildConformityWorklist(trial.claims, expectedNc.length, Number.POSITIVE_INFINITY)];
+    const expected = expectedWorklist(repMd, standard, trial.claims);
     const items = withheldItems(p2, standard, heldToClaims(filled, expected));
     const r2 = applyVerdicts(items, expected);
     const ctx = readVerifyContext(dirname23(resolve24(apply)));
@@ -89015,8 +89163,7 @@ function cmdVerifySummary(p2) {
   const reportMd = readReportInput(reportPath, "verify", resolveLang(p2.flags));
   if (reportMd === null) return 2;
   const root = typeof p2.flags.cwd === "string" ? p2.flags.cwd : ".";
-  const expectedNc = buildWorklist(reportMd, standard, Number.POSITIVE_INFINITY);
-  const claims = [...expectedNc, ...buildConformityWorklist(conformityClaimsFromAudit(audit, standard), expectedNc.length, Number.POSITIVE_INFINITY)];
+  const claims = expectedWorklist(reportMd, standard, conformityClaimsFromAudit(audit, standard));
   const items = withholdUnsupported(audit, standard, heldToClaims(verdicts, claims), root);
   const semantic = checkSemantic(reportMd, { reportPath, verdictsPath, standard, lang, audit });
   const withheld = items.flatMap((it) => it.refusals ? [unsupportedIssue(it.criteriaId, refusalsText(it.refusals, lang), lang)] : []);

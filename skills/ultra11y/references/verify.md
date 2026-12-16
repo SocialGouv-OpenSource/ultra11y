@@ -38,10 +38,15 @@ peuvent pas être vraies ensemble :
   « X conforme(s) · Y non conforme(s) · Z non applicable(s) · W à évaluer », les quatre nombres sont
   disjoints et leur somme est le nombre de critères.
 
+Un critère est reconnu là où un rapport en cite un : en tête d’un titre, d’une puce ou d’une cellule,
+sur une ligne « Critère », ou nommé comme tel (« RGAA 8.3 — … »). Un numéro de version dans une phrase,
+le nom d’une page ou un texte cité de la page n’en est pas un.
+
 Le contrôle porte sur le rapport Markdown et son annexe, sur `pages --format report`, et sur les
 versions HTML (`check --report <rapport>.html`, où l’obligation des 5 sections ne s’applique pas). Avec
-`--in <audit.json>`, les statuts et les occurrences du rapport sont aussi comparés à ceux de l’audit, et
-chaque fiche de page à ceux de sa propre page : `pages --format report` écrit dans chaque fiche de quelle
+`--in <audit.json>`, les statuts et les occurrences du rapport sont aussi comparés à ceux de l’audit :
+quelles occurrences, sur quelle page ou quel état, et où en est chaque page dans les tableaux du rapport.
+Reformuler un constat ou renommer une page dans le rapport ne le fait pas refuser. Et chaque fiche de page à ceux de sa propre page : `pages --format report` écrit dans chaque fiche de quelle
 page elle est (`<!-- ultra11y:page id="…" -->`). Une fiche écrite avant ce repère est à régénérer.
 
 Un constat retiré par la contre-vérification, ou remplacé par un verdict ultérieur, ne compte plus nulle
@@ -54,6 +59,8 @@ node scripts/ultra11y.mjs check --report audits/rgaa-YYYY-MM-DD.md --semantic [-
 ```
 Échoue **fermé** s’il n’y a aucun artefact de verdicts arbitrés (jamais vert-mais-inactif), relance le
 contrôle de couverture **sans plafond**, et ré-ancre chaque verdict retenu contre la source citée.
+Avec `--in <audit.json>`, les conformités que l’audit revendique doivent être couvertes aussi, comme
+pour `verify --apply` et le bilan : un artefact produit avec `--no-conformities` ne suffit plus.
 `--verdicts` pointe vers l’artefact (par défaut `VERIFY.todo.json` à côté du rapport). Donnez le rapport
 **Markdown** : ses affirmations ne se lisent pas dans la version HTML, que ce garde-fou et `verify`
 refusent. Un `file` qui
