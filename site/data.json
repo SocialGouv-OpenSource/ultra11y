@@ -73,18 +73,18 @@
     ],
     "tests": {
       "total": 258,
-      "static": 33,
+      "static": 34,
       "rendered": 9,
-      "judgment": 216,
-      "decidable": 42
+      "judgment": 215,
+      "decidable": 43
     },
     "levels": {
       "det": 2,
-      "nc": 27,
-      "hint": 25,
+      "nc": 28,
+      "hint": 24,
       "llm": 52
     },
-    "provable": 29,
+    "provable": 30,
     "deterministic": [
       "8.3",
       "8.5"
@@ -110,8 +110,8 @@
     {
       "key": "static",
       "touched": 44,
-      "decisive": 21,
-      "signalOnly": 23
+      "decisive": 22,
+      "signalOnly": 22
     },
     {
       "key": "axe",
@@ -165,7 +165,7 @@
     "overallPct": 47
   },
   "tests": {
-    "fixtures": 283
+    "fixtures": 288
   },
   "criteria": [
     {
@@ -1584,15 +1584,18 @@
       "id": "11.13",
       "theme": 11,
       "title": "La finalité d’un champ de saisie peut-elle être déduite pour faciliter le remplissage automatique des champs avec les données de l’utilisateur ?",
-      "level": "hint",
+      "level": "nc",
       "sources": [
         "static",
         "axe"
       ],
-      "decisiveSources": [],
-      "decisive": [],
+      "decisiveSources": [
+        "static"
+      ],
+      "decisive": [
+        "autocomplete-token-invalid"
+      ],
       "signals": [
-        "autocomplete-token-invalid",
         "axe:autocomplete-valid",
         "field-purpose-incomplete"
       ],

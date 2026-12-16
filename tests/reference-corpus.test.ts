@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   assertions,
+  type GoldenRow,
   integrityIssues,
   loadReference,
   PENDING,
@@ -189,6 +190,35 @@ describe("a broken reference is refused", () => {
     for (const copy of ["source", "capture"])
       expect(issues).toContain(`non-conforme nameless-links: a[href='/absent'] matches 0 element(s) in the ${copy}, expected 2`);
     expect(issues).toContain("non-conforme hours-caption: 5.4.1 is not a test of 5.5 in rgaa 4.1.2");
+  });
+
+  it("a conformity of a golden page read on nothing, an absence that is not one, and an open verdict that asks for nothing", async () => {
+    const ref = copy();
+    const broken = async (page: string, change: (criteria: Record<string, GoldenRow>) => void) => {
+      const file = join(ref.dir, `${page}.expected.json`);
+      const before = readFileSync(file, "utf8");
+      const { criteria, ...rest } = JSON.parse(before);
+      change(criteria);
+      writeFileSync(file, JSON.stringify({ ...rest, criteria }));
+      const issues = await truthIssues(ref, TESTS);
+      writeFileSync(file, before);
+      return issues;
+    };
+    expect(await broken("conforme", (c) => delete c["2.1"]!.subject)).toEqual(["conforme 2.1: a C names the subjects it was read on, and only a C does"]);
+    expect(await broken("conforme", (c) => Object.assign(c["2.1"]!.subject!, { count: 2 }))).toEqual(
+      ["source", "capture"].map((of) => `conforme 2.1: iframe[title] matches 1 element(s) in the ${of}, expected 2`),
+    );
+    expect(await broken("non-conforme", (c) => delete c["1.4"]!.absence)).toEqual(["non-conforme 1.4: NA needs a proof of absence"]);
+    expect(await broken("conforme", (c) => Object.assign(c["1.4"]!, { absence: { selector: "video", pattern: "setAttribute" } }))).toEqual([
+      "conforme 1.4: video is present in the source",
+      "conforme 1.4: video is present in the capture",
+      "conforme 1.4: /setAttribute/ matches the source",
+    ]);
+    // A selector that could match nothing anywhere proves nothing: the twin page has what it looks for.
+    expect(await broken("conforme", (c) => Object.assign(c["13.1"]!, { absence: { selector: "meta[http-equiv='rafraichir']" } }))).toEqual([
+      "conforme 13.1: what is said to be absent is not on non-conforme either, where the criterion applies",
+    ]);
+    expect(await broken("conforme", (c) => delete c["8.2"]!.missing)).toEqual(["conforme 8.2: `missing` goes with manual, and only with it"]);
   });
 
   it("a proof of absence that does not hold", async () => {

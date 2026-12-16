@@ -5260,14 +5260,14 @@
       },
       "automation": {
         "tests": {
-          "1": "judgment"
+          "1": "static"
         },
         "rules": [
           {
             "id": "autocomplete-token-invalid",
             "tests": ["1"],
-            "effect": "candidate",
-            "rationale": "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+            "effect": "decisive-nc",
+            "rationale": "11.13.1 is about a field « dont l’objet se rapporte à une information concernant l’utilisateur », and asks for a value « présente dans la liste des valeurs possibles ». Proven only where the label of the field says that the data is the user's (« Votre adresse électronique ») and no word of the value belongs to the list. Everywhere else the finding is candidate evidence: neither a type nor a name says whose data a field asks for. A missing attribute, « off » and a value that is valid but not relevant are the judge's."
           },
           {
             "id": "axe:autocomplete-valid",

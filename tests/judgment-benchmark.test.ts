@@ -350,7 +350,9 @@ describe("the figures", () => {
     expect(m.unjustifiedC.list).toEqual([]);
   });
 
-  it("protect the five stable detections: losing one shows, whatever replaces it", async () => {
+  // The defects of the truth, whoever finds them: the engine reports some of them itself and hands the
+  // others to the judge (tests/rgaa-golden.test.ts says which).
+  it("protect the five mandatory criteria: losing the failure of one shows, whatever replaces it", async () => {
     for (const id of catalogue.mandatory)
       for (const status of ["C", "NA", "manual"] as const) {
         const m = await measure(

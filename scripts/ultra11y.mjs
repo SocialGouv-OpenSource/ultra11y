@@ -37012,14 +37012,14 @@ var rgaa_default = {
       },
       automation: {
         tests: {
-          "1": "judgment"
+          "1": "static"
         },
         rules: [
           {
             id: "autocomplete-token-invalid",
             tests: ["1"],
-            effect: "candidate",
-            rationale: "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+            effect: "decisive-nc",
+            rationale: "11.13.1 is about a field \xAB dont l\u2019objet se rapporte \xE0 une information concernant l\u2019utilisateur \xBB, and asks for a value \xAB pr\xE9sente dans la liste des valeurs possibles \xBB. Proven only where the label of the field says that the data is the user's (\xAB Votre adresse \xE9lectronique \xBB) and no word of the value belongs to the list. Everywhere else the finding is candidate evidence: neither a type nor a name says whose data a field asks for. A missing attribute, \xAB off \xBB and a value that is valid but not relevant are the judge's."
           },
           {
             id: "axe:autocomplete-valid",
@@ -46739,6 +46739,11 @@ function isValidAutocomplete(value) {
   if (tokens[i] === "webauthn") i++;
   return i === tokens.length;
 }
+function isForeignAutocomplete(value) {
+  const known = (t3) => t3.startsWith("section-") || [AUTOFILL_FIELD_NAMES, CONTACT_TOKENS, PURPOSE_TOKENS].some((s2) => s2.has(t3)) || /^(on|off|webauthn)$/.test(t3);
+  const tokens = value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return tokens.length > 0 && !tokens.some(known);
+}
 var CREDENTIAL_FIELDS = /* @__PURE__ */ new Set(["username", "current-password", "new-password", "one-time-code", "email"]);
 
 // src/rules/forms.ts
@@ -47229,6 +47234,18 @@ var dateFieldsUngrouped = {
     return out;
   }
 };
+var OWN_DATA = new RegExp(
+  `^(?:${[
+    "(?:votre|mon) (?:e-?mail|mail|courriel|adresse (?:e-?mail|mail|electronique|postale)|(?:numero de )?telephone|prenom|nom(?: de famille)?|code postal)",
+    "(?:votre|ma) date de naissance",
+    "(?:your|my) (?:e-?mail(?: address)?|(?:tele)?phone(?: number)?|(?:first|given|last|family) name|surname|date of birth|postal code|postcode|zip code)"
+  ].join("|")})$`
+);
+function asksForOwnData(el, doc) {
+  const bare = (name) => name.normalize("NFD").replace(new RegExp("\\p{M}", "gu"), "").toLowerCase().replace(/\([^)]*\)|[*:]/g, " ").replace(/\s+/g, " ").trim();
+  const names = [attr(el, "aria-label") ?? "", labelElementText(el, doc)].map(bare).filter(Boolean);
+  return names.length > 0 && names.every((n) => OWN_DATA.test(n));
+}
 var autocompleteTokenInvalid = {
   id: "autocomplete-token-invalid",
   criteria: ["1.3.5"],
@@ -47244,7 +47261,8 @@ var autocompleteTokenInvalid = {
       if (hasAttr(el, "disabled") || attr(el, "aria-disabled") === "true") continue;
       if (isNameExempt(el, doc)) continue;
       if (isValidAutocomplete(value)) continue;
-      out.push({ criteriaId: "1.3.5", el, msgId: "autocomplete-token-invalid", params: { value: value.trim() } });
+      const proven = isForeignAutocomplete(value) && asksForOwnData(el, doc) && !hasAttr(el, "readonly");
+      out.push({ criteriaId: "1.3.5", el, msgId: "autocomplete-token-invalid", params: { value: value.trim() }, ...proven ? {} : { doubt: "whose-data" } });
     }
     return out;
   }

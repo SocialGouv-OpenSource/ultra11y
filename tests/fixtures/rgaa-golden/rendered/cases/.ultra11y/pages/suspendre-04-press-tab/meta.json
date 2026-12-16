@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "suspendre-04-press-tab",
+  "name": "suspendre — 4. press Tab",
+  "url": "http://villeneuve.test/cases/page-15.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T12:13:35.119Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "suspendre",
+    "step": 4,
+    "action": "press",
+    "keyboard": false
+  }
+}

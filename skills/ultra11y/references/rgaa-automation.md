@@ -92,7 +92,7 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 11.10 | 0 / 0 / 7 | 0 / 3 / 0 | non | IA + signaux |
 | 11.11 | 0 / 0 / 2 | 0 / 0 / 0 | non | IA |
 | 11.12 | 0 / 0 / 2 | 0 / 0 / 0 | non | IA |
-| 11.13 | 0 / 0 / 1 | 0 / 3 / 0 | non | IA + signaux |
+| 11.13 | 1 / 0 / 0 | 1 / 2 / 0 | non | NC déterministe + résidu IA |
 | 12.1 | 0 / 0 / 1 | 0 / 0 / 0 | non | IA |
 | 12.2 | 0 / 0 / 1 | 0 / 0 / 0 | non | IA |
 | 12.3 | 0 / 0 / 3 | 0 / 0 / 0 | non | IA |
@@ -338,7 +338,7 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 11.11.2 | judgment | — | — |
 | 11.12.1 | judgment | — | — |
 | 11.12.2 | judgment | — | — |
-| 11.13.1 | judgment | — | `autocomplete-token-invalid`, `axe:autocomplete-valid`, `field-purpose-incomplete` |
+| 11.13.1 | static | `autocomplete-token-invalid` | `axe:autocomplete-valid`, `field-purpose-incomplete` |
 | 12.1.1 | judgment | — | — |
 | 12.2.1 | judgment | — | — |
 | 12.3.1 | judgment | — | — |

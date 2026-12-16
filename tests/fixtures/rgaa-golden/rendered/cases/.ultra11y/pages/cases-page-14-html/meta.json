@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "id": "cases-page-14-html",
+  "name": "Offrir une carte — Bibliothèque des Ormes",
+  "url": "http://villeneuve.test/cases/page-14.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T12:11:46.459Z",
+  "runner": "scan",
+  "doctype": "<!DOCTYPE html>",
+  "notes": "source sha256 fce21a222f35b343f932e5215c56b14e28f0878ac45e444ab445ac25cd617b80"
+}

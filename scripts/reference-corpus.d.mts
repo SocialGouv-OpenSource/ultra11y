@@ -39,6 +39,12 @@ export interface GoldenRow {
   reason: string;
   /** Goes with NC, and only with it. */
   subjects?: GoldenSubject[];
+  /** Goes with C, and only with it: the elements the verdict was read on. */
+  subject?: { selector: string; count: number };
+  /** What was looked for and is not on the page: required for NA, possible for C. */
+  absence?: Absence;
+  /** `manual` only: what would have to be collected to decide it. */
+  missing?: string;
   review?: Review;
 }
 export interface GoldenPage {

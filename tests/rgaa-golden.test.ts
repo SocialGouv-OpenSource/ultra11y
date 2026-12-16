@@ -42,7 +42,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
 import { loadTruth, measure } from "../scripts/judgment-eval.mjs";
-import { assertions, loadReference } from "../scripts/reference-corpus.mjs";
+import { assertions, type GoldenRow, loadReference } from "../scripts/reference-corpus.mjs";
 import { evaluate, loadCatalogue, type Observation, observe, RIGHT, scopeDir, type TrapResult } from "../scripts/trap-catalogue.mjs";
 import { runAudit } from "../src/audit.js";
 import { type AdjudicationItem, applyAdjudication, buildAdjudicationWorklist } from "../src/adjudicate.js";
@@ -59,12 +59,13 @@ import { buildTickets } from "../src/tickets/grain.js";
 import { ALL_GRAINS } from "../src/tickets/types.js";
 import type { AuditResult } from "../src/types.js";
 import { withholdClosures } from "../src/verdict-support.js";
+import { type ChainCheck, removeProjects, RULINGS } from "./chain-rulings.js";
 
 const DIR = join(import.meta.dirname, "fixtures", "rgaa-golden");
-type Verdict = "C" | "NC" | "NA" | "manual";
+type Verdict = GoldenRow["verdict"];
 interface Golden {
   page: string;
-  criteria: Record<string, { verdict: Verdict; test: string; reason: string }>;
+  criteria: Record<string, GoldenRow>;
 }
 const GOLDEN_PAGES = ["non-conforme", "conforme"] as const;
 const readGolden = (name: string): Golden => JSON.parse(readFileSync(join(DIR, `${name}.expected.json`), "utf8")) as Golden;
@@ -91,6 +92,7 @@ function tmp(): string {
   return root;
 }
 afterAll(() => {
+  removeProjects();
   for (const r of roots) rmSync(r, { recursive: true, force: true });
 });
 
@@ -123,16 +125,19 @@ function renderedRun(name: string): Run {
 }
 
 /** A gap no ticket is to close: only the judge covers it, and only a campaign measures that
- *  (« Qualifying a release » in CONTRIBUTING.md). */
-const UNPLANNED_11_13 =
-  "judge: the engine reports no non-conformity of 11.13 itself and no ticket plans a rule that would; it hands the field over as a subject or a candidate";
+ *  (« Qualifying a release » in CONTRIBUTING.md). The engine reports one defect of 11.13 itself: a
+ *  value outside the list, on a field whose label says that the data is the user's (cases/page-14). */
+const JUDGED_11_13 = "judge: the engine hands the field over with its label and its value, and reports nothing itself:";
+
+const OBSOLETE = "judge: the engine reports obsolete tags and attributes under 10.1 alone: no rule charges them to 8.2.1";
 
 const UNSEEN = "judge: the evidence handed over does not show this subject, so only a reading of the capture can find it";
 const UNREPORTED = "judge: the criterion fails already for another occurrence, and the engine does not report this one with it";
 
 /** Where the engine still disagrees with the ground truth: each entry names its owner, the ticket
  *  that will fix it or « judge » when none is planned, then the reason.
- *  Keys are `<page> <shape> <criterion> <verdict|evidence>` for the two golden pages and `<variant> <state> <criterion> <unproven-nc|cleared|open>` for the mini-site,
+ *  Keys are `<page> <shape> <criterion> <verdict|evidence>` for the two golden pages, `<variant> <state> <criterion> <unproven-nc|cleared|open>` for the mini-site
+ *  and `<variant> <case> <outcome>` for its occurrences one by one,
  *  `trap <case> <outcome>` and `chain <case>` for the trap catalogue, `golden <subject> <outcome>` for the failures of the
  *  golden page, one by one.
  *  An entry that stops happening fails the last test below, so this list can only shrink. */
@@ -146,16 +151,27 @@ const KNOWN_GAPS = new Map<string, string>([
       `b ${s} 12.8 open`,
       "#255: a positive tabindex is only a candidate: 12.8.1 asks for a coherent order, and its counter-example (the skip link) carries one too",
     ],
-    [`b ${s} 11.13 open`, UNPLANNED_11_13],
+    [`b ${s} 11.13 open`, `${JUDGED_11_13} no label of this form says whose data it asks for`],
   ]),
   ["trap 7.1-command-with-vague-name left-open", "#249: only a subject for the judge: no rule questions the relevance of a name"],
   [
     "trap 7.1-menu-open-and-said-closed left-open",
     "judge: the button of an open menu still says « collapsed »: the engine hands it over with its name and state, and no ticket plans a rule that would compare them",
   ],
-  ["trap 11.13-purpose-missing left-open", `${UNPLANNED_11_13} (the missing token)`],
-  ["trap 11.13-purpose-unknown-token left-open", `${UNPLANNED_11_13} (the unknown token)`],
-  ["trap 11.13-purpose-wrong-token left-open", `${UNPLANNED_11_13} (a token that is valid for another field)`],
+  ["trap 11.13-purpose-missing left-open", `${JUDGED_11_13} an attribute that is missing is proven by no label`],
+  ["trap 11.13-purpose-unknown-token left-open", `${JUDGED_11_13} the value is in no list, and the label does not say whose address it is`],
+  ["trap 11.13-purpose-wrong-token left-open", `${JUDGED_11_13} the value is in the list, and is the one of another field`],
+  ["trap 8.2-obsolete-markup-without-stylesheet evidence-missing", `${OBSOLETE}, and what it hands over for 8.2 does not show them`],
+  [
+    "trap 8.2-value-no-attribute-accepts evidence-missing",
+    "judge: the engine reads the values of autocomplete for 11.13 only, and what it hands over for 8.2 does not show them",
+  ],
+  ["b obsolete-font defect-missed", `${OBSOLETE}. 8.2 fails there already, for another defect`],
+  ["b obsolete-align defect-missed", `${OBSOLETE}. 8.2 fails there already, for another defect`],
+  [
+    "b menu-position evidence-missing",
+    "judge: one page alone has no order to compare its menu with. Over the whole variant the menu is handed over with both orders, as a whole and not on the entry that moved",
+  ],
   ["trap 12.8-positive-tabindex left-open", "#255: only a candidate for the judge, for the same reason"],
   ["trap 12.8-insertion-out-of-order left-open", "#255: the inserted result reaches the judge, whose question it is: no rule decides"],
   [
@@ -201,7 +217,19 @@ const GOLDEN_OPEN = [
 /** What only a browser measures, and the doctype a source file does not settle. */
 const GOLDEN_OPEN_WITHOUT_BROWSER: Record<string, string[]> = { source: ["3.2", "8.1", "10.7"], capture: ["3.2", "10.7"], rendered: [] };
 
-/** The defects of the trap catalogue that the engine does not decide and hands over with their
+/** The defects of the five mandatory criteria that the engine does not report itself: each one is a
+ *  known gap, and reaches the judge with its subject. */
+const LEFT_TO_JUDGE = [
+  "11.13-purpose-missing",
+  "11.13-purpose-unknown-token",
+  "11.13-purpose-wrong-token",
+  "12.8-insertion-out-of-order",
+  "12.8-positive-tabindex",
+  "7.1-command-with-vague-name",
+  "7.1-menu-open-and-said-closed",
+];
+
+/** The other defects of the trap catalogue that the engine does not decide and hands over with their
  *  subject. It is a division of work, not a detection: a case that leaves this list was either
  *  automated (remove it) or lost (restore it). */
 const HANDED_OVER = [
@@ -230,15 +258,21 @@ const HANDED_OVER = [
   "10.8-visible-text-hidden-from-at",
   "10.11-dialog-cut-at-320px",
   "10.12-slide-cut-by-spacing",
+  "11.10-error-on-leaving-that-names-no-field",
   "11.10-format-errors-not-identified",
   "11.10-format-not-said",
+  "11.10-format-of-a-number-not-said",
   "11.10-missing-value-not-identified",
   "11.10-required-not-said",
   "11.11-date-without-suggestion",
   "11.11-email-without-suggestion",
+  "11.11-error-on-leaving-without-suggestion",
   "12.11-choices-on-hover-only",
   "12.6-search-without-mechanism",
 ];
+
+/** The same for the cases of the mini-site that the trap catalogue does not index. */
+const SITE_HANDED_OVER: Record<string, string[]> = { a: [], b: ["form-alert", "form-success", "hours-reflow", "hours-spacing"] };
 
 const observed = new Set<string>();
 function unexplained(keys: string[]): string[] {
@@ -342,7 +376,8 @@ describe("RGAA golden grids", () => {
   describe("mini-site", () => {
     const reference = loadReference();
     const all = assertions(reference);
-    // The detections #274 protects: a regression that merely leaves one open has to show.
+    // The criteria #274 protects: leaving one open where it fails has to show. The engine decides
+    // them in every state but the ones of KNOWN_GAPS, where the defect is one it hands to the judge.
     const STABLE = new Set(["3.2", "3.3", "6.2", "7.1", "10.1", "11.13", "12.8"]);
 
     for (const truth of reference.truths) {
@@ -384,7 +419,33 @@ describe("RGAA golden grids", () => {
         }
         expect(unexplained(wrong)).toEqual([]);
       });
+
+      it(`${variant}: in each state, every occurrence of the truth is reported where it is, left clean, or reaches the judge with its subject`, async () => {
+        const observed: Record<string, Observation> = {};
+        for (const [state, { capture }] of Object.entries(reference.manifest.states)) {
+          const audit = runAudit({ inputs: [join(captures, capture)] });
+          observed[`${variant}/${state}`] = observe(derivePackResults(audit, "rgaa"), {
+            worklist: buildAdjudicationWorklist(audit, { standard: "rgaa" }),
+            criteria: loadPack("rgaa").criteria,
+          });
+        }
+        // The catalogue of loadTruth() is the one of the traps, completed by every other case of the mini-site.
+        const results = await evaluate(reference, loadTruth().catalogue, observed);
+        const cases = results.filter((r) => !r.trap || r.trap.includes("/"));
+        expect(new Set(cases.map((r) => r.trap)).size).toBeGreaterThan(10);
+        const wrong = cases.filter((r) => !RIGHT.has(r.outcome) && r.outcome !== "left-open");
+        expect(unexplained([...new Set(wrong.map((r) => `${variant} ${r.trap?.split("/")[1] ?? `${r.scope} ${r.criterion}`} ${r.outcome}`))])).toEqual([]);
+        const open = cases.filter((r) => r.outcome === "left-open" && r.expected === "NC").map((r) => r.trap!.split("/")[1]!);
+        expect([...new Set(open)].sort()).toEqual([...SITE_HANDED_OVER[variant]!].sort());
+      });
     }
+
+    it("b: what the engine shows of a menu whose entries moved is its whole list, with both orders", () => {
+      const audit = runAudit({ inputs: [join(reference.dir, "rendered", "b", PAGES_DIR)] });
+      const item = buildAdjudicationWorklist(audit, { standard: "rgaa" }).find((i) => i.criteriaId === "12.2")!;
+      const menus = item.evidence.filter((e) => e.selector === "nav#menu").map((e) => e.note ?? "");
+      expect(new Set(menus).size, "two orders, so two pieces of evidence").toBeGreaterThan(1);
+    });
   });
 
   describe("trap catalogue", () => {
@@ -422,9 +483,48 @@ describe("RGAA golden grids", () => {
     const mandatory = (r: TrapResult) => catalogue.mandatory.includes(r.criterion);
     const leftOpen = (r: TrapResult) => r.outcome === "left-open";
 
-    it("the engine makes none of the mistakes the catalogue forbids, and reports the five stable criteria itself", () => {
+    it("the engine makes none of the mistakes the catalogue forbids, and leaves open no defect of the five mandatory criteria but the known gaps", () => {
       const wrong = results.filter((r) => !RIGHT.has(r.outcome) && !(leftOpen(r) && !(r.expected === "NC" && mandatory(r))));
       expect(unexplained([...new Set(wrong.map((r) => `trap ${r.trap ?? `${r.scope} ${r.criterion}`} ${r.outcome}`))])).toEqual([]);
+    });
+
+    it("reports these defects of the five mandatory criteria itself, and hands these to the judge", () => {
+      const by = (outcome: string) =>
+        [...new Set(results.flatMap((r) => (r.expected === "NC" && mandatory(r) && r.outcome === outcome ? [r.trap!] : [])))].sort();
+      expect(by("left-open")).toEqual(LEFT_TO_JUDGE);
+      expect(by("defect-found")).toEqual([
+        "10.1-letters-spaced-by-hand",
+        "10.1-presentational-attribute",
+        "10.1-presentational-attribute-without-stylesheet",
+        "10.1-presentational-tag",
+        "10.1-presentational-tag-without-stylesheet",
+        "11.13-value-out-of-the-list-on-own-data",
+        "12.8-links-out-of-frame",
+        "6.2-link-with-image-without-alt",
+        "6.2-link-with-silent-image",
+        "6.2-silent-link-in-open-menu",
+        "7.1-dots-without-name",
+        "7.1-unnamed-button-alone",
+      ]);
+    });
+
+    // What the judge is given of each of them: the criterion with the numbered test, the element that
+    // fails, and the fact that has to be judged.
+    it.each([
+      ["11.13-purpose-missing", /autocomplete="" — does this field collect data ABOUT THE USER/],
+      ["11.13-purpose-unknown-token", /autocomplete="courriel" (is not in the HTML autofill vocabulary|— does this field)/],
+      ["11.13-purpose-wrong-token", /autocomplete="name" — does this field collect data ABOUT THE USER/],
+      ["12.8-positive-tabindex", /tabindex/],
+      ["12.8-insertion-out-of-order", /order/],
+    ])("%s reaches the judge on its element, under its test, with what there is to judge", (id, fact) => {
+      const trap = catalogue.traps.find((t) => t.id === id)!;
+      expect(trap.scopes.length).toBeGreaterThan(0);
+      for (const scope of trap.scopes) {
+        const item = buildAdjudicationWorklist(auditOf(scope), { standard: "rgaa" }).find((i) => i.criteriaId === trap.criterion)!;
+        expect(item.testIds, scope).toContain(trap.test);
+        const said = item.evidence.filter((e) => fact.test(e.note ?? ""));
+        expect(said, `${scope}: ${item.evidence.map((e) => `${e.selector} ${e.note}`).join("\n")}`).not.toEqual([]);
+      }
     });
 
     it("turns red on a false verdict, a wrong classification, a lost piece of evidence and a finding that is gone", async () => {
@@ -534,7 +634,8 @@ describe("RGAA golden grids", () => {
 
     // Every entry of `chain`: does the product do what the catalogue expects, and does the
     // counter-example hold?
-    const CHAIN: Record<string, { right: () => boolean; control: () => boolean }> = {
+    const CHAIN: Record<string, ChainCheck> = {
+      ...RULINGS,
       "truncated-dom": {
         right: () => cut().reasons.some((r) => r.code === "truncated" && r.artefact === "dom.html"),
         control: () => !whole().reasons.some((r) => r.artefact === "dom.html"),

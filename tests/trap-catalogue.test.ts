@@ -92,7 +92,13 @@ const TOPICS = [
   "one component, several occurrences and criteria",
   "second reading of the first verdicts",
   "state never opened",
+  "verdict beyond the pages it was read on",
+  "verdict replayed beside other contents",
+  "opinion against what the engine proved",
+  "evidence the audit did not collect",
 ];
+/** The corrections that moved a verdict before the catalogue was extended to them. */
+const CORRECTIONS = ["#330", "#340", "#341", "#343", "#345", "#351"];
 const issuesOf = (c: Catalogue) => catalogueIssues(reference, c, TESTS, REQUIRED);
 
 describe("the trap catalogue", () => {
@@ -115,7 +121,9 @@ describe("the trap catalogue", () => {
     expect(field("NA")).toContain("b/accueil");
   });
 
-  it("keeps the five stable detections, each with a defect, and a clean counter-example", () => {
+  // Which of these defects the engine reports itself, and which it hands to the judge, is the business
+  // of tests/rgaa-golden.test.ts.
+  it("holds each of the five mandatory criteria by a defect and by a clean counter-example", () => {
     expect(catalogue.mandatory).toEqual(["6.2", "7.1", "10.1", "11.13", "12.8"]);
     for (const id of catalogue.mandatory) {
       const statuses = catalogue.traps.filter((t) => t.criterion === id).map((t) => t.status);
@@ -140,6 +148,25 @@ describe("the trap catalogue", () => {
     expect(await forbid("8.9.7")).toEqual([`${id}: 8.9.7 is not a test of 8.9`]);
     expect(await forbid("8.9.1")).toEqual([`${id}: forbids what it expects`]);
     expect(await changed(id, { counter: "8.6-title-states-the-query" })).toEqual([`${id}: 8.6-title-states-the-query is not a counter-example`]);
+  }, 30_000);
+
+  it("has a case for each error a correction names, or says why none can hold it", async () => {
+    const held = new Set([...catalogue.traps, ...catalogue.chain].map((t) => t.fix?.by));
+    for (const pr of CORRECTIONS) expect(held, pr).toContain(pr);
+    expect(new Set(catalogue.withoutCase.map((e) => e.by)).size).toBeGreaterThan(3);
+    const [first, ...rest] = catalogue.withoutCase;
+    const faults = (change: object) => issuesOf({ ...catalogue, withoutCase: [{ ...first!, ...change }, ...rest] });
+    const at = `without a case, ${first!.by}`;
+    expect(await faults({ why: "Too hard." })).toEqual([`${at}: says which error it was, and why no case holds it`]);
+    expect(await faults({ test: { ...first!.test, name: "nothing of that name" } })).toEqual([
+      `${at}: ${first!.test.file} has no test « nothing of that name »`,
+    ]);
+  }, 30_000);
+
+  it("holds what a case says is absent to its page", async () => {
+    const id = "10.1-no-stylesheet-at-all";
+    const changed = catalogue.traps.map((t) => (t.id === id ? { ...t, absence: { selector: "main" } } : t));
+    expect(await issuesOf({ ...catalogue, traps: changed })).toEqual([`${id}: main is present in cases/page-13`]);
   }, 30_000);
 
   it("names the correction of each error and the test that holds it, or says why there is none", async () => {

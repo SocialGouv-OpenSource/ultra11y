@@ -12,6 +12,7 @@ import {
   isFormField,
   isNameExempt,
   labelDisagreement,
+  labelElementText,
   labelFailure,
   labelledbyResolvesEmpty,
   labelsOf,
@@ -20,7 +21,7 @@ import {
   speakingLabelsOf,
 } from "../name.js";
 import { formOwner } from "../buttons.js";
-import { isValidAutocomplete, CREDENTIAL_FIELDS } from "../autofill.js";
+import { isForeignAutocomplete, isValidAutocomplete, CREDENTIAL_FIELDS } from "../autofill.js";
 
 // The element's WHOLE content is a slot/snippet passthrough — a DIRECT `<slot>` child or
 // a `{@render …}`/`{children}` render-expression text node — so the legend the caller
@@ -654,6 +655,29 @@ const dateFieldsUngrouped: Rule = {
   },
 };
 
+// 1.3.5 and RGAA 11.13.1 are about « une information concernant l'utilisateur », and neither a type nor
+// a name says whose: `type="email" name="email"` may ask for a friend's address. A label that says
+// « votre adresse électronique », and nothing more, does.
+const OWN_DATA = new RegExp(
+  `^(?:${[
+    "(?:votre|mon) (?:e-?mail|mail|courriel|adresse (?:e-?mail|mail|electronique|postale)|(?:numero de )?telephone|prenom|nom(?: de famille)?|code postal)",
+    "(?:votre|ma) date de naissance",
+    "(?:your|my) (?:e-?mail(?: address)?|(?:tele)?phone(?: number)?|(?:first|given|last|family) name|surname|date of birth|postal code|postcode|zip code)",
+  ].join("|")})$`,
+);
+function asksForOwnData(el: El, doc: Doc): boolean {
+  const bare = (name: string) =>
+    name
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      .replace(/\([^)]*\)|[*:]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  const names = [attr(el, "aria-label") ?? "", labelElementText(el, doc)].map(bare).filter(Boolean);
+  return names.length > 0 && names.every((n) => OWN_DATA.test(n));
+}
+
 // WCAG 1.3.5 asks for a token from the HTML autofill vocabulary. A MISSPELLED or invented
 // value ("nope", "user-name", "emailaddress") is worse than none: it reads as compliant,
 // autofills nothing, and no assistive technology can infer the field's purpose from it.
@@ -672,7 +696,8 @@ const autocompleteTokenInvalid: Rule = {
       if (hasAttr(el, "disabled") || attr(el, "aria-disabled") === "true") continue; // a disabled control collects nothing
       if (isNameExempt(el, doc)) continue; // not exposed, or explicitly presentational
       if (isValidAutocomplete(value)) continue;
-      out.push({ criteriaId: "1.3.5", el, msgId: "autocomplete-token-invalid", params: { value: value.trim() } });
+      const proven = isForeignAutocomplete(value) && asksForOwnData(el, doc) && !hasAttr(el, "readonly");
+      out.push({ criteriaId: "1.3.5", el, msgId: "autocomplete-token-invalid", params: { value: value.trim() }, ...(proven ? {} : { doubt: "whose-data" }) });
     }
     return out;
   },

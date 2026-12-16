@@ -1,0 +1,10 @@
+{
+  "name": "suspendre",
+  "startUrl": "page-15.html",
+  "steps": [
+    { "action": "fill", "target": { "css": "#carte" }, "value": "12" },
+    { "action": "press", "key": "Tab" },
+    { "action": "fill", "target": { "css": "#debut" }, "value": "demain" },
+    { "action": "press", "key": "Tab" }
+  ]
+}

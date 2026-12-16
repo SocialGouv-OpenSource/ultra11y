@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "suspendre-01-fill-css-carte",
+  "name": "suspendre — 1. fill css #carte",
+  "url": "http://villeneuve.test/cases/page-15.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T12:13:25.109Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "suspendre",
+    "step": 1,
+    "action": "fill",
+    "keyboard": false
+  }
+}

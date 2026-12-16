@@ -1,0 +1,64 @@
+{
+  "evidence": "sha256:37b182492f5fa683fb3673987474f5021453cd0a68863f3c9d2aaa3cd63a195f",
+  "v": 1,
+  "page": "suspendre-03-fill-css-debut",
+  "url": "http://villeneuve.test/cases/page-15.html",
+  "journey": {
+    "name": "suspendre",
+    "step": 3,
+    "action": "fill",
+    "keyboard": false
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T12:13:32.008Z",
+  "runner": "journey",
+  "artefacts": {
+    "meta.json": {
+      "sha256": "48b0e4d6ab2163b48f68d544ee83eeffa16cdb945b6d3a845ee50f1d333c523c",
+      "bytes": 413
+    },
+    "dom.html": {
+      "sha256": "4987f7ce781f3d61bcf13b84dc5f53cd03f23cd39692cab9dc912b418e39aeb9",
+      "bytes": 1472
+    },
+    "styles.json": {
+      "sha256": "ffc6ce95e9bdf21dadb643017d3a2bacda7577fc4c353e7a7ed357f3367f6b21",
+      "bytes": 40094
+    },
+    "boxes.json": {
+      "sha256": "e8b911963f008e71eab6cea365add6f2ee05929f46563241bd34d9906c9b3cfb",
+      "bytes": 1706
+    },
+    "axtree.json": {
+      "sha256": "3666e8e937930d864aa330ec3ba2ba08aa498a7c0370b336bcc454835e44a00b",
+      "bytes": 2437
+    },
+    "sr.json": {
+      "sha256": "bca87695b8c0775678e8f64fa2067957579a5fec12672cfdd14248f4cb79f482",
+      "bytes": 2384
+    },
+    "media.json": {
+      "sha256": "b8f390e6e52a3aebfd35e2f64415c3b5b385c5011ecd08b6fd94969d4f21ce58",
+      "bytes": 116
+    },
+    "css.json": {
+      "sha256": "e88fff3ffc406242e42eb033400b5677775a0b5f003f9403c1d383e3847dfd2b",
+      "bytes": 3519
+    },
+    "probes.json": {
+      "sha256": "63608513b67e873bca4fc1029ffeb14dae61f1b0a75b21a66e594f5333f9d696",
+      "bytes": 1552
+    },
+    "axe.json": {
+      "sha256": "b4ff5c765e6da519053133391cf182ce3d91daa8fd9e2f190b58af9b821b6ab2",
+      "bytes": 98
+    },
+    "scripts.json": {
+      "sha256": "bdb15c9f8f45d1f74a2aeca6901f3cc4683c6210ffc729183c39438076c415e7",
+      "bytes": 1318
+    }
+  }
+}

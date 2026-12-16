@@ -247,6 +247,16 @@ function documentOf(JSDOM, html) {
   return documents.get(html);
 }
 
+/** Why a proof of absence does not hold: it names nothing, or what it looks for is in one of
+ *  `documents` (selector) or `sources` (pattern), each a [name, content] pair. */
+export function absenceFaults({ selector, pattern }, documents, sources) {
+  if (!selector && !pattern) return ["an absence needs a selector or a pattern"];
+  return [
+    ...(selector ? documents.filter(([, document]) => document.querySelector(selector)).map(([name]) => `${selector} is present in ${name}`) : []),
+    ...(pattern ? sources.filter(([, text]) => new RegExp(pattern).test(text)).map(([name]) => `/${pattern}/ matches ${name}`) : []),
+  ];
+}
+
 /** Check the truth against the official tests (`tests`: criterion id to its test ids) and the
  *  captures: every anchor, every proof of absence, every state, every criterion. */
 export async function truthIssues(ref, tests) {
@@ -272,10 +282,9 @@ export async function truthIssues(ref, tests) {
     }
     const served = walk(join(dir, "site")).filter((f) => f.startsWith(`${t.variant}/`) || f.startsWith("img/"));
     const sources = served.map((f) => [f, readFileSync(join(dir, "site", f), "utf8")]);
-    const checkAbsence = (where, { selector, pattern }, states) => {
-      if (!selector && !pattern) at(where, "an absence needs a selector or a pattern");
-      if (selector) for (const s of states) if (doms[s]?.document.querySelector(selector)) at(where, `${selector} is present in ${s}`);
-      if (pattern) for (const [f, text] of sources) if (new RegExp(pattern).test(text)) at(where, `/${pattern}/ matches ${f}`);
+    const checkAbsence = (where, absence, states) => {
+      const documents = states.flatMap((s) => (doms[s] ? [[s, doms[s].document]] : []));
+      for (const fault of absenceFaults(absence, documents, sources)) at(where, fault);
     };
     const checkCommon = (where, row, criterion) => {
       if (!STATUSES.includes(row.status)) at(where, `unknown status ${row.status}`);
@@ -324,10 +333,19 @@ export async function truthIssues(ref, tests) {
     }
   }
 
-  for (const name of GOLDEN_PAGES) {
-    const { criteria, cases, capture } = goldenPage(ref, name);
+  const golden = GOLDEN_PAGES.map((name) => {
+    const page = goldenPage(ref, name);
+    const copies = { source: readFileSync(join(dir, `${name}.html`), "utf8"), capture: readFileSync(join(page.capture, "dom.html"), "utf8") };
+    return { ...page, documents: Object.entries(copies).map(([copy, html]) => [`the ${copy}`, documentOf(JSDOM, html)]), sources: [["the source", copies.source]] };
+  });
+  for (const { name, criteria, cases, documents, sources } of golden) {
     const at = (where, message) => issues.push(`${name} ${where}: ${message}`);
-    const copies = { source: join(dir, `${name}.html`), capture: join(capture, "dom.html") };
+    const checkSubject = (where, { selector, count }) => {
+      for (const [copy, document] of documents) {
+        const found = document.querySelectorAll(selector).length;
+        if (found !== count) at(where, `${selector} matches ${found} element(s) in ${copy}, expected ${count}`);
+      }
+    };
     const ids = new Set();
     for (const c of cases) {
       if (ids.has(c.id)) at(c.id, "duplicate id");
@@ -335,15 +353,23 @@ export async function truthIssues(ref, tests) {
       for (const t of [c.test, ...(c.alsoTests ?? [])]) if (!tests[c.criterion]?.includes(t)) at(c.id, `${t} is not a test of ${c.criterion} in ${key} ${version}`);
       if (!c.reason?.trim()) at(c.id, "no reason");
       if (c.atLeast !== undefined && !(c.atLeast >= 1 && c.atLeast < c.subject.count)) at(c.id, "atLeast is a part of its elements");
-      for (const [copy, file] of Object.entries(copies)) {
-        const found = documentOf(JSDOM, readFileSync(file, "utf8")).querySelectorAll(c.subject.selector).length;
-        if (found !== c.subject.count) at(c.id, `${c.subject.selector} matches ${found} element(s) in the ${copy}, expected ${c.subject.count}`);
-      }
+      checkSubject(c.id, c.subject);
     }
     for (const [id, row] of Object.entries(criteria)) {
       const own = cases.filter((c) => c.criterion === id);
       if ((row.verdict === "NC") !== own.length > 0) at(id, "an NC names the subjects it bears on, and only an NC does");
       if (own.length && !own.some((c) => c.test === row.test)) at(id, `no subject answers the test ${row.test}`);
+      if ((row.verdict === "C") !== Boolean(row.subject)) at(id, "a C names the subjects it was read on, and only a C does");
+      if (row.verdict === "NA" && !row.absence) at(id, "NA needs a proof of absence");
+      if ((row.verdict === "manual") !== Boolean(row.missing?.trim())) at(id, "`missing` goes with manual, and only with it");
+      if (row.subject) checkSubject(id, row.subject);
+      if (!row.absence) continue;
+      if (!["C", "NA"].includes(row.verdict)) at(id, "only a C or an NA is proven by an absence");
+      for (const fault of absenceFaults(row.absence, documents, sources)) at(id, fault);
+      // What is looked for has to exist somewhere: on the twin, where the criterion fails or applies.
+      const twin = golden.find((g) => g.name !== name);
+      const applies = twin.criteria[id].verdict === "NC" || (row.verdict === "NA" && twin.criteria[id].verdict === "C");
+      if (applies && !absenceFaults(row.absence, twin.documents, twin.sources).length) at(id, `what is said to be absent is not on ${twin.name} either, where the criterion applies`);
     }
   }
 

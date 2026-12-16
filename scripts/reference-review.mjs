@@ -244,7 +244,7 @@ export async function reviewData(ref, { draw = true, warn = () => {} } = {}) {
     const shown = { ...known, ...row };
     const variant = row.ref ? row.ref.split("/")[0] : group;
     const states = (known?.states ?? shown.states ?? []).filter((s) => !row.states || row.states.includes(s));
-    const where = kind === "criterion" ? (row.subject ? [`${group}/${row.subject.state}`] : GOLDEN_PAGES.includes(group) ? [group] : Object.keys(ref.manifest.states).map((s) => `${group}/${s}`)) : (row.scopes ?? states.map((s) => `${variant}/${s}`));
+    const where = kind === "criterion" ? (row.subject?.state ? [`${group}/${row.subject.state}`] : GOLDEN_PAGES.includes(group) ? [group] : Object.keys(ref.manifest.states).map((s) => `${group}/${s}`)) : (row.scopes ?? states.map((s) => `${variant}/${s}`));
 
     const excerpts = [];
     const views = where.map((name) => {

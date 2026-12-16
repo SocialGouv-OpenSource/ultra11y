@@ -57,6 +57,14 @@ export interface ChainTrap extends Correction {
   reason: string;
   counter: string;
 }
+/** An error that was corrected and that no case can hold. */
+export interface UncasedError {
+  /** The pull request that corrected it. */
+  by: string;
+  error: string;
+  why: string;
+  test: { file: string; name: string };
+}
 export interface Catalogue {
   v: 1;
   standard: { key: string; version: string };
@@ -67,6 +75,7 @@ export interface Catalogue {
   mandatory: string[];
   traps: Trap[];
   chain: ChainTrap[];
+  withoutCase: UncasedError[];
 }
 export interface Anchor {
   line: number;

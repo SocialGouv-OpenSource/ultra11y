@@ -6,532 +6,1045 @@
     "1.1": {
       "verdict": "C",
       "test": "1.1.1",
-      "reason": "the team photo and the image button (alt « Lancer la recherche ») carry an alternative"
+      "reason": "the team photo and the image button (alt « Lancer la recherche ») carry an alternative",
+      "subject": {
+        "selector": "figure img, input[type='image'], svg[role='img'], span[role='img']",
+        "count": 4
+      },
+      "absence": {
+        "selector": "img:not([alt]), input[type='image']:not([alt]), svg[role='img']:not([aria-label]), area, object, embed, canvas"
+      }
     },
     "1.2": {
       "verdict": "C",
       "test": "1.2.1",
-      "reason": "the header image sits beside the link text with alt=\"\" and no other alternative attribute"
+      "reason": "the header image sits beside the link text with alt=\"\" and no other alternative attribute",
+      "subject": {
+        "selector": "header a > img[alt='']",
+        "count": 1
+      },
+      "absence": {
+        "selector": "img[alt='']:is([title], [aria-label], [aria-labelledby])"
+      }
     },
     "1.3": {
       "verdict": "C",
       "test": "1.3.1",
-      "reason": "the photo's alternative describes the team, the image button's names its action"
+      "reason": "the photo's alternative describes the team, the image button's names its action. For the reviewer: media/equipe.png is a plain disc on a gradient; the five people and the building its alternative names are not in it.",
+      "subject": {
+        "selector": "figure img[alt], input[type='image'][alt], svg[role='img'][aria-label], span[role='img'][aria-label]",
+        "count": 4
+      }
     },
     "1.4": {
       "verdict": "NA",
       "test": "1.4.1",
-      "reason": "no image is used as a CAPTCHA or test image"
+      "reason": "no image is used as a CAPTCHA or test image",
+      "absence": {
+        "selector": "[id*='captcha' i], [class*='captcha' i], [name*='captcha' i], img[src*='captcha' i], iframe[src*='captcha' i]"
+      }
     },
     "1.5": {
       "verdict": "NA",
       "test": "1.5.1",
-      "reason": "no CAPTCHA on the page"
+      "reason": "no CAPTCHA on the page",
+      "absence": {
+        "selector": "[id*='captcha' i], [class*='captcha' i], [name*='captcha' i], img[src*='captcha' i], iframe[src*='captcha' i]"
+      }
     },
     "1.6": {
       "verdict": "NA",
       "test": "1.6.1",
-      "reason": "no informative image needs a detailed description"
+      "reason": "no informative image needs a detailed description",
+      "absence": {
+        "selector": "[longdesc], img[aria-describedby], svg[aria-describedby], input[type='image'][aria-describedby]"
+      }
     },
     "1.7": {
       "verdict": "NA",
       "test": "1.7.1",
-      "reason": "no image has a detailed description"
+      "reason": "no image has a detailed description",
+      "absence": {
+        "selector": "[longdesc], img[aria-describedby], svg[aria-describedby], input[type='image'][aria-describedby]"
+      }
     },
     "1.8": {
       "verdict": "NA",
       "test": "1.8.1",
-      "reason": "no image of text: media/equipe.png contains no text"
+      "reason": "no image of text: media/equipe.png contains no text",
+      "absence": {
+        "selector": "svg text, img:not([src='media/equipe.png']), input[type='image']:not([src='media/equipe.png']), object, embed, canvas"
+      }
     },
     "1.9": {
       "verdict": "C",
       "test": "1.9.1",
-      "reason": "the photo and its caption are in a <figure role=\"figure\" aria-label> with a <figcaption> of the same text"
+      "reason": "the photo and its caption are in a <figure role=\"figure\" aria-label> with a <figcaption> of the same text",
+      "subject": {
+        "selector": "figure[role='figure'][aria-label='L’équipe d’animation au complet.'] > img + figcaption",
+        "count": 1
+      },
+      "absence": {
+        "selector": "figure:not([role]), figure:not([aria-label]), img[alt]:not([alt='']):not(figure img)"
+      }
     },
     "2.1": {
       "verdict": "C",
       "test": "2.1.1",
-      "reason": "the only <iframe> has a title attribute"
+      "reason": "the only <iframe> has a title attribute",
+      "subject": {
+        "selector": "iframe[title]",
+        "count": 1
+      },
+      "absence": {
+        "selector": "iframe:not([title]), frame"
+      }
     },
     "2.2": {
       "verdict": "C",
       "test": "2.2.1",
-      "reason": "« Carte d'accès à la maison des associations » describes the frame's content"
+      "reason": "« Carte d'accès à la maison des associations » describes the frame's content. For the reviewer: what the frame loads (https://example.com/carte) is not part of the reference, so nothing recorded shows its content.",
+      "subject": {
+        "selector": "iframe[title='Carte d’accès à la maison des associations']",
+        "count": 1
+      }
     },
     "3.1": {
       "verdict": "C",
       "test": "3.1.2",
-      "reason": "required fields say « (obligatoire) » in their label; links are underlined"
+      "reason": "required fields say « (obligatoire) » in their label; links are underlined",
+      "subject": {
+        "selector": "input[required], main p a[href]",
+        "count": 7
+      },
+      "absence": {
+        "pattern": "en (rouge|vert|bleu|gris|couleur)"
+      }
     },
     "3.2": {
       "verdict": "C",
       "test": "3.2.1",
-      "reason": "every text colour pair is above 4.5:1 (#222222/#ffffff, #0050a0/#ffffff, #ffffff/#1e3a8a)"
+      "reason": "every text colour pair is above 4.5:1 (#222222/#ffffff, #0050a0/#ffffff, #ffffff/#1e3a8a)",
+      "subject": {
+        "selector": "body, a[href], .bandeau",
+        "count": 13
+      }
     },
     "3.3": {
       "verdict": "C",
       "test": "3.3.1",
-      "reason": "field borders are #595959 on #ffffff (7:1) and the focus outline #0050a0 (8:1)"
+      "reason": "field borders are #595959 on #ffffff (7:1) and the focus outline #0050a0 (8:1)",
+      "subject": {
+        "selector": ".champ",
+        "count": 7
+      }
     },
     "4.1": {
       "verdict": "C",
       "test": "4.1.3",
-      "reason": "the video has an adjacent « Transcription de la vidéo », the audio an adjacent transcript (4.1.1)"
+      "reason": "the video has an adjacent « Transcription de la vidéo », the audio an adjacent transcript (4.1.1)",
+      "subject": {
+        "selector": "video + details > summary, audio + p",
+        "count": 2
+      }
     },
     "4.2": {
       "verdict": "C",
       "test": "4.2.3",
-      "reason": "both transcripts render the speech and the on-screen text faithfully"
+      "reason": "both transcripts render the speech and the on-screen text faithfully. For the reviewer: the on-screen text was read on the images of the video; the words spoken have to be listened to, nothing recorded holds them.",
+      "subject": {
+        "selector": "video + details > p, audio + p",
+        "count": 2
+      }
     },
     "4.3": {
       "verdict": "C",
       "test": "4.3.2",
-      "reason": "the video carries <track kind=\"captions\">"
+      "reason": "the video carries <track kind=\"captions\">",
+      "subject": {
+        "selector": "video > track[kind='captions']",
+        "count": 1
+      },
+      "absence": {
+        "selector": "video:not(:has(track)), track:not([kind='captions'])"
+      }
     },
     "4.4": {
       "verdict": "C",
       "test": "4.4.1",
-      "reason": "media/presentation.vtt matches the spoken words"
+      "reason": "media/presentation.vtt matches the spoken words. For the reviewer: the words spoken have to be listened to, nothing recorded holds them.",
+      "subject": {
+        "selector": "video > track[kind='captions'][src='media/presentation.vtt']",
+        "count": 1
+      }
     },
     "4.5": {
       "verdict": "NA",
       "test": "4.5.2",
-      "reason": "audio description is not needed: the only visual information (« Clôture : 30 juin ») is also spoken"
+      "reason": "audio description is not needed: the only visual information (« Clôture : 30 juin ») is also spoken",
+      "absence": {
+        "selector": "track[kind='descriptions']",
+        "pattern": "[Aa]udiodescription|[Aa]udio-description"
+      }
     },
     "4.6": {
       "verdict": "NA",
       "test": "4.6.2",
-      "reason": "no audio description exists"
+      "reason": "no audio description exists",
+      "absence": {
+        "selector": "track[kind='descriptions']",
+        "pattern": "[Aa]udiodescription|[Aa]udio-description"
+      }
     },
     "4.7": {
       "verdict": "C",
       "test": "4.7.1",
-      "reason": "the headings « Vidéo : présentation du portail des ateliers » and « Annonce sonore » identify each medium"
+      "reason": "the headings « Vidéo : présentation du portail des ateliers » and « Annonce sonore » identify each medium",
+      "subject": {
+        "selector": "h2:has(+ video), h2:has(+ audio)",
+        "count": 2
+      }
     },
     "4.8": {
       "verdict": "NA",
       "test": "4.8.1",
-      "reason": "no non-temporal media on the page"
+      "reason": "no non-temporal media on the page. For the reviewer: what the frame loads (https://example.com/carte) is not part of the reference, so nothing recorded shows its content.",
+      "absence": {
+        "selector": "object, embed, canvas, applet, svg:not([role='img']):not([aria-hidden='true'])"
+      }
     },
     "4.9": {
       "verdict": "NA",
       "test": "4.9.1",
-      "reason": "no non-temporal media on the page"
+      "reason": "no non-temporal media on the page. For the reviewer: what the frame loads (https://example.com/carte) is not part of the reference, so nothing recorded shows its content.",
+      "absence": {
+        "selector": "object, embed, canvas, applet, svg:not([role='img']):not([aria-hidden='true'])"
+      }
     },
     "4.10": {
       "verdict": "NA",
       "test": "4.10.1",
-      "reason": "no sound starts automatically (no autoplay)"
+      "reason": "no sound starts automatically (no autoplay)",
+      "absence": {
+        "selector": "[autoplay], bgsound, object, embed",
+        "pattern": "\\.play\\(|new Audio|AudioContext"
+      }
     },
     "4.11": {
       "verdict": "C",
       "test": "4.11.1",
-      "reason": "both media use the native controls (play, pause, volume, captions)"
+      "reason": "both media use the native controls (play, pause, volume, captions)",
+      "subject": {
+        "selector": "video[controls], audio[controls]",
+        "count": 2
+      },
+      "absence": {
+        "selector": "video:not([controls]), audio:not([controls])"
+      }
     },
     "4.12": {
       "verdict": "NA",
       "test": "4.12.1",
-      "reason": "no non-temporal media on the page"
+      "reason": "no non-temporal media on the page. For the reviewer: what the frame loads (https://example.com/carte) is not part of the reference, so nothing recorded shows its content.",
+      "absence": {
+        "selector": "object, embed, canvas, applet, svg:not([role='img']):not([aria-hidden='true'])"
+      }
     },
     "4.13": {
       "verdict": "C",
       "test": "4.13.1",
-      "reason": "the native players expose their controls through the platform accessibility API"
+      "reason": "the native players expose their controls through the platform accessibility API",
+      "subject": {
+        "selector": "video[controls], audio[controls]",
+        "count": 2
+      },
+      "absence": {
+        "selector": "object, embed, canvas, applet, svg:not([role='img']):not([aria-hidden='true'])"
+      }
     },
     "5.1": {
       "verdict": "C",
       "test": "5.1.1",
-      "reason": "the complex « Horaires » table is summarised by aria-describedby=\"resume-horaires\""
+      "reason": "the complex « Horaires » table is summarised by aria-describedby=\"resume-horaires\"",
+      "subject": {
+        "selector": "table[aria-describedby='resume-horaires']",
+        "count": 1
+      },
+      "absence": {
+        "selector": "table:has([rowspan], [colspan]):not([aria-describedby])"
+      }
     },
     "5.2": {
       "verdict": "C",
       "test": "5.2.1",
-      "reason": "the summary states what the table gives (start time per workshop and day)"
+      "reason": "the summary states what the table gives (start time per workshop and day)",
+      "subject": {
+        "selector": "#resume-horaires",
+        "count": 1
+      }
     },
     "5.3": {
       "verdict": "C",
       "test": "5.3.1",
-      "reason": "the layout table has role=\"presentation\" and reads in a sensible order once linearised"
+      "reason": "the layout table has role=\"presentation\" and reads in a sensible order once linearised",
+      "subject": {
+        "selector": "table[role='presentation']",
+        "count": 1
+      }
     },
     "5.4": {
       "verdict": "C",
       "test": "5.4.1",
-      "reason": "both data tables have a <caption>"
+      "reason": "both data tables have a <caption>",
+      "subject": {
+        "selector": "table:not([role='presentation']) > caption",
+        "count": 2
+      },
+      "absence": {
+        "selector": "table:not([role='presentation']):not(:has(> caption))"
+      }
     },
     "5.5": {
       "verdict": "C",
       "test": "5.5.1",
-      "reason": "« Tarifs des ateliers » and « Horaires des ateliers par jour » identify the tables"
+      "reason": "« Tarifs des ateliers » and « Horaires des ateliers par jour » identify the tables",
+      "subject": {
+        "selector": "table:not([role='presentation']) > caption",
+        "count": 2
+      }
     },
     "5.6": {
       "verdict": "C",
       "test": "5.6.1",
-      "reason": "every header is a <th>"
+      "reason": "every header is a <th>. For the reviewer: « Base », the one cell of the price table that may head its row, is a <td>.",
+      "subject": {
+        "selector": "table:not([role='presentation']) th",
+        "count": 7
+      }
     },
     "5.7": {
       "verdict": "C",
       "test": "5.7.1",
-      "reason": "simple-table headers carry scope=\"col\"; the complex table associates cells with id/headers (5.7.4)"
+      "reason": "simple-table headers carry scope=\"col\"; the complex table associates cells with id/headers (5.7.4)",
+      "subject": {
+        "selector": "table:not([role='presentation']) th, table:not([role='presentation']) td[headers]",
+        "count": 9
+      },
+      "absence": {
+        "selector": "th:not([scope]):not([id]), [scope]:not([scope='col']):not([scope='row'])"
+      }
     },
     "5.8": {
       "verdict": "C",
       "test": "5.8.1",
-      "reason": "the layout table uses no <th>, <caption>, <thead>, <tfoot> or summary"
+      "reason": "the layout table uses no <th>, <caption>, <thead>, <tfoot> or summary",
+      "subject": {
+        "selector": "table[role='presentation']",
+        "count": 1
+      },
+      "absence": {
+        "selector": "table[role='presentation'] :is(th, caption, thead, tfoot, [scope], [headers], [axis]), table[role='presentation'][summary]"
+      }
     },
     "6.1": {
       "verdict": "C",
       "test": "6.1.1",
-      "reason": "every link text states its destination (« Consulter les informations pratiques… », « Programme… (ODT, 12 Ko) »)"
+      "reason": "every link text states its destination (« Consulter les informations pratiques… », « Programme… (ODT, 12 Ko) »)",
+      "subject": {
+        "selector": "a[href]",
+        "count": 11
+      }
     },
     "6.2": {
       "verdict": "C",
       "test": "6.2.1",
-      "reason": "every link has a text or an alternative between <a> and </a> (the help icon is an <svg role=\"img\" aria-label>)"
+      "reason": "every link has a text or an alternative between <a> and </a> (the help icon is an <svg role=\"img\" aria-label>)",
+      "subject": {
+        "selector": "a[href]",
+        "count": 11
+      },
+      "absence": {
+        "selector": "a[href]:empty"
+      }
     },
     "7.1": {
       "verdict": "C",
       "test": "7.1.1",
-      "reason": "the script-driven buttons are native <button>s with names, and the disclosure exposes aria-expanded"
+      "reason": "the script-driven buttons are native <button>s with names, and the disclosure exposes aria-expanded. For the reviewer: 7.1.2 asks for the restitution by a screen reader, which nothing recorded holds (the mini-site leaves 7.1 undetermined for that reason), and ouvrirDetail() is defined nowhere in the page, so the change of aria-expanded on « Ouvrir le détail » cannot be observed.",
+      "subject": {
+        "selector": "button[onclick], #bouton-aide",
+        "count": 6
+      }
     },
     "7.2": {
       "verdict": "NA",
       "test": "7.2.1",
-      "reason": "no script has an alternative (no <noscript>, no fallback content)"
+      "reason": "no script has an alternative (no <noscript>, no fallback content)",
+      "absence": {
+        "selector": "noscript"
+      }
     },
     "7.3": {
       "verdict": "C",
       "test": "7.3.1",
-      "reason": "every handler sits on a native <button>; the touch swipe has « précédente/suivante » buttons"
+      "reason": "every handler sits on a native <button>; the touch swipe has « précédente/suivante » buttons",
+      "subject": {
+        "selector": "[onclick], #bouton-aide, #carrousel, form[onsubmit]",
+        "count": 8
+      },
+      "absence": {
+        "selector": "[onclick]:not(button), [onmousedown], [onkeydown]"
+      }
     },
     "7.4": {
       "verdict": "C",
       "test": "7.4.1",
-      "reason": "every context change is initiated by an explicit submit button; the deletion asks for confirmation"
+      "reason": "every context change is initiated by an explicit submit button; the deletion asks for confirmation",
+      "subject": {
+        "selector": "form:not([role='search']) > button[type='submit'], input[type='image']",
+        "count": 4
+      },
+      "absence": {
+        "selector": "[onchange], [onload], [onblur], [onfocus]",
+        "pattern": "location|window\\.open"
+      }
     },
     "7.5": {
       "verdict": "C",
       "test": "7.5.1",
-      "reason": "the success message goes into #message role=\"status\", the format error is role=\"alert\" (7.5.2)"
+      "reason": "the success message goes into #message role=\"status\", the format error is role=\"alert\" (7.5.2). For the reviewer: the form is sent by the same press that writes the message, so the page is left at once.",
+      "subject": {
+        "selector": "#message[role='status'], #erreur-naissance[role='alert']",
+        "count": 2
+      }
     },
     "8.1": {
       "verdict": "C",
       "test": "8.1.1",
-      "reason": "<!doctype html> is present, valid and before <html>"
+      "reason": "<!doctype html> is present, valid and before <html>",
+      "subject": {
+        "selector": "html",
+        "count": 1
+      }
     },
     "8.2": {
-      "verdict": "C",
+      "verdict": "manual",
       "test": "8.2.1",
-      "reason": "the markup is valid: ids unique, nesting and attributes conform"
+      "reason": "ids are unique and no obsolete tag or attribute was written, but the generated source was not run through an HTML validator",
+      "missing": "The report of an HTML validator on the generated source, the focusable attribute of the <svg> included."
     },
     "8.3": {
       "verdict": "C",
       "test": "8.3.1",
-      "reason": "<html lang=\"fr\">"
+      "reason": "<html lang=\"fr\">",
+      "subject": {
+        "selector": "html[lang]",
+        "count": 1
+      }
     },
     "8.4": {
       "verdict": "C",
       "test": "8.4.1",
-      "reason": "« fr » is valid and is the language of the content"
+      "reason": "« fr » is valid and is the language of the content",
+      "subject": {
+        "selector": "html[lang='fr']",
+        "count": 1
+      }
     },
     "8.5": {
       "verdict": "C",
       "test": "8.5.1",
-      "reason": "the page has a <title>"
+      "reason": "the page has a <title>",
+      "subject": {
+        "selector": "head > title",
+        "count": 1
+      }
     },
     "8.6": {
       "verdict": "C",
       "test": "8.6.1",
-      "reason": "« Inscription aux ateliers municipaux — Mairie de Villeneuve » identifies the page and the site"
+      "reason": "« Inscription aux ateliers municipaux — Mairie de Villeneuve » identifies the page and the site",
+      "subject": {
+        "selector": "head > title",
+        "count": 1
+      }
     },
     "8.7": {
       "verdict": "C",
       "test": "8.7.1",
-      "reason": "the English sentence carries lang=\"en\", the Arabic one lang=\"ar\""
+      "reason": "the English sentence carries lang=\"en\", the Arabic one lang=\"ar\"",
+      "subject": {
+        "selector": "p[lang='en'], p[lang='ar']",
+        "count": 2
+      }
     },
     "8.8": {
       "verdict": "C",
       "test": "8.8.1",
-      "reason": "« en » and « ar » are valid and pertinent"
+      "reason": "« en » and « ar » are valid and pertinent",
+      "subject": {
+        "selector": "main [lang]",
+        "count": 2
+      }
     },
     "8.9": {
       "verdict": "C",
       "test": "8.9.1",
-      "reason": "no element is used for presentation only"
+      "reason": "no element is used for presentation only",
+      "subject": {
+        "selector": "main",
+        "count": 1
+      },
+      "absence": {
+        "selector": "br, blockquote, dl, i, b, u, p:empty, li:empty, h1:empty, h2:empty, h3:empty, h4, h5, h6"
+      }
     },
     "8.10": {
       "verdict": "C",
       "test": "8.10.1",
-      "reason": "the Arabic text is in an element with dir=\"rtl\""
+      "reason": "the Arabic text is in an element with dir=\"rtl\"",
+      "subject": {
+        "selector": "p[lang='ar'][dir='rtl']",
+        "count": 1
+      },
+      "absence": {
+        "selector": "[lang='ar']:not([dir='rtl'])"
+      }
     },
     "9.1": {
       "verdict": "C",
       "test": "9.1.1",
-      "reason": "h1 > h2 > h3 outline, each heading describes its section"
+      "reason": "h1 > h2 > h3 outline, each heading describes its section",
+      "subject": {
+        "selector": "h1, h2, h3",
+        "count": 8
+      },
+      "absence": {
+        "selector": "h4, h5, h6, [role='heading']"
+      }
     },
     "9.2": {
       "verdict": "C",
       "test": "9.2.1",
-      "reason": "<header>, <nav>, <main> and <footer> structure the page"
+      "reason": "<header>, <nav>, <main> and <footer> structure the page",
+      "subject": {
+        "selector": "body > header, body > header > nav, body > main, body > footer",
+        "count": 4
+      },
+      "absence": {
+        "selector": "main ~ main, body > div"
+      }
     },
     "9.3": {
       "verdict": "C",
       "test": "9.3.1",
-      "reason": "the workshops are a <ul>, the steps an <ol>, the navigation a <ul>"
+      "reason": "the workshops are a <ul>, the steps an <ol>, the navigation a <ul>",
+      "subject": {
+        "selector": "ul, ol",
+        "count": 3
+      }
     },
     "9.4": {
       "verdict": "C",
       "test": "9.4.1",
-      "reason": "the mayor's short quotation is in a <q>"
+      "reason": "the mayor's short quotation is in a <q>",
+      "subject": {
+        "selector": "q",
+        "count": 1
+      },
+      "absence": {
+        "selector": "blockquote"
+      }
     },
     "10.1": {
       "verdict": "C",
       "test": "10.1.1",
-      "reason": "no presentational element, attribute or spacing"
+      "reason": "no presentational element, attribute or spacing",
+      "subject": {
+        "selector": "body",
+        "count": 1
+      },
+      "absence": {
+        "selector": "basefont, big, blink, center, font, marquee, s, strike, tt, [align], [alink], [background], [bgcolor], [border], [cellpadding], [cellspacing], [char], [charoff], [clear], [compact], [color], [frameborder], [hspace], [link], [marginheight], [marginwidth], [text], [valign], [vlink], [vspace], [size], [width]:not(img, object, embed, canvas, svg, svg *), [height]:not(img, object, embed, canvas, svg, svg *)",
+        "pattern": "(?:(?<![^ >])[A-Za-zÀ-ÿ] ){4}"
+      }
     },
     "10.2": {
       "verdict": "C",
       "test": "10.2.1",
-      "reason": "no information is carried by CSS only"
+      "reason": "no information is carried by CSS only",
+      "subject": {
+        "selector": "main",
+        "count": 1
+      },
+      "absence": {
+        "pattern": "content:|url\\("
+      }
     },
     "10.3": {
       "verdict": "C",
       "test": "10.3.1",
-      "reason": "source order is the reading order"
+      "reason": "source order is the reading order",
+      "subject": {
+        "selector": "main",
+        "count": 1
+      },
+      "absence": {
+        "pattern": "[{; ]order:|float:|position:|flex|grid"
+      }
     },
     "10.4": {
       "verdict": "C",
       "test": "10.4.1",
-      "reason": "fluid layout with no fixed heights: text doubles without loss"
+      "reason": "fluid layout with no fixed heights: text doubles without loss",
+      "subject": {
+        "selector": "main",
+        "count": 1
+      },
+      "absence": {
+        "pattern": "user-scalable|maximum-scale|overflow:|line-height:"
+      }
     },
     "10.5": {
       "verdict": "C",
       "test": "10.5.1",
-      "reason": "every colour declaration has its background (body, a, .bandeau, .champ)"
+      "reason": "every colour declaration has its background (body, a, .bandeau, .champ)",
+      "subject": {
+        "selector": "body, a[href], .bandeau, .champ",
+        "count": 20
+      }
     },
     "10.6": {
       "verdict": "C",
       "test": "10.6.1",
-      "reason": "links are underlined"
+      "reason": "links are underlined",
+      "subject": {
+        "selector": "main p a[href]",
+        "count": 4
+      }
     },
     "10.7": {
       "verdict": "C",
       "test": "10.7.1",
-      "reason": "a 3px #0050a0 outline marks focus on links, buttons and fields; main keeps the native one"
+      "reason": "a 3px #0050a0 outline marks focus on links, buttons and fields; main keeps the native one",
+      "subject": {
+        "selector": "a[href], button, input, select, summary, video[controls], audio[controls], iframe, main[tabindex]",
+        "count": 40
+      },
+      "absence": {
+        "pattern": "outline: *(none|0)"
+      }
     },
     "10.8": {
       "verdict": "C",
       "test": "10.8.1",
-      "reason": "hidden content (#detail, the help bubble, decorative svg) is meant to be hidden until revealed"
+      "reason": "hidden content (#detail, the help bubble, decorative svg) is meant to be hidden until revealed. For the reviewer: ouvrirDetail() is defined nowhere in the page, so the press of « Ouvrir le détail » cannot be seen to reveal #detail.",
+      "subject": {
+        "selector": "#detail[hidden], #infobulle-aide",
+        "count": 2
+      }
     },
     "10.9": {
       "verdict": "C",
       "test": "10.9.1",
-      "reason": "instructions name the form rather than its position"
+      "reason": "instructions name the form rather than its position",
+      "subject": {
+        "selector": "p:has(> a[href='/infos'])",
+        "count": 1
+      },
+      "absence": {
+        "pattern": "à (droite|gauche)|(ronde?|carrée?)s?\\b"
+      }
     },
     "10.10": {
       "verdict": "C",
       "test": "10.10.1",
-      "reason": "same instruction, implemented by naming the target"
+      "reason": "same instruction, implemented by naming the target",
+      "subject": {
+        "selector": "p:has(> a[href='/infos'])",
+        "count": 1
+      }
     },
     "10.11": {
       "verdict": "C",
       "test": "10.11.1",
-      "reason": "max-width 60rem, fluid images: no horizontal scroll at 320px"
+      "reason": "max-width 60rem, fluid images: no horizontal scroll at 320px",
+      "subject": {
+        "selector": "main",
+        "count": 1
+      },
+      "absence": {
+        "selector": "[style]",
+        "pattern": "white-space|min-width|[^-]width: *\\d+px"
+      }
     },
     "10.12": {
       "verdict": "C",
       "test": "10.12.1",
-      "reason": "no !important spacing, no fixed heights: user spacing applies without loss"
+      "reason": "no !important spacing, no fixed heights: user spacing applies without loss",
+      "subject": {
+        "selector": "main",
+        "count": 1
+      },
+      "absence": {
+        "pattern": "!important|overflow:"
+      }
     },
     "10.13": {
       "verdict": "NA",
       "test": "10.13.1",
-      "reason": "no content appears on hover or focus: the help bubble appears on button activation only"
+      "reason": "no content appears on hover or focus: the help bubble appears on button activation only",
+      "absence": {
+        "pattern": ":hover|mouseenter|mouseover|onfocus|[\"']focus(in)?[\"']"
+      }
     },
     "10.14": {
       "verdict": "NA",
       "test": "10.14.1",
-      "reason": "no additional content appears through CSS only"
+      "reason": "no additional content appears through CSS only",
+      "absence": {
+        "pattern": ":hover|mouseenter|mouseover|onfocus|[\"']focus(in)?[\"']"
+      }
     },
     "11.1": {
       "verdict": "C",
       "test": "11.1.1",
-      "reason": "every field has a <label for>"
+      "reason": "every field has a <label for>",
+      "subject": {
+        "selector": "input:not([type='image']), select",
+        "count": 14
+      }
     },
     "11.2": {
       "verdict": "C",
       "test": "11.2.1",
-      "reason": "every label states the field's function"
+      "reason": "every label states the field's function",
+      "subject": {
+        "selector": "label[for]",
+        "count": 14
+      }
     },
     "11.3": {
       "verdict": "C",
       "test": "11.3.1",
-      "reason": "both e-mail fields are labelled « Adresse électronique (obligatoire) »"
+      "reason": "both e-mail fields are labelled « Adresse électronique (obligatoire) »",
+      "subject": {
+        "selector": "label[for='email'], label[for='mail-lettre']",
+        "count": 2
+      }
     },
     "11.4": {
       "verdict": "C",
       "test": "11.4.1",
-      "reason": "each label sits immediately before (left of) its field, after it for radios and checkboxes"
+      "reason": "each label sits immediately before (left of) its field, after it for radios and checkboxes",
+      "subject": {
+        "selector": "label[for]",
+        "count": 14
+      }
     },
     "11.5": {
       "verdict": "C",
       "test": "11.5.1",
-      "reason": "radios and checkboxes are grouped in <fieldset>s"
+      "reason": "radios and checkboxes are grouped in <fieldset>s",
+      "subject": {
+        "selector": "fieldset > input[type='radio'], fieldset > input[type='checkbox']",
+        "count": 4
+      }
     },
     "11.6": {
       "verdict": "C",
       "test": "11.6.1",
-      "reason": "each <fieldset> has a <legend>"
+      "reason": "each <fieldset> has a <legend>",
+      "subject": {
+        "selector": "fieldset > legend",
+        "count": 2
+      },
+      "absence": {
+        "selector": "fieldset:not(:has(> legend))"
+      }
     },
     "11.7": {
       "verdict": "C",
       "test": "11.7.1",
-      "reason": "« Civilité » and « Ateliers choisis » describe their groups"
+      "reason": "« Civilité » and « Ateliers choisis » describe their groups",
+      "subject": {
+        "selector": "fieldset > legend",
+        "count": 2
+      }
     },
     "11.8": {
       "verdict": "C",
       "test": "11.8.2",
-      "reason": "both <optgroup>s carry a pertinent label"
+      "reason": "both <optgroup>s carry a pertinent label",
+      "subject": {
+        "selector": "optgroup[label]",
+        "count": 2
+      },
+      "absence": {
+        "selector": "optgroup:not([label])"
+      }
     },
     "11.9": {
       "verdict": "C",
       "test": "11.9.1",
-      "reason": "« Valider l'inscription », « S'abonner à la lettre d'information », « Supprimer mon compte », « Lancer la recherche »"
+      "reason": "« Valider l'inscription », « S'abonner à la lettre d'information », « Supprimer mon compte », « Lancer la recherche »",
+      "subject": {
+        "selector": "button[type='submit'], input[type='image']",
+        "count": 4
+      }
     },
     "11.10": {
       "verdict": "C",
       "test": "11.10.2",
-      "reason": "required fields say « (obligatoire) » in their label and carry required; the date format is in its label"
+      "reason": "required fields say « (obligatoire) » in their label and carry required; the date format is in its label",
+      "subject": {
+        "selector": "input[required], #naissance[aria-invalid='true'][aria-describedby='erreur-naissance']",
+        "count": 4
+      }
     },
     "11.11": {
       "verdict": "C",
       "test": "11.11.1",
-      "reason": "the date error gives the format and an example"
+      "reason": "the date error gives the format and an example",
+      "subject": {
+        "selector": "#erreur-naissance",
+        "count": 1
+      }
     },
     "11.12": {
       "verdict": "C",
       "test": "11.12.2",
-      "reason": "deleting the account asks for explicit confirmation"
+      "reason": "deleting the account asks for explicit confirmation. For the reviewer: whether the registration also falls under 11.12.1 is open, and nothing on the page lets the user change or cancel it (the mini-site leaves 11.12 undetermined for that reason).",
+      "subject": {
+        "selector": "form[action='/compte/supprimer'][onsubmit*='confirm']",
+        "count": 1
+      }
     },
     "11.13": {
       "verdict": "C",
       "test": "11.13.1",
-      "reason": "fields about the user carry valid autocomplete tokens"
+      "reason": "fields about the user carry valid autocomplete tokens",
+      "subject": {
+        "selector": "input[autocomplete]",
+        "count": 6
+      },
+      "absence": {
+        "selector": "input[type='email']:not([autocomplete]), input[type='tel']:not([autocomplete])"
+      }
     },
     "12.1": {
       "verdict": "manual",
       "test": "12.1.1",
-      "reason": "a question about the set of pages; one page cannot settle it"
+      "reason": "a question about the set of pages; one page cannot settle it",
+      "missing": "The other pages of the set: a navigation menu with a site map or a search engine on each."
     },
     "12.2": {
       "verdict": "manual",
       "test": "12.2.1",
-      "reason": "a question about the set of pages; one page cannot settle it"
+      "reason": "a question about the set of pages; one page cannot settle it",
+      "missing": "The other pages of the set: the place and the order of the navigation on each."
     },
     "12.3": {
       "verdict": "manual",
       "test": "12.3.1",
-      "reason": "the site map page is not in this scope"
+      "reason": "the site map page is not in this scope",
+      "missing": "The page « Plan du site », the pages it lists and those it should list."
     },
     "12.4": {
       "verdict": "manual",
       "test": "12.4.1",
-      "reason": "a question about the set of pages; one page cannot settle it"
+      "reason": "a question about the set of pages; one page cannot settle it",
+      "missing": "The other pages of the set: the link to the site map, its place and its order on each."
     },
     "12.5": {
       "verdict": "manual",
       "test": "12.5.1",
-      "reason": "a question about the set of pages; one page cannot settle it"
+      "reason": "a question about the set of pages; one page cannot settle it",
+      "missing": "The other pages of the set: the search engine, its place and its order on each."
     },
     "12.6": {
       "verdict": "C",
       "test": "12.6.1",
-      "reason": "header, navigation, main, footer and search have their landmarks"
+      "reason": "header, navigation, main, footer and search have their landmarks",
+      "subject": {
+        "selector": "body > header, header > nav, header > form[role='search'], body > main, body > footer",
+        "count": 5
+      }
     },
     "12.7": {
       "verdict": "C",
       "test": "12.7.1",
-      "reason": "« Aller au contenu principal » is the first link and targets #contenu"
+      "reason": "« Aller au contenu principal » is the first link and targets #contenu",
+      "subject": {
+        "selector": "body > a[href='#contenu']:first-child",
+        "count": 1
+      }
     },
     "12.8": {
       "verdict": "C",
       "test": "12.8.1",
-      "reason": "source order is the tab order; only tabindex=\"-1\" on the skip target"
+      "reason": "source order is the tab order; only tabindex=\"-1\" on the skip target",
+      "subject": {
+        "selector": "main[tabindex='-1']",
+        "count": 1
+      },
+      "absence": {
+        "selector": "[tabindex]:not([tabindex='-1'])",
+        "pattern": "appendChild|insertBefore|innerHTML|insertAdjacent"
+      }
     },
     "12.9": {
       "verdict": "C",
       "test": "12.9.1",
-      "reason": "no handler holds keyboard focus"
+      "reason": "no handler holds keyboard focus",
+      "subject": {
+        "selector": "a[href], button, input, select, summary, video[controls], audio[controls], iframe",
+        "count": 39
+      },
+      "absence": {
+        "pattern": "preventDefault|\\.focus\\(|\\.blur\\("
+      }
     },
     "12.10": {
       "verdict": "C",
       "test": "12.10.1",
-      "reason": "the « s » shortcut can be switched off by a checkbox"
+      "reason": "the « s » shortcut can be switched off by a checkbox. For the reviewer: afficherAide() is defined nowhere in the page, so the shortcut does nothing that could be observed.",
+      "subject": {
+        "selector": "#raccourcis",
+        "count": 1
+      },
+      "absence": {
+        "selector": "[accesskey]",
+        "pattern": "if \\(event\\.key === \"\\w\"\\)"
+      }
     },
     "12.11": {
       "verdict": "C",
       "test": "12.11.1",
-      "reason": "the help bubble is revealed by a focusable button"
+      "reason": "the help bubble is revealed by a focusable button",
+      "subject": {
+        "selector": "#bouton-aide, #infobulle-aide",
+        "count": 2
+      }
     },
     "13.1": {
       "verdict": "NA",
       "test": "13.1.1",
-      "reason": "no time limit, refresh or redirect"
+      "reason": "no time limit, refresh or redirect",
+      "absence": {
+        "selector": "meta[http-equiv='refresh'], object, embed, applet",
+        "pattern": "setTimeout|setInterval|location"
+      }
     },
     "13.2": {
       "verdict": "C",
       "test": "13.2.1",
-      "reason": "the only new window opens on a user click, announced « (nouvelle fenêtre) »"
+      "reason": "the only new window opens on a user click, announced « (nouvelle fenêtre) »",
+      "subject": {
+        "selector": "a[target='_blank']",
+        "count": 1
+      },
+      "absence": {
+        "selector": "[onload]",
+        "pattern": "window\\.open"
+      }
     },
     "13.3": {
       "verdict": "C",
       "test": "13.3.1",
-      "reason": "the ODT programme has an accessible HTML version linked beside it"
+      "reason": "the ODT programme has an accessible HTML version linked beside it. For the reviewer: the page /programme is not part of the reference, so its accessibility is taken from the text of the link.",
+      "subject": {
+        "selector": "a[href='media/programme.odt'], a[href='/programme']",
+        "count": 2
+      }
     },
     "13.4": {
       "verdict": "C",
       "test": "13.4.1",
-      "reason": "the HTML version carries the same programme"
+      "reason": "the HTML version carries the same programme. For the reviewer: neither /programme nor media/programme.odt is part of the reference, so nothing recorded shows that they say the same.",
+      "subject": {
+        "selector": "a[href='/programme']",
+        "count": 1
+      }
     },
     "13.5": {
       "verdict": "C",
       "test": "13.5.1",
-      "reason": "the ASCII-art shrug carries a title"
+      "reason": "the ASCII-art shrug carries a title",
+      "subject": {
+        "selector": "span[role='img'][title]",
+        "count": 1
+      }
     },
     "13.6": {
       "verdict": "C",
       "test": "13.6.1",
-      "reason": "« haussement d'épaules amusé » is a pertinent alternative"
+      "reason": "« haussement d'épaules amusé » is a pertinent alternative",
+      "subject": {
+        "selector": "span[role='img'][title='haussement d’épaules amusé']",
+        "count": 1
+      }
     },
     "13.7": {
       "verdict": "NA",
       "test": "13.7.1",
-      "reason": "nothing flashes"
+      "reason": "nothing flashes",
+      "absence": {
+        "selector": "marquee, blink, canvas, img[src$='.gif'], [autoplay], animate, animateTransform",
+        "pattern": "@keyframes|animation:|setInterval|requestAnimationFrame"
+      }
     },
     "13.8": {
       "verdict": "NA",
       "test": "13.8.1",
-      "reason": "no moving or blinking content"
+      "reason": "no moving or blinking content",
+      "absence": {
+        "selector": "marquee, blink, canvas, img[src$='.gif'], [autoplay], animate, animateTransform",
+        "pattern": "@keyframes|animation:|setInterval|requestAnimationFrame"
+      }
     },
     "13.9": {
       "verdict": "C",
       "test": "13.9.1",
-      "reason": "no orientation lock, no orientation-dependent hiding"
+      "reason": "no orientation lock, no orientation-dependent hiding",
+      "subject": {
+        "selector": "main",
+        "count": 1
+      },
+      "absence": {
+        "pattern": "orientation"
+      }
     },
     "13.10": {
       "verdict": "C",
       "test": "13.10.2",
-      "reason": "the swipe has single-pointer « précédente/suivante » buttons"
+      "reason": "the swipe has single-pointer « précédente/suivante » buttons. For the reviewer: diapositivePrecedente() and diapositiveSuivante() are defined nowhere in the page, so nothing shows that the buttons do what the swipe does.",
+      "subject": {
+        "selector": "#carrousel > button",
+        "count": 2
+      }
     },
     "13.11": {
       "verdict": "C",
       "test": "13.11.1",
-      "reason": "every pointer action fires on click (release)"
+      "reason": "every pointer action fires on click (release)",
+      "subject": {
+        "selector": "button, input[type='image']",
+        "count": 10
+      },
+      "absence": {
+        "selector": "[onmousedown], [onpointerdown], [ontouchstart]",
+        "pattern": "[\"'](mousedown|pointerdown|touchstart)[\"']"
+      }
     },
     "13.12": {
       "verdict": "C",
       "test": "13.12.1",
-      "reason": "the shake-to-undo has an « Annuler la dernière action » button and can be switched off (13.12.3)"
+      "reason": "the shake-to-undo has an « Annuler la dernière action » button and can be switched off (13.12.3). For the reviewer: annulerDerniereAction() is defined nowhere in the page, so nothing shows that the button does what the shake does.",
+      "subject": {
+        "selector": "#mouvement, button[onclick='annulerDerniereAction()']",
+        "count": 2
+      }
     }
   }
 }
