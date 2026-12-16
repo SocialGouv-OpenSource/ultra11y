@@ -1,0 +1,10 @@
+{
+  "name": "chiffres",
+  "startUrl": "page-8.html",
+  "steps": [
+    { "action": "click", "target": { "css": "#suivant" } },
+    { "action": "click", "target": { "css": "#effacer" } },
+    { "action": "click", "target": { "css": "#aide" } },
+    { "action": "click", "target": { "css": "#t1" } }
+  ]
+}

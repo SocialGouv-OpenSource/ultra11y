@@ -1,0 +1,5 @@
+{
+  "name": "lecture",
+  "startUrl": "page-7.html",
+  "steps": [{ "action": "click", "target": { "css": "#mode" } }]
+}

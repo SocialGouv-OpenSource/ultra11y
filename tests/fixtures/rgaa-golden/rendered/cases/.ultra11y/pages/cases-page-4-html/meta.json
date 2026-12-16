@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "id": "cases-page-4-html",
+  "name": "Atelier du 12 avril — Bibliothèque des Ormes",
+  "url": "http://villeneuve.test/cases/page-4.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T07:45:28.364Z",
+  "runner": "scan",
+  "doctype": "<!DOCTYPE html>",
+  "notes": "source sha256 a2a00bc0bf6d05f0a3517a6339e29da0d64617d8d1c2959e95f67a7a02d294bc"
+}

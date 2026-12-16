@@ -4,6 +4,8 @@ export interface ForbiddenVerdict {
   criterion: string;
   status: "C" | "NC" | "NA";
   why: string;
+  /** The one test ruled out, when the verdict is the one expected under another test. */
+  test?: string;
   /** Where the mistake would land, when it is not on the subject itself. */
   selector?: string;
 }
@@ -17,7 +19,7 @@ export interface Trap {
   /** The case of the mini-site it indexes, as `<variant>/<id>`. */
   ref?: string;
   states?: string[];
-  /** Captures it is asserted on: `<variant>/<state>` or `cases/<page>`. */
+  /** Captures it is asserted on: `<variant>/<state>`, `cases/<page>` or a state of CASE_STATES. */
   scopes: string[];
   subject?: { selector: string; count: number };
   /** How many of the subjects carry the defect, when not all of them do. */
@@ -113,6 +115,11 @@ interface WorklistItem {
   evidence: { line: number; selector: string; snippet: string; note?: string; alsoAt?: string[] }[];
   signals?: { line: number; selector?: string; snippet?: string }[];
 }
+/** The states of `cases/` a journey reaches, and their captures. */
+export const CASE_STATES: Record<string, string>;
+/** What is recorded of `cases/`, by the audit that reads it. */
+export const CASE_UNITS: Record<"cases" | "cases-2", string[]>;
+/** The ones captured as they load. */
 export const CASE_PAGES: string[];
 export const RIGHT: ReadonlySet<Outcome>;
 export function scopeDir(ref: Reference, scope: string): string;

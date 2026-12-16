@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "chiffres-04-click-css-t1",
+  "name": "chiffres — 4. click css #t1",
+  "url": "http://villeneuve.test/cases/page-8.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T08:07:11.795Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "chiffres",
+    "step": 4,
+    "action": "click",
+    "keyboard": false
+  }
+}

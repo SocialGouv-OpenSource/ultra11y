@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "lecture-01-click-css-mode",
+  "name": "lecture — 1. click css #mode",
+  "url": "http://villeneuve.test/cases/page-7.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T08:07:19.536Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "lecture",
+    "step": 1,
+    "action": "click",
+    "keyboard": false
+  }
+}

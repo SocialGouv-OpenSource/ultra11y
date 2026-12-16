@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Le potager en carrés — Bibliothèque des Ormes</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="ormes.css">
+  </head>
+  <body>
+    <header>
+      <p>Bibliothèque des Ormes</p>
+      <nav id="menu" aria-label="Menu principal">
+        <ul>
+          <li><a href="page-1.html">Accueil</a></li>
+          <li><a href="page-4.html">Agenda</a></li>
+        </ul>
+      </nav>
+    </header>
+    <main>
+      <h1>Le potager en carrés</h1>
+      <div id="outils">
+        <button type="button" id="tirage" onclick="window.print()"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 2h12v5h2v8h-3v3H5v-3H2V7h2z" fill="#222222"/></svg></button>
+        <button type="button" id="partage" onclick="document.getElementById('adresse').hidden = false"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M2 9h10V5l6 5-6 5v-4H2z" fill="#222222"/></svg></button>
+      </div>
+      <p id="adresse" hidden>Adresse de la notice : page 5 du catalogue.</p>
+      <p>Un guide pour cultiver des légumes sur quelques mètres carrés, 128 pages.</p>
+      <p><button type="button" id="notice" onclick="window.print()">Imprimer la notice</button></p>
+      <h2>Emprunter</h2>
+      <form action="page-5.html">
+        <p><label for="carte">Numéro de carte</label> <input type="text" id="carte" name="carte"></p>
+        <p><button type="submit" id="reserver" aria-haspopup="false"><img src="../site/img/logo.svg" alt="Réserver ce document" width="24" height="24"></button></p>
+      </form>
+      <p><button type="button" id="lire">Lire le règlement des prêts</button></p>
+      <dialog id="reglement" aria-labelledby="reglement-titre">
+        <h2 id="reglement-titre">Règlement des prêts</h2>
+        <p id="delai">Les documents se gardent trois semaines.</p>
+        <p><button type="button" id="fermer">Fermer</button></p>
+      </dialog>
+      <h2>Chercher dans le catalogue</h2>
+      <form action="page-1.html" role="search">
+        <p><label for="mots">Titre, auteur ou sujet</label> <input type="search" id="mots" name="q">
+        <button type="submit" id="lancer" aria-haspopup="false"><img src="../site/img/bouclier.svg" alt="" width="24" height="24"></button></p>
+      </form>
+      <h2>Autour du livre</h2>
+      <ul>
+        <li><a id="rencontres" href="page-4.html" aria-label="Agenda">Agenda<span class="hors-ecran"> des rencontres</span></a></li>
+        <li><a id="ateliers" href="page-4.html?type=atelier" aria-label="Programme de la saison">Ateliers de jardinage</a></li>
+      </ul>
+    </main>
+    <footer>
+      <ul>
+        <li><a id="retour" href="page-1.html" title="Accueil de la bibliothèque">Accueil</a></li>
+      </ul>
+      <p>12, allée des Ormes, 45210 Valombre</p>
+    </footer>
+    <script src="ormes.js"></script>
+  </body>
+</html>

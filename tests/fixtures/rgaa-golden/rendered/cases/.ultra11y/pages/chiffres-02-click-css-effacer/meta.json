@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "chiffres-02-click-css-effacer",
+  "name": "chiffres — 2. click css #effacer",
+  "url": "http://villeneuve.test/cases/page-8.html",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T08:07:03.716Z",
+  "runner": "journey",
+  "doctype": "<!DOCTYPE html>",
+  "journey": {
+    "name": "chiffres",
+    "step": 2,
+    "action": "click",
+    "keyboard": false
+  }
+}

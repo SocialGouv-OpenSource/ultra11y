@@ -1,0 +1,183 @@
+{
+  "v": 1,
+  "journeys": [
+    {
+      "name": "chiffres",
+      "file": ".ultra11y/journeys/chiffres.json",
+      "keyboard": false,
+      "status": "done",
+      "steps": [
+        {
+          "n": 0,
+          "action": "goto",
+          "label": "goto page-8.html",
+          "status": "done",
+          "page": "chiffres-00-start"
+        },
+        {
+          "n": 1,
+          "action": "click",
+          "label": "click css #suivant",
+          "status": "done",
+          "page": "chiffres-01-click-css-suivant",
+          "contexts": [
+            {
+              "journey": "chiffres",
+              "step": 1,
+              "action": "activation",
+              "by": "click css #suivant",
+              "selector": "button#suivant",
+              "name": "button \"Titre suivant\"",
+              "before": {
+                "url": "http://villeneuve.test/cases/page-8.html",
+                "title": "Le fonds en chiffres — Bibliothèque des Ormes",
+                "focus": "<body>"
+              },
+              "after": {
+                "url": "http://villeneuve.test/cases/page-8.html",
+                "title": "Le fonds en chiffres — Bibliothèque des Ormes",
+                "focus": "button \"Titre suivant\""
+              },
+              "content": "p#titre",
+              "with": "pointer",
+              "messages": [
+                {
+                  "selector": "p#titre",
+                  "text": "Histoire des jardins ouvriers",
+                  "at": 27,
+                  "exposed": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "n": 2,
+          "action": "click",
+          "label": "click css #effacer",
+          "status": "done",
+          "page": "chiffres-02-click-css-effacer",
+          "contexts": [
+            {
+              "journey": "chiffres",
+              "step": 2,
+              "action": "activation",
+              "by": "click css #effacer",
+              "selector": "button#effacer",
+              "name": "button \"Effacer\"",
+              "before": {
+                "url": "http://villeneuve.test/cases/page-8.html",
+                "title": "Le fonds en chiffres — Bibliothèque des Ormes",
+                "focus": "button \"Titre suivant\""
+              },
+              "after": {
+                "url": "http://villeneuve.test/cases/page-8.html",
+                "title": "Le fonds en chiffres — Bibliothèque des Ormes",
+                "focus": "button \"Effacer\""
+              },
+              "with": "pointer",
+              "form": {
+                "selector": "form#suivi",
+                "fields": [
+                  {
+                    "selector": "input#nom",
+                    "name": "Nom (obligatoire)",
+                    "kind": "text",
+                    "required": "attribute",
+                    "empty": true,
+                    "breaks": "valueMissing"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "n": 3,
+          "action": "click",
+          "label": "click css #aide",
+          "status": "done",
+          "page": "chiffres-03-click-css-aide",
+          "contexts": [
+            {
+              "journey": "chiffres",
+              "step": 3,
+              "action": "activation",
+              "by": "click css #aide",
+              "selector": "button#aide",
+              "name": "button \"À quoi sert ce formulaire ?\"",
+              "before": {
+                "url": "http://villeneuve.test/cases/page-8.html",
+                "title": "Le fonds en chiffres — Bibliothèque des Ormes",
+                "focus": "button \"Effacer\""
+              },
+              "after": {
+                "url": "http://villeneuve.test/cases/page-8.html",
+                "title": "Le fonds en chiffres — Bibliothèque des Ormes",
+                "focus": "button \"À quoi sert ce formulaire ?\""
+              },
+              "content": "p#usage",
+              "with": "pointer",
+              "messages": [
+                {
+                  "selector": "p#usage",
+                  "text": "La bibliothèque vous écrit quand un document revient en rayon.",
+                  "at": 22,
+                  "exposed": true
+                }
+              ],
+              "form": {
+                "selector": "form#suivi",
+                "fields": [
+                  {
+                    "selector": "input#nom",
+                    "name": "Nom (obligatoire)",
+                    "kind": "text",
+                    "required": "attribute",
+                    "empty": true,
+                    "breaks": "valueMissing"
+                  }
+                ],
+                "errors": [
+                  {
+                    "selector": "p#usage",
+                    "text": "La bibliothèque vous écrit quand un document revient en rayon."
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "n": 4,
+          "action": "click",
+          "label": "click css #t1",
+          "status": "done",
+          "page": "chiffres-04-click-css-t1"
+        }
+      ]
+    },
+    {
+      "name": "lecture",
+      "file": ".ultra11y/journeys/lecture.json",
+      "keyboard": false,
+      "status": "done",
+      "steps": [
+        {
+          "n": 0,
+          "action": "goto",
+          "label": "goto page-7.html",
+          "status": "done",
+          "page": "lecture-00-start"
+        },
+        {
+          "n": 1,
+          "action": "click",
+          "label": "click css #mode",
+          "status": "done",
+          "page": "lecture-01-click-css-mode"
+        }
+      ]
+    }
+  ]
+}

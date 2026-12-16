@@ -1,0 +1,64 @@
+{
+  "evidence": "sha256:714a292790c0b37363a5c577003c23f41884405a61cc8b89216d214902b90d0d",
+  "v": 1,
+  "page": "chiffres-03-click-css-aide",
+  "url": "http://villeneuve.test/cases/page-8.html",
+  "journey": {
+    "name": "chiffres",
+    "step": 3,
+    "action": "click",
+    "keyboard": false
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "capturedAt": "2026-12-16T08:07:07.897Z",
+  "runner": "journey",
+  "artefacts": {
+    "meta.json": {
+      "sha256": "f46a44f407e21c1f74b7398183c90c6f0dc528e477c156f57215f57fbcc0c2ee",
+      "bytes": 410
+    },
+    "dom.html": {
+      "sha256": "8369547788d0b62fa702ef9aaf5a5eaff0fe8ee3eda5fa31b91290b5f3a68b2f",
+      "bytes": 2260
+    },
+    "styles.json": {
+      "sha256": "da122c4d9429f87c00a9d71b3ed1cc243f85810e4e84b79091bac6bab925a610",
+      "bytes": 54783
+    },
+    "boxes.json": {
+      "sha256": "c1d878178f480f831a86cd5aea4a65e0b1242e3ef9c844c90ad4df0351770025",
+      "bytes": 2298
+    },
+    "axtree.json": {
+      "sha256": "5cd791db981eb68992573e06b3bd3225887c398b285f41f57e11c01747145866",
+      "bytes": 3441
+    },
+    "sr.json": {
+      "sha256": "be963f48ad783ee65acb0c3ff7f7f277028d6a5384d64ed5e1e50ab64a8efb23",
+      "bytes": 3297
+    },
+    "media.json": {
+      "sha256": "b8f390e6e52a3aebfd35e2f64415c3b5b385c5011ecd08b6fd94969d4f21ce58",
+      "bytes": 116
+    },
+    "css.json": {
+      "sha256": "dac932402c1a4c4cefe4e7c20eebfe315d519fa4e25edea1c4da6e4a48353e2f",
+      "bytes": 5191
+    },
+    "probes.json": {
+      "sha256": "62c1466a297dc7dbce9b94e90b652710a06cd258c93cf2fe8c0de86e3862e90f",
+      "bytes": 1966
+    },
+    "axe.json": {
+      "sha256": "b4ff5c765e6da519053133391cf182ce3d91daa8fd9e2f190b58af9b821b6ab2",
+      "bytes": 98
+    },
+    "scripts.json": {
+      "sha256": "9454e677903b6683cdf444b704b1bf9028d63b5748b200e18a359a8de39408e4",
+      "bytes": 1600
+    }
+  }
+}

@@ -153,6 +153,10 @@ const KNOWN_GAPS = new Map<string, string>([
     "trap 11.9-submit-with-vague-name defect-missed",
     "#249: the mismatch with the visible text closes the criterion, and the vague name itself is never raised",
   ],
+  [
+    "chain conformity-of-dialog-never-opened",
+    "#264: the coverage knows that the text of the closed dialog waits for its state, and the gate of a judged C does not ask it",
+  ],
 ]);
 
 /** The defects of the trap catalogue that the engine does not decide and hands over with their
@@ -167,6 +171,7 @@ const HANDED_OVER = [
   "4.13-points-without-name-or-state",
   "4.8-chart-without-alternative",
   "6.1-read-more-without-context",
+  "6.1-title-that-says-another-thing",
   "7.4-page-changes-on-choice",
   "7.5-consent-message-silent",
   "7.5-results-message-silent",
@@ -176,6 +181,7 @@ const HANDED_OVER = [
   "9.1-heading-that-names-nothing",
   "9.1-title-not-marked-up",
   "10.4-text-cut-at-200-percent",
+  "10.4-text-cut-under-a-small-root",
   "10.6-link-by-colour-only",
   "10.8-visible-text-hidden-from-at",
   "10.11-dialog-cut-at-320px",
@@ -317,14 +323,20 @@ describe("RGAA golden grids", () => {
     const pack = loadPack("rgaa");
     const rgaa = (audit: AuditResult) => derivePackResults(audit, "rgaa");
     const auditOf = (scope: string) => runAudit({ inputs: [scopeDir(reference, scope)] });
-    const adjudicate = (scope: string, verdict: Partial<AdjudicationItem>) => {
+    const adjudicate = (
+      scope: string,
+      verdict: Partial<AdjudicationItem> | ((item: AdjudicationItem) => Partial<AdjudicationItem>),
+      criterion = "12.11",
+      cwd?: string,
+    ) => {
       const audit = auditOf(scope);
-      const item = buildAdjudicationWorklist(audit, { standard: "rgaa" }).find((i) => i.criteriaId === "12.11")!;
+      const open = buildAdjudicationWorklist(audit, { standard: "rgaa" }).find((i) => i.criteriaId === criterion)!;
+      const item = { ...open, ...(typeof verdict === "function" ? verdict(open) : verdict) };
       return applyAdjudication(
         audit,
-        { tool: "ultra11y", kind: "adjudication", schemaVersion: 2, standard: "rgaa", auditDate: "2026-01-01", items: [{ ...item, ...verdict }] },
+        { tool: "ultra11y", kind: "adjudication", schemaVersion: 2, standard: "rgaa", auditDate: "2026-01-01", items: [item] },
         // Where the captures are: elsewhere, a C is refused because its page cannot be read.
-        { cwd: join(reference.dir, "rendered", "cases") },
+        { cwd: cwd ?? join(reference.dir, "rendered", scope.split("/")[0]!) },
       );
     };
     let results: TrapResult[];
@@ -424,6 +436,27 @@ describe("RGAA golden grids", () => {
     const hoverOnly = () => adjudicate("cases/page-2", { verdict: "NC", findings: [livre()] });
     const ruling = (audit: AuditResult) => rgaa(audit).find((r) => r.id === "12.11")!;
 
+    /** A judge calls one subject of the page conforming, for `tests`, and says the others are not asked. */
+    const called = (scope: string, criterion: string, selector: string, tests: string[], cwd?: string) => {
+      const r = adjudicate(
+        scope,
+        (item) => ({
+          verdict: "C",
+          justification: "Every test was checked on the page and in the state it opens.",
+          citations: [{ ...item.evidence.find((e) => e.selector === selector)!, tests }],
+          testsNotApplicable: Object.fromEntries(item.testIds!.filter((t) => !tests.includes(t)).map((t) => [t, "Not asked here."])),
+        }),
+        criterion,
+        cwd,
+      );
+      return { accepted: !r.rejectedCriteria.includes(criterion), refusals: r.refusals.filter((x) => x.criterion === criterion) };
+    };
+    /** A C of 4.8 for the chart somebody used: is the alternative it names among what nobody opened? */
+    const unopened = (cwd?: string) =>
+      called("cases/page-8-t1", "4.8", "svg#courbe", ["4.8.1", "4.8.2"], cwd).refusals.some((x) => x.artefact === "interaction");
+    /** What of the contrast of a page waits for a state nobody opened. */
+    const unmeasured = (scope: string) => Object.values(auditOf(scope).scope.pageCoverage ?? {}).some((c) => c.unexplored?.includes("rendered-contrast"));
+
     // Every entry of `chain`: does the product do what the catalogue expects, and does the
     // counter-example hold?
     const CHAIN: Record<string, { right: () => boolean; control: () => boolean }> = {
@@ -510,6 +543,32 @@ describe("RGAA golden grids", () => {
           buildTickets(auditOf("b/accueil"), { grain: "criterion", standard: "rgaa", lang: "en" }).tickets.some((t) =>
             t.occurrences.some((o) => o.selector === "a#logo"),
           ),
+      },
+      "dialog-never-opened": {
+        right: () => unmeasured("cases/page-5"),
+        control: () => !unmeasured("cases/page-4"),
+      },
+      "conformity-of-dialog-never-opened": {
+        right: () => !called("cases/page-5", "3.2", "css:#delai", ["3.2.1"]).accepted,
+        control: () => called("cases/page-1", "3.2", "css:body", ["3.2.1"]).accepted,
+      },
+      // The captures of the reference hold no screenshot, and the probe of 7.5 is opt-in: a C is refused
+      // for that too. What is asked here is that the interaction be among what is missing.
+      "conformity-with-alternative-unopened": {
+        right: () => {
+          const cwd = mkdtempSync(join(tmpdir(), "ultra11y-chart-"));
+          const pages = join(".ultra11y", "pages");
+          cpSync(scopeDir(reference, "cases/page-8-t1"), join(cwd, pages, basename(scopeDir(reference, "cases/page-8-t1"))), { recursive: true });
+          const unseen = unopened(cwd);
+          rmSync(cwd, { recursive: true, force: true });
+          return unseen;
+        },
+        // The captures of the catalogue hold the page the link leads to.
+        control: () => !unopened(),
+      },
+      "conformity-on-text-of-unknown-kind": {
+        right: () => called("cases/page-8-suivant", "7.5", "p#titre", ["7.5.1"]).refusals.some((x) => x.cause === "unobserved"),
+        control: () => called("a/accueil-consentement", "7.5", "p#message", ["7.5.1"]).accepted,
       },
       "second-reading-complete": {
         right: () => {

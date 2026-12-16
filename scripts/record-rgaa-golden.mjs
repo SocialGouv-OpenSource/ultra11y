@@ -10,6 +10,7 @@
 //
 //   node scripts/record-rgaa-golden.mjs pages --change "…"   the two golden pages
 //   node scripts/record-rgaa-golden.mjs cases --change "…"   the pages of the trap catalogue
+//        … cases --only page-4,page-7 --change "…"           those pages, and the states they hold
 //   node scripts/record-rgaa-golden.mjs site --change "…"    the states of the mini-site
 //   node scripts/record-rgaa-golden.mjs seal --change "…"    nothing recorded: the truth alone changed
 //
@@ -23,7 +24,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { REFERENCE_DIR as dir, reseal, sealRevision, serveReference } from "./reference-corpus.mjs";
-import { CASE_PAGES } from "./trap-catalogue.mjs";
+import { CASE_PAGES, CASE_STATES } from "./trap-catalogue.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PAGES = ["non-conforme", "conforme"];
@@ -34,9 +35,14 @@ const SNAPSHOTS = join(".ultra11y", "pages");
 const [mode] = process.argv.slice(2);
 const change = process.argv[process.argv.indexOf("--change") + 1];
 if (!["pages", "cases", "site", "seal"].includes(mode) || !process.argv.includes("--change") || !change?.trim()) {
-  console.error('usage: node scripts/record-rgaa-golden.mjs pages|cases|site|seal --change "<what changed, and why>"');
+  console.error('usage: node scripts/record-rgaa-golden.mjs pages|cases|site|seal [--only page-4,page-7] --change "<what changed, and why>"');
   process.exit(2);
 }
+
+const flag = process.argv.indexOf("--only");
+const only = flag < 0 ? undefined : process.argv[flag + 1]?.split(",");
+/** Is this page asked for, or the page this state belongs to? */
+const asked = (name) => !only || only.some((p) => name === p || name.startsWith(`${p}-`));
 
 const manifest = JSON.parse(readFileSync(join(dir, "reference.json"), "utf8"));
 
@@ -80,6 +86,27 @@ async function recordPages(root, pages, rendered) {
   }
 }
 
+/** The states the journeys of `cases/` reach, kept as they are: a state is only itself. */
+async function recordCaseStates(root) {
+  const states = Object.entries(CASE_STATES).filter(([name]) => asked(name));
+  if (!states.length) return;
+  cpSync(join(dir, "cases", ".ultra11y"), join(root, ".ultra11y"), { recursive: true });
+  const { origin, close } = await serveReference(0, dir);
+  try {
+    await ultra11y(["journey", "run", "--all", "--root", root, "--base-url", `${origin}/cases/`, "--lang", "en"]);
+  } finally {
+    await close();
+  }
+  for (const [name, capture] of states) {
+    const to = join(dir, "rendered", "cases", SNAPSHOTS, capture);
+    keep(join(root, SNAPSHOTS, capture), to, origin, PAGES_ORIGIN);
+    reseal(to);
+    console.log(`recorded ${name} as ${capture}`);
+  }
+  const runs = join(".ultra11y", "journey-runs.json");
+  writeFileSync(join(dir, "rendered", "cases", runs), readFileSync(join(root, runs), "utf8").replaceAll(origin, PAGES_ORIGIN));
+}
+
 async function recordSite(root) {
   const frozen = manifest.environment.origin;
   for (const variant of manifest.variants) {
@@ -114,12 +141,11 @@ async function recordSite(root) {
 const root = mkdtempSync(join(tmpdir(), "u11y-golden-rec-"));
 try {
   if (mode === "pages") await recordPages(root, PAGES, join(dir, "rendered"));
-  if (mode === "cases")
-    await recordPages(
-      root,
-      CASE_PAGES.map((p) => `cases/${p}`),
-      join(dir, "rendered", "cases"),
-    );
+  if (mode === "cases") {
+    const pages = CASE_PAGES.filter(asked).map((p) => `cases/${p}`);
+    if (pages.length) await recordPages(root, pages, join(dir, "rendered", "cases"));
+    await recordCaseStates(root);
+  }
   if (mode === "site") await recordSite(root);
 } finally {
   rmSync(root, { recursive: true, force: true });
