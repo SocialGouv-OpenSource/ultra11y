@@ -282,6 +282,53 @@ describe("3.3: the components", () => {
     expect(box({ appearance: "none", accentColor: "auto", ...line("rgb(230, 230, 230)") })).toMatchObject({ outcome: "fail" });
   });
 
+  // `input { background: #fff; border: 1px solid #e6e6e6 }`, on a white page.
+  describe("a declaration the browser does not paint is no measure, and one it paints still is", () => {
+    const AUTHOR = { ...WHITE, ...line("rgb(230, 230, 230)"), color: "rgb(0, 0, 0)", accentColor: "auto" };
+    const control = (body: string, css: Css): ContrastMeasure => {
+      const page: Page = { body: body.replace(" ", ' id="c" '), css: { c: { ...AUTHOR, ...css } }, boxes: { c: [0, 0, 120, 20] } };
+      const [m] = component(page);
+      expect(rgaa(run(page), "3.3").status === "NC").toBe(m!.outcome === "fail");
+      return m!;
+    };
+    const drawn = { outcome: "unmeasured", unresolved: "native-rendering" };
+    const input = (type: string): string => `<input type="${type}">`;
+
+    it.each(["radio", "checkbox", "range"])("a native %s paints neither its background nor its border", (type) => {
+      expect(control(input(type), { appearance: "auto" })).toMatchObject(drawn);
+      expect(control(input(type), {}), "a capture that does not record the appearance").toMatchObject(drawn);
+      // A dark border is no more painted than a pale one.
+      expect(control(input(type), { appearance: "auto", ...line("rgb(0, 0, 0)") })).toMatchObject(drawn);
+    });
+
+    it.each(["radio", "checkbox"])("`appearance: none` gives the drawing of a %s back to the author", (type) => {
+      expect(control(input(type), { appearance: "none" })).toMatchObject({ outcome: "fail", part: "border" });
+      expect(control(input(type), { appearance: "none", ...line("rgb(89, 89, 89)") })).toMatchObject({ outcome: "pass", part: "border" });
+    });
+
+    it.each(["range", "file", "color", "date", "time", "month"])("a %s keeps what the browser draws inside its box", (type) => {
+      expect(control(input(type), { appearance: "none" })).toMatchObject(drawn);
+      expect(control(input(type), { appearance: "none", ...line("rgb(89, 89, 89)") })).toMatchObject({ outcome: "pass", part: "border" });
+    });
+
+    it("a drop-down keeps its arrow, in the colour of its text, unless `appearance: none`", () => {
+      const select = "<select ><option>Un</option></select>";
+      expect(control(select, { appearance: "auto" })).toMatchObject(drawn);
+      expect(control(select, { appearance: "auto", color: "rgb(230, 230, 230)" })).toMatchObject({ outcome: "fail" });
+      expect(control(select, { appearance: "none" })).toMatchObject({ outcome: "fail", part: "border" });
+      expect(control(select.replace(" ", " multiple "), { appearance: "auto" }), "a list box has none").toMatchObject({ outcome: "fail" });
+    });
+
+    it.each(["text", "search", "number", "email"])("a %s field paints what its stylesheet says", (type) => {
+      for (const appearance of ["auto", "none"]) expect(control(input(type), { appearance })).toMatchObject({ outcome: "fail", part: "border" });
+    });
+
+    it("a text area and a button without text do too", () => {
+      for (const body of ["<textarea ></textarea>", "<button ></button>"])
+        expect(control(body, { appearance: "auto" })).toMatchObject({ outcome: "fail", part: "border" });
+    });
+  });
+
   it("measures each dot of a carousel in its own state, selected or not", () => {
     const dot = (colour: string): Css => ({ backgroundColor: colour, color: "rgb(0, 0, 0)" });
     const page = (off: string): Page => ({

@@ -115,8 +115,8 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
   const nameOf = (e) => {
     const al = e.getAttribute('aria-label'); if (al && al.trim()) return squash(al);
     const lb = e.getAttribute('aria-labelledby');
-    if (lb) { const t = lb.split(/\\s+/).map((id) => document.getElementById(id)).filter(Boolean).map((n) => n.textContent).join(' '); if (squash(t)) return squash(t); }
-    if (e.labels && e.labels.length) return squash(Array.from(e.labels).map((l) => l.textContent).join(' '));
+    if (lb) { const t = lb.split(/\\s+/).map((id) => document.getElementById(id)).filter(Boolean).map(__words).join(' '); if (squash(t)) return squash(t); }
+    if (e.labels && e.labels.length) return squash(Array.from(e.labels).map(__words).join(' '));
     const t = squash(e.innerText || e.textContent); if (t) return t.slice(0, 60);
     return squash(e.getAttribute('title') || e.getAttribute('placeholder') || e.getAttribute('alt') || '');
   };
@@ -267,7 +267,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     const own = (e.getAttribute('aria-describedby') || '').split(/\\s+/).map((id) => id && document.getElementById(id)).concat(Array.from(e.labels || []));
     const box = e.closest('form,fieldset,[role=search],[role=form],[role=group],dialog,[role=dialog]') || (e.parentElement && e.parentElement.parentElement);
     const near = box && box !== document.documentElement ? Array.from(box.querySelectorAll('p,span,small,strong,em,li,legend,label,div')).slice(0, 200).filter(__vis) : [];
-    const texts = [e.getAttribute('aria-label'), e.getAttribute('title')].concat(own.concat(near).map((n) => n && n.textContent)).map(squash);
+    const texts = [e.getAttribute('aria-label'), e.getAttribute('title')].concat(own.concat(near).map((n) => (n && (n.textContent || '').length <= 2000 ? __words(n) : ''))).map(squash);
     return (texts.filter((t) => t.length <= 300 && WARNS.test(t)).sort((a, b) => a.length - b.length)[0] || '').slice(0, 160);
   };
   const about = (e) => {

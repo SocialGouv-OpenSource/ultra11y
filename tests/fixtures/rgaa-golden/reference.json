@@ -781,7 +781,7 @@
     "rgaa-golden/truth/a.json": "83f364afdfd2347f1a6fcb268f63245757c637d8445e9f933931531677144906",
     "rgaa-golden/truth/b.json": "dd5cf412ff1cc9a2c61f1f370c68f161201829c6baa8c006dcd488e28f3eabb5",
     "rgaa-golden/truth/coverage.json": "5fabe1a6c0aa32c84999e73fd15b3ffcefe7ff892d2989b18ce3c6bfb91aaccc",
-    "rgaa-golden/truth/traps.json": "8e37f83b020240043926a5eb9762d95f7b11ed0c287de9ebf11567f9c68bc62f"
+    "rgaa-golden/truth/traps.json": "f4291b7096927be08048f3ba203d06e964b4cb7b99a07a6180d1963e1d16446d"
   },
   "revisions": [
     {
@@ -839,6 +839,13 @@
       "change": "Trap catalogue: three pages hold the verdict errors corrected in the reading of the language, the title, the lists, the groups of fields and the visible labels, each with its counter-example, and one that is still open on native radio buttons. A chain entry holds the conformity of 3.2 where the text of a closed dialog is known to be sufficient. No earlier page, capture or expected verdict moved.",
       "corpus": "2a430bdda1c49de119da76b9115dcf8d4e81d918e3bb2ce15558238fac67e655",
       "truth": "9a8c2a53184e99b0d352e4d61bddbb1b0d80a12dc2ad49c0e7c9d28d818128a0"
+    },
+    {
+      "revision": 9,
+      "date": "2026-12-16",
+      "change": "The radio buttons the browser draws are no longer failed: the trap of 3.3 names the correction that holds it. No expected verdict changes.",
+      "corpus": "2a430bdda1c49de119da76b9115dcf8d4e81d918e3bb2ce15558238fac67e655",
+      "truth": "a213936f4c4d5d0c8ea94a7b96cb1f313e95364a6f52d15bab812f8fcf44d286"
     }
   ],
   "entries": {
@@ -1587,8 +1594,10 @@
       "trap/11.6-one-field-that-names-its-group": "5ae2945ff51123d509d05cce4829cb3feb8e8260020552114b543b2a0f71138a",
       "trap/6.1-label-cut-by-a-line-break": "c9c1790f047eb82a0050926bbe956a8eafae66b1b791497de24adb37f1835782",
       "trap/6.1-words-added-inside-the-label": "6d4914e874e944607f50cb39d72827dbad1f5de2524216479fd713dc478f7610",
-      "trap/11.9-submit-cut-by-a-line-break": "80cc53ca565068b232143eb2790f9fbbc2a3c23458a3c9421e23ec265c83e415",
-      "trap/3.3-radios-drawn-by-the-browser": "325ff0b262ec9a5ac6e8392631dc483c689250144ba38c2c00a4ec8c5900dddc"
+      "trap/11.9-submit-cut-by-a-line-break": "80cc53ca565068b232143eb2790f9fbbc2a3c23458a3c9421e23ec265c83e415"
+    },
+    "9": {
+      "trap/3.3-radios-drawn-by-the-browser": "ad84cd354a4e682e15cd9040c4e775ea52a70c1c41220a437a5cff79688b130f"
     }
   }
 }

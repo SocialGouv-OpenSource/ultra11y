@@ -2,6 +2,7 @@
 import type { Doc, El } from "../parse/html.js";
 import { attr, hasBoundAttr, boundAttr, hasDynamicSpread, visibleText, textContent, ancestors, descendants } from "../parse/html.js";
 import { accessibleName, isNameExempt, labelledbyResolvesEmpty, mayInjectContent, visibleLabelText } from "../name.js";
+import { wordsOf } from "../exposure.js";
 import { isUnnamedButton, isUnnamedLink, unnamedAreas } from "./links.js";
 import type { Rule, RuleFinding } from "./rule.js";
 
@@ -380,7 +381,7 @@ const figureCaptionUnassociated: Rule = {
       // (its nearest figure ancestor), never to the outer one (#115).
       const caption = desc.find((d) => d.tag === "figcaption" && ancestors(d).find((a) => a.tag === "figure") === el);
       if (!caption || !desc.some((d) => d !== caption && isCaptionedImage(d) && !ancestors(d).includes(caption))) continue;
-      const captionText = collapseWs(textContent(caption));
+      const captionText = wordsOf(caption, doc);
       if (!captionText || captionText.includes("{") || mayInjectContent(caption)) continue;
       const role = attr(el, "role");
       const label = attr(el, "aria-label");

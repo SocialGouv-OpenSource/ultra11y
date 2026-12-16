@@ -1,7 +1,8 @@
 // Pages whose shape misled the instruments, over a real browser: a write that calls itself a read, an
 // order that looks like a search, native fields with several stops, controls in a component or drawn
 // again under the walk, a tree that loops, an address that moves while a field holds a test value, and
-// two pages that differ by their query alone.
+// two pages that differ by their query alone, native controls that do not paint their own declarations,
+// and names whose words only a line break parts.
 import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -9,19 +10,28 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { runAudit } from "../src/audit.js";
+import { parseSource } from "../src/parse/source.js";
 import type { JourneyStep } from "../src/journey.js";
 import { type JourneyRunResult, runJourneys } from "../src/journey-run.js";
 import { runLiveProbes } from "../src/probes.js";
 import { runScanManyLocal } from "../src/scan-local.js";
 import { mergeDynamic, mergeSnapshotAudit } from "../src/scan.js";
-import { PAGES_DIR } from "../src/snapshot.js";
+import { contrastMeasures } from "../src/rules/rendered.js";
+import { attachSignals, PAGES_DIR } from "../src/snapshot.js";
 
 type Any = any;
 
 const SAVE = (method: string) =>
   `fetch('/override-${method.toLowerCase()}',{method:'${method}',headers:{'X-HTTP-Method-Override':'GET'},body:'name=Alice'}).catch(()=>{})`;
 const SHADOW = (html: string) => `<script>document.currentScript.previousElementSibling.attachShadow({mode:'open'}).innerHTML=${JSON.stringify(html)}</script>`;
+const CONTROLS = ["radio", "checkbox", "range", "color", "file", "date", "text"]
+  .map((type) => `<input type="${type}" id="${type}">`)
+  .concat('<select id="select"><option>Un</option></select>', '<textarea id="textarea"></textarea>');
+const PALE = "background:#fff;border:1px solid #eee";
 const PAGES: Record<string, string> = {
+  natifs: `<style>input,select,textarea{${PALE}}</style>${CONTROLS.join(" ")}`,
+  dessines: `<style>input,select,textarea{${PALE};appearance:none;width:80px;height:20px}</style>${CONTROLS.join(" ")}`,
+  coupes: `<button>Réserver<br>le livre</button><a href="#a"><b style="display:block">Demander</b>une visite</a>`,
   override: `<label>Nom <input oninput="${["POST", "PATCH", "DELETE"].map(SAVE).join(";")}"></label>`,
   // Its only text entry looks like a search: the other one is in a composite, hidden, or outside the form.
   commande: `<form method="post" action="/commande-adresse"><label>Produit <input type="search" name="product" value="Livre"></label><div role="combobox" aria-label="Adresse"><input name="address" value="Paris"></div><button>Commander</button></form>`,
@@ -264,5 +274,62 @@ describe("two pages under one path", () => {
     } finally {
       err.mockRestore();
     }
+  });
+});
+
+describe("native controls", () => {
+  /** The controls whose picture changes when one declaration does. */
+  const repainted = async (base: string, change: string): Promise<string[]> => {
+    const page = await browser.newPage();
+    const shots = async (css: string): Promise<Record<string, string>> => {
+      await page.setContent(`<!doctype html><style>body{background:#fff} input,select,textarea{margin:4px;${base};${css}}</style>${CONTROLS.join("<br>")}`);
+      const out: Record<string, string> = {};
+      for (const e of await page.locator("input,select,textarea").all()) out[await e.getAttribute("id")] = (await e.screenshot()).toString("base64");
+      return out;
+    };
+    const [before, after] = [await shots(""), await shots(change)];
+    await page.close();
+    return Object.keys(before).filter((id) => before[id] !== after[id]);
+  };
+
+  // What src/rules/rendered.ts says of each type, asked of the browser itself.
+  bit("the browser paints the background and the border of some, and of others only once the author draws them", async () => {
+    const painted = ["color", "file", "date", "text", "select", "textarea"];
+    const boxed = "box-sizing:border-box;width:80px;height:30px;border:3px solid #eee;background:#fff";
+    expect(await repainted(boxed, "background:#f0f")).toEqual(painted);
+    expect(await repainted(boxed, "border-color:#f0f")).toEqual(painted);
+    const all = ["radio", "checkbox", "range", ...painted];
+    expect(await repainted(`appearance:none;${boxed}`, "background:#f0f")).toEqual(all);
+    expect(await repainted(`appearance:none;${boxed}`, "border-color:#f0f")).toEqual(all);
+    expect(await repainted(`${boxed};color:#000`, "color:#f0f"), "the arrow and the words").toEqual(expect.arrayContaining(["select"]));
+  });
+
+  bit("are measured on what is painted, and left to assess where the browser draws", async () => {
+    const root = mkdtempSync(join(tmpdir(), "u11y-native-"));
+    const scan = await runScanManyLocal([`${O}/natifs`, `${O}/dessines`], { cwd: process.cwd(), lang: "fr", interact: false, snapshotRoot: root });
+    const outcomes = (id: string) => {
+      const file = join(root, PAGES_DIR, id, "dom.html");
+      const doc = parseSource(readFileSync(file, "utf8"), file);
+      attachSignals(doc);
+      return Object.fromEntries(contrastMeasures(doc).flatMap(({ el, m }) => (m.subject === "component" ? [[el.attribs.id, m.unresolved ?? m.outcome]] : [])));
+    };
+    const drawn = Object.fromEntries(["range", "color", "file", "date"].map((id) => [id, "native-rendering"]));
+    const [auto, none] = scan.snapshots!;
+    expect(outcomes(auto!)).toEqual({
+      ...drawn,
+      radio: "native-rendering",
+      checkbox: "native-rendering",
+      select: "native-rendering",
+      text: "fail",
+      textarea: "fail",
+    });
+    expect(outcomes(none!)).toEqual({ ...drawn, radio: "fail", checkbox: "fail", select: "fail", text: "fail", textarea: "fail" });
+  });
+});
+
+describe("a name whose words a line break or a block parts", () => {
+  bit("is quoted with its words apart", async () => {
+    const { result } = await probe("coupes", ["2.4.7", "2.4.11"]);
+    expect(result!.tabStops!.map((s) => s.name)).toEqual(["Réserver le livre", "Demander une visite"]);
   });
 });

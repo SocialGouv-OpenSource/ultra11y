@@ -14,7 +14,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { contrastRatio, formatRatio, over, parseColor, type RGBA } from "../color.js";
-import { awaitsAnotherState, exposureOf, ordinalsOf } from "../exposure.js";
+import { awaitsAnotherState, exposureOf, ordinalsOf, wordsOf } from "../exposure.js";
 import { isButton, roleOf } from "../buttons.js";
 import { textLink } from "../links.js";
 import { contrastParams } from "../messages.js";
@@ -104,7 +104,33 @@ const NO_BOX: Record<string, string> = {
   mixBlendMode: "normal",
   position: "static",
 };
-const painted = (css: Record<string, string> | undefined): Record<string, string> | undefined => (css?.display === "contents" ? { ...css, ...NO_BOX } : css);
+/** WHAT THE BROWSER DRAWS OF A NATIVE CONTROL, whatever the stylesheet says: compared in Chromium,
+ *  control by control, with each declaration alone on the page. The computed styles never tell: they
+ *  give the background nobody painted as they give any other.
+ *
+ *                             its own box                          drawn by the browser besides
+ *    radio, checkbox          nothing of it is painted, unless     all of it: the ring, the square, the
+ *                             `appearance: none`                   check mark (`accent-color`)
+ *    range                    the same                             the track and the thumb; the thumb
+ *                                                                  stays under `appearance: none`
+ *    color, file, date…       background and border, as declared   the swatch, the « Choose file »
+ *                                                                  button, the icon of the picker
+ *    select, drop-down        background and border, as declared   the arrow, in `color`, unless
+ *                                                                  `appearance: none`
+ *    text field, text area,   background and border, as declared   nothing
+ *    list box, button
+ *
+ *  An outline and a shadow are painted around every one of them. A capture that does not record
+ *  `appearance` does not say whose drawing it is. */
+const DRAWN_WHOLE = new Set(["radio", "checkbox", "range"]);
+const DRAWN_INSIDE = new Set(["range", "color", "file", "date", "datetime-local", "month", "week", "time"]);
+const drawnByBrowser = (el: El, css: Record<string, string>): boolean => el.tag === "input" && DRAWN_WHOLE.has(typeAttr(el)) && css.appearance !== "none";
+
+/** The declarations a native control does not paint: its background and its border. */
+const UNPAINTED: Record<string, string> = Object.fromEntries(Object.entries(NO_BOX).filter(([k]) => /^(background|border)/.test(k)));
+
+const painted = (el: El, css: Record<string, string> | undefined): Record<string, string> | undefined =>
+  css?.display === "contents" ? { ...css, ...NO_BOX } : css && drawnByBrowser(el, css) ? { ...css, ...UNPAINTED } : css;
 
 // ---- compositing --------------------------------------------------------------------------
 
@@ -162,7 +188,7 @@ function paintersOf(doc: Doc, index: ReadonlyMap<El, number>): Painter[] {
   const out: Painter[] = [];
   for (const [el, i] of index) {
     const box = doc.signals?.boxes?.get(i);
-    const css = styleAt(doc, i)?.css;
+    const css = painted(el, styleAt(doc, i)?.css);
     if (!box || !css || box.w < 4 || box.h < 4 || el.tag === "html" || el.tag === "body") continue;
     const kind = SVG_SHAPES.has(el.tag)
       ? css.fill === "none"
@@ -350,7 +376,7 @@ const offersContrast = (doc: Doc): boolean =>
     const here = actsHere(e);
     if (!here && !MECHANISMS.has(e.tag) && attr(e, "role") === undefined) return false;
     const label = e.tag === "input" || e.tag === "select" ? labelElementText(e, doc) : accessibleName(e, doc);
-    const said = [label, attr(e, "aria-label"), attr(e, "title"), attr(e, "value"), visibleText(e).slice(0, 80)].filter((s): s is string => !!s);
+    const said = [label, attr(e, "aria-label"), attr(e, "title"), attr(e, "value"), wordsOf(e, doc).slice(0, 80)].filter((s): s is string => !!s);
     return CONTRAST_CONTROL.test(said.join(" ")) || (here && said.some((s) => APPEARANCE_CONTROL.test(plain(s))));
   });
 
@@ -393,7 +419,7 @@ function sheetOf(doc: Doc): Sheet {
   return {
     doc,
     index,
-    css: (el) => painted(at(el, doc.signals?.styles)?.css),
+    css: (el) => painted(el, at(el, doc.signals?.styles)?.css),
     box: (el) => at(el, doc.signals?.boxes),
     painters: doc.signals?.boxes ? paintersOf(doc, index) : [],
     pseudo: pseudoRulesOf(doc),
@@ -576,7 +602,6 @@ const BOUNDED_CONTROLS = new Set(["input", "select", "textarea", "button"]);
  *  are measured when they draw something themselves; an empty link laid over a card draws nothing. */
 const DRAWN_ROLES = new Set(["button", "tab", "radio", "checkbox", "switch", "menuitemradio", "menuitemcheckbox", "link"]);
 const SIDES = ["Top", "Right", "Bottom", "Left"] as const;
-const BROWSER_DRAWN = new Set(["checkbox", "radio", "range", "color", "file"]);
 const VISUALLY_HIDDEN_CLASS = /(^|\s)(fr-sr-only|sr-only|visually-hidden|visuallyhidden)(\s|$)/;
 const NON_TEXT_MIN = 3;
 
@@ -685,6 +710,24 @@ function mayHoldGlyph(sheet: Sheet, el: El): boolean {
   return decls === undefined || decls.some((d) => drawnContent(d.content));
 }
 
+/** No background and no border of its own. */
+const declaresNoBox = (css: Record<string, string>): boolean =>
+  (parseColor(css.backgroundColor ?? "")?.a ?? 0) === 0 &&
+  !isDrawn(css.backgroundImage) &&
+  SIDES.every((s) => !isDrawn(css[`border${s}Style`]) || !(Number.parseFloat(css[`border${s}Width`] ?? "0") > 0));
+
+/** Does the browser draw, on this background, something that may show where the control is, whatever
+ *  its box looks like? The arrow of a drop-down takes the colour of its text: as faint as the box, it
+ *  shows nothing. The capture holds no other colour of these drawings. */
+function shownByBrowser(sheet: Sheet, el: El, on: RGBA): boolean {
+  if (el.tag === "input") return DRAWN_INSIDE.has(typeAttr(el));
+  const css = sheet.css(el);
+  if (el.tag !== "select" || css?.appearance === "none" || attr(el, "multiple") !== undefined || Number.parseInt(attr(el, "size") ?? "1", 10) > 1) return false;
+  const ink = parseColor(css?.color ?? "");
+  const arrow = ink && compose(sheet, el, ink);
+  return !arrow || !("color" in arrow) || contrastRatio(arrow.color, on) >= NON_TEXT_MIN;
+}
+
 function measureComponent(sheet: Sheet, el: El): ContrastMeasure | undefined {
   const native = BOUNDED_CONTROLS.has(el.tag);
   const type = typeAttr(el);
@@ -709,13 +752,10 @@ function measureComponent(sheet: Sheet, el: El): ContrastMeasure | undefined {
   if (inactive(el)) return { ...base, outcome: "exempt", exception: "inactive" };
   if (named) return { ...base, outcome: "exempt", exception: "text-identified" };
   const unmeasured = (unresolved: ContrastUnresolved): ContrastMeasure => ({ ...base, outcome: "unmeasured", unresolved });
-  const bare =
-    (parseColor(css.backgroundColor ?? "")?.a ?? 0) === 0 &&
-    SIDES.every((s) => !isDrawn(css[`border${s}Style`]) || !(Number.parseFloat(css[`border${s}Width`] ?? "0") > 0));
-  if (el.tag === "input" && BROWSER_DRAWN.has(type) && css.appearance !== "none" && bare) {
-    // Drawn by the browser: the styles say nothing of what it looks like, and RGAA leaves it out
-    // as long as the author changed nothing.
-    return css.appearance !== undefined && (css.accentColor ?? "auto") === "auto"
+  if (drawnByBrowser(el, css)) {
+    // RGAA leaves the browser's own rendering out as long as the author changed nothing. It does not
+    // say what a declaration without effect is, so that one is left to assess.
+    return css.appearance !== undefined && (css.accentColor ?? "auto") === "auto" && declaresNoBox(styleAt(sheet.doc, sheet.index.get(el)!)!.css)
       ? { ...base, outcome: "exempt", exception: "browser-default" }
       : unmeasured("native-rendering");
   }
@@ -745,6 +785,7 @@ function measureComponent(sheet: Sheet, el: El): ContrastMeasure | undefined {
     return { ...base, outcome: "exempt", exception: "browser-default" };
   const frame = frameOf(sheet, el);
   if (frame !== undefined && frame !== "unknown") return result(frame, "pass");
+  if (shownByBrowser(sheet, el, fill ?? around.color)) return unmeasured("native-rendering");
   const least = own ?? {
     part: "fill" as const,
     fg: fill ?? around.color,

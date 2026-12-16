@@ -235,7 +235,8 @@ export function textContent(node: HNode): string {
   return out;
 }
 
-/** Visible text content, whitespace-collapsed and trimmed. */
+/** Text content, whitespace-collapsed and trimmed: whether there is a text. Two words apart by a <br> or
+ *  a block alone come out glued: a text to quote is `wordsOf` (src/exposure.ts). */
 export function visibleText(el: El): string {
   return textContent(el).replace(/\s+/g, " ").trim();
 }

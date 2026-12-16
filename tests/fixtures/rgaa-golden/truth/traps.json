@@ -4653,7 +4653,13 @@
         "#264",
         "#274"
       ],
-      "noFix": "open: the engine measures the white background the browser does not paint against the white page, finds 1:1, and fails the eight radio buttons. 9.7.2 did not.",
+      "fix": {
+        "by": "#353",
+        "test": {
+          "file": "tests/contrast-measures.test.ts",
+          "name": "a native %s paints neither its background nor its border"
+        }
+      },
       "forbids": [
         {
           "criterion": "3.3",

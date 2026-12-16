@@ -10,7 +10,7 @@
 // This module reads the facts; src/rules/navigation.ts and the harvest (adjudicate-subjects.ts)
 // share them, so what the rules report and what the judge is shown cannot disagree.
 import { type Doc, type El, ancestors, attr, descendants, elementsByTag, hasAttr, hasBoundAttr, hasDynamicSpread, visibleText } from "./parse/html.js";
-import { exposureOf } from "./exposure.js";
+import { exposureOf, wordsOf } from "./exposure.js";
 
 export type LandmarkRole = "banner" | "navigation" | "main" | "contentinfo" | "search" | "complementary" | "region" | "form";
 /** The zones RGAA 12.6 names: header, navigation, main content, footer and search engine. */
@@ -33,7 +33,7 @@ export function shownIn(doc: Doc): (el: El) => Shown {
  *  runtime knows comes back as the expression the source carries. */
 export function landmarkName(doc: Doc, el: El): string | undefined {
   const ids = (attr(el, "aria-labelledby") ?? "").split(/\s+/).filter(Boolean);
-  const referenced = squash(ids.map((id) => (doc.byId.has(id) ? visibleText(doc.byId.get(id)!) : "")).join(" "));
+  const referenced = squash(ids.map((id) => (doc.byId.has(id) ? wordsOf(doc.byId.get(id)!, doc) : "")).join(" "));
   const own = referenced || squash(attr(el, "aria-label") ?? "") || squash(attr(el, "title") ?? "");
   if (own) return own;
   if (hasBoundAttr(el, "aria-label") && !hasAttr(el, "aria-label")) return "(bound at runtime)";

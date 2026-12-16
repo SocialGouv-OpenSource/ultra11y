@@ -37,7 +37,7 @@ import {
   textContent,
 } from "./parse/html.js";
 import { chartMeasure, colourGroups, drawnText, stateMeasure } from "./colour-alone.js";
-import { exposureOf, isCapture, isDisplayHidden, isTabStop, ordinalsOf } from "./exposure.js";
+import { exposureOf, isCapture, isDisplayHidden, isTabStop, ordinalsOf, setApart, wordsOf } from "./exposure.js";
 import { type TextType, isHeading, outlineOf } from "./headings.js";
 import {
   type LabelFailure,
@@ -237,14 +237,14 @@ function zoneMechanisms(doc: Doc, z: ContentZone): { note: string; cls: string }
     kinds.push(z.kind === "main" ? kind : `${kind}${text}`);
   };
   if (z.landmark) add(`landmark "${role}"`, "");
-  if (z.heading) add("heading", ` "${t(z.heading, 40)}"`);
+  if (z.heading) add("heading", ` "${t(doc, z.heading, 40)}"`);
   if (z.button)
     add(
       "button just before it",
-      ` "${t(z.button.el, 30) || (attr(z.button.el, "aria-label") ?? "")}"${z.button.controls ? " (aria-controls points to the zone)" : " (does it hide the zone?)"}`,
+      ` "${t(doc, z.button.el, 30) || (attr(z.button.el, "aria-label") ?? "")}"${z.button.controls ? " (aria-controls points to the zone)" : " (does it hide the zone?)"}`,
     );
-  if (z.skipLink) add("skip link just before it", ` "${t(z.skipLink, 40)}"`);
-  if (z.accessLinks[0]) add("in-page link to it", ` "${t(z.accessLinks[0], 40)}" (visible, or visible on focus?)`);
+  if (z.skipLink) add("skip link just before it", ` "${t(doc, z.skipLink, 40)}"`);
+  if (z.accessLinks[0]) add("in-page link to it", ` "${t(doc, z.accessLinks[0], 40)}" (visible, or visible on focus?)`);
   return { note: found.length ? found.join(", ") : "NONE of the five found in the markup", cls: kinds.join(",") || "none" };
 }
 
@@ -252,7 +252,7 @@ function zoneMechanisms(doc: Doc, z: ContentZone): { note: string; cls: string }
 const inPageLinks = (d: Doc): Harvested[] =>
   elementsByTag(d, "a")
     .filter((e) => (attr(e, "href") ?? "").startsWith("#"))
-    .map((e) => h(d, e, `in-page link (skip link?) text="${t(e, 40)}" href="${attr(e, "href")}"`, `skiplink|${t(e, 40)}|${attr(e, "href")}`));
+    .map((e) => h(d, e, `in-page link (skip link?) text="${t(d, e, 40)}" href="${attr(e, "href")}"`, `skiplink|${t(d, e, 40)}|${attr(e, "href")}`));
 
 /** A document-level anchor, for signals that have no element to hang on (a source import, a
  *  stylesheet rule, a doctype). Anchored at a real line so grounding can still resolve it. */
@@ -304,7 +304,7 @@ const declsText = (decls: Record<string, string>): string =>
     .join("; ")
     .slice(0, 100);
 
-const t = (el: El, n = 60): string => textContent(el).trim().replace(/\s+/g, " ").slice(0, n);
+const t = (doc: Doc, el: El, n = 60): string => wordsOf(el, doc).slice(0, n);
 
 // ---- RENDERED TEXT — what a reader of the page actually sees (#129) ---------------------
 //
@@ -383,7 +383,7 @@ function renderedText(doc: Doc, el: El): string {
     let out = "";
     for (const c of e.children) {
       if (c.type === "text") out += renderedData(doc, c.data);
-      else if (!NON_RENDERED_TAGS.has(c.tag)) out += walk(c);
+      else if (!NON_RENDERED_TAGS.has(c.tag)) out += setApart(c, doc, walk(c));
     }
     return out;
   };
@@ -400,7 +400,7 @@ function shownText(doc: Doc, el: El): string {
     let out = "";
     for (const c of e.children) {
       if (c.type === "text") out += drawn ? renderedData(doc, c.data) : "";
-      else if (!NON_RENDERED_TAGS.has(c.tag)) out += walk(c);
+      else if (!NON_RENDERED_TAGS.has(c.tag)) out += setApart(c, doc, walk(c));
     }
     return out;
   };
@@ -437,7 +437,7 @@ function nearestHeading(doc: Doc, el: El): string | undefined {
   const shown = isCapture(doc) && !isDisplayHidden(el, doc);
   const headings = elementsByTag(doc, "h1", "h2", "h3", "h4", "h5", "h6").filter((x) => x.start < el.start && !(shown && isDisplayHidden(x, doc)));
   const last = headings[headings.length - 1];
-  return last ? t(last, 80) : undefined;
+  return last ? t(doc, last, 80) : undefined;
 }
 
 /** First source line matching `re`, or undefined. Used by the source-signal subjects, whose
@@ -503,7 +503,7 @@ function keyValuePairs(doc: Doc): { key: El; label: string; value: string }[] {
     if (!next) continue;
     const paired = isDt ? next.tag === "dd" : VALUE_LIKE.test(attr(next, "class") ?? "");
     if (!paired) continue;
-    out.push({ key: el, label: t(el, 40), value: t(next, 40) });
+    out.push({ key: el, label: t(doc, el, 40), value: t(doc, next, 40) });
   }
   return out;
 }
@@ -745,7 +745,7 @@ function embeddedMediaKind(el: El): "temporal" | "non-temporal" | "unknown" {
 function labelFor(doc: Doc, el: El): string {
   if (doc.kind === "html") return labelElementText(el, doc).slice(0, 40);
   const [label] = labelsOf(el, doc);
-  return label ? t(label, 40) : "";
+  return label ? t(doc, label, 40) : "";
 }
 
 /** What the judge must know of a field's label beyond its attributes: the name the browser gave
@@ -781,7 +781,7 @@ const BUTTON_OWNER: Record<ButtonFunction, string> = {
 };
 /** A button, what activates it (src/buttons.ts), and the name assistive technology computes. */
 function buttonAnchor(d: Doc, e: El): Harvested {
-  const label = e.tag === "input" ? (attr(e, "value") ?? attr(e, "alt") ?? "") : t(e, 60);
+  const label = e.tag === "input" ? (attr(e, "value") ?? attr(e, "alt") ?? "") : t(d, e, 60);
   const name = accessibleName(e, d).slice(0, 80);
   const fn = buttonFunction(e, d);
   const states = ["aria-expanded", "aria-haspopup", "aria-pressed", "aria-controls"]
@@ -794,7 +794,7 @@ function buttonAnchor(d: Doc, e: El): Harvested {
     // The owner and the computed name are part of the identity: « OK » in a form and « OK » on a
     // menu are two questions, and so are two buttons named by two different aria-labelledby.
     // Whole, not as the note shows them, and the title with them: 11.9.1 and 11.9.2 read it too.
-    `button|${e.tag}|${fn}|${e.tag === "input" ? label : t(e, Infinity)}|${attr(e, "aria-label") ?? ""}|${attr(e, "title") ?? ""}|${accessibleName(e, d)}${states.join("")}`,
+    `button|${e.tag}|${fn}|${e.tag === "input" ? label : t(d, e, Infinity)}|${attr(e, "aria-label") ?? ""}|${attr(e, "title") ?? ""}|${accessibleName(e, d)}${states.join("")}`,
   );
 }
 
@@ -1052,8 +1052,8 @@ function contradictoryStops(docs: Doc[], lacks: "visual" | "at"): Harvested[] {
           h(
             d,
             e,
-            `page="${page}" <${e.tag}> "${t(e, 40)}": the markup puts it in the tab order; the focus itself was NOT measured — does Tab reach it, and does it appear then?`,
-            `stop|${lacks}|${selectorFor(e)}|${t(e, 40)}`,
+            `page="${page}" <${e.tag}> "${t(d, e, 40)}": the markup puts it in the tab order; the focus itself was NOT measured — does Tab reach it, and does it appear then?`,
+            `stop|${lacks}|${selectorFor(e)}|${t(d, e, 40)}`,
           ),
         );
     return stops.flatMap((s, i) => {
@@ -1239,7 +1239,7 @@ function displacedStops(docs: Doc[]): Harvested[] {
       return row.flatMap(({ el, box }, i) => {
         const passed = row.slice(0, i).filter((s) => first(box, s.box));
         if (!passed.length) return [];
-        const note = `page="${page}" <${el.tag}> "${t(el, 60)}" is drawn before ${passed.length} sibling(s) that Tab reaches first ("${t(passed[0]!.el, 40)}"…): it is ${i + 1} of ${row.length} in the source — is the order still coherent (12.8.1; 12.8.2 when a script inserted it)?`;
+        const note = `page="${page}" <${el.tag}> "${t(d, el, 60)}" is drawn before ${passed.length} sibling(s) that Tab reaches first ("${t(d, passed[0]!.el, 40)}"…): it is ${i + 1} of ${row.length} in the source — is the order still coherent (12.8.1; 12.8.2 when a script inserted it)?`;
         return [h(d, el, note, `displaced|${selectorFor(el)}|${passed.length}`)];
       });
     });
@@ -1538,7 +1538,7 @@ function nonTemporalMediaOf(d: Doc): { el: El; container?: El; name: string }[] 
       attr(e, "aria-label"),
       attr(e, "title"),
       labelledByText(d, e),
-      e.tag === "svg" ? ((x) => (x ? t(x, 100) : undefined))(e.children.find((c): c is El => c.type === "element" && c.tag === "title")) : undefined,
+      e.tag === "svg" ? ((x) => (x ? t(d, x, 100) : undefined))(e.children.find((c): c is El => c.type === "element" && c.tag === "title")) : undefined,
       caption ? rt(d, caption, 80) : undefined,
     ].filter((x): x is string => x !== undefined && x.trim() !== "");
     // A literal name first; a dynamic one (`aria-label={caption}`) is shown as the expression it
@@ -2020,8 +2020,8 @@ function headingAnchors(docs: Doc[], tags: string[]): Harvested[] {
         h(
           d,
           e,
-          `<${e.tag}${roleOf(e) === "heading" ? ` role="heading" aria-level="${attr(e, "aria-level") ?? ""}"` : ""}> text="${t(e)}"`,
-          `heading|${e.tag}|${attr(e, "aria-level") ?? ""}|${t(e)}`,
+          `<${e.tag}${roleOf(e) === "heading" ? ` role="heading" aria-level="${attr(e, "aria-level") ?? ""}"` : ""}> text="${t(d, e)}"`,
+          `heading|${e.tag}|${attr(e, "aria-level") ?? ""}|${t(d, e)}`,
         ),
       ),
   );
@@ -2164,7 +2164,7 @@ export const SUBJECTS: Record<string, Subject> = {
           const unnamed = e.tag === "area" ? name === "" : isUnnamedLink(e, d);
           const twin = unnamed ? neighbourTo(d, e, href) : undefined;
           const calls =
-            name === t(e, Infinity) && !unnamed
+            name === t(d, e, Infinity) && !unnamed
               ? ""
               : name
                 ? ` name=${quoted(name, 80)}`
@@ -2191,11 +2191,11 @@ export const SUBJECTS: Record<string, Subject> = {
           return h(
             d,
             e,
-            `text="${t(e)}"${calls}${named}${role}${test} href="${href}" under="${nearestHeading(d, e) ?? ""}"${context}${note}`,
+            `text="${t(d, e)}"${calls}${named}${role}${test} href="${href}" under="${nearestHeading(d, e) ?? ""}"${context}${note}`,
             // Every attribute test 6.1.5 compares with the visible text is in it, whole: two links that
             // differ by their title alone are two questions. An aria-labelledby is there by its text
             // (the name), since its ids change from a page to the next.
-            `link|${t(e, Infinity)}|${name === t(e, Infinity) ? "" : name}|${["aria-label", "title", "xlink:title"].map((a) => attr(e, a) ?? "").join("|")}|${href}|${context}`,
+            `link|${t(d, e, Infinity)}|${name === t(d, e, Infinity) ? "" : name}|${["aria-label", "title", "xlink:title"].map((a) => attr(e, a) ?? "").join("|")}|${href}|${context}`,
           );
         }),
     ),
@@ -2216,7 +2216,7 @@ export const SUBJECTS: Record<string, Subject> = {
             : marks.length
               ? `marked at rest by ${marks.join(", ")}`
               : `NO mark other than colour at rest; ${ratio === undefined ? "contrast with the surrounding text not measured" : `${formatRatio(ratio)}:1 against the surrounding text${ratio <= 1.02 ? " (the SAME colour: 10.6 covers it)" : ""}`}${state("hover", link.hover)}${state("focus", link.focus)}`;
-        return [h(d, e, `link in a text: ${quoted(link.line, 200)} — ${measured}`, `textlink|${t(e)}|${linkTarget(e)}|${measured}`)];
+        return [h(d, e, `link in a text: ${quoted(link.line, 200)} — ${measured}`, `textlink|${t(d, e)}|${linkTarget(e)}|${measured}`)];
       }),
     ),
 
@@ -2309,14 +2309,14 @@ export const SUBJECTS: Record<string, Subject> = {
         ),
       ...d.elements
         .filter((e) => STATUS_CLASS.test(attr(e, "class") ?? "") && ancestors(e).some((a) => a.tag === "form"))
-        .map((e) => h(d, e, `error/status text in a form: "${t(e, 60)}"`, `errortext|${t(e, 60)}`)),
+        .map((e) => h(d, e, `error/status text in a form: "${t(d, e, 60)}"`, `errortext|${t(d, e, 60)}`)),
     ]),
 
   // Structure conveyed by markup: the outline, tables, lists, and div-presented pairs.
   structure: (docs) =>
     docs.flatMap((d) => [
       ...elementsByTag(d, "h1", "h2", "h3", "h4", "h5", "h6", "table", "ul", "ol", "dl").map((e) =>
-        h(d, e, `<${e.tag}> "${t(e, 50)}"`, `structure|${e.tag}|${t(e, 50)}`),
+        h(d, e, `<${e.tag}> "${t(d, e, 50)}"`, `structure|${e.tag}|${t(d, e, 50)}`),
       ),
       ...keyValuePairs(d).map((p) =>
         h(
@@ -2363,8 +2363,8 @@ export const SUBJECTS: Record<string, Subject> = {
           return h(
             d,
             e,
-            `<${e.tag}${e.tag === "table" ? "" : ` role="${roleOf(e)}"`}> caption="${caption ? t(caption, 40) : ""}" name="${named.slice(0, 40)}" role="${attr(e, "role") ?? ""}" th=${ths.length} (scope=${scoped}, id=${ids}) cells-with-headers=${headers} summary="${attr(e, "summary") ?? ""}" describedby="${attr(e, "aria-describedby") ?? ""}" — data table or layout?`,
-            `table|${caption ? t(caption, 40) : ""}|${ths.length}|${attr(e, "role") ?? ""}`,
+            `<${e.tag}${e.tag === "table" ? "" : ` role="${roleOf(e)}"`}> caption="${caption ? t(d, caption, 40) : ""}" name="${named.slice(0, 40)}" role="${attr(e, "role") ?? ""}" th=${ths.length} (scope=${scoped}, id=${ids}) cells-with-headers=${headers} summary="${attr(e, "summary") ?? ""}" describedby="${attr(e, "aria-describedby") ?? ""}" — data table or layout?`,
+            `table|${caption ? t(d, caption, 40) : ""}|${ths.length}|${attr(e, "role") ?? ""}`,
           );
         }),
     ),
@@ -2377,7 +2377,7 @@ export const SUBJECTS: Record<string, Subject> = {
         .map((e) => {
           const items = e.children.filter((c): c is El => c.type === "element").length;
           const kind = ["ul", "ol", "dl"].includes(e.tag) ? `<${e.tag}>` : `<${e.tag} role="list">`;
-          return h(d, e, `${kind} items=${items} first="${t(e, 40)}"`, `list|${e.tag}|${items}|${t(e, 40)}`);
+          return h(d, e, `${kind} items=${items} first="${t(d, e, 40)}"`, `list|${e.tag}|${items}|${t(d, e, 40)}`);
         }),
       // …and the list drawn without list markup, which is the one 9.3.1 fails on.
       ...d.elements
@@ -2387,8 +2387,8 @@ export const SUBJECTS: Record<string, Subject> = {
           h(
             d,
             e,
-            `<${e.tag}> reads as a list (lines opening on a bullet or a numeral) but is not marked up as one: "${t(e, 60)}" — RGAA 9.3.1/9.3.2`,
-            `fakelist|${t(e, 60)}`,
+            `<${e.tag}> reads as a list (lines opening on a bullet or a numeral) but is not marked up as one: "${t(d, e, 60)}" — RGAA 9.3.1/9.3.2`,
+            `fakelist|${t(d, e, 60)}`,
           ),
         ),
       ...linkRuns(d).map((run) =>
@@ -2397,9 +2397,9 @@ export const SUBJECTS: Record<string, Subject> = {
           run[0]!,
           `${run.length} links follow one another with no list markup${ancestors(run[0]!).some((a) => a.tag === "nav") ? ", in a <nav>" : ""}: ${run
             .slice(0, 8)
-            .map((e) => `"${t(e, 30)}"`)
+            .map((e) => `"${t(d, e, 30)}"`)
             .join(", ")} — do they read as a list (a menu is one, RGAA 9.3.1), or as separate links?`,
-          `linkrun|${run.map((e) => t(e, 30)).join("|")}`,
+          `linkrun|${run.map((e) => t(d, e, 30)).join("|")}`,
         ),
       ),
     ]),
@@ -2511,8 +2511,8 @@ export const SUBJECTS: Record<string, Subject> = {
       // A site map by its address or its name. `index` used to be in the address pattern, and
       // every brand link to `index.html` was presented as the site map.
       ...elementsByTag(d, "a")
-        .filter((e) => /plan[-_]du[-_]site|sitemap|site[-_]map/i.test(attr(e, "href") ?? "") || /\bplan du site\b|\bsite ?map\b/i.test(t(e, 60)))
-        .map((e) => h(d, e, `site map / index link text="${t(e, 40)}" href="${attr(e, "href")}"`, `sitemap|${attr(e, "href")}`)),
+        .filter((e) => /plan[-_]du[-_]site|sitemap|site[-_]map/i.test(attr(e, "href") ?? "") || /\bplan du site\b|\bsite ?map\b/i.test(t(d, e, 60)))
+        .map((e) => h(d, e, `site map / index link text="${t(d, e, 40)}" href="${attr(e, "href")}"`, `sitemap|${attr(e, "href")}`)),
     ]),
 
   // The repeated blocks whose ORDER must not change from page to page.
@@ -2530,7 +2530,7 @@ export const SUBJECTS: Record<string, Subject> = {
       return blocks.map((e, i) => {
         const order = elementsByTag(d, "a")
           .filter((a) => ancestors(a).includes(e))
-          .map((a) => t(a, 24))
+          .map((a) => t(d, a, 24))
           .slice(0, 20)
           .join(" › ");
         const place = `${i + 1}/${blocks.length}`;
@@ -2782,7 +2782,7 @@ export const SUBJECTS: Record<string, Subject> = {
       const xml = root && !own.length ? (attr(root, "xml:lang") ?? "").trim() : "";
       return [...own, ...(root && xml ? [{ el: root, code: xml }] : [])].map(({ el, code }) => {
         const shown = code || "(set when the page is rendered)";
-        const text = el.tag === "html" ? "" : ` "${t(el, 60)}"`;
+        const text = el.tag === "html" ? "" : ` "${t(d, el, 60)}"`;
         return h(d, el, `<${el.tag} lang="${shown}">${text} — is this code the language the content is actually written in?`, `declaredlang|${code}`);
       });
     }),
@@ -2816,7 +2816,7 @@ export const SUBJECTS: Record<string, Subject> = {
   // alone (#285). The state is part of the class, or the results page would collapse into the empty
   // search page that shares its title; its figures are not, they move without the title being wrong.
   docTitle: (docs) => {
-    const all = docs.flatMap((d) => documentTitles(d).map((e) => ({ d, e, page: pageOfDoc(d.file) ?? "source", title: t(e, 80), state: pageState(d) })));
+    const all = docs.flatMap((d) => documentTitles(d).map((e) => ({ d, e, page: pageOfDoc(d.file) ?? "source", title: t(d, e, 80), state: pageState(d) })));
     const byTitle = new Map<string, typeof all>();
     for (const x of all) byTitle.set(x.title, [...(byTitle.get(x.title) ?? []), x]);
     return all.map(({ d, e, page, title, state }) => {
@@ -2872,13 +2872,13 @@ export const SUBJECTS: Record<string, Subject> = {
   nameVsAccName: (docs) =>
     docs.flatMap((d) =>
       d.elements
-        .filter((e) => INTERACTIVE_TAGS.includes(e.tag) && attr(e, "aria-label") !== undefined && t(e, 40).length > 0)
+        .filter((e) => INTERACTIVE_TAGS.includes(e.tag) && attr(e, "aria-label") !== undefined && t(d, e, 40).length > 0)
         .map((e) =>
           h(
             d,
             e,
-            `visible="${t(e, 40)}" aria-label="${attr(e, "aria-label")}" — is the visible text CONTAINED in the accessible name?`,
-            `namevs|${t(e, 40)}|${attr(e, "aria-label")}`,
+            `visible="${t(d, e, 40)}" aria-label="${attr(e, "aria-label")}" — is the visible text CONTAINED in the accessible name?`,
+            `namevs|${t(d, e, 40)}|${attr(e, "aria-label")}`,
           ),
         ),
     ),
@@ -2893,7 +2893,9 @@ export const SUBJECTS: Record<string, Subject> = {
             !rendersNativeLink(d, e) && // Next's <Link href> IS an <a href> (#133)
             Object.keys(e.attribs).some((k) => /^on(click|mousedown|mouseup|mouseenter|pointerdown|touchstart)$/i.test(k)),
         )
-        .map((e) => h(d, e, `<${e.tag}> carries a pointer handler but is not natively interactive — keyboard equivalent?`, `clickable|${e.tag}|${t(e, 40)}`)),
+        .map((e) =>
+          h(d, e, `<${e.tag}> carries a pointer handler but is not natively interactive — keyboard equivalent?`, `clickable|${e.tag}|${t(d, e, 40)}`),
+        ),
       ...linesOf(d, /\bon(?:MouseDown|PointerDown|TouchStart)\s*=/).map((l) =>
         hAt(d, l.line, "handler", `down-event handler (action must not fire on DOWN, or must be abortable): ${l.text}`, `downevent|${l.text}`),
       ),
@@ -2926,8 +2928,8 @@ export const SUBJECTS: Record<string, Subject> = {
           return h(
             d,
             e,
-            `<${e.tag}> ${events.join(",")} "${t(e, 40)}" — ${down ? "fires on the DOWN event: is it abortable or undoable?" : "fires on release"}`,
-            `pointer|${e.tag}|${events.join(",")}|${t(e, 40)}`,
+            `<${e.tag}> ${events.join(",")} "${t(d, e, 40)}" — ${down ? "fires on the DOWN event: is it abortable or undoable?" : "fires on release"}`,
+            `pointer|${e.tag}|${events.join(",")}|${t(d, e, 40)}`,
           );
         }),
       ...linesOf(d, /addEventListener\(\s*["'](?:click|dblclick|mousedown|mouseup|pointerdown|pointerup|touchstart|touchend)["']/).map((l) =>
@@ -2967,7 +2969,7 @@ export const SUBJECTS: Record<string, Subject> = {
       // subject's « not applicable » sentence already claimed to have looked for.
       ...d.elements
         .filter((e) => attr(e, "accesskey") !== undefined)
-        .map((e) => h(d, e, `accesskey="${attr(e, "accesskey")}" on <${e.tag}> "${t(e, 40)}"`, `accesskey|${attr(e, "accesskey")}`)),
+        .map((e) => h(d, e, `accesskey="${attr(e, "accesskey")}" on <${e.tag}> "${t(d, e, 40)}"`, `accesskey|${attr(e, "accesskey")}`)),
     ]),
 
   // Instructions that lean on a sensory characteristic alone.
@@ -3023,7 +3025,7 @@ export const SUBJECTS: Record<string, Subject> = {
   nonTemporalMedia: (docs) =>
     docs.flatMap((d) =>
       explored(docs, d).map(({ g, tried }) => {
-        const found = `${usage(g)}${g.use === "static" ? "" : `. ALTERNATIVE: ${describeAlternatives(g, (e) => (isCapture(d) ? exposureOf(e, d) : undefined))}`}`;
+        const found = `${usage(g)}${g.use === "static" ? "" : `. ALTERNATIVE: ${describeAlternatives(d, g)}`}`;
         const opened = tried.beside.filter(isOperated);
         const seen =
           g.use !== "interactive" || !isCapture(d) ? "" : opened.length ? `. OBSERVED beside it: ${observed(opened)}` : ". Nothing beside it was activated";
@@ -3172,7 +3174,7 @@ export const SUBJECTS: Record<string, Subject> = {
       graphicsOf(d).flatMap((g) => {
         const about =
           g.use === "interactive"
-            ? `${usage(g)}. 4.13.2, the alternative: ${describeAlternatives(g, (e) => (isCapture(d) ? exposureOf(e, d) : undefined))}. NOT tested here: what a real screen reader says of it`
+            ? `${usage(g)}. 4.13.2, the alternative: ${describeAlternatives(d, g)}. NOT tested here: what a real screen reader says of it`
             : usage(g);
         return [
           h(d, g.el, `${describeMedium(d, g)} non-temporal media, ${about}`, `non-temporal-exposed|${mediumClass(g)}|${about}`),
@@ -3206,7 +3208,7 @@ export const SUBJECTS: Record<string, Subject> = {
           ),
         ),
       ...elementsByTag(d, "script").map((e) =>
-        h(d, e, `<script> — inspect for luminance/colour states toggled rapidly`, `flash-script|${attr(e, "src") ?? t(e, 80)}`),
+        h(d, e, `<script> — inspect for luminance/colour states toggled rapidly`, `flash-script|${attr(e, "src") ?? t(d, e, 80)}`),
       ),
       ...d.elements
         .filter((e) => /animation|transition/i.test(attr(e, "style") ?? ""))
@@ -3240,23 +3242,23 @@ export const SUBJECTS: Record<string, Subject> = {
           d,
           e,
           `<script${attr(e, "src") ? ` src="${attr(e, "src")}"` : ""}> — identify its alternative and compare the information or function`,
-          `script|${attr(e, "src") ?? t(e, 100)}`,
+          `script|${attr(e, "src") ?? t(d, e, 100)}`,
         ),
       ),
       ...linesOf(d, /\bon[A-Z][A-Za-z]*\s*=|\son[a-z]+\s*=\s*["']/).map((l) =>
         hAt(d, l.line, "handler", `script handler — identify any alternative offering the same information or function: ${l.text}`, `handler|${l.text}`),
       ),
       ...elementsByTag(d, "noscript").map((e) =>
-        h(d, e, `<noscript> alternative — does it provide content and functions similar to the associated script?`, `noscript|${t(e, 120)}`),
+        h(d, e, `<noscript> alternative — does it provide content and functions similar to the associated script?`, `noscript|${t(d, e, 120)}`),
       ),
       ...d.elements
-        .filter((e) => ["canvas", "object", "embed"].includes(e.tag) && (t(e, 120) !== "" || e.children.some((child) => child.type === "element")))
+        .filter((e) => ["canvas", "object", "embed"].includes(e.tag) && (t(d, e, 120) !== "" || e.children.some((child) => child.type === "element")))
         .map((e) =>
           h(
             d,
             e,
             `<${e.tag}> fallback — if a script updates this non-text element, is its alternative updated and relevant?`,
-            `script-fallback|${e.tag}|${t(e, 120)}`,
+            `script-fallback|${e.tag}|${t(d, e, 120)}`,
           ),
         ),
     ]),
@@ -3406,8 +3408,8 @@ export const SUBJECTS: Record<string, Subject> = {
               h(
                 d,
                 e,
-                `downloadable document: text="${t(e, 50)}" href="${attr(e, "href")}" — is an accessible version offered, and is it pertinent?`,
-                `download|${t(e, 50)}|${attr(e, "href")}`,
+                `downloadable document: text="${t(d, e, 50)}" href="${attr(e, "href")}" — is an accessible version offered, and is it pertinent?`,
+                `download|${t(d, e, 50)}|${attr(e, "href")}`,
               ),
             ),
     ),
@@ -3427,8 +3429,8 @@ export const SUBJECTS: Record<string, Subject> = {
           h(
             d,
             e,
-            `<${e.tag}> aria-hidden="${attr(e, "aria-hidden") ?? ""}" hidden=${attr(e, "hidden") !== undefined} class="${(attr(e, "class") ?? "").slice(0, 40)}" text="${t(e, 40)}"`,
-            `hidden|${e.tag}|${attr(e, "aria-hidden") ?? ""}|${t(e, 40)}`,
+            `<${e.tag}> aria-hidden="${attr(e, "aria-hidden") ?? ""}" hidden=${attr(e, "hidden") !== undefined} class="${(attr(e, "class") ?? "").slice(0, 40)}" text="${t(d, e, 40)}"`,
+            `hidden|${e.tag}|${attr(e, "aria-hidden") ?? ""}|${t(d, e, 40)}`,
           ),
         ),
     ),
@@ -3471,8 +3473,8 @@ export const SUBJECTS: Record<string, Subject> = {
       // The panels, named by what points at them.
       for (const e of d.elements) {
         if (attr(e, "role") === "tooltip")
-          push(e, `<${e.tag}> role="tooltip" text="${t(e, 60)}" — revealed how, and reachable with the keyboard?`, `tooltip|${t(e, 40)}`);
-        if (attr(e, "popover") !== undefined) push(e, `<${e.tag}> popover="${attr(e, "popover") ?? ""}" text="${t(e, 60)}"`, `popover|${t(e, 40)}`);
+          push(e, `<${e.tag}> role="tooltip" text="${t(d, e, 60)}" — revealed how, and reachable with the keyboard?`, `tooltip|${t(d, e, 40)}`);
+        if (attr(e, "popover") !== undefined) push(e, `<${e.tag}> popover="${attr(e, "popover") ?? ""}" text="${t(d, e, 60)}"`, `popover|${t(d, e, 40)}`);
       }
       // The triggers, and the panel each one points at.
       for (const e of d.elements) {
@@ -3487,7 +3489,7 @@ export const SUBJECTS: Record<string, Subject> = {
           const expanded = attr(e, "aria-expanded");
           push(
             e,
-            `<${e.tag}> ${rel}="${ref}"${expanded !== undefined ? ` aria-expanded="${expanded}"` : ""} text="${t(e, 40)}" — the component whose hover/focus/activation reveals #${ref}`,
+            `<${e.tag}> ${rel}="${ref}"${expanded !== undefined ? ` aria-expanded="${expanded}"` : ""} text="${t(d, e, 40)}" — the component whose hover/focus/activation reveals #${ref}`,
             `trigger|${e.tag}|${rel}|${ref}`,
           );
           push(
@@ -3497,11 +3499,15 @@ export const SUBJECTS: Record<string, Subject> = {
           );
         }
         if (attr(e, "aria-expanded") !== undefined) {
-          push(e, `<${e.tag}> aria-expanded="${attr(e, "aria-expanded") ?? ""}" text="${t(e, 40)}" — disclosure trigger`, `disclosure|${e.tag}|${t(e, 40)}`);
+          push(
+            e,
+            `<${e.tag}> aria-expanded="${attr(e, "aria-expanded") ?? ""}" text="${t(d, e, 40)}" — disclosure trigger`,
+            `disclosure|${e.tag}|${t(d, e, 40)}`,
+          );
         }
       }
       for (const e of elementsByTag(d, "details", "summary")) {
-        push(e, `<${e.tag}> text="${t(e, 60)}" — native disclosure`, `details|${e.tag}|${t(e, 40)}`);
+        push(e, `<${e.tag}> text="${t(d, e, 60)}" — native disclosure`, `details|${e.tag}|${t(d, e, 40)}`);
       }
       // AND THE STYLESHEET RULE THAT DOES IT, which is what makes 10.14 « via les styles CSS
       // uniquement » a question about CSS rather than about markup. A `:hover` rule with no
@@ -3548,7 +3554,7 @@ export const SUBJECTS: Record<string, Subject> = {
           : `${HOVER_ONLY}: ${rule.slice(0, 80)}`;
         if (!controls.length)
           return [
-            h(d, el, `<${el.tag}> "${t(el, 40)}", not displayed at rest, shown on hover by ${rule.slice(0, 80)} — it holds no control`, `hovertext|${rule}`),
+            h(d, el, `<${el.tag}> "${t(d, el, 40)}", not displayed at rest, shown on hover by ${rule.slice(0, 80)} — it holds no control`, `hovertext|${rule}`),
           ];
         return controls.map((e) =>
           h(
@@ -3656,7 +3662,7 @@ export const SUBJECTS: Record<string, Subject> = {
             `styling|${sheets.length}|${links.length}|${inline.length > 0}`,
           ),
         );
-      for (const s of sheets) out.push(h(d, s, `<style> block: ${t(s, 100)}`, `stylesheet|inline|${t(s, 60)}`));
+      for (const s of sheets) out.push(h(d, s, `<style> block: ${t(d, s, 100)}`, `stylesheet|inline|${t(d, s, 60)}`));
       for (const l of links)
         out.push(h(d, l, `linked stylesheet href="${attr(l, "href") ?? ""}" — open it to read the rules`, `stylesheet|${attr(l, "href") ?? ""}`));
       return out;
@@ -3720,7 +3726,7 @@ export const SUBJECTS: Record<string, Subject> = {
         "reflow",
       ),
       ...elementsByTag(d, "pre", "table").map((e) =>
-        h(d, e, `<${e.tag}> — two-dimensional content (an exempted case of 10.11 only if its layout requires it)`, `reflowblock|${e.tag}|${t(e, 30)}`),
+        h(d, e, `<${e.tag}> — two-dimensional content (an exempted case of 10.11 only if its layout requires it)`, `reflowblock|${e.tag}|${t(d, e, 30)}`),
       ),
     ]),
 
@@ -3812,7 +3818,7 @@ export const SUBJECTS: Record<string, Subject> = {
         .slice(0, 15)
         .map(
           (e) =>
-            `${e.tag}${attr(e, "tabindex") !== undefined ? `[tabindex=${attr(e, "tabindex")}]` : ""} "${t(e, 20) || attr(e, "aria-label") || attr(e, "name") || ""}"`,
+            `${e.tag}${attr(e, "tabindex") !== undefined ? `[tabindex=${attr(e, "tabindex")}]` : ""} "${t(d, e, 20) || attr(e, "aria-label") || attr(e, "name") || ""}"`,
         )
         .join(" → ");
       return [

@@ -33,6 +33,26 @@ writeFileSync(
 const items = () => buildAdjudicationWorklist(runAudit({ inputs: [PAGE] }), { standard: "rgaa" });
 const brief = (lang: "fr" | "en" = "fr") => formatAdjudication(items(), lang, "rgaa");
 
+describe("the words a note quotes", () => {
+  it("are apart where a line break or a block sets them apart", () => {
+    const page = join(dir, "glued.html");
+    writeFileSync(
+      page,
+      `<!doctype html><html lang="fr"><head><title>Prêt</title></head><body><main><h1>Prêt<br>de livres</h1>
+<ul><li><a href="/salle" aria-label="Réserver une salle">Réserver<br>une salle</a></li><li><a href="/visite">Demander<br>une visite</a></li></ul>
+<form action="/r"><label for="n">Titre<br>du livre</label><input id="n"><button>Réserver<br>le livre</button></form>
+<figure role="figure" aria-label="Plan Rez-de-chaussée"><img src="a.png" alt="Plan"><figcaption>Plan<br>Rez-de-chaussée</figcaption></figure></main></body></html>`,
+    );
+    const audit = runAudit({ inputs: [page] });
+    const notes = buildAdjudicationWorklist(audit, { standard: "rgaa" }).flatMap((i) => i.evidence.map((e) => `${i.criteriaId} ${e.note}`));
+    expect(notes.filter((n) => /Prêtde|Réserver(?:une|le)|Demanderune|Titredu|PlanRez|salleDemander/.test(n))).toEqual([]);
+    expect(notes).toContainEqual(expect.stringMatching(/^11\.9 .*label="Réserver le livre"/));
+    expect(notes).toContainEqual(expect.stringMatching(/^9\.3 .*first="Réserver une salle Demander une visite"/));
+    // The same reading decides: this caption and this label say the same words.
+    expect(audit.findings.filter((f) => f.ruleId === "figure-caption-unassociated")).toEqual([]);
+  });
+});
+
 describe("the criterion brief shows the snippet a citation is asked to carry", () => {
   it("prints the harvested markup, not only the note that describes it", () => {
     const md = brief();

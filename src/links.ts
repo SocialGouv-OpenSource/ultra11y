@@ -175,6 +175,8 @@ function read(root: El, doc: Doc): Reading {
     if (apart) text += "\n";
     const at = text.length;
     if (n.tag === "img") text += ` ${attr(n, "alt") ?? ""} `;
+    // A line break parts two words, not two sentences.
+    if (n.tag === "br") text += " ";
     for (const c of n.children) walk(c);
     spans.set(n, { at, end: text.length, apart });
     if (apart) text += "\n";

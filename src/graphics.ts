@@ -14,8 +14,9 @@
 // what an action displayed. SUPPOSED: that a table found beside it is its alternative: the figures they
 // share are counted, and whether it says the same thing is for whoever judges.
 // NEVER CLAIMED: that a screen reader renders a point. An accessibility tree is not a test of one.
-import { type Doc, type El, ancestors, attr, descendants, getById, textContent } from "./parse/html.js";
+import { type Doc, type El, ancestors, attr, descendants, getById } from "./parse/html.js";
 import { isOperated } from "./context-change.js";
+import { exposureOf, isCapture, wordsOf } from "./exposure.js";
 import type { ContextObservation } from "./types.js";
 
 export interface Medium {
@@ -123,19 +124,19 @@ const canFocus = (e: El): boolean => {
   return (e.tag === "a" && (attr(e, "href") !== undefined || attr(e, "xlink:href") !== undefined)) || /^(?:button|input|select|textarea|summary)$/.test(e.tag);
 };
 const elementsIn = (e: El | null | undefined): El[] => (e?.children ?? []).filter((c): c is El => c.type === "element");
-const said = (e: El, n = 80): string => textContent(e).replace(/\s+/g, " ").trim().slice(0, n);
+const said = (d: Doc, e: El, n = 80): string => wordsOf(e, d).slice(0, n);
 const isCommand = (e: El): boolean =>
   (e.tag === "a" && attr(e, "href") !== undefined) || e.tag === "button" || e.tag === "summary" || ["button", "link"].includes(roleOf(e));
 
 /** The figures a drawing gives in its markup: its points' names and data first, its texts otherwise. */
-function figuresOf(points: readonly El[], el: El): string[] {
+function figuresOf(d: Doc, points: readonly El[], el: El): string[] {
   const numbers = (s: string): string[] =>
     (s.replace(/(\d)[\s  ](?=\d{3}\b)/g, "$1").match(/(?<![\p{L}\d])\d+(?:[.,]\d+)?/gu) ?? []).map((n) => n.replace(",", "."));
   const data = points.flatMap((p) => {
     const values = Object.entries(p.attribs).flatMap(([k, v]) => (/^data-(?!u11y|index|id|key|testid)/.test(k) ? numbers(String(v)) : []));
-    return values.length ? values : numbers(`${attr(p, "aria-label") ?? ""} ${said(p, 200)}`);
+    return values.length ? values : numbers(`${attr(p, "aria-label") ?? ""} ${said(d, p, 200)}`);
   });
-  return [...new Set(data.length ? data : descendants(el).flatMap((e) => (["text", "title", "desc"].includes(e.tag) ? numbers(said(e, 200)) : [])))].slice(
+  return [...new Set(data.length ? data : descendants(el).flatMap((e) => (["text", "title", "desc"].includes(e.tag) ? numbers(said(d, e, 200)) : [])))].slice(
     0,
     60,
   );
@@ -143,11 +144,11 @@ function figuresOf(points: readonly El[], el: El): string[] {
 /** Every figure a table or a passage gives. Each drawing of a page is held against the same ones: they
  *  are read once, and so is the list of tables below. */
 const readIn = new WeakMap<El, Set<string>>();
-const figuresIn = (target: El): Set<string> => {
+const figuresIn = (d: Doc, target: El): Set<string> => {
   let there = readIn.get(target);
   if (!there) {
-    there = new Set(figuresOf([target], target));
-    for (const e of descendants(target)) if (["td", "th", "li", "dd", "p"].includes(e.tag)) for (const n of figuresOf([e], e)) there.add(n);
+    there = new Set(figuresOf(d, [target], target));
+    for (const e of descendants(target)) if (["td", "th", "li", "dd", "p"].includes(e.tag)) for (const n of figuresOf(d, [e], e)) there.add(n);
     readIn.set(target, there);
   }
   return there;
@@ -161,9 +162,9 @@ const tables = (d: Doc): El[] => {
     );
   return tablesOf.get(d)!;
 };
-const holds = (target: El, figures: readonly string[]): { held: number; of: number } | undefined => {
+const holds = (d: Doc, target: El, figures: readonly string[]): { held: number; of: number } | undefined => {
   if (!figures.length) return undefined;
-  const there = figuresIn(target);
+  const there = figuresIn(d, target);
   return { held: figures.filter((f) => there.has(f)).length, of: figures.length };
 };
 
@@ -189,7 +190,7 @@ function around(d: Doc, root: El, figures: readonly string[]): { commands: El[];
   const alternatives: Alternative[] = [];
   const given = (target: El | undefined, more: Omit<Alternative, "target" | "figures">): void => {
     if (target && alternatives.some((a) => a.target === target)) return;
-    const share = target ? holds(target, figures) : undefined;
+    const share = target ? holds(d, target, figures) : undefined;
     alternatives.push({ ...more, ...(target ? { target } : {}), ...(share ? { figures: share } : {}) });
   };
   for (const { e, where } of close) {
@@ -212,7 +213,7 @@ function around(d: Doc, root: El, figures: readonly string[]): { commands: El[];
   }
   // A table further on that gives the same figures, which nothing beside the drawing leads to.
   for (const t of tables(d)) {
-    const share = holds(t, figures);
+    const share = holds(d, t, figures);
     if (share && share.held * 2 >= share.of && share.held > 1) given(t, { where: "elsewhere" });
   }
   return { commands: [...new Set(commands)].slice(0, 12), alternatives: alternatives.filter((a) => a.target !== root).slice(0, 5) };
@@ -252,7 +253,7 @@ export function examine(d: Doc, m: Medium): Graphic {
     !ancestors(root).some((e) => ears.get(e)?.some((x) => POINTER.test(x)));
   const plugin = m.el.tag === "object" || m.el.tag === "embed";
   const use = signs.length || /^[A-Z]/.test(m.el.tag) ? "interactive" : read && !plugin ? "static" : "unknown";
-  const figures = figuresOf(points, m.el);
+  const figures = figuresOf(d, points, m.el);
   return { ...m, use, signs, points, ...around(d, root, figures), figures };
 }
 
@@ -359,11 +360,11 @@ export function describeExposure(d: Doc, e: El, name: string): string {
 }
 
 /** The alternatives found, each with what leads to it, whether it is displayed, and what it holds. */
-export function describeAlternatives(g: Graphic, exposed: (e: El) => { visual: string; at: string } | undefined): string {
+export function describeAlternatives(d: Doc, g: Graphic): string {
   if (!g.alternatives.length) return "NO link, button or table beside it, nothing that shares its figures: no alternative found";
   return g.alternatives
     .map((a) => {
-      const lead = a.via ? `${a.via.tag === "a" ? "link" : "button"} "${said(a.via, 60) || (attr(a.via, "aria-label") ?? "")}"` : "";
+      const lead = a.via ? `${a.via.tag === "a" ? "link" : "button"} "${said(d, a.via, 60) || (attr(a.via, "aria-label") ?? "")}"` : "";
       const place = {
         beside: "right beside it",
         near: "near it, NOT right beside",
@@ -372,7 +373,7 @@ export function describeAlternatives(g: Graphic, exposed: (e: El) => { visual: s
       }[a.where];
       const t = a.target;
       if (!t) return `${lead} ${place} → another page (${a.page}): open it to judge whether it is accessible and says the same`;
-      const is = exposed(t);
+      const is = isCapture(d) ? exposureOf(t, d) : undefined;
       const cells =
         t.tag === "table"
           ? `, ${descendants(t).filter((x) => x.tag === "tr").length} row(s), ${descendants(t).filter((x) => x.tag === "th").length} header cell(s)`
@@ -380,7 +381,7 @@ export function describeAlternatives(g: Graphic, exposed: (e: El) => { visual: s
       const state =
         is && (is.visual === "no" || is.at === "no") ? `, ${is.visual === "no" ? "NOT DISPLAYED" : "hidden from assistive technology"} in this state` : "";
       const share = a.figures ? `, holds ${a.figures.held} of the ${a.figures.of} figures the graphic's markup gives` : "";
-      return `${lead ? `${lead} ${place} → ` : `${place}: `}<${t.tag}> "${said(descendants(t).find((x) => x.tag === "caption") ?? t, 60)}"${cells}${state}${share}`;
+      return `${lead ? `${lead} ${place} → ` : `${place}: `}<${t.tag}> "${said(d, descendants(t).find((x) => x.tag === "caption") ?? t, 60)}"${cells}${state}${share}`;
     })
     .join("; ");
 }

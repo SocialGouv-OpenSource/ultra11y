@@ -325,6 +325,14 @@ constat, le brief d’arbitrage et le rapport lisent ce même enregistrement (`F
   `scope.contrast.states.<page>.unmeasured` et en annexe du rapport, sa règle est notée dans
   `scope.pageCoverage.<page>.unmeasured`, et le critère reste **à évaluer**.
 
+Les styles calculés donnent aussi ce que le navigateur **ne peint pas** : le fond et la bordure d’un
+bouton radio, d’une case à cocher ou d’un curseur restent sans effet tant que `appearance` ne vaut pas
+`none`. Ils ne sont donc pas mesurés, et le contrôle est « non mesuré » (rendu du navigateur). Il en va
+de même quand le cadre déclaré ne suffit pas mais que le navigateur dessine autre chose dans la boîte :
+la flèche d’une liste déroulante, l’icône d’un champ de date, le bouton d’un champ de fichier, la
+pastille d’un champ de couleur. Un champ de texte, une zone de texte et un bouton peignent ce qu’ils
+déclarent : leur échec reste prouvé.
+
 Un échec `color-contrast` d’axe-core sur un élément que le moteur mesure aussi en échec n’est compté
 qu’une fois. S’ils ne concluent pas de la même façon, le constat d’axe-core est gardé et dit
 pourquoi. Une mesure suffisante partout ne rend pas 3.2 ni 3.3 conformes : les textes en image, les
