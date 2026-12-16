@@ -12,6 +12,7 @@
 // in the same `\`id\` · \`id\`` form the annex header already uses for the automation contract, so
 // `check` reads no claim into it.
 import { EVIDENCE_SOURCES, type EvidenceSource, coverageMatrix, matrixBySource } from "./coverage-matrix.js";
+import { mdCell, mdCode, mdName } from "./md.js";
 import type { StandardId } from "./standards/index.js";
 import type { AuditResult, DecidedBy, Lang, PageCoverage, Status } from "./types.js";
 
@@ -140,8 +141,6 @@ const S = {
   },
 };
 
-const cell = (t: string): string => t.replace(/\|/g, "\\|").replace(/\n/g, " ");
-
 /** A row of the report grid, as much of it as the map reads. */
 export interface MapRow {
   id: string;
@@ -175,7 +174,7 @@ export function renderAppMap(r: AuditResult, standard: StandardId, rows: MapRow[
   const rendered = units.filter((u) => u.status === "rendered");
   // Which journey step recorded which page state.
   const stateOf = new Map<string, string>();
-  for (const j of journeys) for (const st of j.steps) if (st.page) stateOf.set(st.page, s.state(cell(j.name), st.n, cell(st.label)));
+  for (const j of journeys) for (const st of j.steps) if (st.page) stateOf.set(st.page, s.state(mdName(j.name), st.n, mdName(st.label)));
   const routeOf = new Map(routes.filter((x) => x.page).map((x) => [x.page!, x]));
   const coverage = r.scope.pageCoverage ?? {};
   const out = [`## ${s.title}`, "", s.intro(routes.length, pages.length, journeys.length, stateOf.size, rendered.length), ""];
@@ -192,7 +191,7 @@ export function renderAppMap(r: AuditResult, standard: StandardId, rows: MapRow[
           ? s.notAudited
           : `${stateOf.has(p.id) ? s.browserJourney : route?.observed === "captured" ? s.browserE2E : s.browserScan}${p.basis === "loading" ? ` (${s.loading})` : ""}`;
     out.push(
-      `| \`${cell(p.id)}\` | \`${cell(route?.path ?? p.route ?? p.url)}\` | ${origin} | ${by} | ${p.basis === "snapshot" || p.basis === "loading" ? recorded(cov, lang) : s.nothing} |`,
+      `| \`${mdCell(p.id)}\` | ${mdCell(mdCode(route?.path ?? p.route ?? p.url))} | ${origin} | ${by} | ${p.basis === "snapshot" || p.basis === "loading" ? recorded(cov, lang) : s.nothing} |`,
     );
   }
   out.push("");
@@ -203,12 +202,12 @@ export function renderAppMap(r: AuditResult, standard: StandardId, rows: MapRow[
     out.push(s.unitsHead, "|---|---|");
     const byRoute = new Map<string, string[]>();
     for (const u of rendered) {
-      const key = u.route !== undefined ? `\`${cell(u.route)}\`` : s.isolated;
-      const label = `${u.kind === "story" ? `${u.component} · ${u.export}` : u.component} (\`${cell(u.file)}\`)`;
+      const key = u.route !== undefined ? `\`${mdCell(u.route)}\`` : s.isolated;
+      const label = `${u.kind === "story" ? `${u.component} · ${u.export}` : u.component} (\`${mdCell(u.file)}\`)`;
       byRoute.set(key, [...(byRoute.get(key) ?? []), label]);
     }
     for (const [route, list] of [...byRoute.entries()].sort(([a], [b]) => (a === s.isolated ? 1 : b === s.isolated ? -1 : a.localeCompare(b))))
-      out.push(`| ${route} | ${list.map(cell).join(" · ")} |`);
+      out.push(`| ${route} | ${list.map(mdCell).join(" · ")} |`);
     out.push("");
   }
 

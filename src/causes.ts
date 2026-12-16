@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import { findingId } from "./baseline.js";
 import { GENERATED_ID } from "./components.js";
 import { fixesOf } from "./correction.js";
+import { mdCode, mdName } from "./md.js";
 import { pageResolver } from "./pages.js";
 import { snapshotPageId } from "./snapshot.js";
 import { finalVerdicts } from "./standards/derive.js";
@@ -537,13 +538,14 @@ const KIND_NAME: Record<Lang, Record<CauseKind, string>> = {
   en: { carousel: "Carousel", dialog: "Dialog", form: "Form", source: "Component", element: "Repeated element" },
 };
 
-/** « Carrousel « À la une » (`section#une`) ». */
-export function causeTitle(cause: Pick<RootCause, "kind" | "label" | "locator">, lang: Lang): string {
+/** « Carrousel « À la une » (`section#une`) ». `md`: for a Markdown document, where what the page
+ *  calls its component must format nothing. */
+export function causeTitle(cause: Pick<RootCause, "kind" | "label" | "locator">, lang: Lang, md = false): string {
   // The gates read a number with a point in a heading as a criterion (src/check.ts): a page's own
   // words that hold one (« Version 2.4 ») are left out, the locator names the component.
-  const named = cause.label && !/\d\.\d/.test(cause.label);
-  const label = named ? (lang === "fr" ? ` « ${cause.label} »` : ` “${cause.label}”`) : "";
-  return `${KIND_NAME[lang][cause.kind]}${label} (\`${cause.locator}\`)`;
+  const name = cause.label && !/\d\.\d/.test(cause.label) ? (md ? mdName(cause.label) : cause.label) : "";
+  const label = name && (lang === "fr" ? ` « ${name} »` : ` “${name}”`);
+  return `${KIND_NAME[lang][cause.kind]}${label} (${mdCode(cause.locator)})`;
 }
 
 const CONFIDENCE: Record<Lang, Record<CauseConfidence, string>> = {

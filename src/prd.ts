@@ -8,7 +8,7 @@ import { join } from "node:path";
 import type { AuditResult, Finding, Lang, Severity } from "./types.js";
 import { conformityStatus, conformityText, runTally } from "./conformity.js";
 import { pageCounts, pagesOf, samplePages } from "./pages.js";
-import { mdText } from "./md.js";
+import { mdCode, mdText } from "./md.js";
 import { getSC, guidelineTitle, scTitle, techniques as scTechniques } from "./wcag.js";
 import {
   type StandardId,
@@ -293,7 +293,7 @@ function epicsOf(units: PrdUnit[], standard: StandardId, lang: Lang): DocEpic[] 
 export function acceptanceCriteria(unit: PrdUnit, standard: StandardId, lang: Lang, opts: { checkbox?: boolean } = {}): string[] {
   const s = L[lang];
   const prefix = opts.checkbox ? "- [ ] " : "- ";
-  const hints = [...new Set(unit.findings.map((f) => `\`${f.selectorHint}\``))].slice(0, 3).join(", ") || "—";
+  const hints = [...new Set(unit.findings.map((f) => mdCode(f.selectorHint)))].slice(0, 3).join(", ") || "—";
   const line = (req: string, ref: string) =>
     `${prefix}**${s.given}** ${s.givenElements(hints)} · **${s.when}** ${s.acWhen} · **${s.then}** « ${req} » (${ref}).`;
 

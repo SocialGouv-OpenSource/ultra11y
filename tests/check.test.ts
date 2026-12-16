@@ -1,8 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { runAudit } from "../src/audit.js";
 import { renderReport, renderPackReport } from "../src/report.js";
 import { mergeDynamic } from "../src/scan.js";
 import { checkReport } from "../src/check.js";
+import { main } from "../src/cli.js";
+import { renderHtmlDocument } from "../src/html.js";
+import { compositeDoc } from "../src/html-report.js";
 import { registerRuntimePack, loadPack } from "../src/standards/index.js";
 
 const FIX = new URL("./fixtures/", import.meta.url).pathname;
@@ -326,6 +329,26 @@ describe("checkSemantic", () => {
     expect(r.ok).toBe(true);
     expect(r.total).toBe(items.length);
     expect(r.failed).toBe(0);
+  });
+
+  it("refuses an HTML report, whose claims it cannot read, instead of finding none to check", async () => {
+    const { dir, md } = tmpReport();
+    const html = renderHtmlDocument(compositeDoc(bad, { standard: "wcag", lang: "en" }));
+    const reportPath = join(dir, "index.html");
+    wf(reportPath, html);
+    wf(join(dir, "VERIFY.todo.json"), "[]");
+    expect(buildWorklist(md, "wcag", Number.POSITIVE_INFINITY).length).toBeGreaterThan(0);
+    for (const lang of ["en", "fr"] as const) {
+      const r = checkSemantic(html, { reportPath, lang });
+      expect(r).toMatchObject({ ok: false, total: 0 });
+      expect(r.issues).toEqual([expect.stringMatching(/Markdown/)]);
+    }
+    // `verify` builds and applies the same list.
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await main(["verify", "--report", reportPath, "--out", dir])).toBe(2);
+    expect(await main(["verify", "--apply", join(dir, "VERIFY.todo.json"), "--report", reportPath])).toBe(2);
+    expect(said.mock.calls.flat().join("\n")).toMatch(/rapport HTML/);
+    said.mockRestore();
   });
 
   it("honours an explicit --verdicts path over auto-discovery", () => {

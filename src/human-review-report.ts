@@ -14,7 +14,7 @@ import {
   type HumanReviewFile,
 } from "./human-review.js";
 import type { Block, Run } from "./html.js";
-import { mdText } from "./md.js";
+import { mdCell, mdText } from "./md.js";
 import { pagesOf } from "./pages.js";
 import { PAGES_DIR } from "./snapshot.js";
 import { formatReadingEntry } from "./second-reading.js";
@@ -349,14 +349,7 @@ function reviewModel(audit: AuditResult, standard: StandardId, lang: Lang): Revi
   };
 }
 
-const row = (cells: readonly string[]): string =>
-  `| ${cells
-    .map((c) =>
-      mdText(c)
-        .replace(/\|/g, "\\|")
-        .replace(/\s*\n\s*/g, " "),
-    )
-    .join(" | ")} |`;
+const row = (cells: readonly string[]): string => `| ${cells.map((c) => mdCell(mdText(c))).join(" | ")} |`;
 const table = (head: readonly string[], rows: readonly string[][]): string[] => [row(head), row(head.map(() => "---")), ...rows.map(row), ""];
 
 export const humanReviewTitle = (lang: Lang): string => L[lang].title;

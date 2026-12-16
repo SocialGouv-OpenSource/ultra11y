@@ -53,7 +53,17 @@ import { pagesKept, reportMergedCaptures } from "./duplicates.js";
 import { buildCollection, collectionLines, recheckCollection } from "./collection.js";
 import { testRecord } from "./test-record.js";
 import { secondReadingLine, testRecordLine } from "./test-record-report.js";
-import { checkSampleCaptured, checkDecided, checkRendered, checkReport, checkSemantic, isUndecidedFile, type UndecidedFile } from "./check.js";
+import {
+  checkSampleCaptured,
+  checkDecided,
+  checkRendered,
+  checkReport,
+  checkSemantic,
+  htmlReportRefusal,
+  isUndecidedFile,
+  type UndecidedFile,
+} from "./check.js";
+import { isHtmlDocument } from "./consistency.js";
 import {
   buildWorklist,
   buildConformityWorklist,
@@ -179,18 +189,7 @@ import {
   type SecondReadingFile,
   writeSecondReading,
 } from "./second-reading.js";
-import {
-  CORE_KEY,
-  derivePackResults,
-  finalVerdicts,
-  resolveStandard,
-  getPack,
-  hasId,
-  isCore,
-  loadPack,
-  nonConformingFindings,
-  type StandardId,
-} from "./standards/index.js";
+import { CORE_KEY, finalVerdicts, resolveStandard, getPack, hasId, isCore, loadPack, nonConformingFindings, type StandardId } from "./standards/index.js";
 import { hasSC } from "./wcag.js";
 import { auditDocumentFor, isCurrentAudit, packAuditDocument, unwrapAudit } from "./standards/document.js";
 import { groupingDecisions, loadRuntimeStandards, loadConfig, type Ultra11yConfig } from "./config.js";
@@ -539,6 +538,11 @@ function readInputFile(path: string, cmd: string, flag: string, lang: Lang): str
 function readReportInput(path: string, cmd: string, lang: Lang): string | null {
   const md = readInputFile(path, cmd, "--report", lang);
   if (md === null) return null;
+  // `verify` works on every claim of the report: read as an empty list, they would all be covered.
+  if (cmd === "verify" && isHtmlDocument(md)) {
+    console.error(`ultra11y ${cmd}${lang === "fr" ? " : " : ": "}${htmlReportRefusal(lang)}`);
+    return null;
+  }
   try {
     return withReportAnnexes(md, path, readText);
   } catch (e) {
@@ -2026,7 +2030,7 @@ function cmdCriteria(p: ParsedArgs): number {
  *  criterion — appears in no document, so its crop was an image nobody references. */
 function evidenceScope(result: AuditResult, standard: StandardId): AuditResult {
   if (isCore(standard)) return result;
-  const shown = new Set(derivePackResults(result, standard).flatMap((d) => d.findings.map(findingId)));
+  const shown = new Set(finalVerdicts(result, standard).flatMap((d) => d.findings.map(findingId)));
   const keep = (f: Finding) => shown.has(findingId(f));
   return { ...result, findings: result.findings.filter(keep), ...(result.packFindings ? { packFindings: result.packFindings.filter(keep) } : {}) };
 }
@@ -2309,6 +2313,7 @@ async function cmdTickets(p: ParsedArgs): Promise<number> {
   const json = p.flags.json === true;
   const dryRun = p.flags["dry-run"] === true;
 
+  refreshCollection(result);
   if (!stampGrouping(result, standard, "tickets", lang)) return 2;
 
   let config: Ultra11yConfig["tickets"];

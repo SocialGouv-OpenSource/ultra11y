@@ -2,18 +2,22 @@
 // grid states then, and what is left of it once the evidence has changed.
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AdjudicationFile, applyAdjudication, buildAdjudicationWorklist, hydrateAdjudication } from "../src/adjudicate.js";
 import { runAudit } from "../src/audit.js";
 import { buildCollection, uncollectedPages } from "../src/collection.js";
+import { main } from "../src/cli.js";
 import { conformityNotice, conformityStatus } from "../src/conformity.js";
 import { agentSession } from "../src/agent-session.js";
 import { humanAnswers, humanlyDecided } from "../src/human-overlay.js";
 import { buildHumanReview, recordHumanVerdicts } from "../src/human-review.js";
 import { derivePages, pageGridModel, pageView, pagesOf } from "../src/pages.js";
+import { automaticPassRate } from "../src/rates.js";
 import { pruneRefuted } from "../src/refute.js";
+import { jsonRates } from "../src/report.js";
 import { applySecondReading, buildSecondReading } from "../src/second-reading.js";
-import { finalVerdicts, nonConformingFindings, retiredFindings } from "../src/standards/index.js";
+import { packAuditDocument } from "../src/standards/document.js";
+import { derivePackResults, finalVerdicts, nonConformingFindings, retiredFindings } from "../src/standards/index.js";
 import type { AuditResult } from "../src/types.js";
 import { buildConformityWorklist, conformityClaimsFromAudit } from "../src/verify.js";
 import { AUDITOR_ONE, BY_HAND, answered, firstLine, only, proposedAudit, recapture, reread, review, rowOf } from "./reviewed-audit.js";
@@ -243,6 +247,41 @@ describe("contesting what the engine proved", () => {
     expect(rowOf(now, "1.1")).toMatchObject({ status: "NC", human: { state: "outdated", why: ["evidence"] } });
     expect(rowOf(now, "1.1").occurrences.map((f) => f.page)).toEqual(["accueil"]);
     expect(onPage(now, "menu-01-click", "1.1")).toMatchObject({ status: "manual", human: { state: "contested" } });
+  });
+
+  it("files the ticket of a proof that came back, as the report does, from the audit as it was saved", async () => {
+    const { audit: contested } = review(audit, root, contest);
+    const saved = join(root, "audit.json");
+    writeFileSync(saved, JSON.stringify(contested));
+    const cwd = process.cwd();
+    const env = { ...process.env };
+    const out: string[] = [];
+    vi.spyOn(console, "log").mockImplementation((m?: unknown) => void out.push(String(m)));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    process.chdir(root);
+    Object.assign(process.env, { GITHUB_TOKEN: "t", GITHUB_REPOSITORY: "acme/app" });
+    const tickets = async (): Promise<string[]> => {
+      out.length = 0;
+      expect(await main(["tickets", "--in", saved, "--standard", "rgaa", "--grain", "criterion", "--provider", "github", "--dry-run", "--json"])).toBe(0);
+      return out.join("\n").match(/\[a11y\] RGAA 1\.1 — /g) ?? [];
+    };
+    try {
+      expect(await tickets()).toEqual([]);
+      recapture(root, "accueil");
+      expect((await tickets()).length).toBeGreaterThan(0);
+    } finally {
+      process.chdir(cwd);
+      process.env = env;
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("counts the contested criterion in no automatic figure, in any document", () => {
+    const { audit: r } = review(audit, root, contest);
+    const figure = automaticPassRate(finalVerdicts(r, "rgaa"));
+    expect(figure).not.toBe(automaticPassRate(derivePackResults(r, "rgaa")));
+    expect(jsonRates(r, "rgaa").automaticPassRatePct).toBe(figure);
+    expect(packAuditDocument(r, "rgaa", "fr").automaticPassRatePct).toBe(figure);
   });
 
   it("keeps a questioned conformity open after a new capture", () => {

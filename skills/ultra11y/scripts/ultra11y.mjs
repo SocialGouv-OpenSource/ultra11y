@@ -30072,7 +30072,7 @@ function sentenceOf(root, link, doc) {
   }
   return collapse2(text2.slice(from, to));
 }
-var span = (cell3) => Math.max(1, Number.parseInt(attr(cell3, "colspan") ?? "1", 10) || 1);
+var span = (cell2) => Math.max(1, Number.parseInt(attr(cell2, "colspan") ?? "1", 10) || 1);
 var cellsOf = (row3) => row3.children.filter((c) => c.type === "element" && (c.tag === "td" || c.tag === "th"));
 var columnOf = (c, cells) => cells.slice(0, cells.indexOf(c)).reduce((n, x2) => n + span(x2), 0);
 var headersByTable = /* @__PURE__ */ new WeakMap();
@@ -30081,21 +30081,21 @@ function headersOf(table3) {
   if (known) return known;
   const out = descendants(table3).filter((r2) => r2.tag === "tr" && ancestors(r2).find((a2) => a2.tag === "table") === table3).flatMap((row3) => {
     const cells = cellsOf(row3);
-    return cells.filter((c) => c.tag === "th").map((cell3) => ({ cell: cell3, row: row3, column: columnOf(cell3, cells) }));
+    return cells.filter((c) => c.tag === "th").map((cell2) => ({ cell: cell2, row: row3, column: columnOf(cell2, cells) }));
   });
   headersByTable.set(table3, out);
   return out;
 }
-function headerCells(cell3, doc) {
-  const named4 = (attr(cell3, "headers") ?? "").split(/\s+/).filter(Boolean);
+function headerCells(cell2, doc) {
+  const named4 = (attr(cell2, "headers") ?? "").split(/\s+/).filter(Boolean);
   if (named4.length) return named4.map((id) => doc.byId.get(id)).filter((e) => !!e);
-  const row3 = cell3.parent;
-  const table3 = ancestors(cell3).find((a2) => a2.tag === "table");
+  const row3 = cell2.parent;
+  const table3 = ancestors(cell2).find((a2) => a2.tag === "table");
   if (row3?.tag !== "tr" || !table3) return [];
   const mine = cellsOf(row3);
-  const column = columnOf(cell3, mine);
+  const column = columnOf(cell2, mine);
   const above = headersOf(table3).filter((h3) => h3.row.start < row3.start && h3.column <= column && column < h3.column + span(h3.cell)).map((h3) => h3.cell);
-  return [...above, ...mine.filter((c) => c.tag === "th" && c !== cell3)];
+  return [...above, ...mine.filter((c) => c.tag === "th" && c !== cell2)];
 }
 function linkContext(el, doc) {
   const own = collapse2(visuallyRenderedText(el, doc)) || accessibleName(el, doc).trim();
@@ -30108,14 +30108,14 @@ function linkContext(el, doc) {
   const around2 = ancestors(el);
   const block = around2.find((a2) => !isInline(a2, doc));
   const paragraph = around2.find((a2) => a2.tag === "p");
-  const cell3 = around2.find((a2) => a2.tag === "td" || a2.tag === "th");
+  const cell2 = around2.find((a2) => a2.tag === "td" || a2.tag === "th");
   const sentence2 = block && fresh(sentenceOf(block, el, doc));
   return {
     ...sentence2 ? { sentence: sentence2 } : {},
     ...pick("paragraph", paragraph && fresh(textOf(paragraph, el, doc))),
     items: around2.filter((a2) => a2.tag === "li").slice(0, 2).map((li) => fresh(textOf(li, el, doc))).filter((s2) => !!s2),
-    headers: cell3?.tag === "td" ? headerCells(cell3, doc).map((h3) => textOf(h3, el, doc)).filter(Boolean) : [],
-    ...pick("cell", cell3?.tag === "td" ? fresh(textOf(cell3, el, doc)) : void 0)
+    headers: cell2?.tag === "td" ? headerCells(cell2, doc).map((h3) => textOf(h3, el, doc)).filter(Boolean) : [],
+    ...pick("cell", cell2?.tag === "td" ? fresh(textOf(cell2, el, doc)) : void 0)
   };
 }
 var pick = (key2, value) => value ? { [key2]: value } : {};
@@ -40989,16 +40989,16 @@ var linear = (c) => {
   const s2 = c / 255;
   return s2 <= 0.04045 ? s2 / 12.92 : ((s2 + 0.055) / 1.055) ** 2.4;
 };
-function luminanceGrid(img, cell3 = CELL) {
-  const cols = Math.max(1, Math.floor(img.width / cell3));
-  const rows = Math.max(1, Math.floor(img.height / cell3));
+function luminanceGrid(img, cell2 = CELL) {
+  const cols = Math.max(1, Math.floor(img.width / cell2));
+  const rows = Math.max(1, Math.floor(img.height / cell2));
   const lum = new Float64Array(cols * rows);
   for (let r2 = 0; r2 < rows; r2++)
     for (let c = 0; c < cols; c++) {
       let sum = 0;
       let n = 0;
-      for (let y = r2 * cell3; y < Math.min(img.height, (r2 + 1) * cell3); y++)
-        for (let x2 = c * cell3; x2 < Math.min(img.width, (c + 1) * cell3); x2++) {
+      for (let y = r2 * cell2; y < Math.min(img.height, (r2 + 1) * cell2); y++)
+        for (let x2 = c * cell2; x2 < Math.min(img.width, (c + 1) * cell2); x2++) {
           const p2 = img.at(x2, y);
           if (!p2) continue;
           sum += 0.2126 * linear(p2.r) + 0.7152 * linear(p2.g) + 0.0722 * linear(p2.b);
@@ -45913,14 +45913,14 @@ var tableEmptyDataCell = {
     const out = [];
     for (const t3 of doc.elements) {
       if (t3.tag !== "table" || isLayoutTable(t3)) continue;
-      for (const cell3 of descendants(t3)) {
-        if (cell3.tag !== "td") continue;
-        if (mayInjectContent(cell3)) continue;
-        if (cell3.children.some((c) => c.type === "element")) continue;
-        if ((attr(cell3, "aria-label") ?? "").trim() || hasAttr(cell3, "aria-labelledby")) continue;
-        const txt = visibleText(cell3);
+      for (const cell2 of descendants(t3)) {
+        if (cell2.tag !== "td") continue;
+        if (mayInjectContent(cell2)) continue;
+        if (cell2.children.some((c) => c.type === "element")) continue;
+        if ((attr(cell2, "aria-label") ?? "").trim() || hasAttr(cell2, "aria-labelledby")) continue;
+        const txt = visibleText(cell2);
         if (txt !== "" && txt !== "-") continue;
-        out.push({ criteriaId: "1.3.1", el: cell3, msgId: "table-empty-data-cell", advisory: true });
+        out.push({ criteriaId: "1.3.1", el: cell2, msgId: "table-empty-data-cell", advisory: true });
       }
     }
     return out;
@@ -57212,7 +57212,8 @@ function severityRubricLine(lang) {
 
 // src/md.ts
 var CODE_SPAN = /`[^`]*`/g;
-var TAG = /<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]*)?\/?>|<!DOCTYPE(?:\s[^<>]*)?>/gi;
+var TAG = /(?<!\\)(?:<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]*)?\/?>|<!DOCTYPE(?:\s[^<>]*)?>)/gi;
+var LIVE = /\](?=\()|(?<!\\)<(?=!--|[a-z][\w+.-]*:)/gi;
 function mdText(s2) {
   let out = "";
   let last = 0;
@@ -57224,10 +57225,16 @@ function mdText(s2) {
   return out + escapeTags(s2.slice(last));
 }
 function escapeTags(s2) {
-  return s2.replace(TAG, (tag) => `\`${tag}\``);
+  return s2.replace(TAG, (tag) => `\`${tag}\``).replace(LIVE, (c) => c === "<" ? "\\<" : "]\\");
 }
+function mdName(s2) {
+  return s2.replace(/\s+/g, " ").trim().replace(/[\\`*[\]|~]|<(?=[a-z/!?])|&(?=#?\w+;)/gi, "\\$&").replace(/\]\(/g, "]\\(").replace(/(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, "\\_");
+}
+var mdCode = (s2) => `\`${s2.replace(/`/g, "'").replace(/\s+/g, " ")}\``;
+var mdHtml = (s2) => s2.replace(/\s+/g, " ").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+var mdCell = (md) => md.replace(/\s*\n\s*/g, " ").replace(/(?<!\\)\|/g, "\\|");
 function mdLink(text2, url) {
-  const label = text2.replace(/([\\[\]])/g, "\\$1");
+  const label = mdName(text2);
   if (!isLinkableUrl(url)) return label;
   const dest = url.replace(/</g, "%3C").replace(/>/g, "%3E");
   return `[${label}](<${dest}>)`;
@@ -58546,10 +58553,10 @@ function subHeading(heading) {
 var ADVISORY_ICON = "\u{1F4A1}";
 function occurrenceLine(f2, lang, opts) {
   const marker = opts.marker === "checkbox" ? "[ ]" : ADVISORY_ICON;
-  return `- ${marker} \`${f2.file}:${f2.line}\` (\`${f2.selectorHint}\`) \u2014 ${mdText(resolveMessage(f2, lang))}`;
+  return `- ${marker} \`${f2.file}:${f2.line}\` (${mdCode(f2.selectorHint)}) \u2014 ${mdText(resolveMessage(f2, lang))}`;
 }
 function relatedLine(related, lang, opts) {
-  const sel = opts.selector ? ` (\`${related.selectorHint}\`)` : "";
+  const sel = opts.selector ? ` (${mdCode(related.selectorHint)})` : "";
   return `  - \u21B3 ${resolveNote(related, lang)} : \`${related.file}:${related.line}\`${sel}`;
 }
 function renderAuditorUnit(unit, standard, lang, opts = {}) {
@@ -58569,7 +58576,7 @@ function renderAuditorUnit(unit, standard, lang, opts = {}) {
   if (m3.reach === void 0) out.push(`**${s2.verification}** : ${s2.verify}`);
   out.push("");
   for (const group of m3.groups) {
-    if (group.count > 1) out.push(`- **\`${group.lead.selectorHint}\`** \u2014 ${mdText(resolveMessage(group.lead, lang))} \xB7 \xD7${group.count}`);
+    if (group.count > 1) out.push(`- **${mdCode(group.lead.selectorHint)}** \u2014 ${mdText(resolveMessage(group.lead, lang))} \xB7 \xD7${group.count}`);
     for (const f2 of group.findings) {
       const indent = group.count > 1 ? "  " : "";
       out.push(indent + occurrenceLine(f2, lang, { marker: "checkbox" }));
@@ -58732,7 +58739,7 @@ function renderCompactUnit(m3, lang, opts) {
   const fold = m3.occurrences > COMPACT_OPEN_MAX;
   if (fold) out.push("<details>", `<summary>${s2.showOccurrences(m3.occurrences)}</summary>`, "");
   for (const group of m3.groups) {
-    if (group.count > 1) out.push(`- **\`${group.lead.selectorHint}\`** \u2014 ${mdText(resolveMessage(group.lead, lang))} \xB7 \xD7${group.count}`);
+    if (group.count > 1) out.push(`- **${mdCode(group.lead.selectorHint)}** \u2014 ${mdText(resolveMessage(group.lead, lang))} \xB7 \xD7${group.count}`);
     for (const f2 of group.findings) {
       const indent = group.count > 1 ? "  " : "";
       out.push(indent + occurrenceLine(f2, lang, { marker: "checkbox" }));
@@ -59076,17 +59083,17 @@ function matrixBySource(matrix) {
 var isWithoutSubject = (c) => c.execution === "executed" && (c.verdict.status === "NA" || c.verdict.status === "manual" && c.firstVerdict.status === "NA");
 var SOURCES_STATE = "sources";
 var NOT_READ = { status: "not-done" };
-var placeIdOf = (cell3) => cell3.slice(cell3.indexOf("@") + 1);
-function refsOf(cell3) {
-  const place2 = placeIdOf(cell3);
-  const test = cell3.slice(0, cell3.indexOf("@"));
+var placeIdOf = (cell2) => cell2.slice(cell2.indexOf("@") + 1);
+function refsOf(cell2) {
+  const place2 = placeIdOf(cell2);
+  const test = cell2.slice(0, cell2.indexOf("@"));
   const all2 = `${test.slice(0, test.lastIndexOf("."))}.*`;
-  return [cell3, `${test}@*`, `${all2}@${place2}`, `${all2}@*`];
+  return [cell2, `${test}@*`, `${all2}@${place2}`, `${all2}@*`];
 }
 function namingCell(decisions) {
   const by = /* @__PURE__ */ new Map();
   for (const d2 of decisions) for (const ref of d2.cells) by.set(ref, (by.get(ref) ?? /* @__PURE__ */ new Set()).add(d2));
-  return (cell3) => [...new Set(refsOf(cell3).flatMap((ref) => [...by.get(ref) ?? []]))];
+  return (cell2) => [...new Set(refsOf(cell2).flatMap((ref) => [...by.get(ref) ?? []]))];
 }
 function readingsOf(audit, standard, published2) {
   const r2 = audit.secondReading?.standard === standard ? audit.secondReading : void 0;
@@ -59103,11 +59110,11 @@ function readingStatus(entry2) {
   if (entry2.outcome === "not-judged") return because("not-judged", entry2.issues?.join(" ; "));
   return because(entry2.outcome, [...new Set(entry2.decisions.map((d2) => d2.reason))].join(" "));
 }
-function cellReading(read2, place2, cell3) {
+function cellReading(read2, place2, cell2) {
   if (!read2?.current || !read2.places.has(place2)) return NOT_READ;
   const { entry: entry2 } = read2;
   if (entry2.outcome === "not-judged") return readingStatus(entry2);
-  const d2 = read2.naming(cell3)[0];
+  const d2 = read2.naming(cell2)[0];
   if (!d2) return NOT_READ;
   const held = entry2.outcome === "undecided" && (entry2.kept !== void 0 || entry2.refusals !== void 0);
   return because(d2.decision === "revised" && held ? "undecided" : d2.decision, d2.reason);
@@ -59815,7 +59822,7 @@ var stateCells = (s2, t3) => [
   ...countCells(s2.cells)
 ];
 var cellsIn = (record, s2) => record.cells.filter((c) => c.page === s2.page && c.state === s2.state);
-var row = (cells) => `| ${cells.map((c) => mdText(String(c)).replace(/\|/g, "\\|").replace(/\n/g, " ")).join(" | ")} |`;
+var row = (cells) => `| ${cells.map((c) => mdCell(mdText(String(c)))).join(" | ")} |`;
 var table = (head, rows) => [row(head), row(head.map(() => "---")), ...rows.map(row), ""];
 function testRecordSection(record, lang, annex) {
   const t3 = L4[lang];
@@ -60191,9 +60198,9 @@ function renderPageReport(result, page, opts = {}) {
   const h3 = opts.heading ?? "##";
   const s2 = L5[lang];
   const out = [];
-  out.push(`${h3} ${pageLabel(page, lang)}${page.auth ? " \u{1F512}" : ""}`, "");
+  out.push(`${h3} ${mdName(pageLabel(page, lang))}${page.auth ? " \u{1F512}" : ""}`, "");
   const meta2 = [];
-  meta2.push(`- **${s2.url}** : \`${page.url}\``);
+  meta2.push(`- **${s2.url}** : ${mdCode(page.url)}`);
   meta2.push(`- **${s2.basis}** : ${basisLabel(page.basis, lang)}`);
   if (page.auth) meta2.push(`- **${s2.auth}** : \u2705`);
   out.push(...meta2);
@@ -60208,7 +60215,7 @@ function renderPageReport(result, page, opts = {}) {
   out.push(`- ${s2.coverage(cov.decided, cov.total)}`, "");
   if (page.basis !== "snapshot") out.push(`> \u26A0\uFE0F ${page.basis === "loading" ? pageBasisWarning("loading", lang) : s2.sourceWarn}`, "");
   const shot = opts.screenshots?.get(page.id);
-  if (shot) out.push(`![${s2.screenshotAlt(page.name)}](${shot})`, "");
+  if (shot) out.push(`![${s2.screenshotAlt(mdName(page.name))}](${shot})`, "");
   else out.push(`_${s2.noScreenshot}_`, "");
   const refused2 = opts.evidenceNotice?.(page.id) ?? [];
   if (refused2.length) out.push(...refused2, "");
@@ -60279,7 +60286,7 @@ function renderPagesIndex(result, pages, opts = {}) {
     const nc = pageFindings(result, p2, standard).occurrences.map((x2) => x2.finding);
     const href = opts.hrefs?.get(p2.id);
     out.push(
-      `| ${pageLabel(p2, lang)}${p2.auth ? " \u{1F512}" : ""} | \`${p2.url}\` | ${basisLabel(p2.basis, lang)} | ${pageStanding(rows, conformity, lang)} | ${testRecordCell(testRecord(result, standard, p2))} | ${nc.filter((f2) => f2.severity === "bloquant").length} | ${nc.filter((f2) => f2.severity === "majeur").length} | ${nc.filter((f2) => f2.severity === "mineur").length} | ${href ? `[${p2.id}](${href})` : p2.id} |`
+      `| ${mdName(pageLabel(p2, lang))}${p2.auth ? " \u{1F512}" : ""} | ${mdCell(mdCode(p2.url))} | ${basisLabel(p2.basis, lang)} | ${pageStanding(rows, conformity, lang)} | ${testRecordCell(testRecord(result, standard, p2))} | ${nc.filter((f2) => f2.severity === "bloquant").length} | ${nc.filter((f2) => f2.severity === "majeur").length} | ${nc.filter((f2) => f2.severity === "mineur").length} | ${href ? `[${p2.id}](${href})` : p2.id} |`
     );
   }
   out.push("");
@@ -60298,7 +60305,7 @@ function renderPageDocument(result, page, opts = {}) {
   const standard = opts.standard ?? CORE;
   const lang = opts.lang ?? "en";
   const s2 = L5[lang];
-  const out = [pagesReportMarker(standard), "", `# ${s2.docTitle} \u2014 ${pageLabel(page, lang)}`, "", `- **${s2.date}** : ${result.date}`, ""];
+  const out = [pagesReportMarker(standard), "", `# ${s2.docTitle} \u2014 ${mdName(pageLabel(page, lang))}`, "", `- **${s2.date}** : ${result.date}`, ""];
   out.push(renderPageReport(result, page, { ...opts, standard, lang, heading: "##" }));
   return out.join("\n");
 }
@@ -60633,7 +60640,7 @@ function epicsOf(units, standard, lang) {
 function acceptanceCriteria(unit, standard, lang, opts = {}) {
   const s2 = L7[lang];
   const prefix2 = opts.checkbox ? "- [ ] " : "- ";
-  const hints = [...new Set(unit.findings.map((f2) => `\`${f2.selectorHint}\``))].slice(0, 3).join(", ") || "\u2014";
+  const hints = [...new Set(unit.findings.map((f2) => mdCode(f2.selectorHint)))].slice(0, 3).join(", ") || "\u2014";
   const line2 = (req, ref) => `${prefix2}**${s2.given}** ${s2.givenElements(hints)} \xB7 **${s2.when}** ${s2.acWhen} \xB7 **${s2.then}** \xAB ${req} \xBB (${ref}).`;
   if (isCore(standard)) {
     const sc = unit.criteriaId;
@@ -63832,7 +63839,7 @@ function renderRedirected(redirected, lang = "en") {
   ];
   for (const r2 of redirected) {
     const why = r2.reason === "http-status" ? fr2 ? `HTTP ${r2.status ?? "\u2265 400"} \u2014 page d'erreur rendue \xE0 la m\xEAme adresse` : `HTTP ${r2.status ?? "\u2265 400"} \u2014 error page served at the same address` : r2.reason === "error" ? fr2 ? `le navigateur a \xE9chou\xE9 sur cette page${r2.detail ? ` \u2014 ${r2.detail}` : ""}` : `the browser failed on this page${r2.detail ? ` \u2014 ${r2.detail}` : ""}` : fr2 ? "redirection" : "redirect";
-    out.push(`| ${r2.name} (\`${r2.id}\`) | \`${r2.requested}\` | \`${r2.landed}\` | ${why} |`);
+    out.push(`| ${mdName(r2.name)} (\`${r2.id}\`) | ${mdCell(mdCode(r2.requested))} | ${mdCell(mdCode(r2.landed))} | ${mdCell(mdText(why))} |`);
   }
   return out;
 }
@@ -63858,7 +63865,7 @@ function renderPageGrid(result, pages, standard = CORE, lang = "en") {
   const conformity = conformityStatus(result, standard);
   const rated = conformity.status === "available";
   out.push(`> ${conformityNotice(conformity, lang)}`, "");
-  const head = [s2.criterion, ...derived.map((p2) => pageColumnLabel(p2, origin, lang))];
+  const head = [s2.criterion, ...derived.map((p2) => mdName(pageColumnLabel(p2, origin, lang)))];
   out.push(`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`);
   const { rows, status, human, marked, inapplicable } = pageGridModel(result, derived, standard, lang);
   const standing = (p2) => {
@@ -65184,9 +65191,9 @@ function samplePagesOf(root) {
 function relation(a2, b) {
   if (a2.declared && b.declared) return "distinct";
   const [x2, y] = [a2.meta, b.meta];
-  const [w2, v2] = [x2?.viewport?.width, y?.viewport?.width];
-  const unsaid = w2 === void 0 !== (v2 === void 0) || x2?.auth === true && y?.auth === void 0 || y?.auth === true && x2?.auth === void 0;
-  if (w2 !== void 0 && v2 !== void 0 && w2 !== v2) return "distinct";
+  const sizes = ["width", "height"].map((k) => [x2?.viewport?.[k], y?.viewport?.[k]]);
+  const unsaid = sizes.some(([m3, n]) => m3 === void 0 !== (n === void 0)) || x2?.auth === true && y?.auth === void 0 || y?.auth === true && x2?.auth === void 0;
+  if (sizes.some(([m3, n]) => m3 !== void 0 && n !== void 0 && m3 !== n)) return "distinct";
   if (x2?.auth !== void 0 && y?.auth !== void 0 && x2.auth !== y.auth) return "distinct";
   if (x2?.consent === "accepted" !== (y?.consent === "accepted")) return "distinct";
   if (unsaid) return "unknown";
@@ -67059,10 +67066,10 @@ var KIND_NAME = {
   fr: { carousel: "Carrousel", dialog: "Fen\xEAtre modale", form: "Formulaire", source: "Composant", element: "\xC9l\xE9ment r\xE9p\xE9t\xE9" },
   en: { carousel: "Carousel", dialog: "Dialog", form: "Form", source: "Component", element: "Repeated element" }
 };
-function causeTitle(cause, lang) {
-  const named4 = cause.label && !/\d\.\d/.test(cause.label);
-  const label = named4 ? lang === "fr" ? ` \xAB ${cause.label} \xBB` : ` \u201C${cause.label}\u201D` : "";
-  return `${KIND_NAME[lang][cause.kind]}${label} (\`${cause.locator}\`)`;
+function causeTitle(cause, lang, md = false) {
+  const name = cause.label && !/\d\.\d/.test(cause.label) ? md ? mdName(cause.label) : cause.label : "";
+  const label = name && (lang === "fr" ? ` \xAB ${name} \xBB` : ` \u201C${name}\u201D`);
+  return `${KIND_NAME[lang][cause.kind]}${label} (${mdCode(cause.locator)})`;
 }
 var CONFIDENCE = {
   fr: { confirmed: "confirm\xE9e par une personne", high: "\xE9lev\xE9e", medium: "moyenne", low: "faible, \xE0 confirmer" },
@@ -67165,7 +67172,7 @@ var causesIntro = (lang) => L12[lang].intro;
 var partOfLabel = (lang) => L12[lang].partOf;
 var causeAnchor = (cause) => `cause-${cause.id}`;
 var criterionAnchor = (criteriaId) => `c-${criteriaId}`;
-var causeLinkText = (cause, lang) => mdText(causeTitle(cause, lang)).split("`").map((part, i) => i % 2 ? part : part.replace(/[[\]]/g, "\\$&")).join("`");
+var causeLinkText = (cause, lang) => causeTitle(cause, lang, true);
 var LISTED_MAX = 10;
 function listed(names, lang) {
   const rest = names.length - LISTED_MAX;
@@ -67242,17 +67249,17 @@ function causesSection(report2, standard, lang) {
   const out = ['<a id="causes"></a>', `## \u{1F9E9} ${s2.title}`, "", `> ${s2.intro}`, ""];
   for (const cause of report2.causes) {
     const m3 = causeModel(cause, standard, lang);
-    out.push(`<a id="${m3.anchor}"></a>`, `### ${mdText(m3.title)}`, "", ...causeBody(cause, standard, lang, link));
-    const rows = (list2, ref) => list2.map((r2) => `- \`${r2.finding.file}:${r2.finding.line}\` (\`${r2.finding.selectorHint}\`) ${mdText(r2.text)} _(${ref(r2.criteriaId)})_`);
+    out.push(`<a id="${m3.anchor}"></a>`, `### ${causeTitle(cause, lang, true)}`, "", ...causeBody(cause, standard, lang, link));
+    const rows = (list2, ref) => list2.map((r2) => `- \`${r2.finding.file}:${r2.finding.line}\` (${mdCode(r2.finding.selectorHint)}) ${mdText(r2.text)} _(${ref(r2.criteriaId)})_`);
     out.push("<details>", `<summary>${m3.occurrences.title}</summary>`, "", ...rows(m3.occurrences.rows, link), "", "</details>", "");
     if (m3.signals)
       out.push("<details>", `<summary>${m3.signals.title} (${m3.signals.rows.length})</summary>`, "", ...rows(m3.signals.rows, (id) => id), "", "</details>", "");
   }
-  if (report2.split.length) out.push(`**${s2.split}**`, "", ...splitLines(report2, lang).map((l) => `- ${l}`), "");
+  if (report2.split.length) out.push(`**${s2.split}**`, "", ...splitLines(report2, lang).map((l) => `- ${mdText(l)}`), "");
   return out;
 }
 function splitLines(report2, lang) {
-  return report2.split.map((x2) => `\`${x2.id}\` (\`${x2.locator}\`), ${L12[lang].by} ${x2.decision.by}${L12[lang].colon} ${x2.decision.reason}`);
+  return report2.split.map((x2) => `\`${x2.id}\` (${mdCode(x2.locator)}), ${L12[lang].by} ${x2.decision.by}${L12[lang].colon} ${x2.decision.reason}`);
 }
 var splitTitle = (lang) => L12[lang].split;
 
@@ -69638,9 +69645,7 @@ function reviewModel(audit, standard, lang) {
     })
   };
 }
-var row2 = (cells) => `| ${cells.map(
-  (c) => mdText(c).replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ")
-).join(" | ")} |`;
+var row2 = (cells) => `| ${cells.map((c) => mdCell(mdText(c))).join(" | ")} |`;
 var table2 = (head, rows) => [row2(head), row2(head.map(() => "---")), ...rows.map(row2), ""];
 var humanReviewTitle = (lang) => L13[lang].title;
 function pendingLines(audit, standard, lang) {
@@ -69945,7 +69950,6 @@ var S2 = {
     decided: (d2, n) => `${d2} / ${n}`
   }
 };
-var cell = (t3) => t3.replace(/\|/g, "\\|").replace(/\n/g, " ");
 function recorded(cov, lang) {
   const s2 = S2[lang];
   if (!cov) return s2.nothing;
@@ -69967,7 +69971,7 @@ function renderAppMap(r2, standard, rows, lang) {
   const units = r2.scope.renders?.units ?? [];
   const rendered = units.filter((u2) => u2.status === "rendered");
   const stateOf = /* @__PURE__ */ new Map();
-  for (const j of journeys) for (const st of j.steps) if (st.page) stateOf.set(st.page, s2.state(cell(j.name), st.n, cell(st.label)));
+  for (const j of journeys) for (const st of j.steps) if (st.page) stateOf.set(st.page, s2.state(mdName(j.name), st.n, mdName(st.label)));
   const routeOf = new Map(routes.filter((x2) => x2.page).map((x2) => [x2.page, x2]));
   const coverage = r2.scope.pageCoverage ?? {};
   const out = [`## ${s2.title}`, "", s2.intro(routes.length, pages.length, journeys.length, stateOf.size, rendered.length), ""];
@@ -69978,7 +69982,7 @@ function renderAppMap(r2, standard, rows, lang) {
     const cov = coverage[p2.id];
     const by = p2.basis === "attributed" ? s2.sourceOnly : p2.basis === "not-audited" ? s2.notAudited : `${stateOf.has(p2.id) ? s2.browserJourney : route?.observed === "captured" ? s2.browserE2E : s2.browserScan}${p2.basis === "loading" ? ` (${s2.loading})` : ""}`;
     out.push(
-      `| \`${cell(p2.id)}\` | \`${cell(route?.path ?? p2.route ?? p2.url)}\` | ${origin} | ${by} | ${p2.basis === "snapshot" || p2.basis === "loading" ? recorded(cov, lang) : s2.nothing} |`
+      `| \`${mdCell(p2.id)}\` | ${mdCell(mdCode(route?.path ?? p2.route ?? p2.url))} | ${origin} | ${by} | ${p2.basis === "snapshot" || p2.basis === "loading" ? recorded(cov, lang) : s2.nothing} |`
     );
   }
   out.push("");
@@ -69988,12 +69992,12 @@ function renderAppMap(r2, standard, rows, lang) {
     out.push(s2.unitsHead, "|---|---|");
     const byRoute = /* @__PURE__ */ new Map();
     for (const u2 of rendered) {
-      const key2 = u2.route !== void 0 ? `\`${cell(u2.route)}\`` : s2.isolated;
-      const label = `${u2.kind === "story" ? `${u2.component} \xB7 ${u2.export}` : u2.component} (\`${cell(u2.file)}\`)`;
+      const key2 = u2.route !== void 0 ? `\`${mdCell(u2.route)}\`` : s2.isolated;
+      const label = `${u2.kind === "story" ? `${u2.component} \xB7 ${u2.export}` : u2.component} (\`${mdCell(u2.file)}\`)`;
       byRoute.set(key2, [...byRoute.get(key2) ?? [], label]);
     }
     for (const [route, list2] of [...byRoute.entries()].sort(([a2], [b]) => a2 === s2.isolated ? 1 : b === s2.isolated ? -1 : a2.localeCompare(b)))
-      out.push(`| ${route} | ${list2.map(cell).join(" \xB7 ")} |`);
+      out.push(`| ${route} | ${list2.map(mdCell).join(" \xB7 ")} |`);
     out.push("");
   }
   out.push(`### ${s2.sourcesTitle}`, "", s2.sourcesHead, "|---|---|---|---|");
@@ -70118,10 +70122,10 @@ function observationLines(u2, lang) {
 }
 function renderSnapshotAnnex(idx, lang, outDir) {
   const s2 = L14[lang];
-  const cell3 = (t3) => t3.replace(/\n/g, " ");
+  const cell2 = (t3) => t3.replace(/\n/g, " ");
   const out = [`### ${s2.title}`, ""];
   if (idx.unavailable) {
-    out.push(`> ${s2.unavailable(cell3(idx.unavailable))}`, "");
+    out.push(`> ${s2.unavailable(cell2(idx.unavailable))}`, "");
     return out;
   }
   if (!idx.units.length) {
@@ -70132,9 +70136,9 @@ function renderSnapshotAnnex(idx, lang, outDir) {
   out.pop();
   out.push("");
   for (const u2 of ordered2(idx)) {
-    out.push("<details>", `<summary>${cell3(unitLabel(u2, lang))} \u2014 <code>${cell3(u2.file)}</code></summary>`, "");
+    out.push("<details>", `<summary>${cell2(unitLabel(u2, lang))} \u2014 <code>${cell2(u2.file)}</code></summary>`, "");
     if (u2.status === "failed") {
-      out.push(`_${s2.failed(cell3(u2.error ?? "?"))}_`, "", "</details>", "");
+      out.push(`_${s2.failed(cell2(u2.error ?? "?"))}_`, "", "</details>", "");
       continue;
     }
     if (u2.screenshot && existsSync25(u2.screenshot)) {
@@ -70151,7 +70155,7 @@ function renderSnapshotAnnex(idx, lang, outDir) {
     }
     const o = observationLines(u2, lang);
     out.push(o.head);
-    if (o.items.length) out.push("", ...o.items.map((i) => `- ${cell3(i)}`));
+    if (o.items.length) out.push("", ...o.items.map((i) => `- ${cell2(i)}`));
     for (const t3 of o.tail) out.push("", `_${t3}_`);
     out.push("", "</details>", "");
   }
@@ -70820,7 +70824,7 @@ function ranBrowser(r2) {
   return (r2.scope.scan?.testedScs?.length ?? 0) > 0 || captured > 0 || (r2.scope.pagesAudited?.length ?? 0) > 0;
 }
 function packPartialAudit(r2, standard) {
-  return untestedNeedsRendering(r2, establishedScs(derivePackResults(r2, standard)));
+  return untestedNeedsRendering(r2, establishedScs(finalVerdicts(r2, standard)));
 }
 function naSubsetNote(t3, lang) {
   return L15[lang].naSubset(t3.c + t3.nc + t3.manual);
@@ -70940,7 +70944,7 @@ function exhaustiveGrid(groups, standard, lang, title) {
     "| --- | :---: | :---: | --- |"
   ];
   for (const row3 of rows) {
-    const owner = cell2(ownerLabel(row3, s2.owner, lang));
+    const owner = cell(ownerLabel(row3, s2.owner, lang));
     out.push(`| ${row3.label} | ${row3.inapplicable ? "NA" : row3.status === "manual" ? "?" : row3.status} | ${automationCell(standard, row3.id)} | ${owner} |`);
   }
   out.push("", "</details>", "");
@@ -70949,9 +70953,7 @@ function exhaustiveGrid(groups, standard, lang, title) {
 function folded(summary, lines2) {
   return ["<details>", `<summary>${summary}</summary>`, "", ...lines2, "", "</details>", ""];
 }
-function cell2(text2) {
-  return mdText(text2).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|");
-}
+var cell = (text2) => mdCell(mdText(text2));
 function scaleText(scale, lang) {
   const s2 = L15[lang];
   const asc = [...scale].sort((a2, b) => a2.min - b.min);
@@ -71058,7 +71060,7 @@ function summaryPagesText(p2, lang, link) {
   return parts.join(" \xB7 ") + (p2.approximate ? ` ${s2.atLeast}` : "");
 }
 function pagesCell(p2, lang) {
-  return summaryPagesText(p2, lang, (name, url) => mdLink(mdText(name), url)).replace(/\|/g, "\\|");
+  return mdCell(summaryPagesText(p2, lang, mdLink));
 }
 function renderSummary(m3, lang) {
   const s2 = L15[lang];
@@ -71072,10 +71074,10 @@ function renderSummary(m3, lang) {
     if (m3.fix.pagesColumn) {
       out.push(`| ${priority2} | ${criterion} | ${occurrences} | ${m3.fix.pagesColumn} | ${fix} |`, "| --- | --- | :---: | --- | --- |");
       for (const r2 of m3.fix.rows)
-        out.push(`| ${r2.icon} ${r2.priority} | ${cell2(r2.criterion)} | ${r2.occurrences} | ${pagesCell(r2.pages, lang)} | ${cell2(r2.fix)} |`);
+        out.push(`| ${r2.icon} ${r2.priority} | ${cell(r2.criterion)} | ${r2.occurrences} | ${pagesCell(r2.pages, lang)} | ${cell(r2.fix)} |`);
     } else {
       out.push(`| ${priority2} | ${criterion} | ${occurrences} | ${fix} |`, "| --- | --- | :---: | --- |");
-      for (const r2 of m3.fix.rows) out.push(`| ${r2.icon} ${r2.priority} | ${cell2(r2.criterion)} | ${r2.occurrences} | ${cell2(r2.fix)} |`);
+      for (const r2 of m3.fix.rows) out.push(`| ${r2.icon} ${r2.priority} | ${cell(r2.criterion)} | ${r2.occurrences} | ${cell(r2.fix)} |`);
     }
     out.push("");
   }
@@ -71098,7 +71100,7 @@ function renderPageRates(r2, pages, standard, lang) {
   out.push("| --- | --- | --- | --- |");
   for (const p2 of pages) {
     const rows = pageCriterionRows(r2, p2, standard, lang);
-    out.push(`| ${p2.name}${p2.auth ? " \u{1F512}" : ""} | \`${p2.url}\` | ${basisLabel(p2.basis, lang)} | ${pageStanding(rows, conformity, lang)} |`);
+    out.push(`| ${mdName(p2.name)}${p2.auth ? " \u{1F512}" : ""} | ${mdCell(mdCode(p2.url))} | ${basisLabel(p2.basis, lang)} | ${pageStanding(rows, conformity, lang)} |`);
   }
   out.push("");
   return out;
@@ -71141,7 +71143,7 @@ function partialAuditBusiness(lang, untested) {
   );
 }
 function urlText(url) {
-  return isLinkableUrl(url) ? `<${url.replace(/</g, "%3C").replace(/>/g, "%3E")}>` : `\`${url}\``;
+  return isLinkableUrl(url) ? `<${url.replace(/</g, "%3C").replace(/>/g, "%3E")}>` : mdCode(url);
 }
 function renderReaderUnit(u2, standard, lang, resolver, cropFor, causes = []) {
   const s2 = L15[lang];
@@ -71168,7 +71170,7 @@ function renderReaderUnit(u2, standard, lang, resolver, cropFor, causes = []) {
     const lines2 = [];
     if (total > 3 && samplePages(pages.map((x2) => x2.page)).length === total) lines2.push(`- ${s2.everyPage(total)}`);
     else {
-      for (const { page, count } of pages.slice(0, READER_PAGES_MAX)) lines2.push(`- ${mdText(pageLabel(page, lang))} : ${urlText(page.url)} (${count})`);
+      for (const { page, count } of pages.slice(0, READER_PAGES_MAX)) lines2.push(`- ${mdName(pageLabel(page, lang))} : ${urlText(page.url)} (${count})`);
       if (pages.length > READER_PAGES_MAX) lines2.push(`- ${s2.morePagesConcerned(pages.length - READER_PAGES_MAX)}`);
     }
     if (offPage.component) lines2.push(`- ${s2.orphanComponent(offPage.component)}`);
@@ -71202,7 +71204,7 @@ function renderReaderAdvisory(u2, lang, resolver) {
   if (resolver.pages.length) {
     const { pages } = occurrencesByPage(u2.findings, resolver);
     if (pages.length) {
-      const shown3 = pages.slice(0, 3).map(({ page }) => mdLink(mdText(page.name), page.url));
+      const shown3 = pages.slice(0, 3).map(({ page }) => mdLink(page.name, page.url));
       where += ` : ${shown3.join(", ")}${pages.length > 3 ? ` ${s2.morePages(pages.length - 3)}` : ""}`;
     }
   }
@@ -71266,8 +71268,8 @@ function renderDocuments(r2, lang) {
   ];
   m3.rows.forEach((row3, i) => {
     const d2 = docs[i];
-    const name = mdText(d2.url ?? d2.file);
-    const label = d2.title ? `${name} \u2014 \xAB ${mdText(d2.title.slice(0, 60))} \xBB` : name;
+    const name = mdName(d2.url ?? d2.file);
+    const label = d2.title ? `${name} \u2014 \xAB ${mdName(d2.title.slice(0, 60))} \xBB` : name;
     const linked = d2.pages?.length ? d2.pages.map((p2) => `\`${p2}\``).join(", ") : "\u2014";
     if (row3.unreadable) {
       out.push(`| ${label} | ${linked} | ${row3.cells[2]} |${" |".repeat(m3.columns.length - 3)}`);
@@ -71316,7 +71318,7 @@ function render(r2, lang, opts) {
   out.push(`- **${s2.date}** : ${r2.date}`);
   if (pageScope.length) {
     const listLine = (label, list2) => {
-      const names = list2.slice(0, 8).map((p2) => mdText(p2.name));
+      const names = list2.slice(0, 8).map((p2) => mdName(p2.name));
       return `- **${label}** : ${list2.length} \u2014 ${names.join(", ")}${list2.length > 8 ? ` ${s2.morePagesAudited(list2.length - 8)}` : ""}`;
     };
     const sample = samplePages(pageScope);
@@ -71401,8 +71403,8 @@ function render(r2, lang, opts) {
     if (derivedPages.some((p2) => p2.kind)) out.push(`> ${s2.pageKindsNote}`, "");
     out.push(`| ${s2.pageCol} | ${s2.urlCol} | ${average ? s2.conformanceCol : s2.countsCol} |`, "| --- | --- | --- |");
     for (const p2 of derivedPages) {
-      const cell3 = pageStanding(pageCriterionRows(r2, p2, opts.standard, lang), conformity, lang);
-      out.push(`| ${mdText(pageLabel(p2, lang))}${p2.auth ? " \u{1F512}" : ""} | ${urlText(p2.url)} | ${cell3} |`);
+      const cell2 = pageStanding(pageCriterionRows(r2, p2, opts.standard, lang), conformity, lang);
+      out.push(`| ${mdName(pageLabel(p2, lang))}${p2.auth ? " \u{1F512}" : ""} | ${mdCell(urlText(p2.url))} | ${cell2} |`);
     }
     out.push("");
   }
@@ -71419,12 +71421,12 @@ function render(r2, lang, opts) {
     if (r2.scope.redirected?.length) out.push(...renderRedirected(r2.scope.redirected, lang), "");
     for (const pg of derivedPages) {
       const adv = pageFindings(r2, pg, opts.standard).recommendations;
-      out.push("<details>", `<summary>${pageLabel(pg, lang)} \u2014 <code>${pg.url}</code> \u2014 ${pg.auth ? s2.authYes : s2.authNo}</summary>`, "");
+      out.push("<details>", `<summary>${mdHtml(pageLabel(pg, lang))} \u2014 <code>${mdHtml(pg.url)}</code> \u2014 ${pg.auth ? s2.authYes : s2.authNo}</summary>`, "");
       const failing = pageFailingCriteria(r2, pg, opts.standard, lang);
       out.push(`- ${s2.pageNcCriteria(failing.length)}${adv.length ? ` \xB7 ${adv.length} ${s2.advCount}` : ""}`);
       const rawNotes = pageScope.find((x2) => x2.id === pg.id)?.notes;
       const notes = lang === "en" ? rawNotes : humanNotes(rawNotes);
-      if (notes) out.push(`- _${notes}_`);
+      if (notes) out.push(`- _${mdText(notes)}_`);
       const shot = pageScreenshot(PAGES_DIR, pg.id) ?? join25(PAGES_DIR, pg.id, "screen.png");
       if (existsSync26(shot)) {
         let href = relative11(opts.outDir ?? ".", shot).split("\\").join("/");
@@ -71436,7 +71438,7 @@ function render(r2, lang, opts) {
           } catch {
           }
         }
-        out.push("", `![${s2.screenshotAlt(pg.name)}](${href})`, "");
+        out.push("", `![${s2.screenshotAlt(mdName(pg.name))}](${href})`, "");
       }
       for (const { label, count } of failing.slice(0, PER_PAGE_MAX)) out.push(`- ${label} (${count})`);
       if (failing.length > PER_PAGE_MAX) out.push(`- _${s2.perPageMore(failing.length - PER_PAGE_MAX, failing.length)}_`);
@@ -71463,7 +71465,7 @@ function render(r2, lang, opts) {
       out.push(
         ...folded(
           s2.showCriteria(byAgent.length),
-          byAgent.map((x2) => `- ${x2.label}${x2.justification ? ` \u2014 _${x2.justification}_` : ""}`)
+          byAgent.map((x2) => `- ${x2.label}${x2.justification ? ` \u2014 _${mdText(x2.justification)}_` : ""}`)
         )
       );
     }
@@ -71472,7 +71474,7 @@ function render(r2, lang, opts) {
       out.push(
         ...folded(
           s2.showCriteria(byHuman.length),
-          byHuman.map((x2) => `- ${x2.label} \u2014 ${mdText(ownerLabel(x2, s2.owner, lang))}${x2.justification ? ` \u2014 _${x2.justification}_` : ""}`)
+          byHuman.map((x2) => `- ${x2.label} \u2014 ${mdText(ownerLabel(x2, s2.owner, lang))}${x2.justification ? ` \u2014 _${mdText(x2.justification)}_` : ""}`)
         )
       );
     }
@@ -71485,7 +71487,7 @@ function render(r2, lang, opts) {
     out.push(
       ...folded(
         s2.showCriteria(na.length),
-        na.map((x2) => `- ${x2.label}${x2.justification ? ` \u2014 _${x2.justification}_` : ""}`)
+        na.map((x2) => `- ${x2.label}${x2.justification ? ` \u2014 _${mdText(x2.justification)}_` : ""}`)
       )
     );
   }
@@ -71538,7 +71540,7 @@ function render(r2, lang, opts) {
   }
   if (r2.scope.dedup) ax.push(`- **${s2.dedup}** : ${r2.scope.dedup.canonicalFiles} ${s2.canonical}, ${r2.scope.dedup.duplicateFiles} ${s2.duplicate}`);
   const duplicates = duplicatesModel(r2, lang);
-  if (duplicates) ax.push(`- **${duplicates.title}** : ${duplicates.intro}`, ...duplicates.lines.map((l) => `  - ${l}`));
+  if (duplicates) ax.push(`- **${duplicates.title}** : ${duplicates.intro}`, ...duplicates.lines.map((l) => `  - ${mdText(l)}`));
   ax.push("");
   ax.push(`> \u26A0\uFE0F ${s2.warn}`, "");
   if (opts.partialAudit?.length) ax.push(`> \u{1F6A8} ${partialAuditBanner(lang, opts.partialAudit, { scanned: ranBrowser(r2) })}`, "");
@@ -71587,15 +71589,15 @@ function render(r2, lang, opts) {
     ax.push(`## ${s2.annexPagesTitle}`, "", ...table3.slice(2));
     for (const pg of derivedPages) {
       const { occurrences: nc, recommendations: adv } = pageFindings(r2, pg, opts.standard);
-      ax.push("<details>", `<summary>${pg.name} \u2014 <code>${pg.url}</code> \u2014 ${pg.auth ? s2.authYes : s2.authNo}</summary>`, "");
+      ax.push("<details>", `<summary>${mdHtml(pg.name)} \u2014 <code>${mdHtml(pg.url)}</code> \u2014 ${pg.auth ? s2.authYes : s2.authNo}</summary>`, "");
       ax.push(`- ${nc.length} ${s2.ncCount}${adv.length ? ` \xB7 ${adv.length} ${s2.advCount}` : ""}`);
       for (const { finding: f2, criteria } of nc.slice(0, PER_PAGE_MAX))
-        ax.push(`  - [${criteria.join(", ")}] \`${f2.selectorHint}\` \u2014 ${mdText(resolveMessage(f2, lang))}`);
+        ax.push(`  - [${criteria.join(", ")}] ${mdCode(f2.selectorHint)} \u2014 ${mdText(resolveMessage(f2, lang))}`);
       const uncounted = pg.findings.filter(
         (f2) => pack5 && !f2.advisory && !pack5.criteria.some((c) => c.id === f2.criteriaId) && !packCriteriaForFinding(pack5, f2).length
       );
       for (const f2 of uncounted.slice(0, PER_PAGE_MAX))
-        ax.push(`  - [${f2.criteriaId}] \`${f2.selectorHint}\` \u2014 ${mdText(resolveMessage(f2, lang))} (${s2.offStandard})`);
+        ax.push(`  - [${f2.criteriaId}] ${mdCode(f2.selectorHint)} \u2014 ${mdText(resolveMessage(f2, lang))} (${s2.offStandard})`);
       if (nc.length > PER_PAGE_MAX) ax.push(`  - _${s2.perPageMore(nc.length - PER_PAGE_MAX, nc.length)}_`);
       ax.push("", "</details>", "");
     }
@@ -71610,7 +71612,7 @@ function render(r2, lang, opts) {
       const lines2 = manual.map((x2) => {
         const tests = pack5 ? packTestIds(pack5, x2.id) : [];
         const testRef = tests.length ? ` \u2014 ${tests.length} ${s2.testsToRule}` : "";
-        return `- ${x2.label}${x2.justification ? ` \u2014 _${x2.justification}_` : ""}${testRef}`;
+        return `- ${x2.label}${x2.justification ? ` \u2014 _${mdText(x2.justification)}_` : ""}${testRef}`;
       });
       ax.push(...folded(s2.showCriteria(manual.length), lines2));
     }
@@ -71635,7 +71637,7 @@ function render(r2, lang, opts) {
   if (map.length) ax.push("", ...map);
   const collection = collectionModel(r2, opts.standard, lang);
   if (collection) {
-    const row3 = (cells) => `| ${cells.map((c) => c.replace(/\|/g, "\\|").replace(/\n/g, " ")).join(" | ")} |`;
+    const row3 = (cells) => `| ${cells.map(cell).join(" | ")} |`;
     ax.push(
       "",
       `## ${collection.title}`,
@@ -71660,18 +71662,17 @@ function renderRetired(retired, lang) {
   const out = ["", `## ${s2.annexRetiredTitle}`, "", `> ${s2.retiredNote}`, "", s2.retiredHead, "|---|---|---|---|"];
   for (const { finding: f2, outcome: outcome2, note } of retired)
     out.push(
-      `| ${cell2(f2.criteriaId)} | \`${f2.file}:${f2.line}\` (\`${f2.selectorHint.replace(/\|/g, "\\|")}\`) | ${cell2(resolveMessage(f2, lang))} | ${s2.retiredOutcome[outcome2]}${note ? ` \u2014 ${cell2(note)}` : ""} |`
+      `| ${cell(f2.criteriaId)} | \`${f2.file}:${f2.line}\` (${mdCell(mdCode(f2.selectorHint))}) | ${cell(resolveMessage(f2, lang))} | ${s2.retiredOutcome[outcome2]}${note ? ` \u2014 ${cell(note)}` : ""} |`
     );
   out.push("");
   return out;
 }
 function renderRoutes(routes, lang) {
   const s2 = L15[lang];
-  const cell3 = (t3) => t3.replace(/\|/g, "\\|");
   const out = [`## ${s2.annexRoutesTitle}`, "", s2.routesIntro(routes.length), "", s2.routesHead, "|---|---|---|---|---|"];
   for (const r2 of routes)
     out.push(
-      `| \`${cell3(r2.path)}\` | ${r2.sample ? s2.routeInSample : s2.routeOutOfSample} | ${s2.routeObserved[r2.observed] ?? r2.observed} | ${r2.page ? `\`${cell3(r2.page)}\`` : "\u2014"} | ${r2.why ? cell3(s2.routeWhy(r2.why.reason, r2.why.detail)) : ""} |`
+      `| ${mdCell(mdCode(r2.path))} | ${r2.sample ? s2.routeInSample : s2.routeOutOfSample} | ${s2.routeObserved[r2.observed] ?? r2.observed} | ${r2.page ? mdCell(mdCode(r2.page)) : "\u2014"} | ${r2.why ? cell(s2.routeWhy(r2.why.reason, r2.why.detail)) : ""} |`
     );
   const missing = routes.filter((r2) => r2.observed === "not-reached").length;
   out.push("");
@@ -71680,7 +71681,6 @@ function renderRoutes(routes, lang) {
 }
 function renderJourneys(journeys, lang) {
   const s2 = L15[lang];
-  const cell3 = (t3) => t3.replace(/\|/g, "\\|").replace(/\n/g, " ");
   const list2 = journeys.journeys;
   const count = (st) => list2.filter((j) => j.status === st).length;
   const out = [
@@ -71693,7 +71693,7 @@ function renderJourneys(journeys, lang) {
   ];
   for (const j of list2) {
     out.push(
-      `| **${cell3(j.name)}** (${s2.journeyMode(j.keyboard)}) | \u2014 | \`${cell3(j.file)}\` | ${s2.journeyStatus[j.status] ?? j.status} | \u2014 | ${j.reason ? cell3(j.reason) : ""} |`
+      `| **${cell(j.name)}** (${s2.journeyMode(j.keyboard)}) | \u2014 | ${mdCell(mdCode(j.file))} | ${s2.journeyStatus[j.status] ?? j.status} | \u2014 | ${j.reason ? cell(j.reason) : ""} |`
     );
     for (const st of j.steps) {
       const note = [
@@ -71705,7 +71705,7 @@ function renderJourneys(journeys, lang) {
         st.note
       ].filter(Boolean).join(" \u2014 ");
       out.push(
-        `| ${cell3(j.name)} | ${st.n} | ${cell3(st.label)} | ${s2.journeyStatus[st.status] ?? st.status} | ${st.page ? `\`${cell3(st.page)}\`` : "\u2014"} | ${cell3(note)} |`
+        `| ${cell(j.name)} | ${st.n} | ${cell(st.label)} | ${s2.journeyStatus[st.status] ?? st.status} | ${st.page ? mdCell(mdCode(st.page)) : "\u2014"} | ${cell(note)} |`
       );
     }
   }
@@ -71721,7 +71721,6 @@ function renderReasonLabel(reason, lang) {
 }
 function renderRenderUnits(renders, lang) {
   const s2 = L15[lang];
-  const cell3 = (t3) => t3.replace(/\|/g, "\\|").replace(/\n/g, " ");
   const tools = [renders.renderer, renders.transpiler].filter(Boolean).join(", ");
   const out = [
     `## ${s2.annexRendersTitle}`,
@@ -71736,7 +71735,7 @@ function renderRenderUnits(renders, lang) {
   for (const u2 of units) {
     const unit = u2.kind === "story" ? `${u2.component} \xB7 ${u2.export}` : u2.route !== void 0 ? `${u2.component} (\`${u2.route}\`)` : u2.component;
     const why = u2.reason ? `${s2.renderReason[u2.reason] ?? u2.reason}${u2.detail ? ` \u2014 ${u2.detail}` : ""}` : "";
-    out.push(`| ${cell3(unit)} | \`${cell3(u2.file)}\` | ${s2.renderKind[u2.kind] ?? u2.kind} | ${s2.renderStatus[u2.status] ?? u2.status} | ${cell3(why)} |`);
+    out.push(`| ${cell(unit)} | ${mdCell(mdCode(u2.file))} | ${s2.renderKind[u2.kind] ?? u2.kind} | ${s2.renderStatus[u2.status] ?? u2.status} | ${cell(why)} |`);
   }
   const missing = renders.units.filter((u2) => u2.status !== "rendered" && u2.reason !== "via-story").length;
   out.push("");
@@ -71800,13 +71799,12 @@ function jsonRates(r2, standard) {
   return {
     conformity,
     conformanceRatePct: conformity.status === "available" ? conformity.pct : null,
-    automaticPassRatePct: automaticPassRate(isCore(standard) ? r2.criteria : derivePackResults(r2, standard)),
+    automaticPassRatePct: automaticPassRate(isCore(standard) ? r2.criteria : finalVerdicts(r2, standard)),
     criteria: { ...tally2, total: tally2.c + tally2.nc + tally2.manual },
     testRecord: testRecord(r2, standard).summary
   };
 }
 function renderPackReportDocuments(r2, pack, lang = "en", outDir, cropFor) {
-  const derived = derivePackResults(r2, pack.key);
   const std = `${pack.name} ${pack.baseVersion}`;
   const groups = packReportGroups(r2, pack, lang);
   const rows = groups.flatMap((g) => g.rows);
@@ -71817,7 +71815,7 @@ function renderPackReportDocuments(r2, pack, lang = "en", outDir, cropFor) {
     groups,
     derivedOf: std,
     standard: pack.key,
-    partialAudit: untestedNeedsRendering(r2, establishedScs(derived)),
+    partialAudit: packPartialAudit(r2, pack.key),
     conformance: { rate: conformanceRate(tally2), provenance: decisionProvenance(rows) },
     // Forwarded, unlike before: without it the per-page screenshots resolved against the
     // CWD instead of the report's own directory, so a pack report written to `audits/`
@@ -71913,14 +71911,14 @@ function renderCriterionBody(unit, standard, lang, opts = {}) {
 }
 function pagePreamble(page, lang, basisWarning) {
   const t3 = L16[lang];
-  const out = [`**${t3.page}** : ${page.name}`, `**${t3.url}** : ${page.url}`];
+  const out = [`**${t3.page}** : ${mdName(page.name)}`, `**${t3.url}** : ${page.url}`];
   if (page.auth) out.push(`**${t3.auth}** : ${t3.yes}`);
   out.push("");
   if (basisWarning) out.push(`> \u26A0\uFE0F ${basisWarning}`, "");
   return out;
 }
 function renderCause(cause, standard, lang, heading = "#") {
-  return [`${heading} ${causeTitle(cause, lang)}`, "", ...causeBody(cause, standard, lang), ""];
+  return [`${heading} ${causeTitle(cause, lang, true)}`, "", ...causeBody(cause, standard, lang), ""];
 }
 function filePreamble(file, lang) {
   const t3 = L16[lang];
@@ -76177,7 +76175,7 @@ function linearizeHtml(html) {
 }
 var cellsOf3 = (line2) => line2.replace(/^\|/, "").replace(/\|\s*$/, "").split(/(?<!\\)\|/).map((c) => c.trim());
 var STATUS = { C: "C", NC: "NC", NA: "NA", "\u2014": "NA", "?": "manual" };
-var statusOf2 = (cell3) => STATUS[/^(?:NC|NA|C|—|\?)(?![\p{L}])/u.exec(cell3)?.[0] ?? ""];
+var statusOf2 = (cell2) => STATUS[/^(?:NC|NA|C|—|\?)(?![\p{L}])/u.exec(cell2)?.[0] ?? ""];
 var FINDING = /^(?:-\s+)?\*\*(?:Constat|Finding|Problème constaté|Problem found)\b[^*]*\*\*\s*:\s*(.*)$/;
 var GLOBAL = /^(?:portée globale, sans emplacement|global scope, no location)\s+—\s+\S/;
 var TALLY = /(\d+) (?:conforme\(s\)|conforming) · (\d+) (?:non conforme\(s\)|non-conforming) · (\d+) (?:non applicable\(s\)|not applicable) · (\d+) (?:à évaluer|to assess)/;
@@ -76361,8 +76359,8 @@ function consistencyIssues(text2, standard = CORE, lang = "en", audit) {
     const { grid, sections } = sheet;
     if (grid.size) {
       for (const { id, status } of [...sections.map((x2) => ({ id: x2.id, status: "NC" })), ...sheet.stated]) {
-        const cell3 = grid.get(id);
-        if (cell3 && cell3 !== status) add2(s2.status(id, name(status), name(cell3)));
+        const cell2 = grid.get(id);
+        if (cell2 && cell2 !== status) add2(s2.status(id, name(status), name(cell2)));
       }
       const presented = new Set((sheet.detailed ? sections : sheet.summary).map((x2) => x2.id));
       for (const [id, status] of grid) if (status === "NC" && !presented.has(id)) add2(s2.missing(id));
@@ -76401,8 +76399,8 @@ function consistencyIssues(text2, standard = CORE, lang = "en", audit) {
   if (audit && sheets[0].runWide) {
     for (const v2 of finalVerdicts(audit, standard)) {
       const truth = shownStatus(v2);
-      const cell3 = sheets[0].grid.get(v2.id);
-      if (cell3 && cell3 !== truth) issues.push(s2.audit(v2.id, name(cell3), name(truth)));
+      const cell2 = sheets[0].grid.get(v2.id);
+      if (cell2 && cell2 !== truth) issues.push(s2.audit(v2.id, name(cell2), name(truth)));
       const said3 = sheets[0].sections.find((x2) => x2.id === v2.id)?.said;
       const count = v2.occurrences.length ? String(v2.occurrences.length) : "global";
       if (truth === "NC" && said3 !== void 0 && said3 !== count) issues.push(s2.audit(v2.id, say2(said3), say2(count)));
@@ -76428,6 +76426,7 @@ var M2 = {
     semanticMissing: (p2) => `Gate s\xE9mantique : aucun artefact de verdicts trouv\xE9 (${p2}). G\xE9n\xE9rez la worklist (\`verify --report <md>\`), statuez, puis relancez \u2014 ou passez \`--verdicts <fichier>\`.`,
     semanticUnreadable: (p2) => `Gate s\xE9mantique : artefact de verdicts illisible ou JSON invalide : ${p2}.`,
     semanticGate: (failed, total) => `Gate s\xE9mantique : ${failed}/${total} verdict(s) en \xE9chec (non statu\xE9, r\xE9fut\xE9, non \xE9tay\xE9 ou non couvert).`,
+    semanticHtml: "Contr\xF4le impossible sur un rapport HTML : ses occurrences ne s'y relisent pas une \xE0 une. Passez le rapport Markdown du m\xEAme audit, son annexe technique \xE0 c\xF4t\xE9 (`report`, sans `--html`).",
     semanticGround: (issue) => `Gate s\xE9mantique : ${issue}`,
     unevidenced: (id, tier, tool) => `Conformit\xE9 non \xE9tay\xE9e : ${id} est d\xE9clar\xE9 conforme, mais ce crit\xE8re se tranche au ${tier} et cet audit n'a produit aucune preuve de ce type. Lancez ${tool}, puis r\xE9-auditez \u2014 ou laissez le crit\xE8re \xAB \xE0 \xE9valuer \xBB.`
   },
@@ -76446,6 +76445,7 @@ var M2 = {
     semanticMissing: (p2) => `Semantic gate: no verdicts artifact found (${p2}). Generate the worklist (\`verify --report <md>\`), adjudicate it, then re-run \u2014 or pass \`--verdicts <file>\`.`,
     semanticUnreadable: (p2) => `Semantic gate: verdicts artifact unreadable or invalid JSON: ${p2}.`,
     semanticGate: (failed, total) => `Semantic gate: ${failed}/${total} verdict(s) failing (unadjudicated, refuted, unsupported or uncovered).`,
+    semanticHtml: "Not possible on an HTML report: its occurrences cannot be read back one by one. Give the Markdown report of the same audit, its technical annex beside it (`report`, without `--html`).",
     semanticGround: (issue) => `Semantic gate: ${issue}`,
     unevidenced: (id, tier, tool) => `Unevidenced conformity: ${id} is declared conformant, but this criterion is decided on the ${tier} and this audit produced no evidence of that kind. Run ${tool}, then re-audit \u2014 or leave the criterion "to assess".`
   }
@@ -76491,7 +76491,7 @@ function checkReport(text2, standard = "wcag", lang = "en", opts = {}) {
     const item = naItem.exec(line2);
     if (item && !line2.includes("_")) issues.push(s2.na(item[1]));
   }
-  const validated = opts.audit ? conformityStatus(opts.audit, standard).status === "available" : gridIsHuman(md, core ? null : pack.criteria.length);
+  const validated = opts.audit ? conformityStatus(opts.audit, standard).status === "available" : gridIsHuman(md, pack);
   if (!validated) for (const { text: text3, line: line2 } of conformityClaims(md, pack)) issues.push(s2.rateUnvalidated(text3, line2));
   const rateLines = documentHeaders(md).flatMap((header3) => [...header3.matchAll(/^-\s+\*\*[^*\n]*\*\*\s*:\s*\**\s*(\d+(?:[.,]\d+)?)\s*%([^\n]*)$/gm)]);
   if (perPage) {
@@ -76564,11 +76564,13 @@ function packReportNcIds(md, idGrammar) {
   while (m3 = re2.exec(body)) ids2.add(m3[1]);
   return ids2;
 }
+var htmlReportRefusal = (lang) => M2[lang].semanticHtml;
 function checkSemantic(md, opts) {
   const lang = opts.lang ?? "en";
   const standard = opts.standard ?? "wcag";
   const s2 = M2[lang];
   const empty2 = { total: 0, grounded: 0, moved: 0, failed: 0 };
+  if (isHtmlDocument(md)) return { ok: false, issues: [s2.semanticHtml], ...empty2 };
   const artifact = opts.verdictsPath ?? join30(dirname17(opts.reportPath), "VERIFY.todo.json");
   if (!existsSync32(artifact)) return { ok: false, issues: [s2.semanticMissing(artifact)], ...empty2 };
   let items;
@@ -76597,15 +76599,20 @@ function tableCells(line2) {
   if (!line2.startsWith("|")) return void 0;
   return line2.replace(/^\|/, "").replace(/\|\s*$/, "").split(/(?<!\\)\|/).map((c) => c.trim());
 }
-function gridIsHuman(md, criteria) {
-  if (criteria === null) return false;
+function gridIsHuman(md, pack) {
+  if (!pack) return false;
   const lines2 = md.split("\n").map(tableCells);
   const header3 = lines2.findIndex((c) => c?.length === 4 && /^(?:Décidé par|Decided by)$/.test(c[3]));
   if (header3 < 0) return false;
   const after = lines2.slice(header3 + 2);
   const end = after.indexOf(void 0);
   const rows = after.slice(0, end < 0 ? void 0 : end);
-  return rows.length === criteria && rows.every((c) => /^(?:C|NC|NA)$/.test(c[1]) && /^audit(?:eur|or) \(.+\)(?: — \S.*)?$/.test(c[3] ?? ""));
+  const criterion = new RegExp(`^${pack.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} (${idCaptureSource(pack)}) \u2014`);
+  const left = new Set(pack.criteria.map((c) => c.id));
+  return rows.every((c) => {
+    const name = /^audit(?:eur|or) \((.+)\)(?: — \S.*)?$/.exec(c[3] ?? "")?.[1];
+    return /^(?:C|NC|NA)$/.test(c[1]) && new RegExp("\\p{L}", "u").test(name ?? "") && left.delete(criterion.exec(c[0])?.[1] ?? "");
+  }) && !left.size;
 }
 var RATE_WORD = new RegExp("(?<![\\p{L}-])(?:taux|rate|score|niveau|level|conformit\xE9|conformity|conformance|compliance)(?!\\p{L})", "iu");
 var RATE_PHRASE = new RegExp("taux (?:\\p{L}+ )?de (?:conformit\xE9|r\xE9ussite)|niveau de conformit\xE9|(?:conformity|conformance|compliance|pass) (?:rate|level|score)|(?<!\\p{L})score(?!\\p{L})", "iu");
@@ -84807,6 +84814,10 @@ function readInputFile(path, cmd, flag, lang) {
 function readReportInput(path, cmd, lang) {
   const md = readInputFile(path, cmd, "--report", lang);
   if (md === null) return null;
+  if (cmd === "verify" && isHtmlDocument(md)) {
+    console.error(`ultra11y ${cmd}${lang === "fr" ? " : " : ": "}${htmlReportRefusal(lang)}`);
+    return null;
+  }
   try {
     return withReportAnnexes(md, path, readText);
   } catch (e) {
@@ -85832,7 +85843,7 @@ function cmdCriteria(p2) {
 }
 function evidenceScope(result, standard) {
   if (isCore(standard)) return result;
-  const shown3 = new Set(derivePackResults(result, standard).flatMap((d2) => d2.findings.map(findingId)));
+  const shown3 = new Set(finalVerdicts(result, standard).flatMap((d2) => d2.findings.map(findingId)));
   const keep = (f2) => shown3.has(findingId(f2));
   return { ...result, findings: result.findings.filter(keep), ...result.packFindings ? { packFindings: result.packFindings.filter(keep) } : {} };
 }
@@ -86042,6 +86053,7 @@ async function cmdTickets(p2) {
   const fr2 = lang === "fr";
   const json = p2.flags.json === true;
   const dryRun = p2.flags["dry-run"] === true;
+  refreshCollection(result);
   if (!stampGrouping(result, standard, "tickets", lang)) return 2;
   let config;
   try {

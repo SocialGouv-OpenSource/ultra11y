@@ -91,9 +91,13 @@ type Relation = "same" | "distinct" | "unknown";
 function relation(a: Snap, b: Snap): Relation {
   if (a.declared && b.declared) return "distinct"; // two entries of the sample, whatever they share
   const [x, y] = [a.meta, b.meta];
-  const [w, v] = [x?.viewport?.width, y?.viewport?.width];
-  const unsaid = (w === undefined) !== (v === undefined) || (x?.auth === true && y?.auth === undefined) || (y?.auth === true && x?.auth === undefined);
-  if (w !== undefined && v !== undefined && w !== v) return "distinct";
+  // A layout depends on the height as it does on the width. Said on one side only, it proves nothing.
+  const sizes = (["width", "height"] as const).map((k) => [x?.viewport?.[k], y?.viewport?.[k]]);
+  const unsaid =
+    sizes.some(([m, n]) => (m === undefined) !== (n === undefined)) ||
+    (x?.auth === true && y?.auth === undefined) ||
+    (y?.auth === true && x?.auth === undefined);
+  if (sizes.some(([m, n]) => m !== undefined && n !== undefined && m !== n)) return "distinct";
   if (x?.auth !== undefined && y?.auth !== undefined && x.auth !== y.auth) return "distinct";
   if ((x?.consent === "accepted") !== (y?.consent === "accepted")) return "distinct";
   if (unsaid) return "unknown";

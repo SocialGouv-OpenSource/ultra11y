@@ -7,7 +7,7 @@
 import { relative } from "node:path";
 import { INITIAL_STATE } from "./collection.js";
 import type { Block, Cell, Column, Run } from "./html.js";
-import { mdText } from "./md.js";
+import { mdCell, mdText } from "./md.js";
 import { type StandardId, isCore, loadPack } from "./standards/index.js";
 import {
   type CellReading,
@@ -428,7 +428,7 @@ const cellsIn = (record: TestRecord, s: StateRecord): TestCell[] => record.cells
 
 // ---- Markdown ---------------------------------------------------------------------------------
 
-const row = (cells: readonly (string | number)[]): string => `| ${cells.map((c) => mdText(String(c)).replace(/\|/g, "\\|").replace(/\n/g, " ")).join(" | ")} |`;
+const row = (cells: readonly (string | number)[]): string => `| ${cells.map((c) => mdCell(mdText(String(c)))).join(" | ")} |`;
 const table = (head: readonly string[], rows: readonly (string | number)[][]): string[] => [row(head), row(head.map(() => "---")), ...rows.map(row), ""];
 
 /** The report's section: the counts, the three stages, and where to look. `annex` is the annex's

@@ -654,7 +654,7 @@ describe("a dialog, opened, crossed and closed with the keyboard", () => {
   bit("tells the sequence in the annex, in both languages", () => {
     const scope = { manifest: "", journeys: replay.records };
     expect(renderJourneys(scope, "fr").join("\n")).toMatch(/press Escape \| terminée \| `bouton-02[^|]*\| dialog "Rechercher un ouvrage" toujours ouverte/);
-    expect(renderJourneys(scope, "en").join("\n")).toMatch(/closed, focus not back on its trigger \(on <body>\)/);
+    expect(renderJourneys(scope, "en").join("\n")).toMatch(/closed, focus not back on its trigger \(on `<body>`\)/);
   });
 });
 

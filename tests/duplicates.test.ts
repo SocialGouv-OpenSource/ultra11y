@@ -155,6 +155,23 @@ describe("what is not proven to be one state is kept, and said (#286)", () => {
     expect(samplePages(pagesOf(a)).map((p) => p.id)).toEqual(["home"]);
   });
 
+  it("a window of another height is another layout too, and a height only one of them says proves nothing", async () => {
+    sample({ id: "home", url: HOME });
+    snapshot("home", HOME, { viewport: { width: 1280, height: 900 } }, { dom: page("clean", { body: '<img src="a.png" alt="Plan">' }) });
+    snapshot("accueil", HOME, { viewport: { width: 1280, height: 500 } });
+    const a = await audit(".");
+    expect(a.scope.duplicates).toBeUndefined();
+    expect(images(a).map((f) => f.page)).toEqual(["accueil", "accueil"]);
+
+    snapshot("accueil", HOME);
+    const unsaid = await audit(".");
+    expect(asideOf(unsaid)).toEqual([]);
+    expect(unprovenOf(unsaid)).toEqual([["state", dom("accueil"), dom("home")]]);
+
+    snapshot("accueil", HOME, { viewport: { width: 1280, height: 900 } });
+    expect(asideOf(await audit("."))).toEqual([[dom("accueil"), dom("home"), "url", "undeclared"]]);
+  });
+
   it("keeps a journey state, a session, and two entries the sample declares at one URL", async () => {
     sample({ id: "home", url: HOME }, { id: "cart", url: CONTACT }, { id: "cart-full", url: CONTACT });
     snapshot("home", HOME, { auth: false });
