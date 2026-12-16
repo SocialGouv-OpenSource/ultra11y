@@ -9,12 +9,12 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { buildAdjudicationWorklist } from "../src/adjudicate.js";
-import { describeField, errorEvents, refusedFields, troubled } from "../src/form-errors.js";
+import { describeField, errorEvents, farErrors, refusedFields, troubled } from "../src/form-errors.js";
 import type { JourneyStep } from "../src/journey.js";
 import { type JourneyRunResult, runJourneys } from "../src/journey-run.js";
 import { renderJourneys } from "../src/report.js";
 import { PAGES_DIR } from "../src/snapshot.js";
-import type { AuditResult, FormObservation } from "../src/types.js";
+import type { ActionMessage, AuditResult, FormObservation } from "../src/types.js";
 import { evidenceBase, verdictRefusals } from "../src/verdict-support.js";
 import { auditCaptures } from "./complete-capture.js";
 
@@ -315,8 +315,11 @@ describe("an error that appears as the user leaves the field", () => {
     const apart = mkdtempSync(join(tmpdir(), "u11y-forms-left-"));
     const entries = Object.entries(journeys).map(([name, steps]) => ({ journey: { name, startUrl, steps }, file: name }));
     const { records } = await runJourneys(entries, { root: apart, cwd: process.cwd(), lang: "fr", keyboard, baseUrl });
+    /** What each step of a journey recorded, and what the audit of its captures says. */
+    const all = Object.fromEntries(records.map((r) => [r.name, r.steps.map((s) => s.contexts ?? [])]));
+    const pages = Object.fromEntries(records.map((r) => [r.name, r.steps.map((s) => s.page!)]));
     /** What each step of a journey recorded of the form. */
-    return (name: string) => {
+    const seen = (name: string) => {
       const { steps } = records.find((r) => r.name === name)!;
       expect(
         steps.map((s) => s.status),
@@ -324,6 +327,8 @@ describe("an error that appears as the user leaves the field", () => {
       ).not.toContain("failed");
       return steps.map((s) => (s.contexts ?? []).flatMap((o) => (o.form ? [{ ...o, form: o.form }] : [])));
     };
+    for (const name of Object.keys(journeys)) seen(name);
+    return Object.assign(seen, { all, pages, root: apart, audit: auditCaptures(apart, records) });
   };
   const of = (o: { form: FormObservation }, id: string) => o.form.fields.find((f) => f.selector === `input#${id}`)!;
   const events = (seen: { form: FormObservation }[][]) => seen.map((s) => s.flatMap((o) => errorEvents(o.form)));
@@ -389,6 +394,92 @@ describe("an error that appears as the user leaves the field", () => {
     expect(refusedFields(o.form)).toEqual(["Nom * (« Le nom est obligatoire »)"]);
     expect(of(o, "courriel").said).toEqual([{ text: "Nous y enverrons la réponse", in: "beside", revealed: true }]);
     expect(o).toMatchObject({ selector: "input#courriel", action: "focus", reveals: ["Nous y enverrons la réponse"] });
+  });
+
+  const moves: Record<string, JourneyStep[]> = {
+    tab: [into("Nom"), tab],
+    clic: [into("Nom"), into("Courriel")],
+    saisie: [into("Nom"), type("Courriel", "camille@exemple.fr")],
+    format: [NAME, BAD, tab],
+  };
+  const messagesOf = (seen: { messages?: ActionMessage[] }[]) => seen.flatMap((o) => (o.messages ?? []).filter((m) => m.left));
+
+  for (const where of ["sommet", "dehors", "bulle", "bullepointeur", "bullealerte"])
+    bit(`is recorded when it stands away from the field and names none: ${where}`, async () => {
+      const { all } = await play(where === "bulle" ? moves : where === "bullepointeur" ? { clic: moves.clic! } : { tab: moves.tab! }, `/${where}`);
+      for (const [name, steps] of Object.entries(all)) {
+        expect(
+          steps.map((s) => s.flatMap((o) => (o.form ? farErrors(o.form).map((e) => e.text) : []))),
+          name,
+        ).toEqual([...steps.slice(1).map(() => []), ["Une information attendue est invalide"]]);
+        const o = steps.at(-1)!.find((x) => x.form)!;
+        const field = name === "format" ? "courriel" : "nom";
+        expect(
+          o.form!.fields.filter((f) => f.left).map((f) => f.selector),
+          name,
+        ).toEqual([`input#${field}`]);
+        // Nothing but the moment ties it to the field: it is no scenario that was run.
+        expect(errorEvents(o.form!), name).toEqual([]);
+        expect(troubled(o.form!), name).toEqual([]);
+        const [m, ...more] = messagesOf(steps.at(-1)!);
+        expect(more, name).toEqual([]);
+        expect(m, name).toMatchObject({ text: "Une information attendue est invalide", left: name === "format" ? "Courriel *" : "Nom *" });
+        expect(m, name).not.toHaveProperty("field");
+        expect(m!.region?.role, name).toBe(where === "bullealerte" ? "alert" : undefined);
+      }
+    });
+
+  bit("is recorded with the keyboard alone, once, for the field it was shown on", async () => {
+    const { all } = await play({ clavier: [NAME, BAD, tab, { action: "press", key: "Shift+Tab" }, tab] }, "/bulle", true);
+    const far = all.clavier!.map((s) => s.flatMap((o) => (o.form ? farErrors(o.form) : [])).length);
+    expect(far).toEqual([0, 0, 0, 1, 0, 0]);
+  });
+
+  bit("is not doubted when the field has its own error, or when the message names it", async () => {
+    for (const where of ["sommaire", "nommee"]) {
+      const { all } = await play({ tab: moves.tab! }, `/${where}`);
+      for (const [name, steps] of Object.entries(all)) {
+        const o = steps.at(-1)!.find((x) => x.form)!;
+        expect(farErrors(o.form!), `${where} ${name}`).toEqual([]);
+        expect(errorEvents(o.form!), `${where} ${name}`).toEqual(EMPTY);
+        expect(messagesOf(steps.flat()), `${where} ${name}`).toEqual([]);
+      }
+    }
+  });
+
+  for (const what of ["bandeau", "compteur", "brouillon", "annonce", "meteo"])
+    bit(`is not seen in what comes at the same moment and says nothing of the entry: ${what}`, async () => {
+      const { all, audit } = await play({ tab: moves.tab! }, `/${what}`);
+      for (const [name, steps] of Object.entries(all)) {
+        expect(messagesOf(steps.flat()), name).toEqual([]);
+        expect(
+          steps.flat().filter((o) => o.form),
+          name,
+        ).toEqual([]);
+      }
+      expect(audit.scope.collection!.entries.filter((e) => e.farErrors)).toEqual([]);
+    });
+
+  bit("keeps 11.10 and 7.5 open, whatever the sending of the form showed, and is told to the judge", async () => {
+    const steps = [into("Nom"), tab, send()];
+    for (const where of ["bulle", "bullealerte"]) {
+      const { audit, root, pages } = await play({ tab: steps }, `/${where}`);
+      const given = (criterion: string, verdict: "C" | "NA", page?: string) =>
+        verdictRefusals(evidenceBase(audit, root), "rgaa", { criterion, verdict, ...(page ? { page } : {}), citations: [] })
+          .filter((r) => r.cause === "far-error")
+          .map((r) => [r.page, r.detail]);
+      const far = [[pages.tab![2], "Nom * : « Une information attendue est invalide »"]];
+      for (const verdict of ["C", "NA"] as const) expect(given("11.10", verdict), `${where} ${verdict}`).toEqual(far);
+      expect(given("11.10", "C", pages.tab![2])).toEqual(far);
+      // A message exposed as 7.5.2 asks may pass it. That there is none cannot be said.
+      expect(given("7.5", "NA")).toEqual(far);
+      expect(given("7.5", "C")).toEqual(where === "bulle" ? far : []);
+      expect(given("11.1", "C")).toEqual([]);
+      const note = (id: string) =>
+        (buildAdjudicationWorklist(audit, { cwd: root, standard: "rgaa" }).find((i) => i.criteriaId === id)?.evidence ?? []).map((e) => e.note).join("\n");
+      expect(note("11.10")).toMatch(/"Une information attendue est invalide".*as the focus left Nom \*.*names no field.*NOTHING ties it/);
+      expect(note("7.5")).toMatch(/"Une information attendue est invalide".*as the focus left Nom \*/);
+    }
   });
 
   bit("does not need a control in focus for a key to be followed", async () => {

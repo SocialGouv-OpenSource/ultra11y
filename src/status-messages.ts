@@ -29,7 +29,7 @@ const SAYS: readonly [MessageKind, RegExp][] = [
   ["result", /\b(?:aucun|no|zero|0) (?:[\p{L}]+ )?(?:résultat|result|match|réponse)/iu],
   [
     "error",
-    /erreur|échec|échou|invalide|incorrect|obligatoire|manquant|impossible|n['’]a(?: pas|ient pas)? (?:pas )?pu|veuillez|vouliez-vous|essayez|\berrors?\b|fail(?:ed|ure)|invalid|\brequired\b|\bmissing\b|unable to|could ?n['o]t|please (?:enter|check|select|choose|correct|fill|try)|did you mean|try (?:another|again)/i,
+    /erreur|échec|échou|invalide|incorrect|obligatoire|manquant|impossible|n['’]a(?: pas|ient pas)? (?:pas )?pu|veuillez|merci de (?:renseigner|saisir|compléter|remplir|corriger|vérifier|indiquer|choisir|sélectionner)|\brequise?s?\b|vouliez-vous|essayez|\berrors?\b|fail(?:ed|ure)|invalid|\brequired\b|\bmissing\b|unable to|could ?n['o]t|please (?:enter|check|select|choose|correct|fill|try)|did you mean|try (?:another|again)/i,
   ],
   [
     "result",
@@ -113,6 +113,7 @@ export function describeMessage(m: ActionMessage): string {
     kind ? `reads like ${NAMES[kind]} (${KIND_TEST[kind]}): form asked for? ${fits}` : "its kind is for you to tell: 7.5.1, 7.5.2 or 7.5.3",
     ...(m.focused ? ["the script moved the FOCUS onto it: a change of context, not a status message"] : []),
     ...(m.field ? [`tied to ${m.field}`] : []),
+    ...(m.left ? [`shown as the focus left ${m.left}; names no field, tied to none`] : []),
     ...(m.gone ? ["gone when the state was captured"] : m.exposed === false ? ["NOT in the accessibility tree of this state"] : []),
   ];
   return parts.join("; ");

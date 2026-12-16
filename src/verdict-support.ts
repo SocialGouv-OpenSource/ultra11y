@@ -54,6 +54,7 @@ import {
   harvestEvidence,
   recheckCollection,
   requiredEvidence,
+  unattributed,
   unexercised,
   withCapturesOfPages,
 } from "./collection.js";
@@ -302,6 +303,12 @@ export function verdictRefusals(base: EvidenceBase, standard: StandardId, claim:
   const entries = audit.scope.collection?.entries ?? [];
   const at = (page: string | undefined): CollectionEntry | undefined => (page === undefined ? undefined : entries.find((e) => e.page === page));
 
+  // AN ERROR THAT NAMES NO FIELD, shown as one was left, is for whoever judges: neither passed nor without
+  // subject in the meantime, and no non-conformity either.
+  for (const e of claim.page === undefined ? base.pages : base.pages.filter((x) => x.page === claim.page || x.parent === claim.page))
+    for (const { left, text } of unattributed(standard, criterion, verdict, e))
+      refuse(tests, "far-error", { page: e.page, state: e.state, detail: `${left} : « ${text} »` });
+
   if (claim.engine) {
     // No capture at all: the engine read the sources, and answers for them as it always did.
     if (!base.pages.some((e) => e.status !== "missing")) return out;
@@ -529,6 +536,8 @@ const L = {
       "test-unaccounted": "non couvert : aucune citation ne le nomme et aucun motif de non-applicabilité n'est donné",
       "unknown-test": "n'est pas un test de ce critère",
       "state-at-rest": "seule la page au repos est citée, or ce test porte sur une interaction",
+      "far-error":
+        "une erreur affichée quand on quitte un champ n'en nomme aucun et n'est liée à aucun : seul un auditeur qui dit ce qu'il a constaté peut lever ce doute",
       unobserved: "ce que ce test juge n'a jamais été observé dans les captures citées",
       contradicted: "un autre critère est non conforme sur ce même élément",
       "source-only": "exige une page rendue, et cet audit n'en a lu aucune",
@@ -547,6 +556,7 @@ const L = {
       "test-unaccounted": "not accounted for: no citation names it, and no reason says it does not apply",
       "unknown-test": "not a test of this criterion",
       "state-at-rest": "only the page at rest is cited, and this test is about an interaction",
+      "far-error": "an error shown as a field was left names no field and is tied to none: only an auditor who says what they observed can clear it",
       unobserved: "what this test judges was never observed in the captures cited",
       contradicted: "another criterion is non-conforming on this very element",
       "source-only": "needs a rendered page, and this audit read none",

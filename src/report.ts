@@ -444,7 +444,7 @@ const L = {
         o.content && !page && !o.dialog ? `texte modifié sur place (${o.content})` : "",
         ...(o.messages ?? []).map(
           (m) =>
-            `message « ${m.text} » ${isSilent(m) ? "hors de toute région live" : `dans une région live (${regionName(m)})`}${m.focused ? ", focus déplacé dessus" : ""}`,
+            `message « ${m.text} » ${isSilent(m) ? "hors de toute région live" : `dans une région live (${regionName(m)})`}${m.focused ? ", focus déplacé dessus" : ""}${m.left ? `, erreur affichée en quittant ${m.left}, sans lien avec ce champ` : ""}`,
         ),
         ...(o.reveals ? [`texte affiché : ${o.reveals.map((t) => `« ${t} »`).join(", ")}`] : []),
         ...(o.form && provoked(o.form).length ? [`champs refusés : ${refusedFields(o.form).join(", ") || "aucun (erreur du serveur)"}`] : []),
@@ -790,7 +790,7 @@ const L = {
         o.content && !page && !o.dialog ? `text changed in place (${o.content})` : "",
         ...(o.messages ?? []).map(
           (m) =>
-            `message "${m.text}" ${isSilent(m) ? "outside any live region" : `in a live region (${regionName(m)})`}${m.focused ? ", focus moved onto it" : ""}`,
+            `message "${m.text}" ${isSilent(m) ? "outside any live region" : `in a live region (${regionName(m)})`}${m.focused ? ", focus moved onto it" : ""}${m.left ? `, error shown as ${m.left} was left, tied to no field` : ""}`,
         ),
         ...(o.reveals ? [`text displayed: ${o.reveals.map((t) => `"${t}"`).join(", ")}`] : []),
         ...(o.form && provoked(o.form).length ? [`fields refused: ${refusedFields(o.form).join(", ") || "none (error of the server)"}`] : []),

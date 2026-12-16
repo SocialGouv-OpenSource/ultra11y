@@ -4,7 +4,7 @@
 // order that turns back once, a control that leads to another page, two pages that differ by their query
 // alone, native controls that do not paint their own declarations, and names whose words only a line
 // break parts.
-import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,7 +15,7 @@ import { parseSource } from "../src/parse/source.js";
 import type { JourneyStep } from "../src/journey.js";
 import { type JourneyRunResult, runJourneys } from "../src/journey-run.js";
 import { runLiveProbes } from "../src/probes.js";
-import { runScanManyLocal } from "../src/scan-local.js";
+import { runScanLocal, runScanManyLocal } from "../src/scan-local.js";
 import { mergeDynamic, mergeSnapshotAudit } from "../src/scan.js";
 import { contrastMeasures } from "../src/rules/rendered.js";
 import { attachSignals, PAGES_DIR, type SnapshotProbes } from "../src/snapshot.js";
@@ -455,5 +455,41 @@ describe("a name whose words a line break or a block parts", () => {
   bit("is quoted with its words apart", async () => {
     const { result } = await probe("coupes", ["2.4.7", "2.4.11"]);
     expect(result!.tabStops!.map((s) => s.name)).toEqual(["Réserver le livre", "Demander une visite"]);
+  });
+});
+
+describe("a fault axe finds in a frame or a shadow root", () => {
+  bit("is placed on what holds it, never on the look-alike the page has", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "u11y-far-"));
+    const LOGO = `<img id="logo" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">`;
+    const file = join(dir, "page.html");
+    writeFileSync(
+      file,
+      [
+        `<!doctype html><html lang="fr"><head><title>Cadres</title></head><body><main><h1>Cadres</h1>`,
+        // Same markup, same id, and nothing to blame: no assistive technology is given it.
+        `<div aria-hidden="true">${LOGO}</div>`,
+        `<iframe id="cadre" title="Un cadre" srcdoc='<html lang="fr"><title>C</title><main><h1>C</h1>${LOGO}${LOGO.replace("logo", "second")}</main></html>'></iframe>`,
+        `<x-carte id="carte"></x-carte>`,
+        `<x-carte id="declaree"><template shadowrootmode="open">`,
+        `${LOGO}</template></x-carte>`,
+        `<img id="simple" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">`,
+        `<script>carte.attachShadow({mode:'open'}).innerHTML=${JSON.stringify(LOGO)}</script></main></body></html>`,
+      ].join("\n"),
+    );
+    const scan = await runScanLocal({ target: file, cwd: process.cwd(), lang: "fr", snapshotRoot: dir });
+    const of = (findings: { ruleId: string; selectorHint: string; line: number }[]) =>
+      Object.fromEntries(findings.filter((f) => f.ruleId === "axe:image-alt").map((f) => [f.selectorHint, f.line]));
+    const base = runAudit({ inputs: [file] });
+    const merged = mergeDynamic(base, scan, "fr");
+    expect(of(merged.findings)).toEqual({ "#cadre >>> #logo": 3, "#cadre >>> #second": 3, "#carte >>> #logo": 4, "#declaree >>> #logo": 6, "#simple": 7 });
+    // The capture of the same page tells the same faults: each stays one.
+    const whole = mergeSnapshotAudit(merged, runAudit({ inputs: scan.snapshots!.map((id) => join(dir, PAGES_DIR, id, "dom.html")) }));
+    expect(
+      whole.findings
+        .filter((f) => f.ruleId === "axe:image-alt")
+        .map((f) => f.selectorHint)
+        .sort(),
+    ).toEqual(Object.keys(of(merged.findings)).sort());
   });
 });

@@ -218,6 +218,15 @@ quand on quitte le champ est consignée à l’étape qui le quitte (`press` Tab
 champ du même formulaire), pour le champ quitté : ne terminez pas un scénario sur la saisie. Une erreur
 qui reste affichée pendant qu’on corrige les champs n’est pas comptée une seconde fois.
 
+Cette erreur peut s’afficher loin du champ : un résumé en haut du formulaire, un encart, une notification.
+Si elle ne nomme aucun champ et que le champ quitté n’en a pas d’autre, le rejeu consigne le message, le
+moment et le champ quitté (`left`), et le fait que rien ne les lie. Ce n’est ni une NC ni un scénario joué :
+au juge de dire s’il s’agit d’une erreur de ce champ et si elle permet de l’identifier. D’ici là, 11.10 n’est
+rendu ni conforme ni non applicable, et 7.5 pas davantage, sauf un C quand le message est exposé comme le
+demande 7.5.2. Seul un auditeur qui dit ce qu’il a constaté (`complementaryEvidence`) peut passer outre. Un
+bandeau de cookies, un compteur, un brouillon enregistré ou une panne du service ne sont pas retenus : ce tri
+se fait sur les mots.
+
 | Test | Preuve exigée pour un C |
 |---|---|
 | 11.10.1, 11.10.2, 11.10.5 | l’état au repos du champ |

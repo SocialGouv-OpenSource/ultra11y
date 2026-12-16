@@ -536,6 +536,7 @@ export type VerdictRefusalCause =
   | "unknown-test" // it names a test the criterion does not have
   | "state-at-rest" // the test is about an interaction, and only the page at rest is cited
   | "unobserved" // what the test judges never happened in the captures it cites; `detail` names it
+  | "far-error" // an error shown as a field was left names no field, and nothing ties it to one
   | "contradicted" // another criterion fails on the very element this one clears
   | "source-only" // the test needs a rendered page, and the audit read none
   | "refuted" // the counter-review withdrew it (src/refute.ts); `detail` is the reviewer's note
@@ -910,8 +911,10 @@ export interface FormObservation {
   more?: number;
   /** The action gave a field its value, or moved the focus: nothing was sent, so a field still empty was not refused. */
   typed?: true;
-  /** Texts that appeared away from the fields, with the fields whose label they hold. */
-  errors?: { selector: string; text: string; names?: string[] }[];
+  /** Texts that appeared away from the fields, with the fields whose label they hold. `error`: it looks like
+   *  one by its class or its role. `before`: it was there when the field was left, and no step had recorded
+   *  it: the probes go through every field between two steps. */
+  errors?: { selector: string; text: string; names?: string[]; error?: true; before?: true; region?: ActionMessage["region"] }[];
   /** A request that writes was held back, answered by the journey instead of the server, or let through. */
   sent?: "held" | "simulated" | "real";
   /** The status of that answer. */
@@ -945,6 +948,8 @@ export interface FormField {
   /** Its refusal was there before an entry that changed nothing of it: the one of an earlier action. */
   kept?: true;
   focused?: true;
+  /** The focus left it during this step. */
+  left?: true;
 }
 
 export interface FormText {
@@ -983,6 +988,8 @@ export interface ActionMessage {
   error?: true;
   /** The field it is tied to (`aria-describedby`, `aria-errormessage`, `<label>`). */
   field?: string;
+  /** The field the focus had just left, when this is an error that nothing ties to it and that names none. */
+  left?: string;
   /** A script put the focus on it. */
   focused?: true;
   /** It was replaced or removed before the state was captured. */
@@ -1349,6 +1356,8 @@ export interface CollectionEntry {
   untriedGraphics?: { alternative?: string[]; functions?: string[] };
   /** The forms that can refuse an entry, and that no journey made fail (#262). */
   untriedForms?: string[];
+  /** The errors shown as a field was left, away from it, that name no field. `exposed`: the way 7.5.2 asks. */
+  farErrors?: { left: string; text: string; exposed?: true }[];
   url?: string;
   viewport?: { width: number; height: number };
   capturedAt?: string;

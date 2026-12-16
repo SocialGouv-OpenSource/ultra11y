@@ -42,7 +42,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync,
 import { createRequire } from "node:module";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type AxeEngine, runAxe } from "./axe-engine.js";
-import { isAxeAdvisory, scForAxe } from "./axe-map.js";
+import { axeSelector, isAxeAdvisory, scForAxe } from "./axe-map.js";
 import { toPosix } from "./glob.js";
 import { aliasesOf } from "./render-engine.js";
 import { launchChromium, localTierStatus, resolveLocalDeps } from "./scan-local.js";
@@ -135,7 +135,7 @@ export function snapshotViolations(raw: readonly unknown[], styles: RenderSnapsh
     if (!r?.id) continue;
     const aside = setAsideReason(r.id, styles);
     const first = r.nodes?.[0];
-    const target = Array.isArray(first?.target) ? first.target.map(String).join(" ") : undefined;
+    const target = Array.isArray(first?.target) ? axeSelector(first.target) : undefined;
     out.push({
       rule: r.id,
       criteriaId: scForAxe(r.id, r.tags),

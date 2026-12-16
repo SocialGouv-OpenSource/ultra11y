@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { subjectsAbsent, subjectsForPackCriterion, subjectsPresentIn } from "../src/adjudicate-subjects.js";
-import { describeField, describeHelp, describeScenarios, errorEvents, formsToFail, provoked, scenariosOf, troubled } from "../src/form-errors.js";
+import { describeField, describeHelp, describeScenarios, errorEvents, farErrors, formsToFail, provoked, scenariosOf, troubled } from "../src/form-errors.js";
 import { validateJourney } from "../src/journey.js";
 import { attr, parseHtml } from "../src/parse/html.js";
 import { PAGES_DIR } from "../src/snapshot.js";
@@ -69,6 +69,48 @@ describe("what was provoked", () => {
     const empty = { empty: true as const, required: "attribute" as const, invalid: true as const };
     expect(errorEvents(form([field(empty)]))).toEqual(["error:empty"]);
     expect(errorEvents(form([field({ ...empty, format: undefined, kind: "text" })]))).toEqual(["error:empty", "error:help"]);
+  });
+});
+
+describe("an error shown far from the field just left", () => {
+  const FAR = { selector: "p#resume", text: "Une information attendue est invalide" };
+  const left = (over: Partial<FormField> = {}) => field({ left: true, ...over });
+  const told = (fields: FormField[], error: NonNullable<FormObservation["errors"]>[number] = FAR) =>
+    farErrors(form(fields, { typed: true, errors: [error] })).map((e) => e.text);
+  it("is an observation about the field left, and no scenario that was run", () => {
+    expect(told([left()])).toEqual([FAR.text]);
+    expect(errorEvents(form([left({ empty: true, required: "attribute" })], { typed: true, errors: [FAR] }))).toEqual([]);
+    // The state of the field does not say which message it is about.
+    expect(told([left({ invalid: true })])).toEqual([FAR.text]);
+  });
+  it("is told of no field when none was left, when that one has its own, or when it names one", () => {
+    expect(told([field()])).toEqual([]);
+    expect(told([left({ invalid: true, said: [tied("Adresse invalide")] })])).toEqual([]);
+    expect(told([left()], { ...FAR, names: ["input#courriel"] })).toEqual([]);
+  });
+  it("is left to the field that has its own when it was there before", () => {
+    const other = field({ selector: "input#nom", name: "Nom", invalid: true, kept: true, said: [tied("Le nom est obligatoire")] });
+    expect(told([left(), other])).toEqual([FAR.text]);
+    expect(told([left(), other], { ...FAR, before: true })).toEqual([]);
+    expect(told([left()], { ...FAR, before: true })).toEqual([FAR.text]);
+  });
+  it.each([
+    ["Veuillez accepter les cookies", false],
+    ["2 champs remplis sur 5", false],
+    ["Brouillon enregistré", false],
+    ["Échec de la sauvegarde du brouillon", false],
+    ["Connection lost, please try again", false],
+    ["Une nouvelle version est disponible", false],
+    ["Merci de compléter les champs requis", true],
+    ["Please enter a valid value", true],
+    ["La saisie est incorrecte", true],
+  ])("%s", (text, is) => {
+    expect(told([left()], { ...FAR, text })).toEqual(is ? [text] : []);
+  });
+  it("needs to look like an error when its words only speak of the entry", () => {
+    const text = "Le champ attend huit caractères";
+    expect(told([left()], { ...FAR, text })).toEqual([]);
+    expect(told([left()], { ...FAR, text, error: true })).toEqual([text]);
   });
 });
 

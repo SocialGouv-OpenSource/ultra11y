@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { toDynamicResult, mergeDynamic } from "../src/scan.js";
@@ -425,5 +426,41 @@ describe("mergeDynamic — resolves an axe snippet to a real host file:line (R3)
     expect(f.line).toBe(0);
     expect(f.selectorHint).toBe("span.ghost");
     expect(f.snippet).toContain("nowhere");
+  });
+});
+
+describe("where a target in a frame or a shadow root is placed", () => {
+  const file = join(mkdtempSync(join(tmpdir(), "u11y-far-")), "page.html");
+  const IMG = '<img id="t" src="a.png">';
+  writeFileSync(
+    file,
+    [
+      '<!doctype html><html lang="fr"><body>',
+      IMG,
+      '<iframe id="w" src="b.html"></iframe>',
+      '<x-carte id="host"></x-carte>',
+      '<a href="a,b">x</a>',
+      "<iframe></iframe><iframe></iframe></body></html>",
+    ].join("\n"),
+  );
+  const placed = (target: unknown[], html = IMG) => {
+    const violations = [{ id: "image-alt", impact: "critical", help: "Images must have alternative text", nodes: [{ target: target as string[], html }] }];
+    const merged = mergeDynamic(runAudit({ inputs: [file] }), toDynamicResult({ url: file, violations, reflow: { horizontalScroll: false } }, file));
+    const f = merged.findings.find((x) => x.ruleId === "axe:image-alt")!;
+    return [f.selectorHint, f.line];
+  };
+  it("is its own line for a plain target", () => {
+    expect(placed(["#t"])).toEqual(["#t", 2]);
+    expect(placed(['a[href="a,b"]'], '<a href="a,b">x</a>')).toEqual(['a[href="a,b"]', 5]);
+  });
+  it("is the one of the frame, or of the host, written as axe gives it or as a record keeps it", () => {
+    expect(placed(["#w", "#t"])).toEqual(["#w >>> #t", 3]);
+    expect(placed([["#host", "#t"]])).toEqual(["#host >>> #t", 4]);
+    expect(placed(["#host,#t"])).toEqual(["#host >>> #t", 4]);
+    expect(placed([["#host", "iframe"], "#t"])).toEqual(["#host >>> iframe >>> #t", 4]);
+  });
+  it("is nowhere, rather than on the look-alike, when the frame cannot be told", () => {
+    expect(placed(["iframe", "#t"])).toEqual(["iframe >>> #t", 0]);
+    expect(placed(["#gone", "#t"])).toEqual(["#gone >>> #t", 0]);
   });
 });

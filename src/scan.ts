@@ -25,14 +25,15 @@ import type { ConsentState } from "./consent.js";
 import { automaticPassRate } from "./rates.js";
 import { restoreClosures } from "./verdict-support.js";
 import { mergeDocumentAudit } from "./documents.js";
-import { type Doc, lineStartsOf, lineColAt } from "./parse/html.js";
+import { type Doc, type El, ancestors, attr, descendants, lineStartsOf, lineColAt } from "./parse/html.js";
+import { matchesSelector, parseSelectors } from "./parse/selector.js";
 import { parseSource } from "./parse/source.js";
 import { axeFindingRuleId } from "./buttons.js";
 import { equivalentForAxe } from "./rules/links.js";
 import { doubtForAxe } from "./rules/mandatory.js";
 import { axeTarget } from "./rules/rendered.js";
 import { allGuidelines } from "./wcag.js";
-import { PROBE_SEVERITY, PROBE_WCAG, axeNodeTreatment, scForAxe } from "./axe-map.js";
+import { INTO, PROBE_SEVERITY, PROBE_WCAG, axeNodeTreatment, axeSelector, scForAxe } from "./axe-map.js";
 import { unionAxeEngines } from "./axe-engine.js";
 import { parseSitemapUrls, crawlUrls, crawlBound, nameFromUrl } from "./crawl.js";
 import { type PageIds, pageIds, requestedPage } from "./page-ids.js";
@@ -374,7 +375,7 @@ export function toDynamicResult(out: RunnerOutput, target: string, lang: Lang = 
         impact: v.impact ?? "minor",
         severity,
         message: `${v.help} (axe: ${v.id})`,
-        selector: n.target.join(" ") || "—",
+        selector: axeSelector(n.target) || "—",
         snippet: n.html,
         engine: "axe",
         page,
@@ -538,6 +539,23 @@ function resolveHostAnchor(file: string, snippet: string): { line: number; col: 
   return null;
 }
 
+/** The element of the page that answers for a path into frames and shadow roots: what the source declares
+ *  of it (`<template shadowrootmode>`), else the last one before the source goes silent. */
+function holderOf(doc: Doc, steps: string[]): El | undefined {
+  const shadowOf = (e: El): El | undefined => e.children.find((c): c is El => c.type === "element" && attr(c, "shadowrootmode") !== undefined);
+  let within = doc.elements.filter((e) => !ancestors(e).some((a) => attr(a, "shadowrootmode") !== undefined));
+  let holder: El | undefined;
+  for (const step of steps) {
+    const selectors = parseSelectors(step);
+    const found = selectors ? within.filter((e) => selectors.some((s) => matchesSelector(e, s) === true)) : [];
+    if (found.length !== 1) return holder;
+    holder = found[0]!;
+    const shadow = shadowOf(holder);
+    within = shadow ? descendants(shadow) : [];
+  }
+  return holder;
+}
+
 /** The `pages` block `scan --merge --json` prints in front of the merged document. A
  *  PRINT-side envelope only — `audit-latest.json` keeps the plain audit schema — under a
  *  top-level key no `--in` reader of the document looks at. */
@@ -652,9 +670,15 @@ export function mergeDynamic(audit: AuditResult, dynamic: DynamicResult, lang: L
     // The selector first, on a page that is a file: the markup of three identical buttons is the
     // first one's, three times (#268).
     const host = hostDoc(file);
-    const el = host && axeTarget(host, { target: [df.selector], html: df.snippet });
-    const anchor = el ? { line: el.line, col: el.col, start: el.start, end: el.end } : resolveHostAnchor(file, df.snippet);
-    const ruleId = df.engine === "axe" ? axeFindingRuleId(df.axeRule, df.snippet, df.selector, host) : `dyn-${df.engine}`;
+    // What a frame or a shadow root holds is not looked for in the page: an element with the same markup
+    // is another one. The finding is placed on what holds it, and its selector says the rest.
+    const steps = df.selector.split(INTO);
+    const held = steps.length > 1;
+    const el = held ? undefined : host && axeTarget(host, { target: [df.selector], html: df.snippet });
+    const holder = held && host ? holderOf(host, steps) : undefined;
+    const at = el ?? holder;
+    const anchor = at ? { line: at.line, col: at.col, start: at.start, end: at.end } : held ? null : resolveHostAnchor(file, df.snippet);
+    const ruleId = df.engine === "axe" ? axeFindingRuleId(df.axeRule, df.snippet, steps.at(-1)!, held ? undefined : host) : `dyn-${df.engine}`;
     const finding: Finding = {
       ruleId,
       criteriaId: df.criteriaId,
@@ -668,7 +692,8 @@ export function mergeDynamic(audit: AuditResult, dynamic: DynamicResult, lang: L
       remediation: resolveRemediation({ remediation: "", msg }, lang),
       msg,
       snippet: df.snippet,
-      ...(anchor ? { sourceStart: anchor.start, sourceEnd: anchor.end } : {}),
+      // The extent is the one of the element at fault: two faults of one frame are two.
+      ...(anchor && !held ? { sourceStart: anchor.start, sourceEnd: anchor.end } : {}),
       ...equivalentForAxe(ruleId, el, host),
       ...doubtForAxe(ruleId, df.snippet),
       ...(df.advisory ? { advisory: true } : {}),
