@@ -201,7 +201,7 @@ export function evidenceBase(
   const recorded = recheckCollection(audit, root);
   if (recorded) {
     const now = { ...audit, scope: { ...audit.scope, collection: recorded } };
-    return { audit: now, pages: recordedPages(now).filter((e) => pageInScope(e.page)) };
+    return { audit: now, pages: recordedPages(now).filter((e) => pageInScope(e.page) || (e.parent !== undefined && pageInScope(e.parent))) };
   }
   const ids = new Set([...(audit.scope.pagesAudited ?? []), ...touched].filter(pageInScope));
   if (!ids.size) return { audit, pages: [] };
@@ -370,9 +370,11 @@ export function verdictRefusals(base: EvidenceBase, standard: StandardId, claim:
   const scope = claim.page === undefined ? base.pages : [at(claim.page) ?? blank(claim.page)];
   // …and the document of every one of them is asked for whatever the test needs: a C says something
   // of a declared state too, and nobody has seen that one (the engine's own C is refused there).
+  // Said of ONE page, a verdict still answers for the states of that page, captured or not: the
+  // evidence missing from one of them is missing whether the page is asked alone or with the run.
   const asked = new Set(scope.filter((e) => claim.page !== undefined || verdict === "NA" || e.status !== "missing" || !at(e.parent)));
   for (const e of base.pages)
-    if (e.status === "missing" && e.parent !== undefined && at(e.parent) && (claim.page === undefined || e.parent === claim.page)) asked.add(e);
+    if (e.parent !== undefined && at(e.parent) && (claim.page === undefined ? e.status === "missing" : e.parent === claim.page)) asked.add(e);
   for (const c of cited) {
     const e = at(c.page);
     if (e && claim.page === undefined) asked.add(e);
@@ -396,11 +398,15 @@ export function verdictRefusals(base: EvidenceBase, standard: StandardId, claim:
       !!e.interacted ||
       (asksEachField(standard, criterion) && e.present.includes(ACTED)) ||
       need.split("|").some((x) => x !== INTERACTION && e.present.includes(x));
-    if (captures.some(inert) || (claim.page !== undefined && judgedElsewhere([...asked][0]!))) continue;
-    const at0 = captures[0] ? { page: captures[0].page, state: captures[0].state } : {};
+    // A PLACE WHERE NOTHING CAN BE ACTED ON IS EXEMPT FOR ITSELF. Cited alone, it answers for the
+    // criterion only where no other place holds the subject; cited beside others, it says nothing.
+    const active = captures.filter((e) => !inert(e));
+    const places = active.length || !captures.length ? active : [...asked].filter((e) => harvested.has(e.page) && !inert(e));
+    if ((captures.length && !places.length) || (claim.page !== undefined && judgedElsewhere([...asked][0]!))) continue;
+    const at0 = places[0] ? { page: places[0].page, state: places[0].state } : {};
     const event = eventOf(standard, test);
-    if (!captures.some(acted)) refuse([test], "state-at-rest", { artefact: INTERACTION, ...at0 });
-    else if (event && !captures.some((e) => e.present.some((x) => x.startsWith(event)))) refuse([test], "unobserved", { artefact: event, ...at0 });
+    if (!places.some(acted)) refuse([test], "state-at-rest", { artefact: INTERACTION, ...at0 });
+    else if (event && !places.some((e) => e.present.some((x) => x.startsWith(event)))) refuse([test], "unobserved", { artefact: event, ...at0 });
   }
   return out;
 }
@@ -473,7 +479,7 @@ export function unsupportedVerdicts(audit: AuditResult, standard: StandardId, ro
     status?: string;
     citations?: unknown[];
     decidedBy?: string;
-    pages?: Record<string, VerdictSupport & { status?: string; citations?: unknown[] }>;
+    pages?: Record<string, VerdictSupport & { status?: string; citations?: unknown[]; decidedBy?: string }>;
   };
   const records: Recorded[] = isCore(standard) ? audit.criteria : audit.packAdjudication?.standard === standard ? audit.packAdjudication.criteria : [];
   const ruled = records.filter((c) => c.decidedBy === "agent" || c.decidedBy === "human");
@@ -481,11 +487,18 @@ export function unsupportedVerdicts(audit: AuditResult, standard: StandardId, ro
   const base = evidenceBase(audit, root, touched);
   const out = new Map<string, VerdictRefusal[]>();
   for (const c of ruled) {
-    const claim = (r: VerdictSupport & { status?: string; citations?: unknown[] }, page?: string): VerdictRefusal[] => {
+    const claim = (r: VerdictSupport & { status?: string; citations?: unknown[]; decidedBy?: string }, page?: string): VerdictRefusal[] => {
       if (r.status !== "C" && r.status !== "NA") return [];
       // The WCAG core folds an NA to C, and only an NA lands there with nothing cited.
       const verdict = isCore(standard) && !r.citations?.length ? "NA" : r.status;
-      return verdictRefusals(base, standard, { ...recordedSupport(r), criterion: c.id, verdict, page, citations: r.citations, decidedBy: c.decidedBy });
+      return verdictRefusals(base, standard, {
+        ...recordedSupport(r),
+        criterion: c.id,
+        verdict,
+        page,
+        citations: r.citations,
+        decidedBy: r.decidedBy ?? c.decidedBy,
+      });
     };
     const found = [...claim(c), ...(opts.pages === false ? [] : Object.entries(c.pages ?? {}).flatMap(([id, p]) => claim(p, id)))];
     if (found.length) out.set(c.id, found);

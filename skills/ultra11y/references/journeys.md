@@ -155,7 +155,10 @@ réponse des requêtes que l’action a lancées ; au-delà, l’annexe dit que 
 La nature du message est devinée d’après ses mots : elle oriente, elle ne tranche pas. Un message hors
 de toute région live est un candidat. Ce qui ne prouve **rien** : une région live vide, ou jamais mise à
 jour. Un test de 7.5 n’est déclaré conforme que si un message de sa nature a été observé dans une
-capture citée ; sinon, déclenchez-le ou déclarez le test non applicable avec son motif. Un message qui
+capture citée ; sinon, déclenchez-le ou déclarez le test non applicable avec son motif. Un texte dont
+les mots ne disent pas la nature (« Paris ») est consigné et montré au juge, mais ne prouve aucun des
+trois tests et n’est jamais reproché au site. Si vous savez ce qu’il annonce, un auditeur nommé peut
+conclure : verdict `decidedBy: "human"`, avec ce qu’il a constaté dans `complementaryEvidence`. Un message qui
 reçoit le focus est un changement de contexte, pas un message de statut. Un message présent dans
 l’arbre d’accessibilité est exposé, pas forcément restitué : seul un lecteur d’écran réel le dit, par
 exemple pour une région insérée en même temps que son texte.
@@ -166,7 +169,8 @@ Un formulaire n’est jugé en 11.10 et 11.11 que s’il a refusé une saisie. �
 champ obligatoire laissé vide, format invalide, erreur du serveur (`server`). Autour de chaque
 activation, le rejeu consigne par champ (`contexts[].form`) ce qu’il disait au repos (attribut, texte,
 consigne), puis ce qu’il dit après (`aria-invalid`, texte et lien de ce texte avec le champ, message du
-navigateur, focus, ou simple changement d’aspect). Aucune valeur saisie n’y est recopiée. Une erreur
+navigateur, focus, ou simple changement d’aspect). Aucune valeur saisie n’y est recopiée. Une consigne
+liée au champ mais masquée, et qui le reste, n’est pas une erreur affichée. Une erreur
 qui reste affichée pendant qu’on corrige les champs n’est pas comptée une seconde fois.
 
 | Test | Preuve exigée pour un C |
@@ -192,7 +196,8 @@ d’un service de graphiques) relève de 4.8, 4.12 et 4.13. Sur un graphique int
 3. `click` sur le lien ou le bouton voisin qui ouvre l’alternative.
 
 Tant qu’aucune partie n’a été actionnée, 4.12 et 4.13 ne peuvent pas être déclarés conformes. 4.8 demande
-que l’alternative ait été ouverte, ou qu’elle soit affichée à côté. Le refus nomme le graphique. Le
+que l’alternative ait été ouverte, qu’elle soit affichée à côté, ou que la page où mène son lien soit
+parmi les captures : actionner le graphique n’en dit rien. Le refus nomme le graphique. Le
 survol ne compte pas comme une action. Le contenu d’un cadre (`<iframe>`) n’est pas dans la capture :
 ouvrez son adresse, ou laissez ces tests à un humain. Ce qu’un vrai lecteur d’écran restitue n’est pas
 testé ici.

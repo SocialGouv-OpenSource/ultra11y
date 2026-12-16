@@ -574,7 +574,9 @@ Options:
                      date). Same seed, same draw; a larger <n> holds the smaller one
   --criteria <ids>   verify --manual, --judge, --review: only these criteria (comma list, ids of --standard)
   --pages <ids>      verify --manual, --judge, --review: only these audited pages (comma list of page ids) — other
-                     pages' snapshots are not harvested and a verdict's "pages" map may not name them
+                     pages' snapshots are not harvested and a verdict's "pages" map may not name them.
+                     With --manual, a C or an NA is then recorded for those pages only: the criterion
+                     stays to assess until the others are ruled too
   --web / --no-web   verify --manual: whether each brief may INVITE a lookup of the
                      criterion's official page (the URL itself is always printed).
                      Default: on, except under CI — where the adjudicator holds
@@ -1194,7 +1196,9 @@ Options :
   --criteria <ids>   verify --manual, --judge, --review : seulement ces critères (liste séparée par des virgules, du --standard)
   --pages <ids>      verify --manual, --judge, --review : seulement ces pages auditées (identifiants séparés par des
                      virgules) — les instantanés des autres ne sont pas moissonnés et la table
-                     "pages" d'un verdict ne peut pas les nommer
+                     "pages" d'un verdict ne peut pas les nommer.
+                     Avec --manual, une C ou une NA n'est alors enregistrée que pour ces pages : le
+                     critère reste à évaluer tant que les autres ne sont pas jugées
   --web / --no-web   verify --manual : si chaque brief peut INVITER à consulter la page
                      officielle du critère (l'URL elle-même est toujours affichée).
                      Par défaut : oui, sauf en CI — où l'arbitre dispose de

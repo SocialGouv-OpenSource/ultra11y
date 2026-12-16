@@ -63,16 +63,22 @@ export function exposes(m: ActionMessage, kind: MessageKind): "role" | "equivale
 /** Nothing would carry it to a screen reader: no region, or one that is silenced or hidden. */
 export const isSilent = (m: ActionMessage): boolean => !m.region || !!m.region.hidden || m.region.live === "off";
 
-/** A message 4.1.3 and 7.5 are charged with. The focus moved onto it is a change of context, which the
+/** A message 4.1.3 and 7.5 are charged with. A text whose words say no kind is not one for sure: whoever
+ *  judges reads it, and nothing is charged. The focus moved onto it is a change of context, which the
  *  glossary sets apart, and an error shown in a form is 3.3.1's finding (`errorUnassociated`). The same
  *  text said beside it in a region is how many pages announce it: that one is carried. */
 export const isUnannounced = (m: ActionMessage, all: readonly ActionMessage[] = []): boolean =>
-  isSilent(m) && !m.focused && !m.error && isMessage(m) && !all.some((x) => !isSilent(x) && (x.text.includes(m.text) || m.text.includes(x.text)));
+  isSilent(m) &&
+  !m.focused &&
+  !m.error &&
+  messageKind(m) !== undefined &&
+  !all.some((x) => !isSilent(x) && (x.text.includes(m.text) || m.text.includes(x.text)));
 
-/** Which of the three tests an observed message can speak for: its own, or any when nothing tells. */
-export const messageTests = (m: ActionMessage): string[] => {
+/** Which of the three tests an observed text can speak for: its own, or none when nothing tells which
+ *  kind of message it is, or that it is one. */
+export const messageTests = (m: Pick<ActionMessage, "text" | "progress">): string[] => {
   const kind = messageKind(m);
-  return kind ? [KIND_TEST[kind]] : Object.values(KIND_TEST);
+  return kind ? [KIND_TEST[kind]] : [];
 };
 
 /** What announces it: `role="status"`, `aria-live="polite"`, `<output>`. */

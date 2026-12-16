@@ -1480,6 +1480,10 @@ export interface PackCriterionAdjudication extends VerdictSupport {
   // fails gets its own NC. Absent (or a page missing from the map) ⇒ every page keeps the
   // run-wide verdict, exactly as before.
   pages?: Record<string, PackPageAdjudication>;
+  /** The pages and states this entry answers for, when the adjudications it comes from were limited
+   *  to some of them (`verify --manual --pages`). It says nothing of the others, which keep what the
+   *  engine makes of them. Absent: it answers for the whole audit. */
+  scope?: string[];
 }
 
 /** One page's outcome inside a recorded verdict (#197) — the fold re-gated it per page with
@@ -1489,6 +1493,10 @@ export interface PackCriterionAdjudication extends VerdictSupport {
  *  the run-wide verdict, so a recorded page outcome is always decided. */
 export interface PackPageAdjudication extends VerdictSupport {
   status: "C" | "NC" | "NA";
+  /** Who ruled this page, when it is not whoever ruled the entry: two adjudications limited to
+   *  different pages are kept in one entry. */
+  decidedBy?: "agent" | "human";
+  auditor?: Auditor;
   justification?: string;
   citations?: CriterionCitation[];
   findings?: Finding[];

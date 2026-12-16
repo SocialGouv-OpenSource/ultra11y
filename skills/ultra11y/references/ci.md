@@ -90,7 +90,7 @@ sauf sous `.ultra11y/`, que la portée ignore.
 |---|---|
 | `--since <ref>` | ne moissonne que les fichiers modifiés depuis la merge-base (`<ref>...HEAD`, plus les fichiers non commités et non suivis), les captures qu’ils ont rendues et les instantanés des pages qu’ils atteignent ; un critère sans rien là-dedans est écarté. Sans `--since`, le diff qu’un `audit --since` a enregistré (`scope.diff`) est repris. Les artefacts d’ultra11y (`.ultra11y/`) ne comptent pas comme changement |
 | `--criteria <ids>` | seulement ces critères (`1.1,11.2`) ; un identifiant inconnu du référentiel sort en 2 |
-| `--pages <ids>` | seulement ces pages auditées ; les instantanés des autres ne sont pas moissonnés et la table `pages` d’un verdict ne peut pas les nommer ; une page inconnue sort en 2 |
+| `--pages <ids>` | seulement ces pages auditées ; les instantanés des autres ne sont pas moissonnés et la table `pages` d’un verdict ne peut pas les nommer ; une page inconnue sort en 2. Les états de parcours d’une page la suivent. Une `C` ou une `NA` ainsi rendue ne vaut que pour ces pages : elle est enregistrée page par page, le critère reste « à évaluer » tant que les autres ne sont pas jugées, puis se ferme de lui-même. Une `NC` reste celle du critère |
 
 - La sortie `--json` porte `scope` : la portée appliquée, `kept` / `dropped` (nombre de critères
   retenus / écartés) et `keptCriteria` / `droppedCriteria`. Un diff qui ne touche aucune

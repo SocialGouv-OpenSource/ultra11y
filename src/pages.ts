@@ -804,20 +804,41 @@ function adjudicationOnPage(
     // run-wide handling below, unchanged.
     // A NON-CONFORMITY RULED ON ONE OF ITS STATES IS A NON-CONFORMITY OF THE PAGE (#232). It wins
     // over the page's own outcome: a page is conforming only if it conforms in every state.
+    // So is one the run-wide verdict anchors in a state nobody ruled apart: the page's own C says
+    // nothing of it. A state that names it in `notShownHere` is cleared of it, and so is the page.
     const stateNc = (page.states ?? []).map((id) => c.pages?.[id]).filter((o) => o?.status === "NC");
-    if (stateNc.length) {
+    const onStates =
+      c.status === "NC" && !c.siteWide
+        ? c.findings.filter((f) => {
+            const at = snapshotPageId(f.file) ?? f.page;
+            return (
+              !f.advisory && at !== undefined && at !== page.id && !!page.states?.includes(at) && !c.pages?.[at]?.notShownHere?.includes(`${f.file}:${f.line}`)
+            );
+          })
+        : [];
+    if (stateNc.length || (onStates.length && c.pages?.[page.id])) {
       const { pages: _perPage, citations: _runCitations, ...rest } = c;
       const own = c.pages?.[page.id];
-      const findings = [...(own?.status === "NC" ? (own.findings ?? []) : []), ...stateNc.flatMap((o) => o!.findings ?? [])];
-      const justification = own?.status === "NC" ? own.justification : stateNc[0]!.justification;
+      const ruled = [...(own?.status === "NC" ? (own.findings ?? []) : []), ...stateNc.flatMap((o) => o!.findings ?? [])];
+      const known = new Set(ruled.map(findingId));
+      const findings = [...ruled, ...onStates.filter((f) => !known.has(findingId(f)))];
+      const justification = own?.status === "NC" ? own.justification : (stateNc[0] ?? c).justification;
       return [{ ...rest, status: "NC" as const, ...(justification ? { justification } : {}), findings }];
     }
-    const outcome = c.pages?.[page.id];
+    // What an adjudication limited to some pages says of a page, it says of its states; of the other
+    // pages it says nothing, and the engine's own derivation stands.
+    const parent = c.scope && page.parent !== undefined ? c.pages?.[page.parent] : undefined;
+    const outcome =
+      c.pages?.[page.id] ??
+      (parent && parent.status !== "NC" ? (absentHere(c.id) ? { status: "NA" as const, justification: NOTHING_ON_THIS_PAGE } : parent) : undefined);
+    if (!outcome && c.scope && !c.scope.includes(page.id) && !(page.parent !== undefined && c.scope.includes(page.parent))) return [];
     if (outcome) {
       // The run-wide citations are other pages' evidence: the page shows only its own. A
       // still-manual run-wide entry (#231) also loses its `reason`: this page is decided.
       // …and its `refusals`, which are about pages whose outcome was refused or withdrawn.
-      const { pages: _perPage, citations: _runCitations, reason: _runReason, refusals: _otherPages, ...rest } = c;
+      const { pages: _perPage, citations: _runCitations, reason: _runReason, refusals: _otherPages, ...all } = c;
+      const { auditor: _whoElse, ...unsigned } = all;
+      const rest = outcome.decidedBy ? { ...unsigned, decidedBy: outcome.decidedBy, ...(outcome.auditor ? { auditor: outcome.auditor } : {}) } : all;
       return [
         {
           ...rest,

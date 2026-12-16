@@ -122,13 +122,13 @@ describe("4.8, 4.12 and 4.13 on a graphic", () => {
   const HERE = { url: "https://example.test/prets", title: "Prêts", focus: "<body>" };
   const BODY =
     '<svg id="g" role="group" aria-label="Prêts"><g id="p" role="button" tabindex="0" aria-label="T1 : 120 prêts"></g></svg><button id="b" aria-controls="t">Données</button><table id="t"><tr><th>T1</th><td>120</td></tr></table>';
-  const refusals = (criterion: string, tried: Pick<ContextObservation, "action" | "selector">[]) => {
+  const refusals = (criterion: string, tried: Pick<ContextObservation, "action" | "selector">[], body = BODY) => {
     const contexts = tried.map((o): ContextObservation => ({ journey: "prets", step: 1, by: "", name: "", before: HERE, after: HERE, ...o }));
     writeSnapshot(
       root,
       wholeCapture(
         "prets-01",
-        `<html lang="fr"><head><title>Prêts</title></head><body><main><h1>Prêts</h1>${BODY}</main></body></html>`,
+        `<html lang="fr"><head><title>Prêts</title></head><body><main><h1>Prêts</h1>${body}</main></body></html>`,
         { probes: wholeProbes({ contexts }) },
         { runner: "journey", url: HERE.url, journey: { name: "prets", step: 1, action: "click", keyboard: true } },
       ),
@@ -164,5 +164,29 @@ describe("4.8, 4.12 and 4.13 on a graphic", () => {
     expect(refusals("4.12", opened)).toEqual(["never exercised: svg#g"]);
     expect(refusals("4.12", [{ action: "activation", selector: "g#p" }])).toEqual([]);
     expect(refusals("4.13", [{ action: "activation", selector: "g#p" }])).toEqual([]);
+  });
+  const POINT = [{ action: "activation" as const, selector: "g#p" }];
+  it("a drawing operated says nothing of the alternative nobody opened, nor does another command beside it", () => {
+    expect(refusals("4.8", POINT)).toEqual(["never exercised: svg#g"]);
+    const zoom = BODY.replace("</svg>", '</svg><button id="z">Zoom</button>');
+    expect(refusals("4.8", [{ action: "activation", selector: "button#z" }], zoom)).toEqual(["never exercised: svg#g"]);
+    // Nothing leads anywhere: there is nothing to open, and the drawing was used.
+    expect(refusals("4.8", POINT, BODY.replace(/<button.*/, "<p>Source : les médiathèques</p>"))).toEqual([]);
+  });
+  it("an alternative on another page is seen once that page is captured", () => {
+    const away = BODY.replace(/<button.*/, '<p><a id="d" href="/donnees">Données</a></p>');
+    expect(refusals("4.8", POINT, away)).toEqual(["never exercised: svg#g"]);
+    writeSnapshot(
+      root,
+      wholeCapture(
+        "donnees",
+        '<html lang="fr"><head><title>Données</title></head><body><main><h1>Données</h1></main></body></html>',
+        {},
+        {
+          url: "https://example.test/donnees",
+        },
+      ),
+    );
+    expect(refusals("4.8", POINT, away)).toEqual([]);
   });
 });

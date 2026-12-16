@@ -16,7 +16,7 @@
 // none reads a status recorded in a JSON file: it is derived from the verdicts every time, so
 // an audit written before provenance was recorded is never promoted.
 import { auditorOf } from "./adjudicate.js";
-import { outdatedPages } from "./collection.js";
+import { outdatedPages, uncollectedPages } from "./collection.js";
 import { humanAnswers } from "./human-overlay.js";
 import { derivePages, pagesOf, samplePages } from "./pages.js";
 import { pageCriterionRows } from "./pages-report.js";
@@ -118,16 +118,18 @@ export function conformityStatus(result: AuditResult, standard: StandardId): Con
   if (isCore(standard)) return unavailable("no-regulatory-rate");
   // The run-wide grid first: it settles almost every audit, without deriving a single page.
   if (open > 0) return unavailable("open-criteria");
-  if (!isHumanGrid(rows)) return unavailable("not-human-validated");
+  // A page of the required sample that nobody captured (src/collection.ts): no validation covers it.
+  const absent = uncollectedPages(result);
+  if (!absent.length && !isHumanGrid(rows)) return unavailable("not-human-validated");
 
   // THE REQUIRED SCOPE. The method rates a sample of pages, so a source-only audit has none; an
   // audit of a diff or of a truncated file list, and a page the browser could not record, leave
   // part of the sample unseen.
   const pages = samplePages(pagesOf(result));
   const unread = pages.filter((page) => page.basis !== "snapshot").map((page) => page.id);
-  const missed = (result.scope.redirected ?? []).map((page) => page.id);
+  const missed = [...(result.scope.redirected ?? []).map((page) => page.id), ...absent];
   if (!pages.length || unread.length || missed.length || result.scope.diff || result.scope.truncated)
-    return unavailable("incomplete-scope", [...unread, ...missed]);
+    return unavailable("incomplete-scope", [...new Set([...unread, ...missed])]);
 
   // THE EVIDENCE THE VERDICTS REST ON. A collection that was merely incomplete does not block: a
   // named human may have validated with complementary evidence. One that changed since does.

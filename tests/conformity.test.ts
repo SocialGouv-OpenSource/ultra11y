@@ -95,6 +95,26 @@ describe("conformityStatus — who may publish a rate", () => {
     });
   });
 
+  it("needs every page the sample requires, the one nobody captured included", () => {
+    const entry = (page: string, over = {}) => ({
+      page,
+      state: "initial",
+      status: "complete" as const,
+      expected: [],
+      present: ["dom.html"],
+      reasons: [],
+      ...over,
+    });
+    const missing = entry("compte", { status: "missing", present: [], reasons: [{ code: "not-collected" }] });
+    const collected = (entries: object[], audit = human) =>
+      conformityStatus({ ...audit, scope: { ...audit.scope, collection: { v: 1, status: "partial", entries } as never } }, "rgaa");
+    const captured = human.scope.pages!.map((p) => entry(p.id));
+    expect(collected([...captured, missing])).toMatchObject({ status: "unavailable", reason: "incomplete-scope", pendingPages: ["compte"], open: 0 });
+    expect(collected(captured).status).toBe("available");
+    // A state a journey did not reach is not a page of the sample.
+    expect(collected([...captured, { ...missing, state: "menu#1", parent: "accueil" }]).status).toBe("available");
+  });
+
   it("needs each page's own grid: a run-wide human NC settles only the pages it was found on", () => {
     const criteria = human.packAdjudication!.criteria.map(({ pages: _pages, ...c }) => c);
     const c = conformityStatus({ ...human, packAdjudication: { standard: "rgaa", criteria } }, "rgaa");
