@@ -1099,7 +1099,11 @@ var buttonTest = (p, lang) => {
 };
 var STRESSED = {
   reflow: { fr: "Dans une fen\xEAtre de 320 px de large", en: "In a window 320px wide" },
-  vertical: { fr: "Dans une fen\xEAtre de 256 px de haut", en: "In a window 256px high" }
+  vertical: { fr: "Dans une fen\xEAtre de 256 px de haut", en: "In a window 256px high" },
+  spacing: {
+    fr: "Avec l'espacement du texte augment\xE9 (lignes 1,5, paragraphes 2, lettres 0,12, mots 0,16)",
+    en: "With the text spacing raised (lines 1.5, paragraphs 2, letters 0.12, words 0.16)"
+  }
 };
 var axName = (p) => p.ax === void 0 ? { fr: "", en: "" } : p.ax === "" ? { fr: " L'arbre d'accessibilit\xE9 du navigateur ne lui donne aucun nom.", en: " The browser's accessibility tree gives it no name." } : {
   fr: ` L'arbre d'accessibilit\xE9 du navigateur ne lui donne pour nom que son placeholder (\xAB ${p.ax} \xBB).`,
@@ -2509,8 +2513,8 @@ var MSG_CATALOG = {
   // and that no scrolling leads to. `before` is "false" when the page was already that narrow.
   "dyn-content-lost": {
     message: {
-      fr: (p) => `${STRESSED[String(p.stress)]?.fr ?? ""}, ${p.items}${Number(p.more) ? ` et ${p.more} autre(s)` : ""} ${Number(p.more) || String(p.items).includes("\xBB, \xAB") ? "sont coup\xE9s" : "est coup\xE9"} de ${p.px} px ${p.axis === "x" ? "en largeur" : "en hauteur"} par ${p.by} (${p.box} px en ${p.at}, fen\xEAtre de ${p.win} px), et aucun d\xE9filement n'y m\xE8ne.${p.before === "true" ? " Rien n'\xE9tait coup\xE9 au rendu normal." : ""}`,
-      en: (p) => `${STRESSED[String(p.stress)]?.en ?? ""}, ${p.items}${Number(p.more) ? ` and ${p.more} more` : ""} ${Number(p.more) || String(p.items).includes("\xBB, \xAB") ? "are" : "is"} cut by ${p.px}px ${p.axis === "x" ? "in width" : "in height"} by ${p.by} (${p.box}px at ${p.at}, window ${p.win}px), and no scrolling leads to it.${p.before === "true" ? " Nothing was cut in the normal rendering." : ""}`
+      fr: (p) => `${STRESSED[String(p.stress)]?.fr ?? ""}, ${p.items}${Number(p.more) ? ` et ${p.more} autre(s)` : ""} ${Number(p.more) || String(p.items).includes("\xBB, \xAB") ? "sont coup\xE9s" : "est coup\xE9"} de ${p.px} px ${p.axis === "x" ? "en largeur" : "en hauteur"} par ${p.by} (${p.box} px en ${p.at}, fen\xEAtre de ${p.win} px), et aucun d\xE9filement n'y m\xE8ne.${p.before === "true" ? " Tout y \xE9tait enti\xE8rement visible au rendu normal." : ""}`,
+      en: (p) => `${STRESSED[String(p.stress)]?.en ?? ""}, ${p.items}${Number(p.more) ? ` and ${p.more} more` : ""} ${Number(p.more) || String(p.items).includes("\xBB, \xAB") ? "are" : "is"} cut by ${p.px}px ${p.axis === "x" ? "in width" : "in height"} by ${p.by} (${p.box}px at ${p.at}, window ${p.win}px), and no scrolling leads to it.${p.before === "true" ? " All of it was visible in the normal rendering." : ""}`
     },
     remediation: {
       fr: () => `Laissez la bo\xEEte suivre la taille de la fen\xEAtre et de son texte : max-width: 100%, hauteur libre (min-height plut\xF4t que height), overflow: auto plut\xF4t que hidden.`,
@@ -2771,7 +2775,14 @@ const __frames = () => new Promise((res) => {
 });
 `;
 var REFLOW_TEXT_CAP = 5e3;
-var REACH_LIB = `
+var OPEN_ROOTS = `
+const __roots = () => {
+  const roots = [document];
+  for (let i = 0; i < roots.length; i++) for (const e of Array.from(roots[i].querySelectorAll('*'))) if (e.shadowRoot && ${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf(e.localName) < 0) roots.push(e.shadowRoot);
+  return roots;
+};
+`;
+var REACH_LIB = `${OPEN_ROOTS}
 const __shown = (e) => __vis(e) && (!e.checkVisibility || e.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
 const __wait = (ms) => new Promise((res) => setTimeout(res, ms));
 const __dialogs = () => Array.from(document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog]')).filter(__shown);
@@ -2795,7 +2806,8 @@ const __measure = () => {
   const scrolls = (v) => v === 'auto' || v === 'scroll';
   const reach = (e, box, own) => {
     let q = { l: box.left, r: box.right, t: box.top, b: box.bottom };
-    const half = (parseFloat(css(e).fontSize) || 16) / 2;
+    // What hangs under a line may be shaved off; past a third of a letter, the line is not whole.
+    const shave = (parseFloat(css(e).fontSize) || 16) * 0.3;
     const placed = (n) => css(n).position !== 'static' || css(n).transform !== 'none';
     let pos = own ? 'static' : css(e).position, sideways = null, layer = !own && placed(e) ? e : null;
     for (let n = own ? e : up(e); n && n !== document.body && n !== document.documentElement; n = up(n)) {
@@ -2819,11 +2831,11 @@ const __measure = () => {
       if (scrolls(s.overflowY) && n.scrollHeight > n.clientHeight) {
         const d = q.b > b.b ? Math.min(q.b - b.b, Math.max(0, n.scrollHeight - n.clientHeight - n.scrollTop)) : Math.max(Math.min(0, q.t - b.t), -n.scrollTop);
         q = { l: q.l, r: q.r, t: q.t - d, b: q.b - d };
-        if (q.b - b.b <= half) q.b = Math.min(q.b, b.b);
+        if (q.b - b.b <= shave) q.b = Math.min(q.b, b.b);
         q.t = Math.max(q.t, Math.min(b.t, q.b));
       } else if (s.overflowY !== 'visible') {
         const px = Math.max(q.b - b.b, b.t - q.t);
-        if (px > half) return { cut: { by: n, px: px, axis: 'y', whole: out(q, b), layer: dialogs.has(n) } };
+        if (px > shave) return { cut: { by: n, px: px, axis: 'y', whole: out(q, b), layer: dialogs.has(n) } };
       }
     }
     // Nothing holds it but the window: fixed, all of it has to fit; otherwise the page scrolls to
@@ -2831,7 +2843,7 @@ const __measure = () => {
     const win = { l: 0, t: 0, r: vw, b: vh }, fixed = pos === 'fixed';
     const x = fixed ? Math.max(q.r - vw, -q.l) : rtl ? 0 : -(q.l + sx);
     const y = fixed ? Math.max(q.b - vh, -q.t) : -(q.t + sy);
-    if (layer && (x > 2 || y > half)) {
+    if (layer && (x > 2 || y > shave)) {
       const r = rect(layer);
       if (fixed ? out({ l: r.left, r: r.right, t: r.top, b: r.bottom }, win) : r.right + sx <= 0 || r.bottom + sy <= 0) return { away: true };
       return { cut: { by: layer, px: Math.max(x, y), axis: x > 2 ? 'x' : 'y', whole: fixed ? out(q, win) : q.r + sx <= 0 || q.b + sy <= 0, layer: true, window: true } };
@@ -2844,8 +2856,7 @@ const __measure = () => {
     if (cuts.length) return { cut: Object.assign({}, cuts[0].cut, { whole: cuts.length === all.length && cuts.every((a) => a.cut.whole) }) };
     return all.find((a) => a.sideways) || {};
   };
-  const roots = [document.body || document.documentElement];
-  for (let i = 0; i < roots.length; i++) for (const e of Array.from(roots[i].querySelectorAll('*'))) if (e.shadowRoot && ${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf(e.localName) < 0) roots.push(e.shadowRoot);
+  const roots = __roots();
   const found = new Map();
   let texts = 0, vertical = 0;
   for (const root of roots) {
@@ -3774,6 +3785,29 @@ async function probeReflow(page, size, opts = {}) {
     });
   }
 }
+async function probeTextSpacing(page, opts = {}) {
+  await page.evaluate(TEXT_SPACING_BASELINE_STEP);
+  await page.evaluate(LOSS_BASELINE_STEP);
+  if (opts.deadline?.out()) throw new Error("the probe budget ran out before the spacing was raised");
+  try {
+    await page.addStyleTag({ content: TEXT_SPACING_CSS });
+    await page.evaluate(SPACE_SHADOWS_STEP);
+    const hits = await page.evaluate(TEXT_SPACING_PROBE) ?? [];
+    const found = await readLosses(page, "1.4.12", "spacing", lossExpr(), opts);
+    const same = (l, h) => h.selector === l.selector || h.selector === l.msg?.params.by;
+    const lost = [
+      ...hits.map((h) => ({ ...found.lost.find((l) => same(l, h)) ?? h, selector: h.selector, html: h.html })),
+      ...found.lost.filter((l) => !hits.some((h) => same(l, h)))
+    ];
+    if (lost.length) await opts.shot?.("screen-spacing.png");
+    return { ...found, lost };
+  } finally {
+    await page.evaluate(REMOVE_TEXT_SPACING_STEP).catch(() => {
+    });
+    await page.evaluate(LOSS_UNDO_STEP).catch(() => {
+    });
+  }
+}
 var VERTICAL_HEIGHT = 256;
 async function runLiveProbes(page, opts = {}) {
   const limits = { ...PROBE_DEFAULTS, ...opts.limits };
@@ -3856,16 +3890,14 @@ async function runLiveProbes(page, opts = {}) {
     }
   }
   if (want("1.4.12") && canStyle) {
-    const based = await bounded("1.4.12", async () => await page.evaluate(TEXT_SPACING_BASELINE_STEP));
-    const handle = based === null ? null : await bounded("1.4.12", () => page.addStyleTag({ content: TEXT_SPACING_CSS }));
-    if (handle) {
-      const r = await bounded("1.4.12", async () => await page.evaluate(TEXT_SPACING_PROBE));
-      await page.evaluate(REMOVE_TEXT_SPACING_STEP).catch(() => {
-      });
-      if (r) {
-        out.textSpacing = r;
-        out.probed.push("1.4.12");
-      }
+    const r = await bounded("1.4.12", () => probeTextSpacing(page, { lang: opts.lang, deadline, reopen: opts.reopen, shot: opts.shot }));
+    if (!r) await page.evaluate(REMOVE_TEXT_SPACING_STEP).catch(() => {
+    });
+    else {
+      out.textSpacing = r.lost;
+      if (r.unsure.length) out.unsure = [...out.unsure ?? [], ...r.unsure];
+      if (r.why) skip("1.4.12", r.why);
+      else out.probed.push("1.4.12");
     }
   }
   if ((want("2.4.7") || want("2.4.11")) && canType) {
@@ -4058,11 +4090,18 @@ async function probeLiveRegion(page, lang, allowClicks) {
   }
   return { hits, complete: true };
 }
-var REMOVE_TEXT_SPACING_STEP = `(() => {
-  const sheets = Array.from(document.querySelectorAll('style'));
-  for (const s of sheets) {
-    if (s.textContent && s.textContent.indexOf('letter-spacing: 0.12em') >= 0) s.remove();
+var SPACE_SHADOWS_STEP = `(() => { ${OPEN_ROOTS}
+  for (const root of __roots()) {
+    if (root === document) continue;
+    const sheet = document.createElement('style');
+    sheet.textContent = ${JSON.stringify(TEXT_SPACING_CSS)};
+    root.appendChild(sheet);
   }
+  return true;
+})()`;
+var REMOVE_TEXT_SPACING_STEP = `(() => { ${OPEN_ROOTS}
+  const css = ${JSON.stringify(TEXT_SPACING_CSS)};
+  for (const root of __roots()) for (const s of Array.from(root.querySelectorAll('style'))) if ((s.textContent || '').trim() === css) s.remove();
   return true;
 })()`;
 var UNREADABLE_BY_OLDER = [

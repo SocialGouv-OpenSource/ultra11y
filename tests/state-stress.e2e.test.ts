@@ -1,4 +1,5 @@
-// #258 — what a narrow window takes away from the state a journey opened. The probes are asked the
+// What a stress takes away from the state a journey opened: a narrow window (#258), the text
+// spacing raised (#259). The probes are asked the
 // way a caller asks them (`runLiveProbes` on a page already in its state), then through `journey
 // run`, on synthetic pages and on the two variants of the reference site.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -45,7 +46,26 @@ const PAGES: Record<string, string> = {
     <div id="m" role="dialog" aria-modal="true" aria-label="Fiche" hidden style="${LAYER};width:500px">
       <p style="display:flex;justify-content:space-between"><span>Titre</span><button id="x" onclick="m.hidden=true">Fermer</button></p></div>
     <script>addEventListener('resize', () => { m.hidden = true; });</script>`,
+  // The frame of the slides is as high as its text at rest, and cuts what comes out of it; the
+  // second carousel lets its frame follow the text. Both change slide with a button.
+  slides: carousel("height:3.4em;overflow:hidden"),
+  flexible: carousel("min-height:3.4em"),
+  // One line that cannot wrap, in a box as wide as the words, beside a purely decorative one.
+  label: `<label for="f" style="display:block;width:17em;white-space:nowrap;overflow:hidden">Numéro de dossier de la demande</label><input id="f">
+    <div aria-hidden="true" style="width:20px;height:10px;overflow:hidden"><span style="display:block;width:40px;height:20px;background:#ccc"></span></div>`,
+  fiche: `<button id="open" onclick="m.hidden=false;x.focus()">Ouvrir la fiche</button>
+    <div id="m" role="dialog" aria-modal="true" aria-label="Fiche" hidden style="${LAYER};width:300px;height:5.6em;overflow:hidden">
+      <p style="margin:0">Un texte qui tient sur deux lignes à peine dans la fenêtre ouverte.</p><button id="x" onclick="m.hidden=true">Fermer</button></div>`,
+  shadow: `<div id="h"></div><script>h.attachShadow({ mode: 'open' }).innerHTML = '<style>p{letter-spacing:0}</style><section style="width:300px;height:2.4em;overflow:hidden"><p style="margin:0">Un texte qui tient sur deux lignes à peine dans son cadre.</p></section>';</script>`,
+  // The page spaces its own capitals by the very value of the override: that sheet is the page's.
+  own: `<style>h2 { letter-spacing: 0.12em; }</style><h2>Titre</h2>`,
 };
+function carousel(frame: string): string {
+  return `<section aria-roledescription="carousel" aria-label="Actualités" style="width:320px"><div id="frame" style="${frame}">
+      <div class="s" role="group" aria-roledescription="slide" aria-label="1"><p style="margin:0">Une première actualité dont le texte occupe trois lignes au plus dans ce cadre, pas une de plus.</p></div>
+      <div class="s" role="group" aria-roledescription="slide" aria-label="2" hidden><p style="margin:0">Une seconde actualité dont le texte occupe trois lignes au plus dans ce cadre, pas une de plus.</p></div>
+    </div><button id="open" onclick="for (const s of document.querySelectorAll('.s')) s.hidden = !s.hidden">Suivante</button></section>`;
+}
 const html = (body: string): string => `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Essai</title></head><body>${body}</body></html>`;
 
 let browser: Any;
@@ -188,7 +208,73 @@ describe("the opened window at 320 pixels wide (#258)", () => {
   });
 });
 
-describe("the search window of the reference site", () => {
+describe("the four spacing values at once (#259)", () => {
+  const spacing = { only: ["1.4.12"] };
+
+  bit("names the text a fixed frame cuts, and leaves the frame that follows its text alone", async () => {
+    const cut = await probe("slides", spacing);
+    expect(cut.r.textSpacing.map((h) => h.selector)).toEqual(["div#frame"]);
+    const { r } = await probe("flexible", spacing);
+    expect(r.textSpacing).toEqual([]);
+    expect(r.unsure ?? []).toEqual([]);
+    expect(r.probed).toEqual(["1.4.12"]);
+  });
+
+  bit("sees the label that no longer fits its line, and nothing in the decoration beside it", async () => {
+    const { r } = await probe("label", spacing);
+    expect(r.textSpacing.map((h) => h.selector)).toEqual(["label"]);
+  });
+
+  bit("measures the opened window, and the button it pushes out of reach", async () => {
+    const { r, after } = await probe("fiche", { ...spacing, act: "#open" });
+    expect(r.textSpacing.map((h) => h.detail).join()).toMatch(/Fermer/);
+    expect(after).toMatchObject({ open: true });
+  });
+
+  bit("reaches the text of a component behind its shadow root", async () => {
+    const { r } = await probe("shadow", spacing);
+    expect(r.textSpacing.length).toBeGreaterThan(0);
+  });
+
+  bit("gives the page back as it was, its own stylesheet included, even when the measure fails", async () => {
+    for (const fail of [false, true]) {
+      const tab = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/own`);
+        const styles = () =>
+          tab.evaluate(
+            "[document.querySelectorAll('style').length, getComputedStyle(document.body).letterSpacing, getComputedStyle(document.querySelector('h2')).letterSpacing].join()",
+          );
+        const before = await styles();
+        const evaluate = tab.evaluate.bind(tab);
+        if (fail) tab.evaluate = (s: string) => (s.includes("the text-spacing baseline was not recorded") ? Promise.reject(new Error("gone")) : evaluate(s));
+        const r = await runLiveProbes(tab, { only: ["1.4.12"], lang: "en" });
+        tab.evaluate = evaluate;
+        expect(r.probed, String(fail)).toEqual(fail ? [] : ["1.4.12"]);
+        expect(await styles(), String(fail)).toBe(before);
+      } finally {
+        await tab.close();
+      }
+    }
+  });
+
+  bit("a replayed journey measures each slide, and keeps the picture of the one that is cut", async () => {
+    const at = await replay(open("slides"), origin);
+    for (const n of [0, 1]) {
+      const snap = readSnapshot(at[n]!)!;
+      expect(snap.probes!.textSpacing!.length, String(n)).toBeGreaterThan(0);
+      expect(readFileSync(join(at[n]!, "screen-spacing.png")).length, String(n)).toBeGreaterThan(1000);
+    }
+    const { findings } = runAudit({ inputs: [at[1]!] });
+    expect(findings.some((f) => f.ruleId === "dyn-text-spacing" && f.criteriaId === "1.4.12")).toBe(true);
+    const sound = await replay(open("flexible"), origin);
+    expect(runAudit({ inputs: [sound[0]!] }).criteria.find((c) => c.id === "1.4.12")!.status, "its second slide was never shown").toBe("manual");
+    expect(runAudit({ inputs: [sound[0]!, sound[1]!] }).criteria.find((c) => c.id === "1.4.12")!.status).toBe("C");
+    expect(() => readFileSync(join(sound[1]!, "screen-spacing.png"))).toThrow();
+  });
+});
+
+describe("the reference site, its search window opened", () => {
   bit("is cut in the variant that has the defect, whole in the other", async () => {
     const site = loadReference();
     const accueil = JSON.parse(readFileSync(join(site.dir, "site", ".ultra11y", "journeys", "accueil.json"), "utf8")) as Journey;
@@ -197,6 +283,7 @@ describe("the search window of the reference site", () => {
       const probes = readSnapshot(at[3]!)!.probes!;
       expect((probes.reflowLost ?? []).map((h) => h.selector).join(), variant).toMatch(variant === "b" ? /^button/ : /^$/);
       expect(rgaa([at[3]!], "10.11").status, variant).not.toBe("C");
+      expect((probes.textSpacing ?? []).length > 0, `${variant}: the cards and the opening hours under the spacing`).toBe(variant === "b");
     }
   });
 });

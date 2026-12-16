@@ -35,7 +35,7 @@ export const WALK_DEPENDENT_SCS: readonly string[] = ["1.4.13", "2.1.2", "2.4.7"
 
 /** The sentences only: nothing of the engine, so a probe still runs wherever a `page` does. */
 import { resolveMessage } from "./messages.js";
-import type { Lang, ReflowMeasure, ReflowClipped, TabStop, UnsureMeasure } from "./types.js";
+import type { Lang, ReflowMeasure, ReflowClipped, StressShot, TabStop, UnsureMeasure } from "./types.js";
 
 /** The reflow measure as a message parameter: how much TEXT and how many CONTROLS lie beyond
  *  the viewport. Absent on a capture older than the measure, so the sentence then says nothing
@@ -212,6 +212,15 @@ const __frames = () => new Promise((res) => {
 /** How many non-empty text nodes the reflow probe measures before it stops, and says so. */
 export const REFLOW_TEXT_CAP = 5000;
 
+/** The document and every open shadow root in it, development tools aside. */
+const OPEN_ROOTS = `
+const __roots = () => {
+  const roots = [document];
+  for (let i = 0; i < roots.length; i++) for (const e of Array.from(roots[i].querySelectorAll('*'))) if (e.shadowRoot && ${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf(e.localName) < 0) roots.push(e.shadowRoot);
+  return roots;
+};
+`;
+
 /** WHAT A READER CAN STILL GET AT (#258). Asked of every text and every control before a stress and
  *  under it: what was whole and no longer is has been lost, wherever it is — in the page, or in
  *  the dialog a journey opened, which no scroll of the page says anything about.
@@ -226,7 +235,7 @@ export const REFLOW_TEXT_CAP = 5000;
  *
  *  Only content counts. A button whose label is whole has lost nothing when its padding is cut, and
  *  a drawing that sticks out is not looked at. */
-const REACH_LIB = `
+const REACH_LIB = `${OPEN_ROOTS}
 const __shown = (e) => __vis(e) && (!e.checkVisibility || e.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
 const __wait = (ms) => new Promise((res) => setTimeout(res, ms));
 const __dialogs = () => Array.from(document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog]')).filter(__shown);
@@ -250,7 +259,8 @@ const __measure = () => {
   const scrolls = (v) => v === 'auto' || v === 'scroll';
   const reach = (e, box, own) => {
     let q = { l: box.left, r: box.right, t: box.top, b: box.bottom };
-    const half = (parseFloat(css(e).fontSize) || 16) / 2;
+    // What hangs under a line may be shaved off; past a third of a letter, the line is not whole.
+    const shave = (parseFloat(css(e).fontSize) || 16) * 0.3;
     const placed = (n) => css(n).position !== 'static' || css(n).transform !== 'none';
     let pos = own ? 'static' : css(e).position, sideways = null, layer = !own && placed(e) ? e : null;
     for (let n = own ? e : up(e); n && n !== document.body && n !== document.documentElement; n = up(n)) {
@@ -274,11 +284,11 @@ const __measure = () => {
       if (scrolls(s.overflowY) && n.scrollHeight > n.clientHeight) {
         const d = q.b > b.b ? Math.min(q.b - b.b, Math.max(0, n.scrollHeight - n.clientHeight - n.scrollTop)) : Math.max(Math.min(0, q.t - b.t), -n.scrollTop);
         q = { l: q.l, r: q.r, t: q.t - d, b: q.b - d };
-        if (q.b - b.b <= half) q.b = Math.min(q.b, b.b);
+        if (q.b - b.b <= shave) q.b = Math.min(q.b, b.b);
         q.t = Math.max(q.t, Math.min(b.t, q.b));
       } else if (s.overflowY !== 'visible') {
         const px = Math.max(q.b - b.b, b.t - q.t);
-        if (px > half) return { cut: { by: n, px: px, axis: 'y', whole: out(q, b), layer: dialogs.has(n) } };
+        if (px > shave) return { cut: { by: n, px: px, axis: 'y', whole: out(q, b), layer: dialogs.has(n) } };
       }
     }
     // Nothing holds it but the window: fixed, all of it has to fit; otherwise the page scrolls to
@@ -286,7 +296,7 @@ const __measure = () => {
     const win = { l: 0, t: 0, r: vw, b: vh }, fixed = pos === 'fixed';
     const x = fixed ? Math.max(q.r - vw, -q.l) : rtl ? 0 : -(q.l + sx);
     const y = fixed ? Math.max(q.b - vh, -q.t) : -(q.t + sy);
-    if (layer && (x > 2 || y > half)) {
+    if (layer && (x > 2 || y > shave)) {
       const r = rect(layer);
       if (fixed ? out({ l: r.left, r: r.right, t: r.top, b: r.bottom }, win) : r.right + sx <= 0 || r.bottom + sy <= 0) return { away: true };
       return { cut: { by: layer, px: Math.max(x, y), axis: x > 2 ? 'x' : 'y', whole: fixed ? out(q, win) : q.r + sx <= 0 || q.b + sy <= 0, layer: true, window: true } };
@@ -299,8 +309,7 @@ const __measure = () => {
     if (cuts.length) return { cut: Object.assign({}, cuts[0].cut, { whole: cuts.length === all.length && cuts.every((a) => a.cut.whole) }) };
     return all.find((a) => a.sideways) || {};
   };
-  const roots = [document.body || document.documentElement];
-  for (let i = 0; i < roots.length; i++) for (const e of Array.from(roots[i].querySelectorAll('*'))) if (e.shadowRoot && ${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf(e.localName) < 0) roots.push(e.shadowRoot);
+  const roots = __roots();
   const found = new Map();
   let texts = 0, vertical = 0;
   for (const root of roots) {
@@ -1621,7 +1630,7 @@ export interface StressOptions {
   /** Open again the dialog a stress has closed; false when nobody can. */
   reopen?: () => Promise<boolean>;
   /** Called under the stress, once it is measured: the moment to take the picture. */
-  shot?: (file: "screen-320.png") => Promise<void>;
+  shot?: (file: StressShot) => Promise<void>;
 }
 
 interface Losses {
@@ -1695,6 +1704,33 @@ export async function probeReflow(
     return { reflow: { ...reflow, vertical: base?.vertical ?? 0 }, ...found };
   } finally {
     await page.setViewportSize(restore).catch(() => {});
+    await page.evaluate(LOSS_UNDO_STEP).catch(() => {});
+  }
+}
+
+/** 1.4.12 UNDER THE FOUR VALUES AT ONCE (RGAA 10.12): the text or the control the raised spacing cuts
+ *  or covers, where the page as it was showed it. The stylesheet goes away whatever happens, and
+ *  with it the place the page was scrolled to. */
+export async function probeTextSpacing(page: Any, opts: StressOptions = {}): Promise<Losses> {
+  await page.evaluate(TEXT_SPACING_BASELINE_STEP);
+  await page.evaluate(LOSS_BASELINE_STEP);
+  if (opts.deadline?.out()) throw new Error("the probe budget ran out before the spacing was raised");
+  try {
+    await page.addStyleTag({ content: TEXT_SPACING_CSS });
+    await page.evaluate(SPACE_SHADOWS_STEP);
+    const hits = ((await page.evaluate(TEXT_SPACING_PROBE)) as ProbeHit[] | undefined) ?? [];
+    const found = await readLosses(page, "1.4.12", "spacing", lossExpr(), opts);
+    // The box that cuts is named once, whichever of the two measures saw it, by the one that says what
+    // it cuts and by how much.
+    const same = (l: ProbeHit, h: ProbeHit): boolean => h.selector === l.selector || h.selector === l.msg?.params.by;
+    const lost = [
+      ...hits.map((h) => ({ ...(found.lost.find((l) => same(l, h)) ?? h), selector: h.selector, html: h.html })),
+      ...found.lost.filter((l) => !hits.some((h) => same(l, h))),
+    ];
+    if (lost.length) await opts.shot?.("screen-spacing.png");
+    return { ...found, lost };
+  } finally {
+    await page.evaluate(REMOVE_TEXT_SPACING_STEP).catch(() => {});
     await page.evaluate(LOSS_UNDO_STEP).catch(() => {});
   }
 }
@@ -1805,20 +1841,15 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
     }
   }
   if (want("1.4.12") && canStyle) {
-    // The « before » first: the probe reports only what the override CHANGES, so the page is
-    // measured untouched, then stressed. A baseline that failed leaves nothing to compare, and
-    // the criterion is skipped rather than measured against nothing.
-    const based = await bounded("1.4.12", async () => (await page.evaluate(TEXT_SPACING_BASELINE_STEP)) as unknown);
-    // Tagged so it can be removed again — an injected stylesheet left behind would change
-    // every measurement the caller makes after this call.
-    const handle = based === null ? null : await bounded("1.4.12", () => page.addStyleTag({ content: TEXT_SPACING_CSS }));
-    if (handle) {
-      const r = await bounded("1.4.12", async () => (await page.evaluate(TEXT_SPACING_PROBE)) as ProbeHit[]);
-      await page.evaluate(REMOVE_TEXT_SPACING_STEP).catch(() => {});
-      if (r) {
-        out.textSpacing = r;
-        out.probed.push("1.4.12");
-      }
+    const r = await bounded("1.4.12", () => probeTextSpacing(page, { lang: opts.lang, deadline, reopen: opts.reopen, shot: opts.shot }));
+    // Cut short, the probe has not taken its stylesheet away yet: left behind, it would change every
+    // measurement made after this one.
+    if (!r) await page.evaluate(REMOVE_TEXT_SPACING_STEP).catch(() => {});
+    else {
+      out.textSpacing = r.lost;
+      if (r.unsure.length) out.unsure = [...(out.unsure ?? []), ...r.unsure];
+      if (r.why) skip("1.4.12", r.why);
+      else out.probed.push("1.4.12");
     }
   }
   // ONE WALK, TWO CRITERIA. 2.4.7 asks whether focus is visible, 2.4.11 whether the focused
@@ -2073,14 +2104,23 @@ export async function probeLiveRegion(page: Any, lang: keyof typeof LIVE_REGION_
   return { hits, complete: true };
 }
 
-/** Undo the text-spacing override. Identified by its own declaration rather than by a handle,
- *  because `addStyleTag` returns an ElementHandle the caller's runtime may not expose — and a
- *  stylesheet left behind would change every measurement the caller makes after this call. */
-export const REMOVE_TEXT_SPACING_STEP = `(() => {
-  const sheets = Array.from(document.querySelectorAll('style'));
-  for (const s of sheets) {
-    if (s.textContent && s.textContent.indexOf('letter-spacing: 0.12em') >= 0) s.remove();
+/** A stylesheet of the page stops at a shadow root: the same one goes into each open root. */
+export const SPACE_SHADOWS_STEP = `(() => { ${OPEN_ROOTS}
+  for (const root of __roots()) {
+    if (root === document) continue;
+    const sheet = document.createElement('style');
+    sheet.textContent = ${JSON.stringify(TEXT_SPACING_CSS)};
+    root.appendChild(sheet);
   }
+  return true;
+})()`;
+
+/** Undo the text-spacing override. Identified by its whole text rather than by a handle, because
+ *  `addStyleTag` returns an ElementHandle the caller's runtime may not expose. Not by one of its
+ *  declarations: a page may well space its own capitals by 0.12em, and that sheet is its own. */
+export const REMOVE_TEXT_SPACING_STEP = `(() => { ${OPEN_ROOTS}
+  const css = ${JSON.stringify(TEXT_SPACING_CSS)};
+  for (const root of __roots()) for (const s of Array.from(root.querySelectorAll('style'))) if ((s.textContent || '').trim() === css) s.remove();
   return true;
 })()`;
 

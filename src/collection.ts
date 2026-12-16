@@ -306,7 +306,7 @@ function inspect(root: string, id: string, owners: Map<string, string>): Inspect
   }
 
   // THE SCREENSHOTS: the signature says PNG, the closing chunk says whole.
-  for (const f of ["screen.png", "screen-full.png", "screen-320.png"]) {
+  for (const f of ["screen.png", "screen-full.png", "screen-320.png", "screen-spacing.png"]) {
     const png = files.get(f);
     const readable = !!png?.subarray(0, 8).equals(PNG_HEAD);
     if (readable && png!.subarray(-8, -4).toString("latin1") !== "IEND") why("truncated", f);
@@ -809,7 +809,7 @@ export function collectionFor(audit: AuditResult, q: CollectionQuery): Collectio
   for (const need of required) {
     if (missing.includes(need) || !need.startsWith("probe:") || !unopened.includes(STRESS_RULES[need.slice(6)] ?? "")) continue;
     missing.push(need);
-    explain(entry, [{ code: "not-collected", artefact: need, detail: "the page holds a dialog that no captured state opened" }]);
+    explain(entry, [{ code: "not-collected", artefact: need, detail: "the page holds a dialog, a panel or a slide that no captured state shows" }]);
   }
   const blocked = whole(entry).length > 0;
 

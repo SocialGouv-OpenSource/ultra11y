@@ -50,7 +50,7 @@ import { resolveMessage } from "./messages.js";
 import { isMessage, isUnannounced } from "./status-messages.js";
 import { isRefused, isServiceFailure } from "./form-errors.js";
 import { TIMER_HOOK, startBehaviour } from "./behaviour.js";
-import { type LiveProbeResult, PRELUDE, runLiveProbes } from "./probes.js";
+import { type LiveProbeResult, PRELUDE, type StressOptions, runLiveProbes } from "./probes.js";
 import { type ProbeHit, type RunnerOutput, toDynamicResult, writeRunnerSnapshot } from "./scan.js";
 import { landedOnRequestedPage, launchChromium, resolveLocalDeps } from "./scan-local.js";
 import { AX_MAX_NODES, captureAxTree } from "./screen-reader.js";
@@ -1034,12 +1034,12 @@ async function capture(page: Any, axe: AxeEngine, lang: Lang, observe: () => Pro
   });
   /** The document this state was read from is gone: nothing measured since is about it. */
   const replaced = async (): Promise<boolean> => marked && (await page.evaluate(`!!${DOC_MARK}`).catch(() => false)) !== true;
-  const stress = {
+  const stress: StressOptions = {
     reopen: async () => (await page.evaluate("window.__u11yJ ? window.__u11yJ.reopen() : false")) === true,
-    shot: async () => {
-      // The pixels of the measure, in the state it measured: a window cut at 320px is seen there.
-      const narrow = (await page.screenshot({ fullPage: false }).catch(() => undefined)) as Buffer | undefined;
-      if (snapshot && narrow) snapshot.screenshot320 = narrow.toString("base64");
+    shot: async (file) => {
+      // The pixels of the measure, in the state it measured: what a stress cuts is seen there.
+      const png = snapshot ? ((await page.screenshot({ fullPage: false }).catch(() => undefined)) as Buffer | undefined) : undefined;
+      if (snapshot && png) snapshot.shots = { ...snapshot.shots, [file]: png.toString("base64") };
     },
   };
   let probes: LiveProbeResult = (await replaced())

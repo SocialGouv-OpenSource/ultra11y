@@ -415,12 +415,12 @@ interface Accum {
     page: string;
     address: string;
     identity?: string;
-    dialog?: string[];
+    part?: string[];
     lacks: ExposureProperty;
   }[];
   exposed: Map<string, Record<ExposureProperty, Set<string>>>;
-  /** The dialogs a captured state shows open, by what tells them apart (recordDialogs). */
-  openedDialogs: Set<string>;
+  /** The dialogs, panels and slides a captured state shows, by what tells them apart (recordClosedParts). */
+  openedParts: Set<string>;
   /** What a stress did that only a person can call a loss or rule out, by page. */
   unsure: { sc: string; page: string; selector: string }[];
   // Without a graph: an App Router layout in scope that sets the document <title> through the
@@ -545,7 +545,7 @@ function newAccum(): Accum {
     uncertainStatic: new Map(),
     unexplored: [],
     exposed: new Map(),
-    openedDialogs: new Set(),
+    openedParts: new Set(),
     unsure: [],
     metadataTitleShells: new Set(),
     allFindings: [],
@@ -635,24 +635,32 @@ function recordExposure(acc: Accum, doc: Doc, page: string, unexplored: Unexplor
   }
 }
 
-/** A DIALOG NOBODY OPENED IS NOT ANSWERED FOR BY THE PAGE AROUND IT (#258). The window was narrowed
- *  on the page as it stood: what a closed dialog holds has been measured by nobody, until another
- *  state shows it — of this page, or of another one that has the very same dialog. */
-function recordDialogs(acc: Accum, doc: Doc, page: string): void {
+/** What the markup itself says is shown one state at a time. */
+const showsLater = (el: El): boolean =>
+  el.tag === "dialog" ||
+  /^((alert)?dialog|tabpanel)$/.test((attr(el, "role") ?? "").trim()) ||
+  /^(slide|diapo)/i.test((attr(el, "aria-roledescription") ?? "").trim());
+
+/** A DIALOG NOBODY OPENED IS NOT ANSWERED FOR BY THE PAGE AROUND IT (#258), nor is a panel nobody
+ *  unfolded or a slide nobody brought (#259). The stress was put on the page as it stood: what the
+ *  closed part holds has been measured by nobody, until another state shows it — of this page, or of
+ *  another one that has the very same. */
+function recordClosedParts(acc: Accum, doc: Doc, page: string): void {
   for (const el of doc.elements) {
-    if (el.tag !== "dialog" && !/^(alert)?dialog$/.test((attr(el, "role") ?? "").trim())) continue;
+    if (!showsLater(el)) continue;
     const text = textContent(el).replace(/\s+/g, " ").trim();
     if (!text && !el.children.some((c) => c.type === "element")) continue;
-    const name = attr(el, "id") ?? attr(el, "aria-label") ?? attr(el, "aria-labelledby") ?? "";
+    // « 1 of 3 » is the name of a slide in every carousel of the page: only an id tells it apart.
+    const name = attr(el, "id") ?? (hasAttr(el, "aria-roledescription") ? "" : (attr(el, "aria-label") ?? attr(el, "aria-labelledby") ?? ""));
     const address = pageAddressOf(doc);
     const identities = [`${name}|${text}`, ...(name ? [`${address} ${name}`] : [])];
     const seen = exposureOf(el, doc).visual;
     // A <dialog> says itself whether it is open, even on a capture without its styles.
     const shown = el.tag !== "dialog" ? seen : !hasAttr(el, "open") || seen === "no" ? "no" : "yes";
-    if (shown === "yes") for (const i of identities) acc.openedDialogs.add(i);
+    if (shown === "yes") for (const i of identities) acc.openedParts.add(i);
     if (shown !== "no" || !doc.signals?.probes) continue;
     for (const [criteriaId, ruleId] of Object.entries(STRESS_RULES))
-      acc.unexplored.push({ finding: { ruleId, criteriaId, selectorHint: selectorFor(el) }, page, address, dialog: identities, lacks: "visual" });
+      acc.unexplored.push({ finding: { ruleId, criteriaId, selectorHint: selectorFor(el) }, page, address, part: identities, lacks: "visual" });
   }
 }
 
@@ -746,7 +754,7 @@ export function foldDoc(acc: Accum, doc: Doc, graph?: DepGraph): void {
   let findings = runRules(doc, undefined, unexplored);
   if (doc.capture?.page) {
     recordExposure(acc, doc, doc.capture.page, unexplored);
-    if (!doc.signals?.capturedLoading?.length) recordDialogs(acc, doc, doc.capture.page);
+    if (!doc.signals?.capturedLoading?.length) recordClosedParts(acc, doc, doc.capture.page);
   }
   if (!graph) findings = holdBackFrameworkTitle(acc, doc, findings);
   if (graph) {
@@ -1288,7 +1296,7 @@ function finalize(acc: Accum, inputs: string[], extra: FinalizeExtra = {}): Audi
   const documentFindings = documentFindingsOf(acc.documents);
   // Whatever another state of the page exposed has been judged there, on its own evidence.
   acc.unexplored = acc.unexplored.filter((u) =>
-    u.dialog ? !u.dialog.some((i) => acc.openedDialogs.has(i)) : !u.identity || !acc.exposed.get(u.address)?.[u.lacks].has(u.identity),
+    u.part ? !u.part.some((i) => acc.openedParts.has(i)) : !u.identity || !acc.exposed.get(u.address)?.[u.lacks].has(u.identity),
   );
   const criteria: CriterionResult[] = [];
   const residualRisks: ResidualRisk[] = [];
