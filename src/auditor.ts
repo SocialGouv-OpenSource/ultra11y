@@ -421,9 +421,10 @@ function outcomeOf(fixes: readonly Fix[], normative: Finding[], standard: Standa
   const rules = uniq(measured.map((f) => f.ruleId));
   const pack = isCore(standard) ? undefined : loadPack(standard);
   const tied = pack?.criteria.find((c) => c.id === unit.criteriaId)?.automation?.rules ?? [];
+  const unsaid = new Set(measured.filter((f) => !f.normativeRef).map((f) => f.ruleId));
   const ids = new Set([
-    ...normative.flatMap((f) => (f.ruleId.startsWith("agent:") && f.normativeRef ? [f.normativeRef] : [])),
-    ...tied.filter((r) => rules.includes(r.id)).flatMap((r) => r.tests.map((n) => `${unit.criteriaId}.${n}`)),
+    ...normative.flatMap((f) => (f.normativeRef ? [f.normativeRef] : [])),
+    ...tied.filter((r) => unsaid.has(r.id)).flatMap((r) => r.tests.map((n) => `${unit.criteriaId}.${n}`)),
   ]);
   const tests = pack ? packTests(pack, unit.criteriaId).filter((t) => ids.has(t.id)) : [];
   // A test that is one question is quoted; one that lists conditions is named.

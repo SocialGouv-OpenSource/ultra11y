@@ -18,6 +18,10 @@ var buttonTest = (p, lang) => {
   const test = p.fn === "submit" || p.fn === "reset" ? "11.9.1" : "7.1.1";
   return lang === "fr" ? ` (test RGAA ${test})` : ` (RGAA test ${test})`;
 };
+var twinNote = (p, lang) => {
+  if (p.twin === void 0) return "";
+  return lang === "fr" ? ` Un autre composant de la page, \xAB ${p.twin} \xBB (${p.twinSelector}, ligne ${p.twinLine}), d\xE9clare la m\xEAme action : s'il est accessible, il satisfait le test 7.1.1 pour ce composant, ce qui reste \xE0 v\xE9rifier.` : ` Another control of the page, "${p.twin}" (${p.twinSelector}, line ${p.twinLine}), declares the same action: if it is accessible, it meets test 7.1.1 for this one, which remains to be checked.`;
+};
 var STRESSED = {
   reflow: { fr: "Dans une fen\xEAtre de 320 px de large", en: "In a window 320px wide" },
   vertical: { fr: "Dans une fen\xEAtre de 256 px de haut", en: "In a window 256px high" },
@@ -715,8 +719,8 @@ var MSG_CATALOG = {
   },
   "button-empty-name": {
     message: {
-      fr: (p) => `${buttonKind(p, "fr")} sans intitul\xE9 \u2014 aucun nom accessible${buttonTest(p, "fr")}.`,
-      en: (p) => `${buttonKind(p, "en")} with no label \u2014 no accessible name${buttonTest(p, "en")}.`
+      fr: (p) => `${buttonKind(p, "fr")} sans intitul\xE9 \u2014 aucun nom accessible${buttonTest(p, "fr")}.${twinNote(p, "fr")}`,
+      en: (p) => `${buttonKind(p, "en")} with no label \u2014 no accessible name${buttonTest(p, "en")}.${twinNote(p, "en")}`
     },
     remediation: {
       fr: () => `Donnez un intitul\xE9 au bouton (texte, value, ou aria-label).`,
@@ -725,8 +729,8 @@ var MSG_CATALOG = {
   },
   "icon-only-control-unnamed": {
     message: {
-      fr: (p) => `${p.kind === "link" ? "Lien" : buttonKind(p, "fr")} avec une ic\xF4ne seule (img/svg/i) sans nom accessible${buttonTest(p, "fr")}.`,
-      en: (p) => `${p.kind === "link" ? "Link" : buttonKind(p, "en")} with an icon only (img/svg/i) and no accessible name${buttonTest(p, "en")}.`
+      fr: (p) => `${p.kind === "link" ? "Lien" : buttonKind(p, "fr")} avec une ic\xF4ne seule (img/svg/i) sans nom accessible${buttonTest(p, "fr")}.${twinNote(p, "fr")}`,
+      en: (p) => `${p.kind === "link" ? "Link" : buttonKind(p, "en")} with an icon only (img/svg/i) and no accessible name${buttonTest(p, "en")}.${twinNote(p, "en")}`
     },
     remediation: {
       fr: (p) => p.kind === "link" ? `Donnez un intitul\xE9 au lien : un texte (visible ou masqu\xE9 visuellement), ou une alternative de l'ic\xF4ne qui indique la destination. Si un lien voisin m\xE8ne au m\xEAme endroit, r\xE9unissez les deux en un seul lien et gardez alt="" sur l'image : ne r\xE9p\xE9tez pas le texte voisin dans alt.` : `Ajoutez un alt/aria-label sur l'ic\xF4ne ou un texte masqu\xE9 visuellement (classe visually-hidden).`,

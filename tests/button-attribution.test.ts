@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 
 import { applyAdjudication, buildAdjudicationWorklist, formatAdjudication, type AdjudicationFile, type AdjudicationItem } from "../src/adjudicate.js";
 import { buildAudit, runAudit } from "../src/audit.js";
+import { scForAxe } from "../src/axe-map.js";
 import { axeFindingRuleId } from "../src/buttons.js";
 import { resolveMessage } from "../src/messages.js";
 import { parseSource } from "../src/parse/source.js";
@@ -109,6 +110,122 @@ describe("a button with no name is charged once, on the criterion of what activa
   it("a name the parse cannot rule out is no finding, and the image keeps its own", () => {
     expect(charges(auditOf("export const A = () => <form><button><Icon /></button></form>;", "A.tsx"))).toEqual([]);
     expect(charges(auditOf("export const A = () => <button><Label /><img src='a.png' /></button>;", "A.tsx"))).toEqual(["1.1 img-alt-missing img"]);
+  });
+});
+
+describe("one control is charged once, whatever decorates it", () => {
+  it('a submit that declares aria-haspopup="false" opens nothing: it submits its form', () => {
+    expect(charged('<form><button type="submit" aria-haspopup="false"><img src="go" alt=""></button></form>')).toEqual(["11.9 form-button-empty-name button"]);
+    expect(charged('<form><button aria-haspopup="menu"></button></form>')).toEqual(["7.1 button-empty-name button"]);
+    expect(charges(auditOf("export const A = () => <form><button type='submit' aria-haspopup={false}><svg /></button></form>;", "A.tsx"))).toEqual([
+      "11.9 form-button-empty-name button",
+    ]);
+    const id = (html: string) => axeFindingRuleId("button-name", html, "form > button");
+    expect(id('<button aria-haspopup="false"></button>')).toBe("axe:form-button-name");
+  });
+
+  const controlCharges = (body: string): string[] => {
+    const audit = auditOf(body);
+    return [...charges(audit), ...["6.1", "6.2"].flatMap((id) => row(audit, id).findings.map((f) => `${id} ${f.ruleId}`))];
+  };
+  it.each([
+    ["nothing in it", "", "button-empty-name"],
+    ["an icon in it", "<svg></svg>", "icon-only-control-unnamed"],
+    ["an image with no alt in it", '<img src="a.png">', "icon-only-control-unnamed"],
+  ])('an <a href role="button"> with %s is one component of 7.1', (_name, inside, rule) => {
+    expect(controlCharges(`<a href="/abc" role="button" onclick="event.preventDefault();print()">${inside}</a>`)).toEqual([`7.1 ${rule} a`]);
+  });
+
+  it.each([
+    ['<a href="/a" role="tab"></a>', ["7.1 button-empty-name a"]],
+    ['<a href="/a" role="menuitem"></a>', ["7.1 menuitem-empty-name a"]],
+    ['<button role="menuitem"><svg></svg></button>', ["7.1 menuitem-empty-name button"]],
+    ['<button role="link"></button>', ["6.2 link-empty-name"]],
+    ['<a href="/a" role="none"></a>', ["6.2 link-empty-name"]], // focusable, so it keeps its native role
+    ['<a href="/a" role="button" aria-label="Valider">Envoyer</a>', ["7.1 label-in-name-mismatch a"]],
+    ['<a href="/a" aria-label="Valider">Envoyer</a>', ["6.1 link-label-in-name-mismatch"]],
+  ])("%s", (body, expected) => {
+    expect(controlCharges(body)).toEqual(expected);
+  });
+
+  it("axe asks the same element as a link: its finding follows the owner, SC included", () => {
+    const html = '<a href="/abc" role="button"></a>';
+    expect(axeFindingRuleId("link-name", html, "a")).toBe("axe:button-name");
+    expect(scForAxe("link-name", ["wcag244"], html)).toBe("4.1.2");
+    expect(axeFindingRuleId("link-name", '<a href="/abc"></a>', "a")).toBe("axe:link-name");
+    expect(scForAxe("link-name", ["wcag244"], '<a href="/abc"></a>')).toBe("2.4.4");
+  });
+});
+
+// 7.1.1, second condition: « Un composant d'interface accessible permettant d'accéder aux mêmes
+// fonctionnalités est présent dans la page ». Only an identical declared action says so.
+describe("an unnamed control beside a named one that does the very same thing", () => {
+  const PRINT = '<button type="button" onclick="window.print()"></button>';
+  const of71 = (body: string) => {
+    const r = row(auditOf(body), "7.1");
+    return { status: r.status, charged: r.findings.filter((f) => !f.advisory).length, candidates: r.candidateFindings ?? [] };
+  };
+
+  it.each([
+    ["the same handler", `${PRINT}<button type="button" onclick="window.print();">Imprimer</button>`],
+    ["on a link", `${PRINT}<a href="#" onclick="window.print(); return false">Imprimer</a>`],
+    ["an icon", `<button type="button" onclick="window.print()"><svg></svg></button><button type="button" onclick="window.print()">Imprimer</button>`],
+    ["the same address", `<a href="/plan" role="button"></a><a href="/plan">Plan du site</a>`],
+    ["the same popover", `<button popovertarget="m"></button><button popovertarget="m">Menu</button><div id="m" popover></div>`],
+  ])("%s: the failure is handed to the judge, and says which control to look at", (_name, body) => {
+    const { status, charged, candidates } = of71(body);
+    expect(status).toBe("manual");
+    expect(charged).toBe(0);
+    expect(candidates).toHaveLength(1);
+    expect(resolveMessage(candidates[0]!, "fr")).toMatch(/« (Imprimer|Plan du site|Menu) » \(.+, ligne \d+\), déclare la même action/);
+    expect(resolveMessage(candidates[0]!, "en")).toMatch(/declares the same action.*remains to be checked/);
+    // WCAG has no such condition.
+    expect(auditOf(body).criteria.find((c) => c.id === "4.1.2")!.status).toBe("NC");
+  });
+
+  it.each([
+    ["no other control", PRINT],
+    ["a control that does something else", `${PRINT}<button type="button" onclick="share()">Partager</button>`],
+    ["the same code read from another element", `<button onclick="toggle(this)"></button><button onclick="toggle(this)">Filtres</button>`],
+    ["a hidden one", `${PRINT}<button type="button" onclick="window.print()" hidden>Imprimer</button>`],
+    ["one with no name either", `${PRINT}${PRINT}`],
+    ["one out of the tab ring", `${PRINT}<button type="button" onclick="window.print()" tabindex="-1">Imprimer</button>`],
+    ["a disabled one", `${PRINT}<button type="button" onclick="window.print()" disabled>Imprimer</button>`],
+    ["a text that is no control", `${PRINT}<span onclick="window.print()">Imprimer</span>`],
+    ["the same handler with another address", `<a href="/a" role="button" onclick="track()"></a><a href="/b" onclick="track()">B</a>`],
+    ["controls that declare no action", `<button type="button"></button><button type="button">Menu</button>`],
+  ])("%s: the non-conformity stays proven", (_name, body) => {
+    expect(of71(body).status).toBe("NC");
+  });
+
+  it("in a component, the same handler by its name, never two closures written alike", () => {
+    const of = (a: string, b: string) =>
+      row(
+        auditOf(
+          `export const A = () => <div><button type="button" onClick={${a}}><svg /></button><button type="button" onClick={${b}}>Fermer</button></div>;`,
+          "A.tsx",
+        ),
+        "7.1",
+      ).status;
+    expect(of("onClose", "onClose")).toBe("manual");
+    expect(of("onClose", "onOpen")).toBe("NC");
+    expect(of("() => remove(id)", "() => remove(id)")).toBe("NC");
+  });
+
+  it("what axe says of the same button does not bring the non-conformity back", () => {
+    const root = mkdtempSync(join(tmpdir(), "u11y-axe-twin-"));
+    const dir = join(root, PAGES_DIR, "accueil");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "meta.json"), JSON.stringify({ v: 1, id: "accueil", name: "Accueil", url: "https://exemple.fr/" }));
+    writeFileSync(
+      join(dir, "dom.html"),
+      `<!-- ultra11y:capture v=1 page=accueil url=https://exemple.fr/ -->\n${page(`${PRINT}<button type="button" onclick="window.print()">Imprimer</button>`)}\n`,
+    );
+    const violations = [{ id: "button-name", impact: "critical", help: "h", tags: ["wcag412"], nodes: [{ target: ["button:nth-child(1)"], html: PRINT }] }];
+    writeFileSync(join(dir, "axe.json"), JSON.stringify({ ran: true, violations }));
+    const audit = runAudit({ inputs: [join(dir, "dom.html")] });
+    expect(audit.findings.map((f) => f.ruleId)).toContain("axe:button-name");
+    expect(row(audit, "7.1").status).toBe("manual");
   });
 });
 

@@ -51,6 +51,8 @@ export interface RuleFinding {
   advisory?: boolean;
   /** The contrast measure this finding reports (src/rules/rendered.ts). */
   contrast?: ContrastMeasure;
+  /** Another control of the page that does the same thing (src/links.ts `equivalentControl`). */
+  equivalent?: Finding["equivalent"];
 }
 
 export interface Rule {
@@ -121,6 +123,7 @@ export function toFinding(doc: Doc, ruleId: string, def: Severity, rf: RuleFindi
     msg: rf.params ? { id: rf.msgId, params: rf.params } : { id: rf.msgId },
     snippet: snippet(doc, rf.el),
     ...(rf.contrast ? { contrast: rf.contrast } : {}),
+    ...(rf.equivalent ? { equivalent: rf.equivalent } : {}),
     // Only carry source offsets when they index into the *real* file. For lossy
     // JSX/TSX the offsets are into the transformed HTML string, so `fix` must not
     // edit by range and finding identity falls back to line/selector.

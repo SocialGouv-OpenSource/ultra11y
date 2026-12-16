@@ -15,6 +15,7 @@ import { contrastMeasures } from "../src/rules/rendered.js";
 import { renderReport } from "../src/report.js";
 import { attachSignals, PAGES_DIR, SNAPSHOT_VERSION, writeSnapshot } from "../src/snapshot.js";
 import { derivePackResults } from "../src/standards/derive.js";
+import { testRecord } from "../src/test-record.js";
 import type { AuditResult, ContrastMeasure } from "../src/types.js";
 import { mergeSnapshotAudit } from "../src/scan.js";
 
@@ -319,6 +320,121 @@ describe("3.3: the components", () => {
   it("states a blurred shadow and a gradient as unmeasured", () => {
     expect(component(field({ ...WHITE, boxShadow: "rgba(0, 0, 0, 0.3) 0px 2px 6px 0px" }))[0]).toMatchObject({ outcome: "unmeasured", unresolved: "shadow" });
     expect(component(field({ ...WHITE, backgroundImage: "linear-gradient(red, blue)" }))[0]).toMatchObject({ outcome: "unmeasured", unresolved: "gradient" });
+  });
+});
+
+describe("what paints nothing proves nothing", () => {
+  const field = (boxShadow: string): Page => ({
+    body: '<input id="c" type="text" aria-label="Nom">',
+    css: { c: { backgroundColor: "rgb(255, 255, 255)", appearance: "none", boxShadow } },
+    boxes: { c: [0, 0, 200, 30] },
+  });
+
+  it.each([
+    ["of no extent", "rgb(0, 0, 0) 0px 0px 0px 0px"],
+    ["of no extent, inset", "rgb(0, 0, 0) 0px 0px 0px 0px inset"],
+    ["drawn back under the field", "rgb(0, 0, 0) 0px 2px 0px -2px"],
+    ["blurred, and drawn back under the field", "rgb(0, 0, 0) 0px 0px 4px -6px"],
+  ])("a shadow %s is no limit of the field", (_name, boxShadow) => {
+    const [m] = component(field(boxShadow));
+    expect(m).toMatchObject({ outcome: "fail" });
+    expect(m!.part).not.toBe("shadow");
+    expect(rgaa(run(field(boxShadow)), "3.3").status).toBe("NC");
+  });
+
+  it.each([
+    ["spread around it", "rgb(0, 0, 0) 0px 0px 0px 1px"],
+    ["moved under it", "rgb(0, 0, 0) 0px 2px 0px 0px"],
+    ["spread inside it", "rgb(0, 0, 0) 0px 0px 0px 1px inset"],
+    ["behind another one that does not show", "rgb(0, 0, 0) 0px 0px 0px 0px, rgb(0, 0, 0) 0px 0px 0px 2px"],
+  ])("a sharp shadow %s is one", (_name, boxShadow) => {
+    expect(component(field(boxShadow))[0]).toMatchObject({ outcome: "pass", part: "shadow" });
+  });
+
+  it("the background, the border and the opacity of a display: contents element are painted nowhere", () => {
+    const salut = (css: Css, more: Record<string, Css> = {}) => p({ display: "contents", ...css }, '<p><span id="t">Salut</span></p>', more);
+    const dark = salut({ backgroundColor: "rgb(51, 51, 51)", color: "rgb(0, 0, 0)" });
+    expect(text(dark)[0]).toMatchObject({ outcome: "pass", background: { r: 255, g: 255, b: 255 } });
+    expect(rgaa(run(dark), "3.2").status).not.toBe("NC");
+    // The reverse: a grey text on white, whatever black the element declares.
+    const pale = salut({ backgroundColor: "rgb(0, 0, 0)", color: "rgb(204, 204, 204)", opacity: "0.5", filter: "invert(1)" });
+    expect(text(pale)[0]).toMatchObject({ outcome: "fail", background: { r: 255, g: 255, b: 255 }, foreground: { r: 204, g: 204, b: 204 } });
+    expect(rgaa(run(pale), "3.2").status).toBe("NC");
+    // An ancestor in display: contents still hands down its colour, through the computed style.
+    const nested = p({ color: "rgb(0, 0, 0)" }, '<div id="w"><p id="t">Salut</p></div>', { w: { display: "contents", backgroundColor: "rgb(51, 51, 51)" } });
+    expect(text(nested)[0]).toMatchObject({ outcome: "pass", background: { r: 255, g: 255, b: 255 } });
+    const button: Page = { body: '<button id="c" aria-label="Menu"></button>', css: { c: { display: "contents", ...line("rgb(0, 0, 0)") } } };
+    expect(component(button)).toEqual([]);
+  });
+});
+
+describe("a control that may give the page another contrast", () => {
+  const beside = (control: string): Page => p({ color: "rgb(204, 204, 204)" }, `${control}<p id="t">Un texte</p>`);
+  const exception = (control: string) => text(beside(control)).find((m) => m.selector === "p#t")!.exception;
+
+  it.each([
+    "<button>Mode lisible</button>",
+    "<button>Mode sombre</button>",
+    '<button aria-label="Activer le thème foncé"></button>',
+    "<button>Changer de thème</button>",
+    "<button>Paramètres d’affichage</button>",
+    "<button>Outils d'accessibilité</button>",
+    "<button>Améliorer la lisibilité</button>",
+    "<button>Inverser les couleurs</button>",
+    "<button>Dark mode</button>",
+    "<button>Accessibility settings</button>",
+    '<button><img src="a.png" alt="Theme switcher"></button>',
+    '<div role="switch" tabindex="0" aria-checked="false">Night mode</div>',
+    '<label for="s">Thème d’affichage</label><select id="s"><option>Système</option></select>',
+    '<label><input type="checkbox"> Thème sombre</label>',
+    '<a href="?style=sombre">Version sombre</a>',
+    '<a href="/contraste">Contraste renforcé</a>',
+  ])("leaves the failure to the judge: %s", (control) => {
+    expect(exception(control)).toBe("mechanism");
+    expect(rgaa(run(beside(control)), "3.2").status).not.toBe("NC");
+  });
+
+  it.each([
+    "<button>Menu</button>",
+    "<button>Affichage en grille</button>",
+    '<a href="/accessibilite">Accessibilité : partiellement conforme</a>',
+    '<a href="/guides/lisibilite">La lisibilité des textes officiels</a>',
+    '<label for="s">Choisir un thème</label><select id="s"><option>Culture</option></select>',
+    '<a href="/agenda">Mode nuit au musée</a>',
+    "<p>Mode sombre</p>",
+  ])("is not seen in %s: the failure stays proven", (control) => {
+    expect(exception(control)).toBeUndefined();
+    expect(rgaa(run(beside(control)), "3.2").status).toBe("NC");
+  });
+});
+
+describe("one failing text fails one numbered test", () => {
+  it.each([
+    ["16px", "400", "3.2.1"],
+    ["23.9px", "600", "3.2.1"],
+    ["16px", "700", "3.2.2"],
+    ["18.4px", "700", "3.2.2"],
+    ["24px", "400", "3.2.3"],
+    ["18.7px", "700", "3.2.4"],
+  ])("%s, weight %s: %s", (fontSize, fontWeight, test) => {
+    const audit = run(p({ color: "rgb(204, 204, 204)", fontSize, fontWeight }));
+    const [f] = rgaa(audit, "3.2").findings;
+    expect(f!.normativeRef).toBe(test);
+    const cells = testRecord(audit, "rgaa").cells.filter((c) => c.criterion === "3.2" && c.occurrences.length);
+    expect(cells.map((c) => c.test)).toEqual([test]);
+    expect(audit.findings.every((x) => x.normativeRef === undefined)).toBe(true); // the projection's, not the audit's
+  });
+
+  it("18.5px in bold is already the size of 3.2.4, and a measure with no size names no test", () => {
+    const at = (css: Css) => rgaa(run(p({ color: "rgb(138, 138, 138)", ...css })), "3.2");
+    expect(at({ fontSize: "18.5px", fontWeight: "700" }).candidateFindings?.map((f) => f.normativeRef)).toEqual(["3.2.4"]);
+    expect(at({ fontSize: "" }).findings.map((f) => f.normativeRef)).toEqual([undefined]);
+  });
+
+  it("a possible failure reaches the judge under that one test", () => {
+    const audit = run(p({ color: "rgb(138, 138, 138)", fontSize: "18.5px", fontWeight: "700" }));
+    const item = buildAdjudicationWorklist(audit, { standard: "rgaa" }).find((i) => i.criteriaId === "3.2")!;
+    expect(item.signals?.map((s) => s.tests)).toEqual([["4"]]);
   });
 });
 

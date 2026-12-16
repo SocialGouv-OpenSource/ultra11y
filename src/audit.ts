@@ -49,6 +49,7 @@ import { axeFindingRuleId } from "./buttons.js";
 import { AXE_DECIDES, PROBE_SEVERITY, PROBE_WCAG, STRESS_RULES, axeNodeTreatment, scForAxe } from "./axe-map.js";
 import { unionAxeEngines } from "./axe-engine.js";
 import { selectorFor, subjectsAbsent, subjectsForSc, subjectsPresentIn } from "./adjudicate-subjects.js";
+import { equivalentForAxe } from "./rules/links.js";
 import { runRules, type Unexplored } from "./rules/registry.js";
 import { awaitsAnotherState, type ExposureProperty, exposureOf, identitiesOf, pageAddressOf } from "./exposure.js";
 import { runCrossRules } from "./rules/cross-registry.js";
@@ -1270,9 +1271,10 @@ function axeFindings(violations: NonNullable<NonNullable<RenderSignals["axe"]>["
       if (measure && own.some((f) => f.contrast === measure)) continue;
       const help = v.help ?? v.id;
       const why = measure?.axe?.why;
+      const ruleId = axeFindingRuleId(v.id, n.html, selectorHint, doc);
       const msg = why ? { id: "axe-contrast-disagreement", params: { help, why } } : undefined;
       out.push({
-        ruleId: axeFindingRuleId(v.id, n.html, selectorHint, doc),
+        ruleId,
         criteriaId,
         file: doc.file,
         line: 1,
@@ -1285,6 +1287,7 @@ function axeFindings(violations: NonNullable<NonNullable<RenderSignals["axe"]>["
         snippet: (n.html ?? "").slice(0, 200),
         page,
         ...measuredElement(doc, n),
+        ...equivalentForAxe(ruleId, axeTarget(doc, n), doc),
         ...(advisory ? { advisory: true } : {}),
       });
     }

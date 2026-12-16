@@ -832,7 +832,10 @@ function worklistItems(
           limits,
           candidateFindings.map((finding) => ({
             ruleId: finding.ruleId,
-            tests: crit?.automation?.rules.find((rule) => rule.id === finding.ruleId)?.tests ?? [],
+            // The test the finding names, when it names one, rather than every test its rule covers.
+            tests: finding.normativeRef?.startsWith(`${pc.id}.`)
+              ? [finding.normativeRef.slice(pc.id.length + 1)]
+              : (crit?.automation?.rules.find((rule) => rule.id === finding.ruleId)?.tests ?? []),
             file: finding.file,
             line: finding.line,
             message: finding.message,

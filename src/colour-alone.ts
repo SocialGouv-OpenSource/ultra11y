@@ -337,24 +337,68 @@ function compare(a: Side, b: Side, levels: number): Difference {
 
 // ---- who it is compared with ---------------------------------------------------------------
 
-const siblingsLike = (el: El): El[] => (el.parent?.children ?? []).filter((c): c is El => c.type === "element" && c.tag === el.tag && c !== el);
+/** The elements that hold the same place in one repetition: the siblings themselves, or the same
+ *  cell of every row. Read once for all of them: a long list would otherwise be read once per item. */
+interface Row {
+  members: El[];
+  /** One entry per way its marks are drawn (`colourGroups`). */
+  kinds?: MarkKinds;
+}
+interface Rows {
+  signals: Doc["signals"];
+  byPlace: Map<El, Map<string, Row>>;
+  /** Each element's rank among the siblings of its tag. */
+  ranks: Map<El, number>;
+}
+const rowsByDoc = new WeakMap<Doc, Rows>();
+function rowsOf(doc: Doc): Rows {
+  let rows = rowsByDoc.get(doc);
+  if (!rows || rows.signals !== doc.signals) rowsByDoc.set(doc, (rows = { signals: doc.signals, byPlace: new Map(), ranks: new Map() }));
+  return rows;
+}
 
-/** The elements that hold the same place as this one in the repetitions around it: its siblings,
- *  else the same cell of the other rows, the same link of the other entries. */
-function peersOf(doc: Doc, el: El): { peers: El[]; levels: number } {
+function rankOf(rows: Rows, el: El): number {
+  if (!rows.ranks.has(el)) {
+    const seen = new Map<string, number>();
+    for (const c of el.parent?.children ?? []) {
+      if (c.type !== "element") continue;
+      const n = seen.get(c.tag) ?? 0;
+      rows.ranks.set(c, n);
+      seen.set(c.tag, n + 1);
+    }
+  }
+  return rows.ranks.get(el) ?? 0;
+}
+
+/** The repetition an element stands in: its siblings, else the same cell of the other rows, the same
+ *  link of the other entries. Undefined when nothing around it repeats. */
+function rowOf(doc: Doc, el: El): { row: Row; levels: number } | undefined {
+  const rows = rowsOf(doc);
   const path: [string, number][] = [];
   let levels = 0;
   for (let n: El = el; n.parent && n.tag !== "body" && n.tag !== "main" && levels <= 4; n = n.parent, levels++) {
-    const peers = siblingsLike(n).flatMap((s) => {
-      let at: El | undefined = s;
-      for (const [tag, nth] of path) at = at?.children.filter((c): c is El => c.type === "element" && c.tag === tag)[nth];
-      return at && shown(doc, at) ? [at] : [];
-    });
-    if (peers.length) return { peers, levels };
-    const row = (n.parent.children ?? []).filter((c): c is El => c.type === "element" && c.tag === n.tag);
-    path.unshift([n.tag, row.indexOf(n)]);
+    const place = [n.tag, ...path.map(([tag, nth]) => `${tag}:${nth}`)].join(">");
+    let here = rows.byPlace.get(n.parent);
+    if (!here) rows.byPlace.set(n.parent, (here = new Map()));
+    let row = here.get(place);
+    if (!row) {
+      const members = n.parent.children.flatMap((s) => {
+        let at: El | undefined = s.type === "element" && s.tag === n.tag ? s : undefined;
+        for (const [tag, nth] of path) at = at?.children.filter((c): c is El => c.type === "element" && c.tag === tag)[nth];
+        return at && shown(doc, at) ? [at] : [];
+      });
+      here.set(place, (row = { members }));
+    }
+    if (row.members.some((m) => m !== el)) return { row, levels };
+    path.unshift([n.tag, rankOf(rows, n)]);
   }
-  return { peers: [], levels: 0 };
+  return undefined;
+}
+
+/** The elements that hold the same place as this one in the repetitions around it. */
+function peersOf(doc: Doc, el: El): { peers: El[]; levels: number } {
+  const found = rowOf(doc, el);
+  return found ? { peers: found.row.members.filter((p) => p !== el), levels: found.levels } : { peers: [], levels: 0 };
 }
 
 const ALIGNED: ((b: BoxEntry) => number)[] = [(b) => b.x, (b) => b.x + b.w / 2, (b) => b.x + b.w, (b) => b.y, (b) => b.y + b.h / 2, (b) => b.y + b.h];
@@ -483,6 +527,42 @@ export interface ColourGroup {
   key: string;
 }
 
+/** The marks of one repetition, by what they draw: two marks of one kind compare with any third alike,
+ *  so a kind is compared once, however long the list. */
+interface MarkKinds {
+  /** Every mark of the repetition in order, with the rank of its kind. */
+  of: Map<El, number>;
+  outcomes: Map<string, Outcome>;
+  /** The kinds already found to differ from no other by colour alone. */
+  settled: Set<number>;
+}
+
+/** All `compareOne` reads of an element and of what it holds. */
+function kindOf(doc: Doc, root: El): string {
+  const parts = [root, ...descendants(root)].map((el) => {
+    const css = cssOf(doc, el);
+    const box = boxOf(doc, el);
+    const { drawn, content, shape, colour, certain } = pseudo(doc, el);
+    const read = ["title", "src", "href", "xlink:href", "type", "checked", ...GEOMETRY].map((a) => attr(el, a) ?? null);
+    const words = el.children.some((c) => c.type === "text" && c.data.trim());
+    return [el.tag, shown(doc, el), css, css && bordersOf(doc, el, css), box && [box.w, box.h], drawn, content, shape, colour, certain, read, words];
+  });
+  return JSON.stringify([drawnText(doc, root), parts]);
+}
+
+function kindsIn(doc: Doc, row: Row, isCandidate: (el: El) => boolean): MarkKinds {
+  if (row.kinds) return row.kinds;
+  const kinds: MarkKinds = { of: new Map(), outcomes: new Map(), settled: new Set() };
+  const ranks = new Map<string, number>();
+  for (const el of row.members.filter(isCandidate)) {
+    const drawing = kindOf(doc, el);
+    const kind = ranks.get(drawing) ?? ranks.size;
+    ranks.set(drawing, kind);
+    kinds.of.set(el, kind);
+  }
+  return (row.kinds = kinds);
+}
+
 /** The small marks repeated across the page that differ by their colour alone and that no state
  *  attribute or class announces: the red and green dots of a list, the swatches of a legend — and
  *  the coloured bullets of a decoration, which only a reader can tell apart from them. */
@@ -490,14 +570,26 @@ export function colourGroups(doc: Doc, marked: (el: El) => boolean): ColourGroup
   if (!doc.signals?.styles || !doc.signals.boxes) return [];
   const done = new Set<El>();
   const out: ColourGroup[] = [];
-  for (const el of doc.elements) {
-    if (done.has(el) || marked(el) || !isMark(doc, el)) continue;
-    const { peers, levels } = peersOf(doc, el);
-    const alike = peers
-      .filter((p) => !done.has(p) && !marked(p) && isMark(doc, p))
-      .map((p) => ({ p, outcome: outcomeOf(compare({ doc, el }, { doc, el: p }, 0)) }));
-    const alone = alike.filter((x) => x.outcome === "colour-only").map((x) => x.p);
-    if (!alone.length) continue;
+  const candidates = new Set(doc.elements.filter((el) => !marked(el) && isMark(doc, el)));
+  for (const el of candidates) {
+    if (done.has(el)) continue;
+    const found = rowOf(doc, el);
+    if (!found) continue;
+    const { row, levels } = found;
+    const kinds = kindsIn(doc, row, (p) => candidates.has(p));
+    const mine = kinds.of.get(el)!; // shown, as every mark is, hence one of the row
+    if (kinds.settled.has(mine)) continue;
+    const outcomeWith = (p: El, kind: number): Outcome => {
+      const pair = `${mine} ${kind}`;
+      const known = kinds.outcomes.get(pair) ?? outcomeOf(compare({ doc, el }, { doc, el: p }, 0));
+      kinds.outcomes.set(pair, known);
+      return known;
+    };
+    const alike = [...kinds.of].filter(([p]) => p !== el && !done.has(p)).map(([p, kind]) => ({ p, outcome: outcomeWith(p, kind) }));
+    if (!alike.some((x) => x.outcome === "colour-only")) {
+      kinds.settled.add(mine);
+      continue;
+    }
     const group = [el, ...alike.filter((x) => x.outcome === "colour-only" || x.outcome === "same").map((x) => x.p)];
     for (const p of group) done.add(p);
     const colours = new Set(group.map((e) => ["backgroundColor", "color", "borderTopColor"].map((k) => cssOf(doc, e)?.[k]).join(" / ")));

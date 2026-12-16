@@ -14,9 +14,9 @@
 // wherever it sits, and neither does a submit that no form owns.
 //
 // This is the ONE place that answers it, for every rule, the harvest and axe's findings.
-import { isAxeLinkNode } from "./axe-map.js";
+import { isAxeCommandNode, isAxeLinkNode } from "./axe-map.js";
 import type { Doc, El } from "./parse/html.js";
-import { ancestors, attr, hasAttr, hasBoundAttr } from "./parse/html.js";
+import { ancestors, attr, boundAttr, hasAttr, hasBoundAttr } from "./parse/html.js";
 import { parseSource } from "./parse/source.js";
 
 export const roleOf = (el: El): string => (attr(el, "role") ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
@@ -58,8 +58,14 @@ function inForm(el: El, doc: Doc): boolean {
 }
 
 // States only a script can keep true: a submit that opens a menu is driven by that script,
-// whatever default type it forgot to override.
+// whatever default type it forgot to override. `aria-haspopup="false"` is the value of its absence:
+// it declares that nothing opens, and takes nothing from the action of the type.
 const SCRIPTED_STATES = ["aria-expanded", "aria-haspopup", "aria-pressed"];
+const declaresScript = (el: El): boolean =>
+  SCRIPTED_STATES.some((name) => {
+    const value = boundAttr(el, name);
+    return value !== undefined && !(name === "aria-haspopup" && /^\{?\s*["']?false["']?\s*\}?$/i.test(value.trim()));
+  });
 
 /** The action the element's own type gives it inside a form, or undefined when only a script can
  *  give it one (type="button", role="button", a menuitem/tab role, a scripted state). */
@@ -67,7 +73,7 @@ function nativeAction(el: El): "submit" | "reset" | undefined {
   if (el.tag !== "button" && el.tag !== "input") return undefined;
   const role = roleOf(el);
   if (role && role !== "button") return undefined;
-  if (SCRIPTED_STATES.some((name) => hasAttr(el, name) || hasBoundAttr(el, name))) return undefined;
+  if (declaresScript(el)) return undefined;
   const type = typeOf(el);
   if (type === "reset") return "reset";
   if (el.tag === "input") return type === "submit" || type === "image" ? "submit" : undefined;
@@ -96,7 +102,7 @@ const AXE_BUTTON_RULES = new Set(["button-name", "input-button-name"]);
  *  button gets its own id. The element is found again in `doc`, the DOM or the page axe read. When
  *  it cannot be (a served URL, a changed page), the node's own markup and selector answer. */
 export function axeFindingRuleId(axeRule: string, html: string | undefined, selector: string, doc?: Doc): string {
-  const id = `axe:${isAxeLinkNode(axeRule, html) ? "link-name" : axeRule}`;
+  const id = `axe:${isAxeLinkNode(axeRule, html) ? "link-name" : isAxeCommandNode(axeRule, html) ? "button-name" : axeRule}`;
   const markup = (html ?? "").trim();
   const openTag = /^<[^>]*>/.exec(markup)?.[0];
   if (!AXE_BUTTON_RULES.has(axeRule) || !openTag) return id;

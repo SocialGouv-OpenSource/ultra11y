@@ -479,8 +479,9 @@ const DECISIVE_RULE_TESTS = {
   "11.9|form-label-in-name-mismatch": ["2"],
   "11.5|radio-checkbox-group-ungrouped": ["1"],
   // The four tests of 3.2 ask one question at four sizes: the rule applies the threshold of the size
-  // it read. What it cannot exclude (a logo, a decorative text) is carried by the finding itself,
-  // which is then a candidate (src/standards/derive.ts `effectOf`).
+  // it read, and `textSizes` below charges each finding to the one test of that size. What it cannot
+  // exclude (a logo, a decorative text) is carried by the finding itself, which is then a candidate
+  // (src/standards/derive.ts `effectOf`).
   "3.2|rendered-contrast": ["1", "2", "3", "4"],
   "3.3|rendered-nontext-contrast": ["1"],
   "5.7|headers-attr-dangling": ["4"],
@@ -506,9 +507,9 @@ const DECISIVE_RATIONALE = {
   "12.8|dyn-focus-hidden":
     "12.8.1 asks whether « l’ordre de tabulation dans le contenu est cohérent », and its methodology walks the page with Tab and checks that « l’ordre de déplacement du focus reste cohérent relativement au contenu considéré ». Tab was pressed in the captured state and stopped on an element that nothing showed, even while it had the focus: the order goes through content that this state does not offer. Measured on the focused element, never deduced from a position out of the frame: without that measure the criterion stays open.",
   "3.2|rendered-contrast":
-    "The displayed text and background colours are both known from the rendered page, composited, and their unrounded ratio is below the threshold of the text's size. A finding that carries a possible special case (logo, decorative text, page contrast mechanism, bold text of 18.5 to 18.66px, text of the colour of its background, text shadow) is candidate evidence.",
+    "The displayed text and background colours are both known from the rendered page, composited, and their unrounded ratio is below the threshold of the text's size. A finding that carries a possible special case (logo, decorative text, page contrast mechanism, bold text of 18.5 to 18.66px, text of the colour of its background, text shadow) is candidate evidence. A page mechanism is recognised by its name alone (contrast, legibility, display, theme, dark mode or accessibility settings): one whose name says nothing of it is not seen, and the failure beside it is then reported as proven.",
   "3.3|rendered-nontext-contrast":
-    "No drawn part of the component (fill, border, outline, frame) reaches 3:1 against its surroundings, and it is neither disabled, nor identified by its text, nor left to the browser's default rendering. A finding that carries a possible special case (an icon, a frame drawn by another element, a page contrast mechanism) is candidate evidence.",
+    "No drawn part of the component (fill, border, outline, frame) reaches 3:1 against its surroundings, and it is neither disabled, nor identified by its text, nor left to the browser's default rendering. A finding that carries a possible special case (an icon, a frame drawn by another element, a page contrast mechanism) is candidate evidence. That mechanism is recognised by its name alone, as for 3.2.",
   "1.1|img-alt-missing":
     "An <img> with no alt attribute and no other text alternative fails either way: 1.1.1 if it carries information, 1.2.1 if it is decorative (alt=\"\" was required). Informative by default; 1.2 if decorative — a decorative context the engine can see is routed to 1.2 by img-alt-missing-decorative. The image of a link with no name is never charged here: its alternative is the link's name, which fails 6.2.1 (glossary, « Image porteuse d’information », note 1).",
   "1.1|area-alt-missing":
@@ -518,7 +519,7 @@ const DECISIVE_RATIONALE = {
   "11.9|form-button-empty-name":
     "A button the form itself acts on (submit or reset, owned by a <form>, the form attribute included, or by role=\"form\") with no name at all: none of the sources 11.9.1 lists (aria-labelledby, aria-label, value, content, title) gives it one. A button driven by a script is charged under 7.1 instead (glossary, « Image porteuse d’information », note 2).",
   "7.1|button-empty-name":
-    "A button no form acts on does nothing without a script, so it is an interface component of 7.1 (glossary, « Le nom, le rôle, la valeur… »: buttons « contrôlés via JavaScript sont à évaluer avec le critère 7.1 »); with no accessible name it fails 7.1.1, whose method asks for « un nom explicite ».",
+    "A button no form acts on does nothing without a script, so it is an interface component of 7.1 (glossary, « Le nom, le rôle, la valeur… »: buttons « contrôlés via JavaScript sont à évaluer avec le critère 7.1 »); with no accessible name it fails 7.1.1, whose method asks for « un nom explicite ». When another control of the page, named, exposed and reachable with Tab, declares the very same action (same handler code, or same resolved target), the finding is candidate evidence: 7.1.1 accepts « un composant d’interface accessible permettant d’accéder aux mêmes fonctionnalités ». An alternative the markup does not show is not seen.",
   "1.1|input-image-alt-missing":
     "Test 1.1.3 asks of each <input type=\"image\">, in a form or not, whether it HAS a text alternative. 11.9.1 asks whether the alt is relevant « s’il est présent »: an absent one is charged here, once.",
   // 8.2.1 asks that tags, attributes and attribute VALUES be valid, and its methodology runs the
@@ -922,8 +923,20 @@ const DOWNLOAD_EXT = "pdf|docx?|pptx?|xlsx?|odt|ods|odp|rtf|csv|zip|rar|7z|gz|ep
               : "Non-normative recommendation; it cannot affect the criterion verdict."),
       };
     });
+    // Tests that ask ONE question of texts of different sizes (3.2.1 to 3.2.4) name their own bounds:
+    // they are read in the official wording, and tell which of the four a measured text belongs to.
+    const textSizes = Object.fromEntries(
+      testKeys.flatMap((key) => {
+        const said = /(sans effet de graisse|en gras) d’une taille restituée (inférieure|supérieure ou égale) à (\d+(?:,\d+)?)px/.exec([c.tests[key]].flat().join(" "));
+        if (!said) return [];
+        const px = Number(said[3].replace(",", "."));
+        return [[key, { bold: said[1] === "en gras", ...(said[2] === "inférieure" ? { below: px } : { from: px }) }]];
+      }),
+    );
+    if (c.id === "3.2" && Object.keys(textSizes).join() !== "1,2,3,4") throw new Error("build-pack-rgaa: the text sizes of 3.2.1 to 3.2.4 are no longer read in their wording");
     c.automation = {
       tests: testTiers,
+      ...(Object.keys(textSizes).length ? { textSizes } : {}),
       rules: ruleContracts,
       ...(COMPLETE_BY_SILENCE.has(c.id) ? { completeBySilence: true } : {}),
     };

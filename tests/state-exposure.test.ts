@@ -138,6 +138,41 @@ describe("a dialog, closed then open", () => {
   });
 });
 
+// A browser lays out nothing under `display: none`: the boxes of what a closed dialog holds are 0×0.
+describe("a closed dialog with the boxes a browser records", () => {
+  const CLOSED = { x: 0, y: 0, w: 0, h: 0 };
+  const inDialog = (el: El): boolean => el.tag === "dialog" || (!!el.parent && inDialog(el.parent));
+  const box = (el: El): Box | undefined => (inDialog(el) ? CLOSED : undefined);
+  const GREY = { color: "rgb(200, 200, 200)" };
+  const by = (decls: Record<string, Css>) => (el: El) => decls[attr(el, "id") ?? ""];
+  const SR = { position: "absolute", overflowX: "hidden", overflowY: "hidden" };
+
+  it("a failing text and a field with no visible limit stay states to explore", () => {
+    const body = '<p>Bienvenue</p><dialog><p id="aide">Aide</p><input type="text" id="champ" aria-label="Mot"></dialog>';
+    record("closed", body, { box, css: by({ aide: GREY, champ: { backgroundColor: "rgb(255, 255, 255)" } }) });
+    const closed = audit();
+    expect(hits(closed, "rendered-contrast")).toEqual([]);
+    expect(sc(closed, "1.4.3").status).toBe("manual");
+    expect(sc(closed, "1.4.3").justification).toMatch(/p#aide/);
+    expect(sc(closed, "1.4.11").status).not.toBe("C");
+    expect(closed.scope.pageCoverage?.closed?.unexplored).toEqual(expect.arrayContaining(["rendered-contrast", "rendered-nontext-contrast"]));
+    record("open", body.replace("<dialog>", "<dialog open>"), {
+      css: by({ champ: { borderTopStyle: "solid", borderTopWidth: "1px", borderTopColor: "rgb(0, 0, 0)" } }),
+    });
+    expect(sc(audit(), "1.4.3").status).toBe("C");
+  });
+
+  it("holds nothing open for a dialog whose colours pass, nor for a text nobody will ever see", () => {
+    record("plain", "<p>Bienvenue</p><dialog><p>Aide</p></dialog>", { box });
+    expect(sc(audit("plain"), "1.4.3").status).toBe("C");
+    const hidden = '<p>Bienvenue</p><dialog><p class="sr-only" id="a">Aide</p><p id="b">Fermer</p></dialog><datalist><option id="c">Nord</option></datalist>';
+    const none = (el: El): Box | undefined => (inDialog(el) || el.tag === "datalist" || el.parent?.tag === "datalist" ? CLOSED : undefined);
+    const css = (el: El): Css | undefined => (el.tag === "datalist" ? NONE : by({ a: GREY, b: { ...GREY, ...SR }, c: GREY })(el));
+    record("never", hidden, { box: none, css });
+    expect(sc(audit("never"), "1.4.3").status).toBe("C");
+  });
+});
+
 describe("identity of an element across states", () => {
   it("two copies no attribute tells apart are never settled by each other", () => {
     // The hidden copy has no name, the visible one does; neither has an id.

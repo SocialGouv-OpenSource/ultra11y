@@ -187,6 +187,41 @@ describe("6.1: the judge is given the contexts of the glossary, and the engine d
   });
 });
 
+describe("two links are one question only when every name test 6.1.5 reads is the same", () => {
+  const classesOf = (...bodies: string[]) =>
+    harvestSubjects(
+      ["links"],
+      bodies.map((b, i) => parseHtml(page(b), `${i}.html`)),
+    ).map((x) => x.cls);
+  it.each([
+    ["a title", '<a href="/">Accueil</a>', '<a href="/" title="Annuaire">Accueil</a>'],
+    ["a title, past what the note shows", `<a href="/" title="${"a".repeat(70)}">Accueil</a>`, `<a href="/" title="${"a".repeat(70)}b">Accueil</a>`],
+    ["the end of a long text", `<a href="/">${"mot ".repeat(20)}un</a>`, `<a href="/">${"mot ".repeat(20)}deux</a>`],
+    [
+      "an aria-label that a labelledby overrides",
+      '<a href="/">Accueil</a>',
+      '<b id="t">Accueil</b><a href="/" aria-labelledby="t" aria-label="Annuaire">Accueil</a>',
+    ],
+  ])("%s tells them apart", (_name, a, b) => {
+    expect(new Set(classesOf(a, b)).size).toBe(2);
+  });
+  it("the same link on two pages stays one, whatever id its label has there", () => {
+    expect(new Set(classesOf('<a href="/" title="Accueil">Accueil</a>', '<a href="/" title="Accueil">Accueil</a>')).size).toBe(1);
+    const by = (id: string) => `<b id="${id}">Voir le plan</b><a href="/" aria-labelledby="${id}">Plan</a>`;
+    expect(new Set(classesOf(by("r1"), by("r2"))).size).toBe(1);
+  });
+  it("the title of a button counts too: 11.9.1 and 11.9.2 read it", () => {
+    const classes = ["", ' title="Annuler"'].flatMap((t) =>
+      harvestSubjects(["buttons"], [parseHtml(page(`<form><button${t}>Envoyer</button></form>`), "p.html")]).map((x) => x.cls),
+    );
+    expect(new Set(classes).size).toBe(2);
+  });
+  it("a link exposed as a button is shown with the criterion that owns its name", () => {
+    expect(linkNotes('<a href="/x" role="button">Ouvrir</a>')[0]).toContain("its name is RGAA 7.1's rather than 6.1's or 6.2's");
+    expect(linkNotes('<a href="/x">Ouvrir</a>')[0]).not.toContain("7.1");
+  });
+});
+
 describe("a carousel whose slides hold an empty image link beside a text link", () => {
   const slide = (n: number) =>
     `<li class="slide"><a href="/expo-${n}"><img src="${n}.jpg" alt=""></a><h3><a href="/expo-${n}">Exposition numéro ${n}</a></h3></li>`;
@@ -211,6 +246,74 @@ describe("a carousel whose slides hold an empty image link beside a text link", 
     expect(resolveRemediation(finding, "fr")).toMatch(/réunissez les deux en un seul lien et gardez alt=""/);
     const merged = '<ul><li><h3><a href="/expo-1"><img src="1.jpg" alt=""> Exposition numéro 1</a></h3></li></ul>';
     expect(charged(merged)).toEqual([]);
+  });
+});
+
+// ---- 6.1.5: the visible label --------------------------------------------------------------------
+
+describe("6.1.5 compares the name with what a sighted user reads", () => {
+  const RULE = "link-label-in-name-mismatch";
+  const LINK = (name: string, inside: string) => `<a href="/" aria-label="${name}">${inside}</a>`;
+  const ruled = (body: string): string[] =>
+    auditOf(body)
+      .findings.filter((f) => f.ruleId.endsWith("label-in-name-mismatch"))
+      .map((f) => f.ruleId);
+
+  /** A page whose span is drawn as a browser lays it out: clipped to a point, or in plain sight. */
+  function captured(body: string, clipped: boolean): string[] {
+    const dir = mkdtempSync(join(tmpdir(), "u11y-6-1-5-"));
+    const dom = `<html lang="fr"><head><title>T</title></head><body><main>${body}</main></body></html>`;
+    const els = parseHtml(dom, "dom.html").elements;
+    const point = (el: El): boolean => clipped && el.tag === "span";
+    writeSnapshot(dir, {
+      meta: { v: SNAPSHOT_VERSION, id: "p", name: "P", url: "https://site.example/" },
+      dom,
+      styles: {
+        v: 1,
+        entries: els.map((el, i) => ({
+          i,
+          tag: el.tag,
+          css: {
+            display: "block",
+            visibility: "visible",
+            opacity: "1",
+            ...(point(el) ? { position: "absolute", overflowX: "hidden", overflowY: "hidden" } : {}),
+          },
+        })),
+      },
+      boxes: { v: 1, entries: els.map((el, i) => ({ i, tag: el.tag, x: 0, y: 10, w: point(el) ? 1 : 200, h: point(el) ? 1 : 20 })) },
+    } as Parameters<typeof writeSnapshot>[1]);
+    const rules = runAudit({ inputs: [join(dir, PAGES_DIR)] }).findings.map((f) => f.ruleId);
+    rmSync(dir, { recursive: true, force: true });
+    return rules.filter((r) => r.endsWith("label-in-name-mismatch"));
+  }
+
+  it("on a capture, a text clipped for screen readers is no part of the label, whatever its class", () => {
+    const body = LINK("Agenda", 'Agenda<span class="k3x"> privé</span>');
+    expect(captured(body, true)).toEqual([]);
+    expect(captured(body, false)).toEqual([RULE]);
+    expect(captured(LINK("Agenda", "Annuaire<span> privé</span>"), true)).toEqual([RULE]);
+    const field = '<label for="q">Nom<span> obligatoire</span></label><input id="q" aria-label="Nom">';
+    expect(captured(field, true)).toEqual([]);
+    expect(captured(field, false)).toEqual(["field-label-in-name-mismatch"]);
+  });
+
+  it.each([
+    ["a well-known class name", LINK("Agenda", 'Agenda<span class="sr-only"> privé</span>')],
+    ["a class the source says nothing of", LINK("Agenda", 'Agenda<span class="k3x"> privé</span>')],
+    ["a label whose parts all carry a class", LINK("Agenda", '<span class="a">Agenda</span><span class="b"> privé</span>')],
+    ["the only text, under a well-known class name", '<button type="button" aria-label="Fermer"><span class="sr-only">Supprimer</span></button>'],
+  ])("from the source alone, it abstains on %s", (_name, body) => {
+    expect(ruled(body)).toEqual([]);
+  });
+
+  it.each([
+    ["the text that surely shows is missing", LINK("Accueil", 'Agenda<span class="k3x"> privé</span>')],
+    ["no reading of the label is in the name", LINK("Accueil", '<span class="a">Agenda</span><span class="b"> privé</span>')],
+    ["the only text carries a class", LINK("Accueil", '<span class="label">Agenda</span>')],
+    ["nothing lets a stylesheet set the missing part apart", LINK("Agenda", "Agenda <strong>privé</strong>")],
+  ])("from the source alone, it still reports a mismatch when %s", (_name, body) => {
+    expect(ruled(body)).toEqual([RULE]);
   });
 });
 

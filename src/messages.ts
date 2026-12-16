@@ -38,6 +38,14 @@ const buttonTest = (p: MsgParams, lang: Lang): string => {
   return lang === "fr" ? ` (test RGAA ${test})` : ` (RGAA test ${test})`;
 };
 
+/** Another control does what this unnamed one does: the reader is told what is left to check. */
+const twinNote = (p: MsgParams, lang: Lang): string => {
+  if (p.twin === undefined) return "";
+  return lang === "fr"
+    ? ` Un autre composant de la page, « ${p.twin} » (${p.twinSelector}, ligne ${p.twinLine}), déclare la même action : s'il est accessible, il satisfait le test 7.1.1 pour ce composant, ce qui reste à vérifier.`
+    : ` Another control of the page, "${p.twin}" (${p.twinSelector}, line ${p.twinLine}), declares the same action: if it is accessible, it meets test 7.1.1 for this one, which remains to be checked.`;
+};
+
 /** The stresses a page is put under (src/probes.ts), as a sentence starts with them. */
 const STRESSED: Record<string, Record<Lang, string>> = {
   reflow: { fr: "Dans une fenêtre de 320 px de large", en: "In a window 320px wide" },
@@ -876,8 +884,8 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
   },
   "button-empty-name": {
     message: {
-      fr: (p) => `${buttonKind(p, "fr")} sans intitulé — aucun nom accessible${buttonTest(p, "fr")}.`,
-      en: (p) => `${buttonKind(p, "en")} with no label — no accessible name${buttonTest(p, "en")}.`,
+      fr: (p) => `${buttonKind(p, "fr")} sans intitulé — aucun nom accessible${buttonTest(p, "fr")}.${twinNote(p, "fr")}`,
+      en: (p) => `${buttonKind(p, "en")} with no label — no accessible name${buttonTest(p, "en")}.${twinNote(p, "en")}`,
     },
     remediation: {
       fr: () => `Donnez un intitulé au bouton (texte, value, ou aria-label).`,
@@ -886,8 +894,10 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
   },
   "icon-only-control-unnamed": {
     message: {
-      fr: (p) => `${p.kind === "link" ? "Lien" : buttonKind(p, "fr")} avec une icône seule (img/svg/i) sans nom accessible${buttonTest(p, "fr")}.`,
-      en: (p) => `${p.kind === "link" ? "Link" : buttonKind(p, "en")} with an icon only (img/svg/i) and no accessible name${buttonTest(p, "en")}.`,
+      fr: (p) =>
+        `${p.kind === "link" ? "Lien" : buttonKind(p, "fr")} avec une icône seule (img/svg/i) sans nom accessible${buttonTest(p, "fr")}.${twinNote(p, "fr")}`,
+      en: (p) =>
+        `${p.kind === "link" ? "Link" : buttonKind(p, "en")} with an icon only (img/svg/i) and no accessible name${buttonTest(p, "en")}.${twinNote(p, "en")}`,
     },
     remediation: {
       fr: (p) =>

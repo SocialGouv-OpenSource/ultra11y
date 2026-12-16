@@ -2,8 +2,8 @@
 import type { Doc, El } from "../parse/html.js";
 import { attr, boundAttr, hasAttr, hasBoundAttr, hasDynamicSpread, ancestors, descendants, visibleText } from "../parse/html.js";
 import { isIntrinsic } from "../parse/jsx-bridge.js";
-import { buttonFunction, isButton, isFormButton, isImageButton, roleOf } from "../buttons.js";
-import { isLink } from "../links.js";
+import { buttonFunction, isButton, roleOf } from "../buttons.js";
+import { controlOwner, equivalentControl, isLink } from "../links.js";
 import {
   accessibleName,
   mayInjectContent,
@@ -12,11 +12,12 @@ import {
   labelsOf,
   isHiddenFromAT,
   isNameExempt,
-  primaryLabelText,
-  visibleLabelText,
+  type LabelRun,
+  primaryLabelRuns,
+  visibleLabelRuns,
 } from "../name.js";
 import { hiddenInSource } from "../exposure.js";
-import type { Rule, RuleFinding } from "./rule.js";
+import { type Rule, type RuleFinding, selectorOf } from "./rule.js";
 
 function hasIconChild(el: El): boolean {
   return descendants(el).some((d) => {
@@ -69,13 +70,43 @@ export function unnamedAreas(doc: Doc): { el: El; live: boolean; titleOnly: bool
  *  with images.ts, so an image is only ever left to its link when a rule below really reports that
  *  link. A custom element may draw its name in a shadow tree the DOM does not hold. */
 export function isUnnamedLink(el: El, doc: Doc): boolean {
-  return isLink(el) && !el.tag.includes("-") && isUnnamed(el, doc);
+  return controlOwner(el, doc) === "link" && !el.tag.includes("-") && isUnnamed(el, doc);
 }
 
 /** The same for a button, `<input type="image">` excepted: the link and the button are the two
- *  controls whose only image gives them their name. A `<button role="link">` is a link. */
+ *  controls whose only image gives them their name. Which of the two a control is, and what it is
+ *  charged to, is `controlOwner`'s answer: an `<a href role="button">` is one of these. */
 export function isUnnamedButton(el: El, doc: Doc): boolean {
-  return isButton(el) && !isImageButton(el) && roleOf(el) !== "link" && isUnnamed(el, doc);
+  const owner = controlOwner(el, doc);
+  return (owner === "form" || (owner === "script" && (isButton(el) || isLink(el)))) && isUnnamed(el, doc);
+}
+/** An unnamed button a script drives, which the two rules below share. A menu item has its own rule. */
+const isUnnamedScriptButton = (el: El, doc: Doc): boolean =>
+  controlOwner(el, doc) === "script" && !roleOf(el).startsWith("menuitem") && isUnnamedButton(el, doc);
+
+/** The named control that does what this one does, as a finding records it. */
+export function equivalentOf(el: El, doc: Doc): Required<RuleFinding>["equivalent"] | undefined {
+  const twin = equivalentControl(el, doc);
+  return twin && { selector: selectorOf(twin), line: twin.line, name: accessibleName(twin, doc).trim().slice(0, 80) };
+}
+/** The same, for what axe-core says of the same button. */
+export const equivalentForAxe = (ruleId: string, el: El | undefined, doc: Doc | undefined): Pick<RuleFinding, "equivalent"> => {
+  const equivalent = el && doc && /^axe:(input-)?button-name$/.test(ruleId) ? equivalentOf(el, doc) : undefined;
+  return equivalent ? { equivalent } : {};
+};
+/** One unnamed button of 7.1, with the control that may stand in for it. */
+function scriptButton(el: El, doc: Doc): Omit<RuleFinding, "msgId"> {
+  const equivalent = equivalentOf(el, doc);
+  return {
+    criteriaId: "4.1.2",
+    el,
+    params: {
+      kind: "button",
+      fn: buttonFunction(el, doc),
+      ...(equivalent ? { twin: equivalent.name, twinSelector: equivalent.selector, twinLine: equivalent.line } : {}),
+    },
+    ...(equivalent ? { equivalent } : {}),
+  };
 }
 
 function isUnnamed(el: El, doc: Doc): boolean {
@@ -117,10 +148,10 @@ const areaLinkEmptyName: Rule = {
       .map(({ el }) => ({ criteriaId: "2.4.4", el, msgId: "area-alt-missing" })),
 };
 
-// Which criterion owns the name is buttonFunction()'s answer, never the tag's or the icon's: a
-// button the form acts on is RGAA 11.9's, one a script drives is 7.1's (src/buttons.ts). The two
-// rules below and the icon-only one partition the unnamed buttons, so one missing name is one
-// finding.
+// Which criterion owns the name is controlOwner()'s answer, never the tag's or the icon's: a button
+// the form acts on is RGAA 11.9's, one a script drives is 7.1's (src/links.ts). The two rules below,
+// the icon-only one and menuitem-empty-name partition the unnamed buttons, so one missing name is
+// one finding.
 const buttonEmptyName: Rule = {
   id: "button-empty-name",
   criteria: ["4.1.2"],
@@ -128,8 +159,8 @@ const buttonEmptyName: Rule = {
   exposure: "at",
   run: (doc) =>
     doc.elements
-      .filter((el) => isUnnamedButton(el, doc) && !isFormButton(el, doc) && !hasIconChild(el)) // icon: icon-only-control-unnamed
-      .map((el) => ({ criteriaId: "4.1.2", el, msgId: "button-empty-name", params: { fn: buttonFunction(el, doc) } })),
+      .filter((el) => isUnnamedScriptButton(el, doc) && !hasIconChild(el)) // icon: icon-only-control-unnamed
+      .map((el) => ({ msgId: "button-empty-name", ...scriptButton(el, doc) })),
 };
 
 const formButtonEmptyName: Rule = {
@@ -139,7 +170,7 @@ const formButtonEmptyName: Rule = {
   exposure: "at",
   run: (doc) =>
     doc.elements
-      .filter((el) => isUnnamedButton(el, doc) && isFormButton(el, doc))
+      .filter((el) => controlOwner(el, doc) === "form" && isUnnamed(el, doc))
       .map((el) => ({
         criteriaId: "4.1.2",
         el,
@@ -158,7 +189,9 @@ const imageButtonEmptyName: Rule = {
   severity: "bloquant",
   exposure: "at",
   run: (doc) =>
-    doc.elements.filter((el) => isImageButton(el) && isUnnamed(el, doc)).map((el) => ({ criteriaId: "4.1.2", el, msgId: "input-image-alt-missing" })),
+    doc.elements
+      .filter((el) => controlOwner(el, doc) === "image" && isUnnamed(el, doc))
+      .map((el) => ({ criteriaId: "4.1.2", el, msgId: "input-image-alt-missing" })),
 };
 
 const iconOnlyControlUnnamed: Rule = {
@@ -170,14 +203,13 @@ const iconOnlyControlUnnamed: Rule = {
     const out: RuleFinding[] = [];
     for (const el of doc.elements) {
       const link = isUnnamedLink(el, doc);
-      if (!link && !(isUnnamedButton(el, doc) && !isFormButton(el, doc))) continue; // a form button: form-button-empty-name
+      if (!link && !isUnnamedScriptButton(el, doc)) continue; // a form button: form-button-empty-name
       if (!hasIconChild(el)) continue;
-      out.push({
-        criteriaId: link ? "2.4.4" : "4.1.2",
-        el,
-        msgId: "icon-only-control-unnamed",
-        params: link ? { kind: "link" } : { kind: "button", fn: buttonFunction(el, doc) },
-      });
+      out.push(
+        link
+          ? { criteriaId: "2.4.4", el, msgId: "icon-only-control-unnamed", params: { kind: "link" } }
+          : { msgId: "icon-only-control-unnamed", ...scriptButton(el, doc) },
+      );
     }
     return out;
   },
@@ -222,7 +254,7 @@ const controlNameTitleOnly: Rule = {
         criteriaId: "4.1.2",
         el,
         msgId: "control-name-title-only",
-        params: { kind: link ? "link" : field ? "field" : "button" },
+        params: { kind: field ? "field" : controlOwner(el, doc) === "link" ? "link" : "button" },
       });
     }
     return out;
@@ -246,24 +278,39 @@ const normalizeName = (s: string): string =>
 // name is 6.1.5 (« le nom accessible du lien contient-il au moins l'intitulé visible ? »), a
 // form button's 11.9.2, and a scripted component's 7.1.3. One id for links and widgets alike
 // made a plain link's mismatch a decisive NC of 7.1, a criterion about scripts.
-type LabelInNameScope = "control" | "form" | "link";
-function labelInNameMismatchFindings(doc: Doc, scope: LabelInNameScope): RuleFinding[] {
+/** May the name hold the whole label? Yes when some reading the page leaves open is in the name: on a
+ *  source file, a stylesheet may keep from sight what a class or an id lets it select. */
+function nameHoldsLabel(runs: LabelRun[], name: string): boolean {
+  const label = (some: LabelRun[]): string => normalizeName(some.map((r) => r.text).join(""));
+  if (name.includes(label(runs))) return true;
+  const sure = label(runs.filter((r) => !r.unsure));
+  if (sure) return name.includes(sure);
+  const parts = new Set(runs.map((r) => r.unsure));
+  return [...parts].some((part) => {
+    const alone = label(runs.filter((r) => r.unsure === part));
+    return alone !== "" && name.includes(alone);
+  });
+}
+const shownText = (runs: LabelRun[]): string =>
+  runs
+    .map((r) => r.text)
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
+
+function labelInNameMismatchFindings(doc: Doc, scope: "script" | "form" | "link"): RuleFinding[] {
   const out: RuleFinding[] = [];
   for (const el of doc.elements) {
     if (!isIntrinsic(el.tag)) continue;
-    const role = (attr(el, "role") ?? "").trim().toLowerCase();
-    // An explicit widget role overrides the link semantics of the element carrying it.
-    const link = (el.tag === "a" && hasAttr(el, "href") && (!role || role === "link")) || role === "link";
-    if (!link && !isButton(el) && !["button", "menuitem", "tab", "checkbox", "radio", "switch"].includes(role)) continue;
-    if (link !== (scope === "link")) continue;
-    if (!link && isFormButton(el, doc) !== (scope === "form")) continue;
+    if (controlOwner(el, doc) !== scope) continue;
     if (isNameExempt(el, doc)) continue;
     // The override must be a LITERAL aria-label: aria-labelledby points at text elsewhere
     // in the page, which the visible label may legitimately extend rather than contradict.
     const ariaLabel = (attr(el, "aria-label") ?? "").trim();
     if (!ariaLabel || ariaLabel.includes("{")) continue;
     if (hasAttr(el, "aria-labelledby")) continue; // labelledby wins over aria-label; different question
-    const visible = visibleLabelText(el, doc);
+    const runs = visibleLabelRuns(el, doc);
+    const visible = shownText(runs);
     if (!visible || visible.includes("{")) continue;
     // A one- or two-character run ("X", "OK", "→") is a glyph, not a label a voice-control
     // user would speak — 2.5.3 is about VISIBLE LABEL TEXT, and comparing glyphs to names
@@ -272,7 +319,7 @@ function labelInNameMismatchFindings(doc: Doc, scope: LabelInNameScope): RuleFin
     if (mayInjectContent(el)) continue; // the visible text may come from a slot/component
     const name = normalizeName(ariaLabel);
     const label = normalizeName(visible);
-    if (!label || !name || name.includes(label)) continue;
+    if (!label || !name || nameHoldsLabel(runs, name)) continue;
     out.push({
       criteriaId: "2.5.3",
       el,
@@ -288,7 +335,7 @@ const labelInNameMismatch: Rule = {
   criteria: ["2.5.3"],
   severity: "majeur",
   exposure: "at",
-  run: (doc) => labelInNameMismatchFindings(doc, "control"),
+  run: (doc) => labelInNameMismatchFindings(doc, "script"),
 };
 
 const formLabelInNameMismatch: Rule = {
@@ -324,11 +371,12 @@ const fieldLabelInNameMismatch: Rule = {
       if (!label || isHiddenFromAT(label, doc)) continue;
       // A child component or slot may render more label text than the parse can see.
       if (descendants(label).some((d) => d.tag === "slot" || (d.tag !== "#fragment" && !isIntrinsic(d.tag)))) continue;
-      const visible = primaryLabelText(label, doc);
+      const runs = primaryLabelRuns(label, doc);
+      const visible = shownText(runs);
       if (!visible || visible.includes("{") || visible.length < 3) continue;
       const name = normalizeName(ariaLabel);
       const intitule = normalizeName(visible);
-      if (!intitule || !name || name.includes(intitule)) continue;
+      if (!intitule || !name || nameHoldsLabel(runs, name)) continue;
       out.push({ criteriaId: "2.5.3", el, msgId: "field-label-in-name-mismatch", params: { visible, name: ariaLabel } });
     }
     return out;

@@ -13,9 +13,11 @@
 // trustworthy: it can say "non-conforming" because it can also say "I don't know".
 import { readFileSync } from "node:fs";
 import { contrastRatio, formatRatio, over, parseColor, type RGBA } from "../color.js";
-import { exposureOf, ordinalsOf } from "../exposure.js";
+import { awaitsAnotherState, exposureOf, ordinalsOf } from "../exposure.js";
+import { isButton, roleOf } from "../buttons.js";
 import { textLink } from "../links.js";
 import { contrastParams } from "../messages.js";
+import { accessibleName, labelElementText } from "../name.js";
 import { ancestors, attr, descendants, visibleText, type Doc, type El } from "../parse/html.js";
 import { matchesSelector, parseSelectors, type Selector } from "../parse/selector.js";
 import { decodePng, dominantBackground, type Image } from "../pixel.js";
@@ -72,6 +74,7 @@ export interface MeasuredElement {
 interface Sheet {
   doc: Doc;
   index: ReadonlyMap<El, number>;
+  /** The computed styles, as they are painted: see `painted`. */
   css(el: El): Record<string, string> | undefined;
   box(el: El): BoxEntry | undefined;
   painters: Painter[];
@@ -83,6 +86,24 @@ interface Sheet {
   mechanism: boolean;
   screenshot(): Image | undefined;
 }
+
+/** `display: contents` generates no box: whatever the element declares of a background, a border or
+ *  an effect is painted nowhere, while its descendants still inherit its text properties. */
+const NO_BOX: Record<string, string> = {
+  backgroundColor: "rgba(0, 0, 0, 0)",
+  backgroundImage: "none",
+  borderTopStyle: "none",
+  borderRightStyle: "none",
+  borderBottomStyle: "none",
+  borderLeftStyle: "none",
+  outlineStyle: "none",
+  boxShadow: "none",
+  opacity: "1",
+  filter: "none",
+  mixBlendMode: "normal",
+  position: "static",
+};
+const painted = (css: Record<string, string> | undefined): Record<string, string> | undefined => (css?.display === "contents" ? { ...css, ...NO_BOX } : css);
 
 // ---- compositing --------------------------------------------------------------------------
 
@@ -282,17 +303,55 @@ function pseudoBehind(sheet: Sheet, el: El): boolean {
 
 // ---- one capture --------------------------------------------------------------------------
 
-const CONTRAST_CONTROL = /contrast/i;
 const MECHANISMS = new Set(["button", "a", "input", "select", "label", "summary"]);
+const CONTRAST_CONTROL = /contrast/i;
+// The other names such a control goes by. The glossary asks for « [un] composant d'interface dont
+// l'activation permet de modifier l'apparence du site ou de la page », and requires no word: these are
+// the ones in use for a dark mode, a theme switch or a display panel. A word that also names a subject
+// or a layout does not count by itself: « Accessibilité : partiellement conforme » is the footer link
+// of every public site, « Thème » filters a list, « Affichage en grille » arranges one.
+const LIGHT = "dark|light|night|day|sombre|clair|foncee?|nuit|jour|lisible";
+const SETTINGS =
+  "settings?|options?|preferences?|tools?|menu|panel|parametres?|reglages?|outils?|panneau|personnaliser|adapter|modifier|customi[sz]e|adjust|configurer";
+const APPEARANCE_CONTROL = new RegExp(
+  [
+    "\\b(lisibilite|legibility|readability|confort de lecture|confort visuel|malvoyante?s?|basse vision|low vision)\\b",
+    `\\b(mode|theme|version|affichage)\\s+(${LIGHT})\\b`,
+    `\\b(${LIGHT})\\s+(mode|theme|version)\\b`,
+    "\\b(changer|basculer|inverser|changer de|changer le|basculer le|switch|toggle|change|invert)\\s+(de |le |les |the )?(themes?|couleurs?|colou?rs?|apparence|appearance)\\b",
+    "\\btheme\\s+(switch(er)?|toggle|selector|du site|d'affichage|de couleurs?)\\b",
+    `\\b(${SETTINGS})\\b.{0,12}\\b(affichage|apparence|accessibilite|display|appearance|accessibility|theme)\\b`,
+    "\\b(display|appearance|accessibility|theme)\\s+(settings?|options?|preferences?|tools?|menu|panel)\\b",
+    "^(affichage|display|apparence|appearance|theme)$",
+  ].join("|"),
+);
+const plain = (s: string): string =>
+  s
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/\u2019/g, "'")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
 
-/** Does the page offer a control about contrast? RGAA accepts a sufficient contrast obtained
- *  through such a mechanism (3.2.5, 3.3.4), and whether this one gives it is not measured here. */
+/** Acts on this page: a link to another one is about the subject it names. */
+const actsHere = (e: El): boolean =>
+  (e.tag === "a" ? /^([#?]|javascript:|$)/i.test((attr(e, "href") ?? "").trim()) : e.tag !== "label" && MECHANISMS.has(e.tag)) ||
+  isButton(e) ||
+  roleOf(e) === "switch";
+
+/** Does the page offer a control that may change its contrast? RGAA accepts a sufficient contrast
+ *  obtained through such a mechanism (3.2.1 to 3.2.5, 3.3.1, 3.3.4), and whether this one gives it is
+ *  not measured here: a failure beside it is left to the judge. The name is all that is read, so a
+ *  mechanism whose name says nothing of it is not seen, and the failure is then reported as proven. */
 const offersContrast = (doc: Doc): boolean =>
-  doc.elements.some(
-    (e) =>
-      (MECHANISMS.has(e.tag) || attr(e, "role") !== undefined) &&
-      CONTRAST_CONTROL.test(`${attr(e, "aria-label") ?? ""} ${attr(e, "title") ?? ""} ${attr(e, "value") ?? ""} ${visibleText(e).slice(0, 80)}`),
-  );
+  doc.elements.some((e) => {
+    const here = actsHere(e);
+    if (!here && !MECHANISMS.has(e.tag) && attr(e, "role") === undefined) return false;
+    const label = e.tag === "input" || e.tag === "select" ? labelElementText(e, doc) : accessibleName(e, doc);
+    const said = [label, attr(e, "aria-label"), attr(e, "title"), attr(e, "value"), visibleText(e).slice(0, 80)].filter((s): s is string => !!s);
+    return CONTRAST_CONTROL.test(said.join(" ")) || (here && said.some((s) => APPEARANCE_CONTROL.test(plain(s))));
+  });
 
 /** The element axe or a probe named: its selector, else its markup, when exactly one element answers. */
 export function axeTarget(doc: Doc, node: { target?: string[]; html?: string }): El | undefined {
@@ -333,7 +392,7 @@ function sheetOf(doc: Doc): Sheet {
   return {
     doc,
     index,
-    css: (el) => at(el, doc.signals?.styles)?.css,
+    css: (el) => painted(at(el, doc.signals?.styles)?.css),
     box: (el) => at(el, doc.signals?.boxes),
     painters: doc.signals?.boxes ? paintersOf(doc, index) : [],
     pseudo: pseudoRulesOf(doc),
@@ -434,10 +493,22 @@ function ownText(el: El): string {
     .trim();
 }
 
-/** Drawn at all: a box of some size. `display: contents` has none, and its text is drawn. */
+/** Drawn at all: a box of some size. `display: contents` has none, and its text is drawn. What a
+ *  closed dialog holds has none YET: its colours are known and its measure belongs to the state that
+ *  will show it, so dropping it would let this state answer for it (#252). */
 function hasBox(sheet: Sheet, el: El): boolean {
   const box = sheet.box(el);
-  return !box || box.w > 1 || box.h > 1 || sheet.css(el)?.display === "contents";
+  if (!box || box.w > 1 || box.h > 1 || sheet.css(el)?.display === "contents") return true;
+  return box.w === 0 && box.h === 0 && !neverDrawn(sheet, el) && awaitsAnotherState(el, sheet.doc);
+}
+
+const CONTENT_NEVER_DRAWN = new Set(["datalist", "template", "noscript", "rp"]);
+/** No state will draw it: a text for screen readers alone, the content of a <datalist>. */
+function neverDrawn(sheet: Sheet, el: El): boolean {
+  const css = sheet.css(el);
+  const clipped =
+    /^(absolute|fixed)$/.test(css?.position ?? "") && /^(hidden|clip)$/.test(css?.overflowX ?? "") && /^(hidden|clip)$/.test(css?.overflowY ?? "");
+  return clipped || [el, ...ancestors(el)].some((n) => CONTENT_NEVER_DRAWN.has(n.tag) || VISUALLY_HIDDEN_CLASS.test(attr(n, "class") ?? ""));
 }
 
 const PIXEL_CAUSES = new Set<ContrastUnresolved>(["background-image", "gradient", "overlap", "no-opaque-background", "pseudo-element"]);
@@ -559,12 +630,14 @@ function partsOf(sheet: Sheet, el: El, around: Painted): { parts: Part[]; fill?:
   // « <colour> <x> <y> <blur> <spread> [inset] » per layer. Sharp, it is a line like a border.
   for (const layer of isDrawn(css.boxShadow) ? css.boxShadow!.split(/,(?![^(]*\))/) : []) {
     const colour = /[a-z]+\([^)]*\)|#[0-9a-f]+/i.exec(layer)?.[0];
-    const [, , blur = 0] =
+    const [x = 0, y = 0, blur = 0, spread = 0] =
       layer
         .replace(colour ?? "", "")
         .match(/-?[\d.]+(?=px|\s|$)/g)
         ?.map(Number) ?? [];
     if (colour && parseColor(colour)?.a === 0) continue;
+    // Neither moved, nor spread, nor blurred past the box that covers it: nothing of it shows.
+    if (Math.max(Math.abs(x), Math.abs(y)) + spread + blur <= 0) continue;
     if (blur > 0) {
       draws = true;
       cause ??= "shadow";
@@ -577,7 +650,7 @@ function partsOf(sheet: Sheet, el: El, around: Painted): { parts: Part[]; fill?:
  *  does. Anything whose box closely surrounds the control's and draws a perceivable line counts. */
 function frameOf(sheet: Sheet, el: El): Part | "unknown" | undefined {
   const box = sheet.box(el);
-  if (!box) return "unknown";
+  if (!box || (box.w === 0 && box.h === 0)) return "unknown"; // not laid out in this state
   const within = new Set(descendants(el));
   let doubt = false;
   for (const [other] of sheet.index) {
@@ -612,7 +685,12 @@ function measureComponent(sheet: Sheet, el: El): ContrastMeasure | undefined {
   const native = BOUNDED_CONTROLS.has(el.tag);
   const type = typeAttr(el);
   const css = sheet.css(el);
-  if (!css || (!native && !(el.tag === "a" && attr(el, "href") !== undefined) && !DRAWN_ROLES.has((attr(el, "role") ?? "").toLowerCase()))) return undefined;
+  if (
+    !css ||
+    css.display === "contents" ||
+    (!native && !(el.tag === "a" && attr(el, "href") !== undefined) && !DRAWN_ROLES.has((attr(el, "role") ?? "").toLowerCase()))
+  )
+    return undefined;
   if (el.tag === "input" && (type === "hidden" || type === "image")) return undefined;
   // A visually hidden control (sr-only class, or a box of at most 1×1 px) has nothing visible
   // to delimit: the control a sighted user operates is another element (#118).

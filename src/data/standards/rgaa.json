@@ -1365,6 +1365,24 @@
           "4": "rendered",
           "5": "judgment"
         },
+        "textSizes": {
+          "1": {
+            "bold": false,
+            "below": 24
+          },
+          "2": {
+            "bold": true,
+            "below": 18.5
+          },
+          "3": {
+            "bold": false,
+            "from": 24
+          },
+          "4": {
+            "bold": true,
+            "from": 18.5
+          }
+        },
         "rules": [
           {
             "id": "axe:color-contrast",
@@ -1388,7 +1406,7 @@
             "id": "rendered-contrast",
             "tests": ["1", "2", "3", "4"],
             "effect": "decisive-nc",
-            "rationale": "The displayed text and background colours are both known from the rendered page, composited, and their unrounded ratio is below the threshold of the text's size. A finding that carries a possible special case (logo, decorative text, page contrast mechanism, bold text of 18.5 to 18.66px, text of the colour of its background, text shadow) is candidate evidence."
+            "rationale": "The displayed text and background colours are both known from the rendered page, composited, and their unrounded ratio is below the threshold of the text's size. A finding that carries a possible special case (logo, decorative text, page contrast mechanism, bold text of 18.5 to 18.66px, text of the colour of its background, text shadow) is candidate evidence. A page mechanism is recognised by its name alone (contrast, legibility, display, theme, dark mode or accessibility settings): one whose name says nothing of it is not seen, and the failure beside it is then reported as proven."
           },
           {
             "id": "rendered-contrast-pixel",
@@ -1461,7 +1479,7 @@
             "id": "rendered-nontext-contrast",
             "tests": ["1"],
             "effect": "decisive-nc",
-            "rationale": "No drawn part of the component (fill, border, outline, frame) reaches 3:1 against its surroundings, and it is neither disabled, nor identified by its text, nor left to the browser's default rendering. A finding that carries a possible special case (an icon, a frame drawn by another element, a page contrast mechanism) is candidate evidence."
+            "rationale": "No drawn part of the component (fill, border, outline, frame) reaches 3:1 against its surroundings, and it is neither disabled, nor identified by its text, nor left to the browser's default rendering. A finding that carries a possible special case (an icon, a frame drawn by another element, a page contrast mechanism) is candidate evidence. That mechanism is recognised by its name alone, as for 3.2."
           }
         ]
       }
@@ -2747,7 +2765,7 @@
             "id": "button-empty-name",
             "tests": ["1"],
             "effect": "decisive-nc",
-            "rationale": "A button no form acts on does nothing without a script, so it is an interface component of 7.1 (glossary, « Le nom, le rôle, la valeur… »: buttons « contrôlés via JavaScript sont à évaluer avec le critère 7.1 »); with no accessible name it fails 7.1.1, whose method asks for « un nom explicite »."
+            "rationale": "A button no form acts on does nothing without a script, so it is an interface component of 7.1 (glossary, « Le nom, le rôle, la valeur… »: buttons « contrôlés via JavaScript sont à évaluer avec le critère 7.1 »); with no accessible name it fails 7.1.1, whose method asks for « un nom explicite ». When another control of the page, named, exposed and reachable with Tab, declares the very same action (same handler code, or same resolved target), the finding is candidate evidence: 7.1.1 accepts « un composant d’interface accessible permettant d’accéder aux mêmes fonctionnalités ». An alternative the markup does not show is not seen."
           },
           {
             "id": "cross-icon-only-unnamed",

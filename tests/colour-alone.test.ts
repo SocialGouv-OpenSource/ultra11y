@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { buildAdjudicationWorklist } from "../src/adjudicate.js";
 import { harvestSubjects, SUBJECTS, subjectsForPackCriterion } from "../src/adjudicate-subjects.js";
 import { runAudit } from "../src/audit.js";
+import { colourGroups } from "../src/colour-alone.js";
 import { parseSource } from "../src/parse/source.js";
 import type { Doc } from "../src/parse/html.js";
 import { runRules } from "../src/rules/registry.js";
@@ -190,6 +191,59 @@ describe("red and green badges", () => {
     // Another shape for one of them, or one colour for both: nothing to raise.
     expect(notes({ body, boxes, css: { g: bg(GREEN), r: { ...bg(RED), borderRadius: "50%" } } })).toEqual([]);
     expect(notes({ body, boxes, css: { g: bg(GREEN), r: bg(GREEN) } })).toEqual([]);
+  });
+});
+
+describe("a long list of indicators", () => {
+  const list = (n: number, colour: (i: number) => string): Doc => {
+    const rows = Array.from({ length: n }, (_, i) => `<li><span id="s${i}" class="${colour(i)}"></span> Tâche</li>`);
+    const doc = state({
+      body: `<ul>${rows.join("")}</ul>`,
+      boxes: Object.fromEntries(rows.map((_, i) => [`s${i}`, [0, i * 20, 10, 10] as Box])),
+      css: { g: bg(GREEN), r: bg(RED) },
+    });
+    return doc;
+  };
+  /** How many times the page is read: styles looked up, and elements asked for their state. */
+  const work = (doc: Doc): { reads: number; asked: number; groups: string[] } => {
+    const styles = doc.signals!.styles!;
+    const get = styles.get.bind(styles);
+    let reads = 0;
+    let asked = 0;
+    styles.get = (i) => {
+      reads++;
+      return get(i);
+    };
+    const groups = colourGroups(doc, () => {
+      asked++;
+      return false;
+    }).map((g) => g.note);
+    return { reads, asked, groups };
+  };
+
+  it.each([
+    ["of one colour", () => "g", 0],
+    ["of two colours", (i: number) => (i % 2 ? "g" : "r"), 1],
+    ["all alike but the last", (i: number) => (i % 400 === 399 ? "r" : "g"), 1],
+  ])("%s is read in proportion to its length", (_name, colour, groups) => {
+    const small = work(list(400, colour));
+    const large = work(list(1600, colour));
+    expect(small.groups).toHaveLength(groups);
+    expect(large.groups).toHaveLength(groups);
+    if (groups) expect(large.groups[0]).toContain("1600 <span>");
+    expect(large.asked).toBeLessThan(2 * 1600 * 3);
+    expect(large.reads).toBeLessThan(small.reads * 5);
+  });
+
+  it("marks with peers of their own are still compared with them", () => {
+    const doc = state({
+      body: '<ul><li><i id="a1" class="g"></i></li><li><i id="b1" class="g"></i><i id="b2" class="r"></i></li><li><i id="c1" class="g"></i></li></ul>',
+      boxes: { a1: [0, 0, 10, 10], b1: [0, 20, 10, 10], b2: [12, 20, 10, 10], c1: [0, 40, 10, 10] },
+      css: { g: bg(GREEN), r: bg(RED) },
+    });
+    const [group, ...others] = colourGroups(doc, () => false);
+    expect(others).toEqual([]);
+    expect(group!.note).toContain("2 <i> of the same size, border and drawing, set apart by their COLOUR ONLY (2 colours)");
   });
 });
 
