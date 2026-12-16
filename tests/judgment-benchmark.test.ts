@@ -850,6 +850,41 @@ describe("the command line", () => {
     ]);
   });
 
+  it("drops a credential from the recorded command whichever way it is passed, and keeps the settings", () => {
+    const secret = "EXAMPLE_ONLY_12345";
+    const command = (text: string) => recordedCommand(text.split(" "), {}).join(" ");
+    const names = ["auth", "cookie", "session", "credential", "api-key", "token", "secret", "password", "passphrase"];
+    const forms = names.flatMap((n) => [`--${n} ${secret}`, `--${n}=${secret}`, `${n.toUpperCase().replace("-", "_")}=${secret}`, `--env=X_${n}=${secret}`]);
+    for (const form of [
+      ...forms,
+      `https://user:${secret}@host.example/v1`,
+      `--base-url=https://${secret}@host.example/v1`,
+      `--url https://host.example/v1?model=m&access_token=${secret}&x=1`,
+      `-H "Authorization: Bearer ${secret}" --model m`,
+      `-H "X-Api-Key: ${secret}" --model m`,
+      `--header=Authorization:${secret}`,
+      `--auth "a ${secret}" --model m`,
+      `--auth="a ${secret}" --model m`,
+      `--header="Authorization: Bearer ${secret}" --model m`,
+      `--config {"headers": {"Authorization": "Bearer ${secret}"}}`,
+      `--settings={"env":{"API_KEY":"${secret}"}}`,
+    ]) {
+      const kept = command(`judge ${form} -p`);
+      expect(kept, form).not.toContain(secret);
+      expect(kept, form).toContain("<secret>");
+      expect(kept, form).toMatch(/^judge .*-p$/);
+      // Recorded once, read again, it is the same.
+      expect(command(kept), form).toBe(kept);
+    }
+    for (const settings of [
+      "judge -p --output-format json --restricted --strict-mcp-config --setting-sources project --no-session-persistence --model m",
+      "judge --no-session-persistence run --max-tokens 4096 --max-output-tokens=8192 --effort high --temperature=0.2",
+      "judge --base-url https://auth.example.org/v1?version=2",
+    ])
+      expect(command(settings)).toBe(settings);
+    expect(command("judge --session --model m")).toBe("judge --session --model m");
+  });
+
   it("reads an answer in an envelope, in a fence or bare, and takes nothing else for one", () => {
     const answer = '{"verdicts":[{"criteriaId":"1.1","verdict":"manual"}]}';
     const envelope = (result: string) =>

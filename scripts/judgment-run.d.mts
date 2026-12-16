@@ -115,6 +115,8 @@ export interface RunManifest {
   complete: boolean;
   config: RunConfig;
   batches: BatchRecord[];
+  /** What each phase handed over, by unit: the later ones rest on the answers to the first. */
+  handed?: Record<string, Partial<Record<Phase, string>>>;
   costUsd: "not exposed" | { reported: number; calls: number; of: number };
   durationMs: number;
 }
@@ -148,6 +150,8 @@ export interface Basis {
 export interface Plan {
   evidence: string;
   prompts: Record<string, { sha256: string; bytes: number }>;
+  /** One digest per phase: its prompts, and the contract and briefs they name, before any answer. */
+  handed: Partial<Record<Phase, string>>;
 }
 export function unitsOf(ref: Reference): Record<string, UnitCapture[]>;
 export function prepare(unit: UnitCapture[], root: string): string;
@@ -186,6 +190,7 @@ export function runPass(opts: {
   command?: string[];
   now?: () => Date;
 }): RunManifest;
+export function promptsOf(plan: Pick<Plan, "prompts" | "handed">): Record<string, string>;
 export function digest(dir: string): string;
 /** The answers of an open-weights model, frozen: no model is called to replay them. */
 export const FROZEN: string;
