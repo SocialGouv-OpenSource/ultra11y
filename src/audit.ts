@@ -54,13 +54,13 @@ import { equivalentForAxe } from "./rules/links.js";
 import { doubtForAxe } from "./rules/mandatory.js";
 import { runRules, type Unexplored } from "./rules/registry.js";
 import { awaitsAnotherState, type ExposureProperty, exposureOf, identitiesOf, pageAddressOf } from "./exposure.js";
-import { runCrossRules, settleFrameworkTitle } from "./rules/cross-registry.js";
+import { emptyMetadataTitle, runCrossRules, settleFrameworkTitle } from "./rules/cross-registry.js";
 import { type Suppression, suppresses } from "./rules/cross-rule.js";
-import { type AppRoutes, appRoutes, isAppRouteFile, routeTitle } from "./rules/next-metadata.js";
+import { type AppRoutes, appRoutes, isAppLayoutFile, isAppRouteFile, openTitleReason, routeTitle, titlesBelow } from "./rules/next-metadata.js";
 import { listPacks } from "./standards/registry.js";
 import { docRuleRan, runPackRules } from "./standards/pack-rules.js";
 import { buildGraphAndDocs } from "./graph/build.js";
-import type { DepGraph } from "./graph/graph.js";
+import { type DepGraph, routesOf } from "./graph/graph.js";
 import { discover } from "./discover.js";
 import { componentRegions } from "./components.js";
 import { pairCaptures } from "./duplicates.js";
@@ -624,6 +624,23 @@ function frameworkTitle(acc: Accum, doc: Doc, findings: Finding[]): Suppression[
   return [{ ...settled, open }];
 }
 
+/** A LAYOUT'S TITLE IS THE TITLE OF NO PAGE THAT REPLACES IT. The <head> of a titled App Router layout is
+ *  complete as far as its own file says, and each page below takes the last word: `title: ""` there takes
+ *  the title away. One finding per file that does it, on that file; a title nobody can read leaves the
+ *  criterion open. A layout with no title of its own is `frameworkTitle`'s. */
+function cancelledTitles(acc: Accum, doc: Doc, routes: AppRoutes | undefined): Finding[] {
+  const layout = toPosix(doc.file);
+  if (!routes || doc.kind !== "jsx-ast" || !isAppLayoutFile(layout) || !isFullDocument(doc) || titleState(doc) !== "written") return [];
+  const below = titlesBelow(layout, routes);
+  const open = below.find((t) => t.title === "unresolved");
+  if (open) acc.uncertainStatic.set("2.4.2", openTitleReason(doc.file, open, true));
+  const by = new Set(below.flatMap((t) => (t.title === "empty" && t.by !== undefined ? [t.by] : [])));
+  return [...by].flatMap((file) => {
+    const at = routes.titleOf(file)?.at;
+    return at ? [emptyMetadataTitle(file, at)] : [];
+  });
+}
+
 /** Drop, complete or leave open the findings that other files answer for. */
 function applySuppressions(acc: Accum, suppress: Suppression[], findings: Finding[]): Finding[] {
   if (!suppress.length) return findings;
@@ -775,6 +792,8 @@ export function foldDoc(acc: Accum, doc: Doc, graph?: DepGraph): void {
     if (!doc.signals?.capturedLoading?.length) recordClosedParts(acc, doc, doc.capture.page);
   }
   if (!graph) findings = applySuppressions(acc, frameworkTitle(acc, doc, findings), findings);
+  // Read only for the layouts it is about: the list of routes costs a reading of the scope.
+  if (isAppLayoutFile(toPosix(doc.file))) findings = findings.concat(cancelledTitles(acc, doc, graph ? routesOf(graph) : acc.routes?.()));
   if (graph) {
     const cross = runCrossRules(doc, graph);
     findings = applySuppressions(acc, cross.suppress, findings);

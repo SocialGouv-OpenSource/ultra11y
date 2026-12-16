@@ -157,6 +157,29 @@ describe("the pagination dots of a carousel", () => {
     expect(wide[0]).toContain('this same element differs from itself in the state "suivante" by something other than colour: size 48×24px');
   });
 
+  it("finds the same element again by its id, wherever the other state puts it, and never takes another one for it", () => {
+    const page = (name: string, body: string): State => ({
+      body: `<main>${body}</main>`,
+      page: name,
+      css: { button: bg(GREY), active: bg(RED), other: bg(GREEN) },
+    });
+    const own = (a: string, b: string): string => notes(page("accueil", a), page("suivante", b))[0]!;
+    const SAVE = '<button id="save" class="active">A</button>';
+    const ALERT = '<button id="alert" class="other">A</button>';
+    // An element inserted before it takes its place.
+    const moved = own(SAVE, `${ALERT}<button id="save">A</button>`);
+    expect(moved).toContain(`this same element differs from itself in the state "suivante" by its COLOUR ONLY (background ${RED} instead of ${GREY})`);
+    expect(moved).not.toContain(GREEN);
+    // Nothing but another element at its place, whether its id differs or it has none.
+    expect(own(SAVE, ALERT)).toContain("nothing to compare it with");
+    expect(own(SAVE, '<button class="other">A</button>')).toContain("nothing to compare it with");
+    expect(own('<button class="active">A</button>', ALERT)).toContain("nothing to compare it with");
+    // An id held twice tells no element apart: the place does, when it carries the same one.
+    expect(own(SAVE, '<button id="save">A</button><button id="save" class="other">A</button>')).toContain(`(background ${RED} instead of ${GREY})`);
+    // Without an id, the place is all there is.
+    expect(own('<button class="active">A</button>', "<button>A</button>")).toContain("this same element differs from itself");
+  });
+
   it("says when there is nothing to compare with, and when no colour gives the state", () => {
     expect(only({ body: '<p id="a" class="is-active">Ouvert</p>' })).toContain("nothing to compare it with");
     expect(only(dots({ css: { active: bg(GREY) } }))).toContain("no colour gives the state here");

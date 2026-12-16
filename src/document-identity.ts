@@ -3,11 +3,11 @@
 // Read here once, for the rules (src/rules/mandatory.ts), the audit that decides from their silence
 // (src/audit.ts) and the harvest handed to the judge (src/adjudicate-subjects.ts). Two readings of
 // one population published a conformity over what the other had found.
-import { type Doc, type El, type HNode, ancestors, attr, dynamicSpreadMayProvide, elementsByTag, hasBoundAttr } from "./parse/html.js";
+import { type Doc, type El, type HNode, ancestors, attr, bindingOf, dynamicSpreadMayProvide, elementsByTag, hasBoundAttr } from "./parse/html.js";
 import { isDisplayHidden } from "./exposure.js";
 import { type AstNode, asNode, parseJsxAst, walkAst } from "./parse/jsx-ast.js";
 import { jsxAstToDoc } from "./parse/jsx-bridge.js";
-import { metadataTitle, type RouteTitle } from "./rules/next-metadata.js";
+import { exportedMetadata, metadataTitle, type RouteTitle } from "./rules/next-metadata.js";
 import { INJECT_MARKER, isFullDocument, shellHeadInjected } from "./rules/rule.js";
 
 /** What the source writes of a value: something, nothing (`{undefined}`, a comment), or an
@@ -27,6 +27,30 @@ function expressionValue(code: string): Written {
 
 /** What a browser or a server render recorded holds no placeholder: `{{ x }}` is then a text. */
 export const isRendered = (doc: Doc): boolean => doc.capture !== undefined || doc.signals !== undefined;
+
+// What another language writes into a page: {{ }}, {% %}, <% %>, <?php ?>, Razor. Not the `%name%` of
+// INJECT_MARKER, which an encoded URL holds too (`%C3%A9`).
+export const TEMPLATE_CODE = /\{\{[\s\S]*?\}\}|\{%|<%|<\?(?:php|=)|@RenderBody\b/;
+/** The same, in what the parser takes for the name of an attribute. */
+export const WRITTEN_BY_CODE = /\{\{|\{%|%\}|<%|<\?/;
+
+/** Does the source leave part of this text or value to what renders the page? A component writes an
+ *  expression between braces; an HTML file holds the code of a template language; a capture holds neither. */
+export const isOpen = (doc: Doc, raw: string): boolean => !isRendered(doc) && (doc.kind === "html" ? TEMPLATE_CODE.test(raw) : raw.includes("{"));
+
+/** AN ATTRIBUTE WHOSE VALUE THE SOURCE DOES NOT RESOLVE IS NEITHER ABSENT NOR INVALID. Its literal value,
+ *  undefined where it has none, and `open` when the rendered page may have another one: an expression, a
+ *  framework binding, a spread that comes after it, the code of a template language around it. */
+export function attributeOf(doc: Doc, el: El, name: string): { value?: string; open: boolean } {
+  const value = attr(el, name);
+  const open =
+    !isRendered(doc) &&
+    (bindingOf(el, name) !== undefined ||
+      dynamicSpreadMayProvide(el, [name]) ||
+      Object.keys(el.attribs).some((k) => WRITTEN_BY_CODE.test(k)) ||
+      (value !== undefined && isOpen(doc, value)));
+  return { ...(value !== undefined ? { value } : {}), open };
+}
 
 /** A text or an attribute value as the source writes it. A component keeps its `{…}` raw
  *  (src/parse/jsx-bridge.ts); an HTML file has no expression, only a template's placeholders. */
@@ -177,11 +201,12 @@ const HEAD_COMPONENT = /<(?:[A-Z]\w*)?(?:S(?:eo|EO)|Head|HeadTags|Meta(?:data|Ta
 
 /** What a Next.js route file says of the <title>, whether the audit reads its markup or not (`.js`). */
 export function titleOfRoute(source: string, file: string): RouteTitle {
-  let exported = metadataTitle(source);
+  const { title, template, at } = exportedMetadata(source);
+  let exported = title;
   if (exported === "none" && /^\s*export\s*\*\s*from\b/m.test(source)) exported = "unresolved";
   const elsewhere = /\bdocument\.title\s*=(?!=)/.test(source) || HEAD_COMPONENT.test(source);
   const sends = SENDS_ELSEWHERE.test(source);
-  const none: RouteTitle = { exported, rendered: elsewhere ? "unresolved" : "none", leaves: false };
+  const none: RouteTitle = { exported, rendered: elsewhere ? "unresolved" : "none", leaves: false, template, ...(at ? { at } : {}) };
   if (!sends && !/<title\b/.test(source)) return none;
   const ast = parseJsxAst(source);
   if (!ast) return { ...none, rendered: "unresolved" };
@@ -192,5 +217,5 @@ export function titleOfRoute(source: string, file: string): RouteTitle {
     return text === "something" && ancestors(t).some((a) => a.tag === "Head") ? "unknown" : text;
   });
   const rendered = texts.includes("something") ? "written" : texts.includes("unknown") ? "unresolved" : none.rendered;
-  return { exported, rendered, leaves: sends && onlySendsElsewhere(ast.program) };
+  return { ...none, rendered, leaves: sends && onlySendsElsewhere(ast.program) };
 }

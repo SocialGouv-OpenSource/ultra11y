@@ -423,11 +423,33 @@ function placeOf(el: El): string {
   }
   return steps.join(">");
 }
-const places = new WeakMap<Doc, Map<string, El>>();
-function elementAt(doc: Doc, place: string): El | undefined {
-  let map = places.get(doc);
-  if (!map) places.set(doc, (map = new Map(doc.elements.map((e) => [placeOf(e), e]))));
-  return map.get(place);
+/** The elements that one key alone designates in a page; null where several share it. */
+type Index = Map<string, El | null>;
+const indexes = new WeakMap<Doc, { ids: Index; places: Index }>();
+function indexesOf(doc: Doc): { ids: Index; places: Index } {
+  const known = indexes.get(doc);
+  if (known) return known;
+  const ids: Index = new Map();
+  const places: Index = new Map();
+  for (const e of doc.elements) {
+    const id = attr(e, "id");
+    if (id) ids.set(id, ids.has(id) ? null : e);
+    const place = placeOf(e);
+    places.set(place, places.has(place) ? null : e);
+  }
+  const built = { ids, places };
+  indexes.set(doc, built);
+  return built;
+}
+
+/** The same element in another state of its page: the one that has its id, where both pages give it
+ *  once. Its place comes after: what a state inserts or takes away gives it to another element, which
+ *  an id of its own, or none, tells. */
+function twinIn(other: Doc, doc: Doc, el: El): El | undefined {
+  const id = attr(el, "id") || undefined;
+  const named = id && indexesOf(doc).ids.get(id) === el ? indexesOf(other).ids.get(id) : undefined;
+  const twin = named ?? indexesOf(other).places.get(placeOf(el));
+  return twin && twin.tag === el.tag && (attr(twin, "id") || undefined) === id ? twin : undefined;
 }
 
 // ---- what is said to the judge -------------------------------------------------------------
@@ -487,11 +509,10 @@ export function stateMeasure(docs: Doc[], doc: Doc, el: El, marks: (el: El) => s
 
   // The same element, where another capture of the page shows it in another state.
   const address = pageAddressOf(doc);
-  const place = placeOf(el);
   for (const other of docs) {
     if (other === doc || pageAddressOf(other) !== address || !other.signals?.styles) continue;
-    const twin = elementAt(other, place);
-    if (!twin || twin.tag !== el.tag || marks(twin) === mine || !shown(other, twin)) continue;
+    const twin = twinIn(other, doc, el);
+    if (!twin || marks(twin) === mine || !shown(other, twin)) continue;
     const d = compare({ doc, el }, { doc: other, el: twin }, 0);
     outcomes.push(outcomeOf(d));
     said.push(sentence(d, "this same element", `itself in the state "${other.capture?.page ?? other.file}"`, gap));

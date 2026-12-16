@@ -147,7 +147,9 @@ portée, avec la raison. Un critère peut en porter plusieurs.
 
 ## Constats de la revue qui ne se sont pas reproduits
 
-- `dir={x}` en JSX et `<optgroup {...spread}>` ne produisent pas de fausses NC sur 8.10/11.8.
+- `dir={x}` en JSX et `<optgroup {...spread}>` ne produisent pas de fausses NC sur 8.10/11.8 : une
+  valeur que le source ne résout pas (expression, spread, liaison Vue, Svelte ou Angular) laisse le
+  critère à évaluer.
 - `lang="zz"` est rejeté (8.4).
 - « Les tests étiquetés statiques rendent définitif un NA erroné » ne vaut que là où l’absence
   elle-même n’est pas fiable : les niveaux sont dérivés des règles décisives, donc le correctif

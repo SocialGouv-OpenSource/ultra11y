@@ -6,7 +6,9 @@
 // descendant conditions), so a `--pack`-loaded pack stays fully validatable (see
 // validatePack) and can never run arbitrary logic.
 import type { El, Doc } from "../parse/html.js";
-import { descendants, visibleText, snippet as sourceSnippet } from "../parse/html.js";
+import { descendants, textContent, visibleText, snippet as sourceSnippet } from "../parse/html.js";
+import { isIntrinsic } from "../parse/jsx-bridge.js";
+import { attributeOf, isOpen, isRendered } from "../document-identity.js";
 import { captureOrigin, isFullDocument, selectorOf } from "../rules/rule.js";
 import type { Finding } from "../types.js";
 import type { StandardPack, PackRule, MatchDoc, MatchNode, MatchAttr, MatchText } from "./types.js";
@@ -28,8 +30,17 @@ function compile(pattern: string): RegExp {
   return re;
 }
 
-function matchAttr(el: El, a: MatchAttr): boolean {
-  const v = el.attribs[a.name.toLowerCase()];
+/** A condition holds, does not, or is `unknown`: the source leaves to the rendered page what it reads
+ *  (an expression, a binding, a spread, a component). A rule fires on what holds, so an unknown one is
+ *  silent, under a `lacks` as anywhere else, and the criterion stays to assess. */
+type Match = boolean | "unknown";
+const all = (of: Match[]): Match => (of.includes(false) ? false : of.includes("unknown") ? "unknown" : true);
+const not = (m: Match): Match => (m === "unknown" ? m : !m);
+const some = (of: Match[]): Match => not(all(of.map(not)));
+
+function matchAttr(doc: Doc, el: El, a: MatchAttr): Match {
+  const { value: v, open } = attributeOf(doc, el, a.name);
+  if (open) return "unknown";
   switch (a.op) {
     case "present":
       return v !== undefined;
@@ -44,25 +55,39 @@ function matchAttr(el: El, a: MatchAttr): boolean {
   }
 }
 
-function matchText(el: El, t: MatchText): boolean {
+/** A directive that writes the content of the element at run time (`v-html`, `[innerHTML]`, `x-text`…). */
+const WRITES_CONTENT = /^(?:(?:v|x)-(?:html|text)|set:html|dangerouslysetinnerhtml|:?\[?inner(?:html|text)\]?|\[?textcontent\]?)$/i;
+const contentIsOpen = (doc: Doc, el: El, text: string): boolean =>
+  isOpen(doc, text) || (!isRendered(doc) && [el, ...descendants(el)].some((e) => Object.keys(e.attribs).some((k) => WRITES_CONTENT.test(k))));
+
+function matchText(doc: Doc, el: El, t: MatchText): Match {
   const text = visibleText(el);
+  if (contentIsOpen(doc, el, text)) return "unknown";
   const hit = compile(t.value).test(text);
+  // A component may add to the text, not take what is written out of it.
+  if (!hit && descendants(el).some((d) => isComponent(doc, d))) return "unknown";
   return t.op === "matches" ? hit : !hit;
 }
 
-function matchNode(el: El, node: MatchNode, depth: number): boolean {
+/** What it renders, and what it does with an attribute of that name (`<Stack dir="column">`), is its own. */
+const isComponent = (doc: Doc, el: El): boolean =>
+  doc.kind !== "html" && (el.tag === "slot" || !isIntrinsic(el.tag) || (doc.kind === "sfc" && el.tag.includes("-")));
+
+function matchNode(doc: Doc, el: El, node: MatchNode, depth: number): Match {
   if (depth > MAX_MATCH_DEPTH) return false;
+  if (isComponent(doc, el) && node.tag !== el.tag) return "unknown";
   if (node.tag && el.tag.toLowerCase() !== node.tag.toLowerCase()) return false;
-  if (node.attrs && !node.attrs.every((a) => matchAttr(el, a))) return false;
-  if (node.text && !matchText(el, node.text)) return false;
-  // `has`: every listed sub-condition must match SOME descendant.
-  if (node.has || node.lacks) {
-    const desc = descendants(el);
-    if (node.has && !node.has.every((sub) => desc.some((d) => matchNode(d, sub, depth + 1)))) return false;
-    // `lacks`: NO listed sub-condition may match ANY descendant.
-    if (node.lacks?.some((sub) => desc.some((d) => matchNode(d, sub, depth + 1)))) return false;
-  }
-  return true;
+  const own = all([...(node.attrs ?? []).map((a) => matchAttr(doc, el, a)), ...(node.text ? [matchText(doc, el, node.text)] : [])]);
+  if (own === false || !(node.has || node.lacks)) return own;
+  const desc = descendants(el);
+  // Part of what the element holds may be written by the rendered page.
+  const open = contentIsOpen(doc, el, textContent(el));
+  const within = (sub: MatchNode): Match => {
+    const found = some(desc.map((d) => matchNode(doc, d, sub, depth + 1)));
+    return found === false && open ? "unknown" : found;
+  };
+  // `has`: every listed sub-condition must match SOME descendant; `lacks`: none may match any.
+  return all([own, ...(node.has ?? []).map(within), ...(node.lacks ?? []).map((sub) => not(within(sub)))]);
 }
 
 function toFinding(doc: Doc, el: El, rule: PackRule, packKey: string): Finding {
@@ -158,7 +183,7 @@ export function runPackRules(doc: Doc, pack: StandardPack): Finding[] {
     if (!rule.match) continue;
     if (rule.match.scope === "page" && !fullDoc) continue;
     for (const el of doc.elements) {
-      if (matchNode(el, rule.match, 1)) out.push(toFinding(doc, el, rule, pack.key));
+      if (matchNode(doc, el, rule.match, 1) === true) out.push(toFinding(doc, el, rule, pack.key));
     }
   }
   return out;

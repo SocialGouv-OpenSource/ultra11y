@@ -117,6 +117,8 @@ describe("8.5.1 and WCAG 2.4.2: an App Router layout is judged on the pages it w
     return {
       verdicts: [finalVerdicts(audit, "rgaa").find((v) => v.id === "8.5")!.status, wcag.status],
       pages: audit.findings.filter((f) => f.ruleId === "title-missing-empty").map((f) => f.related?.file.slice(dir.length + 1)),
+      files: audit.findings.filter((f) => f.ruleId === "title-missing-empty" && !f.related).map((f) => f.file.slice(dir.length + 1)),
+      snippet: audit.findings.find((f) => f.ruleId === "title-missing-empty")?.snippet,
       why: wcag.justification ?? "",
     };
   };
@@ -130,9 +132,58 @@ describe("8.5.1 and WCAG 2.4.2: an App Router layout is judged on the pages it w
     });
   });
 
-  it("a layout that gives the title keeps its answer, whatever its pages say", () => {
-    const files = { "app/layout.tsx": meta('"Ville"', ROOT), "app/page.tsx": PAGE, "app/b/page.tsx": UNREAD };
-    for (const graph of [false, true]) expect(run(files, graph).verdicts).toEqual(["C", "C"]);
+  describe.each([false, true])("under a layout that gives a title, graph: %s", (graph) => {
+    const root = (title: string): Files => ({ "app/layout.tsx": meta(title, ROOT) });
+    const VILLE = root('"Ville"');
+    const under = (files: Files, base = VILLE) => run({ ...base, ...files }, graph);
+
+    it("a page that says nothing, or gives its own, keeps the page titled", () => {
+      expect(under({}).verdicts).toEqual(["C", "C"]);
+      expect(under({ "app/page.tsx": PAGE, "app/b/page.tsx": TITLED })).toMatchObject({ verdicts: ["C", "C"], files: [] });
+    });
+
+    it.each([
+      ["an empty string", '""'],
+      ["null", "null"],
+      ["an empty absolute", '{ absolute: "" }'],
+      ["an empty default", '{ default: "", template: "%s" }'],
+    ])("a page that cancels it with %s is the one charged", (_name, title) => {
+      const got = under({ "app/page.tsx": PAGE, "app/b/page.tsx": meta(title) });
+      expect(got).toMatchObject({ verdicts: ["NC", "NC"], files: ["app/b/page.tsx"] });
+      expect(got.snippet).toContain("export const metadata = { title:");
+    });
+
+    it("each page that cancels it is charged, a .js one too, and a layout between the two once for all its pages", () => {
+      const files = {
+        "app/a/page.tsx": meta('""'),
+        "app/b/page.js": meta('""'),
+        "app/(site)/layout.tsx": meta('""', NESTED),
+        "app/(site)/c/page.tsx": PAGE,
+        "app/(site)/d/page.tsx": PAGE,
+        "app/(site)/e/page.tsx": TITLED,
+      };
+      expect(under(files)).toMatchObject({ verdicts: ["NC", "NC"], files: ["app/(site)/layout.tsx", "app/a/page.tsx", "app/b/page.js"] });
+    });
+
+    it("a title nobody can read is to assess, not proven either way", () => {
+      const got = under({ "app/page.tsx": PAGE, "app/b/page.tsx": UNREAD });
+      expect(got).toMatchObject({ verdicts: ["manual", "manual"], files: [] });
+      expect(got.why).toContain("app/b/page.tsx");
+      expect(under({ "app/b/page.tsx": UNREAD, "app/c/page.tsx": meta('""') }).files).toEqual(["app/c/page.tsx"]);
+    });
+
+    it("the template of a layout above writes something around an empty title", () => {
+      const templated = root('{ default: "Ville", template: "%s | Ville" }');
+      expect(under({ "app/b/page.tsx": meta('""') }, templated)).toMatchObject({ verdicts: ["manual", "manual"], files: [] });
+      // Not around the one of the page that stands beside the layout, nor when it holds the title alone.
+      expect(under({ "app/page.tsx": meta('""') }, templated).files).toEqual(["app/page.tsx"]);
+      expect(under({ "app/b/page.tsx": meta('""') }, root('{ default: "Ville", template: "%s" }')).files).toEqual(["app/b/page.tsx"]);
+    });
+
+    it("a page that only redirects, or that renders its <title>, cancels nothing", () => {
+      expect(under({ "app/page.tsx": meta('""', REDIRECT) }).verdicts).toEqual(["C", "C"]);
+      expect(under({ "app/page.tsx": meta('""', page("return <><title>Billets</title><h1>A</h1></>;")) }).verdicts).toEqual(["C", "C"]);
+    });
   });
 
   describe("the <html> sits in a shell the layout imports", () => {

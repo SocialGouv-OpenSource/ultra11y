@@ -215,8 +215,24 @@ function inSight(el: El, doc: Doc): Exposed {
 
 // ---- the tab ring --------------------------------------------------------------------------
 
-const DISABLEABLE = new Set(["button", "input", "select", "textarea"]);
+const CONTROLS = new Set(["button", "input", "select", "textarea"]);
+const DISABLEABLE = new Set([...CONTROLS, "option", "optgroup", "fieldset"]);
 const NATIVE_STOPS = new Set(["button", "select", "textarea", "iframe", "summary"]);
+
+/** The element whose `disabled` disables what `el` is in, itself included. A disabled fieldset spares
+ *  what its first legend holds, which another one around it may still disable. */
+export function disabledBy(el: El): El | undefined {
+  for (let n: El | null = el, from: El | undefined; n; from = n, n = n.parent) {
+    if (!DISABLEABLE.has(n.tag) || !hasAttr(n, "disabled")) continue;
+    const spared = n.tag === "fieldset" && from?.tag === "legend" && n.children.find((c): c is El => c.type === "element" && c.tag === "legend") === from;
+    if (!spared) return n;
+  }
+  return undefined;
+}
+
+/** Is it a control that HTML disables, by its own attribute or by what it is in? The ONE answer: a
+ *  control that a rule holds inactive and another one operates has two states. */
+export const isDisabled = (el: El): boolean => DISABLEABLE.has(el.tag) && disabledBy(el) !== undefined;
 
 /** Does the markup put the element in the tab ring, shown or not? */
 export function isTabStop(el: El): boolean {
@@ -235,11 +251,7 @@ function tabOf(el: El, doc: Doc): Exposed {
     // A component, a custom element or a player may hold a stop the markup does not show.
     return /[A-Z-]/.test(el.tag) || ["object", "embed", "audio", "video"].includes(el.tag) ? "unknown" : "no";
   }
-  if (isCapture(doc) && DISABLEABLE.has(el.tag)) {
-    const fieldset = ancestors(el).find((a) => a.tag === "fieldset" && hasAttr(a, "disabled"));
-    const legend = fieldset?.children.find((c): c is El => c.type === "element" && c.tag === "legend");
-    if (fieldset && !(legend && ancestors(el).includes(legend))) return "no";
-  }
+  if (isCapture(doc) && isDisabled(el)) return "no";
   // Tab stops on one radio button of a group, and which one depends on the live state.
   const radio = el.tag === "input" && (attr(el, "type") ?? "").toLowerCase() === "radio" && !hasAttr(el, "checked");
   return radio || !cssOf(el, doc) || outsideOpenDialog(el, doc) ? "unknown" : "yes";

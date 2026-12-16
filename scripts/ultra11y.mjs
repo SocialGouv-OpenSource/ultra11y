@@ -1042,7 +1042,7 @@ var require_parse = __commonJS({
           return;
         }
         let output = token.close + (opts.capture ? ")" : "");
-        let rest;
+        let rest2;
         if (token.type === "negate") {
           let extglobStar = star;
           if (token.inner && token.inner.length > 1 && token.inner.includes("/")) {
@@ -1051,8 +1051,8 @@ var require_parse = __commonJS({
           if (extglobStar !== star || eos() || /^\)+$/.test(remaining())) {
             output = token.close = `)$))${extglobStar}`;
           }
-          if (token.inner.includes("*") && (rest = remaining()) && /^\.[^\\/.]+$/.test(rest)) {
-            const expression = parse2(rest, { ...options, fastpaths: false }).output;
+          if (token.inner.includes("*") && (rest2 = remaining()) && /^\.[^\\/.]+$/.test(rest2)) {
+            const expression = parse2(rest2, { ...options, fastpaths: false }).output;
             output = token.close = `)${expression})${extglobStar})`;
           }
           if (token.prev.type === "bos") {
@@ -1064,17 +1064,17 @@ var require_parse = __commonJS({
       };
       if (opts.fastpaths !== false && !/(^[*!]|[/()[\]{}"])/.test(input)) {
         let backslashes = false;
-        let output = input.replace(REGEX_SPECIAL_CHARS_BACKREF, (m3, esc2, chars, first, rest, index) => {
+        let output = input.replace(REGEX_SPECIAL_CHARS_BACKREF, (m3, esc2, chars, first, rest2, index) => {
           if (first === "\\") {
             backslashes = true;
             return m3;
           }
           if (first === "?") {
             if (esc2) {
-              return esc2 + first + (rest ? QMARK.repeat(rest.length) : "");
+              return esc2 + first + (rest2 ? QMARK.repeat(rest2.length) : "");
             }
             if (index === 0) {
-              return qmarkNoDot + (rest ? QMARK.repeat(rest.length) : "");
+              return qmarkNoDot + (rest2 ? QMARK.repeat(rest2.length) : "");
             }
             return QMARK.repeat(chars.length);
           }
@@ -1083,7 +1083,7 @@ var require_parse = __commonJS({
           }
           if (first === "*") {
             if (esc2) {
-              return esc2 + first + (rest ? star : "");
+              return esc2 + first + (rest2 ? star : "");
             }
             return star;
           }
@@ -1150,8 +1150,8 @@ var require_parse = __commonJS({
               if (inner.includes(":")) {
                 const idx = prev.value.lastIndexOf("[");
                 const pre = prev.value.slice(0, idx);
-                const rest2 = prev.value.slice(idx + 2);
-                const posix6 = POSIX_REGEX_SOURCE[rest2];
+                const rest3 = prev.value.slice(idx + 2);
+                const posix6 = POSIX_REGEX_SOURCE[rest3];
                 if (posix6) {
                   prev.value = pre + posix6;
                   state.backtrack = true;
@@ -1429,8 +1429,8 @@ var require_parse = __commonJS({
           consume(value);
           continue;
         }
-        let rest = remaining();
-        if (opts.noextglob !== true && /^\([^?]/.test(rest)) {
+        let rest2 = remaining();
+        if (opts.noextglob !== true && /^\([^?]/.test(rest2)) {
           extglobOpen("star", value);
           continue;
         }
@@ -1443,7 +1443,7 @@ var require_parse = __commonJS({
           const before = prior.prev;
           const isStart = prior.type === "slash" || prior.type === "bos";
           const afterStar = before && (before.type === "star" || before.type === "globstar");
-          if (opts.bash === true && (!isStart || rest[0] && rest[0] !== "/")) {
+          if (opts.bash === true && (!isStart || rest2[0] && rest2[0] !== "/")) {
             push({ type: "star", value, output: "" });
             continue;
           }
@@ -1453,15 +1453,15 @@ var require_parse = __commonJS({
             push({ type: "star", value, output: "" });
             continue;
           }
-          while (rest.slice(0, 3) === "/**") {
+          while (rest2.slice(0, 3) === "/**") {
             const after = input[state.index + 4];
             if (after && after !== "/") {
               break;
             }
-            rest = rest.slice(3);
+            rest2 = rest2.slice(3);
             consume("/**", 3);
           }
-          const isEnd = eos() || state.parens > 0 && rest === ")".repeat(state.parens) && !extglobs.some((extglob) => extglob.type === "negate");
+          const isEnd = eos() || state.parens > 0 && rest2 === ")".repeat(state.parens) && !extglobs.some((extglob) => extglob.type === "negate");
           if (prior.type === "bos" && eos()) {
             prev.type = "globstar";
             prev.value += value;
@@ -1482,8 +1482,8 @@ var require_parse = __commonJS({
             consume(value);
             continue;
           }
-          if (prior.type === "slash" && prior.prev.type !== "bos" && rest[0] === "/") {
-            const end = rest[1] !== void 0 ? "|$" : "";
+          if (prior.type === "slash" && prior.prev.type !== "bos" && rest2[0] === "/") {
+            const end = rest2[1] !== void 0 ? "|$" : "";
             state.output = state.output.slice(0, -(prior.output + prev.output).length);
             prior.output = `(?:${prior.output}`;
             prev.type = "globstar";
@@ -1495,7 +1495,7 @@ var require_parse = __commonJS({
             push({ type: "slash", value: "/", output: "" });
             continue;
           }
-          if (prior.type === "bos" && rest[0] === "/") {
+          if (prior.type === "bos" && rest2[0] === "/") {
             prev.type = "globstar";
             prev.value += value;
             prev.output = `(?:^|${SLASH_LITERAL}|${globstar(opts)}${SLASH_LITERAL})`;
@@ -8061,6 +8061,13 @@ function lineColAt(lineStarts, offset) {
   }
   return { line: lo + 1, col: offset - lineStarts[lo] + 1 };
 }
+function holdId(byId2, el, inert) {
+  const id = el.attribs.id;
+  if (!id) return;
+  const holder = byId2.get(id);
+  const isInert2 = (e) => inert && ancestors(e).some((a2) => a2.tag === "template");
+  if (!holder || isInert2(holder) && !isInert2(el)) byId2.set(id, el);
+}
 function parseHtml(source, file, lossy = false, sfc = false) {
   const dom = parseDocument(source, {
     withStartIndices: true,
@@ -8095,8 +8102,7 @@ function parseHtml(source, file, lossy = false, sfc = false) {
         end: dh.endIndex ?? start
       };
       elements.push(el);
-      const id = el.attribs.id;
-      if (id && !byId2.has(id)) byId2.set(id, el);
+      holdId(byId2, el, !sfc);
       for (const child of dh.children) {
         const c = convert(child, el);
         if (c) el.children.push(c);
@@ -8118,14 +8124,24 @@ function attr(el, name) {
 function hasAttr(el, name) {
   return name.toLowerCase() in el.attribs;
 }
-var BIND_PREFIXES = ["", ":", "v-bind:", "x-bind:", "bind:"];
+var BINDINGS = [
+  (n) => `:${n}`,
+  (n) => `v-bind:${n}`,
+  (n) => `x-bind:${n}`,
+  (n) => `bind:${n}`,
+  (n) => `[${n}]`,
+  (n) => `[attr.${n}]`,
+  (n) => `attr.${n}`
+];
 function boundAttr(el, name) {
   const lower = name.toLowerCase();
-  for (const p2 of BIND_PREFIXES) {
-    const k = p2 + lower;
-    if (k in el.attribs) return el.attribs[k];
-  }
-  return void 0;
+  if (lower in el.attribs) return el.attribs[lower];
+  const key2 = bindingOf(el, lower);
+  return key2 === void 0 ? void 0 : el.attribs[key2];
+}
+function bindingOf(el, name) {
+  const lower = name.toLowerCase();
+  return BINDINGS.map((spell) => spell(lower)).find((k) => k in el.attribs);
 }
 function hasBoundAttr(el, name) {
   return boundAttr(el, name) !== void 0;
@@ -8583,7 +8599,7 @@ function ParseErrorEnum(argument, syntaxPlugin) {
     const template = argument[reasonCode];
     const {
       message,
-      ...rest
+      ...rest2
     } = typeof template === "string" ? {
       message: () => template
     } : typeof template === "function" ? {
@@ -8597,7 +8613,7 @@ function ParseErrorEnum(argument, syntaxPlugin) {
       ...syntaxPlugin ? {
         syntaxPlugin
       } : {},
-      ...rest
+      ...rest2
     });
   }
   return ParseErrorConstructors;
@@ -10726,7 +10742,7 @@ var flow = (superClass) => class FlowParserMixin extends superClass {
     return this.finishNode(node, "FunctionTypeParam");
   }
   flowParseFunctionTypeParams(params = []) {
-    let rest = null;
+    let rest2 = null;
     let _this = null;
     if (this.match(74)) {
       _this = this.flowParseFunctionTypeParam(true);
@@ -10742,11 +10758,11 @@ var flow = (superClass) => class FlowParserMixin extends superClass {
       }
     }
     if (this.eat(17)) {
-      rest = this.flowParseFunctionTypeParam(false);
+      rest2 = this.flowParseFunctionTypeParam(false);
     }
     return {
       params,
-      rest,
+      rest: rest2,
       _this
     };
   }
@@ -15472,11 +15488,11 @@ var LValParser = class extends NodeUtils {
       } else if (this.eat(close)) {
         break;
       } else if (this.match(17)) {
-        let rest = this.parseRestBinding();
+        let rest2 = this.parseRestBinding();
         if (flags & 2) {
-          rest = this.parseFunctionParamType(rest);
+          rest2 = this.parseFunctionParamType(rest2);
         }
-        elts.push(rest);
+        elts.push(rest2);
         if (!this.checkCommaAfterRest(closeCharCode)) {
           this.expect(close);
           break;
@@ -19739,7 +19755,7 @@ var typescript = (superClass) => class TypeScriptParserMixin extends superClass 
   }
   tsParseTupleElementType() {
     const restStartLoc = this.state.startLoc;
-    const rest = this.eat(17);
+    const rest2 = this.eat(17);
     const {
       startLoc
     } = this.state;
@@ -19799,7 +19815,7 @@ var typescript = (superClass) => class TypeScriptParserMixin extends superClass 
       optionalTypeNode.typeAnnotation = type;
       type = this.finishNode(optionalTypeNode, "TSOptionalType");
     }
-    if (rest) {
+    if (rest2) {
       const restNode = this.startNodeAt(restStartLoc);
       restNode.typeAnnotation = type;
       type = this.finishNode(restNode, "TSRestType");
@@ -22573,8 +22589,7 @@ function jsxAstToDoc(ast, source, file) {
       ...arm ? { branchArm: arm } : {}
     };
     elements.push(el);
-    const id = attribs.id;
-    if (id && !byId2.has(id)) byId2.set(id, el);
+    holdId(byId2, el, true);
     for (const c of asNodes2(node.children)) {
       if (c.type === "JSXText") {
         const data2 = typeof c.value === "string" ? c.value : "";
@@ -24492,11 +24507,11 @@ async function cdpListeners(s2) {
     await s2.send("DOM.getDocument", { depth: 0 });
     const docId = await evaluate("document");
     if (!docId) throw new Error("no document object");
-    const all2 = pageListeners(
+    const all3 = pageListeners(
       (await s2.send("DOMDebugger.getEventListeners", { objectId: docId, depth: -1, pierce: false })).listeners ?? []
     );
     const byNode = /* @__PURE__ */ new Map();
-    for (const l of all2) {
+    for (const l of all3) {
       if (l.backendNodeId === void 0 || !WATCHED.has(l.type)) continue;
       const set = byNode.get(l.backendNodeId) ?? /* @__PURE__ */ new Set();
       set.add(l.type);
@@ -28106,7 +28121,7 @@ async function probeZoom(page, restore, opts = {}) {
   }
   if (!whole.why) zoom.page = { factor: 2, lost: whole.lost.length, width, height };
   const why = text2.why ?? whole.why;
-  const told2 = (h3, params, id = h3.msg?.id) => {
+  const told3 = (h3, params, id = h3.msg?.id) => {
     if (!id) return h3;
     const msg = { id, params: { ...h3.msg?.params, ...params } };
     return { selector: h3.selector, html: h3.html, detail: resolveMessage({ message: "", msg }, opts.lang ?? "fr"), msg };
@@ -28114,11 +28129,11 @@ async function probeZoom(page, restore, opts = {}) {
   let lost = mergeLosses(text2.lost, whole.lost);
   let unsure = [];
   if (!whole.lost.length) {
-    if (!whole.why) lost = text2.lost.map((h3) => told2(h3, { zoomed: `${width}\xD7${height}` }));
+    if (!whole.why) lost = text2.lost.map((h3) => told3(h3, { zoomed: `${width}\xD7${height}` }));
     if (!lost.length && doubts(text2).length) unsure = doubts(whole);
   } else if (!text2.lost.length) {
     lost = [];
-    unsure = whole.lost.slice(0, 5).map((h3) => ({ sc: "1.4.4", ...told2(h3, { kind: "one-zoom", fixed }, "dyn-content-unsure") }));
+    unsure = whole.lost.slice(0, 5).map((h3) => ({ sc: "1.4.4", ...told3(h3, { kind: "one-zoom", fixed }, "dyn-content-unsure") }));
   }
   return { lost, unsure, ...why ? { why } : {}, zoom };
 }
@@ -29220,8 +29235,18 @@ function inSight(el, doc) {
   if (!rtl && box.w > 0 && x2 + box.w <= 0 || box.h > 0 && y + box.h <= 0) return "no";
   return box.w > 0 && box.h > 0 ? "yes" : "unknown";
 }
-var DISABLEABLE = /* @__PURE__ */ new Set(["button", "input", "select", "textarea"]);
+var CONTROLS = /* @__PURE__ */ new Set(["button", "input", "select", "textarea"]);
+var DISABLEABLE = /* @__PURE__ */ new Set([...CONTROLS, "option", "optgroup", "fieldset"]);
 var NATIVE_STOPS = /* @__PURE__ */ new Set(["button", "select", "textarea", "iframe", "summary"]);
+function disabledBy(el) {
+  for (let n = el, from; n; from = n, n = n.parent) {
+    if (!DISABLEABLE.has(n.tag) || !hasAttr(n, "disabled")) continue;
+    const spared = n.tag === "fieldset" && from?.tag === "legend" && n.children.find((c) => c.type === "element" && c.tag === "legend") === from;
+    if (!spared) return n;
+  }
+  return void 0;
+}
+var isDisabled = (el) => DISABLEABLE.has(el.tag) && disabledBy(el) !== void 0;
 function isTabStop(el) {
   const ti = attr(el, "tabindex");
   if (ti !== void 0 && Number.parseInt(ti, 10) < 0) return false;
@@ -29236,11 +29261,7 @@ function tabOf(el, doc) {
   if (!isTabStop(el)) {
     return /[A-Z-]/.test(el.tag) || ["object", "embed", "audio", "video"].includes(el.tag) ? "unknown" : "no";
   }
-  if (isCapture(doc) && DISABLEABLE.has(el.tag)) {
-    const fieldset = ancestors(el).find((a2) => a2.tag === "fieldset" && hasAttr(a2, "disabled"));
-    const legend = fieldset?.children.find((c) => c.type === "element" && c.tag === "legend");
-    if (fieldset && !(legend && ancestors(el).includes(legend))) return "no";
-  }
+  if (isCapture(doc) && isDisabled(el)) return "no";
   const radio = el.tag === "input" && (attr(el, "type") ?? "").toLowerCase() === "radio" && !hasAttr(el, "checked");
   return radio || !cssOf(el, doc) || outsideOpenDialog(el, doc) ? "unknown" : "yes";
 }
@@ -29345,18 +29366,18 @@ function resolved(node, names) {
 }
 var oneOf = (states) => states.length && states.every((s2) => s2 === states[0]) ? states[0] : "unresolved";
 var said = (text2) => typeof text2 === "string" && text2.trim() !== "";
-function keyState(object, key2, names) {
+function keyState(object, key2, names, read2 = titleState) {
   let state = "none";
   for (const p2 of asNodes(object.properties)) {
     if (p2.type === "SpreadElement") {
       const from = resolved(asNode(p2.argument), names);
-      const given = from?.type === "ObjectExpression" ? keyState(from, key2, names) : "unresolved";
+      const given = from?.type === "ObjectExpression" ? keyState(from, key2, names, read2) : "unresolved";
       if (given !== "none") state = given;
       continue;
     }
     const k = asNode(p2.key);
     if (k?.type !== "StringLiteral" && p2.computed) state = "unresolved";
-    else if ((k?.type === "StringLiteral" ? k.value : k?.name) === key2) state = p2.type === "ObjectProperty" ? titleState(asNode(p2.value), names) : "unresolved";
+    else if ((k?.type === "StringLiteral" ? k.value : k?.name) === key2) state = p2.type === "ObjectProperty" ? read2(asNode(p2.value), names) : "unresolved";
   }
   return state;
 }
@@ -29381,48 +29402,73 @@ function titleState(node, names) {
       return "unresolved";
   }
 }
-var objectState = (node, names) => {
+var templateText = (node, names) => {
   const n = resolved(node, names);
-  return n?.type === "ObjectExpression" ? keyState(n, "title", names) : "unresolved";
+  const parts = n?.type === "StringLiteral" ? [n.value] : n?.type === "TemplateLiteral" ? asNodes(n.quasis).map((q3) => q3.value.cooked) : void 0;
+  if (parts?.some((t3) => typeof t3 === "string" && said(t3.replaceAll("%s", "")))) return "written";
+  return parts && !asNodes(n.expressions).length ? "empty" : "unresolved";
 };
-function exportedState(node, names) {
+var templateState = (node, names) => {
   const n = resolved(node, names);
-  if (!n || !FUNCTIONS.has(n.type)) return objectState(n, names);
+  if (n?.type === "ObjectExpression") return keyState(n, "template", names, templateText);
+  return n && /^(?:String|Template|Null)Literal$|^Identifier$/.test(n.type) ? "none" : "unresolved";
+};
+var objectState = (node, names, read2) => {
+  const n = resolved(node, names);
+  return n?.type === "ObjectExpression" ? keyState(n, "title", names, read2) : "unresolved";
+};
+function exportedState(node, names, read2) {
+  const n = resolved(node, names);
+  if (!n || !FUNCTIONS.has(n.type)) return objectState(n, names, read2);
   const inside = new Map(names);
   forget(n.params, inside);
   const body = asNode(n.body);
-  if (body?.type !== "BlockStatement") return objectState(body, inside);
+  if (body?.type !== "BlockStatement") return objectState(body, inside, read2);
   const returns = [];
   const nested = [];
   walkAst(body, (x2) => {
     if (x2.type === "ReturnStatement") returns.push(x2);
     else if (FUNCTIONS.has(x2.type)) nested.push(x2);
   });
-  return oneOf(returns.filter((r2) => !nested.some((f2) => f2.start < r2.start && r2.end <= f2.end)).map((r2) => objectState(asNode(r2.argument), inside)));
+  return oneOf(returns.filter((r2) => !nested.some((f2) => f2.start < r2.start && r2.end <= f2.end)).map((r2) => objectState(asNode(r2.argument), inside, read2)));
 }
 var EXPORTED = /* @__PURE__ */ new Set(["metadata", "generateMetadata"]);
 var nameOf = (n) => n?.type === "StringLiteral" ? n.value : n?.name;
-function readTitle(source) {
-  if (!/\bexport\b/.test(source) || !/\b(?:metadata|generateMetadata)\b/.test(source)) return "none";
+var SITE_SHOWN = 120;
+function siteOf(node, source) {
+  const [start, end] = [node.start ?? 0, node.end ?? 0];
+  const snippet2 = source.slice(start, Math.min(end, start + SITE_SHOWN)).replace(/\s+/g, " ").trim();
+  return { line: node.loc?.start.line ?? 1, col: (node.loc?.start.column ?? 0) + 1, start, end, snippet: snippet2 };
+}
+function readMetadata(source) {
+  if (!/\bexport\b/.test(source) || !/\b(?:metadata|generateMetadata)\b/.test(source)) return { title: "none", template: false };
   const ast = parseJsxAst(source);
-  if (!ast) return "unresolved";
+  if (!ast) return { title: "unresolved", template: true };
   const names = namesOf(ast.program);
-  const states = [];
+  const titles = [];
+  const templates = [];
+  let at;
+  const add2 = (stmt, node) => {
+    titles.push(node ? exportedState(node, names, titleState) : "unresolved");
+    templates.push(node ? exportedState(node, names, templateState) : "unresolved");
+    at ??= siteOf(stmt, source);
+  };
   for (const stmt of asNodes(ast.program.body)) {
     if (stmt.type !== "ExportNamedDeclaration" || stmt.exportKind === "type") continue;
     const declared2 = asNode(stmt.declaration);
     const own = declared2?.type === "VariableDeclaration" ? asNodes(declared2.declarations).map((d2) => asNode(d2.id)) : [asNode(declared2?.id)];
-    for (const id of own) if (EXPORTED.has(nameOf(id))) states.push(exportedState(id, names));
-    for (const s2 of asNodes(stmt.specifiers))
-      if (EXPORTED.has(nameOf(asNode(s2.exported)))) states.push(stmt.source ? "unresolved" : exportedState(asNode(s2.local), names));
+    for (const id of own) if (EXPORTED.has(nameOf(id))) add2(stmt, id);
+    for (const s2 of asNodes(stmt.specifiers)) if (EXPORTED.has(nameOf(asNode(s2.exported)))) add2(stmt, stmt.source ? void 0 : asNode(s2.local));
   }
-  return states.length ? oneOf(states) : "none";
+  if (!titles.length) return { title: "none", template: false };
+  return { title: oneOf(titles), template: templates.some((t3) => t3 === "written" || t3 === "unresolved"), ...at ? { at } : {} };
 }
 var last;
-function metadataTitle(source) {
-  if (last?.source !== source) last = { source, state: readTitle(source) };
-  return last.state;
+function exportedMetadata(source) {
+  if (last?.source !== source) last = { source, exported: readMetadata(source) };
+  return last.exported;
 }
+var metadataTitle = (source) => exportedMetadata(source).title;
 var APP_ROUTE_FILE = /(?:^|\/)app\/(?:.+\/)?(?:layout|page)\.(?:tsx|jsx|ts|js)$/;
 var APP_LAYOUT_FILE = /(?:^|\/)app\/(?:.+\/)?layout\.(?:tsx|jsx|ts|js)$/;
 var posix = (file) => file.replace(/\\/g, "/");
@@ -29449,36 +29495,44 @@ function ownTitle(route, routes) {
   const segs = route.split("/");
   const files = [route];
   for (let end = segs.length - 1; end > segs.indexOf("app"); end--) files.push(...ROUTE_SCRIPT_EXTS.map((e) => `${segs.slice(0, end).join("/")}/layout.${e}`));
-  const said4 = files.map((f2) => routes.titleOf(f2)).filter((t3) => t3 !== void 0);
-  const exported = said4.map((t3) => t3.exported).find((t3) => t3 !== "none") ?? "none";
-  if (said4.some((t3) => t3.rendered === "written")) return "written";
-  return exported !== "written" && said4.some((t3) => t3.rendered === "unresolved") ? "unresolved" : exported;
+  const given = files.flatMap((file) => ((t3) => t3 ? [{ file, dir: file.slice(0, file.lastIndexOf("/")), t: t3 }] : [])(routes.titleOf(file)));
+  if (given.some(({ t: t3 }) => t3.rendered === "written")) return { title: "written", file: route };
+  const last2 = given.find(({ t: t3 }) => t3.exported !== "none");
+  let title = last2?.t.exported ?? "none";
+  if (last2 && title === "empty" && given.find((g) => g.dir.length < last2.dir.length && g.t.exported !== "none")?.t.template) title = "unresolved";
+  if (title !== "written" && given.some(({ t: t3 }) => t3.rendered === "unresolved")) title = "unresolved";
+  return { title, file: route, ...last2 ? { by: last2.file } : {} };
 }
 var untitled = (title) => title === "none" || title === "empty";
 var isBeside = (page) => page.split("/").some((s2) => s2.startsWith("@") || /^\(\.{1,3}\)/.test(s2));
 var addressOf = (page) => page.split("/").slice(0, -1).filter((s2) => !s2.startsWith("@") && !/^\([^.)][^)]*\)$/.test(s2)).join("/");
-function routeTitle(route, routes) {
-  const own = ownTitle(route, routes);
-  if (own === "written" || !isAppLayoutFile(route)) return { title: own, file: route };
-  const dir = route.slice(0, route.lastIndexOf("/") + 1);
+function titlesBelow(layout, routes) {
+  const dir = layout.slice(0, layout.lastIndexOf("/") + 1);
   const pages = routes.pages.filter((p2) => p2.startsWith(dir) && !routes.titleOf(p2)?.leaves);
-  if (!pages.length) return { title: "unresolved" };
   const beside = /* @__PURE__ */ new Map();
   for (const p2 of pages) if (isBeside(p2)) beside.set(addressOf(p2), [...beside.get(addressOf(p2)) ?? [], p2]);
-  let open;
-  for (const page of pages.filter((p2) => !isBeside(p2))) {
+  const out = pages.filter((p2) => !isBeside(p2)).map((page) => {
     const given = ownTitle(page, routes);
-    const slots = untitled(given) ? (beside.get(addressOf(page)) ?? []).map((p2) => ownTitle(p2, routes)) : [];
+    const slots = untitled(given.title) ? (beside.get(addressOf(page)) ?? []).map((p2) => ownTitle(p2, routes).title) : [];
     beside.delete(addressOf(page));
-    if (given === "written" || given === "none" && slots.includes("written")) continue;
-    if (untitled(given) && slots.every(untitled)) return { title: given, file: page };
-    open ??= { title: "unresolved", file: page };
+    if (given.title === "none" && slots.includes("written")) return { ...given, title: "written" };
+    return untitled(given.title) && !slots.every(untitled) ? { ...given, title: "unresolved" } : given;
+  });
+  for (const page of [...beside.values()].flat()) {
+    const given = ownTitle(page, routes);
+    out.push(given.title === "written" ? given : { ...given, title: "unresolved" });
   }
-  for (const page of [...beside.values()].flat()) if (ownTitle(page, routes) !== "written") open ??= { title: "unresolved", file: page };
-  return open ?? { title: "written" };
+  return out;
 }
-function openTitleReason(file, answer) {
-  const why = answer.title === "written" ? "writes an empty <title> beside the one of the Next.js metadata, and only the page shows which one is kept" : answer.file ? `has no <title>, and the one ${answer.file} gives through Next.js is not a text the source resolves` : "has no <title>, and no page.* file that could give one is in the audited scope";
+function routeTitle(route, routes) {
+  const own = ownTitle(route, routes);
+  if (!isAppLayoutFile(route)) return own;
+  const below = titlesBelow(route, routes);
+  if (!below.length) return own.title === "written" ? own : { title: "unresolved" };
+  return below.find((t3) => untitled(t3.title)) ?? below.find((t3) => t3.title === "unresolved") ?? { title: "written" };
+}
+function openTitleReason(file, answer, titled = false) {
+  const why = titled ? `takes the title of the page it shows, and the one of ${answer.file} is not a text the source resolves` : answer.title === "written" ? "writes an empty <title> beside the one of the Next.js metadata, and only the page shows which one is kept" : answer.file ? `has no <title>, and the one ${answer.file} gives through Next.js is not a text the source resolves` : "has no <title>, and no page.* file that could give one is in the audited scope";
   return `The <head> rendered by ${file} ${why}. Check the rendered title before deciding conformity.`;
 }
 
@@ -29598,6 +29652,14 @@ function expressionValue(code2) {
   return fixed.trim() ? "something" : fixed === literal[2] ? "nothing" : "unknown";
 }
 var isRendered = (doc) => doc.capture !== void 0 || doc.signals !== void 0;
+var TEMPLATE_CODE = /\{\{[\s\S]*?\}\}|\{%|<%|<\?(?:php|=)|@RenderBody\b/;
+var WRITTEN_BY_CODE = /\{\{|\{%|%\}|<%|<\?/;
+var isOpen = (doc, raw) => !isRendered(doc) && (doc.kind === "html" ? TEMPLATE_CODE.test(raw) : raw.includes("{"));
+function attributeOf(doc, el, name) {
+  const value = attr(el, name);
+  const open = !isRendered(doc) && (bindingOf(el, name) !== void 0 || dynamicSpreadMayProvide(el, [name]) || Object.keys(el.attribs).some((k) => WRITTEN_BY_CODE.test(k)) || value !== void 0 && isOpen(doc, value));
+  return { ...value !== void 0 ? { value } : {}, open };
+}
 function written(doc, raw) {
   if (doc.kind === "html") {
     if (!raw.trim()) return "nothing";
@@ -29687,11 +29749,12 @@ function onlySendsElsewhere(program) {
 }
 var HEAD_COMPONENT = /<(?:[A-Z]\w*)?(?:S(?:eo|EO)|Head|HeadTags|Meta(?:data|Tags)?|(?:Document|Page)Title)[\s/>]/;
 function titleOfRoute(source, file) {
-  let exported = metadataTitle(source);
+  const { title, template, at } = exportedMetadata(source);
+  let exported = title;
   if (exported === "none" && /^\s*export\s*\*\s*from\b/m.test(source)) exported = "unresolved";
   const elsewhere = /\bdocument\.title\s*=(?!=)/.test(source) || HEAD_COMPONENT.test(source);
   const sends2 = SENDS_ELSEWHERE.test(source);
-  const none = { exported, rendered: elsewhere ? "unresolved" : "none", leaves: false };
+  const none = { exported, rendered: elsewhere ? "unresolved" : "none", leaves: false, template, ...at ? { at } : {} };
   if (!sends2 && !/<title\b/.test(source)) return none;
   const ast = parseJsxAst(source);
   if (!ast) return { ...none, rendered: "unresolved" };
@@ -29701,7 +29764,7 @@ function titleOfRoute(source, file) {
     return text2 === "something" && ancestors(t3).some((a2) => a2.tag === "Head") ? "unknown" : text2;
   });
   const rendered = texts2.includes("something") ? "written" : texts2.includes("unknown") ? "unresolved" : none.rendered;
-  return { exported, rendered, leaves: sends2 && onlySendsElsewhere(ast.program) };
+  return { ...none, rendered, leaves: sends2 && onlySendsElsewhere(ast.program) };
 }
 
 // src/rules/rendered.ts
@@ -30241,11 +30304,10 @@ function mayInjectContent(el) {
   return descendants(el).some((d2) => d2.tag === "slot" || d2.tag !== "#fragment" && !isIntrinsic(d2.tag));
 }
 var NATIVE_FOCUSABLE = /* @__PURE__ */ new Set(["button", "select", "textarea", "iframe", "summary"]);
-var DISABLEABLE2 = /* @__PURE__ */ new Set(["button", "input", "select", "textarea"]);
 function isFocusableElement(el) {
   const ti = attr(el, "tabindex");
   if (ti !== void 0 && !ti.includes("{") && ti.trim() !== "" && !Number.isNaN(Number(ti.trim()))) return true;
-  if (DISABLEABLE2.has(el.tag) && hasAttr(el, "disabled")) return false;
+  if (isDisabled(el)) return false;
   if (NATIVE_FOCUSABLE.has(el.tag)) return true;
   if (el.tag === "a" || el.tag === "area") return hasAttr(el, "href");
   if (el.tag === "input") return (attr(el, "type") ?? "text").trim().toLowerCase() !== "hidden";
@@ -30346,12 +30408,15 @@ function visibleLabelText(el, doc) {
 var HINT_CLASS = /(^|\s)(fr-hint-text|hint-text|help-text)(\s|$)/;
 var VISUALLY_HIDDEN_CLASS = /(^|\s)(fr-sr-only|sr-only|visually-hidden|visuallyhidden)(\s|$)/;
 var FIELD_DESCENDANT = /* @__PURE__ */ new Set(["input", "select", "textarea", "button", "datalist", "output", "svg"]);
+var inIconFont = (el) => /material-(icons|symbols)|(^|\s)(fa|fas|far|fab|fa-(solid|regular|light|thin|duotone|brands)|glyphicon|icon)(\s|$)/i.test(attr(el, "class") ?? "");
+var LIGATURE = /^\s*[a-z][a-z0-9_-]*\s*$/;
 function visibleLabelRuns(el, doc, skip = () => false) {
   const out = [];
   const drawn = exposureOf(el, doc).visual !== "no";
-  const walk4 = (n, unsure, muted) => {
+  const walk4 = (n, unsure, muted, icon) => {
     if (n.type === "text") {
-      out.push({ text: n.data, ...unsure ? { unsure } : {}, ...muted ? { muted } : {} });
+      if (icon && LIGATURE.test(n.data)) out.push({ text: n.data, unsure: icon, muted: "unproven" });
+      else out.push({ text: n.data, ...unsure ? { unsure } : {}, ...muted ? { muted } : {} });
       return;
     }
     if (hidesSubtree(n, doc) || NOT_LABEL_TEXT.has(n.tag) || skip(n)) return;
@@ -30361,10 +30426,10 @@ function visibleLabelRuns(el, doc, skip = () => false) {
     const mayHide = silent || seen === "unknown" && (hasBoundAttr(n, "class") || hasBoundAttr(n, "id"));
     const apart = isSetApart(n, doc);
     if (apart) out.push({ text: " " });
-    for (const child of n.children) walk4(child, mayHide ? n : unsure, silent ? seen === "yes" ? "shown" : "unproven" : void 0);
+    for (const child of n.children) walk4(child, mayHide ? n : unsure, silent ? seen === "yes" ? "shown" : "unproven" : void 0, inIconFont(n) ? n : icon);
     if (apart) out.push({ text: " " });
   };
-  for (const child of el.children) walk4(child, void 0, void 0);
+  for (const child of el.children) walk4(child, void 0, void 0, inIconFont(el) ? el : void 0);
   const value = shownValue(el);
   if (value) out.push({ text: ` ${value}` });
   return out;
@@ -30462,6 +30527,12 @@ function accessibleName(el, doc) {
   if (content) return content;
   return (attr(el, "title") ?? attr(el, "xlink:title") ?? "").trim();
 }
+var NAMED_BY_CONTENT = new Set(
+  "button cell checkbox columnheader gridcell heading link menuitem menuitemcheckbox menuitemradio option radio row rowheader switch tab tooltip treeitem".split(
+    " "
+  )
+);
+var nameInRole = (el, doc, role) => ["img", "svg"].includes(el.tag) || NAMED_BY_CONTENT.has(role) ? accessibleName(el, doc) : ariaLabelledbyText(el, doc) || (boundAttr(el, "aria-label") ?? attr(el, "title") ?? "").trim();
 var FIELD_TAGS = /* @__PURE__ */ new Set(["input", "select", "textarea"]);
 var NON_LABELABLE_INPUT = /* @__PURE__ */ new Set(["hidden", "submit", "reset", "button", "image"]);
 function isFormField(el) {
@@ -30797,7 +30868,7 @@ function isInline(el, doc) {
 }
 var NAVIGATION = /* @__PURE__ */ new Set(["navigation", "menu", "menubar", "tablist", "toolbar"]);
 var WORD = /[\p{L}\p{N}]/u;
-var CONTROLS = /* @__PURE__ */ new Set(["button", "select", "input", "textarea"]);
+var CONTROLS2 = /* @__PURE__ */ new Set(["button", "select", "input", "textarea"]);
 var PROSE = /* @__PURE__ */ new Set(["p", "li", "dd", "dt", "td", "th", "blockquote", "figcaption", "caption"]);
 var lines = /* @__PURE__ */ new WeakMap();
 function lineIn(holder, doc, prose) {
@@ -30806,7 +30877,7 @@ function lineIn(holder, doc, prose) {
   const meets = (c, back) => {
     if (c.type === "text") return WORD.test(c.data) && !ghost(holder, doc) ? holder : void 0;
     if (SILENT.has(c.tag) || isDisplayHidden(c, doc)) return void 0;
-    if (isLink(c) || CONTROLS.has(c.tag) || roleOf(c) === "button") return prose ? void 0 : "stop";
+    if (isLink(c) || CONTROLS2.has(c.tag) || roleOf(c) === "button") return prose ? void 0 : "stop";
     if (!isInline(c, doc)) return "stop";
     const inside = lineIn(c, doc, prose);
     return back ? inside.before.at(-1) : inside.after[0];
@@ -30909,10 +30980,10 @@ var COLOUR_ONLY = /^(color|cursor|fill|stroke|caretColor|textDecorationColor|tra
 var REMOVED_OUTLINE = (d2) => d2.outlineStyle === "none" || /^(none|0(px)?)\b/.test(d2.outline ?? "");
 function stateCue(el, doc, state) {
   const digest2 = doc.signals?.css;
-  const all2 = styleRules(doc);
-  if (!digest2 || !all2) return { cue: "unknown", rules: [] };
+  const all3 = styleRules(doc);
+  if (!digest2 || !all3) return { cue: "unknown", rules: [] };
   const asks = (r2) => state === "hover" ? r2.states.has("hover") : r2.states.has("focus") || r2.states.has("focus-visible");
-  const mine = all2.filter((r2) => asks(r2) && r2.matches(el) !== false);
+  const mine = all3.filter((r2) => asks(r2) && r2.matches(el) !== false);
   const changes = (r2) => Object.entries(r2.decls).filter(([k]) => !COLOUR_ONLY.test(k));
   const rules = mine.slice(0, 3).map(
     (r2) => `${r2.selector.slice(0, 60)} { ${Object.entries(r2.decls).slice(0, 4).map(([k, v2]) => `${k}: ${v2.slice(0, 40)}`).join("; ")} }`
@@ -30920,7 +30991,7 @@ function stateCue(el, doc, state) {
   if (mine.some((r2) => changes(r2).some(([, v2]) => !NOTHING.test(v2)))) return { cue: "yes", rules };
   if (mine.some((r2) => changes(r2).some(([, v2]) => v2 === ""))) return { cue: "unknown", rules };
   if (state === "focus") {
-    const removed = all2.find((r2) => (!r2.states.size || asks(r2)) && !r2.pseudo && REMOVED_OUTLINE(r2.decls) && r2.matches(el) !== false);
+    const removed = all3.find((r2) => (!r2.states.size || asks(r2)) && !r2.pseudo && REMOVED_OUTLINE(r2.decls) && r2.matches(el) !== false);
     if (!removed)
       return digest2.unreadable > 0 ? { cue: "unknown", rules } : { cue: "yes", rules: [...rules, "the browser's own focus ring, which no rule removes"] };
     if (removed.matches(el) === void 0) return { cue: "unknown", rules };
@@ -31206,13 +31277,12 @@ function styleAt(doc, i) {
   return doc.signals?.styles?.get(i);
 }
 var WORD2 = /[\p{L}\p{N}]/u;
-var DISABLEABLE3 = /* @__PURE__ */ new Set(["button", "input", "select", "textarea", "option", "optgroup", "fieldset"]);
+var CONTROL = /* @__PURE__ */ new Set(["button", "input", "select", "textarea"]);
 function inactive(el) {
-  for (let n = el; n; n = n.parent) {
-    if (attr(n, "aria-disabled") === "true") return true;
-    if (DISABLEABLE3.has(n.tag) && attr(n, "disabled") !== void 0) return true;
-  }
-  return false;
+  const chain = [el, ...ancestors(el)];
+  if (chain.some((n) => attr(n, "aria-disabled") === "true") || disabledBy(el)) return true;
+  const legend = chain.find((n) => n.tag === "legend");
+  return legend?.parent != null && disabledBy(legend.parent) !== void 0 && !descendants(legend).some((n) => CONTROL.has(n.tag));
 }
 var CLEAR = { r: 0, g: 0, b: 0, a: 0 };
 var OPAQUE = 0.999;
@@ -31489,11 +31559,10 @@ function typeOf2(css) {
   const fontWeight = Number.isFinite(declared2) ? declared2 : css.fontWeight === "bold" ? 700 : 400;
   return { ...Number.isFinite(px2) ? { fontSize: px2 } : {}, fontWeight, bold: fontWeight >= 700 };
 }
-var ICON_FONT = /material-(icons|symbols)|(^|\s)(fa|fas|far|fab|glyphicon|icon)(\s|$)/i;
 var LOGO = /(^|[\s_-])logo(type)?([\s_-]|$)/i;
 function textDoubt(sheet, el, text2, css, ratio, size2) {
   const chain = [el, ...ancestors(el)];
-  if (chain.some((n) => attr(n, "aria-hidden") === "true") || !WORD2.test(text2) || ICON_FONT.test(attr(el, "class") ?? "")) return "decorative";
+  if (chain.some((n) => attr(n, "aria-hidden") === "true") || !WORD2.test(text2) || inIconFont(el)) return "decorative";
   if (chain.some((n) => LOGO.test(`${attr(n, "class") ?? ""} ${attr(n, "id") ?? ""}`))) return "logo";
   if (sheet.mechanism) return "mechanism";
   if (ratio < 1.01) return "same-colour";
@@ -31505,7 +31574,7 @@ function labelsInactive(doc, el) {
   const label = [el, ...ancestors(el)].find((n) => n.tag === "label");
   if (!label) return false;
   const id = attr(label, "for");
-  const control = id ? doc.byId.get(id) : descendants(label).find((d2) => DISABLEABLE3.has(d2.tag));
+  const control = id ? doc.byId.get(id) : descendants(label).find((d2) => CONTROL.has(d2.tag));
   return control !== void 0 && inactive(control);
 }
 var BUTTON_TYPES = /* @__PURE__ */ new Set(["button", "submit", "reset"]);
@@ -39468,13 +39537,13 @@ function renderedProvesOn(sc, cov) {
   return rules.every((ruleId) => cov.rules?.includes(ruleId) === true);
 }
 function unionCoverage(audit) {
-  const all2 = Object.values(audit.scope.pageCoverage ?? {});
-  if (!all2.length) return void 0;
+  const all3 = Object.values(audit.scope.pageCoverage ?? {});
+  if (!all3.length) return void 0;
   return {
-    dom: all2.some((c) => c.dom === true),
-    axe: all2.some((c) => c.axe === true),
-    rules: [...new Set(all2.flatMap((c) => c.rules ?? []))].sort(),
-    scs: [...new Set(all2.flatMap((c) => c.scs ?? []))].sort()
+    dom: all3.some((c) => c.dom === true),
+    axe: all3.some((c) => c.axe === true),
+    rules: [...new Set(all3.flatMap((c) => c.rules ?? []))].sort(),
+    scs: [...new Set(all3.flatMap((c) => c.scs ?? []))].sort()
   };
 }
 var openOf = (entries) => {
@@ -39971,11 +40040,27 @@ function placeOf(el) {
   }
   return steps.join(">");
 }
-var places = /* @__PURE__ */ new WeakMap();
-function elementAt(doc, place2) {
-  let map = places.get(doc);
-  if (!map) places.set(doc, map = new Map(doc.elements.map((e) => [placeOf(e), e])));
-  return map.get(place2);
+var indexes = /* @__PURE__ */ new WeakMap();
+function indexesOf(doc) {
+  const known = indexes.get(doc);
+  if (known) return known;
+  const ids2 = /* @__PURE__ */ new Map();
+  const places = /* @__PURE__ */ new Map();
+  for (const e of doc.elements) {
+    const id = attr(e, "id");
+    if (id) ids2.set(id, ids2.has(id) ? null : e);
+    const place2 = placeOf(e);
+    places.set(place2, places.has(place2) ? null : e);
+  }
+  const built = { ids: ids2, places };
+  indexes.set(doc, built);
+  return built;
+}
+function twinIn(other, doc, el) {
+  const id = attr(el, "id") || void 0;
+  const named4 = id && indexesOf(doc).ids.get(id) === el ? indexesOf(other).ids.get(id) : void 0;
+  const twin = named4 ?? indexesOf(other).places.get(placeOf(el));
+  return twin && twin.tag === el.tag && (attr(twin, "id") || void 0) === id ? twin : void 0;
 }
 var RANK = ["colour-only", "text", "unsettled", "cue", "same"];
 var list = (items) => `${items.slice(0, 4).join("; ")}${items.length > 4 ? "; \u2026" : ""}`;
@@ -40022,11 +40107,10 @@ function stateMeasure(docs, doc, el, marks) {
     said4.push(sentence(worst, "it", `its ${others.length > 1 ? `${others.length} peers` : "peer"} in another state`, gap));
   }
   const address2 = pageAddressOf(doc);
-  const place2 = placeOf(el);
   for (const other of docs) {
     if (other === doc || pageAddressOf(other) !== address2 || !other.signals?.styles) continue;
-    const twin = elementAt(other, place2);
-    if (!twin || twin.tag !== el.tag || marks(twin) === mine || !shown(other, twin)) continue;
+    const twin = twinIn(other, doc, el);
+    if (!twin || marks(twin) === mine || !shown(other, twin)) continue;
     const d2 = compare({ doc, el }, { doc: other, el: twin }, 0);
     outcomes.push(outcomeOf(d2));
     said4.push(sentence(d2, "this same element", `itself in the state "${other.capture?.page ?? other.file}"`, gap));
@@ -40159,8 +40243,8 @@ var CONTENT = /* @__PURE__ */ new Set(["img", "svg", "picture", "video", "audio"
 var AMOUNT = /(?:€|\$|£|\beur\b)\s*\d[\d\s.,]*|\d[\d\s.,]*(?:€|\$|£|eur\b|%)/gi;
 var AROUND_A_PRICE = new RegExp("(?<!\\p{L})(?:\xE0 partir de|d\xE8s|from|par|per|an|mois|jour|personne|month|year|day|person|ttc|ht|seulement|only|au lieu de)(?!\\p{L})", "giu");
 function isFigure(s2) {
-  const rest = s2.replace(AMOUNT, " ");
-  return !new RegExp("\\p{L}{2}", "u").test(rest === s2 ? s2 : rest.replace(AROUND_A_PRICE, " "));
+  const rest2 = s2.replace(AMOUNT, " ");
+  return !new RegExp("\\p{L}{2}", "u").test(rest2 === s2 ? s2 : rest2.replace(AROUND_A_PRICE, " "));
 }
 var isQuoted = (s2) => /^[«"“].*[»"”]$/.test(s2);
 var isSentence = (s2) => /[.;,…]$/.test(s2);
@@ -40936,8 +41020,8 @@ function landmarkRole(doc, el) {
       return void 0;
   }
 }
-var CONTROLS2 = /* @__PURE__ */ new Set(["a", "button", "input", "select", "textarea"]);
-var controlsIn = (el) => descendants(el).filter((d2) => CONTROLS2.has(d2.tag)).length;
+var CONTROLS3 = /* @__PURE__ */ new Set(["a", "button", "input", "select", "textarea"]);
+var controlsIn = (el) => descendants(el).filter((d2) => CONTROLS3.has(d2.tag)).length;
 function wraps(outer, inner) {
   return ancestors(inner).includes(outer) && visibleText(outer) === visibleText(inner) && controlsIn(outer) === controlsIn(inner);
 }
@@ -40945,10 +41029,10 @@ function shownMainTags(doc, shown3 = shownIn(doc)) {
   return elementsByTag(doc, "main").map((el) => ({ el, shown: shown3(el) })).filter((m3) => m3.shown !== "no");
 }
 function landmarkZones(doc, role, shown3 = shownIn(doc)) {
-  const all2 = doc.elements.filter((e) => landmarkRole(doc, e) === role && shown3(e) !== "no");
-  const wrappersOf = new Map(all2.map((el) => [el, all2.filter((outer) => outer !== el && wraps(outer, el))]));
+  const all3 = doc.elements.filter((e) => landmarkRole(doc, e) === role && shown3(e) !== "no");
+  const wrappersOf = new Map(all3.map((el) => [el, all3.filter((outer) => outer !== el && wraps(outer, el))]));
   const wrappers = new Set([...wrappersOf.values()].flat());
-  return all2.filter((el) => !wrappers.has(el)).map((el) => ({ el, wrappers: wrappersOf.get(el) }));
+  return all3.filter((el) => !wrappers.has(el)).map((el) => ({ el, wrappers: wrappersOf.get(el) }));
 }
 function redundantLandmarks(doc) {
   const shown3 = shownIn(doc);
@@ -40975,7 +41059,7 @@ function searchZoneOf(field) {
   return named4.at(-1) ?? form ?? field.parent ?? field;
 }
 var isButton2 = (e) => e.tag === "button" || e.tag === "summary" || attr(e, "role") === "button" || e.tag === "input" && ["button", "submit", "image", "reset"].includes((attr(e, "type") ?? "").toLowerCase());
-var isStop = (e) => isButton2(e) || e.tag === "a" && hasAttr(e, "href") || CONTROLS2.has(e.tag) && e.tag !== "a" && attr(e, "type") !== "hidden";
+var isStop = (e) => isButton2(e) || e.tag === "a" && hasAttr(e, "href") || CONTROLS3.has(e.tag) && e.tag !== "a" && attr(e, "type") !== "hidden";
 var isHeading2 = (e) => /^h[1-6]$/.test(e.tag) ? !attr(e, "role") || attr(e, "role") === "heading" : attr(e, "role") === "heading";
 function sends(button) {
   const type = (attr(button, "type") ?? "").toLowerCase();
@@ -41076,7 +41160,7 @@ var changedSomething = (o) => isAnotherPage(o) || o.opened !== void 0 || !!o.mov
 var NO_VALUE = /* @__PURE__ */ new Set(["hidden", "submit", "button", "reset", "image"]);
 function valueFields(elements) {
   return elements.filter((e) => {
-    if (attr(e, "disabled") !== void 0 || attr(e, "aria-disabled") === "true") return false;
+    if (attr(e, "disabled") !== void 0 || isDisabled(e) || attr(e, "aria-disabled") === "true") return false;
     if (e.tag === "input") return !NO_VALUE.has((attr(e, "type") ?? "").toLowerCase());
     if (e.tag === "select" || e.tag === "textarea") return true;
     const role = attr(e, "role")?.trim().split(/\s+/)[0] ?? "";
@@ -41639,7 +41723,7 @@ function exposes(m3, kind) {
   return r2.tag === "output" && kind !== "error" || r2.tag === "progress" && kind === "progress" ? "implicit" : "no";
 }
 var isSilent = (m3) => !m3.region || !!m3.region.hidden || m3.region.live === "off";
-var isUnannounced = (m3, all2 = []) => isSilent(m3) && !m3.focused && !m3.error && messageKind(m3) !== void 0 && !all2.some((x2) => !isSilent(x2) && (x2.text.includes(m3.text) || m3.text.includes(x2.text)));
+var isUnannounced = (m3, all3 = []) => isSilent(m3) && !m3.focused && !m3.error && messageKind(m3) !== void 0 && !all3.some((x2) => !isSilent(x2) && (x2.text.includes(m3.text) || m3.text.includes(x2.text)));
 var messageTests = (m3) => {
   const kind = messageKind(m3);
   return kind ? [KIND_TEST[kind]] : [];
@@ -41753,7 +41837,7 @@ var unique = (xs) => [...new Set(xs)];
 function scenariosOf(observed2) {
   return unique(observed2.map((o) => o.selector)).map((selector) => {
     const own = observed2.filter((o) => o.selector === selector);
-    const all2 = own.flatMap((o) => o.fields);
+    const all3 = own.flatMap((o) => o.fields);
     const bad = own.flatMap((o) => o.fields.filter((f2) => refused(o, f2)));
     const names = (fs) => unique(fs.map((f2) => f2.name));
     const empty2 = names([...bad.filter((f2) => f2.empty), ...own.flatMap((o) => o.fields.filter((f2) => leftEmpty(o, f2)))]);
@@ -41764,11 +41848,11 @@ function scenariosOf(observed2) {
     const left = {
       empty: lacks(
         empty2,
-        all2.filter((f2) => f2.required)
+        all3.filter((f2) => f2.required)
       ),
       format: lacks(
         format,
-        all2.filter((f2) => f2.format)
+        all3.filter((f2) => f2.format)
       )
     };
     return {
@@ -41869,6 +41953,8 @@ var VOLATILE = [
 ];
 var stable = (s2) => VOLATILE.reduce((acc, [re2, to]) => acc.replace(re2, to), s2);
 var digest = (text2) => `t${createHash3("sha256").update(stable(text2.replace(/\s+/g, " ").trim())).digest("hex").slice(0, 16)}`;
+var told2 = (facts) => Object.entries(facts).filter(([, v2]) => v2 !== void 0 && v2 !== false && v2 !== "").map(([k, v2]) => v2 === true ? `|${k}` : `|${k}=${v2}`).join("");
+var rest = (text2, shown3) => text2.length > shown3 ? digest(text2) : void 0;
 function contrastEvidence(docs, subject) {
   return docs.flatMap((d2) => {
     const seen = /* @__PURE__ */ new Set();
@@ -42069,10 +42155,25 @@ function textRuns(doc) {
   return out;
 }
 function nearestHeading(doc, el) {
-  const shown3 = isCapture(doc) && !isDisplayHidden(el, doc);
-  const headings2 = elementsByTag(doc, "h1", "h2", "h3", "h4", "h5", "h6").filter((x2) => x2.start < el.start && !(shown3 && isDisplayHidden(x2, doc)));
-  const last2 = headings2[headings2.length - 1];
+  const { all: all3, shown: shown3 } = headingsOf(doc);
+  const headings2 = isCapture(doc) && !isDisplayHidden(el, doc) ? shown3 : all3;
+  let [lo, hi] = [0, headings2.length];
+  while (lo < hi) {
+    const mid = lo + hi >> 1;
+    if (headings2[mid].start < el.start) lo = mid + 1;
+    else hi = mid;
+  }
+  const last2 = headings2[lo - 1];
   return last2 ? t(doc, last2, 80) : void 0;
+}
+var headingIndex = /* @__PURE__ */ new WeakMap();
+function headingsOf(doc) {
+  const known = headingIndex.get(doc);
+  if (known && known.signals === doc.signals) return known;
+  const all3 = elementsByTag(doc, "h1", "h2", "h3", "h4", "h5", "h6").sort((a2, b) => a2.start - b.start);
+  const read2 = { signals: doc.signals, all: all3, shown: all3.filter((x2) => !isDisplayHidden(x2, doc)) };
+  headingIndex.set(doc, read2);
+  return read2;
 }
 function lineOf2(doc, re2) {
   const m3 = re2.exec(doc.source);
@@ -42285,11 +42386,12 @@ function embeddedMediaKind(el) {
   if (/^image\//.test(type) || /\.(?:svg|png|jpe?g|webp|avif)(?:[?#]|$)/i.test(resource)) return "non-temporal";
   return "unknown";
 }
-function labelFor(doc, el) {
-  if (doc.kind === "html") return labelElementText(el, doc).slice(0, 40);
+function labelFor(doc, el, max = 40) {
+  if (doc.kind === "html") return labelElementText(el, doc).slice(0, max);
   const [label] = labelsOf(el, doc);
-  return label ? t(doc, label, 40) : "";
+  return label ? t(doc, label, max) : "";
 }
+var fieldName = (d2, e) => labelFor(d2, e, Infinity) || collapsed(accessibleName(e, d2)) || (attr(e, "placeholder") ?? "").trim();
 function labelEvidence(doc, el) {
   const name = browserNameOf(el, doc);
   const failure = isFormField(el) ? labelFailure(el, doc) : void 0;
@@ -42329,12 +42431,33 @@ function buttonAnchor(d2, e) {
   );
 }
 function labelledByText(doc, el) {
-  const ids2 = (attr(el, "aria-labelledby") ?? "").trim();
+  return referredText(doc, el, "aria-labelledby", 60)?.slice(0, 80);
+}
+function referredText(doc, el, relation2, max = Infinity) {
+  const ids2 = (attr(el, relation2) ?? "").trim();
   if (ids2 === "" || ids2.startsWith("{")) return void 0;
   const parts = ids2.split(/\s+/).map((id) => doc.byId.get(id));
   if (parts.some((p2) => p2 === void 0)) return void 0;
-  return parts.map((p2) => rt(doc, p2, 60)).join(" ").slice(0, 80);
+  return parts.map((p2) => rt(doc, p2, max)).join(" ");
 }
+function optionsOf(doc, select) {
+  const runs3 = [];
+  const walk4 = (el, group) => {
+    for (const c of el.children) {
+      if (c.type !== "element") continue;
+      if (c.tag === "optgroup") {
+        runs3.push({ group: attr(c, "label") ?? "no label", options: [] });
+        walk4(c, attr(c, "label") ?? "no label");
+      } else if (c.tag === "option") {
+        if (!runs3.length || runs3.at(-1).group !== group) runs3.push({ ...group !== void 0 ? { group } : {}, options: [] });
+        runs3.at(-1).options.push(attr(c, "label") ?? t(doc, c, Infinity));
+      } else walk4(c, group);
+    }
+  };
+  walk4(select);
+  return runs3.map((r2) => `${r2.group !== void 0 ? `[${r2.group}] ` : ""}${r2.options.join(", ")}`).join("; ");
+}
+var mediaSource = (el) => attr(el, "src") ?? attr(el, "data") ?? descendants(el).reduce((first, c) => c.tag === "source" && !(first && first.start < c.start) ? c : first, void 0)?.attribs.src;
 function labelElementTokens(doc, el) {
   return speakingLabelsOf(el, doc).length ? ["label"] : [];
 }
@@ -42527,7 +42650,7 @@ function replayedDialogs(docs) {
     }
   return [...runs3.values()].map(({ doc, seen }) => {
     const steps = [...seen].sort((a2, b) => a2.step - b.step);
-    const told2 = steps.map((o) => {
+    const told3 = steps.map((o) => {
       const by = `${o.step}. "${o.by}"${o.pointer ? " (with the POINTER: the keyboard never reached it)" : ""}`;
       if (o.event === "open") return `${by}: still open, focus on ${o.focus}`;
       if (o.event === "closed")
@@ -42538,7 +42661,7 @@ function replayedDialogs(docs) {
     const last2 = steps.at(-1);
     const kind = { native: "modal, showModal()", aria: 'modal, aria-modal="true"', no: "not declared modal" }[last2.modal];
     const missing = steps.some((o) => o.event === "closed") ? "" : " | no captured step closes it: closing with the keyboard and the return of the focus are NOT measured";
-    const note = `page="${pageOfDoc(doc.file) ?? ""}" ${last2.name} (${kind}), journey "${last2.journey}" | ${told2.join(" | ")}${missing} | no RGAA test asks for Escape: another close control the keyboard reaches is enough, and focus held in an open modal dialog is not a trap`;
+    const note = `page="${pageOfDoc(doc.file) ?? ""}" ${last2.name} (${kind}), journey "${last2.journey}" | ${told3.join(" | ")}${missing} | no RGAA test asks for Escape: another close control the keyboard reaches is enough, and focus held in an open modal dialog is not a trap`;
     const el = doc.elements.find((e) => isNamed(e, last2.selector));
     const cls2 = `dialogrun|${last2.journey}|${last2.selector}|${steps.map((o) => `${o.event}${o.kept ?? ""}${o.tab?.left?.to ?? ""}`).join(",")}`;
     return el ? h(doc, el, note, cls2) : hAt(doc, 1, last2.selector, note, cls2);
@@ -42555,10 +42678,10 @@ function replayedContexts(docs) {
     if (!seen.some((o) => isOperated(o) || changedSomething(o))) return [];
     const steps = [...seen].sort((a2, b) => a2.step - b.step);
     const last2 = steps.at(-1);
-    const told2 = steps.map((o) => `${o.step}. ${o.action === "activation" || o.action === "focus" ? o.action : `${o.action}, "${o.by}"`}: ${outcome(o)}`);
+    const told3 = steps.map((o) => `${o.step}. ${o.action === "activation" || o.action === "focus" ? o.action : `${o.action}, "${o.by}"`}: ${outcome(o)}`);
     const warning = steps.find((o) => o.warning)?.warning;
     const asked2 = steps.every((o) => o.action === "activation") ? "" : warning ? ` | text near it: "${warning}"` : " | no text near it announces a change";
-    const note = `page="${pageOfDoc(doc.file) ?? ""}" ${last2.name}, journey "${last2.journey}" | ${told2.join(" | ")}${asked2}`;
+    const note = `page="${pageOfDoc(doc.file) ?? ""}" ${last2.name}, journey "${last2.journey}" | ${told3.join(" | ")}${asked2}`;
     const cls2 = `contextrun|${last2.journey}|${last2.selector}|${steps.map((o) => `${o.action}${imposedChange(o) ?? changedSomething(o)}`).join(",")}`;
     const el = doc.elements.find((e) => isNamed(e, last2.selector));
     return [el ? h(doc, el, note, cls2) : hAt(doc, 1, last2.selector, note, cls2)];
@@ -42822,7 +42945,8 @@ function imagesOf(d2) {
       `<${e.tag}${e.tag === "input" ? ' type="image"' : ""}>${altState(e)}${attributes}${svgFacts}${source} \u2014 role=${role}${inside}${context}${displayed}${leads2.length ? ` \u2014 LEAD: ${leads2.join("; ")}` : ""}`,
       // The same logo on 38 pages is one decision. What makes the same file another decision is
       // its alternative and how it is exposed, a caption, the control it names, or a lead.
-      `image|${e.tag}|${attr(e, "alt") ?? "\u2205"}|${attributes}|${alternative}|${attr(e, "src") ?? drawing}|${functional ? "functional" : control ? "named" : ""}|${caption}|${leads2.join("|")}`
+      `image|${e.tag}|${attr(e, "alt") ?? "\u2205"}|${attributes}|${alternative}|${attr(e, "src") ?? drawing}|${functional ? "functional" : control ? "named" : ""}|${caption}|${leads2.join("|")}${// The name it gives is the question of the criterion its control belongs to.
+      told2({ by: functional && control && controlOwner(control, d2) !== "link" ? controlOwner(control, d2) : void 0 })}`
     );
   });
 }
@@ -43102,16 +43226,16 @@ function selectorChains(selector) {
   return out;
 }
 function matchesChain(e, chain) {
-  const [own, ...rest] = chain;
+  const [own, ...rest2] = chain;
   if (!own) return false;
   const classes = (attr(e, "class") ?? "").split(/\s+/);
   const compound = subjectCompounds(own.compound)?.[0];
   if (compound && !((!compound.tag || compound.tag === e.tag) && compound.ids.every((i) => attr(e, "id") === i) && compound.classes.every((k) => classes.includes(k)) && compound.attrs.every((a2) => attr(e, a2) !== void 0)))
     return false;
-  if (!rest.length) return true;
+  if (!rest2.length) return true;
   const before = (e.parent?.children ?? []).filter((c) => c.type === "element" && c.start < e.start);
   const next = own.combinator === ">" ? ancestors(e).slice(0, 1) : own.combinator === "+" ? before.slice(-1) : own.combinator === "~" ? before : ancestors(e);
-  return next.some((x2) => matchesChain(x2, rest));
+  return next.some((x2) => matchesChain(x2, rest2));
 }
 var REVEALS = (decls) => !!decls.display && decls.display !== "none" || decls.visibility === "visible";
 var KEYBOARD_STATE = /:(?:focus|checked|target)|\[(?:open|aria-expanded)/;
@@ -43209,8 +43333,8 @@ function headingOutlineOf(d2) {
   const body = elementsByTag(d2, "body")[0];
   if (body && (line2.length !== 1 || mismatches || d2.signals?.truncated)) {
     line2.sort((a2, b) => a2.at - b.at);
-    const rest = line2.length - OUTLINE_SHOWN;
-    const order2 = line2.length ? `: ${line2.slice(0, OUTLINE_SHOWN).map((x2) => x2.text).join(" > ")}${rest > 0 ? ` > \u2026 ${rest} more, listed on their own` : ""}` : "";
+    const rest2 = line2.length - OUTLINE_SHOWN;
+    const order2 = line2.length ? `: ${line2.slice(0, OUTLINE_SHOWN).map((x2) => x2.text).join(" > ")}${rest2 > 0 ? ` > \u2026 ${rest2} more, listed on their own` : ""}` : "";
     const tree = exposed ? mismatches ? `; accessibility tree: differs on ${plural(mismatches, "exposed heading")}` : "; accessibility tree: same levels" : "";
     const looked = !visualTitles2 ? "; visual titles: NOT looked for (no computed styles)" : `; visual titles: ${visualTitles2.length}${d2.signals?.truncated ? " (styles CAPPED: the end of the page was not measured)" : ""}`;
     const note = `outline, ${plural(headings2.length, "heading")}${order2}${tree}${looked}`;
@@ -43259,6 +43383,10 @@ function linksTo(d2, href) {
   }
   return known.get(href) ?? [];
 }
+var VISUALLY_HIDDEN = /(?:^|[-_ ])(sr-only|visually-hidden|screen-reader|fr-sr-only)(?:[-_ ]|$)/i;
+var ARIA_TOKENS = new Set(
+  "hidden expanded pressed selected checked current disabled haspopup invalid live atomic modal multiselectable orientation readonly required sort roledescription".split(" ").map((a2) => `aria-${a2}`)
+);
 var SUBJECTS = {
   // Every image-like element, the alternative it carries and the context it is judged in (#248).
   images: (docs) => docs.flatMap(imagesOf),
@@ -43287,7 +43415,13 @@ var SUBJECTS = {
         // Every attribute test 6.1.5 compares with the visible text is in it, whole: two links that
         // differ by their title alone are two questions. An aria-labelledby is there by its text
         // (the name), since its ids change from a page to the next.
-        `link|${t(d2, e, Infinity)}|${name === t(d2, e, Infinity) ? "" : name}|${["aria-label", "title", "xlink:title"].map((a2) => attr(e, a2) ?? "").join("|")}|${href}|${context}`
+        `link|${t(d2, e, Infinity)}|${name === t(d2, e, Infinity) ? "" : name}|${["aria-label", "title", "xlink:title"].map((a2) => attr(e, a2) ?? "").join("|")}|${href}|${context}${told2(
+          {
+            // The kind of link is the test that judges it (6.1.1 to 6.1.4), and the role its criterion.
+            kind: kind === "text" ? void 0 : kind,
+            role: owner === "link" ? void 0 : `${owner} ${roleOf4(e)}`
+          }
+        )}`
       );
     })
   ),
@@ -43312,7 +43446,8 @@ var SUBJECTS = {
       const st = parseInlineStyle(attr(e, "style") ?? "");
       const fg = st.get("color") ?? "?";
       const bg = st.get("background-color") ?? st.get("background") ?? "?";
-      return h(d2, e, `color=${fg} background=${bg}`, `colour|${fg}|${bg}`);
+      const type = ["font-size", "font-weight", "font"].flatMap((p2) => st.get(p2) ? [` ${p2}=${st.get(p2)}`] : []).join("");
+      return h(d2, e, `color=${fg} background=${bg}${type}`, `colour|${fg}|${bg}${type}`);
     })
   ),
   // Headings, labels, legends and captions — the text judged for descriptiveness.
@@ -43329,16 +43464,26 @@ var SUBJECTS = {
       const native = CONTROL_TAGS.includes(e.tag) || FIELD_TAGS2.has(e.tag);
       const labelledBy = labelledByText(d2, e);
       const { note, finding } = labelEvidence(d2, e);
+      const required = attr(e, "required") !== void 0 || attr(e, "aria-required") === "true";
+      const help = referredText(d2, e, "aria-describedby");
+      const options = e.tag === "select" ? optionsOf(d2, e) : "";
       return h(
         d2,
         e,
-        `<${e.tag}${attr(e, "type") ? ` type="${attr(e, "type")}"` : ""}${native ? "" : ` role="${roleOf4(e)}"`}> label="${labelFor(d2, e)}" placeholder="${attr(e, "placeholder") ?? ""}" aria-label="${attr(e, "aria-label") ?? ""}" aria-labelledby="${attr(e, "aria-labelledby") ?? ""}"${labelledBy !== void 0 ? ` labelledby-text="${labelledBy}"` : ""} title="${attr(e, "title") ?? ""}" required=${attr(e, "required") !== void 0 || attr(e, "aria-required") === "true"} describedby="${attr(e, "aria-describedby") ?? ""}"${note}`,
+        `<${e.tag}${attr(e, "type") ? ` type="${attr(e, "type")}"` : ""}${native ? "" : ` role="${roleOf4(e)}"`}> label="${labelFor(d2, e)}" placeholder="${attr(e, "placeholder") ?? ""}" aria-label="${attr(e, "aria-label") ?? ""}" aria-labelledby="${attr(e, "aria-labelledby") ?? ""}"${labelledBy !== void 0 ? ` labelledby-text="${labelledBy}"` : ""} title="${attr(e, "title") ?? ""}" required=${required} describedby="${attr(e, "aria-describedby") ?? ""}"${help ? ` describedby-text="${help.slice(0, 80)}"` : ""}${options ? ` options: ${options.slice(0, 160)}${options.length > 160 ? "\u2026" : ""}` : ""}${note}`,
         // EVERY naming mechanism is part of the identity (#130). The class used to be the
         // `<label>` text and the `name` only, so on a step whose fields are named by
         // `aria-labelledby` — no <label>, no name — every field collapsed into one class with
         // a step-1 `aria-label` field and travelled as its `alsoAt`: the labels 11.2/11.4/11.5
         // are ruled on were never shown.
-        `control|${e.tag}|${attr(e, "type") ?? roleOf4(e)}|${labelFor(d2, e)}|${attr(e, "name") ?? ""}|${attr(e, "aria-label") ?? ""}|${labelledBy ?? attr(e, "aria-labelledby") ?? ""}|${attr(e, "title") ?? ""}|${attr(e, "placeholder") ?? ""}${finding ? `|${finding}` : ""}`,
+        `control|${e.tag}|${attr(e, "type") ?? roleOf4(e)}|${labelFor(d2, e)}|${attr(e, "name") ?? ""}|${attr(e, "aria-label") ?? ""}|${labelledBy ?? attr(e, "aria-labelledby") ?? ""}|${attr(e, "title") ?? ""}|${attr(e, "placeholder") ?? ""}${finding ? `|${finding}` : ""}${told2(
+          {
+            required,
+            label: rest(labelFor(d2, e, Infinity), 40),
+            help: help && digest(help),
+            options: options && digest(options)
+          }
+        )}`,
         labelElementTokens(d2, e)
       );
     })
@@ -43352,28 +43497,31 @@ var SUBJECTS = {
   scriptButtons: (docs) => docs.flatMap((d2) => d2.elements.filter((e) => isButton(e) && !isFormButton(e, d2)).map((e) => buttonAnchor(d2, e))),
   // The `autocomplete` token a field carries — the subject of "identify input purpose".
   autocomplete: (docs) => docs.flatMap(
-    (d2) => elementsByTag(d2, ...CONTROL_TAGS).map(
-      (e) => h(
+    (d2) => elementsByTag(d2, ...CONTROL_TAGS).map((e) => {
+      const label = fieldName(d2, e);
+      return h(
         d2,
         e,
-        `<${e.tag} type="${attr(e, "type") ?? ""}" name="${attr(e, "name") ?? ""}"> autocomplete="${attr(e, "autocomplete") ?? ""}" \u2014 does this field collect data ABOUT THE USER?`,
-        `autocomplete|${attr(e, "type") ?? ""}|${attr(e, "name") ?? ""}|${attr(e, "autocomplete") ?? ""}`
-      )
-    )
+        `<${e.tag} type="${attr(e, "type") ?? ""}" name="${attr(e, "name") ?? ""}"> label="${label.slice(0, 60)}" autocomplete="${attr(e, "autocomplete") ?? ""}" \u2014 does this field collect data ABOUT THE USER?`,
+        `autocomplete|${attr(e, "type") ?? ""}|${attr(e, "name") ?? ""}|${attr(e, "autocomplete") ?? ""}${told2({ label })}`
+      );
+    })
   ),
   // What the forms said once they refused an entry, and how the help is worded.
   formErrors: (docs) => replayedErrors(docs, describeField, true),
   errorHelp: (docs) => replayedErrors(docs, describeHelp, true),
   // Error messaging and its association with the offending field.
   errors: (docs) => docs.flatMap((d2) => [
-    ...d2.elements.filter((e) => attr(e, "aria-invalid") !== void 0 || attr(e, "aria-errormessage") !== void 0).map(
-      (e) => h(
+    ...d2.elements.filter((e) => attr(e, "aria-invalid") !== void 0 || attr(e, "aria-errormessage") !== void 0).map((e) => {
+      const name = fieldName(d2, e);
+      const text2 = ["aria-errormessage", "aria-describedby"].flatMap((a2) => referredText(d2, e, a2) || []).join(" ");
+      return h(
         d2,
         e,
-        `aria-invalid="${attr(e, "aria-invalid") ?? ""}" aria-errormessage="${attr(e, "aria-errormessage") ?? ""}" aria-describedby="${attr(e, "aria-describedby") ?? ""}"`,
-        `errorstate|${attr(e, "aria-invalid") ?? ""}|${attr(e, "aria-errormessage") ?? ""}|${attr(e, "aria-describedby") ?? ""}`
-      )
-    ),
+        `<${e.tag}> name="${name.slice(0, 60)}" aria-invalid="${attr(e, "aria-invalid") ?? ""}" aria-errormessage="${attr(e, "aria-errormessage") ?? ""}" aria-describedby="${attr(e, "aria-describedby") ?? ""}"${text2 ? ` text="${text2.slice(0, 120)}"` : ""}`,
+        `errorstate|${attr(e, "aria-invalid") ?? ""}|${attr(e, "aria-errormessage") ?? ""}|${attr(e, "aria-describedby") ?? ""}${told2({ name, text: text2 && digest(text2) })}`
+      );
+    }),
     ...d2.elements.filter((e) => STATUS_CLASS.test(attr(e, "class") ?? "") && ancestors(e).some((a2) => a2.tag === "form")).map((e) => h(d2, e, `error/status text in a form: "${t(d2, e, 60)}"`, `errortext|${t(d2, e, Infinity)}`))
   ]),
   // Structure conveyed by markup: the outline, tables, lists, and div-presented pairs.
@@ -43411,18 +43559,20 @@ var SUBJECTS = {
     (d2) => (
       // <table>, and the ARIA tables 5.6/5.7 name outright (role="columnheader"/"rowheader").
       d2.elements.filter((e) => e.tag === "table" || ["table", "grid", "treegrid"].includes(roleOf4(e))).map((e) => {
-        const caption = elementsByTag(d2, "caption").find((c) => ancestors(c)[0] === e);
+        const caption = e.children.find((c) => c.type === "element" && c.tag === "caption");
         const inside = (x2) => ancestors(x2).includes(e);
         const ths = d2.elements.filter((x2) => inside(x2) && (x2.tag === "th" || ["columnheader", "rowheader"].includes(roleOf4(x2))));
         const scoped = ths.filter((x2) => attr(x2, "scope") !== void 0).length;
         const ids2 = ths.filter((x2) => attr(x2, "id") !== void 0).length;
         const headers = d2.elements.filter((x2) => inside(x2) && attr(x2, "headers") !== void 0).length;
         const named4 = attr(e, "aria-label") ?? attr(e, "aria-labelledby") ?? attr(e, "title") ?? "";
+        const help = referredText(d2, e, "aria-describedby");
+        const text2 = ths.length ? "" : rt(d2, e, Infinity);
         return h(
           d2,
           e,
-          `<${e.tag}${e.tag === "table" ? "" : ` role="${roleOf4(e)}"`}> caption="${caption ? t(d2, caption, 40) : ""}" name="${named4.slice(0, 40)}" role="${attr(e, "role") ?? ""}" th=${ths.length} (scope=${scoped}, id=${ids2}) cells-with-headers=${headers} summary="${attr(e, "summary") ?? ""}" describedby="${attr(e, "aria-describedby") ?? ""}" \u2014 data table or layout?`,
-          `table|${caption ? t(d2, caption, Infinity) : ""}|${named4}|${attr(e, "summary") ?? ""}|${attr(e, "role") ?? ""}|${scoped}|${ids2}|${headers}|${ths.map((x2) => t(d2, x2, Infinity)).join("|")}`
+          `<${e.tag}${e.tag === "table" ? "" : ` role="${roleOf4(e)}"`}> caption="${caption ? t(d2, caption, 40) : ""}" name="${named4.slice(0, 40)}" role="${attr(e, "role") ?? ""}" th=${ths.length} (scope=${scoped}, id=${ids2}) cells-with-headers=${headers} summary="${attr(e, "summary") ?? ""}" describedby="${attr(e, "aria-describedby") ?? ""}"${help ? ` describedby-text="${help.slice(0, 80)}"` : ""}${text2 ? ` text="${text2.slice(0, 80)}"` : ""} \u2014 data table or layout?`,
+          `table|${caption ? t(d2, caption, Infinity) : ""}|${named4}|${attr(e, "summary") ?? ""}|${attr(e, "role") ?? ""}|${scoped}|${ids2}|${headers}|${ths.map((x2) => t(d2, x2, Infinity)).join("|")}${told2({ tag: e.tag === "table" ? void 0 : e.tag, help: help && digest(help), text: text2 && digest(text2) })}`
         );
       })
     )
@@ -43431,8 +43581,14 @@ var SUBJECTS = {
   lists: (docs) => docs.flatMap((d2) => [
     ...d2.elements.filter((e) => ["ul", "ol", "dl"].includes(e.tag) || roleOf4(e) === "list").map((e) => {
       const items = e.children.filter((c) => c.type === "element").length;
-      const kind = ["ul", "ol", "dl"].includes(e.tag) ? `<${e.tag}>` : `<${e.tag} role="list">`;
-      return h(d2, e, `${kind} items=${items} first="${t(d2, e, 40)}"`, `list|${e.tag}|${items}|${t(d2, e, 40)}`);
+      const role = (attr(e, "role") ?? "").trim();
+      const kind = role ? `<${e.tag} role="${role}">` : `<${e.tag}>`;
+      return h(
+        d2,
+        e,
+        `${kind} items=${items} first="${t(d2, e, 40)}"`,
+        `list|${e.tag}|${items}|${t(d2, e, 40)}${told2({ role: role === "list" ? void 0 : role })}`
+      );
     }),
     // …and the list drawn without list markup, which is the one 9.3.1 fails on.
     ...d2.elements.filter(looksLikeList).concat(bulletParagraphRuns(d2)).map(
@@ -43454,14 +43610,15 @@ var SUBJECTS = {
   ]),
   // Landmarks and the navigation structure that lets a user bypass repeated blocks.
   landmarks: (docs) => docs.flatMap((d2) => [
-    ...elementsByTag(d2, "header", "nav", "main", "footer", "aside", "form", "section", "search").concat(d2.elements.filter((e) => ["banner", "navigation", "main", "contentinfo", "complementary", "search", "region"].includes(attr(e, "role") ?? ""))).filter((e, i, a2) => a2.indexOf(e) === i).map(
-      (e) => h(
+    ...elementsByTag(d2, "header", "nav", "main", "footer", "aside", "form", "section", "search").concat(d2.elements.filter((e) => ["banner", "navigation", "main", "contentinfo", "complementary", "search", "region"].includes(attr(e, "role") ?? ""))).filter((e, i, a2) => a2.indexOf(e) === i).map((e) => {
+      const by = referredText(d2, e, "aria-labelledby");
+      return h(
         d2,
         e,
-        `<${e.tag}> role="${attr(e, "role") ?? ""}" aria-label="${attr(e, "aria-label") ?? ""}" aria-labelledby="${attr(e, "aria-labelledby") ?? ""}"`,
-        `landmark|${e.tag}|${attr(e, "role") ?? ""}|${attr(e, "aria-label") ?? ""}`
-      )
-    ),
+        `<${e.tag}> role="${attr(e, "role") ?? ""}" aria-label="${attr(e, "aria-label") ?? ""}" aria-labelledby="${attr(e, "aria-labelledby") ?? ""}"${by ? ` labelledby-text="${by.slice(0, 80)}"` : ""}`,
+        `landmark|${e.tag}|${attr(e, "role") ?? ""}|${attr(e, "aria-label") ?? ""}${told2({ by })}`
+      );
+    }),
     ...inPageLinks(d2)
   ]),
   // RGAA 9.2 — the document's structure TAGS, and only the tags: an ARIA wrapper is listed as what
@@ -43565,20 +43722,35 @@ var SUBJECTS = {
       return h(d2, e, `<${e.tag}> block ${place2} order: ${order2}`, `repeated|${e.tag}|${place2}|${order2}`);
     });
   }),
-  // Elements whose ARIA name, role or state is authored rather than native.
+  // Elements whose ARIA name, role or state is authored rather than native. The class holds the name and
+  // the states, which are the question; the ids and the figures move from a page to the next.
   aria: (docs) => docs.flatMap(
     (d2) => d2.elements.filter((e) => attr(e, "role") !== void 0 || Object.keys(e.attribs).some((k) => k.startsWith("aria-"))).map((e) => {
-      const ariaKeys = Object.keys(e.attribs).filter((k) => k.startsWith("aria-")).sort().join(",");
-      return h(d2, e, `<${e.tag}> role="${attr(e, "role") ?? ""}" ${ariaKeys}`, `aria|${e.tag}|${attr(e, "role") ?? ""}|${ariaKeys}`);
+      const keys = Object.keys(e.attribs).filter((k) => k.startsWith("aria-")).sort();
+      const role = attr(e, "role") ?? "";
+      const named4 = role || keys.some((k) => k.startsWith("aria-label"));
+      const name = named4 ? collapsed(nameInRole(e, d2, roleOf4(e))) : "";
+      return h(
+        d2,
+        e,
+        `<${e.tag}> role="${role}" ${keys.map((k) => `${k}="${attr(e, k).slice(0, 60)}"`).join(" ")}${name ? ` accessible-name="${name.slice(0, 80)}"` : ""}`,
+        `aria|${e.tag}|${role}|${keys.join(",")}${told2({ name, ...Object.fromEntries(keys.filter((k) => ARIA_TOKENS.has(k)).map((k) => [k, attr(e, k)])) })}`
+      );
     })
   ),
   // Live regions and the async feedback that must reach them.
   liveRegions: (docs) => docs.flatMap((d2) => {
     const isRegion = (e) => attr(e, "aria-live") !== void 0 || ["status", "alert", "log"].includes((attr(e, "role") ?? "").trim().toLowerCase());
     return [
-      ...d2.elements.filter(isRegion).map(
-        (e) => h(d2, e, `aria-live="${attr(e, "aria-live") ?? ""}" role="${attr(e, "role") ?? ""}"`, `live|${attr(e, "aria-live") ?? ""}|${attr(e, "role") ?? ""}`)
-      ),
+      ...d2.elements.filter(isRegion).map((e) => {
+        const text2 = rt(d2, e, Infinity);
+        return h(
+          d2,
+          e,
+          `aria-live="${attr(e, "aria-live") ?? ""}" role="${attr(e, "role") ?? ""}"${text2 ? ` text="${text2.slice(0, 80)}"` : ""}`,
+          `live|${attr(e, "aria-live") ?? ""}|${attr(e, "role") ?? ""}${told2({ text: text2 && digest(text2) })}`
+        );
+      }),
       ...d2.elements.filter((e) => !isRegion(e) && STATUS_CLASS.test(`${attr(e, "class") ?? ""} ${attr(e, "id") ?? ""}`) && e.tag !== "form").map(
         (e) => h(
           d2,
@@ -43793,12 +43965,12 @@ var SUBJECTS = {
   // alone (#285). The state is part of the class, or the results page would collapse into the empty
   // search page that shares its title; its figures are not, they move without the title being wrong.
   docTitle: (docs) => {
-    const all2 = docs.flatMap(
+    const all3 = docs.flatMap(
       (d2) => documentTitles(d2).map((e) => ({ d: d2, e, page: pageOfDoc(d2.file) ?? "source", title: t(d2, e, Infinity), state: pageState(d2) }))
     );
     const byTitle = /* @__PURE__ */ new Map();
-    for (const x2 of all2) byTitle.set(x2.title, [...byTitle.get(x2.title) ?? [], x2]);
-    return all2.map(({ d: d2, e, page, title, state }) => {
+    for (const x2 of all3) byTitle.set(x2.title, [...byTitle.get(x2.title) ?? [], x2]);
+    return all3.map(({ d: d2, e, page, title, state }) => {
       const others = byTitle.get(title).filter((o) => o.state !== state);
       const shared = others.length ? ` \u2014 SAME title on ${others.length} other page(s) in another state: ${others.slice(0, 2).map((o) => `${o.page} (${o.state})`).join(", ")}` : "";
       return h(
@@ -43858,9 +44030,18 @@ var SUBJECTS = {
     ...d2.elements.filter(
       (e) => !INTERACTIVE_TAGS.includes(e.tag) && !rendersNativeLink(d2, e) && // Next's <Link href> IS an <a href> (#133)
       Object.keys(e.attribs).some((k) => /^on(click|mousedown|mouseup|mouseenter|pointerdown|touchstart)$/i.test(k))
-    ).map(
-      (e) => h(d2, e, `<${e.tag}> carries a pointer handler but is not natively interactive \u2014 keyboard equivalent?`, `clickable|${e.tag}|${t(d2, e, 40)}`)
-    ),
+    ).map((e) => {
+      const has2 = [
+        ...["role", "tabindex"].flatMap((a2) => attr(e, a2) !== void 0 ? [`${a2}="${attr(e, a2)}"`] : []),
+        ...Object.keys(e.attribs).filter((k) => /^on-?key(?:down|up|press)$/i.test(k)).map((k) => k.toLowerCase())
+      ].join(" ");
+      return h(
+        d2,
+        e,
+        `<${e.tag}${has2 ? ` ${has2}` : ""}> carries a pointer handler but is not natively interactive \u2014 keyboard equivalent?`,
+        `clickable|${e.tag}|${t(d2, e, 40)}${told2({ has: has2 })}`
+      );
+    }),
     ...linesOf(d2, /\bon(?:MouseDown|PointerDown|TouchStart)\s*=/).map(
       (l) => hAt(d2, l.line, "handler", `down-event handler (action must not fire on DOWN, or must be abortable): ${l.text}`, `downevent|${l.text}`)
     ),
@@ -43951,8 +44132,8 @@ var SUBJECTS = {
       (e) => h(
         d2,
         e,
-        `<${e.tag} autoplay=${attr(e, "autoplay") !== void 0} controls=${attr(e, "controls") !== void 0}>`,
-        `media|${e.tag}|${attr(e, "src") ?? ""}|${attr(e, "autoplay") !== void 0}|${attr(e, "controls") !== void 0}`
+        `<${e.tag} src="${(mediaSource(e) ?? "").slice(0, 80)}" autoplay=${attr(e, "autoplay") !== void 0} controls=${attr(e, "controls") !== void 0} loop=${attr(e, "loop") !== void 0}>`,
+        `media|${e.tag}|${mediaSource(e) ?? ""}|${attr(e, "autoplay") !== void 0}|${attr(e, "controls") !== void 0}${told2({ loop: attr(e, "loop") !== void 0 })}`
       )
     )
   ]),
@@ -44045,7 +44226,7 @@ var SUBJECTS = {
         d2,
         e,
         `<${e.tag}> temporal media \u2014 controls=${attr(e, "controls") !== void 0}, autoplay=${attr(e, "autoplay") !== void 0}; can play/pause/stop and sound be operated by keyboard and pointer?`,
-        `temporal-media|${e.tag}|${attr(e, "src") ?? attr(e, "data") ?? ""}|controls=${attr(e, "controls") !== void 0}`
+        `temporal-media|${e.tag}|${mediaSource(e) ?? ""}|controls=${attr(e, "controls") !== void 0}${told2({ autoplay: attr(e, "autoplay") !== void 0 })}`
       )
     ),
     ...linesOf(d2, /\.(?:play|pause)\s*\(|\b(?:currentTime|muted|volume|playbackRate)\s*=|\bHTMLMediaElement\b/).map(
@@ -44097,14 +44278,17 @@ var SUBJECTS = {
       const a2 = page === void 0 ? void 0 : flashAnchor(d2, page);
       return a2 ? [a2] : [];
     })(pageOfDoc(d2.file)),
-    ...d2.elements.filter((e) => ["video", "img", "svg", "canvas", "embed", "object", "blink"].includes(e.tag)).map(
-      (e) => h(
+    ...d2.elements.filter((e) => ["video", "img", "svg", "canvas", "embed", "object", "blink"].includes(e.tag)).map((e) => {
+      const moves = descendants(e).filter((x2) => /^(?:animate(?:transform|motion|color)?|set)$/i.test(x2.tag)).map(
+        (x2) => `${x2.tag} ${["attributename", "values", "from", "to", "dur", "repeatcount"].flatMap((a2) => Object.entries(x2.attribs).filter(([k]) => k.toLowerCase() === a2)).map(([k, v2]) => `${k}="${v2}"`).join(" ")}`.trim()
+      ).sort().join("; ");
+      return h(
         d2,
         e,
-        `<${e.tag}> visual/animated content \u2014 does it flash, and if so is it at most 3 flashes/s or below the area threshold?`,
-        `flash-media|${e.tag}|${attr(e, "src") ?? attr(e, "data") ?? attr(e, "id") ?? ""}`
-      )
-    ),
+        `<${e.tag}> visual/animated content${moves ? ` (animated by its own markup: ${moves.slice(0, 160)})` : ""} \u2014 does it flash, and if so is it at most 3 flashes/s or below the area threshold?`,
+        `flash-media|${e.tag}|${mediaSource(e) ?? attr(e, "id") ?? ""}${told2({ moves: moves && digest(moves) })}`
+      );
+    }),
     ...elementsByTag(d2, "script").map(
       (e) => h(d2, e, `<script> \u2014 inspect for luminance/colour states toggled rapidly`, `flash-script|${attr(e, "src") ?? t(d2, e, 80)}`)
     ),
@@ -44234,7 +44418,12 @@ var SUBJECTS = {
       const t3 = (attr(e, "target") ?? "").toLowerCase();
       return t3 !== "" && t3 !== "_self" && t3 !== "_parent" && t3 !== "_top";
     }).map(
-      (e) => h(d2, e, `target="${attr(e, "target")}" \u2014 opens outside this context; is it the user's action, and is it announced?`, `target|${attr(e, "target")}`)
+      (e) => h(
+        d2,
+        e,
+        `<${e.tag}> target="${attr(e, "target")}" \u2014 opens outside this context; is it the user's action, and is it announced?`,
+        `target|${attr(e, "target")}${told2({ tag: e.tag === "a" ? void 0 : e.tag })}`
+      )
     ),
     ...d2.elements.filter((e) => e.tag === "meta" && (attr(e, "http-equiv") ?? "").toLowerCase() === "refresh").map((e) => h(d2, e, `meta refresh: content="${attr(e, "content")}" \u2014 a navigation nobody asked for`, `metarefresh|${attr(e, "content")}`)),
     ...linesOf(d2, /\bwindow\s*\.\s*open\s*\(/).map(
@@ -44257,7 +44446,7 @@ var SUBJECTS = {
         1,
         `css:${r2.selector}`,
         `stylesheet reorders layout: ${r2.selector.slice(0, 60)} { ${declsText(r2.decls)} }${r2.where} \u2014 does it move meaning-bearing content?`,
-        `ordercss|${r2.selector}`
+        `ordercss|${r2.selector}|${declsText(r2.decls)}`
       )
     )
   ]),
@@ -44278,14 +44467,17 @@ var SUBJECTS = {
   // Content deliberately hidden from one rendering or the other — the subject of "is what is
   // hidden from assistive technology genuinely meant to be ignored?".
   hiddenContent: (docs) => docs.flatMap(
-    (d2) => d2.elements.filter(
-      (e) => attr(e, "aria-hidden") !== void 0 || attr(e, "hidden") !== void 0 || /(?:^|[-_ ])(sr-only|visually-hidden|screen-reader|fr-sr-only)(?:[-_ ]|$)/i.test(attr(e, "class") ?? "")
-    ).map(
+    (d2) => d2.elements.filter((e) => attr(e, "aria-hidden") !== void 0 || attr(e, "hidden") !== void 0 || VISUALLY_HIDDEN.test(attr(e, "class") ?? "")).map(
       (e) => h(
         d2,
         e,
         `<${e.tag}> aria-hidden="${attr(e, "aria-hidden") ?? ""}" hidden=${attr(e, "hidden") !== void 0} class="${(attr(e, "class") ?? "").slice(0, 40)}" text="${t(d2, e, 40)}"`,
-        `hidden|${e.tag}|${attr(e, "aria-hidden") ?? ""}|${t(d2, e, 40)}`
+        // Hidden from everyone, or from sight alone: 10.8 asks it of the first, never of the second.
+        `hidden|${e.tag}|${attr(e, "aria-hidden") ?? ""}|${t(d2, e, 40)}${told2({
+          hidden: attr(e, "hidden") !== void 0,
+          unseen: VISUALLY_HIDDEN.test(attr(e, "class") ?? ""),
+          text: rest(t(d2, e, Infinity), 40)
+        })}`
       )
     )
   ),
@@ -44311,11 +44503,6 @@ var SUBJECTS = {
   // reached at all and 10.14 asks whether activating it reveals the content — both questions
   // about the trigger, neither answerable from the panel alone.
   additionalContent: (docs) => docs.flatMap((d2) => {
-    const byId2 = /* @__PURE__ */ new Map();
-    for (const e of d2.elements) {
-      const id = attr(e, "id");
-      if (id && !byId2.has(id)) byId2.set(id, e);
-    }
     const out = [];
     const seen = /* @__PURE__ */ new Set();
     const push = (e, note, cls2) => {
@@ -44332,7 +44519,7 @@ var SUBJECTS = {
       for (const rel of ["aria-describedby", "aria-details", "aria-controls", "popovertarget"]) {
         const ref = (attr(e, rel) ?? "").trim().split(/\s+/)[0];
         if (!ref) continue;
-        const target = byId2.get(ref);
+        const target = d2.byId.get(ref);
         if (!target) continue;
         const expanded = attr(e, "aria-expanded");
         push(
@@ -44444,13 +44631,13 @@ var SUBJECTS = {
     (d2) => d2.elements.filter(
       (e) => ["video", "audio"].includes(e.tag) || ["object", "embed"].includes(e.tag) && embeddedMediaKind(e) !== "non-temporal" || e.tag === "iframe" && TEMPORAL_MEDIA_HOST.test(`${attr(e, "src") ?? ""} ${attr(e, "title") ?? ""} ${attr(e, "allow") ?? ""}`)
     ).map((e) => {
-      const tracks = elementsByTag(d2, "track").filter((x2) => ancestors(x2).includes(e)).map((x2) => `${attr(x2, "kind") ?? "subtitles"}:${attr(x2, "srclang") ?? ""}`);
+      const tracks = descendants(e).filter((x2) => x2.tag === "track").sort((a2, b) => a2.start - b.start).map((x2) => `${attr(x2, "kind") ?? "subtitles"}:${attr(x2, "srclang") ?? ""}`);
       const probed = mediaItemFor(d2, e);
       return h(
         d2,
         e,
-        `<${e.tag}> src="${(attr(e, "src") ?? attr(e, "data") ?? "").slice(0, 80)}" controls=${attr(e, "controls") !== void 0} autoplay=${attr(e, "autoplay") !== void 0} tracks=[${tracks.join(", ")}] heading="${nearestHeading(d2, e) ?? ""}"${probed ? ` \u2014 ${mediaFacts(probed)}` : ""} \u2014 is it identified by adjacent text, and does it have its transcript/captions/description?`,
-        `tmedia|${e.tag}|${attr(e, "src") ?? attr(e, "data") ?? ""}`
+        `<${e.tag}> src="${(mediaSource(e) ?? "").slice(0, 80)}" controls=${attr(e, "controls") !== void 0} autoplay=${attr(e, "autoplay") !== void 0} tracks=[${tracks.join(", ")}] heading="${nearestHeading(d2, e) ?? ""}"${probed ? ` \u2014 ${mediaFacts(probed)}` : ""} \u2014 is it identified by adjacent text, and does it have its transcript/captions/description?`,
+        `tmedia|${e.tag}|${mediaSource(e) ?? ""}${told2({ tracks: tracks.join(",") })}`
       );
     })
   ),
@@ -44473,7 +44660,8 @@ var SUBJECTS = {
           `styling|${sheets.length}|${links.length}|${inline.length > 0}`
         )
       );
-    for (const s2 of sheets) out.push(h(d2, s2, `<style> block: ${t(d2, s2, 100)}`, `stylesheet|inline|${t(d2, s2, 60)}`));
+    for (const s2 of sheets)
+      out.push(h(d2, s2, `<style> block: ${t(d2, s2, 100)}`, `stylesheet|inline|${t(d2, s2, 60)}${told2({ text: rest(t(d2, s2, Infinity), 60) })}`));
     for (const l of links)
       out.push(h(d2, l, `linked stylesheet href="${attr(l, "href") ?? ""}" \u2014 open it to read the rules`, `stylesheet|${attr(l, "href") ?? ""}`));
     return out;
@@ -44550,7 +44738,7 @@ var SUBJECTS = {
         1,
         `css:${r2.selector}`,
         `@media ${r2.media} { ${r2.selector.slice(0, 50)} { ${declsText(r2.decls)} } }${r2.where}`,
-        `orientationcss|${r2.media}|${r2.selector}`
+        `orientationcss|${r2.media}|${r2.selector}|${declsText(r2.decls)}`
       )
     )
   ]),
@@ -44628,8 +44816,10 @@ var SUBJECTS = {
     const byId2 = /* @__PURE__ */ new Map();
     for (const e of d2.elements) {
       const id = attr(e, "id");
-      if (!id || id.includes("{")) continue;
-      byId2.set(id, [...byId2.get(id) ?? [], e]);
+      if (!id || id.includes("{") || inTemplate(d2, e)) continue;
+      const holders = byId2.get(id);
+      if (holders) holders.push(e);
+      else byId2.set(id, [e]);
     }
     for (const [id, els] of byId2) if (els.length > 1) out.push(h(d2, els[1], `id="${id}" used ${els.length} times`, `dupid|${id}`));
     for (const e of d2.elements) {
@@ -45393,6 +45583,7 @@ var duplicateId = {
     const byId2 = /* @__PURE__ */ new Map();
     for (const { id, el } of allIds(doc)) {
       if (id.includes("{")) continue;
+      if (inTemplate(doc, el)) continue;
       const prior = byId2.get(id);
       if (!prior) {
         byId2.set(id, [el]);
@@ -45732,8 +45923,6 @@ function isInteractive(el) {
   if (el.tag === "input") return (attr(el, "type") ?? "text").toLowerCase() !== "hidden";
   return INTERACTIVE_ROLES2.includes((attr(el, "role") ?? "").trim());
 }
-var DISABLEABLE4 = /* @__PURE__ */ new Set(["button", "input", "select", "textarea", "fieldset", "optgroup", "option"]);
-var isDisabled = (el) => DISABLEABLE4.has(el.tag) && hasAttr(el, "disabled");
 function isFocusable(el) {
   const tiRaw = attr(el, "tabindex");
   if (tiRaw !== void 0) {
@@ -46877,7 +47066,7 @@ function htmlTableGrid(table3) {
       }
     } else if (!["caption", "colgroup"].includes(child.tag)) return void 0;
   }
-  if (elementChildren(table3).some((c, i, all2) => c.tag === "tfoot" && i < all2.length - 1)) return void 0;
+  if (elementChildren(table3).some((c, i, all3) => c.tag === "tfoot" && i < all3.length - 1)) return void 0;
   const grid = [];
   const NATIVE_ROLE_OK = { tr: ["row"], th: ["columnheader"], td: ["cell", "gridcell"] };
   const remapped = (el) => {
@@ -48258,8 +48447,6 @@ var inForeignContent = (el) => {
   for (let p2 = el; p2; p2 = p2.parent) if (p2.tag === "svg" || p2.tag === "math") return true;
   return false;
 };
-var TEMPLATE_CODE = /\{\{[\s\S]*?\}\}|\{%|<%|<\?(?:php|=)|@RenderBody\b/;
-var WRITTEN_BY_CODE = /\{\{|\{%|%\}|<%|<\?/;
 var SCRIPTS = /<(script|style)\b[\s\S]*?<\/\1\s*>/gi;
 function pageIsHtml(doc) {
   if (doc.lossy || doc.kind === "jsx-ast") return "unknown";
@@ -49524,9 +49711,9 @@ function resolveSpecifier(fromFile, spec, known, aliases) {
     for (const rule of aliases) {
       if (rule.wildcard) {
         if (!spec.startsWith(rule.prefix)) continue;
-        const rest = spec.slice(rule.prefix.length);
+        const rest2 = spec.slice(rule.prefix.length);
         for (const base of rule.bases) {
-          const hit = matchKnown(join6(base, rest), known);
+          const hit = matchKnown(join6(base, rest2), known);
           if (hit) return hit;
         }
       } else if (spec === rule.prefix) {
@@ -49843,10 +50030,11 @@ function importersOf(graph, file) {
   }
   return graph.importedBy.get(file) ?? [];
 }
+var routesOf = (graph) => graph.routes ??= appRoutes(graph.nodes.keys(), (f2) => graph.nodes.get(f2)?.routeTitle);
 function documentTitleOf(graph, file) {
   const start = toPosix2(file);
-  graph.routes ??= appRoutes(graph.nodes.keys(), (f2) => graph.nodes.get(f2)?.routeTitle);
-  if (isAppRouteFile(start)) return routeTitle(start, graph.routes);
+  const routes = routesOf(graph);
+  if (isAppRouteFile(start)) return routeTitle(start, routes);
   const seen = /* @__PURE__ */ new Set([start]);
   const queue = [start];
   let answer;
@@ -49856,7 +50044,7 @@ function documentTitleOf(graph, file) {
       if (seen.has(importer)) continue;
       seen.add(importer);
       if (isAppRouteFile(importer)) {
-        const given = routeTitle(importer, graph.routes);
+        const given = routeTitle(importer, routes);
         if (given.title === "none" || given.title === "empty") return given;
         if (answer?.title !== "unresolved") answer = given;
         continue;
@@ -49936,6 +50124,26 @@ function settleFrameworkTitle(doc, answer) {
   if (!file || file === toPosix2(doc.file)) return void 0;
   const noteId = "related.untitled-page";
   return { ...to, related: { file, line: 1, col: 1, selectorHint: "title", note: NOTE_CATALOG[noteId].en, noteId } };
+}
+function emptyMetadataTitle(file, { line: line2, col, start, end, snippet: snippet2 }) {
+  const id = "title-missing-empty";
+  const params = { titleState: "empty" };
+  const { message, remediation } = MSG_CATALOG[id];
+  return {
+    ruleId: id,
+    criteriaId: "2.4.2",
+    file,
+    line: line2,
+    col,
+    selectorHint: "title",
+    severity: "bloquant",
+    message: message.en(params),
+    remediation: remediation.en(params),
+    msg: { id, params },
+    snippet: snippet2,
+    sourceStart: start,
+    sourceEnd: end
+  };
 }
 var crossNextMetadataTitle = {
   id: "cross-next-metadata-title",
@@ -50120,8 +50328,12 @@ function compile(pattern) {
   }
   return re2;
 }
-function matchAttr(el, a2) {
-  const v2 = el.attribs[a2.name.toLowerCase()];
+var all2 = (of) => of.includes(false) ? false : of.includes("unknown") ? "unknown" : true;
+var not = (m3) => m3 === "unknown" ? m3 : !m3;
+var some = (of) => not(all2(of.map(not)));
+function matchAttr(doc, el, a2) {
+  const { value: v2, open } = attributeOf(doc, el, a2.name);
+  if (open) return "unknown";
   switch (a2.op) {
     case "present":
       return v2 !== void 0;
@@ -50135,22 +50347,29 @@ function matchAttr(el, a2) {
       return false;
   }
 }
-function matchText(el, t3) {
+var WRITES_CONTENT = /^(?:(?:v|x)-(?:html|text)|set:html|dangerouslysetinnerhtml|:?\[?inner(?:html|text)\]?|\[?textcontent\]?)$/i;
+var contentIsOpen = (doc, el, text2) => isOpen(doc, text2) || !isRendered(doc) && [el, ...descendants(el)].some((e) => Object.keys(e.attribs).some((k) => WRITES_CONTENT.test(k)));
+function matchText(doc, el, t3) {
   const text2 = visibleText(el);
+  if (contentIsOpen(doc, el, text2)) return "unknown";
   const hit = compile(t3.value).test(text2);
+  if (!hit && descendants(el).some((d2) => isComponent(doc, d2))) return "unknown";
   return t3.op === "matches" ? hit : !hit;
 }
-function matchNode(el, node, depth) {
+var isComponent = (doc, el) => doc.kind !== "html" && (el.tag === "slot" || !isIntrinsic(el.tag) || doc.kind === "sfc" && el.tag.includes("-"));
+function matchNode(doc, el, node, depth) {
   if (depth > MAX_MATCH_DEPTH2) return false;
+  if (isComponent(doc, el) && node.tag !== el.tag) return "unknown";
   if (node.tag && el.tag.toLowerCase() !== node.tag.toLowerCase()) return false;
-  if (node.attrs && !node.attrs.every((a2) => matchAttr(el, a2))) return false;
-  if (node.text && !matchText(el, node.text)) return false;
-  if (node.has || node.lacks) {
-    const desc = descendants(el);
-    if (node.has && !node.has.every((sub) => desc.some((d2) => matchNode(d2, sub, depth + 1)))) return false;
-    if (node.lacks?.some((sub) => desc.some((d2) => matchNode(d2, sub, depth + 1)))) return false;
-  }
-  return true;
+  const own = all2([...(node.attrs ?? []).map((a2) => matchAttr(doc, el, a2)), ...node.text ? [matchText(doc, el, node.text)] : []]);
+  if (own === false || !(node.has || node.lacks)) return own;
+  const desc = descendants(el);
+  const open = contentIsOpen(doc, el, textContent(el));
+  const within3 = (sub) => {
+    const found = some(desc.map((d2) => matchNode(doc, d2, sub, depth + 1)));
+    return found === false && open ? "unknown" : found;
+  };
+  return all2([own, ...(node.has ?? []).map(within3), ...(node.lacks ?? []).map((sub) => not(within3(sub)))]);
 }
 function toFinding2(doc, el, rule, packKey) {
   const message = rule.message.en ?? rule.message.fr ?? rule.id;
@@ -50221,7 +50440,7 @@ function runPackRules(doc, pack) {
     if (!rule.match) continue;
     if (rule.match.scope === "page" && !fullDoc) continue;
     for (const el of doc.elements) {
-      if (matchNode(el, rule.match, 1)) out.push(toFinding2(doc, el, rule, pack.key));
+      if (matchNode(doc, el, rule.match, 1) === true) out.push(toFinding2(doc, el, rule, pack.key));
     }
   }
   return out;
@@ -50324,8 +50543,8 @@ function readsProps(fnNode) {
     const used2 = [];
     for (const prop of asNodes(param.properties)) {
       if (prop.type === "RestElement") {
-        const rest = identName(asNode(prop.argument));
-        if (!rest || refs.some((r2) => r2.name === rest)) return null;
+        const rest2 = identName(asNode(prop.argument));
+        if (!rest2 || refs.some((r2) => r2.name === rest2)) return null;
         continue;
       }
       const key2 = asNode(prop.key);
@@ -50920,10 +51139,10 @@ function packTests(pack, id) {
   }));
 }
 function packTestsCited(pack, id, refs) {
-  const all2 = packTests(pack, id);
-  const own = new Set(all2.map((t3) => t3.id));
+  const all3 = packTests(pack, id);
+  const own = new Set(all3.map((t3) => t3.id));
   const cited = new Set(refs.map((r2) => (r2 ?? "").trim()).filter((r2) => own.has(r2)));
-  return cited.size ? all2.filter((t3) => cited.has(t3.id)) : all2;
+  return cited.size ? all3.filter((t3) => cited.has(t3.id)) : all3;
 }
 function packTestIdsCited(pack, id, refs) {
   return packTestsCited(pack, id, refs).map((t3) => t3.id);
@@ -55573,15 +55792,15 @@ function routesToScan(inventory, opts) {
   const inSample = new Set((opts.sample ?? []).map((s2) => routePath(s2.url)));
   const capturedPaths = new Set((opts.captured ?? []).filter((p2) => p2.runner !== "scan" && p2.runner !== "journey").map((p2) => routePath(p2.url)));
   const max = opts.max ?? ALL_ROUTES_MAX;
-  const rest = [];
+  const rest2 = [];
   const captured = [];
   for (const r2 of inventory.routes) {
     const key2 = routePath(r2.url);
     if (inSample.has(key2)) continue;
     if (capturedPaths.has(key2)) captured.push(r2.url);
-    else rest.push(r2.url);
+    else rest2.push(r2.url);
   }
-  return { scan: rest.slice(0, max), captured, bounded: rest.slice(max) };
+  return { scan: rest2.slice(0, max), captured, bounded: rest2.slice(max) };
 }
 
 // src/baseline.ts
@@ -58542,7 +58761,7 @@ var REFERS = [/(?<![a-z0-9_])@(?=[\p{L}\p{N}_])/u, /\[(?=~)/, /(?<!&)#(?!\d{6}(?
 var sourceOf2 = (xs) => xs.map((x2) => x2.source).join("|");
 var IN_A_BODY = new RegExp(`${sourceOf2(SETTLED)}|(?<sign>${sourceOf2(REFERS)})`, "gimu");
 var NO_WIDTH = "\u200B";
-var mdUnlinked = (body) => body.replace(IN_A_BODY, (all2, ...rest) => rest.at(-1).sign ? all2 + NO_WIDTH : all2);
+var mdUnlinked = (body) => body.replace(IN_A_BODY, (all3, ...rest2) => rest2.at(-1).sign ? all3 + NO_WIDTH : all3);
 
 // src/correction.ts
 var PARTS2 = ["expected", "action", "check"];
@@ -58644,11 +58863,11 @@ function correctionFix(c, lang) {
 function reviewFix(findings, lang) {
   const t3 = L2[lang];
   const { criteriaId, normativeRef } = findings[0];
-  const places2 = uniq(findings.map((f2) => f2.selectorHint || f2.file && `${f2.file}:${f2.line}`).filter(Boolean));
-  const where = places2.length ? `${places2.slice(0, LOCATED_MAX).map((p2) => `\`${p2.replaceAll("`", "'")}\``).join(", ")}${places2.length > LOCATED_MAX ? t3.more(places2.length - LOCATED_MAX) : ""}` : t3.here;
+  const places = uniq(findings.map((f2) => f2.selectorHint || f2.file && `${f2.file}:${f2.line}`).filter(Boolean));
+  const where = places.length ? `${places.slice(0, LOCATED_MAX).map((p2) => `\`${p2.replaceAll("`", "'")}\``).join(", ")}${places.length > LOCATED_MAX ? t3.more(places.length - LOCATED_MAX) : ""}` : t3.here;
   const first = FIRST_QUESTION.find((q3) => q3.of.test(criteriaId))?.[lang];
-  const [result, ...rest] = t3.questions;
-  const questions = [...first ? [first, result.charAt(0).toUpperCase() + result.slice(1)] : [result], ...rest].join(" ");
+  const [result, ...rest2] = t3.questions;
+  const questions = [...first ? [first, result.charAt(0).toUpperCase() + result.slice(1)] : [result], ...rest2].join(" ");
   return { kind: "review", text: `${t3.review}${lang === "fr" ? " :" : ":"} ${t3.none(where, normativeRef ?? "")}${questions}`, short: t3.review };
 }
 function ruleText(ruleId, lang) {
@@ -58687,8 +58906,8 @@ function fixesOf(findings, lang) {
 function fixLines(label, fixes) {
   if (!fixes.length) return [];
   const short2 = fixes.length === 1 ? fixes : fixes.filter((f2) => f2.kind === "rule");
-  const rest = fixes.filter((f2) => !short2.includes(f2));
-  return [`**${label}** : ${short2.map((f2) => mdText(f2.text)).join(" ; ")}`.trimEnd(), ...rest.length ? ["", ...rest.map((f2) => `- ${mdText(f2.text)}`)] : []];
+  const rest2 = fixes.filter((f2) => !short2.includes(f2));
+  return [`**${label}** : ${short2.map((f2) => mdText(f2.text)).join(" ; ")}`.trimEnd(), ...rest2.length ? ["", ...rest2.map((f2) => `- ${mdText(f2.text)}`)] : []];
 }
 
 // src/verdict-rules.ts
@@ -59074,12 +59293,12 @@ function withdrawFromPages(pages, about, refuted, released) {
       refusals.push(...about.filter((r2) => isWithdrawnOn([r2], page)).map((r2) => ({ ...r2, verdict, page })));
       continue;
     }
-    const { findings, notShownHere, ...rest } = outcome2;
+    const { findings, notShownHere, ...rest2 } = outcome2;
     const left = findings?.filter((f2) => !refuted(f2));
     removedFindings += (findings?.length ?? 0) - (left?.length ?? 0);
     if (outcome2.status === "NC" && !left?.length) continue;
     const notShown = notShownHere?.filter((ref) => !released.has(ref));
-    kept[page] = { ...rest, ...left ? { findings: left } : {}, ...notShown?.length ? { notShownHere: notShown } : {} };
+    kept[page] = { ...rest2, ...left ? { findings: left } : {}, ...notShown?.length ? { notShownHere: notShown } : {} };
   }
   return { ...Object.keys(kept).length ? { pages: kept } : {}, refusals: unique2(refusals), removedFindings };
 }
@@ -60674,8 +60893,8 @@ var placeIdOf = (cell2) => cell2.slice(cell2.indexOf("@") + 1);
 function refsOf(cell2) {
   const place2 = placeIdOf(cell2);
   const test = cell2.slice(0, cell2.indexOf("@"));
-  const all2 = `${test.slice(0, test.lastIndexOf("."))}.*`;
-  return [cell2, `${test}@*`, `${all2}@${place2}`, `${all2}@*`];
+  const all3 = `${test.slice(0, test.lastIndexOf("."))}.*`;
+  return [cell2, `${test}@*`, `${all3}@${place2}`, `${all3}@*`];
 }
 function namingCell(decisions) {
   const by = /* @__PURE__ */ new Map();
@@ -60684,11 +60903,11 @@ function namingCell(decisions) {
 }
 function readingsOf(audit, standard, published2) {
   const r2 = audit.secondReading?.standard === standard ? audit.secondReading : void 0;
-  const places2 = new Set(r2?.places);
+  const places = new Set(r2?.places);
   return new Map(
     (r2?.entries ?? []).map((entry2) => [
       entry2.criterion,
-      { entry: entry2, places: places2, current: entry2.result === published2.get(entry2.criterion), naming: namingCell(entry2.decisions) }
+      { entry: entry2, places, current: entry2.result === published2.get(entry2.criterion), naming: namingCell(entry2.decisions) }
     ])
   );
 }
@@ -61098,7 +61317,7 @@ var L4 = {
     title: "Tests r\xE9ellement ex\xE9cut\xE9s",
     annexTitle: "L. Relev\xE9 des tests \u2014 par crit\xE8re, page et \xE9tat",
     line: (c, na) => `Tests r\xE9ellement ex\xE9cut\xE9s : ${c.executed}/${c.total} ex\xE9cut\xE9(s) (dont ${na} sans sujet) \xB7 ${c.partial} partiel(s) \xB7 ${c.notExecuted} non ex\xE9cut\xE9(s) \xB7 ${c.error} en erreur.`,
-    denominator: (tests, places2, sources) => `Sont attendus les ${tests} tests du r\xE9f\xE9rentiel dans ${places2 === 1 ? "le seul p\xE9rim\xE8tre audit\xE9" : `chacun des ${places2} p\xE9rim\xE8tres`} (${sources ? "code source" : "page ou \xE9tat de page"}${sources && places2 > 1 ? ", puis page ou \xE9tat d\xE9clar\xE9" : ""}), y compris l\xE0 o\xF9 rien n'a \xE9t\xE9 captur\xE9.`,
+    denominator: (tests, places, sources) => `Sont attendus les ${tests} tests du r\xE9f\xE9rentiel dans ${places === 1 ? "le seul p\xE9rim\xE8tre audit\xE9" : `chacun des ${places} p\xE9rim\xE8tres`} (${sources ? "code source" : "page ou \xE9tat de page"}${sources && places > 1 ? ", puis page ou \xE9tat d\xE9clar\xE9" : ""}), y compris l\xE0 o\xF9 rien n'a \xE9t\xE9 captur\xE9.`,
     note: "Un test est ex\xE9cut\xE9 quand toutes ses preuves ont \xE9t\xE9 collect\xE9es et que le moteur ou un juge l'a tranch\xE9 ; un test sans sujet, recherch\xE9 sur des preuves compl\xE8tes, en fait partie. Ces nombres disent ce qui a \xE9t\xE9 fait, jamais si le site est conforme : un crit\xE8re non conforme le reste m\xEAme si d'autres de ses tests sont ouverts.",
     level: "Niveau",
     criteria: "Crit\xE8res",
@@ -61164,7 +61383,7 @@ var L4 = {
     title: "Tests actually carried out",
     annexTitle: "L. Test record \u2014 by criterion, page and state",
     line: (c, na) => `Tests actually carried out: ${c.executed}/${c.total} executed (${na} of them with no subject) \xB7 ${c.partial} partial \xB7 ${c.notExecuted} not executed \xB7 ${c.error} in error.`,
-    denominator: (tests, places2, sources) => `Expected: the standard's ${tests} tests in ${places2 === 1 ? "the one audited place" : `each of ${places2} places`} (${sources ? "source code" : "page or page state"}${sources && places2 > 1 ? ", then declared page or state" : ""}), where nothing was captured included.`,
+    denominator: (tests, places, sources) => `Expected: the standard's ${tests} tests in ${places === 1 ? "the one audited place" : `each of ${places} places`} (${sources ? "source code" : "page or page state"}${sources && places > 1 ? ", then declared page or state" : ""}), where nothing was captured included.`,
     note: "A test is executed when all its evidence was collected and the engine or a judge settled it; a test with no subject, searched for on whole evidence, is one of them. These numbers say what was done, never whether the site conforms: a non-conforming criterion stays so even while others of its tests are open.",
     level: "Level",
     criteria: "Criteria",
@@ -61340,14 +61559,14 @@ function leads(record, pick3, lang) {
       else if (found.cells.at(-1) !== c) found.cells.push(c);
     }
   }
-  const all2 = [...by.values()].sort((a2, b) => b.cells.length - a2.cells.length);
-  const shown3 = all2.slice(0, MAX_LEADS).map(({ reason, cells }) => {
-    const places2 = new Set(cells.map((c) => placeOf3(c, t3)));
+  const all3 = [...by.values()].sort((a2, b) => b.cells.length - a2.cells.length);
+  const shown3 = all3.slice(0, MAX_LEADS).map(({ reason, cells }) => {
+    const places = new Set(cells.map((c) => placeOf3(c, t3)));
     const { page: _page, state: _state, ...said4 } = reason;
-    const file = places2.size === 1 && reason.file ? ` \u2014 \`${reason.file}\`` : "";
-    return { text: `${reasonText(said4, lang)} \u2014 ${places2.size === 1 ? [...places2][0] : t3.onPlaces(places2.size)}, ${t3.nTests(cells.length)}${file}`, at: cells };
+    const file = places.size === 1 && reason.file ? ` \u2014 \`${reason.file}\`` : "";
+    return { text: `${reasonText(said4, lang)} \u2014 ${places.size === 1 ? [...places][0] : t3.onPlaces(places.size)}, ${t3.nTests(cells.length)}${file}`, at: cells };
   });
-  return { shown: shown3, more: all2.length - shown3.length };
+  return { shown: shown3, more: all3.length - shown3.length };
 }
 function toExamine(record, lang) {
   const t3 = L4[lang];
@@ -62481,12 +62700,12 @@ function changedSince(ref, root) {
     throw new Error(`no merge-base between "${ref}" and HEAD \u2014 fetch the base branch with its history, or pass a ref that exists.`);
   }
   const lines2 = (s2) => s2.split("\n").map((l) => l.trim()).filter(Boolean);
-  const all2 = [
+  const all3 = [
     ...lines2(committed),
     ...lines2(git2(top, ["diff", "--name-only", "--no-renames", "HEAD"])),
     ...lines2(git2(top, ["ls-files", "--others", "--exclude-standard"]))
   ];
-  return [...new Set(all2.map((p2) => toPosix2(relative8(abs, join17(top, p2)))))].filter((p2) => !p2.startsWith("../")).sort();
+  return [...new Set(all3.map((p2) => toPosix2(relative8(abs, join17(top, p2)))))].filter((p2) => !p2.startsWith("../")).sort();
 }
 
 // src/adjudicate.ts
@@ -63002,8 +63221,8 @@ function citableFile(audit, cwd) {
 function offHarvestHint(criteriaId, evidence) {
   const anchors = [...new Set(evidence.map((e) => e.selector?.trim() || `${e.file}:${e.line}`).filter(Boolean))];
   const shown3 = anchors.slice(0, 4).join(", ");
-  const rest = anchors.length > 4 ? `, +${anchors.length - 4}` : "";
-  return anchors.length ? ` \u2014 this anchor is not among the evidence harvested for ${criteriaId}, so the snippet was verified literally rather than vouched for by the harvest. Cite one of: ${shown3}${rest}.` : ` \u2014 ${criteriaId} was harvested no evidence, so nothing can vouch for a transcription here. If the criterion has no subject in scope, the verdict is NA with a justification and no citation to ground.`;
+  const rest2 = anchors.length > 4 ? `, +${anchors.length - 4}` : "";
+  return anchors.length ? ` \u2014 this anchor is not among the evidence harvested for ${criteriaId}, so the snippet was verified literally rather than vouched for by the harvest. Cite one of: ${shown3}${rest2}.` : ` \u2014 ${criteriaId} was harvested no evidence, so nothing can vouch for a transcription here. If the criterion has no subject in scope, the verdict is NA with a justification and no citation to ground.`;
 }
 function tagOf2(x2) {
   const fromSnippet = /<\s*([a-zA-Z][\w-]*)/.exec(x2.snippet ?? "");
@@ -63315,9 +63534,9 @@ function applyAdjudication(audit, adj, opts = {}) {
       if (!limited.has(page.id) || page.parent !== void 0 && limited.has(page.parent)) continue;
       const here = (file) => fileOnPage(canonicalEvidenceFile(file), page) || fileOnPage(file, page) || auditPageScopes().get(snapshotPageId(file) ?? "")?.parent === page.id;
       const own = cites.filter((c) => here(c.file));
-      const told2 = new Set(own.flatMap((c) => c.tests ?? [""]));
+      const told3 = new Set(own.flatMap((c) => c.tests ?? [""]));
       const more = new Map(
-        alike3.filter((c) => here(c.file) && (c.tests ?? [""]).some((t3) => !told2.has(t3))).map((c) => [`${c.file}:${c.line}|${c.tests ?? ""}`, c])
+        alike3.filter((c) => here(c.file) && (c.tests ?? [""]).some((t3) => !told3.has(t3))).map((c) => [`${c.file}:${c.line}|${c.tests ?? ""}`, c])
       );
       const citations = [...own, ...more.values()];
       const ruling = { justification: it.justification ?? "", ...recordedSupport(it) };
@@ -63702,8 +63921,8 @@ function applyAdjudication(audit, adj, opts = {}) {
   const rejectedSet = notFolded;
   const rejectedWhy = (id) => expected[id] ?? (gapIssues.has(id) ? residualNotInWorklistReason() : residualRejectedReason(itemIssues.get(id)?.[0] ?? "refused by the gate"));
   const refusedFor = (id) => {
-    const all2 = [...opts.withdrawn?.[id]?.refusals ?? [], ...refusals.get(id) ?? []];
-    return all2.length ? { refusals: all2 } : {};
+    const all3 = [...opts.withdrawn?.[id]?.refusals ?? [], ...refusals.get(id) ?? []];
+    return all3.length ? { refusals: all3 } : {};
   };
   const complete = issues.length === 0 && notInWorklist.length === 0;
   const setAside = () => correctionsSetAside(adj.items.filter((it) => !rejectedSet.has(it.criteriaId)));
@@ -63719,8 +63938,8 @@ function applyAdjudication(audit, adj, opts = {}) {
     if (uncollectedPages(audit).length || !on3.every((o) => o && o.status !== "NC")) return c;
     const outcomes = on3.map((o) => o);
     const citations = outcomes.flatMap((o) => o.citations ?? []);
-    const told2 = new Set(citations.flatMap((x2) => x2.tests ?? []));
-    const exempt = Object.fromEntries(outcomes.flatMap((o) => Object.entries(o.testsNotApplicable ?? {})).filter(([t3]) => !told2.has(t3)));
+    const told3 = new Set(citations.flatMap((x2) => x2.tests ?? []));
+    const exempt = Object.fromEntries(outcomes.flatMap((o) => Object.entries(o.testsNotApplicable ?? {})).filter(([t3]) => !told3.has(t3)));
     const beyond = [...new Set(outcomes.flatMap((o) => o.complementaryEvidence ?? []))].join(" ");
     const own = outcomes.map((o) => o.decidedBy ? { decidedBy: o.decidedBy, auditor: o.auditor } : { decidedBy: c.decidedBy, auditor: c.auditor });
     const human = own.every((o) => o.decidedBy === "human" && o.auditor) ? c.auditor ?? own[0].auditor : void 0;
@@ -63734,9 +63953,9 @@ function applyAdjudication(audit, adj, opts = {}) {
     const base = evidenceBase(audit, opts.cwd, where);
     const claim = { ...support, criterion: c.id, verdict: status, citations, decidedBy: ruler2.decidedBy, harvested: new Set(where), failing };
     if (!humanlySupported(claim) && verdictRefusals(base, adj.standard, claim).length) return c;
-    const { scope: _whole, reason: _open, decidedBy: _by, auditor: _who, refusals: _before, ...rest } = c;
+    const { scope: _whole, reason: _open, decidedBy: _by, auditor: _who, refusals: _before, ...rest2 } = c;
     return {
-      ...rest,
+      ...rest2,
       status,
       justification: [...new Set(outcomes.flatMap((o) => o.justification ?? []))].join(" "),
       ...citations.length ? { citations } : {},
@@ -63993,8 +64212,8 @@ function besideOthers(c, before, limited) {
   const elsewhere = Object.fromEntries(Object.entries(before.pages ?? {}).filter(([id]) => !limited.has(id)));
   const under = (entry2, over2 = {}) => {
     const pages = { ...ownedBy(elsewhere, before, entry2), ...ownedBy(c.pages, c, entry2) };
-    const { pages: _own, ...rest2 } = entry2;
-    return { ...rest2, ...over2, ...Object.keys(pages).length ? { pages } : {} };
+    const { pages: _own, ...rest3 } = entry2;
+    return { ...rest3, ...over2, ...Object.keys(pages).length ? { pages } : {} };
   };
   const clears2 = c.status === "manual" && !!c.pages;
   if (before.status === "NC") {
@@ -64011,8 +64230,8 @@ function besideOthers(c, before, limited) {
   if (before.status !== "manual") return withEarlier(under(c), before);
   const abstained = before.decidedBy && !before.scope;
   const scope = [.../* @__PURE__ */ new Set([...before.scope ?? [], ...c.scope ?? []])].sort();
-  const { scope: _here, ...rest } = under(c);
-  const merged = abstained || !c.scope ? rest : { ...rest, scope };
+  const { scope: _here, ...rest2 } = under(c);
+  const merged = abstained || !c.scope ? rest2 : { ...rest2, scope };
   const replaced = Object.keys(before.pages ?? {}).some((id) => limited.has(id)) || abstained;
   return replaced ? withEarlier(merged, before) : before.earlier ? { ...merged, earlier: [...before.earlier, ...merged.earlier ?? []] } : merged;
 }
@@ -64289,9 +64508,9 @@ var T = {
     neighboursLead: () => `un constat d'absence ou de forme appartient au crit\xE8re \xAB m\xE9canique \xBB ci-dessous, un jugement de pertinence au crit\xE8re \xAB jugement \xBB. Aide \xE0 la lecture : ne dispense d'aucun test de CE crit\xE8re.`,
     roleMechanical: "m\xE9canique \u2014 existence / forme",
     roleJudgment: "jugement \u2014 pertinence",
-    pagesNote: (pages, all2 = false) => {
-      const shown3 = pages.slice(0, all2 ? pages.length : 8).map((p2) => `${p2.id} \u2014 ${p2.name} (${p2.url})`).join(", ");
-      return `**Pages audit\xE9es (ids utilisables comme cl\xE9s de \`pages\`)** : ${shown3}${!all2 && pages.length > 8 ? `, \u2026 +${pages.length - 8}` : ""}`;
+    pagesNote: (pages, all3 = false) => {
+      const shown3 = pages.slice(0, all3 ? pages.length : 8).map((p2) => `${p2.id} \u2014 ${p2.name} (${p2.url})`).join(", ");
+      return `**Pages audit\xE9es (ids utilisables comme cl\xE9s de \`pages\`)** : ${shown3}${!all3 && pages.length > 8 ? `, \u2026 +${pages.length - 8}` : ""}`;
     }
   },
   en: {
@@ -64351,9 +64570,9 @@ var T = {
     neighboursLead: () => `an observation of absence or of malformed markup belongs to the \xAB mechanical \xBB criterion below, a judgement of relevance to the \xAB judgment \xBB one. A reading aid: it excuses no test of THIS criterion.`,
     roleMechanical: "mechanical \u2014 existence / form",
     roleJudgment: "judgment \u2014 relevance",
-    pagesNote: (pages, all2 = false) => {
-      const shown3 = pages.slice(0, all2 ? pages.length : 8).map((p2) => `${p2.id} \u2014 ${p2.name} (${p2.url})`).join(", ");
-      return `**Audited pages (usable as \`pages\` keys)**: ${shown3}${!all2 && pages.length > 8 ? `, \u2026 +${pages.length - 8}` : ""}`;
+    pagesNote: (pages, all3 = false) => {
+      const shown3 = pages.slice(0, all3 ? pages.length : 8).map((p2) => `${p2.id} \u2014 ${p2.name} (${p2.url})`).join(", ");
+      return `**Audited pages (usable as \`pages\` keys)**: ${shown3}${!all3 && pages.length > 8 ? `, \u2026 +${pages.length - 8}` : ""}`;
     }
   }
 };
@@ -64666,14 +64885,14 @@ var PREFILLED_CITATIONS = 3;
 var CITATION_SNIPPET_MAX = 120;
 function slimAdjudicationItems(items) {
   return items.map((it) => {
-    const { evidence: _evidence, evidenceTruncated: _truncated, evidenceGaps: _gaps, ...rest } = it;
+    const { evidence: _evidence, evidenceTruncated: _truncated, evidenceGaps: _gaps, ...rest2 } = it;
     const citations = it.evidence.slice(0, PREFILLED_CITATIONS).map((e) => ({
       file: e.file,
       line: e.line,
       ...e.selector ? { selector: e.selector } : {},
       ...e.snippet ? { snippet: e.snippet.slice(0, CITATION_SNIPPET_MAX) } : {}
     }));
-    return { ...rest, evidence: [], ...citations.length ? { citations } : {} };
+    return { ...rest2, evidence: [], ...citations.length ? { citations } : {} };
   });
 }
 function admitAdjudication(adj, audit, opts = {}) {
@@ -64837,8 +65056,8 @@ function verdictRefusals(base, standard, claim) {
       const whole = e.reasons.filter((r2) => !r2.artefact && r2.code !== "no-manifest" && !(r2.code === "not-read" && audit.scope.pageCoverage?.[e.page]));
       const dom = e.reasons.filter((r2) => r2.artefact === "dom.html");
       const beside = e.reasons.filter((r2) => r2.artefact && DAMAGED.has(r2.code) && [...files].some((x2) => r2.artefact === x2 || r2.artefact === fileOf(x2)));
-      const told2 = dom.length ? dom : whole.length ? whole : !e.present.includes("dom.html") ? [{ code: "not-collected", artefact: "dom.html" }] : beside;
-      for (const { code: code2, artefact, detail } of told2)
+      const told3 = dom.length ? dom : whole.length ? whole : !e.present.includes("dom.html") ? [{ code: "not-collected", artefact: "dom.html" }] : beside;
+      for (const { code: code2, artefact, detail } of told3)
         refuse(tests, code2, { page: e.page, state: e.state, ...artefact ? { artefact } : {}, ...detail ? { detail } : {} });
     }
     return out;
@@ -64892,12 +65111,12 @@ function verdictRefusals(base, standard, claim) {
     const captures = own.flatMap((c) => at(c.page) ?? []);
     const acted = (e) => !!e.interacted || asksEachField(standard, criterion) && e.present.includes(ACTED) || need.split("|").some((x2) => x2 !== INTERACTION && e.present.includes(x2));
     const active2 = captures.filter((e) => !inert(e));
-    const places2 = active2.length || !captures.length ? active2 : [...asked2].filter((e) => harvested.has(e.page) && !inert(e));
-    if (captures.length && !places2.length || claim.page !== void 0 && judgedElsewhere([...asked2][0])) continue;
-    const at0 = places2[0] ? { page: places2[0].page, state: places2[0].state } : {};
+    const places = active2.length || !captures.length ? active2 : [...asked2].filter((e) => harvested.has(e.page) && !inert(e));
+    if (captures.length && !places.length || claim.page !== void 0 && judgedElsewhere([...asked2][0])) continue;
+    const at0 = places[0] ? { page: places[0].page, state: places[0].state } : {};
     const event = eventOf(standard, test);
-    if (!places2.some(acted)) refuse([test], "state-at-rest", { artefact: INTERACTION, ...at0 });
-    else if (event && !places2.some((e) => e.present.some((x2) => x2.startsWith(event)))) refuse([test], "unobserved", { artefact: event, ...at0 });
+    if (!places.some(acted)) refuse([test], "state-at-rest", { artefact: INTERACTION, ...at0 });
+    else if (event && !places.some((e) => e.present.some((x2) => x2.startsWith(event)))) refuse([test], "unobserved", { artefact: event, ...at0 });
   }
   return out;
 }
@@ -64910,14 +65129,14 @@ function engineRefusals(audit, standard) {
 }
 function engineVerdict(c) {
   if (!c.withheld || c.status !== "manual" || isAdjudicated(c.decidedBy)) return c;
-  const { withheld, refusals: _refusals, justification: _justification, ...rest } = c;
-  return { ...rest, ...withheld, status: "C" };
+  const { withheld, refusals: _refusals, justification: _justification, ...rest2 } = c;
+  return { ...rest2, ...withheld, status: "C" };
 }
 function withheldVerdict(c, refusals) {
   if (!refusals.length) return c;
-  const { inapplicable, justification, decidedBy, ...rest } = c;
+  const { inapplicable, justification, decidedBy, ...rest2 } = c;
   return {
-    ...rest,
+    ...rest2,
     status: "manual",
     justification: `The engine found nothing against it, but the collected evidence does not support a conformity: ${refusalsText(refusals, "en")}`,
     refusals,
@@ -65122,8 +65341,8 @@ function judgmentGuard(r2, pc) {
 function measuredRescue(r2, pc, cov, ran, pageId) {
   if (r2.status !== "manual" || pc.judgment || r2.outOfScope || pc.automation && pc.automation.completeBySilence !== true) return r2;
   if (!criterionMeasuredOn(pc.appliesTo?.ruleIds, pc.wcag, cov, ran)) return r2;
-  const { scopedOut: _scopedOut, judgment: _judgment, ...rest } = r2;
-  return { ...rest, status: "C", decidedBy: "scan", justification: measuredReason(pc, pageId) };
+  const { scopedOut: _scopedOut, judgment: _judgment, ...rest2 } = r2;
+  return { ...rest2, status: "C", decidedBy: "scan", justification: measuredReason(pc, pageId) };
 }
 function measuredReason(pc, pageId) {
   const rules = (pc.appliesTo?.ruleIds ?? []).join(", ");
@@ -65349,8 +65568,8 @@ var posix4 = (file) => file.replace(/\\/g, "/");
 function capturePage(file) {
   const path = `/${posix4(file)}`;
   const at = path.lastIndexOf(`/${PAGES_DIR}/`);
-  const rest = at < 0 ? [] : path.slice(at + PAGES_DIR.length + 2).split("/");
-  return rest.length > 1 ? rest[0] : void 0;
+  const rest2 = at < 0 ? [] : path.slice(at + PAGES_DIR.length + 2).split("/");
+  return rest2.length > 1 ? rest2[0] : void 0;
 }
 function reviewFindingId(f2) {
   const file = posix4(f2.file);
@@ -65377,16 +65596,16 @@ function layerOf2(audit, review) {
   for (const [order2, record] of review.records.entries()) {
     const session = sessions.get(record.session);
     if (!session || !isPersonName(session.auditor?.name)) continue;
-    const places2 = by.get(record.criterion) ?? /* @__PURE__ */ new Map();
-    by.set(record.criterion, places2);
+    const places = by.get(record.criterion) ?? /* @__PURE__ */ new Map();
+    by.set(record.criterion, places);
     for (const { place: place2, then, unsure } of recordedPlaces(record, known)) {
       const stale = [];
       if (session.standardVersion !== version) stale.push("standard");
       const moved = place2 !== SOURCES_PLACE && collectionIdentity(audit, place2) !== then.evidence;
       if (unsure || moved || changed.has(`${record.criterion}\0${place2}`)) stale.push("evidence");
-      const before = places2.get(place2);
+      const before = places.get(place2);
       const redundant = session.mode === "sampling" && record.decision === "confirmed" && before?.session.mode === "validation" && !before.stale.length && String(before.then.statuses) === String(then.statuses);
-      if (!redundant) places2.set(place2, { record, then, session, order: order2, stale });
+      if (!redundant) places.set(place2, { record, then, session, order: order2, stale });
     }
   }
   const layer = { pages, absent: uncollectedPages(audit).filter((p2) => !pages.includes(p2)), states, by };
@@ -65397,7 +65616,7 @@ var reviewOf = (audit, standard) => standard !== CORE_KEY && audit.humanReview?.
 function reviewedPlaces(audit, standard) {
   const review = reviewOf(audit, standard);
   if (!review) return /* @__PURE__ */ new Map();
-  return new Map([...layerOf2(audit, review).by].map(([id, places2]) => [id, new Set([...places2].filter(([, g]) => !g.stale.length).map(([p2]) => p2))]));
+  return new Map([...layerOf2(audit, review).by].map(([id, places]) => [id, new Set([...places].filter(([, g]) => !g.stale.length).map(([p2]) => p2))]));
 }
 var sameAuditor = (a2, b) => a2.name === b.name && a2.organisation === b.organisation;
 var isValidated = (mark) => mark?.state === "confirmed" && mark.mode === "validation";
@@ -65415,25 +65634,25 @@ function withHumanDecisions(audit, standard, rows, pageId, alone = false) {
   };
   const here = pageId === void 0 ? layer.pages : [pageId, ...alone ? [] : layer.states.get(pageId) ?? []];
   return rows.map((row3) => {
-    const places2 = layer.by.get(row3.id);
-    return places2 ? unread(decided(row3, places2, here, placeOf6, pageId, pageId === void 0 ? layer.absent : []), review) : row3;
+    const places = layer.by.get(row3.id);
+    return places ? unread(decided(row3, places, here, placeOf6, pageId, pageId === void 0 ? layer.absent : []), review) : row3;
   });
 }
 function unread(row3, review) {
   if (row3.human || row3.decidedBy !== "human") return row3;
-  const { auditor: _who, decidedBy: _by, ...rest } = row3;
+  const { auditor: _who, decidedBy: _by, ...rest2 } = row3;
   const by = review.records.find((r2) => r2.criterion === row3.id).proposal.by;
-  return by === "human" ? row3 : { ...rest, ...by ? { decidedBy: by } : {} };
+  return by === "human" ? row3 : { ...rest2, ...by ? { decidedBy: by } : {} };
 }
-function decided(row3, places2, here, placeOf6, pageId, absent) {
-  const at = [.../* @__PURE__ */ new Set([...here, ...row3.occurrences.map(placeOf6), ...pageId === void 0 && places2.has(SOURCES_PLACE) ? [SOURCES_PLACE] : []])];
+function decided(row3, places, here, placeOf6, pageId, absent) {
+  const at = [.../* @__PURE__ */ new Set([...here, ...row3.occurrences.map(placeOf6), ...pageId === void 0 && places.has(SOURCES_PLACE) ? [SOURCES_PLACE] : []])];
   const governing = at.flatMap((place2) => {
-    const g = places2.get(place2);
+    const g = places.get(place2);
     return g ? [{ place: place2, ...g }] : [];
   });
   if (!governing.length) return row3;
   const latest = governing.reduce((a2, b) => b.order > a2.order ? b : a2);
-  const missing = at.filter((p2) => !places2.has(p2));
+  const missing = at.filter((p2) => !places.has(p2));
   const stale = /* @__PURE__ */ new Map();
   const lapse = (place2, why) => void stale.set(place2, (stale.get(place2) ?? /* @__PURE__ */ new Set()).add(why));
   for (const g of governing) for (const why of g.stale) lapse(g.place, why);
@@ -65448,14 +65667,14 @@ function decided(row3, places2, here, placeOf6, pageId, absent) {
     }
   const ids2 = new Map(row3.occurrences.map((f2) => [f2, reviewFindingId(f2)]));
   for (const [f2, id] of ids2) {
-    const g = places2.get(placeOf6(f2));
+    const g = places.get(placeOf6(f2));
     if (g && !g.record.seen.includes(id)) lapse(placeOf6(f2), "findings");
   }
   const holds2 = (g) => !stale.has(g.place);
   const whole = !stale.size && !missing.length;
   const mark = (state) => {
     const { record, session } = latest;
-    const auditors = governing.map((g) => g.session.auditor).filter((a2, i, all2) => all2.findIndex((b) => sameAuditor(a2, b)) === i);
+    const auditors = governing.map((g) => g.session.auditor).filter((a2, i, all3) => all3.findIndex((b) => sameAuditor(a2, b)) === i);
     const concerned = state === "outdated" ? [...stale.keys()] : state === "partial" ? [...missing, ...absent] : [];
     return {
       state,
@@ -65488,7 +65707,7 @@ function decided(row3, places2, here, placeOf6, pageId, absent) {
   if (row3.status === "NC") {
     const isContested = (f2) => {
       const place2 = placeOf6(f2);
-      return holds2({ place: place2 }) && !!places2.get(place2)?.record.contested?.some((c) => c.id === ids2.get(f2));
+      return holds2({ place: place2 }) && !!places.get(place2)?.record.contested?.some((c) => c.id === ids2.get(f2));
     };
     const left = row3.occurrences.filter((f2) => !isContested(f2));
     const disputes = latest.record.decision === "contested" || latest.record.decision === "revised" && latest.record.verdict !== "NC";
@@ -65519,8 +65738,8 @@ function decided(row3, places2, here, placeOf6, pageId, absent) {
   }
   if (row3.provisional && latest.record.decision === "confirmed" && latest.record.verdict === "NA") {
     if (!whole) return { ...row3, human: mark(standing()) };
-    const { provisional: _proposed, ...rest } = row3;
-    return { ...rest, status: INAPPLICABLE_STATUS, inapplicable: true, human: mark(standing()) };
+    const { provisional: _proposed, ...rest2 } = row3;
+    return { ...rest2, status: INAPPLICABLE_STATUS, inapplicable: true, human: mark(standing()) };
   }
   if (latest.record.decision === "confirmed" && !stale.size) return row3;
   const partial = latest.record.decision === "revised" && missing.length > 0;
@@ -65934,8 +66153,8 @@ function unattributedNote(n, lang) {
 function pageColumnLabel(page, origin, lang) {
   let label = page.url;
   if (origin && page.url.startsWith(origin)) {
-    const rest = page.url.slice(origin.length);
-    label = rest === "" ? "/" : rest;
+    const rest2 = page.url.slice(origin.length);
+    label = rest2 === "" ? "/" : rest2;
   }
   const kind = lang ? pageKindNote(page, lang) : "";
   return `${label}${page.auth ? " \u{1F512}" : ""}${kind ? ` (${kind})` : ""}`;
@@ -65980,24 +66199,24 @@ function adjudicationOnPage(result, adjudication, page) {
       return !f2.advisory && at !== void 0 && at !== page.id && !!page.states?.includes(at) && !c.pages?.[at]?.notShownHere?.includes(`${f2.file}:${f2.line}`);
     }) : [];
     if (stateNc.length || onStates.length && c.pages?.[page.id]) {
-      const { pages: _perPage, citations: _runCitations, ...rest } = c;
+      const { pages: _perPage, citations: _runCitations, ...rest2 } = c;
       const own = c.pages?.[page.id];
       const ruled = [...own?.status === "NC" ? own.findings ?? [] : [], ...stateNc.flatMap((o) => o.findings ?? [])];
       const known = new Set(ruled.map(findingId));
       const findings2 = [...ruled, ...onStates.filter((f2) => !known.has(findingId(f2)))];
       const justification = own?.status === "NC" ? own.justification : (stateNc[0] ?? c).justification;
-      return [{ ...rest, status: "NC", ...justification ? { justification } : {}, findings: findings2 }];
+      return [{ ...rest2, status: "NC", ...justification ? { justification } : {}, findings: findings2 }];
     }
     const parent = c.scope && page.parent !== void 0 ? c.pages?.[page.parent] : void 0;
     const outcome2 = c.pages?.[page.id] ?? (parent && parent.status !== "NC" ? absentHere(c.id) ? { status: "NA", justification: NOTHING_ON_THIS_PAGE } : parent : void 0);
     if (!outcome2 && c.scope && !c.scope.includes(page.id) && !(page.parent !== void 0 && c.scope.includes(page.parent))) return [];
     if (outcome2) {
-      const { pages: _perPage, citations: _runCitations, reason: _runReason, refusals: _otherPages, ...all2 } = c;
-      const { auditor: _whoElse, ...unsigned } = all2;
-      const rest = outcome2.decidedBy ? { ...unsigned, decidedBy: outcome2.decidedBy, ...outcome2.auditor ? { auditor: outcome2.auditor } : {} } : all2;
+      const { pages: _perPage, citations: _runCitations, reason: _runReason, refusals: _otherPages, ...all3 } = c;
+      const { auditor: _whoElse, ...unsigned } = all3;
+      const rest2 = outcome2.decidedBy ? { ...unsigned, decidedBy: outcome2.decidedBy, ...outcome2.auditor ? { auditor: outcome2.auditor } : {} } : all3;
       return [
         {
-          ...rest,
+          ...rest2,
           status: outcome2.status,
           ...outcome2.justification ? { justification: outcome2.justification } : {},
           ...outcome2.citations?.length ? { citations: outcome2.citations } : {},
@@ -66597,8 +66816,8 @@ function heldToRead(now, before, read2) {
     return evidence && e.evidence && evidence !== e.evidence ? settle({ ...e, evidence, reasons: [{ code: "changed" }, ...e.reasons] }) : e;
   });
   const gone = (before?.entries ?? []).filter((e) => e.reasons.some((r2) => r2.code === "absent") && !now.entries.some((x2) => x2.page === e.page));
-  const all2 = [...entries, ...gone];
-  return { v: 1, status: overall(all2), entries: all2 };
+  const all3 = [...entries, ...gone];
+  return { v: 1, status: overall(all3), entries: all3 };
 }
 function withCapturesOfPages(audit) {
   const diag = audit.scope.collection;
@@ -66626,7 +66845,7 @@ function uncollectedPages(audit) {
 function collectionIdentity(audit, page) {
   const entries = (audit.scope.collection?.entries ?? []).filter((e) => e.page === page || e.parent === page);
   if (!entries.length || entries.some((e) => !e.evidence && e.status !== "missing")) return void 0;
-  const all2 = entries.map(
+  const all3 = entries.map(
     (e) => [
       e.page,
       e.state,
@@ -66634,7 +66853,7 @@ function collectionIdentity(audit, page) {
       ...e.reasons.filter(isOutdated).map((r2) => `${r2.code}:${r2.artefact ?? ""}`).sort()
     ].join(" ")
   );
-  return `sha256:${createHash8("sha256").update(all2.sort().join("\n")).digest("hex")}`;
+  return `sha256:${createHash8("sha256").update(all3.sort().join("\n")).digest("hex")}`;
 }
 var INTERACTION = "interaction";
 var ALSO_NEEDS = {
@@ -67467,6 +67686,18 @@ function frameworkTitle(acc, doc, findings) {
   const open = `The <head> rendered by ${shells} has no <title>, but the App Router layout ${layout} may render it, and the Next.js metadata of that layout or of its pages may give one. Re-run the audit with --graph to prove which routes render it, or check the rendered page title.`;
   return [{ ...settled, open }];
 }
+function cancelledTitles(acc, doc, routes) {
+  const layout = toPosix2(doc.file);
+  if (!routes || doc.kind !== "jsx-ast" || !isAppLayoutFile(layout) || !isFullDocument(doc) || titleState2(doc) !== "written") return [];
+  const below = titlesBelow(layout, routes);
+  const open = below.find((t3) => t3.title === "unresolved");
+  if (open) acc.uncertainStatic.set("2.4.2", openTitleReason(doc.file, open, true));
+  const by = new Set(below.flatMap((t3) => t3.title === "empty" && t3.by !== void 0 ? [t3.by] : []));
+  return [...by].flatMap((file) => {
+    const at = routes.titleOf(file)?.at;
+    return at ? [emptyMetadataTitle(file, at)] : [];
+  });
+}
 function applySuppressions(acc, suppress, findings) {
   if (!suppress.length) return findings;
   return findings.flatMap((f2) => {
@@ -67549,8 +67780,8 @@ function unexploredReason(sc, acc) {
   const where = [...new Set(acc.unexplored.filter((u2) => u2.finding.criteriaId === sc).map((u2) => `${u2.finding.selectorHint} (${u2.page})`))].sort();
   if (!where.length) return void 0;
   const shown3 = where.slice(0, 8);
-  const rest = where.length - shown3.length;
-  return `Content that would fail this criterion, or that could not be measured, is in the page but exposed by no captured state, so it is neither a failure nor a conformity yet: ${shown3.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}. Capture the state that shows it (an opened dialog, an unfolded panel, another viewport) and audit again.`;
+  const rest2 = where.length - shown3.length;
+  return `Content that would fail this criterion, or that could not be measured, is in the page but exposed by no captured state, so it is neither a failure nor a conformity yet: ${shown3.join(", ")}${rest2 > 0 ? `, and ${rest2} more` : ""}. Capture the state that shows it (an opened dialog, an unfolded panel, another viewport) and audit again.`;
 }
 function foldDoc(acc, doc, graph) {
   if (doc.kind === "pdf") {
@@ -67568,6 +67799,7 @@ function foldDoc(acc, doc, graph) {
     if (!doc.signals?.capturedLoading?.length) recordClosedParts(acc, doc, doc.capture.page);
   }
   if (!graph) findings = applySuppressions(acc, frameworkTitle(acc, doc, findings), findings);
+  if (isAppLayoutFile(toPosix2(doc.file))) findings = findings.concat(cancelledTitles(acc, doc, graph ? routesOf(graph) : acc.routes?.()));
   if (graph) {
     const cross = runCrossRules(doc, graph);
     findings = applySuppressions(acc, cross.suppress, findings);
@@ -67801,8 +68033,8 @@ function partialProbeReason(sc, acc) {
   if (!probed || probed.size === 0 || probed.size >= acc.pageIds.size) return void 0;
   const missing = [...acc.pageIds].filter((p2) => !probed.has(p2)).sort();
   const shown3 = missing.slice(0, 8);
-  const rest = missing.length - shown3.length;
-  return `Probed on ${probed.size} of the ${acc.pageIds.size} pages in scope, so this criterion stays open: conformity here is measured on EVERY page or on none, and the page nobody probed is exactly where the failure would be. Not probed: ${shown3.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}.`;
+  const rest2 = missing.length - shown3.length;
+  return `Probed on ${probed.size} of the ${acc.pageIds.size} pages in scope, so this criterion stays open: conformity here is measured on EVERY page or on none, and the page nobody probed is exactly where the failure would be. Not probed: ${shown3.join(", ")}${rest2 > 0 ? `, and ${rest2} more` : ""}.`;
 }
 function renderedProvesReason(sc, acc) {
   if (AXE_DECIDES[sc] && acc.axeRan.size === acc.pageIds.size) {
@@ -68224,8 +68456,8 @@ function unwrapAudit(v2) {
 function renameLegacyRate(audit) {
   const a2 = audit;
   if (!a2 || typeof a2 !== "object" || a2.tool !== "ultra11y" || !("conformancePct" in a2)) return audit;
-  const { conformancePct, ...rest } = a2;
-  return { automaticPassRatePct: conformancePct, ...rest };
+  const { conformancePct, ...rest2 } = a2;
+  return { automaticPassRatePct: conformancePct, ...rest2 };
 }
 function isCurrentAudit(r2) {
   const a2 = r2;
@@ -68242,8 +68474,8 @@ function packCriteriaOf(pack, f2) {
   return hasId(pack, f2.criteriaId) ? [f2.criteriaId] : [];
 }
 function packFinding(f2, ids2) {
-  const { criteriaId: sc, ...rest } = f2;
-  return { ...rest, criteriaId: ids2[0], criteriaIds: ids2, ...sc && !ids2.includes(sc) ? { wcag: sc } : {} };
+  const { criteriaId: sc, ...rest2 } = f2;
+  return { ...rest2, criteriaId: ids2[0], criteriaIds: ids2, ...sc && !ids2.includes(sc) ? { wcag: sc } : {} };
 }
 function packRefLabel(pack, f2) {
   const ids2 = packCriteriaOf(pack, f2);
@@ -68884,7 +69116,7 @@ function causeText(cause, lang) {
     [cause.pages.length, "page(s)", "page(s)"],
     [cause.states.length, "\xE9tat(s)", "state(s)"]
   ] : [[cause.files.length, "fichier(s)", "file(s)"]];
-  const places2 = counted.filter(([k]) => k).map(([k, fr2, en2]) => `${k} ${lang === "fr" ? fr2 : en2}`).join(lang === "fr" ? " et " : " and ");
+  const places = counted.filter(([k]) => k).map(([k, fr2, en2]) => `${k} ${lang === "fr" ? fr2 : en2}`).join(lang === "fr" ? " et " : " and ");
   const what = {
     carousel: [
       "ses commandes, ses \xE9tats et ses diapositives ont \xE9t\xE9 \xE9crits sans mod\xE8le d'interaction accessible",
@@ -68895,7 +69127,7 @@ function causeText(cause, lang) {
     source: ["un m\xEAme composant est repris tel quel partout o\xF9 il est employ\xE9", "one component is reused as it is wherever it is used"],
     element: addresses.size === 1 ? ["un seul \xE9l\xE9ment, encore en d\xE9faut dans chaque \xE9tat relev\xE9 de la page", "one element, still at fault in every captured state of the page"] : ["un gabarit partag\xE9 \xE9crit le m\xEAme \xE9l\xE9ment \xE0 plusieurs endroits", "a shared template writes the same element in several places"]
   };
-  return lang === "fr" ? `${what[cause.kind][0]} : ${n} d\xE9faut(s) sur ${c} crit\xE8re(s), dans ${places2}` : `${what[cause.kind][1]}: ${n} defect(s) against ${c} criterion(a), in ${places2}`;
+  return lang === "fr" ? `${what[cause.kind][0]} : ${n} d\xE9faut(s) sur ${c} crit\xE8re(s), dans ${places}` : `${what[cause.kind][1]}: ${n} defect(s) against ${c} criterion(a), in ${places}`;
 }
 
 // src/cause-render.ts
@@ -68955,8 +69187,8 @@ var criterionAnchor = (criteriaId) => `c-${criteriaId}`;
 var causeLinkText = (cause, lang) => causeTitle(cause, lang, true);
 var LISTED_MAX = 10;
 function listed(names, lang) {
-  const rest = names.length - LISTED_MAX;
-  return rest > 0 ? `${names.slice(0, LISTED_MAX).join(", ")} ${L12[lang].more(rest)}` : names.join(", ");
+  const rest2 = names.length - LISTED_MAX;
+  return rest2 > 0 ? `${names.slice(0, LISTED_MAX).join(", ")} ${L12[lang].more(rest2)}` : names.join(", ");
 }
 function causeModel(cause, standard, lang) {
   const s2 = L12[lang];
@@ -69649,7 +69881,7 @@ function withoutFindings(audit, standard, gone) {
   const pa = audit.packAdjudication;
   return pa?.standard === standard ? { ...audit, packAdjudication: { ...pa, criteria: pa.criteria.map(left) } } : audit;
 }
-function proposalOf(audit, record, cells, criterion, occurrences, places2, root) {
+function proposalOf(audit, record, cells, criterion, occurrences, places, root) {
   const row3 = record.criteria.find((c) => c.id === criterion);
   const ruling = isCore(record.standard) ? audit.criteria.find((c) => c.id === criterion) : audit.packAdjudication?.standard === record.standard ? audit.packAdjudication.criteria.find((c) => c.id === criterion) : void 0;
   const published2 = { status: row3.verdict.status, ...row3.verdict.by ? { by: row3.verdict.by } : {} };
@@ -69658,7 +69890,7 @@ function proposalOf(audit, record, cells, criterion, occurrences, places2, root)
   const proposed2 = {};
   for (const c of cells) {
     const place2 = placeIdOf(c.id);
-    if (!places2.has(place2)) continue;
+    if (!places.has(place2)) continue;
     const here = { status: c.verdict.status, ...c.verdict.by ? { by: c.verdict.by } : {} };
     if (!same3(here, published2)) at[place2] = here;
     if (!same3(c.firstVerdict, here)) proposed2[place2] = c.firstVerdict;
@@ -69689,16 +69921,16 @@ function buildSecondReading(audit, opts) {
   const { standard, scope } = opts;
   const root = opts.cwd ?? ".";
   const record = testRecord(audit, standard);
-  const all2 = record.criteria.map((c) => c.id);
-  const listed2 = scopedAdjudicationWorklist(reopened(audit, standard, all2), { ...scope, standard, ...opts.cwd ? { cwd: opts.cwd } : {}, reopen: all2 }).items;
+  const all3 = record.criteria.map((c) => c.id);
+  const listed2 = scopedAdjudicationWorklist(reopened(audit, standard, all3), { ...scope, standard, ...opts.cwd ? { cwd: opts.cwd } : {}, reopen: all3 }).items;
   const items = withEvidenceGaps(listed2, audit, { standard, ...opts.cwd ? { cwd: opts.cwd } : {}, ...scope ? { scope } : {} });
   const byId2 = new Map(items.map((it) => [it.criteriaId, it]));
   const inScope = scopedPageFilter(scope);
   const states = new Map(record.states.map((s2) => [`${s2.page ?? ""}\0${s2.state}`, s2]));
-  const cellsOf4 = new Map(all2.map((id) => [id, []]));
+  const cellsOf4 = new Map(all3.map((id) => [id, []]));
   for (const c of record.cells) cellsOf4.get(c.criterion).push(c);
   const cellPlaces = new Map(record.cells.map((c) => [placeIdOf(c.id), c]));
-  const places2 = [...cellPlaces].flatMap(([id, c]) => {
+  const places = [...cellPlaces].flatMap(([id, c]) => {
     if (inScope && c.page !== void 0 && !inScope(c.page)) return [];
     const s2 = states.get(`${c.page ?? ""}\0${c.state}`);
     return [
@@ -69712,7 +69944,7 @@ function buildSecondReading(audit, opts) {
       }
     ];
   });
-  const placeIds = new Set(places2.map((p2) => p2.id));
+  const placeIds = new Set(places.map((p2) => p2.id));
   const findings = /* @__PURE__ */ new Map();
   const outside2 = /* @__PURE__ */ new Map();
   const changed = new Set(scope?.diff?.changed.map((f2) => identityFile(f2, root)));
@@ -69741,7 +69973,7 @@ function buildSecondReading(audit, opts) {
     ];
   });
   const limited = scope && Object.keys(scope).length ? { scope } : {};
-  const manifest = `sha256:${createHash14("sha256").update(JSON.stringify({ v: 1, version: VERSION, standard, ...limited, places: places2, entries })).digest("hex")}`;
+  const manifest = `sha256:${createHash14("sha256").update(JSON.stringify({ v: 1, version: VERSION, standard, ...limited, places, entries })).digest("hex")}`;
   const file = {
     tool: "ultra11y",
     kind: "second-reading",
@@ -69751,7 +69983,7 @@ function buildSecondReading(audit, opts) {
     manifest,
     ...limited,
     judge: { session: "", model: "", parameters: {} },
-    places: places2,
+    places,
     entries
   };
   const offered = new Set(entries.map((e) => e.criterion));
@@ -69848,7 +70080,7 @@ function formatReadingEntry(e, item, standard, lang, cwd, as = {}) {
   const sep9 = SEP[lang];
   const p2 = e.proposal;
   const said4 = (v2) => `\`${v2.status}\`${v2.by ? ` (${t3.by} ${v2.by})` : ""}`;
-  const places2 = (m3) => Object.entries(m3 ?? {}).map(([at, v2]) => `\`@${at}\` ${said4(v2)}`).join(", ");
+  const places = (m3) => Object.entries(m3 ?? {}).map(([at, v2]) => `\`@${at}\` ${said4(v2)}`).join(", ");
   const out = [
     as.title ?? t3.title(e.id),
     "",
@@ -69856,7 +70088,7 @@ function formatReadingEntry(e, item, standard, lang, cwd, as = {}) {
     "",
     `- ${t3.status}${sep9}${p2.by ? said4(p2) : `\`${p2.status}\` (${t3.by} ${t3.nobody})`}`,
     ...p2.proposed ? [`- ${t3.proposed}${sep9}${said4(p2.proposed)}`] : [],
-    ...p2.places ? [`- ${t3.elsewhere}${sep9}${places2(p2.places)}`] : [],
+    ...p2.places ? [`- ${t3.elsewhere}${sep9}${places(p2.places)}`] : [],
     ...p2.justification ? [`- ${t3.why}${sep9}${p2.justification.replace(/\s+/g, " ")}`] : [],
     ...p2.citations?.length ? [`- ${t3.cites}${sep9}${p2.citations.map((c) => `\`${c.file}:${c.line}\`${c.tests?.length ? ` (${c.tests.join(", ")})` : ""}`).join(", ")}`] : [],
     `- ${t3.cells}${sep9}${e.tests.map((x2) => `\`${standard}:${x2}@*\``).join(", ")}`,
@@ -69915,15 +70147,15 @@ var texts = (v2) => v2 === void 0 || v2 === null ? [] : Array.isArray(v2) && v2.
 function readAnswer(entry2, raw, built, opts) {
   const issues = [];
   const out = [];
-  const { standard, places: places2 } = built.file;
-  const cells = entry2.tests.flatMap((test) => places2.map((p2) => ({ id: `${standard}:${test}@${p2.id}`, page: p2.page })));
+  const { standard, places } = built.file;
+  const cells = entry2.tests.flatMap((test) => places.map((p2) => ({ id: `${standard}:${test}@${p2.id}`, page: p2.page })));
   const ownRefs = new Set(cells.flatMap((c) => refsOf(c.id)));
   const ownFindings = new Set(entry2.proposal.findings.map((f2) => f2.id));
   const taken = /* @__PURE__ */ new Map();
-  const all2 = Array.isArray(raw) ? raw : [];
+  const all3 = Array.isArray(raw) ? raw : [];
   if (raw !== void 0 && !Array.isArray(raw)) issues.push("`decisions` must be an array");
-  else if (!all2.length) issues.push("no decision");
-  all2.forEach((d2, i) => {
+  else if (!all3.length) issues.push("no decision");
+  all3.forEach((d2, i) => {
     const say2 = (m3) => void issues.push(`decision #${i + 1}: ${m3}`);
     if (!d2 || typeof d2 !== "object" || Array.isArray(d2)) return say2("not an object");
     const r2 = d2;
@@ -69998,7 +70230,7 @@ function readAnswer(entry2, raw, built, opts) {
   const twice = [...taken].filter(([, n]) => n > 1).map(([x2]) => x2);
   if (twice.length) issues.push(`decided more than once: ${shown2(twice)}`);
   const left = [...cells.map((c) => c.id), ...entry2.proposal.findings.map((f2) => f2.id)].filter((x2) => !taken.has(x2));
-  if (left.length && all2.length) issues.push(`left without a decision: ${shown2(left)}`);
+  if (left.length && all3.length) issues.push(`left without a decision: ${shown2(left)}`);
   const revisions = out.filter((d2) => d2.proposed);
   if (revisions.length > 1) issues.push("a criterion has one verdict: say what differs by page in `revision.pages`");
   const to = revisions[0];
@@ -70338,9 +70570,9 @@ function reopenEngines(next, standard, id, why) {
   if (isCore(standard)) {
     next.criteria = next.criteria.map((c) => {
       if (c.id !== id) return c;
-      const { inapplicable: _absence, ...rest } = c;
+      const { inapplicable: _absence, ...rest2 } = c;
       return {
-        ...rest,
+        ...rest2,
         status: "manual",
         justification: why,
         decidedBy: "agent",
@@ -70459,8 +70691,8 @@ function modelWords(audit, standard) {
 }
 var isHumanReviewFile = (v2) => !!v2 && typeof v2 === "object" && v2.kind === "human-review" && Array.isArray(v2.entries);
 function proposed(audit) {
-  const { humanReview: _human, ...rest } = audit;
-  return rest;
+  const { humanReview: _human, ...rest2 } = audit;
+  return rest2;
 }
 var pageOfCell = (c) => c.page ?? SOURCES_PLACE;
 var placeOfCell = (c) => c.id.slice(c.id.indexOf("@") + 1);
@@ -70514,7 +70746,7 @@ function buildHumanReview(audit, opts) {
   const offered = new Map(built.file.entries.map((e) => [e.criterion, e]));
   const rows = new Map(finalVerdicts(bare2, standard).map((v2) => [v2.id, v2]));
   const now = new Map(finalVerdicts(audit, standard).map((v2) => [v2.id, v2]));
-  const places2 = built.file.places;
+  const places = built.file.places;
   const inScope = scopedPageFilter(scope);
   const reviewed = reviewedPlaces(audit, standard);
   const isRead = (criterion, page) => reviewed.get(criterion)?.has(page) === true;
@@ -70531,9 +70763,9 @@ function buildHumanReview(audit, opts) {
       seed,
       sampling.size
     );
-    const pages = [...new Set(places2.map((p2) => p2.page ?? SOURCES_PLACE))];
+    const pages = [...new Set(places.map((p2) => p2.page ?? SOURCES_PLACE))];
     const left = drawn.filter((id) => !isRead(units.get(id).criterion, units.get(id).page));
-    wanted = new Map([...nc].filter((id) => !pages.every((p2) => isRead(id, p2))).map((id) => [id, places2.map((p2) => p2.id)]));
+    wanted = new Map([...nc].filter((id) => !pages.every((p2) => isRead(id, p2))).map((id) => [id, places.map((p2) => p2.id)]));
     standing = nc.size - wanted.size + drawn.length - left.length;
     for (const id of left) {
       const { criterion } = units.get(id);
@@ -70547,7 +70779,7 @@ function buildHumanReview(audit, opts) {
     const settled = (id) => !!audit.humanReview && (inScope || validated(now.get(id))) === true && grids.every((g) => validated(g.get(id)));
     const left = [...offered.keys()].filter((id) => !(inScope ? grids.length > 0 && grids.every((g) => validated(g.get(id))) : settled(id)));
     standing = offered.size - left.length;
-    wanted = new Map(left.map((id) => [id, places2.map((p2) => p2.id)]));
+    wanted = new Map(left.map((id) => [id, places.map((p2) => p2.id)]));
   }
   const entries = [...offered.values()].flatMap((e) => {
     const at = wanted.get(e.criterion);
@@ -70577,7 +70809,7 @@ function buildHumanReview(audit, opts) {
   const mode = sampling ? "sampling" : "validation";
   const limited = scope ? { scope: { ...scope.criteria ? { criteria: scope.criteria } : {}, ...scope.pages ? { pages: scope.pages } : {} } } : {};
   const shown3 = entries.map(({ id, places: at, proposal, evidence }) => ({ id, at, proposal, evidence }));
-  const manifest = `sha256:${createHash15("sha256").update(JSON.stringify({ v: 1, version: VERSION, standard, standardVersion, mode, ...limited, selection, places: places2, shown: shown3 })).digest("hex")}`;
+  const manifest = `sha256:${createHash15("sha256").update(JSON.stringify({ v: 1, version: VERSION, standard, standardVersion, mode, ...limited, selection, places, shown: shown3 })).digest("hex")}`;
   return {
     built,
     standing,
@@ -70594,7 +70826,7 @@ function buildHumanReview(audit, opts) {
       ...limited,
       ...selection ? { selection } : {},
       auditor: { name: "", organisation: "" },
-      places: places2,
+      places,
       entries
     }
   };
@@ -70616,8 +70848,8 @@ function writeHumanReview(review, outDir, render2) {
   }
   const resumed = before?.standard === review.file.standard && before.mode === review.file.mode ? before : void 0;
   const about = (file2) => {
-    const places2 = new Map((Array.isArray(file2.places) ? file2.places : []).map((p2) => [p2.id, p2]));
-    return (e) => JSON.stringify([(Array.isArray(e.places) ? e.places : []).map((id) => places2.get(id) ?? id), e.proposal, e.evidence]);
+    const places = new Map((Array.isArray(file2.places) ? file2.places : []).map((p2) => [p2.id, p2]));
+    return (e) => JSON.stringify([(Array.isArray(e.places) ? e.places : []).map((id) => places.get(id) ?? id), e.proposal, e.evidence]);
   };
   const was = resumed && about(resumed);
   const is = about(review.file);
@@ -70717,8 +70949,8 @@ function readDecision(e, given, ctx) {
   const was = ctx.audit.packAdjudication?.standard === ctx.standard ? ctx.audit.packAdjudication.criteria.find((c) => c.id === e.criterion) : void 0;
   const before = (pageIds2) => Object.fromEntries(
     Object.entries(was?.pages ?? {}).filter(([id]) => !pageIds2 || pageIds2(id)).map(([id, p2]) => {
-      const { status: v2, findings: fs, ...rest } = p2;
-      return [id, { justification: "", ...rest, verdict: v2, ...fs ? { findings: fs.map((f2) => asAgentFinding(f2, e.criterion)) } : {} }];
+      const { status: v2, findings: fs, ...rest2 } = p2;
+      return [id, { justification: "", ...rest2, verdict: v2, ...fs ? { findings: fs.map((f2) => asAgentFinding(f2, e.criterion)) } : {} }];
     })
   );
   const limited = !pagesOf(ctx.audit).every((p2) => ctx.answersFor(e).includes(p2.id));
@@ -70846,8 +71078,8 @@ function refreshHumanReview(audit, cwd) {
   const ids2 = [...new Set([...latest.values()].map((l) => l.criterion))];
   const harvest = harvestByPlace(audit, review.standard, ids2, cwd);
   const changed = [...latest.values()].filter((l) => !sameEvidence(l.harvest, harvest.get(l.criterion)?.get(l.place) ?? [], root)).map(({ criterion, place: place2 }) => ({ criterion, place: place2 }));
-  const { changed: _before, ...rest } = review;
-  audit.humanReview = { ...rest, ...changed.length ? { changed } : {} };
+  const { changed: _before, ...rest2 } = review;
+  audit.humanReview = { ...rest2, ...changed.length ? { changed } : {} };
 }
 function localDay(d2 = /* @__PURE__ */ new Date()) {
   return `${d2.getFullYear()}-${String(d2.getMonth() + 1).padStart(2, "0")}-${String(d2.getDate()).padStart(2, "0")}`;
@@ -71286,9 +71518,9 @@ function openBecause(mark, lang) {
   return `${t3.notice[state](auditorName(mark.auditor), mark.date)}${t3.sep}${mark.reason}`;
 }
 var MAX_PLACES = 4;
-var placesText = (places2, t3) => t3.onPages(
-  places2.slice(0, MAX_PLACES).map((p2) => p2 === SOURCES_PLACE ? t3.sources : p2),
-  places2.length
+var placesText = (places, t3) => t3.onPages(
+  places.slice(0, MAX_PLACES).map((p2) => p2 === SOURCES_PLACE ? t3.sources : p2),
+  places.length
 );
 function tally(audit, standard) {
   const counts = { confirmed: 0, contested: 0, open: 0, sampled: 0, partial: 0, outdated: 0 };
@@ -71455,8 +71687,8 @@ function humanReviewIndex(review, audit, outDir, lang, cwd = ".") {
     const { humanReview: _human, ...bare2 } = audit;
     const record = testRecord(bare2, standard);
     const link = (path, text2) => `[\`${text2}\`](<${relative10(outDir, join25(cwd, path)).split("\\").join("/")}>)`;
-    const places2 = new Map(file.places.map((p2) => [p2.id, p2]));
-    const all2 = file.places.length;
+    const places = new Map(file.places.map((p2) => [p2.id, p2]));
+    const all3 = file.places.length;
     const said4 = (s2) => `${t3.status[s2.status]} (${s2.by ? t3.by[s2.by] : t3.nobody})`;
     const proposal = (e) => said4(e.proposal.provisional ? { status: "NA", by: "engine" } : e.proposal);
     const why = (e) => {
@@ -71481,7 +71713,7 @@ function humanReviewIndex(review, audit, outDir, lang, cwd = ".") {
       const head = [
         `**${proposal(e)}**`,
         e.proposal.findings.length ? t3.findings(e.proposal.findings.length) : "",
-        e.places.length < all2 ? `${t3.readHere} ${placesText(e.places, t3)}` : "",
+        e.places.length < all3 ? `${t3.readHere} ${placesText(e.places, t3)}` : "",
         e.previous ? `${t3.previously}${t3.sep}${t3.decision[e.previous.decision]}, ${auditorName(e.previous.auditor)}, ${e.previous.date} \u2014 ${markText(e.previous, lang)}` : "",
         `[${t3.brief}](./${HUMAN_REVIEW_BRIEFS}/${e.criterion}.md)`
       ].filter(Boolean);
@@ -71490,7 +71722,7 @@ function humanReviewIndex(review, audit, outDir, lang, cwd = ".") {
     const nc = file.entries.filter((e) => e.proposal.status === "NC");
     const doubtful = new Set(record.cells.filter((c) => c.execution === "error" || c.evidence.missing.length).map((c) => c.criterion));
     const attention = file.entries.filter((e) => !nc.includes(e) && (e.proposal.status === "manual" || doubtful.has(e.criterion)) && !e.proposal.provisional);
-    const rest = file.entries.filter((e) => !nc.includes(e) && !attention.includes(e));
+    const rest2 = file.entries.filter((e) => !nc.includes(e) && !attention.includes(e));
     const section = (title, list2, detail) => [
       `## ${title} (${list2.length})`,
       "",
@@ -71517,10 +71749,10 @@ function humanReviewIndex(review, audit, outDir, lang, cwd = ".") {
       "",
       ...section(t3.ncs, nc, true),
       ...section(t3.attention, attention, true),
-      ...section(t3.rest, rest, false),
+      ...section(t3.rest, rest2, false),
       `## ${t3.places}`,
       "",
-      ...[...places2.values()].map((p2) => {
+      ...[...places.values()].map((p2) => {
         const dir = p2.page === void 0 ? void 0 : `${PAGES_DIR}/${p2.page}`;
         const files = dir ? FILES.filter((f2) => existsSync25(join25(cwd, dir, f2))).map((f2) => link(`${dir}/${f2}`, f2)) : [];
         return `- \`@${p2.id}\`${p2.collection ? ` \u2014 ${p2.collection}` : ""}${files.length ? ` \u2014 ${files.join(" \xB7 ")}` : ""}${p2.page === void 0 ? ` \u2014 ${audit.scope.inputs.slice(0, 5).map((f2) => link(f2, f2)).join(" \xB7 ")}` : ""}`;
@@ -71529,10 +71761,10 @@ function humanReviewIndex(review, audit, outDir, lang, cwd = ".") {
     ].join("\n");
   };
 }
-function humanReviewBrief(standard, lang, all2, cwd) {
+function humanReviewBrief(standard, lang, all3, cwd) {
   const t3 = L13[lang];
   return (e, item) => [
-    ...e.places.length < all2 ? [`> ${t3.only} ${placesText(e.places, t3)}.`, ""] : [],
+    ...e.places.length < all3 ? [`> ${t3.only} ${placesText(e.places, t3)}.`, ""] : [],
     formatReadingEntry(
       {
         id: e.id,
@@ -71895,9 +72127,9 @@ function renderSnapshotBlocks(result, lang, hrefOf, linkedCount = 0) {
   const blocks = [{ kind: "heading", level: 2, text: s2.htmlTitle, id: "component-renders" }];
   if (idx.unavailable) return [...blocks, { kind: "note", tone: "warn", runs: ticks3(s2.unavailable(idx.unavailable)) }];
   if (!idx.units.length) return [...blocks, { kind: "para", runs: [{ text: s2.noUnits }] }];
-  const [intro, ...rest] = framing(idx, lang);
+  const [intro, ...rest2] = framing(idx, lang);
   blocks.push({ kind: "note", tone: "info", runs: ticks3(intro ?? "") });
-  for (const p2 of rest) blocks.push({ kind: "note", tone: idx.styles.status === "project" ? "info" : "warn", runs: ticks3(p2) });
+  for (const p2 of rest2) blocks.push({ kind: "note", tone: idx.styles.status === "project" ? "info" : "warn", runs: ticks3(p2) });
   if (linkedCount) blocks.push({ kind: "note", tone: "info", runs: ticks3(s2.linked(linkedCount)) });
   for (const u2 of ordered2(idx)) {
     const inner = [{ kind: "para", runs: [{ text: u2.file, mono: true }] }];
@@ -72728,15 +72960,15 @@ function summaryModel(lang, std, standard, tot, ncUnits, advisories, conformity,
     }
     const found = occurrencesByPage(m3.normative, resolver);
     const total = samplePages(resolver.pages).length;
-    const all2 = total > SUMMARY_PAGES_MAX && samplePages(found.pages.map((x2) => x2.page)).length === total ? total : void 0;
-    const listed2 = all2 ? [] : found.pages.slice(0, SUMMARY_PAGES_MAX).map(({ page }) => ({ name: pageLabel(page, lang), url: page.url }));
+    const all3 = total > SUMMARY_PAGES_MAX && samplePages(found.pages.map((x2) => x2.page)).length === total ? total : void 0;
+    const listed2 = all3 ? [] : found.pages.slice(0, SUMMARY_PAGES_MAX).map(({ page }) => ({ name: pageLabel(page, lang), url: page.url }));
     const pages = {
       listed: listed2,
-      more: all2 ? 0 : Math.max(0, found.pages.length - SUMMARY_PAGES_MAX),
-      ...all2 ? { all: all2 } : {},
+      more: all3 ? 0 : Math.max(0, found.pages.length - SUMMARY_PAGES_MAX),
+      ...all3 ? { all: all3 } : {},
       orphans: found.orphans,
       offPage: found.offPage,
-      approximate: found.approximate && !all2
+      approximate: found.approximate && !all3
     };
     return { icon: m3.icon, priority: s2.sev[u2.severity], criterion: u2.label, occurrences, pages, fix };
   });
@@ -72811,7 +73043,7 @@ function renderSummary(m3, lang) {
   if (m3.fix.advisory) out.push(`_${m3.fix.advisory}_`, "");
   if (m3.next) {
     out.push(`### ${m3.next.title}`, "");
-    m3.next.steps.forEach(([what, rest], i) => out.push(`${i + 1}. **${what}**${rest}`));
+    m3.next.steps.forEach(([what, rest2], i) => out.push(`${i + 1}. **${what}**${rest2}`));
     out.push("");
   }
   return out;
@@ -73055,8 +73287,8 @@ function renderOpenContrasts(scope, lang, s2) {
     }
   if (!rows.size) return [];
   const shown3 = [...rows].slice(0, OPEN_CONTRASTS_SHOWN).map(([row3, states]) => `${row3} (${states.join(", ")})`);
-  const rest = rows.size - shown3.length;
-  return [`## ${s2.contrastOpenTitle}`, "", `> ${s2.contrastOpen}`, "", ...shown3, ...rest > 0 ? [`- ${s2.contrastMore(rest)}`] : [], ""];
+  const rest2 = rows.size - shown3.length;
+  return [`## ${s2.contrastOpenTitle}`, "", `> ${s2.contrastOpen}`, "", ...shown3, ...rest2 > 0 ? [`- ${s2.contrastMore(rest2)}`] : [], ""];
 }
 function render(r2, lang, opts) {
   const s2 = L15[lang];
@@ -73380,13 +73612,13 @@ function render(r2, lang, opts) {
   }
   const refused2 = rows.filter((x2) => x2.refusals?.length);
   if (refused2.length) {
-    const told2 = /* @__PURE__ */ new Map();
+    const told3 = /* @__PURE__ */ new Map();
     for (const x2 of refused2) {
       const why = refusalsText(x2.decidedBy ? x2.refusals : x2.refusals.map((r3) => ({ ...r3, tests: [] })), lang, 6);
-      told2.set(why, [...told2.get(why) ?? [], x2]);
+      told3.set(why, [...told3.get(why) ?? [], x2]);
     }
     const names = (xs) => xs.length > 1 ? xs.map((x2) => x2.id).join(", ") : xs[0].label;
-    ax.push(`**${s2.refusedTitle}**`, "", ...[...told2].map(([why, xs]) => `- ${names(xs)}${lang === "fr" ? " : " : ": "}${mdText(why)}`), "");
+    ax.push(`**${s2.refusedTitle}**`, "", ...[...told3].map(([why, xs]) => `- ${names(xs)}${lang === "fr" ? " : " : ": "}${mdText(why)}`), "");
   }
   ax.push(...exhaustiveGrid(opts.groups, opts.standard, lang, s2.annexGridTitle));
   if (r2.scope.routes?.length) ax.push("", ...renderRoutes(r2.scope.routes, lang));
@@ -73756,12 +73988,12 @@ function buildTickets(result, opts) {
     return { tickets: tickets2, unattributed: 0 };
   }
   if (grain === "component") {
-    const all3 = prdUnits(result, standard, lang);
+    const all4 = prdUnits(result, standard, lang);
     const { causes } = rootCauses(result, standard, { baseDir });
     const holderOf2 = causeIndex(causes);
     const held = new Map(causes.map((c) => [c.id, []]));
     const independent = [];
-    for (const u2 of all3) {
+    for (const u2 of all4) {
       if (u2.global) {
         independent.push(u2);
         continue;
@@ -73837,11 +74069,11 @@ function buildTickets(result, opts) {
     };
   }
   if (grain === "file") {
-    const all3 = prdUnits(result, standard, lang);
-    const files = [...new Set(all3.flatMap((u2) => u2.findings.map((f2) => sourceOf3(f2, baseDir))))].sort();
+    const all4 = prdUnits(result, standard, lang);
+    const files = [...new Set(all4.flatMap((u2) => u2.findings.map((f2) => sourceOf3(f2, baseDir))))].sort();
     const tickets2 = [];
     for (const file of files) {
-      const units = narrowUnits(all3, (f2) => sourceOf3(f2, baseDir) === file);
+      const units = narrowUnits(all4, (f2) => sourceOf3(f2, baseDir) === file);
       const advisory = units.every((u2) => u2.advisory === true);
       tickets2.push({
         title: fileTitle(file, label),
@@ -73853,7 +74085,7 @@ function buildTickets(result, opts) {
         occurrences: occurrencesOf(units, lang)
       });
     }
-    const global = all3.filter((u2) => u2.global);
+    const global = all4.filter((u2) => u2.global);
     if (global.length) tickets2.push(unattributedTicket(global));
     return { tickets: tickets2, unattributed: 0 };
   }
@@ -73863,8 +74095,8 @@ function buildTickets(result, opts) {
   const derived = derivePages(result, scope);
   const orphans = unattributedFindings(result);
   const tickets = [];
-  const all2 = prdUnits(result, standard, lang);
-  const siteWide = new Set(all2.filter((u2) => u2.global).map((u2) => u2.criteriaId));
+  const all3 = prdUnits(result, standard, lang);
+  const siteWide = new Set(all3.filter((u2) => u2.global).map((u2) => u2.criteriaId));
   for (const page of derived) {
     const view = pageView(result, page);
     const units = prdUnits(view, standard, lang, page.id).filter((u2) => !(u2.global && siteWide.has(u2.criteriaId)));
@@ -73898,7 +74130,7 @@ function buildTickets(result, opts) {
     }
   }
   const resolver = pageResolver(result);
-  const unclaimed = [...narrowUnits(all2, (f2) => !resolver.pageOf(f2)), ...all2.filter((u2) => u2.global)];
+  const unclaimed = [...narrowUnits(all3, (f2) => !resolver.pageOf(f2)), ...all3.filter((u2) => u2.global)];
   if (unclaimed.length) tickets.push(unattributedTicket(unclaimed));
   return { tickets, unattributed: orphans.length };
 }
@@ -74550,8 +74782,8 @@ function isTestPath(rel) {
 function nextRoute(rel) {
   const m3 = /^(?:src\/)?(app|pages)\/(.*)\.[jt]sx$/i.exec(rel);
   if (!m3) return void 0;
-  const [, router, rest = ""] = m3;
-  const segs = rest.split("/");
+  const [, router, rest2 = ""] = m3;
+  const segs = rest2.split("/");
   if (router === "app") {
     if (segs.pop() !== "page") return void 0;
     const kept = segs.filter((s2) => !/^\(.*\)$/.test(s2) && !s2.startsWith("@"));
@@ -75549,18 +75781,18 @@ function scanPageSummary(dynamic, sampleSize) {
     refused: (dynamic.redirected ?? []).map((r2) => ({ id: r2.id, reason: r2.reason }))
   };
 }
-function combineDynamic(sample, rest) {
-  if (!sample) return rest;
-  if (!rest) return sample;
-  const tested = [.../* @__PURE__ */ new Set([...sample.testedScs ?? [], ...rest.testedScs ?? []])].sort();
-  const snapshots = [...sample.snapshots ?? [], ...rest.snapshots ?? []];
-  const redirected = [...sample.redirected ?? [], ...rest.redirected ?? []];
-  const axe = sample.axe ?? rest.axe;
-  const scanned = [...sample.scanned ?? [], ...rest.scanned ?? []];
+function combineDynamic(sample, rest2) {
+  if (!sample) return rest2;
+  if (!rest2) return sample;
+  const tested = [.../* @__PURE__ */ new Set([...sample.testedScs ?? [], ...rest2.testedScs ?? []])].sort();
+  const snapshots = [...sample.snapshots ?? [], ...rest2.snapshots ?? []];
+  const redirected = [...sample.redirected ?? [], ...rest2.redirected ?? []];
+  const axe = sample.axe ?? rest2.axe;
+  const scanned = [...sample.scanned ?? [], ...rest2.scanned ?? []];
   return {
     ...sample,
-    target: `${sample.target} + ${rest.target}`,
-    findings: [...sample.findings, ...rest.findings],
+    target: `${sample.target} + ${rest2.target}`,
+    findings: [...sample.findings, ...rest2.findings],
     ...tested.length ? { testedScs: tested } : {},
     ...snapshots.length ? { snapshots } : {},
     ...scanned.length ? { scanned } : {},
@@ -75971,9 +76203,9 @@ async function gateWrites(context, page, events = {}) {
       await context.route("**/*", handler);
     }
     const on3 = next !== "open" && next !== "real";
-    const told2 = page.frames().map((f2) => f2.evaluate(`(${HOLD_FLAG} = ${on3})`).catch(() => {
+    const told3 = page.frames().map((f2) => f2.evaluate(`(${HOLD_FLAG} = ${on3})`).catch(() => {
     }));
-    await told2[0];
+    await told3[0];
   };
   return {
     act: (p2) => set(p2),
@@ -77335,8 +77567,8 @@ function renderSnapshotScopeFor(capturesDir) {
   const units = index.units.map((u2) => {
     if (!u2.screenshot) return u2;
     const abs = resolve18(projectRoot2, u2.screenshot);
-    const { screenshot: _drop, ...rest } = u2;
-    return existsSync31(abs) ? { ...u2, screenshot: toPosix2(relative14(process.cwd(), abs)) || toPosix2(abs) } : rest;
+    const { screenshot: _drop, ...rest2 } = u2;
+    return existsSync31(abs) ? { ...u2, screenshot: toPosix2(relative14(process.cwd(), abs)) || toPosix2(abs) } : rest2;
   });
   return { ...index, units };
 }
@@ -78476,11 +78708,11 @@ function consistencyIssues(text2, standard = CORE2, lang = "en", audit) {
   if (!audit) return [...new Set(issues)];
   const against = (sheet, verdicts, page) => {
     const at = page ? s2.on(page.id) : "";
-    const told2 = sheet.tests.lines[0];
-    if (told2) {
+    const told3 = sheet.tests.lines[0];
+    if (told3) {
       const { cells, withoutSubject } = testRecord(audit, standard, page).summary;
       const now = [cells.executed, cells.partial, cells.notExecuted, cells.error, cells.total, withoutSubject].join(" / ");
-      const said4 = [...told2.counts, told2.withoutSubject].join(" / ");
+      const said4 = [...told3.counts, told3.withoutSubject].join(" / ");
       if (said4 !== now) issues.push(`${s2.record(s2.recordOf.audit, said4, now)}${at}`);
     }
     for (const v2 of verdicts) {
@@ -78496,13 +78728,13 @@ function consistencyIssues(text2, standard = CORE2, lang = "en", audit) {
       if (!found.length || found.length !== v2.occurrences.length) continue;
       const real2 = v2.occurrences.map((f2) => ({ id: reviewFindingId(f2), ...foundAt(f2.file, f2.line, f2.selectorHint) }));
       const same3 = (a2, b) => a2.file === b.file && (a2.id ? a2.id === b.id : a2.selector === b.selector);
-      const some = (list2) => {
-        const places2 = list2.slice(0, 3).map((x2) => `${x2.file} (${x2.selector})`);
-        return places2.length ? `${places2.join(", ")}${list2.length > 3 ? "\u2026" : ""}` : s2.nowhere;
+      const some2 = (list2) => {
+        const places = list2.slice(0, 3).map((x2) => `${x2.file} (${x2.selector})`);
+        return places.length ? `${places.join(", ")}${list2.length > 3 ? "\u2026" : ""}` : s2.nowhere;
       };
       const foreign = found.filter((x2) => !real2.some((y) => same3(x2, y)));
       const lost = real2.filter((y) => !found.some((x2) => same3(x2, y)));
-      if (foreign.length || lost.length) issues.push(`${s2.found(v2.id, some(foreign), some(lost))}${at}`);
+      if (foreign.length || lost.length) issues.push(`${s2.found(v2.id, some2(foreign), some2(lost))}${at}`);
     }
   };
   if (sheets[0].runWide) {
@@ -79594,12 +79826,12 @@ function removeManagedBlock(path) {
   if (!existsSync35(path)) return { path, changed: false };
   const current = readFileSync25(path, "utf8");
   if (!blockRe().test(current)) return { path, changed: false };
-  const rest = current.replace(blockRe(), "");
-  if (rest.trim() === "") {
+  const rest2 = current.replace(blockRe(), "");
+  if (rest2.trim() === "") {
     rmSync5(path, { force: true });
     return { path, changed: true };
   }
-  return writeTextWithBackup(path, rest.replace(/\n+$/, "\n"));
+  return writeTextWithBackup(path, rest2.replace(/\n+$/, "\n"));
 }
 function hasManagedBlock(path) {
   return existsSync35(path) && blockRe().test(readFileSync25(path, "utf8"));
@@ -79776,9 +80008,9 @@ var ANY_TABLE_HEADER = /^[ \t]*\[/m;
 function featuresBody(content) {
   const m3 = FEATURES_HEADER.exec(content);
   if (!m3) return "";
-  const rest = content.slice(m3.index + m3[0].length);
-  const next = ANY_TABLE_HEADER.exec(rest);
-  return rest.slice(0, next ? next.index : void 0);
+  const rest2 = content.slice(m3.index + m3[0].length);
+  const next = ANY_TABLE_HEADER.exec(rest2);
+  return rest2.slice(0, next ? next.index : void 0);
 }
 function installCodex({ codexDir, command, skillsSource }) {
   const reports = [];
@@ -80230,8 +80462,8 @@ function pageIdOfSnapshot(file) {
   const posix6 = file.split("\\").join("/");
   const at = posix6.lastIndexOf(`${PAGES_DIR}/`);
   if (at < 0) return null;
-  const rest = posix6.slice(at + PAGES_DIR.length + 1);
-  const id = rest.slice(0, rest.indexOf("/"));
+  const rest2 = posix6.slice(at + PAGES_DIR.length + 1);
+  const id = rest2.slice(0, rest2.indexOf("/"));
   return id || null;
 }
 function readJson(file) {
@@ -80759,8 +80991,8 @@ function blockHtml(b, skin) {
         }
         out.push(`<tr>${row3.map((c, i) => cellHtml(c, i === 0 || c.header ? "th" : "td", skin)).join("")}</tr>`);
       }
-      const [first = "", ...rest] = skin.table.close;
-      out.push(`</tbody>${first}`, ...rest);
+      const [first = "", ...rest2] = skin.table.close;
+      out.push(`</tbody>${first}`, ...rest2);
       return out;
     }
   }
@@ -81037,7 +81269,7 @@ function summaryBlocks(result, standard, lang) {
   if (m3.fix.advisory) out.push({ kind: "para", runs: [{ text: m3.fix.advisory, em: true }] });
   if (m3.next) {
     out.push({ kind: "heading", level: 3, text: m3.next.title });
-    out.push({ kind: "list", items: m3.next.steps.map(([what, rest]) => [{ text: what, strong: true }, ...ticks(rest)]) });
+    out.push({ kind: "list", items: m3.next.steps.map(([what, rest2]) => [{ text: what, strong: true }, ...ticks(rest2)]) });
   }
   return out;
 }
@@ -81109,8 +81341,8 @@ function criterionBlocks(unit, standard, lang, level, crops, pages, causes = [])
       kind: "para",
       runs: [{ text: `${m3.conformanceTerms.conformant} : `, strong: true }, ...ticks(short2.map((f2) => f2.text).join(" ; "))]
     });
-    const rest = m3.fixes.filter((f2) => !short2.includes(f2));
-    if (rest.length) out.push({ kind: "list", items: rest.map((f2) => ticks(f2.text)) });
+    const rest2 = m3.fixes.filter((f2) => !short2.includes(f2));
+    if (rest2.length) out.push({ kind: "list", items: rest2.map((f2) => ticks(f2.text)) });
   }
   if (m3.outcome) out.push({ kind: "para", runs: [{ text: `${m3.outcome.label} : `, strong: true }, ...ticks(m3.outcome.value)] });
   out.push(...occurrenceBlocks(m3.normative, t3.occCaption(unit.criteriaId), lang, crops, pages));
@@ -82224,9 +82456,9 @@ function fileRoute(ctx, mount, abs) {
   return route;
 }
 function fileOfRoute(mounts, segs) {
-  const [head, mount, ...rest] = segs;
+  const [head, mount, ...rest2] = segs;
   if (head !== "files" || !mount || !Object.hasOwn(mounts, mount)) return void 0;
-  return resolveUnder(mounts[mount], rest);
+  return resolveUnder(mounts[mount], rest2);
 }
 function navFor(from, items) {
   return items.map((i) => ({ href: relHref(from, i.path), text: i.text, ...i.path === from ? { current: true } : {} }));
@@ -84785,11 +85017,11 @@ async function tabToTarget(page) {
       return { kind: "trap", focus: labels(fwd.seq), region, count: loopKeys.size, total };
     }
     if (back.reached) return { kind: "focus", focus: labels([...fwd.seq, ...back.seq]) };
-    const rest = await walk3(page, "Shift+Tab", max);
-    if (rest.reached) return { kind: "focus", focus: labels([...fwd.seq, ...back.seq, ...rest.seq]) };
-    if (rest.exhausted) return { kind: "bound", focus: labels([...fwd.seq, ...back.seq, ...rest.seq]) };
+    const rest2 = await walk3(page, "Shift+Tab", max);
+    if (rest2.reached) return { kind: "focus", focus: labels([...fwd.seq, ...back.seq, ...rest2.seq]) };
+    if (rest2.exhausted) return { kind: "bound", focus: labels([...fwd.seq, ...back.seq, ...rest2.seq]) };
     if (modal) return inside();
-    return { kind: "unreachable", focus: labels([...fwd.seq, ...back.seq, ...rest.seq]), tabs: fwd.seq.length + back.seq.length + rest.seq.length };
+    return { kind: "unreachable", focus: labels([...fwd.seq, ...back.seq, ...rest2.seq]), tabs: fwd.seq.length + back.seq.length + rest2.seq.length };
   }
   return { kind: "unreachable", focus: labels(fwd.seq), tabs: fwd.seq.length };
 }
@@ -85406,10 +85638,10 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
               if (was?.form && action === "activation" && contexts.at(-1)) {
                 const { o, html } = contexts.at(-1);
                 const back = await page.evaluate(`window.__u11yJ.landed(${JSON.stringify(was.form)})`).catch(() => null);
-                const { loaded: _loaded, ...rest } = o;
+                const { loaded: _loaded, ...rest2 } = o;
                 if (back) {
                   const form = { ...back, ...sent ? { sent: sent.as, ...sent.status !== void 0 ? { status: sent.status } : {} } : {} };
-                  returned = { o: { ...rest, before: o.after, form }, html };
+                  returned = { o: { ...rest2, before: o.after, form }, html };
                 }
               }
               await page.evaluate(ACTED2.mark).catch(() => {
@@ -87164,20 +87396,20 @@ function looksLikeFlag(token) {
   return token?.startsWith("--") ?? false;
 }
 function parseArgs(argv) {
-  const [command, ...rest] = argv;
+  const [command, ...rest2] = argv;
   const valueFlags = VALUE_FLAGS;
   const positionals = [];
   const flags = {};
   const unknown = [];
-  for (let i = 0; i < rest.length; i++) {
-    const a2 = rest[i];
+  for (let i = 0; i < rest2.length; i++) {
+    const a2 = rest2[i];
     if (a2.startsWith("--")) {
       const eq = a2.indexOf("=");
       const key2 = eq === -1 ? a2.slice(2) : a2.slice(2, eq);
       const inlineVal = eq === -1 ? void 0 : a2.slice(eq + 1);
       let val;
       if (inlineVal !== void 0) val = inlineVal;
-      else if (valueFlags.has(key2) && !looksLikeFlag(rest[i + 1])) val = rest[++i] ?? "";
+      else if (valueFlags.has(key2) && !looksLikeFlag(rest2[i + 1])) val = rest2[++i] ?? "";
       else val = true;
       const prev = flags[key2];
       if (LIST_FLAGS.has(key2) && typeof prev === "string" && typeof val === "string") {
@@ -89348,20 +89580,20 @@ function cmdJudge(p2, standard, lang, out) {
   const built = buildSecondReading(audit, { standard, ...cwd ? { cwd } : {}, ...scope ? { scope } : {} });
   const w2 = writeSecondReading(built, audit, out, lang, cwd);
   if (!resumed) writeFileSync22(join47(out, FIRST_DRAFT_FILE), JSON.stringify(auditDocumentFor(audit, standard, lang), null, 2) + "\n");
-  const { entries, places: places2, manifest } = built.file;
+  const { entries, places, manifest } = built.file;
   const findings = entries.reduce((n, e) => n + e.proposal.findings.length, 0);
   const total = finalVerdicts(audit, standard).length;
   if (p2.flags.json)
     console.log(
       JSON.stringify(
-        { ...w2, draftPath: join47(out, FIRST_DRAFT_FILE), manifest, count: entries.length, standard: total, places: places2.length, findings },
+        { ...w2, draftPath: join47(out, FIRST_DRAFT_FILE), manifest, count: entries.length, standard: total, places: places.length, findings },
         null,
         2
       )
     );
   else
     console.log(
-      lang === "fr" ? `${w2.pending} crit\xE8re(s) \xE0 juger sur ${entries.length} attendu(s)${entries.length < total ? ` (p\xE9rim\xE8tre limit\xE9 : ${total} au r\xE9f\xE9rentiel)` : ""}, ${places2.length} page(s) ou \xE9tat(s), ${findings} constat(s) \u2192 ${w2.todoPath} ; contrat : ${w2.contractPath} ; fiches : ${w2.briefsDir}/` : `${w2.pending} criterion(ia) to judge out of ${entries.length} expected${entries.length < total ? ` (limited scope: the standard has ${total})` : ""}, ${places2.length} page(s) or state(s), ${findings} finding(s) \u2192 ${w2.todoPath}; contract: ${w2.contractPath}; briefs: ${w2.briefsDir}/`
+      lang === "fr" ? `${w2.pending} crit\xE8re(s) \xE0 juger sur ${entries.length} attendu(s)${entries.length < total ? ` (p\xE9rim\xE8tre limit\xE9 : ${total} au r\xE9f\xE9rentiel)` : ""}, ${places.length} page(s) ou \xE9tat(s), ${findings} constat(s) \u2192 ${w2.todoPath} ; contrat : ${w2.contractPath} ; fiches : ${w2.briefsDir}/` : `${w2.pending} criterion(ia) to judge out of ${entries.length} expected${entries.length < total ? ` (limited scope: the standard has ${total})` : ""}, ${places.length} page(s) or state(s), ${findings} finding(s) \u2192 ${w2.todoPath}; contract: ${w2.contractPath}; briefs: ${w2.briefsDir}/`
     );
   return 0;
 }

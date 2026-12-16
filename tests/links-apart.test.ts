@@ -325,6 +325,38 @@ describe("6.1.5 compares the name with what a sighted user reads", () => {
     }
   });
 
+  // The ligature of an icon font is a symbol, whether its author hides it from assistive technology or not.
+  it.each([
+    ["alone in its own element", '<button type="button" aria-label="Fermer"><span class="material-icons">close</span></button>'],
+    ["alone in the control", '<button type="button" class="material-symbols-outlined" aria-label="Fermer">close</button>'],
+    ["in a wrapper of the font", '<button type="button" aria-label="Fermer"><i class="fa-solid"><span>xmark</span></i></button>'],
+    ["beside the words of the label", LINK("Télécharger le rapport", '<span class="material-icons">download</span> Télécharger le rapport')],
+    ["in the label of a field", '<label for="q"><span class="material-icons">search</span> Recherche</label><input id="q" aria-label="Recherche">'],
+  ])("the ligature of an icon font is compared with no name: %s", (_name, body) => {
+    expect(ruled(body)).toEqual([]);
+    expect(captured(body, false)).toEqual([]);
+  });
+
+  it.each([
+    ["ordinary text beside an icon", LINK("Envoyer", '<span class="material-icons">download</span> Télécharger')],
+    ["ordinary text in a control that draws an icon by its class", LINK("Envoyer", '<span class="fr-icon-download-line">Télécharger</span>')],
+    ["words set in an element of such a class", LINK("Envoyer", '<span class="icon">Lire la suite</span>')],
+    ["a word written as a label", '<a href="/" class="icon" aria-label="Envoyer">Télécharger</a>'],
+    ["the same word without the class", LINK("Fermer", "<span>close</span>")],
+  ])("but the words of a label are: %s", (_name, body) => {
+    expect(ruled(body)).toEqual([RULE]);
+    expect(captured(body, false)).toEqual([RULE]);
+  });
+
+  it("a name that replaces an icon is left to the judge, not found conforming", () => {
+    const status = (body: string, id: string) => derivePackResults(auditOf(body), "rgaa").find((c) => c.id === id)?.status;
+    const inside = '<span class="material-icons">close</span>';
+    expect(status(`<button type="button" aria-label="Fermer">${inside}</button>`, "7.1")).toBe("manual");
+    expect(status(`<form><button aria-label="Fermer">${inside}</button></form>`, "11.9")).toBe("manual");
+    expect(status(LINK("Fermer", inside), "6.1")).toBe("manual");
+    expect(status('<button type="button" aria-label="Fermer">close</button>', "7.1")).toBe("NC");
+  });
+
   it("words a capture shows, withheld as a whole and with nothing beside them, are the label", () => {
     const body = LINK("Budget 2026", MUTED("Lire la suite"));
     expect(captured(body, false)).toEqual([RULE]);

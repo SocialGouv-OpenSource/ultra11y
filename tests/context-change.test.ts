@@ -94,6 +94,10 @@ describe("the fields a script may react to", () => {
     expect(ids({ listeners: [{ ...at("envoyer"), events: ["click"] }] })).toEqual([]);
     expect(ids({ delegated: [{ target: "document", events: ["input"] }] })).toEqual(["type", "mot"]);
   });
+  it("are none of those a disabled fieldset disables, its first legend excepted", () => {
+    const wrapped = DOM.replace("<form>", '<form><fieldset disabled><legend><input id="autre"></legend>').replace("</form>", "</fieldset></form>");
+    expect(ids(undefined, parseHtml(wrapped, "dom.html").elements)).toEqual(["autre"]);
+  });
   it("are none on a page without a script", () => {
     expect(ids(undefined, parseHtml(DOM.replace("<script>init()</script>", ""), "dom.html").elements)).toEqual([]);
   });

@@ -110,6 +110,19 @@ describe("the two new declarative rules", () => {
     const r = auditOf(DOC("<select><optgroup><option>a</option></optgroup></select>"));
     expect(derivePackResults(r, "rgaa").find((c) => c.id === "11.8")?.status).toBe("NC");
   });
+
+  // The criterion is then to assess: an unread value proves neither the failure nor the conformity.
+  it.each([
+    ["a JSX expression", "open.tsx", "export const A = ({ d, rest }) => <p dir={d}><select><optgroup {...rest}><option>a</option></optgroup></select></p>;"],
+    ["a Vue binding", "open.vue", '<template><p :dir="d"><select><optgroup :label="d"><option>a</option></optgroup></select></p></template>'],
+    ["a Svelte shorthand", "open.svelte", "<p {dir}><select><optgroup {label}><option>a</option></optgroup></select></p>"],
+    ["an Angular binding", "open.component.html", '<p [dir]="d"><select><optgroup [label]="d"><option>a</option></optgroup></select></p>'],
+  ])("leaves 8.10 and 11.8 to assess on %s", (_what, name, source) => {
+    const f = join(dir, name);
+    writeFileSync(f, source);
+    const results = derivePackResults(runAudit({ inputs: [f] }), "rgaa");
+    expect(["8.10", "11.8"].map((id) => results.find((c) => c.id === id)?.status)).toEqual(["manual", "manual"]);
+  });
 });
 
 describe("the work that is NOT a non-conformity is still shown", () => {

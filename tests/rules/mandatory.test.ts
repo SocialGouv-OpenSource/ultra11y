@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest";
+import { harvestSubjects } from "../../src/adjudicate-subjects.js";
+import { parseHtml } from "../../src/parse/html.js";
 import { findOf, page } from "./helpers.js";
 
 describe("html-lang-missing (8.3)", () => {
@@ -49,6 +51,31 @@ describe("duplicate-id (8.2)", () => {
     const f = findOf(`<div id="x"></div><span id="x"></span><p id="x"></p>`, "duplicate-id");
     expect(f).toHaveLength(2);
     expect(f[0]!.criteriaId).toBe("4.1.2");
+  });
+
+  // What a <template> holds is in a document of its own until a script clones it.
+  it("the content of a <template> holds no id of the page", () => {
+    const ids = (body: string, file?: string) => findOf(body, "duplicate-id", file).map((f) => f.line);
+    expect(ids('<template><p id="x"></p></template>\n<p id="x"></p>')).toEqual([]);
+    expect(ids('<p id="x"></p>\n<template><div><p id="x"></p></div></template>')).toEqual([]);
+    expect(ids('<template><p id="x"></p></template><template><p id="x"></p></template>')).toEqual([]);
+    expect(ids('<template id="x"></template>\n<p id="x"></p>')).toEqual([2]);
+    expect(ids('<template><p id="x"></p></template>\n<p id="x"></p>\n<p id="x"></p>')).toEqual([3]);
+  });
+  it("what the <template> of a component holds is what it renders", () => {
+    expect(findOf('<template><div><p id="x"></p><template v-if="a"><p id="x"></p></template></div></template>', "duplicate-id", "a.vue")).toHaveLength(1);
+    expect(findOf('<p id="x"></p><ng-template><p id="x"></p></ng-template>', "duplicate-id", "a.component.html")).toHaveLength(1);
+  });
+  it("leaves the uniqueness of such an id out of what the judge of 8.2 is shown", () => {
+    const shown = (body: string) =>
+      harvestSubjects(["markupValidity"], [parseHtml(page(body), "p.html")]).filter((h) => / used \d+ times/.test(h.ev.note ?? ""));
+    expect(shown('<template><p id="x"></p></template><p id="x"></p>')).toEqual([]);
+    expect(shown('<p id="x"></p><p id="x"></p>')).toHaveLength(1);
+  });
+  it("a reference reaches the holder that is in the page", () => {
+    const name = '<template><span id="n"></span></template><button type="button" aria-labelledby="n"></button>';
+    expect(findOf(`${name}<span id="n">Fermer</span>`, "button-empty-name")).toEqual([]);
+    expect(findOf(name, "button-empty-name")).toHaveLength(1);
   });
 });
 

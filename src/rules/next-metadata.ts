@@ -59,19 +59,22 @@ function resolved(node: AstNode | undefined, names: Names): AstNode | undefined 
 const oneOf = (states: MetadataTitle[]): MetadataTitle => (states.length && states.every((s) => s === states[0]) ? states[0]! : "unresolved");
 const said = (text: unknown): boolean => typeof text === "string" && text.trim() !== "";
 
+/** Reads one value of the metadata. */
+type Read = (node: AstNode | undefined, names: Names) => MetadataTitle;
+
 /** What an object literal gives to a key: the last property that may set it has the last word. */
-function keyState(object: AstNode, key: string, names: Names): MetadataTitle {
+function keyState(object: AstNode, key: string, names: Names, read: Read = titleState): MetadataTitle {
   let state: MetadataTitle = "none";
   for (const p of asNodes(object.properties)) {
     if (p.type === "SpreadElement") {
       const from = resolved(asNode(p.argument), names);
-      const given = from?.type === "ObjectExpression" ? keyState(from, key, names) : "unresolved";
+      const given = from?.type === "ObjectExpression" ? keyState(from, key, names, read) : "unresolved";
       if (given !== "none") state = given;
       continue;
     }
     const k = asNode(p.key);
     if (k?.type !== "StringLiteral" && p.computed) state = "unresolved";
-    else if ((k?.type === "StringLiteral" ? k.value : k?.name) === key) state = p.type === "ObjectProperty" ? titleState(asNode(p.value), names) : "unresolved";
+    else if ((k?.type === "StringLiteral" ? k.value : k?.name) === key) state = p.type === "ObjectProperty" ? read(asNode(p.value), names) : "unresolved";
   }
   return state;
 }
@@ -99,60 +102,114 @@ function titleState(node: AstNode | undefined, names: Names): MetadataTitle {
   }
 }
 
-const objectState = (node: AstNode | undefined, names: Names): MetadataTitle => {
+/** The text a `template` writes around the titles of the pages below: `%s | Ville`, where `%s` alone adds none. */
+const templateText: Read = (node, names) => {
   const n = resolved(node, names);
-  return n?.type === "ObjectExpression" ? keyState(n, "title", names) : "unresolved";
+  const parts =
+    n?.type === "StringLiteral"
+      ? [n.value]
+      : n?.type === "TemplateLiteral"
+        ? asNodes(n.quasis).map((q) => (q.value as { cooked?: unknown }).cooked)
+        : undefined;
+  if (parts?.some((t) => typeof t === "string" && said(t.replaceAll("%s", "")))) return "written";
+  return parts && !asNodes(n!.expressions).length ? "empty" : "unresolved";
+};
+/** What a title adds to an empty one given below it: something through its `template`, nothing when it is a text. */
+const templateState: Read = (node, names) => {
+  const n = resolved(node, names);
+  if (n?.type === "ObjectExpression") return keyState(n, "template", names, templateText);
+  return n && /^(?:String|Template|Null)Literal$|^Identifier$/.test(n.type) ? "none" : "unresolved";
+};
+
+const objectState = (node: AstNode | undefined, names: Names, read: Read): MetadataTitle => {
+  const n = resolved(node, names);
+  return n?.type === "ObjectExpression" ? keyState(n, "title", names, read) : "unresolved";
 };
 
 /** What the exported object, or each one the exported function returns, gives to `title`. */
-function exportedState(node: AstNode | undefined, names: Names): MetadataTitle {
+function exportedState(node: AstNode | undefined, names: Names, read: Read): MetadataTitle {
   const n = resolved(node, names);
-  if (!n || !FUNCTIONS.has(n.type)) return objectState(n, names);
+  if (!n || !FUNCTIONS.has(n.type)) return objectState(n, names, read);
   const inside = new Map(names);
   forget(n.params, inside);
   const body = asNode(n.body);
-  if (body?.type !== "BlockStatement") return objectState(body, inside);
+  if (body?.type !== "BlockStatement") return objectState(body, inside, read);
   const returns: AstNode[] = [];
   const nested: AstNode[] = [];
   walkAst(body, (x) => {
     if (x.type === "ReturnStatement") returns.push(x);
     else if (FUNCTIONS.has(x.type)) nested.push(x);
   });
-  return oneOf(returns.filter((r) => !nested.some((f) => f.start! < r.start! && r.end! <= f.end!)).map((r) => objectState(asNode(r.argument), inside)));
+  return oneOf(returns.filter((r) => !nested.some((f) => f.start! < r.start! && r.end! <= f.end!)).map((r) => objectState(asNode(r.argument), inside, read)));
 }
 
 const EXPORTED = new Set(["metadata", "generateMetadata"]);
 const nameOf = (n: AstNode | undefined): unknown => (n?.type === "StringLiteral" ? n.value : n?.name);
 
-function readTitle(source: string): MetadataTitle {
+/** Where a module exports its metadata, for the finding that cites it. */
+export interface MetadataSite {
+  line: number;
+  col: number;
+  start: number;
+  end: number;
+  snippet: string;
+}
+interface Exported {
+  title: MetadataTitle;
+  /** The title has a `template` that adds, or may add, a text to an empty title given below. */
+  template: boolean;
+  at?: MetadataSite;
+}
+
+const SITE_SHOWN = 120;
+function siteOf(node: AstNode, source: string): MetadataSite {
+  const [start, end] = [node.start ?? 0, node.end ?? 0];
+  const snippet = source
+    .slice(start, Math.min(end, start + SITE_SHOWN))
+    .replace(/\s+/g, " ")
+    .trim();
+  return { line: node.loc?.start.line ?? 1, col: (node.loc?.start.column ?? 0) + 1, start, end, snippet };
+}
+
+function readMetadata(source: string): Exported {
   // Most modules say nothing of it, and are parsed once already.
-  if (!/\bexport\b/.test(source) || !/\b(?:metadata|generateMetadata)\b/.test(source)) return "none";
+  if (!/\bexport\b/.test(source) || !/\b(?:metadata|generateMetadata)\b/.test(source)) return { title: "none", template: false };
   const ast = parseJsxAst(source);
-  if (!ast) return "unresolved";
+  if (!ast) return { title: "unresolved", template: true };
   const names = namesOf(ast.program);
-  const states: MetadataTitle[] = [];
+  const titles: MetadataTitle[] = [];
+  const templates: MetadataTitle[] = [];
+  let at: MetadataSite | undefined;
+  const add = (stmt: AstNode, node: AstNode | undefined): void => {
+    titles.push(node ? exportedState(node, names, titleState) : "unresolved");
+    templates.push(node ? exportedState(node, names, templateState) : "unresolved");
+    at ??= siteOf(stmt, source);
+  };
   for (const stmt of asNodes(ast.program.body)) {
     if (stmt.type !== "ExportNamedDeclaration" || stmt.exportKind === "type") continue;
     const declared = asNode(stmt.declaration);
     const own = declared?.type === "VariableDeclaration" ? asNodes(declared.declarations).map((d) => asNode(d.id)) : [asNode(declared?.id)];
-    for (const id of own) if (EXPORTED.has(nameOf(id) as string)) states.push(exportedState(id, names));
-    for (const s of asNodes(stmt.specifiers))
-      if (EXPORTED.has(nameOf(asNode(s.exported)) as string)) states.push(stmt.source ? "unresolved" : exportedState(asNode(s.local), names));
+    for (const id of own) if (EXPORTED.has(nameOf(id) as string)) add(stmt, id);
+    for (const s of asNodes(stmt.specifiers)) if (EXPORTED.has(nameOf(asNode(s.exported)) as string)) add(stmt, stmt.source ? undefined : asNode(s.local));
   }
-  return states.length ? oneOf(states) : "none";
+  if (!titles.length) return { title: "none", template: false };
+  return { title: oneOf(titles), template: templates.some((t) => t === "written" || t === "unresolved"), ...(at ? { at } : {}) };
 }
 
 /** The title rule, the audit and the graph ask of the same file in a row. */
-let last: { source: string; state: MetadataTitle } | undefined;
+let last: { source: string; exported: Exported } | undefined;
+
+/** All the metadata of a module says of titles: its own, and what it adds to those below it. */
+export function exportedMetadata(source: string): Exported {
+  if (last?.source !== source) last = { source, exported: readMetadata(source) };
+  return last.exported;
+}
 
 /** What the Next.js metadata this module exports (`metadata` or `generateMetadata`) says of the
  *  document title. Read on the exported object alone: a `title:` elsewhere in the file is another
  *  thing's. What it proves is that the framework, not the markup, owns the title of the pages the
  *  module wraps. */
-export function metadataTitle(source: string): MetadataTitle {
-  if (last?.source !== source) last = { source, state: readTitle(source) };
-  return last.state;
-}
+export const metadataTitle = (source: string): MetadataTitle => exportedMetadata(source).title;
 
 // `app/**/layout.*` / `app/**/page.*`, at any depth (`src/app/**`, `apps/web/app/**`).
 const APP_ROUTE_FILE = /(?:^|\/)app\/(?:.+\/)?(?:layout|page)\.(?:tsx|jsx|ts|js)$/;
@@ -179,6 +236,10 @@ export interface RouteTitle {
   rendered: Exclude<MetadataTitle, "empty">;
   /** A page that draws nothing: all it does is send elsewhere. */
   leaves: boolean;
+  /** Its title adds, or may add, a text to an empty one given below: `%s | Ville` (`template`). */
+  template: boolean;
+  /** Where it exports its metadata. */
+  at?: MetadataSite;
 }
 
 /** The App Router route files of a scope. */
@@ -192,6 +253,8 @@ export interface AppRoutes {
 export interface TitleAnswer {
   title: MetadataTitle;
   file?: string;
+  /** The route file whose metadata has the last word, the page itself or a layout above it. */
+  by?: string;
 }
 
 /** The route files of `files`, in the order of their paths. A folder `_x` has no address. */
@@ -211,16 +274,21 @@ export function appRoutes(files: Iterable<string>, titleOf: AppRoutes["titleOf"]
 const ROUTE_SCRIPT_EXTS = ["tsx", "jsx", "ts", "js"];
 
 /** What Next.js gives one route file for a <title>. Metadata merges from the root layout down: its own
- *  export has the last word, then the nearest `layout` above it that says anything of a title. */
-function ownTitle(route: string, routes: AppRoutes): MetadataTitle {
+ *  export has the last word, then the nearest `layout` above it that says anything of a title. An empty
+ *  one goes through the `template` of the layout above, which may write something around it. */
+function ownTitle(route: string, routes: AppRoutes): TitleAnswer {
   const segs = route.split("/");
   const files = [route];
   // Up to the first `app`: a segment below it may have that name too.
   for (let end = segs.length - 1; end > segs.indexOf("app"); end--) files.push(...ROUTE_SCRIPT_EXTS.map((e) => `${segs.slice(0, end).join("/")}/layout.${e}`));
-  const said = files.map((f) => routes.titleOf(f)).filter((t) => t !== undefined);
-  const exported = said.map((t) => t.exported).find((t) => t !== "none") ?? "none";
-  if (said.some((t) => t.rendered === "written")) return "written";
-  return exported !== "written" && said.some((t) => t.rendered === "unresolved") ? "unresolved" : exported;
+  const given = files.flatMap((file) => ((t) => (t ? [{ file, dir: file.slice(0, file.lastIndexOf("/")), t }] : []))(routes.titleOf(file)));
+  if (given.some(({ t }) => t.rendered === "written")) return { title: "written", file: route };
+  const last = given.find(({ t }) => t.exported !== "none");
+  let title = last?.t.exported ?? "none";
+  // A `template` is for the segments below: not for the page that stands beside its layout.
+  if (last && title === "empty" && given.find((g) => g.dir.length < last.dir.length && g.t.exported !== "none")?.t.template) title = "unresolved";
+  if (title !== "written" && given.some(({ t }) => t.rendered === "unresolved")) title = "unresolved";
+  return { title, file: route, ...(last ? { by: last.file } : {}) };
 }
 
 const untitled = (title: MetadataTitle): boolean => title === "none" || title === "empty";
@@ -235,36 +303,48 @@ const addressOf = (page: string): string =>
     .filter((s) => !s.startsWith("@") && !/^\([^.)][^)]*\)$/.test(s))
     .join("/");
 
-/** The title of the documents whose <head> the route file `route` renders. A `page`, or a layout that
- *  gets one, answers for itself. Any other layout is as good as the pages below it: one that nothing
- *  gives a title is a page without a title, and one nobody can read, or none at all, settles nothing. */
-export function routeTitle(route: string, routes: AppRoutes): TitleAnswer {
-  const own = ownTitle(route, routes);
-  if (own === "written" || !isAppLayoutFile(route)) return { title: own, file: route };
-  const dir = route.slice(0, route.lastIndexOf("/") + 1);
+/** The title of each page a layout wraps. A page that only sends elsewhere has none to give. */
+export function titlesBelow(layout: string, routes: AppRoutes): TitleAnswer[] {
+  const dir = layout.slice(0, layout.lastIndexOf("/") + 1);
   const pages = routes.pages.filter((p) => p.startsWith(dir) && !routes.titleOf(p)?.leaves);
-  if (!pages.length) return { title: "unresolved" };
   // The metadata of a slot is merged with the one of the page at the same address.
   const beside = new Map<string, string[]>();
   for (const p of pages) if (isBeside(p)) beside.set(addressOf(p), [...(beside.get(addressOf(p)) ?? []), p]);
-  let open: TitleAnswer | undefined;
-  for (const page of pages.filter((p) => !isBeside(p))) {
-    const given = ownTitle(page, routes);
-    const slots = untitled(given) ? (beside.get(addressOf(page)) ?? []).map((p) => ownTitle(p, routes)) : [];
-    beside.delete(addressOf(page));
-    if (given === "written" || (given === "none" && slots.includes("written"))) continue;
-    if (untitled(given) && slots.every(untitled)) return { title: given, file: page };
-    open ??= { title: "unresolved", file: page };
-  }
+  const out = pages
+    .filter((p) => !isBeside(p))
+    .map((page): TitleAnswer => {
+      const given = ownTitle(page, routes);
+      const slots = untitled(given.title) ? (beside.get(addressOf(page)) ?? []).map((p) => ownTitle(p, routes).title) : [];
+      beside.delete(addressOf(page));
+      if (given.title === "none" && slots.includes("written")) return { ...given, title: "written" };
+      return untitled(given.title) && !slots.every(untitled) ? { ...given, title: "unresolved" } : given;
+    });
   // Alone at its address, a slot is drawn beside something this does not read.
-  for (const page of [...beside.values()].flat()) if (ownTitle(page, routes) !== "written") open ??= { title: "unresolved", file: page };
-  return open ?? { title: "written" };
+  for (const page of [...beside.values()].flat()) {
+    const given = ownTitle(page, routes);
+    out.push(given.title === "written" ? given : { ...given, title: "unresolved" });
+  }
+  return out;
 }
 
-/** Why the title of a <head> that `file` renders is left to assess. */
-export function openTitleReason(file: string, answer: TitleAnswer): string {
-  const why =
-    answer.title === "written"
+/** The title of the documents whose <head> the route file `route` renders. A `page` answers for itself.
+ *  A layout is as good as the pages below it, whatever title it gives them, since each may cancel it: one
+ *  that ends up without any is a page without a title, and one nobody can read, or no page at all under a
+ *  layout that gives none, settles nothing. */
+export function routeTitle(route: string, routes: AppRoutes): TitleAnswer {
+  const own = ownTitle(route, routes);
+  if (!isAppLayoutFile(route)) return own;
+  const below = titlesBelow(route, routes);
+  if (!below.length) return own.title === "written" ? own : { title: "unresolved" };
+  return below.find((t) => untitled(t.title)) ?? below.find((t) => t.title === "unresolved") ?? { title: "written" };
+}
+
+/** Why the title of a <head> that `file` renders is left to assess. `titled`: it gives one, that a page
+ *  may replace. */
+export function openTitleReason(file: string, answer: TitleAnswer, titled = false): string {
+  const why = titled
+    ? `takes the title of the page it shows, and the one of ${answer.file} is not a text the source resolves`
+    : answer.title === "written"
       ? "writes an empty <title> beside the one of the Next.js metadata, and only the page shows which one is kept"
       : answer.file
         ? `has no <title>, and the one ${answer.file} gives through Next.js is not a text the source resolves`

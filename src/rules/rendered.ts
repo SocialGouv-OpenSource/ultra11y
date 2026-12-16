@@ -14,11 +14,11 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { contrastRatio, formatRatio, over, parseColor, type RGBA } from "../color.js";
-import { awaitsAnotherState, exposureOf, ordinalsOf, wordsOf } from "../exposure.js";
+import { awaitsAnotherState, disabledBy, exposureOf, ordinalsOf, wordsOf } from "../exposure.js";
 import { isButton, roleOf } from "../buttons.js";
 import { textLink } from "../links.js";
 import { contrastParams } from "../messages.js";
-import { accessibleName, labelElementText } from "../name.js";
+import { accessibleName, inIconFont, labelElementText } from "../name.js";
 import { ancestors, attr, descendants, hasAttr, visibleText, type Doc, type El } from "../parse/html.js";
 import { matchesSelector, parseSelectors, type Selector } from "../parse/selector.js";
 import { decodePng, dominantBackground, type Image } from "../pixel.js";
@@ -36,14 +36,14 @@ const WORD = /[\p{L}\p{N}]/u;
 
 // WCAG 1.4.3 and 1.4.11 exempt « inactive user interface components » (#104): a disabled
 // control, or anything inside a disabled fieldset, or marked aria-disabled, by itself or an
-// ancestor.
-const DISABLEABLE = new Set(["button", "input", "select", "textarea", "option", "optgroup", "fieldset"]);
+// ancestor. The first legend of a disabled fieldset is outside it for the controls it holds; with
+// none, it only names a group in which nothing is active.
+const CONTROL = new Set(["button", "input", "select", "textarea"]);
 function inactive(el: El): boolean {
-  for (let n: El | null = el; n; n = n.parent) {
-    if (attr(n, "aria-disabled") === "true") return true;
-    if (DISABLEABLE.has(n.tag) && attr(n, "disabled") !== undefined) return true;
-  }
-  return false;
+  const chain = [el, ...ancestors(el)];
+  if (chain.some((n) => attr(n, "aria-disabled") === "true") || disabledBy(el)) return true;
+  const legend = chain.find((n) => n.tag === "legend");
+  return legend?.parent != null && disabledBy(legend.parent) !== undefined && !descendants(legend).some((n) => CONTROL.has(n.tag));
 }
 
 // ---- THE CONTRAST MEASURE (#264) ----------------------------------------------------------
@@ -501,7 +501,6 @@ export function typeOf(css: Record<string, string>): { fontSize?: number; fontWe
   return { ...(Number.isFinite(px) ? { fontSize: px } : {}), fontWeight, bold: fontWeight >= 700 };
 }
 
-const ICON_FONT = /material-(icons|symbols)|(^|\s)(fa|fas|far|fab|glyphicon|icon)(\s|$)/i;
 const LOGO = /(^|[\s_-])logo(type)?([\s_-]|$)/i;
 
 /** The special case a failing text may fall under, which the engine cannot settle. */
@@ -514,7 +513,7 @@ function textDoubt(
   size: ReturnType<typeof typeOf>,
 ): ContrastException | undefined {
   const chain = [el, ...ancestors(el)];
-  if (chain.some((n) => attr(n, "aria-hidden") === "true") || !WORD.test(text) || ICON_FONT.test(attr(el, "class") ?? "")) return "decorative";
+  if (chain.some((n) => attr(n, "aria-hidden") === "true") || !WORD.test(text) || inIconFont(el)) return "decorative";
   if (chain.some((n) => LOGO.test(`${attr(n, "class") ?? ""} ${attr(n, "id") ?? ""}`))) return "logo";
   if (sheet.mechanism) return "mechanism";
   if (ratio < 1.01) return "same-colour";
@@ -528,7 +527,7 @@ function labelsInactive(doc: Doc, el: El): boolean {
   const label = [el, ...ancestors(el)].find((n) => n.tag === "label");
   if (!label) return false;
   const id = attr(label, "for");
-  const control = id ? doc.byId.get(id) : descendants(label).find((d) => DISABLEABLE.has(d.tag));
+  const control = id ? doc.byId.get(id) : descendants(label).find((d) => CONTROL.has(d.tag));
   return control !== undefined && inactive(control);
 }
 
