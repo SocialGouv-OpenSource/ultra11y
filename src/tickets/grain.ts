@@ -52,6 +52,7 @@ function occurrencesOf(units: PrdUnit[], lang: Lang): TicketOccurrence[] {
       line: f.line,
       selector: f.selectorHint,
       message: resolveMessage(f, lang),
+      ...(f.correction ? { correction: f.correction } : {}),
       ...(f.proofs ? { proofs: f.proofs } : {}),
     })),
   );

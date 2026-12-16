@@ -202,6 +202,7 @@ $ENGINE tickets --in "$RUN/audit-latest.json" --out "$RUN" --lang en
 Au grain `component`, le `scope` porte la recommandation globale en données : `group`, `confidence`,
 `criteria`, `pages`, `states`, `cause`, `plan` (étapes, vérifications et critères couverts) et
 `corrections` (celles de chaque défaut). Une occurrence relevée par plusieurs outils porte `proofs`.
+Celle dont l'arbitre a donné la correction la porte entière dans `correction` (`expected`, `action`, `check`).
 
 À la granularité par défaut, une issue par critère, pas par occurrence — un `alt` manquant sur
 quarante images est un seul item avec quarante `occurrences`, pas quarante tickets. **La

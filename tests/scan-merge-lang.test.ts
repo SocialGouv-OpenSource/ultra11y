@@ -55,7 +55,7 @@ describe("scan --merge — language resolved from the merged audit BEFORE baking
       expect(reflow).toBeTruthy();
       // The mocked runner always returns an English-baked DynamicFinding.message; what THIS
       // fix controls is mergeDynamic's own remediation bake.
-      expect(reflow.remediation).toBe("Vérifié au rendu par axe-core ; corrigez l'élément cité.");
+      expect(reflow.remediation).toContain("Retirez ce qui impose une largeur");
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
@@ -70,7 +70,7 @@ describe("scan --merge — language resolved from the merged audit BEFORE baking
       expect(code).toBe(0);
       const merged = unwrapAudit(JSON.parse(readFileSync(join(tmp, "audit-latest.json"), "utf8")));
       const reflow = merged.findings.find((f: { ruleId: string }) => f.ruleId === "dyn-reflow");
-      expect(reflow.remediation).toBe("Verified at render time by axe-core; fix the cited element.");
+      expect(reflow.remediation).toContain("Remove what forces a width");
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
@@ -85,7 +85,7 @@ describe("scan --merge — language resolved from the merged audit BEFORE baking
       expect(code).toBe(0);
       const merged = unwrapAudit(JSON.parse(readFileSync(join(tmp, "audit-latest.json"), "utf8")));
       const reflow = merged.findings.find((f: { ruleId: string }) => f.ruleId === "dyn-reflow");
-      expect(reflow.remediation).toBe("Vérifié au rendu par axe-core ; corrigez l'élément cité.");
+      expect(reflow.remediation).toContain("Retirez ce qui impose une largeur");
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

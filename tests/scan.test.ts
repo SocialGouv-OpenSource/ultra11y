@@ -300,7 +300,7 @@ describe("mergeDynamic", () => {
     const reflow = merged.findings.find((f) => f.ruleId === "dyn-reflow");
     expect(reflow?.msg?.id).toBe("dyn-reflow");
     expect(resolveMessage(reflow!, "fr")).toBe("Défilement horizontal à 320px de large.");
-    expect(resolveRemediation(reflow!, "fr")).toBe("Vérifié au rendu par axe-core ; corrigez l'élément cité.");
+    expect(resolveRemediation(reflow!, "fr")).toContain("Retirez ce qui impose une largeur");
     // and re-resolves back to English too — it never gets stuck in one language
     expect(resolveMessage(reflow!, "en")).toBe("Horizontal scrolling at 320px width.");
   });

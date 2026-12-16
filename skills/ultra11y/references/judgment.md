@@ -30,7 +30,8 @@ verdict défendable et enregistré, jamais inventé, jamais « conforme » en si
      technique/un critère de succès WCAG, ou un numéro de test RGAA sous `--standard rgaa`). Le
      repli rejette un `normativeRef` absent, ou qui ne se résout pas vers un vrai test du
      référentiel actif (anti-fabrication) — une non-conformité doit toujours nommer la règle
-     normative qu’elle enfreint ;
+     normative qu’elle enfreint. Ajoutez une `correction` quand les preuves en établissent une :
+     voir « Donner une correction, ou laisser la question » ;
    - `NA` — non applicable, avec une `justification` (et des `citations[]` chaque fois que des
      preuves ont été présentées, pour dire quels items sortent du périmètre) ;
    - `manual` — indécidable à partir de ce qui est capturé, avec une `reason` :
@@ -74,6 +75,52 @@ verdict défendable et enregistré, jamais inventé, jamais « conforme » en si
    nouveau dans le §2 du rapport et réintègrent la liste de travail de verify ; `report`/`prd`
    sont rendus à nouveau avec les statuts arbitrés ; le §5 se réduit aux seuls items encore
    `manual`.
+
+### Donner une correction, ou laisser la question
+
+Un constat NC peut porter une `correction` de trois parties, dans la langue de son `message` :
+
+```jsonc
+"correction": {
+  "expected": "Le lien est annoncé « Demander un devis ».",           // ce que l'utilisateur obtient
+  "action": "Écrire « Demander un devis » dans le lien `a.more`.",    // quoi changer sur CET élément
+  "check": "Lister les liens avec un lecteur d'écran : il y figure."  // comment constater que c'est fait
+}
+```
+
+Le champ est facultatif, et un verdict enregistré sans lui reste valide. Il se donne entier ou pas
+du tout : sans correction sûre, omettez-le. Le rapport, sa version HTML et les tickets écrivent alors
+« À définir par une personne », avec les questions à trancher. **Le défaut, lui, reste compté.**
+
+Une phrase qui irait à n’importe quel défaut n’est pas une correction. Le repli la reconnaît en
+retirant du texte les mots de liaison et le vocabulaire de l’audit lui-même (corriger, élément,
+critère, non-conformité, accessible…), en français comme en anglais. Une partie est écartée :
+
+- s’il y reste moins de deux choses dites. Une balise, un attribut, un texte cité ou une mesure
+  compte pour une chose ;
+- pour `action`, si rien n’y nomme le défaut : ni code, ni citation, ni mesure, ni mot de son
+  message, de son sélecteur ou de son extrait ;
+- si elle répète une autre partie.
+
+| Texte | Lecture |
+| --- | --- |
+| « Corrigez la non-conformité relevée. », « See WCAG 1.1.1 », « Améliorer l’accessibilité du lien » | écarté : il n’en reste rien, ou un seul mot |
+| « Traduire la légende » sur un lien sans nom | écarté : rien n’y désigne le défaut |
+| « Retirer `aria-label` », « Ajouter sous le graphique un tableau de ses trois valeurs » | gardé |
+
+Cette lecture écarte les phrases vides, elle ne juge pas une correction : une action précise mais
+fausse passe, et c’est à la seconde lecture de l’examiner. Elle la trouve entière dans
+`findings[].correction` de l’audit. `verify --apply` nomme chaque correction écartée, sans refuser
+le verdict (`correctionsSetAside` sous `--json`).
+
+Ne proposez jamais :
+
+- une annonce de plus pour ce qui est déjà lu, par exemple un `alt` qui répète le texte de son lien ;
+- `lang` sur un libellé resté dans une autre langue, alors qu’il faut le traduire ;
+- une commande dans une autre (un lien dans un bouton, un bouton dans une carte cliquable).
+
+Quand le défaut est dans un composant, le rapport donne d’abord le plan du composant, puis les
+corrections de chaque défaut : écrivez la vôtre comme un complément de ce plan.
 
 ### Ce qu’un `C` ou un `NA` doit prouver
 

@@ -44,6 +44,10 @@ const CLAUSES: [name: string, probe: RegExp][] = [
   ["the severity rubric", /`bloquant` — no access, no workaround; `majeur` — access at the cost of a significant extra effort; `mineur` — a nuisance/],
   ["one defect keeps one severity", /keeps ONE severity, the highest, not one per criterion/],
   ["a recommendation is never above mineur", /A recommendation is never above `mineur`/],
+  // #269: with no place for a correction in the contract, every agent-found defect was published
+  // with one sentence that fitted them all.
+  ["a correction is whole or absent", /`correction: \{ expected, action, check \}`[\s\S]{0,700}the report asks a person/],
+  ["a correction announces nothing twice", /Never propose to announce twice/],
 ];
 
 const SURFACES: [name: string, text: () => string][] = [
@@ -94,6 +98,6 @@ describe("the numbering is the only thing that varies between surfaces", () => {
         .split("\n")
         .filter((l) => /^\d+\. /.test(l))
         .map((l) => l.split(".")[0]),
-    ).toEqual(["2", "3", "4", "5", "6", "7", "8", "9"]);
+    ).toEqual(["2", "3", "4", "5", "6", "7", "8", "9", "10"]);
   });
 });

@@ -159,7 +159,6 @@ const KNOWN_GAPS = new Map<string, string>([
     "trap 3.2-text-under-threshold defect-missed",
     "#264: the truth (#273, to review) counts the text of the three slides in every state; the engine charges the one this state draws and sets aside the two out of the frame (#252)",
   ],
-  ["chain generic-correction", "#269: an adjudicated defect carries « Address the reported non-conformity. »"],
   ["chain second-reading-complete", "#278: only the non-conformities, and the conformities ruled by an agent, are submitted"],
 ]);
 

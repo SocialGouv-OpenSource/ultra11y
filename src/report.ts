@@ -33,7 +33,8 @@ import { prdUnits, partitionUnits, type PrdUnit } from "./prd.js";
 import { causeAnchor, causeLinkText, causesSection, causesTitle, criterionAnchor, partOfLabel } from "./cause-render.js";
 import { type RootCause, rootCauses } from "./causes.js";
 import { auditorUnitModel, globalStatement, renderAuditorUnit, type AuditorCropLookup } from "./auditor.js";
-import { contrastCause, resolveMessage, resolveRemediation } from "./messages.js";
+import { fixesOf, fixLines } from "./correction.js";
+import { contrastCause, resolveMessage } from "./messages.js";
 import {
   basisLabel,
   derivePages,
@@ -277,7 +278,6 @@ const L = {
     fixTitle: "Ce qu'il faut corriger",
     fixIntro: (n: number) => `${n} critère(s) non conforme(s), du plus au moins bloquant.`,
     fixDetail: "Le détail par page est en section 2.",
-    fixGeneric: "Corrigez chaque élément signalé sur les pages concernées (liste précise dans l'annexe technique).",
     globalShort: "portée globale",
     offStandard: "constat WCAG que ce référentiel ne compte pas",
     fixCols: ["Priorité", "Critère", "Occurrences", "Correction attendue"],
@@ -617,7 +617,6 @@ const L = {
     fixTitle: "What to fix",
     fixIntro: (n: number) => `${n} non-conforming criterion/criteria, most blocking first.`,
     fixDetail: "The per-page detail is in section 2.",
-    fixGeneric: "Fix each element reported on the pages concerned (exact list in the technical annex).",
     globalShort: "global scope",
     offStandard: "a WCAG finding this standard does not count",
     fixCols: ["Priority", "Criterion", "Occurrences", "Expected fix"],
@@ -1298,8 +1297,8 @@ export function summaryModel(
     const m = auditorUnitModel(u, standard, lang);
     // One fix per row: a criterion failed by five different rules would otherwise turn one row
     // of the summary into a paragraph. The count says there are more; §2 carries all of them.
-    const fixes = readerFixes(m.normative, lang);
-    const fix = (fixes[0] ?? "") + (fixes.length > 1 ? ` ${s.moreFixes(fixes.length - 1)}` : "");
+    const fixes = m.fixes;
+    const fix = (fixes[0]?.short ?? "") + (fixes.length > 1 ? ` ${s.moreFixes(fixes.length - 1)}` : "");
     const occurrences = m.reach ? s.globalShort : String(m.occurrences);
     if (!withPages) return { icon: m.icon, priority: s.sev[u.severity], criterion: u.label, occurrences, fix };
     if (m.reach) {
@@ -1632,16 +1631,15 @@ function renderReaderUnit(
   } else {
     out.push(`**${s.whereCode}** : ${s.inCodeOnly(m.occurrences)}`, "");
   }
-  const fixes = readerFixes(m.normative, lang);
-  if (fixes.length) out.push(`**${s.expectedFix}** : ${fixes.map(mdText).join(" ; ")}`, "");
+  if (m.fixes.length) out.push(...fixLines(s.expectedFix, m.fixes), "");
+  if (m.outcome) out.push(`**${m.outcome.label}** : ${mdText(m.outcome.value)}`, "");
   return out;
 }
 
 /** What a finding says, in the words a reader of the report can use.
  *
  *  axe-core speaks English and names its rule (« Links must have discernible text (axe:
- *  link-name) »), and every browser-tier finding carries the same stock remediation (« Vérifié
- *  au rendu par axe-core ; corrigez l'élément cité »). Both belong to the annex. The report
+ *  link-name) »), which belongs to the annex. The report
  *  prefers the engine's own French wording of the same defect when the criterion has one, and
  *  falls back to the axe message, stripped of its rule id, when it does not — a criterion is
  *  never left without its problem stated. */
@@ -1649,14 +1647,6 @@ function readerMessages(findings: Finding[], lang: Lang): string[] {
   const own = findings.filter((f) => !f.ruleId.startsWith("axe:"));
   const from = own.length ? own : findings;
   return [...new Set(from.map((f) => resolveMessage(f, lang).replace(/\s*\(axe: [^)]*\)\s*$/, "")))].filter(Boolean);
-}
-
-const STOCK_REMEDIATION = new Set(["dyn-remediation", "dyn-reflow"]);
-
-function readerFixes(findings: Finding[], lang: Lang): string[] {
-  const specific = findings.filter((f) => !STOCK_REMEDIATION.has(f.msg?.id ?? ""));
-  const fixes = [...new Set(specific.map((f) => resolveRemediation(f, lang)))].filter(Boolean);
-  return fixes.length ? fixes : findings.length ? [L[lang].fixGeneric] : [];
 }
 
 /** The criteria ONE page fails, in the active standard's terms, with the occurrences behind each.
@@ -1675,7 +1665,7 @@ const READER_PAGES_MAX = 10;
 function renderReaderAdvisory(u: PrdUnit, lang: Lang, resolver: PageResolver): string {
   const s = L[lang];
   const messages = readerMessages(u.findings, lang);
-  const fixes = readerFixes(u.findings, lang);
+  const fixes = fixesOf(u.findings, lang);
   let where = s.occShort(u.findings.length);
   if (resolver.pages.length) {
     const { pages } = occurrencesByPage(u.findings, resolver);
@@ -1684,7 +1674,7 @@ function renderReaderAdvisory(u: PrdUnit, lang: Lang, resolver: PageResolver): s
       where += ` : ${shown.join(", ")}${pages.length > 3 ? ` ${s.morePages(pages.length - 3)}` : ""}`;
     }
   }
-  const suggestion = fixes.length ? ` — _${s.suggestion}_ : ${fixes.map(mdText).join(" ; ")}` : "";
+  const suggestion = fixes.length ? ` — _${s.suggestion}_ : ${fixes.map((f) => mdText(f.text)).join(" ; ")}` : "";
   return `- 💡 **${u.label}** — ${messages.map(mdText).join(" ; ")} (${where})${suggestion}`;
 }
 

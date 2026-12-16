@@ -398,7 +398,16 @@ function criterionBlocks(
     runs: [{ text: `${t.what} (${m.conformanceTerms.nonConformant}) : `, strong: true }, ...ticks(m.statement)],
   });
   if (m.reach) out.push({ kind: "para", runs: [{ text: `${t.reach} : `, strong: true }, { text: m.reach }] });
-  if (m.fixes.length) out.push({ kind: "para", runs: [{ text: `${m.conformanceTerms.conformant} : `, strong: true }, { text: m.fixes.join(" ; ") }] });
+  if (m.fixes.length) {
+    const short = m.fixes.length === 1 ? m.fixes : m.fixes.filter((f) => f.kind === "rule");
+    out.push({
+      kind: "para",
+      runs: [{ text: `${m.conformanceTerms.conformant} : `, strong: true }, ...ticks(short.map((f) => f.text).join(" ; "))],
+    });
+    const rest = m.fixes.filter((f) => !short.includes(f));
+    if (rest.length) out.push({ kind: "list", items: rest.map((f) => ticks(f.text)) });
+  }
+  if (m.outcome) out.push({ kind: "para", runs: [{ text: `${m.outcome.label} : `, strong: true }, ...ticks(m.outcome.value)] });
 
   out.push(...occurrenceBlocks(m.normative, t.occCaption(unit.criteriaId), lang, crops, pages));
   if (m.advisories.length) out.push(...occurrenceBlocks(m.advisories, advisoryUnitModel(unit, lang).associated, lang, undefined, pages));

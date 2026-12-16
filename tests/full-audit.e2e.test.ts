@@ -89,7 +89,7 @@ interface ScriptedVerdict {
   // The criterion's tests that have no subject on this site, each with the reason (#242). Every
   // other test is the one the citations are cited for.
   testsNotApplicable?: Record<string, string>;
-  findings?: { at: Match; from?: string; message: string; normativeRef: string; severity: string }[];
+  findings?: { at: Match; from?: string; message: string; normativeRef: string; severity: string; correction?: Record<string, string> }[];
   // Per-page outcomes (#197), keyed by audited page id: a page whose subject fails gets its own
   // NC, a clean one its own C, one out of scope its own NA — each gated by the fold like the
   // run-level verdict.
@@ -278,7 +278,13 @@ function adjudicate(todoRel: string): void {
         const pool = f.from ? (todo.items.find((x) => x.criteriaId === f.from)?.evidence ?? []) : evidence;
         const e = pool.find((x) => matches(x, f.at));
         expect(e, `${item.criteriaId}: no harvested evidence matches ${JSON.stringify(f.at)}`).toBeDefined();
-        return { ...anchorOf(e!), message: f.message, normativeRef: f.normativeRef, severity: f.severity };
+        return {
+          ...anchorOf(e!),
+          message: f.message,
+          normativeRef: f.normativeRef,
+          severity: f.severity,
+          ...(f.correction ? { correction: f.correction } : {}),
+        };
       });
     }
     // THE PER-PAGE OUTCOMES. `pages` names its pages explicitly; `pagesElse` rules every page of
@@ -818,7 +824,12 @@ describe("the full RGAA audit, end to end on a fixture application (references/f
     expect(md).toMatch(/RGAA 6\.2 — [^\n]*\| 2 dans un composant non servi \|/);
     expect(md).toContain("occurrence(s) dans un composant non servi");
     expect(md).not.toContain("Address the reported non-conformity.");
-    expect(md).toContain("**Correction attendue** : Corrigez la non-conformité relevée.");
+    expect(md).not.toContain("Corrigez la non-conformité relevée.");
+    // #269 — the one the auditor gave is printed whole; where it gave none, a person is asked.
+    expect(md).toContain(
+      "Write the opening hours shown by the image in its `alt`. Résultat attendu : The opening hours are read by a screen reader. Vérifier : Hide the image: each day and its hours are still given.",
+    );
+    expect(md).toMatch(/À définir par une personne : aucune correction sûre n'est établie pour .*\(test \d+\.\d+\.\d+\)\. Questions : /);
     // The sample proposal's English reasons stay out of the French deliverable.
     expect(md).not.toMatch(/proposal: required kind/);
   });

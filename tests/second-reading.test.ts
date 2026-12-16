@@ -6,11 +6,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type AdjudicationItem, buildAdjudicationWorklist } from "../src/adjudicate.js";
+import { fixesOf } from "../src/correction.js";
 import { emptyLedger, entriesFrom, mergeLedger, replayLedger } from "../src/ledger.js";
 import { shownStatus } from "../src/pages.js";
 import { pruneRefuted } from "../src/refute.js";
 import { renderPackReport } from "../src/report.js";
-import { type RawDecision, type SecondReadingFile, applySecondReading, buildSecondReading, prefillTrial, readingLedger } from "../src/second-reading.js";
+import {
+  type RawDecision,
+  type SecondReadingFile,
+  applySecondReading,
+  buildSecondReading,
+  formatReadingEntry,
+  prefillTrial,
+  readingLedger,
+} from "../src/second-reading.js";
 import { finalVerdicts, loadPack } from "../src/standards/index.js";
 import { buildTickets } from "../src/tickets/grain.js";
 import { namingCell, refsOf, testRecord } from "../src/test-record.js";
@@ -388,6 +397,64 @@ describe("what the judge decides", () => {
     expect(r.reading!.criteria).toMatchObject({ expected: 55, confirmed: 54, undecided: 1 });
     expect(status(r.audit, "3.1.1", "wcag").status).toBe("manual");
     expect(r.audit.residualRisks.find((x) => x.criteriaId === "3.1.1")).toMatchObject({ reason: "The language was not heard." });
+  });
+});
+
+describe("the corrections of a first draft (#269)", () => {
+  const FIX = {
+    expected: "The destination is understood from the link alone.",
+    action: "Replace « ici » with « Horaires d'ouverture » in `a#one`.",
+    check: "List the links of the page: this one reads « Horaires d'ouverture ».",
+  };
+  const BETTER = { ...FIX, action: "Replace « ici » with « Horaires de la piscine » in `a#one`." };
+  const drafted = (): AuditResult => {
+    const audit = linkPages();
+    return draftOf(audit, ruling(audit, "6.1", { verdict: "NC", findings: [{ ...link("accueil", "one", "6.1.1"), correction: FIX }] }));
+  };
+  const revise = (audit: AuditResult, over: Partial<RawDecision>) =>
+    apply(
+      audit,
+      judged(audit, {
+        "6.1": (e) => [
+          { cells: ["rgaa:6.1.*@*"], decision: "confirmed", reason: "The link fails.", evidence: [seen("accueil")] },
+          { findings: e.proposal.findings.map((f) => f.id), decision: "revised", reason: "Read again.", evidence: [seen("accueil")], ...over },
+        ],
+      }),
+    );
+  const correctionAt = (a: AuditResult) => status(a, "6.1").occurrences.map((f) => f.correction);
+
+  it("are shown to the judge, with the finding they are for", () => {
+    const built = buildSecondReading(drafted(), { standard: "rgaa", cwd: root });
+    const e = built.file.entries.find((x) => x.criterion === "6.1")!;
+    expect(e.proposal.findings[0]!.correction).toEqual(FIX);
+    const brief = formatReadingEntry(e, built.items.find((i) => i.criteriaId === "6.1")!, "rgaa", "en", root);
+    expect(brief).toContain(`Proposed correction (action / expected result / check): ${FIX.action} / ${FIX.expected} / ${FIX.check}`);
+  });
+
+  it("stay with a finding revised for something else", () => {
+    const r = revise(drafted(), { severity: "bloquant" });
+    expect(status(r.audit, "6.1").occurrences.map((f) => f.severity)).toEqual(["bloquant"]);
+    expect(correctionAt(r.audit)).toEqual([FIX]);
+  });
+
+  it("are replaced by the judge's, the defect being the same", () => {
+    const r = revise(drafted(), { correction: BETTER });
+    expect(entry(r, "6.1").outcome).toBe("revised");
+    expect(correctionAt(r.audit)).toEqual([BETTER]);
+    expect(entry(r, "6.1").first.findings[0]!.correction).toEqual(FIX); // the draft keeps its own
+  });
+
+  it("are taken away when wrong, and a person is asked instead", () => {
+    const r = revise(drafted(), { correction: null });
+    expect(status(r.audit, "6.1").status).toBe("NC");
+    expect(correctionAt(r.audit)).toEqual([undefined]);
+    expect(fixesOf(status(r.audit, "6.1").occurrences, "en").map((f) => f.kind)).toEqual(["review"]);
+  });
+
+  it("are never replaced by a sentence fit for any defect", () => {
+    const r = revise(drafted(), { correction: { ...FIX, action: "Fix the reported non-conformity." } });
+    expect(entry(r, "6.1")).toMatchObject({ outcome: "not-judged", issues: [expect.stringContaining("fit for any defect: action")] });
+    expect(correctionAt(r.audit)).toEqual([FIX]);
   });
 });
 

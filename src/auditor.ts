@@ -11,8 +11,9 @@ import type { AuditResult, Finding, Lang, Severity } from "./types.js";
 import { prdUnits, partitionUnits, effortOf, guidanceFor, guidanceExampleBlock, acceptanceCriteria, type PrdUnit, type PrdFile } from "./prd.js";
 import { proofsText } from "./proofs.js";
 import { getSC, guidelineTitle, principleTitle, techniques as scTechniques } from "./wcag.js";
-import { resolveMessage, resolveRemediation, resolveNote } from "./messages.js";
-import { type StandardId, isCore, loadPack, packTestIdsCited, standardLabel, themeName, vocabularyFor } from "./standards/index.js";
+import { type Fix, fixesOf, fixLines } from "./correction.js";
+import { resolveMessage, resolveNote } from "./messages.js";
+import { type StandardId, isCore, loadPack, packTestIdsCited, packTests, standardLabel, themeName, vocabularyFor } from "./standards/index.js";
 import { mdLink, mdText } from "./md.js";
 import { occurrencesByPage, type PageResolver, pageLabel, samplePages } from "./pages.js";
 import { humanNotes } from "./sample-propose.js";
@@ -73,6 +74,11 @@ const L = {
     pagesLabel: "Pages",
     allPages: (n: number) => `toutes les pages (${n}/${n})`,
     morePages: (n: number) => `+${n} autre(s)`,
+    outcome: "Résultat attendu et vérification",
+    testHolds: (wording: string, id: string) => `le test ${id} est validé pour chaque élément signalé : « ${wording} »`,
+    criterionHolds: (ids: string) => `chaque élément signalé respecte le critère${ids ? ` (test ${ids})` : ""}.`,
+    auditAgain: (rules: string) => `Relancer l'audit : ${rules} ne le signale plus.`,
+    lookAgain: "Revoir chacun d'eux à l'inspecteur et au lecteur d'écran.",
     globalNc: "portée globale, sans emplacement",
     unfounded: "ni occurrence ni justification enregistrée",
     reach: "Portée",
@@ -128,6 +134,11 @@ const L = {
     pagesLabel: "Pages",
     allPages: (n: number) => `all pages (${n}/${n})`,
     morePages: (n: number) => `+${n} more`,
+    outcome: "Expected result and check",
+    testHolds: (wording: string, id: string) => `test ${id} passes on every element reported: “${wording}”`,
+    criterionHolds: (ids: string) => `every element reported meets the criterion${ids ? ` (test ${ids})` : ""}.`,
+    auditAgain: (rules: string) => `Run the audit again: ${rules} no longer reports it.`,
+    lookAgain: "Look at each of them again with the inspector and a screen reader.",
     globalNc: "global scope, no location",
     unfounded: "neither an occurrence nor a justification on record",
     reach: "Scope",
@@ -315,7 +326,8 @@ export function renderAuditorUnit(unit: PrdUnit, standard: StandardId, lang: Lan
   out.push("");
   out.push(`**${s.finding} (${m.conformanceTerms.nonConformant})** : ${m.statement}`);
   if (m.reach) out.push(`**${s.reach}** : ${m.reach}`);
-  if (m.fixes.length) out.push(`**${s.expected} (${m.conformanceTerms.conformant})** : ${m.fixes.map(mdText).join(" ; ")}`);
+  const fixes = fixLines(`${s.expected} (${m.conformanceTerms.conformant})`, m.fixes);
+  out.push(...fixes, ...(fixes.length > 1 ? [""] : []));
   if (m.reach === undefined) out.push(`**${s.verification}** : ${s.verify}`);
   out.push("");
   for (const group of m.groups) {
@@ -394,8 +406,30 @@ export interface AuditorUnitModel {
   /** Set when there is no located occurrence: how far the non-conformity reaches. */
   reach?: string;
   messages: string[];
-  fixes: string[];
+  fixes: Fix[];
+  /** What the corrections of the engine's rules must give, and how to see it. A correction an
+   *  adjudicator wrote, or a question to a person, carries its own. */
+  outcome?: AuditorField;
   groups: AuditorOccurrenceGroup[];
+}
+
+/** The failed test the standard ties to the rules that fired, and the audit run again. */
+function outcomeOf(fixes: readonly Fix[], normative: Finding[], standard: StandardId, unit: PrdUnit, lang: Lang): AuditorField | undefined {
+  if (!fixes.some((f) => f.kind === "rule")) return undefined;
+  const s = L[lang];
+  const measured = normative.filter((f) => !f.ruleId.startsWith("agent:"));
+  const rules = uniq(measured.map((f) => f.ruleId));
+  const pack = isCore(standard) ? undefined : loadPack(standard);
+  const tied = pack?.criteria.find((c) => c.id === unit.criteriaId)?.automation?.rules ?? [];
+  const ids = new Set([
+    ...normative.flatMap((f) => (f.ruleId.startsWith("agent:") && f.normativeRef ? [f.normativeRef] : [])),
+    ...tied.filter((r) => rules.includes(r.id)).flatMap((r) => r.tests.map((n) => `${unit.criteriaId}.${n}`)),
+  ]);
+  const tests = pack ? packTests(pack, unit.criteriaId).filter((t) => ids.has(t.id)) : [];
+  // A test that is one question is quoted; one that lists conditions is named.
+  const quoted = tests.length === 1 && /^[^?]*\?$/.test(tests[0]!.wording);
+  const result = quoted ? s.testHolds(tests[0]!.wording, tests[0]!.id) : s.criterionHolds(tests.map((t) => t.id).join(", "));
+  return { label: s.outcome, value: `${result} ${rules.length ? s.auditAgain(rules.map((r) => `\`${r}\``).join(", ")) : s.lookAgain}` };
 }
 
 export function auditorUnitModel(unit: PrdUnit, standard: StandardId, lang: Lang, opts: AuditorUnitOpts = {}): AuditorUnitModel {
@@ -452,6 +486,8 @@ export function auditorUnitModel(unit: PrdUnit, standard: StandardId, lang: Lang
 
   const normative = unit.findings.filter((f) => !f.advisory);
   const messages = uniq(normative.map((f) => resolveMessage(f, lang)));
+  const fixes = fixesOf(normative, lang);
+  const outcome = outcomeOf(fixes, normative, standard, unit, lang);
   return {
     severity: unit.severity,
     icon: ICON[unit.severity],
@@ -468,7 +504,8 @@ export function auditorUnitModel(unit: PrdUnit, standard: StandardId, lang: Lang
     statement: normative.length ? `${normative.length} ${s.occ} — ${messages.map(mdText).join(" ; ")}` : mdText(globalStatement(unit, lang)),
     ...(normative.length ? {} : { reach: globalReach(unit, lang) }),
     messages,
-    fixes: uniq(normative.map((f) => resolveRemediation(f, lang))),
+    fixes,
+    ...(outcome ? { outcome } : {}),
     groups: groupOccurrences(normative, opts.collapse === true).map((g) => ({ lead: g[0]!, count: g.length, findings: g })),
   };
 }
@@ -503,8 +540,8 @@ function renderTechnicalSection(ncView: PrdUnit, unit: PrdUnit, standard: Standa
   if (pageLines.length) out.push(`**${s.pages}**`, "", ...pageLines, "");
 
   // Expected change — deduped remediation texts + the shared before/after guidance example.
-  const changes = uniq(ncView.findings.map((f) => resolveRemediation(f, lang)));
-  if (changes.length) out.push(`**${s.change}**`, "", ...changes.map((fx) => `- ${mdText(fx)}`), "");
+  const changes = fixesOf(ncView.findings, lang);
+  if (changes.length) out.push(`**${s.change}**`, "", ...changes.map((fx) => `- ${mdText(fx.text)}`), "");
   out.push(...guidanceExampleBlock(guidanceFor(unit, standard), lang));
 
   // Acceptance criteria — the shared Given/When/Then generator, as a checkbox list.
@@ -569,7 +606,7 @@ function renderCompactUnit(m: AuditorUnitModel, lang: Lang, opts: AuditorUnitOpt
   if (m.reach) out.push(`**${s.reach}** : ${m.reach}`, "");
   const where = opts.pages?.pages.length ? pagesLine(m.normative, opts.pages, lang) : undefined;
   if (where) out.push(`**${s.pagesLabel}** : ${where}`, "");
-  if (m.fixes.length) out.push(`**${s.fix}** : ${m.fixes.map(mdText).join(" ; ")}`, "");
+  if (m.fixes.length) out.push(...fixLines(s.fix, m.fixes), "");
   const fold = m.occurrences > COMPACT_OPEN_MAX;
   if (fold) out.push("<details>", `<summary>${s.showOccurrences(m.occurrences)}</summary>`, "");
   for (const group of m.groups) {
@@ -617,11 +654,11 @@ function pagesLine(findings: Finding[], resolver: PageResolver, lang: Lang): str
 function renderCompactAdvisory(unit: PrdUnit, lang: Lang): string[] {
   const s = L[lang];
   const messages = uniq(unit.findings.map((f) => resolveMessage(f, lang)));
-  const fixes = uniq(unit.findings.map((f) => resolveRemediation(f, lang)));
+  const fixes = fixesOf(unit.findings, lang);
   const shown = unit.findings.slice(0, 3).map((f) => `\`${f.file}:${f.line}\``);
   const more = unit.findings.length > shown.length ? ` +${unit.findings.length - shown.length}` : "";
   const where = ` (${unit.findings.length} ${s.occ} : ${shown.join(", ")}${more})`;
-  const suggestion = fixes.length ? ` — _${s.suggestion}_ : ${fixes.map(mdText).join(" ; ")}` : "";
+  const suggestion = fixes.length ? ` — _${s.suggestion}_ : ${fixes.map((f) => mdText(f.text)).join(" ; ")}` : "";
   return [`- ${ADVISORY_ICON} **${unit.label}** — ${messages.map(mdText).join(" ; ")}${where}${suggestion}`];
 }
 
@@ -633,13 +670,13 @@ export function advisoryUnitModel(
 ): { icon: string; tag: string; note: string; observation: AuditorField; suggestion?: AuditorField; associated: string } {
   const s = L[lang];
   const messages = uniq(unit.findings.map((f) => resolveMessage(f, lang)));
-  const fixes = uniq(unit.findings.map((f) => resolveRemediation(f, lang)));
+  const fixes = fixesOf(unit.findings, lang);
   return {
     icon: ADVISORY_ICON,
     tag: s.advisoryTag,
     note: `${s.advisoryTag} — ${s.advisoryNote}`,
     observation: { label: s.observation, value: `${unit.findings.length} ${s.occ} — ${messages.map(mdText).join(" ; ")}` },
-    ...(fixes.length ? { suggestion: { label: s.suggestion, value: fixes.map(mdText).join(" ; ") } } : {}),
+    ...(fixes.length ? { suggestion: { label: s.suggestion, value: fixes.map((f) => mdText(f.text)).join(" ; ") } } : {}),
     associated: s.associatedRec,
   };
 }

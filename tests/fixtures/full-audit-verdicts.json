@@ -7,6 +7,11 @@
         {
           "at": { "file": ".ultra11y/pages/actualites-101/dom.html", "selector": "img", "noteIncludes": "alt=" },
           "message": "The opening-hours image carries information and has no text alternative.",
+          "correction": {
+            "expected": "The opening hours are read by a screen reader.",
+            "action": "Write the opening hours shown by the image in its `alt`.",
+            "check": "Hide the image: each day and its hours are still given."
+          },
           "normativeRef": "1.1.1",
           "severity": "bloquant"
         },
