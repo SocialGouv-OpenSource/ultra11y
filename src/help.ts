@@ -223,9 +223,9 @@ Commands:
              graphic shows under the pointer ("hover") or with the focus, what the page
              says after each action and the live region that holds it (outside any: 4.1.3), a page, a window or a focus that changes on focus (3.2.1), on
              typing or on choosing (3.2.2) with no text announcing it. Nothing
-             is submitted by default: the requests by which a form writes are held
-             back, unless the step answers them ("server": {"status", "body"}) or
-             lets them go ("server": "real"). A failing step stops its journey
+             is sent by default: whatever a page writes once a step or a probe acted on it is held
+             back and named, unless the step answers it ("server": {"status", "body"}) or
+             lets it go ("server": "real"). A failing step stops its journey
              with the reason; the annex lists every step done / failed / not run.
              Exit 1 when a journey failed.
   sample     Normative page-sample (échantillon) helper. 'sample check' lints the
@@ -826,9 +826,9 @@ Commandes :
              ce que la page dit après chaque action et la région live qui le porte (hors
              de toute région : 4.1.3), une page, une fenêtre
              ou un focus qui change au focus (3.2.1), à la saisie ou au choix (3.2.2)
-             sans texte qui l'annonce. Rien n'est envoyé par défaut : les requêtes par
-             lesquelles un formulaire écrit sont retenues, sauf si l'étape y répond
-             ("server": {"status", "body"}) ou les laisse partir ("server": "real"). Une étape en
+             sans texte qui l'annonce. Rien n'est envoyé par défaut : tout ce qu'une
+             page écrit après une action (étape ou sonde) est retenu et nommé, sauf si l'étape y répond
+             ("server": {"status", "body"}) ou le laisse partir ("server": "real"). Une étape en
              échec arrête son parcours avec la raison ; l'annexe liste chaque étape
              faite / en échec / non jouée.
              Code de sortie 1 quand un parcours a échoué.

@@ -645,7 +645,7 @@ describe("the full RGAA audit, end to end on a fixture application (references/f
     expect(say("rubriques-01-click-button-rubriques")).toContain('button "Rubriques", expanded');
     // The typed value is announced, and — an `type="email"` field holding no address — so is its
     // invalid state, the moment the browser computes it.
-    expect(say("contact-02-fill-css-input-name-courriel-pas-une-adr")).toContain('textbox = "pas-une-adresse", invalid');
+    expect(say("contact-02-fill-css-input-name-courriel")).toContain('textbox = "pas-une-adresse", invalid');
     // …and the adjudicator is shown them: 11.1 the nameless field, 13.7 the flash measure, 7.1 the
     // disclosure's state.
     const todo = readJson<{ items: { criteriaId: string; evidence?: Anchor[] }[] }>("audits/ADJUDICATE.todo.json");

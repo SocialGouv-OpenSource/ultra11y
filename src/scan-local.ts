@@ -49,6 +49,7 @@ import {
 import { type AxeEngine, resolveAxeEngine, runAxe } from "./axe-engine.js";
 import { TIMER_HOOK, behaviourSources, startBehaviour } from "./behaviour.js";
 import { sampleScope } from "./sample.js";
+import { gateWrites, LEAVING_HOOK } from "./held-writes.js";
 import { landedOnRequestedPage } from "./reachability.js";
 import { CONSENT_STATE } from "./consent.js";
 import {
@@ -659,6 +660,8 @@ export function probeSources(): Record<string, string> {
     // Page-snapshot collector (src/snapshot.ts) — evaluated in the browser by every snapshot
     // producer (`scan`, the E2E integrations), so it is syntax-gated here like the probes.
     COLLECT_SNAPSHOT,
+    COLLECT_MARKED,
+    LEAVING_HOOK,
     LOADING_STATE,
     CONSENT_STATE,
     // The behaviour digest's window (src/behaviour.ts), evaluated by the same producers.
@@ -667,6 +670,11 @@ export function probeSources(): Record<string, string> {
     MEDIA_PROBE,
   };
 }
+
+/** Set on the document in the evaluation that reads its DOM: what is measured on another one is not
+ *  about it. */
+const DOC_MARK = "__u11yRecorded";
+const COLLECT_MARKED = `(() => { const page = ${COLLECT_SNAPSHOT}; window.${DOC_MARK} = true; return page; })()`;
 
 /** Drive one page through axe-core + every probe, returning a RunnerOutput. */
 async function runOnPage(
@@ -683,6 +691,14 @@ async function runOnPage(
   // a carousel starts at load and not only what is scheduled during its window (src/behaviour.ts).
   // Only when a snapshot is taken: the hook exists for scripts.json and nothing else.
   if (opts.snapshot !== false) await page.addInitScript(TIMER_HOOK).catch(() => {});
+  // A SCAN SUBMITS NOTHING. What the probes make the page write, or the page filling a field leaves
+  // for, is held from their first action to the end (src/held-writes.ts).
+  const gate = await gateWrites(context, page);
+  const sameDocument = async (): Promise<void> => {
+    if (snapshot && (await page.evaluate(`window.${DOC_MARK}`).catch(() => undefined)) !== true)
+      throw new Error("another page replaced the one collected while it was being measured");
+  };
+  let snapshot: CollectedPage | undefined;
   try {
     const url = isFile ? "file://" + resolve(target) : target;
     const response = await page.goto(url, { waitUntil: "load", timeout: 45000 });
@@ -718,12 +734,11 @@ async function runOnPage(
     // typed by the fill step, and the offline rendered tier would then measure OUR
     // instrumentation instead of the site. The screenshot is taken at the same instant and at
     // the same (normal) viewport, so it shares the coordinate system of boxes.json.
-    let snapshot: CollectedPage | undefined;
     let screenshot: string | undefined;
     let screenshotFull: string | undefined;
     if (opts.snapshot !== false) {
       try {
-        snapshot = (await page.evaluate(COLLECT_SNAPSHOT)) as CollectedPage;
+        snapshot = (await page.evaluate(COLLECT_MARKED)) as CollectedPage;
       } catch {
         // A collection failure must never cost us the findings: the page stays scannable,
         // it simply earns no snapshot — and therefore no conforming-by-silence verdict.
@@ -769,6 +784,7 @@ async function runOnPage(
 
     // The controlled axe run (src/axe-engine.ts): ultra11y's pinned axe-core and rule tags.
     const axeRun = await runAxe(axe, page, "scan");
+    await sameDocument();
     const violations = (axeRun.violations as Any[]).map((v: Any) => ({
       id: v.id as string,
       impact: (v.impact ?? null) as string | null,
@@ -816,6 +832,7 @@ async function runOnPage(
     // `probeFocusRing` now says which. Crediting 2.4.7 / 2.4.11 regardless published « measured,
     // nothing found » over the part of the ring nobody reached — and 2.4.11 was credited even
     // when the walk had THROWN, because its `push` sat outside the guard entirely.
+    await gate.act("hold");
     const focusRing = await probeFocusRing(page, "", undefined, undefined, opts.lang).catch((e: unknown) => ({
       visible: empty,
       obscured: empty,
@@ -850,6 +867,8 @@ async function runOnPage(
     if (hoverWalk.complete) probed.push("1.4.13");
     else skipped.push({ sc: "1.4.13", why: hoverWalk.why ?? "the hover pass did not open every trigger on the page" });
     const l = opts.lang;
+    await sameDocument();
+    gate.stay();
     // A STRESS THAT FAILED WITHDRAWS THE CRITERION IT WAS MEASURING.
     //
     // The three input-overflow passes measure the SAME criteria as the pristine stresses beside
@@ -1012,6 +1031,8 @@ async function runOnPage(
         : {}),
     };
   } finally {
+    const held = gate.taken();
+    if (held.length) console.error(`ultra11y scan: held back on ${target}, since a scan submits nothing: ${held.join(", ")}`);
     await context.close();
   }
 }

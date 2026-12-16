@@ -41,14 +41,31 @@ consentement le déclare : `"consent": "accepted"`, `"refused"` ou `"partial"`. 
 portent dans `meta.json` (`consent`). Un bouton du bandeau actionné sans cette déclaration donne
 `"unknown"`, et l’annexe demande de préciser.
 
-**Envoi.** Rien n’est envoyé par défaut. Quand une étape actionne un formulaire (hors recherche), ses
-requêtes qui écrivent (POST, PUT, PATCH, DELETE) sont retenues, et l’annexe le dit. La clé `server` de
-l’étape `click` ou `press` en décide autrement :
+**Envoi.** Rien n’est envoyé par défaut. Dès que le rejeu agit sur une page (étape ou sonde), tout ce
+que la page écrit (POST, PUT, PATCH, DELETE, `sendBeacon`) est retenu, quel que soit le contrôle, même si la
+requête part plus tard, et l’annexe nomme chaque requête retenue. La clé `server` d’une étape qui utilise
+un contrôle (`click`, `press`, `fill`, `select`, `check`, `hover`) en décide autrement, jusqu’à l’étape
+suivante qui en utilise un :
 
 - `"server": { "status": 422, "body": { "errors": … } }` répond sur place, sans rien envoyer : c’est
   ainsi qu’on joue une erreur du serveur. Un `body` objet part en JSON ; un `body` texte sert de page
   quand le formulaire en charge une nouvelle ;
 - `"server": "real"` laisse partir la requête. Réservez-la à un environnement de test.
+
+Ce qui part sans rien déclarer :
+
+- **ce qu’une page envoie d’elle-même en se chargeant**, avant toute action sur elle, y compris la page
+  ouverte par un lien : beaucoup de pages lisent leurs données par POST. La retenue reprend à la première
+  action sur cette page ;
+- **une requête qui lit** : GET, HEAD, et une requête GraphQL dont le corps dit `query` ;
+- **une recherche** : formulaire dans une zone `search`, ou dont le seul texte à saisir est de type
+  `search` ;
+- **la réponse au gestionnaire de consentement**, quand l’étape déclare `consent`.
+
+Une lecture par POST déclenchée par une action (une liste filtrée, par exemple) est donc retenue : déclarez
+`"server": "real"` sur l’étape si l’environnement le permet. Limites : ce que la page envoie pendant qu’on
+la quitte est retenu sans pouvoir être nommé ; un WebSocket déjà ouvert n’est pas retenu ; les requêtes
+d’un service worker ne le sont qu’avec un Playwright récent.
 
 ## Ce que mesure le rejeu
 
@@ -169,8 +186,8 @@ Un formulaire n’est jugé en 11.10 et 11.11 que s’il a refusé une saisie. �
 champ obligatoire laissé vide, format invalide, erreur du serveur (`server`). Autour de chaque
 activation, le rejeu consigne par champ (`contexts[].form`) ce qu’il disait au repos (attribut, texte,
 consigne), puis ce qu’il dit après (`aria-invalid`, texte et lien de ce texte avec le champ, message du
-navigateur, focus, ou simple changement d’aspect). Aucune valeur saisie n’y est recopiée. Une consigne
-liée au champ mais masquée, et qui le reste, n’est pas une erreur affichée. Une erreur
+navigateur, focus, ou simple changement d’aspect). Une consigne liée au champ mais masquée, et qui le
+reste, n’est pas une erreur affichée. Une erreur
 qui reste affichée pendant qu’on corrige les champs n’est pas comptée une seconde fois.
 
 | Test | Preuve exigée pour un C |
@@ -202,7 +219,15 @@ survol ne compte pas comme une action. Le contenu d’un cadre (`<iframe>`) n’
 ouvrez son adresse, ou laissez ces tests à un humain. Ce qu’un vrai lecteur d’écran restitue n’est pas
 testé ici.
 
-**Honnêteté.** Une étape dont le localisateur ne correspond à rien, dont la navigation échoue ou
+**Valeurs saisies.** Les valeurs des étapes `fill` ne sont recopiées ni dans les libellés, ni dans les ids,
+ni dans les notes, ni dans les textes relevés : elles y sont remplacées par « … », mot entier, sans tenir
+compte de la casse. Une valeur d’un ou deux caractères est aussi un mot ordinaire (« 12 résultats ») : elle
+n’est remplacée que seule entre guillemets. L’option d’un `select` est un texte de la page et reste écrite.
+Ce qui est capturé brut peut en contenir : `dom.html`, `axtree.json`, `sr.json`, les extraits d’axe, les
+copies d’écran et les adresses. N’utilisez que des valeurs de test.
+
+**Honnêteté.** Une page remplacée par une autre pendant sa capture est capturée une seconde fois. Si cela
+recommence, l’état est gardé comme incomplet, avec le motif : rien n’y mélange deux pages. Une étape dont le localisateur ne correspond à rien, dont la navigation échoue ou
 aboutit ailleurs, ou qui dépasse son délai arrête son parcours, avec le motif. Les étapes suivantes
 sont `not run`. L’annexe H liste chaque parcours et chaque étape : effectuée, en échec (avec le motif)
 ou non exécutée. Un fichier de parcours qui n’a jamais été rejoué est listé aussi.

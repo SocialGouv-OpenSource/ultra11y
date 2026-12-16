@@ -76,6 +76,8 @@ export interface RunnerOutput {
   violations: { id: string; impact: string | null; help: string; tags?: string[]; nodes: { target: string[]; html: string }[] }[];
   /** The axe-core build that produced `violations` (src/axe-engine.ts). */
   axe?: AxeEngineInfo;
+  /** Why axe says nothing of this page: its silence is no result. */
+  axeSkipped?: string;
   /** What its `color-contrast` failed or could not decide, with axe's values. */
   axeContrast?: AxeContrast[];
   /** `widening`: the outermost boxes wider than the viewport, when the producer looked. */
@@ -286,7 +288,12 @@ export function writeRunnerSnapshot(
       // `ran: true` is the axe counterpart of `probed`: the pass happened, so its silence on
       // the criteria AXE_DECIDES is usable. A RunnerOutput always carries `violations` because
       // a runner always runs axe — that is the one instrument neither runtime skips.
-      axe: { violations: out.violations, ran: true, ...(out.axe ? { engine: out.axe } : {}), ...(out.axeContrast ? { contrast: out.axeContrast } : {}) },
+      axe: {
+        violations: out.violations,
+        ran: !out.axeSkipped,
+        ...(out.axe ? { engine: out.axe } : {}),
+        ...(out.axeContrast ? { contrast: out.axeContrast } : {}),
+      },
       // What the page's scripts did during the capture window (#190). Written whatever it says —
       // `collected: "none"` included: a producer that looked and could not is not one that never
       // looked. The journey runner (#189) goes through this same function, so it only has to set

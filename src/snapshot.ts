@@ -42,8 +42,8 @@
 // entry repeats its `tag` so the join can be VERIFIED (`alignedStyles`); on any mismatch the
 // whole digest is refused rather than silently mis-attributing a style to the wrong element.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { SCRIPTS_VERSION } from "./behaviour.js";
 import { formatCaptureComment } from "./capture.js";
 import { CONSENT_STATES, type ConsentState } from "./consent.js";
@@ -441,6 +441,7 @@ export const SNAPSHOT_FILES = [
   "screen-spacing.png",
   "screen-zoom.png",
 ] as const;
+const OWN_FILES: ReadonlySet<string> = new Set([MANIFEST_FILE, ...SNAPSHOT_FILES]);
 
 /** What one collection wrote: the identity its evidence is cited and checked by. */
 export interface SnapshotManifest {
@@ -466,12 +467,11 @@ export function evidenceId(m: Omit<SnapshotManifest, "evidence">): string {
   return `sha256:${sha256(JSON.stringify([v, page, url, journey ?? null, viewport ?? null, capturedAt ?? null, runner ?? null, artefacts]))}`;
 }
 
-function writeManifest(dir: string, meta: SnapshotMeta): void {
+function manifestOf(meta: SnapshotMeta, files: ReadonlyMap<string, string | Buffer>): string {
   const artefacts: SnapshotManifest["artefacts"] = {};
   for (const f of SNAPSHOT_FILES) {
-    if (!existsSync(join(dir, f))) continue;
-    const bytes = readFileSync(join(dir, f));
-    artefacts[f] = { sha256: sha256(bytes), bytes: bytes.length, ...(f === "screen-320.png" ? { width: 320 } : {}) };
+    const bytes = files.get(f);
+    if (bytes !== undefined) artefacts[f] = { sha256: sha256(bytes), bytes: Buffer.byteLength(bytes), ...(f === "screen-320.png" ? { width: 320 } : {}) };
   }
   const body = {
     v: MANIFEST_VERSION,
@@ -483,19 +483,17 @@ function writeManifest(dir: string, meta: SnapshotMeta): void {
     ...(meta.runner ? { runner: meta.runner } : {}),
     artefacts,
   };
-  writeFileSync(join(dir, MANIFEST_FILE), `${JSON.stringify({ evidence: evidenceId(body), ...body }, null, 2)}\n`);
+  return `${JSON.stringify({ evidence: evidenceId(body), ...body }, null, 2)}\n`;
 }
 
-/** Write a snapshot, returning its directory. The DOM is prefixed with the standard capture
- *  provenance comment (carrying page + url) so `audit` ingests it as an ordinary capture. */
-export function writeSnapshot(root: string, snap: Snapshot): string {
-  const dir = snapshotDir(root, snap.meta.id);
-  mkdirSync(dir, { recursive: true });
-  // A collection REPLACES the previous one: a file this one does not write describes a DOM that
-  // is no longer there. The manifest goes first and comes back last, so an interrupted write is
-  // a snapshot with no manifest, never one that looks whole.
-  for (const f of [MANIFEST_FILE, ...SNAPSHOT_FILES]) rmSync(join(dir, f), { force: true });
-  writeFileSync(join(dir, "meta.json"), `${JSON.stringify(snap.meta, null, 2)}\n`);
+/** Everything a snapshot is made of, in memory. A digest that cannot be read throws here, before
+ *  anything on disk has changed. */
+function serialize(snap: Snapshot): Map<string, string | Buffer> {
+  const files = new Map<string, string | Buffer>();
+  const json = (name: string, value: unknown): void => {
+    if (value) files.set(name, `${JSON.stringify(value)}\n`);
+  };
+  files.set("meta.json", `${JSON.stringify(snap.meta, null, 2)}\n`);
   const comment = formatCaptureComment({
     v: 1,
     page: snap.meta.id,
@@ -503,44 +501,77 @@ export function writeSnapshot(root: string, snap: Snapshot): string {
     ...(snap.meta.sources?.[0] ? { sourceFile: snap.meta.sources[0] } : {}),
     name: snap.meta.name,
   });
-  writeFileSync(join(dir, "dom.html"), `${comment}\n${snap.dom}\n`);
-  if (snap.styles) writeFileSync(join(dir, "styles.json"), `${JSON.stringify(snap.styles)}\n`);
-  if (snap.boxes) writeFileSync(join(dir, "boxes.json"), `${JSON.stringify(snap.boxes)}\n`);
-  if (snap.axtree) {
-    writeFileSync(join(dir, "axtree.json"), `${JSON.stringify(snap.axtree)}\n`);
-    writeFileSync(join(dir, "sr.json"), `${JSON.stringify(announce(snap.axtree))}\n`);
-  }
-  if (snap.media) writeFileSync(join(dir, "media.json"), `${JSON.stringify(snap.media)}\n`);
-  if (snap.css) writeFileSync(join(dir, "css.json"), `${JSON.stringify(snap.css)}\n`);
-  if (snap.probes) writeFileSync(join(dir, "probes.json"), `${JSON.stringify(snap.probes)}\n`);
-  if (snap.axe) writeFileSync(join(dir, "axe.json"), `${JSON.stringify(snap.axe)}\n`);
-  if (snap.scripts) writeFileSync(join(dir, "scripts.json"), `${JSON.stringify(snap.scripts)}\n`);
+  files.set("dom.html", `${comment}\n${snap.dom}\n`);
+  json("styles.json", snap.styles);
+  json("boxes.json", snap.boxes);
+  json("axtree.json", snap.axtree);
+  if (snap.axtree) json("sr.json", announce(snap.axtree));
+  json("media.json", snap.media);
+  json("css.json", snap.css);
+  json("probes.json", snap.probes);
+  json("axe.json", snap.axe);
+  json("scripts.json", snap.scripts);
   // The screenshot rides in as base64 (a producer has bytes, not a path). It powers the
   // pixel tier — contrast over a gradient or a background image, where the CSSOM has no
-  // answer. A screenshot that cannot be decoded/written must NEVER fail the snapshot: the
-  // page is still fully auditable without it, the pixel rule simply declines.
-  if (snap.screenshotBase64) {
+  // answer. A screenshot that cannot be decoded must NEVER fail the snapshot: the page is
+  // still fully auditable without it, the pixel rule simply declines.
+  const png = (name: string, base64: string | undefined): void => {
+    if (!base64) return;
     try {
-      writeFileSync(join(dir, "screen.png"), Buffer.from(snap.screenshotBase64, "base64"));
+      files.set(name, Buffer.from(base64, "base64"));
     } catch {
-      /* pixel tier skipped for this page — every other rule still runs */
+      /* every other rule still runs */
+    }
+  };
+  png("screen.png", snap.screenshotBase64);
+  png("screen-full.png", snap.screenshotFullBase64);
+  for (const [name, base64] of Object.entries(snap.shotsBase64 ?? {})) png(name, base64);
+  files.set(MANIFEST_FILE, manifestOf(snap.meta, files));
+  return files;
+}
+
+/** Put `fresh` where `dir` is. The previous directory is moved aside first; if the new one cannot take
+ *  its place, it comes back. Another writer may take the place meanwhile: try again. */
+function swapIn(fresh: string, dir: string, aside: string): void {
+  for (let left = 4; ; left--) {
+    if (existsSync(dir)) {
+      rmSync(aside, { recursive: true, force: true });
+      renameSync(dir, aside);
+    }
+    try {
+      renameSync(fresh, dir);
+      return;
+    } catch (e) {
+      if (existsSync(dir) && left > 0) continue;
+      if (existsSync(aside) && !existsSync(dir)) renameSync(aside, dir);
+      throw e;
     }
   }
-  if (snap.screenshotFullBase64) {
-    try {
-      writeFileSync(join(dir, "screen-full.png"), Buffer.from(snap.screenshotFullBase64, "base64"));
-    } catch {
-      /* the report shows the viewport shot instead */
-    }
+}
+
+/** Write a snapshot, returning its directory. The DOM is prefixed with the standard capture
+ *  provenance comment (carrying page + url) so `audit` ingests it as an ordinary capture.
+ *
+ *  A collection REPLACES the previous one: a file this one does not write describes a DOM that is no
+ *  longer there. It is written whole beside the pages (never among them: a reader lists that
+ *  directory), then takes the place of the previous one, which stays readable until then. */
+export function writeSnapshot(root: string, snap: Snapshot): string {
+  const files = serialize(snap);
+  const dir = snapshotDir(root, snap.meta.id);
+  mkdirSync(dirname(dir), { recursive: true });
+  const tmp = mkdtempSync(join(dirname(dirname(dir)), ".snapshot-"));
+  const old = join(tmp, "old");
+  try {
+    const fresh = join(tmp, "new");
+    // What somebody else put beside the evidence is not this collection's to remove.
+    if (existsSync(dir)) cpSync(dir, fresh, { recursive: true, filter: (from) => dirname(from) !== dir || !OWN_FILES.has(basename(from)) });
+    else mkdirSync(fresh);
+    for (const [name, bytes] of files) writeFileSync(join(fresh, name), bytes);
+    swapIn(fresh, dir, old);
+  } finally {
+    // Never the only copy left of the previous snapshot.
+    if (existsSync(dir) || !existsSync(old)) rmSync(tmp, { recursive: true, force: true });
   }
-  for (const [file, png] of Object.entries(snap.shotsBase64 ?? {})) {
-    try {
-      writeFileSync(join(dir, file), Buffer.from(png, "base64"));
-    } catch {
-      /* the brief still carries the measure itself */
-    }
-  }
-  writeManifest(dir, snap.meta);
   return dir;
 }
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -207,6 +207,37 @@ describe("a snapshot audits as a page (the whole point)", () => {
     const plain = runAudit({ inputs: [f] });
     expect(plain.findings.map((x) => x.ruleId)).toContain("img-alt-missing");
     expect(plain.findings.some((x) => x.preliminary)).toBe(false);
+  });
+});
+
+describe("replacing a snapshot", () => {
+  const V2 = '<html lang="fr"><head><title>V2</title></head><body><p>V2</p></body></html>';
+  const box = { v: 1 as const, entries: [{ i: 0, tag: "html", x: 0, y: 0, w: 1, h: 1 }] };
+  const whole = () => writeSnapshot(root, snap({ axtree: { role: "RootWebArea", name: "Accueil" } as never, boxes: box as never }));
+  const held = (dir: string) => Object.fromEntries(readdirSync(dir).map((f) => [f, readFileSync(join(dir, f), "utf8")]));
+
+  it("leaves the previous one untouched when a digest of the new one cannot be read", () => {
+    const dir = whole();
+    const before = held(dir);
+    expect(() => writeSnapshot(root, snap({ dom: V2, axtree: { role: "RootWebArea", children: {} } as never }))).toThrow();
+    expect(held(dir)).toEqual(before);
+    expect(readdirSync(join(root, ".ultra11y"))).toEqual(["pages"]);
+  });
+
+  it("leaves the previous one untouched when the disk refuses a file", () => {
+    const dir = whole();
+    const before = held(dir);
+    expect(() => writeSnapshot(root, snap({ dom: V2, shotsBase64: { "missing/screen.png": "eA==" } as never }))).toThrow(/ENOENT/);
+    expect(held(dir)).toEqual(before);
+    expect(readdirSync(join(root, ".ultra11y"))).toEqual(["pages"]);
+  });
+
+  it("removes what the new one does not write, and keeps what is not its own", () => {
+    const dir = whole();
+    writeFileSync(join(dir, "notes.txt"), "kept");
+    expect(writeSnapshot(root, snap({ dom: V2 }))).toBe(dir);
+    expect(readdirSync(dir).sort()).toEqual(["dom.html", "manifest.json", "meta.json", "notes.txt"]);
+    expect(readSnapshots(root).map((s) => s.dom.includes("V2"))).toEqual([true]);
   });
 });
 

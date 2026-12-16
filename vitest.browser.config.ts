@@ -17,6 +17,7 @@ export default defineConfig({
       "tests/headings.e2e.test.ts",
       "tests/status-messages.e2e.test.ts",
       "tests/form-errors.e2e.test.ts",
+      "tests/held-writes.e2e.test.ts",
       "tests/graphics.e2e.test.ts",
       "tests/state-stress.e2e.test.ts",
     ],

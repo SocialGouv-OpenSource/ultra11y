@@ -44,8 +44,8 @@ export interface JourneyStep {
   timeoutMs?: number;
   /** What this step answers to a consent manager. Nothing is answered unless a step does. */
   consent?: "accepted" | "refused" | "partial";
-  /** What becomes of the requests by which the form this step acts on would write something. Left out,
-   *  they are held back. An object answers them here, and nothing leaves: `{ "status": 422, "body": … }`
+  /** What becomes of the requests by which the page would write something once this step acts on it.
+   *  Left out, they are held back. An object answers them here, and nothing leaves: `{ "status": 422, "body": … }`
    *  (an object is sent as JSON, a string as it is). `"real"` lets them reach the server. */
   server?: "real" | { status: number; body?: unknown };
   /** Why the step is there — shown in the annex beside it. */
@@ -84,6 +84,8 @@ const STEP_KEYS = new Set(["action", "target", "value", "url", "key", "state", "
 const STATES = new Set(["visible", "hidden", "attached", "detached"]);
 const CONSENTS = new Set(["accepted", "refused", "partial"]);
 const ACTS = new Set<JourneyAction>(["click", "check", "press"]);
+/** Any of these can make the page write something: the two others only look. */
+const USES = new Set<JourneyAction>([...ACTS, "fill", "select", "hover"]);
 const NEEDS_TARGET = new Set<JourneyAction>(["click", "hover", "fill", "select", "check", "waitFor", "expect"]);
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -167,7 +169,7 @@ export function validateJourney(raw: unknown): JourneyValidation {
       }
       if (s.server !== undefined) {
         const given = s.server;
-        if (action !== "click" && action !== "press") err(`${at}.server`, `server belongs to a click or press step, not a ${action} step`);
+        if (!USES.has(action)) err(`${at}.server`, `server belongs to a step that uses a control, not a ${action} step`);
         else if (given !== "real") {
           if (!isObj(given)) err(`${at}.server`, 'server must be "real" or { "status", "body"? }');
           else {
@@ -193,24 +195,45 @@ export function targetLabel(t: JourneyTarget | undefined): string {
   return `css ${t.css}`;
 }
 
-/** What a step does, in words — the annex row and the snapshot's name. */
-export function stepLabel(s: JourneyStep): string {
-  if (s.action === "goto") return `goto ${s.url}`;
-  if (s.action === "press") return `press ${s.key}${s.target ? ` on ${targetLabel(s.target)}` : ""}`;
-  const value = s.action === "fill" || s.action === "select" ? ` = "${s.value}"` : "";
+/** A text without the values the journey typed: a record, a label and an id keep none. Whole words only,
+ *  whatever their case. A value of one or two characters is an ordinary word too (« 12 résultats »,
+ *  « il a ») and is only taken out where quotes hold nothing else. */
+export function veil(text: string, typed: Iterable<string>): string {
+  const values = [...new Set([...typed].map((v) => v.replace(/\s+/g, " ").trim()))].filter(Boolean).sort((a, b) => b.length - a.length);
+  for (const v of values) {
+    const word = v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+");
+    text = text.replace(
+      v.length > 2 ? new RegExp(`(?<![\\p{L}\\p{N}])${word}(?![\\p{L}\\p{N}])`, "giu") : new RegExp(`(?<=["'«“‘]\\s*)${word}(?=\\s*["'»”’])`, "giu"),
+      "…",
+    );
+  }
+  return text;
+}
+
+/** What a step does, in words — the annex row and the snapshot's name. Never the value a step types,
+ *  nor one that was `typed` before it. An option that is chosen is a text of the page, and stays. */
+export function stepLabel(s: JourneyStep, typed: Iterable<string> = []): string {
+  const value = s.action === "select" ? ` = "${s.value}"` : "";
   const state = s.state && s.state !== "visible" ? ` (${s.state})` : "";
-  return `${s.action} ${targetLabel(s.target)}${value}${state}`;
+  return veil(
+    s.action === "goto"
+      ? `goto ${s.url}`
+      : s.action === "press"
+        ? `press ${s.key}${s.target ? ` on ${targetLabel(s.target)}` : ""}`
+        : `${s.action} ${targetLabel(s.target)}${value}${state}`,
+    typed,
+  );
 }
 
 /** The snapshot id of a step's page state: `<journey>-<nn>-<slug>`. */
-export function stepPageId(journey: string, n: number, s: JourneyStep): string {
+export function stepPageId(journey: string, n: number, s: JourneyStep, typed: Iterable<string> = []): string {
   // A navigation is named after where it goes, never after the host and port it ran on.
-  let words = stepLabel(s);
+  let words = stepLabel(s, typed);
   if (n === 0) words = "start";
   else if (s.action === "goto") {
     try {
       const u = new URL(s.url ?? "", "http://x.invalid");
-      words = `goto ${u.pathname}${u.hash}`;
+      words = veil(`goto ${u.pathname}${u.hash}`, typed);
     } catch {
       /* keep the label */
     }
@@ -295,7 +318,11 @@ export function writeJourneyRuns(root: string, records: readonly JourneyRecord[]
 
 /** The record of a journey that was never replayed: every step `not-run`. */
 export function notRunRecord(file: string, journey: Journey | undefined, base: string, reason?: string): JourneyRecord {
-  const steps: JourneyStepRecord[] = (journey?.steps ?? []).map((s, i) => ({ n: i + 1, action: s.action, label: stepLabel(s), status: "not-run" }));
+  const typed: string[] = [];
+  const steps: JourneyStepRecord[] = (journey?.steps ?? []).map((s, i) => {
+    if (s.action === "fill") typed.push(s.value!);
+    return { n: i + 1, action: s.action, label: stepLabel(s, typed), status: "not-run" };
+  });
   return {
     name: journey?.name ?? base,
     file,
