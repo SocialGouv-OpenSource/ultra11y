@@ -10,6 +10,7 @@ import { type StandardId, isCore, loadPack } from "../standards/index.js";
 import { renderAuditorUnit } from "../auditor.js";
 import { type RootCause, causeTitle } from "../causes.js";
 import { causeBody } from "../cause-render.js";
+import { mdName } from "../md.js";
 import { UNATTRIBUTED_ID } from "./types.js";
 
 /** Stable, language-neutral suffix marking a non-normative recommendation apart from a
@@ -122,7 +123,7 @@ export function renderCriterionBody(unit: PrdUnit, standard: StandardId, lang: L
  *  per-page report and the ticket all say the same sentence. */
 export function pagePreamble(page: Pick<PageResult, "name" | "url" | "auth">, lang: Lang, basisWarning?: string): string[] {
   const t = L[lang];
-  const out = [`**${t.page}** : ${page.name}`, `**${t.url}** : ${page.url}`];
+  const out = [`**${t.page}** : ${mdName(page.name)}`, `**${t.url}** : ${page.url}`];
   if (page.auth) out.push(`**${t.auth}** : ${t.yes}`);
   out.push("");
   if (basisWarning) out.push(`> ⚠️ ${basisWarning}`, "");
@@ -131,7 +132,7 @@ export function pagePreamble(page: Pick<PageResult, "name" | "url" | "auth">, la
 
 /** What opens a component's ticket: the cause and the plan, before the detail per criterion. */
 export function renderCause(cause: RootCause, standard: StandardId, lang: Lang, heading: "#" | "##" = "#"): string[] {
-  return [`${heading} ${causeTitle(cause, lang)}`, "", ...causeBody(cause, standard, lang), ""];
+  return [`${heading} ${causeTitle(cause, lang, true)}`, "", ...causeBody(cause, standard, lang), ""];
 }
 
 export function filePreamble(file: string, lang: Lang): string[] {

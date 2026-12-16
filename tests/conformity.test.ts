@@ -333,6 +333,21 @@ describe("`check`", () => {
     expect(issues(md).length).toBeGreaterThan(0);
   });
 
+  it("refuses a grid that repeats a criterion, adds one or names nobody", () => {
+    const md = renderPackReport(human, loadPack("rgaa"), "fr");
+    const row = (id: string) => new RegExp(`^\\| RGAA ${id.replace(".", "\\.")} — .*$`, "m");
+    const first = row("1.1").exec(md)![0];
+    expect(row("1.2").exec(md)![0]).toMatch(/auditeur \([^)]+\)/);
+    // As many rows as criteria, and one criterion nobody ruled.
+    expect(issues(md.replace(row("1.2"), first)).length).toBeGreaterThan(0);
+    expect(issues(md.replace(first, `${first}\n${first}`)).length).toBeGreaterThan(0);
+    for (const nobody of [" ", "-", "?"]) expect(issues(md.replace(/auditeur \([^)]*\)/g, `auditeur (${nobody})`)).length, nobody).toBeGreaterThan(0);
+    // The same holds without any of the rest of the report.
+    const copies = Array(106).fill("| RGAA 1.1 — A | C | x | auditor (Sam) |").join("\n");
+    const bare = `## 1. a\n## 2. b\n## 3. c\n## 4. d\n## 5. e\n\n| Criterion | Status | Tests | Decided by |\n|---|---|---|---|\n${copies}\n\nConformity rate: 100%`;
+    expect(checkReport(bare, "rgaa", "en").issues).toContainEqual(expect.stringContaining("without a complete human validation"));
+  });
+
   // Each line as 9.7 printed it, put back where it stood.
   it.each([
     ["the header", "## Résumé", "- **Taux de conformité RGAA 4.1.2 (provisoire)** : 63% — critères validés ÷ critères applicables (36 ÷ 57)\n\n## Résumé"],

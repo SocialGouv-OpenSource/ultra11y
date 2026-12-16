@@ -58,7 +58,7 @@ import { automaticPassRate, automaticRate, conformanceRate, type ConformanceRate
 import { type ConformityStatus, conformityNotice, conformityProof, conformityStatus, runTally, unavailableReason } from "./conformity.js";
 
 export { conformanceRate, type ConformanceRate, tallyRows };
-import { mdLink, mdText } from "./md.js";
+import { mdCell, mdCode, mdHtml, mdLink, mdName, mdText } from "./md.js";
 import { duplicatesModel } from "./duplicates.js";
 import { collectionLines, collectionModel } from "./collection.js";
 import { type TestRecord, type TestRecordSummary, testRecord } from "./test-record.js";
@@ -74,7 +74,6 @@ import {
   CORE,
   isCore,
   loadPack,
-  derivePackResults,
   finalVerdicts,
   packCriteriaForFinding,
   type RetiredFinding,
@@ -936,7 +935,7 @@ export function ranBrowser(r: AuditResult): boolean {
  *  `report --json`, so they can never disagree again (#100): the needs-rendering SCs nothing
  *  measured AND the pack grid does not rule on. */
 export function packPartialAudit(r: AuditResult, standard: string): string[] {
-  return untestedNeedsRendering(r, establishedScs(derivePackResults(r, standard)));
+  return untestedNeedsRendering(r, establishedScs(finalVerdicts(r, standard)));
 }
 
 // A normalized row the renderer is agnostic about: one labelled criterion + its status/findings.
@@ -1222,11 +1221,7 @@ function folded(summary: string, lines: string[]): string[] {
 }
 
 /** One table cell: Markdown-safe, single-line, with no pipe to split the row on. */
-function cell(text: string): string {
-  return mdText(text)
-    .replace(/\s*\n\s*/g, " ")
-    .replace(/\|/g, "\\|");
-}
+const cell = (text: string): string => mdCell(mdText(text));
 
 /** The scale in reading order, lowest step first: « Non conforme sous 50 % · Partiellement
  *  conforme dès 50 % · Totalement conforme à 100 % ». */
@@ -1410,7 +1405,7 @@ export function summaryPagesText(p: SummaryPages | undefined, lang: Lang, link: 
 
 function pagesCell(p: SummaryPages | undefined, lang: Lang): string {
   // The links are built on escaped names; only the pipe still needs escaping inside a cell.
-  return summaryPagesText(p, lang, (name, url) => mdLink(mdText(name), url)).replace(/\|/g, "\\|");
+  return mdCell(summaryPagesText(p, lang, mdLink));
 }
 
 /** The summary as report Markdown. No line takes a gated shape — no header rate, no
@@ -1513,7 +1508,7 @@ function renderPageRates(r: AuditResult, pages: PageResult[], standard: Standard
   out.push("| --- | --- | --- | --- |");
   for (const p of pages) {
     const rows = pageCriterionRows(r, p, standard, lang);
-    out.push(`| ${p.name}${p.auth ? " 🔒" : ""} | \`${p.url}\` | ${basisLabel(p.basis, lang)} | ${pageStanding(rows, conformity, lang)} |`);
+    out.push(`| ${mdName(p.name)}${p.auth ? " 🔒" : ""} | ${mdCell(mdCode(p.url))} | ${basisLabel(p.basis, lang)} | ${pageStanding(rows, conformity, lang)} |`);
   }
   out.push("");
   return out;
@@ -1615,7 +1610,7 @@ function partialAuditBusiness(lang: Lang, untested: string[]): string {
 
 /** A page address a reader can click, or read when it cannot be a link. */
 function urlText(url: string): string {
-  return isLinkableUrl(url) ? `<${url.replace(/</g, "%3C").replace(/>/g, "%3E")}>` : `\`${url}\``;
+  return isLinkableUrl(url) ? `<${url.replace(/</g, "%3C").replace(/>/g, "%3E")}>` : mdCode(url);
 }
 
 /** One non-conformity for the report's reader: what is wrong, where (pages and their URLs), and
@@ -1655,7 +1650,7 @@ function renderReaderUnit(
     const lines: string[] = [];
     if (total > 3 && samplePages(pages.map((x) => x.page)).length === total) lines.push(`- ${s.everyPage(total)}`);
     else {
-      for (const { page, count } of pages.slice(0, READER_PAGES_MAX)) lines.push(`- ${mdText(pageLabel(page, lang))} : ${urlText(page.url)} (${count})`);
+      for (const { page, count } of pages.slice(0, READER_PAGES_MAX)) lines.push(`- ${mdName(pageLabel(page, lang))} : ${urlText(page.url)} (${count})`);
       if (pages.length > READER_PAGES_MAX) lines.push(`- ${s.morePagesConcerned(pages.length - READER_PAGES_MAX)}`);
     }
     if (offPage.component) lines.push(`- ${s.orphanComponent(offPage.component)}`);
@@ -1704,7 +1699,7 @@ function renderReaderAdvisory(u: PrdUnit, lang: Lang, resolver: PageResolver): s
   if (resolver.pages.length) {
     const { pages } = occurrencesByPage(u.findings, resolver);
     if (pages.length) {
-      const shown = pages.slice(0, 3).map(({ page }) => mdLink(mdText(page.name), page.url));
+      const shown = pages.slice(0, 3).map(({ page }) => mdLink(page.name, page.url));
       where += ` : ${shown.join(", ")}${pages.length > 3 ? ` ${s.morePages(pages.length - 3)}` : ""}`;
     }
   }
@@ -1800,8 +1795,8 @@ function renderDocuments(r: AuditResult, lang: Lang): string[] {
   m.rows.forEach((row, i) => {
     const d = docs[i]!;
     // The Markdown dresses the same cells: the URL and title escaped, page ids as code.
-    const name = mdText(d.url ?? d.file);
-    const label = d.title ? `${name} — « ${mdText(d.title.slice(0, 60))} »` : name;
+    const name = mdName(d.url ?? d.file);
+    const label = d.title ? `${name} — « ${mdName(d.title.slice(0, 60))} »` : name;
     const linked = d.pages?.length ? d.pages.map((p) => `\`${p}\``).join(", ") : "—";
     if (row.unreadable) {
       out.push(`| ${label} | ${linked} | ${row.cells[2]} |${" |".repeat(m.columns.length - 3)}`);
@@ -1875,7 +1870,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
     // THE SAMPLE'S PAGES, COUNTED AS PAGES (#232) — then the journey states and the routes
     // outside the sample, each on its own line: an eleven-page sample is not « 30 pages ».
     const listLine = (label: string, list: PageScope[]) => {
-      const names = list.slice(0, 8).map((p) => mdText(p.name));
+      const names = list.slice(0, 8).map((p) => mdName(p.name));
       return `- **${label}** : ${list.length} — ${names.join(", ")}${list.length > 8 ? ` ${s.morePagesAudited(list.length - 8)}` : ""}`;
     };
     const sample = samplePages(pageScope);
@@ -1990,7 +1985,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
     out.push(`| ${s.pageCol} | ${s.urlCol} | ${average ? s.conformanceCol : s.countsCol} |`, "| --- | --- | --- |");
     for (const p of derivedPages) {
       const cell = pageStanding(pageCriterionRows(r, p, opts.standard, lang), conformity, lang);
-      out.push(`| ${mdText(pageLabel(p, lang))}${p.auth ? " 🔒" : ""} | ${urlText(p.url)} | ${cell} |`);
+      out.push(`| ${mdName(pageLabel(p, lang))}${p.auth ? " 🔒" : ""} | ${mdCell(urlText(p.url))} | ${cell} |`);
     }
     out.push("");
   }
@@ -2012,7 +2007,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
     if (r.scope.redirected?.length) out.push(...renderRedirected(r.scope.redirected, lang), "");
     for (const pg of derivedPages) {
       const adv = pageFindings(r, pg, opts.standard).recommendations;
-      out.push("<details>", `<summary>${pageLabel(pg, lang)} — <code>${pg.url}</code> — ${pg.auth ? s.authYes : s.authNo}</summary>`, "");
+      out.push("<details>", `<summary>${mdHtml(pageLabel(pg, lang))} — <code>${mdHtml(pg.url)}</code> — ${pg.auth ? s.authYes : s.authNo}</summary>`, "");
       // THE PAGE'S OWN VERDICTS, not its raw findings: the criteria the per-page grid rules
       // non-conforming here, each with how many occurrences back it. Raw findings listed an
       // English axe message beside the engine's French one for the same defect, and cited WCAG
@@ -2023,7 +2018,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
       // reader's document keeps only what a person wrote. The annex keeps the full note.
       const rawNotes = pageScope.find((x) => x.id === pg.id)?.notes;
       const notes = lang === "en" ? rawNotes : humanNotes(rawNotes);
-      if (notes) out.push(`- _${notes}_`);
+      if (notes) out.push(`- _${mdText(notes)}_`);
       // The screenshot the snapshot already holds, copied next to the report so the directory
       // travels intact — CI uploads `audits/` alone.
       // The whole page when the producer took it (#135) — a reviewer judges the page, not its
@@ -2042,7 +2037,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
             // Unwritable output dir: keep the relative reference rather than lose the image.
           }
         }
-        out.push("", `![${s.screenshotAlt(pg.name)}](${href})`, "");
+        out.push("", `![${s.screenshotAlt(mdName(pg.name))}](${href})`, "");
       }
       for (const { label, count } of failing.slice(0, PER_PAGE_MAX)) out.push(`- ${label} (${count})`);
       // A cap that says nothing reads as a complete list.
@@ -2074,7 +2069,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
       out.push(
         ...folded(
           s.showCriteria(byAgent.length),
-          byAgent.map((x) => `- ${x.label}${x.justification ? ` — _${x.justification}_` : ""}`),
+          byAgent.map((x) => `- ${x.label}${x.justification ? ` — _${mdText(x.justification)}_` : ""}`),
         ),
       );
     }
@@ -2083,7 +2078,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
       out.push(
         ...folded(
           s.showCriteria(byHuman.length),
-          byHuman.map((x) => `- ${x.label} — ${mdText(ownerLabel(x, s.owner, lang))}${x.justification ? ` — _${x.justification}_` : ""}`),
+          byHuman.map((x) => `- ${x.label} — ${mdText(ownerLabel(x, s.owner, lang))}${x.justification ? ` — _${mdText(x.justification)}_` : ""}`),
         ),
       );
     }
@@ -2100,7 +2095,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
     out.push(
       ...folded(
         s.showCriteria(na.length),
-        na.map((x) => `- ${x.label}${x.justification ? ` — _${x.justification}_` : ""}`),
+        na.map((x) => `- ${x.label}${x.justification ? ` — _${mdText(x.justification)}_` : ""}`),
       ),
     );
   }
@@ -2162,7 +2157,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   }
   if (r.scope.dedup) ax.push(`- **${s.dedup}** : ${r.scope.dedup.canonicalFiles} ${s.canonical}, ${r.scope.dedup.duplicateFiles} ${s.duplicate}`);
   const duplicates = duplicatesModel(r, lang);
-  if (duplicates) ax.push(`- **${duplicates.title}** : ${duplicates.intro}`, ...duplicates.lines.map((l) => `  - ${l}`));
+  if (duplicates) ax.push(`- **${duplicates.title}** : ${duplicates.intro}`, ...duplicates.lines.map((l) => `  - ${mdText(l)}`));
   ax.push("");
   ax.push(`> ⚠️ ${s.warn}`, "");
   // Partial-audit advisory (owner decision): names EXACTLY the untested criteria, with the
@@ -2221,17 +2216,17 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
     for (const pg of derivedPages) {
       // The occurrences this page's own grid counts, under the criteria it counts them against.
       const { occurrences: nc, recommendations: adv } = pageFindings(r, pg, opts.standard);
-      ax.push("<details>", `<summary>${pg.name} — <code>${pg.url}</code> — ${pg.auth ? s.authYes : s.authNo}</summary>`, "");
+      ax.push("<details>", `<summary>${mdHtml(pg.name)} — <code>${mdHtml(pg.url)}</code> — ${pg.auth ? s.authYes : s.authNo}</summary>`, "");
       ax.push(`- ${nc.length} ${s.ncCount}${adv.length ? ` · ${adv.length} ${s.advCount}` : ""}`);
       for (const { finding: f, criteria } of nc.slice(0, PER_PAGE_MAX))
-        ax.push(`  - [${criteria.join(", ")}] \`${f.selectorHint}\` — ${mdText(resolveMessage(f, lang))}`);
+        ax.push(`  - [${criteria.join(", ")}] ${mdCode(f.selectorHint)} — ${mdText(resolveMessage(f, lang))}`);
       // What the engine saw against a success criterion this referential does not have: no criterion
       // of the grid counts it, and it is not silenced either. Under its WCAG id.
       const uncounted = pg.findings.filter(
         (f) => pack5 && !f.advisory && !pack5.criteria.some((c) => c.id === f.criteriaId) && !packCriteriaForFinding(pack5, f).length,
       );
       for (const f of uncounted.slice(0, PER_PAGE_MAX))
-        ax.push(`  - [${f.criteriaId}] \`${f.selectorHint}\` — ${mdText(resolveMessage(f, lang))} (${s.offStandard})`);
+        ax.push(`  - [${f.criteriaId}] ${mdCode(f.selectorHint)} — ${mdText(resolveMessage(f, lang))} (${s.offStandard})`);
       // A cap that says nothing reads as a complete list.
       if (nc.length > PER_PAGE_MAX) ax.push(`  - _${s.perPageMore(nc.length - PER_PAGE_MAX, nc.length)}_`);
       ax.push("", "</details>", "");
@@ -2248,7 +2243,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
       const lines = manual.map((x) => {
         const tests = pack5 ? packTestIds(pack5, x.id) : [];
         const testRef = tests.length ? ` — ${tests.length} ${s.testsToRule}` : "";
-        return `- ${x.label}${x.justification ? ` — _${x.justification}_` : ""}${testRef}`;
+        return `- ${x.label}${x.justification ? ` — _${mdText(x.justification)}_` : ""}${testRef}`;
       });
       ax.push(...folded(s.showCriteria(manual.length), lines));
     }
@@ -2285,7 +2280,7 @@ function render(r: AuditResult, lang: Lang, opts: RenderOpts): ReportDocuments {
   // J. was the evidence really collected, per page, state and viewport (#275).
   const collection = collectionModel(r, opts.standard, lang);
   if (collection) {
-    const row = (cells: string[]) => `| ${cells.map((c) => c.replace(/\|/g, "\\|").replace(/\n/g, " ")).join(" | ")} |`;
+    const row = (cells: string[]) => `| ${cells.map(cell).join(" | ")} |`;
     ax.push(
       "",
       `## ${collection.title}`,
@@ -2316,7 +2311,7 @@ function renderRetired(retired: RetiredFinding[], lang: Lang): string[] {
   const out = ["", `## ${s.annexRetiredTitle}`, "", `> ${s.retiredNote}`, "", s.retiredHead, "|---|---|---|---|"];
   for (const { finding: f, outcome, note } of retired)
     out.push(
-      `| ${cell(f.criteriaId)} | \`${f.file}:${f.line}\` (\`${f.selectorHint.replace(/\|/g, "\\|")}\`) | ${cell(resolveMessage(f, lang))} | ${s.retiredOutcome[outcome]}${note ? ` — ${cell(note)}` : ""} |`,
+      `| ${cell(f.criteriaId)} | \`${f.file}:${f.line}\` (${mdCell(mdCode(f.selectorHint))}) | ${cell(resolveMessage(f, lang))} | ${s.retiredOutcome[outcome]}${note ? ` — ${cell(note)}` : ""} |`,
     );
   out.push("");
   return out;
@@ -2326,11 +2321,10 @@ function renderRetired(retired: RetiredFinding[], lang: Lang): string[] {
  *  checkbox) and criterion-free, so `check` reads nothing into it. */
 export function renderRoutes(routes: readonly RouteCoverage[], lang: Lang): string[] {
   const s = L[lang];
-  const cell = (t: string) => t.replace(/\|/g, "\\|");
   const out = [`## ${s.annexRoutesTitle}`, "", s.routesIntro(routes.length), "", s.routesHead, "|---|---|---|---|---|"];
   for (const r of routes)
     out.push(
-      `| \`${cell(r.path)}\` | ${r.sample ? s.routeInSample : s.routeOutOfSample} | ${s.routeObserved[r.observed] ?? r.observed} | ${r.page ? `\`${cell(r.page)}\`` : "—"} | ${r.why ? cell(s.routeWhy(r.why.reason, r.why.detail)) : ""} |`,
+      `| ${mdCell(mdCode(r.path))} | ${r.sample ? s.routeInSample : s.routeOutOfSample} | ${s.routeObserved[r.observed] ?? r.observed} | ${r.page ? mdCell(mdCode(r.page)) : "—"} | ${r.why ? cell(s.routeWhy(r.why.reason, r.why.detail)) : ""} |`,
     );
   const missing = routes.filter((r) => r.observed === "not-reached").length;
   out.push("");
@@ -2342,7 +2336,6 @@ export function renderRoutes(routes: readonly RouteCoverage[], lang: Lang): stri
  *  criterion-free, like the route table. */
 export function renderJourneys(journeys: JourneyScope, lang: Lang): string[] {
   const s = L[lang];
-  const cell = (t: string) => t.replace(/\|/g, "\\|").replace(/\n/g, " ");
   const list = journeys.journeys;
   const count = (st: string) => list.filter((j) => j.status === st).length;
   const out = [
@@ -2355,7 +2348,7 @@ export function renderJourneys(journeys: JourneyScope, lang: Lang): string[] {
   ];
   for (const j of list) {
     out.push(
-      `| **${cell(j.name)}** (${s.journeyMode(j.keyboard)}) | — | \`${cell(j.file)}\` | ${s.journeyStatus[j.status] ?? j.status} | — | ${j.reason ? cell(j.reason) : ""} |`,
+      `| **${cell(j.name)}** (${s.journeyMode(j.keyboard)}) | — | ${mdCell(mdCode(j.file))} | ${s.journeyStatus[j.status] ?? j.status} | — | ${j.reason ? cell(j.reason) : ""} |`,
     );
     for (const st of j.steps) {
       const note = [
@@ -2369,7 +2362,7 @@ export function renderJourneys(journeys: JourneyScope, lang: Lang): string[] {
         .filter(Boolean)
         .join(" — ");
       out.push(
-        `| ${cell(j.name)} | ${st.n} | ${cell(st.label)} | ${s.journeyStatus[st.status] ?? st.status} | ${st.page ? `\`${cell(st.page)}\`` : "—"} | ${cell(note)} |`,
+        `| ${cell(j.name)} | ${st.n} | ${cell(st.label)} | ${s.journeyStatus[st.status] ?? st.status} | ${st.page ? mdCell(mdCode(st.page)) : "—"} | ${cell(note)} |`,
       );
     }
   }
@@ -2390,7 +2383,6 @@ export function renderReasonLabel(reason: string, lang: Lang): string {
  *  first. Worklist-inert and criterion-free, like the route table. */
 export function renderRenderUnits(renders: RenderScope, lang: Lang): string[] {
   const s = L[lang];
-  const cell = (t: string) => t.replace(/\|/g, "\\|").replace(/\n/g, " ");
   const tools = [renders.renderer, renders.transpiler].filter(Boolean).join(", ");
   const out = [
     `## ${s.annexRendersTitle}`,
@@ -2405,7 +2397,7 @@ export function renderRenderUnits(renders: RenderScope, lang: Lang): string[] {
   for (const u of units) {
     const unit = u.kind === "story" ? `${u.component} · ${u.export}` : u.route !== undefined ? `${u.component} (\`${u.route}\`)` : u.component;
     const why = u.reason ? `${s.renderReason[u.reason] ?? u.reason}${u.detail ? ` — ${u.detail}` : ""}` : "";
-    out.push(`| ${cell(unit)} | \`${cell(u.file)}\` | ${s.renderKind[u.kind] ?? u.kind} | ${s.renderStatus[u.status] ?? u.status} | ${cell(why)} |`);
+    out.push(`| ${cell(unit)} | ${mdCell(mdCode(u.file))} | ${s.renderKind[u.kind] ?? u.kind} | ${s.renderStatus[u.status] ?? u.status} | ${cell(why)} |`);
   }
   const missing = renders.units.filter((u) => u.status !== "rendered" && u.reason !== "via-story").length;
   out.push("");
@@ -2527,7 +2519,7 @@ export function jsonRates(r: AuditResult, standard: StandardId): JsonRates {
   return {
     conformity,
     conformanceRatePct: conformity.status === "available" ? conformity.pct : null,
-    automaticPassRatePct: automaticPassRate(isCore(standard) ? r.criteria : derivePackResults(r, standard)),
+    automaticPassRatePct: automaticPassRate(isCore(standard) ? r.criteria : finalVerdicts(r, standard)),
     criteria: { ...tally, total: tally.c + tally.nc + tally.manual },
     testRecord: testRecord(r, standard).summary,
   };
@@ -2542,7 +2534,6 @@ export function renderPackReportDocuments(
   outDir?: string,
   cropFor?: AuditorCropLookup,
 ): ReportDocuments {
-  const derived = derivePackResults(r, pack.key);
   const std = `${pack.name} ${pack.baseVersion}`;
   // Owner decision: a pack (RGAA) report is flagged PARTIAL while any needs-rendering
   // criterion lacks a dynamic verdict — the banner names exactly which ones (a scan that
@@ -2557,7 +2548,7 @@ export function renderPackReportDocuments(
     groups,
     derivedOf: std,
     standard: pack.key,
-    partialAudit: untestedNeedsRendering(r, establishedScs(derived)),
+    partialAudit: packPartialAudit(r, pack.key),
     conformance: { rate: conformanceRate(tally), provenance: decisionProvenance(rows) },
     // Forwarded, unlike before: without it the per-page screenshots resolved against the
     // CWD instead of the report's own directory, so a pack report written to `audits/`

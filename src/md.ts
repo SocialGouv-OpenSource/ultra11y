@@ -24,9 +24,15 @@ const CODE_SPAN = /`[^`]*`/g;
 // "x<y" untouched too.
 // A doctype too: `<!DOCTYPE html>` is markup to a Markdown renderer, and a message about the
 // missing doctype lost the very word it was about.
-const TAG = /<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]*)?\/?>|<!DOCTYPE(?:\s[^<>]*)?>/gi;
+const TAG = /(?<!\\)(?:<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]*)?\/?>|<!DOCTYPE(?:\s[^<>]*)?>)/gi;
+// WHAT THE AUDITED PAGE SAYS IS NEVER A LINK OF OURS. A message quotes names, texts and selectors of
+// the page, and `[reset your password](https://…)` or `![](…)` is a name like any other: in a report
+// or a ticket it would be a live link or a picture. The one thing every inline link and image needs
+// is `](`, whatever it nests; an autolink and a comment need their `<`.
+const LIVE = /\](?=\()|(?<!\\)<(?=!--|[a-z][\w+.-]*:)/gi;
 
-/** One message, safe to drop into Markdown: every bare HTML tag becomes a code span.
+/** One message, safe to drop into Markdown: every bare HTML tag becomes a code span, and no link or
+ *  image of the audited page stays one.
  *
  *  Idempotent by construction — a tag already inside backticks is skipped, because the text is
  *  split on code spans first and only the gaps are rewritten. That matters: several callers
@@ -44,14 +50,41 @@ export function mdText(s: string): string {
 }
 
 function escapeTags(s: string): string {
-  return s.replace(TAG, (tag) => `\`${tag}\``);
+  return s.replace(TAG, (tag) => `\`${tag}\``).replace(LIVE, (c) => (c === "<" ? "\\<" : "]\\"));
 }
+
+/** AUDITED TEXT, WORD FOR WORD: a component's name, a page's, a control's label. Wherever one goes into
+ *  a heading, a table cell or the text of a link, it reads as it is and formats nothing. Only what
+ *  Markdown would interpret is escaped: « Réserver (2 places) – l'étape d'après » is left alone. So is
+ *  a bare address: the link some renderers make of it goes where it says, and nowhere else. */
+export function mdName(s: string): string {
+  return (
+    s
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/[\\`*[\]|~]|<(?=[a-z/!?])|&(?=#?\w+;)/gi, "\\$&")
+      // Some renderers take the escape off a bracket inside the text of a link, then read it again.
+      .replace(/\]\(/g, "]\\(")
+      // `first_name` is no emphasis: an underscore only opens or closes one at the edge of a word.
+      .replace(/(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, "\\_")
+  );
+}
+
+/** A locator, a selector or an address as code. A code span has no escape, and the gates read ours
+ *  between single backticks (src/verify.ts): a backtick inside would end it, so it becomes a quote. */
+export const mdCode = (s: string): string => `\`${s.replace(/`/g, "'").replace(/\s+/g, " ")}\``;
+
+/** Audited text in a line of HTML of ours, such as a `<summary>`: Markdown reads nothing there, HTML does. */
+export const mdHtml = (s: string): string => s.replace(/\s+/g, " ").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Markdown already safe, as one table cell: one line, and no pipe to split the row on. */
+export const mdCell = (md: string): string => md.replace(/\s*\n\s*/g, " ").replace(/(?<!\\)\|/g, "\\|");
 
 /** A Markdown link whose text and destination survive whatever a page name or URL contains.
  *  The destination goes between angle brackets — CommonMark's form for one with spaces or
- *  parentheses — and the brackets that would close either half early are escaped. */
+ *  parentheses. */
 export function mdLink(text: string, url: string): string {
-  const label = text.replace(/([\\[\]])/g, "\\$1");
+  const label = mdName(text);
   if (!isLinkableUrl(url)) return label;
   const dest = url.replace(/</g, "%3C").replace(/>/g, "%3E");
   return `[${label}](<${dest}>)`;

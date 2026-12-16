@@ -393,8 +393,9 @@ nomme l’autre dans l’annexe technique, le rapport HTML, la sortie du termina
   le fichier est une copie, ou un contenu identique.
 - **Deux instantanés d’une même URL ne sont un même état que si leurs deux `id` nomment la page** :
   l’`id` par défaut de l’URL, ou celui que l’échantillon déclare à cette URL. Tout autre `id` peut
-  désigner un état (`accueil-menu-ouvert`) : les deux sont lus. Un viewport d’une autre largeur, une
-  session, un consentement accepté ou une étape de parcours restent toujours des preuves distinctes.
+  désigner un état (`accueil-menu-ouvert`) : les deux sont lus. Un viewport d’une autre largeur ou
+  d’une autre hauteur, une session, un consentement accepté ou une étape de parcours restent toujours
+  des preuves distinctes. Une dimension qu’un seul des deux donne ne prouve rien : les deux sont lus.
 - **Celui qui est lu** : la collecte la plus complète (DOM entier et chargé, puis statut, puis nombre
   d’éléments collectés), puis la plus récente, puis celle que l’échantillon déclare, puis le premier
   chemin. Un fichier enregistré ne porte aucune mesure : l’instantané passe avant lui, sauf si son DOM

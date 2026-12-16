@@ -49,7 +49,9 @@ node scripts/ultra11y.mjs check --report audits/rgaa-YYYY-MM-DD.md --semantic [-
 ```
 Échoue **fermé** s’il n’y a aucun artefact de verdicts arbitrés (jamais vert-mais-inactif), relance le
 contrôle de couverture **sans plafond**, et ré-ancre chaque verdict retenu contre la source citée.
-`--verdicts` pointe vers l’artefact (par défaut `VERIFY.todo.json` à côté du rapport). Un `file` qui
+`--verdicts` pointe vers l’artefact (par défaut `VERIFY.todo.json` à côté du rapport). Donnez le rapport
+**Markdown** : ses affirmations ne se lisent pas dans la version HTML, que ce garde-fou et `verify`
+refusent. Un `file` qui
 est une URL servie (un constat rendu dont la page n’a aucune capture `.ultra11y/pages` rattachée à la
 source) n’est pas un chemin à rouvrir : il est ignoré comme `stdin`, jamais rapporté comme
 « cited file not found ».

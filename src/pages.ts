@@ -33,6 +33,7 @@ import { engineRefusals, engineVerdict, withheldVerdict } from "./verdict-suppor
 import { conformityNotice, conformityStatus } from "./conformity.js";
 import { renderedProvesOn } from "./coverage.js";
 import { renderedRulesFor } from "./rules/rendered.js";
+import { mdCell, mdCode, mdName, mdText } from "./md.js";
 import { isUrlPath } from "./util.js";
 import { automatability, compareSC, scTitle } from "./wcag.js";
 
@@ -985,7 +986,7 @@ export function renderRedirected(redirected: ScanRedirect[], lang: Lang = "en"):
           : fr
             ? "redirection"
             : "redirect";
-    out.push(`| ${r.name} (\`${r.id}\`) | \`${r.requested}\` | \`${r.landed}\` | ${why} |`);
+    out.push(`| ${mdName(r.name)} (\`${r.id}\`) | ${mdCell(mdCode(r.requested))} | ${mdCell(mdCode(r.landed))} | ${mdCell(mdText(why))} |`);
   }
   return out;
 }
@@ -1019,7 +1020,7 @@ export function renderPageGrid(result: AuditResult, pages: PageScope[], standard
   const conformity = conformityStatus(result, standard);
   const rated = conformity.status === "available";
   out.push(`> ${conformityNotice(conformity, lang)}`, "");
-  const head = [s.criterion, ...derived.map((p) => pageColumnLabel(p, origin, lang))];
+  const head = [s.criterion, ...derived.map((p) => mdName(pageColumnLabel(p, origin, lang)))];
   out.push(`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`);
   // THE MODEL FIRST, because the rate is a summary OF THIS GRID and has to be computed from
   // the rows it is printed above. It was read off `PageResult` instead — which is always the

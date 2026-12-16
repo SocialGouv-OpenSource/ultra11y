@@ -49,6 +49,8 @@ const M = {
       `Gate sémantique : aucun artefact de verdicts trouvé (${p}). Générez la worklist (\`verify --report <md>\`), statuez, puis relancez — ou passez \`--verdicts <fichier>\`.`,
     semanticUnreadable: (p: string) => `Gate sémantique : artefact de verdicts illisible ou JSON invalide : ${p}.`,
     semanticGate: (failed: number, total: number) => `Gate sémantique : ${failed}/${total} verdict(s) en échec (non statué, réfuté, non étayé ou non couvert).`,
+    semanticHtml:
+      "Contrôle impossible sur un rapport HTML : ses occurrences ne s'y relisent pas une à une. Passez le rapport Markdown du même audit, son annexe technique à côté (`report`, sans `--html`).",
     semanticGround: (issue: string) => `Gate sémantique : ${issue}`,
     unevidenced: (id: string, tier: string, tool: string) =>
       `Conformité non étayée : ${id} est déclaré conforme, mais ce critère se tranche au ${tier} et cet audit n'a produit aucune preuve de ce type. Lancez ${tool}, puis ré-auditez — ou laissez le critère « à évaluer ».`,
@@ -75,6 +77,8 @@ const M = {
       `Semantic gate: no verdicts artifact found (${p}). Generate the worklist (\`verify --report <md>\`), adjudicate it, then re-run — or pass \`--verdicts <file>\`.`,
     semanticUnreadable: (p: string) => `Semantic gate: verdicts artifact unreadable or invalid JSON: ${p}.`,
     semanticGate: (failed: number, total: number) => `Semantic gate: ${failed}/${total} verdict(s) failing (unadjudicated, refuted, unsupported or uncovered).`,
+    semanticHtml:
+      "Not possible on an HTML report: its occurrences cannot be read back one by one. Give the Markdown report of the same audit, its technical annex beside it (`report`, without `--html`).",
     semanticGround: (issue: string) => `Semantic gate: ${issue}`,
     unevidenced: (id: string, tier: string, tool: string) =>
       `Unevidenced conformity: ${id} is declared conformant, but this criterion is decided on the ${tier} and this audit produced no evidence of that kind. Run ${tool}, then re-audit — or leave the criterion "to assess".`,
@@ -159,7 +163,7 @@ export function checkReport(text: string, standard: StandardId = "wcag", lang: L
   // the audit in hand `conformityStatus` settles it; without, the exhaustive grid's own
   // « Décidé par » column does, and a document that carries none (a per-page report) cannot
   // prove anything — pass `--in`.
-  const validated = opts.audit ? conformityStatus(opts.audit, standard).status === "available" : gridIsHuman(md, core ? null : pack!.criteria.length);
+  const validated = opts.audit ? conformityStatus(opts.audit, standard).status === "available" : gridIsHuman(md, pack);
   if (!validated) for (const { text, line } of conformityClaims(md, pack)) issues.push(s.rateUnvalidated(text, line));
 
   // …and a validated rate still has to be arithmetically right. EVERY RATE IN THE HEADER: a
@@ -286,6 +290,9 @@ function packReportNcIds(md: string, idGrammar: string): Set<string> {
   return ids;
 }
 
+/** Why no claim can be read off an HTML report, for the commands that need them all. */
+export const htmlReportRefusal = (lang: Lang): string => M[lang].semanticHtml;
+
 export interface SemanticOptions {
   /** Path of the report file — anchors the artifact auto-discovery. */
   reportPath: string;
@@ -316,6 +323,8 @@ export function checkSemantic(md: string, opts: SemanticOptions): SemanticResult
   const standard = opts.standard ?? "wcag";
   const s = M[lang];
   const empty = { total: 0, grounded: 0, moved: 0, failed: 0 };
+  // Its worklist would be empty, and no verdict at all would cover it.
+  if (isHtmlDocument(md)) return { ok: false, issues: [s.semanticHtml], ...empty };
 
   const artifact = opts.verdictsPath ?? join(dirname(opts.reportPath), "VERIFY.todo.json");
   if (!existsSync(artifact)) return { ok: false, issues: [s.semanticMissing(artifact)], ...empty };
@@ -363,18 +372,25 @@ function tableCells(line: string): string[] | undefined {
     .map((c) => c.trim());
 }
 
-/** Does the report's exhaustive grid name a human auditor on EVERY criterion of the standard?
- *  « auditeur (Jeanne Dupont) », with who had proposed it when it is not them (#271): an unnamed
- *  auditor validates nothing, and any other state of a review does not open on their name. */
-function gridIsHuman(md: string, criteria: number | null): boolean {
-  if (criteria === null) return false;
+/** Does the report's exhaustive grid name a human auditor on EVERY criterion of the standard, each on
+ *  one row? « auditeur (Jeanne Dupont) », with who had proposed it when it is not them (#271): an
+ *  unnamed auditor validates nothing, and any other state of a review does not open on their name. */
+function gridIsHuman(md: string, pack: StandardPack | null): boolean {
+  if (!pack) return false;
   const lines = md.split("\n").map(tableCells);
   const header = lines.findIndex((c) => c?.length === 4 && /^(?:Décidé par|Decided by)$/.test(c[3]!));
   if (header < 0) return false;
   const after = lines.slice(header + 2);
   const end = after.indexOf(undefined);
   const rows = after.slice(0, end < 0 ? undefined : end) as string[][];
-  return rows.length === criteria && rows.every((c) => /^(?:C|NC|NA)$/.test(c[1]!) && /^audit(?:eur|or) \(.+\)(?: — \S.*)?$/.test(c[3] ?? ""));
+  const criterion = new RegExp(`^${pack.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} (${idCaptureSource(pack)}) —`);
+  const left = new Set(pack.criteria.map((c) => c.id));
+  return (
+    rows.every((c) => {
+      const name = /^audit(?:eur|or) \((.+)\)(?: — \S.*)?$/.exec(c[3] ?? "")?.[1];
+      return /^(?:C|NC|NA)$/.test(c[1]!) && /\p{L}/u.test(name ?? "") && left.delete(criterion.exec(c[0]!)?.[1] ?? "");
+    }) && !left.size
+  );
 }
 
 /** The words a report announces a rate or a level with, in either language. Not « non-conformité ». */

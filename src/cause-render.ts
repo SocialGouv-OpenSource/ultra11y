@@ -1,7 +1,7 @@
 // A ROOT CAUSE, IN WORDS (#268). One model of lines, read by the Markdown report, the HTML report and
 // the tickets: the three cannot give two plans for one component.
 import { type CauseReport, type RootCause, causeCorrections, causePlan, causeText, causeTitle, confidenceText, provenanceText } from "./causes.js";
-import { mdText } from "./md.js";
+import { mdCode, mdText } from "./md.js";
 import { resolveMessage } from "./messages.js";
 import { pageLabel } from "./pages.js";
 import { proofsText } from "./proofs.js";
@@ -66,13 +66,8 @@ export const partOfLabel = (lang: Lang): string => L[lang].partOf;
 export const causeAnchor = (cause: Pick<RootCause, "id">): string => `cause-${cause.id}`;
 export const criterionAnchor = (criteriaId: string): string => `c-${criteriaId}`;
 
-/** A group's title as the text of a link: the brackets of a page's own words would close it early.
- *  Inside a code span they close nothing, and an escape would show. */
-export const causeLinkText = (cause: RootCause, lang: Lang): string =>
-  mdText(causeTitle(cause, lang))
-    .split("`")
-    .map((part, i) => (i % 2 ? part : part.replace(/[[\]]/g, "\\$&")))
-    .join("`");
+/** A group's title as the text of a link: the brackets of a page's own words close nothing. */
+export const causeLinkText = (cause: RootCause, lang: Lang): string => causeTitle(cause, lang, true);
 
 const LISTED_MAX = 10;
 
@@ -172,21 +167,21 @@ export function causesSection(report: CauseReport, standard: StandardId, lang: L
   const out = ['<a id="causes"></a>', `## 🧩 ${s.title}`, "", `> ${s.intro}`, ""];
   for (const cause of report.causes) {
     const m = causeModel(cause, standard, lang);
-    out.push(`<a id="${m.anchor}"></a>`, `### ${mdText(m.title)}`, "", ...causeBody(cause, standard, lang, link));
+    out.push(`<a id="${m.anchor}"></a>`, `### ${causeTitle(cause, lang, true)}`, "", ...causeBody(cause, standard, lang, link));
     // No `[ ]`: `verify` reads its worklist off the per-criterion checklist, where each of these is.
     const rows = (list: CauseModel["occurrences"]["rows"], ref: (id: string) => string): string[] =>
-      list.map((r) => `- \`${r.finding.file}:${r.finding.line}\` (\`${r.finding.selectorHint}\`) ${mdText(r.text)} _(${ref(r.criteriaId)})_`);
+      list.map((r) => `- \`${r.finding.file}:${r.finding.line}\` (${mdCode(r.finding.selectorHint)}) ${mdText(r.text)} _(${ref(r.criteriaId)})_`);
     out.push("<details>", `<summary>${m.occurrences.title}</summary>`, "", ...rows(m.occurrences.rows, link), "", "</details>", "");
     // The criterion of a signal may have no block of its own to link to.
     if (m.signals)
       out.push("<details>", `<summary>${m.signals.title} (${m.signals.rows.length})</summary>`, "", ...rows(m.signals.rows, (id) => id), "", "</details>", "");
   }
-  if (report.split.length) out.push(`**${s.split}**`, "", ...splitLines(report, lang).map((l) => `- ${l}`), "");
+  if (report.split.length) out.push(`**${s.split}**`, "", ...splitLines(report, lang).map((l) => `- ${mdText(l)}`), "");
   return out;
 }
 
 /** A group a person undid is said, so that its absence does not read as an oversight. */
 export function splitLines(report: CauseReport, lang: Lang): string[] {
-  return report.split.map((x) => `\`${x.id}\` (\`${x.locator}\`), ${L[lang].by} ${x.decision.by}${L[lang].colon} ${x.decision.reason}`);
+  return report.split.map((x) => `\`${x.id}\` (${mdCode(x.locator)}), ${L[lang].by} ${x.decision.by}${L[lang].colon} ${x.decision.reason}`);
 }
 export const splitTitle = (lang: Lang): string => L[lang].split;

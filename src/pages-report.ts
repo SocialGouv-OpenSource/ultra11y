@@ -45,6 +45,7 @@ import type { AuditResult, Auditor, DecidedBy, Finding, HumanMark, Lang, PageRes
 import { automaticPassRate, conformanceRate, type ConformanceRate, type Tally, tallyRows } from "./rates.js";
 import { type ConformityStatus, conformityNotice, conformityStatus, isHumanGrid, unavailableLabel } from "./conformity.js";
 import { compareSC, scTitle } from "./wcag.js";
+import { mdCell, mdCode, mdName } from "./md.js";
 import { testRecord } from "./test-record.js";
 import { testRecordCell, testRecordSheet, testRecordTitle } from "./test-record-report.js";
 
@@ -355,10 +356,10 @@ export function renderPageReport(result: AuditResult, page: PageResult, opts: Pa
   const s = L[lang];
   const out: string[] = [];
 
-  out.push(`${h} ${pageLabel(page, lang)}${page.auth ? " 🔒" : ""}`, "");
+  out.push(`${h} ${mdName(pageLabel(page, lang))}${page.auth ? " 🔒" : ""}`, "");
 
   const meta: string[] = [];
-  meta.push(`- **${s.url}** : \`${page.url}\``);
+  meta.push(`- **${s.url}** : ${mdCode(page.url)}`);
   meta.push(`- **${s.basis}** : ${basisLabel(page.basis, lang)}`);
   if (page.auth) meta.push(`- **${s.auth}** : ✅`);
   out.push(...meta);
@@ -383,7 +384,7 @@ export function renderPageReport(result: AuditResult, page: PageResult, opts: Pa
   if (page.basis !== "snapshot") out.push(`> ⚠️ ${page.basis === "loading" ? pageBasisWarning("loading", lang) : s.sourceWarn}`, "");
 
   const shot = opts.screenshots?.get(page.id);
-  if (shot) out.push(`![${s.screenshotAlt(page.name)}](${shot})`, "");
+  if (shot) out.push(`![${s.screenshotAlt(mdName(page.name))}](${shot})`, "");
   else out.push(`_${s.noScreenshot}_`, "");
 
   // What the evidence tier refused to draw, and why. An unillustrated occurrence must never
@@ -476,7 +477,7 @@ export function renderPagesIndex(result: AuditResult, pages: PageResult[], opts:
     const nc = pageFindings(result, p, standard).occurrences.map((x) => x.finding);
     const href = opts.hrefs?.get(p.id);
     out.push(
-      `| ${pageLabel(p, lang)}${p.auth ? " 🔒" : ""} | \`${p.url}\` | ${basisLabel(p.basis, lang)} | ${pageStanding(rows, conformity, lang)} | ${testRecordCell(testRecord(result, standard, p))} | ${
+      `| ${mdName(pageLabel(p, lang))}${p.auth ? " 🔒" : ""} | ${mdCell(mdCode(p.url))} | ${basisLabel(p.basis, lang)} | ${pageStanding(rows, conformity, lang)} | ${testRecordCell(testRecord(result, standard, p))} | ${
         nc.filter((f) => f.severity === "bloquant").length
       } | ${nc.filter((f) => f.severity === "majeur").length} | ${nc.filter((f) => f.severity === "mineur").length} | ${href ? `[${p.id}](${href})` : p.id} |`,
     );
@@ -501,7 +502,7 @@ export function renderPageDocument(result: AuditResult, page: PageResult, opts: 
   const standard = opts.standard ?? CORE;
   const lang = opts.lang ?? "en";
   const s = L[lang];
-  const out: string[] = [pagesReportMarker(standard), "", `# ${s.docTitle} — ${pageLabel(page, lang)}`, "", `- **${s.date}** : ${result.date}`, ""];
+  const out: string[] = [pagesReportMarker(standard), "", `# ${s.docTitle} — ${mdName(pageLabel(page, lang))}`, "", `- **${s.date}** : ${result.date}`, ""];
   out.push(renderPageReport(result, page, { ...opts, standard, lang, heading: "##" }));
   return out.join("\n");
 }

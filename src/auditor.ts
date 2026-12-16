@@ -14,7 +14,7 @@ import { getSC, guidelineTitle, principleTitle, techniques as scTechniques } fro
 import { type Fix, fixesOf, fixLines } from "./correction.js";
 import { resolveMessage, resolveNote } from "./messages.js";
 import { type StandardId, isCore, loadPack, packTestIdsCited, packTests, standardLabel, themeName, vocabularyFor } from "./standards/index.js";
-import { mdLink, mdText } from "./md.js";
+import { mdCode, mdLink, mdText } from "./md.js";
 import { occurrencesByPage, type PageResolver, pageLabel, samplePages } from "./pages.js";
 import { humanNotes } from "./sample-propose.js";
 
@@ -292,13 +292,13 @@ const ADVISORY_ICON = "💡";
  *  shape is otherwise identical — only the leading marker differs. */
 export function occurrenceLine(f: Finding, lang: Lang, opts: { marker: "checkbox" | "advisory" }): string {
   const marker = opts.marker === "checkbox" ? "[ ]" : ADVISORY_ICON;
-  return `- ${marker} \`${f.file}:${f.line}\` (\`${f.selectorHint}\`) — ${mdText(resolveMessage(f, lang))}`;
+  return `- ${marker} \`${f.file}:${f.line}\` (${mdCode(f.selectorHint)}) — ${mdText(resolveMessage(f, lang))}`;
 }
 
 /** The `↳` related-occurrence sub-bullet, shared by auditor.ts and prd.ts. `selector: false`
  *  omits the `` (`selectorHint`) `` segment (prd.ts's `renderPrdDoc` task list does this). */
 export function relatedLine(related: NonNullable<Finding["related"]>, lang: Lang, opts: { selector: boolean }): string {
-  const sel = opts.selector ? ` (\`${related.selectorHint}\`)` : "";
+  const sel = opts.selector ? ` (${mdCode(related.selectorHint)})` : "";
   return `  - ↳ ${resolveNote(related, lang)} : \`${related.file}:${related.line}\`${sel}`;
 }
 
@@ -334,7 +334,7 @@ export function renderAuditorUnit(unit: PrdUnit, standard: StandardId, lang: Lan
     // A GROUP HEADER, when several occurrences share a rule and a selector. It is deliberately
     // NOT checkbox-shaped: `verify` must see one item per claimed non-conformity, not one per
     // group, so the fold changes what the reader scans and never what the gate adjudicates.
-    if (group.count > 1) out.push(`- **\`${group.lead.selectorHint}\`** — ${mdText(resolveMessage(group.lead, lang))} · ×${group.count}`);
+    if (group.count > 1) out.push(`- **${mdCode(group.lead.selectorHint)}** — ${mdText(resolveMessage(group.lead, lang))} · ×${group.count}`);
     for (const f of group.findings) {
       // Members of a real group are indented under it; a lone occurrence stays flush, so an
       // ungrouped block is byte-identical to what it was before collapsing existed.
@@ -611,7 +611,7 @@ function renderCompactUnit(m: AuditorUnitModel, lang: Lang, opts: AuditorUnitOpt
   const fold = m.occurrences > COMPACT_OPEN_MAX;
   if (fold) out.push("<details>", `<summary>${s.showOccurrences(m.occurrences)}</summary>`, "");
   for (const group of m.groups) {
-    if (group.count > 1) out.push(`- **\`${group.lead.selectorHint}\`** — ${mdText(resolveMessage(group.lead, lang))} · ×${group.count}`);
+    if (group.count > 1) out.push(`- **${mdCode(group.lead.selectorHint)}** — ${mdText(resolveMessage(group.lead, lang))} · ×${group.count}`);
     for (const f of group.findings) {
       const indent = group.count > 1 ? "  " : "";
       out.push(indent + occurrenceLine(f, lang, { marker: "checkbox" }));
