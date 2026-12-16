@@ -2658,9 +2658,9 @@ var require_ignore = __commonJS({
 });
 
 // src/cli.ts
-import { realpathSync as realpathSync10, writeFileSync as writeFileSync22, mkdirSync as mkdirSync23, existsSync as existsSync44, copyFileSync as copyFileSync7, rmSync as rmSync9 } from "fs";
-import { join as join46, relative as relative18, resolve as resolve23, dirname as dirname23 } from "path";
-import { fileURLToPath as fileURLToPath5, pathToFileURL } from "url";
+import { realpathSync as realpathSync10, writeFileSync as writeFileSync22, mkdirSync as mkdirSync23, existsSync as existsSync45, copyFileSync as copyFileSync7, rmSync as rmSync9 } from "fs";
+import { join as join47, relative as relative19, resolve as resolve24, dirname as dirname23 } from "path";
+import { fileURLToPath as fileURLToPath6, pathToFileURL } from "url";
 
 // src/types.ts
 var VERSION = "9.7.2";
@@ -23792,8 +23792,8 @@ var CONSENT_STATE = `(() => {${CONSENT_MATCH}
     const m = match(e.id || '', classes);
     if (!m) continue;
     // The outermost container only: the children of a banner are the banner.
-    let inner = false;
-    for (let p = e.parentElement; p; p = p.parentElement) if (seen.has(p)) { inner = true; break; }
+    // Asked of Node itself: a form answers with its own fields, and one named parentElement never ends.
+    const inner = Array.from(seen).some((box) => Node.prototype.contains.call(box, e));
     seen.add(e);
     if (inner) continue;
     const sel = e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (classes[0] ? '.' + classes[0] : '');
@@ -23898,7 +23898,7 @@ async function waitForLoaded(page, timeoutMs, intervalMs = 150) {
     }
     const waitedMs = Date.now() - started;
     if (!markers.length || waitedMs >= timeoutMs) return { markers, waitedMs };
-    await new Promise((resolve24) => setTimeout(resolve24, Math.min(intervalMs, Math.max(1, timeoutMs - waitedMs))));
+    await new Promise((resolve25) => setTimeout(resolve25, Math.min(intervalMs, Math.max(1, timeoutMs - waitedMs))));
   }
 }
 var LOADING_TIMEOUT_MS = 1e4;
@@ -24478,7 +24478,7 @@ function ofRecordedPage(digest, why) {
   };
 }
 var DESCRIBE_THIS = `function () { const B = window.__ultra11yBehaviour; return B ? B.describe(this) : null; }`;
-var sleep = (page, ms) => page.waitForTimeout ? page.waitForTimeout(ms) : new Promise((resolve24) => setTimeout(resolve24, ms));
+var sleep = (page, ms) => page.waitForTimeout ? page.waitForTimeout(ms) : new Promise((resolve25) => setTimeout(resolve25, ms));
 var firstLine = (e) => (e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 200);
 function pageListeners(list2) {
   const instrumentation = new Set(list2.filter((l) => l.type.startsWith("__playwright")).map((l) => l.scriptId));
@@ -24699,7 +24699,7 @@ function buildAxTree(nodes, ordinals) {
     if (SILENT_ROLES.has(role) && !name && !states.length) return kids();
     if (kept >= AX_MAX_NODES) return [];
     kept++;
-    const join47 = n.backendDOMNodeId !== void 0 ? ordinals?.get(n.backendDOMNodeId) : void 0;
+    const join48 = n.backendDOMNodeId !== void 0 ? ordinals?.get(n.backendDOMNodeId) : void 0;
     const value = clip(str(n.value));
     const description = clip(str(n.description));
     const children = kids();
@@ -24713,7 +24713,7 @@ function buildAxTree(nodes, ordinals) {
         ...disabled ? { disabled } : {},
         ...focusable ? { focusable } : {},
         ...states.length ? { states } : {},
-        ...join47 ? { i: join47.i, tag: join47.tag } : {},
+        ...join48 ? { i: join48.i, tag: join48.tag } : {},
         ...children.length ? { children } : {}
       }
     ];
@@ -26660,12 +26660,38 @@ function scrollsForNothing(reflow) {
   return c?.harmless !== void 0 && !c.capped && c.harmless === c.textCount + c.controlCount;
 }
 var DEV_TOOL_HOSTS = ["nextjs-portal", "vite-error-overlay", "astro-dev-toolbar", "nuxt-devtools-container", "nuxt-devtools"];
-var OPEN_ROOTS = `
+var TREE = `
+const __native = (type, name) => {
+  const own = typeof globalThis[type] === 'function' && Object.getOwnPropertyDescriptor(globalThis[type].prototype, name);
+  return own && own.get ? (n) => own.get.call(n) : (n) => n[name];
+};
+const __parent = __native('Node', 'parentElement');
+const __slot = __native('Element', 'assignedSlot');
+const __shadow = __native('Element', 'shadowRoot');
+const __host = (n) => {
+  if (typeof ShadowRoot === 'undefined') return null;
+  const tree = Node.prototype.getRootNode.call(n);
+  return tree instanceof ShadowRoot ? tree.host : null;
+};
+function* __climb(n, up) {
+  const seen = new Set();
+  for (; n; n = up(n)) {
+    if (seen.has(n)) throw new Error('ultra11y: what holds <' + n.localName + '> goes round in a circle, so nothing can be measured there');
+    seen.add(n);
+    yield n;
+  }
+}
+// What holds an element in the document, then what holds it on the screen: the slot it is shown in, its
+// parent, the host of its root.
+const __held = (n) => __parent(n) || __host(n);
+const __up = (n) => __slot(n) || __held(n);
+`;
+var OPEN_ROOTS = `${TREE}
 const __roots = (from) => {
-  const roots = [from || document];
-  if (from && from.shadowRoot) roots.push(from.shadowRoot);
-  for (let i = 0; i < roots.length; i++) for (const e of Array.from(roots[i].querySelectorAll('*'))) if (e.shadowRoot && ${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf(e.localName) < 0) roots.push(e.shadowRoot);
-  return roots;
+  const roots = new Set([from || document]);
+  if (from && from.nodeType === 1 && __shadow(from)) roots.add(__shadow(from));
+  for (const root of roots) for (const e of Array.from(root.querySelectorAll('*'))) { const inner = __shadow(e); if (inner && ${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf(e.localName) < 0) roots.add(inner); }
+  return Array.from(roots);
 };
 `;
 var PRELUDE = `${OPEN_ROOTS}
@@ -26673,9 +26699,8 @@ var PRELUDE = `${OPEN_ROOTS}
 // x-card#a >>> button.
 const __sel = (e) => {
   if (!e || !e.tagName) return '\u2014';
-  const tree = e.getRootNode ? e.getRootNode() : document;
-  const host = tree !== document && tree.host;
-  return host ? __sel(host) + ' >>> ' + __path(e, tree) : __path(e, document);
+  const host = __host(e);
+  return host ? __sel(host) + ' >>> ' + __path(e, Node.prototype.getRootNode.call(e)) : __path(e, document);
 };
 const __path = (e, tree) => {
   const esc = (v) => (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(v) : String(v).replace(/[^a-zA-Z0-9_-]/g, '\\\\$&');
@@ -26689,10 +26714,10 @@ const __path = (e, tree) => {
   const first = short(e);
   if (unique(first)) return first;
   const parts = [];
-  for (let n = e; n && n.tagName; n = n.parentElement) {
+  for (const n of __climb(e, __parent)) {
     let part = short(n);
     if (n.id && unique(part)) { parts.unshift(part); return parts.join(' > '); }
-    const parent = n.parentElement;
+    const parent = __parent(n);
     if (parent) {
       const same = Array.from(parent.children).filter((x) => x.tagName === n.tagName);
       if (same.length > 1) part += ':nth-of-type(' + (same.indexOf(n) + 1) + ')';
@@ -26714,9 +26739,7 @@ const __vis = (e) => {
   if (s.clipPath && (s.clipPath.indexOf('inset(100%') >= 0 || s.clipPath.indexOf('inset(50%') >= 0)) return false;
   return true;
 };
-// What holds an element on the screen: the slot it is shown in, its parent, the host of its root.
-const __up = (n) => n.assignedSlot || n.parentElement || (n.getRootNode && typeof ShadowRoot !== 'undefined' && n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
-const __within = (n, e) => { for (; n; n = __up(n)) if (n === e) return true; return false; };
+const __within = (n, e) => { for (const x of __climb(n, __up)) if (x === e) return true; return false; };
 // What has the focus, through the open roots. A closed one answers with its host, and so does a
 // frame with itself: what is focused in there is out of sight, and __shut says so of a host.
 const __active = () => { let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement; return e; };
@@ -26725,7 +26748,7 @@ const __shut = (e) => { try { return !e.shadowRoot && document.hasFocus() && !e.
 // focus may well be moving inside.
 const __blank = (e) => !e.shadowRoot && /-|^(article|aside|blockquote|div|footer|h[1-6]|header|main|nav|p|section|span)$/.test(e.localName) && !e.firstElementChild && !(e.textContent || '').trim();
 // A framework's development overlay, or something in it: not the product (#127).
-const __devTool = (e) => { for (let n = e; n; n = __up(n)) if (${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf(n.localName) >= 0) return true; return false; };
+const __devTool = (e) => { for (const n of __climb(e, __up)) if (${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf(n.localName) >= 0) return true; return false; };
 // The animations of the page and of its open roots: a document only tells its own.
 const __anims = () => __roots().flatMap((root) => { try { return root.getAnimations(); } catch { return []; } });
 // A transition leads to a state: be there at once.
@@ -26734,8 +26757,7 @@ const __html = (e) => (e.outerHTML || '').replace(/ data-u11y-[\\w-]+="[^"]*"/g,
 // The open dialog around an element that says it is modal, shadow roots crossed. Focus held in
 // there is the dialog doing its job.
 const __modal = (e) => {
-  for (let n = e; n; n = n.parentNode || n.host) {
-    if (n.nodeType !== 1) continue;
+  for (const n of __climb(e, __held)) {
     if (n.tagName === 'DIALOG' && n.open) { try { if (n.matches(':modal')) return n; } catch {} }
     const r = n.getAttribute('role');
     if ((r === 'dialog' || r === 'alertdialog') && n.getAttribute('aria-modal') === 'true') return n;
@@ -26746,7 +26768,7 @@ const __modal = (e) => {
 const __stops = (root) => {
   const stops = 'a[href],area[href],button,input:not([type=hidden]),select,textarea,summary,iframe,audio[controls],video[controls],[contenteditable=""],[contenteditable="true"],[tabindex]';
   const groups = new Set();
-  return Array.from(root.querySelectorAll(stops)).filter((e) => {
+  return __roots(root).flatMap((tree) => Array.from(tree.querySelectorAll(stops))).filter((e) => {
     if (e.disabled || e.closest('[inert]') || e.tabIndex < 0 || !__vis(e)) return false;
     if (e.type !== 'radio' || !e.name) return true;
     if (groups.has(e.name)) return false;
@@ -26790,7 +26812,9 @@ const __frames = () => new Promise((res) => {
 var END_PROBE_STEP = `(() => {
   window.__u11yRun = (window.__u11yRun || 0) + 1;
   if (window.__u11yBack) window.__u11yBack();
-  return true;
+  const left = window.__u11yLeft;
+  delete window.__u11yLeft;
+  return (left && left()) || true;
 })()`;
 var DOUBLE_TEXT = `
 const __double = () => {
@@ -26828,7 +26852,6 @@ const __measure = () => {
   const styles = new Map(), rects = new Map();
   const css = (n) => styles.get(n) || styles.set(n, getComputedStyle(n)).get(n);
   const rect = (n) => rects.get(n) || rects.set(n, n.getBoundingClientRect()).get(n);
-  const up = (n) => n.parentElement || (n.getRootNode && n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
   const vw = document.documentElement.clientWidth, vh = window.innerHeight, sx = window.scrollX || 0, sy = window.scrollY || 0;
   const rtl = css(document.documentElement).direction === 'rtl';
   const dialogs = new Set(__dialogs());
@@ -26840,7 +26863,8 @@ const __measure = () => {
     const shave = (parseFloat(css(e).fontSize) || 16) * 0.3;
     const placed = (n) => css(n).position !== 'static' || css(n).transform !== 'none';
     let pos = own ? 'static' : css(e).position, sideways = null, layer = !own && placed(e) ? e : null;
-    for (let n = own ? e : up(e); n && n !== document.body && n !== document.documentElement; n = up(n)) {
+    for (const n of __climb(own ? e : __held(e), __held)) {
+      if (n === document.body || n === document.documentElement) break;
       const s = css(n), holds = s.transform !== 'none';
       if (pos === 'fixed' && !holds) continue;
       if (pos === 'absolute' && !holds && s.position === 'static') continue;
@@ -27002,7 +27026,8 @@ var REFLOW_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
   if (!horizontalScroll) return { horizontalScroll };
   const sx = window.scrollX || 0;
   const contained = (e) => {
-    for (let n = e.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+    for (const n of __climb(__parent(e), __parent)) {
+      if (n === document.body || n === document.documentElement) break;
       if (getComputedStyle(n).overflowX !== 'visible') return true;
     }
     return false;
@@ -27022,7 +27047,7 @@ var REFLOW_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
     if (boxOver > 2) {
       boxes.add(e);
       let top = true;
-      for (let n = e.parentElement; n; n = n.parentElement) if (boxes.has(n)) { top = false; break; }
+      for (const n of __climb(__parent(e), __parent)) if (boxes.has(n)) { top = false; break; }
       if (top) outer.push([e, 'd\xE9borde de ' + Math.round(boxOver) + 'px \xE0 droite (largeur ' + Math.round(r.width) + 'px)']);
     } else {
       content.push([e, 'son contenu (texte ou pseudo-\xE9l\xE9ment) d\xE9borde de ' + Math.round(contentOver) + 'px \xE0 droite de la bo\xEEte']);
@@ -27059,7 +27084,7 @@ var REFLOW_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
     if (over <= 2) continue;
     if (contained(p)) continue;
     let fixed = false;
-    for (let n = p; n && n !== document.documentElement; n = n.parentElement) if (getComputedStyle(n).position === 'fixed') { fixed = true; break; }
+    for (const n of __climb(p, __parent)) if (n !== document.documentElement && getComputedStyle(n).position === 'fixed') { fixed = true; break; }
     if (fixed) continue;
     const prev = textOver.get(p);
     textOver.set(p, { over: Math.max(over, prev ? prev.over : 0), text: ((prev ? prev.text + ' ' : '') + t.nodeValue.trim()).slice(0, 80) });
@@ -27177,8 +27202,9 @@ const __clipLost = (e, b, tol) => {
   };
   return lost(__clipsX(s), b.x, b.sw, now.x, now.sw) || lost(__clipsY(s), b.y, b.sh, now.y, now.sh);
 };
-const __fixedish = (n) => {
-  for (; n && n !== document.documentElement; n = __up(n)) {
+const __fixedish = (e) => {
+  for (const n of __climb(e, __up)) {
+    if (n === document.documentElement) break;
     if (${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf((n.localName || '').toLowerCase()) >= 0) return true;
     const p = getComputedStyle(n).position;
     if (p === 'fixed' || p === 'sticky') return true;
@@ -27371,7 +27397,7 @@ const __drawn = (e, read = new Map()) => {
   });
   return out;
 };
-const __around = (e) => { const out = []; for (let n = __up(e); n && n !== document.body && n !== document.documentElement; n = __up(n)) out.push(n); return out; };
+const __around = (e) => { const out = []; for (const n of __climb(__up(e), __up)) { if (n === document.body || n === document.documentElement) break; out.push(n); } return out; };
 const __look = (e) => __paint(e, null).split('; ').slice(0, 4).map((p) => p.slice(0, 90)).join('; ');
 // The box that hides the whole of a ring drawn outside its control, or null.
 const __ringClipped = (e, rest, now) => {
@@ -27385,7 +27411,7 @@ const __ringClipped = (e, rest, now) => {
   if (shadow && (/inset/.test(s.boxShadow) || !/^rgba?\\([^)]*\\) 0px 0px /.test(s.boxShadow))) return null;
   if (ring && parseFloat(s.outlineOffset) < 0) return null;
   const r = e.getBoundingClientRect();
-  for (let n = __up(e); n && n !== document.body && n !== document.documentElement; n = __up(n)) {
+  for (const n of __around(e)) {
     const c = getComputedStyle(n);
     if (c.display === 'inline' || c.display === 'contents' || c.overflowX === 'visible' || c.overflowY === 'visible') continue;
     const b = n.getBoundingClientRect();
@@ -27455,6 +27481,7 @@ function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFocusables
   const focusedHeld = !!(held && held !== document.body && held !== document.documentElement);
   const blurred = ${scope ? "false" : "true"} && focusedHeld && typeof held.blur === 'function';
   const giveBack = blurred && __putBack(() => { if (__active() !== held) { try { held.focus({ preventScroll: true }); } catch (_) {} } });
+  try {
   if (blurred) {
     try { held.blur(); } catch (_) {}
     await __frames();
@@ -27480,8 +27507,8 @@ function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFocusables
     window.__u11yF[key] = { at: proxy, rest: __drawn(proxy, read), sel: __sel(proxy), html: __html(proxy), ...(focusedAtRest ? { focusedAtRest: true } : {}) };
     n++;
   } });
-  if (giveBack) giveBack();
   return { n: n, total: total };
+  } finally { if (giveBack) giveBack(); }
 })()`;
 }
 var FOCUS_CHECK_PROBE = `(() => { ${PRELUDE} ${FOCUS_PAINT}
@@ -27565,7 +27592,8 @@ var FOCUS_OBSCURED_PROBE = `(() => { ${PRELUDE}
   // AUTHOR-CREATED OVERLAY, or nothing. Walk up from the occluder looking for the fixed/sticky
   // ancestor that puts it over the page; without one this is ordinary layout, not obscuring.
   let overlay = null;
-  for (let n = occluder; n && n !== document.documentElement; n = __up(n)) {
+  for (const n of __climb(occluder, __up)) {
+    if (n === document.documentElement) break;
     const pos = getComputedStyle(n).position;
     if (pos === 'fixed' || pos === 'sticky') { overlay = n; break; }
   }
@@ -27597,7 +27625,7 @@ var FOCUS_STOP_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
     setTimeout(() => { obs.disconnect(); res(null); }, 500);
   });
   const up = [];
-  for (let n = e; n && n !== document.body && n !== document.documentElement; n = __up(n)) if (n.localName !== 'slot') up.push(n);
+  for (const n of __climb(e, __up)) { if (n === document.body || n === document.documentElement) break; if (n.localName !== 'slot') up.push(n); }
   const out = { id: id, selector: __sel(e), shown: 'yes', name: (e.getAttribute('aria-label') || e.textContent || e.getAttribute('title') || e.getAttribute('name') || '').replace(/\\s+/g, ' ').trim().slice(0, 60) };
   if (!opaque(e) || !inStack()) {
     // Let whatever the focus set off finish: a skip link sliding in, a carousel following.
@@ -27629,8 +27657,7 @@ var FOCUS_STOP_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
   }
   const shut = up.slice(1).find((n) => { const s = getComputedStyle(n); return (n.scrollLeft && s.overflowX === 'hidden') || (n.scrollTop && s.overflowY === 'hidden'); });
   if (shut) out.scrolled = __sel(shut);
-  let mute = e;
-  while (mute && mute.getAttribute('aria-hidden') !== 'true') mute = __up(mute);
+  const mute = Array.from(__climb(e, __up)).find((n) => n.getAttribute('aria-hidden') === 'true');
   if (mute) out.ariaHidden = __sel(mute);
   return out;
 })()`;
@@ -27965,10 +27992,10 @@ async function probeReflow(page, size2, opts = {}) {
   }
 }
 function mergeLosses(hits, lost) {
-  const same2 = (l, h3) => h3.selector === l.selector || h3.selector === l.msg?.params.by;
+  const same3 = (l, h3) => h3.selector === l.selector || h3.selector === l.msg?.params.by;
   return [
-    ...hits.map((h3) => h3.msg ? h3 : { ...lost.find((l) => same2(l, h3)) ?? h3, selector: h3.selector, html: h3.html }),
-    ...lost.filter((l) => !hits.some((h3) => same2(l, h3)))
+    ...hits.map((h3) => h3.msg ? h3 : { ...lost.find((l) => same3(l, h3)) ?? h3, selector: h3.selector, html: h3.html }),
+    ...lost.filter((l) => !hits.some((h3) => same3(l, h3)))
   ];
 }
 async function probeZoom(page, restore, opts = {}) {
@@ -28073,7 +28100,7 @@ async function ends(work, ms) {
       () => true,
       () => true
     ),
-    new Promise((resolve24) => timer = setTimeout(() => resolve24(false), Math.max(1, ms)))
+    new Promise((resolve25) => timer = setTimeout(() => resolve25(false), Math.max(1, ms)))
   ]);
   clearTimeout(timer);
   return over2;
@@ -28104,6 +28131,9 @@ async function runLiveProbes(page, opts = {}) {
     out.skipped?.push({ sc, why });
   };
   const asked2 = /* @__PURE__ */ new Map();
+  const notBack = (sc, why) => {
+    out.unrestored ??= `the page was not put back as it was after the measure of ${sc}: ${why}`;
+  };
   const putBack = async (sc) => {
     const landed = !asked2.size || await ends(Promise.allSettled([...asked2.keys()]), PUT_BACK_MS);
     const late = [...new Set(asked2.values())].join(", ");
@@ -28113,18 +28143,22 @@ async function runLiveProbes(page, opts = {}) {
     if (sc === "1.4.4") steps.push(ZOOM_TEXT_UNDO_STEP);
     if (sc === "1.4.12") steps.push(REMOVE_TEXT_SPACING_STEP);
     if (["1.4.4", "1.4.10", "1.4.12"].includes(sc)) steps.push(LOSS_UNDO_STEP);
+    let kept;
     const work = (async () => {
       if (canResize && (sc === "1.4.4" || sc === "1.4.10")) await lent.setViewportSize(restore).catch(() => {
       });
-      for (const step of steps) await lent.evaluate(step).catch(() => {
-      });
+      for (const step of steps) {
+        const said3 = await lent.evaluate(step).catch(() => {
+        });
+        if (step === END_PROBE_STEP && typeof said3 === "string") kept = said3;
+      }
     })().catch(() => {
     });
     const undone = await ends(work, UNDO_MS);
     live = false;
     const at = canResize && size2 ? page.viewportSize() : null;
-    const why = !landed ? `${late} had not ended ${PUT_BACK_MS}ms after the probes stopped, and may still change the page` : !undone ? `the page did not answer within ${UNDO_MS}ms when it was put back` : at && (at.width !== size2.width || at.height !== size2.height) ? `its window stayed at ${at.width}x${at.height} instead of ${size2.width}x${size2.height}` : void 0;
-    if (why) out.unrestored ??= `the page was not put back as it was after the measure of ${sc}: ${why}`;
+    const why = !landed ? `${late} had not ended ${PUT_BACK_MS}ms after the probes stopped, and may still change the page` : !undone ? `the page did not answer within ${UNDO_MS}ms when it was put back` : at && (at.width !== size2.width || at.height !== size2.height) ? `its window stayed at ${at.width}x${at.height} instead of ${size2.width}x${size2.height}` : kept;
+    if (why) notBack(sc, why);
   };
   const bounded = async (sc, run) => {
     if (out.unrestored) {
@@ -28147,8 +28181,8 @@ async function runLiveProbes(page, opts = {}) {
     try {
       const raced = await Promise.race([
         work,
-        new Promise((resolve24) => {
-          timer = setTimeout(() => resolve24(CUT), Math.max(1, deadline.left()));
+        new Promise((resolve25) => {
+          timer = setTimeout(() => resolve25(CUT), Math.max(1, deadline.left()));
         })
       ]);
       if (raced === CUT) {
@@ -28233,7 +28267,16 @@ async function runLiveProbes(page, opts = {}) {
   }
   if (want("4.1.3") && opts.liveRegion) {
     const clicks = typeof opts.liveRegion === "object" && opts.liveRegion.clicks === true;
+    await page.evaluate("window.__u11yLent = true").catch(() => {
+    });
     const r2 = await bounded("4.1.3", (lent) => probeLiveRegion(lent, opts.lang ?? "fr", clicks));
+    if (r2?.unrestored) notBack("4.1.3", r2.unrestored);
+    let gone = true;
+    await ends(
+      page.evaluate("(() => { const gone = !window.__u11yLent; delete window.__u11yLent; return gone; })()").then((is) => gone = is === true),
+      UNDO_MS
+    );
+    if (gone) notBack("4.1.3", "another page took its place");
     if (r2) {
       out.liveRegion = r2.hits;
       if (r2.complete) out.probed.push("4.1.3");
@@ -28273,10 +28316,9 @@ function liveRegionExpr(detail, allowClicks) {
     if (count >= 20 || hits.length >= 10) { untried += 1; continue; }
     if (b.disabled || !__vis(b)) continue;
     if (dangerous.test(nameOf(b))) { untried += 1; continue; } // defense-in-depth: never click a destructive-named button
-    const before = location.href;
     try { b.click(); } catch (_) {}
     await settle();
-    if (location.href !== before) { obs.disconnect(); return { hits: hits, untried: untried, navigated: true }; }
+    if (location.href !== start) return await end(true);
     drain();
     count++;
   }` : `
@@ -28289,13 +28331,12 @@ function liveRegionExpr(detail, allowClicks) {
   }`;
   return `(async () => { ${PRELUDE} ${FRAMES}
   const isLive = (node) => {
-    let el = node && node.nodeType === 1 ? node : (node ? node.parentElement : null);
-    while (el && el !== document.documentElement) {
+    for (const el of __climb(node && node.nodeType === 1 ? node : (node ? node.parentElement : null), __parent)) {
+      if (el === document.documentElement) break;
       const live = (el.getAttribute && el.getAttribute('aria-live')) || '';
       const role = (el.getAttribute && el.getAttribute('role')) || '';
       if (live === 'polite' || live === 'assertive') return true;
       if (role === 'status' || role === 'alert' || role === 'log') return true;
-      el = el.parentElement;
     }
     return false;
   };
@@ -28304,7 +28345,21 @@ function liveRegionExpr(detail, allowClicks) {
   const records = [];
   const obs = new MutationObserver((muts) => { for (const m of muts) records.push(m); });
   obs.observe(document.body, { subtree: true, childList: true, characterData: true });
-  const settle = () => new Promise((r) => setTimeout(r, 40)).then(() => { try { __mine(); } catch (e) { obs.disconnect(); throw e; } });
+  const settle = () => new Promise((r) => setTimeout(r, 40)).then(__mine);
+  const start = location.href;
+  // What was written in the page, and what was there: putting it back is checked, not assumed. A page
+  // may keep the test value, draw the field again, or hold it in its address.
+  const written = [];
+  const left = window.__u11yLeft = () => {
+    const kept = written.filter((w) => !w.e.isConnected || w.e[w.key] !== w.was).map((w) => w.at);
+    return kept.length ? 'what was there could not be put back in ' + kept.slice(0, 3).join(', ') : location.href !== start ? 'its address is not the one it had' : '';
+  };
+  const end = async (navigated) => {
+    await settle();
+    const why = left();
+    delete window.__u11yLeft;
+    return Object.assign({ hits: hits.slice(0, 10), untried: untried, navigated: navigated }, why ? { unrestored: why } : {});
+  };
   const drain = () => {
     for (const m of records.splice(0)) {
       const targets = m.type === 'characterData' ? [m.target] : Array.from(m.addedNodes);
@@ -28324,12 +28379,12 @@ function liveRegionExpr(detail, allowClicks) {
   // How many candidate interactions this pass did NOT perform -- caps, a destructive-sounding
   // name, clicks turned off. A probe that skipped half a page has not measured it, and the
   // caller may not read its silence as conformity.
-  let untried = 0;${clickLoop}
+  let untried = 0;
+  try {${clickLoop}
   // toggle checkbox/radio, then restore
   for (const t of Array.from(document.querySelectorAll('input[type="checkbox"], input[type="radio"]'))) {
     if (count >= 40 || hits.length >= 10) { untried += 1; continue; }
     if (t.disabled || !__vis(t)) continue;
-    const before = location.href;
     const prev = t.checked;
     // A RADIO IS NOT A CHECKBOX: clicking one UNCHECKS its pair, and restoring only the one we
     // clicked left the group with nothing selected -- a form the caller's next assertion, or
@@ -28345,29 +28400,36 @@ function liveRegionExpr(detail, allowClicks) {
       if (group) { if (!group.checked) { group.checked = true; group.dispatchEvent(new Event('change', { bubbles: true })); } }
       else if (t.checked !== prev) { t.checked = prev; t.dispatchEvent(new Event('change', { bubbles: true })); }
     } catch (_) {} });
-    try { t.click(); } catch (_) {}
-    await settle();
-    if (location.href !== before) { obs.disconnect(); return { hits: hits, untried: untried, navigated: true }; }
-    drain();
-    back();
+    written.push({ e: group || t, key: 'checked', was: group ? true : prev, at: __sel(group || t) });
+    let moved = false;
+    try {
+      try { t.click(); } catch (_) {}
+      await settle();
+      moved = location.href !== start;
+      if (!moved) drain();
+    } finally { back(); }
+    if (moved) return await end(true);
     count++;
   }
   // fill text inputs, then restore
   for (const inp of Array.from(document.querySelectorAll('input[type="text"], input[type="email"], input[type="search"], textarea'))) {
     if (count >= 60 || hits.length >= 10) { untried += 1; continue; }
     if (inp.disabled || inp.readOnly || !__vis(inp)) continue;
-    const before = location.href;
     const prev = inp.value == null ? '' : String(inp.value);
     const back = __putBack(() => { try { inp.value = prev; inp.dispatchEvent(new Event('input', { bubbles: true })); } catch (_) {} });
-    try { inp.value = 'test 123'; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); } catch (_) {}
-    await settle();
-    if (location.href !== before) { obs.disconnect(); return { hits: hits, untried: untried, navigated: true }; }
-    drain();
-    back();
+    written.push({ e: inp, key: 'value', was: prev, at: __sel(inp) });
+    let moved = false;
+    try {
+      try { inp.value = 'test 123'; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); } catch (_) {}
+      await settle();
+      moved = location.href !== start;
+      if (!moved) drain();
+    } finally { back(); }
+    if (moved) return await end(true);
     count++;
   }
-  obs.disconnect();
-  return { hits: hits.slice(0, 10), untried: untried, navigated: false };
+  return await end(false);
+  } finally { obs.disconnect(); }
 })()`;
 }
 var LIVE_REGION_DETAIL = {
@@ -28378,11 +28440,13 @@ async function probeLiveRegion(page, lang, allowClicks) {
   const detail = LIVE_REGION_DETAIL[lang] ?? LIVE_REGION_DETAIL.en;
   const r2 = await page.evaluate(liveRegionExpr(detail, allowClicks));
   const hits = r2?.hits ?? [];
+  const unrestored = r2?.unrestored ? { unrestored: r2.unrestored } : {};
   if (r2?.navigated) {
     return {
       hits,
       complete: false,
       navigated: true,
+      ...unrestored,
       why: "an interaction navigated away mid-pass \u2014 everything after it happened on another page, and this one was not finished"
     };
   }
@@ -28390,10 +28454,11 @@ async function probeLiveRegion(page, lang, allowClicks) {
     return {
       hits,
       complete: false,
+      ...unrestored,
       why: `${r2.untried} interactive element(s) were never exercised (clicks disabled, a destructive-sounding name, or a cap) \u2014 a status message that only appears after one of them would not have been seen`
     };
   }
-  return { hits, complete: true };
+  return { hits, complete: true, ...unrestored };
 }
 var SPACE_SHADOWS_STEP = `(() => { ${OPEN_ROOTS}
   for (const root of __roots()) {
@@ -28438,6 +28503,10 @@ function pageIdFor(url) {
   const base = url.split(/[\\/]/).pop() ?? url;
   return slugifyPageId(base.replace(/\.x?html?$/i, "")) || "page";
 }
+function namesPage(id, url) {
+  const plain7 = pageIdFor(url);
+  return id === plain7 || id.startsWith(`${plain7}-`) && /^[0-9a-f]{8}$/.test(id.slice(plain7.length + 1));
+}
 var ID_RE = /^[a-z0-9][a-z0-9-]*$/i;
 function validateSnapshotMeta(raw) {
   const issues = [];
@@ -28456,6 +28525,7 @@ function validateSnapshotMeta(raw) {
   else if (!ID_RE.test(m3.id)) err("meta.id", `id "${m3.id}" must match ${ID_RE} (it becomes a directory name)`);
   if (typeof m3.name !== "string" || !m3.name.trim()) err("meta.name", "name must be a non-empty string");
   if (typeof m3.url !== "string" || !m3.url.trim()) err("meta.url", "url must be a non-empty string");
+  if (m3.requested !== void 0 && typeof m3.requested !== "string") err("meta.requested", "requested must be a string");
   if (m3.auth !== void 0 && typeof m3.auth !== "boolean") err("meta.auth", "auth must be a boolean");
   if (m3.route !== void 0 && typeof m3.route !== "string") err("meta.route", "route must be a string");
   if (m3.notes !== void 0 && typeof m3.notes !== "string") err("meta.notes", "notes must be a string");
@@ -28481,6 +28551,7 @@ function validateSnapshotMeta(raw) {
       id: m3.id,
       name: m3.name,
       url: m3.url,
+      ...typeof m3.requested === "string" && m3.requested ? { requested: m3.requested } : {},
       ...typeof m3.route === "string" ? { route: m3.route } : {},
       ...typeof m3.auth === "boolean" ? { auth: m3.auth } : {},
       ...m3.viewport && typeof m3.viewport === "object" ? { viewport: m3.viewport } : {},
@@ -29098,15 +29169,15 @@ function identityOf(el) {
 function identitiesOf(doc) {
   const byIdentity = /* @__PURE__ */ new Map();
   for (const el of doc.elements) {
-    const identity = identityOf(el);
-    byIdentity.set(identity, byIdentity.has(identity) ? null : el);
+    const identity2 = identityOf(el);
+    byIdentity.set(identity2, byIdentity.has(identity2) ? null : el);
   }
-  return new Map([...byIdentity].flatMap(([identity, el]) => el ? [[el, identity]] : []));
+  return new Map([...byIdentity].flatMap(([identity2, el]) => el ? [[el, identity2]] : []));
 }
 function isShownIn(el, doc, state, own) {
   const id = attr(el, "id");
-  const identity = id ? void 0 : identitiesOf(doc).get(el);
-  const twin = own ? state.elements[doc.elements.indexOf(el)] : id ? state.byId.get(id) : identity && [...identitiesOf(state)].find(([, other]) => other === identity)?.[0];
+  const identity2 = id ? void 0 : identitiesOf(doc).get(el);
+  const twin = own ? state.elements[doc.elements.indexOf(el)] : id ? state.byId.get(id) : identity2 && [...identitiesOf(state)].find(([, other]) => other === identity2)?.[0];
   if (!twin || twin.tag !== el.tag || twin.tag === "details" && !hasAttr(twin, "open")) return false;
   const is = exposureOf(twin, state);
   return (is.visual === "yes" || is.at === "yes") && !awaitsAnotherState(twin, state);
@@ -30238,8 +30309,8 @@ function equivalentControl(el, doc) {
     for (const o of doc.elements) {
       const does = controlOwner(o, doc) ? declaredAction(o, doc) : void 0;
       if (!does) continue;
-      const same2 = known.get(does);
-      if (same2) same2.push(o);
+      const same3 = known.get(does);
+      if (same3) same3.push(o);
       else known.set(does, [o]);
     }
     actionsByDoc.set(doc, known);
@@ -39574,8 +39645,8 @@ function stateMeasure(docs, doc, el, marks) {
     if (outcomeOf(worst) === "colour-only") break;
   }
   if (worst) {
-    const same2 = others.filter((p2) => marks(p2) === marks(others[0]));
-    if (outOfLine(doc, el, same2)) worst.cues.push("a position out of the line of the others");
+    const same3 = others.filter((p2) => marks(p2) === marks(others[0]));
+    if (outOfLine(doc, el, same3)) worst.cues.push("a position out of the line of the others");
     outcomes.push(outcomeOf(worst));
     said3.push(sentence(worst, "it", `its ${others.length > 1 ? `${others.length} peers` : "peer"} in another state`, gap));
   }
@@ -39648,12 +39719,12 @@ function colourGroups(doc, marked) {
       kinds.outcomes.set(pair, known);
       return known;
     };
-    const alike2 = [...kinds.of].filter(([p2]) => p2 !== el && !done.has(p2)).map(([p2, kind]) => ({ p: p2, outcome: outcomeWith(p2, kind) }));
-    if (!alike2.some((x2) => x2.outcome === "colour-only")) {
+    const alike3 = [...kinds.of].filter(([p2]) => p2 !== el && !done.has(p2)).map(([p2, kind]) => ({ p: p2, outcome: outcomeWith(p2, kind) }));
+    if (!alike3.some((x2) => x2.outcome === "colour-only")) {
       kinds.settled.add(mine);
       continue;
     }
-    const group = [el, ...alike2.filter((x2) => x2.outcome === "colour-only" || x2.outcome === "same").map((x2) => x2.p)];
+    const group = [el, ...alike3.filter((x2) => x2.outcome === "colour-only" || x2.outcome === "same").map((x2) => x2.p)];
     for (const p2 of group) done.add(p2);
     const colours = new Set(group.map((e) => ["backgroundColor", "color", "borderTopColor"].map((k) => cssOf3(doc, e)?.[k]).join(" / ")));
     const beside = levels > 0 ? group.map((e) => drawnText(doc, ancestors(e)[levels - 1])) : el.parent ? [drawnText(doc, el.parent)] : [];
@@ -40576,13 +40647,13 @@ function contentZones(doc) {
     const name = landmarkName(doc, z.el);
     if (name !== void 0) z.name = name;
     z.twins = zones.filter((o) => o !== z && o.landmark && z.landmark && o.kind === z.kind && (wraps(o.el, z.el) || wraps(z.el, o.el))).map((o) => o.el);
-    const same2 = /* @__PURE__ */ new Set([z.el, ...z.twins]);
+    const same3 = /* @__PURE__ */ new Set([z.el, ...z.twins]);
     const owner = (h3) => [h3, ...ancestors(h3)].find((a2) => zones.some((o) => o.el === a2));
     z.heading = headings2.find((h3) => {
       const o = owner(h3);
-      return o !== void 0 && same2.has(o);
+      return o !== void 0 && same3.has(o);
     });
-    const first = [...same2].reduce((a2, b) => b.start < a2.start ? b : a2);
+    const first = [...same3].reduce((a2, b) => b.start < a2.start ? b : a2);
     const before = stops.filter((s2) => s2.end <= first.start).at(-1);
     if (before && !texts2.some((e) => e.start >= before.end && e.end <= first.start && shown3(e) !== "no")) {
       const controlled = (attr(before, "aria-controls") ?? "").split(/\s+/).map((id) => doc.byId.get(id));
@@ -40592,7 +40663,7 @@ function contentZones(doc) {
       const target = inPageTarget(doc, before);
       if (target && target.start >= first.end) z.skipLink = before;
     }
-    z.accessLinks = links.filter((l) => [...same2].some((e) => within(l.target, e)) && !within(l.el, z.el)).map((l) => l.el);
+    z.accessLinks = links.filter((l) => [...same3].some((e) => within(l.target, e)) && !within(l.el, z.el)).map((l) => l.el);
   }
   return zones;
 }
@@ -41715,8 +41786,8 @@ function linkRuns(doc) {
         continue;
       }
       if (c.tag === "br") continue;
-      const alike2 = run[0] === void 0 || run[0].tag === c.tag && roleOf4(run[0]) === roleOf4(c);
-      if (!alike2) end();
+      const alike3 = run[0] === void 0 || run[0].tag === c.tag && roleOf4(run[0]) === roleOf4(c);
+      if (!alike3) end();
       if (held.get(c) !== 1 || SHOWS_MORE_THAN_A_LINK.has(c.tag)) end();
       else run.push(c);
     }
@@ -42149,16 +42220,16 @@ function altState(e) {
   return alt.trim() === "" ? ` alt="${alt}" (blank, not empty)` : ` alt="${alt}"`;
 }
 function imageSource(d2, e, index) {
-  const short = (u2) => /^data:/i.test(u2) ? `${u2.slice(0, 24)}\u2026` : u2.length > 80 ? `\u2026${u2.slice(-78)}` : u2;
+  const short2 = (u2) => /^data:/i.test(u2) ? `${u2.slice(0, 24)}\u2026` : u2.length > 80 ? `\u2026${u2.slice(-78)}` : u2;
   const src = attr(e, "src") ?? attr(e, "data") ?? attr(e, "href");
-  if (src !== void 0) return ` ${attr(e, "src") !== void 0 ? "src" : attr(e, "data") !== void 0 ? "data" : "href"}="${short(src)}"`;
+  if (src !== void 0) return ` ${attr(e, "src") !== void 0 ? "src" : attr(e, "data") !== void 0 ? "data" : "href"}="${short2(src)}"`;
   const use = e.tag === "svg" ? descendants(e).find((x2) => x2.tag === "use") : void 0;
   const sprite = use && (attr(use, "href") ?? attr(use, "xlink:href"));
-  if (sprite) return ` use="${short(sprite)}"`;
+  if (sprite) return ` use="${short2(sprite)}"`;
   const inline = parseInlineStyle(attr(e, "style") ?? "");
   const painted2 = `${inline.get("background-image") ?? ""} ${inline.get("background") ?? ""} ${d2.signals?.styles?.get(index.get(e) ?? -1)?.css.backgroundImage ?? ""}`;
   const url = /url\(\s*["']?([^"')]+)/i.exec(painted2)?.[1];
-  return url ? ` background="${short(url)}"` : "";
+  return url ? ` background="${short2(url)}"` : "";
 }
 function imagesOf(d2) {
   const elements = elementsByTag(d2, "img", "svg", "area", "object", "embed", "canvas").concat(elementsByTag(d2, "input").filter((e) => (attr(e, "type") ?? "").trim().toLowerCase() === "image")).concat(d2.elements.filter((e) => roleOf4(e) === "img")).filter((e, i, a2) => a2.indexOf(e) === i && !insideRoleImg(e));
@@ -42681,8 +42752,8 @@ function linksTo(d2, href) {
     known = /* @__PURE__ */ new Map();
     for (const el of d2.elements.filter(isLink)) {
       const to = linkTarget(el);
-      const same2 = known.get(to);
-      if (same2) same2.push(el);
+      const same3 = known.get(to);
+      if (same3) same3.push(el);
       else known.set(to, [el]);
     }
     linksByTarget.set(d2, known);
@@ -49990,8 +50061,8 @@ function alike(siblings2, keep) {
   const by = /* @__PURE__ */ new Map();
   for (const el of siblings2) {
     if (!keep(el)) continue;
-    const same2 = by.get(shapeOf2(el));
-    if (same2) same2.push(el);
+    const same3 = by.get(shapeOf2(el));
+    if (same3) same3.push(el);
     else by.set(shapeOf2(el), [el]);
   }
   const [best2] = [...by.values()].sort((a2, b) => b.length - a2.length);
@@ -50072,14 +50143,14 @@ function componentRegions(doc, address3) {
   return find(doc).map((f2) => {
     const { el, kind, basis } = f2;
     const classes = classesOf(el);
-    const identity = classes ? `.${classes}|${controlsOf(f2)}` : idOf(el) ? `#${idOf(el)}${kind === "carousel" ? "" : `|${controlsOf(f2)}`}` : "";
+    const identity2 = classes ? `.${classes}|${controlsOf(f2)}` : idOf(el) ? `#${idOf(el)}${kind === "carousel" ? "" : `|${controlsOf(f2)}`}` : "";
     const items = kind === "carousel" ? f2.items ?? itemsIn(el) : [];
     const pagers = kind === "carousel" ? f2.pagers ?? descendants(el).map(pagersIn).sort((a2, b) => b.length - a2.length)[0] ?? [] : [];
     const label = labelOf(el, doc);
     return {
       kind,
       // Nothing an author wrote names it: it is the component of this page, and of no other.
-      key: `${kind}|${el.tag}${identity || `@${address3}|${controlsOf(f2)}`}`,
+      key: `${kind}|${el.tag}${identity2 || `@${address3}|${controlsOf(f2)}`}`,
       locator: `${el.tag}${attr(el, "id") ? `#${attr(el, "id")}` : classes ? `.${classes.split(".")[0]}` : ""}`,
       ...label ? { label } : {},
       basis,
@@ -54916,22 +54987,22 @@ function readDocumentOrigin(pdfPath) {
     return void 0;
   }
 }
-function recordDocumentPages(file, url, pageIds) {
+function recordDocumentPages(file, url, pageIds2) {
   const prev = readDocumentOrigin(file);
-  const pages = [.../* @__PURE__ */ new Set([...prev?.pages ?? [], ...pageIds])].sort();
+  const pages = [.../* @__PURE__ */ new Set([...prev?.pages ?? [], ...pageIds2])].sort();
   writeFileSync4(file.replace(/\.pdf$/i, ".json"), `${JSON.stringify({ kind: SIDECAR_KIND, v: SIDECAR_VERSION, url: prev?.url ?? url, pages }, null, 2)}
 `);
 }
 function documentDigest(bytes) {
   return createHash3("sha256").update(bytes).digest("hex");
 }
-function storeDocument(root, url, bytes, pageIds) {
+function storeDocument(root, url, bytes, pageIds2) {
   const dir = join12(root, DOCUMENTS_DIR);
   const sha = documentDigest(bytes);
   const file = join12(dir, `${sha}.pdf`);
   mkdirSync4(dir, { recursive: true });
   writeFileSync4(file, bytes);
-  recordDocumentPages(file, url, pageIds);
+  recordDocumentPages(file, url, pageIds2);
   return file;
 }
 
@@ -57781,9 +57852,9 @@ function fixesOf(findings, lang) {
 }
 function fixLines(label, fixes) {
   if (!fixes.length) return [];
-  const short = fixes.length === 1 ? fixes : fixes.filter((f2) => f2.kind === "rule");
-  const rest = fixes.filter((f2) => !short.includes(f2));
-  return [`**${label}** : ${short.map((f2) => mdText(f2.text)).join(" ; ")}`.trimEnd(), ...rest.length ? ["", ...rest.map((f2) => `- ${mdText(f2.text)}`)] : []];
+  const short2 = fixes.length === 1 ? fixes : fixes.filter((f2) => f2.kind === "rule");
+  const rest = fixes.filter((f2) => !short2.includes(f2));
+  return [`**${label}** : ${short2.map((f2) => mdText(f2.text)).join(" ; ")}`.trimEnd(), ...rest.length ? ["", ...rest.map((f2) => `- ${mdText(f2.text)}`)] : []];
 }
 
 // src/verdict-rules.ts
@@ -59539,8 +59610,8 @@ function lociOf(audit, standard, only) {
   for (const e of entries) if (e.state !== INITIAL_STATE) claims.set(e.state, [...claims.get(e.state) ?? [], e]);
   const keyOf = (e) => {
     if (e.state === INITIAL_STATE) return `${e.page}:${INITIAL_STATE}`;
-    const same2 = claims.get(e.state);
-    const owner = same2.find((x2) => !x2.reasons.some((r2) => r2.code === "stale" && !r2.artefact)) ?? same2[0];
+    const same3 = claims.get(e.state);
+    const owner = same3.find((x2) => !x2.reasons.some((r2) => r2.code === "stale" && !r2.artefact)) ?? same3[0];
     return e === owner ? e.state : `${e.state}:${e.page}`;
   };
   const loci = entries.map((entry2) => {
@@ -60066,10 +60137,10 @@ function reasonsText(reasons, lang) {
     by.set(key2, [...by.get(key2) ?? [], r2]);
   }
   return [...by.values()].map(
-    (same2) => reasonText(
-      same2[0],
+    (same3) => reasonText(
+      same3[0],
       lang,
-      same2.map((r2) => r2.artefact).filter((x2) => x2 !== void 0)
+      same3.map((r2) => r2.artefact).filter((x2) => x2 !== void 0)
     )
   ).join(" ; ");
 }
@@ -60089,8 +60160,8 @@ function grouped(cells) {
       c.secondReading.status,
       statusOf(c)
     ]);
-    const same2 = groups.get(key2);
-    if (same2) same2.push(c);
+    const same3 = groups.get(key2);
+    if (same3) same3.push(c);
     else groups.set(key2, [c]);
   }
   return [...groups.values()];
@@ -62062,10 +62133,10 @@ function applyAdjudication(audit, adj, opts = {}) {
     const cites = (it.citations ?? []).map(readCitation).filter((c) => c !== null);
     const classOf = (c) => {
       const near2 = it.evidence.filter((e) => cites0([`${e.file}:${e.line}`, ...e.alsoAt ?? []], c, citationDrift));
-      const same2 = near2.filter((e) => !!c.selector && e.selector === c.selector || !!c.snippet && e.snippet === c.snippet);
-      return same2.length ? same2 : near2.length === 1 ? near2 : [];
+      const same3 = near2.filter((e) => !!c.selector && e.selector === c.selector || !!c.snippet && e.snippet === c.snippet);
+      return same3.length ? same3 : near2.length === 1 ? near2 : [];
     };
-    const alike2 = cites.flatMap(
+    const alike3 = cites.flatMap(
       (c) => classOf(c).flatMap((e) => [
         e,
         ...(e.alsoAt ?? []).map((a2) => ({ file: a2.slice(0, a2.lastIndexOf(":")), line: Number(a2.slice(a2.lastIndexOf(":") + 1)), selector: "", snippet: "" }))
@@ -62078,7 +62149,7 @@ function applyAdjudication(audit, adj, opts = {}) {
       const own = cites.filter((c) => here(c.file));
       const told2 = new Set(own.flatMap((c) => c.tests ?? [""]));
       const more = new Map(
-        alike2.filter((c) => here(c.file) && (c.tests ?? [""]).some((t3) => !told2.has(t3))).map((c) => [`${c.file}:${c.line}|${c.tests ?? ""}`, c])
+        alike3.filter((c) => here(c.file) && (c.tests ?? [""]).some((t3) => !told2.has(t3))).map((c) => [`${c.file}:${c.line}|${c.tests ?? ""}`, c])
       );
       const citations = [...own, ...more.values()];
       const ruling = { justification: it.justification ?? "", ...recordedSupport(it) };
@@ -62707,8 +62778,8 @@ function earlierOf(rec, outcome2) {
   };
 }
 function withEarlier(c, before) {
-  const same2 = before && before.status === c.status && before.justification === c.justification && JSON.stringify(before.findings) === JSON.stringify(c.findings);
-  const earlier = [...before?.earlier ?? [], ...before?.decidedBy && !same2 ? [earlierOf(before, "superseded")] : [], ...c.earlier ?? []];
+  const same3 = before && before.status === c.status && before.justification === c.justification && JSON.stringify(before.findings) === JSON.stringify(c.findings);
+  const earlier = [...before?.earlier ?? [], ...before?.decidedBy && !same3 ? [earlierOf(before, "superseded")] : [], ...c.earlier ?? []];
   return earlier.length ? { ...c, earlier } : c;
 }
 var isApart = (it) => Array.isArray(it.scope) && it.scope.length > 0 && it.scope.every((p2) => typeof p2 === "string");
@@ -63966,12 +64037,12 @@ function withProof(ruled, proven) {
     const tag = /^<[^>]*>/.exec(f2.snippet.trim())?.[0];
     return tag && `${f2.file}|${f2.element?.line ?? f2.line}|${tag}`;
   };
-  const alike2 = /* @__PURE__ */ new Map();
-  for (const f2 of proven) alike2.set(`${f2.ruleId}|${markup(f2)}`, (alike2.get(`${f2.ruleId}|${markup(f2)}`) ?? 0) + 1);
+  const alike3 = /* @__PURE__ */ new Map();
+  for (const f2 of proven) alike3.set(`${f2.ruleId}|${markup(f2)}`, (alike3.get(`${f2.ruleId}|${markup(f2)}`) ?? 0) + 1);
   const defects = ruled.filter((f2) => !f2.advisory);
   const charged = new Set(defects.map(anchor));
   const chargedMarkup = new Set(defects.flatMap((f2) => markup(f2) ?? []));
-  const isCharged = (f2) => charged.has(anchor(f2)) || alike2.get(`${f2.ruleId}|${markup(f2)}`) === 1 && chargedMarkup.has(markup(f2) ?? "");
+  const isCharged = (f2) => charged.has(anchor(f2)) || alike3.get(`${f2.ruleId}|${markup(f2)}`) === 1 && chargedMarkup.has(markup(f2) ?? "");
   const measure = new Map(proven.flatMap((f2) => f2.contrast && !f2.advisory ? [[anchor(f2), f2.contrast]] : []));
   const under = proven.filter((f2) => !f2.advisory && isCharged(f2));
   const proofsAt = /* @__PURE__ */ new Map();
@@ -64301,7 +64372,7 @@ function classifyPages(result, pages) {
   });
   const main2 = /* @__PURE__ */ new Map();
   const inSample = (p2) => p2.declared === true || sampleIds.has(p2.id);
-  const pageRank = (p2) => inSample(p2) ? 2 : pageIdFor(p2.url) === p2.id ? 1 : 0;
+  const pageRank = (p2) => inSample(p2) ? 2 : namesPage(p2.id, p2.url) ? 1 : 0;
   for (const p2 of classified) {
     const held = main2.get(p2.url);
     if (p2.kind === void 0 && (!held || pageRank(p2) > pageRank(held))) main2.set(p2.url, p2);
@@ -64950,7 +65021,8 @@ function inspect(root, id, owners) {
       else if (probed || hits) out.present.push(`probe:${sc}`);
     }
     if (probes.reflow?.width && probes.reflow.width > 320) why("mismatch", "probe:1.4.10", `measured at ${probes.reflow.width}px, not 320px`);
-    const acted = (Array.isArray(probes.contexts) ? probes.contexts : []).filter(isOperated);
+    const contexts = Array.isArray(probes.contexts) ? probes.contexts : [];
+    const acted = contexts.filter(isOperated);
     if (acted.length) out.present.push(ACTED);
     out.contexts = acted;
     out.tried = acted.map((o) => o.selector);
@@ -64959,7 +65031,7 @@ function inspect(root, id, owners) {
         acted.flatMap((o) => o.messages ?? []).filter((m3) => !m3.focused).flatMap((m3) => messageTests(m3).map((t3) => MESSAGE + t3))
       )
     );
-    const seen = formsOf(acted);
+    const seen = formsOf(contexts);
     out.present.push(...new Set(seen.flatMap(errorEvents)));
     out.failed = seen.filter((f2) => errorEvents(f2).length).map((f2) => f2.selector);
     for (const s2 of Array.isArray(probes.skipped) ? probes.skipped : []) why(CUT_SHORT.test(s2.why) ? "timeout" : "probe-skipped", `probe:${s2.sc}`, s2.why);
@@ -65642,7 +65714,7 @@ function pairCaptures(files, hash = (s2) => createHash7("sha1").update(s2).diges
     const url = meta2?.url ?? prov?.url;
     const address3 = url && addressOf(url, root);
     const declared2 = !!address3 && sampleOf(root).some((p2) => p2?.id === id && typeof p2.url === "string" && addressOf(p2.url, root) === address3);
-    snaps.push({ ...input, root, id, meta: meta2, declared: declared2, main: declared2 || !!address3 && pageIdFor(url) === id, ...address3 ? { address: address3 } : {} });
+    snaps.push({ ...input, root, id, meta: meta2, declared: declared2, main: declared2 || !!address3 && namesPage(id, url), ...address3 ? { address: address3 } : {} });
   }
   const out = { setAside: [], unproven: [] };
   const gone = /* @__PURE__ */ new Set();
@@ -65722,7 +65794,7 @@ function pairCaptures(files, hash = (s2) => createHash7("sha1").update(s2).diges
     const mains = rest.filter((k) => k.main);
     const single = !s2.address || origins.get(s2.address) === 1;
     const apart = mains.filter((k) => k.declared).length > 1;
-    const target = !single || apart || s2.page && pageIdFor(s2.address ?? "") !== s2.page ? void 0 : mains[0] ?? (rest.length === 1 ? rest[0] : void 0);
+    const target = !single || apart || s2.page && !namesPage(s2.page, s2.address ?? "") ? void 0 : mains[0] ?? (rest.length === 1 ? rest[0] : void 0);
     if (target) asideFor(target, "url");
     else {
       const others = saved.filter((k) => s2.address && k.address === s2.address);
@@ -65761,8 +65833,8 @@ function reportMergedCaptures(audit, files) {
   if (!twice.length) return;
   const scope = audit.scope.duplicates ?? { setAside: [], unproven: [] };
   const found = twice.map((d2) => ({ cause: "merged", files: [d2.file, d2.kept].sort(), ...d2.address ? { address: d2.address } : {} }));
-  const same2 = (a2, b) => a2.files.join("\0") === b.files.join("\0");
-  audit.scope.duplicates = { ...scope, unproven: [...scope.unproven.filter((u2) => !found.some((f2) => same2(u2, f2))), ...found] };
+  const same3 = (a2, b) => a2.files.join("\0") === b.files.join("\0");
+  audit.scope.duplicates = { ...scope, unproven: [...scope.unproven.filter((u2) => !found.some((f2) => same3(u2, f2))), ...found] };
 }
 var L11 = {
   fr: {
@@ -66101,9 +66173,9 @@ function recordExposure(acc, doc, page, unexplored2) {
   if (!doc.signals?.styles || doc.signals.capturedLoading?.length) return;
   const shown3 = acc.exposed.get(address3) ?? { visual: /* @__PURE__ */ new Set(), at: /* @__PURE__ */ new Set(), tab: /* @__PURE__ */ new Set() };
   acc.exposed.set(address3, shown3);
-  for (const [el, identity] of identities) {
+  for (const [el, identity2] of identities) {
     const is = exposureOf(el, doc);
-    for (const p2 of ["visual", "at", "tab"]) if (is[p2] === "yes") shown3[p2].add(identity);
+    for (const p2 of ["visual", "at", "tab"]) if (is[p2] === "yes") shown3[p2].add(identity2);
   }
 }
 var showsLater = (el) => el.tag === "dialog" || /^((alert)?dialog|tabpanel)$/.test((attr(el, "role") ?? "").trim()) || /^(slide|diapo)/i.test((attr(el, "aria-roledescription") ?? "").trim());
@@ -68474,20 +68546,20 @@ function proposalOf(audit, record, cells, criterion, occurrences, places2, root)
   const row3 = record.criteria.find((c) => c.id === criterion);
   const ruling = isCore(record.standard) ? audit.criteria.find((c) => c.id === criterion) : audit.packAdjudication?.standard === record.standard ? audit.packAdjudication.criteria.find((c) => c.id === criterion) : void 0;
   const published2 = { status: row3.verdict.status, ...row3.verdict.by ? { by: row3.verdict.by } : {} };
-  const same2 = (a2, b) => a2.status === b.status && a2.by === b.by;
+  const same3 = (a2, b) => a2.status === b.status && a2.by === b.by;
   const at = {};
   const proposed2 = {};
   for (const c of cells) {
     const place2 = placeIdOf(c.id);
     if (!places2.has(place2)) continue;
     const here = { status: c.verdict.status, ...c.verdict.by ? { by: c.verdict.by } : {} };
-    if (!same2(here, published2)) at[place2] = here;
-    if (!same2(c.firstVerdict, here)) proposed2[place2] = c.firstVerdict;
+    if (!same3(here, published2)) at[place2] = here;
+    if (!same3(c.firstVerdict, here)) proposed2[place2] = c.firstVerdict;
   }
   const reason = ruling?.reason;
   return {
     ...published2,
-    ...same2(row3.firstVerdict, published2) ? {} : { proposed: row3.firstVerdict },
+    ...same3(row3.firstVerdict, published2) ? {} : { proposed: row3.firstVerdict },
     ...row3.verdict.justification ? { justification: row3.verdict.justification } : {},
     ...reason ? { reason } : {},
     ...ruling?.citations?.length ? { citations: ruling.citations.map((c) => ({ ...c, file: identityFile(c.file, root) })) } : {},
@@ -69534,8 +69606,8 @@ function readDecision(e, given, ctx) {
   const occurrences = new Map(row3.occurrences.map((f2) => [readingFindingId(f2, ctx.cwd ?? "."), f2]));
   const standing = () => [...occurrences].filter(([id, f2]) => !isEngines2(f2) && !contested.has(id)).map(([, f2]) => asAgentFinding(f2, e.criterion));
   const was = ctx.audit.packAdjudication?.standard === ctx.standard ? ctx.audit.packAdjudication.criteria.find((c) => c.id === e.criterion) : void 0;
-  const before = (pageIds) => Object.fromEntries(
-    Object.entries(was?.pages ?? {}).filter(([id]) => !pageIds || pageIds(id)).map(([id, p2]) => {
+  const before = (pageIds2) => Object.fromEntries(
+    Object.entries(was?.pages ?? {}).filter(([id]) => !pageIds2 || pageIds2(id)).map(([id, p2]) => {
       const { status: v2, findings: fs, ...rest } = p2;
       return [id, { justification: "", ...rest, verdict: v2, ...fs ? { findings: fs.map((f2) => asAgentFinding(f2, e.criterion)) } : {} }];
     })
@@ -73975,18 +74047,137 @@ function renderScopeFor(capturesDir) {
 
 // src/render-snapshot.ts
 import { createServer } from "http";
-import { existsSync as existsSync30, mkdirSync as mkdirSync14, readdirSync as readdirSync6, readFileSync as readFileSync20, realpathSync as realpathSync6, rmSync as rmSync3, statSync as statSync10, writeFileSync as writeFileSync13 } from "fs";
+import { existsSync as existsSync31, mkdirSync as mkdirSync14, readdirSync as readdirSync6, readFileSync as readFileSync21, realpathSync as realpathSync6, rmSync as rmSync3, statSync as statSync10, writeFileSync as writeFileSync13 } from "fs";
 import { createRequire as createRequire5 } from "module";
-import { dirname as dirname17, extname as extname3, isAbsolute as isAbsolute7, join as join29, relative as relative13, resolve as resolve17, sep as sep4 } from "path";
+import { dirname as dirname17, extname as extname3, isAbsolute as isAbsolute7, join as join30, relative as relative14, resolve as resolve18, sep as sep4 } from "path";
 
 // src/scan-local.ts
-import { existsSync as existsSync29, readdirSync as readdirSync5, realpathSync as realpathSync5, statSync as statSync9 } from "fs";
+import { existsSync as existsSync30, readdirSync as readdirSync5, realpathSync as realpathSync5, statSync as statSync9 } from "fs";
 import { createRequire as createRequire4 } from "module";
-import { dirname as dirname16, join as join28, resolve as resolve16 } from "path";
+import { dirname as dirname16, join as join29, resolve as resolve17 } from "path";
 
 // src/scan.ts
+import { existsSync as existsSync29, readFileSync as readFileSync20 } from "fs";
+import { fileURLToPath as fileURLToPath5 } from "url";
+
+// src/page-ids.ts
+import { createHash as createHash14 } from "crypto";
 import { existsSync as existsSync28, readFileSync as readFileSync19 } from "fs";
+import { join as join28, relative as relative13, resolve as resolve16 } from "path";
 import { fileURLToPath as fileURLToPath4 } from "url";
+var HTTP2 = /^https?:\/\//i;
+var LOOPBACK2 = /^(?:localhost|127(?:\.\d+){3}|\[::1\])$/i;
+var short = (s2) => createHash14("sha256").update(s2).digest("hex").slice(0, 8);
+function addressOf2(url, root) {
+  if (HTTP2.test(url)) {
+    try {
+      const u2 = new URL(url);
+      const hash = /^#!?\//.test(u2.hash) ? u2.hash : "";
+      return { route: u2.pathname.replace(/\/+$/, "") + u2.search + hash, site: u2.host.replace(/^www\./, ""), local: LOOPBACK2.test(u2.hostname) };
+    } catch {
+      return { route: url, site: "", local: false };
+    }
+  }
+  let file = url;
+  try {
+    if (url.startsWith("file:")) file = fileURLToPath4(url);
+  } catch {
+  }
+  return { route: relative13(root, resolve16(root, file)).split("\\").join("/"), site: "file", local: false };
+}
+function alike2(a2, b, root) {
+  if (a2.site === "file" && b.site === "file") {
+    const [ours2, theirs] = [a2.route, b.route];
+    return !ours2.startsWith("../") && theirs.endsWith(`/${ours2}`) && !existsSync28(resolve16(root, theirs));
+  }
+  return a2.local && b.local && a2.route === b.route;
+}
+var same2 = (a2, b) => a2.route === b.route && a2.site === b.site;
+function identity(url, requested) {
+  if (!requested || !HTTP2.test(requested) || !HTTP2.test(url)) return url;
+  const path = (u2) => u2.replace(/[?#].*$/, "").replace(/\/+$/, "");
+  return path(url) === path(requested) ? requested : url;
+}
+function requestedPage(url, requested) {
+  const asked2 = identity(url, requested);
+  return asked2 !== url && !same2(addressOf2(asked2, "."), addressOf2(url, ".")) ? asked2 : void 0;
+}
+function pageIds(root) {
+  const base = root ?? ".";
+  const here = resolve16(base);
+  const claims = /* @__PURE__ */ new Map();
+  const sample = /* @__PURE__ */ new Map();
+  if (root !== void 0)
+    try {
+      for (const p2 of loadConfig(base)?.sample?.pages ?? [])
+        if (typeof p2?.id === "string" && typeof p2.url === "string") sample.set(p2.id, addressOf2(p2.url, here));
+    } catch {
+    }
+  const stored = (id) => {
+    if (root === void 0) return void 0;
+    try {
+      return validateSnapshotMeta(JSON.parse(readFileSync19(join28(snapshotDir(root, id), "meta.json"), "utf8"))).meta;
+    } catch {
+      return void 0;
+    }
+  };
+  const say2 = (id, taken, what) => {
+    if (id !== taken) console.error(`ultra11y: ${what} is recorded as "${id}": "${taken}" is the name of another page.`);
+  };
+  const ids2 = {
+    of(url, requested) {
+      const mine = addressOf2(identity(url, requested), here);
+      const plain7 = pageIdFor(url);
+      const site = mine.local ? "" : mine.site;
+      const names = [.../* @__PURE__ */ new Set([plain7, `${plain7}-${short(site + mine.route)}`, `${plain7}-${short(`${mine.site} ${mine.route}`)}`])];
+      const standing = (id2) => {
+        const claim = claims.get(id2);
+        if (claim !== void 0) return typeof claim !== "string" && same2(claim, mine) ? 3 : 0;
+        const declared2 = sample.get(id2);
+        if (declared2 && !same2(declared2, mine) && !alike2(mine, declared2, here)) return 0;
+        const meta2 = stored(id2);
+        if (!meta2) return 1;
+        if (meta2.journey) return 0;
+        const theirs = addressOf2(meta2.requested ?? meta2.url, here);
+        return same2(theirs, mine) ? 3 : alike2(mine, theirs, here) ? 2 : 0;
+      };
+      const ranked = names.map((id2) => ({ id: id2, at: standing(id2) }));
+      const id = ([3, 2, 1].map((n) => ranked.find((r2) => r2.at === n)).find(Boolean) ?? ranked.at(-1)).id;
+      claims.set(id, mine);
+      return id;
+    },
+    record(url, requested) {
+      const id = ids2.of(url, requested);
+      const was = stored(id);
+      const mine = addressOf2(identity(url, requested), here);
+      if (was && mine.local && addressOf2(was.requested ?? was.url, here).site !== mine.site)
+        console.error(`ultra11y: the capture "${id}" of ${was.url} is replaced by the one of ${url}: same route, another local address.`);
+      say2(id, pageIdFor(url), url);
+      return id;
+    },
+    named(id, url) {
+      const mine = addressOf2(url, here);
+      const was = stored(id);
+      const theirs = was && !was.journey && addressOf2(was.requested ?? was.url, here);
+      if (was && (!theirs || !same2(theirs, mine) && !alike2(mine, theirs, here)))
+        console.error(`ultra11y: the capture "${id}" of ${was.url} is replaced by the one of ${url}, declared under that name.`);
+      claims.set(id, mine);
+      return id;
+    },
+    state(id, journey, step) {
+      const key2 = `${journey}#${step}`;
+      const was = stored(id);
+      const free = (!claims.has(id) || claims.get(id) === key2) && !sample.has(id) && (!was || was.journey?.name === journey);
+      const own = free ? id : `${id}-${short(key2)}`;
+      claims.set(own, key2);
+      say2(own, id, `journey ${journey}, step ${step}`);
+      return own;
+    }
+  };
+  return ids2;
+}
+
+// src/scan.ts
 var portableFindingId = (finding) => {
   const posix6 = finding.file.replace(/\\/g, "/");
   const marker = `${PAGES_DIR}/`;
@@ -74038,13 +74229,16 @@ function writeRunnerSnapshot(root, out, target, page, extra = {}) {
   const collected = out.snapshot;
   if (!collected?.dom) return void 0;
   const url = page?.url ?? hostPageOf(collected.url ?? out.url, target);
-  const id = page?.id ?? pageIdFor(url);
+  const ids2 = extra.ids ?? pageIds(root);
+  const requested = page ? void 0 : requestedPage(url, target);
+  const id = !page ? ids2.record(url, requested) : extra.journey ? page.id : ids2.named(page.id, url);
   const name = page?.name?.trim() || collected.title?.trim() || nameFromUrl(url);
   const meta2 = {
     v: SNAPSHOT_VERSION,
     id,
     name,
     url,
+    ...requested ? { requested } : {},
     runner: extra.runner ?? "scan",
     ...extra.journey ? { journey: extra.journey } : {},
     ...collected.viewport ? { viewport: collected.viewport } : {},
@@ -74143,7 +74337,7 @@ function hostPageOf(url, target) {
   if (!url) return target;
   if (url.startsWith("file://")) {
     try {
-      return fileURLToPath4(url);
+      return fileURLToPath5(url);
     } catch {
       return target;
     }
@@ -74255,10 +74449,10 @@ function tagSampleFindings(findings, page) {
 var sevRank = { bloquant: 3, majeur: 2, mineur: 1 };
 function resolveHostAnchor(file, snippet2) {
   const s2 = snippet2?.trim();
-  if (!s2 || !existsSync28(file)) return null;
+  if (!s2 || !existsSync29(file)) return null;
   let source;
   try {
-    source = readFileSync19(file, "utf8");
+    source = readFileSync20(file, "utf8");
   } catch {
     return null;
   }
@@ -74334,7 +74528,7 @@ function mergeDynamic(audit, dynamic, lang = "en") {
   const byId2 = new Map(merged.criteria.map((c) => [c.id, c]));
   const hosts = /* @__PURE__ */ new Map();
   const hostDoc = (file) => {
-    if (!hosts.has(file)) hosts.set(file, /\.x?html?$/i.test(file) && existsSync28(file) ? parseSource(readFileSync19(file, "utf8"), file) : void 0);
+    if (!hosts.has(file)) hosts.set(file, /\.x?html?$/i.test(file) && existsSync29(file) ? parseSource(readFileSync20(file, "utf8"), file) : void 0);
     return hosts.get(file);
   };
   for (const df of dynamic.findings) {
@@ -74357,6 +74551,7 @@ function mergeDynamic(audit, dynamic, lang = "en") {
       ruleId,
       criteriaId: df.criteriaId,
       file,
+      ...df.pageId ? { page: df.pageId } : {},
       line: anchor?.line ?? 0,
       col: anchor?.col ?? 0,
       selectorHint: df.selector,
@@ -74421,8 +74616,8 @@ function mergeSnapshotAudit(base, snap) {
   const knownInputs = new Set(base.scope.inputs.map(inputIdentity));
   const snapshotRootCovered = knownInputs.has(PAGES_DIR);
   const addedInputs = snap.scope.inputs.filter((input) => {
-    const identity = inputIdentity(input);
-    return !knownInputs.has(identity) && !(snapshotRootCovered && identity.startsWith(`${PAGES_DIR}/`));
+    const identity2 = inputIdentity(input);
+    return !knownInputs.has(identity2) && !(snapshotRootCovered && identity2.startsWith(`${PAGES_DIR}/`));
   });
   merged.scope.inputs = [...base.scope.inputs, ...addedInputs];
   if (addedInputs.length === snap.scope.inputs.length) merged.scope.files = base.scope.files + snap.scope.files;
@@ -74583,7 +74778,9 @@ var LEAVING_HOOK = `(() => {
     if (!${HOLD_FLAG}) return;
     navigator.sendBeacon = () => true;
     const send = window.fetch;
-    window.fetch = (what, how) => /^(?:GET|HEAD|OPTIONS)$/i.test((how && how.method) || (what && what.method) || 'GET') ? send(what, how) : new Promise(() => {});
+    const reads = /^(?:GET|HEAD|OPTIONS)$/i;
+    const acts = (what, how) => new Headers((how && how.headers) || (what && what.headers) || {}).get('x-http-method-override') || 'GET';
+    window.fetch = (what, how) => reads.test((how && how.method) || (what && what.method) || 'GET') && reads.test(acts(what, how)) ? send(what, how) : new Promise(() => {});
   }, true);
 })()`;
 var address2 = (url) => url.split("#")[0];
@@ -74595,13 +74792,18 @@ var bodyOf = (r2) => {
     return "";
   }
 };
-var methodOf = (r2) => {
+var READS = /^(?:GET|HEAD|OPTIONS)$/;
+var methodsOf = (r2) => {
   const asked2 = r2.headers()["x-http-method-override"];
   const sent = String(r2.method()).toUpperCase();
   const field = sent === "POST" ? TUNNELLED.exec(bodyOf(r2)) : null;
-  return (asked2 ?? field?.[1] ?? field?.[2] ?? sent).toUpperCase();
+  return [sent, asked2, field?.[1] ?? field?.[2]].filter((m3) => m3 !== void 0).map((m3) => m3.trim().toUpperCase());
 };
-var isWrite = (r2) => !/^(?:GET|HEAD|OPTIONS)$/.test(methodOf(r2));
+var isWrite = (r2) => methodsOf(r2).some((m3) => !READS.test(m3));
+var isPost = (r2) => {
+  const [sent, ...asked2] = methodsOf(r2);
+  return sent === "POST" && asked2.every((m3) => m3 === "POST" || READS.test(m3));
+};
 function readsGraphql(body) {
   if (!body || !/^\s*[[{]/.test(body)) return false;
   try {
@@ -74613,7 +74815,7 @@ function readsGraphql(body) {
   }
 }
 function readsThroughGraphql(r2) {
-  if (methodOf(r2) !== "POST") return false;
+  if (!isPost(r2)) return false;
   const { "content-type": type = "", accept = "" } = r2.headers();
   const raw = /^application\/graphql\s*(?:;|$)/i.test(type);
   const declared2 = raw || /application\/graphql(?:-response)?\+json/i.test(`${type} ${accept}`);
@@ -74629,7 +74831,7 @@ var SEARCHES = /\/(?:_?m?search|multi[-_]?search|recherche[rz]?|suggest(?:ions?)
 var KEEPS = /sav(?:e|ed|ing)\b|favou?rit|alert|histor|subscri|enregistr|abonne/i;
 var CONSENTS2 = /consent|consensu|cookie|privacy|gdpr|rgpd|\btcf|didomi|axept|complianz/i;
 function serves(r2, purpose, navigates, here) {
-  if (methodOf(r2) !== "POST") return false;
+  if (!isPost(r2)) return false;
   const to = r2.url();
   const { form } = purpose;
   if (form && (navigates || form.stated) && address2(to) === address2(form.to)) return true;
@@ -74833,7 +75035,7 @@ function axeInfo(outs, axe) {
 var PW_SPEC = "@playwright/test";
 var AXE_SPEC = "@axe-core/playwright";
 function resolveAnchors(cwd) {
-  return [resolve16(cwd, "package.json"), import.meta.url];
+  return [resolve17(cwd, "package.json"), import.meta.url];
 }
 function requireRuntime(cwd, spec) {
   let last;
@@ -74883,9 +75085,9 @@ function localTierStatus(cwd, choice = {}) {
   try {
     const pw = requireRuntime(cwd, PW_SPEC);
     const bin = pw.chromium?.executablePath?.();
-    if (typeof bin === "string" && bin.length > 0 && !existsSync29(bin)) {
+    if (typeof bin === "string" && bin.length > 0 && !existsSync30(bin)) {
       const pw2 = resolvedPlaywright(cwd);
-      const cliJs = pw2 ? join28(dirname16(pw2.path), "cli.js") : void 0;
+      const cliJs = pw2 ? join29(dirname16(pw2.path), "cli.js") : void 0;
       return {
         ok: false,
         reason: `no browser binary at ${bin} for ${PW_SPEC}${pw2?.version ? `@${pw2.version}` : ""}${pw2 ? ` (${pw2.path})` : ""} \u2014 run \`${cliJs ? `node ${cliJs}` : "npx playwright"} install chromium\`, or install Google Chrome (\`scan\` falls back on it)`
@@ -74929,8 +75131,8 @@ function unreadableNodeModules(cwd, err) {
   const code2 = err?.code;
   const path = err?.path;
   if (typeof code2 === "string" && DENIED.has(code2) && typeof path === "string") return { path, code: code2 };
-  for (let dir = resolve16(cwd); ; ) {
-    const nm = join28(dir, "node_modules");
+  for (let dir = resolve17(cwd); ; ) {
+    const nm = join29(dir, "node_modules");
     try {
       readdirSync5(nm);
     } catch (e) {
@@ -74962,7 +75164,7 @@ var realDir = (dir) => {
   try {
     return realpathSync5(dir);
   } catch {
-    return resolve16(dir);
+    return resolve17(dir);
   }
 };
 var MISSING_BROWSER = /Executable doesn'?t exist|playwright install|browserType\.launch/i;
@@ -74998,8 +75200,8 @@ async function launchChromium(chromium, cwd = ".", warn = (m3) => console.error(
   const msg = first instanceof Error ? first.message : String(first);
   const pw = resolvedPlaywright(cwd);
   const which = pw ? `${PW_SPEC}${pw.version ? `@${pw.version}` : ""} resolved at ${pw.path}` : `${PW_SPEC} (resolution path unknown)`;
-  const own = pw ? !pw.path.startsWith(realDir(cwd)) && !pw.path.startsWith(resolve16(cwd)) : false;
-  const cliJs = pw ? join28(dirname16(pw.path), "cli.js") : "node_modules/@playwright/test/cli.js";
+  const own = pw ? !pw.path.startsWith(realDir(cwd)) && !pw.path.startsWith(resolve17(cwd)) : false;
+  const cliJs = pw ? join29(dirname16(pw.path), "cli.js") : "node_modules/@playwright/test/cli.js";
   throw new Error(
     `Could not launch Chromium: the browser for ${which} is not installed, and no installed Google Chrome was found either. Install the browser for THAT Playwright \u2014 \`node ${cliJs} install chromium\`${own ? " (this is ultra11y's own Playwright, not the audited project's)" : ""} \u2014 or install Google Chrome. (${msg.split("\n")[0]})`
   );
@@ -75181,7 +75383,7 @@ async function runOnPage(browser, axe, target, isFile, opts) {
   };
   const saidBy = (e) => String(e?.message ?? e).slice(0, 160);
   try {
-    const url = isFile ? "file://" + resolve16(target) : target;
+    const url = isFile ? "file://" + resolve17(target) : target;
     const response = await page.goto(url, { waitUntil: "load", timeout: 45e3 });
     await page.waitForLoadState("networkidle", { timeout: 8e3 }).catch(() => {
     });
@@ -75401,7 +75603,7 @@ async function runOnPage(browser, axe, target, isFile, opts) {
 }
 async function runScanLocal(opts) {
   const isUrl = /^https?:\/\//i.test(opts.target);
-  if (!isUrl && !existsSync29(opts.target)) {
+  if (!isUrl && !existsSync30(opts.target)) {
     throw new Error(`File not found: ${opts.target}. Pass an http(s):// URL or an existing HTML file.`);
   }
   const isFile = !isUrl && statSync9(opts.target).isFile();
@@ -75418,8 +75620,10 @@ async function runScanLocal(opts) {
       snapshot: Boolean(opts.snapshotRoot)
     });
     const id = opts.snapshotRoot ? writeRunnerSnapshot(opts.snapshotRoot, out, opts.target) : void 0;
+    const result = toDynamicResult(out, opts.target, lang, LOCAL_ENGINE);
     return {
-      ...toDynamicResult(out, opts.target, lang, LOCAL_ENGINE),
+      ...result,
+      findings: underPage(result.findings, id, opts.target),
       testedScs: measuredScs([out], interact),
       scanned: [opts.target],
       ...id ? { snapshots: [id] } : {}
@@ -75438,6 +75642,7 @@ async function runScanManyLocal(urls, opts) {
   const outs = [];
   const redirected = [];
   const scanned = [];
+  const ids2 = pageIds(opts.snapshotRoot);
   try {
     for (const url of urls) {
       let out;
@@ -75451,7 +75656,7 @@ async function runScanManyLocal(urls, opts) {
         });
       } catch (e) {
         redirected.push({
-          id: slugifyPageId(url),
+          id: pageIdFor(url),
           name: url,
           requested: url,
           landed: url,
@@ -75462,7 +75667,7 @@ async function runScanManyLocal(urls, opts) {
       }
       if (out.httpStatus !== void 0 && out.httpStatus >= 400) {
         redirected.push({
-          id: slugifyPageId(url),
+          id: pageIdFor(url),
           name: url,
           requested: url,
           landed: out.landedUrl ?? out.url,
@@ -75471,12 +75676,14 @@ async function runScanManyLocal(urls, opts) {
         });
         continue;
       }
-      findings.push(...toDynamicResult(out, url, lang, LOCAL_ENGINE).findings);
+      const id = opts.snapshotRoot ? writeRunnerSnapshot(opts.snapshotRoot, out, url, void 0, { ids: ids2 }) : void 0;
+      if (!opts.snapshotRoot) ids2.of(url);
+      findings.push(...underPage(toDynamicResult(out, url, lang, LOCAL_ENGINE).findings, id, url));
       outs.push(out);
       scanned.push(url);
-      const id = opts.snapshotRoot ? writeRunnerSnapshot(opts.snapshotRoot, out, url) : void 0;
-      if (id) snapshots.push(id);
+      if (id && !snapshots.includes(id)) snapshots.push(id);
     }
+    for (const r2 of redirected) r2.id = ids2.of(r2.requested);
   } finally {
     await browser.close();
   }
@@ -75493,7 +75700,10 @@ async function runScanManyLocal(urls, opts) {
     ...redirected.length ? { redirected } : {}
   };
 }
-function addressOf2(url) {
+function underPage(findings, id, url) {
+  return id === void 0 || id === pageIdFor(url) ? findings : findings.map((f2) => ({ ...f2, pageId: id }));
+}
+function addressOf3(url) {
   try {
     const u2 = new URL(url);
     return u2.origin + u2.pathname;
@@ -75536,7 +75746,7 @@ async function runSampleScanLocal(pages, opts) {
         });
         continue;
       }
-      const requestedUrl = isFile ? "file://" + resolve16(page.url) : page.url;
+      const requestedUrl = isFile ? "file://" + resolve17(page.url) : page.url;
       const landedUrl = out.landedUrl ?? out.url;
       if (!landedOnRequestedPage(requestedUrl, landedUrl)) {
         redirected.push({ id: page.id, name: page.name, requested: page.url, landed: landedUrl, reason: "redirect" });
@@ -75548,7 +75758,7 @@ async function runSampleScanLocal(pages, opts) {
       }
       findings.push(...tagSampleFindings(toDynamicResult(out, page.url, lang, LOCAL_ENGINE).findings, page));
       outs.push(out);
-      const followed = !isFile && /^https?:\/\//i.test(landedUrl) && addressOf2(landedUrl) !== addressOf2(page.url);
+      const followed = !isFile && /^https?:\/\//i.test(landedUrl) && addressOf3(landedUrl) !== addressOf3(page.url);
       const recordedPage = followed ? { ...page, url: landedUrl } : page;
       if (followed) redirectsFollowed.push({ id: page.id, requested: page.url, landed: landedUrl });
       scannedUrls.push(recordedPage.url);
@@ -75661,8 +75871,8 @@ function firstExisting(root, stems) {
   const out = [];
   for (const stem2 of stems)
     for (const e of CODE_EXT) {
-      const f2 = join29(root, `${stem2}${e}`);
-      if (existsSync30(f2)) {
+      const f2 = join30(root, `${stem2}${e}`);
+      if (existsSync31(f2)) {
         out.push(f2);
         break;
       }
@@ -75673,8 +75883,8 @@ function styleEntries(root) {
   const stems = ["app/layout", "src/app/layout", "pages/_app", "src/pages/_app", "src/main", "src/index", "app/root", "src/app"];
   const entries = firstExisting(root, stems);
   for (const base of ["app", "src/app"]) {
-    const dir = join29(root, base);
-    if (!existsSync30(dir)) continue;
+    const dir = join30(root, base);
+    if (!existsSync31(dir)) continue;
     let names = [];
     try {
       names = readdirSync6(dir);
@@ -75687,8 +75897,8 @@ function styleEntries(root) {
 }
 function resolveStyle(root, from, spec) {
   if (spec.startsWith(".") || isAbsolute7(spec)) {
-    const f2 = resolve17(dirname17(from), spec);
-    return existsSync30(f2) ? f2 : void 0;
+    const f2 = resolve18(dirname17(from), spec);
+    return existsSync31(f2) ? f2 : void 0;
   }
   const aliases = aliasesOf(root);
   for (const p2 of aliases.paths) {
@@ -75704,11 +75914,11 @@ function resolveStyle(root, from, spec) {
         for (const t3 of p2.targets) candidates2.push(t3.replace("*", mid));
       }
     }
-    for (const c of candidates2) if (existsSync30(c)) return c;
+    for (const c of candidates2) if (existsSync31(c)) return c;
   }
   if (aliases.baseUrl) {
-    const f2 = join29(aliases.baseUrl, spec);
-    if (existsSync30(f2)) return f2;
+    const f2 = join30(aliases.baseUrl, spec);
+    if (existsSync31(f2)) return f2;
   }
   try {
     return createRequire5(from).resolve(spec);
@@ -75726,7 +75936,7 @@ function cssFilesUnder(dir, depth = 4) {
       return;
     }
     for (const name of names) {
-      const f2 = join29(d2, name);
+      const f2 = join30(d2, name);
       let st;
       try {
         st = statSync10(f2);
@@ -75742,10 +75952,10 @@ function cssFilesUnder(dir, depth = 4) {
   return out;
 }
 function findProjectStyles(root) {
-  const abs = resolve17(root);
+  const abs = resolve18(root);
   const realRoot = real(abs);
   const label = (f2) => {
-    const rel = relative13(realRoot, real(f2));
+    const rel = relative14(realRoot, real(f2));
     return toPosix2(rel.startsWith("..") || isAbsolute7(rel) ? f2 : rel);
   };
   const files = [];
@@ -75763,7 +75973,7 @@ function findProjectStyles(root) {
   for (const entry2 of entries) {
     let src;
     try {
-      src = readFileSync20(entry2, "utf8");
+      src = readFileSync21(entry2, "utf8");
     } catch {
       continue;
     }
@@ -75782,7 +75992,7 @@ function findProjectStyles(root) {
       }
       let css;
       try {
-        css = readFileSync20(f2, "utf8");
+        css = readFileSync21(f2, "utf8");
       } catch {
         skipped.push({ file: label(f2), reason: "unreadable" });
         continue;
@@ -75796,11 +76006,11 @@ function findProjectStyles(root) {
     }
   }
   const documents = [...entries, ...firstExisting(abs, ["pages/_document", "src/pages/_document"])];
-  if (existsSync30(join29(abs, "index.html"))) documents.push(join29(abs, "index.html"));
+  if (existsSync31(join30(abs, "index.html"))) documents.push(join30(abs, "index.html"));
   for (const doc of documents) {
     let src;
     try {
-      src = readFileSync20(doc, "utf8");
+      src = readFileSync21(doc, "utf8");
     } catch {
       continue;
     }
@@ -75808,7 +76018,7 @@ function findProjectStyles(root) {
       const href = HREF.exec(tag)?.[1];
       if (!href || /^[a-z][a-z0-9+.-]*:|^\/\//i.test(href) || !/\.css(\?|$)/i.test(href)) continue;
       const clean = href.replace(/\?.*$/, "");
-      const f2 = clean.startsWith("/") ? [join29(abs, "public", clean), join29(abs, clean)].find((x2) => existsSync30(x2)) : [resolve17(dirname17(doc), clean), join29(abs, "public", clean)].find((x2) => existsSync30(x2));
+      const f2 = clean.startsWith("/") ? [join30(abs, "public", clean), join30(abs, clean)].find((x2) => existsSync31(x2)) : [resolve18(dirname17(doc), clean), join30(abs, "public", clean)].find((x2) => existsSync31(x2));
       if (f2) add2(f2, "link");
       else skipped.push({ file: href, reason: "unresolved" });
     }
@@ -75816,7 +76026,7 @@ function findProjectStyles(root) {
   let built = false;
   if (needsBuild)
     for (const d2 of BUILD_DIRS) {
-      const found = cssFilesUnder(join29(abs, d2));
+      const found = cssFilesUnder(join30(abs, d2));
       for (const f2 of found) add2(f2, "build");
       if (found.length) {
         built = true;
@@ -75848,13 +76058,13 @@ var real = (p2) => {
   try {
     return realpathSync6(p2);
   } catch {
-    return resolve17(p2);
+    return resolve18(p2);
   }
 };
 function packageRoot(file) {
   let dir = dirname17(file);
   for (; ; ) {
-    if (existsSync30(join29(dir, "package.json"))) return dir;
+    if (existsSync31(join30(dir, "package.json"))) return dir;
     const up = dirname17(dir);
     if (up === dir) return dirname17(file);
     dir = up;
@@ -75871,7 +76081,7 @@ function snapshotDocument(capture2, stylesheets, title) {
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${escAttr(title)}</title>${links}</head><body>${body}</body></html>`;
 }
 async function serve(root, docs, allowed) {
-  const pub = join29(root, "public");
+  const pub = join30(root, "public");
   const roots = [...new Set(allowed.map(real))];
   const inside = (f2) => roots.some((r2) => f2 === r2 || f2.startsWith(r2.endsWith(sep4) ? r2 : `${r2}${sep4}`));
   const sendFile = (res, f2) => {
@@ -75881,7 +76091,7 @@ async function serve(root, docs, allowed) {
       return;
     }
     try {
-      const body = readFileSync20(f2);
+      const body = readFileSync21(f2);
       res.writeHead(200, { "content-type": type }).end(body);
     } catch {
       res.writeHead(404).end();
@@ -75909,8 +76119,8 @@ async function serve(root, docs, allowed) {
       else sendFile(res, f3);
       return;
     }
-    const f2 = real(join29(pub, path));
-    if (!existsSync30(pub) || !f2.startsWith(real(pub) + sep4)) res.writeHead(404).end();
+    const f2 = real(join30(pub, path));
+    if (!existsSync31(pub) || !f2.startsWith(real(pub) + sep4)) res.writeHead(404).end();
     else sendFile(res, f2);
   };
   const server = createServer(handler);
@@ -75922,7 +76132,7 @@ async function serve(root, docs, allowed) {
     close: () => new Promise((ok) => server.close(() => ok()))
   };
 }
-var fsHref = (abs) => `/__u11y/fs/${toPosix2(resolve17(abs)).replace(/^\//, "").split("/").map(encodeURIComponent).join("/")}`;
+var fsHref = (abs) => `/__u11y/fs/${toPosix2(resolve18(abs)).replace(/^\//, "").split("/").map(encodeURIComponent).join("/")}`;
 var CONTENT_BOX = `(() => {
   const b = document.body;
   if (!b) return null;
@@ -75940,17 +76150,17 @@ var CONTENT_BOX = `(() => {
 })()`;
 var FONTS_READY = `(document.fonts && document.fonts.ready ? document.fonts.ready.then(() => true) : true)`;
 function writeIndex(root, index, keep) {
-  const dir = join29(root, RENDER_SNAPSHOTS_DIR);
+  const dir = join30(root, RENDER_SNAPSHOTS_DIR);
   mkdirSync14(dir, { recursive: true });
   try {
-    for (const name of readdirSync6(dir)) if (name.endsWith(".png") && !keep.has(name.slice(0, -4))) rmSync3(join29(dir, name), { force: true });
+    for (const name of readdirSync6(dir)) if (name.endsWith(".png") && !keep.has(name.slice(0, -4))) rmSync3(join30(dir, name), { force: true });
   } catch {
   }
-  writeFileSync13(join29(root, RENDER_SNAPSHOT_INDEX), `${JSON.stringify(index, null, 2)}
+  writeFileSync13(join30(root, RENDER_SNAPSHOT_INDEX), `${JSON.stringify(index, null, 2)}
 `);
 }
 async function snapshotRenderCaptures(opts) {
-  const root = resolve17(opts.root);
+  const root = resolve18(opts.root);
   const warn = opts.warn ?? ((m3) => console.error(m3));
   const { styles, paths } = findProjectStyles(root);
   const rendered = opts.manifest.units.filter((u2) => u2.status === "rendered" && u2.capture);
@@ -75983,12 +76193,12 @@ async function snapshotRenderCaptures(opts) {
   const links = paths.map(fsHref);
   for (const u2 of rendered) {
     try {
-      docs.set(u2.id, snapshotDocument(readFileSync20(join29(root, u2.capture), "utf8"), links, u2.component));
+      docs.set(u2.id, snapshotDocument(readFileSync21(join30(root, u2.capture), "utf8"), links, u2.component));
     } catch {
     }
   }
   const served = await serve(root, docs, [root, ...paths.map(packageRoot)]);
-  const outDir = join29(root, RENDER_SNAPSHOTS_DIR);
+  const outDir = join30(root, RENDER_SNAPSHOTS_DIR);
   mkdirSync14(outDir, { recursive: true });
   const units = new Array(rendered.length);
   let engine;
@@ -76026,7 +76236,7 @@ async function snapshotRenderCaptures(opts) {
               await page.goto(`${served.origin}/__u11y/unit/${encodeURIComponent(u2.id)}.html`, { waitUntil: "load", timeout: NAV_TIMEOUT_MS });
               await page.evaluate(FONTS_READY).catch(() => void 0);
               const box = await page.evaluate(CONTENT_BOX);
-              const shotPath = join29(outDir, `${u2.id}.png`);
+              const shotPath = join30(outDir, `${u2.id}.png`);
               let clip2;
               if (box && box.n > 0 && Number.isFinite(box.x1)) {
                 const x2 = Math.max(0, Math.floor(box.x1 - PAD));
@@ -76039,7 +76249,7 @@ async function snapshotRenderCaptures(opts) {
               const run = await runAxe(axe, page, "render-snapshot");
               engine ??= run.engine;
               rec.status = "snapshotted";
-              rec.screenshot = toPosix2(join29(RENDER_SNAPSHOTS_DIR, `${u2.id}.png`));
+              rec.screenshot = toPosix2(join30(RENDER_SNAPSHOTS_DIR, `${u2.id}.png`));
               rec.width = clip2?.width ?? VIEWPORT.width;
               rec.height = clip2?.height ?? VIEWPORT.height;
               rec.violations = snapshotViolations(run.violations, styles.status);
@@ -76073,22 +76283,22 @@ async function snapshotRenderCaptures(opts) {
 }
 function readRenderSnapshotIndex(path) {
   try {
-    const m3 = JSON.parse(readFileSync20(path, "utf8"));
+    const m3 = JSON.parse(readFileSync21(path, "utf8"));
     return m3 && m3.v === 1 && m3.context === "isolated-component" && Array.isArray(m3.units) && m3.styles ? m3 : void 0;
   } catch {
     return void 0;
   }
 }
 function renderSnapshotScopeFor(capturesDir) {
-  const ultra = dirname17(resolve17(capturesDir.replace(/[/\\]+$/, "")));
-  const index = readRenderSnapshotIndex(join29(ultra, "render-snapshots", "index.json"));
+  const ultra = dirname17(resolve18(capturesDir.replace(/[/\\]+$/, "")));
+  const index = readRenderSnapshotIndex(join30(ultra, "render-snapshots", "index.json"));
   if (!index) return void 0;
   const projectRoot2 = dirname17(ultra);
   const units = index.units.map((u2) => {
     if (!u2.screenshot) return u2;
-    const abs = resolve17(projectRoot2, u2.screenshot);
+    const abs = resolve18(projectRoot2, u2.screenshot);
     const { screenshot: _drop, ...rest } = u2;
-    return existsSync30(abs) ? { ...u2, screenshot: toPosix2(relative13(process.cwd(), abs)) || toPosix2(abs) } : rest;
+    return existsSync31(abs) ? { ...u2, screenshot: toPosix2(relative14(process.cwd(), abs)) || toPosix2(abs) } : rest;
   });
   return { ...index, units };
 }
@@ -76402,12 +76612,12 @@ function renderCriteriaReference(lang = "fr") {
 }
 
 // src/check.ts
-import { existsSync as existsSync32, readFileSync as readFileSync22, readdirSync as readdirSync7 } from "fs";
-import { dirname as dirname18, join as join31 } from "path";
+import { existsSync as existsSync33, readFileSync as readFileSync23, readdirSync as readdirSync7 } from "fs";
+import { dirname as dirname18, join as join32 } from "path";
 
 // src/verify.ts
-import { existsSync as existsSync31, mkdirSync as mkdirSync15, readFileSync as readFileSync21, writeFileSync as writeFileSync14 } from "fs";
-import { join as join30 } from "path";
+import { existsSync as existsSync32, mkdirSync as mkdirSync15, readFileSync as readFileSync22, writeFileSync as writeFileSync14 } from "fs";
+import { join as join31 } from "path";
 var VERIFY_MAX = 40;
 var plain6 = (s2) => s2.replace(/\[([^\]]+)\]\(#[^)]*\)/g, "$1");
 function auditorCriterionLine(standard) {
@@ -76719,13 +76929,13 @@ function applyVerdicts(items, expected) {
 var VERIFY_CONTEXT_FILE = "VERIFY.context.json";
 function writeVerifyContext(outDir, ctx) {
   mkdirSync15(outDir, { recursive: true });
-  const p2 = join30(outDir, VERIFY_CONTEXT_FILE);
+  const p2 = join31(outDir, VERIFY_CONTEXT_FILE);
   writeFileSync14(p2, JSON.stringify(ctx, null, 2) + "\n");
   return p2;
 }
 function readVerifyContext(dir) {
   try {
-    const c = JSON.parse(readFileSync21(join30(dir, VERIFY_CONTEXT_FILE), "utf8"));
+    const c = JSON.parse(readFileSync22(join31(dir, VERIFY_CONTEXT_FILE), "utf8"));
     return c && c.kind === "verify-context" && c.conformities && c.capped ? c : void 0;
   } catch {
     return void 0;
@@ -76733,12 +76943,12 @@ function readVerifyContext(dir) {
 }
 function writeWorklist(items, outDir, semantic, standard = "wcag", lang = "en") {
   mkdirSync15(outDir, { recursive: true });
-  const todoPath = join30(outDir, "VERIFY.todo.json");
-  const mdPath = join30(outDir, "VERIFY.md");
+  const todoPath = join31(outDir, "VERIFY.todo.json");
+  const mdPath = join31(outDir, "VERIFY.md");
   let carried = items;
-  if (existsSync31(todoPath)) {
+  if (existsSync32(todoPath)) {
     try {
-      const previous = JSON.parse(readFileSync21(todoPath, "utf8"));
+      const previous = JSON.parse(readFileSync22(todoPath, "utf8"));
       const byClaim = new Map(previous.map((it) => [resumableItemKey(it), it]));
       carried = items.map((it) => {
         const old = byClaim.get(resumableItemKey(it));
@@ -76974,16 +77184,16 @@ function testRecordIssues(tests, s2) {
   if (!line2) return [];
   const show = (c) => c.join(" / ");
   const out = [];
-  const same2 = (what, a2, b) => {
+  const same3 = (what, a2, b) => {
     if (show(a2) !== show(b)) out.push(s2.record(what, show(a2), show(b)));
   };
   const every = [...tests.lines.map((l) => l.counts), ...tests.details, ...tests.levels, ...tests.criteria, ...tests.states];
-  for (const c of every) same2(s2.recordOf.total, [c[4]], [c[0] + c[1] + c[2] + c[3]]);
-  for (const l of tests.lines) same2(s2.recordOf.line, line2, l.counts);
-  if (tests.levels.length) same2(s2.recordOf.line, line2, tests.levels.at(-1));
-  if (tests.states.length) same2(s2.recordOf.states, line2, sumOf(tests.states));
-  if (tests.criteria.length) same2(s2.recordOf.criteria, line2, sumOf(tests.criteria));
-  if (tests.details.length) same2(s2.recordOf.detail, line2, sumOf(tests.details));
+  for (const c of every) same3(s2.recordOf.total, [c[4]], [c[0] + c[1] + c[2] + c[3]]);
+  for (const l of tests.lines) same3(s2.recordOf.line, line2, l.counts);
+  if (tests.levels.length) same3(s2.recordOf.line, line2, tests.levels.at(-1));
+  if (tests.states.length) same3(s2.recordOf.states, line2, sumOf(tests.states));
+  if (tests.criteria.length) same3(s2.recordOf.criteria, line2, sumOf(tests.criteria));
+  if (tests.details.length) same3(s2.recordOf.detail, line2, sumOf(tests.details));
   return out;
 }
 function consistencyIssues(text2, standard = CORE2, lang = "en", audit) {
@@ -77217,11 +77427,11 @@ function checkSemantic(md, opts) {
   const s2 = M2[lang];
   const empty2 = { total: 0, grounded: 0, moved: 0, failed: 0 };
   if (isHtmlDocument(md)) return { ok: false, issues: [s2.semanticHtml], ...empty2 };
-  const artifact = opts.verdictsPath ?? join31(dirname18(opts.reportPath), "VERIFY.todo.json");
-  if (!existsSync32(artifact)) return { ok: false, issues: [s2.semanticMissing(artifact)], ...empty2 };
+  const artifact = opts.verdictsPath ?? join32(dirname18(opts.reportPath), "VERIFY.todo.json");
+  if (!existsSync33(artifact)) return { ok: false, issues: [s2.semanticMissing(artifact)], ...empty2 };
   let items;
   try {
-    const parsed = JSON.parse(readFileSync22(artifact, "utf8"));
+    const parsed = JSON.parse(readFileSync23(artifact, "utf8"));
     if (!Array.isArray(parsed)) throw new Error("not an array");
     items = parsed;
   } catch {
@@ -77343,10 +77553,10 @@ function sectionBody(md, n) {
 function checkSampleCaptured(root = ".", lang = "en") {
   const fr2 = lang === "fr";
   let declared2 = [];
-  const rc = join31(root, ".ultra11yrc.json");
+  const rc = join32(root, ".ultra11yrc.json");
   let raw;
   try {
-    raw = readFileSync22(rc, "utf8");
+    raw = readFileSync23(rc, "utf8");
   } catch {
     return { ok: true, issues: [], missing: [], declared: 0, captured: 0 };
   }
@@ -77368,7 +77578,7 @@ function checkSampleCaptured(root = ".", lang = "en") {
   let captured = /* @__PURE__ */ new Set();
   try {
     captured = new Set(
-      readdirSync7(join31(root, PAGES_DIR), { withFileTypes: true }).filter((d2) => d2.isDirectory()).map((d2) => d2.name).filter((id) => existsSync32(join31(root, PAGES_DIR, id, "dom.html")))
+      readdirSync7(join32(root, PAGES_DIR), { withFileTypes: true }).filter((d2) => d2.isDirectory()).map((d2) => d2.name).filter((id) => existsSync33(join32(root, PAGES_DIR, id, "dom.html")))
     );
   } catch {
   }
@@ -77501,12 +77711,12 @@ function openPerPage(audit, standard, lang) {
 }
 
 // src/review.ts
-import { resolve as resolve18 } from "path";
+import { resolve as resolve19 } from "path";
 var REVIEW_FILE = "review.json";
 var SEVERITY_ORDER3 = { bloquant: 0, majeur: 1, mineur: 2 };
 function buildReview(audit, diff2, opts) {
   const lang = opts.lang ?? "en";
-  const at = (f2) => toPosix2(resolve18(opts.cwd ?? ".", f2));
+  const at = (f2) => toPosix2(resolve19(opts.cwd ?? ".", f2));
   const changedAt = new Map(diff2.changed.map((c) => [at(c), c]));
   const pack = isCore(opts.standard) ? void 0 : loadPack(opts.standard);
   const anchor = (f2) => {
@@ -77558,7 +77768,7 @@ function buildReview(audit, diff2, opts) {
 }
 
 // src/invocation.ts
-import { basename as basename5, isAbsolute as isAbsolute8, relative as relative14, sep as sep5 } from "path";
+import { basename as basename5, isAbsolute as isAbsolute8, relative as relative15, sep as sep5 } from "path";
 var BARE = "ultra11y";
 var quote = (p2) => /[\s"'$`\\]/.test(p2) && !p2.includes('"') ? `"${p2}"` : p2;
 function invocationFor(argv1, cwd) {
@@ -77567,7 +77777,7 @@ function invocationFor(argv1, cwd) {
   if (p2.includes("/_npx/")) return "npx -y ultra11y";
   if (p2.includes("/node_modules/.bin/") || p2.includes("/node_modules/ultra11y/")) return "npx ultra11y";
   if (basename5(p2) !== "ultra11y.mjs") return BARE;
-  const rel = isAbsolute8(argv1) ? relative14(cwd, argv1) : argv1;
+  const rel = isAbsolute8(argv1) ? relative15(cwd, argv1) : argv1;
   const shown3 = rel && !rel.startsWith("..") && !isAbsolute8(rel) ? rel.split(sep5).join("/") : argv1;
   return `node ${quote(shown3)}`;
 }
@@ -77898,7 +78108,7 @@ function fixSummary(r2, lang = "fr", write = false, standard = CORE2) {
 // src/init.ts
 import { writeFileSync as writeFileSync16, mkdirSync as mkdirSync16, chmodSync, realpathSync as realpathSync7 } from "fs";
 import { execFileSync as execFileSync7 } from "child_process";
-import { join as join32, relative as relative15, sep as sep6 } from "path";
+import { join as join33, relative as relative16, sep as sep6 } from "path";
 var EN_SEV = { bloquant: "blocking", majeur: "major", mineur: "minor" };
 function repoRoot() {
   try {
@@ -77911,7 +78121,7 @@ function resolveEnginePath(root) {
   const argv1 = process.argv[1] ?? "scripts/ultra11y.mjs";
   try {
     const abs = realpathSync7(argv1);
-    return abs.startsWith(root + sep6) ? relative15(root, abs) : abs;
+    return abs.startsWith(root + sep6) ? relative16(root, abs) : abs;
   } catch {
     return argv1;
   }
@@ -77944,16 +78154,16 @@ exit 1
 `;
 }
 function writeHook(root, enginePath, failOn) {
-  const dir = join32(root, ".git", "hooks");
+  const dir = join33(root, ".git", "hooks");
   mkdirSync16(dir, { recursive: true });
-  const path = join32(dir, "pre-commit");
+  const path = join33(dir, "pre-commit");
   writeFileSync16(path, stagedHookScript(enginePath, failOn));
   chmodSync(path, 493);
   return path;
 }
 
 // src/install/json-edit.ts
-import { copyFileSync as copyFileSync3, existsSync as existsSync33, mkdirSync as mkdirSync17, readFileSync as readFileSync23, renameSync as renameSync2, rmSync as rmSync4, writeFileSync as writeFileSync17 } from "fs";
+import { copyFileSync as copyFileSync3, existsSync as existsSync34, mkdirSync as mkdirSync17, readFileSync as readFileSync24, renameSync as renameSync2, rmSync as rmSync4, writeFileSync as writeFileSync17 } from "fs";
 import { dirname as dirname19 } from "path";
 var SettingsParseError = class extends Error {
   constructor(path, cause) {
@@ -77967,10 +78177,10 @@ function stamp() {
   return (/* @__PURE__ */ new Date()).toISOString().replaceAll(/[:.]/g, "-");
 }
 function writeTextWithBackup(path, content, marker = "ultra11y") {
-  if (existsSync33(path) && readFileSync23(path, "utf8") === content) return { path, changed: false };
+  if (existsSync34(path) && readFileSync24(path, "utf8") === content) return { path, changed: false };
   mkdirSync17(dirname19(path), { recursive: true });
   let backup;
-  if (existsSync33(path)) {
+  if (existsSync34(path)) {
     backup = `${path}.${marker}-backup-${stamp()}`;
     copyFileSync3(path, backup);
   }
@@ -77986,8 +78196,8 @@ function writeTextWithBackup(path, content, marker = "ultra11y") {
 }
 function editJsonFile(path, mutate) {
   let root = {};
-  if (existsSync33(path)) {
-    const raw = readFileSync23(path, "utf8");
+  if (existsSync34(path)) {
+    const raw = readFileSync24(path, "utf8");
     if (raw.trim()) {
       let parsed;
       try {
@@ -78003,13 +78213,13 @@ function editJsonFile(path, mutate) {
   }
   const before = JSON.stringify(root);
   mutate(root);
-  if (JSON.stringify(root) === before && existsSync33(path)) return { path, changed: false };
+  if (JSON.stringify(root) === before && existsSync34(path)) return { path, changed: false };
   return writeTextWithBackup(path, `${JSON.stringify(root, null, 2)}
 `);
 }
 function readJsonSafe(path) {
   try {
-    const parsed = JSON.parse(readFileSync23(path, "utf8"));
+    const parsed = JSON.parse(readFileSync24(path, "utf8"));
     return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
   } catch {
     return null;
@@ -78050,7 +78260,7 @@ function claudeCodeWired(settingsPath) {
 }
 
 // src/install/text-edit.ts
-import { existsSync as existsSync34, readFileSync as readFileSync24, rmSync as rmSync5 } from "fs";
+import { existsSync as existsSync35, readFileSync as readFileSync25, rmSync as rmSync5 } from "fs";
 var BLOCK_BEGIN = "<!-- BEGIN ultra11y (managed by `ultra11y install --agents-md`; edit outside this block) -->";
 var BLOCK_END = "<!-- END ultra11y -->";
 var blockRe = () => new RegExp(`${escapeRe2(BLOCK_BEGIN)}[\\s\\S]*?${escapeRe2(BLOCK_END)}\\n?`);
@@ -78062,15 +78272,15 @@ function upsertManagedBlock(path, body) {
 ${body.trim()}
 ${BLOCK_END}
 `;
-  if (!existsSync34(path)) return writeTextWithBackup(path, block);
-  const current = readFileSync24(path, "utf8");
+  if (!existsSync35(path)) return writeTextWithBackup(path, block);
+  const current = readFileSync25(path, "utf8");
   if (blockRe().test(current)) return writeTextWithBackup(path, current.replace(blockRe(), block));
   const sep9 = current.endsWith("\n\n") ? "" : current.endsWith("\n") ? "\n" : "\n\n";
   return writeTextWithBackup(path, `${current}${sep9}${block}`);
 }
 function removeManagedBlock(path) {
-  if (!existsSync34(path)) return { path, changed: false };
-  const current = readFileSync24(path, "utf8");
+  if (!existsSync35(path)) return { path, changed: false };
+  const current = readFileSync25(path, "utf8");
   if (!blockRe().test(current)) return { path, changed: false };
   const rest = current.replace(blockRe(), "");
   if (rest.trim() === "") {
@@ -78080,13 +78290,13 @@ function removeManagedBlock(path) {
   return writeTextWithBackup(path, rest.replace(/\n+$/, "\n"));
 }
 function hasManagedBlock(path) {
-  return existsSync34(path) && blockRe().test(readFileSync24(path, "utf8"));
+  return existsSync35(path) && blockRe().test(readFileSync25(path, "utf8"));
 }
 
 // src/install/agents-md.ts
-import { join as join33 } from "path";
+import { join as join34 } from "path";
 function agentsMdPath(root) {
-  return join33(root, "AGENTS.md");
+  return join34(root, "AGENTS.md");
 }
 function agentsMdBlock(root) {
   const e = engineInvocation(root);
@@ -78140,25 +78350,25 @@ function agentsMdWired(root) {
 }
 
 // src/install/codex.ts
-import { existsSync as existsSync36, readFileSync as readFileSync26 } from "fs";
-import { join as join35 } from "path";
+import { existsSync as existsSync37, readFileSync as readFileSync27 } from "fs";
+import { join as join36 } from "path";
 
 // src/install/paths.ts
-import { copyFileSync as copyFileSync4, cpSync as cpSync2, existsSync as existsSync35, mkdirSync as mkdirSync18, readFileSync as readFileSync25, realpathSync as realpathSync8, statSync as statSync11 } from "fs";
+import { copyFileSync as copyFileSync4, cpSync as cpSync2, existsSync as existsSync36, mkdirSync as mkdirSync18, readFileSync as readFileSync26, realpathSync as realpathSync8, statSync as statSync11 } from "fs";
 import { homedir } from "os";
-import { dirname as dirname20, join as join34 } from "path";
+import { dirname as dirname20, join as join35 } from "path";
 function codexHome() {
-  return process.env.CODEX_HOME || join34(homedir(), ".codex");
+  return process.env.CODEX_HOME || join35(homedir(), ".codex");
 }
 function opencodeConfigDir() {
   const xdg = process.env.XDG_CONFIG_HOME;
-  return join34(xdg && xdg !== "" ? xdg : join34(homedir(), ".config"), "opencode");
+  return join35(xdg && xdg !== "" ? xdg : join35(homedir(), ".config"), "opencode");
 }
 function claudeSettingsPath(project, cwd = process.cwd()) {
-  return project ? join34(cwd, ".claude", "settings.json") : join34(homedir(), ".claude", "settings.json");
+  return project ? join35(cwd, ".claude", "settings.json") : join35(homedir(), ".claude", "settings.json");
 }
 function pinnedEnginePath() {
-  return join34(homedir(), ".ultra11y", "bin", "ultra11y.mjs");
+  return join35(homedir(), ".ultra11y", "bin", "ultra11y.mjs");
 }
 function installedCliCommand() {
   const override = process.env.ULTRA11Y_BIN;
@@ -78173,7 +78383,7 @@ function installedCliCommand() {
   if (source && !ephemeral) return `node ${JSON.stringify(source)}`;
   const pin = pinnedEnginePath();
   if (source) {
-    mkdirSync18(join34(pin, ".."), { recursive: true });
+    mkdirSync18(join35(pin, ".."), { recursive: true });
     copyFileSync4(source, pin);
   }
   return `node ${JSON.stringify(pin)}`;
@@ -78186,37 +78396,37 @@ function packageRoot2() {
     return null;
   }
   for (let i = 0; i < 6 && dir && dir !== "/"; i++) {
-    if (existsSync35(join34(dir, "skills", "review-a11y", "SKILL.md"))) return dir;
+    if (existsSync36(join35(dir, "skills", "review-a11y", "SKILL.md"))) return dir;
     dir = dirname20(dir);
   }
   return null;
 }
 function bundledSkillsDir() {
   const root = packageRoot2();
-  const p2 = root ? join34(root, "skills") : null;
-  return p2 && existsSync35(p2) ? p2 : null;
+  const p2 = root ? join35(root, "skills") : null;
+  return p2 && existsSync36(p2) ? p2 : null;
 }
 function bundledOpencodePlugin() {
   const root = packageRoot2();
-  const p2 = root ? join34(root, ".opencode", "plugins", "ultra11y.js") : null;
-  return p2 && existsSync35(p2) ? p2 : null;
+  const p2 = root ? join35(root, ".opencode", "plugins", "ultra11y.js") : null;
+  return p2 && existsSync36(p2) ? p2 : null;
 }
 function copySkillsInto(source, dest) {
   const out = [];
   for (const name of ["ultra11y", "review-a11y"]) {
-    const from = join34(source, name);
-    if (!existsSync35(from)) continue;
-    const to = join34(dest, name);
-    const same2 = ["SKILL.md", join34("scripts", "ultra11y.mjs")].every((f2) => {
-      const a2 = join34(from, f2);
-      const b = join34(to, f2);
+    const from = join35(source, name);
+    if (!existsSync36(from)) continue;
+    const to = join35(dest, name);
+    const same3 = ["SKILL.md", join35("scripts", "ultra11y.mjs")].every((f2) => {
+      const a2 = join35(from, f2);
+      const b = join35(to, f2);
       try {
-        return existsSync35(b) && statSync11(a2).size === statSync11(b).size && readFileSync25(a2).equals(readFileSync25(b));
+        return existsSync36(b) && statSync11(a2).size === statSync11(b).size && readFileSync26(a2).equals(readFileSync26(b));
       } catch {
         return false;
       }
     });
-    if (same2) {
+    if (same3) {
       out.push({ path: to, changed: false });
       continue;
     }
@@ -78261,7 +78471,7 @@ function featuresBody(content) {
 function installCodex({ codexDir, command, skillsSource }) {
   const reports = [];
   reports.push(
-    editJsonFile(join35(codexDir, "hooks.json"), (root) => {
+    editJsonFile(join36(codexDir, "hooks.json"), (root) => {
       const hooks = root.hooks ??= {};
       hooks.PreToolUse = [
         ...withoutOurs2(hooks.PreToolUse),
@@ -78269,11 +78479,11 @@ function installCodex({ codexDir, command, skillsSource }) {
       ];
     })
   );
-  const configPath = join35(codexDir, "config.toml");
-  const current = existsSync36(configPath) ? readFileSync26(configPath, "utf8") : "";
+  const configPath = join36(codexDir, "config.toml");
+  const current = existsSync37(configPath) ? readFileSync27(configPath, "utf8") : "";
   const edit = enableHooksFeature(current);
   if (edit.changed) reports.push(writeTextWithBackup(configPath, edit.content));
-  if (skillsSource) reports.push(...copySkillsInto(skillsSource, join35(codexDir, "skills")));
+  if (skillsSource) reports.push(...copySkillsInto(skillsSource, join36(codexDir, "skills")));
   return {
     reports,
     guidance: [
@@ -78288,8 +78498,8 @@ function installCodex({ codexDir, command, skillsSource }) {
 }
 function uninstallCodex({ codexDir }) {
   const reports = [];
-  const hooksPath = join35(codexDir, "hooks.json");
-  if (existsSync36(hooksPath)) {
+  const hooksPath = join36(codexDir, "hooks.json");
+  if (existsSync37(hooksPath)) {
     reports.push(
       editJsonFile(hooksPath, (root) => {
         const hooks = root.hooks;
@@ -78304,20 +78514,20 @@ function uninstallCodex({ codexDir }) {
   return { reports, guidance: ["codex: `[features] hooks = true` was left enabled \u2014 other hooks may depend on it."] };
 }
 function codexWired(codexDir) {
-  const root = readJsonSafe(join35(codexDir, "hooks.json"));
+  const root = readJsonSafe(join36(codexDir, "hooks.json"));
   const groups = root?.hooks?.PreToolUse;
   if (!Array.isArray(groups)) return 0;
   return groups.reduce((n, g) => n + (g.hooks ?? []).filter((h3) => String(h3.command ?? "").includes(CODEX_MARKER)).length, 0);
 }
 function codexHooksEnabled(codexDir) {
-  const p2 = join35(codexDir, "config.toml");
-  return existsSync36(p2) && HOOKS_ON.test(featuresBody(readFileSync26(p2, "utf8")));
+  const p2 = join36(codexDir, "config.toml");
+  return existsSync37(p2) && HOOKS_ON.test(featuresBody(readFileSync27(p2, "utf8")));
 }
 
 // src/install/opencode.ts
 import { spawnSync as spawnSync2 } from "child_process";
-import { existsSync as existsSync37, readFileSync as readFileSync27, rmSync as rmSync6 } from "fs";
-import { join as join36 } from "path";
+import { existsSync as existsSync38, readFileSync as readFileSync28, rmSync as rmSync6 } from "fs";
+import { join as join37 } from "path";
 var OPENCODE_MARKER = "ULTRA11Y_OPENCODE_PLUGIN";
 var PLUGIN_DIRS = ["plugin", "plugins"];
 function dirFor(major) {
@@ -78326,8 +78536,8 @@ function dirFor(major) {
 function opencodePinKey(major) {
   return major === 2 ? "plugins" : "plugin";
 }
-var pluginFile = (configDir, dir) => join36(configDir, dir, "ultra11y.js");
-var ours = (path) => existsSync37(path) && readFileSync27(path, "utf8").includes(OPENCODE_MARKER);
+var pluginFile = (configDir, dir) => join37(configDir, dir, "ultra11y.js");
+var ours = (path) => existsSync38(path) && readFileSync28(path, "utf8").includes(OPENCODE_MARKER);
 function parseOpencodeVersion(text2) {
   const m3 = /\bv?(\d+)\.\d+\.\d+/.exec(text2);
   if (!m3) return null;
@@ -78366,7 +78576,7 @@ function isUltra11yPin(entry2) {
 }
 function pinnedKeys(configDir) {
   try {
-    const cfg = JSON.parse(readFileSync27(join36(configDir, "opencode.json"), "utf8"));
+    const cfg = JSON.parse(readFileSync28(join37(configDir, "opencode.json"), "utf8"));
     return ["plugin", "plugins"].filter((k) => Array.isArray(cfg?.[k]) && cfg[k].some(isUltra11yPin));
   } catch {
     return [];
@@ -78375,28 +78585,28 @@ function pinnedKeys(configDir) {
 function installOpencode({ configDir, pluginSource, skillsSource, enginePath, major = null }) {
   const dir = dirFor(major);
   const target = pluginFile(configDir, dir);
-  if (existsSync37(target) && !ours(target)) {
+  if (existsSync38(target) && !ours(target)) {
     throw new Error(`refusing to overwrite ${target}: it is not a file ultra11y wrote. Remove it manually if you want the plugin here.`);
   }
-  const reports = [writeTextWithBackup(target, readFileSync27(pluginSource, "utf8"))];
+  const reports = [writeTextWithBackup(target, readFileSync28(pluginSource, "utf8"))];
   const guidance = [];
-  if (enginePath && existsSync37(enginePath)) {
-    reports.push(writeTextWithBackup(join36(configDir, dir, "ultra11y.mjs"), readFileSync27(enginePath, "utf8")));
+  if (enginePath && existsSync38(enginePath)) {
+    reports.push(writeTextWithBackup(join37(configDir, dir, "ultra11y.mjs"), readFileSync28(enginePath, "utf8")));
   }
-  if (skillsSource) reports.push(...copySkillsInto(skillsSource, join36(configDir, "skills")));
+  if (skillsSource) reports.push(...copySkillsInto(skillsSource, join37(configDir, "skills")));
   for (const other of PLUGIN_DIRS) {
     if (other === dir) continue;
     const stale = pluginFile(configDir, other);
     if (!ours(stale)) continue;
     rmSync6(stale, { force: true });
-    rmSync6(join36(configDir, other, "ultra11y.mjs"), { force: true });
+    rmSync6(join37(configDir, other, "ultra11y.mjs"), { force: true });
     guidance.push(`opencode: moved the plugin from ${other}/ to ${dir}/ \u2014 it is loaded from one place only.`);
   }
   const key2 = opencodePinKey(major);
   guidance.push(
     major === null ? "opencode: no `opencode` on PATH to ask its version \u2014 wired plugin/, which OpenCode 1 and 2 both read (pass --opencode-version 1|2 to choose)." : `opencode: wired for OpenCode ${major}.`,
     "opencode: restart the session \u2014 plugins load at startup.",
-    `opencode: the alternative is an npm pin \u2014 add "${key2}": ["ultra11y@latest"] to ${join36(configDir, "opencode.json")} and drop this file.`,
+    `opencode: the alternative is an npm pin \u2014 add "${key2}": ["ultra11y@latest"] to ${join37(configDir, "opencode.json")} and drop this file.`,
     "opencode: the gate surfaces as a blocked tool call whose error message carries the findings (OpenCode has no permission-decision channel)."
   );
   const pins = pinnedKeys(configDir);
@@ -78411,11 +78621,11 @@ function uninstallOpencode({ configDir }) {
     const target = pluginFile(configDir, dir);
     if (!ours(target)) continue;
     rmSync6(target, { force: true });
-    rmSync6(join36(configDir, dir, "ultra11y.mjs"), { force: true });
+    rmSync6(join37(configDir, dir, "ultra11y.mjs"), { force: true });
     reports.push({ path: target, changed: true });
   }
-  const configPath = join36(configDir, "opencode.json");
-  if (existsSync37(configPath)) {
+  const configPath = join37(configDir, "opencode.json");
+  if (existsSync38(configPath)) {
     reports.push(
       editJsonFile(configPath, (root) => {
         for (const key2 of ["plugin", "plugins"]) {
@@ -78441,8 +78651,8 @@ function opencodeWired(configDir) {
 }
 
 // src/install/index.ts
-import { existsSync as existsSync38 } from "fs";
-import { join as join37 } from "path";
+import { existsSync as existsSync39 } from "fs";
+import { join as join38 } from "path";
 var ALL_TARGETS = ["claude-code", "codex", "opencode"];
 function parseTargets(flags) {
   const picked = /* @__PURE__ */ new Set();
@@ -78481,7 +78691,7 @@ function installForTargets(opts) {
             const out2 = installCodex({ codexDir: codexHome(), command: cmd(), skillsSource: opts.skills === false ? null : bundledSkillsDir() });
             r2.reports.push(...out2.reports);
             r2.guidance.push(...out2.guidance);
-          } else r2.reports.push({ path: join37(codexHome(), "hooks.json"), changed: false });
+          } else r2.reports.push({ path: join38(codexHome(), "hooks.json"), changed: false });
           break;
         }
         case "opencode": {
@@ -78490,15 +78700,15 @@ function installForTargets(opts) {
             r2.error = "opencode: this engine was not run from a package carrying .opencode/plugins/ultra11y.js \u2014 install ultra11y from npm and retry.";
             break;
           }
-          const configDir = opts.project === true ? join37(cwd, ".opencode") : opencodeConfigDir();
+          const configDir = opts.project === true ? join38(cwd, ".opencode") : opencodeConfigDir();
           const major = opts.opencodeVersion ?? detectOpencodeMajor();
           if (!opts.dryRun) {
-            const engine = existsSync38(pinnedEnginePath()) ? pinnedEnginePath() : join37(packageRoot2() ?? "", "scripts", "ultra11y.mjs");
+            const engine = existsSync39(pinnedEnginePath()) ? pinnedEnginePath() : join38(packageRoot2() ?? "", "scripts", "ultra11y.mjs");
             const out2 = installOpencode({
               configDir,
               pluginSource: source,
               skillsSource: opts.skills === false ? null : bundledSkillsDir(),
-              enginePath: existsSync38(engine) ? engine : null,
+              enginePath: existsSync39(engine) ? engine : null,
               major
             });
             r2.reports.push(...out2.reports);
@@ -78541,7 +78751,7 @@ function uninstallForTargets(opts) {
           break;
         }
         case "opencode": {
-          const out2 = uninstallOpencode({ configDir: opts.project === true ? join37(cwd, ".opencode") : opencodeConfigDir() });
+          const out2 = uninstallOpencode({ configDir: opts.project === true ? join38(cwd, ".opencode") : opencodeConfigDir() });
           r2.reports.push(...out2.reports);
           r2.guidance.push(...out2.guidance);
           break;
@@ -78562,14 +78772,14 @@ function statusReport(opts = {}) {
   const claudePath = claudeSettingsPath(opts.project === true, cwd);
   const root = projectRoot(cwd);
   const codexDir = codexHome();
-  const ocDir = opts.project === true ? join37(cwd, ".opencode") : opencodeConfigDir();
+  const ocDir = opts.project === true ? join38(cwd, ".opencode") : opencodeConfigDir();
   const codexOn = codexWired(codexDir) > 0;
   return [
     { target: "claude-code", wired: claudeCodeWired(claudePath) > 0, path: claudePath, note: "the plugin route wires this separately and does not show here" },
     {
       target: "codex",
       wired: codexOn,
-      path: join37(codexDir, "hooks.json"),
+      path: join38(codexDir, "hooks.json"),
       // A wired hook behind a disabled feature flag never fires and looks fine. Say so.
       note: codexOn && !codexHooksEnabled(codexDir) ? "WIRED BUT INERT: `[features] hooks = true` is not set in config.toml" : void 0
     },
@@ -78695,9 +78905,9 @@ function captureCoverageSummary(cov, lang) {
 }
 
 // src/evidence.ts
-import { createHash as createHash14 } from "crypto";
-import { existsSync as existsSync39, mkdirSync as mkdirSync19, readFileSync as readFileSync28, writeFileSync as writeFileSync18 } from "fs";
-import { join as join38 } from "path";
+import { createHash as createHash15 } from "crypto";
+import { existsSync as existsSync40, mkdirSync as mkdirSync19, readFileSync as readFileSync29, writeFileSync as writeFileSync18 } from "fs";
+import { join as join39 } from "path";
 var DEFAULT_GEOMETRY = { pad: 24, minWidth: 320, minHeight: 120, maxWidth: 960, maxHeight: 540 };
 var DEFAULT_CAPS = { perRule: 6, perPage: 12, total: 200 };
 var HALO = { r: 255, g: 255, b: 255, a: 0.92 };
@@ -78714,7 +78924,7 @@ function pageIdOfSnapshot(file) {
 }
 function readJson(file) {
   try {
-    return JSON.parse(readFileSync28(file, "utf8"));
+    return JSON.parse(readFileSync29(file, "utf8"));
   } catch {
     return void 0;
   }
@@ -78730,21 +78940,21 @@ function resolveScale(img, viewport, boxes) {
 }
 function loadPageEvidence(root, pageId) {
   const dir = snapshotDir(root, pageId);
-  const domFile = join38(dir, "dom.html");
-  const shotFile = join38(dir, "screen.png");
-  if (!existsSync39(domFile)) return { skip: "no-snapshot" };
-  if (!existsSync39(shotFile)) return { skip: "no-screenshot" };
+  const domFile = join39(dir, "dom.html");
+  const shotFile = join39(dir, "screen.png");
+  if (!existsSync40(domFile)) return { skip: "no-snapshot" };
+  if (!existsSync40(shotFile)) return { skip: "no-screenshot" };
   let dom;
   let shot;
   try {
-    dom = readFileSync28(domFile, "utf8");
-    shot = readFileSync28(shotFile);
+    dom = readFileSync29(domFile, "utf8");
+    shot = readFileSync29(shotFile);
   } catch {
     return { skip: "no-snapshot" };
   }
   const img = decodePng(shot);
   if (!img) return { skip: "unreadable-image" };
-  const digest = readJson(join38(dir, "boxes.json"));
+  const digest = readJson(join39(dir, "boxes.json"));
   if (!digest) return { skip: "no-boxes" };
   const doc = parseHtml(dom, domFile);
   const boxes = alignedBoxes(dom, digest, doc);
@@ -78760,7 +78970,7 @@ function loadPageEvidence(root, pageId) {
   return { pageId, img, scale, viewport, ordinalOf, boxes, truncated: Boolean(digest.truncated) };
 }
 function metaOf(dir) {
-  const raw = readJson(join38(dir, "meta.json"));
+  const raw = readJson(join39(dir, "meta.json"));
   if (raw === void 0) return void 0;
   const v2 = validateSnapshotMeta(raw);
   return v2.ok && v2.meta ? v2.meta : void 0;
@@ -78892,7 +79102,7 @@ function bump(t3, reason) {
   t3.skipped[reason] = (t3.skipped[reason] ?? 0) + 1;
 }
 function cropName(f2) {
-  return `${createHash14("sha1").update(findingId(f2)).digest("hex").slice(0, 12)}.png`;
+  return `${createHash15("sha1").update(findingId(f2)).digest("hex").slice(0, 12)}.png`;
 }
 function writeEvidence(result, opts) {
   const root = opts.root ?? process.cwd();
@@ -78925,7 +79135,7 @@ function writeEvidence(result, opts) {
       }
       continue;
     }
-    const dir = join38(opts.outDir, "assets", pageId);
+    const dir = join39(opts.outDir, "assets", pageId);
     let wrote = false;
     const perRule = /* @__PURE__ */ new Map();
     const seen = /* @__PURE__ */ new Set();
@@ -78950,7 +79160,7 @@ function writeEvidence(result, opts) {
         continue;
       }
       const name = cropName(f2);
-      const path = join38(dir, name);
+      const path = join39(dir, name);
       try {
         if (!wrote) {
           mkdirSync19(dir, { recursive: true });
@@ -78988,13 +79198,13 @@ function writeEvidence(result, opts) {
 }
 
 // src/html-emit.ts
-import { copyFileSync as copyFileSync5, mkdirSync as mkdirSync20, readFileSync as readFileSync30, statSync as statSync12, writeFileSync as writeFileSync19 } from "fs";
-import { join as join40 } from "path";
+import { copyFileSync as copyFileSync5, mkdirSync as mkdirSync20, readFileSync as readFileSync31, statSync as statSync12, writeFileSync as writeFileSync19 } from "fs";
+import { join as join41 } from "path";
 
 // src/theme.ts
-import { existsSync as existsSync40, readFileSync as readFileSync29 } from "fs";
+import { existsSync as existsSync41, readFileSync as readFileSync30 } from "fs";
 import { createRequire as createRequire6 } from "module";
-import { dirname as dirname21, join as join39, resolve as resolve19 } from "path";
+import { dirname as dirname21, join as join40, resolve as resolve20 } from "path";
 var THEME_NAMES = ["neutral", "dsfr"];
 var isThemeName = (v2) => typeof v2 === "string" && THEME_NAMES.includes(v2);
 var NEUTRAL_THEME = {
@@ -79082,29 +79292,29 @@ function dsfrMessage(lang, root, detail) {
 }
 function resolveDsfrDir(root) {
   try {
-    const req = createRequire6(join39(resolve19(root), "package.json"));
+    const req = createRequire6(join40(resolve20(root), "package.json"));
     return dirname21(req.resolve(`${DSFR_PACKAGE}/package.json`));
   } catch {
     return void 0;
   }
 }
 function loadDsfrTheme(root, lang = "fr") {
-  const abs = resolve19(root);
+  const abs = resolve20(root);
   const fail = (fr2, en2) => new DsfrUnavailableError(dsfrMessage(lang, abs, lang === "fr" ? fr2 : en2));
   const dir = resolveDsfrDir(abs);
   if (!dir) throw fail(`${DSFR_PACKAGE} y est introuvable`, `${DSFR_PACKAGE} cannot be found there`);
   let name;
   try {
-    name = JSON.parse(readFileSync29(join39(dir, "package.json"), "utf8")).name;
+    name = JSON.parse(readFileSync30(join40(dir, "package.json"), "utf8")).name;
   } catch {
     name = void 0;
   }
   if (name !== DSFR_PACKAGE) throw fail(`${dir} n'est pas le paquet ${DSFR_PACKAGE}`, `${dir} is not the ${DSFR_PACKAGE} package`);
-  const cssPath = join39(dir, DSFR_CSS);
-  if (!existsSync40(cssPath)) throw fail(`son fichier ${DSFR_CSS} est absent (${cssPath})`, `its ${DSFR_CSS} is missing (${cssPath})`);
-  const css = readFileSync29(cssPath, "utf8");
-  const printPath = join39(dir, DSFR_PRINT_CSS);
-  const printCss = existsSync40(printPath) ? readFileSync29(printPath, "utf8") : void 0;
+  const cssPath = join40(dir, DSFR_CSS);
+  if (!existsSync41(cssPath)) throw fail(`son fichier ${DSFR_CSS} est absent (${cssPath})`, `its ${DSFR_CSS} is missing (${cssPath})`);
+  const css = readFileSync30(cssPath, "utf8");
+  const printPath = join40(dir, DSFR_PRINT_CSS);
+  const printCss = existsSync41(printPath) ? readFileSync30(printPath, "utf8") : void 0;
   for (const [p2, text2] of [
     [cssPath, css],
     [printPath, printCss ?? ""]
@@ -79581,12 +79791,12 @@ function criterionBlocks(unit, standard, lang, level, crops, pages, causes = [])
   });
   if (m3.reach) out.push({ kind: "para", runs: [{ text: `${t3.reach} : `, strong: true }, { text: m3.reach }] });
   if (m3.fixes.length) {
-    const short = m3.fixes.length === 1 ? m3.fixes : m3.fixes.filter((f2) => f2.kind === "rule");
+    const short2 = m3.fixes.length === 1 ? m3.fixes : m3.fixes.filter((f2) => f2.kind === "rule");
     out.push({
       kind: "para",
-      runs: [{ text: `${m3.conformanceTerms.conformant} : `, strong: true }, ...ticks(short.map((f2) => f2.text).join(" ; "))]
+      runs: [{ text: `${m3.conformanceTerms.conformant} : `, strong: true }, ...ticks(short2.map((f2) => f2.text).join(" ; "))]
     });
-    const rest = m3.fixes.filter((f2) => !short.includes(f2));
+    const rest = m3.fixes.filter((f2) => !short2.includes(f2));
     if (rest.length) out.push({ kind: "list", items: rest.map((f2) => ticks(f2.text)) });
   }
   if (m3.outcome) out.push({ kind: "para", runs: [{ text: `${m3.outcome.label} : `, strong: true }, ...ticks(m3.outcome.value)] });
@@ -80038,7 +80248,7 @@ function inlineSize(path) {
 }
 function dataUri(path) {
   try {
-    return `data:image/png;base64,${readFileSync30(path).toString("base64")}`;
+    return `data:image/png;base64,${readFileSync31(path).toString("base64")}`;
   } catch {
     return void 0;
   }
@@ -80110,7 +80320,7 @@ function writeHtml(result, opts) {
     return drawn;
   };
   const flat = opts.layout === "pages";
-  const sheetDir = flat ? opts.outDir : join40(opts.outDir, "pages");
+  const sheetDir = flat ? opts.outDir : join41(opts.outDir, "pages");
   const up = flat ? "./" : "../";
   const compositeName = `ultra11y-${stdKey}-${result.date}.html`;
   const nav = flat ? [{ href: "./index.html", text: t3.pagesTitle }] : [
@@ -80132,13 +80342,13 @@ function writeHtml(result, opts) {
       nav: nav.map((n) => ({ ...n, current: n.href === `./${compositeName}` }))
     });
     if (notices.length) composite.blocks.unshift({ kind: "note", tone: "warn", runs: noticeRuns(notices) });
-    compositePath = join40(opts.outDir, compositeName);
+    compositePath = join41(opts.outDir, compositeName);
     writeFileSync19(compositePath, renderHtmlDocument(composite, theme));
   }
   const fileCrops = cropLookup(opts.evidence, lang, (_p, href) => href.replace(/^\.\//, up));
   const indexNav = nav.map((n) => ({ ...n, current: n.href === "./index.html" }));
   const index = flat ? pagesIndexDoc(result, { standard, lang, nav: indexNav, sheetHref: (id) => `./page-${id}.html` }) : indexDoc(result, { standard, lang, nav: indexNav, links: nav.filter((n) => n.href !== "./index.html") });
-  const indexPath = join40(opts.outDir, "index.html");
+  const indexPath = join41(opts.outDir, "index.html");
   writeFileSync19(indexPath, renderHtmlDocument(index, theme));
   const sheets = [];
   if (opts.pages) {
@@ -80151,7 +80361,7 @@ function writeHtml(result, opts) {
     ];
     if (!flat) {
       writeFileSync19(
-        join40(sheetDir, "index.html"),
+        join41(sheetDir, "index.html"),
         renderHtmlDocument(
           pagesIndexDoc(result, {
             standard,
@@ -80162,7 +80372,7 @@ function writeHtml(result, opts) {
           theme
         )
       );
-      sheets.push(join40(sheetDir, "index.html"));
+      sheets.push(join41(sheetDir, "index.html"));
     }
     for (const p2 of derived) {
       const doc = pageDoc(result, p2, {
@@ -80175,7 +80385,7 @@ function writeHtml(result, opts) {
         // beside the entry point, seen from wherever this sheet sits.
         ...opts.screenshots?.has(p2.id) ? { screenshot: `${up}assets/${p2.id}.png` } : {}
       });
-      const path = join40(sheetDir, `page-${p2.id}.html`);
+      const path = join41(sheetDir, `page-${p2.id}.html`);
       writeFileSync19(path, renderHtmlDocument(doc, theme));
       sheets.push(path);
     }
@@ -80209,8 +80419,8 @@ function componentShots(result, outDir) {
       }
     }
     try {
-      mkdirSync20(join40(outDir, "assets", "components"), { recursive: true });
-      copyFileSync5(u2.screenshot, join40(outDir, "assets", "components", `${u2.id}.png`));
+      mkdirSync20(join41(outDir, "assets", "components"), { recursive: true });
+      copyFileSync5(u2.screenshot, join41(outDir, "assets", "components", `${u2.id}.png`));
       href.set(u2.id, `./assets/components/${u2.id}.png`);
       linked++;
     } catch {
@@ -80223,14 +80433,14 @@ function noticeRuns(notices) {
 }
 
 // src/serve.ts
-import { copyFileSync as copyFileSync6, createReadStream, existsSync as existsSync41, mkdirSync as mkdirSync21, readdirSync as readdirSync9, readFileSync as readFileSync32, realpathSync as realpathSync9, statSync as statSync14, writeFileSync as writeFileSync20 } from "fs";
+import { copyFileSync as copyFileSync6, createReadStream, existsSync as existsSync42, mkdirSync as mkdirSync21, readdirSync as readdirSync9, readFileSync as readFileSync33, realpathSync as realpathSync9, statSync as statSync14, writeFileSync as writeFileSync20 } from "fs";
 import { createServer as createServer2 } from "http";
-import { dirname as dirname22, extname as extname4, join as join42, posix as posix5, relative as relative17, resolve as resolve20, sep as sep8 } from "path";
+import { dirname as dirname22, extname as extname4, join as join43, posix as posix5, relative as relative18, resolve as resolve21, sep as sep8 } from "path";
 
 // src/serve-history.ts
-import { createHash as createHash15 } from "crypto";
-import { readdirSync as readdirSync8, readFileSync as readFileSync31, statSync as statSync13 } from "fs";
-import { join as join41, relative as relative16, sep as sep7 } from "path";
+import { createHash as createHash16 } from "crypto";
+import { readdirSync as readdirSync8, readFileSync as readFileSync32, statSync as statSync13 } from "fs";
+import { join as join42, relative as relative17, sep as sep7 } from "path";
 var HISTORY_MAX_DEPTH = 3;
 var HISTORY_MAX_BYTES = 64 * 1024 * 1024;
 var SKIP_DIRS = /* @__PURE__ */ new Set(["assets", "node_modules"]);
@@ -80243,7 +80453,7 @@ function jsonFiles(dir, depth = 0, out = []) {
   }
   for (const e of entries.sort((a2, b) => a2.name.localeCompare(b.name))) {
     if (e.name.startsWith(".") || e.isSymbolicLink()) continue;
-    const path = join41(dir, e.name);
+    const path = join42(dir, e.name);
     if (e.isDirectory()) {
       if (depth < HISTORY_MAX_DEPTH && !SKIP_DIRS.has(e.name)) jsonFiles(path, depth + 1, out);
       continue;
@@ -80264,17 +80474,17 @@ var slug3 = (s2) => s2.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[-.]+|-+$/g, 
 function discoverAudits(dir) {
   const found = [];
   const seen = /* @__PURE__ */ new Set();
-  const depth = (f2) => relative16(dir, f2.file).split(sep7).length;
+  const depth = (f2) => relative17(dir, f2.file).split(sep7).length;
   const files = jsonFiles(dir).sort((a2, b) => depth(a2) - depth(b) || a2.file.localeCompare(b.file));
   for (const f2 of files) {
     let raw;
     try {
-      raw = readFileSync31(f2.file, "utf8");
+      raw = readFileSync32(f2.file, "utf8");
     } catch {
       continue;
     }
     if (!raw.includes('"ultra11y"')) continue;
-    const hash = createHash15("sha256").update(raw).digest("hex");
+    const hash = createHash16("sha256").update(raw).digest("hex");
     if (seen.has(hash)) continue;
     let parsed;
     try {
@@ -80286,8 +80496,8 @@ function discoverAudits(dir) {
     seen.add(hash);
     found.push({
       file: f2.file,
-      rel: relative16(dir, f2.file).split(sep7).join("/"),
-      dir: join41(f2.file, ".."),
+      rel: relative17(dir, f2.file).split(sep7).join("/"),
+      dir: join42(f2.file, ".."),
       mtimeMs: f2.mtimeMs,
       result: parsed
     });
@@ -80637,8 +80847,8 @@ function isInside(root, p2) {
 }
 function resolveUnder(root, segments) {
   if (!segments.length || !segments.every(safeSegment)) return void 0;
-  const base = resolve20(root);
-  const candidate = resolve20(base, ...segments);
+  const base = resolve21(root);
+  const candidate = resolve21(base, ...segments);
   if (!isInside(base, candidate)) return void 0;
   let real2;
   let realRoot;
@@ -80679,8 +80889,8 @@ function parseRequestPath(raw) {
   return segs;
 }
 function fileRoute(ctx, mount, abs) {
-  const base = resolve20(ctx.mounts[mount]);
-  const rel = relative17(base, resolve20(abs));
+  const base = resolve21(ctx.mounts[mount]);
+  const rel = relative18(base, resolve21(abs));
   if (!rel || rel.startsWith("..")) return void 0;
   const segs = rel.split(sep8);
   if (!resolveUnder(base, segs)) return void 0;
@@ -80699,7 +80909,7 @@ function navFor(from, items) {
 function snapshotIndex(ctx, entry2, latest) {
   if (latest) {
     try {
-      const raw = JSON.parse(readFileSync32(join42(ctx.root, RENDER_SNAPSHOT_INDEX), "utf8"));
+      const raw = JSON.parse(readFileSync33(join43(ctx.root, RENDER_SNAPSHOT_INDEX), "utf8"));
       if (raw && raw.v === 1 && Array.isArray(raw.units)) return raw;
     } catch {
     }
@@ -80736,20 +80946,20 @@ function auditFiles2(entry2, history) {
   const out = [];
   const list2 = (dir) => {
     try {
-      return readdirSync9(dir, { withFileTypes: true }).filter((d2) => d2.isFile() && !d2.name.startsWith(".") && fileKind(d2.name)).map((d2) => join42(dir, d2.name)).sort();
+      return readdirSync9(dir, { withFileTypes: true }).filter((d2) => d2.isFile() && !d2.name.startsWith(".") && fileKind(d2.name)).map((d2) => join43(dir, d2.name)).sort();
     } catch {
       return [];
     }
   };
   for (const f2 of list2(entry2.dir)) if (alone || f2 === entry2.file || f2.includes(entry2.result.date)) out.push(f2);
-  if (alone) out.push(...list2(join42(entry2.dir, "pages")));
+  if (alone) out.push(...list2(join43(entry2.dir, "pages")));
   return out.slice(0, 500);
 }
 function appMapAnnex(entry2, standard) {
   for (const lang of ["fr", "en"]) {
-    const file = join42(entry2.dir, annexFileName(standard, entry2.result.date, lang));
+    const file = join43(entry2.dir, annexFileName(standard, entry2.result.date, lang));
     try {
-      if (/^## I\. /m.test(readFileSync32(file, "utf8"))) return file;
+      if (/^## I\. /m.test(readFileSync33(file, "utf8"))) return file;
     } catch {
     }
   }
@@ -80759,11 +80969,11 @@ function buildSite(opts) {
   const standard = opts.standard ?? "rgaa";
   const lang = opts.lang;
   const t3 = T7[lang];
-  const root = resolve20(opts.root ?? ".");
+  const root = resolve21(opts.root ?? ".");
   const mounts = {
-    audits: resolve20(opts.auditsDir),
-    pages: join42(root, PAGES_DIR),
-    components: join42(root, RENDER_SNAPSHOTS_DIR)
+    audits: resolve21(opts.auditsDir),
+    pages: join43(root, PAGES_DIR),
+    components: join43(root, RENDER_SNAPSHOTS_DIR)
   };
   const ctx = { lang, standard, root, mounts, fileRoutes: /* @__PURE__ */ new Set() };
   const theme = opts.theme ?? NEUTRAL_THEME;
@@ -80799,7 +81009,7 @@ function buildSite(opts) {
       ...snapshots ? [{ path: P.components(entry2.id), text: t3.components }] : [],
       { path: P.files(entry2.id), text: t3.files }
     ];
-    const identity = (from) => ({
+    const identity2 = (from) => ({
       kind: "para",
       runs: [
         { text: `${t3.auditOf(r2.date)} \xB7 ${t3.source} : `, strong: true },
@@ -80817,7 +81027,7 @@ function buildSite(opts) {
         links,
         sheetHref: (id) => relHref(from, P.page(entry2.id, slugs.get(id) ?? id))
       });
-      doc.blocks.unshift(identity(from));
+      doc.blocks.unshift(identity2(from));
       return render2(doc);
     });
     if (hasPages) {
@@ -80830,7 +81040,7 @@ function buildSite(opts) {
           nav: navFor(from, navItems),
           sheetHref: (id) => relHref(from, P.page(entry2.id, slugs.get(id) ?? id))
         });
-        doc.blocks.unshift(identity(from), ...averageBlocks(summary(), lang));
+        doc.blocks.unshift(identity2(from), ...averageBlocks(summary(), lang));
         return render2(doc);
       });
     }
@@ -80842,7 +81052,7 @@ function buildSite(opts) {
         const page = summary().derived.find((p2) => p2.id === pid);
         const shot = screenshotRoute(ctx, entry2, pid, isLatest);
         const doc = pageDoc(r2, page, { standard, lang, nav: navFor(from, navItems), ...shot ? { screenshot: relHref(from, shot) } : {} });
-        doc.blocks.unshift(identity(from));
+        doc.blocks.unshift(identity2(from));
         return render2(doc);
       });
     }
@@ -80864,7 +81074,7 @@ function buildSite(opts) {
         const from = P.components(entry2.id);
         const href = (u2) => {
           if (!isLatest || !u2.screenshot) return void 0;
-          const route = fileRoute(ctx, "components", resolve20(root, u2.screenshot));
+          const route = fileRoute(ctx, "components", resolve21(root, u2.screenshot));
           return route ? relHref(from, route) : void 0;
         };
         const view = { ...r2, scope: { ...r2.scope, renders: { ...r2.scope.renders ?? {}, snapshots } } };
@@ -80874,7 +81084,7 @@ function buildSite(opts) {
           lang,
           title: `${t3.componentsTitle} \u2014 ${t3.auditOf(r2.date)}`,
           nav: navFor(from, navItems),
-          blocks: [identity(from), ...blocks.length ? blocks.slice(1) : [{ kind: "para", runs: ticks2(t3.noComponents) }]]
+          blocks: [identity2(from), ...blocks.length ? blocks.slice(1) : [{ kind: "para", runs: ticks2(t3.noComponents) }]]
         });
       });
     }
@@ -80887,8 +81097,8 @@ function buildSite(opts) {
 }
 function screenshotRoute(ctx, entry2, pageId, latest) {
   for (const name of [`${pageId}.png`]) {
-    const copy = join42(entry2.dir, "assets", name);
-    if (existsSync41(copy)) {
+    const copy = join43(entry2.dir, "assets", name);
+    if (existsSync42(copy)) {
       const route = fileRoute(ctx, "audits", copy);
       if (route) return route;
     }
@@ -81111,7 +81321,7 @@ function filesDoc(ctx, entry2, history, latest, from, nav, summary, slugs) {
       continue;
     }
     rows.push([
-      { text: relative17(ctx.mounts.audits, f2).split(sep8).join("/"), mono: true, href: relHref(from, route) },
+      { text: relative18(ctx.mounts.audits, f2).split(sep8).join("/"), mono: true, href: relHref(from, route) },
       { text: t3.kinds[fileKind(f2) ?? "text"] ?? "\u2014" },
       { text: size(bytes, ctx.lang), align: "end" }
     ]);
@@ -81167,15 +81377,15 @@ var BASE_HEADERS = {
   "Cross-Origin-Resource-Policy": "same-origin"
 };
 var CSP = "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-var LOOPBACK2 = /* @__PURE__ */ new Set(["127.0.0.1", "::1", "localhost"]);
+var LOOPBACK3 = /* @__PURE__ */ new Set(["127.0.0.1", "::1", "localhost"]);
 function isLoopback(host) {
-  return LOOPBACK2.has(host) || /^127\./.test(host);
+  return LOOPBACK3.has(host) || /^127\./.test(host);
 }
 function siteCache(opts) {
   let sig;
   let site;
   return () => {
-    const now = historySignature(resolve20(opts.auditsDir));
+    const now = historySignature(resolve21(opts.auditsDir));
     if (!site || now !== sig) {
       site = buildSite(opts);
       sig = now;
@@ -81281,15 +81491,15 @@ async function startServer(opts) {
   };
 }
 function exportStatic(opts) {
-  const out = resolve20(opts.outDir);
-  const audits = resolve20(opts.auditsDir);
+  const out = resolve21(opts.outDir);
+  const audits = resolve21(opts.auditsDir);
   if (out === audits || isInside(audits, out) || isInside(out, audits)) {
     throw new Error(`the static export directory (${opts.outDir}) must not contain, or sit inside, the audits directory (${opts.auditsDir}).`);
   }
   const site = buildSite(opts);
   let pages = 0;
   for (const [path, render2] of site.routes) {
-    const target = join42(out, ...path.split("/"));
+    const target = join43(out, ...path.split("/"));
     mkdirSync21(dirname22(target), { recursive: true });
     writeFileSync20(target, render2());
     pages++;
@@ -81298,21 +81508,21 @@ function exportStatic(opts) {
   for (const route of [...site.fileRoutes].sort()) {
     const src = fileOfRoute(site.mounts, route.split("/"));
     if (!src) continue;
-    const target = join42(out, ...route.split("/"));
+    const target = join43(out, ...route.split("/"));
     mkdirSync21(dirname22(target), { recursive: true });
     copyFileSync6(src, target);
     files++;
   }
-  writeFileSync20(join42(out, ".nojekyll"), "");
+  writeFileSync20(join43(out, ".nojekyll"), "");
   return { outDir: out, pages, files };
 }
 
 // src/orchestrate.ts
-import { existsSync as existsSync42, mkdirSync as mkdirSync22, readFileSync as readFileSync33, rmSync as rmSync7, writeFileSync as writeFileSync21 } from "fs";
-import { join as join44, resolve as resolve21 } from "path";
+import { existsSync as existsSync43, mkdirSync as mkdirSync22, readFileSync as readFileSync34, rmSync as rmSync7, writeFileSync as writeFileSync21 } from "fs";
+import { join as join45, resolve as resolve22 } from "path";
 
 // src/orchestrate-templates.ts
-import { basename as basename6, join as join43 } from "path";
+import { basename as basename6, join as join44 } from "path";
 var ONE_WRITER_FOOTER = `
 ## Return, don't write
 
@@ -81529,7 +81739,7 @@ function toBatches(ids2, batchSize) {
 }
 function phaseWorkflowScript(pb) {
   const spec = phaseSpec(pb.phase);
-  const scriptPath = join43(pb.run, "orchestration", `${pb.phase}.workflow.mjs`);
+  const scriptPath = join44(pb.run, "orchestration", `${pb.phase}.workflow.mjs`);
   const meta2 = { name: `ultra11y-${pb.phase}`, description: spec.description(pb.items), phases: [{ title: spec.title }] };
   return [
     `export const meta = ${JSON.stringify(meta2)}`,
@@ -81537,7 +81747,7 @@ function phaseWorkflowScript(pb) {
     `// NOT a plain Node script: launch via the Workflow tool \u2014 Workflow({ scriptPath: ${JSON.stringify(scriptPath)} }).`,
     `// Emitted by \`ultra11y orchestrate\` from the CURRENT worklist. The worklist is the source`,
     `// of truth: if it changes, re-run \`orchestrate --phase ${pb.phase}\` before launching.`,
-    `// One adapter of ${join43(pb.run, "orchestration", `${pb.phase}.batches.json`)} \u2014 the harness-neutral batches.`,
+    `// One adapter of ${join44(pb.run, "orchestration", `${pb.phase}.batches.json`)} \u2014 the harness-neutral batches.`,
     ``,
     `// Constants for THIS run (injected at emit time; no Date.now/Math.random in this harness).`,
     `const RUN = ${JSON.stringify(pb.run)}`,
@@ -81572,11 +81782,11 @@ function batchPromptMd(pb, b, contract) {
   const briefs = pb.phase === "adjudicate" ? `
 Each criterion's brief \u2014 its official wording, numbered tests and methodology \u2014 is beside the worklist; read it before ruling:
 
-${b.ids.map((id) => `- \`${join43(pb.run, "adjudicate", `${id}.md`)}\``).join("\n")}
+${b.ids.map((id) => `- \`${join44(pb.run, "adjudicate", `${id}.md`)}\``).join("\n")}
 ` : pb.phase === "judge" ? `
 Each entry's brief \u2014 what the draft states, the official tests and the evidence \u2014 is beside the worklist; read it before judging:
 
-${b.ids.map((id) => `- \`${join43(pb.run, SECOND_READING_BRIEFS, `${id.slice(id.indexOf(":") + 1)}.md`)}\``).join("\n")}
+${b.ids.map((id) => `- \`${join44(pb.run, SECOND_READING_BRIEFS, `${id.slice(id.indexOf(":") + 1)}.md`)}\``).join("\n")}
 ` : "";
   return `# ultra11y ${pb.phase} \u2014 batch ${b.id} (${b.role})
 
@@ -81625,8 +81835,8 @@ There is no fan-out here and no ITEMS selection: you handle EVERY criterion, one
 
 ## Which files \u2014 your prompt decides, and it wins over this document
 
-- **With a shell.** Read \`${join43(runAbs, "ADJUDICATE.todo.json")}\`, fill each item's verdict in place, then fold with the engine the RUNBOOK names (its \`Engine:\` line, \`node <\u2026>/ultra11y.mjs\`): \`<engine> verify --apply ${join43(runAbs, "ADJUDICATE.todo.json")} --in ${join43(runAbs, "audit-latest.json")} --out ${runAbs}\`. Each criterion's brief cites the standard's official page for it; if a wording stays ambiguous and you have a web tool, you MAY read that page to settle it \u2014 never to contradict the vendored text, and a web page is never a \`normativeRef\`.
-- **Without a shell** (CI: Read, Grep, Glob, Edit, Write only). Do NOT open \`ADJUDICATE.todo.json\` or \`ADJUDICATE.md\` \u2014 they run to hundreds of kilobytes and will swamp your context. Read \`${join43(runAbs, "ADJUDICATE.contract.md")}\` once \u2014 the verdict contract every brief points to, with the audited page ids and how to cite a page \u2014 then \`${join43(runAbs, "adjudicate")}/<criteriaId>.md\`, one small brief per criterion carrying its evidence, its decision protocol and its numbered tests. Write your verdicts into \`${join43(runAbs, "ADJUDICATE.verdicts.json")}\` \u2014 the ONLY file you write. Someone else folds; you never run the engine.
+- **With a shell.** Read \`${join44(runAbs, "ADJUDICATE.todo.json")}\`, fill each item's verdict in place, then fold with the engine the RUNBOOK names (its \`Engine:\` line, \`node <\u2026>/ultra11y.mjs\`): \`<engine> verify --apply ${join44(runAbs, "ADJUDICATE.todo.json")} --in ${join44(runAbs, "audit-latest.json")} --out ${runAbs}\`. Each criterion's brief cites the standard's official page for it; if a wording stays ambiguous and you have a web tool, you MAY read that page to settle it \u2014 never to contradict the vendored text, and a web page is never a \`normativeRef\`.
+- **Without a shell** (CI: Read, Grep, Glob, Edit, Write only). Do NOT open \`ADJUDICATE.todo.json\` or \`ADJUDICATE.md\` \u2014 they run to hundreds of kilobytes and will swamp your context. Read \`${join44(runAbs, "ADJUDICATE.contract.md")}\` once \u2014 the verdict contract every brief points to, with the audited page ids and how to cite a page \u2014 then \`${join44(runAbs, "adjudicate")}/<criteriaId>.md\`, one small brief per criterion carrying its evidence, its decision protocol and its numbered tests. Write your verdicts into \`${join44(runAbs, "ADJUDICATE.verdicts.json")}\` \u2014 the ONLY file you write. Someone else folds; you never run the engine.
 
 ## For EACH criterion
 
@@ -81643,7 +81853,7 @@ function ecoRefuterContract(runAbs, verify) {
 
 You are an adversarial skeptic verifying the non-conformities of an ultra11y report. Your job is to try to REFUTE each claim: assume it is wrong until the source proves it.
 
-There is no fan-out here and no ITEMS selection: you handle EVERY entry of \`${join43(runAbs, "VERIFY.todo.json")}\` (a JSON array; each entry has \`n\`, \`criteriaId\`, \`file\`, \`line\`, \`selector\`, \`claim\`), one at a time, writing your verdict into that same file.
+There is no fan-out here and no ITEMS selection: you handle EVERY entry of \`${join44(runAbs, "VERIFY.todo.json")}\` (a JSON array; each entry has \`n\`, \`criteriaId\`, \`file\`, \`line\`, \`selector\`, \`claim\`), one at a time, writing your verdict into that same file.
 
 For EACH entry:
 
@@ -81657,12 +81867,12 @@ For EACH entry:
    An entry may carry \`normativeTreatment\`: the standard has settled how that criterion is ruled. Apply it; never refute a claim because WCAG treats the requirement differently.
 3. \`note\` is REQUIRED \u2014 one line grounded in what you read (quote or paraphrase the decisive code).
 
-Then fold with the engine the RUNBOOK names (its \`Engine:\` line): \`<engine> verify --apply ${join43(runAbs, "VERIFY.todo.json")} --report ${verify.report} ${verify.flags}\` \u2014 the same audit, standard and conformity source the list was generated with, or the claims it covers and the claims the fold expects differ. Without a shell, leave the fold to whoever gave you the file.
+Then fold with the engine the RUNBOOK names (its \`Engine:\` line): \`<engine> verify --apply ${join44(runAbs, "VERIFY.todo.json")} --report ${verify.report} ${verify.flags}\` \u2014 the same audit, standard and conformity source the list was generated with, or the claims it covers and the claims the fold expects differ. Without a shell, leave the fold to whoever gave you the file.
 `;
 }
 var judgeRules = (runAbs) => `For EACH entry:
 
-1. Read \`${join43(runAbs, SECOND_READING_CONTRACT)}\` once, then the entry's brief \`${join43(runAbs, SECOND_READING_BRIEFS)}/<criterion>.md\`: what the draft states, the criterion's official tests and the evidence. Open the files it names; collect nothing new.
+1. Read \`${join44(runAbs, SECOND_READING_CONTRACT)}\` once, then the entry's brief \`${join44(runAbs, SECOND_READING_BRIEFS)}/<criterion>.md\`: what the draft states, the criterion's official tests and the evidence. Open the files it names; collect nothing new.
 2. Look for what would prove the draft wrong: a counter-example to a C or an NA on every page and state, a non-conformity that does not exist, is filed under the wrong test or misses occurrences, an open criterion the evidence settles, a failure nobody reported.
 3. Give every cell and every finding one decision, \`confirmed\`, \`revised\` or \`undecided\`, with its reason and the evidence you opened. An agreement is not evidence, and the fold refuses a C or an NA the collection does not support. When in doubt, \`undecided\`.`;
 function ecoJudgeContract(runAbs) {
@@ -81670,28 +81880,28 @@ function ecoJudgeContract(runAbs) {
 
 You read again the whole first draft of an ultra11y audit. You must be a NEW session: whoever adjudicated cannot judge its own draft.
 
-You handle EVERY entry of \`${join43(runAbs, SECOND_READING_FILE)}\` whose \`decisions\` is still empty, one at a time, and write its \`decisions\` in that same file. Saving as you go is enough to stop and resume. Fill \`judge\` with your session, model and parameters. Change nothing else in it: the manifest is checked.
+You handle EVERY entry of \`${join44(runAbs, SECOND_READING_FILE)}\` whose \`decisions\` is still empty, one at a time, and write its \`decisions\` in that same file. Saving as you go is enough to stop and resume. Fill \`judge\` with your session, model and parameters. Change nothing else in it: the manifest is checked.
 
 ${judgeRules(runAbs)}
 
-Then fold with the engine the RUNBOOK names (its \`Engine:\` line): \`<engine> verify --apply ${join43(runAbs, SECOND_READING_FILE)} --in ${join43(runAbs, FIRST_DRAFT_FILE)} --out ${runAbs}\`. Without a shell, leave the fold to whoever gave you the file. Do not edit any other file.
+Then fold with the engine the RUNBOOK names (its \`Engine:\` line): \`<engine> verify --apply ${join44(runAbs, SECOND_READING_FILE)} --in ${join44(runAbs, FIRST_DRAFT_FILE)} --out ${runAbs}\`. Without a shell, leave the fold to whoever gave you the file. Do not edit any other file.
 `;
 }
 function agentContracts(runAbs, opts = {}) {
   const footer = ONE_WRITER_FOOTER.replaceAll("<RUN>", runAbs);
-  const verify = opts.verify ?? { report: "<report.md>", flags: `--in ${join43(runAbs, "audit-latest.json")}` };
+  const verify = opts.verify ?? { report: "<report.md>", flags: `--in ${join44(runAbs, "audit-latest.json")}` };
   if (opts.eco) return { adjudicator: ecoAdjudicatorContract(runAbs), judge: ecoJudgeContract(runAbs), refuter: ecoRefuterContract(runAbs, verify) };
   return {
     adjudicator: `# Contract: adjudicator
 
 You adjudicate the residual judgment criteria of an ultra11y audit \u2014 the ones the deterministic engine could not decide (alt-text relevance, link purpose in context, reading order\u2026). The ACTIVE STANDARD is recorded in the worklist's \`standard\` field: under a country standard (e.g. \`rgaa\`) the items are that standard's OWN criteria, each carrying its numbered tests \u2014 not WCAG success criteria.
 
-Worklist: \`${join43(runAbs, "ADJUDICATE.todo.json")}\` (an object with \`kind: "adjudication"\` and \`items[]\`). Handle ONLY the criteria whose \`criteriaId\` is named in your prompt (\`ITEMS=<id,\u2026>\`).
+Worklist: \`${join44(runAbs, "ADJUDICATE.todo.json")}\` (an object with \`kind: "adjudication"\` and \`items[]\`). Handle ONLY the criteria whose \`criteriaId\` is named in your prompt (\`ITEMS=<id,\u2026>\`).
 
 For EACH of your criteria:
 
 1. Read its worklist entry for the EVIDENCE: \`evidence[]\` holds source-anchored excerpts (\`file\`, \`line\`, \`selector\`, \`snippet\`) harvested from the audited code \u2014 open the cited files at the cited lines whenever the snippet alone cannot decide.
-1b. Read \`${join43(runAbs, "adjudicate")}/<criteriaId>.md\` for the CRITERION ITSELF \u2014 its official wording, its numbered tests with the standard's own test methodology, the technical note, the particular cases, the glossary terms the tests are defined in terms of and, where the standard has settled one, its normative treatment (binding). The worklist JSON carries none of that: it holds the evidence and the slots your verdict goes into, and ruling on a country standard from the criterion's title alone is how a verdict ends up citing a test it never read. That brief also cites the standard's official page for the criterion: if a wording stays ambiguous and you have a web tool, you MAY read that page to settle it \u2014 never to contradict the vendored text, and a web page is never a \`normativeRef\`.
+1b. Read \`${join44(runAbs, "adjudicate")}/<criteriaId>.md\` for the CRITERION ITSELF \u2014 its official wording, its numbered tests with the standard's own test methodology, the technical note, the particular cases, the glossary terms the tests are defined in terms of and, where the standard has settled one, its normative treatment (binding). The worklist JSON carries none of that: it holds the evidence and the slots your verdict goes into, and ruling on a country standard from the criterion's title alone is how a verdict ends up citing a test it never read. That brief also cites the standard's official page for the criterion: if a wording stays ambiguous and you have a web tool, you MAY read that page to settle it \u2014 never to contradict the vendored text, and a web page is never a \`normativeRef\`.
 2. Rule it (the apply gate is FAIL-CLOSED \u2014 a verdict missing its required field does not fold):
    - \`C\` (conforming) \u2014 REQUIRES \`justification\` explaining why the evidence satisfies the criterion, AND \`citations[]\` naming the evidence you cleared (\`file\`/\`line\` copied VERBATIM from this item's own \`evidence[]\`; an anchor that is not in that list is treated as fabricated), each with the numbered \`tests\` it settles; a test of the criterion that no citation names is listed in \`testsNotApplicable\` with its reason, or the \`C\` is refused. An interaction test cites the capture of the state reached, not the page at rest. A criterion whose \`evidence[]\` is empty cannot be \`C\` at all \u2014 it is \`manual\` (\`undecidable\`), or \`NA\` only if the scope provably contains nothing the criterion is about. No harvested evidence is NOT that proof: a page with content always has a reading order, a focus order, text to space and a layout to reflow or rotate \u2014 an uncited NA is put on trial by \`verify\`.
    - \`NC\` (non-conforming) \u2014 REQUIRES \`findings\`: at least one groundable \`{ file, line, selector?, message, snippet?, severity?, correction?, normativeRef }\` pointing at REAL source. The fold re-grounds every finding; an invented file:line is rejected. \`normativeRef\` MUST cite the precise failed test \u2014 under a country standard, one of the item's OWN tests, which its brief lists for you under \xAB tests to rule on \xBB. A WCAG id looks alike, denotes an unrelated test, and is rejected.
@@ -81707,7 +81917,7 @@ ${footer}`,
 
 You read again the first draft of an ultra11y audit, which you did not write. The ACTIVE STANDARD is the worklist's \`standard\` field.
 
-Worklist: \`${join43(runAbs, SECOND_READING_FILE)}\`. Handle ONLY the entries whose \`id\` is named in your prompt (\`ITEMS=<id,\u2026>\`).
+Worklist: \`${join44(runAbs, SECOND_READING_FILE)}\`. Handle ONLY the entries whose \`id\` is named in your prompt (\`ITEMS=<id,\u2026>\`).
 
 ${judgeRules(runAbs)}
 
@@ -81717,7 +81927,7 @@ ${footer}`,
 
 You are an adversarial skeptic verifying the non-conformities of an ultra11y report. Your job is to try to REFUTE each claim: assume it is wrong until the source proves it.
 
-Worklist: \`${join43(runAbs, "VERIFY.todo.json")}\` (a JSON array; each entry has \`n\`, \`criteriaId\`, \`file\`, \`line\`, \`selector\`, \`claim\`). Handle ONLY the entries whose \`n\` is named in your prompt (\`ITEMS=<n,\u2026>\`).
+Worklist: \`${join44(runAbs, "VERIFY.todo.json")}\` (a JSON array; each entry has \`n\`, \`criteriaId\`, \`file\`, \`line\`, \`selector\`, \`claim\`). Handle ONLY the entries whose \`n\` is named in your prompt (\`ITEMS=<n,\u2026>\`).
 
 For EACH of your entries:
 
@@ -81747,8 +81957,8 @@ function runbookMd(manifest, unrendered = []) {
 > no model in the loop \u2014 then re-emit this runbook:
 >
 > \`\`\`
-> ${engine} scan <url> --runtime local --merge ${join43(runAbs, "audit-latest.json")} --out ${runAbs}
-> ${engine} verify --manual --in ${join43(runAbs, "audit-latest.json")} --out ${runAbs}
+> ${engine} scan <url> --runtime local --merge ${join44(runAbs, "audit-latest.json")} --out ${runAbs}
+> ${engine} verify --manual --in ${join44(runAbs, "audit-latest.json")} --out ${runAbs}
 > ${engine} orchestrate --run ${runAbs}
 > \`\`\`
 >
@@ -81770,17 +81980,17 @@ ${status}
 
 ## The loop (play every role yourself, one item at a time)
 
-1. **Audit** (if not done): \`${cmd("audit")}\` \u2192 \`${join43(runAbs, "audit-latest.json")}\`.
-2. **Adjudicate the residual criteria** \u2014 \`${cmd("adjudicate-worklist")}\` writes \`${join43(runAbs, "ADJUDICATE.todo.json")}\`. For EVERY item, apply \`${join43(runAbs, "orchestration", "agents", "adjudicator.md")}\` yourself (read the evidence, rule C/NC/NA/manual, fill the required justification/findings/reason IN the todo file). Then fold \u2014 gated per verdict, so a refusal costs its own criterion and no other: \`${cmd("adjudicate-fold")}\`. It exits 0 only when the gate refused nothing; any refusal exits 1 with the partial audit still written and a closing \xAB Repli incomplet \xBB line \u2014 the refused criteria (each line names \`criterion <id>\`, and the page when page-scoped) stay to assess: regenerate the worklist from the written audit, rule them again and fold. Add \`--ledger .ultra11y/verdicts/<standard>.json\` to RECORD the verdicts that landed, so CI can replay them without a model (\`verify --apply .ultra11y/verdicts/<standard>.json\` \u2014 on a first run, with no ledger yet at that default path, the replay is a no-op that exits 0); \`--strict\` restores the old all-or-nothing fold.
-3. **Judge the whole first draft** \u2014 \`${cmd("judge-worklist")}\` freezes it and writes \`${join43(runAbs, SECOND_READING_FILE)}\`: every criterion, whoever ruled it. A NEW session applies \`${join43(runAbs, "orchestration", "agents", "judge.md")}\`: whoever wrote the draft does not judge it. Then: \`${cmd("judge-fold")}\`. It exits 0 when every expected entry has a usable answer; a partial reading exits 1, names what is missing and stays partial in the report. Run the first command again to go on from there. A complete reading is not a conformity.
+1. **Audit** (if not done): \`${cmd("audit")}\` \u2192 \`${join44(runAbs, "audit-latest.json")}\`.
+2. **Adjudicate the residual criteria** \u2014 \`${cmd("adjudicate-worklist")}\` writes \`${join44(runAbs, "ADJUDICATE.todo.json")}\`. For EVERY item, apply \`${join44(runAbs, "orchestration", "agents", "adjudicator.md")}\` yourself (read the evidence, rule C/NC/NA/manual, fill the required justification/findings/reason IN the todo file). Then fold \u2014 gated per verdict, so a refusal costs its own criterion and no other: \`${cmd("adjudicate-fold")}\`. It exits 0 only when the gate refused nothing; any refusal exits 1 with the partial audit still written and a closing \xAB Repli incomplet \xBB line \u2014 the refused criteria (each line names \`criterion <id>\`, and the page when page-scoped) stay to assess: regenerate the worklist from the written audit, rule them again and fold. Add \`--ledger .ultra11y/verdicts/<standard>.json\` to RECORD the verdicts that landed, so CI can replay them without a model (\`verify --apply .ultra11y/verdicts/<standard>.json\` \u2014 on a first run, with no ledger yet at that default path, the replay is a no-op that exits 0); \`--strict\` restores the old all-or-nothing fold.
+3. **Judge the whole first draft** \u2014 \`${cmd("judge-worklist")}\` freezes it and writes \`${join44(runAbs, SECOND_READING_FILE)}\`: every criterion, whoever ruled it. A NEW session applies \`${join44(runAbs, "orchestration", "agents", "judge.md")}\`: whoever wrote the draft does not judge it. Then: \`${cmd("judge-fold")}\`. It exits 0 when every expected entry has a usable answer; a partial reading exits 1, names what is missing and stays partial in the report. Run the first command again to go on from there. A complete reading is not a conformity.
 4. **Report**: \`${cmd("report")}\`.
-5. **Verify the report's claims** \u2014 \`${cmd("verify-worklist")}\` writes \`${join43(runAbs, "VERIFY.todo.json")}\` (and \`${join43(runAbs, "VERIFY.context.json")}\`, the context it was built from): the report's non-conformities AND the conformities the adjudication cleared in that audit, those the judge settled already answered. For EVERY other entry, apply \`${join43(runAbs, "orchestration", "agents", "refuter.md")}\` yourself (open file:line, verdict supported/partial/refuted/unsupported + note IN the todo file). Then: \`${cmd("verify-fold")}\`. Generation and apply carry the SAME \`--in\`, \`--standard\` and conformity source (\`--conformities <file>\` / \`--no-conformities\`, if you used one): a list built from another source covers other claims, and \`--max-verify 0\` does not fix that \u2014 regenerate it. \`--no-conformities\` or an explicit \`--max-verify\` makes a PARTIAL trial; do not present it as covering the audit.
+5. **Verify the report's claims** \u2014 \`${cmd("verify-worklist")}\` writes \`${join44(runAbs, "VERIFY.todo.json")}\` (and \`${join44(runAbs, "VERIFY.context.json")}\`, the context it was built from): the report's non-conformities AND the conformities the adjudication cleared in that audit, those the judge settled already answered. For EVERY other entry, apply \`${join44(runAbs, "orchestration", "agents", "refuter.md")}\` yourself (open file:line, verdict supported/partial/refuted/unsupported + note IN the todo file). Then: \`${cmd("verify-fold")}\`. Generation and apply carry the SAME \`--in\`, \`--standard\` and conformity source (\`--conformities <file>\` / \`--no-conformities\`, if you used one): a list built from another source covers other claims, and \`--max-verify 0\` does not fix that \u2014 regenerate it. \`--no-conformities\` or an explicit \`--max-verify\` makes a PARTIAL trial; do not present it as covering the audit.
 6. **Gate**: \`${cmd("gate")}\` must exit 0 before presenting anything.
 7. **Fix & re-audit**: \`${cmd("fix")}\`, hand-apply the judgment fixes, then loop from step 1 until the gate stays green.
 
 ## With subagents \u2014 the same phases, fanned out
 
-\`orchestrate --run ${runAbs} --phase <p>\` writes \`${join43(runAbs, "orchestration", "<p>.batches.json")}\` (every batch as data: its items, the schema its answer must match, its output path and the fold) and one self-contained prompt per batch under \`${join43(runAbs, "orchestration", "<p>")}/<batch-id>.md\`. On any harness: hand each prompt file VERBATIM to one subagent, save each returned JSON at that batch's \`output\` (\`${join43(runAbs, "orchestration", "out", "<p>")}/<batch-id>.json\`), fill the worklist from those answers yourself, then run the phase's fold above. On Claude Code, \`Workflow({ scriptPath: "${join43(runAbs, "orchestration", "<p>.workflow.mjs")}" })\` dispatches the same batches in one call. You stay the sole writer either way.
+\`orchestrate --run ${runAbs} --phase <p>\` writes \`${join44(runAbs, "orchestration", "<p>.batches.json")}\` (every batch as data: its items, the schema its answer must match, its output path and the fold) and one self-contained prompt per batch under \`${join44(runAbs, "orchestration", "<p>")}/<batch-id>.md\`. On any harness: hand each prompt file VERBATIM to one subagent, save each returned JSON at that batch's \`output\` (\`${join44(runAbs, "orchestration", "out", "<p>")}/<batch-id>.json\`), fill the worklist from those answers yourself, then run the phase's fold above. On Claude Code, \`Workflow({ scriptPath: "${join44(runAbs, "orchestration", "<p>.workflow.mjs")}" })\` dispatches the same batches in one call. You stay the sole writer either way.
 ${batchList(manifest)}`;
 }
 function batchList(manifest) {
@@ -81801,7 +82011,7 @@ function runStandard(run) {
   if (ctx?.standard) return ctx.standard;
   for (const f2 of ["ADJUDICATE.todo.json", "audit-latest.json"]) {
     try {
-      const std = JSON.parse(readFileSync33(join44(run, f2), "utf8")).standard;
+      const std = JSON.parse(readFileSync34(join45(run, f2), "utf8")).standard;
       if (typeof std === "string" && std) return std;
     } catch {
     }
@@ -81809,10 +82019,10 @@ function runStandard(run) {
   return void 0;
 }
 function verifyRunContext(runDir) {
-  const run = resolve21(runDir);
+  const run = resolve22(runDir);
   const ctx = readVerifyContext(run);
   const standard = runStandard(run);
-  const flagArgs = ["--in", ctx?.in ?? join44(run, "audit-latest.json")];
+  const flagArgs = ["--in", ctx?.in ?? join45(run, "audit-latest.json")];
   if (standard) flagArgs.push("--standard", standard);
   if (ctx?.conformities.source === "file") flagArgs.push("--conformities", ctx.conformities.path);
   if (ctx?.conformities.source === "disabled") flagArgs.push("--no-conformities");
@@ -81826,18 +82036,18 @@ function verifyRunContext(runDir) {
 var GLOBS_PLACEHOLDER = "<globs>";
 var REPORT_PLACEHOLDER = "<report.md>";
 function engineArgs(run) {
-  const audit = join44(run, "audit-latest.json");
+  const audit = join45(run, "audit-latest.json");
   const v2 = verifyRunContext(run);
   return {
     audit: ["audit", GLOBS_PLACEHOLDER, "--graph", "--out", run],
     "adjudicate-worklist": ["verify", "--manual", "--in", audit, "--out", run],
-    "adjudicate-fold": ["verify", "--apply", join44(run, "ADJUDICATE.todo.json"), "--in", audit, "--out", run],
+    "adjudicate-fold": ["verify", "--apply", join45(run, "ADJUDICATE.todo.json"), "--in", audit, "--out", run],
     "judge-worklist": ["verify", "--judge", "--in", audit, ...v2.standard ? ["--standard", v2.standard] : [], "--out", run],
-    "judge-fold": ["verify", "--apply", join44(run, SECOND_READING_FILE), "--in", join44(run, FIRST_DRAFT_FILE), "--out", run],
+    "judge-fold": ["verify", "--apply", join45(run, SECOND_READING_FILE), "--in", join45(run, FIRST_DRAFT_FILE), "--out", run],
     report: ["report", "--in", audit, "--out", run],
     "verify-worklist": ["verify", "--report", v2.report, ...v2.flagArgs, "--out", run],
-    "verify-fold": ["verify", "--apply", join44(run, "VERIFY.todo.json"), "--report", v2.report, ...v2.flagArgs],
-    gate: ["check", "--report", v2.report, ...v2.standard ? ["--standard", v2.standard] : [], "--semantic", "--verdicts", join44(run, "VERIFY.todo.json")],
+    "verify-fold": ["verify", "--apply", join45(run, "VERIFY.todo.json"), "--report", v2.report, ...v2.flagArgs],
+    gate: ["check", "--report", v2.report, ...v2.standard ? ["--standard", v2.standard] : [], "--semantic", "--verdicts", join45(run, "VERIFY.todo.json")],
     fix: ["fix", GLOBS_PLACEHOLDER, "--write", "--iterate"]
   };
 }
@@ -81846,7 +82056,7 @@ function renderCommand(engineAbs, args) {
 }
 function judgeEntries(path) {
   try {
-    const file = JSON.parse(readFileSync33(path, "utf8"));
+    const file = JSON.parse(readFileSync34(path, "utf8"));
     return isSecondReadingFile(file) ? file.entries.filter((e) => !isAnswered(e)) : void 0;
   } catch {
     return void 0;
@@ -81854,13 +82064,13 @@ function judgeEntries(path) {
 }
 var untried = (it) => !it.verdict;
 function listPhases(runDir, engineAbs) {
-  const run = resolve21(runDir);
-  const adjPath = join44(run, "ADJUDICATE.todo.json");
+  const run = resolve22(runDir);
+  const adjPath = join45(run, "ADJUDICATE.todo.json");
   let adjIds = [];
   let adjReady = false;
-  if (existsSync42(adjPath)) {
+  if (existsSync43(adjPath)) {
     try {
-      const f2 = JSON.parse(readFileSync33(adjPath, "utf8"));
+      const f2 = JSON.parse(readFileSync34(adjPath, "utf8"));
       if (f2 && f2.kind === "adjudication" && Array.isArray(f2.items)) {
         adjReady = true;
         adjIds = f2.items.map((i) => i.criteriaId);
@@ -81868,14 +82078,14 @@ function listPhases(runDir, engineAbs) {
     } catch {
     }
   }
-  const judgePath = join44(run, SECOND_READING_FILE);
+  const judgePath = join45(run, SECOND_READING_FILE);
   const entries = judgeEntries(judgePath);
-  const verPath = join44(run, "VERIFY.todo.json");
+  const verPath = join45(run, "VERIFY.todo.json");
   let verIds = [];
   let verReady = false;
-  if (existsSync42(verPath)) {
+  if (existsSync43(verPath)) {
     try {
-      const items = JSON.parse(readFileSync33(verPath, "utf8"));
+      const items = JSON.parse(readFileSync34(verPath, "utf8"));
       if (Array.isArray(items)) {
         verReady = true;
         verIds = items.filter(untried).map((i) => String(i.n));
@@ -81915,14 +82125,14 @@ function listPhases(runDir, engineAbs) {
   ];
 }
 function batchPaths(runDir, phase) {
-  const orch = join44(resolve21(runDir), "orchestration");
-  return { file: join44(orch, `${phase}.batches.json`), promptDir: join44(orch, phase), outDir: join44(orch, "out", phase) };
+  const orch = join45(resolve22(runDir), "orchestration");
+  return { file: join45(orch, `${phase}.batches.json`), promptDir: join45(orch, phase), outDir: join45(orch, "out", phase) };
 }
 function worklistItems2(ph) {
   if (!ph.ready) return [];
   if (ph.name === "judge") return judgeEntries(ph.worklist) ?? [];
   try {
-    const raw = JSON.parse(readFileSync33(ph.worklist, "utf8"));
+    const raw = JSON.parse(readFileSync34(ph.worklist, "utf8"));
     const items = ph.name === "adjudicate" ? raw.items : raw;
     if (!Array.isArray(items)) return [];
     return ph.name === "verify-report" ? items.filter(untried) : items;
@@ -81931,14 +82141,14 @@ function worklistItems2(ph) {
   }
 }
 function phaseBatches(ph, runDir, engineAbs, batchSize = BATCH_SIZE) {
-  const run = resolve21(runDir);
+  const run = resolve22(runDir);
   const spec = phaseSpec(ph.name);
   const role = spec.role;
   const items = worklistItems2(ph);
   const chunks = toBatches(ph.ids, batchSize);
   const width = Math.max(2, String(chunks.length).length);
   const { promptDir, outDir } = batchPaths(run, ph.name);
-  const contract = join44(run, "orchestration", "agents", `${role}.md`);
+  const contract = join45(run, "orchestration", "agents", `${role}.md`);
   return {
     kind: "ultra11y-orchestration-batches",
     schemaVersion: 1,
@@ -81961,8 +82171,8 @@ function phaseBatches(ph, runDir, engineAbs, batchSize = BATCH_SIZE) {
         ids: ids2,
         items: items.slice(i * batchSize, i * batchSize + ids2.length),
         contract,
-        prompt: join44(promptDir, `${id}.md`),
-        output: join44(outDir, `${id}.json`),
+        prompt: join45(promptDir, `${id}.md`),
+        output: join45(outDir, `${id}.json`),
         schema: spec.schema,
         fold: ph.apply
       };
@@ -81971,15 +82181,15 @@ function phaseBatches(ph, runDir, engineAbs, batchSize = BATCH_SIZE) {
 }
 var EXIT_USAGE = "usage / bad input (missing or unreadable file, unknown flag value)";
 function buildManifest(runDir, engineAbs, batchSize = BATCH_SIZE) {
-  const run = resolve21(runDir);
+  const run = resolve22(runDir);
   const args = engineArgs(run);
   const phases = listPhases(run, engineAbs);
   const v2 = verifyRunContext(run);
-  const audit = join44(run, "audit-latest.json");
-  const adjTodo = join44(run, "ADJUDICATE.todo.json");
-  const verTodo = join44(run, "VERIFY.todo.json");
+  const audit = join45(run, "audit-latest.json");
+  const adjTodo = join45(run, "ADJUDICATE.todo.json");
+  const verTodo = join45(run, "VERIFY.todo.json");
   const placeholder = (f2) => f2 === GLOBS_PLACEHOLDER || f2 === REPORT_PLACEHOLDER;
-  const ready = (inputs) => inputs.every((f2) => placeholder(f2) || existsSync42(f2));
+  const ready = (inputs) => inputs.every((f2) => placeholder(f2) || existsSync43(f2));
   const engine = (id, title, inputs, outputs, exit, next) => ({
     id,
     kind: "engine",
@@ -81999,7 +82209,7 @@ function buildManifest(runDir, engineAbs, batchSize = BATCH_SIZE) {
       kind: "judgment",
       title,
       role,
-      contract: join44(run, "orchestration", "agents", `${role}.md`),
+      contract: join45(run, "orchestration", "agents", `${role}.md`),
       worklist: ph.worklist,
       items: ph.items,
       batches: pb.batches.map((b) => b.ids),
@@ -82015,8 +82225,8 @@ function buildManifest(runDir, engineAbs, batchSize = BATCH_SIZE) {
     };
   };
   const [adj, jud, ver] = phases;
-  const judTodo = join44(run, SECOND_READING_FILE);
-  const draft = join44(run, FIRST_DRAFT_FILE);
+  const judTodo = join45(run, SECOND_READING_FILE);
+  const draft = join45(run, FIRST_DRAFT_FILE);
   const verAudit = v2.flagArgs[v2.flagArgs.indexOf("--in") + 1];
   return {
     kind: "ultra11y-orchestration-manifest",
@@ -82042,7 +82252,7 @@ function buildManifest(runDir, engineAbs, batchSize = BATCH_SIZE) {
         "adjudicate-worklist",
         "Adjudication worklist \u2014 the criteria the engine could not decide",
         [audit],
-        [adjTodo, join44(run, "ADJUDICATE.md"), join44(run, "ADJUDICATE.verdicts.json"), join44(run, "ADJUDICATE.contract.md"), join44(run, "adjudicate")],
+        [adjTodo, join45(run, "ADJUDICATE.md"), join45(run, "ADJUDICATE.verdicts.json"), join45(run, "ADJUDICATE.contract.md"), join45(run, "adjudicate")],
         { "0": "worklist written (possibly empty: nothing to adjudicate)", "2": EXIT_USAGE },
         "adjudicate"
       ),
@@ -82051,7 +82261,7 @@ function buildManifest(runDir, engineAbs, batchSize = BATCH_SIZE) {
         adj,
         "adjudicator",
         "Adjudicate \u2014 fill every item's verdict (C/NC/NA/manual)",
-        [adjTodo, join44(run, "ADJUDICATE.contract.md"), join44(run, "adjudicate")],
+        [adjTodo, join45(run, "ADJUDICATE.contract.md"), join45(run, "adjudicate")],
         "adjudicate-fold"
       ),
       engine(
@@ -82070,7 +82280,7 @@ function buildManifest(runDir, engineAbs, batchSize = BATCH_SIZE) {
         "judge-worklist",
         "Second reading \u2014 the manifest of the whole first draft, frozen",
         [audit],
-        [judTodo, join44(run, SECOND_READING_CONTRACT), join44(run, SECOND_READING_BRIEFS), draft],
+        [judTodo, join45(run, SECOND_READING_CONTRACT), join45(run, SECOND_READING_BRIEFS), draft],
         { "0": "manifest written (on a reading already begun: what is still to judge)", "2": EXIT_USAGE },
         "judge"
       ),
@@ -82079,7 +82289,7 @@ function buildManifest(runDir, engineAbs, batchSize = BATCH_SIZE) {
         jud,
         "judge",
         "Judge \u2014 confirm, revise or leave open every entry, in a session that did not write the draft",
-        [judTodo, join44(run, SECOND_READING_CONTRACT), join44(run, SECOND_READING_BRIEFS)],
+        [judTodo, join45(run, SECOND_READING_CONTRACT), join45(run, SECOND_READING_BRIEFS)],
         "judge-fold"
       ),
       engine(
@@ -82106,7 +82316,7 @@ function buildManifest(runDir, engineAbs, batchSize = BATCH_SIZE) {
         "verify-worklist",
         "Trial worklist \u2014 the report's non-conformities and the audit's claimed conformities",
         [v2.report, verAudit],
-        [verTodo, join44(run, "VERIFY.md"), join44(run, "VERIFY.context.json")],
+        [verTodo, join45(run, "VERIFY.md"), join45(run, "VERIFY.context.json")],
         { "0": "worklist written", "2": EXIT_USAGE },
         "verify"
       ),
@@ -82140,16 +82350,16 @@ function buildManifest(runDir, engineAbs, batchSize = BATCH_SIZE) {
 }
 function unrenderedInRun(run) {
   try {
-    const audit = JSON.parse(readFileSync33(join44(run, "audit-latest.json"), "utf8"));
-    const todo = JSON.parse(readFileSync33(join44(run, "ADJUDICATE.todo.json"), "utf8"));
+    const audit = JSON.parse(readFileSync34(join45(run, "audit-latest.json"), "utf8"));
+    const todo = JSON.parse(readFileSync34(join45(run, "ADJUDICATE.todo.json"), "utf8"));
     return unrenderedResidual(audit, todo.items ?? []);
   } catch {
     return [];
   }
 }
 function orchestrateRun(runDir, engineAbs, opts = {}) {
-  const run = resolve21(runDir);
-  if (!existsSync42(run)) {
+  const run = resolve22(runDir);
+  if (!existsSync43(run)) {
     return { exitCode: 2, written: [], notices: [], errors: [`run dir not found: ${run}`], phases: [] };
   }
   const phases = listPhases(run, engineAbs);
@@ -82176,14 +82386,14 @@ function orchestrateRun(runDir, engineAbs, opts = {}) {
     }
     selected = [ph];
   }
-  const orchDir = join44(run, "orchestration");
-  const agentsDir = join44(orchDir, "agents");
-  mkdirSync22(join44(orchDir, "out"), { recursive: true });
+  const orchDir = join45(run, "orchestration");
+  const agentsDir = join45(orchDir, "agents");
+  mkdirSync22(join45(orchDir, "out"), { recursive: true });
   mkdirSync22(agentsDir, { recursive: true });
   const written2 = [];
   const notices = [];
   for (const [name, content] of Object.entries(agentContracts(run, { eco: opts.eco === true, verify: verifyRunContext(run) }))) {
-    const p2 = join44(agentsDir, `${name}.md`);
+    const p2 = join45(agentsDir, `${name}.md`);
     writeFileSync21(p2, content);
     written2.push(p2);
   }
@@ -82191,7 +82401,7 @@ function orchestrateRun(runDir, engineAbs, opts = {}) {
   for (const ph of phases) {
     if (emitted.has(ph.name)) continue;
     const { file, promptDir } = batchPaths(run, ph.name);
-    const stale = [join44(orchDir, `${ph.name}.workflow.mjs`), file, promptDir].filter((f2) => existsSync42(f2));
+    const stale = [join45(orchDir, `${ph.name}.workflow.mjs`), file, promptDir].filter((f2) => existsSync43(f2));
     if (stale.length) {
       for (const f2 of stale) rmSync7(f2, { recursive: true, force: true });
       const why = opts.eco ? "--eco takes the sequential path" : !ph.ready ? "its worklist no longer exists" : ph.items === 0 ? "its worklist is now empty" : `--phase ${opts.phase} emits that phase only`;
@@ -82220,21 +82430,21 @@ function orchestrateRun(runDir, engineAbs, opts = {}) {
         writeFileSync21(b.prompt, batchPromptMd(pb, b, contracts[pb.role] ?? ""));
         written2.push(b.prompt);
       }
-      const p2 = join44(orchDir, `${ph.name}.workflow.mjs`);
+      const p2 = join45(orchDir, `${ph.name}.workflow.mjs`);
       writeFileSync21(p2, phaseWorkflowScript(pb));
       written2.push(p2);
     }
   }
-  const rb = join44(orchDir, "RUNBOOK.md");
+  const rb = join45(orchDir, "RUNBOOK.md");
   writeFileSync21(rb, runbookMd(buildManifest(run, engineAbs), unrenderedInRun(run)));
   written2.push(rb);
   return { exitCode: 0, written: written2, notices, errors: [], phases };
 }
 
 // src/trial-summary.ts
-import { createHash as createHash16 } from "crypto";
-import { readFileSync as readFileSync34 } from "fs";
-var sha2562 = (path) => createHash16("sha256").update(readFileSync34(path)).digest("hex");
+import { createHash as createHash17 } from "crypto";
+import { readFileSync as readFileSync35 } from "fs";
+var sha2562 = (path) => createHash17("sha256").update(readFileSync35(path)).digest("hex");
 var entry = (it) => ({
   n: it.n,
   kind: it.kind ?? "nc",
@@ -82510,8 +82720,8 @@ ${xs.map(line2).join("\n")}` : t3.none;
 }
 
 // src/journey-run.ts
-import { existsSync as existsSync43, readdirSync as readdirSync10, readFileSync as readFileSync35, rmSync as rmSync8 } from "fs";
-import { join as join45, resolve as resolve22 } from "path";
+import { existsSync as existsSync44, readdirSync as readdirSync10, readFileSync as readFileSync36, rmSync as rmSync8 } from "fs";
+import { join as join46, resolve as resolve23 } from "path";
 var JOURNEY_ENGINE = "axe-core@playwright (journey)";
 var DEFAULT_TIMEOUT = 5e3;
 var MAX_TABS = 250;
@@ -82525,7 +82735,7 @@ var MAX_MESSAGES = 12;
 var FOCUS_BINDING = "__u11yFocused";
 var JOURNEY_LIB = `(() => { ${PRELUDE}
   if (window.__u11yJ) return true;
-  const inConsent = (() => { ${CONSENT_MATCH} return (e) => { for (let n = e; n; n = n.parentElement) if (match(n.id || '', classesOf(n))) return true; return false; }; })();
+  const inConsent = (() => { ${CONSENT_MATCH} return (e) => { for (const n of __climb(e, __parent)) if (match(n.id || '', classesOf(n))) return true; return false; }; })();
   const ids = new WeakMap(); const byKey = new Map(); let next = 1;
   const key = (e) => { if (!e || e.nodeType !== 1) return 0; let k = ids.get(e); if (!k) { k = next++; ids.set(e, k); byKey.set(k, e); } return k; };
   const deep = () => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; };
@@ -82549,8 +82759,10 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
     if (t === 'input') { const ty = (e.getAttribute('type') || 'text').toLowerCase(); return ty === 'checkbox' ? 'checkbox' : ty === 'radio' ? 'radio' : (ty === 'submit' || ty === 'button' || ty === 'reset' || ty === 'image') ? 'button' : ty === 'range' ? 'slider' : 'textbox'; }
     return t;
   };
+  const SEGMENTS = ${JSON.stringify(NATIVE_SEGMENT_STOPS)};
+  const stopsIn = (e) => (e.tagName === 'INPUT' && SEGMENTS[(e.getAttribute('type') || '').toLowerCase()]) || 1;
   const label = (e) => { if (isBody(e)) return '<body>'; const n = nameOf(e); return roleOf(e) + (n ? ' "' + n.slice(0, 60) + '"' : ''); };
-  const within = (d, e) => { for (let n = e; n; n = n.parentNode || n.host) if (n === d) return true; return false; };
+  const within = (d, e) => { for (const n of __climb(e, __held)) if (n === d) return true; return false; };
   const openDialogs = () => Array.from(document.querySelectorAll('dialog, [role=dialog], [role=alertdialog]')).filter((d) => (d.tagName !== 'DIALOG' || d.open) && __vis(d));
   const ERR = '[role=alert],[class*="error" i],[class*="erreur" i],[class*="invalid" i],[id*="error" i],[id*="erreur" i]';
   const errorCandidates = () => Array.from(document.querySelectorAll(ERR)).filter((e) => {
@@ -82645,13 +82857,14 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
     return s;
   };
   const associated = (e, ids) => {
-    for (let n = e; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) { if (n.id && ids.has(n.id)) return true; if (n.tagName === 'LABEL') return true; }
+    for (const n of __climb(e, __parent)) { if (n === document.body) break; if (n.id && ids.has(n.id)) return true; if (n.tagName === 'LABEL') return true; }
     for (const d of Array.from(e.querySelectorAll('[id]'))) if (ids.has(d.id)) return true;
     return false;
   };
   // The field a text is tied to: its label, or what names it as a description or an error.
   const fieldOf = (e, ids) => {
-    for (let n = e; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) {
+    for (const n of __climb(e, __parent)) {
+      if (n === document.body) break;
       if (n.tagName === 'LABEL') return n.control;
       if (n.id && ids.has(n.id)) return Array.from(document.querySelectorAll('[aria-describedby],[aria-errormessage]')).find((f) => ((f.getAttribute('aria-describedby') || '') + ' ' + (f.getAttribute('aria-errormessage') || '')).split(/\\s+/).includes(n.id)) || null;
     }
@@ -82715,16 +82928,16 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
     const written = hosts(recs.filter((r) => r.type !== 'attributes'));
     const all = written.length ? written : hosts(recs);
     let top = all[0];
-    while (top && !all.every((n) => top.contains(n))) top = top.parentElement;
+    if (top) top = Array.from(__climb(top, __parent)).find((box) => all.every((n) => box.contains(n)));
     return __sel(top || document.body);
   };
-  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set(), form: null, lines: [], formAt: '', entries: new Map(), native: null, submits: false, left: new Set(), told: new Map(), focusing: false };
+  const S = { target: null, trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set(), form: null, lines: [], formAt: '', entries: new Map(), native: null, submits: false, left: new Set(), told: new Map(), focusing: false };
   // The state before each focus handler runs, and the control that took the focus.
   const onFocus = (ev) => {
     const e = ev.composedPath()[0];
     if (!e || e.nodeType !== 1) return;
     const t = S.entered;
-    if (t && t.on !== e && t.on.hasAttribute('data-u11y-jt')) return;
+    if (t && t.on !== e && t.on === S.target) return;
     S.entered = { on: e, before: Object.assign(here(), { focus: S.last }) };
     S.last = label(e);
     if (window.${FOCUS_BINDING}) window.${FOCUS_BINDING}({ control: about(e), before: S.entered.before });
@@ -82755,8 +82968,18 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
     for (let n = e.parentElement, i = 0; n && i < 6 && n !== document.body && n.tagName !== 'MAIN'; n = n.parentElement, i++) if (n.querySelector(ENTRY)) return n;
     return null;
   };
-  // A search says so, or asks for nothing else to be written.
-  const searches = (f) => !!f.closest('[role=search],search') || (f.matches(FORM) && !!f.querySelector('[type=search],[role=search]') && fieldsOf(f).every((e) => !e.matches('textarea,input') || /^(?:search|checkbox|radio)$/.test(e.type)));
+  // A search says so, or asks for nothing else to be written. Asked of every control the form has, seen or
+  // not, wherever it stands: the fields a report speaks of (fieldsOf) leave some out, and what is left out
+  // is sent all the same. A component that is a field of the form holds nobody knows what: it is no search.
+  const elements = __native('HTMLFormElement', 'elements');
+  const PLAIN = 'button,select,fieldset,output,object,input[type=search],input[type=checkbox],input[type=radio],input[type=hidden],input[type=submit],input[type=button],input[type=reset],input[type=image]';
+  const WRITTEN = 'input,textarea,select,[role=textbox],[contenteditable]:not([contenteditable=false])';
+  const searches = (f) => {
+    if (f.closest('[role=search],search')) return true;
+    if (!f.matches(FORM)) return false;
+    const all = (f.tagName === 'FORM' ? Array.from(elements(f)) : []).concat(__roots(f).flatMap((tree) => Array.from(tree.querySelectorAll(WRITTEN))));
+    return (!!f.querySelector('[role=search]') || all.some((e) => e.matches('[type=search]'))) && all.every((e) => e.matches(PLAIN));
+  };
   const fieldsOf = (f) => {
     const groups = new Set();
     return Array.from(new Set(Array.from(f.elements || []).concat(Array.from(f.querySelectorAll(ENTRY))))).filter((e) => {
@@ -82897,23 +83120,29 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
     setTimeout(() => { if (ev.defaultPrevented && S.native === said) S.native = null; }, 0);
   };
   window.__u11yJ = {
+    // The control a step is about, held itself: a selector finds nothing inside a component.
+    aim(e) { S.target = e; return true; },
+    target() { const t = S.target; return t ? { selector: __sel(t), html: __html(t) } : null; },
+    // Drawn again by the page, it is another element: what Tab reaches since says nothing of this one.
+    lost() { return !S.target || !S.target.isConnected; },
     active() {
       const a = deep(); const body = isBody(a);
-      const t = document.querySelector('[data-u11y-jt]');
-      return { key: body ? 0 : key(a), label: label(a), body: body, frame: !!(a && a.tagName === 'IFRAME'),
-        role: body ? '' : roleOf(a), onTarget: !!(t && a && !body && (t === a || t.contains(a) || a.contains(t))), modal: !!(a && !body && __modal(a)) };
+      const t = S.target;
+      return { key: body ? 0 : key(a), label: label(a), body: body, frame: !!(a && a.tagName === 'IFRAME'), stops: body ? 1 : stopsIn(a),
+        role: body ? '' : roleOf(a), onTarget: !!(t && a && !body && (__within(a, t) || __within(t, a))), modal: !!(a && !body && __modal(a)) };
     },
-    tabbables() { return __stops(document).length; },
+    // How many controls Tab can stop on, and how many more presses their own stops take.
+    tabbables() { const all = __stops(document); return { count: all.length, more: all.reduce((n, e) => n + stopsIn(e) - 1, 0) }; },
     // The modal dialog that holds the focus: how many stops it has, and whether the target is one
     // of the controls Tab should have reached in there.
     modal() {
-      const m = __modal(deep()); const t = document.querySelector('[data-u11y-jt]');
+      const m = __modal(deep()); const t = S.target;
       return { stops: m ? __stops(m).length : 0, owns: !!(m && t && within(m, t) && !t.matches(COMPOSITE)) };
     },
     // The group the target belongs to, when Tab stops on one member and the arrows do the rest: is
     // the focus on a member, and is it a kind every arrow key moves through?
     group() {
-      const t = document.querySelector('[data-u11y-jt]'); const a = deep();
+      const t = S.target; const a = deep();
       if (!t || !t.matches(COMPOSITE)) return null;
       const native = t.matches('input[type=radio]');
       const of = native ? t.form || document : t.closest('[role=radiogroup],[role=tablist],[role=listbox],[role=menu],[role=menubar]');
@@ -82929,8 +83158,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
     region(keys) {
       const els = keys.map((k) => byKey.get(k)).filter((e) => e && e.isConnected);
       if (!els.length) return null;
-      let anc = els[0];
-      while (anc && !els.every((e) => anc.contains(e))) anc = anc.parentElement;
+      let anc = Array.from(__climb(els[0], __parent)).find((box) => els.every((e) => box.contains(e)));
       if (!anc || anc === document.body || anc === document.documentElement) anc = els[0];
       return { selector: __sel(anc), html: __html(anc), label: els.length === 1 ? label(els[0]) : __sel(anc) };
     },
@@ -82973,13 +83201,13 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
     // What taking the focus did; null when the control of the step did not take it just now.
     entered(any) {
       const t = S.entered; follow(false); S.entered = null;
-      if (!t || !(any || t.on.hasAttribute('data-u11y-jt'))) return null;
+      if (!t || !(any || t.on === S.target)) return null;
       return { control: about(t.on), before: t.before, after: here(), moved: !any && movedOff(t.on), reveals: revealed() };
     },
     // Leaving a field is what makes a browser say that its value changed.
     leave() { const a = deep(); const was = { control: about(a), before: here() }; if (!isBody(a)) a.blur(); return was; },
     before() {
-      const t = document.querySelector('[data-u11y-jt]'); const a = deep();
+      const t = S.target; const a = deep();
       S.trigger = t || (isBody(a) ? null : a);
       S.dialogs = new Set(openDialogs());
       S.dialogs.forEach(describe);
@@ -83077,8 +83305,6 @@ var COLLECT_MARKED2 = `(() => { const page = ${COLLECT_SNAPSHOT}; ${MARK_PAGE}; 
 var MOVED_ON = "the page went on to another one once the control was left: what is on screen since is not the state recorded";
 var REPLACED3 = "another page replaced the one recorded while it was being measured";
 var CONTROL_SELECTOR = 'a[href],area[href],button,input,select,textarea,summary,[tabindex]:not([tabindex^="-"]),[contenteditable=""],[contenteditable="true"],[role=button],[role=link],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=tab],[role=checkbox],[role=radio],[role=switch],[role=option],[role=combobox]';
-var TARGET_INFO = `(() => { ${PRELUDE} const e = document.querySelector('[data-u11y-jt]'); return e ? { selector: __sel(e), html: __html(e) } : null; })()`;
-var UNTAG_TARGET = `(() => { for (const e of Array.from(document.querySelectorAll('[data-u11y-jt]'))) e.removeAttribute('data-u11y-jt'); return true; })()`;
 var STRIP_TAGS = `(() => {
   for (const e of Array.from(document.querySelectorAll('*'))) {
     for (const a of Array.from(e.attributes)) if (a.name.indexOf('data-u11y-') === 0) e.removeAttribute(a.name);
@@ -83113,7 +83339,7 @@ async function walk3(page, key2, max, leave) {
   const seen = /* @__PURE__ */ new Map();
   if (!start.body) seen.set(start.key, -1);
   let prev = start.key;
-  let same2 = 0;
+  let same3 = 0;
   for (let i = 0; i < max; i++) {
     await page.keyboard.press(key2);
     const a2 = await active(page);
@@ -83121,9 +83347,10 @@ async function walk3(page, key2, max, leave) {
     if (leave && (a2.body || !leave.has(a2.key))) return { reached: a2.onTarget, seq, stuck: false, cycleFrom: -1, exhausted: false, left: true };
     if (!leave && a2.onTarget) return { reached: true, seq, stuck: false, cycleFrom: -1, exhausted: false, left: false };
     if (!a2.body && !a2.frame && a2.key === prev) {
-      same2++;
-      if (same2 >= STUCK_AFTER - 1) return { reached: false, seq, stuck: true, cycleFrom: Math.max(0, seq.length - 1), exhausted: false, left: false };
-    } else same2 = 0;
+      same3++;
+      if (same3 < a2.stops) continue;
+      if (same3 >= STUCK_AFTER - 1) return { reached: false, seq, stuck: true, cycleFrom: Math.max(0, seq.length - 1), exhausted: false, left: false };
+    } else same3 = 0;
     prev = a2.key;
     if (!a2.body && !a2.frame) {
       const at = seen.get(a2.key);
@@ -83157,6 +83384,10 @@ async function reachInGroup(page, round) {
   return { kind: here.sure ? "unreachable" : "group", seq };
 }
 async function reachByKeyboard(page) {
+  const k = await tabToTarget(page);
+  return k.kind === "unreachable" && await page.evaluate("window.__u11yJ.lost()") === true ? { kind: "lost", focus: k.focus } : k;
+}
+async function tabToTarget(page) {
   const start = await active(page);
   const labels = (seq) => {
     const out = [];
@@ -83164,8 +83395,8 @@ async function reachByKeyboard(page) {
     return out.slice(0, MAX_FOCUS_LABELS);
   };
   if (start.onTarget) return { kind: "focus", focus: [] };
-  const total = await page.evaluate("window.__u11yJ.tabbables()").catch(() => 0);
-  const max = Math.min(MAX_TABS, total * 2 + 10);
+  const { count: total, more } = await page.evaluate("window.__u11yJ.tabbables()");
+  const max = Math.min(MAX_TABS, total * 2 + 10 + more);
   const fwd = await walk3(page, "Tab", max);
   if (fwd.reached) return { kind: "focus", focus: labels(fwd.seq) };
   if (fwd.exhausted) return { kind: "bound", focus: labels(fwd.seq) };
@@ -83178,7 +83409,7 @@ async function reachByKeyboard(page) {
     const modal = loop.every((a2) => a2.modal) ? await page.evaluate("window.__u11yJ.modal()") : void 0;
     const inside = () => modal?.owns ? { kind: "unreachable", focus: labels(fwd.seq), tabs: fwd.seq.length } : { kind: "confined", focus: labels(fwd.seq) };
     if (modal && (loopKeys.size > 1 || modal.stops < 2)) return inside();
-    const back = await walk3(page, "Shift+Tab", loopKeys.size + STUCK_AFTER + 2, loopKeys);
+    const back = await walk3(page, "Shift+Tab", loopKeys.size + STUCK_AFTER + 2 + more, loopKeys);
     if (!back.left) {
       const region = await page.evaluate(`window.__u11yJ.region(${JSON.stringify([...loopKeys])})`).catch(() => null) ?? { selector: "\u2014", html: "", label: "\u2014" };
       return { kind: "trap", focus: labels(fwd.seq), region, count: loopKeys.size, total };
@@ -83410,12 +83641,12 @@ async function capture(page, axe, lang, observe) {
 }
 var say = (id, params, lang) => resolveMessage({ message: "", msg: { id, params } }, lang);
 function clearJourneySnapshots(root, name) {
-  const dir = join45(root, PAGES_DIR);
-  if (!existsSync43(dir)) return;
+  const dir = join46(root, PAGES_DIR);
+  if (!existsSync44(dir)) return;
   for (const id of readdirSync10(dir)) {
     try {
-      const meta2 = JSON.parse(readFileSync35(join45(dir, id, "meta.json"), "utf8"));
-      if (meta2.runner === "journey" && meta2.journey?.name === name) rmSync8(join45(dir, id), { recursive: true, force: true });
+      const meta2 = JSON.parse(readFileSync36(join46(dir, id, "meta.json"), "utf8"));
+      if (meta2.runner === "journey" && meta2.journey?.name === name) rmSync8(join46(dir, id), { recursive: true, force: true });
     } catch {
     }
   }
@@ -83505,8 +83736,9 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
     return record;
   };
   clearJourneySnapshots(opts.root, journey.name);
-  const storageState = journey.storageState ? resolve22(opts.root, journey.storageState) : opts.storageState;
-  if (storageState && !existsSync43(storageState)) return fail(start, `storageState not found: ${storageState}`);
+  const ids2 = pageIds(opts.root);
+  const storageState = journey.storageState ? resolve23(opts.root, journey.storageState) : opts.storageState;
+  if (storageState && !existsSync44(storageState)) return fail(start, `storageState not found: ${storageState}`);
   let startUrl;
   try {
     startUrl = new URL(journey.startUrl, opts.baseUrl).href;
@@ -83608,12 +83840,13 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
           return mark();
         };
         let loc;
+        const aim = () => loc.evaluate((el, sel) => globalThis.__u11yJ.aim(el.closest(sel) ?? el), CONTROL_SELECTOR, { timeout }).catch(() => {
+        });
         if (def.target && def.action !== "waitFor" && def.action !== "expect") {
           const r2 = await resolveTarget(page, def, timeout);
           if ("reason" in r2) return fail(rec, r2.reason);
           loc = r2.loc;
-          await loc.evaluate((el, sel) => (el.closest(sel) ?? el).setAttribute("data-u11y-jt", ""), CONTROL_SELECTOR).catch(() => {
-          });
+          await aim();
         }
         if (def.action !== "waitFor" && def.action !== "expect") await gate.act(def.server ?? "hold");
         if (def.action === "waitFor" || def.action === "expect") {
@@ -83653,7 +83886,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
                 rec.note = [rec.note, "a script moved the focus on as soon as the control had it; performed with the pointer"].filter(Boolean).join(" \u2014 ");
               } else if (k.kind === "unreachable") {
                 rec.keyboard = "unreachable";
-                const el = await page.evaluate(TARGET_INFO).catch(() => null) ?? {
+                const el = await page.evaluate("window.__u11yJ.target()").catch(() => null) ?? {
                   selector: targetLabel(def.target),
                   html: ""
                 };
@@ -83662,6 +83895,11 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
                   html: el.html,
                   detail: say("journey-keyboard-unreachable", { control: targetLabel(def.target), tabs: k.tabs, step: rec.label }, opts.lang)
                 });
+              } else if (k.kind === "lost") {
+                rec.note = [
+                  rec.note,
+                  "the page drew the control again while Tab went to it, so whether Tab reaches it was not measured; performed with the pointer"
+                ].filter(Boolean).join(" \u2014 ");
               } else if (k.kind === "group") {
                 rec.note = [rec.note, "Tab reaches the group of the control, whose arrow keys did not move the focus to it; performed with the pointer"].filter(Boolean).join(" \u2014 ");
               } else if (k.kind === "confined") {
@@ -83680,6 +83918,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
             const wasOpen = def.action === "click" || def.key === "Escape" ? await openDialogs(page) : [];
             const since = tabbing ? await startFocus() : mark();
             const asking = new Set(leaving.pending);
+            if (loc && await page.evaluate("window.__u11yJ.lost()").catch(() => false) === true) await aim();
             const was = await page.evaluate("window.__u11yJ.before()").catch(() => null);
             const sends2 = was && !was.control.consent && actionOf(def, was.control) === "activation";
             const purpose = def.server ? void 0 : was?.form?.search ? "search" : was?.control.consent && def.consent ? "consent" : void 0;
@@ -83773,7 +84012,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
               }
             }
           }
-          await page.evaluate(UNTAG_TARGET).catch(() => {
+          await page.evaluate("window.__u11yJ && window.__u11yJ.aim(null)").catch(() => {
           });
         }
       }
@@ -83841,7 +84080,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
       if (hits.liveRegion.length) out.liveRegion = hits.liveRegion;
       for (const sc of out.probed ?? []) tested.add(sc);
       if (out.axe && !result.axe) result.axe = out.axe;
-      const id = stepPageId(journey.name, rec.n, def, typed);
+      const id = ids2.state(stepPageId(journey.name, rec.n, def, typed), journey.name, rec.n);
       const sample = { id, name: `${journey.name} \u2014 ${rec.n}. ${rec.label}` };
       const given = consent;
       const write = (o) => writeRunnerSnapshot(
@@ -85621,13 +85860,13 @@ async function cmdAudit(p2) {
   const capturesFlag = typeof p2.flags.captures === "string" && p2.flags.captures ? p2.flags.captures : void 0;
   const capturesDir = capturesFlag ?? CAPTURES_DIR;
   const scopedToDiff = p2.flags.changed === true || p2.flags.staged === true || since !== void 0;
-  const capturesWanted = p2.flags["no-captures"] !== true && !inputs.includes("-") && (capturesFlag !== void 0 || existsSync44(capturesDir));
+  const capturesWanted = p2.flags["no-captures"] !== true && !inputs.includes("-") && (capturesFlag !== void 0 || existsSync45(capturesDir));
   const useCaptures = capturesWanted && !scopedToDiff && !inputs.includes(capturesDir);
-  const pagesWanted = p2.flags["no-captures"] !== true && !inputs.includes("-") && existsSync44(PAGES_DIR);
+  const pagesWanted = p2.flags["no-captures"] !== true && !inputs.includes("-") && existsSync45(PAGES_DIR);
   const usePages = pagesWanted && !scopedToDiff && !inputs.includes(PAGES_DIR);
   const pagesInScope = pagesWanted && !scopedToDiff;
   const documentsGlob = `${DOCUMENTS_DIR}/*.pdf`;
-  const useDocuments = p2.flags["no-pdf"] !== true && !inputs.includes("-") && !scopedToDiff && existsSync44(DOCUMENTS_DIR) && !inputs.includes(documentsGlob) && !inputs.includes(DOCUMENTS_DIR);
+  const useDocuments = p2.flags["no-pdf"] !== true && !inputs.includes("-") && !scopedToDiff && existsSync45(DOCUMENTS_DIR) && !inputs.includes(documentsGlob) && !inputs.includes(DOCUMENTS_DIR);
   const auditInputs = [...inputs, ...useCaptures ? [capturesDir] : [], ...usePages ? [PAGES_DIR] : [], ...useDocuments ? [documentsGlob] : []];
   if (useCaptures)
     console.error(
@@ -85692,7 +85931,7 @@ async function cmdAudit(p2) {
   if (typeof p2.flags.out === "string") {
     const out = p2.flags.out;
     const asFile = out.toLowerCase().endsWith(".json");
-    const target = asFile ? out : join46(out, "audit-latest.json");
+    const target = asFile ? out : join47(out, "audit-latest.json");
     try {
       mkdirSync23(asFile ? dirname23(out) : out, { recursive: true });
       writeFileSync22(target, JSON.stringify(document, null, 2) + "\n");
@@ -85735,12 +85974,12 @@ async function cmdPagesDiscover(p2) {
     if (!snaps.length) {
       if (p2.flags["routes-only"] === true) {
         console.error(
-          lang === "fr" ? `\u2139\uFE0F ultra11y pages discover : aucun instantan\xE9 sous ${join46(root, PAGES_DIR)} \u2014 aucune route captur\xE9e par des tests E2E \xE0 ajouter \xE0 l'inventaire. Rien n'a \xE9t\xE9 \xE9crit.` : `\u2139\uFE0F ultra11y pages discover: no snapshot under ${join46(root, PAGES_DIR)} \u2014 no route captured by E2E tests to add to the inventory. Nothing was written.`
+          lang === "fr" ? `\u2139\uFE0F ultra11y pages discover : aucun instantan\xE9 sous ${join47(root, PAGES_DIR)} \u2014 aucune route captur\xE9e par des tests E2E \xE0 ajouter \xE0 l'inventaire. Rien n'a \xE9t\xE9 \xE9crit.` : `\u2139\uFE0F ultra11y pages discover: no snapshot under ${join47(root, PAGES_DIR)} \u2014 no route captured by E2E tests to add to the inventory. Nothing was written.`
         );
         return 0;
       }
       console.error(
-        lang === "fr" ? `ultra11y pages discover : aucun instantan\xE9 sous ${join46(root, PAGES_DIR)} \u2014 lancez d'abord vos tests E2E avec checkA11y, ou \`scan --sample\`.` : `ultra11y pages discover: no snapshot under ${join46(root, PAGES_DIR)} \u2014 run your E2E tests with checkA11y first, or \`scan --sample\`.`
+        lang === "fr" ? `ultra11y pages discover : aucun instantan\xE9 sous ${join47(root, PAGES_DIR)} \u2014 lancez d'abord vos tests E2E avec checkA11y, ou \`scan --sample\`.` : `ultra11y pages discover: no snapshot under ${join47(root, PAGES_DIR)} \u2014 run your E2E tests with checkA11y first, or \`scan --sample\`.`
       );
       return 1;
     }
@@ -85962,9 +86201,9 @@ function proposalSummary(lang, proposal, applied) {
   return lang === "fr" ? `${n} page(s) propos\xE9e(s) sur ${proposal.considered} d\xE9couverte(s) \xB7 ${represented}/${proposal.clusters.length} gabarit(s) repr\xE9sent\xE9(s)${proposal.leftOut ? ` (${proposal.leftOut} laiss\xE9(s) par --sample-size)` : ""}${absent ? ` \xB7 sans page : ${absent}` : ""}${applied.kept.length ? ` \xB7 ${applied.kept.length} page(s) d\xE9clar\xE9e(s) conserv\xE9e(s)` : ""}${applied.dropped.length ? ` \xB7 ${applied.dropped.length} retir\xE9e(s)` : ""}` : `${n} page(s) proposed out of ${proposal.considered} discovered \xB7 ${represented}/${proposal.clusters.length} template(s) represented${proposal.leftOut ? ` (${proposal.leftOut} left out by --sample-size)` : ""}${absent ? ` \xB7 no page for: ${absent}` : ""}${applied.kept.length ? ` \xB7 ${applied.kept.length} declared page(s) kept` : ""}${applied.dropped.length ? ` \xB7 ${applied.dropped.length} dropped` : ""}`;
 }
 function persistSample(sample, lang) {
-  const file = join46(process.cwd(), ".ultra11yrc.json");
+  const file = join47(process.cwd(), ".ultra11yrc.json");
   let doc = {};
-  if (existsSync44(file)) {
+  if (existsSync45(file)) {
     try {
       doc = JSON.parse(readText(file));
     } catch {
@@ -86095,7 +86334,7 @@ async function cmdPages(p2) {
     const outDir2 = typeof p2.flags.out === "string" && p2.flags.out ? p2.flags.out : "";
     if (outDir2) {
       mkdirSync23(outDir2, { recursive: true });
-      writeFileSync22(join46(outDir2, "pages.json"), `${json}
+      writeFileSync22(join47(outDir2, "pages.json"), `${json}
 `);
     }
     return 0;
@@ -86127,27 +86366,27 @@ async function cmdPages(p2) {
   const derived = derivePages(result, scope);
   const split = p2.flags.split === "page";
   const outDir = typeof p2.flags.out === "string" && p2.flags.out ? p2.flags.out : void 0;
-  const shotOf = (id) => pageScreenshot(PAGES_DIR, id) ?? join46(PAGES_DIR, id, "screen.png");
+  const shotOf = (id) => pageScreenshot(PAGES_DIR, id) ?? join47(PAGES_DIR, id, "screen.png");
   const shotsRelative = (fileDir) => {
     const m3 = /* @__PURE__ */ new Map();
     for (const pg of derived) {
-      if (existsSync44(shotOf(pg.id))) m3.set(pg.id, relative18(fileDir, shotOf(pg.id)).split("\\").join("/"));
+      if (existsSync45(shotOf(pg.id))) m3.set(pg.id, relative19(fileDir, shotOf(pg.id)).split("\\").join("/"));
     }
     return m3;
   };
   const shotPaths = (pages) => {
     const m3 = /* @__PURE__ */ new Map();
-    for (const pg of pages) if (existsSync44(shotOf(pg.id))) m3.set(pg.id, shotOf(pg.id));
+    for (const pg of pages) if (existsSync45(shotOf(pg.id))) m3.set(pg.id, shotOf(pg.id));
     return m3;
   };
   const shotsCopiedInto = (dir) => {
     const m3 = /* @__PURE__ */ new Map();
-    const assets = join46(dir, "assets");
+    const assets = join47(dir, "assets");
     for (const pg of derived) {
       const src = shotOf(pg.id);
-      if (!existsSync44(src)) continue;
+      if (!existsSync45(src)) continue;
       mkdirSync23(assets, { recursive: true });
-      copyFileSync7(src, join46(assets, `${pg.id}.png`));
+      copyFileSync7(src, join47(assets, `${pg.id}.png`));
       m3.set(pg.id, `./assets/${pg.id}.png`);
     }
     return m3;
@@ -86175,7 +86414,7 @@ async function cmdPages(p2) {
   if (manifest) {
     const total = evidenceNotice(manifest, null, lang);
     console.error(
-      lang === "fr" ? `ultra11y : ${manifest.totals.imaged} vignette(s) \xE9crite(s) dans ${join46(outDir, "assets")}.` : `ultra11y: ${manifest.totals.imaged} crop(s) written to ${join46(outDir, "assets")}.`
+      lang === "fr" ? `ultra11y : ${manifest.totals.imaged} vignette(s) \xE9crite(s) dans ${join47(outDir, "assets")}.` : `ultra11y: ${manifest.totals.imaged} crop(s) written to ${join47(outDir, "assets")}.`
     );
     for (const line2 of total) console.error(line2);
   }
@@ -86184,7 +86423,7 @@ async function cmdPages(p2) {
     ...manifest ? { evidenceNotice: (id) => evidenceNotice(manifest, id, lang) } : {}
   };
   if (!split) {
-    const file = join46(outDir, `pages-${result.date}.md`);
+    const file = join47(outDir, `pages-${result.date}.md`);
     writeFileSync22(file, `${renderPagesDocument(result, derived, { standard, lang, screenshots: shotsCopiedInto(outDir), ...evidenceOpts })}
 `);
     const html2 = wantHtml ? emitHtml(result, {
@@ -86205,10 +86444,10 @@ async function cmdPages(p2) {
   const sheet = (id) => `page-${id}.md`;
   const hrefs = new Map(derived.map((pg) => [pg.id, `./${sheet(pg.id)}`]));
   for (const pg of derived) {
-    writeFileSync22(join46(outDir, sheet(pg.id)), `${renderPageDocument(result, pg, { standard, lang, screenshots: shots, ...evidenceOpts })}
+    writeFileSync22(join47(outDir, sheet(pg.id)), `${renderPageDocument(result, pg, { standard, lang, screenshots: shots, ...evidenceOpts })}
 `);
   }
-  const index = join46(outDir, "index.md");
+  const index = join47(outDir, "index.md");
   writeFileSync22(index, `${renderPagesIndex(result, derived, { standard, lang, hrefs })}
 `);
   const html = wantHtml ? emitHtml(result, {
@@ -86297,7 +86536,7 @@ async function cmdSnapshot(p2) {
           2
         )
       );
-    else if (!snaps.length) console.log(lang === "fr" ? `Aucun instantan\xE9 dans ${join46(root, PAGES_DIR)}.` : `No snapshot in ${join46(root, PAGES_DIR)}.`);
+    else if (!snaps.length) console.log(lang === "fr" ? `Aucun instantan\xE9 dans ${join47(root, PAGES_DIR)}.` : `No snapshot in ${join47(root, PAGES_DIR)}.`);
     else for (const s2 of snaps) console.log(`${s2.meta.id}	${s2.meta.name}	${s2.meta.url}${s2.meta.auth ? "	[auth]" : ""}`);
     return 0;
   }
@@ -86333,6 +86572,7 @@ async function cmdSnapshot(p2) {
     return 2;
   }
   const scripts = asScriptsDigest(payload.scripts);
+  if (payload.unnamed === true) v2.meta.id = pageIds(root).record(v2.meta.url);
   let dir;
   try {
     dir = writeSnapshot(root, {
@@ -86365,7 +86605,7 @@ async function cmdSnapshot(p2) {
     );
     return 1;
   }
-  const result = runAudit({ inputs: [join46(dir, "dom.html")], onWarn: (m3) => console.error(m3) });
+  const result = runAudit({ inputs: [join47(dir, "dom.html")], onWarn: (m3) => console.error(m3) });
   const failOnRaw = p2.flags["fail-on"];
   const failOnParsed = parseFailOn(failOnRaw);
   if (failOnRaw !== void 0 && failOnParsed === null) {
@@ -86831,7 +87071,7 @@ async function cmdTickets(p2) {
   let setPath;
   if (ticketsOut) {
     mkdirSync23(ticketsOut, { recursive: true });
-    setPath = join46(ticketsOut, `issues-${result.date}.json`);
+    setPath = join47(ticketsOut, `issues-${result.date}.json`);
     const payload = {
       tool: "ultra11y",
       kind: "issues",
@@ -86938,8 +87178,8 @@ async function cmdRender(p2) {
   const lang = resolveLang(p2.flags, {});
   if (p2.flags.storybook === true || typeof p2.flags.storybook === "string") {
     const sbDir = p2.positionals[0] ?? "storybook-static";
-    const indexPath = existsSync44(join46(sbDir, "index.json")) ? join46(sbDir, "index.json") : join46(sbDir, "stories.json");
-    if (!existsSync44(indexPath)) {
+    const indexPath = existsSync45(join47(sbDir, "index.json")) ? join47(sbDir, "index.json") : join47(sbDir, "stories.json");
+    if (!existsSync45(indexPath)) {
       console.error(
         lang === "fr" ? `ultra11y render : aucun index Storybook (index.json/stories.json) dans ${sbDir}.` : `ultra11y render: no Storybook index (index.json/stories.json) in ${sbDir}.`
       );
@@ -86949,7 +87189,7 @@ async function cmdRender(p2) {
     const provById = new Map(stories.map((s2) => [s2.id, storyProvenance(s2)]));
     const capturesFlag = typeof p2.flags.captures === "string" && p2.flags.captures ? p2.flags.captures : void 0;
     const htmlDir = capturesFlag ?? sbDir;
-    const htmlFiles = existsSync44(htmlDir) ? discover([htmlDir]).files.filter((f2) => /\.html?$/i.test(f2)) : [];
+    const htmlFiles = existsSync45(htmlDir) ? discover([htmlDir]).files.filter((f2) => /\.html?$/i.test(f2)) : [];
     const outDir = ".ultra11y/captures";
     let attributed = 0;
     let skipped = 0;
@@ -86972,7 +87212,7 @@ async function cmdRender(p2) {
       }
       try {
         mkdirSync23(outDir, { recursive: true });
-        writeFileSync22(join46(outDir, `${hitId}.html`), `${formatCaptureComment(prov)}
+        writeFileSync22(join47(outDir, `${hitId}.html`), `${formatCaptureComment(prov)}
 ${raw}${raw.endsWith("\n") ? "" : "\n"}`);
         attributed++;
       } catch {
@@ -86994,11 +87234,11 @@ ${raw}${raw.endsWith("\n") ? "" : "\n"}`);
   }
   if (p2.flags.coverage === true) {
     const capturesFlag = typeof p2.flags.captures === "string" && p2.flags.captures ? p2.flags.captures : void 0;
-    const capturesDir = capturesFlag ?? join46(root, ".ultra11y/captures");
+    const capturesDir = capturesFlag ?? join47(root, ".ultra11y/captures");
     const graphExt = [...GRAPH_ONLY_EXT, ...asList(p2.flags.ext) ?? []];
     const sourceFiles = discover([root], { include: asList(p2.flags.include), exclude: asList(p2.flags.exclude), ext: graphExt }).files;
     const graph = buildGraphStreaming(sourceFiles);
-    const capFiles = existsSync44(capturesDir) ? discover([capturesDir]).files : [];
+    const capFiles = existsSync45(capturesDir) ? discover([capturesDir]).files : [];
     const entries = capFiles.map((f2) => ({ file: toPosix2(f2), provenance: parseCaptureProvenance(readText(f2)) }));
     const cov = computeCaptureCoverage(graph, entries);
     if (p2.flags.json) console.log(JSON.stringify(cov, null, 2));
@@ -87007,22 +87247,22 @@ ${raw}${raw.endsWith("\n") ? "" : "\n"}`);
   }
   if (p2.flags.detect !== true) return cmdRenderEngine(p2, root, lang);
   let deps = {};
-  const pkgPath = join46(root, "package.json");
-  if (existsSync44(pkgPath)) {
+  const pkgPath = join47(root, "package.json");
+  if (existsSync45(pkgPath)) {
     try {
       const pkg = JSON.parse(readText(pkgPath));
       deps = { ...pkg.dependencies ?? {}, ...pkg.devDependencies ?? {} };
     } catch {
     }
   }
-  const detection = detectFrameworks(deps, (f2) => existsSync44(join46(root, f2)));
+  const detection = detectFrameworks(deps, (f2) => existsSync45(join47(root, f2)));
   if (p2.flags.json) console.log(JSON.stringify(detection, null, 2));
   else console.log(renderPlan(detection, lang));
   return 0;
 }
 async function cmdRenderEngine(p2, root, lang) {
   const fr2 = lang === "fr";
-  if (!existsSync44(root)) {
+  if (!existsSync45(root)) {
     console.error(fr2 ? `ultra11y render : dossier introuvable : ${root}.` : `ultra11y render: no such directory: ${root}.`);
     return 2;
   }
@@ -87060,7 +87300,7 @@ async function cmdRenderEngine(p2, root, lang) {
     warn: (m3) => console.error(m3),
     onProgress: p2.flags.json ? void 0 : (done, total, id) => console.error(`ultra11y render: snapshot [${done}/${total}] ${id}`)
   }) : void 0;
-  if (!snapshots) rmSync9(join46(root, RENDER_SNAPSHOTS_DIR), { recursive: true, force: true });
+  if (!snapshots) rmSync9(join47(root, RENDER_SNAPSHOTS_DIR), { recursive: true, force: true });
   const snapshotLine = snapshotSummaryLine(snapshots, snapshotsOff, n.rendered, lang);
   if (snapshotLine && p2.flags.json) console.error(snapshotLine);
   const code2 = manifest.units.length > 0 && n.rendered === 0 ? 1 : 0;
@@ -87080,7 +87320,7 @@ async function cmdRenderEngine(p2, root, lang) {
     );
   }
   if (manifest.units.some((u2) => u2.reason === "no-renderer")) {
-    const hint = rendererInstallHint(missingRendererPackages(root), resolve23(root), fr2 ? "fr" : "en");
+    const hint = rendererInstallHint(missingRendererPackages(root), resolve24(root), fr2 ? "fr" : "en");
     if (hint) out.push(hint);
   }
   if (manifest.testFilesIgnored)
@@ -87089,12 +87329,12 @@ async function cmdRenderEngine(p2, root, lang) {
     );
   if (snapshotLine) out.push(snapshotLine);
   out.push(
-    fr2 ? `\u2192 captures dans ${join46(root, CAPTURES_DIR)}, manifeste ${join46(root, RENDER_MANIFEST)}. Puis : \`ultra11y audit\` (depuis ${root}).` : `\u2192 captures in ${join46(root, CAPTURES_DIR)}, manifest ${join46(root, RENDER_MANIFEST)}. Then: \`ultra11y audit\` (from ${root}).`
+    fr2 ? `\u2192 captures dans ${join47(root, CAPTURES_DIR)}, manifeste ${join47(root, RENDER_MANIFEST)}. Puis : \`ultra11y audit\` (depuis ${root}).` : `\u2192 captures in ${join47(root, CAPTURES_DIR)}, manifest ${join47(root, RENDER_MANIFEST)}. Then: \`ultra11y audit\` (from ${root}).`
   );
   console.log(out.join("\n"));
   if (code2)
     console.error(
-      fr2 ? `ultra11y render : aucune unit\xE9 rendue sur ${manifest.units.length} \u2014 chaque raison est dans ${join46(root, RENDER_MANIFEST)} et dans l'audit.` : `ultra11y render: no unit rendered out of ${manifest.units.length} \u2014 every reason is in ${join46(root, RENDER_MANIFEST)} and in the audit.`
+      fr2 ? `ultra11y render : aucune unit\xE9 rendue sur ${manifest.units.length} \u2014 chaque raison est dans ${join47(root, RENDER_MANIFEST)} et dans l'audit.` : `ultra11y render: no unit rendered out of ${manifest.units.length} \u2014 every reason is in ${join47(root, RENDER_MANIFEST)} and in the audit.`
     );
   return code2;
 }
@@ -87261,8 +87501,8 @@ function cmdCheck(p2) {
   return ok ? 0 : 1;
 }
 function isDefaultLedgerPath(file) {
-  const abs = resolve23(file);
-  return dirname23(abs) === resolve23(LEDGER_DIR) && abs.endsWith(".json");
+  const abs = resolve24(file);
+  return dirname23(abs) === resolve24(LEDGER_DIR) && abs.endsWith(".json");
 }
 var claimedIn = (items) => [...new Set(items.map((f2) => f2.page === void 0 ? f2.criteriaId : `${f2.criteriaId} (page ${f2.page})`))].join(", ");
 function cmdVerify(p2) {
@@ -87274,7 +87514,7 @@ function cmdVerify(p2) {
     try {
       raw = readText(apply);
     } catch {
-      if (isDefaultLedgerPath(apply) && !existsSync44(apply)) {
+      if (isDefaultLedgerPath(apply) && !existsSync45(apply)) {
         console.error(
           lang === "fr" ? `\u24D8 ultra11y verify : aucun registre de verdicts en ${apply} (premier passage) \u2014 rien \xE0 rejouer. Le repli \`verify --apply <ADJUDICATE.todo.json> --ledger\` le cr\xE9era.` : `\u24D8 ultra11y verify: no verdict ledger at ${apply} (first run) \u2014 nothing to replay. The fold \`verify --apply <ADJUDICATE.todo.json> --ledger\` will create it.`
         );
@@ -87321,7 +87561,7 @@ function cmdVerify(p2) {
     const expected = [...expectedNc, ...buildConformityWorklist(trial.claims, expectedNc.length, Number.POSITIVE_INFINITY)];
     const items = withheldItems(p2, standard, filled);
     const r2 = applyVerdicts(items, expected);
-    const ctx = readVerifyContext(dirname23(resolve23(apply)));
+    const ctx = readVerifyContext(dirname23(resolve24(apply)));
     const absentItems = r2.failures.filter((f2) => !items.includes(f2));
     const absentC = absentItems.filter((f2) => f2.kind === "c").length;
     const sourceDiffers = ctx ? !sameConformitySource(ctx.conformities, trial.source) : absentC > 0 && !items.some((it) => it.kind === "c");
@@ -87443,7 +87683,7 @@ function cmdVerifySummary(p2) {
   if (typeof prunedFlag === "string" && prunedFlag) {
     const raw = readJson2(prunedFlag, "pruned");
     if (raw === void 0) return 2;
-    pruned = { audit: unwrapAudit(raw), path: resolve23(prunedFlag) };
+    pruned = { audit: unwrapAudit(raw), path: resolve24(prunedFlag) };
   }
   const reportMd = readReportInput(reportPath, "verify", resolveLang(p2.flags));
   if (reportMd === null) return 2;
@@ -87456,11 +87696,11 @@ function cmdVerifySummary(p2) {
     standard,
     lang,
     audit,
-    auditPath: resolve23(auditPath),
+    auditPath: resolve24(auditPath),
     verdicts: items,
-    verdictsPath: resolve23(verdictsPath),
+    verdictsPath: resolve24(verdictsPath),
     reportMd,
-    reportPath: resolve23(reportPath),
+    reportPath: resolve24(reportPath),
     ...pruned ? { pruned } : {},
     gate
   });
@@ -87470,7 +87710,7 @@ function cmdVerifySummary(p2) {
   }
   const out = typeof p2.flags.out === "string" && p2.flags.out ? p2.flags.out : ".";
   mkdirSync23(out, { recursive: true });
-  const mdPath = join46(out, "TRIAL.md");
+  const mdPath = join47(out, "TRIAL.md");
   writeFileSync22(mdPath, formatTrialSummary(summary, lang));
   console.log(
     summary.validated ? lang === "fr" ? `\u2713 Bilan de contre-expertise \u2192 ${mdPath} \u2014 gate s\xE9mantique vert.` : `\u2713 Counter-review summary \u2192 ${mdPath} \u2014 semantic gate green.` : lang === "fr" ? `Bilan de contre-expertise \u2192 ${mdPath} \u2014 audit NON valid\xE9 (gate ${summary.gate.ok ? "vert" : "en \xE9chec"}, ${summary.contestedEngine.length} d\xE9cision(s) moteur contest\xE9e(s), ${summary.untried.length} jamais mise(s) \xE0 l'\xE9preuve, ${summary.foreign.length} \xE9trang\xE8re(s)).` : `Counter-review summary \u2192 ${mdPath} \u2014 audit NOT validated (gate ${summary.gate.ok ? "green" : "failing"}, ${summary.contestedEngine.length} contested engine decision(s), ${summary.untried.length} never tried, ${summary.foreign.length} foreign).`
@@ -87498,7 +87738,7 @@ function applyPrune(p2, standard, items, lang, untried2 = []) {
   let ledgerRepair;
   if (ledgerFile) {
     let ledger = readLedger(ledgerFile);
-    if (!ledger && !existsSync44(ledgerFile)) {
+    if (!ledger && !existsSync45(ledgerFile)) {
       ledger = emptyLedger(standard);
       console.error(
         lang === "fr" ? `\u26A0 Aucun registre en ${ledgerFile} \u2014 un registre vide est cr\xE9\xE9. Les verdicts d\xE9j\xE0 repli\xE9s n'y figurent pas : repliez-les avec \`verify --apply <ADJUDICATE.todo.json> --ledger\` pour qu'ils soient rejouables.` : `\u26A0 No ledger at ${ledgerFile} \u2014 creating an empty one. Verdicts folded earlier are not in it: fold them with \`verify --apply <ADJUDICATE.todo.json> --ledger\` to make them replayable.`
@@ -87514,7 +87754,7 @@ function applyPrune(p2, standard, items, lang, untried2 = []) {
   }
   const out = typeof p2.flags.out === "string" ? p2.flags.out : ".";
   mkdirSync23(out, { recursive: true });
-  writeFileSync22(join46(out, "audit-latest.json"), JSON.stringify(auditDocumentFor(pruned.audit, standard, lang), null, 2) + "\n");
+  writeFileSync22(join47(out, "audit-latest.json"), JSON.stringify(auditDocumentFor(pruned.audit, standard, lang), null, 2) + "\n");
   if (ledgerFile && ledgerRepair) {
     writeLedger(ledgerFile, ledgerRepair.ledger);
     if (!p2.flags.json)
@@ -87635,14 +87875,14 @@ function cmdJudge(p2, standard, lang, out) {
   refreshCollection(audit, cwd);
   const built = buildSecondReading(audit, { standard, ...cwd ? { cwd } : {}, ...scope ? { scope } : {} });
   const w2 = writeSecondReading(built, audit, out, lang, cwd);
-  if (!resumed) writeFileSync22(join46(out, FIRST_DRAFT_FILE), JSON.stringify(auditDocumentFor(audit, standard, lang), null, 2) + "\n");
+  if (!resumed) writeFileSync22(join47(out, FIRST_DRAFT_FILE), JSON.stringify(auditDocumentFor(audit, standard, lang), null, 2) + "\n");
   const { entries, places: places2, manifest } = built.file;
   const findings = entries.reduce((n, e) => n + e.proposal.findings.length, 0);
   const total = finalVerdicts(audit, standard).length;
   if (p2.flags.json)
     console.log(
       JSON.stringify(
-        { ...w2, draftPath: join46(out, FIRST_DRAFT_FILE), manifest, count: entries.length, standard: total, places: places2.length, findings },
+        { ...w2, draftPath: join47(out, FIRST_DRAFT_FILE), manifest, count: entries.length, standard: total, places: places2.length, findings },
         null,
         2
       )
@@ -87663,7 +87903,7 @@ function applySecondReadingFile(p2, file, lang) {
   const cwd = typeof p2.flags.cwd === "string" ? p2.flags.cwd : void 0;
   const ledgerFile = ledgerTarget(p2, file.standard);
   const ledger = ledgerFile ? readLedger(ledgerFile) : void 0;
-  if (ledgerFile && (existsSync44(ledgerFile) ? ledger?.standard !== file.standard : false)) {
+  if (ledgerFile && (existsSync45(ledgerFile) ? ledger?.standard !== file.standard : false)) {
     console.error(
       lang === "fr" ? `ultra11y verify : registre --ledger invalide ou d'un autre r\xE9f\xE9rentiel : ${ledgerFile}.` : `ultra11y verify: --ledger file invalid, or for another standard: ${ledgerFile}.`
     );
@@ -87681,7 +87921,7 @@ function applySecondReadingFile(p2, file, lang) {
   }
   const out = typeof p2.flags.out === "string" ? p2.flags.out : ".";
   mkdirSync23(out, { recursive: true });
-  const auditPath = join46(out, "audit-latest.json");
+  const auditPath = join47(out, "audit-latest.json");
   writeFileSync22(auditPath, JSON.stringify(auditDocumentFor(r2.audit, file.standard, lang), null, 2) + "\n");
   if (ledgerFile) writeLedger(ledgerFile, readingLedger(ledger ?? emptyLedger(file.standard), r2, cwd));
   const { reading: reading2 } = r2;
@@ -87782,7 +88022,7 @@ function applyHumanReviewFile(p2, file, lang) {
   const cwd = typeof p2.flags.cwd === "string" ? p2.flags.cwd : void 0;
   const ledgerFile = ledgerTarget(p2, file.standard);
   const ledger = ledgerFile ? readLedger(ledgerFile) : void 0;
-  if (ledgerFile && existsSync44(ledgerFile) && ledger?.standard !== file.standard) {
+  if (ledgerFile && existsSync45(ledgerFile) && ledger?.standard !== file.standard) {
     console.error(
       fr2 ? `ultra11y verify : registre --ledger invalide ou d'un autre r\xE9f\xE9rentiel : ${ledgerFile}.` : `ultra11y verify: --ledger file invalid, or for another standard: ${ledgerFile}.`
     );
@@ -87802,7 +88042,7 @@ function applyHumanReviewFile(p2, file, lang) {
   }
   const out = typeof p2.flags.out === "string" ? p2.flags.out : ".";
   mkdirSync23(out, { recursive: true });
-  const auditPath = join46(out, "audit-latest.json");
+  const auditPath = join47(out, "audit-latest.json");
   writeFileSync22(auditPath, JSON.stringify(auditDocumentFor(r2.audit, file.standard, lang), null, 2) + "\n");
   if (ledgerFile) {
     const fresh = r2.folded ? entriesFrom(r2.folded.adj, r2.folded.accepted, r2.audit.date, cwd ?? ".", pagesOf(r2.audit)) : [];
@@ -87872,7 +88112,7 @@ function cmdVerifyWorklist(p2, langIn) {
     const pageInScope = scopedPageFilter(scope);
     const auditedPages = pagesOf(audit).filter((pg) => !pageInScope || pageInScope(pg.id)).map(({ id, name, url }) => ({ id, name, url }));
     const w2 = writeAdjudication(adjItems, out, { standard, auditDate: audit.date, lang, unrendered, web, pages: auditedPages, ...scope ? { scope } : {} });
-    const reviewPath = scope?.diff ? join46(out, REVIEW_FILE) : void 0;
+    const reviewPath = scope?.diff ? join47(out, REVIEW_FILE) : void 0;
     const review = scope?.diff ? buildReview(audit, scope.diff, { standard, lang, ...cwd ? { cwd } : {} }) : void 0;
     if (reviewPath && review) writeFileSync22(reviewPath, JSON.stringify(review, null, 2) + "\n");
     if (scope && scoped) {
@@ -87981,8 +88221,8 @@ function cmdVerifyWorklist(p2, langIn) {
   const contextPath = writeVerifyContext(out, {
     kind: "verify-context",
     standard,
-    report: rep === "-" ? rep : resolve23(rep),
-    ...typeof inFlag === "string" && inFlag && inFlag !== "-" ? { in: resolve23(inFlag) } : {},
+    report: rep === "-" ? rep : resolve24(rep),
+    ...typeof inFlag === "string" && inFlag && inFlag !== "-" ? { in: resolve24(inFlag) } : {},
     conformities: trial.source,
     capped: { nc: droppedNc, c: droppedC }
   });
@@ -88016,14 +88256,14 @@ function conformityTrial(p2, standard, lang) {
     if (typeof inFlag === "string" && inFlag && inFlag !== "-") {
       try {
         const audit = unwrapAudit(JSON.parse(readText(inFlag)));
-        if (Array.isArray(audit.criteria)) return { claims: conformityClaimsFromAudit(audit, standard), source: { source: "in", path: resolve23(inFlag) } };
+        if (Array.isArray(audit.criteria)) return { claims: conformityClaimsFromAudit(audit, standard), source: { source: "in", path: resolve24(inFlag) } };
       } catch {
       }
     }
   }
   const path = named4 ?? ledgerPath(standard);
-  const source = { source: named4 ? "file" : "ledger", path: resolve23(path) };
-  if (!existsSync44(path)) {
+  const source = { source: named4 ? "file" : "ledger", path: resolve24(path) };
+  if (!existsSync45(path)) {
     if (named4) {
       console.error(
         lang === "fr" ? `ultra11y verify : fichier --conformities introuvable : ${named4}.` : `ultra11y verify: --conformities file not found: ${named4}.`
@@ -88077,11 +88317,11 @@ function stampCollection(audit, root) {
   withholdClosures(audit);
 }
 function capturesRoot(audit) {
-  if (existsSync44(PAGES_DIR)) return ".";
+  if (existsSync45(PAGES_DIR)) return ".";
   for (const input of audit.scope.inputs) {
     const at = input.replace(/\\/g, "/").lastIndexOf(PAGES_DIR);
     const root = at < 0 ? input : input.slice(0, at) || ".";
-    if (existsSync44(join46(root, PAGES_DIR))) return root;
+    if (existsSync45(join47(root, PAGES_DIR))) return root;
   }
   return ".";
 }
@@ -88141,7 +88381,7 @@ function replayLedgerFile(p2, ledger, lang) {
   }
   const out = typeof p2.flags.out === "string" ? p2.flags.out : ".";
   mkdirSync23(out, { recursive: true });
-  const auditPath = join46(out, "audit-latest.json");
+  const auditPath = join47(out, "audit-latest.json");
   writeFileSync22(auditPath, `${JSON.stringify(auditDocumentFor(r2.audit, standard, lang), null, 2)}
 `);
   if (p2.flags.json)
@@ -88282,7 +88522,7 @@ function applyAdjudicationFile(p2, adj, lang) {
   }
   const out = typeof p2.flags.out === "string" ? p2.flags.out : ".";
   mkdirSync23(out, { recursive: true });
-  const auditPath = join46(out, "audit-latest.json");
+  const auditPath = join47(out, "audit-latest.json");
   writeFileSync22(auditPath, JSON.stringify(auditDocumentFor(r2.audit, adj.standard, lang), null, 2) + "\n");
   const ledgerOut = ledgerTarget(p2, adj.standard);
   if (ledgerOut) {
@@ -88391,11 +88631,11 @@ Iterated over ${rounds} round(s) to a fixpoint \u2014 ${totalWritten} file(s) wr
 }
 function scanSnapshotRoot(flags) {
   if (flags["no-snapshot"] === true) return void 0;
-  return typeof flags.root === "string" && flags.root ? resolve23(flags.root) : process.cwd();
+  return typeof flags.root === "string" && flags.root ? resolve24(flags.root) : process.cwd();
 }
 async function cmdJourney(p2) {
   const sub = p2.positionals[0];
-  const root = typeof p2.flags.root === "string" && p2.flags.root ? resolve23(p2.flags.root) : process.cwd();
+  const root = typeof p2.flags.root === "string" && p2.flags.root ? resolve24(p2.flags.root) : process.cwd();
   const files = listJourneyFiles(root);
   if (sub === "list") {
     const lang2 = resolveLang(p2.flags);
@@ -88547,7 +88787,7 @@ async function cmdJourney(p2) {
       lang
     );
     if (result.snapshots.length) {
-      const doms = result.snapshots.map((id) => join46(root, PAGES_DIR, id, "dom.html")).filter((f2) => existsSync44(f2));
+      const doms = result.snapshots.map((id) => join47(root, PAGES_DIR, id, "dom.html")).filter((f2) => existsSync45(f2));
       if (doms.length) merged = mergeSnapshotAudit(merged, runAudit({ inputs: doms, onWarn: (m3) => console.error(m3) }));
       reportMergedCaptures(merged, discover(merged.scope.inputs).files);
       const scope = pagesKept(merged, pageScopesFrom(readSnapshots(root)), root);
@@ -88563,12 +88803,12 @@ async function cmdJourney(p2) {
     const out = typeof p2.flags.out === "string" ? p2.flags.out : "audits";
     mkdirSync23(out, { recursive: true });
     const doc = auditDocumentFor(merged, standard, lang);
-    writeFileSync22(join46(out, "audit-latest.json"), `${JSON.stringify(doc, null, 2)}
+    writeFileSync22(join47(out, "audit-latest.json"), `${JSON.stringify(doc, null, 2)}
 `);
     if (p2.flags.json) console.log(JSON.stringify({ journeys: result.records, ...doc }, null, 2));
     else
       console.log(
-        lang === "fr" ? `Parcours fusionn\xE9s \u2192 ${join46(out, "audit-latest.json")} (${result.snapshots.length} \xE9tat(s) de page dans ${PAGES_DIR}/, bilan dans ${JOURNEY_RUNS_FILE}).` : `Journeys merged \u2192 ${join46(out, "audit-latest.json")} (${result.snapshots.length} page state(s) in ${PAGES_DIR}/, run record in ${JOURNEY_RUNS_FILE}).`
+        lang === "fr" ? `Parcours fusionn\xE9s \u2192 ${join47(out, "audit-latest.json")} (${result.snapshots.length} \xE9tat(s) de page dans ${PAGES_DIR}/, bilan dans ${JOURNEY_RUNS_FILE}).` : `Journeys merged \u2192 ${join47(out, "audit-latest.json")} (${result.snapshots.length} page state(s) in ${PAGES_DIR}/, run record in ${JOURNEY_RUNS_FILE}).`
       );
   } else if (p2.flags.json) console.log(JSON.stringify({ journeys: result.records, snapshots: result.snapshots, findings: result.findings }, null, 2));
   else
@@ -88578,7 +88818,7 @@ async function cmdJourney(p2) {
   return failed.length ? 1 : 0;
 }
 function affectedFor(p2, lang, cmd, ref) {
-  const root = typeof p2.flags.root === "string" && p2.flags.root ? resolve23(p2.flags.root) : process.cwd();
+  const root = typeof p2.flags.root === "string" && p2.flags.root ? resolve24(p2.flags.root) : process.cwd();
   const base = ref ?? resolveBase("", root);
   if (!base) {
     console.error(
@@ -88656,7 +88896,7 @@ async function cmdScan(p2) {
   const mergeAudit = peekMergeAudit(p2.flags.merge);
   const lang = resolveLang(p2.flags, mergeAudit ? { audit: mergeAudit, standard } : { standard });
   for (const target of p2.positionals.filter((a2) => a2 !== "-")) {
-    if (/^https?:\/\//i.test(target) || existsSync44(target)) continue;
+    if (/^https?:\/\//i.test(target) || existsSync45(target)) continue;
     console.error(
       lang === "fr" ? `ultra11y scan : fichier introuvable (file not found) : ${target}. Passez une URL http(s):// ou un fichier HTML existant.` : `ultra11y scan: File not found: ${target}. Pass an http(s):// URL or an existing HTML file.`
     );
@@ -88703,7 +88943,7 @@ async function cmdScan(p2) {
     sampleConfig = v2.sample;
   }
   const allRoutes = p2.flags["all-routes"] === true;
-  const routesRoot = typeof p2.flags.root === "string" && p2.flags.root ? resolve23(p2.flags.root) : process.cwd();
+  const routesRoot = typeof p2.flags.root === "string" && p2.flags.root ? resolve24(p2.flags.root) : process.cwd();
   let maxRoutes = ALL_ROUTES_MAX;
   let routePlan;
   if (allRoutes) {
@@ -88964,7 +89204,7 @@ async function cmdScan(p2) {
     }
     let merged = mergeDynamic(audit, dynamic, lang);
     if (dynamic.snapshots?.length) {
-      const doms = dynamic.snapshots.map((id) => join46(snapshotRoot ?? ".", PAGES_DIR, id, "dom.html")).filter((f2) => existsSync44(f2));
+      const doms = dynamic.snapshots.map((id) => join47(snapshotRoot ?? ".", PAGES_DIR, id, "dom.html")).filter((f2) => existsSync45(f2));
       if (doms.length) {
         const snapAudit = runAudit({ inputs: [...doms, ...documentFiles], onWarn: (m3) => console.error(m3) });
         merged = mergeSnapshotAudit(merged, snapAudit);
@@ -88987,7 +89227,7 @@ async function cmdScan(p2) {
     else withholdClosures(merged);
     mkdirSync23(out, { recursive: true });
     const mergedDocument = auditDocumentFor(merged, standard, lang);
-    writeFileSync22(join46(out, "audit-latest.json"), JSON.stringify(mergedDocument, null, 2) + "\n");
+    writeFileSync22(join47(out, "audit-latest.json"), JSON.stringify(mergedDocument, null, 2) + "\n");
     if (p2.flags.json)
       console.log(
         JSON.stringify(
@@ -89003,7 +89243,7 @@ async function cmdScan(p2) {
       );
     else {
       console.log(
-        lang === "fr" ? `Audit statique + dynamique fusionn\xE9 \u2192 ${join46(out, "audit-latest.json")} (${pageCounts(runTally(merged, standard), lang)}, ${merged.findings.length} constats ; ${conformityText(conformityStatus(merged, standard), lang)}).` : `Static + dynamic audit merged \u2192 ${join46(out, "audit-latest.json")} (${pageCounts(runTally(merged, standard), lang)}, ${merged.findings.length} findings; ${conformityText(conformityStatus(merged, standard), lang)}).`
+        lang === "fr" ? `Audit statique + dynamique fusionn\xE9 \u2192 ${join47(out, "audit-latest.json")} (${pageCounts(runTally(merged, standard), lang)}, ${merged.findings.length} constats ; ${conformityText(conformityStatus(merged, standard), lang)}).` : `Static + dynamic audit merged \u2192 ${join47(out, "audit-latest.json")} (${pageCounts(runTally(merged, standard), lang)}, ${merged.findings.length} findings; ${conformityText(conformityStatus(merged, standard), lang)}).`
       );
       if (dynamic.snapshots?.length)
         console.log(
@@ -89166,9 +89406,9 @@ function cmdOrchestrate(p2) {
     );
     return 2;
   }
-  const engineAbs = realpathSync10(fileURLToPath5(import.meta.url));
+  const engineAbs = realpathSync10(fileURLToPath6(import.meta.url));
   if (p2.flags.list === true) {
-    if (!existsSync44(runFlag)) {
+    if (!existsSync45(runFlag)) {
       console.error(M3.runDirNotFound(runFlag, lang));
       return 2;
     }
@@ -89176,7 +89416,7 @@ function cmdOrchestrate(p2) {
     return 0;
   }
   if (p2.flags.manifest === true) {
-    if (!existsSync44(runFlag)) {
+    if (!existsSync45(runFlag)) {
       console.error(M3.runDirNotFound(runFlag, lang));
       return 2;
     }
@@ -89208,7 +89448,7 @@ function cmdOrchestrate(p2) {
     );
   } else {
     console.log(
-      lang === "fr" ? `Suivez ${join46(runFlag, "orchestration", "RUNBOOK.md")} s\xE9quentiellement (chemin \xE9co).` : `Follow ${join46(runFlag, "orchestration", "RUNBOOK.md")} sequentially (the eco path).`
+      lang === "fr" ? `Suivez ${join47(runFlag, "orchestration", "RUNBOOK.md")} s\xE9quentiellement (chemin \xE9co).` : `Follow ${join47(runFlag, "orchestration", "RUNBOOK.md")} sequentially (the eco path).`
     );
   }
   if (p2.flags.phase === void 0 && workflows.length === 0 && p2.flags.eco !== true) {
@@ -89230,13 +89470,13 @@ async function cmdServe(p2) {
   }
   const auditsDir = typeof p2.flags.in === "string" && p2.flags.in ? p2.flags.in : "audits";
   const root = typeof p2.flags.root === "string" && p2.flags.root ? p2.flags.root : ".";
-  if (!existsSync44(auditsDir)) {
+  if (!existsSync45(auditsDir)) {
     console.error(
       resolveLang(p2.flags) === "fr" ? `ultra11y serve : dossier d'audits introuvable : ${auditsDir} (lancez d'abord \`audit \u2026 --out ${auditsDir}\`, ou passez --in <dir>).` : `ultra11y serve: audits directory not found: ${auditsDir} (run \`audit \u2026 --out ${auditsDir}\` first, or pass --in <dir>).`
     );
     return 2;
   }
-  const history = discoverAudits(resolve23(auditsDir));
+  const history = discoverAudits(resolve24(auditsDir));
   if (!history.length) {
     console.error(
       resolveLang(p2.flags) === "fr" ? `ultra11y serve : aucun JSON d'audit ultra11y trouv\xE9 dans ${auditsDir} (recherche sur ${HISTORY_MAX_DEPTH} niveaux de profondeur).` : `ultra11y serve: no ultra11y audit JSON found in ${auditsDir} (looked ${HISTORY_MAX_DEPTH} levels deep).`
@@ -89458,7 +89698,7 @@ async function main(argv) {
 function isInvokedDirectly() {
   const argv1 = process.argv[1];
   if (argv1 === void 0) return false;
-  const modulePath = fileURLToPath5(import.meta.url);
+  const modulePath = fileURLToPath6(import.meta.url);
   try {
     if (realpathSync10(argv1) === realpathSync10(modulePath)) return true;
   } catch {

@@ -58,9 +58,12 @@ Ce qui part sans rien déclarer :
   ouverte par un lien : beaucoup de pages lisent leurs données par POST. La retenue reprend à la première
   action sur cette page ;
 - **une requête qui lit** : GET, HEAD, et un POST GraphQL dont le corps ne contient que des opérations
-  `query`, vers une adresse qui a un segment `graphql` ou `gql`, ou avec un type `application/graphql…` ;
+  `query`, vers une adresse qui a un segment `graphql` ou `gql`, ou avec un type `application/graphql…`.
+  Une requête qui en annonce une autre (`X-HTTP-Method-Override`, `_method`) n’est une lecture que si
+  les deux méthodes en sont une : un POST, un PATCH ou un DELETE qui se dit GET est retenu ;
 - **une recherche** (formulaire dans une zone `search`, ou dont le seul texte à saisir est de type
-  `search`) : le POST vers l’adresse du formulaire, ou vers une adresse qui finit par `search`, `suggest`,
+  `search` : tous ses champs comptent, masqués, désactivés, rattachés par `form=` ou placés dans un
+  composant) : le POST vers l’adresse du formulaire, ou vers une adresse qui finit par `search`, `suggest`,
   `autocomplete`, `recherche` ou l’équivalent d’un moteur connu ;
 - **la réponse au gestionnaire de consentement**, quand l’étape déclare `consent` : le POST du formulaire
   du bandeau, ou vers une adresse qui parle de consentement (`consent`, `cookie`, `privacy`, `gdpr`,
@@ -103,9 +106,12 @@ par le contrôle qui l’avait ouverte (jamais par un bouton d’envoi ni par un
 les défauts trouvés restent et l’état est incomplet.
 
 En mode clavier, `click`, `check`, `fill` et `select` atteignent d’abord leur cible avec Tab (et
-Shift+Tab, et les flèches dans un groupe de boutons radio, d’onglets ou un menu), puis appuient sur Entrée ou Espace, ou saisissent le texte. Chaque étape enregistre l’ordre
+Shift+Tab, et les flèches dans un groupe de boutons radio, d’onglets ou un menu), puis appuient sur Entrée ou Espace, ou saisissent le texte. Les arrêts internes
+d’un champ de date ou d’heure ne sont pas un piège. Chaque étape enregistre l’ordre
 de focus qu’elle a parcouru. Un contrôle qui ne peut pas être atteint est un constat. L’étape est alors
 jouée avec le pointeur, pour que le reste du parcours soit quand même mesuré, et l’annexe le signale.
+Si la page redessine le contrôle pendant que Tab s’en approche, rien n’est conclu : l’annexe dit que
+l’accès au clavier n’a pas été mesuré.
 
 ### Les boîtes de dialogue
 

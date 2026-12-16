@@ -196,7 +196,7 @@ Atteignez-les avec `ultra11y/playwright` ou avec `scan` sur les mêmes routes.
 
 | Option | Effet |
 |---|---|
-| `as` | l’**id** de la page (nom du répertoire). Par défaut, le chemin d’URL slugifié |
+| `as` | l’**id** de la page (nom du répertoire), pris tel quel. Par défaut, le chemin d’URL slugifié, suivi d’une empreinte de l’adresse quand une autre page porte déjà ce nom (`/liste?page=2` après `/liste?page=1`) : donnez `as` si vos adresses changent à chaque exécution |
 | `name` | nom lisible de la page pour le rapport. Par défaut, le titre du document |
 | `failOn` | `"blocking"` (par défaut), `"major"`, `"minor"`, ou `false` pour enregistrer sans jamais échouer |
 | `lang` | langue du message d’échec et du rapport par page : `"fr"` ou `"en"`. Par défaut, la langue que déclare la page (`<html lang>`), sinon le français |

@@ -32,7 +32,7 @@ export interface AuditLike {
   /** Playwright, with the probes: the page could not be given back as your test had it, and why. */
   unrestored?: string;
   findings?: FindingLike[];
-  scope?: { langs?: string[] };
+  scope?: { langs?: string[]; pagesAudited?: string[] };
 }
 
 /** Findings at or above the threshold, ignoring non-normative recommendations — a
@@ -77,6 +77,9 @@ export function formatFailure(
 
 export interface SnapshotPayload {
   meta: Record<string, unknown>;
+  /** Nobody named the page: `meta.id` comes from its address, and the engine gives it another one
+   *  when a different page is recorded under that name (src/page-ids.ts). */
+  unnamed?: true;
   dom: string;
   styles?: unknown;
   boxes?: unknown;
@@ -303,6 +306,7 @@ export function buildPayload(
 ): SnapshotPayload {
   const id = opts.as || slugify(url);
   return {
+    ...(opts.as ? {} : { unnamed: true as const }),
     meta: {
       v: 1,
       id,

@@ -52,7 +52,8 @@ import { isMessage, isUnannounced } from "./status-messages.js";
 import { isRefused, isServiceFailure } from "./form-errors.js";
 import { type BehaviourCapture, TIMER_HOOK, noDigest, ofRecordedPage, startBehaviour } from "./behaviour.js";
 import { MARK_PAGE, sameDocument, samePage } from "./same-page.js";
-import { type LiveProbeResult, PRELUDE, type StressOptions, runLiveProbes } from "./probes.js";
+import { type LiveProbeResult, NATIVE_SEGMENT_STOPS, PRELUDE, type StressOptions, runLiveProbes } from "./probes.js";
+import { pageIds } from "./page-ids.js";
 import { type ProbeHit, type RunnerOutput, toDynamicResult, writeRunnerSnapshot } from "./scan.js";
 import { landedOnRequestedPage, launchChromium, resolveLocalDeps } from "./scan-local.js";
 import { AX_MAX_NODES, captureAxTree } from "./screen-reader.js";
@@ -105,7 +106,7 @@ const FOCUS_BINDING = "__u11yFocused";
  *  is how the Node side knows a step navigated. */
 const JOURNEY_LIB = `(() => { ${PRELUDE}
   if (window.__u11yJ) return true;
-  const inConsent = (() => { ${CONSENT_MATCH} return (e) => { for (let n = e; n; n = n.parentElement) if (match(n.id || '', classesOf(n))) return true; return false; }; })();
+  const inConsent = (() => { ${CONSENT_MATCH} return (e) => { for (const n of __climb(e, __parent)) if (match(n.id || '', classesOf(n))) return true; return false; }; })();
   const ids = new WeakMap(); const byKey = new Map(); let next = 1;
   const key = (e) => { if (!e || e.nodeType !== 1) return 0; let k = ids.get(e); if (!k) { k = next++; ids.set(e, k); byKey.set(k, e); } return k; };
   const deep = () => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; };
@@ -129,8 +130,10 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     if (t === 'input') { const ty = (e.getAttribute('type') || 'text').toLowerCase(); return ty === 'checkbox' ? 'checkbox' : ty === 'radio' ? 'radio' : (ty === 'submit' || ty === 'button' || ty === 'reset' || ty === 'image') ? 'button' : ty === 'range' ? 'slider' : 'textbox'; }
     return t;
   };
+  const SEGMENTS = ${JSON.stringify(NATIVE_SEGMENT_STOPS)};
+  const stopsIn = (e) => (e.tagName === 'INPUT' && SEGMENTS[(e.getAttribute('type') || '').toLowerCase()]) || 1;
   const label = (e) => { if (isBody(e)) return '<body>'; const n = nameOf(e); return roleOf(e) + (n ? ' "' + n.slice(0, 60) + '"' : ''); };
-  const within = (d, e) => { for (let n = e; n; n = n.parentNode || n.host) if (n === d) return true; return false; };
+  const within = (d, e) => { for (const n of __climb(e, __held)) if (n === d) return true; return false; };
   const openDialogs = () => Array.from(document.querySelectorAll('dialog, [role=dialog], [role=alertdialog]')).filter((d) => (d.tagName !== 'DIALOG' || d.open) && __vis(d));
   const ERR = '[role=alert],[class*="error" i],[class*="erreur" i],[class*="invalid" i],[id*="error" i],[id*="erreur" i]';
   const errorCandidates = () => Array.from(document.querySelectorAll(ERR)).filter((e) => {
@@ -225,13 +228,14 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     return s;
   };
   const associated = (e, ids) => {
-    for (let n = e; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) { if (n.id && ids.has(n.id)) return true; if (n.tagName === 'LABEL') return true; }
+    for (const n of __climb(e, __parent)) { if (n === document.body) break; if (n.id && ids.has(n.id)) return true; if (n.tagName === 'LABEL') return true; }
     for (const d of Array.from(e.querySelectorAll('[id]'))) if (ids.has(d.id)) return true;
     return false;
   };
   // The field a text is tied to: its label, or what names it as a description or an error.
   const fieldOf = (e, ids) => {
-    for (let n = e; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) {
+    for (const n of __climb(e, __parent)) {
+      if (n === document.body) break;
       if (n.tagName === 'LABEL') return n.control;
       if (n.id && ids.has(n.id)) return Array.from(document.querySelectorAll('[aria-describedby],[aria-errormessage]')).find((f) => ((f.getAttribute('aria-describedby') || '') + ' ' + (f.getAttribute('aria-errormessage') || '')).split(/\\s+/).includes(n.id)) || null;
     }
@@ -295,16 +299,16 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     const written = hosts(recs.filter((r) => r.type !== 'attributes'));
     const all = written.length ? written : hosts(recs);
     let top = all[0];
-    while (top && !all.every((n) => top.contains(n))) top = top.parentElement;
+    if (top) top = Array.from(__climb(top, __parent)).find((box) => all.every((n) => box.contains(n)));
     return __sel(top || document.body);
   };
-  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set(), form: null, lines: [], formAt: '', entries: new Map(), native: null, submits: false, left: new Set(), told: new Map(), focusing: false };
+  const S = { target: null, trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set(), form: null, lines: [], formAt: '', entries: new Map(), native: null, submits: false, left: new Set(), told: new Map(), focusing: false };
   // The state before each focus handler runs, and the control that took the focus.
   const onFocus = (ev) => {
     const e = ev.composedPath()[0];
     if (!e || e.nodeType !== 1) return;
     const t = S.entered;
-    if (t && t.on !== e && t.on.hasAttribute('data-u11y-jt')) return;
+    if (t && t.on !== e && t.on === S.target) return;
     S.entered = { on: e, before: Object.assign(here(), { focus: S.last }) };
     S.last = label(e);
     if (window.${FOCUS_BINDING}) window.${FOCUS_BINDING}({ control: about(e), before: S.entered.before });
@@ -335,8 +339,18 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     for (let n = e.parentElement, i = 0; n && i < 6 && n !== document.body && n.tagName !== 'MAIN'; n = n.parentElement, i++) if (n.querySelector(ENTRY)) return n;
     return null;
   };
-  // A search says so, or asks for nothing else to be written.
-  const searches = (f) => !!f.closest('[role=search],search') || (f.matches(FORM) && !!f.querySelector('[type=search],[role=search]') && fieldsOf(f).every((e) => !e.matches('textarea,input') || /^(?:search|checkbox|radio)$/.test(e.type)));
+  // A search says so, or asks for nothing else to be written. Asked of every control the form has, seen or
+  // not, wherever it stands: the fields a report speaks of (fieldsOf) leave some out, and what is left out
+  // is sent all the same. A component that is a field of the form holds nobody knows what: it is no search.
+  const elements = __native('HTMLFormElement', 'elements');
+  const PLAIN = 'button,select,fieldset,output,object,input[type=search],input[type=checkbox],input[type=radio],input[type=hidden],input[type=submit],input[type=button],input[type=reset],input[type=image]';
+  const WRITTEN = 'input,textarea,select,[role=textbox],[contenteditable]:not([contenteditable=false])';
+  const searches = (f) => {
+    if (f.closest('[role=search],search')) return true;
+    if (!f.matches(FORM)) return false;
+    const all = (f.tagName === 'FORM' ? Array.from(elements(f)) : []).concat(__roots(f).flatMap((tree) => Array.from(tree.querySelectorAll(WRITTEN))));
+    return (!!f.querySelector('[role=search]') || all.some((e) => e.matches('[type=search]'))) && all.every((e) => e.matches(PLAIN));
+  };
   const fieldsOf = (f) => {
     const groups = new Set();
     return Array.from(new Set(Array.from(f.elements || []).concat(Array.from(f.querySelectorAll(ENTRY))))).filter((e) => {
@@ -477,23 +491,29 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     setTimeout(() => { if (ev.defaultPrevented && S.native === said) S.native = null; }, 0);
   };
   window.__u11yJ = {
+    // The control a step is about, held itself: a selector finds nothing inside a component.
+    aim(e) { S.target = e; return true; },
+    target() { const t = S.target; return t ? { selector: __sel(t), html: __html(t) } : null; },
+    // Drawn again by the page, it is another element: what Tab reaches since says nothing of this one.
+    lost() { return !S.target || !S.target.isConnected; },
     active() {
       const a = deep(); const body = isBody(a);
-      const t = document.querySelector('[data-u11y-jt]');
-      return { key: body ? 0 : key(a), label: label(a), body: body, frame: !!(a && a.tagName === 'IFRAME'),
-        role: body ? '' : roleOf(a), onTarget: !!(t && a && !body && (t === a || t.contains(a) || a.contains(t))), modal: !!(a && !body && __modal(a)) };
+      const t = S.target;
+      return { key: body ? 0 : key(a), label: label(a), body: body, frame: !!(a && a.tagName === 'IFRAME'), stops: body ? 1 : stopsIn(a),
+        role: body ? '' : roleOf(a), onTarget: !!(t && a && !body && (__within(a, t) || __within(t, a))), modal: !!(a && !body && __modal(a)) };
     },
-    tabbables() { return __stops(document).length; },
+    // How many controls Tab can stop on, and how many more presses their own stops take.
+    tabbables() { const all = __stops(document); return { count: all.length, more: all.reduce((n, e) => n + stopsIn(e) - 1, 0) }; },
     // The modal dialog that holds the focus: how many stops it has, and whether the target is one
     // of the controls Tab should have reached in there.
     modal() {
-      const m = __modal(deep()); const t = document.querySelector('[data-u11y-jt]');
+      const m = __modal(deep()); const t = S.target;
       return { stops: m ? __stops(m).length : 0, owns: !!(m && t && within(m, t) && !t.matches(COMPOSITE)) };
     },
     // The group the target belongs to, when Tab stops on one member and the arrows do the rest: is
     // the focus on a member, and is it a kind every arrow key moves through?
     group() {
-      const t = document.querySelector('[data-u11y-jt]'); const a = deep();
+      const t = S.target; const a = deep();
       if (!t || !t.matches(COMPOSITE)) return null;
       const native = t.matches('input[type=radio]');
       const of = native ? t.form || document : t.closest('[role=radiogroup],[role=tablist],[role=listbox],[role=menu],[role=menubar]');
@@ -509,8 +529,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     region(keys) {
       const els = keys.map((k) => byKey.get(k)).filter((e) => e && e.isConnected);
       if (!els.length) return null;
-      let anc = els[0];
-      while (anc && !els.every((e) => anc.contains(e))) anc = anc.parentElement;
+      let anc = Array.from(__climb(els[0], __parent)).find((box) => els.every((e) => box.contains(e)));
       if (!anc || anc === document.body || anc === document.documentElement) anc = els[0];
       return { selector: __sel(anc), html: __html(anc), label: els.length === 1 ? label(els[0]) : __sel(anc) };
     },
@@ -553,13 +572,13 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     // What taking the focus did; null when the control of the step did not take it just now.
     entered(any) {
       const t = S.entered; follow(false); S.entered = null;
-      if (!t || !(any || t.on.hasAttribute('data-u11y-jt'))) return null;
+      if (!t || !(any || t.on === S.target)) return null;
       return { control: about(t.on), before: t.before, after: here(), moved: !any && movedOff(t.on), reveals: revealed() };
     },
     // Leaving a field is what makes a browser say that its value changed.
     leave() { const a = deep(); const was = { control: about(a), before: here() }; if (!isBody(a)) a.blur(); return was; },
     before() {
-      const t = document.querySelector('[data-u11y-jt]'); const a = deep();
+      const t = S.target; const a = deep();
       S.trigger = t || (isBody(a) ? null : a);
       S.dialogs = new Set(openDialogs());
       S.dialogs.forEach(describe);
@@ -663,8 +682,6 @@ const REPLACED = "another page replaced the one recorded while it was being meas
 export const CONTROL_SELECTOR =
   'a[href],area[href],button,input,select,textarea,summary,[tabindex]:not([tabindex^="-"]),[contenteditable=""],[contenteditable="true"],' +
   "[role=button],[role=link],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=tab],[role=checkbox],[role=radio],[role=switch],[role=option],[role=combobox]";
-const TARGET_INFO = `(() => { ${PRELUDE} const e = document.querySelector('[data-u11y-jt]'); return e ? { selector: __sel(e), html: __html(e) } : null; })()`;
-const UNTAG_TARGET = `(() => { for (const e of Array.from(document.querySelectorAll('[data-u11y-jt]'))) e.removeAttribute('data-u11y-jt'); return true; })()`;
 /** Every `data-u11y-*` attribute a probe or the replay left on the page, removed before the
  *  next snapshot is collected: the recorded DOM must be the application's, not our tagging. */
 const STRIP_TAGS = `(() => {
@@ -676,7 +693,7 @@ const STRIP_TAGS = `(() => {
 
 /** Every browser-side string this module evaluates, for the syntax gate (tests/journey.test.ts). */
 export function journeySources(): Record<string, string> {
-  return { JOURNEY_LIB, HAS_LIB, TARGET_INFO, UNTAG_TARGET, STRIP_TAGS, COLLECT_MARKED, LEAVING_HOOK };
+  return { JOURNEY_LIB, HAS_LIB, STRIP_TAGS, COLLECT_MARKED, LEAVING_HOOK };
 }
 
 interface Active {
@@ -684,6 +701,8 @@ interface Active {
   label: string;
   body: boolean;
   frame: boolean;
+  /** How many presses in a row may leave the focus here (NATIVE_SEGMENT_STOPS, src/probes.ts). */
+  stops: number;
   role: string;
   onTarget: boolean;
   modal: boolean;
@@ -731,7 +750,7 @@ interface Walk {
 
 const active = async (page: Any): Promise<Active> => (await page.evaluate("window.__u11yJ.active()")) as Active;
 
-/** Press `key` until focus lands on the tagged target, comes back where it has already been,
+/** Press `key` until focus lands on the target, comes back where it has already been,
  *  stays put, or the bound runs out. `leave`: stop as soon as focus is outside these keys. */
 async function walk(page: Any, key: "Tab" | "Shift+Tab", max: number, leave?: Set<number>): Promise<Walk & { left: boolean }> {
   const start = await active(page);
@@ -749,6 +768,8 @@ async function walk(page: Any, key: "Tab" | "Shift+Tab", max: number, leave?: Se
     // An iframe holds focus while Tab walks its own document: not a trap of the page.
     if (!a.body && !a.frame && a.key === prev) {
       same++;
+      // A date field holds several stops of its own: going through them is neither a loop nor a trap.
+      if (same < a.stops) continue;
       if (same >= STUCK_AFTER - 1) return { reached: false, seq, stuck: true, cycleFrom: Math.max(0, seq.length - 1), exhausted: false, left: false };
     } else same = 0;
     prev = a.key;
@@ -765,7 +786,7 @@ type KeyboardOutcome =
   | { kind: "focus"; focus: string[] }
   | { kind: "unreachable"; focus: string[]; tabs: number }
   | { kind: "trap"; focus: string[]; region: { selector: string; html: string; label: string }; count: number; total: number }
-  | { kind: "confined" | "bound" | "group"; focus: string[] };
+  | { kind: "confined" | "bound" | "group" | "lost"; focus: string[] };
 
 /** Tab stops once on a group of radio buttons, of tabs, of menu items; the arrow keys go through the
  *  rest (#260). Undefined when Tab never stops on the target's group: there is nothing to enter. */
@@ -795,8 +816,13 @@ async function reachInGroup(page: Any, round: number): Promise<{ kind: "focus" |
   return { kind: here.sure ? "unreachable" : "group", seq };
 }
 
-/** Move focus onto the tagged target with the keyboard alone, the way a user would. */
+/** Move focus onto the target with the keyboard alone, the way a user would. */
 async function reachByKeyboard(page: Any): Promise<KeyboardOutcome> {
+  const k = await tabToTarget(page);
+  return k.kind === "unreachable" && (await page.evaluate("window.__u11yJ.lost()")) === true ? { kind: "lost", focus: k.focus } : k;
+}
+
+async function tabToTarget(page: Any): Promise<KeyboardOutcome> {
   const start = await active(page);
   const labels = (seq: Active[]): string[] => {
     const out: string[] = [];
@@ -804,8 +830,8 @@ async function reachByKeyboard(page: Any): Promise<KeyboardOutcome> {
     return out.slice(0, MAX_FOCUS_LABELS);
   };
   if (start.onTarget) return { kind: "focus", focus: [] };
-  const total = (await page.evaluate("window.__u11yJ.tabbables()").catch(() => 0)) as number;
-  const max = Math.min(MAX_TABS, total * 2 + 10);
+  const { count: total, more } = (await page.evaluate("window.__u11yJ.tabbables()")) as { count: number; more: number };
+  const max = Math.min(MAX_TABS, total * 2 + 10 + more);
   const fwd = await walk(page, "Tab", max);
   if (fwd.reached) return { kind: "focus", focus: labels(fwd.seq) };
   if (fwd.exhausted) return { kind: "bound", focus: labels(fwd.seq) };
@@ -824,7 +850,7 @@ async function reachByKeyboard(page: Any): Promise<KeyboardOutcome> {
     const inside = (): KeyboardOutcome =>
       modal?.owns ? { kind: "unreachable", focus: labels(fwd.seq), tabs: fwd.seq.length } : { kind: "confined", focus: labels(fwd.seq) };
     if (modal && (loopKeys.size > 1 || modal.stops < 2)) return inside();
-    const back = await walk(page, "Shift+Tab", loopKeys.size + STUCK_AFTER + 2, loopKeys);
+    const back = await walk(page, "Shift+Tab", loopKeys.size + STUCK_AFTER + 2 + more, loopKeys);
     if (!back.left) {
       const region = ((await page.evaluate(`window.__u11yJ.region(${JSON.stringify([...loopKeys])})`).catch(() => null)) as {
         selector: string;
@@ -1310,6 +1336,7 @@ async function runOne(
   // First, before anything can fail: a journey that stops before its first step must not leave
   // the previous replay's page states in the grid, contradicting its own annex row.
   clearJourneySnapshots(opts.root, journey.name);
+  const ids = pageIds(opts.root);
   // The journey's own session wins over the run-wide one, as a sample page's does in `scan`.
   const storageState = journey.storageState ? resolve(opts.root, journey.storageState) : opts.storageState;
   if (storageState && !existsSync(storageState)) return fail(start, `storageState not found: ${storageState}`);
@@ -1439,15 +1466,17 @@ async function runOne(
           return mark();
         };
         let loc: Any;
+        const aim = (): Promise<void> =>
+          loc.evaluate((el: Any, sel: string) => (globalThis as Any).__u11yJ.aim(el.closest(sel) ?? el), CONTROL_SELECTOR, { timeout }).catch(() => {});
         if (def.target && def.action !== "waitFor" && def.action !== "expect") {
           const r = await resolveTarget(page, def, timeout);
           if ("reason" in r) return fail(rec, r.reason);
           loc = r.loc;
           // THE CONTROL, not the node the locator landed on: `getByText` resolves to the deepest
-          // match — the <span> inside a <button> — and focus lands on the button around it. Tagging
+          // match — the <span> inside a <button> — and focus lands on the button around it. Holding
           // the span made every focus check miss (a false 2.1.1, a false 2.4.3 on dialog close) and
           // read `aria-controls` off the wrong element (a false 4.1.3).
-          await loc.evaluate((el: Any, sel: string) => (el.closest(sel) ?? el).setAttribute("data-u11y-jt", ""), CONTROL_SELECTOR).catch(() => {});
+          await aim();
         }
         if (def.action !== "waitFor" && def.action !== "expect") await gate.act(def.server ?? "hold");
         if (def.action === "waitFor" || def.action === "expect") {
@@ -1490,7 +1519,7 @@ async function runOne(
                 rec.note = [rec.note, "a script moved the focus on as soon as the control had it; performed with the pointer"].filter(Boolean).join(" — ");
               } else if (k.kind === "unreachable") {
                 rec.keyboard = "unreachable";
-                const el = ((await page.evaluate(TARGET_INFO).catch(() => null)) as { selector: string; html: string } | null) ?? {
+                const el = ((await page.evaluate("window.__u11yJ.target()").catch(() => null)) as { selector: string; html: string } | null) ?? {
                   selector: targetLabel(def.target),
                   html: "",
                 };
@@ -1499,6 +1528,13 @@ async function runOne(
                   html: el.html,
                   detail: say("journey-keyboard-unreachable", { control: targetLabel(def.target), tabs: k.tabs, step: rec.label }, opts.lang),
                 });
+              } else if (k.kind === "lost") {
+                rec.note = [
+                  rec.note,
+                  "the page drew the control again while Tab went to it, so whether Tab reaches it was not measured; performed with the pointer",
+                ]
+                  .filter(Boolean)
+                  .join(" — ");
               } else if (k.kind === "group") {
                 rec.note = [rec.note, "Tab reaches the group of the control, whose arrow keys did not move the focus to it; performed with the pointer"]
                   .filter(Boolean)
@@ -1519,6 +1555,7 @@ async function runOne(
             const wasOpen = def.action === "click" || def.key === "Escape" ? await openDialogs(page) : [];
             const since = tabbing ? await startFocus() : mark();
             const asking = new Set(leaving.pending);
+            if (loc && (await page.evaluate("window.__u11yJ.lost()").catch(() => false)) === true) await aim();
             const was = (await page.evaluate("window.__u11yJ.before()").catch(() => null)) as {
               control: Control;
               before: ContextState;
@@ -1641,7 +1678,7 @@ async function runOne(
               }
             }
           }
-          await page.evaluate(UNTAG_TARGET).catch(() => {});
+          await page.evaluate("window.__u11yJ && window.__u11yJ.aim(null)").catch(() => {});
         }
       }
       // An action that replaced the page is recorded on the state it left: its control is there.
@@ -1716,7 +1753,7 @@ async function runOne(
       if (hits.liveRegion.length) out.liveRegion = hits.liveRegion;
       for (const sc of out.probed ?? []) tested.add(sc);
       if (out.axe && !result.axe) result.axe = out.axe;
-      const id = stepPageId(journey.name, rec.n, def, typed);
+      const id = ids.state(stepPageId(journey.name, rec.n, def, typed), journey.name, rec.n);
       const sample = { id, name: `${journey.name} — ${rec.n}. ${rec.label}` };
       const given = consent;
       const write = (o: RunnerOutput): string | undefined =>

@@ -59,13 +59,14 @@ import { sampleScope } from "./sample.js";
 import { gateWrites, LEAVING_HOOK } from "./held-writes.js";
 import { landedOnRequestedPage } from "./reachability.js";
 import { CONSENT_STATE } from "./consent.js";
+import { pageIds } from "./page-ids.js";
 import {
   COLLECT_SNAPSHOT,
   type CollectedPage,
   FULL_SCREENSHOT_MAX_HEIGHT,
   LOADING_STATE,
   LOADING_TIMEOUT_MS,
-  slugifyPageId,
+  pageIdFor,
   waitForDomSettled,
   waitForLoaded,
 } from "./snapshot.js";
@@ -1107,8 +1108,10 @@ export async function runScanLocal(opts: LocalScanOpts): Promise<DynamicResult> 
       snapshot: Boolean(opts.snapshotRoot),
     });
     const id = opts.snapshotRoot ? writeRunnerSnapshot(opts.snapshotRoot, out, opts.target) : undefined;
+    const result = toDynamicResult(out, opts.target, lang, LOCAL_ENGINE);
     return {
-      ...toDynamicResult(out, opts.target, lang, LOCAL_ENGINE),
+      ...result,
+      findings: underPage(result.findings, id, opts.target),
       testedScs: measuredScs([out], interact),
       scanned: [opts.target],
       ...(id ? { snapshots: [id] } : {}),
@@ -1143,6 +1146,7 @@ export async function runScanManyLocal(urls: string[], opts: LocalManyOpts): Pro
   const outs: RunnerOutput[] = [];
   const redirected: ScanRedirect[] = [];
   const scanned: string[] = [];
+  const ids = pageIds(opts.snapshotRoot);
   try {
     for (const url of urls) {
       // ONE BAD PAGE COSTS ITS OWN PAGE, NOT THE RUN.
@@ -1170,7 +1174,7 @@ export async function runScanManyLocal(urls: string[], opts: LocalManyOpts): Pro
         });
       } catch (e: unknown) {
         redirected.push({
-          id: slugifyPageId(url),
+          id: pageIdFor(url),
           name: url,
           requested: url,
           landed: url,
@@ -1193,7 +1197,7 @@ export async function runScanManyLocal(urls: string[], opts: LocalManyOpts): Pro
       // complete one, and a dead link is a fixable bug in the site rather than in the audit.
       if (out.httpStatus !== undefined && out.httpStatus >= 400) {
         redirected.push({
-          id: slugifyPageId(url),
+          id: pageIdFor(url),
           name: url,
           requested: url,
           landed: out.landedUrl ?? out.url,
@@ -1202,12 +1206,15 @@ export async function runScanManyLocal(urls: string[], opts: LocalManyOpts): Pro
         });
         continue;
       }
-      findings.push(...toDynamicResult(out, url, lang, LOCAL_ENGINE).findings);
+      const id = opts.snapshotRoot ? writeRunnerSnapshot(opts.snapshotRoot, out, url, undefined, { ids }) : undefined;
+      if (!opts.snapshotRoot) ids.of(url);
+      findings.push(...underPage(toDynamicResult(out, url, lang, LOCAL_ENGINE).findings, id, url));
       outs.push(out);
       scanned.push(url);
-      const id = opts.snapshotRoot ? writeRunnerSnapshot(opts.snapshotRoot, out, url) : undefined;
-      if (id) snapshots.push(id);
+      if (id && !snapshots.includes(id)) snapshots.push(id);
     }
+    // Named last: a page nobody could read never takes the name of one that was.
+    for (const r of redirected) r.id = ids.of(r.requested);
   } finally {
     await browser.close();
   }
@@ -1223,6 +1230,11 @@ export async function runScanManyLocal(urls: string[], opts: LocalManyOpts): Pro
     ...(snapshots.length ? { snapshots } : {}),
     ...(redirected.length ? { redirected } : {}),
   };
+}
+
+/** Its findings say which capture they belong to, when the address alone would name another one. */
+function underPage(findings: DynamicFinding[], id: string | undefined, url: string): DynamicFinding[] {
+  return id === undefined || id === pageIdFor(url) ? findings : findings.map((f) => ({ ...f, pageId: id }));
 }
 
 /** Origin + path of a URL — the part a server redirect canonicalises. The raw string when it

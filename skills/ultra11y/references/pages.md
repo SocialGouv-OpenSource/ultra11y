@@ -9,8 +9,8 @@ Cette différence n’est pas cosmétique. C’est ce qui rend toute une classe 
 
 ```
 .ultra11y/pages/<page-id>/
-  meta.json     page identity: id, name, url, route?, auth?, viewport?, sources?; and `modals?`,
-                which open <dialog>s are modal (what lies behind one is inert)
+  meta.json     page identity: id, name, url, requested?, route?, auth?, viewport?, sources?; and
+                `modals?`, which open <dialog>s are modal (what lies behind one is inert)
   dom.html      documentElement.outerHTML, prefixed with the usual capture comment
   styles.json   computed-style digest, joined to the DOM by document-order index
   boxes.json    bounding boxes, same join key
@@ -41,6 +41,14 @@ Cette différence n’est pas cosmétique. C’est ce qui rend toute une classe 
   manifest.json the files this collection wrote, each with its SHA-256, and the page, state,
                 viewport and date they belong to; `evidence` identifies the whole collection
 ```
+
+`<page-id>` vient du chemin de l’adresse (`/nous-contacter` → `nous-contacter`), ou de l’échantillon
+déclaré, ou de l’option `as`, qui l’emportent. Deux pages différentes ne partagent jamais un
+répertoire sans que ce soit dit : `/liste?page=1` garde `liste`, et `/liste?page=2` reçoit `liste-` suivi de huit
+caractères tirés de son adresse, annoncés sur stderr et identiques à chaque scan, même lancé séparément.
+Rescanner une page remplace son instantané. Ce qui ne fait pas une autre page : la barre oblique
+finale, http ou https, `www.`, une ancre, et le port d’un serveur local (le remplacement est alors
+signalé). `requested` est l’adresse demandée, quand la page en a écrit une autre par-dessus en se chargeant.
 
 `probes.json` et `axe.json` sont la moitié « mesure », et ce sont eux qui permettent à une page de
 CONCLURE plutôt que de simplement signaler. `renderedProvesOn` lit `pageCoverage.scs` / `.axe`,

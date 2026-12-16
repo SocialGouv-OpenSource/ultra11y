@@ -75,13 +75,45 @@ type Any = any;
  *  in a shadow root and are no part of the audited product (#127). */
 export const DEV_TOOL_HOSTS: readonly string[] = ["nextjs-portal", "vite-error-overlay", "astro-dev-toolbar", "nuxt-devtools-container", "nuxt-devtools"];
 
+/** HOW AN ELEMENT IS HELD, read through the prototypes. A form answers for its fields before it answers
+ *  for itself: in `<form><input name="parentElement">`, the parent of the form is its own field, and a
+ *  walk up from there never ends. A page may also replace what a prototype answers: every walk knows
+ *  where it has been, and one that comes round again throws. What was being measured is then not
+ *  measured, which is said; it is never read as nothing found. */
+const TREE = `
+const __native = (type, name) => {
+  const own = typeof globalThis[type] === 'function' && Object.getOwnPropertyDescriptor(globalThis[type].prototype, name);
+  return own && own.get ? (n) => own.get.call(n) : (n) => n[name];
+};
+const __parent = __native('Node', 'parentElement');
+const __slot = __native('Element', 'assignedSlot');
+const __shadow = __native('Element', 'shadowRoot');
+const __host = (n) => {
+  if (typeof ShadowRoot === 'undefined') return null;
+  const tree = Node.prototype.getRootNode.call(n);
+  return tree instanceof ShadowRoot ? tree.host : null;
+};
+function* __climb(n, up) {
+  const seen = new Set();
+  for (; n; n = up(n)) {
+    if (seen.has(n)) throw new Error('ultra11y: what holds <' + n.localName + '> goes round in a circle, so nothing can be measured there');
+    seen.add(n);
+    yield n;
+  }
+}
+// What holds an element in the document, then what holds it on the screen: the slot it is shown in, its
+// parent, the host of its root.
+const __held = (n) => __parent(n) || __host(n);
+const __up = (n) => __slot(n) || __held(n);
+`;
+
 /** The document, or what it is given, and every open shadow root in it, development tools aside. */
-const OPEN_ROOTS = `
+const OPEN_ROOTS = `${TREE}
 const __roots = (from) => {
-  const roots = [from || document];
-  if (from && from.shadowRoot) roots.push(from.shadowRoot);
-  for (let i = 0; i < roots.length; i++) for (const e of Array.from(roots[i].querySelectorAll('*'))) if (e.shadowRoot && ${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf(e.localName) < 0) roots.push(e.shadowRoot);
-  return roots;
+  const roots = new Set([from || document]);
+  if (from && from.nodeType === 1 && __shadow(from)) roots.add(__shadow(from));
+  for (const root of roots) for (const e of Array.from(root.querySelectorAll('*'))) { const inner = __shadow(e); if (inner && ${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf(e.localName) < 0) roots.add(inner); }
+  return Array.from(roots);
 };
 `;
 
@@ -91,9 +123,8 @@ export const PRELUDE = `${OPEN_ROOTS}
 // x-card#a >>> button.
 const __sel = (e) => {
   if (!e || !e.tagName) return '—';
-  const tree = e.getRootNode ? e.getRootNode() : document;
-  const host = tree !== document && tree.host;
-  return host ? __sel(host) + ' >>> ' + __path(e, tree) : __path(e, document);
+  const host = __host(e);
+  return host ? __sel(host) + ' >>> ' + __path(e, Node.prototype.getRootNode.call(e)) : __path(e, document);
 };
 const __path = (e, tree) => {
   const esc = (v) => (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(v) : String(v).replace(/[^a-zA-Z0-9_-]/g, '\\\\$&');
@@ -107,10 +138,10 @@ const __path = (e, tree) => {
   const first = short(e);
   if (unique(first)) return first;
   const parts = [];
-  for (let n = e; n && n.tagName; n = n.parentElement) {
+  for (const n of __climb(e, __parent)) {
     let part = short(n);
     if (n.id && unique(part)) { parts.unshift(part); return parts.join(' > '); }
-    const parent = n.parentElement;
+    const parent = __parent(n);
     if (parent) {
       const same = Array.from(parent.children).filter((x) => x.tagName === n.tagName);
       if (same.length > 1) part += ':nth-of-type(' + (same.indexOf(n) + 1) + ')';
@@ -132,9 +163,7 @@ const __vis = (e) => {
   if (s.clipPath && (s.clipPath.indexOf('inset(100%') >= 0 || s.clipPath.indexOf('inset(50%') >= 0)) return false;
   return true;
 };
-// What holds an element on the screen: the slot it is shown in, its parent, the host of its root.
-const __up = (n) => n.assignedSlot || n.parentElement || (n.getRootNode && typeof ShadowRoot !== 'undefined' && n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
-const __within = (n, e) => { for (; n; n = __up(n)) if (n === e) return true; return false; };
+const __within = (n, e) => { for (const x of __climb(n, __up)) if (x === e) return true; return false; };
 // What has the focus, through the open roots. A closed one answers with its host, and so does a
 // frame with itself: what is focused in there is out of sight, and __shut says so of a host.
 const __active = () => { let e = document.activeElement; while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement; return e; };
@@ -143,7 +172,7 @@ const __shut = (e) => { try { return !e.shadowRoot && document.hasFocus() && !e.
 // focus may well be moving inside.
 const __blank = (e) => !e.shadowRoot && /-|^(article|aside|blockquote|div|footer|h[1-6]|header|main|nav|p|section|span)$/.test(e.localName) && !e.firstElementChild && !(e.textContent || '').trim();
 // A framework's development overlay, or something in it: not the product (#127).
-const __devTool = (e) => { for (let n = e; n; n = __up(n)) if (${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf(n.localName) >= 0) return true; return false; };
+const __devTool = (e) => { for (const n of __climb(e, __up)) if (${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf(n.localName) >= 0) return true; return false; };
 // The animations of the page and of its open roots: a document only tells its own.
 const __anims = () => __roots().flatMap((root) => { try { return root.getAnimations(); } catch { return []; } });
 // A transition leads to a state: be there at once.
@@ -152,8 +181,7 @@ const __html = (e) => (e.outerHTML || '').replace(/ data-u11y-[\\w-]+="[^"]*"/g,
 // The open dialog around an element that says it is modal, shadow roots crossed. Focus held in
 // there is the dialog doing its job.
 const __modal = (e) => {
-  for (let n = e; n; n = n.parentNode || n.host) {
-    if (n.nodeType !== 1) continue;
+  for (const n of __climb(e, __held)) {
     if (n.tagName === 'DIALOG' && n.open) { try { if (n.matches(':modal')) return n; } catch {} }
     const r = n.getAttribute('role');
     if ((r === 'dialog' || r === 'alertdialog') && n.getAttribute('aria-modal') === 'true') return n;
@@ -164,7 +192,7 @@ const __modal = (e) => {
 const __stops = (root) => {
   const stops = 'a[href],area[href],button,input:not([type=hidden]),select,textarea,summary,iframe,audio[controls],video[controls],[contenteditable=""],[contenteditable="true"],[tabindex]';
   const groups = new Set();
-  return Array.from(root.querySelectorAll(stops)).filter((e) => {
+  return __roots(root).flatMap((tree) => Array.from(tree.querySelectorAll(stops))).filter((e) => {
     if (e.disabled || e.closest('[inert]') || e.tabIndex < 0 || !__vis(e)) return false;
     if (e.type !== 'radio' || !e.name) return true;
     if (groups.has(e.name)) return false;
@@ -251,11 +279,14 @@ const __frames = () => new Promise((res) => {
 }).then(__mine);
 `;
 
-/** Ends the measure in progress: it does nothing more, and what it had not put back yet is. */
+/** Ends the measure in progress: it does nothing more, and what it had not put back yet is. Answers what
+ *  could not be, in words, when the measure knows how to tell (`__u11yLeft`). */
 export const END_PROBE_STEP = `(() => {
   window.__u11yRun = (window.__u11yRun || 0) + 1;
   if (window.__u11yBack) window.__u11yBack();
-  return true;
+  const left = window.__u11yLeft;
+  delete window.__u11yLeft;
+  return (left && left()) || true;
 })()`;
 
 /** THE TEXT TWICE AS BIG, read off the page and not asked of it. 200 % is twice the size a browser
@@ -316,7 +347,6 @@ const __measure = () => {
   const styles = new Map(), rects = new Map();
   const css = (n) => styles.get(n) || styles.set(n, getComputedStyle(n)).get(n);
   const rect = (n) => rects.get(n) || rects.set(n, n.getBoundingClientRect()).get(n);
-  const up = (n) => n.parentElement || (n.getRootNode && n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
   const vw = document.documentElement.clientWidth, vh = window.innerHeight, sx = window.scrollX || 0, sy = window.scrollY || 0;
   const rtl = css(document.documentElement).direction === 'rtl';
   const dialogs = new Set(__dialogs());
@@ -328,7 +358,8 @@ const __measure = () => {
     const shave = (parseFloat(css(e).fontSize) || 16) * 0.3;
     const placed = (n) => css(n).position !== 'static' || css(n).transform !== 'none';
     let pos = own ? 'static' : css(e).position, sideways = null, layer = !own && placed(e) ? e : null;
-    for (let n = own ? e : up(e); n && n !== document.body && n !== document.documentElement; n = up(n)) {
+    for (const n of __climb(own ? e : __held(e), __held)) {
+      if (n === document.body || n === document.documentElement) break;
       const s = css(n), holds = s.transform !== 'none';
       if (pos === 'fixed' && !holds) continue;
       if (pos === 'absolute' && !holds && s.position === 'static') continue;
@@ -516,7 +547,8 @@ export const REFLOW_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
   if (!horizontalScroll) return { horizontalScroll };
   const sx = window.scrollX || 0;
   const contained = (e) => {
-    for (let n = e.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+    for (const n of __climb(__parent(e), __parent)) {
+      if (n === document.body || n === document.documentElement) break;
       if (getComputedStyle(n).overflowX !== 'visible') return true;
     }
     return false;
@@ -536,7 +568,7 @@ export const REFLOW_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
     if (boxOver > 2) {
       boxes.add(e);
       let top = true;
-      for (let n = e.parentElement; n; n = n.parentElement) if (boxes.has(n)) { top = false; break; }
+      for (const n of __climb(__parent(e), __parent)) if (boxes.has(n)) { top = false; break; }
       if (top) outer.push([e, 'déborde de ' + Math.round(boxOver) + 'px à droite (largeur ' + Math.round(r.width) + 'px)']);
     } else {
       content.push([e, 'son contenu (texte ou pseudo-élément) déborde de ' + Math.round(contentOver) + 'px à droite de la boîte']);
@@ -573,7 +605,7 @@ export const REFLOW_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
     if (over <= 2) continue;
     if (contained(p)) continue;
     let fixed = false;
-    for (let n = p; n && n !== document.documentElement; n = n.parentElement) if (getComputedStyle(n).position === 'fixed') { fixed = true; break; }
+    for (const n of __climb(p, __parent)) if (n !== document.documentElement && getComputedStyle(n).position === 'fixed') { fixed = true; break; }
     if (fixed) continue;
     const prev = textOver.get(p);
     textOver.set(p, { over: Math.max(over, prev ? prev.over : 0), text: ((prev ? prev.text + ' ' : '') + t.nodeValue.trim()).slice(0, 80) });
@@ -718,8 +750,9 @@ const __clipLost = (e, b, tol) => {
   };
   return lost(__clipsX(s), b.x, b.sw, now.x, now.sw) || lost(__clipsY(s), b.y, b.sh, now.y, now.sh);
 };
-const __fixedish = (n) => {
-  for (; n && n !== document.documentElement; n = __up(n)) {
+const __fixedish = (e) => {
+  for (const n of __climb(e, __up)) {
+    if (n === document.documentElement) break;
     if (${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf((n.localName || '').toLowerCase()) >= 0) return true;
     const p = getComputedStyle(n).position;
     if (p === 'fixed' || p === 'sticky') return true;
@@ -953,7 +986,7 @@ const __drawn = (e, read = new Map()) => {
   });
   return out;
 };
-const __around = (e) => { const out = []; for (let n = __up(e); n && n !== document.body && n !== document.documentElement; n = __up(n)) out.push(n); return out; };
+const __around = (e) => { const out = []; for (const n of __climb(__up(e), __up)) { if (n === document.body || n === document.documentElement) break; out.push(n); } return out; };
 const __look = (e) => __paint(e, null).split('; ').slice(0, 4).map((p) => p.slice(0, 90)).join('; ');
 // The box that hides the whole of a ring drawn outside its control, or null.
 const __ringClipped = (e, rest, now) => {
@@ -967,7 +1000,7 @@ const __ringClipped = (e, rest, now) => {
   if (shadow && (/inset/.test(s.boxShadow) || !/^rgba?\\([^)]*\\) 0px 0px /.test(s.boxShadow))) return null;
   if (ring && parseFloat(s.outlineOffset) < 0) return null;
   const r = e.getBoundingClientRect();
-  for (let n = __up(e); n && n !== document.body && n !== document.documentElement; n = __up(n)) {
+  for (const n of __around(e)) {
     const c = getComputedStyle(n);
     if (c.display === 'inline' || c.display === 'contents' || c.overflowX === 'visible' || c.overflowY === 'visible') continue;
     const b = n.getBoundingClientRect();
@@ -1064,6 +1097,7 @@ export function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFoc
   const focusedHeld = !!(held && held !== document.body && held !== document.documentElement);
   const blurred = ${scope ? "false" : "true"} && focusedHeld && typeof held.blur === 'function';
   const giveBack = blurred && __putBack(() => { if (__active() !== held) { try { held.focus({ preventScroll: true }); } catch (_) {} } });
+  try {
   if (blurred) {
     try { held.blur(); } catch (_) {}
     await __frames();
@@ -1089,8 +1123,8 @@ export function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFoc
     window.__u11yF[key] = { at: proxy, rest: __drawn(proxy, read), sel: __sel(proxy), html: __html(proxy), ...(focusedAtRest ? { focusedAtRest: true } : {}) };
     n++;
   } });
-  if (giveBack) giveBack();
   return { n: n, total: total };
+  } finally { if (giveBack) giveBack(); }
 })()`;
 }
 
@@ -1203,7 +1237,8 @@ export const FOCUS_OBSCURED_PROBE = `(() => { ${PRELUDE}
   // AUTHOR-CREATED OVERLAY, or nothing. Walk up from the occluder looking for the fixed/sticky
   // ancestor that puts it over the page; without one this is ordinary layout, not obscuring.
   let overlay = null;
-  for (let n = occluder; n && n !== document.documentElement; n = __up(n)) {
+  for (const n of __climb(occluder, __up)) {
+    if (n === document.documentElement) break;
     const pos = getComputedStyle(n).position;
     if (pos === 'fixed' || pos === 'sticky') { overlay = n; break; }
   }
@@ -1249,7 +1284,7 @@ export const FOCUS_STOP_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
     setTimeout(() => { obs.disconnect(); res(null); }, 500);
   });
   const up = [];
-  for (let n = e; n && n !== document.body && n !== document.documentElement; n = __up(n)) if (n.localName !== 'slot') up.push(n);
+  for (const n of __climb(e, __up)) { if (n === document.body || n === document.documentElement) break; if (n.localName !== 'slot') up.push(n); }
   const out = { id: id, selector: __sel(e), shown: 'yes', name: (e.getAttribute('aria-label') || e.textContent || e.getAttribute('title') || e.getAttribute('name') || '').replace(/\\s+/g, ' ').trim().slice(0, 60) };
   if (!opaque(e) || !inStack()) {
     // Let whatever the focus set off finish: a skip link sliding in, a carousel following.
@@ -1281,8 +1316,7 @@ export const FOCUS_STOP_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
   }
   const shut = up.slice(1).find((n) => { const s = getComputedStyle(n); return (n.scrollLeft && s.overflowX === 'hidden') || (n.scrollTop && s.overflowY === 'hidden'); });
   if (shut) out.scrolled = __sel(shut);
-  let mute = e;
-  while (mute && mute.getAttribute('aria-hidden') !== 'true') mute = __up(mute);
+  const mute = Array.from(__climb(e, __up)).find((n) => n.getAttribute('aria-hidden') === 'true');
   if (mute) out.ariaHidden = __sel(mute);
   return out;
 })()`;
@@ -2129,6 +2163,9 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
     out.skipped?.push({ sc, why });
   };
   const asked: Asked = new Map();
+  const notBack = (sc: string, why: string): void => {
+    out.unrestored ??= `the page was not put back as it was after the measure of ${sc}: ${why}`;
+  };
   /** The page as it was before the measure of this criterion: what it was asked to do first, for a resize
    *  that lands after ours would win; then its window, then what the page itself holds. When one of them
    *  does not end in time, the page is said not to be put back (`unrestored`). */
@@ -2141,9 +2178,13 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
     if (sc === "1.4.4") steps.push(ZOOM_TEXT_UNDO_STEP);
     if (sc === "1.4.12") steps.push(REMOVE_TEXT_SPACING_STEP);
     if (["1.4.4", "1.4.10", "1.4.12"].includes(sc)) steps.push(LOSS_UNDO_STEP);
+    let kept: string | undefined;
     const work = (async () => {
       if (canResize && (sc === "1.4.4" || sc === "1.4.10")) await lent.setViewportSize(restore).catch(() => {});
-      for (const step of steps) await lent.evaluate(step).catch(() => {});
+      for (const step of steps) {
+        const said = (await lent.evaluate(step).catch(() => {})) as unknown;
+        if (step === END_PROBE_STEP && typeof said === "string") kept = said;
+      }
     })().catch(() => {});
     const undone = await ends(work, UNDO_MS);
     live = false;
@@ -2154,8 +2195,8 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
         ? `the page did not answer within ${UNDO_MS}ms when it was put back`
         : at && (at.width !== size!.width || at.height !== size!.height)
           ? `its window stayed at ${at.width}x${at.height} instead of ${size!.width}x${size!.height}`
-          : undefined;
-    if (why) out.unrestored ??= `the page was not put back as it was after the measure of ${sc}: ${why}`;
+          : kept;
+    if (why) notBack(sc, why);
   };
   /** Run one probe, and NEVER wait longer than the budget allows.
    *
@@ -2304,7 +2345,16 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
   // budget and nothing else.
   if (want("4.1.3") && opts.liveRegion) {
     const clicks = typeof opts.liveRegion === "object" && opts.liveRegion.clicks === true;
+    await page.evaluate("window.__u11yLent = true").catch(() => {});
     const r = await bounded("4.1.3", (lent) => probeLiveRegion(lent, opts.lang ?? "fr", clicks));
+    if (r?.unrestored) notBack("4.1.3", r.unrestored);
+    // What was typed may as well have led to another document: there is nothing left to put back.
+    let gone = true;
+    await ends(
+      page.evaluate("(() => { const gone = !window.__u11yLent; delete window.__u11yLent; return gone; })()").then((is: unknown) => (gone = is === true)),
+      UNDO_MS,
+    );
+    if (gone) notBack("4.1.3", "another page took its place");
     if (r) {
       out.liveRegion = r.hits;
       if (r.complete) out.probed.push("4.1.3");
@@ -2372,10 +2422,9 @@ export function liveRegionExpr(detail: string, allowClicks: boolean): string {
     if (count >= 20 || hits.length >= 10) { untried += 1; continue; }
     if (b.disabled || !__vis(b)) continue;
     if (dangerous.test(nameOf(b))) { untried += 1; continue; } // defense-in-depth: never click a destructive-named button
-    const before = location.href;
     try { b.click(); } catch (_) {}
     await settle();
-    if (location.href !== before) { obs.disconnect(); return { hits: hits, untried: untried, navigated: true }; }
+    if (location.href !== start) return await end(true);
     drain();
     count++;
   }`
@@ -2389,13 +2438,12 @@ export function liveRegionExpr(detail: string, allowClicks: boolean): string {
   }`;
   return `(async () => { ${PRELUDE} ${FRAMES}
   const isLive = (node) => {
-    let el = node && node.nodeType === 1 ? node : (node ? node.parentElement : null);
-    while (el && el !== document.documentElement) {
+    for (const el of __climb(node && node.nodeType === 1 ? node : (node ? node.parentElement : null), __parent)) {
+      if (el === document.documentElement) break;
       const live = (el.getAttribute && el.getAttribute('aria-live')) || '';
       const role = (el.getAttribute && el.getAttribute('role')) || '';
       if (live === 'polite' || live === 'assertive') return true;
       if (role === 'status' || role === 'alert' || role === 'log') return true;
-      el = el.parentElement;
     }
     return false;
   };
@@ -2404,7 +2452,21 @@ export function liveRegionExpr(detail: string, allowClicks: boolean): string {
   const records = [];
   const obs = new MutationObserver((muts) => { for (const m of muts) records.push(m); });
   obs.observe(document.body, { subtree: true, childList: true, characterData: true });
-  const settle = () => new Promise((r) => setTimeout(r, 40)).then(() => { try { __mine(); } catch (e) { obs.disconnect(); throw e; } });
+  const settle = () => new Promise((r) => setTimeout(r, 40)).then(__mine);
+  const start = location.href;
+  // What was written in the page, and what was there: putting it back is checked, not assumed. A page
+  // may keep the test value, draw the field again, or hold it in its address.
+  const written = [];
+  const left = window.__u11yLeft = () => {
+    const kept = written.filter((w) => !w.e.isConnected || w.e[w.key] !== w.was).map((w) => w.at);
+    return kept.length ? 'what was there could not be put back in ' + kept.slice(0, 3).join(', ') : location.href !== start ? 'its address is not the one it had' : '';
+  };
+  const end = async (navigated) => {
+    await settle();
+    const why = left();
+    delete window.__u11yLeft;
+    return Object.assign({ hits: hits.slice(0, 10), untried: untried, navigated: navigated }, why ? { unrestored: why } : {});
+  };
   const drain = () => {
     for (const m of records.splice(0)) {
       const targets = m.type === 'characterData' ? [m.target] : Array.from(m.addedNodes);
@@ -2424,12 +2486,12 @@ export function liveRegionExpr(detail: string, allowClicks: boolean): string {
   // How many candidate interactions this pass did NOT perform -- caps, a destructive-sounding
   // name, clicks turned off. A probe that skipped half a page has not measured it, and the
   // caller may not read its silence as conformity.
-  let untried = 0;${clickLoop}
+  let untried = 0;
+  try {${clickLoop}
   // toggle checkbox/radio, then restore
   for (const t of Array.from(document.querySelectorAll('input[type="checkbox"], input[type="radio"]'))) {
     if (count >= 40 || hits.length >= 10) { untried += 1; continue; }
     if (t.disabled || !__vis(t)) continue;
-    const before = location.href;
     const prev = t.checked;
     // A RADIO IS NOT A CHECKBOX: clicking one UNCHECKS its pair, and restoring only the one we
     // clicked left the group with nothing selected -- a form the caller's next assertion, or
@@ -2445,29 +2507,36 @@ export function liveRegionExpr(detail: string, allowClicks: boolean): string {
       if (group) { if (!group.checked) { group.checked = true; group.dispatchEvent(new Event('change', { bubbles: true })); } }
       else if (t.checked !== prev) { t.checked = prev; t.dispatchEvent(new Event('change', { bubbles: true })); }
     } catch (_) {} });
-    try { t.click(); } catch (_) {}
-    await settle();
-    if (location.href !== before) { obs.disconnect(); return { hits: hits, untried: untried, navigated: true }; }
-    drain();
-    back();
+    written.push({ e: group || t, key: 'checked', was: group ? true : prev, at: __sel(group || t) });
+    let moved = false;
+    try {
+      try { t.click(); } catch (_) {}
+      await settle();
+      moved = location.href !== start;
+      if (!moved) drain();
+    } finally { back(); }
+    if (moved) return await end(true);
     count++;
   }
   // fill text inputs, then restore
   for (const inp of Array.from(document.querySelectorAll('input[type="text"], input[type="email"], input[type="search"], textarea'))) {
     if (count >= 60 || hits.length >= 10) { untried += 1; continue; }
     if (inp.disabled || inp.readOnly || !__vis(inp)) continue;
-    const before = location.href;
     const prev = inp.value == null ? '' : String(inp.value);
     const back = __putBack(() => { try { inp.value = prev; inp.dispatchEvent(new Event('input', { bubbles: true })); } catch (_) {} });
-    try { inp.value = 'test 123'; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); } catch (_) {}
-    await settle();
-    if (location.href !== before) { obs.disconnect(); return { hits: hits, untried: untried, navigated: true }; }
-    drain();
-    back();
+    written.push({ e: inp, key: 'value', was: prev, at: __sel(inp) });
+    let moved = false;
+    try {
+      try { inp.value = 'test 123'; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); } catch (_) {}
+      await settle();
+      moved = location.href !== start;
+      if (!moved) drain();
+    } finally { back(); }
+    if (moved) return await end(true);
     count++;
   }
-  obs.disconnect();
-  return { hits: hits.slice(0, 10), untried: untried, navigated: false };
+  return await end(false);
+  } finally { obs.disconnect(); }
 })()`;
 }
 export const LIVE_REGION_DETAIL = {
@@ -2482,6 +2551,8 @@ export const LIVE_REGION_DETAIL = {
 export interface LiveRegionWalk extends RingCoverage {
   /** An interaction changed the address: `hits` are what was seen before it. */
   navigated?: true;
+  /** What the pass wrote could not be taken back, and why. */
+  unrestored?: string;
   hits: ProbeHit[];
 }
 
@@ -2491,13 +2562,15 @@ export async function probeLiveRegion(page: Any, lang: keyof typeof LIVE_REGION_
   // found nothing, and the callers then credited 4.1.3 either way — the same shape of false
   // conformity the tab-ring walks used to produce. Each caller has its own guard, and each one
   // records the failure where it belongs (`skipped`) instead of publishing silence.
-  const r = (await page.evaluate(liveRegionExpr(detail, allowClicks))) as { hits: ProbeHit[]; untried: number; navigated: boolean };
+  const r = (await page.evaluate(liveRegionExpr(detail, allowClicks))) as { hits: ProbeHit[]; untried: number; navigated: boolean; unrestored?: string };
   const hits = r?.hits ?? [];
+  const unrestored = r?.unrestored ? { unrestored: r.unrestored } : {};
   if (r?.navigated) {
     return {
       hits,
       complete: false,
       navigated: true,
+      ...unrestored,
       why: "an interaction navigated away mid-pass — everything after it happened on another page, and this one was not finished",
     };
   }
@@ -2505,10 +2578,11 @@ export async function probeLiveRegion(page: Any, lang: keyof typeof LIVE_REGION_
     return {
       hits,
       complete: false,
+      ...unrestored,
       why: `${r.untried} interactive element(s) were never exercised (clicks disabled, a destructive-sounding name, or a cap) — a status message that only appears after one of them would not have been seen`,
     };
   }
-  return { hits, complete: true };
+  return { hits, complete: true, ...unrestored };
 }
 
 /** A stylesheet of the page stops at a shadow root: the same one goes into each open root. */

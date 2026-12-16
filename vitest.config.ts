@@ -48,6 +48,7 @@ export default defineConfig({
       "tests/form-errors.e2e.test.ts",
       "tests/held-writes.e2e.test.ts",
       "tests/graphics.e2e.test.ts",
+      "tests/page-shapes.e2e.test.ts",
       "tests/reference-review.e2e.test.ts",
       "tests/opencode-smoke.e2e.test.ts",
       "tests/codex-smoke.e2e.test.ts",

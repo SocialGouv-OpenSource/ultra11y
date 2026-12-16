@@ -45,8 +45,8 @@ var CONSENT_STATE = `(() => {${CONSENT_MATCH}
     const m = match(e.id || '', classes);
     if (!m) continue;
     // The outermost container only: the children of a banner are the banner.
-    let inner = false;
-    for (let p = e.parentElement; p; p = p.parentElement) if (seen.has(p)) { inner = true; break; }
+    // Asked of Node itself: a form answers with its own fields, and one named parentElement never ends.
+    const inner = Array.from(seen).some((box) => Node.prototype.contains.call(box, e));
     seen.add(e);
     if (inner) continue;
     const sel = e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (classes[0] ? '.' + classes[0] : '');
@@ -696,6 +696,7 @@ function stayedOnPage(expected, actual) {
 function buildPayload(collected, url, runner, opts, screenshot, probes, axe, screenshotFull) {
   const id = opts.as || slugify(url);
   return {
+    ...opts.as ? {} : { unnamed: true },
     meta: {
       v: 1,
       id,

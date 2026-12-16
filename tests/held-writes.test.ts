@@ -77,6 +77,15 @@ describe("a GraphQL query is a read only where GraphQL answers", () => {
     expect(await sent("POST", "/graphql", { body: JSON.stringify({ query: "mutation { a }" }) })).toBe(false);
     expect(await sent("POST", "/graphql", { body, headers: { "x-http-method-override": "DELETE" } })).toBe(false);
   });
+
+  it("nor a method that calls itself another one: what is sent and what it asks for both have to read", async () => {
+    for (const asked of ["GET", "HEAD", "get"])
+      for (const method of ["POST", "PUT", "PATCH", "DELETE"])
+        expect(await sent(method, "/page/42", { headers: { "x-http-method-override": asked } }), `${method} as ${asked}`).toBe(false);
+    expect(await sent("GET", "/page/42", { headers: { "x-http-method-override": "DELETE" } })).toBe(false);
+    expect(await sent("GET", "/page/42")).toBe(true);
+    expect(await sent("GET", "/page/42", { headers: { "x-http-method-override": "GET" } })).toBe(true);
+  });
 });
 
 describe("what an action that asks for something of its own lets through", () => {
@@ -94,6 +103,9 @@ describe("what an action that asks for something of its own lets through", () =>
       expect(await sent(method, "/recherche-avancee", { purpose: search }), method).toBe(false);
       expect(await sent("POST", "/recherche-avancee", { purpose: search, form: true, body: `id=1&_method=${method.toLowerCase()}` }), method).toBe(false);
     }
+    for (const asked of ["PUT", "DELETE"])
+      expect(await sent("POST", "/recherche-avancee", { purpose: search, form: true, headers: { "x-http-method-override": asked } }), asked).toBe(false);
+    expect(await sent("POST", "/recherche-avancee", { purpose: search, form: true, headers: { "x-http-method-override": "GET" } })).toBe(true);
     for (const url of ["/saved-searches", "/searches", "/saved/search", "/search/save", "/search/42/delete", "/drafts", "/liste"])
       expect(await sent("POST", url, { purpose: search }), url).toBe(false);
     expect(await sent("POST", "/ailleurs", { purpose: search, form: true })).toBe(false);

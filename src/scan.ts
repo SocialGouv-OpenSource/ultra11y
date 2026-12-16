@@ -35,6 +35,7 @@ import { allGuidelines } from "./wcag.js";
 import { PROBE_SEVERITY, PROBE_WCAG, axeNodeTreatment, scForAxe } from "./axe-map.js";
 import { unionAxeEngines } from "./axe-engine.js";
 import { parseSitemapUrls, crawlUrls, crawlBound, nameFromUrl } from "./crawl.js";
+import { type PageIds, pageIds, requestedPage } from "./page-ids.js";
 import {
   PAGES_DIR,
   SNAPSHOT_VERSION,
@@ -208,7 +209,7 @@ export function writeRunnerSnapshot(
   out: RunnerOutput,
   target: string,
   page?: SamplePage,
-  extra: { runner?: string; journey?: SnapshotMeta["journey"]; consent?: ConsentState } = {},
+  extra: { runner?: string; journey?: SnapshotMeta["journey"]; consent?: ConsentState; ids?: PageIds } = {},
 ): string | undefined {
   const collected = out.snapshot;
   if (!collected?.dom) return undefined;
@@ -217,7 +218,9 @@ export function writeRunnerSnapshot(
   // they are.
   // The address read with the DOM: the page may have gone elsewhere since.
   const url = page?.url ?? hostPageOf(collected.url ?? out.url, target);
-  const id = page?.id ?? pageIdFor(url);
+  const ids = extra.ids ?? pageIds(root);
+  const requested = page ? undefined : requestedPage(url, target);
+  const id = !page ? ids.record(url, requested) : extra.journey ? page.id : ids.named(page.id, url);
   // A BLANK <title> IS NOT A NAME, and reading it as one dropped the page entirely.
   //
   // `document.title` is `""` — not undefined — on a page whose <title> is empty, so `??` kept
@@ -239,6 +242,7 @@ export function writeRunnerSnapshot(
     id,
     name,
     url,
+    ...(requested ? { requested } : {}),
     runner: extra.runner ?? "scan",
     ...(extra.journey ? { journey: extra.journey } : {}),
     ...(collected.viewport ? { viewport: collected.viewport } : {}),
@@ -655,6 +659,7 @@ export function mergeDynamic(audit: AuditResult, dynamic: DynamicResult, lang: L
       ruleId,
       criteriaId: df.criteriaId,
       file,
+      ...(df.pageId ? { page: df.pageId } : {}),
       line: anchor?.line ?? 0,
       col: anchor?.col ?? 0,
       selectorHint: df.selector,

@@ -93,6 +93,9 @@ export interface SnapshotMeta {
   id: string; // stable slug — the page identity, and the directory name
   name: string; // human page name, shown in the report
   url: string;
+  /** The address asked for, when the page wrote another one over it as it started: which page it is
+   *  (src/page-ids.ts). Absent = `url` says it. */
+  requested?: string;
   route?: string; // framework route pattern when the producer knows it (e.g. /blog/[slug])
   auth?: boolean; // the page sits behind authentication
   viewport?: SnapshotViewport;
@@ -314,6 +317,13 @@ export function pageIdFor(url: string): string {
   return slugifyPageId(base.replace(/\.x?html?$/i, "")) || "page";
 }
 
+/** Is this the name a page has from its address: the plain one, or the one it has when another page
+ *  holds that (src/page-ids.ts)? */
+export function namesPage(id: string, url: string): boolean {
+  const plain = pageIdFor(url);
+  return id === plain || (id.startsWith(`${plain}-`) && /^[0-9a-f]{8}$/.test(id.slice(plain.length + 1)));
+}
+
 // ---- validation (a producer is untrusted input) -----------------------------------------
 
 export interface SnapshotIssue {
@@ -352,6 +362,7 @@ export function validateSnapshotMeta(raw: unknown): SnapshotValidation {
 
   if (typeof m.name !== "string" || !m.name.trim()) err("meta.name", "name must be a non-empty string");
   if (typeof m.url !== "string" || !m.url.trim()) err("meta.url", "url must be a non-empty string");
+  if (m.requested !== undefined && typeof m.requested !== "string") err("meta.requested", "requested must be a string");
   if (m.auth !== undefined && typeof m.auth !== "boolean") err("meta.auth", "auth must be a boolean");
   if (m.route !== undefined && typeof m.route !== "string") err("meta.route", "route must be a string");
   if (m.notes !== undefined && typeof m.notes !== "string") err("meta.notes", "notes must be a string");
@@ -386,6 +397,7 @@ export function validateSnapshotMeta(raw: unknown): SnapshotValidation {
       id: m.id as string,
       name: m.name as string,
       url: m.url as string,
+      ...(typeof m.requested === "string" && m.requested ? { requested: m.requested } : {}),
       ...(typeof m.route === "string" ? { route: m.route } : {}),
       ...(typeof m.auth === "boolean" ? { auth: m.auth } : {}),
       ...(m.viewport && typeof m.viewport === "object" ? { viewport: m.viewport as SnapshotViewport } : {}),

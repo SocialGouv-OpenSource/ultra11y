@@ -8,6 +8,7 @@
 // the builders and must list every new probe/step added to the runtime.
 import { createRequire } from "node:module";
 import { describe, it, expect } from "vitest";
+import { journeySources } from "../src/journey-run.js";
 import { probeSources, clicksAllowed, landedOnRequestedPage } from "../src/scan-local.js";
 
 const sources = probeSources();
@@ -40,6 +41,19 @@ describe("scan-local probe strings — every string-evaluated expression parses 
     // but the body only runs when the function is CALLED, which we never do (the
     // sources reference document/window and must not execute in Node).
     expect(() => new Function(`return (${src});`)).not.toThrow();
+  });
+
+  // It parses all the same, and throws in the page where nobody hears it: a helper of the prelude
+  // used by a probe that does not embed the block it is written in.
+  it("uses no helper it does not hold", () => {
+    for (const [name, src] of Object.entries({ ...sources, ...journeySources() })) {
+      const code = src.replace(/^\s*\/\/.*$/gm, "");
+      const used = new Set(code.match(/(?<![.\w'"$])__[a-zA-Z]\w*/g) ?? []);
+      const missing = [...used].filter((id) => !new RegExp(`(?:const|let|function\\*?|,)\\s+${id}\\b`).test(code));
+      // The shared block that measures can pause: a source that only measures never gets to this name.
+      const lazy = name === "LOSS_BASELINE_STEP" ? ["__mine"] : [];
+      expect(missing, name).toEqual(lazy);
+    }
   });
 });
 

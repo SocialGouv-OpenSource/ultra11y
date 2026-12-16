@@ -267,7 +267,8 @@ function inspect(root: string, id: string, owners: Map<string, string>): Inspect
     }
     if (probes!.reflow?.width && probes!.reflow.width > 320) why("mismatch", "probe:1.4.10", `measured at ${probes!.reflow.width}px, not 320px`);
     // Taking the focus of a field is not exercising it.
-    const acted = (Array.isArray(probes!.contexts) ? probes!.contexts : []).filter(isOperated);
+    const contexts = Array.isArray(probes!.contexts) ? probes!.contexts : [];
+    const acted = contexts.filter(isOperated);
     if (acted.length) out.present.push(ACTED);
     out.contexts = acted;
     out.tried = acted.map((o) => o.selector);
@@ -279,7 +280,8 @@ function inspect(root: string, id: string, owners: Map<string, string>): Inspect
           .flatMap((m) => messageTests(m).map((t) => MESSAGE + t)),
       ),
     );
-    const seen = formsOf(acted);
+    // Leaving a field operates nothing, and a form may refuse that field then.
+    const seen = formsOf(contexts);
     out.present.push(...new Set(seen.flatMap(errorEvents)));
     out.failed = seen.filter((f) => errorEvents(f).length).map((f) => f.selector);
     for (const s of Array.isArray(probes!.skipped) ? probes!.skipped : []) why(CUT_SHORT.test(s.why) ? "timeout" : "probe-skipped", `probe:${s.sc}`, s.why);
