@@ -10,7 +10,7 @@
 import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
-import type { AxeEngineInfo, DynamicFinding, DynamicResult, Lang, SamplePage, ScanRedirect } from "./types.js";
+import type { AxeEngineInfo, DynamicFinding, DynamicResult, Lang, SamplePage, ScanRedirect, StressShot } from "./types.js";
 import { type DiscoverOpts, discoverUrls, type ProbeHit, type RunnerOutput, tagSampleFindings, toDynamicResult, writeRunnerSnapshot } from "./scan.js";
 // The stress probes live in their own module so the E2E plugin can run them on a page it
 // already owns — see src/probes.ts. Imported, never copied: a probe that means two things
@@ -31,12 +31,14 @@ import {
   probeKeyboardTrapRing,
   probeLiveRegion,
   probeReflow,
+  probeTextSpacing,
   LOSS_BASELINE_STEP,
   LOSS_STATE_STEP,
   LOSS_UNDO_STEP,
   lossExpr,
   REFLOW_PROBE,
   REFLOW_ZOOM_PROBE,
+  SPACE_SHADOWS_STEP,
   TEXT_SPACING_BASELINE_STEP,
   TEXT_SPACING_CSS,
   TEXT_SPACING_PROBE,
@@ -625,6 +627,8 @@ export function probeSources(): Record<string, string> {
     LOSS_STATE_STEP,
     LOSS_UNDO_STEP,
     "lossExpr(reflow)": lossExpr({ reflow: true }),
+    SPACE_SHADOWS_STEP,
+    "lossExpr()": lossExpr(),
     "lossExpr(upright)": lossExpr({ upright: true }),
     REFLOW_ZOOM_PROBE,
     TEXT_SPACING_PROBE,
@@ -897,18 +901,16 @@ async function runOnPage(
     // column of cut-off text until somebody looks. Taken in the state the probe read — inputs
     // filled when interactions are on — and only beside a snapshot, which is where it is kept.
     const WIDE = { width: 1280, height: 900 };
-    let screenshot320: string | undefined;
-    const narrowed = await probeReflow(
-      page,
-      { width: 320, restore: WIDE },
-      {
-        lang: l,
-        shot: async () => {
-          const png = snapshot ? ((await page.screenshot({ fullPage: false }).catch(() => undefined)) as Buffer | undefined) : undefined;
-          screenshot320 = png?.toString("base64");
-        },
-      },
-    ).catch((e: unknown) => ({ reflow: { horizontalScroll: false }, lost: empty, unsure: [], why: String((e as Error)?.message ?? e).slice(0, 160) }));
+    const shots: Partial<Record<StressShot, string>> = {};
+    const shot = async (file: StressShot): Promise<void> => {
+      const png = snapshot ? ((await page.screenshot({ fullPage: false }).catch(() => undefined)) as Buffer | undefined) : undefined;
+      if (png) shots[file] = png.toString("base64");
+    };
+    const unmeasured = (e: unknown) => ({ lost: empty, unsure: [], why: String((e as Error)?.message ?? e).slice(0, 160) });
+    const narrowed = await probeReflow(page, { width: 320, restore: WIDE }, { lang: l, shot }).catch((e: unknown) => ({
+      reflow: { horizontalScroll: false },
+      ...unmeasured(e),
+    }));
     const reflow: RunnerOutput["reflow"] = narrowed.reflow;
     if (narrowed.why) skipped.push({ sc: "1.4.10", why: narrowed.why });
     else if (!narrowed.lost.length) probed.push("1.4.10");
@@ -919,17 +921,20 @@ async function runOnPage(
         })
       : empty;
     await page.setViewportSize(WIDE).catch(() => {});
-    // Same reasoning: without the override applied, this probe measures the page's own
-    // spacing, and its silence says nothing at all about 1.4.12.
-    const textSpacing = await ran("1.4.12", [] as ProbeHit[], async () => {
-      // The untouched page first: only what the override CHANGES is reported.
-      await page.evaluate(TEXT_SPACING_BASELINE_STEP);
-      await page.addStyleTag({ content: TEXT_SPACING_CSS });
-      return (await page.evaluate(TEXT_SPACING_PROBE)) as ProbeHit[];
-    });
+    const spaced = await probeTextSpacing(page, { lang: l, shot }).catch(unmeasured);
+    const textSpacing = spaced.lost;
+    if (spaced.why) skipped.push({ sc: "1.4.12", why: spaced.why });
+    else probed.push("1.4.12");
     const inputOverflowSpacing = filled
-      ? await stressed("1.4.12", async () => (await page.evaluate(inputOverflowExpr(INPUT_OVERFLOW_DETAIL.spacing[l], CELL_SUFFIX[l]))) as ProbeHit[])
+      ? await stressed("1.4.12", async () => {
+          await page.addStyleTag({ content: TEXT_SPACING_CSS });
+          return (await page.evaluate(inputOverflowExpr(INPUT_OVERFLOW_DETAIL.spacing[l], CELL_SUFFIX[l]))) as ProbeHit[];
+        })
       : empty;
+    // The stylesheet stayed for every probe that came after (#259): the focus of the dialogs and the
+    // live regions were then measured on a page nobody had written.
+    await page.evaluate(REMOVE_TEXT_SPACING_STEP).catch(() => {});
+    const unsure = [...narrowed.unsure, ...spaced.unsure];
     if (opts.interact) await page.evaluate(RESTORE_INPUTS_STEP).catch(() => {});
     // Stateful interaction probes last, and LIVE-REGION IS THE TERMINAL PROBE: unlike the
     // fill/toggle interactions (restored) its button-click DOM mutations are NOT restored
@@ -964,7 +969,7 @@ async function runOnPage(
       ...(axeRun.contrast ? { axeContrast: axeRun.contrast } : {}),
       reflow,
       ...(narrowed.lost.length ? { reflowLost: narrowed.lost } : {}),
-      ...(narrowed.unsure.length ? { unsure: narrowed.unsure } : {}),
+      ...(unsure.length ? { unsure } : {}),
       focusVisible: dialogFocus.length ? [...focusVisible, ...dialogFocus] : focusVisible,
       focusObscured: focusRing.obscured,
       ...(focusRing.tabStops.length ? { tabStops: focusRing.tabStops } : {}),
@@ -989,7 +994,7 @@ async function runOnPage(
               ...snapshot,
               ...(screenshot ? { screenshot } : {}),
               ...(screenshotFull ? { screenshotFull } : {}),
-              ...(screenshot320 ? { screenshot320 } : {}),
+              ...(Object.keys(shots).length ? { shots } : {}),
               ...(scripts ? { scripts } : {}),
             },
           }

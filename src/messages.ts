@@ -42,6 +42,10 @@ const buttonTest = (p: MsgParams, lang: Lang): string => {
 const STRESSED: Record<string, Record<Lang, string>> = {
   reflow: { fr: "Dans une fenêtre de 320 px de large", en: "In a window 320px wide" },
   vertical: { fr: "Dans une fenêtre de 256 px de haut", en: "In a window 256px high" },
+  spacing: {
+    fr: "Avec l'espacement du texte augmenté (lignes 1,5, paragraphes 2, lettres 0,12, mots 0,16)",
+    en: "With the text spacing raised (lines 1.5, paragraphs 2, letters 0.12, words 0.16)",
+  },
 };
 
 /** The name the browser computed for the element, appended to the proof when the capture recorded
@@ -1688,11 +1692,11 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
       fr: (p) =>
         `${STRESSED[String(p.stress)]?.fr ?? ""}, ${p.items}${Number(p.more) ? ` et ${p.more} autre(s)` : ""} ${Number(p.more) || String(p.items).includes("», «") ? "sont coupés" : "est coupé"} de ${p.px} px ${
           p.axis === "x" ? "en largeur" : "en hauteur"
-        } par ${p.by} (${p.box} px en ${p.at}, fenêtre de ${p.win} px), et aucun défilement n'y mène.${p.before === "true" ? " Rien n'était coupé au rendu normal." : ""}`,
+        } par ${p.by} (${p.box} px en ${p.at}, fenêtre de ${p.win} px), et aucun défilement n'y mène.${p.before === "true" ? " Tout y était entièrement visible au rendu normal." : ""}`,
       en: (p) =>
         `${STRESSED[String(p.stress)]?.en ?? ""}, ${p.items}${Number(p.more) ? ` and ${p.more} more` : ""} ${Number(p.more) || String(p.items).includes("», «") ? "are" : "is"} cut by ${p.px}px ${
           p.axis === "x" ? "in width" : "in height"
-        } by ${p.by} (${p.box}px at ${p.at}, window ${p.win}px), and no scrolling leads to it.${p.before === "true" ? " Nothing was cut in the normal rendering." : ""}`,
+        } by ${p.by} (${p.box}px at ${p.at}, window ${p.win}px), and no scrolling leads to it.${p.before === "true" ? " All of it was visible in the normal rendering." : ""}`,
     },
     remediation: {
       fr: () =>

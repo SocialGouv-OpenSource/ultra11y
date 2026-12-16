@@ -1011,6 +1011,9 @@ export interface ReflowMeasure {
   vertical?: number;
 }
 
+/** The picture of a page under each stress, as the snapshot names it. */
+export type StressShot = "screen-320.png" | "screen-spacing.png";
+
 /** What a probe saw a stress do and cannot call a loss or rule out: somebody has to look. Never a
  *  finding, and never a conformity either. */
 export interface UnsureMeasure {

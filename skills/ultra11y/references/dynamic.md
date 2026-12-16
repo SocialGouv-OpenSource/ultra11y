@@ -126,7 +126,7 @@ Les constats fusionnés reçoivent un ruleId `dyn-<engine>`.
 | focus sur un contenu non affiché | 2.4.3 (RGAA 12.8.1) | Toujours sur ce parcours : l’élément qui a le focus est-il dessiné quelque part ? Signalé (`dyn-focus-hidden`) seulement si rien ne l’affiche **pendant** qu’il a le focus, avec la séquence de Tab et, quand elle se lit, la diapositive affichée à côté |
 | zoom à 200 % | 1.4.4 | Agrandir le texte à 200 % ; signaler un défilement horizontal au niveau de la page ou un texte rogné dans un conteneur `overflow:hidden` |
 | redistribution | 1.4.10 (RGAA 10.11) | Mesurer chaque texte et chaque contrôle, rétrécir la fenêtre à 320px, mesurer de nouveau. `dyn-reflow-lost` : un contenu entier avant, désormais coupé par une boîte ou par le bord d’un calque fixe, et qu’aucun défilement n’atteint. `dyn-reflow` : la page défile horizontalement pour du texte ou des contrôles |
-| espacement du texte | 1.4.12 | Injecter la surcharge d’espacement WCAG 1.4.12 ; signaler un texte rogné/tronqué |
+| espacement du texte | 1.4.12 (RGAA 10.12) | Mesurer la page, injecter les quatre valeurs ensemble (racines d’ombre ouvertes comprises), mesurer de nouveau ; signaler le texte ou le contrôle que l’espacement coupe, recouvre ou sort de portée. Un cadre qui grandit avec son texte n’est pas un défaut |
 | contenu au survol | 1.4.13 | Pour les déclencheurs `aria-describedby` dont la cible est masquée, survoler pour révéler puis vérifier que le contenu peut être masqué (Échap) |
 
 **Ce que la redistribution ne prend pas pour une perte** : un tableau de données ou une image qui
@@ -137,8 +137,13 @@ par un défilement horizontal, une diapositive entièrement sortie de son cadre,
 l’affichage étroit montre, un texte vertical plus haut que 256px (RGAA 10.11.2, mesuré seulement quand
 la page a du texte vertical). **Ce qu’elle ne mesure pas** : un contrôle que l’affichage étroit retire
 de la page, et une boîte de dialogue que personne n’a ouverte. Tant qu’aucun état capturé ne montre une
-boîte présente dans le DOM, 1.4.10 reste ouvert, pour le moteur comme pour le juge : ouvrez-la dans un
-parcours. Une boîte que le script n’ajoute au DOM qu’à l’ouverture ne peut pas être signalée.
+boîte présente dans le DOM, 1.4.10 et 1.4.12 restent ouverts, pour le moteur comme pour le juge :
+ouvrez-la dans un parcours. Il en va de même d’un panneau d’onglet (`role="tabpanel"`) et d’une
+diapositive (`aria-roledescription="slide"`) jamais affichés ; une diapositive sans ce marquage ne peut
+pas être reconnue, ni le contenu d’un `iframe` mesuré. L’espacement laisse une image, `screen-spacing.png`, quand il retire
+quelque chose : `screen.png` et `screen-full.png` montrent la même page avant. Le changement de
+diapositive n’est pas rejoué sous l’espacement : chaque état du parcours est mesuré, commandes comprises.
+Une boîte que le script n’ajoute au DOM qu’à l’ouverture ne peut pas être signalée.
 
 Chaque arrêt de Tab est consigné dans `probes.json` (`tabStops`) : sélecteur, nom, `shown`
 (`yes`, `no`, `unknown`), `item`/`beside` (l’élément hors de vue et son voisin affiché), `scrolled`

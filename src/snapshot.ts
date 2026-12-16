@@ -23,6 +23,7 @@
 //                   viewport and date they belong to (written last)
 //     screen.png    viewport screenshot (pixel tier — shares boxes.json's coordinates)
 //     screen-320.png   the page at the 320px reflow viewport, as the probe measured it (#184)
+//     screen-spacing.png  the page under the raised text spacing, when that took something away
 //     screen-full.png  the whole page, height-bounded, when it is taller than the viewport —
 //                   what a reviewer judges; never read by a rule
 //
@@ -57,6 +58,7 @@ import type {
   DialogObservation,
   MediaDigest,
   ReflowMeasure,
+  StressShot,
   UnsureMeasure,
   TabStop,
   RenderSignals,
@@ -223,9 +225,10 @@ export interface Snapshot {
   screenshotFullBase64?: string;
   /** Path of the full-page screenshot on disk, relative to the snapshot dir. Set on READ. */
   screenshotFull?: string;
-  /** The page at the 320px reflow viewport, base64, as the probe measured it — written as
-   *  `screen-320.png` (#184). For the reviewer of a 1.4.10 finding; never read by a rule. */
-  screenshot320Base64?: string;
+  /** The page under each stress, base64, as the probe measured it, by the name it is written under:
+   *  `screen-320.png` (#184), `screen-spacing.png` (#259). For the reviewer of a finding; never read
+   *  by a rule. */
+  shotsBase64?: Partial<Record<StressShot, string>>;
   /** Path of the 320px screenshot on disk, relative to the snapshot dir. Set on READ. */
   screenshot320?: string;
 }
@@ -432,6 +435,7 @@ export const SNAPSHOT_FILES = [
   "screen.png",
   "screen-full.png",
   "screen-320.png",
+  "screen-spacing.png",
 ] as const;
 
 /** What one collection wrote: the identity its evidence is cited and checked by. */
@@ -525,11 +529,11 @@ export function writeSnapshot(root: string, snap: Snapshot): string {
       /* the report shows the viewport shot instead */
     }
   }
-  if (snap.screenshot320Base64) {
+  for (const [file, png] of Object.entries(snap.shotsBase64 ?? {})) {
     try {
-      writeFileSync(join(dir, "screen-320.png"), Buffer.from(snap.screenshot320Base64, "base64"));
+      writeFileSync(join(dir, file), Buffer.from(png, "base64"));
     } catch {
-      /* the brief still carries the reflow measure itself */
+      /* the brief still carries the measure itself */
     }
   }
   writeManifest(dir, snap.meta);

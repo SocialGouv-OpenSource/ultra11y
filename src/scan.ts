@@ -12,6 +12,7 @@ import type {
   Lang,
   ContextObservation,
   ReflowMeasure,
+  StressShot,
   UnsureMeasure,
   DialogObservation,
   TabStop,
@@ -120,8 +121,8 @@ export interface RunnerOutput {
   // base64). Absent when snapshotting was off or the collection failed — in which case the
   // page keeps its findings but earns no snapshot, and therefore no conforming-by-silence.
   /** `screenshotFull`: the whole page, height-bounded, beside the viewport shot (#135). */
-  /** `screenshot320`: the page at the 320px reflow viewport, as the probe measured it (#184). */
-  snapshot?: CollectedPage & { screenshot?: string; screenshotFull?: string; screenshot320?: string };
+  /** `shots`: the page under each stress, as the probe measured it (#184, #259). */
+  snapshot?: CollectedPage & { screenshot?: string; screenshotFull?: string; shots?: Partial<Record<StressShot, string>> };
   // WHERE the browser was when the measurement started — read right after goto + settle,
   // before any probe could click something that routes. `url` above is read at the END and
   // is the address the run finished on; only this one is the identity of what was audited.
@@ -293,7 +294,7 @@ export function writeRunnerSnapshot(
       ...(collected.media ? { media: collected.media } : {}),
       ...(collected.screenshot ? { screenshotBase64: collected.screenshot } : {}),
       ...(collected.screenshotFull ? { screenshotFullBase64: collected.screenshotFull } : {}),
-      ...(collected.screenshot320 ? { screenshot320Base64: collected.screenshot320 } : {}),
+      ...(collected.shots ? { shotsBase64: collected.shots } : {}),
     });
   } catch {
     return undefined;

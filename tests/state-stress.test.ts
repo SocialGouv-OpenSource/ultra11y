@@ -1,4 +1,4 @@
-// #258 — what the audit makes of a page measured under a stress, browser-free: the losses the probe
+// #258, #259 — what the audit makes of a page measured under a stress, browser-free: the losses the probe
 // named, what it could not settle, and the dialog no state has opened.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -39,7 +39,7 @@ describe("a loss the probe named", () => {
     const f = auditCaptures(root).findings.find((x) => x.ruleId === "dyn-reflow-lost")!;
     expect(f).toMatchObject({ criteriaId: "1.4.10", selectorHint: "button#x", severity: "majeur" });
     expect(resolveMessage(f, "en")).toBe(
-      "In a window 320px wide, « Fermer » is cut by 96px in width by div#m (500×120px at 0,20, window 320×800px), and no scrolling leads to it. Nothing was cut in the normal rendering.",
+      "In a window 320px wide, « Fermer » is cut by 96px in width by div#m (500×120px at 0,20, window 320×800px), and no scrolling leads to it. All of it was visible in the normal rendering.",
     );
     expect(resolveMessage(f, "fr")).toContain("Dans une fenêtre de 320 px de large, « Fermer » est coupé de 96 px en largeur par div#m");
     expect(brief(auditCaptures(root), "10.11")).toContain("live probe for WCAG 1.4.10 RAN");
@@ -99,5 +99,21 @@ describe("a dialog no captured state has opened", () => {
   it("has nothing to hold when it is empty", () => {
     page("home", '<dialog id="m"></dialog>');
     expect(core(auditCaptures(root)).status).toBe("C");
+  });
+});
+
+describe("a panel or a slide no captured state has shown (#259)", () => {
+  const slide = (text: string, hidden: boolean): string => `<div aria-roledescription="slide" aria-label="1"${hidden ? " hidden" : ""}><p>${text}</p></div>`;
+
+  it("leaves the spacing open for the engine and for whoever judges, until a state shows it", () => {
+    page("home", '<div role="tabpanel" id="p" hidden><p>Texte</p></div>');
+    const a = auditCaptures(root);
+    expect(core(a, "1.4.12")).toMatchObject({ status: "manual", justification: expect.stringContaining("div#p (home)") });
+    expect(asked(a, "home", "10.12.1").sufficient).toBe(false);
+  });
+
+  it("is not settled by the slide of another carousel that has the same number", () => {
+    page("home", slide("Une", true) + slide("Autre", false));
+    expect(core(auditCaptures(root), "1.4.12").status).toBe("manual");
   });
 });
