@@ -198,7 +198,9 @@ consigne), puis ce qu’il dit après (`aria-invalid`, texte et lien de ce texte
 navigateur, focus, ou simple changement d’aspect). Une consigne liée au champ mais masquée, et qui le
 reste, n’est pas une erreur affichée. Un texte déjà dans la page, masqué, que montre une action qui
 n’envoie rien (focus, sortie du champ, bouton d’aide) est consigné comme une aide (`revealed`) : il ne
-vaut un refus que si le champ est marqué en erreur ou si ses mots le disent. Une erreur
+vaut un refus que si le champ est marqué en erreur ou si ses mots le disent. Une erreur qui apparaît
+quand on quitte le champ est consignée à l’étape qui le quitte (`press` Tab, clic ou saisie dans un autre
+champ du même formulaire), pour le champ quitté : ne terminez pas un scénario sur la saisie. Une erreur
 qui reste affichée pendant qu’on corrige les champs n’est pas comptée une seconde fois.
 
 | Test | Preuve exigée pour un C |

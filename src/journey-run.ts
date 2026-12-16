@@ -273,8 +273,12 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
   const here = () => ({ url: location.href, title: document.title, focus: label(deep()) });
   const shown = () => squash(document.body.innerText);
   const lines = () => (document.body.innerText || '').split(/[\\n\\t]+/).map(squash).filter(Boolean);
-  // The lines that were not there before: what a tooltip says.
-  const revealed = () => { const had = new Set(S.lines); return Array.from(new Set(lines().filter((l) => !had.has(l)))).slice(0, 3).map((l) => l.slice(0, 120)); };
+  // The lines that were not there before: what a tooltip says. What is about a field just left is its error.
+  const revealed = () => {
+    const had = new Set(S.lines);
+    const other = Array.from(S.left).filter((e) => e.matches(ENTRY) && hasLeft(e)).flatMap((e) => textsOf(e, fieldsOf(formOf(e) || document.body)).map((t) => t.text));
+    return Array.from(new Set(lines().filter((l) => !had.has(l) && !other.some((t) => t.includes(l))))).slice(0, 3).map((l) => l.slice(0, 120));
+  };
   // One component, whatever holds the focus inside it: a list and its options, a field and what it controls.
   const oneWidget = (a, b) => {
     if (within(a, b) || within(b, a)) return true;
@@ -294,7 +298,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     while (top && !all.every((n) => top.contains(n))) top = top.parentElement;
     return __sel(top || document.body);
   };
-  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set(), form: null, lines: [], formAt: '', entries: new Map(), native: null, submits: false };
+  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set(), form: null, lines: [], formAt: '', entries: new Map(), native: null, submits: false, left: new Set(), told: new Map(), focusing: false };
   // The state before each focus handler runs, and the control that took the focus.
   const onFocus = (ev) => {
     const e = ev.composedPath()[0];
@@ -310,6 +314,12 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     const e = ev.composedPath()[0];
     if (e && e.nodeType === 1 && window.${FOCUS_BINDING}) window.${FOCUS_BINDING}({ control: about(e), before: here(), changed: true });
   };
+  // THE FIELDS A STEP LEAVES. Between two steps the probes go through every field as well: an error that
+  // shows as a field is left is then on the page before the journey leaves it. 'told' holds what a step
+  // recorded of each field, so that the first step to leave it still answers for its error.
+  const onLeave = (ev) => { const e = ev.composedPath()[0]; if (e && e.nodeType === 1) S.left.add(e); };
+  const hasLeft = (e) => !within(e, deep()) && Array.from(S.left).some((x) => within(e, x) || (x.type === 'radio' && e.type === 'radio' && x.name === e.name && x.form === e.form));
+  const tell = (form) => { for (const x of form.fields) if (!x.kept) S.told.set(x.selector, refusal(x)); return form; };
   // On the page only while the focus is being followed: the behaviour digest reads every listener.
   const follow = (on) => { for (const [type, fn] of [['focusin', onFocus], ['change', onChange]]) window[on ? 'addEventListener' : 'removeEventListener'](type, fn, true); };
   // THE FORM AROUND A CONTROL (#262). At most 30 fields, 5 forms read at rest, 3 texts per field and moment.
@@ -430,7 +440,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
         const before = was.texts.filter((x) => x.in === t.in && (!x.hidden || (t.hidden && !out.invalid)) && t.text.includes(x.text)).sort((a, b) => b.text.length - a.text.length)[0];
         // An error written into the label is what the label did not say before.
         const text = before ? squash(t.text.replace(before.text, ' ')) : t.text;
-        if (text && said.length < 3 && !said.some((x) => x.text === veiled(e, text))) said.push(Object.assign({}, t, { text: veiled(e, text) }, !S.submits && !t.hidden && was.hidden.includes(t.text) ? { revealed: true } : {}));
+        if (text && said.length < 3 && !said.some((x) => x.text === veiled(e, text))) said.push(Object.assign({}, t, { text: veiled(e, text) }, !S.submits && !t.hidden && (was.hidden.includes(t.text) || (S.focusing && within(e, deep()))) ? { revealed: true } : {}));
       }
       if (said.length) out.said = said;
       const tokens = String(e.className).split(/\\s+/).filter((c) => !String(was.cls).split(/\\s+/).includes(c) && /err|invalid|fail/i.test(c));
@@ -439,7 +449,11 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       const marked = tokens.map((c) => 'class ' + c).concat(changed.slice(0, 2).map((k) => k + ' ' + was.look[k] + ' → ' + now[k]));
       if (marked.length) out.marked = marked.join(', ').slice(0, 200);
       const old = S.refused && S.refused.fields.find((x) => x.selector === out.selector);
-      if (old && refusal(old) === refusal(out) && !out.native && (old.said || old.invalid || old.marked) && !(out.marked && !old.marked)) out.kept = true;
+      if (old && refusal(old) === refusal(out) && !out.native && (old.said || old.invalid || old.marked) && !(out.marked && !old.marked)) {
+        if (!hasLeft(e) || S.told.get(out.selector) === refusal(out)) out.kept = true;
+        // It may as well be a help that stayed: its words, or the state of the field, tell.
+        else for (const t of said) if (!t.hidden) t.revealed = true;
+      }
       return out;
     });
     // What was written away from the fields, and the fields whose label it holds.
@@ -535,7 +549,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       return true;
     },
     here: here,
-    watch() { S.entered = null; S.lines = lines(); S.last = label(deep()); follow(true); return true; },
+    watch() { S.entered = null; S.lines = lines(); S.last = label(deep()); follow(true); window.addEventListener('focusout', onLeave, true); return true; },
     // What taking the focus did; null when the control of the step did not take it just now.
     entered(any) {
       const t = S.entered; follow(false); S.entered = null;
@@ -561,13 +575,14 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       S.start = performance.now();
       S.form = formOf(S.trigger); S.native = null;
       // A form that validates by script never sends the event: its button of submission says it as well.
-      S.submits = /^(?:submit|image)$/.test(S.trigger.type || '');
+      S.submits = /^(?:submit|image)$/.test((S.trigger && S.trigger.type) || '');
       S.formAt = S.form ? __sel(S.form) : '';
       if (S.form) atRest(S.form);
       S.entries = new Map(S.form ? fieldsOf(S.form).slice(0, 30).map((e) => [e, { empty: isEmpty(e), breaks: brokenBy(e) }]) : []);
       // Typing in a field does not validate it: the error already there is the one of the last attempt.
-      S.refused = null;
-      if (S.form && S.trigger.matches(ENTRY)) S.refused = formNow(S.form, errorCandidates());
+      S.refused = null; S.focusing = false;
+      if (S.form) S.refused = formNow(S.form, errorCandidates());
+      window.addEventListener('focusout', onLeave, true);
       window.addEventListener('invalid', onInvalid, true);
       window.addEventListener('submit', onSubmit, true);
       const was = { control: about(S.trigger), before: here(), posts: postsTo(S.trigger), form: S.form ? { at: S.formAt, page: rests.get(S.form).page, rest: Array.from(rests.get(S.form).again), entries: Array.from(S.entries).map((x) => [__sel(x[0]), x[1]]), search: searches(S.form) } : null };
@@ -583,9 +598,10 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       rests.set(f, { page: sent.page, fields: new Map(), again: new Map(sent.rest) });
       S.trigger = null; S.native = null; S.refused = null; S.submits = true;
       S.entries = new Map(sent.entries.map((x) => [document.querySelector(x[0]), x[1]]).filter((x) => x[0]));
-      return formNow(f, errorCandidates());
+      return tell(formNow(f, errorCandidates()));
     },
-    after() {
+    // 'focusing': the step asked for nothing but to move the focus.
+    after(focusing) {
       const out = { dialogs: [], errors: [], messages: [], context: null, form: null };
       if (S.obs) { S.seen(S.obs.takeRecords()); S.obs.disconnect(); S.obs = null; }
       const recs = S.records.splice(0);
@@ -620,11 +636,15 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       }
       out.messages = messages(opened, ids, errsNow);
       out.reveals = revealed();
+      window.removeEventListener('focusout', onLeave, true);
+      S.focusing = focusing;
+      if (!focusing && S.trigger && !S.trigger.matches(ENTRY)) S.refused = null;
       window.removeEventListener('invalid', onInvalid, true);
       window.removeEventListener('submit', onSubmit, true);
       // A framework may have drawn the form again: it is the one at the same place.
       if (S.form && !S.form.isConnected) { const n = S.formAt ? document.querySelector(S.formAt) : null; if (n && n.querySelector(ENTRY)) rests.set(n, rests.get(S.form)); S.form = n && rests.has(n) ? n : null; }
-      if (S.form) out.form = formNow(S.form, errsNow.concat(Array.from(S.said.keys()).filter((e) => e.isConnected && rendered(e) && !e.querySelector(CONTROLS))));
+      if (S.form) out.form = tell(formNow(S.form, errsNow.concat(Array.from(S.said.keys()).filter((e) => e.isConnected && rendered(e) && !e.querySelector(CONTROLS)))));
+      S.left = new Set();
       S.dialogs = new Set(now);
       return out;
     },
@@ -1544,7 +1564,7 @@ async function runOne(
                 .catch(() => {});
             // A full navigation dropped the in-page half: there is no « after » to compare.
             if (await hasLib(page)) {
-              const obs = (await page.evaluate("window.__u11yJ.after()").catch(() => null)) as {
+              const obs = (await page.evaluate(`window.__u11yJ.after(${tabbing || action === "focus"})`).catch(() => null)) as {
                 dialogs: SeenDialog[];
                 errors: { selector: string; html: string; text: string; field: string }[];
                 messages: (ActionMessage & { html: string })[];
@@ -1556,7 +1576,7 @@ async function runOne(
                 const form: FormObservation | undefined = obs.form
                   ? {
                       ...obs.form,
-                      ...(action === "input" || action === "selection" ? { typed: true as const } : {}),
+                      ...(action === "activation" ? {} : { typed: true as const }),
                       ...(sent ? { sent: sent.as } : {}),
                       ...(sent?.status !== undefined ? { status: sent.status } : {}),
                       ...(sent?.unanswered || (sends && late) ? { unanswered: true as const } : {}),
@@ -1582,6 +1602,9 @@ async function runOne(
                     form && (action === "activation" || form.fields.some(isRefused)) ? form : undefined,
                   );
                 }
+                // Tab out of a field: what the form then refuses is about the field left, not the next one.
+                if (was && tabbing && form?.fields.some((f) => isRefused(f) && !f.kept))
+                  await observe("focus", was.control, was.before, mark(), { after: obs.context.after }, "keyboard", undefined, [], form);
                 // Still open says something after Escape, or after a button of the dialog itself.
                 dialogs = obs.dialogs.filter((d) => d.event !== "open" || def.key === "Escape" || (def.action === "click" && d.own));
                 played = pointer && def.action !== "press";

@@ -274,7 +274,7 @@ describe("contesting what the engine proved", () => {
       process.env = env;
       vi.restoreAllMocks();
     }
-  });
+  }, 30_000);
 
   it("counts the contested criterion in no automatic figure, in any document", () => {
     const { audit: r } = review(audit, root, contest);

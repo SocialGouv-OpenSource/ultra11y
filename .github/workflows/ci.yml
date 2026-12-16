@@ -253,6 +253,12 @@ jobs:
   # no business slowing the unit suite down.
   browser-tier:
     runs-on: ubuntu-latest
+    # ONE FILE AT A TIME IN A JOB (the tests move the current directory), so the tier is split
+    # into jobs that run side by side: in a single one it went past half an hour.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [pages, journeys, forms]
     # The ceiling only needs to cover ONE slow-CDN download per Playwright version: the
     # browsers are cached below, keyed on the lockfile, so a cache hit skips the download
     # entirely. Before the cache, this job timed out at 15 then 25 minutes on a day the
@@ -282,28 +288,38 @@ jobs:
       # where no browser is installed; here one is installed on purpose, so a skip would make
       # the whole file decoration — the exact «green but inactive» failure this tier catches.
       - name: checkA11y, the probes and axe against real Chromium
+        if: matrix.part == 'pages'
         env:
           ULTRA11Y_REQUIRE_BROWSER: "1"
         run: pnpm run test:browser tests/browser-tier.e2e.test.ts tests/capture-probes.e2e.test.ts tests/scan-redirects.e2e.test.ts
-      - name: The journeys (opened dialogs, forms, states) against real Chromium
+      - name: The journeys (opened dialogs, states) against real Chromium
+        if: matrix.part == 'journeys'
         env:
           ULTRA11Y_REQUIRE_BROWSER: "1"
-        run: pnpm run test:browser tests/journey.e2e.test.ts tests/inactive-focus.e2e.test.ts tests/headings.e2e.test.ts tests/status-messages.e2e.test.ts tests/form-errors.e2e.test.ts tests/held-writes.e2e.test.ts tests/graphics.e2e.test.ts tests/state-stress.e2e.test.ts
+        run: pnpm run test:browser tests/journey.e2e.test.ts tests/inactive-focus.e2e.test.ts tests/headings.e2e.test.ts tests/status-messages.e2e.test.ts tests/graphics.e2e.test.ts
+      - name: The forms, the requests held back and the stressed states against real Chromium
+        if: matrix.part == 'forms'
+        env:
+          ULTRA11Y_REQUIRE_BROWSER: "1"
+        run: pnpm run test:browser tests/form-errors.e2e.test.ts tests/held-writes.e2e.test.ts tests/state-stress.e2e.test.ts
       # THE REFERENCE RUN of references/full-audit.md (#171): the whole chain — proposed sample,
       # render, audit, scan, worklist, scripted verdicts, fold, trial with --prune, report, page
       # dossiers and every `check` gate — on tests/fixtures/full-audit-app. No model is called:
       # the verdicts come from a committed script that cites the evidence the engine harvested.
       - name: The full RGAA audit, end to end on a fixture application
+        if: matrix.part == 'pages'
         env:
           ULTRA11Y_REQUIRE_BROWSER: "1"
         run: pnpm run test:browser tests/full-audit.e2e.test.ts
       # The render engine's captures opened in Chromium (#210): screenshot + axe, the project's
       # CSS when found, and the report that shows them — labelled as isolated renders.
       - name: Render snapshots of the components in real Chromium
+        if: matrix.part == 'pages'
         env:
           ULTRA11Y_REQUIRE_BROWSER: "1"
         run: pnpm run test:browser tests/render-snapshot.e2e.test.ts
       - name: The page of the human review of the frozen reference, with the keyboard
+        if: matrix.part == 'pages'
         env:
           ULTRA11Y_REQUIRE_BROWSER: "1"
         run: pnpm run test:browser tests/reference-review.e2e.test.ts

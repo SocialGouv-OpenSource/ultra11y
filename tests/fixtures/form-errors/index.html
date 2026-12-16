@@ -75,6 +75,41 @@ const CASES = {
       $("nom").onfocus = show;
     },
   },
+  // Each field is checked as the user leaves it, with a message the page held hidden, and shows a help as it
+  // takes the focus.
+  quittee: {
+    main: form("novalidate").replace('name="nom"', 'name="nom" aria-describedby="nom-msg"').replace('name="courriel"', 'name="courriel" aria-describedby="courriel-aide courriel-msg"')
+      .replace("</div>", '<p id="nom-msg" hidden>Écrivez-le comme sur la carte</p></div>')
+      .replace('<div class="champ"><label for="tel"', '<div class="champ"><p id="courriel-aide" hidden>Nous y enverrons la réponse</p><p id="courriel-msg" hidden>Attendu : nom@exemple.fr</p></div>$&'),
+    wire: () => {
+      for (const id of ["nom", "courriel"]) $(id).onblur = () => { const bad = wrong().includes(id); $(id).setAttribute("aria-invalid", String(bad)); $(`${id}-msg`).hidden = !bad; };
+      $("courriel").onfocus = () => { $("courriel-aide").hidden = false; };
+    },
+  },
+  // The same with texts written on the spot, and no state: the help stays once it was shown.
+  quitteeecrite: {
+    main: form("novalidate"),
+    wire: () => {
+      const write = (id, name, text) => { $(`${id}-${name}`)?.remove(); if (text) $(id).insertAdjacentHTML("afterend", `<p id="${id}-${name}">${text}</p>`); };
+      $("nom").onblur = () => write("nom", "msg", $("nom").value ? "" : "Le nom est obligatoire");
+      $("courriel").onfocus = () => write("courriel", "aide", "Nous y enverrons la réponse");
+    },
+  },
+  // The same, for nobody but the pointer: no Tab made any of it appear before.
+  quitteepointeur: {
+    main: form("novalidate"),
+    wire: () => {
+      $("courriel").onmousedown = () => {
+        $("nom").onblur = () => $("nom").insertAdjacentHTML("afterend", "<p>Le nom est obligatoire</p>");
+        $("courriel").onfocus = () => $("courriel").insertAdjacentHTML("afterend", "<p>Nous y enverrons la réponse</p>");
+      };
+    },
+  },
+  // A key heard by the page itself, with no control in focus.
+  touche: {
+    main: form("novalidate") + '<p id="etat" role="status"></p>',
+    wire: () => document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("etat").textContent = "Recherche annulée"; }),
+  },
   // The form loads another page, as it always did.
   classique: { main: form('method="post" action="/envoi"'), wire: () => {} },
 };
