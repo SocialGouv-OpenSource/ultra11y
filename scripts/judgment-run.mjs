@@ -170,7 +170,7 @@ export function scrub(text, root, env = process.env) {
     .replace(/\b(Bearer)\s+[\w.~+/-]{12,}=*/gi, "$1 <secret>");
 }
 /** Does this name hold a secret? `--max-tokens 4096` is a setting, `--no-session-persistence` a switch. */
-const isSecret = (name, value) => SECRET_NAME.test(name) && !/^--?no-/i.test(name) && !(/tokens$/i.test(name) && /^\d+$/.test(value));
+const isSecret = (name, value) => SECRET_NAME.test(name) && !/^--?no-/i.test(name) && !(/tokens$/i.test(name) && /^\d+(?![\w.-])/.test(value));
 /** `--flag=value`, `KEY=value`, `?name=value`, however many of them follow each other. */
 function withoutAssigned(arg) {
   const at = arg.indexOf("=");
@@ -178,32 +178,70 @@ function withoutAssigned(arg) {
   const [left, value] = [arg.slice(0, at), arg.slice(at + 1)];
   return `${left}=${isSecret(/[\w.-]*$/.exec(left)[0], value) ? "<secret>" : withoutAssigned(value)}`;
 }
-/** The command as recorded: every option stays, the value of a secret one goes, whichever way it is
- *  passed. The command was split on spaces, so a quoted value and a header run over several words. */
+/** How a header announces its secret: the next word is the secret, or the first of several. */
+const SCHEME = /^["'\\]*(bearer|basic|digest|token|negotiate|apikey)$/i;
+/** `Header:value`, `"key":"value"`, wherever they are in the word. `runsOn`: the name whose value is not
+ *  over when the word is. */
+function withoutNamed(arg) {
+  for (const m of arg.matchAll(/([\w-]+)\\?["']?:(?!\/\/)(?=.)/g)) {
+    const at = m.index + m[0].length;
+    const [head, value] = [arg.slice(0, at), arg.slice(at)];
+    if (!isSecret(m[1], value)) continue;
+    if (SCHEME.test(value)) return { text: arg, runsOn: m[1] };
+    const quote = /^\\?["']/.exec(value)?.[0] ?? "";
+    const end = quote ? value.indexOf(quote, quote.length) : -1;
+    if (end < 0) return { text: `${head}<secret>`, runsOn: m[1] };
+    const rest = withoutNamed(value.slice(end));
+    return { ...rest, text: `${head}${quote}<secret>${rest.text}` };
+  }
+  return { text: arg };
+}
+/** The quote that is open once `word` is read, `open` being the one it starts in. An apostrophe inside
+ *  a word opens nothing. */
+function quoteAfter(word, open) {
+  for (const [i, c] of [...word].entries()) {
+    if (word[i - 1] === "\\") continue;
+    if (open ? c === open : /["']/.test(c) && /^$|[=:([{,]/.test(word[i - 1] ?? "")) open = open ? "" : c;
+  }
+  return open;
+}
+/** The command as recorded: every option stays, the whole value of a secret one goes, whichever way it
+ *  is passed. The command was split on spaces, so a value runs over several words: to the end of its
+ *  quotes, or as long as `;` and `,` say that it goes on. */
 export function recordedCommand(command, env) {
-  let before = ""; // the option or the header whose value comes next
-  let quote = ""; // the one a secret value has not closed yet
-  return command.map((arg) => {
-    const flag = /^(--[a-z][\w-]*(=.*)?|-[a-z])$/is.test(arg);
-    if (quote || (before && !flag && isSecret(before, arg))) {
-      if (!quote && /^["']?(bearer|basic|token)$/i.test(arg)) return arg; // the scheme of a header: the secret follows
-      quote = unclosed(arg, quote);
-      before = "";
+  let name = ""; // the secret option or header whose value comes next, or goes on
+  let open = ""; // the quote this word starts in
+  let until = ""; // the quote that closes a secret value
+  const read = (arg, inside) => {
+    const goesOn = (secret) => {
+      until = open;
+      name = !open && /[;,]$/.test(arg) ? secret : "";
+    };
+    if (until) {
+      if (open !== until) until = "";
       return "<secret>";
     }
-    const named = /^(--?[\w-]+)$|([\w-]+)["']?:$/.exec(arg);
-    before = named?.[1] ?? named?.[2] ?? "";
-    const kept = withoutAssigned(arg);
-    if (kept !== arg) quote = unclosed(arg.slice(kept.lastIndexOf("=") + 1));
-    return scrub(kept, undefined, env)
-      .replace(new RegExp(`("[^"]*(?:${SECRET_NAME.source})[^"]*"\\s*:\\s*")[^"]+`, "gi"), "$1<secret>")
-      .replace(/([\w-]+):(?!\/\/)(.+)$/s, (all, name, value) => (isSecret(name, value) ? `${name}:<secret>` : all));
+    const flag = !inside && /^(--[a-z][\w-]*(=.*)?|-[a-z])$/is.test(arg);
+    if (name && !flag && isSecret(name, arg)) {
+      if (!SCHEME.test(arg)) goesOn(name);
+      return SCHEME.test(arg) ? arg : "<secret>";
+    }
+    const named = /^["'\\]*(--?[\w-]+)$|([\w-]+)\\?["']?:$/.exec(arg);
+    name = named?.[1] ?? named?.[2] ?? "";
+    const { text, runsOn } = withoutNamed(arg);
+    const kept = withoutAssigned(text);
+    if (runsOn && SCHEME.test(arg.slice(arg.lastIndexOf(":") + 1))) name = runsOn;
+    else if (runsOn) goesOn(runsOn);
+    else if (kept !== text) goesOn("cookie");
+    return scrub(kept, undefined, env);
+  };
+  return command.map((arg) => {
+    const inside = open;
+    open = quoteAfter(arg, inside);
+    const kept = read(arg, inside);
+    // The quote that closed with the value stays: read again, the record opens and closes alike.
+    return quoteAfter(kept, inside) === open ? kept : kept + (/\\?["'][\]}"'\\]*$/.exec(arg)?.[0] ?? "");
   });
-}
-/** The quote `value` opens, or goes on with, and does not close. */
-function unclosed(value, open = "") {
-  const quote = open || (/^["']/.exec(value)?.[0] ?? "");
-  return quote && !value.slice(open ? 0 : 1).includes(quote) ? quote : "";
 }
 
 // ---- the judge -----------------------------------------------------------------------------
@@ -212,11 +250,12 @@ function unclosed(value, open = "") {
  *  `--output-format json` envelope is read; any other output is the answer itself. */
 export function readAnswer(stdout) {
   let text = stdout;
-  const meta = { models: [], costUsd: NOT_EXPOSED, usage: NOT_EXPOSED };
+  const meta = { models: [], format: "bare answer", costUsd: NOT_EXPOSED, usage: NOT_EXPOSED };
   try {
     const envelope = JSON.parse(stdout);
     if (typeof envelope.result === "string") {
       text = envelope.result;
+      meta.format = "json envelope";
       meta.models = Object.keys(envelope.modelUsage ?? {}).sort();
       if (typeof envelope.total_cost_usd === "number") {
         meta.costUsd = envelope.total_cost_usd;
@@ -240,11 +279,21 @@ export function readAnswer(stdout) {
   return meta;
 }
 
-/** A judge that runs a real harness: the prompt on its standard input, its answer on its output. */
+/** A judge that runs a real harness: the prompt on its standard input, its answer on its output.
+ *  Out of time, it is killed, whatever it does of a polite signal, and so is what it started: a
+ *  wrapper gone alone would leave its model call running, and paid for. */
 export function harnessJudge({ command, timeoutMs }) {
   return ({ prompt, root, env }) => {
-    const r = spawnSync(command[0], command.slice(1), { cwd: root, env: { ...env, PWD: root }, input: prompt, encoding: "utf8", timeout: timeoutMs, maxBuffer: 1 << 28 });
-    return { stdout: r.stdout ?? "", ...(r.error || r.status !== 0 ? { failure: r.error?.code ?? `exit ${r.status}` } : {}) };
+    const r = spawnSync(command[0], command.slice(1), { cwd: root, env: { ...env, PWD: root }, input: prompt, encoding: "utf8", timeout: timeoutMs, maxBuffer: 1 << 28, killSignal: "SIGKILL", detached: true });
+    if (r.error?.code === "ETIMEDOUT")
+      try {
+        process.kill(-r.pid, "SIGKILL");
+      } catch {
+        /* it left nothing behind */
+      }
+    // One that ends without reading its prompt breaks the pipe: how it ended says more.
+    const failure = typeof r.status === "number" ? r.status && `exit ${r.status}` : (r.error?.code ?? `killed by ${r.signal}`);
+    return { stdout: r.stdout ?? "", ...(failure ? { failure, stderr: r.stderr ?? "" } : {}) };
   };
 }
 
@@ -483,34 +532,46 @@ export function estimateCost({ plans, passes, secondReading, prices, basis }) {
   };
 }
 
-/** Run the plan once, and write everything under `out`. */
-export function runPass({ ref = loadReference(), out, name, plans, judge, harness, parameters = {}, secondReading = true, maxCost, env = process.env, command = [], now = () => new Date() }) {
-  if (existsSync(out)) throw new Error(`${out} exists: a run never overwrites another`);
+/** Calls that fail one after the other before the rest of the pass is given up: a harness that is
+ *  signed out, or out of quota, answers no better the hundredth time. */
+const GIVE_UP = 3;
+
+/** Run the plan once, and write everything under `out`. `assumedCost`: what a call whose cost the
+ *  harness does not say counts for, against `maxCost`. */
+export function runPass({ ref = loadReference(), out, name, plans, judge, harness, parameters = {}, secondReading = true, maxCost, assumedCost = () => 0, env = process.env, command = [], now = () => new Date() }) {
+  if (existsSync(out)) throw new Error(`${out} exists: a run never overwrites another, nor resumes it. Give another --name or --out`);
   const units = Object.keys(plans);
   const captures = unitsOf(ref);
   const config = configOf({ ref, units, plans, harness, parameters, secondReading });
   const batches = [];
   const manifest = { kind: "ultra11y-judgment-run", schemaVersion: 1, name, startedAt: now().toISOString(), complete: false, config, batches };
   const save = () => write(join(out, "run.json"), manifest);
-  const spent = () => batches.reduce((n, b) => n + (typeof b.costUsd === "number" ? b.costUsd : 0), 0);
+  const reportedCost = () => batches.reduce((n, b) => n + (typeof b.costUsd === "number" ? b.costUsd : 0), 0);
+  let spent = 0;
 
   const identity = { session: name, model: harness.model, parameters: config.parameters };
   const record = (unit, batch, prompt, root, call) => {
     const entry = { order: batches.length + 1, unit, phase: batch.phase, batch: batch.id, items: batch.ids, promptSha256: sha256(prompt.replaceAll(root, "<work>")), promptBytes: Buffer.byteLength(prompt) };
+    const last = batches.slice(-GIVE_UP);
+    const givenUp = last.length === GIVE_UP && last.every((b) => b.status === "failed" || b.status === "not-run");
+    const stop = maxCost !== undefined && spent >= maxCost ? `the ${maxCost} USD cap is reached` : givenUp ? `${GIVE_UP} calls in a row failed` : undefined;
     batches.push(entry);
-    if (maxCost !== undefined && spent() >= maxCost) {
-      Object.assign(entry, { status: "not-run", reason: `the ${maxCost} USD cap is reached` });
+    if (stop) {
+      Object.assign(entry, { status: "not-run", reason: stop });
       save();
       return [];
     }
     const t0 = performance.now();
-    const { stdout, failure } = call();
+    const { stdout, failure, stderr = "" } = call();
     const clean = scrub(stdout, root, env);
     const { answers, ...meta } = readAnswer(clean);
     // An item nobody ruled on is a gap of the run, not a verdict.
     const missing = batch.ids.filter((id) => !answers?.some((v) => String(v?.[KEYS[batch.phase]]) === id));
     const status = failure ? "failed" : !answers ? "invalid-output" : missing.length ? "incomplete-answer" : "answered";
-    const reason = failure ?? (status === "incomplete-answer" ? `no answer for ${missing.join(", ")}` : undefined);
+    // What it said last, on its way out: the one clue there is.
+    const said = scrub(stderr, root, env).trim().split("\n").at(-1).slice(0, 200);
+    const reason = failure ? `${failure}${said ? `: ${said}` : ""}` : (status === "incomplete-answer" ? `no answer for ${missing.join(", ")}` : undefined);
+    spent += typeof meta.costUsd === "number" ? meta.costUsd : assumedCost(meta.usage);
     Object.assign(entry, { status, ...(reason ? { reason } : {}), durationMs: Math.round(performance.now() - t0), ...meta });
     write(join(out, "raw", unit, `${batch.id}.txt`), clean);
     save();
@@ -530,10 +591,12 @@ export function runPass({ ref = loadReference(), out, name, plans, judge, harnes
     write(join(dir, "judge.json"), r.judge);
     (manifest.handed ??= {})[unit] = r.handed;
   }
+  // What nobody says is « not exposed »: the provider is declared, the rest is read off the answers.
   const reported = [...new Set(batches.flatMap((b) => b.models ?? []))].sort();
-  config.harness = { ...harness, reportedModels: reported.length ? reported : (harness.reportedModels ?? [NOT_EXPOSED]) };
+  const formats = [...new Set(batches.flatMap((b) => (["answered", "incomplete-answer"].includes(b.status) ? [b.format] : [])))].sort();
+  config.harness = { ...harness, provider: harness.provider ?? NOT_EXPOSED, format: formats.join(", ") || NOT_EXPOSED, reportedModels: reported.length ? reported : (harness.reportedModels ?? [NOT_EXPOSED]) };
   const costs = batches.filter((b) => b.status !== "not-run").map((b) => b.costUsd);
-  manifest.costUsd = costs.some((c) => typeof c === "number") ? { reported: spent(), calls: costs.filter((c) => typeof c === "number").length, of: costs.length } : NOT_EXPOSED;
+  manifest.costUsd = costs.some((c) => typeof c === "number") ? { reported: reportedCost(), calls: costs.filter((c) => typeof c === "number").length, of: costs.length } : NOT_EXPOSED;
   manifest.durationMs = batches.reduce((n, b) => n + (b.durationMs ?? 0), 0);
   manifest.complete = batches.every((b) => b.status === "answered");
   save();
@@ -552,9 +615,12 @@ Without --execute, prints the plan and its estimated cost, and calls nothing.
   --out <dir>                       where the runs are written
   --first-draft-only                stop before the second reading and the trial
   --harness-version <v>             when \`<command> --version\` does not say it
+  --provider <name>                 who serves the model: recorded, « not exposed » when not given
   --param <name>=<value>            an effective parameter of the model, repeatable
   --price-input, --price-output     USD per million tokens, required to run
-  --max-cost <usd>                  stop calling once the harness reported this much, per pass
+  --max-cost <usd>                  stop calling once this much is spent, per pass. A call whose cost
+                                    the harness does not report counts for its tokens at the prices
+                                    given, or for the estimate
   --timeout <minutes>               per batch (default 30)
   --execute                         run it, and pay for it. Refused in CI`;
 export const FROZEN = join(REPO, "tests", "fixtures", "judgment-benchmark", "answers.json");
@@ -569,7 +635,7 @@ export function main(argv, { env = process.env, log = console.log, error = conso
       args: argv,
       options: {
         command: value, model: value, units: value, passes: { ...value, default: "3" }, name: { ...value, default: "pass" }, out: value, answers: value,
-        "harness-version": value, param: { ...value, multiple: true, default: [] }, "price-input": value, "price-output": value, "max-cost": value,
+        "harness-version": value, provider: value, param: { ...value, multiple: true, default: [] }, "price-input": value, "price-output": value, "max-cost": value,
         timeout: { ...value, default: "30" }, "first-draft-only": flag, execute: flag, help: flag,
       },
     }).values;
@@ -617,15 +683,27 @@ export function main(argv, { env = process.env, log = console.log, error = conso
   if (env.CI) return error("refused: a paid run never starts in CI"), 2;
   if (!prices) return usage(NO_PRICE);
   if (!o.out) return usage("--out is required");
+  // Before the first call: the passes before the one that cannot be written would be paid for nothing.
+  const names = Array.from({ length: passes }, (_, i) => `${o.name}-${i + 1}`);
+  const outs = names.map((name) => join(resolve(o.out), name));
+  const taken = outs.filter((out) => existsSync(out));
+  if (taken.length) return usage(`${taken.join(", ")} exists: a run never overwrites another, nor resumes it. Give another --name or --out`);
   const command = o.command.trim().split(/\s+/);
   const version = o["harness-version"] ?? (spawnSync(command[0], ["--version"], { encoding: "utf8", env: judgeEnv(env), cwd: tmpdir(), timeout: 30_000 }).stdout ?? "").trim().split("\n")[0];
-  const harness = { name: command[0].split("/").at(-1), version: scrub(version, undefined, env) || NOT_EXPOSED, command: recordedCommand(command, env), model: o.model };
-  for (let i = 1; i <= passes; i++) {
-    const out = join(resolve(o.out), `${o.name}-${i}`);
-    const run = runPass({ ref, out, name: `${o.name}-${i}`, plans, judge: harnessJudge({ command, timeoutMs: numbers.timeout * 60_000 }), harness, parameters, secondReading, maxCost: numbers["max-cost"], env, command });
+  const harness = { name: command[0].split("/").at(-1), version: scrub(version, undefined, env) || NOT_EXPOSED, command: recordedCommand(command, env), model: o.model, ...(o.provider ? { provider: o.provider } : {}) };
+  const perCall = estimate.costUsd / estimate.calls;
+  const assumedCost = (usage) => (usage === NOT_EXPOSED ? perCall : (usage.input * prices.input + usage.output * prices.output) / 1e6);
+  let incomplete = 0;
+  for (const [i, out] of outs.entries()) {
+    const run = runPass({ ref, out, name: names[i], plans, judge: harnessJudge({ command, timeoutMs: numbers.timeout * 60_000 }), harness, parameters, secondReading, maxCost: numbers["max-cost"], assumedCost, env, command });
     log(`${run.name}: ${run.complete ? "complete" : "INCOMPLETE, see run.json"} → ${out}`);
+    if (run.complete) continue;
+    incomplete++;
+    if (run.batches.some((b) => b.status === "answered")) continue;
+    error(`${run.name}: nothing was answered (${run.batches[0]?.reason ?? run.batches[0]?.status}), so no other pass is started`);
+    break;
   }
-  return 0;
+  return incomplete ? 1 : 0;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) process.exitCode = main(process.argv.slice(2));

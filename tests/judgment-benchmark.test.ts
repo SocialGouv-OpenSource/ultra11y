@@ -8,7 +8,7 @@
 //   - the same answers after a mechanical change, written below as code (`wrong…`). Nobody wrote a
 //     wrong answer by hand, and no expected verdict comes from a model.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -49,6 +49,7 @@ import {
   type Verdict,
   unitsOf,
 } from "../scripts/judgment-run.mjs";
+import { residualCredentials } from "../scripts/qualify.mjs";
 import { assertions, REFERENCE_DIR, reseal } from "../scripts/reference-corpus.mjs";
 import { loadCatalogue, type Observation, scopeDir } from "../scripts/trap-catalogue.mjs";
 import { runAudit } from "../src/audit.js";
@@ -58,7 +59,7 @@ import { readSnapshot } from "../src/snapshot.js";
 import { finalVerdicts } from "../src/standards/derive.js";
 import type { SecondReading, SecondReadingEntry } from "../src/types.js";
 
-vi.setConfig({ testTimeout: 60_000, hookTimeout: 120_000 });
+vi.setConfig({ testTimeout: 240_000, hookTimeout: 240_000 });
 
 const REPO = join(import.meta.dirname, "..");
 const FROZEN_FILE = join(import.meta.dirname, "fixtures", "judgment-benchmark", "answers.json");
@@ -868,11 +869,31 @@ describe("the command line", () => {
       `--header="Authorization: Bearer ${secret}" --model m`,
       `--config {"headers": {"Authorization": "Bearer ${secret}"}}`,
       `--settings={"env":{"API_KEY":"${secret}"}}`,
+      // Every way to space and to quote a header, and one whose value has several parts.
+      ...[
+        "Authorization:Bearer ",
+        "Authorization: Bearer ",
+        "Authorization:",
+        "X-Api-Key:",
+        "Cookie: a=b; sid=",
+        "Cookie:a=b; c=d; sid=",
+        "Authorization: Digest user=u, response=",
+      ].flatMap((h) => ['"', "'", ""].flatMap((q) => [`-H ${q}${h}${secret}${q} --model m`, `--header=${q}${h}${secret}${q} --model m`])),
+      ...["--cookie ", "--cookie="].flatMap((o) => ['"', "'", ""].map((q) => `${o}${q}a=b; sid=${secret}${q} --model m`)),
+      `--config {"Authorization":"Bearer ${secret}"} --model m`,
+      `--config '{"headers": {"Authorization": "Bearer ${secret}"}}' --model m`,
+      `--config "{\\"Authorization\\": \\"Bearer ${secret}\\"}" --model m`,
+      `-H "X-Trace:1" -H "X-Api-Key:${secret}" --model m`,
+      `--note don't --api-key ${secret} --model m`,
     ]) {
       const kept = command(`judge ${form} -p`);
       expect(kept, form).not.toContain(secret);
       expect(kept, form).toContain("<secret>");
       expect(kept, form).toMatch(/^judge .*-p$/);
+      if (form.endsWith("--model m")) expect(kept, form).toMatch(/ --model m -p$/);
+      // The release check has its own rule, which agrees.
+      expect(residualCredentials(`judge ${form} -p`), form).not.toEqual([]);
+      expect(residualCredentials(kept), form).toEqual([]);
       // Recorded once, read again, it is the same.
       expect(command(kept), form).toBe(kept);
     }
@@ -907,6 +928,149 @@ describe("the command line", () => {
     expect(readAnswer('{"entries":[{"id":"rgaa:1.1","decisions":[]}]}').answers).toEqual([{ id: "rgaa:1.1", decisions: [] }]);
     expect(readAnswer("no").answers).toBeUndefined();
     expect(readAnswer('{"answer":1}').answers).toBeUndefined();
+  });
+});
+
+describe("a paid run, on a harness that calls no model (tests/fixtures/judgment-harness)", () => {
+  interface Call {
+    batch?: string;
+    cwd: string;
+    env: string[];
+    bytes: number;
+    started?: number;
+  }
+  /** `--execute`, for real: a program of its own on the PATH, its prompt on its standard input. */
+  const paid = (harness: string, args: string[], { env = {}, out = join(tmp(), "runs") }: { env?: Record<string, string>; out?: string } = {}) => {
+    const bin = tmp();
+    cpSync(join(import.meta.dirname, "fixtures", "judgment-harness", "harness.mjs"), join(bin, "fake-harness"));
+    chmodSync(join(bin, "fake-harness"), 0o755);
+    cpSync(FROZEN_FILE, join(bin, "answers.json"));
+    const log = join(bin, "calls");
+    const lines: string[] = [];
+    const io = (s: string) => void lines.push(s);
+    const code = main(
+      [
+        "--command",
+        `fake-harness ${harness}`.trim(),
+        "--model",
+        "m",
+        "--units",
+        "cases",
+        "--price-input",
+        "0",
+        "--price-output",
+        "0",
+        ...args,
+        "--out",
+        out,
+        "--execute",
+      ],
+      {
+        env: {
+          PATH: `${bin}:${process.env.PATH}`,
+          HOME: homedir(),
+          HARNESS_ANSWERS: join(bin, "answers.json"),
+          HARNESS_LOG: log,
+          PROVIDER_API_KEY: "value-of-the-key",
+          ...env,
+        },
+        log: io,
+        error: io,
+      },
+    );
+    const calls = existsSync(log)
+      ? readFileSync(log, "utf8")
+          .trim()
+          .split("\n")
+          .map((l) => JSON.parse(l) as Call)
+      : [];
+    return { code, text: lines.join("\n"), out, calls };
+  };
+
+  it("starts it for every batch of three passes, records what it says of itself, and no secret", async () => {
+    const { code, text, out, calls } = paid("--model m --cost 0 --api-key value-of-the-key", ["--provider", "nobody"]);
+    expect(text).toContain("estimated cost: 0.00 USD");
+    expect(code).toBe(0);
+    const runs = ["pass-1", "pass-2", "pass-3"].map((name) => loadRun(join(out, name)));
+    for (const { manifest } of runs) {
+      expect(manifest.complete).toBe(true);
+      expect(manifest.costUsd).toEqual({ reported: 0, calls: manifest.batches.length, of: manifest.batches.length });
+      expect(manifest.config.harness).toEqual({
+        name: "fake-harness",
+        version: "fake-harness 1.0",
+        command: ["fake-harness", "--model", "m", "--cost", "0", "--api-key", "<secret>"],
+        model: "m",
+        provider: "nobody",
+        format: "json envelope",
+        reportedModels: ["m"],
+      });
+    }
+    // Each call got its whole prompt, in a directory outside of any checkout.
+    const asked = runs.flatMap((r) => r.manifest.batches);
+    expect(calls.map((c) => [c.batch, c.bytes])).toEqual(asked.map((b) => [b.batch, b.promptBytes]));
+    expect(new Set(calls.map((c) => c.cwd)).size).toBe(3);
+    for (const { cwd } of calls) expect(cwd).not.toContain(realpathSync(REPO));
+    expect(calls[0]!.env).toContain("PROVIDER_API_KEY");
+    for (const f of readdirSync(out, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()))
+      expect(readFileSync(join(f.parentPath, f.name), "utf8"), f.name).not.toMatch(/value-of-the-key|0f0f0f0f-session/);
+    // The same answers as without a process: the evaluator reads three passes of one configuration.
+    const report = await evaluateRuns(truth, runs);
+    expect(report.groups).toEqual([expect.objectContaining({ passes: ["pass-1", "pass-2", "pass-3"], enoughToQualify: true })]);
+
+    const refused = paid("", [], { env: { CI: "true" } });
+    expect(refused).toMatchObject({ code: 2, calls: [], text: expect.stringContaining("never starts in CI") });
+  }, 240_000);
+
+  it("calls a pass incomplete when the harness fails, hangs or answers half a document, and says which and why", () => {
+    const { code, text, out, calls } = paid("--fault adjudicate-01=exit --fault adjudicate-02=truncated --fault adjudicate-03=hang", [
+      "--passes",
+      "1",
+      "--timeout",
+      "0.1",
+      "--first-draft-only",
+    ]);
+    expect(code).toBe(1);
+    expect(text).toContain("pass-1: INCOMPLETE");
+    const { batches, config, complete } = loadRun(join(out, "pass-1")).manifest;
+    expect(complete).toBe(false);
+    expect(batches.slice(0, 3)).toEqual([
+      expect.objectContaining({ status: "failed", reason: "exit 3: quota exceeded for the key <secret>" }),
+      expect.objectContaining({ status: "invalid-output" }),
+      expect.objectContaining({ status: "failed", reason: "ETIMEDOUT" }),
+    ]);
+    expect(batches.slice(3).every((b) => b.status === "answered")).toBe(true);
+    // It ignores a polite signal: it is killed at the time given, and what it had started with it.
+    expect(batches[2]!.durationMs).toBeLessThan(30_000);
+    expect(() => process.kill(calls.find((c) => c.started)!.started!, 0)).toThrow(/ESRCH/);
+    expect(config.harness).toMatchObject({ provider: NOT_EXPOSED, reportedModels: [NOT_EXPOSED], format: "json envelope" });
+  }, 120_000);
+
+  it("gives up on a harness that answers nothing, and starts no other pass", () => {
+    const { code, text, out } = paid("--fault every=deaf", []);
+    expect(code).toBe(1);
+    expect(text).toContain("pass-1: nothing was answered (exit 4: not signed in)");
+    const { batches } = loadRun(join(out, "pass-1")).manifest;
+    expect(batches.map((b) => b.status)).toEqual(batches.map((_, i) => (i < 3 ? "failed" : "not-run")));
+    expect(batches[3]!.reason).toBe("3 calls in a row failed");
+    expect(readdirSync(out)).toEqual(["pass-1"]);
+  });
+
+  it("holds the cap on what it reports, or on its tokens when it reports no cost", () => {
+    const one = ["--passes", "1", "--first-draft-only"];
+    expect(paid("--cost 1", [...one, "--max-cost", "2"]).calls).toHaveLength(2);
+    // 10 tokens in, 5 out: 15 USD a call.
+    const { calls, out } = paid("", [...one, "--price-input", "1000000", "--price-output", "1000000", "--max-cost", "30"]);
+    expect(calls).toHaveLength(2);
+    const { batches, costUsd } = loadRun(join(out, "pass-1")).manifest;
+    expect(batches[2]).toMatchObject({ status: "not-run", reason: "the 30 USD cap is reached" });
+    expect(costUsd).toBe(NOT_EXPOSED); // counted, and never reported for the harness
+  }, 120_000);
+
+  it("resumes nothing and overwrites nothing: it says so before the first call", () => {
+    const out = join(tmp(), "runs");
+    mkdirSync(join(out, "pass-2"), { recursive: true });
+    expect(paid("", [], { out })).toMatchObject({ code: 2, calls: [], text: expect.stringContaining("nor resumes it") });
+    expect(readdirSync(out)).toEqual(["pass-2"]);
   });
 });
 

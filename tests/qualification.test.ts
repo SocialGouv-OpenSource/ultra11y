@@ -15,23 +15,29 @@ import {
   assess,
   type CampaignFacts,
   campaignFacts,
+  captureDifferences,
+  collectorsOf,
+  DRIFT,
   type Entry,
   GROUPS,
   type Group,
   groupHashes,
   type Groups,
   judgeCampaign,
+  type Limit,
   main,
   offlineIssues,
   type QualificationRecord,
   readRecord,
   render,
+  type Replay,
+  residualCredentials,
   THRESHOLDS,
   type Trace,
   traceOf,
 } from "../scripts/qualify.mjs";
 
-vi.setConfig({ testTimeout: 60_000, hookTimeout: 120_000 });
+vi.setConfig({ testTimeout: 240_000, hookTimeout: 240_000 });
 
 const REPO = join(import.meta.dirname, "..");
 const truth = loadTruth();
@@ -53,7 +59,7 @@ let frozenRun: Run;
 let clean: Run;
 beforeAll(() => {
   replayed = join(tmp(), "pass-1");
-  const harness = { name: "replay", version: "1", command: [], model: frozen.metadata.model, reportedModels: ["frozen"] };
+  const harness = { name: "replay", version: "1", command: [], model: frozen.metadata.model, reportedModels: [frozen.metadata.model] };
   runPass({ out: replayed, name: "pass-1", plans: planRun({ units: [unit] }), judge: replayJudge(frozen), harness });
   frozenRun = loadRun(replayed);
   clean = completed(frozenRun);
@@ -101,7 +107,8 @@ const trace: Trace = { prompts: "p", chain: "c" };
 const signed = { date: "2026-01-01", by: "A. Person", reason: "As tested." };
 const entry = {
   campaign: (facts: CampaignFacts, groups = hashes()): Entry => ({ ...signed, kind: "campaign", groups, trace, campaign: facts }),
-  dispense: (groups: Groups, t = trace): Entry => ({ ...signed, kind: "no-campaign", groups, trace: t }),
+  dispense: (groups: Groups, t = trace, replay?: Replay): Entry => ({ ...signed, kind: "no-campaign", groups, trace: t, ...(replay ? { replay } : {}) }),
+  limits: (limits: Limit[], groups = hashes()): Entry => ({ ...signed, kind: "limits", groups, limits }),
   waive: (groups: Groups): Entry => ({ ...signed, kind: "waiver", groups }),
 };
 const stateAfter = (groups: Groups, ...entries: Entry[]) => assess({ entries }, groups);
@@ -270,12 +277,17 @@ describe("against a reference", () => {
     const edits: [string, (run: Run) => void][] = [
       ["harness.model", (run) => void (run.manifest.config.harness.model = "another")],
       ["harness.reportedModels.0", (run) => void (run.manifest.config.harness.reportedModels = ["another"])],
+      ["harness.provider", (run) => void (run.manifest.config.harness.provider = "another")],
+      ["harness.format", (run) => void (run.manifest.config.harness.format = "another")],
       ["parameters.effort", (run) => void (run.manifest.config.parameters.effort = "high")],
       [`evidence.units.${unit}`, (run) => void (run.manifest.config.evidence.units[unit] = other)],
     ];
     for (const [field, edit] of edits) {
       const facts = await campaign((run) => [lose("manual"), edit].forEach((change) => change(run)));
-      expect(judgeCampaign(facts, before), field).toEqual({ blocking: [], notComparable: [field], comparison: null });
+      const verdict = judgeCampaign(facts, before);
+      // A model that is not the one asked is a reason of its own, whatever the reference.
+      const notComparable = verdict.notComparable.filter((n) => !n.includes(" was asked, "));
+      expect({ ...verdict, notComparable }, field).toEqual({ blocking: [], notComparable: [field], comparison: null });
       const state = stateAfter(hashes({ model: other }), entry.campaign(before), entry.campaign(facts, hashes({ model: other })));
       expect(state, field).toMatchObject({ outcome: "not-comparable", ships: false });
     }
@@ -312,6 +324,44 @@ describe("against a reference", () => {
       outcome: "not-comparable",
       verdict: { notComparable: ["the reference has fewer than 3 complete and distinct passes"] },
     });
+  });
+
+  it("accepts no reference whose second reading is not whole: what it left open would pass for a known mistake", async () => {
+    const before = await campaign();
+    const groups = hashes({ engine: other });
+    const now = await campaign(lose("manual"));
+    expect(stateAfter(groups, entry.campaign(before), entry.campaign(now, groups)).outcome).toBe("failed");
+    // Every batch answered, one entry the engine did not take: complete runs, and one partial reading.
+    const partial = await campaign((run, n) => {
+      if (n !== 2) return;
+      lose("manual")(run);
+      const reading = run.units[unit]!.judge!.reading!;
+      reading.status = "partial";
+      reading.criteria.notJudged = 1;
+    });
+    expect(partial.passes.map((p) => p.complete)).toEqual([true, true, true]);
+    const state = stateAfter(groups, entry.campaign(before), entry.campaign({ ...now, reference: partial }, groups));
+    expect(state).toMatchObject({ outcome: "not-comparable", ships: false, issues: [], verdict: { comparison: null } });
+    expect(state.verdict!.notComparable).toEqual([expect.stringMatching(/^the second reading of the reference is not whole: pass-2: partial, /)]);
+    // Nor one whose record says it is whole when an entry is missing.
+    const gap = await campaign((run, n) => void (n === 3 && run.units[unit]!.judge!.reading!.entries.shift()));
+    expect(judgeCampaign(now, gap).notComparable).toContainEqual(expect.stringMatching(/not whole: pass-3: .*left out/));
+  });
+
+  it("concludes nothing when another model answered than the one asked, unless its name is declared", async () => {
+    const answeredBy = (...models: string[]) => campaign((run) => void (run.manifest.config.harness.reportedModels = models));
+    const facts = await answeredBy(frozen.metadata.model, "something-else");
+    const first = stateAfter(hashes(), entry.campaign(facts));
+    expect(first).toMatchObject({ outcome: "not-comparable", ships: false, answeredBy: { models: [frozen.metadata.model, "something-else"] } });
+    expect(render(first)).toContain(`${frozen.metadata.model} was asked, something-else answered`);
+    // Never guessed, however close the name is.
+    const short = await answeredBy("glm-5.3-flash");
+    expect(judgeCampaign(short).notComparable).toHaveLength(1);
+    const declared = { harness: "replay", model: frozen.metadata.model, reportedAs: ["glm-5.3-flash"] };
+    expect(judgeCampaign({ ...short, declared }).notComparable).toEqual([]);
+    const silent = stateAfter(hashes(), entry.campaign(await answeredBy("not exposed")));
+    expect(silent.outcome).toBe("required-passed");
+    expect(render(silent)).toContain("Model reported by the harness: not exposed; provider: not exposed.");
   });
 
   it("compares again once the reference is read against the new truth, or a person accepts a new one", async () => {
@@ -379,6 +429,55 @@ describe("the state of a commit", () => {
     expect(stateAfter(groups, entry.dispense(groups)).issues).toEqual([expect.stringContaining("no state was ever qualified")]);
   });
 
+  it("goes without a campaign when the collectors changed only if a replay finds what the captures hold", async () => {
+    const start = entry.campaign(await campaign());
+    const groups = hashes({ engine: other, collectors: other });
+    const replay: Replay = { browser: "chromium 1", captures: 31, differences: [] };
+    const withReplay = (r?: Replay) => stateAfter(groups, start, entry.dispense(groups, trace, r));
+    expect(withReplay(replay)).toMatchObject({ outcome: "not-required", ships: true, issues: [] });
+    expect(withReplay()).toMatchObject({ outcome: "required-missing", issues: [expect.stringContaining("no replay shows")] });
+    expect(withReplay({ ...replay, captures: 0 }).ships).toBe(false);
+    const drifted = withReplay({ ...replay, differences: ["a/accueil-00-start probes.json tabStops"] });
+    expect(drifted).toMatchObject({ ships: false, issues: [expect.stringContaining("a/accueil-00-start probes.json tabStops")] });
+  });
+
+  it("names the known limits nobody explained, and keeps a reason as long as its mistake", async () => {
+    const facts = await campaign();
+    const known = Object.keys(facts.mistakes);
+    const [one, ...others] = known as [string, ...string[]];
+    const start = entry.campaign(facts);
+    const bare = stateAfter(hashes(), start);
+    expect(bare).toMatchObject({ ships: true, limits: { explained: {}, unexplained: known } });
+    expect(render(bare)).toContain(`Known limits: ${known.length}, 0 with a reason. UNEXPLAINED, ${known.length}: `);
+    // One reason for a list of them, each named.
+    const given = entry.limits([
+      { ids: others, reason: "The page shows no evidence of it." },
+      { ids: [one], reason: "Accepted until #1." },
+    ]);
+    const explained = stateAfter(hashes(), start, given);
+    expect(explained).toMatchObject({ ships: true, issues: [], limits: { unexplained: [] } });
+    expect(explained.limits!.explained[one]).toBe("Accepted until #1.");
+    expect(render(explained)).toContain(`Known limits: ${known.length}, ${known.length} with a reason.`);
+    expect(render(explained)).not.toContain("UNEXPLAINED");
+
+    // The next campaign corrects one and brings another: the first reason goes, the second is missing.
+    const next = hashes({ engine: other });
+    const changed = structuredClone(facts);
+    delete changed.mistakes[one];
+    changed.mistakes["false-positive cases/page-1 9.9 new"] = 1;
+    const later = stateAfter(next, start, given, entry.campaign(changed, next));
+    expect(later.limits!.unexplained).toEqual(["false-positive cases/page-1 9.9 new"]);
+    expect(Object.keys(later.limits!.explained).sort()).toEqual([...others].sort());
+    const dispensed = hashes({ pack: other });
+    expect(stateAfter(dispensed, start, given, entry.dispense(dispensed)).limits!.unexplained).toEqual([]);
+
+    const wrong = (limits: unknown) => stateAfter(hashes(), start, entry.limits(limits as Limit[])).issues;
+    expect(wrong([{ ids: ["all of them"], reason: "x" }])).toEqual([expect.stringContaining("no pass of the campaign made all of them")]);
+    expect(wrong([{ ids: [one], reason: " " }])).toEqual([expect.stringContaining("a reason")]);
+    expect(wrong([{ reason: "Everything." }])).toEqual([expect.stringContaining("one by one")]);
+    expect(stateAfter(next, start, entry.limits([{ ids: [one], reason: "x" }], next)).issues).toEqual([expect.stringContaining("no campaign left")]);
+  });
+
   it("ships on a waiver of the missing campaign, for that state only, and qualifies nothing after it", () => {
     const waived = entry.waive(hashes());
     expect(stateAfter(hashes(), waived)).toMatchObject({ outcome: "required-missing", waived: true, ships: true, waiver: signed });
@@ -438,7 +537,7 @@ describe("the repository", () => {
     const root = tmp();
     for (const path of [
       ...["scripts", "dist", "skills", "hooks", ".opencode", ".claude-plugin", ".codex-plugin", "package.json", "qualification.json"],
-      ...["src/data", "src/types.ts", "src/orchestrate-templates.ts"],
+      ...["src", "pnpm-lock.yaml"],
       ...["rgaa-golden", "full-audit-app", "judgment-benchmark"].map((f) => `tests/fixtures/${f}`),
     ])
       cpSync(join(REPO, path), join(root, path), { recursive: true });
@@ -479,7 +578,7 @@ describe("the repository", () => {
 
   it("holds its offline part, and never fails a change because a campaign is missing", async () => {
     expect(offlineIssues()).toEqual([]);
-    expect(assess(readRecord(), groupHashes()).issues).toEqual([]);
+    expect(assess(readRecord(), await groupHashes()).issues).toEqual([]);
     const { root } = checkout();
     edit(join(root, "scripts/ultra11y.mjs"), (t) => `${t}\n`);
     expect(await call(root, ["--advisory"], { GITHUB_ACTIONS: "true" })).toMatchObject({
@@ -488,22 +587,26 @@ describe("the repository", () => {
     });
   });
 
-  it("sees a change of each group, and none in the version a release writes", () => {
+  it("sees a change of each group, and none in the version a release writes", async () => {
     const { root } = checkout();
-    const before = groupHashes(root);
-    expect(before).toEqual(groupHashes(REPO, { configuration: null }));
-    const moved = () => GROUPS.filter((g) => groupHashes(root)[g] !== before[g]);
+    const before = await groupHashes(root);
+    expect(before).toEqual(await groupHashes(REPO, { configuration: null }));
+    const moved = async () => {
+      const now = await groupHashes(root);
+      return GROUPS.filter((g) => now[g] !== before[g]);
+    };
 
     execFileSync(process.execPath, ["scripts/sync-version.mjs", "99.1.0"], { cwd: root });
     edit(join(root, "scripts/ultra11y.mjs"), (t) => t.replace(/\nvar VERSION = "[^"]+"/, '\nvar VERSION = "99.1.0"'));
     expect(readFileSync(join(root, "skills/ultra11y/SKILL.md"), "utf8")).toContain("version: 99.1.0");
-    expect(moved()).toEqual([]);
+    expect(await moved()).toEqual([]);
 
     const files: Record<Group, string> = {
       engine: "scripts/ultra11y.mjs",
       pack: "src/data/standards/rgaa.json",
       skill: "skills/ultra11y/references/judgment.md",
       harness: "scripts/judgment-run.mjs",
+      collectors: "src/probes.ts",
       model: "qualification.json",
       corpus: "tests/fixtures/rgaa-golden/cases/page-1.html",
       truth: "tests/fixtures/rgaa-golden/truth/traps.json",
@@ -512,8 +615,9 @@ describe("the repository", () => {
       const file = join(root, files[g]);
       const kept = readFileSync(file, "utf8");
       if (g === "model") editJson<QualificationRecord>(file, (r) => void (r.configuration = { harness: "h", model: "another" }));
+      else if (g === "collectors") writeFileSync(file, kept.replace("PROBES_VERSION = 2", "PROBES_VERSION = 3"));
       else writeFileSync(file, `${kept}\n`);
-      expect(moved(), g).toEqual([g]);
+      expect(await moved(), g).toEqual([g]);
       writeFileSync(file, kept);
     }
   });
@@ -592,6 +696,110 @@ describe("the repository", () => {
     }
   });
 
+  it("finds the collectors by their imports, whatever the file, and nothing that only reads what they record", async () => {
+    const { root } = checkout();
+    const { files, code } = await collectorsOf(root);
+    for (const f of ["probes", "journey-run", "scan-local", "snapshot", "collector", "behaviour", "media", "axe-engine"])
+      expect(files).toContain(`src/${f}.ts`);
+    for (const f of ["report", "adjudicate", "audit", "cli", "verdict-support"]) expect(files).not.toContain(`src/${f}.ts`);
+    // A comment changes nothing; a new module is seen as soon as a collector uses it.
+    writeFileSync(join(root, "src/new-probe.ts"), "export const WATCHED = 'this';\n");
+    edit(join(root, "src/collector.ts"), (t) => `// Another comment.\n${t}`);
+    expect((await collectorsOf(root)).code).toBe(code);
+    edit(join(root, "src/held-writes.ts"), (t) =>
+      `import { WATCHED } from "./new-probe.js";\n${t}`.replace(/(export async function gateWrites\(.*\{\n)/, "$1  console.log(WATCHED);\n"),
+    );
+    expect((await collectorsOf(root)).files).toContain("src/new-probe.ts");
+  });
+
+  it("compares two recordings but for their clocks, and knows when a drift is over", () => {
+    const { root } = checkout();
+    const frozenAt = join(REPO, "tests/fixtures/rgaa-golden/rendered");
+    const live = join(root, "tests/fixtures/rgaa-golden/rendered");
+    const at = (file: string) => join(live, "b/.ultra11y/pages/accueil-00-start", file);
+    expect(captureDifferences(live, frozenAt)).toEqual([]);
+    editJson<{ capturedAt: string }>(at("meta.json"), (m) => void (m.capturedAt = "2027-01-01T00:00:00Z"));
+    editJson<{ windowMs: number }>(at("scripts.json"), (m) => void (m.windowMs = 1));
+    editJson<{ reflowZoom: { detail: string; msg: { params: { px: number } } }[] }>(at("probes.json"), (p) => {
+      const [hit] = p.reflowZoom;
+      hit!.msg.params.px = 12;
+      hit!.detail = hit!.detail.replace("by 90px", "by 12px");
+    });
+    expect(captureDifferences(live, frozenAt)).toEqual([]);
+    editJson<{ tabStops: unknown[] }>(at("probes.json"), (p) => void p.tabStops.pop());
+    rmSync(at("sr.json"));
+    expect(captureDifferences(live, frozenAt)).toEqual(["b/accueil-00-start probes.json tabStops", "b/accueil-00-start sr.json"]);
+    expect(captureDifferences(live, frozenAt, { files: ["dom.html"] })).toEqual([]);
+
+    for (const { since, why, what } of DRIFT) {
+      expect(Date.parse(since), why).not.toBeNaN();
+      expect(why).toMatch(/#\d+/);
+      expect(what.length).toBeGreaterThan(0);
+    }
+    // Only while there is a drift to speak of: a recording empties the list.
+    for (const name of DRIFT.slice(0, 1).flatMap((d) => d.what.slice(0, 1))) {
+      const [capture] = name.split(" ") as [string];
+      const meta = join(live, capture.replace(/([^/]+)$/, ".ultra11y/pages/$1"), "meta.json");
+      editJson<{ capturedAt: string }>(meta, (m) => void (m.capturedAt = "2027-01-01T00:00:00Z"));
+      expect(offlineIssues(root)).toContain(`${capture}: recorded again, so it no longer drifts: empty its entry of DRIFT in scripts/qualify.mjs`);
+    }
+  });
+
+  it("replays the reference before it lets a change of the collectors go", async () => {
+    const { root } = checkout();
+    const start = { ...entry.campaign(await campaign(), await groupHashes(root)), trace: await traceOf() };
+    editJson<QualificationRecord>(join(root, "qualification.json"), (r) => void r.entries.push(start));
+    edit(join(root, "src/probes.ts"), (t) => t.replace("PROBES_VERSION = 2", "PROBES_VERSION = 3"));
+    const same: Replay = { browser: "chromium 1", captures: 31, differences: [] };
+    const replay = vi.fn(async () => same);
+    const args = ["--no-campaign", "--by", "A. Person", "--reason", "A test."];
+    expect(await main(args, { root, env: {}, log: () => {}, error: () => {}, replay })).toBe(0);
+    expect(replay).toHaveBeenCalledOnce();
+    expect(readRecord(root).entries.at(-1)).toMatchObject({ kind: "no-campaign", replay: same });
+  }, 240_000);
+
+  it("names an expected verdict that moved on an existing case, golden pages included, until a revision gives it its line", () => {
+    const { root, commit } = checkout();
+    const reference = join(root, "tests/fixtures/rgaa-golden");
+    type Case = { id: string; status: string; subject?: unknown; forbids?: unknown[] };
+    const moved = () => offlineIssues(root).filter((i) => i.includes("and no revision has a line"));
+    expect(moved()).toEqual([]);
+    editJson<{ cases: Case[] }>(join(reference, "truth/b.json"), (t) => void (t.cases.find((c) => c.id === "logo-link")!.status = "C"));
+    editJson<{ criteria: Record<string, { verdict: string }> }>(join(reference, "non-conforme.expected.json"), (t) => void (t.criteria["1.1"]!.verdict = "C"));
+    editJson<{ traps: Case[] }>(join(reference, "truth/traps.json"), (t) => {
+      t.traps.find((c) => c.id === "6.2-link-with-silent-image")!.forbids!.pop();
+      // What is added takes nothing back, and prose states nothing.
+      Object.assign(t.traps.find((c) => c.id === "6.2-link-with-image-and-text")!, { reason: "Said better.", subject: { selector: "#logo", count: 1 } });
+    });
+    const named = [
+      "truth/traps.json: 6.2-link-with-silent-image no longer states the same forbidden outcome, and no revision has a line « 6.2-link-with-silent-image: <why> »",
+      "truth/b.json: b/logo-link no longer states the same verdict, and no revision has a line « b/logo-link: <why> »",
+      "non-conforme.expected.json: non-conforme/1.1 no longer states the same verdict, and no revision has a line « non-conforme/1.1: <why> »",
+    ].map((i) => `tests/fixtures/rgaa-golden/${i}`);
+    expect(moved()).toEqual(named);
+    commit();
+    expect(moved()).toEqual(named); // the commit before still tells
+    const seal = (change: string) => editJson<{ revisions: { change: string }[] }>(join(reference, "reference.json"), (m) => void m.revisions.push({ change }));
+    seal("The verdicts of b/logo-link and of a golden page were read again.");
+    expect(moved()).toEqual(named); // a mention is no line of its own
+    seal("Read again.\n- b/logo-link: the link has a name.\n- non-conforme/1.1: it is decorative.\n- 6.2-link-with-silent-image: 6.1 may be charged.");
+    expect(moved()).toEqual([]);
+  });
+
+  it("tells a change of the truth that comes with one of the engine, and blocks nothing for it", async () => {
+    const { root, commit } = checkout();
+    const blank = (file: string) => edit(join(root, file), (t) => `${t}\n`);
+    const warned = async () => (await call(root, ["--advisory"], { GITHUB_ACTIONS: "true" })).text.split("\n").filter((l) => l.startsWith("::warning::"));
+    blank("src/cli.ts");
+    commit();
+    expect(await warned()).toEqual([]);
+    blank("src/cli.ts");
+    blank("tests/fixtures/rgaa-golden/truth/a.json");
+    commit();
+    expect(await warned()).toEqual([expect.stringMatching(/moves the truth \(truth\/a\.json\) and the engine \(src\/cli\.ts\) together/)]);
+    expect(offlineIssues(root).join("\n")).not.toContain("together");
+  });
+
   it("is checked for the very commit to release, and a waiver needs a name and a reason", async () => {
     const { root, commit } = checkout();
     const head = commitOf(root);
@@ -650,11 +858,44 @@ describe("the repository", () => {
 const commitOf = (root: string) => execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 
 describe("the rules", () => {
+  it("refuse a credential left in a recorded command, whoever redacted it", () => {
+    for (const left of [
+      '-H "Authorization:<secret> EXAMPLE_ONLY_12345"',
+      '-H "Cookie: <secret> sid=EXAMPLE_ONLY_12345"',
+      "-H Cookie: <secret> sid=EXAMPLE_ONLY_12345",
+      "-H 'Authorization:Bearer EXAMPLE_ONLY_12345'",
+      '--config {"Authorization":"<secret> EXAMPLE_ONLY_12345"}',
+      "--api-key EXAMPLE_ONLY_12345",
+      "--base-url https://user:EXAMPLE_ONLY_12345@host.example/v1",
+    ])
+      expect(residualCredentials(`judge ${left} --model m`), left).toHaveLength(1);
+    for (const clean of [
+      '-H "Authorization: Bearer <secret>" --max-tokens 4096',
+      '-H "Cookie: <secret> <secret>" --session --model auth',
+      '--config {"API_KEY":"<secret>","max_tokens":4096} --no-session-persistence run',
+      "--api-key <secret> run --base-url https://auth.example.org/v1?version=2",
+    ])
+      expect(residualCredentials(`judge ${clean}`), clean).toEqual([]);
+  });
+
   it("are written down as they are applied, and no waiver covers an unjustified conformity or a regression", () => {
     expect(Object.entries(THRESHOLDS).flatMap(([id, t]) => (t.waivable ? [] : [id]))).toEqual(["unjustified-c", "regression", "judge-regression"]);
     const guide = readFileSync(join(REPO, "CONTRIBUTING.md"), "utf8").replace(/\s+/g, " ");
     for (const { text } of Object.values(THRESHOLDS)) expect(guide.toLowerCase()).toContain(text.toLowerCase());
-    for (const option of ["--campaign", "--reference", "--raw", "--no-campaign", "--waive", "--by", "--reason", "--advisory"]) expect(guide).toContain(option);
+    for (const option of [
+      "--limits",
+      "reportedAs",
+      "--provider",
+      "--campaign",
+      "--reference",
+      "--raw",
+      "--no-campaign",
+      "--waive",
+      "--by",
+      "--reason",
+      "--advisory",
+    ])
+      expect(guide).toContain(option);
   });
 
   it("are not published, and no script of the package starts a campaign", () => {

@@ -30,7 +30,9 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { loadReference, serveReference } from "../scripts/reference-corpus.mjs";
+import { captureDifferences, DRIFT, FONT_BOUND } from "../scripts/qualify.mjs";
+import { record } from "../scripts/record-rgaa-golden.mjs";
+import { loadReference } from "../scripts/reference-corpus.mjs";
 import type { SecondReadingFile } from "../src/second-reading.js";
 import { unwrapAudit } from "../src/standards/document.js";
 import type { AuditResult } from "../src/types.js";
@@ -850,32 +852,40 @@ describe("the full RGAA audit, end to end on a fixture application (references/f
   });
 });
 
+// The same code records the reference, replays it here, and proves a change of the collectors harmless
+// (`qualify.mjs --no-campaign`). Here it is the mini-site, its DOM and those of its probes that do not depend
+// on the fonts of the machine: the rest is compared where the reference was recorded.
 describe("the frozen reference, replayed (tests/fixtures/rgaa-golden/site)", () => {
   const { dir, manifest } = loadReference();
+  const frozen = join(dir, "rendered");
+  let live = "";
+  beforeAll(async () => {
+    if (!browserAvailable) return;
+    live = mkdtempSync(join(tmpdir(), "u11y-reference-replay-"));
+    await record(live, ["site"]);
+  }, 2 * STEP_TIMEOUT_MS);
+
   for (const variant of manifest.variants) {
-    it(
-      `variant ${variant}: the journeys reach every recorded state, and find the DOM its captures froze`,
-      async () => {
-        if (!browserAvailable) return;
-        const root = mkdtempSync(join(tmpdir(), "u11y-reference-replay-"));
-        cpSync(join(dir, "site", ".ultra11y"), join(root, ".ultra11y"), { recursive: true });
-        const site = await serveReference();
-        try {
-          await step(["journey", "run", "--all", "--root", root, "--base-url", `${site.origin}/${variant}/`]);
-        } finally {
-          await site.close();
-        }
-        const runs = JSON.parse(readFileSync(join(root, ".ultra11y", "journey-runs.json"), "utf8")) as { journeys: { name: string; status: string }[] };
-        expect(runs.journeys.map((j) => j.status)).toEqual(runs.journeys.map(() => "done"));
-        for (const [state, { capture }] of Object.entries(manifest.states)) {
-          const live = readFileSync(join(root, ".ultra11y", "pages", capture, "dom.html"), "utf8").replaceAll(site.origin, manifest.environment.origin);
-          const frozen = readFileSync(join(dir, "rendered", variant, ".ultra11y", "pages", capture, "dom.html"), "utf8");
-          // The empty attribute is not the page's: the probes of the previous state left it on the root
-          // when the reference was recorded, and give the root back as it was now.
-          expect(live, state).toBe(frozen.replace('<html lang="fr" style="">', '<html lang="fr">'));
-        }
-      },
-      STEP_TIMEOUT_MS + 5_000,
-    );
+    it(`variant ${variant}: the journeys reach every recorded state, and find the DOM its captures froze`, () => {
+      if (!browserAvailable) return;
+      const runs = JSON.parse(readFileSync(join(live, variant, ".ultra11y", "journey-runs.json"), "utf8")) as { journeys: { name: string; status: string }[] };
+      expect(runs.journeys.map((j) => j.status)).toEqual(runs.journeys.map(() => "done"));
+      for (const [state, { capture }] of Object.entries(manifest.states)) {
+        const [now, then] = [live, frozen].map((root) => readFileSync(join(root, variant, ".ultra11y", "pages", capture, "dom.html"), "utf8"));
+        // The empty attribute is not the page's: the probes of the previous state left it on the root
+        // when the reference was recorded, and give the root back as it was now.
+        expect(now, state).toBe(then!.replace('<html lang="fr" style="">', '<html lang="fr">'));
+      }
+    });
+
+    it(`variant ${variant}: the probes measure what its captures hold, but for the drift that is written down`, () => {
+      if (!browserAvailable) return;
+      const of = (names: string[]) =>
+        names.filter((n) => n.startsWith(`${variant}/`) && n.includes(" probes.json") && !FONT_BOUND.some((f) => n.endsWith(` ${f}`))).sort();
+      // One more: a collector changed what it records. Write it in DRIFT (scripts/qualify.mjs), with its
+      // ticket; the reference is recorded again in a pull request of its own, which empties the entry.
+      // One less: the entry no longer happens, and has to go.
+      expect(of(captureDifferences(live, frozen, { files: ["probes.json"] }))).toEqual(of(DRIFT.flatMap((d) => d.what)));
+    });
   }
 });
