@@ -133,5 +133,34 @@ manuelle ; chaque release depuis se fait sans token. Si l’échange échoue,
 `@semantic-release/npm` se rabat sur l’exigence d’un token — il ne publie jamais sans
 authentification.
 
+### Qualifier une version d’ultra11y
+
+Cela ne concerne que les modifications d’ultra11y lui-même. **Un audit n’est jamais répété** : il
+s’exécute une fois, puis son premier jet est jugé une fois. Les passages multiples sont réservés à la
+qualification.
+
+Avant de publier, le workflow de release demande à `scripts/qualify.mjs` si ce commit précis est
+qualifié, et s’arrête sinon. Quand vous modifiez le moteur, le paquet RGAA, les prompts, cette skill,
+le harness ou le modèle pris en charge, suivez ce cycle ; `CONTRIBUTING.md` du dépôt donne les
+commandes et les seuils :
+
+1. reproduire l’erreur ;
+2. ajouter le cas, sa capture, le verdict attendu et son contre-exemple au catalogue de pièges ;
+3. voir le test échouer ;
+4. corriger, sans faire disparaître le constat ni le rouvrir ;
+5. lancer les tests déterministes ;
+6. analyser l’impact : la modification atteint-elle le jugement, ou les preuves et consignes qu’il
+   reçoit ?
+7. si oui, proposer une campagne réelle et son périmètre, avec son coût estimé. **Elle est payante :
+   ne la lancez jamais sans l’accord explicite de la personne**, et jamais en CI. Si non, consigner
+   la justification, que le script vérifie ;
+8. comparer à la référence, passage par passage, premier jet et seconde lecture séparés ;
+9. laisser la release contrôler son propre commit.
+
+Une conformité injustifiée ou une régression confirmée bloque la version, et aucune dérogation ne la
+couvre. Les autres dérogations portent le nom d’une personne et sa raison : **ne les écrivez jamais à sa
+place**. Une campagne compare des sorties à une grille que le modèle n’a pas vue ; elle ne classe ni
+modèle ni fournisseur.
+
 Chaque release est la version que le bot épingle : `ultra11y.pin` dans le répertoire du bot la
 contient avec l’empreinte de son fichier d’entrée.

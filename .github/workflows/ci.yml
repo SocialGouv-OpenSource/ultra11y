@@ -31,6 +31,8 @@ jobs:
     # suite on both runtimes doubled CI time without exercising a second product path.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the commit before: qualify.mjs compares the record and the traps with it
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
@@ -50,6 +52,14 @@ jobs:
 
       - name: Build is reproducible (committed bundles up to date)
         run: pnpm run check:build # tsup && copy-bundle && git diff --exit-code over both bundles
+
+      # The offline part of the qualification (#277): the sealed reference, the record, and no
+      # trap or past result taken out. No key, no model. It says what the next release will need,
+      # and fails no change for lack of a campaign: the Release workflow is what blocks. The
+      # engine, the traps, the collection, the coverage and the frozen answers are in the suite
+      # below (rgaa-golden, trap-catalogue, collection, judgment-benchmark, qualification).
+      - name: Qualification, the offline part
+        run: node scripts/qualify.mjs --advisory
 
       - name: Test (with coverage)
         run: pnpm run test:coverage

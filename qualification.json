@@ -1,0 +1,11 @@
+{
+  "about": "What qualified each release of ultra11y: written by scripts/qualify.mjs, explained in CONTRIBUTING.md (« Qualifying a release »). Entries are added, never edited nor removed. The raw outputs of a campaign stay out of the repository; its entry says where they are kept.",
+  "configuration": null,
+  "entries": [
+    {
+      "date": "2026-12-16",
+      "kind": "statement",
+      "reason": "Not qualified. No real campaign has run on this repository yet, and the supported configuration (harness and model) is not declared: nothing is known of the judgement but what the frozen answers and the deterministic tests show. The next release is blocked until a campaign passes or a named person records a waiver."
+    }
+  ]
+}
