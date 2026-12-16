@@ -24769,8 +24769,8 @@ function announce(tree) {
         text: line(n),
         ...n.i !== void 0 && n.tag ? { i: n.i, tag: n.tag } : {}
       });
-    const named3 = inNamed || NAME_FROM_CONTENT.has(role) && name !== "" || SR_FIELD_ROLES.has(role);
-    for (const c of n.children ?? []) visit(c, named3);
+    const named4 = inNamed || NAME_FROM_CONTENT.has(role) && name !== "" || SR_FIELD_ROLES.has(role);
+    for (const c of n.children ?? []) visit(c, named4);
   };
   if (tree) visit(tree, false);
   return { v: 1, entries, ...truncated ? { truncated } : {} };
@@ -29348,8 +29348,8 @@ function headersOf(table3) {
   return out;
 }
 function headerCells(cell3, doc) {
-  const named3 = (attr(cell3, "headers") ?? "").split(/\s+/).filter(Boolean);
-  if (named3.length) return named3.map((id) => doc.byId.get(id)).filter((e) => !!e);
+  const named4 = (attr(cell3, "headers") ?? "").split(/\s+/).filter(Boolean);
+  if (named4.length) return named4.map((id) => doc.byId.get(id)).filter((e) => !!e);
   const row3 = cell3.parent;
   const table3 = ancestors(cell3).find((a2) => a2.tag === "table");
   if (row3?.tag !== "tr" || !table3) return [];
@@ -30199,10 +30199,10 @@ function measureComponent(sheet, el) {
   if (VISUALLY_HIDDEN_CLASS2.test(attr(el, "class") ?? "") || !hasBox(sheet, el)) return void 0;
   const base = blank(sheet, el, "component", NON_TEXT_MIN);
   const button = !native || el.tag === "button" || el.tag === "input" && BUTTON_TYPES.has(type);
-  const named3 = button && showsText(sheet.doc, el);
-  if (!native && named3) return void 0;
+  const named4 = button && showsText(sheet.doc, el);
+  if (!native && named4) return void 0;
   if (inactive(el)) return { ...base, outcome: "exempt", exception: "inactive" };
-  if (named3) return { ...base, outcome: "exempt", exception: "text-identified" };
+  if (named4) return { ...base, outcome: "exempt", exception: "text-identified" };
   const unmeasured = (unresolved) => ({ ...base, outcome: "unmeasured", unresolved });
   const bare = (parseColor(css.backgroundColor ?? "")?.a ?? 0) === 0 && SIDES2.every((s2) => !isDrawn(css[`border${s2}Style`]) || !(Number.parseFloat(css[`border${s2}Width`] ?? "0") > 0));
   if (el.tag === "input" && BROWSER_DRAWN.has(type) && css.appearance !== "none" && bare) {
@@ -38500,12 +38500,12 @@ function colourGroups(doc, marked) {
     for (const p2 of group) done.add(p2);
     const colours = new Set(group.map((e) => ["backgroundColor", "color", "borderTopColor"].map((k) => cssOf3(doc, e)?.[k]).join(" / ")));
     const beside = levels > 0 ? group.map((e) => drawnText(doc, ancestors(e)[levels - 1])) : el.parent ? [drawnText(doc, el.parent)] : [];
-    const named3 = beside.some(Boolean);
-    const legend = named3 && chartNear(doc, el, levels);
+    const named4 = beside.some(Boolean);
+    const legend = named4 && chartNear(doc, el, levels);
     out.push({
       el,
-      key: `${el.tag}|${attr(el, "class")?.split(/\s+/)[0] ?? ""}|${colours.size}|${named3}|${legend}`,
-      note: `MEASURED: ${group.length} <${el.tag}> of the same size, border and drawing, set apart by their COLOUR ONLY (${colours.size} colours)${unrecorded(doc, el)}; visible text beside them: ${named3 ? beside.slice(0, 4).map(quoted).join(", ") : "none"}.${legend ? " A chart stands beside them: if this is its legend, the names say what each colour means, NOT which series is which in the chart \u2014 look there for a label, a pattern or a shape." : ""} No state attribute and no state class says these colours mean something: if they are decoration, 3.1 is not concerned; if they do, is it written or drawn another way? A contrast ratio (3.2, 3.3) settles nothing here.`
+      key: `${el.tag}|${attr(el, "class")?.split(/\s+/)[0] ?? ""}|${colours.size}|${named4}|${legend}`,
+      note: `MEASURED: ${group.length} <${el.tag}> of the same size, border and drawing, set apart by their COLOUR ONLY (${colours.size} colours)${unrecorded(doc, el)}; visible text beside them: ${named4 ? beside.slice(0, 4).map(quoted).join(", ") : "none"}.${legend ? " A chart stands beside them: if this is its legend, the names say what each colour means, NOT which series is which in the chart \u2014 look there for a label, a pattern or a shape." : ""} No state attribute and no state class says these colours mean something: if they are decoration, 3.1 is not concerned; if they do, is it written or drawn another way? A contrast ratio (3.2, 3.3) settles nothing here.`
     });
   }
   return out;
@@ -39335,8 +39335,8 @@ function searchZoneOf(field) {
   const up = ancestors(field).filter((a2) => a2.tag !== "body" && a2.tag !== "html");
   const form = up.find((a2) => a2.tag === "form");
   const most = (form ? controlsIn(form) : 1) + 2;
-  const named3 = up.filter((a2) => SEARCH.test(`${attr(a2, "id") ?? ""} ${attr(a2, "class") ?? ""}`) && controlsIn(a2) <= most);
-  return named3.at(-1) ?? form ?? field.parent ?? field;
+  const named4 = up.filter((a2) => SEARCH.test(`${attr(a2, "id") ?? ""} ${attr(a2, "class") ?? ""}`) && controlsIn(a2) <= most);
+  return named4.at(-1) ?? form ?? field.parent ?? field;
 }
 var isButton2 = (e) => e.tag === "button" || e.tag === "summary" || attr(e, "role") === "button" || e.tag === "input" && ["button", "submit", "image", "reset"].includes((attr(e, "type") ?? "").toLowerCase());
 var isStop = (e) => isButton2(e) || e.tag === "a" && hasAttr(e, "href") || CONTROLS2.has(e.tag) && e.tag !== "a" && attr(e, "type") !== "hidden";
@@ -40015,6 +40015,156 @@ function describeMessage(m3) {
   return parts.join("; ");
 }
 
+// src/form-errors.ts
+var SCENARIOS = ["empty", "format", "server"];
+var isServiceFailure = (o) => o.sent === "held" || !!o.unanswered || (o.status ?? 0) >= 500;
+var errorsOf = (f2) => {
+  const said2 = f2.said ?? [];
+  return f2.invalid || f2.breaks || f2.marked || f2.empty && f2.required ? said2 : said2.filter((t3) => messageKind(t3) === "error");
+};
+var isRefused = (f2) => !!f2.invalid || !!f2.native || !!f2.marked || errorsOf(f2).length > 0;
+var told = (o) => (o.errors ?? []).filter((e) => !["result", "progress"].includes(messageKind(e) ?? ""));
+var named2 = (o, f2) => told(o).filter((e) => e.names?.includes(f2.selector)).map((e) => e.text);
+var inTrouble = (o, f2) => f2.kept ? false : isServiceFailure(o) ? !!(f2.invalid || f2.native || f2.marked) : isRefused(f2) || named2(o, f2).length > 0;
+var leftEmpty = (o, f2) => !o.typed && !!f2.empty && !!f2.required;
+var refusedWhole = (o) => !o.typed && !isServiceFailure(o) && unnamed(o).some((text2) => messageKind({ text: text2 }) === "error");
+var refused = (o, f2) => inTrouble(o, f2) || refusedWhole(o) && (leftEmpty(o, f2) || !f2.empty && !!f2.breaks);
+function provoked(o) {
+  const bad = o.fields.filter((f2) => refused(o, f2));
+  const out = [];
+  if (bad.some((f2) => f2.empty)) out.push("empty");
+  if (bad.some((f2) => !f2.empty) || !bad.length && refusedWhole(o)) out.push("format");
+  if (o.sent !== "held" && (o.status ?? 0) >= 400) out.push("server");
+  return out;
+}
+function errorEvents(o) {
+  const on3 = provoked(o);
+  const shown3 = [...on3.filter((s2) => s2 !== "server"), ...on3.includes("server") && o.errors?.length ? ["server"] : []];
+  const help = on3.includes("format") || on3.includes("empty") && !o.fields.some((f2) => f2.format);
+  return [...shown3, ...help ? ["help"] : []].map((s2) => `error:${s2}`);
+}
+var TYPED = /^(?:email|url|number|date|month|week|time|datetime-local)$/i;
+var LIMITS = ["pattern", "minlength", "min", "max"];
+var MANDATORY = /\*|obligatoire|\brequis|\brequired\b|mandatory/i;
+var isSearch = (form) => attr(form, "role") === "search" || [form, ...ancestors(form), ...descendants(form)].some((e) => e.tag === "search" || attr(e, "type") === "search");
+var formsToFail = (elements) => elements.filter((e) => e.tag === "form" || attr(e, "role") === "form").filter((form) => {
+  if (isSearch(form)) return false;
+  const inner = descendants(form);
+  const fields = inner.filter((e) => /^(?:input|select|textarea)$/.test(e.tag) && !/^(?:hidden|submit|button|reset|image)$/i.test(attr(e, "type") ?? ""));
+  return fields.some(
+    (e) => attr(e, "required") !== void 0 || attr(e, "aria-required") === "true" || TYPED.test(attr(e, "type") ?? "") || LIMITS.some((a2) => attr(e, a2) !== void 0)
+  ) || inner.some((e) => /^(?:label|legend|p)$/.test(e.tag) && fields.length > 0 && MANDATORY.test(textContent(e)));
+});
+var unique = (xs) => [...new Set(xs)];
+function scenariosOf(observed) {
+  return unique(observed.map((o) => o.selector)).map((selector) => {
+    const own = observed.filter((o) => o.selector === selector);
+    const all2 = own.flatMap((o) => o.fields);
+    const bad = own.flatMap((o) => o.fields.filter((f2) => refused(o, f2)));
+    const names = (fs) => unique(fs.map((f2) => f2.name));
+    const empty2 = names([...bad.filter((f2) => f2.empty), ...own.flatMap((o) => o.fields.filter((f2) => leftEmpty(o, f2)))]);
+    const format = names(bad.filter((f2) => !f2.empty));
+    const wrong = own.some((o) => provoked(o).includes("format"));
+    const server = own.some((o) => provoked(o).includes("server"));
+    const lacks = (scenario, fs) => names(fs).filter((n) => !scenario.includes(n));
+    const left = {
+      empty: lacks(
+        empty2,
+        all2.filter((f2) => f2.required)
+      ),
+      format: lacks(
+        format,
+        all2.filter((f2) => f2.format)
+      )
+    };
+    return {
+      selector,
+      run: { ...empty2.length ? { empty: empty2 } : {}, ...wrong ? { format } : {}, ...server ? { server: [] } : {} },
+      left: { ...left.empty.length ? { empty: left.empty } : {}, ...left.format.length ? { format: left.format } : {}, ...server ? {} : { server: [] } },
+      ...own.some((o) => o.sent === "held") ? { held: true } : {}
+    };
+  });
+}
+var WORDS = {
+  en: {
+    empty: "mandatory field left empty",
+    format: "wrong format",
+    server: "error answered by the server",
+    run: "run",
+    left: "NOT run",
+    none: "none",
+    held: "a request was held back (the journey does not authorise it): what the server would answer is unknown"
+  },
+  fr: {
+    empty: "champ obligatoire laiss\xE9 vide",
+    format: "format invalide",
+    server: "erreur renvoy\xE9e par le serveur",
+    run: "jou\xE9s",
+    left: "NON jou\xE9s",
+    none: "aucun",
+    held: "une requ\xEAte a \xE9t\xE9 retenue (le parcours ne l'autorise pas) : la r\xE9ponse du serveur est inconnue"
+  }
+};
+function describeScenarios(s2, lang) {
+  const w2 = WORDS[lang];
+  const list2 = (of) => SCENARIOS.filter((k) => of[k]).map((k) => w2[k] + (of[k].length ? ` (${of[k].join(", ")})` : "")).join(", ") || w2.none;
+  const colon = lang === "fr" ? " :" : ":";
+  return `${w2.run}${colon} ${list2(s2.run)} ; ${w2.left}${colon} ${list2(s2.left)}${s2.held ? ` ; ${w2.held}` : ""}`;
+}
+var TIES = {
+  label: "in its <label>",
+  legend: "in the <legend> of its group",
+  labelledby: "in the passage aria-labelledby names",
+  description: "in the passage aria-describedby names",
+  errormessage: "tied by aria-errormessage alone, which 11.10 does not name",
+  beside: "beside it, tied to NOTHING"
+};
+var quoted2 = (t3) => `"${t3.text}" (${TIES[t3.in]}${t3.hidden ? ", HIDDEN" : ""})`;
+var TELLS_FORMAT = /format|au moins|au plus|entre \d|caractères|chiffres|lettres|majuscule|\bj{1,2}\/m{1,2}|adresse (?:e-?mail|électronique|de courriel)|e-?mail address|at least|at most|between \d|characters|digits|letters|\bd{1,2}\/m{1,2}|\bm{1,2}\/d{1,2}|yyyy|aaaa|nombre|number|date|url/i;
+var GIVES_EXAMPLE = /exemple|\bex\. ?:?|par ex|\be\.g\.|example|such as|\S+@\S+\.\S+|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|https?:\/\/\S/i;
+var tellsFormat = (text2) => TELLS_FORMAT.test(text2);
+var givesExample = (text2) => GIVES_EXAMPLE.test(text2);
+var kindOf = (f2) => `${f2.name} (${f2.format ?? f2.kind})`;
+var asked = (f2) => f2.required === "attribute" ? "required by attribute" : f2.required === "text" ? "mandatory by its words only, no required attribute" : "not said mandatory";
+function describeField(o, f2) {
+  const errors = errorsOf(f2);
+  const by = named2(o, f2);
+  const after = [
+    ...f2.invalid ? ['aria-invalid="true"'] : ['no aria-invalid="true"'],
+    ...errors.map((t3) => `error ${quoted2(t3)}`),
+    ...by.map((t3) => `error "${t3}" (elsewhere in the form, NAMES the field)`),
+    ...f2.native ? [`the browser's own message "${f2.native}"`] : [],
+    ...f2.marked && !errors.length && !by.length && !f2.native ? [`only its LOOK changed: ${f2.marked}`] : [],
+    ...!errors.length && !by.length && !f2.native ? ["NO error text for this field"] : [],
+    ...f2.focused ? ["it has the focus"] : []
+  ];
+  return [
+    `field ${kindOf(f2)}, ${f2.empty ? "LEFT EMPTY (11.10.3, .4)" : "VALUE REFUSED (11.10.6, .7)"}`,
+    `BEFORE (11.10.1, .2, .5): ${[asked(f2), ...(f2.told ?? []).map((t3) => `told ${quoted2(t3)}`)].join(", ")}`,
+    `AFTER: ${after.join(", ")}`
+  ].join("; ");
+}
+function describeHelp(o, f2) {
+  const texts2 = unique([...errorsOf(f2).map((t3) => t3.text), ...named2(o, f2), ...f2.native ? [f2.native] : []]);
+  const yes = (v2) => v2 ? "yes" : "no";
+  return [
+    `error on ${kindOf(f2)}, ${f2.empty ? "left empty" : "value refused"}`,
+    texts2.length ? texts2.map((t3) => `"${t3}"`).join(" + ") + (f2.native ? " (the browser's own message counts: technical note)" : "") : "NO error text, so no suggestion",
+    ...texts2.length ? [`seems to suggest a type or format (11.11.1)? ${yes(texts2.some(tellsFormat))}`, `to give an example (11.11.2)? ${yes(texts2.some(givesExample))}`] : [],
+    ...f2.told?.length ? [`told before: ${f2.told.map((t3) => `"${t3.text}"`).join(", ")}`] : []
+  ].join("; ");
+}
+var troubled = (o) => o.fields.filter((f2) => refused(o, f2) || leftEmpty(o, f2));
+var refusedFields = (o) => [
+  ...o.fields.filter((f2) => refused(o, f2)).map((f2) => {
+    const text2 = errorsOf(f2)[0]?.text ?? named2(o, f2)[0] ?? f2.native;
+    return text2 ? `${f2.name} (\xAB ${text2} \xBB)` : `${f2.name} (\u2014)`;
+  }),
+  ...refusedWhole(o) ? unnamed(o).map((text2) => `\xAB ${text2} \xBB`) : []
+];
+var unnamed = (o) => told(o).filter((e) => !e.names?.length).map((e) => e.text);
+var formsOf = (contexts) => (contexts ?? []).flatMap((o) => o.form ?? []);
+
 // src/adjudicate-subjects.ts
 var VOLATILE = [
   [/\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/g, "<date>"],
@@ -40634,7 +40784,7 @@ function replayedDialogs(docs) {
     }
   return [...runs3.values()].map(({ doc, seen }) => {
     const steps = [...seen].sort((a2, b) => a2.step - b.step);
-    const told = steps.map((o) => {
+    const told2 = steps.map((o) => {
       const by = `${o.step}. "${o.by}"${o.pointer ? " (with the POINTER: the keyboard never reached it)" : ""}`;
       if (o.event === "open") return `${by}: still open, focus on ${o.focus}`;
       if (o.event === "closed")
@@ -40645,7 +40795,7 @@ function replayedDialogs(docs) {
     const last = steps.at(-1);
     const kind = { native: "modal, showModal()", aria: 'modal, aria-modal="true"', no: "not declared modal" }[last.modal];
     const missing = steps.some((o) => o.event === "closed") ? "" : " | no captured step closes it: closing with the keyboard and the return of the focus are NOT measured";
-    const note = `page="${pageOfDoc(doc.file) ?? ""}" ${last.name} (${kind}), journey "${last.journey}" | ${told.join(" | ")}${missing} | no RGAA test asks for Escape: another close control the keyboard reaches is enough, and focus held in an open modal dialog is not a trap`;
+    const note = `page="${pageOfDoc(doc.file) ?? ""}" ${last.name} (${kind}), journey "${last.journey}" | ${told2.join(" | ")}${missing} | no RGAA test asks for Escape: another close control the keyboard reaches is enough, and focus held in an open modal dialog is not a trap`;
     const el = doc.elements.find((e) => isNamed(e, last.selector));
     const cls2 = `dialogrun|${last.journey}|${last.selector}|${steps.map((o) => `${o.event}${o.kept ?? ""}${o.tab?.left?.to ?? ""}`).join(",")}`;
     return el ? h(doc, el, note, cls2) : hAt(doc, 1, last.selector, note, cls2);
@@ -40662,10 +40812,10 @@ function replayedContexts(docs) {
     if (!seen.some((o) => o.action !== "focus" || changedSomething(o))) return [];
     const steps = [...seen].sort((a2, b) => a2.step - b.step);
     const last = steps.at(-1);
-    const told = steps.map((o) => `${o.step}. ${o.action === "activation" || o.action === "focus" ? o.action : `${o.action}, "${o.by}"`}: ${outcome(o)}`);
+    const told2 = steps.map((o) => `${o.step}. ${o.action === "activation" || o.action === "focus" ? o.action : `${o.action}, "${o.by}"`}: ${outcome(o)}`);
     const warning = steps.find((o) => o.warning)?.warning;
-    const asked = steps.every((o) => o.action === "activation") ? "" : warning ? ` | text near it: "${warning}"` : " | no text near it announces a change";
-    const note = `page="${pageOfDoc(doc.file) ?? ""}" ${last.name}, journey "${last.journey}" | ${told.join(" | ")}${asked}`;
+    const asked2 = steps.every((o) => o.action === "activation") ? "" : warning ? ` | text near it: "${warning}"` : " | no text near it announces a change";
+    const note = `page="${pageOfDoc(doc.file) ?? ""}" ${last.name}, journey "${last.journey}" | ${told2.join(" | ")}${asked2}`;
     const cls2 = `contextrun|${last.journey}|${last.selector}|${steps.map((o) => `${o.action}${imposedChange(o) ?? changedSomething(o)}`).join(",")}`;
     const el = doc.elements.find((e) => isNamed(e, last.selector));
     return [el ? h(doc, el, note, cls2) : hAt(doc, 1, last.selector, note, cls2)];
@@ -40682,6 +40832,35 @@ function replayedMessages(docs) {
       })
     )
   );
+}
+function replayedErrors(docs, describe, scenarios) {
+  const seen = docs.flatMap((d2) => (d2.signals?.probes?.contexts ?? []).flatMap((o) => o.form ? [{ d: d2, o, form: o.form }] : []));
+  const on3 = (d2, selector, note, cls2) => {
+    const el = d2.elements.find((e) => isNamed(e, selector));
+    return el ? h(d2, el, note, cls2) : hAt(d2, 1, selector, note, cls2);
+  };
+  const out = seen.flatMap(
+    ({ d: d2, o, form }) => troubled(form).map((f2) => {
+      const said2 = describe(form, f2);
+      return on3(d2, f2.selector, `page="${pageOfDoc(d2.file) ?? ""}" journey "${o.journey}", ${o.step}. "${o.by}" \u2192 ${said2}`, `formerror|${f2.selector}|${said2}`);
+    })
+  );
+  if (!scenarios) return out;
+  for (const s2 of scenariosOf(seen.map((x2) => x2.form))) {
+    const own = seen.filter((x2) => x2.form.selector === s2.selector);
+    const loose = [...new Set(own.flatMap((x2) => unnamed(x2.form)))];
+    const failure = own.some((x2) => isServiceFailure(x2.form)) ? "; a failure of the service is no error of entry" : "";
+    const note = `form ${s2.selector}, error scenarios ${describeScenarios(s2, "en")}${loose.length ? `; text that names NO field: ${loose.map((t3) => `"${t3}"`).join(", ")}` : ""}${failure}`;
+    out.push(on3(own.at(-1).d, s2.selector, note, `formscenarios|${note}`));
+  }
+  const failed = seen.filter((x2) => errorEvents(x2.form).length).map((x2) => x2.form.selector);
+  for (const d2 of docs)
+    if (pageOfDoc(d2.file) !== void 0) {
+      for (const form of formsToFail(d2.elements))
+        if (!failed.some((s2) => isNamed(form, s2)))
+          out.push(h(d2, form, "NO error was ever provoked in this form: what it says after the validation is unknown", `formuntried|${selectorFor(form)}`));
+    }
+  return out;
 }
 function outcome(o) {
   const path = (url) => (/^[a-z]+:\/\/[^/]+(\/.*)?$/i.exec(url)?.[1] ?? url).slice(0, 80);
@@ -40736,7 +40915,7 @@ function displacedStops(docs) {
 }
 var insideRoleImg = (e) => ancestors(e).some((a2) => roleOf3(a2) === "img");
 var collapsed = (s2) => s2.replace(/\s+/g, " ").trim();
-var quoted2 = (s2, n) => `"${s2.length > n ? `${s2.slice(0, n)}\u2026` : s2}"`;
+var quoted3 = (s2, n) => `"${s2.length > n ? `${s2.slice(0, n)}\u2026` : s2}"`;
 var words = (s2) => s2.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 var REPEAT_MIN = 12;
 function repeats(alternative, text2) {
@@ -40835,8 +41014,8 @@ function imagesOf(d2) {
     const width = box?.w ?? Number(attr(e, "width"));
     const height = box?.h ?? Number(attr(e, "height"));
     const functional = e.tag === "area" && attr(e, "href") !== void 0 || e.tag === "input" || !!control && !ownName;
-    const role = functional ? control ? `functional: only its images can name the <${control.tag}>, which has ${accessibleName(control, d2).trim() ? `the name ${quoted2(collapsed(accessibleName(control, d2)), 60)}` : "NO name"} \u2014 judge that name with the ${control.tag === "button" || roleOf3(control) === "button" ? "button" : "link"}` : "functional: it is the control" : ignored || emptyAlt ? "declared decorative" : "to judge";
-    const inside = control && ownName ? `; inside a <${control.tag}> already named ${quoted2(collapsed(accessibleName(control, d2)), 60)}` : "";
+    const role = functional ? control ? `functional: only its images can name the <${control.tag}>, which has ${accessibleName(control, d2).trim() ? `the name ${quoted3(collapsed(accessibleName(control, d2)), 60)}` : "NO name"} \u2014 judge that name with the ${control.tag === "button" || roleOf3(control) === "button" ? "button" : "link"}` : "functional: it is the control" : ignored || emptyAlt ? "declared decorative" : "to judge";
+    const inside = control && ownName ? `; inside a <${control.tag}> already named ${quoted3(collapsed(accessibleName(control, d2)), 60)}` : "";
     const leads2 = [];
     if (alternative && !dynamic && !ignored) {
       const forks = caption ? "the image has a caption, so 1.2 is not applicable: judge the relevance, 1.3" : "if the image only decorates, 1.2; if it informs, its relevance, 1.3";
@@ -40850,7 +41029,7 @@ function imagesOf(d2) {
           ...[before, after].flatMap((x2) => x2 ? [[x2.heading ? "the heading" : "the text beside it", x2.text]] : [])
         ];
         const twin = near2.find(([, text2]) => repeats(alternative, text2));
-        if (twin) leads2.push(`its alternative repeats ${twin[0]} ${quoted2(twin[1], 80)} (${forks})`);
+        if (twin) leads2.push(`its alternative repeats ${twin[0]} ${quoted3(twin[1], 80)} (${forks})`);
       }
       const bare = words(alternative);
       if (FILE_NAME_ALT.test(alternative)) leads2.push(`its alternative is a file name (${forks})`);
@@ -40860,7 +41039,7 @@ function imagesOf(d2) {
     }
     if (!functional && (ignored || emptyAlt)) {
       const file = `${attr(e, "src") ?? ""} ${attr(e, "class") ?? ""}`;
-      const why = ignored && alternative && !dynamic ? `it carries the alternative ${quoted2(alternative, 60)} and is hidden from assistive technologies` : e.tag !== "svg" && caption ? "it has a caption, which makes 1.2 not applicable" : e.tag === "img" && DATA_PICTURE.test(file) && !PICTOGRAM.test(file) ? "its file name announces data" : "";
+      const why = ignored && alternative && !dynamic ? `it carries the alternative ${quoted3(alternative, 60)} and is hidden from assistive technologies` : e.tag !== "svg" && caption ? "it has a caption, which makes 1.2 not applicable" : e.tag === "img" && DATA_PICTURE.test(file) && !PICTOGRAM.test(file) ? "its file name announces data" : "";
       if (why)
         leads2.push(
           `declared decorative, but ${why} (if the image informs, 1.1${ignored && e.tag === "svg" ? "; if it decorates, 1.2.4 wants neither <title> nor name" : ""})`
@@ -40876,10 +41055,10 @@ function imagesOf(d2) {
       box && e.tag !== "area" && (box.w === 0 || box.h === 0) || isDisplayHidden(e, d2) ? "; not displayed in this state" : box && box.w > 0 ? `; ${box.w}x${box.h} px${d2.signals?.screenshot ? ` at ${box.x},${box.y} of screen.png` : ""}` : width > 0 && height > 0 ? `; ${width}x${height} (declared)` : ""
     );
     const context = [
-      under ? `; under=${quoted2(textOf2(under), 80)}` : "",
-      before && before.text !== (under && textOf2(under)) ? `; before=${quoted2(before.text, 80)}` : "",
-      after ? `; after=${quoted2(after.text, 80)}` : "",
-      caption ? `; caption=${quoted2(caption, 80)}` : ""
+      under ? `; under=${quoted3(textOf2(under), 80)}` : "",
+      before && before.text !== (under && textOf2(under)) ? `; before=${quoted3(before.text, 80)}` : "",
+      after ? `; after=${quoted3(after.text, 80)}` : "",
+      caption ? `; caption=${quoted3(caption, 80)}` : ""
     ].join("");
     return h(
       d2,
@@ -41265,7 +41444,7 @@ function headingOutlineOf(d2) {
   return out;
 }
 function contextNote(c) {
-  const say2 = (label, text2) => text2 ? ` ${label}=${quoted2(text2, 160)}` : "";
+  const say2 = (label, text2) => text2 ? ` ${label}=${quoted3(text2, 160)}` : "";
   return [
     say2("sentence", c.sentence),
     say2("paragraph", c.paragraph),
@@ -41276,9 +41455,9 @@ function contextNote(c) {
 }
 function neighbourTo(d2, el, href) {
   if (!href || href === "#") return void 0;
-  const named3 = linksTo(d2, href).filter((o) => o !== el && accessibleName(o, d2).trim());
+  const named4 = linksTo(d2, href).filter((o) => o !== el && accessibleName(o, d2).trim());
   for (const around of ancestors(el).slice(0, 3)) {
-    const twin = named3.find((o) => ancestors(o).includes(around));
+    const twin = named4.find((o) => ancestors(o).includes(around));
     if (twin) return collapsed(accessibleName(twin, d2));
   }
   return void 0;
@@ -41309,19 +41488,19 @@ var SUBJECTS = {
       const href = linkTarget(e);
       const kind = linkKind(e, d2);
       const name = collapsed(accessibleName(e, d2));
-      const unnamed = e.tag === "area" ? name === "" : isUnnamedLink(e, d2);
-      const twin = unnamed ? neighbourTo(d2, e, href) : void 0;
-      const calls = name === t(e, Infinity) && !unnamed ? "" : name ? ` name=${quoted2(name, 80)}` : !unnamed ? "" : ` NO NAME${twin ? ` (a neighbouring link to the same address is named ${quoted2(twin, 60)}: one link holding both would do)` : ""}`;
+      const unnamed2 = e.tag === "area" ? name === "" : isUnnamedLink(e, d2);
+      const twin = unnamed2 ? neighbourTo(d2, e, href) : void 0;
+      const calls = name === t(e, Infinity) && !unnamed2 ? "" : name ? ` name=${quoted3(name, 80)}` : !unnamed2 ? "" : ` NO NAME${twin ? ` (a neighbouring link to the same address is named ${quoted3(twin, 60)}: one link holding both would do)` : ""}`;
       const context = contextNote(linkContext(e, d2));
       const dl = DOWNLOAD_HREF.exec(href);
       const note = dl ? ` download-format=${dl[1].toLowerCase()} (naming the format, e.g. "(PDF)", is a recommendation \u2014 not an NC)` : "";
-      const named3 = ["aria-label", "aria-labelledby", "title"].filter((a2) => attr(e, a2) !== void 0).map((a2) => ` ${a2}="${(attr(e, a2) ?? "").slice(0, 60)}"`).join("");
+      const named4 = ["aria-label", "aria-labelledby", "title"].filter((a2) => attr(e, a2) !== void 0).map((a2) => ` ${a2}="${(attr(e, a2) ?? "").slice(0, 60)}"`).join("");
       const role = e.tag === "a" ? "" : e.tag === "area" ? " image-map zone" : ` role="link" on <${e.tag}>`;
       const test = kind === "text" ? "" : ` ${kind} link (${LINK_KIND_TEST[kind]})`;
       return h(
         d2,
         e,
-        `text="${t(e)}"${calls}${named3}${role}${test} href="${href}" under="${nearestHeading(d2, e) ?? ""}"${context}${note}`,
+        `text="${t(e)}"${calls}${named4}${role}${test} href="${href}" under="${nearestHeading(d2, e) ?? ""}"${context}${note}`,
         `link|${t(e)}|${name === t(e, Infinity) ? "" : name}|${href}|${context}`
       );
     })
@@ -41335,7 +41514,7 @@ var SUBJECTS = {
       const { marks, ratio } = link;
       const state = (name, s2) => `; on ${name}: ${s2.cue === "yes" ? "something other than colour changes" : s2.cue === "no" ? "NOTHING but colour" : "not known"}${s2.rules.length ? ` (${s2.rules.join(" | ")})` : ""}`;
       const measured2 = marks === void 0 ? "styles not captured: whether something other than colour marks it is not known" : marks.length ? `marked at rest by ${marks.join(", ")}` : `NO mark other than colour at rest; ${ratio === void 0 ? "contrast with the surrounding text not measured" : `${formatRatio(ratio)}:1 against the surrounding text${ratio <= 1.02 ? " (the SAME colour: 10.6 covers it)" : ""}`}${state("hover", link.hover)}${state("focus", link.focus)}`;
-      return [h(d2, e, `link in a text: ${quoted2(link.line, 200)} \u2014 ${measured2}`, `textlink|${t(e)}|${linkTarget(e)}|${measured2}`)];
+      return [h(d2, e, `link in a text: ${quoted3(link.line, 200)} \u2014 ${measured2}`, `textlink|${t(e)}|${linkTarget(e)}|${measured2}`)];
     })
   ),
   // Literal inline colour pairs — the statically visible subset of contrast.
@@ -41396,6 +41575,9 @@ var SUBJECTS = {
       )
     )
   ),
+  // What the forms said once they refused an entry, and how the help is worded.
+  formErrors: (docs) => replayedErrors(docs, describeField, true),
+  errorHelp: (docs) => replayedErrors(docs, describeHelp, true),
   // Error messaging and its association with the offending field.
   errors: (docs) => docs.flatMap((d2) => [
     ...d2.elements.filter((e) => attr(e, "aria-invalid") !== void 0 || attr(e, "aria-errormessage") !== void 0).map(
@@ -41449,11 +41631,11 @@ var SUBJECTS = {
         const scoped = ths.filter((x2) => attr(x2, "scope") !== void 0).length;
         const ids2 = ths.filter((x2) => attr(x2, "id") !== void 0).length;
         const headers = d2.elements.filter((x2) => inside(x2) && attr(x2, "headers") !== void 0).length;
-        const named3 = attr(e, "aria-label") ?? attr(e, "aria-labelledby") ?? attr(e, "title") ?? "";
+        const named4 = attr(e, "aria-label") ?? attr(e, "aria-labelledby") ?? attr(e, "title") ?? "";
         return h(
           d2,
           e,
-          `<${e.tag}${e.tag === "table" ? "" : ` role="${roleOf3(e)}"`}> caption="${caption ? t(caption, 40) : ""}" name="${named3.slice(0, 40)}" role="${attr(e, "role") ?? ""}" th=${ths.length} (scope=${scoped}, id=${ids2}) cells-with-headers=${headers} summary="${attr(e, "summary") ?? ""}" describedby="${attr(e, "aria-describedby") ?? ""}" \u2014 data table or layout?`,
+          `<${e.tag}${e.tag === "table" ? "" : ` role="${roleOf3(e)}"`}> caption="${caption ? t(caption, 40) : ""}" name="${named4.slice(0, 40)}" role="${attr(e, "role") ?? ""}" th=${ths.length} (scope=${scoped}, id=${ids2}) cells-with-headers=${headers} summary="${attr(e, "summary") ?? ""}" describedby="${attr(e, "aria-describedby") ?? ""}" \u2014 data table or layout?`,
           `table|${caption ? t(caption, 40) : ""}|${ths.length}|${attr(e, "role") ?? ""}`
         );
       })
@@ -41742,8 +41924,8 @@ var SUBJECTS = {
       const input = e.tag === "input";
       const value = input && attr(e, "type")?.trim().toLowerCase() !== "image" ? written(attr(e, "value") ?? "") : "";
       const shown3 = input ? value : shownText(d2, e);
-      const named3 = ["value", "alt", "title", "aria-label", "aria-labelledby"].some((a2) => (attr(e, a2) ?? "").trim() !== "");
-      const name = input && !named3 ? "" : written(accessibleName(e, d2));
+      const named4 = ["value", "alt", "title", "aria-label", "aria-labelledby"].some((a2) => (attr(e, a2) ?? "").trim() !== "");
+      const name = input && !named4 ? "" : written(accessibleName(e, d2));
       if (!new RegExp("\\p{L}{2}", "u").test(`${name} ${shown3}`)) return [];
       const text2 = `${name} ${shown3}`;
       const english = englishUnmarked(e) && !descendants(e).some((c) => primaryLang(ownLang(c)) === "en") && (FOREIGN_LEXICON.test(text2) || englishTermsIn(text2).length > 0);
@@ -42991,9 +43173,9 @@ var SC_SUBJECTS = {
   "3.2.3": ["repeatedBlocks"],
   "3.2.4": ["repeatedBlocks", "nameVsAccName"],
   "3.2.6": ["repeatedBlocks", "links"],
-  "3.3.1": ["errors", "controls"],
+  "3.3.1": ["formErrors", "errors", "controls"],
   "3.3.2": ["controls"],
-  "3.3.3": ["errors", "controls"],
+  "3.3.3": ["errorHelp", "errors", "controls"],
   "3.3.4": ["controls", "errors"],
   "3.3.7": ["controls"],
   "3.3.8": ["controls"],
@@ -43061,8 +43243,8 @@ var PACK_SUBJECTS = {
     // Fields stay listed beside the buttons so an audit recorded before `buttons` existed (whose
     // subjectsSeen cannot contain it) is never read as « no button anywhere ».
     "11.9": ["buttons", "controls"],
-    "11.10": ["controls", "errors", "sr:fields"],
-    "11.11": ["errors", "controls", "sr:fields"],
+    "11.10": ["formErrors", "controls", "errors", "sr:fields"],
+    "11.11": ["errorHelp", "errors", "controls", "sr:fields"],
     "11.12": ["controls", "errors"],
     "11.13": ["autocomplete"],
     // Theme 12 — navigation.
@@ -43183,7 +43365,11 @@ var EXISTENCE_SUBJECTS = /* @__PURE__ */ new Set([
   "declaredLang",
   // A page whose captured accessibility tree announces no form field (#208). Its silence is the
   // tree's, so beside `controls` it can only ever make an absence harder to conclude, never easier.
-  "sr:fields"
+  "sr:fields",
+  // The forms of a page and what they said (#262): a page with none shows neither. Beside `controls`
+  // too, so they can only keep a criterion open.
+  "formErrors",
+  "errorHelp"
 ]);
 var ALWAYS_APPLICABLE = {
   rgaa: /* @__PURE__ */ new Set(["8.1", "8.2", "8.3", "8.5", "10.1", "10.3", "10.4", "10.11", "10.12", "12.8", "13.9"])
@@ -43875,8 +44061,8 @@ var decorativeMarkedExposed = {
       const role = (attr(el, "role") ?? "").trim().toLowerCase();
       const decorative = role === "none" || role === "presentation" || el.tag === "img" && attr(el, "alt") === "";
       if (!decorative || isDisplayHidden(el, doc)) continue;
-      const named3 = (attr(el, "aria-label") ?? "").trim() || (attr(el, "aria-labelledby") ?? "").trim() || (attr(el, "title") ?? "").trim();
-      if (!isFocusable(el) && !named3) continue;
+      const named4 = (attr(el, "aria-label") ?? "").trim() || (attr(el, "aria-labelledby") ?? "").trim() || (attr(el, "title") ?? "").trim();
+      if (!isFocusable(el) && !named4) continue;
       const nonText = ["img", "svg", "canvas", "object", "embed"].includes(el.tag);
       out.push({ criteriaId: nonText ? "1.1.1" : "4.1.2", el, msgId: "decorative-marked-exposed", params: { tag: el.tag } });
     }
@@ -44158,9 +44344,9 @@ var ariaProhibitedAttr = {
       const role = (attr(el, "role") ?? "").trim().toLowerCase();
       if (role.includes("{")) continue;
       if (NAME_PROHIBITED_ROLES.has(role)) {
-        const named3 = ["aria-label", "aria-labelledby"].filter((a2) => (attr(el, a2) ?? "").trim() !== "");
-        if (named3.length) {
-          out.push({ criteriaId: "4.1.2", el, msgId: "aria-prohibited-attr", params: { role, attrs: named3.join(", ") } });
+        const named4 = ["aria-label", "aria-labelledby"].filter((a2) => (attr(el, a2) ?? "").trim() !== "");
+        if (named4.length) {
+          out.push({ criteriaId: "4.1.2", el, msgId: "aria-prohibited-attr", params: { role, attrs: named4.join(", ") } });
           continue;
         }
       }
@@ -44399,7 +44585,7 @@ var headingsRules = [headingOrderSkip, h1Missing, h1Multiple, listStructure, emp
 
 // src/rules/tables.ts
 var declaredLayout = (t3) => ["presentation", "none"].includes((attr(t3, "role") ?? "").trim());
-var named2 = (t3) => !!(attr(t3, "aria-label") ?? "").trim() || hasAttr(t3, "aria-labelledby");
+var named3 = (t3) => !!(attr(t3, "aria-label") ?? "").trim() || hasAttr(t3, "aria-labelledby");
 function isLayoutTable(t3) {
   if (declaredLayout(t3)) return true;
   const desc = descendants(t3);
@@ -44461,7 +44647,7 @@ var tableCaptionMissing = {
     for (const t3 of doc.elements) {
       if (t3.tag !== "table" || isLayoutTable(t3)) continue;
       const hasCaption = t3.children.some((c) => c.type === "element" && c.tag === "caption");
-      if (hasCaption || named2(t3)) continue;
+      if (hasCaption || named3(t3)) continue;
       out.push({
         criteriaId: "1.3.1",
         el: t3,
@@ -52623,7 +52809,7 @@ var NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 var MAX_STEPS = 200;
 var MAX_TIMEOUT = 6e4;
 var TOP_KEYS = /* @__PURE__ */ new Set(["$schema", "name", "description", "startUrl", "storageState", "keyboardOnly", "steps"]);
-var STEP_KEYS = /* @__PURE__ */ new Set(["action", "target", "value", "url", "key", "state", "timeoutMs", "note", "consent"]);
+var STEP_KEYS = /* @__PURE__ */ new Set(["action", "target", "value", "url", "key", "state", "timeoutMs", "note", "consent", "server"]);
 var STATES = /* @__PURE__ */ new Set(["visible", "hidden", "attached", "detached"]);
 var CONSENTS = /* @__PURE__ */ new Set(["accepted", "refused", "partial"]);
 var ACTS = /* @__PURE__ */ new Set(["click", "check", "press"]);
@@ -52701,6 +52887,18 @@ function validateJourney(raw) {
       if (s2.consent !== void 0) {
         if (!ACTS.has(action)) err(`${at}.consent`, `consent belongs to a step that acts on a control, not a ${action} step`);
         else if (!CONSENTS.has(String(s2.consent))) err(`${at}.consent`, `consent must be one of ${[...CONSENTS].join(", ")}`);
+      }
+      if (s2.server !== void 0) {
+        const given = s2.server;
+        if (action !== "click" && action !== "press") err(`${at}.server`, `server belongs to a click or press step, not a ${action} step`);
+        else if (given !== "real") {
+          if (!isObj2(given)) err(`${at}.server`, 'server must be "real" or { "status", "body"? }');
+          else {
+            for (const k of Object.keys(given)) if (k !== "status" && k !== "body") err(`${at}.server.${k}`, `unknown key "${k}" (allowed: status, body)`);
+            if (!Number.isInteger(given.status) || given.status < 200 || given.status > 599)
+              err(`${at}.server.status`, "status must be an integer between 200 and 599");
+          }
+        }
       }
       if (s2.note !== void 0 && typeof s2.note !== "string") err(`${at}.note`, "note must be a string");
     });
@@ -55675,6 +55873,32 @@ var PACK_RULINGS = {
         "S\u2019il est pr\xE9sent, le contenu de l\u2019attribut `alt` d\u2019une balise `<input>` de type `image` est pertinent ;"
       ]
     },
+    "11.10": {
+      notes: [
+        q2(
+          'Deux moments, jug\xE9s \xE0 part. AVANT la validation : 11.10.1 et 11.10.2 (caract\xE8re obligatoire), 11.10.5 (type ou format). APR\xC8S, sur une erreur PROVOQU\xC9E : champ vide (11.10.3, 11.10.4), format refus\xE9 (11.10.6, 11.10.7). Pour 11.10.3 et 11.10.6, un message visible qui nomme le champ suffit, m\xEAme li\xE9 \xE0 rien. Avec `aria-invalid="true"`, 11.10.4 et 11.10.7 exigent en plus le texte dans l\'\xE9tiquette ou dans un passage li\xE9 ; sans cet attribut, ils sont sans objet. Une bordure rouge sans texte ne valide rien. Service en panne, requ\xEAte retenue, sc\xE9nario non jou\xE9 : ni NC, ni C, `manual`.',
+          'Two moments, judged apart. BEFORE the validation: 11.10.1 and 11.10.2 (mandatory), 11.10.5 (type or format). AFTER it, on an error that was PROVOKED: field left empty (11.10.3, 11.10.4), format refused (11.10.6, 11.10.7). For 11.10.3 and 11.10.6 a visible message that names the field is enough, tied to it or not. With `aria-invalid="true"`, 11.10.4 and 11.10.7 also ask for the text in the label or in a linked passage; without that attribute they have no subject. A red border with no text passes nothing. A service that fails, a request held back, a scenario nobody ran: neither NC nor C, `manual`.'
+        )
+      ],
+      grounds: [
+        "Le message d\u2019erreur indiquant l\u2019absence de saisie d\u2019un champ obligatoire est visible et permet d\u2019identifier nomm\xE9ment le champ concern\xE9 ;",
+        'Les champs obligatoires ayant l\u2019attribut `aria-invalid="true"` v\xE9rifient-ils une de ces conditions ?',
+        "pr\xE9alablement \xE0 la validation du formulaire"
+      ]
+    },
+    "11.11": {
+      notes: [
+        q2(
+          "Jugez l'AIDE que donne chaque erreur, pas son association (11.10) : le type ou le format attendu (11.11.1), un exemple de valeur (11.11.2). \xAB Si n\xE9cessaire \xBB : un champ vide sans format attendu n'appelle ni l'un ni l'autre, et un format n'appelle un exemple que s'il ne se comprend pas sans. Dites alors pourquoi dans `testsNotApplicable`. \xAB Champ invalide \xBB seul, sur un format impos\xE9, ne suffit pas. Le message natif du navigateur compte.",
+          'Judge the HELP each error gives, not what ties it to the field (11.10): the type or format expected (11.11.1), an example of value (11.11.2). "Where needed": an empty field with no expected format calls for neither, and a format calls for an example only when it is not clear without one. Say why in `testsNotApplicable` then. "Invalid field" alone, on a format that is imposed, is not enough. The browser\'s own message counts.'
+        )
+      ],
+      grounds: [
+        "Pour chaque erreur de saisie, les types et les formats de donn\xE9es sont-ils sugg\xE9r\xE9s, si n\xE9cessaire ?",
+        "Pour chaque erreur de saisie, des exemples de valeurs attendues sont-ils sugg\xE9r\xE9s, si n\xE9cessaire ?",
+        "Certains types de contr\xF4les en HTML5 proposent des messages d\u2019aide \xE0 la saisie automatique"
+      ]
+    },
     "12.3": {
       notes: [
         q2(
@@ -55768,10 +55992,10 @@ var words2 = (s2) => (plain(s2).match(/[a-z][a-z0-9]{2,}/g) ?? []).filter((w2) =
 var stem = (w2) => w2.slice(0, 5).replace(/s$/, "");
 function said(text2) {
   const bare = text2.replace(/https?:\/\/\S+/gi, " ");
-  const named3 = (bare.match(NAMED2) ?? []).filter(
+  const named4 = (bare.match(NAMED2) ?? []).filter(
     (n) => /^[`<]/.test(n) ? !/^`\s*(?:wcag|rgaa|\d)/i.test(n) : /\d/.test(n) || /[=-]/.test(n) || words2(n).length > 0
   );
-  return { named: named3, words: new Set(words2(bare.replace(NAMED2, " ")).map(stem)) };
+  return { named: named4, words: new Set(words2(bare.replace(NAMED2, " ")).map(stem)) };
 }
 var wouldFitAnyDefect = (text2) => {
   const s2 = said(text2);
@@ -56073,11 +56297,11 @@ var INSTRUMENT = {
 function proofsText(f2, lang) {
   if (!f2.proofs?.length) return void 0;
   const t3 = INSTRUMENT[lang];
-  const named3 = f2.proofs.map((p2) => {
+  const named4 = f2.proofs.map((p2) => {
     const [who, rule] = p2.ruleId.startsWith("axe:") ? [t3.axe, p2.ruleId.slice(4)] : p2.ruleId.startsWith("dyn-") ? [t3.dyn, p2.ruleId.slice(4)] : [t3.engine, p2.ruleId];
     return `${who}, \`${rule}\`${p2.selector ? ` (\`${p2.selector}\`)` : ""}`;
   });
-  return `${t3.also}${lang === "fr" ? " :" : ":"} ${named3.join(" ; ")}`;
+  return `${t3.also}${lang === "fr" ? " :" : ":"} ${named4.join(" ; ")}`;
 }
 
 // src/sample-propose.ts
@@ -56676,10 +56900,10 @@ function proposeSample(inputs, opts) {
       [keyOf(b), b.url, b.title ?? "", b.skeleton ?? "", b.html ?? "", b.auth ? 1 : 0]
     )
   );
-  const unique2 = [];
-  for (const i of sorted) if (!unique2.length || keyOf(unique2[unique2.length - 1]) !== keyOf(i)) unique2.push(i);
-  const documents = unique2.filter((i) => isDownloadUrl(i.url));
-  const pageInputs = unique2.filter((i) => !isDownloadUrl(i.url));
+  const unique3 = [];
+  for (const i of sorted) if (!unique3.length || keyOf(unique3[unique3.length - 1]) !== keyOf(i)) unique3.push(i);
+  const documents = unique3.filter((i) => isDownloadUrl(i.url));
+  const pageInputs = unique3.filter((i) => !isDownloadUrl(i.url));
   const titles = /* @__PURE__ */ new Map();
   for (const i of pageInputs) if (i.title?.trim()) titles.set(keyOf(i), i.title.trim());
   const bare = strippedTitles(titles);
@@ -57125,8 +57349,8 @@ function outcomeOf2(fixes, normative, standard, unit, lang) {
     ...tied.filter((r2) => rules.includes(r2.id)).flatMap((r2) => r2.tests.map((n) => `${unit.criteriaId}.${n}`))
   ]);
   const tests = pack ? packTests(pack, unit.criteriaId).filter((t3) => ids2.has(t3.id)) : [];
-  const quoted3 = tests.length === 1 && /^[^?]*\?$/.test(tests[0].wording);
-  const result = quoted3 ? s2.testHolds(tests[0].wording, tests[0].id) : s2.criterionHolds(tests.map((t3) => t3.id).join(", "));
+  const quoted4 = tests.length === 1 && /^[^?]*\?$/.test(tests[0].wording);
+  const result = quoted4 ? s2.testHolds(tests[0].wording, tests[0].id) : s2.criterionHolds(tests.map((t3) => t3.id).join(", "));
   return { label: s2.outcome, value: `${result} ${rules.length ? s2.auditAgain(rules.map((r2) => `\`${r2}\``).join(", ")) : s2.lookAgain}` };
 }
 function auditorUnitModel(unit, standard, lang, opts = {}) {
@@ -57728,10 +57952,10 @@ function firstVerdict(audit, standard, v2, id, page) {
   if (final.status !== "manual") return final;
   if (v2.provisional) return { status: "NA", by: "engine" };
   const refusals = v2.refusals ?? [];
-  const refused = refusals.find((r2) => r2.page === void 0 || r2.page === page) ?? refusals[0];
-  if (!refused) return final;
+  const refused2 = refusals.find((r2) => r2.page === void 0 || r2.page === page) ?? refusals[0];
+  if (!refused2) return final;
   const by = recordedRuling(audit, standard, id)?.refusals?.length ? v2.decidedBy : "engine";
-  return { status: refused.verdict, ...by ? { by } : {} };
+  return { status: refused2.verdict, ...by ? { by } : {} };
 }
 function published(v2) {
   const status = shownStatus(v2);
@@ -57787,7 +58011,7 @@ function cellsOf2(audit, standard, criterion, at, ran, docRules, read2) {
   };
   const draft = draftVerdict(audit, standard, criterion, { place: at.key, ...page !== void 0 ? { page } : {} }, read2) ?? first;
   const beyond = clears && humanlySupported(claim);
-  const refused = clears && (sources || at.diagnosed) ? verdictRefusals({ audit, pages: sources ? [] : [entry2] }, standard, claim) : [];
+  const refused2 = clears && (sources || at.diagnosed) ? verdictRefusals({ audit, pages: sources ? [] : [entry2] }, standard, claim) : [];
   const proposal = first.status === "NA" && contract.confirmsAbsence;
   const heldElsewhere = !!v2?.refusals?.length && first.by === "engine" && !proposal && v2.refusals.every((r2) => r2.page !== void 0 && r2.page !== page);
   const engineSettles = v2?.status === "C" && !isAdjudicated(v2.decidedBy) || v2?.status === "manual" && heldElsewhere;
@@ -57812,7 +58036,7 @@ function cellsOf2(audit, standard, criterion, at, ran, docRules, read2) {
       for (const { cause, ...r2 } of v2.refusals) if (r2.tests.includes(test)) say2(locate({ ...r2, code: cause }, page, entry2.state));
     }
     if (clears) {
-      const against = refused.filter((r2) => r2.tests.includes(test));
+      const against = refused2.filter((r2) => r2.tests.includes(test));
       if (!against.some((r2) => r2.cause === "test-unaccounted")) methods.add(method);
       settled = against.length === 0;
       for (const { cause, artefact, detail, page: where, state } of against)
@@ -57874,9 +58098,9 @@ function locate(r2, page, state) {
 }
 function evidenceOn(audit, standard, test, at, harvested) {
   const { entry: entry2 } = at;
-  const asked = evidenceGaps(audit, standard, test, at.sources ? blank2("") : entry2, { harvested });
-  const missing = at.sources ? asked.required.filter((x2) => x2 !== "dom.html" || !at.coverage) : at.diagnosed ? asked.missing : asked.required;
-  const available = asked.required.filter((x2) => !missing.includes(x2));
+  const asked2 = evidenceGaps(audit, standard, test, at.sources ? blank2("") : entry2, { harvested });
+  const missing = at.sources ? asked2.required.filter((x2) => x2 !== "dom.html" || !at.coverage) : at.diagnosed ? asked2.missing : asked2.required;
+  const available = asked2.required.filter((x2) => !missing.includes(x2));
   const files = at.sources ? [] : [
     ...new Set(
       available.flatMap(
@@ -57885,11 +58109,11 @@ function evidenceOn(audit, standard, test, at, harvested) {
     )
   ];
   return {
-    held: { required: asked.required, available, files, captures: asked.evidence },
+    held: { required: asked2.required, available, files, captures: asked2.evidence },
     missing,
     reasons: at.sources ? missing.map((artefact) => ({ code: "source-only", artefact })) : !at.diagnosed ? [{ code: "undiagnosed" }] : (
       // A capture that is not there lacks everything: its one reason, not one per file.
-      asked.reasons.filter((r2) => entry2.status !== "missing" || !r2.artefact || r2.page !== entry2.page)
+      asked2.reasons.filter((r2) => entry2.status !== "missing" || !r2.artefact || r2.page !== entry2.page)
     )
   };
 }
@@ -58381,7 +58605,7 @@ function stateRows(record, s2, lang, outDir, anchor = false) {
   const t3 = L4[lang];
   const cells = cellsIn(record, s2);
   const files = [...new Set(cells.flatMap((c) => c.evidence.files))];
-  const named3 = files.map((f2) => {
+  const named4 = files.map((f2) => {
     const name = f2.slice(f2.lastIndexOf("/") + 1);
     return outDir === void 0 ? `\`${f2}\`` : `[\`${name}\`](<${relative6(outDir, f2).split("\\").join("/")}>)`;
   });
@@ -58391,7 +58615,7 @@ function stateRows(record, s2, lang, outDir, anchor = false) {
     "<details>",
     `<summary>${placeOf3(s2, t3)} \u2014 ${cells.length ? testRecordLine({ cells: s2.cells, withoutSubject: cells.filter(isWithoutSubject).length }, lang) : ""}</summary>`,
     "",
-    ...s2.dir ? [`${t3.evidenceIn}${t3.sep}${named3.join(" \xB7 ") || t3.none}`, ""] : [],
+    ...s2.dir ? [`${t3.evidenceIn}${t3.sep}${named4.join(" \xB7 ") || t3.none}`, ""] : [],
     ...table(
       t3.rows,
       grouped(cells).map((g) => rowOf(g, lang))
@@ -58734,8 +58958,8 @@ function renderPageReport(result, page, opts = {}) {
   const shot = opts.screenshots?.get(page.id);
   if (shot) out.push(`![${s2.screenshotAlt(page.name)}](${shot})`, "");
   else out.push(`_${s2.noScreenshot}_`, "");
-  const refused = opts.evidenceNotice?.(page.id) ?? [];
-  if (refused.length) out.push(...refused, "");
+  const refused2 = opts.evidenceNotice?.(page.id) ?? [];
+  if (refused2.length) out.push(...refused2, "");
   const withTests = rows.some((r2) => r2.tests.length);
   out.push(`${h3}# ${s2.gridTitle}`, "", `> ${s2.gridNote}`, "");
   out.push(withTests ? `| ${s2.criterion} | ${s2.tests} | ${s2.status} |` : `| ${s2.criterion} | ${s2.status} |`);
@@ -61472,7 +61696,7 @@ function evidenceGaps(audit, standard, test, e, opts) {
   const answer = collectionFor(audit, { standard, test, page: e.page, ...e.state === INITIAL_STATE ? {} : { state: e.state }, viewport: opts.viewport });
   const criterion = isCore(standard) ? test : test.slice(0, test.lastIndexOf("."));
   const searched = opts.harvested ? void 0 : harvestEvidence(standard, criterion);
-  const unused = asksEachField(standard, criterion) && !!e.untried?.length;
+  const unused = unexercised(standard, criterion, e).length > 0;
   const atRest = isInert(audit, e) || !unused && isJudgedElsewhere(audit, e);
   const needed = (need) => (!searched || searched.includes(need)) && !(atRest && needsInteraction(need));
   const required = answer.required.filter(needed);
@@ -61513,8 +61737,8 @@ function verdictRefusals(base, standard, claim) {
       const whole = e.reasons.filter((r2) => !r2.artefact && r2.code !== "no-manifest" && !(r2.code === "not-read" && audit.scope.pageCoverage?.[e.page]));
       const dom = e.reasons.filter((r2) => r2.artefact === "dom.html");
       const beside = e.reasons.filter((r2) => r2.artefact && DAMAGED.has(r2.code) && [...files].some((x2) => r2.artefact === x2 || r2.artefact === fileOf(x2)));
-      const told = dom.length ? dom : whole.length ? whole : !e.present.includes("dom.html") ? [{ code: "not-collected", artefact: "dom.html" }] : beside;
-      for (const { code: code2, artefact, detail } of told)
+      const told2 = dom.length ? dom : whole.length ? whole : !e.present.includes("dom.html") ? [{ code: "not-collected", artefact: "dom.html" }] : beside;
+      for (const { code: code2, artefact, detail } of told2)
         refuse(tests, code2, { page: e.page, state: e.state, ...artefact ? { artefact } : {}, ...detail ? { detail } : {} });
     }
     return out;
@@ -61549,14 +61773,14 @@ function verdictRefusals(base, standard, claim) {
       refuse([test], code2, { page: page ?? e.page, state: state ?? e.state, ...artefact ? { artefact } : {}, ...detail ? { detail } : {} });
   };
   const scope = claim.page === void 0 ? base.pages : [at(claim.page) ?? blank2(claim.page)];
-  const asked = new Set(scope.filter((e) => claim.page !== void 0 || verdict === "NA" || e.status !== "missing" || !at(e.parent)));
+  const asked2 = new Set(scope.filter((e) => claim.page !== void 0 || verdict === "NA" || e.status !== "missing" || !at(e.parent)));
   for (const e of base.pages)
-    if (e.status === "missing" && e.parent !== void 0 && at(e.parent) && (claim.page === void 0 || e.parent === claim.page)) asked.add(e);
+    if (e.status === "missing" && e.parent !== void 0 && at(e.parent) && (claim.page === void 0 || e.parent === claim.page)) asked2.add(e);
   for (const c of cited) {
     const e = at(c.page);
-    if (e && claim.page === void 0) asked.add(e);
+    if (e && claim.page === void 0) asked2.add(e);
   }
-  for (const test of tests) for (const e of asked) ask(test, e);
+  for (const test of tests) for (const e of asked2) ask(test, e);
   for (const test of tests) {
     const own = citedFor(test);
     for (const c of own) {
@@ -61567,7 +61791,7 @@ function verdictRefusals(base, standard, claim) {
     if (verdict !== "C" || exempt[test] || !own.length || !need) continue;
     const captures = own.flatMap((c) => at(c.page) ?? []);
     const acted = (e) => !!e.interacted || asksEachField(standard, criterion) && e.present.includes(ACTED) || need.split("|").some((x2) => x2 !== INTERACTION && e.present.includes(x2));
-    if (captures.some(inert) || claim.page !== void 0 && judgedElsewhere([...asked][0])) continue;
+    if (captures.some(inert) || claim.page !== void 0 && judgedElsewhere([...asked2][0])) continue;
     const at0 = captures[0] ? { page: captures[0].page, state: captures[0].state } : {};
     const event = eventOf(standard, test);
     if (!captures.some(acted)) refuse([test], "state-at-rest", { artefact: INTERACTION, ...at0 });
@@ -61610,11 +61834,11 @@ function restoreClosures(audit) {
 }
 function withholdClosures(audit) {
   restoreClosures(audit);
-  const refused = engineRefusals(audit, CORE);
+  const refused2 = engineRefusals(audit, CORE);
   let moved = false;
   audit.criteria = audit.criteria.map((c) => {
     if (c.status !== "C" || isAdjudicated(c.decidedBy)) return c;
-    const held = withheldVerdict(c, refused(c.id, c.inapplicable === true));
+    const held = withheldVerdict(c, refused2(c.id, c.inapplicable === true));
     if (held === c) return c;
     moved = true;
     audit.residualRisks.push({ criteriaId: c.id, reason: held.justification, automatability: automatability(c.id) ?? "judgment" });
@@ -61773,8 +61997,8 @@ function offPageLabel(kind, lang) {
   return L9[lang].offPage[kind];
 }
 function pageLabel(p2, lang) {
-  const named3 = p2.journey !== void 0 && p2.name.startsWith(`${p2.journey.name} \u2014 ${p2.journey.step}.`);
-  const note = named3 ? L9[lang].journeyState : pageKindNote(p2, lang);
+  const named4 = p2.journey !== void 0 && p2.name.startsWith(`${p2.journey.name} \u2014 ${p2.journey.step}.`);
+  const note = named4 ? L9[lang].journeyState : pageKindNote(p2, lang);
   return note ? `${p2.name} (${note})` : p2.name;
 }
 function pageKindNote(p2, lang) {
@@ -62581,14 +62805,14 @@ function derivePackResults(audit, packKey, pageId) {
     const derived = { ...projected, findings: foldProofs(projected.findings, proofs) };
     const measured2 = supported(measuredRescue(derived, pc, cov, ran, pageId));
     const decided2 = adjudicated?.get(pc.id);
-    const refused = decided2?.refusals?.length ? { refusals: decided2.refusals } : {};
+    const refused2 = decided2?.refusals?.length ? { refusals: decided2.refusals } : {};
     if (decided2?.status === "manual") {
       const { inapplicable: _absence, ...open } = measured2;
       return {
         ...open,
         status: measured2.status === "NC" ? "NC" : "manual",
         ...decided2.justification ? { justification: decided2.justification } : {},
-        ...refused,
+        ...refused2,
         ...ruler(decided2)
       };
     }
@@ -62608,7 +62832,7 @@ function derivePackResults(audit, packKey, pageId) {
         findings: decided2.status === "NC" && measured2.status === "NC" ? withProof(decided2.findings, measured2.findings) : decided2.findings,
         scs: pc.wcag,
         ...decided2.justification ? { justification: decided2.justification } : {},
-        ...refused,
+        ...refused2,
         ...ruler(decided2)
       };
     }
@@ -62779,13 +63003,23 @@ var EXPECTED = [
   "media.json"
 ];
 var FLASH = "media:flash";
-var fileOf = (artefact) => /^(?:probe|message):/.test(artefact) ? "probes.json" : artefact === FLASH ? "media.json" : artefact === "doctype" ? "meta.json" : artefact;
+var fileOf = (artefact) => /^(?:probe|message|error):/.test(artefact) ? "probes.json" : artefact === FLASH ? "media.json" : artefact === "doctype" ? "meta.json" : artefact;
 var CUT_SHORT = /within \d+ ?ms|time[ds]?[ -]?out|\bbudget of\b/i;
 var ACTED = "probe:contexts";
 var MESSAGE = "message:";
-function eventOf(standard, test) {
-  return isCore(standard) ? test === "4.1.3" ? MESSAGE : void 0 : standard === "rgaa" && test.startsWith("7.5.") ? `${MESSAGE}${test}` : void 0;
-}
+var EVENTS = {
+  wcag: { "4.1.3": MESSAGE, "3.3.1": "error:", "3.3.3": "error:help" },
+  rgaa: {
+    ...Object.fromEntries(Object.values(KIND_TEST).map((t3) => [t3, MESSAGE + t3])),
+    "11.10.3": "error:empty",
+    "11.10.4": "error:empty",
+    "11.10.6": "error:format",
+    "11.10.7": "error:format",
+    "11.11.1": "error:help",
+    "11.11.2": "error:help"
+  }
+};
+var eventOf = (standard, test) => EVENTS[isCore(standard) ? "wcag" : standard]?.[test];
 var INTERACTIONS = /* @__PURE__ */ new Set(["click", "fill", "press", "select", "check"]);
 var PNG_HEAD = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 function rendersNothing(dom) {
@@ -62911,6 +63145,9 @@ function inspect(root, id, owners) {
         acted.flatMap((o) => o.messages ?? []).filter((m3) => !m3.focused).flatMap((m3) => messageTests(m3).map((t3) => MESSAGE + t3))
       )
     );
+    const seen = formsOf(acted);
+    out.present.push(...new Set(seen.flatMap(errorEvents)));
+    out.failed = seen.filter((f2) => errorEvents(f2).length).map((f2) => f2.selector);
     for (const s2 of Array.isArray(probes.skipped) ? probes.skipped : []) why(CUT_SHORT.test(s2.why) ? "timeout" : "probe-skipped", `probe:${s2.sc}`, s2.why);
   }
   const scripts = asScriptsDigest(json("scripts.json"));
@@ -62918,7 +63155,10 @@ function inspect(root, id, owners) {
   if (scripts?.truncated || scripts?.invalid) why("truncated", "scripts.json", Object.keys({ ...scripts.truncated, ...scripts.invalid }).join(", "));
   credit("scripts.json", !!scripts);
   if (scripts?.liveRegions?.some((r2) => r2.changed)) out.present = [.../* @__PURE__ */ new Set([...out.present, ...Object.values(KIND_TEST).map((t3) => MESSAGE + t3)])];
-  if (doc) out.fields = reactiveFields(doc.elements, faulty("scripts.json") ? void 0 : scripts);
+  if (doc) {
+    out.fields = reactiveFields(doc.elements, faulty("scripts.json") ? void 0 : scripts);
+    out.forms = formsToFail(doc.elements);
+  }
   credit("axtree.json", !!json("axtree.json"));
   const sr = readSr(dir);
   if (sr?.truncated) why("truncated", "sr.json");
@@ -62948,13 +63188,14 @@ function settle(e) {
   }
   const whole = reasons.filter((r2) => !r2.artefact).map((r2) => r2.code);
   const status = whole.some((c) => c === "absent" || c === "not-reached" || c === "timeout" || c === "not-collected") ? "missing" : whole.some((c) => c === "corrupt" || c === "mismatch") || reasons.some((r2) => r2.artefact === "dom.html" && r2.code !== "truncated" && r2.code !== "empty") ? "error" : reasons.length ? "partial" : "complete";
-  const { page, state, parent, interacted, untried: untried2, url, viewport, capturedAt, evidence, expected } = e;
+  const { page, state, parent, interacted, untried: untried2, untriedForms, url, viewport, capturedAt, evidence, expected } = e;
   return {
     page,
     state,
     ...parent ? { parent } : {},
     ...interacted ? { interacted } : {},
     ...untried2 ? { untried: untried2 } : {},
+    ...untriedForms ? { untriedForms } : {},
     ...url ? { url } : {},
     ...viewport ? { viewport } : {},
     ...capturedAt ? { capturedAt } : {},
@@ -63016,16 +63257,16 @@ function buildCollection(audit, root) {
   const journeys = (audit.scope.journeys ?? journeyScopeFor(root))?.journeys ?? [];
   const stepAt = (j, n) => j?.steps.find((s2) => s2.n === n);
   const read2 = audit.scope.pagesAudited;
-  const refused = new Map((audit.scope.redirected ?? []).map((r2) => [r2.id, r2]));
+  const refused2 = new Map((audit.scope.redirected ?? []).map((r2) => [r2.id, r2]));
   const refusal = (id) => {
-    const r2 = refused.get(id);
+    const r2 = refused2.get(id);
     return r2 && (r2.detail ?? (r2.status ? `HTTP ${r2.status}` : `redirected to ${r2.landed}`));
   };
   const entries = [];
   const forms = /* @__PURE__ */ new Map();
   for (const id of ids2) {
-    const { journey, fields = [], tried = [], ...found } = inspect(root, id, owners);
-    forms.set(id, { fields, tried });
+    const { journey, fields = [], tried = [], forms: own = [], failed = [], ...found } = inspect(root, id, owners);
+    forms.set(id, { fields, tried, forms: own, failed });
     const declared2 = journeys.flatMap((j) => j.steps.filter((s2) => s2.page === id).map((s2) => ({ j, s: s2 })))[0];
     const at = journey ?? (declared2 ? { name: declared2.j.name, step: declared2.s.n } : void 0);
     if (declared2 && (journey?.name !== declared2.j.name || journey.step !== declared2.s.n))
@@ -63073,7 +63314,7 @@ function buildCollection(audit, root) {
   }
   for (const e of entries) {
     const own = forms.get(e.page);
-    if (!own?.fields.length) continue;
+    if (!own) continue;
     const near2 = entries.filter(
       (x2) => x2 === e || (x2.parent ?? x2.page) === (e.parent ?? e.page) || !!x2.url && !!e.url && address(x2.url) === address(e.url) || e.state !== INITIAL_STATE && x2.state.split("#")[0] === e.state.split("#")[0]
     );
@@ -63082,6 +63323,9 @@ function buildCollection(audit, root) {
     const groups = new Set(done.map((f2) => attr(f2, "type") === "radio" && attr(f2, "name")).filter(Boolean));
     const left = own.fields.filter((f2) => !done.includes(f2) && !(attr(f2, "type") === "radio" && groups.has(attr(f2, "name") ?? "")));
     if (left.length) e.untried = [...new Set(left.map(selectorFor))];
+    const failed = near2.flatMap((x2) => forms.get(x2.page)?.failed ?? []);
+    const silent = own.forms.filter((f2) => !failed.some((s2) => isNamed(f2, s2)));
+    if (silent.length) e.untriedForms = [...new Set(silent.map(selectorFor))];
   }
   for (const j of journeys) {
     const start = starts.get(j.name);
@@ -63164,6 +63408,8 @@ var ALSO_NEEDS = {
 var WHERE_CUT = { wcag: { "2.4.3": "probe:2.4.3" }, rgaa: { "12.8": "probe:2.4.3" } };
 var EACH_FIELD = { wcag: /* @__PURE__ */ new Set(["3.2.1", "3.2.2"]), rgaa: /* @__PURE__ */ new Set(["7.4"]) };
 var asksEachField = (standard, criterion) => EACH_FIELD[standard]?.has(criterion) === true;
+var EACH_FORM = { wcag: /* @__PURE__ */ new Set(["3.3.1", "3.3.3"]), rgaa: /* @__PURE__ */ new Set(["11.10", "11.11"]) };
+var unexercised = (standard, criterion, e) => (asksEachField(standard, criterion) ? e.untried : EACH_FORM[standard]?.has(criterion) ? e.untriedForms : void 0) ?? [];
 function evidenceOfSubject(id) {
   const [kind, what] = id.split(":");
   if (kind === "rendered") {
@@ -63250,7 +63496,7 @@ function collectionFor(audit, q3) {
     return done.length > 0 && !open.length;
   };
   explain(entry2, whole(entry2));
-  const untried2 = asksEachField(q3.standard, criterion) ? entry2.untried ?? [] : [];
+  const untried2 = unexercised(q3.standard, criterion, entry2);
   if (untried2.length)
     explain(entry2, [
       { code: "not-collected", artefact: INTERACTION, detail: `never exercised: ${untried2.slice(0, 3).join(", ")}${untried2.length > 3 ? "\u2026" : ""}` }
@@ -63550,9 +63796,9 @@ function pairCaptures(files, hash = (s2) => createHash6("sha1").update(s2).diges
       asideFor(twin, "content");
       continue;
     }
-    const named3 = s2.page ? snaps.filter((k) => k.id === s2.page && (!s2.address || !k.address || k.address === s2.address)) : [];
-    if (named3.length === 1) {
-      asideFor(named3[0], "page");
+    const named4 = s2.page ? snaps.filter((k) => k.id === s2.page && (!s2.address || !k.address || k.address === s2.address)) : [];
+    if (named4.length === 1) {
+      asideFor(named4[0], "page");
       continue;
     }
     const entry2 = [.../* @__PURE__ */ new Set([resolve9("."), ...snaps.map((k) => k.root)])].flatMap((r2) => sampleOf(r2).filter((p2) => typeof p2?.url === "string" && !HTTP.test(p2.url) && addressOf(p2.url, r2) === own)).at(0);
@@ -63658,7 +63904,7 @@ function duplicatesModel(audit, lang, max = 20) {
   const d2 = audit.scope.duplicates;
   if (!d2 || !d2.setAside.length && !d2.unproven.length) return void 0;
   const s2 = L11[lang];
-  const named3 = (files) => {
+  const named4 = (files) => {
     const shown3 = files.slice(0, 8).map((f2) => `\`${f2}\``);
     return `${shown3.join(", ")}${files.length > shown3.length ? `, \u2026 (+${files.length - shown3.length})` : ""}`;
   };
@@ -63667,7 +63913,7 @@ function duplicatesModel(audit, lang, max = 20) {
     const reasons = [s2.by[x2.by], s2.why[x2.why]].filter(Boolean).join(s2.sep);
     return `\`${x2.file}\` \u2014 ${s2.aside}${s2.colon}\`${x2.kept}\` (${reasons})`;
   });
-  const unproven = d2.unproven.map((x2) => `${named3(x2.files)} \u2014 ${s2.cause[x2.cause]}`);
+  const unproven = d2.unproven.map((x2) => `${named4(x2.files)} \u2014 ${s2.cause[x2.cause]}`);
   return { title: s2.title, intro: s2.intro, lines: [...cap(aside), ...cap(unproven)] };
 }
 
@@ -65256,8 +65502,8 @@ var KIND_NAME = {
   en: { carousel: "Carousel", dialog: "Dialog", form: "Form", source: "Component", element: "Repeated element" }
 };
 function causeTitle(cause, lang) {
-  const named3 = cause.label && !/\d\.\d/.test(cause.label);
-  const label = named3 ? lang === "fr" ? ` \xAB ${cause.label} \xBB` : ` \u201C${cause.label}\u201D` : "";
+  const named4 = cause.label && !/\d\.\d/.test(cause.label);
+  const label = named4 ? lang === "fr" ? ` \xAB ${cause.label} \xBB` : ` \u201C${cause.label}\u201D` : "";
   return `${KIND_NAME[lang][cause.kind]}${label} (\`${cause.locator}\`)`;
 }
 var CONFIDENCE = {
@@ -65512,7 +65758,7 @@ var REASON = {
 var clearing = (rec) => rec.status === "C" || rec.status === "NA";
 var key = (file, line2, selector) => `${file.trim()}|${line2}|${(selector ?? "").trim()}`;
 var findingKey = (f2) => key(f2.file, f2.line, f2.selectorHint);
-var unique = (xs) => [...new Map(xs.map((x2) => [JSON.stringify(x2), x2])).values()];
+var unique2 = (xs) => [...new Map(xs.map((x2) => [JSON.stringify(x2), x2])).values()];
 var isWithdrawnOn = (about, page) => about.some((r2) => r2.page === void 0 || r2.page === page);
 function releasedRefs(lost, kept) {
   const ref = (f2) => `${f2.file}:${f2.line}`;
@@ -65540,7 +65786,7 @@ function withdrawFromPages(pages, about, refuted, released) {
     const notShown = notShownHere?.filter((ref) => !released.has(ref));
     kept[page] = { ...rest, ...left ? { findings: left } : {}, ...notShown?.length ? { notShownHere: notShown } : {} };
   }
-  return { ...Object.keys(kept).length ? { pages: kept } : {}, refusals: unique(refusals), removedFindings };
+  return { ...Object.keys(kept).length ? { pages: kept } : {}, refusals: unique2(refusals), removedFindings };
 }
 function refutedOn(audit, standard, withdrawn, root) {
   const out = /* @__PURE__ */ new Map();
@@ -65568,7 +65814,7 @@ function refutedOn(audit, standard, withdrawn, root) {
     const cites = it.uncited ? [] : it.citations?.length ? it.citations : [it];
     const pages = cites.map((c) => [c.file, ...occurrenceFiles(evidence.get(it.criteriaId) ?? [], c, citationDrift)].flatMap(pagesWith));
     const found = it.refusals?.length ? it.refusals : pages.length && pages.every((p2) => p2.length) ? [...new Set(pages.flat())].map(about) : [about()];
-    out.set(it.criteriaId, unique([...out.get(it.criteriaId) ?? [], ...found]));
+    out.set(it.criteriaId, unique2([...out.get(it.criteriaId) ?? [], ...found]));
   }
   return out;
 }
@@ -65670,7 +65916,7 @@ function pruneRefuted(audit, standard, items, lang = "en", untried2 = [], root =
     }
     if (why !== void 0 || lost.length || left.refusals.length) rec.earlier = [...rec.earlier ?? [], before];
     if (why !== void 0) setOpen(why);
-    const refusals = unique([...rec.refusals ?? [], ...tried && rec.status !== "NC" ? gated.get(rec.id) ?? [] : [], ...left.refusals]);
+    const refusals = unique2([...rec.refusals ?? [], ...tried && rec.status !== "NC" ? gated.get(rec.id) ?? [] : [], ...left.refusals]);
     if (refusals.length) rec.refusals = refusals;
     if (why !== void 0 || about.length) taken[rec.id] = { ...why !== void 0 ? { justification: why } : {}, refusals: about };
   };
@@ -66391,13 +66637,13 @@ function readAnswer(entry2, raw, built, opts) {
     if (!refs || !ids2) return say2("`cells` and `findings` are arrays of ids");
     if (!refs.length && !ids2.length && cells.length) return say2("names neither a cell nor a finding");
     const naming = new Set(refs);
-    const named3 = cells.filter((c) => refsOf(c.id).some((ref) => naming.has(ref)));
+    const named4 = cells.filter((c) => refsOf(c.id).some((ref) => naming.has(ref)));
     for (const ref of refs) if (!ownRefs.has(ref)) say2(`unknown cell ${ref}`);
     for (const id of ids2) if (!ownFindings.has(id)) say2(`unknown finding ${id}`);
-    for (const x2 of /* @__PURE__ */ new Set([...named3.map((c) => c.id), ...ids2])) taken.set(x2, (taken.get(x2) ?? 0) + 1);
+    for (const x2 of /* @__PURE__ */ new Set([...named4.map((c) => c.id), ...ids2])) taken.set(x2, (taken.get(x2) ?? 0) + 1);
     const cited = r2.evidence === void 0 || r2.evidence === null ? [] : Array.isArray(r2.evidence) ? r2.evidence : void 0;
     if (!cited) say2("`evidence` must be an array");
-    const pages = new Set((named3.length ? named3 : cells).flatMap((c) => c.page ?? []));
+    const pages = new Set((named4.length ? named4 : cells).flatMap((c) => c.page ?? []));
     const evidence = (cited ?? []).flatMap((c) => {
       const e = typeof c === "string" || c && typeof c === "object" ? readCitation(c) : null;
       if (!e || typeof e.file !== "string" || typeof e.line !== "number") {
@@ -66419,7 +66665,7 @@ function readAnswer(entry2, raw, built, opts) {
     if (decision !== "undecided" && !staysOpen && !evidence.length) say2("evidence is required");
     const kept = { cells: refs, findings: ids2, decision, reason, evidence };
     if (decision !== "revised") return void out.push({ ...kept });
-    if (named3.length && ids2.length) return say2("a revision names cells or findings, not both");
+    if (named4.length && ids2.length) return say2("a revision names cells or findings, not both");
     if (ids2.length) {
       const ref = typeof r2.normativeRef === "string" && r2.normativeRef.trim() ? r2.normativeRef.trim() : void 0;
       const target = ref ? opts.byTest.get(ref) : void 0;
@@ -66685,11 +66931,11 @@ function applySecondReading(audit, file, opts = {}) {
   const current = new Map(finalVerdicts(next, standard).map((v2) => [v2.id, v2.occurrences.map((f2) => readingFindingId(f2, root))]));
   const entries = built.file.entries.map((e) => {
     const { decisions, issues: wrong } = answers.get(e.criterion);
-    const refused = refusals.get(e.criterion);
+    const refused2 = refusals.get(e.criterion);
     const why = kept.get(e.criterion);
     const had = new Set(e.proposal.findings.map((f2) => f2.id));
     const added = accepted.has(e.criterion) ? (current.get(e.criterion) ?? []).filter((id) => !had.has(id)) : [];
-    const dropped = why !== void 0 || !accepted.has(e.criterion) && (refused !== void 0 || decisions.some((d2) => d2.proposed));
+    const dropped = why !== void 0 || !accepted.has(e.criterion) && (refused2 !== void 0 || decisions.some((d2) => d2.proposed));
     return {
       criterion: e.criterion,
       first: e.proposal,
@@ -66698,7 +66944,7 @@ function applySecondReading(audit, file, opts = {}) {
       result: now.get(e.criterion) ?? "manual",
       ...added.length ? { added } : {},
       ...why ? { kept: why } : {},
-      ...refused ? { refusals: refused } : {},
+      ...refused2 ? { refusals: refused2 } : {},
       ...wrong.length ? { issues: wrong } : {}
     };
   });
@@ -66990,8 +67236,8 @@ function buildHumanReview(audit, opts) {
     selection = { method: "all-nc-then-seeded-strata", seed, size: sampling.size, population, drawn, unread: left };
   } else {
     const validated = (v2) => v2?.human?.state === "confirmed" && v2.human.mode === "validation";
-    const asked = samplePages(pagesOf(audit)).filter((p2) => !inScope || inScope(p2.id));
-    const grids = audit.humanReview ? derivePages(audit, pagesOf(audit)).filter((p2) => asked.some((a2) => a2.id === p2.id)).map((p2) => new Map(finalVerdicts(pageView(audit, p2), standard, p2.id).map((v2) => [v2.id, v2]))) : [];
+    const asked2 = samplePages(pagesOf(audit)).filter((p2) => !inScope || inScope(p2.id));
+    const grids = audit.humanReview ? derivePages(audit, pagesOf(audit)).filter((p2) => asked2.some((a2) => a2.id === p2.id)).map((p2) => new Map(finalVerdicts(pageView(audit, p2), standard, p2.id).map((v2) => [v2.id, v2]))) : [];
     const settled = (id) => !!audit.humanReview && (inScope || validated(now.get(id))) === true && grids.every((g) => validated(g.get(id)));
     const left = [...offered.keys()].filter((id) => !(inScope ? grids.length > 0 && grids.every((g) => validated(g.get(id))) : settled(id)));
     standing = offered.size - left.length;
@@ -68584,10 +68830,12 @@ var L15 = {
         o.content && !page && !o.dialog ? `texte modifi\xE9 sur place (${o.content})` : "",
         ...(o.messages ?? []).map(
           (m3) => `message \xAB ${m3.text} \xBB ${isSilent(m3) ? "hors de toute r\xE9gion live" : `dans une r\xE9gion live (${regionName(m3)})`}${m3.focused ? ", focus d\xE9plac\xE9 dessus" : ""}`
-        )
+        ),
+        ...o.form && provoked(o.form).length ? [`champs refus\xE9s : ${refusedFields(o.form).join(", ") || "aucun (erreur du serveur)"}`] : []
       ].filter(Boolean);
       return what.length ? `${on3} ${o.name} : ${what.join(", ")}${o.warning ? ` ; texte proche : \xAB ${o.warning} \xBB` : ""}` : "";
     },
+    journeyForms: "Sc\xE9narios d'erreur, par formulaire :",
     journeysTodo: (n) => `${n} parcours non termin\xE9(s). Corrigez l'\xE9tape en \xE9chec (ou le localisateur), puis \`ultra11y journey run <nom> --keyboard --merge <audit.json>\`.`,
     annexRendersTitle: "G. Composants rendus par le moteur ultra11y",
     rendersIntro: (n, rendered, skipped, notAttempted, tools) => `${n} unit\xE9(s) trouv\xE9e(s) dans le code (composants export\xE9s, pages du framework, stories) : ${rendered} rendue(s), ${skipped} en \xE9chec avec la raison, ${notAttempted} non tent\xE9e(s)${tools ? ` \u2014 ${tools}` : ""}. Le react-dom/server du projet rend, hors de ses tests, les composants qui ne prennent pas de props et les stories avec leurs args ; un composant qui prend des props n'est rendu que par ses stories. Aucun fichier de test ni instantan\xE9 n'est lu. Un rendu serveur ne calcule aucun style (\`styles="none"\`) : les crit\xE8res de rendu restent \xE0 \xE9valuer sur ces captures.`,
@@ -68858,10 +69106,12 @@ var L15 = {
         o.content && !page && !o.dialog ? `text changed in place (${o.content})` : "",
         ...(o.messages ?? []).map(
           (m3) => `message "${m3.text}" ${isSilent(m3) ? "outside any live region" : `in a live region (${regionName(m3)})`}${m3.focused ? ", focus moved onto it" : ""}`
-        )
+        ),
+        ...o.form && provoked(o.form).length ? [`fields refused: ${refusedFields(o.form).join(", ") || "none (error of the server)"}`] : []
       ].filter(Boolean);
       return what.length ? `${on3} ${o.name}: ${what.join(", ")}${o.warning ? `; text near it: "${o.warning}"` : ""}` : "";
     },
+    journeyForms: "Error scenarios, by form:",
     journeysTodo: (n) => `${n} journey(s) not completed. Fix the failing step (or its locator), then \`ultra11y journey run <name> --keyboard --merge <audit.json>\`.`,
     annexRendersTitle: "G. Components rendered by ultra11y's engine",
     rendersIntro: (n, rendered, skipped, notAttempted, tools) => `${n} unit(s) found in the code (exported components, framework pages, stories): ${rendered} rendered, ${skipped} failed with the reason, ${notAttempted} not attempted${tools ? ` \u2014 ${tools}` : ""}. The project's own react-dom/server renders, outside its tests, the components that take no props and the stories with their args; a component that takes props is rendered through its stories only. No test file or snapshot is read. A server render computes no style (\`styles="none"\`): the rendering criteria stay to assess on these captures.`,
@@ -69728,15 +69978,15 @@ function render(r2, lang, opts) {
     }
     ax.push(`> ${s2.manualWarn} ${s2.manualHowTo}`, "");
   }
-  const refused = rows.filter((x2) => x2.refusals?.length);
-  if (refused.length) {
-    const told = /* @__PURE__ */ new Map();
-    for (const x2 of refused) {
+  const refused2 = rows.filter((x2) => x2.refusals?.length);
+  if (refused2.length) {
+    const told2 = /* @__PURE__ */ new Map();
+    for (const x2 of refused2) {
       const why = refusalsText(x2.decidedBy ? x2.refusals : x2.refusals.map((r3) => ({ ...r3, tests: [] })), lang, 6);
-      told.set(why, [...told.get(why) ?? [], x2]);
+      told2.set(why, [...told2.get(why) ?? [], x2]);
     }
     const names = (xs) => xs.length > 1 ? xs.map((x2) => x2.id).join(", ") : xs[0].label;
-    ax.push(`**${s2.refusedTitle}**`, "", ...[...told].map(([why, xs]) => `- ${names(xs)}${lang === "fr" ? " : " : ": "}${mdText(why)}`), "");
+    ax.push(`**${s2.refusedTitle}**`, "", ...[...told2].map(([why, xs]) => `- ${names(xs)}${lang === "fr" ? " : " : ": "}${mdText(why)}`), "");
   }
   ax.push(...exhaustiveGrid(opts.groups, opts.standard, lang, s2.annexGridTitle));
   if (r2.scope.routes?.length) ax.push("", ...renderRoutes(r2.scope.routes, lang));
@@ -69822,6 +70072,8 @@ function renderJourneys(journeys, lang) {
     }
   }
   out.push("");
+  const forms = scenariosOf(journeys.journeys.flatMap((j) => j.steps.flatMap((st) => formsOf(st.contexts))));
+  if (forms.length) out.push(s2.journeyForms, "", ...forms.map((f2) => `- \`${f2.selector}\`${lang === "fr" ? " :" : ":"} ${describeScenarios(f2, lang)}`), "");
   const open = count("failed") + count("not-run");
   if (open) out.push(`> ${s2.journeysTodo(open)}`, "");
   return out;
@@ -71374,13 +71626,13 @@ async function runRenderEngine(opts) {
     usedIds.add(id);
     return id;
   };
-  const kindOf = (t3) => t3.kind === "stories" ? "story" : t3.route !== void 0 ? "page" : "component";
+  const kindOf2 = (t3) => t3.kind === "stories" ? "story" : t3.route !== void 0 ? "page" : "component";
   const fileLevel = (t3, status, reason, detail) => ({
     id: idFor2(t3.file, "*"),
     file: t3.file,
     export: "*",
     component: componentFallback(t3.file),
-    kind: kindOf(t3),
+    kind: kindOf2(t3),
     ...t3.route !== void 0 ? { route: t3.route } : {},
     status,
     reason,
@@ -71451,7 +71703,7 @@ async function runRenderEngine(opts) {
           file: t3.file,
           export: u2.export,
           component: u2.component,
-          kind: kindOf(t3),
+          kind: kindOf2(t3),
           ...t3.route !== void 0 && u2.export === "default" ? { route: t3.route } : {},
           status: "skipped"
         };
@@ -74332,11 +74584,11 @@ function consistencyIssues(text2, standard = CORE, lang = "en", audit) {
       if (said2[0] !== void 0 && listed2 !== expected && (listed2 > 0 || grid.size)) add2(s2.listed(id, say2(said2[0]), listed2));
     }
   }
-  const told = sheets[0].tests.lines[0];
-  if (audit && told && sheets[0].runWide) {
+  const told2 = sheets[0].tests.lines[0];
+  if (audit && told2 && sheets[0].runWide) {
     const { cells, withoutSubject } = testRecord(audit, standard).summary;
     const now = [cells.executed, cells.partial, cells.notExecuted, cells.error, cells.total, withoutSubject].join(" / ");
-    const said2 = [...told.counts, told.withoutSubject].join(" / ");
+    const said2 = [...told2.counts, told2.withoutSubject].join(" / ");
     if (said2 !== now) issues.push(s2.record(s2.recordOf.audit, said2, now));
   }
   if (audit && sheets[0].runWide) {
@@ -79996,7 +80248,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
     while (top && !all.every((n) => top.contains(n))) top = top.parentElement;
     return __sel(top || document.body);
   };
-  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set() };
+  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set(), form: null, formAt: '', entries: new Map(), native: null };
   // The state before each focus handler runs, and the control that took the focus.
   const onFocus = (ev) => {
     const e = ev.composedPath()[0];
@@ -80014,6 +80266,142 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
   };
   // On the page only while the focus is being followed: the behaviour digest reads every listener.
   const follow = (on) => { for (const [type, fn] of [['focusin', onFocus], ['change', onChange]]) window[on ? 'addEventListener' : 'removeEventListener'](type, fn, true); };
+  // THE FORM AROUND A CONTROL (#262). At most 30 fields, 5 forms read at rest, 3 texts per field and moment.
+  const ENTRY = 'input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]),select,textarea,[role=textbox],[role=searchbox],[role=combobox],[role=listbox],[role=spinbutton],[role=checkbox],[role=switch],[role=radiogroup]';
+  const FORM = 'form,[role=form]';
+  const MANDATORY = /\\*|obligatoire|\\brequis|\\brequired\\b|mandatory/i;
+  const formOf = (e) => {
+    if (!e || isBody(e) || inConsent(e)) return null;
+    const f = e.form || e.closest(FORM);
+    if (f) return f.querySelector(ENTRY) ? f : null;
+    if (e.matches('a[href]:not([role=button])')) return null;
+    // A form that no <form> holds: the nearest block with a field.
+    for (let n = e.parentElement, i = 0; n && i < 6 && n !== document.body && n.tagName !== 'MAIN'; n = n.parentElement, i++) if (n.querySelector(ENTRY)) return n;
+    return null;
+  };
+  const fieldsOf = (f) => {
+    const groups = new Set();
+    return Array.from(new Set(Array.from(f.elements || []).concat(Array.from(f.querySelectorAll(ENTRY))))).filter((e) => {
+      if (!e.matches(ENTRY) || e.disabled || !(__vis(e) || (e.labels && Array.from(e.labels).some(__vis)))) return false;
+      if (e.parentElement && e.parentElement.closest('[role=radiogroup],[role=combobox]')) return false;
+      if (e.type !== 'radio' || !e.name) return true;
+      if (groups.has(e.name)) return false;
+      groups.add(e.name); return true;
+    });
+  };
+  const words = (n) => squash(n.innerText || n.textContent).slice(0, 200);
+  const refs = (e, a) => (e.getAttribute(a) || '').split(/\\s+/).map((id) => id && document.getElementById(id)).filter(Boolean);
+  // Every text about a field: what is tied to it, then what stands beside it and is tied to nothing.
+  const textsOf = (e, all) => {
+    const out = []; const held = [];
+    const put = (n, how) => {
+      if (!n || n === e || held.includes(n)) return;
+      held.push(n);
+      const t = words(n); if (t) out.push(Object.assign({ text: t, in: how }, __vis(n) ? {} : { hidden: true }));
+    };
+    for (const l of Array.from(e.labels || [])) put(l, 'label');
+    for (const n of refs(e, 'aria-labelledby')) put(n, 'labelledby');
+    for (const n of refs(e, 'aria-describedby')) put(n, 'description');
+    for (const n of refs(e, 'aria-errormessage')) put(n, 'errormessage');
+    const set = e.closest('fieldset'); const legend = set && set.querySelector('legend');
+    if (legend) put(legend, 'legend');
+    let box = null;
+    for (let n = e.parentElement, i = 0; n && i < 4 && n !== document.body && !n.matches(FORM); n = n.parentElement, i++) {
+      if (all.some((x) => x !== e && x.name !== (e.name || 0) && n.contains(x))) break;
+      box = n;
+    }
+    if (box)
+      for (const n of Array.from(box.querySelectorAll(LEAF)).slice(0, 40))
+        if (!n.querySelector(LEAF) && !n.closest(CONTROLS) && !held.some((h) => h.contains(n) || n.contains(h)) && __vis(n)) put(n, 'beside');
+    return out;
+  };
+  const look = (e) => { const s = getComputedStyle(e); const l = e.labels && e.labels[0]; return { 'border-color': s.borderTopColor + ' ' + s.borderBottomColor, 'background-color': s.backgroundColor, color: s.color, 'box-shadow': s.boxShadow, outline: s.outlineStyle === 'none' ? 'none' : s.outlineColor, 'label color': l ? getComputedStyle(l).color : '' }; };
+  // A form as it was before anything was refused in it, read the first time it is met.
+  const rests = new WeakMap();
+  const atRest = (f) => {
+    if (!rests.has(f)) rests.set(f, { page: shown(), fields: new Map(), again: new Map() });
+    const rest = rests.get(f);
+    const all = fieldsOf(f);
+    for (const e of all.slice(0, 30)) if (!rest.fields.has(e)) rest.fields.set(e, { name: nameOf(e) || __sel(e), texts: textsOf(e, all), look: look(e), cls: e.className, focused: deep() === e });
+    for (const [e, was] of rest.fields) if (e.isConnected && !rest.again.has(__sel(e))) rest.again.set(__sel(e), was);
+    return rest;
+  };
+  const CONSTRAINTS = ['valueMissing', 'typeMismatch', 'patternMismatch', 'tooShort', 'tooLong', 'rangeUnderflow', 'rangeOverflow', 'stepMismatch', 'badInput', 'customError'];
+  const isEmpty = (e) => {
+    if (e.type === 'radio') return !(e.name ? Array.from(document.getElementsByName(e.name)).some((x) => x.checked && x.form === e.form) : e.checked);
+    if (e.type === 'checkbox') return !e.checked;
+    if (e.matches('[role=checkbox],[role=switch]')) return e.getAttribute('aria-checked') !== 'true';
+    if (e.matches('[role=radiogroup],[role=listbox]')) return !e.querySelector('[aria-checked=true],[aria-selected=true],:checked');
+    return !squash('value' in e ? e.value : e.textContent);
+  };
+  const formatOf = (e) => {
+    const out = [];
+    const t = (e.getAttribute('type') || '').toLowerCase();
+    if (/^(?:email|url|number|date|month|week|time|datetime-local)$/.test(t)) out.push('type="' + t + '"');
+    for (const a of ['pattern', 'minlength', 'min', 'max']) if (e.hasAttribute(a)) out.push(a + '="' + e.getAttribute(a).slice(0, 60) + '"');
+    return out.join(' ');
+  };
+  const brokenBy = (e) => (e.validity && !e.validity.valid && CONSTRAINTS.find((k) => e.validity[k])) || '';
+  const refusal = (x) => JSON.stringify([x.invalid, x.said && x.said.map((t) => t.text)]);
+  // A message that repeats a value says so without it: a capture keeps no entry.
+  const veiled = (e, t) => { const v = e.matches('input:not([type=checkbox]):not([type=radio]),textarea') ? squash(e.value) : ''; return v.length > 2 ? t.split(v).join('\u2026') : t; };
+  const formNow = (f, fresh) => {
+    const rest = rests.get(f) || atRest(f);
+    const all = fieldsOf(f);
+    const held = [];
+    const fields = all.slice(0, 30).map((e) => {
+      const was = rest.fields.get(e) || rest.again.get(__sel(e)) || { name: nameOf(e) || __sel(e), texts: [], look: look(e), cls: e.className, focused: false };
+      const out = { selector: __sel(e), name: was.name.slice(0, 80), kind: e.tagName === 'INPUT' ? (e.getAttribute('type') || 'text').toLowerCase() : e.tagName === 'SELECT' || e.tagName === 'TEXTAREA' ? e.tagName.toLowerCase() : roleOf(e) };
+      const own = was.texts.filter((t) => t.in === 'label' || t.in === 'legend' || t.in === 'labelledby');
+      if (e.required || e.getAttribute('aria-required') === 'true') out.required = 'attribute';
+      else if (own.concat([{ text: was.name }]).some((t) => MANDATORY.test(t.text))) out.required = 'text';
+      const format = formatOf(e); if (format) out.format = format;
+      const told = was.texts.filter((t) => t.in !== 'label' && !t.hidden && t.text !== was.name).slice(0, 3); if (told.length) out.told = told;
+      // As it was sent: a page that accepts a form may empty it.
+      const sent = (e !== S.trigger && S.entries.get(e)) || { empty: isEmpty(e), breaks: brokenBy(e) };
+      if (sent.empty) out.empty = true;
+      if (e.getAttribute('aria-invalid') === 'true') out.invalid = true;
+      const breaks = sent.breaks || (e.validity && e.validity.customError ? 'customError' : '');
+      if (breaks) out.breaks = breaks;
+      if (S.native && S.native.e === e) out.native = veiled(e, S.native.text);
+      if (deep() === e) out.focused = true;
+      const said = [];
+      for (const t of textsOf(e, all)) {
+        held.push(t.text);
+        const before = was.texts.filter((x) => x.in === t.in && !x.hidden && t.text.includes(x.text)).sort((a, b) => b.text.length - a.text.length)[0];
+        // An error written into the label is what the label did not say before.
+        const text = before ? squash(t.text.replace(before.text, ' ')) : t.text;
+        if (text && said.length < 3 && !said.some((x) => x.text === veiled(e, text))) said.push(Object.assign({}, t, { text: veiled(e, text) }));
+      }
+      if (said.length) out.said = said;
+      const tokens = String(e.className).split(/\\s+/).filter((c) => !String(was.cls).split(/\\s+/).includes(c) && /err|invalid|fail/i.test(c));
+      const now = look(e);
+      const changed = !was.focused === !out.focused && (breaks || (out.empty && out.required)) ? Object.keys(now).filter((k) => now[k] !== was.look[k]) : [];
+      const marked = tokens.map((c) => 'class ' + c).concat(changed.slice(0, 2).map((k) => k + ' ' + was.look[k] + ' \u2192 ' + now[k]));
+      if (marked.length) out.marked = marked.join(', ').slice(0, 200);
+      const old = S.refused && S.refused.fields.find((x) => x.selector === out.selector);
+      if (old && refusal(old) === refusal(out) && !out.native && (old.said || old.invalid || old.marked) && !(out.marked && !old.marked)) out.kept = true;
+      return out;
+    });
+    // What was written away from the fields, and the fields whose label it holds.
+    const bare = (n) => squash(n.replace(/\\*|\\((?:[^)]*)\\)|:/g, ' ')).toLowerCase();
+    const errors = [];
+    for (const e of fresh) {
+      const t = words(e);
+      if (!t || errors.length >= 5 || rest.page.includes(t) || held.some((h) => h.includes(t) || t === h) || errors.some((x) => x.text.includes(t)) || (S.refused && (S.refused.errors || []).some((x) => x.text === t)) || all.some((x) => e.contains(x))) continue;
+      const names = fields.filter((x) => { const n = bare(x.name); return n.length > 2 && t.toLowerCase().includes(n); }).map((x) => x.selector);
+      errors.push(Object.assign({ selector: __sel(e), text: t }, names.length ? { names: names } : {}));
+    }
+    return Object.assign({ selector: __sel(f), fields: fields }, all.length > 30 ? { more: all.length - 30 } : {}, errors.length ? { errors: errors } : {});
+  };
+  // What the browser itself says of the first field it refuses, when the page lets it.
+  const onInvalid = (ev) => {
+    const e = ev.target; const t = S.trigger;
+    if (S.native || !e.form || e.form.noValidate || !t || !(t.type === 'submit' || t.type === 'image' || t.matches(ENTRY))) return;
+    const said = { e: e, text: String(e.validationMessage).slice(0, 160) };
+    S.native = said;
+    setTimeout(() => { if (ev.defaultPrevented && S.native === said) S.native = null; }, 0);
+  };
   window.__u11yJ = {
     active() {
       const a = deep(); const body = isBody(a);
@@ -80082,15 +80470,31 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
       S.reads = 0;
       S.regions = new Set(Array.from(document.querySelectorAll(LIVE)).slice(0, 300).filter((e) => !unheard(e)));
       S.start = performance.now();
-      const was = { control: about(S.trigger), before: here() };
+      S.form = formOf(S.trigger); S.native = null;
+      S.formAt = S.form ? __sel(S.form) : '';
+      if (S.form) atRest(S.form);
+      S.entries = new Map(S.form ? fieldsOf(S.form).slice(0, 30).map((e) => [e, { empty: isEmpty(e), breaks: brokenBy(e) }]) : []);
+      // Typing in a field does not validate it: the error already there is the one of the last attempt.
+      S.refused = null;
+      if (S.form && S.trigger.matches(ENTRY)) S.refused = formNow(S.form, errorCandidates());
+      window.addEventListener('invalid', onInvalid, true);
+      const was = { control: about(S.trigger), before: here(), form: S.form ? { at: S.formAt, page: rests.get(S.form).page, rest: Array.from(rests.get(S.form).again), entries: Array.from(S.entries).map((x) => [__sel(x[0]), x[1]]), search: !!S.form.closest('[role=search],search') || !!S.form.querySelector('[type=search],[role=search]') } : null };
       if (S.obs) S.obs.disconnect();
       S.seen = (m) => { for (const r of m) S.records.push(r); sample(m); };
       S.obs = new MutationObserver((m) => S.seen(m));
       S.obs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'open', 'class', 'style', 'value', 'aria-valuenow', 'aria-valuetext'] });
       return was;
     },
+    // The form in the page a server sent back, with what it was when it was sent.
+    landed(sent) {
+      const f = document.querySelector(sent.at); if (!f || !f.querySelector(ENTRY)) return null;
+      rests.set(f, { page: sent.page, fields: new Map(), again: new Map(sent.rest) });
+      S.trigger = null; S.native = null; S.refused = null;
+      S.entries = new Map(sent.entries.map((x) => [document.querySelector(x[0]), x[1]]).filter((x) => x[0]));
+      return formNow(f, errorCandidates());
+    },
     after() {
-      const out = { dialogs: [], errors: [], messages: [], context: null };
+      const out = { dialogs: [], errors: [], messages: [], context: null, form: null };
       if (S.obs) { S.seen(S.obs.takeRecords()); S.obs.disconnect(); S.obs = null; }
       const recs = S.records.splice(0);
       const a = deep();
@@ -80123,10 +80527,15 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
         out.errors.push({ selector: __sel(e), html: __html(e), text: squash(e.innerText || e.textContent).slice(0, 80), field: f ? label(f) : '' });
       }
       out.messages = messages(opened, ids, errsNow);
+      window.removeEventListener('invalid', onInvalid, true);
+      // A framework may have drawn the form again: it is the one at the same place.
+      if (S.form && !S.form.isConnected) { const n = S.formAt ? document.querySelector(S.formAt) : null; if (n && n.querySelector(ENTRY)) rests.set(n, rests.get(S.form)); S.form = n && rests.has(n) ? n : null; }
+      if (S.form) out.form = formNow(S.form, errsNow.concat(Array.from(S.said.keys()).filter((e) => e.isConnected && rendered(e) && !e.querySelector(CONTROLS))));
       S.dialogs = new Set(now);
       return out;
     },
   };
+  for (const f of Array.from(document.querySelectorAll(FORM)).slice(0, 5)) atRest(f);
   return true;
 })()`;
 var HAS_LIB = "!!window.__u11yJ";
@@ -80257,6 +80666,52 @@ async function walkDialog(page, dialog) {
     await page.evaluate("window.__u11yJ.restore()");
   }
   return out;
+}
+var writes = (r2) => !/^(?:GET|HEAD|OPTIONS)$/i.test(r2.method()) && /^(?:document|fetch|xhr)$/.test(r2.resourceType());
+async function guardForm(page, leaving, server) {
+  leaving.sent = void 0;
+  const note = (r2, s2) => {
+    if (leaving.sent?.status !== void 0 && s2.status === void 0) return;
+    let path = r2.url();
+    try {
+      path = new URL(path).pathname;
+    } catch {
+    }
+    leaving.sent = { ...s2, what: `${r2.method()} ${path.slice(0, 80)}` };
+  };
+  if (server === "real") {
+    const answered2 = (res) => {
+      if (writes(res.request())) note(res.request(), { as: "real", status: res.status() });
+    };
+    const failed = (r2) => {
+      if (writes(r2)) note(r2, { as: "real", unanswered: true });
+    };
+    page.on("response", answered2);
+    page.on("requestfailed", failed);
+    return async () => {
+      page.off("response", answered2);
+      page.off("requestfailed", failed);
+    };
+  }
+  const handler = async (route, r2) => {
+    const navigates = r2.resourceType() === "document" && r2.isNavigationRequest();
+    if (!writes(r2) && !(server && navigates)) return route.fallback();
+    if (!server || navigates && typeof server.body !== "string") {
+      note(r2, { as: "held" });
+      return route.abort("aborted");
+    }
+    note(r2, { as: "simulated", status: server.status });
+    const text2 = typeof server.body === "string";
+    await route.fulfill({
+      status: server.status,
+      contentType: navigates ? "text/html; charset=utf-8" : text2 ? "text/plain; charset=utf-8" : "application/json",
+      headers: { "access-control-allow-origin": r2.headers().origin ?? "*", "access-control-allow-credentials": "true" },
+      body: text2 ? server.body : JSON.stringify(server.body ?? {})
+    });
+  };
+  await page.route("**/*", handler);
+  return () => page.unroute("**/*", handler).catch(() => {
+  });
 }
 async function watchLeaving(context, page) {
   const leaving = { asked: 0, opened: [], pending: /* @__PURE__ */ new Set() };
@@ -80516,7 +80971,8 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
       if (def.note) rec.note = def.note;
       let dialogs = [];
       const contexts = [];
-      const observe = async (action, control, before, since, now, dialog, messages = []) => {
+      let returned;
+      const observe = async (action, control, before, since, now, dialog, messages = [], form) => {
         const win = leaving.opened[since.opened];
         const o = {
           journey: journey.name,
@@ -80533,7 +80989,8 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
           ...now?.moved ? { moved: true } : {},
           ...dialog ? { dialog } : {},
           ...now?.content ? { content: now.content } : {},
-          ...messages.length ? { messages } : {}
+          ...messages.length ? { messages } : {},
+          ...form ? { form } : {}
         };
         contexts.push({ o, html: control.html });
       };
@@ -80649,14 +81106,26 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
             const since = tabbing ? await startFocus() : mark();
             const asking = new Set(leaving.pending);
             const was = await page.evaluate("window.__u11yJ.before()").catch(() => null);
+            const sends2 = was && !was.control.consent && actionOf(def, was.control) === "activation";
+            const guarded = def.server !== void 0 || sends2 && was.form && !was.form.search;
+            const release = guarded ? await guardForm(page, leaving, def.server) : void 0;
+            let late;
             try {
               await perform(page, loc, def, pointer, timeout);
+              await settle2(page);
+              late = tabbing ? void 0 : await answered(page, leaving, asking);
             } catch (e) {
               return fail(rec, `${def.action} failed: ${firstLine3(e)}`);
+            } finally {
+              await release?.();
             }
-            await settle2(page);
-            const late = tabbing ? void 0 : await answered(page, leaving, asking);
+            const sent = guarded ? leaving.sent : void 0;
             if (late) rec.note = [rec.note, late].filter(Boolean).join(" \u2014 ");
+            if (sent?.as === "held")
+              rec.note = [
+                rec.note,
+                `${sent.what} was HELD BACK: nothing is submitted unless the step says so ("server": "real" in a test environment, or { "status", "body" } to answer it here)`
+              ].filter(Boolean).join(" \u2014 ");
             if (tabbing) await focused(since, true);
             stopped = void 0;
             if (def.consent) consent = def.consent;
@@ -80674,6 +81143,13 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
             if (await hasLib(page)) {
               const obs = await page.evaluate("window.__u11yJ.after()").catch(() => null);
               if (obs) {
+                const form = obs.form ? {
+                  ...obs.form,
+                  ...action === "input" || action === "selection" ? { typed: true } : {},
+                  ...sent ? { sent: sent.as } : {},
+                  ...sent?.status !== void 0 ? { status: sent.status } : {},
+                  ...sent?.unanswered || sends2 && late ? { unanswered: true } : {}
+                } : void 0;
                 if (was && action) {
                   const moved = obs.context.moved && def.action !== "press";
                   await observe(
@@ -80683,12 +81159,14 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
                     since,
                     { ...obs.context, moved },
                     obs.dialogs.find((d2) => d2.event === "opened")?.name,
-                    obs.messages.filter(isMessage).slice(0, MAX_MESSAGES).map(({ html: _html, ...m3 }) => m3)
+                    obs.messages.filter(isMessage).slice(0, MAX_MESSAGES).map(({ html: _html, ...m3 }) => m3),
+                    // Typing in a form says nothing of it until something is refused.
+                    form && (action === "activation" || form.fields.some(isRefused)) ? form : void 0
                   );
                 }
                 dialogs = obs.dialogs.filter((d2) => d2.event !== "open" || def.key === "Escape" || def.action === "click" && d2.own);
                 played = pointer && def.action !== "press";
-                for (const e of obs.errors)
+                for (const e of form && isServiceFailure(form) ? [] : obs.errors)
                   hits.errorUnassociated.push({
                     selector: e.selector,
                     html: e.html,
@@ -80708,6 +81186,15 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
             } else {
               if (was && action) await observe(action, was.control, was.before, since, void 0);
               await ensureLib(page);
+              if (was?.form && action === "activation" && contexts.at(-1)) {
+                const { o, html } = contexts.at(-1);
+                const back = await page.evaluate(`window.__u11yJ.landed(${JSON.stringify(was.form)})`).catch(() => null);
+                const { loaded: _loaded, ...rest } = o;
+                if (back) {
+                  const form = { ...back, ...sent ? { sent: sent.as, ...sent.status !== void 0 ? { status: sent.status } : {} } : {} };
+                  returned = { o: { ...rest, before: o.after, form }, html };
+                }
+              }
             }
           }
           await page.evaluate(UNTAG_TARGET).catch(() => {
@@ -80715,6 +81202,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
         }
       }
       const left = contexts.some(({ o }) => o.loaded) ? contexts.splice(0) : [];
+      if (returned) contexts.push(returned);
       const cut = [];
       const seen = [];
       const out = await capture(page, axe, opts.lang, async () => {
@@ -80802,7 +81290,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
       last = { out, write, sample };
       if (!result.scanned.includes(out.url)) result.scanned.push(out.url);
       const done = [...left, ...contexts].map(({ o }) => o);
-      const changes = done.filter((o) => changedSomething(o) || o.messages);
+      const changes = done.filter((o) => changedSomething(o) || o.messages || o.form);
       if (changes.length) rec.contexts = changes;
       const observed = [
         ...hits.keyboardTrap.length ? ["keyboard-trap"] : [],
@@ -81117,9 +81605,13 @@ Commands:
              is 2.1.1, a region Tab and Shift+Tab cannot leave is 2.1.2), what the
              keyboard does with a dialog (focus in, Tab and Shift+Tab inside, what
              closes it, focus back: 2.4.3; Escape is recorded, never required),
-             errors tied to no field (3.3.1), what the page says after each
-             action and the live region that holds it (outside any: 4.1.3), a page, a window or a focus that changes on focus (3.2.1), on
-             typing or on choosing (3.2.2) with no text announcing it. A failing step stops its journey
+             errors tied to no field (3.3.1), what a form says of each field it
+             refuses (left empty, wrong format, error of the server), what the page
+             says after each action and the live region that holds it (outside any: 4.1.3), a page, a window or a focus that changes on focus (3.2.1), on
+             typing or on choosing (3.2.2) with no text announcing it. Nothing
+             is submitted by default: the requests by which a form writes are held
+             back, unless the step answers them ("server": {"status", "body"}) or
+             lets them go ("server": "real"). A failing step stops its journey
              with the reason; the annex lists every step done / failed / not run.
              Exit 1 when a journey failed.
   sample     Normative page-sample (\xE9chantillon) helper. 'sample check' lints the
@@ -81710,10 +82202,14 @@ Commandes :
              quitter du 2.1.2), ce que le clavier fait d'une bo\xEEte de dialogue (focus \xE0
              l'ouverture, Tab et Maj+Tab dedans, ce qui la ferme, focus rendu : 2.4.3 ;
              \xC9chap est consign\xE9, jamais exig\xE9), les erreurs li\xE9es \xE0 aucun champ (3.3.1),
+             ce qu'un formulaire dit de chaque champ qu'il refuse (laiss\xE9 vide, format
+             invalide, erreur du serveur),
              ce que la page dit apr\xE8s chaque action et la r\xE9gion live qui le porte (hors
              de toute r\xE9gion : 4.1.3), une page, une fen\xEAtre
              ou un focus qui change au focus (3.2.1), \xE0 la saisie ou au choix (3.2.2)
-             sans texte qui l'annonce. Une \xE9tape en
+             sans texte qui l'annonce. Rien n'est envoy\xE9 par d\xE9faut : les requ\xEAtes par
+             lesquelles un formulaire \xE9crit sont retenues, sauf si l'\xE9tape y r\xE9pond
+             ("server": {"status", "body"}) ou les laisse partir ("server": "real"). Une \xE9tape en
              \xE9chec arr\xEAte son parcours avec la raison ; l'annexe liste chaque \xE9tape
              faite / en \xE9chec / non jou\xE9e.
              Code de sortie 1 quand un parcours a \xE9chou\xE9.
@@ -84502,9 +84998,9 @@ function cmdJudge(p2, standard, lang, out) {
   const draft = going ? unwrapAudit(going.draft) : audit;
   const scoping = adjudicationScopeOf(p2, draft, standard, lang);
   if (scoping === null) return 2;
-  const asked = scoping ? resolveAdjudicationScope(draft, scoping, cwd) : void 0;
-  const resumed = going !== void 0 && (["since", "criteria", "pages"].every((f2) => p2.flags[f2] === void 0) || JSON.stringify(asked) === JSON.stringify(going.scope));
-  const scope = resumed ? going.scope : asked;
+  const asked2 = scoping ? resolveAdjudicationScope(draft, scoping, cwd) : void 0;
+  const resumed = going !== void 0 && (["since", "criteria", "pages"].every((f2) => p2.flags[f2] === void 0) || JSON.stringify(asked2) === JSON.stringify(going.scope));
+  const scope = resumed ? going.scope : asked2;
   if (resumed) audit = draft;
   refreshCollection(audit, cwd);
   const built = buildSecondReading(audit, { standard, ...cwd ? { cwd } : {}, ...scope ? { scope } : {} });
@@ -84879,8 +85375,8 @@ function trialAnchorFallbacks(p2, standard, passing) {
 }
 function conformityTrial(p2, standard, lang) {
   if (p2.flags.conformities === false || p2.flags["no-conformities"] === true) return { claims: [], source: { source: "disabled" } };
-  const named3 = typeof p2.flags.conformities === "string" && p2.flags.conformities ? p2.flags.conformities : void 0;
-  if (!named3) {
+  const named4 = typeof p2.flags.conformities === "string" && p2.flags.conformities ? p2.flags.conformities : void 0;
+  if (!named4) {
     const inFlag = p2.flags.in;
     if (typeof inFlag === "string" && inFlag && inFlag !== "-") {
       try {
@@ -84890,12 +85386,12 @@ function conformityTrial(p2, standard, lang) {
       }
     }
   }
-  const path = named3 ?? ledgerPath(standard);
-  const source = { source: named3 ? "file" : "ledger", path: resolve22(path) };
+  const path = named4 ?? ledgerPath(standard);
+  const source = { source: named4 ? "file" : "ledger", path: resolve22(path) };
   if (!existsSync44(path)) {
-    if (named3) {
+    if (named4) {
       console.error(
-        lang === "fr" ? `ultra11y verify : fichier --conformities introuvable : ${named3}.` : `ultra11y verify: --conformities file not found: ${named3}.`
+        lang === "fr" ? `ultra11y verify : fichier --conformities introuvable : ${named4}.` : `ultra11y verify: --conformities file not found: ${named4}.`
       );
       return { claims: [], source };
     }
@@ -84908,9 +85404,9 @@ function conformityTrial(p2, standard, lang) {
     const audit = unwrapAudit(parsed);
     return { claims: Array.isArray(audit.criteria) ? conformityClaimsFromAudit(audit, standard) : [], source };
   } catch {
-    if (named3)
+    if (named4)
       console.error(
-        lang === "fr" ? `ultra11y verify : le fichier --conformities n'est pas du JSON valide : ${named3}.` : `ultra11y verify: --conformities file is not valid JSON: ${named3}.`
+        lang === "fr" ? `ultra11y verify : le fichier --conformities n'est pas du JSON valide : ${named4}.` : `ultra11y verify: --conformities file is not valid JSON: ${named4}.`
       );
     return { claims: [], source };
   }
@@ -85139,8 +85635,8 @@ function applyAdjudicationFile(p2, adj, lang) {
   if (!p2.flags.json) reportDuplicateCharges(r2.duplicateCharges, lang);
   if (!p2.flags.json) reportCorrectionsSetAside(r2.correctionsSetAside, lang);
   if (!isCore(adj.standard)) {
-    const refused = new Set(r2.rejectedCriteria);
-    recordHumanVerdicts(audit, r2.audit, adj, new Set(adj.items.map((it) => it.criteriaId).filter((id) => !refused.has(id))), cwd ? { cwd } : {});
+    const refused2 = new Set(r2.rejectedCriteria);
+    recordHumanVerdicts(audit, r2.audit, adj, new Set(adj.items.map((it) => it.criteriaId).filter((id) => !refused2.has(id))), cwd ? { cwd } : {});
   }
   const out = typeof p2.flags.out === "string" ? p2.flags.out : ".";
   mkdirSync23(out, { recursive: true });
@@ -85153,8 +85649,8 @@ function applyAdjudicationFile(p2, adj, lang) {
       console.error(
         lang === "fr" ? `\u26A0 Registre \xE9crit sans les instantan\xE9s de ${blind.length} page(s) que cet audit dit avoir lues (${blind.slice(0, 5).join(", ")}${blind.length > 5 ? "\u2026" : ""}). L'\xE9vidence moissonn\xE9e ici est plus petite que celle qu'un run reconstruira, donc ces verdicts seront d\xE9clar\xE9s P\xC9RIM\xC9S au rejeu. Adjugez l\xE0 o\xF9 \`.ultra11y/pages/\` existe.` : `\u26A0 Ledger written without the snapshots of ${blind.length} page(s) this audit says it read (${blind.slice(0, 5).join(", ")}${blind.length > 5 ? "\u2026" : ""}). The evidence harvested here is smaller than the one a run will rebuild, so these verdicts will be dropped as STALE on replay. Adjudicate where \`.ultra11y/pages/\` exists.`
       );
-    const refused = new Set(r2.rejectedCriteria);
-    const accepted = new Set(adj.items.map((it) => it.criteriaId).filter((id) => !refused.has(id)));
+    const refused2 = new Set(r2.rejectedCriteria);
+    const accepted = new Set(adj.items.map((it) => it.criteriaId).filter((id) => !refused2.has(id)));
     const fresh = entriesFrom(adj, accepted, r2.audit.date, cwd ?? ".");
     writeLedger(ledgerOut, withReviews(mergeLedger(readLedger(ledgerOut), adj.standard, fresh), r2.audit.humanReview));
     if (!p2.flags.json)

@@ -54,6 +54,7 @@ import {
   harvestEvidence,
   recheckCollection,
   requiredEvidence,
+  unexercised,
 } from "./collection.js";
 import { snapshotPageId } from "./snapshot.js";
 import { CORE, type StandardId, getCriterion, isCore, loadPack } from "./standards/index.js";
@@ -264,7 +265,7 @@ export function evidenceGaps(
   const criterion = isCore(standard) ? test : test.slice(0, test.lastIndexOf("."));
   const searched = opts.harvested ? undefined : harvestEvidence(standard, criterion);
   // A field its journey never used, here or later, is judged nowhere else.
-  const unused = asksEachField(standard, criterion) && !!e.untried?.length;
+  const unused = unexercised(standard, criterion, e).length > 0;
   const atRest = isInert(audit, e) || (!unused && isJudgedElsewhere(audit, e));
   const needed = (need: string): boolean => (!searched || searched.includes(need)) && !(atRest && needsInteraction(need));
   const required = answer.required.filter(needed);

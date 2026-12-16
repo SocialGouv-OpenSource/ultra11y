@@ -26,7 +26,7 @@ a échoué.
 | `startUrl` | absolue, ou un chemin résolu par rapport à `--base-url` (étape 0) |
 | `storageState` | fichier de session Playwright facultatif, relatif à la racine |
 | `keyboardOnly` | facultatif, équivaut à `--keyboard` |
-| `steps` | `{ action, target?, value?, url?, key?, state?, timeoutMs?, note?, consent? }` |
+| `steps` | `{ action, target?, value?, url?, key?, state?, timeoutMs?, note?, consent?, server? }` |
 
 Actions : `goto` (`url`), `click`, `fill` (`value`), `select` (`value`), `check`, `press` (`key` :
 `Tab`, `Enter`, `Escape`, `ArrowDown`, avec une cible facultative), `waitFor` et `expect` (`state` :
@@ -40,6 +40,15 @@ affiche).
 consentement le déclare : `"consent": "accepted"`, `"refused"` ou `"partial"`. Les états suivants le
 portent dans `meta.json` (`consent`). Un bouton du bandeau actionné sans cette déclaration donne
 `"unknown"`, et l’annexe demande de préciser.
+
+**Envoi.** Rien n’est envoyé par défaut. Quand une étape actionne un formulaire (hors recherche), ses
+requêtes qui écrivent (POST, PUT, PATCH, DELETE) sont retenues, et l’annexe le dit. La clé `server` de
+l’étape `click` ou `press` en décide autrement :
+
+- `"server": { "status": 422, "body": { "errors": … } }` répond sur place, sans rien envoyer : c’est
+  ainsi qu’on joue une erreur du serveur. Un `body` objet part en JSON ; un `body` texte sert de page
+  quand le formulaire en charge une nouvelle ;
+- `"server": "real"` laisse partir la requête. Réservez-la à un environnement de test.
 
 ## Ce que mesure le rejeu
 
@@ -119,8 +128,7 @@ Ce qui n’est **pas** un défaut de 7.4 :
 Ce qui est un **manque de couverture** : un champ auquel aucune étape n’a donné de valeur. Dès qu’un
 script peut l’écouter, 7.4 ne peut pas être déclaré conforme sur cette page, et le refus nomme le champ.
 Écrivez donc une étape `fill`, `select` ou `check` par champ (un bouton radio vaut pour son groupe),
-avant d’envoyer le formulaire. N’envoyez jamais un formulaire qui agit pour de vrai (paiement,
-inscription, message) hors d’un environnement de test.
+avant d’envoyer le formulaire.
 
 ### Les messages de statut
 
@@ -146,6 +154,27 @@ reçoit le focus est un changement de contexte, pas un message de statut. Un mes
 l’arbre d’accessibilité est exposé, pas forcément restitué : seul un lecteur d’écran réel le dit, par
 exemple pour une région insérée en même temps que son texte.
 
+### Les erreurs de saisie
+
+Un formulaire n’est jugé en 11.10 et 11.11 que s’il a refusé une saisie. Écrivez trois scénarios :
+champ obligatoire laissé vide, format invalide, erreur du serveur (`server`). Autour de chaque
+activation, le rejeu consigne par champ (`contexts[].form`) ce qu’il disait au repos (attribut, texte,
+consigne), puis ce qu’il dit après (`aria-invalid`, texte et lien de ce texte avec le champ, message du
+navigateur, focus, ou simple changement d’aspect). Aucune valeur saisie n’y est recopiée. Une erreur
+qui reste affichée pendant qu’on corrige les champs n’est pas comptée une seconde fois.
+
+| Test | Preuve exigée pour un C |
+|---|---|
+| 11.10.1, 11.10.2, 11.10.5 | l’état au repos du champ |
+| 11.10.3, 11.10.4 | un champ obligatoire laissé vide et refusé |
+| 11.10.6, 11.10.7 | une valeur refusée |
+| 11.11.1, 11.11.2 | une valeur refusée ; un champ vide suffit si aucun champ n’attend de format |
+
+Chaque formulaire de la page qui peut refuser une saisie doit l’avoir fait une fois : sinon les deux
+critères restent ouverts, et le refus nomme le formulaire. Le juge et l’annexe H listent les scénarios
+joués et non joués. Un service en panne, une requête retenue ou sans réponse ne sont jamais des
+non-conformités.
+
 **Honnêteté.** Une étape dont le localisateur ne correspond à rien, dont la navigation échoue ou
 aboutit ailleurs, ou qui dépasse son délai arrête son parcours, avec le motif. Les étapes suivantes
 sont `not run`. L’annexe H liste chaque parcours et chaque étape : effectuée, en échec (avec le motif)
@@ -161,10 +190,10 @@ ou non exécutée. Un fichier de parcours qui n’a jamais été rejoué est lis
   "steps": [
     { "action": "fill", "target": { "label": "Adresse électronique" }, "value": "test@example.org" },
     { "action": "fill", "target": { "label": "Mot de passe" }, "value": "pas-le-bon" },
-    { "action": "click", "target": { "role": "button", "name": "Se connecter" }, "note": "invalid submit" },
+    { "action": "click", "target": { "role": "button", "name": "Se connecter" }, "server": { "status": 401, "body": { "error": "Identifiants incorrects" } } },
     { "action": "expect", "target": { "text": "Identifiants incorrects" } },
     { "action": "fill", "target": { "label": "Mot de passe" }, "value": "motdepasse-de-test" },
-    { "action": "click", "target": { "role": "button", "name": "Se connecter" } },
+    { "action": "click", "target": { "role": "button", "name": "Se connecter" }, "server": "real" },
     { "action": "expect", "target": { "role": "heading", "name": "Tableau de bord" } }
   ]
 }

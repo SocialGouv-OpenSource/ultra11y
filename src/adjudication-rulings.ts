@@ -33,6 +33,8 @@
 //     context (#256);
 //   • 7.5 — an empty live region was taken for a message announced, and the three tests for one
 //     (#257);
+//   • 11.10 / 11.11 — forms were declared conforming although no error had ever been provoked in them
+//     (#262);
 //   • 8.7 / 8.8 — « add lang » was the advice on a command nobody had translated, which makes it
 //     better pronounced and no better understood (#251).
 //
@@ -395,6 +397,32 @@ export const PACK_RULINGS: Record<string, Record<string, PackRuling>> = {
         "et fait partie d’un formulaire. Dans ce cas, le bouton image doit être évalué avec la thématique « Formulaires » ;",
         "Retrouver dans le document les boutons présents au sein d’un formulaire ;",
         "S’il est présent, le contenu de l’attribut `alt` d’une balise `<input>` de type `image` est pertinent ;",
+      ],
+    },
+    "11.10": {
+      notes: [
+        q(
+          'Deux moments, jugés à part. AVANT la validation : 11.10.1 et 11.10.2 (caractère obligatoire), 11.10.5 (type ou format). APRÈS, sur une erreur PROVOQUÉE : champ vide (11.10.3, 11.10.4), format refusé (11.10.6, 11.10.7). Pour 11.10.3 et 11.10.6, un message visible qui nomme le champ suffit, même lié à rien. Avec `aria-invalid="true"`, 11.10.4 et 11.10.7 exigent en plus le texte dans l\'étiquette ou dans un passage lié ; sans cet attribut, ils sont sans objet. Une bordure rouge sans texte ne valide rien. Service en panne, requête retenue, scénario non joué : ni NC, ni C, `manual`.',
+          'Two moments, judged apart. BEFORE the validation: 11.10.1 and 11.10.2 (mandatory), 11.10.5 (type or format). AFTER it, on an error that was PROVOKED: field left empty (11.10.3, 11.10.4), format refused (11.10.6, 11.10.7). For 11.10.3 and 11.10.6 a visible message that names the field is enough, tied to it or not. With `aria-invalid="true"`, 11.10.4 and 11.10.7 also ask for the text in the label or in a linked passage; without that attribute they have no subject. A red border with no text passes nothing. A service that fails, a request held back, a scenario nobody ran: neither NC nor C, `manual`.',
+        ),
+      ],
+      grounds: [
+        "Le message d’erreur indiquant l’absence de saisie d’un champ obligatoire est visible et permet d’identifier nommément le champ concerné ;",
+        'Les champs obligatoires ayant l’attribut `aria-invalid="true"` vérifient-ils une de ces conditions ?',
+        "préalablement à la validation du formulaire",
+      ],
+    },
+    "11.11": {
+      notes: [
+        q(
+          "Jugez l'AIDE que donne chaque erreur, pas son association (11.10) : le type ou le format attendu (11.11.1), un exemple de valeur (11.11.2). « Si nécessaire » : un champ vide sans format attendu n'appelle ni l'un ni l'autre, et un format n'appelle un exemple que s'il ne se comprend pas sans. Dites alors pourquoi dans `testsNotApplicable`. « Champ invalide » seul, sur un format imposé, ne suffit pas. Le message natif du navigateur compte.",
+          'Judge the HELP each error gives, not what ties it to the field (11.10): the type or format expected (11.11.1), an example of value (11.11.2). "Where needed": an empty field with no expected format calls for neither, and a format calls for an example only when it is not clear without one. Say why in `testsNotApplicable` then. "Invalid field" alone, on a format that is imposed, is not enough. The browser\'s own message counts.',
+        ),
+      ],
+      grounds: [
+        "Pour chaque erreur de saisie, les types et les formats de données sont-ils suggérés, si nécessaire ?",
+        "Pour chaque erreur de saisie, des exemples de valeurs attendues sont-ils suggérés, si nécessaire ?",
+        "Certains types de contrôles en HTML5 proposent des messages d’aide à la saisie automatique",
       ],
     },
     "12.3": {

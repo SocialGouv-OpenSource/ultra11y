@@ -77,6 +77,8 @@ describe("every ruling note rests on the standard's own words", () => {
         "1.3",
         "10.10",
         "10.11",
+        "11.10",
+        "11.11",
         "11.9",
         "12.11",
         "12.3",

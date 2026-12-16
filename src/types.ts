@@ -876,6 +876,61 @@ export interface ContextObservation {
   content?: string;
   /** What the page said after it, in order (#257). */
   messages?: ActionMessage[];
+  /** The form the control belongs to, and what it says of its fields (#262). */
+  form?: FormObservation;
+}
+
+/** A form after an action on one of its controls: what each field said before anything was refused, what
+ *  it says now, and what became of what the form sent. What RGAA 11.10 and 11.11 make of it is in
+ *  src/form-errors.ts. No value typed is ever recorded. */
+export interface FormObservation {
+  selector: string;
+  fields: FormField[];
+  /** Visible fields left out of the record, for its size. */
+  more?: number;
+  /** The action gave a field its value: nothing was sent, so a field still empty was not refused. */
+  typed?: true;
+  /** Texts that appeared away from the fields, with the fields whose label they hold. */
+  errors?: { selector: string; text: string; names?: string[] }[];
+  /** A request that writes was held back, answered by the journey instead of the server, or let through. */
+  sent?: "held" | "simulated" | "real";
+  /** The status of that answer. */
+  status?: number;
+  /** No answer came. */
+  unanswered?: true;
+}
+
+export interface FormField {
+  selector: string;
+  /** Its accessible name, as at rest. */
+  name: string;
+  /** `email`, `textarea`, `select`, `checkbox`, or its role. */
+  kind: string;
+  /** `attribute`: `required` or `aria-required="true"`. `text`: a star or a word in its label alone. */
+  required?: "attribute" | "text";
+  /** The type or the limits its markup asks for: `type="email" pattern="…"`. */
+  format?: string;
+  /** The visible texts about it before any error, its label left out. */
+  told?: FormText[];
+  empty?: true;
+  invalid?: true;
+  /** The HTML constraint its value breaks: `valueMissing`, `typeMismatch`. */
+  breaks?: string;
+  /** The message the browser itself shows on it. */
+  native?: string;
+  /** The texts about it that were not there at rest. */
+  said?: FormText[];
+  /** What changed of its look when it was refused. */
+  marked?: string;
+  /** Its refusal was there before an entry that changed nothing of it: the one of an earlier action. */
+  kept?: true;
+  focused?: true;
+}
+
+export interface FormText {
+  text: string;
+  in: "label" | "legend" | "labelledby" | "description" | "errormessage" | "beside";
+  hidden?: true;
 }
 
 /** A text an action made appear or change, and what exposes it (#257). What RGAA 7.5 makes of it is
@@ -1222,6 +1277,8 @@ export interface CollectionEntry {
   /** The fields nobody exercised, in this state or elsewhere on its page, that a script may react to:
    *  what happens when their value changes is unknown (RGAA 7.4). */
   untried?: string[];
+  /** The forms that can refuse an entry, and that no journey made fail (#262). */
+  untriedForms?: string[];
   url?: string;
   viewport?: { width: number; height: number };
   capturedAt?: string;

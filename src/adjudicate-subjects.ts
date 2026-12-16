@@ -65,6 +65,7 @@ import { type ButtonFunction, buttonFunction, isButton, isFormButton } from "./b
 import { changedSomething, imposedChange, isAnotherPage, reactiveFields } from "./context-change.js";
 import { consentContainerOf, consentNote } from "./consent.js";
 import { FLASH_MIN_FPS } from "./media.js";
+import { describeField, describeHelp, describeScenarios, errorEvents, formsToFail, isServiceFailure, scenariosOf, troubled, unnamed } from "./form-errors.js";
 import { describeMessage } from "./status-messages.js";
 import { SR_FIELD_ROLES, SR_LIVE_ROLES, SR_SCRIPTED_STATES, SR_WIDGET_ROLES } from "./screen-reader.js";
 import type { BoxEntry, ContextObservation, DialogObservation, MediaItem, SrEntry } from "./types.js";
@@ -1091,6 +1092,38 @@ function replayedMessages(docs: Doc[]): Harvested[] {
       }),
     ),
   );
+}
+
+/** What each form said once a journey made it refuse an entry (#262): one line per field refused, or
+ *  mandatory and left empty; with `scenarios`, one per form for what was run and what was not, and one
+ *  per form nobody made fail. */
+function replayedErrors(docs: Doc[], describe: typeof describeField, scenarios: boolean): Harvested[] {
+  const seen = docs.flatMap((d) => (d.signals?.probes?.contexts ?? []).flatMap((o) => (o.form ? [{ d, o, form: o.form }] : [])));
+  const on = (d: Doc, selector: string, note: string, cls: string): Harvested => {
+    const el = d.elements.find((e) => isNamed(e, selector));
+    return el ? h(d, el, note, cls) : hAt(d, 1, selector, note, cls);
+  };
+  const out = seen.flatMap(({ d, o, form }) =>
+    troubled(form).map((f) => {
+      const said = describe(form, f);
+      return on(d, f.selector, `page="${pageOfDoc(d.file) ?? ""}" journey "${o.journey}", ${o.step}. "${o.by}" → ${said}`, `formerror|${f.selector}|${said}`);
+    }),
+  );
+  if (!scenarios) return out;
+  for (const s of scenariosOf(seen.map((x) => x.form))) {
+    const own = seen.filter((x) => x.form.selector === s.selector);
+    const loose = [...new Set(own.flatMap((x) => unnamed(x.form)))];
+    const failure = own.some((x) => isServiceFailure(x.form)) ? "; a failure of the service is no error of entry" : "";
+    const note = `form ${s.selector}, error scenarios ${describeScenarios(s, "en")}${loose.length ? `; text that names NO field: ${loose.map((t) => `"${t}"`).join(", ")}` : ""}${failure}`;
+    out.push(on(own.at(-1)!.d, s.selector, note, `formscenarios|${note}`));
+  }
+  const failed = seen.filter((x) => errorEvents(x.form).length).map((x) => x.form.selector);
+  for (const d of docs)
+    if (pageOfDoc(d.file) !== undefined)
+      for (const form of formsToFail(d.elements))
+        if (!failed.some((s) => isNamed(form, s)))
+          out.push(h(d, form, "NO error was ever provoked in this form: what it says after the validation is unknown", `formuntried|${selectorFor(form)}`));
+  return out;
 }
 
 /** Where an action left the user. */
@@ -2157,6 +2190,10 @@ export const SUBJECTS: Record<string, Subject> = {
         ),
       ),
     ),
+
+  // What the forms said once they refused an entry, and how the help is worded.
+  formErrors: (docs) => replayedErrors(docs, describeField, true),
+  errorHelp: (docs) => replayedErrors(docs, describeHelp, true),
 
   // Error messaging and its association with the offending field.
   errors: (docs) =>
@@ -4177,9 +4214,9 @@ export const SC_SUBJECTS: Record<string, string[]> = {
   "3.2.3": ["repeatedBlocks"],
   "3.2.4": ["repeatedBlocks", "nameVsAccName"],
   "3.2.6": ["repeatedBlocks", "links"],
-  "3.3.1": ["errors", "controls"],
+  "3.3.1": ["formErrors", "errors", "controls"],
   "3.3.2": ["controls"],
-  "3.3.3": ["errors", "controls"],
+  "3.3.3": ["errorHelp", "errors", "controls"],
   "3.3.4": ["controls", "errors"],
   "3.3.7": ["controls"],
   "3.3.8": ["controls"],
@@ -4254,8 +4291,8 @@ export const PACK_SUBJECTS: Record<string, Record<string, string[]>> = {
     // Fields stay listed beside the buttons so an audit recorded before `buttons` existed (whose
     // subjectsSeen cannot contain it) is never read as « no button anywhere ».
     "11.9": ["buttons", "controls"],
-    "11.10": ["controls", "errors", "sr:fields"],
-    "11.11": ["errors", "controls", "sr:fields"],
+    "11.10": ["formErrors", "controls", "errors", "sr:fields"],
+    "11.11": ["errorHelp", "errors", "controls", "sr:fields"],
     "11.12": ["controls", "errors"],
     "11.13": ["autocomplete"],
     // Theme 12 — navigation.
@@ -4453,6 +4490,10 @@ export const EXISTENCE_SUBJECTS: ReadonlySet<string> = new Set([
   // A page whose captured accessibility tree announces no form field (#208). Its silence is the
   // tree's, so beside `controls` it can only ever make an absence harder to conclude, never easier.
   "sr:fields",
+  // The forms of a page and what they said (#262): a page with none shows neither. Beside `controls`
+  // too, so they can only keep a criterion open.
+  "formErrors",
+  "errorHelp",
 ]);
 
 /** Pack criteria that apply to EVERY page with content, so « non applicable » is never a

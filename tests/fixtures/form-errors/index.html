@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Inscription</title>
+<style>
+  body { font-family: system-ui, sans-serif; color: #1e1e1e; background: #fff; padding: 1rem; }
+  button { font: inherit; color: #000091; padding: .4rem .8rem; border: 1px solid #000091; background: #fff; }
+  input { font: inherit; padding: .3rem; min-width: 14rem; border: 1px solid #555; }
+  .champ { margin-bottom: 1rem; }
+  .is-invalid { border-color: #ce0500; }
+  .msg { color: #ce0500; }
+</style>
+</head>
+<body>
+<main><h1>Inscription</h1><div id="contenu"></div></main>
+<script>
+// The same form on every path: two mandatory fields, one of them an address, and one left optional on
+// purpose. What differs is what it says once it refuses an entry.
+const $ = (id) => document.getElementById(id);
+const form = (attrs, { star = " *", hint = "" } = {}) => `<form id="inscription" ${attrs}>
+<div class="champ"><label for="nom">Nom${star}</label> <input id="nom" name="nom"></div>
+<div class="champ"><label for="courriel">Courriel${star}</label> <input id="courriel" name="courriel" ${hint ? 'aria-describedby="aide"' : ""}>${hint ? `<p id="aide">${hint}</p>` : ""}</div>
+<div class="champ"><label for="tel">Téléphone (facultatif)</label> <input id="tel" name="tel"></div>
+<p id="bilan"></p><button type="submit">Envoyer</button></form>`;
+const wrong = () => [...($("nom").value ? [] : ["nom"]), ...(/\S+@\S+\.\S+/.test($("courriel").value) ? [] : ["courriel"])];
+const onSubmit = (then) => $("inscription").addEventListener("submit", (e) => { e.preventDefault(); then(wrong()); });
+/** The correct form: the state, and beside each field a text tied to it that says what is expected. */
+const explain = (id, text) => {
+  const p = document.createElement("p");
+  Object.assign(p, { id: `${id}-erreur`, className: "msg", textContent: text });
+  $(id).after(p);
+  $(id).setAttribute("aria-invalid", "true");
+  $(id).setAttribute("aria-describedby", `${id}-erreur${id === "courriel" ? " aide" : ""}`);
+};
+const clear = () => { for (const p of document.querySelectorAll(".champ .msg")) p.remove(); for (const i of document.querySelectorAll("input")) i.removeAttribute("aria-invalid"); $("bilan").textContent = ""; };
+const HINT = "Format attendu : nom@exemple.fr";
+const send = async (then) => { let r; try { r = await fetch("/api", { method: "POST", body: JSON.stringify({ nom: $("nom").value }) }); } catch { r = { status: 0 }; } then(r); };
+
+const CASES = {
+  // A. A red border, and nothing else.
+  couleur: { main: form("novalidate"), wire: () => onSubmit((ids) => ids.forEach((id) => $(id).classList.add("is-invalid"))) },
+  // B. One message for the whole form, tied to no field and naming none.
+  global: { main: form("novalidate"), wire: () => onSubmit((ids) => { if (ids.length) $("bilan").innerHTML = '<span class="error">Erreur : la saisie est incorrecte.</span>'; }) },
+  // C. Each error named, tied, with the format expected. D. The optional field refuses nothing.
+  associee: {
+    main: form("novalidate", { star: " (obligatoire)", hint: HINT }),
+    wire: () => onSubmit((ids) => { clear(); for (const id of ids) explain(id, id === "nom" ? "Le nom est obligatoire." : $("courriel").value ? "Saisissez une adresse électronique. Exemple : nom@exemple.fr" : "Le courriel est obligatoire. Exemple : nom@exemple.fr"); }),
+  },
+  // The browser's own control.
+  natif: { main: form("").replace('id="nom"', 'id="nom" required').replace('id="courriel"', 'id="courriel" type="email" required'), wire: () => {} },
+  // What the server says: a refusal field by field, or a failure.
+  serveur: {
+    main: form("novalidate", { star: " (obligatoire)", hint: HINT }),
+    wire: () => onSubmit((ids) => {
+      clear();
+      if (!ids.length) send(async (r) => {
+        if (r.status === 422) explain("courriel", (await r.json()).courriel);
+        else if (r.status === 200) { $("inscription").reset(); $("bilan").textContent = "Votre inscription est envoyée."; }
+        else $("bilan").innerHTML = '<span class="error">Échec : le service ne répond pas.</span>';
+      });
+    }),
+  },
+  // The form loads another page, as it always did.
+  classique: { main: form('method="post" action="/envoi"'), wire: () => {} },
+};
+const scene = CASES[location.pathname.slice(1)];
+$("contenu").innerHTML = scene.main;
+scene.wire();
+</script>
+</body>
+</html>
