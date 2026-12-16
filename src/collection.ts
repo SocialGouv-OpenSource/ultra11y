@@ -27,7 +27,7 @@ import { isOperated, reactiveFields } from "./context-change.js";
 import { journeyScopeFor, listJourneyFiles } from "./journey.js";
 import { isShownIn, wordsOf } from "./exposure.js";
 import { type Doc, type El, attr, parseHtml, textContent } from "./parse/html.js";
-import { pageAt } from "./page-ids.js";
+import { pageAt, sessionsAgree } from "./page-ids.js";
 import { pageAddress } from "./same-page.js";
 import { matchSample, pagesOf } from "./pages.js";
 import { renderedRulesFor } from "./rules/rendered.js";
@@ -502,6 +502,7 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
   for (const p of uncaptured) {
     if (known.has(p.id)) continue;
     known.add(p.id);
+    if (p.auth !== undefined) sessions.set(p.id, p.auth);
     const detail = refusal(p.id);
     const code = !detail ? "not-collected" : CUT_SHORT.test(detail) ? "timeout" : "not-reached";
     const expected = [...EXPECTED, FLASH];
@@ -516,13 +517,13 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
   }
 
   // WHAT EACH STATE IS A STATE OF, and the states a journey was meant to build and did not.
-  const initial = entries.filter((e) => e.state === INITIAL_STATE && e.url);
-  const starts = new Map(
-    listJourneyFiles(root).flatMap((f) => (f.validation.journey ? [[f.validation.journey.name, f.validation.journey.startUrl] as const] : [])),
-  );
+  const initial = entries.flatMap((e) => (e.state === INITIAL_STATE && e.url ? [{ page: e.page, url: e.url, auth: sessions.get(e.page) }] : []));
+  const replayable = listJourneyFiles(root).flatMap((f) => f.validation.journey ?? []);
+  const starts = new Map(replayable.map((j) => [j.name, j.startUrl] as const));
+  const signedIn = new Set(replayable.flatMap((j) => (j.storageState ? [j.name] : [])));
   const states = new Map(entries.filter((e) => e.state !== INITIAL_STATE).map((e) => [e.state, e]));
   for (const e of states.values()) {
-    const parent = pageAt(initial, e.url);
+    const parent = pageAt(initial, e.url, sessions.get(e.page));
     if (parent) e.parent = parent.page;
     const [name, n] = e.state.split("#");
     const j = journeys.find((x) => x.name === name);
@@ -550,7 +551,7 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
       (x) =>
         x === e ||
         (x.parent ?? x.page) === (e.parent ?? e.page) ||
-        (!!x.url && !!e.url && pageAddress(x.url) === pageAddress(e.url)) ||
+        (!!x.url && !!e.url && pageAddress(x.url) === pageAddress(e.url) && sessionsAgree(sessions.get(x.page), sessions.get(e.page))) ||
         (e.state !== INITIAL_STATE && x.state.split("#")[0] === e.state.split("#")[0]),
     );
     const tried = near.flatMap((x) => forms.get(x.page)?.tried ?? []);
@@ -594,8 +595,9 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
       start === undefined
         ? undefined
         : pageAt(
-            initial.map((p) => ({ page: p.page, url: pathOf(p.url!) })),
+            initial.map((p) => ({ ...p, url: pathOf(p.url) })),
             pathOf(start),
+            signedIn.has(j.name) || undefined,
           )?.page;
     const steps = j.steps.length ? j.steps : [{ n: 0, action: "goto", label: "", status: j.status }];
     for (const s of steps) {

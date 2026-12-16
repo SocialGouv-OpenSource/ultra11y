@@ -26,14 +26,26 @@ export function differByFragment(a: string | undefined, b: string | undefined): 
   return there === here && !(one && other);
 }
 
+/** Can these two be of one session? Said on one side only, signed in or out contradicts nothing. */
+export const sessionsAgree = (a: boolean | undefined, b: boolean | undefined): boolean => a === undefined || b === undefined || a === b;
+
 /** THE PAGE AN URL IS OF, among these: the one at that very URL, else at that address, else the one an
- *  unsaid fragment leaves possible. Where several could be meant, none is. */
-export function pageAt<T extends { url?: string }>(pages: readonly T[], url: string | undefined): T | undefined {
+ *  unsaid fragment leaves possible. One address read signed in and signed out is two pages: only those
+ *  `auth` agrees with are looked at, the ones that say the same first. Where several could be meant,
+ *  none is. */
+export function pageAt<T extends { url?: string; auth?: boolean }>(pages: readonly T[], url: string | undefined, auth?: boolean): T | undefined {
   if (!url) return undefined;
-  const single = (found: T[]): T | undefined => (new Set(found.map((p) => p.url)).size === 1 ? found[0] : undefined);
+  const single = (found: T[]): T | undefined => {
+    const same = found.filter((p) => p.auth === auth);
+    const left = same.length ? same : found;
+    return new Set(left.map((p) => `${p.url} ${p.auth}`)).size === 1 ? left[0] : undefined;
+  };
   const address = pageAddress(url);
-  const there = pages.filter((p) => p.url !== undefined && pageAddress(p.url) === address);
-  return pages.find((p) => p.url === url) ?? (there.length ? single(there) : single(pages.filter((p) => differByFragment(p.url, url))));
+  const open = pages.filter((p) => p.url !== undefined && sessionsAgree(p.auth, auth));
+  const found = [(p: T) => p.url === url, (p: T) => pageAddress(p.url!) === address, (p: T) => differByFragment(p.url, url)]
+    .map((is) => open.filter(is))
+    .find((l) => l.length);
+  return found && single(found);
 }
 
 /** What makes a page another one: its route, and the site it is on. */

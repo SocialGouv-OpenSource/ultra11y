@@ -353,7 +353,8 @@ describe("a non-conformity beside per-page outcomes", () => {
 
   it("established on another page, survives there and keeps the criterion non-conforming", async () => {
     await fold(mixed("aide"));
-    await trial(failure);
+    // Both are put on trial, and only one is refuted.
+    await trial((it) => (it.file.includes("/contact/") ? failure(it) : {}));
     const audit = auditAt("pruned/audit-latest.json");
     expect(recordOf(audit).status).toBe("NC");
     expect(recordOf(audit).findings.map((f) => f.file)).toEqual([`${PAGES_DIR}/aide/dom.html`]);

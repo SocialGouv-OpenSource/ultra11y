@@ -37,7 +37,7 @@
 // a rule that produces a false positive is a bug in the rule, fixed in the rule. Only recorded
 // JUDGEMENTS are pruned, which is the same line `conformityClaimsFromAudit` draws.
 import { humanlyDecided, reviewFindingId } from "./human-overlay.js";
-import type { AuditResult, CriterionResult, Finding, Lang, PackCriterionAdjudication, VerdictRefusal, Withdrawal } from "./types.js";
+import type { AuditResult, CriterionResult, Finding, Lang, PackCriterionAdjudication, PageScope, VerdictRefusal, Withdrawal } from "./types.js";
 import { type Evidence, adjudicationLimits, earlierOf, evidenceForCriteria, occurrenceFiles, recomputeTallies } from "./adjudicate.js";
 import { fileOnPage, pagesOf } from "./pages.js";
 import { snapshotPageId } from "./snapshot.js";
@@ -146,15 +146,56 @@ export const isWithdrawnOn = (about: readonly VerdictRefusal[], page: string): b
 
 /** The findings (`file:line`) a criterion no longer carries, as `notShownHere` names them. */
 export function releasedRefs(lost: readonly { file: string; line: number }[], kept: readonly { file: string; line: number }[]): Set<string> {
-  const ref = (f: { file: string; line: number }): string => `${f.file}:${f.line}`;
-  const still = new Set(kept.map(ref));
-  return new Set(lost.map(ref).filter((x) => !still.has(x)));
+  const still = new Set(kept.map(refOf));
+  return new Set(lost.map(refOf).filter((x) => !still.has(x)));
 }
 
 /** The failures established page by page, each finding once. */
 export function pageFailures<F>(pages: Record<string, { status: string; findings?: F[] }> | undefined, keyOf: (f: F) => string): F[] {
   const found = Object.values(pages ?? {}).flatMap((p) => (p.status === "NC" ? (p.findings ?? []) : []));
   return [...new Map(found.map((f) => [keyOf(f), f])).values()];
+}
+
+const refOf = (f: { file: string; line: number }): string => `${f.file}:${f.line}`;
+
+/** The first of a criterion's failures that sits on this page and that the page's C or NA does not name
+ *  among those not shown there (`notShownHere`, #231). The two cannot both be said. */
+export function contradiction<F extends { file: string; line: number }>(
+  failures: readonly F[],
+  page: PageScope,
+  notShown: readonly string[] = [],
+): F | undefined {
+  return failures.find((f) => fileOnPage(f.file, page) && !notShown.includes(refOf(f)));
+}
+
+/**
+ * A RUN AND ITS PAGES TELL ONE STORY. The one rule that puts a criterion's failures beside its page
+ * outcomes, whoever brings them together: a ruling, a second reading, a trial, the ledger.
+ *
+ * What fails on one page is one of the criterion's failures, listed once. And a page is not cleared of a
+ * failure that sits on it: the outcome goes, and the page reads as non-conforming. What a named auditor
+ * ruled of a page is theirs: it stays, and says which failures it does not hold for.
+ */
+export function reconciled<
+  F extends { file: string; line: number; advisory?: boolean },
+  P extends { status: string; findings?: F[]; notShownHere?: string[]; decidedBy?: string },
+>(
+  said: { findings?: readonly F[]; pages?: Record<string, P> },
+  scopes: readonly PageScope[],
+  keyOf: (f: F) => string,
+): { findings: F[]; pages?: Record<string, P> } {
+  const own = said.findings ?? [];
+  const had = new Set(own.map(keyOf));
+  const findings = [...own, ...pageFailures(said.pages, keyOf).filter((f) => !had.has(keyOf(f)))];
+  const failures = findings.filter((f) => !f.advisory);
+  const pages = Object.entries(said.pages ?? {}).flatMap(([id, p]): [string, P][] => {
+    const page = p.status === "NC" ? undefined : scopes.find((x) => x.id === id);
+    if (!page || !contradiction(failures, page, p.notShownHere)) return [[id, p]];
+    if (p.decidedBy !== "human") return [];
+    const beside = failures.filter((f) => fileOnPage(f.file, page)).map(refOf);
+    return [[id, { ...p, notShownHere: [...new Set([...(p.notShownHere ?? []), ...beside])] }]];
+  });
+  return { findings, ...(pages.length ? { pages: Object.fromEntries(pages) } : {}) };
 }
 
 /**
@@ -170,10 +211,9 @@ export function withdrawFromPages<F, P extends { status: string; findings?: F[];
   about: readonly VerdictRefusal[],
   refuted: (f: F) => boolean,
   released: ReadonlySet<string>,
-): { pages?: Record<string, P>; refusals: VerdictRefusal[]; removedFindings: number } {
+): { pages?: Record<string, P>; refusals: VerdictRefusal[] } {
   const kept: Record<string, P> = {};
   const refusals: VerdictRefusal[] = [];
-  let removedFindings = 0;
   for (const [page, outcome] of Object.entries(pages ?? {})) {
     // A page a named auditor ruled inside a model's entry is theirs: the trial does not overturn it.
     if (outcome.decidedBy === "human") {
@@ -187,12 +227,11 @@ export function withdrawFromPages<F, P extends { status: string; findings?: F[];
     }
     const { findings, notShownHere, ...rest } = outcome;
     const left = findings?.filter((f) => !refuted(f));
-    removedFindings += (findings?.length ?? 0) - (left?.length ?? 0);
     if (outcome.status === "NC" && !left?.length) continue;
     const notShown = notShownHere?.filter((ref) => !released.has(ref));
     kept[page] = { ...rest, ...(left ? { findings: left } : {}), ...(notShown?.length ? { notShownHere: notShown } : {}) } as P;
   }
-  return { ...(Object.keys(kept).length ? { pages: kept } : {}), refusals: unique(refusals), removedFindings };
+  return { ...(Object.keys(kept).length ? { pages: kept } : {}), refusals: unique(refusals) };
 }
 
 /**
@@ -299,7 +338,9 @@ export function pruneRefuted(
   // what the criteria agreed to lose — never by the worklist, which may name an engine finding
   // this pass refuses to touch.
   const deleted = new Set<string>();
-  const promoted: Finding[] = [];
+  // …and what the criteria it touched still rest on, which that list carries like any other finding.
+  const stood: Finding[] = [];
+  const scopes = pagesOf(audit);
 
   // The criteria this pass actually acted on. Everything a withdrawn claim named and that is
   // NOT in here was an engine verdict — either recorded as one, or (under a pack) never
@@ -363,7 +404,8 @@ export function pruneRefuted(
     // run-wide verdict, so one left behind kept publishing the claim the trial had withdrawn.
     const rulings = rec.pages;
     const left = withdrawFromPages(rulings, about, refuted, releasedRefs(lost, keep));
-    if (left.pages) rec.pages = left.pages;
+    const whole = rec.status === "NC" ? reconciled({ findings: keep, pages: left.pages }, scopes, reviewFindingId) : { findings: keep, pages: left.pages };
+    if (whole.pages) rec.pages = whole.pages;
     else delete rec.pages;
     withdrawnPages.push(...left.refusals);
 
@@ -409,19 +451,12 @@ export function pruneRefuted(
       acted.add(rec.id);
       for (const f of lost) deleted.add(reviewFindingId(f));
       removedFindings += lost.length;
-      rec.findings = keep;
+      rec.findings = whole.findings;
+      stood.push(...whole.findings);
       // What is missing from the whole site still is, whatever became of an occurrence beside it.
-      if (!keep.some((f) => !f.advisory) && !rec.siteWide) {
-        // A failure established on a page was not refuted with the run's own finding, and a
-        // criterion that fails on one page is non-conforming: the run-wide verdict now rests on it.
-        const own = pageFailures(left.pages, reviewFindingId);
-        if (own.length) {
-          rec.findings = [...keep, ...own];
-          promoted.push(...own);
-        } else {
-          reopenedCriteria.push(rec.id);
-          why = withReview(rec.id, siteGone ? reason.site : reason.nc);
-        }
+      if (!whole.findings.some((f) => !f.advisory) && !rec.siteWide) {
+        reopenedCriteria.push(rec.id);
+        why = withReview(rec.id, siteGone ? reason.site : reason.nc);
       }
     }
     if (tried) {
@@ -493,9 +528,8 @@ export function pruneRefuted(
   // A pack prune leaves the WCAG-keyed core untouched, so the core tallies are still right;
   // recomputing is only needed — and only correct — when the core itself changed.
   if (isCore(standard)) recomputeTallies(next);
-  // …and it carries the page failures a criterion now rests on, like any other finding.
   const flat = new Set(next.findings.map(reviewFindingId));
-  next.findings.push(...promoted.filter((f) => !flat.has(reviewFindingId(f))));
+  next.findings.push(...stood.filter((f) => !flat.has(reviewFindingId(f))));
 
   // A refuted conformity no agent record carries here may still sit in a ledger, which would bring
   // it back on the next replay: what was withdrawn is said for it too. Never for a human's verdict.

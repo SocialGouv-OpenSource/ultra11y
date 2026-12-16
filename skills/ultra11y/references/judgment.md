@@ -184,7 +184,8 @@ entrée `{ verdict: "C" | "NC" | "NA", justification, citations?, testsNotApplic
 passe le même garde-fou que le verdict global, restreint à CETTE page : chaque citation et
 chaque constat nomme la capture de la page (`.ultra11y/pages/<id>/dom.html`) ou une source
 qu’elle déclare. Une page qu’on ne sait pas trancher reste hors de la table et garde le verdict
-global. Trois cas que le garde-fou accepte, sans jamais déclarer conforme ce qui n’a pas été
+global. Un constat donné pour une page est un constat du critère : il entre dans le rapport, se soumet
+à la seconde lecture et à l’auditeur, et le registre le garde. Trois cas que le garde-fou accepte, sans jamais déclarer conforme ce qui n’a pas été
 vérifié :
 
 - **Sous un verdict global `manual`.** Un critère qui reste « à évaluer » pour l’ensemble peut
@@ -200,7 +201,8 @@ vérifié :
   de chacun de ses états (étape de parcours, autre largeur) : un état qui le montre, ou que
   personne n’a lu, rend la citation nécessaire. Un `NA` de page sans l’un ni l’autre est refusé.
 - **Un constat global ancré sur la page, mais pas affiché sur cette page.** Un `NC` global dont
-  le constat est ancré dans le DOM d’une page interdit en principe un `C`/`NA` sur cette page.
+  le constat est ancré dans le DOM d’une page, ou dans une source qu’elle déclare, interdit en principe
+  un `C`/`NA` sur cette page, même si ce constat est donné pour une autre page.
   Quand le défaut n’y est PAS montré (11.11 sur l’état de départ d’un parcours, où le message
   d’erreur ne s’affiche pas encore), nommez ce constat dans `notShownHere: ["<file>:<line>"]`,
   écrit exactement comme dans `findings`, et fondez le verdict de page sur les preuves propres à
@@ -366,8 +368,11 @@ décision, et une seule.
 | `confirmed` | le statut tient, si les preuves collectées l’étayent toujours |
 | `revised` sur des cellules | `revision` passe par le même repli qu’un arbitrage, refus compris ; `manual` est refusé tant qu’un constat est `confirmed` |
 | `revised` sur des constats | le constat est retiré, ou reclassé sous `normativeRef`, ou corrigé (`severity`, `message`) |
-| `undecided` | un `C` ou un `NA` redevient « à évaluer » ; une `NC` tient |
-| réponse absente ou inexploitable | « non jugé » : le `C` ou le `NA` d’une IA redevient « à évaluer », le reste tient |
+| `undecided` | un `C` ou un `NA` redevient « à évaluer » ; une `NC` tient. Sous une `NC` ou un `manual`, la page dont les cellules sont visées perd le `C` ou le `NA` qu’elle portait, et elle seule |
+| réponse absente ou inexploitable | « non jugé » : le `C` ou le `NA` d’une IA, du critère ou d’une page, redevient « à évaluer », le reste tient |
+
+Un constat ajouté sur une page que le premier jet disait conforme retire ce `C` : la page devient `NC`,
+dans l’audit comme au registre.
 
 Ce qui ne bouge pas :
 
