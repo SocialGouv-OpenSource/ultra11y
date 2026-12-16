@@ -15,6 +15,8 @@
 //   • an NA needs the same where something was harvested; where nothing was, it needs the harvest
 //     to have run on evidence that is there. An empty harvest over a missing file proves nothing;
 //   • a test about an interaction is never settled by a page at rest;
+//   • what it judges has to have HAPPENED in a capture it cites: a live region nothing was written in
+//     does not show that a status message is exposed (RGAA 7.5, #257);
 //   • one about what a field does when it is used (RGAA 7.4) is never settled while a field a script
 //     may listen to was not exercised: pressing another button says nothing of it (#256).
 //
@@ -47,6 +49,7 @@ import {
   buildCollection,
   collectionFor,
   collectionReasonLabel,
+  eventOf,
   fileOf,
   harvestEvidence,
   recheckCollection,
@@ -392,9 +395,11 @@ export function verdictRefusals(base: EvidenceBase, standard: StandardId, claim:
       !!e.interacted ||
       (asksEachField(standard, criterion) && e.present.includes(ACTED)) ||
       need.split("|").some((x) => x !== INTERACTION && e.present.includes(x));
-    if (captures.some((e) => acted(e) || inert(e)) || (claim.page !== undefined && judgedElsewhere([...asked][0]!))) continue;
-    const first = captures[0];
-    refuse([test], "state-at-rest", { artefact: INTERACTION, ...(first ? { page: first.page, state: first.state } : {}) });
+    if (captures.some(inert) || (claim.page !== undefined && judgedElsewhere([...asked][0]!))) continue;
+    const at0 = captures[0] ? { page: captures[0].page, state: captures[0].state } : {};
+    const event = eventOf(standard, test);
+    if (!captures.some(acted)) refuse([test], "state-at-rest", { artefact: INTERACTION, ...at0 });
+    else if (event && !captures.some((e) => e.present.some((x) => x.startsWith(event)))) refuse([test], "unobserved", { artefact: event, ...at0 });
   }
   return out;
 }
@@ -500,6 +505,7 @@ const L = {
       "test-unaccounted": "non couvert : aucune citation ne le nomme et aucun motif de non-applicabilité n'est donné",
       "unknown-test": "n'est pas un test de ce critère",
       "state-at-rest": "seule la page au repos est citée, or ce test porte sur une interaction",
+      unobserved: "ce que ce test juge n'a jamais été observé dans les captures citées",
       contradicted: "un autre critère est non conforme sur ce même élément",
       "source-only": "exige une page rendue, et cet audit n'en a lu aucune",
       refuted: "retirée à la contre-expertise",
@@ -516,6 +522,7 @@ const L = {
       "test-unaccounted": "not accounted for: no citation names it, and no reason says it does not apply",
       "unknown-test": "not a test of this criterion",
       "state-at-rest": "only the page at rest is cited, and this test is about an interaction",
+      unobserved: "what this test judges was never observed in the captures cited",
       contradicted: "another criterion is non-conforming on this very element",
       "source-only": "needs a rendered page, and this audit read none",
       refuted: "withdrawn on review",

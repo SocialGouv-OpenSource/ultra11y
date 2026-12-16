@@ -1,4 +1,5 @@
 import type { ConformityStatus } from "./conformity.js";
+import type { ConsentState } from "./consent.js";
 
 // Single source of truth for shared types + the embedded version. sync-version.mjs
 // rewrites VERSION at release time (kept in lockstep with package.json + SKILL.md).
@@ -519,6 +520,7 @@ export type VerdictRefusalCause =
   | "test-unaccounted" // the verdict neither cites evidence for the test nor says why it has no subject
   | "unknown-test" // it names a test the criterion does not have
   | "state-at-rest" // the test is about an interaction, and only the page at rest is cited
+  | "unobserved" // what the test judges never happened in the captures it cites; `detail` names it
   | "contradicted" // another criterion fails on the very element this one clears
   | "source-only" // the test needs a rendered page, and the audit read none
   | "refuted" // the counter-review withdrew it (src/refute.ts); `detail` is the reviewer's note
@@ -872,6 +874,44 @@ export interface ContextObservation {
   dialog?: string;
   /** Where the text of the page changed in place. */
   content?: string;
+  /** What the page said after it, in order (#257). */
+  messages?: ActionMessage[];
+}
+
+/** A text an action made appear or change, and what exposes it (#257). What RGAA 7.5 makes of it is
+ *  in src/status-messages.ts. Nothing here says that a screen reader spoke it. */
+export interface ActionMessage {
+  selector: string;
+  /** As it was rendered, bounded. */
+  text: string;
+  /** Milliseconds from the action to the first time it was there. */
+  at: number;
+  /** The nearest live region around it. */
+  region?: {
+    selector: string;
+    tag: string;
+    role?: string;
+    live?: string;
+    atomic?: string;
+    /** It was on the page, and exposed, before the action. */
+    before: boolean;
+    /** Hidden from assistive technology. */
+    hidden?: true;
+  };
+  /** A progress bar whose value moved. */
+  progress?: true;
+  /** It looks like an error by its class or id. */
+  error?: true;
+  /** The field it is tied to (`aria-describedby`, `aria-errormessage`, `<label>`). */
+  field?: string;
+  /** A script put the focus on it. */
+  focused?: true;
+  /** It was replaced or removed before the state was captured. */
+  gone?: true;
+  /** Part of a larger insertion, or of what the control says it shows: maybe no message at all. */
+  unsure?: true;
+  /** Its text is in the accessibility tree of the captured state. Absent when that is not known. */
+  exposed?: boolean;
 }
 
 /** Taking the focus, changing a value, choosing one, or asking for something (a button, a link, Enter). */
@@ -1010,6 +1050,8 @@ export interface RenderSignals {
   /** The open `<dialog>`s that are modal, by document-order index. Absent when the capture does
    *  not say (src/snapshot.ts SnapshotMeta.modals). */
   modals?: number[];
+  /** What was answered to the consent manager when the page was captured. */
+  consent?: ConsentState;
   /** Computed style by document-order index. Absent when the digest failed verification. */
   styles?: Map<number, StyleEntry>;
   boxes?: Map<number, BoxEntry>;

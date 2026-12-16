@@ -523,6 +523,12 @@ travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaq
 
 **Tests citables.** `7.5.1`, `7.5.2`, `7.5.3`
 
+**Notes de décision.**
+
+- Jugez des messages OBSERVÉS après une action, un par un, chacun sous son test : résultat ou état (7.5.1), suggestion ou erreur (7.5.2), progression (7.5.3). `role="status"` ne vaut pas pour une erreur, ni `aria-live="polite"` sans `aria-atomic` pour un résultat. Une région vide ou jamais mise à jour ne prouve rien. Un message qui reçoit le focus n'est pas un message de statut : voyez 7.4 ou 12.8. Un message présent dans l'arbre d'accessibilité n'est pas pour autant restitué : si seul un vrai lecteur d'écran peut trancher, `manual`.
+
+**Fondements.** « il n’y a pas de changement de contexte par exemple un repositionnement du focus sur le message » · « Un attribut WAI-ARIA `aria-live="polite"` et un attribut WAI-ARIA `aria-atomic="true"` associés à un message de statut peuvent valoir pour un rôle WAI-ARIA `status` ; » · « Si le message présente une suggestion, ou avertit de l’existence d’une erreur, vérifier que l’élément qui contient le message : »
+
 **Protocole hérité — critère de succès WCAG 4.1.3 (Messages d’état).**
 
 **Trancher.** Conforme si chaque message de statut (succès, erreur, résultat de recherche, chargement) est exposé par un rôle ou une propriété permettant l'annonce SANS recevoir le focus. Non conforme pour un message inséré dans un conteneur ordinaire.

@@ -15,6 +15,7 @@ export default defineConfig({
       "tests/scan-redirects.e2e.test.ts",
       "tests/inactive-focus.e2e.test.ts",
       "tests/headings.e2e.test.ts",
+      "tests/status-messages.e2e.test.ts",
     ],
     pool: "forks",
     maxWorkers: 1,

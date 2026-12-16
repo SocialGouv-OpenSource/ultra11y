@@ -23742,10 +23742,12 @@ function consentContainerOf(el) {
   }
   return void 0;
 }
-function consentNote(kind, vendor) {
+var CONSENT_STATES = ["none", "accepted", "refused", "partial", "unknown"];
+function consentNote(kind, vendor, state = "none") {
+  if (state !== "none") return `[consent ${kind} (${vendor}); consent in this state: ${state}]`;
   return kind === "placeholder" ? `[\xE9tat sans consentement \u2014 consent placeholder (${vendor}): the capture refused cookies, so this stands in for blocked third-party content; it is not the page's own content and is not to be judged as such (e.g. not a heading)]` : `[\xE9tat sans consentement \u2014 consent banner (${vendor}) shown because the capture gave no consent]`;
 }
-var CONSENT_STATE = `(() => {
+var CONSENT_MATCH = `
   const MARKERS = ${JSON.stringify(CONSENT_MARKERS)};
   const GP = ${GENERIC_PLACEHOLDER.toString()};
   const GB = ${GENERIC_BANNER.toString()};
@@ -23761,10 +23763,12 @@ var CONSENT_STATE = `(() => {
     }
     return null;
   };
+  const classesOf = (e) => (typeof e.className === 'string' ? e.className.split(/\\s+/).filter(Boolean) : Array.from(e.classList || []));`;
+var CONSENT_STATE = `(() => {${CONSENT_MATCH}
   const out = [];
   const seen = new Set();
   for (const e of Array.from(document.querySelectorAll('[id],[class]'))) {
-    const classes = typeof e.className === 'string' ? e.className.split(/\\s+/).filter(Boolean) : Array.from(e.classList || []);
+    const classes = classesOf(e);
     const m = match(e.id || '', classes);
     if (!m) continue;
     // The outermost container only: the children of a banner are the banner.
@@ -26024,7 +26028,7 @@ function validateSnapshotMeta(raw) {
   if (m3.doctype !== void 0 && typeof m3.doctype !== "string") err("meta.doctype", "doctype must be a string");
   if (m3.loading !== void 0 && (!Array.isArray(m3.loading) || m3.loading.some((s2) => typeof s2 !== "string")))
     err("meta.loading", "loading must be an array of strings");
-  if (m3.consent !== void 0 && m3.consent !== "none" && m3.consent !== "accepted") err("meta.consent", 'consent must be "none" or "accepted"');
+  if (m3.consent !== void 0 && !isConsent(m3.consent)) err("meta.consent", `consent must be one of ${CONSENT_STATES.join(", ")}`);
   if (m3.consentMarkers !== void 0 && (!Array.isArray(m3.consentMarkers) || m3.consentMarkers.some((s2) => typeof s2 !== "string")))
     err("meta.consentMarkers", "consentMarkers must be an array of strings");
   if (m3.sources !== void 0 && (!Array.isArray(m3.sources) || m3.sources.some((s2) => typeof s2 !== "string")))
@@ -26061,7 +26065,7 @@ function validateSnapshotMeta(raw) {
       // Kept only when it says something: an empty list is a page that was ready.
       ...Array.isArray(m3.loading) && m3.loading.length ? { loading: m3.loading } : {},
       // Same whitelist lesson as `doctype`: a field the rebuild does not name dies here.
-      ...m3.consent === "none" || m3.consent === "accepted" ? { consent: m3.consent } : {},
+      ...isConsent(m3.consent) ? { consent: m3.consent } : {},
       ...Array.isArray(m3.consentMarkers) && m3.consentMarkers.length ? { consentMarkers: m3.consentMarkers } : {},
       // An empty list says something here: the open dialogs are not modal.
       ...Array.isArray(m3.modals) ? { modals: m3.modals } : {},
@@ -26240,6 +26244,7 @@ function readMedia(dir) {
 function readScripts(dir) {
   return asScriptsDigest(readJson(join3(dir, "scripts.json")));
 }
+var isConsent = (x2) => CONSENT_STATES.includes(x2);
 var isStr = (x2) => typeof x2 === "string";
 var isNum = (x2) => typeof x2 === "number";
 var isBool = (x2) => typeof x2 === "boolean";
@@ -26408,6 +26413,7 @@ function attachSignals(doc) {
     ...meta2?.doctype !== void 0 ? { doctype: meta2.doctype } : {},
     ...typeof meta2?.url === "string" ? { url: meta2.url } : {},
     ...Array.isArray(meta2?.modals) ? { modals: meta2.modals } : {},
+    ...isConsent(meta2?.consent) ? { consent: meta2.consent } : {},
     ...probes ? { probes } : {},
     ...axe ? { axe } : {},
     // Not aligned wholesale like the styles: its reader verifies each entry's tag against the
@@ -39949,6 +39955,66 @@ async function measureFlashInto(page, media) {
   return media;
 }
 
+// src/status-messages.ts
+var KIND_TEST = { result: "7.5.1", error: "7.5.2", progress: "7.5.3" };
+var SAYS = [
+  [
+    "progress",
+    /^(?:chargement|loading|uploading|sending|searching)\b|^\S+(?: \S+){0,3} en cours\b|patient(?:ez|er)|please wait|in progress|\b\d{1,3} ?%|(?:étape|\bstep) \d+ (?:sur|of)\b/i
+  ],
+  ["result", /\b(?:aucun|no|zero|0) (?:[\p{L}]+ )?(?:résultat|result|match|réponse)/iu],
+  [
+    "error",
+    /erreur|échec|échou|invalide|incorrect|obligatoire|manquant|impossible|n['’]a(?: pas|ient pas)? (?:pas )?pu|veuillez|vouliez-vous|essayez|\berrors?\b|fail(?:ed|ure)|invalid|\brequired\b|\bmissing\b|unable to|could ?n['o]t|please (?:enter|check|select|choose|correct|fill|try)|did you mean|try (?:another|again)/i
+  ],
+  [
+    "result",
+    new RegExp("\\b\\d+ (?:[\\p{L}'\u2019-]+ ){0,3}(?:r\xE9sultat|result|\xE9l\xE9ment|item|document|produit|product|offre|r\xE9ponse|fiche|ligne|page|match)|r\xE9sultat|(?:enregistr|sauvegard|envoy|ajout|supprim|modifi|copi|valid|confirm|appliqu|annul|tri|filtr)\xE9e?s?(?!\\p{L})|mis(?:e|es)? \xE0 jour|succ[\xE8e]s|merci\\b|thank you|\\b(?:saved|sent|added|removed|deleted|updated|copied|applied|sorted|filtered|submitted|completed)\\b", "iu")
+  ]
+];
+function messageKind(m3) {
+  return m3.progress ? "progress" : SAYS.find(([, says]) => says.test(m3.text))?.[0];
+}
+var isMessage = (m3) => !!m3.region || !m3.unsure || messageKind(m3) !== void 0;
+function exposes(m3, kind) {
+  const r2 = m3.region;
+  if (!r2 || r2.hidden || r2.live === "off") return "no";
+  const atomic = r2.atomic === "true";
+  const roles = { result: ["status"], error: ["alert"], progress: ["log", "progressbar", "status"] }[kind];
+  if (r2.role !== void 0) return roles.includes(r2.role) ? "role" : "no";
+  if (r2.live === "polite" && (kind === "progress" || kind === "result" && atomic)) return "equivalent";
+  if (r2.live === "assertive" && kind === "error" && atomic) return "equivalent";
+  return r2.tag === "output" && kind !== "error" || r2.tag === "progress" && kind === "progress" ? "implicit" : "no";
+}
+var isSilent = (m3) => !m3.region || !!m3.region.hidden || m3.region.live === "off";
+var isUnannounced = (m3, all2 = []) => isSilent(m3) && !m3.focused && !m3.error && isMessage(m3) && !all2.some((x2) => !isSilent(x2) && (x2.text.includes(m3.text) || m3.text.includes(x2.text)));
+var messageTests = (m3) => {
+  const kind = messageKind(m3);
+  return kind ? [KIND_TEST[kind]] : Object.values(KIND_TEST);
+};
+var regionName = ({ region: r2 }) => !r2 ? "" : r2.role ? `role="${r2.role}"` : r2.live ? `aria-live="${r2.live}"` : `<${r2.tag}>`;
+var NAMES = { result: "a result or a state", error: "an error or a suggestion", progress: "a progress" };
+var ASKS = {
+  result: 'role="status", or aria-live="polite" with aria-atomic="true"',
+  error: 'role="alert", or aria-live="assertive" with aria-atomic="true"',
+  progress: 'role="log", "progressbar" or "status", or aria-live="polite"'
+};
+function describeMessage(m3) {
+  const kind = messageKind(m3);
+  const r2 = m3.region;
+  const held = !r2 ? "in NO live region" : `in <${r2.tag}${r2.role ? ` role="${r2.role}"` : ""}${r2.live ? ` aria-live="${r2.live}"` : ""}${r2.atomic ? ` aria-atomic="${r2.atomic}"` : ""}>${r2.hidden ? ", which is hidden from assistive technology" : r2.before ? ", there before it" : ", INSERTED with it: only a real reader says whether it is spoken"}`;
+  const fits = kind && { role: "yes", equivalent: "yes, by the equivalent", implicit: `only by the element's own role`, no: `NO, it asks for ${ASKS[kind]}` }[exposes(m3, kind)];
+  const parts = [
+    `"${m3.text}"`,
+    held,
+    kind ? `reads like ${NAMES[kind]} (${KIND_TEST[kind]}): form asked for? ${fits}` : "its kind is for you to tell: 7.5.1, 7.5.2 or 7.5.3",
+    ...m3.focused ? ["the script moved the FOCUS onto it: a change of context, not a status message"] : [],
+    ...m3.field ? [`tied to ${m3.field}`] : [],
+    ...m3.gone ? ["gone when the state was captured"] : m3.exposed === false ? ["NOT in the accessibility tree of this state"] : []
+  ];
+  return parts.join("; ");
+}
+
 // src/adjudicate-subjects.ts
 var VOLATILE = [
   [/\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/g, "<date>"],
@@ -40013,10 +40079,11 @@ function stateNote(doc, el) {
 function h(doc, el, note, cls2, markupExtra) {
   const consent = consentContainerOf(el);
   const state = stateNote(doc, el);
-  const tagged = `${consent ? `${consentNote(consent.kind, consent.vendor)} ` : ""}${note}${state ? ` [${state}]` : ""}`;
+  const given = isCapture(doc) ? doc.signals?.consent : void 0;
+  const tagged = `${consent ? `${consentNote(consent.kind, consent.vendor, given)} ` : ""}${note}${state ? ` [${state}]` : ""}`;
   return {
     ev: { file: doc.file, line: el.line, selector: selectorFor(el), snippet: snippet(doc, el, 160), note: tagged },
-    cls: stable(`${cls2 ?? `${el.tag}|${note}`}${consent ? `|consent-none:${consent.kind}` : ""}${state ? `|${state}` : ""}`),
+    cls: stable(`${cls2 ?? `${el.tag}|${note}`}${consent ? `|consent-${given ?? "none"}:${consent.kind}` : ""}${state ? `|${state}` : ""}`),
     at: el.start,
     markup: markupOf(el, markupExtra)
   };
@@ -40603,6 +40670,18 @@ function replayedContexts(docs) {
     const el = doc.elements.find((e) => isNamed(e, last.selector));
     return [el ? h(doc, el, note, cls2) : hAt(doc, 1, last.selector, note, cls2)];
   });
+}
+function replayedMessages(docs) {
+  return docs.flatMap(
+    (d2) => (d2.signals?.probes?.contexts ?? []).flatMap(
+      (o) => (o.messages ?? []).map((m3) => {
+        const note = `page="${pageOfDoc(d2.file) ?? ""}" journey "${o.journey}", ${o.step}. "${o.by}" \u2192 ${describeMessage(m3)}${m3.focused ? "" : `; focus on ${o.after.focus}`}`;
+        const cls2 = `message|${o.journey}|${o.name}|${describeMessage(m3)}`;
+        const el = m3.gone ? void 0 : d2.elements.find((e) => isNamed(e, m3.selector));
+        return el ? h(d2, el, note, cls2) : hAt(d2, 1, m3.selector, note, cls2);
+      })
+    )
+  );
 }
 function outcome(o) {
   const path = (url) => (/^[a-z]+:\/\/[^/]+(\/.*)?$/i.exec(url)?.[1] ?? url).slice(0, 80);
@@ -41545,6 +41624,7 @@ var SUBJECTS = {
       )
     ];
   }),
+  statusMessages: replayedMessages,
   // Explicit tab order, dialogs, and the SPA signals that decide focus restitution.
   focusOrder: (docs) => {
     const replayed = docs.flatMap((d2) => (d2.signals?.probes?.dialogs ?? []).map((o) => o.selector));
@@ -42699,7 +42779,7 @@ var BEHAVIOUR_SUBJECTS = {
         (r2) => behaviourAnchor(
           d2,
           r2,
-          `live region <${r2.tag}>${r2.role ? ` role="${r2.role}"` : ""}${r2.live !== void 0 ? ` aria-live="${r2.live}"` : ""}${r2.atomic !== void 0 ? ` aria-atomic="${r2.atomic}"` : ""} \u2014 its content ${r2.changed ? "CHANGED during the capture" : "did not change during the capture"}`,
+          `live region <${r2.tag}>${r2.role ? ` role="${r2.role}"` : ""}${r2.live !== void 0 ? ` aria-live="${r2.live}"` : ""}${r2.atomic !== void 0 ? ` aria-atomic="${r2.atomic}"` : ""} \u2014 its content ${r2.changed ? "CHANGED during the capture" : "did not change during the capture: an unused region proves nothing"}`,
           `blive|${r2.tag}|${r2.selector}|${r2.changed}`
         )
       ),
@@ -42918,7 +42998,7 @@ var SC_SUBJECTS = {
   "3.3.7": ["controls"],
   "3.3.8": ["controls"],
   "4.1.2": ["aria", "behaviour:clickable", "behaviour:aria"],
-  "4.1.3": ["liveRegions", "behaviour:live"]
+  "4.1.3": ["statusMessages", "liveRegions", "behaviour:live"]
 };
 var PACK_SUBJECTS = {
   rgaa: {
@@ -43037,7 +43117,7 @@ var PACK_SUBJECTS = {
     "7.2": ["scriptAlternatives"],
     "7.3": ["pointerHandlers", "pointerActions", "dialogs", "focusables", "behaviour:keyboard", "behaviour:clickable", "sr:widgets"],
     "7.4": ["contextChange"],
-    "7.5": ["liveRegions", "rendered:4.1.3", "behaviour:live", "sr:live"],
+    "7.5": ["statusMessages", "liveRegions", "rendered:4.1.3", "behaviour:live", "sr:live"],
     // Theme 10 — presentation. These ask what survives when CSS is off, what the stylesheet
     // reorders, and what is hidden on purpose.
     //
@@ -52543,8 +52623,10 @@ var NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 var MAX_STEPS = 200;
 var MAX_TIMEOUT = 6e4;
 var TOP_KEYS = /* @__PURE__ */ new Set(["$schema", "name", "description", "startUrl", "storageState", "keyboardOnly", "steps"]);
-var STEP_KEYS = /* @__PURE__ */ new Set(["action", "target", "value", "url", "key", "state", "timeoutMs", "note"]);
+var STEP_KEYS = /* @__PURE__ */ new Set(["action", "target", "value", "url", "key", "state", "timeoutMs", "note", "consent"]);
 var STATES = /* @__PURE__ */ new Set(["visible", "hidden", "attached", "detached"]);
+var CONSENTS = /* @__PURE__ */ new Set(["accepted", "refused", "partial"]);
+var ACTS = /* @__PURE__ */ new Set(["click", "check", "press"]);
 var NEEDS_TARGET = /* @__PURE__ */ new Set(["click", "fill", "select", "check", "waitFor", "expect"]);
 var isObj2 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
 var nonEmpty = (v2) => typeof v2 === "string" && v2.trim().length > 0;
@@ -52616,6 +52698,10 @@ function validateJourney(raw) {
       }
       if (s2.timeoutMs !== void 0 && (!Number.isInteger(s2.timeoutMs) || s2.timeoutMs <= 0 || s2.timeoutMs > MAX_TIMEOUT))
         err(`${at}.timeoutMs`, `timeoutMs must be an integer between 1 and ${MAX_TIMEOUT}`);
+      if (s2.consent !== void 0) {
+        if (!ACTS.has(action)) err(`${at}.consent`, `consent belongs to a step that acts on a control, not a ${action} step`);
+        else if (!CONSENTS.has(String(s2.consent))) err(`${at}.consent`, `consent must be one of ${[...CONSENTS].join(", ")}`);
+      }
       if (s2.note !== void 0 && typeof s2.note !== "string") err(`${at}.note`, "note must be a string");
     });
   if (issues.length) return { ok: false, issues };
@@ -55385,6 +55471,19 @@ var PACK_RULINGS = {
         "L\u2019utilisateur est averti par un texte de l\u2019action du script et du type de changement avant son d\xE9clenchement ;",
         "Un changement de contenu n\u2019est pas toujours un changement de contexte.",
         "la r\xE9organisation significative du contenu d\u2019une page"
+      ]
+    },
+    "7.5": {
+      notes: [
+        q2(
+          "Jugez des messages OBSERV\xC9S apr\xE8s une action, un par un, chacun sous son test : r\xE9sultat ou \xE9tat (7.5.1), suggestion ou erreur (7.5.2), progression (7.5.3). `role=\"status\"` ne vaut pas pour une erreur, ni `aria-live=\"polite\"` sans `aria-atomic` pour un r\xE9sultat. Une r\xE9gion vide ou jamais mise \xE0 jour ne prouve rien. Un message qui re\xE7oit le focus n'est pas un message de statut : voyez 7.4 ou 12.8. Un message pr\xE9sent dans l'arbre d'accessibilit\xE9 n'est pas pour autant restitu\xE9 : si seul un vrai lecteur d'\xE9cran peut trancher, `manual`.",
+          'Judge the messages OBSERVED after an action, one by one, each under its own test: result or state (7.5.1), suggestion or error (7.5.2), progress (7.5.3). `role="status"` does not do for an error, nor `aria-live="polite"` without `aria-atomic` for a result. A region that is empty or was never updated proves nothing. A message that takes the focus is no status message: see 7.4 or 12.8. A message in the accessibility tree is not thereby spoken: when only a real screen reader can tell, `manual`.'
+        )
+      ],
+      grounds: [
+        "il n\u2019y a pas de changement de contexte par exemple un repositionnement du focus sur le message",
+        'Un attribut WAI-ARIA `aria-live="polite"` et un attribut WAI-ARIA `aria-atomic="true"` associ\xE9s \xE0 un message de statut peuvent valoir pour un r\xF4le WAI-ARIA `status` ;',
+        "Si le message pr\xE9sente une suggestion, ou avertit de l\u2019existence d\u2019une erreur, v\xE9rifier que l\u2019\xE9l\xE9ment qui contient le message :"
       ]
     },
     "8.6": {
@@ -61468,9 +61567,11 @@ function verdictRefusals(base, standard, claim) {
     if (verdict !== "C" || exempt[test] || !own.length || !need) continue;
     const captures = own.flatMap((c) => at(c.page) ?? []);
     const acted = (e) => !!e.interacted || asksEachField(standard, criterion) && e.present.includes(ACTED) || need.split("|").some((x2) => x2 !== INTERACTION && e.present.includes(x2));
-    if (captures.some((e) => acted(e) || inert(e)) || claim.page !== void 0 && judgedElsewhere([...asked][0])) continue;
-    const first = captures[0];
-    refuse([test], "state-at-rest", { artefact: INTERACTION, ...first ? { page: first.page, state: first.state } : {} });
+    if (captures.some(inert) || claim.page !== void 0 && judgedElsewhere([...asked][0])) continue;
+    const at0 = captures[0] ? { page: captures[0].page, state: captures[0].state } : {};
+    const event = eventOf(standard, test);
+    if (!captures.some(acted)) refuse([test], "state-at-rest", { artefact: INTERACTION, ...at0 });
+    else if (event && !captures.some((e) => e.present.some((x2) => x2.startsWith(event)))) refuse([test], "unobserved", { artefact: event, ...at0 });
   }
   return out;
 }
@@ -61549,6 +61650,7 @@ var L8 = {
       "test-unaccounted": "non couvert : aucune citation ne le nomme et aucun motif de non-applicabilit\xE9 n'est donn\xE9",
       "unknown-test": "n'est pas un test de ce crit\xE8re",
       "state-at-rest": "seule la page au repos est cit\xE9e, or ce test porte sur une interaction",
+      unobserved: "ce que ce test juge n'a jamais \xE9t\xE9 observ\xE9 dans les captures cit\xE9es",
       contradicted: "un autre crit\xE8re est non conforme sur ce m\xEAme \xE9l\xE9ment",
       "source-only": "exige une page rendue, et cet audit n'en a lu aucune",
       refuted: "retir\xE9e \xE0 la contre-expertise",
@@ -61565,6 +61667,7 @@ var L8 = {
       "test-unaccounted": "not accounted for: no citation names it, and no reason says it does not apply",
       "unknown-test": "not a test of this criterion",
       "state-at-rest": "only the page at rest is cited, and this test is about an interaction",
+      unobserved: "what this test judges was never observed in the captures cited",
       contradicted: "another criterion is non-conforming on this very element",
       "source-only": "needs a rendered page, and this audit read none",
       refuted: "withdrawn on review",
@@ -62676,9 +62779,13 @@ var EXPECTED = [
   "media.json"
 ];
 var FLASH = "media:flash";
-var fileOf = (artefact) => artefact.startsWith("probe:") ? "probes.json" : artefact === FLASH ? "media.json" : artefact === "doctype" ? "meta.json" : artefact;
+var fileOf = (artefact) => /^(?:probe|message):/.test(artefact) ? "probes.json" : artefact === FLASH ? "media.json" : artefact === "doctype" ? "meta.json" : artefact;
 var CUT_SHORT = /within \d+ ?ms|time[ds]?[ -]?out|\bbudget of\b/i;
 var ACTED = "probe:contexts";
+var MESSAGE = "message:";
+function eventOf(standard, test) {
+  return isCore(standard) ? test === "4.1.3" ? MESSAGE : void 0 : standard === "rgaa" && test.startsWith("7.5.") ? `${MESSAGE}${test}` : void 0;
+}
 var INTERACTIONS = /* @__PURE__ */ new Set(["click", "fill", "press", "select", "check"]);
 var PNG_HEAD = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 function rendersNothing(dom) {
@@ -62799,12 +62906,18 @@ function inspect(root, id, owners) {
     const acted = (Array.isArray(probes.contexts) ? probes.contexts : []).filter((o) => o.action !== "focus");
     if (acted.length) out.present.push(ACTED);
     out.tried = acted.map((o) => o.selector);
+    out.present.push(
+      ...new Set(
+        acted.flatMap((o) => o.messages ?? []).filter((m3) => !m3.focused).flatMap((m3) => messageTests(m3).map((t3) => MESSAGE + t3))
+      )
+    );
     for (const s2 of Array.isArray(probes.skipped) ? probes.skipped : []) why(CUT_SHORT.test(s2.why) ? "timeout" : "probe-skipped", `probe:${s2.sc}`, s2.why);
   }
   const scripts = asScriptsDigest(json("scripts.json"));
   if (scripts?.collected === "none") why("probe-skipped", "scripts.json", scripts.why);
   if (scripts?.truncated || scripts?.invalid) why("truncated", "scripts.json", Object.keys({ ...scripts.truncated, ...scripts.invalid }).join(", "));
   credit("scripts.json", !!scripts);
+  if (scripts?.liveRegions?.some((r2) => r2.changed)) out.present = [.../* @__PURE__ */ new Set([...out.present, ...Object.values(KIND_TEST).map((t3) => MESSAGE + t3)])];
   if (doc) out.fields = reactiveFields(doc.elements, faulty("scripts.json") ? void 0 : scripts);
   credit("axtree.json", !!json("axtree.json"));
   const sr = readSr(dir);
@@ -68468,7 +68581,10 @@ var L15 = {
         page ? `autre page (${o.before.url} \u2192 ${o.after.url})` : "",
         o.opened !== void 0 ? `fen\xEAtre ouverte (${o.opened})` : "",
         o.moved ? `focus d\xE9plac\xE9 sur ${o.after.focus}` : "",
-        o.content && !page && !o.dialog ? `texte modifi\xE9 sur place (${o.content})` : ""
+        o.content && !page && !o.dialog ? `texte modifi\xE9 sur place (${o.content})` : "",
+        ...(o.messages ?? []).map(
+          (m3) => `message \xAB ${m3.text} \xBB ${isSilent(m3) ? "hors de toute r\xE9gion live" : `dans une r\xE9gion live (${regionName(m3)})`}${m3.focused ? ", focus d\xE9plac\xE9 dessus" : ""}`
+        )
       ].filter(Boolean);
       return what.length ? `${on3} ${o.name} : ${what.join(", ")}${o.warning ? ` ; texte proche : \xAB ${o.warning} \xBB` : ""}` : "";
     },
@@ -68739,7 +68855,10 @@ var L15 = {
         page ? `another page (${o.before.url} \u2192 ${o.after.url})` : "",
         o.opened !== void 0 ? `window opened (${o.opened})` : "",
         o.moved ? `focus moved to ${o.after.focus}` : "",
-        o.content && !page && !o.dialog ? `text changed in place (${o.content})` : ""
+        o.content && !page && !o.dialog ? `text changed in place (${o.content})` : "",
+        ...(o.messages ?? []).map(
+          (m3) => `message "${m3.text}" ${isSilent(m3) ? "outside any live region" : `in a live region (${regionName(m3)})`}${m3.focused ? ", focus moved onto it" : ""}`
+        )
       ].filter(Boolean);
       return what.length ? `${on3} ${o.name}: ${what.join(", ")}${o.warning ? `; text near it: "${o.warning}"` : ""}` : "";
     },
@@ -71517,7 +71636,8 @@ function writeRunnerSnapshot(root, out, target, page, extra = {}) {
     ...collected.loading?.length ? { loading: collected.loading } : {},
     // Captured without consent (#184): the placeholders it showed are named, and the briefs
     // tag what was harvested inside them « état sans consentement ».
-    ...collected.consent?.length ? { consent: "none", consentMarkers: collected.consent } : {}
+    ...extra.consent || collected.consent?.length ? { consent: extra.consent ?? "none" } : {},
+    ...collected.consent?.length ? { consentMarkers: collected.consent } : {}
   };
   const v2 = validateSnapshotMeta(meta2);
   if (!v2.ok || !v2.meta) return void 0;
@@ -79684,9 +79804,13 @@ var STUCK_AFTER = 3;
 var MAX_FOCUS_LABELS = 40;
 var CLOSING_MS = 1e3;
 var REACTION_MS = 100;
+var ANSWER_MS = 3e3;
+var QUIET_MS = 300;
+var MAX_MESSAGES = 12;
 var FOCUS_BINDING = "__u11yFocused";
 var JOURNEY_LIB = `(() => { ${PRELUDE}
   if (window.__u11yJ) return true;
+  const inConsent = (() => { ${CONSENT_MATCH} return (e) => { for (let n = e; n; n = n.parentElement) if (match(n.id || '', classesOf(n))) return true; return false; }; })();
   const ids = new WeakMap(); const byKey = new Map(); let next = 1;
   const key = (e) => { if (!e || e.nodeType !== 1) return 0; let k = ids.get(e); if (!k) { k = next++; ids.set(e, k); byKey.set(k, e); } return k; };
   const deep = () => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; };
@@ -79720,12 +79844,84 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
     const t = squash(e.innerText || e.textContent);
     return t.length > 0 && t.length <= 300 && __vis(e);
   });
-  const isLive = (n) => {
-    for (let el = n && n.nodeType === 1 ? n : (n ? n.parentElement : null); el && el !== document.documentElement; el = el.parentElement) {
-      const live = el.getAttribute('aria-live') || ''; const role = el.getAttribute('role') || '';
-      if (live === 'polite' || live === 'assertive' || role === 'status' || role === 'alert' || role === 'log' || el.tagName === 'OUTPUT') return true;
+  // What can speak for a text that appears: the nearest live region around it.
+  const LIVE = '[aria-live],[role=status],[role=alert],[role=log],[role=progressbar],output,progress';
+  const PROGRESS = 'progress,[role=progressbar]';
+  const drawn = (e) => (e.checkVisibility ? e.checkVisibility({ visibilityProperty: true }) : e.getClientRects().length > 0);
+  const unheard = (e) => !!e.closest('[aria-hidden=true],[inert]') || !drawn(e);
+  const regionOf = (n) => {
+    const r = n.closest(LIVE);
+    if (!r) return null;
+    const of = { selector: __sel(r), tag: r.tagName.toLowerCase(), before: S.regions.has(r) };
+    for (const [k, a] of [['role', 'role'], ['live', 'aria-live'], ['atomic', 'aria-atomic']]) if (r.getAttribute(a)) of[k] = r.getAttribute(a).trim().toLowerCase();
+    if (unheard(r)) of.hidden = true;
+    return of;
+  };
+  const isLive = (n) => { const r = regionOf(n); return !!r && !r.hidden && r.live !== 'off'; };
+  // A region may speak a text nobody sees; without one, only what is seen can be a message.
+  const rendered = (e) => (e.closest(LIVE) ? drawn(e) : __vis(e));
+  const says = (e) => squash(e.matches(PROGRESS) ? nameOf(e) + ' ' + (e.getAttribute('aria-valuetext') || e.getAttribute('aria-valuenow') || e.getAttribute('value') || '') : e.innerText);
+  const anchor = (e) => ({ selector: __sel(e), html: __html(e), region: regionOf(e), texts: [] });
+  // What the page says WHILE it changes: \xAB loading \xBB is gone once the results are there. Bounded, for
+  // a page that never stops moving: at most 80 elements, 400 readings, 4 texts each (the first three
+  // and the last).
+  const sample = (recs) => {
+    const at = Math.round(performance.now() - S.start);
+    const done = new Set();
+    for (const r of recs) {
+      const meter = /^(?:aria-valuenow|aria-valuetext|value)$/.test(r.attributeName || '');
+      for (const n of r.type === 'childList' ? r.addedNodes : [r.target]) {
+        const e = n.nodeType === 1 ? n : n.parentElement;
+        if (!e || !e.isConnected || done.has(e) || S.reads >= 400 || (meter && !e.matches(PROGRESS)) || (!S.said.has(e) && S.said.size >= 80)) continue;
+        done.add(e);
+        S.reads++;
+        if (!rendered(e)) continue;
+        const seen = S.said.get(e) || anchor(e);
+        S.said.set(e, seen);
+        const text = (e.textContent || '').length > 4000 ? '' : says(e);
+        if (text && text !== (seen.texts[seen.texts.length - 1] || {}).text) seen.texts.splice(Math.min(seen.texts.length, 3), 1, { text: text, at: at, again: r.type === 'attributes' && S.text.includes(text) });
+      }
     }
-    return false;
+  };
+  const CONTROLS = 'a[href],button,input,select,textarea,label,option';
+  const LEAF = 'p,div,span,strong,em,b,output,li,td,small';
+  const messages = (opened, ids, errs) => {
+    const out = []; const taken = [];
+    const a = deep(); const t = S.trigger;
+    // The panel a disclosure or a tab shows is its content, not what the page says about it.
+    const panel = !!t && (t.hasAttribute('aria-expanded') || t.getAttribute('role') === 'tab');
+    const shows = t && t.getAttribute('aria-controls') ? document.getElementById(t.getAttribute('aria-controls')) : null;
+    const add = (e, seen, said, unsure) => {
+      if (out.length >= 40 || taken.some((x) => x.text === said.text && (x.e === e || x.e.contains(e) || e.contains(x.e)))) return;
+      taken.push({ e: e, text: said.text });
+      const m = { selector: seen.selector, html: seen.html, text: said.text.length > 160 ? said.text.slice(0, 159) + '\u2026' : said.text, at: said.at };
+      if (seen.region) m.region = seen.region;
+      if (e.matches(PROGRESS)) m.progress = true;
+      if (errs.some((x) => x === e || x.contains(e) || e.contains(x))) m.error = true;
+      const f = fieldOf(e, ids); if (f) m.field = label(f);
+      if (a !== S.was && !isBody(a) && within(e, a)) m.focused = true;
+      if (!e.isConnected || !rendered(e) || says(e) !== said.text) m.gone = true;
+      if (unsure) m.unsure = true;
+      out.push(m);
+    };
+    for (const [e, seen] of S.said) {
+      if (opened.some((d) => d.contains(e)) || (t && t.contains(e)) || (panel && shows && shows.contains(e))) continue;
+      const block = (!!t && e.contains(t)) || e.matches(CONTROLS) || !!e.querySelector(CONTROLS + ',h1,h2,h3,h4,h5,h6,[tabindex]');
+      for (const said of seen.texts)
+        if (!said.again && (seen.region || (!block && said.text.length <= 200))) add(e, seen, said, !seen.region && !!shows && shows.contains(e));
+      if (seen.region || !e.isConnected || !(block || (e.textContent || '').length > 200)) continue;
+      // A whole block was put in: the short texts in it, those of its links and fields left out.
+      let n = 0;
+      for (const leaf of Array.from(e.querySelectorAll(LEAF)).slice(0, 200)) {
+        if (n >= 10) break;
+        if (leaf.querySelector(LEAF) || leaf.closest(CONTROLS + ',nav') || (t && t.contains(leaf)) || !rendered(leaf)) continue;
+        const text = squash(leaf.innerText);
+        if (!text || text.length > 120 || S.text.includes(text)) continue;
+        n++;
+        add(leaf, anchor(leaf), { text: text, at: (seen.texts[0] || { at: 0 }).at }, true);
+      }
+    }
+    return out;
   };
   const referenced = () => {
     const s = new Set();
@@ -79737,6 +79933,14 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
     for (let n = e; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) { if (n.id && ids.has(n.id)) return true; if (n.tagName === 'LABEL') return true; }
     for (const d of Array.from(e.querySelectorAll('[id]'))) if (ids.has(d.id)) return true;
     return false;
+  };
+  // The field a text is tied to: its label, or what names it as a description or an error.
+  const fieldOf = (e, ids) => {
+    for (let n = e; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) {
+      if (n.tagName === 'LABEL') return n.control;
+      if (n.id && ids.has(n.id)) return Array.from(document.querySelectorAll('[aria-describedby],[aria-errormessage]')).find((f) => ((f.getAttribute('aria-describedby') || '') + ' ' + (f.getAttribute('aria-errormessage') || '')).split(/\\s+/).includes(n.id)) || null;
+    }
+    return null;
   };
   const fieldNear = (e) => {
     for (let n = e.parentElement, i = 0; n && i < 3 && n !== document.body; n = n.parentElement, i++) {
@@ -79769,7 +79973,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
   };
   const about = (e) => {
     const on = isBody(e) ? document.body : e;
-    return { selector: __sel(on), html: __html(on), name: label(e), role: isBody(e) ? '' : roleOf(on), command: on.matches(COMMAND), warning: warning(on) };
+    return { selector: __sel(on), html: __html(on), name: label(e), role: isBody(e) ? '' : roleOf(on), command: on.matches(COMMAND), warning: warning(on), consent: inConsent(on) };
   };
   const here = () => ({ url: location.href, title: document.title, focus: label(deep()) });
   const shown = () => squash(document.body.innerText);
@@ -79792,7 +79996,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
     while (top && !all.every((n) => top.contains(n))) top = top.parentElement;
     return __sel(top || document.body);
   };
-  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '' };
+  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set() };
   // The state before each focus handler runs, and the control that took the focus.
   const onFocus = (ev) => {
     const e = ev.composedPath()[0];
@@ -79874,15 +80078,20 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
       S.records = [];
       S.text = shown();
       S.was = a;
+      S.said = new Map();
+      S.reads = 0;
+      S.regions = new Set(Array.from(document.querySelectorAll(LIVE)).slice(0, 300).filter((e) => !unheard(e)));
+      S.start = performance.now();
       const was = { control: about(S.trigger), before: here() };
       if (S.obs) S.obs.disconnect();
-      S.obs = new MutationObserver((m) => { for (const r of m) S.records.push(r); });
-      S.obs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'open', 'class', 'style'] });
+      S.seen = (m) => { for (const r of m) S.records.push(r); sample(m); };
+      S.obs = new MutationObserver((m) => S.seen(m));
+      S.obs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'open', 'class', 'style', 'value', 'aria-valuenow', 'aria-valuetext'] });
       return was;
     },
     after() {
-      const out = { dialogs: [], errors: [], status: [], context: null };
-      if (S.obs) { S.obs.disconnect(); S.obs = null; }
+      const out = { dialogs: [], errors: [], messages: [], context: null };
+      if (S.obs) { S.seen(S.obs.takeRecords()); S.obs.disconnect(); S.obs = null; }
       const recs = S.records.splice(0);
       const a = deep();
       const now = openDialogs();
@@ -79913,32 +80122,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
         const f = fieldNear(e);
         out.errors.push({ selector: __sel(e), html: __html(e), text: squash(e.innerText || e.textContent).slice(0, 80), field: f ? label(f) : '' });
       }
-      const target = document.querySelector('[data-u11y-jt]');
-      const ctlId = S.trigger && S.trigger.getAttribute && S.trigger.getAttribute('aria-controls');
-      const controlled = ctlId ? document.getElementById(ctlId) : null;
-      const seen = new Set();
-      for (const r of recs) {
-        if (out.status.length >= 5) break;
-        const nodes = r.type === 'characterData' ? [r.target] : Array.from(r.addedNodes);
-        for (const n of nodes) {
-          const host = n.nodeType === 1 ? n : n.parentElement;
-          if (!host || !host.isConnected) continue;
-          const t = squash(host.innerText || host.textContent);
-          if (!t || t.length > 200) continue;
-          if (isLive(host) || !__vis(host)) continue;
-          if (host.querySelector('a[href],button,input,select,textarea,h1,h2,h3,h4,h5,h6,[tabindex]')) continue;
-          if (now.some((d) => d.contains(host))) continue;
-          if (errsNow.some((e) => e === host || e.contains(host) || host.contains(e))) continue;
-          if (target && (target === host || target.contains(host) || host.contains(target))) continue;
-          if (S.trigger && S.trigger.contains && S.trigger.contains(host)) continue;
-          if (controlled && controlled.contains(host)) continue;
-          const k = __sel(host);
-          if (seen.has(k)) continue;
-          seen.add(k);
-          out.status.push({ selector: k, html: __html(host), text: t.slice(0, 80) });
-          if (out.status.length >= 5) break;
-        }
-      }
+      out.messages = messages(opened, ids, errsNow);
       S.dialogs = new Set(now);
       return out;
     },
@@ -80075,11 +80259,13 @@ async function walkDialog(page, dialog) {
   return out;
 }
 async function watchLeaving(context, page) {
-  const leaving = { asked: 0, opened: [] };
+  const leaving = { asked: 0, opened: [], pending: /* @__PURE__ */ new Set() };
   await page.exposeBinding(FOCUS_BINDING, (_source, focused) => {
     if (!leaving.focused?.changed) leaving.focused = focused;
   });
+  for (const over2 of ["requestfinished", "requestfailed"]) page.on(over2, (r2) => leaving.pending.delete(r2));
   page.on("request", (r2) => {
+    if (/^(?:fetch|xhr)$/.test(r2.resourceType())) leaving.pending.add(r2);
     try {
       if (!r2.isNavigationRequest() || r2.frame() !== page.mainFrame()) return;
     } catch {
@@ -80095,6 +80281,17 @@ async function react(page, leaving, since) {
   await page.waitForTimeout(REACTION_MS).catch(() => {
   });
   if (leaving.asked > since.asked || leaving.opened.length > since.opened) await settle2(page);
+}
+async function answered(page, leaving, before) {
+  const start = Date.now();
+  let quiet = start;
+  for (let now = start; now - start < ANSWER_MS; now = Date.now()) {
+    if ([...leaving.pending].some((r2) => !before.has(r2))) quiet = now;
+    else if (now - quiet >= QUIET_MS) return void 0;
+    await page.waitForTimeout(50).catch(() => {
+    });
+  }
+  return [...leaving.pending].some((r2) => !before.has(r2)) ? `a request was not answered within ${ANSWER_MS} ms: what it would have shown is not recorded` : void 0;
 }
 var hasLib = async (page) => await page.evaluate(HAS_LIB).catch(() => false) === true;
 async function arrival(page) {
@@ -80300,6 +80497,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
   });
   const leaving = await watchLeaving(context, page);
   const traps = /* @__PURE__ */ new Set();
+  let consent;
   let last;
   try {
     const steps = [
@@ -80318,7 +80516,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
       if (def.note) rec.note = def.note;
       let dialogs = [];
       const contexts = [];
-      const observe = async (action, control, before, since, now, dialog) => {
+      const observe = async (action, control, before, since, now, dialog, messages = []) => {
         const win = leaving.opened[since.opened];
         const o = {
           journey: journey.name,
@@ -80334,7 +80532,8 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
           ...win ? { opened: String(win.url()) } : {},
           ...now?.moved ? { moved: true } : {},
           ...dialog ? { dialog } : {},
-          ...now?.content ? { content: now.content } : {}
+          ...now?.content ? { content: now.content } : {},
+          ...messages.length ? { messages } : {}
         };
         contexts.push({ o, html: control.html });
       };
@@ -80448,6 +80647,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
           if (!stopped) {
             const wasOpen = def.action === "click" || def.key === "Escape" ? await openDialogs(page) : [];
             const since = tabbing ? await startFocus() : mark();
+            const asking = new Set(leaving.pending);
             const was = await page.evaluate("window.__u11yJ.before()").catch(() => null);
             try {
               await perform(page, loc, def, pointer, timeout);
@@ -80455,8 +80655,18 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
               return fail(rec, `${def.action} failed: ${firstLine3(e)}`);
             }
             await settle2(page);
+            const late = tabbing ? void 0 : await answered(page, leaving, asking);
+            if (late) rec.note = [rec.note, late].filter(Boolean).join(" \u2014 ");
             if (tabbing) await focused(since, true);
             stopped = void 0;
+            if (def.consent) consent = def.consent;
+            else if (was?.control.consent && was.control.command) {
+              consent = "unknown";
+              rec.note = [
+                rec.note,
+                `${was.control.name} belongs to the consent manager: say what the step answers ("consent": "accepted", "refused" or "partial")`
+              ].filter(Boolean).join(" \u2014 ");
+            }
             const action = was && !tabbing ? actionOf(def, was.control) : void 0;
             if (wasOpen.length)
               await page.waitForFunction(`!window.__u11yJ || window.__u11yJ.dialogs().length < ${wasOpen.length}`, void 0, { timeout: CLOSING_MS }).catch(() => {
@@ -80466,7 +80676,15 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
               if (obs) {
                 if (was && action) {
                   const moved = obs.context.moved && def.action !== "press";
-                  await observe(action, was.control, was.before, since, { ...obs.context, moved }, obs.dialogs.find((d2) => d2.event === "opened")?.name);
+                  await observe(
+                    action,
+                    was.control,
+                    was.before,
+                    since,
+                    { ...obs.context, moved },
+                    obs.dialogs.find((d2) => d2.event === "opened")?.name,
+                    obs.messages.filter(isMessage).slice(0, MAX_MESSAGES).map(({ html: _html, ...m3 }) => m3)
+                  );
                 }
                 dialogs = obs.dialogs.filter((d2) => d2.event !== "open" || def.key === "Escape" || def.action === "click" && d2.own);
                 played = pointer && def.action !== "press";
@@ -80480,11 +80698,11 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
                       opts.lang
                     )
                   });
-                for (const s2 of obs.status)
+                for (const s2 of obs.messages.filter((m3) => isUnannounced(m3, obs.messages)).slice(0, 5))
                   hits.liveRegion.push({
                     selector: s2.selector,
                     html: s2.html,
-                    detail: say("journey-status-message", { step: rec.label, text: s2.text }, opts.lang)
+                    detail: say("journey-status-message", { step: rec.label, text: s2.text.slice(0, 80) }, opts.lang)
                   });
               }
             } else {
@@ -80522,6 +80740,12 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
         if (here) await page.evaluate("window.__u11yJ.restore()").catch(() => {
         });
       });
+      const tree = exposedText(out.snapshot?.axtree);
+      if (tree)
+        for (const m3 of contexts.flatMap(({ o }) => o.messages ?? [])) {
+          const there = m3.gone ? void 0 : tree.text.includes(squeezed(m3.text.replace(/…$/, "")));
+          if (there || there === false && tree.whole) m3.exposed = there;
+        }
       if (out.skipped?.some((x2) => x2.why === REPLACED2) && !contexts.some(({ o }) => o.loaded)) {
         if (def.action === "goto") {
           await page.goto(out.url, { waitUntil: "load" }).catch(() => {
@@ -80545,6 +80769,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
       if (out.axe && !result.axe) result.axe = out.axe;
       const id = stepPageId(journey.name, rec.n, def);
       const sample = { id, name: `${journey.name} \u2014 ${rec.n}. ${rec.label}` };
+      const given = consent;
       const write = (o) => writeRunnerSnapshot(
         opts.root,
         o,
@@ -80552,7 +80777,8 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
         { ...sample, url: o.url, ...storageState ? { auth: true } : {} },
         {
           runner: "journey",
-          journey: { name: journey.name, step: rec.n, action: def.action, keyboard }
+          journey: { name: journey.name, step: rec.n, action: def.action, keyboard },
+          ...given ? { consent: given } : {}
         }
       );
       const report2 = (o, of, written2) => {
@@ -80576,7 +80802,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
       last = { out, write, sample };
       if (!result.scanned.includes(out.url)) result.scanned.push(out.url);
       const done = [...left, ...contexts].map(({ o }) => o);
-      const changes = done.filter(changedSomething);
+      const changes = done.filter((o) => changedSomething(o) || o.messages);
       if (changes.length) rec.contexts = changes;
       const observed = [
         ...hits.keyboardTrap.length ? ["keyboard-trap"] : [],
@@ -80601,6 +80827,19 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
     await context.close().catch(() => {
     });
   }
+}
+var squeezed = (text2) => text2.replace(/\s+/g, "");
+function exposedText(tree) {
+  if (!tree) return void 0;
+  const names = [];
+  let nodes = 0;
+  const visit = (n) => {
+    nodes++;
+    names.push(n.name ?? "", n.value ?? "");
+    n.children?.forEach(visit);
+  };
+  visit(tree);
+  return { text: squeezed(names.join("")), whole: nodes < AX_MAX_NODES };
 }
 function addContexts(out, seen, lang) {
   for (const { o, html } of seen) {
@@ -80878,8 +81117,8 @@ Commands:
              is 2.1.1, a region Tab and Shift+Tab cannot leave is 2.1.2), what the
              keyboard does with a dialog (focus in, Tab and Shift+Tab inside, what
              closes it, focus back: 2.4.3; Escape is recorded, never required),
-             errors tied to no field (3.3.1), text appearing outside a live region
-             (4.1.3), a page, a window or a focus that changes on focus (3.2.1), on
+             errors tied to no field (3.3.1), what the page says after each
+             action and the live region that holds it (outside any: 4.1.3), a page, a window or a focus that changes on focus (3.2.1), on
              typing or on choosing (3.2.2) with no text announcing it. A failing step stops its journey
              with the reason; the annex lists every step done / failed / not run.
              Exit 1 when a journey failed.
@@ -81471,7 +81710,8 @@ Commandes :
              quitter du 2.1.2), ce que le clavier fait d'une bo\xEEte de dialogue (focus \xE0
              l'ouverture, Tab et Maj+Tab dedans, ce qui la ferme, focus rendu : 2.4.3 ;
              \xC9chap est consign\xE9, jamais exig\xE9), les erreurs li\xE9es \xE0 aucun champ (3.3.1),
-             le texte qui appara\xEEt hors d'une r\xE9gion live (4.1.3), une page, une fen\xEAtre
+             ce que la page dit apr\xE8s chaque action et la r\xE9gion live qui le porte (hors
+             de toute r\xE9gion : 4.1.3), une page, une fen\xEAtre
              ou un focus qui change au focus (3.2.1), \xE0 la saisie ou au choix (3.2.2)
              sans texte qui l'annonce. Une \xE9tape en
              \xE9chec arr\xEAte son parcours avec la raison ; l'annexe liste chaque \xE9tape

@@ -18,6 +18,7 @@ import type {
   ScanRedirect,
   Severity,
 } from "./types.js";
+import type { ConsentState } from "./consent.js";
 import { automaticPassRate } from "./rates.js";
 import { restoreClosures } from "./verdict-support.js";
 import { mergeDocumentAudit } from "./documents.js";
@@ -196,7 +197,7 @@ export function writeRunnerSnapshot(
   out: RunnerOutput,
   target: string,
   page?: SamplePage,
-  extra: { runner?: string; journey?: SnapshotMeta["journey"] } = {},
+  extra: { runner?: string; journey?: SnapshotMeta["journey"]; consent?: ConsentState } = {},
 ): string | undefined {
   const collected = out.snapshot;
   if (!collected?.dom) return undefined;
@@ -250,7 +251,8 @@ export function writeRunnerSnapshot(
     ...(collected.loading?.length ? { loading: collected.loading } : {}),
     // Captured without consent (#184): the placeholders it showed are named, and the briefs
     // tag what was harvested inside them « état sans consentement ».
-    ...(collected.consent?.length ? { consent: "none" as const, consentMarkers: collected.consent } : {}),
+    ...(extra.consent || collected.consent?.length ? { consent: extra.consent ?? "none" } : {}),
+    ...(collected.consent?.length ? { consentMarkers: collected.consent } : {}),
   };
   // The producer is untrusted input even when it is us: a page id becomes a directory name.
   const v = validateSnapshotMeta(meta);

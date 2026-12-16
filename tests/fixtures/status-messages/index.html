@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Catalogue</title>
+<style>
+  body { font-family: system-ui, sans-serif; color: #1e1e1e; background: #fff; padding: 1rem; }
+  button { font: inherit; color: #000091; padding: .4rem .8rem; border: 1px solid #000091; background: #fff; }
+  input { font: inherit; padding: .3rem; min-width: 8rem; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+</style>
+</head>
+<body>
+<main id="contenu"></main>
+<script>
+// One scenario per path: the same action, and what differs is how its message is exposed.
+const SEARCH = '<form role="search"><label for="mot">Mot recherché</label> <input id="mot"> <button type="submit">Rechercher</button></form>';
+const FOUND = '<ul><li><a href="#1">Atlas des vents</a></li><li><a href="#2">Atlas des mers</a></li><li><a href="#3">Petit atlas</a></li></ul>';
+const $ = (id) => document.getElementById(id);
+/** The server answers after a while, and the page says something then. */
+const ask = async (then) => then(await (await fetch("/api")).text());
+const onSearch = (then) => document.querySelector("form").addEventListener("submit", (e) => { e.preventDefault(); then(); });
+const onClick = (then) => $("agir").addEventListener("click", then);
+const ACT = (name) => `<button type="button" id="agir">${name}</button>`;
+
+const CASES = {
+  // The number of results is written beside the list, in nothing that announces it.
+  muette: { main: `${SEARCH}<div id="zone"></div>`, wire: () => onSearch(() => ask(() => { $("zone").innerHTML = `<p id="compte">3 résultats</p>${FOUND}`; })) },
+  // Loading, then the result, in a region that was there before.
+  annoncee: {
+    main: `${SEARCH}<p id="etat" role="status"></p><div id="zone"></div>`,
+    wire: () => onSearch(() => { $("etat").textContent = "Chargement des résultats…"; ask(() => { $("etat").textContent = "3 résultats"; $("zone").innerHTML = FOUND; }); }),
+  },
+  // Seen on one side, spoken on the other.
+  double: {
+    main: `${SEARCH}<p id="compte"></p><p id="etat" role="status" class="sr-only"></p>`,
+    wire: () => onSearch(() => { $("compte").textContent = "3 résultats"; $("etat").textContent = "3 résultats"; }),
+  },
+  // The region comes with its text.
+  inseree: { main: `${SEARCH}<div id="zone"></div>`, wire: () => onSearch(() => { $("zone").innerHTML = '<p role="status" id="etat">Aucun résultat pour cette recherche.</p>'; }) },
+  // Half of the equivalent of role="status".
+  partielle: { main: `${SEARCH}<p id="etat" aria-live="polite"></p>`, wire: () => onSearch(() => { $("etat").textContent = "3 résultats"; }) },
+  // A region nothing is ever written in.
+  vide: { main: `${SEARCH}<p id="etat" role="status"></p>`, wire: () => onSearch(() => {}) },
+  // The notice of the consent manager, with its own button.
+  consentement: {
+    main: `<div class="cookie-consent-banner"><p>Ce site dépose des traceurs.</p>${ACT("Tout refuser")}</div><div id="zone"></div>`,
+    wire: () => onClick(() => { document.querySelector(".cookie-consent-banner").remove(); $("zone").innerHTML = '<div class="avis"><p id="avis">Vos choix sont enregistrés.</p><button type="button">Fermer</button></div>'; }),
+  },
+  // An error, announced as a result would be, then as an error.
+  erreur: { main: `${ACT("Enregistrer")}<p id="etat" role="status"></p>`, wire: () => onClick(() => { $("etat").textContent = "Échec de l'enregistrement : le service ne répond pas."; }) },
+  alerte: { main: `${ACT("Enregistrer")}<p id="etat" role="alert"></p>`, wire: () => onClick(() => { $("etat").textContent = "Échec de l'enregistrement : le service ne répond pas."; }) },
+  // The focus is moved onto the message: no status message.
+  focus: { main: `${ACT("Envoyer")}<div id="zone"></div>`, wire: () => onClick(() => { $("zone").innerHTML = '<p id="merci" tabindex="-1">Votre demande est envoyée.</p>'; $("merci").focus(); }) },
+  // A progress bar, whose value moves.
+  progression: {
+    main: `${ACT("Importer")}<div id="barre" role="progressbar" aria-label="Import" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="height:1rem;background:#ddd"></div>`,
+    wire: () => onClick(() => { for (const v of [20, 60, 100]) setTimeout(() => $("barre").setAttribute("aria-valuenow", v), v); }),
+  },
+  // The panel of a disclosure is its content, whatever its words.
+  panneau: {
+    main: `<button type="button" id="agir" aria-expanded="false" aria-controls="aide">Aide</button><div id="aide" hidden></div>`,
+    wire: () => onClick(() => { $("agir").setAttribute("aria-expanded", "true"); $("aide").hidden = false; $("aide").textContent = "Les champs sont obligatoires."; }),
+  },
+};
+const scene = CASES[location.pathname.slice(1)];
+$("contenu").innerHTML = `<h1>Catalogue</h1>${scene.main}`;
+scene.wire();
+</script>
+</body>
+</html>

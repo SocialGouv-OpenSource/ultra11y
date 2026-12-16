@@ -42,6 +42,8 @@ export interface JourneyStep {
   state?: "visible" | "hidden" | "attached" | "detached";
   /** How long the step may wait for its target, in ms (default 5000, at most 60000). */
   timeoutMs?: number;
+  /** What this step answers to a consent manager. Nothing is answered unless a step does. */
+  consent?: "accepted" | "refused" | "partial";
   /** Why the step is there — shown in the annex beside it. */
   note?: string;
 }
@@ -74,8 +76,10 @@ const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 const MAX_STEPS = 200;
 const MAX_TIMEOUT = 60_000;
 const TOP_KEYS = new Set(["$schema", "name", "description", "startUrl", "storageState", "keyboardOnly", "steps"]);
-const STEP_KEYS = new Set(["action", "target", "value", "url", "key", "state", "timeoutMs", "note"]);
+const STEP_KEYS = new Set(["action", "target", "value", "url", "key", "state", "timeoutMs", "note", "consent"]);
 const STATES = new Set(["visible", "hidden", "attached", "detached"]);
+const CONSENTS = new Set(["accepted", "refused", "partial"]);
+const ACTS = new Set<JourneyAction>(["click", "check", "press"]);
 const NEEDS_TARGET = new Set<JourneyAction>(["click", "fill", "select", "check", "waitFor", "expect"]);
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -153,6 +157,10 @@ export function validateJourney(raw: unknown): JourneyValidation {
       }
       if (s.timeoutMs !== undefined && (!Number.isInteger(s.timeoutMs) || (s.timeoutMs as number) <= 0 || (s.timeoutMs as number) > MAX_TIMEOUT))
         err(`${at}.timeoutMs`, `timeoutMs must be an integer between 1 and ${MAX_TIMEOUT}`);
+      if (s.consent !== undefined) {
+        if (!ACTS.has(action)) err(`${at}.consent`, `consent belongs to a step that acts on a control, not a ${action} step`);
+        else if (!CONSENTS.has(String(s.consent))) err(`${at}.consent`, `consent must be one of ${[...CONSENTS].join(", ")}`);
+      }
       if (s.note !== undefined && typeof s.note !== "string") err(`${at}.note`, "note must be a string");
     });
   if (issues.length) return { ok: false, issues };
