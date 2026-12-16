@@ -2663,7 +2663,7 @@ import { join as join48, relative as relative19, resolve as resolve24, dirname a
 import { fileURLToPath as fileURLToPath6, pathToFileURL } from "url";
 
 // src/types.ts
-var VERSION = "9.7.2";
+var VERSION = "10.0.0";
 var SCHEMA_VERSION = 2;
 function isAdjudicated(by) {
   return by === "agent" || by === "human";
