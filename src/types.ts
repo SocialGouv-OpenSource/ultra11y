@@ -996,6 +996,29 @@ export interface ReflowClipped {
    *  zero there proves nothing. `textNodesWalked` is how many text nodes it measured. */
   capped?: boolean;
   textNodesWalked?: number;
+  /** How many of them take nothing away: in a data table, a picture, a control that still shows most
+   *  of itself with its words in view (#258). Absent on a capture older than the measure. */
+  harmless?: number;
+}
+
+/** The page in a window 320 pixels wide, as the reflow probe measured it. */
+export interface ReflowMeasure {
+  horizontalScroll: boolean;
+  width?: number;
+  widening?: { selector: string; html: string; detail: string }[];
+  clipped?: ReflowClipped;
+  /** How many texts are written from top to bottom: those a window 256 pixels high is asked about. */
+  vertical?: number;
+}
+
+/** What a probe saw a stress do and cannot call a loss or rule out: somebody has to look. Never a
+ *  finding, and never a conformity either. */
+export interface UnsureMeasure {
+  sc: string;
+  selector: string;
+  html: string;
+  detail: string;
+  msg?: { id: string; params: Record<string, string | number> };
 }
 
 /** An element a behaviour digest reports on. `i` is the same document-order ordinal
@@ -1154,7 +1177,10 @@ export interface RenderSignals {
     inputOverflowReflow?: { selector: string; html: string; detail: string }[];
     inputOverflowZoom?: { selector: string; html: string; detail: string }[];
     inputOverflowSpacing?: { selector: string; html: string; detail: string }[];
-    reflow?: { horizontalScroll: boolean; width?: number; widening?: { selector: string; html: string; detail: string }[]; clipped?: ReflowClipped };
+    reflow?: ReflowMeasure;
+    /** 1.4.10 — content cut at 320px that nothing scrolls to, in the page or in an open dialog. */
+    reflowLost?: { selector: string; html: string; detail: string }[];
+    unsure?: UnsureMeasure[];
     probed?: string[];
     /** Why a probe did not run, or did not finish. Never a verdict — the complement of
      *  `probed`, which is the only field allowed to license a conformity. */
@@ -1924,6 +1950,7 @@ export type DynamicEngine =
   | "focus-visible"
   | "focus-obscured"
   | "focus-hidden"
+  | "reflow-lost"
   | "reflow-zoom"
   | "text-spacing"
   | "hover"

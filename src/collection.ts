@@ -20,6 +20,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { PROBE_KEYS, graphicsOf, isNamed, selectorFor, subjectsForPackCriterion, subjectsForSc } from "./adjudicate-subjects.js";
+import { STRESS_RULES } from "./axe-map.js";
 import { parseCaptureProvenance } from "./capture.js";
 import { loadConfig } from "./config.js";
 import { isOperated, reactiveFields } from "./context-change.js";
@@ -802,6 +803,14 @@ export function collectionFor(audit: AuditResult, q: CollectionQuery): Collectio
     for (const o of direct) explain(entry, against(entry, o));
     return true;
   });
+  // A PROBE SPEAKS FOR WHAT WAS ON SCREEN (#258): what a dialog holds that no state opened has been
+  // measured by none, although the probe ran.
+  const unopened = audit.scope.pageCoverage?.[entry.page]?.unexplored ?? [];
+  for (const need of required) {
+    if (missing.includes(need) || !need.startsWith("probe:") || !unopened.includes(STRESS_RULES[need.slice(6)] ?? "")) continue;
+    missing.push(need);
+    explain(entry, [{ code: "not-collected", artefact: need, detail: "the page holds a dialog that no captured state opened" }]);
+  }
   const blocked = whole(entry).length > 0;
 
   // THE VIEWPORT: what was measured has to have been measured at that width. The DOM is asked

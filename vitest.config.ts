@@ -39,6 +39,8 @@ export default defineConfig({
       "tests/capture-probes.e2e.test.ts",
       // `scan --sample` over a real server's redirects and errors (#224): same browser, same job.
       "tests/scan-redirects.e2e.test.ts",
+      // What a stress takes away from the state a journey opened (#258): same browser, same job.
+      "tests/state-stress.e2e.test.ts",
       // What Tab reaches while nothing shows it (#253): same browser, same job.
       "tests/inactive-focus.e2e.test.ts",
       "tests/headings.e2e.test.ts",

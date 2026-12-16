@@ -35,6 +35,7 @@ Cette différence n’est pas cosmétique. C’est ce qui rend toute une classe 
                 mutations, live regions, timers, moving content, scripts and stylesheets loaded.
                 From `v: 2`, the listeners for what a field receives too (`change`, `input`…)
   screen.png    viewport screenshot (pixel tier)
+  screen-320.png the page at 320px wide, as the reflow probe measured it
   manifest.json the files this collection wrote, each with its SHA-256, and the page, state,
                 viewport and date they belong to; `evidence` identifies the whole collection
 ```

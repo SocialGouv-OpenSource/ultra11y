@@ -104,7 +104,7 @@
     "renderedRules": 6,
     "packRules": 4,
     "axeRules": 70,
-    "probes": 16
+    "probes": 17
   },
   "sources": [
     {
@@ -1312,7 +1312,8 @@
       "decisive": [],
       "signals": [
         "dyn-input-overflow-reflow",
-        "dyn-reflow"
+        "dyn-reflow",
+        "dyn-reflow-lost"
       ],
       "advisory": [],
       "tests": 2

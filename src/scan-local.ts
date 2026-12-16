@@ -30,6 +30,11 @@ import {
   probeHoverWalk,
   probeKeyboardTrapRing,
   probeLiveRegion,
+  probeReflow,
+  LOSS_BASELINE_STEP,
+  LOSS_STATE_STEP,
+  LOSS_UNDO_STEP,
+  lossExpr,
   REFLOW_PROBE,
   REFLOW_ZOOM_PROBE,
   TEXT_SPACING_BASELINE_STEP,
@@ -616,6 +621,11 @@ export function probeSources(): Record<string, string> {
   return {
     PRELUDE: `(() => { ${PRELUDE} return true; })()`,
     REFLOW_PROBE,
+    LOSS_BASELINE_STEP,
+    LOSS_STATE_STEP,
+    LOSS_UNDO_STEP,
+    "lossExpr(reflow)": lossExpr({ reflow: true }),
+    "lossExpr(upright)": lossExpr({ upright: true }),
     REFLOW_ZOOM_PROBE,
     TEXT_SPACING_PROBE,
     TEXT_SPACING_BASELINE_STEP,
@@ -881,26 +891,34 @@ async function runOnPage(
     // failed leaves the probe reading a 1280px layout, and a horizontal scroll seen there
     // would be filed as a 320px reflow failure — a non-conformity this engine would have
     // manufactured out of its own instrumentation failing.
-    const reflow = await ran("1.4.10", { horizontalScroll: false }, async () => {
-      await page.setViewportSize({ width: 320, height: 800 });
-      return (await page.evaluate(REFLOW_PROBE)) as RunnerOutput["reflow"];
-    });
+    //
     // THE PAGE AT 320px, AS THE PROBE MEASURED IT (#184). « Horizontal scroll: YES » and a list
     // of selectors used to be all a reviewer had, and an 8px logo overhang reads exactly like a
     // column of cut-off text until somebody looks. Taken in the state the probe read — inputs
     // filled when interactions are on — and only beside a snapshot, which is where it is kept.
+    const WIDE = { width: 1280, height: 900 };
     let screenshot320: string | undefined;
-    if (snapshot && probed.includes("1.4.10")) {
-      try {
-        screenshot320 = ((await page.screenshot({ fullPage: false })) as Buffer).toString("base64");
-      } catch {
-        /* the brief still carries the measure itself */
-      }
-    }
+    const narrowed = await probeReflow(
+      page,
+      { width: 320, restore: WIDE },
+      {
+        lang: l,
+        shot: async () => {
+          const png = snapshot ? ((await page.screenshot({ fullPage: false }).catch(() => undefined)) as Buffer | undefined) : undefined;
+          screenshot320 = png?.toString("base64");
+        },
+      },
+    ).catch((e: unknown) => ({ reflow: { horizontalScroll: false }, lost: empty, unsure: [], why: String((e as Error)?.message ?? e).slice(0, 160) }));
+    const reflow: RunnerOutput["reflow"] = narrowed.reflow;
+    if (narrowed.why) skipped.push({ sc: "1.4.10", why: narrowed.why });
+    else if (!narrowed.lost.length) probed.push("1.4.10");
     const inputOverflowReflow = filled
-      ? await stressed("1.4.10", async () => (await page.evaluate(inputOverflowExpr(INPUT_OVERFLOW_DETAIL.reflow[l], CELL_SUFFIX[l]))) as ProbeHit[])
+      ? await stressed("1.4.10", async () => {
+          await page.setViewportSize({ width: 320, height: WIDE.height });
+          return (await page.evaluate(inputOverflowExpr(INPUT_OVERFLOW_DETAIL.reflow[l], CELL_SUFFIX[l]))) as ProbeHit[];
+        })
       : empty;
-    await page.setViewportSize({ width: 1280, height: 900 }).catch(() => {});
+    await page.setViewportSize(WIDE).catch(() => {});
     // Same reasoning: without the override applied, this probe measures the page's own
     // spacing, and its silence says nothing at all about 1.4.12.
     const textSpacing = await ran("1.4.12", [] as ProbeHit[], async () => {
@@ -945,6 +963,8 @@ async function runOnPage(
       axe: axeRun.engine,
       ...(axeRun.contrast ? { axeContrast: axeRun.contrast } : {}),
       reflow,
+      ...(narrowed.lost.length ? { reflowLost: narrowed.lost } : {}),
+      ...(narrowed.unsure.length ? { unsure: narrowed.unsure } : {}),
       focusVisible: dialogFocus.length ? [...focusVisible, ...dialogFocus] : focusVisible,
       focusObscured: focusRing.obscured,
       ...(focusRing.tabStops.length ? { tabStops: focusRing.tabStops } : {}),

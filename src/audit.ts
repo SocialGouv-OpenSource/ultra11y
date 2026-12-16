@@ -31,7 +31,7 @@ import { VERSION, SCHEMA_VERSION } from "./types.js";
 import { allSC, allGuidelines } from "./wcag.js";
 import { parseSource } from "./parse/source.js";
 import { attachSignals, isSnapshotDom, PROBES_VERSION, snapshotPageId, WALK_DEPENDENT_SCS } from "./snapshot.js";
-import { attr, dynamicSpreadMayProvide, elementsByTag, type Doc, type CaptureProvenance } from "./parse/html.js";
+import { attr, dynamicSpreadMayProvide, elementsByTag, hasAttr, textContent, type Doc, type CaptureProvenance, type El } from "./parse/html.js";
 import { CAPTURES_DIR, computeCaptureCoverage, enrichCaptureOrigins, isUnderDir, readCaptureDir, capturesForSources } from "./capture.js";
 import { isFullDocument } from "./rules/rule.js";
 import {
@@ -46,9 +46,9 @@ import {
 } from "./rules/rendered.js";
 import { renderedProvesOn } from "./coverage.js";
 import { axeFindingRuleId } from "./buttons.js";
-import { AXE_DECIDES, PROBE_SEVERITY, PROBE_WCAG, axeNodeTreatment, scForAxe } from "./axe-map.js";
+import { AXE_DECIDES, PROBE_SEVERITY, PROBE_WCAG, STRESS_RULES, axeNodeTreatment, scForAxe } from "./axe-map.js";
 import { unionAxeEngines } from "./axe-engine.js";
-import { subjectsAbsent, subjectsForSc, subjectsPresentIn } from "./adjudicate-subjects.js";
+import { selectorFor, subjectsAbsent, subjectsForSc, subjectsPresentIn } from "./adjudicate-subjects.js";
 import { runRules, type Unexplored } from "./rules/registry.js";
 import { awaitsAnotherState, type ExposureProperty, exposureOf, identitiesOf, pageAddressOf } from "./exposure.js";
 import { runCrossRules } from "./rules/cross-registry.js";
@@ -63,7 +63,7 @@ import { pairCaptures } from "./duplicates.js";
 import { GRAPH_ONLY_EXT, toPosix } from "./glob.js";
 import { readText, today } from "./util.js";
 import { resolveMessage, resolveRemediation } from "./messages.js";
-import { hiddenStops, reflowClippedParams } from "./probes.js";
+import { type ProbeHit, hiddenStops, reflowClippedParams, scrollsForNothing } from "./probes.js";
 import { isPdfPath, loadPdfDoc, mergeDocumentAudit, pdfDocFromBytes, readDocumentOrigin } from "./documents.js";
 import { PDF_MAX_BYTES } from "./parse/pdf.js";
 import { pdfCheckOutcomes } from "./rules/pdf.js";
@@ -410,8 +410,19 @@ interface Accum {
   uncertainStatic: Map<string, string>;
   /** Findings set aside on content the capture does not expose (src/exposure.ts), and what each
    *  page did expose, over all its captured states: the second settles the first. */
-  unexplored: { finding: Pick<Finding, "ruleId" | "criteriaId" | "selectorHint">; page: string; address: string; identity?: string; lacks: ExposureProperty }[];
+  unexplored: {
+    finding: Pick<Finding, "ruleId" | "criteriaId" | "selectorHint">;
+    page: string;
+    address: string;
+    identity?: string;
+    dialog?: string[];
+    lacks: ExposureProperty;
+  }[];
   exposed: Map<string, Record<ExposureProperty, Set<string>>>;
+  /** The dialogs a captured state shows open, by what tells them apart (recordDialogs). */
+  openedDialogs: Set<string>;
+  /** What a stress did that only a person can call a loss or rule out, by page. */
+  unsure: { sc: string; page: string; selector: string }[];
   // Without a graph: an App Router layout in scope that sets the document <title> through the
   // Next.js metadata API, and the shell components outside `app/` whose title-less <head> it
   // may fill, held back from a decisive 2.4.2 failure (see holdBackFrameworkTitle).
@@ -534,6 +545,8 @@ function newAccum(): Accum {
     uncertainStatic: new Map(),
     unexplored: [],
     exposed: new Map(),
+    openedDialogs: new Set(),
+    unsure: [],
     metadataTitleShells: new Set(),
     allFindings: [],
     packFindings: [],
@@ -622,6 +635,27 @@ function recordExposure(acc: Accum, doc: Doc, page: string, unexplored: Unexplor
   }
 }
 
+/** A DIALOG NOBODY OPENED IS NOT ANSWERED FOR BY THE PAGE AROUND IT (#258). The window was narrowed
+ *  on the page as it stood: what a closed dialog holds has been measured by nobody, until another
+ *  state shows it — of this page, or of another one that has the very same dialog. */
+function recordDialogs(acc: Accum, doc: Doc, page: string): void {
+  for (const el of doc.elements) {
+    if (el.tag !== "dialog" && !/^(alert)?dialog$/.test((attr(el, "role") ?? "").trim())) continue;
+    const text = textContent(el).replace(/\s+/g, " ").trim();
+    if (!text && !el.children.some((c) => c.type === "element")) continue;
+    const name = attr(el, "id") ?? attr(el, "aria-label") ?? attr(el, "aria-labelledby") ?? "";
+    const address = pageAddressOf(doc);
+    const identities = [`${name}|${text}`, ...(name ? [`${address} ${name}`] : [])];
+    const seen = exposureOf(el, doc).visual;
+    // A <dialog> says itself whether it is open, even on a capture without its styles.
+    const shown = el.tag !== "dialog" ? seen : !hasAttr(el, "open") || seen === "no" ? "no" : "yes";
+    if (shown === "yes") for (const i of identities) acc.openedDialogs.add(i);
+    if (shown !== "no" || !doc.signals?.probes) continue;
+    for (const [criteriaId, ruleId] of Object.entries(STRESS_RULES))
+      acc.unexplored.push({ finding: { ruleId, criteriaId, selectorHint: selectorFor(el) }, page, address, dialog: identities, lacks: "visual" });
+  }
+}
+
 const CONTRASTS_LISTED = 50;
 
 /** Keep what this state's contrast measures come to (src/rules/rendered.ts). The failures are
@@ -664,6 +698,14 @@ function unmeasuredReason(sc: string, acc: Accum): string | undefined {
   return `A contrast could not be measured, so this criterion is neither failed nor conforming yet.${listed} Read the colours on the displayed page and rule on them.`;
 }
 
+/** Why a criterion stays open although its probe ran and nothing failed: what it saw is for somebody
+ *  to look at. */
+function unsureReason(sc: string, acc: Accum): string | undefined {
+  const where = [...new Set(acc.unsure.filter((u) => u.sc === sc).map((u) => `${u.selector} (${u.page})`))].sort();
+  if (!where.length) return undefined;
+  return `The probe saw content it can neither call lost nor clear: ${where.slice(0, 8).join(", ")}${where.length > 8 ? `, and ${where.length - 8} more` : ""}. Look at it on the displayed page and rule on it.`;
+}
+
 /** Why a criterion stays open although nothing failed: the content that would fail it is in the
  *  page and no captured state shows it. Names it, so somebody can go and open it. */
 function unexploredReason(sc: string, acc: Accum): string | undefined {
@@ -702,7 +744,10 @@ export function foldDoc(acc: Accum, doc: Doc, graph?: DepGraph): void {
   }
   const unexplored: Unexplored[] = [];
   let findings = runRules(doc, undefined, unexplored);
-  if (doc.capture?.page) recordExposure(acc, doc, doc.capture.page, unexplored);
+  if (doc.capture?.page) {
+    recordExposure(acc, doc, doc.capture.page, unexplored);
+    if (!doc.signals?.capturedLoading?.length) recordDialogs(acc, doc, doc.capture.page);
+  }
   if (!graph) findings = holdBackFrameworkTitle(acc, doc, findings);
   if (graph) {
     const cross = runCrossRules(doc, graph);
@@ -834,6 +879,10 @@ export function foldDoc(acc: Accum, doc: Doc, graph?: DepGraph): void {
         // this one answers "was it measured anywhere?", `probedScs` answers "on which pages?",
         // and only the second may conclude.
         acc.renderedScs.add(sc);
+      }
+      for (const u of placeholder ? [] : (probes.unsure ?? [])) {
+        acc.unsure.push({ sc: u.sc, page: pageId, selector: u.selector });
+        if (STRESS_RULES[u.sc]) acc.unmeasured.set(pageId, new Set([...(acc.unmeasured.get(pageId) ?? []), STRESS_RULES[u.sc]!]));
       }
       for (const f of probeFindings(probes, doc, pageId)) {
         const list = acc.byCriterion.get(f.criteriaId) ?? [];
@@ -1120,6 +1169,7 @@ function probeFindings(probes: NonNullable<RenderSignals["probes"]>, doc: Doc, p
     ["focusObscured", "focus-obscured"],
     ["keyboardTrap", "keyboard-trap"],
     ["hover", "hover"],
+    ["reflowLost", "reflow-lost"],
     ["reflowZoom", "reflow-zoom"],
     ["textSpacing", "text-spacing"],
     // The STATEFUL families — measured after the page was typed into, and `probed` credits
@@ -1139,16 +1189,26 @@ function probeFindings(probes: NonNullable<RenderSignals["probes"]>, doc: Doc, p
     ["errorUnassociated", "error-unassociated"],
   ];
   for (const [key, engine] of buckets) {
-    const hits = probes[key] as { selector: string; html: string; detail: string }[] | undefined;
+    const hits = probes[key] as ProbeHit[] | undefined;
     if (!Array.isArray(hits)) continue;
-    for (const h of hits) add(PROBE_WCAG[engine], `dyn-${engine}`, PROBE_SEVERITY[engine], h.selector, h.html, h.detail);
+    for (const h of hits) {
+      add(
+        PROBE_WCAG[engine],
+        `dyn-${engine}`,
+        PROBE_SEVERITY[engine],
+        h.selector,
+        h.html,
+        h.msg ? resolveMessage({ message: h.detail, msg: h.msg }, "en") : h.detail,
+      );
+      if (h.msg) out[out.length - 1]!.msg = h.msg;
+    }
   }
   for (const { stop, params } of hiddenStops(probes.tabStops)) {
     const msg = { id: "dyn-focus-hidden", params };
     add(PROBE_WCAG["focus-hidden"], msg.id, PROBE_SEVERITY["focus-hidden"], stop.selector, stop.html ?? "", resolveMessage({ message: "", msg }, "en"));
     out[out.length - 1]!.msg = msg;
   }
-  if (probes.reflow?.horizontalScroll) {
+  if (probes.reflow?.horizontalScroll && !scrollsForNothing(probes.reflow)) {
     // Anchored on the first box the probe found widening the page, and naming them all — the
     // element to change, rather than « document » and a sentence about a symptom. A capture
     // older than the naming carries none, and the sentence then states the scroll alone.
@@ -1227,7 +1287,9 @@ function axeFindings(violations: NonNullable<NonNullable<RenderSignals["axe"]>["
 function finalize(acc: Accum, inputs: string[], extra: FinalizeExtra = {}): AuditResult {
   const documentFindings = documentFindingsOf(acc.documents);
   // Whatever another state of the page exposed has been judged there, on its own evidence.
-  acc.unexplored = acc.unexplored.filter((u) => !u.identity || !acc.exposed.get(u.address)?.[u.lacks].has(u.identity));
+  acc.unexplored = acc.unexplored.filter((u) =>
+    u.dialog ? !u.dialog.some((i) => acc.openedDialogs.has(i)) : !u.identity || !acc.exposed.get(u.address)?.[u.lacks].has(u.identity),
+  );
   const criteria: CriterionResult[] = [];
   const residualRisks: ResidualRisk[] = [];
 
@@ -1300,7 +1362,7 @@ function finalize(acc: Accum, inputs: string[], extra: FinalizeExtra = {}): Audi
       // engine can't decide — leave it for the agent to adjudicate (`verify --manual`,
       // gated) or the `scan` tier (rendering criteria); never a silent conforming.
       status = "manual";
-      justification = unexploredReason(c.sc, acc) ?? unmeasuredReason(c.sc, acc) ?? partialProbeReason(c.sc, acc);
+      justification = unexploredReason(c.sc, acc) ?? unmeasuredReason(c.sc, acc) ?? unsureReason(c.sc, acc) ?? partialProbeReason(c.sc, acc);
       residualRisks.push({ criteriaId: c.sc, reason: residualReason(c.automatability, c.sc), automatability: c.automatability });
     }
     criteria.push({

@@ -102,7 +102,8 @@ pour les pages authentifiées, passez plutôt des URL explicites + `--storage-st
 ## Ce qu’apporte le niveau dynamique
 
 - **Contraste réel (1.4.3)** — axe calcule les couleurs rendues (le gain principal).
-- **Redistribution (1.4.10)** — aucun défilement horizontal à 320px de large.
+- **Redistribution (1.4.10)** — à 320px de large : pas de défilement horizontal du contenu, et rien
+  de coupé que le défilement n’atteigne, dans la page comme dans la boîte de dialogue ouverte.
 - **Contre-vérification** — axe revalide les critères structurels (alt, étiquettes, ARIA,
   titres…) au rendu ; un constat de rendu **fait autorité** et fait passer le critère en NC.
 
@@ -124,8 +125,20 @@ Les constats fusionnés reçoivent un ruleId `dyn-<engine>`.
 | focus non masqué | 2.4.11 | Sur le MÊME parcours de l’anneau de tabulation : échantillonner une grille sur le composant qui a le focus et le signaler quand AUCUN de ses points n’est au premier plan, sous un élément ayant un ancêtre `fixed`/`sticky`. Uniquement **entièrement** masqué — un composant partiellement recouvert satisfait 2.4.11 (cela relève de 2.4.12, AAA) — et un composant sorti du viewport par défilement ne relève pas du tout de ce critère |
 | focus sur un contenu non affiché | 2.4.3 (RGAA 12.8.1) | Toujours sur ce parcours : l’élément qui a le focus est-il dessiné quelque part ? Signalé (`dyn-focus-hidden`) seulement si rien ne l’affiche **pendant** qu’il a le focus, avec la séquence de Tab et, quand elle se lit, la diapositive affichée à côté |
 | zoom à 200 % | 1.4.4 | Agrandir le texte à 200 % ; signaler un défilement horizontal au niveau de la page ou un texte rogné dans un conteneur `overflow:hidden` |
+| redistribution | 1.4.10 (RGAA 10.11) | Mesurer chaque texte et chaque contrôle, rétrécir la fenêtre à 320px, mesurer de nouveau. `dyn-reflow-lost` : un contenu entier avant, désormais coupé par une boîte ou par le bord d’un calque fixe, et qu’aucun défilement n’atteint. `dyn-reflow` : la page défile horizontalement pour du texte ou des contrôles |
 | espacement du texte | 1.4.12 | Injecter la surcharge d’espacement WCAG 1.4.12 ; signaler un texte rogné/tronqué |
 | contenu au survol | 1.4.13 | Pour les déclencheurs `aria-describedby` dont la cible est masquée, survoler pour révéler puis vérifier que le contenu peut être masqué (Échap) |
+
+**Ce que la redistribution ne prend pas pour une perte** : un tableau de données ou une image qui
+élargit la page (cas particuliers du critère 10.11), une boîte décorative qui dépasse, un texte déjà
+coupé avant de rétrécir, un panneau rangé hors de l’écran. **Ce qu’elle laisse à juger** (`unsure` de
+`probes.json`, « TO BE JUDGED » dans l’évidence, jamais une NC ni un C) : un texte qu’il faut atteindre
+par un défilement horizontal, une diapositive entièrement sortie de son cadre, un contenu que seul
+l’affichage étroit montre, un texte vertical plus haut que 256px (RGAA 10.11.2, mesuré seulement quand
+la page a du texte vertical). **Ce qu’elle ne mesure pas** : un contrôle que l’affichage étroit retire
+de la page, et une boîte de dialogue que personne n’a ouverte. Tant qu’aucun état capturé ne montre une
+boîte présente dans le DOM, 1.4.10 reste ouvert, pour le moteur comme pour le juge : ouvrez-la dans un
+parcours. Une boîte que le script n’ajoute au DOM qu’à l’ouverture ne peut pas être signalée.
 
 Chaque arrêt de Tab est consigné dans `probes.json` (`tabStops`) : sélecteur, nom, `shown`
 (`yes`, `no`, `unknown`), `item`/`beside` (l’élément hors de vue et son voisin affiché), `scrolled`

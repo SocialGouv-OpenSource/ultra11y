@@ -23,7 +23,7 @@
 //   3. THE SCOPE-WIDE ANSWER IS THE INTERSECTION, never the union. One page whose collector
 //      truncated and the rule drops out for the whole run. The union exists for one narrow
 //      question — "is this instrument part of this run at all?" — and never decides a status.
-import { AXE_DECIDES } from "./axe-map.js";
+import { AXE_DECIDES, STRESS_RULES } from "./axe-map.js";
 import { renderedRulesFor, RENDERED_SIGNAL_RULES } from "./rules/rendered.js";
 import { docSignalRuleIds } from "./standards/registry.js";
 import type { AuditResult, PageCoverage } from "./types.js";
@@ -39,7 +39,8 @@ export function renderedProvesOn(sc: string, cov: PageCoverage | undefined): boo
   // CONTENT NO STATE HAS SHOWN (#252). Axe and the probes looked at what the capture exposed, as
   // they should; a closed dialog whose text would fail is then neither measured nor sound.
   // Nor is what the capture shows and cannot be measured: a text over an image (#264).
-  if ([...(cov.unexplored ?? []), ...(cov.unmeasured ?? [])].some((ruleId) => renderedRulesFor(sc).includes(ruleId))) return false;
+  if ([...(cov.unexplored ?? []), ...(cov.unmeasured ?? [])].some((ruleId) => ruleId === STRESS_RULES[sc] || renderedRulesFor(sc).includes(ruleId)))
+    return false;
   // A LIVE PROBE is the other way a criterion gets measured, and for several it is the only
   // way: zoom, reflow, text spacing, hover and focus visibility are properties of a page being
   // acted on, which no digest can settle.

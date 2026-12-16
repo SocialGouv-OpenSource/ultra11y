@@ -111,7 +111,7 @@ portée, avec la raison. Un critère peut en porter plusieurs.
 | 10.7 | fixed | fausse NC : `main:focus{outline:none}` sur une cible de lien d’évitement que Tab n’atteint jamais ; la sonde live manquait les indicateurs sur le conteneur (`:focus-within`) et sur l’élément frère suivant (`input:focus + label`). Preuves : les règles de focus. |
 | 10.8 | OK | |
 | 10.9, 10.10 | fixed | preuves : les consignes de la page, pas seulement celles qui utilisent déjà un mot sensoriel. |
-| 10.11 | fixed | preuves : viewport, largeurs supérieures à 320px, `nowrap`, `pre`/tableaux, la sonde de reflow (c’était `readingOrder`). NA refusé. |
+| 10.11 | fixed | preuves : viewport, largeurs supérieures à 320px, `nowrap`, `pre`/tableaux, la sonde de reflow (c’était `readingOrder`), les pertes à 320px dans l’état capturé. C refusé tant qu’une boîte de dialogue du DOM n’est ouverte par aucun état. NA refusé. |
 | 10.12 | fixed | preuves : déclarations d’espacement, hauteurs fixes, la sonde d’espacement du texte. NA refusé. |
 | 10.13 | fixed | son sujet propre `additionalContent` avait été perdu ; la sonde de survol est montrée. |
 | 10.14 | fixed | la sonde de survol est montrée. limit : pas de règle pour une révélation au `:hover` sans équivalent `:focus`. |

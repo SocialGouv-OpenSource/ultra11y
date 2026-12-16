@@ -10,8 +10,9 @@ import type {
   DynamicResult,
   Finding,
   Lang,
-  ReflowClipped,
   ContextObservation,
+  ReflowMeasure,
+  UnsureMeasure,
   DialogObservation,
   TabStop,
   SamplePage,
@@ -42,7 +43,7 @@ import {
   type SnapshotProbes,
 } from "./snapshot.js";
 import { resolveMessage, resolveRemediation } from "./messages.js";
-import { PROBES_VERSION, hiddenStops, reflowClippedParams } from "./probes.js";
+import { type ProbeHit, PROBES_VERSION, hiddenStops, reflowClippedParams, scrollsForNothing } from "./probes.js";
 import { today } from "./util.js";
 import { findingId } from "./baseline.js";
 
@@ -57,11 +58,7 @@ const portableFindingId = (finding: Finding): string => {
 };
 
 /** One observation from a residual-criteria probe (local runtime only). */
-export interface ProbeHit {
-  selector: string;
-  html: string;
-  detail: string;
-}
+export type { ProbeHit };
 
 /** The selectors of the boxes a 320px reflow probe found widening the page, as one phrase — or
  *  undefined when the producer did not look (an older runner output or snapshot) or found no
@@ -79,7 +76,9 @@ export interface RunnerOutput {
   /** What its `color-contrast` failed or could not decide, with axe's values. */
   axeContrast?: AxeContrast[];
   /** `widening`: the outermost boxes wider than the viewport, when the producer looked. */
-  reflow: { horizontalScroll: boolean; width?: number; widening?: ProbeHit[]; clipped?: ReflowClipped };
+  reflow: ReflowMeasure;
+  reflowLost?: ProbeHit[];
+  unsure?: UnsureMeasure[];
   // Residual-criteria probes — populated by the local runtime (scan-local.ts). Optional so
   // every caller/test that omits them stays valid.
   focusVisible?: ProbeHit[];
@@ -173,6 +172,8 @@ function probesOf(out: RunnerOutput): SnapshotProbes {
     ...(out.contextOnInput?.length ? { contextOnInput: out.contextOnInput } : {}),
     ...(out.errorUnassociated?.length ? { errorUnassociated: out.errorUnassociated } : {}),
     reflow: out.reflow,
+    ...(out.reflowLost ? { reflowLost: out.reflowLost } : {}),
+    ...(out.unsure ? { unsure: out.unsure } : {}),
     // The contract this file is written under, so a future reader knows what `probed` means
     // here (src/probes.ts PROBES_VERSION).
     v: PROBES_VERSION,
@@ -305,6 +306,7 @@ export function writeRunnerSnapshot(
 const PROBE_FIELDS: { key: keyof RunnerOutput; engine: Exclude<DynamicEngine, "axe" | "reflow"> }[] = [
   { key: "focusVisible", engine: "focus-visible" },
   { key: "focusObscured", engine: "focus-obscured" },
+  { key: "reflowLost", engine: "reflow-lost" },
   { key: "reflowZoom", engine: "reflow-zoom" },
   { key: "textSpacing", engine: "text-spacing" },
   { key: "hover", engine: "hover" },
@@ -360,7 +362,7 @@ export function toDynamicResult(out: RunnerOutput, target: string, lang: Lang = 
       });
     }
   }
-  if (out.reflow?.horizontalScroll) {
+  if (out.reflow?.horizontalScroll && !scrollsForNothing(out.reflow)) {
     // THE CAUSE, NOT JUST THE SYMPTOM: the probe names the boxes wider than the viewport, and
     // the finding is anchored on the first of them — the element a developer has to change.
     const widening = reflowWidening(out.reflow);
@@ -408,11 +410,12 @@ export function toDynamicResult(out: RunnerOutput, target: string, lang: Lang = 
         axeRule: probe,
         impact: severity === "majeur" ? "serious" : "minor",
         severity,
-        message: h.detail,
+        message: h.msg ? resolveMessage({ message: h.detail, msg: h.msg }, lang) : h.detail,
         selector: h.selector || "—",
         snippet: h.html ?? "",
         engine: probe,
         page,
+        ...(h.msg ? { msg: h.msg } : {}),
       });
     }
   }
