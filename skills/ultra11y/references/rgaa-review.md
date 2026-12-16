@@ -120,7 +120,8 @@ portée, avec la raison. Un critère peut en porter plusieurs.
 | 11.7 | OK | |
 | 11.8 | OK | écarté : `<optgroup {...spread}>` ne produit pas de fausse NC. |
 | 11.9 | fixed | NA erroné : un formulaire n’ayant que des boutons valait « aucun champ » ; il y a désormais un sujet `buttons`. Seuls les boutons que le formulaire actionne (envoi, réinitialisation, attribut `form` compris) y sont imputés, constats axe compris ; les commandes scriptées relèvent de 7.1 (#249). |
-| 11.10–11.12 | fixed | comme 11.1 (champs ARIA). |
+| 11.10, 11.11 | fixed | comme 11.1 (champs ARIA). Un formulaire qui n’a refusé aucune saisie n’est plus conforme : chaque test d’après validation demande l’erreur dont il parle (#262). limit : qu’un texte soit une erreur, un format ou un exemple est déduit de ses mots, et un formulaire qui ne porte aucun signe de contrôle n’est pas signalé. |
+| 11.12 | fixed | comme 11.1 (champs ARIA). |
 | 11.13 | OK | |
 | 12.1–12.4 | fixed | bruit : le lien de la marque vers `index.html` était présenté comme le plan du site. |
 | 12.5 | fixed | montre le moteur de recherche (`navMechanisms`). |

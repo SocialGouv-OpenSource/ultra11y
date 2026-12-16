@@ -1,0 +1,248 @@
+// The errors of entry a journey provokes (#262), over a real browser: the same form on every path of
+// tests/fixtures/form-errors, and what it says once it refuses an entry. Nothing leaves for a server
+// unless a step says so.
+import { mkdtempSync, readFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { buildAdjudicationWorklist } from "../src/adjudicate.js";
+import { errorEvents } from "../src/form-errors.js";
+import type { JourneyStep } from "../src/journey.js";
+import { type JourneyRunResult, runJourneys } from "../src/journey-run.js";
+import { renderJourneys } from "../src/report.js";
+import { PAGES_DIR } from "../src/snapshot.js";
+import type { AuditResult, FormObservation } from "../src/types.js";
+import { evidenceBase, verdictRefusals } from "../src/verdict-support.js";
+import { auditCaptures } from "./complete-capture.js";
+
+const PAGE = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "form-errors", "index.html");
+const send = (more: Partial<JourneyStep> = {}): JourneyStep => ({ action: "click", target: { role: "button", name: "Envoyer" }, ...more });
+const type = (label: string, value: string): JourneyStep => ({ action: "fill", target: { label }, value });
+const NAME = type("Nom", "Camille Exemple");
+const ADDRESS = type("Courriel", "camille@exemple.fr");
+const BAD = type("Courriel", "pas-une-adresse");
+/** The page a server sends back, with its error in the label. */
+const BACK = `<!doctype html><html lang="fr"><head><title>Inscription</title></head><body><main><h1>Inscription</h1><form id="inscription" method="post">
+<div class="champ"><label for="nom">Nom * <span class="error">Le nom est obligatoire</span></label> <input id="nom" name="nom" aria-invalid="true"></div>
+<div class="champ"><label for="courriel">Courriel *</label> <input id="courriel" name="courriel" value="camille@exemple.fr"></div>
+<button type="submit">Envoyer</button></form></main></body></html>`;
+const JOURNEYS: Record<string, { path?: string; steps: JourneyStep[] }> = {
+  couleur: { steps: [send()] },
+  global: { steps: [send()] },
+  associee: { steps: [send(), NAME, BAD, send()] },
+  natif: { steps: [NAME, BAD, send()] },
+  refus: {
+    path: "serveur",
+    steps: [NAME, ADDRESS, send({ server: { status: 422, body: { courriel: "Adresse déjà utilisée. Choisissez une autre adresse." } } })],
+  },
+  panne: { path: "serveur", steps: [NAME, ADDRESS, send({ server: { status: 503 } })] },
+  retenu: { path: "serveur", steps: [NAME, ADDRESS, send()] },
+  reel: { path: "serveur", steps: [NAME, ADDRESS, send({ server: "real" })] },
+  classique: { steps: [ADDRESS, send({ server: { status: 422, body: BACK } })] },
+  classiqueretenue: { path: "classique", steps: [ADDRESS, send()] },
+};
+
+let available = false;
+let site: Server | undefined;
+let dir = "";
+let run: JourneyRunResult;
+let audit: AuditResult;
+/** Every request by which something was written, as the server saw them. */
+const received: string[] = [];
+
+beforeAll(async () => {
+  try {
+    const { chromium } = await import("@playwright/test");
+    await (await chromium.launch()).close();
+    available = true;
+  } catch {
+    if (process.env.ULTRA11Y_REQUIRE_BROWSER === "1") throw new Error("ULTRA11Y_REQUIRE_BROWSER=1 but no Chromium could be launched");
+    return;
+  }
+  site = createServer((req, res) => {
+    if (req.method !== "GET") {
+      received.push(`${req.method} ${req.url}`);
+      return void res.end("{}");
+    }
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end(readFileSync(PAGE));
+  });
+  await new Promise<void>((resolve) => site!.listen(0, "127.0.0.1", resolve));
+  const at = site.address();
+  const baseUrl = typeof at === "object" && at ? `http://127.0.0.1:${at.port}/` : "";
+  dir = mkdtempSync(join(tmpdir(), "u11y-forms-"));
+  const entries = Object.entries(JOURNEYS).map(([name, { path, steps }]) => ({ journey: { name, startUrl: `/${path ?? name}`, steps }, file: name }));
+  run = await runJourneys(entries, { root: dir, cwd: process.cwd(), lang: "fr", keyboard: false, baseUrl });
+  audit = auditCaptures(dir, run.records);
+}, 600_000);
+afterAll(() => {
+  site?.close();
+});
+const bit = (name: string, fn: () => unknown) =>
+  it(name, async (ctx) => {
+    if (!available) ctx.skip();
+    await fn();
+  });
+
+const steps = (name: string) => run.records.find((r) => r.name === name)!.steps;
+const last = (name: string) => steps(name).at(-1)!;
+/** The form as a step left it; the last step by default. */
+const form = (name: string, n = -1): FormObservation =>
+  steps(name)
+    .at(n)!
+    .contexts!.find((o) => o.form)!.form!;
+const field = (name: string, id: string, n = -1) => form(name, n).fields.find((f) => f.selector === `input#${id}`)!;
+const brief = (name: string, id: string) =>
+  (buildAdjudicationWorklist(audit, { cwd: dir, standard: "rgaa" }).find((i) => i.criteriaId === id)?.evidence ?? [])
+    .flatMap((e) => [e.note ?? "", ...(e.alsoAt ?? []).map(() => "")])
+    .filter((n) => n.includes(`journey "${name}"`))
+    .join("\n");
+const refused = (name: string, test: string, page = last(name).page!, scope: { page?: string } = { page }) =>
+  verdictRefusals(evidenceBase(audit, dir), "rgaa", {
+    criterion: test.split(".").slice(0, 2).join("."),
+    verdict: "C",
+    ...scope,
+    citations: [{ file: join(dir, PAGES_DIR, page, "dom.html"), line: 1, selector: "input#nom", tests: [test] }],
+    testsNotApplicable: Object.fromEntries(
+      [...["1", "2", "3", "4", "5", "6", "7"].map((n) => `11.10.${n}`), "11.11.1", "11.11.2"]
+        .filter((t) => t !== test && t.startsWith(test.slice(0, 5)))
+        .map((t) => [t, "Not asked here."]),
+    ),
+  }).map((r) => `${r.tests} ${r.cause}`);
+
+describe("what a form says once it refuses an entry", () => {
+  bit("A. a red border alone: refused, and no text for any field", () => {
+    for (const id of ["nom", "courriel"]) {
+      expect(field("couleur", id)).toMatchObject({ empty: true, required: "text" });
+      expect(field("couleur", id).marked).toMatch(/^class is-invalid/);
+      expect(field("couleur", id)).not.toHaveProperty("said");
+      expect(field("couleur", id)).not.toHaveProperty("invalid");
+    }
+    expect(brief("couleur", "11.10")).toMatch(
+      /field Nom \* \(text\), LEFT EMPTY.*no aria-invalid="true", only its LOOK changed: class is-invalid.*NO error text/,
+    );
+    expect(brief("couleur", "11.11")).toMatch(/NO error text, so no suggestion/);
+  });
+
+  bit("B. one message for the whole form: shown, tied to no field and naming none", () => {
+    expect(form("global").errors).toEqual([{ selector: expect.stringContaining("span"), text: "Erreur : la saisie est incorrecte." }]);
+    expect(field("global", "nom")).not.toHaveProperty("said");
+    const note = (buildAdjudicationWorklist(audit, { cwd: dir, standard: "rgaa" }).find((i) => i.criteriaId === "11.10")?.evidence ?? [])
+      .map((e) => e.note)
+      .join("\n");
+    expect(note).toMatch(/names NO field: .*"Erreur : la saisie est incorrecte\."/);
+    expect(run.findings.filter((f) => f.engine === "error-unassociated").map((f) => f.sample?.id)).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^global-/)]),
+    );
+  });
+
+  bit("C. each error tied to its field, with the format and an example, before and after kept apart", () => {
+    expect(field("associee", "nom", 1)).toMatchObject({ empty: true, invalid: true, said: [{ text: "Le nom est obligatoire.", in: "description" }] });
+    const wrong = field("associee", "courriel");
+    expect(wrong).toMatchObject({ invalid: true, required: "text", told: [{ text: "Format attendu : nom@exemple.fr", in: "description" }] });
+    expect(wrong).not.toHaveProperty("empty");
+    expect(wrong.said).toEqual([{ text: "Saisissez une adresse électronique. Exemple : nom@exemple.fr", in: "description" }]);
+    expect(brief("associee", "11.10")).toMatch(
+      /field Courriel \(obligatoire\) \(text\), VALUE REFUSED \(11\.10\.6, \.7\); BEFORE \(11\.10\.1, \.2, \.5\): mandatory by its words only.*Format attendu.*AFTER: aria-invalid="true", error "Saisissez une adresse/,
+    );
+    expect(brief("associee", "11.11")).toMatch(
+      /Saisissez une adresse électronique\. Exemple : nom@exemple\.fr"; .*\(11\.11\.1\)\? yes; to give an example \(11\.11\.2\)\? yes/,
+    );
+    expect(run.findings.filter((f) => f.engine === "error-unassociated" && f.sample?.id.startsWith("associee-"))).toEqual([]);
+    // Each moment answers for its own tests.
+    const [empty, wrongly] = [steps("associee")[1]!.page!, last("associee").page!];
+    for (const t of ["11.10.3", "11.10.4"]) expect(refused("associee", t, empty), t).toEqual([]);
+    for (const t of ["11.10.6", "11.10.7", "11.11.1", "11.11.2"]) expect(refused("associee", t, wrongly), t).toEqual([]);
+    expect(refused("associee", "11.10.6", empty)).toEqual(["11.10.6 unobserved"]);
+  });
+
+  bit("D. a field left optional on purpose is refused nothing and asked nothing", () => {
+    for (const name of ["couleur", "global", "associee"]) {
+      const f = field(name, "tel");
+      expect(f.empty).toBe(true);
+      for (const k of ["required", "invalid", "said", "marked"]) expect(f, `${name} ${k}`).not.toHaveProperty(k);
+    }
+    expect(brief("associee", "11.10")).not.toMatch(/field Téléphone/);
+  });
+
+  bit("records the browser's own message, and no value typed", () => {
+    expect(field("natif", "courriel")).toMatchObject({ required: "attribute", format: 'type="email"', breaks: "typeMismatch", focused: true });
+    expect(field("natif", "courriel").native).toBeTruthy();
+    for (const n of [1, 2])
+      expect(
+        (steps("natif")[n]!.contexts ?? []).flatMap((o) => (o.form ? errorEvents(o.form) : [])),
+        `filled in, ${n}`,
+      ).toEqual([]);
+    expect(errorEvents(form("natif"))).toEqual(["error:format", "error:help"]);
+    expect(JSON.stringify(run.records.map((r) => r.steps.map((s) => s.contexts?.map((o) => o.form))))).not.toMatch(/pas-une-adresse|Camille/);
+  });
+
+  bit("does not conclude on the initial state", () => {
+    const rest = steps("associee")[0]!.page!;
+    for (const t of ["11.10.3", "11.10.6", "11.11.1"]) expect(refused("associee", t, rest, {}), t).toContain(`${t} state-at-rest`);
+  });
+
+  bit("does not take the error left by the last attempt for a new one", () => {
+    // The name is typed, and the message that asked for it stays until the form is sent again.
+    expect(field("associee", "nom", 2)).toMatchObject({ kept: true, said: [{ text: "Le nom est obligatoire." }] });
+    expect(errorEvents(form("associee", 2))).toEqual([]);
+  });
+});
+
+describe("what a form sends", () => {
+  bit("answers in the server's place, and reads the refusal field by field", () => {
+    expect(form("refus")).toMatchObject({ sent: "simulated", status: 422 });
+    expect(field("refus", "courriel")).toMatchObject({ invalid: true, said: [{ text: "Adresse déjà utilisée. Choisissez une autre adresse." }] });
+    expect(errorEvents(form("refus"))).toContain("error:format");
+  });
+
+  bit("never takes a failure of the service for an error of entry", () => {
+    expect(form("panne")).toMatchObject({ sent: "simulated", status: 503 });
+    for (const name of ["panne", "retenu"]) {
+      expect(form(name).errors?.[0]?.text).toBe("Échec : le service ne répond pas.");
+      expect(errorEvents(form(name)).filter((e) => e !== "error:server")).toEqual([]);
+      expect(run.findings.filter((f) => f.engine === "error-unassociated" && f.sample?.id.startsWith(`${name}-`))).toEqual([]);
+      expect(refused(name, "11.10.3")).toContain("11.10.3 unobserved");
+    }
+  });
+
+  bit("sends nothing unless the step says so, and says what it held back", () => {
+    expect(received).toEqual(["POST /api"]);
+    expect(form("reel")).toMatchObject({ sent: "real", status: 200 });
+    // The page emptied its fields once it accepted them: none of them was left empty.
+    expect(
+      form("reel")
+        .fields.filter((f) => f.empty)
+        .map((f) => f.selector),
+    ).toEqual(["input#tel"]);
+    expect(form("retenu").sent).toBe("held");
+    expect(last("retenu").note).toMatch(/POST \/api was HELD BACK/);
+    expect(last("classiqueretenue").note).toMatch(/POST \/envoi was HELD BACK/);
+    expect(last("classiqueretenue").status).toBe("done");
+  });
+
+  bit("reads the errors on the page a server sends back, in the label too", () => {
+    expect(form("classique")).toMatchObject({ sent: "simulated", status: 422 });
+    expect(field("classique", "nom")).toMatchObject({ name: "Nom *", empty: true, invalid: true, said: [{ text: "Le nom est obligatoire", in: "label" }] });
+    expect(refused("classique", "11.10.4")).toEqual([]);
+  });
+});
+
+describe("the scenarios run and not run", () => {
+  bit("are listed for the judge and in the report, by form", () => {
+    const scope = (name: string) => ({ manifest: "", journeys: run.records.filter((r) => r.name === name) });
+    expect(renderJourneys(scope("associee"), "fr").join("\n")).toMatch(
+      /`form#inscription` : joués : champ obligatoire laissé vide \(Nom \(obligatoire\), Courriel \(obligatoire\)\), format invalide \(Courriel \(obligatoire\)\) ; NON joués : erreur renvoyée par le serveur/,
+    );
+    expect(renderJourneys(scope("retenu"), "en").join("\n")).toMatch(
+      /NOT run: mandatory field left empty .*error answered by the server ; a request was held back/,
+    );
+    const notes = (buildAdjudicationWorklist(audit, { cwd: dir, standard: "rgaa" }).find((i) => i.criteriaId === "11.10")?.evidence ?? [])
+      .map((e) => e.note)
+      .join("\n");
+    expect(notes).toMatch(/error scenarios run: /);
+  });
+});

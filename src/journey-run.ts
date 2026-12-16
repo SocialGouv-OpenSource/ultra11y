@@ -23,7 +23,13 @@
 //   - what the page says after an action (#257): each text that appears, the live region around it and
 //     whether that region was there before, where the focus went (`contexts[].messages`). One that
 //     nothing announces is a finding (4.1.3); what RGAA 7.5 makes of the rest is in
-//     src/status-messages.ts.
+//     src/status-messages.ts;
+//   - what the form around the control says of each field once it was made to refuse an entry (#262):
+//     a field left empty, a wrong format, an error of the server (`contexts[].form`). What RGAA 11.10
+//     and 11.11 make of it is in src/form-errors.ts.
+//
+// NOTHING IS SUBMITTED unless the journey says so: the requests by which a form would write are held
+// back, or answered here in the server's place.
 //
 // HONESTY: a step that fails — its locator matched nothing, the navigation threw or landed
 // elsewhere, a timeout — stops its journey, with the reason, and every later step is recorded
@@ -42,6 +48,7 @@ import { TOGGLE_ROLES, actionOf, changedSomething, imposedChange } from "./conte
 import { CONSENT_MATCH, type ConsentState } from "./consent.js";
 import { resolveMessage } from "./messages.js";
 import { isMessage, isUnannounced } from "./status-messages.js";
+import { isRefused, isServiceFailure } from "./form-errors.js";
 import { TIMER_HOOK, startBehaviour } from "./behaviour.js";
 import { PRELUDE, runLiveProbes } from "./probes.js";
 import { type ProbeHit, type RunnerOutput, toDynamicResult, writeRunnerSnapshot } from "./scan.js";
@@ -59,6 +66,7 @@ import type {
   DialogObservation,
   DialogWalk,
   DynamicFinding,
+  FormObservation,
   JourneyRecord,
   JourneyStepRecord,
   Lang,
@@ -281,7 +289,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     while (top && !all.every((n) => top.contains(n))) top = top.parentElement;
     return __sel(top || document.body);
   };
-  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set() };
+  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set(), form: null, formAt: '', entries: new Map(), native: null };
   // The state before each focus handler runs, and the control that took the focus.
   const onFocus = (ev) => {
     const e = ev.composedPath()[0];
@@ -299,6 +307,142 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
   };
   // On the page only while the focus is being followed: the behaviour digest reads every listener.
   const follow = (on) => { for (const [type, fn] of [['focusin', onFocus], ['change', onChange]]) window[on ? 'addEventListener' : 'removeEventListener'](type, fn, true); };
+  // THE FORM AROUND A CONTROL (#262). At most 30 fields, 5 forms read at rest, 3 texts per field and moment.
+  const ENTRY = 'input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]),select,textarea,[role=textbox],[role=searchbox],[role=combobox],[role=listbox],[role=spinbutton],[role=checkbox],[role=switch],[role=radiogroup]';
+  const FORM = 'form,[role=form]';
+  const MANDATORY = /\\*|obligatoire|\\brequis|\\brequired\\b|mandatory/i;
+  const formOf = (e) => {
+    if (!e || isBody(e) || inConsent(e)) return null;
+    const f = e.form || e.closest(FORM);
+    if (f) return f.querySelector(ENTRY) ? f : null;
+    if (e.matches('a[href]:not([role=button])')) return null;
+    // A form that no <form> holds: the nearest block with a field.
+    for (let n = e.parentElement, i = 0; n && i < 6 && n !== document.body && n.tagName !== 'MAIN'; n = n.parentElement, i++) if (n.querySelector(ENTRY)) return n;
+    return null;
+  };
+  const fieldsOf = (f) => {
+    const groups = new Set();
+    return Array.from(new Set(Array.from(f.elements || []).concat(Array.from(f.querySelectorAll(ENTRY))))).filter((e) => {
+      if (!e.matches(ENTRY) || e.disabled || !(__vis(e) || (e.labels && Array.from(e.labels).some(__vis)))) return false;
+      if (e.parentElement && e.parentElement.closest('[role=radiogroup],[role=combobox]')) return false;
+      if (e.type !== 'radio' || !e.name) return true;
+      if (groups.has(e.name)) return false;
+      groups.add(e.name); return true;
+    });
+  };
+  const words = (n) => squash(n.innerText || n.textContent).slice(0, 200);
+  const refs = (e, a) => (e.getAttribute(a) || '').split(/\\s+/).map((id) => id && document.getElementById(id)).filter(Boolean);
+  // Every text about a field: what is tied to it, then what stands beside it and is tied to nothing.
+  const textsOf = (e, all) => {
+    const out = []; const held = [];
+    const put = (n, how) => {
+      if (!n || n === e || held.includes(n)) return;
+      held.push(n);
+      const t = words(n); if (t) out.push(Object.assign({ text: t, in: how }, __vis(n) ? {} : { hidden: true }));
+    };
+    for (const l of Array.from(e.labels || [])) put(l, 'label');
+    for (const n of refs(e, 'aria-labelledby')) put(n, 'labelledby');
+    for (const n of refs(e, 'aria-describedby')) put(n, 'description');
+    for (const n of refs(e, 'aria-errormessage')) put(n, 'errormessage');
+    const set = e.closest('fieldset'); const legend = set && set.querySelector('legend');
+    if (legend) put(legend, 'legend');
+    let box = null;
+    for (let n = e.parentElement, i = 0; n && i < 4 && n !== document.body && !n.matches(FORM); n = n.parentElement, i++) {
+      if (all.some((x) => x !== e && x.name !== (e.name || 0) && n.contains(x))) break;
+      box = n;
+    }
+    if (box)
+      for (const n of Array.from(box.querySelectorAll(LEAF)).slice(0, 40))
+        if (!n.querySelector(LEAF) && !n.closest(CONTROLS) && !held.some((h) => h.contains(n) || n.contains(h)) && __vis(n)) put(n, 'beside');
+    return out;
+  };
+  const look = (e) => { const s = getComputedStyle(e); const l = e.labels && e.labels[0]; return { 'border-color': s.borderTopColor + ' ' + s.borderBottomColor, 'background-color': s.backgroundColor, color: s.color, 'box-shadow': s.boxShadow, outline: s.outlineStyle === 'none' ? 'none' : s.outlineColor, 'label color': l ? getComputedStyle(l).color : '' }; };
+  // A form as it was before anything was refused in it, read the first time it is met.
+  const rests = new WeakMap();
+  const atRest = (f) => {
+    if (!rests.has(f)) rests.set(f, { page: shown(), fields: new Map(), again: new Map() });
+    const rest = rests.get(f);
+    const all = fieldsOf(f);
+    for (const e of all.slice(0, 30)) if (!rest.fields.has(e)) rest.fields.set(e, { name: nameOf(e) || __sel(e), texts: textsOf(e, all), look: look(e), cls: e.className, focused: deep() === e });
+    for (const [e, was] of rest.fields) if (e.isConnected && !rest.again.has(__sel(e))) rest.again.set(__sel(e), was);
+    return rest;
+  };
+  const CONSTRAINTS = ['valueMissing', 'typeMismatch', 'patternMismatch', 'tooShort', 'tooLong', 'rangeUnderflow', 'rangeOverflow', 'stepMismatch', 'badInput', 'customError'];
+  const isEmpty = (e) => {
+    if (e.type === 'radio') return !(e.name ? Array.from(document.getElementsByName(e.name)).some((x) => x.checked && x.form === e.form) : e.checked);
+    if (e.type === 'checkbox') return !e.checked;
+    if (e.matches('[role=checkbox],[role=switch]')) return e.getAttribute('aria-checked') !== 'true';
+    if (e.matches('[role=radiogroup],[role=listbox]')) return !e.querySelector('[aria-checked=true],[aria-selected=true],:checked');
+    return !squash('value' in e ? e.value : e.textContent);
+  };
+  const formatOf = (e) => {
+    const out = [];
+    const t = (e.getAttribute('type') || '').toLowerCase();
+    if (/^(?:email|url|number|date|month|week|time|datetime-local)$/.test(t)) out.push('type="' + t + '"');
+    for (const a of ['pattern', 'minlength', 'min', 'max']) if (e.hasAttribute(a)) out.push(a + '="' + e.getAttribute(a).slice(0, 60) + '"');
+    return out.join(' ');
+  };
+  const brokenBy = (e) => (e.validity && !e.validity.valid && CONSTRAINTS.find((k) => e.validity[k])) || '';
+  const refusal = (x) => JSON.stringify([x.invalid, x.said && x.said.map((t) => t.text)]);
+  // A message that repeats a value says so without it: a capture keeps no entry.
+  const veiled = (e, t) => { const v = e.matches('input:not([type=checkbox]):not([type=radio]),textarea') ? squash(e.value) : ''; return v.length > 2 ? t.split(v).join('…') : t; };
+  const formNow = (f, fresh) => {
+    const rest = rests.get(f) || atRest(f);
+    const all = fieldsOf(f);
+    const held = [];
+    const fields = all.slice(0, 30).map((e) => {
+      const was = rest.fields.get(e) || rest.again.get(__sel(e)) || { name: nameOf(e) || __sel(e), texts: [], look: look(e), cls: e.className, focused: false };
+      const out = { selector: __sel(e), name: was.name.slice(0, 80), kind: e.tagName === 'INPUT' ? (e.getAttribute('type') || 'text').toLowerCase() : e.tagName === 'SELECT' || e.tagName === 'TEXTAREA' ? e.tagName.toLowerCase() : roleOf(e) };
+      const own = was.texts.filter((t) => t.in === 'label' || t.in === 'legend' || t.in === 'labelledby');
+      if (e.required || e.getAttribute('aria-required') === 'true') out.required = 'attribute';
+      else if (own.concat([{ text: was.name }]).some((t) => MANDATORY.test(t.text))) out.required = 'text';
+      const format = formatOf(e); if (format) out.format = format;
+      const told = was.texts.filter((t) => t.in !== 'label' && !t.hidden && t.text !== was.name).slice(0, 3); if (told.length) out.told = told;
+      // As it was sent: a page that accepts a form may empty it.
+      const sent = (e !== S.trigger && S.entries.get(e)) || { empty: isEmpty(e), breaks: brokenBy(e) };
+      if (sent.empty) out.empty = true;
+      if (e.getAttribute('aria-invalid') === 'true') out.invalid = true;
+      const breaks = sent.breaks || (e.validity && e.validity.customError ? 'customError' : '');
+      if (breaks) out.breaks = breaks;
+      if (S.native && S.native.e === e) out.native = veiled(e, S.native.text);
+      if (deep() === e) out.focused = true;
+      const said = [];
+      for (const t of textsOf(e, all)) {
+        held.push(t.text);
+        const before = was.texts.filter((x) => x.in === t.in && !x.hidden && t.text.includes(x.text)).sort((a, b) => b.text.length - a.text.length)[0];
+        // An error written into the label is what the label did not say before.
+        const text = before ? squash(t.text.replace(before.text, ' ')) : t.text;
+        if (text && said.length < 3 && !said.some((x) => x.text === veiled(e, text))) said.push(Object.assign({}, t, { text: veiled(e, text) }));
+      }
+      if (said.length) out.said = said;
+      const tokens = String(e.className).split(/\\s+/).filter((c) => !String(was.cls).split(/\\s+/).includes(c) && /err|invalid|fail/i.test(c));
+      const now = look(e);
+      const changed = !was.focused === !out.focused && (breaks || (out.empty && out.required)) ? Object.keys(now).filter((k) => now[k] !== was.look[k]) : [];
+      const marked = tokens.map((c) => 'class ' + c).concat(changed.slice(0, 2).map((k) => k + ' ' + was.look[k] + ' → ' + now[k]));
+      if (marked.length) out.marked = marked.join(', ').slice(0, 200);
+      const old = S.refused && S.refused.fields.find((x) => x.selector === out.selector);
+      if (old && refusal(old) === refusal(out) && !out.native && (old.said || old.invalid || old.marked) && !(out.marked && !old.marked)) out.kept = true;
+      return out;
+    });
+    // What was written away from the fields, and the fields whose label it holds.
+    const bare = (n) => squash(n.replace(/\\*|\\((?:[^)]*)\\)|:/g, ' ')).toLowerCase();
+    const errors = [];
+    for (const e of fresh) {
+      const t = words(e);
+      if (!t || errors.length >= 5 || rest.page.includes(t) || held.some((h) => h.includes(t) || t === h) || errors.some((x) => x.text.includes(t)) || (S.refused && (S.refused.errors || []).some((x) => x.text === t)) || all.some((x) => e.contains(x))) continue;
+      const names = fields.filter((x) => { const n = bare(x.name); return n.length > 2 && t.toLowerCase().includes(n); }).map((x) => x.selector);
+      errors.push(Object.assign({ selector: __sel(e), text: t }, names.length ? { names: names } : {}));
+    }
+    return Object.assign({ selector: __sel(f), fields: fields }, all.length > 30 ? { more: all.length - 30 } : {}, errors.length ? { errors: errors } : {});
+  };
+  // What the browser itself says of the first field it refuses, when the page lets it.
+  const onInvalid = (ev) => {
+    const e = ev.target; const t = S.trigger;
+    if (S.native || !e.form || e.form.noValidate || !t || !(t.type === 'submit' || t.type === 'image' || t.matches(ENTRY))) return;
+    const said = { e: e, text: String(e.validationMessage).slice(0, 160) };
+    S.native = said;
+    setTimeout(() => { if (ev.defaultPrevented && S.native === said) S.native = null; }, 0);
+  };
   window.__u11yJ = {
     active() {
       const a = deep(); const body = isBody(a);
@@ -367,15 +511,31 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       S.reads = 0;
       S.regions = new Set(Array.from(document.querySelectorAll(LIVE)).slice(0, 300).filter((e) => !unheard(e)));
       S.start = performance.now();
-      const was = { control: about(S.trigger), before: here() };
+      S.form = formOf(S.trigger); S.native = null;
+      S.formAt = S.form ? __sel(S.form) : '';
+      if (S.form) atRest(S.form);
+      S.entries = new Map(S.form ? fieldsOf(S.form).slice(0, 30).map((e) => [e, { empty: isEmpty(e), breaks: brokenBy(e) }]) : []);
+      // Typing in a field does not validate it: the error already there is the one of the last attempt.
+      S.refused = null;
+      if (S.form && S.trigger.matches(ENTRY)) S.refused = formNow(S.form, errorCandidates());
+      window.addEventListener('invalid', onInvalid, true);
+      const was = { control: about(S.trigger), before: here(), form: S.form ? { at: S.formAt, page: rests.get(S.form).page, rest: Array.from(rests.get(S.form).again), entries: Array.from(S.entries).map((x) => [__sel(x[0]), x[1]]), search: !!S.form.closest('[role=search],search') || !!S.form.querySelector('[type=search],[role=search]') } : null };
       if (S.obs) S.obs.disconnect();
       S.seen = (m) => { for (const r of m) S.records.push(r); sample(m); };
       S.obs = new MutationObserver((m) => S.seen(m));
       S.obs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'open', 'class', 'style', 'value', 'aria-valuenow', 'aria-valuetext'] });
       return was;
     },
+    // The form in the page a server sent back, with what it was when it was sent.
+    landed(sent) {
+      const f = document.querySelector(sent.at); if (!f || !f.querySelector(ENTRY)) return null;
+      rests.set(f, { page: sent.page, fields: new Map(), again: new Map(sent.rest) });
+      S.trigger = null; S.native = null; S.refused = null;
+      S.entries = new Map(sent.entries.map((x) => [document.querySelector(x[0]), x[1]]).filter((x) => x[0]));
+      return formNow(f, errorCandidates());
+    },
     after() {
-      const out = { dialogs: [], errors: [], messages: [], context: null };
+      const out = { dialogs: [], errors: [], messages: [], context: null, form: null };
       if (S.obs) { S.seen(S.obs.takeRecords()); S.obs.disconnect(); S.obs = null; }
       const recs = S.records.splice(0);
       const a = deep();
@@ -408,10 +568,15 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
         out.errors.push({ selector: __sel(e), html: __html(e), text: squash(e.innerText || e.textContent).slice(0, 80), field: f ? label(f) : '' });
       }
       out.messages = messages(opened, ids, errsNow);
+      window.removeEventListener('invalid', onInvalid, true);
+      // A framework may have drawn the form again: it is the one at the same place.
+      if (S.form && !S.form.isConnected) { const n = S.formAt ? document.querySelector(S.formAt) : null; if (n && n.querySelector(ENTRY)) rests.set(n, rests.get(S.form)); S.form = n && rests.has(n) ? n : null; }
+      if (S.form) out.form = formNow(S.form, errsNow.concat(Array.from(S.said.keys()).filter((e) => e.isConnected && rendered(e) && !e.querySelector(CONTROLS))));
       S.dialogs = new Set(now);
       return out;
     },
   };
+  for (const f of Array.from(document.querySelectorAll(FORM)).slice(0, 5)) atRest(f);
   return true;
 })()`;
 
@@ -646,8 +811,71 @@ interface Leaving {
   opened: Any[];
   /** The requests of the scripts that nothing answered yet. */
   pending: Set<Any>;
+  /** What the form of the current step sent, while it is being watched. */
+  sent?: Sent;
   focused?: { control: Control; before: ContextState; changed?: true };
   cause?: Leaving["focused"];
+}
+
+/** What became of the requests that write, started by a form. */
+interface Sent {
+  as: NonNullable<FormObservation["sent"]>;
+  status?: number;
+  unanswered?: true;
+  what: string;
+}
+
+const writes = (r: Any): boolean => !/^(?:GET|HEAD|OPTIONS)$/i.test(r.method()) && /^(?:document|fetch|xhr)$/.test(r.resourceType());
+
+/** NOTHING IS SUBMITTED UNLESS THE JOURNEY SAYS SO (#262). What a step makes a form send is held back,
+ *  or answered in the server's place when the step declares an answer (`"server": { "status": 422 }`);
+ *  it leaves only with `"server": "real"`. A form that only reads (GET, a search) is never held.
+ *  Returns what puts the page back as it was. */
+async function guardForm(page: Any, leaving: Leaving, server: JourneyStep["server"]): Promise<() => Promise<void>> {
+  leaving.sent = undefined;
+  const note = (r: Any, s: Omit<Sent, "what">): void => {
+    if (leaving.sent?.status !== undefined && s.status === undefined) return;
+    let path = r.url() as string;
+    try {
+      path = new URL(path).pathname;
+    } catch {
+      /* as it is */
+    }
+    leaving.sent = { ...s, what: `${r.method()} ${path.slice(0, 80)}` };
+  };
+  if (server === "real") {
+    const answered = (res: Any): void => {
+      if (writes(res.request())) note(res.request(), { as: "real", status: res.status() as number });
+    };
+    const failed = (r: Any): void => {
+      if (writes(r)) note(r, { as: "real", unanswered: true });
+    };
+    page.on("response", answered);
+    page.on("requestfailed", failed);
+    return async () => {
+      page.off("response", answered);
+      page.off("requestfailed", failed);
+    };
+  }
+  const handler = async (route: Any, r: Any): Promise<void> => {
+    const navigates = r.resourceType() === "document" && r.isNavigationRequest();
+    if (!writes(r) && !(server && navigates)) return route.fallback();
+    // A whole page in answer needs a page to show: without one, the form stays where it is.
+    if (!server || (navigates && typeof server.body !== "string")) {
+      note(r, { as: "held" });
+      return route.abort("aborted");
+    }
+    note(r, { as: "simulated", status: server.status });
+    const text = typeof server.body === "string";
+    await route.fulfill({
+      status: server.status,
+      contentType: navigates ? "text/html; charset=utf-8" : text ? "text/plain; charset=utf-8" : "application/json",
+      headers: { "access-control-allow-origin": r.headers().origin ?? "*", "access-control-allow-credentials": "true" },
+      body: text ? (server.body as string) : JSON.stringify(server.body ?? {}),
+    });
+  };
+  await page.route("**/*", handler);
+  return () => page.unroute("**/*", handler).catch(() => {});
 }
 
 async function watchLeaving(context: Any, page: Any): Promise<Leaving> {
@@ -1001,6 +1229,7 @@ async function runOne(
       if (def.note) rec.note = def.note;
       let dialogs: SeenDialog[] = [];
       const contexts: SeenContext[] = [];
+      let returned: SeenContext | undefined;
       /** What an action left behind, from what the page half read before and after it. */
       const observe = async (
         action: ContextAction,
@@ -1010,6 +1239,7 @@ async function runOne(
         now: { after: ContextState; moved?: boolean; content?: string } | undefined,
         dialog?: string,
         messages: ActionMessage[] = [],
+        form?: FormObservation,
       ): Promise<void> => {
         const win = leaving.opened[since.opened];
         const o: ContextObservation = {
@@ -1028,6 +1258,7 @@ async function runOne(
           ...(dialog ? { dialog } : {}),
           ...(now?.content ? { content: now.content } : {}),
           ...(messages.length ? { messages } : {}),
+          ...(form ? { form } : {}),
         };
         contexts.push({ o, html: control.html });
       };
@@ -1154,15 +1385,35 @@ async function runOne(
             const wasOpen = def.action === "click" || def.key === "Escape" ? await openDialogs(page) : [];
             const since = tabbing ? await startFocus() : mark();
             const asking = new Set(leaving.pending);
-            const was = (await page.evaluate("window.__u11yJ.before()").catch(() => null)) as { control: Control; before: ContextState } | null;
+            const was = (await page.evaluate("window.__u11yJ.before()").catch(() => null)) as {
+              control: Control;
+              before: ContextState;
+              form: ({ search: boolean } & Record<string, unknown>) | null;
+            } | null;
+            // What a form sends is watched from here to the answer. A consent manager and a search are no
+            // form to fill.
+            const sends = was && !was.control.consent && actionOf(def, was.control) === "activation";
+            const guarded = def.server !== undefined || (sends && was.form && !was.form.search);
+            const release = guarded ? await guardForm(page, leaving, def.server) : undefined;
+            let late: string | undefined;
             try {
               await perform(page, loc, def, pointer, timeout);
+              await settle(page);
+              late = tabbing ? undefined : await answered(page, leaving, asking);
             } catch (e) {
               return fail(rec, `${def.action} failed: ${firstLine(e)}`);
+            } finally {
+              await release?.();
             }
-            await settle(page);
-            const late = tabbing ? undefined : await answered(page, leaving, asking);
+            const sent = guarded ? leaving.sent : undefined;
             if (late) rec.note = [rec.note, late].filter(Boolean).join(" — ");
+            if (sent?.as === "held")
+              rec.note = [
+                rec.note,
+                `${sent.what} was HELD BACK: nothing is submitted unless the step says so ("server": "real" in a test environment, or { "status", "body" } to answer it here)`,
+              ]
+                .filter(Boolean)
+                .join(" — ");
             if (tabbing) await focused(since, true);
             stopped = undefined; // the key was pressed: the step is done, wherever it led
             if (def.consent) consent = def.consent;
@@ -1187,9 +1438,19 @@ async function runOne(
                 dialogs: SeenDialog[];
                 errors: { selector: string; html: string; text: string; field: string }[];
                 messages: (ActionMessage & { html: string })[];
+                form: FormObservation | null;
                 context: { after: ContextState; moved: boolean; content: string };
               } | null;
               if (obs) {
+                const form: FormObservation | undefined = obs.form
+                  ? {
+                      ...obs.form,
+                      ...(action === "input" || action === "selection" ? { typed: true as const } : {}),
+                      ...(sent ? { sent: sent.as } : {}),
+                      ...(sent?.status !== undefined ? { status: sent.status } : {}),
+                      ...(sent?.unanswered || (sends && late) ? { unanswered: true as const } : {}),
+                    }
+                  : undefined;
                 if (was && action) {
                   // The arrow keys of a component move the focus inside the page, and so they should.
                   const moved = obs.context.moved && def.action !== "press";
@@ -1204,12 +1465,15 @@ async function runOne(
                       .filter(isMessage)
                       .slice(0, MAX_MESSAGES)
                       .map(({ html: _html, ...m }) => m),
+                    // Typing in a form says nothing of it until something is refused.
+                    form && (action === "activation" || form.fields.some(isRefused)) ? form : undefined,
                   );
                 }
                 // Still open says something after Escape, or after a button of the dialog itself.
                 dialogs = obs.dialogs.filter((d) => d.event !== "open" || def.key === "Escape" || (def.action === "click" && d.own));
                 played = pointer && def.action !== "press";
-                for (const e of obs.errors)
+                // What a server that fails, or that was kept from answering, makes the page say is no error of entry.
+                for (const e of form && isServiceFailure(form) ? [] : obs.errors)
                   hits.errorUnassociated.push({
                     selector: e.selector,
                     html: e.html,
@@ -1229,6 +1493,16 @@ async function runOne(
             } else {
               if (was && action) await observe(action, was.control, was.before, since, undefined);
               await ensureLib(page);
+              // A server that checks the entry sends the form again: what it says is on the page that came.
+              if (was?.form && action === "activation" && contexts.at(-1)) {
+                const { o, html } = contexts.at(-1)!;
+                const back = (await page.evaluate(`window.__u11yJ.landed(${JSON.stringify(was.form)})`).catch(() => null)) as FormObservation | null;
+                const { loaded: _loaded, ...rest } = o;
+                if (back) {
+                  const form = { ...back, ...(sent ? { sent: sent.as, ...(sent.status !== undefined ? { status: sent.status } : {}) } : {}) };
+                  returned = { o: { ...rest, before: o.after, form }, html };
+                }
+              }
             }
           }
           await page.evaluate(UNTAG_TARGET).catch(() => {});
@@ -1236,6 +1510,7 @@ async function runOne(
       }
       // An action that replaced the page is recorded on the state it left: its control is there.
       const left = contexts.some(({ o }) => o.loaded) ? contexts.splice(0) : [];
+      if (returned) contexts.push(returned);
       // The state this step left the page in: snapshot, axe, probes.
       const cut: { sc: string; why: string }[] = [];
       const seen: DialogObservation[] = [];
@@ -1331,7 +1606,7 @@ async function runOne(
       last = { out, write, sample };
       if (!result.scanned.includes(out.url)) result.scanned.push(out.url);
       const done = [...left, ...contexts].map(({ o }) => o);
-      const changes = done.filter((o) => changedSomething(o) || o.messages);
+      const changes = done.filter((o) => changedSomething(o) || o.messages || o.form);
       if (changes.length) rec.contexts = changes;
       const observed = [
         ...(hits.keyboardTrap.length ? ["keyboard-trap"] : []),

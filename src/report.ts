@@ -28,6 +28,7 @@ import type {
   VerdictRefusal,
 } from "./types.js";
 import { isAnotherPage } from "./context-change.js";
+import { describeScenarios, formsOf, provoked, refusedFields, scenariosOf } from "./form-errors.js";
 import { isSilent, regionName } from "./status-messages.js";
 import { isAdjudicated } from "./types.js";
 import { guidelineTitle, scTitle } from "./wcag.js";
@@ -443,9 +444,11 @@ const L = {
           (m) =>
             `message « ${m.text} » ${isSilent(m) ? "hors de toute région live" : `dans une région live (${regionName(m)})`}${m.focused ? ", focus déplacé dessus" : ""}`,
         ),
+        ...(o.form && provoked(o.form).length ? [`champs refusés : ${refusedFields(o.form).join(", ") || "aucun (erreur du serveur)"}`] : []),
       ].filter(Boolean);
       return what.length ? `${on} ${o.name} : ${what.join(", ")}${o.warning ? ` ; texte proche : « ${o.warning} »` : ""}` : "";
     },
+    journeyForms: "Scénarios d'erreur, par formulaire :",
     journeysTodo: (n: number) =>
       `${n} parcours non terminé(s). Corrigez l'étape en échec (ou le localisateur), puis \`ultra11y journey run <nom> --keyboard --merge <audit.json>\`.`,
     annexRendersTitle: "G. Composants rendus par le moteur ultra11y",
@@ -780,9 +783,11 @@ const L = {
           (m) =>
             `message "${m.text}" ${isSilent(m) ? "outside any live region" : `in a live region (${regionName(m)})`}${m.focused ? ", focus moved onto it" : ""}`,
         ),
+        ...(o.form && provoked(o.form).length ? [`fields refused: ${refusedFields(o.form).join(", ") || "none (error of the server)"}`] : []),
       ].filter(Boolean);
       return what.length ? `${on} ${o.name}: ${what.join(", ")}${o.warning ? `; text near it: "${o.warning}"` : ""}` : "";
     },
+    journeyForms: "Error scenarios, by form:",
     journeysTodo: (n: number) =>
       `${n} journey(s) not completed. Fix the failing step (or its locator), then \`ultra11y journey run <name> --keyboard --merge <audit.json>\`.`,
     annexRendersTitle: "G. Components rendered by ultra11y's engine",
@@ -2359,6 +2364,8 @@ export function renderJourneys(journeys: JourneyScope, lang: Lang): string[] {
     }
   }
   out.push("");
+  const forms = scenariosOf(journeys.journeys.flatMap((j) => j.steps.flatMap((st) => formsOf(st.contexts))));
+  if (forms.length) out.push(s.journeyForms, "", ...forms.map((f) => `- \`${f.selector}\`${lang === "fr" ? " :" : ":"} ${describeScenarios(f, lang)}`), "");
   const open = count("failed") + count("not-run");
   if (open) out.push(`> ${s.journeysTodo(open)}`, "");
   return out;

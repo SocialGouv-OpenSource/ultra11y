@@ -25,6 +25,7 @@ import { loadConfig } from "./config.js";
 import { reactiveFields } from "./context-change.js";
 import { journeyScopeFor, listJourneyFiles } from "./journey.js";
 import { type El, attr, parseHtml } from "./parse/html.js";
+import { errorEvents, formsOf, formsToFail } from "./form-errors.js";
 import { KIND_TEST, messageTests } from "./status-messages.js";
 import {
   MANIFEST_FILE,
@@ -83,7 +84,7 @@ const FLASH = "media:flash";
 
 /** The file an evidence name is read from: a fault of the file is a fault of all it holds. */
 export const fileOf = (artefact: string): string =>
-  /^(?:probe|message):/.test(artefact) ? "probes.json" : artefact === FLASH ? "media.json" : artefact === "doctype" ? "meta.json" : artefact;
+  /^(?:probe|message|error):/.test(artefact) ? "probes.json" : artefact === FLASH ? "media.json" : artefact === "doctype" ? "meta.json" : artefact;
 
 const CUT_SHORT = /within \d+ ?ms|time[ds]?[ -]?out|\bbudget of\b/i;
 /** A control of this very state was acted on: where that led is on record here, on this state. */
@@ -91,10 +92,21 @@ export const ACTED = "probe:contexts";
 /** A status message was seen there: `message:7.5.1`, by the test its words point to, and all three
  *  where they point to none. A live region alone is not one (#257). */
 const MESSAGE = "message:";
-/** What has to have HAPPENED in a cited capture before a test about it can be passed. */
-export function eventOf(standard: StandardId, test: string): string | undefined {
-  return isCore(standard) ? (test === "4.1.3" ? MESSAGE : undefined) : standard === "rgaa" && test.startsWith("7.5.") ? `${MESSAGE}${test}` : undefined;
-}
+/** What has to have HAPPENED in a cited capture before a test about it can be passed: a message seen
+ *  (7.5), an entry refused (11.10 after the validation, 11.11; src/form-errors.ts, #262). */
+const EVENTS: Record<string, Record<string, string>> = {
+  wcag: { "4.1.3": MESSAGE, "3.3.1": "error:", "3.3.3": "error:help" },
+  rgaa: {
+    ...Object.fromEntries(Object.values(KIND_TEST).map((t) => [t, MESSAGE + t])),
+    "11.10.3": "error:empty",
+    "11.10.4": "error:empty",
+    "11.10.6": "error:format",
+    "11.10.7": "error:format",
+    "11.11.1": "error:help",
+    "11.11.2": "error:help",
+  },
+};
+export const eventOf = (standard: StandardId, test: string): string | undefined => EVENTS[isCore(standard) ? "wcag" : standard]?.[test];
 const INTERACTIONS = new Set(["click", "fill", "press", "select", "check"]);
 
 // ---- one snapshot directory, read -----------------------------------------------------------
@@ -104,6 +116,9 @@ type Inspected = Omit<CollectionEntry, "status" | "state" | "expected"> & {
   /** The fields a script may listen to, and the selectors of those a journey gave a value to. */
   fields?: El[];
   tried?: string[];
+  /** The forms that can refuse an entry, and the selectors of those a journey made refuse one. */
+  forms?: El[];
+  failed?: string[];
 };
 
 const PNG_HEAD = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -252,6 +267,9 @@ function inspect(root: string, id: string, owners: Map<string, string>): Inspect
           .flatMap((m) => messageTests(m).map((t) => MESSAGE + t)),
       ),
     );
+    const seen = formsOf(acted);
+    out.present.push(...new Set(seen.flatMap(errorEvents)));
+    out.failed = seen.filter((f) => errorEvents(f).length).map((f) => f.selector);
     for (const s of Array.isArray(probes!.skipped) ? probes!.skipped : []) why(CUT_SHORT.test(s.why) ? "timeout" : "probe-skipped", `probe:${s.sc}`, s.why);
   }
   const scripts = asScriptsDigest(json("scripts.json"));
@@ -260,7 +278,10 @@ function inspect(root: string, id: string, owners: Map<string, string>): Inspect
   credit("scripts.json", !!scripts);
   // The content of a live region changed while the page was captured: it said something, unread.
   if (scripts?.liveRegions?.some((r) => r.changed)) out.present = [...new Set([...out.present, ...Object.values(KIND_TEST).map((t) => MESSAGE + t)])];
-  if (doc) out.fields = reactiveFields(doc.elements, faulty("scripts.json") ? undefined : scripts);
+  if (doc) {
+    out.fields = reactiveFields(doc.elements, faulty("scripts.json") ? undefined : scripts);
+    out.forms = formsToFail(doc.elements);
+  }
   credit("axtree.json", !!json("axtree.json"));
   const sr = readSr(dir);
   if (sr?.truncated) why("truncated", "sr.json");
@@ -302,13 +323,14 @@ function settle(e: Omit<CollectionEntry, "status">): CollectionEntry {
       : reasons.length
         ? "partial"
         : "complete";
-  const { page, state, parent, interacted, untried, url, viewport, capturedAt, evidence, expected } = e;
+  const { page, state, parent, interacted, untried, untriedForms, url, viewport, capturedAt, evidence, expected } = e;
   return {
     page,
     state,
     ...(parent ? { parent } : {}),
     ...(interacted ? { interacted } : {}),
     ...(untried ? { untried } : {}),
+    ...(untriedForms ? { untriedForms } : {}),
     ...(url ? { url } : {}),
     ...(viewport ? { viewport } : {}),
     ...(capturedAt ? { capturedAt } : {}),
@@ -395,10 +417,10 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
   };
 
   const entries: Omit<CollectionEntry, "status">[] = [];
-  const forms = new Map<string, { fields: El[]; tried: string[] }>();
+  const forms = new Map<string, Required<Pick<Inspected, "fields" | "tried" | "forms" | "failed">>>();
   for (const id of ids) {
-    const { journey, fields = [], tried = [], ...found } = inspect(root, id, owners);
-    forms.set(id, { fields, tried });
+    const { journey, fields = [], tried = [], forms: own = [], failed = [], ...found } = inspect(root, id, owners);
+    forms.set(id, { fields, tried, forms: own, failed });
     const declared = journeys.flatMap((j) => j.steps.filter((s) => s.page === id).map((s) => ({ j, s })))[0];
     const at = journey ?? (declared ? { name: declared.j.name, step: declared.s.n } : undefined);
     if (declared && (journey?.name !== declared.j.name || journey.step !== declared.s.n))
@@ -454,7 +476,7 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
   // journey tried before it got here: the same control, followed from page to page.
   for (const e of entries) {
     const own = forms.get(e.page);
-    if (!own?.fields.length) continue;
+    if (!own) continue;
     const near = entries.filter(
       (x) =>
         x === e ||
@@ -468,6 +490,9 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
     const groups = new Set(done.map((f) => attr(f, "type") === "radio" && attr(f, "name")).filter(Boolean));
     const left = own.fields.filter((f) => !done.includes(f) && !(attr(f, "type") === "radio" && groups.has(attr(f, "name") ?? "")));
     if (left.length) e.untried = [...new Set(left.map(selectorFor))];
+    const failed = near.flatMap((x) => forms.get(x.page)?.failed ?? []);
+    const silent = own.forms.filter((f) => !failed.some((s) => isNamed(f, s)));
+    if (silent.length) e.untriedForms = [...new Set(silent.map(selectorFor))];
   }
   for (const j of journeys) {
     const start = starts.get(j.name);
@@ -583,6 +608,12 @@ const WHERE_CUT: Record<string, Record<string, string>> = { wcag: { "2.4.3": "pr
  *  nothing of it, so each field a script may listen to has to have been exercised (#256). */
 const EACH_FIELD: Record<string, ReadonlySet<string>> = { wcag: new Set(["3.2.1", "3.2.2"]), rgaa: new Set(["7.4"]) };
 export const asksEachField = (standard: StandardId, criterion: string): boolean => EACH_FIELD[standard]?.has(criterion) === true;
+/** The criteria about what a form says once it refuses an entry: each form that can has to have been
+ *  made to (#262). Another form of the page that did says nothing of this one. */
+const EACH_FORM: Record<string, ReadonlySet<string>> = { wcag: new Set(["3.3.1", "3.3.3"]), rgaa: new Set(["11.10", "11.11"]) };
+/** The controls of a page this criterion is about, and that nothing exercised. */
+export const unexercised = (standard: StandardId, criterion: string, e: CollectionEntry): string[] =>
+  (asksEachField(standard, criterion) ? e.untried : EACH_FORM[standard]?.has(criterion) ? e.untriedForms : undefined) ?? [];
 
 /** The evidence a harvest subject reads. `a|b`: either will do. */
 function evidenceOfSubject(id: string): string[] {
@@ -717,7 +748,7 @@ export function collectionFor(audit: AuditResult, q: CollectionQuery): Collectio
   };
 
   explain(entry, whole(entry));
-  const untried = asksEachField(q.standard, criterion) ? (entry.untried ?? []) : [];
+  const untried = unexercised(q.standard, criterion, entry);
   if (untried.length)
     explain(entry, [
       { code: "not-collected", artefact: INTERACTION, detail: `never exercised: ${untried.slice(0, 3).join(", ")}${untried.length > 3 ? "…" : ""}` },

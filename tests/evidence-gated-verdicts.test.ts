@@ -95,6 +95,13 @@ const TYPED: ContextObservation = {
   messages: SAID,
 };
 
+/** The form made to refuse an entry, left empty then wrong: no error seen, nothing to conclude (#262). */
+const REFUSED: ContextObservation[] = [{ empty: true as const }, {}].map((entry) => ({
+  ...TYPED,
+  action: "activation",
+  form: { selector: "form", fields: [{ selector: "input#courriel", name: "Courriel", kind: "email", required: "attribute", invalid: true, ...entry }] },
+}));
+
 const capture = (id: string, over: Partial<Snapshot> = {}): void => {
   const step = id === OPENED ? 0 : id === CLICKED ? 1 : undefined;
   writeSnapshot(
@@ -113,7 +120,7 @@ const capture = (id: string, over: Partial<Snapshot> = {}): void => {
 const collect = (over: { rest?: Partial<Snapshot>; clicked?: Partial<Snapshot> } = {}): AuditResult => {
   capture(REST, over.rest);
   capture(OPENED);
-  capture(CLICKED, { probes: wholeProbes({ contexts: [TYPED] }), ...over.clicked });
+  capture(CLICKED, { probes: wholeProbes({ contexts: [TYPED, ...REFUSED] }), ...over.clicked });
   return auditCaptures(root, [journey()]);
 };
 

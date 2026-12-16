@@ -44,6 +44,10 @@ export interface JourneyStep {
   timeoutMs?: number;
   /** What this step answers to a consent manager. Nothing is answered unless a step does. */
   consent?: "accepted" | "refused" | "partial";
+  /** What becomes of the requests by which the form this step acts on would write something. Left out,
+   *  they are held back. An object answers them here, and nothing leaves: `{ "status": 422, "body": … }`
+   *  (an object is sent as JSON, a string as it is). `"real"` lets them reach the server. */
+  server?: "real" | { status: number; body?: unknown };
   /** Why the step is there — shown in the annex beside it. */
   note?: string;
 }
@@ -76,7 +80,7 @@ const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 const MAX_STEPS = 200;
 const MAX_TIMEOUT = 60_000;
 const TOP_KEYS = new Set(["$schema", "name", "description", "startUrl", "storageState", "keyboardOnly", "steps"]);
-const STEP_KEYS = new Set(["action", "target", "value", "url", "key", "state", "timeoutMs", "note", "consent"]);
+const STEP_KEYS = new Set(["action", "target", "value", "url", "key", "state", "timeoutMs", "note", "consent", "server"]);
 const STATES = new Set(["visible", "hidden", "attached", "detached"]);
 const CONSENTS = new Set(["accepted", "refused", "partial"]);
 const ACTS = new Set<JourneyAction>(["click", "check", "press"]);
@@ -160,6 +164,18 @@ export function validateJourney(raw: unknown): JourneyValidation {
       if (s.consent !== undefined) {
         if (!ACTS.has(action)) err(`${at}.consent`, `consent belongs to a step that acts on a control, not a ${action} step`);
         else if (!CONSENTS.has(String(s.consent))) err(`${at}.consent`, `consent must be one of ${[...CONSENTS].join(", ")}`);
+      }
+      if (s.server !== undefined) {
+        const given = s.server;
+        if (action !== "click" && action !== "press") err(`${at}.server`, `server belongs to a click or press step, not a ${action} step`);
+        else if (given !== "real") {
+          if (!isObj(given)) err(`${at}.server`, 'server must be "real" or { "status", "body"? }');
+          else {
+            for (const k of Object.keys(given)) if (k !== "status" && k !== "body") err(`${at}.server.${k}`, `unknown key "${k}" (allowed: status, body)`);
+            if (!Number.isInteger(given.status) || (given.status as number) < 200 || (given.status as number) > 599)
+              err(`${at}.server.status`, "status must be an integer between 200 and 599");
+          }
+        }
       }
       if (s.note !== undefined && typeof s.note !== "string") err(`${at}.note`, "note must be a string");
     });

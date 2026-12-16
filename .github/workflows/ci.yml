@@ -278,7 +278,7 @@ jobs:
       - name: The journeys (opened dialogs, forms, states) against real Chromium
         env:
           ULTRA11Y_REQUIRE_BROWSER: "1"
-        run: pnpm run test:browser tests/journey.e2e.test.ts tests/inactive-focus.e2e.test.ts tests/headings.e2e.test.ts tests/status-messages.e2e.test.ts
+        run: pnpm run test:browser tests/journey.e2e.test.ts tests/inactive-focus.e2e.test.ts tests/headings.e2e.test.ts tests/status-messages.e2e.test.ts tests/form-errors.e2e.test.ts
       # THE REFERENCE RUN of references/full-audit.md (#171): the whole chain — proposed sample,
       # render, audit, scan, worklist, scripted verdicts, fold, trial with --prune, report, page
       # dossiers and every `check` gate — on tests/fixtures/full-audit-app. No model is called:

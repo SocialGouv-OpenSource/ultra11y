@@ -954,6 +954,12 @@ travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaq
 
 **Tests citables.** `11.10.1`, `11.10.2`, `11.10.3`, `11.10.4`, `11.10.5`, `11.10.6`, `11.10.7`
 
+**Notes de décision.**
+
+- Deux moments, jugés à part. AVANT la validation : 11.10.1 et 11.10.2 (caractère obligatoire), 11.10.5 (type ou format). APRÈS, sur une erreur PROVOQUÉE : champ vide (11.10.3, 11.10.4), format refusé (11.10.6, 11.10.7). Pour 11.10.3 et 11.10.6, un message visible qui nomme le champ suffit, même lié à rien. Avec `aria-invalid="true"`, 11.10.4 et 11.10.7 exigent en plus le texte dans l'étiquette ou dans un passage lié ; sans cet attribut, ils sont sans objet. Une bordure rouge sans texte ne valide rien. Service en panne, requête retenue, scénario non joué : ni NC, ni C, `manual`.
+
+**Fondements.** « Le message d’erreur indiquant l’absence de saisie d’un champ obligatoire est visible et permet d’identifier nommément le champ concerné ; » · « Les champs obligatoires ayant l’attribut `aria-invalid="true"` vérifient-ils une de ces conditions ? » · « préalablement à la validation du formulaire »
+
 **Protocole hérité — critère de succès WCAG 3.3.1 (Identification des erreurs).**
 
 **Trancher.** Conforme si chaque erreur de saisie détectée automatiquement est identifiée EN TEXTE et le champ fautif désigné. Non conforme pour une bordure rouge seule, ou un message non relié au champ.
@@ -969,6 +975,12 @@ travail et cette page ne peuvent jamais diverger. Quatre règles gouvernent chaq
 ### RGAA 11.11 — Dans chaque formulaire, le contrôle de saisie est-il accompagné, si nécessaire, de suggestions facilitant la correction des erreurs de saisie ?
 
 **Tests citables.** `11.11.1`, `11.11.2`
+
+**Notes de décision.**
+
+- Jugez l'AIDE que donne chaque erreur, pas son association (11.10) : le type ou le format attendu (11.11.1), un exemple de valeur (11.11.2). « Si nécessaire » : un champ vide sans format attendu n'appelle ni l'un ni l'autre, et un format n'appelle un exemple que s'il ne se comprend pas sans. Dites alors pourquoi dans `testsNotApplicable`. « Champ invalide » seul, sur un format imposé, ne suffit pas. Le message natif du navigateur compte.
+
+**Fondements.** « Pour chaque erreur de saisie, les types et les formats de données sont-ils suggérés, si nécessaire ? » · « Pour chaque erreur de saisie, des exemples de valeurs attendues sont-ils suggérés, si nécessaire ? » · « Certains types de contrôles en HTML5 proposent des messages d’aide à la saisie automatique »
 
 **Protocole hérité — critère de succès WCAG 3.3.3 (Suggestion après une erreur).**
 

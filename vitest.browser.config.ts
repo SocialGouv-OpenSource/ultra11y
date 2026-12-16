@@ -16,6 +16,7 @@ export default defineConfig({
       "tests/inactive-focus.e2e.test.ts",
       "tests/headings.e2e.test.ts",
       "tests/status-messages.e2e.test.ts",
+      "tests/form-errors.e2e.test.ts",
     ],
     pool: "forks",
     maxWorkers: 1,
