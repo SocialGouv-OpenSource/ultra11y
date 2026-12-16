@@ -43,14 +43,15 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type AxeEngine, runAxe } from "./axe-engine.js";
-import { gateWrites, LEAVING_HOOK, type WriteGate } from "./held-writes.js";
+import { gateWrites, LEAVING_HOOK, type Purpose, type WriteGate } from "./held-writes.js";
 import { type Journey, type JourneyStep, type JourneyTarget, notRunRecord, stepPageId, targetLabel, veil } from "./journey.js";
 import { TOGGLE_ROLES, actionOf, changedSomething, imposedChange } from "./context-change.js";
 import { CONSENT_MATCH, type ConsentState } from "./consent.js";
 import { resolveMessage } from "./messages.js";
 import { isMessage, isUnannounced } from "./status-messages.js";
 import { isRefused, isServiceFailure } from "./form-errors.js";
-import { type BehaviourCapture, TIMER_HOOK, noDigest, startBehaviour } from "./behaviour.js";
+import { type BehaviourCapture, TIMER_HOOK, noDigest, ofRecordedPage, startBehaviour } from "./behaviour.js";
+import { MARK_PAGE, sameDocument, samePage } from "./same-page.js";
 import { type LiveProbeResult, PRELUDE, type StressOptions, runLiveProbes } from "./probes.js";
 import { type ProbeHit, type RunnerOutput, toDynamicResult, writeRunnerSnapshot } from "./scan.js";
 import { landedOnRequestedPage, launchChromium, resolveLocalDeps } from "./scan-local.js";
@@ -336,6 +337,14 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       groups.add(e.name); return true;
     });
   };
+  // Where the form around a control sends its entries, when it sends them with POST. What a button says
+  // instead (formaction) is another request. In a consent banner, the banner's own form only.
+  const postsTo = (e) => {
+    const f = e && !isBody(e) && (e.form || e.closest('form'));
+    if (!f || (f.getAttribute('method') || '').toLowerCase() !== 'post' || (inConsent(e) && !inConsent(f))) return null;
+    const to = f.getAttribute('action') || '';
+    try { return { to: to ? new URL(to, document.baseURI).href : location.href, stated: !!to }; } catch (_) { return null; }
+  };
   const words = (n) => squash(n.innerText || n.textContent).slice(0, 200);
   const refs = (e, a) => (e.getAttribute(a) || '').split(/\\s+/).map((id) => id && document.getElementById(id)).filter(Boolean);
   // Every text about a field: what is tied to it, then what stands beside it and is tied to nothing.
@@ -561,7 +570,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       if (S.form && S.trigger.matches(ENTRY)) S.refused = formNow(S.form, errorCandidates());
       window.addEventListener('invalid', onInvalid, true);
       window.addEventListener('submit', onSubmit, true);
-      const was = { control: about(S.trigger), before: here(), form: S.form ? { at: S.formAt, page: rests.get(S.form).page, rest: Array.from(rests.get(S.form).again), entries: Array.from(S.entries).map((x) => [__sel(x[0]), x[1]]), search: searches(S.form) } : null };
+      const was = { control: about(S.trigger), before: here(), posts: postsTo(S.trigger), form: S.form ? { at: S.formAt, page: rests.get(S.form).page, rest: Array.from(rests.get(S.form).again), entries: Array.from(S.entries).map((x) => [__sel(x[0]), x[1]]), search: searches(S.form) } : null };
       if (S.obs) S.obs.disconnect();
       S.seen = (m) => { for (const r of m) S.records.push(r); sample(m); };
       S.obs = new MutationObserver((m) => S.seen(m));
@@ -625,11 +634,10 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
 })()`;
 
 const HAS_LIB = "!!window.__u11yJ";
-/** Set on the document a state is read from: the page half is installed anew on whatever follows. */
-const DOC_MARK = "window.__u11yRecorded";
-/** Is the page still the document that was marked, and at the address it had then? */
-const sameDocument = async (page: Any): Promise<boolean> => (await page.evaluate(`${DOC_MARK} === location.pathname`).catch(() => false)) === true;
-const COLLECT_MARKED = `(() => { const page = ${COLLECT_SNAPSHOT}; ${DOC_MARK} = location.pathname; return page; })()`;
+/** The DOM, and the identity of its page in the same evaluation (src/same-page.ts). */
+const COLLECT_MARKED = `(() => { const page = ${COLLECT_SNAPSHOT}; ${MARK_PAGE}; return page; })()`;
+/** What a user does next may lead there as well: the steps go on from it. */
+const MOVED_ON = "the page went on to another one once the control was left: what is on screen since is not the state recorded";
 const REPLACED = "another page replaced the one recorded while it was being measured";
 /** What a target resolves to: its nearest focusable or interactive ancestor (itself included). */
 export const CONTROL_SELECTOR =
@@ -989,12 +997,12 @@ async function readState(page: Any, axe: AxeEngine): Promise<Reading> {
     collected = (await page.evaluate(COLLECT_MARKED)) as CollectedPage;
   } catch {
     // No snapshot for this state: its findings still count, its silence does not.
-    await page.evaluate(`(${DOC_MARK} = location.pathname)`).catch(() => {});
+    await page.evaluate(MARK_PAGE).catch(() => {});
   }
   const url = collected?.url ?? (page.url() as string);
   if (!collected) {
     const run = await runAxe(axe, page, "journey");
-    const whole = await sameDocument(page);
+    const whole = await samePage(page);
     return { url, whole, ...(whole ? { axe: run } : {}) };
   }
   const snapshot: NonNullable<RunnerOutput["snapshot"]> = { ...collected };
@@ -1030,9 +1038,9 @@ async function readState(page: Any, axe: AxeEngine): Promise<Reading> {
   try {
     axeRun = await runAxe(axe, page, "journey");
   } catch (e) {
-    if (await sameDocument(page)) throw e;
+    if (await samePage(page)) throw e;
   }
-  if (await sameDocument(page)) return { url, snapshot, behaviour, axe: axeRun, whole: true };
+  if (await samePage(page)) return { url, snapshot, behaviour, axe: axeRun, whole: true };
   return { url, snapshot: collected, whole: false };
 }
 
@@ -1071,8 +1079,9 @@ async function capture(page: Any, axe: AxeEngine, lang: Lang, observe: () => Pro
     focusObscured: undefined as ProbeHit[] | undefined,
     tabStops: undefined,
   });
-  /** The document this state was read from is gone: nothing measured since is about it. */
-  const replaced = async (): Promise<boolean> => !read.whole || (await page.evaluate(`!!${DOC_MARK}`).catch(() => false)) !== true;
+  /** The page this state was read from is gone: nothing measured since is about it. */
+  const gone = !read.whole || !(await sameDocument(page));
+  const movedOn = !gone && !(await samePage(page));
   const stress: StressOptions = {
     reopen: async (lent) => (await lent.evaluate("window.__u11yJ ? window.__u11yJ.reopen() : false")) === true,
     shot: async (file) => {
@@ -1081,22 +1090,27 @@ async function capture(page: Any, axe: AxeEngine, lang: Lang, observe: () => Pro
       if (snapshot && png) snapshot.shots = { ...snapshot.shots, [file]: png.toString("base64") };
     },
   };
-  let probes: LiveProbeResult = (await replaced())
-    ? noProbes(REPLACED)
-    : await runLiveProbes(page, { lang, ...stress }).catch((e: unknown) => noProbes(`the live probes failed: ${firstLine(e)}`));
+  let probes: LiveProbeResult =
+    gone || movedOn
+      ? noProbes(gone ? REPLACED : MOVED_ON)
+      : await runLiveProbes(page, { lang, ...stress }).catch((e: unknown) => noProbes(`the live probes failed: ${firstLine(e)}`));
   await page.evaluate("window.__u11yJ && window.__u11yJ.restore()").catch(() => {});
   const still = new Set((await openDialogs(page)).map((d) => d.key));
-  const gone = opened.find((d) => !still.has(d.key));
-  if (await replaced()) {
-    probes = noProbes(REPLACED);
+  const closed = opened.find((d) => !still.has(d.key));
+  const left = gone || movedOn || !(await samePage(page));
+  if (left) {
+    if (!movedOn) probes = { ...noProbes(REPLACED), ...(probes.unrestored ? { unrestored: probes.unrestored } : {}) };
     delete snapshot?.shots;
-  } else if (gone) {
-    const why = `${gone.name} closed while the probes ran: they measured another state than the one recorded`;
+  } else if (closed) {
+    const why = `${closed.name} closed while the probes ran: they measured another state than the one recorded`;
     probes.skipped = [...(probes.skipped ?? []), ...probes.probed.map((sc) => ({ sc, why }))];
     probes.probed = [];
   }
   // Never fatal: a window that could not be read is written `collected: "none"`, with the reason.
-  if (snapshot) snapshot.scripts = behaviour ? await behaviour.finish() : noDigest(REPLACED);
+  if (snapshot) {
+    const digest = behaviour ? await behaviour.finish() : noDigest(REPLACED);
+    snapshot.scripts = left ? ofRecordedPage(digest, movedOn ? MOVED_ON : REPLACED) : digest;
+  }
   await page.evaluate(STRIP_TAGS).catch(() => {});
   return {
     url,
@@ -1106,6 +1120,7 @@ async function capture(page: Any, axe: AxeEngine, lang: Lang, observe: () => Pro
     reflow: probes.reflow,
     ...(probes.reflowLost ? { reflowLost: probes.reflowLost } : {}),
     ...(probes.unsure ? { unsure: probes.unsure } : {}),
+    ...(probes.unrestored ? { unrestored: probes.unrestored } : {}),
     focusVisible: probes.focusVisible,
     ...(probes.focusObscured ? { focusObscured: probes.focusObscured } : {}),
     ...(probes.tabStops ? { tabStops: probes.tabStops } : {}),
@@ -1487,12 +1502,14 @@ async function runOne(
             const was = (await page.evaluate("window.__u11yJ.before()").catch(() => null)) as {
               control: Control;
               before: ContextState;
+              posts: Purpose["form"] | null;
               form: ({ search: boolean } & Record<string, unknown>) | null;
             } | null;
             const sends = was && !was.control.consent && actionOf(def, was.control) === "activation";
-            // A search only reads, and an answer to the consent manager is given by the step itself.
-            const allowed = !def.server && (was?.form?.search || (was?.control.consent && def.consent));
-            if (allowed) await gate.allow();
+            // A search only reads, and an answer to the consent manager is given by the step itself: what
+            // they send leaves, and the rest of what they set off does not.
+            const purpose = def.server ? undefined : was?.form?.search ? "search" : was?.control.consent && def.consent ? "consent" : undefined;
+            if (purpose) gate.admit({ for: purpose, ...(was?.posts ? { form: was.posts } : {}) });
             leaving.sent = undefined;
             gate.answerPages(true);
             let late: string | undefined;
@@ -1505,7 +1522,7 @@ async function runOne(
             } finally {
               gate.answerPages(false);
             }
-            const sent = allowed ? undefined : (leaving.sent as Sent | undefined);
+            const sent = leaving.sent as Sent | undefined;
             if (late) rec.note = [rec.note, late].filter(Boolean).join(" — ");
             if (tabbing) await focused(since, true);
             stopped = undefined; // the key was pressed: the step is done, wherever it led
@@ -1659,6 +1676,7 @@ async function runOne(
           await settle(page);
         } else if (rec !== record.steps.at(-1)) stopped ??= `${REPLACED}: the next steps have nothing to start from`;
       }
+      if (out.unrestored && rec !== record.steps.at(-1)) stopped ??= out.unrestored;
       if (seen.length) out.dialogs = rec.dialogs = withoutEntries(seen, clean);
       if (cut.length) out.skipped = [...(out.skipped ?? []), ...cut];
       if (out.skipped) out.skipped = withoutEntries(out.skipped, clean);

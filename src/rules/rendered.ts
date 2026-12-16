@@ -11,6 +11,7 @@
 // resolve, a region the screenshot could not settle, an element past the collector's cap — all
 // leave the criterion undecided rather than guessed. That is the whole reason this tier is
 // trustworthy: it can say "non-conforming" because it can also say "I don't know".
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { contrastRatio, formatRatio, over, parseColor, type RGBA } from "../color.js";
 import { awaitsAnotherState, exposureOf, ordinalsOf } from "../exposure.js";
@@ -403,7 +404,10 @@ function sheetOf(doc: Doc): Sheet {
     screenshot: () => {
       if (shot === undefined) {
         try {
-          shot = doc.signals?.screenshot ? decodePng(readFileSync(doc.signals.screenshot)) : null;
+          const { screenshot: file, screenshotSha256: hash } = doc.signals ?? {};
+          const png = file ? readFileSync(file) : undefined;
+          // Another collection's picture, or one edited since: its pixels are not under these boxes.
+          shot = png && (!hash || createHash("sha256").update(png).digest("hex") === hash) ? decodePng(png) : null;
         } catch {
           shot = null; // unreadable screenshot: no measurement
         }

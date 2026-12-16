@@ -925,8 +925,13 @@ const __paint = (e, pseudo) => {
     'font: ' + s.fontWeight + ' ' + s.fontSize, 'text-shadow: ' + s.textShadow, 'transform: ' + s.transform, 'opacity: ' + s.opacity, 'filter: ' + s.filter, 'fill: ' + s.fill + ' ' + s.stroke,
     'animation: ' + (/infinite/.test(s.animationIterationCount) ? s.animationName : 'none')].join('; ');
 };
-const __drawn = (e) => {
-  const all = (x) => (x ? [__paint(x, null), __paint(x, '::before'), __paint(x, '::after')].join(' # ') : '');
+// « read »: what was already read at this same instant. Most controls of a page are held by the same boxes.
+const __drawn = (e, read = new Map()) => {
+  const all = (x) => {
+    if (!x) return '';
+    if (!read.has(x)) read.set(x, [__paint(x, null), __paint(x, '::before'), __paint(x, '::after')].join(' # '));
+    return read.get(x);
+  };
   // The ring of a checkbox hidden behind its label is drawn where nobody sees it.
   const near = (x) => (x && __vis(x) ? all(x) : '');
   // Its own size as well, and that of its generated boxes: a field that widens, a line that grows
@@ -936,15 +941,19 @@ const __drawn = (e) => {
   const grown = ['::before', '::after'].map((p) => { const s = getComputedStyle(e, p); return s.content === 'none' || __stuck.has(e) ? '' : s.width + ' ' + s.height; });
   const size = !__stuck.has(e) && !e.querySelector('img,video,iframe') ? Math.round(box.width) + ' ' + Math.round(box.height) : '';
   const out = { self: [all(e), size].concat(grown).join(' # '), next: near(e.nextElementSibling), previous: near(e.previousElementSibling), inside: e.localName !== 'label' && e.querySelector('a[href],button,input,select,textarea,[tabindex]') ? '' : Array.from(e.querySelectorAll('*')).concat(e.shadowRoot ? Array.from(e.shadowRoot.querySelectorAll('*')) : []).slice(0, 12).map(near).join(' @ ') };
-  // Four boxes around it, and those of the components it is shown in.
-  let up = __up(e);
-  for (let i = 1, left = 4; i <= 16 && left > 0 && up && up !== document.body && up !== document.documentElement; i++, up = __up(up)) {
-    if (up.localName !== 'slot') out['up' + i] = all(up);
+  // Four boxes around it, and at any depth the components that hold it and the boxes it is shown in
+  // there. The other boxes, further out, are read as well but told apart (far): what changes there may be
+  // the indicator or not, and only when nothing changed anywhere is there none.
+  let left = 4;
+  __around(e).forEach((up, i) => {
     const tree = up.getRootNode();
-    if (tree === document || tree === e.getRootNode()) left--;
-  }
+    const own = tree === document || tree === e.getRootNode();
+    if (up.localName !== 'slot') out[(left > 0 || !own || up.shadowRoot ? 'up' : 'far') + i] = all(up);
+    if (own) left--;
+  });
   return out;
 };
+const __around = (e) => { const out = []; for (let n = __up(e); n && n !== document.body && n !== document.documentElement; n = __up(n)) out.push(n); return out; };
 const __look = (e) => __paint(e, null).split('; ').slice(0, 4).map((p) => p.slice(0, 90)).join('; ');
 // The box that hides the whole of a ring drawn outside its control, or null.
 const __ringClipped = (e, rest, now) => {
@@ -1067,6 +1076,7 @@ export function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFoc
   let n = 0;
   // Seen as it is now, or at the instant everything is read at: what is fading in is there too.
   const shown = new Map(focusables.map((e) => [e, proxyFor(e)]));
+  const read = new Map();
   __still(() => { for (const e of focusables) {
     const proxy = shown.get(e) || proxyFor(e);
     if (!proxy) continue;
@@ -1076,7 +1086,7 @@ export function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFoc
     e.setAttribute('data-u11y-f', key);
     proxy.setAttribute('data-u11y-fp', key);
     const focusedAtRest = !!stillHeld && (stillHeld === e || stillHeld === proxy || __within(stillHeld, e));
-    window.__u11yF[key] = { at: proxy, rest: __drawn(proxy), sel: __sel(proxy), html: __html(proxy), ...(focusedAtRest ? { focusedAtRest: true } : {}) };
+    window.__u11yF[key] = { at: proxy, rest: __drawn(proxy, read), sel: __sel(proxy), html: __html(proxy), ...(focusedAtRest ? { focusedAtRest: true } : {}) };
     n++;
   } });
   if (giveBack) giveBack();
@@ -1111,17 +1121,22 @@ export const FOCUS_CHECK_PROBE = `(() => { ${PRELUDE} ${FOCUS_PAINT}
   // not be drawn yet: neither is the state to compare, and __still settles both.
   return __still(() => {
     const now = __drawn(proxy);
-    const changed = Object.keys(now).filter((k) => now[k] !== rec.rest[k]);
+    const moved = Object.keys(now).filter((k) => now[k] !== rec.rest[k]);
+    const far = moved.filter((k) => /^far/.test(k));
+    const changed = moved.filter((k) => !/^far/.test(k));
     // FOCUSED AT LOAD AND NEVER LET GO: the setup could not photograph this element unfocused
     // (the page pulled focus back, or the pass ran inside an opened dialog), so its « rest » is
     // its focused look and an unchanged read proves nothing. Unmeasured, never accused (#184).
     // Nor is one drawn by something only a scroll moves, when nothing else changed.
     // (No backticks in this comment: it lives inside a template literal.)
-    const moving = Object.values(now).some((v) => /(^|[#@] )moving/.test(v));
+    const moving = Object.keys(now).some((k) => !/^far/.test(k) && /(^|[#@] )moving/.test(now[k]));
     if (!changed.length && (rec.focusedAtRest || moving)) return { key: key, changed: true, unmeasured: rec.focusedAtRest ? 'held' : 'moving', selector: rec.sel, html: rec.html };
     const out = { key: key, changed: changed.length > 0, selector: rec.sel, html: rec.html };
     if (__blank(e)) out.blank = true;
-    if (!out.changed) out.look = __look(proxy);
+    if (!out.changed) {
+      out.look = __look(proxy);
+      if (far.length) out.far = __sel(__around(proxy)[Number(far[0].slice(3))]);
+    }
     // A ring drawn outside a box that fills what clips it is in the styles and nowhere on the screen.
     else if (changed.every((k) => k === 'self') && __ringClipped(proxy, rec.rest.self, now.self)) out.clippedBy = __sel(__ringClipped(proxy, rec.rest.self, now.self));
     return out;
@@ -1434,6 +1449,7 @@ export async function probeFocusRing(
       devTools?: boolean;
       unmeasured?: "held" | "moving";
       look?: string;
+      far?: string;
       clippedBy?: string;
       blank?: boolean;
     } | null;
@@ -1498,11 +1514,15 @@ export async function probeFocusRing(
     // Nothing shows the element itself: that is the order of focus to repair (tabStops, 12.8), and
     // saying its ring is missing would send somebody to draw one out of sight. It clears nothing.
     const { selector, html } = r;
-    const say = (id: "dyn-focus-no-indicator" | "dyn-focus-clipped" | "dyn-focus-unseen", params: Record<string, string | number>): ProbeHit => {
+    const say = (
+      id: "dyn-focus-no-indicator" | "dyn-focus-clipped" | "dyn-focus-unseen" | "dyn-focus-far",
+      params: Record<string, string | number>,
+    ): ProbeHit => {
       const msg = { id, params: { ...params, stop: seen.size } };
       return { selector, html, detail: resolveMessage({ message: "", msg }, lang), msg };
     };
     if (hidden) unsure.push({ sc: "2.4.7", ...say("dyn-focus-unseen", {}) });
+    else if (!r.changed && r.far) unsure.push({ sc: "2.4.7", ...say("dyn-focus-far", { by: r.far }) });
     else if (!r.changed) hits.push(say("dyn-focus-no-indicator", { look: r.look ?? "" }));
     else if (r.clippedBy) unsure.push({ sc: "2.4.7", ...say("dyn-focus-clipped", { by: r.clippedBy }) });
     // Same focused element, same moment, second question. Evaluated after the visibility
@@ -2032,22 +2052,52 @@ export async function probeTextSpacing(page: Any, opts: StressOptions = {}): Pro
 /** RGAA 10.11.2: the height at which text read from top to bottom is asked about. */
 const VERTICAL_HEIGHT = 256;
 
-/** How long the page is given to be put back once a measure is over. */
+/** How long the page is given to be put back once a measure is over: to do what it was already asked,
+ *  then to undo it. */
 const PUT_BACK_MS = 1_000;
+const UNDO_MS = 500;
 
 /** THE PAGE, LENT TO ONE MEASURE. A measure that ran out of time cannot be stopped: it wakes up later
  *  and goes on with what it had to do, resizing the window under the test that came next. The page it
  *  holds no longer answers then, and nothing it asks for is done. */
-function lend(page: Any, live: () => boolean): Any {
+function lend(page: Any, live: () => boolean, asked?: Asked): Any {
   return new Proxy(page, {
     get(target, name) {
       const value = Reflect.get(target, name, target);
       if (typeof value === "function") {
-        return (...args: unknown[]) => (live() ? value.apply(target, args) : Promise.reject(new Error("this measure had run out of time")));
+        return (...args: unknown[]) => {
+          if (!live()) return Promise.reject(new Error("this measure had run out of time"));
+          const result = value.apply(target, args);
+          if (asked && CHANGES.has(String(name)) && typeof result?.then === "function") {
+            const over = (): void => void asked.delete(result);
+            asked.set(result, String(name));
+            result.then(over, over);
+          }
+          return result;
+        };
       }
-      return (name === "keyboard" || name === "mouse") && value ? lend(value, live) : value;
+      return (name === "keyboard" || name === "mouse") && value ? lend(value, live, asked) : value;
     },
   });
+}
+
+/** What changes the page from outside it, and was asked for without an answer yet: nothing can take it
+ *  back. What a script does inside the page stops by itself (`__mine`). */
+type Asked = Map<Promise<unknown>, string>;
+const CHANGES: ReadonlySet<string> = new Set(["setViewportSize", "addStyleTag", "hover", "press", "move"]);
+
+/** Wait for `work`, at most `ms`: did it end? */
+async function ends(work: Promise<unknown>, ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const over = await Promise.race([
+    work.then(
+      () => true,
+      () => true,
+    ),
+    new Promise<false>((resolve) => (timer = setTimeout(() => resolve(false), Math.max(1, ms)))),
+  ]);
+  clearTimeout(timer);
+  return over;
 }
 
 export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Promise<LiveProbeResult> {
@@ -2078,9 +2128,13 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
   const skip = (sc: string, why: string): void => {
     out.skipped?.push({ sc, why });
   };
-  /** The page as it was before the measure of this criterion: its window first, then what the page
-   *  itself holds. */
+  const asked: Asked = new Map();
+  /** The page as it was before the measure of this criterion: what it was asked to do first, for a resize
+   *  that lands after ours would win; then its window, then what the page itself holds. When one of them
+   *  does not end in time, the page is said not to be put back (`unrestored`). */
   const putBack = async (sc: string): Promise<void> => {
+    const landed = !asked.size || (await ends(Promise.allSettled([...asked.keys()]), PUT_BACK_MS));
+    const late = [...new Set(asked.values())].join(", ");
     let live = true;
     const lent = lend(page, () => live);
     const steps = [END_PROBE_STEP];
@@ -2091,10 +2145,17 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
       if (canResize && (sc === "1.4.4" || sc === "1.4.10")) await lent.setViewportSize(restore).catch(() => {});
       for (const step of steps) await lent.evaluate(step).catch(() => {});
     })().catch(() => {});
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([work, new Promise((resolve) => (timer = setTimeout(resolve, PUT_BACK_MS)))]);
-    clearTimeout(timer);
+    const undone = await ends(work, UNDO_MS);
     live = false;
+    const at = canResize && size ? page.viewportSize() : null;
+    const why = !landed
+      ? `${late} had not ended ${PUT_BACK_MS}ms after the probes stopped, and may still change the page`
+      : !undone
+        ? `the page did not answer within ${UNDO_MS}ms when it was put back`
+        : at && (at.width !== size!.width || at.height !== size!.height)
+          ? `its window stayed at ${at.width}x${at.height} instead of ${size!.width}x${size!.height}`
+          : undefined;
+    if (why) out.unrestored ??= `the page was not put back as it was after the measure of ${sc}: ${why}`;
   };
   /** Run one probe, and NEVER wait longer than the budget allows.
    *
@@ -2107,6 +2168,10 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
    *  Cut or failed, the page is put back here, by a step that has a time of its own: the measure
    *  can no longer do it, and the next one would be measuring what it left. */
   const bounded = async <T>(sc: string, run: (page: Any, stress: StressOptions) => Promise<T>): Promise<T | null> => {
+    if (out.unrestored) {
+      skip(sc, out.unrestored);
+      return null;
+    }
     if (deadline.out()) {
       skip(sc, `the probe budget of ${limits.budgetMs}ms was already spent when this criterion came up`);
       return null;
@@ -2115,7 +2180,7 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
     const CUT = Symbol("cut");
     const started = Date.now();
     let live = true;
-    const lent = lend(page, () => live);
+    const lent = lend(page, () => live, asked);
     const shot = opts.shot;
     const work = run(lent, { lang: opts.lang, deadline, reopen: opts.reopen, ...(shot ? { shot: async (file) => (live ? shot(file) : undefined) } : {}) });
     work.catch(() => {});
@@ -2415,6 +2480,8 @@ export const LIVE_REGION_DETAIL = {
  *  button press and nothing else, so a pass that pressed none of a page's buttons has not
  *  decided 4.1.3 on it. */
 export interface LiveRegionWalk extends RingCoverage {
+  /** An interaction changed the address: `hits` are what was seen before it. */
+  navigated?: true;
   hits: ProbeHit[];
 }
 
@@ -2430,6 +2497,7 @@ export async function probeLiveRegion(page: Any, lang: keyof typeof LIVE_REGION_
     return {
       hits,
       complete: false,
+      navigated: true,
       why: "an interaction navigated away mid-pass — everything after it happened on another page, and this one was not finished",
     };
   }
@@ -2477,6 +2545,9 @@ const UNREADABLE_BY_OLDER: readonly ["focusObscured" | "keyboardTrap" | "liveReg
 ];
 
 export interface LiveProbeResult {
+  /** Set when the page could NOT be given back as it was, with the reason: something the probes had asked
+   *  for may still land on it. Open the page again before measuring or asserting anything on it. */
+  unrestored?: string;
   /** The coverage contract this result is written under. See PROBES_VERSION. */
   v?: number;
   focusVisible: ProbeHit[];

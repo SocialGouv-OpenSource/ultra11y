@@ -3,7 +3,7 @@
 // record. These are the cases the record has to hold: what fails, what a special case exempts,
 // what cannot be measured — and that the last one is said, never guessed and never a conformity.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildAdjudicationWorklist } from "../src/adjudicate.js";
@@ -162,7 +162,8 @@ describe("3.2: the texts", () => {
     const page = (colorScheme: string): Page => ({ body: '<p id="t">Un texte</p>', css: { body: bare, t: TEXT, html: { colorScheme } } });
     const withRoot = (scheme: string): ContrastMeasure => {
       const file = capture(page(scheme));
-      const doc = parseSource(readFileSync(file, "utf8").replace("<html ", '<html id="html" '), file);
+      writeFileSync(file, readFileSync(file, "utf8").replace("<html ", '<html id="html" '));
+      const doc = parseSource(readFileSync(file, "utf8"), file);
       attachSignals(doc);
       doc.signals!.styles!.get(0)!.css = { colorScheme: scheme };
       return contrastMeasures(doc).find((x) => x.m.subject === "text")!.m;

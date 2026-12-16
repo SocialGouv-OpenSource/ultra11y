@@ -2671,8 +2671,8 @@ function isAdjudicated(by) {
 var INAPPLICABLE_STATUS = "C";
 
 // src/audit.ts
-import { createHash as createHash7 } from "crypto";
-import { existsSync as existsSync19, readFileSync as readFileSync15, statSync as statSync7 } from "fs";
+import { createHash as createHash8 } from "crypto";
+import { existsSync as existsSync19, readFileSync as readFileSync14, statSync as statSync8 } from "fs";
 import { dirname as dirname12, resolve as resolvePath } from "path";
 
 // src/rates.ts
@@ -23718,7 +23718,7 @@ function parseSourceWithAst(source, file, opts = {}) {
 
 // src/snapshot.ts
 import { createHash } from "crypto";
-import { cpSync, existsSync as existsSync2, mkdirSync, mkdtempSync, readFileSync as readFileSync3, readdirSync as readdirSync2, renameSync, rmSync, writeFileSync } from "fs";
+import { cpSync, existsSync as existsSync2, mkdirSync, mkdtempSync, readFileSync as readFileSync3, readdirSync as readdirSync2, renameSync, rmSync, statSync as statSync3, writeFileSync } from "fs";
 import { basename as basename3, dirname as dirname3, join as join4 } from "path";
 
 // src/consent.ts
@@ -24463,6 +24463,19 @@ function assembleDigest(raw, targets, collected, why) {
 }
 function noDigest(why) {
   return { v: SCRIPTS_VERSION, collected: "none", why, caps: { ...BEHAVIOUR_CAPS } };
+}
+function ofRecordedPage(digest, why) {
+  if (digest.collected === "none") return digest;
+  const own = (list2) => (list2 ?? []).filter((e) => e.i >= 0);
+  return {
+    ...digest,
+    why: digest.why ?? why,
+    ariaMutations: own(digest.ariaMutations).filter((m3) => m3.phase !== "interaction"),
+    liveRegions: own(digest.liveRegions),
+    updates: [],
+    motion: own(digest.motion),
+    animations: own(digest.animations)
+  };
 }
 var DESCRIBE_THIS = `function () { const B = window.__ultra11yBehaviour; return B ? B.describe(this) : null; }`;
 var sleep = (page, ms) => page.waitForTimeout ? page.waitForTimeout(ms) : new Promise((resolve24) => setTimeout(resolve24, ms));
@@ -26459,6 +26472,16 @@ var MSG_CATALOG = {
       en: () => `Take this element out of the tab order while it is not shown, or show it when it takes the focus.`
     }
   },
+  "dyn-focus-far": {
+    message: {
+      fr: (p2) => `Arr\xEAt de Tab n\xB0 ${p2.stop} : ni le contr\xF4le ni ce qui l'entoure de pr\xE8s ne change au focus, mais ${p2.by}, bien plus large, est dessin\xE9 autrement : est-ce l'indicateur de focus, et le voit-on ?`,
+      en: (p2) => `Tab stop ${p2.stop}: neither the control nor what is close around it changes on focus, but ${p2.by}, much further out, is drawn differently: is it the focus indicator, and can it be seen?`
+    },
+    remediation: {
+      fr: () => `V\xE9rifiez sur la page affich\xE9e que l'on voit quel contr\xF4le a le focus ; sinon, dessinez l'indicateur sur le contr\xF4le lui-m\xEAme.`,
+      en: () => `Check on the displayed page that one can see which control has the focus; if not, draw the indicator on the control itself.`
+    }
+  },
   // Where Tab stopped while nothing showed it (src/probes.ts FOCUS_STOP_PROBE).
   "dyn-focus-hidden": {
     message: {
@@ -27316,8 +27339,13 @@ const __paint = (e, pseudo) => {
     'font: ' + s.fontWeight + ' ' + s.fontSize, 'text-shadow: ' + s.textShadow, 'transform: ' + s.transform, 'opacity: ' + s.opacity, 'filter: ' + s.filter, 'fill: ' + s.fill + ' ' + s.stroke,
     'animation: ' + (/infinite/.test(s.animationIterationCount) ? s.animationName : 'none')].join('; ');
 };
-const __drawn = (e) => {
-  const all = (x) => (x ? [__paint(x, null), __paint(x, '::before'), __paint(x, '::after')].join(' # ') : '');
+// \xAB read \xBB: what was already read at this same instant. Most controls of a page are held by the same boxes.
+const __drawn = (e, read = new Map()) => {
+  const all = (x) => {
+    if (!x) return '';
+    if (!read.has(x)) read.set(x, [__paint(x, null), __paint(x, '::before'), __paint(x, '::after')].join(' # '));
+    return read.get(x);
+  };
   // The ring of a checkbox hidden behind its label is drawn where nobody sees it.
   const near = (x) => (x && __vis(x) ? all(x) : '');
   // Its own size as well, and that of its generated boxes: a field that widens, a line that grows
@@ -27327,15 +27355,19 @@ const __drawn = (e) => {
   const grown = ['::before', '::after'].map((p) => { const s = getComputedStyle(e, p); return s.content === 'none' || __stuck.has(e) ? '' : s.width + ' ' + s.height; });
   const size = !__stuck.has(e) && !e.querySelector('img,video,iframe') ? Math.round(box.width) + ' ' + Math.round(box.height) : '';
   const out = { self: [all(e), size].concat(grown).join(' # '), next: near(e.nextElementSibling), previous: near(e.previousElementSibling), inside: e.localName !== 'label' && e.querySelector('a[href],button,input,select,textarea,[tabindex]') ? '' : Array.from(e.querySelectorAll('*')).concat(e.shadowRoot ? Array.from(e.shadowRoot.querySelectorAll('*')) : []).slice(0, 12).map(near).join(' @ ') };
-  // Four boxes around it, and those of the components it is shown in.
-  let up = __up(e);
-  for (let i = 1, left = 4; i <= 16 && left > 0 && up && up !== document.body && up !== document.documentElement; i++, up = __up(up)) {
-    if (up.localName !== 'slot') out['up' + i] = all(up);
+  // Four boxes around it, and at any depth the components that hold it and the boxes it is shown in
+  // there. The other boxes, further out, are read as well but told apart (far): what changes there may be
+  // the indicator or not, and only when nothing changed anywhere is there none.
+  let left = 4;
+  __around(e).forEach((up, i) => {
     const tree = up.getRootNode();
-    if (tree === document || tree === e.getRootNode()) left--;
-  }
+    const own = tree === document || tree === e.getRootNode();
+    if (up.localName !== 'slot') out[(left > 0 || !own || up.shadowRoot ? 'up' : 'far') + i] = all(up);
+    if (own) left--;
+  });
   return out;
 };
+const __around = (e) => { const out = []; for (let n = __up(e); n && n !== document.body && n !== document.documentElement; n = __up(n)) out.push(n); return out; };
 const __look = (e) => __paint(e, null).split('; ').slice(0, 4).map((p) => p.slice(0, 90)).join('; ');
 // The box that hides the whole of a ring drawn outside its control, or null.
 const __ringClipped = (e, rest, now) => {
@@ -27431,6 +27463,7 @@ function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFocusables
   let n = 0;
   // Seen as it is now, or at the instant everything is read at: what is fading in is there too.
   const shown = new Map(focusables.map((e) => [e, proxyFor(e)]));
+  const read = new Map();
   __still(() => { for (const e of focusables) {
     const proxy = shown.get(e) || proxyFor(e);
     if (!proxy) continue;
@@ -27440,7 +27473,7 @@ function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFocusables
     e.setAttribute('data-u11y-f', key);
     proxy.setAttribute('data-u11y-fp', key);
     const focusedAtRest = !!stillHeld && (stillHeld === e || stillHeld === proxy || __within(stillHeld, e));
-    window.__u11yF[key] = { at: proxy, rest: __drawn(proxy), sel: __sel(proxy), html: __html(proxy), ...(focusedAtRest ? { focusedAtRest: true } : {}) };
+    window.__u11yF[key] = { at: proxy, rest: __drawn(proxy, read), sel: __sel(proxy), html: __html(proxy), ...(focusedAtRest ? { focusedAtRest: true } : {}) };
     n++;
   } });
   if (giveBack) giveBack();
@@ -27470,17 +27503,22 @@ var FOCUS_CHECK_PROBE = `(() => { ${PRELUDE} ${FOCUS_PAINT}
   // not be drawn yet: neither is the state to compare, and __still settles both.
   return __still(() => {
     const now = __drawn(proxy);
-    const changed = Object.keys(now).filter((k) => now[k] !== rec.rest[k]);
+    const moved = Object.keys(now).filter((k) => now[k] !== rec.rest[k]);
+    const far = moved.filter((k) => /^far/.test(k));
+    const changed = moved.filter((k) => !/^far/.test(k));
     // FOCUSED AT LOAD AND NEVER LET GO: the setup could not photograph this element unfocused
     // (the page pulled focus back, or the pass ran inside an opened dialog), so its \xAB rest \xBB is
     // its focused look and an unchanged read proves nothing. Unmeasured, never accused (#184).
     // Nor is one drawn by something only a scroll moves, when nothing else changed.
     // (No backticks in this comment: it lives inside a template literal.)
-    const moving = Object.values(now).some((v) => /(^|[#@] )moving/.test(v));
+    const moving = Object.keys(now).some((k) => !/^far/.test(k) && /(^|[#@] )moving/.test(now[k]));
     if (!changed.length && (rec.focusedAtRest || moving)) return { key: key, changed: true, unmeasured: rec.focusedAtRest ? 'held' : 'moving', selector: rec.sel, html: rec.html };
     const out = { key: key, changed: changed.length > 0, selector: rec.sel, html: rec.html };
     if (__blank(e)) out.blank = true;
-    if (!out.changed) out.look = __look(proxy);
+    if (!out.changed) {
+      out.look = __look(proxy);
+      if (far.length) out.far = __sel(__around(proxy)[Number(far[0].slice(3))]);
+    }
     // A ring drawn outside a box that fills what clips it is in the styles and nowhere on the screen.
     else if (changed.every((k) => k === 'self') && __ringClipped(proxy, rec.rest.self, now.self)) out.clippedBy = __sel(__ringClipped(proxy, rec.rest.self, now.self));
     return out;
@@ -27716,6 +27754,7 @@ async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadlin
       return { selector, html, detail: resolveMessage({ message: "", msg }, lang), msg };
     };
     if (hidden) unsure.push({ sc: "2.4.7", ...say2("dyn-focus-unseen", {}) });
+    else if (!r2.changed && r2.far) unsure.push({ sc: "2.4.7", ...say2("dyn-focus-far", { by: r2.far }) });
     else if (!r2.changed) hits.push(say2("dyn-focus-no-indicator", { look: r2.look ?? "" }));
     else if (r2.clippedBy) unsure.push({ sc: "2.4.7", ...say2("dyn-focus-clipped", { by: r2.clippedBy }) });
     if (obscured.length < 20 && !deadline?.out()) {
@@ -28001,16 +28040,39 @@ async function probeTextSpacing(page, opts = {}) {
 }
 var VERTICAL_HEIGHT = 256;
 var PUT_BACK_MS = 1e3;
-function lend(page, live) {
+var UNDO_MS = 500;
+function lend(page, live, asked2) {
   return new Proxy(page, {
     get(target, name) {
       const value = Reflect.get(target, name, target);
       if (typeof value === "function") {
-        return (...args) => live() ? value.apply(target, args) : Promise.reject(new Error("this measure had run out of time"));
+        return (...args) => {
+          if (!live()) return Promise.reject(new Error("this measure had run out of time"));
+          const result = value.apply(target, args);
+          if (asked2 && CHANGES.has(String(name)) && typeof result?.then === "function") {
+            const over2 = () => void asked2.delete(result);
+            asked2.set(result, String(name));
+            result.then(over2, over2);
+          }
+          return result;
+        };
       }
-      return (name === "keyboard" || name === "mouse") && value ? lend(value, live) : value;
+      return (name === "keyboard" || name === "mouse") && value ? lend(value, live, asked2) : value;
     }
   });
+}
+var CHANGES = /* @__PURE__ */ new Set(["setViewportSize", "addStyleTag", "hover", "press", "move"]);
+async function ends(work, ms) {
+  let timer;
+  const over2 = await Promise.race([
+    work.then(
+      () => true,
+      () => true
+    ),
+    new Promise((resolve24) => timer = setTimeout(() => resolve24(false), Math.max(1, ms)))
+  ]);
+  clearTimeout(timer);
+  return over2;
 }
 async function runLiveProbes(page, opts = {}) {
   const limits = { ...PROBE_DEFAULTS, ...opts.limits };
@@ -28037,7 +28099,10 @@ async function runLiveProbes(page, opts = {}) {
   const skip = (sc, why) => {
     out.skipped?.push({ sc, why });
   };
+  const asked2 = /* @__PURE__ */ new Map();
   const putBack = async (sc) => {
+    const landed = !asked2.size || await ends(Promise.allSettled([...asked2.keys()]), PUT_BACK_MS);
+    const late = [...new Set(asked2.values())].join(", ");
     let live = true;
     const lent = lend(page, () => live);
     const steps = [END_PROBE_STEP];
@@ -28051,12 +28116,17 @@ async function runLiveProbes(page, opts = {}) {
       });
     })().catch(() => {
     });
-    let timer;
-    await Promise.race([work, new Promise((resolve24) => timer = setTimeout(resolve24, PUT_BACK_MS))]);
-    clearTimeout(timer);
+    const undone = await ends(work, UNDO_MS);
     live = false;
+    const at = canResize && size2 ? page.viewportSize() : null;
+    const why = !landed ? `${late} had not ended ${PUT_BACK_MS}ms after the probes stopped, and may still change the page` : !undone ? `the page did not answer within ${UNDO_MS}ms when it was put back` : at && (at.width !== size2.width || at.height !== size2.height) ? `its window stayed at ${at.width}x${at.height} instead of ${size2.width}x${size2.height}` : void 0;
+    if (why) out.unrestored ??= `the page was not put back as it was after the measure of ${sc}: ${why}`;
   };
   const bounded = async (sc, run) => {
+    if (out.unrestored) {
+      skip(sc, out.unrestored);
+      return null;
+    }
     if (deadline.out()) {
       skip(sc, `the probe budget of ${limits.budgetMs}ms was already spent when this criterion came up`);
       return null;
@@ -28065,7 +28135,7 @@ async function runLiveProbes(page, opts = {}) {
     const CUT = /* @__PURE__ */ Symbol("cut");
     const started = Date.now();
     let live = true;
-    const lent = lend(page, () => live);
+    const lent = lend(page, () => live, asked2);
     const shot = opts.shot;
     const work = run(lent, { lang: opts.lang, deadline, reopen: opts.reopen, ...shot ? { shot: async (file) => live ? shot(file) : void 0 } : {} });
     work.catch(() => {
@@ -28308,6 +28378,7 @@ async function probeLiveRegion(page, lang, allowClicks) {
     return {
       hits,
       complete: false,
+      navigated: true,
       why: "an interaction navigated away mid-pass \u2014 everything after it happened on another page, and this one was not finished"
     };
   }
@@ -28455,6 +28526,7 @@ var SNAPSHOT_FILES = [
   "screen-spacing.png",
   "screen-zoom.png"
 ];
+var SIGNAL_FILES = ["styles.json", "boxes.json", "axtree.json", "sr.json", "media.json", "css.json", "probes.json", "axe.json", "scripts.json"];
 var OWN_FILES = /* @__PURE__ */ new Set([MANIFEST_FILE, ...SNAPSHOT_FILES]);
 var sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 function evidenceId(m3) {
@@ -28521,6 +28593,7 @@ ${snap.dom}
   files.set(MANIFEST_FILE, manifestOf(snap.meta, files));
   return files;
 }
+var STAGING = ".snapshot-";
 function swapIn(fresh, dir, aside) {
   for (let left = 4; ; left--) {
     if (existsSync2(dir)) {
@@ -28541,7 +28614,7 @@ function writeSnapshot(root, snap) {
   const files = serialize(snap);
   const dir = snapshotDir(root, snap.meta.id);
   mkdirSync(dirname3(dir), { recursive: true });
-  const tmp = mkdtempSync(join4(dirname3(dirname3(dir)), ".snapshot-"));
+  const tmp = mkdtempSync(join4(dirname3(dirname3(dir)), STAGING));
   const old = join4(tmp, "old");
   try {
     const fresh = join4(tmp, "new");
@@ -28554,36 +28627,72 @@ function writeSnapshot(root, snap) {
   }
   return dir;
 }
-function readJson(file) {
+var READ_TRIES = 6;
+var READ_PAUSE_MS = 20;
+var pause = () => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, READ_PAUSE_MS);
+var bytesOf = (file) => {
   try {
-    return JSON.parse(readFileSync3(file, "utf8"));
+    return readFileSync3(file);
   } catch {
     return void 0;
   }
+};
+function readGeneration(dir, names) {
+  const state = () => {
+    const at = statSync3(dir, { throwIfNoEntry: false });
+    return at && `${at.ino} ${at.ctimeMs} ${bytesOf(join4(dir, MANIFEST_FILE))?.toString("latin1") ?? ""}`;
+  };
+  const list2 = (of) => {
+    try {
+      return readdirSync2(of);
+    } catch {
+      return [];
+    }
+  };
+  const writing = () => list2(dirname3(dirname3(dir))).some((f2) => f2.startsWith(STAGING));
+  for (let left = READ_TRIES; left > 0; left--) {
+    const before = state();
+    if (before !== void 0) {
+      const files = new Map(names.map((f2) => [f2, bytesOf(join4(dir, f2))]));
+      const there = new Set(list2(dir));
+      if (state() === before) {
+        const text2 = (f2) => files.get(f2)?.toString("utf8");
+        return {
+          bytes: (f2) => files.get(f2),
+          text: text2,
+          json: (f2) => {
+            try {
+              return JSON.parse(text2(f2));
+            } catch {
+              return void 0;
+            }
+          },
+          has: (f2) => there.has(f2)
+        };
+      }
+    } else if (!writing() && !existsSync2(dir)) return void 0;
+    if (left > 1) pause();
+  }
+  return void 0;
 }
 function readSnapshot(dir) {
-  const rawMeta = readJson(join4(dir, "meta.json"));
+  const held = readGeneration(dir, ["meta.json", "dom.html", ...SIGNAL_FILES]);
+  if (!held) return null;
+  const rawMeta = held.json("meta.json");
   if (rawMeta === void 0) return null;
   const v2 = validateSnapshotMeta(rawMeta);
   if (!v2.ok || !v2.meta) return null;
-  let dom;
-  try {
-    dom = readFileSync3(join4(dir, "dom.html"), "utf8");
-  } catch {
-    return null;
-  }
-  const styles = readJson(join4(dir, "styles.json"));
-  const boxes = readJson(join4(dir, "boxes.json"));
-  const axtree = readJson(join4(dir, "axtree.json"));
-  const sr = readSr(dir);
-  const media = readMedia(dir);
-  const css = readJson(join4(dir, "css.json"));
-  const probes = readJson(join4(dir, "probes.json"));
-  const axe = readJson(join4(dir, "axe.json"));
-  const scripts = readScripts(dir);
-  const shot = join4(dir, "screen.png");
-  const full = join4(dir, "screen-full.png");
-  const narrow = join4(dir, "screen-320.png");
+  const dom = held.text("dom.html");
+  if (dom === void 0) return null;
+  const styles = held.json("styles.json");
+  const boxes = held.json("boxes.json");
+  const axtree = held.json("axtree.json");
+  const sr = asSr(held.json("sr.json"));
+  const media = asMedia(held.json("media.json"));
+  const css = held.json("css.json");
+  const probes = held.json("probes.json");
+  const axe = held.json("axe.json");
+  const scripts = asScriptsDigest(held.json("scripts.json"));
   return {
     meta: v2.meta,
     dom,
@@ -28596,30 +28705,25 @@ function readSnapshot(dir) {
     ...probes ? { probes } : {},
     ...axe ? { axe } : {},
     ...scripts ? { scripts } : {},
-    ...existsSync2(shot) ? { screenshot: "screen.png" } : {},
-    ...existsSync2(full) ? { screenshotFull: "screen-full.png" } : {},
-    ...existsSync2(narrow) ? { screenshot320: "screen-320.png" } : {}
+    ...held.has("screen.png") ? { screenshot: "screen.png" } : {},
+    ...held.has("screen-full.png") ? { screenshotFull: "screen-full.png" } : {},
+    ...held.has("screen-320.png") ? { screenshot320: "screen-320.png" } : {}
   };
 }
-function readSr(dir) {
-  const raw = readJson(join4(dir, "sr.json"));
+function asSr(raw) {
   if (!isObj(raw) || raw.v !== 1 || !Array.isArray(raw.entries)) return void 0;
   const entries = raw.entries.filter(
     (e) => isObj(e) && isStr(e.role) && isStr(e.name) && isStr(e.text) && Array.isArray(e.states)
   );
   return { v: 1, entries, ...raw.truncated === true ? { truncated: true } : {} };
 }
-function readMedia(dir) {
-  const raw = readJson(join4(dir, "media.json"));
+function asMedia(raw) {
   if (!isObj(raw) || raw.v !== 1 || !Array.isArray(raw.items)) return void 0;
   const items = raw.items.filter(
     (e) => isObj(e) && isStr(e.tag) && isStr(e.selector) && Array.isArray(e.tracks) && Array.isArray(e.companions)
   );
   const flash = isObj(raw.flash) && isStr(raw.flash.outcome) && isNum(raw.flash.frames) ? raw.flash : void 0;
   return { v: 1, items, ...flash ? { flash } : {}, ...isStr(raw.flashSkipped) ? { flashSkipped: raw.flashSkipped } : {} };
-}
-function readScripts(dir) {
-  return asScriptsDigest(readJson(join4(dir, "scripts.json")));
 }
 var isConsent = (x2) => CONSENT_STATES.includes(x2);
 var isStr = (x2) => typeof x2 === "string";
@@ -28763,20 +28867,22 @@ function align(doc, entries) {
   return out;
 }
 function attachSignals(doc) {
-  if (!isSnapshotDom(doc.file)) return;
+  if (!isSnapshotDom(doc.file)) return true;
   const dir = dirname3(doc.file);
-  const styles = readJson(join4(dir, "styles.json"));
-  const boxes = readJson(join4(dir, "boxes.json"));
-  const axtree = readJson(join4(dir, "axtree.json"));
-  const sr = readSr(dir);
-  const media = readMedia(dir);
-  const css = readJson(join4(dir, "css.json"));
-  const meta2 = readJson(join4(dir, "meta.json"));
+  const held = readGeneration(dir, ["meta.json", "dom.html", MANIFEST_FILE, ...SIGNAL_FILES]);
+  if (!held || held.text("dom.html") !== doc.source) return false;
+  const styles = held.json("styles.json");
+  const boxes = held.json("boxes.json");
+  const axtree = held.json("axtree.json");
+  const sr = asSr(held.json("sr.json"));
+  const media = asMedia(held.json("media.json"));
+  const css = held.json("css.json");
+  const meta2 = held.json("meta.json");
   const loading = Array.isArray(meta2?.loading) ? meta2.loading.filter((m3) => typeof m3 === "string") : [];
-  const probes = readJson(join4(dir, "probes.json"));
-  const axe = readJson(join4(dir, "axe.json"));
-  const scripts = readScripts(dir);
-  const shot = join4(dir, "screen.png");
+  const probes = held.json("probes.json");
+  const axe = held.json("axe.json");
+  const scripts = asScriptsDigest(held.json("scripts.json"));
+  const shotHash = held.json(MANIFEST_FILE)?.artefacts?.["screen.png"]?.sha256;
   const alignedStyleMap = styles ? align(doc, styles.entries) : null;
   const alignedBoxMap = boxes ? align(doc, boxes.entries) : null;
   const truncated = Boolean(styles?.truncated || boxes?.truncated);
@@ -28786,7 +28892,7 @@ function attachSignals(doc) {
     ...axtree ? { axtree } : {},
     // Not element-indexed, so it needs no alignment — it is a property of the stylesheet.
     ...css ? { css } : {},
-    ...existsSync2(shot) ? { screenshot: shot } : {},
+    ...held.has("screen.png") ? { screenshot: join4(dir, "screen.png"), ...shotHash ? { screenshotSha256: shotHash } : {} } : {},
     ...meta2?.doctype !== void 0 ? { doctype: meta2.doctype } : {},
     ...typeof meta2?.url === "string" ? { url: meta2.url } : {},
     ...Array.isArray(meta2?.modals) ? { modals: meta2.modals } : {},
@@ -28804,6 +28910,19 @@ function attachSignals(doc) {
     ...loading.length ? { capturedLoading: loading } : {}
   };
   if (Object.keys(signals).length) doc.signals = signals;
+  return true;
+}
+function withSignals(doc, reread) {
+  let held = doc;
+  for (let left = READ_TRIES; ; left--) {
+    if (attachSignals(held)) return held;
+    if (left <= 0) return void 0;
+    try {
+      held = reread();
+    } catch {
+      pause();
+    }
+  }
 }
 
 // src/rules/rule.ts
@@ -28910,6 +29029,7 @@ function rendersNativeLink(doc, el) {
 }
 
 // src/rules/rendered.ts
+import { createHash as createHash2 } from "crypto";
 import { readFileSync as readFileSync4 } from "fs";
 
 // src/exposure.ts
@@ -30796,7 +30916,9 @@ function sheetOf(doc) {
     screenshot: () => {
       if (shot === void 0) {
         try {
-          shot = doc.signals?.screenshot ? decodePng(readFileSync4(doc.signals.screenshot)) : null;
+          const { screenshot: file, screenshotSha256: hash } = doc.signals ?? {};
+          const png = file ? readFileSync4(file) : void 0;
+          shot = png && (!hash || createHash2("sha256").update(png).digest("hex") === hash) ? decodePng(png) : null;
         } catch {
           shot = null;
         }
@@ -41148,7 +41270,7 @@ var SAYS = [
   ]
 ];
 function messageKind(m3) {
-  return m3.progress ? "progress" : SAYS.find(([, says]) => says.test(m3.text))?.[0];
+  return m3.progress ? "progress" : SAYS.find(([, says2]) => says2.test(m3.text))?.[0];
 }
 var isMessage = (m3) => !!m3.region || !m3.unsure || messageKind(m3) !== void 0;
 function exposes(m3, kind) {
@@ -49782,8 +49904,8 @@ function controlsOf({ el, kind, items }) {
   const controls = descendants(el).filter(
     (d2) => kind === "carousel" ? isButtonLike(d2) && !inItems.has(d2) : ["input", "select", "textarea", "button"].includes(d2.tag)
   );
-  const says = (c) => [c.tag, classesOf(c) || idOf(c), kind === "carousel" ? "" : `${attr(c, "type") ?? ""}:${attr(c, "name") ?? ""}`].join("|");
-  return [...new Set(controls.map(says))].sort().join(",");
+  const says2 = (c) => [c.tag, classesOf(c) || idOf(c), kind === "carousel" ? "" : `${attr(c, "type") ?? ""}:${attr(c, "name") ?? ""}`].join("|");
+  return [...new Set(controls.map(says2))].sort().join(",");
 }
 function labelOf(el, doc) {
   const by = (attr(el, "aria-labelledby") ?? "").split(/\s+/).flatMap((id) => doc.byId.get(id) ?? []);
@@ -49821,18 +49943,18 @@ function componentRegions(doc, address3) {
 }
 
 // src/duplicates.ts
-import { createHash as createHash6 } from "crypto";
-import { existsSync as existsSync18, readFileSync as readFileSync14 } from "fs";
+import { createHash as createHash7 } from "crypto";
+import { existsSync as existsSync18, readFileSync as readFileSync13 } from "fs";
 import { join as join19, resolve as resolve10 } from "path";
 import { fileURLToPath as fileURLToPath3 } from "url";
 
 // src/collection.ts
-import { createHash as createHash5 } from "crypto";
-import { existsSync as existsSync17, readFileSync as readFileSync13, readdirSync as readdirSync4 } from "fs";
+import { createHash as createHash6 } from "crypto";
+import { existsSync as existsSync17, readdirSync as readdirSync4 } from "fs";
 import { join as join18, resolve as resolve9 } from "path";
 
 // src/config.ts
-import { existsSync as existsSync7, statSync as statSync3 } from "fs";
+import { existsSync as existsSync7, statSync as statSync4 } from "fs";
 import { join as join9, isAbsolute as isAbsolute2 } from "path";
 
 // src/pack.ts
@@ -53923,7 +54045,7 @@ function groupingDecisions(config) {
 }
 function packPaths(path) {
   if (!existsSync7(path)) return null;
-  if (statSync3(path).isDirectory()) {
+  if (statSync4(path).isDirectory()) {
     const pack = join9(path, "pack.json");
     if (!existsSync7(pack)) return null;
     const glossary = join9(path, "glossary.json");
@@ -54440,7 +54562,7 @@ function newUnrendered(current, baseline) {
 }
 
 // src/human-overlay.ts
-import { createHash as createHash4 } from "crypto";
+import { createHash as createHash5 } from "crypto";
 
 // src/proofs.ts
 var RANK3 = { bloquant: 0, majeur: 1, mineur: 2 };
@@ -54519,16 +54641,16 @@ function proofsText(f2, lang) {
 }
 
 // src/adjudicate.ts
-import { existsSync as existsSync16, mkdirSync as mkdirSync6, statSync as statSync6, writeFileSync as writeFileSync6 } from "fs";
+import { existsSync as existsSync16, mkdirSync as mkdirSync6, statSync as statSync7, writeFileSync as writeFileSync6 } from "fs";
 import { isAbsolute as isAbsolute4, join as join17, relative as relative8, resolve as resolve8 } from "path";
 
 // src/documents.ts
-import { existsSync as existsSync11, readFileSync as readFileSync10, realpathSync as realpathSync3, statSync as statSync4 } from "fs";
+import { existsSync as existsSync11, readFileSync as readFileSync10, realpathSync as realpathSync3, statSync as statSync5 } from "fs";
 import { dirname as dirname11, isAbsolute as isAbsolute3, join as join13, relative as relative5 } from "path";
 import { fileURLToPath as fileURLToPath2 } from "url";
 
 // src/document-store.ts
-import { createHash as createHash2 } from "crypto";
+import { createHash as createHash3 } from "crypto";
 import { existsSync as existsSync10, mkdirSync as mkdirSync4, readFileSync as readFileSync9, writeFileSync as writeFileSync4 } from "fs";
 import { join as join12 } from "path";
 var DOCUMENTS_DIR = ".ultra11y/documents";
@@ -54651,7 +54773,7 @@ function recordDocumentPages(file, url, pageIds) {
 `);
 }
 function documentDigest(bytes) {
-  return createHash2("sha256").update(bytes).digest("hex");
+  return createHash3("sha256").update(bytes).digest("hex");
 }
 function storeDocument(root, url, bytes, pageIds) {
   const dir = join12(root, DOCUMENTS_DIR);
@@ -55778,7 +55900,7 @@ function pdfDocFromBytes(bytes, file, origin) {
   };
 }
 function loadPdfDoc(path, file = path) {
-  const size2 = statSync4(path).size;
+  const size2 = statSync5(path).size;
   if (size2 > PDF_MAX_BYTES) {
     const doc = pdfDocFromBytes(Buffer.alloc(0), file, readDocumentOrigin(path));
     if (doc.pdf) doc.pdf = { ...doc.pdf, unreadable: "too-large", detail: `file is ${size2} bytes; the reader stops at ${PDF_MAX_BYTES}` };
@@ -55902,7 +56024,7 @@ function readLocal(url, pageUrls, maxBytes) {
     }
   });
   if (!inside) return { reason: "outside the linking page's directory" };
-  const st = statSync4(real2);
+  const st = statSync5(real2);
   if (!st.isFile()) return { reason: "not a file" };
   if (st.size > maxBytes) return { reason: `larger than ${maxBytes} bytes` };
   const bytes = readFileSync10(real2);
@@ -55974,7 +56096,7 @@ async function downloadSnapshotDocuments(root, snapshotIds2, opts = {}) {
 
 // src/verapdf.ts
 import { spawnSync } from "child_process";
-import { existsSync as existsSync12, statSync as statSync5 } from "fs";
+import { existsSync as existsSync12, statSync as statSync6 } from "fs";
 import { delimiter, join as join14, resolve as resolve5 } from "path";
 var OFF = /^(?:off|0|false|no)$/i;
 function veraPdfCommand(env = process.env) {
@@ -55986,7 +56108,7 @@ function veraPdfCommand(env = process.env) {
     for (const n of names) {
       const p2 = join14(dir, n);
       try {
-        if (existsSync12(p2) && statSync5(p2).isFile()) return p2;
+        if (existsSync12(p2) && statSync6(p2).isFile()) return p2;
       } catch {
       }
     }
@@ -56039,7 +56161,7 @@ function runVeraPdf(files, opts = {}) {
     command,
     absolute.map((p2) => {
       try {
-        const st = statSync5(p2);
+        const st = statSync6(p2);
         return `${p2}|${st.size}|${st.mtimeMs}`;
       } catch {
         return `${p2}|missing`;
@@ -57842,7 +57964,7 @@ import { mkdirSync as mkdirSync5, writeFileSync as writeFileSync5 } from "fs";
 import { join as join15 } from "path";
 
 // src/sample-propose.ts
-import { createHash as createHash3 } from "crypto";
+import { createHash as createHash4 } from "crypto";
 
 // src/crawl.ts
 function parseSitemapUrls(xml) {
@@ -58336,7 +58458,7 @@ function skeletonOf(html) {
   const doc = parseHtml(html, "skeleton.html");
   const body = doc.elements.find((e) => e.tag === "body");
   const shape = skeletonOfNodes(body ? body.children : doc.roots, 0).join(",");
-  return createHash3("sha256").update(shape).digest("hex").slice(0, 12);
+  return createHash4("sha256").update(shape).digest("hex").slice(0, 12);
 }
 var SEARCH_PARAMS = /* @__PURE__ */ new Set([
   "q",
@@ -61152,9 +61274,9 @@ function docsForAudit(audit, cwd, scope) {
         docs.push(loadPdfDoc(path, f2));
         continue;
       }
-      const doc = parseSource(readText(path), f2);
-      attachSignals(doc);
-      docs.push(doc);
+      const read3 = () => parseSource(readText(path), f2);
+      const doc = read3();
+      docs.push(withSignals(doc, read3) ?? doc);
     } catch {
     }
   }
@@ -61477,7 +61599,7 @@ function withinAuditInput(file, audit, cwd) {
     if (input === "-" || input === "<stdin>") continue;
     const root = realFile(resolve8(cwd ?? process.cwd(), input));
     try {
-      if (statSync6(root).isDirectory()) {
+      if (statSync7(root).isDirectory()) {
         const rel = relative8(root, target);
         if (rel === "" || rel !== ".." && !rel.startsWith("../") && !isAbsolute4(rel)) return true;
       } else if (root === target) return true;
@@ -63788,7 +63910,7 @@ function capturePage(file) {
 function reviewFindingId(f2) {
   const file = posix4(f2.file);
   const at = file.lastIndexOf(`${PAGES_DIR}/`);
-  return `f-${createHash4("sha256").update(`${findingId({ ...f2, file: at >= 0 ? file.slice(at) : file })}|${f2.normativeRef ?? ""}`).digest("hex").slice(0, 12)}`;
+  return `f-${createHash5("sha256").update(`${findingId({ ...f2, file: at >= 0 ? file.slice(at) : file })}|${f2.normativeRef ?? ""}`).digest("hex").slice(0, 12)}`;
 }
 var layers = /* @__PURE__ */ new WeakMap();
 function layerOf2(audit, review) {
@@ -64567,10 +64689,11 @@ function rendersNothing(dom) {
   const body = dom.replace(/<!--[\s\S]*?-->/g, "").replace(/<(head|script|style|template|noscript)\b[\s\S]*?<\/\1\s*>/gi, "");
   return !/<(img|svg|video|audio|canvas|iframe|object|embed|input|button|select|textarea)\b/i.test(body) && !body.replace(/<[^>]*>/g, "").trim();
 }
-function readManifest(dir) {
-  if (!existsSync17(join18(dir, MANIFEST_FILE))) return void 0;
+function manifestIn(held) {
+  const text2 = held?.text(MANIFEST_FILE);
+  if (text2 === void 0) return void 0;
   try {
-    const m3 = JSON.parse(readFileSync13(join18(dir, MANIFEST_FILE), "utf8"));
+    const m3 = JSON.parse(text2);
     if (m3.v > MANIFEST_VERSION || typeof m3.artefacts !== "object" || m3.artefacts === null || evidenceId(m3) !== m3.evidence) return "corrupt";
     return m3;
   } catch {
@@ -64587,14 +64710,13 @@ function inspect(root, id, owners) {
     why("absent");
     return out;
   }
-  const files = /* @__PURE__ */ new Map();
-  for (const f2 of SNAPSHOT_FILES) {
-    try {
-      files.set(f2, readFileSync13(join18(dir, f2)));
-    } catch {
-    }
+  const held = readGeneration(dir, [MANIFEST_FILE, ...SNAPSHOT_FILES]);
+  if (!held) {
+    why("absent", void 0, "collected again each time it was read");
+    return out;
   }
-  const manifest = readManifest(dir);
+  const files = new Map(SNAPSHOT_FILES.flatMap((f2) => held.bytes(f2) ? [[f2, held.bytes(f2)]] : []));
+  const manifest = manifestIn(held);
   if (manifest === void 0) why("no-manifest");
   else if (manifest === "corrupt") why("corrupt", void 0, MANIFEST_FILE);
   else {
@@ -64712,10 +64834,10 @@ function inspect(root, id, owners) {
     out.graphics = graphicsOf(doc).filter((g) => g.use === "interactive").map((g) => ({ doc, g }));
   }
   credit("axtree.json", !!json("axtree.json"));
-  const sr = readSr(dir);
+  const sr = asSr(json("sr.json"));
   if (sr?.truncated) why("truncated", "sr.json");
   credit("sr.json", !!sr);
-  const media = readMedia(dir);
+  const media = asMedia(json("media.json"));
   if (credit("media.json", !!media) && !out.journey) {
     if (media.flash && media.flash.outcome !== "undersampled") out.present.push(FLASH);
     else if (media.flash || media.flashSkipped)
@@ -64786,7 +64908,7 @@ function captureStanding(root, id) {
 function ownersOf(root, ids2) {
   const owners = /* @__PURE__ */ new Map();
   for (const id of ids2) {
-    const m3 = readManifest(join18(root, PAGES_DIR, id));
+    const m3 = manifestIn(readGeneration(join18(root, PAGES_DIR, id), [MANIFEST_FILE]));
     if (m3 && m3 !== "corrupt") {
       for (const a2 of Object.values(m3.artefacts)) if (!owners.has(a2.sha256)) owners.set(a2.sha256, m3.page);
     }
@@ -64876,8 +64998,8 @@ function buildCollection(audit, root) {
   const measured3 = (page) => {
     let doc = docs.get(page);
     if (!doc) {
-      const file = join18(root, PAGES_DIR, page, "dom.html");
-      doc = parseHtml(readFileSync13(file, "utf8"), file);
+      const dir = join18(root, PAGES_DIR, page);
+      doc = parseHtml(readGeneration(dir, ["dom.html"])?.text("dom.html") ?? "", join18(dir, "dom.html"));
       attachSignals(doc);
       docs.set(page, doc);
     }
@@ -65000,7 +65122,7 @@ function collectionIdentity(audit, page) {
       ...e.reasons.filter(isOutdated).map((r2) => `${r2.code}:${r2.artefact ?? ""}`).sort()
     ].join(" ")
   );
-  return `sha256:${createHash5("sha256").update(all2.sort().join("\n")).digest("hex")}`;
+  return `sha256:${createHash6("sha256").update(all2.sort().join("\n")).digest("hex")}`;
 }
 var INTERACTION = "interaction";
 var ALSO_NEEDS = {
@@ -65315,7 +65437,7 @@ var groupBy = (list2, key2) => {
   }
   return [...by.values()];
 };
-function pairCaptures(files, hash = (s2) => createHash6("sha1").update(s2).digest("hex")) {
+function pairCaptures(files, hash = (s2) => createHash7("sha1").update(s2).digest("hex")) {
   const spelled = /* @__PURE__ */ new Map();
   for (const f2 of files) if ((snapshotPageId(f2) !== void 0 || /\.x?html?$/i.test(f2)) && !spelled.has(resolve10(f2))) spelled.set(resolve10(f2), f2);
   const pages = [...spelled.values()];
@@ -65353,7 +65475,7 @@ function pairCaptures(files, hash = (s2) => createHash6("sha1").update(s2).diges
     const root = resolve10(dir, ...PAGES_DIR.split("/").map(() => ".."), "..");
     let meta2;
     try {
-      if (existsSync18(join19(dir, "meta.json"))) meta2 = validateSnapshotMeta(JSON.parse(readFileSync14(join19(dir, "meta.json"), "utf8"))).meta;
+      if (existsSync18(join19(dir, "meta.json"))) meta2 = validateSnapshotMeta(JSON.parse(readFileSync13(join19(dir, "meta.json"), "utf8"))).meta;
     } catch {
     }
     const url = meta2?.url ?? prov?.url;
@@ -65740,7 +65862,7 @@ function externalScripts(doc) {
     }
     const path = resolvePath(dirname12(doc.file), src.split(/[?#]/)[0].replace(/^\//, ""));
     try {
-      if (existsSync19(path) && statSync7(path).isFile() && statSync7(path).size <= SCRIPT_READ_LIMIT) readable.push(readFileSync15(path, "utf8"));
+      if (existsSync19(path) && statSync8(path).isFile() && statSync8(path).size <= SCRIPT_READ_LIMIT) readable.push(readFileSync14(path, "utf8"));
       else unreadable2++;
     } catch {
       unreadable2++;
@@ -66407,7 +66529,7 @@ function finalize(acc, inputs, extra = {}) {
 }
 function hashContent(content, mode) {
   const norm6 = mode === "normalized" ? content.replace(/>\s+</g, "><").trim() : content;
-  return createHash7("sha1").update(norm6).digest("hex");
+  return createHash8("sha1").update(norm6).digest("hex");
 }
 function runAudit(opts) {
   const acc = newAccum();
@@ -66477,8 +66599,8 @@ function runAudit(opts) {
     if (isPdfPath(file)) {
       let doc2;
       try {
-        if (statSync7(file).size > PDF_MAX_BYTES) doc2 = loadPdfDoc(file);
-        else doc2 = pdfDocFromBytes(readFileSync15(file), file, readDocumentOrigin(file));
+        if (statSync8(file).size > PDF_MAX_BYTES) doc2 = loadPdfDoc(file);
+        else doc2 = pdfDocFromBytes(readFileSync14(file), file, readDocumentOrigin(file));
       } catch {
         continue;
       }
@@ -66496,7 +66618,7 @@ function runAudit(opts) {
       content = reused.source;
     } else {
       try {
-        content = readText(file);
+        content = isSnapshotDom(file) ? readGeneration(dirname12(file), ["dom.html"])?.text("dom.html") ?? readText(file) : readText(file);
       } catch {
         continue;
       }
@@ -66512,8 +66634,14 @@ function runAudit(opts) {
       seen.set(h3, file);
     }
     const ingested = isSnapshotDom(file) || isUnderDir(file, opts.captureDir ?? CAPTURES_DIR);
-    const doc = reused ?? parseSource(content, file, { forceJsx: opts.forceJsx && !ingested });
-    attachSignals(doc);
+    const parse2 = (text2) => parseSource(text2, file, { forceJsx: opts.forceJsx && !ingested });
+    const read2 = reused ?? parse2(content);
+    const doc = staged !== void 0 ? read2 : withSignals(read2, () => parse2(readText(file)));
+    if (staged !== void 0) attachSignals(read2);
+    if (!doc) {
+      opts.onWarn?.(`ultra11y: ${file}: the page was collected again each time it was read \u2014 not audited. Run the audit once the collection is over.`);
+      continue;
+    }
     foldDoc(acc, doc, graph);
   }
   const canonicalFiles = acc.fileCount;
@@ -66537,7 +66665,7 @@ function runAudit(opts) {
 
 // src/hook.ts
 import { execFileSync as execFileSync3 } from "child_process";
-import { createHash as createHash8 } from "crypto";
+import { createHash as createHash9 } from "crypto";
 import { existsSync as existsSync20, mkdirSync as mkdirSync7, writeFileSync as writeFileSync7 } from "fs";
 import { tmpdir } from "os";
 import { join as join20 } from "path";
@@ -66704,7 +66832,7 @@ function resolveThreshold(cwd, env) {
   return "bloquant";
 }
 function loopKey(sessionId2, intent, findings) {
-  const h3 = createHash8("sha256");
+  const h3 = createHash9("sha256");
   h3.update(`${sessionId2}\0${intent}\0`);
   for (const id of findings.map(findingId).sort()) h3.update(`${id}\0`);
   return h3.digest("hex").slice(0, 32);
@@ -66804,7 +66932,7 @@ import { copyFileSync as copyFileSync2, existsSync as existsSync26, mkdirSync as
 import { dirname as dirname14, join as join26, relative as relative11 } from "path";
 
 // src/causes.ts
-import { createHash as createHash9 } from "crypto";
+import { createHash as createHash10 } from "crypto";
 var SEV_RANK2 = { bloquant: 0, majeur: 1, mineur: 2 };
 var KIND_RANK = { carousel: 0, dialog: 1, form: 2, source: 3, element: 4 };
 var COMPONENT_FILE = /\.(?:[jt]sx|vue|svelte|astro)$/i;
@@ -66882,7 +67010,7 @@ function placeOf5(f2, audit, baseDir) {
 var slug = (s2) => s2.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase().slice(-32).replace(/^-+/, "");
 function idFor(p2) {
   const name = p2.kind === "source" ? p2.locator.replace(/^.*\//, "").replace(/\.\w+$/, "") : p2.locator.replace(/^[\w-]+(?=[#.[])/, "");
-  return [p2.kind, slug(name), createHash9("sha256").update(p2.key).digest("hex").slice(0, 6)].filter(Boolean).join("-");
+  return [p2.kind, slug(name), createHash10("sha256").update(p2.key).digest("hex").slice(0, 6)].filter(Boolean).join("-");
 }
 var CONFIDENCE_RANK = { low: 0, medium: 1, high: 2, confirmed: 3 };
 function rootCauses(audit, standard, opts = {}) {
@@ -67376,8 +67504,8 @@ import { existsSync as existsSync24 } from "fs";
 import { join as join24, relative as relative9 } from "path";
 
 // src/human-review.ts
-import { createHash as createHash12 } from "crypto";
-import { existsSync as existsSync23, mkdirSync as mkdirSync10, readFileSync as readFileSync18, writeFileSync as writeFileSync10 } from "fs";
+import { createHash as createHash13 } from "crypto";
+import { existsSync as existsSync23, mkdirSync as mkdirSync10, readFileSync as readFileSync17, writeFileSync as writeFileSync10 } from "fs";
 import { join as join23 } from "path";
 import { normalize as normalize3 } from "path/posix";
 
@@ -67399,8 +67527,8 @@ var agentSession = (env = process.env) => AGENT_VARIABLES.find((name) => {
 });
 
 // src/ledger.ts
-import { createHash as createHash10 } from "crypto";
-import { existsSync as existsSync21, mkdirSync as mkdirSync8, readFileSync as readFileSync16, writeFileSync as writeFileSync8 } from "fs";
+import { createHash as createHash11 } from "crypto";
+import { existsSync as existsSync21, mkdirSync as mkdirSync8, readFileSync as readFileSync15, writeFileSync as writeFileSync8 } from "fs";
 import { dirname as dirname13, isAbsolute as isAbsolute6, join as join21, resolve as resolve11 } from "path";
 
 // src/refute.ts
@@ -67744,7 +67872,7 @@ var WITH_CONTEXT = "v2:";
 var isAnchorOnly = (fingerprint) => !fingerprint.startsWith(WITH_CONTEXT);
 function evidenceFingerprint(evidence, root, anchorOnly = !evidence.length) {
   const keys = evidence.map((e) => evidenceKey(e, root, anchorOnly)).sort();
-  return `${anchorOnly ? "" : WITH_CONTEXT}sha256:${createHash10("sha256").update(`${keys.length}
+  return `${anchorOnly ? "" : WITH_CONTEXT}sha256:${createHash11("sha256").update(`${keys.length}
 ${keys.join("\n")}`).digest("hex").slice(0, 32)}`;
 }
 function sameEvidence(recorded2, today2, root) {
@@ -67765,7 +67893,7 @@ function pageAnchorsOf(evidence, page, scopes) {
   const here = evidence.filter((e) => [e.file, ...(e.alsoAt ?? []).map((ref) => splitRef(ref).file)].some(isHere));
   return evidenceAnchorsOf(here.map((e) => ({ ...e, file: snapshotPageId(e.file) ? `${PAGES_DIR}/` : "", note: contextOf(e) })));
 }
-var anchorHash = (e, root, anchorOnly = false) => createHash10("sha256").update(evidenceKey(e, root, anchorOnly)).digest("hex").slice(0, 16);
+var anchorHash = (e, root, anchorOnly = false) => createHash11("sha256").update(evidenceKey(e, root, anchorOnly)).digest("hex").slice(0, 16);
 function verdictStillHolds(entry2, today2, opts) {
   const stale = (why) => ({ holds: false, why });
   const was = entry2.evidenceCount;
@@ -67874,7 +68002,7 @@ function isLedger(v2) {
 function readLedger(path) {
   if (!existsSync21(path)) return void 0;
   try {
-    const parsed = JSON.parse(readFileSync16(path, "utf8"));
+    const parsed = JSON.parse(readFileSync15(path, "utf8"));
     return isLedger(parsed) ? parsed : void 0;
   } catch {
     return void 0;
@@ -68157,15 +68285,15 @@ function replayLedger(audit, ledger, opts = {}) {
 }
 
 // src/second-reading.ts
-import { createHash as createHash11 } from "crypto";
-import { existsSync as existsSync22, mkdirSync as mkdirSync9, readFileSync as readFileSync17, writeFileSync as writeFileSync9 } from "fs";
+import { createHash as createHash12 } from "crypto";
+import { existsSync as existsSync22, mkdirSync as mkdirSync9, readFileSync as readFileSync16, writeFileSync as writeFileSync9 } from "fs";
 import { join as join22 } from "path";
 var SECOND_READING_FILE = "JUDGE.todo.json";
 var SECOND_READING_CONTRACT = "JUDGE.contract.md";
 var FIRST_DRAFT_FILE = "audit-first-draft.json";
 var SECOND_READING_BRIEFS = "judge";
 var isSecondReadingFile = (v2) => !!v2 && typeof v2 === "object" && v2.kind === "second-reading" && Array.isArray(v2.entries);
-var readingFindingId = (f2, root = ".") => `f-${createHash11("sha256").update(`${findingId({ ...f2, file: identityFile(f2.file, root) })}|${f2.normativeRef ?? ""}`).digest("hex").slice(0, 12)}`;
+var readingFindingId = (f2, root = ".") => `f-${createHash12("sha256").update(`${findingId({ ...f2, file: identityFile(f2.file, root) })}|${f2.normativeRef ?? ""}`).digest("hex").slice(0, 12)}`;
 var isEngines = (ruleId) => !ruleId.startsWith("agent:");
 function reopened(audit, standard, ids2) {
   if (!isCore(standard)) return audit;
@@ -68272,7 +68400,7 @@ function buildSecondReading(audit, opts) {
     ];
   });
   const limited = scope && Object.keys(scope).length ? { scope } : {};
-  const manifest = `sha256:${createHash11("sha256").update(JSON.stringify({ v: 1, version: VERSION, standard, ...limited, places: places2, entries })).digest("hex")}`;
+  const manifest = `sha256:${createHash12("sha256").update(JSON.stringify({ v: 1, version: VERSION, standard, ...limited, places: places2, entries })).digest("hex")}`;
   const file = {
     tool: "ultra11y",
     kind: "second-reading",
@@ -68417,7 +68545,7 @@ function writeSecondReading(built, audit, outDir, lang, cwd) {
   let before;
   if (existsSync22(todoPath)) {
     try {
-      const old = JSON.parse(readFileSync17(todoPath, "utf8"));
+      const old = JSON.parse(readFileSync16(todoPath, "utf8"));
       if (isSecondReadingFile(old) && old.manifest === file.manifest) before = old;
     } catch {
     }
@@ -68931,11 +69059,11 @@ function readingInProgress(audit, outDir, standard) {
   const reading2 = audit.secondReading;
   if (reading2?.standard !== standard) return void 0;
   try {
-    const file = JSON.parse(readFileSync17(join22(outDir, SECOND_READING_FILE), "utf8"));
+    const file = JSON.parse(readFileSync16(join22(outDir, SECOND_READING_FILE), "utf8"));
     if (!isSecondReadingFile(file) || file.manifest !== reading2.manifest) return void 0;
     const now = new Map(finalVerdicts(audit, standard).map((v2) => [v2.id, shownStatus(v2)]));
     if (reading2.entries.some((e) => now.get(e.criterion) !== e.result)) return void 0;
-    return { draft: JSON.parse(readFileSync17(join22(outDir, FIRST_DRAFT_FILE), "utf8")), ...file.scope ? { scope: readAdjudicationScope(file.scope) } : {} };
+    return { draft: JSON.parse(readFileSync16(join22(outDir, FIRST_DRAFT_FILE), "utf8")), ...file.scope ? { scope: readAdjudicationScope(file.scope) } : {} };
   } catch {
     return void 0;
   }
@@ -69011,7 +69139,7 @@ function draw(record, nc, inScope, seed, size2) {
       stratum: state ? "interactive" : sensitive || known === "sensitive" ? "sensitive" : "ordinary"
     });
   }
-  const rank = (id) => createHash12("sha256").update(`${seed}|${id}`).digest("hex");
+  const rank = (id) => createHash13("sha256").update(`${seed}|${id}`).digest("hex");
   const ordered3 = STRATA.map(
     (s2) => [...units].filter(([, u2]) => u2.stratum === s2).map(([id]) => ({ id, rank: rank(id) })).sort((a2, b) => a2.rank < b.rank ? -1 : 1).map((x2) => x2.id)
   );
@@ -69106,7 +69234,7 @@ function buildHumanReview(audit, opts) {
   const mode = sampling ? "sampling" : "validation";
   const limited = scope ? { scope: { ...scope.criteria ? { criteria: scope.criteria } : {}, ...scope.pages ? { pages: scope.pages } : {} } } : {};
   const shown3 = entries.map(({ id, places: at, proposal, evidence }) => ({ id, at, proposal, evidence }));
-  const manifest = `sha256:${createHash12("sha256").update(JSON.stringify({ v: 1, version: VERSION, standard, standardVersion, mode, ...limited, selection, places: places2, shown: shown3 })).digest("hex")}`;
+  const manifest = `sha256:${createHash13("sha256").update(JSON.stringify({ v: 1, version: VERSION, standard, standardVersion, mode, ...limited, selection, places: places2, shown: shown3 })).digest("hex")}`;
   return {
     built,
     standing,
@@ -69138,7 +69266,7 @@ function writeHumanReview(review, outDir, render2) {
   let before;
   if (existsSync23(todoPath)) {
     try {
-      const old = JSON.parse(readFileSync18(todoPath, "utf8"));
+      const old = JSON.parse(readFileSync17(todoPath, "utf8"));
       if (isHumanReviewFile(old)) before = old;
     } catch {
     }
@@ -69161,7 +69289,7 @@ function writeHumanReview(review, outDir, render2) {
   });
   const file = { ...review.file, ...resumed?.auditor ? { auditor: resumed.auditor } : {}, entries };
   const previousPath = kept < written.size && !review.recorded.has(before.manifest) ? join23(outDir, HUMAN_REVIEW_PREVIOUS) : void 0;
-  if (previousPath) writeFileSync10(previousPath, readFileSync18(todoPath));
+  if (previousPath) writeFileSync10(previousPath, readFileSync17(todoPath));
   writeFileSync10(todoPath, `${JSON.stringify(file, null, 2)}
 `);
   writeFileSync10(indexPath, render2.index(file));
@@ -69379,7 +69507,7 @@ function refreshHumanReview(audit, cwd) {
 function localDay(d2 = /* @__PURE__ */ new Date()) {
   return `${d2.getFullYear()}-${String(d2.getMonth() + 1).padStart(2, "0")}-${String(d2.getDate()).padStart(2, "0")}`;
 }
-var sessionId = (manifest, date, auditor, rank, answers = "") => `r-${createHash12("sha256").update([manifest, date, auditor.name, auditor.organisation ?? "", rank, answers].join("\0")).digest("hex").slice(0, 10)}`;
+var sessionId = (manifest, date, auditor, rank, answers = "") => `r-${createHash13("sha256").update([manifest, date, auditor.name, auditor.organisation ?? "", rank, answers].join("\0")).digest("hex").slice(0, 10)}`;
 function append(audit, standard, session, records) {
   const before = audit.humanReview?.standard === standard ? audit.humanReview : { v: 1, standard, sessions: [], records: [] };
   audit.humanReview = { ...before, sessions: [...before.sessions, session], records: [...before.records, ...records] };
@@ -69583,7 +69711,7 @@ function recordHumanVerdicts(before, after, adj, accepted, opts = {}) {
     return page.find((p2) => p2 && said3.endsWith(p2)) ?? said3;
   };
   const date = opts.date ?? localDay();
-  const manifest = `sha256:${createHash12("sha256").update(JSON.stringify(items)).digest("hex")}`;
+  const manifest = `sha256:${createHash13("sha256").update(JSON.stringify(items)).digest("hex")}`;
   if (before.humanReview) after.humanReview ??= before.humanReview;
   const byAuditor = /* @__PURE__ */ new Map();
   for (const it of items) {
@@ -73002,7 +73130,7 @@ function storyProvenance(story) {
 
 // src/render-engine.ts
 import { spawn } from "child_process";
-import { existsSync as existsSync27, mkdirSync as mkdirSync13, mkdtempSync as mkdtempSync2, readFileSync as readFileSync19, rmSync as rmSync2, unlinkSync, writeFileSync as writeFileSync12 } from "fs";
+import { existsSync as existsSync27, mkdirSync as mkdirSync13, mkdtempSync as mkdtempSync2, readFileSync as readFileSync18, rmSync as rmSync2, unlinkSync, writeFileSync as writeFileSync12 } from "fs";
 import { createRequire as createRequire3 } from "module";
 import { availableParallelism, tmpdir as tmpdir2 } from "os";
 import { dirname as dirname15, join as join27, relative as relative12, resolve as resolve15 } from "path";
@@ -73035,7 +73163,7 @@ function nextRoute(rel) {
 }
 function projectDeps(root) {
   try {
-    const pkg = JSON.parse(readFileSync19(join27(root, "package.json"), "utf8"));
+    const pkg = JSON.parse(readFileSync18(join27(root, "package.json"), "utf8"));
     return { ...pkg.dependencies ?? {}, ...pkg.devDependencies ?? {} };
   } catch {
     return {};
@@ -73076,7 +73204,7 @@ function resolveFrom(root, spec) {
     const path = req.resolve(spec);
     let version = "?";
     try {
-      version = JSON.parse(readFileSync19(req.resolve(`${spec.split("/")[0]}/package.json`), "utf8")).version ?? "?";
+      version = JSON.parse(readFileSync18(req.resolve(`${spec.split("/")[0]}/package.json`), "utf8")).version ?? "?";
     } catch {
     }
     return { name: spec, version, path };
@@ -73634,7 +73762,7 @@ ${r2.html.trim()}
   if (written.size) mkdirSync13(capDir, { recursive: true });
   for (const [id, content] of written) {
     const f2 = join27(capDir, `${id}.html`);
-    if (!existsSync27(f2) || readFileSync19(f2, "utf8") !== content) writeFileSync12(f2, content);
+    if (!existsSync27(f2) || readFileSync18(f2, "utf8") !== content) writeFileSync12(f2, content);
   }
   units.sort((a2, b) => a2.file.localeCompare(b.file) || a2.export.localeCompare(b.export));
   const manifest = {
@@ -73648,12 +73776,12 @@ ${r2.html.trim()}
   mkdirSync13(dirname15(manifestPath), { recursive: true });
   const text2 = `${JSON.stringify(manifest, null, 2)}
 `;
-  if (!existsSync27(manifestPath) || readFileSync19(manifestPath, "utf8") !== text2) writeFileSync12(manifestPath, text2);
+  if (!existsSync27(manifestPath) || readFileSync18(manifestPath, "utf8") !== text2) writeFileSync12(manifestPath, text2);
   return manifest;
 }
 function readRenderManifest(path) {
   try {
-    const m3 = JSON.parse(readFileSync19(path, "utf8"));
+    const m3 = JSON.parse(readFileSync18(path, "utf8"));
     return m3 && m3.v === 1 && Array.isArray(m3.units) ? m3 : void 0;
   } catch {
     return void 0;
@@ -73685,17 +73813,17 @@ function renderScopeFor(capturesDir) {
 
 // src/render-snapshot.ts
 import { createServer } from "http";
-import { existsSync as existsSync30, mkdirSync as mkdirSync14, readdirSync as readdirSync6, readFileSync as readFileSync21, realpathSync as realpathSync6, rmSync as rmSync3, statSync as statSync9, writeFileSync as writeFileSync13 } from "fs";
+import { existsSync as existsSync30, mkdirSync as mkdirSync14, readdirSync as readdirSync6, readFileSync as readFileSync20, realpathSync as realpathSync6, rmSync as rmSync3, statSync as statSync10, writeFileSync as writeFileSync13 } from "fs";
 import { createRequire as createRequire5 } from "module";
 import { dirname as dirname17, extname as extname3, isAbsolute as isAbsolute7, join as join29, relative as relative13, resolve as resolve17, sep as sep4 } from "path";
 
 // src/scan-local.ts
-import { existsSync as existsSync29, readdirSync as readdirSync5, realpathSync as realpathSync5, statSync as statSync8 } from "fs";
+import { existsSync as existsSync29, readdirSync as readdirSync5, realpathSync as realpathSync5, statSync as statSync9 } from "fs";
 import { createRequire as createRequire4 } from "module";
 import { dirname as dirname16, join as join28, resolve as resolve16 } from "path";
 
 // src/scan.ts
-import { existsSync as existsSync28, readFileSync as readFileSync20 } from "fs";
+import { existsSync as existsSync28, readFileSync as readFileSync19 } from "fs";
 import { fileURLToPath as fileURLToPath4 } from "url";
 var portableFindingId = (finding) => {
   const posix6 = finding.file.replace(/\\/g, "/");
@@ -73747,7 +73875,7 @@ function probesOf(out) {
 function writeRunnerSnapshot(root, out, target, page, extra = {}) {
   const collected = out.snapshot;
   if (!collected?.dom) return void 0;
-  const url = page?.url ?? hostPageOf(out.url ?? collected.url, target);
+  const url = page?.url ?? hostPageOf(collected.url ?? out.url, target);
   const id = page?.id ?? pageIdFor(url);
   const name = page?.name?.trim() || collected.title?.trim() || nameFromUrl(url);
   const meta2 = {
@@ -73968,7 +74096,7 @@ function resolveHostAnchor(file, snippet2) {
   if (!s2 || !existsSync28(file)) return null;
   let source;
   try {
-    source = readFileSync20(file, "utf8");
+    source = readFileSync19(file, "utf8");
   } catch {
     return null;
   }
@@ -74044,7 +74172,7 @@ function mergeDynamic(audit, dynamic, lang = "en") {
   const byId2 = new Map(merged.criteria.map((c) => [c.id, c]));
   const hosts = /* @__PURE__ */ new Map();
   const hostDoc = (file) => {
-    if (!hosts.has(file)) hosts.set(file, /\.x?html?$/i.test(file) && existsSync28(file) ? parseSource(readFileSync20(file, "utf8"), file) : void 0);
+    if (!hosts.has(file)) hosts.set(file, /\.x?html?$/i.test(file) && existsSync28(file) ? parseSource(readFileSync19(file, "utf8"), file) : void 0);
     return hosts.get(file);
   };
   for (const df of dynamic.findings) {
@@ -74257,6 +74385,34 @@ function mergeSnapshotAudit(base, snap) {
   return merged;
 }
 
+// src/same-page.ts
+var MARK3 = "window.__u11yRecorded";
+var IDENTITY = `(() => {
+  const said = (t) => String(t || '').replace(/\\d+/g, '').replace(/\\s+/g, ' ').trim();
+  const path = (p) => p.replace(/\\/+$/, '');
+  const routed = /^#!?\\//.test(location.hash);
+  return {
+    path: path(location.pathname),
+    route: routed ? path(location.hash.replace(/^#!?/, '').split('?')[0]) : '',
+    rest: location.search + location.hash,
+    title: said(document.title),
+    headings: Array.from(document.querySelectorAll('h1')).map((h) => said(h.textContent)).filter(Boolean),
+  };
+})()`;
+var MARK_PAGE = `(() => { ${MARK3} = ${IDENTITY}; return true; })()`;
+var SAME_PAGE = `(() => {
+  const was = ${MARK3};
+  if (!was) return false;
+  const now = ${IDENTITY};
+  if (was.path !== now.path || was.route !== now.route) return false;
+  if (was.rest === now.rest) return true;
+  return was.headings.length ? now.headings.includes(was.headings[0]) : was.title === now.title;
+})()`;
+var SAME_DOCUMENT = `!!${MARK3}`;
+var says = async (page, script) => await page.evaluate(script).catch(() => false) === true;
+var samePage = (page) => says(page, SAME_PAGE);
+var sameDocument = (page) => says(page, SAME_DOCUMENT);
+
 // src/held-writes.ts
 var HOLD_FLAG = "window.__u11yHold";
 var LEAVING_HOOK = `(() => {
@@ -74268,13 +74424,57 @@ var LEAVING_HOOK = `(() => {
   }, true);
 })()`;
 var address2 = (url) => url.split("#")[0];
-var isWrite = (r2) => !/^(?:GET|HEAD|OPTIONS)$/i.test(r2.method());
+var TUNNELLED = /(?:^|&)_method=(put|patch|delete)\b|name="_method"\s+(put|patch|delete)\b/i;
+var bodyOf = (r2) => {
+  try {
+    return r2.postData() ?? "";
+  } catch {
+    return "";
+  }
+};
+var methodOf = (r2) => {
+  const asked2 = r2.headers()["x-http-method-override"];
+  const sent = String(r2.method()).toUpperCase();
+  const field = sent === "POST" ? TUNNELLED.exec(bodyOf(r2)) : null;
+  return (asked2 ?? field?.[1] ?? field?.[2] ?? sent).toUpperCase();
+};
+var isWrite = (r2) => !/^(?:GET|HEAD|OPTIONS)$/.test(methodOf(r2));
 function readsGraphql(body) {
   if (!body || !/^\s*[[{]/.test(body)) return false;
   try {
     const raw = JSON.parse(body);
     const asked2 = Array.isArray(raw) ? raw : [raw];
     return asked2.length > 0 && asked2.every((q3) => typeof q3?.query === "string" && /^(?:\s|#.*\n)*(?:query\b|fragment\b|\{)/.test(q3.query) && !/\bmutation\b/.test(q3.query));
+  } catch {
+    return false;
+  }
+}
+function readsThroughGraphql(r2) {
+  if (methodOf(r2) !== "POST") return false;
+  const { "content-type": type = "", accept = "" } = r2.headers();
+  const raw = /^application\/graphql\s*(?:;|$)/i.test(type);
+  const declared2 = raw || /application\/graphql(?:-response)?\+json/i.test(`${type} ${accept}`);
+  let path = "";
+  try {
+    path = new URL(r2.url()).pathname;
+  } catch {
+  }
+  if (!declared2 && !/(?:^|\/)_?(?:graphql|gql)(?:\.\w+)?(?:\/|$)/i.test(path)) return false;
+  return readsGraphql(raw ? JSON.stringify({ query: bodyOf(r2) }) : bodyOf(r2));
+}
+var SEARCHES = /\/(?:_?m?search|multi[-_]?search|recherche[rz]?|suggest(?:ions?)?|autocomplete)(?:\.\w+)?\/?$|\/indexes\/[^/]+\/quer(?:y|ies)\/?$/i;
+var KEEPS = /sav(?:e|ed|ing)\b|favou?rit|alert|histor|subscri|enregistr|abonne/i;
+var CONSENTS2 = /consent|consensu|cookie|privacy|gdpr|rgpd|\btcf|didomi|axept|complianz/i;
+function serves(r2, purpose, navigates, here) {
+  if (methodOf(r2) !== "POST") return false;
+  const to = r2.url();
+  const { form } = purpose;
+  if (form && (navigates || form.stated) && address2(to) === address2(form.to)) return true;
+  if (navigates) return false;
+  try {
+    const u2 = new URL(to);
+    if (purpose.for === "search") return SEARCHES.test(u2.pathname) && !KEEPS.test(u2.pathname);
+    return CONSENTS2.test(u2.origin === new URL(here).origin ? u2.pathname : u2.host + u2.pathname);
   } catch {
     return false;
   }
@@ -74286,6 +74486,7 @@ async function gateWrites(context, page, events = {}) {
   let staying = false;
   let routed = false;
   let coming;
+  let purpose;
   const held = [];
   await context.addInitScript(LEAVING_HOOK);
   const main2 = (r2) => {
@@ -74323,7 +74524,10 @@ async function gateWrites(context, page, events = {}) {
     const now = policy === "open" && acted && elsewhere(r2) ? "hold" : policy;
     if (staying && navigates && (main2(r2) || elsewhere(r2))) return hold(route, r2);
     if (now === "open" || now === "real") return route.fallback();
-    if (now === "hold") return write && !(!navigates && readsGraphql(r2.postData())) ? hold(route, r2) : route.fallback();
+    if (now === "hold") {
+      const leaves = !write || !navigates && readsThroughGraphql(r2) || purpose && serves(r2, purpose, navigates, page.url());
+      return leaves ? route.fallback() : hold(route, r2);
+    }
     if (!write && !(navigates && pages)) return route.fallback();
     if (navigates && typeof now.body !== "string") return hold(route, r2);
     events.on?.(r2, "simulated", now.status);
@@ -74357,6 +74561,7 @@ async function gateWrites(context, page, events = {}) {
   });
   const set = async (next) => {
     policy = next;
+    purpose = void 0;
     acted = true;
     if (!routed) {
       routed = true;
@@ -74369,7 +74574,9 @@ async function gateWrites(context, page, events = {}) {
   };
   return {
     act: (p2) => set(p2),
-    allow: () => set("open"),
+    admit: (p2) => {
+      purpose = p2;
+    },
     arm: () => set(policy === "open" ? "hold" : policy),
     leave: async () => {
       if (acted) await set("hold");
@@ -74497,7 +74704,7 @@ function localTierStatus(cwd, choice = {}) {
     const executable = choice.browserPath;
     let isFile = false;
     try {
-      isFile = statSync8(executable).isFile();
+      isFile = statSync9(executable).isFile();
     } catch {
       isFile = false;
     }
@@ -74788,8 +74995,8 @@ async function probeDialogs(page, lang) {
 function clicksAllowed(storageState, interactClicks) {
   return interactClicks === true || !storageState;
 }
-var DOC_MARK = "__u11yRecorded";
-var COLLECT_MARKED = `(() => { const page = ${COLLECT_SNAPSHOT}; window.${DOC_MARK} = true; return page; })()`;
+var COLLECT_MARKED = `(() => { const page = ${COLLECT_SNAPSHOT}; ${MARK_PAGE}; return page; })()`;
+var REPLACED2 = "another page replaced the one collected while it was being measured";
 async function runOnPage(browser, axe, target, isFile, opts) {
   const context = await browser.newContext(opts.storageState ? { storageState: opts.storageState } : {});
   const page = await context.newPage();
@@ -74797,11 +75004,19 @@ async function runOnPage(browser, axe, target, isFile, opts) {
   if (opts.snapshot !== false) await page.addInitScript(TIMER_HOOK).catch(() => {
   });
   const gate = await gateWrites(context, page);
-  const sameDocument2 = async () => {
-    if (snapshot && await page.evaluate(`window.${DOC_MARK}`).catch(() => void 0) !== true)
-      throw new Error("another page replaced the one collected while it was being measured");
-  };
   let snapshot;
+  const shots = {};
+  let left;
+  const onPage = async (none, run) => {
+    if (left) return none(left);
+    const had = new Set(Object.keys(shots));
+    const measured3 = await run();
+    if (await samePage(page)) return measured3;
+    left = REPLACED2;
+    for (const file of Object.keys(shots)) if (!had.has(file)) delete shots[file];
+    return none(left);
+  };
+  const saidBy = (e) => String(e?.message ?? e).slice(0, 160);
   try {
     const url = isFile ? "file://" + resolve16(target) : target;
     const response = await page.goto(url, { waitUntil: "load", timeout: 45e3 });
@@ -74837,11 +75052,13 @@ async function runOnPage(browser, axe, target, isFile, opts) {
         if (media) snapshot.media = media;
       }
     }
+    if (!snapshot) await page.evaluate(MARK_PAGE).catch(() => {
+    });
     const behaviour = snapshot ? await startBehaviour(page) : void 0;
     await behaviour?.idle();
     if (snapshot?.media) await measureFlashInto(page, snapshot.media);
     const axeRun = await runAxe(axe, page, "scan");
-    await sameDocument2();
+    if (!await samePage(page)) throw new Error(REPLACED2);
     const violations = axeRun.violations.map((v2) => ({
       id: v2.id,
       impact: v2.impact ?? null,
@@ -74862,42 +75079,30 @@ async function runOnPage(browser, axe, target, isFile, opts) {
       }
     };
     await gate.act("hold");
-    const focusRing = await probeFocusRing(page, "", void 0, void 0, opts.lang).catch((e) => ({
-      visible: empty2,
-      obscured: empty2,
-      unsure: [],
-      tabStops: [],
-      complete: false,
-      why: String(e?.message ?? e).slice(0, 160)
-    }));
+    const noRing = (why) => ({ visible: empty2, obscured: empty2, unsure: [], tabStops: [], complete: false, why });
+    const focusRing = await onPage(noRing, () => probeFocusRing(page, "", void 0, void 0, opts.lang).catch((e) => noRing(saidBy(e))));
     const focusVisible = focusRing.visible;
     for (const sc of ["2.4.7", "2.4.11"]) {
       if (focusRing.complete) probed.push(sc);
       else skipped.push({ sc, why: focusRing.why ?? "the walk of the tab ring did not cross the whole of it" });
     }
-    const trapWalk = await probeKeyboardTrapRing(page).catch((e) => ({
-      hits: empty2,
-      complete: false,
-      why: String(e?.message ?? e).slice(0, 160)
-    }));
+    const noWalk = (why) => ({ hits: empty2, complete: false, why });
+    const trapWalk = await onPage(noWalk, () => probeKeyboardTrapRing(page).catch((e) => noWalk(saidBy(e))));
     const keyboardTrap = trapWalk.hits;
     if (trapWalk.complete) probed.push("2.1.2");
     else skipped.push({ sc: "2.1.2", why: trapWalk.why ?? "the walk of the tab ring did not cross the whole of it" });
-    const hoverWalk = await probeHoverWalk(page).catch((e) => ({
-      hits: empty2,
-      complete: false,
-      why: String(e?.message ?? e).slice(0, 160)
-    }));
+    const hoverWalk = await onPage(noWalk, () => probeHoverWalk(page).catch((e) => noWalk(saidBy(e))));
     const hover = hoverWalk.hits;
     if (hoverWalk.complete) probed.push("1.4.13");
     else skipped.push({ sc: "1.4.13", why: hoverWalk.why ?? "the hover pass did not open every trigger on the page" });
     const l = opts.lang;
-    await sameDocument2();
     gate.stay();
     const stressed = async (sc, run) => {
-      if (!opts.interact) return empty2;
+      if (!opts.interact || left) return empty2;
       try {
-        return await run();
+        return await onPage((why) => {
+          throw new Error(why);
+        }, run);
       } catch (e) {
         const at = probed.indexOf(sc);
         if (at >= 0) probed.splice(at, 1);
@@ -74907,8 +75112,11 @@ async function runOnPage(browser, axe, target, isFile, opts) {
     };
     let filled = opts.interact;
     if (opts.interact) {
-      filled = await page.evaluate(FILL_INPUTS_STEP).then(() => true).catch(() => false);
-      if (!filled)
+      filled = await onPage(
+        () => false,
+        () => page.evaluate(FILL_INPUTS_STEP).then(() => true).catch(() => false)
+      );
+      if (!filled && !left)
         for (const sc of ["1.4.4", "1.4.10", "1.4.12"])
           skipped.push({ sc, why: "the page's inputs could not be filled, so the filled-input stress never ran" });
     }
@@ -74920,21 +75128,25 @@ async function runOnPage(browser, axe, target, isFile, opts) {
       }
     };
     const WIDE = { width: 1280, height: 900 };
-    const shots = {};
     const shot = async (file) => {
       const png = snapshot ? await page.screenshot({ fullPage: false }).catch(() => void 0) : void 0;
       if (png) shots[file] = png.toString("base64");
     };
-    const unmeasured = (e) => ({ lost: empty2, unsure: [], why: String(e?.message ?? e).slice(0, 160) });
-    const zoomed = await probeZoom(page, WIDE, { lang: l, shot }).catch((e) => ({ zoom: void 0, ...unmeasured(e) }));
+    const unmeasured = (why) => ({ lost: empty2, unsure: [], why });
+    const noZoom = (why) => ({ zoom: void 0, ...unmeasured(why) });
+    const zoomed = await onPage(
+      noZoom,
+      () => probeZoom(page, WIDE, { lang: l, shot }).catch((e) => noZoom(saidBy(e)))
+    );
     const reflowZoom = zoomed.lost;
     if (zoomed.why) skipped.push({ sc: "1.4.4", why: zoomed.why });
     else probed.push("1.4.4");
     const inputOverflowZoom = filled ? await stressed("1.4.4", async () => await page.evaluate(inputOverflowZoomExpr(INPUT_OVERFLOW_DETAIL.zoom[l], CELL_SUFFIX[l]))) : empty2;
-    const narrowed = await probeReflow(page, { width: 320, restore: WIDE }, { lang: l, shot }).catch((e) => ({
-      reflow: { horizontalScroll: false },
-      ...unmeasured(e)
-    }));
+    const noReflow = (why) => ({ reflow: { horizontalScroll: false }, ...unmeasured(why) });
+    const narrowed = await onPage(
+      noReflow,
+      () => probeReflow(page, { width: 320, restore: WIDE }, { lang: l, shot }).catch((e) => noReflow(saidBy(e)))
+    );
     const reflow = narrowed.reflow;
     if (narrowed.why) skipped.push({ sc: "1.4.10", why: narrowed.why });
     else if (!narrowed.lost.length) probed.push("1.4.10");
@@ -74944,7 +75156,10 @@ async function runOnPage(browser, axe, target, isFile, opts) {
     }) : empty2;
     await page.setViewportSize(WIDE).catch(() => {
     });
-    const spaced = await probeTextSpacing(page, { lang: l, shot }).catch(unmeasured);
+    const spaced = await onPage(
+      unmeasured,
+      () => probeTextSpacing(page, { lang: l, shot }).catch((e) => unmeasured(saidBy(e)))
+    );
     const textSpacing = spaced.lost;
     if (spaced.why) skipped.push({ sc: "1.4.12", why: spaced.why });
     else probed.push("1.4.12");
@@ -74958,18 +75173,26 @@ async function runOnPage(browser, axe, target, isFile, opts) {
     if (opts.interact) await page.evaluate(RESTORE_INPUTS_STEP).catch(() => {
     });
     withdrawUnfilled();
-    const dialogFocus = opts.interact ? await probeDialogs(page, l).catch(() => empty2) : [];
-    const liveWalk = opts.interact ? await probeLiveRegion(page, l, opts.allowClicks).catch((e) => ({
-      hits: empty2,
-      complete: false,
-      why: String(e?.message ?? e).slice(0, 160)
-    })) : { hits: empty2, complete: false, why: "stateful probes are off (`scan --no-interact`)" };
+    const dialogFocus = opts.interact ? await onPage(
+      () => empty2,
+      () => probeDialogs(page, l).catch(() => empty2)
+    ) : [];
+    let before;
+    const liveWalk = opts.interact ? await onPage(
+      (why) => before ?? noWalk(why),
+      async () => {
+        const walk4 = await probeLiveRegion(page, l, opts.allowClicks).catch((e) => noWalk(saidBy(e)));
+        if (walk4.navigated) before = walk4;
+        return walk4;
+      }
+    ) : noWalk("stateful probes are off (`scan --no-interact`)");
     const liveRegion = liveWalk.hits;
-    const scripts = behaviour ? await behaviour.finish() : void 0;
+    const digest = behaviour ? await behaviour.finish() : void 0;
+    const scripts = digest && left ? ofRecordedPage(digest, left) : digest;
     if (liveWalk.complete) probed.push("4.1.3");
     else skipped.push({ sc: "4.1.3", why: liveWalk.why ?? "the live-region pass did not exercise the whole page" });
     return {
-      url: page.url() || target,
+      url: snapshot?.url ?? landedUrl,
       landedUrl,
       ...httpStatus !== void 0 ? { httpStatus } : {},
       violations,
@@ -75018,7 +75241,7 @@ async function runScanLocal(opts) {
   if (!isUrl && !existsSync29(opts.target)) {
     throw new Error(`File not found: ${opts.target}. Pass an http(s):// URL or an existing HTML file.`);
   }
-  const isFile = !isUrl && statSync8(opts.target).isFile();
+  const isFile = !isUrl && statSync9(opts.target).isFile();
   const lang = opts.lang ?? "en";
   const interact = opts.interact !== false;
   const { chromium, axe } = resolveLocalDeps(opts.cwd, lang);
@@ -75343,7 +75566,7 @@ function cssFilesUnder(dir, depth = 4) {
       const f2 = join29(d2, name);
       let st;
       try {
-        st = statSync9(f2);
+        st = statSync10(f2);
       } catch {
         continue;
       }
@@ -75377,7 +75600,7 @@ function findProjectStyles(root) {
   for (const entry2 of entries) {
     let src;
     try {
-      src = readFileSync21(entry2, "utf8");
+      src = readFileSync20(entry2, "utf8");
     } catch {
       continue;
     }
@@ -75396,7 +75619,7 @@ function findProjectStyles(root) {
       }
       let css;
       try {
-        css = readFileSync21(f2, "utf8");
+        css = readFileSync20(f2, "utf8");
       } catch {
         skipped.push({ file: label(f2), reason: "unreadable" });
         continue;
@@ -75414,7 +75637,7 @@ function findProjectStyles(root) {
   for (const doc of documents) {
     let src;
     try {
-      src = readFileSync21(doc, "utf8");
+      src = readFileSync20(doc, "utf8");
     } catch {
       continue;
     }
@@ -75495,7 +75718,7 @@ async function serve(root, docs, allowed) {
       return;
     }
     try {
-      const body = readFileSync21(f2);
+      const body = readFileSync20(f2);
       res.writeHead(200, { "content-type": type }).end(body);
     } catch {
       res.writeHead(404).end();
@@ -75597,7 +75820,7 @@ async function snapshotRenderCaptures(opts) {
   const links = paths.map(fsHref);
   for (const u2 of rendered) {
     try {
-      docs.set(u2.id, snapshotDocument(readFileSync21(join29(root, u2.capture), "utf8"), links, u2.component));
+      docs.set(u2.id, snapshotDocument(readFileSync20(join29(root, u2.capture), "utf8"), links, u2.component));
     } catch {
     }
   }
@@ -75687,7 +75910,7 @@ async function snapshotRenderCaptures(opts) {
 }
 function readRenderSnapshotIndex(path) {
   try {
-    const m3 = JSON.parse(readFileSync21(path, "utf8"));
+    const m3 = JSON.parse(readFileSync20(path, "utf8"));
     return m3 && m3.v === 1 && m3.context === "isolated-component" && Array.isArray(m3.units) && m3.styles ? m3 : void 0;
   } catch {
     return void 0;
@@ -76016,11 +76239,11 @@ function renderCriteriaReference(lang = "fr") {
 }
 
 // src/check.ts
-import { existsSync as existsSync32, readFileSync as readFileSync23, readdirSync as readdirSync7 } from "fs";
+import { existsSync as existsSync32, readFileSync as readFileSync22, readdirSync as readdirSync7 } from "fs";
 import { dirname as dirname18, join as join31 } from "path";
 
 // src/verify.ts
-import { existsSync as existsSync31, mkdirSync as mkdirSync15, readFileSync as readFileSync22, writeFileSync as writeFileSync14 } from "fs";
+import { existsSync as existsSync31, mkdirSync as mkdirSync15, readFileSync as readFileSync21, writeFileSync as writeFileSync14 } from "fs";
 import { join as join30 } from "path";
 var VERIFY_MAX = 40;
 var plain6 = (s2) => s2.replace(/\[([^\]]+)\]\(#[^)]*\)/g, "$1");
@@ -76339,7 +76562,7 @@ function writeVerifyContext(outDir, ctx) {
 }
 function readVerifyContext(dir) {
   try {
-    const c = JSON.parse(readFileSync22(join30(dir, VERIFY_CONTEXT_FILE), "utf8"));
+    const c = JSON.parse(readFileSync21(join30(dir, VERIFY_CONTEXT_FILE), "utf8"));
     return c && c.kind === "verify-context" && c.conformities && c.capped ? c : void 0;
   } catch {
     return void 0;
@@ -76352,7 +76575,7 @@ function writeWorklist(items, outDir, semantic, standard = "wcag", lang = "en") 
   let carried = items;
   if (existsSync31(todoPath)) {
     try {
-      const previous = JSON.parse(readFileSync22(todoPath, "utf8"));
+      const previous = JSON.parse(readFileSync21(todoPath, "utf8"));
       const byClaim = new Map(previous.map((it) => [resumableItemKey(it), it]));
       carried = items.map((it) => {
         const old = byClaim.get(resumableItemKey(it));
@@ -76835,7 +77058,7 @@ function checkSemantic(md, opts) {
   if (!existsSync32(artifact)) return { ok: false, issues: [s2.semanticMissing(artifact)], ...empty2 };
   let items;
   try {
-    const parsed = JSON.parse(readFileSync23(artifact, "utf8"));
+    const parsed = JSON.parse(readFileSync22(artifact, "utf8"));
     if (!Array.isArray(parsed)) throw new Error("not an array");
     items = parsed;
   } catch {
@@ -76960,7 +77183,7 @@ function checkSampleCaptured(root = ".", lang = "en") {
   const rc = join31(root, ".ultra11yrc.json");
   let raw;
   try {
-    raw = readFileSync23(rc, "utf8");
+    raw = readFileSync22(rc, "utf8");
   } catch {
     return { ok: true, issues: [], missing: [], declared: 0, captured: 0 };
   }
@@ -77567,7 +77790,7 @@ function writeHook(root, enginePath, failOn) {
 }
 
 // src/install/json-edit.ts
-import { copyFileSync as copyFileSync3, existsSync as existsSync33, mkdirSync as mkdirSync17, readFileSync as readFileSync24, renameSync as renameSync2, rmSync as rmSync4, writeFileSync as writeFileSync17 } from "fs";
+import { copyFileSync as copyFileSync3, existsSync as existsSync33, mkdirSync as mkdirSync17, readFileSync as readFileSync23, renameSync as renameSync2, rmSync as rmSync4, writeFileSync as writeFileSync17 } from "fs";
 import { dirname as dirname19 } from "path";
 var SettingsParseError = class extends Error {
   constructor(path, cause) {
@@ -77581,7 +77804,7 @@ function stamp() {
   return (/* @__PURE__ */ new Date()).toISOString().replaceAll(/[:.]/g, "-");
 }
 function writeTextWithBackup(path, content, marker = "ultra11y") {
-  if (existsSync33(path) && readFileSync24(path, "utf8") === content) return { path, changed: false };
+  if (existsSync33(path) && readFileSync23(path, "utf8") === content) return { path, changed: false };
   mkdirSync17(dirname19(path), { recursive: true });
   let backup;
   if (existsSync33(path)) {
@@ -77601,7 +77824,7 @@ function writeTextWithBackup(path, content, marker = "ultra11y") {
 function editJsonFile(path, mutate) {
   let root = {};
   if (existsSync33(path)) {
-    const raw = readFileSync24(path, "utf8");
+    const raw = readFileSync23(path, "utf8");
     if (raw.trim()) {
       let parsed;
       try {
@@ -77623,7 +77846,7 @@ function editJsonFile(path, mutate) {
 }
 function readJsonSafe(path) {
   try {
-    const parsed = JSON.parse(readFileSync24(path, "utf8"));
+    const parsed = JSON.parse(readFileSync23(path, "utf8"));
     return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
   } catch {
     return null;
@@ -77664,7 +77887,7 @@ function claudeCodeWired(settingsPath) {
 }
 
 // src/install/text-edit.ts
-import { existsSync as existsSync34, readFileSync as readFileSync25, rmSync as rmSync5 } from "fs";
+import { existsSync as existsSync34, readFileSync as readFileSync24, rmSync as rmSync5 } from "fs";
 var BLOCK_BEGIN = "<!-- BEGIN ultra11y (managed by `ultra11y install --agents-md`; edit outside this block) -->";
 var BLOCK_END = "<!-- END ultra11y -->";
 var blockRe = () => new RegExp(`${escapeRe2(BLOCK_BEGIN)}[\\s\\S]*?${escapeRe2(BLOCK_END)}\\n?`);
@@ -77677,14 +77900,14 @@ ${body.trim()}
 ${BLOCK_END}
 `;
   if (!existsSync34(path)) return writeTextWithBackup(path, block);
-  const current = readFileSync25(path, "utf8");
+  const current = readFileSync24(path, "utf8");
   if (blockRe().test(current)) return writeTextWithBackup(path, current.replace(blockRe(), block));
   const sep9 = current.endsWith("\n\n") ? "" : current.endsWith("\n") ? "\n" : "\n\n";
   return writeTextWithBackup(path, `${current}${sep9}${block}`);
 }
 function removeManagedBlock(path) {
   if (!existsSync34(path)) return { path, changed: false };
-  const current = readFileSync25(path, "utf8");
+  const current = readFileSync24(path, "utf8");
   if (!blockRe().test(current)) return { path, changed: false };
   const rest = current.replace(blockRe(), "");
   if (rest.trim() === "") {
@@ -77694,7 +77917,7 @@ function removeManagedBlock(path) {
   return writeTextWithBackup(path, rest.replace(/\n+$/, "\n"));
 }
 function hasManagedBlock(path) {
-  return existsSync34(path) && blockRe().test(readFileSync25(path, "utf8"));
+  return existsSync34(path) && blockRe().test(readFileSync24(path, "utf8"));
 }
 
 // src/install/agents-md.ts
@@ -77754,11 +77977,11 @@ function agentsMdWired(root) {
 }
 
 // src/install/codex.ts
-import { existsSync as existsSync36, readFileSync as readFileSync27 } from "fs";
+import { existsSync as existsSync36, readFileSync as readFileSync26 } from "fs";
 import { join as join35 } from "path";
 
 // src/install/paths.ts
-import { copyFileSync as copyFileSync4, cpSync as cpSync2, existsSync as existsSync35, mkdirSync as mkdirSync18, readFileSync as readFileSync26, realpathSync as realpathSync8, statSync as statSync10 } from "fs";
+import { copyFileSync as copyFileSync4, cpSync as cpSync2, existsSync as existsSync35, mkdirSync as mkdirSync18, readFileSync as readFileSync25, realpathSync as realpathSync8, statSync as statSync11 } from "fs";
 import { homedir } from "os";
 import { dirname as dirname20, join as join34 } from "path";
 function codexHome() {
@@ -77825,7 +78048,7 @@ function copySkillsInto(source, dest) {
       const a2 = join34(from, f2);
       const b = join34(to, f2);
       try {
-        return existsSync35(b) && statSync10(a2).size === statSync10(b).size && readFileSync26(a2).equals(readFileSync26(b));
+        return existsSync35(b) && statSync11(a2).size === statSync11(b).size && readFileSync25(a2).equals(readFileSync25(b));
       } catch {
         return false;
       }
@@ -77884,7 +78107,7 @@ function installCodex({ codexDir, command, skillsSource }) {
     })
   );
   const configPath = join35(codexDir, "config.toml");
-  const current = existsSync36(configPath) ? readFileSync27(configPath, "utf8") : "";
+  const current = existsSync36(configPath) ? readFileSync26(configPath, "utf8") : "";
   const edit = enableHooksFeature(current);
   if (edit.changed) reports.push(writeTextWithBackup(configPath, edit.content));
   if (skillsSource) reports.push(...copySkillsInto(skillsSource, join35(codexDir, "skills")));
@@ -77925,12 +78148,12 @@ function codexWired(codexDir) {
 }
 function codexHooksEnabled(codexDir) {
   const p2 = join35(codexDir, "config.toml");
-  return existsSync36(p2) && HOOKS_ON.test(featuresBody(readFileSync27(p2, "utf8")));
+  return existsSync36(p2) && HOOKS_ON.test(featuresBody(readFileSync26(p2, "utf8")));
 }
 
 // src/install/opencode.ts
 import { spawnSync as spawnSync2 } from "child_process";
-import { existsSync as existsSync37, readFileSync as readFileSync28, rmSync as rmSync6 } from "fs";
+import { existsSync as existsSync37, readFileSync as readFileSync27, rmSync as rmSync6 } from "fs";
 import { join as join36 } from "path";
 var OPENCODE_MARKER = "ULTRA11Y_OPENCODE_PLUGIN";
 var PLUGIN_DIRS = ["plugin", "plugins"];
@@ -77941,7 +78164,7 @@ function opencodePinKey(major) {
   return major === 2 ? "plugins" : "plugin";
 }
 var pluginFile = (configDir, dir) => join36(configDir, dir, "ultra11y.js");
-var ours = (path) => existsSync37(path) && readFileSync28(path, "utf8").includes(OPENCODE_MARKER);
+var ours = (path) => existsSync37(path) && readFileSync27(path, "utf8").includes(OPENCODE_MARKER);
 function parseOpencodeVersion(text2) {
   const m3 = /\bv?(\d+)\.\d+\.\d+/.exec(text2);
   if (!m3) return null;
@@ -77980,7 +78203,7 @@ function isUltra11yPin(entry2) {
 }
 function pinnedKeys(configDir) {
   try {
-    const cfg = JSON.parse(readFileSync28(join36(configDir, "opencode.json"), "utf8"));
+    const cfg = JSON.parse(readFileSync27(join36(configDir, "opencode.json"), "utf8"));
     return ["plugin", "plugins"].filter((k) => Array.isArray(cfg?.[k]) && cfg[k].some(isUltra11yPin));
   } catch {
     return [];
@@ -77992,10 +78215,10 @@ function installOpencode({ configDir, pluginSource, skillsSource, enginePath, ma
   if (existsSync37(target) && !ours(target)) {
     throw new Error(`refusing to overwrite ${target}: it is not a file ultra11y wrote. Remove it manually if you want the plugin here.`);
   }
-  const reports = [writeTextWithBackup(target, readFileSync28(pluginSource, "utf8"))];
+  const reports = [writeTextWithBackup(target, readFileSync27(pluginSource, "utf8"))];
   const guidance = [];
   if (enginePath && existsSync37(enginePath)) {
-    reports.push(writeTextWithBackup(join36(configDir, dir, "ultra11y.mjs"), readFileSync28(enginePath, "utf8")));
+    reports.push(writeTextWithBackup(join36(configDir, dir, "ultra11y.mjs"), readFileSync27(enginePath, "utf8")));
   }
   if (skillsSource) reports.push(...copySkillsInto(skillsSource, join36(configDir, "skills")));
   for (const other of PLUGIN_DIRS) {
@@ -78309,13 +78532,13 @@ function captureCoverageSummary(cov, lang) {
 }
 
 // src/evidence.ts
-import { createHash as createHash13 } from "crypto";
-import { existsSync as existsSync39, mkdirSync as mkdirSync19, readFileSync as readFileSync29, writeFileSync as writeFileSync18 } from "fs";
+import { createHash as createHash14 } from "crypto";
+import { existsSync as existsSync39, mkdirSync as mkdirSync19, readFileSync as readFileSync28, writeFileSync as writeFileSync18 } from "fs";
 import { join as join38 } from "path";
 var DEFAULT_GEOMETRY = { pad: 24, minWidth: 320, minHeight: 120, maxWidth: 960, maxHeight: 540 };
 var DEFAULT_CAPS = { perRule: 6, perPage: 12, total: 200 };
 var HALO = { r: 255, g: 255, b: 255, a: 0.92 };
-var MARK3 = { r: 179, g: 38, b: 30, a: 1 };
+var MARK4 = { r: 179, g: 38, b: 30, a: 1 };
 var RING = 3;
 function pageIdOfSnapshot(file) {
   if (!isSnapshotDom(file)) return null;
@@ -78326,9 +78549,9 @@ function pageIdOfSnapshot(file) {
   const id = rest.slice(0, rest.indexOf("/"));
   return id || null;
 }
-function readJson2(file) {
+function readJson(file) {
   try {
-    return JSON.parse(readFileSync29(file, "utf8"));
+    return JSON.parse(readFileSync28(file, "utf8"));
   } catch {
     return void 0;
   }
@@ -78351,14 +78574,14 @@ function loadPageEvidence(root, pageId) {
   let dom;
   let shot;
   try {
-    dom = readFileSync29(domFile, "utf8");
-    shot = readFileSync29(shotFile);
+    dom = readFileSync28(domFile, "utf8");
+    shot = readFileSync28(shotFile);
   } catch {
     return { skip: "no-snapshot" };
   }
   const img = decodePng(shot);
   if (!img) return { skip: "unreadable-image" };
-  const digest = readJson2(join38(dir, "boxes.json"));
+  const digest = readJson(join38(dir, "boxes.json"));
   if (!digest) return { skip: "no-boxes" };
   const doc = parseHtml(dom, domFile);
   const boxes = alignedBoxes(dom, digest, doc);
@@ -78374,7 +78597,7 @@ function loadPageEvidence(root, pageId) {
   return { pageId, img, scale, viewport, ordinalOf, boxes, truncated: Boolean(digest.truncated) };
 }
 function metaOf(dir) {
-  const raw = readJson2(join38(dir, "meta.json"));
+  const raw = readJson(join38(dir, "meta.json"));
   if (raw === void 0) return void 0;
   const v2 = validateSnapshotMeta(raw);
   return v2.ok && v2.meta ? v2.meta : void 0;
@@ -78394,7 +78617,7 @@ function cropRect(box, g, scale, img) {
 }
 function annotate(raster, target) {
   strokeRect(raster, { x: target.x - RING, y: target.y - RING, w: target.w + RING * 2, h: target.h + RING * 2 }, HALO, RING);
-  strokeRect(raster, target, MARK3, RING);
+  strokeRect(raster, target, MARK4, RING);
   strokeRect(raster, { x: target.x + RING, y: target.y + RING, w: target.w - RING * 2, h: target.h - RING * 2 }, HALO, 1, 6);
   const arm = Math.max(6, Math.min(18, Math.round(Math.min(target.w, target.h) / 3)));
   const t3 = RING;
@@ -78408,8 +78631,8 @@ function annotate(raster, target) {
     [x0, y1, 1, -1],
     [x1, y1, -1, -1]
   ]) {
-    fillRect(raster, { x: dx > 0 ? cx : cx - arm, y: dy > 0 ? cy - t3 : cy, w: arm, h: t3 }, MARK3);
-    fillRect(raster, { x: dx > 0 ? cx - t3 : cx, y: dy > 0 ? cy : cy - arm, w: t3, h: arm }, MARK3);
+    fillRect(raster, { x: dx > 0 ? cx : cx - arm, y: dy > 0 ? cy - t3 : cy, w: arm, h: t3 }, MARK4);
+    fillRect(raster, { x: dx > 0 ? cx - t3 : cx, y: dy > 0 ? cy : cy - arm, w: t3, h: arm }, MARK4);
   }
 }
 function cropFinding(ctx, f2, geometry) {
@@ -78506,7 +78729,7 @@ function bump(t3, reason) {
   t3.skipped[reason] = (t3.skipped[reason] ?? 0) + 1;
 }
 function cropName(f2) {
-  return `${createHash13("sha1").update(findingId(f2)).digest("hex").slice(0, 12)}.png`;
+  return `${createHash14("sha1").update(findingId(f2)).digest("hex").slice(0, 12)}.png`;
 }
 function writeEvidence(result, opts) {
   const root = opts.root ?? process.cwd();
@@ -78602,11 +78825,11 @@ function writeEvidence(result, opts) {
 }
 
 // src/html-emit.ts
-import { copyFileSync as copyFileSync5, mkdirSync as mkdirSync20, readFileSync as readFileSync31, statSync as statSync11, writeFileSync as writeFileSync19 } from "fs";
+import { copyFileSync as copyFileSync5, mkdirSync as mkdirSync20, readFileSync as readFileSync30, statSync as statSync12, writeFileSync as writeFileSync19 } from "fs";
 import { join as join40 } from "path";
 
 // src/theme.ts
-import { existsSync as existsSync40, readFileSync as readFileSync30 } from "fs";
+import { existsSync as existsSync40, readFileSync as readFileSync29 } from "fs";
 import { createRequire as createRequire6 } from "module";
 import { dirname as dirname21, join as join39, resolve as resolve19 } from "path";
 var THEME_NAMES = ["neutral", "dsfr"];
@@ -78709,16 +78932,16 @@ function loadDsfrTheme(root, lang = "fr") {
   if (!dir) throw fail(`${DSFR_PACKAGE} y est introuvable`, `${DSFR_PACKAGE} cannot be found there`);
   let name;
   try {
-    name = JSON.parse(readFileSync30(join39(dir, "package.json"), "utf8")).name;
+    name = JSON.parse(readFileSync29(join39(dir, "package.json"), "utf8")).name;
   } catch {
     name = void 0;
   }
   if (name !== DSFR_PACKAGE) throw fail(`${dir} n'est pas le paquet ${DSFR_PACKAGE}`, `${dir} is not the ${DSFR_PACKAGE} package`);
   const cssPath = join39(dir, DSFR_CSS);
   if (!existsSync40(cssPath)) throw fail(`son fichier ${DSFR_CSS} est absent (${cssPath})`, `its ${DSFR_CSS} is missing (${cssPath})`);
-  const css = readFileSync30(cssPath, "utf8");
+  const css = readFileSync29(cssPath, "utf8");
   const printPath = join39(dir, DSFR_PRINT_CSS);
-  const printCss = existsSync40(printPath) ? readFileSync30(printPath, "utf8") : void 0;
+  const printCss = existsSync40(printPath) ? readFileSync29(printPath, "utf8") : void 0;
   for (const [p2, text2] of [
     [cssPath, css],
     [printPath, printCss ?? ""]
@@ -78734,7 +78957,7 @@ function resolveTheme(name, root, lang = "fr") {
 }
 
 // src/html.ts
-var MARK4 = { C: "C", NC: "NC", NA: "\u2014", manual: "?" };
+var MARK5 = { C: "C", NC: "NC", NA: "\u2014", manual: "?" };
 var CLASS2 = { C: "c", NC: "nc", NA: "na", manual: "m" };
 var T4 = {
   fr: {
@@ -78814,7 +79037,7 @@ function cellHtml(c, tag, skin) {
   if (c.colspan && c.colspan > 1) attrs.push(`colspan="${c.colspan}"`);
   let inner;
   if (c.status) {
-    inner = `<span class="${skin.status(c.status)}">${esc(MARK4[c.status])}</span>${esc(c.text)}`;
+    inner = `<span class="${skin.status(c.status)}">${esc(MARK5[c.status])}</span>${esc(c.text)}`;
   } else {
     inner = c.text === "" ? "\u2014" : runHtml({ text: c.text, mono: c.mono, strong: c.strong, ...c.href ? { href: c.href } : {} });
   }
@@ -79645,14 +79868,14 @@ var T6 = {
 var mb = (n) => (n / (1024 * 1024)).toFixed(1);
 function inlineSize(path) {
   try {
-    return Math.ceil(statSync11(path).size / 3) * 4;
+    return Math.ceil(statSync12(path).size / 3) * 4;
   } catch {
     return 0;
   }
 }
 function dataUri(path) {
   try {
-    return `data:image/png;base64,${readFileSync31(path).toString("base64")}`;
+    return `data:image/png;base64,${readFileSync30(path).toString("base64")}`;
   } catch {
     return void 0;
   }
@@ -79837,13 +80060,13 @@ function noticeRuns(notices) {
 }
 
 // src/serve.ts
-import { copyFileSync as copyFileSync6, createReadStream, existsSync as existsSync41, mkdirSync as mkdirSync21, readdirSync as readdirSync9, readFileSync as readFileSync33, realpathSync as realpathSync9, statSync as statSync13, writeFileSync as writeFileSync20 } from "fs";
+import { copyFileSync as copyFileSync6, createReadStream, existsSync as existsSync41, mkdirSync as mkdirSync21, readdirSync as readdirSync9, readFileSync as readFileSync32, realpathSync as realpathSync9, statSync as statSync14, writeFileSync as writeFileSync20 } from "fs";
 import { createServer as createServer2 } from "http";
 import { dirname as dirname22, extname as extname4, join as join42, posix as posix5, relative as relative17, resolve as resolve20, sep as sep8 } from "path";
 
 // src/serve-history.ts
-import { createHash as createHash14 } from "crypto";
-import { readdirSync as readdirSync8, readFileSync as readFileSync32, statSync as statSync12 } from "fs";
+import { createHash as createHash15 } from "crypto";
+import { readdirSync as readdirSync8, readFileSync as readFileSync31, statSync as statSync13 } from "fs";
 import { join as join41, relative as relative16, sep as sep7 } from "path";
 var HISTORY_MAX_DEPTH = 3;
 var HISTORY_MAX_BYTES = 64 * 1024 * 1024;
@@ -79864,7 +80087,7 @@ function jsonFiles(dir, depth = 0, out = []) {
     }
     if (!e.isFile() || !e.name.toLowerCase().endsWith(".json")) continue;
     try {
-      const st = statSync12(path);
+      const st = statSync13(path);
       if (st.size <= HISTORY_MAX_BYTES) out.push({ file: path, size: st.size, mtimeMs: st.mtimeMs });
     } catch {
     }
@@ -79883,12 +80106,12 @@ function discoverAudits(dir) {
   for (const f2 of files) {
     let raw;
     try {
-      raw = readFileSync32(f2.file, "utf8");
+      raw = readFileSync31(f2.file, "utf8");
     } catch {
       continue;
     }
     if (!raw.includes('"ultra11y"')) continue;
-    const hash = createHash14("sha256").update(raw).digest("hex");
+    const hash = createHash15("sha256").update(raw).digest("hex");
     if (seen.has(hash)) continue;
     let parsed;
     try {
@@ -80265,7 +80488,7 @@ function resolveUnder(root, segments) {
   if (!isInside(realRoot, real2)) return void 0;
   if (!CONTENT_TYPES[extname4(real2).toLowerCase()]) return void 0;
   try {
-    if (!statSync13(real2).isFile()) return void 0;
+    if (!statSync14(real2).isFile()) return void 0;
   } catch {
     return void 0;
   }
@@ -80313,7 +80536,7 @@ function navFor(from, items) {
 function snapshotIndex(ctx, entry2, latest) {
   if (latest) {
     try {
-      const raw = JSON.parse(readFileSync33(join42(ctx.root, RENDER_SNAPSHOT_INDEX), "utf8"));
+      const raw = JSON.parse(readFileSync32(join42(ctx.root, RENDER_SNAPSHOT_INDEX), "utf8"));
       if (raw && raw.v === 1 && Array.isArray(raw.units)) return raw;
     } catch {
     }
@@ -80363,7 +80586,7 @@ function appMapAnnex(entry2, standard) {
   for (const lang of ["fr", "en"]) {
     const file = join42(entry2.dir, annexFileName(standard, entry2.result.date, lang));
     try {
-      if (/^## I\. /m.test(readFileSync33(file, "utf8"))) return file;
+      if (/^## I\. /m.test(readFileSync32(file, "utf8"))) return file;
     } catch {
     }
   }
@@ -80720,7 +80943,7 @@ function filesDoc(ctx, entry2, history, latest, from, nav, summary, slugs) {
     if (!route) continue;
     let bytes = 0;
     try {
-      bytes = statSync13(f2).size;
+      bytes = statSync14(f2).size;
     } catch {
       continue;
     }
@@ -80833,7 +81056,7 @@ function handleRequest(getSite, opts, req, res) {
       return;
     }
     const type = CONTENT_TYPES[extname4(file).toLowerCase()];
-    const st = statSync13(file);
+    const st = statSync14(file);
     const extra = type.startsWith("text/html") || type === "image/svg+xml" ? { "Content-Security-Policy": CSP } : {};
     res.writeHead(200, { ...BASE_HEADERS, "Content-Type": type, "Content-Length": String(st.size), ...extra });
     if (head) {
@@ -80922,7 +81145,7 @@ function exportStatic(opts) {
 }
 
 // src/orchestrate.ts
-import { existsSync as existsSync42, mkdirSync as mkdirSync22, readFileSync as readFileSync34, rmSync as rmSync7, writeFileSync as writeFileSync21 } from "fs";
+import { existsSync as existsSync42, mkdirSync as mkdirSync22, readFileSync as readFileSync33, rmSync as rmSync7, writeFileSync as writeFileSync21 } from "fs";
 import { join as join44, resolve as resolve21 } from "path";
 
 // src/orchestrate-templates.ts
@@ -81415,7 +81638,7 @@ function runStandard(run) {
   if (ctx?.standard) return ctx.standard;
   for (const f2 of ["ADJUDICATE.todo.json", "audit-latest.json"]) {
     try {
-      const std = JSON.parse(readFileSync34(join44(run, f2), "utf8")).standard;
+      const std = JSON.parse(readFileSync33(join44(run, f2), "utf8")).standard;
       if (typeof std === "string" && std) return std;
     } catch {
     }
@@ -81460,7 +81683,7 @@ function renderCommand(engineAbs, args) {
 }
 function judgeEntries(path) {
   try {
-    const file = JSON.parse(readFileSync34(path, "utf8"));
+    const file = JSON.parse(readFileSync33(path, "utf8"));
     return isSecondReadingFile(file) ? file.entries.filter((e) => !isAnswered(e)) : void 0;
   } catch {
     return void 0;
@@ -81474,7 +81697,7 @@ function listPhases(runDir, engineAbs) {
   let adjReady = false;
   if (existsSync42(adjPath)) {
     try {
-      const f2 = JSON.parse(readFileSync34(adjPath, "utf8"));
+      const f2 = JSON.parse(readFileSync33(adjPath, "utf8"));
       if (f2 && f2.kind === "adjudication" && Array.isArray(f2.items)) {
         adjReady = true;
         adjIds = f2.items.map((i) => i.criteriaId);
@@ -81489,7 +81712,7 @@ function listPhases(runDir, engineAbs) {
   let verReady = false;
   if (existsSync42(verPath)) {
     try {
-      const items = JSON.parse(readFileSync34(verPath, "utf8"));
+      const items = JSON.parse(readFileSync33(verPath, "utf8"));
       if (Array.isArray(items)) {
         verReady = true;
         verIds = items.filter(untried).map((i) => String(i.n));
@@ -81536,7 +81759,7 @@ function worklistItems2(ph) {
   if (!ph.ready) return [];
   if (ph.name === "judge") return judgeEntries(ph.worklist) ?? [];
   try {
-    const raw = JSON.parse(readFileSync34(ph.worklist, "utf8"));
+    const raw = JSON.parse(readFileSync33(ph.worklist, "utf8"));
     const items = ph.name === "adjudicate" ? raw.items : raw;
     if (!Array.isArray(items)) return [];
     return ph.name === "verify-report" ? items.filter(untried) : items;
@@ -81754,8 +81977,8 @@ function buildManifest(runDir, engineAbs, batchSize = BATCH_SIZE) {
 }
 function unrenderedInRun(run) {
   try {
-    const audit = JSON.parse(readFileSync34(join44(run, "audit-latest.json"), "utf8"));
-    const todo = JSON.parse(readFileSync34(join44(run, "ADJUDICATE.todo.json"), "utf8"));
+    const audit = JSON.parse(readFileSync33(join44(run, "audit-latest.json"), "utf8"));
+    const todo = JSON.parse(readFileSync33(join44(run, "ADJUDICATE.todo.json"), "utf8"));
     return unrenderedResidual(audit, todo.items ?? []);
   } catch {
     return [];
@@ -81846,9 +82069,9 @@ function orchestrateRun(runDir, engineAbs, opts = {}) {
 }
 
 // src/trial-summary.ts
-import { createHash as createHash15 } from "crypto";
-import { readFileSync as readFileSync35 } from "fs";
-var sha2562 = (path) => createHash15("sha256").update(readFileSync35(path)).digest("hex");
+import { createHash as createHash16 } from "crypto";
+import { readFileSync as readFileSync34 } from "fs";
+var sha2562 = (path) => createHash16("sha256").update(readFileSync34(path)).digest("hex");
 var entry = (it) => ({
   n: it.n,
   kind: it.kind ?? "nc",
@@ -82124,7 +82347,7 @@ ${xs.map(line2).join("\n")}` : t3.none;
 }
 
 // src/journey-run.ts
-import { existsSync as existsSync43, readdirSync as readdirSync10, readFileSync as readFileSync36, rmSync as rmSync8 } from "fs";
+import { existsSync as existsSync43, readdirSync as readdirSync10, readFileSync as readFileSync35, rmSync as rmSync8 } from "fs";
 import { join as join45, resolve as resolve22 } from "path";
 var JOURNEY_ENGINE = "axe-core@playwright (journey)";
 var DEFAULT_TIMEOUT = 5e3;
@@ -82371,6 +82594,14 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
       groups.add(e.name); return true;
     });
   };
+  // Where the form around a control sends its entries, when it sends them with POST. What a button says
+  // instead (formaction) is another request. In a consent banner, the banner's own form only.
+  const postsTo = (e) => {
+    const f = e && !isBody(e) && (e.form || e.closest('form'));
+    if (!f || (f.getAttribute('method') || '').toLowerCase() !== 'post' || (inConsent(e) && !inConsent(f))) return null;
+    const to = f.getAttribute('action') || '';
+    try { return { to: to ? new URL(to, document.baseURI).href : location.href, stated: !!to }; } catch (_) { return null; }
+  };
   const words = (n) => squash(n.innerText || n.textContent).slice(0, 200);
   const refs = (e, a) => (e.getAttribute(a) || '').split(/\\s+/).map((id) => id && document.getElementById(id)).filter(Boolean);
   // Every text about a field: what is tied to it, then what stands beside it and is tied to nothing.
@@ -82596,7 +82827,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
       if (S.form && S.trigger.matches(ENTRY)) S.refused = formNow(S.form, errorCandidates());
       window.addEventListener('invalid', onInvalid, true);
       window.addEventListener('submit', onSubmit, true);
-      const was = { control: about(S.trigger), before: here(), form: S.form ? { at: S.formAt, page: rests.get(S.form).page, rest: Array.from(rests.get(S.form).again), entries: Array.from(S.entries).map((x) => [__sel(x[0]), x[1]]), search: searches(S.form) } : null };
+      const was = { control: about(S.trigger), before: here(), posts: postsTo(S.trigger), form: S.form ? { at: S.formAt, page: rests.get(S.form).page, rest: Array.from(rests.get(S.form).again), entries: Array.from(S.entries).map((x) => [__sel(x[0]), x[1]]), search: searches(S.form) } : null };
       if (S.obs) S.obs.disconnect();
       S.seen = (m) => { for (const r of m) S.records.push(r); sample(m); };
       S.obs = new MutationObserver((m) => S.seen(m));
@@ -82659,10 +82890,9 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
   return true;
 })()`;
 var HAS_LIB = "!!window.__u11yJ";
-var DOC_MARK2 = "window.__u11yRecorded";
-var sameDocument = async (page) => await page.evaluate(`${DOC_MARK2} === location.pathname`).catch(() => false) === true;
-var COLLECT_MARKED2 = `(() => { const page = ${COLLECT_SNAPSHOT}; ${DOC_MARK2} = location.pathname; return page; })()`;
-var REPLACED2 = "another page replaced the one recorded while it was being measured";
+var COLLECT_MARKED2 = `(() => { const page = ${COLLECT_SNAPSHOT}; ${MARK_PAGE}; return page; })()`;
+var MOVED_ON = "the page went on to another one once the control was left: what is on screen since is not the state recorded";
+var REPLACED3 = "another page replaced the one recorded while it was being measured";
 var CONTROL_SELECTOR = 'a[href],area[href],button,input,select,textarea,summary,[tabindex]:not([tabindex^="-"]),[contenteditable=""],[contenteditable="true"],[role=button],[role=link],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=tab],[role=checkbox],[role=radio],[role=switch],[role=option],[role=combobox]';
 var TARGET_INFO = `(() => { ${PRELUDE} const e = document.querySelector('[data-u11y-jt]'); return e ? { selector: __sel(e), html: __html(e) } : null; })()`;
 var UNTAG_TARGET = `(() => { for (const e of Array.from(document.querySelectorAll('[data-u11y-jt]'))) e.removeAttribute('data-u11y-jt'); return true; })()`;
@@ -82877,13 +83107,13 @@ async function readState(page, axe) {
   try {
     collected = await page.evaluate(COLLECT_MARKED2);
   } catch {
-    await page.evaluate(`(${DOC_MARK2} = location.pathname)`).catch(() => {
+    await page.evaluate(MARK_PAGE).catch(() => {
     });
   }
   const url = collected?.url ?? page.url();
   if (!collected) {
     const run = await runAxe(axe, page, "journey");
-    const whole = await sameDocument(page);
+    const whole = await samePage(page);
     return { url, whole, ...whole ? { axe: run } : {} };
   }
   const snapshot = { ...collected };
@@ -82909,9 +83139,9 @@ async function readState(page, axe) {
   try {
     axeRun = await runAxe(axe, page, "journey");
   } catch (e) {
-    if (await sameDocument(page)) throw e;
+    if (await samePage(page)) throw e;
   }
-  if (await sameDocument(page)) return { url, snapshot, behaviour, axe: axeRun, whole: true };
+  if (await samePage(page)) return { url, snapshot, behaviour, axe: axeRun, whole: true };
   return { url, snapshot: collected, whole: false };
 }
 async function capture(page, axe, lang, observe) {
@@ -82945,7 +83175,8 @@ async function capture(page, axe, lang, observe) {
     focusObscured: void 0,
     tabStops: void 0
   });
-  const replaced = async () => !read2.whole || await page.evaluate(`!!${DOC_MARK2}`).catch(() => false) !== true;
+  const gone = !read2.whole || !await sameDocument(page);
+  const movedOn = !gone && !await samePage(page);
   const stress = {
     reopen: async (lent) => await lent.evaluate("window.__u11yJ ? window.__u11yJ.reopen() : false") === true,
     shot: async (file) => {
@@ -82953,30 +83184,35 @@ async function capture(page, axe, lang, observe) {
       if (snapshot && png) snapshot.shots = { ...snapshot.shots, [file]: png.toString("base64") };
     }
   };
-  let probes = await replaced() ? noProbes(REPLACED2) : await runLiveProbes(page, { lang, ...stress }).catch((e) => noProbes(`the live probes failed: ${firstLine3(e)}`));
+  let probes = gone || movedOn ? noProbes(gone ? REPLACED3 : MOVED_ON) : await runLiveProbes(page, { lang, ...stress }).catch((e) => noProbes(`the live probes failed: ${firstLine3(e)}`));
   await page.evaluate("window.__u11yJ && window.__u11yJ.restore()").catch(() => {
   });
   const still = new Set((await openDialogs(page)).map((d2) => d2.key));
-  const gone = opened.find((d2) => !still.has(d2.key));
-  if (await replaced()) {
-    probes = noProbes(REPLACED2);
+  const closed = opened.find((d2) => !still.has(d2.key));
+  const left = gone || movedOn || !await samePage(page);
+  if (left) {
+    if (!movedOn) probes = { ...noProbes(REPLACED3), ...probes.unrestored ? { unrestored: probes.unrestored } : {} };
     delete snapshot?.shots;
-  } else if (gone) {
-    const why = `${gone.name} closed while the probes ran: they measured another state than the one recorded`;
+  } else if (closed) {
+    const why = `${closed.name} closed while the probes ran: they measured another state than the one recorded`;
     probes.skipped = [...probes.skipped ?? [], ...probes.probed.map((sc) => ({ sc, why }))];
     probes.probed = [];
   }
-  if (snapshot) snapshot.scripts = behaviour ? await behaviour.finish() : noDigest(REPLACED2);
+  if (snapshot) {
+    const digest = behaviour ? await behaviour.finish() : noDigest(REPLACED3);
+    snapshot.scripts = left ? ofRecordedPage(digest, movedOn ? MOVED_ON : REPLACED3) : digest;
+  }
   await page.evaluate(STRIP_TAGS).catch(() => {
   });
   return {
     url,
     violations,
-    ...read2.axe ? { axe: read2.axe.engine, ...read2.axe.contrast ? { axeContrast: read2.axe.contrast } : {} } : { axeSkipped: REPLACED2 },
+    ...read2.axe ? { axe: read2.axe.engine, ...read2.axe.contrast ? { axeContrast: read2.axe.contrast } : {} } : { axeSkipped: REPLACED3 },
     ...probes.zoom ? { zoom: probes.zoom } : {},
     reflow: probes.reflow,
     ...probes.reflowLost ? { reflowLost: probes.reflowLost } : {},
     ...probes.unsure ? { unsure: probes.unsure } : {},
+    ...probes.unrestored ? { unrestored: probes.unrestored } : {},
     focusVisible: probes.focusVisible,
     ...probes.focusObscured ? { focusObscured: probes.focusObscured } : {},
     ...probes.tabStops ? { tabStops: probes.tabStops } : {},
@@ -82995,7 +83231,7 @@ function clearJourneySnapshots(root, name) {
   if (!existsSync43(dir)) return;
   for (const id of readdirSync10(dir)) {
     try {
-      const meta2 = JSON.parse(readFileSync36(join45(dir, id, "meta.json"), "utf8"));
+      const meta2 = JSON.parse(readFileSync35(join45(dir, id, "meta.json"), "utf8"));
       if (meta2.runner === "journey" && meta2.journey?.name === name) rmSync8(join45(dir, id), { recursive: true, force: true });
     } catch {
     }
@@ -83263,8 +83499,8 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
             const asking = new Set(leaving.pending);
             const was = await page.evaluate("window.__u11yJ.before()").catch(() => null);
             const sends2 = was && !was.control.consent && actionOf(def, was.control) === "activation";
-            const allowed = !def.server && (was?.form?.search || was?.control.consent && def.consent);
-            if (allowed) await gate.allow();
+            const purpose = def.server ? void 0 : was?.form?.search ? "search" : was?.control.consent && def.consent ? "consent" : void 0;
+            if (purpose) gate.admit({ for: purpose, ...was?.posts ? { form: was.posts } : {} });
             leaving.sent = void 0;
             gate.answerPages(true);
             let late;
@@ -83277,7 +83513,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
             } finally {
               gate.answerPages(false);
             }
-            const sent = allowed ? void 0 : leaving.sent;
+            const sent = leaving.sent;
             if (late) rec.note = [rec.note, late].filter(Boolean).join(" \u2014 ");
             if (tabbing) await focused(since, true);
             stopped = void 0;
@@ -83399,14 +83635,15 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
         }
       if (out.tabStops) out.tabStops = withoutEntries(out.tabStops, clean);
       if (out.axeSkipped) rec.note = [rec.note, `${out.axeSkipped}, twice: this state is incomplete`].filter(Boolean).join(" \u2014 ");
-      if (out.skipped?.some((x2) => x2.why === REPLACED2) && !contexts.some(({ o }) => o.loaded)) {
+      if (out.skipped?.some((x2) => x2.why === REPLACED3) && !contexts.some(({ o }) => o.loaded)) {
         if (def.action === "goto") {
           await gate.leave();
           await page.goto(out.url, { waitUntil: "load" }).catch(() => {
           });
           await settle2(page);
-        } else if (rec !== record.steps.at(-1)) stopped ??= `${REPLACED2}: the next steps have nothing to start from`;
+        } else if (rec !== record.steps.at(-1)) stopped ??= `${REPLACED3}: the next steps have nothing to start from`;
       }
+      if (out.unrestored && rec !== record.steps.at(-1)) stopped ??= out.unrestored;
       if (seen.length) out.dialogs = rec.dialogs = withoutEntries(seen, clean);
       if (cut.length) out.skipped = [...out.skipped ?? [], ...cut];
       if (out.skipped) out.skipped = withoutEntries(out.skipped, clean);
@@ -86991,7 +87228,7 @@ function cmdVerifySummary(p2) {
   const reportPath = verdictsPath === null ? null : need("report");
   const auditPath = reportPath === null ? null : need("in");
   if (verdictsPath === null || reportPath === null || auditPath === null) return 2;
-  const readJson3 = (path, flag) => {
+  const readJson2 = (path, flag) => {
     try {
       return JSON.parse(readText(path));
     } catch {
@@ -86999,7 +87236,7 @@ function cmdVerifySummary(p2) {
       return void 0;
     }
   };
-  const verdicts = readJson3(verdictsPath, "verdicts");
+  const verdicts = readJson2(verdictsPath, "verdicts");
   if (!Array.isArray(verdicts)) {
     if (verdicts !== void 0)
       console.error(
@@ -87007,13 +87244,13 @@ function cmdVerifySummary(p2) {
       );
     return 2;
   }
-  const rawAudit = readJson3(auditPath, "in");
+  const rawAudit = readJson2(auditPath, "in");
   if (rawAudit === void 0) return 2;
   const audit = unwrapAudit(rawAudit);
   let pruned;
   const prunedFlag = p2.flags.pruned;
   if (typeof prunedFlag === "string" && prunedFlag) {
-    const raw = readJson3(prunedFlag, "pruned");
+    const raw = readJson2(prunedFlag, "pruned");
     if (raw === void 0) return 2;
     pruned = { audit: unwrapAudit(raw), path: resolve23(prunedFlag) };
   }

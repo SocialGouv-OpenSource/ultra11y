@@ -30,7 +30,7 @@ import { automaticPassRate } from "./rates.js";
 import { VERSION, SCHEMA_VERSION } from "./types.js";
 import { allSC, allGuidelines } from "./wcag.js";
 import { parseSource } from "./parse/source.js";
-import { attachSignals, isSnapshotDom, PROBES_VERSION, snapshotPageId, WALK_DEPENDENT_SCS } from "./snapshot.js";
+import { attachSignals, isSnapshotDom, PROBES_VERSION, readGeneration, snapshotPageId, WALK_DEPENDENT_SCS, withSignals } from "./snapshot.js";
 import { attr, dynamicSpreadMayProvide, elementsByTag, hasAttr, textContent, type Doc, type CaptureProvenance, type El } from "./parse/html.js";
 import { CAPTURES_DIR, computeCaptureCoverage, enrichCaptureOrigins, isUnderDir, readCaptureDir, capturesForSources } from "./capture.js";
 import { isFullDocument } from "./rules/rule.js";
@@ -1607,7 +1607,8 @@ export function runAudit(opts: AuditInput): AuditResult {
       content = reused.source;
     } else {
       try {
-        content = readText(file);
+        // A snapshot may be collected again right now, and be nowhere for an instant.
+        content = isSnapshotDom(file) ? (readGeneration(dirname(file), ["dom.html"])?.text("dom.html") ?? readText(file)) : readText(file);
       } catch {
         continue; // unreadable / vanished between discovery and read
       }
@@ -1633,12 +1634,22 @@ export function runAudit(opts: AuditInput): AuditResult {
     // is silently dropped. `audit "src/**/*.tsx" --jsx --graph` over a repo with snapshots is
     // exactly how 700 findings reached a report with none of them attributed to a page.
     const ingested = isSnapshotDom(file) || isUnderDir(file, opts.captureDir ?? CAPTURES_DIR);
-    const doc = reused ?? parseSource(content, file, { forceJsx: opts.forceJsx && !ingested });
+    const parse = (text: string): Doc => parseSource(text, file, { forceJsx: opts.forceJsx && !ingested });
+    const read = reused ?? parse(content);
     // A page snapshot carries browser-only signals beside its dom.html (computed styles,
     // boxes, a11y tree, screenshot). Attaching them here — after the parse, where file IO
     // already lives — is what lets the rendered rules decide criteria the source cannot,
     // OFFLINE and with no browser. A no-op for every other file.
-    attachSignals(doc);
+    //
+    // ONE COLLECTION, WHOLE: a page collected again since its DOM was read is read again. One that never
+    // holds still is said to be unread, by this warning and by the diagnostic (« not-read »). The index
+    // holds no later DOM to read: there, measures of another DOM are simply not attached.
+    const doc = staged !== undefined ? read : withSignals(read, () => parse(readText(file)));
+    if (staged !== undefined) attachSignals(read);
+    if (!doc) {
+      opts.onWarn?.(`ultra11y: ${file}: the page was collected again each time it was read — not audited. Run the audit once the collection is over.`);
+      continue;
+    }
     foldDoc(acc, doc, graph);
   }
 

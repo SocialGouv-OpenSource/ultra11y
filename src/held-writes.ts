@@ -6,7 +6,11 @@
 // most pages read with POST (search, GraphQL, analytics), and opening an address is all it takes to
 // trigger it. From the first action on a document, every request that writes is held, however late,
 // until another document takes its place. A read stays one: GET, HEAD, OPTIONS, and the query a GraphQL
-// body spells out.
+// body spells out, sent with POST to what is known to be a GraphQL endpoint. In doubt, held.
+//
+// A SEARCH AND AN ANSWER ABOUT CONSENT are the user's own request (`admit`), and nothing else is: the
+// control only says what the action is for, the request has to say it as well. Never a PUT, a PATCH or a
+// DELETE, nor what the page had pending for another reason.
 //
 // What cannot be held: a WebSocket already open, and, with a Playwright that does not route them, the
 // requests a service worker makes itself.
@@ -32,7 +36,23 @@ export const LEAVING_HOOK = `(() => {
 })()`;
 
 const address = (url: string): string => url.split("#")[0]!;
-const isWrite = (r: Any): boolean => !/^(?:GET|HEAD|OPTIONS)$/i.test(r.method());
+const TUNNELLED = /(?:^|&)_method=(put|patch|delete)\b|name="_method"\s+(put|patch|delete)\b/i;
+const bodyOf = (r: Any): string => {
+  try {
+    return (r.postData() as string | null) ?? "";
+  } catch {
+    return "";
+  }
+};
+/** The method the server will act upon: a form can only send a POST, and frameworks read the real one
+ *  from a header or from a field. */
+const methodOf = (r: Any): string => {
+  const asked = r.headers()["x-http-method-override"] as string | undefined;
+  const sent = String(r.method()).toUpperCase();
+  const field = sent === "POST" ? TUNNELLED.exec(bodyOf(r)) : null;
+  return (asked ?? field?.[1] ?? field?.[2] ?? sent).toUpperCase();
+};
+const isWrite = (r: Any): boolean => !/^(?:GET|HEAD|OPTIONS)$/.test(methodOf(r));
 
 /** A GraphQL query: the one read whose body says that it is one. */
 export function readsGraphql(body: string | null | undefined): boolean {
@@ -49,11 +69,61 @@ export function readsGraphql(body: string | null | undefined): boolean {
   }
 }
 
+/** Does this request read through GraphQL? Its body is not enough: any endpoint may take a `query`, a
+ *  saved search for one. It is a POST, to an address named after GraphQL or declared as such. */
+function readsThroughGraphql(r: Any): boolean {
+  if (methodOf(r) !== "POST") return false;
+  const { "content-type": type = "", accept = "" } = r.headers() as Record<string, string>;
+  const raw = /^application\/graphql\s*(?:;|$)/i.test(type);
+  const declared = raw || /application\/graphql(?:-response)?\+json/i.test(`${type} ${accept}`);
+  let path = "";
+  try {
+    path = new URL(r.url()).pathname;
+  } catch {
+    /* no address, no endpoint */
+  }
+  if (!declared && !/(?:^|\/)_?(?:graphql|gql)(?:\.\w+)?(?:\/|$)/i.test(path)) return false;
+  return readsGraphql(raw ? JSON.stringify({ query: bodyOf(r) }) : bodyOf(r));
+}
+
+/** What the action in progress is for, when that is a request of the user's own. */
+export interface Purpose {
+  for: "search" | "consent";
+  /** Where the form around the control sends its entries with POST. `stated`: it names the address
+   *  itself, so a script that sends them in its place is recognised too. */
+  form?: { to: string; stated: boolean };
+}
+
+/** An address that only answers a search: the last word of its path says so, and none says that
+ *  something is kept. `/searches` and `/saved/search` make a new saved search. */
+const SEARCHES = /\/(?:_?m?search|multi[-_]?search|recherche[rz]?|suggest(?:ions?)?|autocomplete)(?:\.\w+)?\/?$|\/indexes\/[^/]+\/quer(?:y|ies)\/?$/i;
+const KEEPS = /sav(?:e|ed|ing)\b|favou?rit|alert|histor|subscri|enregistr|abonne/i;
+/** The managers that record an answer on a server name what they record in the address. */
+const CONSENTS = /consent|consensu|cookie|privacy|gdpr|rgpd|\btcf|didomi|axept|complianz/i;
+
+/** Does this write serve the purpose of the action? */
+function serves(r: Any, purpose: Purpose, navigates: boolean, here: string): boolean {
+  if (methodOf(r) !== "POST") return false;
+  const to = r.url() as string;
+  const { form } = purpose;
+  if (form && (navigates || form.stated) && address(to) === address(form.to)) return true;
+  if (navigates) return false;
+  try {
+    const u = new URL(to);
+    if (purpose.for === "search") return SEARCHES.test(u.pathname) && !KEEPS.test(u.pathname);
+    // The name of the site itself says nothing of what one of its addresses does.
+    return CONSENTS.test(u.origin === new URL(here).origin ? u.pathname : u.host + u.pathname);
+  } catch {
+    return false;
+  }
+}
+
 export interface WriteGate {
   /** The document is about to be acted upon. */
   act(policy: Exclude<WritePolicy, "open">): Promise<void>;
-  /** What the control does is what the user asked for: its requests leave. */
-  allow(): Promise<void>;
+  /** The action about to be done is a request of the user's own: what serves it leaves, until the next
+   *  call. Everything else it makes the page write is held as before. */
+  admit(purpose: Purpose): void;
   /** An instrument is about to act: hold, unless the step in progress said otherwise. */
   arm(): Promise<void>;
   /** The document is being left for another one: whatever was said for it is over. */
@@ -78,6 +148,7 @@ export async function gateWrites(context: Any, page: Any, events: GateEvents = {
   let staying = false;
   let routed = false;
   let coming: Any;
+  let purpose: Purpose | undefined;
   const held: string[] = [];
   await context.addInitScript(LEAVING_HOOK);
 
@@ -119,7 +190,10 @@ export async function gateWrites(context: Any, page: Any, events: GateEvents = {
     const now: WritePolicy = policy === "open" && acted && elsewhere(r) ? "hold" : policy;
     if (staying && navigates && (main(r) || elsewhere(r))) return hold(route, r);
     if (now === "open" || now === "real") return route.fallback();
-    if (now === "hold") return write && !(!navigates && readsGraphql(r.postData())) ? hold(route, r) : route.fallback();
+    if (now === "hold") {
+      const leaves = !write || (!navigates && readsThroughGraphql(r)) || (purpose && serves(r, purpose, navigates, page.url()));
+      return leaves ? route.fallback() : hold(route, r);
+    }
     if (!write && !(navigates && pages)) return route.fallback();
     // A whole page in answer needs a page to show: without one, the form stays where it is.
     if (navigates && typeof now.body !== "string") return hold(route, r);
@@ -158,6 +232,7 @@ export async function gateWrites(context: Any, page: Any, events: GateEvents = {
 
   const set = async (next: WritePolicy): Promise<void> => {
     policy = next;
+    purpose = undefined;
     acted = true;
     // Installed with the first action: routing turns the browser's cache off.
     if (!routed) {
@@ -170,7 +245,9 @@ export async function gateWrites(context: Any, page: Any, events: GateEvents = {
   };
   return {
     act: (p) => set(p),
-    allow: () => set("open"),
+    admit: (p) => {
+      purpose = p;
+    },
     arm: () => set(policy === "open" ? "hold" : policy),
     leave: async () => {
       if (acted) await set("hold");

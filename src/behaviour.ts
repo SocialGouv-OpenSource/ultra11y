@@ -511,6 +511,24 @@ export function noDigest(why: string): ScriptsDigest {
   return { v: SCRIPTS_VERSION, collected: "none", why, caps: { ...BEHAVIOUR_CAPS } };
 }
 
+/** A digest whose window was still open when another page was drawn in the same document. The listeners,
+ *  the inline handlers and the resources were the recorded page's; of the rest, what is about one of its
+ *  own elements stays (`i` is its place in the recorded DOM), except what an interaction changed there:
+ *  nobody can tell it from the page being replaced. */
+export function ofRecordedPage(digest: ScriptsDigest, why: string): ScriptsDigest {
+  if (digest.collected === "none") return digest;
+  const own = <T extends { i: number }>(list: T[] | undefined): T[] => (list ?? []).filter((e) => e.i >= 0);
+  return {
+    ...digest,
+    why: digest.why ?? why,
+    ariaMutations: own(digest.ariaMutations).filter((m) => m.phase !== "interaction"),
+    liveRegions: own(digest.liveRegions),
+    updates: [],
+    motion: own(digest.motion),
+    animations: own(digest.animations),
+  };
+}
+
 /** Run as `this` = a listener's target, through `Runtime.callFunctionOn`. */
 const DESCRIBE_THIS = `function () { const B = window.__ultra11yBehaviour; return B ? B.describe(this) : null; }`;
 

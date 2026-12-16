@@ -280,4 +280,49 @@ describe("the probes never outlive the budget they were given", () => {
     });
     expect(Date.now() - started).toBeLessThan(3_000);
   });
+
+  // A resize that left before the time was up cannot be called back.
+  it("waits for a resize already asked for before it puts the page back", async () => {
+    const landed: number[] = [];
+    let size = { width: 1280, height: 900 };
+    const page = fakePage({
+      viewportSize: () => size,
+      setViewportSize: async (s: { width: number; height: number }) => {
+        if (s.width === 320) await new Promise((resolve) => setTimeout(resolve, 600));
+        size = s;
+        landed.push(s.width);
+      },
+    });
+    const r = await runLiveProbes(page, { only: ["1.4.10"], limits: { budgetMs: 300 } });
+    expect([[...landed], r.unrestored]).toEqual([[320, 1280], undefined]);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect([landed, size.width]).toEqual([[320, 1280], 1280]);
+  });
+
+  it("says that the page was not put back when that resize does not come back, and measures nothing more on it", async () => {
+    const never = fakePage({ setViewportSize: (s: { width: number }) => (s.width === 320 ? new Promise(() => {}) : Promise.resolve()) });
+    const started = Date.now();
+    const r = await runLiveProbes(never, { only: ["1.4.10"], limits: { budgetMs: 300 } });
+    expect(Date.now() - started).toBeLessThan(3_000);
+    expect(r.unrestored).toMatch(/not put back.*1\.4\.10.*setViewportSize had not ended/);
+
+    // A measure that fails, time left, on a page that then keeps the wrong window.
+    let size = { width: 1280, height: 900 };
+    const stuck = fakePage({
+      viewportSize: () => size,
+      setViewportSize: async (s: { width: number; height: number }) => {
+        if (s.width !== 320) throw new Error("no more");
+        size = s;
+      },
+    });
+    const { evaluate } = stuck;
+    stuck.evaluate = async (script: string) => {
+      if (script.includes("horizontalScroll")) throw new Error("gone");
+      return evaluate(script);
+    };
+    const s = await runLiveProbes(stuck, { only: ["1.4.10", "1.4.12"] });
+    expect(s.unrestored).toMatch(/stayed at 320x900 instead of 1280x900/);
+    expect(s.probed).toEqual([]);
+    expect(s.skipped).toContainEqual({ sc: "1.4.12", why: s.unrestored });
+  });
 });

@@ -16,6 +16,8 @@ import { type DiscoverOpts, discoverUrls, type ProbeHit, type RunnerOutput, tagS
 // already owns — see src/probes.ts. Imported, never copied: a probe that means two things
 // in two runtimes is worse than no probe.
 import {
+  type FocusRingHits,
+  type LiveRegionWalk,
   DOUBLE_TEXT,
   END_PROBE_STEP,
   FOCUS_CHECK_PROBE,
@@ -51,7 +53,8 @@ import {
   TEXT_SPACING_PROBE,
 } from "./probes.js";
 import { type AxeEngine, resolveAxeEngine, runAxe } from "./axe-engine.js";
-import { TIMER_HOOK, behaviourSources, startBehaviour } from "./behaviour.js";
+import { TIMER_HOOK, behaviourSources, ofRecordedPage, startBehaviour } from "./behaviour.js";
+import { MARK_PAGE, SAME_PAGE, samePage } from "./same-page.js";
 import { sampleScope } from "./sample.js";
 import { gateWrites, LEAVING_HOOK } from "./held-writes.js";
 import { landedOnRequestedPage } from "./reachability.js";
@@ -667,6 +670,8 @@ export function probeSources(): Record<string, string> {
     // producer (`scan`, the E2E integrations), so it is syntax-gated here like the probes.
     COLLECT_SNAPSHOT,
     COLLECT_MARKED,
+    MARK_PAGE,
+    SAME_PAGE,
     LEAVING_HOOK,
     LOADING_STATE,
     CONSENT_STATE,
@@ -677,10 +682,10 @@ export function probeSources(): Record<string, string> {
   };
 }
 
-/** Set on the document in the evaluation that reads its DOM: what is measured on another one is not
- *  about it. */
-const DOC_MARK = "__u11yRecorded";
-const COLLECT_MARKED = `(() => { const page = ${COLLECT_SNAPSHOT}; window.${DOC_MARK} = true; return page; })()`;
+/** The DOM, and the identity of its page in the same evaluation (src/same-page.ts): what is measured once
+ *  another page is on screen is not about it. */
+const COLLECT_MARKED = `(() => { const page = ${COLLECT_SNAPSHOT}; ${MARK_PAGE}; return page; })()`;
+const REPLACED = "another page replaced the one collected while it was being measured";
 
 /** Drive one page through axe-core + every probe, returning a RunnerOutput. */
 async function runOnPage(
@@ -700,11 +705,22 @@ async function runOnPage(
   // A SCAN SUBMITS NOTHING. What the probes make the page write, or the page filling a field leaves
   // for, is held from their first action to the end (src/held-writes.ts).
   const gate = await gateWrites(context, page);
-  const sameDocument = async (): Promise<void> => {
-    if (snapshot && (await page.evaluate(`window.${DOC_MARK}`).catch(() => undefined)) !== true)
-      throw new Error("another page replaced the one collected while it was being measured");
-  };
   let snapshot: CollectedPage | undefined;
+  const shots: Partial<Record<StressShot, string>> = {};
+  /** Why the page on screen is no longer the one collected: set once, and nothing more is measured. */
+  let left: string | undefined;
+  /** One measure, kept only if the page is still there at its end. The collected page keeps its DOM, its
+   *  axe results and what was measured before; the rest says why it is missing. */
+  const onPage = async <T>(none: (why: string) => T, run: () => Promise<T>): Promise<T> => {
+    if (left) return none(left);
+    const had = new Set(Object.keys(shots));
+    const measured = await run();
+    if (await samePage(page)) return measured;
+    left = REPLACED;
+    for (const file of Object.keys(shots) as StressShot[]) if (!had.has(file)) delete shots[file];
+    return none(left);
+  };
+  const saidBy = (e: unknown): string => String((e as Error)?.message ?? e).slice(0, 160);
   try {
     const url = isFile ? "file://" + resolve(target) : target;
     const response = await page.goto(url, { waitUntil: "load", timeout: 45000 });
@@ -782,6 +798,7 @@ async function runOnPage(
     // it. Its idle half runs now, before axe and the probes touch anything — what changes then
     // changed on its own (a carousel, a ticker). The probes below are its interaction half: a
     // button the live-region pass clicks toggles its `aria-expanded` under the observer.
+    if (!snapshot) await page.evaluate(MARK_PAGE).catch(() => {});
     const behaviour = snapshot ? await startBehaviour(page) : undefined;
     await behaviour?.idle();
     // The flash measure (#208), after the idle half and before axe or any probe touches the page:
@@ -790,7 +807,7 @@ async function runOnPage(
 
     // The controlled axe run (src/axe-engine.ts): ultra11y's pinned axe-core and rule tags.
     const axeRun = await runAxe(axe, page, "scan");
-    await sameDocument();
+    if (!(await samePage(page))) throw new Error(REPLACED);
     const violations = (axeRun.violations as Any[]).map((v: Any) => ({
       id: v.id as string,
       impact: (v.impact ?? null) as string | null,
@@ -839,14 +856,8 @@ async function runOnPage(
     // nothing found » over the part of the ring nobody reached — and 2.4.11 was credited even
     // when the walk had THROWN, because its `push` sat outside the guard entirely.
     await gate.act("hold");
-    const focusRing = await probeFocusRing(page, "", undefined, undefined, opts.lang).catch((e: unknown) => ({
-      visible: empty,
-      obscured: empty,
-      unsure: [],
-      tabStops: [],
-      complete: false,
-      why: String((e as Error)?.message ?? e).slice(0, 160),
-    }));
+    const noRing = (why: string): FocusRingHits => ({ visible: empty, obscured: empty, unsure: [], tabStops: [], complete: false, why });
+    const focusRing = await onPage(noRing, () => probeFocusRing(page, "", undefined, undefined, opts.lang).catch((e: unknown) => noRing(saidBy(e))));
     const focusVisible = focusRing.visible;
     for (const sc of ["2.4.7", "2.4.11"]) {
       if (focusRing.complete) probed.push(sc);
@@ -856,24 +867,16 @@ async function runOnPage(
     // just laid down. Before the inputs are filled and before any viewport change: a tab ring
     // measured at 320px, or with every field carrying injected text, is not the ring a keyboard
     // user meets.
-    const trapWalk = await probeKeyboardTrapRing(page).catch((e: unknown) => ({
-      hits: empty,
-      complete: false,
-      why: String((e as Error)?.message ?? e).slice(0, 160),
-    }));
+    const noWalk = (why: string): LiveRegionWalk => ({ hits: empty, complete: false, why });
+    const trapWalk = await onPage(noWalk, () => probeKeyboardTrapRing(page).catch((e: unknown) => noWalk(saidBy(e))));
     const keyboardTrap = trapWalk.hits;
     if (trapWalk.complete) probed.push("2.1.2");
     else skipped.push({ sc: "2.1.2", why: trapWalk.why ?? "the walk of the tab ring did not cross the whole of it" });
-    const hoverWalk = await probeHoverWalk(page).catch((e: unknown) => ({
-      hits: empty,
-      complete: false,
-      why: String((e as Error)?.message ?? e).slice(0, 160),
-    }));
+    const hoverWalk = await onPage(noWalk, () => probeHoverWalk(page).catch((e: unknown) => noWalk(saidBy(e))));
     const hover = hoverWalk.hits;
     if (hoverWalk.complete) probed.push("1.4.13");
     else skipped.push({ sc: "1.4.13", why: hoverWalk.why ?? "the hover pass did not open every trigger on the page" });
     const l = opts.lang;
-    await sameDocument();
     gate.stay();
     // A STRESS THAT FAILED WITHDRAWS THE CRITERION IT WAS MEASURING.
     //
@@ -884,9 +887,12 @@ async function runOnPage(
     // throw, be replaced by an empty list, and the criterion still close as conforming — a
     // constat lost and a `C` published over it.
     const stressed = async (sc: string, run: () => Promise<ProbeHit[]>): Promise<ProbeHit[]> => {
-      if (!opts.interact) return empty;
+      // Already gone before this one: the measure beside it has said so for this criterion.
+      if (!opts.interact || left) return empty;
       try {
-        return await run();
+        return await onPage((why) => {
+          throw new Error(why);
+        }, run);
       } catch (e: unknown) {
         const at = probed.indexOf(sc);
         if (at >= 0) probed.splice(at, 1);
@@ -898,11 +904,15 @@ async function runOnPage(
     // absorbed into three empty results that look like clean pages.
     let filled = opts.interact;
     if (opts.interact) {
-      filled = await page
-        .evaluate(FILL_INPUTS_STEP)
-        .then(() => true)
-        .catch(() => false);
-      if (!filled)
+      filled = await onPage(
+        () => false,
+        () =>
+          page
+            .evaluate(FILL_INPUTS_STEP)
+            .then(() => true)
+            .catch(() => false),
+      );
+      if (!filled && !left)
         for (const sc of ["1.4.4", "1.4.10", "1.4.12"])
           skipped.push({ sc, why: "the page's inputs could not be filled, so the filled-input stress never ran" });
     }
@@ -920,13 +930,15 @@ async function runOnPage(
       }
     };
     const WIDE = { width: 1280, height: 900 };
-    const shots: Partial<Record<StressShot, string>> = {};
     const shot = async (file: StressShot): Promise<void> => {
       const png = snapshot ? ((await page.screenshot({ fullPage: false }).catch(() => undefined)) as Buffer | undefined) : undefined;
       if (png) shots[file] = png.toString("base64");
     };
-    const unmeasured = (e: unknown) => ({ lost: empty, unsure: [], why: String((e as Error)?.message ?? e).slice(0, 160) });
-    const zoomed = await probeZoom(page, WIDE, { lang: l, shot }).catch((e: unknown) => ({ zoom: undefined, ...unmeasured(e) }));
+    const unmeasured = (why: string) => ({ lost: empty, unsure: [], why });
+    const noZoom = (why: string) => ({ zoom: undefined, ...unmeasured(why) });
+    const zoomed = await onPage<Awaited<ReturnType<typeof probeZoom>> | ReturnType<typeof noZoom>>(noZoom, () =>
+      probeZoom(page, WIDE, { lang: l, shot }).catch((e: unknown) => noZoom(saidBy(e))),
+    );
     const reflowZoom = zoomed.lost;
     if (zoomed.why) skipped.push({ sc: "1.4.4", why: zoomed.why });
     else probed.push("1.4.4");
@@ -942,10 +954,10 @@ async function runOnPage(
     // of selectors used to be all a reviewer had, and an 8px logo overhang reads exactly like a
     // column of cut-off text until somebody looks. Taken in the state the probe read — inputs
     // filled when interactions are on — and only beside a snapshot, which is where it is kept.
-    const narrowed = await probeReflow(page, { width: 320, restore: WIDE }, { lang: l, shot }).catch((e: unknown) => ({
-      reflow: { horizontalScroll: false },
-      ...unmeasured(e),
-    }));
+    const noReflow = (why: string) => ({ reflow: { horizontalScroll: false }, ...unmeasured(why) });
+    const narrowed = await onPage<Awaited<ReturnType<typeof probeReflow>> | ReturnType<typeof noReflow>>(noReflow, () =>
+      probeReflow(page, { width: 320, restore: WIDE }, { lang: l, shot }).catch((e: unknown) => noReflow(saidBy(e))),
+    );
     const reflow: RunnerOutput["reflow"] = narrowed.reflow;
     if (narrowed.why) skipped.push({ sc: "1.4.10", why: narrowed.why });
     else if (!narrowed.lost.length) probed.push("1.4.10");
@@ -956,7 +968,9 @@ async function runOnPage(
         })
       : empty;
     await page.setViewportSize(WIDE).catch(() => {});
-    const spaced = await probeTextSpacing(page, { lang: l, shot }).catch(unmeasured);
+    const spaced = await onPage<Awaited<ReturnType<typeof probeTextSpacing>>>(unmeasured, () =>
+      probeTextSpacing(page, { lang: l, shot }).catch((e: unknown) => unmeasured(saidBy(e))),
+    );
     const textSpacing = spaced.lost;
     if (spaced.why) skipped.push({ sc: "1.4.12", why: spaced.why });
     else probed.push("1.4.12");
@@ -977,26 +991,37 @@ async function runOnPage(
     // measurement probe would leak that state into the measurements. Dialog focus issues
     // fold into the same 2.4.7 focus-visible bucket.
     withdrawUnfilled();
-    const dialogFocus = opts.interact ? await probeDialogs(page, l).catch(() => empty) : [];
+    const dialogFocus = opts.interact
+      ? await onPage(
+          () => empty,
+          () => probeDialogs(page, l).catch(() => empty),
+        )
+      : [];
     // Through the same guard as every other probe, so a page whose live-region pass THREW is
     // recorded as unmeasured rather than as clean.
     // Same rule as the tab-ring walks: a pass that declined half the page's interactions has
     // not measured 4.1.3 on it, whatever its silence looks like.
+    // A button may well lead to another page: what was seen before it did is this page's.
+    let before: LiveRegionWalk | undefined;
     const liveWalk = opts.interact
-      ? await probeLiveRegion(page, l, opts.allowClicks).catch((e: unknown) => ({
-          hits: empty,
-          complete: false,
-          why: String((e as Error)?.message ?? e).slice(0, 160),
-        }))
-      : { hits: empty, complete: false, why: "stateful probes are off (`scan --no-interact`)" };
+      ? await onPage(
+          (why) => before ?? noWalk(why),
+          async () => {
+            const walk = await probeLiveRegion(page, l, opts.allowClicks).catch((e: unknown) => noWalk(saidBy(e)));
+            if (walk.navigated) before = walk;
+            return walk;
+          },
+        )
+      : noWalk("stateful probes are off (`scan --no-interact`)");
     const liveRegion = liveWalk.hits;
     // Closed last, after every probe has had its turn at the page. Never fatal: a window that
     // could not be read is recorded as such (`collected: "none"`), never dropped.
-    const scripts = behaviour ? await behaviour.finish() : undefined;
+    const digest = behaviour ? await behaviour.finish() : undefined;
+    const scripts = digest && left ? ofRecordedPage(digest, left) : digest;
     if (liveWalk.complete) probed.push("4.1.3");
     else skipped.push({ sc: "4.1.3", why: liveWalk.why ?? "the live-region pass did not exercise the whole page" });
     return {
-      url: (page.url() as string) || target,
+      url: snapshot?.url ?? landedUrl,
       landedUrl,
       ...(httpStatus !== undefined ? { httpStatus } : {}),
       violations,

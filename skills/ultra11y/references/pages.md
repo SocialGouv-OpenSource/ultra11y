@@ -93,7 +93,8 @@ Chaque motif nomme la preuve concernée : fichier supprimé, capture d’écran 
 coupé, sonde arrêtée par son budget, état jamais atteint, page encore en chargement, fichier laissé
 par une collecte précédente. Un instantané sans `manifest.json` (ancien format, collecte
 interrompue) est `partial` : refaites la capture. Réécrire un instantané efface d’abord les fichiers
-du précédent.
+du précédent. Un instantané refait pendant qu’on le lit est relu jusqu’à ce que tous ses fichiers viennent
+de la même collecte ; s’il change à chaque lecture, il est signalé et n’est pas audité.
 
 Le repli (`verify --apply`) et `check --in` revérifient les captures sur le disque et affichent ce
 diagnostic ; `--json` le donne sous `collection`. Le rapport le résume en tête, et son annexe J liste,

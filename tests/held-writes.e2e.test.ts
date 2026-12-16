@@ -17,6 +17,7 @@ const gql = (path: string, query: string) => post(path, `JSON.stringify({query:'
 /** Once the capture watches the page, so after its DOM was read. */
 const WATCHED = (then: string) =>
   `<script>const t=setInterval(()=>{if(window.__ultra11yBehaviour){clearInterval(t);setTimeout(()=>{${then}},200)}},50)</script>`;
+const ROUTE = (to: string) => `history.pushState({},'','${to}');document.body.innerHTML='<main><h1>Autre</h1><p id=b>Page b</p></main>'`;
 const PAGES: Record<string, string> = {
   hidden: `<form method="post" action="/hidden-save"><input type="hidden" name="id" value="1"><button>Enregistrer</button></form>`,
   change: `<form method="post" action="/change-save"><label>Tri <select name="t" onchange="this.form.requestSubmit()"><option>un</option><option>deux</option></select></label></form>`,
@@ -24,13 +25,24 @@ const PAGES: Record<string, string> = {
   late: `<button onclick="setTimeout(()=>${post("/late-save")},1800)">Plus tard</button>`,
   typed: `<label>Note <input oninput="${post("/typed-save")}"></label>`,
   beacon: `<button onclick="navigator.sendBeacon('/beacon-click')">Suivre</button><script>for (const t of ['pagehide','unload']) addEventListener(t,()=>{navigator.sendBeacon('/beacon-leave');${post("/fetch-leave", "'x'", ",keepalive:true")}})</script>`,
-  reads: `<script>${post("/reads-load")}</script><button onclick="${gql("/reads-query", "query Q { a }").replace(/"/g, "&quot;")}">Lire</button><button onclick="${gql("/reads-mutation", "mutation M { a }").replace(/"/g, "&quot;")}">Écrire</button><a href="/reads2">Suite</a>`,
+  reads: `<script>${post("/reads-load")}</script><button onclick="${gql("/reads-query/graphql", "query Q { a }").replace(/"/g, "&quot;")}">Lire</button><button onclick="${gql("/reads-mutation/graphql", "mutation M { a }").replace(/"/g, "&quot;")}">Écrire</button><a href="/reads2">Suite</a>`,
   reads2: `<script>${post("/reads2-load")}</script><p>Suite</p>`,
   twice: `<button onclick="${post("/twice-first")}.then(()=>setTimeout(()=>${post("/twice-late")},1800))">Deux envois</button>`,
   leaves: `<p id="a">Page a</p>${WATCHED("location.replace('/arrives')")}`,
   arrives: `<p id="b">Page b</p><img src="data:,">`,
   restless: `<p>Sans repos</p><img src="data:,">${WATCHED("location.reload()")}`,
+  // An application that draws another page in the same document.
+  glisse: `<p id="a">Page a</p>${WATCHED(ROUTE("/glisse-b"))}`,
+  focalise: `<p>Page a</p><input aria-label="Aller" onfocus="${ROUTE("/focalise-b")}">`,
+  scanroute: `<label>Nom <input name="n" oninput="${ROUTE("/b")}"></label>`,
+  scanhash: `<label>Nom <input name="n" oninput="${ROUTE("#/b")}"></label>`,
+  scanquery: `<label>Nom <input name="n" oninput="${ROUTE("?page=b")}"></label>`,
+  scanfilter: `<label>Nom <input name="n" oninput="history.replaceState({},'','?q='+encodeURIComponent(this.value)+'#liste')"></label><ul id="liste"><li>Un</li></ul>`,
   login: `<form method="post" action="/x" novalidate onsubmit="event.preventDefault();document.querySelector('.error').textContent='Code '+this.pin.value+' incorrect';document.title='Refus de '+this.pin.value"><label>Code <input id="pin" name="pin"></label><button>Entrer</button><p class="error"></p></form>`,
+  // A search and what else is in its form or pending in its page (a draft saved soon after the click).
+  cherche: `<form role="search" method="post" action="/cherche-resultats"><label>Mot <input type="search" name="q"></label><button>Chercher</button><button type="button" onclick="fetch('/recherches/42',{method:'DELETE'})">Supprimer la recherche</button><button type="button" onclick="${gql("/recherches", "{ a }").replace(/"/g, "&quot;")}">Garder la recherche</button></form>`,
+  vif: `<form role="search" onsubmit="event.preventDefault();${post("/api/search")}.then(()=>{document.querySelector('#n').textContent='3 films'})"><label>Mot <input type="search" name="q"></label><button onclick="setTimeout(()=>${post("/brouillon")},50)">Chercher</button></form><p id="n" role="status"></p>`,
+  bandeau: `<div class="cookie-consent-banner"><button onclick="${post("/cookies/accord")}.then(()=>this.parentElement.remove());setTimeout(()=>${post("/brouillon-2")},50)">Tout accepter</button></div>`,
   scanpost: `<form method="post" action="/scan-save"><label>Nom <input name="n" oninput="this.form.submit()"></label></form>`,
   scanget: `<form action="/scanget2"><label>Nom <input name="n" oninput="setTimeout(()=>this.form.submit(),300)"></label></form>`,
   scanfetch: `<label>Nom <input oninput="${post("/scan-autosave")}"></label>`,
@@ -45,7 +57,12 @@ const JOURNEYS: Record<string, JourneyStep[]> = {
   beacon: [click("Suivre"), { action: "goto", url: "/arrives" }],
   reads: [click("Lire"), click("Écrire"), { action: "click", target: { role: "link", name: "Suite" } }],
   twice: [click("Deux envois", { server: { status: 200, body: {} } })],
+  cherche: [click("Supprimer la recherche"), click("Garder la recherche"), click("Chercher")],
+  vif: [{ action: "fill", target: { role: "searchbox", name: "Mot" }, value: "film" }, click("Chercher"), { action: "expect", target: { text: "3 films" } }],
+  bandeau: [click("Tout accepter", { consent: "accepted" })],
   leaves: [{ action: "expect", target: { css: "#b" } }],
+  glisse: [{ action: "expect", target: { css: "#b" } }],
+  focalise: [{ action: "expect", target: { text: "Page a" } }],
   restless: [{ action: "expect", target: { text: "Sans repos" } }],
   login: [{ action: "fill", target: { css: "#pin" }, value: "4587" }, click("Entrer"), { action: "expect", target: { text: "Code 4587 incorrect" } }],
 };
@@ -59,6 +76,7 @@ let site: Server | undefined;
 let baseUrl = "";
 let dir = "";
 let run: JourneyRunResult;
+let replay: (journeys: Record<string, JourneyStep[]>, root: string) => Promise<JourneyRunResult>;
 let held: string[] = [];
 let sent: string[] = [];
 const received: string[] = [];
@@ -84,7 +102,7 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => site!.listen(0, "127.0.0.1", resolve));
   const at = site.address();
   baseUrl = typeof at === "object" && at ? `http://127.0.0.1:${at.port}/` : "";
-  const replay = (journeys: Record<string, JourneyStep[]>, root: string) =>
+  replay = (journeys: Record<string, JourneyStep[]>, root: string) =>
     runJourneys(
       Object.entries(journeys).map(([name, steps]) => ({ journey: { name, startUrl: `/${name}`, steps }, file: name })),
       { root, cwd: process.cwd(), lang: "fr", keyboard: false, baseUrl },
@@ -116,7 +134,7 @@ const read = (page: string, file: string) => JSON.parse(readFileSync(join(dir, P
 
 describe("what an action makes a page send", () => {
   bit("is held whatever the control, the moment and the way it is sent, and named", () => {
-    expect(held.filter((r) => !/reads/.test(r))).toEqual([]);
+    expect(held.filter((r) => !/reads|cherche|search|cookies/.test(r))).toEqual([]);
     expect(notes("hidden")).toMatch(/POST \/hidden-save was HELD BACK/);
     expect(notes("change")).toMatch(/POST \/change-save was HELD BACK/);
     expect(notes("bare")).toMatch(/DELETE \/bare-delete was HELD BACK/);
@@ -127,8 +145,17 @@ describe("what an action makes a page send", () => {
   });
 
   bit("is not held when the page only reads: while it loads, or with a GraphQL query", () => {
-    expect(held).toEqual(["POST /reads-load", "POST /reads-query", "POST /reads2-load"]);
-    expect(notes("reads")).toMatch(/^\n\nPOST \/reads-mutation was HELD BACK[^\n]*\n$/);
+    expect(held.filter((r) => /reads/.test(r))).toEqual(["POST /reads-load", "POST /reads-query/graphql", "POST /reads2-load"]);
+    expect(notes("reads")).toMatch(/^\n\nPOST \/reads-mutation\/graphql was HELD BACK[^\n]*\n$/);
+  });
+
+  bit("leaves when it is the search or the answer about consent the step asks for, and that alone", () => {
+    expect(held.filter((r) => /cherche|search/.test(r))).toEqual(["POST /cherche-resultats", "POST /api/search"]);
+    expect(notes("cherche")).toMatch(/DELETE \/recherches\/42 was HELD BACK[\s\S]*POST \/recherches was HELD BACK/);
+    expect(notes("vif")).toMatch(/^\n\nPOST \/brouillon was HELD BACK[^\n]*\n$/);
+    expect(held.filter((r) => /cookies/.test(r))).toEqual(["POST /cookies/accord"]);
+    expect(notes("bandeau")).toMatch(/POST \/brouillon-2 was HELD BACK/);
+    for (const name of ["cherche", "vif", "bandeau"]) expect(run.records.find((r) => r.name === name)!.status, name).toBe("done");
   });
 
   bit("leaves when the step says so, on any step that uses a control, and what is answered here never does", () => {
@@ -180,6 +207,84 @@ describe("a page that is replaced while it is captured", () => {
     expect(existsSync(join(dir, PAGES_DIR, at, "screen.png"))).toBe(false);
     expect(steps("restless")[0]!.note).toMatch(/another page replaced .*: this state is incomplete/);
   });
+});
+
+describe("a page that another one replaces in the same document", () => {
+  const scanned = async (name: string) => {
+    const r = await runScanLocal({ target: `${baseUrl}${name}`, cwd: process.cwd(), snapshotRoot: dir });
+    const id = r.snapshots![0]!;
+    return { r, id, file: (f: string) => read(id, f) };
+  };
+
+  bit("is recorded whole on the page that took its place, when it was being read", () => {
+    const at = "glisse-00-start";
+    expect(read(at, "meta.json").url).toBe(`${baseUrl}glisse-b`);
+    expect(readFileSync(join(dir, PAGES_DIR, at, "dom.html"), "utf8")).toContain("Page b");
+  });
+
+  bit("keeps its own DOM and is given none of the measures of the other, in a journey", () => {
+    const at = "focalise-00-start";
+    expect(read(at, "meta.json").url).toBe(`${baseUrl}focalise`);
+    expect(readFileSync(join(dir, PAGES_DIR, at, "dom.html"), "utf8")).toContain("Page a");
+    expect(read(at, "axe.json").ran).toBe(true);
+    expect(read(at, "probes.json").probed).toEqual([]);
+    expect(JSON.stringify(read(at, "probes.json").skipped)).toMatch(/another page replaced/);
+    expect(read(at, "scripts.json").updates).toEqual([]);
+  });
+
+  bit(
+    "keeps its address, its DOM and what was measured on it, in a scan",
+    async () => {
+      for (const name of ["scanroute", "scanhash", "scanquery"]) {
+        const { id, r, file } = await scanned(name);
+        expect(file("meta.json").url, name).toBe(`${baseUrl}${name}`);
+        expect(readFileSync(join(dir, PAGES_DIR, id, "dom.html"), "utf8"), name).toContain("Nom");
+        expect(r.testedScs, name).toEqual(expect.arrayContaining(["2.4.7", "2.1.2"]));
+        expect(existsSync(join(dir, PAGES_DIR, id, "screen-320.png")), name).toBe(false);
+        for (const sc of ["1.4.4", "1.4.10", "1.4.12", "4.1.3"]) {
+          expect(file("probes.json").probed, `${name} ${sc}`).not.toContain(sc);
+          expect(file("probes.json").skipped.find((x: { sc: string }) => x.sc === sc)?.why, `${name} ${sc}`).toMatch(/another page replaced/);
+        }
+      }
+    },
+    180_000,
+  );
+
+  bit(
+    "loses nothing when only its query or its anchor moved",
+    async () => {
+      const { file } = await scanned("scanfilter");
+      expect(file("meta.json").url).toBe(`${baseUrl}scanfilter`);
+      expect(file("probes.json").probed).toEqual(expect.arrayContaining(["2.4.7", "1.4.4", "1.4.10", "1.4.12"]));
+      expect(JSON.stringify(file("probes.json"))).not.toMatch(/another page/);
+    },
+    60_000,
+  );
+});
+
+describe("a page the browser does not give back after the measures", () => {
+  bit(
+    "ends the journey, which says why",
+    async () => {
+      const { chromium } = await import("@playwright/test");
+      const browser = await chromium.launch();
+      const proto = Object.getPrototypeOf(await browser.newPage());
+      await browser.close();
+      const resize = proto.setViewportSize;
+      proto.setViewportSize = function (size: { width: number }) {
+        return size.width === 320 ? new Promise(() => {}) : resize.call(this, size);
+      };
+      try {
+        const there: JourneyStep = { action: "expect", target: { text: "Page b" } };
+        const r = await replay({ arrives: [there, there] }, mkdtempSync(join(tmpdir(), "u11y-stuck-")));
+        expect(r.records[0]!.status).not.toBe("done");
+        expect(JSON.stringify(r.records[0])).toMatch(/not put back as it was after the measure of 1\.4\.10/);
+      } finally {
+        proto.setViewportSize = resize;
+      }
+    },
+    180_000,
+  );
 });
 
 describe("a value the journey types", () => {
