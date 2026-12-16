@@ -175,6 +175,7 @@ import {
   type StyleDigest,
 } from "./snapshot.js";
 import { conformityNotice, conformityStatus, conformityText, runTally } from "./conformity.js";
+import { pageIds } from "./page-ids.js";
 import { attributePages, derivePages, pageCounts, pageScopesFrom, pagesOf, renderPageGrid, unattributedFindings } from "./pages.js";
 import { pageCriterionRows, pagesForStandard, pageStanding, renderPageDocument, renderPagesDocument, renderPagesIndex } from "./pages-report.js";
 import { crawlBound, crawlUrls, extractTitle, parseSitemapUrls } from "./crawl.js";
@@ -1720,6 +1721,7 @@ async function cmdSnapshot(p: ParsedArgs): Promise<number> {
     probes?: SnapshotProbes;
     axe?: unknown;
     scripts?: unknown;
+    unnamed?: unknown;
   };
   try {
     payload = JSON.parse(raw);
@@ -1744,6 +1746,7 @@ async function cmdSnapshot(p: ParsedArgs): Promise<number> {
   // The behaviour digest (#190), checked once: a producer is untrusted input, and a digest this
   // engine cannot read is not written as if it could.
   const scripts = asScriptsDigest(payload.scripts);
+  if (payload.unnamed === true) v.meta.id = pageIds(root).record(v.meta.url);
   let dir: string;
   try {
     dir = writeSnapshot(root, {

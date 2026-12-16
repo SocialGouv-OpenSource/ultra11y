@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { captureStanding } from "./collection.js";
 import { loadConfig } from "./config.js";
 import { parseCaptureProvenance } from "./capture.js";
-import { PAGES_DIR, type SnapshotMeta, pageIdFor, snapshotPageId, validateSnapshotMeta } from "./snapshot.js";
+import { PAGES_DIR, type SnapshotMeta, namesPage, snapshotPageId, validateSnapshotMeta } from "./snapshot.js";
 import type { AuditResult, DuplicateScope, Lang, PageScope, SamplePage, UnprovenInputs } from "./types.js";
 import { readText } from "./util.js";
 
@@ -161,7 +161,7 @@ export function pairCaptures(files: string[], hash = (s: string): string => crea
     const url = meta?.url ?? prov?.url;
     const address = url && addressOf(url, root);
     const declared = !!address && sampleOf(root).some((p) => p?.id === id && typeof p.url === "string" && addressOf(p.url, root) === address);
-    snaps.push({ ...input, root, id, meta, declared, main: declared || (!!address && pageIdFor(url!) === id), ...(address ? { address } : {}) });
+    snaps.push({ ...input, root, id, meta, declared, main: declared || (!!address && namesPage(id, url!)), ...(address ? { address } : {}) });
   }
 
   const out: DuplicateScope = { setAside: [], unproven: [] };
@@ -252,7 +252,7 @@ export function pairCaptures(files: string[], hash = (s: string): string => crea
     // Several files saved from one address, or one a producer named otherwise: which state is which?
     const single = !s.address || origins.get(s.address) === 1;
     const apart = mains.filter((k) => k.declared).length > 1;
-    const target = !single || apart || (s.page && pageIdFor(s.address ?? "") !== s.page) ? undefined : (mains[0] ?? (rest.length === 1 ? rest[0] : undefined));
+    const target = !single || apart || (s.page && !namesPage(s.page, s.address ?? "")) ? undefined : (mains[0] ?? (rest.length === 1 ? rest[0] : undefined));
     if (target) asideFor(target, "url");
     else {
       const others = saved.filter((k) => s.address && k.address === s.address);

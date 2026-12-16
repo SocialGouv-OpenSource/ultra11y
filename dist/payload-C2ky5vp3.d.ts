@@ -26,10 +26,14 @@ interface AuditLike {
     findings?: FindingLike[];
     scope?: {
         langs?: string[];
+        pagesAudited?: string[];
     };
 }
 interface SnapshotPayload {
     meta: Record<string, unknown>;
+    /** Nobody named the page: `meta.id` comes from its address, and the engine gives it another one
+     *  when a different page is recorded under that name (src/page-ids.ts). */
+    unnamed?: true;
     dom: string;
     styles?: unknown;
     boxes?: unknown;

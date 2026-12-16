@@ -291,7 +291,7 @@ jobs:
         if: matrix.part == 'pages'
         env:
           ULTRA11Y_REQUIRE_BROWSER: "1"
-        run: pnpm run test:browser tests/browser-tier.e2e.test.ts tests/capture-probes.e2e.test.ts tests/scan-redirects.e2e.test.ts
+        run: pnpm run test:browser tests/browser-tier.e2e.test.ts tests/capture-probes.e2e.test.ts tests/scan-redirects.e2e.test.ts tests/page-shapes.e2e.test.ts
       - name: The journeys (opened dialogs, states) against real Chromium
         if: matrix.part == 'journeys'
         env:

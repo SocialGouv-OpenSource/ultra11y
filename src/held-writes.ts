@@ -6,7 +6,8 @@
 // most pages read with POST (search, GraphQL, analytics), and opening an address is all it takes to
 // trigger it. From the first action on a document, every request that writes is held, however late,
 // until another document takes its place. A read stays one: GET, HEAD, OPTIONS, and the query a GraphQL
-// body spells out, sent with POST to what is known to be a GraphQL endpoint. In doubt, held.
+// body spells out, sent with POST to what is known to be a GraphQL endpoint. A header that calls a POST a
+// GET makes no read of it: the server may not know that header. In doubt, held.
 //
 // A SEARCH AND AN ANSWER ABOUT CONSENT are the user's own request (`admit`), and nothing else is: the
 // control only says what the action is for, the request has to say it as well. Never a PUT, a PATCH or a
@@ -31,7 +32,9 @@ export const LEAVING_HOOK = `(() => {
     if (!${HOLD_FLAG}) return;
     navigator.sendBeacon = () => true;
     const send = window.fetch;
-    window.fetch = (what, how) => /^(?:GET|HEAD|OPTIONS)$/i.test((how && how.method) || (what && what.method) || 'GET') ? send(what, how) : new Promise(() => {});
+    const reads = /^(?:GET|HEAD|OPTIONS)$/i;
+    const acts = (what, how) => new Headers((how && how.headers) || (what && what.headers) || {}).get('x-http-method-override') || 'GET';
+    window.fetch = (what, how) => reads.test((how && how.method) || (what && what.method) || 'GET') && reads.test(acts(what, how)) ? send(what, how) : new Promise(() => {});
   }, true);
 })()`;
 
@@ -44,15 +47,22 @@ const bodyOf = (r: Any): string => {
     return "";
   }
 };
-/** The method the server will act upon: a form can only send a POST, and frameworks read the real one
- *  from a header or from a field. */
-const methodOf = (r: Any): string => {
+const READS = /^(?:GET|HEAD|OPTIONS)$/;
+/** The methods a server may act upon: the one the request was sent with, and those it asks to be read as.
+ *  A form can only send a POST, so frameworks read the real one from a header or from a field; the
+ *  others ignore both. Which of the two is listening cannot be known from here: every one counts. */
+const methodsOf = (r: Any): string[] => {
   const asked = r.headers()["x-http-method-override"] as string | undefined;
   const sent = String(r.method()).toUpperCase();
   const field = sent === "POST" ? TUNNELLED.exec(bodyOf(r)) : null;
-  return (asked ?? field?.[1] ?? field?.[2] ?? sent).toUpperCase();
+  return [sent, asked, field?.[1] ?? field?.[2]].filter((m) => m !== undefined).map((m) => m.trim().toUpperCase());
 };
-const isWrite = (r: Any): boolean => !/^(?:GET|HEAD|OPTIONS)$/.test(methodOf(r));
+const isWrite = (r: Any): boolean => methodsOf(r).some((m) => !READS.test(m));
+/** A POST, and nothing in it that asks for a PUT, a PATCH or a DELETE. */
+const isPost = (r: Any): boolean => {
+  const [sent, ...asked] = methodsOf(r);
+  return sent === "POST" && asked.every((m) => m === "POST" || READS.test(m));
+};
 
 /** A GraphQL query: the one read whose body says that it is one. */
 export function readsGraphql(body: string | null | undefined): boolean {
@@ -72,7 +82,7 @@ export function readsGraphql(body: string | null | undefined): boolean {
 /** Does this request read through GraphQL? Its body is not enough: any endpoint may take a `query`, a
  *  saved search for one. It is a POST, to an address named after GraphQL or declared as such. */
 function readsThroughGraphql(r: Any): boolean {
-  if (methodOf(r) !== "POST") return false;
+  if (!isPost(r)) return false;
   const { "content-type": type = "", accept = "" } = r.headers() as Record<string, string>;
   const raw = /^application\/graphql\s*(?:;|$)/i.test(type);
   const declared = raw || /application\/graphql(?:-response)?\+json/i.test(`${type} ${accept}`);
@@ -103,7 +113,7 @@ const CONSENTS = /consent|consensu|cookie|privacy|gdpr|rgpd|\btcf|didomi|axept|c
 
 /** Does this write serve the purpose of the action? */
 function serves(r: Any, purpose: Purpose, navigates: boolean, here: string): boolean {
-  if (methodOf(r) !== "POST") return false;
+  if (!isPost(r)) return false;
   const to = r.url() as string;
   const { form } = purpose;
   if (form && (navigates || form.stated) && address(to) === address(form.to)) return true;

@@ -142,7 +142,7 @@ describe("11.10 and 11.11 on what was observed", () => {
   const FORM = (id: string) =>
     `<form id="${id}"><label for="${id}-c">Courriel *</label><input id="${id}-c" type="email" required><button>Envoyer</button></form>`;
   const HERE = { url: "https://example.test/contact", title: "Contact", focus: 'button "Envoyer"' };
-  const refusals = (test: string, o: FormObservation | undefined, body = FORM("contact")) => {
+  const refusals = (test: string, o: FormObservation | undefined, body = FORM("contact"), over: Partial<ContextObservation> = {}) => {
     const acted: ContextObservation = {
       journey: "contact",
       step: 1,
@@ -153,6 +153,7 @@ describe("11.10 and 11.11 on what was observed", () => {
       before: HERE,
       after: HERE,
       ...(o ? { form: o } : {}),
+      ...over,
     };
     writeSnapshot(
       root,
@@ -196,6 +197,13 @@ describe("11.10 and 11.11 on what was observed", () => {
     expect(refusals("11.10.6", format)).toEqual([]);
     expect(refusals("11.10.3", format)).toEqual(["true unobserved"]);
     expect(refusals("11.11.2", format)).toEqual([]);
+  });
+  it("an error shown as the field is left counts as one shown as the form is sent", () => {
+    // The step moved the focus: it operated no control, and the form refused a field all the same.
+    const left = { action: "focus" as const, with: "keyboard" as const, by: 'press "Tab"', selector: "input#contact-c", name: 'field "Courriel"' };
+    expect(refusals("11.10.3", empty, undefined, left)).toEqual([]);
+    expect(refusals("11.11.2", format, undefined, left)).toEqual([]);
+    expect(refusals("11.10.3", undefined, undefined, left)).toContain("true not-collected never exercised: form#contact");
   });
   it("a page with no form has nothing for them to be about", () => {
     const seen = (body: string) => subjectsPresentIn(parseHtml(`<html lang="fr"><body><main>${body}</main></body></html>`, "p.html"), new Set());

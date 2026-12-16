@@ -3,6 +3,7 @@
 import { describe, it, expect, afterAll } from "vitest";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { buildPayload } from "../../src/integrations/payload.js";
 import { runCli, mkTmp, cleanupTmp } from "./helpers.js";
 
 afterAll(cleanupTmp);
@@ -43,6 +44,19 @@ describe("snapshot write", () => {
       expect(f.page).toBe("accueil");
       expect(f.origin?.sourceFile).toBe("app/page.tsx");
     }
+  });
+
+  it("gives a page nobody named a name of its own when another page holds the one of its address", () => {
+    const cwd = mkTmp();
+    const check = (query: string, as?: string) => {
+      const payload = buildPayload({ dom: PAGE.dom, title: "Liste" }, `https://example.com/liste${query}`, "playwright", as ? { as } : {});
+      return (JSON.parse(write(cwd, payload).stdout) as { scope: { pagesAudited: string[] } }).scope.pagesAudited[0];
+    };
+    expect(check("?page=1")).toBe("liste");
+    const two = check("?page=2");
+    expect(two).toMatch(/^liste-[0-9a-f]{8}$/);
+    expect([check("?page=2"), check("?page=1")]).toEqual([two, "liste"]);
+    expect(check("?page=3", "liste")).toBe("liste");
   });
 
   it("exits 1 under --fail-on when the page has findings at that severity", () => {

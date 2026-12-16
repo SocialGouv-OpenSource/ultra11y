@@ -1718,7 +1718,11 @@ function auditSnapshot(payload, engine = enginePath()) {
   if (!res.stdout) throw new Error(`ultra11y: the engine produced no output (exit ${res.status})
 ${res.stderr || ""}`);
   try {
-    return JSON.parse(res.stdout);
+    const result = JSON.parse(res.stdout);
+    const id = result.scope?.pagesAudited?.[0];
+    if (payload.unnamed && id && id !== payload.meta.id)
+      console.warn(`ultra11y: ${payload.meta.url} is recorded as "${id}": "${payload.meta.id}" is the name of another page. Pass \`as\` to name it yourself.`);
+    return result;
   } catch {
     throw new Error(`ultra11y: could not parse the engine output
 ${res.stdout.slice(0, 500)}`);

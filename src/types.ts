@@ -2251,6 +2251,9 @@ export interface DynamicFinding {
   snippet: string;
   engine: DynamicEngine;
   page?: string; // the scanned URL/page this finding came from (multi-page crawl)
+  /** The id that page is recorded under, when another page holds the one its address gives
+   *  (src/page-ids.ts). */
+  pageId?: string;
   // Best-practice-only dynamic finding (no `wcag*` tag on the axe violation): folds into
   // the audit as an advisory recommendation, never a criterion NC. See Finding.advisory
   // and src/axe-map.ts `axeAdvisory`. Optional/additive — absent ⇒ normative.

@@ -24,7 +24,7 @@
 import { isAbsolute } from "node:path";
 import { findingId } from "./baseline.js";
 import { humanAnswers, isValidated } from "./human-overlay.js";
-import { pageIdFor, snapshotPageId } from "./snapshot.js";
+import { namesPage, snapshotPageId } from "./snapshot.js";
 import { subjectsAbsent, subjectsForPackCriterion } from "./adjudicate-subjects.js";
 import { CORE, type StandardId, finalVerdicts, getCriterion, isCore, loadPack, themeName } from "./standards/index.js";
 import type { AuditResult, CriterionResult, Finding, HumanMark, Lang, PageCoverage, PageResult, PageScope, Status, ScanRedirect } from "./types.js";
@@ -148,7 +148,7 @@ function classifyPages(result: AuditResult, pages: PageScope[]): PageScope[] {
   // The sample's word stands: an entry it declares is a page, whatever address it shares.
   const main = new Map<string, PageScope>();
   const inSample = (p: PageScope): boolean => p.declared === true || sampleIds.has(p.id);
-  const pageRank = (p: PageScope): number => (inSample(p) ? 2 : pageIdFor(p.url) === p.id ? 1 : 0);
+  const pageRank = (p: PageScope): number => (inSample(p) ? 2 : namesPage(p.id, p.url) ? 1 : 0);
   for (const p of classified) {
     const held = main.get(p.url);
     if (p.kind === undefined && (!held || pageRank(p) > pageRank(held))) main.set(p.url, p);

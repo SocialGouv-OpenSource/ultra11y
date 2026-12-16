@@ -387,7 +387,9 @@ export async function checkA11y(page: PlaywrightPage, opts: PlaywrightCheckOptio
   // re-audits .ultra11y and so reads the documents too). Never fatal, like the probes.
   if (opts.pdf !== false) {
     try {
-      await downloadPageDocuments(page, String(payload.meta.id), { ...(opts.maxPdf !== undefined ? { maxPdf: opts.maxPdf } : {}) });
+      await downloadPageDocuments(page, result.scope?.pagesAudited?.[0] ?? String(payload.meta.id), {
+        ...(opts.maxPdf !== undefined ? { maxPdf: opts.maxPdf } : {}),
+      });
     } catch (e) {
       console.warn(`ultra11y: the document download failed on this page — ${e instanceof Error ? e.message : String(e)}. The snapshot was still recorded.`);
     }
