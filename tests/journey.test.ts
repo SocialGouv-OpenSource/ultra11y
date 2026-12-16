@@ -12,11 +12,14 @@ import {
   duplicateJourneyNames,
   JOURNEYS_DIR,
   journeyScopeFor,
+  type JourneyStep,
   listJourneyFiles,
+  notRunRecord,
   readJourneyRuns,
   stepLabel,
   stepPageId,
   validateJourney,
+  veil,
   writeJourneyRuns,
 } from "../src/journey.js";
 import { journeySources } from "../src/journey-run.js";
@@ -106,6 +109,20 @@ describe("validateJourney — a strict validator with paths", () => {
     ]);
   });
 
+  it("takes what becomes of the requests on every step that uses a control, and on no other", () => {
+    const target = { css: "#a" };
+    const used = [
+      { action: "fill", target, value: "x" },
+      { action: "select", target, value: "x" },
+      { action: "check", target },
+      { action: "hover", target },
+    ];
+    expect(issuesOf({ ...ok, steps: used.map((s) => ({ ...s, server: "real" })) })).toEqual([]);
+    expect(issuesOf({ ...ok, steps: [{ action: "expect", target, server: "real" }] })).toEqual([
+      "steps[0].server: server belongs to a step that uses a control, not a expect step",
+    ]);
+  });
+
   it("refuses a key that belongs to another kind of target", () => {
     expect(issuesOf({ ...ok, steps: [{ action: "click", target: { css: "#a", exact: true } }] })).toEqual([
       'steps[0].target.exact: unknown key "exact" for a css target (allowed: css)',
@@ -116,9 +133,27 @@ describe("validateJourney — a strict validator with paths", () => {
 describe("step labels and page ids", () => {
   it("words a step the way the annex shows it", () => {
     expect(stepLabel({ action: "click", target: { role: "button", name: "Envoyer" } })).toBe('click button "Envoyer"');
-    expect(stepLabel({ action: "fill", target: { label: "Courriel" }, value: "a@b.fr" })).toBe('fill label "Courriel" = "a@b.fr"');
+    expect(stepLabel({ action: "fill", target: { label: "Courriel" }, value: "a@b.fr" })).toBe('fill label "Courriel"');
+    expect(stepLabel({ action: "select", target: { label: "Type" }, value: "film" })).toBe('select label "Type" = "film"');
     expect(stepLabel({ action: "press", key: "Escape" })).toBe("press Escape");
     expect(stepLabel({ action: "waitFor", target: { css: ".spinner" }, state: "hidden" })).toBe("waitFor css .spinner (hidden)");
+  });
+
+  it("keeps no value the journey typed, in the labels or the ids, then or later", () => {
+    const fill: JourneyStep = { action: "fill", target: { css: "#pin" }, value: "4587" };
+    expect(stepPageId("login", 1, fill)).toBe("login-01-fill-css-pin");
+    const steps: JourneyStep[] = [{ action: "click", target: { text: "4587" } }, fill, { action: "expect", target: { text: "Code 4587 incorrect" } }];
+    const labels = notRunRecord("f", { name: "login", startUrl: "/", steps }, "login").steps.map((s) => s.label);
+    // What the journey named before anything was typed is not an entry.
+    expect(labels).toEqual(['click text "4587"', "fill css #pin", 'expect text "Code … incorrect"']);
+    expect(stepPageId("login", 3, steps[2]!, ["4587"])).toBe("login-03-expect-text-code-incorrect");
+  });
+
+  it("takes an entry out of a text as a whole word, and a short one only between quotes", () => {
+    expect(veil("Le code 4587 (4587) est refusé, pas 45870", ["4587"])).toBe("Le code … (…) est refusé, pas 45870");
+    expect(veil("Bonjour CAMILLE  Exemple", ["Camille Exemple", "Camille"])).toBe("Bonjour …");
+    expect(veil("a+b (c) : prix", ["a+b (c)"])).toBe("… : prix");
+    expect(veil('12 résultats, il y a une erreur : « 12 » et "a"', ["12", "a", " "])).toBe('12 résultats, il y a une erreur : « … » et "…"');
   });
 
   it("ids a step <journey>-<nn>-<slug>, accent-folded, never after a host or port", () => {

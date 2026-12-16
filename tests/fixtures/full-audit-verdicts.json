@@ -281,7 +281,7 @@
             "11.10.7": "No field carries aria-invalid."
           }
         },
-        "contact-01-fill-label-nom-exemple": {
+        "contact-01-fill-label-nom": {
           "verdict": "C",
           "justification": "The fields carry no mandatory or format mark, and no error message is displayed: the form has not been submitted yet.",
           "cite": "page",
@@ -292,7 +292,7 @@
             "11.10.7": "No field carries aria-invalid."
           }
         },
-        "contact-02-fill-css-input-name-courriel-pas-une-adr": {
+        "contact-02-fill-css-input-name-courriel": {
           "verdict": "C",
           "justification": "The fields carry no mandatory or format mark, and no error message is displayed: the form has not been submitted yet.",
           "cite": "page",
@@ -303,7 +303,7 @@
             "11.10.7": "No field carries aria-invalid."
           }
         },
-        "contact-03-fill-label-message-message-de-test": {
+        "contact-03-fill-label-message": {
           "verdict": "C",
           "justification": "The fields carry no mandatory or format mark, and no error message is displayed: the form has not been submitted yet.",
           "cite": "page",
@@ -361,7 +361,7 @@
             }
           ]
         },
-        "contact-01-fill-label-nom-exemple": {
+        "contact-01-fill-label-nom": {
           "verdict": "NC",
           "justification": "The email field of this page carries no autocomplete attribute.",
           "findings": [
@@ -373,7 +373,7 @@
             }
           ]
         },
-        "contact-02-fill-css-input-name-courriel-pas-une-adr": {
+        "contact-02-fill-css-input-name-courriel": {
           "verdict": "NC",
           "justification": "The email field of this page carries no autocomplete attribute.",
           "findings": [
@@ -385,7 +385,7 @@
             }
           ]
         },
-        "contact-03-fill-label-message-message-de-test": {
+        "contact-03-fill-label-message": {
           "verdict": "NC",
           "justification": "The email field of this page carries no autocomplete attribute.",
           "findings": [

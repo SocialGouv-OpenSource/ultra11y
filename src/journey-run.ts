@@ -43,13 +43,14 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type AxeEngine, runAxe } from "./axe-engine.js";
-import { type Journey, type JourneyStep, type JourneyTarget, notRunRecord, stepPageId, targetLabel } from "./journey.js";
+import { gateWrites, LEAVING_HOOK, type WriteGate } from "./held-writes.js";
+import { type Journey, type JourneyStep, type JourneyTarget, notRunRecord, stepPageId, targetLabel, veil } from "./journey.js";
 import { TOGGLE_ROLES, actionOf, changedSomething, imposedChange } from "./context-change.js";
 import { CONSENT_MATCH, type ConsentState } from "./consent.js";
 import { resolveMessage } from "./messages.js";
 import { isMessage, isUnannounced } from "./status-messages.js";
 import { isRefused, isServiceFailure } from "./form-errors.js";
-import { TIMER_HOOK, startBehaviour } from "./behaviour.js";
+import { type BehaviourCapture, TIMER_HOOK, noDigest, startBehaviour } from "./behaviour.js";
 import { type LiveProbeResult, PRELUDE, type StressOptions, runLiveProbes } from "./probes.js";
 import { type ProbeHit, type RunnerOutput, toDynamicResult, writeRunnerSnapshot } from "./scan.js";
 import { landedOnRequestedPage, launchChromium, resolveLocalDeps } from "./scan-local.js";
@@ -323,6 +324,8 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     for (let n = e.parentElement, i = 0; n && i < 6 && n !== document.body && n.tagName !== 'MAIN'; n = n.parentElement, i++) if (n.querySelector(ENTRY)) return n;
     return null;
   };
+  // A search says so, or asks for nothing else to be written.
+  const searches = (f) => !!f.closest('[role=search],search') || (f.matches(FORM) && !!f.querySelector('[type=search],[role=search]') && fieldsOf(f).every((e) => !e.matches('textarea,input') || /^(?:search|checkbox|radio)$/.test(e.type)));
   const fieldsOf = (f) => {
     const groups = new Set();
     return Array.from(new Set(Array.from(f.elements || []).concat(Array.from(f.querySelectorAll(ENTRY))))).filter((e) => {
@@ -553,7 +556,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       S.refused = null;
       if (S.form && S.trigger.matches(ENTRY)) S.refused = formNow(S.form, errorCandidates());
       window.addEventListener('invalid', onInvalid, true);
-      const was = { control: about(S.trigger), before: here(), form: S.form ? { at: S.formAt, page: rests.get(S.form).page, rest: Array.from(rests.get(S.form).again), entries: Array.from(S.entries).map((x) => [__sel(x[0]), x[1]]), search: !!S.form.closest('[role=search],search') || !!S.form.querySelector('[type=search],[role=search]') } : null };
+      const was = { control: about(S.trigger), before: here(), form: S.form ? { at: S.formAt, page: rests.get(S.form).page, rest: Array.from(rests.get(S.form).again), entries: Array.from(S.entries).map((x) => [__sel(x[0]), x[1]]), search: searches(S.form) } : null };
       if (S.obs) S.obs.disconnect();
       S.seen = (m) => { for (const r of m) S.records.push(r); sample(m); };
       S.obs = new MutationObserver((m) => S.seen(m));
@@ -599,7 +602,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       for (const e of fresh.slice(0, 10)) {
         if (associated(e, ids) || isLive(e)) continue;
         const f = fieldNear(e);
-        out.errors.push({ selector: __sel(e), html: __html(e), text: squash(e.innerText || e.textContent).slice(0, 80), field: f ? label(f) : '' });
+        out.errors.push({ selector: __sel(e), html: __html(e), text: squash(e.innerText || e.textContent), field: f ? label(f) : '' });
       }
       out.messages = messages(opened, ids, errsNow);
       out.reveals = revealed();
@@ -618,6 +621,9 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
 const HAS_LIB = "!!window.__u11yJ";
 /** Set on the document a state is read from: the page half is installed anew on whatever follows. */
 const DOC_MARK = "window.__u11yRecorded";
+/** Is the page still the document that was marked, and at the address it had then? */
+const sameDocument = async (page: Any): Promise<boolean> => (await page.evaluate(`${DOC_MARK} === location.pathname`).catch(() => false)) === true;
+const COLLECT_MARKED = `(() => { const page = ${COLLECT_SNAPSHOT}; ${DOC_MARK} = location.pathname; return page; })()`;
 const REPLACED = "another page replaced the one recorded while it was being measured";
 /** What a target resolves to: its nearest focusable or interactive ancestor (itself included). */
 export const CONTROL_SELECTOR =
@@ -636,7 +642,7 @@ const STRIP_TAGS = `(() => {
 
 /** Every browser-side string this module evaluates, for the syntax gate (tests/journey.test.ts). */
 export function journeySources(): Record<string, string> {
-  return { JOURNEY_LIB, HAS_LIB, TARGET_INFO, UNTAG_TARGET, STRIP_TAGS };
+  return { JOURNEY_LIB, HAS_LIB, TARGET_INFO, UNTAG_TARGET, STRIP_TAGS, COLLECT_MARKED, LEAVING_HOOK };
 }
 
 interface Active {
@@ -876,71 +882,17 @@ interface Leaving {
   opened: Any[];
   /** The requests of the scripts that nothing answered yet. */
   pending: Set<Any>;
-  /** What the form of the current step sent, while it is being watched. */
+  /** What the current step sent, as far as a form goes. */
   sent?: Sent;
   focused?: { control: Control; before: ContextState; changed?: true };
   cause?: Leaving["focused"];
 }
 
-/** What became of the requests that write, started by a form. */
+/** What became of the requests that write (src/held-writes.ts), as the form a step used sees it. */
 interface Sent {
   as: NonNullable<FormObservation["sent"]>;
   status?: number;
   unanswered?: true;
-  what: string;
-}
-
-const writes = (r: Any): boolean => !/^(?:GET|HEAD|OPTIONS)$/i.test(r.method()) && /^(?:document|fetch|xhr)$/.test(r.resourceType());
-
-/** NOTHING IS SUBMITTED UNLESS THE JOURNEY SAYS SO (#262). What a step makes a form send is held back,
- *  or answered in the server's place when the step declares an answer (`"server": { "status": 422 }`);
- *  it leaves only with `"server": "real"`. A form that only reads (GET, a search) is never held.
- *  Returns what puts the page back as it was. */
-async function guardForm(page: Any, leaving: Leaving, server: JourneyStep["server"]): Promise<() => Promise<void>> {
-  leaving.sent = undefined;
-  const note = (r: Any, s: Omit<Sent, "what">): void => {
-    if (leaving.sent?.status !== undefined && s.status === undefined) return;
-    let path = r.url() as string;
-    try {
-      path = new URL(path).pathname;
-    } catch {
-      /* as it is */
-    }
-    leaving.sent = { ...s, what: `${r.method()} ${path.slice(0, 80)}` };
-  };
-  if (server === "real") {
-    const answered = (res: Any): void => {
-      if (writes(res.request())) note(res.request(), { as: "real", status: res.status() as number });
-    };
-    const failed = (r: Any): void => {
-      if (writes(r)) note(r, { as: "real", unanswered: true });
-    };
-    page.on("response", answered);
-    page.on("requestfailed", failed);
-    return async () => {
-      page.off("response", answered);
-      page.off("requestfailed", failed);
-    };
-  }
-  const handler = async (route: Any, r: Any): Promise<void> => {
-    const navigates = r.resourceType() === "document" && r.isNavigationRequest();
-    if (!writes(r) && !(server && navigates)) return route.fallback();
-    // A whole page in answer needs a page to show: without one, the form stays where it is.
-    if (!server || (navigates && typeof server.body !== "string")) {
-      note(r, { as: "held" });
-      return route.abort("aborted");
-    }
-    note(r, { as: "simulated", status: server.status });
-    const text = typeof server.body === "string";
-    await route.fulfill({
-      status: server.status,
-      contentType: navigates ? "text/html; charset=utf-8" : text ? "text/plain; charset=utf-8" : "application/json",
-      headers: { "access-control-allow-origin": r.headers().origin ?? "*", "access-control-allow-credentials": "true" },
-      body: text ? (server.body as string) : JSON.stringify(server.body ?? {}),
-    });
-  };
-  await page.route("**/*", handler);
-  return () => page.unroute("**/*", handler).catch(() => {});
 }
 
 async function watchLeaving(context: Any, page: Any): Promise<Leaving> {
@@ -1006,57 +958,96 @@ async function ensureLib(page: Any): Promise<boolean> {
 const openDialogs = async (page: Any): Promise<{ key: number; name: string }[]> =>
   ((await page.evaluate("window.__u11yJ ? window.__u11yJ.dialogs() : []").catch(() => [])) ?? []) as { key: number; name: string }[];
 
+/** A beacon says nothing of what a form sent: the page never knows what became of it. */
+function noteSent(leaving: Leaving, r: Any, as: Sent["as"], status?: number): void {
+  if (!/^(?:document|fetch|xhr)$/.test(r.resourceType()) || (leaving.sent?.status !== undefined && status === undefined)) return;
+  leaving.sent = { as, ...(status !== undefined ? { status } : as === "real" ? { unanswered: true } : {}) };
+}
+
+/** The page as a script alone can read it, then what is measured around it. `whole`: the same document
+ *  was there from the first reading to the last. */
+interface Reading {
+  url: string;
+  snapshot?: NonNullable<RunnerOutput["snapshot"]>;
+  behaviour?: BehaviourCapture;
+  axe?: Awaited<ReturnType<typeof runAxe>>;
+  whole: boolean;
+}
+
+/** Read the state the page is in, up to the rule engine. The document is marked in the evaluation that
+ *  reads its DOM: whatever was read after another one took its place is not about this DOM. */
+async function readState(page: Any, axe: AxeEngine): Promise<Reading> {
+  await page.evaluate(STRIP_TAGS).catch(() => {});
+  let collected: CollectedPage | undefined;
+  try {
+    collected = (await page.evaluate(COLLECT_MARKED)) as CollectedPage;
+  } catch {
+    // No snapshot for this state: its findings still count, its silence does not.
+    await page.evaluate(`(${DOC_MARK} = location.pathname)`).catch(() => {});
+  }
+  const url = collected?.url ?? (page.url() as string);
+  if (!collected) {
+    const run = await runAxe(axe, page, "journey");
+    const whole = await sameDocument(page);
+    return { url, whole, ...(whole ? { axe: run } : {}) };
+  }
+  const snapshot: NonNullable<RunnerOutput["snapshot"]> = { ...collected };
+  // What a screen reader is handed in THIS state (#208) — the tree after the step, so sr.json
+  // says what is announced once the menu opened or the form refused the address.
+  const axtree = await captureAxTree(page);
+  if (axtree) snapshot.axtree = axtree;
+  try {
+    snapshot.screenshot = ((await page.screenshot({ fullPage: false })) as Buffer).toString("base64");
+  } catch {
+    /* pixel tier only */
+  }
+  const vp = snapshot.viewport;
+  const height = Math.min(snapshot.docHeight ?? 0, FULL_SCREENSHOT_MAX_HEIGHT);
+  if (vp && height > vp.height) {
+    try {
+      snapshot.screenshotFull = ((await page.screenshot({ fullPage: true, clip: { x: 0, y: 0, width: vp.width, height } })) as Buffer).toString("base64");
+    } catch {
+      /* the report shows the viewport shot instead */
+    }
+  }
+  // The media inventory of this state; the flash measure is `scan`'s, on the page as loaded.
+  const media = await probeMedia(page, { flash: false });
+  if (media) snapshot.media = media;
+  // THE BEHAVIOUR WINDOW (#190), as `scan` opens it: on the DOM just serialized, idle first (what
+  // changes then changed on its own), the probes below as its interaction half, closed after
+  // them. Each step's snapshot then carries its own scripts.json — the state the journey built.
+  const behaviour = await startBehaviour(page);
+  await behaviour.idle();
+  // Not caught while the page is still there: a state whose axe pass failed would be persisted as
+  // « axe ran, found nothing ». The throw fails the step instead, with the reason.
+  let axeRun: Reading["axe"];
+  try {
+    axeRun = await runAxe(axe, page, "journey");
+  } catch (e) {
+    if (await sameDocument(page)) throw e;
+  }
+  if (await sameDocument(page)) return { url, snapshot, behaviour, axe: axeRun, whole: true };
+  return { url, snapshot: collected, whole: false };
+}
+
 /** The page state after a step, as a RunnerOutput — the shape `scan` persists and folds.
  *  `observe` is what the journey itself measures with the keyboard on that state: run once the
  *  state is recorded, and before the probes, which may change it. */
 async function capture(page: Any, axe: AxeEngine, lang: Lang, observe: () => Promise<void>): Promise<RunnerOutput> {
-  await page.evaluate(STRIP_TAGS).catch(() => {});
-  let snapshot: NonNullable<RunnerOutput["snapshot"]> | undefined;
-  try {
-    snapshot = (await page.evaluate(COLLECT_SNAPSHOT)) as CollectedPage;
-  } catch {
-    /* no snapshot for this state: its findings still count, its silence does not */
+  let read = await readState(page, axe);
+  if (!read.whole) {
+    await settle(page);
+    await ensureLib(page);
+    read = await readState(page, axe);
   }
-  if (snapshot) {
-    // What a screen reader is handed in THIS state (#208) — the tree after the step, so sr.json
-    // says what is announced once the menu opened or the form refused the address.
-    const axtree = await captureAxTree(page);
-    if (axtree) snapshot.axtree = axtree;
-    try {
-      snapshot.screenshot = ((await page.screenshot({ fullPage: false })) as Buffer).toString("base64");
-    } catch {
-      /* pixel tier only */
-    }
-    const vp = snapshot.viewport;
-    const height = Math.min(snapshot.docHeight ?? 0, FULL_SCREENSHOT_MAX_HEIGHT);
-    if (vp && height > vp.height) {
-      try {
-        snapshot.screenshotFull = ((await page.screenshot({ fullPage: true, clip: { x: 0, y: 0, width: vp.width, height } })) as Buffer).toString("base64");
-      } catch {
-        /* the report shows the viewport shot instead */
-      }
-    }
-    // The media inventory of this state; the flash measure is `scan`'s, on the page as loaded.
-    const media = await probeMedia(page, { flash: false });
-    if (media) snapshot.media = media;
-  }
-  // THE BEHAVIOUR WINDOW (#190), as `scan` opens it: on the DOM just serialized, idle first (what
-  // changes then changed on its own), the probes below as its interaction half, closed after
-  // them. Each step's snapshot then carries its own scripts.json — the state the journey built.
-  const url = page.url() as string;
-  const behaviour = snapshot ? await startBehaviour(page) : undefined;
-  await behaviour?.idle();
-  // Not caught: a state whose axe pass failed would be persisted as « axe ran, found nothing ».
-  // The throw fails the step instead, with the reason.
-  const axeRun = await runAxe(axe, page, "journey");
-  const violations = (axeRun.violations as Any[]).map((v: Any) => ({
+  const { url, snapshot, behaviour } = read;
+  const violations = ((read.axe?.violations ?? []) as Any[]).map((v: Any) => ({
     id: v.id as string,
     impact: (v.impact ?? null) as string | null,
     help: v.help as string,
     tags: v.tags as string[],
     nodes: (v.nodes as Any[]).slice(0, 10).map((n: Any) => ({ target: (n.target as unknown[]).map(String), html: ((n.html as string) || "").slice(0, 200) })),
   }));
-  const marked = await page.evaluate(`(${DOC_MARK} = true)`).catch(() => false);
   await observe();
   const opened = await openDialogs(page);
   // The probes press Tab and hover: the journey's own focus is put back afterwards, so the next
@@ -1075,7 +1066,7 @@ async function capture(page: Any, axe: AxeEngine, lang: Lang, observe: () => Pro
     tabStops: undefined,
   });
   /** The document this state was read from is gone: nothing measured since is about it. */
-  const replaced = async (): Promise<boolean> => marked && (await page.evaluate(`!!${DOC_MARK}`).catch(() => false)) !== true;
+  const replaced = async (): Promise<boolean> => !read.whole || (await page.evaluate(`!!${DOC_MARK}`).catch(() => false)) !== true;
   const stress: StressOptions = {
     reopen: async () => (await page.evaluate("window.__u11yJ ? window.__u11yJ.reopen() : false")) === true,
     shot: async (file) => {
@@ -1090,20 +1081,21 @@ async function capture(page: Any, axe: AxeEngine, lang: Lang, observe: () => Pro
   await page.evaluate("window.__u11yJ && window.__u11yJ.restore()").catch(() => {});
   const still = new Set((await openDialogs(page)).map((d) => d.key));
   const gone = opened.find((d) => !still.has(d.key));
-  if (await replaced()) probes = noProbes(REPLACED);
-  else if (gone) {
+  if (await replaced()) {
+    probes = noProbes(REPLACED);
+    delete snapshot?.shots;
+  } else if (gone) {
     const why = `${gone.name} closed while the probes ran: they measured another state than the one recorded`;
     probes.skipped = [...(probes.skipped ?? []), ...probes.probed.map((sc) => ({ sc, why }))];
     probes.probed = [];
   }
   // Never fatal: a window that could not be read is written `collected: "none"`, with the reason.
-  if (behaviour && snapshot) snapshot.scripts = await behaviour.finish();
+  if (snapshot) snapshot.scripts = behaviour ? await behaviour.finish() : noDigest(REPLACED);
   await page.evaluate(STRIP_TAGS).catch(() => {});
   return {
     url,
     violations,
-    axe: axeRun.engine,
-    ...(axeRun.contrast ? { axeContrast: axeRun.contrast } : {}),
+    ...(read.axe ? { axe: read.axe.engine, ...(read.axe.contrast ? { axeContrast: read.axe.contrast } : {}) } : { axeSkipped: REPLACED }),
     ...(probes.zoom ? { zoom: probes.zoom } : {}),
     reflow: probes.reflow,
     ...(probes.reflowLost ? { reflowLost: probes.reflowLost } : {}),
@@ -1253,7 +1245,20 @@ async function runOne(
   // The start is step 0: it is a navigation and a page state like any other.
   const start: JourneyStepRecord = { n: 0, action: "goto", label: `goto ${journey.startUrl}`, status: "not-run" };
   record.steps.unshift(start);
-  const fail = (step: JourneyStepRecord, reason: string): JourneyRecord => {
+  /** The values typed so far: nothing that is recorded repeats one. */
+  const typed: string[] = [];
+  const clean = (text: string): string => veil(text, typed);
+  let gate: WriteGate | undefined;
+  /** The last word on a step: what the page was kept from sending is named. */
+  const close = (step: JourneyStepRecord): void => {
+    const what = gate?.taken() ?? [];
+    const held = `${what.join(", ")} ${what.length > 1 ? "were" : "was"} HELD BACK: nothing is sent unless the step says so ("server": "real" in a test environment, or { "status", "body" } to answer it here)`;
+    const note = clean([step.note, what.length ? held : ""].filter(Boolean).join(" — "));
+    if (note) step.note = note;
+  };
+  const fail = (step: JourneyStepRecord, why: string): JourneyRecord => {
+    const reason = clean(why);
+    close(step);
     step.status = "failed";
     step.reason = reason;
     record.status = "failed";
@@ -1281,6 +1286,7 @@ async function runOne(
   // never counts an earlier step's tool timeouts as the application's.
   await page.addInitScript(TIMER_HOOK).catch(() => {});
   const leaving = await watchLeaving(context, page);
+  gate = await gateWrites(context, page, { on: (r, as, status) => noteSent(leaving, r, as, status) });
   const traps = new Set<string>();
   // NOBODY CONSENTS FOR THE USER. The answer is the one a step declares; a control of the banner used
   // by a step that does not say what it answers leaves the state unknown, and the annex says so.
@@ -1303,6 +1309,7 @@ async function runOne(
         liveRegion: [] as ProbeHit[],
       };
       if (def.note) rec.note = def.note;
+      if (def.action === "fill") typed.push(def.value!);
       let dialogs: SeenDialog[] = [];
       const contexts: SeenContext[] = [];
       let returned: SeenContext | undefined;
@@ -1352,6 +1359,7 @@ async function runOne(
           return fail(rec, `"${def.url}" is not a URL`);
         }
         let response: Any;
+        await gate.leave();
         try {
           response = await page.goto(target, { waitUntil: "load", timeout: Math.max(timeout, 30_000) });
         } catch (e) {
@@ -1400,6 +1408,7 @@ async function runOne(
           // read `aria-controls` off the wrong element (a false 4.1.3).
           await loc.evaluate((el: Any, sel: string) => (el.closest(sel) ?? el).setAttribute("data-u11y-jt", ""), CONTROL_SELECTOR).catch(() => {});
         }
+        if (def.action !== "waitFor" && def.action !== "expect") await gate.act(def.server ?? "hold");
         if (def.action === "waitFor" || def.action === "expect") {
           const state = def.state ?? "visible";
           try {
@@ -1420,7 +1429,7 @@ async function runOne(
               return { kind: "bound", focus: [] };
             });
             const thrownOff = await focused(since);
-            rec.focus = k.focus;
+            rec.focus = k.focus.map(clean);
             if (k.kind === "focus") rec.keyboard = "focus";
             else {
               pointer = true;
@@ -1474,11 +1483,12 @@ async function runOne(
               before: ContextState;
               form: ({ search: boolean } & Record<string, unknown>) | null;
             } | null;
-            // What a form sends is watched from here to the answer. A consent manager and a search are no
-            // form to fill.
             const sends = was && !was.control.consent && actionOf(def, was.control) === "activation";
-            const guarded = def.server !== undefined || (sends && was.form && !was.form.search);
-            const release = guarded ? await guardForm(page, leaving, def.server) : undefined;
+            // A search only reads, and an answer to the consent manager is given by the step itself.
+            const allowed = !def.server && (was?.form?.search || (was?.control.consent && def.consent));
+            if (allowed) await gate.allow();
+            leaving.sent = undefined;
+            gate.answerPages(true);
             let late: string | undefined;
             try {
               await perform(page, loc, def, pointer, timeout);
@@ -1487,17 +1497,10 @@ async function runOne(
             } catch (e) {
               return fail(rec, `${def.action} failed: ${firstLine(e)}`);
             } finally {
-              await release?.();
+              gate.answerPages(false);
             }
-            const sent = guarded ? leaving.sent : undefined;
+            const sent = allowed ? undefined : (leaving.sent as Sent | undefined);
             if (late) rec.note = [rec.note, late].filter(Boolean).join(" — ");
-            if (sent?.as === "held")
-              rec.note = [
-                rec.note,
-                `${sent.what} was HELD BACK: nothing is submitted unless the step says so ("server": "real" in a test environment, or { "status", "body" } to answer it here)`,
-              ]
-                .filter(Boolean)
-                .join(" — ");
             if (tabbing) await focused(since, true);
             stopped = undefined; // the key was pressed: the step is done, wherever it led
             if (def.consent) consent = def.consent;
@@ -1560,13 +1563,13 @@ async function runOne(
                 dialogs = obs.dialogs.filter((d) => d.event !== "open" || def.key === "Escape" || (def.action === "click" && d.own));
                 played = pointer && def.action !== "press";
                 // What a server that fails, or that was kept from answering, makes the page say is no error of entry.
-                for (const e of action === "hover" || (form && isServiceFailure(form)) ? [] : obs.errors)
+                for (const e of action === "hover" || sent?.as === "held" || (form && isServiceFailure(form)) ? [] : obs.errors)
                   hits.errorUnassociated.push({
                     selector: e.selector,
                     html: e.html,
                     detail: say(
                       "journey-error-unassociated",
-                      { step: rec.label, text: e.text, field: e.field || (opts.lang === "fr" ? "aucun champ" : "any field") },
+                      { step: rec.label, text: clean(e.text).slice(0, 80), field: e.field || (opts.lang === "fr" ? "aucun champ" : "any field") },
                       opts.lang,
                     ),
                   });
@@ -1574,7 +1577,7 @@ async function runOne(
                   hits.liveRegion.push({
                     selector: s.selector,
                     html: s.html,
-                    detail: say("journey-status-message", { step: rec.label, text: s.text.slice(0, 80) }, opts.lang),
+                    detail: say("journey-status-message", { step: rec.label, text: clean(s.text).slice(0, 80) }, opts.lang),
                   });
               }
             } else {
@@ -1596,12 +1599,15 @@ async function runOne(
         }
       }
       // An action that replaced the page is recorded on the state it left: its control is there.
-      const left = contexts.some(({ o }) => o.loaded) ? contexts.splice(0) : [];
+      const loaded = contexts.some(({ o }) => o.loaded) ? contexts.splice(0) : [];
       if (returned) contexts.push(returned);
       // The state this step left the page in: snapshot, axe, probes.
       const cut: { sc: string; why: string }[] = [];
       const seen: DialogObservation[] = [];
+      const guard = gate;
       const out = await capture(page, axe, opts.lang, async () => {
+        // Tab, the pointer and the probes use the page as well.
+        await guard.arm();
         for (const { key, html, trigger, own: _own, ...d } of dialogs) {
           const o: DialogObservation = { journey: journey.name, step: rec.n, ...d, by: rec.label, ...(played && keyboard ? { pointer: true } : {}) };
           if (d.event === "opened") {
@@ -1630,19 +1636,26 @@ async function runOne(
           const there = m.gone ? undefined : tree.text.includes(squeezed(m.text.replace(/…$/, "")));
           if (there || (there === false && tree.whole)) m.exposed = there;
         }
+      contexts.splice(0, contexts.length, ...contexts.map(({ o, html }) => ({ o: withoutEntries(o, clean), html: cleanMarkup(html, clean) })));
+      for (const list of Object.values(hits))
+        for (const h of list) {
+          h.detail = clean(h.detail);
+          h.html = cleanMarkup(h.html, clean);
+        }
+      if (out.tabStops) out.tabStops = withoutEntries(out.tabStops, clean);
+      if (out.axeSkipped) rec.note = [rec.note, `${out.axeSkipped}, twice: this state is incomplete`].filter(Boolean).join(" — ");
       // The probes themselves take the focus: a page that leaves at that is opened again, and a state
       // built by the steps before cannot be.
       if (out.skipped?.some((x) => x.why === REPLACED) && !contexts.some(({ o }) => o.loaded)) {
         if (def.action === "goto") {
+          await gate.leave();
           await page.goto(out.url, { waitUntil: "load" }).catch(() => {});
           await settle(page);
         } else if (rec !== record.steps.at(-1)) stopped ??= `${REPLACED}: the next steps have nothing to start from`;
       }
-      if (seen.length) {
-        out.dialogs = seen;
-        rec.dialogs = seen;
-      }
+      if (seen.length) out.dialogs = rec.dialogs = withoutEntries(seen, clean);
       if (cut.length) out.skipped = [...(out.skipped ?? []), ...cut];
+      if (out.skipped) out.skipped = withoutEntries(out.skipped, clean);
       // The ring probe and the replay can both walk into the same trap: one finding per region,
       // the replay's, which also tried Shift+Tab.
       const trapped = new Set(hits.keyboardTrap.map((h) => h.selector));
@@ -1656,7 +1669,7 @@ async function runOne(
       if (hits.liveRegion.length) out.liveRegion = hits.liveRegion;
       for (const sc of out.probed ?? []) tested.add(sc);
       if (out.axe && !result.axe) result.axe = out.axe;
-      const id = stepPageId(journey.name, rec.n, def);
+      const id = stepPageId(journey.name, rec.n, def, typed);
       const sample = { id, name: `${journey.name} — ${rec.n}. ${rec.label}` };
       const given = consent;
       const write = (o: RunnerOutput): string | undefined =>
@@ -1685,6 +1698,7 @@ async function runOne(
         rec.page = written;
         result.snapshots.push(written);
       }
+      const left = loaded.map(({ o, html }) => ({ o: withoutEntries(o, clean), html: cleanMarkup(html, clean) }));
       if (left.length && last) {
         addContexts(last.out, left, opts.lang);
         const alone = addContexts({ url: last.out.url, violations: [], reflow: { horizontalScroll: false } }, left, opts.lang);
@@ -1707,6 +1721,7 @@ async function runOne(
       if (observed.length) rec.observed = observed;
       if (stopped) return fail(rec, stopped);
       rec.status = "done";
+      close(rec);
       opts.onStep?.(journey.name, rec);
     }
     record.status = "done";
@@ -1718,6 +1733,21 @@ async function runOne(
     await context.close().catch(() => {});
   }
 }
+
+/** What a record says in words. Everything else in it names a place or a kind. */
+const WORDS = new Set(["name", "title", "focus", "from", "to", "why", "warning", "dialog", "text", "native", "reveals", "field", "forward", "backward"]);
+
+/** A record without the values the journey typed. Addresses, selectors and raw captures are kept as the
+ *  page has them. */
+function withoutEntries<T>(record: T, clean: (text: string) => string, words = false): T {
+  if (typeof record === "string") return (words ? clean(record) : record) as T;
+  if (Array.isArray(record)) return record.map((x) => withoutEntries(x, clean, words)) as T;
+  if (!record || typeof record !== "object") return record;
+  return Object.fromEntries(Object.entries(record).map(([k, v]) => [k, withoutEntries(v, clean, WORDS.has(k))])) as T;
+}
+
+/** The same for an excerpt of markup: its texts, never its tags. */
+const cleanMarkup = (html: string, clean: (text: string) => string): string => html.replace(/(?<=>)[^<]+/g, clean);
 
 const squeezed = (text: string): string => text.replace(/\s+/g, "");
 

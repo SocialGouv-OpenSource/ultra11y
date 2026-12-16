@@ -2497,11 +2497,11 @@ var require_ignore = __commonJS({
         const rules = this._rules;
         const { length } = rules;
         const shortcut = this._basenameCount * 2 >= length;
-        const basename5 = shortcut ? basenameOf(path) : path;
+        const basename6 = shortcut ? basenameOf(path) : path;
         for (let index = length - 1; index >= 0; index--) {
           const rule = rules[index];
           if (rule[mode].test(
-            shortcut && rule._basenameOnly ? basename5 : path
+            shortcut && rule._basenameOnly ? basename6 : path
           )) {
             const { negative } = rule;
             const ret = {
@@ -23701,8 +23701,8 @@ function parseSourceWithAst(source, file, opts = {}) {
 
 // src/snapshot.ts
 import { createHash } from "crypto";
-import { existsSync as existsSync2, mkdirSync, readFileSync as readFileSync3, readdirSync as readdirSync2, rmSync, writeFileSync } from "fs";
-import { dirname as dirname2, join as join3 } from "path";
+import { cpSync, existsSync as existsSync2, mkdirSync, mkdtempSync, readFileSync as readFileSync3, readdirSync as readdirSync2, renameSync, rmSync, writeFileSync } from "fs";
+import { basename as basename2, dirname as dirname2, join as join3 } from "path";
 
 // src/consent.ts
 var CONSENT_MARKERS = [
@@ -28304,18 +28304,18 @@ var SNAPSHOT_FILES = [
   "screen-spacing.png",
   "screen-zoom.png"
 ];
+var OWN_FILES = /* @__PURE__ */ new Set([MANIFEST_FILE, ...SNAPSHOT_FILES]);
 var sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 function evidenceId(m3) {
   const { v: v2, page, url, journey, viewport, capturedAt, runner } = m3;
   const artefacts = Object.entries(m3.artefacts).sort(([a2], [b]) => a2 < b ? -1 : 1);
   return `sha256:${sha256(JSON.stringify([v2, page, url, journey ?? null, viewport ?? null, capturedAt ?? null, runner ?? null, artefacts]))}`;
 }
-function writeManifest(dir, meta2) {
+function manifestOf(meta2, files) {
   const artefacts = {};
   for (const f2 of SNAPSHOT_FILES) {
-    if (!existsSync2(join3(dir, f2))) continue;
-    const bytes = readFileSync3(join3(dir, f2));
-    artefacts[f2] = { sha256: sha256(bytes), bytes: bytes.length, ...f2 === "screen-320.png" ? { width: 320 } : {} };
+    const bytes = files.get(f2);
+    if (bytes !== void 0) artefacts[f2] = { sha256: sha256(bytes), bytes: Buffer.byteLength(bytes), ...f2 === "screen-320.png" ? { width: 320 } : {} };
   }
   const body = {
     v: MANIFEST_VERSION,
@@ -28327,14 +28327,16 @@ function writeManifest(dir, meta2) {
     ...meta2.runner ? { runner: meta2.runner } : {},
     artefacts
   };
-  writeFileSync(join3(dir, MANIFEST_FILE), `${JSON.stringify({ evidence: evidenceId(body), ...body }, null, 2)}
-`);
+  return `${JSON.stringify({ evidence: evidenceId(body), ...body }, null, 2)}
+`;
 }
-function writeSnapshot(root, snap) {
-  const dir = snapshotDir(root, snap.meta.id);
-  mkdirSync(dir, { recursive: true });
-  for (const f2 of [MANIFEST_FILE, ...SNAPSHOT_FILES]) rmSync(join3(dir, f2), { force: true });
-  writeFileSync(join3(dir, "meta.json"), `${JSON.stringify(snap.meta, null, 2)}
+function serialize(snap) {
+  const files = /* @__PURE__ */ new Map();
+  const json = (name, value) => {
+    if (value) files.set(name, `${JSON.stringify(value)}
+`);
+  };
+  files.set("meta.json", `${JSON.stringify(snap.meta, null, 2)}
 `);
   const comment = formatCaptureComment({
     v: 1,
@@ -28343,48 +28345,62 @@ function writeSnapshot(root, snap) {
     ...snap.meta.sources?.[0] ? { sourceFile: snap.meta.sources[0] } : {},
     name: snap.meta.name
   });
-  writeFileSync(join3(dir, "dom.html"), `${comment}
+  files.set("dom.html", `${comment}
 ${snap.dom}
 `);
-  if (snap.styles) writeFileSync(join3(dir, "styles.json"), `${JSON.stringify(snap.styles)}
-`);
-  if (snap.boxes) writeFileSync(join3(dir, "boxes.json"), `${JSON.stringify(snap.boxes)}
-`);
-  if (snap.axtree) {
-    writeFileSync(join3(dir, "axtree.json"), `${JSON.stringify(snap.axtree)}
-`);
-    writeFileSync(join3(dir, "sr.json"), `${JSON.stringify(announce(snap.axtree))}
-`);
-  }
-  if (snap.media) writeFileSync(join3(dir, "media.json"), `${JSON.stringify(snap.media)}
-`);
-  if (snap.css) writeFileSync(join3(dir, "css.json"), `${JSON.stringify(snap.css)}
-`);
-  if (snap.probes) writeFileSync(join3(dir, "probes.json"), `${JSON.stringify(snap.probes)}
-`);
-  if (snap.axe) writeFileSync(join3(dir, "axe.json"), `${JSON.stringify(snap.axe)}
-`);
-  if (snap.scripts) writeFileSync(join3(dir, "scripts.json"), `${JSON.stringify(snap.scripts)}
-`);
-  if (snap.screenshotBase64) {
+  json("styles.json", snap.styles);
+  json("boxes.json", snap.boxes);
+  json("axtree.json", snap.axtree);
+  if (snap.axtree) json("sr.json", announce(snap.axtree));
+  json("media.json", snap.media);
+  json("css.json", snap.css);
+  json("probes.json", snap.probes);
+  json("axe.json", snap.axe);
+  json("scripts.json", snap.scripts);
+  const png = (name, base64) => {
+    if (!base64) return;
     try {
-      writeFileSync(join3(dir, "screen.png"), Buffer.from(snap.screenshotBase64, "base64"));
+      files.set(name, Buffer.from(base64, "base64"));
     } catch {
     }
-  }
-  if (snap.screenshotFullBase64) {
+  };
+  png("screen.png", snap.screenshotBase64);
+  png("screen-full.png", snap.screenshotFullBase64);
+  for (const [name, base64] of Object.entries(snap.shotsBase64 ?? {})) png(name, base64);
+  files.set(MANIFEST_FILE, manifestOf(snap.meta, files));
+  return files;
+}
+function swapIn(fresh, dir, aside) {
+  for (let left = 4; ; left--) {
+    if (existsSync2(dir)) {
+      rmSync(aside, { recursive: true, force: true });
+      renameSync(dir, aside);
+    }
     try {
-      writeFileSync(join3(dir, "screen-full.png"), Buffer.from(snap.screenshotFullBase64, "base64"));
-    } catch {
+      renameSync(fresh, dir);
+      return;
+    } catch (e) {
+      if (existsSync2(dir) && left > 0) continue;
+      if (existsSync2(aside) && !existsSync2(dir)) renameSync(aside, dir);
+      throw e;
     }
   }
-  for (const [file, png] of Object.entries(snap.shotsBase64 ?? {})) {
-    try {
-      writeFileSync(join3(dir, file), Buffer.from(png, "base64"));
-    } catch {
-    }
+}
+function writeSnapshot(root, snap) {
+  const files = serialize(snap);
+  const dir = snapshotDir(root, snap.meta.id);
+  mkdirSync(dirname2(dir), { recursive: true });
+  const tmp = mkdtempSync(join3(dirname2(dirname2(dir)), ".snapshot-"));
+  const old = join3(tmp, "old");
+  try {
+    const fresh = join3(tmp, "new");
+    if (existsSync2(dir)) cpSync(dir, fresh, { recursive: true, filter: (from) => dirname2(from) !== dir || !OWN_FILES.has(basename2(from)) });
+    else mkdirSync(fresh);
+    for (const [name, bytes] of files) writeFileSync(join3(fresh, name), bytes);
+    swapIn(fresh, dir, old);
+  } finally {
+    if (existsSync2(dir) || !existsSync2(old)) rmSync(tmp, { recursive: true, force: true });
   }
-  writeManifest(dir, snap.meta);
   return dir;
 }
 function readJson(file) {
@@ -39145,10 +39161,10 @@ function stateMeasure(docs, doc, el, marks) {
     outcomes.push(outcomeOf(worst));
     said3.push(sentence(worst, "it", `its ${others.length > 1 ? `${others.length} peers` : "peer"} in another state`, gap));
   }
-  const address2 = pageAddressOf(doc);
+  const address3 = pageAddressOf(doc);
   const place2 = placeOf(el);
   for (const other of docs) {
-    if (other === doc || pageAddressOf(other) !== address2 || !other.signals?.styles) continue;
+    if (other === doc || pageAddressOf(other) !== address3 || !other.signals?.styles) continue;
     const twin = elementAt(other, place2);
     if (!twin || twin.tag !== el.tag || marks(twin) === mine || !shown(other, twin)) continue;
     const d2 = compare({ doc, el }, { doc: other, el: twin }, 0);
@@ -47371,7 +47387,7 @@ function crossToFinding(doc, ruleId, def, cf) {
 }
 
 // src/graph/spec-resolve.ts
-import { resolve as absPath, basename as basename2, dirname as dirname6, posix as posix2 } from "path";
+import { resolve as absPath, basename as basename3, dirname as dirname6, posix as posix2 } from "path";
 
 // node_modules/get-tsconfig/dist/index.mjs
 import m2 from "path";
@@ -48436,7 +48452,7 @@ function loadScopedPaths(startDir) {
   const cache2 = /* @__PURE__ */ new Map();
   const out = [];
   for (const cfgPath of tsconfigChain(startDir)) {
-    if (!CONFIG_NAMES.has(basename2(cfgPath))) continue;
+    if (!CONFIG_NAMES.has(basename3(cfgPath))) continue;
     try {
       const config = ie(cfgPath, cache2);
       const paths = config.compilerOptions?.paths;
@@ -49610,7 +49626,7 @@ var repeatedLinks = (items) => items.filter((item) => {
   const to = [item, ...descendants(item)].flatMap((d2) => d2.tag === "a" ? attr(d2, "href") ?? [] : []).filter((h3) => h3 && h3 !== "#");
   return new Set(to).size < to.length;
 }).length;
-function componentRegions(doc, address2) {
+function componentRegions(doc, address3) {
   if (doc.kind === "pdf") return [];
   return find(doc).map((f2) => {
     const { el, kind, basis } = f2;
@@ -49622,7 +49638,7 @@ function componentRegions(doc, address2) {
     return {
       kind,
       // Nothing an author wrote names it: it is the component of this page, and of no other.
-      key: `${kind}|${el.tag}${identity || `@${address2}|${controlsOf(f2)}`}`,
+      key: `${kind}|${el.tag}${identity || `@${address3}|${controlsOf(f2)}`}`,
       locator: `${el.tag}${attr(el, "id") ? `#${attr(el, "id")}` : classes ? `.${classes.split(".")[0]}` : ""}`,
       ...label ? { label } : {},
       basis,
@@ -53862,6 +53878,7 @@ var STEP_KEYS = /* @__PURE__ */ new Set(["action", "target", "value", "url", "ke
 var STATES = /* @__PURE__ */ new Set(["visible", "hidden", "attached", "detached"]);
 var CONSENTS = /* @__PURE__ */ new Set(["accepted", "refused", "partial"]);
 var ACTS = /* @__PURE__ */ new Set(["click", "check", "press"]);
+var USES = /* @__PURE__ */ new Set([...ACTS, "fill", "select", "hover"]);
 var NEEDS_TARGET = /* @__PURE__ */ new Set(["click", "hover", "fill", "select", "check", "waitFor", "expect"]);
 var isObj2 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
 var nonEmpty = (v2) => typeof v2 === "string" && v2.trim().length > 0;
@@ -53939,7 +53956,7 @@ function validateJourney(raw) {
       }
       if (s2.server !== void 0) {
         const given = s2.server;
-        if (action !== "click" && action !== "press") err(`${at}.server`, `server belongs to a click or press step, not a ${action} step`);
+        if (!USES.has(action)) err(`${at}.server`, `server belongs to a step that uses a control, not a ${action} step`);
         else if (given !== "real") {
           if (!isObj2(given)) err(`${at}.server`, 'server must be "real" or { "status", "body"? }');
           else {
@@ -53962,20 +53979,32 @@ function targetLabel(t3) {
   if ("text" in t3) return `text "${t3.text}"`;
   return `css ${t3.css}`;
 }
-function stepLabel(s2) {
-  if (s2.action === "goto") return `goto ${s2.url}`;
-  if (s2.action === "press") return `press ${s2.key}${s2.target ? ` on ${targetLabel(s2.target)}` : ""}`;
-  const value = s2.action === "fill" || s2.action === "select" ? ` = "${s2.value}"` : "";
-  const state = s2.state && s2.state !== "visible" ? ` (${s2.state})` : "";
-  return `${s2.action} ${targetLabel(s2.target)}${value}${state}`;
+function veil(text2, typed) {
+  const values2 = [...new Set([...typed].map((v2) => v2.replace(/\s+/g, " ").trim()))].filter(Boolean).sort((a2, b) => b.length - a2.length);
+  for (const v2 of values2) {
+    const word = v2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+");
+    text2 = text2.replace(
+      v2.length > 2 ? new RegExp(`(?<![\\p{L}\\p{N}])${word}(?![\\p{L}\\p{N}])`, "giu") : new RegExp(`(?<=["'\xAB\u201C\u2018]\\s*)${word}(?=\\s*["'\xBB\u201D\u2019])`, "giu"),
+      "\u2026"
+    );
+  }
+  return text2;
 }
-function stepPageId(journey, n, s2) {
-  let words3 = stepLabel(s2);
+function stepLabel(s2, typed = []) {
+  const value = s2.action === "select" ? ` = "${s2.value}"` : "";
+  const state = s2.state && s2.state !== "visible" ? ` (${s2.state})` : "";
+  return veil(
+    s2.action === "goto" ? `goto ${s2.url}` : s2.action === "press" ? `press ${s2.key}${s2.target ? ` on ${targetLabel(s2.target)}` : ""}` : `${s2.action} ${targetLabel(s2.target)}${value}${state}`,
+    typed
+  );
+}
+function stepPageId(journey, n, s2, typed = []) {
+  let words3 = stepLabel(s2, typed);
   if (n === 0) words3 = "start";
   else if (s2.action === "goto") {
     try {
       const u2 = new URL(s2.url ?? "", "http://x.invalid");
-      words3 = `goto ${u2.pathname}${u2.hash}`;
+      words3 = veil(`goto ${u2.pathname}${u2.hash}`, typed);
     } catch {
     }
   }
@@ -54026,7 +54055,11 @@ function writeJourneyRuns(root, records) {
   return file;
 }
 function notRunRecord(file, journey, base, reason) {
-  const steps = (journey?.steps ?? []).map((s2, i) => ({ n: i + 1, action: s2.action, label: stepLabel(s2), status: "not-run" }));
+  const typed = [];
+  const steps = (journey?.steps ?? []).map((s2, i) => {
+    if (s2.action === "fill") typed.push(s2.value);
+    return { n: i + 1, action: s2.action, label: stepLabel(s2, typed), status: "not-run" };
+  });
   return {
     name: journey?.name ?? base,
     file,
@@ -63219,7 +63252,7 @@ function classifyPages(result, pages) {
     }
   const sampleUrls = new Set((sample ?? []).map((p2) => p2.url));
   const rank = { page: 0, "out-of-sample": 1, "page-state": 2, "journey-state": 3 };
-  const address2 = (u2) => u2.split("#")[0];
+  const address3 = (u2) => u2.split("#")[0];
   const classified = pages.map((p2) => {
     const journey = states.get(p2.id);
     if (journey) return { ...p2, kind: "journey-state", journey };
@@ -63236,9 +63269,9 @@ function classifyPages(result, pages) {
   for (const [i, p2] of classified.entries())
     if (p2.kind === void 0 && !inSample(p2) && main2.get(p2.url) !== p2) classified[i] = { ...p2, kind: "page-state", parent: main2.get(p2.url).id };
   const byUrl = /* @__PURE__ */ new Map();
-  for (const p2 of classified) if (p2.kind === void 0 && !byUrl.has(address2(p2.url))) byUrl.set(address2(p2.url), p2.id);
+  for (const p2 of classified) if (p2.kind === void 0 && !byUrl.has(address3(p2.url))) byUrl.set(address3(p2.url), p2.id);
   for (const [i, p2] of classified.entries()) {
-    const parent = p2.kind === "journey-state" ? byUrl.get(address2(p2.url)) : void 0;
+    const parent = p2.kind === "journey-state" ? byUrl.get(address3(p2.url)) : void 0;
     if (parent) classified[i] = { ...p2, parent };
   }
   return classified.map((p2, i) => ({ p: p2, i })).sort((a2, b) => rank[a2.p.kind ?? "page"] - rank[b.p.kind ?? "page"] || a2.i - b.i).map(({ p: p2 }) => p2);
@@ -65075,16 +65108,16 @@ function pairCaptures(files, hash = (s2) => createHash6("sha1").update(s2).diges
     } catch {
     }
     const url = meta2?.url ?? prov?.url;
-    const address2 = url && addressOf(url, root);
-    const declared2 = !!address2 && sampleOf(root).some((p2) => p2?.id === id && typeof p2.url === "string" && addressOf(p2.url, root) === address2);
-    snaps.push({ ...input, root, id, meta: meta2, declared: declared2, main: declared2 || !!address2 && pageIdFor(url) === id, ...address2 ? { address: address2 } : {} });
+    const address3 = url && addressOf(url, root);
+    const declared2 = !!address3 && sampleOf(root).some((p2) => p2?.id === id && typeof p2.url === "string" && addressOf(p2.url, root) === address3);
+    snaps.push({ ...input, root, id, meta: meta2, declared: declared2, main: declared2 || !!address3 && pageIdFor(url) === id, ...address3 ? { address: address3 } : {} });
   }
   const out = { setAside: [], unproven: [] };
   const gone = /* @__PURE__ */ new Set();
-  const unproven = (cause, list2, address2) => {
+  const unproven = (cause, list2, address3) => {
     const group = [...new Set(list2)].sort();
     if (group.length > 1 && !out.unproven.some((u2) => group.every((f2) => u2.files.includes(f2))))
-      out.unproven.push({ cause, files: group, ...address2 ? { address: address2 } : {} });
+      out.unproven.push({ cause, files: group, ...address3 ? { address: address3 } : {} });
   };
   const standings = /* @__PURE__ */ new Map();
   const standing = (s2) => {
@@ -65128,13 +65161,13 @@ function pairCaptures(files, hash = (s2) => createHash6("sha1").update(s2).diges
   for (const s2 of saved) if (s2.address) origins.set(s2.address, (origins.get(s2.address) ?? 0) + 1);
   for (const s2 of saved) {
     const own = resolve9(s2.file);
-    const asideFor = (target2, by, address2 = target2.address) => {
+    const asideFor = (target2, by, address3 = target2.address) => {
       if (by !== "content" && !standing(target2).sound) {
-        unproven("state", [s2.file, readNow(target2)], address2);
+        unproven("state", [s2.file, readNow(target2)], address3);
         return;
       }
       gone.add(s2.file);
-      out.setAside.push({ file: s2.file, kept: readNow(target2), by, why: by === "content" ? "identical" : "saved-file", ...address2 ? { address: address2 } : {} });
+      out.setAside.push({ file: s2.file, kept: readNow(target2), by, why: by === "content" ? "identical" : "saved-file", ...address3 ? { address: address3 } : {} });
     };
     const twin = snaps.find((k) => k.hash === s2.hash);
     if (twin) {
@@ -65528,14 +65561,14 @@ function holdBackFrameworkTitle(acc, doc, findings) {
   return findings.filter((f2) => f2.ruleId !== "title-missing-empty");
 }
 function recordExposure(acc, doc, page, unexplored2) {
-  const address2 = pageAddressOf(doc);
+  const address3 = pageAddressOf(doc);
   const identities = identitiesOf(doc);
   for (const u2 of unexplored2) {
-    if (!u2.finding.advisory) acc.unexplored.push({ finding: u2.finding, page, address: address2, identity: identities.get(u2.el), lacks: u2.lacks });
+    if (!u2.finding.advisory) acc.unexplored.push({ finding: u2.finding, page, address: address3, identity: identities.get(u2.el), lacks: u2.lacks });
   }
   if (!doc.signals?.styles || doc.signals.capturedLoading?.length) return;
-  const shown3 = acc.exposed.get(address2) ?? { visual: /* @__PURE__ */ new Set(), at: /* @__PURE__ */ new Set(), tab: /* @__PURE__ */ new Set() };
-  acc.exposed.set(address2, shown3);
+  const shown3 = acc.exposed.get(address3) ?? { visual: /* @__PURE__ */ new Set(), at: /* @__PURE__ */ new Set(), tab: /* @__PURE__ */ new Set() };
+  acc.exposed.set(address3, shown3);
   for (const [el, identity] of identities) {
     const is = exposureOf(el, doc);
     for (const p2 of ["visual", "at", "tab"]) if (is[p2] === "yes") shown3[p2].add(identity);
@@ -65548,14 +65581,14 @@ function recordClosedParts(acc, doc, page) {
     const text2 = textContent(el).replace(/\s+/g, " ").trim();
     if (!text2 && !el.children.some((c) => c.type === "element")) continue;
     const name = attr(el, "id") ?? (hasAttr(el, "aria-roledescription") ? "" : attr(el, "aria-label") ?? attr(el, "aria-labelledby") ?? "");
-    const address2 = pageAddressOf(doc);
-    const identities = [`${name}|${text2}`, ...name ? [`${address2} ${name}`] : []];
+    const address3 = pageAddressOf(doc);
+    const identities = [`${name}|${text2}`, ...name ? [`${address3} ${name}`] : []];
     const seen = exposureOf(el, doc).visual;
     const shown3 = el.tag !== "dialog" ? seen : !hasAttr(el, "open") || seen === "no" ? "no" : "yes";
     if (shown3 === "yes") for (const i of identities) acc.openedParts.add(i);
     if (shown3 !== "no" || !doc.signals?.probes) continue;
     for (const [criteriaId, ruleId] of Object.entries(STRESS_RULES))
-      acc.unexplored.push({ finding: { ruleId, criteriaId, selectorHint: selectorFor(el) }, page, address: address2, part: identities, lacks: "visual" });
+      acc.unexplored.push({ finding: { ruleId, criteriaId, selectorHint: selectorFor(el) }, page, address: address3, part: identities, lacks: "visual" });
   }
 }
 var CONTRASTS_LISTED = 50;
@@ -72585,7 +72618,7 @@ function storyProvenance(story) {
 
 // src/render-engine.ts
 import { spawn } from "child_process";
-import { existsSync as existsSync27, mkdirSync as mkdirSync13, mkdtempSync, readFileSync as readFileSync19, rmSync as rmSync2, unlinkSync, writeFileSync as writeFileSync12 } from "fs";
+import { existsSync as existsSync27, mkdirSync as mkdirSync13, mkdtempSync as mkdtempSync2, readFileSync as readFileSync19, rmSync as rmSync2, unlinkSync, writeFileSync as writeFileSync12 } from "fs";
 import { createRequire as createRequire3 } from "module";
 import { availableParallelism, tmpdir as tmpdir2 } from "os";
 import { dirname as dirname14, join as join26, relative as relative12, resolve as resolve14 } from "path";
@@ -73115,7 +73148,7 @@ async function runRenderEngine(opts) {
   const written = /* @__PURE__ */ new Map();
   if (blocker) for (const t3 of runnable) units.push(fileLevel(t3, "not-attempted", blocker));
   else if (runnable.length) {
-    const tmp = mkdtempSync(join26(tmpdir2(), "ultra11y-render-"));
+    const tmp = mkdtempSync2(join26(tmpdir2(), "ultra11y-render-"));
     const runner = join26(tmp, "runner.cjs");
     writeFileSync12(runner, rendererRunner());
     const aliases = aliasesOf(root);
@@ -73390,7 +73423,12 @@ function writeRunnerSnapshot(root, out, target, page, extra = {}) {
       // `ran: true` is the axe counterpart of `probed`: the pass happened, so its silence on
       // the criteria AXE_DECIDES is usable. A RunnerOutput always carries `violations` because
       // a runner always runs axe — that is the one instrument neither runtime skips.
-      axe: { violations: out.violations, ran: true, ...out.axe ? { engine: out.axe } : {}, ...out.axeContrast ? { contrast: out.axeContrast } : {} },
+      axe: {
+        violations: out.violations,
+        ran: !out.axeSkipped,
+        ...out.axe ? { engine: out.axe } : {},
+        ...out.axeContrast ? { contrast: out.axeContrast } : {}
+      },
       // What the page's scripts did during the capture window (#190). Written whatever it says —
       // `collected: "none"` included: a producer that looked and could not is not one that never
       // looked. The journey runner (#189) goes through this same function, so it only has to set
@@ -73835,6 +73873,133 @@ function mergeSnapshotAudit(base, snap) {
   return merged;
 }
 
+// src/held-writes.ts
+var HOLD_FLAG = "window.__u11yHold";
+var LEAVING_HOOK = `(() => {
+  window.addEventListener('pagehide', () => {
+    if (!${HOLD_FLAG}) return;
+    navigator.sendBeacon = () => true;
+    const send = window.fetch;
+    window.fetch = (what, how) => /^(?:GET|HEAD|OPTIONS)$/i.test((how && how.method) || (what && what.method) || 'GET') ? send(what, how) : new Promise(() => {});
+  }, true);
+})()`;
+var address2 = (url) => url.split("#")[0];
+var isWrite = (r2) => !/^(?:GET|HEAD|OPTIONS)$/i.test(r2.method());
+function readsGraphql(body) {
+  if (!body || !/^\s*[[{]/.test(body)) return false;
+  try {
+    const raw = JSON.parse(body);
+    const asked2 = Array.isArray(raw) ? raw : [raw];
+    return asked2.length > 0 && asked2.every((q3) => typeof q3?.query === "string" && /^(?:\s|#.*\n)*(?:query\b|fragment\b|\{)/.test(q3.query) && !/\bmutation\b/.test(q3.query));
+  } catch {
+    return false;
+  }
+}
+async function gateWrites(context, page, events = {}) {
+  let policy = "open";
+  let acted = false;
+  let pages = false;
+  let staying = false;
+  let routed = false;
+  let coming;
+  const held = [];
+  await context.addInitScript(LEAVING_HOOK);
+  const main2 = (r2) => {
+    try {
+      return r2.frame() === page.mainFrame();
+    } catch {
+      return false;
+    }
+  };
+  const elsewhere = (r2) => {
+    try {
+      return r2.frame().page() !== page;
+    } catch {
+      return r2.isNavigationRequest();
+    }
+  };
+  const named4 = (r2) => {
+    let to = r2.url();
+    try {
+      const u2 = new URL(to);
+      to = (u2.origin === new URL(page.url()).origin ? u2.pathname : u2.host + u2.pathname).slice(0, 120);
+    } catch {
+    }
+    return `${r2.method()} ${to}`;
+  };
+  const hold = (route, r2) => {
+    const what = named4(r2);
+    if (!held.includes(what)) held.push(what);
+    events.on?.(r2, "held");
+    return route.abort("aborted");
+  };
+  const handler = async (route, r2) => {
+    const write = isWrite(r2);
+    const navigates = r2.isNavigationRequest() && r2.resourceType() === "document";
+    const now = policy === "open" && acted && elsewhere(r2) ? "hold" : policy;
+    if (staying && navigates && (main2(r2) || elsewhere(r2))) return hold(route, r2);
+    if (now === "open" || now === "real") return route.fallback();
+    if (now === "hold") return write && !(!navigates && readsGraphql(r2.postData())) ? hold(route, r2) : route.fallback();
+    if (!write && !(navigates && pages)) return route.fallback();
+    if (navigates && typeof now.body !== "string") return hold(route, r2);
+    events.on?.(r2, "simulated", now.status);
+    const text2 = typeof now.body === "string";
+    await route.fulfill({
+      status: now.status,
+      contentType: navigates ? "text/html; charset=utf-8" : text2 ? "text/plain; charset=utf-8" : "application/json",
+      headers: { "access-control-allow-origin": r2.headers().origin ?? "*", "access-control-allow-credentials": "true" },
+      body: text2 ? now.body : JSON.stringify(now.body ?? {})
+    });
+  };
+  page.on("request", (r2) => {
+    if (r2.isNavigationRequest() && main2(r2)) coming = r2;
+  });
+  page.on("requestfailed", (r2) => {
+    if (r2 === coming) coming = void 0;
+    if (policy === "real" && isWrite(r2)) events.on?.(r2, "real");
+  });
+  page.on("response", (res) => {
+    const r2 = res.request();
+    if (policy === "real" && isWrite(r2)) events.on?.(r2, "real", res.status());
+    if (r2 === coming && /^(?:204|205)$/.test(String(res.status()))) coming = void 0;
+  });
+  page.on("download", () => {
+    coming = void 0;
+  });
+  page.on("framenavigated", (f2) => {
+    if (f2 !== page.mainFrame() || !coming || address2(coming.url()) !== address2(f2.url())) return;
+    coming = void 0;
+    if (policy === "hold") policy = "open";
+  });
+  const set = async (next) => {
+    policy = next;
+    acted = true;
+    if (!routed) {
+      routed = true;
+      await context.route("**/*", handler);
+    }
+    const on3 = next !== "open" && next !== "real";
+    const told2 = page.frames().map((f2) => f2.evaluate(`(${HOLD_FLAG} = ${on3})`).catch(() => {
+    }));
+    await told2[0];
+  };
+  return {
+    act: (p2) => set(p2),
+    allow: () => set("open"),
+    arm: () => set(policy === "open" ? "hold" : policy),
+    leave: async () => {
+      if (acted) await set("hold");
+    },
+    answerPages: (on3) => {
+      pages = on3;
+    },
+    stay: () => {
+      staying = true;
+    },
+    taken: () => held.splice(0)
+  };
+}
+
 // src/reachability.ts
 function landedOnRequestedPage(requested, landed) {
   if (!landed || requested === landed) return true;
@@ -74240,12 +74405,20 @@ async function probeDialogs(page, lang) {
 function clicksAllowed(storageState, interactClicks) {
   return interactClicks === true || !storageState;
 }
+var DOC_MARK = "__u11yRecorded";
+var COLLECT_MARKED = `(() => { const page = ${COLLECT_SNAPSHOT}; window.${DOC_MARK} = true; return page; })()`;
 async function runOnPage(browser, axe, target, isFile, opts) {
   const context = await browser.newContext(opts.storageState ? { storageState: opts.storageState } : {});
   const page = await context.newPage();
   const empty2 = [];
   if (opts.snapshot !== false) await page.addInitScript(TIMER_HOOK).catch(() => {
   });
+  const gate = await gateWrites(context, page);
+  const sameDocument2 = async () => {
+    if (snapshot && await page.evaluate(`window.${DOC_MARK}`).catch(() => void 0) !== true)
+      throw new Error("another page replaced the one collected while it was being measured");
+  };
+  let snapshot;
   try {
     const url = isFile ? "file://" + resolve15(target) : target;
     const response = await page.goto(url, { waitUntil: "load", timeout: 45e3 });
@@ -74255,12 +74428,11 @@ async function runOnPage(browser, axe, target, isFile, opts) {
     await waitForLoaded(page, LOADING_TIMEOUT_MS);
     const landedUrl = page.url() || url;
     const httpStatus = typeof response?.status === "function" ? response.status() : void 0;
-    let snapshot;
     let screenshot;
     let screenshotFull;
     if (opts.snapshot !== false) {
       try {
-        snapshot = await page.evaluate(COLLECT_SNAPSHOT);
+        snapshot = await page.evaluate(COLLECT_MARKED);
       } catch {
       }
       if (snapshot) {
@@ -74286,6 +74458,7 @@ async function runOnPage(browser, axe, target, isFile, opts) {
     await behaviour?.idle();
     if (snapshot?.media) await measureFlashInto(page, snapshot.media);
     const axeRun = await runAxe(axe, page, "scan");
+    await sameDocument2();
     const violations = axeRun.violations.map((v2) => ({
       id: v2.id,
       impact: v2.impact ?? null,
@@ -74305,6 +74478,7 @@ async function runOnPage(browser, axe, target, isFile, opts) {
         return fallback;
       }
     };
+    await gate.act("hold");
     const focusRing = await probeFocusRing(page, "", void 0, void 0, opts.lang).catch((e) => ({
       visible: empty2,
       obscured: empty2,
@@ -74335,6 +74509,8 @@ async function runOnPage(browser, axe, target, isFile, opts) {
     if (hoverWalk.complete) probed.push("1.4.13");
     else skipped.push({ sc: "1.4.13", why: hoverWalk.why ?? "the hover pass did not open every trigger on the page" });
     const l = opts.lang;
+    await sameDocument2();
+    gate.stay();
     const stressed = async (sc, run) => {
       if (!opts.interact) return empty2;
       try {
@@ -74449,6 +74625,8 @@ async function runOnPage(browser, axe, target, isFile, opts) {
       } : {}
     };
   } finally {
+    const held = gate.taken();
+    if (held.length) console.error(`ultra11y scan: held back on ${target}, since a scan submits nothing: ${held.join(", ")}`);
     await context.close();
   }
 }
@@ -76594,7 +76772,7 @@ function buildReview(audit, diff2, opts) {
 }
 
 // src/invocation.ts
-import { basename as basename3, isAbsolute as isAbsolute6, relative as relative14, sep as sep5 } from "path";
+import { basename as basename4, isAbsolute as isAbsolute6, relative as relative14, sep as sep5 } from "path";
 var BARE = "ultra11y";
 var quote = (p2) => /[\s"'$`\\]/.test(p2) && !p2.includes('"') ? `"${p2}"` : p2;
 function invocationFor(argv1, cwd) {
@@ -76602,7 +76780,7 @@ function invocationFor(argv1, cwd) {
   const p2 = argv1.split("\\").join("/");
   if (p2.includes("/_npx/")) return "npx -y ultra11y";
   if (p2.includes("/node_modules/.bin/") || p2.includes("/node_modules/ultra11y/")) return "npx ultra11y";
-  if (basename3(p2) !== "ultra11y.mjs") return BARE;
+  if (basename4(p2) !== "ultra11y.mjs") return BARE;
   const rel = isAbsolute6(argv1) ? relative14(cwd, argv1) : argv1;
   const shown3 = rel && !rel.startsWith("..") && !isAbsolute6(rel) ? rel.split(sep5).join("/") : argv1;
   return `node ${quote(shown3)}`;
@@ -76989,7 +77167,7 @@ function writeHook(root, enginePath, failOn) {
 }
 
 // src/install/json-edit.ts
-import { copyFileSync as copyFileSync3, existsSync as existsSync33, mkdirSync as mkdirSync17, readFileSync as readFileSync24, renameSync, rmSync as rmSync4, writeFileSync as writeFileSync17 } from "fs";
+import { copyFileSync as copyFileSync3, existsSync as existsSync33, mkdirSync as mkdirSync17, readFileSync as readFileSync24, renameSync as renameSync2, rmSync as rmSync4, writeFileSync as writeFileSync17 } from "fs";
 import { dirname as dirname18 } from "path";
 var SettingsParseError = class extends Error {
   constructor(path, cause) {
@@ -77013,7 +77191,7 @@ function writeTextWithBackup(path, content, marker = "ultra11y") {
   const tmp = `${path}.${process.pid}.tmp`;
   try {
     writeFileSync17(tmp, content, { mode: 420 });
-    renameSync(tmp, path);
+    renameSync2(tmp, path);
   } catch (e) {
     rmSync4(tmp, { force: true });
     throw e;
@@ -77180,7 +77358,7 @@ import { existsSync as existsSync36, readFileSync as readFileSync27 } from "fs";
 import { join as join34 } from "path";
 
 // src/install/paths.ts
-import { copyFileSync as copyFileSync4, cpSync, existsSync as existsSync35, mkdirSync as mkdirSync18, readFileSync as readFileSync26, realpathSync as realpathSync7, statSync as statSync10 } from "fs";
+import { copyFileSync as copyFileSync4, cpSync as cpSync2, existsSync as existsSync35, mkdirSync as mkdirSync18, readFileSync as readFileSync26, realpathSync as realpathSync7, statSync as statSync10 } from "fs";
 import { homedir } from "os";
 import { dirname as dirname19, join as join33 } from "path";
 function codexHome() {
@@ -77256,7 +77434,7 @@ function copySkillsInto(source, dest) {
       out.push({ path: to, changed: false });
       continue;
     }
-    cpSync(from, to, { recursive: true });
+    cpSync2(from, to, { recursive: true });
     out.push({ path: to, changed: true });
   }
   return out;
@@ -80348,7 +80526,7 @@ import { existsSync as existsSync42, mkdirSync as mkdirSync22, readFileSync as r
 import { join as join43, resolve as resolve20 } from "path";
 
 // src/orchestrate-templates.ts
-import { basename as basename4, join as join42 } from "path";
+import { basename as basename5, join as join42 } from "path";
 var ONE_WRITER_FOOTER = `
 ## Return, don't write
 
@@ -80820,7 +80998,7 @@ ${status}
 ${batchList(manifest)}`;
 }
 function batchList(manifest) {
-  const lines2 = manifest.steps.filter((st) => st.kind === "judgment" && st.ready && st.batchFile).map((st) => `- **${basename4(st.batchFile, ".batches.json")}** \u2014 ${st.batchIds?.length ?? 0} batch(es): \`${st.batchFile}\``);
+  const lines2 = manifest.steps.filter((st) => st.kind === "judgment" && st.ready && st.batchFile).map((st) => `- **${basename5(st.batchFile, ".batches.json")}** \u2014 ${st.batchIds?.length ?? 0} batch(es): \`${st.batchFile}\``);
   return lines2.length ? `
 The batches of the current worklists, as \`orchestrate\` without \`--eco\` writes them:
 
@@ -81778,6 +81956,8 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
     for (let n = e.parentElement, i = 0; n && i < 6 && n !== document.body && n.tagName !== 'MAIN'; n = n.parentElement, i++) if (n.querySelector(ENTRY)) return n;
     return null;
   };
+  // A search says so, or asks for nothing else to be written.
+  const searches = (f) => !!f.closest('[role=search],search') || (f.matches(FORM) && !!f.querySelector('[type=search],[role=search]') && fieldsOf(f).every((e) => !e.matches('textarea,input') || /^(?:search|checkbox|radio)$/.test(e.type)));
   const fieldsOf = (f) => {
     const groups = new Set();
     return Array.from(new Set(Array.from(f.elements || []).concat(Array.from(f.querySelectorAll(ENTRY))))).filter((e) => {
@@ -82008,7 +82188,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
       S.refused = null;
       if (S.form && S.trigger.matches(ENTRY)) S.refused = formNow(S.form, errorCandidates());
       window.addEventListener('invalid', onInvalid, true);
-      const was = { control: about(S.trigger), before: here(), form: S.form ? { at: S.formAt, page: rests.get(S.form).page, rest: Array.from(rests.get(S.form).again), entries: Array.from(S.entries).map((x) => [__sel(x[0]), x[1]]), search: !!S.form.closest('[role=search],search') || !!S.form.querySelector('[type=search],[role=search]') } : null };
+      const was = { control: about(S.trigger), before: here(), form: S.form ? { at: S.formAt, page: rests.get(S.form).page, rest: Array.from(rests.get(S.form).again), entries: Array.from(S.entries).map((x) => [__sel(x[0]), x[1]]), search: searches(S.form) } : null };
       if (S.obs) S.obs.disconnect();
       S.seen = (m) => { for (const r of m) S.records.push(r); sample(m); };
       S.obs = new MutationObserver((m) => S.seen(m));
@@ -82054,7 +82234,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
       for (const e of fresh.slice(0, 10)) {
         if (associated(e, ids) || isLive(e)) continue;
         const f = fieldNear(e);
-        out.errors.push({ selector: __sel(e), html: __html(e), text: squash(e.innerText || e.textContent).slice(0, 80), field: f ? label(f) : '' });
+        out.errors.push({ selector: __sel(e), html: __html(e), text: squash(e.innerText || e.textContent), field: f ? label(f) : '' });
       }
       out.messages = messages(opened, ids, errsNow);
       out.reveals = revealed();
@@ -82070,7 +82250,9 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
   return true;
 })()`;
 var HAS_LIB = "!!window.__u11yJ";
-var DOC_MARK = "window.__u11yRecorded";
+var DOC_MARK2 = "window.__u11yRecorded";
+var sameDocument = async (page) => await page.evaluate(`${DOC_MARK2} === location.pathname`).catch(() => false) === true;
+var COLLECT_MARKED2 = `(() => { const page = ${COLLECT_SNAPSHOT}; ${DOC_MARK2} = location.pathname; return page; })()`;
 var REPLACED2 = "another page replaced the one recorded while it was being measured";
 var CONTROL_SELECTOR = 'a[href],area[href],button,input,select,textarea,summary,[tabindex]:not([tabindex^="-"]),[contenteditable=""],[contenteditable="true"],[role=button],[role=link],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=tab],[role=checkbox],[role=radio],[role=switch],[role=option],[role=combobox]';
 var TARGET_INFO = `(() => { ${PRELUDE} const e = document.querySelector('[data-u11y-jt]'); return e ? { selector: __sel(e), html: __html(e) } : null; })()`;
@@ -82223,52 +82405,6 @@ async function walkDialog(page, dialog) {
   }
   return out;
 }
-var writes = (r2) => !/^(?:GET|HEAD|OPTIONS)$/i.test(r2.method()) && /^(?:document|fetch|xhr)$/.test(r2.resourceType());
-async function guardForm(page, leaving, server) {
-  leaving.sent = void 0;
-  const note = (r2, s2) => {
-    if (leaving.sent?.status !== void 0 && s2.status === void 0) return;
-    let path = r2.url();
-    try {
-      path = new URL(path).pathname;
-    } catch {
-    }
-    leaving.sent = { ...s2, what: `${r2.method()} ${path.slice(0, 80)}` };
-  };
-  if (server === "real") {
-    const answered2 = (res) => {
-      if (writes(res.request())) note(res.request(), { as: "real", status: res.status() });
-    };
-    const failed = (r2) => {
-      if (writes(r2)) note(r2, { as: "real", unanswered: true });
-    };
-    page.on("response", answered2);
-    page.on("requestfailed", failed);
-    return async () => {
-      page.off("response", answered2);
-      page.off("requestfailed", failed);
-    };
-  }
-  const handler = async (route, r2) => {
-    const navigates = r2.resourceType() === "document" && r2.isNavigationRequest();
-    if (!writes(r2) && !(server && navigates)) return route.fallback();
-    if (!server || navigates && typeof server.body !== "string") {
-      note(r2, { as: "held" });
-      return route.abort("aborted");
-    }
-    note(r2, { as: "simulated", status: server.status });
-    const text2 = typeof server.body === "string";
-    await route.fulfill({
-      status: server.status,
-      contentType: navigates ? "text/html; charset=utf-8" : text2 ? "text/plain; charset=utf-8" : "application/json",
-      headers: { "access-control-allow-origin": r2.headers().origin ?? "*", "access-control-allow-credentials": "true" },
-      body: text2 ? server.body : JSON.stringify(server.body ?? {})
-    });
-  };
-  await page.route("**/*", handler);
-  return () => page.unroute("**/*", handler).catch(() => {
-  });
-}
 async function watchLeaving(context, page) {
   const leaving = { asked: 0, opened: [], pending: /* @__PURE__ */ new Set() };
   await page.exposeBinding(FOCUS_BINDING, (_source, focused) => {
@@ -82321,44 +82457,69 @@ async function ensureLib(page) {
   return await page.evaluate(JOURNEY_LIB).catch(() => false) === true;
 }
 var openDialogs = async (page) => await page.evaluate("window.__u11yJ ? window.__u11yJ.dialogs() : []").catch(() => []) ?? [];
-async function capture(page, axe, lang, observe) {
+function noteSent(leaving, r2, as, status) {
+  if (!/^(?:document|fetch|xhr)$/.test(r2.resourceType()) || leaving.sent?.status !== void 0 && status === void 0) return;
+  leaving.sent = { as, ...status !== void 0 ? { status } : as === "real" ? { unanswered: true } : {} };
+}
+async function readState(page, axe) {
   await page.evaluate(STRIP_TAGS).catch(() => {
   });
-  let snapshot;
+  let collected;
   try {
-    snapshot = await page.evaluate(COLLECT_SNAPSHOT);
+    collected = await page.evaluate(COLLECT_MARKED2);
+  } catch {
+    await page.evaluate(`(${DOC_MARK2} = location.pathname)`).catch(() => {
+    });
+  }
+  const url = collected?.url ?? page.url();
+  if (!collected) {
+    const run = await runAxe(axe, page, "journey");
+    const whole = await sameDocument(page);
+    return { url, whole, ...whole ? { axe: run } : {} };
+  }
+  const snapshot = { ...collected };
+  const axtree = await captureAxTree(page);
+  if (axtree) snapshot.axtree = axtree;
+  try {
+    snapshot.screenshot = (await page.screenshot({ fullPage: false })).toString("base64");
   } catch {
   }
-  if (snapshot) {
-    const axtree = await captureAxTree(page);
-    if (axtree) snapshot.axtree = axtree;
+  const vp = snapshot.viewport;
+  const height = Math.min(snapshot.docHeight ?? 0, FULL_SCREENSHOT_MAX_HEIGHT);
+  if (vp && height > vp.height) {
     try {
-      snapshot.screenshot = (await page.screenshot({ fullPage: false })).toString("base64");
+      snapshot.screenshotFull = (await page.screenshot({ fullPage: true, clip: { x: 0, y: 0, width: vp.width, height } })).toString("base64");
     } catch {
     }
-    const vp = snapshot.viewport;
-    const height = Math.min(snapshot.docHeight ?? 0, FULL_SCREENSHOT_MAX_HEIGHT);
-    if (vp && height > vp.height) {
-      try {
-        snapshot.screenshotFull = (await page.screenshot({ fullPage: true, clip: { x: 0, y: 0, width: vp.width, height } })).toString("base64");
-      } catch {
-      }
-    }
-    const media = await probeMedia(page, { flash: false });
-    if (media) snapshot.media = media;
   }
-  const url = page.url();
-  const behaviour = snapshot ? await startBehaviour(page) : void 0;
-  await behaviour?.idle();
-  const axeRun = await runAxe(axe, page, "journey");
-  const violations = axeRun.violations.map((v2) => ({
+  const media = await probeMedia(page, { flash: false });
+  if (media) snapshot.media = media;
+  const behaviour = await startBehaviour(page);
+  await behaviour.idle();
+  let axeRun;
+  try {
+    axeRun = await runAxe(axe, page, "journey");
+  } catch (e) {
+    if (await sameDocument(page)) throw e;
+  }
+  if (await sameDocument(page)) return { url, snapshot, behaviour, axe: axeRun, whole: true };
+  return { url, snapshot: collected, whole: false };
+}
+async function capture(page, axe, lang, observe) {
+  let read2 = await readState(page, axe);
+  if (!read2.whole) {
+    await settle2(page);
+    await ensureLib(page);
+    read2 = await readState(page, axe);
+  }
+  const { url, snapshot, behaviour } = read2;
+  const violations = (read2.axe?.violations ?? []).map((v2) => ({
     id: v2.id,
     impact: v2.impact ?? null,
     help: v2.help,
     tags: v2.tags,
     nodes: v2.nodes.slice(0, 10).map((n) => ({ target: n.target.map(String), html: (n.html || "").slice(0, 200) }))
   }));
-  const marked = await page.evaluate(`(${DOC_MARK} = true)`).catch(() => false);
   await observe();
   const opened = await openDialogs(page);
   await page.evaluate("window.__u11yJ && window.__u11yJ.save()").catch(() => {
@@ -82375,7 +82536,7 @@ async function capture(page, axe, lang, observe) {
     focusObscured: void 0,
     tabStops: void 0
   });
-  const replaced = async () => marked && await page.evaluate(`!!${DOC_MARK}`).catch(() => false) !== true;
+  const replaced = async () => !read2.whole || await page.evaluate(`!!${DOC_MARK2}`).catch(() => false) !== true;
   const stress = {
     reopen: async () => await page.evaluate("window.__u11yJ ? window.__u11yJ.reopen() : false") === true,
     shot: async (file) => {
@@ -82388,20 +82549,21 @@ async function capture(page, axe, lang, observe) {
   });
   const still = new Set((await openDialogs(page)).map((d2) => d2.key));
   const gone = opened.find((d2) => !still.has(d2.key));
-  if (await replaced()) probes = noProbes(REPLACED2);
-  else if (gone) {
+  if (await replaced()) {
+    probes = noProbes(REPLACED2);
+    delete snapshot?.shots;
+  } else if (gone) {
     const why = `${gone.name} closed while the probes ran: they measured another state than the one recorded`;
     probes.skipped = [...probes.skipped ?? [], ...probes.probed.map((sc) => ({ sc, why }))];
     probes.probed = [];
   }
-  if (behaviour && snapshot) snapshot.scripts = await behaviour.finish();
+  if (snapshot) snapshot.scripts = behaviour ? await behaviour.finish() : noDigest(REPLACED2);
   await page.evaluate(STRIP_TAGS).catch(() => {
   });
   return {
     url,
     violations,
-    axe: axeRun.engine,
-    ...axeRun.contrast ? { axeContrast: axeRun.contrast } : {},
+    ...read2.axe ? { axe: read2.axe.engine, ...read2.axe.contrast ? { axeContrast: read2.axe.contrast } : {} } : { axeSkipped: REPLACED2 },
     ...probes.zoom ? { zoom: probes.zoom } : {},
     reflow: probes.reflow,
     ...probes.reflowLost ? { reflowLost: probes.reflowLost } : {},
@@ -82495,7 +82657,18 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
   record.keyboard = keyboard;
   const start = { n: 0, action: "goto", label: `goto ${journey.startUrl}`, status: "not-run" };
   record.steps.unshift(start);
-  const fail = (step, reason) => {
+  const typed = [];
+  const clean = (text2) => veil(text2, typed);
+  let gate;
+  const close = (step) => {
+    const what = gate?.taken() ?? [];
+    const held = `${what.join(", ")} ${what.length > 1 ? "were" : "was"} HELD BACK: nothing is sent unless the step says so ("server": "real" in a test environment, or { "status", "body" } to answer it here)`;
+    const note = clean([step.note, what.length ? held : ""].filter(Boolean).join(" \u2014 "));
+    if (note) step.note = note;
+  };
+  const fail = (step, why) => {
+    const reason = clean(why);
+    close(step);
     step.status = "failed";
     step.reason = reason;
     record.status = "failed";
@@ -82517,6 +82690,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
   await page.addInitScript(TIMER_HOOK).catch(() => {
   });
   const leaving = await watchLeaving(context, page);
+  gate = await gateWrites(context, page, { on: (r2, as, status) => noteSent(leaving, r2, as, status) });
   const traps = /* @__PURE__ */ new Set();
   let consent;
   let last;
@@ -82535,6 +82709,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
         liveRegion: []
       };
       if (def.note) rec.note = def.note;
+      if (def.action === "fill") typed.push(def.value);
       let dialogs = [];
       const contexts = [];
       let returned;
@@ -82572,6 +82747,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
           return fail(rec, `"${def.url}" is not a URL`);
         }
         let response;
+        await gate.leave();
         try {
           response = await page.goto(target, { waitUntil: "load", timeout: Math.max(timeout, 3e4) });
         } catch (e) {
@@ -82611,6 +82787,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
           await loc.evaluate((el, sel) => (el.closest(sel) ?? el).setAttribute("data-u11y-jt", ""), CONTROL_SELECTOR).catch(() => {
           });
         }
+        if (def.action !== "waitFor" && def.action !== "expect") await gate.act(def.server ?? "hold");
         if (def.action === "waitFor" || def.action === "expect") {
           const state = def.state ?? "visible";
           try {
@@ -82629,7 +82806,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
               return { kind: "bound", focus: [] };
             });
             const thrownOff = await focused(since);
-            rec.focus = k.focus;
+            rec.focus = k.focus.map(clean);
             if (k.kind === "focus") rec.keyboard = "focus";
             else {
               pointer = true;
@@ -82677,8 +82854,10 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
             const asking = new Set(leaving.pending);
             const was = await page.evaluate("window.__u11yJ.before()").catch(() => null);
             const sends2 = was && !was.control.consent && actionOf(def, was.control) === "activation";
-            const guarded = def.server !== void 0 || sends2 && was.form && !was.form.search;
-            const release = guarded ? await guardForm(page, leaving, def.server) : void 0;
+            const allowed = !def.server && (was?.form?.search || was?.control.consent && def.consent);
+            if (allowed) await gate.allow();
+            leaving.sent = void 0;
+            gate.answerPages(true);
             let late;
             try {
               await perform(page, loc, def, pointer, timeout);
@@ -82687,15 +82866,10 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
             } catch (e) {
               return fail(rec, `${def.action} failed: ${firstLine3(e)}`);
             } finally {
-              await release?.();
+              gate.answerPages(false);
             }
-            const sent = guarded ? leaving.sent : void 0;
+            const sent = allowed ? void 0 : leaving.sent;
             if (late) rec.note = [rec.note, late].filter(Boolean).join(" \u2014 ");
-            if (sent?.as === "held")
-              rec.note = [
-                rec.note,
-                `${sent.what} was HELD BACK: nothing is submitted unless the step says so ("server": "real" in a test environment, or { "status", "body" } to answer it here)`
-              ].filter(Boolean).join(" \u2014 ");
             if (tabbing) await focused(since, true);
             stopped = void 0;
             if (def.consent) consent = def.consent;
@@ -82738,13 +82912,13 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
                 }
                 dialogs = obs.dialogs.filter((d2) => d2.event !== "open" || def.key === "Escape" || def.action === "click" && d2.own);
                 played = pointer && def.action !== "press";
-                for (const e of action === "hover" || form && isServiceFailure(form) ? [] : obs.errors)
+                for (const e of action === "hover" || sent?.as === "held" || form && isServiceFailure(form) ? [] : obs.errors)
                   hits.errorUnassociated.push({
                     selector: e.selector,
                     html: e.html,
                     detail: say(
                       "journey-error-unassociated",
-                      { step: rec.label, text: e.text, field: e.field || (opts.lang === "fr" ? "aucun champ" : "any field") },
+                      { step: rec.label, text: clean(e.text).slice(0, 80), field: e.field || (opts.lang === "fr" ? "aucun champ" : "any field") },
                       opts.lang
                     )
                   });
@@ -82752,7 +82926,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
                   hits.liveRegion.push({
                     selector: s2.selector,
                     html: s2.html,
-                    detail: say("journey-status-message", { step: rec.label, text: s2.text.slice(0, 80) }, opts.lang)
+                    detail: say("journey-status-message", { step: rec.label, text: clean(s2.text).slice(0, 80) }, opts.lang)
                   });
               }
             } else {
@@ -82773,11 +82947,13 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
           });
         }
       }
-      const left = contexts.some(({ o }) => o.loaded) ? contexts.splice(0) : [];
+      const loaded = contexts.some(({ o }) => o.loaded) ? contexts.splice(0) : [];
       if (returned) contexts.push(returned);
       const cut = [];
       const seen = [];
+      const guard = gate;
       const out = await capture(page, axe, opts.lang, async () => {
+        await guard.arm();
         for (const { key: key2, html, trigger, own: _own, ...d2 } of dialogs) {
           const o = { journey: journey.name, step: rec.n, ...d2, by: rec.label, ...played && keyboard ? { pointer: true } : {} };
           if (d2.event === "opened") {
@@ -82787,8 +82963,8 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
           seen.push(o);
           hits.dialogFocus.push(...dialogHits(o, html, trigger, opts.lang));
         }
-        const typed = contexts.at(-1)?.o;
-        if (def.action !== "fill" || stopped || !typed || changedSomething(typed)) return;
+        const typed2 = contexts.at(-1)?.o;
+        if (def.action !== "fill" || stopped || !typed2 || changedSomething(typed2)) return;
         const since = { asked: leaving.asked, opened: leaving.opened.length };
         await page.evaluate("window.__u11yJ.save()").catch(() => {
         });
@@ -82806,18 +82982,25 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
           const there = m3.gone ? void 0 : tree.text.includes(squeezed(m3.text.replace(/…$/, "")));
           if (there || there === false && tree.whole) m3.exposed = there;
         }
+      contexts.splice(0, contexts.length, ...contexts.map(({ o, html }) => ({ o: withoutEntries(o, clean), html: cleanMarkup(html, clean) })));
+      for (const list2 of Object.values(hits))
+        for (const h3 of list2) {
+          h3.detail = clean(h3.detail);
+          h3.html = cleanMarkup(h3.html, clean);
+        }
+      if (out.tabStops) out.tabStops = withoutEntries(out.tabStops, clean);
+      if (out.axeSkipped) rec.note = [rec.note, `${out.axeSkipped}, twice: this state is incomplete`].filter(Boolean).join(" \u2014 ");
       if (out.skipped?.some((x2) => x2.why === REPLACED2) && !contexts.some(({ o }) => o.loaded)) {
         if (def.action === "goto") {
+          await gate.leave();
           await page.goto(out.url, { waitUntil: "load" }).catch(() => {
           });
           await settle2(page);
         } else if (rec !== record.steps.at(-1)) stopped ??= `${REPLACED2}: the next steps have nothing to start from`;
       }
-      if (seen.length) {
-        out.dialogs = seen;
-        rec.dialogs = seen;
-      }
+      if (seen.length) out.dialogs = rec.dialogs = withoutEntries(seen, clean);
       if (cut.length) out.skipped = [...out.skipped ?? [], ...cut];
+      if (out.skipped) out.skipped = withoutEntries(out.skipped, clean);
       const trapped = new Set(hits.keyboardTrap.map((h3) => h3.selector));
       out.keyboardTrap = [...(out.keyboardTrap ?? []).filter((h3) => !trapped.has(h3.selector)), ...hits.keyboardTrap];
       if (out.keyboardTrap.length) out.probed = (out.probed ?? []).filter((sc) => sc !== "2.1.2");
@@ -82827,7 +83010,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
       if (hits.liveRegion.length) out.liveRegion = hits.liveRegion;
       for (const sc of out.probed ?? []) tested.add(sc);
       if (out.axe && !result.axe) result.axe = out.axe;
-      const id = stepPageId(journey.name, rec.n, def);
+      const id = stepPageId(journey.name, rec.n, def, typed);
       const sample = { id, name: `${journey.name} \u2014 ${rec.n}. ${rec.label}` };
       const given = consent;
       const write = (o) => writeRunnerSnapshot(
@@ -82854,6 +83037,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
         rec.page = written;
         result.snapshots.push(written);
       }
+      const left = loaded.map(({ o, html }) => ({ o: withoutEntries(o, clean), html: cleanMarkup(html, clean) }));
       if (left.length && last) {
         addContexts(last.out, left, opts.lang);
         const alone = addContexts({ url: last.out.url, violations: [], reflow: { horizontalScroll: false } }, left, opts.lang);
@@ -82876,6 +83060,7 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
       if (observed2.length) rec.observed = observed2;
       if (stopped) return fail(rec, stopped);
       rec.status = "done";
+      close(rec);
       opts.onStep?.(journey.name, rec);
     }
     record.status = "done";
@@ -82888,6 +83073,14 @@ async function runOne(browser, axe, journey, file, opts, result, tested) {
     });
   }
 }
+var WORDS2 = /* @__PURE__ */ new Set(["name", "title", "focus", "from", "to", "why", "warning", "dialog", "text", "native", "reveals", "field", "forward", "backward"]);
+function withoutEntries(record, clean, words3 = false) {
+  if (typeof record === "string") return words3 ? clean(record) : record;
+  if (Array.isArray(record)) return record.map((x2) => withoutEntries(x2, clean, words3));
+  if (!record || typeof record !== "object") return record;
+  return Object.fromEntries(Object.entries(record).map(([k, v2]) => [k, withoutEntries(v2, clean, WORDS2.has(k))]));
+}
+var cleanMarkup = (html, clean) => html.replace(/(?<=>)[^<]+/g, clean);
 var squeezed = (text2) => text2.replace(/\s+/g, "");
 function exposedText(tree) {
   if (!tree) return void 0;
@@ -83186,9 +83379,9 @@ Commands:
              graphic shows under the pointer ("hover") or with the focus, what the page
              says after each action and the live region that holds it (outside any: 4.1.3), a page, a window or a focus that changes on focus (3.2.1), on
              typing or on choosing (3.2.2) with no text announcing it. Nothing
-             is submitted by default: the requests by which a form writes are held
-             back, unless the step answers them ("server": {"status", "body"}) or
-             lets them go ("server": "real"). A failing step stops its journey
+             is sent by default: whatever a page writes once a step or a probe acted on it is held
+             back and named, unless the step answers it ("server": {"status", "body"}) or
+             lets it go ("server": "real"). A failing step stops its journey
              with the reason; the annex lists every step done / failed / not run.
              Exit 1 when a journey failed.
   sample     Normative page-sample (\xE9chantillon) helper. 'sample check' lints the
@@ -83788,9 +83981,9 @@ Commandes :
              ce que la page dit apr\xE8s chaque action et la r\xE9gion live qui le porte (hors
              de toute r\xE9gion : 4.1.3), une page, une fen\xEAtre
              ou un focus qui change au focus (3.2.1), \xE0 la saisie ou au choix (3.2.2)
-             sans texte qui l'annonce. Rien n'est envoy\xE9 par d\xE9faut : les requ\xEAtes par
-             lesquelles un formulaire \xE9crit sont retenues, sauf si l'\xE9tape y r\xE9pond
-             ("server": {"status", "body"}) ou les laisse partir ("server": "real"). Une \xE9tape en
+             sans texte qui l'annonce. Rien n'est envoy\xE9 par d\xE9faut : tout ce qu'une
+             page \xE9crit apr\xE8s une action (\xE9tape ou sonde) est retenu et nomm\xE9, sauf si l'\xE9tape y r\xE9pond
+             ("server": {"status", "body"}) ou le laisse partir ("server": "real"). Une \xE9tape en
              \xE9chec arr\xEAte son parcours avec la raison ; l'annexe liste chaque \xE9tape
              faite / en \xE9chec / non jou\xE9e.
              Code de sortie 1 quand un parcours a \xE9chou\xE9.

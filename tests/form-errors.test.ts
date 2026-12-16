@@ -111,7 +111,9 @@ describe("what a step does with what the form sends", () => {
     expect(check({ server: "yes" }).issues[0]?.path).toBe("steps[0].server");
     expect(check({ server: { status: 42 } }).issues[0]?.path).toBe("steps[0].server.status");
     expect(check({ server: { status: 422, html: "" } }).issues[0]?.path).toBe("steps[0].server.html");
-    expect(check({ action: "fill", value: "x", server: "real" }).ok).toBe(false);
+    // A field can send as well, the moment it changes: the key is for every step that uses a control.
+    expect(check({ action: "fill", value: "x", server: "real" }).ok).toBe(true);
+    expect(check({ action: "expect", server: "real" }).ok).toBe(false);
   });
 });
 

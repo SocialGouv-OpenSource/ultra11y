@@ -189,7 +189,10 @@ champs texte (une valeur longue et représentative, en respectant `maxlength`), 
 cases à cocher/boutons radio, cliquer sur `button[type="button"]`. **Jamais** un lien, un bouton
 d’envoi ni une soumission de formulaire ; chaque interaction consigne d’abord `location.href` et
 abandonne + restaure s’il a changé ; chaque boucle est bornée ; l’état d’origine est toujours
-restauré.
+restauré. Une page peut tout de même envoyer son formulaire dès qu’un champ est rempli : depuis la
+première action des sondes jusqu’à la fin, ce qu’elle écrit (POST, PUT, PATCH, DELETE, `sendBeacon`) est
+retenu, et elle ne peut plus changer d’adresse dès qu’un champ a été rempli. Ce qui a été retenu est
+nommé sur la sortie d’erreur. Ce que la page envoie en se chargeant part comme chez un visiteur.
 
 | Sonde avec état | CS | Ce qu’elle ajoute |
 |---|---|---|
