@@ -1,0 +1,3 @@
+#rayons, #rayons ul { padding: 0; list-style: none; }
+#plan { max-width: 100%; height: auto; }
+#plan g:focus { outline: 3px solid #222222; }

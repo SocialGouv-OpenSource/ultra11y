@@ -41,7 +41,8 @@ frozen with it.
 - `node scripts/record-rgaa-golden.mjs pages|cases|site|seal --change "…"` records captures again, or
   only seals a change of the truth, as a new revision. Do it in a pull request of its own, never in
   the one that fixes the engine: an expected verdict does not move to make a test pass.
-  `cases --only page-4,page-7` records new pages without touching the captures already frozen.
+  `cases --only page-4,page-7` records new pages without touching the captures already frozen, nor what
+  `journey-runs.json` says of the other journeys.
 - **What the truth says of an existing entry does not change in silence.** A verdict, a test, a
   subject, a state or a forbidden outcome that is no longer stated needs its own line in `--change`,
   `<id>: <why>`: `b/logo-link` for a case, `b/6.2` for an inventory, `conforme/6.2` for a golden page,
@@ -101,6 +102,12 @@ charged elsewhere, charged or counted twice, or invented, from evidence that is 
   page to `cases/` otherwise, name a counter-example of the opposite verdict, and seal a revision.
   A new page goes to a unit of its own in `CASE_UNITS` (`scripts/trap-catalogue.mjs`), or to the last
   one that has no frozen answer: added to `cases`, it would change the prompts those answers are about.
+- **Each entry says what became of the mistake.** `fix` names the pull request that corrected it and a
+  test that holds it, by its file and its title: the check refuses a file or a title that is not there.
+  Where there is none, `noFix` says why: `control:` a counter-example that never went wrong, `held:` a
+  defect the engine never lost, `open:` a gap nothing has closed, which is then in `KNOWN_GAPS`. The
+  pull request that fixes a gap turns its `noFix` into a `fix`. Neither is part of the verdict, so they
+  need no line in `--change`. They do change the entry: one already reviewed goes back to pending.
 - See it fail on the current engine first. The gap goes to `KNOWN_GAPS` as `trap <case> <outcome>`,
   with its ticket; the pull request that fixes it removes the line.
 - A defect that the engine only hands to the judge, with its subject, is listed in `HANDED_OVER`. The
@@ -285,7 +292,8 @@ node scripts/qualify.mjs
    trap catalogue, under the ticket, in a new revision. It is permanent: a case that leaves the truth
    turns CI red unless a revision names it and says why.
 3. **See the test red**, and list the gap in `KNOWN_GAPS` with its owner if the fix comes later.
-4. **Fix.** The line of `KNOWN_GAPS` goes; the finding must be charged, not gone.
+4. **Fix.** The line of `KNOWN_GAPS` goes; the finding must be charged, not gone. The entry names the
+   fix and its test.
 5. **Run the deterministic tests.**
 6. **Analyse the impact**: `node scripts/qualify.mjs` says what moved. Does it reach the judgement, or
    the evidence it receives?

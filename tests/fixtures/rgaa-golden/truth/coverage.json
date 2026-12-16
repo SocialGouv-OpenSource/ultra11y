@@ -210,6 +210,7 @@
     "Every state is recorded in a 1280x720 window. The 320px, 200 % and text-spacing conditions are measured by the probes inside each state, not captured as states of their own.",
     "Screenshots are not committed: a check that needs pixels has to replay the journeys.",
     "No defective modal (focus not confined, no Escape) is represented: both variants use the native dialog.",
+    "No menu of the mini-site opens. The closed and the open state of one, and a 4.13 test that nobody carried out, are on a page of the trap catalogue (cases/page-9.html).",
     "Temporal media, frames, complex and layout tables, grouped fields, hover content, motion, shortcuts and downloads are not on the mini-site; the two golden pages represent them."
   ]
 }

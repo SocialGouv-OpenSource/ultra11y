@@ -1,0 +1,5 @@
+{
+  "name": "rayons",
+  "startUrl": "page-9.html",
+  "steps": [{ "action": "click", "target": { "css": "#collections" } }]
+}

@@ -281,8 +281,8 @@ describe("the figures", () => {
     const all = await measure(truth, TRUTHFUL);
     const said = Object.values(truth.scopeStatus).reduce((n, x) => n + Object.keys(x).length, 0);
     const cells = 106 * Object.keys(truth.scopeStatus).length;
-    // The two NA bear on one subject of a page that can hold others: they say nothing of the page.
-    expect(all.silentTruth).toEqual({ cells: ratio(cells - said, cells), answers: { NA: 2, "not covered": cells - said - 2 }, toReview: [] });
+    // The three NA bear on one subject of a page that can hold others: they say nothing of the page.
+    expect(all.silentTruth).toEqual({ cells: ratio(cells - said, cells), answers: { NA: 3, "not covered": cells - said - 3 }, toReview: [] });
 
     const finding = [{ line: 1, selector: "h1", message: "A failure.", tests: [] }];
     const change = (o: Output) => {

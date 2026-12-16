@@ -9,7 +9,15 @@ export interface ForbiddenVerdict {
   /** Where the mistake would land, when it is not on the subject itself. */
   selector?: string;
 }
-export interface Trap {
+/** What became of the mistake an entry forbids. */
+export interface Correction {
+  /** The pull request that corrected it, and a test of the suite that holds the correction. */
+  fix?: { by: string; test: { file: string; name: string } };
+  /** Why no correction is named: `control: …` a counter-example nobody saw go wrong, `held: …` a defect
+   *  the engine never lost, `open: …` a gap nothing has closed. */
+  noFix?: string;
+}
+export interface Trap extends Correction {
   id: string;
   criterion: string;
   test: string;
@@ -40,7 +48,7 @@ export interface Trap {
   broken?: string;
 }
 /** A trap of the engine or of the judgement chain, not of a page. */
-export interface ChainTrap {
+export interface ChainTrap extends Correction {
   id: string;
   topic: string;
   tickets: string[];

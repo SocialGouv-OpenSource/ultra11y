@@ -178,6 +178,50 @@
           "page": "lecture-01-click-css-mode"
         }
       ]
+    },
+    {
+      "name": "rayons",
+      "file": ".ultra11y/journeys/rayons.json",
+      "keyboard": false,
+      "status": "done",
+      "steps": [
+        {
+          "n": 0,
+          "action": "goto",
+          "label": "goto page-9.html",
+          "status": "done",
+          "page": "rayons-00-start"
+        },
+        {
+          "n": 1,
+          "action": "click",
+          "label": "click css #collections",
+          "status": "done",
+          "page": "rayons-01-click-css-collections",
+          "contexts": [
+            {
+              "journey": "rayons",
+              "step": 1,
+              "action": "activation",
+              "by": "click css #collections",
+              "selector": "button#collections",
+              "name": "button \"Collections\"",
+              "before": {
+                "url": "http://villeneuve.test/cases/page-9.html",
+                "title": "Se repérer dans les rayons — Bibliothèque des Ormes",
+                "focus": "<body>"
+              },
+              "after": {
+                "url": "http://villeneuve.test/cases/page-9.html",
+                "title": "Se repérer dans les rayons — Bibliothèque des Ormes",
+                "focus": "button \"Collections\""
+              },
+              "content": "ul#rayons",
+              "with": "pointer"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

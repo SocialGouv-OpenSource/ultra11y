@@ -769,7 +769,11 @@ describe("the repository", () => {
     editJson<{ traps: Case[] }>(join(reference, "truth/traps.json"), (t) => {
       t.traps.find((c) => c.id === "6.2-link-with-silent-image")!.forbids!.pop();
       // What is added takes nothing back, and prose states nothing.
-      Object.assign(t.traps.find((c) => c.id === "6.2-link-with-image-and-text")!, { reason: "Said better.", subject: { selector: "#logo", count: 1 } });
+      Object.assign(t.traps.find((c) => c.id === "6.2-link-with-image-and-text")!, {
+        reason: "Said better.",
+        noFix: "open: named later.",
+        subject: { selector: "#logo", count: 1 },
+      });
     });
     const named = [
       "truth/traps.json: 6.2-link-with-silent-image no longer states the same forbidden outcome, and no revision has a line « 6.2-link-with-silent-image: <why> »",
