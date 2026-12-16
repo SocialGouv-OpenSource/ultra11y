@@ -132,6 +132,16 @@ export function isSetApart(el: El, doc: Doc): boolean {
   const display = cssOf(el, doc)?.display;
   return el.tag === "br" || (display === undefined ? BLOCKS.has(el.tag) : !/^(inline|contents|none|ruby)/.test(display));
 }
+/** The text an element holds, with a space on either side when it is set apart. */
+export const setApart = (el: El, doc: Doc, text: string): string => (isSetApart(el, doc) ? ` ${text} ` : text);
+
+/** THE WORDS OF AN ELEMENT, AS THEY ARE QUOTED TO A READER: all its markup holds, hidden or not, where
+ *  « Réserver<br>le livre » is two words. `visibleText` (src/parse/html.ts) glues them together: it
+ *  says whether there is a text, and is not to be shown. */
+export function wordsOf(el: El, doc: Doc): string {
+  const walk = (e: El): string => e.children.map((c) => (c.type === "text" ? c.data : setApart(c, doc, walk(c)))).join("");
+  return walk(el).replace(/\s+/g, " ").trim();
+}
 function boxOf(el: El, doc: Doc): BoxEntry | undefined {
   const i = reading(doc).ordinals.get(el);
   return i === undefined ? undefined : doc.signals?.boxes?.get(i);

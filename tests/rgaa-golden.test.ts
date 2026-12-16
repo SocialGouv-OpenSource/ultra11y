@@ -153,10 +153,6 @@ const KNOWN_GAPS = new Map<string, string>([
     "trap 7.1-menu-open-and-said-closed left-open",
     "judge: the button of an open menu still says « collapsed »: the engine hands it over with its name and state, and no ticket plans a rule that would compare them",
   ],
-  [
-    "trap 3.3-radios-drawn-by-the-browser unjustified-nc",
-    "#264: a background declared on a native radio button counts as what it draws, though the browser paints its own ring instead",
-  ],
   ["trap 11.13-purpose-missing left-open", `${UNPLANNED_11_13} (the missing token)`],
   ["trap 11.13-purpose-unknown-token left-open", `${UNPLANNED_11_13} (the unknown token)`],
   ["trap 11.13-purpose-wrong-token left-open", `${UNPLANNED_11_13} (a token that is valid for another field)`],

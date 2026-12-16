@@ -171,14 +171,19 @@ interface DomDoc {
 // jsdom ships no type declarations and the repo deliberately has no @types/jsdom — load
 // it untyped at runtime and cast to the structural surface above (the exact pattern
 // src/scan-local.ts uses for the untyped Playwright runtime deps).
-const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html: string) => { window: { document: DomDoc } } };
-function extractClickGuard(doc: DomDoc): { nameOf: (b: DomEl) => string; dangerous: RegExp } {
+const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html: string) => { window: { document: DomDoc; getComputedStyle: unknown } } };
+function extractClickGuard(doc: DomDoc, getComputedStyle: unknown): { nameOf: (b: DomEl) => string; dangerous: RegExp } {
   const src = sources["liveRegionExpr(clicks)"]!;
   const nm = /const nameOf = (\(b\) => \{[\s\S]*?\n {2}\});/.exec(src);
   if (!nm) throw new Error("liveRegionExpr(clicks): could not find `const nameOf = (b) => {…};` — update this sync test alongside the probe");
   const dm = /const dangerous = new RegExp\((".*?"), 'i'\);/.exec(src);
   if (!dm) throw new Error("liveRegionExpr(clicks): could not find `const dangerous = new RegExp(…);` — update this sync test alongside the probe");
-  const nameOf = new Function("document", `return ${nm[1]};`)(doc) as (b: DomEl) => string;
+  // The reading of the texts it calls, as shipped too: only the DOM access under it is the test's.
+  const words = /const __words = [\s\S]*?\n\}\)\.join\(''\);/.exec(src);
+  if (!words) throw new Error("liveRegionExpr(clicks): could not find `const __words = …;` — update this sync test alongside the probe");
+  const nameOf = new Function("document", "getComputedStyle", `const __kids = (n) => n.childNodes; ${words[0]} return ${nm[1]};`)(doc, getComputedStyle) as (
+    b: DomEl,
+  ) => string;
   const dangerous = new RegExp(JSON.parse(dm[1]!) as string, "i");
   return { nameOf, dangerous };
 }
@@ -192,10 +197,11 @@ describe("destructive-name skip — the shipped guard closes the demonstrated ac
     <button type="button" id="iconImg"><img src="trash.png" alt="Supprimer"></button>
     <button type="button" id="iconSvg"><svg><title>Delete</title></svg></button>
     <button type="button" id="safeIcon"><img src="loupe.png" alt="Rechercher"></button>
+    <button type="button" id="broken">Ligne 3<br>supprimer</button>
     <button type="button" id="safeText">Mettre à jour</button>
   </body></html>`);
   const doc = dom.window.document;
-  const { nameOf, dangerous } = extractClickGuard(doc);
+  const { nameOf, dangerous } = extractClickGuard(doc, dom.window.getComputedStyle);
   const skipped = (id: string) => dangerous.test(nameOf(doc.getElementById(id)!));
 
   it("bypass (a1) multi-id aria-labelledby — the destructive verb in the SECOND id is seen → skipped", () => {
@@ -205,6 +211,10 @@ describe("destructive-name skip — the shipped guard closes the demonstrated ac
 
   it("bypass (a2) leading/trailing-whitespace aria-labelledby — still resolved → skipped", () => {
     expect(skipped("leadingWs")).toBe(true);
+  });
+
+  it("bypass (c) a verb parted from the word before it by a line break alone → skipped", () => {
+    expect(skipped("broken")).toBe(true);
   });
 
   it("bypass (b) icon-only button named via img[alt] — the alt is part of the name → skipped", () => {

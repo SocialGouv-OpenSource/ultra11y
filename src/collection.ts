@@ -25,7 +25,7 @@ import { parseCaptureProvenance } from "./capture.js";
 import { loadConfig } from "./config.js";
 import { isOperated, reactiveFields } from "./context-change.js";
 import { journeyScopeFor, listJourneyFiles } from "./journey.js";
-import { isShownIn } from "./exposure.js";
+import { isShownIn, wordsOf } from "./exposure.js";
 import { type Doc, type El, attr, parseHtml, textContent } from "./parse/html.js";
 import { matchSample, pagesOf } from "./pages.js";
 import { renderedRulesFor } from "./rules/rendered.js";
@@ -299,9 +299,7 @@ function inspect(root: string, id: string, owners: Map<string, string>): Inspect
       const el = r.changed ? doc.elements[r.i] : undefined;
       if (el?.tag !== r.tag) continue;
       const progress = el.tag === "progress" || attr(el, "role") === "progressbar";
-      out.present.push(
-        ...messageTests({ text: textContent(el).replace(/\s+/g, " ").trim(), ...(progress ? { progress: true as const } : {}) }).map((t) => MESSAGE + t),
-      );
+      out.present.push(...messageTests({ text: wordsOf(el, doc), ...(progress ? { progress: true as const } : {}) }).map((t) => MESSAGE + t));
     }
     out.present = [...new Set(out.present)];
     out.fields = reactiveFields(doc.elements, faulty("scripts.json") ? undefined : scripts);

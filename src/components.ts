@@ -9,6 +9,7 @@
 // A header or a section is not one: what it holds has nothing else in common.
 import type { ComponentRegion } from "./types.js";
 import { type Doc, type El, ancestors, attr, descendants, lineColAt, visibleText } from "./parse/html.js";
+import { wordsOf } from "./exposure.js";
 
 const childrenOf = (el: El): El[] => el.children.filter((c): c is El => c.type === "element");
 const roleOf = (el: El): string => (attr(el, "role") ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
@@ -148,7 +149,7 @@ function controlsOf({ el, kind, items }: Found): string {
 function labelOf(el: El, doc: Doc): string | undefined {
   const by = (attr(el, "aria-labelledby") ?? "").split(/\s+/).flatMap((id) => doc.byId.get(id) ?? []);
   const heading = descendants(el).find((d) => /^h[1-6]$/.test(d.tag));
-  const label = squash(attr(el, "aria-label") ?? by.map(visibleText).join(" ")) || (el.tag === "form" || !heading ? "" : squash(visibleText(heading)));
+  const label = squash(attr(el, "aria-label") ?? by.map((e) => wordsOf(e, doc)).join(" ")) || (el.tag === "form" || !heading ? "" : wordsOf(heading, doc));
   return label ? label.slice(0, 80) : undefined;
 }
 

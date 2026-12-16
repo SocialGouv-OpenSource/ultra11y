@@ -2,7 +2,7 @@
 // « unknown » wherever the capture does not say (#252).
 import { describe, expect, it } from "vitest";
 
-import { awaitsAnotherState, exposureOf, hidesSubtree, isDisplayHidden } from "../src/exposure.js";
+import { awaitsAnotherState, exposureOf, hidesSubtree, isDisplayHidden, wordsOf } from "../src/exposure.js";
 import { accessibleName } from "../src/name.js";
 import { type Doc, type El, attr, parseHtml } from "../src/parse/html.js";
 
@@ -96,6 +96,23 @@ describe("exposureOf, on a source file: only what the markup itself says", () =>
     [`<div inert>${BTN}</div>`, "unknown unknown unknown"],
     ['<button id="t" class="sr-only">x</button>', "unknown unknown unknown"],
   ])("%s: %s", (html, expected) => expect(of(parseHtml(html, "a.html"))).toBe(expected));
+});
+
+describe("wordsOf: the text of an element, as it is quoted", () => {
+  const words = (body: string, css: Record<string, Css> = {}): string => {
+    const doc = captured(`<div id="t">${body}</div>`, css);
+    return wordsOf(doc.byId.get("t")!, doc);
+  };
+  it("sets apart what a line break or a block sets apart, and nothing else", () => {
+    expect(words("Réserver<br>le livre", { br: { display: "inline" } })).toBe("Réserver le livre");
+    expect(words("<p>Réserver</p><p>le livre</p>")).toBe("Réserver le livre");
+    expect(words('Réser<b id="b">ver</b>', { b: { display: "inline" } })).toBe("Réserver");
+    expect(words('Réserver<b id="b">le livre</b>', { b: { display: "inline-block" } }), "no stylesheet says whether a space shows").toBe("Réserverle livre");
+  });
+  it("on a source file, the tag says it", () => {
+    const doc = parseHtml('<ul id="t"><li>Un<br>deux</li><li>Tr<b>ois</b></li></ul>', "a.html");
+    expect(wordsOf(doc.byId.get("t")!, doc)).toBe("Un deux Trois");
+  });
 });
 
 describe("what is asked beside it", () => {

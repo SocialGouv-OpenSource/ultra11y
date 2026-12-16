@@ -26753,6 +26753,14 @@ const __devTool = (e) => { for (const n of __climb(e, __up)) if (${JSON.stringif
 const __anims = () => __roots().flatMap((root) => { try { return root.getAnimations(); } catch { return []; } });
 // A transition leads to a state: be there at once.
 const __settle = () => { for (const a of __anims()) if (typeof CSSTransition !== 'undefined' && a instanceof CSSTransition) { try { a.finish(); } catch {} } };
+// The text of an element as it is quoted: \`textContent\`, where a line break or a block parts two words
+// (\`wordsOf\`, src/exposure.ts, reads a capture the same way).
+const __kids = __native('Node', 'childNodes');
+const __words = (e) => Array.from(__kids(e)).map((n) => {
+  if (n.nodeType !== 1) return n.nodeType === 3 ? n.data : '';
+  const apart = n.localName === 'br' || !/^(inline|contents|none|ruby)/.test(getComputedStyle(n).display);
+  return apart ? ' ' + __words(n) + ' ' : __words(n);
+}).join('');
 const __html = (e) => (e.outerHTML || '').replace(/ data-u11y-[\\w-]+="[^"]*"/g, '').slice(0, 160);
 // The open dialog around an element that says it is modal, shadow roots crossed. Focus held in
 // there is the dialog doing its job.
@@ -26840,7 +26848,7 @@ var REACH_LIB = `
 const __shown = (e) => __vis(e) && (!e.checkVisibility || e.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
 const __wait = (ms) => new Promise((res) => setTimeout(res, ms)).then(__mine);
 const __dialogs = () => Array.from(document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog]')).filter(__shown);
-const __label = (e) => (e.getAttribute('aria-label') || e.innerText || e.getAttribute('title') || e.getAttribute('placeholder') || (e.labels && e.labels[0] && e.labels[0].textContent) || '').replace(/\\s+/g, ' ').trim().slice(0, 40);
+const __label = (e) => (e.getAttribute('aria-label') || e.innerText || e.getAttribute('title') || e.getAttribute('placeholder') || (e.labels && e.labels[0] && __words(e.labels[0])) || '').replace(/\\s+/g, ' ').trim().slice(0, 40);
 // The special cases the markup shows of itself: a data table, and what is not text.
 const __twoDimensional = (e) => {
   if (e.closest('img,svg,video,canvas,picture,object,embed,iframe,[role=img]')) return true;
@@ -27626,7 +27634,7 @@ var FOCUS_STOP_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
   });
   const up = [];
   for (const n of __climb(e, __up)) { if (n === document.body || n === document.documentElement) break; if (n.localName !== 'slot') up.push(n); }
-  const out = { id: id, selector: __sel(e), shown: 'yes', name: (e.getAttribute('aria-label') || e.textContent || e.getAttribute('title') || e.getAttribute('name') || '').replace(/\\s+/g, ' ').trim().slice(0, 60) };
+  const out = { id: id, selector: __sel(e), shown: 'yes', name: (e.getAttribute('aria-label') || __words(e).trim() || e.getAttribute('title') || e.getAttribute('name') || '').replace(/\\s+/g, ' ').trim().slice(0, 60) };
   if (!opaque(e) || !inStack()) {
     // Let whatever the focus set off finish: a skip link sliding in, a carousel following.
     const running = __anims().filter((a) => a.playState === 'running' && a.effect && up.includes(a.effect.target));
@@ -28298,13 +28306,13 @@ function liveRegionExpr(detail, allowClicks) {
   // click button[type=button] only (never a submit/link), skipping destructive names
   const dangerous = new RegExp(${JSON.stringify(DESTRUCTIVE_NAME_RE)}, 'i');
   const nameOf = (b) => {
-    let n = (b.getAttribute('aria-label') || '') + ' ' + (b.textContent || '') + ' ' + (b.getAttribute('title') || '');
+    let n = (b.getAttribute('aria-label') || '') + ' ' + __words(b) + ' ' + (b.getAttribute('title') || '');
     // ALL aria-labelledby ids (attribute trimmed): a destructive verb may sit in ANY
     // referenced id, and the value may carry stray leading/trailing whitespace.
     for (const id of (b.getAttribute('aria-labelledby') || '').trim().split(/\\s+/)) {
       if (!id) continue;
       const t = document.getElementById(id);
-      if (t) n += ' ' + (t.textContent || '');
+      if (t) n += ' ' + __words(t);
     }
     // Icon-only buttons: the name lives in img[alt] (an attribute \u2014 invisible to
     // textContent) or an svg <title> (belt-and-braces; textContent usually includes it).
@@ -29041,6 +29049,11 @@ var BLOCKS = new Set(
 function isSetApart(el, doc) {
   const display = cssOf(el, doc)?.display;
   return el.tag === "br" || (display === void 0 ? BLOCKS.has(el.tag) : !/^(inline|contents|none|ruby)/.test(display));
+}
+var setApart = (el, doc, text2) => isSetApart(el, doc) ? ` ${text2} ` : text2;
+function wordsOf(el, doc) {
+  const walk4 = (e) => e.children.map((c) => c.type === "text" ? c.data : setApart(c, doc, walk4(c))).join("");
+  return walk4(el).replace(/\s+/g, " ").trim();
 }
 function boxOf(el, doc) {
   const i = reading(doc).ordinals.get(el);
@@ -30021,7 +30034,10 @@ function visibleLabelText(el, doc) {
       return;
     }
     if (hidesSubtree(n, doc) || attr(n, "aria-hidden") === "true" || NOT_LABEL_TEXT.has(n.tag)) return;
+    const apart = isSetApart(n, doc) ? " " : "";
+    out += apart;
     for (const child of n.children) walk4(child);
+    out += apart;
   };
   for (const child of el.children) walk4(child);
   return collapse(`${out} ${shownValue(el)}`);
@@ -30066,7 +30082,10 @@ function visuallyRenderedText(el, doc) {
       return;
     }
     if (hidesSubtree(n, doc) || nonText.has(n.tag)) return;
+    const apart = isSetApart(n, doc) ? " " : "";
+    out += apart;
     for (const child of n.children) walk4(child);
+    out += apart;
   };
   for (const child of el.children) walk4(child);
   return collapse(out);
@@ -30350,6 +30369,7 @@ function read(root, doc) {
     if (apart) text2 += "\n";
     const at = text2.length;
     if (n.tag === "img") text2 += ` ${attr(n, "alt") ?? ""} `;
+    if (n.tag === "br") text2 += " ";
     for (const c of n.children) walk4(c);
     spans.set(n, { at, end: text2.length, apart });
     if (apart) text2 += "\n";
@@ -30909,7 +30929,11 @@ var NO_BOX = {
   mixBlendMode: "normal",
   position: "static"
 };
-var painted = (css) => css?.display === "contents" ? { ...css, ...NO_BOX } : css;
+var DRAWN_WHOLE = /* @__PURE__ */ new Set(["radio", "checkbox", "range"]);
+var DRAWN_INSIDE = /* @__PURE__ */ new Set(["range", "color", "file", "date", "datetime-local", "month", "week", "time"]);
+var drawnByBrowser = (el, css) => el.tag === "input" && DRAWN_WHOLE.has(typeAttr(el)) && css.appearance !== "none";
+var UNPAINTED = Object.fromEntries(Object.entries(NO_BOX).filter(([k]) => /^(background|border)/.test(k)));
+var painted = (el, css) => css?.display === "contents" ? { ...css, ...NO_BOX } : css && drawnByBrowser(el, css) ? { ...css, ...UNPAINTED } : css;
 function compose(sheet, el, top = CLEAR) {
   let acc = top;
   let composited = false;
@@ -30948,7 +30972,7 @@ function paintersOf(doc, index) {
   const out = [];
   for (const [el, i] of index) {
     const box = doc.signals?.boxes?.get(i);
-    const css = styleAt(doc, i)?.css;
+    const css = painted(el, styleAt(doc, i)?.css);
     if (!box || !css || box.w < 4 || box.h < 4 || el.tag === "html" || el.tag === "body") continue;
     const kind = SVG_SHAPES.has(el.tag) ? css.fill === "none" ? void 0 : "shape" : REPLACED.has(el.tag) ? "replaced" : (css.backgroundImage ?? "none") !== "none" ? "image" : (parseColor(css.backgroundColor ?? "")?.a ?? 0) > 0 ? "colour" : void 0;
     if (kind && exposureOf(el, doc).visual !== "no") out.push({ el, box, kind });
@@ -31068,7 +31092,7 @@ var offersContrast = (doc) => doc.elements.some((e) => {
   const here = actsHere(e);
   if (!here && !MECHANISMS.has(e.tag) && attr(e, "role") === void 0) return false;
   const label = e.tag === "input" || e.tag === "select" ? labelElementText(e, doc) : accessibleName(e, doc);
-  const said3 = [label, attr(e, "aria-label"), attr(e, "title"), attr(e, "value"), visibleText(e).slice(0, 80)].filter((s2) => !!s2);
+  const said3 = [label, attr(e, "aria-label"), attr(e, "title"), attr(e, "value"), wordsOf(e, doc).slice(0, 80)].filter((s2) => !!s2);
   return CONTRAST_CONTROL.test(said3.join(" ")) || here && said3.some((s2) => APPEARANCE_CONTROL.test(plain(s2)));
 });
 function axeTarget(doc, node) {
@@ -31101,7 +31125,7 @@ function sheetOf(doc) {
   return {
     doc,
     index,
-    css: (el) => painted(at(el, doc.signals?.styles)?.css),
+    css: (el) => painted(el, at(el, doc.signals?.styles)?.css),
     box: (el) => at(el, doc.signals?.boxes),
     painters: doc.signals?.boxes ? paintersOf(doc, index) : [],
     pseudo: pseudoRulesOf(doc),
@@ -31235,7 +31259,6 @@ function measureText(sheet, el) {
 var BOUNDED_CONTROLS = /* @__PURE__ */ new Set(["input", "select", "textarea", "button"]);
 var DRAWN_ROLES = /* @__PURE__ */ new Set(["button", "tab", "radio", "checkbox", "switch", "menuitemradio", "menuitemcheckbox", "link"]);
 var SIDES2 = ["Top", "Right", "Bottom", "Left"];
-var BROWSER_DRAWN = /* @__PURE__ */ new Set(["checkbox", "radio", "range", "color", "file"]);
 var VISUALLY_HIDDEN_CLASS2 = /(^|\s)(fr-sr-only|sr-only|visually-hidden|visuallyhidden)(\s|$)/;
 var NON_TEXT_MIN = 3;
 var isDrawn = (v2) => v2 !== void 0 && v2 !== "none" && v2 !== "hidden";
@@ -31316,6 +31339,15 @@ function mayHoldGlyph(sheet, el) {
   const decls = pseudoDeclarations(sheet, el);
   return decls === void 0 || decls.some((d2) => drawnContent(d2.content));
 }
+var declaresNoBox = (css) => (parseColor(css.backgroundColor ?? "")?.a ?? 0) === 0 && !isDrawn(css.backgroundImage) && SIDES2.every((s2) => !isDrawn(css[`border${s2}Style`]) || !(Number.parseFloat(css[`border${s2}Width`] ?? "0") > 0));
+function shownByBrowser(sheet, el, on3) {
+  if (el.tag === "input") return DRAWN_INSIDE.has(typeAttr(el));
+  const css = sheet.css(el);
+  if (el.tag !== "select" || css?.appearance === "none" || attr(el, "multiple") !== void 0 || Number.parseInt(attr(el, "size") ?? "1", 10) > 1) return false;
+  const ink2 = parseColor(css?.color ?? "");
+  const arrow = ink2 && compose(sheet, el, ink2);
+  return !arrow || !("color" in arrow) || contrastRatio(arrow.color, on3) >= NON_TEXT_MIN;
+}
 function measureComponent(sheet, el) {
   const native = BOUNDED_CONTROLS.has(el.tag);
   const type = typeAttr(el);
@@ -31331,9 +31363,8 @@ function measureComponent(sheet, el) {
   if (inactive(el)) return { ...base, outcome: "exempt", exception: "inactive" };
   if (named4) return { ...base, outcome: "exempt", exception: "text-identified" };
   const unmeasured = (unresolved) => ({ ...base, outcome: "unmeasured", unresolved });
-  const bare = (parseColor(css.backgroundColor ?? "")?.a ?? 0) === 0 && SIDES2.every((s2) => !isDrawn(css[`border${s2}Style`]) || !(Number.parseFloat(css[`border${s2}Width`] ?? "0") > 0));
-  if (el.tag === "input" && BROWSER_DRAWN.has(type) && css.appearance !== "none" && bare) {
-    return css.appearance !== void 0 && (css.accentColor ?? "auto") === "auto" ? { ...base, outcome: "exempt", exception: "browser-default" } : unmeasured("native-rendering");
+  if (drawnByBrowser(el, css)) {
+    return css.appearance !== void 0 && (css.accentColor ?? "auto") === "auto" && declaresNoBox(styleAt(sheet.doc, sheet.index.get(el)).css) ? { ...base, outcome: "exempt", exception: "browser-default" } : unmeasured("native-rendering");
   }
   if (paintedBehind(sheet, el) !== "no") return unmeasured("overlap");
   const around2 = compose(sheet, el.parent);
@@ -31358,6 +31389,7 @@ function measureComponent(sheet, el) {
     return { ...base, outcome: "exempt", exception: "browser-default" };
   const frame = frameOf(sheet, el);
   if (frame !== void 0 && frame !== "unknown") return result(frame, "pass");
+  if (shownByBrowser(sheet, el, fill ?? around2.color)) return unmeasured("native-rendering");
   const least = own ?? {
     part: "fill",
     fg: fill ?? around2.color,
@@ -39890,19 +39922,23 @@ function outlineOf2(doc, rendered) {
     });
   }
   for (const h3 of headings2) {
-    h3.text = headingText(h3.el, rendered);
+    h3.text = headingText(h3.el, doc, rendered);
     if (!h3.text) h3.name = accessibleName(h3.el, doc).trim();
     h3.opens = collapse3(h3.opens).slice(0, OPENS_MAX);
   }
   return { headings: headings2, ...styles ? { visualTitles: visualTitles(doc, items, headings2, boxOf3) } : {} };
 }
-function headingText(el, rendered) {
+function headingText(el, doc, rendered) {
   let out = "";
   const stack = [...el.children].reverse();
   while (stack.length) {
     const n = stack.pop();
-    if (n.type === "text") out += rendered(n.data);
-    else if (!NOT_TEXT.has(n.tag)) stack.push(...[...n.children].reverse());
+    if (n === " ") out += n;
+    else if (n.type === "text") out += rendered(n.data);
+    else if (!NOT_TEXT.has(n.tag)) {
+      const inside = [...n.children].reverse();
+      stack.push(...isSetApart(n, doc) ? [" ", ...inside, " "] : inside);
+    }
   }
   return collapse3(out);
 }
@@ -40487,7 +40523,7 @@ var figureCaptionUnassociated = {
       const desc = descendants(el);
       const caption = desc.find((d2) => d2.tag === "figcaption" && ancestors(d2).find((a2) => a2.tag === "figure") === el);
       if (!caption || !desc.some((d2) => d2 !== caption && isCaptionedImage(d2) && !ancestors(d2).includes(caption))) continue;
-      const captionText = collapseWs(textContent(caption));
+      const captionText = wordsOf(caption, doc);
       if (!captionText || captionText.includes("{") || mayInjectContent(caption)) continue;
       const role = attr(el, "role");
       const label = attr(el, "aria-label");
@@ -40527,7 +40563,7 @@ function shownIn(doc) {
 }
 function landmarkName(doc, el) {
   const ids2 = (attr(el, "aria-labelledby") ?? "").split(/\s+/).filter(Boolean);
-  const referenced = squash(ids2.map((id) => doc.byId.has(id) ? visibleText(doc.byId.get(id)) : "").join(" "));
+  const referenced = squash(ids2.map((id) => doc.byId.has(id) ? wordsOf(doc.byId.get(id), doc) : "").join(" "));
   const own = referenced || squash(attr(el, "aria-label") ?? "") || squash(attr(el, "title") ?? "");
   if (own) return own;
   if (hasBoundAttr(el, "aria-label") && !hasAttr(el, "aria-label")) return "(bound at runtime)";
@@ -40785,25 +40821,25 @@ var canFocus = (e) => {
   return e.tag === "a" && (attr(e, "href") !== void 0 || attr(e, "xlink:href") !== void 0) || /^(?:button|input|select|textarea|summary)$/.test(e.tag);
 };
 var elementsIn = (e) => (e?.children ?? []).filter((c) => c.type === "element");
-var said = (e, n = 80) => textContent(e).replace(/\s+/g, " ").trim().slice(0, n);
+var said = (d2, e, n = 80) => wordsOf(e, d2).slice(0, n);
 var isCommand = (e) => e.tag === "a" && attr(e, "href") !== void 0 || e.tag === "button" || e.tag === "summary" || ["button", "link"].includes(roleOf3(e));
-function figuresOf(points, el) {
+function figuresOf(d2, points, el) {
   const numbers = (s2) => (s2.replace(/(\d)[\s  ](?=\d{3}\b)/g, "$1").match(/(?<![\p{L}\d])\d+(?:[.,]\d+)?/gu) ?? []).map((n) => n.replace(",", "."));
   const data2 = points.flatMap((p2) => {
     const values2 = Object.entries(p2.attribs).flatMap(([k, v2]) => /^data-(?!u11y|index|id|key|testid)/.test(k) ? numbers(String(v2)) : []);
-    return values2.length ? values2 : numbers(`${attr(p2, "aria-label") ?? ""} ${said(p2, 200)}`);
+    return values2.length ? values2 : numbers(`${attr(p2, "aria-label") ?? ""} ${said(d2, p2, 200)}`);
   });
-  return [...new Set(data2.length ? data2 : descendants(el).flatMap((e) => ["text", "title", "desc"].includes(e.tag) ? numbers(said(e, 200)) : []))].slice(
+  return [...new Set(data2.length ? data2 : descendants(el).flatMap((e) => ["text", "title", "desc"].includes(e.tag) ? numbers(said(d2, e, 200)) : []))].slice(
     0,
     60
   );
 }
 var readIn = /* @__PURE__ */ new WeakMap();
-var figuresIn = (target) => {
+var figuresIn = (d2, target) => {
   let there = readIn.get(target);
   if (!there) {
-    there = new Set(figuresOf([target], target));
-    for (const e of descendants(target)) if (["td", "th", "li", "dd", "p"].includes(e.tag)) for (const n of figuresOf([e], e)) there.add(n);
+    there = new Set(figuresOf(d2, [target], target));
+    for (const e of descendants(target)) if (["td", "th", "li", "dd", "p"].includes(e.tag)) for (const n of figuresOf(d2, [e], e)) there.add(n);
     readIn.set(target, there);
   }
   return there;
@@ -40817,9 +40853,9 @@ var tables = (d2) => {
     );
   return tablesOf.get(d2);
 };
-var holds = (target, figures) => {
+var holds = (d2, target, figures) => {
   if (!figures.length) return void 0;
-  const there = figuresIn(target);
+  const there = figuresIn(d2, target);
   return { held: figures.filter((f2) => there.has(f2)).length, of: figures.length };
 };
 function around(d2, root, figures) {
@@ -40839,7 +40875,7 @@ function around(d2, root, figures) {
   const alternatives = [];
   const given = (target, more) => {
     if (target && alternatives.some((a2) => a2.target === target)) return;
-    const share = target ? holds(target, figures) : void 0;
+    const share = target ? holds(d2, target, figures) : void 0;
     alternatives.push({ ...more, ...target ? { target } : {}, ...share ? { figures: share } : {} });
   };
   for (const { e, where } of close) {
@@ -40861,7 +40897,7 @@ function around(d2, root, figures) {
     if (target) given(target, { where: "described" });
   }
   for (const t3 of tables(d2)) {
-    const share = holds(t3, figures);
+    const share = holds(d2, t3, figures);
     if (share && share.held * 2 >= share.of && share.held > 1) given(t3, { where: "elsewhere" });
   }
   return { commands: [...new Set(commands)].slice(0, 12), alternatives: alternatives.filter((a2) => a2.target !== root).slice(0, 5) };
@@ -40890,7 +40926,7 @@ function examine(d2, m3) {
   const read2 = scripts?.collected === "cdp" && !scripts.truncated && !scripts.invalid && !scripts.delegated?.some((x2) => x2.events.some((e) => POINTER.test(e))) && !ancestors(root).some((e) => ears.get(e)?.some((x2) => POINTER.test(x2)));
   const plugin = m3.el.tag === "object" || m3.el.tag === "embed";
   const use = signs.length || /^[A-Z]/.test(m3.el.tag) ? "interactive" : read2 && !plugin ? "static" : "unknown";
-  const figures = figuresOf(points, m3.el);
+  const figures = figuresOf(d2, points, m3.el);
   return { ...m3, use, signs, points, ...around(d2, root, figures), figures };
 }
 var within2 = (root, e) => e === root || ancestors(e).includes(root);
@@ -40947,10 +40983,10 @@ function describeExposure(d2, e, name) {
   const changed = (d2.signals?.scripts?.ariaMutations ?? []).filter((m3) => d2.elements[m3.i] === e).map((m3) => m3.attr);
   return `name="${name.slice(0, 80)}"${name ? "" : " (NONE)"}, role="${roleOf3(e) || (/^(?:a|button|input|select)$/.test(e.tag) ? `native ${e.tag}` : "")}"${roleOf3(e) || /^(?:a|button|input|select)$/.test(e.tag) ? "" : " (NONE)"}, state ${states.length ? states.map(([k, v2]) => `${k}="${v2}"`).join(" ") : "none exposed"}${changed.length ? `, changed by a script: ${[...new Set(changed)].join(", ")}` : ""}`;
 }
-function describeAlternatives(g, exposed) {
+function describeAlternatives(d2, g) {
   if (!g.alternatives.length) return "NO link, button or table beside it, nothing that shares its figures: no alternative found";
   return g.alternatives.map((a2) => {
-    const lead = a2.via ? `${a2.via.tag === "a" ? "link" : "button"} "${said(a2.via, 60) || (attr(a2.via, "aria-label") ?? "")}"` : "";
+    const lead = a2.via ? `${a2.via.tag === "a" ? "link" : "button"} "${said(d2, a2.via, 60) || (attr(a2.via, "aria-label") ?? "")}"` : "";
     const place2 = {
       beside: "right beside it",
       near: "near it, NOT right beside",
@@ -40959,11 +40995,11 @@ function describeAlternatives(g, exposed) {
     }[a2.where];
     const t3 = a2.target;
     if (!t3) return `${lead} ${place2} \u2192 another page (${a2.page}): open it to judge whether it is accessible and says the same`;
-    const is = exposed(t3);
+    const is = isCapture(d2) ? exposureOf(t3, d2) : void 0;
     const cells = t3.tag === "table" ? `, ${descendants(t3).filter((x2) => x2.tag === "tr").length} row(s), ${descendants(t3).filter((x2) => x2.tag === "th").length} header cell(s)` : "";
     const state = is && (is.visual === "no" || is.at === "no") ? `, ${is.visual === "no" ? "NOT DISPLAYED" : "hidden from assistive technology"} in this state` : "";
     const share = a2.figures ? `, holds ${a2.figures.held} of the ${a2.figures.of} figures the graphic's markup gives` : "";
-    return `${lead ? `${lead} ${place2} \u2192 ` : `${place2}: `}<${t3.tag}> "${said(descendants(t3).find((x2) => x2.tag === "caption") ?? t3, 60)}"${cells}${state}${share}`;
+    return `${lead ? `${lead} ${place2} \u2192 ` : `${place2}: `}<${t3.tag}> "${said(d2, descendants(t3).find((x2) => x2.tag === "caption") ?? t3, 60)}"${cells}${state}${share}`;
   }).join("; ");
 }
 
@@ -41469,17 +41505,17 @@ function zoneMechanisms(doc, z) {
     kinds.push(z.kind === "main" ? kind : `${kind}${text2}`);
   };
   if (z.landmark) add2(`landmark "${role}"`, "");
-  if (z.heading) add2("heading", ` "${t(z.heading, 40)}"`);
+  if (z.heading) add2("heading", ` "${t(doc, z.heading, 40)}"`);
   if (z.button)
     add2(
       "button just before it",
-      ` "${t(z.button.el, 30) || (attr(z.button.el, "aria-label") ?? "")}"${z.button.controls ? " (aria-controls points to the zone)" : " (does it hide the zone?)"}`
+      ` "${t(doc, z.button.el, 30) || (attr(z.button.el, "aria-label") ?? "")}"${z.button.controls ? " (aria-controls points to the zone)" : " (does it hide the zone?)"}`
     );
-  if (z.skipLink) add2("skip link just before it", ` "${t(z.skipLink, 40)}"`);
-  if (z.accessLinks[0]) add2("in-page link to it", ` "${t(z.accessLinks[0], 40)}" (visible, or visible on focus?)`);
+  if (z.skipLink) add2("skip link just before it", ` "${t(doc, z.skipLink, 40)}"`);
+  if (z.accessLinks[0]) add2("in-page link to it", ` "${t(doc, z.accessLinks[0], 40)}" (visible, or visible on focus?)`);
   return { note: found.length ? found.join(", ") : "NONE of the five found in the markup", cls: kinds.join(",") || "none" };
 }
-var inPageLinks = (d2) => elementsByTag(d2, "a").filter((e) => (attr(e, "href") ?? "").startsWith("#")).map((e) => h(d2, e, `in-page link (skip link?) text="${t(e, 40)}" href="${attr(e, "href")}"`, `skiplink|${t(e, 40)}|${attr(e, "href")}`));
+var inPageLinks = (d2) => elementsByTag(d2, "a").filter((e) => (attr(e, "href") ?? "").startsWith("#")).map((e) => h(d2, e, `in-page link (skip link?) text="${t(d2, e, 40)}" href="${attr(e, "href")}"`, `skiplink|${t(d2, e, 40)}|${attr(e, "href")}`));
 function hAt(doc, line2, selector, note, cls2) {
   return {
     ev: { file: doc.file, line: line2, selector, snippet: (doc.source.split("\n")[line2 - 1] ?? "").trim().slice(0, 160), note },
@@ -41515,7 +41551,7 @@ function pdfDocumentAnchor(doc) {
   };
 }
 var declsText = (decls) => Object.entries(decls).map(([k, v2]) => `${k}: ${v2}`).join("; ").slice(0, 100);
-var t = (el, n = 60) => textContent(el).trim().replace(/\s+/g, " ").slice(0, n);
+var t = (doc, el, n = 60) => wordsOf(el, doc).slice(0, n);
 var NON_RENDERED_TAGS = /* @__PURE__ */ new Set(["script", "style", "template", "noscript"]);
 var inNonRendered = (e) => NON_RENDERED_TAGS.has(e.tag) || e.tag === "head" || ancestors(e).some((a2) => NON_RENDERED_TAGS.has(a2.tag) || a2.tag === "head");
 function literalOfContainer(raw) {
@@ -41553,7 +41589,7 @@ function renderedText(doc, el) {
     let out = "";
     for (const c of e.children) {
       if (c.type === "text") out += renderedData(doc, c.data);
-      else if (!NON_RENDERED_TAGS.has(c.tag)) out += walk4(c);
+      else if (!NON_RENDERED_TAGS.has(c.tag)) out += setApart(c, doc, walk4(c));
     }
     return out;
   };
@@ -41566,7 +41602,7 @@ function shownText(doc, el) {
     let out = "";
     for (const c of e.children) {
       if (c.type === "text") out += drawn ? renderedData(doc, c.data) : "";
-      else if (!NON_RENDERED_TAGS.has(c.tag)) out += walk4(c);
+      else if (!NON_RENDERED_TAGS.has(c.tag)) out += setApart(c, doc, walk4(c));
     }
     return out;
   };
@@ -41593,7 +41629,7 @@ function nearestHeading(doc, el) {
   const shown3 = isCapture(doc) && !isDisplayHidden(el, doc);
   const headings2 = elementsByTag(doc, "h1", "h2", "h3", "h4", "h5", "h6").filter((x2) => x2.start < el.start && !(shown3 && isDisplayHidden(x2, doc)));
   const last = headings2[headings2.length - 1];
-  return last ? t(last, 80) : void 0;
+  return last ? t(doc, last, 80) : void 0;
 }
 function lineOf2(doc, re2) {
   const m3 = re2.exec(doc.source);
@@ -41644,7 +41680,7 @@ function keyValuePairs(doc) {
     if (!next) continue;
     const paired = isDt ? next.tag === "dd" : VALUE_LIKE.test(attr(next, "class") ?? "");
     if (!paired) continue;
-    out.push({ key: el, label: t(el, 40), value: t(next, 40) });
+    out.push({ key: el, label: t(doc, el, 40), value: t(doc, next, 40) });
   }
   return out;
 }
@@ -41809,7 +41845,7 @@ function embeddedMediaKind(el) {
 function labelFor(doc, el) {
   if (doc.kind === "html") return labelElementText(el, doc).slice(0, 40);
   const [label] = labelsOf(el, doc);
-  return label ? t(label, 40) : "";
+  return label ? t(doc, label, 40) : "";
 }
 function labelEvidence(doc, el) {
   const name = browserNameOf(el, doc);
@@ -41835,7 +41871,7 @@ var BUTTON_OWNER = {
   script: "outside any form: RGAA 7.1 rather than 11.9"
 };
 function buttonAnchor(d2, e) {
-  const label = e.tag === "input" ? attr(e, "value") ?? attr(e, "alt") ?? "" : t(e, 60);
+  const label = e.tag === "input" ? attr(e, "value") ?? attr(e, "alt") ?? "" : t(d2, e, 60);
   const name = accessibleName(e, d2).slice(0, 80);
   const fn2 = buttonFunction(e, d2);
   const states = ["aria-expanded", "aria-haspopup", "aria-pressed", "aria-controls"].filter((a2) => attr(e, a2) !== void 0).map((a2) => ` ${a2}="${attr(e, a2)}"`);
@@ -41846,7 +41882,7 @@ function buttonAnchor(d2, e) {
     // The owner and the computed name are part of the identity: « OK » in a form and « OK » on a
     // menu are two questions, and so are two buttons named by two different aria-labelledby.
     // Whole, not as the note shows them, and the title with them: 11.9.1 and 11.9.2 read it too.
-    `button|${e.tag}|${fn2}|${e.tag === "input" ? label : t(e, Infinity)}|${attr(e, "aria-label") ?? ""}|${attr(e, "title") ?? ""}|${accessibleName(e, d2)}${states.join("")}`
+    `button|${e.tag}|${fn2}|${e.tag === "input" ? label : t(d2, e, Infinity)}|${attr(e, "aria-label") ?? ""}|${attr(e, "title") ?? ""}|${accessibleName(e, d2)}${states.join("")}`
   );
 }
 function labelledByText(doc, el) {
@@ -42025,8 +42061,8 @@ function contradictoryStops(docs, lacks) {
         (e) => h(
           d2,
           e,
-          `page="${page}" <${e.tag}> "${t(e, 40)}": the markup puts it in the tab order; the focus itself was NOT measured \u2014 does Tab reach it, and does it appear then?`,
-          `stop|${lacks}|${selectorFor(e)}|${t(e, 40)}`
+          `page="${page}" <${e.tag}> "${t(d2, e, 40)}": the markup puts it in the tab order; the focus itself was NOT measured \u2014 does Tab reach it, and does it appear then?`,
+          `stop|${lacks}|${selectorFor(e)}|${t(d2, e, 40)}`
         )
       );
     return stops.flatMap((s2, i) => {
@@ -42171,7 +42207,7 @@ function displacedStops(docs) {
       return row3.flatMap(({ el, box }, i) => {
         const passed = row3.slice(0, i).filter((s2) => first(box, s2.box));
         if (!passed.length) return [];
-        const note = `page="${page}" <${el.tag}> "${t(el, 60)}" is drawn before ${passed.length} sibling(s) that Tab reaches first ("${t(passed[0].el, 40)}"\u2026): it is ${i + 1} of ${row3.length} in the source \u2014 is the order still coherent (12.8.1; 12.8.2 when a script inserted it)?`;
+        const note = `page="${page}" <${el.tag}> "${t(d2, el, 60)}" is drawn before ${passed.length} sibling(s) that Tab reaches first ("${t(d2, passed[0].el, 40)}"\u2026): it is ${i + 1} of ${row3.length} in the source \u2014 is the order still coherent (12.8.1; 12.8.2 when a script inserted it)?`;
         return [h(d2, el, note, `displaced|${selectorFor(el)}|${passed.length}`)];
       });
     });
@@ -42355,7 +42391,7 @@ function nonTemporalMediaOf(d2) {
       attr(e, "aria-label"),
       attr(e, "title"),
       labelledByText(d2, e),
-      e.tag === "svg" ? ((x2) => x2 ? t(x2, 100) : void 0)(e.children.find((c) => c.type === "element" && c.tag === "title")) : void 0,
+      e.tag === "svg" ? ((x2) => x2 ? t(d2, x2, 100) : void 0)(e.children.find((c) => c.type === "element" && c.tag === "title")) : void 0,
       caption ? rt(d2, caption, 80) : void 0
     ].filter((x2) => x2 !== void 0 && x2.trim() !== "");
     const name = candidates2.find((x2) => !x2.trim().startsWith("{")) ?? candidates2[0];
@@ -42672,8 +42708,8 @@ function headingAnchors(docs, tags) {
       (e) => h(
         d2,
         e,
-        `<${e.tag}${roleOf4(e) === "heading" ? ` role="heading" aria-level="${attr(e, "aria-level") ?? ""}"` : ""}> text="${t(e)}"`,
-        `heading|${e.tag}|${attr(e, "aria-level") ?? ""}|${t(e)}`
+        `<${e.tag}${roleOf4(e) === "heading" ? ` role="heading" aria-level="${attr(e, "aria-level") ?? ""}"` : ""}> text="${t(d2, e)}"`,
+        `heading|${e.tag}|${attr(e, "aria-level") ?? ""}|${t(d2, e)}`
       )
     )
   );
@@ -42773,7 +42809,7 @@ var SUBJECTS = {
       const name = collapsed(accessibleName(e, d2));
       const unnamed2 = e.tag === "area" ? name === "" : isUnnamedLink(e, d2);
       const twin = unnamed2 ? neighbourTo(d2, e, href) : void 0;
-      const calls = name === t(e, Infinity) && !unnamed2 ? "" : name ? ` name=${quoted3(name, 80)}` : !unnamed2 ? "" : ` NO NAME${twin ? ` (a neighbouring link to the same address is named ${quoted3(twin, 60)}: one link holding both would do)` : ""}`;
+      const calls = name === t(d2, e, Infinity) && !unnamed2 ? "" : name ? ` name=${quoted3(name, 80)}` : !unnamed2 ? "" : ` NO NAME${twin ? ` (a neighbouring link to the same address is named ${quoted3(twin, 60)}: one link holding both would do)` : ""}`;
       const context = contextNote(linkContext(e, d2));
       const dl = DOWNLOAD_HREF.exec(href);
       const note = dl ? ` download-format=${dl[1].toLowerCase()} (naming the format, e.g. "(PDF)", is a recommendation \u2014 not an NC)` : "";
@@ -42784,11 +42820,11 @@ var SUBJECTS = {
       return h(
         d2,
         e,
-        `text="${t(e)}"${calls}${named4}${role}${test} href="${href}" under="${nearestHeading(d2, e) ?? ""}"${context}${note}`,
+        `text="${t(d2, e)}"${calls}${named4}${role}${test} href="${href}" under="${nearestHeading(d2, e) ?? ""}"${context}${note}`,
         // Every attribute test 6.1.5 compares with the visible text is in it, whole: two links that
         // differ by their title alone are two questions. An aria-labelledby is there by its text
         // (the name), since its ids change from a page to the next.
-        `link|${t(e, Infinity)}|${name === t(e, Infinity) ? "" : name}|${["aria-label", "title", "xlink:title"].map((a2) => attr(e, a2) ?? "").join("|")}|${href}|${context}`
+        `link|${t(d2, e, Infinity)}|${name === t(d2, e, Infinity) ? "" : name}|${["aria-label", "title", "xlink:title"].map((a2) => attr(e, a2) ?? "").join("|")}|${href}|${context}`
       );
     })
   ),
@@ -42801,7 +42837,7 @@ var SUBJECTS = {
       const { marks, ratio } = link;
       const state = (name, s2) => `; on ${name}: ${s2.cue === "yes" ? "something other than colour changes" : s2.cue === "no" ? "NOTHING but colour" : "not known"}${s2.rules.length ? ` (${s2.rules.join(" | ")})` : ""}`;
       const measured3 = marks === void 0 ? "styles not captured: whether something other than colour marks it is not known" : marks.length ? `marked at rest by ${marks.join(", ")}` : `NO mark other than colour at rest; ${ratio === void 0 ? "contrast with the surrounding text not measured" : `${formatRatio(ratio)}:1 against the surrounding text${ratio <= 1.02 ? " (the SAME colour: 10.6 covers it)" : ""}`}${state("hover", link.hover)}${state("focus", link.focus)}`;
-      return [h(d2, e, `link in a text: ${quoted3(link.line, 200)} \u2014 ${measured3}`, `textlink|${t(e)}|${linkTarget(e)}|${measured3}`)];
+      return [h(d2, e, `link in a text: ${quoted3(link.line, 200)} \u2014 ${measured3}`, `textlink|${t(d2, e)}|${linkTarget(e)}|${measured3}`)];
     })
   ),
   // Literal inline colour pairs — the statically visible subset of contrast.
@@ -42875,12 +42911,12 @@ var SUBJECTS = {
         `errorstate|${attr(e, "aria-invalid") ?? ""}|${attr(e, "aria-errormessage") ?? ""}`
       )
     ),
-    ...d2.elements.filter((e) => STATUS_CLASS.test(attr(e, "class") ?? "") && ancestors(e).some((a2) => a2.tag === "form")).map((e) => h(d2, e, `error/status text in a form: "${t(e, 60)}"`, `errortext|${t(e, 60)}`))
+    ...d2.elements.filter((e) => STATUS_CLASS.test(attr(e, "class") ?? "") && ancestors(e).some((a2) => a2.tag === "form")).map((e) => h(d2, e, `error/status text in a form: "${t(d2, e, 60)}"`, `errortext|${t(d2, e, 60)}`))
   ]),
   // Structure conveyed by markup: the outline, tables, lists, and div-presented pairs.
   structure: (docs) => docs.flatMap((d2) => [
     ...elementsByTag(d2, "h1", "h2", "h3", "h4", "h5", "h6", "table", "ul", "ol", "dl").map(
-      (e) => h(d2, e, `<${e.tag}> "${t(e, 50)}"`, `structure|${e.tag}|${t(e, 50)}`)
+      (e) => h(d2, e, `<${e.tag}> "${t(d2, e, 50)}"`, `structure|${e.tag}|${t(d2, e, 50)}`)
     ),
     ...keyValuePairs(d2).map(
       (p2) => h(
@@ -42922,8 +42958,8 @@ var SUBJECTS = {
         return h(
           d2,
           e,
-          `<${e.tag}${e.tag === "table" ? "" : ` role="${roleOf4(e)}"`}> caption="${caption ? t(caption, 40) : ""}" name="${named4.slice(0, 40)}" role="${attr(e, "role") ?? ""}" th=${ths.length} (scope=${scoped}, id=${ids2}) cells-with-headers=${headers} summary="${attr(e, "summary") ?? ""}" describedby="${attr(e, "aria-describedby") ?? ""}" \u2014 data table or layout?`,
-          `table|${caption ? t(caption, 40) : ""}|${ths.length}|${attr(e, "role") ?? ""}`
+          `<${e.tag}${e.tag === "table" ? "" : ` role="${roleOf4(e)}"`}> caption="${caption ? t(d2, caption, 40) : ""}" name="${named4.slice(0, 40)}" role="${attr(e, "role") ?? ""}" th=${ths.length} (scope=${scoped}, id=${ids2}) cells-with-headers=${headers} summary="${attr(e, "summary") ?? ""}" describedby="${attr(e, "aria-describedby") ?? ""}" \u2014 data table or layout?`,
+          `table|${caption ? t(d2, caption, 40) : ""}|${ths.length}|${attr(e, "role") ?? ""}`
         );
       })
     )
@@ -42933,23 +42969,23 @@ var SUBJECTS = {
     ...d2.elements.filter((e) => ["ul", "ol", "dl"].includes(e.tag) || roleOf4(e) === "list").map((e) => {
       const items = e.children.filter((c) => c.type === "element").length;
       const kind = ["ul", "ol", "dl"].includes(e.tag) ? `<${e.tag}>` : `<${e.tag} role="list">`;
-      return h(d2, e, `${kind} items=${items} first="${t(e, 40)}"`, `list|${e.tag}|${items}|${t(e, 40)}`);
+      return h(d2, e, `${kind} items=${items} first="${t(d2, e, 40)}"`, `list|${e.tag}|${items}|${t(d2, e, 40)}`);
     }),
     // …and the list drawn without list markup, which is the one 9.3.1 fails on.
     ...d2.elements.filter(looksLikeList).concat(bulletParagraphRuns(d2)).map(
       (e) => h(
         d2,
         e,
-        `<${e.tag}> reads as a list (lines opening on a bullet or a numeral) but is not marked up as one: "${t(e, 60)}" \u2014 RGAA 9.3.1/9.3.2`,
-        `fakelist|${t(e, 60)}`
+        `<${e.tag}> reads as a list (lines opening on a bullet or a numeral) but is not marked up as one: "${t(d2, e, 60)}" \u2014 RGAA 9.3.1/9.3.2`,
+        `fakelist|${t(d2, e, 60)}`
       )
     ),
     ...linkRuns(d2).map(
       (run) => h(
         d2,
         run[0],
-        `${run.length} links follow one another with no list markup${ancestors(run[0]).some((a2) => a2.tag === "nav") ? ", in a <nav>" : ""}: ${run.slice(0, 8).map((e) => `"${t(e, 30)}"`).join(", ")} \u2014 do they read as a list (a menu is one, RGAA 9.3.1), or as separate links?`,
-        `linkrun|${run.map((e) => t(e, 30)).join("|")}`
+        `${run.length} links follow one another with no list markup${ancestors(run[0]).some((a2) => a2.tag === "nav") ? ", in a <nav>" : ""}: ${run.slice(0, 8).map((e) => `"${t(d2, e, 30)}"`).join(", ")} \u2014 do they read as a list (a menu is one, RGAA 9.3.1), or as separate links?`,
+        `linkrun|${run.map((e) => t(d2, e, 30)).join("|")}`
       )
     )
   ]),
@@ -43047,7 +43083,7 @@ var SUBJECTS = {
     ).map((e) => h(d2, e, `search field \u2014 one of the "multiple ways" mechanisms`, `search|${attr(e, "name") ?? ""}`)),
     // A site map by its address or its name. `index` used to be in the address pattern, and
     // every brand link to `index.html` was presented as the site map.
-    ...elementsByTag(d2, "a").filter((e) => /plan[-_]du[-_]site|sitemap|site[-_]map/i.test(attr(e, "href") ?? "") || /\bplan du site\b|\bsite ?map\b/i.test(t(e, 60))).map((e) => h(d2, e, `site map / index link text="${t(e, 40)}" href="${attr(e, "href")}"`, `sitemap|${attr(e, "href")}`))
+    ...elementsByTag(d2, "a").filter((e) => /plan[-_]du[-_]site|sitemap|site[-_]map/i.test(attr(e, "href") ?? "") || /\bplan du site\b|\bsite ?map\b/i.test(t(d2, e, 60))).map((e) => h(d2, e, `site map / index link text="${t(d2, e, 40)}" href="${attr(e, "href")}"`, `sitemap|${attr(e, "href")}`))
   ]),
   // The repeated blocks whose ORDER must not change from page to page.
   //
@@ -43061,7 +43097,7 @@ var SUBJECTS = {
   repeatedBlocks: (docs) => docs.flatMap((d2) => {
     const blocks = elementsByTag(d2, "header", "nav", "footer");
     return blocks.map((e, i) => {
-      const order2 = elementsByTag(d2, "a").filter((a2) => ancestors(a2).includes(e)).map((a2) => t(a2, 24)).slice(0, 20).join(" \u203A ");
+      const order2 = elementsByTag(d2, "a").filter((a2) => ancestors(a2).includes(e)).map((a2) => t(d2, a2, 24)).slice(0, 20).join(" \u203A ");
       const place2 = `${i + 1}/${blocks.length}`;
       return h(d2, e, `<${e.tag}> block ${place2} order: ${order2}`, `repeated|${e.tag}|${place2}|${order2}`);
     });
@@ -43264,7 +43300,7 @@ var SUBJECTS = {
     const xml = root && !own.length ? (attr(root, "xml:lang") ?? "").trim() : "";
     return [...own, ...root && xml ? [{ el: root, code: xml }] : []].map(({ el, code: code2 }) => {
       const shown3 = code2 || "(set when the page is rendered)";
-      const text2 = el.tag === "html" ? "" : ` "${t(el, 60)}"`;
+      const text2 = el.tag === "html" ? "" : ` "${t(d2, el, 60)}"`;
       return h(d2, el, `<${el.tag} lang="${shown3}">${text2} \u2014 is this code the language the content is actually written in?`, `declaredlang|${code2}`);
     });
   }),
@@ -43293,7 +43329,7 @@ var SUBJECTS = {
   // alone (#285). The state is part of the class, or the results page would collapse into the empty
   // search page that shares its title; its figures are not, they move without the title being wrong.
   docTitle: (docs) => {
-    const all2 = docs.flatMap((d2) => documentTitles(d2).map((e) => ({ d: d2, e, page: pageOfDoc(d2.file) ?? "source", title: t(e, 80), state: pageState(d2) })));
+    const all2 = docs.flatMap((d2) => documentTitles(d2).map((e) => ({ d: d2, e, page: pageOfDoc(d2.file) ?? "source", title: t(d2, e, 80), state: pageState(d2) })));
     const byTitle = /* @__PURE__ */ new Map();
     for (const x2 of all2) byTitle.set(x2.title, [...byTitle.get(x2.title) ?? [], x2]);
     return all2.map(({ d: d2, e, page, title, state }) => {
@@ -43337,12 +43373,12 @@ var SUBJECTS = {
   }),
   // A visible text label alongside an accessible name that replaces it.
   nameVsAccName: (docs) => docs.flatMap(
-    (d2) => d2.elements.filter((e) => INTERACTIVE_TAGS.includes(e.tag) && attr(e, "aria-label") !== void 0 && t(e, 40).length > 0).map(
+    (d2) => d2.elements.filter((e) => INTERACTIVE_TAGS.includes(e.tag) && attr(e, "aria-label") !== void 0 && t(d2, e, 40).length > 0).map(
       (e) => h(
         d2,
         e,
-        `visible="${t(e, 40)}" aria-label="${attr(e, "aria-label")}" \u2014 is the visible text CONTAINED in the accessible name?`,
-        `namevs|${t(e, 40)}|${attr(e, "aria-label")}`
+        `visible="${t(d2, e, 40)}" aria-label="${attr(e, "aria-label")}" \u2014 is the visible text CONTAINED in the accessible name?`,
+        `namevs|${t(d2, e, 40)}|${attr(e, "aria-label")}`
       )
     )
   ),
@@ -43351,7 +43387,9 @@ var SUBJECTS = {
     ...d2.elements.filter(
       (e) => !INTERACTIVE_TAGS.includes(e.tag) && !rendersNativeLink(d2, e) && // Next's <Link href> IS an <a href> (#133)
       Object.keys(e.attribs).some((k) => /^on(click|mousedown|mouseup|mouseenter|pointerdown|touchstart)$/i.test(k))
-    ).map((e) => h(d2, e, `<${e.tag}> carries a pointer handler but is not natively interactive \u2014 keyboard equivalent?`, `clickable|${e.tag}|${t(e, 40)}`)),
+    ).map(
+      (e) => h(d2, e, `<${e.tag}> carries a pointer handler but is not natively interactive \u2014 keyboard equivalent?`, `clickable|${e.tag}|${t(d2, e, 40)}`)
+    ),
     ...linesOf(d2, /\bon(?:MouseDown|PointerDown|TouchStart)\s*=/).map(
       (l) => hAt(d2, l.line, "handler", `down-event handler (action must not fire on DOWN, or must be abortable): ${l.text}`, `downevent|${l.text}`)
     ),
@@ -43378,8 +43416,8 @@ var SUBJECTS = {
       return h(
         d2,
         e,
-        `<${e.tag}> ${events.join(",")} "${t(e, 40)}" \u2014 ${down ? "fires on the DOWN event: is it abortable or undoable?" : "fires on release"}`,
-        `pointer|${e.tag}|${events.join(",")}|${t(e, 40)}`
+        `<${e.tag}> ${events.join(",")} "${t(d2, e, 40)}" \u2014 ${down ? "fires on the DOWN event: is it abortable or undoable?" : "fires on release"}`,
+        `pointer|${e.tag}|${events.join(",")}|${t(d2, e, 40)}`
       );
     }),
     ...linesOf(d2, /addEventListener\(\s*["'](?:click|dblclick|mousedown|mouseup|pointerdown|pointerup|touchstart|touchend)["']/).map(
@@ -43408,7 +43446,7 @@ var SUBJECTS = {
     ),
     // `accesskey` is a single-character shortcut the browser binds itself — and the thing this
     // subject's « not applicable » sentence already claimed to have looked for.
-    ...d2.elements.filter((e) => attr(e, "accesskey") !== void 0).map((e) => h(d2, e, `accesskey="${attr(e, "accesskey")}" on <${e.tag}> "${t(e, 40)}"`, `accesskey|${attr(e, "accesskey")}`))
+    ...d2.elements.filter((e) => attr(e, "accesskey") !== void 0).map((e) => h(d2, e, `accesskey="${attr(e, "accesskey")}" on <${e.tag}> "${t(d2, e, 40)}"`, `accesskey|${attr(e, "accesskey")}`))
   ]),
   // Instructions that lean on a sensory characteristic alone.
   //
@@ -43448,7 +43486,7 @@ var SUBJECTS = {
   // (« est-elle pertinente ? ») are ruled on.
   nonTemporalMedia: (docs) => docs.flatMap(
     (d2) => explored(docs, d2).map(({ g, tried }) => {
-      const found = `${usage(g)}${g.use === "static" ? "" : `. ALTERNATIVE: ${describeAlternatives(g, (e) => isCapture(d2) ? exposureOf(e, d2) : void 0)}`}`;
+      const found = `${usage(g)}${g.use === "static" ? "" : `. ALTERNATIVE: ${describeAlternatives(d2, g)}`}`;
       const opened = tried.beside.filter(isOperated);
       const seen = g.use !== "interactive" || !isCapture(d2) ? "" : opened.length ? `. OBSERVED beside it: ${observed(opened)}` : ". Nothing beside it was activated";
       return h(d2, g.el, `${describeMedium(d2, g)} \u2014 non-temporal media, ${found}${seen}`, `ntmedia|${mediumClass(g)}|${found}${seen}`);
@@ -43563,7 +43601,7 @@ var SUBJECTS = {
   // alternative that may stand in for them, and what nobody tested.
   nonTemporalMediaExposure: (docs) => docs.flatMap(
     (d2) => graphicsOf(d2).flatMap((g) => {
-      const about = g.use === "interactive" ? `${usage(g)}. 4.13.2, the alternative: ${describeAlternatives(g, (e) => isCapture(d2) ? exposureOf(e, d2) : void 0)}. NOT tested here: what a real screen reader says of it` : usage(g);
+      const about = g.use === "interactive" ? `${usage(g)}. 4.13.2, the alternative: ${describeAlternatives(d2, g)}. NOT tested here: what a real screen reader says of it` : usage(g);
       return [
         h(d2, g.el, `${describeMedium(d2, g)} non-temporal media, ${about}`, `non-temporal-exposed|${mediumClass(g)}|${about}`),
         ...g.points.slice(0, MAX_POINTS).map((p2) => {
@@ -43592,7 +43630,7 @@ var SUBJECTS = {
       )
     ),
     ...elementsByTag(d2, "script").map(
-      (e) => h(d2, e, `<script> \u2014 inspect for luminance/colour states toggled rapidly`, `flash-script|${attr(e, "src") ?? t(e, 80)}`)
+      (e) => h(d2, e, `<script> \u2014 inspect for luminance/colour states toggled rapidly`, `flash-script|${attr(e, "src") ?? t(d2, e, 80)}`)
     ),
     ...d2.elements.filter((e) => /animation|transition/i.test(attr(e, "style") ?? "")).map((e) => h(d2, e, `inline visual animation: ${(attr(e, "style") ?? "").slice(0, 100)}`, `flash-inline|${attr(e, "style") ?? ""}`)),
     ...pageRules(docs, d2).filter((r2) => r2.decls.animation !== void 0 || r2.decls.animationName !== void 0).map(
@@ -43618,21 +43656,21 @@ var SUBJECTS = {
         d2,
         e,
         `<script${attr(e, "src") ? ` src="${attr(e, "src")}"` : ""}> \u2014 identify its alternative and compare the information or function`,
-        `script|${attr(e, "src") ?? t(e, 100)}`
+        `script|${attr(e, "src") ?? t(d2, e, 100)}`
       )
     ),
     ...linesOf(d2, /\bon[A-Z][A-Za-z]*\s*=|\son[a-z]+\s*=\s*["']/).map(
       (l) => hAt(d2, l.line, "handler", `script handler \u2014 identify any alternative offering the same information or function: ${l.text}`, `handler|${l.text}`)
     ),
     ...elementsByTag(d2, "noscript").map(
-      (e) => h(d2, e, `<noscript> alternative \u2014 does it provide content and functions similar to the associated script?`, `noscript|${t(e, 120)}`)
+      (e) => h(d2, e, `<noscript> alternative \u2014 does it provide content and functions similar to the associated script?`, `noscript|${t(d2, e, 120)}`)
     ),
-    ...d2.elements.filter((e) => ["canvas", "object", "embed"].includes(e.tag) && (t(e, 120) !== "" || e.children.some((child) => child.type === "element"))).map(
+    ...d2.elements.filter((e) => ["canvas", "object", "embed"].includes(e.tag) && (t(d2, e, 120) !== "" || e.children.some((child) => child.type === "element"))).map(
       (e) => h(
         d2,
         e,
         `<${e.tag}> fallback \u2014 if a script updates this non-text element, is its alternative updated and relevant?`,
-        `script-fallback|${e.tag}|${t(e, 120)}`
+        `script-fallback|${e.tag}|${t(d2, e, 120)}`
       )
     )
   ]),
@@ -43756,8 +43794,8 @@ var SUBJECTS = {
       (e) => h(
         d2,
         e,
-        `downloadable document: text="${t(e, 50)}" href="${attr(e, "href")}" \u2014 is an accessible version offered, and is it pertinent?`,
-        `download|${t(e, 50)}|${attr(e, "href")}`
+        `downloadable document: text="${t(d2, e, 50)}" href="${attr(e, "href")}" \u2014 is an accessible version offered, and is it pertinent?`,
+        `download|${t(d2, e, 50)}|${attr(e, "href")}`
       )
     )
   ),
@@ -43770,8 +43808,8 @@ var SUBJECTS = {
       (e) => h(
         d2,
         e,
-        `<${e.tag}> aria-hidden="${attr(e, "aria-hidden") ?? ""}" hidden=${attr(e, "hidden") !== void 0} class="${(attr(e, "class") ?? "").slice(0, 40)}" text="${t(e, 40)}"`,
-        `hidden|${e.tag}|${attr(e, "aria-hidden") ?? ""}|${t(e, 40)}`
+        `<${e.tag}> aria-hidden="${attr(e, "aria-hidden") ?? ""}" hidden=${attr(e, "hidden") !== void 0} class="${(attr(e, "class") ?? "").slice(0, 40)}" text="${t(d2, e, 40)}"`,
+        `hidden|${e.tag}|${attr(e, "aria-hidden") ?? ""}|${t(d2, e, 40)}`
       )
     )
   ),
@@ -43811,8 +43849,8 @@ var SUBJECTS = {
     };
     for (const e of d2.elements) {
       if (attr(e, "role") === "tooltip")
-        push(e, `<${e.tag}> role="tooltip" text="${t(e, 60)}" \u2014 revealed how, and reachable with the keyboard?`, `tooltip|${t(e, 40)}`);
-      if (attr(e, "popover") !== void 0) push(e, `<${e.tag}> popover="${attr(e, "popover") ?? ""}" text="${t(e, 60)}"`, `popover|${t(e, 40)}`);
+        push(e, `<${e.tag}> role="tooltip" text="${t(d2, e, 60)}" \u2014 revealed how, and reachable with the keyboard?`, `tooltip|${t(d2, e, 40)}`);
+      if (attr(e, "popover") !== void 0) push(e, `<${e.tag}> popover="${attr(e, "popover") ?? ""}" text="${t(d2, e, 60)}"`, `popover|${t(d2, e, 40)}`);
     }
     for (const e of d2.elements) {
       for (const rel of ["aria-describedby", "aria-details", "aria-controls", "popovertarget"]) {
@@ -43823,7 +43861,7 @@ var SUBJECTS = {
         const expanded = attr(e, "aria-expanded");
         push(
           e,
-          `<${e.tag}> ${rel}="${ref}"${expanded !== void 0 ? ` aria-expanded="${expanded}"` : ""} text="${t(e, 40)}" \u2014 the component whose hover/focus/activation reveals #${ref}`,
+          `<${e.tag}> ${rel}="${ref}"${expanded !== void 0 ? ` aria-expanded="${expanded}"` : ""} text="${t(d2, e, 40)}" \u2014 the component whose hover/focus/activation reveals #${ref}`,
           `trigger|${e.tag}|${rel}|${ref}`
         );
         push(
@@ -43833,11 +43871,15 @@ var SUBJECTS = {
         );
       }
       if (attr(e, "aria-expanded") !== void 0) {
-        push(e, `<${e.tag}> aria-expanded="${attr(e, "aria-expanded") ?? ""}" text="${t(e, 40)}" \u2014 disclosure trigger`, `disclosure|${e.tag}|${t(e, 40)}`);
+        push(
+          e,
+          `<${e.tag}> aria-expanded="${attr(e, "aria-expanded") ?? ""}" text="${t(d2, e, 40)}" \u2014 disclosure trigger`,
+          `disclosure|${e.tag}|${t(d2, e, 40)}`
+        );
       }
     }
     for (const e of elementsByTag(d2, "details", "summary")) {
-      push(e, `<${e.tag}> text="${t(e, 60)}" \u2014 native disclosure`, `details|${e.tag}|${t(e, 40)}`);
+      push(e, `<${e.tag}> text="${t(d2, e, 60)}" \u2014 native disclosure`, `details|${e.tag}|${t(d2, e, 40)}`);
     }
     out.push(
       ...linesOf(d2, /:(?:hover|focus|focus-within|focus-visible)\b/).map(
@@ -43870,7 +43912,7 @@ var SUBJECTS = {
       const also = keyboard ? `shown by ${rule.slice(0, 80)} and on a keyboard state by ${keyboard.slice(0, 80)}: can that state be reached?` : `${HOVER_ONLY}: ${rule.slice(0, 80)}`;
       if (!controls.length)
         return [
-          h(d2, el, `<${el.tag}> "${t(el, 40)}", not displayed at rest, shown on hover by ${rule.slice(0, 80)} \u2014 it holds no control`, `hovertext|${rule}`)
+          h(d2, el, `<${el.tag}> "${t(d2, el, 40)}", not displayed at rest, shown on hover by ${rule.slice(0, 80)} \u2014 it holds no control`, `hovertext|${rule}`)
         ];
       return controls.map(
         (e) => h(
@@ -43953,7 +43995,7 @@ var SUBJECTS = {
           `styling|${sheets.length}|${links.length}|${inline.length > 0}`
         )
       );
-    for (const s2 of sheets) out.push(h(d2, s2, `<style> block: ${t(s2, 100)}`, `stylesheet|inline|${t(s2, 60)}`));
+    for (const s2 of sheets) out.push(h(d2, s2, `<style> block: ${t(d2, s2, 100)}`, `stylesheet|inline|${t(d2, s2, 60)}`));
     for (const l of links)
       out.push(h(d2, l, `linked stylesheet href="${attr(l, "href") ?? ""}" \u2014 open it to read the rules`, `stylesheet|${attr(l, "href") ?? ""}`));
     return out;
@@ -44003,7 +44045,7 @@ var SUBJECTS = {
       "reflow"
     ),
     ...elementsByTag(d2, "pre", "table").map(
-      (e) => h(d2, e, `<${e.tag}> \u2014 two-dimensional content (an exempted case of 10.11 only if its layout requires it)`, `reflowblock|${e.tag}|${t(e, 30)}`)
+      (e) => h(d2, e, `<${e.tag}> \u2014 two-dimensional content (an exempted case of 10.11 only if its layout requires it)`, `reflowblock|${e.tag}|${t(d2, e, 30)}`)
     )
   ]),
   // RGAA 10.12 — the four text-spacing overrides. What resists them: a spacing declared
@@ -44075,7 +44117,7 @@ var SUBJECTS = {
       ];
     }
     const order2 = focusables.slice(0, 15).map(
-      (e) => `${e.tag}${attr(e, "tabindex") !== void 0 ? `[tabindex=${attr(e, "tabindex")}]` : ""} "${t(e, 20) || attr(e, "aria-label") || attr(e, "name") || ""}"`
+      (e) => `${e.tag}${attr(e, "tabindex") !== void 0 ? `[tabindex=${attr(e, "tabindex")}]` : ""} "${t(d2, e, 20) || attr(e, "aria-label") || attr(e, "name") || ""}"`
     ).join(" \u2192 ");
     return [
       h(
@@ -50131,7 +50173,7 @@ function controlsOf({ el, kind, items }) {
 function labelOf(el, doc) {
   const by = (attr(el, "aria-labelledby") ?? "").split(/\s+/).flatMap((id) => doc.byId.get(id) ?? []);
   const heading = descendants(el).find((d2) => /^h[1-6]$/.test(d2.tag));
-  const label = squash2(attr(el, "aria-label") ?? by.map(visibleText).join(" ")) || (el.tag === "form" || !heading ? "" : squash2(visibleText(heading)));
+  const label = squash2(attr(el, "aria-label") ?? by.map((e) => wordsOf(e, doc)).join(" ")) || (el.tag === "form" || !heading ? "" : wordsOf(heading, doc));
   return label ? label.slice(0, 80) : void 0;
 }
 var repeatedLinks = (items) => items.filter((item) => {
@@ -65404,9 +65446,7 @@ function inspect(root, id, owners) {
       const el = r2.changed ? doc.elements[r2.i] : void 0;
       if (el?.tag !== r2.tag) continue;
       const progress = el.tag === "progress" || attr(el, "role") === "progressbar";
-      out.present.push(
-        ...messageTests({ text: textContent(el).replace(/\s+/g, " ").trim(), ...progress ? { progress: true } : {} }).map((t3) => MESSAGE + t3)
-      );
+      out.present.push(...messageTests({ text: wordsOf(el, doc), ...progress ? { progress: true } : {} }).map((t3) => MESSAGE + t3));
     }
     out.present = [...new Set(out.present)];
     out.fields = reactiveFields(doc.elements, faulty("scripts.json") ? void 0 : scripts);
@@ -82961,8 +83001,8 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
   const nameOf = (e) => {
     const al = e.getAttribute('aria-label'); if (al && al.trim()) return squash(al);
     const lb = e.getAttribute('aria-labelledby');
-    if (lb) { const t = lb.split(/\\s+/).map((id) => document.getElementById(id)).filter(Boolean).map((n) => n.textContent).join(' '); if (squash(t)) return squash(t); }
-    if (e.labels && e.labels.length) return squash(Array.from(e.labels).map((l) => l.textContent).join(' '));
+    if (lb) { const t = lb.split(/\\s+/).map((id) => document.getElementById(id)).filter(Boolean).map(__words).join(' '); if (squash(t)) return squash(t); }
+    if (e.labels && e.labels.length) return squash(Array.from(e.labels).map(__words).join(' '));
     const t = squash(e.innerText || e.textContent); if (t) return t.slice(0, 60);
     return squash(e.getAttribute('title') || e.getAttribute('placeholder') || e.getAttribute('alt') || '');
   };
@@ -83113,7 +83153,7 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
     const own = (e.getAttribute('aria-describedby') || '').split(/\\s+/).map((id) => id && document.getElementById(id)).concat(Array.from(e.labels || []));
     const box = e.closest('form,fieldset,[role=search],[role=form],[role=group],dialog,[role=dialog]') || (e.parentElement && e.parentElement.parentElement);
     const near = box && box !== document.documentElement ? Array.from(box.querySelectorAll('p,span,small,strong,em,li,legend,label,div')).slice(0, 200).filter(__vis) : [];
-    const texts = [e.getAttribute('aria-label'), e.getAttribute('title')].concat(own.concat(near).map((n) => n && n.textContent)).map(squash);
+    const texts = [e.getAttribute('aria-label'), e.getAttribute('title')].concat(own.concat(near).map((n) => (n && (n.textContent || '').length <= 2000 ? __words(n) : ''))).map(squash);
     return (texts.filter((t) => t.length <= 300 && WARNS.test(t)).sort((a, b) => a.length - b.length)[0] || '').slice(0, 160);
   };
   const about = (e) => {

@@ -183,7 +183,10 @@ export function visibleLabelText(el: El, doc: Doc): string {
       return;
     }
     if (hidesSubtree(n, doc) || attr(n, "aria-hidden") === "true" || NOT_LABEL_TEXT.has(n.tag)) return;
+    const apart = isSetApart(n, doc) ? " " : "";
+    out += apart;
     for (const child of n.children) walk(child);
+    out += apart;
   };
   for (const child of el.children) walk(child);
   return collapse(`${out} ${shownValue(el)}`);
@@ -261,7 +264,10 @@ export function visuallyRenderedText(el: El, doc: Doc): string {
       return;
     }
     if (hidesSubtree(n, doc) || nonText.has(n.tag)) return;
+    const apart = isSetApart(n, doc) ? " " : "";
+    out += apart;
     for (const child of n.children) walk(child);
+    out += apart;
   };
   for (const child of el.children) walk(child);
   return collapse(out);

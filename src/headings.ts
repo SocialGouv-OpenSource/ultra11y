@@ -24,7 +24,7 @@
 import { type Doc, type El, type HNode, attr } from "./parse/html.js";
 import { parseColor } from "./color.js";
 import { consentContainerOf } from "./consent.js";
-import { exposureOf, isDisplayHidden, ordinalsOf } from "./exposure.js";
+import { exposureOf, isDisplayHidden, isSetApart, ordinalsOf } from "./exposure.js";
 import { accessibleName } from "./name.js";
 import { typeOf } from "./rules/rendered.js";
 
@@ -253,20 +253,24 @@ export function outlineOf(doc: Doc, rendered: (data: string) => string): Outline
   }
 
   for (const h of headings) {
-    h.text = headingText(h.el, rendered);
+    h.text = headingText(h.el, doc, rendered);
     if (!h.text) h.name = accessibleName(h.el, doc).trim();
     h.opens = collapse(h.opens).slice(0, OPENS_MAX);
   }
   return { headings, ...(styles ? { visualTitles: visualTitles(doc, items, headings, boxOf) } : {}) };
 }
 
-function headingText(el: El, rendered: (data: string) => string): string {
+function headingText(el: El, doc: Doc, rendered: (data: string) => string): string {
   let out = "";
-  const stack: HNode[] = [...el.children].reverse();
+  const stack: (HNode | " ")[] = [...el.children].reverse();
   while (stack.length) {
     const n = stack.pop()!;
-    if (n.type === "text") out += rendered(n.data);
-    else if (!NOT_TEXT.has(n.tag)) stack.push(...[...n.children].reverse());
+    if (n === " ") out += n;
+    else if (n.type === "text") out += rendered(n.data);
+    else if (!NOT_TEXT.has(n.tag)) {
+      const inside = [...n.children].reverse();
+      stack.push(...(isSetApart(n, doc) ? [" " as const, ...inside, " " as const] : inside));
+    }
   }
   return collapse(out);
 }

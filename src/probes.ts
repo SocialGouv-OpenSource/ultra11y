@@ -177,6 +177,14 @@ const __devTool = (e) => { for (const n of __climb(e, __up)) if (${JSON.stringif
 const __anims = () => __roots().flatMap((root) => { try { return root.getAnimations(); } catch { return []; } });
 // A transition leads to a state: be there at once.
 const __settle = () => { for (const a of __anims()) if (typeof CSSTransition !== 'undefined' && a instanceof CSSTransition) { try { a.finish(); } catch {} } };
+// The text of an element as it is quoted: \`textContent\`, where a line break or a block parts two words
+// (\`wordsOf\`, src/exposure.ts, reads a capture the same way).
+const __kids = __native('Node', 'childNodes');
+const __words = (e) => Array.from(__kids(e)).map((n) => {
+  if (n.nodeType !== 1) return n.nodeType === 3 ? n.data : '';
+  const apart = n.localName === 'br' || !/^(inline|contents|none|ruby)/.test(getComputedStyle(n).display);
+  return apart ? ' ' + __words(n) + ' ' : __words(n);
+}).join('');
 const __html = (e) => (e.outerHTML || '').replace(/ data-u11y-[\\w-]+="[^"]*"/g, '').slice(0, 160);
 // The open dialog around an element that says it is modal, shadow roots crossed. Focus held in
 // there is the dialog doing its job.
@@ -335,7 +343,7 @@ const REACH_LIB = `
 const __shown = (e) => __vis(e) && (!e.checkVisibility || e.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
 const __wait = (ms) => new Promise((res) => setTimeout(res, ms)).then(__mine);
 const __dialogs = () => Array.from(document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog]')).filter(__shown);
-const __label = (e) => (e.getAttribute('aria-label') || e.innerText || e.getAttribute('title') || e.getAttribute('placeholder') || (e.labels && e.labels[0] && e.labels[0].textContent) || '').replace(/\\s+/g, ' ').trim().slice(0, 40);
+const __label = (e) => (e.getAttribute('aria-label') || e.innerText || e.getAttribute('title') || e.getAttribute('placeholder') || (e.labels && e.labels[0] && __words(e.labels[0])) || '').replace(/\\s+/g, ' ').trim().slice(0, 40);
 // The special cases the markup shows of itself: a data table, and what is not text.
 const __twoDimensional = (e) => {
   if (e.closest('img,svg,video,canvas,picture,object,embed,iframe,[role=img]')) return true;
@@ -1285,7 +1293,7 @@ export const FOCUS_STOP_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
   });
   const up = [];
   for (const n of __climb(e, __up)) { if (n === document.body || n === document.documentElement) break; if (n.localName !== 'slot') up.push(n); }
-  const out = { id: id, selector: __sel(e), shown: 'yes', name: (e.getAttribute('aria-label') || e.textContent || e.getAttribute('title') || e.getAttribute('name') || '').replace(/\\s+/g, ' ').trim().slice(0, 60) };
+  const out = { id: id, selector: __sel(e), shown: 'yes', name: (e.getAttribute('aria-label') || __words(e).trim() || e.getAttribute('title') || e.getAttribute('name') || '').replace(/\\s+/g, ' ').trim().slice(0, 60) };
   if (!opaque(e) || !inStack()) {
     // Let whatever the focus set off finish: a skip link sliding in, a carousel following.
     const running = __anims().filter((a) => a.playState === 'running' && a.effect && up.includes(a.effect.target));
@@ -2404,13 +2412,13 @@ export function liveRegionExpr(detail: string, allowClicks: boolean): string {
   // click button[type=button] only (never a submit/link), skipping destructive names
   const dangerous = new RegExp(${JSON.stringify(DESTRUCTIVE_NAME_RE)}, 'i');
   const nameOf = (b) => {
-    let n = (b.getAttribute('aria-label') || '') + ' ' + (b.textContent || '') + ' ' + (b.getAttribute('title') || '');
+    let n = (b.getAttribute('aria-label') || '') + ' ' + __words(b) + ' ' + (b.getAttribute('title') || '');
     // ALL aria-labelledby ids (attribute trimmed): a destructive verb may sit in ANY
     // referenced id, and the value may carry stray leading/trailing whitespace.
     for (const id of (b.getAttribute('aria-labelledby') || '').trim().split(/\\s+/)) {
       if (!id) continue;
       const t = document.getElementById(id);
-      if (t) n += ' ' + (t.textContent || '');
+      if (t) n += ' ' + __words(t);
     }
     // Icon-only buttons: the name lives in img[alt] (an attribute — invisible to
     // textContent) or an svg <title> (belt-and-braces; textContent usually includes it).
