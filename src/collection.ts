@@ -25,6 +25,7 @@ import { loadConfig } from "./config.js";
 import { reactiveFields } from "./context-change.js";
 import { journeyScopeFor, listJourneyFiles } from "./journey.js";
 import { type El, attr, parseHtml } from "./parse/html.js";
+import { KIND_TEST, messageTests } from "./status-messages.js";
 import {
   MANIFEST_FILE,
   MANIFEST_VERSION,
@@ -82,11 +83,18 @@ const FLASH = "media:flash";
 
 /** The file an evidence name is read from: a fault of the file is a fault of all it holds. */
 export const fileOf = (artefact: string): string =>
-  artefact.startsWith("probe:") ? "probes.json" : artefact === FLASH ? "media.json" : artefact === "doctype" ? "meta.json" : artefact;
+  /^(?:probe|message):/.test(artefact) ? "probes.json" : artefact === FLASH ? "media.json" : artefact === "doctype" ? "meta.json" : artefact;
 
 const CUT_SHORT = /within \d+ ?ms|time[ds]?[ -]?out|\bbudget of\b/i;
 /** A control of this very state was acted on: where that led is on record here, on this state. */
 export const ACTED = "probe:contexts";
+/** A status message was seen there: `message:7.5.1`, by the test its words point to, and all three
+ *  where they point to none. A live region alone is not one (#257). */
+const MESSAGE = "message:";
+/** What has to have HAPPENED in a cited capture before a test about it can be passed. */
+export function eventOf(standard: StandardId, test: string): string | undefined {
+  return isCore(standard) ? (test === "4.1.3" ? MESSAGE : undefined) : standard === "rgaa" && test.startsWith("7.5.") ? `${MESSAGE}${test}` : undefined;
+}
 const INTERACTIONS = new Set(["click", "fill", "press", "select", "check"]);
 
 // ---- one snapshot directory, read -----------------------------------------------------------
@@ -236,12 +244,22 @@ function inspect(root: string, id: string, owners: Map<string, string>): Inspect
     const acted = (Array.isArray(probes!.contexts) ? probes!.contexts : []).filter((o) => o.action !== "focus");
     if (acted.length) out.present.push(ACTED);
     out.tried = acted.map((o) => o.selector);
+    out.present.push(
+      ...new Set(
+        acted
+          .flatMap((o) => o.messages ?? [])
+          .filter((m) => !m.focused)
+          .flatMap((m) => messageTests(m).map((t) => MESSAGE + t)),
+      ),
+    );
     for (const s of Array.isArray(probes!.skipped) ? probes!.skipped : []) why(CUT_SHORT.test(s.why) ? "timeout" : "probe-skipped", `probe:${s.sc}`, s.why);
   }
   const scripts = asScriptsDigest(json("scripts.json"));
   if (scripts?.collected === "none") why("probe-skipped", "scripts.json", scripts.why);
   if (scripts?.truncated || scripts?.invalid) why("truncated", "scripts.json", Object.keys({ ...scripts.truncated, ...scripts.invalid }).join(", "));
   credit("scripts.json", !!scripts);
+  // The content of a live region changed while the page was captured: it said something, unread.
+  if (scripts?.liveRegions?.some((r) => r.changed)) out.present = [...new Set([...out.present, ...Object.values(KIND_TEST).map((t) => MESSAGE + t)])];
   if (doc) out.fields = reactiveFields(doc.elements, faulty("scripts.json") ? undefined : scripts);
   credit("axtree.json", !!json("axtree.json"));
   const sr = readSr(dir);

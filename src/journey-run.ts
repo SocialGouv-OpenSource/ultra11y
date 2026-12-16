@@ -20,7 +20,10 @@
 //     page, a window or a focus nobody asked for and no text announces is a finding (3.2.1, 3.2.2);
 //     what RGAA 7.4.1 accepts and what stays to judge are in src/context-change.ts;
 //   - an error shown after an action and tied to no field (3.3.1);
-//   - text that appears outside any live region after an action (4.1.3).
+//   - what the page says after an action (#257): each text that appears, the live region around it and
+//     whether that region was there before, where the focus went (`contexts[].messages`). One that
+//     nothing announces is a finding (4.1.3); what RGAA 7.5 makes of the rest is in
+//     src/status-messages.ts.
 //
 // HONESTY: a step that fails — its locator matched nothing, the navigation threw or landed
 // elsewhere, a timeout — stops its journey, with the reason, and every later step is recorded
@@ -36,15 +39,19 @@ import { join, resolve } from "node:path";
 import { type AxeEngine, runAxe } from "./axe-engine.js";
 import { type Journey, type JourneyStep, type JourneyTarget, notRunRecord, stepPageId, targetLabel } from "./journey.js";
 import { TOGGLE_ROLES, actionOf, changedSomething, imposedChange } from "./context-change.js";
+import { CONSENT_MATCH, type ConsentState } from "./consent.js";
 import { resolveMessage } from "./messages.js";
+import { isMessage, isUnannounced } from "./status-messages.js";
 import { TIMER_HOOK, startBehaviour } from "./behaviour.js";
 import { PRELUDE, runLiveProbes } from "./probes.js";
 import { type ProbeHit, type RunnerOutput, toDynamicResult, writeRunnerSnapshot } from "./scan.js";
 import { landedOnRequestedPage, launchChromium, resolveLocalDeps } from "./scan-local.js";
-import { captureAxTree } from "./screen-reader.js";
+import { AX_MAX_NODES, captureAxTree } from "./screen-reader.js";
 import { probeMedia } from "./media.js";
 import { COLLECT_SNAPSHOT, type CollectedPage, FULL_SCREENSHOT_MAX_HEIGHT, PAGES_DIR, waitForLoaded } from "./snapshot.js";
 import type {
+  ActionMessage,
+  AxNode,
   AxeEngineInfo,
   ContextAction,
   ContextObservation,
@@ -73,6 +80,12 @@ const MAX_FOCUS_LABELS = 40;
 const CLOSING_MS = 1000;
 /** How long a script has to react to a focus taken or lost before what it did is read. */
 const REACTION_MS = 100;
+/** How long what an action asked the server for may take to come back, and how long the page has to
+ *  stay without asking for anything before the action is over. */
+const ANSWER_MS = 3000;
+const QUIET_MS = 300;
+/** Most messages kept of one action. */
+const MAX_MESSAGES = 12;
 /** How the page tells the runner which control just took the focus: a page replaced at once has no
  *  other way to say what it was. */
 const FOCUS_BINDING = "__u11yFocused";
@@ -82,6 +95,7 @@ const FOCUS_BINDING = "__u11yFocused";
  *  is how the Node side knows a step navigated. */
 const JOURNEY_LIB = `(() => { ${PRELUDE}
   if (window.__u11yJ) return true;
+  const inConsent = (() => { ${CONSENT_MATCH} return (e) => { for (let n = e; n; n = n.parentElement) if (match(n.id || '', classesOf(n))) return true; return false; }; })();
   const ids = new WeakMap(); const byKey = new Map(); let next = 1;
   const key = (e) => { if (!e || e.nodeType !== 1) return 0; let k = ids.get(e); if (!k) { k = next++; ids.set(e, k); byKey.set(k, e); } return k; };
   const deep = () => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a; };
@@ -115,12 +129,84 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     const t = squash(e.innerText || e.textContent);
     return t.length > 0 && t.length <= 300 && __vis(e);
   });
-  const isLive = (n) => {
-    for (let el = n && n.nodeType === 1 ? n : (n ? n.parentElement : null); el && el !== document.documentElement; el = el.parentElement) {
-      const live = el.getAttribute('aria-live') || ''; const role = el.getAttribute('role') || '';
-      if (live === 'polite' || live === 'assertive' || role === 'status' || role === 'alert' || role === 'log' || el.tagName === 'OUTPUT') return true;
+  // What can speak for a text that appears: the nearest live region around it.
+  const LIVE = '[aria-live],[role=status],[role=alert],[role=log],[role=progressbar],output,progress';
+  const PROGRESS = 'progress,[role=progressbar]';
+  const drawn = (e) => (e.checkVisibility ? e.checkVisibility({ visibilityProperty: true }) : e.getClientRects().length > 0);
+  const unheard = (e) => !!e.closest('[aria-hidden=true],[inert]') || !drawn(e);
+  const regionOf = (n) => {
+    const r = n.closest(LIVE);
+    if (!r) return null;
+    const of = { selector: __sel(r), tag: r.tagName.toLowerCase(), before: S.regions.has(r) };
+    for (const [k, a] of [['role', 'role'], ['live', 'aria-live'], ['atomic', 'aria-atomic']]) if (r.getAttribute(a)) of[k] = r.getAttribute(a).trim().toLowerCase();
+    if (unheard(r)) of.hidden = true;
+    return of;
+  };
+  const isLive = (n) => { const r = regionOf(n); return !!r && !r.hidden && r.live !== 'off'; };
+  // A region may speak a text nobody sees; without one, only what is seen can be a message.
+  const rendered = (e) => (e.closest(LIVE) ? drawn(e) : __vis(e));
+  const says = (e) => squash(e.matches(PROGRESS) ? nameOf(e) + ' ' + (e.getAttribute('aria-valuetext') || e.getAttribute('aria-valuenow') || e.getAttribute('value') || '') : e.innerText);
+  const anchor = (e) => ({ selector: __sel(e), html: __html(e), region: regionOf(e), texts: [] });
+  // What the page says WHILE it changes: « loading » is gone once the results are there. Bounded, for
+  // a page that never stops moving: at most 80 elements, 400 readings, 4 texts each (the first three
+  // and the last).
+  const sample = (recs) => {
+    const at = Math.round(performance.now() - S.start);
+    const done = new Set();
+    for (const r of recs) {
+      const meter = /^(?:aria-valuenow|aria-valuetext|value)$/.test(r.attributeName || '');
+      for (const n of r.type === 'childList' ? r.addedNodes : [r.target]) {
+        const e = n.nodeType === 1 ? n : n.parentElement;
+        if (!e || !e.isConnected || done.has(e) || S.reads >= 400 || (meter && !e.matches(PROGRESS)) || (!S.said.has(e) && S.said.size >= 80)) continue;
+        done.add(e);
+        S.reads++;
+        if (!rendered(e)) continue;
+        const seen = S.said.get(e) || anchor(e);
+        S.said.set(e, seen);
+        const text = (e.textContent || '').length > 4000 ? '' : says(e);
+        if (text && text !== (seen.texts[seen.texts.length - 1] || {}).text) seen.texts.splice(Math.min(seen.texts.length, 3), 1, { text: text, at: at, again: r.type === 'attributes' && S.text.includes(text) });
+      }
     }
-    return false;
+  };
+  const CONTROLS = 'a[href],button,input,select,textarea,label,option';
+  const LEAF = 'p,div,span,strong,em,b,output,li,td,small';
+  const messages = (opened, ids, errs) => {
+    const out = []; const taken = [];
+    const a = deep(); const t = S.trigger;
+    // The panel a disclosure or a tab shows is its content, not what the page says about it.
+    const panel = !!t && (t.hasAttribute('aria-expanded') || t.getAttribute('role') === 'tab');
+    const shows = t && t.getAttribute('aria-controls') ? document.getElementById(t.getAttribute('aria-controls')) : null;
+    const add = (e, seen, said, unsure) => {
+      if (out.length >= 40 || taken.some((x) => x.text === said.text && (x.e === e || x.e.contains(e) || e.contains(x.e)))) return;
+      taken.push({ e: e, text: said.text });
+      const m = { selector: seen.selector, html: seen.html, text: said.text.length > 160 ? said.text.slice(0, 159) + '…' : said.text, at: said.at };
+      if (seen.region) m.region = seen.region;
+      if (e.matches(PROGRESS)) m.progress = true;
+      if (errs.some((x) => x === e || x.contains(e) || e.contains(x))) m.error = true;
+      const f = fieldOf(e, ids); if (f) m.field = label(f);
+      if (a !== S.was && !isBody(a) && within(e, a)) m.focused = true;
+      if (!e.isConnected || !rendered(e) || says(e) !== said.text) m.gone = true;
+      if (unsure) m.unsure = true;
+      out.push(m);
+    };
+    for (const [e, seen] of S.said) {
+      if (opened.some((d) => d.contains(e)) || (t && t.contains(e)) || (panel && shows && shows.contains(e))) continue;
+      const block = (!!t && e.contains(t)) || e.matches(CONTROLS) || !!e.querySelector(CONTROLS + ',h1,h2,h3,h4,h5,h6,[tabindex]');
+      for (const said of seen.texts)
+        if (!said.again && (seen.region || (!block && said.text.length <= 200))) add(e, seen, said, !seen.region && !!shows && shows.contains(e));
+      if (seen.region || !e.isConnected || !(block || (e.textContent || '').length > 200)) continue;
+      // A whole block was put in: the short texts in it, those of its links and fields left out.
+      let n = 0;
+      for (const leaf of Array.from(e.querySelectorAll(LEAF)).slice(0, 200)) {
+        if (n >= 10) break;
+        if (leaf.querySelector(LEAF) || leaf.closest(CONTROLS + ',nav') || (t && t.contains(leaf)) || !rendered(leaf)) continue;
+        const text = squash(leaf.innerText);
+        if (!text || text.length > 120 || S.text.includes(text)) continue;
+        n++;
+        add(leaf, anchor(leaf), { text: text, at: (seen.texts[0] || { at: 0 }).at }, true);
+      }
+    }
+    return out;
   };
   const referenced = () => {
     const s = new Set();
@@ -132,6 +218,14 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     for (let n = e; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) { if (n.id && ids.has(n.id)) return true; if (n.tagName === 'LABEL') return true; }
     for (const d of Array.from(e.querySelectorAll('[id]'))) if (ids.has(d.id)) return true;
     return false;
+  };
+  // The field a text is tied to: its label, or what names it as a description or an error.
+  const fieldOf = (e, ids) => {
+    for (let n = e; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) {
+      if (n.tagName === 'LABEL') return n.control;
+      if (n.id && ids.has(n.id)) return Array.from(document.querySelectorAll('[aria-describedby],[aria-errormessage]')).find((f) => ((f.getAttribute('aria-describedby') || '') + ' ' + (f.getAttribute('aria-errormessage') || '')).split(/\\s+/).includes(n.id)) || null;
+    }
+    return null;
   };
   const fieldNear = (e) => {
     for (let n = e.parentElement, i = 0; n && i < 3 && n !== document.body; n = n.parentElement, i++) {
@@ -164,7 +258,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
   };
   const about = (e) => {
     const on = isBody(e) ? document.body : e;
-    return { selector: __sel(on), html: __html(on), name: label(e), role: isBody(e) ? '' : roleOf(on), command: on.matches(COMMAND), warning: warning(on) };
+    return { selector: __sel(on), html: __html(on), name: label(e), role: isBody(e) ? '' : roleOf(on), command: on.matches(COMMAND), warning: warning(on), consent: inConsent(on) };
   };
   const here = () => ({ url: location.href, title: document.title, focus: label(deep()) });
   const shown = () => squash(document.body.innerText);
@@ -187,7 +281,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
     while (top && !all.every((n) => top.contains(n))) top = top.parentElement;
     return __sel(top || document.body);
   };
-  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '' };
+  const S = { trigger: null, dialogs: new Set(), errors: new Set(), records: [], obs: null, stack: [], saved: null, from: '<body>', text: '', was: null, entered: null, last: '', said: new Map(), reads: 0, start: 0, regions: new Set() };
   // The state before each focus handler runs, and the control that took the focus.
   const onFocus = (ev) => {
     const e = ev.composedPath()[0];
@@ -269,15 +363,20 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       S.records = [];
       S.text = shown();
       S.was = a;
+      S.said = new Map();
+      S.reads = 0;
+      S.regions = new Set(Array.from(document.querySelectorAll(LIVE)).slice(0, 300).filter((e) => !unheard(e)));
+      S.start = performance.now();
       const was = { control: about(S.trigger), before: here() };
       if (S.obs) S.obs.disconnect();
-      S.obs = new MutationObserver((m) => { for (const r of m) S.records.push(r); });
-      S.obs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'open', 'class', 'style'] });
+      S.seen = (m) => { for (const r of m) S.records.push(r); sample(m); };
+      S.obs = new MutationObserver((m) => S.seen(m));
+      S.obs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'open', 'class', 'style', 'value', 'aria-valuenow', 'aria-valuetext'] });
       return was;
     },
     after() {
-      const out = { dialogs: [], errors: [], status: [], context: null };
-      if (S.obs) { S.obs.disconnect(); S.obs = null; }
+      const out = { dialogs: [], errors: [], messages: [], context: null };
+      if (S.obs) { S.seen(S.obs.takeRecords()); S.obs.disconnect(); S.obs = null; }
       const recs = S.records.splice(0);
       const a = deep();
       const now = openDialogs();
@@ -308,32 +407,7 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
         const f = fieldNear(e);
         out.errors.push({ selector: __sel(e), html: __html(e), text: squash(e.innerText || e.textContent).slice(0, 80), field: f ? label(f) : '' });
       }
-      const target = document.querySelector('[data-u11y-jt]');
-      const ctlId = S.trigger && S.trigger.getAttribute && S.trigger.getAttribute('aria-controls');
-      const controlled = ctlId ? document.getElementById(ctlId) : null;
-      const seen = new Set();
-      for (const r of recs) {
-        if (out.status.length >= 5) break;
-        const nodes = r.type === 'characterData' ? [r.target] : Array.from(r.addedNodes);
-        for (const n of nodes) {
-          const host = n.nodeType === 1 ? n : n.parentElement;
-          if (!host || !host.isConnected) continue;
-          const t = squash(host.innerText || host.textContent);
-          if (!t || t.length > 200) continue;
-          if (isLive(host) || !__vis(host)) continue;
-          if (host.querySelector('a[href],button,input,select,textarea,h1,h2,h3,h4,h5,h6,[tabindex]')) continue;
-          if (now.some((d) => d.contains(host))) continue;
-          if (errsNow.some((e) => e === host || e.contains(host) || host.contains(e))) continue;
-          if (target && (target === host || target.contains(host) || host.contains(target))) continue;
-          if (S.trigger && S.trigger.contains && S.trigger.contains(host)) continue;
-          if (controlled && controlled.contains(host)) continue;
-          const k = __sel(host);
-          if (seen.has(k)) continue;
-          seen.add(k);
-          out.status.push({ selector: k, html: __html(host), text: t.slice(0, 80) });
-          if (out.status.length >= 5) break;
-        }
-      }
+      out.messages = messages(opened, ids, errsNow);
       S.dialogs = new Set(now);
       return out;
     },
@@ -561,6 +635,8 @@ interface Control {
   role: string;
   command: boolean;
   warning: string;
+  /** It belongs to a consent manager. */
+  consent?: boolean;
 }
 
 /** What leaves the document under the replay: the pages it asks for and the windows it opens, with
@@ -568,16 +644,20 @@ interface Control {
 interface Leaving {
   asked: number;
   opened: Any[];
+  /** The requests of the scripts that nothing answered yet. */
+  pending: Set<Any>;
   focused?: { control: Control; before: ContextState; changed?: true };
   cause?: Leaving["focused"];
 }
 
 async function watchLeaving(context: Any, page: Any): Promise<Leaving> {
-  const leaving: Leaving = { asked: 0, opened: [] };
+  const leaving: Leaving = { asked: 0, opened: [], pending: new Set() };
   await page.exposeBinding(FOCUS_BINDING, (_source: unknown, focused: Leaving["focused"]) => {
     if (!leaving.focused?.changed) leaving.focused = focused;
   });
+  for (const over of ["requestfinished", "requestfailed"]) page.on(over, (r: Any) => leaving.pending.delete(r));
   page.on("request", (r: Any) => {
+    if (/^(?:fetch|xhr)$/.test(r.resourceType())) leaving.pending.add(r);
     try {
       if (!r.isNavigationRequest() || r.frame() !== page.mainFrame()) return;
     } catch {
@@ -594,6 +674,21 @@ async function watchLeaving(context: Any, page: Any): Promise<Leaving> {
 async function react(page: Any, leaving: Leaving, since: { asked: number; opened: number }): Promise<void> {
   await page.waitForTimeout(REACTION_MS).catch(() => {});
   if (leaving.asked > since.asked || leaving.opened.length > since.opened) await settle(page);
+}
+
+/** Wait for what an action asked the server for: what the page says of it comes with the answer. One
+ *  still awaited is said, since what it would have shown was not seen. */
+async function answered(page: Any, leaving: Leaving, before: ReadonlySet<Any>): Promise<string | undefined> {
+  const start = Date.now();
+  let quiet = start;
+  for (let now = start; now - start < ANSWER_MS; now = Date.now()) {
+    if ([...leaving.pending].some((r) => !before.has(r))) quiet = now;
+    else if (now - quiet >= QUIET_MS) return undefined;
+    await page.waitForTimeout(50).catch(() => {});
+  }
+  return [...leaving.pending].some((r) => !before.has(r))
+    ? `a request was not answered within ${ANSWER_MS} ms: what it would have shown is not recorded`
+    : undefined;
 }
 
 const hasLib = async (page: Any): Promise<boolean> => (await page.evaluate(HAS_LIB).catch(() => false)) === true;
@@ -883,6 +978,9 @@ async function runOne(
   await page.addInitScript(TIMER_HOOK).catch(() => {});
   const leaving = await watchLeaving(context, page);
   const traps = new Set<string>();
+  // NOBODY CONSENTS FOR THE USER. The answer is the one a step declares; a control of the banner used
+  // by a step that does not say what it answers leaves the state unknown, and the annex says so.
+  let consent: ConsentState | undefined;
   /** The state before the one a step leaves: an action that replaces the page is recorded there,
    *  where its control is. */
   let last: { out: RunnerOutput; write: (o: RunnerOutput) => string | undefined; sample: { id: string; name: string } } | undefined;
@@ -911,6 +1009,7 @@ async function runOne(
         since: { asked: number; opened: number },
         now: { after: ContextState; moved?: boolean; content?: string } | undefined,
         dialog?: string,
+        messages: ActionMessage[] = [],
       ): Promise<void> => {
         const win = leaving.opened[since.opened];
         const o: ContextObservation = {
@@ -928,6 +1027,7 @@ async function runOne(
           ...(now?.moved ? { moved: true as const } : {}),
           ...(dialog ? { dialog } : {}),
           ...(now?.content ? { content: now.content } : {}),
+          ...(messages.length ? { messages } : {}),
         };
         contexts.push({ o, html: control.html });
       };
@@ -1053,6 +1153,7 @@ async function runOne(
           if (!stopped) {
             const wasOpen = def.action === "click" || def.key === "Escape" ? await openDialogs(page) : [];
             const since = tabbing ? await startFocus() : mark();
+            const asking = new Set(leaving.pending);
             const was = (await page.evaluate("window.__u11yJ.before()").catch(() => null)) as { control: Control; before: ContextState } | null;
             try {
               await perform(page, loc, def, pointer, timeout);
@@ -1060,8 +1161,20 @@ async function runOne(
               return fail(rec, `${def.action} failed: ${firstLine(e)}`);
             }
             await settle(page);
+            const late = tabbing ? undefined : await answered(page, leaving, asking);
+            if (late) rec.note = [rec.note, late].filter(Boolean).join(" — ");
             if (tabbing) await focused(since, true);
             stopped = undefined; // the key was pressed: the step is done, wherever it led
+            if (def.consent) consent = def.consent;
+            else if (was?.control.consent && was.control.command) {
+              consent = "unknown";
+              rec.note = [
+                rec.note,
+                `${was.control.name} belongs to the consent manager: say what the step answers ("consent": "accepted", "refused" or "partial")`,
+              ]
+                .filter(Boolean)
+                .join(" — ");
+            }
             const action = was && !tabbing ? actionOf(def, was.control) : undefined;
             // A closing animation is not a dialog that stays open.
             if (wasOpen.length)
@@ -1073,14 +1186,25 @@ async function runOne(
               const obs = (await page.evaluate("window.__u11yJ.after()").catch(() => null)) as {
                 dialogs: SeenDialog[];
                 errors: { selector: string; html: string; text: string; field: string }[];
-                status: { selector: string; html: string; text: string }[];
+                messages: (ActionMessage & { html: string })[];
                 context: { after: ContextState; moved: boolean; content: string };
               } | null;
               if (obs) {
                 if (was && action) {
                   // The arrow keys of a component move the focus inside the page, and so they should.
                   const moved = obs.context.moved && def.action !== "press";
-                  await observe(action, was.control, was.before, since, { ...obs.context, moved }, obs.dialogs.find((d) => d.event === "opened")?.name);
+                  await observe(
+                    action,
+                    was.control,
+                    was.before,
+                    since,
+                    { ...obs.context, moved },
+                    obs.dialogs.find((d) => d.event === "opened")?.name,
+                    obs.messages
+                      .filter(isMessage)
+                      .slice(0, MAX_MESSAGES)
+                      .map(({ html: _html, ...m }) => m),
+                  );
                 }
                 // Still open says something after Escape, or after a button of the dialog itself.
                 dialogs = obs.dialogs.filter((d) => d.event !== "open" || def.key === "Escape" || (def.action === "click" && d.own));
@@ -1095,11 +1219,11 @@ async function runOne(
                       opts.lang,
                     ),
                   });
-                for (const s of obs.status)
+                for (const s of obs.messages.filter((m) => isUnannounced(m, obs.messages)).slice(0, 5))
                   hits.liveRegion.push({
                     selector: s.selector,
                     html: s.html,
-                    detail: say("journey-status-message", { step: rec.label, text: s.text }, opts.lang),
+                    detail: say("journey-status-message", { step: rec.label, text: s.text.slice(0, 80) }, opts.lang),
                   });
               }
             } else {
@@ -1138,6 +1262,12 @@ async function runOne(
           await observe("input", was.control, was.before, since, here ? { after: was.before } : undefined);
         if (here) await page.evaluate("window.__u11yJ.restore()").catch(() => {});
       });
+      const tree = exposedText(out.snapshot?.axtree);
+      if (tree)
+        for (const m of contexts.flatMap(({ o }) => o.messages ?? [])) {
+          const there = m.gone ? undefined : tree.text.includes(squeezed(m.text.replace(/…$/, "")));
+          if (there || (there === false && tree.whole)) m.exposed = there;
+        }
       // The probes themselves take the focus: a page that leaves at that is opened again, and a state
       // built by the steps before cannot be.
       if (out.skipped?.some((x) => x.why === REPLACED) && !contexts.some(({ o }) => o.loaded)) {
@@ -1166,6 +1296,7 @@ async function runOne(
       if (out.axe && !result.axe) result.axe = out.axe;
       const id = stepPageId(journey.name, rec.n, def);
       const sample = { id, name: `${journey.name} — ${rec.n}. ${rec.label}` };
+      const given = consent;
       const write = (o: RunnerOutput): string | undefined =>
         writeRunnerSnapshot(
           opts.root,
@@ -1175,6 +1306,7 @@ async function runOne(
           {
             runner: "journey",
             journey: { name: journey.name, step: rec.n, action: def.action, keyboard },
+            ...(given ? { consent: given } : {}),
           },
         );
       /** Report what was measured on a state, under its own name. */
@@ -1199,7 +1331,7 @@ async function runOne(
       last = { out, write, sample };
       if (!result.scanned.includes(out.url)) result.scanned.push(out.url);
       const done = [...left, ...contexts].map(({ o }) => o);
-      const changes = done.filter(changedSomething);
+      const changes = done.filter((o) => changedSomething(o) || o.messages);
       if (changes.length) rec.contexts = changes;
       const observed = [
         ...(hits.keyboardTrap.length ? ["keyboard-trap"] : []),
@@ -1223,6 +1355,22 @@ async function runOne(
   } finally {
     await context.close().catch(() => {});
   }
+}
+
+const squeezed = (text: string): string => text.replace(/\s+/g, "");
+
+/** Everything an accessibility tree names, in order. `whole`: what is not in it is not exposed. */
+function exposedText(tree: AxNode | undefined): { text: string; whole: boolean } | undefined {
+  if (!tree) return undefined;
+  const names: string[] = [];
+  let nodes = 0;
+  const visit = (n: AxNode): void => {
+    nodes++;
+    names.push(n.name ?? "", n.value ?? "");
+    n.children?.forEach(visit);
+  };
+  visit(tree);
+  return { text: squeezed(names.join("")), whole: nodes < AX_MAX_NODES };
 }
 
 interface SeenContext {

@@ -26,7 +26,7 @@ a échoué.
 | `startUrl` | absolue, ou un chemin résolu par rapport à `--base-url` (étape 0) |
 | `storageState` | fichier de session Playwright facultatif, relatif à la racine |
 | `keyboardOnly` | facultatif, équivaut à `--keyboard` |
-| `steps` | `{ action, target?, value?, url?, key?, state?, timeoutMs?, note? }` |
+| `steps` | `{ action, target?, value?, url?, key?, state?, timeoutMs?, note?, consent? }` |
 
 Actions : `goto` (`url`), `click`, `fill` (`value`), `select` (`value`), `check`, `press` (`key` :
 `Tab`, `Enter`, `Escape`, `ArrowDown`, avec une cible facultative), `waitFor` et `expect` (`state` :
@@ -35,6 +35,11 @@ Actions : `goto` (`url`), `click`, `fill` (`value`), `select` (`value`), `check`
 l’étiquette : c’est ce que perçoit un utilisateur. Le validateur est strict : une clé inconnue, une
 valeur manquante ou une cible ambiguë est une erreur accompagnée de son chemin (`journey list` les
 affiche).
+
+**Consentement.** Rien n’est jamais accepté par défaut. L’étape qui répond au gestionnaire de
+consentement le déclare : `"consent": "accepted"`, `"refused"` ou `"partial"`. Les états suivants le
+portent dans `meta.json` (`consent`). Un bouton du bandeau actionné sans cette déclaration donne
+`"unknown"`, et l’annexe demande de préciser.
 
 ## Ce que mesure le rejeu
 
@@ -116,6 +121,30 @@ script peut l’écouter, 7.4 ne peut pas être déclaré conforme sur cette pag
 Écrivez donc une étape `fill`, `select` ou `check` par champ (un bouton radio vaut pour son groupe),
 avant d’envoyer le formulaire. N’envoyez jamais un formulaire qui agit pour de vrai (paiement,
 inscription, message) hors d’un environnement de test.
+
+### Les messages de statut
+
+Après chaque action, le rejeu consigne les textes qui apparaissent (`contexts[].messages`) : le texte
+rendu, le moment, la région live qui l’entoure et si elle existait avant l’action, sa présence dans
+l’arbre d’accessibilité, le champ auquel il est lié, le focus déplacé dessus. Il attend jusqu’à 3 s la
+réponse des requêtes que l’action a lancées ; au-delà, l’annexe dit que la suite n’a pas été vue. Un
+« Chargement… » remplacé par « 3 résultats » donne deux messages.
+
+7.5 pose trois questions distinctes, avec les équivalents de la note technique :
+
+| Test | Le message | Attendu |
+|---|---|---|
+| 7.5.1 | résultat, réussite, état | `role="status"`, ou `aria-live="polite"` et `aria-atomic="true"` |
+| 7.5.2 | suggestion, erreur | `role="alert"`, ou `aria-live="assertive"` et `aria-atomic="true"` |
+| 7.5.3 | progression | `role="log"`, `"progressbar"` ou `"status"`, ou `aria-live="polite"` |
+
+La nature du message est devinée d’après ses mots : elle oriente, elle ne tranche pas. Un message hors
+de toute région live est un candidat. Ce qui ne prouve **rien** : une région live vide, ou jamais mise à
+jour. Un test de 7.5 n’est déclaré conforme que si un message de sa nature a été observé dans une
+capture citée ; sinon, déclenchez-le ou déclarez le test non applicable avec son motif. Un message qui
+reçoit le focus est un changement de contexte, pas un message de statut. Un message présent dans
+l’arbre d’accessibilité est exposé, pas forcément restitué : seul un lecteur d’écran réel le dit, par
+exemple pour une région insérée en même temps que son texte.
 
 **Honnêteté.** Une étape dont le localisateur ne correspond à rien, dont la navigation échoue ou
 aboutit ailleurs, ou qui dépasse son délai arrête son parcours, avec le motif. Les étapes suivantes

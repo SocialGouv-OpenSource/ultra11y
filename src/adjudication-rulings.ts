@@ -31,6 +31,8 @@
 //     was never looked at (#263);
 //   • 7.4 — a list updated in place, or a search the user submitted, was charged as a change of
 //     context (#256);
+//   • 7.5 — an empty live region was taken for a message announced, and the three tests for one
+//     (#257);
 //   • 8.7 / 8.8 — « add lang » was the advice on a command nobody had translated, which makes it
 //     better pronounced and no better understood (#251).
 //
@@ -191,6 +193,19 @@ export const PACK_RULINGS: Record<string, Record<string, PackRuling>> = {
         "L’utilisateur est averti par un texte de l’action du script et du type de changement avant son déclenchement ;",
         "Un changement de contenu n’est pas toujours un changement de contexte.",
         "la réorganisation significative du contenu d’une page",
+      ],
+    },
+    "7.5": {
+      notes: [
+        q(
+          "Jugez des messages OBSERVÉS après une action, un par un, chacun sous son test : résultat ou état (7.5.1), suggestion ou erreur (7.5.2), progression (7.5.3). `role=\"status\"` ne vaut pas pour une erreur, ni `aria-live=\"polite\"` sans `aria-atomic` pour un résultat. Une région vide ou jamais mise à jour ne prouve rien. Un message qui reçoit le focus n'est pas un message de statut : voyez 7.4 ou 12.8. Un message présent dans l'arbre d'accessibilité n'est pas pour autant restitué : si seul un vrai lecteur d'écran peut trancher, `manual`.",
+          'Judge the messages OBSERVED after an action, one by one, each under its own test: result or state (7.5.1), suggestion or error (7.5.2), progress (7.5.3). `role="status"` does not do for an error, nor `aria-live="polite"` without `aria-atomic` for a result. A region that is empty or was never updated proves nothing. A message that takes the focus is no status message: see 7.4 or 12.8. A message in the accessibility tree is not thereby spoken: when only a real screen reader can tell, `manual`.',
+        ),
+      ],
+      grounds: [
+        "il n’y a pas de changement de contexte par exemple un repositionnement du focus sur le message",
+        'Un attribut WAI-ARIA `aria-live="polite"` et un attribut WAI-ARIA `aria-atomic="true"` associés à un message de statut peuvent valoir pour un rôle WAI-ARIA `status` ;',
+        "Si le message présente une suggestion, ou avertit de l’existence d’une erreur, vérifier que l’élément qui contient le message :",
       ],
     },
     "8.6": {

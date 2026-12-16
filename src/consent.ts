@@ -86,8 +86,15 @@ export function consentContainerOf<E extends { attribs: Record<string, string>; 
   return undefined;
 }
 
+/** What was answered to the consent manager. `none`: nobody answered, which is how every capture
+ *  starts. `accepted`, `refused`, `partial`: the journey step that did it says so. `unknown`: one of
+ *  its controls was used and the step does not say what it answers (#257). */
+export const CONSENT_STATES = ["none", "accepted", "refused", "partial", "unknown"] as const;
+export type ConsentState = (typeof CONSENT_STATES)[number];
+
 /** The note an adjudication brief adds to evidence harvested inside a consent container. */
-export function consentNote(kind: "placeholder" | "banner", vendor: string): string {
+export function consentNote(kind: "placeholder" | "banner", vendor: string, state: ConsentState = "none"): string {
+  if (state !== "none") return `[consent ${kind} (${vendor}); consent in this state: ${state}]`;
   return kind === "placeholder"
     ? `[état sans consentement — consent placeholder (${vendor}): the capture refused cookies, so this stands in for blocked third-party content; it is not the page's own content and is not to be judged as such (e.g. not a heading)]`
     : `[état sans consentement — consent banner (${vendor}) shown because the capture gave no consent]`;
@@ -96,7 +103,7 @@ export function consentNote(kind: "placeholder" | "banner", vendor: string): str
 // The browser side: the same table and the same matcher, serialized into the page. Evaluated as
 // a STRING by the shared collector (the engine ships no DOM lib). Returns the markers present,
 // as « kind vendor selector » strings, at most 10; empty when the page shows none.
-export const CONSENT_STATE = `(() => {
+export const CONSENT_MATCH = `
   const MARKERS = ${JSON.stringify(CONSENT_MARKERS)};
   const GP = ${GENERIC_PLACEHOLDER.toString()};
   const GB = ${GENERIC_BANNER.toString()};
@@ -112,10 +119,12 @@ export const CONSENT_STATE = `(() => {
     }
     return null;
   };
+  const classesOf = (e) => (typeof e.className === 'string' ? e.className.split(/\\s+/).filter(Boolean) : Array.from(e.classList || []));`;
+export const CONSENT_STATE = `(() => {${CONSENT_MATCH}
   const out = [];
   const seen = new Set();
   for (const e of Array.from(document.querySelectorAll('[id],[class]'))) {
-    const classes = typeof e.className === 'string' ? e.className.split(/\\s+/).filter(Boolean) : Array.from(e.classList || []);
+    const classes = classesOf(e);
     const m = match(e.id || '', classes);
     if (!m) continue;
     // The outermost container only: the children of a banner are the banner.

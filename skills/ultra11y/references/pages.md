@@ -25,7 +25,8 @@ Cette différence n’est pas cosmétique. C’est ce qui rend toute une classe 
                 recording (RGAA 13.7: `none`, `below-threshold`, `over-threshold`, or
                 `undersampled` — which measured nothing)
   probes.json   what the LIVE probes measured here — and `probed`, which ones actually ran;
-                on a journey step, `contexts` too: what each action changed around the user
+                on a journey step, `contexts` too: what each action changed around the user,
+                and the messages it made appear (`messages`)
   axe.json      the axe pass that ran beside them (`ran: true` is what makes its silence usable);
                 `contrast` lists what `color-contrast` failed or could not decide, and why
   scripts.json  what the page's SCRIPTS did during a short capture window: listeners (flagged

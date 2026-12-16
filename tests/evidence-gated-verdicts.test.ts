@@ -75,6 +75,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** One message of each kind, seen after the action: a region nothing was written in says nothing (#257). */
+const SAID: ContextObservation["messages"] = ["12 résultats", "Erreur : format attendu", "Chargement…"].map((text, i) => ({
+  selector: `p#etat-${i}`,
+  text,
+  at: 40,
+}));
+
 /** The field of the form, given a value on the way: a click elsewhere says nothing of it (#256). */
 const TYPED: ContextObservation = {
   journey: "filtres",
@@ -85,6 +92,7 @@ const TYPED: ContextObservation = {
   name: 'textbox "Courriel"',
   before: { url: "https://example.test/ventes", title: "Ventes", focus: 'textbox "Courriel"' },
   after: { url: "https://example.test/ventes", title: "Ventes", focus: 'textbox "Courriel"' },
+  messages: SAID,
 };
 
 const capture = (id: string, over: Partial<Snapshot> = {}): void => {

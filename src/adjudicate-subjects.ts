@@ -65,6 +65,7 @@ import { type ButtonFunction, buttonFunction, isButton, isFormButton } from "./b
 import { changedSomething, imposedChange, isAnotherPage, reactiveFields } from "./context-change.js";
 import { consentContainerOf, consentNote } from "./consent.js";
 import { FLASH_MIN_FPS } from "./media.js";
+import { describeMessage } from "./status-messages.js";
 import { SR_FIELD_ROLES, SR_LIVE_ROLES, SR_SCRIPTED_STATES, SR_WIDGET_ROLES } from "./screen-reader.js";
 import type { BoxEntry, ContextObservation, DialogObservation, MediaItem, SrEntry } from "./types.js";
 
@@ -206,10 +207,11 @@ function h(doc: Doc, el: El, note: string, cls?: string, markupExtra?: string[])
   // « Youtube est désactivé » `p.fr-h6` reaches the 9.1 adjudicator saying what it is.
   const consent = consentContainerOf(el);
   const state = stateNote(doc, el);
-  const tagged = `${consent ? `${consentNote(consent.kind, consent.vendor)} ` : ""}${note}${state ? ` [${state}]` : ""}`;
+  const given = isCapture(doc) ? doc.signals?.consent : undefined;
+  const tagged = `${consent ? `${consentNote(consent.kind, consent.vendor, given)} ` : ""}${note}${state ? ` [${state}]` : ""}`;
   return {
     ev: { file: doc.file, line: el.line, selector: selectorFor(el), snippet: elSnippet(doc, el, 160), note: tagged },
-    cls: stable(`${cls ?? `${el.tag}|${note}`}${consent ? `|consent-none:${consent.kind}` : ""}${state ? `|${state}` : ""}`),
+    cls: stable(`${cls ?? `${el.tag}|${note}`}${consent ? `|consent-${given ?? "none"}:${consent.kind}` : ""}${state ? `|${state}` : ""}`),
     at: el.start,
     markup: markupOf(el, markupExtra),
   };
@@ -1074,6 +1076,21 @@ function replayedContexts(docs: Doc[]): Harvested[] {
     const el = doc.elements.find((e) => isNamed(e, last.selector));
     return [el ? h(doc, el, note, cls) : hAt(doc, 1, last.selector, note, cls)];
   });
+}
+
+/** What each action of a journey made the page say (#257), one line per message: the text, the region
+ *  that holds it, the test it looks like. */
+function replayedMessages(docs: Doc[]): Harvested[] {
+  return docs.flatMap((d) =>
+    (d.signals?.probes?.contexts ?? []).flatMap((o) =>
+      (o.messages ?? []).map((m) => {
+        const note = `page="${pageOfDoc(d.file) ?? ""}" journey "${o.journey}", ${o.step}. "${o.by}" → ${describeMessage(m)}${m.focused ? "" : `; focus on ${o.after.focus}`}`;
+        const cls = `message|${o.journey}|${o.name}|${describeMessage(m)}`;
+        const el = m.gone ? undefined : d.elements.find((e) => isNamed(e, m.selector));
+        return el ? h(d, el, note, cls) : hAt(d, 1, m.selector, note, cls);
+      }),
+    ),
+  );
 }
 
 /** Where an action left the user. */
@@ -2421,6 +2438,8 @@ export const SUBJECTS: Record<string, Subject> = {
         ),
       ];
     }),
+
+  statusMessages: replayedMessages,
 
   // Explicit tab order, dialogs, and the SPA signals that decide focus restitution.
   focusOrder: (docs) => {
@@ -3881,7 +3900,7 @@ const BEHAVIOUR_SUBJECTS: Record<string, Subject> = {
         behaviourAnchor(
           d,
           r,
-          `live region <${r.tag}>${r.role ? ` role="${r.role}"` : ""}${r.live !== undefined ? ` aria-live="${r.live}"` : ""}${r.atomic !== undefined ? ` aria-atomic="${r.atomic}"` : ""} — its content ${r.changed ? "CHANGED during the capture" : "did not change during the capture"}`,
+          `live region <${r.tag}>${r.role ? ` role="${r.role}"` : ""}${r.live !== undefined ? ` aria-live="${r.live}"` : ""}${r.atomic !== undefined ? ` aria-atomic="${r.atomic}"` : ""} — its content ${r.changed ? "CHANGED during the capture" : "did not change during the capture: an unused region proves nothing"}`,
           `blive|${r.tag}|${r.selector}|${r.changed}`,
         ),
       ),
@@ -4165,7 +4184,7 @@ export const SC_SUBJECTS: Record<string, string[]> = {
   "3.3.7": ["controls"],
   "3.3.8": ["controls"],
   "4.1.2": ["aria", "behaviour:clickable", "behaviour:aria"],
-  "4.1.3": ["liveRegions", "behaviour:live"],
+  "4.1.3": ["statusMessages", "liveRegions", "behaviour:live"],
 };
 
 /** Pack criteria whose subject is NARROWER than the union of their mapped success criteria.
@@ -4291,7 +4310,7 @@ export const PACK_SUBJECTS: Record<string, Record<string, string[]>> = {
     "7.2": ["scriptAlternatives"],
     "7.3": ["pointerHandlers", "pointerActions", "dialogs", "focusables", "behaviour:keyboard", "behaviour:clickable", "sr:widgets"],
     "7.4": ["contextChange"],
-    "7.5": ["liveRegions", "rendered:4.1.3", "behaviour:live", "sr:live"],
+    "7.5": ["statusMessages", "liveRegions", "rendered:4.1.3", "behaviour:live", "sr:live"],
     // Theme 10 — presentation. These ask what survives when CSS is off, what the stylesheet
     // reorders, and what is hidden on purpose.
     //

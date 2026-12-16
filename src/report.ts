@@ -28,6 +28,7 @@ import type {
   VerdictRefusal,
 } from "./types.js";
 import { isAnotherPage } from "./context-change.js";
+import { isSilent, regionName } from "./status-messages.js";
 import { isAdjudicated } from "./types.js";
 import { guidelineTitle, scTitle } from "./wcag.js";
 import { prdUnits, partitionUnits, type PrdUnit } from "./prd.js";
@@ -438,6 +439,10 @@ const L = {
         o.opened !== undefined ? `fenêtre ouverte (${o.opened})` : "",
         o.moved ? `focus déplacé sur ${o.after.focus}` : "",
         o.content && !page && !o.dialog ? `texte modifié sur place (${o.content})` : "",
+        ...(o.messages ?? []).map(
+          (m) =>
+            `message « ${m.text} » ${isSilent(m) ? "hors de toute région live" : `dans une région live (${regionName(m)})`}${m.focused ? ", focus déplacé dessus" : ""}`,
+        ),
       ].filter(Boolean);
       return what.length ? `${on} ${o.name} : ${what.join(", ")}${o.warning ? ` ; texte proche : « ${o.warning} »` : ""}` : "";
     },
@@ -771,6 +776,10 @@ const L = {
         o.opened !== undefined ? `window opened (${o.opened})` : "",
         o.moved ? `focus moved to ${o.after.focus}` : "",
         o.content && !page && !o.dialog ? `text changed in place (${o.content})` : "",
+        ...(o.messages ?? []).map(
+          (m) =>
+            `message "${m.text}" ${isSilent(m) ? "outside any live region" : `in a live region (${regionName(m)})`}${m.focused ? ", focus moved onto it" : ""}`,
+        ),
       ].filter(Boolean);
       return what.length ? `${on} ${o.name}: ${what.join(", ")}${o.warning ? `; text near it: "${o.warning}"` : ""}` : "";
     },

@@ -44,6 +44,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join } from "node:path";
 import { SCRIPTS_VERSION } from "./behaviour.js";
 import { formatCaptureComment } from "./capture.js";
+import { CONSENT_STATES, type ConsentState } from "./consent.js";
 import { parseHtml } from "./parse/html.js";
 import type { Doc } from "./parse/html.js";
 import { announce } from "./screen-reader.js";
@@ -112,10 +113,10 @@ export interface SnapshotMeta {
   loading?: string[];
   /** The consent state the page was captured in (#184). `"none"`: consent placeholders or a
    *  consent banner were on the page — the capture never accepted cookies, so third-party
-   *  content shows as its placeholder (src/consent.ts). `"accepted"`: reserved for a producer
-   *  that accepted consent before capturing. Absent = no consent manager seen (or a producer
+   *  content shows as its placeholder (src/consent.ts). Any other value comes from the journey
+   *  step that answered (`CONSENT_STATES`): consent is never accepted by default. Absent = no consent manager seen (or a producer
    *  that predates the field). */
-  consent?: "none" | "accepted";
+  consent?: ConsentState;
   /** The consent markers seen, as « kind vendor selector » (CONSENT_STATE). */
   consentMarkers?: string[];
   /** The open `<dialog>`s that are modal (`showModal()`), by document-order ordinal: what lies
@@ -348,7 +349,7 @@ export function validateSnapshotMeta(raw: unknown): SnapshotValidation {
   if (m.doctype !== undefined && typeof m.doctype !== "string") err("meta.doctype", "doctype must be a string");
   if (m.loading !== undefined && (!Array.isArray(m.loading) || m.loading.some((s) => typeof s !== "string")))
     err("meta.loading", "loading must be an array of strings");
-  if (m.consent !== undefined && m.consent !== "none" && m.consent !== "accepted") err("meta.consent", 'consent must be "none" or "accepted"');
+  if (m.consent !== undefined && !isConsent(m.consent)) err("meta.consent", `consent must be one of ${CONSENT_STATES.join(", ")}`);
   if (m.consentMarkers !== undefined && (!Array.isArray(m.consentMarkers) || m.consentMarkers.some((s) => typeof s !== "string")))
     err("meta.consentMarkers", "consentMarkers must be an array of strings");
   if (m.sources !== undefined && (!Array.isArray(m.sources) || m.sources.some((s) => typeof s !== "string")))
@@ -394,7 +395,7 @@ export function validateSnapshotMeta(raw: unknown): SnapshotValidation {
       // Kept only when it says something: an empty list is a page that was ready.
       ...(Array.isArray(m.loading) && m.loading.length ? { loading: m.loading as string[] } : {}),
       // Same whitelist lesson as `doctype`: a field the rebuild does not name dies here.
-      ...(m.consent === "none" || m.consent === "accepted" ? { consent: m.consent } : {}),
+      ...(isConsent(m.consent) ? { consent: m.consent } : {}),
       ...(Array.isArray(m.consentMarkers) && m.consentMarkers.length ? { consentMarkers: m.consentMarkers as string[] } : {}),
       // An empty list says something here: the open dialogs are not modal.
       ...(Array.isArray(m.modals) ? { modals: m.modals as number[] } : {}),
@@ -622,6 +623,7 @@ export function readScripts(dir: string): ScriptsDigest | undefined {
 // DROPPED — an entry out of a list, or the whole optional field — so a malformed digest
 // degrades to less evidence and never crashes brief generation downstream (the behaviour
 // subjects join on `events`/`kinds`/`values` and take `.length` on the timers arrays).
+const isConsent = (x: unknown): x is ConsentState => (CONSENT_STATES as readonly unknown[]).includes(x);
 const isStr = (x: unknown): x is string => typeof x === "string";
 const isNum = (x: unknown): x is number => typeof x === "number";
 const isBool = (x: unknown): x is boolean => typeof x === "boolean";
@@ -915,7 +917,7 @@ export function attachSignals(doc: Doc): void {
   const sr = readSr(dir);
   const media = readMedia(dir);
   const css = readJson<CssDigest>(join(dir, "css.json"));
-  const meta = readJson<{ doctype?: string; url?: unknown; loading?: unknown; modals?: unknown }>(join(dir, "meta.json"));
+  const meta = readJson<{ doctype?: string; url?: unknown; loading?: unknown; modals?: unknown; consent?: unknown }>(join(dir, "meta.json"));
   const loading = Array.isArray(meta?.loading) ? meta.loading.filter((m): m is string => typeof m === "string") : [];
   const probes = readJson<SnapshotProbes>(join(dir, "probes.json"));
   const axe = readJson<NonNullable<RenderSignals["axe"]>>(join(dir, "axe.json"));
@@ -936,6 +938,7 @@ export function attachSignals(doc: Doc): void {
     ...(meta?.doctype !== undefined ? { doctype: meta.doctype } : {}),
     ...(typeof meta?.url === "string" ? { url: meta.url } : {}),
     ...(Array.isArray(meta?.modals) ? { modals: meta.modals as number[] } : {}),
+    ...(isConsent(meta?.consent) ? { consent: meta.consent } : {}),
     ...(probes ? { probes } : {}),
     ...(axe ? { axe } : {}),
     // Not aligned wholesale like the styles: its reader verifies each entry's tag against the

@@ -20,7 +20,7 @@ var CONSENT_MARKERS = [
 ];
 var GENERIC_PLACEHOLDER = /consent.*(?:placeholder|blocked|disabled|fallback)|(?:placeholder|blocked).*consent/i;
 var GENERIC_BANNER = /(?:cookie|consent).*(?:banner|popup|notice|modal|overlay|bar)$|^(?:cookie-?)?consent-?(?:banner|popup|notice|modal|overlay|bar)/i;
-var CONSENT_STATE = `(() => {
+var CONSENT_MATCH = `
   const MARKERS = ${JSON.stringify(CONSENT_MARKERS)};
   const GP = ${GENERIC_PLACEHOLDER.toString()};
   const GB = ${GENERIC_BANNER.toString()};
@@ -36,10 +36,12 @@ var CONSENT_STATE = `(() => {
     }
     return null;
   };
+  const classesOf = (e) => (typeof e.className === 'string' ? e.className.split(/\\s+/).filter(Boolean) : Array.from(e.classList || []));`;
+var CONSENT_STATE = `(() => {${CONSENT_MATCH}
   const out = [];
   const seen = new Set();
   for (const e of Array.from(document.querySelectorAll('[id],[class]'))) {
-    const classes = typeof e.className === 'string' ? e.className.split(/\\s+/).filter(Boolean) : Array.from(e.classList || []);
+    const classes = classesOf(e);
     const m = match(e.id || '', classes);
     if (!m) continue;
     // The outermost container only: the children of a banner are the banner.
