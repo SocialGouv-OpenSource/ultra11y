@@ -563,9 +563,10 @@ Options:
                      reason. --apply records it over the proposals, which stay. A contested
                      non-conformity goes back to « to assess », never to conforming. Only the
                      validation of the whole grid allows a rate; evidence that changes puts the
-                     decisions concerned, and only them, up for validation again. --apply refuses a
-                     session that announces itself as an agent, but it authenticates nobody.
-                     --criteria and --pages limit it
+                     decisions concerned, and only them, up for validation again. Run again, it keeps
+                     the answers whose question has not changed, and puts the others aside in
+                     REVIEW.previous.json. --apply refuses a session that announces itself as an
+                     agent, but it authenticates nobody. --criteria and --pages limit it
   --sampling <n>     verify --review: a quality review instead of a validation: every
                      non-conformity, then <n> cases drawn among the rest, interactive states and
                      sensitive cases included. It never allows a rate, whatever its size
@@ -1181,9 +1182,10 @@ Options :
                      l'enregistre par-dessus les propositions, qui restent. Une non-conformité
                      contestée redevient « à évaluer », jamais conforme. Seule la validation de
                      toute la grille ouvre droit à un taux ; une preuve qui change remet à valider
-                     les décisions concernées, et elles seules. --apply refuse une session qui
-                     s'annonce comme un agent, mais n'authentifie personne. --criteria et --pages
-                     la limitent
+                     les décisions concernées, et elles seules. Relancée, la commande garde les
+                     réponses dont la question n'a pas changé et met les autres de côté dans
+                     REVIEW.previous.json. --apply refuse une session qui s'annonce comme un agent,
+                     mais n'authentifie personne. --criteria et --pages la limitent
   --sampling <n>     verify --review : une revue de qualité au lieu d'une validation : toutes les
                      non-conformités, puis <n> cas tirés parmi le reste, états interactifs et cas
                      sensibles compris. Elle n'ouvre jamais droit à un taux, quelle que soit sa taille

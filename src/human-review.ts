@@ -34,15 +34,16 @@ import {
   readAdjudicationScope,
   readCitation,
   scopedPageFilter,
+  verdictOf,
 } from "./adjudicate.js";
 import { findingId } from "./baseline.js";
 import { agentSession } from "./agent-session.js";
 import { collectionIdentity } from "./collection.js";
 import { groundFinding } from "./grounding.js";
 import { SOURCES_PLACE, capturePage, reviewFindingId, reviewedPlaces } from "./human-overlay.js";
-import { evidenceFingerprint, portableFile } from "./ledger.js";
+import { evidenceFingerprint, portableFile, sameEvidence } from "./ledger.js";
 import { attributePages, derivePages, pageView, pagesOf, samplePages, shownStatus } from "./pages.js";
-import { type BuiltReading, type ReadingEntry, type ReadingPlace, buildSecondReading } from "./second-reading.js";
+import { type BuiltReading, type ReadingEntry, type ReadingPlace, buildSecondReading, readingFindingId } from "./second-reading.js";
 import { type FinalVerdict, type StandardId, finalVerdicts, loadPack } from "./standards/index.js";
 import { INITIAL_STATE } from "./collection.js";
 import { SOURCES_STATE, type TestCell, testRecord } from "./test-record.js";
@@ -70,6 +71,8 @@ export const HUMAN_REVIEW_INDEX = "REVIEW.md";
 /** The shape of a verdict, for the auditor who rules one themselves. */
 export const HUMAN_REVIEW_CONTRACT = "REVIEW.contract.md";
 export const HUMAN_REVIEW_BRIEFS = "review";
+/** The answers the last list could not take over, as their author left them. */
+export const HUMAN_REVIEW_PREVIOUS = "REVIEW.previous.json";
 
 // ---- whose words these are --------------------------------------------------------------------------
 
@@ -163,6 +166,8 @@ export interface BuiltHumanReview {
   built: BuiltReading;
   /** Places already reviewed, or whose status is validated, so not offered again. */
   standing: number;
+  /** The lists whose answers this audit has already recorded, by their manifest. */
+  recorded: ReadonlySet<string>;
 }
 
 /** The audit as it was proposed: everything but what humans decided of it. */
@@ -320,6 +325,7 @@ export function buildHumanReview(audit: AuditResult, opts: HumanReviewOptions): 
   return {
     built,
     standing,
+    recorded: new Set((audit.humanReview?.sessions ?? []).map((s) => s.manifest)),
     file: {
       tool: "ultra11y",
       kind: "human-review",
@@ -347,10 +353,16 @@ export interface WrittenHumanReview {
   contractPath: string;
   briefsDir: string;
   pending: number;
+  /** Where the answers that do not hold for this list were put aside, when there were any. */
+  previousPath?: string;
 }
 
 /** Write the list, its index and one brief per criterion. Answers already written on the very same
- *  proposals are kept: an interrupted review goes on where it stopped. */
+ *  proposals are kept: an interrupted review goes on where it stopped.
+ *
+ *  The same proposal, on the same evidence, AT PLACES THAT ARE STILL THE SAME CAPTURES, and in the same
+ *  kind of review: an answer given on a capture since replaced is about what nobody has read yet, and
+ *  one given for a sample never validates anything. What is not taken over is put aside, not lost. */
 export function writeHumanReview(
   review: BuiltHumanReview,
   outDir: string,
@@ -365,27 +377,38 @@ export function writeHumanReview(
   if (existsSync(todoPath)) {
     try {
       const old = JSON.parse(readFileSync(todoPath, "utf8")) as unknown;
-      if (isHumanReviewFile(old) && old.standard === review.file.standard) before = old;
+      if (isHumanReviewFile(old)) before = old;
     } catch {
       // Unreadable: it carries nothing.
     }
   }
-  const same = (a: HumanReviewEntry, b: HumanReviewEntry): boolean =>
-    JSON.stringify([a.places, a.proposal, a.evidence]) === JSON.stringify([b.places, b.proposal, b.evidence]);
+  const resumed = before?.standard === review.file.standard && before.mode === review.file.mode ? before : undefined;
+  /** What an answer is about: each place with the identity of its capture, the proposal, the evidence. */
+  const about = (file: HumanReviewFile) => {
+    const places = new Map((Array.isArray(file.places) ? file.places : []).map((p) => [p.id, p]));
+    return (e: HumanReviewEntry): string =>
+      JSON.stringify([(Array.isArray(e.places) ? e.places : []).map((id) => places.get(id) ?? id), e.proposal, e.evidence]);
+  };
+  const was = resumed && about(resumed);
+  const is = about(review.file);
   const written = new Map((before?.entries ?? []).filter(isDecidedEntry).map((e) => [e.id, e]));
+  let kept = 0;
   const entries = review.file.entries.map((e) => {
     const old = written.get(e.id);
-    if (!old || !same(old, e)) return e;
+    if (!old || !was || was(old) !== is(e)) return e;
+    kept++;
     const { decision, reason, contested, examined, complementaryEvidence, revision, pages } = old;
     return { ...e, decision, reason, contested, examined, complementaryEvidence, revision, pages };
   });
-  const file: HumanReviewFile = { ...review.file, ...(before?.auditor ? { auditor: before.auditor } : {}), entries };
+  const file: HumanReviewFile = { ...review.file, ...(resumed?.auditor ? { auditor: resumed.auditor } : {}), entries };
+  const previousPath = kept < written.size && !review.recorded.has(before!.manifest) ? join(outDir, HUMAN_REVIEW_PREVIOUS) : undefined;
+  if (previousPath) writeFileSync(previousPath, readFileSync(todoPath));
   writeFileSync(todoPath, `${JSON.stringify(file, null, 2)}\n`);
   writeFileSync(indexPath, render.index(file));
   writeFileSync(contractPath, render.contract);
   const items = new Map(review.built.items.map((it) => [it.criteriaId, it]));
   for (const e of entries) writeFileSync(join(briefsDir, `${e.criterion}.md`), render.brief(e, items.get(e.criterion)!));
-  return { todoPath, indexPath, contractPath, briefsDir, pending: entries.filter((e) => !isDecidedEntry(e)).length };
+  return { todoPath, indexPath, contractPath, briefsDir, pending: entries.filter((e) => !isDecidedEntry(e)).length, ...(previousPath ? { previousPath } : {}) };
 }
 
 // ---- what the auditor answered ---------------------------------------------------------------------
@@ -425,8 +448,8 @@ interface ReadContext {
   citable: (file: string) => boolean;
   words: ReadonlyMap<string, ReadonlySet<string>>;
   unsupported: ReadonlySet<string>;
-  /** Does an entry answer for every place of the audit? */
-  whole: (e: HumanReviewEntry) => boolean;
+  /** The pages an entry answers for, and the sources when it answers for everything. */
+  answersFor: (e: HumanReviewEntry) => string[];
 }
 
 /** One entry's answer, or why it cannot be taken. Nothing of a faulty answer is applied. */
@@ -468,6 +491,10 @@ function readDecision(e: HumanReviewEntry, given: Record<string, unknown>, ctx: 
   if (revision && decision !== "revised") say("a `revision` comes with the decision `revised`");
   if (Object.keys(pages).length && !(decision === "confirmed" && status === "NC"))
     say("`pages` settles the pages a confirmed non-conformity leaves open; with `revised`, use `revision.pages`");
+  const elsewhere = [...Object.keys(pages), ...Object.keys(Object(revision?.pages) as object)].filter(
+    (id) => !ctx.answersFor(e).includes(id) && pagesOf(ctx.audit).some((p) => p.id === id),
+  );
+  if (elsewhere.length) say(`this review is not about ${elsewhere.join(", ")}: what stands there is left as it is`);
   if (contested.size && status !== "NC") say("only a non-conformity has findings to contest");
   const base = {
     criteriaId: e.criterion,
@@ -478,7 +505,25 @@ function readDecision(e: HumanReviewEntry, given: Record<string, unknown>, ctx: 
     decidedBy: "human",
     auditor: ctx.auditor,
   } as unknown as AdjudicationItem;
-  const standing = (): AgentFinding[] => [...findings].filter(([id, f]) => !isEngines(f) && !contested.has(id)).map(([, f]) => asAgentFinding(f, e.criterion));
+  // What stands, wherever it is: a review limited to some pages shows only theirs, and the verdict it
+  // gives takes the place of the whole criterion's.
+  const occurrences = new Map(row.occurrences.map((f) => [readingFindingId(f, ctx.cwd ?? "."), f]));
+  const standing = (): AgentFinding[] =>
+    [...occurrences].filter(([id, f]) => !isEngines(f) && !contested.has(id)).map(([, f]) => asAgentFinding(f, e.criterion));
+  const was = ctx.audit.packAdjudication?.standard === ctx.standard ? ctx.audit.packAdjudication.criteria.find((c) => c.id === e.criterion) : undefined;
+  /** The outcomes already recorded page by page, for the pages this answer does not speak of. */
+  const before = (pageIds?: (id: string) => boolean): Record<string, PageVerdict> =>
+    Object.fromEntries(
+      Object.entries(was?.pages ?? {})
+        .filter(([id]) => !pageIds || pageIds(id))
+        .map(([id, p]) => {
+          const { status: v, findings: fs, ...rest } = p;
+          return [id, { justification: "", ...rest, verdict: v, ...(fs ? { findings: fs.map((f) => asAgentFinding(f, e.criterion)) } : {}) } as PageVerdict];
+        }),
+    );
+  const limited = !pagesOf(ctx.audit).every((p) => ctx.answersFor(e).includes(p.id));
+  if (status === "NC" && was?.siteWide && (Object.keys(pages).length || (decision === "revised" && limited)))
+    say("this non-conformity is the whole site's: no page is settled apart from it, and a review of the criterion whole may revise it");
   let verdict: Status | undefined;
   let item: AdjudicationItem | undefined;
 
@@ -491,18 +536,11 @@ function readDecision(e: HumanReviewEntry, given: Record<string, unknown>, ctx: 
     if (Object.keys(pages).length) {
       // The status is confirmed as it stands, and the pages it says nothing of get their own.
       const kept = standing();
-      const was = ctx.audit.packAdjudication?.standard === ctx.standard ? ctx.audit.packAdjudication.criteria.find((c) => c.id === e.criterion) : undefined;
-      const before = Object.fromEntries(
-        Object.entries(was?.pages ?? {}).map(([id, p]) => {
-          const { status: v, findings: fs, ...rest } = p;
-          return [id, { justification: "", ...rest, verdict: v, ...(fs ? { findings: fs.map((f) => asAgentFinding(f, e.criterion)) } : {}) } as PageVerdict];
-        }),
-      );
       item = {
         ...base,
         ...(kept.length ? { verdict: "NC" } : { verdict: "manual", reason: "undecidable" }),
         findings: kept,
-        pages: { ...before, ...pages },
+        pages: { ...before(), ...pages },
         ...(beyond ? { complementaryEvidence: beyond } : {}),
       } as AdjudicationItem;
     }
@@ -516,7 +554,7 @@ function readDecision(e: HumanReviewEntry, given: Record<string, unknown>, ctx: 
     if (!to || to === "manual") say("`revised` carries `revision.verdict`: C, NC or NA");
     else {
       verdict = to;
-      const { decidedBy: _by, auditor: _who, ...own } = revision as Partial<AdjudicationItem>;
+      const own = verdictOf(revision);
       const words = text(own.justification) || reason;
       if (ctx.words.get(e.criterion)?.has(plain(words))) say("the justification is a model's, word for word: give your own");
       const added = Array.isArray(own.findings) ? own.findings : [];
@@ -524,17 +562,17 @@ function readDecision(e: HumanReviewEntry, given: Record<string, unknown>, ctx: 
         const kept = standing();
         if (!added.length && !kept.length && !own.siteWide)
           say("a non-conformity names at least one finding; to agree with the engine's, the decision is `confirmed`");
+        const untouched = before((id) => !ctx.answersFor(e).includes(id));
         item = {
           ...base,
           ...own,
           verdict: to,
           justification: words,
           findings: [...kept, ...added],
-          decidedBy: "human",
-          auditor: ctx.auditor,
+          ...(Object.keys(untouched).length ? { pages: { ...untouched, ...own.pages } } : {}),
         } as AdjudicationItem;
       } else {
-        if (!ctx.whole(e)) say(`a ${to} answers for every page of the audit, and this review is limited to some: review the criterion whole`);
+        if (limited) say(`a ${to} answers for every page of the audit, and this review is limited to some: review the criterion whole`);
         for (const id of findings.keys()) if (!contested.has(id)) contested.set(id, reason);
         item = {
           ...base,
@@ -544,8 +582,6 @@ function readDecision(e: HumanReviewEntry, given: Record<string, unknown>, ctx: 
           findings: [],
           // What was examined is what is cited, unless the verdict cites for itself.
           ...(Array.isArray(own.citations) && own.citations.length ? {} : { citations: (given.examined as Evidence[] | undefined) ?? [] }),
-          decidedBy: "human",
-          auditor: ctx.auditor,
           ...(beyond && !text(own.complementaryEvidence) ? { complementaryEvidence: beyond } : {}),
         } as AdjudicationItem;
       }
@@ -568,21 +604,22 @@ function readDecision(e: HumanReviewEntry, given: Record<string, unknown>, ctx: 
 
 // ---- what a record rests on ---------------------------------------------------------------------------
 
-/** A fingerprint of what each criterion's harvest holds, place by place. */
-function harvestByPlace(audit: AuditResult, standard: StandardId, ids: readonly string[], cwd?: string): Map<string, Map<string, string>> {
-  const out = new Map<string, Map<string, string>>();
+/** What each criterion's harvest holds, place by place. What was said of an anchor goes with it, and not
+ *  with the others of its class, which the harvest only names. */
+function harvestByPlace(audit: AuditResult, standard: StandardId, ids: readonly string[], cwd?: string): Map<string, Map<string, Evidence[]>> {
+  const out = new Map<string, Map<string, Evidence[]>>();
   for (const [id, evidence] of evidenceForCriteria(proposed(audit), ids, { standard, ...(cwd ? { cwd } : {}) })) {
     const by = new Map<string, Evidence[]>();
     for (const e of evidence)
       for (const file of new Set([e.file, ...(e.alsoAt ?? []).map((a) => a.slice(0, a.lastIndexOf(":")))])) {
         const place = capturePage(file) ?? SOURCES_PLACE;
-        by.set(place, [...(by.get(place) ?? []), { file, line: 0, selector: e.selector, snippet: e.snippet }]);
+        const note = file === e.file && e.note ? { note: e.note } : {};
+        by.set(place, [...(by.get(place) ?? []), { file, line: 0, selector: e.selector, snippet: e.snippet, ...note }]);
       }
-    out.set(id, new Map([...by].map(([place, list]) => [place, evidenceFingerprint(list, cwd ?? ".")])));
+    out.set(id, by);
   }
   return out;
 }
-const NOTHING = evidenceFingerprint([]);
 
 /** The places a decision answers for, each with the identity of what was there. */
 function placesOf(
@@ -590,13 +627,14 @@ function placesOf(
   criterion: string,
   pages: readonly string[],
   now: Underlying,
-  harvest: ReadonlyMap<string, ReadonlyMap<string, string>>,
+  harvest: ReadonlyMap<string, ReadonlyMap<string, Evidence[]>>,
+  cwd?: string,
 ): Record<string, HumanReviewPlace> {
   return Object.fromEntries(
     pages.map((page): [string, HumanReviewPlace] => {
       const evidence = page === SOURCES_PLACE ? undefined : collectionIdentity(audit, page);
       const statuses = page === SOURCES_PLACE ? [now.run.get(criterion)!.status] : (now.at.get(page)?.get(criterion) ?? []);
-      return [page, { ...(evidence ? { evidence } : { harvest: harvest.get(criterion)?.get(page) ?? NOTHING }), statuses }];
+      return [page, { ...(evidence ? { evidence } : { harvest: evidenceFingerprint(harvest.get(criterion)?.get(page) ?? [], cwd ?? ".") }), statuses }];
     }),
   );
 }
@@ -619,7 +657,7 @@ export function refreshHumanReview(audit: AuditResult, cwd?: string): void {
   const ids = [...new Set([...latest.values()].map((l) => l.criterion))];
   const harvest = harvestByPlace(audit, review.standard as StandardId, ids, cwd);
   const changed = [...latest.values()]
-    .filter((l) => (harvest.get(l.criterion)?.get(l.place) ?? NOTHING) !== l.harvest)
+    .filter((l) => !sameEvidence(l.harvest, harvest.get(l.criterion)?.get(l.place) ?? [], root))
     .map(({ criterion, place }) => ({ criterion, place }));
   const { changed: _before, ...rest } = review;
   audit.humanReview = { ...rest, ...(changed.length ? { changed } : {}) };
@@ -632,9 +670,11 @@ export function localDay(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-const sessionId = (manifest: string, date: string, auditor: Auditor, rank: number): string =>
+/** One application of one set of answers. The answers are part of it: the same person correcting the same
+ *  list on the same day has said something else, and the ledger keeps both (`mergeHumanReviews`). */
+const sessionId = (manifest: string, date: string, auditor: Auditor, rank: number, answers = ""): string =>
   `r-${createHash("sha256")
-    .update([manifest, date, auditor.name, auditor.organisation ?? "", rank].join("\0"))
+    .update([manifest, date, auditor.name, auditor.organisation ?? "", rank, answers].join("\0"))
     .digest("hex")
     .slice(0, 10)}`;
 
@@ -706,7 +746,7 @@ export function applyHumanReview(audit: AuditResult, file: HumanReviewFile, opts
     citable: citableFile(bare, cwd),
     words: modelWords(bare, standard),
     unsupported: new Set(unsupportedVerdicts(bare, standard, cwd).keys()),
-    whole: (e) => pagesOf(bare).every((p) => answersFor(e).includes(p.id)),
+    answersFor,
   };
 
   const given = new Map<string, Record<string, unknown>[]>();
@@ -752,7 +792,9 @@ export function applyHumanReview(audit: AuditResult, file: HumanReviewFile, opts
     const fold = applyAdjudication(bare, adj, { cwd, reopen: ids });
     const wrong = new Set([...fold.rejectedCriteria, ...fold.refusals.map((r) => r.criterion)]);
     if (wrong.size) {
-      for (const id of wrong) {
+      // Whatever the fold refused, an answer goes with it: the next pass always has fewer.
+      const refused = [...wrong].filter((id) => answers.get(id)?.item);
+      for (const id of refused.length ? refused : ids) {
         const why = fold.issues.filter((x) => x.startsWith(`criterion ${id}:`) || x.startsWith(`criterion ${id},`));
         issues.push({
           criterion: id,
@@ -777,7 +819,11 @@ export function applyHumanReview(audit: AuditResult, file: HumanReviewFile, opts
   const now = underlying(next, standard);
   const harvest = harvestByPlace(next, standard, [...answers.keys()], cwd);
   const date = opts.date ?? localDay();
-  const session = sessionId(file.manifest, date, auditor, audit.humanReview?.sessions.length ?? 0);
+  const answered = [...answers.keys()].map((criterion) => {
+    const { decision, reason, contested, examined, complementaryEvidence, revision, pages } = given.get(`${standard}:${criterion}`)![0]!;
+    return [criterion, decision, reason, contested, examined, complementaryEvidence, revision, pages];
+  });
+  const session = sessionId(file.manifest, date, auditor, audit.humanReview?.sessions.length ?? 0, JSON.stringify(answered));
   const offered = new Map(expected.entries.map((e) => [e.criterion, e]));
   const records = [...answers].map(([criterion, a]): HumanReviewRecord => {
     const e = offered.get(criterion)!;
@@ -793,7 +839,7 @@ export function applyHumanReview(audit: AuditResult, file: HumanReviewFile, opts
       ...(a.contested.length ? { contested: a.contested.map((c) => contestOf(c.finding, c.reason, cwd)) } : {}),
       status: row.status,
       seen: row.occurrences.map(reviewFindingId),
-      on: placesOf(next, criterion, answersFor(e), now, harvest),
+      on: placesOf(next, criterion, answersFor(e), now, harvest, cwd),
       ...(a.examined.length ? { examined: a.examined.map((c) => ({ ...c, file: portableFile(c.file, cwd ?? ".") })) } : {}),
       ...(a.complementaryEvidence ? { complementaryEvidence: a.complementaryEvidence } : {}),
     };
@@ -881,19 +927,22 @@ export function recordHumanVerdicts(
   }
   for (const { auditor, items: own } of byAuditor.values()) {
     const id = sessionId(manifest, date, auditor, after.humanReview?.sessions.length ?? 0);
+    // An abstention rules nothing. With the outcome of some pages it is their verdict, and the rest is
+    // as open as before (src/human-overlay.ts).
+    const abstains = (it: AdjudicationItem): boolean => normalizeVerdict(it.verdict) === "manual" && !Object.keys(it.pages ?? {}).length;
     const records = own.map((it): HumanReviewRecord => {
       const row = now.run.get(it.criteriaId)!;
       const proposal = was.get(it.criteriaId);
       return {
         session: id,
         criterion: it.criteriaId,
-        decision: "revised",
+        decision: abstains(it) ? "open" : "revised",
         reason: text(it.justification) || it.findings?.[0]?.message || "",
         proposal: proposal ? proposalOf(proposal) : { status: "manual", findings: [] },
         verdict: normalizeVerdict(it.verdict) ?? "manual",
         status: row.status,
         seen: row.occurrences.map(reviewFindingId),
-        on: placesOf(after, it.criteriaId, everywhere, now, harvest),
+        on: placesOf(after, it.criteriaId, everywhere, now, harvest, opts.cwd),
         ...(text(it.complementaryEvidence) ? { complementaryEvidence: text(it.complementaryEvidence) } : {}),
       };
     });
@@ -907,7 +956,13 @@ export function recordHumanVerdicts(
         auditor,
         standardVersion: loadPack(standard).baseVersion,
         manifest,
-        counts: { offered: own.length, confirmed: 0, contested: 0, revised: own.length, open: 0 },
+        counts: {
+          offered: own.length,
+          confirmed: 0,
+          contested: 0,
+          revised: own.filter((it) => !abstains(it)).length,
+          open: own.filter(abstains).length,
+        },
         notReviewed: [],
       },
       records,

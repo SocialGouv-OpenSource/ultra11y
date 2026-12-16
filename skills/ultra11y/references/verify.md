@@ -288,6 +288,11 @@ critère. Rien n’est prérempli. L’auditeur donne son nom (`auditor.name`), 
 | `revised` | le verdict de l’auditeur (`revision`), soumis au même garde-fou de preuves que les autres |
 | `open` | examiné, sans conclusion : une C ou une NA redevient « à évaluer », une NC tient |
 
+**Une NC du moteur que l’auditeur n’a pas confirmée n’est confirmée par personne.** Un arbitrage signé
+(`decidedBy: "human"`, voir plus haut) qui s’abstient ou rend une C sur un critère que le
+moteur a prouvé NC n’y change rien : la NC reste dans la grille sous le seul nom du moteur, et le critère
+n’est pas validé. Pour l’écarter, contestez le constat ici.
+
 **Une NC du moteur contestée ne devient jamais conforme.** Le constat quitte les non-conformités et
 reste au rapport, sous « constats écartés », avec l’auteur et le motif. S’il reste un autre constat, le
 critère reste NC ; sinon il redevient « à évaluer », et le taux est indisponible. Dire qu’un constat est
@@ -304,7 +309,14 @@ l’identité des captures et des sources sur lesquelles elle repose, page par p
 l’audit, ce qui a changé passe « à valider de nouveau », avec la cause (preuve, constat nouveau, statut,
 version du référentiel) ; le taux disparaît. Relancez `verify --review` : seuls les cas concernés sont
 redemandés, et une revue interrompue reprend de la même façon. `--ledger` garde les décisions et les
-rejoue sur un nouvel audit, sous la même règle.
+rejoue sur un nouvel audit, sous la même règle. Une réponse corrigée le même jour s’y ajoute, et c’est la
+dernière appliquée qui compte ; appliquer deux fois les mêmes réponses ne compte qu’une session.
+
+**Relancer `--review` ne reporte que ce qui répond encore à la même question.** Une réponse déjà écrite
+dans `REVIEW.todo.json` est reprise si la revue est de même nature (une réponse donnée pour un
+échantillon n’entre jamais dans une validation) et si ses pages, leurs captures, la proposition et les
+preuves n’ont pas bougé. Les autres sont mises de côté dans `REVIEW.previous.json`, pour être relues ; rien
+ne les applique.
 
 **L’échantillon se refait et s’élargit.** Le tirage ne dépend que de l’audit et de la graine (la date de
 l’audit par défaut). Il sert tour à tour les états interactifs, les cas sensibles (collecte en erreur ou
@@ -312,7 +324,8 @@ partielle, doute du juge) et le reste. En cas de désaccord, la commande propose
 plus grand, qui contient le premier.
 
 `--criteria` et `--pages` limitent les deux revues. Une revue limitée à des pages ne valide que
-celles-là.
+celles-là, et n’enlève rien aux autres : une NC qui y tient y reste, avec son auteur. Un verdict sur une
+page hors de la revue est refusé, comme celui qui réglerait page par page une NC de tout le site.
 
 **Ce que l’outil refuse, et ce qu’il ne peut pas savoir.** Il refuse une session qui s’annonce comme
 celle d’un agent (variables `CLAUDECODE`, `CODEX_SANDBOX`, `CURSOR_AGENT`, `GEMINI_CLI`, `OPENCODE`,

@@ -3712,6 +3712,12 @@ function cmdReview(p: ParsedArgs, standard: StandardId, lang: Lang, out: string)
       ? `${what} : ${w.pending} critère(s) à lire sur ${entries.length} proposé(s), ${review.standing} cas déjà décidé(s) → commencez par ${w.indexPath}, répondez dans ${w.todoPath}`
       : `${what}: ${w.pending} criterion(ia) to read out of ${entries.length} offered, ${review.standing} case(s) already decided → start with ${w.indexPath}, answer in ${w.todoPath}`,
   );
+  if (w.previousPath)
+    console.log(
+      fr
+        ? `⚠ Des réponses déjà écrites ne valent pas pour cette liste (autre type de revue, capture, proposition ou preuves changées) : elles ne sont pas reprises. L'ancien fichier est gardé → ${w.previousPath}`
+        : `⚠ Some answers already written do not hold for this list (another kind of review, or a capture, a proposal or evidence that changed): they are not taken over. The former file is kept → ${w.previousPath}`,
+    );
   console.log(aidNotice(lang));
   return 0;
 }
@@ -3728,8 +3734,8 @@ const humanRefusal = (code: string, detail: string, lang: Lang): string => {
       : "`auditor.name` is empty. The auditor gives their name: it is never guessed";
   if (code === "manifest")
     return fr
-      ? "la liste n'est plus celle de cet audit : l'audit, ses captures ou les sources ont changé depuis qu'elle a été écrite. Reprenez avec `verify --review --in <audit>` : les réponses sur des propositions inchangées sont reprises"
-      : "the list is no longer this audit's: the audit, its captures or the sources changed since it was written. Start again with `verify --review --in <audit>`: the answers on unchanged proposals are kept";
+      ? "la liste n'est plus celle de cet audit : l'audit, ses captures ou les sources ont changé depuis qu'elle a été écrite. Reprenez avec `verify --review --in <audit>` : les réponses dont les captures, la proposition et les preuves n'ont pas changé sont reprises"
+      : "the list is no longer this audit's: the audit, its captures or the sources changed since it was written. Start again with `verify --review --in <audit>`: the answers whose captures, proposal and evidence did not change are kept";
   return fr ? "aucune décision utilisable dans ce fichier" : "no usable decision in this file";
 };
 
@@ -3773,7 +3779,7 @@ function applyHumanReviewFile(p: ParsedArgs, file: HumanReviewFile, lang: Lang):
   writeFileSync(auditPath, JSON.stringify(auditDocumentFor(r.audit, file.standard, lang), null, 2) + "\n");
   if (ledgerFile) {
     const fresh = r.folded ? entriesFrom(r.folded.adj, r.folded.accepted, r.audit.date, cwd ?? ".") : [];
-    writeLedger(ledgerFile, withReviews(mergeLedger(ledger, file.standard, fresh), r.audit.humanReview));
+    writeLedger(ledgerFile, withReviews(mergeLedger(ledger, file.standard, fresh), r.audit.humanReview, audit.humanReview));
   }
   const { session } = r;
   const ok = r.issues.length === 0;
@@ -4501,7 +4507,7 @@ function applyAdjudicationFile(p: ParsedArgs, adj: AdjudicationFile, lang: Lang)
     // Paths written relative to the audited root, so the committed ledger names files a
     // reviewer can open and another checkout can replay.
     const fresh = entriesFrom(adj, accepted, r.audit.date, cwd ?? ".");
-    writeLedger(ledgerOut, withReviews(mergeLedger(readLedger(ledgerOut), adj.standard, fresh), r.audit.humanReview));
+    writeLedger(ledgerOut, withReviews(mergeLedger(readLedger(ledgerOut), adj.standard, fresh), r.audit.humanReview, audit.humanReview));
     if (!p.flags.json)
       console.log(
         lang === "fr"

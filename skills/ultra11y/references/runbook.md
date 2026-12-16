@@ -197,7 +197,14 @@ couverture complète.
   LUES SUR LE DISQUE. `scan --merge` reporte désormais les entrées des instantanés de page
   dans cette collecte, et les chemins des instantanés ne dépendent pas du checkout. Une
   classe de contenu réellement modifiée fait toujours expirer son critère ; ne réarbitrez que
-  le résidu nommé.
+  le résidu nommé. L’empreinte comprend aussi ce que la collecte dit autour de l’extrait : le
+  `h1` à côté du titre de page, la phrase autour d’un lien, l’ordre de tabulation. Les chiffres
+  de ce texte (dates, heures, compteurs, positions, tailles) n’y entrent pas : seuls, ils ne
+  périment rien.
+- **« Before the context of the evidence was recorded ».** L’entrée date d’avant cette
+  empreinte : rien ne dit si ce qui entoure l’extrait a changé. Un `C`, un `NA` ou une
+  abstention d’IA est à arbitrer de nouveau, une seule fois. Une `NC` et le verdict d’un
+  auditeur nommé gardent la règle sous laquelle ils ont été écrits.
 - **Le procès refuse un verdict du moteur.** Il est laissé intact et compté, exprès : un
   critère que le moteur décide est recalculé depuis la source à chaque exécution, et une
   règle qui produit un faux positif se corrige dans la règle.

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +13,7 @@ import {
   evidenceFingerprint,
   identityFile,
   isLedger,
+  type LedgerEntry,
   ledgerPath,
   mergeLedger,
   pruneLedger,
@@ -21,6 +23,7 @@ import {
   writeLedger,
 } from "../src/ledger.js";
 import { PAGES_DIR } from "../src/snapshot.js";
+import type { AuditResult } from "../src/types.js";
 import { markupDecides } from "./clearing.js";
 import { wholeCapture, writeSnapshot } from "./complete-capture.js";
 
@@ -257,13 +260,14 @@ describe("replayLedger — parity with the adjudicated audit, without a model", 
   it("KEEPS a verdict when part of the code it whitened was DELETED — a conformity covers its parts", () => {
     // TWO links, so removing one leaves the criteria that read links with a strictly SMALLER
     // evidence set rather than an empty one. That is the case the relaxation is for: nothing
-    // added, nothing rewritten, less to look at than the adjudicator already cleared.
-    const TWO = PAGE_HTML.replace('<a href="/pricing">Read more</a>', '<a href="/pricing">Read more</a>\n<a href="/contact">Talk to sales</a>');
+    // added, nothing rewritten, less to look at than the adjudicator already cleared. Each in its own
+    // paragraph: the sentence around a link is what it was read with, and a shorter one is another.
+    const TWO = PAGE_HTML.replace('<a href="/pricing">Read more</a>', '<p><a href="/pricing">Read more</a></p>\n<p><a href="/contact">Talk to sales</a></p>');
     const f = page("shrunk.html", TWO);
     const { ledger } = recordLedger(f);
     expect(replayLedger(auditOf(f), ledger, { cwd: process.cwd() }).stale, "nothing changed yet").toEqual([]);
 
-    writeFileSync(f, TWO.replace('\n<a href="/contact">Talk to sales</a>', ""));
+    writeFileSync(f, TWO.replace('\n<p><a href="/contact">Talk to sales</a></p>', ""));
     const after = auditOf(f);
     const rp = replayLedger(after, ledger, { cwd: process.cwd() });
 
@@ -594,7 +598,7 @@ describe("entriesFrom writes portable capture paths", () => {
 // sides, and a ledger recorded before it — fingerprinted over the as-harvested spelling — still
 // holds.
 describe("root-aware file identity", () => {
-  const TWO = PAGE_HTML.replace('<a href="/pricing">Read more</a>', '<a href="/pricing">Read more</a>\n<a href="/contact">Talk to sales</a>');
+  const TWO = PAGE_HTML.replace('<a href="/pricing">Read more</a>', '<p><a href="/pricing">Read more</a></p>\n<p><a href="/contact">Talk to sales</a></p>');
   /** A repository root holding one ordinary source file, harvested by its ABSOLUTE path. */
   const repo = (html = PAGE_HTML) => {
     const root = mkdtempSync(join(tmpdir(), "u11y-ledger-root-"));
@@ -640,7 +644,7 @@ describe("root-aware file identity", () => {
     const entry = {
       criteriaId: "x",
       verdict: "C" as const,
-      evidenceFingerprint: "sha256:recorded-over-a-larger-set",
+      evidenceFingerprint: "v2:sha256:recorded-over-a-larger-set",
       evidenceAnchors: evidenceAnchorsOf(today, root),
       evidenceFiles: ["src/a.html"],
       evidenceCount: today.length + 1,
@@ -653,7 +657,7 @@ describe("root-aware file identity", () => {
   it("KEEPS a relative-store verdict over an absolute harvest whose code shrank", () => {
     const { root, f } = repo(TWO);
     const ledger = record(root, f);
-    writeFileSync(f, TWO.replace('\n<a href="/contact">Talk to sales</a>', ""));
+    writeFileSync(f, TWO.replace('\n<p><a href="/contact">Talk to sales</a></p>', ""));
     const rp = replayLedger(auditOf(f), ledger, { cwd: root });
     expect(rp.stale).toEqual([]);
     expect(rp.fresh.length).toBeGreaterThan(0);
@@ -715,7 +719,7 @@ describe("root-aware file identity", () => {
     // The fingerprint fast path, in the legacy spelling…
     expect(replayLedger(auditOf(f), legacy, { cwd: root }).stale).toEqual([]);
     // …and the anchor set and file guard, once the code shrank.
-    writeFileSync(f, TWO.replace('\n<a href="/contact">Talk to sales</a>', ""));
+    writeFileSync(f, TWO.replace('\n<p><a href="/contact">Talk to sales</a></p>', ""));
     const rp = replayLedger(auditOf(f), legacy, { cwd: root });
     expect(rp.stale).toEqual([]);
     expect(rp.fresh.length).toBeGreaterThan(0);
@@ -723,3 +727,66 @@ describe("root-aware file identity", () => {
 });
 
 const CITE_SHIFT = 15;
+
+// WHAT THE ANNOTATION SAID IS PART OF WHAT WAS READ. An anchor alone does not say whether the title
+// suits the page, or whether the link is understood from its sentence: the harvester writes that in
+// the note, and the ledger used to leave it out.
+describe("evidence whose anchor did not move, under another context", () => {
+  const body = (h1: string, p = "Updated on 2026-01-05, 12 documents."): string =>
+    `<!doctype html>\n<html lang="en">\n<head>\n<title>Home</title>\n</head>\n<body>\n<main>\n<h1>${h1}</h1>\n<p>${p}</p>\n</main>\n</body>\n</html>\n`;
+  const titled = (audit: AuditResult) =>
+    buildAdjudicationWorklist(audit, { standard: "rgaa", cwd: dir })
+      .filter((i) => i.criteriaId === "8.6")
+      .map((i) => ({ ...i, verdict: "C" as const, justification: "The title names the page.", citations: [i.evidence[0]!] }));
+  const recorded = (f: string, over: Partial<LedgerEntry> = {}) => {
+    const audit = auditOf(f);
+    const adj = { ...file(titled(audit)), standard: "rgaa" } as AdjudicationFile;
+    const ledger = mergeLedger(undefined, "rgaa", entriesFrom(adj, new Set(["8.6"]), audit.date, dir));
+    return { ...ledger, entries: ledger.entries.map((e) => ({ ...e, ...over })) };
+  };
+  const replayed = (f: string, ledger: ReturnType<typeof recorded>) => replayLedger(auditOf(f), ledger, { cwd: dir, standard: "rgaa" });
+
+  it("reopens a page title ruled relevant when the page it names became another one", () => {
+    const f = page("title-context.html", body("Home"));
+    const ledger = recorded(f);
+    expect(replayed(f, ledger).fresh).toContain("8.6");
+    writeFileSync(f, body("Invoices"));
+    const rp = replayed(f, ledger);
+    expect(rp.stale).toContain("8.6");
+    expect(rp.residualReasons["8.6"]).toMatch(/NEW since the verdict was recorded/);
+  });
+
+  it("holds when only a date, a time or a counter moved", () => {
+    const f = page("title-figures.html", body("Home: 12 documents on 2026-01-05 at 10:00"));
+    const ledger = recorded(f);
+    writeFileSync(f, body("Home: 348 documents on 2026-03-17 at 09:41"));
+    expect(replayed(f, ledger).fresh).toContain("8.6");
+  });
+
+  it("puts a conformity recorded without its context back to review, and still reads the rest of an old ledger", () => {
+    const f = page("title-legacy.html", body("Home"));
+    const now = recorded(f);
+    const anchors = buildAdjudicationWorklist(auditOf(f), { standard: "rgaa", cwd: dir }).find((i) => i.criteriaId === "8.6")!.evidence;
+    // As the versions before wrote them: over the file, the selector and the snippet alone.
+    const keys = anchors.map((e) => `${e.file.slice(dir.length + 1)}|${e.selector}|${e.snippet.replace(/\s+/g, " ").trim()}`).sort();
+    const hash = (s: string) => createHash("sha256").update(s).digest("hex");
+    const old = {
+      evidenceFingerprint: `sha256:${hash(`${keys.length}\n${keys.join("\n")}`).slice(0, 32)}`,
+      evidenceAnchors: keys
+        .map((k) => hash(k).slice(0, 16))
+        .sort()
+        .join(","),
+    };
+    const legacy = (over: Partial<LedgerEntry> = {}) => ({ ...now, entries: now.entries.map((e) => ({ ...e, ...old, ...over })) });
+    const rp = replayed(f, legacy());
+    expect(rp.stale).toContain("8.6");
+    expect(rp.residualReasons["8.6"]).toMatch(/before the context of the evidence was recorded/);
+    // A failure is not undone by what was not recorded, and a named auditor read the page itself.
+    expect(replayed(f, legacy({ verdict: "NC" })).fresh).toContain("8.6");
+    const human = { decidedBy: "human" as const, auditor: { name: "Auditor One" } };
+    expect(replayed(f, legacy(human)).fresh).toContain("8.6");
+    // …by the rule it was written under, no wider: an anchor nobody read still reopens it.
+    writeFileSync(f, body("Home").replace("<title>Home", "<title>Welcome"));
+    expect(replayed(f, legacy(human)).stale).toContain("8.6");
+  });
+});
