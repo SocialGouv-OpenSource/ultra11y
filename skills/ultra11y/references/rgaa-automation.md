@@ -76,7 +76,7 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 10.8 | 0 / 0 / 1 | 0 / 1 / 0 | non | IA + signaux |
 | 10.9 | 0 / 0 / 4 | 0 / 0 / 0 | non | IA |
 | 10.10 | 0 / 0 / 4 | 0 / 0 / 0 | non | IA |
-| 10.11 | 0 / 0 / 2 | 0 / 2 / 0 | non | IA + signaux |
+| 10.11 | 0 / 0 / 2 | 0 / 3 / 0 | non | IA + signaux |
 | 10.12 | 1 / 0 / 0 | 3 / 2 / 0 | non | NC déterministe + résidu IA |
 | 10.13 | 0 / 0 / 3 | 0 / 1 / 0 | non | IA + signaux |
 | 10.14 | 0 / 0 / 2 | 0 / 0 / 0 | non | IA |
@@ -297,7 +297,7 @@ Les 106 lignes de critères ci-dessous sont la revue de l’aiguillage, critère
 | 10.10.2 | judgment | — | — |
 | 10.10.3 | judgment | — | — |
 | 10.10.4 | judgment | — | — |
-| 10.11.1 | judgment | — | `dyn-input-overflow-reflow`, `dyn-reflow` |
+| 10.11.1 | judgment | — | `dyn-input-overflow-reflow`, `dyn-reflow`, `dyn-reflow-lost` |
 | 10.11.2 | judgment | — | — |
 | 10.12.1 | static | `letter-spacing-important`, `line-height-important`, `word-spacing-important` | `dyn-input-overflow-spacing`, `dyn-text-spacing` |
 | 10.13.1 | judgment | — | `dyn-hover` |

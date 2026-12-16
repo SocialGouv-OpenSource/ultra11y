@@ -18,6 +18,7 @@ export default defineConfig({
       "tests/status-messages.e2e.test.ts",
       "tests/form-errors.e2e.test.ts",
       "tests/graphics.e2e.test.ts",
+      "tests/state-stress.e2e.test.ts",
     ],
     pool: "forks",
     maxWorkers: 1,

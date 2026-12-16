@@ -363,7 +363,7 @@ const RULE_TO_CRITERIA = {
   // Theme 10 — presentation (10.2 CSS-off content, 10.4 zoom, 10.7 focus, 10.11 reflow, 10.12 text-spacing)
   "css-generated-content-informative": ["10.2"],
   "meta-viewport-zoom-block": ["10.4"], "axe:meta-viewport": ["10.4"], "axe:meta-viewport-large": ["10.4"],
-  "dyn-reflow": ["10.11"], "dyn-reflow-zoom": ["10.4"], "dyn-focus-visible": ["10.7"], "dyn-text-spacing": ["10.12"], "dyn-hover": ["10.13"],
+  "dyn-reflow": ["10.11"], "dyn-reflow-lost": ["10.11"], "dyn-reflow-zoom": ["10.4"], "dyn-focus-visible": ["10.7"], "dyn-text-spacing": ["10.12"], "dyn-hover": ["10.13"],
   "letter-spacing-important": ["10.12"], "word-spacing-important": ["10.12"], "line-height-important": ["10.12"],
   // Stateful input-overflow probes — a filled input clipped under each stress, same RGAA
   // theme as the corresponding reflow/zoom/text-spacing residual probe above.
@@ -587,6 +587,7 @@ const CANDIDATE_RULE_TESTS = {
   "10.4|dyn-reflow-zoom": ["1"],
   "10.11|dyn-input-overflow-reflow": ["1"],
   "10.11|dyn-reflow": ["1"],
+  "10.11|dyn-reflow-lost": ["1"],
   "11.1|axe:form-field-multiple-labels": ["2"],
   "11.1|form-field-multiple-labels": ["2"],
   "11.1|label-for-dangling": ["2"],

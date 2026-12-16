@@ -24802,1637 +24802,6 @@ var SR_WIDGET_ROLES = /* @__PURE__ */ new Set([
 var SR_LIVE_ROLES = /* @__PURE__ */ new Set(["status", "alert", "log", "marquee", "timer", "progressbar"]);
 var SR_SCRIPTED_STATES = /^(?:expanded|collapsed|pressed|not pressed|checked|not checked|mixed|selected|haspopup=|current=|busy)/;
 
-// src/probes.ts
-var PROBES_VERSION = 2;
-var WALK_DEPENDENT_SCS = ["1.4.13", "2.1.2", "2.4.7", "2.4.11", "4.1.3"];
-function reflowClippedParams(clipped) {
-  if (!clipped || typeof clipped.textCount !== "number" || typeof clipped.controlCount !== "number") return {};
-  return {
-    clippedText: String(clipped.textCount),
-    clippedControls: String(clipped.controlCount),
-    // A capped walk is a lower bound, never a zero: the sentence says the measure is incomplete.
-    ...clipped.capped ? { clippedCapped: String(clipped.textNodesWalked ?? "") } : {}
-  };
-}
-var PRELUDE = `
-const __sel = (e) => {
-  if (!e || !e.tagName) return '\u2014';
-  const esc = (v) => (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(v) : String(v).replace(/[^a-zA-Z0-9_-]/g, '\\\\$&');
-  const unique = (s) => { try { return document.querySelectorAll(s).length === 1; } catch { return false; } };
-  const short = (n) => {
-    const t = n.tagName.toLowerCase();
-    if (n.id) return t + '#' + esc(n.id);
-    const c = typeof n.className === 'string' ? n.className.trim().split(/\\s+/)[0] : '';
-    return c ? t + '.' + esc(c) : t;
-  };
-  const first = short(e);
-  if (unique(first)) return first;
-  const parts = [];
-  for (let n = e; n && n.tagName; n = n.parentElement) {
-    let part = short(n);
-    if (n.id && unique(part)) { parts.unshift(part); return parts.join(' > '); }
-    const parent = n.parentElement;
-    if (parent) {
-      const same = Array.from(parent.children).filter((x) => x.tagName === n.tagName);
-      if (same.length > 1) part += ':nth-of-type(' + (same.indexOf(n) + 1) + ')';
-    }
-    parts.unshift(part);
-    const path = parts.join(' > ');
-    if (unique(path)) return path;
-  }
-  return parts.join(' > ') || first;
-};
-const __vis = (e) => {
-  const r = e.getBoundingClientRect();
-  if (r.width <= 4 || r.height <= 4) return false; // tiny / 1px sr-only boxes
-  const s = getComputedStyle(e);
-  if (s.display === 'none' || s.visibility === 'hidden' || parseFloat(s.opacity) === 0) return false;
-  // visually-hidden "screen-reader-only" pattern (clip rect / clip-path inset) \u2014 present in
-  // the a11y tree but not painted; must not be measured for clipping/target-size.
-  if (s.clip && s.clip !== 'auto' && s.clip !== 'rect(auto, auto, auto, auto)') return false;
-  if (s.clipPath && (s.clipPath.indexOf('inset(100%') >= 0 || s.clipPath.indexOf('inset(50%') >= 0)) return false;
-  return true;
-};
-const __html = (e) => (e.outerHTML || '').slice(0, 160);
-// The open dialog around an element that says it is modal, shadow roots crossed. Focus held in
-// there is the dialog doing its job.
-const __modal = (e) => {
-  for (let n = e; n; n = n.parentNode || n.host) {
-    if (n.nodeType !== 1) continue;
-    if (n.tagName === 'DIALOG' && n.open) { try { if (n.matches(':modal')) return n; } catch {} }
-    const r = n.getAttribute('role');
-    if ((r === 'dialog' || r === 'alertdialog') && n.getAttribute('aria-modal') === 'true') return n;
-  }
-  return null;
-};
-// What Tab can stop on inside an element. A group of radio buttons is one stop.
-const __stops = (root) => {
-  const stops = 'a[href],area[href],button,input:not([type=hidden]),select,textarea,summary,iframe,audio[controls],video[controls],[contenteditable=""],[contenteditable="true"],[tabindex]';
-  const groups = new Set();
-  return Array.from(root.querySelectorAll(stops)).filter((e) => {
-    if (e.disabled || e.closest('[inert]') || e.tabIndex < 0 || !__vis(e)) return false;
-    if (e.type !== 'radio' || !e.name) return true;
-    if (groups.has(e.name)) return false;
-    return !!groups.add(e.name);
-  });
-};
-`;
-var PROBE_DEFAULTS = {
-  reflowWidth: 320,
-  maxFocusables: 120,
-  maxHits: 20,
-  maxTriggers: 60,
-  actionTimeoutMs: 1e3,
-  budgetMs: 2e4
-};
-function probeDeadline(budgetMs, now = Date.now) {
-  const end = now() + budgetMs;
-  return { out: () => now() >= end, left: () => Math.max(0, end - now()) };
-}
-function actionTimeout(limits, deadline) {
-  const left = deadline ? deadline.left() : limits.actionTimeoutMs;
-  return Math.max(1, Math.min(limits.actionTimeoutMs, left || limits.actionTimeoutMs));
-}
-var DEV_TOOL_HOSTS = ["nextjs-portal", "vite-error-overlay", "astro-dev-toolbar", "nuxt-devtools-container", "nuxt-devtools"];
-var FRAMES = `
-const __frames = () => new Promise((res) => {
-  let done = false;
-  const end = () => { if (!done) { done = true; res(true); } };
-  setTimeout(end, 200);
-  try { requestAnimationFrame(() => requestAnimationFrame(end)); } catch { end(); }
-});
-`;
-var REFLOW_TEXT_CAP = 5e3;
-var REFLOW_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
-  await __frames();
-  const el = document.scrollingElement || document.documentElement;
-  const vw = el.clientWidth;
-  const horizontalScroll = el.scrollWidth > vw + 2;
-  if (!horizontalScroll) return { horizontalScroll };
-  const sx = window.scrollX || 0;
-  const contained = (e) => {
-    for (let n = e.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
-      if (getComputedStyle(n).overflowX !== 'visible') return true;
-    }
-    return false;
-  };
-  const boxes = new Set();
-  const outer = [];
-  const content = [];
-  for (const e of Array.from(document.querySelectorAll('body, body *'))) {
-    const r = e.getBoundingClientRect();
-    if (r.width <= 0 || r.height <= 0) continue;
-    const s = getComputedStyle(e);
-    if (s.position === 'fixed' || s.display === 'none' || s.visibility === 'hidden') continue;
-    const boxOver = r.right + sx - vw;
-    const contentOver = s.overflowX === 'visible' ? r.left + sx + e.scrollWidth - vw : 0;
-    if (boxOver <= 2 && contentOver <= 2) continue;
-    if (contained(e)) continue;
-    if (boxOver > 2) {
-      boxes.add(e);
-      let top = true;
-      for (let n = e.parentElement; n; n = n.parentElement) if (boxes.has(n)) { top = false; break; }
-      if (top) outer.push([e, 'd\xE9borde de ' + Math.round(boxOver) + 'px \xE0 droite (largeur ' + Math.round(r.width) + 'px)']);
-    } else {
-      content.push([e, 'son contenu (texte ou pseudo-\xE9l\xE9ment) d\xE9borde de ' + Math.round(contentOver) + 'px \xE0 droite de la bo\xEEte']);
-    }
-  }
-  // A box wider than the viewport is the cause; failing one, the DEEPEST element whose own
-  // content (a long word, a ::before/::after) spills out \u2014 its ancestors only carry the spill.
-  const deepest = content.filter(([e]) => !content.some(([o]) => o !== e && e.contains(o)) && !Array.from(boxes).some((b) => e.contains(b)));
-  const widening = outer.concat(deepest).slice(0, 5).map(([e, d]) => ({ selector: __sel(e), html: __html(e), detail: d }));
-  // A WIDE BOX IS NOT LOST CONTENT (#184). A footer logo sticking out by 8px makes the page
-  // scroll sideways, and was reported on a dozen pages as if text had gone missing. What 1.4.10
-  // is about is CONTENT the user has to scroll in two dimensions to reach: text and controls.
-  // So the same pass measures, per element, which TEXT lays out beyond the viewport (the text
-  // node's own line boxes, Range.getClientRects, not its container's box) and which controls or
-  // replaced elements (a link, a field, an image) do. A box whose own text fits reports neither.
-  const textOver = new Map();
-  const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
-  // BOUNDED, AND SAYS SO. A walk that stops at the cap has not looked at the rest of the page,
-  // so it must never read as \xAB no text beyond the viewport \xBB: capped travels with the counts.
-  let seenText = 0;
-  let capped = false;
-  for (let t = walker.nextNode(); t; t = walker.nextNode()) {
-    if (!t.nodeValue || !t.nodeValue.trim()) continue;
-    const p = t.parentElement;
-    if (!p) continue;
-    if (seenText >= ${REFLOW_TEXT_CAP}) { capped = true; break; }
-    seenText++;
-    const ps = getComputedStyle(p);
-    if (ps.visibility === 'hidden' || ps.display === 'none') continue;
-    const range = document.createRange();
-    range.selectNodeContents(t);
-    let over = 0;
-    for (const r of Array.from(range.getClientRects())) if (r.width > 0 && r.height > 0) over = Math.max(over, r.right + sx - vw);
-    if (over <= 2) continue;
-    if (contained(p)) continue;
-    let fixed = false;
-    for (let n = p; n && n !== document.documentElement; n = n.parentElement) if (getComputedStyle(n).position === 'fixed') { fixed = true; break; }
-    if (fixed) continue;
-    const prev = textOver.get(p);
-    textOver.set(p, { over: Math.max(over, prev ? prev.over : 0), text: ((prev ? prev.text + ' ' : '') + t.nodeValue.trim()).slice(0, 80) });
-  }
-  const textHits = Array.from(textOver.entries()).sort((a, b) => b[1].over - a[1].over);
-  const CONTROL = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[tabindex]:not([tabindex="-1"]),img,svg,video,iframe,canvas,object,embed';
-  const controlHits = [];
-  for (const e of Array.from(document.querySelectorAll(CONTROL))) {
-    const r = e.getBoundingClientRect();
-    if (r.width <= 0 || r.height <= 0) continue;
-    const over = r.right + sx - vw;
-    if (over <= 2) continue;
-    const s = getComputedStyle(e);
-    if (s.visibility === 'hidden' || s.display === 'none' || s.position === 'fixed') continue;
-    if (contained(e)) continue;
-    // The svg inside a link is the link: name the outermost control only.
-    if (controlHits.some(([o]) => o.contains(e))) continue;
-    for (let i = controlHits.length - 1; i >= 0; i--) if (e.contains(controlHits[i][0])) controlHits.splice(i, 1);
-    controlHits.push([e, over, r.width, /^(img|svg|video|iframe|canvas|object|embed)$/i.test(e.tagName) ? 'replaced' : 'control']);
-  }
-  controlHits.sort((a, b) => b[1] - a[1]);
-  const clipped = {
-    text: textHits.slice(0, 5).map(([e, v]) => ({ selector: __sel(e), html: __html(e), detail: 'texte \xAB ' + v.text + ' \xBB pos\xE9 ' + Math.round(v.over) + 'px au-del\xE0 du bord droit du viewport' })),
-    textCount: textHits.length,
-    controls: controlHits.slice(0, 5).map(([e, over, w, kind]) => ({ selector: __sel(e), html: __html(e), detail: (kind === 'replaced' ? '\xE9l\xE9ment remplac\xE9' : 'contr\xF4le') + ' pos\xE9 ' + Math.round(over) + 'px au-del\xE0 du bord droit du viewport (largeur ' + Math.round(w) + 'px)' })),
-    controlCount: controlHits.length,
-    ...(capped ? { capped: true, textNodesWalked: seenText } : {}),
-  };
-  return { horizontalScroll, widening, clipped };
-})()`;
-var STRESS_LIB = `${FRAMES}
-const __pause = (ms) => new Promise((res) => setTimeout(res, ms));
-const __CONTROLS = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=switch],[tabindex]:not([tabindex="-1"])';
-// How far the element's CONTENT \u2014 its text and its child boxes, as laid out \u2014 reaches past the
-// padding box its overflow clips at. Not \`scrollWidth\`: that counts a child's margin too, and
-// the spacing override gives every paragraph a 2em bottom margin, so a panel sized to its text
-// would read as \xAB clipped \xBB by a margin nobody can see. And not one Range over the whole
-// subtree either: an sr-only label is a 1px clipped box whose text is still laid out at full
-// width, and counting that text would call every icon-only button \xAB clipped \xBB. A descendant
-// that is not painted is skipped with everything inside it; one that clips its own overflow
-// counts by its own box, its content being its own measurement; a panel's padding is not
-// content, so a design system's tab container trimming its panel's bottom padding is not a loss.
-const __REPLACED = ['img', 'svg', 'video', 'canvas', 'iframe', 'object', 'embed', 'input', 'select', 'textarea', 'button', 'meter', 'progress', 'audio'];
-const __extent = (e) => {
-  let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
-  const add = (q) => { if (!q || (!q.width && !q.height)) return; l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom); };
-  const range = document.createRange();
-  const walk = (n, depth) => {
-    for (const c of Array.from(n.childNodes)) {
-      if (c.nodeType === 3) {
-        if (!c.textContent || !c.textContent.trim()) continue;
-        range.selectNodeContents(c);
-        add(range.getBoundingClientRect());
-      } else if (c.nodeType === 1) {
-        const cs = getComputedStyle(c);
-        if (cs.display === 'contents') { if (depth < 40) walk(c, depth + 1); continue; }
-        if (!__vis(c)) continue;
-        // CONTENT, not decoration: a replaced element or a form control counts by its box, a
-        // box that clips counts by its box; any other element only through what it holds \u2014 its
-        // padding, its background and its margins are nothing a reader can lose.
-        if (__REPLACED.indexOf(c.localName) >= 0 || cs.overflowX !== 'visible' || cs.overflowY !== 'visible') add(c.getBoundingClientRect());
-        else if (depth < 40) walk(c, depth + 1);
-      }
-    }
-  };
-  walk(e, 0);
-  return l === Infinity ? null : { left: l, top: t, right: r, bottom: b, width: r - l, height: b - t };
-};
-const __excess = (e) => {
-  const r = e.getBoundingClientRect();
-  const left = r.left + e.clientLeft, top = r.top + e.clientTop;
-  const right = left + e.clientWidth, bottom = top + e.clientHeight;
-  const t = __extent(e);
-  if (!t) return { x: 0, y: 0, sw: 1, sh: 1 };
-  return {
-    x: Math.max(0, t.right - right) + Math.max(0, left - t.left),
-    y: Math.max(0, t.bottom - bottom) + Math.max(0, top - t.top),
-    sw: Math.max(1, t.width),
-    sh: Math.max(1, t.height),
-  };
-};
-const __clipsX = (s) => s.overflowX === 'hidden' || s.overflowX === 'clip' || s.overflow === 'hidden' || s.textOverflow === 'ellipsis';
-const __clipsY = (s) => s.overflowY === 'hidden' || s.overflowY === 'clip' || s.overflow === 'hidden';
-const __clipBase = (sel) => {
-  const m = new Map();
-  for (const e of Array.from(document.querySelectorAll(sel))) {
-    if (!__vis(e)) continue;
-    if ((e.textContent || '').trim().length < 8) continue;
-    // Only a box that CLIPS can lose content by clipping, and the stress changes spacing and
-    // size, never a box's overflow \u2014 so the rest of the page is not measured at all.
-    const s = getComputedStyle(e);
-    if (!__clipsX(s) && !__clipsY(s)) continue;
-    m.set(e, { ...__excess(e), slack: (parseFloat(s.fontSize) || 16) / 2 });
-  }
-  return m;
-};
-const __clipLost = (e, b, tol) => {
-  if (!e.isConnected || !__vis(e)) return false;
-  const s = getComputedStyle(e);
-  const now = __excess(e);
-  // Whole at baseline: any cut the stress makes is a loss. Cut by up to half a glyph (a fixed
-  // box shaving its descenders): the stress must cut MORE, in pixels and as a share of the
-  // content \u2014 a box sized in rem that hides a sliver at 100 % hides the same share at 200 %.
-  // Cut by more than that: hidden by design, never reported.
-  const lost = (clips, b0, s0, n0, s1) => {
-    if (!clips || n0 <= tol) return false;
-    if (b0 <= tol) return true;
-    if (b0 > Math.max(tol, b.slack)) return false;
-    return n0 - b0 > tol && n0 / s1 - b0 / s0 > 0.05;
-  };
-  return lost(__clipsX(s), b.x, b.sw, now.x, now.sw) || lost(__clipsY(s), b.y, b.sh, now.y, now.sh);
-};
-const __up = (n) => n.parentElement || (n.getRootNode && n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
-const __within = (n, e) => { for (; n; n = __up(n)) if (n === e) return true; return false; };
-const __fixedish = (n) => {
-  for (; n && n !== document.documentElement; n = __up(n)) {
-    if (${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf((n.localName || '').toLowerCase()) >= 0) return true;
-    const p = getComputedStyle(n).position;
-    if (p === 'fixed' || p === 'sticky') return true;
-  }
-  return false;
-};
-const __topAt = (e) => {
-  let r = e.getBoundingClientRect();
-  if (r.width < 1 || r.height < 1) return undefined;
-  const inView = (r) => {
-    const x = r.left + r.width / 2, y = r.top + r.height / 2;
-    return x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight;
-  };
-  if (!inView(r)) {
-    window.scrollTo({ left: Math.max(0, window.scrollX + r.left + r.width / 2 - window.innerWidth / 2), top: Math.max(0, window.scrollY + r.top + r.height / 2 - window.innerHeight / 2), behavior: 'instant' });
-    r = e.getBoundingClientRect();
-    if (!inView(r)) return undefined;
-  }
-  const x = r.left + r.width / 2, y = r.top + r.height / 2;
-  let t = document.elementFromPoint(x, y);
-  // Into open shadow roots: the host is not what sits on top, its rendered content is \u2014 and a
-  // dev-tools overlay's fixed layer lives in there.
-  for (let i = 0; t && t.shadowRoot && i < 8; i++) {
-    const d = t.shadowRoot.elementFromPoint(x, y);
-    if (!d || d === t) break;
-    t = d;
-  }
-  if (!t) return undefined;
-  if (__within(t, e)) return null;
-  if (t.tagName === 'LABEL' && t.control === e) return null;
-  if (__within(e, t)) return undefined;
-  return t;
-};
-const __hitBase = () => {
-  const m = new Set();
-  for (const e of Array.from(document.querySelectorAll(__CONTROLS))) {
-    if (!__vis(e)) continue;
-    if (__topAt(e) === null) m.add(e);
-  }
-  return m;
-};
-const __covered = (e) => {
-  if (!e.isConnected || !__vis(e)) return null;
-  const t = __topAt(e);
-  if (!t || __fixedish(t)) return null;
-  return t;
-};
-const __compare = async (base, tol, clipDetail, coverDetail, max) => {
-  const look = () => {
-    const clip = [];
-    for (const [e, b] of base.clip) if (__clipLost(e, b, tol)) clip.push(e);
-    const cover = [];
-    for (const e of base.hit) { const t = __covered(e); if (t) cover.push([e, t]); }
-    return { clip, cover };
-  };
-  await __frames();
-  let first = look();
-  if (first.clip.length || first.cover.length) {
-    await __pause(150);
-    await __frames();
-    const again = look();
-    const stillClip = new Set(again.clip);
-    const stillCover = new Map(again.cover);
-    first = { clip: first.clip.filter((e) => stillClip.has(e)), cover: first.cover.filter(([e]) => stillCover.has(e)).map(([e]) => [e, stillCover.get(e)]) };
-  }
-  const hits = [];
-  for (const e of first.clip) {
-    if (hits.length >= max) break;
-    hits.push({ selector: __sel(e), html: __html(e), detail: clipDetail });
-  }
-  for (const [e, t] of first.cover) {
-    if (hits.length >= max) break;
-    hits.push({ selector: __sel(e), html: __html(e), detail: coverDetail.replace('{by}', __sel(t)) });
-  }
-  return hits;
-};
-`;
-var REFLOW_ZOOM_PROBE = `(async () => { ${PRELUDE} ${STRESS_LIB}
-  const root = document.documentElement;
-  const prev = root.style.fontSize;
-  const sx = window.scrollX, sy = window.scrollY;
-  const base = { clip: __clipBase('p,li,h1,h2,h3,h4,h5,h6,td,th,button,a,label,span,div'), hit: __hitBase() };
-  window.scrollTo({ left: sx, top: sy, behavior: 'instant' });
-  root.style.fontSize = '200%';
-  try {
-    return await __compare(base, 6,
-      'Texte tronqu\xE9/masqu\xE9 \xE0 200 % alors qu\\'il \xE9tait enti\xE8rement visible au rendu normal \u2014 perte de contenu au zoom.',
-      'Contr\xF4le recouvert par {by} \xE0 200 % alors qu\\'il ne l\\'\xE9tait pas au rendu normal \u2014 chevauchement, le contr\xF4le n\\'est plus atteignable \xE0 cet endroit.',
-      12);
-  } finally {
-    root.style.fontSize = prev;
-    window.scrollTo({ left: sx, top: sy, behavior: 'instant' });
-  }
-})()`;
-var TEXT_SPACING_CSS = "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }";
-var TEXT_SPACING_BASELINE_STEP = `(() => { ${PRELUDE} ${STRESS_LIB}
-  const sx = window.scrollX, sy = window.scrollY;
-  window.__u11ySpacingBase = { clip: __clipBase('p,li,span,a,button,h1,h2,h3,h4,h5,h6,td,th,label,div'), hit: __hitBase() };
-  window.scrollTo({ left: sx, top: sy, behavior: 'instant' });
-  return true;
-})()`;
-var TEXT_SPACING_PROBE = `(async () => { ${PRELUDE} ${STRESS_LIB}
-  const base = window.__u11ySpacingBase;
-  delete window.__u11ySpacingBase;
-  if (!base) throw new Error('ultra11y: the text-spacing baseline was not recorded before the override, so nothing can be compared');
-  const sx = window.scrollX, sy = window.scrollY;
-  try {
-    // No criterion id in the text: every rendering already names the criterion this finding
-    // belongs to, and a hard-coded \xAB 1.4.12 \xBB is a WCAG number appearing inside a deliverable
-    // that may be keyed on another standard entirely.
-    return await __compare(base, 2,
-      'Texte tronqu\xE9/masqu\xE9 sous l\\'espacement de texte impos\xE9 alors qu\\'il \xE9tait enti\xE8rement visible au rendu normal \u2014 perte de contenu.',
-      'Contr\xF4le recouvert par {by} sous l\\'espacement de texte impos\xE9 alors qu\\'il ne l\\'\xE9tait pas au rendu normal \u2014 chevauchement, le contr\xF4le n\\'est plus atteignable \xE0 cet endroit.',
-      20);
-  } finally {
-    window.scrollTo({ left: sx, top: sy, behavior: 'instant' });
-  }
-})()`;
-function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFocusables) {
-  const rootExpr = scope ? `document.querySelectorAll(${JSON.stringify(scope)})` : `[document.documentElement]`;
-  return `(async () => { ${PRELUDE} ${FRAMES}
-  // FOCUSABLE MEANS FOCUSABLE, NOT "the six tags we thought of". This list decides which
-  // elements get tagged, and since the walk may now license a conformity, an element missing
-  // from it is not merely unmeasured -- it is silently cleared. A page whose only control is a
-  // <summary> tagged nothing at all, so the count was zero, so the ring was "vacuously whole",
-  // so 2.4.7 and 2.4.11 closed without a single Tab press.
-  //
-  // AND NOT iframe / audio[controls] / video[controls], which were here for one release and
-  // had to come back out. They are genuinely focusable, but their focus lives in another
-  // document: everything below reads the PARENT'S activeElement, which stays the host element
-  // press after press while the user tabs through the controls inside. The trap walk reads
-  // exactly that as a cage, so an ordinary page with a video player, a payment frame, a map or
-  // a support widget was reported as a bloquant 2.1.2 -- a blocker manufactured out of our own
-  // blindness, able to fail somebody else's gate. The measurement we cannot make is not a
-  // finding; Tab still crosses them, the walk still records that it crossed something it never
-  // measured, and the page is not cleared either.
-  // (No backticks in this comment: it lives inside a template literal.)
-  const sel = 'a[href],area[href],button:not([disabled]),input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[contenteditable]:not([contenteditable="false"]),[tabindex]:not([tabindex="-1"]),[role=button]:not([disabled])';
-  // A BOX THAT IS ANIMATING CANNOT BE COMPARED ACROSS TIME, so it contributes a constant.
-  //
-  // The snapshot is taken before Tab and re-read after it, and the properties compared include
-  // background-color and colour \u2014 so a pseudo-element pulsing on a keyframe animation differs
-  // between the two reads for a reason that has nothing to do with focus. That reads as \xAB the
-  // focus is visible \xBB on a control that has no indicator at all: a MISSED non-conformity,
-  // strictly worse than the false positive the pseudo-element read was added to remove.
-  //
-  // A transition is not affected and must not be excluded: it only moves on a state change,
-  // so its at-rest value is stable and a focus transition is exactly what we want to see.
-  //
-  // When every part of an element is animated, both sides collapse to the same constant and
-  // the probe reports \xAB no visible change \xBB \u2014 a finding rather than a silent pass. That is the
-  // safe direction: this tool would rather name something a human can dismiss than clear
-  // something nobody will look at again.
-  // THE INDICATOR MAY NOT BE ON THE ELEMENT. RGAA 10.7.1 accepts \xAB un style du focus d\xE9fini par
-  // l'auteur [qui] est visible \xBB, and authors put it on the wrapper (:focus-within outlining a
-  // card), on the next sibling (input:focus + .label \u2014 the visually-hidden checkbox pattern), or
-  // in a property the first version did not read (transform, text-shadow, a side border). Each
-  // was a decisive \xAB focus not visible \xBB on a visible indicator. So the parent, the grandparent
-  // and the next sibling are compared too, and the property list is wider.
-  // (No backticks in this comment: it lives inside a template literal.)
-  const __style = (e, pseudo) => { const s = getComputedStyle(e, pseudo); if (s.animationName && s.animationName !== 'none') return 'animated'; return [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.borderTopWidth, s.borderBottomWidth, s.borderLeftWidth, s.borderRightWidth, s.backgroundColor, s.backgroundImage, s.color, s.textDecorationLine, s.textShadow, s.transform, s.opacity, s.filter].join('|'); };
-  const __ctx = (e) => [e.parentElement, e.parentElement && e.parentElement.parentElement, e.nextElementSibling].map((x) => (x ? __style(x, null) : '-')).join('~');
-  const snap = (e) => [__style(e, null), __style(e, '::before'), __style(e, '::after')].join('#') + '@' + __ctx(e);
-  // Visually-hidden radio/checkbox \u2192 measure its visible label/proxy, not the input.
-  const proxyFor = (e) => {
-    const type = (e.getAttribute('type') || '').toLowerCase();
-    const custom = e.tagName === 'INPUT' && (type === 'radio' || type === 'checkbox') && !__vis(e);
-    if (!custom) return __vis(e) ? e : null;
-    let p = null;
-    if (e.id) { try { p = document.querySelector('label[for="' + (window.CSS && CSS.escape ? CSS.escape(e.id) : e.id) + '"]'); } catch (_) {} }
-    if (!p) p = e.closest('label');
-    if (!p) { const lb = (e.getAttribute('aria-labelledby') || '').split(/\\s+/)[0]; if (lb) p = document.getElementById(lb); }
-    return (p && __vis(p)) ? p : null;
-  };
-  // Fresh authoritative pass: drop any tags a previous (whole-document or dialog) pass left.
-  for (const el of Array.from(document.querySelectorAll('[data-u11y-f],[data-u11y-fp]'))) { el.removeAttribute('data-u11y-f'); el.removeAttribute('data-u11y-fp'); }
-  const roots = ${rootExpr};
-  const focusables = [];
-  let total = 0;
-  for (const root of Array.from(roots)) {
-    if (root.matches && root.matches(sel)) focusables.push(root);
-    for (const e of Array.from(root.querySelectorAll(sel))) focusables.push(e);
-  }
-  // THE REST STATE IS THE UNFOCUSED STATE, and an element focused at load is not at rest. An
-  // autofocus field (a login form's username, #184) was photographed with its ring already on,
-  // so the comparison after Tab saw no change and reported a decisive \xAB focus not visible \xBB on
-  // a ring that was plainly there. Blur whatever holds focus, let the page repaint (and finish
-  // any focus transition, whose mid-flight value is neither state), snapshot, then hand focus
-  // back so the walk starts where a keyboard user would.
-  // NOT INSIDE AN OPENED DIALOG: the scoped pass runs on a dialog this tool opened, and blurring
-  // its focused control is exactly what closes a menu or a popover listening on focusout. There
-  // the focused element is simply recorded as not at rest, and never accused.
-  // (No backticks in this comment: it lives inside a template literal.)
-  const held = document.activeElement;
-  const focusedHeld = !!(held && held !== document.body && held !== document.documentElement);
-  const blurred = ${scope ? "false" : "true"} && focusedHeld && typeof held.blur === 'function';
-  if (blurred) {
-    try { held.blur(); } catch (_) {}
-    await __frames();
-    try { for (const a of document.getAnimations ? document.getAnimations() : []) { if (typeof CSSTransition !== 'undefined' && a instanceof CSSTransition) a.finish(); } } catch (_) {}
-  }
-  // A page that pulls focus straight back (a focus handler, a trap) leaves nothing at rest to
-  // compare with: that element is recorded as such, and the check refuses to accuse it.
-  const stillHeld = focusedHeld && document.activeElement === held ? held : null;
-  window.__u11yF = {};
-  window.__u11yStops = null; // a walk measures its own state: a journey replays several in one page
-  let n = 0;
-  for (const e of focusables) {
-    const proxy = proxyFor(e);
-    if (!proxy) continue;
-    const key = 'k' + n;
-    total++;
-    if (n >= ${maxFocusables}) continue; // tagged the cap; keep COUNTING so the caller knows it was cut
-    e.setAttribute('data-u11y-f', key);
-    proxy.setAttribute('data-u11y-fp', key);
-    const focusedAtRest = !!stillHeld && (stillHeld === e || stillHeld === proxy || e.contains(stillHeld));
-    window.__u11yF[key] = { rest: snap(proxy), sel: __sel(proxy), html: __html(proxy), ...(focusedAtRest ? { focusedAtRest: true } : {}) };
-    n++;
-  }
-  if (blurred && document.activeElement !== held) { try { held.focus({ preventScroll: true }); } catch (_) {} }
-  return { n: n, total: total };
-})()`;
-}
-var FOCUS_CHECK_PROBE = `(() => {
-  const e = document.activeElement;
-  // FOCUS LEFT THE DOCUMENT \u2014 the normal end of a tab ring, and nothing to measure.
-  if (!e || e === document.body || e === document.documentElement) return null;
-  // A FRAMEWORK'S DEV-TOOLS OVERLAY is not the product (#127): Next's <nextjs-portal> holds a
-  // focusable button in its shadow root, and counting it as an untagged stop refused every page
-  // captured under a dev server. Not compared, not counted; the walk goes on.
-  if (${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf((e.localName || '').toLowerCase()) >= 0) return { devTools: true, key: '', changed: true, selector: '', html: '' };
-  const key = e.getAttribute && e.getAttribute('data-u11y-f');
-  // FOCUS IS ON SOMETHING THE SETUP NEVER TAGGED, which is a different fact entirely and used
-  // to be reported as the same one. A skip link revealed only on focus, a widget that moves
-  // focus into a node the selector does not match -- Tab crossed it, nothing measured it, and
-  // the walk went on to call itself whole. The caller needs to know the ring contained an
-  // element it cannot speak for. (No backticks here: this lives inside a template literal.)
-  if (!key || !window.__u11yF || !window.__u11yF[key]) return { untagged: true, key: '', changed: true, selector: '', html: '' };
-  const rec = window.__u11yF[key];
-  const proxy = document.querySelector('[data-u11y-fp="' + key + '"]') || e;
-  // THE SAME THREE BOXES pass 1 snapshotted, in the same order. A design system that paints
-  // its control in label::before -- DSFR, GOV.UK, USWDS, Bootstrap -- puts the focus ring
-  // there too, and reading only the element would report every one of them as unfocusable.
-  // (No backticks in this comment: it lives inside a template literal.)
-  // Same three boxes, same animation exclusion as pass 1 -- an animating box contributes a
-  // constant on both sides, so it can never fabricate a difference (nor hide a real one).
-  const sty = (el, pseudo) => { const s = getComputedStyle(el, pseudo); if (s.animationName && s.animationName !== 'none') return 'animated'; return [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.borderTopWidth, s.borderBottomWidth, s.borderLeftWidth, s.borderRightWidth, s.backgroundColor, s.backgroundImage, s.color, s.textDecorationLine, s.textShadow, s.transform, s.opacity, s.filter].join('|'); };
-  const st = (pseudo) => sty(proxy, pseudo);
-  const ctx = [proxy.parentElement, proxy.parentElement && proxy.parentElement.parentElement, proxy.nextElementSibling].map((x) => (x ? sty(x, null) : '-')).join('~');
-  const now = [st(null), st('::before'), st('::after')].join('#') + '@' + ctx;
-  // FOCUSED AT LOAD AND NEVER LET GO: the setup could not photograph this element unfocused
-  // (the page pulled focus back, or the pass ran inside an opened dialog), so its \xAB rest \xBB is
-  // its focused look and an unchanged read proves nothing. Unmeasured, never accused (#184).
-  // (No backticks in this comment: it lives inside a template literal.)
-  if (rec.focusedAtRest && now === rec.rest) return { key: key, changed: true, unmeasured: true, selector: rec.sel, html: rec.html };
-  return { key: key, changed: now !== rec.rest, selector: rec.sel, html: rec.html };
-})()`;
-var FOCUS_OBSCURED_PROBE = `(() => { ${PRELUDE}
-  const e = document.activeElement;
-  if (!e || e === document.body || e === document.documentElement) return null;
-  const key = e.getAttribute && e.getAttribute('data-u11y-f');
-  if (!key) return null;
-  const r = e.getBoundingClientRect();
-  if (r.width < 1 || r.height < 1) return null;         // nothing to obscure
-  const vw = window.innerWidth, vh = window.innerHeight;
-  // Sample a 5\xD75 grid inset by a pixel, keeping only points inside the viewport. A component
-  // scrolled off-screen leaves no sampleable point and is NOT reported: out of view is not
-  // obscured, and the criterion is about content laid over it.
-  const xs = [0.02, 0.25, 0.5, 0.75, 0.98], pts = [];
-  for (const fx of xs) for (const fy of xs) {
-    const x = r.left + r.width * fx, y = r.top + r.height * fy;
-    if (x >= 0 && y >= 0 && x < vw && y < vh) pts.push([x, y]);
-  }
-  if (!pts.length) return null;
-  // The topmost element over a point, for each sampled point. The focused element counts as
-  // visible when it \u2014 or anything inside it \u2014 is on top: an icon inside a button is the button
-  // being visible, and reading that as occlusion would fail every well-built page.
-  let occluder = null;
-  for (const [x, y] of pts) {
-    const top = document.elementsFromPoint(x, y)[0];
-    if (!top) continue;
-    if (top === e || e.contains(top)) return null;      // some part of it is on top \u2192 pass
-    if (!occluder) occluder = top;
-  }
-  if (!occluder) return null;
-  // AUTHOR-CREATED OVERLAY, or nothing. Walk up from the occluder looking for the fixed/sticky
-  // ancestor that puts it over the page; without one this is ordinary layout, not obscuring.
-  let overlay = null;
-  for (let n = occluder; n && n !== document.documentElement; n = n.parentElement) {
-    const pos = getComputedStyle(n).position;
-    if (pos === 'fixed' || pos === 'sticky') { overlay = n; break; }
-  }
-  if (!overlay) return null;
-  if (overlay.contains(e)) return null;                 // it is the component's own container
-  return { key: key, selector: __sel(e), html: __html(e), overlay: __sel(overlay) };
-})()`;
-var FOCUS_STOP_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
-  const e = document.activeElement;
-  if (!e || e === document.body || e === document.documentElement) return null;
-  const W = window.__u11yStops || (window.__u11yStops = { ids: new WeakMap(), n: 0 });
-  if (W.ids.has(e)) return { id: W.ids.get(e) };
-  const id = ++W.n;
-  W.ids.set(e, id);
-  const opaque = (n) => !n.checkVisibility || n.checkVisibility({ opacityProperty: true, checkOpacity: true });
-  const inStack = () => Array.from(e.getClientRects()).slice(0, 3).some((r) => {
-    const x = (Math.max(r.left, 0) + Math.min(r.right, window.innerWidth)) / 2;
-    const y = (Math.max(r.top, 0) + Math.min(r.bottom, window.innerHeight)) / 2;
-    return document.elementsFromPoint(x, y).some((n) => n === e || e.contains(n));
-  });
-  const drawn = (els) => new Promise((res) => {
-    const obs = new IntersectionObserver((list) => {
-      obs.disconnect();
-      res(new Set(list.filter((i) => i.intersectionRatio > 0).map((i) => i.target)));
-    });
-    for (const n of els) obs.observe(n);
-    setTimeout(() => { obs.disconnect(); res(null); }, 500);
-  });
-  const up = [];
-  for (let n = e; n && n !== document.body && n !== document.documentElement; n = n.parentElement) up.push(n);
-  const out = { id: id, selector: __sel(e), shown: 'yes', name: (e.getAttribute('aria-label') || e.textContent || e.getAttribute('title') || e.getAttribute('name') || '').replace(/\\s+/g, ' ').trim().slice(0, 60) };
-  if (!opaque(e) || !inStack()) {
-    // Let whatever the focus set off finish: a skip link sliding in, a carousel following.
-    const running = (document.getAnimations ? document.getAnimations() : []).filter((a) => a.playState === 'running' && a.effect && up.includes(a.effect.target));
-    await Promise.race([Promise.all(running.map((a) => a.finished.catch(() => 0))), new Promise((r) => setTimeout(r, 1000))]);
-    // A smooth scroll may still be on its way: take the same step at once.
-    e.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
-    await __frames();
-    if (document.activeElement !== e) out.shown = 'unknown';
-    else if (!opaque(e) || !inStack()) {
-      const twins = up.map((n) => Array.from(n.parentElement.children).filter((s) => s !== n && s.tagName === n.tagName).slice(0, 20));
-      const seen = await drawn([e].concat(twins.flat()));
-      const point = up.some((n) => { const r = n.getBoundingClientRect(); return r.width <= 1 && r.height <= 1; });
-      const s = getComputedStyle(e);
-      const own = e.getBoundingClientRect();
-      const itself = point || own.width <= 1 || own.height <= 1 || parseFloat(s.opacity) === 0 || (s.clip && s.clip !== 'auto') || (s.clipPath && s.clipPath !== 'none');
-      const field = /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) || e.isContentEditable;
-      const at = seen ? twins.findIndex((t) => t.some((n) => seen.has(n) && opaque(n))) : -1;
-      const inPage = (e.getAttribute('href') || '').charAt(0) === '#';
-      if (seen && opaque(e) && seen.has(e)) out.shown = 'yes';
-      else if (!seen || itself || field || (inPage && at < 0)) out.shown = 'unknown';
-      else {
-        out.shown = 'no';
-        out.html = (e.outerHTML || '').replace(/ data-u11y-[\\w-]+="[^"]*"/g, '').slice(0, 160);
-        if (at >= 0) { out.item = __sel(up[at]); out.beside = __sel(twins[at].find((n) => seen.has(n) && opaque(n))); }
-      }
-    }
-  }
-  const shut = up.slice(1).find((n) => { const s = getComputedStyle(n); return (n.scrollLeft && s.overflowX === 'hidden') || (n.scrollTop && s.overflowY === 'hidden'); });
-  if (shut) out.scrolled = __sel(shut);
-  const mute = e.closest('[aria-hidden="true"]');
-  if (mute) out.ariaHidden = __sel(mute);
-  return out;
-})()`;
-function hiddenStops(stops) {
-  if (!Array.isArray(stops)) return [];
-  const label = (s2) => s2 ? s2.name ? `\xAB ${s2.name} \xBB` : s2.selector : "\u2014";
-  return stops.flatMap(
-    (stop, i) => stop.shown === "no" ? [
-      {
-        stop,
-        params: {
-          sequence: [stops[i - 1], stop, stops[i + 1]].map(label).join(" \u2192 "),
-          position: String(i + 1),
-          ...stop.item && stop.beside ? { item: stop.item, beside: stop.beside } : {},
-          ...stop.ariaHidden ? { ariaHidden: stop.ariaHidden } : {}
-        }
-      }
-    ] : []
-  );
-}
-var HOVER_SETUP_PROBE = `(() => { ${PRELUDE}
-  const out = [];
-  let n = 0;
-  let total = 0;
-  for (const e of Array.from(document.querySelectorAll('[aria-describedby]'))) {
-    const id = (e.getAttribute('aria-describedby') || '').split(/\\s+/)[0];
-    if (!id) continue;
-    const t = document.getElementById(id);
-    if (!t) continue;
-    // THE TRIGGER ITSELF HAS TO BE THERE. 1.4.13 is about content revealed on hover or focus,
-    // and an element that is not rendered reveals nothing to anybody -- hovering it was always
-    // futile, and once an unreachable trigger started withholding the criterion, that futility
-    // would have turned into a page nobody could ever clear.
-    if (!__vis(e)) continue;
-    const s = getComputedStyle(t);
-    const hidden = s.display === 'none' || s.visibility === 'hidden' || t.getBoundingClientRect().height === 0;
-    if (!hidden) continue;
-    total++;
-    if (n >= 10) continue; // tagged ten; keep COUNTING so the caller knows what it did not see
-    const key = 'h' + n;
-    e.setAttribute('data-u11y-h', key);
-    out.push({ key: key, target: id, selector: __sel(e) });
-    n++;
-  }
-  for (const o of out) o.total = total;
-  return out;
-})()`;
-function hoverVisibleExpr(id, wantHidden = false) {
-  const j = JSON.stringify(id);
-  return `(() => { const t = document.getElementById(${j}); if (!t) return ${wantHidden ? "true" : "false"}; const s = getComputedStyle(t); const shown = s.display !== 'none' && s.visibility !== 'hidden' && t.getBoundingClientRect().height > 0; return ${wantHidden ? "!shown" : "shown"}; })()`;
-}
-function readSetup(raw, limits) {
-  if (typeof raw === "number") return { count: raw, capped: raw >= limits.maxFocusables };
-  const o = raw ?? {};
-  const count = o.n ?? 0;
-  return { count, capped: (o.total ?? count) > count };
-}
-function cappedRing(capped, limits) {
-  return capped ? `the setup pass stopped tagging at ${limits.maxFocusables} focusable elements (probes.maxFocusables), so everything past that was never focused and never measured` : void 0;
-}
-async function probeFocusVisible(page, scope = "", limits = PROBE_DEFAULTS, deadline) {
-  return (await probeFocusRing(page, scope, limits, deadline)).visible;
-}
-async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadline) {
-  const { count, capped } = readSetup(await page.evaluate(focusSetupExpr(scope, limits.maxFocusables)), limits);
-  if (!count) return { visible: [], obscured: [], tabStops: [], complete: true };
-  const hits = [];
-  const obscured = [];
-  const tabStops = /* @__PURE__ */ new Map();
-  const seen = /* @__PURE__ */ new Set();
-  const limit = tabPressBudget(count, limits);
-  let prevKey = null;
-  let cutShort = `the walk spent its ${limit} Tab presses without the ring ever closing, so the tail of it was never reached`;
-  let untagged = 0;
-  let unmeasured = 0;
-  for (let i = 0; i < limit; i++) {
-    if (deadline?.out()) {
-      cutShort = `the probe budget of ${limits.budgetMs}ms ran out after ${seen.size} of the ${count} focusable elements \u2014 the rest of the ring was never focused`;
-      break;
-    }
-    await page.keyboard.press("Tab");
-    const r2 = await page.evaluate(FOCUS_CHECK_PROBE);
-    if (!r2 || r2.devTools) continue;
-    if (!deadline?.out()) {
-      const { id, ...stop } = await page.evaluate(FOCUS_STOP_PROBE).catch(() => null) ?? {};
-      if (typeof id === "number" && stop.selector) tabStops.set(id, stop);
-    }
-    if (r2.untagged) {
-      untagged++;
-      continue;
-    }
-    if (r2.key === prevKey) continue;
-    if (seen.has(r2.key)) {
-      cutShort = void 0;
-      break;
-    }
-    seen.add(r2.key);
-    prevKey = r2.key;
-    if (r2.unmeasured) unmeasured++;
-    if (!r2.changed) {
-      hits.push({
-        selector: r2.selector,
-        html: r2.html,
-        detail: "Le focus clavier ne produit aucun changement visible (outline/box-shadow/bordure/fond) \u2014 focus non visible."
-      });
-    }
-    if (obscured.length < 20 && !deadline?.out()) {
-      const o = await page.evaluate(FOCUS_OBSCURED_PROBE);
-      if (o) {
-        obscured.push({
-          selector: o.selector,
-          html: o.html,
-          detail: `Le composant qui re\xE7oit le focus clavier est enti\xE8rement masqu\xE9 par un contenu ajout\xE9 par l'auteur (${o.overlay}) \u2014 il est impossible de voir o\xF9 l'on se trouve au clavier.`
-        });
-      }
-    }
-    if (hits.length >= 20 && obscured.length >= 20) {
-      cutShort = `both recording caps filled at ${seen.size} of the ${count} focusable elements \u2014 enough was found to fail the page, not enough to clear the rest of it`;
-      break;
-    }
-  }
-  if (cutShort && seen.size >= count) cutShort = void 0;
-  const why = cappedRing(capped, limits) ?? cutShort ?? (untagged > 0 ? `Tab crossed ${untagged} element(s) the tagging pass never matched \u2014 a control focusable in the browser but not by this selector (a skip link revealed on focus, a widget moving focus into an untagged node). They were never compared, so this page is not cleared` : unmeasured > 0 ? `${unmeasured} element(s) held focus from page load and could not be photographed unfocused (the page pulled focus straight back), so their focus indicator was never compared and this page is not cleared` : void 0);
-  return { visible: hits, obscured, tabStops: [...tabStops.values()], complete: !why, ...why ? { why } : {} };
-}
-var NATIVE_SEGMENT_STOPS = {
-  date: 5,
-  time: 5,
-  "datetime-local": 8,
-  month: 4,
-  week: 4
-};
-function tabPressBudget(count, limits) {
-  return Math.min(count * 2 + 20, limits.maxFocusables * 2 + 20);
-}
-var FOCUS_WHERE_PROBE = `(() => { ${PRELUDE}
-  const e = document.activeElement;
-  if (!e || e === document.body || e === document.documentElement) return null;
-  if (${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf((e.localName || '').toLowerCase()) >= 0) return null; // dev tooling, not the product (#127)
-  const key = e.getAttribute && e.getAttribute('data-u11y-f');
-  const stops = ${JSON.stringify(NATIVE_SEGMENT_STOPS)};
-  const type = e.tagName === 'INPUT' ? (e.getAttribute('type') || 'text').toLowerCase() : '';
-  // The only stop of an open modal dialog: Tab has nowhere else to go, as on a page with one control.
-  const modal = __modal(e);
-  return { key: key || __sel(e), tagged: !!key, selector: __sel(e), html: __html(e), segments: stops[type] || 1, alone: !!modal && __stops(modal).length < 2 };
-})()`;
-async function probeKeyboardTrapRing(page, limits = PROBE_DEFAULTS, deadline) {
-  const { count, capped } = readSetup(await page.evaluate(focusSetupExpr("", limits.maxFocusables)), limits);
-  if (!count || count < 2) return { hits: [], complete: true };
-  const hits = [];
-  const seen = /* @__PURE__ */ new Set();
-  const confirmPresses = 2;
-  const limit = tabPressBudget(count, limits);
-  let prev = null;
-  let cutShort = `the walk spent its ${limit} Tab presses without the ring ever closing, so the tail of it was never reached`;
-  for (let i = 0; i < limit; i++) {
-    if (deadline?.out()) {
-      cutShort = `the probe budget of ${limits.budgetMs}ms ran out after ${seen.size} of the ${count} focusable elements \u2014 the rest of the ring was never walked`;
-      break;
-    }
-    await page.keyboard.press("Tab");
-    const now = await page.evaluate(FOCUS_WHERE_PROBE);
-    if (!now) {
-      cutShort = void 0;
-      break;
-    }
-    if (prev?.tagged && now.tagged && now.key === prev.key) {
-      if (now.alone) {
-        cutShort = void 0;
-        break;
-      }
-      const budget = Math.max(confirmPresses, (now.segments ?? 1) - 1);
-      let stuck = true;
-      let confirmed = true;
-      for (let k = 0; k < budget && stuck; k++) {
-        if (deadline?.out()) {
-          confirmed = false;
-          break;
-        }
-        await page.keyboard.press("Tab");
-        const again = await page.evaluate(FOCUS_WHERE_PROBE);
-        stuck = again !== null && again.tagged === true && again.key === now.key;
-      }
-      if (!confirmed) {
-        cutShort = `the probe budget of ${limits.budgetMs}ms ran out while confirming whether focus could leave ${now.selector} \u2014 an unconfirmed suspicion is not a non-conformity`;
-        break;
-      }
-      if (stuck) {
-        hits.push({
-          selector: now.selector,
-          html: now.html,
-          detail: `Le focus reste sur cet \xE9l\xE9ment apr\xE8s ${1 + budget} appuis sur Tab, alors que la page compte ${count} \xE9l\xE9ments focalisables \u2014 pi\xE8ge au clavier (2.1.2).`
-        });
-        cutShort = void 0;
-        break;
-      }
-    }
-    if (now.key !== prev?.key) {
-      if (seen.has(now.key)) {
-        cutShort = void 0;
-        break;
-      }
-      seen.add(now.key);
-    }
-    prev = now;
-  }
-  if (cutShort && seen.size >= count) cutShort = void 0;
-  const why = cappedRing(capped, limits) ?? cutShort;
-  return { hits, complete: !why, ...why ? { why } : {} };
-}
-async function probeHoverWalk(page, limits = PROBE_DEFAULTS, deadline) {
-  const setup = await page.evaluate(HOVER_SETUP_PROBE);
-  const triggers = setup;
-  const hits = [];
-  let cutShort;
-  let unreachable = 0;
-  const tried = triggers.slice(0, Math.max(1, limits.maxTriggers));
-  if (tried.length < triggers.length) {
-    cutShort = `only ${tried.length} of the ${triggers.length} hover triggers on this page were opened (probes.maxTriggers) \u2014 the rest were never asked whether Escape dismisses them`;
-  }
-  for (const tr of tried) {
-    if (deadline?.out()) {
-      cutShort = `the probe budget of ${limits.budgetMs}ms ran out with triggers left unopened`;
-      break;
-    }
-    try {
-      await page.hover(`[data-u11y-h="${tr.key}"]`, { timeout: actionTimeout(limits, deadline) });
-    } catch {
-      unreachable++;
-      continue;
-    }
-    await page.waitForTimeout(150);
-    const shown3 = await page.evaluate(hoverVisibleExpr(tr.target));
-    if (!shown3) continue;
-    await page.keyboard.press("Escape");
-    await page.waitForTimeout(100);
-    const dismissed = await page.evaluate(hoverVisibleExpr(tr.target, true));
-    await page.mouse.move(2, 2).catch(() => {
-    });
-    if (!dismissed) {
-      hits.push({
-        selector: tr.selector,
-        html: "",
-        detail: `Le contenu r\xE9v\xE9l\xE9 au survol (aria-describedby #${tr.target}) ne se masque pas avec \xC9chap \u2014 Contenu au survol ou au focus (1.4.13).`
-      });
-    }
-    if (hits.length >= Math.min(limits.maxHits, 8)) {
-      cutShort = "the recording cap filled with triggers left unopened \u2014 enough was found to fail the page, not enough to clear the rest of it";
-      break;
-    }
-  }
-  const capped = setup[0]?.total;
-  const why = cutShort ?? (typeof capped === "number" && capped > triggers.length ? `only ${triggers.length} of the ${capped} hover triggers on this page were tagged \u2014 the rest were never opened` : void 0) ?? (unreachable > 0 ? `${unreachable} hover trigger(s) never became actionable, so their content was never opened or dismissed` : void 0);
-  return { hits, complete: !why, ...why ? { why } : {} };
-}
-async function runLiveProbes(page, opts = {}) {
-  const limits = { ...PROBE_DEFAULTS, ...opts.limits };
-  const only = opts.only?.length ? new Set(opts.only) : null;
-  const want = (id) => only === null || only.has(id);
-  const deadline = probeDeadline(limits.budgetMs);
-  const canResize = typeof page.setViewportSize === "function" && typeof page.viewportSize === "function";
-  const canType = !!page.keyboard && typeof page.keyboard.press === "function";
-  const canHover = typeof page.hover === "function" && typeof page.waitForTimeout === "function";
-  const canStyle = typeof page.addStyleTag === "function";
-  const size2 = canResize ? page.viewportSize() ?? null : null;
-  const restore = size2 ?? { width: 1280, height: 900 };
-  const out = {
-    v: PROBES_VERSION,
-    focusVisible: [],
-    hover: [],
-    keyboardTrap: [],
-    reflowZoom: [],
-    textSpacing: [],
-    reflow: { horizontalScroll: false },
-    probed: [],
-    skipped: []
-  };
-  const skip = (sc, why) => {
-    out.skipped?.push({ sc, why });
-  };
-  const bounded = async (sc, run) => {
-    if (deadline.out()) {
-      skip(sc, `the probe budget of ${limits.budgetMs}ms was already spent when this criterion came up`);
-      return null;
-    }
-    let timer;
-    const CUT = /* @__PURE__ */ Symbol("cut");
-    const started = Date.now();
-    try {
-      const raced = await Promise.race([
-        run().catch((e) => {
-          throw e;
-        }),
-        new Promise((resolve23) => {
-          timer = setTimeout(() => resolve23(CUT), Math.max(1, deadline.left()));
-        })
-      ]);
-      if (raced === CUT) {
-        skip(sc, `the probe budget of ${limits.budgetMs}ms ran out after ${Date.now() - started}ms \u2014 this measurement did not complete`);
-        return null;
-      }
-      return raced;
-    } catch (e) {
-      skip(sc, String(e?.message ?? e).slice(0, 160));
-      return null;
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-  };
-  if (!canResize) skip("1.4.10", "the page object cannot resize its viewport");
-  if (!canType) for (const sc of ["2.4.7", "2.1.2"]) skip(sc, "the page object exposes no keyboard");
-  if (!canHover) skip("1.4.13", "the page object cannot hover");
-  if (!canStyle) skip("1.4.12", "the page object cannot inject a stylesheet");
-  if (want("1.4.4")) {
-    const r2 = await bounded("1.4.4", async () => await page.evaluate(REFLOW_ZOOM_PROBE));
-    if (r2) {
-      out.reflowZoom = r2 ?? [];
-      out.probed.push("1.4.4");
-    }
-  }
-  if (want("1.4.10") && canResize) {
-    const narrowed = await bounded("1.4.10", async () => {
-      await page.setViewportSize({ width: limits.reflowWidth, height: restore.height });
-      return true;
-    });
-    if (narrowed) {
-      const r2 = await bounded("1.4.10", async () => await page.evaluate(REFLOW_PROBE));
-      await page.setViewportSize(restore).catch(() => {
-      });
-      if (r2) {
-        out.reflow = limits.reflowWidth === PROBE_DEFAULTS.reflowWidth ? r2 : { ...r2, width: limits.reflowWidth };
-        out.probed.push("1.4.10");
-      }
-    }
-  }
-  if (want("1.4.12") && canStyle) {
-    const based = await bounded("1.4.12", async () => await page.evaluate(TEXT_SPACING_BASELINE_STEP));
-    const handle = based === null ? null : await bounded("1.4.12", () => page.addStyleTag({ content: TEXT_SPACING_CSS }));
-    if (handle) {
-      const r2 = await bounded("1.4.12", async () => await page.evaluate(TEXT_SPACING_PROBE));
-      await page.evaluate(REMOVE_TEXT_SPACING_STEP).catch(() => {
-      });
-      if (r2) {
-        out.textSpacing = r2;
-        out.probed.push("1.4.12");
-      }
-    }
-  }
-  if ((want("2.4.7") || want("2.4.11")) && canType) {
-    const r2 = await bounded("2.4.7", () => probeFocusRing(page, "", limits, deadline));
-    if (r2) {
-      out.focusVisible = r2.visible;
-      out.focusObscured = r2.obscured;
-      if (r2.tabStops.length) out.tabStops = r2.tabStops;
-      for (const sc of ["2.4.7", "2.4.11"]) {
-        if (!want(sc)) continue;
-        if (r2.complete) out.probed.push(sc);
-        else skip(sc, r2.why ?? "the walk of the tab ring did not cross the whole of it");
-      }
-    }
-  }
-  if (want("2.1.2") && canType) {
-    const r2 = await bounded("2.1.2", () => probeKeyboardTrapRing(page, limits, deadline));
-    if (r2) {
-      out.keyboardTrap = r2.hits;
-      if (r2.complete) out.probed.push("2.1.2");
-      else skip("2.1.2", r2.why ?? "the walk of the tab ring did not cross the whole of it");
-    }
-  }
-  if (want("1.4.13") && canHover && canType) {
-    const r2 = await bounded("1.4.13", () => probeHoverWalk(page, limits, deadline));
-    if (r2) {
-      out.hover = r2.hits;
-      if (r2.complete) out.probed.push("1.4.13");
-      else skip("1.4.13", r2.why ?? "the hover pass did not open every trigger on the page");
-    }
-  }
-  if (want("4.1.3") && opts.liveRegion) {
-    const clicks = typeof opts.liveRegion === "object" && opts.liveRegion.clicks === true;
-    const r2 = await bounded("4.1.3", () => probeLiveRegion(page, opts.lang ?? "fr", clicks));
-    if (r2) {
-      out.liveRegion = r2.hits;
-      if (r2.complete) out.probed.push("4.1.3");
-      else skip("4.1.3", r2.why ?? "the live-region pass did not exercise the whole page");
-    }
-  }
-  for (const [bucket, sc] of UNREADABLE_BY_OLDER) {
-    if (out[bucket]?.length) {
-      const at = out.probed.indexOf(sc);
-      if (at >= 0) out.probed.splice(at, 1);
-    }
-  }
-  return out;
-}
-var DESTRUCTIVE_NAME_RE = "\\b(supprim|retir|effac|envoy|valid|confirm|pay|achet|command|delete|remove|eras|clear|send|submit|buy|order)";
-function liveRegionExpr(detail, allowClicks) {
-  const d2 = JSON.stringify(detail);
-  const clickLoop = allowClicks ? `
-  // click button[type=button] only (never a submit/link), skipping destructive names
-  const dangerous = new RegExp(${JSON.stringify(DESTRUCTIVE_NAME_RE)}, 'i');
-  const nameOf = (b) => {
-    let n = (b.getAttribute('aria-label') || '') + ' ' + (b.textContent || '') + ' ' + (b.getAttribute('title') || '');
-    // ALL aria-labelledby ids (attribute trimmed): a destructive verb may sit in ANY
-    // referenced id, and the value may carry stray leading/trailing whitespace.
-    for (const id of (b.getAttribute('aria-labelledby') || '').trim().split(/\\s+/)) {
-      if (!id) continue;
-      const t = document.getElementById(id);
-      if (t) n += ' ' + (t.textContent || '');
-    }
-    // Icon-only buttons: the name lives in img[alt] (an attribute \u2014 invisible to
-    // textContent) or an svg <title> (belt-and-braces; textContent usually includes it).
-    for (const im of Array.from(b.querySelectorAll('img[alt]'))) n += ' ' + (im.getAttribute('alt') || '');
-    for (const ti of Array.from(b.querySelectorAll('svg title'))) n += ' ' + (ti.textContent || '');
-    return n;
-  };
-  for (const b of Array.from(document.querySelectorAll('button[type="button"]'))) {
-    if (count >= 20 || hits.length >= 10) { untried += 1; continue; }
-    if (b.disabled || !__vis(b)) continue;
-    if (dangerous.test(nameOf(b))) { untried += 1; continue; } // defense-in-depth: never click a destructive-named button
-    const before = location.href;
-    try { b.click(); } catch (_) {}
-    await settle();
-    if (location.href !== before) { obs.disconnect(); return { hits: hits, untried: untried, navigated: true }; }
-    drain();
-    count++;
-  }` : `
-  // CLICKS DISABLED, and the buttons are counted rather than ignored. A status message very
-  // often appears after a button press and nothing else, so a pass that never pressed one has
-  // not measured 4.1.3 on this page -- it has measured the fields. Reporting how many it
-  // declined is what lets the caller withhold the credit instead of publishing silence.
-  for (const b of Array.from(document.querySelectorAll('button[type="button"]'))) {
-    if (!b.disabled && __vis(b)) untried += 1;
-  }`;
-  return `(async () => { ${PRELUDE}
-  const isLive = (node) => {
-    let el = node && node.nodeType === 1 ? node : (node ? node.parentElement : null);
-    while (el && el !== document.documentElement) {
-      const live = (el.getAttribute && el.getAttribute('aria-live')) || '';
-      const role = (el.getAttribute && el.getAttribute('role')) || '';
-      if (live === 'polite' || live === 'assertive') return true;
-      if (role === 'status' || role === 'alert' || role === 'log') return true;
-      el = el.parentElement;
-    }
-    return false;
-  };
-  const hits = [];
-  const seen = new Set();
-  const records = [];
-  const obs = new MutationObserver((muts) => { for (const m of muts) records.push(m); });
-  obs.observe(document.body, { subtree: true, childList: true, characterData: true });
-  const settle = () => new Promise((r) => setTimeout(r, 40));
-  const drain = () => {
-    for (const m of records.splice(0)) {
-      const targets = m.type === 'characterData' ? [m.target] : Array.from(m.addedNodes);
-      for (const t of targets) {
-        if (!t || (t.textContent || '').trim().length === 0) continue;
-        if (isLive(t)) continue;
-        const host = t.nodeType === 1 ? t : t.parentElement;
-        if (!host || !__vis(host)) continue;
-        const key = __sel(host);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        hits.push({ selector: key, html: __html(host), detail: ${d2} });
-      }
-    }
-  };
-  let count = 0;
-  // How many candidate interactions this pass did NOT perform -- caps, a destructive-sounding
-  // name, clicks turned off. A probe that skipped half a page has not measured it, and the
-  // caller may not read its silence as conformity.
-  let untried = 0;${clickLoop}
-  // toggle checkbox/radio, then restore
-  for (const t of Array.from(document.querySelectorAll('input[type="checkbox"], input[type="radio"]'))) {
-    if (count >= 40 || hits.length >= 10) { untried += 1; continue; }
-    if (t.disabled || !__vis(t)) continue;
-    const before = location.href;
-    const prev = t.checked;
-    // A RADIO IS NOT A CHECKBOX: clicking one UNCHECKS its pair, and restoring only the one we
-    // clicked left the group with nothing selected -- a form the caller's next assertion, or
-    // the user, finds broken. Remember which member of the group was checked and put THAT back.
-    let group = null;
-    if (t.type === 'radio' && t.name) {
-      try {
-        const form = t.form || document;
-        for (const r of Array.from(form.querySelectorAll('input[type="radio"]'))) { if (r.name === t.name && r.checked) { group = r; break; } }
-      } catch (_) {}
-    }
-    try { t.click(); } catch (_) {}
-    await settle();
-    if (location.href !== before) { obs.disconnect(); return { hits: hits, untried: untried, navigated: true }; }
-    drain();
-    try {
-      if (group) { if (!group.checked) { group.checked = true; group.dispatchEvent(new Event('change', { bubbles: true })); } }
-      else if (t.checked !== prev) { t.checked = prev; t.dispatchEvent(new Event('change', { bubbles: true })); }
-    } catch (_) {}
-    count++;
-  }
-  // fill text inputs, then restore
-  for (const inp of Array.from(document.querySelectorAll('input[type="text"], input[type="email"], input[type="search"], textarea'))) {
-    if (count >= 60 || hits.length >= 10) { untried += 1; continue; }
-    if (inp.disabled || inp.readOnly || !__vis(inp)) continue;
-    const before = location.href;
-    const prev = inp.value == null ? '' : String(inp.value);
-    try { inp.value = 'test 123'; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); } catch (_) {}
-    await settle();
-    if (location.href !== before) { obs.disconnect(); return { hits: hits, untried: untried, navigated: true }; }
-    drain();
-    try { inp.value = prev; inp.dispatchEvent(new Event('input', { bubbles: true })); } catch (_) {}
-    count++;
-  }
-  obs.disconnect();
-  return { hits: hits.slice(0, 10), untried: untried, navigated: false };
-})()`;
-}
-var LIVE_REGION_DETAIL = {
-  fr: "Mise \xE0 jour de contenu d\xE9clench\xE9e par une interaction hors d'une r\xE9gion live (aria-live / role=status|alert|log) \u2014 probablement non restitu\xE9e aux technologies d'assistance.",
-  en: "Content update triggered by an interaction outside any live region (aria-live / role=status|alert|log) \u2014 likely not announced to assistive technology."
-};
-async function probeLiveRegion(page, lang, allowClicks) {
-  const detail = LIVE_REGION_DETAIL[lang] ?? LIVE_REGION_DETAIL.en;
-  const r2 = await page.evaluate(liveRegionExpr(detail, allowClicks));
-  const hits = r2?.hits ?? [];
-  if (r2?.navigated) {
-    return {
-      hits,
-      complete: false,
-      why: "an interaction navigated away mid-pass \u2014 everything after it happened on another page, and this one was not finished"
-    };
-  }
-  if (r2?.untried > 0) {
-    return {
-      hits,
-      complete: false,
-      why: `${r2.untried} interactive element(s) were never exercised (clicks disabled, a destructive-sounding name, or a cap) \u2014 a status message that only appears after one of them would not have been seen`
-    };
-  }
-  return { hits, complete: true };
-}
-var REMOVE_TEXT_SPACING_STEP = `(() => {
-  const sheets = Array.from(document.querySelectorAll('style'));
-  for (const s of sheets) {
-    if (s.textContent && s.textContent.indexOf('letter-spacing: 0.12em') >= 0) s.remove();
-  }
-  return true;
-})()`;
-var UNREADABLE_BY_OLDER = [
-  ["focusObscured", "2.4.11"],
-  ["keyboardTrap", "2.1.2"],
-  ["liveRegion", "4.1.3"]
-];
-
-// src/snapshot.ts
-var SNAPSHOT_VERSION = 1;
-var PAGES_DIR = ".ultra11y/pages";
-function slugifyPageId(input) {
-  let path = input;
-  try {
-    path = new URL(input).pathname;
-    try {
-      path = decodeURIComponent(path);
-    } catch {
-    }
-  } catch {
-  }
-  const slug4 = path.normalize("NFD").replace(new RegExp("\\p{Diacritic}", "gu"), "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  if (slug4) return slug4;
-  return path === "/" || path === "" ? "accueil" : "page";
-}
-function pageIdFor(url) {
-  if (/^https?:\/\//i.test(url)) return slugifyPageId(url);
-  const base = url.split(/[\\/]/).pop() ?? url;
-  return slugifyPageId(base.replace(/\.x?html?$/i, "")) || "page";
-}
-var ID_RE = /^[a-z0-9][a-z0-9-]*$/i;
-function validateSnapshotMeta(raw) {
-  const issues = [];
-  const err = (path, message) => {
-    issues.push({ path, message });
-  };
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    err("meta", "meta must be an object { v, id, name, url, \u2026 }");
-    return { ok: false, issues };
-  }
-  const m3 = raw;
-  const v2 = typeof m3.v === "number" ? m3.v : Number.NaN;
-  if (!Number.isFinite(v2) || v2 < 1) err("meta.v", "v must be a positive integer snapshot-format version");
-  else if (v2 > SNAPSHOT_VERSION) err("meta.v", `snapshot format v${v2} is newer than this engine understands (v${SNAPSHOT_VERSION}) \u2014 upgrade ultra11y`);
-  if (typeof m3.id !== "string" || !m3.id.trim()) err("meta.id", "id must be a non-empty string");
-  else if (!ID_RE.test(m3.id)) err("meta.id", `id "${m3.id}" must match ${ID_RE} (it becomes a directory name)`);
-  if (typeof m3.name !== "string" || !m3.name.trim()) err("meta.name", "name must be a non-empty string");
-  if (typeof m3.url !== "string" || !m3.url.trim()) err("meta.url", "url must be a non-empty string");
-  if (m3.auth !== void 0 && typeof m3.auth !== "boolean") err("meta.auth", "auth must be a boolean");
-  if (m3.route !== void 0 && typeof m3.route !== "string") err("meta.route", "route must be a string");
-  if (m3.notes !== void 0 && typeof m3.notes !== "string") err("meta.notes", "notes must be a string");
-  if (m3.doctype !== void 0 && typeof m3.doctype !== "string") err("meta.doctype", "doctype must be a string");
-  if (m3.loading !== void 0 && (!Array.isArray(m3.loading) || m3.loading.some((s2) => typeof s2 !== "string")))
-    err("meta.loading", "loading must be an array of strings");
-  if (m3.consent !== void 0 && !isConsent(m3.consent)) err("meta.consent", `consent must be one of ${CONSENT_STATES.join(", ")}`);
-  if (m3.consentMarkers !== void 0 && (!Array.isArray(m3.consentMarkers) || m3.consentMarkers.some((s2) => typeof s2 !== "string")))
-    err("meta.consentMarkers", "consentMarkers must be an array of strings");
-  if (m3.sources !== void 0 && (!Array.isArray(m3.sources) || m3.sources.some((s2) => typeof s2 !== "string")))
-    err("meta.sources", "sources must be an array of strings");
-  if (m3.modals !== void 0 && (!Array.isArray(m3.modals) || m3.modals.some((i) => !Number.isInteger(i))))
-    err("meta.modals", "modals must be an array of integers");
-  const j = m3.journey;
-  if (j !== void 0 && (typeof j !== "object" || j === null || typeof j.name !== "string" || !Number.isInteger(j.step) || typeof j.action !== "string" || typeof j.keyboard !== "boolean"))
-    err("meta.journey", "journey must be { name: string, step: integer, action: string, keyboard: boolean }");
-  if (issues.length) return { ok: false, issues };
-  return {
-    ok: true,
-    issues,
-    meta: {
-      v: v2,
-      id: m3.id,
-      name: m3.name,
-      url: m3.url,
-      ...typeof m3.route === "string" ? { route: m3.route } : {},
-      ...typeof m3.auth === "boolean" ? { auth: m3.auth } : {},
-      ...m3.viewport && typeof m3.viewport === "object" ? { viewport: m3.viewport } : {},
-      ...typeof m3.capturedAt === "string" ? { capturedAt: m3.capturedAt } : {},
-      ...typeof m3.runner === "string" ? { runner: m3.runner } : {},
-      // THE FIELD THIS WHITELIST USED TO EAT. Every producer records the doctype — the
-      // collector reads it, the Playwright/Cypress path and `scan` both forward it — and it
-      // died here, silently, on the way in AND on the way back off disk (this function guards
-      // both). So `SnapshotMeta.doctype` was always absent, which the harvest correctly reads
-      // as « this capture never looked » — and RGAA 8.1, whose entire subject is that string,
-      // was unanswerable on every page of every project. A rebuild-from-whitelist drops what
-      // it does not name, so adding a field to the type is only ever half the change.
-      ...typeof m3.doctype === "string" ? { doctype: m3.doctype } : {},
-      ...Array.isArray(m3.sources) ? { sources: m3.sources } : {},
-      ...typeof m3.notes === "string" ? { notes: m3.notes } : {},
-      // Kept only when it says something: an empty list is a page that was ready.
-      ...Array.isArray(m3.loading) && m3.loading.length ? { loading: m3.loading } : {},
-      // Same whitelist lesson as `doctype`: a field the rebuild does not name dies here.
-      ...isConsent(m3.consent) ? { consent: m3.consent } : {},
-      ...Array.isArray(m3.consentMarkers) && m3.consentMarkers.length ? { consentMarkers: m3.consentMarkers } : {},
-      // An empty list says something here: the open dialogs are not modal.
-      ...Array.isArray(m3.modals) ? { modals: m3.modals } : {},
-      ...j ? { journey: { name: j.name, step: j.step, action: j.action, keyboard: j.keyboard } } : {}
-    }
-  };
-}
-function snapshotDir(root, id) {
-  return join3(root, PAGES_DIR, id);
-}
-var MANIFEST_FILE = "manifest.json";
-var MANIFEST_VERSION = 1;
-var SNAPSHOT_FILES = [
-  "meta.json",
-  "dom.html",
-  "styles.json",
-  "boxes.json",
-  "axtree.json",
-  "sr.json",
-  "media.json",
-  "css.json",
-  "probes.json",
-  "axe.json",
-  "scripts.json",
-  "screen.png",
-  "screen-full.png",
-  "screen-320.png"
-];
-var sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
-function evidenceId(m3) {
-  const { v: v2, page, url, journey, viewport, capturedAt, runner } = m3;
-  const artefacts = Object.entries(m3.artefacts).sort(([a2], [b]) => a2 < b ? -1 : 1);
-  return `sha256:${sha256(JSON.stringify([v2, page, url, journey ?? null, viewport ?? null, capturedAt ?? null, runner ?? null, artefacts]))}`;
-}
-function writeManifest(dir, meta2) {
-  const artefacts = {};
-  for (const f2 of SNAPSHOT_FILES) {
-    if (!existsSync2(join3(dir, f2))) continue;
-    const bytes = readFileSync3(join3(dir, f2));
-    artefacts[f2] = { sha256: sha256(bytes), bytes: bytes.length, ...f2 === "screen-320.png" ? { width: 320 } : {} };
-  }
-  const body = {
-    v: MANIFEST_VERSION,
-    page: meta2.id,
-    url: meta2.url,
-    ...meta2.journey ? { journey: meta2.journey } : {},
-    ...meta2.viewport ? { viewport: meta2.viewport } : {},
-    ...meta2.capturedAt ? { capturedAt: meta2.capturedAt } : {},
-    ...meta2.runner ? { runner: meta2.runner } : {},
-    artefacts
-  };
-  writeFileSync(join3(dir, MANIFEST_FILE), `${JSON.stringify({ evidence: evidenceId(body), ...body }, null, 2)}
-`);
-}
-function writeSnapshot(root, snap) {
-  const dir = snapshotDir(root, snap.meta.id);
-  mkdirSync(dir, { recursive: true });
-  for (const f2 of [MANIFEST_FILE, ...SNAPSHOT_FILES]) rmSync(join3(dir, f2), { force: true });
-  writeFileSync(join3(dir, "meta.json"), `${JSON.stringify(snap.meta, null, 2)}
-`);
-  const comment = formatCaptureComment({
-    v: 1,
-    page: snap.meta.id,
-    url: snap.meta.url,
-    ...snap.meta.sources?.[0] ? { sourceFile: snap.meta.sources[0] } : {},
-    name: snap.meta.name
-  });
-  writeFileSync(join3(dir, "dom.html"), `${comment}
-${snap.dom}
-`);
-  if (snap.styles) writeFileSync(join3(dir, "styles.json"), `${JSON.stringify(snap.styles)}
-`);
-  if (snap.boxes) writeFileSync(join3(dir, "boxes.json"), `${JSON.stringify(snap.boxes)}
-`);
-  if (snap.axtree) {
-    writeFileSync(join3(dir, "axtree.json"), `${JSON.stringify(snap.axtree)}
-`);
-    writeFileSync(join3(dir, "sr.json"), `${JSON.stringify(announce(snap.axtree))}
-`);
-  }
-  if (snap.media) writeFileSync(join3(dir, "media.json"), `${JSON.stringify(snap.media)}
-`);
-  if (snap.css) writeFileSync(join3(dir, "css.json"), `${JSON.stringify(snap.css)}
-`);
-  if (snap.probes) writeFileSync(join3(dir, "probes.json"), `${JSON.stringify(snap.probes)}
-`);
-  if (snap.axe) writeFileSync(join3(dir, "axe.json"), `${JSON.stringify(snap.axe)}
-`);
-  if (snap.scripts) writeFileSync(join3(dir, "scripts.json"), `${JSON.stringify(snap.scripts)}
-`);
-  if (snap.screenshotBase64) {
-    try {
-      writeFileSync(join3(dir, "screen.png"), Buffer.from(snap.screenshotBase64, "base64"));
-    } catch {
-    }
-  }
-  if (snap.screenshotFullBase64) {
-    try {
-      writeFileSync(join3(dir, "screen-full.png"), Buffer.from(snap.screenshotFullBase64, "base64"));
-    } catch {
-    }
-  }
-  if (snap.screenshot320Base64) {
-    try {
-      writeFileSync(join3(dir, "screen-320.png"), Buffer.from(snap.screenshot320Base64, "base64"));
-    } catch {
-    }
-  }
-  writeManifest(dir, snap.meta);
-  return dir;
-}
-function readJson(file) {
-  try {
-    return JSON.parse(readFileSync3(file, "utf8"));
-  } catch {
-    return void 0;
-  }
-}
-function readSnapshot(dir) {
-  const rawMeta = readJson(join3(dir, "meta.json"));
-  if (rawMeta === void 0) return null;
-  const v2 = validateSnapshotMeta(rawMeta);
-  if (!v2.ok || !v2.meta) return null;
-  let dom;
-  try {
-    dom = readFileSync3(join3(dir, "dom.html"), "utf8");
-  } catch {
-    return null;
-  }
-  const styles = readJson(join3(dir, "styles.json"));
-  const boxes = readJson(join3(dir, "boxes.json"));
-  const axtree = readJson(join3(dir, "axtree.json"));
-  const sr = readSr(dir);
-  const media = readMedia(dir);
-  const css = readJson(join3(dir, "css.json"));
-  const probes = readJson(join3(dir, "probes.json"));
-  const axe = readJson(join3(dir, "axe.json"));
-  const scripts = readScripts(dir);
-  const shot = join3(dir, "screen.png");
-  const full = join3(dir, "screen-full.png");
-  const narrow = join3(dir, "screen-320.png");
-  return {
-    meta: v2.meta,
-    dom,
-    ...styles ? { styles } : {},
-    ...boxes ? { boxes } : {},
-    ...axtree ? { axtree } : {},
-    ...sr ? { sr } : {},
-    ...media ? { media } : {},
-    ...css ? { css } : {},
-    ...probes ? { probes } : {},
-    ...axe ? { axe } : {},
-    ...scripts ? { scripts } : {},
-    ...existsSync2(shot) ? { screenshot: "screen.png" } : {},
-    ...existsSync2(full) ? { screenshotFull: "screen-full.png" } : {},
-    ...existsSync2(narrow) ? { screenshot320: "screen-320.png" } : {}
-  };
-}
-function readSr(dir) {
-  const raw = readJson(join3(dir, "sr.json"));
-  if (!isObj(raw) || raw.v !== 1 || !Array.isArray(raw.entries)) return void 0;
-  const entries = raw.entries.filter(
-    (e) => isObj(e) && isStr(e.role) && isStr(e.name) && isStr(e.text) && Array.isArray(e.states)
-  );
-  return { v: 1, entries, ...raw.truncated === true ? { truncated: true } : {} };
-}
-function readMedia(dir) {
-  const raw = readJson(join3(dir, "media.json"));
-  if (!isObj(raw) || raw.v !== 1 || !Array.isArray(raw.items)) return void 0;
-  const items = raw.items.filter(
-    (e) => isObj(e) && isStr(e.tag) && isStr(e.selector) && Array.isArray(e.tracks) && Array.isArray(e.companions)
-  );
-  const flash = isObj(raw.flash) && isStr(raw.flash.outcome) && isNum(raw.flash.frames) ? raw.flash : void 0;
-  return { v: 1, items, ...flash ? { flash } : {}, ...isStr(raw.flashSkipped) ? { flashSkipped: raw.flashSkipped } : {} };
-}
-function readScripts(dir) {
-  return asScriptsDigest(readJson(join3(dir, "scripts.json")));
-}
-var isConsent = (x2) => CONSENT_STATES.includes(x2);
-var isStr = (x2) => typeof x2 === "string";
-var isNum = (x2) => typeof x2 === "number";
-var isBool = (x2) => typeof x2 === "boolean";
-var isObj = (x2) => x2 !== null && typeof x2 === "object" && !Array.isArray(x2);
-var isStrArr = (x2) => Array.isArray(x2) && x2.every(isStr);
-var isNumArr = (x2) => Array.isArray(x2) && x2.every(isNum);
-var isBehaviourEl = (e) => isNum(e.i) && isStr(e.tag) && isStr(e.selector) && (e.html === void 0 || isStr(e.html));
-var LISTENER_OK = (l) => isObj(l) && isBehaviourEl(l) && isStrArr(l.events) && isBool(l.native) && isBool(l.flagged) && isBool(l.mouseOnly) && (l.role === void 0 || isStr(l.role)) && (l.tabindex === void 0 || isStr(l.tabindex));
-var DELEGATED_OK = (g) => isObj(g) && isStr(g.target) && isStrArr(g.events);
-var INLINE_OK = (e) => isObj(e) && isBehaviourEl(e) && isStrArr(e.attrs);
-var ARIA_MUTATION_OK = (m3) => isObj(m3) && isBehaviourEl(m3) && isStr(m3.attr) && (m3.from === null || isStr(m3.from)) && Array.isArray(m3.values) && m3.values.every((v2) => v2 === null || isStr(v2)) && isNum(m3.count) && (m3.phase === "idle" || m3.phase === "interaction" || m3.phase === "both");
-var LIVE_REGION_OK = (r2) => isObj(r2) && isBehaviourEl(r2) && isBool(r2.changed) && (r2.live === void 0 || isStr(r2.live)) && (r2.role === void 0 || isStr(r2.role)) && (r2.atomic === void 0 || isStr(r2.atomic));
-var UPDATE_OK = (u2) => isObj(u2) && isBehaviourEl(u2) && isStrArr(u2.kinds);
-var MOTION_OK = (m3) => isObj(m3) && isBehaviourEl(m3) && isNum(m3.changes) && isStrArr(m3.kinds);
-var ANIMATION_OK = (a2) => isObj(a2) && isBehaviourEl(a2) && isStr(a2.name) && (a2.iterations === "infinite" || isNum(a2.iterations)) && isNum(a2.durationMs);
-var RESOURCE_OK = (r2) => isObj(r2) && (r2.kind === "script" || r2.kind === "stylesheet") && (r2.origin === "inline" || r2.origin === "same-origin" || r2.origin === "cross-origin") && (r2.url === void 0 || isStr(r2.url)) && (r2.size === void 0 || isNum(r2.size));
-var TIMERS_OK = (t3) => isObj(t3) && (t3.source === "init" || t3.source === "window" || t3.source === "none") && isNumArr(t3.intervals) && isNum(t3.timeouts) && isNumArr(t3.longTimeouts) && isNum(t3.inlineSetInterval) && isNum(t3.inlineSetTimeout) && (t3.metaRefresh === void 0 || isStr(t3.metaRefresh));
-var drop = (dropped, field, n) => {
-  if (n > 0) dropped[field] = (dropped[field] ?? 0) + n;
-};
-var listField = (raw, ok, field, dropped) => {
-  if (raw === void 0) return void 0;
-  if (!Array.isArray(raw)) {
-    drop(dropped, field, 1);
-    return void 0;
-  }
-  const kept = raw.filter(ok);
-  drop(dropped, field, raw.length - kept.length);
-  return kept;
-};
-var countsOf = (raw, field, dropped) => {
-  if (!isObj(raw)) {
-    if (raw !== void 0) drop(dropped, field, 1);
-    return {};
-  }
-  const entries = Object.entries(raw);
-  const kept = entries.filter(([, v2]) => isNum(v2));
-  drop(dropped, field, entries.length - kept.length);
-  return Object.fromEntries(kept);
-};
-function asScriptsDigest(input) {
-  if (!isObj(input)) return void 0;
-  const raw = input;
-  if (typeof raw.v !== "number" || raw.v < 1 || raw.v > SCRIPTS_VERSION) return void 0;
-  if (raw.collected !== "cdp" && raw.collected !== "dom" && raw.collected !== "none") return void 0;
-  const dropped = {};
-  for (const [k, n] of Object.entries(countsOf(raw.invalid, "invalid", dropped))) drop(dropped, k, n);
-  const out = { v: raw.v, collected: raw.collected, caps: countsOf(raw.caps, "caps", dropped) };
-  if (isStr(raw.why)) out.why = raw.why;
-  else if (raw.why !== void 0) drop(dropped, "why", 1);
-  if (isNum(raw.windowMs)) out.windowMs = raw.windowMs;
-  else if (raw.windowMs !== void 0) drop(dropped, "windowMs", 1);
-  if (isNum(raw.idleMs)) out.idleMs = raw.idleMs;
-  else if (raw.idleMs !== void 0) drop(dropped, "idleMs", 1);
-  const listeners = listField(raw.listeners, LISTENER_OK, "listeners", dropped);
-  const delegated = listField(raw.delegated, DELEGATED_OK, "delegated", dropped);
-  const inline = listField(raw.inline, INLINE_OK, "inline", dropped);
-  const ariaMutations = listField(raw.ariaMutations, ARIA_MUTATION_OK, "ariaMutations", dropped);
-  const liveRegions = listField(raw.liveRegions, LIVE_REGION_OK, "liveRegions", dropped);
-  const updates = listField(raw.updates, UPDATE_OK, "updates", dropped);
-  const motion = listField(raw.motion, MOTION_OK, "motion", dropped);
-  const animations = listField(raw.animations, ANIMATION_OK, "animations", dropped);
-  const resources = listField(raw.resources, RESOURCE_OK, "resources", dropped);
-  const truncated = countsOf(raw.truncated, "truncated", dropped);
-  const timersOk = TIMERS_OK(raw.timers);
-  if (raw.timers !== void 0 && !timersOk) drop(dropped, "timers", 1);
-  return {
-    ...out,
-    ...listeners ? { listeners } : {},
-    ...delegated ? { delegated } : {},
-    ...inline ? { inline } : {},
-    ...ariaMutations ? { ariaMutations } : {},
-    ...liveRegions ? { liveRegions } : {},
-    ...updates ? { updates } : {},
-    ...motion ? { motion } : {},
-    ...animations ? { animations } : {},
-    ...resources ? { resources } : {},
-    ...timersOk ? { timers: raw.timers } : {},
-    // The truncated counts are evidence-bearing only when non-empty; an all-invalid or
-    // non-object `truncated` says nothing was capped — and is itself recorded in `invalid`.
-    ...Object.keys(truncated).length ? { truncated } : {},
-    ...Object.keys(dropped).length ? { invalid: Object.fromEntries(Object.entries(dropped).sort(([a2], [b]) => a2.localeCompare(b))) } : {}
-  };
-}
-function pageScreenshot(pagesDir, id) {
-  for (const f2 of ["screen-full.png", "screen.png"]) {
-    const p2 = join3(pagesDir, id, f2);
-    if (existsSync2(p2)) return p2;
-  }
-  return void 0;
-}
-function readSnapshots(root) {
-  const base = join3(root, PAGES_DIR);
-  let dirs;
-  try {
-    dirs = readdirSync2(base, { withFileTypes: true }).filter((d2) => d2.isDirectory()).map((d2) => d2.name);
-  } catch {
-    return [];
-  }
-  const out = [];
-  for (const d2 of dirs.sort()) {
-    const s2 = readSnapshot(join3(base, d2));
-    if (s2) out.push(s2);
-  }
-  return out;
-}
-function alignedBoxes(dom, boxes, doc) {
-  const parsed = doc ?? parseHtml(dom, "snapshot");
-  const out = /* @__PURE__ */ new Map();
-  for (const e of boxes.entries) {
-    const el = parsed.elements[e.i];
-    if (!el || el.tag !== e.tag) return null;
-    out.set(e.i, e);
-  }
-  return out;
-}
-function isSnapshotDom(file) {
-  const posix6 = file.split("\\").join("/");
-  return posix6.endsWith("/dom.html") && posix6.includes(`${PAGES_DIR}/`);
-}
-function snapshotPageId(file) {
-  if (!file) return void 0;
-  const segs = file.split("\\").join("/").split("/");
-  const marker = PAGES_DIR.split("/");
-  if (segs.length < marker.length + 2) return void 0;
-  if (segs[segs.length - 1] !== "dom.html") return void 0;
-  const idAt = segs.length - 2;
-  for (let i = 0; i < marker.length; i++) if (segs[idAt - marker.length + i] !== marker[i]) return void 0;
-  const id = segs[idAt];
-  return id !== void 0 && ID_RE.test(id) ? id : void 0;
-}
-function align(doc, entries) {
-  const out = /* @__PURE__ */ new Map();
-  for (const e of entries) {
-    const el = doc.elements[e.i];
-    if (!el || el.tag !== e.tag) return null;
-    out.set(e.i, e);
-  }
-  return out;
-}
-function attachSignals(doc) {
-  if (!isSnapshotDom(doc.file)) return;
-  const dir = dirname2(doc.file);
-  const styles = readJson(join3(dir, "styles.json"));
-  const boxes = readJson(join3(dir, "boxes.json"));
-  const axtree = readJson(join3(dir, "axtree.json"));
-  const sr = readSr(dir);
-  const media = readMedia(dir);
-  const css = readJson(join3(dir, "css.json"));
-  const meta2 = readJson(join3(dir, "meta.json"));
-  const loading = Array.isArray(meta2?.loading) ? meta2.loading.filter((m3) => typeof m3 === "string") : [];
-  const probes = readJson(join3(dir, "probes.json"));
-  const axe = readJson(join3(dir, "axe.json"));
-  const scripts = readScripts(dir);
-  const shot = join3(dir, "screen.png");
-  const alignedStyleMap = styles ? align(doc, styles.entries) : null;
-  const alignedBoxMap = boxes ? align(doc, boxes.entries) : null;
-  const truncated = Boolean(styles?.truncated || boxes?.truncated);
-  const signals = {
-    ...alignedStyleMap ? { styles: alignedStyleMap } : {},
-    ...alignedBoxMap ? { boxes: alignedBoxMap } : {},
-    ...axtree ? { axtree } : {},
-    // Not element-indexed, so it needs no alignment — it is a property of the stylesheet.
-    ...css ? { css } : {},
-    ...existsSync2(shot) ? { screenshot: shot } : {},
-    ...meta2?.doctype !== void 0 ? { doctype: meta2.doctype } : {},
-    ...typeof meta2?.url === "string" ? { url: meta2.url } : {},
-    ...Array.isArray(meta2?.modals) ? { modals: meta2.modals } : {},
-    ...isConsent(meta2?.consent) ? { consent: meta2.consent } : {},
-    ...probes ? { probes } : {},
-    ...axe ? { axe } : {},
-    // Not aligned wholesale like the styles: its reader verifies each entry's tag against the
-    // DOM, because an element the page created during the window legitimately has no ordinal.
-    ...scripts ? { scripts } : {},
-    // Element-indexed by ordinal + tag like the scripts digest, and verified per entry by its
-    // reader (src/adjudicate-subjects.ts) for the same reason.
-    ...sr ? { sr } : {},
-    ...media ? { media } : {},
-    ...truncated ? { truncated } : {},
-    ...loading.length ? { capturedLoading: loading } : {}
-  };
-  if (Object.keys(signals).length) doc.signals = signals;
-}
-
 // src/color.ts
 var NAMED = {
   transparent: { r: 0, g: 0, b: 0, a: 0 },
@@ -26533,6 +24902,10 @@ var buttonTest = (p2, lang) => {
   if (!BUTTON_KIND[p2.fn ?? ""]) return "";
   const test = p2.fn === "submit" || p2.fn === "reset" ? "11.9.1" : "7.1.1";
   return lang === "fr" ? ` (test RGAA ${test})` : ` (RGAA test ${test})`;
+};
+var STRESSED = {
+  reflow: { fr: "Dans une fen\xEAtre de 320 px de large", en: "In a window 320px wide" },
+  vertical: { fr: "Dans une fen\xEAtre de 256 px de haut", en: "In a window 256px high" }
 };
 var axName = (p2) => p2.ax === void 0 ? { fr: "", en: "" } : p2.ax === "" ? { fr: " L'arbre d'accessibilit\xE9 du navigateur ne lui donne aucun nom.", en: " The browser's accessibility tree gives it no name." } : {
   fr: ` L'arbre d'accessibilit\xE9 du navigateur ne lui donne pour nom que son placeholder (\xAB ${p2.ax} \xBB).`,
@@ -27983,6 +26356,47 @@ var MSG_CATALOG = {
       en: (p2) => `Remove what forces a width${p2.widening ? ` on ${String(p2.widening)}` : ""} (fixed width, min-width, unbreakable text) so the page fits in 320px; only a data table, a map or a diagram keeps a horizontal scroll of its own.`
     }
   },
+  // What a stress takes away (src/probes.ts `lossExpr`): content that was whole, is cut under it,
+  // and that no scrolling leads to. `before` is "false" when the page was already that narrow.
+  "dyn-content-lost": {
+    message: {
+      fr: (p2) => `${STRESSED[String(p2.stress)]?.fr ?? ""}, ${p2.items}${Number(p2.more) ? ` et ${p2.more} autre(s)` : ""} ${Number(p2.more) || String(p2.items).includes("\xBB, \xAB") ? "sont coup\xE9s" : "est coup\xE9"} de ${p2.px} px ${p2.axis === "x" ? "en largeur" : "en hauteur"} par ${p2.by} (${p2.box} px en ${p2.at}, fen\xEAtre de ${p2.win} px), et aucun d\xE9filement n'y m\xE8ne.${p2.before === "true" ? " Rien n'\xE9tait coup\xE9 au rendu normal." : ""}`,
+      en: (p2) => `${STRESSED[String(p2.stress)]?.en ?? ""}, ${p2.items}${Number(p2.more) ? ` and ${p2.more} more` : ""} ${Number(p2.more) || String(p2.items).includes("\xBB, \xAB") ? "are" : "is"} cut by ${p2.px}px ${p2.axis === "x" ? "in width" : "in height"} by ${p2.by} (${p2.box}px at ${p2.at}, window ${p2.win}px), and no scrolling leads to it.${p2.before === "true" ? " Nothing was cut in the normal rendering." : ""}`
+    },
+    remediation: {
+      fr: () => `Laissez la bo\xEEte suivre la taille de la fen\xEAtre et de son texte : max-width: 100%, hauteur libre (min-height plut\xF4t que height), overflow: auto plut\xF4t que hidden.`,
+      en: () => `Let the box follow the size of the window and of its text: max-width: 100%, a free height (min-height, not height), overflow: auto, not hidden.`
+    }
+  },
+  // The same measure, where it cannot tell a loss from a design: evidence for a person, never a
+  // finding.
+  "dyn-content-unsure": {
+    message: {
+      fr: (p2) => {
+        const what = `${p2.items}${Number(p2.more) ? ` et ${p2.more} autre(s)` : ""}`;
+        if (p2.kind === "overhang")
+          return `La page d\xE9file horizontalement \xE0 cause de ${p2.items}, sans que du texte ou un contr\xF4le hors tableau de donn\xE9es soit perdu.`;
+        const where = `${p2.by}, ${STRESSED[String(p2.stress)]?.fr.toLowerCase() ?? ""}`;
+        if (p2.kind === "vertical") return `Texte vertical plus haut que la fen\xEAtre de ${p2.win} px (256px de haut) : ${what}.`;
+        if (p2.kind === "sideways") return `Il faut faire d\xE9filer ${where}, horizontalement pour atteindre ${what}.`;
+        if (p2.kind === "slide") return `${what} sort enti\xE8rement de ${where} : une commande y m\xE8ne-t-elle ?`;
+        return `${what}, absent du rendu normal, est coup\xE9 par ${where}.`;
+      },
+      en: (p2) => {
+        const what = `${p2.items}${Number(p2.more) ? ` and ${p2.more} more` : ""}`;
+        if (p2.kind === "overhang") return `The page scrolls sideways because of ${p2.items}, with no text or control lost outside a data table.`;
+        const where = `${p2.by} ${STRESSED[String(p2.stress)]?.en.toLowerCase() ?? ""}`;
+        if (p2.kind === "vertical") return `Vertical text taller than the ${p2.win}px window (256px high): ${what}.`;
+        if (p2.kind === "sideways") return `${where} has to be scrolled sideways to reach ${what}.`;
+        if (p2.kind === "slide") return `${what} is wholly out of ${where}: does a control lead to it?`;
+        return `${what}, not shown by the normal rendering, is cut by ${where}.`;
+      }
+    },
+    remediation: {
+      fr: () => `V\xE9rifiez sur la page affich\xE9e que ce contenu reste consultable.`,
+      en: () => `Check on the displayed page that this content can still be read.`
+    }
+  },
   // Where Tab stopped while nothing showed it (src/probes.ts FOCUS_STOP_PROBE).
   "dyn-focus-hidden": {
     message: {
@@ -28138,6 +26552,1879 @@ function resolveRemediation(f2, lang) {
 function resolveNote(related, lang) {
   const entry2 = related.noteId ? NOTE_CATALOG[related.noteId] : void 0;
   return entry2 ? entry2[lang] : related.note;
+}
+
+// src/probes.ts
+var PROBES_VERSION = 2;
+var WALK_DEPENDENT_SCS = ["1.4.13", "2.1.2", "2.4.7", "2.4.11", "4.1.3"];
+function reflowClippedParams(clipped) {
+  if (!clipped || typeof clipped.textCount !== "number" || typeof clipped.controlCount !== "number") return {};
+  return {
+    clippedText: String(clipped.textCount),
+    clippedControls: String(clipped.controlCount),
+    // A capped walk is a lower bound, never a zero: the sentence says the measure is incomplete.
+    ...clipped.capped ? { clippedCapped: String(clipped.textNodesWalked ?? "") } : {}
+  };
+}
+function scrollsForNothing(reflow) {
+  const c = reflow.clipped;
+  return c?.harmless !== void 0 && !c.capped && c.harmless === c.textCount + c.controlCount;
+}
+var PRELUDE = `
+const __sel = (e) => {
+  if (!e || !e.tagName) return '\u2014';
+  const esc = (v) => (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(v) : String(v).replace(/[^a-zA-Z0-9_-]/g, '\\\\$&');
+  const unique = (s) => { try { return document.querySelectorAll(s).length === 1; } catch { return false; } };
+  const short = (n) => {
+    const t = n.tagName.toLowerCase();
+    if (n.id) return t + '#' + esc(n.id);
+    const c = typeof n.className === 'string' ? n.className.trim().split(/\\s+/)[0] : '';
+    return c ? t + '.' + esc(c) : t;
+  };
+  const first = short(e);
+  if (unique(first)) return first;
+  const parts = [];
+  for (let n = e; n && n.tagName; n = n.parentElement) {
+    let part = short(n);
+    if (n.id && unique(part)) { parts.unshift(part); return parts.join(' > '); }
+    const parent = n.parentElement;
+    if (parent) {
+      const same = Array.from(parent.children).filter((x) => x.tagName === n.tagName);
+      if (same.length > 1) part += ':nth-of-type(' + (same.indexOf(n) + 1) + ')';
+    }
+    parts.unshift(part);
+    const path = parts.join(' > ');
+    if (unique(path)) return path;
+  }
+  return parts.join(' > ') || first;
+};
+const __vis = (e) => {
+  const r = e.getBoundingClientRect();
+  if (r.width <= 4 || r.height <= 4) return false; // tiny / 1px sr-only boxes
+  const s = getComputedStyle(e);
+  if (s.display === 'none' || s.visibility === 'hidden' || parseFloat(s.opacity) === 0) return false;
+  // visually-hidden "screen-reader-only" pattern (clip rect / clip-path inset) \u2014 present in
+  // the a11y tree but not painted; must not be measured for clipping/target-size.
+  if (s.clip && s.clip !== 'auto' && s.clip !== 'rect(auto, auto, auto, auto)') return false;
+  if (s.clipPath && (s.clipPath.indexOf('inset(100%') >= 0 || s.clipPath.indexOf('inset(50%') >= 0)) return false;
+  return true;
+};
+const __html = (e) => (e.outerHTML || '').slice(0, 160);
+// The open dialog around an element that says it is modal, shadow roots crossed. Focus held in
+// there is the dialog doing its job.
+const __modal = (e) => {
+  for (let n = e; n; n = n.parentNode || n.host) {
+    if (n.nodeType !== 1) continue;
+    if (n.tagName === 'DIALOG' && n.open) { try { if (n.matches(':modal')) return n; } catch {} }
+    const r = n.getAttribute('role');
+    if ((r === 'dialog' || r === 'alertdialog') && n.getAttribute('aria-modal') === 'true') return n;
+  }
+  return null;
+};
+// What Tab can stop on inside an element. A group of radio buttons is one stop.
+const __stops = (root) => {
+  const stops = 'a[href],area[href],button,input:not([type=hidden]),select,textarea,summary,iframe,audio[controls],video[controls],[contenteditable=""],[contenteditable="true"],[tabindex]';
+  const groups = new Set();
+  return Array.from(root.querySelectorAll(stops)).filter((e) => {
+    if (e.disabled || e.closest('[inert]') || e.tabIndex < 0 || !__vis(e)) return false;
+    if (e.type !== 'radio' || !e.name) return true;
+    if (groups.has(e.name)) return false;
+    return !!groups.add(e.name);
+  });
+};
+`;
+var PROBE_DEFAULTS = {
+  reflowWidth: 320,
+  maxFocusables: 120,
+  maxHits: 20,
+  maxTriggers: 60,
+  actionTimeoutMs: 1e3,
+  budgetMs: 2e4
+};
+function probeDeadline(budgetMs, now = Date.now) {
+  const end = now() + budgetMs;
+  return { out: () => now() >= end, left: () => Math.max(0, end - now()) };
+}
+function actionTimeout(limits, deadline) {
+  const left = deadline ? deadline.left() : limits.actionTimeoutMs;
+  return Math.max(1, Math.min(limits.actionTimeoutMs, left || limits.actionTimeoutMs));
+}
+var DEV_TOOL_HOSTS = ["nextjs-portal", "vite-error-overlay", "astro-dev-toolbar", "nuxt-devtools-container", "nuxt-devtools"];
+var FRAMES = `
+const __frames = () => new Promise((res) => {
+  let done = false;
+  const end = () => { if (!done) { done = true; res(true); } };
+  setTimeout(end, 200);
+  try { requestAnimationFrame(() => requestAnimationFrame(end)); } catch { end(); }
+});
+`;
+var REFLOW_TEXT_CAP = 5e3;
+var REACH_LIB = `
+const __shown = (e) => __vis(e) && (!e.checkVisibility || e.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+const __wait = (ms) => new Promise((res) => setTimeout(res, ms));
+const __dialogs = () => Array.from(document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog]')).filter(__shown);
+const __label = (e) => (e.getAttribute('aria-label') || e.innerText || e.getAttribute('title') || e.getAttribute('placeholder') || (e.labels && e.labels[0] && e.labels[0].textContent) || '').replace(/\\s+/g, ' ').trim().slice(0, 40);
+// The special cases the markup shows of itself: a data table, and what is not text.
+const __twoDimensional = (e) => {
+  if (e.closest('img,svg,video,canvas,picture,object,embed,iframe,[role=img]')) return true;
+  const t = e.closest('table');
+  return !!t && !/^(presentation|none)$/.test(t.getAttribute('role') || '') && !!t.querySelector('th,caption,[scope],[headers]');
+};
+const __REACHED = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=switch],[tabindex]:not([tabindex="-1"])';
+const __measure = () => {
+  const styles = new Map(), rects = new Map();
+  const css = (n) => styles.get(n) || styles.set(n, getComputedStyle(n)).get(n);
+  const rect = (n) => rects.get(n) || rects.set(n, n.getBoundingClientRect()).get(n);
+  const up = (n) => n.parentElement || (n.getRootNode && n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
+  const vw = document.documentElement.clientWidth, vh = window.innerHeight, sx = window.scrollX || 0, sy = window.scrollY || 0;
+  const rtl = css(document.documentElement).direction === 'rtl';
+  const dialogs = new Set(__dialogs());
+  const out = (q, b) => q.l >= b.r || q.r <= b.l || q.t >= b.b || q.b <= b.t;
+  const scrolls = (v) => v === 'auto' || v === 'scroll';
+  const reach = (e, box, own) => {
+    let q = { l: box.left, r: box.right, t: box.top, b: box.bottom };
+    const half = (parseFloat(css(e).fontSize) || 16) / 2;
+    const placed = (n) => css(n).position !== 'static' || css(n).transform !== 'none';
+    let pos = own ? 'static' : css(e).position, sideways = null, layer = !own && placed(e) ? e : null;
+    for (let n = own ? e : up(e); n && n !== document.body && n !== document.documentElement; n = up(n)) {
+      const s = css(n), holds = s.transform !== 'none';
+      if (pos === 'fixed' && !holds) continue;
+      if (pos === 'absolute' && !holds && s.position === 'static') continue;
+      pos = s.position;
+      if (placed(n)) layer = n;
+      if ((s.overflowX === 'visible' && s.overflowY === 'visible') || s.display === 'inline' || s.display === 'contents') continue;
+      if (n.clientWidth <= 4 || n.clientHeight <= 4) return { away: true };
+      const r = rect(n), l = r.left + n.clientLeft, t = r.top + n.clientTop;
+      const b = { l: l, t: t, r: l + n.clientWidth, b: t + n.clientHeight };
+      if (scrolls(s.overflowX) && n.scrollWidth > n.clientWidth) {
+        if (q.r > b.r + 2 || q.l < b.l - 2) sideways = sideways || n;
+        const d = q.r > b.r ? Math.max(0, Math.min(q.r - b.r, q.l - b.l)) : Math.min(0, q.l - b.l);
+        q = { l: Math.max(b.l, q.l - d), r: Math.min(b.r, q.r - d), t: q.t, b: q.b };
+      } else if (s.overflowX !== 'visible') {
+        const px = Math.max(q.r - b.r, b.l - q.l);
+        if (px > 2) return { cut: { by: n, px: px, axis: 'x', whole: out(q, b), layer: dialogs.has(n) } };
+      }
+      if (scrolls(s.overflowY) && n.scrollHeight > n.clientHeight) {
+        const d = q.b > b.b ? Math.min(q.b - b.b, Math.max(0, n.scrollHeight - n.clientHeight - n.scrollTop)) : Math.max(Math.min(0, q.t - b.t), -n.scrollTop);
+        q = { l: q.l, r: q.r, t: q.t - d, b: q.b - d };
+        if (q.b - b.b <= half) q.b = Math.min(q.b, b.b);
+        q.t = Math.max(q.t, Math.min(b.t, q.b));
+      } else if (s.overflowY !== 'visible') {
+        const px = Math.max(q.b - b.b, b.t - q.t);
+        if (px > half) return { cut: { by: n, px: px, axis: 'y', whole: out(q, b), layer: dialogs.has(n) } };
+      }
+    }
+    // Nothing holds it but the window: fixed, all of it has to fit; otherwise the page scrolls to
+    // it, except above and before its own beginning.
+    const win = { l: 0, t: 0, r: vw, b: vh }, fixed = pos === 'fixed';
+    const x = fixed ? Math.max(q.r - vw, -q.l) : rtl ? 0 : -(q.l + sx);
+    const y = fixed ? Math.max(q.b - vh, -q.t) : -(q.t + sy);
+    if (layer && (x > 2 || y > half)) {
+      const r = rect(layer);
+      if (fixed ? out({ l: r.left, r: r.right, t: r.top, b: r.bottom }, win) : r.right + sx <= 0 || r.bottom + sy <= 0) return { away: true };
+      return { cut: { by: layer, px: Math.max(x, y), axis: x > 2 ? 'x' : 'y', whole: fixed ? out(q, win) : q.r + sx <= 0 || q.b + sy <= 0, layer: true, window: true } };
+    }
+    return sideways ? { sideways: sideways } : {};
+  };
+  const worst = (all) => {
+    if (!all.length || all.every((a) => a.away)) return { away: true };
+    const cuts = all.filter((a) => a.cut).sort((a, b) => b.cut.px - a.cut.px);
+    if (cuts.length) return { cut: Object.assign({}, cuts[0].cut, { whole: cuts.length === all.length && cuts.every((a) => a.cut.whole) }) };
+    return all.find((a) => a.sideways) || {};
+  };
+  const roots = [document.body || document.documentElement];
+  for (let i = 0; i < roots.length; i++) for (const e of Array.from(roots[i].querySelectorAll('*'))) if (e.shadowRoot && ${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf(e.localName) < 0) roots.push(e.shadowRoot);
+  const found = new Map();
+  let texts = 0, vertical = 0;
+  for (const root of roots) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let t = walker.nextNode(); t && texts < ${REFLOW_TEXT_CAP}; t = walker.nextNode()) {
+      const p = t.parentElement;
+      if (!p || !t.nodeValue.trim() || p.closest('svg,script,style,noscript,template,select,textarea,datalist')) continue;
+      texts++;
+      if (!__shown(p)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(t);
+      const lines = Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0);
+      const upright = /^(vertical|sideways)/.test(css(p).writingMode);
+      if (upright) vertical++;
+      found.set(t, Object.assign({ e: p, name: t.nodeValue.replace(/\\s+/g, ' ').trim().slice(0, 40), tall: upright ? Math.max(0, ...lines.map((r) => r.height)) : 0 }, worst(lines.map((r) => reach(p, r, true)))));
+    }
+  }
+  for (const root of roots) for (const e of Array.from(root.querySelectorAll(__REACHED))) {
+    if (!__shown(e)) continue;
+    const r = rect(e), is = reach(e, r, false);
+    const field = e.localName === 'select' || e.localName === 'textarea' || (e.localName === 'input' && !/^(checkbox|radio|button|submit|reset|image)$/.test(e.type));
+    // What a control shows as text is measured as text, above. Cut in part, a field hides what is
+    // typed; a button that only has a picture is still one while half of it shows.
+    const worse = is.cut && (is.cut.whole || (field ? is.cut.px > 8 : !(e.innerText || '').trim() && is.cut.px > (is.cut.axis === 'x' ? r.width : r.height) / 2));
+    if (is.cut && !worse) delete is.cut;
+    found.set(e, Object.assign({ e: e, control: true, name: __label(e) }, is));
+  }
+  return { width: vw, height: vh, found: found, capped: texts >= ${REFLOW_TEXT_CAP}, vertical: vertical, dialogs: Array.from(dialogs), x: sx, y: sy };
+};
+`;
+var LOSS_BASELINE_STEP = `(() => { ${PRELUDE} ${REACH_LIB}
+  const base = window.__u11yLossBase = __measure();
+  return { vertical: base.vertical, capped: base.capped };
+})()`;
+var LOSS_STATE_STEP = `(async () => { ${PRELUDE} ${FRAMES} ${REACH_LIB}
+  // A window put back to its size is told to the page a frame later, and what closes then is closed.
+  await __frames();
+  const base = window.__u11yLossBase;
+  return (base ? base.dialogs : []).filter((d) => !d.isConnected || !__shown(d)).map((d) => __sel(d));
+})()`;
+var LOSS_UNDO_STEP = `(async () => { ${FRAMES}
+  await __frames();
+  const base = window.__u11yLossBase;
+  delete window.__u11yLossBase;
+  if (base) window.scrollTo({ left: base.x, top: base.y, behavior: 'instant' });
+  return true;
+})()`;
+function lossExpr(opts = {}) {
+  return `(async () => { ${PRELUDE} ${FRAMES} ${REACH_LIB}
+  const base = window.__u11yLossBase;
+  if (!base) throw new Error('ultra11y: the page was not measured before the stress, so nothing can be compared');
+  await __frames();
+  const narrow = ${opts.reflow ? "base.width <= document.documentElement.clientWidth" : "false"};
+  const look = () => {
+    const now = __measure(), lost = new Map(), unsure = new Map();
+    for (const [n, m] of now.found) {
+      const b = narrow ? undefined : base.found.get(n);
+      ${opts.upright ? "if (!m.tall) continue;\n      if (m.tall > now.height + 2) { unsure.set(n, Object.assign(m, { kind: 'vertical', by: m.e })); continue; }" : ""}
+      if (m.cut) {
+        if (b && (b.cut || b.away)) continue;
+        const c = m.cut, inDialog = now.dialogs.some((d) => d.contains(m.e));
+        const is = b ? c.layer || !c.whole || c.axis === 'y' : c.layer && inDialog;
+        (is ? lost : unsure).set(n, Object.assign(m, { kind: b ? 'slide' : 'new', by: c.by }));
+      } else if (m.sideways && ${opts.reflow ? "true" : "false"} && !(b && b.sideways) && !__twoDimensional(m.e)) unsure.set(n, Object.assign(m, { kind: 'sideways', by: m.sideways }));
+    }
+    return { now, lost, unsure };
+  };
+  let seen = look();
+  if (seen.lost.size || seen.unsure.size) {
+    await __wait(150);
+    const again = look();
+    for (const k of ['lost', 'unsure']) for (const n of Array.from(again[k].keys())) if (!seen[k].has(n)) again[k].delete(n);
+    seen = again;
+  }
+  // One entry per box that cuts: forty links out of one panel are one thing to repair.
+  const grouped = (all) => {
+    const groups = [];
+    for (const m of all.values()) {
+      let g = groups.find((x) => x.by === m.by && x.kind === m.kind);
+      if (!g) groups.push((g = { by: m.by, kind: m.kind, items: [], px: 0, axis: 'x' }));
+      g.items.push(m);
+      const px = m.cut ? m.cut.px : 0;
+      if (px > g.px) { g.px = px; g.axis = m.cut.axis; }
+    }
+    return groups.slice(0, 10).map((g) => {
+      // The control that lost the most comes first: it is what somebody has to get back.
+      g.items.sort((a, b) => !!b.control - !!a.control || (b.cut ? b.cut.px : 0) - (a.cut ? a.cut.px : 0));
+      const at = g.items.find((m) => m.control) || g.items.find((m) => m.e.closest('a[href],button,label,[role=button]')) || g.items[0];
+      const e = at.control ? at.e : at.e.closest('a[href],button,[role=button]') || at.e;
+      const names = Array.from(new Set(g.items.map((m) => m.name || __sel(m.e))));
+      const r = g.by.getBoundingClientRect();
+      return { kind: g.kind, selector: __sel(e), html: __html(e), items: names.slice(0, 3).map((n) => '\xAB ' + n + ' \xBB').join(', '), more: Math.max(0, names.length - 3), px: Math.round(g.px), axis: g.axis,
+        by: __sel(g.by), box: Math.round(r.width) + '\xD7' + Math.round(r.height), at: Math.round(r.left) + ',' + Math.round(r.top), win: seen.now.width + '\xD7' + seen.now.height, before: !narrow };
+    });
+  };
+  const out = { lost: grouped(seen.lost), unsure: grouped(seen.unsure), capped: seen.now.capped };
+  // The picture that follows should show it.
+  const first = Array.from(seen.lost.values())[0];
+  if (first) {
+    const r = first.by.getBoundingClientRect();
+    if (r.top > window.innerHeight || r.bottom < 0) window.scrollTo({ left: window.scrollX, top: Math.max(0, window.scrollY + r.top - 80), behavior: 'instant' });
+  }
+  return out;
+})()`;
+}
+var REFLOW_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
+  await __frames();
+  const el = document.scrollingElement || document.documentElement;
+  const vw = el.clientWidth;
+  const horizontalScroll = el.scrollWidth > vw + 2;
+  if (!horizontalScroll) return { horizontalScroll };
+  const sx = window.scrollX || 0;
+  const contained = (e) => {
+    for (let n = e.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+      if (getComputedStyle(n).overflowX !== 'visible') return true;
+    }
+    return false;
+  };
+  const boxes = new Set();
+  const outer = [];
+  const content = [];
+  for (const e of Array.from(document.querySelectorAll('body, body *'))) {
+    const r = e.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    const s = getComputedStyle(e);
+    if (s.position === 'fixed' || s.display === 'none' || s.visibility === 'hidden') continue;
+    const boxOver = r.right + sx - vw;
+    const contentOver = s.overflowX === 'visible' ? r.left + sx + e.scrollWidth - vw : 0;
+    if (boxOver <= 2 && contentOver <= 2) continue;
+    if (contained(e)) continue;
+    if (boxOver > 2) {
+      boxes.add(e);
+      let top = true;
+      for (let n = e.parentElement; n; n = n.parentElement) if (boxes.has(n)) { top = false; break; }
+      if (top) outer.push([e, 'd\xE9borde de ' + Math.round(boxOver) + 'px \xE0 droite (largeur ' + Math.round(r.width) + 'px)']);
+    } else {
+      content.push([e, 'son contenu (texte ou pseudo-\xE9l\xE9ment) d\xE9borde de ' + Math.round(contentOver) + 'px \xE0 droite de la bo\xEEte']);
+    }
+  }
+  // A box wider than the viewport is the cause; failing one, the DEEPEST element whose own
+  // content (a long word, a ::before/::after) spills out \u2014 its ancestors only carry the spill.
+  const deepest = content.filter(([e]) => !content.some(([o]) => o !== e && e.contains(o)) && !Array.from(boxes).some((b) => e.contains(b)));
+  const widening = outer.concat(deepest).slice(0, 5).map(([e, d]) => ({ selector: __sel(e), html: __html(e), detail: d }));
+  // A WIDE BOX IS NOT LOST CONTENT (#184). A footer logo sticking out by 8px makes the page
+  // scroll sideways, and was reported on a dozen pages as if text had gone missing. What 1.4.10
+  // is about is CONTENT the user has to scroll in two dimensions to reach: text and controls.
+  // So the same pass measures, per element, which TEXT lays out beyond the viewport (the text
+  // node's own line boxes, Range.getClientRects, not its container's box) and which controls or
+  // replaced elements (a link, a field, an image) do. A box whose own text fits reports neither.
+  const textOver = new Map();
+  const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
+  // BOUNDED, AND SAYS SO. A walk that stops at the cap has not looked at the rest of the page,
+  // so it must never read as \xAB no text beyond the viewport \xBB: capped travels with the counts.
+  let seenText = 0;
+  let capped = false;
+  for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+    if (!t.nodeValue || !t.nodeValue.trim()) continue;
+    const p = t.parentElement;
+    if (!p) continue;
+    if (seenText >= ${REFLOW_TEXT_CAP}) { capped = true; break; }
+    seenText++;
+    const ps = getComputedStyle(p);
+    if (ps.visibility === 'hidden' || ps.display === 'none') continue;
+    const range = document.createRange();
+    range.selectNodeContents(t);
+    let over = 0;
+    for (const r of Array.from(range.getClientRects())) if (r.width > 0 && r.height > 0) over = Math.max(over, r.right + sx - vw);
+    if (over <= 2) continue;
+    if (contained(p)) continue;
+    let fixed = false;
+    for (let n = p; n && n !== document.documentElement; n = n.parentElement) if (getComputedStyle(n).position === 'fixed') { fixed = true; break; }
+    if (fixed) continue;
+    const prev = textOver.get(p);
+    textOver.set(p, { over: Math.max(over, prev ? prev.over : 0), text: ((prev ? prev.text + ' ' : '') + t.nodeValue.trim()).slice(0, 80) });
+  }
+  const textHits = Array.from(textOver.entries()).sort((a, b) => b[1].over - a[1].over);
+  const CONTROL = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[tabindex]:not([tabindex="-1"]),img,svg,video,iframe,canvas,object,embed';
+  const controlHits = [];
+  const dataTable = (e) => { const t = e.closest('table'); return !!t && !/^(presentation|none)$/.test(t.getAttribute('role') || '') && !!t.querySelector('th,caption,[scope],[headers]'); };
+  for (const e of Array.from(document.querySelectorAll(CONTROL))) {
+    const r = e.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    const over = r.right + sx - vw;
+    if (over <= 2) continue;
+    const s = getComputedStyle(e);
+    if (s.visibility === 'hidden' || s.display === 'none' || s.position === 'fixed') continue;
+    if (contained(e)) continue;
+    // The svg inside a link is the link: name the outermost control only.
+    if (controlHits.some(([o]) => o.contains(e))) continue;
+    for (let i = controlHits.length - 1; i >= 0; i--) if (e.contains(controlHits[i][0])) controlHits.splice(i, 1);
+    controlHits.push([e, over, r.width, /^(img|svg|video|iframe|canvas|object|embed)$/i.test(e.tagName) ? 'replaced' : 'control']);
+  }
+  controlHits.sort((a, b) => b[1] - a[1]);
+  const clipped = {
+    text: textHits.slice(0, 5).map(([e, v]) => ({ selector: __sel(e), html: __html(e), detail: 'texte \xAB ' + v.text + ' \xBB pos\xE9 ' + Math.round(v.over) + 'px au-del\xE0 du bord droit du viewport' })),
+    textCount: textHits.length,
+    controls: controlHits.slice(0, 5).map(([e, over, w, kind]) => ({ selector: __sel(e), html: __html(e), detail: (kind === 'replaced' ? '\xE9l\xE9ment remplac\xE9' : 'contr\xF4le') + ' pos\xE9 ' + Math.round(over) + 'px au-del\xE0 du bord droit du viewport (largeur ' + Math.round(w) + 'px)' })),
+    controlCount: controlHits.length,
+    // What scrolling sideways for is no failure, or takes nothing away: a data table, a picture,
+    // a control whose words are in view and that still shows most of itself.
+    harmless: textHits.filter(([e]) => dataTable(e)).length
+      + controlHits.filter(([e, over, w, kind]) => dataTable(e) || kind === 'replaced' || (over < w / 2 && !textHits.some(([t]) => e.contains(t) || t === e))).length,
+    ...(capped ? { capped: true, textNodesWalked: seenText } : {}),
+  };
+  return { horizontalScroll, widening, clipped };
+})()`;
+var STRESS_LIB = `${FRAMES}
+const __pause = (ms) => new Promise((res) => setTimeout(res, ms));
+const __CONTROLS = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=switch],[tabindex]:not([tabindex="-1"])';
+// How far the element's CONTENT \u2014 its text and its child boxes, as laid out \u2014 reaches past the
+// padding box its overflow clips at. Not \`scrollWidth\`: that counts a child's margin too, and
+// the spacing override gives every paragraph a 2em bottom margin, so a panel sized to its text
+// would read as \xAB clipped \xBB by a margin nobody can see. And not one Range over the whole
+// subtree either: an sr-only label is a 1px clipped box whose text is still laid out at full
+// width, and counting that text would call every icon-only button \xAB clipped \xBB. A descendant
+// that is not painted is skipped with everything inside it; one that clips its own overflow
+// counts by its own box, its content being its own measurement; a panel's padding is not
+// content, so a design system's tab container trimming its panel's bottom padding is not a loss.
+const __REPLACED = ['img', 'svg', 'video', 'canvas', 'iframe', 'object', 'embed', 'input', 'select', 'textarea', 'button', 'meter', 'progress', 'audio'];
+const __extent = (e) => {
+  let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+  const add = (q) => { if (!q || (!q.width && !q.height)) return; l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom); };
+  const range = document.createRange();
+  const walk = (n, depth) => {
+    for (const c of Array.from(n.childNodes)) {
+      if (c.nodeType === 3) {
+        if (!c.textContent || !c.textContent.trim()) continue;
+        range.selectNodeContents(c);
+        add(range.getBoundingClientRect());
+      } else if (c.nodeType === 1) {
+        const cs = getComputedStyle(c);
+        if (cs.display === 'contents') { if (depth < 40) walk(c, depth + 1); continue; }
+        if (!__vis(c)) continue;
+        // CONTENT, not decoration: a replaced element or a form control counts by its box, a
+        // box that clips counts by its box; any other element only through what it holds \u2014 its
+        // padding, its background and its margins are nothing a reader can lose.
+        if (__REPLACED.indexOf(c.localName) >= 0 || cs.overflowX !== 'visible' || cs.overflowY !== 'visible') add(c.getBoundingClientRect());
+        else if (depth < 40) walk(c, depth + 1);
+      }
+    }
+  };
+  walk(e, 0);
+  return l === Infinity ? null : { left: l, top: t, right: r, bottom: b, width: r - l, height: b - t };
+};
+const __excess = (e) => {
+  const r = e.getBoundingClientRect();
+  const left = r.left + e.clientLeft, top = r.top + e.clientTop;
+  const right = left + e.clientWidth, bottom = top + e.clientHeight;
+  const t = __extent(e);
+  if (!t) return { x: 0, y: 0, sw: 1, sh: 1 };
+  return {
+    x: Math.max(0, t.right - right) + Math.max(0, left - t.left),
+    y: Math.max(0, t.bottom - bottom) + Math.max(0, top - t.top),
+    sw: Math.max(1, t.width),
+    sh: Math.max(1, t.height),
+  };
+};
+const __clipsX = (s) => s.overflowX === 'hidden' || s.overflowX === 'clip' || s.overflow === 'hidden' || s.textOverflow === 'ellipsis';
+const __clipsY = (s) => s.overflowY === 'hidden' || s.overflowY === 'clip' || s.overflow === 'hidden';
+const __clipBase = (sel) => {
+  const m = new Map();
+  for (const e of Array.from(document.querySelectorAll(sel))) {
+    if (!__vis(e)) continue;
+    if ((e.textContent || '').trim().length < 8) continue;
+    // Only a box that CLIPS can lose content by clipping, and the stress changes spacing and
+    // size, never a box's overflow \u2014 so the rest of the page is not measured at all.
+    const s = getComputedStyle(e);
+    if (!__clipsX(s) && !__clipsY(s)) continue;
+    m.set(e, { ...__excess(e), slack: (parseFloat(s.fontSize) || 16) / 2 });
+  }
+  return m;
+};
+const __clipLost = (e, b, tol) => {
+  if (!e.isConnected || !__vis(e)) return false;
+  const s = getComputedStyle(e);
+  const now = __excess(e);
+  // Whole at baseline: any cut the stress makes is a loss. Cut by up to half a glyph (a fixed
+  // box shaving its descenders): the stress must cut MORE, in pixels and as a share of the
+  // content \u2014 a box sized in rem that hides a sliver at 100 % hides the same share at 200 %.
+  // Cut by more than that: hidden by design, never reported.
+  const lost = (clips, b0, s0, n0, s1) => {
+    if (!clips || n0 <= tol) return false;
+    if (b0 <= tol) return true;
+    if (b0 > Math.max(tol, b.slack)) return false;
+    return n0 - b0 > tol && n0 / s1 - b0 / s0 > 0.05;
+  };
+  return lost(__clipsX(s), b.x, b.sw, now.x, now.sw) || lost(__clipsY(s), b.y, b.sh, now.y, now.sh);
+};
+const __up = (n) => n.parentElement || (n.getRootNode && n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
+const __within = (n, e) => { for (; n; n = __up(n)) if (n === e) return true; return false; };
+const __fixedish = (n) => {
+  for (; n && n !== document.documentElement; n = __up(n)) {
+    if (${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf((n.localName || '').toLowerCase()) >= 0) return true;
+    const p = getComputedStyle(n).position;
+    if (p === 'fixed' || p === 'sticky') return true;
+  }
+  return false;
+};
+const __topAt = (e) => {
+  let r = e.getBoundingClientRect();
+  if (r.width < 1 || r.height < 1) return undefined;
+  const inView = (r) => {
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    return x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight;
+  };
+  if (!inView(r)) {
+    window.scrollTo({ left: Math.max(0, window.scrollX + r.left + r.width / 2 - window.innerWidth / 2), top: Math.max(0, window.scrollY + r.top + r.height / 2 - window.innerHeight / 2), behavior: 'instant' });
+    r = e.getBoundingClientRect();
+    if (!inView(r)) return undefined;
+  }
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  let t = document.elementFromPoint(x, y);
+  // Into open shadow roots: the host is not what sits on top, its rendered content is \u2014 and a
+  // dev-tools overlay's fixed layer lives in there.
+  for (let i = 0; t && t.shadowRoot && i < 8; i++) {
+    const d = t.shadowRoot.elementFromPoint(x, y);
+    if (!d || d === t) break;
+    t = d;
+  }
+  if (!t) return undefined;
+  if (__within(t, e)) return null;
+  if (t.tagName === 'LABEL' && t.control === e) return null;
+  if (__within(e, t)) return undefined;
+  return t;
+};
+const __hitBase = () => {
+  const m = new Set();
+  for (const e of Array.from(document.querySelectorAll(__CONTROLS))) {
+    if (!__vis(e)) continue;
+    if (__topAt(e) === null) m.add(e);
+  }
+  return m;
+};
+const __covered = (e) => {
+  if (!e.isConnected || !__vis(e)) return null;
+  const t = __topAt(e);
+  if (!t || __fixedish(t)) return null;
+  return t;
+};
+const __compare = async (base, tol, clipDetail, coverDetail, max) => {
+  const look = () => {
+    const clip = [];
+    for (const [e, b] of base.clip) if (__clipLost(e, b, tol)) clip.push(e);
+    const cover = [];
+    for (const e of base.hit) { const t = __covered(e); if (t) cover.push([e, t]); }
+    return { clip, cover };
+  };
+  await __frames();
+  let first = look();
+  if (first.clip.length || first.cover.length) {
+    await __pause(150);
+    await __frames();
+    const again = look();
+    const stillClip = new Set(again.clip);
+    const stillCover = new Map(again.cover);
+    first = { clip: first.clip.filter((e) => stillClip.has(e)), cover: first.cover.filter(([e]) => stillCover.has(e)).map(([e]) => [e, stillCover.get(e)]) };
+  }
+  const hits = [];
+  for (const e of first.clip) {
+    if (hits.length >= max) break;
+    hits.push({ selector: __sel(e), html: __html(e), detail: clipDetail });
+  }
+  for (const [e, t] of first.cover) {
+    if (hits.length >= max) break;
+    hits.push({ selector: __sel(e), html: __html(e), detail: coverDetail.replace('{by}', __sel(t)) });
+  }
+  return hits;
+};
+`;
+var REFLOW_ZOOM_PROBE = `(async () => { ${PRELUDE} ${STRESS_LIB}
+  const root = document.documentElement;
+  const prev = root.style.fontSize;
+  const sx = window.scrollX, sy = window.scrollY;
+  const base = { clip: __clipBase('p,li,h1,h2,h3,h4,h5,h6,td,th,button,a,label,span,div'), hit: __hitBase() };
+  window.scrollTo({ left: sx, top: sy, behavior: 'instant' });
+  root.style.fontSize = '200%';
+  try {
+    return await __compare(base, 6,
+      'Texte tronqu\xE9/masqu\xE9 \xE0 200 % alors qu\\'il \xE9tait enti\xE8rement visible au rendu normal \u2014 perte de contenu au zoom.',
+      'Contr\xF4le recouvert par {by} \xE0 200 % alors qu\\'il ne l\\'\xE9tait pas au rendu normal \u2014 chevauchement, le contr\xF4le n\\'est plus atteignable \xE0 cet endroit.',
+      12);
+  } finally {
+    root.style.fontSize = prev;
+    window.scrollTo({ left: sx, top: sy, behavior: 'instant' });
+  }
+})()`;
+var TEXT_SPACING_CSS = "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }";
+var TEXT_SPACING_BASELINE_STEP = `(() => { ${PRELUDE} ${STRESS_LIB}
+  const sx = window.scrollX, sy = window.scrollY;
+  window.__u11ySpacingBase = { clip: __clipBase('p,li,span,a,button,h1,h2,h3,h4,h5,h6,td,th,label,div'), hit: __hitBase() };
+  window.scrollTo({ left: sx, top: sy, behavior: 'instant' });
+  return true;
+})()`;
+var TEXT_SPACING_PROBE = `(async () => { ${PRELUDE} ${STRESS_LIB}
+  const base = window.__u11ySpacingBase;
+  delete window.__u11ySpacingBase;
+  if (!base) throw new Error('ultra11y: the text-spacing baseline was not recorded before the override, so nothing can be compared');
+  const sx = window.scrollX, sy = window.scrollY;
+  try {
+    // No criterion id in the text: every rendering already names the criterion this finding
+    // belongs to, and a hard-coded \xAB 1.4.12 \xBB is a WCAG number appearing inside a deliverable
+    // that may be keyed on another standard entirely.
+    return await __compare(base, 2,
+      'Texte tronqu\xE9/masqu\xE9 sous l\\'espacement de texte impos\xE9 alors qu\\'il \xE9tait enti\xE8rement visible au rendu normal \u2014 perte de contenu.',
+      'Contr\xF4le recouvert par {by} sous l\\'espacement de texte impos\xE9 alors qu\\'il ne l\\'\xE9tait pas au rendu normal \u2014 chevauchement, le contr\xF4le n\\'est plus atteignable \xE0 cet endroit.',
+      20);
+  } finally {
+    window.scrollTo({ left: sx, top: sy, behavior: 'instant' });
+  }
+})()`;
+function focusSetupExpr(scope = "", maxFocusables = PROBE_DEFAULTS.maxFocusables) {
+  const rootExpr = scope ? `document.querySelectorAll(${JSON.stringify(scope)})` : `[document.documentElement]`;
+  return `(async () => { ${PRELUDE} ${FRAMES}
+  // FOCUSABLE MEANS FOCUSABLE, NOT "the six tags we thought of". This list decides which
+  // elements get tagged, and since the walk may now license a conformity, an element missing
+  // from it is not merely unmeasured -- it is silently cleared. A page whose only control is a
+  // <summary> tagged nothing at all, so the count was zero, so the ring was "vacuously whole",
+  // so 2.4.7 and 2.4.11 closed without a single Tab press.
+  //
+  // AND NOT iframe / audio[controls] / video[controls], which were here for one release and
+  // had to come back out. They are genuinely focusable, but their focus lives in another
+  // document: everything below reads the PARENT'S activeElement, which stays the host element
+  // press after press while the user tabs through the controls inside. The trap walk reads
+  // exactly that as a cage, so an ordinary page with a video player, a payment frame, a map or
+  // a support widget was reported as a bloquant 2.1.2 -- a blocker manufactured out of our own
+  // blindness, able to fail somebody else's gate. The measurement we cannot make is not a
+  // finding; Tab still crosses them, the walk still records that it crossed something it never
+  // measured, and the page is not cleared either.
+  // (No backticks in this comment: it lives inside a template literal.)
+  const sel = 'a[href],area[href],button:not([disabled]),input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[contenteditable]:not([contenteditable="false"]),[tabindex]:not([tabindex="-1"]),[role=button]:not([disabled])';
+  // A BOX THAT IS ANIMATING CANNOT BE COMPARED ACROSS TIME, so it contributes a constant.
+  //
+  // The snapshot is taken before Tab and re-read after it, and the properties compared include
+  // background-color and colour \u2014 so a pseudo-element pulsing on a keyframe animation differs
+  // between the two reads for a reason that has nothing to do with focus. That reads as \xAB the
+  // focus is visible \xBB on a control that has no indicator at all: a MISSED non-conformity,
+  // strictly worse than the false positive the pseudo-element read was added to remove.
+  //
+  // A transition is not affected and must not be excluded: it only moves on a state change,
+  // so its at-rest value is stable and a focus transition is exactly what we want to see.
+  //
+  // When every part of an element is animated, both sides collapse to the same constant and
+  // the probe reports \xAB no visible change \xBB \u2014 a finding rather than a silent pass. That is the
+  // safe direction: this tool would rather name something a human can dismiss than clear
+  // something nobody will look at again.
+  // THE INDICATOR MAY NOT BE ON THE ELEMENT. RGAA 10.7.1 accepts \xAB un style du focus d\xE9fini par
+  // l'auteur [qui] est visible \xBB, and authors put it on the wrapper (:focus-within outlining a
+  // card), on the next sibling (input:focus + .label \u2014 the visually-hidden checkbox pattern), or
+  // in a property the first version did not read (transform, text-shadow, a side border). Each
+  // was a decisive \xAB focus not visible \xBB on a visible indicator. So the parent, the grandparent
+  // and the next sibling are compared too, and the property list is wider.
+  // (No backticks in this comment: it lives inside a template literal.)
+  const __style = (e, pseudo) => { const s = getComputedStyle(e, pseudo); if (s.animationName && s.animationName !== 'none') return 'animated'; return [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.borderTopWidth, s.borderBottomWidth, s.borderLeftWidth, s.borderRightWidth, s.backgroundColor, s.backgroundImage, s.color, s.textDecorationLine, s.textShadow, s.transform, s.opacity, s.filter].join('|'); };
+  const __ctx = (e) => [e.parentElement, e.parentElement && e.parentElement.parentElement, e.nextElementSibling].map((x) => (x ? __style(x, null) : '-')).join('~');
+  const snap = (e) => [__style(e, null), __style(e, '::before'), __style(e, '::after')].join('#') + '@' + __ctx(e);
+  // Visually-hidden radio/checkbox \u2192 measure its visible label/proxy, not the input.
+  const proxyFor = (e) => {
+    const type = (e.getAttribute('type') || '').toLowerCase();
+    const custom = e.tagName === 'INPUT' && (type === 'radio' || type === 'checkbox') && !__vis(e);
+    if (!custom) return __vis(e) ? e : null;
+    let p = null;
+    if (e.id) { try { p = document.querySelector('label[for="' + (window.CSS && CSS.escape ? CSS.escape(e.id) : e.id) + '"]'); } catch (_) {} }
+    if (!p) p = e.closest('label');
+    if (!p) { const lb = (e.getAttribute('aria-labelledby') || '').split(/\\s+/)[0]; if (lb) p = document.getElementById(lb); }
+    return (p && __vis(p)) ? p : null;
+  };
+  // Fresh authoritative pass: drop any tags a previous (whole-document or dialog) pass left.
+  for (const el of Array.from(document.querySelectorAll('[data-u11y-f],[data-u11y-fp]'))) { el.removeAttribute('data-u11y-f'); el.removeAttribute('data-u11y-fp'); }
+  const roots = ${rootExpr};
+  const focusables = [];
+  let total = 0;
+  for (const root of Array.from(roots)) {
+    if (root.matches && root.matches(sel)) focusables.push(root);
+    for (const e of Array.from(root.querySelectorAll(sel))) focusables.push(e);
+  }
+  // THE REST STATE IS THE UNFOCUSED STATE, and an element focused at load is not at rest. An
+  // autofocus field (a login form's username, #184) was photographed with its ring already on,
+  // so the comparison after Tab saw no change and reported a decisive \xAB focus not visible \xBB on
+  // a ring that was plainly there. Blur whatever holds focus, let the page repaint (and finish
+  // any focus transition, whose mid-flight value is neither state), snapshot, then hand focus
+  // back so the walk starts where a keyboard user would.
+  // NOT INSIDE AN OPENED DIALOG: the scoped pass runs on a dialog this tool opened, and blurring
+  // its focused control is exactly what closes a menu or a popover listening on focusout. There
+  // the focused element is simply recorded as not at rest, and never accused.
+  // (No backticks in this comment: it lives inside a template literal.)
+  const held = document.activeElement;
+  const focusedHeld = !!(held && held !== document.body && held !== document.documentElement);
+  const blurred = ${scope ? "false" : "true"} && focusedHeld && typeof held.blur === 'function';
+  if (blurred) {
+    try { held.blur(); } catch (_) {}
+    await __frames();
+    try { for (const a of document.getAnimations ? document.getAnimations() : []) { if (typeof CSSTransition !== 'undefined' && a instanceof CSSTransition) a.finish(); } } catch (_) {}
+  }
+  // A page that pulls focus straight back (a focus handler, a trap) leaves nothing at rest to
+  // compare with: that element is recorded as such, and the check refuses to accuse it.
+  const stillHeld = focusedHeld && document.activeElement === held ? held : null;
+  window.__u11yF = {};
+  window.__u11yStops = null; // a walk measures its own state: a journey replays several in one page
+  let n = 0;
+  for (const e of focusables) {
+    const proxy = proxyFor(e);
+    if (!proxy) continue;
+    const key = 'k' + n;
+    total++;
+    if (n >= ${maxFocusables}) continue; // tagged the cap; keep COUNTING so the caller knows it was cut
+    e.setAttribute('data-u11y-f', key);
+    proxy.setAttribute('data-u11y-fp', key);
+    const focusedAtRest = !!stillHeld && (stillHeld === e || stillHeld === proxy || e.contains(stillHeld));
+    window.__u11yF[key] = { rest: snap(proxy), sel: __sel(proxy), html: __html(proxy), ...(focusedAtRest ? { focusedAtRest: true } : {}) };
+    n++;
+  }
+  if (blurred && document.activeElement !== held) { try { held.focus({ preventScroll: true }); } catch (_) {} }
+  return { n: n, total: total };
+})()`;
+}
+var FOCUS_CHECK_PROBE = `(() => {
+  const e = document.activeElement;
+  // FOCUS LEFT THE DOCUMENT \u2014 the normal end of a tab ring, and nothing to measure.
+  if (!e || e === document.body || e === document.documentElement) return null;
+  // A FRAMEWORK'S DEV-TOOLS OVERLAY is not the product (#127): Next's <nextjs-portal> holds a
+  // focusable button in its shadow root, and counting it as an untagged stop refused every page
+  // captured under a dev server. Not compared, not counted; the walk goes on.
+  if (${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf((e.localName || '').toLowerCase()) >= 0) return { devTools: true, key: '', changed: true, selector: '', html: '' };
+  const key = e.getAttribute && e.getAttribute('data-u11y-f');
+  // FOCUS IS ON SOMETHING THE SETUP NEVER TAGGED, which is a different fact entirely and used
+  // to be reported as the same one. A skip link revealed only on focus, a widget that moves
+  // focus into a node the selector does not match -- Tab crossed it, nothing measured it, and
+  // the walk went on to call itself whole. The caller needs to know the ring contained an
+  // element it cannot speak for. (No backticks here: this lives inside a template literal.)
+  if (!key || !window.__u11yF || !window.__u11yF[key]) return { untagged: true, key: '', changed: true, selector: '', html: '' };
+  const rec = window.__u11yF[key];
+  const proxy = document.querySelector('[data-u11y-fp="' + key + '"]') || e;
+  // THE SAME THREE BOXES pass 1 snapshotted, in the same order. A design system that paints
+  // its control in label::before -- DSFR, GOV.UK, USWDS, Bootstrap -- puts the focus ring
+  // there too, and reading only the element would report every one of them as unfocusable.
+  // (No backticks in this comment: it lives inside a template literal.)
+  // Same three boxes, same animation exclusion as pass 1 -- an animating box contributes a
+  // constant on both sides, so it can never fabricate a difference (nor hide a real one).
+  const sty = (el, pseudo) => { const s = getComputedStyle(el, pseudo); if (s.animationName && s.animationName !== 'none') return 'animated'; return [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.borderTopWidth, s.borderBottomWidth, s.borderLeftWidth, s.borderRightWidth, s.backgroundColor, s.backgroundImage, s.color, s.textDecorationLine, s.textShadow, s.transform, s.opacity, s.filter].join('|'); };
+  const st = (pseudo) => sty(proxy, pseudo);
+  const ctx = [proxy.parentElement, proxy.parentElement && proxy.parentElement.parentElement, proxy.nextElementSibling].map((x) => (x ? sty(x, null) : '-')).join('~');
+  const now = [st(null), st('::before'), st('::after')].join('#') + '@' + ctx;
+  // FOCUSED AT LOAD AND NEVER LET GO: the setup could not photograph this element unfocused
+  // (the page pulled focus back, or the pass ran inside an opened dialog), so its \xAB rest \xBB is
+  // its focused look and an unchanged read proves nothing. Unmeasured, never accused (#184).
+  // (No backticks in this comment: it lives inside a template literal.)
+  if (rec.focusedAtRest && now === rec.rest) return { key: key, changed: true, unmeasured: true, selector: rec.sel, html: rec.html };
+  return { key: key, changed: now !== rec.rest, selector: rec.sel, html: rec.html };
+})()`;
+var FOCUS_OBSCURED_PROBE = `(() => { ${PRELUDE}
+  const e = document.activeElement;
+  if (!e || e === document.body || e === document.documentElement) return null;
+  const key = e.getAttribute && e.getAttribute('data-u11y-f');
+  if (!key) return null;
+  const r = e.getBoundingClientRect();
+  if (r.width < 1 || r.height < 1) return null;         // nothing to obscure
+  const vw = window.innerWidth, vh = window.innerHeight;
+  // Sample a 5\xD75 grid inset by a pixel, keeping only points inside the viewport. A component
+  // scrolled off-screen leaves no sampleable point and is NOT reported: out of view is not
+  // obscured, and the criterion is about content laid over it.
+  const xs = [0.02, 0.25, 0.5, 0.75, 0.98], pts = [];
+  for (const fx of xs) for (const fy of xs) {
+    const x = r.left + r.width * fx, y = r.top + r.height * fy;
+    if (x >= 0 && y >= 0 && x < vw && y < vh) pts.push([x, y]);
+  }
+  if (!pts.length) return null;
+  // The topmost element over a point, for each sampled point. The focused element counts as
+  // visible when it \u2014 or anything inside it \u2014 is on top: an icon inside a button is the button
+  // being visible, and reading that as occlusion would fail every well-built page.
+  let occluder = null;
+  for (const [x, y] of pts) {
+    const top = document.elementsFromPoint(x, y)[0];
+    if (!top) continue;
+    if (top === e || e.contains(top)) return null;      // some part of it is on top \u2192 pass
+    if (!occluder) occluder = top;
+  }
+  if (!occluder) return null;
+  // AUTHOR-CREATED OVERLAY, or nothing. Walk up from the occluder looking for the fixed/sticky
+  // ancestor that puts it over the page; without one this is ordinary layout, not obscuring.
+  let overlay = null;
+  for (let n = occluder; n && n !== document.documentElement; n = n.parentElement) {
+    const pos = getComputedStyle(n).position;
+    if (pos === 'fixed' || pos === 'sticky') { overlay = n; break; }
+  }
+  if (!overlay) return null;
+  if (overlay.contains(e)) return null;                 // it is the component's own container
+  return { key: key, selector: __sel(e), html: __html(e), overlay: __sel(overlay) };
+})()`;
+var FOCUS_STOP_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
+  const e = document.activeElement;
+  if (!e || e === document.body || e === document.documentElement) return null;
+  const W = window.__u11yStops || (window.__u11yStops = { ids: new WeakMap(), n: 0 });
+  if (W.ids.has(e)) return { id: W.ids.get(e) };
+  const id = ++W.n;
+  W.ids.set(e, id);
+  const opaque = (n) => !n.checkVisibility || n.checkVisibility({ opacityProperty: true, checkOpacity: true });
+  const inStack = () => Array.from(e.getClientRects()).slice(0, 3).some((r) => {
+    const x = (Math.max(r.left, 0) + Math.min(r.right, window.innerWidth)) / 2;
+    const y = (Math.max(r.top, 0) + Math.min(r.bottom, window.innerHeight)) / 2;
+    return document.elementsFromPoint(x, y).some((n) => n === e || e.contains(n));
+  });
+  const drawn = (els) => new Promise((res) => {
+    const obs = new IntersectionObserver((list) => {
+      obs.disconnect();
+      res(new Set(list.filter((i) => i.intersectionRatio > 0).map((i) => i.target)));
+    });
+    for (const n of els) obs.observe(n);
+    setTimeout(() => { obs.disconnect(); res(null); }, 500);
+  });
+  const up = [];
+  for (let n = e; n && n !== document.body && n !== document.documentElement; n = n.parentElement) up.push(n);
+  const out = { id: id, selector: __sel(e), shown: 'yes', name: (e.getAttribute('aria-label') || e.textContent || e.getAttribute('title') || e.getAttribute('name') || '').replace(/\\s+/g, ' ').trim().slice(0, 60) };
+  if (!opaque(e) || !inStack()) {
+    // Let whatever the focus set off finish: a skip link sliding in, a carousel following.
+    const running = (document.getAnimations ? document.getAnimations() : []).filter((a) => a.playState === 'running' && a.effect && up.includes(a.effect.target));
+    await Promise.race([Promise.all(running.map((a) => a.finished.catch(() => 0))), new Promise((r) => setTimeout(r, 1000))]);
+    // A smooth scroll may still be on its way: take the same step at once.
+    e.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    await __frames();
+    if (document.activeElement !== e) out.shown = 'unknown';
+    else if (!opaque(e) || !inStack()) {
+      const twins = up.map((n) => Array.from(n.parentElement.children).filter((s) => s !== n && s.tagName === n.tagName).slice(0, 20));
+      const seen = await drawn([e].concat(twins.flat()));
+      const point = up.some((n) => { const r = n.getBoundingClientRect(); return r.width <= 1 && r.height <= 1; });
+      const s = getComputedStyle(e);
+      const own = e.getBoundingClientRect();
+      const itself = point || own.width <= 1 || own.height <= 1 || parseFloat(s.opacity) === 0 || (s.clip && s.clip !== 'auto') || (s.clipPath && s.clipPath !== 'none');
+      const field = /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) || e.isContentEditable;
+      const at = seen ? twins.findIndex((t) => t.some((n) => seen.has(n) && opaque(n))) : -1;
+      const inPage = (e.getAttribute('href') || '').charAt(0) === '#';
+      if (seen && opaque(e) && seen.has(e)) out.shown = 'yes';
+      else if (!seen || itself || field || (inPage && at < 0)) out.shown = 'unknown';
+      else {
+        out.shown = 'no';
+        out.html = (e.outerHTML || '').replace(/ data-u11y-[\\w-]+="[^"]*"/g, '').slice(0, 160);
+        if (at >= 0) { out.item = __sel(up[at]); out.beside = __sel(twins[at].find((n) => seen.has(n) && opaque(n))); }
+      }
+    }
+  }
+  const shut = up.slice(1).find((n) => { const s = getComputedStyle(n); return (n.scrollLeft && s.overflowX === 'hidden') || (n.scrollTop && s.overflowY === 'hidden'); });
+  if (shut) out.scrolled = __sel(shut);
+  const mute = e.closest('[aria-hidden="true"]');
+  if (mute) out.ariaHidden = __sel(mute);
+  return out;
+})()`;
+function hiddenStops(stops) {
+  if (!Array.isArray(stops)) return [];
+  const label = (s2) => s2 ? s2.name ? `\xAB ${s2.name} \xBB` : s2.selector : "\u2014";
+  return stops.flatMap(
+    (stop, i) => stop.shown === "no" ? [
+      {
+        stop,
+        params: {
+          sequence: [stops[i - 1], stop, stops[i + 1]].map(label).join(" \u2192 "),
+          position: String(i + 1),
+          ...stop.item && stop.beside ? { item: stop.item, beside: stop.beside } : {},
+          ...stop.ariaHidden ? { ariaHidden: stop.ariaHidden } : {}
+        }
+      }
+    ] : []
+  );
+}
+var HOVER_SETUP_PROBE = `(() => { ${PRELUDE}
+  const out = [];
+  let n = 0;
+  let total = 0;
+  for (const e of Array.from(document.querySelectorAll('[aria-describedby]'))) {
+    const id = (e.getAttribute('aria-describedby') || '').split(/\\s+/)[0];
+    if (!id) continue;
+    const t = document.getElementById(id);
+    if (!t) continue;
+    // THE TRIGGER ITSELF HAS TO BE THERE. 1.4.13 is about content revealed on hover or focus,
+    // and an element that is not rendered reveals nothing to anybody -- hovering it was always
+    // futile, and once an unreachable trigger started withholding the criterion, that futility
+    // would have turned into a page nobody could ever clear.
+    if (!__vis(e)) continue;
+    const s = getComputedStyle(t);
+    const hidden = s.display === 'none' || s.visibility === 'hidden' || t.getBoundingClientRect().height === 0;
+    if (!hidden) continue;
+    total++;
+    if (n >= 10) continue; // tagged ten; keep COUNTING so the caller knows what it did not see
+    const key = 'h' + n;
+    e.setAttribute('data-u11y-h', key);
+    out.push({ key: key, target: id, selector: __sel(e) });
+    n++;
+  }
+  for (const o of out) o.total = total;
+  return out;
+})()`;
+function hoverVisibleExpr(id, wantHidden = false) {
+  const j = JSON.stringify(id);
+  return `(() => { const t = document.getElementById(${j}); if (!t) return ${wantHidden ? "true" : "false"}; const s = getComputedStyle(t); const shown = s.display !== 'none' && s.visibility !== 'hidden' && t.getBoundingClientRect().height > 0; return ${wantHidden ? "!shown" : "shown"}; })()`;
+}
+function readSetup(raw, limits) {
+  if (typeof raw === "number") return { count: raw, capped: raw >= limits.maxFocusables };
+  const o = raw ?? {};
+  const count = o.n ?? 0;
+  return { count, capped: (o.total ?? count) > count };
+}
+function cappedRing(capped, limits) {
+  return capped ? `the setup pass stopped tagging at ${limits.maxFocusables} focusable elements (probes.maxFocusables), so everything past that was never focused and never measured` : void 0;
+}
+async function probeFocusVisible(page, scope = "", limits = PROBE_DEFAULTS, deadline) {
+  return (await probeFocusRing(page, scope, limits, deadline)).visible;
+}
+async function probeFocusRing(page, scope = "", limits = PROBE_DEFAULTS, deadline) {
+  const { count, capped } = readSetup(await page.evaluate(focusSetupExpr(scope, limits.maxFocusables)), limits);
+  if (!count) return { visible: [], obscured: [], tabStops: [], complete: true };
+  const hits = [];
+  const obscured = [];
+  const tabStops = /* @__PURE__ */ new Map();
+  const seen = /* @__PURE__ */ new Set();
+  const limit = tabPressBudget(count, limits);
+  let prevKey = null;
+  let cutShort = `the walk spent its ${limit} Tab presses without the ring ever closing, so the tail of it was never reached`;
+  let untagged = 0;
+  let unmeasured = 0;
+  for (let i = 0; i < limit; i++) {
+    if (deadline?.out()) {
+      cutShort = `the probe budget of ${limits.budgetMs}ms ran out after ${seen.size} of the ${count} focusable elements \u2014 the rest of the ring was never focused`;
+      break;
+    }
+    await page.keyboard.press("Tab");
+    const r2 = await page.evaluate(FOCUS_CHECK_PROBE);
+    if (!r2 || r2.devTools) continue;
+    if (!deadline?.out()) {
+      const { id, ...stop } = await page.evaluate(FOCUS_STOP_PROBE).catch(() => null) ?? {};
+      if (typeof id === "number" && stop.selector) tabStops.set(id, stop);
+    }
+    if (r2.untagged) {
+      untagged++;
+      continue;
+    }
+    if (r2.key === prevKey) continue;
+    if (seen.has(r2.key)) {
+      cutShort = void 0;
+      break;
+    }
+    seen.add(r2.key);
+    prevKey = r2.key;
+    if (r2.unmeasured) unmeasured++;
+    if (!r2.changed) {
+      hits.push({
+        selector: r2.selector,
+        html: r2.html,
+        detail: "Le focus clavier ne produit aucun changement visible (outline/box-shadow/bordure/fond) \u2014 focus non visible."
+      });
+    }
+    if (obscured.length < 20 && !deadline?.out()) {
+      const o = await page.evaluate(FOCUS_OBSCURED_PROBE);
+      if (o) {
+        obscured.push({
+          selector: o.selector,
+          html: o.html,
+          detail: `Le composant qui re\xE7oit le focus clavier est enti\xE8rement masqu\xE9 par un contenu ajout\xE9 par l'auteur (${o.overlay}) \u2014 il est impossible de voir o\xF9 l'on se trouve au clavier.`
+        });
+      }
+    }
+    if (hits.length >= 20 && obscured.length >= 20) {
+      cutShort = `both recording caps filled at ${seen.size} of the ${count} focusable elements \u2014 enough was found to fail the page, not enough to clear the rest of it`;
+      break;
+    }
+  }
+  if (cutShort && seen.size >= count) cutShort = void 0;
+  const why = cappedRing(capped, limits) ?? cutShort ?? (untagged > 0 ? `Tab crossed ${untagged} element(s) the tagging pass never matched \u2014 a control focusable in the browser but not by this selector (a skip link revealed on focus, a widget moving focus into an untagged node). They were never compared, so this page is not cleared` : unmeasured > 0 ? `${unmeasured} element(s) held focus from page load and could not be photographed unfocused (the page pulled focus straight back), so their focus indicator was never compared and this page is not cleared` : void 0);
+  return { visible: hits, obscured, tabStops: [...tabStops.values()], complete: !why, ...why ? { why } : {} };
+}
+var NATIVE_SEGMENT_STOPS = {
+  date: 5,
+  time: 5,
+  "datetime-local": 8,
+  month: 4,
+  week: 4
+};
+function tabPressBudget(count, limits) {
+  return Math.min(count * 2 + 20, limits.maxFocusables * 2 + 20);
+}
+var FOCUS_WHERE_PROBE = `(() => { ${PRELUDE}
+  const e = document.activeElement;
+  if (!e || e === document.body || e === document.documentElement) return null;
+  if (${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf((e.localName || '').toLowerCase()) >= 0) return null; // dev tooling, not the product (#127)
+  const key = e.getAttribute && e.getAttribute('data-u11y-f');
+  const stops = ${JSON.stringify(NATIVE_SEGMENT_STOPS)};
+  const type = e.tagName === 'INPUT' ? (e.getAttribute('type') || 'text').toLowerCase() : '';
+  // The only stop of an open modal dialog: Tab has nowhere else to go, as on a page with one control.
+  const modal = __modal(e);
+  return { key: key || __sel(e), tagged: !!key, selector: __sel(e), html: __html(e), segments: stops[type] || 1, alone: !!modal && __stops(modal).length < 2 };
+})()`;
+async function probeKeyboardTrapRing(page, limits = PROBE_DEFAULTS, deadline) {
+  const { count, capped } = readSetup(await page.evaluate(focusSetupExpr("", limits.maxFocusables)), limits);
+  if (!count || count < 2) return { hits: [], complete: true };
+  const hits = [];
+  const seen = /* @__PURE__ */ new Set();
+  const confirmPresses = 2;
+  const limit = tabPressBudget(count, limits);
+  let prev = null;
+  let cutShort = `the walk spent its ${limit} Tab presses without the ring ever closing, so the tail of it was never reached`;
+  for (let i = 0; i < limit; i++) {
+    if (deadline?.out()) {
+      cutShort = `the probe budget of ${limits.budgetMs}ms ran out after ${seen.size} of the ${count} focusable elements \u2014 the rest of the ring was never walked`;
+      break;
+    }
+    await page.keyboard.press("Tab");
+    const now = await page.evaluate(FOCUS_WHERE_PROBE);
+    if (!now) {
+      cutShort = void 0;
+      break;
+    }
+    if (prev?.tagged && now.tagged && now.key === prev.key) {
+      if (now.alone) {
+        cutShort = void 0;
+        break;
+      }
+      const budget = Math.max(confirmPresses, (now.segments ?? 1) - 1);
+      let stuck = true;
+      let confirmed = true;
+      for (let k = 0; k < budget && stuck; k++) {
+        if (deadline?.out()) {
+          confirmed = false;
+          break;
+        }
+        await page.keyboard.press("Tab");
+        const again = await page.evaluate(FOCUS_WHERE_PROBE);
+        stuck = again !== null && again.tagged === true && again.key === now.key;
+      }
+      if (!confirmed) {
+        cutShort = `the probe budget of ${limits.budgetMs}ms ran out while confirming whether focus could leave ${now.selector} \u2014 an unconfirmed suspicion is not a non-conformity`;
+        break;
+      }
+      if (stuck) {
+        hits.push({
+          selector: now.selector,
+          html: now.html,
+          detail: `Le focus reste sur cet \xE9l\xE9ment apr\xE8s ${1 + budget} appuis sur Tab, alors que la page compte ${count} \xE9l\xE9ments focalisables \u2014 pi\xE8ge au clavier (2.1.2).`
+        });
+        cutShort = void 0;
+        break;
+      }
+    }
+    if (now.key !== prev?.key) {
+      if (seen.has(now.key)) {
+        cutShort = void 0;
+        break;
+      }
+      seen.add(now.key);
+    }
+    prev = now;
+  }
+  if (cutShort && seen.size >= count) cutShort = void 0;
+  const why = cappedRing(capped, limits) ?? cutShort;
+  return { hits, complete: !why, ...why ? { why } : {} };
+}
+async function probeHoverWalk(page, limits = PROBE_DEFAULTS, deadline) {
+  const setup = await page.evaluate(HOVER_SETUP_PROBE);
+  const triggers = setup;
+  const hits = [];
+  let cutShort;
+  let unreachable = 0;
+  const tried = triggers.slice(0, Math.max(1, limits.maxTriggers));
+  if (tried.length < triggers.length) {
+    cutShort = `only ${tried.length} of the ${triggers.length} hover triggers on this page were opened (probes.maxTriggers) \u2014 the rest were never asked whether Escape dismisses them`;
+  }
+  for (const tr of tried) {
+    if (deadline?.out()) {
+      cutShort = `the probe budget of ${limits.budgetMs}ms ran out with triggers left unopened`;
+      break;
+    }
+    try {
+      await page.hover(`[data-u11y-h="${tr.key}"]`, { timeout: actionTimeout(limits, deadline) });
+    } catch {
+      unreachable++;
+      continue;
+    }
+    await page.waitForTimeout(150);
+    const shown3 = await page.evaluate(hoverVisibleExpr(tr.target));
+    if (!shown3) continue;
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(100);
+    const dismissed = await page.evaluate(hoverVisibleExpr(tr.target, true));
+    await page.mouse.move(2, 2).catch(() => {
+    });
+    if (!dismissed) {
+      hits.push({
+        selector: tr.selector,
+        html: "",
+        detail: `Le contenu r\xE9v\xE9l\xE9 au survol (aria-describedby #${tr.target}) ne se masque pas avec \xC9chap \u2014 Contenu au survol ou au focus (1.4.13).`
+      });
+    }
+    if (hits.length >= Math.min(limits.maxHits, 8)) {
+      cutShort = "the recording cap filled with triggers left unopened \u2014 enough was found to fail the page, not enough to clear the rest of it";
+      break;
+    }
+  }
+  const capped = setup[0]?.total;
+  const why = cutShort ?? (typeof capped === "number" && capped > triggers.length ? `only ${triggers.length} of the ${capped} hover triggers on this page were tagged \u2014 the rest were never opened` : void 0) ?? (unreachable > 0 ? `${unreachable} hover trigger(s) never became actionable, so their content was never opened or dismissed` : void 0);
+  return { hits, complete: !why, ...why ? { why } : {} };
+}
+async function readLosses(page, sc, stress, expr, opts) {
+  const lang = opts.lang ?? "fr";
+  const word = ({ selector, html, ...raw2 }, id) => {
+    const params = Object.fromEntries(Object.entries({ ...raw2, stress }).map(([k, v2]) => [k, typeof v2 === "boolean" ? String(v2) : v2]));
+    const msg = { id, params };
+    return { selector, html, detail: resolveMessage({ message: "", msg }, lang), msg };
+  };
+  const why = await keepState(page, stress, opts);
+  const raw = await page.evaluate(expr);
+  return {
+    lost: (raw?.lost ?? []).map((r2) => word(r2, "dyn-content-lost")),
+    unsure: (raw?.unsure ?? []).map((r2) => ({ sc, ...word(r2, "dyn-content-unsure") })),
+    ...why ? { why } : raw?.capped ? { why: `the walk stopped after ${REFLOW_TEXT_CAP} texts: what comes after them was not measured` } : {}
+  };
+}
+async function keepState(page, stress, opts) {
+  const closed = async () => {
+    const gone2 = await page.evaluate(LOSS_STATE_STEP);
+    return Array.isArray(gone2) ? gone2 : [];
+  };
+  const gone = await closed();
+  if (!gone.length || !opts.deadline?.out() && await opts.reopen?.()) return void 0;
+  return `${gone.join(", ")} closed under the stress (${stress}) and could not be opened again: what it holds was not measured`;
+}
+async function probeReflow(page, size2, opts = {}) {
+  const { width, restore } = size2;
+  const base = await page.evaluate(LOSS_BASELINE_STEP);
+  try {
+    await page.setViewportSize({ width, height: restore.height });
+    const reflow = await page.evaluate(REFLOW_PROBE);
+    const found = await readLosses(page, "1.4.10", "reflow", lossExpr({ reflow: true }), opts);
+    await opts.shot?.("screen-320.png");
+    if (reflow.horizontalScroll && scrollsForNothing(reflow)) {
+      const { selector = "document", html = "" } = reflow.widening?.[0] ?? {};
+      const msg = { id: "dyn-content-unsure", params: { kind: "overhang", items: selector } };
+      found.unsure.push({ sc: "1.4.10", selector, html, detail: resolveMessage({ message: "", msg }, opts.lang ?? "fr"), msg });
+    }
+    if (base?.vertical && !opts.deadline?.out()) {
+      await page.setViewportSize({ width: restore.width, height: VERTICAL_HEIGHT });
+      const upright = await readLosses(page, "1.4.10", "vertical", lossExpr({ upright: true }), opts);
+      for (const { msg: _2, ...hit } of [...upright.lost, ...upright.unsure]) found.unsure.push({ sc: "1.4.10", ...hit });
+      found.why ??= upright.why;
+    }
+    return { reflow: { ...reflow, vertical: base?.vertical ?? 0 }, ...found };
+  } finally {
+    await page.setViewportSize(restore).catch(() => {
+    });
+    await page.evaluate(LOSS_UNDO_STEP).catch(() => {
+    });
+  }
+}
+var VERTICAL_HEIGHT = 256;
+async function runLiveProbes(page, opts = {}) {
+  const limits = { ...PROBE_DEFAULTS, ...opts.limits };
+  const only = opts.only?.length ? new Set(opts.only) : null;
+  const want = (id) => only === null || only.has(id);
+  const deadline = probeDeadline(limits.budgetMs);
+  const canResize = typeof page.setViewportSize === "function" && typeof page.viewportSize === "function";
+  const canType = !!page.keyboard && typeof page.keyboard.press === "function";
+  const canHover = typeof page.hover === "function" && typeof page.waitForTimeout === "function";
+  const canStyle = typeof page.addStyleTag === "function";
+  const size2 = canResize ? page.viewportSize() ?? null : null;
+  const restore = size2 ?? { width: 1280, height: 900 };
+  const out = {
+    v: PROBES_VERSION,
+    focusVisible: [],
+    hover: [],
+    keyboardTrap: [],
+    reflowZoom: [],
+    textSpacing: [],
+    reflow: { horizontalScroll: false },
+    probed: [],
+    skipped: []
+  };
+  const skip = (sc, why) => {
+    out.skipped?.push({ sc, why });
+  };
+  const bounded = async (sc, run) => {
+    if (deadline.out()) {
+      skip(sc, `the probe budget of ${limits.budgetMs}ms was already spent when this criterion came up`);
+      return null;
+    }
+    let timer;
+    const CUT = /* @__PURE__ */ Symbol("cut");
+    const started = Date.now();
+    try {
+      const raced = await Promise.race([
+        run().catch((e) => {
+          throw e;
+        }),
+        new Promise((resolve23) => {
+          timer = setTimeout(() => resolve23(CUT), Math.max(1, deadline.left()));
+        })
+      ]);
+      if (raced === CUT) {
+        skip(sc, `the probe budget of ${limits.budgetMs}ms ran out after ${Date.now() - started}ms \u2014 this measurement did not complete`);
+        return null;
+      }
+      return raced;
+    } catch (e) {
+      skip(sc, String(e?.message ?? e).slice(0, 160));
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+  if (!canResize) skip("1.4.10", "the page object cannot resize its viewport");
+  if (!canType) for (const sc of ["2.4.7", "2.1.2"]) skip(sc, "the page object exposes no keyboard");
+  if (!canHover) skip("1.4.13", "the page object cannot hover");
+  if (!canStyle) skip("1.4.12", "the page object cannot inject a stylesheet");
+  if (want("1.4.4")) {
+    const r2 = await bounded("1.4.4", async () => await page.evaluate(REFLOW_ZOOM_PROBE));
+    if (r2) {
+      out.reflowZoom = r2 ?? [];
+      out.probed.push("1.4.4");
+    }
+  }
+  if (want("1.4.10") && canResize) {
+    const r2 = await bounded(
+      "1.4.10",
+      () => probeReflow(page, { width: limits.reflowWidth, restore }, { lang: opts.lang, deadline, reopen: opts.reopen, shot: opts.shot })
+    );
+    if (!r2) await page.setViewportSize(restore).catch(() => {
+    });
+    else {
+      out.reflow = limits.reflowWidth === PROBE_DEFAULTS.reflowWidth ? r2.reflow : { ...r2.reflow, width: limits.reflowWidth };
+      if (r2.lost.length) out.reflowLost = r2.lost;
+      if (r2.unsure.length) out.unsure = [...out.unsure ?? [], ...r2.unsure];
+      if (r2.why) skip("1.4.10", r2.why);
+      else out.probed.push("1.4.10");
+    }
+  }
+  if (want("1.4.12") && canStyle) {
+    const based = await bounded("1.4.12", async () => await page.evaluate(TEXT_SPACING_BASELINE_STEP));
+    const handle = based === null ? null : await bounded("1.4.12", () => page.addStyleTag({ content: TEXT_SPACING_CSS }));
+    if (handle) {
+      const r2 = await bounded("1.4.12", async () => await page.evaluate(TEXT_SPACING_PROBE));
+      await page.evaluate(REMOVE_TEXT_SPACING_STEP).catch(() => {
+      });
+      if (r2) {
+        out.textSpacing = r2;
+        out.probed.push("1.4.12");
+      }
+    }
+  }
+  if ((want("2.4.7") || want("2.4.11")) && canType) {
+    const r2 = await bounded("2.4.7", () => probeFocusRing(page, "", limits, deadline));
+    if (r2) {
+      out.focusVisible = r2.visible;
+      out.focusObscured = r2.obscured;
+      if (r2.tabStops.length) out.tabStops = r2.tabStops;
+      for (const sc of ["2.4.7", "2.4.11"]) {
+        if (!want(sc)) continue;
+        if (r2.complete) out.probed.push(sc);
+        else skip(sc, r2.why ?? "the walk of the tab ring did not cross the whole of it");
+      }
+    }
+  }
+  if (want("2.1.2") && canType) {
+    const r2 = await bounded("2.1.2", () => probeKeyboardTrapRing(page, limits, deadline));
+    if (r2) {
+      out.keyboardTrap = r2.hits;
+      if (r2.complete) out.probed.push("2.1.2");
+      else skip("2.1.2", r2.why ?? "the walk of the tab ring did not cross the whole of it");
+    }
+  }
+  if (want("1.4.13") && canHover && canType) {
+    const r2 = await bounded("1.4.13", () => probeHoverWalk(page, limits, deadline));
+    if (r2) {
+      out.hover = r2.hits;
+      if (r2.complete) out.probed.push("1.4.13");
+      else skip("1.4.13", r2.why ?? "the hover pass did not open every trigger on the page");
+    }
+  }
+  if (want("4.1.3") && opts.liveRegion) {
+    const clicks = typeof opts.liveRegion === "object" && opts.liveRegion.clicks === true;
+    const r2 = await bounded("4.1.3", () => probeLiveRegion(page, opts.lang ?? "fr", clicks));
+    if (r2) {
+      out.liveRegion = r2.hits;
+      if (r2.complete) out.probed.push("4.1.3");
+      else skip("4.1.3", r2.why ?? "the live-region pass did not exercise the whole page");
+    }
+  }
+  for (const [bucket, sc] of UNREADABLE_BY_OLDER) {
+    if (out[bucket]?.length) {
+      const at = out.probed.indexOf(sc);
+      if (at >= 0) out.probed.splice(at, 1);
+    }
+  }
+  return out;
+}
+var DESTRUCTIVE_NAME_RE = "\\b(supprim|retir|effac|envoy|valid|confirm|pay|achet|command|delete|remove|eras|clear|send|submit|buy|order)";
+function liveRegionExpr(detail, allowClicks) {
+  const d2 = JSON.stringify(detail);
+  const clickLoop = allowClicks ? `
+  // click button[type=button] only (never a submit/link), skipping destructive names
+  const dangerous = new RegExp(${JSON.stringify(DESTRUCTIVE_NAME_RE)}, 'i');
+  const nameOf = (b) => {
+    let n = (b.getAttribute('aria-label') || '') + ' ' + (b.textContent || '') + ' ' + (b.getAttribute('title') || '');
+    // ALL aria-labelledby ids (attribute trimmed): a destructive verb may sit in ANY
+    // referenced id, and the value may carry stray leading/trailing whitespace.
+    for (const id of (b.getAttribute('aria-labelledby') || '').trim().split(/\\s+/)) {
+      if (!id) continue;
+      const t = document.getElementById(id);
+      if (t) n += ' ' + (t.textContent || '');
+    }
+    // Icon-only buttons: the name lives in img[alt] (an attribute \u2014 invisible to
+    // textContent) or an svg <title> (belt-and-braces; textContent usually includes it).
+    for (const im of Array.from(b.querySelectorAll('img[alt]'))) n += ' ' + (im.getAttribute('alt') || '');
+    for (const ti of Array.from(b.querySelectorAll('svg title'))) n += ' ' + (ti.textContent || '');
+    return n;
+  };
+  for (const b of Array.from(document.querySelectorAll('button[type="button"]'))) {
+    if (count >= 20 || hits.length >= 10) { untried += 1; continue; }
+    if (b.disabled || !__vis(b)) continue;
+    if (dangerous.test(nameOf(b))) { untried += 1; continue; } // defense-in-depth: never click a destructive-named button
+    const before = location.href;
+    try { b.click(); } catch (_) {}
+    await settle();
+    if (location.href !== before) { obs.disconnect(); return { hits: hits, untried: untried, navigated: true }; }
+    drain();
+    count++;
+  }` : `
+  // CLICKS DISABLED, and the buttons are counted rather than ignored. A status message very
+  // often appears after a button press and nothing else, so a pass that never pressed one has
+  // not measured 4.1.3 on this page -- it has measured the fields. Reporting how many it
+  // declined is what lets the caller withhold the credit instead of publishing silence.
+  for (const b of Array.from(document.querySelectorAll('button[type="button"]'))) {
+    if (!b.disabled && __vis(b)) untried += 1;
+  }`;
+  return `(async () => { ${PRELUDE}
+  const isLive = (node) => {
+    let el = node && node.nodeType === 1 ? node : (node ? node.parentElement : null);
+    while (el && el !== document.documentElement) {
+      const live = (el.getAttribute && el.getAttribute('aria-live')) || '';
+      const role = (el.getAttribute && el.getAttribute('role')) || '';
+      if (live === 'polite' || live === 'assertive') return true;
+      if (role === 'status' || role === 'alert' || role === 'log') return true;
+      el = el.parentElement;
+    }
+    return false;
+  };
+  const hits = [];
+  const seen = new Set();
+  const records = [];
+  const obs = new MutationObserver((muts) => { for (const m of muts) records.push(m); });
+  obs.observe(document.body, { subtree: true, childList: true, characterData: true });
+  const settle = () => new Promise((r) => setTimeout(r, 40));
+  const drain = () => {
+    for (const m of records.splice(0)) {
+      const targets = m.type === 'characterData' ? [m.target] : Array.from(m.addedNodes);
+      for (const t of targets) {
+        if (!t || (t.textContent || '').trim().length === 0) continue;
+        if (isLive(t)) continue;
+        const host = t.nodeType === 1 ? t : t.parentElement;
+        if (!host || !__vis(host)) continue;
+        const key = __sel(host);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        hits.push({ selector: key, html: __html(host), detail: ${d2} });
+      }
+    }
+  };
+  let count = 0;
+  // How many candidate interactions this pass did NOT perform -- caps, a destructive-sounding
+  // name, clicks turned off. A probe that skipped half a page has not measured it, and the
+  // caller may not read its silence as conformity.
+  let untried = 0;${clickLoop}
+  // toggle checkbox/radio, then restore
+  for (const t of Array.from(document.querySelectorAll('input[type="checkbox"], input[type="radio"]'))) {
+    if (count >= 40 || hits.length >= 10) { untried += 1; continue; }
+    if (t.disabled || !__vis(t)) continue;
+    const before = location.href;
+    const prev = t.checked;
+    // A RADIO IS NOT A CHECKBOX: clicking one UNCHECKS its pair, and restoring only the one we
+    // clicked left the group with nothing selected -- a form the caller's next assertion, or
+    // the user, finds broken. Remember which member of the group was checked and put THAT back.
+    let group = null;
+    if (t.type === 'radio' && t.name) {
+      try {
+        const form = t.form || document;
+        for (const r of Array.from(form.querySelectorAll('input[type="radio"]'))) { if (r.name === t.name && r.checked) { group = r; break; } }
+      } catch (_) {}
+    }
+    try { t.click(); } catch (_) {}
+    await settle();
+    if (location.href !== before) { obs.disconnect(); return { hits: hits, untried: untried, navigated: true }; }
+    drain();
+    try {
+      if (group) { if (!group.checked) { group.checked = true; group.dispatchEvent(new Event('change', { bubbles: true })); } }
+      else if (t.checked !== prev) { t.checked = prev; t.dispatchEvent(new Event('change', { bubbles: true })); }
+    } catch (_) {}
+    count++;
+  }
+  // fill text inputs, then restore
+  for (const inp of Array.from(document.querySelectorAll('input[type="text"], input[type="email"], input[type="search"], textarea'))) {
+    if (count >= 60 || hits.length >= 10) { untried += 1; continue; }
+    if (inp.disabled || inp.readOnly || !__vis(inp)) continue;
+    const before = location.href;
+    const prev = inp.value == null ? '' : String(inp.value);
+    try { inp.value = 'test 123'; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); } catch (_) {}
+    await settle();
+    if (location.href !== before) { obs.disconnect(); return { hits: hits, untried: untried, navigated: true }; }
+    drain();
+    try { inp.value = prev; inp.dispatchEvent(new Event('input', { bubbles: true })); } catch (_) {}
+    count++;
+  }
+  obs.disconnect();
+  return { hits: hits.slice(0, 10), untried: untried, navigated: false };
+})()`;
+}
+var LIVE_REGION_DETAIL = {
+  fr: "Mise \xE0 jour de contenu d\xE9clench\xE9e par une interaction hors d'une r\xE9gion live (aria-live / role=status|alert|log) \u2014 probablement non restitu\xE9e aux technologies d'assistance.",
+  en: "Content update triggered by an interaction outside any live region (aria-live / role=status|alert|log) \u2014 likely not announced to assistive technology."
+};
+async function probeLiveRegion(page, lang, allowClicks) {
+  const detail = LIVE_REGION_DETAIL[lang] ?? LIVE_REGION_DETAIL.en;
+  const r2 = await page.evaluate(liveRegionExpr(detail, allowClicks));
+  const hits = r2?.hits ?? [];
+  if (r2?.navigated) {
+    return {
+      hits,
+      complete: false,
+      why: "an interaction navigated away mid-pass \u2014 everything after it happened on another page, and this one was not finished"
+    };
+  }
+  if (r2?.untried > 0) {
+    return {
+      hits,
+      complete: false,
+      why: `${r2.untried} interactive element(s) were never exercised (clicks disabled, a destructive-sounding name, or a cap) \u2014 a status message that only appears after one of them would not have been seen`
+    };
+  }
+  return { hits, complete: true };
+}
+var REMOVE_TEXT_SPACING_STEP = `(() => {
+  const sheets = Array.from(document.querySelectorAll('style'));
+  for (const s of sheets) {
+    if (s.textContent && s.textContent.indexOf('letter-spacing: 0.12em') >= 0) s.remove();
+  }
+  return true;
+})()`;
+var UNREADABLE_BY_OLDER = [
+  ["focusObscured", "2.4.11"],
+  ["keyboardTrap", "2.1.2"],
+  ["liveRegion", "4.1.3"],
+  ["reflowLost", "1.4.10"]
+];
+
+// src/snapshot.ts
+var SNAPSHOT_VERSION = 1;
+var PAGES_DIR = ".ultra11y/pages";
+function slugifyPageId(input) {
+  let path = input;
+  try {
+    path = new URL(input).pathname;
+    try {
+      path = decodeURIComponent(path);
+    } catch {
+    }
+  } catch {
+  }
+  const slug4 = path.normalize("NFD").replace(new RegExp("\\p{Diacritic}", "gu"), "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  if (slug4) return slug4;
+  return path === "/" || path === "" ? "accueil" : "page";
+}
+function pageIdFor(url) {
+  if (/^https?:\/\//i.test(url)) return slugifyPageId(url);
+  const base = url.split(/[\\/]/).pop() ?? url;
+  return slugifyPageId(base.replace(/\.x?html?$/i, "")) || "page";
+}
+var ID_RE = /^[a-z0-9][a-z0-9-]*$/i;
+function validateSnapshotMeta(raw) {
+  const issues = [];
+  const err = (path, message) => {
+    issues.push({ path, message });
+  };
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    err("meta", "meta must be an object { v, id, name, url, \u2026 }");
+    return { ok: false, issues };
+  }
+  const m3 = raw;
+  const v2 = typeof m3.v === "number" ? m3.v : Number.NaN;
+  if (!Number.isFinite(v2) || v2 < 1) err("meta.v", "v must be a positive integer snapshot-format version");
+  else if (v2 > SNAPSHOT_VERSION) err("meta.v", `snapshot format v${v2} is newer than this engine understands (v${SNAPSHOT_VERSION}) \u2014 upgrade ultra11y`);
+  if (typeof m3.id !== "string" || !m3.id.trim()) err("meta.id", "id must be a non-empty string");
+  else if (!ID_RE.test(m3.id)) err("meta.id", `id "${m3.id}" must match ${ID_RE} (it becomes a directory name)`);
+  if (typeof m3.name !== "string" || !m3.name.trim()) err("meta.name", "name must be a non-empty string");
+  if (typeof m3.url !== "string" || !m3.url.trim()) err("meta.url", "url must be a non-empty string");
+  if (m3.auth !== void 0 && typeof m3.auth !== "boolean") err("meta.auth", "auth must be a boolean");
+  if (m3.route !== void 0 && typeof m3.route !== "string") err("meta.route", "route must be a string");
+  if (m3.notes !== void 0 && typeof m3.notes !== "string") err("meta.notes", "notes must be a string");
+  if (m3.doctype !== void 0 && typeof m3.doctype !== "string") err("meta.doctype", "doctype must be a string");
+  if (m3.loading !== void 0 && (!Array.isArray(m3.loading) || m3.loading.some((s2) => typeof s2 !== "string")))
+    err("meta.loading", "loading must be an array of strings");
+  if (m3.consent !== void 0 && !isConsent(m3.consent)) err("meta.consent", `consent must be one of ${CONSENT_STATES.join(", ")}`);
+  if (m3.consentMarkers !== void 0 && (!Array.isArray(m3.consentMarkers) || m3.consentMarkers.some((s2) => typeof s2 !== "string")))
+    err("meta.consentMarkers", "consentMarkers must be an array of strings");
+  if (m3.sources !== void 0 && (!Array.isArray(m3.sources) || m3.sources.some((s2) => typeof s2 !== "string")))
+    err("meta.sources", "sources must be an array of strings");
+  if (m3.modals !== void 0 && (!Array.isArray(m3.modals) || m3.modals.some((i) => !Number.isInteger(i))))
+    err("meta.modals", "modals must be an array of integers");
+  const j = m3.journey;
+  if (j !== void 0 && (typeof j !== "object" || j === null || typeof j.name !== "string" || !Number.isInteger(j.step) || typeof j.action !== "string" || typeof j.keyboard !== "boolean"))
+    err("meta.journey", "journey must be { name: string, step: integer, action: string, keyboard: boolean }");
+  if (issues.length) return { ok: false, issues };
+  return {
+    ok: true,
+    issues,
+    meta: {
+      v: v2,
+      id: m3.id,
+      name: m3.name,
+      url: m3.url,
+      ...typeof m3.route === "string" ? { route: m3.route } : {},
+      ...typeof m3.auth === "boolean" ? { auth: m3.auth } : {},
+      ...m3.viewport && typeof m3.viewport === "object" ? { viewport: m3.viewport } : {},
+      ...typeof m3.capturedAt === "string" ? { capturedAt: m3.capturedAt } : {},
+      ...typeof m3.runner === "string" ? { runner: m3.runner } : {},
+      // THE FIELD THIS WHITELIST USED TO EAT. Every producer records the doctype — the
+      // collector reads it, the Playwright/Cypress path and `scan` both forward it — and it
+      // died here, silently, on the way in AND on the way back off disk (this function guards
+      // both). So `SnapshotMeta.doctype` was always absent, which the harvest correctly reads
+      // as « this capture never looked » — and RGAA 8.1, whose entire subject is that string,
+      // was unanswerable on every page of every project. A rebuild-from-whitelist drops what
+      // it does not name, so adding a field to the type is only ever half the change.
+      ...typeof m3.doctype === "string" ? { doctype: m3.doctype } : {},
+      ...Array.isArray(m3.sources) ? { sources: m3.sources } : {},
+      ...typeof m3.notes === "string" ? { notes: m3.notes } : {},
+      // Kept only when it says something: an empty list is a page that was ready.
+      ...Array.isArray(m3.loading) && m3.loading.length ? { loading: m3.loading } : {},
+      // Same whitelist lesson as `doctype`: a field the rebuild does not name dies here.
+      ...isConsent(m3.consent) ? { consent: m3.consent } : {},
+      ...Array.isArray(m3.consentMarkers) && m3.consentMarkers.length ? { consentMarkers: m3.consentMarkers } : {},
+      // An empty list says something here: the open dialogs are not modal.
+      ...Array.isArray(m3.modals) ? { modals: m3.modals } : {},
+      ...j ? { journey: { name: j.name, step: j.step, action: j.action, keyboard: j.keyboard } } : {}
+    }
+  };
+}
+function snapshotDir(root, id) {
+  return join3(root, PAGES_DIR, id);
+}
+var MANIFEST_FILE = "manifest.json";
+var MANIFEST_VERSION = 1;
+var SNAPSHOT_FILES = [
+  "meta.json",
+  "dom.html",
+  "styles.json",
+  "boxes.json",
+  "axtree.json",
+  "sr.json",
+  "media.json",
+  "css.json",
+  "probes.json",
+  "axe.json",
+  "scripts.json",
+  "screen.png",
+  "screen-full.png",
+  "screen-320.png"
+];
+var sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+function evidenceId(m3) {
+  const { v: v2, page, url, journey, viewport, capturedAt, runner } = m3;
+  const artefacts = Object.entries(m3.artefacts).sort(([a2], [b]) => a2 < b ? -1 : 1);
+  return `sha256:${sha256(JSON.stringify([v2, page, url, journey ?? null, viewport ?? null, capturedAt ?? null, runner ?? null, artefacts]))}`;
+}
+function writeManifest(dir, meta2) {
+  const artefacts = {};
+  for (const f2 of SNAPSHOT_FILES) {
+    if (!existsSync2(join3(dir, f2))) continue;
+    const bytes = readFileSync3(join3(dir, f2));
+    artefacts[f2] = { sha256: sha256(bytes), bytes: bytes.length, ...f2 === "screen-320.png" ? { width: 320 } : {} };
+  }
+  const body = {
+    v: MANIFEST_VERSION,
+    page: meta2.id,
+    url: meta2.url,
+    ...meta2.journey ? { journey: meta2.journey } : {},
+    ...meta2.viewport ? { viewport: meta2.viewport } : {},
+    ...meta2.capturedAt ? { capturedAt: meta2.capturedAt } : {},
+    ...meta2.runner ? { runner: meta2.runner } : {},
+    artefacts
+  };
+  writeFileSync(join3(dir, MANIFEST_FILE), `${JSON.stringify({ evidence: evidenceId(body), ...body }, null, 2)}
+`);
+}
+function writeSnapshot(root, snap) {
+  const dir = snapshotDir(root, snap.meta.id);
+  mkdirSync(dir, { recursive: true });
+  for (const f2 of [MANIFEST_FILE, ...SNAPSHOT_FILES]) rmSync(join3(dir, f2), { force: true });
+  writeFileSync(join3(dir, "meta.json"), `${JSON.stringify(snap.meta, null, 2)}
+`);
+  const comment = formatCaptureComment({
+    v: 1,
+    page: snap.meta.id,
+    url: snap.meta.url,
+    ...snap.meta.sources?.[0] ? { sourceFile: snap.meta.sources[0] } : {},
+    name: snap.meta.name
+  });
+  writeFileSync(join3(dir, "dom.html"), `${comment}
+${snap.dom}
+`);
+  if (snap.styles) writeFileSync(join3(dir, "styles.json"), `${JSON.stringify(snap.styles)}
+`);
+  if (snap.boxes) writeFileSync(join3(dir, "boxes.json"), `${JSON.stringify(snap.boxes)}
+`);
+  if (snap.axtree) {
+    writeFileSync(join3(dir, "axtree.json"), `${JSON.stringify(snap.axtree)}
+`);
+    writeFileSync(join3(dir, "sr.json"), `${JSON.stringify(announce(snap.axtree))}
+`);
+  }
+  if (snap.media) writeFileSync(join3(dir, "media.json"), `${JSON.stringify(snap.media)}
+`);
+  if (snap.css) writeFileSync(join3(dir, "css.json"), `${JSON.stringify(snap.css)}
+`);
+  if (snap.probes) writeFileSync(join3(dir, "probes.json"), `${JSON.stringify(snap.probes)}
+`);
+  if (snap.axe) writeFileSync(join3(dir, "axe.json"), `${JSON.stringify(snap.axe)}
+`);
+  if (snap.scripts) writeFileSync(join3(dir, "scripts.json"), `${JSON.stringify(snap.scripts)}
+`);
+  if (snap.screenshotBase64) {
+    try {
+      writeFileSync(join3(dir, "screen.png"), Buffer.from(snap.screenshotBase64, "base64"));
+    } catch {
+    }
+  }
+  if (snap.screenshotFullBase64) {
+    try {
+      writeFileSync(join3(dir, "screen-full.png"), Buffer.from(snap.screenshotFullBase64, "base64"));
+    } catch {
+    }
+  }
+  if (snap.screenshot320Base64) {
+    try {
+      writeFileSync(join3(dir, "screen-320.png"), Buffer.from(snap.screenshot320Base64, "base64"));
+    } catch {
+    }
+  }
+  writeManifest(dir, snap.meta);
+  return dir;
+}
+function readJson(file) {
+  try {
+    return JSON.parse(readFileSync3(file, "utf8"));
+  } catch {
+    return void 0;
+  }
+}
+function readSnapshot(dir) {
+  const rawMeta = readJson(join3(dir, "meta.json"));
+  if (rawMeta === void 0) return null;
+  const v2 = validateSnapshotMeta(rawMeta);
+  if (!v2.ok || !v2.meta) return null;
+  let dom;
+  try {
+    dom = readFileSync3(join3(dir, "dom.html"), "utf8");
+  } catch {
+    return null;
+  }
+  const styles = readJson(join3(dir, "styles.json"));
+  const boxes = readJson(join3(dir, "boxes.json"));
+  const axtree = readJson(join3(dir, "axtree.json"));
+  const sr = readSr(dir);
+  const media = readMedia(dir);
+  const css = readJson(join3(dir, "css.json"));
+  const probes = readJson(join3(dir, "probes.json"));
+  const axe = readJson(join3(dir, "axe.json"));
+  const scripts = readScripts(dir);
+  const shot = join3(dir, "screen.png");
+  const full = join3(dir, "screen-full.png");
+  const narrow = join3(dir, "screen-320.png");
+  return {
+    meta: v2.meta,
+    dom,
+    ...styles ? { styles } : {},
+    ...boxes ? { boxes } : {},
+    ...axtree ? { axtree } : {},
+    ...sr ? { sr } : {},
+    ...media ? { media } : {},
+    ...css ? { css } : {},
+    ...probes ? { probes } : {},
+    ...axe ? { axe } : {},
+    ...scripts ? { scripts } : {},
+    ...existsSync2(shot) ? { screenshot: "screen.png" } : {},
+    ...existsSync2(full) ? { screenshotFull: "screen-full.png" } : {},
+    ...existsSync2(narrow) ? { screenshot320: "screen-320.png" } : {}
+  };
+}
+function readSr(dir) {
+  const raw = readJson(join3(dir, "sr.json"));
+  if (!isObj(raw) || raw.v !== 1 || !Array.isArray(raw.entries)) return void 0;
+  const entries = raw.entries.filter(
+    (e) => isObj(e) && isStr(e.role) && isStr(e.name) && isStr(e.text) && Array.isArray(e.states)
+  );
+  return { v: 1, entries, ...raw.truncated === true ? { truncated: true } : {} };
+}
+function readMedia(dir) {
+  const raw = readJson(join3(dir, "media.json"));
+  if (!isObj(raw) || raw.v !== 1 || !Array.isArray(raw.items)) return void 0;
+  const items = raw.items.filter(
+    (e) => isObj(e) && isStr(e.tag) && isStr(e.selector) && Array.isArray(e.tracks) && Array.isArray(e.companions)
+  );
+  const flash = isObj(raw.flash) && isStr(raw.flash.outcome) && isNum(raw.flash.frames) ? raw.flash : void 0;
+  return { v: 1, items, ...flash ? { flash } : {}, ...isStr(raw.flashSkipped) ? { flashSkipped: raw.flashSkipped } : {} };
+}
+function readScripts(dir) {
+  return asScriptsDigest(readJson(join3(dir, "scripts.json")));
+}
+var isConsent = (x2) => CONSENT_STATES.includes(x2);
+var isStr = (x2) => typeof x2 === "string";
+var isNum = (x2) => typeof x2 === "number";
+var isBool = (x2) => typeof x2 === "boolean";
+var isObj = (x2) => x2 !== null && typeof x2 === "object" && !Array.isArray(x2);
+var isStrArr = (x2) => Array.isArray(x2) && x2.every(isStr);
+var isNumArr = (x2) => Array.isArray(x2) && x2.every(isNum);
+var isBehaviourEl = (e) => isNum(e.i) && isStr(e.tag) && isStr(e.selector) && (e.html === void 0 || isStr(e.html));
+var LISTENER_OK = (l) => isObj(l) && isBehaviourEl(l) && isStrArr(l.events) && isBool(l.native) && isBool(l.flagged) && isBool(l.mouseOnly) && (l.role === void 0 || isStr(l.role)) && (l.tabindex === void 0 || isStr(l.tabindex));
+var DELEGATED_OK = (g) => isObj(g) && isStr(g.target) && isStrArr(g.events);
+var INLINE_OK = (e) => isObj(e) && isBehaviourEl(e) && isStrArr(e.attrs);
+var ARIA_MUTATION_OK = (m3) => isObj(m3) && isBehaviourEl(m3) && isStr(m3.attr) && (m3.from === null || isStr(m3.from)) && Array.isArray(m3.values) && m3.values.every((v2) => v2 === null || isStr(v2)) && isNum(m3.count) && (m3.phase === "idle" || m3.phase === "interaction" || m3.phase === "both");
+var LIVE_REGION_OK = (r2) => isObj(r2) && isBehaviourEl(r2) && isBool(r2.changed) && (r2.live === void 0 || isStr(r2.live)) && (r2.role === void 0 || isStr(r2.role)) && (r2.atomic === void 0 || isStr(r2.atomic));
+var UPDATE_OK = (u2) => isObj(u2) && isBehaviourEl(u2) && isStrArr(u2.kinds);
+var MOTION_OK = (m3) => isObj(m3) && isBehaviourEl(m3) && isNum(m3.changes) && isStrArr(m3.kinds);
+var ANIMATION_OK = (a2) => isObj(a2) && isBehaviourEl(a2) && isStr(a2.name) && (a2.iterations === "infinite" || isNum(a2.iterations)) && isNum(a2.durationMs);
+var RESOURCE_OK = (r2) => isObj(r2) && (r2.kind === "script" || r2.kind === "stylesheet") && (r2.origin === "inline" || r2.origin === "same-origin" || r2.origin === "cross-origin") && (r2.url === void 0 || isStr(r2.url)) && (r2.size === void 0 || isNum(r2.size));
+var TIMERS_OK = (t3) => isObj(t3) && (t3.source === "init" || t3.source === "window" || t3.source === "none") && isNumArr(t3.intervals) && isNum(t3.timeouts) && isNumArr(t3.longTimeouts) && isNum(t3.inlineSetInterval) && isNum(t3.inlineSetTimeout) && (t3.metaRefresh === void 0 || isStr(t3.metaRefresh));
+var drop = (dropped, field, n) => {
+  if (n > 0) dropped[field] = (dropped[field] ?? 0) + n;
+};
+var listField = (raw, ok, field, dropped) => {
+  if (raw === void 0) return void 0;
+  if (!Array.isArray(raw)) {
+    drop(dropped, field, 1);
+    return void 0;
+  }
+  const kept = raw.filter(ok);
+  drop(dropped, field, raw.length - kept.length);
+  return kept;
+};
+var countsOf = (raw, field, dropped) => {
+  if (!isObj(raw)) {
+    if (raw !== void 0) drop(dropped, field, 1);
+    return {};
+  }
+  const entries = Object.entries(raw);
+  const kept = entries.filter(([, v2]) => isNum(v2));
+  drop(dropped, field, entries.length - kept.length);
+  return Object.fromEntries(kept);
+};
+function asScriptsDigest(input) {
+  if (!isObj(input)) return void 0;
+  const raw = input;
+  if (typeof raw.v !== "number" || raw.v < 1 || raw.v > SCRIPTS_VERSION) return void 0;
+  if (raw.collected !== "cdp" && raw.collected !== "dom" && raw.collected !== "none") return void 0;
+  const dropped = {};
+  for (const [k, n] of Object.entries(countsOf(raw.invalid, "invalid", dropped))) drop(dropped, k, n);
+  const out = { v: raw.v, collected: raw.collected, caps: countsOf(raw.caps, "caps", dropped) };
+  if (isStr(raw.why)) out.why = raw.why;
+  else if (raw.why !== void 0) drop(dropped, "why", 1);
+  if (isNum(raw.windowMs)) out.windowMs = raw.windowMs;
+  else if (raw.windowMs !== void 0) drop(dropped, "windowMs", 1);
+  if (isNum(raw.idleMs)) out.idleMs = raw.idleMs;
+  else if (raw.idleMs !== void 0) drop(dropped, "idleMs", 1);
+  const listeners = listField(raw.listeners, LISTENER_OK, "listeners", dropped);
+  const delegated = listField(raw.delegated, DELEGATED_OK, "delegated", dropped);
+  const inline = listField(raw.inline, INLINE_OK, "inline", dropped);
+  const ariaMutations = listField(raw.ariaMutations, ARIA_MUTATION_OK, "ariaMutations", dropped);
+  const liveRegions = listField(raw.liveRegions, LIVE_REGION_OK, "liveRegions", dropped);
+  const updates = listField(raw.updates, UPDATE_OK, "updates", dropped);
+  const motion = listField(raw.motion, MOTION_OK, "motion", dropped);
+  const animations = listField(raw.animations, ANIMATION_OK, "animations", dropped);
+  const resources = listField(raw.resources, RESOURCE_OK, "resources", dropped);
+  const truncated = countsOf(raw.truncated, "truncated", dropped);
+  const timersOk = TIMERS_OK(raw.timers);
+  if (raw.timers !== void 0 && !timersOk) drop(dropped, "timers", 1);
+  return {
+    ...out,
+    ...listeners ? { listeners } : {},
+    ...delegated ? { delegated } : {},
+    ...inline ? { inline } : {},
+    ...ariaMutations ? { ariaMutations } : {},
+    ...liveRegions ? { liveRegions } : {},
+    ...updates ? { updates } : {},
+    ...motion ? { motion } : {},
+    ...animations ? { animations } : {},
+    ...resources ? { resources } : {},
+    ...timersOk ? { timers: raw.timers } : {},
+    // The truncated counts are evidence-bearing only when non-empty; an all-invalid or
+    // non-object `truncated` says nothing was capped — and is itself recorded in `invalid`.
+    ...Object.keys(truncated).length ? { truncated } : {},
+    ...Object.keys(dropped).length ? { invalid: Object.fromEntries(Object.entries(dropped).sort(([a2], [b]) => a2.localeCompare(b))) } : {}
+  };
+}
+function pageScreenshot(pagesDir, id) {
+  for (const f2 of ["screen-full.png", "screen.png"]) {
+    const p2 = join3(pagesDir, id, f2);
+    if (existsSync2(p2)) return p2;
+  }
+  return void 0;
+}
+function readSnapshots(root) {
+  const base = join3(root, PAGES_DIR);
+  let dirs;
+  try {
+    dirs = readdirSync2(base, { withFileTypes: true }).filter((d2) => d2.isDirectory()).map((d2) => d2.name);
+  } catch {
+    return [];
+  }
+  const out = [];
+  for (const d2 of dirs.sort()) {
+    const s2 = readSnapshot(join3(base, d2));
+    if (s2) out.push(s2);
+  }
+  return out;
+}
+function alignedBoxes(dom, boxes, doc) {
+  const parsed = doc ?? parseHtml(dom, "snapshot");
+  const out = /* @__PURE__ */ new Map();
+  for (const e of boxes.entries) {
+    const el = parsed.elements[e.i];
+    if (!el || el.tag !== e.tag) return null;
+    out.set(e.i, e);
+  }
+  return out;
+}
+function isSnapshotDom(file) {
+  const posix6 = file.split("\\").join("/");
+  return posix6.endsWith("/dom.html") && posix6.includes(`${PAGES_DIR}/`);
+}
+function snapshotPageId(file) {
+  if (!file) return void 0;
+  const segs = file.split("\\").join("/").split("/");
+  const marker = PAGES_DIR.split("/");
+  if (segs.length < marker.length + 2) return void 0;
+  if (segs[segs.length - 1] !== "dom.html") return void 0;
+  const idAt = segs.length - 2;
+  for (let i = 0; i < marker.length; i++) if (segs[idAt - marker.length + i] !== marker[i]) return void 0;
+  const id = segs[idAt];
+  return id !== void 0 && ID_RE.test(id) ? id : void 0;
+}
+function align(doc, entries) {
+  const out = /* @__PURE__ */ new Map();
+  for (const e of entries) {
+    const el = doc.elements[e.i];
+    if (!el || el.tag !== e.tag) return null;
+    out.set(e.i, e);
+  }
+  return out;
+}
+function attachSignals(doc) {
+  if (!isSnapshotDom(doc.file)) return;
+  const dir = dirname2(doc.file);
+  const styles = readJson(join3(dir, "styles.json"));
+  const boxes = readJson(join3(dir, "boxes.json"));
+  const axtree = readJson(join3(dir, "axtree.json"));
+  const sr = readSr(dir);
+  const media = readMedia(dir);
+  const css = readJson(join3(dir, "css.json"));
+  const meta2 = readJson(join3(dir, "meta.json"));
+  const loading = Array.isArray(meta2?.loading) ? meta2.loading.filter((m3) => typeof m3 === "string") : [];
+  const probes = readJson(join3(dir, "probes.json"));
+  const axe = readJson(join3(dir, "axe.json"));
+  const scripts = readScripts(dir);
+  const shot = join3(dir, "screen.png");
+  const alignedStyleMap = styles ? align(doc, styles.entries) : null;
+  const alignedBoxMap = boxes ? align(doc, boxes.entries) : null;
+  const truncated = Boolean(styles?.truncated || boxes?.truncated);
+  const signals = {
+    ...alignedStyleMap ? { styles: alignedStyleMap } : {},
+    ...alignedBoxMap ? { boxes: alignedBoxMap } : {},
+    ...axtree ? { axtree } : {},
+    // Not element-indexed, so it needs no alignment — it is a property of the stylesheet.
+    ...css ? { css } : {},
+    ...existsSync2(shot) ? { screenshot: shot } : {},
+    ...meta2?.doctype !== void 0 ? { doctype: meta2.doctype } : {},
+    ...typeof meta2?.url === "string" ? { url: meta2.url } : {},
+    ...Array.isArray(meta2?.modals) ? { modals: meta2.modals } : {},
+    ...isConsent(meta2?.consent) ? { consent: meta2.consent } : {},
+    ...probes ? { probes } : {},
+    ...axe ? { axe } : {},
+    // Not aligned wholesale like the styles: its reader verifies each entry's tag against the
+    // DOM, because an element the page created during the window legitimately has no ordinal.
+    ...scripts ? { scripts } : {},
+    // Element-indexed by ordinal + tag like the scripts digest, and verified per entry by its
+    // reader (src/adjudicate-subjects.ts) for the same reason.
+    ...sr ? { sr } : {},
+    ...media ? { media } : {},
+    ...truncated ? { truncated } : {},
+    ...loading.length ? { capturedLoading: loading } : {}
+  };
+  if (Object.keys(signals).length) doc.signals = signals;
 }
 
 // src/rules/rule.ts
@@ -28558,6 +28845,8 @@ var PROBE_WCAG = {
   "focus-obscured": "2.4.11",
   "focus-hidden": "2.4.3",
   // Focus Order — Tab stopped on an element that nothing showed, even then
+  "reflow-lost": "1.4.10",
+  // Reflow — content a 320px window cuts and nothing scrolls to
   "reflow-zoom": "1.4.4",
   // Resize Text / 200% zoom — content clipped/lost when enlarged
   "text-spacing": "1.4.12",
@@ -28599,6 +28888,7 @@ var PROBE_SEVERITY = {
   // are — the same class of blocker as focus that produces no indicator at all.
   "focus-obscured": "majeur",
   "focus-hidden": "majeur",
+  "reflow-lost": "majeur",
   "reflow-zoom": "majeur",
   "text-spacing": "mineur",
   hover: "mineur",
@@ -28849,6 +29139,9 @@ function scForAxe(ruleId, tags, html) {
   if (isAxeLinkNode(ruleId, html)) return AXE_WCAG["link-name"];
   return AXE_WCAG[ruleId] ?? scFromWcagTags(tags) ?? FALLBACK_SC;
 }
+var STRESS_RULES = {
+  "1.4.10": "dyn-reflow"
+};
 
 // src/buttons.ts
 var roleOf = (el) => (attr(el, "role") ?? "").trim().toLowerCase().split(/\s+/)[0] ?? "";
@@ -34806,7 +35099,7 @@ var rgaa_default = {
       ],
       wcag: ["1.4.10"],
       appliesTo: {
-        ruleIds: ["dyn-input-overflow-reflow", "dyn-reflow"]
+        ruleIds: ["dyn-input-overflow-reflow", "dyn-reflow", "dyn-reflow-lost"]
       },
       automation: {
         tests: {
@@ -34822,6 +35115,12 @@ var rgaa_default = {
           },
           {
             id: "dyn-reflow",
+            tests: ["1"],
+            effect: "candidate",
+            rationale: "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+          },
+          {
+            id: "dyn-reflow-lost",
             tests: ["1"],
             effect: "candidate",
             rationale: "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
@@ -37933,7 +38232,8 @@ function docSignalRuleIds() {
 // src/coverage.ts
 function renderedProvesOn(sc, cov) {
   if (!cov) return false;
-  if ([...cov.unexplored ?? [], ...cov.unmeasured ?? []].some((ruleId) => renderedRulesFor(sc).includes(ruleId))) return false;
+  if ([...cov.unexplored ?? [], ...cov.unmeasured ?? []].some((ruleId) => ruleId === STRESS_RULES[sc] || renderedRulesFor(sc).includes(ruleId)))
+    return false;
   if (cov.scs?.includes(sc)) return true;
   if (AXE_DECIDES[sc] && cov.axe) return true;
   const rules = renderedRulesFor(sc);
@@ -40875,7 +41175,8 @@ function reflowShared(docs) {
 }
 function reflowNote(reflow, shared) {
   if (!reflow) return "";
-  if (!reflow.horizontalScroll) return " horizontal scroll at 320px: no;";
+  const upright = reflow.vertical === 0 ? " vertical text: none;" : "";
+  if (!reflow.horizontalScroll) return ` horizontal scroll at 320px: no;${upright}`;
   const name = (w2) => shared.has(reflowKey(w2)) ? `${w2.selector} [shared component]` : w2.selector;
   const items = reflowItems(reflow);
   const wide = items.filter((w2) => w2.kind === "box").map(name);
@@ -40892,7 +41193,7 @@ function reflowNote(reflow, shared) {
       note += ` content beyond the viewport: ${c.textCount} text block(s)${c.textCount ? ` \u2014 ${list2("text")}` : ""}, ${c.controlCount} control(s)/replaced element(s)${c.controlCount ? ` \u2014 ${list2("control")}` : ""}${incomplete};`;
     }
   }
-  return note;
+  return note + upright;
 }
 function measured(sc) {
   return (docs) => {
@@ -40916,8 +41217,8 @@ function measuredPerPage(sc, docs, shared) {
     if (page === void 0 || !s2) return [];
     const out = [];
     const probes = s2.probes;
-    if (probes?.probed?.includes(sc)) {
-      const issues = PROBE_KEYS[sc]?.flatMap((k) => probes[k] ?? []) ?? [];
+    const issues = PROBE_KEYS[sc]?.flatMap((k) => probes?.[k] ?? []) ?? [];
+    if (probes && (probes.probed?.includes(sc) || issues.length)) {
       const scroll = sc === "1.4.10" && probes.reflow ? reflowNote(probes.reflow, shared) : "";
       out.push(
         hAt(
@@ -40929,6 +41230,17 @@ function measuredPerPage(sc, docs, shared) {
         )
       );
     }
+    for (const u2 of probes?.unsure ?? [])
+      if (u2.sc === sc)
+        out.push(
+          hAt(
+            d2,
+            1,
+            `probe:${sc}`,
+            `page="${page}" TO BE JUDGED, the probe cannot: ${(u2.msg ? resolveMessage({ message: u2.detail, msg: u2.msg }, "en") : u2.detail).slice(0, 220)}`,
+            `probeunsure|${sc}|${u2.selector}`
+          )
+        );
     for (const sk of probes?.skipped ?? [])
       if (sk.sc === sc)
         out.push(
@@ -40962,7 +41274,7 @@ function measuredPerPage(sc, docs, shared) {
 }
 var PROBE_KEYS = {
   "1.4.4": ["reflowZoom", "inputOverflowZoom"],
-  "1.4.10": ["inputOverflowReflow"],
+  "1.4.10": ["inputOverflowReflow", "reflowLost"],
   "1.4.12": ["textSpacing", "inputOverflowSpacing"],
   "1.4.13": ["hover"],
   "2.1.2": ["keyboardTrap"],
@@ -63828,6 +64140,12 @@ function collectionFor(audit, q3) {
     for (const o of direct) explain(entry2, against(entry2, o));
     return true;
   });
+  const unopened = audit.scope.pageCoverage?.[entry2.page]?.unexplored ?? [];
+  for (const need of required) {
+    if (missing.includes(need) || !need.startsWith("probe:") || !unopened.includes(STRESS_RULES[need.slice(6)] ?? "")) continue;
+    missing.push(need);
+    explain(entry2, [{ code: "not-collected", artefact: need, detail: "the page holds a dialog that no captured state opened" }]);
+  }
   const blocked = whole(entry2).length > 0;
   if (q3.viewport !== void 0) {
     const widthOf = (x2) => x2 === "probe:1.4.10" ? 320 : entry2.viewport?.width;
@@ -64448,6 +64766,8 @@ function newAccum() {
     uncertainStatic: /* @__PURE__ */ new Map(),
     unexplored: [],
     exposed: /* @__PURE__ */ new Map(),
+    openedDialogs: /* @__PURE__ */ new Set(),
+    unsure: [],
     metadataTitleShells: /* @__PURE__ */ new Set(),
     allFindings: [],
     packFindings: [],
@@ -64513,6 +64833,22 @@ function recordExposure(acc, doc, page, unexplored2) {
     for (const p2 of ["visual", "at", "tab"]) if (is[p2] === "yes") shown3[p2].add(identity);
   }
 }
+function recordDialogs(acc, doc, page) {
+  for (const el of doc.elements) {
+    if (el.tag !== "dialog" && !/^(alert)?dialog$/.test((attr(el, "role") ?? "").trim())) continue;
+    const text2 = textContent(el).replace(/\s+/g, " ").trim();
+    if (!text2 && !el.children.some((c) => c.type === "element")) continue;
+    const name = attr(el, "id") ?? attr(el, "aria-label") ?? attr(el, "aria-labelledby") ?? "";
+    const address2 = pageAddressOf(doc);
+    const identities = [`${name}|${text2}`, ...name ? [`${address2} ${name}`] : []];
+    const seen = exposureOf(el, doc).visual;
+    const shown3 = el.tag !== "dialog" ? seen : !hasAttr(el, "open") || seen === "no" ? "no" : "yes";
+    if (shown3 === "yes") for (const i of identities) acc.openedDialogs.add(i);
+    if (shown3 !== "no" || !doc.signals?.probes) continue;
+    for (const [criteriaId, ruleId] of Object.entries(STRESS_RULES))
+      acc.unexplored.push({ finding: { ruleId, criteriaId, selectorHint: selectorFor(el) }, page, address: address2, dialog: identities, lacks: "visual" });
+  }
+}
 var CONTRASTS_LISTED = 50;
 function recordContrasts(acc, doc, page) {
   const open = /* @__PURE__ */ new Set();
@@ -64547,6 +64883,11 @@ function unmeasuredReason(sc, acc) {
   const listed2 = shown3.length ? ` Not measured: ${shown3.join(", ")}${where.length > shown3.length ? `, and ${where.length - shown3.length} more` : ""}.` : "";
   return `A contrast could not be measured, so this criterion is neither failed nor conforming yet.${listed2} Read the colours on the displayed page and rule on them.`;
 }
+function unsureReason(sc, acc) {
+  const where = [...new Set(acc.unsure.filter((u2) => u2.sc === sc).map((u2) => `${u2.selector} (${u2.page})`))].sort();
+  if (!where.length) return void 0;
+  return `The probe saw content it can neither call lost nor clear: ${where.slice(0, 8).join(", ")}${where.length > 8 ? `, and ${where.length - 8} more` : ""}. Look at it on the displayed page and rule on it.`;
+}
 function unexploredReason(sc, acc) {
   const where = [...new Set(acc.unexplored.filter((u2) => u2.finding.criteriaId === sc).map((u2) => `${u2.finding.selectorHint} (${u2.page})`))].sort();
   if (!where.length) return void 0;
@@ -64565,7 +64906,10 @@ function foldDoc(acc, doc, graph) {
   }
   const unexplored2 = [];
   let findings = runRules(doc, void 0, unexplored2);
-  if (doc.capture?.page) recordExposure(acc, doc, doc.capture.page, unexplored2);
+  if (doc.capture?.page) {
+    recordExposure(acc, doc, doc.capture.page, unexplored2);
+    if (!doc.signals?.capturedLoading?.length) recordDialogs(acc, doc, doc.capture.page);
+  }
   if (!graph) findings = holdBackFrameworkTitle(acc, doc, findings);
   if (graph) {
     const cross = runCrossRules(doc, graph);
@@ -64649,6 +64993,10 @@ function foldDoc(acc, doc, graph) {
         seen.add(pageId);
         acc.probedScs.set(sc, seen);
         acc.renderedScs.add(sc);
+      }
+      for (const u2 of placeholder ? [] : probes.unsure ?? []) {
+        acc.unsure.push({ sc: u2.sc, page: pageId, selector: u2.selector });
+        if (STRESS_RULES[u2.sc]) acc.unmeasured.set(pageId, /* @__PURE__ */ new Set([...acc.unmeasured.get(pageId) ?? [], STRESS_RULES[u2.sc]]));
       }
       for (const f2 of probeFindings(probes, doc, pageId)) {
         const list2 = acc.byCriterion.get(f2.criteriaId) ?? [];
@@ -64843,6 +65191,7 @@ function probeFindings(probes, doc, page) {
     ["focusObscured", "focus-obscured"],
     ["keyboardTrap", "keyboard-trap"],
     ["hover", "hover"],
+    ["reflowLost", "reflow-lost"],
     ["reflowZoom", "reflow-zoom"],
     ["textSpacing", "text-spacing"],
     // The STATEFUL families — measured after the page was typed into, and `probed` credits
@@ -64864,14 +65213,24 @@ function probeFindings(probes, doc, page) {
   for (const [key2, engine] of buckets) {
     const hits = probes[key2];
     if (!Array.isArray(hits)) continue;
-    for (const h3 of hits) add2(PROBE_WCAG[engine], `dyn-${engine}`, PROBE_SEVERITY[engine], h3.selector, h3.html, h3.detail);
+    for (const h3 of hits) {
+      add2(
+        PROBE_WCAG[engine],
+        `dyn-${engine}`,
+        PROBE_SEVERITY[engine],
+        h3.selector,
+        h3.html,
+        h3.msg ? resolveMessage({ message: h3.detail, msg: h3.msg }, "en") : h3.detail
+      );
+      if (h3.msg) out[out.length - 1].msg = h3.msg;
+    }
   }
   for (const { stop, params } of hiddenStops(probes.tabStops)) {
     const msg = { id: "dyn-focus-hidden", params };
     add2(PROBE_WCAG["focus-hidden"], msg.id, PROBE_SEVERITY["focus-hidden"], stop.selector, stop.html ?? "", resolveMessage({ message: "", msg }, "en"));
     out[out.length - 1].msg = msg;
   }
-  if (probes.reflow?.horizontalScroll) {
+  if (probes.reflow?.horizontalScroll && !scrollsForNothing(probes.reflow)) {
     const wide = probes.reflow.widening ?? [];
     const widening = wide.map((w2) => w2.selector).filter(Boolean).join(", ");
     const params = { ...widening ? { widening } : {}, ...reflowClippedParams(probes.reflow.clipped) };
@@ -64925,7 +65284,9 @@ function axeFindings(violations, doc, page, own) {
 }
 function finalize(acc, inputs, extra = {}) {
   const documentFindings = documentFindingsOf(acc.documents);
-  acc.unexplored = acc.unexplored.filter((u2) => !u2.identity || !acc.exposed.get(u2.address)?.[u2.lacks].has(u2.identity));
+  acc.unexplored = acc.unexplored.filter(
+    (u2) => u2.dialog ? !u2.dialog.some((i) => acc.openedDialogs.has(i)) : !u2.identity || !acc.exposed.get(u2.address)?.[u2.lacks].has(u2.identity)
+  );
   const criteria = [];
   const residualRisks = [];
   for (const c of allSC()) {
@@ -64966,7 +65327,7 @@ function finalize(acc, inputs, extra = {}) {
       decidedBy = "scan";
     } else {
       status = "manual";
-      justification = unexploredReason(c.sc, acc) ?? unmeasuredReason(c.sc, acc) ?? partialProbeReason(c.sc, acc);
+      justification = unexploredReason(c.sc, acc) ?? unmeasuredReason(c.sc, acc) ?? unsureReason(c.sc, acc) ?? partialProbeReason(c.sc, acc);
       residualRisks.push({ criteriaId: c.sc, reason: residualReason(c.automatability, c.sc), automatability: c.automatability });
     }
     criteria.push({
@@ -72171,6 +72532,8 @@ function probesOf(out) {
     ...out.contextOnInput?.length ? { contextOnInput: out.contextOnInput } : {},
     ...out.errorUnassociated?.length ? { errorUnassociated: out.errorUnassociated } : {},
     reflow: out.reflow,
+    ...out.reflowLost ? { reflowLost: out.reflowLost } : {},
+    ...out.unsure ? { unsure: out.unsure } : {},
     // The contract this file is written under, so a future reader knows what `probed` means
     // here (src/probes.ts PROBES_VERSION).
     v: PROBES_VERSION,
@@ -72265,6 +72628,7 @@ function writeRunnerSnapshot(root, out, target, page, extra = {}) {
 var PROBE_FIELDS = [
   { key: "focusVisible", engine: "focus-visible" },
   { key: "focusObscured", engine: "focus-obscured" },
+  { key: "reflowLost", engine: "reflow-lost" },
   { key: "reflowZoom", engine: "reflow-zoom" },
   { key: "textSpacing", engine: "text-spacing" },
   { key: "hover", engine: "hover" },
@@ -72311,7 +72675,7 @@ function toDynamicResult(out, target, lang = "en", engine = "axe-core@playwright
       });
     }
   }
-  if (out.reflow?.horizontalScroll) {
+  if (out.reflow?.horizontalScroll && !scrollsForNothing(out.reflow)) {
     const widening = reflowWidening(out.reflow);
     const first = out.reflow.widening?.[0];
     const clipped = reflowClippedParams(out.reflow.clipped);
@@ -72353,11 +72717,12 @@ function toDynamicResult(out, target, lang = "en", engine = "axe-core@playwright
         axeRule: probe,
         impact: severity === "majeur" ? "serious" : "minor",
         severity,
-        message: h3.detail,
+        message: h3.msg ? resolveMessage({ message: h3.detail, msg: h3.msg }, lang) : h3.detail,
         selector: h3.selector || "\u2014",
         snippet: h3.html ?? "",
         engine: probe,
-        page
+        page,
+        ...h3.msg ? { msg: h3.msg } : {}
       });
     }
   }
@@ -73210,19 +73575,27 @@ async function runOnPage(browser, axe, target, isFile, opts) {
     };
     const reflowZoom = await ran("1.4.4", [], async () => await page.evaluate(REFLOW_ZOOM_PROBE));
     const inputOverflowZoom = filled ? await stressed("1.4.4", async () => await page.evaluate(inputOverflowZoomExpr(INPUT_OVERFLOW_DETAIL.zoom[l], CELL_SUFFIX[l]))) : empty2;
-    const reflow = await ran("1.4.10", { horizontalScroll: false }, async () => {
-      await page.setViewportSize({ width: 320, height: 800 });
-      return await page.evaluate(REFLOW_PROBE);
-    });
+    const WIDE = { width: 1280, height: 900 };
     let screenshot320;
-    if (snapshot && probed.includes("1.4.10")) {
-      try {
-        screenshot320 = (await page.screenshot({ fullPage: false })).toString("base64");
-      } catch {
+    const narrowed = await probeReflow(
+      page,
+      { width: 320, restore: WIDE },
+      {
+        lang: l,
+        shot: async () => {
+          const png = snapshot ? await page.screenshot({ fullPage: false }).catch(() => void 0) : void 0;
+          screenshot320 = png?.toString("base64");
+        }
       }
-    }
-    const inputOverflowReflow = filled ? await stressed("1.4.10", async () => await page.evaluate(inputOverflowExpr(INPUT_OVERFLOW_DETAIL.reflow[l], CELL_SUFFIX[l]))) : empty2;
-    await page.setViewportSize({ width: 1280, height: 900 }).catch(() => {
+    ).catch((e) => ({ reflow: { horizontalScroll: false }, lost: empty2, unsure: [], why: String(e?.message ?? e).slice(0, 160) }));
+    const reflow = narrowed.reflow;
+    if (narrowed.why) skipped.push({ sc: "1.4.10", why: narrowed.why });
+    else if (!narrowed.lost.length) probed.push("1.4.10");
+    const inputOverflowReflow = filled ? await stressed("1.4.10", async () => {
+      await page.setViewportSize({ width: 320, height: WIDE.height });
+      return await page.evaluate(inputOverflowExpr(INPUT_OVERFLOW_DETAIL.reflow[l], CELL_SUFFIX[l]));
+    }) : empty2;
+    await page.setViewportSize(WIDE).catch(() => {
     });
     const textSpacing = await ran("1.4.12", [], async () => {
       await page.evaluate(TEXT_SPACING_BASELINE_STEP);
@@ -73251,6 +73624,8 @@ async function runOnPage(browser, axe, target, isFile, opts) {
       axe: axeRun.engine,
       ...axeRun.contrast ? { axeContrast: axeRun.contrast } : {},
       reflow,
+      ...narrowed.lost.length ? { reflowLost: narrowed.lost } : {},
+      ...narrowed.unsure.length ? { unsure: narrowed.unsure } : {},
       focusVisible: dialogFocus.length ? [...focusVisible, ...dialogFocus] : focusVisible,
       focusObscured: focusRing.obscured,
       ...focusRing.tabStops.length ? { tabStops: focusRing.tabStops } : {},
@@ -80760,6 +81135,24 @@ var JOURNEY_LIB = `(() => { ${PRELUDE}
       if (!anc || anc === document.body || anc === document.documentElement) anc = els[0];
       return { selector: __sel(anc), html: __html(anc), label: els.length === 1 ? label(els[0]) : __sel(anc) };
     },
+    // Open again, the way the journey did, the dialogs something closed. Never through a control that
+    // sends a form or leaves the page: the journey asked for that once.
+    async reopen() {
+      for (const x of S.stack) {
+        if (openDialogs().includes(x.dialog)) continue;
+        const t = x.trigger;
+        if (!t || !t.isConnected || !__vis(t) || (t.form && t.type !== 'button' && t.matches('button,input')) || (t.hasAttribute('href') && !/^#/.test(t.getAttribute('href')))) return false;
+        const before = openDialogs();
+        t.click();
+        await new Promise((ok) => setTimeout(ok, 300));
+        const now = openDialogs();
+        const again = now.includes(x.dialog) ? x.dialog : now.find((d) => !before.includes(d));
+        if (!again) return false;
+        // A framework rebuilds its dialog: the new one goes on under the same key.
+        if (again !== x.dialog) { ids.set(again, key(x.dialog)); byKey.set(key(x.dialog), again); describe(again); S.dialogs.add(again); x.dialog = again; }
+      }
+      return true;
+    },
     save() { S.saved = deep(); return true; },
     restore() {
       const a = S.saved; S.saved = null;
@@ -81152,7 +81545,14 @@ async function capture(page, axe, lang, observe) {
     tabStops: void 0
   });
   const replaced = async () => marked && await page.evaluate(`!!${DOC_MARK}`).catch(() => false) !== true;
-  let probes = await replaced() ? noProbes(REPLACED2) : await runLiveProbes(page, { lang }).catch((e) => noProbes(`the live probes failed: ${firstLine3(e)}`));
+  const stress = {
+    reopen: async () => await page.evaluate("window.__u11yJ ? window.__u11yJ.reopen() : false") === true,
+    shot: async () => {
+      const narrow = await page.screenshot({ fullPage: false }).catch(() => void 0);
+      if (snapshot && narrow) snapshot.screenshot320 = narrow.toString("base64");
+    }
+  };
+  let probes = await replaced() ? noProbes(REPLACED2) : await runLiveProbes(page, { lang, ...stress }).catch((e) => noProbes(`the live probes failed: ${firstLine3(e)}`));
   await page.evaluate("window.__u11yJ && window.__u11yJ.restore()").catch(() => {
   });
   const still = new Set((await openDialogs(page)).map((d2) => d2.key));
@@ -81172,6 +81572,8 @@ async function capture(page, axe, lang, observe) {
     axe: axeRun.engine,
     ...axeRun.contrast ? { axeContrast: axeRun.contrast } : {},
     reflow: probes.reflow,
+    ...probes.reflowLost ? { reflowLost: probes.reflowLost } : {},
+    ...probes.unsure ? { unsure: probes.unsure } : {},
     focusVisible: probes.focusVisible,
     ...probes.focusObscured ? { focusObscured: probes.focusObscured } : {},
     ...probes.tabStops ? { tabStops: probes.tabStops } : {},

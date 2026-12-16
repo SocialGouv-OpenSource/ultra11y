@@ -17,6 +17,7 @@ export const PROBE_WCAG: Record<Exclude<DynamicEngine, "axe" | "reflow">, string
   // a criterion condemned to `manual` for want of an instrument, not for want of a judgement.
   "focus-obscured": "2.4.11",
   "focus-hidden": "2.4.3", // Focus Order — Tab stopped on an element that nothing showed, even then
+  "reflow-lost": "1.4.10", // Reflow — content a 320px window cuts and nothing scrolls to
   "reflow-zoom": "1.4.4", // Resize Text / 200% zoom — content clipped/lost when enlarged
   "text-spacing": "1.4.12", // Text Spacing — clipping/overlap under the WCAG spacing override
   hover: "1.4.13", // Content on Hover or Focus — not dismissible/hoverable/persistent
@@ -49,6 +50,7 @@ export const PROBE_SEVERITY: Record<Exclude<DynamicEngine, "axe" | "reflow">, Se
   // are — the same class of blocker as focus that produces no indicator at all.
   "focus-obscured": "majeur",
   "focus-hidden": "majeur",
+  "reflow-lost": "majeur",
   "reflow-zoom": "majeur",
   "text-spacing": "mineur",
   hover: "mineur",
@@ -429,3 +431,9 @@ export function scForAxe(ruleId: string, tags?: string[], html?: string): string
   if (isAxeLinkNode(ruleId, html)) return AXE_WCAG["link-name"]!;
   return AXE_WCAG[ruleId] ?? scFromWcagTags(tags) ?? FALLBACK_SC;
 }
+
+/** The rule that speaks for a criterion a stress measures, where its own evidence is missing or left
+ *  to a person: content no state has shown, a loss no measure can settle (src/audit.ts). */
+export const STRESS_RULES: Record<string, string> = {
+  "1.4.10": "dyn-reflow",
+};

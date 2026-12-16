@@ -56,7 +56,8 @@ import type {
   CssDigest,
   DialogObservation,
   MediaDigest,
-  ReflowClipped,
+  ReflowMeasure,
+  UnsureMeasure,
   TabStop,
   RenderSignals,
   ScriptsDigest,
@@ -184,7 +185,9 @@ export interface SnapshotProbes {
   inputOverflowZoom?: { selector: string; html: string; detail: string }[];
   inputOverflowSpacing?: { selector: string; html: string; detail: string }[];
   /** `widening` — the outermost boxes wider than the 320px viewport, when the producer named them. */
-  reflow?: { horizontalScroll: boolean; width?: number; widening?: { selector: string; html: string; detail: string }[]; clipped?: ReflowClipped };
+  reflow?: ReflowMeasure;
+  reflowLost?: { selector: string; html: string; detail: string }[];
+  unsure?: UnsureMeasure[];
   probed?: string[];
   /** Why a probe did not run — or did not FINISH — when it did not. The complement of
    *  `probed`, carried for the report and never for a verdict. */

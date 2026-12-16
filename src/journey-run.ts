@@ -50,7 +50,7 @@ import { resolveMessage } from "./messages.js";
 import { isMessage, isUnannounced } from "./status-messages.js";
 import { isRefused, isServiceFailure } from "./form-errors.js";
 import { TIMER_HOOK, startBehaviour } from "./behaviour.js";
-import { PRELUDE, runLiveProbes } from "./probes.js";
+import { type LiveProbeResult, PRELUDE, runLiveProbes } from "./probes.js";
 import { type ProbeHit, type RunnerOutput, toDynamicResult, writeRunnerSnapshot } from "./scan.js";
 import { landedOnRequestedPage, launchChromium, resolveLocalDeps } from "./scan-local.js";
 import { AX_MAX_NODES, captureAxTree } from "./screen-reader.js";
@@ -473,6 +473,24 @@ const JOURNEY_LIB = `(() => { ${PRELUDE}
       while (anc && !els.every((e) => anc.contains(e))) anc = anc.parentElement;
       if (!anc || anc === document.body || anc === document.documentElement) anc = els[0];
       return { selector: __sel(anc), html: __html(anc), label: els.length === 1 ? label(els[0]) : __sel(anc) };
+    },
+    // Open again, the way the journey did, the dialogs something closed. Never through a control that
+    // sends a form or leaves the page: the journey asked for that once.
+    async reopen() {
+      for (const x of S.stack) {
+        if (openDialogs().includes(x.dialog)) continue;
+        const t = x.trigger;
+        if (!t || !t.isConnected || !__vis(t) || (t.form && t.type !== 'button' && t.matches('button,input')) || (t.hasAttribute('href') && !/^#/.test(t.getAttribute('href')))) return false;
+        const before = openDialogs();
+        t.click();
+        await new Promise((ok) => setTimeout(ok, 300));
+        const now = openDialogs();
+        const again = now.includes(x.dialog) ? x.dialog : now.find((d) => !before.includes(d));
+        if (!again) return false;
+        // A framework rebuilds its dialog: the new one goes on under the same key.
+        if (again !== x.dialog) { ids.set(again, key(x.dialog)); byKey.set(key(x.dialog), again); describe(again); S.dialogs.add(again); x.dialog = again; }
+      }
+      return true;
     },
     save() { S.saved = deep(); return true; },
     restore() {
@@ -951,7 +969,7 @@ const openDialogs = async (page: Any): Promise<{ key: number; name: string }[]> 
  *  state is recorded, and before the probes, which may change it. */
 async function capture(page: Any, axe: AxeEngine, lang: Lang, observe: () => Promise<void>): Promise<RunnerOutput> {
   await page.evaluate(STRIP_TAGS).catch(() => {});
-  let snapshot: (CollectedPage & { screenshot?: string; screenshotFull?: string }) | undefined;
+  let snapshot: NonNullable<RunnerOutput["snapshot"]> | undefined;
   try {
     snapshot = (await page.evaluate(COLLECT_SNAPSHOT)) as CollectedPage;
   } catch {
@@ -1016,9 +1034,17 @@ async function capture(page: Any, axe: AxeEngine, lang: Lang, observe: () => Pro
   });
   /** The document this state was read from is gone: nothing measured since is about it. */
   const replaced = async (): Promise<boolean> => marked && (await page.evaluate(`!!${DOC_MARK}`).catch(() => false)) !== true;
-  let probes = (await replaced())
+  const stress = {
+    reopen: async () => (await page.evaluate("window.__u11yJ ? window.__u11yJ.reopen() : false")) === true,
+    shot: async () => {
+      // The pixels of the measure, in the state it measured: a window cut at 320px is seen there.
+      const narrow = (await page.screenshot({ fullPage: false }).catch(() => undefined)) as Buffer | undefined;
+      if (snapshot && narrow) snapshot.screenshot320 = narrow.toString("base64");
+    },
+  };
+  let probes: LiveProbeResult = (await replaced())
     ? noProbes(REPLACED)
-    : await runLiveProbes(page, { lang }).catch((e: unknown) => noProbes(`the live probes failed: ${firstLine(e)}`));
+    : await runLiveProbes(page, { lang, ...stress }).catch((e: unknown) => noProbes(`the live probes failed: ${firstLine(e)}`));
   await page.evaluate("window.__u11yJ && window.__u11yJ.restore()").catch(() => {});
   const still = new Set((await openDialogs(page)).map((d) => d.key));
   const gone = opened.find((d) => !still.has(d.key));
@@ -1037,6 +1063,8 @@ async function capture(page: Any, axe: AxeEngine, lang: Lang, observe: () => Pro
     axe: axeRun.engine,
     ...(axeRun.contrast ? { axeContrast: axeRun.contrast } : {}),
     reflow: probes.reflow,
+    ...(probes.reflowLost ? { reflowLost: probes.reflowLost } : {}),
+    ...(probes.unsure ? { unsure: probes.unsure } : {}),
     focusVisible: probes.focusVisible,
     ...(probes.focusObscured ? { focusObscured: probes.focusObscured } : {}),
     ...(probes.tabStops ? { tabStops: probes.tabStops } : {}),

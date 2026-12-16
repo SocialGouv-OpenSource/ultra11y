@@ -36,6 +36,9 @@ function emittedMsgIds(): Set<string> {
   // The reconciliation of axe's contrast hits with the engine's own measure.
   const auditSrc = readFileSync(join(SRC_DIR, "audit.ts"), "utf8");
   for (const m of auditSrc.matchAll(/\bid:\s*"(axe-[^"]+)"/g)) ids.add(m[1]!);
+  // What a stress took away, worded by the probe that measured it.
+  const probesSrc = readFileSync(join(SRC_DIR, "probes.ts"), "utf8");
+  for (const m of probesSrc.matchAll(/"(dyn-content-[^"]+)"/g)) ids.add(m[1]!);
   // The journey replay words its observations through the catalog: `say("journey-…", …)`.
   const journeySrc = readFileSync(join(SRC_DIR, "journey-run.ts"), "utf8");
   for (const m of journeySrc.matchAll(/\bsay\(\s*"([^"]+)"/g)) ids.add(m[1]!);

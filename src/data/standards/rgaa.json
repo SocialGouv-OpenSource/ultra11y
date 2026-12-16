@@ -4302,7 +4302,7 @@
       ],
       "wcag": ["1.4.10"],
       "appliesTo": {
-        "ruleIds": ["dyn-input-overflow-reflow", "dyn-reflow"]
+        "ruleIds": ["dyn-input-overflow-reflow", "dyn-reflow", "dyn-reflow-lost"]
       },
       "automation": {
         "tests": {
@@ -4318,6 +4318,12 @@
           },
           {
             "id": "dyn-reflow",
+            "tests": ["1"],
+            "effect": "candidate",
+            "rationale": "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."
+          },
+          {
+            "id": "dyn-reflow-lost",
             "tests": ["1"],
             "effect": "candidate",
             "rationale": "Useful engine evidence, but the RGAA test still has an alternative, applicability condition, relevance judgment, or particular case to adjudicate."

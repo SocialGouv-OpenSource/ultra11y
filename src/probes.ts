@@ -33,9 +33,9 @@ export const PROBES_VERSION = 2;
  *  nothing. */
 export const WALK_DEPENDENT_SCS: readonly string[] = ["1.4.13", "2.1.2", "2.4.7", "2.4.11", "4.1.3"];
 
-/** What the 320px reflow probe found beyond the viewport, per element (#184). A type-only
- *  import: erased at build, so this module still depends on nothing at run time. */
-import type { ReflowClipped, TabStop } from "./types.js";
+/** The sentences only: nothing of the engine, so a probe still runs wherever a `page` does. */
+import { resolveMessage } from "./messages.js";
+import type { Lang, ReflowMeasure, ReflowClipped, TabStop, UnsureMeasure } from "./types.js";
 
 /** The reflow measure as a message parameter: how much TEXT and how many CONTROLS lie beyond
  *  the viewport. Absent on a capture older than the measure, so the sentence then says nothing
@@ -50,12 +50,21 @@ export function reflowClippedParams(clipped: ReflowClipped | undefined): Record<
   };
 }
 
+/** The page scrolls sideways, and only for what may: a data table, a picture, boxes that stick out
+ *  (#258). No failure by itself. Unknown on a capture that did not count them. */
+export function scrollsForNothing(reflow: ReflowMeasure): boolean {
+  const c = reflow.clipped;
+  return c?.harmless !== undefined && !c.capped && c.harmless === c.textCount + c.controlCount;
+}
+
 /** One thing a probe observed. Structurally identical to `ProbeHit` in src/scan.ts, restated
  *  here so this module keeps no dependency on the scan runtime. */
 export interface ProbeHit {
   selector: string;
   html: string;
   detail: string;
+  /** The catalog sentence `detail` was written from, so a report can say it in its own language. */
+  msg?: { id: string; params: Record<string, string | number> };
 }
 
 // Playwright's types are not a dependency of this package; the page is structurally typed to
@@ -200,6 +209,219 @@ const __frames = () => new Promise((res) => {
 });
 `;
 
+/** How many non-empty text nodes the reflow probe measures before it stops, and says so. */
+export const REFLOW_TEXT_CAP = 5000;
+
+/** WHAT A READER CAN STILL GET AT (#258). Asked of every text and every control before a stress and
+ *  under it: what was whole and no longer is has been lost, wherever it is — in the page, or in
+ *  the dialog a journey opened, which no scroll of the page says anything about.
+ *
+ *  `__measure()` follows each one up through the boxes that hold it (a fixed layer escapes its
+ *  ancestors) and keeps one of:
+ *
+ *    cut       part of it lies where no scrolling leads: past the edge of a box that clips, or out
+ *              of the window when its layer is fixed;
+ *    sideways  it is reached, by scrolling a box sideways;
+ *    away      it, or the layer it is in, is out of sight as a whole: a drawer, a closed panel.
+ *
+ *  Only content counts. A button whose label is whole has lost nothing when its padding is cut, and
+ *  a drawing that sticks out is not looked at. */
+const REACH_LIB = `
+const __shown = (e) => __vis(e) && (!e.checkVisibility || e.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+const __wait = (ms) => new Promise((res) => setTimeout(res, ms));
+const __dialogs = () => Array.from(document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog]')).filter(__shown);
+const __label = (e) => (e.getAttribute('aria-label') || e.innerText || e.getAttribute('title') || e.getAttribute('placeholder') || (e.labels && e.labels[0] && e.labels[0].textContent) || '').replace(/\\s+/g, ' ').trim().slice(0, 40);
+// The special cases the markup shows of itself: a data table, and what is not text.
+const __twoDimensional = (e) => {
+  if (e.closest('img,svg,video,canvas,picture,object,embed,iframe,[role=img]')) return true;
+  const t = e.closest('table');
+  return !!t && !/^(presentation|none)$/.test(t.getAttribute('role') || '') && !!t.querySelector('th,caption,[scope],[headers]');
+};
+const __REACHED = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=switch],[tabindex]:not([tabindex="-1"])';
+const __measure = () => {
+  const styles = new Map(), rects = new Map();
+  const css = (n) => styles.get(n) || styles.set(n, getComputedStyle(n)).get(n);
+  const rect = (n) => rects.get(n) || rects.set(n, n.getBoundingClientRect()).get(n);
+  const up = (n) => n.parentElement || (n.getRootNode && n.getRootNode() instanceof ShadowRoot ? n.getRootNode().host : null);
+  const vw = document.documentElement.clientWidth, vh = window.innerHeight, sx = window.scrollX || 0, sy = window.scrollY || 0;
+  const rtl = css(document.documentElement).direction === 'rtl';
+  const dialogs = new Set(__dialogs());
+  const out = (q, b) => q.l >= b.r || q.r <= b.l || q.t >= b.b || q.b <= b.t;
+  const scrolls = (v) => v === 'auto' || v === 'scroll';
+  const reach = (e, box, own) => {
+    let q = { l: box.left, r: box.right, t: box.top, b: box.bottom };
+    const half = (parseFloat(css(e).fontSize) || 16) / 2;
+    const placed = (n) => css(n).position !== 'static' || css(n).transform !== 'none';
+    let pos = own ? 'static' : css(e).position, sideways = null, layer = !own && placed(e) ? e : null;
+    for (let n = own ? e : up(e); n && n !== document.body && n !== document.documentElement; n = up(n)) {
+      const s = css(n), holds = s.transform !== 'none';
+      if (pos === 'fixed' && !holds) continue;
+      if (pos === 'absolute' && !holds && s.position === 'static') continue;
+      pos = s.position;
+      if (placed(n)) layer = n;
+      if ((s.overflowX === 'visible' && s.overflowY === 'visible') || s.display === 'inline' || s.display === 'contents') continue;
+      if (n.clientWidth <= 4 || n.clientHeight <= 4) return { away: true };
+      const r = rect(n), l = r.left + n.clientLeft, t = r.top + n.clientTop;
+      const b = { l: l, t: t, r: l + n.clientWidth, b: t + n.clientHeight };
+      if (scrolls(s.overflowX) && n.scrollWidth > n.clientWidth) {
+        if (q.r > b.r + 2 || q.l < b.l - 2) sideways = sideways || n;
+        const d = q.r > b.r ? Math.max(0, Math.min(q.r - b.r, q.l - b.l)) : Math.min(0, q.l - b.l);
+        q = { l: Math.max(b.l, q.l - d), r: Math.min(b.r, q.r - d), t: q.t, b: q.b };
+      } else if (s.overflowX !== 'visible') {
+        const px = Math.max(q.r - b.r, b.l - q.l);
+        if (px > 2) return { cut: { by: n, px: px, axis: 'x', whole: out(q, b), layer: dialogs.has(n) } };
+      }
+      if (scrolls(s.overflowY) && n.scrollHeight > n.clientHeight) {
+        const d = q.b > b.b ? Math.min(q.b - b.b, Math.max(0, n.scrollHeight - n.clientHeight - n.scrollTop)) : Math.max(Math.min(0, q.t - b.t), -n.scrollTop);
+        q = { l: q.l, r: q.r, t: q.t - d, b: q.b - d };
+        if (q.b - b.b <= half) q.b = Math.min(q.b, b.b);
+        q.t = Math.max(q.t, Math.min(b.t, q.b));
+      } else if (s.overflowY !== 'visible') {
+        const px = Math.max(q.b - b.b, b.t - q.t);
+        if (px > half) return { cut: { by: n, px: px, axis: 'y', whole: out(q, b), layer: dialogs.has(n) } };
+      }
+    }
+    // Nothing holds it but the window: fixed, all of it has to fit; otherwise the page scrolls to
+    // it, except above and before its own beginning.
+    const win = { l: 0, t: 0, r: vw, b: vh }, fixed = pos === 'fixed';
+    const x = fixed ? Math.max(q.r - vw, -q.l) : rtl ? 0 : -(q.l + sx);
+    const y = fixed ? Math.max(q.b - vh, -q.t) : -(q.t + sy);
+    if (layer && (x > 2 || y > half)) {
+      const r = rect(layer);
+      if (fixed ? out({ l: r.left, r: r.right, t: r.top, b: r.bottom }, win) : r.right + sx <= 0 || r.bottom + sy <= 0) return { away: true };
+      return { cut: { by: layer, px: Math.max(x, y), axis: x > 2 ? 'x' : 'y', whole: fixed ? out(q, win) : q.r + sx <= 0 || q.b + sy <= 0, layer: true, window: true } };
+    }
+    return sideways ? { sideways: sideways } : {};
+  };
+  const worst = (all) => {
+    if (!all.length || all.every((a) => a.away)) return { away: true };
+    const cuts = all.filter((a) => a.cut).sort((a, b) => b.cut.px - a.cut.px);
+    if (cuts.length) return { cut: Object.assign({}, cuts[0].cut, { whole: cuts.length === all.length && cuts.every((a) => a.cut.whole) }) };
+    return all.find((a) => a.sideways) || {};
+  };
+  const roots = [document.body || document.documentElement];
+  for (let i = 0; i < roots.length; i++) for (const e of Array.from(roots[i].querySelectorAll('*'))) if (e.shadowRoot && ${JSON.stringify(DEV_TOOL_HOSTS)}.indexOf(e.localName) < 0) roots.push(e.shadowRoot);
+  const found = new Map();
+  let texts = 0, vertical = 0;
+  for (const root of roots) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let t = walker.nextNode(); t && texts < ${REFLOW_TEXT_CAP}; t = walker.nextNode()) {
+      const p = t.parentElement;
+      if (!p || !t.nodeValue.trim() || p.closest('svg,script,style,noscript,template,select,textarea,datalist')) continue;
+      texts++;
+      if (!__shown(p)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(t);
+      const lines = Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0);
+      const upright = /^(vertical|sideways)/.test(css(p).writingMode);
+      if (upright) vertical++;
+      found.set(t, Object.assign({ e: p, name: t.nodeValue.replace(/\\s+/g, ' ').trim().slice(0, 40), tall: upright ? Math.max(0, ...lines.map((r) => r.height)) : 0 }, worst(lines.map((r) => reach(p, r, true)))));
+    }
+  }
+  for (const root of roots) for (const e of Array.from(root.querySelectorAll(__REACHED))) {
+    if (!__shown(e)) continue;
+    const r = rect(e), is = reach(e, r, false);
+    const field = e.localName === 'select' || e.localName === 'textarea' || (e.localName === 'input' && !/^(checkbox|radio|button|submit|reset|image)$/.test(e.type));
+    // What a control shows as text is measured as text, above. Cut in part, a field hides what is
+    // typed; a button that only has a picture is still one while half of it shows.
+    const worse = is.cut && (is.cut.whole || (field ? is.cut.px > 8 : !(e.innerText || '').trim() && is.cut.px > (is.cut.axis === 'x' ? r.width : r.height) / 2));
+    if (is.cut && !worse) delete is.cut;
+    found.set(e, Object.assign({ e: e, control: true, name: __label(e) }, is));
+  }
+  return { width: vw, height: vh, found: found, capped: texts >= ${REFLOW_TEXT_CAP}, vertical: vertical, dialogs: Array.from(dialogs), x: sx, y: sy };
+};
+`;
+
+/** The page before a stress, parked on `window` for `lossExpr`, which compares with it. */
+export const LOSS_BASELINE_STEP = `(() => { ${PRELUDE} ${REACH_LIB}
+  const base = window.__u11yLossBase = __measure();
+  return { vertical: base.vertical, capped: base.capped };
+})()`;
+
+/** The dialogs open before the stress that are not any more, by name. */
+export const LOSS_STATE_STEP = `(async () => { ${PRELUDE} ${FRAMES} ${REACH_LIB}
+  // A window put back to its size is told to the page a frame later, and what closes then is closed.
+  await __frames();
+  const base = window.__u11yLossBase;
+  return (base ? base.dialogs : []).filter((d) => !d.isConnected || !__shown(d)).map((d) => __sel(d));
+})()`;
+
+/** Back where the page was scrolled before the stress, the parked measure dropped. What the page
+ *  does on getting its size back (closing a window, for one) is done when this answers. */
+export const LOSS_UNDO_STEP = `(async () => { ${FRAMES}
+  await __frames();
+  const base = window.__u11yLossBase;
+  delete window.__u11yLossBase;
+  if (base) window.scrollTo({ left: base.x, top: base.y, behavior: 'instant' });
+  return true;
+})()`;
+
+/** WHAT THE STRESS TOOK AWAY, measured under it and confirmed after a pause.
+ *
+ *  `lost` is what was whole before and is not any more. `unsure` is for a person to settle: what had
+ *  to be scrolled sideways for, a slide out of its frame, and what the normal rendering did not show
+ *  and is cut here. `narrow`: the page was this narrow already, so nothing says what is a loss and
+ *  what is a design, except a dialog cut by the window or by itself. `upright`: in a window 256
+ *  pixels high, only text read from top to bottom is asked about. */
+export function lossExpr(opts: { reflow?: boolean; upright?: boolean } = {}): string {
+  return `(async () => { ${PRELUDE} ${FRAMES} ${REACH_LIB}
+  const base = window.__u11yLossBase;
+  if (!base) throw new Error('ultra11y: the page was not measured before the stress, so nothing can be compared');
+  await __frames();
+  const narrow = ${opts.reflow ? "base.width <= document.documentElement.clientWidth" : "false"};
+  const look = () => {
+    const now = __measure(), lost = new Map(), unsure = new Map();
+    for (const [n, m] of now.found) {
+      const b = narrow ? undefined : base.found.get(n);
+      ${opts.upright ? "if (!m.tall) continue;\n      if (m.tall > now.height + 2) { unsure.set(n, Object.assign(m, { kind: 'vertical', by: m.e })); continue; }" : ""}
+      if (m.cut) {
+        if (b && (b.cut || b.away)) continue;
+        const c = m.cut, inDialog = now.dialogs.some((d) => d.contains(m.e));
+        const is = b ? c.layer || !c.whole || c.axis === 'y' : c.layer && inDialog;
+        (is ? lost : unsure).set(n, Object.assign(m, { kind: b ? 'slide' : 'new', by: c.by }));
+      } else if (m.sideways && ${opts.reflow ? "true" : "false"} && !(b && b.sideways) && !__twoDimensional(m.e)) unsure.set(n, Object.assign(m, { kind: 'sideways', by: m.sideways }));
+    }
+    return { now, lost, unsure };
+  };
+  let seen = look();
+  if (seen.lost.size || seen.unsure.size) {
+    await __wait(150);
+    const again = look();
+    for (const k of ['lost', 'unsure']) for (const n of Array.from(again[k].keys())) if (!seen[k].has(n)) again[k].delete(n);
+    seen = again;
+  }
+  // One entry per box that cuts: forty links out of one panel are one thing to repair.
+  const grouped = (all) => {
+    const groups = [];
+    for (const m of all.values()) {
+      let g = groups.find((x) => x.by === m.by && x.kind === m.kind);
+      if (!g) groups.push((g = { by: m.by, kind: m.kind, items: [], px: 0, axis: 'x' }));
+      g.items.push(m);
+      const px = m.cut ? m.cut.px : 0;
+      if (px > g.px) { g.px = px; g.axis = m.cut.axis; }
+    }
+    return groups.slice(0, 10).map((g) => {
+      // The control that lost the most comes first: it is what somebody has to get back.
+      g.items.sort((a, b) => !!b.control - !!a.control || (b.cut ? b.cut.px : 0) - (a.cut ? a.cut.px : 0));
+      const at = g.items.find((m) => m.control) || g.items.find((m) => m.e.closest('a[href],button,label,[role=button]')) || g.items[0];
+      const e = at.control ? at.e : at.e.closest('a[href],button,[role=button]') || at.e;
+      const names = Array.from(new Set(g.items.map((m) => m.name || __sel(m.e))));
+      const r = g.by.getBoundingClientRect();
+      return { kind: g.kind, selector: __sel(e), html: __html(e), items: names.slice(0, 3).map((n) => '« ' + n + ' »').join(', '), more: Math.max(0, names.length - 3), px: Math.round(g.px), axis: g.axis,
+        by: __sel(g.by), box: Math.round(r.width) + '×' + Math.round(r.height), at: Math.round(r.left) + ',' + Math.round(r.top), win: seen.now.width + '×' + seen.now.height, before: !narrow };
+    });
+  };
+  const out = { lost: grouped(seen.lost), unsure: grouped(seen.unsure), capped: seen.now.capped };
+  // The picture that follows should show it.
+  const first = Array.from(seen.lost.values())[0];
+  if (first) {
+    const r = first.by.getBoundingClientRect();
+    if (r.top > window.innerHeight || r.bottom < 0) window.scrollTo({ left: window.scrollX, top: Math.max(0, window.scrollY + r.top - 80), behavior: 'instant' });
+  }
+  return out;
+})()`;
+}
+
 // The 320px reflow check, mapped to 1.4.10.
 //
 // « Horizontal scroll: YES » is a fact nobody can act on. The page scrolls sideways because
@@ -209,9 +431,6 @@ const __frames = () => new Promise((res) => {
 // the viewport too, and listing them would bury the one rule a developer has to change. A box
 // inside its own horizontal scroller (a data table in `overflow-x: auto`) does not widen the
 // page and is not named; neither is a `position: fixed` box, which the viewport never scrolls to.
-/** How many non-empty text nodes the reflow probe measures before it stops, and says so. */
-export const REFLOW_TEXT_CAP = 5000;
-
 export const REFLOW_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
   await __frames();
   const el = document.scrollingElement || document.documentElement;
@@ -285,6 +504,7 @@ export const REFLOW_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
   const textHits = Array.from(textOver.entries()).sort((a, b) => b[1].over - a[1].over);
   const CONTROL = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[tabindex]:not([tabindex="-1"]),img,svg,video,iframe,canvas,object,embed';
   const controlHits = [];
+  const dataTable = (e) => { const t = e.closest('table'); return !!t && !/^(presentation|none)$/.test(t.getAttribute('role') || '') && !!t.querySelector('th,caption,[scope],[headers]'); };
   for (const e of Array.from(document.querySelectorAll(CONTROL))) {
     const r = e.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) continue;
@@ -304,6 +524,10 @@ export const REFLOW_PROBE = `(async () => { ${PRELUDE} ${FRAMES}
     textCount: textHits.length,
     controls: controlHits.slice(0, 5).map(([e, over, w, kind]) => ({ selector: __sel(e), html: __html(e), detail: (kind === 'replaced' ? 'élément remplacé' : 'contrôle') + ' posé ' + Math.round(over) + 'px au-delà du bord droit du viewport (largeur ' + Math.round(w) + 'px)' })),
     controlCount: controlHits.length,
+    // What scrolling sideways for is no failure, or takes nothing away: a data table, a picture,
+    // a control whose words are in view and that still shows most of itself.
+    harmless: textHits.filter(([e]) => dataTable(e)).length
+      + controlHits.filter(([e, over, w, kind]) => dataTable(e) || kind === 'replaced' || (over < w / 2 && !textHits.some(([t]) => e.contains(t) || t === e))).length,
     ...(capped ? { capped: true, textNodesWalked: seenText } : {}),
   };
   return { horizontalScroll, widening, clipped };
@@ -1384,7 +1608,99 @@ export interface LiveProbeOptions {
    *  every other probe in this module already hard-codes into its `detail` — one document
    *  should not carry two languages of finding. */
   lang?: keyof typeof LIVE_REGION_DETAIL;
+  /** See StressOptions: a caller who opened a dialog can open it again, and keep a picture. */
+  reopen?: StressOptions["reopen"];
+  shot?: StressOptions["shot"];
 }
+
+/** What a probe may ask of the caller who brought the page to its state. */
+export interface StressOptions {
+  /** The language the losses are worded in (French by default, as every `detail` here). */
+  lang?: Lang;
+  deadline?: ProbeDeadline;
+  /** Open again the dialog a stress has closed; false when nobody can. */
+  reopen?: () => Promise<boolean>;
+  /** Called under the stress, once it is measured: the moment to take the picture. */
+  shot?: (file: "screen-320.png") => Promise<void>;
+}
+
+interface Losses {
+  lost: ProbeHit[];
+  unsure: UnsureMeasure[];
+  /** What was not measured, and why. */
+  why?: string;
+}
+
+interface RawLoss extends Record<string, string | number | boolean> {
+  selector: string;
+  html: string;
+}
+
+/** Read under a stress what it took away. The dialog it closed is opened again first, or the
+ *  measure says it was made without it. */
+async function readLosses(page: Any, sc: string, stress: string, expr: string, opts: StressOptions): Promise<Losses> {
+  const lang = opts.lang ?? "fr";
+  const word = ({ selector, html, ...raw }: RawLoss, id: string): ProbeHit => {
+    const params = Object.fromEntries(Object.entries({ ...raw, stress }).map(([k, v]) => [k, typeof v === "boolean" ? String(v) : v]));
+    const msg = { id, params };
+    return { selector, html, detail: resolveMessage({ message: "", msg }, lang), msg };
+  };
+  const why = await keepState(page, stress, opts);
+  const raw = (await page.evaluate(expr)) as { lost?: RawLoss[]; unsure?: RawLoss[]; capped?: boolean } | undefined;
+  return {
+    lost: (raw?.lost ?? []).map((r) => word(r, "dyn-content-lost")),
+    unsure: (raw?.unsure ?? []).map((r) => ({ sc, ...word(r, "dyn-content-unsure") })),
+    ...(why ? { why } : raw?.capped ? { why: `the walk stopped after ${REFLOW_TEXT_CAP} texts: what comes after them was not measured` } : {}),
+  };
+}
+
+/** Is the dialog that was open still there? Opened again when it can be; else, why not. */
+async function keepState(page: Any, stress: string, opts: StressOptions): Promise<string | undefined> {
+  const closed = async (): Promise<string[]> => {
+    const gone = (await page.evaluate(LOSS_STATE_STEP)) as unknown;
+    return Array.isArray(gone) ? gone : [];
+  };
+  const gone = await closed();
+  if (!gone.length || (!opts.deadline?.out() && (await opts.reopen?.()))) return undefined;
+  return `${gone.join(", ")} closed under the stress (${stress}) and could not be opened again: what it holds was not measured`;
+}
+
+/** 1.4.10 AT 320 PIXELS, then in a window 256 pixels high when the page has text read from top to
+ *  bottom (RGAA 10.11.1 and 10.11.2). The state on screen is the one measured, the window goes back
+ *  to what it was, whatever happens in between. */
+export async function probeReflow(
+  page: Any,
+  size: { width: number; restore: { width: number; height: number } },
+  opts: StressOptions = {},
+): Promise<Losses & { reflow: ReflowMeasure }> {
+  const { width, restore } = size;
+  const base = (await page.evaluate(LOSS_BASELINE_STEP)) as { vertical?: number } | undefined;
+  try {
+    await page.setViewportSize({ width, height: restore.height });
+    const reflow = (await page.evaluate(REFLOW_PROBE)) as ReflowMeasure;
+    const found = await readLosses(page, "1.4.10", "reflow", lossExpr({ reflow: true }), opts);
+    await opts.shot?.("screen-320.png");
+    if (reflow.horizontalScroll && scrollsForNothing(reflow)) {
+      const { selector = "document", html = "" } = reflow.widening?.[0] ?? {};
+      const msg = { id: "dyn-content-unsure", params: { kind: "overhang", items: selector } };
+      found.unsure.push({ sc: "1.4.10", selector, html, detail: resolveMessage({ message: "", msg }, opts.lang ?? "fr"), msg });
+    }
+    if (base?.vertical && !opts.deadline?.out()) {
+      await page.setViewportSize({ width: restore.width, height: VERTICAL_HEIGHT });
+      const upright = await readLosses(page, "1.4.10", "vertical", lossExpr({ upright: true }), opts);
+      // Whether these lines have to be read from top to bottom is for a person to say.
+      for (const { msg: _, ...hit } of [...upright.lost, ...upright.unsure]) found.unsure.push({ sc: "1.4.10", ...hit });
+      found.why ??= upright.why;
+    }
+    return { reflow: { ...reflow, vertical: base?.vertical ?? 0 }, ...found };
+  } finally {
+    await page.setViewportSize(restore).catch(() => {});
+    await page.evaluate(LOSS_UNDO_STEP).catch(() => {});
+  }
+}
+
+/** RGAA 10.11.2: the height at which text read from top to bottom is asked about. */
+const VERTICAL_HEIGHT = 256;
 
 export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Promise<LiveProbeResult> {
   const limits: ProbeLimits = { ...PROBE_DEFAULTS, ...opts.limits };
@@ -1473,21 +1789,19 @@ export async function runLiveProbes(page: Any, opts: LiveProbeOptions = {}): Pro
     }
   }
   if (want("1.4.10") && canResize) {
-    const narrowed = await bounded("1.4.10", async () => {
-      await page.setViewportSize({ width: limits.reflowWidth, height: restore.height });
-      return true;
-    });
-    if (narrowed) {
-      const r = await bounded("1.4.10", async () => (await page.evaluate(REFLOW_PROBE)) as LiveProbeResult["reflow"]);
-      // The viewport goes back whatever the probe did — the caller's next assertion must not
-      // be measuring a 320px page. Outside `bounded`, and outside every early return: a
-      // restore the budget could skip is a page handed back in the wrong shape.
-      await page.setViewportSize(restore).catch(() => {});
-      if (r) {
-        // A repository may tune the width; the criterion asks about 320px, so say when it was not.
-        out.reflow = limits.reflowWidth === PROBE_DEFAULTS.reflowWidth ? r : { ...r, width: limits.reflowWidth };
-        out.probed.push("1.4.10");
-      }
+    const r = await bounded("1.4.10", () =>
+      probeReflow(page, { width: limits.reflowWidth, restore }, { lang: opts.lang, deadline, reopen: opts.reopen, shot: opts.shot }),
+    );
+    // Cut short, the probe has not put the window back yet, and the caller's next assertion must
+    // not be measuring a 320px page.
+    if (!r) await page.setViewportSize(restore).catch(() => {});
+    else {
+      // A repository may tune the width; the criterion asks about 320px, so say when it was not.
+      out.reflow = limits.reflowWidth === PROBE_DEFAULTS.reflowWidth ? r.reflow : { ...r.reflow, width: limits.reflowWidth };
+      if (r.lost.length) out.reflowLost = r.lost;
+      if (r.unsure.length) out.unsure = [...(out.unsure ?? []), ...r.unsure];
+      if (r.why) skip("1.4.10", r.why);
+      else out.probed.push("1.4.10");
     }
   }
   if (want("1.4.12") && canStyle) {
@@ -1776,10 +2090,11 @@ export const REMOVE_TEXT_SPACING_STEP = `(() => {
  *  measured hands a 5.41.x reader a silence it will publish as `C` — over a finding a browser
  *  reproduced. Nothing in a future version can fix a reader that already shipped; not making
  *  the claim is what a writer can do. */
-const UNREADABLE_BY_OLDER: readonly ["focusObscured" | "keyboardTrap" | "liveRegion", string][] = [
+const UNREADABLE_BY_OLDER: readonly ["focusObscured" | "keyboardTrap" | "liveRegion" | "reflowLost", string][] = [
   ["focusObscured", "2.4.11"],
   ["keyboardTrap", "2.1.2"],
   ["liveRegion", "4.1.3"],
+  ["reflowLost", "1.4.10"],
 ];
 
 export interface LiveProbeResult {
@@ -1799,7 +2114,11 @@ export interface LiveProbeResult {
   textSpacing: ProbeHit[];
   /** `widening` names the outermost boxes wider than the viewport — what a developer has to
    *  change. Absent when the page does not scroll, or from a producer that predates the naming. */
-  reflow: { horizontalScroll: boolean; width?: number; widening?: ProbeHit[]; clipped?: ReflowClipped };
+  reflow: ReflowMeasure;
+  /** 1.4.10 — content the narrow window cut, that nothing scrolls to. */
+  reflowLost?: ProbeHit[];
+  /** What a stress did that no measure can call a loss or rule out. */
+  unsure?: UnsureMeasure[];
   /** 4.1.3 — content updated by an interaction outside any live region. Present only when the
    *  caller opted in: unlike every other probe here, this one TYPES INTO the page. */
   liveRegion?: ProbeHit[];

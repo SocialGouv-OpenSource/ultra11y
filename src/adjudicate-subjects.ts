@@ -57,7 +57,7 @@ import { enclosingControl, namesItself } from "./rules/images.js";
 import { isUnnamedLink } from "./rules/links.js";
 import { type ContentZone, type Shown, contentZones, landmarkRole, landmarkZones, shownIn, shownMainTags } from "./landmarks.js";
 import { doctypeOf } from "./rules/mandatory.js";
-import { contrastLine } from "./messages.js";
+import { contrastLine, resolveMessage } from "./messages.js";
 import { renderedRulesFor, renderedRulesRan, shownContrastMeasures } from "./rules/rendered.js";
 import { rendersNativeLink } from "./rules/rule.js";
 import { LINK_KIND_TEST, type LinkContext, type StateCue, isLink, linkContext, linkKind, linkTarget, textLink } from "./links.js";
@@ -69,7 +69,7 @@ import { FLASH_MIN_FPS } from "./media.js";
 import { describeField, describeHelp, describeScenarios, errorEvents, formsToFail, isServiceFailure, scenariosOf, troubled, unnamed } from "./form-errors.js";
 import { describeMessage } from "./status-messages.js";
 import { SR_FIELD_ROLES, SR_LIVE_ROLES, SR_SCRIPTED_STATES, SR_WIDGET_ROLES } from "./screen-reader.js";
-import type { BoxEntry, ContextObservation, DialogObservation, MediaItem, SrEntry } from "./types.js";
+import type { BoxEntry, ContextObservation, DialogObservation, MediaItem, ReflowMeasure, SrEntry } from "./types.js";
 
 /** Mask the parts of a text that change between runs without the code changing.
  *
@@ -872,9 +872,10 @@ function reflowShared(docs: Doc[]): { shared: Map<string, { item: ReflowItem; pa
 /** The 1.4.10 measure of one page, as the brief states it: the scroll, the boxes that cause it,
  *  and — the half that decides whether content is lost — the text and controls beyond the
  *  viewport. A component shared with other pages is named by reference, not restated. */
-function reflowNote(reflow: NonNullable<NonNullable<Doc["signals"]>["probes"]>["reflow"], shared: Map<string, unknown>): string {
+function reflowNote(reflow: ReflowMeasure | undefined, shared: Map<string, unknown>): string {
   if (!reflow) return "";
-  if (!reflow.horizontalScroll) return " horizontal scroll at 320px: no;";
+  const upright = reflow.vertical === 0 ? " vertical text: none;" : "";
+  if (!reflow.horizontalScroll) return ` horizontal scroll at 320px: no;${upright}`;
   const name = (w: ReflowItem) => (shared.has(reflowKey(w)) ? `${w.selector} [shared component]` : w.selector);
   const items = reflowItems(reflow);
   const wide = items.filter((w) => w.kind === "box").map(name);
@@ -898,7 +899,7 @@ function reflowNote(reflow: NonNullable<NonNullable<Doc["signals"]>["probes"]>["
       note += ` content beyond the viewport: ${c.textCount} text block(s)${c.textCount ? ` — ${list("text")}` : ""}, ${c.controlCount} control(s)/replaced element(s)${c.controlCount ? ` — ${list("control")}` : ""}${incomplete};`;
     }
   }
-  return note;
+  return note + upright;
 }
 
 function measured(sc: string): Subject {
@@ -924,8 +925,9 @@ function measuredPerPage(sc: string, docs: Doc[], shared: Map<string, unknown>):
     if (page === undefined || !s) return [];
     const out: Harvested[] = [];
     const probes = s.probes;
-    if (probes?.probed?.includes(sc)) {
-      const issues = PROBE_KEYS[sc]?.flatMap((k) => ((probes as Record<string, unknown>)[k] as { detail: string }[] | undefined) ?? []) ?? [];
+    const issues = PROBE_KEYS[sc]?.flatMap((k) => ((probes as Record<string, unknown> | undefined)?.[k] as { detail: string }[] | undefined) ?? []) ?? [];
+    // What it found stands even where a newer kind of hit kept it from claiming the criterion.
+    if (probes && (probes.probed?.includes(sc) || issues.length)) {
       // The cause, when the probe named one: « YES » alone sent the reader bisecting the DOM.
       const scroll = sc === "1.4.10" && probes.reflow ? reflowNote(probes.reflow, shared) : "";
       out.push(
@@ -938,6 +940,17 @@ function measuredPerPage(sc: string, docs: Doc[], shared: Map<string, unknown>):
         ),
       );
     }
+    for (const u of probes?.unsure ?? [])
+      if (u.sc === sc)
+        out.push(
+          hAt(
+            d,
+            1,
+            `probe:${sc}`,
+            `page="${page}" TO BE JUDGED, the probe cannot: ${(u.msg ? resolveMessage({ message: u.detail, msg: u.msg }, "en") : u.detail).slice(0, 220)}`,
+            `probeunsure|${sc}|${u.selector}`,
+          ),
+        );
     for (const sk of probes?.skipped ?? [])
       if (sk.sc === sc)
         out.push(
@@ -973,7 +986,7 @@ function measuredPerPage(sc: string, docs: Doc[], shared: Map<string, unknown>):
 /** Which probe lists report on which success criterion (src/probes.ts). */
 export const PROBE_KEYS: Record<string, string[]> = {
   "1.4.4": ["reflowZoom", "inputOverflowZoom"],
-  "1.4.10": ["inputOverflowReflow"],
+  "1.4.10": ["inputOverflowReflow", "reflowLost"],
   "1.4.12": ["textSpacing", "inputOverflowSpacing"],
   "1.4.13": ["hover"],
   "2.1.2": ["keyboardTrap"],

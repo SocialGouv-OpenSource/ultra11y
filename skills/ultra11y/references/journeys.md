@@ -70,6 +70,12 @@ Les arrêts de Tab sont enregistrés dans l’ordre, à chaque étape, dans `pro
 compare ainsi l’ordre de tabulation avant et après un changement de diapositive. `dynamic.md` dit ce
 que chaque arrêt mesure.
 
+La fenêtre est rétrécie à 320px sur l’état que l’étape a construit, boîte de dialogue ouverte
+comprise, et `screen-320.png` montre cet état. Si le rétrécissement ferme la boîte, le rejeu la rouvre
+par le contrôle qui l’avait ouverte (jamais par un bouton d’envoi ni par un lien vers une autre page) ;
+à défaut, la mesure est consignée comme non faite. Si la page la referme encore en retrouvant sa taille,
+les défauts trouvés restent et l’état est incomplet.
+
 En mode clavier, `click`, `check`, `fill` et `select` atteignent d’abord leur cible avec Tab (et
 Shift+Tab), puis appuient sur Entrée ou Espace, ou saisissent le texte. Chaque étape enregistre l’ordre
 de focus qu’elle a parcouru. Un contrôle qui ne peut pas être atteint est un constat. L’étape est alors

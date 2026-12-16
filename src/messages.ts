@@ -38,6 +38,12 @@ const buttonTest = (p: MsgParams, lang: Lang): string => {
   return lang === "fr" ? ` (test RGAA ${test})` : ` (RGAA test ${test})`;
 };
 
+/** The stresses a page is put under (src/probes.ts), as a sentence starts with them. */
+const STRESSED: Record<string, Record<Lang, string>> = {
+  reflow: { fr: "Dans une fenêtre de 320 px de large", en: "In a window 320px wide" },
+  vertical: { fr: "Dans une fenêtre de 256 px de haut", en: "In a window 256px high" },
+};
+
 /** The name the browser computed for the element, appended to the proof when the capture recorded
  *  it (`ax`, absent otherwise: nothing is then said of a tree nobody read). */
 const axName = (p: MsgParams): Record<Lang, string> =>
@@ -1673,6 +1679,55 @@ export const MSG_CATALOG: Record<string, MsgEntry> = {
         `Retirez ce qui impose une largeur${p.widening ? ` à ${String(p.widening)}` : ""} (largeur fixe, min-width, texte insécable) pour que la page tienne dans 320px ; seuls un tableau de données, une carte ou un schéma gardent leur propre défilement horizontal.`,
       en: (p) =>
         `Remove what forces a width${p.widening ? ` on ${String(p.widening)}` : ""} (fixed width, min-width, unbreakable text) so the page fits in 320px; only a data table, a map or a diagram keeps a horizontal scroll of its own.`,
+    },
+  },
+  // What a stress takes away (src/probes.ts `lossExpr`): content that was whole, is cut under it,
+  // and that no scrolling leads to. `before` is "false" when the page was already that narrow.
+  "dyn-content-lost": {
+    message: {
+      fr: (p) =>
+        `${STRESSED[String(p.stress)]?.fr ?? ""}, ${p.items}${Number(p.more) ? ` et ${p.more} autre(s)` : ""} ${Number(p.more) || String(p.items).includes("», «") ? "sont coupés" : "est coupé"} de ${p.px} px ${
+          p.axis === "x" ? "en largeur" : "en hauteur"
+        } par ${p.by} (${p.box} px en ${p.at}, fenêtre de ${p.win} px), et aucun défilement n'y mène.${p.before === "true" ? " Rien n'était coupé au rendu normal." : ""}`,
+      en: (p) =>
+        `${STRESSED[String(p.stress)]?.en ?? ""}, ${p.items}${Number(p.more) ? ` and ${p.more} more` : ""} ${Number(p.more) || String(p.items).includes("», «") ? "are" : "is"} cut by ${p.px}px ${
+          p.axis === "x" ? "in width" : "in height"
+        } by ${p.by} (${p.box}px at ${p.at}, window ${p.win}px), and no scrolling leads to it.${p.before === "true" ? " Nothing was cut in the normal rendering." : ""}`,
+    },
+    remediation: {
+      fr: () =>
+        `Laissez la boîte suivre la taille de la fenêtre et de son texte : max-width: 100%, hauteur libre (min-height plutôt que height), overflow: auto plutôt que hidden.`,
+      en: () =>
+        `Let the box follow the size of the window and of its text: max-width: 100%, a free height (min-height, not height), overflow: auto, not hidden.`,
+    },
+  },
+  // The same measure, where it cannot tell a loss from a design: evidence for a person, never a
+  // finding.
+  "dyn-content-unsure": {
+    message: {
+      fr: (p) => {
+        const what = `${p.items}${Number(p.more) ? ` et ${p.more} autre(s)` : ""}`;
+        if (p.kind === "overhang")
+          return `La page défile horizontalement à cause de ${p.items}, sans que du texte ou un contrôle hors tableau de données soit perdu.`;
+        const where = `${p.by}, ${STRESSED[String(p.stress)]?.fr.toLowerCase() ?? ""}`;
+        if (p.kind === "vertical") return `Texte vertical plus haut que la fenêtre de ${p.win} px (256px de haut) : ${what}.`;
+        if (p.kind === "sideways") return `Il faut faire défiler ${where}, horizontalement pour atteindre ${what}.`;
+        if (p.kind === "slide") return `${what} sort entièrement de ${where} : une commande y mène-t-elle ?`;
+        return `${what}, absent du rendu normal, est coupé par ${where}.`;
+      },
+      en: (p) => {
+        const what = `${p.items}${Number(p.more) ? ` and ${p.more} more` : ""}`;
+        if (p.kind === "overhang") return `The page scrolls sideways because of ${p.items}, with no text or control lost outside a data table.`;
+        const where = `${p.by} ${STRESSED[String(p.stress)]?.en.toLowerCase() ?? ""}`;
+        if (p.kind === "vertical") return `Vertical text taller than the ${p.win}px window (256px high): ${what}.`;
+        if (p.kind === "sideways") return `${where} has to be scrolled sideways to reach ${what}.`;
+        if (p.kind === "slide") return `${what} is wholly out of ${where}: does a control lead to it?`;
+        return `${what}, not shown by the normal rendering, is cut by ${where}.`;
+      },
+    },
+    remediation: {
+      fr: () => `Vérifiez sur la page affichée que ce contenu reste consultable.`,
+      en: () => `Check on the displayed page that this content can still be read.`,
     },
   },
   // Where Tab stopped while nothing showed it (src/probes.ts FOCUS_STOP_PROBE).
