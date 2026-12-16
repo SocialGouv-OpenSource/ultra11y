@@ -530,7 +530,8 @@ export type VerdictRefusalCause =
   | "contradicted" // another criterion fails on the very element this one clears
   | "source-only" // the test needs a rendered page, and the audit read none
   | "refuted" // the counter-review withdrew it (src/refute.ts); `detail` is the reviewer's note
-  | "untried"; // the counter-review never ruled on it
+  | "untried" // the counter-review never ruled on it
+  | "evidence-changed"; // recorded on evidence its page no longer shows (src/ledger.ts)
 
 /** One reason a C or an NA was refused, as data: criterion, tests, page, state and cause (#242). */
 export interface VerdictRefusal {
@@ -941,6 +942,9 @@ export interface FormText {
   text: string;
   in: "label" | "legend" | "labelledby" | "description" | "errormessage" | "beside";
   hidden?: true;
+  /** It was there before, hidden, and an action that submitted nothing showed it: a hint as well as an
+   *  error, which only its words or the state of the field tell. */
+  revealed?: true;
 }
 
 /** A text an action made appear or change, and what exposes it (#257). What RGAA 7.5 makes of it is

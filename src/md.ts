@@ -89,3 +89,27 @@ export function mdLink(text: string, url: string): string {
   const dest = url.replace(/</g, "%3C").replace(/>/g, "%3E");
   return `[${label}](<${dest}>)`;
 }
+
+// What holds no reference: an escaped backtick or `<`, which opens nothing; a block and a span of code; a
+// tag; the address of a link, ours or bare.
+const SETTLED = [
+  /\\[\\`<]/,
+  /^[ \t>]*(?<fence>`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t>]*\k<fence>|(?![\s\S]))/,
+  /(?<!`)(?<span>`+)(?!`)(?:(?!\n\s*\n)[\s\S])*?(?<!`)\k<span>(?!`)/,
+  /<[/!a-z][^>\n]*>/,
+  /\]\((?:<[^>\n]*>|[^)\s]*)\)/,
+  /(?:https?:\/\/|www\.)\w[^\s<>)]*/,
+];
+// What a tracker makes of a sign: `@name`, and Jira's `[~name]`, notify somebody; `#12`, GitLab's `!12`
+// and its neighbours, and `GH-12` link an item of the tracker. Not a character reference (`&#39;`), nor a
+// colour of six digits.
+const REFERS = [/(?<![a-z0-9_])@(?=[\p{L}\p{N}_])/u, /\[(?=~)/, /(?<!&)#(?!\d{6}(?!\w))(?=\d+(?!\w))/, /[!$%&~](?=\d+(?!\w))/, /\bGH-(?=\d)/];
+const sourceOf = (xs: RegExp[]): string => xs.map((x) => x.source).join("|");
+const IN_A_BODY = new RegExp(`${sourceOf(SETTLED)}|(?<sign>${sourceOf(REFERS)})`, "gimu");
+const NO_WIDTH = "\u200b";
+
+/** THE BODY OF A TICKET NOTIFIES NOBODY, AND LINKS NO OTHER ITEM. « Suivez @marie » on the audited page is
+ *  an account of the tracker once written there, and « offre #12 » its issue 12. None of ours is a
+ *  reference either, so the whole body goes through: it reads the same, with a space of no width after the
+ *  sign. Never a title: it is what finds a ticket again, and it notifies nobody. */
+export const mdUnlinked = (body: string): string => body.replace(IN_A_BODY, (all, ...rest) => (rest.at(-1).sign ? all + NO_WIDTH : all));

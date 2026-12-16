@@ -319,6 +319,7 @@ Options:
                      'report' emits the per-page DOSSIER — one section per page with its
                      screenshot, every criterion of the standard, and the auditor block
                      for each non-conformity
+                     · report takes none: it writes Markdown, and HTML beside it with --html
   --split <mode>     prd: split the backlog — currently only 'criterion' (one file per criterion)
                      · pages --format report: 'page' writes <out>/page-<id>.md per page
                      plus <out>/index.md (recommended past 3–4 pages: RGAA is 106 criteria)
@@ -930,6 +931,7 @@ Options :
                      'report' émet le DOSSIER par page — une section par page avec sa
                      capture d'écran, chaque critère du référentiel, et le bloc d'auditeur
                      de chaque non-conformité
+                     · report n'en prend aucun : il écrit du Markdown, et du HTML à côté avec --html
   --split <mode>     prd : découper le backlog — pour l'instant seulement 'criterion' (un fichier par critère)
                      · pages --format report : 'page' écrit <out>/page-<id>.md par page
                      plus <out>/index.md (recommandé au-delà de 3–4 pages : le RGAA compte 106 critères)

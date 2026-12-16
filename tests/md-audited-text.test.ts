@@ -7,12 +7,14 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { runAudit } from "../src/audit.js";
 import { rootCauses } from "../src/causes.js";
-import { mdCell, mdCode, mdHtml, mdLink, mdName, mdText } from "../src/md.js";
+import { mdCell, mdCode, mdHtml, mdLink, mdName, mdText, mdUnlinked } from "../src/md.js";
 import { renderPageDocument, renderPagesIndex } from "../src/pages-report.js";
 import { derivePages, renderPageGrid } from "../src/pages.js";
 import { renderPackReport } from "../src/report.js";
 import { loadPack } from "../src/standards/index.js";
 import { pagePreamble, renderCause } from "../src/tickets/render.js";
+import { buildTickets } from "../src/tickets/grain.js";
+import { ALL_GRAINS } from "../src/tickets/types.js";
 import type { PageScope } from "../src/types.js";
 import { AUDITOR_OCCURRENCE } from "../src/verify.js";
 
@@ -69,6 +71,56 @@ describe("a name in a Markdown document", () => {
     // In code, it formats nothing already. Read twice, it is the same.
     expect(mdText("`[a](b)` (voir [1])")).toBe("`[a](b)` (voir [1])");
     expect(mdText(mdText(HOSTILE))).toBe(mdText(HOSTILE));
+  });
+});
+
+describe("the body of a ticket", () => {
+  const signs = (body: string): string => mdUnlinked(body).replaceAll("\u200b", "¦");
+
+  it("names nobody and links no issue, and reads the same", () => {
+    const said = "Suivez @marie-d et @org/equipe : offre #12, owner/repo#1, !7, GH-3 ; [~bob]";
+    expect(signs(said)).toBe("Suivez @¦marie-d et @¦org/equipe : offre #¦12, owner/repo#¦1, !¦7, GH-¦3 ; [¦~bob]");
+    expect(mdUnlinked(said).replaceAll("\u200b", "")).toBe(said);
+    expect(mdUnlinked(mdUnlinked(said))).toBe(mdUnlinked(said));
+    // Escaped by the two other functions, it is still a reference.
+    expect(signs(mdName("`@bob` <b @eve>"))).toBe("\\`@¦bob\\` \\<b @¦eve>");
+    expect(signs("**@marie** (#4)")).toBe("**@¦marie** (#¦4)");
+  });
+
+  it("leaves what refers to nothing: an address, a colour, code, a tag, the target of a link", () => {
+    for (const kept of [
+      "camille@exemple.fr, 50 % @ 20 €, #767676 sur #fff, #tarifs, &#39;",
+      "`@media print` et ``a ` @b``",
+      "```html\n<p>@marie #12</p>\n```",
+      '<img alt="@marie" src="a#1">',
+      "[ici](<https://x.test/@marie#12>) [là](#12) https://x.test/@marie#12 www.x.test/@marie",
+    ])
+      expect(signs(kept)).toBe(kept);
+    expect(signs("```\n@a\n```\n@b `c` @d")).toBe("```\n@a\n```\n@¦b `c` @¦d");
+    expect(signs("un ` seul, @marie\n\npuis ` @paul")).toBe("un ` seul, @¦marie\n\npuis ` @¦paul");
+  });
+
+  it("is what every grain sends, under titles that do not change", () => {
+    const told = "Suivez @marie, offre #12";
+    const path = join(dir, "told.html");
+    writeFileSync(
+      path,
+      `<!DOCTYPE html><html lang="fr"><head><title>T</title></head><body><main><h1>T</h1><form aria-label="${told}"><input type="text" name="a"><input type="text" name="b"><button type="submit">Envoyer</button></form></main></body></html>`,
+    );
+    const audit = runAudit({ inputs: [path] });
+    audit.scope.pages = [{ id: "p1", name: told, url: "https://site.example/", basis: "snapshot" } as PageScope];
+    for (const f of audit.findings) f.page = "p1";
+    const plans = ALL_GRAINS.map((grain) => buildTickets(audit, { grain, standard: "rgaa", lang: "fr" }).tickets);
+    const bodies = plans.flat().map((t) => t.body);
+    expect(bodies.filter((b) => b.includes("marie")).length).toBeGreaterThan(1);
+    for (const b of bodies) expect(outsideCode(b)).not.toMatch(/@marie|#12/);
+    // No word of the page is in a title, which finds the ticket again: none had to change.
+    expect(
+      plans
+        .flat()
+        .map((t) => t.title)
+        .join(),
+    ).not.toMatch(/marie|\u200b/);
   });
 });
 

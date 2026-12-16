@@ -51,6 +51,7 @@ import type {
   VerdictRefusalCause,
   VerdictSupport,
 } from "./types.js";
+import { isValidated } from "./human-overlay.js";
 import { VERSION, isAdjudicated } from "./types.js";
 import { blank, evidenceGaps, humanlySupported, recordedPages, recordedSupport, subjectsOf, testsOf, verdictRefusals } from "./verdict-support.js";
 import { getSC } from "./wcag.js";
@@ -87,6 +88,13 @@ export interface CellVerdict {
   status: Status;
   /** Absent on a verdict nobody is on record for. */
   by?: DecidedBy;
+}
+
+/** The verdict every document prints. `by` still says who proposed it. */
+export interface PublishedVerdict extends CellVerdict {
+  /** A named auditor answers for it (src/human-overlay.ts). */
+  validated?: true;
+  justification?: string;
 }
 
 /** What the second reading (src/second-reading.ts) made of it. `not-done`: nobody read it again, or
@@ -132,7 +140,7 @@ export interface TestCell {
   secondReading: CellReading;
   /** The status of the CRITERION on this page and state: a non-conformity may come from a sibling
    *  test, which `occurrences` tells apart. */
-  verdict: CellVerdict & { justification?: string };
+  verdict: PublishedVerdict;
 }
 
 /** Counts over the four statuses. `total` is the denominator: everything expected. */
@@ -155,7 +163,7 @@ export interface CriterionRecord {
   firstVerdict: CellVerdict;
   secondReading: CellReading;
   /** The run-wide status, the one the criteria grid states. */
-  verdict: CellVerdict & { justification?: string };
+  verdict: PublishedVerdict;
   occurrences: number;
   /** A non-conformity is established and some of its tests are not executed whole. */
   ncOpen?: true;
@@ -471,7 +479,9 @@ function published(v: FinalVerdict): CellVerdict {
 }
 
 const withReason = (v: FinalVerdict | undefined): TestCell["verdict"] =>
-  v ? { ...published(v), ...(v.justification ? { justification: v.justification } : {}) } : { status: "manual" };
+  v
+    ? { ...published(v), ...(isValidated(v.human) ? { validated: true as const } : {}), ...(v.justification ? { justification: v.justification } : {}) }
+    : { status: "manual" };
 
 /** The rules the standard ties to one test, and the tests one finding fails. */
 interface Contract {

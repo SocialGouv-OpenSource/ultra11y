@@ -107,6 +107,12 @@ seul des deux grains par tracker.
 
 Un ticket `file` ne porte aucun taux de conformité : un fichier n’est pas une page.
 
+## Le texte des pages ne notifie personne
+
+Un nom, un libellé ou un extrait repris d’une page peut contenir `@nom`, `#123` ou `organisation/depot#1`.
+Dans le corps d’un ticket, hors des blocs de code, un caractère invisible suit le signe : le texte se
+lit tel quel, sans prévenir un compte ni lier un autre ticket.
+
 ## Dédoublonnage — le titre EST la clé
 
 Il n’y a ni marqueur caché, ni fichier d’état, ni table d’identifiants. Le **titre exact**

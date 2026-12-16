@@ -316,7 +316,7 @@ Une cellule :
 | `occurrences` | les `findingId` qui font échouer ce test précis |
 | `firstVerdict` | `{ status, by? }` : ce qui a été proposé avant un refus, un retrait, une confirmation manquante ou un jugement contraire |
 | `secondReading` | `{ status, reason? }` : `confirmed`, `revised`, `undecided` (examiné, sans conclusion), `not-judged` (attendu, sans réponse exploitable) ou `not-done` (hors de la seconde lecture, ou statué à nouveau depuis) |
-| `verdict` | `{ status, by?, justification? }` : le statut publié du **critère** sur cette page et cet état |
+| `verdict` | `{ status, by?, validated?, justification? }` : le statut publié du **critère** sur cette page et cet état. `by` dit qui l’a proposé, `validated` qu’un auditeur nommé en répond |
 
 L’`id` ne contient rien de ce qui a été trouvé : il reste le même après une nouvelle capture ou un
 changement de verdict. Pour savoir si les preuves ont changé, comparez `evidence.captures`.

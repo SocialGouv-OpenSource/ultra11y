@@ -25,7 +25,7 @@ import { subjectsAbsent, subjectsForPackCriterion } from "../src/adjudicate-subj
 import { derivePackResults, loadPack } from "../src/standards/index.js";
 import { derivePages, pagesOf, attributePages, pageGridModel, renderPageGrid, unattributedFindings } from "../src/pages.js";
 import { tallyRows } from "../src/rates.js";
-import { averageConformanceRate } from "../src/report.js";
+import { averageConformanceRate, renderPackReport } from "../src/report.js";
 import type { AuditResult, Finding, PageScope } from "../src/types.js";
 import { AUDITOR, validated } from "./validated-audit.js";
 import { PAGES_DIR } from "../src/snapshot.js";
@@ -330,6 +330,10 @@ describe("a strict page grid can adjudicate a run-level non-conformity", () => {
     );
     const afterAbstention = pageGridModel(abstained.audit, derivePages(abstained.audit, abstained.audit.scope.pages ?? []), "rgaa", "fr");
     expect(afterAbstention.status.get("1.1")?.get("bad"), "an agent abstention must not erase a deterministic failure").toBe("NC");
+    // …nor put the model's name on it: whoever abstained proved nothing.
+    expect(derivePackResults(abstained.audit, "rgaa").find((c) => c.id === "1.1")?.decidedBy).not.toBe("agent");
+    const annex = renderPackReport(abstained.audit, loadPack("rgaa"), "en");
+    expect(annex).toMatch(/^\| RGAA 1\.1 — .* \| NC \| .* \| engine \|$/m);
 
     const folded = applyAdjudication(
       audit,

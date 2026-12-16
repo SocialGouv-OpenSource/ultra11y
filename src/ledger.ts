@@ -45,11 +45,12 @@ import {
   type PageVerdict,
   readCitation,
 } from "./adjudicate.js";
-import { PAGES_DIR } from "./snapshot.js";
+import { fileOnPage, pagesOf } from "./pages.js";
+import { PAGES_DIR, snapshotPageId } from "./snapshot.js";
 import { CORE, type StandardId } from "./standards/index.js";
 import { pageFailures, releasedRefs, withdrawFromPages } from "./refute.js";
 import { mergeHumanReviews } from "./human-review.js";
-import type { AuditResult, Auditor, HumanReview, VerdictRefusal, VerdictSupport, Withdrawal } from "./types.js";
+import type { AuditResult, Auditor, HumanReview, PageScope, VerdictRefusal, VerdictSupport, Withdrawal } from "./types.js";
 import { SCHEMA_VERSION } from "./types.js";
 import { repoRelative } from "./util.js";
 import { recordedSupport } from "./verdict-support.js";
@@ -73,6 +74,10 @@ export interface LedgerPageEntry extends VerdictSupport {
   findings?: AgentFinding[];
   /** #231 — the run-wide findings (`file:line`, portable spelling) ruled not shown on this page. */
   notShownHere?: string[];
+  /** On a C or an NA, what the criterion's evidence held on this page: the entry's own anchor set, for
+   *  one page. The entry's cannot say it, since a content met on several pages is listed once, at one
+   *  of them. Absent on an entry recorded before this field existed. */
+  evidenceAnchors?: string;
 }
 
 /** A `file:line` reference split at its LAST colon (a Windows drive letter keeps its own). */
@@ -282,6 +287,15 @@ export function evidenceAnchorsOf(evidence: Evidence[], root?: string): string {
   return [...out].sort().join(",");
 }
 
+/** The pieces of evidence a page or one of its states shows, by content: the file a content is listed
+ *  at is the first page that has it, and says nothing of this one. */
+function pageAnchorsOf(evidence: Evidence[], page: string, scopes: readonly PageScope[]): string {
+  const on = scopes.filter((p) => p.id === page || p.parent === page);
+  const isHere = (file: string): boolean => snapshotPageId(file) === page || on.some((p) => fileOnPage(file, p));
+  const here = evidence.filter((e) => [e.file, ...(e.alsoAt ?? []).map((ref) => splitRef(ref).file)].some(isHere));
+  return evidenceAnchorsOf(here.map((e) => ({ ...e, file: snapshotPageId(e.file) ? `${PAGES_DIR}/` : "", note: contextOf(e) })));
+}
+
 const anchorHash = (e: Evidence, root?: string, anchorOnly = false): string =>
   createHash("sha256")
     .update(evidenceKey(e, root, anchorOnly))
@@ -399,6 +413,23 @@ export function verdictStillHolds(
     );
   }
   return { holds: true };
+}
+
+/** DOES THE OUTCOME OF ONE PAGE STILL HOLD? A non-conformity survives new code (`verdictStillHolds`), and
+ *  so does its whole entry: the pages cleared beside it do not, since a conformity covers what was read.
+ *  The same rule as for the run, asked of that page alone: nothing new on it, and not everything gone. */
+function pageStillHolds(entry: LedgerEntry, page: string, today: Evidence[], scopes: readonly PageScope[], root?: string): boolean {
+  const { status, evidenceAnchors } = entry.pages![page]!;
+  if (status === "NC") return true;
+  if (typeof evidenceAnchors !== "string") {
+    // Recorded before the page kept its own set: only the criterion's evidence, unchanged, speaks for it,
+    // and only when its context was counted too, or a named auditor opened the page.
+    const counted = !isAnchorOnly(entry.evidenceFingerprint) || !today.length || entry.decidedBy === "human";
+    return counted && sameEvidence(entry.evidenceFingerprint, today, root);
+  }
+  const now = pageAnchorsOf(today, page, scopes);
+  const recorded = new Set(evidenceAnchors.split(","));
+  return now === evidenceAnchors || (now !== "" && now.split(",").every((a) => recorded.has(a)));
 }
 
 /** Move a stored anchor onto TODAY's line for the same piece of evidence.
@@ -532,7 +563,15 @@ export function writeLedger(path: string, ledger: VerdictLedger): void {
  *
  *  `applied` names the criteria whose verdict the fold ACCEPTED — a refused one must never
  *  reach the ledger, or the next replay would launder it back in. */
-export function entriesFrom(adj: AdjudicationFile, accepted: ReadonlySet<string>, date: string, root?: string): LedgerEntry[] {
+export function entriesFrom(
+  adj: AdjudicationFile,
+  accepted: ReadonlySet<string>,
+  date: string,
+  root?: string,
+  /** The audit's pages: what each page cleared rested on, its sources and its states included. Without
+   *  them an outcome is recorded without its own evidence, and held to the criterion's. */
+  scopes?: readonly PageScope[],
+): LedgerEntry[] {
   const out: LedgerEntry[] = [];
   // Every path the entry persists goes through `portableFile` against the audited `root`: the
   // ledger is a committed, reviewed artefact, and the machine that recorded it is not the one
@@ -573,6 +612,7 @@ export function entriesFrom(adj: AdjudicationFile, accepted: ReadonlySet<string>
             { findings: portable(findings) }
           : {}),
         ...(notShownHere.length ? { notShownHere: portable(notShownHere).map((r) => `${r.file}:${r.line}`) } : {}),
+        ...(v === "NC" || !scopes ? {} : { evidenceAnchors: pageAnchorsOf(it.evidence, pageId, scopes) }),
       };
     }
     return Object.keys(out).length ? out : undefined;
@@ -717,6 +757,8 @@ export interface ReplayResult {
   fresh: string[];
   /** Criteria whose evidence changed since the verdict — dropped, with the reason to report. */
   stale: string[];
+  /** The page outcomes dropped from a verdict that otherwise holds: their page shows something new. */
+  stalePages: { criterion: string; page: string }[];
   /** Ledger entries for criteria the engine no longer leaves open (it decided them itself, or
    *  they are not part of this standard). Dropped: the engine outranks a stored verdict. */
   obsolete: string[];
@@ -752,6 +794,7 @@ export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { 
   const items: AdjudicationItem[] = [];
   const fresh: string[] = [];
   const stale: string[] = [];
+  const stalePages: ReplayResult["stalePages"] = [];
   const obsolete: string[] = [];
   const missing: string[] = [];
   const residualReasons: Record<string, string> = {};
@@ -776,6 +819,7 @@ export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { 
     return !(fromInputs && existsSync(fromInputs)) && !existsSync(join(root, canonical));
   });
   const harvestComplete = unreadable.length === 0;
+  const scopes = pagesOf(audit);
 
   for (const e of ledger.entries) if (!open.has(e.criteriaId)) obsolete.push(e.criteriaId);
 
@@ -797,8 +841,22 @@ export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { 
       continue;
     }
     fresh.push(it.criteriaId);
-    if (e.refusals?.length)
-      withdrawn[it.criteriaId] = { ...(e.verdict === "manual" && e.justification ? { justification: e.justification } : {}), refusals: e.refusals };
+    // Under a conformity of the whole run the page goes with it. Under anything else it answers for itself.
+    const own = e.verdict === "C" || e.verdict === "NA" ? [] : Object.keys(e.pages ?? {});
+    const outdated = new Set(own.filter((page) => !pageStillHolds(e, page, it.evidence, scopes, root)));
+    stalePages.push(...[...outdated].map((page) => ({ criterion: it.criteriaId, page })));
+    const pages = Object.fromEntries(Object.entries(e.pages ?? {}).filter(([page]) => !outdated.has(page)));
+    const refusals: VerdictRefusal[] = [
+      ...(e.refusals ?? []),
+      ...[...outdated].map((page) => ({
+        criterion: it.criteriaId,
+        verdict: e.pages![page]!.status as "C" | "NA",
+        tests: [],
+        page,
+        cause: "evidence-changed" as const,
+      })),
+    ];
+    if (refusals.length) withdrawn[it.criteriaId] = { ...(e.verdict === "manual" && e.justification ? { justification: e.justification } : {}), refusals };
     // Rebuild the item on TODAY's harvested evidence, carrying only the decision from the
     // ledger. The stored citations still have to be found among that evidence, which is what
     // makes the replay a re-verification rather than a restore.
@@ -814,7 +872,7 @@ export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { 
       ...(e.recommendations ? { recommendations: reanchor(e.recommendations, it.evidence, currentFiles, root) ?? [] } : {}),
       // The per-page outcomes (#197) travel with the decision, re-anchored against today's
       // evidence exactly like the run-level citations; the fold re-gates each page.
-      ...(e.pages ? { pages: reanchorPages(e.pages, it.evidence, currentFiles, root) } : {}),
+      ...(Object.keys(pages).length ? { pages: reanchorPages(pages, it.evidence, currentFiles, root) } : {}),
       // Who ruled travels with the decision; the fold re-checks the auditor's name.
       ...whoRuled(e),
     });
@@ -824,6 +882,7 @@ export function replayLedger(audit: AuditResult, ledger: VerdictLedger, opts: { 
     adj: { tool: "ultra11y", kind: "adjudication", schemaVersion: SCHEMA_VERSION, standard, auditDate: audit.date, items },
     fresh,
     stale,
+    stalePages,
     obsolete,
     missing,
     residualReasons,

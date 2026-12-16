@@ -34,7 +34,7 @@ import type {
 import { SCHEMA_VERSION, isAdjudicated } from "./types.js";
 import { discover } from "./discover.js";
 import { setAsideFiles } from "./duplicates.js";
-import { readText } from "./util.js";
+import { readText, realFile, repoRelative } from "./util.js";
 import { parseSource } from "./parse/source.js";
 import { isPdfPath, loadPdfDoc } from "./documents.js";
 import { runVeraPdf } from "./verapdf.js";
@@ -1047,7 +1047,7 @@ function auditFiles(audit: AuditResult, cwd?: string): Set<string> {
   try {
     void cwd; // `discover` returns the same repo-relative paths the harvest anchors use
     const aside = setAsideFiles(audit);
-    return new Set(discover(inputs, {}).files.filter((f) => !aside.has(f)));
+    return new Set(discover(inputs, {}).files.flatMap((f) => (aside.has(f) ? [] : [f, canonicalEvidenceFile(f)])));
   } catch {
     return new Set();
   }
@@ -1063,8 +1063,8 @@ function canonicalEvidenceFile(file: string): string {
   if (at >= 0) return posix.slice(at);
   // The worklist is written with paths relative to the directory it was produced from (see
   // `writeAdjudication`), the audit keeps whatever it was given — so the same file is spelled
-  // both ways, and must compare equal.
-  return /^https?:\/\//i.test(posix) ? posix : resolve(posix).replace(/\\/g, "/");
+  // both ways, and must compare equal. So must the two addresses of a file behind a link.
+  return /^https?:\/\//i.test(posix) ? posix : realFile(posix).replace(/\\/g, "/");
 }
 
 /** A path as the worklist prints it: relative to the current directory when it lies inside it.
@@ -1072,8 +1072,8 @@ function canonicalEvidenceFile(file: string): string {
  *  `/private/tmp/…/.ultra11y/pages/<id>/dom.html` repeated in every `alsoAt`. */
 function worklistPath(file: string): string {
   if (!isAbsolute(file)) return file;
-  const rel = relative(process.cwd(), file);
-  return rel && !rel.startsWith("..") && !isAbsolute(rel) ? rel.replace(/\\/g, "/") : file;
+  const rel = repoRelative(file, process.cwd());
+  return isAbsolute(rel) ? file : rel;
 }
 
 function relativizeItem(it: AdjudicationItem): AdjudicationItem {
@@ -1090,12 +1090,13 @@ function relativizeItem(it: AdjudicationItem): AdjudicationItem {
 
 /** A directory input scopes its supporting files too. The parser may select only markup, but
  * an adjudicator is explicitly told to open linked CSS/JS to answer judgment criteria. Such a
- * citation remains bounded to the audited directory and is still content-grounded. */
+ * citation remains bounded to the audited directory and is still content-grounded. Both are compared by
+ * their own address (`realFile`): a link leads to the directory, and none leads out of it. */
 function withinAuditInput(file: string, audit: AuditResult, cwd?: string): boolean {
-  const target = resolve(cwd ?? process.cwd(), file);
+  const target = realFile(resolve(cwd ?? process.cwd(), file));
   for (const input of audit.scope.inputs) {
     if (input === "-" || input === "<stdin>") continue;
-    const root = resolve(cwd ?? process.cwd(), input);
+    const root = realFile(resolve(cwd ?? process.cwd(), input));
     try {
       if (statSync(root).isDirectory()) {
         const rel = relative(root, target);
@@ -1111,9 +1112,9 @@ function withinAuditInput(file: string, audit: AuditResult, cwd?: string): boole
 /** Is this a file the audit read, whoever cites it? One of its captures, or a source in its scope. */
 export function citableFile(audit: AuditResult, cwd?: string): (file: string) => boolean {
   let files: Set<string> | undefined;
-  const captures = resolve(cwd ?? process.cwd(), PAGES_DIR);
+  const captures = realFile(resolve(cwd ?? process.cwd(), PAGES_DIR));
   return (file) => {
-    if (file.replace(/\\/g, "/").includes(`${PAGES_DIR}/`)) return resolve(cwd ?? process.cwd(), file).startsWith(`${captures}/`);
+    if (file.replace(/\\/g, "/").includes(`${PAGES_DIR}/`)) return realFile(resolve(cwd ?? process.cwd(), file)).startsWith(`${captures}/`);
     return withinAuditInput(file, audit, cwd) || (files ??= auditFiles(audit, cwd)).has(file) || files.has(canonicalEvidenceFile(file));
   };
 }

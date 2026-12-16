@@ -473,7 +473,14 @@ export function withholdClosures(audit: AuditResult): void {
 
 /** Every verdict an audit RECORDS as clearing that its evidence does not support, by criterion:
  *  what the trial and `check` refuse. The engine's own verdicts are recomputed, not recorded. */
-export function unsupportedVerdicts(audit: AuditResult, standard: StandardId, root = ".", opts: { pages?: boolean } = {}): Map<string, VerdictRefusal[]> {
+export function unsupportedVerdicts(audit: AuditResult, standard: StandardId, root = "."): Map<string, VerdictRefusal[]> {
+  const out = new Map<string, VerdictRefusal[]>();
+  for (const { criterion, refusals } of unsupportedClaims(audit, standard, root)) out.set(criterion, [...(out.get(criterion) ?? []), ...refusals]);
+  return out;
+}
+
+/** The same, claim by claim: the run's own, and each page's. */
+export function unsupportedClaims(audit: AuditResult, standard: StandardId, root = "."): { criterion: string; page?: string; refusals: VerdictRefusal[] }[] {
   type Recorded = VerdictSupport & {
     id: string;
     status?: string;
@@ -485,8 +492,7 @@ export function unsupportedVerdicts(audit: AuditResult, standard: StandardId, ro
   const ruled = records.filter((c) => c.decidedBy === "agent" || c.decidedBy === "human");
   const touched = ruled.flatMap((c) => [c, ...Object.values(c.pages ?? {})]).flatMap((c) => readCited(c.citations).flatMap((x) => x.page ?? []));
   const base = evidenceBase(audit, root, touched);
-  const out = new Map<string, VerdictRefusal[]>();
-  for (const c of ruled) {
+  return ruled.flatMap((c) => {
     const claim = (r: VerdictSupport & { status?: string; citations?: unknown[]; decidedBy?: string }, page?: string): VerdictRefusal[] => {
       if (r.status !== "C" && r.status !== "NA") return [];
       // The WCAG core folds an NA to C, and only an NA lands there with nothing cited.
@@ -500,10 +506,11 @@ export function unsupportedVerdicts(audit: AuditResult, standard: StandardId, ro
         decidedBy: r.decidedBy ?? c.decidedBy,
       });
     };
-    const found = [...claim(c), ...(opts.pages === false ? [] : Object.entries(c.pages ?? {}).flatMap(([id, p]) => claim(p, id)))];
-    if (found.length) out.set(c.id, found);
-  }
-  return out;
+    return [
+      { criterion: c.id, refusals: claim(c) },
+      ...Object.entries(c.pages ?? {}).map(([page, p]) => ({ criterion: c.id, page, refusals: claim(p, page) })),
+    ].filter((x) => x.refusals.length > 0);
+  });
 }
 
 // ---- in words ---------------------------------------------------------------------------------
@@ -524,6 +531,7 @@ const L = {
       "source-only": "exige une page rendue, et cet audit n'en a lu aucune",
       refuted: "retirée à la contre-expertise",
       untried: "jamais mise à l'épreuve par la contre-expertise",
+      "evidence-changed": "rendue sur des preuves que cette page ne montre plus",
     },
   },
   en: {
@@ -541,6 +549,7 @@ const L = {
       "source-only": "needs a rendered page, and this audit read none",
       refuted: "withdrawn on review",
       untried: "never tried on review",
+      "evidence-changed": "ruled on evidence this page no longer shows",
     },
   },
 } as const;

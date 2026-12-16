@@ -1097,7 +1097,7 @@ export function readingLedger(ledger: VerdictLedger, r: ApplyReadingResult, root
   const repaired = pruned ? pruneLedger(ledger, trial, pruned.reopenedCriteria, pruned.clearedConformities, root, pruned.withdrawn).ledger : ledger;
   if (!folded) return repaired;
   const left = new Map(repaired.entries.map((e) => [e.criteriaId, e]));
-  const fresh = entriesFrom(folded.adj, folded.accepted, audit.date, root).map((e) => {
+  const fresh = entriesFrom(folded.adj, folded.accepted, audit.date, root, pagesOf(audit)).map((e) => {
     // A non-conformity keeps the findings the judge left standing.
     const stands = left.get(e.criteriaId);
     if (e.verdict !== "NC" || stands?.verdict !== "NC" || !stands.findings?.length) return e;

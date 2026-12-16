@@ -77,7 +77,7 @@ const L = {
     pageStatesCount: "Autres captures d'une même page",
     outOfSampleCount: "Routes hors échantillon",
     kindsNote:
-      "Les lignes marquées « état de parcours », « autre capture de la page » ou « hors échantillon » ne sont pas des pages de l'échantillon : leurs constats comptent pour leur critère, mais elles n'entrent ni dans le nombre de pages ni dans le taux moyen.",
+      "Les lignes marquées « état de parcours », « autre capture de la page » ou « hors échantillon » ne sont pas des pages de l'échantillon : leurs constats comptent pour leur critère — et, pour un état, sur la ligne de la page dont il est un état —, mais elles n'entrent ni dans le nombre de pages ni dans le taux moyen.",
     page: "Page",
     url: "URL",
     basis: "Base",
@@ -132,7 +132,7 @@ const L = {
     pageStatesCount: "Other captures of one page",
     outOfSampleCount: "Routes outside the sample",
     kindsNote:
-      "Rows marked “journey state”, “another capture of the page” or “outside the sample” are not pages of the sample: their findings count against their criterion, but they enter neither the page count nor the mean rate.",
+      "Rows marked “journey state”, “another capture of the page” or “outside the sample” are not pages of the sample: their findings count against their criterion — and, for a state, on the row of the page it is a state of — but they enter neither the page count nor the mean rate.",
     page: "Page",
     url: "URL",
     basis: "Basis",

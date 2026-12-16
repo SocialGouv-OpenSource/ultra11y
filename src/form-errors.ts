@@ -33,7 +33,9 @@ export const isServiceFailure = (o: FormObservation): boolean => o.sent === "hel
 /** The texts that came with the refusal. One that came with none (a counter, the strength of a
  *  password) is no error, unless its words say so. */
 export const errorsOf = (f: FormField): FormText[] => {
-  const said = f.said ?? [];
+  // A help the page shows on the focus, or that a button opens, refuses nothing. Sending the form is another
+  // matter: what it shows then is its answer.
+  const said = (f.said ?? []).filter((t) => !t.revealed || f.invalid || f.native || f.marked || messageKind(t) === "error");
   return f.invalid || f.breaks || f.marked || (f.empty && f.required) ? said : said.filter((t) => messageKind(t) === "error");
 };
 /** The form shows that this field is refused: by a text, a state, the browser's own message, or only by
@@ -217,6 +219,9 @@ export function describeField(o: FormObservation, f: FormField): string {
     ...(f.native ? [`the browser's own message "${f.native}"`] : []),
     ...(f.marked && !errors.length && !by.length && !f.native ? [`only its LOOK changed: ${f.marked}`] : []),
     ...(!errors.length && !by.length && !f.native ? ["NO error text for this field"] : []),
+    ...(f.said ?? [])
+      .filter((t) => t.revealed && !errors.includes(t))
+      .map((t) => `${quoted(t)} hidden until now and shown with nothing sent: a help, unless its words tell you otherwise`),
     ...(f.focused ? ["it has the focus"] : []),
   ];
   return [

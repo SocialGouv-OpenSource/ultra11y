@@ -96,7 +96,8 @@ async function fold(rule: (it: AdjudicationItem) => AdjudicationItem): Promise<v
   };
   writeFileSync("adjudication.json", JSON.stringify(adj));
   const r = await cli("verify", "--apply", "adjudication.json", "--in", "audit.json", "--standard", "rgaa", "--out", "folded", "--ledger", LEDGER, "--json");
-  expect(JSON.parse(r.out).applied, `${r.out}${r.err}`).toBe(1);
+  const { applied, stillManual } = JSON.parse(r.out);
+  expect(applied + stillManual, `${r.out}${r.err}`).toBe(1);
 }
 
 /** report → verify --report → the reviewer's verdicts → verify --apply --prune --ledger. */
@@ -310,6 +311,8 @@ describe("what the refutation is about", () => {
 });
 
 describe("a non-conformity beside per-page outcomes", () => {
+  /** The reviewer refutes the failure, and upholds the pages that were cleared in spite of it. */
+  const failure = (it: VerifyItem): Partial<VerifyItem> => (it.kind === "c" ? {} : { verdict: "refuted", note: NOTE });
   const mixed =
     (own: string) =>
     (it: AdjudicationItem): AdjudicationItem => ({
@@ -325,7 +328,7 @@ describe("a non-conformity beside per-page outcomes", () => {
 
   it("refuted, leaves the page grids with its finding and keeps another page's conformity", async () => {
     await fold(mixed("contact"));
-    await trial(() => ({ verdict: "refuted", note: NOTE }));
+    await trial(failure);
     const s = await surfaces("pruned/audit-latest.json");
     expect(s.overall).toBe("manual");
     expect(s.json).toEqual({ contact: "manual", tarifs: "C", aide: "manual" });
@@ -343,14 +346,14 @@ describe("a non-conformity beside per-page outcomes", () => {
         pages: { contact: { ...pageC(it, "contact"), notShownHere: [`${at.file}:${at.line}`] } },
       };
     });
-    await trial(() => ({ verdict: "refuted", note: NOTE }));
+    await trial(failure);
     expect(recordOf(auditAt("pruned/audit-latest.json")).pages?.contact).not.toHaveProperty("notShownHere");
     expect(recordOf(await replay()).pages?.contact?.status).toBe("C");
   });
 
   it("established on another page, survives there and keeps the criterion non-conforming", async () => {
     await fold(mixed("aide"));
-    await trial(() => ({ verdict: "refuted", note: NOTE }));
+    await trial(failure);
     const audit = auditAt("pruned/audit-latest.json");
     expect(recordOf(audit).status).toBe("NC");
     expect(recordOf(audit).findings.map((f) => f.file)).toEqual([`${PAGES_DIR}/aide/dom.html`]);
@@ -381,6 +384,80 @@ describe("a non-conformity beside per-page outcomes", () => {
   });
 });
 
+describe("a page cleared under a criterion that is not", () => {
+  const shared =
+    (verdict: "manual" | "NC", over: (it: AdjudicationItem) => Record<string, PageVerdict> = () => ({})) =>
+    (it: AdjudicationItem): AdjudicationItem => ({
+      ...it,
+      verdict,
+      ...(verdict === "NC"
+        ? { justification: "", findings: [finding(it, "aide")] }
+        : { reason: "undecidable", justification: "The help page was not settled." }),
+      pages: { contact: pageC(it, "contact"), tarifs: pageC(it, "tarifs"), ...over(it) },
+    });
+  const claimed = (): VerifyItem[] => read<VerifyItem[]>("trial/VERIFY.todo.json").filter((it) => it.criteriaId === ID && it.kind === "c");
+  const on = (page: string, said: Partial<VerifyItem>) => (it: VerifyItem) => (it.kind === "c" && it.page === page ? said : {});
+
+  it.each(["manual", "NC"] as const)("stands trial page by page, and what is refuted leaves that page alone (%s)", async (verdict) => {
+    await fold(shared(verdict));
+    expect((await surfaces("folded/audit-latest.json")).json).toMatchObject({ contact: "C", tarifs: "C" });
+    const r = await trial(on("contact", { verdict: "refuted", note: NOTE }));
+    expect(r.code, r.err).toBe(0);
+    expect(claimed().map((it) => [it.page, it.claim])).toEqual([
+      ["contact", "The label of contact names its field."],
+      ["tarifs", "The label of tarifs names its field."],
+    ]);
+    expect(readFileSync("trial/VERIFY.md", "utf8")).toContain(`**${ID}** (page \`contact\`)`);
+    const s = await surfaces("pruned/audit-latest.json");
+    expect(s.overall).toBe(verdict);
+    expect(s.json).toMatchObject({ contact: "manual", tarifs: "C" });
+    const rec = recordOf(auditAt("pruned/audit-latest.json"));
+    expect(rec.refusals).toEqual([{ criterion: ID, verdict: "C", tests: [], page: "contact", cause: "refuted", detail: NOTE }]);
+    expect(rec.justification, "the criterion keeps the reason it was left with").toBe(recordOf(auditAt("folded/audit-latest.json")).justification);
+    expect(Object.keys(recordOf(await replay()).pages ?? {})).toEqual(["tarifs"]);
+  });
+
+  it("does not stand when nobody ruled on it, and the others do", async () => {
+    await fold(shared("manual"));
+    const r = await trial(on("tarifs", { verdict: null }));
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(`${ID} (page tarifs)`);
+    const rec = recordOf(auditAt("pruned/audit-latest.json"));
+    expect(Object.keys(rec.pages ?? {})).toEqual(["contact"]);
+    expect(rec.refusals).toMatchObject([{ page: "tarifs", cause: "untried" }]);
+  });
+
+  it("fails the gate when the verdicts file dropped it", async () => {
+    await fold(shared("manual"));
+    await trial(() => ({}));
+    const report = join("folded", readdirSync("folded").find((f) => /^rgaa-.*\.md$/.test(f))!);
+    writeFileSync("trial/VERIFY.todo.json", JSON.stringify(read<VerifyItem[]>("trial/VERIFY.todo.json").filter((it) => it.page !== "contact")));
+    const r = await cli("verify", "--apply", "trial/VERIFY.todo.json", "--report", report, "--in", "folded/audit-latest.json", "--standard", "rgaa");
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(`${ID} (page contact)`);
+  });
+
+  it("changes nothing when the reviewer upholds each page, and asks nothing twice of a criterion cleared as a whole", async () => {
+    await fold(shared("manual"));
+    expect((await trial(() => ({}))).code).toBe(0);
+    expect(recordOf(auditAt("pruned/audit-latest.json"))).toEqual(recordOf(auditAt("folded/audit-latest.json")));
+    rmSync("trial", { recursive: true });
+    await fold(conforming(["contact", "tarifs"], ["contact"]));
+    await trial(() => ({}));
+    expect(claimed().map((it) => it.page)).toEqual([undefined]);
+  });
+
+  it("says in the summary which page was withdrawn, and whether it was", async () => {
+    await fold(shared("manual"));
+    await trial(on("contact", { verdict: "refuted", note: NOTE }));
+    const report = join("folded", readdirSync("folded").find((f) => /^rgaa-.*\.md$/.test(f))!);
+    const common = ["verify", "--summary", "--verdicts", "trial/VERIFY.todo.json", "--report", report, "--in", "folded/audit-latest.json", "--json"];
+    const summary = async (pruned: string) => JSON.parse((await cli(...common, "--standard", "rgaa", "--pruned", pruned)).out).withdrawals;
+    expect(await summary("pruned/audit-latest.json")).toMatchObject({ applied: [{ criteriaId: ID, page: "contact" }], notApplied: [] });
+    expect(await summary("folded/audit-latest.json")).toMatchObject({ applied: [], notApplied: [{ criteriaId: ID, page: "contact" }] });
+  });
+});
+
 describe("a conformity whose evidence spans a page and a journey state", () => {
   it("withdraws the page with the state the refuted evidence was read on", async () => {
     await fold(conforming(["contact", "tarifs"], ["contact"]));
@@ -390,6 +467,61 @@ describe("a conformity whose evidence spans a page and a journey state", () => {
     const cite = { ...recordOf(audit).citations![0]!, file: `${PAGES_DIR}/contact-01/dom.html` };
     const item: VerifyItem = { n: 1, criteriaId: ID, ...cite, claim: "", verdict: "refuted", note: "", kind: "c", citations: [cite] };
     expect(Object.keys(recordOf(pruneRefuted(audit, "rgaa", [item]).audit).pages ?? {})).toEqual(["tarifs"]);
+  });
+});
+
+describe("a page cleared in a recorded non-conformity, once that page has changed", () => {
+  const failing = (it: AdjudicationItem): AdjudicationItem => ({
+    ...it,
+    verdict: "NC",
+    justification: "",
+    findings: [finding(it, "contact")],
+    pages: { tarifs: pageC(it, "tarifs"), aide: pageC(it, "aide") },
+  });
+  const recapture = (page: string, html: string): void => {
+    writeSnapshot(root, wholeCapture(page, html));
+    writeFileSync("audit.json", JSON.stringify(auditCaptures(".")));
+  };
+  const second = '<label for="autre">Saisie</label><input id="autre" type="text">\n</form>';
+  const outcomes = async () => recordOf(await replay());
+
+  it("is asked again when the page shows something nobody read, and the failure stays", async () => {
+    await fold(failing);
+    recapture("tarifs", dom("tarifs").replace("</form>", second));
+    const rec = await outcomes();
+    expect(rec.status).toBe("NC");
+    expect(Object.keys(rec.pages ?? {})).toEqual(["aide"]);
+    expect(rec.refusals).toEqual([{ criterion: ID, verdict: "C", tests: [], page: "tarifs", cause: "evidence-changed" }]);
+    const r = await cli("verify", "--apply", LEDGER, "--in", "audit.json", "--standard", "rgaa", "--out", "replayed", "--lang", "en");
+    expect(r.err).toContain(`${ID} (page tarifs)`);
+    expect((await surfaces("replayed/audit-latest.json")).json).toEqual({ contact: "NC", tarifs: "manual", aide: "C" });
+  });
+
+  it("is asked again when what it now shows was read on another page only", async () => {
+    await fold(failing);
+    recapture("tarifs", dom("tarifs").replaceAll("Code postal", "Courriel"));
+    expect(Object.keys((await outcomes()).pages ?? {})).toEqual(["aide"]);
+  });
+
+  it("keeps it when another page changed, or when nothing new appeared on its own", async () => {
+    await fold(failing);
+    recapture("contact", dom("contact").replace("</form>", second));
+    expect(Object.keys((await outcomes()).pages ?? {})).toEqual(["tarifs", "aide"]);
+    await fold((it) => ({ ...failing(it), pages: { tarifs: pageC(it, "tarifs") } }));
+    recapture("tarifs", dom("tarifs").replace("<h1>tarifs</h1>", "<h1>tarifs</h1>\n"));
+    expect(Object.keys((await outcomes()).pages ?? {}), "only its line moved").toEqual(["tarifs"]);
+  });
+
+  it("is asked again once from an entry recorded before the page kept its own evidence, if anything moved", async () => {
+    await fold(failing);
+    const old = read<VerdictLedger>(LEDGER);
+    for (const p of Object.values(old.entries[0]!.pages!)) delete p.evidenceAnchors;
+    writeFileSync(LEDGER, JSON.stringify(old));
+    expect(Object.keys((await outcomes()).pages ?? {}), "the same evidence").toEqual(["tarifs", "aide"]);
+    recapture("tarifs", dom("tarifs").replace("</form>", second));
+    const rec = await outcomes();
+    expect(rec.status).toBe("NC");
+    expect(rec.pages).toBeUndefined();
   });
 });
 

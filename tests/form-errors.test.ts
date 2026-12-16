@@ -27,6 +27,20 @@ describe("what was provoked", () => {
   it("does not take a counter or a hint for an error", () => {
     expect(provoked(form([field({ said: [tied("12 / 200")] })]))).toEqual([]);
   });
+  it("does not take a hint the page shows without being sent anything for an error, unless something says so", () => {
+    const hint = { ...tied("Exemple : Camille"), revealed: true as const };
+    const left = { empty: true as const, required: "attribute" as const, breaks: "valueMissing" };
+    expect(provoked(form([field({ ...left, said: [hint] })]))).toEqual([]);
+    expect(describeField(form([]), field({ ...left, said: [hint] }))).toMatch(/NO error text for this field, "Exemple : Camille" .* hidden until now/);
+    for (const over of [
+      { invalid: true as const },
+      { native: "Veuillez renseigner ce champ." },
+      { marked: "class error" },
+      { said: [{ ...hint, text: "Champ obligatoire" }] },
+    ])
+      expect(provoked(form([field({ ...left, said: [hint], ...over })])), JSON.stringify(over)).toEqual(["empty"]);
+    expect(provoked(form([field({ ...left, said: [tied("Exemple : Camille")] })]))).toEqual(["empty"]);
+  });
   it("takes a message that names the field for its error, tied or not", () => {
     const errors = [{ selector: "p", text: "Erreur : le champ Courriel est obligatoire", names: ["input#courriel"] }];
     expect(provoked(form([field({ empty: true })], { errors }))).toEqual(["empty"]);

@@ -187,7 +187,9 @@ champ obligatoire laissé vide, format invalide, erreur du serveur (`server`). A
 activation, le rejeu consigne par champ (`contexts[].form`) ce qu’il disait au repos (attribut, texte,
 consigne), puis ce qu’il dit après (`aria-invalid`, texte et lien de ce texte avec le champ, message du
 navigateur, focus, ou simple changement d’aspect). Une consigne liée au champ mais masquée, et qui le
-reste, n’est pas une erreur affichée. Une erreur
+reste, n’est pas une erreur affichée. Un texte déjà dans la page, masqué, que montre une action qui
+n’envoie rien (focus, sortie du champ, bouton d’aide) est consigné comme une aide (`revealed`) : il ne
+vaut un refus que si le champ est marqué en erreur ou si ses mots le disent. Une erreur
 qui reste affichée pendant qu’on corrige les champs n’est pas comptée une seconde fois.
 
 | Test | Preuve exigée pour un C |

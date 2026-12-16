@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { humanlyDecided } from "./human-overlay.js";
+import { mdCode } from "./md.js";
 import type { AuditResult, CriterionCitation, Lang, VerdictRefusal } from "./types.js";
 import { getSC, scTitle } from "./wcag.js";
 import { type StandardId, isCore, loadPack, getCriterion as getPackCriterion, idCaptureSource, normativeTreatmentText } from "./standards/index.js";
@@ -52,6 +53,9 @@ export interface VerifyItem {
    *  scope-level question instead (is there really nothing here the criterion is about?) and
    *  the grounding gate has nothing to check. `file` is empty and `line` 0 on such an item. */
   uncited?: boolean;
+  /** The one page this claimed conformity is about: the outcome of a page under a criterion that is
+   *  not cleared as a whole. Absent, the claim is the run's. */
+  page?: string;
   /** The standard's settled treatment of this criterion (pack data), when it has one. It sits on
    *  the entry because a refuter reads this file, not the criterion's brief. */
   normativeTreatment?: string;
@@ -132,6 +136,34 @@ export interface ConformityClaim {
   verdict?: string;
   justification?: string;
   citations?: { file: string; line?: number; selector?: string; snippet?: string; tests?: string[]; viewport?: number }[];
+  /** The page it is claimed for, when it is not claimed for the run (`clearingClaims`). */
+  page?: string;
+}
+
+/** A recorded verdict with its page outcomes, as the audit, the ledger and the adjudication file hold it. */
+interface RecordedClaim extends Omit<ConformityClaim, "page"> {
+  decidedBy?: string;
+  pages?: Record<string, Omit<ConformityClaim, "criteriaId" | "page"> & { status?: string; decidedBy?: string }>;
+}
+
+// An agent's « non applicable » clears the criterion as a C does, and counts as conforming in the rate:
+// both stand trial. The pack keeps it as `NA`, the core folds it to `C`.
+const clears = (status: string | null | undefined): boolean => status === "C" || status === "NA";
+
+/** WHAT A RECORDED VERDICT CLEARS, AND THEREFORE WHAT STANDS TRIAL: the criterion, or, when it is not
+ *  cleared as a whole, each page that is. Those page outcomes are published in the page grids like any
+ *  other, and under an open or a failing criterion no claim of the run carried them to a second reader.
+ *  Under a cleared criterion they go with it (`withdrawFromPages`). A page a named auditor ruled had its
+ *  second reader. */
+export function clearingClaims(c: RecordedClaim): ConformityClaim[] {
+  if (clears(c.verdict)) return [c];
+  if (c.decidedBy === "human") return [];
+  return Object.entries(c.pages ?? {}).flatMap(([page, p]) => {
+    const verdict = p.status ?? p.verdict;
+    return clears(verdict) && p.decidedBy !== "human"
+      ? [{ criteriaId: c.criteriaId, verdict, justification: p.justification, citations: p.citations, page }]
+      : [];
+  });
 }
 
 /**
@@ -166,24 +198,21 @@ export interface ConformityClaim {
  * confusion the anti-fabrication gate exists to prevent.
  */
 export function conformityClaimsFromAudit(audit: AuditResult, standard: StandardId): ConformityClaim[] {
-  const claim = (c: { id: string; justification?: string; citations?: CriterionCitation[] }): ConformityClaim => ({
-    criteriaId: c.id,
-    verdict: "C",
-    justification: c.justification,
-    citations: c.citations,
-  });
-  // A pack adjudication keeps an agent's « non applicable » as `NA`; the core criteria fold it
-  // to `C`. Both clear the criterion and both count as conforming in the rate, so both stand
-  // trial — the pack filter used to read `C` only, which let every agent NA on an RGAA audit
-  // through untried.
-  const clears = (status: string | null | undefined): boolean => status === "C" || status === "NA";
+  const claims = (c: {
+    id: string;
+    status: string;
+    justification?: string;
+    citations?: CriterionCitation[];
+    pages?: RecordedClaim["pages"];
+  }): ConformityClaim[] =>
+    clearingClaims({ criteriaId: c.id, verdict: clears(c.status) ? "C" : c.status, justification: c.justification, citations: c.citations, pages: c.pages });
   // An UNCITED clearing claim is, in practice, an NA (applyAdjudication refuses an uncited C).
   // It goes on trial — unless the engine's own absence fold already proves the agent right:
   // every subject of the criterion is one whose emptiness proves absence, and none was seen
   // anywhere in the scope. That is the test the engine closes a criterion on by itself
   // (src/audit.ts), so trying it again would bill a refuter for the engine's arithmetic.
   const seen = audit.scope?.subjectsSeen ? new Set(audit.scope.subjectsSeen) : undefined;
-  const needsTrial = (c: { citations?: CriterionCitation[] }, subjects: () => string[]): boolean =>
+  const needsTrial = (c: ConformityClaim, subjects: () => string[]): boolean =>
     (c.citations?.length ?? 0) > 0 || seen === undefined || !subjectsAbsent(subjects(), seen);
   if (!isCore(standard)) {
     const pa = audit.packAdjudication;
@@ -192,14 +221,14 @@ export function conformityClaimsFromAudit(audit: AuditResult, standard: Standard
     // A named auditor who settled it was its second reader (#271).
     const settled = humanlyDecided(audit, standard);
     return pa.criteria
-      .filter((c) => c.decidedBy === "agent" && clears(c.status) && !settled.has(c.id))
-      .filter((c) => needsTrial(c, () => subjectsForPackCriterion(standard, c.id, getPackCriterion(pack, c.id)?.wcag ?? [])))
-      .map(claim);
+      .filter((c) => c.decidedBy === "agent" && !settled.has(c.id))
+      .flatMap(claims)
+      .filter((c) => needsTrial(c, () => subjectsForPackCriterion(standard, c.criteriaId, getPackCriterion(pack, c.criteriaId)?.wcag ?? [])));
   }
   return audit.criteria
-    .filter((c) => c.decidedBy === "agent" && clears(c.status))
-    .filter((c) => needsTrial(c, () => subjectsForSc(c.id)))
-    .map(claim);
+    .filter((c) => c.decidedBy === "agent")
+    .flatMap(claims)
+    .filter((c) => needsTrial(c, () => subjectsForSc(c.criteriaId)));
 }
 
 export function buildConformityWorklist(claims: ConformityClaim[], startAt = 0, max = VERIFY_MAX): VerifyItem[] {
@@ -207,7 +236,8 @@ export function buildConformityWorklist(claims: ConformityClaim[], startAt = 0, 
   for (const c of claims) {
     // A ledger records an agent's « non applicable » as `NA` (the audit folds it to `C`): both
     // are clearing claims, and both stand trial.
-    if (c.verdict !== "C" && c.verdict !== "NA") continue;
+    if (!clears(c.verdict)) continue;
+    const page = c.page === undefined ? {} : { page: c.page };
     const citations: CriterionCitation[] = (c.citations ?? []).map((cite) => ({
       file: cite.file,
       line: cite.line ?? 1,
@@ -235,6 +265,7 @@ export function buildConformityWorklist(claims: ConformityClaim[], startAt = 0, 
         note: "",
         kind: "c",
         uncited: true,
+        ...page,
       });
       continue;
     }
@@ -251,6 +282,7 @@ export function buildConformityWorklist(claims: ConformityClaim[], startAt = 0, 
       note: "",
       kind: "c",
       citations,
+      ...page,
     });
   }
   return items;
@@ -350,8 +382,10 @@ export function formatWorklist(items: VerifyItem[], semantic: boolean, standard:
   };
   const claimedFor = (cite: CriterionCitation) => (cite.tests?.length ? ` — ${s.claimedFor} ${cite.tests.join(", ")}` : "");
   const renderItem = (it: VerifyItem) => {
-    if (it.uncited) out.push(`- [ ] #${it.n} **${it.criteriaId}** @ ${s.uncitedScope} — ${it.claim}`, `      ${s.uncitedQuestion}`);
-    else out.push(`- [ ] #${it.n} **${it.criteriaId}** @ \`${it.file}:${it.line}\` (\`${it.selector}\`) — ${it.claim}`);
+    // A claim made for one page is tried on that page: the criterion stays open or failing elsewhere.
+    const id = `**${it.criteriaId}**${it.page === undefined ? "" : ` (page ${mdCode(it.page)})`}`;
+    if (it.uncited) out.push(`- [ ] #${it.n} ${id} @ ${s.uncitedScope} — ${it.claim}`, `      ${s.uncitedQuestion}`);
+    else out.push(`- [ ] #${it.n} ${id} @ \`${it.file}:${it.line}\` (\`${it.selector}\`) — ${it.claim}`);
     if (it.kind === "c" && (it.citations?.length ?? 0) > 1) {
       out.push(lang === "fr" ? "  - Faisceau complet à vérifier ensemble :" : "  - Complete evidence set to verify together:");
       for (const cite of it.citations ?? []) {
@@ -433,7 +467,9 @@ const citationKey = (cite: CriterionCitation): string => {
   return `${file}:${cite.line}:${cite.selector}:${snippet}`;
 };
 const citationSetKey = (it: VerifyItem): string => (it.kind === "c" ? (it.citations ?? []).map(citationKey).sort().join("||") : "");
-const itemKey = (it: VerifyItem): string => `${it.kind ?? "nc"}|${it.criteriaId}|${it.file}|${it.line}|${it.selector}|${citationSetKey(it)}`;
+// Two pages may be cleared on one shared source, or for want of a subject: no anchor tells them apart.
+const pageKey = (it: VerifyItem): string => (it.page === undefined ? "" : `|${it.page}`);
+const itemKey = (it: VerifyItem): string => `${it.kind ?? "nc"}|${it.criteriaId}|${it.file}|${it.line}|${it.selector}|${citationSetKey(it)}${pageKey(it)}`;
 /** The coverage identity of a claim — what `applyVerdicts` matches a verdict to its expected
  *  claim by. Exported for the trial summary (src/trial-summary.ts), which must match the same way. */
 export const claimKey = itemKey;
@@ -443,7 +479,7 @@ export const claimKey = itemKey;
  * again even when it still points at the same element. Snapshot paths are checkout-neutral,
  * so a worklist produced in another runner can still resume safely. */
 const resumableItemKey = (it: VerifyItem): string => {
-  return `${it.kind ?? "nc"}|${it.criteriaId}|${canonicalFile(it.file)}|${it.line}|${it.selector}|${it.claim}|${citationSetKey(it)}`;
+  return `${it.kind ?? "nc"}|${it.criteriaId}|${canonicalFile(it.file)}|${it.line}|${it.selector}|${it.claim}|${citationSetKey(it)}${pageKey(it)}`;
 };
 /** Every source anchor a passing claim asks the grounding gate to re-open. `fallbackFor`
  *  optionally attaches, per cited conformity, the harvested anchor that may stand in when the

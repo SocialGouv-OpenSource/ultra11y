@@ -1,7 +1,7 @@
 // Small shared utilities. Runtime-only Node APIs (Date, fs) are fine here — the
 // "no Date" rule applies to workflow scripts, not the CLI bundle.
-import { readFileSync } from "node:fs";
-import { extname } from "node:path";
+import { readFileSync, realpathSync } from "node:fs";
+import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 
 export function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -37,11 +37,23 @@ export function isLinkableUrl(url: string): boolean {
   return isUrlPath(url) || !/^[a-z][a-z0-9+.-]*:/i.test(url.trim());
 }
 
+/** THE ONE ADDRESS OF A FILE, whatever link it was reached through: `/tmp/x` and `/private/tmp/x` on macOS,
+ *  a project opened by a linked folder. What does not exist keeps its name under the folder that does. */
+export function realFile(file: string): string {
+  const abs = resolve(file);
+  try {
+    return realpathSync(abs);
+  } catch {
+    const parent = dirname(abs);
+    return parent === abs ? abs : join(realFile(parent), basename(abs));
+  }
+}
+
 /** A POSIX, repo-relative path (the verdict ledger, ticket grouping). Both anchor on paths
  *  relative to the checkout, so an absolute path — the user passed one on the command
  *  line — would silently fail to match. Relativise it when it sits
- *  under `baseDir`; leave it as-is when it does not, rather than inventing a path that
- *  resolves nowhere. */
+ *  under `baseDir`, by the address it was given or by its own (`realFile`); leave it as-is when
+ *  it does not, rather than inventing a path that resolves nowhere. */
 export function repoRelative(file: string, baseDir: string): string {
   // A finding with no file at all. It should never reach here — the adjudication fold refuses
   // an NC that names none — but an AuditResult can also be hand-written or produced by an
@@ -53,6 +65,11 @@ export function repoRelative(file: string, baseDir: string): string {
   const posix = file.split("\\").join("/").replace(/^\.\//, "");
   const base = baseDir.split("\\").join("/").replace(/\/+$/, "");
   if (base && posix.startsWith(`${base}/`)) return posix.slice(base.length + 1);
+  if (base && isAbsolute(file)) {
+    const real = realFile(file).split("\\").join("/");
+    const root = realFile(baseDir).split("\\").join("/");
+    if (real.startsWith(`${root}/`)) return real.slice(root.length + 1);
+  }
   return posix;
 }
 

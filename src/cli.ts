@@ -67,6 +67,7 @@ import { isHtmlDocument } from "./consistency.js";
 import {
   buildWorklist,
   buildConformityWorklist,
+  clearingClaims,
   conformityClaimsFromAudit,
   writeWorklist,
   applyVerdicts,
@@ -2197,7 +2198,13 @@ async function cmdPrd(p: ParsedArgs): Promise<number> {
   const out = typeof p.flags.out === "string" ? (p.flags.out as string) : "audits";
   const lang = resolveLang(p.flags, { audit: result, standard });
   const split = p.flags.split === "criterion" ? "criterion" : undefined;
-  const format: PrdFormat = p.flags.format === "doc" ? "doc" : "audit";
+  const format = (p.flags.format ?? "audit") as PrdFormat;
+  if (!["audit", "doc"].includes(format)) {
+    console.error(
+      lang === "fr" ? `ultra11y prd : --format doit valoir audit ou doc (reçu "${format}").` : `ultra11y prd: --format must be audit or doc (got "${format}").`,
+    );
+    return 2;
+  }
   // Technical ticket sections (Partie technique + Contexte de reproduction) are ON by default;
   // `--no-technical` suppresses them for a pure-auditor consumption of the audit block.
   const technical = p.flags["no-technical"] !== true;
@@ -3023,6 +3030,10 @@ function isDefaultLedgerPath(file: string): boolean {
   return dirname(abs) === resolve(LEDGER_DIR) && abs.endsWith(".json");
 }
 
+/** Where each conformity is claimed: the criterion, or one page of it. */
+const claimedIn = (items: readonly VerifyItem[]): string =>
+  [...new Set(items.map((f) => (f.page === undefined ? f.criteriaId : `${f.criteriaId} (page ${f.page})`)))].join(", ");
+
 function cmdVerify(p: ParsedArgs): number {
   if (p.flags.summary === true) return cmdVerifySummary(p);
   // --apply has no --standard/audit in hand — resolved below (post-standard) for the --report path.
@@ -3186,7 +3197,7 @@ function cmdVerify(p: ParsedArgs): number {
       // message names the remedy rather than claiming an effect. With --prune it names the
       // effect `applyPrune` really had (and printed above).
       if (r.conformitiesRefused.length) {
-        const ids = [...new Set(r.conformitiesRefused.map((f) => f.criteriaId))].join(", ");
+        const ids = claimedIn(r.conformitiesRefused);
         console.error(
           pruned
             ? lang === "fr"
@@ -3198,12 +3209,12 @@ function cmdVerify(p: ParsedArgs): number {
         );
       }
       for (const f of r.conformitiesRefused)
-        if (f.refusals) console.error(`  ✗ ${f.criteriaId}${lang === "fr" ? " : " : ": "}${refusalsText(f.refusals, lang)}`);
+        if (f.refusals) console.error(`  ✗ ${claimedIn([f])}${lang === "fr" ? " : " : ": "}${refusalsText(f.refusals, lang)}`);
       // A conformity nobody ruled on is a different failure: the trial is INCOMPLETE. Under
       // --prune it is sent back to « to assess » too (src/refute.ts) — a claim that stood no
       // trial must not keep counting as conforming through every later `check`.
       if (r.conformitiesUntried.length) {
-        const ids = [...new Set(r.conformitiesUntried.map((f) => f.criteriaId))].join(", ");
+        const ids = claimedIn(r.conformitiesUntried);
         const absent = r.conformitiesUntried.some((f) => !items.includes(f));
         const regen =
           absent && capCould ? (lang === "fr" ? " Régénérez la worklist avec --max-verify 0." : " Regenerate the worklist with --max-verify 0.") : "";
@@ -3783,7 +3794,7 @@ function applyHumanReviewFile(p: ParsedArgs, file: HumanReviewFile, lang: Lang):
   const auditPath = join(out, "audit-latest.json");
   writeFileSync(auditPath, JSON.stringify(auditDocumentFor(r.audit, file.standard, lang), null, 2) + "\n");
   if (ledgerFile) {
-    const fresh = r.folded ? entriesFrom(r.folded.adj, r.folded.accepted, r.audit.date, cwd ?? ".") : [];
+    const fresh = r.folded ? entriesFrom(r.folded.adj, r.folded.accepted, r.audit.date, cwd ?? ".", pagesOf(r.audit)) : [];
     writeLedger(ledgerFile, withReviews(mergeLedger(ledger, file.standard, fresh), r.audit.humanReview, audit.humanReview));
   }
   const { session } = r;
@@ -4143,8 +4154,8 @@ function conformityTrial(p: ParsedArgs, standard: StandardId, lang: Lang): { cla
   }
   try {
     const parsed = JSON.parse(readText(path)) as { entries?: ConformityClaim[]; items?: ConformityClaim[]; criteria?: unknown[] };
-    if (parsed.entries) return { claims: parsed.entries, source };
-    if (parsed.items) return { claims: parsed.items, source };
+    if (parsed.entries) return { claims: parsed.entries.flatMap(clearingClaims), source };
+    if (parsed.items) return { claims: parsed.items.flatMap(clearingClaims), source };
     const audit = unwrapAudit(parsed) as AuditResult;
     return { claims: Array.isArray(audit.criteria) ? conformityClaimsFromAudit(audit, standard) : [], source };
   } catch {
@@ -4305,6 +4316,7 @@ function replayLedgerFile(p: ParsedArgs, ledger: VerdictLedger, lang: Lang): num
           refusals: r.refusals,
           replayed: rp.fresh.length,
           stale: rp.stale,
+          stalePages: rp.stalePages,
           obsolete: rp.obsolete,
           missing: rp.missing,
           issues: r.issues,
@@ -4330,6 +4342,14 @@ function replayLedgerFile(p: ParsedArgs, ledger: VerdictLedger, lang: Lang): num
           ? `⚠ ${rp.stale.length} verdict(s) périmé(s) (l'évidence a changé) : ${rp.stale.join(", ")}`
           : `⚠ ${rp.stale.length} stale verdict(s) (the evidence changed): ${rp.stale.join(", ")}`,
       );
+    if (rp.stalePages.length) {
+      const list = rp.stalePages.map((x) => `${x.criterion} (page ${x.page})`).join(", ");
+      console.error(
+        lang === "fr"
+          ? `⚠ ${rp.stalePages.length} verdict(s) de page périmé(s) (la page a changé) : ${list}`
+          : `⚠ ${rp.stalePages.length} stale page verdict(s) (the page changed): ${list}`,
+      );
+    }
     if (rp.missing.length)
       console.error(
         lang === "fr"
@@ -4511,7 +4531,7 @@ function applyAdjudicationFile(p: ParsedArgs, adj: AdjudicationFile, lang: Lang)
     const accepted = new Set(adj.items.map((it) => it.criteriaId).filter((id) => !refused.has(id)));
     // Paths written relative to the audited root, so the committed ledger names files a
     // reviewer can open and another checkout can replay.
-    const fresh = entriesFrom(adj, accepted, r.audit.date, cwd ?? ".");
+    const fresh = entriesFrom(adj, accepted, r.audit.date, cwd ?? ".", pagesOf(r.audit));
     writeLedger(ledgerOut, withReviews(mergeLedger(readLedger(ledgerOut), adj.standard, fresh), r.audit.humanReview, audit.humanReview));
     if (!p.flags.json)
       console.log(
@@ -5962,6 +5982,8 @@ export async function main(argv: string[]): Promise<number> {
   };
   for (const [flag, allowed] of Object.entries(ENUM_FLAGS)) {
     const v = p.flags[flag];
+    // These three refuse the value themselves: no default is used.
+    if (flag === "format" && ["report", "prd", "pages"].includes(p.command)) continue;
     if (typeof v === "string" && v && !allowed.includes(v))
       console.error(
         lang0 === "fr"
