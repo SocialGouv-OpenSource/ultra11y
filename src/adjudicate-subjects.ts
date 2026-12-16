@@ -69,7 +69,7 @@ import { FLASH_MIN_FPS } from "./media.js";
 import { describeField, describeHelp, describeScenarios, errorEvents, formsToFail, isServiceFailure, scenariosOf, troubled, unnamed } from "./form-errors.js";
 import { describeMessage } from "./status-messages.js";
 import { SR_FIELD_ROLES, SR_LIVE_ROLES, SR_SCRIPTED_STATES, SR_WIDGET_ROLES } from "./screen-reader.js";
-import type { BoxEntry, ContextObservation, DialogObservation, MediaItem, ReflowMeasure, SrEntry } from "./types.js";
+import type { BoxEntry, ContextObservation, DialogObservation, MediaItem, ReflowMeasure, SrEntry, ZoomMeasure } from "./types.js";
 
 /** Mask the parts of a text that change between runs without the code changing.
  *
@@ -902,6 +902,14 @@ function reflowNote(reflow: ReflowMeasure | undefined, shared: Map<string, unkno
   return note + upright;
 }
 
+/** How the text was enlarged, and what each way took away: one that takes nothing is enough. */
+function zoomNote(zoom: ZoomMeasure | undefined): string {
+  if (!zoom) return "";
+  const { text, page } = zoom;
+  const kept = text.fixed ? `, ${text.fixed} text(s) in px not enlarged` : "";
+  return ` text zoom 200% (root font size): ${text.lost} loss(es)${kept};${page ? ` page zoom 200% (${page.width}×${page.height}px window): ${page.lost} loss(es);` : ""}`;
+}
+
 function measured(sc: string): Subject {
   return (docs) => {
     const { shared } = sc === "1.4.10" ? reflowShared(docs) : { shared: new Map() };
@@ -929,7 +937,7 @@ function measuredPerPage(sc: string, docs: Doc[], shared: Map<string, unknown>):
     // What it found stands even where a newer kind of hit kept it from claiming the criterion.
     if (probes && (probes.probed?.includes(sc) || issues.length)) {
       // The cause, when the probe named one: « YES » alone sent the reader bisecting the DOM.
-      const scroll = sc === "1.4.10" && probes.reflow ? reflowNote(probes.reflow, shared) : "";
+      const scroll = sc === "1.4.10" && probes.reflow ? reflowNote(probes.reflow, shared) : sc === "1.4.4" ? zoomNote(probes.zoom) : "";
       out.push(
         hAt(
           d,

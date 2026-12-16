@@ -32,6 +32,9 @@ import {
   probeLiveRegion,
   probeReflow,
   probeTextSpacing,
+  probeZoom,
+  ZOOM_TEXT_STEP,
+  ZOOM_TEXT_UNDO_STEP,
   LOSS_BASELINE_STEP,
   LOSS_STATE_STEP,
   LOSS_UNDO_STEP,
@@ -629,6 +632,9 @@ export function probeSources(): Record<string, string> {
     "lossExpr(reflow)": lossExpr({ reflow: true }),
     SPACE_SHADOWS_STEP,
     "lossExpr()": lossExpr(),
+    "lossExpr(values)": lossExpr({ values: true }),
+    ZOOM_TEXT_STEP,
+    ZOOM_TEXT_UNDO_STEP,
     "lossExpr(upright)": lossExpr({ upright: true }),
     REFLOW_ZOOM_PROBE,
     TEXT_SPACING_PROBE,
@@ -887,7 +893,17 @@ async function runOnPage(
         if (at >= 0) probed.splice(at, 1);
       }
     };
-    const reflowZoom = await ran("1.4.4", [] as ProbeHit[], async () => (await page.evaluate(REFLOW_ZOOM_PROBE)) as ProbeHit[]);
+    const WIDE = { width: 1280, height: 900 };
+    const shots: Partial<Record<StressShot, string>> = {};
+    const shot = async (file: StressShot): Promise<void> => {
+      const png = snapshot ? ((await page.screenshot({ fullPage: false }).catch(() => undefined)) as Buffer | undefined) : undefined;
+      if (png) shots[file] = png.toString("base64");
+    };
+    const unmeasured = (e: unknown) => ({ lost: empty, unsure: [], why: String((e as Error)?.message ?? e).slice(0, 160) });
+    const zoomed = await probeZoom(page, WIDE, { lang: l, shot }).catch((e: unknown) => ({ zoom: undefined, ...unmeasured(e) }));
+    const reflowZoom = zoomed.lost;
+    if (zoomed.why) skipped.push({ sc: "1.4.4", why: zoomed.why });
+    else probed.push("1.4.4");
     const inputOverflowZoom = filled
       ? await stressed("1.4.4", async () => (await page.evaluate(inputOverflowZoomExpr(INPUT_OVERFLOW_DETAIL.zoom[l], CELL_SUFFIX[l]))) as ProbeHit[])
       : empty;
@@ -900,13 +916,6 @@ async function runOnPage(
     // of selectors used to be all a reviewer had, and an 8px logo overhang reads exactly like a
     // column of cut-off text until somebody looks. Taken in the state the probe read — inputs
     // filled when interactions are on — and only beside a snapshot, which is where it is kept.
-    const WIDE = { width: 1280, height: 900 };
-    const shots: Partial<Record<StressShot, string>> = {};
-    const shot = async (file: StressShot): Promise<void> => {
-      const png = snapshot ? ((await page.screenshot({ fullPage: false }).catch(() => undefined)) as Buffer | undefined) : undefined;
-      if (png) shots[file] = png.toString("base64");
-    };
-    const unmeasured = (e: unknown) => ({ lost: empty, unsure: [], why: String((e as Error)?.message ?? e).slice(0, 160) });
     const narrowed = await probeReflow(page, { width: 320, restore: WIDE }, { lang: l, shot }).catch((e: unknown) => ({
       reflow: { horizontalScroll: false },
       ...unmeasured(e),
@@ -934,7 +943,7 @@ async function runOnPage(
     // The stylesheet stayed for every probe that came after (#259): the focus of the dialogs and the
     // live regions were then measured on a page nobody had written.
     await page.evaluate(REMOVE_TEXT_SPACING_STEP).catch(() => {});
-    const unsure = [...narrowed.unsure, ...spaced.unsure];
+    const unsure = [...zoomed.unsure, ...narrowed.unsure, ...spaced.unsure];
     if (opts.interact) await page.evaluate(RESTORE_INPUTS_STEP).catch(() => {});
     // Stateful interaction probes last, and LIVE-REGION IS THE TERMINAL PROBE: unlike the
     // fill/toggle interactions (restored) its button-click DOM mutations are NOT restored
@@ -967,6 +976,7 @@ async function runOnPage(
       violations,
       axe: axeRun.engine,
       ...(axeRun.contrast ? { axeContrast: axeRun.contrast } : {}),
+      ...(zoomed.zoom ? { zoom: zoomed.zoom } : {}),
       reflow,
       ...(narrowed.lost.length ? { reflowLost: narrowed.lost } : {}),
       ...(unsure.length ? { unsure } : {}),

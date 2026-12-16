@@ -24906,6 +24906,8 @@ var buttonTest = (p2, lang) => {
 var STRESSED = {
   reflow: { fr: "Dans une fen\xEAtre de 320 px de large", en: "In a window 320px wide" },
   vertical: { fr: "Dans une fen\xEAtre de 256 px de haut", en: "In a window 256px high" },
+  "zoom-text": { fr: "Avec le texte agrandi \xE0 200 %", en: "With the text enlarged to 200 %" },
+  "zoom-page": { fr: "Avec la page zoom\xE9e \xE0 200 %", en: "With the page zoomed to 200 %" },
   spacing: {
     fr: "Avec l'espacement du texte augment\xE9 (lignes 1,5, paragraphes 2, lettres 0,12, mots 0,16)",
     en: "With the text spacing raised (lines 1.5, paragraphs 2, letters 0.12, words 0.16)"
@@ -26364,8 +26366,8 @@ var MSG_CATALOG = {
   // and that no scrolling leads to. `before` is "false" when the page was already that narrow.
   "dyn-content-lost": {
     message: {
-      fr: (p2) => `${STRESSED[String(p2.stress)]?.fr ?? ""}, ${p2.items}${Number(p2.more) ? ` et ${p2.more} autre(s)` : ""} ${Number(p2.more) || String(p2.items).includes("\xBB, \xAB") ? "sont coup\xE9s" : "est coup\xE9"} de ${p2.px} px ${p2.axis === "x" ? "en largeur" : "en hauteur"} par ${p2.by} (${p2.box} px en ${p2.at}, fen\xEAtre de ${p2.win} px), et aucun d\xE9filement n'y m\xE8ne.${p2.before === "true" ? " Tout y \xE9tait enti\xE8rement visible au rendu normal." : ""}`,
-      en: (p2) => `${STRESSED[String(p2.stress)]?.en ?? ""}, ${p2.items}${Number(p2.more) ? ` and ${p2.more} more` : ""} ${Number(p2.more) || String(p2.items).includes("\xBB, \xAB") ? "are" : "is"} cut by ${p2.px}px ${p2.axis === "x" ? "in width" : "in height"} by ${p2.by} (${p2.box}px at ${p2.at}, window ${p2.win}px), and no scrolling leads to it.${p2.before === "true" ? " All of it was visible in the normal rendering." : ""}`
+      fr: (p2) => `${STRESSED[String(p2.stress)]?.fr ?? ""}, ${p2.items}${Number(p2.more) ? ` et ${p2.more} autre(s)` : ""} ${Number(p2.more) || String(p2.items).includes("\xBB, \xAB") ? "sont coup\xE9s" : "est coup\xE9"} de ${p2.px} px ${p2.axis === "x" ? "en largeur" : "en hauteur"} par ${p2.by} (${p2.box} px en ${p2.at}, fen\xEAtre de ${p2.win} px), et aucun d\xE9filement n'y m\xE8ne.${p2.before === "true" ? " Tout y \xE9tait enti\xE8rement visible au rendu normal." : ""}${p2.zoomed ? ` La page zoom\xE9e \xE0 200 % (fen\xEAtre de ${p2.zoomed} px) ne perd rien.` : ""}`,
+      en: (p2) => `${STRESSED[String(p2.stress)]?.en ?? ""}, ${p2.items}${Number(p2.more) ? ` and ${p2.more} more` : ""} ${Number(p2.more) || String(p2.items).includes("\xBB, \xAB") ? "are" : "is"} cut by ${p2.px}px ${p2.axis === "x" ? "in width" : "in height"} by ${p2.by} (${p2.box}px at ${p2.at}, window ${p2.win}px), and no scrolling leads to it.${p2.before === "true" ? " All of it was visible in the normal rendering." : ""}${p2.zoomed ? ` The page zoomed to 200 % (window ${p2.zoomed}px) loses nothing.` : ""}`
     },
     remediation: {
       fr: () => `Laissez la bo\xEEte suivre la taille de la fen\xEAtre et de son texte : max-width: 100%, hauteur libre (min-height plut\xF4t que height), overflow: auto plut\xF4t que hidden.`,
@@ -26380,6 +26382,8 @@ var MSG_CATALOG = {
         const what = `${p2.items}${Number(p2.more) ? ` et ${p2.more} autre(s)` : ""}`;
         if (p2.kind === "overhang")
           return `La page d\xE9file horizontalement \xE0 cause de ${p2.items}, sans que du texte ou un contr\xF4le hors tableau de donn\xE9es soit perdu.`;
+        if (p2.kind === "one-zoom")
+          return `Avec la page zoom\xE9e \xE0 200 % (fen\xEAtre de ${p2.win} px), ${what} est coup\xE9 par ${p2.by}, mais le texte agrandi seul ne perd rien${Number(p2.fixed) ? ` ; ${p2.fixed} texte(s) en pixels n'ont pas grandi` : ", et il suffit d'une fa\xE7on d'agrandir"}.`;
         const where = `${p2.by}, ${STRESSED[String(p2.stress)]?.fr.toLowerCase() ?? ""}`;
         if (p2.kind === "vertical") return `Texte vertical plus haut que la fen\xEAtre de ${p2.win} px (256px de haut) : ${what}.`;
         if (p2.kind === "sideways") return `Il faut faire d\xE9filer ${where}, horizontalement pour atteindre ${what}.`;
@@ -26389,6 +26393,8 @@ var MSG_CATALOG = {
       en: (p2) => {
         const what = `${p2.items}${Number(p2.more) ? ` and ${p2.more} more` : ""}`;
         if (p2.kind === "overhang") return `The page scrolls sideways because of ${p2.items}, with no text or control lost outside a data table.`;
+        if (p2.kind === "one-zoom")
+          return `With the page zoomed to 200 % (window ${p2.win}px), ${what} is cut by ${p2.by}, but the text enlarged alone loses nothing${Number(p2.fixed) ? `; ${p2.fixed} text(s) in pixels did not grow` : ", and one way to enlarge is enough"}.`;
         const where = `${p2.by} ${STRESSED[String(p2.stress)]?.en.toLowerCase() ?? ""}`;
         if (p2.kind === "vertical") return `Vertical text taller than the ${p2.win}px window (256px high): ${what}.`;
         if (p2.kind === "sideways") return `${where} has to be scrolled sideways to reach ${what}.`;
@@ -26770,6 +26776,8 @@ const __measure = () => {
     // typed; a button that only has a picture is still one while half of it shows.
     const worse = is.cut && (is.cut.whole || (field ? is.cut.px > 8 : !(e.innerText || '').trim() && is.cut.px > (is.cut.axis === 'x' ? r.width : r.height) / 2));
     if (is.cut && !worse) delete is.cut;
+    // What is typed and does not fit is out of the field, however whole the field is.
+    if (field && e.localName === 'input' && e.value) is.value = e.scrollWidth - e.clientWidth;
     found.set(e, Object.assign({ e: e, control: true, name: __label(e) }, is));
   }
   return { width: vw, height: vh, found: found, capped: texts >= ${REFLOW_TEXT_CAP}, vertical: vertical, dialogs: Array.from(dialogs), x: sx, y: sy };
@@ -26803,7 +26811,7 @@ function lossExpr(opts = {}) {
     for (const [n, m] of now.found) {
       const b = narrow ? undefined : base.found.get(n);
       ${opts.upright ? "if (!m.tall) continue;\n      if (m.tall > now.height + 2) { unsure.set(n, Object.assign(m, { kind: 'vertical', by: m.e })); continue; }" : ""}
-      if (m.cut) {
+      ${opts.values ? "if (!m.cut && b && m.value > 4 && !(b.value > 1)) m.cut = { by: m.e, px: m.value, axis: 'x', whole: false };\n      " : ""}if (m.cut) {
         if (b && (b.cut || b.away)) continue;
         const c = m.cut, inDialog = now.dialogs.some((d) => d.contains(m.e));
         const is = b ? c.layer || !c.whole || c.axis === 'y' : c.layer && inDialog;
@@ -27116,7 +27124,8 @@ const __compare = async (base, tol, clipDetail, coverDetail, max) => {
 `;
 var REFLOW_ZOOM_PROBE = `(async () => { ${PRELUDE} ${STRESS_LIB}
   const root = document.documentElement;
-  const prev = root.style.fontSize;
+  // As written; an empty attribute where there was none, which the recorded captures hold as well.
+  const prev = root.getAttribute('style') || '';
   const sx = window.scrollX, sy = window.scrollY;
   const base = { clip: __clipBase('p,li,h1,h2,h3,h4,h5,h6,td,th,button,a,label,span,div'), hit: __hitBase() };
   window.scrollTo({ left: sx, top: sy, behavior: 'instant' });
@@ -27127,9 +27136,25 @@ var REFLOW_ZOOM_PROBE = `(async () => { ${PRELUDE} ${STRESS_LIB}
       'Contr\xF4le recouvert par {by} \xE0 200 % alors qu\\'il ne l\\'\xE9tait pas au rendu normal \u2014 chevauchement, le contr\xF4le n\\'est plus atteignable \xE0 cet endroit.',
       12);
   } finally {
-    root.style.fontSize = prev;
+    root.setAttribute('style', prev);
     window.scrollTo({ left: sx, top: sy, behavior: 'instant' });
   }
+})()`;
+var ZOOM_TEXT_STEP = `(async () => { ${PRELUDE} ${FRAMES} ${REACH_LIB}
+  const root = document.documentElement, base = window.__u11yLossBase;
+  const before = new Map();
+  for (const m of base.found.values()) if (!m.control && !m.away) before.set(m.e, parseFloat(getComputedStyle(m.e).fontSize));
+  base.rootSize = root.getAttribute('style') || '';
+  root.style.setProperty('font-size', '200%', 'important');
+  await __frames();
+  let fixed = 0;
+  for (const [e, size] of before) if (parseFloat(getComputedStyle(e).fontSize) < size * 1.5) fixed++;
+  return fixed;
+})()`;
+var ZOOM_TEXT_UNDO_STEP = `(() => {
+  const root = document.documentElement, base = window.__u11yLossBase;
+  if (base && base.rootSize !== undefined) root.setAttribute('style', base.rootSize);
+  return true;
 })()`;
 var TEXT_SPACING_CSS = "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }";
 var TEXT_SPACING_BASELINE_STEP = `(() => { ${PRELUDE} ${STRESS_LIB}
@@ -27668,6 +27693,7 @@ async function keepState(page, stress, opts) {
 }
 async function probeReflow(page, size2, opts = {}) {
   const { width, restore } = size2;
+  await opts.reopen?.().catch(() => void 0);
   const base = await page.evaluate(LOSS_BASELINE_STEP);
   try {
     await page.setViewportSize({ width, height: restore.height });
@@ -27693,6 +27719,65 @@ async function probeReflow(page, size2, opts = {}) {
     });
   }
 }
+function mergeLosses(hits, lost) {
+  const same2 = (l, h3) => h3.selector === l.selector || h3.selector === l.msg?.params.by;
+  return [
+    ...hits.map((h3) => h3.msg ? h3 : { ...lost.find((l) => same2(l, h3)) ?? h3, selector: h3.selector, html: h3.html }),
+    ...lost.filter((l) => !hits.some((h3) => same2(l, h3)))
+  ];
+}
+async function probeZoom(page, restore, opts = {}) {
+  await page.evaluate(LOSS_BASELINE_STEP);
+  const hits = await page.evaluate(REFLOW_ZOOM_PROBE) ?? [];
+  let text2;
+  let fixed = 0;
+  try {
+    fixed = Number(await page.evaluate(ZOOM_TEXT_STEP)) || 0;
+    const found = await readLosses(page, "1.4.4", "zoom-text", lossExpr({ values: true }), opts);
+    text2 = { ...found, lost: mergeLosses(hits, found.lost) };
+    if (text2.lost.length) await opts.shot?.("screen-zoom.png");
+  } finally {
+    await page.evaluate(ZOOM_TEXT_UNDO_STEP).catch(() => {
+    });
+    await page.evaluate(LOSS_UNDO_STEP).catch(() => {
+    });
+  }
+  const zoom = { text: { factor: 2, lost: text2.lost.length, fixed } };
+  const doubts = (found) => found.unsure.filter((u2) => u2.msg?.params.kind !== "sideways");
+  if (!restore) return { ...text2, unsure: doubts(text2), zoom };
+  const width = Math.round(restore.width / 2);
+  const height = Math.round(restore.height / 2);
+  let whole;
+  await page.evaluate(LOSS_BASELINE_STEP);
+  if (opts.deadline?.out()) throw new Error("the probe budget ran out before the page was zoomed");
+  try {
+    await page.setViewportSize({ width, height });
+    whole = await readLosses(page, "1.4.4", "zoom-page", lossExpr({ values: true }), opts);
+    if (whole.lost.length && !text2.lost.length) await opts.shot?.("screen-zoom.png");
+  } finally {
+    await page.setViewportSize(restore).catch(() => {
+    });
+    await page.evaluate(LOSS_UNDO_STEP).catch(() => {
+    });
+  }
+  if (!whole.why) zoom.page = { factor: 2, lost: whole.lost.length, width, height };
+  const why = text2.why ?? whole.why;
+  const told2 = (h3, params, id = h3.msg?.id) => {
+    if (!id) return h3;
+    const msg = { id, params: { ...h3.msg?.params, ...params } };
+    return { selector: h3.selector, html: h3.html, detail: resolveMessage({ message: "", msg }, opts.lang ?? "fr"), msg };
+  };
+  let lost = mergeLosses(text2.lost, whole.lost);
+  let unsure = [];
+  if (!whole.lost.length) {
+    if (!whole.why) lost = text2.lost.map((h3) => told2(h3, { zoomed: `${width}\xD7${height}` }));
+    if (!lost.length && doubts(text2).length) unsure = doubts(whole);
+  } else if (!text2.lost.length) {
+    lost = [];
+    unsure = whole.lost.slice(0, 5).map((h3) => ({ sc: "1.4.4", ...told2(h3, { kind: "one-zoom", fixed }, "dyn-content-unsure") }));
+  }
+  return { lost, unsure, ...why ? { why } : {}, zoom };
+}
 async function probeTextSpacing(page, opts = {}) {
   await page.evaluate(TEXT_SPACING_BASELINE_STEP);
   await page.evaluate(LOSS_BASELINE_STEP);
@@ -27702,11 +27787,7 @@ async function probeTextSpacing(page, opts = {}) {
     await page.evaluate(SPACE_SHADOWS_STEP);
     const hits = await page.evaluate(TEXT_SPACING_PROBE) ?? [];
     const found = await readLosses(page, "1.4.12", "spacing", lossExpr(), opts);
-    const same2 = (l, h3) => h3.selector === l.selector || h3.selector === l.msg?.params.by;
-    const lost = [
-      ...hits.map((h3) => ({ ...found.lost.find((l) => same2(l, h3)) ?? h3, selector: h3.selector, html: h3.html })),
-      ...found.lost.filter((l) => !hits.some((h3) => same2(l, h3)))
-    ];
+    const lost = mergeLosses(hits, found.lost);
     if (lost.length) await opts.shot?.("screen-spacing.png");
     return { ...found, lost };
   } finally {
@@ -27776,10 +27857,18 @@ async function runLiveProbes(page, opts = {}) {
   if (!canHover) skip("1.4.13", "the page object cannot hover");
   if (!canStyle) skip("1.4.12", "the page object cannot inject a stylesheet");
   if (want("1.4.4")) {
-    const r2 = await bounded("1.4.4", async () => await page.evaluate(REFLOW_ZOOM_PROBE));
-    if (r2) {
-      out.reflowZoom = r2 ?? [];
-      out.probed.push("1.4.4");
+    const r2 = await bounded("1.4.4", () => probeZoom(page, canResize ? restore : null, { lang: opts.lang, deadline, reopen: opts.reopen, shot: opts.shot }));
+    if (!r2) {
+      await page.evaluate(ZOOM_TEXT_UNDO_STEP).catch(() => {
+      });
+      if (canResize) await page.setViewportSize(restore).catch(() => {
+      });
+    } else {
+      out.reflowZoom = r2.lost;
+      out.zoom = r2.zoom;
+      if (r2.unsure.length) out.unsure = [...out.unsure ?? [], ...r2.unsure];
+      if (r2.why) skip("1.4.4", r2.why);
+      else out.probed.push("1.4.4");
     }
   }
   if (want("1.4.10") && canResize) {
@@ -28130,7 +28219,8 @@ var SNAPSHOT_FILES = [
   "screen.png",
   "screen-full.png",
   "screen-320.png",
-  "screen-spacing.png"
+  "screen-spacing.png",
+  "screen-zoom.png"
 ];
 var sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 function evidenceId(m3) {
@@ -29180,6 +29270,7 @@ function scForAxe(ruleId, tags, html) {
   return AXE_WCAG[ruleId] ?? scFromWcagTags(tags) ?? FALLBACK_SC;
 }
 var STRESS_RULES = {
+  "1.4.4": "dyn-reflow-zoom",
   "1.4.10": "dyn-reflow",
   "1.4.12": "dyn-text-spacing"
 };
@@ -41236,6 +41327,12 @@ function reflowNote(reflow, shared) {
   }
   return note + upright;
 }
+function zoomNote(zoom) {
+  if (!zoom) return "";
+  const { text: text2, page } = zoom;
+  const kept = text2.fixed ? `, ${text2.fixed} text(s) in px not enlarged` : "";
+  return ` text zoom 200% (root font size): ${text2.lost} loss(es)${kept};${page ? ` page zoom 200% (${page.width}\xD7${page.height}px window): ${page.lost} loss(es);` : ""}`;
+}
 function measured(sc) {
   return (docs) => {
     const { shared } = sc === "1.4.10" ? reflowShared(docs) : { shared: /* @__PURE__ */ new Map() };
@@ -41260,7 +41357,7 @@ function measuredPerPage(sc, docs, shared) {
     const probes = s2.probes;
     const issues = PROBE_KEYS[sc]?.flatMap((k) => probes?.[k] ?? []) ?? [];
     if (probes && (probes.probed?.includes(sc) || issues.length)) {
-      const scroll = sc === "1.4.10" && probes.reflow ? reflowNote(probes.reflow, shared) : "";
+      const scroll = sc === "1.4.10" && probes.reflow ? reflowNote(probes.reflow, shared) : sc === "1.4.4" ? zoomNote(probes.zoom) : "";
       out.push(
         hAt(
           d2,
@@ -61699,7 +61796,8 @@ var CAPTURE_FILES = [
   "screen.png",
   "screen-full.png",
   "screen-320.png",
-  "screen-spacing.png"
+  "screen-spacing.png",
+  "screen-zoom.png"
 ];
 var CAPTURE_FILE_LABEL = {
   fr: {
@@ -61716,7 +61814,8 @@ var CAPTURE_FILE_LABEL = {
     "screen.png": "la capture d'\xE9cran",
     "screen-full.png": "la page enti\xE8re en capture d'\xE9cran",
     "screen-320.png": "la page \xE0 320px de large, telle que la sonde de redistribution l'a mesur\xE9e",
-    "screen-spacing.png": "la page sous l'espacement de texte augment\xE9, l\xE0 o\xF9 il coupe ou recouvre quelque chose"
+    "screen-spacing.png": "la page sous l'espacement de texte augment\xE9, l\xE0 o\xF9 il coupe ou recouvre quelque chose",
+    "screen-zoom.png": "la page \xE0 200 %, l\xE0 o\xF9 l'agrandissement coupe ou recouvre quelque chose"
   },
   en: {
     "dom.html": "the DOM the browser serialized",
@@ -61732,7 +61831,8 @@ var CAPTURE_FILE_LABEL = {
     "screen.png": "the screenshot",
     "screen-full.png": "the whole page as a screenshot",
     "screen-320.png": "the page at 320px width, as the reflow probe measured it",
-    "screen-spacing.png": "the page under the raised text spacing, where it cuts or covers something"
+    "screen-spacing.png": "the page under the raised text spacing, where it cuts or covers something",
+    "screen-zoom.png": "the page at 200 %, where enlarging it cuts or covers something"
   }
 };
 function captureFilesPresent(files, cwd) {
@@ -63818,7 +63918,7 @@ function inspect(root, id, owners) {
     else if (media.flash || media.flashSkipped)
       why(CUT_SHORT.test(media.flashSkipped ?? "") ? "timeout" : "probe-skipped", FLASH, media.flashSkipped ?? "undersampled");
   }
-  for (const f2 of ["screen.png", "screen-full.png", "screen-320.png", "screen-spacing.png"]) {
+  for (const f2 of ["screen.png", "screen-full.png", "screen-320.png", "screen-spacing.png", "screen-zoom.png"]) {
     const png = files.get(f2);
     const readable = !!png?.subarray(0, 8).equals(PNG_HEAD);
     if (readable && png.subarray(-8, -4).toString("latin1") !== "IEND") why("truncated", f2);
@@ -72576,6 +72676,7 @@ function probesOf(out) {
     ...out.contextOnFocus?.length ? { contextOnFocus: out.contextOnFocus } : {},
     ...out.contextOnInput?.length ? { contextOnInput: out.contextOnInput } : {},
     ...out.errorUnassociated?.length ? { errorUnassociated: out.errorUnassociated } : {},
+    ...out.zoom ? { zoom: out.zoom } : {},
     reflow: out.reflow,
     ...out.reflowLost ? { reflowLost: out.reflowLost } : {},
     ...out.unsure ? { unsure: out.unsure } : {},
@@ -73618,8 +73719,6 @@ async function runOnPage(browser, axe, target, isFile, opts) {
         if (at >= 0) probed.splice(at, 1);
       }
     };
-    const reflowZoom = await ran("1.4.4", [], async () => await page.evaluate(REFLOW_ZOOM_PROBE));
-    const inputOverflowZoom = filled ? await stressed("1.4.4", async () => await page.evaluate(inputOverflowZoomExpr(INPUT_OVERFLOW_DETAIL.zoom[l], CELL_SUFFIX[l]))) : empty2;
     const WIDE = { width: 1280, height: 900 };
     const shots = {};
     const shot = async (file) => {
@@ -73627,6 +73726,11 @@ async function runOnPage(browser, axe, target, isFile, opts) {
       if (png) shots[file] = png.toString("base64");
     };
     const unmeasured = (e) => ({ lost: empty2, unsure: [], why: String(e?.message ?? e).slice(0, 160) });
+    const zoomed = await probeZoom(page, WIDE, { lang: l, shot }).catch((e) => ({ zoom: void 0, ...unmeasured(e) }));
+    const reflowZoom = zoomed.lost;
+    if (zoomed.why) skipped.push({ sc: "1.4.4", why: zoomed.why });
+    else probed.push("1.4.4");
+    const inputOverflowZoom = filled ? await stressed("1.4.4", async () => await page.evaluate(inputOverflowZoomExpr(INPUT_OVERFLOW_DETAIL.zoom[l], CELL_SUFFIX[l]))) : empty2;
     const narrowed = await probeReflow(page, { width: 320, restore: WIDE }, { lang: l, shot }).catch((e) => ({
       reflow: { horizontalScroll: false },
       ...unmeasured(e)
@@ -73650,7 +73754,7 @@ async function runOnPage(browser, axe, target, isFile, opts) {
     }) : empty2;
     await page.evaluate(REMOVE_TEXT_SPACING_STEP).catch(() => {
     });
-    const unsure = [...narrowed.unsure, ...spaced.unsure];
+    const unsure = [...zoomed.unsure, ...narrowed.unsure, ...spaced.unsure];
     if (opts.interact) await page.evaluate(RESTORE_INPUTS_STEP).catch(() => {
     });
     withdrawUnfilled();
@@ -73671,6 +73775,7 @@ async function runOnPage(browser, axe, target, isFile, opts) {
       violations,
       axe: axeRun.engine,
       ...axeRun.contrast ? { axeContrast: axeRun.contrast } : {},
+      ...zoomed.zoom ? { zoom: zoomed.zoom } : {},
       reflow,
       ...narrowed.lost.length ? { reflowLost: narrowed.lost } : {},
       ...unsure.length ? { unsure } : {},
@@ -81619,6 +81724,7 @@ async function capture(page, axe, lang, observe) {
     violations,
     axe: axeRun.engine,
     ...axeRun.contrast ? { axeContrast: axeRun.contrast } : {},
+    ...probes.zoom ? { zoom: probes.zoom } : {},
     reflow: probes.reflow,
     ...probes.reflowLost ? { reflowLost: probes.reflowLost } : {},
     ...probes.unsure ? { unsure: probes.unsure } : {},

@@ -1,5 +1,5 @@
 // What a stress takes away from the state a journey opened: a narrow window (#258), the text
-// spacing raised (#259). The probes are asked the
+// spacing raised (#259), the text at 200 % (#267). The probes are asked the
 // way a caller asks them (`runLiveProbes` on a page already in its state), then through `journey
 // run`, on synthetic pages and on the two variants of the reference site.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -57,6 +57,22 @@ const PAGES: Record<string, string> = {
     <div id="m" role="dialog" aria-modal="true" aria-label="Fiche" hidden style="${LAYER};width:300px;height:5.6em;overflow:hidden">
       <p style="margin:0">Un texte qui tient sur deux lignes à peine dans la fenêtre ouverte.</p><button id="x" onclick="m.hidden=true">Fermer</button></div>`,
   shadow: `<div id="h"></div><script>h.attachShadow({ mode: 'open' }).innerHTML = '<style>p{letter-spacing:0}</style><section style="width:300px;height:2.4em;overflow:hidden"><p style="margin:0">Un texte qui tient sur deux lignes à peine dans son cadre.</p></section>';</script>`,
+  // One line at rest, two at 200 % however it is enlarged: the frame is as high as the line.
+  zoomCut: `<div id="frame" style="width:70%;height:22px;overflow:hidden">Un avis assez long pour remplir presque toute la ligne de cette page, et qui passe à la ligne suivante quand le texte grandit.</div>`,
+  // As wide as it is, whatever the window: only the enlarged text comes out of it, not the zoomed page.
+  zoomOne: `<div id="frame" style="width:300px;height:40px;overflow:hidden">Un texte qui tient sur deux lignes à peine dans son cadre.</div>`,
+  // The other way round: its text in pixels does not grow, and the narrower window wraps it.
+  zoomPage: `<div id="frame" style="font-size:16px;width:70%;height:22px;overflow:hidden">Un avis assez long pour remplir presque toute la ligne de cette page, et qui passe à la ligne suivante.</div>`,
+  zoomFree: `<div style="width:70%;min-height:22px">Un avis assez long pour remplir presque toute la ligne de cette page, et qui passe à la ligne suivante quand le texte grandit.</div><label>Nom <input value="Dupont" style="font-size:1rem;width:16em"></label>`,
+  // Both ways of enlarging push the end of the value out of the field.
+  zoomField: `<label>Adresse <input id="f" value="Résidence des Tilleuls, bâtiment C, escalier 4, 12 rue de la République" style="font-size:1rem;width:50vw;min-width:0"></label>`,
+  // Narrow, the links give way to a button that holds them: another presentation, nothing lost.
+  zoomNav: `<style>#menu{display:none}@media (max-width:700px){nav a{display:none}#menu{display:inline-block}}</style>
+    <nav><button id="menu" onclick="for (const a of document.querySelectorAll('nav a')) a.style.display='inline'">Menu</button> <a href="#a">Accueil</a> <a href="#b">Contact</a></nav>`,
+  zoomPx: `<p style="font-size:16px">Un texte en pixels.</p><p>Un texte en unités relatives.</p>`,
+  zoomOpen: `<button id="open" onclick="m.hidden=false;x.focus()">Ouvrir la fiche</button>
+    <div id="m" role="dialog" aria-modal="true" aria-label="Fiche" hidden style="${LAYER};width:50vw;height:60px;overflow:hidden">
+      <p style="margin:0">Un texte qui remplit presque toute la ligne de la fenêtre ouverte, sans en sortir encore.</p><button id="x" onclick="m.hidden=true">Fermer</button></div>`,
   // The page spaces its own capitals by the very value of the override: that sheet is the page's.
   own: `<style>h2 { letter-spacing: 0.12em; }</style><h2>Titre</h2>`,
 };
@@ -274,6 +290,83 @@ describe("the four spacing values at once (#259)", () => {
   });
 });
 
+describe("the text at 200 % (#267)", () => {
+  const zoom = { only: ["1.4.4"] };
+
+  bit("names what both ways of enlarging cut, and says how each was done", async () => {
+    const { r, after } = await probe("zoomCut", zoom);
+    expect(r.reflowZoom.map((h) => h.selector)).toEqual(["div#frame"]);
+    expect(r.reflowZoom[0]!.detail).toContain("enlarged to 200 %");
+    expect(r.zoom).toEqual({ text: { factor: 2, lost: 1, fixed: 0 }, page: { factor: 2, lost: 1, width: 640, height: 400 } });
+    expect(after.width).toBe(1280);
+  });
+
+  bit("finds the value that no longer fits its field", async () => {
+    const { r } = await probe("zoomField", zoom);
+    expect(r.reflowZoom.map((h) => h.selector)).toEqual(["input#f"]);
+  });
+
+  // RGAA 10.4.1 is met as soon as ONE way loses nothing: the finding has to say what the other did,
+  // and what only the zoomed page cuts is no finding at all.
+  bit("tells the two ways apart when one of them keeps it all", async () => {
+    const text = await probe("zoomOne", zoom);
+    expect(text.r.zoom).toMatchObject({ text: { lost: 1 }, page: { lost: 0 } });
+    expect(text.r.reflowZoom).toMatchObject([
+      { selector: "div#frame", detail: expect.stringMatching(/The page zoomed to 200 % \(window 640×400px\) loses nothing/) },
+    ]);
+    const page = await probe("zoomPage", zoom);
+    expect(page.r.zoom).toMatchObject({ text: { lost: 0, fixed: 1 }, page: { lost: 1 } });
+    expect(page.r.reflowZoom).toEqual([]);
+    expect(page.r.unsure).toMatchObject([
+      { sc: "1.4.4", selector: "div#frame", detail: expect.stringMatching(/enlarged alone loses nothing; 1 text\(s\) in pixels did not grow/) },
+    ]);
+  });
+
+  bit("has nothing to say of a page that gives its text room, nor of a menu that takes another form", async () => {
+    for (const page of ["zoomFree", "zoomNav"]) {
+      const { r } = await probe(page, zoom);
+      expect([r.reflowZoom, r.unsure ?? [], r.probed], page).toEqual([[], [], ["1.4.4"]]);
+    }
+  });
+
+  bit("counts the texts in pixels the first way leaves as they were", async () => {
+    expect((await probe("zoomPx", zoom)).r.zoom!.text.fixed).toBe(1);
+  });
+
+  bit("does not read the 320px window: what only that width cuts is none of its business, and the other way round", async () => {
+    const narrow = await probe("cut", { act: "#open", only: ["1.4.4", "1.4.10"] });
+    expect(narrow.r.reflowZoom).toEqual([]);
+    expect(narrow.r.reflowLost!.length).toBeGreaterThan(0);
+  });
+
+  bit("gives the root element back to the attribute, even when the measure fails", async () => {
+    for (const fail of [false, true]) {
+      const tab = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await tab.goto(`${origin}/zoomPx`);
+        await tab.evaluate("document.documentElement.setAttribute('style', 'color: rgb(1, 2, 3)')");
+        const evaluate = tab.evaluate.bind(tab);
+        if (fail) tab.evaluate = (s: string) => (s.includes("the page was not measured before the stress") ? Promise.reject(new Error("gone")) : evaluate(s));
+        const r = await runLiveProbes(tab, { only: ["1.4.4"], lang: "en" });
+        tab.evaluate = evaluate;
+        expect(r.probed, String(fail)).toEqual(fail ? [] : ["1.4.4"]);
+        expect(await tab.evaluate("[innerWidth, document.documentElement.getAttribute('style')].join()"), String(fail)).toBe("1280,color: rgb(1, 2, 3)");
+      } finally {
+        await tab.close();
+      }
+    }
+  });
+
+  bit("a replayed journey measures the opened window, and keeps its picture", async () => {
+    const at = await replay(open("zoomOpen"), origin);
+    const probes = readSnapshot(at[1]!)!.probes!;
+    expect(probes.reflowZoom!.map((h) => h.detail).join()).toContain("Fermer");
+    expect(probes.zoom!.page).toMatchObject({ width: 640 });
+    expect(readFileSync(join(at[1]!, "screen-zoom.png")).length).toBeGreaterThan(1000);
+    expect(runAudit({ inputs: [at[1]!] }).findings.some((f) => f.ruleId === "dyn-reflow-zoom")).toBe(true);
+  });
+});
+
 describe("the reference site, its search window opened", () => {
   bit("is cut in the variant that has the defect, whole in the other", async () => {
     const site = loadReference();
@@ -284,6 +377,9 @@ describe("the reference site, its search window opened", () => {
       expect((probes.reflowLost ?? []).map((h) => h.selector).join(), variant).toMatch(variant === "b" ? /^button/ : /^$/);
       expect(rgaa([at[3]!], "10.11").status, variant).not.toBe("C");
       expect((probes.textSpacing ?? []).length > 0, `${variant}: the cards and the opening hours under the spacing`).toBe(variant === "b");
+      expect((probes.reflowZoom ?? []).map((h) => h.selector).join(), `${variant}: the opening hours at 200 %`)[variant === "b" ? "toContain" : "toBe"](
+        variant === "b" ? "horaires" : "",
+      );
     }
   });
 });

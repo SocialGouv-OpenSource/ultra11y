@@ -24,6 +24,7 @@
 //     screen.png    viewport screenshot (pixel tier — shares boxes.json's coordinates)
 //     screen-320.png   the page at the 320px reflow viewport, as the probe measured it (#184)
 //     screen-spacing.png  the page under the raised text spacing, when that took something away
+//     screen-zoom.png  the page at 200 %, when that took something away (probes.json says how)
 //     screen-full.png  the whole page, height-bounded, when it is taller than the viewport —
 //                   what a reviewer judges; never read by a rule
 //
@@ -66,6 +67,7 @@ import type {
   SrDigest,
   StyleDigest,
   StyleEntry,
+  ZoomMeasure,
 } from "./types.js";
 
 export type { AxNode, BoxDigest, BoxEntry, CssDigest, RenderSignals, ScriptsDigest, StyleDigest, StyleEntry };
@@ -187,6 +189,7 @@ export interface SnapshotProbes {
   inputOverflowZoom?: { selector: string; html: string; detail: string }[];
   inputOverflowSpacing?: { selector: string; html: string; detail: string }[];
   /** `widening` — the outermost boxes wider than the 320px viewport, when the producer named them. */
+  zoom?: ZoomMeasure;
   reflow?: ReflowMeasure;
   reflowLost?: { selector: string; html: string; detail: string }[];
   unsure?: UnsureMeasure[];
@@ -226,7 +229,7 @@ export interface Snapshot {
   /** Path of the full-page screenshot on disk, relative to the snapshot dir. Set on READ. */
   screenshotFull?: string;
   /** The page under each stress, base64, as the probe measured it, by the name it is written under:
-   *  `screen-320.png` (#184), `screen-spacing.png` (#259). For the reviewer of a finding; never read
+   *  `screen-320.png` (#184), `screen-spacing.png` (#259), `screen-zoom.png` (#267). For the reviewer of a finding; never read
    *  by a rule. */
   shotsBase64?: Partial<Record<StressShot, string>>;
   /** Path of the 320px screenshot on disk, relative to the snapshot dir. Set on READ. */
@@ -436,6 +439,7 @@ export const SNAPSHOT_FILES = [
   "screen-full.png",
   "screen-320.png",
   "screen-spacing.png",
+  "screen-zoom.png",
 ] as const;
 
 /** What one collection wrote: the identity its evidence is cited and checked by. */

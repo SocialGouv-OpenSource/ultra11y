@@ -37,6 +37,7 @@ Cette différence n’est pas cosmétique. C’est ce qui rend toute une classe 
   screen.png    viewport screenshot (pixel tier)
   screen-320.png the page at 320px wide, as the reflow probe measured it
   screen-spacing.png  the page under the raised text spacing, only when that took something away
+  screen-zoom.png     the page at 200 %, only when enlarging it took something away
   manifest.json the files this collection wrote, each with its SHA-256, and the page, state,
                 viewport and date they belong to; `evidence` identifies the whole collection
 ```

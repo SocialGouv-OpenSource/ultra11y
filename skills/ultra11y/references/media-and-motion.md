@@ -84,8 +84,8 @@ débordement). Ce qu’il faut vérifier :
 - **1.3.4 Orientation** — le contenu fonctionne en portrait comme en paysage, sauf si
   l’orientation est réellement essentielle (un clavier de piano, un chèque à photographier). Un
   `transform` CSS ou une media query d’orientation bloquante est le coupable habituel.
-- **1.4.4 Redimensionnement du texte** — à 200 % de zoom du texte, rien n’est perdu, tronqué ni
-  superposé. Un `meta viewport` qui bloque le zoom échoue d’emblée (règle du moteur :
+- **1.4.4 Redimensionnement du texte** — à 200 %, par le zoom du texte ou par celui de la page, rien
+  n’est perdu, tronqué ni superposé. Un `meta viewport` qui bloque le zoom échoue d’emblée (règle du moteur :
   `meta-viewport-zoom-block`).
 - **1.4.10 Redistribution** — à **320 px CSS** de large (l’équivalent d’un zoom à 400 % sur un
   viewport de 1280px), aucun défilement bidimensionnel n’est requis, sauf pour un contenu qui en a

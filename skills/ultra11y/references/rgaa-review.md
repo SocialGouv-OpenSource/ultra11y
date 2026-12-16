@@ -105,7 +105,7 @@ portée, avec la raison. Un critère peut en porter plusieurs.
 | 10.1 | fixed | fausse NC sur `<link rel=mask-icon color>` ; (#67) « Il y a à faire » lu comme des lettres espacées. Preuves : les feuilles de style. NA refusé. |
 | 10.2 | OK | |
 | 10.3 | OK | NA refusé. |
-| 10.4 | fixed | preuves : viewport, hauteurs fixes/overflow, tailles de police en px, la sonde de zoom. NA refusé. |
+| 10.4 | fixed | preuves : viewport, hauteurs fixes/overflow, tailles de police en px, la sonde de zoom : pertes du zoom texte et du zoom de la page, chacun avec ses dimensions. C refusé tant qu’une boîte, un panneau ou une diapositive du DOM n’est montré par aucun état. NA refusé. |
 | 10.5 | fixed | preuves : déclarations de couleur (c’était seulement les styles inline). |
 | 10.6 | fixed | `axe:link-in-text-block` routé comme candidat. Fausse piste : l’entrée d’un menu dont le sous-menu passait pour un texte environnant. Les liens dans un texte sont montrés avec leurs marqueurs, le rapport mesuré et les règles de survol et de focus (#266). limit : les couleurs des états visité et activé ne sont pas mesurées. |
 | 10.7 | fixed | fausse NC : `main:focus{outline:none}` sur une cible de lien d’évitement que Tab n’atteint jamais ; la sonde live manquait les indicateurs sur le conteneur (`:focus-within`) et sur l’élément frère suivant (`input:focus + label`). Preuves : les règles de focus. |

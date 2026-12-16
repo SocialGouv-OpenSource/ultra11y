@@ -1012,7 +1012,18 @@ export interface ReflowMeasure {
 }
 
 /** The picture of a page under each stress, as the snapshot names it. */
-export type StressShot = "screen-320.png" | "screen-spacing.png";
+export type StressShot = "screen-320.png" | "screen-spacing.png" | "screen-zoom.png";
+
+/** The text at 200 %, by each of the two ways a browser enlarges it. RGAA 10.4 asks that ONE of them
+ *  loses nothing, so they are measured apart and both are said. */
+export interface ZoomMeasure {
+  /** The text alone: the size the page's own units start from is doubled. `fixed` texts are sized in
+   *  pixels, so this way of doing it left them as they were. */
+  text: { factor: 2; lost: number; fixed: number };
+  /** The whole page, as the zoom of the browser does it: a window half as wide and half as high, in
+   *  CSS pixels. Absent when the window could not be resized. */
+  page?: { factor: 2; lost: number; width: number; height: number };
+}
 
 /** What a probe saw a stress do and cannot call a loss or rule out: somebody has to look. Never a
  *  finding, and never a conformity either. */
@@ -1180,6 +1191,7 @@ export interface RenderSignals {
     inputOverflowReflow?: { selector: string; html: string; detail: string }[];
     inputOverflowZoom?: { selector: string; html: string; detail: string }[];
     inputOverflowSpacing?: { selector: string; html: string; detail: string }[];
+    zoom?: ZoomMeasure;
     reflow?: ReflowMeasure;
     /** 1.4.10 — content cut at 320px that nothing scrolls to, in the page or in an open dialog. */
     reflowLost?: { selector: string; html: string; detail: string }[];

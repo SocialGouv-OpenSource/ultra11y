@@ -306,7 +306,7 @@ function inspect(root: string, id: string, owners: Map<string, string>): Inspect
   }
 
   // THE SCREENSHOTS: the signature says PNG, the closing chunk says whole.
-  for (const f of ["screen.png", "screen-full.png", "screen-320.png", "screen-spacing.png"]) {
+  for (const f of ["screen.png", "screen-full.png", "screen-320.png", "screen-spacing.png", "screen-zoom.png"]) {
     const png = files.get(f);
     const readable = !!png?.subarray(0, 8).equals(PNG_HEAD);
     if (readable && png!.subarray(-8, -4).toString("latin1") !== "IEND") why("truncated", f);
