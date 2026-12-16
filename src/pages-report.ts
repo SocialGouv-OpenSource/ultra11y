@@ -300,6 +300,8 @@ export function pagesForStandard(result: AuditResult, pages: PageResult[], stand
         status: r.status,
         findings: [],
         ...(r.decidedBy ? { decidedBy: r.decidedBy } : {}),
+        // As in the audit: without it, a machine reads a conformity where the grid says « — ».
+        ...(r.inapplicable ? { inapplicable: true } : {}),
       })),
       automaticPassRatePct: automaticPassRate(rows),
       conformanceRatePct: pageRate(rows, conformity)?.pct ?? null,

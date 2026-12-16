@@ -87,5 +87,7 @@ export function loadReference(dir?: string): Reference;
 export function assertions(ref: Reference): Assertion[];
 export function hashCorpus(dir?: string): { files: Record<string, string>; corpus: string; truth: string };
 export function integrityIssues(ref: Reference): string[];
+/** Seal the manifest of a capture again, over the files its directory now holds. */
+export function reseal(dir: string): void;
 export function truthIssues(ref: Reference, tests: Record<string, string[]>): Promise<string[]>;
 export function serveReference(port?: number, dir?: string): Promise<{ origin: string; close: () => Promise<void> }>;

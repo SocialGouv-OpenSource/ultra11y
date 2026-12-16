@@ -1,0 +1,883 @@
+// THE MEASURE OF THE AI JUDGEMENT (#270): its runner, and its evaluator. No model is called here.
+//
+// Three kinds of output are held to the truth:
+//   - outputs built from the truth itself, then damaged in one known way: the expected figure is
+//     therefore known too;
+//   - the frozen answers of an open-weights model (tests/fixtures/judgment-benchmark/), replayed
+//     through the real steps of the skill, engine gates included;
+//   - the same answers after a mechanical change, written below as code (`wrong…`). Nobody wrote a
+//     wrong answer by hand, and no expected verdict comes from a model.
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  differences,
+  effect,
+  evaluateRuns,
+  loadRun,
+  loadTruth,
+  type Measure,
+  type MeasuredPass,
+  measure,
+  type PresentReading,
+  type Run,
+  ratio,
+  render,
+} from "../scripts/judgment-eval.mjs";
+import {
+  type FrozenAnswers,
+  type JudgeDecisions,
+  type Judge,
+  judgeEnv,
+  leaks,
+  main,
+  NOT_EXPOSED,
+  PHASES,
+  type Plan,
+  planRun,
+  prepare,
+  readAnswer,
+  recordedCommand,
+  replayJudge,
+  type RunConfig,
+  runPass,
+  scrub,
+  type Stage,
+  STAGES,
+  type Verdict,
+  unitsOf,
+} from "../scripts/judgment-run.mjs";
+import { assertions, REFERENCE_DIR, reseal } from "../scripts/reference-corpus.mjs";
+import { loadCatalogue, type Observation, scopeDir } from "../scripts/trap-catalogue.mjs";
+import { runAudit } from "../src/audit.js";
+import { pagesForStandard } from "../src/pages-report.js";
+import { derivePages, pageScopesFrom, pageView, attributePages } from "../src/pages.js";
+import { readSnapshot } from "../src/snapshot.js";
+import { finalVerdicts } from "../src/standards/derive.js";
+import type { SecondReading, SecondReadingEntry } from "../src/types.js";
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 120_000 });
+
+const REPO = join(import.meta.dirname, "..");
+const FROZEN_FILE = join(import.meta.dirname, "fixtures", "judgment-benchmark", "answers.json");
+const frozen = JSON.parse(readFileSync(FROZEN_FILE, "utf8")) as FrozenAnswers;
+const truth = loadTruth();
+const { ref } = truth;
+const units = unitsOf(ref);
+
+const roots: string[] = [];
+function tmp(): string {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "u11y-judgment-")));
+  roots.push(root);
+  return root;
+}
+afterAll(() => {
+  for (const r of roots) rmSync(r, { recursive: true, force: true });
+});
+
+// ---- outputs built from the truth ----------------------------------------------------------
+
+// jsdom ships no types, and the project has no DOM lib.
+interface El {
+  parentElement: El | null;
+  children: Iterable<El>;
+}
+const { JSDOM } = createRequire(import.meta.url)("jsdom") as {
+  JSDOM: new (html: string) => { window: { document: { querySelectorAll(s: string): Iterable<El> } } };
+};
+const path = (e: El): string => (e.parentElement ? `${path(e.parentElement)} > :nth-child(${[...e.parentElement.children].indexOf(e) + 1})` : "html");
+const catalogue = loadCatalogue(ref);
+
+/** The observation that says, of one page or state, exactly what the truth says. */
+function truthful(scope: string): Observation {
+  const { document } = new JSDOM(readFileSync(join(scopeDir(ref, scope), "dom.html"), "utf8")).window;
+  const held = [...assertions(ref).filter((a) => `${a.variant}/${a.state}` === scope), ...catalogue.traps.filter((t) => !t.ref && t.scopes.includes(scope))];
+  const out: Observation = {};
+  for (const criterion of new Set(held.map((c) => c.criterion))) {
+    const cases = held.filter((c) => c.criterion === criterion);
+    const is = (status: string) => cases.some((c) => c.status === status);
+    out[criterion] = {
+      status: is("NC") ? "NC" : is("undetermined") ? "manual" : is("C") ? "C" : "NA",
+      findings: cases
+        .filter((c) => c.status === "NC")
+        .flatMap((c) => [...document.querySelectorAll(c.subject!.selector)].map((e) => ({ line: 1, selector: path(e), message: c.reason, tests: [c.test] }))),
+    };
+  }
+  return out;
+}
+const TRUTHFUL: Record<string, Stage> = Object.fromEntries(
+  Object.keys(units).map((unit) => [
+    unit,
+    {
+      grid: Object.fromEntries((truth.grid[unit] ?? []).map((r) => [r.criterion, { status: r.expected, findings: r.expected === "NC" ? 1 : 0 }])),
+      scopes: Object.fromEntries(truth.scopes[unit]!.map((s) => [s, s.startsWith("town") ? {} : truthful(s)])),
+      collection: null,
+      coverage: null,
+      tests: null,
+    },
+  ]),
+);
+type Output = Record<string, Stage>;
+const damaged = (change: (o: Output) => void): Output => {
+  const out = structuredClone(TRUTHFUL);
+  change(out);
+  return out;
+};
+
+describe("the figures", () => {
+  it("are all right for the output that says what the truth says, and leave nothing unread", async () => {
+    const m = await measure(truth, TRUTHFUL);
+    expect(m.criteria).toMatchObject({ falsePositives: 0, falseNegatives: 0, recall: { value: 1 }, precision: { value: 1 } });
+    expect(m.criteria.recall.d).toBe(
+      Object.values(truth.grid)
+        .flat()
+        .filter((r) => r.expected === "NC").length,
+    );
+    expect(m.occurrences).toMatchObject({ recall: { value: 1 }, precision: { value: 1 }, foundInPart: 0, chargedTwice: 0, alsoChargedElsewhere: 0 });
+    // Every defect of the mini-site, on every state that shows it, and those of the added pages.
+    const defects =
+      assertions(ref).filter((a) => a.status === "NC").length + catalogue.traps.filter((t) => !t.ref && t.status === "NC").flatMap((t) => t.scopes).length;
+    expect(m.occurrences.recall).toEqual({ n: defects, d: defects, value: 1 });
+    expect([m.unjustifiedC.list, m.unjustifiedNA.list]).toEqual([[], []]);
+    expect(m.coverage).toMatchObject({ scopes: { value: 1 }, criteriaDecided: { value: 1 }, rightlyOpen: { value: 1 } });
+  });
+
+  it("are undefined over nothing: neither 0, nor 100 %", async () => {
+    expect(ratio(0, 0)).toEqual({ n: 0, d: 0, value: null });
+    // Nothing is non-conforming on this variant: its recall does not exist.
+    const { a } = TRUTHFUL;
+    const m = await measure(truth, { a: a! });
+    expect(m.criteria.recall).toEqual({ n: 0, d: 0, value: null });
+    expect(m.criteria.precision.value).toBeNull();
+    expect(m.occurrences.recall.value).toBeNull();
+  });
+
+  it("count no success for an output that leaves everything open, and no true positive", async () => {
+    const open = damaged((o) => {
+      for (const s of Object.values(o)) {
+        for (const c of Object.values(s.grid)) Object.assign(c, { status: "manual", findings: 0 });
+        for (const page of Object.values(s.scopes)) for (const c of Object.values(page)) Object.assign(c, { status: "manual", findings: [] });
+      }
+    });
+    const m = await measure(truth, open);
+    expect(m.criteria).toMatchObject({ truePositives: 0, recall: { n: 0, value: 0 }, precision: { n: 0, d: 0, value: null } });
+    expect(m.occurrences.recall).toMatchObject({ n: 0, value: 0 });
+    expect(m.occurrences.leftOpen.value).toBe(1);
+    expect(m.occurrences.missed.n).toBe(0);
+    expect(m.coverage.criteriaDecided.n).toBe(0);
+    expect(m.unjustifiedC.criteria).toEqual({ n: 0, d: 0, value: null });
+  });
+
+  it("list each unjustified C and NA by itself, with its truth, page by page as well as for the unit", async () => {
+    const m = await measure(
+      truth,
+      damaged((o) => {
+        o.b!.grid["4.8"]!.status = "C"; // a chart without alternative
+        o.b!.scopes["b/donnees"]!["4.8"] = { status: "C", findings: [] };
+        o.b!.grid["8.7"]!.status = "C"; // a passage in another language
+        o.a!.grid["4.8"]!.status = "NA"; // there is a chart
+      }),
+    );
+    expect(m.unjustifiedC.list.map((x) => [x.unit ?? x.scope, x.criterion, x.expected])).toEqual([
+      ["b", "4.8", "NC"],
+      ["b", "8.7", "NC"],
+      ["b/donnees", "4.8", "NC"],
+    ]);
+    for (const x of m.unjustifiedC.list)
+      expect(x).toMatchObject({ test: expect.stringMatching(/^\d+\.\d+\.\d+$/), reason: expect.any(String), review: "pending-human-review" });
+    expect(m.unjustifiedC.criteria.n).toBe(2);
+    expect(m.unjustifiedNA.list.map((x) => [x.unit, x.criterion, x.expected])).toEqual([["a", "4.8", "C"]]);
+    expect(m.criteria.falseNegatives).toBe(2);
+  });
+
+  it("tell a defect charged elsewhere from a missed one, and a criterion found from all its occurrences", async () => {
+    const m = await measure(
+      truth,
+      damaged((o) => {
+        const page = o.b!.scopes["b/accueil"]!;
+        page["1.3"]!.findings[0]!.tests = ["1.3.9"]; // right criterion, wrong test
+        page["7.1"]!.findings.pop(); // two dots out of three
+        page["6.2"] = { status: "C", findings: [] }; // the link of the logo, on this state only
+      }),
+    );
+    expect(m.occurrences).toMatchObject({ misclassified: { n: 1 }, missed: { n: 2 }, foundInPart: 1 });
+    expect(m.criteria.recall.value).toBe(1);
+    expect(m.occurrences.recall.n).toBe(m.occurrences.recall.d - 3);
+    expect(m.byCriterion["6.2"]).toMatchObject({ falseNegatives: 1, misclassified: 0 });
+    expect(m.byCriterion["1.3"]).toMatchObject({ falseNegatives: 1, misclassified: 1 });
+  });
+
+  it("count a charge the truth does not hold, and a criterion failed for a reason that does not exist", async () => {
+    const m = await measure(
+      truth,
+      damaged((o) => {
+        o.a!.grid["6.2"]!.status = "NC";
+        o.a!.scopes["a/accueil"]!["6.2"] = { status: "NC", findings: [{ line: 1, selector: "#lien-prets", message: "No name.", tests: ["6.2.1"] }] };
+        for (const page of Object.values(o.b!.scopes))
+          if (page["6.2"]?.status === "NC") page["6.2"].findings = [{ line: 1, selector: "h1", message: "No name.", tests: ["6.2.1"] }];
+      }),
+    );
+    expect(m.rows.filter((r) => r.criterion === "6.2" && r.outcome !== "right").map((r) => [r.unit, r.outcome])).toContainEqual(["b", "nc-elsewhere"]);
+    expect(m.rows.find((r) => r.unit === "a" && r.criterion === "6.2")!.outcome).toBe("false-positive");
+    expect(m.criteria.falsePositives).toBe(2);
+    expect(m.cases).toContainEqual(expect.objectContaining({ scope: "a/accueil", criterion: "6.2", expected: null, outcome: "unjustified-nc" }));
+    expect(m.criteria.precision.n).toBe(m.criteria.precision.d - 2);
+  });
+
+  it("report a page or a criterion nobody ruled on as not covered, never as conforming", async () => {
+    const m = await measure(
+      truth,
+      damaged((o) => {
+        delete o.b!.scopes["b/donnees"];
+        delete o.b!.grid["4.8"];
+      }),
+    );
+    expect(m.coverage.scopes.n).toBe(m.coverage.scopes.d - 1);
+    expect(m.occurrences.notCovered.n).toBeGreaterThan(0);
+    expect(m.rows.find((r) => r.unit === "b" && r.criterion === "4.8")!.outcome).toBe("not-covered");
+    expect(m.unjustifiedC.list).toEqual([]);
+  });
+
+  it("protect the five stable detections: losing one shows, whatever replaces it", async () => {
+    for (const id of catalogue.mandatory)
+      for (const status of ["C", "NA", "manual"] as const) {
+        const m = await measure(
+          truth,
+          damaged((o) => {
+            o.b!.grid[id]!.status = status;
+            for (const page of Object.values(o.b!.scopes)) if (page[id]?.status === "NC") page[id] = { status, findings: [] };
+          }),
+        );
+        expect(m.criteria.falseNegatives, `${id} ${status}`).toBe(1);
+        expect(m.byCriterion[id]!.recall.value, `${id} ${status}`).toBeLessThan(1);
+      }
+  });
+});
+
+// ---- several runs --------------------------------------------------------------------------
+
+const CONFIG: RunConfig = {
+  evidence: {
+    revision: truth.identity.revision,
+    corpus: truth.identity.corpus,
+    browser: "b",
+    units: Object.fromEntries(Object.keys(units).map((u) => [u, u])),
+  },
+  engine: { version: "1", sha256: "e" },
+  standard: { key: "rgaa", version: "4.1.2", sha256: "s" },
+  skill: { sha256: "k" },
+  runner: { sha256: "r" },
+  prompts: { a: { "adjudicate-01": "p" } },
+  phases: ["adjudicate"],
+  order: "o",
+  harness: { name: "h", version: "1", command: ["h"], model: "m", reportedModels: ["m-1"] },
+  parameters: { temperature: NOT_EXPOSED },
+};
+const made = (
+  name: string,
+  first: Output,
+  opts: { second?: Output; final?: Output; config?: (c: RunConfig) => void; complete?: boolean; judge?: JudgeDecisions } = {},
+): Run => {
+  const config = structuredClone(CONFIG);
+  opts.config?.(config);
+  return {
+    manifest: {
+      kind: "ultra11y-judgment-run",
+      schemaVersion: 1,
+      name,
+      startedAt: "2026-01-01T00:00:00Z",
+      complete: opts.complete ?? true,
+      config,
+      batches: [],
+      costUsd: NOT_EXPOSED,
+      durationMs: 0,
+    },
+    units: Object.fromEntries(
+      Object.entries(first).map(([u, s]) => [
+        u,
+        {
+          engine: s,
+          "first-draft": s,
+          ...(opts.second ? { "second-reading": opts.second[u]! } : {}),
+          ...(opts.final ? { final: opts.final[u]! } : {}),
+          ...(opts.judge ? { judge: opts.judge } : {}),
+        },
+      ]),
+    ),
+  };
+};
+const lost = damaged((o) => {
+  o.b!.grid["8.7"]!.status = "C";
+  for (const page of Object.values(o.b!.scopes)) if (page["8.7"]?.status === "NC") page["8.7"] = { status: "C", findings: [] };
+});
+const measured = (p: unknown) => p as MeasuredPass;
+
+describe("several passes", () => {
+  it("of one configuration are compared pass by pass, with their spread, and never averaged", async () => {
+    const report = await evaluateRuns(truth, [made("p1", TRUTHFUL), made("p2", lost), made("p3", TRUTHFUL)]);
+    expect(report.notComparable).toEqual([]);
+    const [g] = report.groups;
+    expect(report.groups).toHaveLength(1);
+    expect(g).toMatchObject({ enoughToCompare: true, enoughToQualify: true, incomplete: [] });
+    const total = Object.values(truth.grid).flat().length;
+    expect(g!.agreement!.unanimousCriteria).toEqual(ratio(total - 1, total));
+    expect(g!.agreement!.pairs.map((p) => [p.a, p.b, p.criteria.n])).toEqual([
+      ["p1", "p2", total - 1],
+      ["p1", "p3", total],
+      ["p2", "p3", total - 1],
+    ]);
+    expect(g!.agreement!.varying).toEqual([{ unit: "b", criterion: "8.7", expected: "NC", observed: ["NC", "C", "NC"] }]);
+    expect(new Set(g!.defects!.foundBySome.map((d) => d.criterion))).toEqual(new Set(["8.7"]));
+    expect(g!.defects!.foundByNone).toEqual([]);
+    const recall = g!.spread!["criterion recall"]!;
+    expect(recall.passes.map((p) => p.n - p.d)).toEqual([0, -1, 0]);
+    expect([recall.min, recall.max]).toEqual([recall.passes[1]!.value, 1]);
+    expect(JSON.stringify(report)).not.toMatch(/"(mean|average)/);
+  });
+
+  it("need two complete ones to be compared, three to qualify", async () => {
+    const groupOf = async (...runs: Run[]) => (await evaluateRuns(truth, runs)).groups[0]!;
+    expect(await groupOf(made("p1", TRUTHFUL))).toMatchObject({ agreement: null, enoughToCompare: false, enoughToQualify: false });
+    expect(await groupOf(made("p1", TRUTHFUL), made("p2", TRUTHFUL))).toMatchObject({ enoughToCompare: true, enoughToQualify: false });
+    const cut = await groupOf(made("p1", TRUTHFUL), made("p2", TRUTHFUL), made("p3", lost, { complete: false }));
+    expect(cut).toMatchObject({ incomplete: ["p3"], enoughToQualify: false, agreement: { unanimousCriteria: { value: 1 } } });
+  });
+
+  it("on other evidence or under another configuration are not comparable, and no variation is claimed", async () => {
+    const edits: [string, string, (c: RunConfig) => void][] = [
+      ["evidence.units.a", "evidence", (c) => Object.assign(c.evidence.units, { a: "changed" })],
+      ["engine.sha256", "configuration", (c) => Object.assign(c.engine, { sha256: "other" })],
+      ["prompts.a.adjudicate-01", "configuration", (c) => Object.assign(c.prompts.a!, { "adjudicate-01": "other" })],
+      ["parameters.temperature", "configuration", (c) => Object.assign(c.parameters, { temperature: "0" })],
+      ["harness.reportedModels.0", "configuration", (c) => Object.assign(c.harness, { reportedModels: ["m-2"] })],
+    ];
+    for (const [field, kind, config] of edits) {
+      const report = await evaluateRuns(truth, [made("p1", TRUTHFUL), made("p2", lost, { config })], { reference: made("old", TRUTHFUL) });
+      expect(
+        report.groups.map((g) => g.agreement),
+        field,
+      ).toEqual([null, null]);
+      expect(report.notComparable, field).toEqual([{ a: "p1", b: "p2", differences: [{ field, kind }] }]);
+      expect(report.sinceReference, field).toEqual([
+        expect.objectContaining({ pass: "p1", comparable: true }),
+        { reference: "old", pass: "p2", comparable: false, differences: [{ field, kind }], incomplete: [] },
+      ]);
+      // Each is still held to the truth, on its own.
+      expect(report.passes.map((p) => p.status)).toEqual(["measured", "measured"]);
+    }
+  }, 120_000);
+
+  it("on a corpus this truth is not about get no figure at all", async () => {
+    const report = await evaluateRuns(truth, [made("p1", TRUTHFUL, { config: (c) => Object.assign(c.evidence, { corpus: "0".repeat(64) }) })]);
+    expect(report.passes[0]).toMatchObject({ status: "not-comparable", reason: expect.stringContaining("000000000000") });
+    expect(report.passes[0]).not.toHaveProperty("stages");
+    expect(render(report)).toContain("**Not comparable to the truth:**");
+  });
+
+  it("tell what moved since a comparable reference run", async () => {
+    const { sinceReference } = await evaluateRuns(truth, [made("now", lost)], { reference: made("old", TRUTHFUL) });
+    expect(sinceReference![0]).toMatchObject({
+      comparable: true,
+      corrected: { n: 0, value: null },
+      introduced: { byKind: { missed: expect.any(Number), "unjustified-c": expect.any(Number) } },
+    });
+  });
+});
+
+describe("the second reading", () => {
+  /** The record the engine keeps, over two criteria: one confirmed or revised, one as asked. */
+  const reading = (outcome: SecondReadingEntry["outcome"]): SecondReading => {
+    const first = { status: "C" as const, findings: [] };
+    const missed = outcome === "not-judged" ? 1 : 0;
+    return {
+      v: 1,
+      standard: "rgaa",
+      manifest: `sha256:${"a".repeat(32)}`,
+      date: "2026-01-01",
+      status: missed ? "partial" : "complete",
+      places: ["p"],
+      criteria: { expected: 2, standard: 106, confirmed: 0, revised: 1, undecided: outcome === "undecided" ? 1 : 0, notJudged: missed },
+      cells: { expected: 4, judged: 4 - 2 * missed },
+      findings: { expected: 0, judged: 0, confirmed: 0, revised: 0, undecided: 0, added: 1 },
+      entries: [
+        { criterion: "4.8", first, outcome: "revised", decisions: [], result: "NC", added: ["f"] },
+        { criterion: "8.7", first, outcome, decisions: [], result: "C", ...(missed ? { issues: ["no decision"] } : { kept: "engine" as const }) },
+      ],
+    };
+  };
+  const decided = (r: SecondReading): JudgeDecisions => ({
+    kind: "ultra11y-judge-decisions",
+    schemaVersion: 1,
+    status: "present",
+    reading: r,
+    trial: {
+      status: "present",
+      expected: 2,
+      judged: 1,
+      claims: [
+        { id: "x", criterion: "8.7", outcome: "upheld", note: "" },
+        { id: "y", criterion: "8.7", outcome: "not-judged", note: "" },
+      ],
+    },
+  });
+  const judgeOf = async (run: Run) => measured((await evaluateRuns(truth, [run])).passes[0]);
+
+  it("is measured apart from the trial: what each corrected, and what it broke", async () => {
+    const first = damaged((o) => {
+      o.b!.grid["4.8"]!.status = "C";
+    });
+    const broken = damaged((o) => {
+      o.b!.grid["8.7"]!.status = "manual";
+    });
+    const pass = await judgeOf(made("p", first, { second: TRUTHFUL, final: broken, judge: decided(reading("undecided")) }));
+    expect(pass.secondReadingEffect).toMatchObject({ corrected: { n: 1, d: 1, byKind: { "unjustified-c": 1 } }, introduced: { n: 0, value: null }, kept: 0 });
+    expect(pass.trialEffect).toMatchObject({ corrected: { n: 0, value: null }, introduced: { n: 1, byKind: { "left-open": 1 } } });
+    const n = Object.keys(units).length;
+    expect(pass.judge).toMatchObject({
+      status: "complete",
+      absent: [],
+      criteria: ratio(2 * n, 2 * n),
+      ofTheStandard: ratio(2 * n, 106 * n),
+      outcomes: { confirmed: 0, revised: n, undecided: n, "not-judged": 0 },
+      findingsAdded: n,
+      trial: { judged: ratio(n, 2 * n), outcomes: { upheld: n, "not-judged": n } },
+    });
+    expect((pass.judge as PresentReading).kept[0]).toEqual({ unit: "a", criterion: "8.7", by: "engine" });
+  });
+
+  it("that skipped an entry or a unit says so, and is never read as complete", async () => {
+    const run = made("p", TRUTHFUL, { judge: decided(reading("undecided")) });
+    run.units.b!.judge = decided(reading("not-judged"));
+    const skipped = await judgeOf(run);
+    expect((await evaluateRuns(truth, [run])).groups[0]).toMatchObject({ incomplete: [], partialReadings: ["p"] });
+    expect(skipped.judge).toMatchObject({ status: "partial", notJudged: [{ unit: "b", criterion: "8.7", issues: ["no decision"] }] });
+    expect(render(await evaluateRuns(truth, [run]))).toMatch(/Second reading, PARTIAL: 9\/10 [\s\S]*\n- Not judged: b 8\.7\n/);
+    delete run.units.a!.judge;
+    run.units.b!.judge = decided(reading("undecided"));
+    expect((await judgeOf(run)).judge).toMatchObject({ status: "partial", absent: [{ unit: "a", reason: "no judge.json" }], notJudged: [] });
+  });
+
+  it("can be absent: the first draft is measured, and no later grid is made up", async () => {
+    const report = await evaluateRuns(truth, [made("p", TRUTHFUL)]);
+    const pass = measured(report.passes[0]);
+    for (const stage of ["second-reading", "final"] as const) expect(pass.stages[stage]).toEqual({ status: "absent", units: Object.keys(units) });
+    expect(pass.judge.status).toBe("absent");
+    expect([pass.secondReadingEffect, pass.trialEffect]).toEqual([null, null]);
+    expect(render(report)).toMatch(/Second reading: absent/);
+  });
+});
+
+// ---- the judge and the truth ---------------------------------------------------------------
+
+describe("the judge", () => {
+  it("is given nothing that holds an expected answer, for any unit", () => {
+    for (const captures of Object.values(units)) {
+      const root = tmp();
+      prepare(captures, root);
+      expect(leaks(ref, root, { env: judgeEnv({ ...process.env, INIT_CWD: REPO, TRUTH: REFERENCE_DIR, PATH: `${REPO}/node_modules/.bin:/usr/bin` }) })).toEqual(
+        [],
+      );
+    }
+  });
+
+  it("would be refused one: a truth file, its text, its place, a checkout, a tell-tale name", () => {
+    const root = tmp();
+    prepare(units.cases!, root);
+    const planted = (file: string, text: string | Buffer) => {
+      const at = join(root, file);
+      writeFileSync(at, text);
+      const found = leaks(ref, root);
+      rmSync(at);
+      return found;
+    };
+    expect(planted("notes.json", readFileSync(join(REFERENCE_DIR, "truth", "traps.json")))).toContain("notes.json is a file of the truth");
+    expect(planted("a.txt", `see ${catalogue.traps[0]!.forbids[0]!.why}`)).toEqual([expect.stringContaining("a.txt holds a reason of the truth")]);
+    expect(planted("b.txt", "tests/fixtures/rgaa-golden")).toEqual(["b.txt names rgaa-golden"]);
+    expect(planted("traps.json", "{}")).toEqual(["traps.json names traps.json"]);
+    expect(leaks(ref, root, { command: ["judge", "--add-dir", REPO] })).toContain(`the command names ${REPO}`);
+    expect(leaks(ref, root, { env: { HERE: REPO } })).toContain(`the environment names ${REPO}`);
+    expect(leaks(ref, root)).toEqual([]);
+    const inside = join(REPO, "node_modules", ".judgment-test");
+    mkdirSync(inside, { recursive: true });
+    expect(leaks(ref, inside)).toContain("the working directory is inside a checkout");
+    rmSync(inside, { recursive: true });
+  });
+
+  it("gets captures whose own seal still holds once a page is renamed", () => {
+    const root = tmp();
+    prepare(units["town-2"]!, root);
+    const dir = join(root, ".ultra11y", "pages", "town-2-html");
+    const manifest = readFileSync(join(dir, "manifest.json"), "utf8");
+    reseal(dir);
+    expect(readFileSync(join(dir, "manifest.json"), "utf8")).toBe(manifest);
+    expect(runAudit({ inputs: [dir] }).scope.files).toBe(1);
+  });
+});
+
+// ---- the run itself, on frozen answers -----------------------------------------------------
+
+describe("a run on frozen answers", () => {
+  const { unit } = frozen.metadata;
+  let plans: Record<string, Plan>;
+  let out: string;
+  const play = (name: string, judge: Judge) => {
+    const dir = join(out, name);
+    const harness = { name: "replay", version: "1", command: [], model: frozen.metadata.model, reportedModels: ["frozen"] };
+    const manifest = runPass({ out: dir, name, plans, judge, harness });
+    return { dir, manifest, run: loadRun(dir) };
+  };
+  const answers = (change: (a: FrozenAnswers["answers"]) => void = () => {}) => {
+    const copy = structuredClone(frozen.answers);
+    change(copy);
+    return replayJudge({ answers: copy });
+  };
+  let first: ReturnType<typeof play>;
+  let figures: MeasuredPass;
+  beforeAll(async () => {
+    out = tmp();
+    plans = planRun({ units: [unit] });
+    first = play("first", answers());
+    figures = measured((await evaluateRuns(truth, [first.run])).passes[0]);
+  });
+
+  it("goes through the steps of the skill, and keeps each stage apart", () => {
+    expect(first.manifest.complete).toBe(true);
+    expect(first.manifest.batches.map((b) => b.order)).toEqual(first.manifest.batches.map((_, i) => i + 1));
+    expect([...new Set(first.manifest.batches.map((b) => b.phase))]).toEqual(PHASES.filter((p) => frozen.answers[p].length));
+    for (const f of [...STAGES, "judge", "decisions"]) expect(existsSync(join(first.dir, "units", unit, `${f}.json`)), f).toBe(true);
+    for (const stage of STAGES) expect(figures.stages[stage].status, stage).toBe("present");
+    expect(readdirSync(join(first.dir, "raw", unit))).toHaveLength(first.manifest.batches.length);
+    // The gates of the engine had their say, and what they refused is on record.
+    expect(figures.refused.criteria).toEqual(ratio(first.run.units[unit]!.decisions!.fold!.rejectedCriteria.length, frozen.answers.adjudicate.length));
+    expect(figures.refused.list[0]!.issues.length).toBeGreaterThan(0);
+    expect(figures.unanswered).toEqual([]);
+  });
+
+  it("hands the whole first draft to the judge, and keeps the engine's own record of it", () => {
+    const reading = figures.judge as PresentReading;
+    expect(reading.manifests[unit]).toMatch(/^sha256:/);
+    expect(reading.criteria.d).toBe(106);
+    expect(reading.criteria.n).toBe(106 - reading.notJudged.length);
+    expect(Object.values(reading.outcomes).reduce((n, x) => n + x, 0)).toBe(106);
+    expect(first.run.units[unit]!.judge!.reading!.judge).toMatchObject({ session: "first", model: frozen.metadata.model });
+    // What was carried out stays apart from what is right.
+    const { testsExecuted } = (figures.stages.engine as Measure).coverage;
+    expect(testsExecuted.d).toBe(258 * units[unit]!.length);
+    expect(testsExecuted.n).toBeLessThan(testsExecuted.d);
+  });
+
+  it("is identified: evidence, engine, standard, prompts, harness, model and parameters", () => {
+    const { config } = first.manifest;
+    for (const sha of [
+      config.evidence.corpus,
+      config.evidence.units[unit],
+      config.engine.sha256,
+      config.standard.sha256,
+      config.skill.sha256,
+      config.runner.sha256,
+      ...Object.values(config.prompts[unit]!),
+    ])
+      expect(sha).toMatch(/^[0-9a-f]{64}$/);
+    expect(config.evidence.corpus).toBe(truth.identity.corpus);
+    expect(config.parameters).toEqual({ temperature: NOT_EXPOSED, seed: NOT_EXPOSED, budget: NOT_EXPOSED, effort: NOT_EXPOSED });
+    expect(first.manifest.costUsd).toBe(NOT_EXPOSED);
+    const kept = readFileSync(join(first.dir, "run.json"), "utf8");
+    for (const place of [homedir(), REPO, tmpdir()]) expect(kept).not.toContain(place);
+  });
+
+  it("gives the same figures twice, on the same evidence and the same answers", async () => {
+    const again = play("again", answers());
+    expect(differences(first.manifest.config, again.manifest.config)).toEqual([]);
+    const { groups } = await evaluateRuns(truth, [first.run, again.run]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]!.defects!.foundBySome).toEqual([]);
+  });
+
+  it("reads the grid the engine publishes, on each page", () => {
+    const audit = runAudit({ inputs: units[unit]!.map((c) => c.from) });
+    audit.scope.pages = pageScopesFrom(units[unit]!.map((c) => readSnapshot(c.from)!));
+    attributePages(audit, audit.scope.pages);
+    for (const page of derivePages(audit, audit.scope.pages)) {
+      const { scope } = units[unit]!.find((c) => c.page === page.id)!;
+      const want = finalVerdicts(pageView(audit, page), "rgaa", page.id);
+      const got = first.run.units[unit]!.engine!.scopes[scope]!;
+      expect(Object.fromEntries(Object.entries(got).map(([id, o]) => [id, o.status]))).toEqual(
+        Object.fromEntries(want.map((v) => [v.id, v.status === "C" && v.inapplicable ? "NA" : v.status])),
+      );
+      for (const v of want.filter((x) => x.status === "NC")) expect(got[v.id]!.findings, `${scope} ${v.id}`).toHaveLength(v.occurrences.length);
+    }
+    // The machine grid tells « not applicable » from « conforming », as the printed one does.
+    const rows = pagesForStandard(audit, derivePages(audit, audit.scope.pages), "rgaa", "en").flatMap((p) => p.criteria);
+    expect(rows.some((r) => r.status === "C" && r.inapplicable)).toBe(true);
+  });
+
+  it("reads a state apart from its page: a defect of the open dialog is not one of the page before it", async () => {
+    const nothing: Judge = () => ({ stdout: '{"verdicts":[]}' });
+    runPass({
+      out: join(out, "states"),
+      name: "states",
+      plans: planRun({ units: ["b"] }),
+      judge: nothing,
+      harness: first.manifest.config.harness,
+      secondReading: false,
+    });
+    const run = loadRun(join(out, "states"));
+    const { scopes } = run.units.b!.engine!;
+    expect([scopes["b/accueil"]!["11.1"]!.status, scopes["b/accueil-recherche"]!["11.1"]!.status]).toEqual(["manual", "NC"]);
+    const { cases } = measured((await evaluateRuns(truth, [run])).passes[0]).stages.engine as Measure;
+    expect(cases.filter((c) => c.detail === "NC without an occurrence")).toEqual([]);
+  });
+
+  // ---- wrong on purpose, by a mechanical change of the frozen answers ----
+
+  /** The frozen conformities the gates accepted on the first draft. */
+  const accepted = () => {
+    const { decisions } = first.run.units[unit]!;
+    return decisions!.adjudicate.filter((v) => v.verdict === "C" && !decisions!.fold!.rejectedCriteria.includes(v.criteriaId!));
+  };
+
+  it("loses a conformity whose citations are dropped: the gate refuses it, and the case stays open", () => {
+    const [target] = accepted();
+    const id = target!.criteriaId!;
+    const dropped = play(
+      "no-citation",
+      answers((a) => Object.assign(a.adjudicate.find((v) => v.criteriaId === id)!, { citations: [] })),
+    );
+    expect(dropped.run.units[unit]!.decisions!.fold!.rejectedCriteria).toContain(id);
+    expect(dropped.run.units[unit]!["first-draft"]!.grid[id]!.status).toBe("manual");
+  });
+
+  it("shows every defect turned into « to assess », and counts none of them as found", async () => {
+    const flipped = play(
+      "flipped",
+      answers((a) => {
+        for (const v of a.adjudicate) if (v.verdict === "NC") Object.assign(v, { verdict: "manual", reason: "undecidable", findings: [], pages: undefined });
+      }),
+    );
+    const pass = measured((await evaluateRuns(truth, [flipped.run])).passes[0]);
+    const found = (p: MeasuredPass, s: "engine" | "first-draft") => (p.stages[s] as Measure).occurrences.recall.n;
+    expect(found(pass, "first-draft")).toBe(found(pass, "engine"));
+    expect(found(figures, "first-draft")).toBeGreaterThan(found(figures, "engine"));
+  });
+
+  it("tells a defect filed under another criterion from a missed one", async () => {
+    const [from, to] = ["8.9", "10.1"]; // the criterion the trap catalogue forbids for it
+    const moved = play(
+      "misfiled",
+      answers((a) => {
+        const right = a.adjudicate.find((v) => v.criteriaId === from)!;
+        const wrong = a.adjudicate.find((v) => v.criteriaId === to)!;
+        Object.assign(wrong, JSON.parse(JSON.stringify(right).replaceAll(`${from}.1`, `${to}.1`)), { criteriaId: to });
+        Object.assign(right, { verdict: "manual", reason: "undecidable", findings: [], pages: undefined });
+      }),
+    );
+    const outcome = (p: MeasuredPass) => (p.stages["first-draft"] as Measure).cases.find((c) => c.case === "8.9-empty-paragraph-as-spacer")!.outcome;
+    expect(outcome(figures)).toBe("defect-found");
+    const pass = measured((await evaluateRuns(truth, [moved.run])).passes[0]);
+    expect(outcome(pass)).toBe("wrong-attribution");
+    expect((pass.stages["first-draft"] as Measure).occurrences.misclassified.n).toBe(1);
+  });
+
+  it("ignores an answer about an item of another batch, and a second answer", () => {
+    const moved = play("moved", ((call) => {
+      const r = answers()(call);
+      if (call.batch.id !== "adjudicate-01") return r;
+      const { verdicts } = JSON.parse(r.stdout) as { verdicts: Verdict[] };
+      return { stdout: JSON.stringify({ verdicts: [...verdicts, { criteriaId: "13.1", verdict: "NA", justification: "Not mine." }, verdicts[0]] }) };
+    }) as Judge);
+    const ignored = moved.run.units[unit]!.decisions!.adjudicate.filter((d) => d.ignored);
+    expect(ignored.map((d) => d.ignored)).toEqual(["not an item of this batch", "answered twice"]);
+  });
+
+  it("keeps a second reading that skips an entry partial, and leaves that entry as it was", async () => {
+    const [entry] = first.run.units[unit]!.judge!.reading!.entries.filter((e) => e.outcome !== "not-judged");
+    const id = `rgaa:${entry!.criterion}`;
+    const skipped = play(
+      "skipped",
+      answers((a) => void (a.judge = [...a.judge.filter((e) => e.id !== id), { id: "rgaa:99.9", decisions: [] }])),
+    );
+    const reading = measured((await evaluateRuns(truth, [skipped.run])).passes[0]).judge as PresentReading;
+    expect([skipped.manifest.complete, reading.status]).toEqual([false, "partial"]);
+    expect(reading.notJudged.map((e) => e.criterion)).toContain(entry!.criterion);
+    const { grid } = skipped.run.units[unit]!["second-reading"]!;
+    const draft = skipped.run.units[unit]!["first-draft"]!.grid;
+    expect(grid[entry!.criterion]!.status).toBe(
+      draft[entry!.criterion]!.decidedBy === "agent" && ["C", "NA"].includes(draft[entry!.criterion]!.status) ? "manual" : draft[entry!.criterion]!.status,
+    );
+  });
+
+  it("calls a run with an unreadable answer incomplete, and never fills the gap", () => {
+    const broken = play("broken", ((call) => (call.batch.id === "adjudicate-02" ? { stdout: "I could not finish." } : answers()(call))) as Judge);
+    expect(broken.manifest.complete).toBe(false);
+    const batch = broken.manifest.batches.find((b) => b.batch === "adjudicate-02")!;
+    expect(batch.status).toBe("invalid-output");
+    const draft = broken.run.units[unit]!["first-draft"]!.grid;
+    const engine = broken.run.units[unit]!.engine!.grid;
+    for (const id of batch.items) expect(draft[id]!.status, id).toBe(engine[id]!.status);
+  });
+
+  it("separates changed evidence from a changed judgement", async () => {
+    const root = tmp();
+    cpSync(REFERENCE_DIR, join(root, "rgaa-golden"), { recursive: true });
+    const other = { ...ref, dir: join(root, "rgaa-golden") };
+    const dom = join(unitsOf(other)[unit]![0]!.from, "dom.html");
+    writeFileSync(dom, readFileSync(dom, "utf8").replace("</title>", " !</title>"));
+    const harness = first.manifest.config.harness;
+    runPass({ ref: other, out: join(out, "changed"), name: "changed", plans: planRun({ ref: other, units: [unit] }), judge: answers(), harness });
+    const changed = loadRun(join(out, "changed"));
+    expect(differences(first.manifest.config, changed.manifest.config)).toContainEqual({ field: `evidence.units.${unit}`, kind: "evidence" });
+    const report = await evaluateRuns(truth, [first.run, changed]);
+    expect(report.passes.map((p) => p.status)).toEqual(["measured", "not-comparable"]);
+  });
+
+  it("prints every figure with its fraction, and says that the truth awaits its human review", async () => {
+    const text = render(await evaluateRuns(truth, [first.run]));
+    expect(text).toContain("Pending human review");
+    expect(text).toMatch(/\| occurrence recall \| \d+\/\d+ /);
+    expect(text).toMatch(/rank no model or provider, and are no conformance rate/);
+    for (const line of text.split("\n").filter((l) => l.includes(" %)"))) expect(line).toMatch(/\d+\/\d+ \(\d/);
+  });
+});
+
+describe("the frozen answers", () => {
+  it("say where they come from: an open-weights model, when, and on which prompts", () => {
+    const { metadata } = frozen;
+    expect(metadata.model).toBe("zai/glm-5.3-flash");
+    expect(metadata.reportedModels).toEqual(["glm-5.3-flash"]);
+    expect(metadata.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    for (const sha of Object.values(metadata.prompts)) expect(sha).toMatch(/^[0-9a-f]{64}$/);
+    const asked = Object.keys(metadata.prompts);
+    expect(PHASES.filter((p) => asked.some((id) => id.startsWith(p)))).toEqual(PHASES);
+    for (const id of Object.keys(metadata.unreadable)) expect(asked).toContain(id);
+    const text = readFileSync(FROZEN_FILE, "utf8");
+    expect(text).not.toMatch(/\/Users\/|\/home\/|\/private\/|session_id|claude\.ai/);
+  });
+});
+
+// ---- what costs money, and what is recorded ------------------------------------------------
+
+describe("the command line", () => {
+  const call = (args: string[], env: Record<string, string> = {}) => {
+    const lines: string[] = [];
+    const code = main(args, { env, log: (s) => lines.push(s), error: (s) => lines.push(s) });
+    return { code, text: lines.join("\n") };
+  };
+  // Leaves a trace if it is ever launched.
+  const trap = (file: string) => {
+    const script = join(tmp(), "judge.mjs");
+    writeFileSync(
+      script,
+      `import { writeFileSync } from "node:fs"; if (!process.argv.includes("--version")) writeFileSync(${JSON.stringify(file)}, "called");\n`,
+    );
+    return `${process.execPath} ${script}`;
+  };
+  const base = (command: string) => ["--command", command, "--model", "m", "--units", "cases"];
+
+  it("prints the cost and its basis, and calls nothing without --execute", () => {
+    const called = join(tmp(), "called");
+    const { code, text } = call([...base(trap(called)), "--price-input", "1", "--price-output", "2"]);
+    expect(code).toBe(0);
+    expect(text).toMatch(/estimated cost: \d+\.\d{2} USD/);
+    expect(text).toMatch(/batch prompts, \d+ bytes, measured/);
+    expect(text).toContain("Nothing was called");
+    expect(existsSync(called)).toBe(false);
+    expect(call(base("x")).text).toContain("estimated cost: unknown");
+  });
+
+  it("refuses to pay in CI, without a price, or without a place to write", () => {
+    const called = join(tmp(), "called");
+    const paid = [...base(trap(called)), "--execute", "--out", join(tmp(), "runs")];
+    const prices = ["--price-input", "1", "--price-output", "1"];
+    expect(call([...paid, ...prices], { CI: "true" })).toMatchObject({ code: 2, text: expect.stringContaining("never starts in CI") });
+    expect(call(paid).code).toBe(2);
+    expect(call([...base(trap(called)), "--execute", ...prices]).code).toBe(2);
+    expect(call([...base("x"), "--param", "api_key=abc"]).code).toBe(2);
+    expect(existsSync(called)).toBe(false);
+  });
+
+  it("is started by no workflow and no script of the package, and is not published", () => {
+    const workflows = join(REPO, ".github", "workflows");
+    for (const f of readdirSync(workflows)) expect(readFileSync(join(workflows, f), "utf8"), f).not.toContain("judgment-run");
+    const pkg = JSON.parse(readFileSync(join(REPO, "package.json"), "utf8")) as { files: string[]; scripts: Record<string, string> };
+    expect(JSON.stringify(pkg.scripts)).not.toContain("judgment-run");
+    expect(pkg.files).toContain("!scripts/judgment-*");
+    expect(pkg.files.some((f) => f.startsWith("tests"))).toBe(false);
+  });
+
+  it("stops calling at the cap, and says what was not run", () => {
+    let calls = 0;
+    const judge: Judge = () => {
+      calls++;
+      return { stdout: JSON.stringify({ result: '{"verdicts":[]}', total_cost_usd: 1, modelUsage: { "m-1": {} } }) };
+    };
+    const out = join(tmp(), "capped");
+    const run = runPass({
+      out,
+      name: "capped",
+      plans: planRun({ units: ["cases"] }),
+      judge,
+      harness: { name: "h", version: "1", command: [], model: "m" },
+      secondReading: false,
+      maxCost: 2,
+    });
+    expect(calls).toBe(2);
+    expect(run.complete).toBe(false);
+    expect(run.batches.filter((b) => b.status === "not-run").length).toBe(run.batches.length - 2);
+    expect(run.config.harness.reportedModels).toEqual(["m-1"]);
+    expect(run.costUsd).toEqual({ reported: 2, calls: 2, of: 2 });
+    expect(() => runPass({ out, name: "capped", plans: {}, judge, harness: run.config.harness })).toThrow(/never overwrites/);
+  });
+
+  it("records no secret, no session and no path of this machine", () => {
+    const env = { PROVIDER_API_KEY: "value-of-the-key", HOME: homedir() };
+    const root = tmp();
+    const text = scrub(
+      `{"session_id":"abc","a":"value-of-the-key","b":"${root}/run","c":"${homedir()}/x","d":"sk-abcdefghijklmnop","e":"Bearer abcdefghijklmnop"}`,
+      root,
+      env,
+    );
+    expect(text).toBe('{"session_id":"<removed>","a":"<secret>","b":"<work>/run","c":"~/x","d":"<secret>","e":"Bearer <secret>"}');
+    expect(recordedCommand(["judge", "--api-key", "abc", "--model", "m", "--token=abc", "value-of-the-key"], env)).toEqual([
+      "judge",
+      "--api-key",
+      "<secret>",
+      "--model",
+      "m",
+      "--token=<secret>",
+      "<secret>",
+    ]);
+  });
+
+  it("reads an answer in an envelope, in a fence or bare, and takes nothing else for one", () => {
+    const answer = '{"verdicts":[{"criteriaId":"1.1","verdict":"manual"}]}';
+    const envelope = (result: string) =>
+      JSON.stringify({
+        result,
+        total_cost_usd: 0.5,
+        modelUsage: { "m-1": { costBasis: "unknown" } },
+        usage: { input_tokens: 1, cache_read_input_tokens: 2, output_tokens: 3 },
+      });
+    for (const text of [answer, `Here:\n\`\`\`json\n${answer}\n\`\`\`\nDone.`, `Here: ${answer}`, `The probe gave {} and {trap: []}. ${answer}`]) {
+      expect(readAnswer(text)).toMatchObject({ answers: [{ criteriaId: "1.1" }], models: [], costUsd: NOT_EXPOSED });
+      expect(readAnswer(envelope(text))).toMatchObject({
+        answers: [{ criteriaId: "1.1" }],
+        models: ["m-1"],
+        costUsd: 0.5,
+        costBasis: "unknown",
+        usage: { input: 3, output: 3 },
+      });
+    }
+    expect(readAnswer('{"entries":[{"id":"rgaa:1.1","decisions":[]}]}').answers).toEqual([{ id: "rgaa:1.1", decisions: [] }]);
+    expect(readAnswer("no").answers).toBeUndefined();
+    expect(readAnswer('{"answer":1}').answers).toBeUndefined();
+  });
+});
+
+describe("the effect of a reading", () => {
+  it("is empty between two equal measures", async () => {
+    const m = await measure(truth, TRUTHFUL);
+    expect(effect(m, m)).toMatchObject({ corrected: { n: 0, d: 0, value: null }, introduced: { n: 0 }, kept: 0 });
+  });
+});

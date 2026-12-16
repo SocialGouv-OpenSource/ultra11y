@@ -92,6 +92,8 @@ export interface TrapResult {
   observed: string;
   outcome: Outcome;
   detail?: string;
+  /** `defect-missed` only: some of its occurrences are charged, not all. */
+  inPart?: true;
 }
 export interface ReadingChange {
   trap: string;

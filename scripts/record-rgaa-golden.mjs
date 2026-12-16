@@ -22,7 +22,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { hashCorpus, REFERENCE_DIR as dir, serveReference } from "./reference-corpus.mjs";
+import { hashCorpus, REFERENCE_DIR as dir, reseal, serveReference } from "./reference-corpus.mjs";
 import { CASE_PAGES } from "./trap-catalogue.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -59,25 +59,6 @@ function keep(from, to, origin, frozenOrigin) {
     if (f.endsWith(".png")) rmSync(p);
     else writeFileSync(p, readFileSync(p, "utf8").replaceAll(origin, frozenOrigin));
   }
-}
-
-/** Seal the snapshot's own manifest again over the bytes this reference keeps: without the
- *  screenshots, and with the frozen origin. Same identity and id as src/snapshot.ts
- *  (`evidenceId`); tests/reference-corpus.test.ts holds the two together. */
-function reseal(to) {
-  const file = join(to, "manifest.json");
-  const { evidence: _recorded, ...body } = JSON.parse(readFileSync(file, "utf8"));
-  const artefacts = {};
-  for (const [f, a] of Object.entries(body.artefacts)) {
-    if (!existsSync(join(to, f))) continue;
-    const bytes = readFileSync(join(to, f));
-    artefacts[f] = { ...a, sha256: createHash("sha256").update(bytes).digest("hex"), bytes: bytes.length };
-  }
-  const { v, page, url, journey, viewport, capturedAt, runner } = body;
-  const sorted = Object.entries(artefacts).sort(([a], [b]) => (a < b ? -1 : 1));
-  const id = JSON.stringify([v, page, url, journey ?? null, viewport ?? null, capturedAt ?? null, runner ?? null, sorted]);
-  const evidence = `sha256:${createHash("sha256").update(id).digest("hex")}`;
-  writeFileSync(file, `${JSON.stringify({ evidence, ...body, artefacts }, null, 2)}\n`);
 }
 
 /** `pages` by path from the reference, kept under `rendered`. */
