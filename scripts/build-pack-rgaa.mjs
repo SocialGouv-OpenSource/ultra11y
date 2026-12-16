@@ -506,10 +506,15 @@ const DECISIVE_RULE_TESTS = {
   "12.8|dyn-focus-hidden": ["1"],
 };
 
-/** The one test a finding fails, where a rule serves several: by a parameter of its message. An <li>
- *  outside any list says nothing of the order its list had, and stays on both. */
+/** The one test a finding fails, where the tests a rule serves exclude one another: by a parameter of its
+ *  message. An <li> outside any list says nothing of the order its list had, and a header whose reach the
+ *  table does not show is under 5.7.2 or 5.7.3: they fail the criterion, and name no test. */
+const BY_LIST = { param: "parentTag", tests: { ul: "1", ol: "2" } };
 const CHARGED_TESTS = {
-  "9.3|list-structure": { param: "parentTag", tests: { ul: "1", ol: "2" } },
+  "9.3|list-structure": BY_LIST,
+  "9.3|axe:list": BY_LIST,
+  "9.3|axe:listitem": BY_LIST,
+  "5.7|table-scope-invalid": { param: "applies", tests: { whole: "2", part: "3" } },
 };
 
 // A decisive contract whose reason is narrower than the generic sentence says so here.

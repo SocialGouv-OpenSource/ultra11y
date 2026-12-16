@@ -20,12 +20,13 @@
 // Nothing here decides a status or computes a rate; see src/serve-history.ts.
 import { copyFileSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { dirname, extname, join, posix, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, join, posix, relative, resolve, sep } from "node:path";
 import { type ConformityStatus, unavailableLabel } from "./conformity.js";
 import { formatRate, pageCounts } from "./pages.js";
 import { indexDoc, pageDoc, pagesIndexDoc } from "./html-report.js";
 import { type Block, type Cell, type Doc, type NavLink, type Run, renderHtmlDocument } from "./html.js";
 import { readJourneyRuns } from "./journey.js";
+import { picturesOf } from "./pictures.js";
 import { annexFileName } from "./report.js";
 import { RENDER_SNAPSHOT_INDEX, RENDER_SNAPSHOTS_DIR } from "./render-snapshot.js";
 import { renderSnapshotBlocks } from "./render-snapshot-report.js";
@@ -686,17 +687,32 @@ export function buildSite(opts: SiteOptions): Site {
   return { routes, fileRoutes: ctx.fileRoutes, mounts, history };
 }
 
-/** The page screenshot for one audit: the copy `pages --format report` put beside the audit
- *  (`assets/<id>.png`), else — for the latest audit only — the capture in `.ultra11y/pages`.
- *  An older audit is never shown today's capture: it would be a picture of another page state. */
-function screenshotRoute(ctx: Ctx, entry: AuditEntry, pageId: string, latest: boolean): string | undefined {
-  for (const name of [`${pageId}.png`]) {
-    const copy = join(entry.dir, "assets", name);
-    if (existsSync(copy)) {
-      const route = fileRoute(ctx, "audits", copy);
-      if (route) return route;
-    }
+/** The copy of a page's screenshot that the documents of ONE audit show. The exports of several audits
+ *  stand in one directory, each with its own picture (src/pictures.ts): the one a document of that date
+ *  names is this audit's. Versions before that wrote a single `<id>.png`. */
+function exportedShot(entry: AuditEntry, pageId: string, latest: boolean): string | undefined {
+  const list = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir) : []);
+  const assets = join(entry.dir, "assets");
+  const shots = picturesOf(list(assets), pageId);
+  const named = shots.length ? [entry.dir, join(entry.dir, "pages")].flatMap((dir) => list(dir).map((n) => join(dir, n))) : [];
+  const documents = named.filter((f) => /\.(?:md|html)$/.test(f)).sort((a, b) => b.localeCompare(a)); // the Markdown first
+  const dated = documents.filter((f) => basename(f).includes(entry.result.date));
+  for (const f of latest ? [...dated, ...documents.filter((x) => !/\d{4}-\d{2}-\d{2}/.test(basename(x)))] : dated) {
+    const text = readFileSync(f, "utf8");
+    const shot = shots.find((n) => text.includes(n));
+    if (shot) return join(assets, shot);
   }
+  const before = join(assets, `${pageId}.png`);
+  return existsSync(before) ? before : shots.length === 1 && !dated.length ? join(assets, shots[0]!) : undefined;
+}
+
+/** The page screenshot for one audit: the copy `pages --format report` put beside the audit, else —
+ *  for the latest audit only — the capture in `.ultra11y/pages`. An older audit is never shown today's
+ *  capture: it would be a picture of another page state. */
+function screenshotRoute(ctx: Ctx, entry: AuditEntry, pageId: string, latest: boolean): string | undefined {
+  const copy = exportedShot(entry, pageId, latest);
+  const route = copy && fileRoute(ctx, "audits", copy);
+  if (route) return route;
   if (!latest) return undefined;
   const shot = pageScreenshot(ctx.mounts.pages, pageId);
   return shot ? fileRoute(ctx, "pages", shot) : undefined;

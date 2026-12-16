@@ -21,6 +21,7 @@ import {
   speakingLabelsOf,
 } from "../name.js";
 import { formOwner } from "../buttons.js";
+import { FUNCTION_WORDS } from "../function-words.js";
 import { isForeignAutocomplete, isValidAutocomplete, CREDENTIAL_FIELDS } from "../autofill.js";
 
 // The element's WHOLE content is a slot/snippet passthrough — a DIRECT `<slot>` child or
@@ -168,16 +169,6 @@ function hasOwnWords(el: El, doc: Doc): boolean {
     });
   });
 }
-
-/** The words that carry no subject, French and English: articles, prepositions, pronouns, conjunctions,
- *  forms of « être » and « be », and what an elision leaves (« l'offre », « it's »). */
-const FUNCTION_WORDS = new Set(
-  (
-    "le la les l un une des du de d à au aux en et ou où par pour sur sous dans avec sans chez vers entre ce cet cette ces c mon ma mes ton ta tes son sa ses " +
-    "notre nos votre vos leur leurs je j tu t il ils elle elles on nous vous me m te se s y ne n pas que qu qui quoi dont si ni or mais donc car est sont être " +
-    "a an the of to in on at by for from with without and nor but as is are be this that these those my your his her its our their i you he she it we they them us not if than"
-  ).split(" "),
-);
 
 /** How an expression the source does not resolve begins, in a component. */
 const UNKNOWN = "{";
@@ -518,9 +509,8 @@ const fieldPurposeIncomplete: Rule = {
 // A group of controls shares a grouping ancestor when a <fieldset>, role="radiogroup"
 // or role="group" wraps them — the relationship AT relies on to announce "1 of N".
 const GROUPING_ROLES = new Set(["radiogroup", "group"]);
-function inGroupingContext(el: El): boolean {
-  return ancestors(el).some((a) => a.tag === "fieldset" || GROUPING_ROLES.has((attr(a, "role") ?? "").trim().toLowerCase()));
-}
+export const groupsFields = (el: El): boolean => el.tag === "fieldset" || GROUPING_ROLES.has((attr(el, "role") ?? "").trim().toLowerCase());
+const inGroupingContext = (el: El): boolean => ancestors(el).some(groupsFields);
 
 // A read-only recap wrapped in <fieldset disabled> or an [inert] container still holds
 // controls the user perceives, but AT may skip them or announce them as unavailable

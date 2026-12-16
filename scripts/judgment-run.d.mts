@@ -43,6 +43,8 @@ export interface JudgeDecisions {
   reason?: string;
   /** The record the engine keeps in the audit, as it is. */
   reading?: SecondReading;
+  /** The page of each place the second reading names, null for the sources. */
+  places?: Record<string, string | null>;
   /** The claims the second reading had not settled. */
   trial: { status: "absent"; reason: string } | { status: "present"; expected: number; judged: number; claims: { id: string; criterion: string; outcome: "upheld" | "withdrawn" | "not-judged"; note: string }[] };
 }

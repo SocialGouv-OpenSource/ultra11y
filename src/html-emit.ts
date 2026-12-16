@@ -9,13 +9,14 @@
 // no reviewer opens twice. So there is a budget and a LADDER — and the rule the ladder obeys
 // is that IMAGES DEGRADE AND NON-CONFORMITIES NEVER DO. Every rung is announced in the
 // document itself and on stderr; nothing is dropped quietly.
-import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { findingId } from "./baseline.js";
 import { evidenceRefusals, type EvidenceManifest } from "./evidence.js";
 import { renderHtmlDocument, type Run } from "./html.js";
 import { compositeDoc, indexDoc, pageDoc, pagesIndexDoc, type CropLookup, type RefusalLookup } from "./html-report.js";
 import { derivePages, pagesOf } from "./pages.js";
+import { keepPicture, pictureNameOf } from "./pictures.js";
 import type { SnapshotHref } from "./render-snapshot-report.js";
 import { CORE, type StandardId, isCore, loadPack } from "./standards/index.js";
 import { NEUTRAL_THEME, type Theme } from "./theme.js";
@@ -281,9 +282,9 @@ export function writeHtml(result: AuditResult, opts: EmitOpts): EmitResult {
         crops: fileCrops,
         ...(refusals ? { refusals } : {}),
         nav: sheetNav,
-        // Where `cmdPages`' screenshot copier already put the capture: `assets/<id>.png`,
-        // beside the entry point, seen from wherever this sheet sits.
-        ...(opts.screenshots?.has(p.id) ? { screenshot: `${up}assets/${p.id}.png` } : {}),
+        // Where `cmdPages`' screenshot copier already put the capture, beside the entry point, seen
+        // from wherever this sheet sits.
+        ...(opts.screenshots?.has(p.id) ? { screenshot: `${up}assets/${pictureNameOf(opts.screenshots.get(p.id)!, p.id)}` } : {}),
       });
       const path = join(sheetDir, `page-${p.id}.html`);
       writeFileSync(path, renderHtmlDocument(doc, theme));
@@ -326,9 +327,7 @@ function componentShots(result: AuditResult, outDir: string): { href: SnapshotHr
       }
     }
     try {
-      mkdirSync(join(outDir, "assets", "components"), { recursive: true });
-      copyFileSync(u.screenshot, join(outDir, "assets", "components", `${u.id}.png`));
-      href.set(u.id, `./assets/components/${u.id}.png`);
+      href.set(u.id, `./assets/components/${keepPicture(readFileSync(u.screenshot), join(outDir, "assets", "components"), u.id)}`);
       linked++;
     } catch {
       // Not copyable: shown without its picture rather than with a broken link.

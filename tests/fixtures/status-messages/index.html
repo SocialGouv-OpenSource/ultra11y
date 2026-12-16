@@ -52,6 +52,22 @@ const CASES = {
   alerte: { main: `${ACT("Enregistrer")}<p id="etat" role="alert"></p>`, wire: () => onClick(() => { $("etat").textContent = "Échec de l'enregistrement : le service ne répond pas."; }) },
   // The focus is moved onto the message: no status message.
   focus: { main: `${ACT("Envoyer")}<div id="zone"></div>`, wire: () => onClick(() => { $("zone").innerHTML = '<p id="merci" tabindex="-1">Votre demande est envoyée.</p>'; $("merci").focus(); }) },
+  // Onto the box that holds it, alone or with a title and a button.
+  focusboite: { main: `${ACT("Envoyer")}<div id="fait" tabindex="-1"></div>`, wire: () => onClick(() => { $("fait").innerHTML = "<span>Votre demande est envoyée.</span>"; $("fait").focus(); }) },
+  focusencadre: {
+    main: `${ACT("Envoyer")}<div id="fait" tabindex="-1"><h2>Demande</h2><p id="etat"></p><button type="button">Fermer</button></div>`,
+    wire: () => onClick(() => { $("etat").textContent = "Votre demande est envoyée."; $("fait").focus(); }),
+  },
+  // Onto what holds much more than it: the main region, a form, a list of results.
+  focusprincipal: { main: `${ACT("Envoyer")}<p id="etat"></p>`, wire: () => onClick(() => { $("agir").remove(); $("etat").textContent = "Votre demande est envoyée."; $("contenu").tabIndex = -1; $("contenu").focus(); }) },
+  focusformulaire: {
+    main: `${ACT("Envoyer")}<form id="demande" tabindex="-1"><p id="etat"></p><label>Nom <input></label></form>`,
+    wire: () => onClick(() => { $("etat").textContent = "Votre demande est envoyée."; $("demande").focus(); }),
+  },
+  focusresultats: {
+    main: `${ACT("Trier")}<section id="liste" tabindex="-1" aria-label="Résultats"><p id="etat"></p>${FOUND}</section>`,
+    wire: () => onClick(() => { $("etat").textContent = "3 résultats triés"; $("liste").focus(); }),
+  },
   // A progress bar, whose value moves.
   progression: {
     main: `${ACT("Importer")}<div id="barre" role="progressbar" aria-label="Import" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="height:1rem;background:#ddd"></div>`,

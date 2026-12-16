@@ -49,6 +49,18 @@ const CASES: Case[] = [
   ],
   ["a page that renders its <title>", below({ "app/page.tsx": page("return <><title>Billets</title><h1>A</h1></>;") }), "C"],
   ["the same in .js", below({ "app/page.js": page("return <><title>Billets</title><h1>A</h1></>;") }), "C"],
+  ["a <title> in each branch of a condition", below({ "app/page.tsx": page("return name ? <title>A</title> : <><title>B</title></>;") }), "C"],
+  [
+    "a <title> in each branch of an early return",
+    below({ "app/page.tsx": page("if (!name) { return <main><title>Recherche</title></main>; } return <main><title>Résultats</title></main>;") }),
+    "C",
+  ],
+  ["a <title> above an early return that sends elsewhere", below({ "app/page.tsx": page("if (!name) return notFound(); return <title>A</title>;") }), "C"],
+  [
+    "a <title> that a component of the same file always renders",
+    below({ "app/page.tsx": `const Head = () => <title>A</title>;\n${page("const top = <Head />; return <main>{top}<h1>A</h1></main>;")}` }),
+    "C",
+  ],
   ["a slot that gives the title of its page", below({ "app/vue/page.tsx": PAGE, "app/@info/vue/page.tsx": TITLED }), "C"],
   ["a slot without a title, beside a titled page", below({ "app/vue/page.tsx": TITLED, "app/@info/vue/page.tsx": PAGE }), "C"],
   ["a page that only redirects", below({ "app/page.tsx": REDIRECT, "app/fr/page.tsx": TITLED }), "C"],
@@ -70,6 +82,22 @@ const CASES: Case[] = [
   ["no page but a redirection", below({ "app/page.tsx": REDIRECT }), "manual"],
   ["a title that cannot be read", below({ "app/a/page.tsx": TITLED, "app/b/page.tsx": UNREAD }), "manual", "app/b/page.tsx"],
   ["a <title> that cannot be read", below({ "app/page.tsx": page("return <><title>{name}</title><h1>A</h1></>;") }), "manual", "app/page.tsx"],
+  ...(
+    [
+      ["after &&", page("return <main>{name && <title>Résultats</title>}Recherche</main>;")],
+      ["in one arm of a ternary", page("return name ? <title>Résultats</title> : <h1>Recherche</h1>;")],
+      ["after an early return", page("if (!name) return <h1>Recherche</h1>; return <><title>Résultats</title><h1>A</h1></>;")],
+      ["in a list that may be empty", page("return <main>{name.map((n) => <title key={n}>Résultats</title>)}</main>;")],
+      ["in a component rendered on a condition", `const Results = () => <title>Résultats</title>;\n${page("return <main>{name && <Results />}</main>;")}`],
+    ] as const
+  ).map(([where, source]): Case => [`a <title> written ${where}`, below({ "app/page.tsx": source }), "manual", "app/page.tsx"]),
+  [
+    "a <title> written on a condition in the layout itself",
+    {
+      "app/layout.tsx": `export default function L({ children, name }) { return <html lang="fr"><head>{name && <title>A</title>}</head><body>{children}</body></html>; }`,
+    },
+    "manual",
+  ],
   [
     "a <title> in the Head of the Pages Router, which does nothing here",
     below({ "app/page.tsx": `import Head from "next/head";\n${page("return <><Head><title>Billets</title></Head><h1>A</h1></>;")}` }),

@@ -3,6 +3,7 @@
 // the results of the WCAG SCs it maps to and fold them with the same NC-dominates rule.
 // Presentation-only: the canonical, gated verdict lives on the WCAG core.
 import { ownPackSubjects, subjectsAbsent, subjectsForPackCriterion } from "../adjudicate-subjects.js";
+import { axeListTag } from "../axe-map.js";
 import { findingId } from "../baseline.js";
 import { contestedFindings, withHumanDecisions } from "../human-overlay.js";
 import { foldProofs, indexProofs, proofsUnder } from "../proofs.js";
@@ -138,7 +139,7 @@ const effectOf = <E extends string>(finding: Finding, rule: { effect: E } | unde
  *  measured text by its size and weight (RGAA 3.2.1 to 3.2.4). A measure with no size names none. */
 function citeTest(pc: PackCriterion, f: Finding): Finding {
   const charges = pc.automation?.rules.find((r) => r.id === f.ruleId)?.charges;
-  const charged = charges?.tests[String(f.msg?.params?.[charges.param])];
+  const charged = charges?.tests[String(f.msg?.params?.[charges.param] ?? axeListTag(f.ruleId, f.snippet))];
   if (charged && !f.normativeRef) return { ...f, normativeRef: `${pc.id}.${charged}` };
   const { fontSize, fontWeight = 400, subject } = f.contrast ?? {};
   if (f.normativeRef || subject !== "text" || fontSize === undefined || !pc.automation?.textSizes) return f;
@@ -148,6 +149,26 @@ function citeTest(pc: PackCriterion, f: Finding): Finding {
   return found ? { ...f, normativeRef: `${pc.id}.${found[0]}` } : f;
 }
 const BOLD = 700;
+
+/** The numbered tests one projected finding fails, as `5.7.2`. WHERE THE TESTS OF A RULE EXCLUDE ONE
+ *  ANOTHER, A FINDING THAT DOES NOT SAY WHICH IT FAILS NAMES NONE: the criterion fails, and no test is
+ *  said to fail that may have no subject there. */
+export function testsFailedBy(pc: PackCriterion, f: Finding): string[] {
+  const tests = Object.keys(pc.tests ?? {});
+  const named = (ids: string[]): string[] => ids.map((n) => `${pc.id}.${n}`);
+  if (f.normativeRef && named(tests).includes(f.normativeRef)) return [f.normativeRef];
+  if (tests.length === 1) return named(tests);
+  const rule = pc.automation?.rules.find((r) => r.id === f.ruleId);
+  return rule && !(rule.tests.length > 1 && excludeOneAnother(pc, rule)) ? named(rule.tests) : [];
+}
+
+type PackRule = NonNullable<PackCriterion["automation"]>["rules"][number];
+const excludeOneAnother = (pc: PackCriterion, rule: PackRule): boolean =>
+  rule.charges !== undefined || rule.tests.every((t) => pc.automation?.textSizes?.[t] !== undefined);
+
+/** The tests a finding that names none may fail: one of them does. */
+export const testsInDoubt = (pc: PackCriterion, f: Finding): string[] =>
+  testsFailedBy(pc, f).length ? [] : (pc.automation?.rules.find((r) => r.id === f.ruleId)?.tests ?? []).map((n) => `${pc.id}.${n}`);
 
 /** Which of a pack's criterion ids a single finding maps onto — the same wcag/appliesTo
  *  projection `derivePackResults` runs per-criterion, exposed per-finding for callers that

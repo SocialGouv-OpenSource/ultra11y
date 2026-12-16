@@ -216,12 +216,13 @@ describe("render snapshots — what the report shows", () => {
     expect(md).toContain("### Rendus visuels des composants (rendu isolé)");
     expect(md).toContain("aucune de ces observations ne fonde un verdict");
     expect(md).toContain("Styles : AUCUN");
-    expect(md).toContain("![Rendu isolé du composant Icon (composant), sans le CSS du projet](./assets/components/src-Icon__Icon.png)");
+    const [, copy] =
+      /!\[Rendu isolé du composant Icon \(composant\), sans le CSS du projet\]\(\.\/(assets\/components\/src-Icon__Icon\.[0-9a-f]{12}\.png)\)/.exec(md)!;
     expect(md).toContain("_Rendu isolé, SANS le CSS du projet (styles par défaut du navigateur)_");
     expect(md).toContain("- Buttons must have discernible text (axe : button-name, critical) — 1 nœud(s)");
     expect(md).toContain("_1 écartée(s) car propre(s) à une page entière");
     expect(md).toContain("_Instantané en échec : net::ERR_");
-    expect(existsSync(join(out, "assets/components/src-Icon__Icon.png"))).toBe(true);
+    expect(existsSync(join(out, copy!))).toBe(true);
     // Worklist-inert and criterion-free: no checkbox, no criterion number.
     expect(md).not.toMatch(/- \[[ x]\]/);
     expect(md).not.toMatch(/4\.1\.2/);

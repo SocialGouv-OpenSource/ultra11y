@@ -160,8 +160,11 @@ describe.skipIf(!REACT)("render snapshots — the captures opened in Chromium", 
       const md = readFileSync(join(root, "audits", annex), "utf8");
       expect(md).toContain("### Rendus visuels des composants (rendu isolé)");
       expect(md).toContain("RENDUS ISOLÉS");
-      expect(md).toMatch(/!\[Rendu isolé du composant IconButton \(composant\)\]\(\.\/assets\/components\/src-components-IconButton__IconButton\.png\)/);
-      expect(existsSync(join(root, "audits/assets/components/src-components-IconButton__IconButton.png"))).toBe(true);
+      const copy =
+        /!\[Rendu isolé du composant IconButton \(composant\)\]\(\.\/(assets\/components\/src-components-IconButton__IconButton\.[0-9a-f]{12}\.png)\)/.exec(
+          md,
+        )?.[1];
+      expect(existsSync(join(root, "audits", copy!))).toBe(true);
       // The gate still passes on the deliverable that carries them.
       const report = readdirSync(join(root, "audits")).find((f) => /^rgaa-\d{4}-\d{2}-\d{2}\.md$/.test(f)) as string;
       expect(await main(["check", "--report", `audits/${report}`, "--in", "audits/audit-latest.json", "--standard", "rgaa"])).toBe(0);

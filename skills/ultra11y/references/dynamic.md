@@ -147,7 +147,8 @@ diapositive n’est pas rejoué sous l’espacement : chaque état du parcours e
 
 **L’indicateur de focus** est cherché sur l’élément (taille comprise), ses pseudo-éléments, son contenu (`a:focus img`), ses
 voisins directs, quatre ancêtres (`:focus-within`) et tous les composants (shadow DOM) qui le contiennent, à
-toute profondeur. Sont laissés à juger (`unsure`) : un changement que seule une boîte plus éloignée montre,
+toute profondeur. Un anneau déjà dessiné mais masqué (`visibility`, `opacity`, `display`, `clip-path`, échelle ou
+largeur nulle) compte quand le focus le montre, jamais tant qu’il reste masqué. Sont laissés à juger (`unsure`) : un changement que seule une boîte plus éloignée montre,
 un contour qu’un cadre
 de même taille coupe des quatre côtés, et un élément que rien n’affiche pendant qu’il a le focus (l’ordre
 de tabulation est en cause, pas le style). Le contraste de l’indicateur n’est pas mesuré. Un parcours

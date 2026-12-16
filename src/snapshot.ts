@@ -1049,7 +1049,10 @@ export function attachSignals(doc: Doc): boolean {
   const sr = asSr(held.json("sr.json"));
   const media = asMedia(held.json("media.json"));
   const css = held.json<CssDigest>("css.json");
-  const meta = held.json<{ doctype?: string; url?: unknown; loading?: unknown; modals?: unknown; consent?: unknown }>("meta.json");
+  const meta = held.json<{ doctype?: string; url?: unknown; loading?: unknown; modals?: unknown; consent?: unknown; journey?: unknown; auth?: unknown }>(
+    "meta.json",
+  );
+  const step = meta?.journey as Partial<NonNullable<RenderSignals["journey"]>> | undefined;
   const loading = Array.isArray(meta?.loading) ? meta.loading.filter((m): m is string => typeof m === "string") : [];
   const probes = held.json<SnapshotProbes>("probes.json");
   const axe = held.json<NonNullable<RenderSignals["axe"]>>("axe.json");
@@ -1072,6 +1075,10 @@ export function attachSignals(doc: Doc): boolean {
     ...(typeof meta?.url === "string" ? { url: meta.url } : {}),
     ...(Array.isArray(meta?.modals) ? { modals: meta.modals as number[] } : {}),
     ...(isConsent(meta?.consent) ? { consent: meta.consent } : {}),
+    ...(typeof step?.name === "string" && typeof step.step === "number"
+      ? { journey: { name: step.name, step: step.step, ...(typeof step.action === "string" ? { action: step.action } : {}) } }
+      : {}),
+    ...(typeof meta?.auth === "boolean" ? { auth: meta.auth } : {}),
     ...(probes ? { probes } : {}),
     ...(axe ? { axe } : {}),
     // Not aligned wholesale like the styles: its reader verifies each entry's tag against the

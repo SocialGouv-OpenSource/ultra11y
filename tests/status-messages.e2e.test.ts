@@ -35,6 +35,11 @@ const JOURNEYS: Record<string, JourneyStep[]> = {
   erreur: press("Enregistrer"),
   alerte: press("Enregistrer"),
   focus: press("Envoyer"),
+  focusboite: press("Envoyer"),
+  focusencadre: press("Envoyer"),
+  focusprincipal: press("Envoyer"),
+  focusformulaire: press("Envoyer"),
+  focusresultats: press("Trier"),
   progression: press("Importer"),
   panneau: press("Aide"),
 };
@@ -165,6 +170,23 @@ describe("what the page says after an action", () => {
     expect(charged("focus")).toEqual([]);
     expect(brief("focus")).toMatch(/a change of context, not a status message/);
     expect(refused("focus", "7.5.1")).toMatchObject([{ cause: "unobserved" }]);
+  });
+
+  bit("does the same when the box around it takes the focus, and not when that box holds much more", () => {
+    for (const name of ["focusboite", "focusencadre"]) {
+      expect(messages(name), name).toMatchObject([{ text: "Votre demande est envoyée.", focused: true }]);
+      expect(charged(name), name).toEqual([]);
+      expect(refused(name, "7.5.1"), name).toMatchObject([{ cause: "unobserved" }]);
+    }
+    for (const name of ["focusprincipal", "focusformulaire", "focusresultats"]) {
+      expect(messages(name), name).toHaveLength(1);
+      expect(messages(name)[0], name).not.toHaveProperty("focused");
+      expect(charged(name), name).toEqual(["p#etat"]);
+      expect(
+        refused(name, "7.5.1").map((x) => x.cause),
+        name,
+      ).not.toContain("unobserved");
+    }
   });
 
   bit("follows a progress bar", () => {

@@ -508,8 +508,13 @@ Deux choses qu’elle ne fait délibérément PAS :
   bloc — et les lignes d’occurrence restent analysables par `verify`.
 
 La capture d’écran est **copiée à côté du rapport** quand vous passez `--out` : le
-`.ultra11y/pages/<id>/screen.png` de chaque page atterrit dans `<out>/assets/<id>.png` et y est
-lié de façon relative. C’est ce qui rend le répertoire de sortie autonome — la CI téléverse
+`.ultra11y/pages/<id>/screen.png` de chaque page atterrit dans
+`<out>/assets/<id>.<empreinte>.png` et y est lié de façon relative. Le nom contient l’empreinte de
+l’image : un audit suivant publié dans le même répertoire ajoute ses captures sans toucher à celles
+des rapports précédents, et une image identique n’est écrite qu’une fois. Les recadrages annotés et
+les rendus de composants suivent la même règle.
+
+Cette copie rend le répertoire de sortie autonome — la CI téléverse
 `audits/` seul comme artefact, et une référence `../../.ultra11y/…` serait une image cassée dans
 chaque fiche qu’ouvre le relecteur. Sans `--out` (flux vers la sortie standard), le chemin reste
 relatif, puisqu’il n’y a aucun répertoire à garder intact. Une page sans capture d’écran le dit,
@@ -676,7 +681,7 @@ node scripts/ultra11y.mjs pages --in audits/audit-latest.json --format report \
 ```
 
 Chaque occurrence gagne une sous-puce inerte avec un recadrage annoté de l’élément fautif, écrit
-dans `assets/<page-id>/<hash>.png` :
+dans `assets/<page-id>/<empreinte>.png` :
 
 ```md
 - [ ] `.ultra11y/pages/accueil/dom.html:412` (`div.card`) — <img> without an alt attribute…
@@ -770,8 +775,8 @@ node scripts/ultra11y.mjs serve --static site                # the same pages as
   constructeurs du rapport HTML.
 - **Les captures n’appartiennent qu’au dernier audit.** `.ultra11y/pages` et
   `.ultra11y/render-snapshots` contiennent l’état courant ; un audit plus ancien ne montre une
-  capture d’écran que lorsqu’une a été copiée à côté de lui (`assets/<page>.png`, comme le fait
-  `pages --format report`).
+  capture d’écran que lorsqu’une a été copiée à côté de lui (`assets/<page>.<empreinte>.png`,
+  comme le fait `pages --format report`) : c’est celle que nomment les documents datés de cet audit.
 - **Sécurité :** `node:http` uniquement, lié à `127.0.0.1` sauf si `--host` dit autrement,
   `GET`/`HEAD` uniquement, un en-tête `Host` de boucle locale exigé. Les fichiers bruts sont
   servis depuis le répertoire des audits, `.ultra11y/pages` et `.ultra11y/render-snapshots`

@@ -23,7 +23,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { SemanticResult } from "./check.js";
-import { reviewFindingId } from "./human-overlay.js";
+import { namedIn, reviewFindingId } from "./human-overlay.js";
 import { mdCode } from "./md.js";
 import { isWithdrawnOn, pruneRefuted, siteWideTest } from "./refute.js";
 import { type StandardId, derivePackResults, isCore } from "./standards/index.js";
@@ -145,7 +145,7 @@ function shownOf(audit: AuditResult, standard: StandardId, id: string): { status
 const anchorOf = (it: VerifyItem): string => `${it.file.trim()}|${it.line}|${(it.selector ?? "").trim()}`;
 const findingAnchor = (f: Finding): string => `${f.file.trim()}|${f.line}|${(f.selectorHint ?? "").trim()}`;
 /** Is this the finding the claim is about? By its id; by its element in a list written before it had one. */
-const isClaimed = (it: VerifyItem, f: Finding): boolean => (it.id ? reviewFindingId(f) === it.id : findingAnchor(f) === anchorOf(it));
+const isClaimed = (it: VerifyItem, f: Finding): boolean => (it.id ? namedIn(it.id, [reviewFindingId(f)]).length > 0 : findingAnchor(f) === anchorOf(it));
 
 /** Does the pruned audit SHOW this withdrawal? A non-conformity: it is gone from what the
  *  criterion publishes. A conformity: the criterion no longer clears (back to « to assess »). */

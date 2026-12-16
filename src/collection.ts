@@ -27,8 +27,9 @@ import { isOperated, reactiveFields } from "./context-change.js";
 import { journeyScopeFor, listJourneyFiles } from "./journey.js";
 import { isShownIn } from "./exposure.js";
 import { type Doc, type El, attr, parseHtml, textContent } from "./parse/html.js";
-import { differByFragment, pageAt, sessionsAgree } from "./page-ids.js";
-import { type PageFace, pageAddress, sameFace } from "./same-page.js";
+import { type Place, actedPages, faceOfDoc } from "./acted-pages.js";
+import { pageAt } from "./page-ids.js";
+import { type PageFace, pageAddress } from "./same-page.js";
 import { matchSample, pagesOf } from "./pages.js";
 import { renderedRulesFor } from "./rules/rendered.js";
 import { type Graphic, triedOn, unexplored } from "./graphics.js";
@@ -535,62 +536,40 @@ export function buildCollection(audit: AuditResult, root: string): CollectionDia
     }
     return doc;
   };
-  // WHERE EACH ACTION WAS DONE: the page it was seen on (src/same-page.ts), which is not always the one
-  // its capture holds. Two pages may well carry the same component under the same id: what one was asked
-  // says nothing of the other.
+  // WHERE EACH ACTION WAS DONE, signed in or not (src/acted-pages.ts).
   const acts = [...forms.values()].flatMap((x) => x.contexts);
-  const arrivals = new Map(acts.filter((o) => o.loaded).map((o) => [`${o.journey}#${o.step}`, o]));
-  const loading = new Set([...arrivals.keys(), ...journeys.flatMap((j) => j.steps.filter((s) => s.action === "goto").map((s) => `${j.name}#${s.n}`))]);
-  /** Which document of the journey was there once a step was done: another one is another page. */
-  const documentAt = (name: string, step: number): number => {
-    let n = 0;
-    for (let s = 0; s <= step; s++) if (loading.has(`${name}#${s}`)) n++;
-    return n;
-  };
-  const faceOf = (x: Pick<CollectionEntry, "page" | "url">): PageFace => {
-    const { elements } = measured(x.page);
-    const said = (tag: string): string[] => elements.filter((el) => el.tag === tag).map((el) => textContent(el));
-    return { url: x.url ?? "", title: said("title")[0] ?? "", headings: said("h1") };
-  };
-  interface Place {
-    url: string;
-    journey: string;
-    /** See `documentAt`. */
-    document: number;
-  }
-  const placesOf = (o: ContextObservation): Place[] => {
-    const came = arrivals.get(`${o.journey}#${o.step}`);
-    const document = documentAt(o.journey, o.step);
-    const after = !came || o.before.url === came.after.url;
-    const here = { url: o.before.url, journey: o.journey, document: after ? document : document - 1 };
-    // What a server answers to a form is about the form that was sent as well.
-    return came && after && o !== came && o.form && o.selector === came.selector
-      ? [here, { url: came.before.url, journey: o.journey, document: document - 1 }]
-      : [here];
-  };
-  const places = new Map(acts.map((o) => [o, placesOf(o)]));
-  /** Signed in or not when it was done: the same address in another session is another page. */
-  const sessionOf = new Map([...forms].flatMap(([id, x]) => x.contexts.map((o) => [o, sessions.get(id)] as const)));
-  /** The route one of two addresses leaves unsaid, where a single one is known under it. */
-  const oneRoute = (a: string, b: string): boolean =>
-    differByFragment(a, b) &&
-    new Set([a, b, ...entries.map((x) => x.url ?? "")].filter((u) => differByFragment(u, a.split("#")[0])).map(pageAddress)).size <= 2;
-  /** Is this capture one of that page? Its address says so, or the only page it can be one of; else, in
-   *  one same document, what the page calls itself. */
-  const isAt = (e: Omit<CollectionEntry, "status">, p: Place): boolean => {
-    if (!e.url) return false;
-    if (pageAddress(p.url) === pageAddress(e.url) || oneRoute(pageAddress(p.url), pageAddress(e.url))) return true;
+  const faceOf = (x: Pick<CollectionEntry, "page" | "url">): PageFace => faceOfDoc(measured(x.page), x.url ?? "");
+  const { documentAt, placesOf, isAt } = actedPages(acts, {
+    gotos: journeys.flatMap((j) => j.steps.filter((s) => s.action === "goto").map((s) => `${j.name}#${s.n}`)),
+    urls: entries.map((x) => x.url),
+    // The capture of that very address, in that document.
+    faceOf: (p) => {
+      const was = entries.find((x) => {
+        const { journey, document } = placeOf(x);
+        return x.url === p.url && journey === p.journey && document === p.document;
+      });
+      return was && faceOf(was);
+    },
+  });
+  const placeOf = (e: Pick<CollectionEntry, "page" | "url">): Place => {
     const at = forms.get(e.page)?.at;
-    const sameDocument = (x: { name: string; step: number } | undefined): boolean => x?.name === p.journey && documentAt(x.name, x.step) === p.document;
-    if (!sameDocument(at)) return false;
-    const was = entries.find((x) => x.url === p.url && sameDocument(forms.get(x.page)?.at));
-    return !!was && sameFace(faceOf(was), faceOf(e));
+    const auth = sessions.get(e.page);
+    return {
+      url: e.url ?? "",
+      ...(at ? { journey: at.name, document: documentAt(at.name, at.step) } : {}),
+      ...(auth !== undefined ? { auth } : {}),
+      face: () => faceOf(e),
+    };
   };
+  const places = new Map(
+    [...forms].flatMap(([id, x]) => x.contexts.map((o) => [o, placesOf(o).map((p): Place => ({ ...p, auth: sessions.get(id) }))] as const)),
+  );
   // THE FIELDS NOBODY EXERCISED. One tried on this page counts in all its states, whatever the journey.
   for (const e of entries) {
     const own = forms.get(e.page);
     if (!own) continue;
-    const done = [...places].filter(([o, at]) => sessionsAgree(sessionOf.get(o), sessions.get(e.page)) && at.some((p) => isAt(e, p))).map(([o]) => o);
+    const here = placeOf(e);
+    const done = [...places].filter(([, at]) => at.some((p) => isAt(p, here))).map(([o]) => o);
     const operated = done.filter(isOperated);
     const tried = own.fields.filter((f) => operated.some((o) => isNamed(f, o.selector)));
     // One button of a radio group answers for the group.

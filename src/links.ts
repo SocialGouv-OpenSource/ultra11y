@@ -13,6 +13,7 @@
 import { COMMAND_ROLES } from "./axe-map.js";
 import { contrastRatio, parseColor } from "./color.js";
 import { exposureOf, isCapture, isDisplayHidden, ordinalsOf } from "./exposure.js";
+import { FUNCTION_WORDS } from "./function-words.js";
 import { type Doc, type El, type HNode, ancestors, attr, descendants, hasAttr } from "./parse/html.js";
 import { isIntrinsic } from "./parse/jsx-bridge.js";
 import { matchesSelector, parseSelectors } from "./parse/selector.js";
@@ -107,6 +108,58 @@ export function equivalentControl(el: El, doc: Doc): El | undefined {
     const { at, tab, visual } = exposureOf(o, doc);
     return at !== "no" && tab !== "no" && visual !== "no";
   });
+}
+
+/** Words that say to go somewhere, never where: what most of the links repeated on a page open with. */
+const TO_GO = new Set(
+  (
+    "voir lire consulter découvrir decouvrir télécharger telecharger accéder acceder cliquer cliquez afficher ouvrir visiter parcourir savoir choisir commencer continuer " +
+    "see read view learn discover download access click open show visit browse find get explore start continue check"
+  ).split(" "),
+);
+/** Words that name no subject either. */
+const NO_SUBJECT = new Set("ici suite plus détail détails detail details tout tous toute toutes page lien site aller here more all next link go".split(" "));
+/** Back, up, home: a place of the site, the same whatever the heading above. */
+const OF_THE_SITE = new Set("retour retourner haut accueil back top home homepage".split(" "));
+const IN_ADDRESS = new Set("www html htm php aspx jsp index fr en com org net gouv https http".split(" "));
+const ROOT = /^(?:https?:\/\/[^/?#]+)?\/?(?:fr|en)?\/?(?:index\.\w+)?$/i;
+
+/** Its words, without their accents. */
+const plainWords = (s: string): string[] =>
+  (
+    s
+      .normalize("NFD")
+      .replace(/\p{M}+/gu, "")
+      .toLowerCase()
+      .match(/\p{L}+/gu) ?? []
+  ).filter((w) => w.length > 1);
+/** « horaires » and « horaire », « contactez » and « contact ». */
+const sameWord = (a: string, b: string): boolean => a === b || (a.slice(0, 5) === b.slice(0, 5) && Math.min(a.length, b.length) >= 5);
+
+/** DOES THE HEADING ABOVE SAY WHERE THIS LINK LEADS? Of « Voir les horaires », it does, and under two
+ *  headings it is two questions of 6.1.1; of « Accueil » or « Mentions légales », it is one. No verdict
+ *  comes of it: it says which links are put to the judge apart. A link is left to its own text when its
+ *  address says the same, or when it names a thing and does not only ask to go and see it. One word with
+ *  another address, « Horaires » to `/bus`, leans on the heading that names that address: « Bus ». */
+export function leansOnHeading(name: string, href: string, heading: string): boolean {
+  if (!name.trim() || name.includes("{")) return false; // no name is another criterion's, and this one the source does not say
+  const said = name.toLowerCase().match(/\p{L}+/gu) ?? [];
+  if (!said.length || said.some((w) => OF_THE_SITE.has(w))) return false; // « 2 », « › »
+  const subject = said.filter((w) => !FUNCTION_WORDS.has(w) && !TO_GO.has(w) && !NO_SUBJECT.has(w));
+  if (!subject.length) return true;
+  const goes = said.some((w) => TO_GO.has(w));
+  if (subject.length > (goes ? 2 : 1) || (href.trim() && ROOT.test(href.trim()))) return false;
+  let address = href;
+  try {
+    address = decodeURIComponent(href);
+  } catch {
+    /* kept as it is written */
+  }
+  const leads = plainWords(address).filter((w) => !IN_ADDRESS.has(w) && !FUNCTION_WORDS.has(w));
+  const words = plainWords(subject.join(" "));
+  const among = (w: string, all: string[]): boolean => all.some((x) => sameWord(w, x));
+  if (leads.length && words.every((w) => among(w, leads)) && leads.every((w) => among(w, words))) return false;
+  return goes || plainWords(heading).some((w) => among(w, leads));
 }
 
 /** The address a link states, "" for a role="link" whose navigation a script handles. */

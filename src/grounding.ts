@@ -44,7 +44,7 @@ const WINDOW = 10;
  * over several lines and models commonly preserve straight rather than typographic quotes.
  * Attribute names, values and letter case remain strict: `minWidth` cannot masquerade as
  * `min-width`. */
-const norm = (s: string) =>
+export const sameContent = (s: string): string =>
   s.normalize("NFKC").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").replace(/>\s+/g, ">").replace(/\s+</g, "<").trim();
 
 /** Streams/aggregates have no on-disk source to re-open. Neither has a served URL: a rendered
@@ -102,10 +102,10 @@ export function groundFinding(g: GroundingInput, opts: { cwd?: string } = {}): G
   const hasLine = g.line >= 1;
   const lo = hasLine ? Math.max(0, g.line - 1 - WINDOW) : 0;
   const hi = hasLine ? Math.min(lines.length, g.line + WINDOW) : lines.length;
-  const windowText = norm(lines.slice(lo, hi).join("\n"));
-  const fileText = hasLine ? norm(text) : windowText;
+  const windowText = sameContent(lines.slice(lo, hi).join("\n"));
+  const fileText = hasLine ? sameContent(text) : windowText;
 
-  const snippet = g.snippet ? norm(g.snippet) : "";
+  const snippet = g.snippet ? sameContent(g.snippet) : "";
   if (snippet) {
     if (windowText.includes(snippet)) return { ok: true, moved: false };
     if (fileText.includes(snippet)) return { ok: true, moved: true };

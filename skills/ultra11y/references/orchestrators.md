@@ -326,6 +326,8 @@ changement de verdict. Pour savoir si les preuves ont changé, comparez `evidenc
   `NA` dont le sujet a été cherché sur des preuves entières en fait partie (`summary.withoutSubject`).
 - `partial` : quelque chose a agi sans trancher, ou une preuve manque. Une non-conformité prouvée
   par une règle reste `partial` (`nc-open`) : les autres éléments ne sont pas jugés. Le `NC` tient.
+  Quand un constat fait échouer le critère sans dire lequel de ses tests exclusifs l’un de l’autre
+  (5.7.2 ou 5.7.3, 9.3.1 ou 9.3.2) échoue, aucun ne le porte, et chacun le signale (`nc-unplaced`).
 - `not-executed` : rien n’a agi. `error` : une capture ou un instrument a échoué, il faut refaire.
 
 `summary` donne `criteria`, `tests` et `cells` sous la forme `{ executed, partial, notExecuted,

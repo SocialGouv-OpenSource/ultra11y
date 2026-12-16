@@ -81,6 +81,29 @@ describe("audit history", () => {
     }
   });
 
+  it("shows each audit the picture its own documents name, when several were exported side by side", () => {
+    const dir = tmp();
+    try {
+      mkdirSync(join(dir, "assets"));
+      const raw = JSON.parse(readFileSync(join(AUDITS, "audit-latest.json"), "utf8"));
+      const shots = { "2026-10-15": "accueil.0123456789ab.png", "2026-11-02": "accueil.ba9876543210.png" };
+      for (const [date, shot] of Object.entries(shots)) {
+        (raw.core ?? raw).date = date;
+        writeFileSync(join(dir, `audit-${date}.json`), JSON.stringify(raw));
+        writeFileSync(join(dir, `annexe-technique-rgaa-${date}.md`), `![Accueil](./assets/${shot})\n`);
+        writeFileSync(join(dir, "assets", shot), readFileSync(join(FIX, ".ultra11y", "pages", "accueil", "screen.png")));
+      }
+      const sheet = (date: string) =>
+        buildSite({ auditsDir: dir, root: join(dir, "no-project"), lang: "fr" }).routes.get(`audits/${date}/pages/accueil.html`)!();
+      for (const [date, shot] of Object.entries(shots)) expect(sheet(date)).toContain(`files/audits/assets/${shot}"`);
+      // A document of that day that shows no picture: none of another day's is put in its place.
+      writeFileSync(join(dir, "annexe-technique-rgaa-2026-10-15.md"), "# Annexe\n");
+      expect(sheet("2026-10-15")).not.toContain("files/audits/assets/");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("reuses the report's rates instead of recomputing them", () => {
     for (const e of discoverAudits(AUDITS)) {
       const s = summarize(e, "rgaa", "fr");

@@ -2,6 +2,8 @@
 // criteriaId, file, source-range) — NOT line/col (drifts on every edit) and NOT
 // selectorHint (ambiguous), so two runs agree on which finding is which (the scan
 // merge de-duplicates on it, the ledger and the evidence crops key on it).
+import { createHash } from "node:crypto";
+import { sameContent } from "./grounding.js";
 import { routePath } from "./routes.js";
 import type { DynamicFinding, DynamicResult, Finding, ScanRedirect, Severity } from "./types.js";
 
@@ -10,12 +12,21 @@ const RANK: Record<Severity, number> = { bloquant: 0, majeur: 1, mineur: 2 };
 /** Stable identity surviving line drift: prefer source byte range, else fall back
  *  to line/col + selector (JSX/stdin findings, which carry no offsets). */
 export function findingId(f: Finding): string {
-  // One rule stands for every judgement of a criterion: the test it fails tells two of them on one element apart.
-  return f.normativeRef && f.ruleId.startsWith("agent:") ? `${placeId(f)}|${f.normativeRef}` : placeId(f);
+  // One rule stands for every judgement of a criterion: the test it fails tells two of them on one element
+  // apart, and the element it quotes two of them on one line.
+  if (!f.ruleId.startsWith("agent:")) return placeId(f);
+  return [placeId(f), ...(f.normativeRef ? [f.normativeRef] : []), ...(elementOf(f) ? [elementOf(f)] : [])].join("|");
 }
 
-/** The rule, the criterion and the place, without the test a judgement names. The short ids already
- *  written down (src/human-overlay.ts, src/second-reading.ts) are made of it and of that test. */
+/** WHICH ELEMENT OF ITS LINE a judgement is about: the one it quotes. A rule's finding has its own place in
+ *  the source; a judge gives a line and a selector, which two links of one paragraph share. Empty when it
+ *  quotes nothing: the place is then all that is known of it. */
+export function elementOf(f: Finding): string {
+  const quoted = f.ruleId.startsWith("agent:") && typeof f.snippet === "string" ? sameContent(f.snippet) : "";
+  return quoted && createHash("sha256").update(quoted).digest("hex").slice(0, 8);
+}
+
+/** The rule, the criterion and the place, without the test a judgement names nor the element it quotes. */
 export function placeId(f: Finding): string {
   const pos = f.sourceStart !== undefined ? `b${f.sourceStart}-${f.sourceEnd}` : `l${f.line}:${f.col}:${f.selectorHint}`;
   return `${f.ruleId}|${f.criteriaId}|${f.file}|${pos}`;

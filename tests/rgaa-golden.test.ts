@@ -171,10 +171,6 @@ const KNOWN_GAPS = new Map<string, string>([
     "trap 8.3-one-attribute-on-xhtml-1.0 wrong-status",
     "#274: the source of a page that gives one language attribute of the two is to assess, and its capture is found conforming: the rule ran there without a finding",
   ],
-  [
-    "trap 9.3-list-without-items wrong-attribution",
-    "#274: axe-core reports the same list under a rule that covers both kinds, so that 9.3.2, the test of ordered lists, fails beside 9.3.1",
-  ],
   ["trap 12.8-positive-tabindex left-open", "#255: only a candidate for the judge, for the same reason"],
   ["trap 12.8-insertion-out-of-order left-open", "#255: the inserted result reaches the judge, whose question it is: no rule decides"],
   [

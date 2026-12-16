@@ -6,6 +6,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { buildAdjudicationWorklist } from "../src/adjudicate.js";
+import { renderJourneys } from "../src/report.js";
 import type { ContextObservation, FormObservation, JourneyRecord, JourneyStepRecord } from "../src/types.js";
 import { auditCaptures, wholeCapture, wholeProbes, writeSnapshot } from "./complete-capture.js";
 
@@ -34,10 +36,13 @@ interface Step {
 }
 const at = (url: string, title = "Page") => ({ url: O + url, title, focus: "<body>" });
 /** A journey through these pages, and what is left to try on each capture. */
-function left(steps: Step[], more: { scan?: string; h1?: string } = {}) {
+function replay(steps: Step[], more: { scan?: string; h1?: string } = {}) {
   const id = (n: number) => `visite-0${n}`;
-  steps.forEach(({ url, h1 = "Tableau", title, action = "click", did = [] }, n) => {
-    const contexts = did.map((o): ContextObservation => ({ journey: "visite", step: n, by: "", name: "", before: at(url), after: at(url), ...o }));
+  const done = steps.map(({ url, title, did = [] }, n) =>
+    did.map((o): ContextObservation => ({ journey: "visite", step: n, by: "", name: "", before: at(url, title), after: at(url, title), ...o })),
+  );
+  steps.forEach(({ url, h1 = "Tableau", title, action = "click" }, n) => {
+    const contexts = done[n]!;
     writeSnapshot(
       root,
       wholeCapture(
@@ -54,14 +59,19 @@ function left(steps: Step[], more: { scan?: string; h1?: string } = {}) {
     file: "visite.json",
     keyboard: true,
     status: "done",
-    steps: steps.map(({ action = "click" }, n) => ({ n, action, label: "", status: "done", page: id(n) })),
+    steps: steps.map(({ action = "click" }, n) => ({ n, action, label: "", status: "done", page: id(n), contexts: done[n]! })),
   };
-  const entries = auditCaptures(root, [journey]).scope.collection!.entries;
+  const audit = auditCaptures(root, [journey]);
+  const entries = audit.scope.collection!.entries;
   const of = (p: string) => {
     const e = entries.find((x) => x.page === p)!;
     return [...(e.untriedGraphics?.functions ?? []), ...(e.untried ?? []), ...(e.untriedForms ?? [])].map((s) => s.split("#")[1]);
   };
-  return { steps: steps.map((_, n) => of(id(n))), scan: more.scan ? of("lue") : undefined };
+  return { steps: steps.map((_, n) => of(id(n))), scan: more.scan ? of("lue") : undefined, audit, journey };
+}
+function left(...of: Parameters<typeof replay>) {
+  const { steps, scan } = replay(...of);
+  return { steps, scan };
 }
 const ALL = ["chart", "tri", "courriel", "demande"];
 const refused: FormObservation = {
@@ -174,5 +184,68 @@ describe("a form whose server answers on another page", () => {
       { url: "/autre", ...START },
     ]);
     expect(r.steps.map((x) => x.includes("demande"))).toEqual([false, false, true]);
+  });
+});
+
+describe("the error scenarios of a form", () => {
+  const courriel = refused.fields[0]!;
+  const sent = (over: Partial<FormObservation["fields"][number]>): Step["did"] => [
+    { action: "activation", selector: "button#envoi", form: { ...refused, fields: [{ ...courriel, ...over }] } },
+  ];
+  const EMPTY = sent({ empty: true });
+  const WRONG = sent({});
+  /** What the annex lists, and what whoever judges reads, the page of each first. */
+  function told(steps: Step[]) {
+    const { audit, journey } = replay(steps);
+    const annex = renderJourneys({ manifest: "", journeys: [journey] }, "en").filter((l) => l.startsWith("- "));
+    const evidence = buildAdjudicationWorklist(audit, { cwd: root, standard: "rgaa" }).find((i) => i.criteriaId === "11.10")!.evidence!;
+    const notes = evidence.flatMap((e) => [e.file, ...(e.alsoAt ?? [])].map((at) => [/pages\/([^/]+)/.exec(at)?.[1], e.note ?? ""]));
+    return {
+      annex: annex.map((l) => l.replace(O, "").replace(/ ; a request.*/, "")),
+      run: notes.filter(([, n]) => /error scenarios/.test(n!)).map(([p, n]) => `${p} ${/run: (.*?) ; NOT run/.exec(n!)![1]}`),
+      untried: notes.filter(([, n]) => /NO error was ever provoked/.test(n!)).map(([p]) => p),
+    };
+  }
+
+  it("are those of its page: the same form of another page has its own", () => {
+    const r = told([
+      { url: "/inscription", ...START, did: EMPTY },
+      { url: "/oubli", action: "goto", did: WRONG },
+      { url: "/contact", action: "goto" },
+    ]);
+    expect(r.annex).toEqual([
+      "- `/inscription`, `form#demande`: run: mandatory field left empty (Courriel) ; NOT run: wrong format (Courriel), error answered by the server",
+      "- `/oubli`, `form#demande`: run: wrong format (Courriel) ; NOT run: mandatory field left empty (Courriel), error answered by the server",
+    ]);
+    expect(r.run).toEqual(["visite-00 mandatory field left empty (Courriel)", "visite-01 wrong format (Courriel)"]);
+    expect(r.untried).toEqual(["visite-02"]);
+  });
+
+  it("are those of one form in all the states of its page", () => {
+    const r = told([
+      { url: "/app?vue=1", h1: "Demande", title: "Demande", ...START, did: EMPTY },
+      { url: "/app?vue=1&aide=oui#bas", h1: "Demande", title: "Demande", did: WRONG },
+      { url: "/app?vue=1&aide=oui", h1: "Demande", title: "Demande" },
+    ]);
+    expect(r.annex).toEqual([
+      "- `/app?vue=1`, `form#demande`: run: mandatory field left empty (Courriel), wrong format (Courriel) ; NOT run: error answered by the server",
+    ]);
+    expect(r.run).toEqual(["visite-01 mandatory field left empty (Courriel), wrong format (Courriel)"]);
+    expect(r.untried).toEqual([]);
+  });
+
+  it("make one question of the form of several pages that answered the same", () => {
+    const { audit, journey } = replay([
+      { url: "/inscription", ...START, did: WRONG },
+      { url: "/oubli", action: "goto", did: WRONG },
+      { url: "/contact", action: "goto" },
+      { url: "/lettre", action: "goto" },
+    ]);
+    const evidence = buildAdjudicationWorklist(audit, { cwd: root, standard: "rgaa" }).find((i) => i.criteriaId === "11.10")!.evidence!;
+    expect(renderJourneys({ manifest: "", journeys: [journey] }, "en").filter((l) => l.startsWith("- "))).toEqual([
+      `- \`${O}/inscription\`, \`${O}/oubli\`, \`form#demande\`: run: wrong format (Courriel) ; NOT run: mandatory field left empty (Courriel), error answered by the server`,
+    ]);
+    expect(evidence.filter((e) => /error scenarios/.test(e.note ?? ""))).toHaveLength(1);
+    expect(evidence.filter((e) => /NO error was ever provoked/.test(e.note ?? ""))).toHaveLength(1);
   });
 });

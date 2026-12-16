@@ -25,7 +25,8 @@
 // had contested is back, and the conformity it had questioned stays to assess. Page by page: a new
 // capture of one page says nothing of the others.
 import { createHash } from "node:crypto";
-import { placeId } from "./baseline.js";
+import type { AgentFinding } from "./adjudicate.js";
+import { elementOf, placeId } from "./baseline.js";
 import { collectionIdentity, uncollectedPages } from "./collection.js";
 import { pagesOf, shownStatus } from "./pages.js";
 import { isPersonName } from "./util.js";
@@ -73,14 +74,47 @@ export function capturePage(file: string): string | undefined {
   return rest.length > 1 ? rest[0] : undefined;
 }
 
-/** An occurrence's id in a review, a report and its trial: a capture is named by its published path, never by this machine's. */
+/** THE ID A FINDING IS WRITTEN DOWN UNDER: in a report and its trial, a reading, a review, the ledger. A
+ *  capture is named by its published path, never by this machine's. `f-<where, and the test>`, then
+ *  `-<the element>` for a judgement that quotes it (`elementOf`). Ids written before that second part
+ *  existed stop at the first: `namedIn` reads both. */
 export function reviewFindingId(f: Finding): string {
   const file = posix(f.file);
   const at = file.lastIndexOf(`${PAGES_DIR}/`);
-  return `f-${createHash("sha256")
+  const place = createHash("sha256")
     .update(`${placeId({ ...f, file: at >= 0 ? file.slice(at) : file })}|${f.normativeRef ?? ""}`)
     .digest("hex")
-    .slice(0, 12)}`;
+    .slice(0, 12);
+  const element = elementOf(f);
+  return `f-${place}${element ? `-${element}` : ""}`;
+}
+
+/** The same id, for a finding as its judge wrote it. `file`: its path, where it is to be spelled otherwise. */
+export function judgedFindingId(criteriaId: string, f: AgentFinding, file = f.file): string {
+  const ref = typeof f.normativeRef === "string" ? f.normativeRef.trim() : "";
+  const place = { ruleId: `agent:${criteriaId}`, criteriaId, file, line: f.line, col: 1, selectorHint: f.selector ?? "" };
+  return reviewFindingId({ ...place, snippet: f.snippet ?? "", ...(ref ? { normativeRef: ref } : {}) } as Finding);
+}
+
+/** WHICH OF THESE FINDINGS A RECORDED ID NAMES. One: that is the finding. None: it is about another. Several:
+ *  the id was written before ids told the elements of one line apart, nothing says which was meant, and
+ *  whatever was recorded under it is applied to none of them. */
+export function namedIn(id: string, ids: Iterable<string>): string[] {
+  const all = new Set(ids);
+  return all.has(id) ? [id] : [...all].filter((x) => x.startsWith(`${id}-`));
+}
+
+/** The id as it was written before it said which element of its line it is about. */
+const withoutElement = (id: string): string => id.slice(0, 14);
+
+/** Is this finding one of those recorded? Under an older id it is when it is the only one that id can name,
+ *  or when that id was recorded once for each of those it can: they were all meant. */
+function isRecorded(recorded: readonly string[], id: string, ids: readonly string[]): boolean {
+  if (recorded.includes(id)) return true;
+  const times = recorded.filter((r) => r === withoutElement(id)).length;
+  if (!times) return false;
+  const named = namedIn(withoutElement(id), ids);
+  return named.includes(id) && times >= named.length;
 }
 
 /** The statuses a decision was about, as the grid showed them. One recorded before « not applicable » had a
@@ -243,9 +277,13 @@ function decided(
       if (!g.stale.length && !then.includes("NA") && then.some((s) => s === "C" || s === "NC")) lapse(g.place, "status");
     }
   const ids = new Map(row.occurrences.map((f) => [f, reviewFindingId(f)]));
+  const all = [...ids.values()];
+  const contests = (f: Finding): boolean => isRecorded(places.get(placeOf(f))?.record.contested?.map((c) => c.id) ?? [], ids.get(f)!, all);
   for (const [f, id] of ids) {
     const g = places.get(placeOf(f));
-    if (g && !g.record.seen.includes(id)) lapse(placeOf(f), "findings");
+    // One they contested, and nothing says it is this one rather than its neighbour, is to be asked again.
+    const unsure = !!g?.record.contested?.some((c) => c.id !== id && c.id === withoutElement(id)) && !contests(f);
+    if (g && (unsure || !isRecorded(g.record.seen, id, all))) lapse(placeOf(f), "findings");
   }
   const holds = (g: { place: string }): boolean => !stale.has(g.place);
   const whole = !stale.size && !missing.length;
@@ -297,10 +335,7 @@ function decided(
 
   if (row.status === "NC") {
     // Contested, and still so where it was found: elsewhere, the proof is back.
-    const isContested = (f: Finding): boolean => {
-      const place = placeOf(f);
-      return holds({ place }) && !!places.get(place)?.record.contested?.some((c) => c.id === ids.get(f));
-    };
+    const isContested = (f: Finding): boolean => holds({ place: placeOf(f) }) && contests(f);
     const left = row.occurrences.filter((f) => !isContested(f));
     // A non-conformity of the whole site has no occurrence to contest: its status is.
     const disputes = latest.record.decision === "contested" || (latest.record.decision === "revised" && latest.record.verdict !== "NC");
@@ -354,18 +389,19 @@ export function contestedFindings(
   if (!review) return [];
   const sessions = new Map(review.sessions.map((s) => [s.id, s]));
   const now = new Map(after.map((v) => [v.id, new Set(v.occurrences)]));
-  return before.flatMap((v) =>
-    v.occurrences
+  return before.flatMap((v) => {
+    const ids = v.occurrences.map(reviewFindingId);
+    return v.occurrences
       .filter((f) => ![...(now.get(v.id) ?? [])].some((x) => reviewFindingId(x) === reviewFindingId(f)))
       .map((f) => {
         const id = reviewFindingId(f);
         const said = review.records.flatMap((r) =>
-          r.criterion === v.id ? (r.contested ?? []).filter((c) => c.id === id).map((c) => ({ c, s: sessions.get(r.session) })) : [],
+          r.criterion === v.id ? (r.contested ?? []).filter((c) => namedIn(c.id, ids).includes(id)).map((c) => ({ c, s: sessions.get(r.session) })) : [],
         );
         const last = said.at(-1);
         return { finding: { ...f, criteriaId: v.id }, note: last ? `${last.s?.auditor.name ?? ""}, ${last.s?.date ?? ""} — ${last.c.reason}` : "" };
-      }),
-  );
+      });
+  });
 }
 
 /** The criteria a named human has settled, one way or the other, on evidence that has not moved: no

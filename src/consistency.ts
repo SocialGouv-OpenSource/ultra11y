@@ -7,7 +7,7 @@
 //
 // It never decides who is right. It names the contradiction, and `check` fails on it.
 import type { AuditResult, Lang, PageResult, Status } from "./types.js";
-import { reviewFindingId } from "./human-overlay.js";
+import { namedIn, reviewFindingId } from "./human-overlay.js";
 import { reportText } from "./md.js";
 import { conformanceRate, tallyRows } from "./rates.js";
 import { CORE, type FinalVerdict, type StandardId, finalVerdicts, idCaptureSource, isCore, loadPack } from "./standards/index.js";
@@ -574,7 +574,7 @@ export function consistencyIssues(text: string, standard: StandardId = CORE, lan
       const found = mine.flatMap((x) => x.found);
       if (!found.length || found.length !== v.occurrences.length) continue;
       const real = v.occurrences.map((f): Found => ({ id: reviewFindingId(f), ...foundAt(f.file, f.line, f.selectorHint) }));
-      const same = (a: Found, b: Found): boolean => a.file === b.file && (a.id ? a.id === b.id : a.selector === b.selector);
+      const same = (a: Found, b: Found): boolean => a.file === b.file && (a.id ? namedIn(a.id, [b.id!]).length > 0 : a.selector === b.selector);
       const some = (list: Found[]): string => {
         const places = list.slice(0, 3).map((x) => `${x.file} (${x.selector})`);
         return places.length ? `${places.join(", ")}${list.length > 3 ? "…" : ""}` : s.nowhere;

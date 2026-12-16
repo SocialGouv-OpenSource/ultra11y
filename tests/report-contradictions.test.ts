@@ -456,7 +456,7 @@ describe("check refuses a document that contradicts itself", () => {
     expect(reworded).not.toBe(report);
     expect(consistencyIssues(reworded, "rgaa", "fr", r)).toEqual([]);
     // A report that carries no id is held to its locations.
-    const without = report!.replace(/ <!-- f-[0-9a-f]{12} -->/g, "");
+    const without = report!.replace(/ <!-- f-[0-9a-f-]+ -->/g, "");
     expect(consistencyIssues(without, "rgaa", "fr", r)).toEqual([]);
   });
 

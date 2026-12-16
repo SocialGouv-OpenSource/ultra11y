@@ -106,6 +106,7 @@ const L = {
       undiagnosed: "collecte non vérifiée par cet audit",
       "not-judged": "personne n'a tranché ce test",
       "nc-open": "non-conformité établie, les autres éléments restent à juger",
+      "nc-unplaced": "le critère échoue, sans que rien ne dise si c'est ce test ou un autre",
       abstained: "examiné, non tranché",
     } as Partial<Record<CellReasonCode, string>>,
     onPage: (p: string) => `sur ${p}`,
@@ -184,6 +185,7 @@ const L = {
       undiagnosed: "collection not checked by this audit",
       "not-judged": "nobody settled this test",
       "nc-open": "non-conformity established, the other elements are still to judge",
+      "nc-unplaced": "the criterion fails, and nothing says whether this test or another one does",
       abstained: "examined, not settled",
     } as Partial<Record<CellReasonCode, string>>,
     onPage: (p: string) => `on ${p}`,
@@ -327,7 +329,7 @@ function leads(record: TestRecord, pick: (c: TestCell) => boolean, lang: Lang): 
   for (const c of record.cells) {
     if (!pick(c)) continue;
     for (const r of c.reasons) {
-      if (r.code === "not-judged" || r.code === "nc-open" || r.code === "abstained" || r.code === "test-unaccounted") continue;
+      if (r.code === "not-judged" || r.code === "nc-open" || r.code === "nc-unplaced" || r.code === "abstained" || r.code === "test-unaccounted") continue;
       // What only a rendered page has is one thing to do, however many files it would bring.
       const { artefact: _artefact, ...bare } = r;
       const reason: CellReason = r.code === "source-only" ? bare : r;

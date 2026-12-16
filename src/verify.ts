@@ -5,7 +5,7 @@
 // fabricated non-conformities surviving into the final report.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { humanlyDecided } from "./human-overlay.js";
+import { humanlyDecided, namedIn } from "./human-overlay.js";
 import { mdCode, reportText } from "./md.js";
 import type { AuditResult, CriterionCitation, Lang, VerdictRefusal } from "./types.js";
 import { getSC, scTitle } from "./wcag.js";
@@ -62,6 +62,9 @@ export interface VerifyItem {
   /** The one page this claimed conformity is about: the outcome of a page under a criterion that is
    *  not cleared as a whole. Absent, the claim is the run's. */
   page?: string;
+  /** The pages a reader who judges cell by cell could not decide. Nothing is cited, and nothing is said of
+   *  what those pages share with others: the claim is about them alone. Set by the second reading. */
+  doubted?: string[];
   /** The standard's settled treatment of this criterion (pack data), when it has one. It sits on
    *  the entry because a refuter reads this file, not the criterion's brief. */
   normativeTreatment?: string;
@@ -103,7 +106,7 @@ function auditorCriterionLine(standard: StandardId): RegExp {
 // The fold is visual only: every occurrence keeps a parseable line, so the worklist this builds
 // holds exactly as many items grouped as ungrouped, and no claimed non-conformity escapes
 // adjudication by being tucked under a heading.
-export const AUDITOR_OCCURRENCE = /^\s*-\s\[ \]\s+`([^`]+):(\d+)`\s+\(`([^`]*)`\)\s+—\s+(.*?)(?:\s+<!-- (f-[0-9a-f]{12}) -->)?$/;
+export const AUDITOR_OCCURRENCE = /^\s*-\s\[ \]\s+`([^`]+):(\d+)`\s+\(`([^`]*)`\)\s+—\s+(.*?)(?:\s+<!-- (f-[0-9a-f]{12}(?:-[0-9a-f]{8})?) -->)?$/;
 // A non-conformity of the whole site (src/auditor.ts `siteClaimLines`), and under it the places it was
 // looked for. It has no `file:line` of its own, so it is never counted as an occurrence.
 const SITE_CLAIM = /^\s*-\s\[ \]\s+`site`\s+\(`([^`]+)`\)\s+—\s+(.*)$/;
@@ -537,8 +540,11 @@ const byItem = (list: readonly VerifyItem[]): Map<string, VerifyItem[]> => {
  *  nothing of which one it is about is the claim of an element that has one, and none of an element
  *  that has several. */
 function claimOf(it: VerifyItem, here: readonly VerifyItem[]): VerifyItem | undefined {
-  const named = it.id ? here.find((e) => e.id === it.id) : undefined;
-  if (named) return named;
+  const ids = here.flatMap((e) => e.id ?? []);
+  const named = here.filter((e) => it.id && e.id && namedIn(it.id, ids).includes(e.id));
+  // An id written before it told the elements of a line apart may be that of several: their words do.
+  const meant = new Set(named.map((e) => e.id)).size > 1 ? named.filter((e) => e.claim === it.claim) : named;
+  if (named.length) return new Set(meant.map((e) => e.id)).size === 1 ? meant[0] : undefined;
   const alone = new Set(here.map((e) => (e.kind === "c" ? "" : (e.id ?? e.claim)))).size === 1;
   return here.find((e) => !(it.id && e.id) && (alone || (!it.id && !e.id && it.claim === e.claim)));
 }
@@ -554,7 +560,7 @@ export function matchClaims(items: readonly VerifyItem[], expected: readonly Ver
       return about !== undefined && (about === e || (about.id ?? about.claim) === (e.id ?? e.claim) || e.kind === "c");
     });
   });
-  const foreign = items.filter((it) => !claims.get(itemKey(it))?.some((e) => !it.id || !e.id || it.id === e.id));
+  const foreign = items.filter((it) => !claims.get(itemKey(it))?.some((e) => !it.id || !e.id || namedIn(it.id, [e.id]).length));
   return { missing, foreign };
 }
 
@@ -733,11 +739,12 @@ export function writeWorklist(items: VerifyItem[], outDir: string, semantic: boo
       const byClaim = new Map<string, VerifyItem[]>();
       for (const it of previous) (byClaim.get(resumableItemKey(it)) ?? byClaim.set(resumableItemKey(it), []).get(resumableItemKey(it))!).push(it);
       const asked = items.map(resumableItemKey);
+      const ids = items.flatMap((it) => it.id ?? []);
       carried = items.map((it) => {
         const key = resumableItemKey(it);
         const same = byClaim.get(key) ?? [];
         const alone = same.length === 1 && !(same[0]!.id && it.id) && asked.filter((k) => k === key).length === 1;
-        const old = same.find((x) => x.id === it.id) ?? (alone ? same[0] : undefined);
+        const old = same.find((x) => x.id === it.id || (x.id && it.id && String(namedIn(x.id, ids)) === it.id)) ?? (alone ? same[0] : undefined);
         const verdict = normalizeVerdict(old?.verdict);
         if (old && verdict && ["supported", "partial", "refuted", "unsupported"].includes(verdict)) {
           return { ...it, verdict: verdict as Exclude<Verdict, null>, note: typeof old.note === "string" ? old.note : "" };

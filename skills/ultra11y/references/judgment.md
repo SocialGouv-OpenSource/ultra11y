@@ -353,7 +353,7 @@ node scripts/ultra11y.mjs verify --apply audits/JUDGE.todo.json --in audits/audi
 
 ```jsonc
 "decisions": [
-  { "findings": ["f-33ecad066e15"], "decision": "confirmed", "reason": "…", "evidence": [{ "file": "…", "line": 12, "selector": "…", "snippet": "…" }] },
+  { "findings": ["f-33ecad066e15-1c0d9a2e"], "decision": "confirmed", "reason": "…", "evidence": [{ "file": "…", "line": 12, "selector": "…", "snippet": "…" }] },
   { "cells": ["rgaa:6.1.*@*"], "decision": "revised", "reason": "Une occurrence manquait.", "evidence": [ … ],
     "revision": { "verdict": "NC", "findings": [ … ] } }
 ]

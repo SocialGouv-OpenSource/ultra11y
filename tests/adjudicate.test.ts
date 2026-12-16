@@ -100,6 +100,23 @@ describe("buildAdjudicationWorklist", () => {
     expect(c.evidence.find((e) => e.note?.includes("Contact"))!.occurrences).toBe(40);
   });
 
+  it("shows each card of a long listing whose links lean on their headings, and leaves none out", () => {
+    // « Lire la suite » says nothing of its own: two hundred headings are two hundred questions.
+    const listing = (cards: number) =>
+      fixture(
+        `listing-${cards}.html`,
+        `<!doctype html><html lang="fr"><head><title>t</title></head><body><main><h1>h</h1>${Array.from({ length: cards }, (_, i) => `<article><h2>Sujet ${"abcdefghij"[i % 10]}${i}</h2><p><a href="#">Lire la suite</a></p></article>`).join("")}</main></body></html>`,
+      );
+    const links = (cards: number) => buildAdjudicationWorklist(runAudit({ inputs: [listing(cards)] })).find((i) => i.criteriaId === "2.4.4")!;
+    const shown = links(200);
+    expect(shown.evidence).toHaveLength(200);
+    expect(shown.evidence[199]!.note).toContain('under="Sujet j199"');
+    expect([shown.evidenceComplete, shown.evidenceTruncated]).toEqual([true, undefined]);
+    // Past the cap, the item says how many there are, and a conformity is refused on it.
+    const total = ADJUDICATE_MAX_EVIDENCE_CLASSES + 5;
+    expect(links(total)).toMatchObject({ evidenceComplete: false, evidenceTruncated: { shown: ADJUDICATE_MAX_EVIDENCE_CLASSES, total } });
+  });
+
   it("caps CLASSES, and says the reading was incomplete when it does", () => {
     // A distinct link each time is a distinct decision, so this population does not collapse —
     // and past the cap the item must declare itself incomplete, because that flag is what the

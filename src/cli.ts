@@ -1,4 +1,4 @@
-import { realpathSync, writeFileSync, mkdirSync, existsSync, copyFileSync, rmSync } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
 import { join, relative, resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -178,6 +178,7 @@ import {
   type StyleDigest,
 } from "./snapshot.js";
 import { conformityNotice, conformityStatus, conformityText, runTally } from "./conformity.js";
+import { keepPicture } from "./pictures.js";
 import { pageIds } from "./page-ids.js";
 import { attributePages, derivePages, pageCounts, pageScopesFrom, pagesOf, renderPageGrid, unattributedFindings } from "./pages.js";
 import { pageCriterionRows, pagesForStandard, pageStanding, renderPageDocument, renderPagesDocument, renderPagesIndex } from "./pages-report.js";
@@ -1451,7 +1452,7 @@ async function cmdPages(p: ParsedArgs): Promise<number> {
   // DIRECTORY travels on its own: CI uploads `audits/` as the artifact, and a
   // `../../.ultra11y/…` link then points outside it — every image broken in the artifact
   // the reviewer actually opens. So when writing to a directory we copy each screenshot
-  // into it (`assets/<page-id>.png`) and link that; stdout mode keeps the relative
+  // into it (src/pictures.ts) and link that; stdout mode keeps the relative
   // reference, since there is no output directory to be self-contained.
   // The whole page when the producer took it (#135), the viewport shot otherwise.
   const shotOf = (id: string): string => pageScreenshot(PAGES_DIR, id) ?? join(PAGES_DIR, id, "screen.png");
@@ -1476,9 +1477,7 @@ async function cmdPages(p: ParsedArgs): Promise<number> {
     for (const pg of derived) {
       const src = shotOf(pg.id);
       if (!existsSync(src)) continue;
-      mkdirSync(assets, { recursive: true });
-      copyFileSync(src, join(assets, `${pg.id}.png`));
-      m.set(pg.id, `./assets/${pg.id}.png`);
+      m.set(pg.id, `./assets/${keepPicture(readFileSync(src), assets, pg.id)}`);
     }
     return m;
   };
@@ -3463,8 +3462,8 @@ function applyPrune(p: ParsedArgs, standard: StandardId, items: VerifyItem[], la
     if (pruned.ambiguousClaims.length)
       console.error(
         lang === "fr"
-          ? `✗ ${pruned.ambiguousClaims.length} verdict(s) de retrait visent plusieurs constats du même élément sans dire lequel (pas d'\`id\`) — aucun n'est retiré. Régénérez le rapport, puis la liste avec \`verify --report\`, et répondez à chaque constat.`
-          : `✗ ${pruned.ambiguousClaims.length} withdrawn verdict(s) fit several findings of one element without saying which (no \`id\`) — none is withdrawn. Generate the report again, then the list with \`verify --report\`, and answer each finding.`,
+          ? `✗ ${pruned.ambiguousClaims.length} verdict(s) de retrait visent plusieurs constats du même élément sans dire lequel (pas d'\`id\`, ou un \`id\` d'un ancien rapport que plusieurs partagent) — aucun n'est retiré. Régénérez le rapport, puis la liste avec \`verify --report\`, et répondez à chaque constat.`
+          : `✗ ${pruned.ambiguousClaims.length} withdrawn verdict(s) fit several findings of one element without saying which (no \`id\`, or an \`id\` of an older report that several share) — none is withdrawn. Generate the report again, then the list with \`verify --report\`, and answer each finding.`,
       );
     // A named human auditor's verdict is not overturned by the automatic trial: the auditor is
     // the second reader. Said, so the refutation is visibly handled rather than dropped.
@@ -4320,6 +4319,7 @@ function replayLedgerFile(p: ParsedArgs, ledger: VerdictLedger, lang: Lang): num
           replayed: rp.fresh.length,
           stale: rp.stale,
           stalePages: rp.stalePages,
+          staleFindings: rp.staleFindings,
           obsolete: rp.obsolete,
           missing: rp.missing,
           issues: r.issues,
@@ -4351,6 +4351,14 @@ function replayLedgerFile(p: ParsedArgs, ledger: VerdictLedger, lang: Lang): num
         lang === "fr"
           ? `⚠ ${rp.stalePages.length} verdict(s) de page périmé(s) (la page a changé) : ${list}`
           : `⚠ ${rp.stalePages.length} stale page verdict(s) (the page changed): ${list}`,
+      );
+    }
+    if (rp.staleFindings.length) {
+      const list = rp.staleFindings.map((x) => `${x.criterion} (${x.file}:${x.line})`).join(", ");
+      console.error(
+        lang === "fr"
+          ? `⚠ ${rp.staleFindings.length} constat(s) du registre non repris (l'élément visé n'est plus là tel quel) : ${list}`
+          : `⚠ ${rp.staleFindings.length} finding(s) of the ledger left out (the element is no longer there as it was): ${list}`,
       );
     }
     if (rp.missing.length)

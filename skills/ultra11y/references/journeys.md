@@ -128,6 +128,10 @@ jouée avec le pointeur, pour que le reste du parcours soit quand même mesuré,
 Si la page redessine le contrôle pendant que Tab s’en approche, rien n’est conclu : l’annexe dit que
 l’accès au clavier n’a pas été mesuré.
 
+Dans un groupe de boutons radio, la flèche qui atteint l’option demandée la choisit : ce que la page fait
+alors (message, changement de page) est consigné comme l’effet du choix. Les options traversées avant elle
+ne sont pas des choix de l’étape : le rejeu attend la fin de ce qu’elles déclenchent et ne le consigne pas.
+
 ### Les boîtes de dialogue
 
 Dès qu’une étape ouvre une boîte de dialogue, le rejeu la parcourt avec Tab puis Maj+Tab. Chaque étape
@@ -206,7 +210,9 @@ capture citée ; sinon, déclenchez-le ou déclarez le test non applicable avec 
 les mots ne disent pas la nature (« Paris ») est consigné et montré au juge, mais ne prouve aucun des
 trois tests et n’est jamais reproché au site. Si vous savez ce qu’il annonce, un auditeur nommé peut
 conclure : verdict `decidedBy: "human"`, avec ce qu’il a constaté dans `complementaryEvidence`. Un message qui
-reçoit le focus est un changement de contexte, pas un message de statut. Un message présent dans
+reçoit le focus est un changement de contexte, pas un message de statut. C’est aussi le cas quand le focus
+va sur la boîte qui le contient, si ce que l’action vient d’y afficher fait au moins la moitié de son texte :
+pas sur un formulaire, la zone principale ou une liste de résultats. Un message présent dans
 l’arbre d’accessibilité est exposé, pas forcément restitué : seul un lecteur d’écran réel le dit, par
 exemple pour une région insérée en même temps que son texte.
 
@@ -223,7 +229,8 @@ vaut un refus que si le champ est marqué en erreur ou si ses mots le disent. Un
 quand on quitte le champ est consignée à l’étape qui le quitte (`press` Tab, clic ou saisie dans un autre
 champ du même formulaire), pour le champ quitté : ne terminez pas un scénario sur la saisie. Une erreur
 qui reste affichée pendant qu’on corrige les champs n’est pas comptée une seconde fois. Un champ que la
-page redessine en le refusant est jugé sur ce qui a été envoyé, pas sur le nouveau champ vide : il est
+page vide ou redessine en le refusant est jugé sur ce qui a été envoyé, par un bouton ou par Entrée, pas sur
+le nouveau champ vide. Redessiné, il est
 retrouvé par son `name`, à défaut son `id`, s’il est le seul du formulaire à le porter. Sinon il est
 consigné sans scénario (`unmatched`), et ne prouve ni le champ vide ni la valeur refusée.
 
@@ -247,7 +254,7 @@ Chaque formulaire de la page qui peut refuser une saisie doit l’avoir fait une
 critères restent ouverts, et le refus nomme le formulaire. Un formulaire répond des champs qui lui
 appartiennent, y compris ceux que `form=` lui rattache. Seule une recherche, au sens ci-dessus, est
 dispensée : un formulaire qui a un champ de recherche et d’autres champs à remplir ne l’est pas. Le juge et l’annexe H listent les scénarios
-joués et non joués. Un service en panne, une requête retenue ou sans réponse ne sont jamais des
+joués et non joués, page par page. Un service en panne, une requête retenue ou sans réponse ne sont jamais des
 non-conformités.
 
 ### Les graphiques interactifs

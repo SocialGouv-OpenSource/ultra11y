@@ -833,7 +833,7 @@ export function foldDoc(acc: Accum, doc: Doc, graph?: DepGraph): void {
   if (isFullDocument(doc) && titleState(doc) === "unresolved") {
     acc.uncertainStatic.set(
       "2.4.2",
-      `The <title> of ${doc.file} is only known once the page is rendered: the source holds an expression or a framework placeholder. Check the rendered title before deciding conformity.`,
+      `The <title> of ${doc.file} is only known once the page is rendered: the source holds an expression, a framework placeholder or a title written on a condition. Check the rendered title before deciding conformity.`,
     );
   }
   // OR-folded across the whole scope: one document carrying the subject matter keeps the

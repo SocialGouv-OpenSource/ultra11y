@@ -814,6 +814,36 @@ describe("a run on frozen answers", () => {
       }
   });
 
+  it("gives a page what the second reading decided on one of its places, with its reason and its evidence", async () => {
+    const { judge, decisions, "first-draft": stage } = first.run.units[unit]!;
+    expect(judge!.places).toMatchObject({ "cases-page-2-html:initial": "cases-page-2-html" });
+    const named = async (place: string, places = judge!.places) => {
+      const said = structuredClone(judge!);
+      const [ruled] = said.reading!.entries.find((e) => e.criterion === "8.6")!.decisions!;
+      const file = ".ultra11y/pages/cases-page-2-html/dom.html";
+      const own = {
+        ...ruled!,
+        cells: [`rgaa:8.6.1@${place}`],
+        reason: "Read on the second page.",
+        evidence: [{ file, line: 5, selector: "title", snippet: "<title>" }],
+      };
+      said.reading!.entries.find((e) => e.criterion === "8.6")!.decisions = [own];
+      said.places = places;
+      const { rows } = await measure(truth, { [unit]: stage! }, { [unit]: { judge: said, decisions: { ...decisions!, judge: [] } } });
+      const read = (page: string) => {
+        const row = rows.find((r) => r.unit === `cases/page-${page}` && r.criterion === "8.6")!;
+        return [row.reasons, row.evidence].map((list) => (list as { by: string }[]).filter((x) => x.by === "second-reading"));
+      };
+      expect(read("1"), place).toEqual([[], []]);
+      return read("2");
+    };
+    const kept = [[expect.objectContaining({ text: "Read on the second page." })], [expect.objectContaining({ line: 5 })]];
+    expect(await named("cases-page-2-html:initial")).toEqual(kept);
+    expect(await named("menu", { menu: "cases-page-2-html" })).toEqual(kept);
+    // A run kept from before has no list of places: the name of the place says its page.
+    expect(await named("cases-page-2-html:initial", undefined)).toEqual(kept);
+  });
+
   it("counts what was collected, and says it in the text as well", () => {
     // The reference keeps no screenshot: no capture is complete, and that is said.
     expect(figures.evidence).toEqual({

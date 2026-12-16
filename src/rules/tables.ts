@@ -232,11 +232,16 @@ const tableScopeInvalid: Rule = {
   severity: "majeur",
   run(doc: Doc): RuleFinding[] {
     const out: RuleFinding[] = [];
+    const grids = new Map<El, El[][]>();
     for (const el of doc.elements) {
       if (el.tag !== "th") continue;
       const scope = attr(el, "scope");
       if (scope === undefined || scope.includes("{") || ["row", "col", "rowgroup", "colgroup"].includes(scope.trim().toLowerCase())) continue;
-      out.push({ criteriaId: "1.3.1", el, msgId: "table-scope-invalid", params: { scope } });
+      const table = ownerTable(el);
+      const grid = table && (grids.get(table) ?? simpleRows(table) ?? []);
+      if (table && grid) grids.set(table, grid);
+      const applies = grid && headerReach(el, grid);
+      out.push({ criteriaId: "1.3.1", el, msgId: "table-scope-invalid", params: { scope, ...(applies ? { applies } : {}) } });
     }
     return out;
   },
@@ -263,9 +268,9 @@ function elementChildren(el: El): El[] {
   return el.children.filter((c): c is El => c.type === "element");
 }
 
-/** The rows of a `<table>` in source order, as cells — or undefined when the table is not a
- *  simple grid this model can read. */
-function htmlTableGrid(table: El): Grid {
+/** The cells of a `<table>`, row by row in source order — or undefined when they are not one simple grid:
+ *  content written elsewhere, a cell that spans several, a role that makes another table of it. */
+function simpleRows(table: El): El[][] | undefined {
   if (mayInjectContent(table) || TEMPLATE_MARKER.test(textContent(table))) return undefined;
   const rows: El[] = [];
   for (const child of elementChildren(table)) {
@@ -279,7 +284,7 @@ function htmlTableGrid(table: El): Grid {
   }
   // A <tfoot> written before the body still renders last; keep the model honest by refusing.
   if (elementChildren(table).some((c, i, all) => c.tag === "tfoot" && i < all.length - 1)) return undefined;
-  const grid: GridCell[][] = [];
+  const grid: El[][] = [];
   // An explicit role that re-maps a row or cell (`<th role="cell">`) changes the table the
   // accessibility tree exposes — not this model's shape.
   const NATIVE_ROLE_OK: Record<string, string[]> = { tr: ["row"], th: ["columnheader"], td: ["cell", "gridcell"] };
@@ -289,13 +294,49 @@ function htmlTableGrid(table: El): Grid {
   };
   for (const r of rows) {
     if (remapped(r)) return undefined;
-    const cells: GridCell[] = [];
-    for (const c of elementChildren(r)) {
+    const cells = elementChildren(r);
+    for (const c of cells) {
       if ((c.tag !== "td" && c.tag !== "th") || remapped(c)) return undefined;
       for (const span of ["colspan", "rowspan"]) {
         const v = attr(c, span);
         if (v !== undefined && v.trim() !== "1") return undefined;
       }
+    }
+    grid.push(cells);
+  }
+  return grid;
+}
+
+/** Whether a <th> applies to the WHOLE of its row or column, or to a PART of it: two situations RGAA tests
+ *  apart (5.7.2, 5.7.3). Undefined where the grid leaves it open: a span, a short row, two levels of row
+ *  headers. */
+function headerReach(th: El, grid: El[][]): "whole" | "part" | undefined {
+  const row = grid.find((r) => r.includes(th));
+  if (!row) return undefined;
+  const isTh = (c: El | undefined): boolean => c?.tag === "th";
+  // The corner of a row of column headers is often an empty <td>.
+  const headerRow = (r: El[]): boolean => r.length > 1 && r.every((c, i) => isTh(c) || (i === 0 && !visibleText(c).trim())) && r.some(isTh);
+  if (headerRow(row)) {
+    const at = grid.indexOf(row);
+    const col = row.indexOf(th);
+    const below = grid.slice(at + 1);
+    const data = below.filter((r) => !headerRow(r));
+    if (!data.length) return undefined;
+    if (grid.slice(0, at).some((r) => !headerRow(r)) || below.slice(below.indexOf(data[0]!)).some(headerRow)) return "part";
+    return data.every((r) => r[col]) && new Set(data.map((r) => r[col]!.tag)).size === 1 ? "whole" : undefined;
+  }
+  const data = row.filter((c) => !isTh(c));
+  if (row[0] === th && row.length > 1 && data.length === row.length - 1) return "whole";
+  // Each header of the row is followed by its own data.
+  return isTh(row[0]) && row.every((c, i) => !isTh(c) || row[i + 1]?.tag === "td") ? "part" : undefined;
+}
+
+/** The rows of a `<table>` as the header-assignment model reads them. */
+function htmlTableGrid(table: El): Grid {
+  const grid: GridCell[][] = [];
+  for (const r of simpleRows(table) ?? []) {
+    const cells: GridCell[] = [];
+    for (const c of r) {
       const headers = attr(c, "headers");
       if (headers?.includes("{")) return undefined;
       const scope = (attr(c, "scope") ?? "").trim().toLowerCase();
@@ -333,6 +374,52 @@ function ariaGrid(grid: El): Grid {
     }
     out.push(cells);
   }
+  return out;
+}
+
+/** One cell of a table, where its spans and those of the cells before it put it. */
+export interface PlacedCell {
+  el: El;
+  row: number;
+  col: number;
+  colspan: number;
+  rowspan: number;
+  header: boolean;
+}
+
+const TABLE_ROLES = new Set(["table", "grid", "treegrid"]);
+const CELL_ROLES = new Set(["cell", "gridcell", "columnheader", "rowheader"]);
+
+/** The cells of a table, native or ARIA, each at its place; those of a nested table are its own. */
+export function placedCells(table: El): PlacedCell[] {
+  const role = (el: El): string => (attr(el, "role") ?? "").trim().toLowerCase();
+  const rows: { el: El; cells: El[] }[] = [];
+  const walk = (el: El): void => {
+    for (const c of elementChildren(el)) {
+      if (c.tag === "table" || TABLE_ROLES.has(role(c))) continue;
+      if (c.tag === "tr" || role(c) === "row") rows.push({ el: c, cells: [] });
+      else if (rows.length && (c.tag === "td" || c.tag === "th" || CELL_ROLES.has(role(c)))) rows.at(-1)!.cells.push(c);
+      walk(c);
+    }
+  };
+  walk(table);
+  const span = (el: El, name: "colspan" | "rowspan", most: number): number => {
+    const n = Number.parseInt(attr(el, name) ?? attr(el, `aria-${name}`) ?? "1", 10);
+    return Number.isNaN(n) || n < 0 ? 1 : Math.min(n || (name === "rowspan" ? most : 1), most);
+  };
+  const out: PlacedCell[] = [];
+  const taken = new Map<number, number>(); // the column a cell above still holds, up to which row
+  rows.forEach((r, row) => {
+    let col = 0;
+    for (const el of r.cells) {
+      while ((taken.get(col) ?? 0) > row) col++;
+      const [colspan, rowspan] = [span(el, "colspan", 1000), span(el, "rowspan", rows.length - row)];
+      const header = role(el) ? ["columnheader", "rowheader"].includes(role(el)) : el.tag === "th";
+      out.push({ el, row, col, colspan, rowspan, header });
+      if (rowspan > 1) for (let i = 0; i < colspan; i++) taken.set(col + i, row + rowspan);
+      col += colspan;
+    }
+  });
   return out;
 }
 
